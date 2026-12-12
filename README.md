@@ -1,4 +1,4 @@
-# Fresnel Engine (`fresnel-engine` `v2.5.0`)
+# Fresnel Engine (`fresnel-engine` `v2.5.2`)
 
 A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **6 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with First-Person & Third-Person camera modes (`V`), procedural Web Audio music & formant vocals, stylized & PBR shaders, GLB asset loading, virtual touch controls, collapsible menus, and hands-free Auto Demo modes.
 
@@ -76,4 +76,4 @@ npm run build:demo  # Build all 6 playable demos + Hub (dist-demo/)
 - **`TouchControls`** (`ui/touchControls.ts`) — Multi-touch virtual analog thumbstick & customizable action button cluster for mobile & tablets.
 - **GLSL & WebGPU Toolkits** (`render/webgl/`, `render/webgpu/`) — `feAgxToneMapping`, `feSampleHex`, `feSpecularAA`, `feMetamaterialCarCoat`, `feRetroreflect`, `feRainRippleSlope`, `feSilhouetteRim`, `bakeProceduralSkyIbl`, `probeWebGpuLimits`, `holdShadows`, `guardLensflareForRenderTarget`.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system diagrams and minimal bootstrap snippets.
+See the **[Complete Developer & Programming Guide](docs/GUIDE.md)** for full step-by-step tutorials, code recipes, and API reference, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for system diagrams and module architecture.
