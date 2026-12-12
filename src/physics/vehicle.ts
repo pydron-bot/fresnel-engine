@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAMATERIAL_CAR_GLSL, RETROREFLECT_GLSL } from '../render/webgl/surfaceGlsl';
+import type { CollisionWorld } from './collision';
 
 function prep(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src.clone();
@@ -198,6 +199,7 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     sunCol: THREE.Color,
     night: number,
     treeColliders: readonly [number, number, number][] = [],
+    collisionWorld?: CollisionWorld,
   ): boolean {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
     this.uSunDir.value.copy(sunDir);
@@ -252,6 +254,23 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
         this.position.z = tz + (dz / d) * minR;
         this.speed *= 0.4;
         hitSomething = true;
+      }
+    }
+
+    // Spatial CollisionWorld AABB & circle wall-slide resolution
+    if (collisionWorld) {
+      const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 1.32);
+      if (res.hit) {
+        this.position.x = res.x;
+        this.position.z = res.z;
+        // Project velocity along wall tangent so cars scrape/slide smoothly instead of dead-stopping
+        const fx = Math.sin(this.yaw);
+        const fz = Math.cos(this.yaw);
+        const intoWall = -(fx * res.normalX + fz * res.normalZ);
+        if (intoWall > 0.15) {
+          this.speed *= Math.max(0.2, 1 - intoWall * 0.72);
+          hitSomething = true;
+        }
       }
     }
 

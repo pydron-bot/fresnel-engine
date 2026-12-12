@@ -1,8 +1,19 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  root: 'examples/alpine-sandbox',
+  root: 'examples',
   base: './',
   server: { port: 5181, host: true },
-  build: { outDir: '../../dist-demo', emptyOutDir: true },
+  build: {
+    outDir: '../dist-demo',
+    emptyOutDir: true,
+    rollupOptions: {
+      input: {
+        hub: resolve(__dirname, 'examples/index.html'),
+        alpine: resolve(__dirname, 'examples/alpine-sandbox/index.html'),
+        collision: resolve(__dirname, 'examples/collision-arena/index.html'),
+      },
+    },
+  },
 });

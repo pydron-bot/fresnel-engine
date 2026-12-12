@@ -6,6 +6,7 @@
  *  - Full 17-particle Velocity-Verlet/PBD ragdoll physics with smooth cubic stand-up recovery!
  */
 import * as THREE from 'three';
+import type { CollisionWorld } from './collision';
 
 const J_PELVIS = 0, J_SPINE = 1, J_CHEST = 2, J_NECK = 3, J_HEAD = 4;
 const J_L_SH = 5, J_L_EL = 6, J_L_HN = 7, J_R_SH = 8, J_R_EL = 9, J_R_HN = 10;
@@ -196,7 +197,7 @@ export class CharacterActor {
     this.speed = 0;
   }
 
-  update(dt: number, time: number, ctrl: CharacterControlInput | null): void {
+  update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
     if (!this.group.visible) return;
 
@@ -230,6 +231,13 @@ export class CharacterActor {
 
       this.position.x += Math.sin(this.yaw) * this.speed * safeDt;
       this.position.z += Math.cos(this.yaw) * this.speed * safeDt;
+      if (collisionWorld) {
+        const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 0.45);
+        if (res.hit) {
+          this.position.x = res.x;
+          this.position.z = res.z;
+        }
+      }
       this.gaitPhase += this.speed * safeDt * 2.85;
 
       if (ctrl.jump && this.grounded) {

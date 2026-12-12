@@ -67,6 +67,7 @@ export class SkyAtmosphere {
     this.domeMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
       fog: false,
       uniforms: {
         uZenith: { value: this.skyZenith },
@@ -79,7 +80,8 @@ export class SkyAtmosphere {
         varying vec3 vDir;
         void main() {
           vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vec4 clipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vec4(clipPos.xy, clipPos.w * 0.99999, clipPos.w);
         }
       `,
       fragmentShader: /* glsl */ `
@@ -110,8 +112,9 @@ export class SkyAtmosphere {
         }
       `,
     });
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(620, 32, 20), this.domeMat);
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), this.domeMat);
     this.dome.frustumCulled = false;
+    this.dome.renderOrder = -1000;
     scene.add(this.dome);
 
     this.bakeEnvironments(renderer);
