@@ -7,6 +7,12 @@ import {
   ShieldDomes,
   DynamicFlashLights,
   FLASH_SLOTS,
+  createStylizedRimController,
+  applyBandedRimShader,
+  addStylizedOutline,
+  setStylizedOutlineSize,
+  createReflectionPlane,
+  addPlanarReflection,
 } from '../src/index';
 
 describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
@@ -86,5 +92,32 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     expect(flashes.activeSlots).toBe(FLASH_SLOTS);
     for (let i = 0; i < 30; i++) flashes.update(cam, 0.02, 1.0 + i * 0.02);
     expect(flashes.activeSlots).toBe(0);
+  });
+
+  it('applies Sign Off stylized banded-rim shader, welded screen-space outline, and planar reflection copies', () => {
+    const root = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ color: '#4488ff' });
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), mat);
+    mesh.name = 'body';
+    const fxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat);
+    fxMesh.name = 'fx_slash';
+    root.add(mesh, fxMesh);
+
+    const rim = createStylizedRimController(0x99ccff, 0.6);
+    rim.setSignal(1.5, 0.8);
+    const flashes = new DynamicFlashLights();
+    applyBandedRimShader(mat, rim, { wear: { value: 0.4 }, flashes });
+    expect(mat.customProgramCacheKey()).toBe('fresnel-banded-rim-flash');
+
+    setStylizedOutlineSize(1080);
+    const outlines = addStylizedOutline(root);
+    expect(outlines.length).toBe(1); // fx_slash is skipped
+    expect(outlines[0].geometry.hasAttribute('outlineNormal')).toBe(true);
+
+    const floorPlane = createReflectionPlane([0, 1, 0], 0, 1.8);
+    floorPlane.strength.value = 0.5;
+    const refs = addPlanarReflection(root, floorPlane);
+    expect(refs.length).toBe(1);
+    expect(refs[0].renderOrder).toBe(2);
   });
 });

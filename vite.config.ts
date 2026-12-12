@@ -16,6 +16,7 @@ export default defineConfig({
         curbside: resolve(__dirname, 'examples/curbside-city/index.html'),
         collision: resolve(__dirname, 'examples/collision-arena/index.html'),
         exogenesis: resolve(__dirname, 'examples/exogenesis/index.html'),
+        signoff: resolve(__dirname, 'examples/signoff/index.html'),
       },
     },
   },

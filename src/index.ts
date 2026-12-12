@@ -101,6 +101,22 @@ export {
   type FlashUniformBlock,
 } from './render/webgl/flashLights';
 export {
+  createStylizedRimController,
+  applyBandedRimShader,
+  setStylizedOutlineSize,
+  computeWeldedOutlineNormals,
+  addStylizedOutline,
+  createReflectionPlane,
+  addPlanarReflection,
+  type StylizedRimController,
+  type ReflectionPlane,
+} from './render/webgl/stylizedShaders';
+export {
+  BroadcastPostPass,
+  NEUTRAL_BROADCAST_GRADE,
+  type BroadcastGrade,
+} from './render/webgl/broadcastPost';
+export {
   probeWebGpuLimits,
   holdShadows,
   disposeGpuDeferred,
