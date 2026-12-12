@@ -13,27 +13,28 @@
  *  - Synthwave Radio Stations (`R`) + Police Scanner Barks + Smart `AutopilotDriver` Non-Interactive Showcase!
  */
 import * as THREE from 'three';
+import cityMapRaw from './maps/city.json?raw';
 import {
   AudioBus,
   AutopilotDriver,
   CharacterActor,
-  CityBuilder,
   CollisionWorld,
   CrowdSystem,
   EngineLoop,
   EventBus,
   GameCameraRig,
   InputManager,
+  MapCityBuilder,
   MinimapRadar,
   ParticleSystem,
   RenderPipeline,
-  RoadGraph,
   SaveStore,
   SkyAtmosphere,
   TouchControls,
   TrafficSystem,
   VehicleActor,
   WeatherSystem,
+  type CityMapFile,
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
@@ -74,14 +75,12 @@ const RADIO_STATIONS = [
   { name: 'RADIO OFF', tracks: [''] },
 ];
 
-const COLS = 6;
-const ROWS = 6;
-const SPACING = 46;
-const ROAD_W = 11.5;
+const SPACING = 64;
+const cityData = JSON.parse(cityMapRaw) as CityMapFile;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 750);
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.08, bloomStrength: 0.48 });
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
+const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.08, bloomStrength: 0.46 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
@@ -92,26 +91,18 @@ const save = new SaveStore('fresnel-curbside-v2', 2, {
   perks: { tough: 0, bodywork: 0, nitro: 0, hustler: 0, slippery: 0 } as Record<PerkId, number>,
 });
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 21.8, shadowMapSize: 2048, shadowHalfSpan: 64 });
-const collision = new CollisionWorld(16);
-const graph = RoadGraph.createGrid({ cols: COLS, rows: ROWS, spacing: SPACING, roadWidth: ROAD_W, speedLimit: 14.5 });
-const city = new CityBuilder(scene, graph, {
-  cols: COLS,
-  rows: ROWS,
-  spacing: SPACING,
-  roadWidth: ROAD_W,
-  seed: 707,
-  neonAccent: true,
-  collisionWorld: collision,
-});
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 21.8, shadowMapSize: 2048, shadowHalfSpan: 72 });
+const collision = new CollisionWorld(24);
+const city = new MapCityBuilder(scene, cityData, collision);
+const graph = city.graph;
 
-// ---- 4 City Stunt Ramps placed cleanly on straight avenues!
+// ---- 4 City Stunt Ramps placed cleanly on the 64 m avenues!
 interface StuntRamp { x: number; z: number; dirZ: 1 | -1; length: number; width: number; height: number; }
 const RAMPS: StuntRamp[] = [
-  { x: -SPACING * 0.5 - 2.6, z: 0, dirZ: 1, length: 9.5, width: 4.4, height: 2.35 },
-  { x: SPACING * 0.5 + 2.6, z: 0, dirZ: -1, length: 9.5, width: 4.4, height: 2.35 },
-  { x: -SPACING * 1.5 - 2.6, z: SPACING, dirZ: 1, length: 9.0, width: 4.4, height: 2.25 },
-  { x: SPACING * 1.5 + 2.6, z: -SPACING, dirZ: -1, length: 9.0, width: 4.4, height: 2.25 },
+  { x: -4, z: 32, dirZ: 1, length: 10.5, width: 4.8, height: 2.5 },
+  { x: 64 + 4, z: -32, dirZ: -1, length: 10.5, width: 4.8, height: 2.5 },
+  { x: -128 - 4, z: 32, dirZ: 1, length: 10.0, width: 4.8, height: 2.4 },
+  { x: 128 + 4, z: -96, dirZ: -1, length: 10.0, width: 4.8, height: 2.4 },
 ];
 
 const rampMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, metalness: 0.2 });
@@ -148,21 +139,19 @@ function citySurfaceHeight(x: number, z: number): number {
   return h;
 }
 
-// ---- 2 Working Pay 'n' Spray Bays (glowing emerald arches at opposite ends of city!)
-const SPRAY_BAYS = [
-  { x: -SPACING * 1.5, z: -SPACING * 0.5 },
-  { x: SPACING * 1.5, z: SPACING * 0.5 },
-];
+// ---- Exact 4 Pay 'n' Spray Bays from city.json!
+const SPRAY_BAYS = (cityData.places.sprays ?? [{ x: -224, z: -144, heading: Math.PI }]).map((s) => ({ x: s.x, z: s.z, heading: s.heading }));
 const sprayMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 4.5, roughness: 0.25 });
 for (const sb of SPRAY_BAYS) {
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(3.8, 0.22, 10, 24, Math.PI), sprayMat);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.24, 10, 24, Math.PI), sprayMat);
   arch.position.set(sb.x, 0.1, sb.z);
+  arch.rotation.y = sb.heading;
   const pad = new THREE.Mesh(
-    new THREE.RingGeometry(2.6, 3.6, 24),
+    new THREE.RingGeometry(2.8, 3.8, 24),
     new THREE.MeshBasicMaterial({ color: 0x3ef0a0, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
   );
   pad.rotation.x = -Math.PI * 0.5;
-  pad.position.set(sb.x, 0.04, sb.z);
+  pad.position.set(sb.x, 0.06, sb.z);
   scene.add(arch, pad);
 }
 
@@ -185,17 +174,18 @@ for (let i = 0; i < 12; i++) {
   pickups.push({ kind, x: node.x, z: node.z, mesh: m, respawn: 0 });
 }
 
-const traffic = new TrafficSystem(scene, graph, 30, () => 0);
-const crowd = new CrowdSystem(scene, graph, 64, () => 0.22);
+const traffic = new TrafficSystem(scene, graph, 64, () => 0);
+const crowd = new CrowdSystem(scene, graph, 96, () => 0.05);
 const particles = new ParticleSystem(scene, 512, 512);
 const weather = new WeatherSystem(scene, 560, 280);
 weather.setMode('rain', true);
 
-// Player GT Coupe & 17-Joint IK/Ragdoll Explorer
-const startNode = graph.nearestNode(0, -SPACING * 0.5) ?? graph.nodes[0];
-const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(startNode.x - 2.6, 0, startNode.z - 12), -5);
+// Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
+const startPos = cityData.places.spawn;
+const startNode = graph.nearestNode(startPos.x, startPos.z) ?? graph.nodes[0];
+const car = new VehicleActor(scene, citySurfaceHeight, new THREE.Vector3(-4, 0, -14), -5);
 car.setPaintColor(0x0b6b66, 0.88);
-const player = new CharacterActor(scene, citySurfaceHeight, new THREE.Vector3(startNode.x + 6, 0, startNode.z - 12));
+const player = new CharacterActor(scene, citySurfaceHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
 player.group.visible = false;
 
 // ---- 2 Smart Autopilot Police Cruisers (never stuck on buildings!)
@@ -599,9 +589,12 @@ const loop = new EngineLoop({
       const needSpray = carHealth < 40 || heat >= 4;
       let goal = routePoints.length > 1 ? routePoints[1] : objectivePos;
       if (needSpray) {
-        const sb = Math.hypot(car.position.x - SPRAY_BAYS[0].x, car.position.z - SPRAY_BAYS[0].z) <
-          Math.hypot(car.position.x - SPRAY_BAYS[1].x, car.position.z - SPRAY_BAYS[1].z)
-          ? SPRAY_BAYS[0] : SPRAY_BAYS[1];
+        let sb = SPRAY_BAYS[0];
+        let bestD = Infinity;
+        for (const s of SPRAY_BAYS) {
+          const d = Math.hypot(car.position.x - s.x, car.position.z - s.z);
+          if (d < bestD) { bestD = d; sb = s; }
+        }
         const sprayRoute = graph.findRoutePoints(car.position.x, car.position.z, sb.x, sb.z);
         goal = sprayRoute.length > 1 ? sprayRoute[1] : sb;
       }
@@ -948,7 +941,7 @@ const loop = new EngineLoop({
       const st = pipeline.stats;
       const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
-      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${traffic.agents.length} cars · ${crowd.pedestrians.length} peds`;
+      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
       nitroFillEl.style.width = `${Math.round(nitro * 100)}%`;
       hpFillEl.style.width = `${Math.round(carHealth)}%`;

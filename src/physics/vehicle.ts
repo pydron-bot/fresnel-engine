@@ -231,9 +231,9 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     const nextX = this.position.x + Math.sin(this.yaw) * this.speed * safeDt;
     const nextZ = this.position.z + Math.cos(this.yaw) * this.speed * safeDt;
 
-    // Soft waterline & world-bounds guard (keeps car out of deep lake)
+    // Soft waterline & world-bounds guard (keeps car out of deep lake; CollisionWorld handles map walls)
     const nextH = this.heightAt(nextX, nextZ);
-    if (nextH > this.waterLevel - 0.15 && Math.hypot(nextX, nextZ) < 175) {
+    if (nextH > this.waterLevel - 0.15 && Math.hypot(nextX, nextZ) < 950) {
       this.position.x = nextX;
       this.position.z = nextZ;
     } else {

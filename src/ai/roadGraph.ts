@@ -33,6 +33,20 @@ export interface GridRoadOptions {
   speedLimit?: number; // m/s (default 13.5)
 }
 
+export interface NetworkNodeInput {
+  id: string;
+  x: number;
+  z: number;
+  control?: string;
+}
+
+export interface NetworkEdgeInput {
+  a: string;
+  b: string;
+  width?: number;
+  major?: boolean;
+}
+
 export class RoadGraph {
   readonly nodes: RoadNode[] = [];
   readonly edges: RoadEdge[] = [];
@@ -100,6 +114,29 @@ export class RoadGraph {
         if (c + 1 < cols) g.addBidirectional(gridIds[r][c], gridIds[r][c + 1], speedLimit, roadWidth);
         if (r + 1 < rows) g.addBidirectional(gridIds[r][c], gridIds[r + 1][c], speedLimit, roadWidth);
       }
+    }
+    return g;
+  }
+
+  /** Build a RoadGraph from an arbitrary map file's string-keyed nodes and undirected/bidirectional edges. */
+  static fromNetwork(nodes: readonly NetworkNodeInput[], edges: readonly NetworkEdgeInput[]): RoadGraph {
+    const g = new RoadGraph();
+    const idMap = new Map<string, number>();
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      const hasSig = n.control === 'signal';
+      const phase = ((Math.round(n.x / 64) + Math.round(n.z / 64)) & 1) * (g.signalCycleSec * 0.5);
+      const added = g.addNode(n.x, n.z, hasSig, phase);
+      idMap.set(n.id, added.id);
+    }
+    for (let i = 0; i < edges.length; i++) {
+      const e = edges[i];
+      const ia = idMap.get(e.a);
+      const ib = idMap.get(e.b);
+      if (ia === undefined || ib === undefined || ia === ib) continue;
+      const spd = e.major ? 16.5 : 13.0;
+      const w = e.width ?? 16;
+      g.addBidirectional(ia, ib, spd, w);
     }
     return g;
   }
