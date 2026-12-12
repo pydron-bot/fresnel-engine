@@ -245,7 +245,7 @@ export class CharacterActor {
     if (!this.group.visible) return;
 
     if (this.ragdoll) {
-      this.stepRagdoll(safeDt);
+      this.stepRagdoll(safeDt, collisionWorld);
       this.statusMat.color.setHex(0xff6b3d);
       this.statusMat.emissive.setHex(0xff6b3d);
       this.syncVisuals(safeDt);
@@ -272,10 +272,12 @@ export class CharacterActor {
         this.speed += (0 - this.speed) * Math.min(1, safeDt * 10);
       }
 
+      const prevX = this.position.x;
+      const prevZ = this.position.z;
       this.position.x += Math.sin(this.yaw) * this.speed * safeDt;
       this.position.z += Math.cos(this.yaw) * this.speed * safeDt;
       if (collisionWorld) {
-        const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 0.45);
+        const res = collisionWorld.resolveSweptCircle(prevX, prevZ, this.position.x, this.position.z, 0.45);
         if (res.hit) {
           this.position.x = res.x;
           this.position.z = res.z;
@@ -369,7 +371,7 @@ export class CharacterActor {
     solveTwoBoneIK(out[J_R_SH], this.vHR, LEN_UARM, LEN_FARM, this.vPR, out[J_R_EL], out[J_R_HN], this.v1, this.v2);
   }
 
-  private stepRagdoll(dt: number): void {
+  private stepRagdoll(dt: number, collisionWorld?: CollisionWorld): void {
     const sub = 2, h = dt / sub, h2 = h * h;
     for (let s = 0; s < sub; s++) {
       for (let i = 0; i < J_COUNT; i++) {
@@ -397,6 +399,16 @@ export class CharacterActor {
             if (it === 7) {
               pv.x = p.x - (p.x - pv.x) * 0.65;
               pv.z = p.z - (p.z - pv.z) * 0.65;
+            }
+          }
+          // Collide ragdoll body joints against solid walls, buildings & street props!
+          if (collisionWorld && it === 7) {
+            const res = collisionWorld.resolveCircle(p.x, p.z, 0.24);
+            if (res.hit) {
+              p.x = res.x;
+              p.z = res.z;
+              pv.x = p.x - (p.x - pv.x) * 0.45;
+              pv.z = p.z - (p.z - pv.z) * 0.45;
             }
           }
         }

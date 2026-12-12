@@ -156,24 +156,38 @@ export class PropInstancer {
       const p = props[i];
       if (p.kind === 'streetlamp') {
         lamps.push(p);
+        collisionWorld?.addCircle(`plamp-${i}`, p.x, p.z, 0.24, 'prop', 6);
+      } else if (p.kind === 'traffic_light') {
+        collisionWorld?.addCircle(`ptlight-${i}`, p.x, p.z, 0.28, 'prop', 6);
+      } else if (p.kind === 'bus_shelter') {
+        collisionWorld?.addOrientedBox(`pbus-${i}`, p.x, p.z, 3.2, 1.4, p.heading ?? 0, 'prop', 2.8);
       } else if (p.kind === 'tree_tall') {
         tallTrees.push(p);
-        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.45, 'tree', 7);
+        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 7);
       } else if (p.kind === 'tree_round') {
         roundTrees.push(p);
-        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.45, 'tree', 6);
+        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 6);
       } else if (p.kind === 'palm') {
         palms.push(p);
-        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.42, 'tree', 8);
+        collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.44, 'tree', 8);
       } else if (p.kind === 'shrub' || p.kind === 'shrub_flower' || p.kind === 'hedge' || p.kind === 'potted_plant') {
         const hex = p.kind === 'shrub_flower' ? 0xd946ef : p.kind === 'hedge' ? 0x2d6a3e : 0x3b7a48;
         const sx = p.kind === 'hedge' ? 1.8 : p.kind === 'potted_plant' ? 0.52 : 0.95;
         const sy = p.kind === 'hedge' ? 0.95 : p.kind === 'potted_plant' ? 0.85 : 0.78;
         const sz = p.kind === 'hedge' ? 0.85 : sx;
         shrubs.push({ p, hex, sx, sy, sz });
+        if (p.kind === 'hedge') {
+          collisionWorld?.addOrientedBox(`phedge-${i}`, p.x, p.z, sx, sz, p.heading ?? 0, 'prop', sy);
+        } else if (p.kind === 'potted_plant') {
+          collisionWorld?.addCircle(`ppot-${i}`, p.x, p.z, 0.34, 'prop', sy);
+        }
       } else if (BOX_PROPS[p.kind]) {
         const s = BOX_PROPS[p.kind];
         boxes.push({ p, s });
+        // Register solid OBB colliders for all bulky sidewalk furniture (skip tiny ground clutter!)
+        if (p.kind !== 'loose_litter' && p.kind !== 'mattress' && p.kind !== 'milk_crates' && p.kind !== 'cardboard_boxes') {
+          collisionWorld?.addOrientedBox(`pbox-${i}`, p.x, p.z, s.w * 0.92, s.d * 0.92, p.heading ?? 0, 'prop', s.h);
+        }
         if (s.glowHex) {
           glows.push({
             x: p.x,
@@ -187,7 +201,11 @@ export class PropInstancer {
           });
         }
       } else if (CYL_PROPS[p.kind]) {
-        cyls.push({ p, s: CYL_PROPS[p.kind] });
+        const s = CYL_PROPS[p.kind];
+        cyls.push({ p, s });
+        if (p.kind !== 'trash_bags') {
+          collisionWorld?.addCircle(`pcyl-${i}`, p.x, p.z, Math.max(0.18, s.rb), 'prop', s.h);
+        }
       }
     }
 

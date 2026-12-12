@@ -26,7 +26,80 @@ export interface CircleCollider {
   readonly height: number;
 }
 
-export type Collider = BoxCollider | CircleCollider;
+export interface OrientedBoxCollider {
+  readonly kind: 'obb';
+  readonly id: string;
+  readonly cx: number;
+  readonly cz: number;
+  readonly halfW: number;
+  readonly halfD: number;
+  readonly cos: number;
+  readonly sin: number;
+  readonly tag: string;
+  readonly height: number;
+}
+
+export type Collider = BoxCollider | CircleCollider | OrientedBoxCollider;
+
+/** Resolve a 2D circle `(x, z, radius)` against a single oriented box (OBB). */
+export function resolveCircleVsObb(
+  x: number,
+  z: number,
+  radius: number,
+  cx: number,
+  cz: number,
+  halfW: number,
+  halfD: number,
+  yaw: number,
+): { hit: boolean; x: number; z: number; normalX: number; normalZ: number; penetration: number } {
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const dx = x - cx;
+  const dz = z - cz;
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+
+  const clx = Math.max(-halfW, Math.min(lx, halfW));
+  const clz = Math.max(-halfD, Math.min(lz, halfD));
+  const dlx = lx - clx;
+  const dlz = lz - clz;
+  const d2 = dlx * dlx + dlz * dlz;
+  if (d2 >= radius * radius) {
+    return { hit: false, x, z, normalX: 0, normalZ: 0, penetration: 0 };
+  }
+
+  let lnx: number;
+  let lnz: number;
+  let push: number;
+  if (d2 > 1e-10) {
+    const d = Math.sqrt(d2);
+    push = radius - d;
+    lnx = dlx / d;
+    lnz = dlz / d;
+  } else {
+    const px = halfW - Math.abs(lx);
+    const pz = halfD - Math.abs(lz);
+    if (px < pz) {
+      push = px + radius;
+      lnx = lx >= 0 ? 1 : -1;
+      lnz = 0;
+    } else {
+      push = pz + radius;
+      lnx = 0;
+      lnz = lz >= 0 ? 1 : -1;
+    }
+  }
+  const wnx = lnx * cos + lnz * sin;
+  const wnz = -lnx * sin + lnz * cos;
+  return {
+    hit: true,
+    x: x + wnx * push,
+    z: z + wnz * push,
+    normalX: wnx,
+    normalZ: wnz,
+    penetration: push,
+  };
+}
 
 export interface ResolveResult {
   x: number;
@@ -72,6 +145,16 @@ export class CollisionWorld {
         Math.floor(c.minZ * this.invCell),
         Math.floor(c.maxX * this.invCell),
         Math.floor(c.maxZ * this.invCell),
+      ];
+    }
+    if (c.kind === 'obb') {
+      const ex = Math.abs(c.cos) * c.halfW + Math.abs(c.sin) * c.halfD;
+      const ez = Math.abs(c.sin) * c.halfW + Math.abs(c.cos) * c.halfD;
+      return [
+        Math.floor((c.cx - ex) * this.invCell),
+        Math.floor((c.cz - ez) * this.invCell),
+        Math.floor((c.cx + ex) * this.invCell),
+        Math.floor((c.cz + ez) * this.invCell),
       ];
     }
     return [
@@ -123,6 +206,33 @@ export class CollisionWorld {
 
   addCircle(id: string, x: number, z: number, radius: number, tag = 'solid', height = 4): CircleCollider {
     const c: CircleCollider = { kind: 'circle', id, x, z, radius: Math.max(0.05, radius), tag, height };
+    this.insert(c);
+    return c;
+  }
+
+  /** Register a rotated 2D oriented box (OBB) collider for angled buildings, cars, dumpsters & cover. */
+  addOrientedBox(
+    id: string,
+    cx: number,
+    cz: number,
+    width: number,
+    depth: number,
+    yaw = 0,
+    tag = 'solid',
+    height = 6,
+  ): OrientedBoxCollider {
+    const c: OrientedBoxCollider = {
+      kind: 'obb',
+      id,
+      cx,
+      cz,
+      halfW: Math.max(0.05, width * 0.5),
+      halfD: Math.max(0.05, depth * 0.5),
+      cos: Math.cos(yaw),
+      sin: Math.sin(yaw),
+      tag,
+      height,
+    };
     this.insert(c);
     return c;
   }
@@ -183,6 +293,14 @@ export class CollisionWorld {
         const d = c.radius + radius;
         const dx = x - c.x, dz = z - c.z;
         if (dx * dx + dz * dz <= d * d) hits.push(c);
+      } else if (c.kind === 'obb') {
+        const dx = x - c.cx, dz = z - c.cz;
+        const lx = dx * c.cos - dz * c.sin;
+        const lz = dx * c.sin + dz * c.cos;
+        const clx = Math.max(-c.halfW, Math.min(lx, c.halfW));
+        const clz = Math.max(-c.halfD, Math.min(lz, c.halfD));
+        const dlx = lx - clx, dlz = lz - clz;
+        if (dlx * dlx + dlz * dlz <= radius * radius) hits.push(c);
       } else {
         const cx = Math.max(c.minX, Math.min(x, c.maxX));
         const cz = Math.max(c.minZ, Math.min(z, c.maxZ));
@@ -208,7 +326,7 @@ export class CollisionWorld {
     let hitId: string | null = null;
     let hitTag: string | null = null;
 
-    for (let pass = 0; pass < 3; pass++) {
+    for (let pass = 0; pass < 5; pass++) {
       const candidates = this.collectRange(rx - radius, rz - radius, rx + radius, rz + radius, filter);
       let moved = false;
       for (const c of candidates) {
@@ -222,6 +340,52 @@ export class CollisionWorld {
             const push = minD - d;
             const cnx = d > 1e-6 ? dx / d : 1;
             const cnz = d > 1e-6 ? dz / d : 0;
+            rx += cnx * push;
+            rz += cnz * push;
+            moved = true;
+            hit = true;
+            if (push > maxPen) {
+              maxPen = push;
+              nx = cnx;
+              nz = cnz;
+              hitId = c.id;
+              hitTag = c.tag;
+            }
+          }
+        } else if (c.kind === 'obb') {
+          const dx = rx - c.cx;
+          const dz = rz - c.cz;
+          const lx = dx * c.cos - dz * c.sin;
+          const lz = dx * c.sin + dz * c.cos;
+          const clx = Math.max(-c.halfW, Math.min(lx, c.halfW));
+          const clz = Math.max(-c.halfD, Math.min(lz, c.halfD));
+          const dlx = lx - clx;
+          const dlz = lz - clz;
+          const d2 = dlx * dlx + dlz * dlz;
+          if (d2 < radius * radius) {
+            let lnx: number;
+            let lnz: number;
+            let push: number;
+            if (d2 > 1e-10) {
+              const d = Math.sqrt(d2);
+              push = radius - d;
+              lnx = dlx / d;
+              lnz = dlz / d;
+            } else {
+              const px = c.halfW - Math.abs(lx);
+              const pz = c.halfD - Math.abs(lz);
+              if (px < pz) {
+                push = px + radius;
+                lnx = lx >= 0 ? 1 : -1;
+                lnz = 0;
+              } else {
+                push = pz + radius;
+                lnx = 0;
+                lnz = lz >= 0 ? 1 : -1;
+              }
+            }
+            const cnx = lnx * c.cos + lnz * c.sin;
+            const cnz = -lnx * c.sin + lnz * c.cos;
             rx += cnx * push;
             rz += cnz * push;
             moved = true;
@@ -283,6 +447,52 @@ export class CollisionWorld {
   }
 
   /**
+   * Anti-tunneling swept circle move: sub-steps from `(fromX, fromZ)` to `(toX, toZ)` so fast-moving
+   * characters or vehicles can never clip through thin cover walls, barriers, or street props!
+   */
+  resolveSweptCircle(
+    fromX: number,
+    fromZ: number,
+    toX: number,
+    toZ: number,
+    radius: number,
+    tags?: readonly string[],
+  ): ResolveResult {
+    const dx = toX - fromX;
+    const dz = toZ - fromZ;
+    const dist = Math.hypot(dx, dz);
+    const maxStep = Math.max(0.18, radius * 0.65);
+    if (dist <= maxStep) {
+      return this.resolveCircle(toX, toZ, radius, tags);
+    }
+    const steps = Math.min(8, Math.ceil(dist / maxStep));
+    const stepX = dx / steps;
+    const stepZ = dz / steps;
+    let cx = fromX;
+    let cz = fromZ;
+    let hit = false;
+    let normalX = 0;
+    let normalZ = 0;
+    let penetration = 0;
+    let hitId: string | null = null;
+    let hitTag: string | null = null;
+    for (let s = 0; s < steps; s++) {
+      const res = this.resolveCircle(cx + stepX, cz + stepZ, radius, tags);
+      cx = res.x;
+      cz = res.z;
+      if (res.hit) {
+        hit = true;
+        normalX = res.normalX;
+        normalZ = res.normalZ;
+        penetration = Math.max(penetration, res.penetration);
+        hitId = res.hitId;
+        hitTag = res.hitTag;
+      }
+    }
+    return { x: cx, z: cz, hit, normalX, normalZ, penetration, hitId, hitTag };
+  }
+
+  /**
    * 2D Raycast from `(ox, oz)` along unit/non-unit direction `(dx, dz)` up to `maxDist`.
    */
   raycast(
@@ -331,6 +541,46 @@ export class CollisionWorld {
             z: hz,
             normalX: (hx - c.x) * il,
             normalZ: (hz - c.z) * il,
+            hitId: c.id,
+            hitTag: c.tag,
+          };
+        }
+      } else if (c.kind === 'obb') {
+        // Transform ray into OBB local frame for exact slab intersection
+        const dx0 = ox - c.cx;
+        const dz0 = oz - c.cz;
+        const lox = dx0 * c.cos - dz0 * c.sin;
+        const loz = dx0 * c.sin + dz0 * c.cos;
+        const lux = ux * c.cos - uz * c.sin;
+        const luz = ux * c.sin + uz * c.cos;
+
+        const invX = Math.abs(lux) > 1e-8 ? 1 / lux : Infinity;
+        const invZ = Math.abs(luz) > 1e-8 ? 1 / luz : Infinity;
+        const tx1 = (-c.halfW - lox) * invX;
+        const tx2 = (c.halfW - lox) * invX;
+        const tminX = Math.min(tx1, tx2);
+        const tmaxX = Math.max(tx1, tx2);
+
+        const tz1 = (-c.halfD - loz) * invZ;
+        const tz2 = (c.halfD - loz) * invZ;
+        const tminZ = Math.min(tz1, tz2);
+        const tmaxZ = Math.max(tz1, tz2);
+
+        const tEnter = Math.max(tminX, tminZ);
+        const tExit = Math.min(tmaxX, tmaxZ);
+        if (tExit < Math.max(0, tEnter) || tEnter > bestT) continue;
+        const t = tEnter >= 0 ? tEnter : 0;
+        if (t < bestT) {
+          bestT = t;
+          let lnx = 0, lnz = 0;
+          if (tminX > tminZ) lnx = lux > 0 ? -1 : 1;
+          else lnz = luz > 0 ? -1 : 1;
+          best = {
+            dist: t,
+            x: ox + ux * t,
+            z: oz + uz * t,
+            normalX: lnx * c.cos + lnz * c.sin,
+            normalZ: -lnx * c.sin + lnz * c.cos,
             hitId: c.id,
             hitTag: c.tag,
           };

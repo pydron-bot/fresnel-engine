@@ -41,6 +41,7 @@ import {
   MinimapRadar,
   ParticleSystem,
   RenderPipeline,
+  resolveCircleVsObb,
   SaveStore,
   SkyAtmosphere,
   TouchControls,
@@ -324,6 +325,7 @@ const phoneBoothMat = new THREE.MeshStandardMaterial({
 for (const ph of payphoneDefs) {
   const booth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat);
   booth.position.set(ph.x, 1.18, ph.z);
+  collision.addBoxCenter(`phone-${ph.id}`, ph.x, ph.z, 1.15, 1.15, 'prop', 2.4);
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(1.6, 2.2, 18),
     new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
@@ -1002,7 +1004,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '3.2.0',
+  version: '3.3.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1301,11 +1303,14 @@ function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
 const modeBtn = mkBtn('🚗 Driving (E)', () => toggleOnFoot());
 function toggleOnFoot(): void {
   if (!onFoot) {
-    // Exit vehicle onto street
+    // Exit vehicle onto street — resolve against CollisionWorld so exiting beside a wall never clips inside!
     onFoot = true;
     player.group.visible = true;
     player.ragdoll = false;
-    player.position.set(car.position.x + Math.cos(car.yaw) * 2.5, 0, car.position.z - Math.sin(car.yaw) * 2.5);
+    const ex = car.position.x + Math.cos(car.yaw) * 2.5;
+    const ez = car.position.z - Math.sin(car.yaw) * 2.5;
+    const safeExit = collision.resolveCircle(ex, ez, 0.52);
+    player.position.set(safeExit.x, citySurfaceHeight(safeExit.x, safeExit.z), safeExit.z);
     player.yaw = car.yaw;
     camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
     modeBtn.textContent = '🏃 On Foot (E)';
@@ -1581,6 +1586,48 @@ const loop = new EngineLoop({
       collision,
     );
 
+    // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
+    if (onFoot && !player.ragdoll) {
+      const ownRes = resolveCircleVsObb(player.position.x, player.position.z, 0.48, car.position.x, car.position.z, 1.05, 2.25, car.yaw);
+      if (ownRes.hit) {
+        player.position.x = ownRes.x;
+        player.position.z = ownRes.z;
+      }
+      for (const pol of policeUnits) {
+        const pr = resolveCircleVsObb(player.position.x, player.position.z, 0.48, pol.pos.x, pol.pos.z, 1.08, 2.25, pol.yaw);
+        if (pr.hit) {
+          player.position.x = pr.x;
+          player.position.z = pr.z;
+          if (Math.abs(pol.speed) > 9.5 && hitCooldown <= 0) {
+            hitCooldown = 0.8;
+            player.triggerRagdoll(new THREE.Vector3(pr.normalX, 0.45, pr.normalZ), 9.5);
+            camRig.addShake(0.45);
+            audio.playImpact(0.9);
+          }
+        }
+      }
+      for (const ag of traffic.agents) {
+        if (Math.abs(player.position.x - ag.x) > 4.2 || Math.abs(player.position.z - ag.z) > 4.2) continue;
+        const tr = resolveCircleVsObb(player.position.x, player.position.z, 0.48, ag.x, ag.z, 1.02, 2.2, ag.yaw);
+        if (tr.hit) {
+          player.position.x = tr.x;
+          player.position.z = tr.z;
+          if (Math.abs(ag.speed) > 8.5 && hitCooldown <= 0) {
+            hitCooldown = 0.8;
+            player.triggerRagdoll(new THREE.Vector3(tr.normalX, 0.42, tr.normalZ), 8.5);
+            camRig.addShake(0.4);
+            audio.playImpact(0.8);
+          }
+        }
+      }
+      // Re-clamp against static walls so a car never squeezes the player inside a building!
+      const wallClamp = collision.resolveCircle(player.position.x, player.position.z, 0.45);
+      if (wallClamp.hit) {
+        player.position.x = wallClamp.x;
+        player.position.z = wallClamp.z;
+      }
+    }
+
     // ---- Curbside Weapons & Combat Step (On-Foot Firearms/Melee/Throwables + In-Car Drive-By!)
     const isTriggerDown = !autoDemo && (input.isDown('j') || mouseFireHeld || !!touchPad.state.holds.fire);
     const justPressedFire = !autoDemo && fireQueued;
@@ -1658,9 +1705,9 @@ const loop = new EngineLoop({
       showDistrictBanner(distInfo.name, distInfo.accentHex);
     }
 
-    // Traffic & sidewalk crowd AI
+    // Traffic & sidewalk crowd AI (crowd now collides cleanly against all buildings, trees & street props!)
     traffic.update(dt, simTime, activePos, sky.night);
-    crowd.update(dt, simTime, activePos, activeSpd);
+    crowd.update(dt, simTime, activePos, activeSpd, collision);
 
     // Damage helper with Bodywork & Armor soak
     const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * 0.2);

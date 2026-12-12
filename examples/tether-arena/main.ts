@@ -20,6 +20,7 @@ import {
   createCorrugatedSteelPbr,
   createIndustrialConcretePbr,
   createTailingsGravelPbr,
+  DebugDiagnostics,
   DecalSystem,
   DebrisSystem,
   EngineLoop,
@@ -221,17 +222,25 @@ COVER_PAIRS.forEach(([x, z, w, h, d], i) => {
 // Central separator pillar at (0, 0)
 addCover('center-tower', 0, 0, 5.5, 5.4, 5.5, concMat);
 
-// FlowFieldGrid per capture node baked from CollisionWorld for snag-free bot routing!
+// FlowFieldGrid per capture node baked from CollisionWorld (re-baked once GLB world props register exact OBB colliders!)
 const nodeFlows: FlowFieldGrid[] = [
-  { x: -30, z: 0 },
-  { x: 0, z: -26 },
-  { x: 30, z: 0 },
-].map((pt) => {
-  const ff = new FlowFieldGrid({ minX: -84, minZ: -54, maxX: 84, maxZ: 54, cellSize: 3.0 });
-  ff.bakeFromCollision(collision, 0.9);
-  ff.computeField(pt.x, pt.z);
-  return ff;
-});
+  { x: -34, z: -18 },
+  { x: 0, z: 18 },
+  { x: 34, z: -18 },
+].map(() => new FlowFieldGrid({ minX: -84, minZ: -54, maxX: 84, maxZ: 54, cellSize: 3.0 }));
+
+function rebakeNodeFlows(): void {
+  const pts = [
+    { x: -34, z: -18 },
+    { x: 0, z: 18 },
+    { x: 34, z: -18 },
+  ];
+  nodeFlows.forEach((ff, idx) => {
+    ff.bakeFromCollision(collision, 0.95);
+    ff.computeField(pts[idx].x, pts[idx].z);
+  });
+}
+rebakeNodeFlows();
 
 // Base team beacon stripes
 const uBanner = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.0, 14.2), unionTrimMat);
@@ -555,6 +564,7 @@ function mountTetheredViewModels(): void {
   vmRig.setActiveSlot(human.weaponSlot, false);
 }
 
+let propColliderSeq = 0;
 function placeTetherProp(
   name: string,
   x: number,
@@ -563,6 +573,7 @@ function placeTetherProp(
   scale = 1,
   yOffset = 0,
   castShadow = true,
+  colliderKind: 'obb' | 'circle' | 'none' = 'obb',
 ): THREE.Object3D | null {
   const m = assets.clone(name, { castShadow, receiveShadow: true });
   if (!m) return null;
@@ -577,9 +588,31 @@ function placeTetherProp(
       }
     });
   }
+  // Measure unrotated scaled bounds so exact OBB / circle collider matches real GLB geometry!
+  m.position.set(0, 0, 0);
+  m.rotation.set(0, 0, 0);
+  m.scale.setScalar(scale);
+  m.updateMatrixWorld(true);
+  if (colliderKind !== 'none') {
+    const box = new THREE.Box3().setFromObject(m);
+    const sz = new THREE.Vector3();
+    const ctr = new THREE.Vector3();
+    box.getSize(sz);
+    box.getCenter(ctr);
+    const cos = Math.cos(rotY);
+    const sin = Math.sin(rotY);
+    const cx = x + ctr.x * cos + ctr.z * sin;
+    const cz = z - ctr.x * sin + ctr.z * cos;
+    const id = `tprop-${name}-${propColliderSeq++}`;
+    if (colliderKind === 'circle') {
+      const r = Math.max(0.35, Math.min(sz.x, sz.z) * 0.48);
+      collision.addCircle(id, cx, cz, r, 'prop', Math.max(1.2, sz.y));
+    } else {
+      collision.addOrientedBox(id, cx, cz, Math.max(0.6, sz.x * 0.94), Math.max(0.6, sz.z * 0.94), rotY, 'prop', Math.max(1.2, sz.y));
+    }
+  }
   m.position.set(x, surfaceHeight(x, z) + yOffset, z);
   m.rotation.y = rotY;
-  m.scale.setScalar(scale);
   scene.add(m);
   return m;
 }
@@ -595,35 +628,35 @@ function mountTetheredWorldProps(): void {
     }
   }
 
-  // Union (West) & Company (East) Tether Pods + Faction Signage (kept clear of spawn lanes!)
-  placeTetherProp('prop_tether_pod_union', -62, -22, Math.PI * 0.5, 1.15);
-  placeTetherProp('prop_tether_pod_union', -62, 22, Math.PI * 0.5, 1.15);
-  placeTetherProp('prop_tether_pod_company', 62, -22, -Math.PI * 0.5, 1.15);
-  placeTetherProp('prop_tether_pod_company', 62, 22, -Math.PI * 0.5, 1.15);
+  // Union (West) & Company (East) Tether Pods + Faction Signage (with exact OBB colliders!)
+  placeTetherProp('prop_tether_pod_union', -62, -22, Math.PI * 0.5, 1.15, 0, true, 'obb');
+  placeTetherProp('prop_tether_pod_union', -62, 22, Math.PI * 0.5, 1.15, 0, true, 'obb');
+  placeTetherProp('prop_tether_pod_company', 62, -22, -Math.PI * 0.5, 1.15, 0, true, 'obb');
+  placeTetherProp('prop_tether_pod_company', 62, 22, -Math.PI * 0.5, 1.15, 0, true, 'obb');
 
-  placeTetherProp('prop_banner_union', -50, -10, Math.PI * 0.5, 1.25);
-  placeTetherProp('prop_banner_union', -50, 10, Math.PI * 0.5, 1.25);
-  placeTetherProp('prop_sign_company', 50, -10, -Math.PI * 0.5, 1.25);
-  placeTetherProp('prop_sign_company', 50, 10, -Math.PI * 0.5, 1.25);
+  placeTetherProp('prop_banner_union', -50, -10, Math.PI * 0.5, 1.25, 0, true, 'obb');
+  placeTetherProp('prop_banner_union', -50, 10, Math.PI * 0.5, 1.25, 0, true, 'obb');
+  placeTetherProp('prop_sign_company', 50, -10, -Math.PI * 0.5, 1.25, 0, true, 'obb');
+  placeTetherProp('prop_sign_company', 50, 10, -Math.PI * 0.5, 1.25, 0, true, 'obb');
 
-  // Industrial Floodlights illuminating bridges & basin center
+  // Industrial Floodlights illuminating bridges & basin center (solid pole colliders!)
   for (const [fx, fz, fyaw] of [
     [-14, 22, -Math.PI * 0.25], [14, 22, Math.PI * 0.25],
     [-14, -22, -Math.PI * 0.75], [14, -22, Math.PI * 0.75],
   ] as const) {
-    placeTetherProp('prop_floodlight', fx, fz, fyaw, 1.1, 0, false);
+    placeTetherProp('prop_floodlight', fx, fz, fyaw, 1.1, 0, false, 'circle');
   }
 
-  // Functional Jump Pads (boosts combatants vertically!)
+  // Functional Jump Pads (walk-on triggers -> no blocking collider)
   for (const jp of jumpPads) {
-    placeTetherProp('prop_jump_pad', jp.x, jp.z, 0, 1.2, 0.04, false);
+    placeTetherProp('prop_jump_pad', jp.x, jp.z, 0, 1.2, 0.04, false, 'none');
   }
 
-  // Ore Carts, Pipe Runs & Industrial Barrel Clusters
-  placeTetherProp('prop_ore_cart', -28, 16, 0.4, 1.1);
-  placeTetherProp('prop_ore_cart', 28, -16, -2.7, 1.1);
-  placeTetherProp('prop_pipe_run', -36, 0, Math.PI * 0.5, 1.15, 0, false);
-  placeTetherProp('prop_pipe_run', 36, 0, Math.PI * 0.5, 1.15, 0, false);
+  // Ore Carts, Pipe Runs & Industrial Barrel Clusters (exact OBB & circle colliders!)
+  placeTetherProp('prop_ore_cart', -28, 16, 0.4, 1.1, 0, true, 'obb');
+  placeTetherProp('prop_ore_cart', 28, -16, -2.7, 1.1, 0, true, 'obb');
+  placeTetherProp('prop_pipe_run', -36, 0, Math.PI * 0.5, 1.15, 0, false, 'obb');
+  placeTetherProp('prop_pipe_run', 36, 0, Math.PI * 0.5, 1.15, 0, false, 'obb');
 
   const barrelSpots: [number, number, boolean][] = [
     [-46, 17, false], [-45, 18.2, true], [46, 17, false], [45, 18.2, true],
@@ -631,8 +664,11 @@ function mountTetheredWorldProps(): void {
     [-8, 6, false], [8, -6, true],
   ];
   for (const [bx, bz, rusty] of barrelSpots) {
-    placeTetherProp(rusty ? 'prop_barrel_rusty' : 'prop_barrel', bx, bz, (bx * 0.7) % 6.28, 1.05, 0, false);
+    placeTetherProp(rusty ? 'prop_barrel_rusty' : 'prop_barrel', bx, bz, (bx * 0.7) % 6.28, 1.05, 0, false, 'circle');
   }
+
+  // Re-bake bot navigation flow fields with all 26 world prop colliders included!
+  rebakeNodeFlows();
 }
 
 const assetBaseUrl = new URL('../assets/tethered/', window.location.href).href;
@@ -698,6 +734,38 @@ const menuBtn = document.getElementById('menu-btn')!;
 const viewBtn = document.getElementById('view-btn')!;
 const autoBtn = document.getElementById('auto-btn')!;
 const padBtn = document.getElementById('pad-btn')!;
+const debugBtn = document.getElementById('debug-btn')!;
+const debugDiag = new DebugDiagnostics({
+  appName: 'Tethered: Tailings Basin',
+  version: '3.3.0',
+  pipeline,
+  open: new URLSearchParams(window.location.search).get('debug') === '1',
+  getState: () => ({
+    view: viewMode,
+    autoMatch,
+    tier: pipeline.tier,
+    pos: `${human.x.toFixed(1)},${human.y.toFixed(1)},${human.z.toFixed(1)}`,
+    hp: Math.round(human.hp),
+    weapon: ARSENAL[human.weaponSlot].short,
+    colliders: collision.size,
+    glbs: glbLoadedCount,
+  }),
+  onErrorCountChange: (errs) => {
+    debugBtn.style.background = errs > 0 ? '#dc2626' : '';
+    debugBtn.textContent = errs > 0 ? `⚠️ Debug (${errs})` : '🐞 Debug';
+  },
+});
+debugBtn.addEventListener('click', () => {
+  const open = debugDiag.toggle();
+  debugBtn.classList.toggle('on', open);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'F3' || e.key === '`') {
+    e.preventDefault();
+    const open = debugDiag.toggle();
+    debugBtn.classList.toggle('on', open);
+  }
+});
 const miniFpsEl = document.getElementById('mini-fps')!;
 const statsEl = document.getElementById('stats')!;
 const scUnionEl = document.getElementById('sc-union')!;
@@ -1205,7 +1273,9 @@ const loop = new EngineLoop({
     const userMoved = Math.abs(snap.moveX) > 0.08 || Math.abs(snap.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoMatch && userMoved) setAutoMatch(false);
 
-    // Human controls (when not in Auto Match)
+    // Human controls (when not in Auto Match) — capture pre-move coordinates for anti-tunneling swept collision!
+    const humanPrevX = human.x;
+    const humanPrevZ = human.z;
     if (!autoMatch && human.alive) {
       const lookSens = adsActive ? 0.62 : 1.05;
       camYaw += snap.lookX * lookSens;
@@ -1274,8 +1344,8 @@ const loop = new EngineLoop({
         continue;
       }
 
-      const prevX = c.x;
-      const prevZ = c.z;
+      const prevX = c.id === human.id && !autoMatch ? humanPrevX : c.x;
+      const prevZ = c.id === human.id && !autoMatch ? humanPrevZ : c.z;
       if (!c.isHuman) stepBot(c, dt);
       if (!c.isHuman) {
         c.moveSpeed = Math.hypot(c.x - prevX, c.z - prevZ) / Math.max(1e-4, dt);
@@ -1290,16 +1360,47 @@ const loop = new EngineLoop({
         }
       }
 
-      // Gravity & terrain/bridge grounding
+      // Swept anti-tunneling collision against all bunkers, walls, Tether pods, ore carts, pipes, floodlights & barrels!
+      const res = collision.resolveSweptCircle(prevX, prevZ, c.x, c.z, 0.64);
+      if (res.hit) { c.x = res.x; c.z = res.z; }
+
+      // Solid collision against deployed Engineer Auto-Sentries
+      for (const st of sentries) {
+        const sdx = c.x - st.x;
+        const sdz = c.z - st.z;
+        const sd2 = sdx * sdx + sdz * sdz;
+        const minS = 1.18;
+        if (sd2 < minS * minS && sd2 > 1e-6) {
+          const sd = Math.sqrt(sd2);
+          c.x = st.x + (sdx / sd) * minS;
+          c.z = st.z + (sdz / sd) * minS;
+        }
+      }
+
+      // Solid separation between combatants so players & bots never walk through each other!
+      for (const other of combatants) {
+        if (other.id === c.id || !other.alive) continue;
+        const cdx = c.x - other.x;
+        const cdz = c.z - other.z;
+        const cd2 = cdx * cdx + cdz * cdz;
+        const minC = 1.12;
+        if (cd2 < minC * minC && cd2 > 1e-6) {
+          const cd = Math.sqrt(cd2);
+          const push = (minC - cd) * 0.5;
+          c.x += (cdx / cd) * push;
+          c.z += (cdz / cd) * push;
+        }
+      }
+      // Re-clamp against static walls so combatant push never squeezes anyone into a wall!
+      const postRes = collision.resolveCircle(c.x, c.z, 0.62);
+      if (postRes.hit) { c.x = postRes.x; c.z = postRes.z; }
+
+      // Gravity & terrain/bridge grounding (computed at final resolved XZ!)
       c.vy -= 18.5 * dt;
       c.y += c.vy * dt;
       const gY = surfaceHeight(c.x, c.z);
       const onGround = c.y <= gY + 0.04;
       if (c.y <= gY) { c.y = gY; c.vy = 0; }
-
-      // Cover wall-sliding
-      const res = collision.resolveCircle(c.x, c.z, 0.58);
-      if (res.hit) { c.x = res.x; c.z = res.z; }
 
       // Passive shield recharge when healthy
       if (c.shield < c.maxShield) c.shield = Math.min(c.maxShield, c.shield + 4.5 * dt);
@@ -1591,6 +1692,7 @@ const loop = new EngineLoop({
     weather.update(dt, camera.position, 2.0, 0.6);
     pipeline.render(dt, sky.sunDir);
     profiler.recordFrame(emaMs);
+    debugDiag.recordFrame(dt, emaMs);
 
     // Draw Tactical Radar
     radarCtx.clearRect(0, 0, radarSize, radarSize);
@@ -1641,7 +1743,7 @@ loop.start();
 
 Object.assign(window, {
   tetherDemo: {
-    scene, camera, camRig, vmRig, assets, assetsReady, pipeline, sky, terrain, water, collision, combatants, captureNodes, sentries, touchPad,
+    scene, camera, camRig, vmRig, assets, assetsReady, pipeline, sky, terrain, water, collision, combatants, captureNodes, sentries, touchPad, debugDiag,
     selectWeapon,
     setViewMode,
     triggerRoleAbility: () => triggerRoleAbility(human),

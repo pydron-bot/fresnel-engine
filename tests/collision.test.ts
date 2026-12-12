@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EventBus, SceneManager, CollisionWorld, type GameScene } from '../src/index';
+import { EventBus, SceneManager, CollisionWorld, resolveCircleVsObb, type GameScene } from '../src/index';
 
 describe('Fresnel Engine v0.4.0 — EventBus, SceneManager & CollisionWorld', () => {
   it('delivers typed EventBus on/once/off events safely even during self-unsubscribe', () => {
@@ -93,5 +93,36 @@ describe('Fresnel Engine v0.4.0 — EventBus, SceneManager & CollisionWorld', ()
 
     // Miss when firing opposite direction
     expect(cw.raycast(0, 0, -1, 0, 30)).toBeNull();
+  });
+
+  it('resolves rotated OBB colliders, OBB raycasts, dynamic vehicle OBBs, and anti-tunneling swept moves', () => {
+    const cw = new CollisionWorld(8);
+    // 45° rotated 4×2 box centered at (0, 0)
+    cw.addOrientedBox('angled-crate', 0, 0, 4, 2, Math.PI * 0.25, 'prop', 2.5);
+
+    // Circle penetrating the rotated box gets pushed cleanly outside
+    const rObb = cw.resolveCircle(0.2, 0.2, 0.6);
+    expect(rObb.hit).toBe(true);
+    expect(rObb.hitId).toBe('angled-crate');
+    // Re-checking at resolved position should be free of penetration
+    expect(cw.resolveCircle(rObb.x, rObb.z, 0.59).hit).toBe(false);
+
+    // Raycast hits the rotated OBB
+    const ray = cw.raycast(-6, 0, 1, 0, 12);
+    expect(ray).not.toBeNull();
+    expect(ray!.hitId).toBe('angled-crate');
+    expect(ray!.dist).toBeGreaterThan(3.5);
+    expect(ray!.dist).toBeLessThan(5.5);
+
+    // Anti-tunneling swept move cannot jump across a thin 0.5m barrier at x = 10
+    cw.addBox('thin-wall', 9.75, -5, 10.25, 5, 'cover', 3);
+    const swept = cw.resolveSweptCircle(8.5, 0, 11.5, 0, 0.55);
+    expect(swept.hit).toBe(true);
+    expect(swept.x).toBeLessThan(9.5); // stopped cleanly on the near (-X) side!
+
+    // Standalone dynamic vehicle OBB helper pushes on-foot character outside parked car
+    const carHit = resolveCircleVsObb(0.4, 0.0, 0.5, 0, 0, 1.0, 2.2, 0);
+    expect(carHit.hit).toBe(true);
+    expect(carHit.x).toBeCloseTo(1.5, 4);
   });
 });

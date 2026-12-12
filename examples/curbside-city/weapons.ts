@@ -570,9 +570,9 @@ export class CurbsideWeapons {
       // 1. Wall / building raycast (2D XZ)
       const hLen = Math.hypot(rx, rz);
       if (hLen > 0.05) {
-        const wall = this.ctx.collision.raycastXZ(origin.x, origin.z, rx / hLen, rz / hLen, spec.range * hLen);
+        const wall = this.ctx.collision.raycast(origin.x, origin.z, rx / hLen, rz / hLen, spec.range * hLen);
         if (wall) {
-          hitDist = Math.min(hitDist, wall.distance / hLen);
+          hitDist = Math.min(hitDist, wall.dist / hLen);
           hitKind = 'wall';
         }
       }

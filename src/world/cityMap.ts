@@ -634,13 +634,14 @@ export class MapCityBuilder {
         }
       }
 
-      // Register exact building collider in CollisionWorld
+      // Register exact building collider in CollisionWorld (exact OBB for rotated buildings!)
       if (collisionWorld) {
-        const cos = Math.abs(Math.cos(lot.rot || 0));
-        const sin = Math.abs(Math.sin(lot.rot || 0));
-        const bw = lot.w * cos + lot.d * sin;
-        const bd = lot.w * sin + lot.d * cos;
-        collisionWorld.addBoxCenter(lot.id, lot.x, lot.z, bw, bd, lot.kind === 'building' ? 'building' : lot.kind, h);
+        const tag = lot.kind === 'building' ? 'building' : lot.kind;
+        if (lot.rot && Math.abs(lot.rot) > 1e-4) {
+          collisionWorld.addOrientedBox(lot.id, lot.x, lot.z, lot.w, lot.d, lot.rot, tag, h);
+        } else {
+          collisionWorld.addBoxCenter(lot.id, lot.x, lot.z, lot.w, lot.d, tag, h);
+        }
       }
 
       // District neon roofline trim (prominent in Neon Mile, Glass Heights & Civic Landmarks!)
@@ -785,9 +786,21 @@ export class MapCityBuilder {
       civicVehGeos.push(prepColored(c, roofHex));
     };
     let civicCount = 0;
-    for (const b of map.places.police?.bays ?? []) { addParkedVehicle(b, 0x0f172a, 0xf2f2f2, 4.3, 1.94, 1.15); civicCount++; }
-    for (const b of map.places.fire?.bays ?? []) { addParkedVehicle(b, 0xc3191c, 0xe2e8f0, 7.2, 2.35, 2.25); civicCount++; }
-    for (const b of map.places.hospital?.bays ?? []) { addParkedVehicle(b, 0xf4f4f0, 0xef4444, 5.2, 2.15, 1.95); civicCount++; }
+    for (const b of map.places.police?.bays ?? []) {
+      addParkedVehicle(b, 0x0f172a, 0xf2f2f2, 4.3, 1.94, 1.15);
+      collisionWorld?.addOrientedBox(`civic-pol-${civicCount}`, b.x, b.z, 2.0, 4.4, b.heading, 'vehicle', 1.4);
+      civicCount++;
+    }
+    for (const b of map.places.fire?.bays ?? []) {
+      addParkedVehicle(b, 0xc3191c, 0xe2e8f0, 7.2, 2.35, 2.25);
+      collisionWorld?.addOrientedBox(`civic-fire-${civicCount}`, b.x, b.z, 2.4, 7.2, b.heading, 'vehicle', 2.4);
+      civicCount++;
+    }
+    for (const b of map.places.hospital?.bays ?? []) {
+      addParkedVehicle(b, 0xf4f4f0, 0xef4444, 5.2, 2.15, 1.95);
+      collisionWorld?.addOrientedBox(`civic-hosp-${civicCount}`, b.x, b.z, 2.2, 5.2, b.heading, 'vehicle', 2.1);
+      civicCount++;
+    }
     this.civicVehicleCount = civicCount;
 
     if (civicVehGeos.length > 0) {
@@ -869,18 +882,30 @@ export class MapCityBuilder {
     if (this.fountains.length > 0) {
       const fGeos: THREE.BufferGeometry[] = [];
       const wGeos: THREE.BufferGeometry[] = [];
-      for (const f of this.fountains) {
+      this.fountains.forEach((f, idx) => {
         const rim = new THREE.CylinderGeometry(3.4, 3.6, 0.58, 16);
         rim.translate(f.x, 0.29, f.z);
-        fGeos.push(prepColored(rim, 0x9ca3af));
+        fGeos.push(prepWorldUv(rim, 3.2, 0xc8d0da));
         const col = new THREE.CylinderGeometry(0.55, 0.72, 1.55, 10);
         col.translate(f.x, 0.85, f.z);
-        fGeos.push(prepColored(col, 0xb5bcc6));
+        fGeos.push(prepWorldUv(col, 2.0, 0xd8dfe8));
         const pool = new THREE.CylinderGeometry(3.05, 3.05, 0.14, 16);
         pool.translate(f.x, 0.52, f.z);
-        wGeos.push(prepColored(pool, 0x38bdf8));
-      }
-      const fm = new THREE.Mesh(mergeGeometries(fGeos, false)!, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82 }));
+        wGeos.push(prepWorldUv(pool, 3.0, 0x38bdf8));
+        collisionWorld?.addCircle(`fountain-${idx}`, f.x, f.z, 3.55, 'prop', 1.6);
+      });
+      const fm = new THREE.Mesh(
+        mergeGeometries(fGeos, false)!,
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: sidewalkMaps.map,
+          roughnessMap: sidewalkMaps.roughnessMap,
+          bumpMap: sidewalkMaps.bumpMap,
+          bumpScale: 0.05,
+          roughness: 1.0,
+        }),
+      );
       fm.castShadow = true;
       fm.receiveShadow = true;
       const wm = new THREE.Mesh(mergeGeometries(wGeos, false)!, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.2, emissive: 0x0ea5e9, emissiveIntensity: 0.45 }));

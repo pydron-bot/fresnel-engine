@@ -109,9 +109,11 @@ export {
 } from './animation/stateMachine';
 export {
   CollisionWorld,
+  resolveCircleVsObb,
   type Collider,
   type BoxCollider,
   type CircleCollider,
+  type OrientedBoxCollider,
   type ResolveResult,
   type RaycastHit,
 } from './physics/collision';

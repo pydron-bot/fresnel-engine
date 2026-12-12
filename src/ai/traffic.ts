@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoadGraph, type RoadEdge } from './roadGraph';
 import { steerFlee } from './steering';
+import type { CollisionWorld } from '../physics/collision';
 
 export type TrafficArchetype =
   | 'sedan'
@@ -800,7 +801,13 @@ export class CrowdSystem {
     this.syncMeshes();
   }
 
-  update(dt: number, simTime: number, threatPos?: THREE.Vector3, threatSpeed = 0): void {
+  update(
+    dt: number,
+    simTime: number,
+    threatPos?: THREE.Vector3,
+    threatSpeed = 0,
+    collisionWorld?: CollisionWorld,
+  ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
@@ -843,8 +850,24 @@ export class CrowdSystem {
         p.vz += (dvz / dvl) * stepV;
       }
 
-      p.x += p.vx * safeDt;
-      p.z += p.vz * safeDt;
+      const nextX = p.x + p.vx * safeDt;
+      const nextZ = p.z + p.vz * safeDt;
+      if (collisionWorld) {
+        const res = collisionWorld.resolveCircle(nextX, nextZ, 0.36);
+        p.x = res.x;
+        p.z = res.z;
+        if (res.hit) {
+          // Slide pedestrian velocity tangentially along building/prop surface so they never clip through!
+          const vn = p.vx * res.normalX + p.vz * res.normalZ;
+          if (vn < 0) {
+            p.vx -= res.normalX * vn;
+            p.vz -= res.normalZ * vn;
+          }
+        }
+      } else {
+        p.x = nextX;
+        p.z = nextZ;
+      }
       p.speed = Math.hypot(p.vx, p.vz);
 
       // Smooth angular-rate-limited turning aligned to actual velocity vector!
