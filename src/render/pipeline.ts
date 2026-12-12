@@ -1,16 +1,20 @@
 /**
- * Unified HDR RenderPipeline (`RenderPipeline`) for Fresnel Engine:
- *  - Wraps Three.js `WebGLRenderer`, `EffectComposer` (HalfFloat HDR), `EnergyBloomPass` (CoD:AW Karis),
- *    and AgX Filmic Tone Mapping + Grade + Vignette in one zero-boilerplate class.
- *  - Handles 5 quality tiers (`phone | low | medium | high | ultra`), safe iOS/HiDPI DPR capping,
+ * Unified HDR RenderPipeline (`RenderPipeline`) for Fresnel Engine (`v2.6.0+`):
+ *  - Renders the 3D scene ONCE into a dedicated HalfFloat HDR `sceneTarget` with a hardware `DepthTexture`
+ *    (eliminating WebGL 2 depth feedback loops cleanly across every pass!)
+ *  - Modular quality-tiered post-processing chain:
+ *      1. `GtaoPass` — Half-res Ground-Truth Ambient Occlusion + screen-space micro-contact shadows + bilateral blur
+ *      2. `SsrPass` — Screen-space wet/glossy surface reflections (roads, plazas, puddles, water)
+ *      3. `EnergyBloomPass` — CoD:AW 13-tap Karis-averaged HDR bloom
+ *      4. `CinematicGradePass` — Bokeh Depth of Field + Speed Motion Blur + FXAA edge AA + AgX Filmic + Vignette
+ *  - Handles 5 quality tiers (`phone | low | medium | high | ultra`), safe iOS/iPadOS DPR caps,
  *    and full-viewport resize events automatically.
  */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { EnergyBloomPass } from './webgl/EnergyBloomPass';
-import { AGX_GLSL } from './webgl/agxGlsl';
+import { GtaoPass } from './webgl/GtaoPass';
+import { SsrPass } from './webgl/SsrPass';
+import { CinematicGradePass } from './webgl/CinematicPass';
 import {
   QUALITY_PROFILES,
   bindViewportResize,
@@ -19,40 +23,32 @@ import {
   type QualityTier,
 } from '../core/quality';
 
-const AgxGradeShader = {
-  name: 'RenderEngineAgxGrade',
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    uExposure: { value: 1.05 },
-    uPunchy: { value: 0.45 },
-    uVignette: { value: 0.24 },
-    uAspect: { value: 16 / 9 },
-  },
-  vertexShader: /* glsl */ `
-    varying vec2 vUv;
-    void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
-  `,
-  fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse;
-    uniform float uExposure, uPunchy, uVignette, uAspect;
-    varying vec2 vUv;
-    ${AGX_GLSL}
-    void main() {
-      vec4 t = texture2D(tDiffuse, vUv);
-      vec3 c = feAgxToneMapping(t.rgb * uExposure, uPunchy);
-      vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
-      c *= 1.0 - uVignette * smoothstep(0.4, 1.15, length(d));
-      gl_FragColor = sRGBTransferOETF(vec4(c, t.a));
-    }
-  `,
-};
-
 export interface PipelineOptions {
   canvas?: HTMLCanvasElement;
   tier?: QualityTier;
   exposure?: number;
   bloomStrength?: number;
   bloomThreshold?: number;
+  /** Enable GTAO + contact shadows on High/Ultra tiers (default `true`). */
+  gtao?: boolean;
+  /** Initial SSR wet-surface reflection strength (`0..0.75`, default `0`). */
+  ssrStrength?: number;
+}
+
+export interface PipelineSettingsSnapshot {
+  tier: QualityTier;
+  exposure: number;
+  bloomEnabled: boolean;
+  bloomStrength: number;
+  gtaoEnabled: boolean;
+  gtaoIntensity: number;
+  contactShadows: number;
+  ssrStrength: number;
+  dofStrength: number;
+  dofFocus: number;
+  dofRange: number;
+  motionBlur: number;
+  aaEnabled: boolean;
 }
 
 export class RenderPipeline {
@@ -60,12 +56,20 @@ export class RenderPipeline {
   readonly device = detectDevice();
   tier: QualityTier;
 
-  private readonly composer: EffectComposer;
+  private readonly sceneTarget: THREE.WebGLRenderTarget;
+  private readonly pingA: THREE.WebGLRenderTarget;
+  private readonly pingB: THREE.WebGLRenderTarget;
+  private readonly depthTexture: THREE.DepthTexture;
+
+  private readonly gtaoPass: GtaoPass;
+  private readonly ssrPass: SsrPass;
   private readonly bloomPass: EnergyBloomPass;
-  private readonly gradePass: ShaderPass;
+  private readonly gradePass: CinematicGradePass;
+
   private readonly unbindResize: () => void;
   private width = 1280;
   private height = 720;
+  private gtaoUserEnabled: boolean;
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -73,15 +77,16 @@ export class RenderPipeline {
     opts: PipelineOptions = {},
   ) {
     this.tier = opts.tier ?? (this.device.isPhone ? 'phone' : this.device.isIPad ? 'medium' : 'high');
+    this.gtaoUserEnabled = opts.gtao ?? true;
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: opts.canvas,
-      antialias: true,
+      antialias: false,
       powerPreference: 'high-performance',
     });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMapping = THREE.NoToneMapping; // Handled in CinematicGradePass (AgX)
     this.renderer.toneMappingExposure = opts.exposure ?? 1.05;
     this.renderer.info.autoReset = false;
 
@@ -89,22 +94,44 @@ export class RenderPipeline {
       document.body.appendChild(this.renderer.domElement);
     }
 
-    const rt = new THREE.WebGLRenderTarget(1280, 720, {
+    // Dedicated scene target with hardware DepthTexture (never written to by post passes -> zero feedback loops!)
+    this.depthTexture = new THREE.DepthTexture(1280, 720, THREE.UnsignedIntType);
+    this.depthTexture.minFilter = THREE.NearestFilter;
+    this.depthTexture.magFilter = THREE.NearestFilter;
+
+    this.sceneTarget = new THREE.WebGLRenderTarget(1280, 720, {
       type: THREE.HalfFloatType,
-      samples: this.tier === 'high' || this.tier === 'ultra' ? 4 : 0,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: true,
+      depthTexture: this.depthTexture,
     });
-    this.composer = new EffectComposer(this.renderer, rt);
-    this.composer.addPass(new RenderPass(scene, camera));
+    const postRtOpts: THREE.RenderTargetOptions = {
+      type: THREE.HalfFloatType,
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter,
+      depthBuffer: false,
+    };
+    this.pingA = new THREE.WebGLRenderTarget(1280, 720, postRtOpts);
+    this.pingB = new THREE.WebGLRenderTarget(1280, 720, postRtOpts);
+
+    this.gtaoPass = new GtaoPass(1280, 720, camera, { radius: 1.65, intensity: 1.15, contactShadows: 0.55 });
+    this.gtaoPass.depthTexture = this.depthTexture;
+
+    this.ssrPass = new SsrPass(1280, 720, camera);
+    this.ssrPass.depthTexture = this.depthTexture;
+    this.ssrPass.strength = opts.ssrStrength ?? 0;
+
     this.bloomPass = new EnergyBloomPass(1280, 720, {
       strength: opts.bloomStrength ?? 0.34,
       threshold: opts.bloomThreshold ?? 1.05,
       radius: 1.15,
       mipCount: 6,
     });
-    this.composer.addPass(this.bloomPass);
-    this.gradePass = new ShaderPass(AgxGradeShader);
-    this.gradePass.uniforms.uExposure.value = opts.exposure ?? 1.05;
-    this.composer.addPass(this.gradePass);
+
+    this.gradePass = new CinematicGradePass(1280, 720, camera);
+    this.gradePass.depthTexture = this.depthTexture;
+    this.gradePass.exposure = opts.exposure ?? 1.05;
 
     this.unbindResize = bindViewportResize(this.renderer.domElement, (w, h) => this.resize(w, h));
     this.setQuality(this.tier);
@@ -114,6 +141,9 @@ export class RenderPipeline {
     this.tier = tier;
     const p = QUALITY_PROFILES[tier];
     this.bloomPass.enabled = p.enableBloom;
+    this.gtaoPass.enabled = this.gtaoUserEnabled && (tier === 'high' || tier === 'ultra');
+    this.ssrPass.enabled = tier === 'medium' || tier === 'high' || tier === 'ultra';
+    this.gradePass.aaEnabled = tier !== 'low';
     this.renderer.shadowMap.enabled = p.shadowMapSize > 0;
     this.resize(this.width, this.height);
   }
@@ -123,28 +153,131 @@ export class RenderPipeline {
     this.height = Math.max(1, h);
     const p = QUALITY_PROFILES[this.tier];
     const pr = computeSafePixelRatio(this.device, p.renderScale);
+    const rw = Math.max(1, Math.round(this.width * pr));
+    const rh = Math.max(1, Math.round(this.height * pr));
+
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
     this.camera.updateProjectionMatrix();
-    this.composer.setPixelRatio(pr);
-    this.composer.setSize(this.width, this.height);
-    this.gradePass.uniforms.uAspect.value = this.camera.aspect;
+
+    this.sceneTarget.setSize(rw, rh);
+    this.pingA.setSize(rw, rh);
+    this.pingB.setSize(rw, rh);
+    this.gtaoPass.setSize(rw, rh);
+    this.ssrPass.setSize(rw, rh);
+    this.bloomPass.setSize(rw, rh);
+    this.gradePass.setSize(rw, rh);
   }
 
   setExposure(v: number): void {
     this.renderer.toneMappingExposure = v;
-    this.gradePass.uniforms.uExposure.value = v;
+    this.gradePass.exposure = v;
   }
 
-  render(dt: number): void {
+  setBloom(strength: number, threshold?: number): void {
+    this.bloomPass.strength = Math.max(0, strength);
+    if (threshold !== undefined) this.bloomPass.threshold = threshold;
+  }
+
+  setGtao(enabled: boolean, intensity?: number, contactShadows?: number): void {
+    this.gtaoUserEnabled = enabled;
+    this.gtaoPass.enabled = enabled && (this.tier === 'medium' || this.tier === 'high' || this.tier === 'ultra');
+    if (intensity !== undefined) this.gtaoPass.intensity = Math.max(0, intensity);
+    if (contactShadows !== undefined) this.gtaoPass.contactShadows = Math.max(0, contactShadows);
+  }
+
+  setSunDirection(worldSunDir: THREE.Vector3): void {
+    this.gtaoPass.setSunDirection(worldSunDir);
+  }
+
+  /** Set screen-space wet/glossy surface reflection strength (`0` = off, `0.15..0.7` = wet roads/plazas). */
+  setSsr(strength: number, maxDistance?: number): void {
+    this.ssrPass.strength = Math.max(0, Math.min(0.85, strength));
+    if (maxDistance !== undefined) this.ssrPass.maxDistance = Math.max(4, maxDistance);
+  }
+
+  /** Configure Bokeh Depth of Field (`strength = 0` disables DoF). */
+  setDof(strength: number, focusDist?: number, focusRange?: number): void {
+    this.gradePass.dofStrength = Math.max(0, Math.min(1, strength));
+    if (focusDist !== undefined) this.gradePass.dofFocus = Math.max(0.5, focusDist);
+    if (focusRange !== undefined) this.gradePass.dofRange = Math.max(1, focusRange);
+  }
+
+  /** Set radial speed motion blur (`0..1`). */
+  setMotionBlur(strength: number): void {
+    this.gradePass.motionBlur = Math.max(0, Math.min(1, strength));
+  }
+
+  setAntiAliasing(enabled: boolean): void {
+    this.gradePass.aaEnabled = enabled;
+  }
+
+  getSettings(): PipelineSettingsSnapshot {
+    return {
+      tier: this.tier,
+      exposure: this.gradePass.exposure,
+      bloomEnabled: this.bloomPass.enabled,
+      bloomStrength: this.bloomPass.strength,
+      gtaoEnabled: this.gtaoPass.enabled,
+      gtaoIntensity: this.gtaoPass.intensity,
+      contactShadows: this.gtaoPass.contactShadows,
+      ssrStrength: this.ssrPass.strength,
+      dofStrength: this.gradePass.dofStrength,
+      dofFocus: this.gradePass.dofFocus,
+      dofRange: this.gradePass.dofRange,
+      motionBlur: this.gradePass.motionBlur,
+      aaEnabled: this.gradePass.aaEnabled,
+    };
+  }
+
+  render(_dt: number, sunDir?: THREE.Vector3): void {
     this.renderer.info.reset();
+    if (sunDir) this.gtaoPass.setSunDirection(sunDir);
+
     if (this.tier === 'low') {
+      this.renderer.toneMapping = THREE.AgXToneMapping;
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera);
+      this.renderer.toneMapping = THREE.NoToneMapping;
       return;
     }
-    this.composer.render(dt);
+
+    // 1. Render 3D scene ONCE into HDR sceneTarget (+ hardware depthTexture)
+    this.renderer.setRenderTarget(this.sceneTarget);
+    this.renderer.render(this.scene, this.camera);
+
+    let readBuf: THREE.WebGLRenderTarget = this.sceneTarget;
+    let writeBuf: THREE.WebGLRenderTarget = this.pingA;
+    const swap = () => {
+      readBuf = writeBuf;
+      writeBuf = readBuf === this.pingA ? this.pingB : this.pingA;
+    };
+
+    // 2. GTAO + Contact Shadows (half-res + bilateral blur)
+    if (this.gtaoPass.enabled && this.gtaoPass.intensity > 0.001) {
+      this.gtaoPass.renderToScreen = false;
+      this.gtaoPass.render(this.renderer, writeBuf, readBuf);
+      swap();
+    }
+
+    // 3. Screen-Space Wet/Glossy Reflections
+    if (this.ssrPass.enabled && this.ssrPass.strength > 0.005) {
+      this.ssrPass.renderToScreen = false;
+      this.ssrPass.render(this.renderer, writeBuf, readBuf);
+      swap();
+    }
+
+    // 4. CoD:AW Energy-Conserving HDR Bloom
+    if (this.bloomPass.enabled && this.bloomPass.strength > 0.001) {
+      this.bloomPass.renderToScreen = false;
+      this.bloomPass.render(this.renderer, writeBuf, readBuf);
+      swap();
+    }
+
+    // 5. Final Cinematic Grade (Bokeh DoF + Speed Motion Blur + FXAA + AgX + Vignette -> Screen!)
+    this.gradePass.renderToScreen = true;
+    this.gradePass.render(this.renderer, writeBuf, readBuf);
   }
 
   get stats(): { draws: number; triangles: number } {
@@ -156,9 +289,14 @@ export class RenderPipeline {
 
   dispose(): void {
     this.unbindResize();
+    this.gtaoPass.dispose();
+    this.ssrPass.dispose();
     this.bloomPass.dispose();
     this.gradePass.dispose();
-    this.composer.dispose();
+    this.sceneTarget.dispose();
+    this.depthTexture.dispose();
+    this.pingA.dispose();
+    this.pingB.dispose();
     this.renderer.dispose();
   }
 }

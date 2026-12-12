@@ -1465,7 +1465,9 @@ const loop = new EngineLoop({
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     particles.update(dt, 1.2, 0.5);
     audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
-    pipeline.render(dt);
+    pipeline.setSsr(Math.max(0.08, weather.wetness * 0.56) * (0.45 + sky.night * 0.55), 32);
+    pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
+    pipeline.render(dt, sky.sunDir);
 
     // Refresh A* GPS route & MinimapRadar (including green Pay 'n' Spray blips!)
     routeTimer -= dt;

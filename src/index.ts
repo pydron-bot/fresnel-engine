@@ -80,8 +80,15 @@ export {
 } from './physics/collision';
 
 // Rendering Pipeline & Shader Toolkits
-export { RenderPipeline, type PipelineOptions } from './render/pipeline';
+export {
+  RenderPipeline,
+  type PipelineOptions,
+  type PipelineSettingsSnapshot,
+} from './render/pipeline';
 export { EnergyBloomPass, type EnergyBloomOptions } from './render/webgl/EnergyBloomPass';
+export { GtaoPass, type GtaoOptions } from './render/webgl/GtaoPass';
+export { SsrPass } from './render/webgl/SsrPass';
+export { CinematicGradePass } from './render/webgl/CinematicPass';
 export { AGX_GLSL } from './render/webgl/agxGlsl';
 export {
   HEX_TILING_GLSL,

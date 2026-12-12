@@ -488,7 +488,9 @@ world.addSystem({
     weather.update(dt, camera.position, wind.direction.x * wind.strength * 2.2, wind.direction.y * wind.strength * 2.2);
     water.update(simTime, wind.strength + weather.rainIntensity * 0.65, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     audio.update(wind.strength, controlMode === 'boat' ? boat.speed : car.speed, controlMode !== 'foot');
-    pipeline.render(dt);
+    pipeline.setSsr(weather.wetness * 0.44, 28);
+    pipeline.setMotionBlur(controlMode === 'car' ? THREE.MathUtils.clamp((Math.abs(car.speed) - 16) / 24, 0, 0.45) : 0);
+    pipeline.render(dt, sky.sunDir);
   },
 });
 
