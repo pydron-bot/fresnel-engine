@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Fresnel Engine — Exo Genesis: Touchdown</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0e14; color: #e9eff8;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    #topbar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 30;
+      display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+      pointer-events: none;
+    }
+    #topbar > * { pointer-events: auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 11px; border-radius: 999px;
+      background: rgba(11, 16, 24, 0.80);
+      border: 1px solid rgba(110, 224, 245, 0.25);
+      backdrop-filter: blur(10px);
+      color: #e6f2fa; font-size: 12px; font-weight: 600;
+      text-decoration: none; cursor: pointer;
+      transition: background .15s, border-color .15s;
+    }
+    .pill:hover { background: rgba(20, 34, 48, 0.92); border-color: rgba(110, 224, 245, 0.55); }
+    .pill.active { background: rgba(24, 146, 178, 0.42); border-color: #6ee7ff; color: #ffffff; }
+    .pill.warn { background: rgba(185, 65, 38, 0.48); border-color: #ff9a72; }
+    .pill.stat { cursor: default; font-variant-numeric: tabular-nums; }
+    .pill .val { color: #7ceeff; font-weight: 700; }
+    .pill .amber { color: #ffca6b; font-weight: 700; }
+    .pill .green { color: #7dffb0; font-weight: 700; }
+    .pill .red { color: #ff8977; font-weight: 700; }
+
+    #drawer {
+      position: fixed; top: 52px; left: 10px; z-index: 28;
+      width: min(328px, calc(100vw - 20px));
+      max-height: calc(100vh - 140px); overflow-y: auto;
+      background: rgba(9, 14, 22, 0.88);
+      border: 1px solid rgba(110, 224, 245, 0.24);
+      border-radius: 14px; padding: 12px 13px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 14px 36px rgba(0,0,0,0.52);
+      transition: opacity .18s, transform .18s;
+    }
+    #drawer.collapsed { opacity: 0; transform: translateY(-8px); pointer-events: none; }
+    .sec { margin-bottom: 11px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .sec:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: 0; }
+    .sec h3 {
+      font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+      color: #79d8ee; margin-bottom: 7px; display: flex; justify-content: space-between;
+    }
+    .row { display: flex; gap: 5px; flex-wrap: wrap; }
+    .btn {
+      padding: 5px 9px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(255,255,255,0.05); color: #dce8f5;
+      font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .btn:hover { background: rgba(110, 224, 245, 0.16); border-color: rgba(110, 224, 245, 0.45); }
+    .btn.on { background: rgba(45, 190, 220, 0.34); border-color: #72ecff; color: #fff; }
+    .btn.muted { opacity: 0.42; text-decoration: line-through; }
+    .help { font-size: 11px; color: #9db2c7; line-height: 1.45; }
+
+    #buildbar {
+      position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 26; display: flex; gap: 6px; padding: 7px 9px;
+      background: rgba(9, 14, 22, 0.84);
+      border: 1px solid rgba(110, 224, 245, 0.25);
+      border-radius: 14px; backdrop-filter: blur(10px);
+      max-width: calc(100vw - 16px); overflow-x: auto;
+    }
+    .bcard {
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      min-width: 74px; padding: 6px 8px; border-radius: 9px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(255,255,255,0.04); color: #e3f0fa;
+      cursor: pointer; font-size: 11px; font-weight: 600;
+      transition: background .14s, border-color .14s, transform .1s;
+    }
+    .bcard:hover { background: rgba(110, 224, 245, 0.16); border-color: rgba(110, 224, 245, 0.5); }
+    .bcard.sel { background: rgba(34, 180, 212, 0.35); border-color: #72f2ff; transform: translateY(-2px); }
+    .bcard .cost { font-size: 10px; color: #ffd07a; font-variant-numeric: tabular-nums; }
+    .bcard .hk { font-size: 9px; color: #7bbad0; }
+
+    #banner {
+      position: fixed; top: 54px; left: 50%; transform: translateX(-50%);
+      z-index: 25; padding: 6px 14px; border-radius: 999px;
+      background: rgba(12, 22, 34, 0.84); border: 1px solid rgba(110, 224, 245, 0.35);
+      font-size: 12px; font-weight: 600; color: #bceeff; pointer-events: none;
+      opacity: 0; transition: opacity .25s;
+    }
+    #banner.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="topbar">
+    <a class="pill" href="../index.html">← Hub</a>
+    <button id="btn-menu" class="pill">☰ Studio</button>
+    <button id="btn-music" class="pill">♫ Music: Off</button>
+    <button id="btn-auto" class="pill">▶ Auto Colony</button>
+    <button id="btn-wave" class="pill warn">⚡ Send Wave</button>
+    <button id="btn-cam" class="pill">🎥 RTS Cam</button>
+    <button id="btn-pad" class="pill">🕹 Pad</button>
+    <div class="pill stat" id="stat-res">
+      Alloy <span class="amber" id="v-alloy">180</span> ·
+      Power <span class="green" id="v-power">+24</span> ·
+      Wave <span class="red" id="v-wave">0</span> ·
+      <span class="val" id="v-sol">Sol 1 · 10:30</span>
+    </div>
+    <div class="pill stat" id="stat-perf">60 fps</div>
+  </div>
+
+  <div id="banner">Click terrain to 3D-print structure · Right-drag or WASD to navigate</div>
+
+  <div id="drawer" class="collapsed">
+    <div class="sec">
+      <h3>Exo Genesis · Procedural Music Studio <span id="music-now">Idle</span></h3>
+      <div class="row" id="mood-btns" style="margin-bottom:6px"></div>
+      <div class="row" id="layer-btns"></div>
+    </div>
+    <div class="sec">
+      <h3>Sol Time & Weather</h3>
+      <div class="row" style="margin-bottom:6px">
+        <button class="btn" data-sol="10.5">☀ Day</button>
+        <button class="btn" data-sol="17.8">🌅 Dusk</button>
+        <button class="btn" data-sol="22.8">🌙 Night</button>
+        <button class="btn on" id="btn-solflow">⏱ Auto Sol</button>
+      </div>
+      <div class="row">
+        <button class="btn on" data-w="clear">Clear</button>
+        <button class="btn" data-w="rain">Rain</button>
+        <button class="btn" data-w="storm">Storm</button>
+      </div>
+    </div>
+    <div class="sec">
+      <h3>Quality Tier</h3>
+      <div class="row" id="qual-btns">
+        <button class="btn" data-q="phone">Phone</button>
+        <button class="btn" data-q="medium">Medium</button>
+        <button class="btn on" data-q="high">High</button>
+        <button class="btn" data-q="ultra">Ultra</button>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="help">
+        <b>Controls:</b> <b>WASD</b> pan · <b>Q/E</b> or right-drag orbit · <b>Scroll</b> zoom · <b>1–6</b> select structure &amp; click ground to 3D-print · <b>V</b> Rover First-Person · <b>M</b> toggle music.<br/>
+        Uses Fresnel Engine's <code>ProceduralMusicEngine</code>, <code>MusicDirector</code>, <code>PrintedConstruction</code>, <code>ShieldDomes</code> &amp; <code>DynamicFlashLights</code>.
+      </div>
+    </div>
+  </div>
+
+  <div id="buildbar">
+    <button class="bcard" data-b="solar"><span class="hk">[1]</span><span>Solar</span><span class="cost">45 Alloy</span></button>
+    <button class="bcard" data-b="battery"><span class="hk">[2]</span><span>Battery</span><span class="cost">50 Alloy</span></button>
+    <button class="bcard" data-b="depot"><span class="hk">[3]</span><span>Depot</span><span class="cost">65 Alloy</span></button>
+    <button class="bcard" data-b="turret"><span class="hk">[4]</span><span>Turret</span><span class="cost">75 Alloy</span></button>
+    <button class="bcard" data-b="bay"><span class="hk">[5]</span><span>Veh. Bay</span><span class="cost">110 Alloy</span></button>
+    <button class="bcard" data-b="shield"><span class="hk">[6]</span><span>Shield</span><span class="cost">125 Alloy</span></button>
+  </div>
+
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

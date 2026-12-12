@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ParticleSystem, WeatherSystem } from '../src/index';
+import {
+  ParticleSystem,
+  WeatherSystem,
+  PrintedConstruction,
+  ShieldDomes,
+  DynamicFlashLights,
+  FLASH_SLOTS,
+} from '../src/index';
 
 describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
   it('pools, updates, and expires soft & additive particles cleanly', () => {
@@ -41,5 +48,43 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     expect(weather.snowMesh.visible).toBe(true);
     expect(weather.rainMesh.visible).toBe(false);
     weather.dispose();
+  });
+
+  it('tracks PrintedConstruction progress, ShieldDomes sync & hit-flash, and DynamicFlashLights top-4 selection', () => {
+    // 1. PrintedConstruction
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 4, 2),
+      new THREE.MeshStandardMaterial({ color: '#cccccc' }),
+    );
+    box.position.y = 2;
+    const printed = new PrintedConstruction(box);
+    expect(printed.height).toBeCloseTo(4, 2);
+    printed.setProgress(0.5, 1.2);
+    expect(printed.cutHeight).toBeGreaterThan(1.5);
+    expect(printed.cutHeight).toBeLessThan(2.5);
+    printed.dispose();
+
+    // 2. ShieldDomes
+    const domes = new ShieldDomes({ heightAt: () => 1.0 });
+    domes.sync([{ id: 's1', x: 10, z: -5, radius: 12, charge: 1.0, up: true }], 0.5, 0.016);
+    expect(domes.activeCount).toBe(1);
+    domes.sync([{ id: 's1', x: 10, z: -5, radius: 12, charge: 0.7, up: true }], 0.6, 0.016);
+    expect(domes.activeCount).toBe(1);
+    domes.sync([], 0.7, 0.016);
+    expect(domes.activeCount).toBe(0);
+    domes.dispose();
+
+    // 3. DynamicFlashLights selects brightest 4 and fades bursts cleanly
+    const flashes = new DynamicFlashLights();
+    const cam = new THREE.PerspectiveCamera(60, 1.6, 0.1, 200);
+    cam.position.set(0, 10, 20);
+    cam.lookAt(0, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      flashes.flash(i * 2, 1, 0, '#ffaa44', 0.5 + i * 0.5, 8, 0.3);
+    }
+    flashes.update(cam, 0.016, 1.0);
+    expect(flashes.activeSlots).toBe(FLASH_SLOTS);
+    for (let i = 0; i < 30; i++) flashes.update(cam, 0.02, 1.0 + i * 0.02);
+    expect(flashes.activeSlots).toBe(0);
   });
 });

@@ -15,6 +15,7 @@ export default defineConfig({
         alpine: resolve(__dirname, 'examples/alpine-sandbox/index.html'),
         curbside: resolve(__dirname, 'examples/curbside-city/index.html'),
         collision: resolve(__dirname, 'examples/collision-arena/index.html'),
+        exogenesis: resolve(__dirname, 'examples/exogenesis/index.html'),
       },
     },
   },

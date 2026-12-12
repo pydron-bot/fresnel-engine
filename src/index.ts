@@ -50,6 +50,7 @@ export {
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
+export { ShieldDomes, type ShieldLook } from './vfx/shieldDome';
 
 // AI, Road Networks & Autonomous Traffic/Crowd
 export {
@@ -91,6 +92,14 @@ export {
   SILHOUETTE_RIM_GLSL,
 } from './render/webgl/surfaceGlsl';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
+export { PrintedConstruction } from './render/webgl/printShader';
+export {
+  DynamicFlashLights,
+  FLASH_SLOTS,
+  FLASH_GLSL,
+  type FlashFlicker,
+  type FlashUniformBlock,
+} from './render/webgl/flashLights';
 export {
   probeWebGpuLimits,
   holdShadows,
