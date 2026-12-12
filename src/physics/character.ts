@@ -74,6 +74,11 @@ export class CharacterActor {
   private readonly torsoMesh: THREE.Mesh;
   private readonly headGroup: THREE.Group;
   private readonly statusMat: THREE.MeshStandardMaterial;
+  // Optional attached skeletal GLB human model (`player.glb`, etc.) with automatic Idle/Walk/Run/Fall clips
+  private skinnedRoot: THREE.Object3D | null = null;
+  private mixer: THREE.AnimationMixer | null = null;
+  private actions: Record<string, THREE.AnimationAction> = {};
+  private activeClip = '';
 
   private readonly LIMBS: [number, number, number][] = [
     [J_PELVIS, J_SPINE, 0.125], [J_CHEST, J_NECK, 0.056], [J_NECK, J_HEAD, 0.048],
@@ -139,16 +144,28 @@ export class CharacterActor {
     const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.016, 8, 20), this.statusMat);
     collar.rotation.x = Math.PI * 0.5;
     collar.position.set(0, 0.24, 0.01);
-    this.torsoMesh.add(collar);
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.148, 0.055, 14), visorMat);
+    belt.scale.set(1.16, 1.0, 0.74);
+    belt.position.set(0, -0.22, 0);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.30, 0.11), new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.72 }));
+    pack.position.set(0, 0.02, -0.15);
+    pack.castShadow = true;
+    this.torsoMesh.add(collar, belt, pack);
 
     this.headGroup = new THREE.Group();
     const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.112, 18, 14), skinMat);
     cranium.scale.set(0.9, 1.12, 0.98);
     cranium.position.y = 0.02;
     cranium.castShadow = true;
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.116, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      new THREE.MeshStandardMaterial({ color: 0x221b16, roughness: 0.85 }),
+    );
+    hair.scale.set(0.92, 1.08, 1.02);
+    hair.position.set(0, 0.032, -0.008);
     const visor = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.102, 0.055, 16, 1, false, -Math.PI * 0.34, Math.PI * 0.68), visorMat);
     visor.position.set(0, 0.036, 0.012);
-    this.headGroup.add(cranium, visor);
+    this.headGroup.add(cranium, hair, visor);
 
     this.group.add(this.limbsMesh, this.jointsMesh, this.torsoMesh, this.headGroup);
     scene.add(this.group);
@@ -170,7 +187,7 @@ export class CharacterActor {
 
     this.evaluateIK(this.joints, 0);
     for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].copy(this.joints[i]);
-    this.syncVisuals();
+    this.syncVisuals(0);
   }
 
   triggerRagdoll(impulseDir: THREE.Vector3, strength = 9.0): void {
@@ -205,7 +222,7 @@ export class CharacterActor {
       this.stepRagdoll(safeDt);
       this.statusMat.color.setHex(0xff6b3d);
       this.statusMat.emissive.setHex(0xff6b3d);
-      this.syncVisuals();
+      this.syncVisuals(safeDt);
       return;
     }
 
@@ -275,7 +292,7 @@ export class CharacterActor {
     const colHex = this.speed > 5.0 ? 0x3ef0a0 : 0x38d8ff;
     this.statusMat.color.setHex(colHex);
     this.statusMat.emissive.setHex(colHex);
-    this.syncVisuals();
+    this.syncVisuals(safeDt);
   }
 
   private evaluateIK(out: THREE.Vector3[], time: number): void {
@@ -362,7 +379,77 @@ export class CharacterActor {
     this.position.copy(this.joints[J_PELVIS]);
   }
 
-  private syncVisuals(): void {
+  /**
+   * Attach a skeletal GLB character (e.g. Curbside `player.glb` with Idle/Walk/Run/Fall clips).
+   * Automatically crossfades skeletal clips while walking/running and falls back to the 17-joint
+   * Verlet ragdoll when `this.ragdoll = true`!
+   */
+  attachSkinnedModel(root: THREE.Object3D | null, clips: readonly THREE.AnimationClip[] = []): void {
+    if (this.skinnedRoot) {
+      this.skinnedRoot.removeFromParent();
+    }
+    this.mixer?.stopAllAction();
+    this.mixer = null;
+    this.actions = {};
+    this.activeClip = '';
+    this.skinnedRoot = root;
+
+    if (root) {
+      this.group.add(root);
+      if (clips.length > 0) {
+        this.mixer = new THREE.AnimationMixer(root);
+        for (const clip of clips) {
+          this.actions[clip.name.toLowerCase()] = this.mixer.clipAction(clip);
+        }
+        const idle = this.actions['idle'] ?? Object.values(this.actions)[0];
+        if (idle) {
+          idle.play();
+          this.activeClip = idle.getClip().name.toLowerCase();
+        }
+      }
+    }
+    this.syncVisuals(0);
+  }
+
+  private playClip(name: string, fadeSec = 0.16, timeScale = 1): void {
+    const key = name.toLowerCase();
+    const next = this.actions[key];
+    if (!next) return;
+    next.timeScale = timeScale;
+    if (this.activeClip === key) return;
+    const prev = this.actions[this.activeClip];
+    next.reset().setEffectiveWeight(1).play();
+    if (prev) prev.crossFadeTo(next, fadeSec, false);
+    this.activeClip = key;
+  }
+
+  private syncVisuals(dt = 0): void {
+    const useSkinned = this.skinnedRoot !== null && !this.ragdoll;
+    this.limbsMesh.visible = !useSkinned;
+    this.jointsMesh.visible = !useSkinned;
+    this.torsoMesh.visible = !useSkinned;
+    this.headGroup.visible = !useSkinned;
+
+    if (this.skinnedRoot) {
+      this.skinnedRoot.visible = useSkinned;
+      if (useSkinned) {
+        this.skinnedRoot.position.copy(this.position);
+        this.skinnedRoot.rotation.set(0, this.yaw, 0);
+        if (this.mixer && dt > 0) {
+          if (!this.grounded && this.actions['fall']) {
+            this.playClip('fall', 0.12, 1.0);
+          } else if (this.speed > 4.6 && this.actions['run']) {
+            this.playClip('run', 0.16, THREE.MathUtils.clamp(this.speed / 6.2, 0.85, 1.45));
+          } else if (this.speed > 0.35 && this.actions['walk']) {
+            this.playClip('walk', 0.16, THREE.MathUtils.clamp(this.speed / 2.8, 0.7, 1.6));
+          } else if (this.actions['idle']) {
+            this.playClip('idle', 0.2, 1.0);
+          }
+          this.mixer.update(dt);
+        }
+        return;
+      }
+    }
     for (let i = 0; i < this.LIMBS.length; i++) {
       const [ia, ib, r] = this.LIMBS[i];
       const a = this.joints[ia], b = this.joints[ib];

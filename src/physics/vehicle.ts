@@ -40,7 +40,13 @@ export class VehicleActor {
   private readonly bodyMat: THREE.MeshStandardMaterial;
 
   private readonly bodyTilt = new THREE.Group();
+  private readonly proceduralRoot = new THREE.Group();
   private readonly wheels: THREE.Group[] = [];
+  private customModel: THREE.Object3D | null = null;
+  private customFrontWheels: THREE.Object3D[] = [];
+  private customPaintMats: THREE.MeshStandardMaterial[] = [];
+  private customTailMats: THREE.MeshStandardMaterial[] = [];
+  private customHeadMats: THREE.MeshStandardMaterial[] = [];
   private readonly uSunDir = { value: new THREE.Vector3(0.4, 0.4, 0.8) };
   private readonly uSunCol = { value: new THREE.Color(0xffe0b2) };
   private readonly uNight = { value: 0 };
@@ -56,6 +62,7 @@ export class VehicleActor {
     this.position.set(startPos.x, Math.max(waterLevel + 0.1, heightAt(startPos.x, startPos.z)), startPos.z);
     this.group.position.copy(this.position);
     this.group.add(this.bodyTilt);
+    this.bodyTilt.add(this.proceduralRoot);
 
     // 1. Sculpted GT Coupe Body — Photonic Metamaterial Chameleon Paint + 3D Metallic Flakes
     const side = new THREE.Shape();
@@ -102,7 +109,7 @@ totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
-    this.bodyTilt.add(bodyMesh);
+    this.proceduralRoot.add(bodyMesh);
 
     // 2. Polarized Cabin Glass
     const gParts: THREE.BufferGeometry[] = [];
@@ -113,21 +120,32 @@ totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
     }
     const glassMesh = new THREE.Mesh(mergeGeometries(gParts)!, new THREE.MeshStandardMaterial({ color: 0x0a131f, roughness: 0.06, metalness: 0.9 }));
     for (const g of gParts) g.dispose();
-    this.bodyTilt.add(glassMesh);
+    this.proceduralRoot.add(glassMesh);
 
-    // 3. Carbon Aero Kit (splitter, skirts, diffuser & GT wing)
+    // 3. Carbon Aero Kit (splitter, skirts, wing mirrors, hood intake, diffuser, exhausts & GT wing)
     const aParts: THREE.BufferGeometry[] = [];
     const spl = new THREE.BoxGeometry(1.94, 0.055, 0.54); spl.translate(0, 0.21, 2.02); aParts.push(prep(spl));
+    const grille = new THREE.BoxGeometry(1.18, 0.22, 0.08); grille.translate(0, 0.40, 2.24); aParts.push(prep(grille));
+    const scoop = new THREE.BoxGeometry(0.54, 0.06, 0.55); scoop.rotateX(0.14); scoop.translate(0, 0.84, 1.25); aParts.push(prep(scoop));
     const dif = new THREE.BoxGeometry(1.80, 0.16, 0.42); dif.translate(0, 0.25, -2.06); aParts.push(prep(dif));
     const wing = new THREE.BoxGeometry(1.88, 0.05, 0.34); wing.rotateX(-0.14); wing.translate(0, 1.18, -2.02); aParts.push(prep(wing));
     for (const sx of [-1, 1]) {
+      const sk = new THREE.BoxGeometry(0.10, 0.10, 2.18); sk.translate(sx * 0.96, 0.24, 0.02); aParts.push(prep(sk));
+      const mir = new THREE.BoxGeometry(0.18, 0.09, 0.12); mir.translate(sx * 1.03, 0.96, 0.52); aParts.push(prep(mir));
       const py = new THREE.BoxGeometry(0.045, 0.34, 0.22); py.translate(sx * 0.54, 1.0, -1.96); aParts.push(prep(py));
       const ep = new THREE.BoxGeometry(0.035, 0.24, 0.44); ep.translate(sx * 0.95, 1.18, -2.02); aParts.push(prep(ep));
+      // Twin exhaust barrels per side
+      for (const ex of [-0.07, 0.07]) {
+        const pipe = new THREE.CylinderGeometry(0.045, 0.045, 0.18, 10);
+        pipe.rotateX(Math.PI * 0.5);
+        pipe.translate(sx * 0.56 + ex, 0.26, -2.26);
+        aParts.push(prep(pipe));
+      }
     }
     const aeroMesh = new THREE.Mesh(mergeGeometries(aParts)!, new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.28, metalness: 0.35 }));
     for (const g of aParts) g.dispose();
     aeroMesh.castShadow = true;
-    this.bodyTilt.add(aeroMesh);
+    this.proceduralRoot.add(aeroMesh);
 
     // 4. Optical Corner-Cube Retroreflective Safety Stripes & Rear Plate
     const rParts: THREE.BufferGeometry[] = [];
@@ -152,7 +170,7 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
         );
     };
     retroMat.customProgramCacheKey = () => 'rl-engine-car-retro';
-    this.bodyTilt.add(new THREE.Mesh(mergeGeometries(rParts)!, retroMat));
+    this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(rParts)!, retroMat));
     for (const g of rParts) g.dispose();
 
     // 5. Glowing LED DRL Headlights & Full-Width Ruby Tail Lightbar
@@ -161,21 +179,23 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     for (const sx of [-0.66, 0.66]) {
       const d = new THREE.BoxGeometry(0.40, 0.085, 0.08); d.rotateY(sx * -0.22); d.translate(sx, 0.58, 2.27); hParts.push(prep(d));
     }
-    this.bodyTilt.add(new THREE.Mesh(mergeGeometries(hParts)!, this.headMat));
+    this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(hParts)!, this.headMat));
     for (const g of hParts) g.dispose();
 
     this.tailMat = new THREE.MeshStandardMaterial({ color: 0xff1c16, emissive: 0xff1612, emissiveIntensity: 2.2 });
     const tail = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.095, 0.065), this.tailMat);
     tail.position.set(0, 0.72, -2.31);
-    this.bodyTilt.add(tail);
+    this.proceduralRoot.add(tail);
 
-    // 6. Four Independently Steering & Spinning Forged Alloy Wheels
+    // 6. Four Independently Steering & Spinning Forged Alloy Wheels + Red Brake Calipers
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02 });
     const rimMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ec, roughness: 0.24, metalness: 0.94 });
+    const caliperMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45 });
     const tireGeo = new THREE.CylinderGeometry(0.355, 0.355, 0.27, 22);
     tireGeo.rotateZ(Math.PI * 0.5);
     const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.285, 10);
     rimGeo.rotateZ(Math.PI * 0.5);
+    const calGeo = new THREE.BoxGeometry(0.10, 0.16, 0.12);
 
     const coords: [number, number][] = [[-0.90, 1.34], [0.90, 1.34], [-0.90, -1.32], [0.90, -1.32]];
     for (const [wx, wz] of coords) {
@@ -183,8 +203,10 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
       pivot.position.set(wx, 0.355, wz);
       const tM = new THREE.Mesh(tireGeo, tireMat); tM.castShadow = true;
       const rM = new THREE.Mesh(rimGeo, rimMat);
-      pivot.add(tM, rM);
-      this.group.add(pivot);
+      const cM = new THREE.Mesh(calGeo, caliperMat);
+      cM.position.set(Math.sign(wx) * 0.04, 0.02, -0.10);
+      pivot.add(tM, rM, cM);
+      this.proceduralRoot.add(pivot);
       this.wheels.push(pivot);
     }
 
@@ -282,18 +304,56 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
       w.rotation.y = i < 2 ? this.steerAngle : 0;
       w.rotation.x = this.wheelSpin;
     }
+    for (const fw of this.customFrontWheels) {
+      fw.rotation.y = this.steerAngle;
+    }
 
-    this.headMat.emissiveIntensity = THREE.MathUtils.lerp(2.4, 7.2, night);
-    this.tailMat.emissiveIntensity = (brake ? 6.5 : 2.0) + night * 2.5;
+    const headIntensity = THREE.MathUtils.lerp(2.4, 7.2, night);
+    const tailIntensity = (brake ? 6.5 : 2.0) + night * 2.5;
+    this.headMat.emissiveIntensity = headIntensity;
+    this.tailMat.emissiveIntensity = tailIntensity;
+    for (const hm of this.customHeadMats) hm.emissiveIntensity = headIntensity * 0.85;
+    for (const tm of this.customTailMats) tm.emissiveIntensity = tailIntensity * 0.85;
 
     this.syncTerrain(safeDt);
     return hitSomething;
+  }
+
+  /**
+   * Swap the procedural GT Coupe body for a detailed Blender GLB vehicle while keeping ALL
+   * suspension, drift, ramp-jump, steering & paint-swap physics intact! Pass `null` to restore default.
+   */
+  attachCustomModel(
+    model: THREE.Object3D | null,
+    opts?: {
+      frontWheels?: THREE.Object3D[];
+      paintMats?: THREE.MeshStandardMaterial[];
+      headMats?: THREE.MeshStandardMaterial[];
+      tailMats?: THREE.MeshStandardMaterial[];
+    },
+  ): void {
+    if (this.customModel) {
+      this.customModel.removeFromParent();
+    }
+    this.customModel = model;
+    this.customFrontWheels = opts?.frontWheels ?? [];
+    this.customPaintMats = opts?.paintMats ?? [];
+    this.customHeadMats = opts?.headMats ?? [];
+    this.customTailMats = opts?.tailMats ?? [];
+    this.proceduralRoot.visible = !model;
+    if (model) {
+      this.bodyTilt.add(model);
+    }
   }
 
   /** Switch vehicle body base tint dynamically (e.g. Emerald Metamaterial, Rally Pearl, Obsidian). */
   setPaintColor(hex: number, metalness = 0.82): void {
     this.bodyMat.color.setHex(hex);
     this.bodyMat.metalness = metalness;
+    for (const pm of this.customPaintMats) {
+      pm.color.setHex(hex);
+      pm.metalness = Math.min(0.75, metalness);
+    }
   }
 
   private syncTerrain(dt: number): void {

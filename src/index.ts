@@ -53,7 +53,7 @@ export {
   type NetworkEdgeInput,
 } from './ai/roadGraph';
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
-export { TrafficSystem, CrowdSystem, type TrafficAgent, type PedestrianAgent } from './ai/traffic';
+export { TrafficSystem, CrowdSystem, type TrafficAgent, type TrafficArchetype, type PedestrianAgent } from './ai/traffic';
 export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
 
 // Physics, Vehicles & Character Actors
@@ -92,6 +92,12 @@ export {
 
 // Assets & GLTF/GLB Model Loader
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
+export {
+  VehicleGlbLibrary,
+  CAR_PART_KIND,
+  classifyCarMaterial,
+  type VehicleInstanceHandle,
+} from './assets/vehicleGlb';
 
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';

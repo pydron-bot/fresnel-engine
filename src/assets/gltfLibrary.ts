@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 export interface CloneModelOptions {
   /** `true` clones every material; pass material names to clone only those. */
@@ -17,11 +18,13 @@ export interface CloneModelOptions {
 
 export class AssetLibrary {
   private readonly scenes = new Map<string, THREE.Object3D>();
+  private readonly animations = new Map<string, THREE.AnimationClip[]>();
   private readonly loader = new GLTFLoader();
 
   /** Register a pre-built or procedurally constructed Object3D (useful for tests & fallbacks). */
-  register(name: string, root: THREE.Object3D): void {
+  register(name: string, root: THREE.Object3D, clips: THREE.AnimationClip[] = []): void {
     this.scenes.set(name, root);
+    if (clips.length > 0) this.animations.set(name, clips);
   }
 
   has(name: string): boolean {
@@ -30,6 +33,11 @@ export class AssetLibrary {
 
   get loadedCount(): number {
     return this.scenes.size;
+  }
+
+  /** Retrieve skeletal animation clips bundled inside a loaded GLB. */
+  getAnimations(name: string): THREE.AnimationClip[] {
+    return this.animations.get(name) ?? [];
   }
 
   /** Load a list of `<name>.glb` models from `baseUrl` in parallel. Returns names that succeeded. */
@@ -61,6 +69,9 @@ export class AssetLibrary {
             }
           });
           this.scenes.set(name, gltf.scene);
+          if (gltf.animations && gltf.animations.length > 0) {
+            this.animations.set(name, gltf.animations);
+          }
           loaded.push(name);
         } catch (err) {
           console.warn(`[Fresnel AssetLibrary] failed to load ${name}.glb:`, err);
@@ -70,12 +81,21 @@ export class AssetLibrary {
     return loaded;
   }
 
-  /** Return a fresh clone of a loaded asset, sharing geometry/textures and selectively cloning materials. */
+  /** Return a fresh clone of a static asset, sharing geometry/textures and selectively cloning materials. */
   clone(name: string, opts: CloneModelOptions = {}): THREE.Object3D | null {
     const src = this.scenes.get(name);
     if (!src) return null;
-    const root = src.clone(true);
+    return this.finalizeClone(src.clone(true), opts);
+  }
 
+  /** Return a fresh clone of a rigged/skinned character asset (safe for independent AnimationMixers). */
+  cloneSkinned(name: string, opts: CloneModelOptions = {}): THREE.Object3D | null {
+    const src = this.scenes.get(name);
+    if (!src) return null;
+    return this.finalizeClone(cloneSkeleton(src), opts);
+  }
+
+  private finalizeClone(root: THREE.Object3D, opts: CloneModelOptions): THREE.Object3D {
     const cloneMats = opts.cloneMaterials ?? false;
     const filter = Array.isArray(cloneMats) ? new Set(cloneMats) : null;
     const copies = new Map<THREE.Material, THREE.Material>();

@@ -248,6 +248,7 @@ export class MapCityBuilder {
   readonly bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
   readonly buildingCount: number;
   readonly civicVehicleCount: number;
+  readonly civicFleetFallbackMesh: THREE.Mesh | null;
   readonly awningCount: number;
   readonly fountainCount: number;
   readonly sprinklerCount: number;
@@ -615,7 +616,10 @@ export class MapCityBuilder {
       vm.castShadow = true;
       vm.receiveShadow = true;
       this.group.add(vm);
+      this.civicFleetFallbackMesh = vm;
       civicVehGeos.forEach((g) => g.dispose());
+    } else {
+      this.civicFleetFallbackMesh = null;
     }
 
     // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)

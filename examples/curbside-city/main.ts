@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import cityMapRaw from './maps/city.json?raw';
 import {
+  AssetLibrary,
   AudioBus,
   AutopilotDriver,
   CharacterActor,
@@ -33,6 +34,7 @@ import {
   TouchControls,
   TrafficSystem,
   VehicleActor,
+  VehicleGlbLibrary,
   WeatherSystem,
   WorldMapOverlay,
   type CityMapFile,
@@ -256,18 +258,25 @@ car.setPaintColor(0x0b6b66, 0.88);
 const player = new CharacterActor(scene, citySurfaceHeight, new THREE.Vector3(startPos.x, 0, startPos.z));
 player.group.visible = false;
 
-// ---- 2 Smart Autopilot Police Cruisers (never stuck on buildings!)
+// ---- 2 Smart Autopilot Police Cruisers (Ackermann bicycle steering + real Blender GLB models!)
 interface PoliceUnit {
   group: THREE.Group;
+  fallbackRoot: THREE.Group;
   pos: THREE.Vector3;
   yaw: number;
   speed: number;
+  steerAngle: number;
+  roll: number;
+  frontWheels: THREE.Object3D[];
   barL: THREE.MeshStandardMaterial;
   barR: THREE.MeshStandardMaterial;
+  sirenBlues: THREE.MeshStandardMaterial[];
+  sirenReds: THREE.MeshStandardMaterial[];
   pilot: AutopilotDriver;
 }
 function spawnPoliceUnit(x: number, z: number): PoliceUnit {
   const g = new THREE.Group();
+  const fallbackRoot = new THREE.Group();
   const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.66, 4.3), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.72 }));
   body.position.y = 0.52;
   body.castShadow = true;
@@ -279,32 +288,271 @@ function spawnPoliceUnit(x: number, z: number): PoliceUnit {
   bl.position.set(-0.34, 1.35, -0.15);
   const br = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 0.24), barR);
   br.position.set(0.34, 1.35, -0.15);
-  g.add(body, cab, bl, br);
+  fallbackRoot.add(body, cab, bl, br);
+  g.add(fallbackRoot);
   const pos = new THREE.Vector3(x, 0, z);
   g.position.copy(pos);
   scene.add(g);
-  return { group: g, pos, yaw: 0, speed: 0, barL, barR, pilot: new AutopilotDriver({ rayRange: 16, cruiseThrottle: 0.92, allowBoost: false }) };
+  return {
+    group: g,
+    fallbackRoot,
+    pos,
+    yaw: 0,
+    speed: 0,
+    steerAngle: 0,
+    roll: 0,
+    frontWheels: [],
+    barL,
+    barR,
+    sirenBlues: [barL],
+    sirenReds: [barR],
+    pilot: new AutopilotDriver({ rayRange: 16, cruiseThrottle: 0.92, allowBoost: false }),
+  };
 }
 const policeUnits: PoliceUnit[] = [
   spawnPoliceUnit(startNode.x - SPACING, startNode.z + SPACING),
   spawnPoliceUnit(startNode.x + SPACING, startNode.z - SPACING),
 ];
 
-// ---- Police Searchlight Helicopter (activates at Heat 3★+!)
+// ---- Police Searchlight Helicopter (activates at Heat 3★+!, upgrades to Blender `heli.glb`)
 const heliGroup = new THREE.Group();
+const heliFallback = new THREE.Group();
 const heliBody = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.4, 4.4), new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.35, metalness: 0.7 }));
 const heliTail = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.45, 3.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 }));
 heliTail.position.set(0, 0.2, -3.6);
 const heliRotor = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.08, 0.24), new THREE.MeshStandardMaterial({ color: 0x94a3b8 }));
 heliRotor.position.set(0, 0.92, 0.2);
+heliFallback.add(heliBody, heliTail, heliRotor);
 const heliCone = new THREE.Mesh(
   new THREE.ConeGeometry(8.5, 34, 16, 1, true),
   new THREE.MeshBasicMaterial({ color: 0xd8f3ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }),
 );
 heliCone.position.set(0, -17, 1.5);
-heliGroup.add(heliBody, heliTail, heliRotor, heliCone);
+heliGroup.add(heliFallback, heliCone);
 heliGroup.visible = false;
 scene.add(heliGroup);
+let heliGlbRotor: THREE.Object3D | null = null;
+
+// ---- Load High-Detail Curbside Blender GLBs (`vehicles.glb`, `heli.glb`, `player*.glb`, `ped_*.glb`, `cop.glb`)
+const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
+const charAssets = new AssetLibrary();
+let vehLib: VehicleGlbLibrary | null = null;
+const PLAYER_ARCHETYPES = [
+  { id: 'sports', label: 'Sports', color: 0x0ea5a4 },
+  { id: 'muscle', label: 'Muscle', color: 0xd9383a },
+  { id: 'police', label: 'Police', color: 0x111827 },
+  { id: 'taxi', label: 'Taxi', color: 0xf5c518 },
+  { id: 'pickup', label: 'Pickup', color: 0x2563eb },
+  { id: 'limo', label: 'Limo', color: 0xe2e8f0 },
+  { id: 'meta', label: 'GT Meta', color: 0x0b6b66 },
+] as const;
+let playerCarIdx = 0;
+let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
+
+function applyPlayerCarModel(idx: number): void {
+  playerCarIdx = ((idx % PLAYER_ARCHETYPES.length) + PLAYER_ARCHETYPES.length) % PLAYER_ARCHETYPES.length;
+  const spec = PLAYER_ARCHETYPES[playerCarIdx];
+  if (spec.id === 'meta' || !vehLib) {
+    car.attachCustomModel(null);
+    car.setPaintColor(spec.color, 0.88);
+    return;
+  }
+  const inst = vehLib.createInstance(spec.id, spec.color);
+  if (inst) {
+    car.attachCustomModel(inst.root, {
+      frontWheels: inst.frontWheels,
+      paintMats: inst.paintMats,
+      headMats: inst.headMats,
+      tailMats: inst.tailMats,
+    });
+  }
+}
+
+const VARIANT_PARTS = new Set([
+  'afro', 'bandana', 'bandanaknot', 'brim', 'bucket', 'bucketbrim', 'bun',
+  'cappeak', 'crop', 'crown', 'hair', 'hairback', 'longback', 'ponytail',
+  'shades', 'sunhat', 'visorband', 'visorpeak', 'backpack', 'bag', 'pack', 'strap',
+]);
+
+function applyCharacterLook(
+  root: THREE.Object3D,
+  kind: string,
+  look: { hair: number; hat: number; back: number; shades: boolean },
+): void {
+  if (kind === 'cop') return; // Uniformed officer already has clean cap, badge & belt
+  const prefix = `${kind}_`;
+  const keep = new Set<string>();
+  // Hair: 0 own, 1 crop, 2 afro, 3 bun, 4 bald, 5 long
+  if (look.hair === 0) { keep.add('hair'); keep.add('hairback'); keep.add('ponytail'); }
+  else if (look.hair === 1) { keep.add('crop'); }
+  else if (look.hair === 2) { keep.add('afro'); }
+  else if (look.hair === 3) { keep.add('hair'); keep.add('bun'); }
+  else if (look.hair === 5) { keep.add('hair'); keep.add('longback'); }
+  // Hat: 0 none, 1 beanie, 2 cap, 3 sunhat, 4 visor, 5 bucket, 6 bandana
+  if (look.hat === 1) { keep.add('crown'); }
+  else if (look.hat === 2) { keep.add('crown'); keep.add('cappeak'); }
+  else if (look.hat === 3) { keep.add('sunhat'); keep.add('brim'); }
+  else if (look.hat === 4) { keep.add('visorband'); keep.add('visorpeak'); }
+  else if (look.hat === 5) { keep.add('bucket'); keep.add('bucketbrim'); }
+  else if (look.hat === 6) { keep.add('bandana'); keep.add('bandanaknot'); }
+  // Back: 0 none, 1 backpack, 2 shoulder bag
+  if (look.back === 1) { keep.add('pack'); keep.add('backpack'); }
+  else if (look.back === 2) { keep.add('bag'); keep.add('strap'); }
+  if (look.shades) keep.add('shades');
+
+  root.traverse((o) => {
+    if (!o.name.startsWith(prefix)) return;
+    const suffix = o.name.slice(prefix.length);
+    if (VARIANT_PARTS.has(suffix)) {
+      o.visible = keep.has(suffix);
+    }
+  });
+}
+
+function applyPlayerAvatar(idx: number): void {
+  playerAvatarIdx = idx % 2;
+  const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
+  const sk = charAssets.cloneSkinned(name, { cloneMaterials: true, castShadow: true, receiveShadow: true });
+  if (!sk) return;
+  applyCharacterLook(sk, name, { hair: 0, hat: 0, back: 0, shades: true });
+  // Crisp street outfit palette on player model
+  sk.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const mat = m.material as THREE.MeshStandardMaterial;
+    if (mat.name.endsWith('_shirt')) mat.color.setHex(playerAvatarIdx === 0 ? 0x0ea5e9 : 0xec4899);
+    else if (mat.name.endsWith('_pants')) mat.color.setHex(0x1e293b);
+    else if (mat.name.endsWith('_shoes')) mat.color.setHex(0xe2e8f0);
+    else if (mat.name.endsWith('_accent')) mat.color.setHex(0xf59e0b);
+    else if (mat.name.endsWith('_skin')) mat.color.setHex(0xe2b494);
+    else if (mat.name.endsWith('_hair')) mat.color.setHex(0x261c15);
+    else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
+  });
+  player.attachSkinnedModel(sk, charAssets.getAnimations(name));
+}
+
+// Pool of 18 full Skeletal Animated Blender Pedestrians dynamically assigned to closest visible crowd agents!
+interface SkinnedPedSlot {
+  root: THREE.Object3D;
+  mixer: THREE.AnimationMixer;
+  walkAction: THREE.AnimationAction | null;
+  runAction: THREE.AnimationAction | null;
+  shirtMats: THREE.MeshStandardMaterial[];
+  pantsMats: THREE.MeshStandardMaterial[];
+  skinMats: THREE.MeshStandardMaterial[];
+  hairMats: THREE.MeshStandardMaterial[];
+  assignedPedId: number;
+  running: boolean;
+}
+const skinnedPedPool: SkinnedPedSlot[] = [];
+const PED_GLB_KINDS = ['ped_coat', 'ped_slim', 'ped_stocky', 'cop'] as const;
+
+function buildSkinnedPedPool(): void {
+  const poolSize = 18;
+  for (let i = 0; i < poolSize; i++) {
+    const kind = PED_GLB_KINDS[i % PED_GLB_KINDS.length];
+    const root = charAssets.cloneSkinned(kind, { cloneMaterials: true, castShadow: true, receiveShadow: true });
+    if (!root) continue;
+    applyCharacterLook(root, kind, {
+      hair: i % 6,
+      hat: i % 4 === 0 ? ((i % 6) + 1) : 0,
+      back: i % 3 === 0 ? 1 : i % 5 === 0 ? 2 : 0,
+      shades: i % 3 === 1,
+    });
+    root.visible = false;
+    const shirtMats: THREE.MeshStandardMaterial[] = [];
+    const pantsMats: THREE.MeshStandardMaterial[] = [];
+    const skinMats: THREE.MeshStandardMaterial[] = [];
+    const hairMats: THREE.MeshStandardMaterial[] = [];
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const mat = m.material as THREE.MeshStandardMaterial;
+      if (mat.name.endsWith('_shirt')) shirtMats.push(mat);
+      else if (mat.name.endsWith('_pants')) pantsMats.push(mat);
+      else if (mat.name.endsWith('_skin')) skinMats.push(mat);
+      else if (mat.name.endsWith('_hair')) hairMats.push(mat);
+      else if (mat.name.endsWith('_shoes')) mat.color.setHex(0x1f2937);
+      else if (mat.name.endsWith('_accent')) mat.color.setHex(0xf59e0b);
+      else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x10141c); mat.roughness = 0.1; mat.metalness = 0.85; }
+    });
+    const clips = charAssets.getAnimations(kind);
+    const mixer = new THREE.AnimationMixer(root);
+    const walkClip = clips.find((c) => c.name.toLowerCase() === 'walk') ?? clips[0];
+    const runClip = clips.find((c) => c.name.toLowerCase() === 'run') ?? walkClip;
+    const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
+    const runAction = runClip ? mixer.clipAction(runClip) : null;
+    if (walkAction) {
+      walkAction.play();
+      mixer.update((i * 0.37) % 1.2);
+    }
+    scene.add(root);
+    skinnedPedPool.push({
+      root, mixer, walkAction, runAction,
+      shirtMats, pantsMats, skinMats, hairMats,
+      assignedPedId: -1,
+      running: false,
+    });
+  }
+}
+
+let glbModelsLoaded = false;
+const curbsideAssetsReady = Promise.all([
+  VehicleGlbLibrary.load(
+    `${curbsideAssetBase}vehicles.glb?v=2.1.0`,
+    `${curbsideAssetBase}vehicle_decals.png?v=2.1.0`,
+  ).then((lib) => {
+    vehLib = lib;
+    // 1. Upgrade all 96 AI traffic vehicles to 8 real Blender archetypes!
+    traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
+    // 2. Upgrade Player Car to Blender Sports model
+    applyPlayerCarModel(0);
+    // 3. Upgrade 2 Active Pursuit Police Cruisers to real Blender police / police_suv models
+    policeUnits.forEach((pol, idx) => {
+      const inst = lib.createInstance(idx === 0 ? 'police' : 'police_suv', 0x111827);
+      if (inst) {
+        pol.fallbackRoot.visible = false;
+        pol.group.add(inst.root);
+        pol.frontWheels = inst.frontWheels;
+        pol.sirenBlues = inst.sirenBlueMats;
+        pol.sirenReds = inst.sirenRedMats;
+      }
+    });
+    // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital
+    let placedFleet = 0;
+    const placeCivic = (bays: readonly { x: number; z: number; heading: number }[] | undefined, arch: string, hex: number) => {
+      for (const b of bays ?? []) {
+        const inst = lib.createInstance(arch, hex);
+        if (!inst) continue;
+        inst.root.position.set(b.x, 0, b.z);
+        inst.root.rotation.y = b.heading;
+        scene.add(inst.root);
+        placedFleet++;
+      }
+    };
+    placeCivic(cityData.places.police?.bays, 'police', 0x111827);
+    placeCivic(cityData.places.fire?.bays, 'firetruck', 0xc81e1e);
+    placeCivic(cityData.places.hospital?.bays, 'ambulance', 0xf8fafc);
+    if (placedFleet > 0 && city.civicFleetFallbackMesh) {
+      city.civicFleetFallbackMesh.visible = false;
+    }
+  }).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
+
+  charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop'], '2.1.0').then(() => {
+    // Upgrade Helicopter
+    const hModel = charAssets.clone('heli', { castShadow: true, receiveShadow: false });
+    if (hModel) {
+      heliFallback.visible = false;
+      heliGroup.add(hModel);
+      heliGlbRotor = hModel.getObjectByName('rotor') ?? hModel.getObjectByName('main_rotor') ?? null;
+    }
+    // Upgrade Player Character & build 18-slot Skeletal Pedestrian LOD Pool
+    applyPlayerAvatar(0);
+    buildSkinnedPedPool();
+  }),
+]).then(() => {
+  glbModelsLoaded = true;
+});
 
 // Glowing Delivery / Drop-Off Beacon Column
 const beaconGroup = new THREE.Group();
@@ -657,6 +905,16 @@ const weatherBtn = mkBtn('Rain', () => {
 });
 
 const radioBtn = mkBtn('📻 Nightdrive FM', () => cycleRadio());
+const carModelBtn = mkBtn('🚗 Sports', () => {
+  applyPlayerCarModel(playerCarIdx + 1);
+  carModelBtn.textContent = `🚗 ${PLAYER_ARCHETYPES[playerCarIdx].label}`;
+  showToast(`Switched ride to ${PLAYER_ARCHETYPES[playerCarIdx].label}!`);
+});
+const avatarBtn = mkBtn('🧍 Avatar A', () => {
+  applyPlayerAvatar(playerAvatarIdx + 1);
+  avatarBtn.textContent = playerAvatarIdx === 0 ? '🧍 Avatar A' : '🧍 Avatar B';
+  showToast(`Switched character to ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}!`);
+});
 mkBtn('🏁 Street Race', () => startRace(activeRaceIdx + 1));
 function cycleRadio(): void {
   radioIdx = (radioIdx + 1) % RADIO_STATIONS.length;
@@ -946,16 +1204,24 @@ const loop = new EngineLoop({
         collision,
       });
       const maxPolSpd = pursuing ? 15.5 + Math.min(6, heat * 1.1) : 8.5;
-      pol.speed += THREE.MathUtils.clamp(ctrl.throttle * maxPolSpd - pol.speed, -16 * dt, 12 * dt);
-      pol.yaw += -ctrl.steer * 2.4 * Math.sign(pol.speed || 1) * dt;
+      pol.speed += THREE.MathUtils.clamp(ctrl.throttle * maxPolSpd - pol.speed, -14 * dt, 11 * dt);
+      // Smooth Ackermann steering actuator + bicycle yaw rate + suspension body roll (zero jerky turns!)
+      pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 6.0);
+      const speedFrac = Math.min(1, Math.abs(pol.speed) / 3.8);
+      const yawRate = -pol.steerAngle * 2.15 * speedFrac * Math.sign(pol.speed || 1);
+      pol.yaw += yawRate * dt;
+      pol.roll += (THREE.MathUtils.clamp(-yawRate * pol.speed * 0.0085, -0.075, 0.075) - pol.roll) * Math.min(1, dt * 8);
+
       pol.pos.x += Math.sin(pol.yaw) * pol.speed * dt;
       pol.pos.z += Math.cos(pol.yaw) * pol.speed * dt;
       const res = collision.resolveCircle(pol.pos.x, pol.pos.z, 1.4);
       if (res.hit) { pol.pos.x = res.x; pol.pos.z = res.z; }
       pol.group.position.copy(pol.pos);
-      pol.group.rotation.y = pol.yaw;
-      pol.barL.emissiveIntensity = pursuing ? (flash ? 9 : 1) : 1.2;
-      pol.barR.emissiveIntensity = pursuing ? (flash ? 1 : 9) : 1.2;
+      pol.group.rotation.order = 'YXZ';
+      pol.group.rotation.set(0, pol.yaw, pol.roll);
+      for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
+      for (const sb of pol.sirenBlues) sb.emissiveIntensity = pursuing ? (flash ? 9 : 1) : 1.2;
+      for (const sr of pol.sirenReds) sr.emissiveIntensity = pursuing ? (flash ? 1 : 9) : 1.2;
 
       const dCop = Math.hypot(activePos.x - pol.pos.x, activePos.z - pol.pos.z);
       if (pursuing && dCop < closestCop) closestCop = dCop;
@@ -969,6 +1235,7 @@ const loop = new EngineLoop({
       heliGroup.position.set(activePos.x + Math.cos(orbitA) * 16, 29, activePos.z + Math.sin(orbitA) * 16);
       heliGroup.lookAt(activePos.x, 0, activePos.z);
       heliRotor.rotation.y += dt * 28;
+      if (heliGlbRotor) heliGlbRotor.rotation.y += dt * 28;
     }
 
     // Bust meter & Evasion logic
@@ -1186,13 +1453,62 @@ const loop = new EngineLoop({
       });
     }
 
+    // Dynamically bind the 18 Skeletal Animated Blender Pedestrians to the closest crowd agents!
+    if (skinnedPedPool.length > 0) {
+      const nearby: { idx: number; d2: number }[] = [];
+      for (let i = 0; i < crowd.pedestrians.length; i++) {
+        const p = crowd.pedestrians[i];
+        p.hiddenByLod = false;
+        const dx = p.x - camera.position.x;
+        const dz = p.z - camera.position.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < 48 * 48) nearby.push({ idx: i, d2 });
+      }
+      nearby.sort((a, b) => a.d2 - b.d2);
+      const count = Math.min(skinnedPedPool.length, nearby.length);
+      for (let s = 0; s < skinnedPedPool.length; s++) {
+        const slot = skinnedPedPool[s];
+        if (s >= count) {
+          slot.root.visible = false;
+          slot.assignedPedId = -1;
+          continue;
+        }
+        const p = crowd.pedestrians[nearby[s].idx];
+        p.hiddenByLod = true;
+        slot.root.visible = true;
+        if (slot.assignedPedId !== p.id) {
+          slot.assignedPedId = p.id;
+          for (const m of slot.shirtMats) m.color.setHex(p.shirtHex);
+          for (const m of slot.pantsMats) m.color.setHex(p.pantsHex);
+          for (const m of slot.skinMats) m.color.setHex(p.skinHex);
+          for (const m of slot.hairMats) m.color.setHex(p.hairHex);
+        }
+        slot.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+        slot.root.rotation.set(0, p.yaw, 0);
+        const shouldRun = p.speed > 2.6;
+        if (shouldRun !== slot.running && slot.walkAction && slot.runAction) {
+          slot.running = shouldRun;
+          if (shouldRun) {
+            slot.runAction.reset().play();
+            slot.walkAction.crossFadeTo(slot.runAction, 0.18, false);
+          } else {
+            slot.walkAction.reset().play();
+            slot.runAction.crossFadeTo(slot.walkAction, 0.18, false);
+          }
+        }
+        if (slot.walkAction && !slot.running) slot.walkAction.timeScale = THREE.MathUtils.clamp(p.speed / 1.45, 0.5, 1.8);
+        if (slot.runAction && slot.running) slot.runAction.timeScale = THREE.MathUtils.clamp(p.speed / 3.2, 0.7, 1.5);
+        slot.mixer.update(dt);
+      }
+    }
+
     hudTimer += dt;
     if (hudTimer > 0.14) {
       hudTimer = 0;
       const st = pipeline.stats;
       const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
-      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars`;
+      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
       nitroFillEl.style.width = `${Math.round(nitro * 100)}%`;
       hpFillEl.style.width = `${Math.round(carHealth)}%`;
@@ -1205,6 +1521,9 @@ loop.start();
 Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad,
+    curbsideAssetsReady,
+    applyPlayerCarModel,
+    applyPlayerAvatar,
     setMenuOpen,
     setAutoDemo,
     setTime: (h: number) => {
@@ -1220,5 +1539,6 @@ Object.assign(window, {
     triggerEndRun,
     startRace,
     worldMap,
+    get glbModelsLoaded() { return glbModelsLoaded; },
   },
 });

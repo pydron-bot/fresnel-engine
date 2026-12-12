@@ -73,6 +73,61 @@ describe('Fresnel Engine v0.6.0 — RoadGraph, Steering & Traffic/Crowd AI', () 
     crowd.dispose();
   });
 
+  it('keeps AI TrafficSystem cars and CrowdSystem pedestrians smooth & non-jerky through 90° intersection turns', () => {
+    const scene = new THREE.Scene();
+    const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 36 });
+    const traffic = new TrafficSystem(scene, graph, 8);
+    const crowd = new CrowdSystem(scene, graph, 12);
+
+    // Track per-frame position jumps and yaw jumps across 6 seconds (multiple 90° turns!)
+    const prevCar = traffic.agents.map((a) => ({ x: a.x, z: a.z, yaw: a.yaw }));
+    const prevPed = crowd.pedestrians.map((p) => ({ x: p.x, z: p.z, yaw: p.yaw }));
+    let maxCarYawStep = 0;
+    let maxCarPosStep = 0;
+    let maxPedYawStep = 0;
+    let maxPedPosStep = 0;
+    let sawCarTurn = false;
+
+    const dt = 1 / 60;
+    for (let step = 0; step < 360; step++) {
+      traffic.update(dt, step * dt);
+      crowd.update(dt, step * dt);
+
+      for (let i = 0; i < traffic.agents.length; i++) {
+        const a = traffic.agents[i];
+        if (a.inTurn) sawCarTurn = true;
+        const dp = Math.hypot(a.x - prevCar[i].x, a.z - prevCar[i].z);
+        let dy = a.yaw - prevCar[i].yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        maxCarPosStep = Math.max(maxCarPosStep, dp);
+        maxCarYawStep = Math.max(maxCarYawStep, Math.abs(dy));
+        prevCar[i] = { x: a.x, z: a.z, yaw: a.yaw };
+      }
+
+      for (let i = 0; i < crowd.pedestrians.length; i++) {
+        const p = crowd.pedestrians[i];
+        const dp = Math.hypot(p.x - prevPed[i].x, p.z - prevPed[i].z);
+        let dy = p.yaw - prevPed[i].yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        maxPedPosStep = Math.max(maxPedPosStep, dp);
+        maxPedYawStep = Math.max(maxPedYawStep, Math.abs(dy));
+        prevPed[i] = { x: p.x, z: p.z, yaw: p.yaw };
+      }
+    }
+
+    expect(sawCarTurn).toBe(true);
+    // Zero intersection lane teleports and zero jerky yaw snaps!
+    expect(maxCarPosStep).toBeLessThan(0.55);
+    expect(maxCarYawStep).toBeLessThan(0.06); // < 3.5 deg per 60Hz frame
+    expect(maxPedPosStep).toBeLessThan(0.12);
+    expect(maxPedYawStep).toBeLessThan(0.08); // < 4.6 deg per 60Hz frame
+
+    traffic.dispose();
+    crowd.dispose();
+  });
+
   it('navigates around blocking walls & recovers from head-on pin via AutopilotDriver', () => {
     const scene = new THREE.Scene();
     const cw = new CollisionWorld(10);
