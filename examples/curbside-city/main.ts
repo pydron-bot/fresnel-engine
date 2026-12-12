@@ -34,11 +34,13 @@ import {
   TrafficSystem,
   VehicleActor,
   WeatherSystem,
+  WorldMapOverlay,
   type CityMapFile,
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
   type WeatherMode,
+  type WorldMapMarker,
 } from '../../src/index';
 
 interface CityEvents {
@@ -235,6 +237,7 @@ function startRace(idx: number): void {
   car.position.set(sx, 0, sz);
   car.yaw = Math.atan2(nx - sx, nz - sz);
   car.speed = 0;
+  camRig.yaw = car.yaw + Math.PI;
   if (onFoot) toggleOnFoot();
   objectivePos.set(nx, 0, nz);
   beaconGroup.position.set(nx, 0, nz);
@@ -373,7 +376,52 @@ document.getElementById('radar-wrap')!.appendChild(radar.canvas);
 // HUD & UI refs
 const hudEl = document.getElementById('hud')!;
 const menuBtn = document.getElementById('menu-btn')!;
+const mapBtn = document.getElementById('map-btn')!;
 const autoBtn = document.getElementById('auto-btn')!;
+
+// Fit WorldMap tightly around the 5 city districts (ignoring the east highway stub)
+let mapMinX = Infinity, mapMaxX = -Infinity, mapMinZ = Infinity, mapMaxZ = -Infinity;
+for (const area of cityData.areas) {
+  for (const [ax, az] of area.poly) {
+    if (ax < mapMinX) mapMinX = ax;
+    if (ax > mapMaxX) mapMaxX = ax;
+    if (az < mapMinZ) mapMinZ = az;
+    if (az > mapMaxZ) mapMaxZ = az;
+  }
+}
+const mapSpan = Math.max(mapMaxX - mapMinX, mapMaxZ - mapMinZ) + 24;
+const mapCx = (mapMinX + mapMaxX) * 0.5;
+const mapCz = (mapMinZ + mapMaxZ) * 0.5;
+const worldMapBounds = {
+  minX: mapCx - mapSpan * 0.5,
+  maxX: mapCx + mapSpan * 0.5,
+  minZ: mapCz - mapSpan * 0.5,
+  maxZ: mapCz + mapSpan * 0.5,
+};
+
+const worldMap = new WorldMapOverlay(
+  graph,
+  worldMapBounds,
+  cityData.areas,
+  cityData.surfaces,
+  (tx, tz, teleport) => {
+    if (teleport) {
+      car.position.set(tx - 4, 0, tz);
+      car.speed = 0;
+      if (onFoot) player.position.set(tx, 0, tz);
+      cityPilot.reset();
+      showToast(`⚡ Fast-traveled to ${city.getDistrictAt(tx, tz).name}!`);
+    } else {
+      activeRaceIdx = -1;
+      raceRing.visible = false;
+      objectivePos.set(tx, 0, tz);
+      beaconGroup.position.set(tx, 0, tz);
+      routeTimer = 0;
+      showToast(`📍 GPS Waypoint set in ${city.getDistrictAt(tx, tz).name}!`);
+    }
+  },
+);
+mapBtn.addEventListener('click', () => worldMap.toggle());
 const padBtn = document.getElementById('pad-btn')!;
 const miniFpsEl = document.getElementById('mini-fps')!;
 const miniHeatEl = document.getElementById('mini-heat')!;
@@ -617,6 +665,7 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k === 'h') setMenuOpen(!menuOpen);
   if (k === 'r') cycleRadio();
+  if (k === 'm') worldMap.toggle();
 });
 
 let lastSnap = input.poll();
@@ -1080,6 +1129,26 @@ const loop = new EngineLoop({
       simTime,
     });
 
+    if (worldMap.open) {
+      const mapMarkers: WorldMapMarker[] = [];
+      for (const sb of SPRAY_BAYS) mapMarkers.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 5.5 });
+      if (cityData.places.police) mapMarkers.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 6 });
+      if (cityData.places.fire) mapMarkers.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 5.5 });
+      if (cityData.places.hospital) mapMarkers.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 6 });
+      for (const ph of payphoneDefs) mapMarkers.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 4.5 });
+      for (let i = 0; i < packageDefs.length; i++) {
+        if (!foundPkgSet.has(i)) mapMarkers.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
+      }
+      worldMap.render({
+        playerX: active.position.x,
+        playerZ: active.position.z,
+        playerYaw: active.yaw,
+        route: routePoints,
+        markers: mapMarkers,
+        objective: objectivePos,
+      });
+    }
+
     hudTimer += dt;
     if (hudTimer > 0.14) {
       hudTimer = 0;
@@ -1113,5 +1182,6 @@ Object.assign(window, {
     toggleOnFoot,
     triggerEndRun,
     startRace,
+    worldMap,
   },
 });

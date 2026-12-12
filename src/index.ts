@@ -93,6 +93,14 @@ export {
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
+export {
+  WorldMapOverlay,
+  worldToMapPixel,
+  mapPixelToWorld,
+  type WorldMapBounds,
+  type WorldMapMarker,
+  type WorldMapRenderInput,
+} from './ui/worldMap';
 
 // Tactical Combat & Arsenal
 export {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SaveStore, projectToRadar, computeStickAxes } from '../src/index';
+import { SaveStore, projectToRadar, computeStickAxes, worldToMapPixel, mapPixelToWorld } from '../src/index';
 
 describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => {
   it('persists, merges, resets, and migrates versioned SaveStore data safely', () => {
@@ -56,5 +56,13 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     expect(Math.hypot(diag.x, diag.y)).toBeCloseTo(1, 4);
     expect(diag.x).toBeGreaterThan(0.6);
     expect(diag.y).toBeGreaterThan(0.6);
+  });
+
+  it('round-trips worldToMapPixel and mapPixelToWorld accurately for WorldMapOverlay', () => {
+    const bounds = { minX: -512, minZ: -512, maxX: 512, maxZ: 512 };
+    const p = worldToMapPixel(128, -256, bounds, 560, 20);
+    const back = mapPixelToWorld(p.px, p.py, bounds, 560, 20);
+    expect(back.x).toBeCloseTo(128, 3);
+    expect(back.z).toBeCloseTo(-256, 3);
   });
 });
