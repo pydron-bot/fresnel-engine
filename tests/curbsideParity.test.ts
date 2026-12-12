@@ -19,6 +19,16 @@ import { CURBSIDE_STATIONS } from '../examples/curbside-city/radioAudio';
 import { WantedDirector } from '../examples/curbside-city/police';
 import { ChaosRunEngine, FrenzyEngine, MissionEngine, SideJobsEngine, type MapContent } from '../examples/curbside-city/missions';
 import { CURBSIDE_MAPS, TownsfolkDirector } from '../examples/curbside-city/livingCity';
+import {
+  CurbsideBustMeter,
+  CurbsidePursuitAI,
+  UNITS_BY_STARS,
+  collideMultiCircleVehicles,
+  resolveVehicleStaticWalls,
+  stepCurbsideVehicle,
+  type PhysicsCarState,
+} from '../examples/curbside-city/curbsidePhysics';
+import { RoadGraph } from '../src/index';
 
 describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Vehicles, 31 Jobs, Audio & Police)', () => {
   it('loads all 4 Curbside maps (city, lowkey, northridge, testlake) into MapCityBuilder cleanly', () => {
@@ -131,5 +141,69 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
 
     const tf = new TownsfolkDirector(1337, 50);
     expect(tf.getCitizen(3).name.length).toBeGreaterThan(3);
+  });
+
+  it('runs authentic Curbside multi-circle physics, PIT spin-outs, 4-mode Pursuit AI & BustMeter', () => {
+    const mkCar = (x: number, z: number, heading: number, vx: number, vz: number, arch: 'sports' | 'police' | 'swat'): PhysicsCarState => ({
+      x, z, vx, vz, heading, yawRate: 0, spin: 0, archetype: arch,
+      maxSpeed: 34, accel: 18, brakeDecel: 26, steerRate: 2.7, latAccel: 18, health: 120,
+    });
+
+    // 1. Multi-circle rear-quarter lateral impact triggers genuine PIT spin-out on rolling target!
+    const quarry = mkCar(0, 0, 0, 0, 14, 'sports'); // rolling forward +Z at 14 m/s (rear circle at z=-1.36)
+    const cop = mkCar(1.75, -2.55, -0.45, -7.5, 13.5, 'police'); // front bumper slamming quarry's rear-right quarter
+    const pitRes = collideMultiCircleVehicles(quarry, cop);
+    expect(pitRes.collided).toBe(true);
+    expect(pitRes.pitTriggeredOnA).toBe(true);
+    expect(quarry.spin).toBeGreaterThanOrEqual(0.5);
+
+    // Stepping quarry during PIT spin-out produces lateral slide & tail-swap rotation
+    const prevHeading = quarry.heading;
+    stepCurbsideVehicle(quarry, { throttle: 1, steer: 0, handbrake: false }, 0.03);
+    expect(Math.abs(quarry.heading - prevHeading)).toBeGreaterThan(0.01);
+
+    // 2. Heavy SWAT vehicle transfers greater impulse onto lighter Sports car (inverse-mass)
+    const light = mkCar(0, 0, 0, 0, 0, 'sports');
+    const heavy = mkCar(0, -4.0, 0, 0, 14, 'swat');
+    const massRes = collideMultiCircleVehicles(light, heavy);
+    expect(massRes.collided).toBe(true);
+    expect(light.vz).toBeGreaterThan(heavy.vz);
+
+    // 3. Multi-circle static wall collision keeps nose & tail out of walls with glancing alignment
+    const cw = new CollisionWorld(16);
+    cw.addBoxCenter('wall-1', 4, 0, 4, 20, 'building', 10);
+    const scraper = mkCar(1.3, 0, 0.3, 4, 12, 'police');
+    const wallHit = resolveVehicleStaticWalls(scraper, cw);
+    expect(wallHit.hit).toBe(true);
+    expect(scraper.x).toBeLessThan(1.3);
+
+    // 4. 4-Mode Pursuit AI switches cleanly across route -> chase -> pit -> box & stuck reverse
+    const graph = RoadGraph.createGrid({ blocksX: 3, blocksZ: 3, spacing: 64 });
+    const ai = new CurbsidePursuitAI();
+    const unit = mkCar(0, -100, 0, 0, 12, 'police');
+    ai.step(unit, { x: 0, z: 0, vx: 0, vz: 0, heading: 0, inCar: true, seen: false }, 3, 0, 0.016, graph, []);
+    expect(ai.mode).toBe('route');
+
+    // Box mode when quarry is close & nearly stopped
+    unit.x = 0; unit.z = -12;
+    ai.step(unit, { x: 0, z: 0, vx: 0, vz: 0.5, heading: 0, inCar: true, seen: true }, 3, 0, 0.016, graph, []);
+    expect(ai.mode).toBe('box');
+
+    // PIT mode at 3★+ when alongside moving quarry
+    unit.x = 2.6; unit.z = -1.5; unit.heading = 0;
+    ai.step(unit, { x: 0, z: 0, vx: 0, vz: 14, heading: 0, inCar: true, seen: true }, 3, 0, 0.016, graph, []);
+    expect(ai.mode).toBe('pit');
+
+    // 5. Scaling police force & exact BustMeter (car boxed < 1.0 m/s for 2.0s; on-foot 1.3m for 1.0s)
+    expect(UNITS_BY_STARS).toEqual([0, 2, 3, 4, 6, 7]);
+    const bm = new CurbsideBustMeter();
+    let busted = false;
+    for (let i = 0; i < 45; i++) {
+      if (bm.step({ dt: 0.05, stars: 2, inCar: true, playerSpeed: 0.2, stunned: false, copCarTouching: true, nearestOfficerDist: 10, slipperyRank: 0 })) {
+        busted = true;
+        break;
+      }
+    }
+    expect(busted).toBe(true);
   });
 });

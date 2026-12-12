@@ -47,6 +47,17 @@ import {
   type CurbsideMapId,
 } from './livingCity';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
+import { enhanceCurbsideVisualParity } from './curbsideWorld';
+import {
+  CurbsideBustMeter,
+  CurbsidePursuitAI,
+  TOP_BY_STARS,
+  UNITS_BY_STARS,
+  collideMultiCircleVehicles,
+  resolveVehicleStaticWalls,
+  stepCurbsideVehicle,
+  type PhysicsCarState,
+} from './curbsidePhysics';
 import {
   AssetLibrary,
   AudioBus,
@@ -176,6 +187,7 @@ const sky = new SkyAtmosphere(scene, pipeline.renderer, {
 });
 const collision = new CollisionWorld(24);
 const city = new MapCityBuilder(scene, cityData, collision);
+enhanceCurbsideVisualParity(scene, city, cityData, currentMapId);
 const graph = city.graph;
 
 // Full Curbside Parity Directors (Economy, Wanted/Police, Missions, Frenzies, Chaos Run, Side Jobs, Living City, Townsfolk)
@@ -490,15 +502,24 @@ interface PoliceUnit {
   barR: THREE.MeshStandardMaterial;
   sirenBlues: THREE.MeshStandardMaterial[];
   sirenReds: THREE.MeshStandardMaterial[];
-  pilot: AutopilotDriver;
+  archetype: VehicleArchetype;
+  phys: PhysicsCarState;
+  ai: CurbsidePursuitAI;
+  active: boolean;
+  officerMesh: THREE.Group;
+  officerActive: boolean;
+  officerPos: THREE.Vector3;
 }
-function spawnPoliceUnit(x: number, z: number): PoliceUnit {
+function spawnPoliceUnit(x: number, z: number, archetype: VehicleArchetype): PoliceUnit {
   const g = new THREE.Group();
   const fallbackRoot = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.94, 0.66, 4.3), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.25, metalness: 0.72 }));
+  const bodyHex = archetype === 'swat' ? 0x1e293b : 0x0f172a;
+  const len = archetype === 'swat' ? 5.6 : archetype === 'cop_bike' ? 2.1 : 4.3;
+  const wid = archetype === 'swat' ? 2.25 : archetype === 'cop_bike' ? 0.85 : 1.94;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(wid, 0.66, len), new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.25, metalness: 0.72 }));
   body.position.y = 0.52;
   body.castShadow = true;
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.52, 2.05), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.4 }));
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(wid * 0.84, 0.52, len * 0.48), new THREE.MeshStandardMaterial({ color: archetype === 'swat' ? 0x334155 : 0xe2e8f0, roughness: 0.28, metalness: 0.4 }));
   cab.position.set(0, 1.02, -0.2);
   const barL = new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 6.0 });
   const barR = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 6.0 });
@@ -511,6 +532,38 @@ function spawnPoliceUnit(x: number, z: number): PoliceUnit {
   const pos = new THREE.Vector3(x, 0, z);
   g.position.copy(pos);
   scene.add(g);
+
+  // On-foot officer who deploys when this police cruiser stops near the player!
+  const officerMesh = new THREE.Group();
+  const oTorso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.72, 0.28), new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.7 }));
+  oTorso.position.y = 1.05;
+  const oLegs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.68, 0.26), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 }));
+  oLegs.position.y = 0.36;
+  const oHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.6 }));
+  oHead.position.y = 1.56;
+  const oCap = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.36), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.5 }));
+  oCap.position.set(0, 1.72, 0.03);
+  officerMesh.add(oTorso, oLegs, oHead, oCap);
+  officerMesh.visible = false;
+  scene.add(officerMesh);
+
+  const spec = VEHICLE_ARCHETYPE_SPECS[archetype] ?? VEHICLE_ARCHETYPE_SPECS.police;
+  const phys: PhysicsCarState = {
+    x,
+    z,
+    vx: 0,
+    vz: 0,
+    heading: 0,
+    yawRate: 0,
+    spin: 0,
+    archetype,
+    maxSpeed: spec.maxSpeed,
+    accel: spec.accel,
+    brakeDecel: Math.max(18, spec.accel * 1.4),
+    steerRate: spec.turnRate,
+    latAccel: archetype === 'cop_bike' ? 24 : archetype === 'swat' ? 14 : 18,
+    health: spec.maxHp,
+  };
   return {
     group: g,
     fallbackRoot,
@@ -519,20 +572,51 @@ function spawnPoliceUnit(x: number, z: number): PoliceUnit {
     speed: 0,
     steerAngle: 0,
     roll: 0,
-    hp: 160,
+    hp: phys.health,
     stunTimer: 0,
     frontWheels: [],
     barL,
     barR,
     sirenBlues: [barL],
     sirenReds: [barR],
-    pilot: new AutopilotDriver({ rayRange: 16, cruiseThrottle: 0.92, allowBoost: false }),
+    archetype,
+    phys,
+    ai: new CurbsidePursuitAI(),
+    active: false,
+    officerMesh,
+    officerActive: false,
+    officerPos: new THREE.Vector3(x, 0, z),
   };
 }
-const policeUnits: PoliceUnit[] = [
-  spawnPoliceUnit(startNode.x - SPACING, startNode.z + SPACING),
-  spawnPoliceUnit(startNode.x + SPACING, startNode.z - SPACING),
+const POLICE_POOL_ARCHETYPES: readonly VehicleArchetype[] = [
+  'police', 'police', 'cop_bike', 'police_suv', 'police_suv', 'swat', 'swat',
 ];
+const policeUnits: PoliceUnit[] = POLICE_POOL_ARCHETYPES.map((arch, idx) => {
+  const ang = (idx / POLICE_POOL_ARCHETYPES.length) * Math.PI * 2;
+  const px = startNode.x + Math.cos(ang) * (SPACING * 1.15);
+  const pz = startNode.z + Math.sin(ang) * (SPACING * 1.15);
+  const u = spawnPoliceUnit(px, pz, arch);
+  // Only units 0..1 visible on patrol at 0★; extra force units spawn in cleanly as Heat rises!
+  u.group.visible = idx < 2;
+  return u;
+});
+const curbsideBustMeter = new CurbsideBustMeter();
+const playerPhys: PhysicsCarState = {
+  x: startNode.x,
+  z: startNode.z,
+  vx: 0,
+  vz: 0,
+  heading: 0,
+  yawRate: 0,
+  spin: 0,
+  archetype: currentCarArch,
+  maxSpeed: 30,
+  accel: 14,
+  brakeDecel: 22,
+  steerRate: 2.8,
+  latAccel: 18,
+  health: 100,
+};
 
 // ---- Police Searchlight Helicopter (activates at Heat 3★+!, upgrades to Blender `heli.glb`)
 const heliGroup = new THREE.Group();
@@ -834,9 +918,10 @@ const curbsideAssetsReady = Promise.all([
     traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
     // 2. Upgrade Player Car to Blender Sports model
     applyPlayerCarModel(0);
-    // 3. Upgrade 2 Active Pursuit Police Cruisers to real Blender police / police_suv models
-    policeUnits.forEach((pol, idx) => {
-      const inst = lib.createInstance(idx === 0 ? 'police' : 'police_suv', 0x111827);
+    // 3. Upgrade all 7 Scaling Pursuit Police Units to real Blender police / cop_bike / police_suv / swat models!
+    policeUnits.forEach((pol) => {
+      const inst = lib.createInstance(pol.archetype, pol.archetype === 'swat' ? 0x1e293b : 0x111827)
+        ?? lib.createInstance('police', 0x111827);
       if (inst) {
         pol.fallbackRoot.visible = false;
         pol.group.add(inst.root);
@@ -1510,8 +1595,25 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   car.speed = 0;
   car.velY = 0;
   if (onFoot) toggleOnFoot();
-  policeUnits[0].pos.set(rx - SPACING, 0, rz + SPACING);
-  policeUnits[1].pos.set(rx + SPACING, 0, rz - SPACING);
+  policeUnits.forEach((pol, idx) => {
+    const ang = (idx / policeUnits.length) * Math.PI * 2;
+    const px = rx + Math.cos(ang) * SPACING;
+    const pz = rz + Math.sin(ang) * SPACING;
+    pol.pos.set(px, 0, pz);
+    pol.phys.x = px;
+    pol.phys.z = pz;
+    pol.phys.vx = 0;
+    pol.phys.vz = 0;
+    pol.phys.spin = 0;
+    pol.phys.yawRate = 0;
+    pol.active = false;
+    pol.officerActive = false;
+    pol.officerMesh.visible = false;
+    pol.group.visible = idx < 2;
+  });
+  curbsideBustMeter.reset();
+  playerPhys.spin = 0;
+  playerPhys.yawRate = 0;
   cityPilot.reset();
   syncScoreHud();
   showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
@@ -2123,21 +2225,55 @@ const loop = new EngineLoop({
       }
     };
 
-    // Player car vs AI traffic collisions
+    // Sync Player Multi-Circle Physics State (handles authentic PIT spin-out yaw & multi-circle car-vs-car impacts!)
+    playerPhys.x = car.position.x;
+    playerPhys.z = car.position.z;
+    playerPhys.heading = car.yaw;
+    playerPhys.archetype = currentCarArch;
+    playerPhys.vx = Math.sin(car.yaw) * car.speed;
+    playerPhys.vz = Math.cos(car.yaw) * car.speed;
+    if (!onFoot && playerPhys.spin > 0.01) {
+      // Apply PIT spin-out tail-swap rotation & gradual grip recovery!
+      car.yaw += playerPhys.yawRate * dt;
+      playerPhys.yawRate *= Math.exp(-dt * 2.4);
+      car.speed *= Math.exp(-dt * (0.85 * playerPhys.spin));
+      const rec = Math.abs(car.speed) < 3 ? 4 : 1;
+      playerPhys.spin = Math.max(0, playerPhys.spin - 0.7 * rec * dt);
+      car.group.rotation.y = car.yaw;
+    }
+
+    // Player car vs AI traffic collisions (exact Curbside multi-circle mass-weighted impulse + PIT twist!)
     if (!onFoot) {
       for (const a of traffic.agents) {
-        const dx = car.position.x - a.x;
-        const dz = car.position.z - a.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 3.1 * 3.1 && d2 > 1e-4) {
-          const d = Math.sqrt(d2);
-          car.position.x += (dx / d) * (3.1 - d) * 0.6;
-          car.position.z += (dz / d) * (3.1 - d) * 0.6;
-          const impactSpd = Math.abs(car.speed);
-          car.speed *= 0.55;
-          a.speed = 0;
-          if (hitCooldown <= 0) {
-            hitCooldown = 0.45;
+        if (Math.abs(car.position.x - a.x) > 8.5 || Math.abs(car.position.z - a.z) > 8.5) continue;
+        const trafPhys: PhysicsCarState = {
+          x: a.x,
+          z: a.z,
+          vx: Math.sin(a.yaw) * a.speed,
+          vz: Math.cos(a.yaw) * a.speed,
+          heading: a.yaw,
+          yawRate: 0,
+          spin: 0,
+          archetype: (a.archetype in VEHICLE_ARCHETYPE_SPECS ? a.archetype : 'sedan') as VehicleArchetype,
+          maxSpeed: 18,
+          accel: 8,
+          brakeDecel: 16,
+          steerRate: 2.2,
+          latAccel: 14,
+          health: 100,
+        };
+        const colRes = collideMultiCircleVehicles(playerPhys, trafPhys);
+        if (colRes.collided) {
+          car.position.x = playerPhys.x;
+          car.position.z = playerPhys.z;
+          const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+          car.speed = playerPhys.vx * fx + playerPhys.vz * fz;
+          a.x = trafPhys.x;
+          a.z = trafPhys.z;
+          a.speed = Math.max(0, trafPhys.vx * Math.sin(a.yaw) + trafPhys.vz * Math.cos(a.yaw));
+          if (hitCooldown <= 0 && colRes.impact > 3.0) {
+            hitCooldown = 0.42;
+            const impactSpd = colRes.impact;
             camRig.addShake(0.5);
             audio.playImpact(0.85);
             particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
@@ -2239,57 +2375,189 @@ const loop = new EngineLoop({
       }
     }
 
-    // 2 Smart Autopilot Police Cruisers + Bust Meter + Evasion Bonus!
+    // Authentic Curbside Scaling Police Force (`UNITS_BY_STARS = [0,2,3,4,6,7]`) +
+    // 4-Mode Pursuit (`route|chase|ram|pit|box`) + Multi-Circle Collisions + PIT Spin-Outs + On-Foot Officers!
     const flash = Math.sin(simTime * 18) > 0;
+    const starsInt = Math.max(0, Math.min(5, Math.floor(Math.max(heat, wantedDirector.stars))));
+    const desiredUnits = UNITS_BY_STARS[starsInt] ?? 0;
+    const starTopSpeed = TOP_BY_STARS[starsInt] ?? 26;
+    const activeQuarry = {
+      x: activePos.x,
+      z: activePos.z,
+      vx: onFoot ? Math.sin(player.yaw) * player.speed : Math.sin(car.yaw) * car.speed,
+      vz: onFoot ? Math.cos(player.yaw) * player.speed : Math.cos(car.yaw) * car.speed,
+      heading: onFoot ? player.yaw : car.yaw,
+      inCar: !onFoot,
+      seen: wantedDirector.state !== 'searching',
+    };
+    const otherCarsForSwerve: { x: number; z: number }[] = [];
+    for (let u = 0; u < policeUnits.length; u++) {
+      if (policeUnits[u].group.visible) otherCarsForSwerve.push({ x: policeUnits[u].phys.x, z: policeUnits[u].phys.z });
+    }
+    for (let i = 0; i < traffic.agents.length; i++) {
+      const a = traffic.agents[i];
+      if (Math.abs(a.x - activePos.x) < 70 && Math.abs(a.z - activePos.z) < 70) {
+        otherCarsForSwerve.push({ x: a.x, z: a.z });
+      }
+    }
+
     let closestCop = Infinity;
+    let copCarTouching = false;
+    let nearestOfficerDist = Infinity;
+
     for (let u = 0; u < policeUnits.length; u++) {
       const pol = policeUnits[u];
-      const pursuing = heat >= (u === 0 ? 1 : 2);
+      const shouldPursue = u < desiredUnits;
+      const shouldShow = shouldPursue || u < 2;
+      if (shouldPursue && !pol.active) {
+        // Spawn newly dispatched backup unit cleanly on a road node ~68–95m from the player!
+        const ang = (u * 2.1 + simTime * 0.3) % (Math.PI * 2);
+        const targetNode = graph.nearestNode(activePos.x + Math.cos(ang) * 78, activePos.z + Math.sin(ang) * 78);
+        const sx = targetNode ? targetNode.x : activePos.x + Math.cos(ang) * 78;
+        const sz = targetNode ? targetNode.z : activePos.z + Math.sin(ang) * 78;
+        pol.phys.x = sx;
+        pol.phys.z = sz;
+        pol.phys.vx = 0;
+        pol.phys.vz = 0;
+        pol.phys.spin = 0;
+        pol.phys.yawRate = 0;
+        pol.phys.heading = Math.atan2(activePos.x - sx, activePos.z - sz);
+        pol.active = true;
+      } else if (!shouldPursue) {
+        pol.active = false;
+        pol.officerActive = false;
+        pol.officerMesh.visible = false;
+      }
+      pol.group.visible = shouldShow;
+      if (!shouldShow) continue;
+
+      pol.phys.maxSpeed = shouldPursue
+        ? Math.min(VEHICLE_ARCHETYPE_SPECS[pol.archetype].maxSpeed + starsInt * 1.4, starTopSpeed)
+        : 10;
+
       if (pol.stunTimer > 0) {
         pol.stunTimer -= dt;
-        pol.speed *= Math.exp(-dt * 3.5);
-        pol.yaw += dt * 1.4;
+        pol.phys.spin = Math.max(pol.phys.spin, 0.75);
+        stepCurbsideVehicle(pol.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
+      } else if (shouldPursue) {
+        const ctrl = pol.ai.step(pol.phys, activeQuarry, starsInt, u, dt, graph, otherCarsForSwerve);
+        stepCurbsideVehicle(pol.phys, ctrl, dt);
+        pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
       } else {
-        const tx = pursuing ? activePos.x : (u === 0 ? -SPACING : SPACING);
-        const tz = pursuing ? activePos.z : (u === 0 ? SPACING : -SPACING);
-        const ctrl = pol.pilot.update({
-          dt,
-          x: pol.pos.x,
-          z: pol.pos.z,
-          yaw: pol.yaw,
-          speed: pol.speed,
-          targetX: tx,
-          targetZ: tz,
-          collision,
-        });
-        const maxPolSpd = pursuing ? 15.5 + Math.min(6, heat * 1.1) : 8.5;
-        pol.speed += THREE.MathUtils.clamp(ctrl.throttle * maxPolSpd - pol.speed, -14 * dt, 11 * dt);
-        // Smooth Ackermann steering actuator + bicycle yaw rate + suspension body roll (zero jerky turns!)
-        pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 6.0);
-        const speedFrac = Math.min(1, Math.abs(pol.speed) / 3.8);
-        const yawRate = -pol.steerAngle * 2.15 * speedFrac * Math.sign(pol.speed || 1);
-        pol.yaw += yawRate * dt;
-        pol.roll += (THREE.MathUtils.clamp(-yawRate * pol.speed * 0.0085, -0.075, 0.075) - pol.roll) * Math.min(1, dt * 8);
+        // Calm neighborhood patrol at 0★
+        const patrolQuarry = {
+          x: startNode.x + (u === 0 ? -SPACING : SPACING),
+          z: startNode.z + (u === 0 ? SPACING : -SPACING),
+          vx: 0, vz: 0, heading: 0, inCar: false, seen: false,
+        };
+        const ctrl = pol.ai.step(pol.phys, patrolQuarry, 0, u, dt, graph, otherCarsForSwerve);
+        ctrl.throttle *= 0.45;
+        stepCurbsideVehicle(pol.phys, ctrl, dt);
+        pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 6);
       }
 
-      pol.pos.x += Math.sin(pol.yaw) * pol.speed * dt;
-      pol.pos.z += Math.cos(pol.yaw) * pol.speed * dt;
-      const res = collision.resolveCircle(pol.pos.x, pol.pos.z, 1.4);
-      if (res.hit) { pol.pos.x = res.x; pol.pos.z = res.z; }
+      // Exact Curbside multi-circle static building/wall collision (bounce, scrub & glancing alignment!)
+      resolveVehicleStaticWalls(pol.phys, collision);
+
+      // Exact Curbside multi-circle car-vs-car collision against Player Vehicle + PIT spin-out!
+      if (!onFoot) {
+        const touch = collideMultiCircleVehicles(playerPhys, pol.phys, 0.35);
+        if (shouldPursue && touch.collided) copCarTouching = true;
+
+        const col = collideMultiCircleVehicles(playerPhys, pol.phys, 0);
+        if (col.collided) {
+          car.position.x = playerPhys.x;
+          car.position.z = playerPhys.z;
+          const pfx = Math.sin(car.yaw), pfz = Math.cos(car.yaw);
+          car.speed = playerPhys.vx * pfx + playerPhys.vz * pfz;
+          car.group.position.copy(car.position);
+          if (col.impact > 3.5 && hitCooldown <= 0) {
+            hitCooldown = 0.35;
+            camRig.addShake(Math.min(0.65, col.impact * 0.04));
+            audio.playImpact(Math.min(1, col.impact / 18));
+            particles.burst({ x: (playerPhys.x + pol.phys.x) * 0.5, y: 0.9, z: (playerPhys.z + pol.phys.z) * 0.5, count: 16, speedMax: 10, colorStart: 0xffd26a, colorEnd: 0xff6b35, additive: true });
+            applyDamage(Math.min(18, col.impact * 0.85));
+            if (heat < 1) {
+              heat = 1;
+              wantedDirector.reportCrime({
+                x: activePos.x,
+                z: activePos.z,
+                deltaStars: 1,
+                againstPolice: true,
+                nearestCopDist: 0,
+                reason: 'Ramming Police Cruiser',
+                district: city.areaMap.lookup(activePos.x, activePos.z).name,
+                carLabel: VEHICLE_ARCHETYPE_SPECS[currentCarArch].label,
+              });
+              syncScoreHud();
+            }
+          }
+          if (col.pitTriggeredOnB) {
+            scoreKeeper.add('PIT', 250);
+            showToast('🌀 PIT MANEUVER ON CRUISER! +250');
+            audio.playChime(4);
+          }
+          if (col.pitTriggeredOnA) {
+            car.yaw += playerPhys.yawRate * 0.14;
+            showToast('⚠️ COP PIT MANEUVER — COUNTER-STEER!');
+          }
+        }
+      }
+
+      // Multi-circle police-vs-police collisions so pursuing units physically box & bump cleanly!
+      for (let v = 0; v < u; v++) {
+        const other = policeUnits[v];
+        if (!other.group.visible) continue;
+        collideMultiCircleVehicles(pol.phys, other.phys, 0);
+      }
+
+      // Sync visual mesh transforms from exact physics state
+      pol.pos.set(pol.phys.x, 0, pol.phys.z);
+      pol.yaw = pol.phys.heading;
+      const cfx = Math.sin(pol.yaw), cfz = Math.cos(pol.yaw);
+      pol.speed = pol.phys.vx * cfx + pol.phys.vz * cfz;
+      pol.roll += (THREE.MathUtils.clamp(-pol.phys.yawRate * pol.speed * 0.0085, -0.08, 0.08) - pol.roll) * Math.min(1, dt * 8);
       pol.group.position.copy(pol.pos);
       pol.group.rotation.order = 'YXZ';
       pol.group.rotation.set(0, pol.yaw, pol.roll);
       for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
-      for (const sb of pol.sirenBlues) sb.emissiveIntensity = pursuing ? (flash ? 9 : 1) : 1.2;
-      for (const sr of pol.sirenReds) sr.emissiveIntensity = pursuing ? (flash ? 1 : 9) : 1.2;
+      for (const sb of pol.sirenBlues) sb.emissiveIntensity = shouldPursue ? (flash ? 9 : 1) : 1.2;
+      for (const sr of pol.sirenReds) sr.emissiveIntensity = shouldPursue ? (flash ? 1 : 9) : 1.2;
 
       const dCop = Math.hypot(activePos.x - pol.pos.x, activePos.z - pol.pos.z);
-      if (pursuing && dCop < closestCop) closestCop = dCop;
+      if (shouldPursue && dCop < closestCop) closestCop = dCop;
+
+      // Deploy On-Foot Officer when cop car is close & slowed near on-foot or stopped player (`DEPLOY_RANGE = 18m`)
+      if (shouldPursue && !pol.officerActive && dCop < 18 && Math.hypot(pol.phys.vx, pol.phys.vz) < 4.5 && (onFoot || Math.abs(activeSpd) < 2.2)) {
+        pol.officerActive = true;
+        pol.officerPos.set(pol.pos.x + cfz * 1.4, 0, pol.pos.z - cfx * 1.4);
+        pol.officerMesh.visible = true;
+      }
+      if (pol.officerActive) {
+        const odx = activePos.x - pol.officerPos.x;
+        const odz = activePos.z - pol.officerPos.z;
+        const od = Math.hypot(odx, odz);
+        if (!shouldPursue || od > 34) {
+          pol.officerActive = false;
+          pol.officerMesh.visible = false;
+        } else {
+          if (od > 0.9) {
+            const spd = 5.4;
+            pol.officerPos.x += (odx / od) * spd * dt;
+            pol.officerPos.z += (odz / od) * spd * dt;
+            const oc = collision.resolveCircle(pol.officerPos.x, pol.officerPos.z, 0.42);
+            if (oc.hit) { pol.officerPos.x = oc.x; pol.officerPos.z = oc.z; }
+          }
+          pol.officerMesh.position.set(pol.officerPos.x, Math.abs(Math.sin(simTime * 11 + u)) * 0.08, pol.officerPos.z);
+          pol.officerMesh.rotation.y = Math.atan2(odx, odz);
+          if (od < nearestOfficerDist) nearestOfficerDist = od;
+        }
+      }
     }
 
     // Police Searchlight Helicopter at Heat 3★+!
     heliRespawnTimer = Math.max(0, heliRespawnTimer - dt);
-    const heliActive = heat >= 3 && heliRespawnTimer <= 0;
+    const heliActive = starsInt >= 3 && heliRespawnTimer <= 0;
     heliGroup.visible = heliActive;
     if (heliActive) {
       const orbitA = simTime * 0.55;
@@ -2299,13 +2567,23 @@ const loop = new EngineLoop({
       if (heliGlbRotor) heliGlbRotor.rotation.y += dt * 28;
     }
 
-    // Bust meter & Evasion logic
-    const bustRate = 0.36 / (1 + (save.data.perks?.slippery ?? 0) * 0.25);
-    if (!autoDemo && heat >= 1 && closestCop < 7.5 && Math.abs(activeSpd) < 3.2) {
-      bustProgress = Math.min(1, bustProgress + bustRate * dt);
-      if (bustProgress >= 1) triggerEndRun('BUSTED');
+    // Exact Curbside BustMeter (`1.3m/1.0s` on foot, `<1.0 m/s` + multi-circle touch `slop=0.35` or officer at door `2.0s` in car!)
+    if (!autoDemo) {
+      const bustedNow = curbsideBustMeter.step({
+        dt,
+        stars: starsInt,
+        inCar: !onFoot,
+        playerSpeed: Math.abs(activeSpd),
+        stunned: player.ragdoll,
+        copCarTouching,
+        nearestOfficerDist,
+        slipperyRank: save.data.perks?.slippery ?? 0,
+      });
+      bustProgress = curbsideBustMeter.progress;
+      if (bustedNow) triggerEndRun('BUSTED');
     } else {
-      bustProgress = Math.max(0, bustProgress - 0.55 * dt);
+      curbsideBustMeter.reset();
+      bustProgress = 0;
     }
     bustWrap.classList.toggle('show', bustProgress > 0.04);
     bustFill.style.width = `${Math.round(bustProgress * 100)}%`;
@@ -2610,7 +2888,8 @@ const loop = new EngineLoop({
     if (!observeMode) {
       camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
       if (settings.cameraStyle === 'overhead' && !firstPerson) {
-        camera.position.set(active.position.x, active.position.y + 34, active.position.z + 18);
+        // Classic Curbside 45° angled overhead camera!
+        camera.position.set(active.position.x, active.position.y + 42, active.position.z + 42);
         camera.lookAt(active.position.x, active.position.y + 1, active.position.z);
       }
     }
@@ -2737,7 +3016,10 @@ const loop = new EngineLoop({
       carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
     };
     placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
-    for (const pol of policeUnits) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
+    for (const pol of policeUnits) {
+      if (pol.group.visible) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
+      else placeCarShadow(0, -50, 0, 0);
+    }
     for (const ag of traffic.agents) placeCarShadow(ag.x, 0, ag.z, ag.yaw);
     carShadowMesh.instanceMatrix.needsUpdate = true;
 
@@ -2780,6 +3062,7 @@ const loop = new EngineLoop({
         }
       }
       for (const pol of policeUnits) {
+        if (!pol.group.visible) continue;
         blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
       }
       if (livingCity.activeIncident) {
@@ -2843,14 +3126,49 @@ const loop = new EngineLoop({
 });
 loop.start();
 
+// Support Curbside-compatible inspection URL params (`?look=X,Z&view=overhead&hour=15&rain=0|1`)
+{
+  const lookParam = urlParams.get('look');
+  if (lookParam) {
+    const [lx, lz] = lookParam.split(',').map(Number);
+    if (Number.isFinite(lx) && Number.isFinite(lz)) {
+      car.position.set(lx, 0, lz);
+      player.position.set(lx, 0, lz);
+    }
+  }
+  if (urlParams.get('view') === 'overhead') {
+    settings.cameraStyle = 'overhead';
+  }
+  const hourParam = urlParams.get('hour');
+  if (hourParam !== null && Number.isFinite(Number(hourParam))) {
+    sky.hour = Number(hourParam);
+    settings.dayCycle = false;
+  }
+  const rainParam = urlParams.get('rain');
+  if (rainParam === '0' || rainParam === 'off') weather.setMode('clear', true);
+  else if (rainParam === '1' || rainParam === 'on') weather.setMode('rain', true);
+  else if (rainParam === 'snow') weather.setMode('snow', true);
+}
+
 Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad, debugDiag,
+    policeUnits,
+    wantedDirector,
+    curbsideBustMeter,
     curbsideAssetsReady,
     applyPlayerCarModel,
     applyPlayerAvatar,
     setMenuOpen,
     setAutoDemo,
+    setCameraStyle: (style: 'chase' | 'overhead') => { settings.cameraStyle = style; },
+    teleport: (x: number, z: number) => {
+      car.position.set(x, 0, z);
+      car.speed = 0;
+      player.position.set(x, 0, z);
+      playerPhys.x = x;
+      playerPhys.z = z;
+    },
     setTime: (h: number) => {
       sky.hour = h;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';
@@ -2859,7 +3177,12 @@ Object.assign(window, {
       weather.setMode(m, true);
       weatherBtn.textContent = m[0].toUpperCase() + m.slice(1);
     },
-    setHeat: (h: number) => { heat = h; syncScoreHud(); },
+    setHeat: (h: number) => {
+      heat = h;
+      wantedDirector.stars = Math.max(0, Math.min(5, Math.floor(h)));
+      if (h > 0) wantedDirector.state = 'chasing';
+      syncScoreHud();
+    },
     toggleOnFoot,
     triggerEndRun,
     startRace,
