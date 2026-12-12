@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { bakeProceduralSkyIbl } from '../render/webgl/skyIbl';
+import { VolumetricCloudLayer, type VolumetricCloudOptions } from './volumetricClouds';
 
 export interface SkyAtmosphereOptions {
   /** Initial hour of day in [0, 24) (default 17.3 golden hour). */
@@ -13,6 +14,8 @@ export interface SkyAtmosphereOptions {
   shadowMapSize?: number;
   /** Camera-centered shadow frustum half-width in meters (default 58). */
   shadowHalfSpan?: number;
+  /** Enable 3D raymarched volumetric clouds + sun god rays (default `true`). */
+  volumetricClouds?: boolean | VolumetricCloudOptions;
 }
 
 export class SkyAtmosphere {
@@ -21,6 +24,7 @@ export class SkyAtmosphere {
   readonly hemi: THREE.HemisphereLight;
   readonly fog: THREE.FogExp2;
   readonly dome: THREE.Mesh;
+  readonly clouds: VolumetricCloudLayer | null;
   readonly sunDir = new THREE.Vector3(0.4, 0.4, 0.8);
   readonly sunColor = new THREE.Color(0xffdfa8);
   readonly skyHorizon = new THREE.Color(0xe6a87a);
@@ -131,24 +135,7 @@ export class SkyAtmosphere {
           float disc = smoothstep(0.9991, 0.99965, sd) * 7.5;
           sky += uSunCol * (mie + disc) * (1.0 - uNight * 0.72);
 
-          // Layered sunlit procedural cumulus & cirrus clouds projected onto sky dome!
-          if (d.y > 0.025) {
-            vec2 uv = d.xz / (d.y + 0.18) * 1.15 + vec2(uTime * 0.008, uTime * 0.003);
-            float base = cloudFbm(uv);
-            float detail = cloudFbm(uv * 2.6 + vec2(4.2, -1.9));
-            float cov = smoothstep(0.46, 0.76, base * 0.78 + detail * 0.28);
-            // Directional sun-facing self-shadowing across cloud deck
-            float litSample = cloudFbm(uv + sDir.xz * 0.24);
-            float sunLit = clamp(0.45 + (base - litSample) * 2.2 + pow(sd, 5.0) * 0.45, 0.15, 1.35);
-            vec3 cloudShadow = mix(uZenith * 0.78, uHorizon * 0.85, 0.45);
-            vec3 cloudLight = mix(vec3(0.98, 0.99, 1.0), uSunCol * 1.18, 0.48);
-            vec3 cloudCol = mix(cloudShadow, cloudLight, clamp(sunLit, 0.0, 1.0));
-            cloudCol *= (1.0 - uNight * 0.82);
-            float horizonFade = smoothstep(0.025, 0.16, d.y);
-            sky = mix(sky, cloudCol, cov * horizonFade * (0.86 - uNight * 0.35));
-          }
-
-          // Crisp starfield at night
+          // Crisp starfield at night (volumetric clouds & sun shafts render in VolumetricCloudLayer!)
           if (uNight > 0.15 && d.y > 0.04) {
             vec3 sc = floor(d * 260.0);
             float st = smoothstep(0.9965, 0.9998, hash31(sc)) * smoothstep(0.04, 0.28, d.y);
@@ -162,6 +149,13 @@ export class SkyAtmosphere {
     this.dome.frustumCulled = false;
     this.dome.renderOrder = -1000;
     scene.add(this.dome);
+
+    if (opts.volumetricClouds !== false) {
+      const cOpts = typeof opts.volumetricClouds === 'object' ? opts.volumetricClouds : {};
+      this.clouds = new VolumetricCloudLayer(scene, cOpts);
+    } else {
+      this.clouds = null;
+    }
 
     this.bakeEnvironments(renderer);
     this.update(new THREE.Vector3());
@@ -221,8 +215,10 @@ export class SkyAtmosphere {
     // Clear, crisp daylight visibility (0.00145) deepening naturally at dusk & night!
     this.fog.density = THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055;
     this.domeMat.uniforms.uNight.value = this.night;
-    this.domeMat.uniforms.uTime.value = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
+    const nowSec = typeof performance !== 'undefined' ? performance.now() * 0.001 : 0;
+    this.domeMat.uniforms.uTime.value = nowSec;
     this.dome.position.copy(cameraPos);
+    this.clouds?.update(cameraPos, nowSec, this.skyZenith, this.skyHorizon, this.sunDir, this.sunColor, this.night);
 
     // Swap PMREM environment cleanly across Day / Sunset / Night
     const nextSlot: 'day' | 'sunset' | 'night' = this.night > 0.65 ? 'night' : dusk > 0.35 ? 'sunset' : 'day';

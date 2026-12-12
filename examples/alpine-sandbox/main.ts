@@ -18,6 +18,7 @@ import {
   BoatActor,
   CharacterActor,
   CollisionWorld,
+  DecalSystem,
   EngineLoop,
   FoliageSystem,
   GameCameraRig,
@@ -88,7 +89,9 @@ const wind = new WindField();
 const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: 2048 });
 const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
+const decals = new DecalSystem(scene, 320);
 const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
+if (sky.clouds) sky.clouds.injectCloudShadows(terrain.mesh.material as THREE.Material);
 const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
 const GATE_COORDS: [number, number, number][] = [
   [-14, 15.5, 0],     // Right over the stunt ramp lip!
@@ -381,6 +384,10 @@ world.addSystem({
       const rx = car.position.x - sy * 1.45, rz = car.position.z - cy * 1.45;
       particles.emitTireSmoke(rx + cy * 0.72, car.position.y, rz - sy * 0.72, sy * car.speed, cy * car.speed, lastSnap.handbrake);
       particles.emitTireSmoke(rx - cy * 0.72, car.position.y, rz + sy * 0.72, sy * car.speed, cy * car.speed, lastSnap.handbrake);
+      if (lastSnap.handbrake || Math.abs(car.steerAngle) > 0.32) {
+        const n = terrain.normalAt(rx, rz);
+        decals.spawn({ kind: 'skid', x: rx, y: car.position.y + 0.02, z: rz, nx: n.x, ny: n.y, nz: n.z, angle: car.yaw, width: 1.55, length: 1.2, life: 22 });
+      }
     }
     if (controlMode === 'car' && lastSnap.boost && lastSnap.moveY > 0.1) {
       const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
@@ -485,6 +492,7 @@ world.addSystem({
 
     sky.update(camera.position);
     particles.update(dt, wind.direction.x * wind.strength, wind.direction.y * wind.strength);
+    decals.update(dt);
     weather.update(dt, camera.position, wind.direction.x * wind.strength * 2.2, wind.direction.y * wind.strength * 2.2);
     water.update(simTime, wind.strength + weather.rainIntensity * 0.65, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     audio.update(wind.strength, controlMode === 'boat' ? boat.speed : car.speed, controlMode !== 'foot');

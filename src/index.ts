@@ -20,6 +20,11 @@ export {
 // World & Environment Systems
 export { WindField } from './world/wind';
 export { SkyAtmosphere, type SkyAtmosphereOptions } from './world/sky';
+export {
+  VolumetricCloudLayer,
+  type VolumetricCloudOptions,
+  type CloudShadowUniforms,
+} from './world/volumetricClouds';
 export { TerrainSystem, type TerrainOptions } from './world/terrain';
 export { WaterSurface, type WaterOptions } from './world/water';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
@@ -51,6 +56,7 @@ export {
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { ShieldDomes, type ShieldLook } from './vfx/shieldDome';
+export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
 
 // AI, Road Networks & Autonomous Traffic/Crowd
 export {

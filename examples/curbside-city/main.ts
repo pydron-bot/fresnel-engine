@@ -23,6 +23,7 @@ import {
   createContactShadowTexture,
   createLightPoolTexture,
   CrowdSystem,
+  DecalSystem,
   EngineLoop,
   EventBus,
   GameCameraRig,
@@ -187,6 +188,7 @@ for (let i = 0; i < 12; i++) {
 const traffic = new TrafficSystem(scene, graph, 96, () => 0);
 const crowd = new CrowdSystem(scene, graph, 140, () => 0.05);
 const particles = new ParticleSystem(scene, 512, 512);
+const decals = new DecalSystem(scene, 360);
 const weather = new WeatherSystem(scene, 560, 280);
 weather.setMode('rain', true);
 
@@ -1192,6 +1194,7 @@ const loop = new EngineLoop({
       const rx = car.position.x - sy * 1.45, rz = car.position.z - cy * 1.45;
       particles.emitTireSmoke(rx + cy * 0.72, 0.05, rz - sy * 0.72, sy * car.speed, cy * car.speed, true);
       particles.emitTireSmoke(rx - cy * 0.72, 0.05, rz + sy * 0.72, sy * car.speed, cy * car.speed, true);
+      decals.spawn({ kind: 'skid', x: rx, y: 0.04, z: rz, angle: car.yaw, width: 1.55, length: 1.3, life: 28 });
     }
     if (usingNitro) {
       const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
@@ -1464,6 +1467,7 @@ const loop = new EngineLoop({
     weather.update(dt, camera.position, 2.2, 0.8);
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     particles.update(dt, 1.2, 0.5);
+    decals.update(dt);
     audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
     pipeline.setSsr(Math.max(0.08, weather.wetness * 0.56) * (0.45 + sky.night * 0.55), 32);
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
