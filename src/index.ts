@@ -22,6 +22,7 @@ export { SkyAtmosphere, type SkyAtmosphereOptions } from './world/sky';
 export { TerrainSystem, type TerrainOptions } from './world/terrain';
 export { WaterSurface, type WaterOptions } from './world/water';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
+export { CityBuilder, type CityBuilderOptions, type CityBlockInfo } from './world/city';
 
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
