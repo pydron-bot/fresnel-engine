@@ -1,5 +1,5 @@
 /**
- * Unified HDR RenderPipeline (`RenderPipeline`) for @render-lab/engine:
+ * Unified HDR RenderPipeline (`RenderPipeline`) for Fresnel Engine:
  *  - Wraps Three.js `WebGLRenderer`, `EffectComposer` (HalfFloat HDR), `EnergyBloomPass` (CoD:AW Karis),
  *    and AgX Filmic Tone Mapping + Grade + Vignette in one zero-boilerplate class.
  *  - Handles 5 quality tiers (`phone | low | medium | high | ultra`), safe iOS/HiDPI DPR capping,
@@ -39,7 +39,7 @@ const AgxGradeShader = {
     ${AGX_GLSL}
     void main() {
       vec4 t = texture2D(tDiffuse, vUv);
-      vec3 c = rlAgxToneMapping(t.rgb * uExposure, uPunchy);
+      vec3 c = feAgxToneMapping(t.rgb * uExposure, uPunchy);
       vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
       c *= 1.0 - uVignette * smoothstep(0.4, 1.15, length(d));
       gl_FragColor = sRGBTransferOETF(vec4(c, t.a));

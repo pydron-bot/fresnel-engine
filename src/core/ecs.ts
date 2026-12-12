@@ -1,5 +1,5 @@
 /**
- * Lightweight, zero-dependency Entity-Component-System (`GameWorld`) for @render-lab/engine.
+ * Lightweight, zero-dependency Entity-Component-System (`GameWorld`) for Fresnel Engine.
  * Keeps game objects decoupled, cache-friendly, and cleanly disposable across scene loads.
  */
 export type EntityId = number;

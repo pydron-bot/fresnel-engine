@@ -1,5 +1,5 @@
 /**
- * Playable Open-World Alpine Rally & Lake Sandbox built on `@render-lab/engine` (v0.3.0).
+ * Playable Open-World Alpine Rally & Lake Sandbox built on **Fresnel Engine** (`fresnel-engine` v0.3.1).
  *
  * Showcases every engine subsystem working together at locked 60 fps:
  *  - Fixed-timestep EngineLoop + GameWorld ECS + Keyboard/Mouse/Gamepad InputManager + AudioBus

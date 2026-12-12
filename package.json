@@ -1,8 +1,8 @@
 {
-  "name": "@render-lab/engine",
-  "version": "0.3.0",
+  "name": "fresnel-engine",
+  "version": "0.3.1",
   "type": "module",
-  "description": "Reusable Three.js (WebGPU/TSL + WebGL 2) rendering and game-runtime engine distilled from Render Lab.",
+  "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

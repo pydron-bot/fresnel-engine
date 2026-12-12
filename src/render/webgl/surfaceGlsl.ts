@@ -1,5 +1,5 @@
 /**
- * Reusable GLSL surface & optical shading chunks distilled from Render Lab (v1.8.2):
+ * Reusable GLSL surface & optical shading chunks for Fresnel Engine:
  *  - HEX_TILING_GLSL:        Heitz & Neyret (2018) 3-tap stochastic hex-tiling with analytic derivatives
  *  - SPECULAR_AA_GLSL:       Kaplanyan (2016) geometric normal curvature roughness widening (0 extra textures)
  *  - METAMATERIAL_CAR_GLSL:  Dual-lobe clearcoat + Bragg structural iridescence + 3D metallic micro-flakes
@@ -15,7 +15,7 @@ export const HEX_TILING_GLSL = /* glsl */ `
   }
 
   /** Sample a 2D texture with 3-tap stochastic hexagonal tiling to eliminate grid repetition. */
-  vec4 rlSampleHex(sampler2D tex, vec2 uv) {
+  vec4 feSampleHex(sampler2D tex, vec2 uv) {
     vec2 ddx = dFdx(uv);
     vec2 ddy = dFdy(uv);
     // Skew to triangular lattice
@@ -47,7 +47,7 @@ export const HEX_TILING_GLSL = /* glsl */ `
 
 export const SPECULAR_AA_GLSL = /* glsl */ `
   /** Kaplanyan (SIGGRAPH 2016) screen-space geometric curvature specular anti-aliasing. */
-  float rlSpecularAA(vec3 worldN, float roughness, float varianceScale, float threshold) {
+  float feSpecularAA(vec3 worldN, float roughness, float varianceScale, float threshold) {
     vec3 dndu = dFdx(worldN);
     vec3 dndv = dFdy(worldN);
     float variance = varianceScale * (dot(dndu, dndu) + dot(dndv, dndv));
@@ -68,7 +68,7 @@ export const METAMATERIAL_CAR_GLSL = /* glsl */ `
    * Dual-lobe clearcoat + angle-dependent Bragg structural iridescence + 3D metallic micro-flakes.
    * Returns additive glossy highlight + subtle flop tint to layer cleanly over car paint basecoat.
    */
-  vec3 rlMetamaterialCarCoat(
+  vec3 feMetamaterialCarCoat(
     vec3 baseCol,
     vec3 worldN,
     vec3 viewDir,
@@ -101,7 +101,7 @@ export const RETROREFLECT_GLSL = /* glsl */ `
    * Corner-cube / glass-microbead cat's-eye optical retroreflection:
    * returns intense light tightly back along dot(V, L) and coaxial camera axis.
    */
-  float rlRetroreflect(vec3 worldN, vec3 viewDir, vec3 lightDir, vec3 localPos, float nightBoost) {
+  float feRetroreflect(vec3 worldN, vec3 viewDir, vec3 lightDir, vec3 localPos, float nightBoost) {
     float ndv = max(dot(worldN, viewDir), 0.0);
     float ndl = max(dot(worldN, lightDir), 0.0);
     float vdl = max(dot(viewDir, lightDir), 0.0);
@@ -118,7 +118,7 @@ export const RETROREFLECT_GLSL = /* glsl */ `
 
 export const WET_PUDDLE_GLSL = /* glsl */ `
   /** Lagarde-style analytic raindrop ripple normal perturbation in XZ plane. */
-  vec2 rlRainRippleSlope(vec2 xz, float time, float rainAmt) {
+  vec2 feRainRippleSlope(vec2 xz, float time, float rainAmt) {
     if (rainAmt < 0.04) return vec2(0.0);
     vec2 cell = floor(xz * 1.45);
     vec2 f = fract(xz * 1.45) - 0.5;
@@ -134,7 +134,7 @@ export const WET_PUDDLE_GLSL = /* glsl */ `
 
 export const SILHOUETTE_RIM_GLSL = /* glsl */ `
   /** Subtle view-dependent Fresnel silhouette rim for night/combat figure-ground readability. */
-  vec3 rlSilhouetteRim(vec3 worldN, vec3 viewDir, vec3 rimColor, float strength) {
+  vec3 feSilhouetteRim(vec3 worldN, vec3 viewDir, vec3 rimColor, float strength) {
     float ndv = clamp(dot(normalize(worldN), normalize(viewDir)), 0.0, 1.0);
     float upBias = clamp(worldN.y * 0.5 + 0.5, 0.2, 1.0);
     return rimColor * pow(1.0 - ndv, 3.0) * upBias * strength;

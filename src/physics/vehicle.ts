@@ -94,7 +94,7 @@ export class VehicleActor {
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
 vec3 cv = normalize(cameraPosition - vCarW);
-totalEmissiveRadiance += rlMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN), cv, uSunDir, uSunCol, vCarL, 0.95, 0.92);`,
+totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN), cv, uSunDir, uSunCol, vCarL, 0.95, 0.92);`,
         );
     };
     bodyMat.customProgramCacheKey = () => 'rl-engine-car-meta';
@@ -146,7 +146,7 @@ totalEmissiveRadiance += rlMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-float ret = rlRetroreflect(normalize(vRN), normalize(cameraPosition - vRW), normalize(uSunDir), vRL, uNight);
+float ret = feRetroreflect(normalize(vRN), normalize(cameraPosition - vRW), normalize(uSunDir), vRL, uNight);
 totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
         );
     };

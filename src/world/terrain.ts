@@ -2,7 +2,7 @@
  * Reusable Heightfield Terrain System (`TerrainSystem`) featuring:
  *  - Pluggable analytical or baked `heightAt(x, z)` + finite-difference `normalAt(x, z)`
  *  - Slope & elevation biome blending (wet shore sand, meadow grass, alpine rock, snow peaks)
- *  - Built-in Render Lab 3-tap Stochastic Hex-Tiling + Kaplanyan Specular AA + glossy wet shore/puddles!
+ *  - Built-in 3-tap Stochastic Hex-Tiling + Kaplanyan Specular AA + glossy wet shore/puddles!
  */
 import * as THREE from 'three';
 import { HEX_TILING_GLSL, SPECULAR_AA_GLSL } from '../render/webgl/surfaceGlsl';
@@ -142,7 +142,7 @@ ${SPECULAR_AA_GLSL}`,
         .replace(
           '#include <map_fragment>',
           `#ifdef USE_MAP
-  vec4 sampledDiffuseColor = rlSampleHex(map, vMapUv);
+  vec4 sampledDiffuseColor = feSampleHex(map, vMapUv);
   float shoreWet = 1.0 - smoothstep(0.0, 1.25, vTerWorld.y - uWaterY);
   sampledDiffuseColor.rgb *= mix(1.0, 0.68, shoreWet);
   diffuseColor *= sampledDiffuseColor;
@@ -153,7 +153,7 @@ ${SPECULAR_AA_GLSL}`,
           `#include <roughnessmap_fragment>
 float shoreWetR = 1.0 - smoothstep(0.0, 1.25, vTerWorld.y - uWaterY);
 float baseR = mix(roughnessFactor, 0.16, shoreWetR);
-roughnessFactor = rlSpecularAA(vTerNrmW, baseR, 0.22, 0.18);`,
+roughnessFactor = feSpecularAA(vTerNrmW, baseR, 0.22, 0.18);`,
         );
     };
     this.material.customProgramCacheKey = () => 'rl-engine-terrain-hex';

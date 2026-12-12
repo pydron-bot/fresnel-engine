@@ -20,7 +20,7 @@ import {
   holdShadows,
 } from '../src/index';
 
-describe('@render-lab/engine v0.3.0', () => {
+describe('Fresnel Engine (fresnel-engine) v0.3.1', () => {
   it('runs deterministic fixed-timestep substeps with interpolation alpha', () => {
     let fixedCount = 0;
     let lastAlpha = -1;
@@ -113,13 +113,13 @@ describe('@render-lab/engine v0.3.0', () => {
   });
 
   it('exports valid GLSL helper functions', () => {
-    expect(AGX_GLSL).toContain('rlAgxToneMapping');
-    expect(HEX_TILING_GLSL).toContain('rlSampleHex');
-    expect(SPECULAR_AA_GLSL).toContain('rlSpecularAA');
-    expect(METAMATERIAL_CAR_GLSL).toContain('rlMetamaterialCarCoat');
-    expect(RETROREFLECT_GLSL).toContain('rlRetroreflect');
-    expect(WET_PUDDLE_GLSL).toContain('rlRainRippleSlope');
-    expect(SILHOUETTE_RIM_GLSL).toContain('rlSilhouetteRim');
+    expect(AGX_GLSL).toContain('feAgxToneMapping');
+    expect(HEX_TILING_GLSL).toContain('feSampleHex');
+    expect(SPECULAR_AA_GLSL).toContain('feSpecularAA');
+    expect(METAMATERIAL_CAR_GLSL).toContain('feMetamaterialCarCoat');
+    expect(RETROREFLECT_GLSL).toContain('feRetroreflect');
+    expect(WET_PUDDLE_GLSL).toContain('feRainRippleSlope');
+    expect(SILHOUETTE_RIM_GLSL).toContain('feSilhouetteRim');
   });
 
   it('simulates BoatActor 4-point Gerstner buoyancy and throttle/steering', () => {

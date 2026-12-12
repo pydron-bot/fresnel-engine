@@ -1,6 +1,6 @@
-# @render-lab/engine (`v0.3.0`)
+# Fresnel Engine (`fresnel-engine` `v0.3.1`)
 
-A modular, battle-tested **Three.js (`0.186+`) game engine & rendering SDK** distilled from [Render Lab](../render-lab) — complete with a playable open-world **Alpine Rally & Lake Sandbox** vertical slice (`examples/alpine-sandbox`).
+A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — complete with a playable open-world **Alpine Rally & Lake Sandbox** vertical slice (`examples/alpine-sandbox`).
 
 ## Quick Start
 

@@ -1,5 +1,5 @@
 /**
- * Drivable 4-Point Buoyant Watercraft Actor (`BoatActor`) for @render-lab/engine:
+ * Drivable 4-Point Buoyant Watercraft Actor (`BoatActor`) for Fresnel Engine:
  *  - Rides `WaterSurface.waveHeightAt(x, z, time, wind)` with exact 4-corner Gerstner heave, pitch & roll
  *  - Responsive throttle, reverse, rudder steering, wake trail particles, and working navigation lantern
  */

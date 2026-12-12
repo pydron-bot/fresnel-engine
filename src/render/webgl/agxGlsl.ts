@@ -4,7 +4,7 @@
  * ACES Filmic's characteristic red->orange and blue->purple clipping skew.
  */
 export const AGX_GLSL = /* glsl */ `
-  vec3 _rlAgxDefaultContrastApprox(vec3 x) {
+  vec3 _feAgxDefaultContrastApprox(vec3 x) {
     vec3 x2 = x * x;
     vec3 x4 = x2 * x2;
     return + 15.5     * x4 * x2
@@ -17,7 +17,7 @@ export const AGX_GLSL = /* glsl */ `
   }
 
   /** Map linear HDR Rec.709 color into display-referred linear [0, 1] with AgX Punchy look. */
-  vec3 rlAgxToneMapping(vec3 color, float punchy) {
+  vec3 feAgxToneMapping(vec3 color, float punchy) {
     const mat3 agxMat = mat3(
       0.842479062253094, 0.0423282422610123, 0.0423756549057051,
       0.0784335999999992, 0.878468636469772, 0.0784336,
@@ -35,7 +35,7 @@ export const AGX_GLSL = /* glsl */ `
     v = agxMat * v;
     v = clamp(log2(max(v, vec3(1e-6))), minEv, maxEv);
     v = (v - minEv) / (maxEv - minEv);
-    v = _rlAgxDefaultContrastApprox(v);
+    v = _feAgxDefaultContrastApprox(v);
     v = agxMatInv * v;
     v = clamp(v, 0.0, 1.0);
 
