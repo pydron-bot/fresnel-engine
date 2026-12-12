@@ -51,6 +51,12 @@ export {
   createLightPoolTexture,
   type PbrTextureSet,
 } from './world/urbanTextures';
+export {
+  createIndustrialConcretePbr,
+  createCorrugatedSteelPbr,
+  createAlienRegolithPbr,
+  createTailingsGravelPbr,
+} from './world/biomeTextures';
 
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
@@ -71,6 +77,7 @@ export {
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
 export { TrafficSystem, CrowdSystem, type TrafficAgent, type TrafficArchetype, type PedestrianAgent } from './ai/traffic';
 export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
+export { FlowFieldGrid, type FlowFieldOptions } from './ai/flowField';
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';

@@ -17,8 +17,13 @@ import {
   AssetLibrary,
   AudioBus,
   CollisionWorld,
+  createCorrugatedSteelPbr,
+  createIndustrialConcretePbr,
+  createTailingsGravelPbr,
+  DecalSystem,
   EngineLoop,
   FirstPersonViewModelRig,
+  FlowFieldGrid,
   GameCameraRig,
   InputManager,
   ParticleSystem,
@@ -137,14 +142,35 @@ const VM_SPECS: {
 
 const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 15.8, shadowMapSize: 2048, shadowHalfSpan: 76 });
 const terrain = new TerrainSystem(scene, { size: 220, segments: 144, waterLevel: 0.0, heightAt: basinHeight });
+const tailingsPbr = createTailingsGravelPbr(24, 24);
+{
+  const tMat = terrain.mesh.material as THREE.MeshStandardMaterial;
+  tMat.map = tailingsPbr.map;
+  tMat.bumpMap = tailingsPbr.bumpMap;
+  tMat.bumpScale = 0.24;
+  tMat.roughnessMap = tailingsPbr.roughnessMap;
+  tMat.needsUpdate = true;
+  if (sky.clouds) sky.clouds.injectCloudShadows(tMat);
+}
 const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
 const particles = new ParticleSystem(scene, 512, 640);
+const decals = new DecalSystem(scene, 320);
 const weather = new WeatherSystem(scene, 420, 260);
 const collision = new CollisionWorld(12);
 
-// ---- 2. Tailings Basin Industrial Cover, Bunkers, Bridges & Capture Nodes
-const concMat = new THREE.MeshStandardMaterial({ color: 0x5c6470, roughness: 0.84, metalness: 0.12 });
-const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x333b46, roughness: 0.62, metalness: 0.48 });
+// ---- 2. Tailings Basin Industrial Cover, Bunkers, Bridges & Capture Nodes (Full PBR Industrial Materials!)
+const concPbr = createIndustrialConcretePbr(2, 1);
+const steelPbr = createCorrugatedSteelPbr('#445364', 2, 1);
+const rustPbr = createCorrugatedSteelPbr('#874b32', 2, 1);
+const concMat = new THREE.MeshStandardMaterial({
+  map: concPbr.map, bumpMap: concPbr.bumpMap, bumpScale: 0.14, roughnessMap: concPbr.roughnessMap, roughness: 0.88, metalness: 0.1,
+});
+const darkSteelMat = new THREE.MeshStandardMaterial({
+  map: steelPbr.map, bumpMap: steelPbr.bumpMap, bumpScale: 0.16, roughnessMap: steelPbr.roughnessMap, roughness: 0.65, metalness: 0.45,
+});
+const rustSteelMat = new THREE.MeshStandardMaterial({
+  map: rustPbr.map, bumpMap: rustPbr.bumpMap, bumpScale: 0.16, roughnessMap: rustPbr.roughnessMap, roughness: 0.72, metalness: 0.35,
+});
 const unionTrimMat = new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x1ec8f0, emissiveIntensity: 2.2 });
 const compTrimMat = new THREE.MeshStandardMaterial({ color: 0xff5c6c, emissive: 0xe63946, emissiveIntensity: 2.2 });
 
@@ -184,11 +210,24 @@ const COVER_PAIRS: [number, number, number, number, number][] = [
   [18, -28, 6.5, 4.2, 4.5],
 ];
 COVER_PAIRS.forEach(([x, z, w, h, d], i) => {
-  addCover(`cov-e-${i}`, x, z, w, h, d, i % 2 === 0 ? concMat : darkSteelMat);
-  addCover(`cov-w-${i}`, -x, z, w, h, d, i % 2 === 0 ? concMat : darkSteelMat);
+  const mat = i % 3 === 0 ? concMat : i % 3 === 1 ? darkSteelMat : rustSteelMat;
+  addCover(`cov-e-${i}`, x, z, w, h, d, mat);
+  addCover(`cov-w-${i}`, -x, z, w, h, d, mat);
 });
 // Central separator pillar at (0, 0)
-addCover('center-tower', 0, 0, 5.5, 5.4, 5.5, darkSteelMat);
+addCover('center-tower', 0, 0, 5.5, 5.4, 5.5, concMat);
+
+// FlowFieldGrid per capture node baked from CollisionWorld for snag-free bot routing!
+const nodeFlows: FlowFieldGrid[] = [
+  { x: -30, z: 0 },
+  { x: 0, z: -26 },
+  { x: 30, z: 0 },
+].map((pt) => {
+  const ff = new FlowFieldGrid({ minX: -84, minZ: -54, maxX: 84, maxZ: 54, cellSize: 3.0 });
+  ff.bakeFromCollision(collision, 0.9);
+  ff.computeField(pt.x, pt.z);
+  return ff;
+});
 
 // Base team beacon stripes
 const uBanner = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.0, 14.2), unionTrimMat);
@@ -1106,15 +1145,22 @@ function stepBot(b: Combatant, dt: number): void {
       fireWeapon(b, adx, ady, adz);
     }
   } else {
-    // Advance toward capture objective with obstacle whisker avoidance
-    const gx = goalNode.x - b.x;
-    const gz = goalNode.z - b.z;
-    const gd = Math.max(0.1, Math.hypot(gx, gz));
-    const ux = gx / gd;
-    const uz = gz / gd;
-    const blocked = collision.raycast(b.x, b.z, ux, uz, 4.5);
-    moveX = blocked ? -uz * b.aiStrafeDir : ux;
-    moveZ = blocked ? ux * b.aiStrafeDir : uz;
+    // Advance toward capture objective via baked FlowFieldGrid (routes cleanly around bunkers!)
+    const nodeIdx = captureNodes.indexOf(goalNode);
+    const fDir = nodeFlows[Math.max(0, nodeIdx)]?.sample(b.x, b.z);
+    if (fDir && Math.hypot(fDir.x, fDir.z) > 0.2) {
+      moveX = fDir.x;
+      moveZ = fDir.z;
+    } else {
+      const gx = goalNode.x - b.x;
+      const gz = goalNode.z - b.z;
+      const gd = Math.max(0.1, Math.hypot(gx, gz));
+      const ux = gx / gd;
+      const uz = gz / gd;
+      const blocked = collision.raycast(b.x, b.z, ux, uz, 4.5);
+      moveX = blocked ? -uz * b.aiStrafeDir : ux;
+      moveZ = blocked ? ux * b.aiStrafeDir : uz;
+    }
     const desiredYaw = Math.atan2(moveX, moveZ);
     let diff = desiredYaw - b.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1378,6 +1424,7 @@ const loop = new EngineLoop({
         colorStart: ap.sim.weapon.color, colorEnd: 0x64748b, additive: false,
       });
       if (splash) {
+        decals.spawn({ kind: 'scorch', x: ap.sim.x, y: surfaceHeight(ap.sim.x, ap.sim.z) + 0.03, z: ap.sim.z, width: 3.2, life: 24 });
         particles.burst({
           x: ap.sim.x, y: ap.sim.y + 0.3, z: ap.sim.z,
           count: 26, speedMax: 11, colorStart: ap.sim.weapon.color, colorEnd: 0xff3818, additive: true,
@@ -1534,8 +1581,9 @@ const loop = new EngineLoop({
     sky.update(camera.position);
     water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     particles.update(dt, 1.0, 0.3);
+    decals.update(dt);
     weather.update(dt, camera.position, 2.0, 0.6);
-    pipeline.render(dt);
+    pipeline.render(dt, sky.sunDir);
 
     // Draw Tactical Radar
     radarCtx.clearRect(0, 0, radarSize, radarSize);

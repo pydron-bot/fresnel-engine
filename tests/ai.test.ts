@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {
   AutopilotDriver,
   CollisionWorld,
+  FlowFieldGrid,
   RoadGraph,
   TrafficSystem,
   CrowdSystem,
@@ -182,5 +183,23 @@ describe('Fresnel Engine v0.6.0 — RoadGraph, Steering & Traffic/Crowd AI', () 
     expect(trappedCar.position.z).toBeLessThan(-2.5);
     trappedCar.dispose();
     car.dispose();
+  });
+
+  it('routes agents smoothly around solid barriers using FlowFieldGrid', () => {
+    const ff = new FlowFieldGrid({ minX: -24, minZ: -24, maxX: 24, maxZ: 24, cellSize: 2.0 });
+    ff.addBoxObstacle(-10, -2, 10, 2, 0.5);
+    ff.computeField(0, 16);
+
+    expect(ff.isBlocked(0, 0)).toBe(true);
+    let x = 0;
+    let z = -14;
+    for (let i = 0; i < 90; i++) {
+      const d = ff.sample(x, z);
+      expect(Math.hypot(d.x, d.z)).toBeGreaterThan(0.5);
+      x += d.x * 0.6;
+      z += d.z * 0.6;
+      expect(ff.isBlocked(x, z)).toBe(false);
+    }
+    expect(Math.hypot(x - 0, z - 16)).toBeLessThan(3.5);
   });
 });

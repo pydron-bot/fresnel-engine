@@ -21,7 +21,10 @@ import {
   AssetLibrary,
   PrintedConstruction,
   ShieldDomes,
+  DecalSystem,
   DynamicFlashLights,
+  FlowFieldGrid,
+  createAlienRegolithPbr,
   MusicDirector,
   EXO_MUSIC_PRESETS,
   MUSIC_LAYERS,
@@ -117,10 +120,15 @@ function buildAlienTerrain(flashes: DynamicFlashLights): THREE.Mesh {
   geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   geo.computeVertexNormals();
 
+  const regolithPbr = createAlienRegolithPbr(18, 18);
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.92,
-    metalness: 0.05,
+    map: regolithPbr.map,
+    bumpMap: regolithPbr.bumpMap,
+    bumpScale: 0.28,
+    roughnessMap: regolithPbr.roughnessMap,
+    roughness: 0.90,
+    metalness: 0.06,
   });
   flashes.injectMaterial(mat);
   const mesh = new THREE.Mesh(geo, mat);
@@ -145,12 +153,38 @@ const flashes = new DynamicFlashLights();
 flashes.gain = 3.2;
 
 const terrainMesh = buildAlienTerrain(flashes);
+if (sky.clouds) sky.clouds.injectCloudShadows(terrainMesh.material as THREE.Material);
 scene.add(terrainMesh);
 
 const particles = new ParticleSystem(scene, 750, 900);
+const decals = new DecalSystem(scene, 240);
 const weather = new WeatherSystem(scene, 900, 420);
 const shields = new ShieldDomes({ color: '#72f0ff', heightAt: terrainHeight });
 scene.add(shields.group);
+
+// FlowField routing alien waves around coastal water & outer structures toward Command Core
+const waveFlow = new FlowFieldGrid({ minX: -96, minZ: -96, maxX: 96, maxZ: 96, cellSize: 4.0 });
+waveFlow.addCircleObstacle(-52, 50, 26); // Coastal lagoon
+waveFlow.computeField(0, 0);
+
+// Glowing colony power conduit lines linking built structures to Command Core
+const conduitGroup = new THREE.Group();
+scene.add(conduitGroup);
+function addPowerConduit(x: number, y: number, z: number): void {
+  const pts: THREE.Vector3[] = [];
+  const segs = 10;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const px = x * t;
+    const pz = z * t;
+    pts.push(new THREE.Vector3(px, terrainHeight(px, pz) + 0.18, pz));
+  }
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(pts),
+    new THREE.LineBasicMaterial({ color: '#42e8ff', transparent: true, opacity: 0.42 }),
+  );
+  conduitGroup.add(line);
+}
 
 const assets = new AssetLibrary();
 const input = new InputManager();
@@ -422,6 +456,7 @@ function placeBuilding(kind: BuildingKind, x: number, z: number, instant = false
 
   if (instant) {
     scene.add(finished);
+    if (kind !== 'civic') addPowerConduit(x, y, z);
   } else {
     const printCopy = cloneModel(spec.glb, spec.scale);
     const printed = new PrintedConstruction(printCopy, '#5ff4ff');
@@ -447,6 +482,7 @@ function finishBuilding(b: Building): void {
     b.printed = null;
   }
   scene.add(b.root);
+  if (b.kind !== 'civic') addPowerConduit(b.x, b.y, b.z);
   if (b.kind === 'shield') {
     b.shieldCharge = 1;
     b.shieldUp = true;
@@ -1164,6 +1200,7 @@ function updateSimulation(dt: number): void {
     if (e.hp <= 0) {
       const ey = terrainHeight(e.x, e.z);
       particles.burst({ x: e.x, y: ey + 0.8, z: e.z, count: 16, speedMin: 1.5, speedMax: 6.0, colorStart: 0xaaff44, colorEnd: 0x337711, additive: true });
+      decals.spawn({ kind: 'plasma', x: e.x, y: ey + 0.04, z: e.z, width: e.kind === 'brute' ? 3.2 : 2.1, life: 26, color: 0x9eff55 });
       flashes.flash(e.x, ey + 1.2, e.z, '#aaff44', 1.8, 9, 0.22);
       scene.remove(e.mesh);
       enemies.splice(i, 1);
@@ -1188,8 +1225,12 @@ function updateSimulation(dt: number): void {
       const d = Math.max(0.01, Math.hypot(dx, dz));
       e.yaw = Math.atan2(dx, dz);
       if (d > e.range + SPECS[targetB.kind].radius * 0.5) {
-        e.x += (dx / d) * e.speed * dt;
-        e.z += (dz / d) * e.speed * dt;
+        const flow = d > 16 ? waveFlow.sample(e.x, e.z) : null;
+        const mx = flow && Math.hypot(flow.x, flow.z) > 0.2 ? flow.x : dx / d;
+        const mz = flow && Math.hypot(flow.x, flow.z) > 0.2 ? flow.z : dz / d;
+        e.yaw = Math.atan2(mx, mz);
+        e.x += mx * e.speed * dt;
+        e.z += mz * e.speed * dt;
       } else {
         e.cooldown -= dt;
         if (e.cooldown <= 0) {
@@ -1288,6 +1329,7 @@ function updateSimulation(dt: number): void {
 
   weather.update(dt, camera.position, 2.5, 1.0);
   particles.update(dt);
+  decals.update(dt);
   flashes.update(camera, dt, simTime);
 
   // HUD refresh (~6 Hz)
@@ -1310,7 +1352,7 @@ const loop = new EngineLoop({
   fixedStep: 1 / 60,
   onFixedUpdate: updateSimulation,
   onRender: (dt, _alpha, emaMs) => {
-    pipeline.render(dt);
+    pipeline.render(dt, sky.sunDir);
     const fps = emaMs > 0.1 ? Math.round(1000 / emaMs) : 60;
     statPerfEl.textContent = `${fps} fps · ${kills} KO`;
   },
