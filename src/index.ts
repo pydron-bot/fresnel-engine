@@ -140,3 +140,40 @@ export {
   type BallisticProjectile,
   type SplashHit,
 } from './combat/weapons';
+
+// Procedural Music, Percussion & Formant Voice
+export { noteMidi, parseNotes, midiHz } from './audio/notes';
+export { getNoiseBuffer } from './audio/noise';
+export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
+export {
+  MUSIC_USES,
+  MUSIC_LAYERS,
+  type MusicUse,
+  type MusicLayer,
+  type PadTone,
+  type BellTone,
+  type ArpMode,
+  type StepRate,
+  type ArpTone,
+  type LeadTone,
+  type MusicChord,
+  type MusicDrum,
+  type MusicBar,
+  type MusicScoreSection,
+  type MusicSection,
+  type MusicDef,
+} from './audio/musicTypes';
+export {
+  ProceduralMusicEngine,
+  scoreBars,
+  parsePhrase,
+  type ScoreBar,
+} from './audio/musicEngine';
+export { MusicDirector } from './audio/musicDirector';
+export {
+  FormantVoice,
+  VOICE_PROFILES,
+  type VocalKind,
+  type VoiceProfile,
+} from './audio/formantVoice';
+export { EXO_MUSIC_PRESETS, CHANNEL0_MUSIC_PRESETS } from './audio/exoPresets';
