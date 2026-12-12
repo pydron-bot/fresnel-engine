@@ -17,7 +17,7 @@ export interface QualityProfile {
 }
 
 export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
-  phone:  { tier: 'phone',  renderScale: 0.72, shadowMapSize: 1024, bloomMips: 4, enableBloom: true,  enableAo: false, enablePuddles: false, enableSpecAa: true,  dynamicRes: true  },
+  phone:  { tier: 'phone',  renderScale: 0.78, shadowMapSize: 1024, bloomMips: 0, enableBloom: false, enableAo: false, enablePuddles: false, enableSpecAa: true,  dynamicRes: true  },
   low:    { tier: 'low',    renderScale: 0.85, shadowMapSize: 0,    bloomMips: 0, enableBloom: false, enableAo: false, enablePuddles: false, enableSpecAa: false, dynamicRes: true  },
   medium: { tier: 'medium', renderScale: 0.92, shadowMapSize: 1024, bloomMips: 4, enableBloom: true,  enableAo: false, enablePuddles: true,  enableSpecAa: true,  dynamicRes: false },
   high:   { tier: 'high',   renderScale: 1.0,  shadowMapSize: 2048, bloomMips: 6, enableBloom: true,  enableAo: true,  enablePuddles: true,  enableSpecAa: true,  dynamicRes: false },

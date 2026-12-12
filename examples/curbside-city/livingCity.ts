@@ -25,7 +25,7 @@ export const CURBSIDE_MAPS: Readonly<Record<CurbsideMapId, CurbsideMapMeta>> = {
     id: 'city',
     name: 'THE CITY',
     tagline: '5 districts · 1,405 buildings · KEEP IT LOUD (12) + Night Shift (13)',
-    defaultHour: 21.8,
+    defaultHour: 15.2,
     hasWater: false,
     waterLevel: -2.2,
     hasSnow: false,

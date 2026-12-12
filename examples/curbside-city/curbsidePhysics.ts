@@ -44,6 +44,12 @@ export interface PhysicsCarState {
   heading: number;
   yawRate: number;
   spin: number;
+  /** 0..1 loose rear during handbrake power-slide (drift). */
+  slide?: number;
+  /** 0..1 burnout launch charge when holding handbrake + gas from standstill. */
+  burnout?: number;
+  /** Remaining burnout launch boost seconds. */
+  launchTime?: number;
   archetype: VehicleArchetype;
   maxSpeed: number;
   accel: number;
@@ -57,6 +63,262 @@ export interface PursuitInput {
   throttle: number;
   steer: number;
   handbrake: boolean;
+  boost?: boolean;
+}
+
+/** Exact Curbside vehicle handling specs (`src/entities/vehicle.ts`) for authentic player driving feel! */
+export interface CurbsideHandlingSpec {
+  maxSpeed: number;
+  maxReverseSpeed: number;
+  accel: number;
+  reverseAccel: number;
+  brakeDecel: number;
+  handbrakeDecel: number;
+  drag: number;
+  rollingResistance: number;
+  steerRate: number;
+  steerFullSpeed: number;
+  steerFalloffSpeed: number;
+  steerResponse: number;
+  grip: number;
+  handbrakeGrip: number;
+  handbrakeYawBoost: number;
+  latAccel: number;
+  driftGrip: number;
+  driftRecover: number;
+  driftCarry: number;
+}
+
+const SEDAN_HANDLING: CurbsideHandlingSpec = {
+  maxSpeed: 33, maxReverseSpeed: 9, accel: 14, reverseAccel: 7,
+  brakeDecel: 26, handbrakeDecel: 6, drag: 0.04, rollingResistance: 1.2,
+  steerRate: 2.6, steerFullSpeed: 6, steerFalloffSpeed: 30, steerResponse: 10,
+  grip: 9, handbrakeGrip: 1.4, handbrakeYawBoost: 1.5, latAccel: 21,
+  driftGrip: 2.5, driftRecover: 2.2, driftCarry: 0.35,
+};
+
+export const CURBSIDE_HANDLING: Readonly<Record<string, CurbsideHandlingSpec>> = {
+  sedan: SEDAN_HANDLING,
+  compact: { ...SEDAN_HANDLING, maxSpeed: 30, accel: 13, steerRate: 2.9, steerResponse: 12, grip: 9.5, latAccel: 22 },
+  sports: {
+    ...SEDAN_HANDLING,
+    maxSpeed: 42, accel: 20, brakeDecel: 30, steerRate: 3.0, steerResponse: 15,
+    grip: 10.5, handbrakeGrip: 1.1, handbrakeYawBoost: 1.6, latAccel: 26,
+    driftGrip: 2.4, driftRecover: 1.8, driftCarry: 0.42,
+  },
+  muscle: {
+    ...SEDAN_HANDLING,
+    maxSpeed: 39, accel: 22, brakeDecel: 26, steerRate: 2.75, steerResponse: 12,
+    grip: 8.6, handbrakeGrip: 1.0, handbrakeYawBoost: 1.7, latAccel: 22,
+    driftGrip: 2.0, driftRecover: 1.6, driftCarry: 0.45,
+  },
+  police: { ...SEDAN_HANDLING, maxSpeed: 36, accel: 18, brakeDecel: 28, steerRate: 2.75, steerResponse: 11.5, latAccel: 24 },
+  police_suv: { ...SEDAN_HANDLING, maxSpeed: 34, accel: 16, brakeDecel: 24, steerRate: 2.4, steerResponse: 9, latAccel: 20 },
+  swat: { ...SEDAN_HANDLING, maxSpeed: 28, accel: 11, brakeDecel: 20, steerRate: 1.9, steerResponse: 6.5, latAccel: 15 },
+  cop_bike: {
+    ...SEDAN_HANDLING,
+    maxSpeed: 38, maxReverseSpeed: 3, accel: 26, reverseAccel: 3, brakeDecel: 28,
+    steerRate: 3.4, steerFullSpeed: 3, steerFalloffSpeed: 30, steerResponse: 15,
+    grip: 12, handbrakeGrip: 2.6, handbrakeYawBoost: 1.5, latAccel: 30, driftGrip: 4.5, driftCarry: 0.35,
+  },
+  van: { ...SEDAN_HANDLING, maxSpeed: 27, accel: 11, brakeDecel: 19, steerRate: 2.1, steerResponse: 6, grip: 7.5, latAccel: 16 },
+  bus: { ...SEDAN_HANDLING, maxSpeed: 24, accel: 7.5, brakeDecel: 15, steerRate: 1.55, steerResponse: 4.5, grip: 7.0, latAccel: 12 },
+  firetruck: { ...SEDAN_HANDLING, maxSpeed: 28, accel: 10, brakeDecel: 18, steerRate: 1.75, steerResponse: 5.5, grip: 7.5, latAccel: 14 },
+};
+
+export function getCurbsideHandling(arch: string): CurbsideHandlingSpec {
+  return CURBSIDE_HANDLING[arch] ?? SEDAN_HANDLING;
+}
+
+/**
+ * Exact 1:1 port of Original Curbside's player `stepVehicle` (`src/entities/vehicle.ts`):
+ *  - True cornering grip limit (`latAccel / speed`) + understeer speed scrub
+ *  - Handbrake drift (`slide ∈ [0,1]`), counter-steer stabilization & `driftCarry` forward transfer
+ *  - Standstill burnout charge (`handbrake + gas`) -> burnout launch boost & donuts
+ *  - Nitro (`BOOST_ACCEL = 1.7`, `BOOST_TOP_SPEED = 1.25`) + PIT spin-out tail-swap!
+ */
+export function stepCurbsidePlayerVehicle(s: PhysicsCarState, c: PursuitInput, dt: number): void {
+  const safeDt = Math.min(0.04, Math.max(0.001, dt));
+  const spec = getCurbsideHandling(s.archetype);
+  const throttle = Math.max(-1, Math.min(1, c.throttle));
+  const steer = Math.max(-1, Math.min(1, c.steer));
+  const boost = c.boost === true && throttle > 0;
+  const spin = Math.max(0, Math.min(1, s.spin));
+  let slide = s.slide ?? 0;
+  let burnout = s.burnout ?? 0;
+  let launchTime = s.launchTime ?? 0;
+
+  const fx = Math.sin(s.heading);
+  const fz = Math.cos(s.heading);
+  const lx = Math.cos(s.heading);
+  const lz = -Math.sin(s.heading);
+
+  let vF = s.vx * fx + s.vz * fz;
+  let vL = s.vx * lx + s.vz * lz;
+
+  const decay = (v: number, amt: number) => (Math.abs(v) <= amt ? 0 : v - Math.sign(v) * amt);
+
+  // Burnout charge & launch
+  const burning = c.handbrake && throttle > 0.5 && Math.abs(vF) < 2.5;
+  if (burning) {
+    burnout = Math.min(1, burnout + safeDt / 0.9);
+  } else if (burnout > 0) {
+    if (!c.handbrake && throttle > 0.3 && burnout > 0.25) launchTime = 1.4 * burnout;
+    burnout = 0;
+  }
+  if (launchTime > 0) launchTime = throttle > 0 ? Math.max(0, launchTime - safeDt) : 0;
+
+  // Longitudinal engine + drag + braking
+  const top = spec.maxSpeed * (boost ? 1.25 : 1);
+  const accel = spec.accel * (boost ? 1.7 : 1) * (launchTime > 0 ? 1.75 : 1) * (1 - 0.65 * spin);
+  const brakeDecel = spec.brakeDecel * (1 - 0.65 * spin);
+  const net = accel - spec.drag * top;
+  const limit = net > 1e-6 ? (accel * top) / net : top * 4;
+
+  if (burning) {
+    vF = decay(vF, 14 * safeDt);
+  } else if (throttle > 0) {
+    if (vF < -0.5) vF = decay(vF, brakeDecel * throttle * safeDt);
+    else vF += accel * throttle * Math.max(0, 1 - vF / limit) * safeDt;
+  } else if (throttle < 0) {
+    if (vF > 0.5) vF = decay(vF, brakeDecel * -throttle * safeDt);
+    else vF += spec.reverseAccel * throttle * Math.max(0, 1 + vF / spec.maxReverseSpeed) * safeDt;
+  }
+  if (c.handbrake && !burning) vF = decay(vF, spec.handbrakeDecel * safeDt);
+  vF -= vF * spec.drag * safeDt;
+  if (throttle === 0) vF = decay(vF, spec.rollingResistance * safeDt);
+
+  // Drift state (`slide`)
+  const absF = Math.abs(vF);
+  if (c.handbrake && absF > 4) slide = 1;
+  else if (slide > 0) {
+    const straight = Math.abs(vL) < 0.15 * Math.max(4, absF);
+    const rate = spec.driftRecover * (throttle > 0.5 ? 0.3 : 1) * (straight ? 4 : 1);
+    slide = Math.max(0, slide - rate * safeDt);
+  }
+
+  // Lateral grip & power-slide forward transfer
+  let grip = c.handbrake ? spec.handbrakeGrip : spec.grip + (spec.driftGrip - spec.grip) * slide;
+  if (spin > 0) grip += (Math.min(grip, 1.5) - grip) * spin;
+  const vL0 = vL;
+  vL *= Math.exp(-grip * safeDt);
+  if (slide > 0 && throttle > 0 && vF > 0) {
+    vF = Math.min(Math.max(vF, top), vF + Math.abs(vL0 - vL) * spec.driftCarry * slide * throttle);
+  }
+
+  // Speed-sensitive steering + latAccel cornering limit + donuts + PIT tail-swap
+  let targetYaw: number;
+  let response = spec.steerResponse;
+  if (burning) {
+    targetYaw = -steer * 2.3;
+  } else {
+    const lowSpeedFactor = Math.min(1, absF / spec.steerFullSpeed);
+    const highSpeedFactor = 1 / (1 + Math.max(0, absF - spec.steerFullSpeed) / spec.steerFalloffSpeed);
+    const dir = vF >= 0 ? 1 : -1;
+    targetYaw = -steer * spec.steerRate * lowSpeedFactor * highSpeedFactor * dir;
+    if (c.handbrake) targetYaw *= spec.handbrakeYawBoost;
+    const cap = (spec.latAccel / Math.max(1, absF)) * (1 + 1.4 * slide);
+    const want = Math.abs(targetYaw);
+    if (want > cap) {
+      targetYaw = Math.sign(targetYaw) * cap;
+      if (slide < 0.5 && spin < 0.5) vF = decay(vF, 5 * Math.min(1, want / cap - 1) * safeDt);
+    }
+    response *= 1 + 0.4 * slide;
+  }
+
+  if (spin > 0) {
+    const hold = 1 - spin;
+    s.yawRate += (targetYaw - s.yawRate) * Math.min(1, response * hold * hold * safeDt);
+    s.yawRate -= s.yawRate * 0.6 * spin * safeDt;
+    if (vF > 0) {
+      const sp = Math.max(1, Math.hypot(vF, vL0));
+      s.yawRate -= 1.1 * spin * (vL0 / sp) * Math.max(sp, 18) * safeDt;
+    }
+    const rec = 0.7 * (absF < 3 && Math.abs(vL) < 3 ? 4 : 1);
+    s.spin = Math.max(0, spin - rec * safeDt);
+  } else {
+    s.yawRate += (targetYaw - s.yawRate) * Math.min(1, response * safeDt);
+  }
+  s.heading = wrapAngle(s.heading + s.yawRate * safeDt);
+
+  // Rebuild world velocity from PRE-rotation axes (creates natural tyre slip that grip resolves next frame!)
+  s.vx = fx * vF + lx * vL;
+  s.vz = fz * vF + lz * vL;
+  s.x += s.vx * safeDt;
+  s.z += s.vz * safeDt;
+  s.slide = slide;
+  s.burnout = burnout;
+  s.launchTime = launchTime;
+}
+
+/**
+ * Directional screen-stick driving helper (exact Original Curbside mobile driving feel):
+ * Push the virtual thumbstick in ANY direction on the overhead screen to steer & drive smoothly there!
+ */
+export function screenStickToCarControls(
+  heading: number,
+  stickX: number,
+  stickY: number,
+  forwardSpeed: number,
+): { throttle: number; steer: number } {
+  const mag = Math.hypot(stickX, stickY);
+  if (mag < 0.14) return { throttle: 0, steer: 0 };
+  // Screen-right = +X, Screen-up (`stickY > 0`) = world -Z
+  const desiredHeading = Math.atan2(stickX, -stickY);
+  const diff = wrapAngle(desiredHeading - heading);
+  // If pointing almost directly behind us while slow, reverse cleanly instead of spinning in circles
+  if (Math.abs(diff) > 2.45 && forwardSpeed < 3.5) {
+    const revDiff = wrapAngle(desiredHeading - wrapAngle(heading + Math.PI));
+    return {
+      throttle: -Math.min(1, mag),
+      steer: Math.max(-1, Math.min(1, revDiff * 1.4)),
+    };
+  }
+  const steer = Math.max(-1, Math.min(1, -diff * 1.65));
+  const align = Math.max(0.25, Math.cos(diff * 0.75));
+  return { throttle: Math.min(1, mag) * align, steer };
+}
+
+/** Exact Original Curbside snappy screen-relative on-foot movement (`entities/pedestrian.ts`). */
+export function stepCurbsidePedestrian(
+  s: { x: number; z: number; vx: number; vz: number; heading: number },
+  moveX: number,
+  moveY: number,
+  sprint: boolean,
+  dt: number,
+): number {
+  const safeDt = Math.min(0.05, Math.max(0.001, dt));
+  let mag = Math.hypot(moveX, moveY);
+  let dx = 0, dz = 0;
+  if (mag > 0.06) {
+    dx = moveX / mag;
+    dz = -moveY / mag; // screen-up is world -Z
+    mag = Math.min(1, mag);
+  } else {
+    mag = 0;
+  }
+  // Full-deflection stick sprints smoothly just like Curbside touch controls
+  const speedTarget = mag * (sprint || mag > 0.72 ? 6.4 : 2.8);
+  const tx = dx * speedTarget;
+  const tz = dz * speedTarget;
+  const ex = tx - s.vx, ez = tz - s.vz;
+  const err = Math.hypot(ex, ez);
+  const maxDelta = 32 * safeDt; // crisp instant starts & stops (`accel = 30+`)
+  if (err <= maxDelta) {
+    s.vx = tx; s.vz = tz;
+  } else {
+    s.vx += (ex / err) * maxDelta;
+    s.vz += (ez / err) * maxDelta;
+  }
+  if (mag > 0) {
+    const target = Math.atan2(dx, dz);
+    const diff = wrapAngle(target - s.heading);
+    const maxTurn = 14 * safeDt;
+    s.heading = wrapAngle(s.heading + Math.max(-maxTurn, Math.min(maxTurn, diff)));
+  }
+  s.x += s.vx * safeDt;
+  s.z += s.vz * safeDt;
+  return Math.hypot(s.vx, s.vz);
 }
 
 export type PursuitMode = 'route' | 'chase' | 'ram' | 'pit' | 'box';

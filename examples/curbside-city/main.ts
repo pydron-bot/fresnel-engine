@@ -48,6 +48,7 @@ import {
 } from './livingCity';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
+import { CurbsideCameraRig } from './curbsideCamera';
 import {
   CurbsideBustMeter,
   CurbsidePursuitAI,
@@ -55,6 +56,8 @@ import {
   UNITS_BY_STARS,
   collideMultiCircleVehicles,
   resolveVehicleStaticWalls,
+  screenStickToCarControls,
+  stepCurbsidePlayerVehicle,
   stepCurbsideVehicle,
   type PhysicsCarState,
 } from './curbsidePhysics';
@@ -156,12 +159,13 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
 scene.add(camera);
 const pipeline = new RenderPipeline(scene, camera, { exposure: 1.08, bloomStrength: 0.46 });
+if (urlParams.get('tier') === 'phone') pipeline.setQuality('phone');
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 const radioAudio = new CurbsideAudioController();
 const bus = new EventBus<CityEvents>();
-const save = new SaveStore('fresnel-curbside-v4', 4, {
+const save = new SaveStore('fresnel-curbside-v5', 5, {
   cash: 500,
   totalCred: 0,
   bestCred: 0,
@@ -176,7 +180,7 @@ const save = new SaveStore('fresnel-curbside-v4', 4, {
   chaosMedal: false,
   ownedUpgrades: [] as string[],
   stamps: [] as string[],
-  settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'chase' } as CurbsideSettings,
+  settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead' } as CurbsideSettings,
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
 
@@ -217,7 +221,7 @@ const settings: CurbsideSettings = {
   sfxVol: save.data.settings?.sfxVol ?? 0.65,
   dayCycle: save.data.settings?.dayCycle ?? true,
   crtFilter: save.data.settings?.crtFilter ?? false,
-  cameraStyle: save.data.settings?.cameraStyle ?? 'chase',
+  cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
 };
 if (settings.crtFilter) document.body.classList.add('crt-on');
 radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
@@ -394,15 +398,17 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
   pickups.push({ kind, x: node.x, z: node.z, group: g, fallback: m, respawn: 0 });
 }
 
-const traffic = new TrafficSystem(scene, graph, 96, () => 0);
-const crowd = new CrowdSystem(scene, graph, 140, () => 0.05);
-const particles = new ParticleSystem(scene, 512, 512);
-const decals = new DecalSystem(scene, 360);
-const debris = new DebrisSystem(scene, { maxChunks: 140, heightAt: citySurfaceHeight });
+const isPhoneTier = pipeline.tier === 'phone';
+const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 42 : 96, () => 0);
+if (isPhoneTier) traffic.setCastShadows(false);
+const crowd = new CrowdSystem(scene, graph, isPhoneTier ? 48 : 140, () => 0.05);
+const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
+const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
+const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
 const flashes = new DynamicFlashLights();
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
-const weather = new WeatherSystem(scene, 560, 280);
-const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : currentMapId === 'city' ? 'rain' : 'clear';
+const weather = new WeatherSystem(scene, isPhoneTier ? 180 : 560, isPhoneTier ? 100 : 280);
+const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
 weather.setMode(defaultWeather, true);
 
 // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
@@ -914,8 +920,9 @@ const curbsideAssetsReady = Promise.all([
     `${curbsideAssetBase}vehicle_decals.png?v=2.1.0`,
   ).then((lib) => {
     vehLib = lib;
-    // 1. Upgrade all 96 AI traffic vehicles to 8 real Blender archetypes!
+    // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes!
     traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
+    if (isPhoneTier) traffic.setCastShadows(false);
     // 2. Upgrade Player Car to Blender Sports model
     applyPlayerCarModel(0);
     // 3. Upgrade all 7 Scaling Pursuit Police Units to real Blender police / cop_bike / police_suv / swat models!
@@ -1147,6 +1154,10 @@ const camRig = new GameCameraRig(camera, citySurfaceHeight);
 camRig.yaw = Math.PI - 0.14;
 camRig.pitch = 0.24;
 camRig.distance = 10.2;
+car.yaw = Math.PI;
+playerPhys.heading = Math.PI;
+const curbsideCam = new CurbsideCameraRig(camera);
+curbsideCam.snapTo(car.position.x, car.position.z, 28);
 
 const isCompact = window.innerWidth <= 760;
 const radar = new MinimapRadar(graph, { size: isCompact ? 114 : 172, worldRadius: 122, headingUp: true });
@@ -1203,34 +1214,59 @@ const worldMap = new WorldMapOverlay(
 mapBtn.addEventListener('click', () => worldMap.toggle());
 const viewBtn = document.getElementById('view-btn')!;
 let firstPerson = false;
-function setFirstPerson(on: boolean): void {
-  firstPerson = on;
-  viewBtn.classList.toggle('on', on);
-  viewBtn.textContent = on ? '🎥 3P (V)' : '👁️ 1P (V)';
-  if (on) {
-    camRig.mode = 'firstPerson';
-    camRig.pitch = 0.0;
-    camRig.yaw = (onFoot ? player.yaw : car.yaw) + Math.PI;
-    showToast('👁️ First-Person Cockpit / Street Cam — press V to switch back');
+function syncViewButton(): void {
+  const modeLabel = firstPerson ? '👁️ 1P (V)' : settings.cameraStyle === 'overhead' ? '🎥 Top-Down (V)' : '🚗 Chase (V)';
+  viewBtn.textContent = modeLabel;
+  viewBtn.classList.toggle('on', firstPerson || settings.cameraStyle === 'overhead');
+}
+function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
+  firstPerson = mode === 'firstPerson';
+  if (mode === 'overhead') {
+    settings.cameraStyle = 'overhead';
+    curbsideCam.snapTo(onFoot ? player.position.x : car.position.x, onFoot ? player.position.z : car.position.z);
   } else {
-    camRig.mode = onFoot ? 'thirdPerson' : 'chase';
-    camRig.pitch = 0.24;
+    settings.cameraStyle = 'chase';
+    camera.up.set(0, 1, 0);
+    camera.fov = 60;
+    camera.updateProjectionMatrix();
+    if (firstPerson) {
+      camRig.mode = 'firstPerson';
+      camRig.pitch = 0.0;
+      camRig.yaw = (onFoot ? player.yaw : car.yaw) + Math.PI;
+    } else {
+      camRig.mode = onFoot ? 'thirdPerson' : 'chase';
+      camRig.pitch = 0.24;
+    }
+  }
+  syncViewButton();
+}
+function cycleCameraMode(): void {
+  if (!firstPerson && settings.cameraStyle === 'overhead') {
+    setCameraMode('chase');
+    showToast('🚗 Street Chase Camera (V to cycle)');
+  } else if (!firstPerson) {
+    setCameraMode('firstPerson');
+    showToast('👁️ First-Person Cockpit / Street Cam (V to cycle)');
+  } else {
+    setCameraMode('overhead');
+    showToast('🎥 Classic Curbside Overhead Camera (V to cycle)');
   }
 }
-viewBtn.addEventListener('click', () => setFirstPerson(!firstPerson));
+syncViewButton();
+viewBtn.addEventListener('click', () => cycleCameraMode());
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'v') setFirstPerson(!firstPerson);
+  if (e.key.toLowerCase() === 'v') cycleCameraMode();
 });
 const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '3.3.0',
+  version: '4.2.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
     mode: onFoot ? 'onFoot' : 'driving',
-    view: firstPerson ? '1P' : '3P',
+    view: firstPerson ? '1P' : settings.cameraStyle === 'overhead' ? 'TopDown' : 'Chase',
     tier: pipeline.tier,
     weapon: weapons.current.label,
     ammo: weapons.current.id === 'fists' ? 'inf' : weapons.currentAmmo,
@@ -2063,23 +2099,121 @@ const loop = new EngineLoop({
     }
 
     const nitroRecharge = 0.15 * (1 + (save.data.perks?.nitro ?? 0) * 0.25);
-    const usingNitro = !onFoot && lastSnap.boost && lastSnap.moveY > 0.1 && nitro > 0.04;
+    const classicOverhead = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
+    const touchStickMag = Math.hypot(touchPad.state.moveX, touchPad.state.moveY);
+    const keyDrivingHeld =
+      input.isDown('w') || input.isDown('s') || input.isDown('a') || input.isDown('d') ||
+      input.isDown('arrowup') || input.isDown('arrowdown') || input.isDown('arrowleft') || input.isDown('arrowright');
+
+    // Compute authentic Curbside driving input (directional touch stick in Top-Down mode, classic WASD on keyboard!)
+    let driveThrottle = lastSnap.moveY;
+    let driveSteer = lastSnap.moveX;
+    if (!onFoot && !autoDemo && classicOverhead && touchStickMag > 0.14 && !keyDrivingHeld) {
+      const fwdSpd = playerPhys.vx * Math.sin(playerPhys.heading) + playerPhys.vz * Math.cos(playerPhys.heading);
+      const dCtrl = screenStickToCarControls(playerPhys.heading, touchPad.state.moveX, touchPad.state.moveY, fwdSpd);
+      driveThrottle = dCtrl.throttle;
+      driveSteer = dCtrl.steer;
+    }
+
+    const usingNitro = !onFoot && lastSnap.boost && driveThrottle > 0.1 && nitro > 0.04;
     nitro = THREE.MathUtils.clamp(nitro + (usingNitro ? -0.32 : nitroRecharge) * dt, 0, 1);
 
     const wasGrounded = car.grounded;
-    const hitWall = car.update(
-      dt,
-      !onFoot ? { throttle: lastSnap.moveY, steer: lastSnap.moveX, handbrake: lastSnap.handbrake, boost: usingNitro } : null,
-      sky.sunDir,
-      sky.sunColor,
-      sky.night,
-      [],
-      collision,
-    );
+    let hitWall = false;
+    // Step Player Car with EXACT Original Curbside `stepCurbsidePlayerVehicle` + multi-circle static walls!
+    playerPhys.archetype = currentCarArch;
+    if (!onFoot) {
+      playerPhys.x = car.position.x;
+      playerPhys.z = car.position.z;
+      playerPhys.heading = car.yaw;
+      stepCurbsidePlayerVehicle(
+        playerPhys,
+        { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
+        dt,
+      );
+      const wallRes = resolveVehicleStaticWalls(playerPhys, collision);
+      hitWall = wallRes.hit && wallRes.impact > 3.5;
+      if (wallRes.hit && wallRes.impact > 3.0) {
+        const imp = wallRes.impact;
+        curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
+        curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
+        if (imp > 10) curbsideCam.punchFov(3.5);
+      }
+
+      // Vertical stunt ramp jump physics (`GRAVITY = 22`, exact Curbside snappy arc!)
+      const gY = citySurfaceHeight(playerPhys.x, playerPhys.z);
+      const fwdSpd = playerPhys.vx * Math.sin(playerPhys.heading) + playerPhys.vz * Math.cos(playerPhys.heading);
+      if (car.grounded) {
+        const slopeH = citySurfaceHeight(
+          playerPhys.x + Math.sin(playerPhys.heading) * 1.4,
+          playerPhys.z + Math.cos(playerPhys.heading) * 1.4,
+        );
+        if (gY > 0.25 && slopeH > gY + 0.05 && fwdSpd > 9) {
+          car.velY = Math.min(13.5, fwdSpd * 0.34);
+          car.grounded = false;
+        } else {
+          car.position.y = gY;
+          car.velY = 0;
+        }
+      } else {
+        car.velY -= 22 * dt;
+        car.position.y += car.velY * dt;
+        if (car.position.y <= gY) {
+          car.position.y = gY;
+          if (car.velY < -6) curbsideCam.addTrauma(Math.min(0.45, Math.abs(car.velY) * 0.03));
+          car.velY = 0;
+          car.grounded = true;
+        }
+      }
+
+      // Sync visual car rig & emit tactile drift smoke + skidmarks!
+      car.position.x = playerPhys.x;
+      car.position.z = playerPhys.z;
+      car.yaw = playerPhys.heading;
+      car.speed = fwdSpd;
+      car.group.position.copy(car.position);
+      car.group.rotation.order = 'YXZ';
+      const roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
+      const pitch = THREE.MathUtils.clamp(-driveThrottle * 0.035, -0.05, 0.05);
+      car.group.rotation.set(pitch, car.yaw, roll);
+
+      const sliding = (playerPhys.slide ?? 0) > 0.25 || (playerPhys.burnout ?? 0) > 0.15 || playerPhys.spin > 0.2;
+      if (sliding && car.grounded && Math.random() < 0.65) {
+        const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
+        const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
+        for (const side of [-0.72, 0.72]) {
+          const wx = car.position.x - fx * 1.35 + rx * side;
+          const wz = car.position.z - fz * 1.35 + rz * side;
+          decals.spawn({ kind: 'skid', x: wx, y: car.position.y + 0.03, z: wz, angle: car.yaw, width: 0.34, length: 0.72, life: 14 });
+          particles.emit({
+            x: wx, y: car.position.y + 0.18, z: wz,
+            vx: (Math.random() - 0.5) * 1.2, vy: 0.9 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 1.2,
+            sizeStart: 0.45, sizeEnd: 1.4, life: 0.55, colorStart: 0xdbe3ee, colorEnd: 0x94a3b8,
+          });
+        }
+      }
+      // Update metamaterial coat sun/night uniforms without overwriting our exact Curbside physics
+      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
+      car.position.set(playerPhys.x, car.position.y, playerPhys.z);
+      car.yaw = playerPhys.heading;
+      car.speed = fwdSpd;
+      car.group.position.copy(car.position);
+      car.group.rotation.set(pitch, car.yaw, roll);
+    } else {
+      // Idle parked car gently decays velocity
+      playerPhys.vx *= Math.exp(-dt * 6);
+      playerPhys.vz *= Math.exp(-dt * 6);
+      car.speed = Math.hypot(playerPhys.vx, playerPhys.vz);
+      car.update(dt, null, sky.sunDir, sky.sunColor, sky.night, [], collision);
+    }
+
+    // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
+    const footYawRef = classicOverhead ? 0 : camRig.yaw;
+    const footSprint = lastSnap.boost || (touchStickMag > 0.72);
     player.update(
       dt,
       simTime,
-      onFoot ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: camRig.yaw, sprint: lastSnap.boost, jump: lastSnap.jump } : null,
+      onFoot ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: footYawRef, sprint: footSprint, jump: lastSnap.jump } : null,
       collision,
     );
 
@@ -2225,21 +2359,13 @@ const loop = new EngineLoop({
       }
     };
 
-    // Sync Player Multi-Circle Physics State (handles authentic PIT spin-out yaw & multi-circle car-vs-car impacts!)
-    playerPhys.x = car.position.x;
-    playerPhys.z = car.position.z;
-    playerPhys.heading = car.yaw;
-    playerPhys.archetype = currentCarArch;
-    playerPhys.vx = Math.sin(car.yaw) * car.speed;
-    playerPhys.vz = Math.cos(car.yaw) * car.speed;
-    if (!onFoot && playerPhys.spin > 0.01) {
-      // Apply PIT spin-out tail-swap rotation & gradual grip recovery!
-      car.yaw += playerPhys.yawRate * dt;
-      playerPhys.yawRate *= Math.exp(-dt * 2.4);
-      car.speed *= Math.exp(-dt * (0.85 * playerPhys.spin));
-      const rec = Math.abs(car.speed) < 3 ? 4 : 1;
-      playerPhys.spin = Math.max(0, playerPhys.spin - 0.7 * rec * dt);
-      car.group.rotation.y = car.yaw;
+    // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
+    if (onFoot) {
+      playerPhys.x = car.position.x;
+      playerPhys.z = car.position.z;
+      playerPhys.heading = car.yaw;
+      playerPhys.vx = Math.sin(car.yaw) * car.speed;
+      playerPhys.vz = Math.cos(car.yaw) * car.speed;
     }
 
     // Player car vs AI traffic collisions (exact Curbside multi-circle mass-weighted impulse + PIT twist!)
@@ -2886,13 +3012,32 @@ const loop = new EngineLoop({
     }
 
     if (!observeMode) {
-      camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
       if (settings.cameraStyle === 'overhead' && !firstPerson) {
-        // Classic Curbside 45° angled overhead camera!
-        camera.position.set(active.position.x, active.position.y + 42, active.position.z + 42);
-        camera.lookAt(active.position.x, active.position.y + 1, active.position.z);
+        // Exact Original Curbside Near-Overhead Velocity-Lead Camera (`CurbsideCameraRig`)!
+        curbsideCam.setDrivingMode(!onFoot);
+        const avx = onFoot ? Math.sin(player.yaw) * player.speed : playerPhys.vx;
+        const avz = onFoot ? Math.cos(player.yaw) * player.speed : playerPhys.vz;
+        curbsideCam.update(dt, active.position.x, active.position.z, avx, avz);
+      } else {
+        camera.up.set(0, 1, 0);
+        camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
       }
     }
+
+    // Distance-cull 7,788+ GLB props & tune camera far plane per tier for locked 60 fps on iPhone!
+    const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
+    const wantFar = pipeline.tier === 'phone' ? 240 : isOverheadNow ? 400 : 950;
+    if (camera.far !== wantFar) {
+      camera.far = wantFar;
+      camera.updateProjectionMatrix();
+    }
+    const propRadius =
+      pipeline.tier === 'phone' ? 105
+        : pipeline.tier === 'low' ? 135
+          : pipeline.tier === 'medium' ? 175
+            : 250;
+    const propShadows = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
+    city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow);
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
@@ -3134,10 +3279,24 @@ loop.start();
     if (Number.isFinite(lx) && Number.isFinite(lz)) {
       car.position.set(lx, 0, lz);
       player.position.set(lx, 0, lz);
+      playerPhys.x = lx;
+      playerPhys.z = lz;
+      curbsideCam.snapTo(lx, lz, 30);
     }
   }
   if (urlParams.get('view') === 'overhead') {
     settings.cameraStyle = 'overhead';
+    curbsideCam.angled = null;
+    curbsideCam.snapTo(car.position.x, car.position.z, 32);
+  } else if (urlParams.get('view') === 'tilt') {
+    settings.cameraStyle = 'overhead';
+    curbsideCam.angled = { pitch: 0.78, fov: 44 };
+    curbsideCam.snapTo(car.position.x, car.position.z, 36);
+  } else if (urlParams.get('view') === 'chase') {
+    setCameraMode('chase');
+  }
+  if (urlParams.get('tier') === 'phone') {
+    pipeline.setQuality('phone');
   }
   const hourParam = urlParams.get('hour');
   if (hourParam !== null && Number.isFinite(Number(hourParam))) {
@@ -3161,13 +3320,16 @@ Object.assign(window, {
     applyPlayerAvatar,
     setMenuOpen,
     setAutoDemo,
-    setCameraStyle: (style: 'chase' | 'overhead') => { settings.cameraStyle = style; },
+    setCameraStyle: (style: 'chase' | 'overhead') => { setCameraMode(style); },
     teleport: (x: number, z: number) => {
       car.position.set(x, 0, z);
       car.speed = 0;
       player.position.set(x, 0, z);
       playerPhys.x = x;
       playerPhys.z = z;
+      playerPhys.vx = 0;
+      playerPhys.vz = 0;
+      curbsideCam.snapTo(x, z);
     },
     setTime: (h: number) => {
       sky.hour = h;

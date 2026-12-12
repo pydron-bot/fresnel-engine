@@ -266,10 +266,10 @@ export class CharacterActor {
         let diff = desiredYaw - this.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.yaw += diff * Math.min(1, safeDt * 10);
-        this.speed += (maxSpd * Math.min(1, len) - this.speed) * Math.min(1, safeDt * 9);
+        this.yaw += diff * Math.min(1, safeDt * 16);
+        this.speed += (maxSpd * Math.min(1, len) - this.speed) * Math.min(1, safeDt * 15);
       } else {
-        this.speed += (0 - this.speed) * Math.min(1, safeDt * 10);
+        this.speed += (0 - this.speed) * Math.min(1, safeDt * 16);
       }
 
       const prevX = this.position.x;

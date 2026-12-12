@@ -1291,6 +1291,14 @@ export class MapCityBuilder {
     return { id: a.style, name: a.name, accentHex: a.accentHex };
   }
 
+  /** Tune distant skyline visibility & GLB prop distance culling / shadow casting for 60 fps mobile! */
+  updatePerformance(cx: number, cz: number, propRadius: number, propShadows: boolean, hideSkyline: boolean): void {
+    const skyRing = this.group.getObjectByName('city-skyline-ring');
+    if (skyRing) skyRing.visible = !hideSkyline;
+    this.props?.setCastShadows(propShadows);
+    this.props?.updateCulling(cx, cz, propRadius);
+  }
+
   update(simTime: number, wetness: number, night: number): void {
     this.uTime.value = simTime;
     this.uWetness.value = wetness;

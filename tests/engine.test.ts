@@ -97,7 +97,7 @@ describe('Fresnel Engine (fresnel-engine) v0.3.1', () => {
     expect(computeSafePixelRatio({ isIPad: false, isIOS: true, isPhone: true, dpr: 3 }, 1)).toBeCloseTo(1.85);
     expect(computeSafePixelRatio({ isIPad: true, isIOS: true, isPhone: false, dpr: 2 }, 1)).toBeCloseTo(1.5);
     expect(computeSafePixelRatio({ isIPad: false, isIOS: false, isPhone: false, dpr: 1.25 }, 1.5)).toBeCloseTo(1.5);
-    expect(QUALITY_PROFILES.phone.enableBloom).toBe(true);
+    expect(QUALITY_PROFILES.phone.enableBloom).toBe(false);
     expect(QUALITY_PROFILES.ultra.bloomMips).toBe(7);
   });
 

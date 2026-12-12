@@ -144,6 +144,7 @@ export class TrafficSystem {
   private archetypeBatches: ArchetypeBatch[] = [];
   private readonly uNight = { value: 0 };
   private readonly uSirenPhase = { value: 0 };
+  private castShadowsEnabled = true;
 
   constructor(
     scene: THREE.Scene,
@@ -391,7 +392,7 @@ if (pkE == 2) {
       mat.customProgramCacheKey = () => `fe-glb-traffic-${decalsTex ? 'dec' : 'plain'}`;
 
       const mesh = new THREE.InstancedMesh(geo, mat, count);
-      mesh.castShadow = true;
+      mesh.castShadow = this.castShadowsEnabled;
       mesh.receiveShadow = true;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let k = 0; k < count; k++) {
@@ -404,6 +405,16 @@ if (pkE == 2) {
       this.archetypeBatches.push({ mesh, agentIndices, brakingAttr, sirenAttr, steerAttr });
     }
     this.syncMeshes(0);
+  }
+
+  /** Toggle directional shadow-map casting on AI traffic (disable on `phone` tier; contact shadows remain!). */
+  setCastShadows(enabled: boolean): void {
+    this.castShadowsEnabled = enabled;
+    this.bodyMesh.castShadow = enabled;
+    this.cabinMesh.castShadow = enabled;
+    for (let i = 0; i < this.archetypeBatches.length; i++) {
+      this.archetypeBatches[i].mesh.castShadow = enabled;
+    }
   }
 
   private pickNextEdge(a: TrafficAgent, simTime: number): RoadEdge | null {

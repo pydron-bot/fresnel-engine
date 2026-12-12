@@ -25,9 +25,13 @@ import {
   UNITS_BY_STARS,
   collideMultiCircleVehicles,
   resolveVehicleStaticWalls,
+  screenStickToCarControls,
+  stepCurbsidePedestrian,
+  stepCurbsidePlayerVehicle,
   stepCurbsideVehicle,
   type PhysicsCarState,
 } from '../examples/curbside-city/curbsidePhysics';
+import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { RoadGraph } from '../src/index';
 
 describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Vehicles, 31 Jobs, Audio & Police)', () => {
@@ -205,5 +209,42 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
       }
     }
     expect(busted).toBe(true);
+  });
+
+  it('runs authentic Curbside player driving (burnout launch, handbrake drift, directional touch stick), on-foot & CurbsideCameraRig', () => {
+    // 1. Burnout charge + launch boost + handbrake power-slide (`slide`)
+    const car: PhysicsCarState = {
+      x: 0, z: 0, vx: 0, vz: 0, heading: 0, yawRate: 0, spin: 0, archetype: 'sports',
+      maxSpeed: 42, accel: 20, brakeDecel: 30, steerRate: 3, latAccel: 26, health: 100,
+    };
+    for (let i = 0; i < 30; i++) stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: true }, 0.02);
+    expect(car.burnout).toBeGreaterThan(0.5);
+    // Release handbrake on gas -> burnout launch activates!
+    stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
+    expect(car.launchTime).toBeGreaterThan(0.5);
+    // Accelerate then pull handbrake at speed -> drift `slide` engages!
+    for (let i = 0; i < 40; i++) stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
+    stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 1, handbrake: true }, 0.02);
+    expect(car.slide).toBe(1);
+
+    // 2. Directional screen-stick driving steers right toward +X when pushing stick right
+    const dCtrl = screenStickToCarControls(Math.PI, 1, 0, 8); // facing north (-Z), pushing right (+X)
+    expect(dCtrl.throttle).toBeGreaterThan(0.2);
+    expect(dCtrl.steer).toBeGreaterThan(0.5);
+
+    // 3. Screen-relative on-foot movement walks north (-Z) when pushing up (+Y)
+    const ped = { x: 0, z: 0, vx: 0, vz: 0, heading: 0 };
+    const pedSpd = stepCurbsidePedestrian(ped, 0, 1, true, 0.05);
+    expect(pedSpd).toBeGreaterThan(1.0);
+    expect(ped.z).toBeLessThan(0);
+
+    // 4. CurbsideCameraRig leads ahead of moving car & climbs smoothly with speed + portrait FOV = 62°
+    const cam = new THREE.PerspectiveCamera(45, 393 / 852, 0.5, 400);
+    const rig = new CurbsideCameraRig(cam);
+    rig.snapTo(0, 0, 26);
+    for (let i = 0; i < 30; i++) rig.update(0.03, 0, -i * 0.6, 0, -20);
+    expect(rig.currentHeight).toBeGreaterThan(32); // climbs with speed
+    expect(rig.focusZ).toBeLessThan(-18); // leads ahead in -Z travel direction
+    expect(cam.fov).toBeCloseTo(62, 0); // portrait mobile FOV
   });
 });
