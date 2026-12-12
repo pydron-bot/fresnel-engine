@@ -161,6 +161,29 @@ export {
   type InteriorMappingOptions,
   type AdvancedBrdfOptions,
 } from './render/webgl/advancedMaterials';
+export {
+  computeCascadeSplits,
+  CascadedShadowMaps,
+  VsmPageTable,
+  type CsmOptions,
+  type VsmPage,
+} from './render/webgl/csm';
+export {
+  MAX_CLUSTERED_LIGHTS,
+  CLUSTERED_LIGHTS_GLSL,
+  ClusteredLightGrid,
+  AREA_LIGHTS_GLSL,
+  AreaLightSystem,
+  type LocalPointLight,
+  type SphereAreaLight,
+} from './render/webgl/lightingAdvanced';
+export {
+  evaluateShL2,
+  chebyshevVisibility,
+  IrradianceProbeGrid,
+  SsgiPass,
+  type IrradianceProbe,
+} from './render/webgl/gi';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
 export { PrintedConstruction } from './render/webgl/printShader';
 export {
