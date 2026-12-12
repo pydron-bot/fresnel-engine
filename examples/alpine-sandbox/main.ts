@@ -1,13 +1,20 @@
 /**
- * Playable Open-World Alpine Sandbox built in ~150 lines entirely on `@render-lab/engine`!
- * Demonstrates: fixed-timestep EngineLoop, GameWorld ECS, InputManager (KB/Mouse/Gamepad),
- * RenderPipeline (AgX + CoD:AW EnergyBloom + 5 quality tiers), SkyAtmosphere + PMREM IBL,
- * Hex-tiled Specular-AA Terrain, 6-wave Gerstner Lake, Unified Wind + Instanced Alpine Forest/Grass,
- * Drivable Metamaterial & Retroreflective GT Coupe, and 2-Bone IK + Interactive Ragdoll Explorer.
+ * Playable Open-World Alpine Rally & Lake Sandbox built on `@render-lab/engine` (v0.3.0).
+ *
+ * Showcases every engine subsystem working together at locked 60 fps:
+ *  - Fixed-timestep EngineLoop + GameWorld ECS + Keyboard/Mouse/Gamepad InputManager + AudioBus
+ *  - RenderPipeline (HalfFloat HDR + CoD:AW EnergyBloom + AgX Filmic + 5 live Quality Tiers)
+ *  - SkyAtmosphere (Day/Sunset/Night + camera-snapped shadows + dynamic PMREM IBL)
+ *  - TerrainSystem (3-tap Hex-Tiling + Kaplanyan Specular AA + wet shore + integrated stunt ramp & pier!)
+ *  - WaterSurface (6-wave Gerstner lake) + 4-point buoyant BoatActor
+ *  - WindField + 3-draw GPU-instanced Alpine Forest & Wind-Swaying Grass + radial `G` gusts
+ *  - Drivable Metamaterial & Retroreflective GT Coupe (ramp jumps + paint finishes) + 17-joint IK/Ragdoll Explorer
+ *  - 8-Gate Timed Rally Ring Course, Lakeside Wooden Pier & Flickering Stone Campfire!
  */
 import * as THREE from 'three';
 import {
   AudioBus,
+  BoatActor,
   CharacterActor,
   EngineLoop,
   FoliageSystem,
@@ -24,183 +31,467 @@ import {
 } from '../../src/index';
 
 const WATER_Y = 0.0;
+const LAKE_CX = 36.0;
+const LAKE_CZ = 28.0;
+const PIER_Z = 28.0;
+const PIER_X0 = 8.2;
+const PIER_X1 = 20.5;
+const RAMP_X = -14.0;
+const RAMP_Z = 14.0;
 
-/** Analytical alpine lake valley with rolling coastal hills, beach & outer mountain rim. */
-function alpineHeight(x: number, z: number): number {
-  const lakeDist = Math.hypot(x - 36, z - 28);
-  const lakeDip = -4.2 * Math.max(0, 1 - THREE.MathUtils.smoothstep(lakeDist, 14, 46));
-  const roadFlat = Math.max(0, 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), 8, 22));
+/** Analytical alpine lake valley terrain height — deep clear lake at (36, 28), dry rolling hills outside. */
+function baseTerrainHeight(x: number, z: number): number {
+  const lakeDist = Math.hypot(x - LAKE_CX, z - LAKE_CZ);
+  const lakeT = THREE.MathUtils.smoothstep(lakeDist, 15, 33);
+  const rampApron = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - RAMP_X, z - 8), 8, 22);
+  const pierBank = 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 6.0, z - PIER_Z), 5, 16);
   const hills =
-    Math.sin(x * 0.032) * Math.cos(z * 0.028) * 4.5 +
-    Math.sin(x * 0.075 + z * 0.055) * 1.6;
-  const rim = THREE.MathUtils.smoothstep(Math.hypot(x, z), 90, 195) * 34.0;
-  return 1.85 + (hills * (1 - roadFlat * 0.85)) + lakeDip + rim;
+    (Math.sin(x * 0.032) * Math.cos(z * 0.028) * 2.5 +
+      Math.sin(x * 0.075 + z * 0.055) * 0.9) *
+    THREE.MathUtils.smoothstep(lakeDist, 18, 38);
+  const rim = THREE.MathUtils.smoothstep(Math.hypot(x, z), 95, 195) * 34.0;
+  const landH = 2.1 + hills * (1 - rampApron * 0.85) * (1 - pierBank * 0.7) + rim;
+  return THREE.MathUtils.lerp(-3.8, landH, lakeT);
+}
+
+/** Combined surface height including the lakeside wooden pier and wooden stunt ramp! */
+function surfaceHeight(x: number, z: number): number {
+  let h = baseTerrainHeight(x, z);
+  // Lakeside pier deck extending from shore (PIER_X0) out over deep water (PIER_X1) at y = 0.78
+  if (x >= PIER_X0 - 0.5 && x <= PIER_X1 + 0.3 && Math.abs(z - PIER_Z) <= 1.75) {
+    h = Math.max(h, 0.78);
+  }
+  // Wooden stunt ramp centered at (RAMP_X, RAMP_Z), climbing south->north (+Z) up to +2.25 m!
+  if (Math.abs(x - RAMP_X) <= 2.6 && z >= RAMP_Z - 4.5 && z <= RAMP_Z + 4.5) {
+    const u = (z - (RAMP_Z - 4.5)) / 9.0; // 0 at south entry -> 1 at north lip
+    const rampY = baseTerrainHeight(RAMP_X, RAMP_Z - 4.5) + u * 2.25;
+    h = Math.max(h, rampY);
+  }
+  return h;
 }
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 900);
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06 });
+const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06, bloomStrength: 0.36 });
 const world = new GameWorld();
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 
 const wind = new WindField();
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.35, shadowMapSize: 2048 });
-const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: alpineHeight });
-const water = new WaterSurface(scene, { size: 170, segments: 112, waterLevel: WATER_Y, center: [36, 28] });
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: 2048 });
+const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
+const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
 const foliage = new FoliageSystem(scene, wind, {
-  heightAt: alpineHeight,
+  heightAt: baseTerrainHeight,
   waterLevel: WATER_Y,
   treeCount: 280,
-  grassCount: 3800,
+  grassCount: 4000,
   spreadRadius: 145,
-  exclude: (x, z) => Math.hypot(x, z) < 12 || Math.hypot(x - 36, z - 28) < 42,
+  exclude: (x, z) =>
+    Math.hypot(x - RAMP_X, z - 6) < 16 ||
+    Math.hypot(x - LAKE_CX, z - LAKE_CZ) < 34 ||
+    Math.hypot(x - 6.0, z - PIER_Z) < 10,
 });
 
-const car = new VehicleActor(scene, alpineHeight, new THREE.Vector3(0, 0, 0), WATER_Y);
-const player = new CharacterActor(scene, alpineHeight, new THREE.Vector3(3.6, 0, 1.5));
-const camRig = new GameCameraRig(camera, alpineHeight);
+// ---- World Landmarks: Lakeside Pier, Wooden Stunt Ramp, Flickering Stone Campfire & 8 Rally Checkpoint Arches
+const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4a2e, roughness: 0.82, metalness: 0.04 });
+const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0x4b311d, roughness: 0.88, metalness: 0.02 });
+const lanternMat = new THREE.MeshStandardMaterial({ color: 0xffe8b4, emissive: 0xffb347, emissiveIntensity: 4.0 });
 
-// Register entities in the ECS world
-const carEntity = world.createEntity();
-world.addComponent(carEntity, 'vehicle', car);
-const playerEntity = world.createEntity();
-world.addComponent(playerEntity, 'character', player);
+// 1. Lakeside Pier + 2 Warm Lantern Posts extending cleanly from shore out over deep lake water
+const pierGroup = new THREE.Group();
+const pierLen = PIER_X1 - PIER_X0;
+const deck = new THREE.Mesh(new THREE.BoxGeometry(pierLen, 0.18, 3.4), woodMat);
+deck.position.set((PIER_X0 + PIER_X1) * 0.5, 0.69, PIER_Z);
+deck.castShadow = true;
+deck.receiveShadow = true;
+pierGroup.add(deck);
+for (const px of [PIER_X0 + 0.6, PIER_X0 + 4.4, PIER_X0 + 8.2, PIER_X1 - 0.5]) {
+  for (const pz of [PIER_Z - 1.45, PIER_Z + 1.45]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 4.6, 8), darkWoodMat);
+    post.position.set(px, -1.2, pz);
+    post.castShadow = true;
+    pierGroup.add(post);
+  }
+}
+const pierLight = new THREE.PointLight(0xffb454, 18, 22, 1.6);
+pierLight.position.set(PIER_X1 - 0.5, 2.5, PIER_Z);
+pierGroup.add(pierLight);
+for (const pz of [PIER_Z - 1.45, PIER_Z + 1.45]) {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.65, 8), darkWoodMat);
+  pole.position.set(PIER_X1 - 0.5, 1.55, pz);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), lanternMat);
+  lamp.position.set(PIER_X1 - 0.5, 2.42, pz);
+  pierGroup.add(pole, lamp);
+}
+scene.add(pierGroup);
 
-let driving = true;
+// 2. Wooden Stunt Ramp
+const rampEntryY = baseTerrainHeight(RAMP_X, RAMP_Z - 4.5);
+const rampShape = new THREE.Shape();
+rampShape.moveTo(-4.5, 0);
+rampShape.lineTo(4.5, 0);
+rampShape.lineTo(4.5, 2.25);
+rampShape.closePath();
+const rampGeo = new THREE.ExtrudeGeometry(rampShape, { depth: 5.0, bevelEnabled: false });
+rampGeo.translate(0, 0, -2.5);
+rampGeo.rotateY(-Math.PI * 0.5);
+const rampMesh = new THREE.Mesh(rampGeo, woodMat);
+rampMesh.position.set(RAMP_X, rampEntryY - 0.05, RAMP_Z);
+rampMesh.castShadow = true;
+rampMesh.receiveShadow = true;
+scene.add(rampMesh);
+
+// 3. Stone Lakeside Campfire with Flickering Light & Rising Ember Particles (right on the dry shore beside pier)
+const fireX = 5.5, fireZ = 24.0;
+const fireY = baseTerrainHeight(fireX, fireZ);
+const stoneMat = new THREE.MeshStandardMaterial({ color: 0x5c5b58, roughness: 0.9 });
+for (let i = 0; i < 9; i++) {
+  const a = (i / 9) * Math.PI * 2;
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), stoneMat);
+  rock.position.set(fireX + Math.cos(a) * 0.62, fireY + 0.14, fireZ + Math.sin(a) * 0.62);
+  rock.scale.set(1.1, 0.7, 1.0);
+  rock.castShadow = true;
+  scene.add(rock);
+}
+const flameMat = new THREE.MeshStandardMaterial({ color: 0xff8a24, emissive: 0xff6210, emissiveIntensity: 6.5 });
+const flameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.85, 8), flameMat);
+flameMesh.position.set(fireX, fireY + 0.42, fireZ);
+scene.add(flameMesh);
+const fireLight = new THREE.PointLight(0xff7d28, 22, 24, 1.7);
+fireLight.position.set(fireX, fireY + 1.1, fireZ);
+scene.add(fireLight);
+
+// Rising campfire embers (1 Points draw call)
+const EMBER_N = 48;
+const emberPos = new Float32Array(EMBER_N * 3);
+const emberPhase = new Float32Array(EMBER_N);
+for (let i = 0; i < EMBER_N; i++) emberPhase[i] = i / EMBER_N;
+const emberGeo = new THREE.BufferGeometry();
+emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+const emberPoints = new THREE.Points(
+  emberGeo,
+  new THREE.PointsMaterial({ color: 0xffb347, size: 0.14, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
+);
+scene.add(emberPoints);
+
+// 4. 8-Gate Timed Rally Checkpoint Course
+const GATE_COORDS: [number, number, number][] = [
+  [-14, 15.5, 0],     // Right over the stunt ramp lip!
+  [-24, 42, -0.5],
+  [-8, 66, -1.2],
+  [28, 76, -1.6],
+  [66, 62, -2.4],
+  [78, 24, Math.PI],
+  [52, -16, 2.3],
+  [12, -18, 1.4],
+];
+const activeRingMat = new THREE.MeshStandardMaterial({ color: 0x7fd8ff, emissive: 0x38d8ff, emissiveIntensity: 5.0, roughness: 0.2 });
+const idleRingMat = new THREE.MeshStandardMaterial({ color: 0x45586b, emissive: 0x1e4060, emissiveIntensity: 0.7, roughness: 0.4 });
+const doneRingMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x26d884, emissiveIntensity: 2.2, roughness: 0.3 });
+
+const gates = GATE_COORDS.map(([gx, gz, gyaw]) => {
+  const gy = surfaceHeight(gx, gz);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.16, 10, 28, Math.PI), idleRingMat);
+  ring.position.set(gx, gy + 0.1, gz);
+  ring.rotation.y = gyaw;
+  scene.add(ring);
+  return { x: gx, y: gy, z: gz, mesh: ring };
+});
+let nextGate = 0;
+let rallyStart = 0;
+let rallyStarted = false;
+let bestLapSec: number | null = null;
+gates[0].mesh.material = activeRingMat;
+
+// ---- Playable Actors (GT Coupe, 17-Joint IK/Ragdoll Explorer, 4-Point Buoyant Speedboat)
+const car = new VehicleActor(scene, surfaceHeight, new THREE.Vector3(RAMP_X, 0, 1.5), WATER_Y);
+const player = new CharacterActor(scene, surfaceHeight, new THREE.Vector3(fireX + 1.5, 0, fireZ + 1.2));
+const boat = new BoatActor(scene, (x, z, t, w) => water.waveHeightAt(x, z, t, w), baseTerrainHeight, new THREE.Vector3(PIER_X1 + 4.5, 0, PIER_Z + 1.5), WATER_Y);
+boat.yaw = Math.PI * 0.42;
+const camRig = new GameCameraRig(camera, surfaceHeight);
+camRig.yaw = Math.PI - 0.18; // Start cleanly behind the GT Coupe looking straight at the stunt ramp & Gate 1!
+camRig.pitch = 0.24;
+
+world.addComponent(world.createEntity(), 'vehicle', car);
+world.addComponent(world.createEntity(), 'character', player);
+world.addComponent(world.createEntity(), 'boat', boat);
+
+type ControlMode = 'car' | 'foot' | 'boat';
+let controlMode: ControlMode = 'car';
 player.group.visible = false;
 let simTime = 0;
 let lastSnap = input.poll();
 
-const TIME_STOPS = [
-  { label: 'Day', hour: 13.5 },
-  { label: 'Sunset', hour: 17.45 },
-  { label: 'Night', hour: 23.0 },
-];
-let timeIdx = 1;
+const toastEl = document.getElementById('toast')!;
+let toastTimer = 0;
+function showToast(msg: string): void {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2600);
+}
 
-// Register ECS game simulation system
+function setControlMode(next: ControlMode): void {
+  if (next === controlMode) return;
+  const prev = controlMode;
+  controlMode = next;
+  if (next === 'car') {
+    player.ragdoll = false;
+    player.group.visible = false;
+    camRig.mode = 'chase';
+    camRig.yaw = car.yaw + Math.PI - 0.16;
+    showToast('Driving GT Coupe — aim for the glowing cyan Rally Gates!');
+  } else if (next === 'boat') {
+    player.ragdoll = false;
+    player.group.visible = false;
+    camRig.mode = 'chase';
+    camRig.yaw = boat.yaw + Math.PI + 0.28;
+    showToast('Sailing Buoyant Runabout across the 6-wave Gerstner lake!');
+  } else {
+    player.group.visible = true;
+    player.ragdoll = false;
+    if (prev === 'boat') {
+      player.position.set(PIER_X1 - 2.0, surfaceHeight(PIER_X1 - 2.0, PIER_Z), PIER_Z);
+    } else {
+      const ex = car.position.x + Math.cos(car.yaw) * 2.6;
+      const ez = car.position.z - Math.sin(car.yaw) * 2.6;
+      player.position.set(ex, surfaceHeight(ex, ez), ez);
+    }
+    camRig.mode = 'thirdPerson';
+    showToast('On Foot (2-Bone IK) — press F for Verlet Ragdoll or walk to the Pier!');
+  }
+  syncModeButtons();
+}
+
+// Register main ECS simulation system
 world.addSystem({
-  name: 'sandbox-gameplay',
+  name: 'alpine-rally-sandbox',
   fixedUpdate(dt) {
     simTime += dt;
     wind.update(dt);
 
     if (lastSnap.interactPressed) {
-      if (driving) {
-        driving = false;
+      if (controlMode === 'car') {
+        setControlMode('foot');
+      } else if (controlMode === 'boat') {
+        controlMode = 'foot';
         player.group.visible = true;
         player.ragdoll = false;
-        const exitX = car.position.x + Math.cos(car.yaw) * 2.4;
-        const exitZ = car.position.z - Math.sin(car.yaw) * 2.4;
-        player.position.set(exitX, alpineHeight(exitX, exitZ), exitZ);
-        player.yaw = car.yaw;
+        player.position.set(PIER_X1 - 2.0, surfaceHeight(PIER_X1 - 2.0, PIER_Z), PIER_Z);
         camRig.mode = 'thirdPerson';
-      } else if (player.position.distanceTo(car.position) < 6.0) {
-        driving = true;
-        player.ragdoll = false;
-        player.group.visible = false;
-        camRig.mode = 'chase';
+        syncModeButtons();
+      } else {
+        const dCar = player.position.distanceTo(car.position);
+        const dBoat = player.position.distanceTo(boat.position);
+        if (dBoat < 9.0 && dBoat <= dCar) setControlMode('boat');
+        else if (dCar < 7.0) setControlMode('car');
+        else showToast('Walk closer to the GT Coupe or Lakeside Pier Boat to board!');
       }
     }
 
     if (lastSnap.ragdollPressed) {
-      if (driving) {
-        // Eject into ragdoll!
-        driving = false;
+      if (controlMode === 'car') {
+        controlMode = 'foot';
         player.group.visible = true;
         player.position.set(car.position.x, car.position.y + 1.4, car.position.z);
         player.yaw = car.yaw;
         camRig.mode = 'thirdPerson';
-        player.triggerRagdoll(new THREE.Vector3(Math.sin(car.yaw), 0.65, Math.cos(car.yaw)), Math.max(8, Math.abs(car.speed) * 0.9));
+        player.triggerRagdoll(new THREE.Vector3(Math.sin(car.yaw), 0.72, Math.cos(car.yaw)), Math.max(9.0, Math.abs(car.speed) * 0.85));
         camRig.addShake(0.6);
         audio.playImpact(1.0);
-      } else if (player.ragdoll) {
-        player.standUp();
-      } else {
-        const fwd = new THREE.Vector3(-Math.sin(camRig.yaw), 0.35, -Math.cos(camRig.yaw));
-        player.triggerRagdoll(fwd, 9.5);
-        camRig.addShake(0.45);
-        audio.playImpact(0.8);
+        syncModeButtons();
+      } else if (controlMode === 'foot') {
+        if (player.ragdoll) player.standUp();
+        else {
+          player.triggerRagdoll(new THREE.Vector3(-Math.sin(camRig.yaw), 0.35, -Math.cos(camRig.yaw)), 9.5);
+          camRig.addShake(0.45);
+          audio.playImpact(0.8);
+        }
       }
     }
 
     if (lastSnap.gustPressed) {
-      const origin = driving ? car.position : player.position;
-      wind.triggerGust(origin.x, origin.z, 2.8);
+      const origin = controlMode === 'car' ? car.position : controlMode === 'boat' ? boat.position : player.position;
+      wind.triggerGust(origin.x, origin.z, 3.0);
       audio.playImpact(0.5);
+      showToast('Radial Wind Gust sweeping through forest & grass!');
     }
 
+    const wasGrounded = car.grounded;
     const hit = car.update(
       dt,
-      driving ? { throttle: lastSnap.moveY, steer: lastSnap.moveX, handbrake: lastSnap.handbrake, boost: lastSnap.boost } : null,
+      controlMode === 'car' ? { throttle: lastSnap.moveY, steer: lastSnap.moveX, handbrake: lastSnap.handbrake, boost: lastSnap.boost } : null,
       sky.sunDir,
       sky.sunColor,
       sky.night,
       foliage.treeColliders,
     );
-    if (hit) {
-      camRig.addShake(0.4);
-      audio.playImpact(0.7);
+    if (hit || (!wasGrounded && car.grounded)) {
+      camRig.addShake(hit ? 0.42 : 0.32);
+      audio.playImpact(hit ? 0.7 : 0.55);
     }
+
+    boat.update(
+      dt,
+      simTime,
+      wind.strength,
+      sky.night,
+      controlMode === 'boat' ? { throttle: lastSnap.moveY, steer: lastSnap.moveX, boost: lastSnap.boost } : null,
+    );
 
     player.update(
       dt,
       simTime,
-      driving ? null : { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: camRig.yaw, sprint: lastSnap.boost, jump: lastSnap.jump },
+      controlMode === 'foot' ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: camRig.yaw, sprint: lastSnap.boost, jump: lastSnap.jump } : null,
     );
 
-    // Clear edge triggers after fixed step consumes them
+    // Check active Rally Checkpoint ring pass-through!
+    const runner = controlMode === 'car' ? car.position : player.position;
+    const g = gates[nextGate];
+    if (Math.hypot(runner.x - g.x, runner.z - g.z) < 4.5 && Math.abs(runner.y - g.y) < 5.5) {
+      if (!rallyStarted) {
+        rallyStarted = true;
+        rallyStart = simTime;
+      }
+      audio.playChime(nextGate);
+      g.mesh.material = doneRingMat;
+      nextGate++;
+      if (nextGate >= gates.length) {
+        const lap = simTime - rallyStart;
+        bestLapSec = bestLapSec === null ? lap : Math.min(bestLapSec, lap);
+        showToast(`🏁 Rally Lap Complete in ${lap.toFixed(1)}s! (Best: ${bestLapSec.toFixed(1)}s)`);
+        nextGate = 0;
+        rallyStarted = false;
+        for (const gt of gates) gt.mesh.material = idleRingMat;
+      } else {
+        showToast(`Gate ${nextGate}/${gates.length} cleared! (${(simTime - rallyStart).toFixed(1)}s)`);
+      }
+      gates[nextGate].mesh.material = activeRingMat;
+    }
+
     lastSnap.interactPressed = false;
     lastSnap.ragdollPressed = false;
     lastSnap.gustPressed = false;
   },
   renderUpdate(dt) {
-    const active = driving
-      ? { position: car.position, yaw: car.yaw, speed: car.speed }
-      : { position: player.position, yaw: player.yaw, speed: player.speed };
+    const active =
+      controlMode === 'car'
+        ? { position: car.position, yaw: car.yaw, speed: car.speed }
+        : controlMode === 'boat'
+          ? { position: boat.position, yaw: boat.yaw, speed: boat.speed }
+          : { position: player.position, yaw: player.yaw, speed: player.speed };
+
     camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
 
+    // Animate campfire flicker, embers & active rally gate pulse
+    const flick = 0.85 + 0.15 * Math.sin(simTime * 17) + 0.1 * Math.sin(simTime * 29);
+    fireLight.intensity = (16 + 18 * sky.night) * flick;
+    flameMesh.scale.set(0.92 + 0.12 * flick, 0.85 + 0.25 * flick, 0.92 + 0.12 * flick);
+    pierLight.intensity = 4 + 22 * sky.night;
+    activeRingMat.emissiveIntensity = 4.2 + Math.sin(simTime * 6.0) * 1.6;
+
+    const wv = wind.sampleAt(fireX, fireZ);
+    for (let i = 0; i < EMBER_N; i++) {
+      const p = (emberPhase[i] + simTime * 0.42) % 1;
+      const ang = i * 2.39996 + simTime * 1.4;
+      const rad = 0.15 + p * 0.65;
+      emberPos[i * 3] = fireX + Math.cos(ang) * rad + wv.x * p * 1.6;
+      emberPos[i * 3 + 1] = fireY + 0.35 + p * 3.4;
+      emberPos[i * 3 + 2] = fireZ + Math.sin(ang) * rad + wv.y * p * 1.6;
+    }
+    (emberGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+
     sky.update(camera.position);
     water.update(simTime, wind.strength, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
-    audio.update(wind.strength, car.speed, driving);
+    audio.update(wind.strength, controlMode === 'boat' ? boat.speed : car.speed, controlMode !== 'foot');
     pipeline.render(dt);
   },
 });
 
-// Compact HUD buttons (Time-of-day, Quality tiers, Mode & Audio)
+// ---- HUD & Mobile Touch Wiring
 const statsEl = document.getElementById('stats')!;
+const rallyEl = document.getElementById('rally')!;
+const modeRow = document.getElementById('mode-row')!;
 const ctrlEl = document.getElementById('controls')!;
-const mkBtn = (label: string, onClick: () => void) => {
+const mkBtn = (parent: HTMLElement, label: string, onClick: () => void) => {
   const b = document.createElement('button');
   b.textContent = label;
   b.onclick = onClick;
-  ctrlEl.appendChild(b);
+  parent.appendChild(b);
   return b;
 };
-const timeBtn = mkBtn('Time: Sunset', () => {
+
+const carBtn = mkBtn(modeRow, '🚗 GT Coupe', () => setControlMode('car'));
+const footBtn = mkBtn(modeRow, '🏃 On Foot (IK)', () => setControlMode('foot'));
+const boatBtn = mkBtn(modeRow, '🚤 Lake Boat', () => setControlMode('boat'));
+mkBtn(modeRow, '💥 Ragdoll (F)', () => { lastSnap.ragdollPressed = true; });
+function syncModeButtons(): void {
+  carBtn.classList.toggle('on', controlMode === 'car');
+  footBtn.classList.toggle('on', controlMode === 'foot');
+  boatBtn.classList.toggle('on', controlMode === 'boat');
+}
+syncModeButtons();
+
+const TIME_STOPS = [
+  { label: 'Day', hour: 13.5 },
+  { label: 'Sunset', hour: 17.4 },
+  { label: 'Night', hour: 22.8 },
+];
+let timeIdx = 1;
+const timeBtn = mkBtn(ctrlEl, 'Sunset', () => {
   timeIdx = (timeIdx + 1) % TIME_STOPS.length;
   sky.hour = TIME_STOPS[timeIdx].hour;
-  timeBtn.textContent = `Time: ${TIME_STOPS[timeIdx].label}`;
+  timeBtn.textContent = TIME_STOPS[timeIdx].label;
 });
-const audioBtn = mkBtn('🔇 Audio', () => {
+
+const PAINTS: [string, number, number][] = [
+  ['Meta Emerald', 0x0b6b66, 0.84],
+  ['Rally Pearl', 0xe2e8f0, 0.25],
+  ['Obsidian', 0x161a24, 0.90],
+];
+let paintIdx = 0;
+const paintBtn = mkBtn(ctrlEl, 'Paint: Meta', () => {
+  paintIdx = (paintIdx + 1) % PAINTS.length;
+  const [name, hex, m] = PAINTS[paintIdx];
+  car.setPaintColor(hex, m);
+  paintBtn.textContent = `Paint: ${name.split(' ')[0]}`;
+});
+
+const audioBtn = mkBtn(ctrlEl, '🔇 Audio', () => {
   const on = audio.toggle();
   audioBtn.textContent = on ? '🔊 Audio' : '🔇 Audio';
   audioBtn.classList.toggle('on', on);
 });
+
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
-  mkBtn(t[0].toUpperCase() + t.slice(1), () => {
+  mkBtn(ctrlEl, t[0].toUpperCase() + t.slice(1), () => {
     pipeline.setQuality(t);
     sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
     tierBtns.forEach((x, idx) => x.classList.toggle('on', tiers[idx] === t));
   }),
 );
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
+
+// Touch buttons for mobile/tablet play
+let touchFwd = 0, touchSteer = 0;
+const bindHold = (id: string, on: () => void, off: () => void) => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); on(); });
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off);
+};
+bindHold('tb-fwd', () => { touchFwd = 1; }, () => { touchFwd = 0; });
+bindHold('tb-left', () => { touchSteer = -1; }, () => { touchSteer = 0; });
+bindHold('tb-right', () => { touchSteer = 1; }, () => { touchSteer = 0; });
+document.getElementById('tb-e')?.addEventListener('click', () => { lastSnap.interactPressed = true; });
+document.getElementById('tb-f')?.addEventListener('click', () => { lastSnap.ragdollPressed = true; });
 
 window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 't') timeBtn.click();
@@ -211,18 +502,44 @@ const loop = new EngineLoop({
   fixedStep: 1 / 60,
   onFixedUpdate: (dt) => world.fixedUpdate(dt),
   onRender: (dt, alpha, emaMs) => {
-    lastSnap = input.poll();
+    const polled = input.poll();
+    polled.moveY = THREE.MathUtils.clamp(polled.moveY + touchFwd, -1, 1);
+    polled.moveX = THREE.MathUtils.clamp(polled.moveX + touchSteer, -1, 1);
+    lastSnap.moveX = polled.moveX;
+    lastSnap.moveY = polled.moveY;
+    lastSnap.lookX += polled.lookX;
+    lastSnap.lookY += polled.lookY;
+    lastSnap.zoomDelta += polled.zoomDelta;
+    lastSnap.jump = polled.jump;
+    lastSnap.boost = polled.boost;
+    lastSnap.handbrake = polled.handbrake;
+    if (polled.interactPressed) lastSnap.interactPressed = true;
+    if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
+    if (polled.gustPressed) lastSnap.gustPressed = true;
+
     world.renderUpdate(dt, alpha);
     hudTimer += dt;
-    if (hudTimer > 0.2) {
+    if (hudTimer > 0.18) {
       hudTimer = 0;
       const st = pipeline.stats;
-      const mode = driving ? `Driving ${(Math.abs(car.speed) * 3.6).toFixed(0)} km/h` : player.ragdoll ? 'Ragdoll' : 'On Foot (IK)';
-      statsEl.textContent = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${mode}`;
+      const spdKmh = Math.round(Math.abs(controlMode === 'boat' ? boat.speed : car.speed) * 3.6);
+      const modeStr = controlMode === 'car' ? `Car ${spdKmh} km/h` : controlMode === 'boat' ? `Boat ${spdKmh} km/h` : player.ragdoll ? 'Ragdoll' : 'On Foot (IK)';
+      statsEl.textContent = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr}`;
+      const elapsed = rallyStarted ? ` · ${(simTime - rallyStart).toFixed(1)}s` : '';
+      const best = bestLapSec !== null ? ` · Best ${bestLapSec.toFixed(1)}s` : '';
+      rallyEl.textContent = `Rally Course: Gate ${nextGate + 1}/${gates.length}${elapsed}${best}`;
     }
   },
 });
 loop.start();
 
-// Expose cleanly for console inspection / visual QA
-Object.assign(window, { engineDemo: { scene, camera, pipeline, world, sky, terrain, water, wind, foliage, car, player, camRig, setTime: (h: number) => { sky.hour = h; } } });
+Object.assign(window, {
+  engineDemo: {
+    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, car, player, boat, camRig,
+    setMode: setControlMode,
+    setTime: (h: number) => {
+      sky.hour = h;
+      timeBtn.textContent = h >= 20 || h < 6 ? 'Night' : h >= 16 ? 'Sunset' : 'Day';
+    },
+  },
+});

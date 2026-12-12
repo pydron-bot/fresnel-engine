@@ -103,6 +103,21 @@ export class AudioBus {
     osc.stop(t + 0.24);
   }
 
+  playChime(step = 0): void {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    const freqs = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.5];
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqs[step % freqs.length], t);
+    g.gain.setValueAtTime(0.24, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + 0.38);
+  }
+
   dispose(): void {
     if (this.ctx) void this.ctx.close();
     this.ctx = null;

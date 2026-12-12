@@ -24,6 +24,7 @@ export { FoliageSystem, type FoliageOptions } from './world/foliage';
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
+export { BoatActor, type BoatInput } from './physics/boat';
 
 // Rendering Pipeline & Shader Toolkits
 export { RenderPipeline, type PipelineOptions } from './render/pipeline';

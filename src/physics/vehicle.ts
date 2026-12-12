@@ -30,10 +30,13 @@ export class VehicleActor {
   readonly position = new THREE.Vector3();
   yaw = 0;
   speed = 0;
+  velY = 0;
+  grounded = true;
   private steerAngle = 0;
   private wheelSpin = 0;
   private pitch = 0;
   private roll = 0;
+  private readonly bodyMat: THREE.MeshStandardMaterial;
 
   private readonly bodyTilt = new THREE.Group();
   private readonly wheels: THREE.Group[] = [];
@@ -77,7 +80,8 @@ export class VehicleActor {
     const bodyGeo = mergeGeometries(bodyParts)!;
     for (const g of bodyParts) g.dispose();
 
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x0b6b66, metalness: 0.82, roughness: 0.16 });
+    this.bodyMat = new THREE.MeshStandardMaterial({ color: 0x0b6b66, metalness: 0.82, roughness: 0.16 });
+    const bodyMat = this.bodyMat;
     bodyMat.onBeforeCompile = (sh) => {
       sh.uniforms.uSunDir = this.uSunDir;
       sh.uniforms.uSunCol = this.uSunCol;
@@ -267,6 +271,12 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     return hitSomething;
   }
 
+  /** Switch vehicle body base tint dynamically (e.g. Emerald Metamaterial, Rally Pearl, Obsidian). */
+  setPaintColor(hex: number, metalness = 0.82): void {
+    this.bodyMat.color.setHex(hex);
+    this.bodyMat.metalness = metalness;
+  }
+
   private syncTerrain(dt: number): void {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     const hFL = this.heightAt(this.position.x + cy * 0.9 + sy * 1.34, this.position.z - sy * 0.9 + cy * 1.34);
@@ -274,11 +284,34 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     const hRL = this.heightAt(this.position.x + cy * 0.9 - sy * 1.32, this.position.z - sy * 0.9 - cy * 1.32);
     const hRR = this.heightAt(this.position.x - cy * 0.9 - sy * 1.32, this.position.z + sy * 0.9 - cy * 1.32);
     const avgY = (hFL + hFR + hRL + hRR) * 0.25;
-    const targetPitch = Math.atan2(((hRL + hRR) - (hFL + hFR)) * 0.5, 2.66);
-    const targetRoll = Math.atan2(((hFR + hRR) - (hFL + hRL)) * 0.5, 1.8) - this.steerAngle * Math.min(1, Math.abs(this.speed) / 14) * 0.14;
+    const slopePitch = Math.atan2(((hRL + hRR) - (hFL + hFR)) * 0.5, 2.66);
 
-    const k = Math.min(1, dt * 12);
-    this.position.y += (avgY - this.position.y) * k;
+    // True airborne jump & landing physics off hills/ramps!
+    const safeDt = Math.min(dt, 0.04);
+    if (this.grounded) {
+      // Launch into air when cresting a sharp ramp at high speed
+      const riseRate = (avgY - this.position.y) / Math.max(0.008, safeDt);
+      if (this.position.y > avgY + 0.18 && Math.abs(this.speed) > 9.0) {
+        this.grounded = false;
+      } else {
+        this.velY = THREE.MathUtils.clamp(riseRate, -2, 12);
+        this.position.y += (avgY - this.position.y) * Math.min(1, safeDt * 18);
+      }
+    } else {
+      this.velY -= 19.5 * safeDt;
+      this.position.y += this.velY * safeDt;
+      if (this.position.y <= avgY) {
+        this.position.y = avgY;
+        this.velY = 0;
+        this.grounded = true;
+      }
+    }
+
+    const targetPitch = this.grounded ? slopePitch : THREE.MathUtils.clamp(-this.velY * 0.035, -0.35, 0.35);
+    const targetRoll = (this.grounded ? Math.atan2(((hFR + hRR) - (hFL + hRL)) * 0.5, 1.8) : 0)
+      - this.steerAngle * Math.min(1, Math.abs(this.speed) / 14) * 0.14;
+
+    const k = Math.min(1, safeDt * 11);
     this.pitch += (targetPitch - this.pitch) * k;
     this.roll += (targetRoll - this.roll) * k;
 

@@ -6,6 +6,8 @@ import {
   WindField,
   WaterSurface,
   TerrainSystem,
+  BoatActor,
+  VehicleActor,
   QUALITY_PROFILES,
   computeSafePixelRatio,
   AGX_GLSL,
@@ -18,7 +20,7 @@ import {
   holdShadows,
 } from '../src/index';
 
-describe('@render-lab/engine v0.2.0', () => {
+describe('@render-lab/engine v0.3.0', () => {
   it('runs deterministic fixed-timestep substeps with interpolation alpha', () => {
     let fixedCount = 0;
     let lastAlpha = -1;
@@ -118,5 +120,50 @@ describe('@render-lab/engine v0.2.0', () => {
     expect(RETROREFLECT_GLSL).toContain('rlRetroreflect');
     expect(WET_PUDDLE_GLSL).toContain('rlRainRippleSlope');
     expect(SILHOUETTE_RIM_GLSL).toContain('rlSilhouetteRim');
+  });
+
+  it('simulates BoatActor 4-point Gerstner buoyancy and throttle/steering', () => {
+    const scene = new THREE.Scene();
+    const water = new WaterSurface(scene, { waterLevel: 0.0, size: 60, segments: 8 });
+    const boat = new BoatActor(
+      scene,
+      (x, z, t, w) => water.waveHeightAt(x, z, t, w),
+      () => -3.5,
+      new THREE.Vector3(0, 0, 0),
+      0.0,
+    );
+    const startZ = boat.position.z;
+    for (let i = 0; i < 30; i++) {
+      boat.update(1 / 60, i / 60, 1.0, 0.0, { throttle: 1, steer: 0.3, boost: false });
+    }
+    expect(boat.speed).toBeGreaterThan(2.5);
+    expect(boat.position.z).not.toBeCloseTo(startZ, 1);
+    expect(Math.abs(boat.position.y)).toBeLessThan(0.8);
+    boat.dispose();
+    water.dispose();
+  });
+
+  it('supports VehicleActor airborne ramp launch, gravity landing & paint swap', () => {
+    const scene = new THREE.Scene();
+    // Ramp rises linearly from z=0..10 to y=3.0, then drops back to y=0.
+    const rampHeight = (_x: number, z: number) => (z >= 0 && z <= 10 ? (z / 10) * 3.0 : 0);
+    const car = new VehicleActor(scene, rampHeight, new THREE.Vector3(0, 0, 1), -2.0);
+    car.setPaintColor(0xb91c1c, 0.85);
+    // Drive forward off the ramp lip at z=10
+    const sunDir = new THREE.Vector3(0.4, 0.7, 0.5).normalize();
+    const sunCol = new THREE.Color(0xffe0b2);
+    let sawAirborne = false;
+    for (let i = 0; i < 120; i++) {
+      car.update(1 / 60, { throttle: 1, steer: 0, handbrake: false, boost: true }, sunDir, sunCol, 0);
+      if (!car.grounded && car.position.y > 0.5) sawAirborne = true;
+    }
+    expect(sawAirborne).toBe(true);
+    // Let car settle back on flat ground
+    for (let i = 0; i < 180; i++) {
+      car.update(1 / 60, { throttle: 0, steer: 0, handbrake: true, boost: false }, sunDir, sunCol, 0);
+    }
+    expect(car.grounded).toBe(true);
+    expect(car.position.y).toBeCloseTo(0, 1);
+    car.dispose();
   });
 });
