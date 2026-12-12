@@ -1,8 +1,10 @@
 {
   "name": "fresnel-engine",
-  "version": "0.9.0",
+  "version": "1.0.0",
+  "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
+  "keywords": ["threejs", "webgpu", "webgl2", "game-engine", "pbr", "agx", "ik", "ragdoll", "procedural-city", "fresnel"],
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
