@@ -83,6 +83,12 @@ export { FlowFieldGrid, type FlowFieldOptions } from './ai/flowField';
 export { CharacterActor, type CharacterControlInput } from './physics/character';
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
+export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
+export {
+  AnimationStateMachine,
+  type AnimEventDef,
+  type AnimStateOptions,
+} from './animation/stateMachine';
 export {
   CollisionWorld,
   type Collider,
@@ -156,6 +162,7 @@ export {
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
+export { EngineProfiler, type EngineProfilerOptions } from './ui/profiler';
 export {
   FirstPersonViewModelRig,
   type ViewModelSlot,

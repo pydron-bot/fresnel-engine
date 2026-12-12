@@ -21,7 +21,9 @@ import {
   createIndustrialConcretePbr,
   createTailingsGravelPbr,
   DecalSystem,
+  DebrisSystem,
   EngineLoop,
+  EngineProfiler,
   FirstPersonViewModelRig,
   FlowFieldGrid,
   GameCameraRig,
@@ -155,6 +157,8 @@ const tailingsPbr = createTailingsGravelPbr(24, 24);
 const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
 const particles = new ParticleSystem(scene, 512, 640);
 const decals = new DecalSystem(scene, 320);
+const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: surfaceHeight });
+const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 420, 260);
 const collision = new CollisionWorld(12);
 
@@ -1425,6 +1429,7 @@ const loop = new EngineLoop({
       });
       if (splash) {
         decals.spawn({ kind: 'scorch', x: ap.sim.x, y: surfaceHeight(ap.sim.x, ap.sim.z) + 0.03, z: ap.sim.z, width: 3.2, life: 24 });
+        debris.spawnExplosion({ x: ap.sim.x, y: ap.sim.y + 0.35, z: ap.sim.z, count: 14, color: 0x626c76, speedMax: 11 });
         particles.burst({
           x: ap.sim.x, y: ap.sim.y + 0.3, z: ap.sim.z,
           count: 26, speedMax: 11, colorStart: ap.sim.weapon.color, colorEnd: 0xff3818, additive: true,
@@ -1582,8 +1587,10 @@ const loop = new EngineLoop({
     water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     particles.update(dt, 1.0, 0.3);
     decals.update(dt);
+    debris.update(dt, collision);
     weather.update(dt, camera.position, 2.0, 0.6);
     pipeline.render(dt, sky.sunDir);
+    profiler.recordFrame(emaMs);
 
     // Draw Tactical Radar
     radarCtx.clearRect(0, 0, radarSize, radarSize);

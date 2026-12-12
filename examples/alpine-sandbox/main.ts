@@ -20,6 +20,7 @@ import {
   CollisionWorld,
   DecalSystem,
   EngineLoop,
+  EngineProfiler,
   FoliageSystem,
   GameCameraRig,
   GameWorld,
@@ -90,6 +91,7 @@ const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapS
 const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
 const decals = new DecalSystem(scene, 320);
+const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
 if (sky.clouds) sky.clouds.injectCloudShadows(terrain.mesh.material as THREE.Material);
 const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
@@ -703,6 +705,7 @@ const loop = new EngineLoop({
     if (polled.gustPressed) lastSnap.gustPressed = true;
 
     world.renderUpdate(dt, alpha);
+    profiler.recordFrame(emaMs);
     hudTimer += dt;
     if (hudTimer > 0.18) {
       hudTimer = 0;

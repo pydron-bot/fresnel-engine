@@ -25,6 +25,7 @@ import {
   CrowdSystem,
   DecalSystem,
   EngineLoop,
+  EngineProfiler,
   EventBus,
   GameCameraRig,
   InputManager,
@@ -189,6 +190,7 @@ const traffic = new TrafficSystem(scene, graph, 96, () => 0);
 const crowd = new CrowdSystem(scene, graph, 140, () => 0.05);
 const particles = new ParticleSystem(scene, 512, 512);
 const decals = new DecalSystem(scene, 360);
+const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 560, 280);
 weather.setMode('rain', true);
 
@@ -1472,6 +1474,7 @@ const loop = new EngineLoop({
     pipeline.setSsr(Math.max(0.08, weather.wetness * 0.56) * (0.45 + sky.night * 0.55), 32);
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
     pipeline.render(dt, sky.sunDir);
+    profiler.recordFrame(emaMs);
 
     // Refresh A* GPS route & MinimapRadar (including green Pay 'n' Spray blips!)
     routeTimer -= dt;

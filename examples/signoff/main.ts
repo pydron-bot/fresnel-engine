@@ -14,6 +14,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
+  AnimationStateMachine,
   EngineLoop,
   DynamicFlashLights,
   createStylizedRimController,
@@ -249,9 +250,7 @@ interface Fighter {
   readonly idx: 0 | 1;
   readonly id: 'dale' | 'rox';
   readonly root: THREE.Group;
-  mixer: THREE.AnimationMixer | null;
-  actions: Map<string, THREE.AnimationAction>;
-  currentClip: string;
+  fsm: AnimationStateMachine | null;
   wear: { value: number };
   x: number;
   y: number;
@@ -285,9 +284,7 @@ function createEmptyFighter(idx: 0 | 1, id: 'dale' | 'rox', x: number, facing: 1
     idx,
     id,
     root,
-    mixer: null,
-    actions: new Map(),
-    currentClip: '',
+    fsm: null,
     wear: { value: 0 },
     x,
     y: 0,
@@ -423,10 +420,7 @@ async function loadFighterGlb(f: Fighter): Promise<void> {
   addPlanarReflection(model, mirrorPlane);
 
   f.root.add(model);
-  f.mixer = new THREE.AnimationMixer(model);
-  for (const clip of gltf.animations) {
-    f.actions.set(clip.name, f.mixer.clipAction(clip));
-  }
+  f.fsm = new AnimationStateMachine(model, gltf.animations);
   playClip(f, 'idle', true);
 }
 
@@ -514,17 +508,10 @@ async function loadRoomGlb(): Promise<void> {
 }
 
 function playClip(f: Fighter, name: string, loop = true): void {
-  if (!f.mixer) return;
-  let act = f.actions.get(name);
-  if (!act) act = f.actions.get('idle');
-  if (!act) return;
-  if (f.currentClip === name && loop) return;
-  f.currentClip = name;
-  f.mixer.stopAllAction();
-  act.reset();
-  act.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
-  act.clampWhenFinished = !loop;
-  act.play();
+  if (!f.fsm) return;
+  const target = f.fsm.hasState(name) ? name : 'idle';
+  // Smooth 90ms cross-fade for movement/idle/block; instant 0ms snap for attacks & hits!
+  f.fsm.fadeTo(target, { loop, fadeSec: loop ? 0.09 : 0 });
 }
 
 // ---------- Combat & Match State ----------
@@ -988,7 +975,7 @@ function updateSimulation(dt: number): void {
       }
     }
 
-    for (const f of fighters) f.mixer?.update(dt);
+    for (const f of fighters) f.fsm?.update(dt);
   }
 
   // Projectiles

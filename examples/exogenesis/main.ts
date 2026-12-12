@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import {
   EngineLoop,
+  EngineProfiler,
   InputManager,
   RenderPipeline,
   SkyAtmosphere,
@@ -22,6 +23,7 @@ import {
   PrintedConstruction,
   ShieldDomes,
   DecalSystem,
+  DebrisSystem,
   DynamicFlashLights,
   FlowFieldGrid,
   createAlienRegolithPbr,
@@ -158,6 +160,8 @@ scene.add(terrainMesh);
 
 const particles = new ParticleSystem(scene, 750, 900);
 const decals = new DecalSystem(scene, 240);
+const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: terrainHeight });
+const profiler = new EngineProfiler({ pipeline, sky, open: params.get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 900, 420);
 const shields = new ShieldDomes({ color: '#72f0ff', heightAt: terrainHeight });
 scene.add(shields.group);
@@ -1201,6 +1205,7 @@ function updateSimulation(dt: number): void {
       const ey = terrainHeight(e.x, e.z);
       particles.burst({ x: e.x, y: ey + 0.8, z: e.z, count: 16, speedMin: 1.5, speedMax: 6.0, colorStart: 0xaaff44, colorEnd: 0x337711, additive: true });
       decals.spawn({ kind: 'plasma', x: e.x, y: ey + 0.04, z: e.z, width: e.kind === 'brute' ? 3.2 : 2.1, life: 26, color: 0x9eff55 });
+      debris.spawnExplosion({ x: e.x, y: ey + 0.7, z: e.z, count: e.kind === 'brute' ? 16 : 9, color: 0x6f8f45, speedMax: 9 });
       flashes.flash(e.x, ey + 1.2, e.z, '#aaff44', 1.8, 9, 0.22);
       scene.remove(e.mesh);
       enemies.splice(i, 1);
@@ -1330,6 +1335,7 @@ function updateSimulation(dt: number): void {
   weather.update(dt, camera.position, 2.5, 1.0);
   particles.update(dt);
   decals.update(dt);
+  debris.update(dt);
   flashes.update(camera, dt, simTime);
 
   // HUD refresh (~6 Hz)
@@ -1353,6 +1359,7 @@ const loop = new EngineLoop({
   onFixedUpdate: updateSimulation,
   onRender: (dt, _alpha, emaMs) => {
     pipeline.render(dt, sky.sunDir);
+    profiler.recordFrame(emaMs);
     const fps = emaMs > 0.1 ? Math.round(1000 / emaMs) : 60;
     statPerfEl.textContent = `${fps} fps · ${kills} KO`;
   },
