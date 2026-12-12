@@ -200,9 +200,9 @@ export class SkyAtmosphere {
     this.night = THREE.MathUtils.smoothstep(-elev, -0.05, 0.16);
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.12) / 0.24) * (1 - this.night * 0.6);
 
-    // Physical sky & sun palette interpolation (deeper daylight zenith & crisp atmospheric perspective!)
-    this.skyZenith.setHex(0x1b529e).lerp(new THREE.Color(0x212c5e), dusk).lerp(new THREE.Color(0x060b1c), this.night);
-    this.skyHorizon.setHex(0xbcd8f4).lerp(new THREE.Color(0xf48b56), dusk).lerp(new THREE.Color(0x14203b), this.night);
+    // Physical sky & sun palette interpolation (deeper daylight zenith & rich midnight night sky!)
+    this.skyZenith.setHex(0x1b529e).lerp(new THREE.Color(0x212c5e), dusk).lerp(new THREE.Color(0x040714), this.night);
+    this.skyHorizon.setHex(0xbcd8f4).lerp(new THREE.Color(0xf48b56), dusk).lerp(new THREE.Color(0x0f1a33), this.night);
     this.sunColor.setHex(0xfff3dc).lerp(new THREE.Color(0xff9244), dusk).lerp(new THREE.Color(0x7ea6e8), this.night);
 
     this.sun.color.copy(this.sunColor);

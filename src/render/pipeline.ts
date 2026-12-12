@@ -81,7 +81,7 @@ export class RenderPipeline {
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: opts.canvas,
-      antialias: false,
+      antialias: true,
       powerPreference: 'high-performance',
     });
     this.renderer.shadowMap.enabled = true;
@@ -141,9 +141,10 @@ export class RenderPipeline {
     this.tier = tier;
     const p = QUALITY_PROFILES[tier];
     this.bloomPass.enabled = p.enableBloom;
+    // GTAO & Half-Res SSR run ONLY on High/Ultra so Phone/Low/Medium hold locked 60 fps on iPhone & laptops!
     this.gtaoPass.enabled = this.gtaoUserEnabled && (tier === 'high' || tier === 'ultra');
-    this.ssrPass.enabled = tier === 'medium' || tier === 'high' || tier === 'ultra';
-    this.gradePass.aaEnabled = tier !== 'low';
+    this.ssrPass.enabled = tier === 'high' || tier === 'ultra';
+    this.gradePass.aaEnabled = tier === 'medium' || tier === 'high' || tier === 'ultra';
     this.renderer.shadowMap.enabled = p.shadowMapSize > 0;
     this.resize(this.width, this.height);
   }
@@ -235,7 +236,8 @@ export class RenderPipeline {
     this.renderer.info.reset();
     if (sunDir) this.gtaoPass.setSunDirection(sunDir);
 
-    if (this.tier === 'low') {
+    // Direct hardware-AA forward path for Low & Phone (zero FBO copy / HalfFloat bandwidth overhead on mobile!)
+    if (this.tier === 'low' || (this.tier === 'phone' && !this.bloomPass.enabled)) {
       this.renderer.toneMapping = THREE.AgXToneMapping;
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera);

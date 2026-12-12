@@ -11,6 +11,7 @@ import type { CollisionWorld } from '../physics/collision';
 import { WET_PUDDLE_GLSL } from '../render/webgl/surfaceGlsl';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
+import { getSoftGlowTexture, getSoftSmokeTexture } from '../vfx/particles';
 import {
   createAsphaltPbrMaps,
   createFacadePbrMaps,
@@ -807,13 +808,20 @@ export class MapCityBuilder {
       this.sprayGeo.setAttribute('position', new THREE.BufferAttribute(this.sprayPos, 3));
       const sprayPts = new THREE.Points(
         this.sprayGeo,
-        new THREE.PointsMaterial({ color: 0xdff6ff, size: 0.28, transparent: true, opacity: 0.82, depthWrite: false }),
+        new THREE.PointsMaterial({
+          color: 0xdff6ff,
+          map: getSoftGlowTexture(),
+          size: 0.34,
+          transparent: true,
+          opacity: 0.78,
+          depthWrite: false,
+        }),
       );
       sprayPts.frustumCulled = false;
       this.group.add(sprayPts);
     }
 
-    // 8. Night Road Steam Vents (Curbside-style street vents along ~25% of road segments!)
+    // 8. Night Road Steam Vents (soft feathered cloud puffs rising from street vents — zero hard squares!)
     for (let i = 0; i < this.graph.edges.length; i += 8) {
       const e = this.graph.edges[i];
       if (e.from > e.to) continue;
@@ -822,7 +830,15 @@ export class MapCityBuilder {
       this.steamVents.push({ x: (a.x + b.x) * 0.5 + 3.2, z: (a.z + b.z) * 0.5 - 3.2 });
     }
     this.steamVentCount = this.steamVents.length;
-    this.steamMat = new THREE.PointsMaterial({ color: 0xcbe4ff, size: 1.55, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending });
+    this.steamMat = new THREE.PointsMaterial({
+      color: 0xcbe4ff,
+      map: getSoftSmokeTexture(),
+      size: 2.35,
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+    });
     if (this.steamVents.length > 0) {
       this.steamPos = new Float32Array(this.steamVents.length * 6 * 3);
       this.steamGeo = new THREE.BufferGeometry();

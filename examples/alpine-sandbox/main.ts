@@ -80,14 +80,14 @@ function surfaceHeight(x: number, z: number): number {
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 900);
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06, bloomStrength: 0.36 });
+const pipeline = new RenderPipeline(scene, camera, { exposure: 1.06, bloomStrength: 0.36 });
 const world = new GameWorld();
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 
 const wind = new WindField();
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: 2048 });
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024 });
 const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
 const decals = new DecalSystem(scene, 320);

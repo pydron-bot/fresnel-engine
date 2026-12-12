@@ -86,7 +86,7 @@ camRig.adsFov = 46;
 camRig.eyeHeight = 1.60;
 const vmRig = new FirstPersonViewModelRig(camera, 0.38);
 
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06, bloomStrength: 0.42 });
+const pipeline = new RenderPipeline(scene, camera, { exposure: 1.06, bloomStrength: 0.42 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
@@ -142,7 +142,7 @@ const VM_SPECS: {
   { file: 'vm_arc_mortar' },
 ];
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 15.8, shadowMapSize: 2048, shadowHalfSpan: 76 });
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 15.8, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024, shadowHalfSpan: 76 });
 const terrain = new TerrainSystem(scene, { size: 220, segments: 144, waterLevel: 0.0, heightAt: basinHeight });
 const tailingsPbr = createTailingsGravelPbr(24, 24);
 {

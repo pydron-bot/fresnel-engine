@@ -88,7 +88,7 @@ const cityData = JSON.parse(cityMapRaw) as CityMapFile;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.08, bloomStrength: 0.46 });
+const pipeline = new RenderPipeline(scene, camera, { exposure: 1.08, bloomStrength: 0.46 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
@@ -100,7 +100,7 @@ const save = new SaveStore('fresnel-curbside-v3', 3, {
   perks: { tough: 0, bodywork: 0, nitro: 0, hustler: 0, slippery: 0 } as Record<PerkId, number>,
 });
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 21.8, shadowMapSize: 2048, shadowHalfSpan: 72 });
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 21.8, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024, shadowHalfSpan: 72 });
 const collision = new CollisionWorld(24);
 const city = new MapCityBuilder(scene, cityData, collision);
 const graph = city.graph;

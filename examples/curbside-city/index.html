@@ -81,6 +81,9 @@
         z-index: 10;
       }
       @media (max-width: 760px) {
+        #hud {
+          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 106px);
+        }
         #radar-wrap {
           bottom: auto;
           top: calc(max(10px, env(safe-area-inset-top, 10px)) + 98px);
@@ -141,7 +144,7 @@
       <span id="mini-heat" class="pill">☆☆☆☆☆</span>
     </div>
     <div id="hud">
-      <h1><span>CURBSIDE CITY · 1:1 Map Port</span><span class="badge">v2.2.0</span></h1>
+      <h1><span>CURBSIDE CITY · 1:1 Map Port</span><span class="badge">v3.0.1</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">
         <span id="cred">CRED: 0</span>

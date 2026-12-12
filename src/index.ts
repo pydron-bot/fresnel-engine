@@ -59,7 +59,13 @@ export {
 } from './world/biomeTextures';
 
 // VFX & Weather
-export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
+export {
+  ParticleSystem,
+  getSoftSmokeTexture,
+  getSoftGlowTexture,
+  type ParticleEmitOptions,
+  type ParticleBurstOptions,
+} from './vfx/particles';
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { ShieldDomes, type ShieldLook } from './vfx/shieldDome';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';

@@ -25,7 +25,7 @@ interface ArenaEvents {
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 500);
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.05, bloomStrength: 0.35 });
+const pipeline = new RenderPipeline(scene, camera, { exposure: 1.05, bloomStrength: 0.35 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 
