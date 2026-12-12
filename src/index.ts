@@ -6,6 +6,7 @@ export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState } from './core/camera';
 export { AudioBus } from './core/audio';
+export { SaveStore, type StorageLike } from './core/storage';
 export {
   QUALITY_PROFILES,
   detectDevice,
@@ -66,3 +67,6 @@ export {
   guardLensflareForRenderTarget,
   type WebGpuLimitsReport,
 } from './render/webgpu/bootstrap';
+
+// UI & HUD Toolkits
+export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
