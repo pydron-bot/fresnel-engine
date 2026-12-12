@@ -85,9 +85,10 @@ const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 const bus = new EventBus<CityEvents>();
-const save = new SaveStore('fresnel-curbside-v2', 2, {
+const save = new SaveStore('fresnel-curbside-v3', 3, {
   bestCred: 0,
   deliveries: 0,
+  foundPackages: [] as number[],
   perks: { tough: 0, bodywork: 0, nitro: 0, hustler: 0, slippery: 0 } as Record<PerkId, number>,
 });
 
@@ -177,11 +178,72 @@ for (let i = 0; i < 12; i++) {
   pickups.push({ kind, x: node.x, z: node.z, mesh: m, respawn: 0 });
 }
 
-const traffic = new TrafficSystem(scene, graph, 64, () => 0);
-const crowd = new CrowdSystem(scene, graph, 96, () => 0.05);
+const traffic = new TrafficSystem(scene, graph, 96, () => 0);
+const crowd = new CrowdSystem(scene, graph, 140, () => 0.05);
 const particles = new ParticleSystem(scene, 512, 512);
 const weather = new WeatherSystem(scene, 560, 280);
 weather.setMode('rain', true);
+
+// ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
+const packageDefs = cityData.content?.packages ?? [];
+const foundPkgSet = new Set<number>(save.data.foundPackages ?? []);
+const pkgMesh = new THREE.InstancedMesh(
+  new THREE.DodecahedronGeometry(0.68, 0),
+  new THREE.MeshStandardMaterial({ color: 0xffd166, emissive: 0xffb703, emissiveIntensity: 3.8, roughness: 0.2, metalness: 0.6 }),
+  Math.max(1, packageDefs.length),
+);
+pkgMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(pkgMesh);
+const pkgDummy = new THREE.Object3D();
+
+// ---- 4 Exact Ringing Payphones from city.json!
+const payphoneDefs = cityData.content?.payphones ?? [];
+const phoneBoothMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38e8ff, emissiveIntensity: 2.8, roughness: 0.3 });
+for (const ph of payphoneDefs) {
+  const booth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat);
+  booth.position.set(ph.x, 1.18, ph.z);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(1.6, 2.2, 18),
+    new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
+  );
+  ring.rotation.x = -Math.PI * 0.5;
+  ring.position.set(ph.x, 0.06, ph.z);
+  scene.add(booth, ring);
+}
+let phoneCooldown = 0;
+
+// ---- 6 Exact Street Races from city.json!
+const raceDefs = cityData.content?.races ?? [];
+let activeRaceIdx = -1;
+let activeRaceStep = 0;
+let raceStartTime = 0;
+const raceRing = new THREE.Mesh(
+  new THREE.TorusGeometry(4.8, 0.24, 10, 28, Math.PI),
+  new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x38e8ff, emissiveIntensity: 5.2 }),
+);
+raceRing.visible = false;
+scene.add(raceRing);
+
+function startRace(idx: number): void {
+  if (raceDefs.length === 0) return;
+  activeRaceIdx = ((idx % raceDefs.length) + raceDefs.length) % raceDefs.length;
+  activeRaceStep = 0;
+  raceStartTime = simTime;
+  const r = raceDefs[activeRaceIdx];
+  const [sx, sz] = r.points[0];
+  const [nx, nz] = r.points[1 % r.points.length];
+  car.position.set(sx, 0, sz);
+  car.yaw = Math.atan2(nx - sx, nz - sz);
+  car.speed = 0;
+  if (onFoot) toggleOnFoot();
+  objectivePos.set(nx, 0, nz);
+  beaconGroup.position.set(nx, 0, nz);
+  raceRing.position.set(nx, 0.2, nz);
+  raceRing.rotation.y = car.yaw;
+  raceRing.visible = true;
+  routeTimer = 0;
+  showToast(`🏁 STREET RACE: ${r.name} (${r.points.length} gates) — GO!`);
+}
 
 // Player GT Coupe & 17-Joint IK/Ragdoll Explorer at exact Curbside spawn (Glass Heights!)
 const startPos = cityData.places.spawn;
@@ -318,6 +380,7 @@ const miniHeatEl = document.getElementById('mini-heat')!;
 const statsEl = document.getElementById('stats')!;
 const credEl = document.getElementById('cred')!;
 const heatEl = document.getElementById('heat')!;
+const pkgsEl = document.getElementById('pkgs')!;
 const bestEl = document.getElementById('best')!;
 const districtLbl = document.getElementById('district-lbl')!;
 const districtBanner = document.getElementById('district-banner')!;
@@ -398,6 +461,7 @@ function syncScoreHud(): void {
   const starStr = `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`;
   heatEl.textContent = `HEAT: ${starStr}`;
   miniHeatEl.textContent = starStr;
+  pkgsEl.textContent = `PKGS: ${foundPkgSet.size}/${packageDefs.length}`;
   bestEl.textContent = `BEST: ${save.data.bestCred}`;
 }
 syncScoreHud();
@@ -525,6 +589,7 @@ const weatherBtn = mkBtn('Rain', () => {
 });
 
 const radioBtn = mkBtn('📻 Nightdrive FM', () => cycleRadio());
+mkBtn('🏁 Street Race', () => startRace(activeRaceIdx + 1));
 function cycleRadio(): void {
   radioIdx = (radioIdx + 1) % RADIO_STATIONS.length;
   const st = RADIO_STATIONS[radioIdx];
@@ -864,17 +929,85 @@ const loop = new EngineLoop({
       }
     }
 
-    // Delivery Drop-Off Beacon completion!
-    if (Math.hypot(activePos.x - objectivePos.x, activePos.z - objectivePos.z) < 5.6) {
-      deliveries++;
-      const earned = Math.round((150 + Math.floor(heat) * 60) * credMultiplier());
-      cred += earned;
-      nitro = 1.0;
-      audio.playChime(deliveries);
-      particles.burst({ x: objectivePos.x, y: 1.5, z: objectivePos.z, count: 36, speedMax: 11, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
-      bus.emit('delivery', { earned, totalCred: cred, streak: deliveries });
-      pickNextObjective();
-      routeTimer = 0;
+    // 40 Hidden Packages collection & spin animation!
+    for (let i = 0; i < packageDefs.length; i++) {
+      const pk = packageDefs[i];
+      if (foundPkgSet.has(i)) {
+        pkgDummy.position.set(0, -50, 0);
+        pkgDummy.scale.setScalar(0.001);
+      } else {
+        pkgDummy.position.set(pk.x, 1.1 + Math.sin(simTime * 3.2 + i) * 0.22, pk.z);
+        pkgDummy.rotation.set(simTime * 1.4, simTime * 2.1 + i, 0);
+        pkgDummy.scale.setScalar(1);
+        if (Math.hypot(activePos.x - pk.x, activePos.z - pk.z) < 3.4) {
+          foundPkgSet.add(i);
+          const bonus = Math.round(250 * credMultiplier());
+          cred += bonus;
+          save.save({ bestCred: Math.max(save.data.bestCred, cred), foundPackages: [...foundPkgSet] });
+          audio.playChime(6);
+          particles.burst({ x: pk.x, y: 1.4, z: pk.z, count: 32, speedMax: 10, colorStart: 0xffd166, colorEnd: 0xffffff, additive: true });
+          syncScoreHud();
+          showToast(`⭐ HIDDEN PACKAGE ${foundPkgSet.size}/${packageDefs.length} (${pk.where ?? 'city'})! +${bonus} CRED`);
+        }
+      }
+      pkgDummy.updateMatrix();
+      pkgMesh.setMatrixAt(i, pkgDummy.matrix);
+    }
+    pkgMesh.instanceMatrix.needsUpdate = true;
+
+    // 4 Ringing Payphones -> express high-value drop job!
+    phoneCooldown = Math.max(0, phoneCooldown - dt);
+    if (phoneCooldown <= 0 && activeRaceIdx < 0) {
+      for (const ph of payphoneDefs) {
+        if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
+          phoneCooldown = 25;
+          pickNextObjective();
+          routeTimer = 0;
+          audio.playChime(4);
+          showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS! (+400 CRED)`);
+          break;
+        }
+      }
+    }
+
+    // Delivery Drop-Off Beacon OR Active Street Race Gate completion!
+    if (Math.hypot(activePos.x - objectivePos.x, activePos.z - objectivePos.z) < 6.4) {
+      if (activeRaceIdx >= 0) {
+        const r = raceDefs[activeRaceIdx];
+        activeRaceStep++;
+        audio.playChime(activeRaceStep);
+        particles.burst({ x: objectivePos.x, y: 1.8, z: objectivePos.z, count: 30, speedMax: 10, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
+        if (activeRaceStep >= r.points.length) {
+          const elapsed = simTime - raceStartTime;
+          const prize = Math.round(750 * credMultiplier());
+          cred += prize;
+          save.save({ bestCred: Math.max(save.data.bestCred, cred) });
+          syncScoreHud();
+          showToast(`🏆 ${r.name} FINISHED in ${elapsed.toFixed(1)}s! +${prize} CRED`);
+          activeRaceIdx = -1;
+          raceRing.visible = false;
+          pickNextObjective();
+        } else {
+          const [gx, gz] = r.points[activeRaceStep];
+          const [px, pz] = r.points[activeRaceStep - 1];
+          objectivePos.set(gx, 0, gz);
+          beaconGroup.position.set(gx, 0, gz);
+          raceRing.position.set(gx, 0.2, gz);
+          raceRing.rotation.y = Math.atan2(gx - px, gz - pz);
+          showToast(`🏁 ${r.name}: Gate ${activeRaceStep}/${r.points.length} (${(simTime - raceStartTime).toFixed(1)}s)`);
+        }
+        routeTimer = 0;
+      } else {
+        deliveries++;
+        const earned = Math.round(((phoneCooldown > 0 ? 400 : 150) + Math.floor(heat) * 60) * credMultiplier());
+        cred += earned;
+        nitro = 1.0;
+        audio.playChime(deliveries);
+        particles.burst({ x: objectivePos.x, y: 1.5, z: objectivePos.z, count: 36, speedMax: 11, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
+        bus.emit('delivery', { earned, totalCred: cred, streak: deliveries });
+        pickNextObjective();
+        routeTimer = 0;
+      }
     }
   },
   onRender(dt, _alpha, emaMs) {
@@ -928,6 +1061,12 @@ const loop = new EngineLoop({
     if (cityData.places.police) blips.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 4.2 });
     if (cityData.places.fire) blips.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 4.0 });
     if (cityData.places.hospital) blips.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 4.2 });
+    for (const ph of payphoneDefs) blips.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 3.4 });
+    for (let i = 0; i < packageDefs.length; i++) {
+      if (!foundPkgSet.has(i) && Math.hypot(packageDefs[i].x - active.position.x, packageDefs[i].z - active.position.z) < 110) {
+        blips.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
+      }
+    }
     for (const pol of policeUnits) {
       blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
     }
@@ -973,5 +1112,6 @@ Object.assign(window, {
     setHeat: (h: number) => { heat = h; syncScoreHud(); },
     toggleOnFoot,
     triggerEndRun,
+    startRace,
   },
 });

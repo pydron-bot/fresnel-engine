@@ -55,6 +55,16 @@ export interface MapPropDef {
   heading?: number;
 }
 
+export interface MapContentPackage { x: number; z: number; where?: string; }
+export interface MapContentPayphone { id: string; x: number; z: number; }
+export interface MapContentRace { id: string; name: string; points: readonly Pt2[]; }
+
+export interface CityMapContent {
+  packages?: readonly MapContentPackage[];
+  payphones?: readonly MapContentPayphone[];
+  races?: readonly MapContentRace[];
+}
+
 export interface CityMapFile {
   id: string;
   name: string;
@@ -76,7 +86,7 @@ export interface CityMapFile {
   props?: readonly MapPropDef[];
   fountains?: readonly { x: number; z: number }[];
   sprinklers?: readonly { x: number; z: number; heading?: number }[];
-  content?: Record<string, unknown>;
+  content?: CityMapContent;
 }
 
 const DISTRICT_PALETTES: Record<DistrictId, { walls: readonly number[]; awnings: readonly number[]; accent: number; neonChance: number; shopChance: number }> = {
