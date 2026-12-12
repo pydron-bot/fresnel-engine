@@ -1,22 +1,22 @@
-# Fresnel Engine (`fresnel-engine` `v1.9.0`)
+# Fresnel Engine (`fresnel-engine` `v2.0.0`)
 
-A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **4 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with virtual touch controls, collapsible menus, and smart context-steering Auto Demo modes.
+A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **4 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with First-Person & Third-Person camera modes (`V`), GLB asset loading, virtual touch controls, collapsible menus, and smart context-steering Auto Demo modes.
 
 ## Quick Start
 
 ```sh
 npm install
 npm run dev         # Launch the Fresnel Engine Multi-Demo Hub (http://localhost:5181)
-npm test            # Run full Vitest suite (29 unit tests across 8 suites)
+npm test            # Run full Vitest suite (32 unit tests across 9 suites)
 npm run build       # Build TypeScript SDK (dist/)
 npm run build:demo  # Build all 4 playable demos + Hub (dist-demo/)
 ```
 
 ## Included Playable Demos (`examples/`)
 
-1. **Curbside City 1:1 (`examples/curbside-city/`)** — Full 1:1 port of the **1024 m × 1024 m** Curbside city map (`city.json`) built 100% on Fresnel Engine: **1,405** real district buildings (`GLASS HEIGHTS`, `COBBLE ROW`, `NEON MILE`, `RUSTWATER DOCKS`, `MAPLE FLATS`) with shopfront awnings, vertical neon signs, rooftop water tanks & Downtown helipads, **545** roads / **290** intersections (`RoadGraph.fromNetwork`), **42** polygon parks/plazas/carparks, **7,788** instanced street props (`PropInstancer`), **3D Civic Landmarks** (Police HQ, Fire Station, Hospital + 4 covered Pay 'n' Spray bays + parked fleet), **11** animated fountains, **13** cycling lawn sprinklers, night steam vents & searchlights, **40** persistent Hidden Packages, **4** Payphone jobs, **6** multi-checkpoint Street Races, **96** AI traffic cars, **140** pedestrians, 1★–5★ Police & Searchlight Helicopter chase, and interactive `M` **WorldMapOverlay** (click fast-travel & A\* GPS waypoints) — all at **60 fps**.
-2. **Tethered: Tailings Basin (`examples/tether-arena/`)** — Full playable 5v5 sci-fi tactical arena shooter with all **8** Fresnel weapons (`combat/weapons.ts`), **4** playable roles/abilities (`Assault`, `Recon`, `Bulwark`, `Med-Tech`), **3** domination capture nodes, 5v5 AI squads, tactical radar, and autonomous `Auto Demo` combat.
-3. **Alpine Rally & Lake Sandbox (`examples/alpine-sandbox/`)** — Open-world alpine valley with 3 playable modes (`E`: GT Coupe with wooden ramp jumps, 17-joint 2-Bone IK / `F` Verlet Ragdoll explorer, 4-point Gerstner `BoatActor`), 8-gate timed rally course, walkable lakeside pier, flickering stone campfire, radial `G` wind gusts, and `Clear / Rain / Storm / Snow` weather.
+1. **Tethered: Tailings Basin (`examples/tether-arena/`)** — Full playable 5v5 **First-Person & Third-Person (`V`)** sci-fi tactical arena shooter powered by `AssetLibrary` + `FirstPersonViewModelRig` using Tethered's Blender `.glb` models: articulated Union & Company Exo-Frames, all **8** animated First-Person weapon viewmodels with Right-Click/`Q` ADS, recoil & Arc Blade slash (`combat/weapons.ts`), **4** playable roles/abilities (`Assault`, `Recon`, `Bulwark`, `Med-Tech`), **3** domination capture nodes, functional GLB jump pads, pickups, Tether pods, floodlights, ore carts & autonomous `Auto Match` mode.
+2. **Curbside City 1:1 (`examples/curbside-city/`)** — Full 1:1 port of the **1024 m × 1024 m** Curbside city map (`city.json`) built 100% on Fresnel Engine: **1,405** real district buildings (`GLASS HEIGHTS`, `COBBLE ROW`, `NEON MILE`, `RUSTWATER DOCKS`, `MAPLE FLATS`) with shopfront awnings, vertical neon signs, rooftop water tanks & Downtown helipads, **545** roads / **290** intersections (`RoadGraph.fromNetwork`), **42** polygon parks/plazas/carparks, **7,788** instanced street props (`PropInstancer`), **3D Civic Landmarks** (Police HQ, Fire Station, Hospital + 4 covered Pay 'n' Spray bays + parked fleet), **11** animated fountains, **13** cycling lawn sprinklers, night steam vents & searchlights, **40** persistent Hidden Packages, **4** Payphone jobs, **6** multi-checkpoint Street Races, **96** AI traffic cars, **140** pedestrians, 1★–5★ Police & Searchlight Helicopter chase, `V` First-Person cockpit/street cam, and interactive `M` **WorldMapOverlay** (click fast-travel & A\* GPS waypoints) — all at **60 fps**.
+3. **Alpine Rally & Lake Sandbox (`examples/alpine-sandbox/`)** — Open-world alpine valley with 3 playable modes (`E`: GT Coupe with wooden ramp jumps, 17-joint 2-Bone IK / `F` Verlet Ragdoll explorer, 4-point Gerstner `BoatActor`), `V` First-Person cockpit/helm/walk cam, 8-gate timed rally course, walkable lakeside pier, flickering stone campfire, radial `G` wind gusts, and `Clear / Rain / Storm / Snow` weather.
 4. **Collision & Lidar Raycast Arena (`examples/collision-arena/`)** — Live 18-ray lidar sensor fan against spatial-hash AABB & circle colliders, wall-sliding vehicle physics, `AutopilotDriver` obstacle avoidance, `EventBus` impact telemetry, and live `SceneManager` layout switching.
 
 ## Engine Architecture (`src/`)
@@ -55,7 +55,9 @@ npm run build:demo  # Build all 4 playable demos + Hub (dist-demo/)
 - **`steering.ts`** (`ai/steering.ts`) — `steerSeek`, `steerArrive`, `steerFlee`, `steerPursuit`, and `steerSeparation`.
 - **`TrafficSystem` & `CrowdSystem`** (`ai/traffic.ts`) — 3-draw instanced AI traffic obeying red lights & headway braking + 2-draw instanced sidewalk pedestrians with threat scatter.
 
-### VFX, Weather, Rendering & UI (`src/vfx/`, `src/render/`, `src/ui/`)
+### Assets, VFX, Weather, Rendering & UI (`src/assets/`, `src/vfx/`, `src/render/`, `src/ui/`)
+- **`AssetLibrary`** (`assets/gltfLibrary.ts`) — Parallel `GLTFLoader` `.glb` manifest loader & cloner with selective material isolation, shadow filtering & Fresnel team silhouette rim patching.
+- **`FirstPersonViewModelRig`** (`ui/viewmodel.ts`) — Scale-preserving anti-wall-clipping camera-attached FPS weapon rig with hip-fire ↔ ADS interpolation, walk bob, mouse sway, recoil kick, melee slash & barrel muzzle queries.
 - **`ParticleSystem`** (`vfx/particles.ts`) — Pooled 2-draw GPU-instanced VFX (tire smoke, nitro flames, sparks, water spray, radial bursts).
 - **`WeatherSystem`** (`vfx/weather.ts`) — Toroidal camera-wrapped Rain, Storm (with lightning flashes) & Snow driving live `wetness`.
 - **`RenderPipeline`** (`render/pipeline.ts`) — HalfFloat HDR `EffectComposer` + **CoD:AW `EnergyBloomPass`** + **AgX Filmic** grade/vignette + accurate full-frame draw stats.

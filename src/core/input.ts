@@ -16,9 +16,13 @@ export interface InputSnapshot {
   jump: boolean;
   boost: boolean;
   handbrake: boolean;
+  /** True while holding Aim-Down-Sights (Right Mouse Button or Q). */
+  ads: boolean;
   interactPressed: boolean;
   ragdollPressed: boolean;
   gustPressed: boolean;
+  /** Edge-triggered camera perspective toggle (`V` key). */
+  cameraTogglePressed: boolean;
 }
 
 export class InputManager {
@@ -29,11 +33,38 @@ export class InputManager {
   private zoomDelta = 0;
   private dragging = false;
   private dragPointerId: number | null = null;
+  private rightMouseDown = false;
+  private targetEl: HTMLElement | null = null;
   private lastX = 0;
   private lastY = 0;
   private readonly cleanups: (() => void)[] = [];
 
+  get isPointerLocked(): boolean {
+    return typeof document !== 'undefined' && this.targetEl !== null && document.pointerLockElement === this.targetEl;
+  }
+
+  requestPointerLock(): void {
+    if (this.targetEl && typeof this.targetEl.requestPointerLock === 'function') {
+      try {
+        this.targetEl.requestPointerLock();
+      } catch {
+        // Ignore browser rejections when not triggered by a direct user gesture
+      }
+    }
+  }
+
+  exitPointerLock(): void {
+    if (typeof document !== 'undefined' && document.pointerLockElement && typeof document.exitPointerLock === 'function') {
+      try {
+        document.exitPointerLock();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
   attach(target: HTMLElement): void {
+    this.targetEl = target;
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
@@ -43,8 +74,17 @@ export class InputManager {
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); };
-    const onBlur = () => { this.keys.clear(); this.dragging = false; this.dragPointerId = null; };
+    const onBlur = () => {
+      this.keys.clear();
+      this.dragging = false;
+      this.dragPointerId = null;
+      this.rightMouseDown = false;
+    };
     const onPointerDown = (e: PointerEvent) => {
+      if (e.button === 2) {
+        this.rightMouseDown = true;
+        return;
+      }
       if (e.button !== 0 || this.dragging) return;
       this.dragging = true;
       this.dragPointerId = e.pointerId;
@@ -52,6 +92,11 @@ export class InputManager {
       this.lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
+      if (this.isPointerLocked) {
+        this.lookX -= e.movementX * 0.0024;
+        this.lookY -= e.movementY * 0.0022;
+        return;
+      }
       if (!this.dragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastX;
       const dy = e.clientY - this.lastY;
@@ -61,10 +106,14 @@ export class InputManager {
       this.lookY -= dy * 0.0045;
     };
     const onPointerUp = (e: PointerEvent) => {
+      if (e.button === 2) this.rightMouseDown = false;
       if (e.pointerId === this.dragPointerId) {
         this.dragging = false;
         this.dragPointerId = null;
       }
+    };
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault();
     };
     const onWheel = (e: WheelEvent) => {
       this.zoomDelta += Math.sign(e.deltaY) * 0.85;
@@ -74,6 +123,7 @@ export class InputManager {
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onBlur);
     target.addEventListener('pointerdown', onPointerDown);
+    target.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     target.addEventListener('wheel', onWheel, { passive: true });
@@ -83,6 +133,7 @@ export class InputManager {
       () => window.removeEventListener('keyup', onKeyUp),
       () => window.removeEventListener('blur', onBlur),
       () => target.removeEventListener('pointerdown', onPointerDown),
+      () => target.removeEventListener('contextmenu', onContextMenu),
       () => window.removeEventListener('pointermove', onPointerMove),
       () => window.removeEventListener('pointerup', onPointerUp),
       () => target.removeEventListener('wheel', onWheel),
@@ -135,9 +186,11 @@ export class InputManager {
       jump,
       boost,
       handbrake,
+      ads: this.rightMouseDown || this.isDown('q'),
       interactPressed: this.consumeEdge('e'),
       ragdollPressed: this.consumeEdge('f'),
       gustPressed: this.consumeEdge('g'),
+      cameraTogglePressed: this.consumeEdge('v'),
     };
     this.lookX = 0;
     this.lookY = 0;

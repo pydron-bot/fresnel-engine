@@ -1,15 +1,22 @@
 /**
  * Multi-mode Spring-Damped Game Camera Rig (`chase` for vehicles, `thirdPerson` for characters,
- * `orbit` for inspection) with automatic terrain clearance clamping, dynamic speed FOV & trauma shake.
+ * `firstPerson` for cockpit / FPS eye-level look, `orbit` for inspection) with automatic terrain
+ * clearance clamping, dynamic speed/ADS FOV & trauma shake.
  */
 import * as THREE from 'three';
 
-export type CameraRigMode = 'chase' | 'thirdPerson' | 'orbit';
+export type CameraRigMode = 'chase' | 'thirdPerson' | 'firstPerson' | 'orbit';
 
 export interface CameraTargetState {
   position: THREE.Vector3;
   yaw: number;
   speed: number;
+  /** Optional eye height override for `firstPerson` mode (default `1.62` m). */
+  eyeHeight?: number;
+  /** Optional forward cockpit offset along target yaw for vehicles in `firstPerson` mode. */
+  cockpitForward?: number;
+  /** Optional ADS (Aim-Down-Sights) zoom factor `0..1`. */
+  ads?: number;
 }
 
 export class GameCameraRig {
@@ -18,7 +25,10 @@ export class GameCameraRig {
   pitch = 0.28;
   distance = 8.5;
   baseFov = 58;
+  adsFov = 46;
+  eyeHeight = 1.62;
   private trauma = 0;
+  private bobPhase = 0;
   private readonly desiredPos = new THREE.Vector3();
   private readonly desiredLook = new THREE.Vector3();
   private readonly currentLook = new THREE.Vector3();
@@ -33,6 +43,12 @@ export class GameCameraRig {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
+  /** Forward unit vector on XZ plane matching the current camera look direction. */
+  getForwardXZ(out = new THREE.Vector3()): THREE.Vector3 {
+    out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    return out;
+  }
+
   update(
     dt: number,
     target: CameraTargetState,
@@ -42,6 +58,47 @@ export class GameCameraRig {
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     this.yaw += lookX;
+
+    if (this.mode === 'firstPerson') {
+      this.pitch = THREE.MathUtils.clamp(this.pitch + lookY, -1.35, 1.35);
+      const eyeH = target.eyeHeight ?? this.eyeHeight;
+      const speedAbs = Math.abs(target.speed);
+      this.bobPhase += safeDt * (2.6 + speedAbs * 1.15);
+      const bobAmp = target.cockpitForward ? 0.008 : Math.min(0.055, speedAbs * 0.006);
+      const bobY = Math.sin(this.bobPhase * 2) * bobAmp;
+
+      const fwdOff = target.cockpitForward ?? 0;
+      this.camera.position.set(
+        target.position.x + Math.sin(target.yaw) * fwdOff,
+        target.position.y + eyeH + bobY,
+        target.position.z + Math.cos(target.yaw) * fwdOff,
+      );
+
+      // Trauma-squared micro shake
+      let shakeYaw = 0;
+      let shakePitch = 0;
+      if (this.trauma > 0.001) {
+        const s = this.trauma * this.trauma;
+        shakeYaw = (Math.random() - 0.5) * s * 0.05;
+        shakePitch = (Math.random() - 0.5) * s * 0.05;
+        this.trauma = Math.max(0, this.trauma - safeDt * 2.6);
+      }
+
+      this.camera.rotation.order = 'YXZ';
+      this.camera.rotation.set(this.pitch + shakePitch, this.yaw + shakeYaw, 0);
+
+      // Smooth FOV zoom (ADS vs dynamic speed)
+      const ads = THREE.MathUtils.clamp(target.ads ?? 0, 0, 1);
+      const speedFov = Math.min(10, speedAbs * 0.32) * (1 - ads);
+      const nextFov = THREE.MathUtils.lerp(this.baseFov + speedFov, this.adsFov, ads);
+      if (Math.abs(this.camera.fov - nextFov) > 0.05) {
+        this.camera.fov += (nextFov - this.camera.fov) * Math.min(1, safeDt * 12);
+        this.camera.updateProjectionMatrix();
+      }
+      this.initialized = false;
+      return;
+    }
+
     this.pitch = THREE.MathUtils.clamp(this.pitch + lookY, 0.06, 1.15);
     this.distance = THREE.MathUtils.clamp(this.distance + zoomDelta, 3.2, 26.0);
 

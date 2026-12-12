@@ -90,9 +90,17 @@ export {
   type WebGpuLimitsReport,
 } from './render/webgpu/bootstrap';
 
+// Assets & GLTF/GLB Model Loader
+export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
+
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
+export {
+  FirstPersonViewModelRig,
+  type ViewModelSlot,
+  type ViewModelUpdateInput,
+} from './ui/viewmodel';
 export {
   WorldMapOverlay,
   worldToMapPixel,

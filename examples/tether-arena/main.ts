@@ -14,9 +14,12 @@
 import * as THREE from 'three';
 import {
   ARSENAL,
+  AssetLibrary,
   AudioBus,
   CollisionWorld,
   EngineLoop,
+  FirstPersonViewModelRig,
+  GameCameraRig,
   InputManager,
   ParticleSystem,
   RenderPipeline,
@@ -32,6 +35,7 @@ import {
   type HitTarget,
   type QualityTier,
   type RoleSpec,
+  type ViewModelSlot,
   type WeatherMode,
 } from '../../src/index';
 
@@ -66,13 +70,72 @@ function surfaceHeight(x: number, z: number): number {
 }
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.15, 650);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.04, 650);
+scene.add(camera); // Required so camera-attached FirstPersonViewModelRig renders with scene lighting
+const camRig = new GameCameraRig(camera, surfaceHeight);
+camRig.mode = 'firstPerson';
+camRig.baseFov = 68;
+camRig.adsFov = 46;
+camRig.eyeHeight = 1.60;
+const vmRig = new FirstPersonViewModelRig(camera, 0.38);
+
 const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06, bloomStrength: 0.42 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 16.8, shadowMapSize: 2048, shadowHalfSpan: 76 });
+const assets = new AssetLibrary();
+const TETHER_ASSETS = [
+  'frame_union',
+  'frame_company',
+  'vm_pulse_carbine',
+  'vm_scatter_cannon',
+  'vm_hydra_launcher',
+  'vm_coil_pistol',
+  'vm_arc_blade',
+  'vm_flechette_smg',
+  'vm_rail_rifle',
+  'vm_arc_mortar',
+  'pickup_ammo',
+  'pickup_health',
+  'pickup_armour',
+  'pickup_shield',
+  'pickup_rail',
+  'pickup_mortar',
+  'pickup_hydra',
+  'prop_tether_pod_union',
+  'prop_tether_pod_company',
+  'prop_banner_union',
+  'prop_sign_company',
+  'prop_floodlight',
+  'prop_jump_pad',
+  'prop_ore_cart',
+  'prop_pipe_run',
+  'prop_barrel',
+  'prop_barrel_rusty',
+] as const;
+
+const VM_SPECS: {
+  file: string;
+  tip?: string;
+  isMelee?: boolean;
+  pos?: [number, number, number];
+  rot?: [number, number, number];
+  scale?: number;
+  hip?: [number, number, number];
+  ads?: [number, number, number];
+}[] = [
+  { file: 'vm_pulse_carbine' },
+  { file: 'vm_scatter_cannon' },
+  { file: 'vm_hydra_launcher' },
+  { file: 'vm_coil_pistol', pos: [-0.02, -0.03, -0.16], rot: [0.04, 0.16, 0], scale: 0.85 },
+  { file: 'vm_arc_blade', tip: 'tip', isMelee: true, pos: [0, -0.02, -0.08], rot: [0.12, 0.28, -0.35] },
+  { file: 'vm_flechette_smg' },
+  { file: 'vm_rail_rifle' },
+  { file: 'vm_arc_mortar' },
+];
+
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 15.8, shadowMapSize: 2048, shadowHalfSpan: 76 });
 const terrain = new TerrainSystem(scene, { size: 220, segments: 144, waterLevel: 0.0, heightAt: basinHeight });
 const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
 const particles = new ParticleSystem(scene, 512, 640);
@@ -164,20 +227,54 @@ const captureNodes: CaptureNode[] = NODE_SPECS.map(([label, name, x, z]) => {
   return { label, name, x, z, y, owner: -1, progress: 0, ringMat, beamMat };
 });
 
-// ---- 4. Resupply / Med / Heavy Ammo Crates
-interface ResupplyCrate { x: number; z: number; mesh: THREE.Mesh; respawn: number; }
+// ---- 4. Resupply / Med / Heavy Weapon Pickups & Functional Jump Pads
+interface ResupplyCrate {
+  x: number;
+  z: number;
+  assetName: string;
+  mesh: THREE.Object3D;
+  respawn: number;
+}
 const crateGeo = new THREE.OctahedronGeometry(0.62, 0);
 const crateMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 3.5 });
-const crates: ResupplyCrate[] = [
-  [-20, 0], [20, 0], [0, -18], [-38, 22], [38, 22],
-].map(([x, z]) => {
-  const m = new THREE.Mesh(crateGeo, crateMat);
-  m.position.set(x, surfaceHeight(x, z) + 1.0, z);
-  scene.add(m);
-  return { x, z, mesh: m, respawn: 0 };
+const CRATE_SPECS: [number, number, string][] = [
+  [-20, 0, 'pickup_health'],
+  [20, 0, 'pickup_armour'],
+  [0, -18, 'pickup_rail'],
+  [-38, 22, 'pickup_ammo'],
+  [38, 22, 'pickup_hydra'],
+  [0, 32, 'pickup_shield'],
+];
+const crates: ResupplyCrate[] = CRATE_SPECS.map(([x, z, assetName]) => {
+  const holder = new THREE.Group();
+  holder.position.set(x, surfaceHeight(x, z) + 0.95, z);
+  const fallback = new THREE.Mesh(crateGeo, crateMat);
+  holder.add(fallback);
+  scene.add(holder);
+  return { x, z, assetName, mesh: holder, respawn: 0 };
 });
 
-// ---- 5. 5v5 Combat Frames (10 Armored Exo-Frames with Team Rim, Weapons, Roles & Bot AI)
+interface JumpPad { x: number; z: number; y: number; }
+const jumpPads: JumpPad[] = [
+  [-15, 0], [15, 0], [-36, 12], [36, 12],
+].map(([x, z]) => ({ x, z, y: surfaceHeight(x, z) }));
+
+// ---- 5. 5v5 Combat Frames (Articulated Tethered Blender Exo-Frames with Team Rim & Procedural Gait)
+interface FrameJoints {
+  body: THREE.Object3D;
+  chest?: THREE.Object3D;
+  hipL: THREE.Object3D;
+  hipR: THREE.Object3D;
+  kneeL?: THREE.Object3D;
+  kneeR?: THREE.Object3D;
+  armL: THREE.Object3D;
+  armR: THREE.Object3D;
+  elbowL?: THREE.Object3D;
+  elbowR?: THREE.Object3D;
+  head: THREE.Object3D;
+  muzzle?: THREE.Object3D;
+}
+
 interface Combatant {
   id: number;
   name: string;
@@ -198,30 +295,39 @@ interface Combatant {
   fireCd: number;
   abilityCd: number;
   cloakTimer: number;
+  hitFlash: number;
+  recoilKick: number;
   kills: number;
   deaths: number;
   // Bot AI memory
   aiStrafeDir: number;
   aiStrafeTimer: number;
   aiGoalNode: number;
-  // 3D visuals
+  // 3D visuals (starts with lightweight stand-in, swaps to Blender GLB frame on load)
   group: THREE.Group;
+  visualRoot: THREE.Group;
   bodyMat: THREE.MeshStandardMaterial;
   visorMat: THREE.MeshStandardMaterial;
+  frameMats: THREE.MeshStandardMaterial[];
+  joints: FrameJoints | null;
   gunMesh: THREE.Mesh;
   shieldAura: THREE.Mesh;
   phase: number;
+  moveSpeed: number;
 }
 
 const combatants: Combatant[] = [];
 
 function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean, role: RoleSpec): Combatant {
   const group = new THREE.Group();
-  const teamCol = team === UNION ? 0x1e6091 : 0x9b2226;
+  const visualRoot = new THREE.Group();
+  group.add(visualRoot);
+
+  const teamCol = team === UNION ? 0x2d5fb5 : 0xd8d6cf;
   const trimCol = team === UNION ? 0x38e8ff : 0xff5c6c;
 
-  const bodyMat = new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.42, metalness: 0.45, transparent: true, opacity: 1 });
-  const visorMat = new THREE.MeshStandardMaterial({ color: trimCol, emissive: trimCol, emissiveIntensity: 3.5, transparent: true, opacity: 1 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.45, metalness: 0.45, transparent: true, opacity: 1 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: trimCol, emissive: trimCol, emissiveIntensity: 3.2, transparent: true, opacity: 1 });
 
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.78, 5, 10), bodyMat);
   torso.position.y = 0.98;
@@ -233,14 +339,15 @@ function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean
   visor.position.set(0, 1.68, 0.19);
   const gunMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.88), darkSteelMat);
   gunMesh.position.set(0.36, 1.18, 0.42);
+  visualRoot.add(torso, head, visor, gunMesh);
+
   const shieldAura = new THREE.Mesh(
     new THREE.SphereGeometry(1.12, 14, 10),
     new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.24, wireframe: true }),
   );
   shieldAura.position.y = 1.05;
   shieldAura.visible = false;
-
-  group.add(torso, head, visor, gunMesh, shieldAura);
+  group.add(shieldAura);
   scene.add(group);
 
   const c: Combatant = {
@@ -258,17 +365,23 @@ function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean
     fireCd: 0,
     abilityCd: 0,
     cloakTimer: 0,
+    hitFlash: 0,
+    recoilKick: 0,
     kills: 0,
     deaths: 0,
     aiStrafeDir: id % 2 === 0 ? 1 : -1,
     aiStrafeTimer: 1.5,
     aiGoalNode: id % 3,
     group,
+    visualRoot,
     bodyMat,
     visorMat,
+    frameMats: [bodyMat, visorMat],
+    joints: null,
     gunMesh,
     shieldAura,
     phase: id * 1.3,
+    moveSpeed: 0,
   };
   spawnCombatant(c);
   return c;
@@ -301,6 +414,192 @@ for (let i = 0; i < 5; i++) {
   combatants.push(createCombatant(5 + i, COMP_NAMES[i], COMPANY, false, ROLES[i % ROLES.length]));
 }
 const human = combatants[0];
+
+// ---- 5b. Load & Mount Real Tethered Blender GLB Assets (Frames, 8 Viewmodels, Pickups & Basin Props)
+function upgradeCombatantToGlb(c: Combatant): void {
+  const artName = c.team === UNION ? 'frame_union' : 'frame_company';
+  const model = assets.clone(artName, { cloneMaterials: ['plate', 'trim'] });
+  if (!model) return;
+  const body = model.getObjectByName('body');
+  const hipL = model.getObjectByName('hipL');
+  const hipR = model.getObjectByName('hipR');
+  const armL = model.getObjectByName('armL');
+  const armR = model.getObjectByName('armR');
+  const head = model.getObjectByName('head');
+  if (!body || !hipL || !hipR || !armL || !armR || !head) return;
+
+  // Tethered GLB frames face -Z; our combatant yaw uses +Z forward, so rotate 180 deg!
+  model.rotation.y = Math.PI;
+  // Shadows from main chassis shell only (keeps shadow draw calls super low!)
+  model.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    const matName = (m.material as THREE.Material).name;
+    m.castShadow = matName === 'plate' || matName === 'dark' || matName === 'metal';
+    m.receiveShadow = true;
+  });
+
+  const mats = [
+    ...AssetLibrary.findMaterials(model, 'plate'),
+    ...AssetLibrary.findMaterials(model, 'trim'),
+  ];
+  for (const m of mats) {
+    m.transparent = true;
+    m.opacity = 1;
+  }
+  AssetLibrary.applySilhouetteRim(
+    mats,
+    c.team === UNION ? 0x62c8ff : 0xff6b7a,
+    `tether-team-${c.team}`,
+    0.45,
+  );
+
+  c.visualRoot.clear();
+  c.visualRoot.add(model);
+  c.frameMats = mats;
+  c.joints = {
+    body,
+    chest: model.getObjectByName('chest') ?? undefined,
+    hipL,
+    hipR,
+    kneeL: model.getObjectByName('kneeL') ?? undefined,
+    kneeR: model.getObjectByName('kneeR') ?? undefined,
+    armL,
+    armR,
+    elbowL: model.getObjectByName('elbowL') ?? undefined,
+    elbowR: model.getObjectByName('elbowR') ?? undefined,
+    head,
+    muzzle: model.getObjectByName('muzzleR') ?? undefined,
+  };
+}
+
+function mountTetheredViewModels(): void {
+  const slots: ViewModelSlot[] = [];
+  for (const spec of VM_SPECS) {
+    const model = assets.clone(spec.file, { cloneMaterials: true, castShadow: false, receiveShadow: false });
+    const group = new THREE.Group();
+    let muzzle: THREE.Object3D | undefined;
+    if (model) {
+      muzzle = model.getObjectByName(spec.tip ?? 'muzzle') ?? undefined;
+      // Keep viewmodel emissive accents below bloom blow-out
+      model.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && mat.emissiveIntensity && mat.emissiveIntensity > 1.2) {
+          mat.emissiveIntensity *= 0.65;
+        }
+      });
+      group.add(model);
+      if (spec.pos) group.position.set(...spec.pos);
+      if (spec.rot) group.rotation.set(...spec.rot);
+      if (spec.scale) group.scale.setScalar(spec.scale);
+    } else {
+      // Lightweight stand-in if GLB unavailable
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.11, 0.55), darkSteelMat);
+      bar.position.set(0, 0, -0.15);
+      group.add(bar);
+    }
+    slots.push({
+      group,
+      muzzle,
+      isMelee: spec.isMelee,
+      hipOffset: spec.hip,
+      adsOffset: spec.ads,
+    });
+  }
+  vmRig.setSlots(slots);
+  vmRig.setActiveSlot(human.weaponSlot, false);
+}
+
+function placeTetherProp(
+  name: string,
+  x: number,
+  z: number,
+  rotY = 0,
+  scale = 1,
+  yOffset = 0,
+  castShadow = true,
+): THREE.Object3D | null {
+  const m = assets.clone(name, { castShadow, receiveShadow: true });
+  if (!m) return null;
+  if (castShadow) {
+    // Only cast shadows from bulky structural parts (cuts shadow-map draw calls in half!)
+    m.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const matName = (mesh.material as THREE.Material).name;
+      if (/glow|light|trim|decal|banner|sign_face|glass|bolt/i.test(matName)) {
+        mesh.castShadow = false;
+      }
+    });
+  }
+  m.position.set(x, surfaceHeight(x, z) + yOffset, z);
+  m.rotation.y = rotY;
+  m.scale.setScalar(scale);
+  scene.add(m);
+  return m;
+}
+
+function mountTetheredWorldProps(): void {
+  // Upgrade resupply pickups to real Blender GLB pickup models
+  for (const cr of crates) {
+    const model = assets.clone(cr.assetName, { castShadow: false, receiveShadow: false });
+    if (model) {
+      cr.mesh.clear();
+      model.scale.setScalar(1.35);
+      cr.mesh.add(model);
+    }
+  }
+
+  // Union (West) & Company (East) Tether Pods + Faction Signage (kept clear of spawn lanes!)
+  placeTetherProp('prop_tether_pod_union', -62, -22, Math.PI * 0.5, 1.15);
+  placeTetherProp('prop_tether_pod_union', -62, 22, Math.PI * 0.5, 1.15);
+  placeTetherProp('prop_tether_pod_company', 62, -22, -Math.PI * 0.5, 1.15);
+  placeTetherProp('prop_tether_pod_company', 62, 22, -Math.PI * 0.5, 1.15);
+
+  placeTetherProp('prop_banner_union', -50, -10, Math.PI * 0.5, 1.25);
+  placeTetherProp('prop_banner_union', -50, 10, Math.PI * 0.5, 1.25);
+  placeTetherProp('prop_sign_company', 50, -10, -Math.PI * 0.5, 1.25);
+  placeTetherProp('prop_sign_company', 50, 10, -Math.PI * 0.5, 1.25);
+
+  // Industrial Floodlights illuminating bridges & basin center
+  for (const [fx, fz, fyaw] of [
+    [-14, 22, -Math.PI * 0.25], [14, 22, Math.PI * 0.25],
+    [-14, -22, -Math.PI * 0.75], [14, -22, Math.PI * 0.75],
+  ] as const) {
+    placeTetherProp('prop_floodlight', fx, fz, fyaw, 1.1, 0, false);
+  }
+
+  // Functional Jump Pads (boosts combatants vertically!)
+  for (const jp of jumpPads) {
+    placeTetherProp('prop_jump_pad', jp.x, jp.z, 0, 1.2, 0.04, false);
+  }
+
+  // Ore Carts, Pipe Runs & Industrial Barrel Clusters
+  placeTetherProp('prop_ore_cart', -28, 16, 0.4, 1.1);
+  placeTetherProp('prop_ore_cart', 28, -16, -2.7, 1.1);
+  placeTetherProp('prop_pipe_run', -36, 0, Math.PI * 0.5, 1.15, 0, false);
+  placeTetherProp('prop_pipe_run', 36, 0, Math.PI * 0.5, 1.15, 0, false);
+
+  const barrelSpots: [number, number, boolean][] = [
+    [-46, 17, false], [-45, 18.2, true], [46, 17, false], [45, 18.2, true],
+    [-22, -13, true], [-21, -12, false], [22, -13, true], [21, -12, false],
+    [-8, 6, false], [8, -6, true],
+  ];
+  for (const [bx, bz, rusty] of barrelSpots) {
+    placeTetherProp(rusty ? 'prop_barrel_rusty' : 'prop_barrel', bx, bz, (bx * 0.7) % 6.28, 1.05, 0, false);
+  }
+}
+
+const assetBaseUrl = new URL('../assets/tethered/', window.location.href).href;
+let glbLoadedCount = 0;
+const assetsReady = assets.loadManifest(assetBaseUrl, TETHER_ASSETS, '2.0.0').then((loaded) => {
+  glbLoadedCount = loaded.length;
+  for (const c of combatants) upgradeCombatantToGlb(c);
+  mountTetheredViewModels();
+  mountTetheredWorldProps();
+});
 
 // ---- 6. Deployed Engineer Auto-Sentries, Active Projectiles & Tracer Beams
 interface SentryTurret {
@@ -353,6 +652,7 @@ const radarCtx = radarCanvas.getContext('2d')!;
 // ---- 8. HUD, Collapsible Menu, 8-Weapon Strip, Virtual TouchControls & Auto Match Mode
 const hudEl = document.getElementById('hud')!;
 const menuBtn = document.getElementById('menu-btn')!;
+const viewBtn = document.getElementById('view-btn')!;
 const autoBtn = document.getElementById('auto-btn')!;
 const padBtn = document.getElementById('pad-btn')!;
 const miniFpsEl = document.getElementById('mini-fps')!;
@@ -414,6 +714,21 @@ const syncPadBtn = () => {
 padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
 syncPadBtn();
 
+type ViewMode = 'first' | 'third';
+let viewMode: ViewMode = new URLSearchParams(window.location.search).get('view') === 'third' ? 'third' : 'first';
+function setViewMode(mode: ViewMode): void {
+  viewMode = mode;
+  camRig.mode = mode === 'first' ? 'firstPerson' : 'thirdPerson';
+  viewBtn.textContent = mode === 'first' ? '👁️ 1st Person (V)' : '🎥 3rd Person (V)';
+  viewBtn.classList.toggle('on', mode === 'first');
+  if (mode === 'third') input.exitPointerLock();
+  showToast(mode === 'first' ? '👁️ First-Person FPS Mode — Click canvas to lock mouse, Right-Click/Q for ADS' : '🎥 Third-Person Tactical Cam');
+}
+viewBtn.addEventListener('click', () => setViewMode(viewMode === 'first' ? 'third' : 'first'));
+viewBtn.textContent = viewMode === 'first' ? '👁️ 1st Person (V)' : '🎥 3rd Person (V)';
+viewBtn.classList.toggle('on', viewMode === 'first');
+camRig.mode = viewMode === 'first' ? 'firstPerson' : 'thirdPerson';
+
 let autoMatch = new URLSearchParams(window.location.search).get('demo') === 'auto';
 let spectateIdx = 0;
 let spectateSwitchT = 0;
@@ -447,6 +762,7 @@ const wpnSlotEls = ARSENAL.map((w, i) => {
 function selectWeapon(slot: number): void {
   human.weaponSlot = ((slot % ARSENAL.length) + ARSENAL.length) % ARSENAL.length;
   wpnSlotEls.forEach((el, idx) => el.classList.toggle('active', idx === human.weaponSlot));
+  vmRig.setActiveSlot(human.weaponSlot);
 }
 selectWeapon(0);
 
@@ -512,7 +828,13 @@ let hitFlashT = 0;
 let mouseFiring = false;
 
 pipeline.renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (e.button === 0 && !autoMatch) mouseFiring = true;
+  if (e.button === 0 && !autoMatch) {
+    mouseFiring = true;
+    // Offer smooth Pointer Lock when clicking canvas in First-Person mode on desktop
+    if (viewMode === 'first' && !isCompact && !input.isPointerLocked) {
+      input.requestPointerLock();
+    }
+  }
 });
 window.addEventListener('pointerup', () => { mouseFiring = false; });
 window.addEventListener('keydown', (e) => {
@@ -520,6 +842,7 @@ window.addEventListener('keydown', (e) => {
   if (k >= '1' && k <= '8') selectWeapon(Number(k) - 1);
   if (k === 'f' && !autoMatch) triggerRoleAbility(human);
   if (k === 'h') setMenuOpen(!menuOpen);
+  if (k === 'v') setViewMode(viewMode === 'first' ? 'third' : 'first');
 });
 document.getElementById('rematch-btn')!.addEventListener('click', () => resetMatch());
 
@@ -548,7 +871,9 @@ function damageCombatant(victim: Combatant, attackerId: number, dmg: number, wea
     rem -= soaked;
   }
   victim.hp -= rem;
+  victim.hitFlash = 0.14;
   if (attackerId === human.id) hitFlashT = 0.16;
+  if (victim.id === human.id) camRig.addShake(0.32);
 
   particles.burst({ x: victim.x, y: victim.y + 1.2, z: victim.z, count: 6, speedMax: 5, colorStart: 0x38e8ff, colorEnd: 0xff5c6c, additive: true });
 
@@ -619,11 +944,31 @@ function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): 
   }
   c.fireCd = w.refire;
   c.cloakTimer = 0; // firing breaks optical cloak
+  c.recoilKick = Math.min(1.0, c.recoilKick + (w.id === 'rail' || w.id === 'scatter' ? 0.95 : 0.45));
   if (w.kind !== 'melee' && w.id !== 'pistol') c.ammo[w.slot]--;
 
-  const ox = c.x + Math.sin(c.yaw) * 0.65;
-  const oy = c.y + 1.38;
-  const oz = c.z + Math.cos(c.yaw) * 0.65;
+  const isHumanFp = c.id === human.id && !autoMatch && viewMode === 'first';
+  let ox = c.x + Math.sin(c.yaw) * 0.65;
+  let oy = c.y + 1.38;
+  let oz = c.z + Math.cos(c.yaw) * 0.65;
+  if (isHumanFp) {
+    const mPos = new THREE.Vector3();
+    if (vmRig.getMuzzleWorldPos(mPos)) {
+      ox = mPos.x; oy = mPos.y; oz = mPos.z;
+    } else {
+      ox = camera.position.x; oy = camera.position.y - 0.1; oz = camera.position.z;
+    }
+    if (w.kind === 'melee') {
+      vmRig.triggerSlash();
+    } else {
+      vmRig.triggerRecoil(w.id === 'rail' || w.id === 'scatter' || w.id === 'hydra' ? 1.15 : 0.65, w.color);
+      camRig.addShake(w.id === 'rail' || w.id === 'scatter' ? 0.24 : 0.10);
+    }
+  } else if (c.joints?.muzzle) {
+    const mPos = new THREE.Vector3();
+    c.joints.muzzle.getWorldPosition(mPos);
+    ox = mPos.x; oy = mPos.y; oz = mPos.z;
+  }
   const targets = getTargets();
 
   if (w.kind === 'melee') {
@@ -788,7 +1133,10 @@ function stepBot(b: Combatant, dt: number): void {
 
 // ---- 11. Main Simulation & Render Loop
 let camYaw = -Math.PI * 0.5; // Face EAST (+X) down into Tailings Basin!
-let camPitch = 0.22;
+let camPitch = -0.04;
+let lastLookX = 0;
+let lastLookY = 0;
+let adsActive = false;
 let ticketDrainAccum = 0;
 let hudTimer = 0;
 if (autoMatch) setAutoMatch(true);
@@ -800,13 +1148,21 @@ const loop = new EngineLoop({
     if (matchOver) return;
 
     const snap = input.poll();
+    lastLookX = snap.lookX;
+    lastLookY = snap.lookY;
+    adsActive = !autoMatch && viewMode === 'first' && snap.ads;
+
     const userMoved = Math.abs(snap.moveX) > 0.08 || Math.abs(snap.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoMatch && userMoved) setAutoMatch(false);
 
     // Human controls (when not in Auto Match)
     if (!autoMatch && human.alive) {
-      camYaw += snap.lookX * 1.1;
-      camPitch = THREE.MathUtils.clamp(camPitch + snap.lookY * 0.9, -0.35, 0.72);
+      const lookSens = adsActive ? 0.62 : 1.05;
+      camYaw += snap.lookX * lookSens;
+      const pitchMin = viewMode === 'first' ? -1.25 : -0.35;
+      const pitchMax = viewMode === 'first' ? 1.25 : 0.72;
+      camPitch = THREE.MathUtils.clamp(camPitch + snap.lookY * lookSens * 0.9, pitchMin, pitchMax);
+
       const mx = THREE.MathUtils.clamp(snap.moveX + touchPad.state.moveX, -1, 1);
       const my = THREE.MathUtils.clamp(snap.moveY + touchPad.state.moveY, -1, 1);
       // Forward is (-sin(camYaw), -cos(camYaw)) from camera toward look point
@@ -817,31 +1173,36 @@ const loop = new EngineLoop({
       const wx = fwdX * my + rightX * mx;
       const wz = fwdZ * my + rightZ * mx;
       const wl = Math.hypot(wx, wz);
-      const spd = (snap.boost ? 10.6 : 8.0) * human.role.speedMult;
+      const spd = (snap.boost && !adsActive ? 10.6 : adsActive ? 5.2 : 8.0) * human.role.speedMult;
       if (wl > 0.05) {
         human.x += (wx / Math.max(1, wl)) * spd * dt;
         human.z += (wz / Math.max(1, wl)) * spd * dt;
         human.phase += spd * dt * 2.3;
+        human.moveSpeed = spd;
+      } else {
+        human.moveSpeed *= Math.max(0, 1 - dt * 10);
       }
       human.yaw = Math.atan2(fwdX, fwdZ);
+      human.pitch = camPitch;
       if ((snap.jump || touchPad.state.holds.jump) && human.y <= surfaceHeight(human.x, human.z) + 0.08) {
         human.vy = 7.4;
       }
 
-      // Fire with gentle soft aim-assist toward enemies near center crosshair!
+      // Fire along exact camera center ray in 1st Person (or soft aim-assist in 3rd Person)
       if (mouseFiring || touchPad.state.holds.fire || snap.handbrake) {
-        let ax = fwdX;
-        let ay = -Math.sin(camPitch) * 0.6;
-        let az = fwdZ;
-        let bestDot = 0.94;
+        const cp = Math.cos(camPitch);
+        let ax = fwdX * cp;
+        let ay = viewMode === 'first' ? Math.sin(camPitch) : -Math.sin(camPitch) * 0.6;
+        let az = fwdZ * cp;
+        let bestDot = viewMode === 'first' ? 0.992 : 0.94;
         for (const e of combatants) {
           if (!e.alive || e.team === human.team || e.cloakTimer > 0) continue;
           const dx = e.x - human.x;
-          const dy = (e.y + 1.15) - (human.y + 1.38);
+          const dy = (e.y + 1.15) - (human.y + 1.52);
           const dz = e.z - human.z;
           const d = Math.hypot(dx, dy, dz);
           if (d < 140) {
-            const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.1, Math.hypot(dx, dz));
+            const dot = (dx * ax + dy * ay + dz * az) / Math.max(0.1, d);
             if (dot > bestDot) { bestDot = dot; ax = dx / d; ay = dy / d; az = dz / d; }
           }
         }
@@ -849,11 +1210,13 @@ const loop = new EngineLoop({
       }
     }
 
-    // Step all combatants (AI bots, physics, cover collision, shield regen, respawn)
+    // Step all combatants (AI bots, physics, cover collision, jump pads, shield regen, GLB gait animation)
     for (const c of combatants) {
       c.fireCd = Math.max(0, c.fireCd - dt);
       c.abilityCd = Math.max(0, c.abilityCd - dt);
       c.cloakTimer = Math.max(0, c.cloakTimer - dt);
+      c.hitFlash = Math.max(0, c.hitFlash - dt);
+      c.recoilKick = Math.max(0, c.recoilKick - dt * 5.2);
 
       if (!c.alive) {
         c.respawnTimer -= dt;
@@ -861,12 +1224,27 @@ const loop = new EngineLoop({
         continue;
       }
 
+      const prevX = c.x;
+      const prevZ = c.z;
       if (!c.isHuman) stepBot(c, dt);
+      if (!c.isHuman) {
+        c.moveSpeed = Math.hypot(c.x - prevX, c.z - prevZ) / Math.max(1e-4, dt);
+      }
+
+      // Functional Tethered Jump Pads!
+      for (const jp of jumpPads) {
+        if (Math.hypot(c.x - jp.x, c.z - jp.z) < 1.9 && c.y <= jp.y + 0.5 && c.vy < 4) {
+          c.vy = 14.5;
+          particles.burst({ x: jp.x, y: jp.y + 0.4, z: jp.z, count: 14, speedMax: 7, colorStart: 0x38e8ff, colorEnd: 0xffffff, additive: true });
+          if (c.id === human.id) audio.playChime(5);
+        }
+      }
 
       // Gravity & terrain/bridge grounding
       c.vy -= 18.5 * dt;
       c.y += c.vy * dt;
       const gY = surfaceHeight(c.x, c.z);
+      const onGround = c.y <= gY + 0.04;
       if (c.y <= gY) { c.y = gY; c.vy = 0; }
 
       // Cover wall-sliding
@@ -877,13 +1255,47 @@ const loop = new EngineLoop({
       if (c.shield < c.maxShield) c.shield = Math.min(c.maxShield, c.shield + 4.5 * dt);
       c.shieldAura.visible = c.shield > c.maxShield + 5;
 
-      // Optical cloak translucency shimmer
+      // Optical cloak translucency & hit flash across real GLB materials
       const cloaked = c.cloakTimer > 0;
-      c.bodyMat.opacity = cloaked ? 0.18 : 1.0;
-      c.visorMat.opacity = cloaked ? 0.25 : 1.0;
+      const targetOpacity = cloaked ? 0.18 : 1.0;
+      for (const fm of c.frameMats) {
+        fm.opacity = targetOpacity;
+        if (c.hitFlash > 0) {
+          fm.emissive.setHex(0xffffff);
+          fm.emissiveIntensity = 1.6;
+        } else if (fm !== c.visorMat) {
+          fm.emissive.setHex(0x000000);
+          fm.emissiveIntensity = 0;
+        }
+      }
 
-      c.group.position.set(c.x, c.y + Math.abs(Math.sin(c.phase)) * 0.05, c.z);
+      // Hide human's own 3P exo-frame when in First-Person mode so inside of helmet never occludes camera
+      c.group.visible = c.alive && !(c.id === human.id && !autoMatch && viewMode === 'first');
+      c.group.position.set(c.x, c.y, c.z);
       c.group.rotation.y = c.yaw;
+
+      // Procedural Articulated GLB Exo-Frame Animation (gait, knee flex, arm aim & recoil!)
+      if (c.joints) {
+        const stride = Math.min(1, c.moveSpeed / 8.0);
+        const s = Math.sin(c.phase);
+        const cs = Math.cos(c.phase);
+        const swing = onGround ? s * 0.55 * stride : 0.35;
+        c.joints.hipL.rotation.x = swing;
+        c.joints.hipR.rotation.x = -swing;
+        if (c.joints.kneeL) c.joints.kneeL.rotation.x = onGround ? Math.max(0, -cs) * 0.85 * stride : 0.55;
+        if (c.joints.kneeR) c.joints.kneeR.rotation.x = onGround ? Math.max(0, cs) * 0.85 * stride : 0.35;
+        c.joints.body.position.y = onGround ? Math.abs(cs) * 0.045 * stride : 0.04;
+        if (c.joints.chest) {
+          c.joints.chest.rotation.x = 0.08 * stride;
+          c.joints.chest.rotation.y = -s * 0.08 * stride;
+        }
+        // Right arm aims forward along pitch + recoil kick; left arm braces or pumps
+        c.joints.armR.rotation.x = -Math.PI * 0.45 + c.pitch * 0.55 + c.recoilKick * 0.28;
+        c.joints.armL.rotation.x = -0.35 - swing * 0.45;
+        c.joints.head.rotation.x = c.pitch * 0.45;
+      } else {
+        c.group.position.y = c.y + Math.abs(Math.sin(c.phase)) * 0.05;
+      }
     }
 
     // Step Engineer Auto-Sentries
@@ -1013,8 +1425,10 @@ const loop = new EngineLoop({
       }
     }
 
-    // Camera follow (over-the-shoulder for human, or cinematic live Spectate Cam in Auto Match!)
+    // Camera follow: First-Person FPS (with 8 GLB viewmodels), 3rd-Person tactical, or Auto Match Spectate!
+    const inFirstPerson = !autoMatch && viewMode === 'first' && human.alive;
     if (autoMatch) {
+      vmRig.update({ dt, moveSpeed: 0, onGround: true, ads: false, lookDeltaX: 0, lookDeltaY: 0, visible: false });
       spectateSwitchT -= dt;
       if (spectateSwitchT <= 0 || !combatants[spectateIdx]?.alive) {
         spectateSwitchT = 7.5;
@@ -1030,8 +1444,40 @@ const loop = new EngineLoop({
       );
       camera.position.lerp(desired, Math.min(1, dt * 5));
       camera.lookAt(focus.x, focus.y + 1.4, focus.z);
+    } else if (inFirstPerson) {
+      camRig.mode = 'firstPerson';
+      camRig.yaw = camYaw;
+      camRig.pitch = camPitch;
+      camRig.update(
+        dt,
+        {
+          position: new THREE.Vector3(human.x, human.y, human.z),
+          yaw: camYaw,
+          speed: human.moveSpeed,
+          eyeHeight: 1.60,
+          ads: adsActive ? 1 : 0,
+        },
+        0,
+        0,
+        0,
+      );
+      const onGround = human.y <= surfaceHeight(human.x, human.z) + 0.08;
+      vmRig.update({
+        dt,
+        moveSpeed: human.moveSpeed,
+        onGround,
+        ads: adsActive,
+        lookDeltaX: lastLookX,
+        lookDeltaY: lastLookY,
+        visible: true,
+      });
     } else {
-      const dist = 6.4;
+      vmRig.update({ dt, moveSpeed: 0, onGround: true, ads: false, lookDeltaX: 0, lookDeltaY: 0, visible: false });
+      if (Math.abs(camera.fov - 64) > 0.1) {
+        camera.fov += (64 - camera.fov) * Math.min(1, dt * 8);
+        camera.updateProjectionMatrix();
+      }
+      const dist = 6.2;
       const horiz = Math.cos(camPitch) * dist;
       const vert = Math.sin(camPitch) * dist;
       const cx = human.x + Math.sin(camYaw) * horiz + Math.cos(camYaw) * 0.85;
@@ -1072,13 +1518,14 @@ const loop = new EngineLoop({
     }
 
     crosshairEl.classList.toggle('hit', hitFlashT > 0);
+    crosshairEl.classList.toggle('ads', adsActive);
     hudTimer += dt;
     if (hudTimer > 0.14) {
       hudTimer = 0;
       const st = pipeline.stats;
       const fps = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       miniFpsEl.textContent = `${fps} · ${human.kills}K/${human.deaths}D`;
-      statsEl.textContent = `${fps} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · 5v5 Tailings Basin`;
+      statsEl.textContent = `${fps} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${glbLoadedCount} GLBs`;
       scUnionEl.textContent = `${tickets[UNION]}`;
       scCompEl.textContent = `${tickets[COMPANY]}`;
       const viewActor = autoMatch ? (combatants[spectateIdx] ?? human) : human;
@@ -1095,11 +1542,13 @@ loop.start();
 
 Object.assign(window, {
   tetherDemo: {
-    scene, camera, pipeline, sky, terrain, water, collision, combatants, captureNodes, sentries, touchPad,
+    scene, camera, camRig, vmRig, assets, assetsReady, pipeline, sky, terrain, water, collision, combatants, captureNodes, sentries, touchPad,
     selectWeapon,
+    setViewMode,
     triggerRoleAbility: () => triggerRoleAbility(human),
     setMenuOpen,
     setAutoMatch,
     resetMatch,
+    get glbLoadedCount() { return glbLoadedCount; },
   },
 });

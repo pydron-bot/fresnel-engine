@@ -78,9 +78,11 @@
 
       /* Center Crosshair */
       #crosshair {
-        position: fixed; left: 50%; top: 47%; transform: translate(-50%, -50%);
+        position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
         width: 20px; height: 20px; pointer-events: none; z-index: 12;
+        transition: transform 0.08s;
       }
+      #crosshair.ads { transform: translate(-50%, -50%) scale(0.65); }
       #crosshair::before, #crosshair::after {
         content: ''; position: absolute; background: rgba(235, 248, 255, 0.85);
         box-shadow: 0 0 6px rgba(56,232,255,0.7);
@@ -168,6 +170,7 @@
   <body>
     <div id="topbar">
       <button id="menu-btn" class="pill" type="button">☰ Menu</button>
+      <button id="view-btn" class="pill on" type="button">👁️ 1st Person (V)</button>
       <button id="auto-btn" class="pill" type="button">▶ Auto Match</button>
       <button id="pad-btn" class="pill" type="button">🕹️ Pad</button>
       <span id="mini-fps" class="pill">60 fps</span>
@@ -182,10 +185,10 @@
       <span class="t-score t-comp" id="sc-comp">150</span>
     </div>
     <div id="hud">
-      <h1><span>TETHERED · Tailings Basin</span><span class="badge">v1.3.0</span></h1>
+      <h1><span>TETHERED · Tailings Basin</span><span class="badge">v2.0.0</span></h1>
       <div id="stats">Initializing 5v5 arena…</div>
       <div id="hint">
-        <b>WASD / Stick</b> move · <b>Drag</b> aim · <b>Click / Space</b> fire · <b>1–8</b> all 8 weapons · <b>F</b> Role Ability · <b>H</b> menu
+        <b>WASD</b> move · <b>Click / Drag</b> aim &amp; fire · <b>Right-Click / Q</b> ADS · <b>V</b> 1st/3rd Person · <b>1–8</b> weapons · <b>F</b> Role Ability · <b>H</b> menu
       </div>
       <div class="row" id="role-row"><a class="btn" href="../index.html">← Hub</a></div>
       <div class="row" id="controls"></div>

@@ -239,9 +239,31 @@ world.addComponent(world.createEntity(), 'boat', boat);
 
 type ControlMode = 'car' | 'foot' | 'boat';
 let controlMode: ControlMode = 'car';
+let firstPerson = false;
 player.group.visible = false;
 let simTime = 0;
 let lastSnap = input.poll();
+
+const viewBtn = document.getElementById('view-btn')!;
+function setFirstPerson(on: boolean): void {
+  firstPerson = on;
+  viewBtn.classList.toggle('on', on);
+  viewBtn.textContent = on ? '🎥 3P (V)' : '👁️ 1P (V)';
+  if (on) {
+    camRig.mode = 'firstPerson';
+    camRig.pitch = 0.0;
+    const activeYaw = controlMode === 'car' ? car.yaw : controlMode === 'boat' ? boat.yaw : player.yaw;
+    camRig.yaw = activeYaw + Math.PI;
+    showToast('👁️ First-Person Cam — press V to switch back');
+  } else {
+    camRig.mode = controlMode === 'foot' ? 'thirdPerson' : 'chase';
+    camRig.pitch = 0.24;
+  }
+}
+viewBtn.addEventListener('click', () => setFirstPerson(!firstPerson));
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'v') setFirstPerson(!firstPerson);
+});
 
 const toastEl = document.getElementById('toast')!;
 let toastTimer = 0;
@@ -416,10 +438,27 @@ world.addSystem({
   renderUpdate(dt) {
     const active =
       controlMode === 'car'
-        ? { position: car.position, yaw: car.yaw, speed: car.speed }
+        ? { position: car.position, yaw: car.yaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.45 }
         : controlMode === 'boat'
-          ? { position: boat.position, yaw: boat.yaw, speed: boat.speed }
-          : { position: player.position, yaw: player.yaw, speed: player.speed };
+          ? { position: boat.position, yaw: boat.yaw, speed: boat.speed, eyeHeight: 1.45, cockpitForward: 0.35 }
+          : { position: player.position, yaw: player.yaw, speed: player.speed, eyeHeight: 1.62 };
+
+    if (firstPerson) {
+      camRig.mode = 'firstPerson';
+      if (controlMode !== 'foot' && Math.abs(lastSnap.lookX) < 1e-4) {
+        const fwdYaw = active.yaw + Math.PI;
+        let diff = fwdYaw - camRig.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        camRig.yaw += diff * Math.min(1, dt * 7);
+      }
+      player.group.visible = false;
+    } else if (controlMode === 'foot') {
+      player.group.visible = true;
+      camRig.mode = 'thirdPerson';
+    } else {
+      camRig.mode = 'chase';
+    }
 
     camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
     lastSnap.lookX = 0;
