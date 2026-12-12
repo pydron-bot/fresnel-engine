@@ -36,6 +36,7 @@ export {
   type MapPropDef,
   type Pt2,
 } from './world/cityMap';
+export { PropInstancer } from './world/propInstancer';
 
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';

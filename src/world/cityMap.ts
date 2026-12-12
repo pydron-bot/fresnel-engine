@@ -10,6 +10,7 @@ import { RoadGraph, type NetworkEdgeInput, type NetworkNodeInput } from '../ai/r
 import type { CollisionWorld } from '../physics/collision';
 import { WET_PUDDLE_GLSL } from '../render/webgl/surfaceGlsl';
 import type { DistrictId } from './city';
+import { PropInstancer } from './propInstancer';
 
 export type Pt2 = readonly [number, number];
 
@@ -238,6 +239,7 @@ export class MapCityBuilder {
   readonly buildingCount: number;
   readonly civicVehicleCount: number;
   readonly awningCount: number;
+  readonly props: PropInstancer | null = null;
 
   private readonly uTime = { value: 0 };
   private readonly uWetness = { value: 0.35 };
@@ -639,6 +641,11 @@ export class MapCityBuilder {
       this.group.add(sm);
     }
 
+    // 6. All 7,788+ Placed Street Props, Streetlamps, Trees & Palms via PropInstancer!
+    if (map.props && map.props.length > 0) {
+      this.props = new PropInstancer(scene, map.props, collisionWorld);
+    }
+
     scene.add(this.group);
     this.update(0, 0.35, 0.8);
   }
@@ -654,6 +661,7 @@ export class MapCityBuilder {
     this.uNight.value = night;
     this.bldgMat.emissiveIntensity = 0.16 + night * 1.12;
     this.neonMat.emissiveIntensity = 1.2 + night * 3.2;
+    this.props?.update(night);
 
     if (this.signalMesh) {
       for (let i = 0; i < this.signalHeads.length; i++) {
@@ -668,6 +676,7 @@ export class MapCityBuilder {
 
   dispose(): void {
     this.group.removeFromParent();
+    this.props?.dispose();
     this.windowTex.dispose();
     this.windowEmiTex.dispose();
     this.group.traverse((o) => {
