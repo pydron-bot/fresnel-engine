@@ -1127,7 +1127,7 @@ function stepBot(b: Combatant, dt: number): void {
   if (ml > 0.05) {
     b.x += (moveX / ml) * spd * dt;
     b.z += (moveZ / ml) * spd * dt;
-    b.phase += spd * dt * 2.2;
+    b.phase += spd * dt * 1.48;
   }
 }
 
@@ -1177,7 +1177,7 @@ const loop = new EngineLoop({
       if (wl > 0.05) {
         human.x += (wx / Math.max(1, wl)) * spd * dt;
         human.z += (wz / Math.max(1, wl)) * spd * dt;
-        human.phase += spd * dt * 2.3;
+        human.phase += spd * dt * 1.48;
         human.moveSpeed = spd;
       } else {
         human.moveSpeed *= Math.max(0, 1 - dt * 10);
@@ -1274,25 +1274,69 @@ const loop = new EngineLoop({
       c.group.position.set(c.x, c.y, c.z);
       c.group.rotation.y = c.yaw;
 
-      // Procedural Articulated GLB Exo-Frame Animation (gait, knee flex, arm aim & recoil!)
+      // Procedural Articulated GLB Exo-Frame Animation (matches Tethered frameanim.ts local -Z forward rig!)
       if (c.joints) {
+        const moveDx = c.x - prevX;
+        const moveDz = c.z - prevZ;
+        const moveDist = Math.hypot(moveDx, moveDz);
+        const fwdDot = moveDist > 1e-4 ? (moveDx * Math.sin(c.yaw) + moveDz * Math.cos(c.yaw)) / moveDist : 1;
+        const strideSign = fwdDot < -0.25 ? -1 : 1;
         const stride = Math.min(1, c.moveSpeed / 8.0);
-        const s = Math.sin(c.phase);
-        const cs = Math.cos(c.phase);
-        const swing = onGround ? s * 0.55 * stride : 0.35;
-        c.joints.hipL.rotation.x = swing;
-        c.joints.hipR.rotation.x = -swing;
-        if (c.joints.kneeL) c.joints.kneeL.rotation.x = onGround ? Math.max(0, -cs) * 0.85 * stride : 0.55;
-        if (c.joints.kneeR) c.joints.kneeR.rotation.x = onGround ? Math.max(0, cs) * 0.85 * stride : 0.35;
-        c.joints.body.position.y = onGround ? Math.abs(cs) * 0.045 * stride : 0.04;
-        if (c.joints.chest) {
-          c.joints.chest.rotation.x = 0.08 * stride;
-          c.joints.chest.rotation.y = -s * 0.08 * stride;
+        const ph = c.phase;
+        const swingAmp = (0.36 + 0.38 * stride) * stride;
+        const kneeAmp = (0.55 + 0.50 * stride) * stride;
+
+        let hipL: number;
+        let kneeL: number;
+        let hipR: number;
+        let kneeR: number;
+        if (onGround) {
+          const phL = strideSign > 0 ? ph : -ph;
+          const phR = phL + Math.PI;
+          hipL = Math.sin(phL) * swingAmp;
+          kneeL = -0.08 - kneeAmp * Math.max(0, Math.cos(phL + 0.4)) - 0.16 * stride * Math.max(0, Math.cos(phL - 2.1));
+          hipR = Math.sin(phR) * swingAmp;
+          kneeR = -0.08 - kneeAmp * Math.max(0, Math.cos(phR + 0.4)) - 0.16 * stride * Math.max(0, Math.cos(phR - 2.1));
+        } else {
+          // Airborne tuck (matches Tethered jump pose: front thigh up +X, knees bent back -X)
+          hipL = 0.55;
+          kneeL = -1.05;
+          hipR = -0.22;
+          kneeR = -0.6;
         }
-        // Right arm aims forward along pitch + recoil kick; left arm braces or pumps
-        c.joints.armR.rotation.x = -Math.PI * 0.45 + c.pitch * 0.55 + c.recoilKick * 0.28;
-        c.joints.armL.rotation.x = -0.35 - swing * 0.45;
-        c.joints.head.rotation.x = c.pitch * 0.45;
+
+        // Pelvis drops slightly to keep stance foot planted without floating
+        const reach = (h: number, k: number) => 0.47 * Math.cos(h) + 0.47 * Math.cos(h + k);
+        const drop = onGround ? Math.max(0, 0.94 - Math.max(reach(hipL, kneeL), reach(hipR, kneeR))) : 0;
+        c.joints.body.position.y = -drop;
+        c.joints.body.rotation.y = -Math.sin(ph) * 0.05 * stride * strideSign;
+        c.joints.body.rotation.z = -Math.sin(ph) * 0.03 * stride;
+
+        c.joints.hipL.rotation.x = hipL;
+        c.joints.hipR.rotation.x = hipR;
+        if (c.joints.kneeL) c.joints.kneeL.rotation.x = kneeL;
+        if (c.joints.kneeR) c.joints.kneeR.rotation.x = kneeR;
+
+        const chestPitch = onGround ? -0.14 * stride * strideSign : 0.05;
+        const counterYaw = Math.sin(ph) * 0.10 * stride * strideSign;
+        if (c.joints.chest) {
+          c.joints.chest.rotation.x = chestPitch;
+          c.joints.chest.rotation.y = counterYaw;
+        }
+
+        // Right arm cannon aims FORWARD (+X rotates hanging arm toward local -Z front!)
+        const bob = Math.sin(ph * 2) * 0.03 * stride;
+        c.joints.armR.rotation.order = 'YXZ';
+        c.joints.armR.rotation.set(1.48 + c.pitch * 0.7 - chestPitch + bob + c.recoilKick * 0.22, -counterYaw * 0.8, 0);
+        if (c.joints.elbowR) c.joints.elbowR.rotation.x = 0.08 + c.recoilKick * 0.25;
+
+        // Left claw arm braces forward while aiming / pumps slightly while sprinting
+        c.joints.armL.rotation.order = 'YXZ';
+        c.joints.armL.rotation.set(1.22 + c.pitch * 0.6 - chestPitch - Math.sin(ph) * 0.16 * stride, -counterYaw * 0.5, 0.42);
+        if (c.joints.elbowL) c.joints.elbowL.rotation.x = 0.35;
+
+        c.joints.head.rotation.x = c.pitch * 0.55 - chestPitch * 0.6;
+        c.joints.head.rotation.y = -counterYaw * 0.6;
       } else {
         c.group.position.y = c.y + Math.abs(Math.sin(c.phase)) * 0.05;
       }
