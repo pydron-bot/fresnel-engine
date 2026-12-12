@@ -21,6 +21,13 @@ import {
   evaluateShL2,
   chebyshevVisibility,
   IrradianceProbeGrid,
+  CrestWaveField,
+  WakeRippleSim,
+  StreamSurface,
+  CAUSTICS_GLSL,
+  FluidSmokeSim,
+  ClothSimulation,
+  DeformableMudField,
 } from '../src/index';
 
 describe('Fresnel Engine v3.4.0 — Render Lab Materials, Octahedral Impostors & Quadtree Terrain VT', () => {
@@ -177,5 +184,67 @@ describe('Fresnel Engine v3.5.0 — CSM/VSM Shadows, Clustered Lights, Area Ligh
     expect(upLit.b).toBeGreaterThan(downLit.b);
     const directSh = evaluateShL2(probes.probes[0].sh, 0, 1, 0);
     expect(directSh.r).toBeGreaterThan(0);
+  });
+});
+
+describe('Fresnel Engine v3.6.0 — Crest Water, Wake Sim, Stream, Fluid Smoke, Cloth & Mud', () => {
+  it('samples 4-cascade CrestWaveField, propagates WakeRippleSim, and builds StreamSurface', () => {
+    expect(CAUSTICS_GLSL).toContain('feWaterCaustics');
+    const field = new CrestWaveField({ waterLevel: 1.5, chopScale: 1.0 });
+    const s0 = field.sample(2, 3, 0);
+    const s1 = field.sample(2, 3, 1.4);
+    expect(s0.normal.length()).toBeCloseTo(1, 4);
+    expect(s0.height).not.toBeCloseTo(s1.height, 3);
+    expect(s0.foam).toBeGreaterThanOrEqual(0);
+    expect(s0.foam).toBeLessThanOrEqual(1);
+
+    const wake = new WakeRippleSim({ gridSize: 32, worldSize: 20 });
+    wake.stamp(0, 0, 2.0, 1.0);
+    const hCenter0 = wake.sampleHeight(0, 0);
+    expect(hCenter0).toBeGreaterThan(0.5);
+    for (let i = 0; i < 6; i++) wake.step();
+    // Energy radiates outward from center to neighbors
+    expect(Math.abs(wake.sampleHeight(2.5, 0))).toBeGreaterThan(0.01);
+    const { mesh } = field.createMesh({ size: 20, segments: 12, wakeSim: wake });
+    expect(mesh.geometry.attributes.position.count).toBeGreaterThan(100);
+    mesh.geometry.dispose();
+    (mesh.material as THREE.Material).dispose();
+    wake.dispose();
+
+    const stream = new StreamSurface([
+      new THREE.Vector3(-10, 2, -6),
+      new THREE.Vector3(-4, 0.8, -2),
+      new THREE.Vector3(0, 0, 0),
+    ]);
+    stream.update(0.5);
+    expect(stream.uTime.value).toBeCloseTo(0.5, 5);
+    expect(stream.mesh.geometry.attributes.position.count).toBeGreaterThan(20);
+    stream.dispose();
+  });
+
+  it('advects buoyant smoke in FluidSmokeSim, animates ClothSimulation, and stamps DeformableMudField', () => {
+    const fluid = new FluidSmokeSim({ nx: 8, ny: 12, nz: 8 });
+    fluid.inject(4, 2, 4, 2.0, 5.0);
+    const initialMass = fluid.totalMass();
+    expect(initialMass).toBeGreaterThan(1.5);
+    for (let i = 0; i < 8; i++) fluid.step(0.04, 4);
+    // Buoyant smoke should rise above injection row y=2
+    const upperDensity = fluid.density[fluid.idx(4, 3, 4)] + fluid.density[fluid.idx(4, 4, 4)];
+    expect(upperDensity).toBeGreaterThan(0.01);
+
+    const cloth = new ClothSimulation({ width: 2, height: 1.5, cols: 6, rows: 5, pinLeftEdge: true });
+    const cornerIdx = (0 * 6 + 5) * 3; // top-right unpinned vertex
+    const zBefore = cloth.pos[cornerIdx + 2];
+    for (let i = 0; i < 10; i++) {
+      cloth.step(1 / 60, new THREE.Vector3(4, 0, 6), i * 0.05);
+    }
+    expect(Math.abs(cloth.pos[cornerIdx + 2] - zBefore)).toBeGreaterThan(0.01);
+    cloth.dispose();
+
+    const mud = new DeformableMudField({ resolution: 64, worldSize: 32 });
+    expect(mud.sampleDepth(0, 0)).toBe(0);
+    mud.stamp(2, -1, 1.0, 0.8);
+    expect(mud.sampleDepth(2, -1)).toBeGreaterThan(0.6);
+    mud.dispose();
   });
 });

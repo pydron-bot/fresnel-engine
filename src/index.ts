@@ -40,6 +40,16 @@ export {
   type ImpostorBakeOptions,
 } from './world/impostor';
 export { WaterSurface, type WaterOptions } from './world/water';
+export {
+  DEFAULT_CREST_CASCADES,
+  CrestWaveField,
+  WakeRippleSim,
+  StreamSurface,
+  CAUSTICS_GLSL,
+  UnderwaterPass,
+  type CrestWaveCascade,
+  type CrestWaveSample,
+} from './world/advancedWater';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
 export { CityBuilder, type CityBuilderOptions, type CityBlockInfo, type DistrictId, type DistrictInfo } from './world/city';
 export {
@@ -115,6 +125,11 @@ export { CharacterActor, type CharacterControlInput } from './physics/character'
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
+export {
+  FluidSmokeSim,
+  ClothSimulation,
+  DeformableMudField,
+} from './physics/simulations';
 export {
   AnimationStateMachine,
   type AnimEventDef,
