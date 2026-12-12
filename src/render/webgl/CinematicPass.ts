@@ -19,6 +19,12 @@ void main() {
 const FRAG = /* glsl */ `
 uniform sampler2D tDiffuse;
 uniform sampler2D tDepth;
+uniform sampler2D tAo;
+uniform sampler2D tSsr;
+uniform sampler2D tBloom;
+uniform float uHasAo;
+uniform float uHasSsr;
+uniform float uBloomStrength;
 uniform vec2 uTexel;
 uniform float uNear;
 uniform float uFar;
@@ -119,6 +125,19 @@ void main() {
     }
   }
 
+  // 3.5 Fused GTAO + Half-Res SSR + EnergyBloom composite (1 tap each instead of 3 full-res passes!)
+  if (uHasAo > 0.5) {
+    float ao = texture2D(tAo, vUv).r;
+    hdr *= mix(vec3(ao), vec3(1.0), smoothstep(0.9, 2.2, luma(hdr)) * 0.45);
+  }
+  if (uHasSsr > 0.5) {
+    vec4 refl = texture2D(tSsr, vUv);
+    hdr = mix(hdr, max(hdr, refl.rgb * 0.92), refl.a);
+  }
+  if (uBloomStrength > 0.001) {
+    hdr += texture2D(tBloom, vUv).rgb * uBloomStrength;
+  }
+
   // 4. AgX Filmic Tone Mapping + Vignette + sRGB Transfer
   vec3 c = feAgxToneMapping(hdr * uExposure, uPunchy);
   vec2 d = (vUv - 0.5) * vec2(uAspect, 1.0);
@@ -131,6 +150,10 @@ export class CinematicGradePass extends Pass {
   private readonly fsQuad = new FullScreenQuad();
 
   depthTexture: THREE.DepthTexture | null = null;
+  aoTexture: THREE.Texture | null = null;
+  ssrTexture: THREE.Texture | null = null;
+  bloomTexture: THREE.Texture | null = null;
+  bloomStrength = 0;
   aaEnabled = true;
   dofStrength = 0;
   dofFocus = 18;
@@ -149,6 +172,12 @@ export class CinematicGradePass extends Pass {
       uniforms: {
         tDiffuse: { value: null },
         tDepth: { value: null },
+        tAo: { value: null },
+        tSsr: { value: null },
+        tBloom: { value: null },
+        uHasAo: { value: 0 },
+        uHasSsr: { value: 0 },
+        uBloomStrength: { value: 0 },
         uTexel: { value: new THREE.Vector2(1 / Math.max(1, width), 1 / Math.max(1, height)) },
         uNear: { value: camera.near },
         uFar: { value: camera.far },
@@ -179,6 +208,12 @@ export class CinematicGradePass extends Pass {
     const u = this.mat.uniforms;
     u.tDiffuse.value = readBuffer.texture;
     u.tDepth.value = this.depthTexture;
+    u.tAo.value = this.aoTexture;
+    u.tSsr.value = this.ssrTexture;
+    u.tBloom.value = this.bloomTexture;
+    u.uHasAo.value = this.aoTexture ? 1 : 0;
+    u.uHasSsr.value = this.ssrTexture ? 1 : 0;
+    u.uBloomStrength.value = this.bloomTexture ? this.bloomStrength : 0;
     u.uNear.value = this.camera.near;
     u.uFar.value = this.camera.far;
     u.uExposure.value = this.exposure;

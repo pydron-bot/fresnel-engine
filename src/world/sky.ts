@@ -37,12 +37,23 @@ export class SkyAtmosphere {
   private envSunset: THREE.Texture | null = null;
   private envNight: THREE.Texture | null = null;
   private envSlot: 'day' | 'sunset' | 'night' | '' = '';
+  private readonly rendererRef: THREE.WebGLRenderer;
+  // Zero-GC scratch colors & vectors for per-frame SkyAtmosphere.update()
+  private readonly cZenithDusk = new THREE.Color(0x212c5e);
+  private readonly cZenithNight = new THREE.Color(0x040714);
+  private readonly cHorizDusk = new THREE.Color(0xf48b56);
+  private readonly cHorizNight = new THREE.Color(0x0f1a33);
+  private readonly cSunDusk = new THREE.Color(0xff9244);
+  private readonly cSunNight = new THREE.Color(0x7ea6e8);
+  private readonly cGroundNight = new THREE.Color(0x0d121a);
+  private readonly tmpLightDir = new THREE.Vector3();
 
   constructor(
     private readonly scene: THREE.Scene,
     renderer: THREE.WebGLRenderer,
     opts: SkyAtmosphereOptions = {},
   ) {
+    this.rendererRef = renderer;
     this.hour = opts.hour ?? 17.3;
     this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
 
@@ -147,7 +158,8 @@ export class SkyAtmosphere {
     });
     this.dome = new THREE.Mesh(new THREE.SphereGeometry(40, 32, 20), this.domeMat);
     this.dome.frustumCulled = false;
-    this.dome.renderOrder = -1000;
+    // Render AFTER opaque city/terrain geometry so hardware Early-Z skips occluded sky pixels!
+    this.dome.renderOrder = 500;
     scene.add(this.dome);
 
     if (opts.volumetricClouds !== false) {
@@ -157,28 +169,47 @@ export class SkyAtmosphere {
       this.clouds = null;
     }
 
-    this.bakeEnvironments(renderer);
+    // Lazy-bake PMREM IBL on demand in update() instead of stalling startup with 3 synchronous bakes!
     this.update(new THREE.Vector3());
   }
 
-  bakeEnvironments(renderer: THREE.WebGLRenderer): void {
+  private getOrBakeEnv(slot: 'day' | 'sunset' | 'night'): THREE.Texture {
+    if (slot === 'day') {
+      if (!this.envDay) {
+        this.envDay = bakeProceduralSkyIbl(this.rendererRef, {
+          zenith: 0x366fd0, horizon: 0xd6ebff, ground: 0x2f342a,
+          keyColor: 0xfff4de, keyDir: [0.5, 0.72, 0.48],
+        });
+      }
+      return this.envDay;
+    }
+    if (slot === 'sunset') {
+      if (!this.envSunset) {
+        this.envSunset = bakeProceduralSkyIbl(this.rendererRef, {
+          zenith: 0x263464, horizon: 0xf48b58, ground: 0x231d1b,
+          keyColor: 0xffb36a, keyDir: [-0.72, 0.22, 0.65],
+          accents: [{ color: 0xff7090, dir: [0.5, 0.28, -0.7], intensity: 1.8 }],
+        });
+      }
+      return this.envSunset;
+    }
+    if (!this.envNight) {
+      this.envNight = bakeProceduralSkyIbl(this.rendererRef, {
+        zenith: 0x091026, horizon: 0x1a284c, ground: 0x0b0e14,
+        keyColor: 0x8db4ff, keyDir: [0.4, 0.68, -0.6],
+        accents: [{ color: 0x4aa8ff, dir: [-0.6, 0.25, 0.6], intensity: 1.6 }],
+      });
+    }
+    return this.envNight;
+  }
+
+  bakeEnvironments(_renderer?: THREE.WebGLRenderer): void {
     this.envDay?.dispose();
     this.envSunset?.dispose();
     this.envNight?.dispose();
-    this.envDay = bakeProceduralSkyIbl(renderer, {
-      zenith: 0x366fd0, horizon: 0xd6ebff, ground: 0x2f342a,
-      keyColor: 0xfff4de, keyDir: [0.5, 0.72, 0.48],
-    });
-    this.envSunset = bakeProceduralSkyIbl(renderer, {
-      zenith: 0x263464, horizon: 0xf48b58, ground: 0x231d1b,
-      keyColor: 0xffb36a, keyDir: [-0.72, 0.22, 0.65],
-      accents: [{ color: 0xff7090, dir: [0.5, 0.28, -0.7], intensity: 1.8 }],
-    });
-    this.envNight = bakeProceduralSkyIbl(renderer, {
-      zenith: 0x091026, horizon: 0x1a284c, ground: 0x0b0e14,
-      keyColor: 0x8db4ff, keyDir: [0.4, 0.68, -0.6],
-      accents: [{ color: 0x4aa8ff, dir: [-0.6, 0.25, 0.6], intensity: 1.6 }],
-    });
+    this.envDay = null;
+    this.envSunset = null;
+    this.envNight = null;
     this.envSlot = '';
   }
 
@@ -200,15 +231,15 @@ export class SkyAtmosphere {
     this.night = THREE.MathUtils.smoothstep(-elev, -0.05, 0.16);
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.12) / 0.24) * (1 - this.night * 0.6);
 
-    // Physical sky & sun palette interpolation (deeper daylight zenith & rich midnight night sky!)
-    this.skyZenith.setHex(0x1b529e).lerp(new THREE.Color(0x212c5e), dusk).lerp(new THREE.Color(0x040714), this.night);
-    this.skyHorizon.setHex(0xbcd8f4).lerp(new THREE.Color(0xf48b56), dusk).lerp(new THREE.Color(0x0f1a33), this.night);
-    this.sunColor.setHex(0xfff3dc).lerp(new THREE.Color(0xff9244), dusk).lerp(new THREE.Color(0x7ea6e8), this.night);
+    // Physical sky & sun palette interpolation (zero-GC scratch colors!)
+    this.skyZenith.setHex(0x1b529e).lerp(this.cZenithDusk, dusk).lerp(this.cZenithNight, this.night);
+    this.skyHorizon.setHex(0xbcd8f4).lerp(this.cHorizDusk, dusk).lerp(this.cHorizNight, this.night);
+    this.sunColor.setHex(0xfff3dc).lerp(this.cSunDusk, dusk).lerp(this.cSunNight, this.night);
 
     this.sun.color.copy(this.sunColor);
     this.sun.intensity = THREE.MathUtils.lerp(3.45, 0.68, this.night) * (1 - dusk * 0.15);
     this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
-    this.hemi.groundColor.setHex(0x3a372f).lerp(new THREE.Color(0x0d121a), this.night);
+    this.hemi.groundColor.setHex(0x3a372f).lerp(this.cGroundNight, this.night);
     this.hemi.intensity = THREE.MathUtils.lerp(0.68, 0.34, this.night);
 
     this.fog.color.copy(this.skyHorizon);
@@ -220,16 +251,19 @@ export class SkyAtmosphere {
     this.dome.position.copy(cameraPos);
     this.clouds?.update(cameraPos, nowSec, this.skyZenith, this.skyHorizon, this.sunDir, this.sunColor, this.night);
 
-    // Swap PMREM environment cleanly across Day / Sunset / Night
+    // Swap PMREM environment cleanly across Day / Sunset / Night (lazy-baked on first visit!)
     const nextSlot: 'day' | 'sunset' | 'night' = this.night > 0.65 ? 'night' : dusk > 0.35 ? 'sunset' : 'day';
     if (nextSlot !== this.envSlot) {
       this.envSlot = nextSlot;
-      this.scene.environment = nextSlot === 'night' ? this.envNight : nextSlot === 'sunset' ? this.envSunset : this.envDay;
+      this.scene.environment = this.getOrBakeEnv(nextSlot);
     }
     this.scene.environmentIntensity = THREE.MathUtils.lerp(1.0, 0.65, this.night);
 
-    // Camera-centered texel-snapped directional shadow frustum (zero shadow swimming!)
-    const lightDir = this.night > 0.55 ? this.sunDir.clone().set(0.35, 0.72, -0.58).normalize() : this.sunDir;
+    // Camera-centered texel-snapped directional shadow frustum (zero shadow swimming & zero GC!)
+    const lightDir =
+      this.night > 0.55
+        ? this.tmpLightDir.set(0.35, 0.72, -0.58).normalize()
+        : this.tmpLightDir.copy(this.sunDir);
     const mapSz = Math.max(512, this.sun.shadow.mapSize.x);
     const texel = (this.shadowHalfSpan * 2) / mapSz;
     const sx = Math.round(cameraPos.x / texel) * texel;
@@ -241,6 +275,7 @@ export class SkyAtmosphere {
   }
 
   dispose(): void {
+    this.clouds?.dispose();
     this.scene.remove(this.dome, this.sun, this.sun.target, this.hemi);
     this.dome.geometry.dispose();
     this.domeMat.dispose();

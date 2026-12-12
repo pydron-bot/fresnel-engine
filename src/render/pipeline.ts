@@ -57,8 +57,6 @@ export class RenderPipeline {
   tier: QualityTier;
 
   private readonly sceneTarget: THREE.WebGLRenderTarget;
-  private readonly pingA: THREE.WebGLRenderTarget;
-  private readonly pingB: THREE.WebGLRenderTarget;
   private readonly depthTexture: THREE.DepthTexture;
 
   private readonly gtaoPass: GtaoPass;
@@ -106,14 +104,6 @@ export class RenderPipeline {
       depthBuffer: true,
       depthTexture: this.depthTexture,
     });
-    const postRtOpts: THREE.RenderTargetOptions = {
-      type: THREE.HalfFloatType,
-      minFilter: THREE.LinearFilter,
-      magFilter: THREE.LinearFilter,
-      depthBuffer: false,
-    };
-    this.pingA = new THREE.WebGLRenderTarget(1280, 720, postRtOpts);
-    this.pingB = new THREE.WebGLRenderTarget(1280, 720, postRtOpts);
 
     this.gtaoPass = new GtaoPass(1280, 720, camera, { radius: 1.65, intensity: 1.15, contactShadows: 0.55 });
     this.gtaoPass.depthTexture = this.depthTexture;
@@ -141,10 +131,11 @@ export class RenderPipeline {
     this.tier = tier;
     const p = QUALITY_PROFILES[tier];
     this.bloomPass.enabled = p.enableBloom;
+    if (p.bloomMips > 0) this.bloomPass.setMipCount(p.bloomMips);
     // GTAO & Half-Res SSR run ONLY on High/Ultra so Phone/Low/Medium hold locked 60 fps on iPhone & laptops!
     this.gtaoPass.enabled = this.gtaoUserEnabled && (tier === 'high' || tier === 'ultra');
     this.ssrPass.enabled = tier === 'high' || tier === 'ultra';
-    this.gradePass.aaEnabled = tier === 'medium' || tier === 'high' || tier === 'ultra';
+    this.gradePass.aaEnabled = tier !== 'low';
     this.renderer.shadowMap.enabled = p.shadowMapSize > 0;
     this.resize(this.width, this.height);
   }
@@ -163,8 +154,6 @@ export class RenderPipeline {
     this.camera.updateProjectionMatrix();
 
     this.sceneTarget.setSize(rw, rh);
-    this.pingA.setSize(rw, rh);
-    this.pingB.setSize(rw, rh);
     this.gtaoPass.setSize(rw, rh);
     this.ssrPass.setSize(rw, rh);
     this.bloomPass.setSize(rw, rh);
@@ -249,37 +238,31 @@ export class RenderPipeline {
     this.renderer.setRenderTarget(this.sceneTarget);
     this.renderer.render(this.scene, this.camera);
 
-    let readBuf: THREE.WebGLRenderTarget = this.sceneTarget;
-    let writeBuf: THREE.WebGLRenderTarget = this.pingA;
-    const swap = () => {
-      readBuf = writeBuf;
-      writeBuf = readBuf === this.pingA ? this.pingB : this.pingA;
-    };
+    // 2. Half-res GTAO + Contact Shadows (no full-res composite pass!)
+    const aoTex =
+      this.gtaoPass.enabled && this.gtaoPass.intensity > 0.001
+        ? this.gtaoPass.renderAoOnly(this.renderer)
+        : null;
 
-    // 2. GTAO + Contact Shadows (half-res + bilateral blur)
-    if (this.gtaoPass.enabled && this.gtaoPass.intensity > 0.001) {
-      this.gtaoPass.renderToScreen = false;
-      this.gtaoPass.render(this.renderer, writeBuf, readBuf);
-      swap();
-    }
+    // 3. Half-res Screen-Space Wet/Glossy Reflections (no full-res composite pass!)
+    const ssrTex =
+      this.ssrPass.enabled && this.ssrPass.strength > 0.005
+        ? this.ssrPass.renderSsrOnly(this.renderer, this.sceneTarget.texture)
+        : null;
 
-    // 3. Screen-Space Wet/Glossy Reflections
-    if (this.ssrPass.enabled && this.ssrPass.strength > 0.005) {
-      this.ssrPass.renderToScreen = false;
-      this.ssrPass.render(this.renderer, writeBuf, readBuf);
-      swap();
-    }
+    // 4. CoD:AW Energy-Conserving HDR Bloom pyramid (no full-res composite pass!)
+    const bloomTex =
+      this.bloomPass.enabled && this.bloomPass.strength > 0.001
+        ? this.bloomPass.renderBloomOnly(this.renderer, this.sceneTarget)
+        : null;
 
-    // 4. CoD:AW Energy-Conserving HDR Bloom
-    if (this.bloomPass.enabled && this.bloomPass.strength > 0.001) {
-      this.bloomPass.renderToScreen = false;
-      this.bloomPass.render(this.renderer, writeBuf, readBuf);
-      swap();
-    }
-
-    // 5. Final Cinematic Grade (Bokeh DoF + Speed Motion Blur + FXAA + AgX + Vignette -> Screen!)
+    // 5. Fused Final Cinematic Grade (DoF + Motion Blur + FXAA + GTAO + SSR + Bloom + AgX + Vignette -> Screen!)
+    this.gradePass.aoTexture = aoTex;
+    this.gradePass.ssrTexture = ssrTex;
+    this.gradePass.bloomTexture = bloomTex;
+    this.gradePass.bloomStrength = bloomTex ? this.bloomPass.strength : 0;
     this.gradePass.renderToScreen = true;
-    this.gradePass.render(this.renderer, writeBuf, readBuf);
+    this.gradePass.render(this.renderer, this.sceneTarget, this.sceneTarget);
   }
 
   get stats(): { draws: number; triangles: number } {
@@ -297,8 +280,6 @@ export class RenderPipeline {
     this.gradePass.dispose();
     this.sceneTarget.dispose();
     this.depthTexture.dispose();
-    this.pingA.dispose();
-    this.pingB.dispose();
     this.renderer.dispose();
   }
 }

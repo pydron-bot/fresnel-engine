@@ -14,7 +14,6 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import cityMapRaw from './maps/city.json?raw';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
   AssetLibrary,
@@ -93,7 +92,11 @@ const RADIO_STATIONS = [
 ];
 
 const SPACING = 64;
-const cityData = JSON.parse(cityMapRaw) as CityMapFile;
+const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
+const mapParam = new URLSearchParams(window.location.search).get('map') ?? 'city';
+const safeMapId = /^[a-z0-9_-]+$/i.test(mapParam) ? mapParam : 'city';
+const mapResp = await fetch(`${curbsideAssetBase}maps/${safeMapId}.json?v=3.8.0`);
+const cityData = (await mapResp.json()) as CityMapFile;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
@@ -537,7 +540,7 @@ camera.add(weapons.fpRoot);
 weapons.fpRoot.visible = false;
 
 // ---- Load High-Detail Curbside Blender GLBs (`vehicles.glb`, `heli.glb`, `player*.glb`, `ped_*.glb`, `cop.glb`)
-const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
+// curbsideAssetBase hoisted above for async map loading!
 const charAssets = new AssetLibrary();
 let vehLib: VehicleGlbLibrary | null = null;
 const PLAYER_ARCHETYPES = [
@@ -730,10 +733,30 @@ const curbsideAssetsReady = Promise.all([
         pol.sirenReds = inst.sirenRedMats;
       }
     });
-    // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital
+    // 4. Upgrade Parked Civic Fleet at Police HQ, Fire Station & Hospital (3 InstancedMesh draws vs ~416!)
     let placedFleet = 0;
-    const placeCivic = (bays: readonly { x: number; z: number; heading: number }[] | undefined, arch: string, hex: number) => {
-      for (const b of bays ?? []) {
+    const civicDummy = new THREE.Object3D();
+    const placeCivicBatched = (bays: readonly { x: number; z: number; heading: number }[] | undefined, arch: string, hex: number) => {
+      if (!bays || bays.length === 0) return;
+      const geo = lib.instancedGeometries.get(arch);
+      if (geo) {
+        const mat = new THREE.MeshStandardMaterial({ color: hex, roughness: 0.34, metalness: 0.35, vertexColors: true });
+        const inst = new THREE.InstancedMesh(geo, mat, bays.length);
+        inst.castShadow = true;
+        inst.receiveShadow = true;
+        for (let i = 0; i < bays.length; i++) {
+          civicDummy.position.set(bays[i].x, 0, bays[i].z);
+          civicDummy.rotation.set(0, bays[i].heading, 0);
+          civicDummy.scale.set(1, 1, 1);
+          civicDummy.updateMatrix();
+          inst.setMatrixAt(i, civicDummy.matrix);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        scene.add(inst);
+        placedFleet += bays.length;
+        return;
+      }
+      for (const b of bays) {
         const inst = lib.createInstance(arch, hex);
         if (!inst) continue;
         inst.root.position.set(b.x, 0, b.z);
@@ -742,11 +765,12 @@ const curbsideAssetsReady = Promise.all([
         placedFleet++;
       }
     };
-    placeCivic(cityData.places.police?.bays, 'police', 0x111827);
-    placeCivic(cityData.places.fire?.bays, 'firetruck', 0xc81e1e);
-    placeCivic(cityData.places.hospital?.bays, 'ambulance', 0xf8fafc);
+    placeCivicBatched(cityData.places.police?.bays, 'police', 0x111827);
+    placeCivicBatched(cityData.places.fire?.bays, 'firetruck', 0xc81e1e);
+    placeCivicBatched(cityData.places.hospital?.bays, 'ambulance', 0xf8fafc);
     if (placedFleet > 0 && city.civicFleetFallbackMesh) {
       city.civicFleetFallbackMesh.visible = false;
+      city.civicFleetFallbackMesh.geometry.dispose();
     }
   }).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
@@ -1503,6 +1527,10 @@ syncControlsUi();
 let lastSnap = input.poll();
 let routePoints: { x: number; z: number }[] = [];
 let routeTimer = 0;
+let radarTimer = 0;
+let sprayRouteTimer = 0;
+let cachedSprayRoute: { x: number; z: number }[] = [];
+const carShadowDummy = new THREE.Object3D();
 let hudTimer = 0;
 if (autoDemo) setAutoDemo(true);
 
@@ -1527,8 +1555,14 @@ const loop = new EngineLoop({
       }
     }
 
-    // Dynamic obstacle list for smart AutopilotDriver (all traffic cars)
-    const dynObs: DynamicObstacle[] = traffic.agents.map((a) => ({ x: a.x, z: a.z, radius: 1.9 }));
+    // Dynamic obstacle list for smart AutopilotDriver (only populated when Auto Demo or pursuit is active!)
+    const dynObs: DynamicObstacle[] = [];
+    if (autoDemo || heat >= 1) {
+      for (let i = 0; i < traffic.agents.length; i++) {
+        const a = traffic.agents[i];
+        dynObs.push({ x: a.x, z: a.z, radius: 1.9 });
+      }
+    }
 
     // Smart Context-Steering + Reverse-Recovery Autopilot for Auto Demo!
     if (autoDemo) {
@@ -1538,14 +1572,18 @@ const loop = new EngineLoop({
       const needSpray = carHealth < 40 || heat >= 4;
       let goal = routePoints.length > 1 ? routePoints[1] : objectivePos;
       if (needSpray) {
-        let sb = SPRAY_BAYS[0];
-        let bestD = Infinity;
-        for (const s of SPRAY_BAYS) {
-          const d = Math.hypot(car.position.x - s.x, car.position.z - s.z);
-          if (d < bestD) { bestD = d; sb = s; }
+        sprayRouteTimer -= dt;
+        if (sprayRouteTimer <= 0) {
+          sprayRouteTimer = 0.45;
+          let sb = SPRAY_BAYS[0];
+          let bestD = Infinity;
+          for (const s of SPRAY_BAYS) {
+            const d = Math.hypot(car.position.x - s.x, car.position.z - s.z);
+            if (d < bestD) { bestD = d; sb = s; }
+          }
+          cachedSprayRoute = graph.findRoutePoints(car.position.x, car.position.z, sb.x, sb.z);
         }
-        const sprayRoute = graph.findRoutePoints(car.position.x, car.position.z, sb.x, sb.z);
-        goal = sprayRoute.length > 1 ? sprayRoute[1] : sb;
+        goal = cachedSprayRoute.length > 1 ? cachedSprayRoute[1] : SPRAY_BAYS[0];
       }
       const ctrl = cityPilot.update({
         dt,
@@ -2066,69 +2104,14 @@ const loop = new EngineLoop({
     particles.update(dt, 1.2, 0.5);
     decals.update(dt);
     audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
-    pipeline.setSsr(Math.max(0.08, weather.wetness * 0.56) * (0.45 + sky.night * 0.55), 32);
+    // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
+    const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
+    pipeline.setSsr(ssrStr, 32);
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
-    pipeline.render(dt, sky.sunDir);
-    profiler.recordFrame(emaMs);
-    debugDiag.recordFrame(dt, emaMs);
 
-    // Refresh A* GPS route & MinimapRadar (including green Pay 'n' Spray blips!)
-    routeTimer -= dt;
-    if (routeTimer <= 0) {
-      routeTimer = 0.35;
-      routePoints = graph.findRoutePoints(active.position.x, active.position.z, objectivePos.x, objectivePos.z);
-    }
-    const blips: RadarBlip[] = traffic.agents.map((a) => ({
-      x: a.x,
-      z: a.z,
-      color: a.isPolice ? (Math.sin(simTime * 16) > 0 ? '#3b82f6' : '#ef4444') : '#94a3b8',
-      radius: a.isPolice ? 3.0 : 2.0,
-    }));
-    for (const sb of SPRAY_BAYS) blips.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 4.0 });
-    if (cityData.places.police) blips.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 4.2 });
-    if (cityData.places.fire) blips.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 4.0 });
-    if (cityData.places.hospital) blips.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 4.2 });
-    for (const ph of payphoneDefs) blips.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 3.4 });
-    for (let i = 0; i < packageDefs.length; i++) {
-      if (!foundPkgSet.has(i) && Math.hypot(packageDefs[i].x - active.position.x, packageDefs[i].z - active.position.z) < 110) {
-        blips.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
-      }
-    }
-    for (const pol of policeUnits) {
-      blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
-    }
-    radar.render({
-      playerX: active.position.x,
-      playerZ: active.position.z,
-      playerYaw: active.yaw,
-      route: routePoints,
-      blips,
-      objective: objectivePos,
-      simTime,
-    });
-
-    if (worldMap.open) {
-      const mapMarkers: WorldMapMarker[] = [];
-      for (const sb of SPRAY_BAYS) mapMarkers.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 5.5 });
-      if (cityData.places.police) mapMarkers.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 6 });
-      if (cityData.places.fire) mapMarkers.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 5.5 });
-      if (cityData.places.hospital) mapMarkers.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 6 });
-      for (const ph of payphoneDefs) mapMarkers.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 4.5 });
-      for (let i = 0; i < packageDefs.length; i++) {
-        if (!foundPkgSet.has(i)) mapMarkers.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
-      }
-      worldMap.render({
-        playerX: active.position.x,
-        playerZ: active.position.z,
-        playerYaw: active.yaw,
-        route: routePoints,
-        markers: mapMarkers,
-        objective: objectivePos,
-      });
-    }
-
-    // Dynamically bind the 18 Skeletal Animated Blender Pedestrians to the closest crowd agents!
+    // Sync Skinned Pedestrians, Car Shadows & Lamp Pools BEFORE pipeline.render() (zero 1-frame lag & zero GC!)
     if (skinnedPedPool.length > 0) {
+      const pedCap = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 6 : pipeline.tier === 'medium' ? 10 : skinnedPedPool.length;
       const nearby: { idx: number; d2: number }[] = [];
       for (let i = 0; i < crowd.pedestrians.length; i++) {
         const p = crowd.pedestrians[i];
@@ -2136,10 +2119,10 @@ const loop = new EngineLoop({
         const dx = p.x - camera.position.x;
         const dz = p.z - camera.position.z;
         const d2 = dx * dx + dz * dz;
-        if (d2 < 48 * 48) nearby.push({ idx: i, d2 });
+        if (d2 < 46 * 46) nearby.push({ idx: i, d2 });
       }
       nearby.sort((a, b) => a.d2 - b.d2);
-      const count = Math.min(skinnedPedPool.length, nearby.length);
+      const count = Math.min(pedCap, nearby.length);
       for (let s = 0; s < skinnedPedPool.length; s++) {
         const slot = skinnedPedPool[s];
         if (s >= count) {
@@ -2176,29 +2159,95 @@ const loop = new EngineLoop({
       }
     }
 
-    // Sync Car Contact Shadows (1 instanced draw for player + police + 96 AI traffic cars!)
-    const shDummy = new THREE.Object3D();
     let si = 0;
     const placeCarShadow = (x: number, y: number, z: number, yaw: number) => {
       const groundY = citySurfaceHeight(x, z);
       const lift = Math.max(0, y - groundY);
       const fadeScale = Math.max(0.1, 1 - lift * 0.14);
-      shDummy.position.set(x, groundY + 0.048, z);
-      shDummy.rotation.set(0, yaw, 0);
-      shDummy.scale.set(fadeScale, 1, fadeScale);
-      shDummy.updateMatrix();
-      carShadowMesh.setMatrixAt(si++, shDummy.matrix);
+      carShadowDummy.position.set(x, groundY + 0.048, z);
+      carShadowDummy.rotation.set(0, yaw, 0);
+      carShadowDummy.scale.set(fadeScale, 1, fadeScale);
+      carShadowDummy.updateMatrix();
+      carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
     };
     placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
     for (const pol of policeUnits) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
     for (const ag of traffic.agents) placeCarShadow(ag.x, 0, ag.z, ag.yaw);
     carShadowMesh.instanceMatrix.needsUpdate = true;
 
-    // Fade warm streetlamp pools smoothly at dusk/night & animate circling city birds
     if (lampPoolMesh) {
       lampPoolMat.opacity = Math.max(0, (sky.night * 0.34 + (1 - Math.abs(sky.hour - 17.6) / 3.0) * 0.12) * (0.75 + weather.wetness * 0.45));
       lampPoolMesh.visible = lampPoolMat.opacity > 0.02;
     }
+
+    pipeline.render(dt, sky.sunDir);
+    profiler.recordFrame(emaMs);
+    debugDiag.recordFrame(dt, emaMs);
+
+    // Refresh A* GPS route & MinimapRadar (throttled to 20 Hz + offscreen cached roads!)
+    routeTimer -= dt;
+    if (routeTimer <= 0) {
+      routeTimer = 0.35;
+      routePoints = graph.findRoutePoints(active.position.x, active.position.z, objectivePos.x, objectivePos.z);
+    }
+    radarTimer -= dt;
+    if (radarTimer <= 0) {
+      radarTimer = 0.05;
+      const blips: RadarBlip[] = [];
+      for (let i = 0; i < traffic.agents.length; i++) {
+        const a = traffic.agents[i];
+        blips.push({
+          x: a.x,
+          z: a.z,
+          color: a.isPolice ? (Math.sin(simTime * 16) > 0 ? '#3b82f6' : '#ef4444') : '#94a3b8',
+          radius: a.isPolice ? 3.0 : 2.0,
+        });
+      }
+      for (const sb of SPRAY_BAYS) blips.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 4.0 });
+      if (cityData.places.police) blips.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 4.2 });
+      if (cityData.places.fire) blips.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 4.0 });
+      if (cityData.places.hospital) blips.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 4.2 });
+      for (const ph of payphoneDefs) blips.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 3.4 });
+      for (let i = 0; i < packageDefs.length; i++) {
+        if (!foundPkgSet.has(i) && Math.hypot(packageDefs[i].x - active.position.x, packageDefs[i].z - active.position.z) < 110) {
+          blips.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
+        }
+      }
+      for (const pol of policeUnits) {
+        blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
+      }
+      radar.render({
+        playerX: active.position.x,
+        playerZ: active.position.z,
+        playerYaw: active.yaw,
+        route: routePoints,
+        blips,
+        objective: objectivePos,
+        simTime,
+      });
+    }
+
+    if (worldMap.open) {
+      const mapMarkers: WorldMapMarker[] = [];
+      for (const sb of SPRAY_BAYS) mapMarkers.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 5.5 });
+      if (cityData.places.police) mapMarkers.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 6 });
+      if (cityData.places.fire) mapMarkers.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 5.5 });
+      if (cityData.places.hospital) mapMarkers.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 6 });
+      for (const ph of payphoneDefs) mapMarkers.push({ x: ph.x, z: ph.z, color: '#38e8ff', radius: 4.5 });
+      for (let i = 0; i < packageDefs.length; i++) {
+        if (!foundPkgSet.has(i)) mapMarkers.push({ x: packageDefs[i].x, z: packageDefs[i].z, color: '#ffd166', radius: 2.8 });
+      }
+      worldMap.render({
+        playerX: active.position.x,
+        playerZ: active.position.z,
+        playerYaw: active.yaw,
+        route: routePoints,
+        markers: mapMarkers,
+        objective: objectivePos,
+      });
+    }
+
+    // Animate circling city birds (lamp pools & shadows already synced before pipeline.render()!)
     for (const b of ambientBirds) {
       const ang = simTime * b.speed + b.phase;
       const bx = b.cx + Math.cos(ang) * b.radius;

@@ -91,6 +91,9 @@ export class AutopilotDriver {
     this.stuckCount = 0;
   }
 
+  private readonly rawRays = new Float32Array(RAY_ANGLES.length);
+  private readonly paddedRays = new Float32Array(RAY_ANGLES.length);
+
   private sampleRay(
     ox: number,
     oz: number,
@@ -118,15 +121,19 @@ export class AutopilotDriver {
   update(inp: AutopilotStepInput): VehicleInput {
     const dt = Math.min(Math.max(inp.dt, 0.001), 0.05);
 
-    // 1. Sample 11-ray forward clearance fan and smooth neighbor clearance (car width padding!)
-    const raw = RAY_ANGLES.map((rel) =>
-      this.sampleRay(inp.x, inp.z, inp.yaw + rel, inp.collision, inp.obstacles),
-    );
-    const padded = raw.map((d, i) => {
+    // 1. Sample 11-ray forward clearance fan and smooth neighbor clearance (zero-GC Float32Array!)
+    const raw = this.rawRays;
+    const padded = this.paddedRays;
+    const nRays = RAY_ANGLES.length;
+    for (let i = 0; i < nRays; i++) {
+      raw[i] = this.sampleRay(inp.x, inp.z, inp.yaw + RAY_ANGLES[i], inp.collision, inp.obstacles);
+    }
+    for (let i = 0; i < nRays; i++) {
+      const d = raw[i];
       const l = i > 0 ? raw[i - 1] : d;
-      const r = i < raw.length - 1 ? raw[i + 1] : d;
-      return Math.min(d, l * 1.12, r * 1.12);
-    });
+      const r = i < nRays - 1 ? raw[i + 1] : d;
+      padded[i] = Math.min(d, l * 1.12, r * 1.12);
+    }
 
     const mid = 5;
     const centerFront = Math.min(raw[mid], raw[mid - 1] * 1.1, raw[mid + 1] * 1.1);

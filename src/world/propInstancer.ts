@@ -16,10 +16,11 @@ const FOLIAGE_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
 ]);
 
+// Exclude 3,066 streetlamps (-294k shadow tris!) & tiny street furniture from directional shadow pass!
 const SHADOW_PROP_KINDS = new Set([
-  'tree_tall', 'tree_round', 'palm', 'streetlamp', 'bus_shelter',
-  'dumpster', 'food_cart_coffee', 'food_cart_hotdog', 'fruit_stand',
-  'vending_machine', 'atm', 'bench', 'hedge', 'traffic_light',
+  'tree_tall', 'tree_round', 'palm', 'bus_shelter',
+  'food_cart_coffee', 'food_cart_hotdog', 'fruit_stand',
+  'vending_machine', 'atm', 'traffic_light',
 ]);
 
 function mergePropRootToVertexColoredGeo(root: THREE.Object3D): THREE.BufferGeometry | null {
@@ -489,6 +490,12 @@ export class PropInstancer {
     }
 
     if (loadedKinds > 0) {
+      // Properly dispose fallback meshes/geometries when GLB props take over!
+      this.fallbackGroup.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh && m.geometry) m.geometry.dispose();
+      });
+      this.fallbackGroup.clear();
       this.fallbackGroup.visible = false;
       this.glbKindsLoaded = loadedKinds;
     }

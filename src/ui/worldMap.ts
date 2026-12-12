@@ -149,13 +149,18 @@ export class WorldMapOverlay {
     return this._open;
   }
 
-  render(inp: WorldMapRenderInput): void {
-    if (!this._open) return;
-    const ctx = this.ctx;
+  private staticCanvas: HTMLCanvasElement | null = null;
+
+  private ensureStaticLayer(): void {
+    if (this.staticCanvas || typeof document === 'undefined') return;
     const S = this.size;
+    const off = document.createElement('canvas');
+    off.width = S;
+    off.height = S;
+    const ctx = off.getContext('2d');
+    if (!ctx) return;
     const toPx = (x: number, z: number) => worldToMapPixel(x, z, this.bounds, S);
 
-    ctx.clearRect(0, 0, S, S);
     ctx.fillStyle = '#090f1c';
     ctx.fillRect(0, 0, S, S);
 
@@ -199,7 +204,7 @@ export class WorldMapOverlay {
       ctx.fill();
     }
 
-    // 3. Full 545-Road Street Lattice
+    // 3. Full Road Street Lattice
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.42)';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -212,7 +217,7 @@ export class WorldMapOverlay {
     }
     ctx.stroke();
 
-    // 3b. District Labels (drawn over roads with crisp dark halo)
+    // 3b. District Labels
     ctx.font = 'bold 12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -222,6 +227,22 @@ export class WorldMapOverlay {
       ctx.strokeText(lbl.name, lbl.px, lbl.py);
       ctx.fillStyle = 'rgba(226, 238, 255, 0.78)';
       ctx.fillText(lbl.name, lbl.px, lbl.py);
+    }
+    this.staticCanvas = off;
+  }
+
+  render(inp: WorldMapRenderInput): void {
+    if (!this._open) return;
+    this.ensureStaticLayer();
+    const ctx = this.ctx;
+    const S = this.size;
+    const toPx = (x: number, z: number) => worldToMapPixel(x, z, this.bounds, S);
+
+    if (this.staticCanvas) {
+      ctx.drawImage(this.staticCanvas, 0, 0);
+    } else {
+      ctx.fillStyle = '#090f1c';
+      ctx.fillRect(0, 0, S, S);
     }
 
     // 4. Active A* GPS Route

@@ -6,9 +6,16 @@ export default defineConfig({
   base: './',
   server: { port: 5181, host: true },
   build: {
+    target: 'es2022',
     outDir: '../dist-demo',
     emptyOutDir: true,
     rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/three')) return 'three-vendor';
+          return undefined;
+        },
+      },
       input: {
         hub: resolve(__dirname, 'examples/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),

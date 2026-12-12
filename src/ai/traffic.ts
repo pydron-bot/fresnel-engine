@@ -508,12 +508,14 @@ if (pkE == 2) {
         }
       }
 
-      // 3. Keep headway behind other AI vehicles along current heading
+      // 3. Keep headway behind other AI vehicles along current heading (spatial fast-reject before dot product!)
       for (let j = 0; j < this.agents.length; j++) {
         if (i === j) continue;
         const b = this.agents[j];
         const dx = b.x - a.x;
+        if (dx > 10.5 || dx < -10.5) continue;
         const dz = b.z - a.z;
+        if (dz > 10.5 || dz < -10.5) continue;
         const fwd = dx * hdx + dz * hdz;
         if (fwd > 0 && fwd < 10.0) {
           const lat = Math.abs(-dx * hdz + dz * hdx);
@@ -617,12 +619,10 @@ if (pkE == 2) {
           this.dummy.updateMatrix();
           batch.mesh.setMatrixAt(k, this.dummy.matrix);
           batch.brakingAttr.setX(k, a.braking ? 1 : 0);
-          batch.sirenAttr.setX(k, a.isPolice ? 1 : 0);
           batch.steerAttr.setX(k, a.steerAngle);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.brakingAttr.needsUpdate = true;
-        batch.sirenAttr.needsUpdate = true;
         batch.steerAttr.needsUpdate = true;
       }
       return;

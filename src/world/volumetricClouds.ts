@@ -214,7 +214,9 @@ export class VolumetricCloudLayer {
 
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(38, 32, 20), this.material);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -999;
+    // Render AFTER opaque city/terrain geometry so hardware Early-Z skips occluded cloud FBM pixels,
+    // while still drawing BEFORE foreground transparent water/particles (renderOrder >= 0)!
+    this.mesh.renderOrder = -10;
     this.mesh.name = 'fresnel-volumetric-clouds';
     scene.add(this.mesh);
   }

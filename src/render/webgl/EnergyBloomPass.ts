@@ -144,7 +144,7 @@ export class EnergyBloomPass extends Pass {
   threshold: number;
   knee: number;
   maxLuma: number;
-  readonly mipCount: number;
+  mipCount: number;
 
   private mips: THREE.WebGLRenderTarget[] = [];
   private readonly downMat: THREE.ShaderMaterial;
@@ -233,11 +233,19 @@ export class EnergyBloomPass extends Pass {
     }
   }
 
-  render(
-    renderer: THREE.WebGLRenderer,
-    writeBuffer: THREE.WebGLRenderTarget,
-    readBuffer: THREE.WebGLRenderTarget,
-  ): void {
+  setMipCount(count: number): void {
+    const clamped = Math.max(2, Math.min(8, Math.round(count)));
+    if (clamped === this.mipCount) return;
+    this.mipCount = clamped;
+    const w = this.width;
+    const h = this.height;
+    this.width = 0;
+    this.height = 0;
+    if (w > 0 && h > 0) this.setSize(w, h);
+  }
+
+  /** Run Karis downsample + tent upsample and return bloom mip 0 texture (for fused final composite). */
+  renderBloomOnly(renderer: THREE.WebGLRenderer, readBuffer: THREE.WebGLRenderTarget): THREE.Texture {
     if (readBuffer.width !== this.width || readBuffer.height !== this.height) {
       this.setSize(readBuffer.width, readBuffer.height);
     }
@@ -247,7 +255,7 @@ export class EnergyBloomPass extends Pass {
     renderer.autoClear = false;
     renderer.toneMapping = THREE.NoToneMapping;
 
-    // 1. Progressive 13-tap Karis downsample chain
+    // 1. Progressive 13-tap Karis downsample chain (opaque fullscreen quads: no clear needed!)
     this.quad.material = this.downMat;
     this.downMat.uniforms.uThreshold.value = this.threshold;
     this.downMat.uniforms.uKnee.value = this.knee;
@@ -262,7 +270,6 @@ export class EnergyBloomPass extends Pass {
       this.downMat.uniforms.uTexelSize.value.set(1 / srcW, 1 / srcH);
       this.downMat.uniforms.uFirstPass.value = i === 0 ? 1.0 : 0.0;
       renderer.setRenderTarget(dst);
-      renderer.clear(true, false, false);
       this.quad.render(renderer);
       srcTex = dst.texture;
       srcW = dst.width;
@@ -281,13 +288,28 @@ export class EnergyBloomPass extends Pass {
       this.quad.render(renderer);
     }
 
+    renderer.toneMapping = oldTone;
+    renderer.autoClear = oldAutoClear;
+    return this.mips[0].texture;
+  }
+
+  render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    readBuffer: THREE.WebGLRenderTarget,
+  ): void {
+    const bloomTex = this.renderBloomOnly(renderer, readBuffer);
+    const oldAutoClear = renderer.autoClear;
+    const oldTone = renderer.toneMapping;
+    renderer.autoClear = false;
+    renderer.toneMapping = THREE.NoToneMapping;
+
     // 3. Composite scene + bloom into output target (or screen when renderToScreen is true)
     this.quad.material = this.compMat;
     this.compMat.uniforms.tScene.value = readBuffer.texture;
-    this.compMat.uniforms.tBloom.value = this.mips[0].texture;
+    this.compMat.uniforms.tBloom.value = bloomTex;
     this.compMat.uniforms.uStrength.value = this.strength;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-    renderer.clear(true, false, false);
     this.quad.render(renderer);
 
     renderer.toneMapping = oldTone;

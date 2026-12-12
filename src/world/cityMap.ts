@@ -263,6 +263,7 @@ export class MapCityBuilder {
   private readonly steamGeo: THREE.BufferGeometry | null = null;
   private readonly steamPos: Float32Array | null = null;
   private readonly steamMat: THREE.PointsMaterial;
+  private lastSignalBucket = -1;
 
   constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld) {
     this.graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
@@ -447,30 +448,36 @@ export class MapCityBuilder {
       const mz = (a.z + b.z) * 0.5;
       const ang = Math.atan2(e.dx, e.dz);
 
-      const rg = new THREE.BoxGeometry(e.roadWidth, 0.04, e.length);
+      // Flat 2-tri PlaneGeometry quads instead of 12-tri BoxGeometry (-44k triangles across city!)
+      const rg = new THREE.PlaneGeometry(e.roadWidth, e.length);
+      rg.rotateX(-Math.PI / 2);
       rg.rotateY(ang);
-      rg.translate(mx, 0.02, mz);
+      rg.translate(mx, 0.04, mz);
       roadGeos.push(prepWorldUv(rg, 11.0, 0xffffff));
 
       // Realistic dashed yellow centerlines & edge lane dividers (world-UV weathered road paint!)
       const dashLen = Math.max(2, e.length - e.roadWidth - 3.0);
-      const yg = new THREE.BoxGeometry(0.20, 0.018, dashLen);
+      const yg = new THREE.PlaneGeometry(0.22, dashLen);
+      yg.rotateX(-Math.PI / 2);
       yg.rotateY(ang);
-      yg.translate(mx, 0.046, mz);
+      yg.translate(mx, 0.054, mz);
       yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
     for (const n of this.graph.nodes) {
-      const pad = new THREE.BoxGeometry(16.4, 0.042, 16.4);
-      pad.translate(n.x, 0.021, n.z);
+      const pad = new THREE.PlaneGeometry(16.4, 16.4);
+      pad.rotateX(-Math.PI / 2);
+      pad.translate(n.x, 0.042, n.z);
       roadGeos.push(prepWorldUv(pad, 11.0, 0xffffff));
       if (n.hasSignal) {
         for (const s of [-1, 1]) {
           for (let bar = -4.5; bar <= 4.5; bar += 2.2) {
-            const g1 = new THREE.BoxGeometry(2.0, 0.018, 0.58);
-            g1.translate(n.x + s * 9.5, 0.048, n.z + bar);
+            const g1 = new THREE.PlaneGeometry(2.0, 0.58);
+            g1.rotateX(-Math.PI / 2);
+            g1.translate(n.x + s * 9.5, 0.056, n.z + bar);
             whiteGeos.push(prepWorldUv(g1, 2.4, 0xc4ccd8));
-            const g2 = new THREE.BoxGeometry(0.58, 0.018, 2.0);
-            g2.translate(n.x + bar, 0.048, n.z + s * 9.5);
+            const g2 = new THREE.PlaneGeometry(0.58, 2.0);
+            g2.rotateX(-Math.PI / 2);
+            g2.translate(n.x + bar, 0.056, n.z + s * 9.5);
             whiteGeos.push(prepWorldUv(g2, 2.4, 0xc4ccd8));
           }
         }
@@ -500,14 +507,13 @@ export class MapCityBuilder {
           `#include <roughnessmap_fragment>
           float pNoise = sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.16) + 0.45 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.25);
           float puddle = smoothstep(0.42, 0.80, pNoise * 0.5 + 0.5) * uWetness;
-          vec2 rSlope = feRainRippleSlope(vRoadW.xz, uTime, uWetness);
           roughnessFactor = mix(roughnessFactor, 0.055, puddle);
           diffuseColor.rgb *= mix(1.0, 0.56, uWetness * 0.45 + puddle * 0.55);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          float pN2 = smoothstep(0.44, 0.82, (sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.16) + 0.45 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.25)) * 0.5 + 0.5) * uWetness;
+          float pN2 = smoothstep(0.44, 0.82, pNoise * 0.5 + 0.5) * uWetness;
           vec3 vDirR = normalize(cameraPosition - vRoadW);
           float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.4);
           vec3 neonReflect = mix(vec3(0.08, 0.28, 0.45), vec3(0.38, 0.10, 0.36), 0.5 + 0.5 * sin(vRoadW.x * 0.07 + vRoadW.z * 0.06));
@@ -1036,9 +1042,9 @@ export class MapCityBuilder {
       (this.sprayGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
 
-    // Animate Night Road Steam Vents
+    // Animate Night Road Steam Vents (skip CPU loop + VBO upload in bright daylight!)
     this.steamMat.opacity = 0.04 + night * 0.24;
-    if (this.steamPos && this.steamGeo) {
+    if (this.steamPos && this.steamGeo && night > 0.08) {
       let ptr = 0;
       for (let i = 0; i < this.steamVents.length; i++) {
         const v = this.steamVents[i];
@@ -1057,10 +1063,15 @@ export class MapCityBuilder {
     for (let i = 0; i < this.searchlights.length; i++) {
       const b = this.searchlights[i];
       b.visible = night > 0.15;
-      b.rotation.set(Math.sin(simTime * (0.36 + i * 0.09) + i * 2) * 0.48, simTime * 0.26 + i, Math.cos(simTime * (0.31 + i * 0.08) + i) * 0.42);
+      if (b.visible) {
+        b.rotation.set(Math.sin(simTime * (0.36 + i * 0.09) + i * 2) * 0.48, simTime * 0.26 + i, Math.cos(simTime * (0.31 + i * 0.08) + i) * 0.42);
+      }
     }
 
-    if (this.signalMesh) {
+    // Dirty-throttle traffic signal color uploads to ~4 Hz instead of 60 Hz!
+    const sigBucket = Math.floor(simTime * 4);
+    if (this.signalMesh && sigBucket !== this.lastSignalBucket) {
+      this.lastSignalBucket = sigBucket;
       for (let i = 0; i < this.signalHeads.length; i++) {
         const s = this.signalHeads[i];
         const st = this.graph.getSignalState(s.nodeId, s.dx, s.dz, simTime);

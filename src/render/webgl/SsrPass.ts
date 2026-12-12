@@ -25,11 +25,14 @@ uniform float uStrength;
 uniform float uMaxDist;
 varying vec2 vUv;
 
-vec3 viewPosAt(vec2 uv) {
-  float d = texture2D(tDepth, uv).r;
+vec3 viewPosFromDepth(vec2 uv, float d) {
   vec4 ndc = vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
   vec4 vp = uInvProj * ndc;
   return vp.xyz / max(vp.w, 1e-5);
+}
+
+vec3 viewPosAt(vec2 uv) {
+  return viewPosFromDepth(uv, texture2D(tDepth, uv).r);
 }
 
 void main() {
@@ -44,7 +47,7 @@ void main() {
     return;
   }
 
-  vec3 P = viewPosAt(vUv);
+  vec3 P = viewPosFromDepth(vUv, rawD);
   float dist = -P.z;
   if (dist > 80.0) {
     gl_FragColor = vec4(0.0);
@@ -95,7 +98,7 @@ void main() {
       prevP = sp;
       continue;
     }
-    vec3 surfP = viewPosAt(suv);
+    vec3 surfP = viewPosFromDepth(suv, sdRaw);
     float diff = sp.z - surfP.z;
     float thickness = 0.42 + 0.045 * abs(sp.z);
     if (diff < 0.0 && diff > -thickness) {
@@ -188,26 +191,30 @@ export class SsrPass extends Pass {
     (this.marchMat.uniforms.uTexel.value as THREE.Vector2).set(1 / hw, 1 / hh);
   }
 
+  /** Run half-res SSR raymarch only and return its reflection texture (for fused final composite). */
+  renderSsrOnly(renderer: THREE.WebGLRenderer, sceneTexture: THREE.Texture): THREE.Texture | null {
+    if (!this.depthTexture || this.strength <= 0.005) return null;
+    this.invProj.copy(this.camera.projectionMatrix).invert();
+    this.upView.set(0, 1, 0).transformDirection(this.camera.matrixWorldInverse).normalize();
+
+    this.marchMat.uniforms.tDiffuse.value = sceneTexture;
+    this.marchMat.uniforms.tDepth.value = this.depthTexture;
+    this.marchMat.uniforms.uProj.value = this.camera.projectionMatrix;
+    this.marchMat.uniforms.uStrength.value = this.strength;
+    this.marchMat.uniforms.uMaxDist.value = this.maxDistance;
+
+    this.fsQuad.material = this.marchMat;
+    renderer.setRenderTarget(this.ssrRt);
+    this.fsQuad.render(renderer);
+    return this.ssrRt.texture;
+  }
+
   override render(
     renderer: THREE.WebGLRenderer,
     writeBuffer: THREE.WebGLRenderTarget,
     readBuffer: THREE.WebGLRenderTarget,
   ): void {
-    this.invProj.copy(this.camera.projectionMatrix).invert();
-    this.upView.set(0, 1, 0).transformDirection(this.camera.matrixWorldInverse).normalize();
-
-    this.marchMat.uniforms.tDiffuse.value = readBuffer.texture;
-    this.marchMat.uniforms.tDepth.value = this.depthTexture;
-    this.marchMat.uniforms.uProj.value = this.camera.projectionMatrix;
-    this.marchMat.uniforms.uStrength.value = this.depthTexture ? this.strength : 0;
-    this.marchMat.uniforms.uMaxDist.value = this.maxDistance;
-
-    // 1. Half-res SSR raymarch
-    this.fsQuad.material = this.marchMat;
-    renderer.setRenderTarget(this.ssrRt);
-    this.fsQuad.render(renderer);
-
-    // 2. Bilinear composite onto HDR color
+    this.renderSsrOnly(renderer, readBuffer.texture);
     this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
     this.compMat.uniforms.tSsr.value = this.ssrRt.texture;
     this.fsQuad.material = this.compMat;

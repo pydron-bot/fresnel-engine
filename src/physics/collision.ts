@@ -122,20 +122,24 @@ export interface RaycastHit {
   hitTag: string;
 }
 
+type InternalCollider = Collider & { _qStamp?: number };
+
 export class CollisionWorld {
   private readonly cellSize: number;
   private readonly invCell: number;
-  private readonly colliders = new Map<string, Collider>();
-  private readonly cells = new Map<string, Set<Collider>>();
-  private readonly colliderCells = new Map<string, string[]>();
+  private readonly colliders = new Map<string, InternalCollider>();
+  private readonly cells = new Map<number, InternalCollider[]>();
+  private readonly colliderCells = new Map<string, number[]>();
+  private queryStamp = 0;
+  private readonly scratchCandidates: InternalCollider[] = [];
 
   constructor(cellSize = 16) {
     this.cellSize = Math.max(2, cellSize);
     this.invCell = 1 / this.cellSize;
   }
 
-  private cellKey(cx: number, cz: number): string {
-    return `${cx},${cz}`;
+  private cellKey(cx: number, cz: number): number {
+    return (((cx + 32768) & 0xffff) << 16) | ((cz + 32768) & 0xffff);
   }
 
   private indexBounds(c: Collider): [number, number, number, number] {
@@ -165,20 +169,20 @@ export class CollisionWorld {
     ];
   }
 
-  private insert(c: Collider): void {
+  private insert(c: InternalCollider): void {
     if (this.colliders.has(c.id)) this.remove(c.id);
     this.colliders.set(c.id, c);
     const [x0, z0, x1, z1] = this.indexBounds(c);
-    const keys: string[] = [];
+    const keys: number[] = [];
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
         const k = this.cellKey(cx, cz);
         let bucket = this.cells.get(k);
         if (!bucket) {
-          bucket = new Set();
+          bucket = [];
           this.cells.set(k, bucket);
         }
-        bucket.add(c);
+        bucket.push(c);
         keys.push(k);
       }
     }
@@ -242,11 +246,17 @@ export class CollisionWorld {
     if (!c) return false;
     const keys = this.colliderCells.get(id);
     if (keys) {
-      for (const k of keys) {
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
         const bucket = this.cells.get(k);
         if (bucket) {
-          bucket.delete(c);
-          if (bucket.size === 0) this.cells.delete(k);
+          const idx = bucket.indexOf(c);
+          if (idx >= 0) {
+            const last = bucket.length - 1;
+            if (idx !== last) bucket[idx] = bucket[last];
+            bucket.pop();
+          }
+          if (bucket.length === 0) this.cells.delete(k);
         }
       }
       this.colliderCells.delete(id);
@@ -265,23 +275,28 @@ export class CollisionWorld {
     return this.colliders.size;
   }
 
-  private collectRange(minX: number, minZ: number, maxX: number, maxZ: number, tagFilter?: Set<string>): Collider[] {
+  private collectRange(minX: number, minZ: number, maxX: number, maxZ: number, tagFilter?: Set<string>): InternalCollider[] {
     const x0 = Math.floor(minX * this.invCell);
     const z0 = Math.floor(minZ * this.invCell);
     const x1 = Math.floor(maxX * this.invCell);
     const z1 = Math.floor(maxZ * this.invCell);
-    const seen = new Set<Collider>();
+    const stamp = ++this.queryStamp;
+    const out = this.scratchCandidates;
+    out.length = 0;
     for (let cx = x0; cx <= x1; cx++) {
       for (let cz = z0; cz <= z1; cz++) {
         const bucket = this.cells.get(this.cellKey(cx, cz));
         if (!bucket) continue;
-        for (const c of bucket) {
+        for (let i = 0; i < bucket.length; i++) {
+          const c = bucket[i];
+          if (c._qStamp === stamp) continue;
+          c._qStamp = stamp;
           if (tagFilter && !tagFilter.has(c.tag)) continue;
-          seen.add(c);
+          out.push(c);
         }
       }
     }
-    return [...seen];
+    return out;
   }
 
   queryRadius(x: number, z: number, radius: number, tags?: readonly string[]): Collider[] {

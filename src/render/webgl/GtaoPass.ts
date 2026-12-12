@@ -189,10 +189,12 @@ export class GtaoPass extends Pass {
     const hw = Math.max(1, width >> 1);
     const hh = Math.max(1, height >> 1);
     const rtOpts: THREE.RenderTargetOptions = {
+      format: THREE.RGFormat,
       type: THREE.HalfFloatType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       depthBuffer: false,
+      stencilBuffer: false,
     };
     this.aoRt = new THREE.WebGLRenderTarget(hw, hh, rtOpts);
     this.blurRt = new THREE.WebGLRenderTarget(hw, hh, rtOpts);
@@ -248,6 +250,36 @@ export class GtaoPass extends Pass {
     this.aoRt.setSize(hw, hh);
     this.blurRt.setSize(hw, hh);
     (this.aoMat.uniforms.uTexel.value as THREE.Vector2).set(1 / hw, 1 / hh);
+  }
+
+  /** Compute half-res blurred AO + contact shadow texture without a full-res composite pass. */
+  renderAoOnly(renderer: THREE.WebGLRenderer): THREE.Texture | null {
+    if (!this.depthTexture || this.intensity <= 0.001) return null;
+
+    this.invProj.copy(this.camera.projectionMatrix).invert();
+    this.aoMat.uniforms.tDepth.value = this.depthTexture;
+    this.aoMat.uniforms.uProj.value = this.camera.projectionMatrix;
+    this.aoMat.uniforms.uRadius.value = this.radius;
+    this.aoMat.uniforms.uIntensity.value = this.intensity;
+    this.aoMat.uniforms.uContactStrength.value = this.contactShadows;
+
+    this.fsQuad.material = this.aoMat;
+    renderer.setRenderTarget(this.aoRt);
+    this.fsQuad.render(renderer);
+
+    this.blurMat.uniforms.tAo.value = this.aoRt.texture;
+    (this.blurMat.uniforms.uDir.value as THREE.Vector2).set(1.25 / this.aoRt.width, 0);
+    this.fsQuad.material = this.blurMat;
+    renderer.setRenderTarget(this.blurRt);
+    this.fsQuad.render(renderer);
+
+    this.blurMat.uniforms.tAo.value = this.blurRt.texture;
+    (this.blurMat.uniforms.uDir.value as THREE.Vector2).set(0, 1.25 / this.aoRt.height);
+    this.fsQuad.material = this.blurMat;
+    renderer.setRenderTarget(this.aoRt);
+    this.fsQuad.render(renderer);
+
+    return this.aoRt.texture;
   }
 
   override render(
