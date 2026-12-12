@@ -28,6 +28,7 @@ export class InputManager {
   private lookY = 0;
   private zoomDelta = 0;
   private dragging = false;
+  private dragPointerId: number | null = null;
   private lastX = 0;
   private lastY = 0;
   private readonly cleanups: (() => void)[] = [];
@@ -42,15 +43,16 @@ export class InputManager {
       if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
     };
     const onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); };
-    const onBlur = () => { this.keys.clear(); this.dragging = false; };
+    const onBlur = () => { this.keys.clear(); this.dragging = false; this.dragPointerId = null; };
     const onPointerDown = (e: PointerEvent) => {
-      if (e.button !== 0) return;
+      if (e.button !== 0 || this.dragging) return;
       this.dragging = true;
+      this.dragPointerId = e.pointerId;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
     };
     const onPointerMove = (e: PointerEvent) => {
-      if (!this.dragging) return;
+      if (!this.dragging || e.pointerId !== this.dragPointerId) return;
       const dx = e.clientX - this.lastX;
       const dy = e.clientY - this.lastY;
       this.lastX = e.clientX;
@@ -58,7 +60,12 @@ export class InputManager {
       this.lookX -= dx * 0.0055;
       this.lookY -= dy * 0.0045;
     };
-    const onPointerUp = () => { this.dragging = false; };
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === this.dragPointerId) {
+        this.dragging = false;
+        this.dragPointerId = null;
+      }
+    };
     const onWheel = (e: WheelEvent) => {
       this.zoomDelta += Math.sign(e.deltaY) * 0.85;
     };

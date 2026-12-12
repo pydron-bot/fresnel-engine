@@ -30,6 +30,7 @@ import {
   SaveStore,
   SkyAtmosphere,
   steerPursuit,
+  TouchControls,
   TrafficSystem,
   VehicleActor,
   WeatherSystem,
@@ -169,11 +170,17 @@ camRig.yaw = Math.PI - 0.14;
 camRig.pitch = 0.24;
 camRig.distance = 10.2;
 
-// MinimapRadar mounted in bottom-right corner
-const radar = new MinimapRadar(graph, { size: 172, worldRadius: 118, headingUp: true });
+// MinimapRadar mounted cleanly (compact on narrow mobile viewports so touch pad stays free)
+const isCompact = window.innerWidth <= 760;
+const radar = new MinimapRadar(graph, { size: isCompact ? 116 : 172, worldRadius: 118, headingUp: true });
 document.getElementById('radar-wrap')!.appendChild(radar.canvas);
 
-// HUD elements & EventBus listeners
+// Collapsible Menu, Virtual TouchControls & Autonomous GPS Demo Mode
+const hudEl = document.getElementById('hud')!;
+const menuBtn = document.getElementById('menu-btn')!;
+const autoBtn = document.getElementById('auto-btn')!;
+const padBtn = document.getElementById('pad-btn')!;
+const miniFpsEl = document.getElementById('mini-fps')!;
 const statsEl = document.getElementById('stats')!;
 const credEl = document.getElementById('cred')!;
 const heatEl = document.getElementById('heat')!;
@@ -182,6 +189,48 @@ const spdValEl = document.getElementById('spd-val')!;
 const nitroFillEl = document.getElementById('nitro-fill')!;
 const toastEl = document.getElementById('toast')!;
 const ctrlEl = document.getElementById('controls')!;
+
+let menuOpen = !isCompact;
+function setMenuOpen(open: boolean): void {
+  menuOpen = open;
+  hudEl.classList.toggle('hidden', !open);
+  menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
+  menuBtn.classList.toggle('on', open);
+}
+menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+setMenuOpen(menuOpen);
+
+const touchPad = new TouchControls([
+  { id: 'boost', label: 'NITRO', hold: true, accent: true },
+  { id: 'jump', label: 'DRIFT\nJUMP', hold: true },
+  { id: 'mode', label: 'CAR /\nFOOT', onPress: () => { lastSnap.interactPressed = true; } },
+  { id: 'ragdoll', label: 'RAG\n(F)', onPress: () => { lastSnap.ragdollPressed = true; } },
+]);
+const syncPadBtn = () => {
+  padBtn.classList.toggle('on', touchPad.visible);
+  padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
+};
+padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
+syncPadBtn();
+
+let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
+let autoClock = 0;
+function setAutoDemo(on: boolean): void {
+  autoDemo = on;
+  autoBtn.classList.toggle('auto-on', on);
+  autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Demo';
+  if (on) {
+    if (onFoot) toggleOnFoot();
+    setMenuOpen(false);
+    touchPad.setVisible(false);
+    syncPadBtn();
+    showToast('Autonomous GPS Showcase active — press WASD or Stop Auto to drive!');
+  }
+}
+autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'h') setMenuOpen(!menuOpen);
+});
 
 let toastTimer = 0;
 function showToast(msg: string): void {
@@ -285,11 +334,39 @@ let lastSnap = input.poll();
 let routePoints: { x: number; z: number }[] = [];
 let routeTimer = 0;
 let hudTimer = 0;
+if (autoDemo) setAutoDemo(true);
 
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
     simTime += dt;
     hitCooldown = Math.max(0, hitCooldown - dt);
+
+    // Non-interactive Autonomous GPS Showcase: follows A* route + lidar wall avoidance!
+    if (autoDemo) {
+      autoClock += dt;
+      if (onFoot) toggleOnFoot();
+      const target = routePoints.length > 1 ? routePoints[1] : objectivePos;
+      const dx = target.x - car.position.x;
+      const dz = target.z - car.position.z;
+      const desiredYaw = Math.atan2(dx, dz);
+      let diff = desiredYaw - car.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      // Forward obstacle whisker via CollisionWorld.raycast
+      const fwdRay = collision.raycast(car.position.x, car.position.z, Math.sin(car.yaw), Math.cos(car.yaw), 11);
+      const leftRay = collision.raycast(car.position.x, car.position.z, Math.sin(car.yaw + 0.55), Math.cos(car.yaw + 0.55), 11);
+      const rightRay = collision.raycast(car.position.x, car.position.z, Math.sin(car.yaw - 0.55), Math.cos(car.yaw - 0.55), 11);
+      let steerBias = 0;
+      if (fwdRay && fwdRay.dist < 8.5) {
+        steerBias = (leftRay?.dist ?? 11) > (rightRay?.dist ?? 11) ? -0.9 : 0.9;
+      }
+      lastSnap.moveX = THREE.MathUtils.clamp(-diff * 1.9 + steerBias, -1, 1);
+      lastSnap.moveY = Math.abs(diff) > 1.0 ? 0.5 : 0.88;
+      lastSnap.boost = Math.abs(diff) < 0.16 && !fwdRay && nitro > 0.35;
+      lastSnap.handbrake = false;
+      camRig.yaw += Math.sin(autoClock * 0.35) * dt * 0.22;
+    }
 
     if (lastSnap.interactPressed) {
       lastSnap.interactPressed = false;
@@ -433,14 +510,19 @@ const loop = new EngineLoop({
   },
   onRender(dt, _alpha, emaMs) {
     const polled = input.poll();
-    lastSnap.moveX = polled.moveX;
-    lastSnap.moveY = polled.moveY;
+    const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
+    if (autoDemo && userMoved) setAutoDemo(false);
+
+    if (!autoDemo) {
+      lastSnap.moveX = THREE.MathUtils.clamp(polled.moveX + touchPad.state.moveX, -1, 1);
+      lastSnap.moveY = THREE.MathUtils.clamp(polled.moveY + touchPad.state.moveY, -1, 1);
+      lastSnap.jump = polled.jump || !!touchPad.state.holds.jump;
+      lastSnap.boost = polled.boost || !!touchPad.state.holds.boost;
+      lastSnap.handbrake = polled.handbrake || !!touchPad.state.holds.jump;
+    }
     lastSnap.lookX += polled.lookX;
     lastSnap.lookY += polled.lookY;
     lastSnap.zoomDelta += polled.zoomDelta;
-    lastSnap.jump = polled.jump;
-    lastSnap.boost = polled.boost;
-    lastSnap.handbrake = polled.handbrake;
     if (polled.interactPressed) lastSnap.interactPressed = true;
     if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
 
@@ -494,7 +576,9 @@ const loop = new EngineLoop({
     if (hudTimer > 0.14) {
       hudTimer = 0;
       const st = pipeline.stats;
-      statsEl.textContent = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${traffic.agents.length} cars · ${crowd.pedestrians.length} peds`;
+      const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
+      miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
+      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${traffic.agents.length} cars · ${crowd.pedestrians.length} peds`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
       nitroFillEl.style.width = `${Math.round(nitro * 100)}%`;
     }
@@ -504,7 +588,9 @@ loop.start();
 
 Object.assign(window, {
   curbsideDemo: {
-    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar,
+    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad,
+    setMenuOpen,
+    setAutoDemo,
     setTime: (h: number) => {
       sky.hour = h;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';

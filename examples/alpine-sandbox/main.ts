@@ -25,6 +25,7 @@ import {
   RenderPipeline,
   SkyAtmosphere,
   TerrainSystem,
+  TouchControls,
   VehicleActor,
   WaterSurface,
   WeatherSystem,
@@ -439,11 +440,55 @@ world.addSystem({
   },
 });
 
-// ---- HUD & Mobile Touch Wiring
+// ---- HUD, Collapsible Menu, Virtual TouchControls & Non-Interactive Auto Demo
+const hudEl = document.getElementById('hud')!;
+const menuBtn = document.getElementById('menu-btn')!;
+const autoBtn = document.getElementById('auto-btn')!;
+const padBtn = document.getElementById('pad-btn')!;
+const miniFpsEl = document.getElementById('mini-fps')!;
 const statsEl = document.getElementById('stats')!;
 const rallyEl = document.getElementById('rally')!;
 const modeRow = document.getElementById('mode-row')!;
 const ctrlEl = document.getElementById('controls')!;
+
+let menuOpen = window.innerWidth >= 760;
+function setMenuOpen(open: boolean): void {
+  menuOpen = open;
+  hudEl.classList.toggle('hidden', !open);
+  menuBtn.textContent = open ? '✕ Hide Menu' : '☰ Menu';
+  menuBtn.classList.toggle('on', open);
+}
+menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+setMenuOpen(menuOpen);
+
+const touchPad = new TouchControls([
+  { id: 'boost', label: 'BOOST', hold: true, accent: true },
+  { id: 'jump', label: 'DRIFT\nJUMP', hold: true },
+  { id: 'mode', label: 'MODE\n(E)', onPress: () => { lastSnap.interactPressed = true; } },
+  { id: 'ragdoll', label: 'RAG\n(F)', onPress: () => { lastSnap.ragdollPressed = true; } },
+]);
+const syncPadBtn = () => {
+  padBtn.classList.toggle('on', touchPad.visible);
+  padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
+};
+padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
+syncPadBtn();
+
+let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
+let autoPhaseT = 0;
+function setAutoDemo(on: boolean): void {
+  autoDemo = on;
+  autoBtn.classList.toggle('auto-on', on);
+  autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Demo';
+  if (on) {
+    setMenuOpen(false);
+    touchPad.setVisible(false);
+    syncPadBtn();
+    showToast('Auto Demo active — sit back or press WASD to take control!');
+  }
+}
+autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
+if (autoDemo) setAutoDemo(true);
 const mkBtn = (parent: HTMLElement, label: string, onClick: () => void) => {
   const b = document.createElement('button');
   b.textContent = label;
@@ -517,41 +562,73 @@ const tierBtns = tiers.map((t) =>
 );
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
 
-// Touch buttons for mobile/tablet play
-let touchFwd = 0, touchSteer = 0;
-const bindHold = (id: string, on: () => void, off: () => void) => {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.addEventListener('pointerdown', (e) => { e.preventDefault(); on(); });
-  el.addEventListener('pointerup', off);
-  el.addEventListener('pointercancel', off);
-};
-bindHold('tb-fwd', () => { touchFwd = 1; }, () => { touchFwd = 0; });
-bindHold('tb-left', () => { touchSteer = -1; }, () => { touchSteer = 0; });
-bindHold('tb-right', () => { touchSteer = 1; }, () => { touchSteer = 0; });
-document.getElementById('tb-e')?.addEventListener('click', () => { lastSnap.interactPressed = true; });
-document.getElementById('tb-f')?.addEventListener('click', () => { lastSnap.ragdollPressed = true; });
-
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 't') timeBtn.click();
+  const k = e.key.toLowerCase();
+  if (k === 't') timeBtn.click();
+  if (k === 'h') setMenuOpen(!menuOpen);
 });
 
 let hudTimer = 0;
 const loop = new EngineLoop({
   fixedStep: 1 / 60,
-  onFixedUpdate: (dt) => world.fixedUpdate(dt),
+  onFixedUpdate: (dt) => {
+    if (autoDemo) {
+      autoPhaseT += dt;
+      const cycle = autoPhaseT % 34;
+      if (cycle < 18) {
+        if (controlMode !== 'car') setControlMode('car');
+        const g = gates[nextGate];
+        const dx = g.x - car.position.x;
+        const dz = g.z - car.position.z;
+        const desiredYaw = Math.atan2(dx, dz);
+        let diff = desiredYaw - car.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        lastSnap.moveX = THREE.MathUtils.clamp(-diff * 1.8, -1, 1);
+        lastSnap.moveY = Math.abs(diff) > 1.1 ? 0.45 : 0.92;
+        lastSnap.boost = Math.abs(diff) < 0.22;
+        lastSnap.handbrake = false;
+      } else if (cycle < 27) {
+        if (controlMode !== 'boat') setControlMode('boat');
+        const ang = (cycle - 18) * 0.42;
+        const tx = LAKE_CX + Math.cos(ang) * 14;
+        const tz = LAKE_CZ + Math.sin(ang) * 14;
+        const desiredYaw = Math.atan2(tx - boat.position.x, tz - boat.position.z);
+        let diff = desiredYaw - boat.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        lastSnap.moveX = THREE.MathUtils.clamp(-diff * 1.4, -1, 1);
+        lastSnap.moveY = 0.75;
+        lastSnap.boost = false;
+      } else {
+        if (controlMode !== 'foot') {
+          setControlMode('foot');
+          player.position.set(fireX + 1.8, surfaceHeight(fireX + 1.8, fireZ + 2.0), fireZ + 2.0);
+        }
+        lastSnap.moveX = 0.25;
+        lastSnap.moveY = 0.35;
+        lastSnap.boost = false;
+      }
+      sky.hour = 16.5 + ((autoPhaseT * 0.14) % 7.0);
+      camRig.yaw += dt * 0.16;
+    }
+    world.fixedUpdate(dt);
+  },
   onRender: (dt, alpha, emaMs) => {
     const polled = input.poll();
-    polled.moveY = THREE.MathUtils.clamp(polled.moveY + touchFwd, -1, 1);
-    polled.moveX = THREE.MathUtils.clamp(polled.moveX + touchSteer, -1, 1);
-    lastSnap.moveX = polled.moveX;
-    lastSnap.moveY = polled.moveY;
+    const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
+    if (autoDemo && userMoved) setAutoDemo(false);
+
+    if (!autoDemo) {
+      lastSnap.moveX = THREE.MathUtils.clamp(polled.moveX + touchPad.state.moveX, -1, 1);
+      lastSnap.moveY = THREE.MathUtils.clamp(polled.moveY + touchPad.state.moveY, -1, 1);
+      lastSnap.jump = polled.jump || !!touchPad.state.holds.jump;
+      lastSnap.boost = polled.boost || !!touchPad.state.holds.boost;
+      lastSnap.handbrake = polled.handbrake || !!touchPad.state.holds.jump;
+    }
     lastSnap.lookX += polled.lookX;
     lastSnap.lookY += polled.lookY;
     lastSnap.zoomDelta += polled.zoomDelta;
-    lastSnap.jump = polled.jump;
-    lastSnap.boost = polled.boost;
-    lastSnap.handbrake = polled.handbrake;
     if (polled.interactPressed) lastSnap.interactPressed = true;
     if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
     if (polled.gustPressed) lastSnap.gustPressed = true;
@@ -561,9 +638,11 @@ const loop = new EngineLoop({
     if (hudTimer > 0.18) {
       hudTimer = 0;
       const st = pipeline.stats;
+      const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       const spdKmh = Math.round(Math.abs(controlMode === 'boat' ? boat.speed : car.speed) * 3.6);
       const modeStr = controlMode === 'car' ? `Car ${spdKmh} km/h` : controlMode === 'boat' ? `Boat ${spdKmh} km/h` : player.ragdoll ? 'Ragdoll' : 'On Foot (IK)';
-      statsEl.textContent = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr}`;
+      miniFpsEl.textContent = `${fpsStr} · ${modeStr}`;
+      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr}`;
       const elapsed = rallyStarted ? ` · ${(simTime - rallyStart).toFixed(1)}s` : '';
       const best = bestLapSec !== null ? ` · Best ${bestLapSec.toFixed(1)}s` : '';
       rallyEl.textContent = `Rally Course: Gate ${nextGate + 1}/${gates.length}${elapsed}${best}`;
@@ -574,8 +653,10 @@ loop.start();
 
 Object.assign(window, {
   engineDemo: {
-    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, car, player, boat, camRig,
+    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, car, player, boat, camRig, touchPad,
     setMode: setControlMode,
+    setMenuOpen,
+    setAutoDemo,
     setWeather: (m: WeatherMode) => {
       weather.setMode(m, true);
       weatherBtn.textContent = `Weather: ${m[0].toUpperCase() + m.slice(1)}`;

@@ -70,3 +70,4 @@ export {
 
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
+export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';

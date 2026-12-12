@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Fresnel Engine — Interactive Demos</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,50 +11,77 @@
         background: radial-gradient(circle at 20% 10%, #17253a, #090e17 65%);
         color: #eef4fc;
         font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-        padding: 40px 24px;
+        padding: 36px 20px;
       }
       .wrap { max-width: 980px; margin: 0 auto; }
       header { display: flex; align-items: baseline; gap: 14px; margin-bottom: 10px; }
       h1 { font-size: 30px; letter-spacing: 0.3px; color: #7fd8ff; }
       .ver { font-size: 13px; padding: 3px 9px; border-radius: 999px; background: rgba(127,216,255,0.16); color: #bfeaff; }
-      .sub { color: #a7bad0; font-size: 15px; margin-bottom: 28px; line-height: 1.5; }
+      .sub { color: #a7bad0; font-size: 15px; margin-bottom: 26px; line-height: 1.5; }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
-      a.card {
-        display: block; text-decoration: none; color: inherit;
-        background: rgba(16, 24, 38, 0.82); border: 1px solid rgba(255,255,255,0.12);
+      .card {
+        display: flex; flex-direction: column; justify-content: space-between;
+        background: rgba(16, 24, 38, 0.84); border: 1px solid rgba(255,255,255,0.12);
         border-radius: 14px; padding: 20px; transition: transform 0.16s, border-color 0.16s, background 0.16s;
       }
-      a.card:hover { transform: translateY(-3px); border-color: rgba(127,216,255,0.55); background: rgba(22, 34, 54, 0.9); }
+      .card:hover { transform: translateY(-3px); border-color: rgba(127,216,255,0.55); background: rgba(22, 34, 54, 0.92); }
       .tag { font-size: 11px; text-transform: uppercase; letter-spacing: 0.7px; color: #f6c478; margin-bottom: 6px; }
       .card h2 { font-size: 18px; margin-bottom: 8px; }
-      .card p { font-size: 13px; color: #b7c6d8; line-height: 1.5; }
+      .card p { font-size: 13px; color: #b7c6d8; line-height: 1.5; margin-bottom: 14px; }
+      .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+      a.btn {
+        text-decoration: none; font-size: 12.5px; font-weight: 600;
+        padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16);
+        color: #eef4fc; background: rgba(255,255,255,0.08);
+      }
+      a.btn.primary { background: #2674d8; border-color: #6ab5ff; }
+      a.btn.auto { background: rgba(15, 157, 120, 0.28); border-color: rgba(94, 242, 200, 0.5); color: #bfffe9; }
+      a.btn:hover { filter: brightness(1.15); }
     </style>
   </head>
   <body>
     <div class="wrap">
       <header>
         <h1>Fresnel Engine</h1>
-        <span class="ver">v1.0.0</span>
+        <span class="ver">v1.1.0</span>
       </header>
       <p class="sub">
-        Modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering &amp; game-runtime engine. Pick a playable demo or feature testbed:
+        Modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering &amp; game-runtime engine. Play interactively (keyboard, gamepad, or virtual analog stick) or watch any demo in hands-free <b>Auto Demo</b> mode:
       </p>
       <div class="grid">
-        <a class="card" href="./curbside-city/index.html">
-          <div class="tag">v0.9.0 · Full Open-City Stress Test</div>
-          <h2>Curbside City (Fresnel Engine Port)</h2>
-          <p>100-tower wet-neon skyline, 6×6 RoadGraph with live signals &amp; A* GPS MinimapRadar, 32 AI traffic cars, 64 pedestrians, Police Pursuit AI, nitro flames &amp; rain puddles.</p>
-        </a>
-        <a class="card" href="./alpine-sandbox/index.html">
-          <div class="tag">Open-World Vertical Slice</div>
-          <h2>Alpine Rally &amp; Lake Sandbox</h2>
-          <p>Drivable metamaterial GT Coupe with ramp jumps, 4-point Gerstner speedboat, 17-joint IK/Ragdoll explorer, campfire, pier, and 8-gate timed rally.</p>
-        </a>
-        <a class="card" href="./collision-arena/index.html">
-          <div class="tag">v0.4.0 · Core &amp; Physics Testbed</div>
-          <h2>Collision, Lidar Raycast &amp; SceneManager Arena</h2>
-          <p>Spatial-hash AABB &amp; circle wall-sliding collisions, live 18-ray lidar obstacle sensors, typed EventBus impact feed, and live SceneManager layout switching.</p>
-        </a>
+        <div class="card">
+          <div>
+            <div class="tag">Full Open-City Stress Test</div>
+            <h2>Curbside City (Fresnel Engine Port)</h2>
+            <p>100-tower wet-neon skyline, 6×6 RoadGraph with live signals &amp; A* GPS MinimapRadar, 32 AI traffic cars, 64 pedestrians, Police Pursuit AI, nitro flames &amp; rain puddles.</p>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="./curbside-city/index.html">Play Interactive</a>
+            <a class="btn auto" href="./curbside-city/index.html?demo=auto">▶ Auto Demo</a>
+          </div>
+        </div>
+        <div class="card">
+          <div>
+            <div class="tag">Open-World Vertical Slice</div>
+            <h2>Alpine Rally &amp; Lake Sandbox</h2>
+            <p>Drivable metamaterial GT Coupe with ramp jumps, 4-point Gerstner speedboat, 17-joint IK/Ragdoll explorer, campfire, pier, storm weather &amp; 8-gate timed rally.</p>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="./alpine-sandbox/index.html">Play Interactive</a>
+            <a class="btn auto" href="./alpine-sandbox/index.html?demo=auto">▶ Auto Demo</a>
+          </div>
+        </div>
+        <div class="card">
+          <div>
+            <div class="tag">Core &amp; Physics Testbed</div>
+            <h2>Collision &amp; Lidar Raycast Arena</h2>
+            <p>Spatial-hash AABB &amp; circle wall-sliding collisions, live 18-ray lidar self-driving obstacle sensors, typed EventBus impact feed, and live SceneManager switching.</p>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="./collision-arena/index.html">Play Interactive</a>
+            <a class="btn auto" href="./collision-arena/index.html?demo=auto">▶ Auto Lidar</a>
+          </div>
+        </div>
       </div>
     </div>
   </body>

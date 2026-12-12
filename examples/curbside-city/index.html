@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Curbside City — Powered by Fresnel Engine</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -11,22 +11,44 @@
         background: #070a12; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
         color: #eef4fc; touch-action: none; user-select: none;
       }
-      #hud {
-        position: fixed; top: 12px; left: 12px; z-index: 10; max-width: 440px;
-        background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
-        border: 1px solid rgba(56, 232, 255, 0.24); border-radius: 12px; padding: 12px 14px;
+      #topbar {
+        position: fixed;
+        top: max(10px, env(safe-area-inset-top, 10px));
+        left: max(10px, env(safe-area-inset-left, 10px));
+        z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+        max-width: calc(100vw - 125px);
       }
+      .pill {
+        background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
+        border: 1px solid rgba(56, 232, 255, 0.28); color: #eef4fc;
+        border-radius: 999px; padding: 6px 10px; font-size: 11px; font-weight: 600;
+        cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      }
+      .pill:hover { background: rgba(56,232,255,0.22); }
+      .pill.on { background: #1d6fe2; border-color: #79beff; }
+      .pill.auto-on { background: #0f9d78; border-color: #5ef2c8; }
+      #mini-fps { color: #38e8ff; font-variant-numeric: tabular-nums; cursor: default; }
+      #hud {
+        position: fixed;
+        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 38px);
+        left: max(10px, env(safe-area-inset-left, 10px));
+        z-index: 18; max-width: min(440px, calc(100vw - 20px));
+        background: rgba(9, 13, 24, 0.84); backdrop-filter: blur(10px);
+        border: 1px solid rgba(56, 232, 255, 0.24); border-radius: 12px; padding: 12px 14px;
+        transition: opacity 0.18s, transform 0.18s;
+      }
+      #hud.hidden { opacity: 0; pointer-events: none; transform: translateY(-8px); }
       #hud h1 {
-        font-size: 14.5px; color: #38e8ff; display: flex; justify-content: space-between;
+        font-size: 14px; color: #38e8ff; display: flex; justify-content: space-between;
         align-items: center; margin-bottom: 4px; letter-spacing: 0.3px;
       }
       #hud .badge { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 79, 216, 0.22); color: #ffb3ef; }
       #stats { font-size: 11.5px; color: #cbd8ea; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
-      #scorebar { display: flex; gap: 14px; font-size: 12.5px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+      #scorebar { display: flex; gap: 14px; font-size: 12px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
       #cred { color: #3ef0a0; }
       #heat { color: #ff5c7c; }
       #best { color: #ffd166; font-weight: 500; }
-      #hint { font-size: 10.8px; color: #9eb0c8; line-height: 1.4; margin-bottom: 7px; }
+      #hint { font-size: 10.5px; color: #9eb0c8; line-height: 1.4; margin-bottom: 7px; }
       .row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
       .row:last-child { margin-bottom: 0; }
       button, a.btn {
@@ -35,28 +57,49 @@
       }
       button:hover, a.btn:hover { background: rgba(56,232,255,0.22); }
       button.on { background: #1d6fe2; border-color: #6ab5ff; }
-      #radar-wrap { position: fixed; right: 14px; bottom: 14px; z-index: 10; }
       #speedo {
-        position: fixed; right: 14px; top: 14px; z-index: 10; text-align: right;
+        position: fixed;
+        right: max(10px, env(safe-area-inset-right, 10px));
+        top: max(10px, env(safe-area-inset-top, 10px));
+        z-index: 16; text-align: right;
         background: rgba(9, 13, 24, 0.78); border: 1px solid rgba(255,255,255,0.14);
-        border-radius: 12px; padding: 10px 14px; backdrop-filter: blur(8px);
+        border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px);
       }
-      #spd-val { font-size: 28px; font-weight: 800; color: #38e8ff; line-height: 1; font-variant-numeric: tabular-nums; }
-      #spd-unit { font-size: 10.5px; color: #9ab0cc; letter-spacing: 1px; text-transform: uppercase; }
-      #nitro-bar { width: 92px; height: 6px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 6px; }
+      #spd-val { font-size: 24px; font-weight: 800; color: #38e8ff; line-height: 1; font-variant-numeric: tabular-nums; }
+      #spd-unit { font-size: 10px; color: #9ab0cc; letter-spacing: 0.9px; text-transform: uppercase; }
+      #nitro-bar { width: 82px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 5px; }
       #nitro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #38e8ff, #ff4fd8); }
+      #radar-wrap {
+        position: fixed;
+        right: max(12px, env(safe-area-inset-right, 12px));
+        bottom: max(14px, env(safe-area-inset-bottom, 14px));
+        z-index: 10;
+      }
+      /* On compact/mobile viewports, dock radar below speedometer so bottom-right touch buttons stay unobstructed! */
+      @media (max-width: 760px) {
+        #radar-wrap {
+          bottom: auto;
+          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 70px);
+        }
+      }
       #toast {
         position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 15;
         background: rgba(9, 13, 24, 0.90); border: 1px solid rgba(56,232,255,0.45);
-        padding: 8px 18px; border-radius: 999px; font-size: 13px; color: #dff8ff;
-        opacity: 0; pointer-events: none; transition: opacity 0.22s;
+        padding: 8px 16px; border-radius: 999px; font-size: 12.5px; color: #dff8ff;
+        opacity: 0; pointer-events: none; transition: opacity 0.22s; white-space: nowrap;
       }
       #toast.show { opacity: 1; }
     </style>
   </head>
   <body>
+    <div id="topbar">
+      <button id="menu-btn" class="pill" type="button">☰ Menu</button>
+      <button id="auto-btn" class="pill" type="button">▶ Auto Demo</button>
+      <button id="pad-btn" class="pill" type="button">🕹️ Pad</button>
+      <span id="mini-fps" class="pill">60 fps</span>
+    </div>
     <div id="hud">
-      <h1><span>CURBSIDE CITY · Fresnel Engine Port</span><span class="badge">v1.0.0</span></h1>
+      <h1><span>CURBSIDE CITY · Fresnel Engine Port</span><span class="badge">v1.1.0</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">
         <span id="cred">CRED: 0</span>
@@ -64,7 +107,7 @@
         <span id="best">BEST: 0</span>
       </div>
       <div id="hint">
-        <b>WASD</b> drive / walk · <b>Shift</b> nitro / sprint · <b>Space</b> drift / jump · <b>E</b> Car ↔ On-Foot (IK) · <b>F</b> ragdoll
+        <b>WASD / Stick</b> drive · walk · <b>Shift</b> nitro · <b>Space</b> drift/jump · <b>E</b> Car ↔ Foot · <b>F</b> ragdoll · <b>H</b> menu
       </div>
       <div class="row" id="controls">
         <a class="btn" href="../index.html">← Hub</a>

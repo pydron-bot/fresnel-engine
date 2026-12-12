@@ -12,6 +12,7 @@ import {
   RenderPipeline,
   SceneManager,
   SkyAtmosphere,
+  TouchControls,
   VehicleActor,
   type GameScene,
 } from '../../src/index';
@@ -156,9 +157,52 @@ const slalomScene: GameScene = {
 const scenes = new SceneManager(undefined);
 scenes.register(cityBlocksScene).register(slalomScene);
 
+const hudEl = document.getElementById('hud')!;
+const menuBtn = document.getElementById('menu-btn')!;
+const autoBtn = document.getElementById('auto-btn')!;
+const padBtn = document.getElementById('pad-btn')!;
+const miniFpsEl = document.getElementById('mini-fps')!;
 const statsEl = document.getElementById('stats')!;
 const eventsEl = document.getElementById('events')!;
 const ctrlEl = document.getElementById('controls')!;
+
+let menuOpen = window.innerWidth >= 760;
+function setMenuOpen(open: boolean): void {
+  menuOpen = open;
+  hudEl.classList.toggle('hidden', !open);
+  menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
+  menuBtn.classList.toggle('on', open);
+}
+menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+setMenuOpen(menuOpen);
+
+const touchPad = new TouchControls([
+  { id: 'boost', label: 'BOOST', hold: true, accent: true },
+  { id: 'brake', label: 'DRIFT', hold: true },
+]);
+const syncPadBtn = () => {
+  padBtn.classList.toggle('on', touchPad.visible);
+  padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
+};
+padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
+syncPadBtn();
+
+let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
+let autoTimer = 0;
+function setAutoDemo(on: boolean): void {
+  autoDemo = on;
+  autoBtn.classList.toggle('auto-on', on);
+  autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Lidar';
+  if (on) {
+    setMenuOpen(false);
+    touchPad.setVisible(false);
+    syncPadBtn();
+  }
+}
+autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'h') setMenuOpen(!menuOpen);
+});
 
 let impactCount = 0;
 let lastHits = 0;
@@ -192,10 +236,38 @@ syncBtns();
 let lastSnap = input.poll();
 let hitCooldown = 0;
 let hudTimer = 0;
+if (autoDemo) setAutoDemo(true);
 
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
     hitCooldown = Math.max(0, hitCooldown - dt);
+
+    // Self-driving 18-ray lidar steering! Picks the clearest open corridor in real time.
+    if (autoDemo) {
+      autoTimer += dt;
+      if (autoTimer > 14) {
+        autoTimer = 0;
+        scenes.switchTo(scenes.currentId === 'city-blocks' ? 'slalom-cones' : 'city-blocks');
+        syncBtns();
+      }
+      let bestScore = -1;
+      let bestFrac = 0;
+      let frontDist = RAY_MAX;
+      for (let i = 0; i < RAY_COUNT; i++) {
+        const frac = i / (RAY_COUNT - 1) - 0.5;
+        const ang = car.yaw + frac * Math.PI * 1.1;
+        const h = collision.raycast(car.position.x, car.position.z, Math.sin(ang), Math.cos(ang), RAY_MAX);
+        const dist = h ? h.dist : RAY_MAX;
+        if (Math.abs(frac) < 0.08) frontDist = Math.min(frontDist, dist);
+        const score = dist * (1 - Math.abs(frac) * 0.45);
+        if (score > bestScore) { bestScore = score; bestFrac = frac; }
+      }
+      lastSnap.moveX = THREE.MathUtils.clamp(-bestFrac * 2.6, -1, 1);
+      lastSnap.moveY = frontDist < 4.5 ? -0.45 : frontDist < 9 ? 0.55 : 0.88;
+      lastSnap.boost = frontDist > 17 && Math.abs(bestFrac) < 0.12;
+      lastSnap.handbrake = false;
+    }
+
     const prevSpeed = Math.abs(car.speed);
     const hit = car.update(
       dt,
@@ -216,7 +288,17 @@ const loop = new EngineLoop({
   },
   onRender(dt, alpha, emaMs) {
     const polled = input.poll();
-    lastSnap = polled;
+    const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
+    if (autoDemo && userMoved) setAutoDemo(false);
+    if (!autoDemo) {
+      lastSnap.moveX = THREE.MathUtils.clamp(polled.moveX + touchPad.state.moveX, -1, 1);
+      lastSnap.moveY = THREE.MathUtils.clamp(polled.moveY + touchPad.state.moveY, -1, 1);
+      lastSnap.boost = polled.boost || !!touchPad.state.holds.boost;
+      lastSnap.handbrake = polled.handbrake || !!touchPad.state.holds.brake;
+    }
+    lastSnap.lookX = polled.lookX;
+    lastSnap.lookY = polled.lookY;
+    lastSnap.zoomDelta = polled.zoomDelta;
 
     // Update live 18-ray lidar sensor fan
     let rayHits = 0;
@@ -266,10 +348,12 @@ const loop = new EngineLoop({
     if (hudTimer > 0.16) {
       hudTimer = 0;
       const st = pipeline.stats;
-      statsEl.textContent = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps · ${st.draws} draws · ${collision.size} colliders · ${lastHits}/${RAY_COUNT} lidar hits`;
+      const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
+      miniFpsEl.textContent = `${fpsStr} · ${lastHits}/${RAY_COUNT} lidar`;
+      statsEl.textContent = `${fpsStr} · ${st.draws} draws · ${collision.size} colliders · ${lastHits}/${RAY_COUNT} lidar hits`;
     }
   },
 });
 loop.start();
 
-Object.assign(window, { arenaDemo: { scenes, collision, bus, car, camRig, sky } });
+Object.assign(window, { arenaDemo: { scenes, collision, bus, car, camRig, sky, touchPad, setMenuOpen, setAutoDemo } });
