@@ -28,6 +28,14 @@ import {
   FluidSmokeSim,
   ClothSimulation,
   DeformableMudField,
+  cornetteShanksPhase,
+  halton,
+  kelvinToRgb,
+  HiZOcclusionCuller,
+  SoftwareVrsMask,
+  BvhPathTracer,
+  BenchmarkRunner,
+  formatBenchmarkTable,
 } from '../src/index';
 
 describe('Fresnel Engine v3.4.0 — Render Lab Materials, Octahedral Impostors & Quadtree Terrain VT', () => {
@@ -246,5 +254,88 @@ describe('Fresnel Engine v3.6.0 — Crest Water, Wake Sim, Stream, Fluid Smoke, 
     mud.stamp(2, -1, 1.0, 0.8);
     expect(mud.sampleDepth(2, -1)).toBeGreaterThan(0.6);
     mud.dispose();
+  });
+});
+
+describe('Fresnel Engine v3.7.0 — Froxel Fog, FSR/TAA/Post, Hi-Z, VRS, BVH Path-Tracer & Benchmark', () => {
+  it('evaluates Cornette-Shanks forward scatter, Halton jitter, Kelvin WB, Hi-Z culling & VRS mask', () => {
+    // Forward scatter (cosTheta=1) must exceed backscatter (cosTheta=-1) for g > 0
+    expect(cornetteShanksPhase(1, 0.65)).toBeGreaterThan(cornetteShanksPhase(-1, 0.65));
+
+    expect(halton(1, 2)).toBeCloseTo(0.5, 5);
+    expect(halton(2, 2)).toBeCloseTo(0.25, 5);
+    expect(halton(1, 3)).toBeCloseTo(1 / 3, 5);
+
+    const warm = kelvinToRgb(3000);
+    const cool = kelvinToRgb(9500);
+    expect(warm.r).toBeGreaterThan(warm.b);
+    expect(cool.b).toBeGreaterThan(cool.r);
+
+    // Hi-Z pyramid: wall at depth 0.35 occludes box at depth 0.60, but NOT box at depth 0.20
+    const hiz = new HiZOcclusionCuller(16, 16);
+    const depth = new Float32Array(16 * 16).fill(0.35);
+    hiz.buildFromDepth(depth);
+    expect(hiz.isRectVisible(0.2, 0.2, 0.4, 0.4, 0.6)).toBe(false);
+    expect(hiz.isRectVisible(0.2, 0.2, 0.4, 0.4, 0.2)).toBe(true);
+
+    // Software VRS: flat region gets 2×2 coarse rate, sharp edge gets 1×1 full rate
+    const vrs = new SoftwareVrsMask(8, 8);
+    const luma = new Float32Array(64).fill(0.2);
+    for (let y = 0; y < 8; y++) luma[y * 8 + 4] = 0.95; // crisp vertical high-contrast edge
+    const counts = vrs.classifyFromLuminance(luma, 0.1, 0.02);
+    expect(counts.fullRate).toBeGreaterThan(0);
+    expect(counts.quarterRate).toBeGreaterThan(0);
+  });
+
+  it('builds a SAH BVH, intersects triangles, and renders a progressive path-traced buffer', () => {
+    const scene = new THREE.Scene();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(2, 2, 2),
+      new THREE.MeshStandardMaterial({ color: 0xcc5533, roughness: 0.5 }),
+    );
+    box.position.set(0, 1, 0);
+    scene.add(box);
+
+    const pt = new BvhPathTracer();
+    const tris = pt.buildFromScene(scene);
+    expect(tris).toBe(12);
+    const hit = pt.intersect(new THREE.Vector3(0, 1, 5), new THREE.Vector3(0, 0, -1));
+    expect(hit).not.toBeNull();
+    expect(hit!.t).toBeCloseTo(4.0, 2);
+
+    const miss = pt.intersect(new THREE.Vector3(10, 10, 5), new THREE.Vector3(0, 0, -1));
+    expect(miss).toBeNull();
+
+    const cam = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
+    cam.position.set(0, 1.5, 5);
+    cam.lookAt(0, 1, 0);
+    cam.updateProjectionMatrix();
+    const img = pt.renderBuffer(cam, new THREE.Vector3(0.4, 0.8, 0.4), 12, 12, 2);
+    expect(img.length).toBe(12 * 12 * 4);
+    expect(img[3]).toBe(255);
+  });
+
+  it('runs multi-scenario BenchmarkRunner and formats a Render-Lab-style ASCII table', () => {
+    const runner = new BenchmarkRunner('v3.7.0');
+    let setups = 0;
+    let finalReport: ReturnType<BenchmarkRunner['recordFrame']> = null;
+    runner.start(
+      [
+        { id: 'phone', label: 'Phone · dusk', warmupFrames: 2, measureFrames: 5, setup: () => { setups++; } },
+        { id: 'ultra', label: 'Ultra · dusk', warmupFrames: 2, measureFrames: 5, setup: () => { setups++; } },
+      ],
+      { onComplete: (rep) => { finalReport = rep; } },
+    );
+    for (let f = 0; f < 14; f++) {
+      runner.recordFrame(f < 7 ? 16.0 : 25.0, f < 7 ? 45 : 120);
+    }
+    expect(setups).toBe(2);
+    expect(runner.running).toBe(false);
+    expect(finalReport).not.toBeNull();
+    expect(finalReport!.rows).toHaveLength(2);
+    expect(finalReport!.rows[0].avgFps).toBeCloseTo(62.5, 1);
+    const table = formatBenchmarkTable(finalReport!);
+    expect(table).toContain('Phone · dusk');
+    expect(table).toContain('Ultra · dusk');
   });
 });

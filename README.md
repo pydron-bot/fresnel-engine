@@ -1,18 +1,20 @@
-# Fresnel Engine (`fresnel-engine` `v3.0.0`)
+# Fresnel Engine (`fresnel-engine` `v3.7.0`)
 
-A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **6 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with First-Person & Third-Person camera modes (`V`), procedural Web Audio music & formant vocals, stylized & PBR shaders, GLB asset loading, virtual touch controls, collapsible menus, and hands-free Auto Demo modes.
+A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **7 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with full Render Lab feature parity (POM, Interior Mapping, Thin-Film/Charlie/Burley BRDFs, Quadtree Terrain LOD + VT, Octahedral Impostors, CSM/VSM, Clustered Lights, Area Lights, SH L2 Probes + SSGI, 4-Cascade Crest Water + Wake Sim + Underwater Snell's Window, Fluid Smoke, Cloth, Deformable Mud, Froxel Fog, FSR 1, TAA, Hi-Z, VRS, SAH BVH Path Tracer & Benchmark Runner).
 
 ## Quick Start
 
 ```sh
 npm install
 npm run dev         # Launch the Fresnel Engine Multi-Demo Hub (http://localhost:5181)
-npm test            # Run full Vitest suite (46 unit tests across 12 suites)
+npm test            # Run full Vitest suite (62 unit tests across 14 suites)
 npm run build       # Build TypeScript SDK (dist/)
-npm run build:demo  # Build all 6 playable demos + Hub (dist-demo/)
+npm run build:demo  # Build all 7 playable demos + Hub (dist-demo/)
 ```
 
 ## Included Playable Demos (`examples/`)
+
+0. **Render Lab Feature Showcase (`examples/render-showcase/`)** — Full Render Lab parity stage showcasing POM + Self-Shadowing Cobbles, Interior-Mapped Glass Tower, Thin-Film / Charlie Velvet / Burley SSS / Multi-Scatter Gold BRDF pedestals, Quadtree Terrain LOD, 4-Cascade Crest Wave Lake + live Wake Ripple Buoy + Flowing Stream + Underwater Snell's Window view (`U`), Verlet Cloth Banner, 24 Clustered Festoon Lights, Analytic Area Light, SH L2 Irradiance Probes, SAH BVH Progressive Path-Tracer Reference Preview, Automated Multi-Tier `BenchmarkRunner`, and `DebugDiagnostics`.
 
 1. **Sign Off: Channel 0 (`examples/signoff/`)** — Late-night 2.5D broadcast fighter (Dale Storm vs Rox Vega) powered by Sign Off's rigged `.glb` fighters (`84–88` animation clips each), lightmapped stages (`weather.glb`, `burn.glb`), 3-band quantized Lambert + Fresnel rim + VHS signal-damage wear (`applyBandedRimShader`), welded constant-pixel screen-space outlines (`addStylizedOutline`), zero-RT planar floor & mirror reflections (`addPlanarReflection`), `BroadcastPostPass` (NTSC YIQ chroma smear, tracking tears, radial shockwave, negative impact frames), `FormantVoice` vocals, `CHANNEL0_MUSIC_PRESETS` adaptive soundtrack, and live **`V` 3:33 a.m. Living Room TV (`room.glb`)** mode with automatic 1.7 kHz audio muffling.
 2. **Exo Genesis: Touchdown (`examples/exogenesis/`)** — Alien colony defense RTS featuring Exo Genesis's full **`ProceduralMusicEngine` & `MusicDirector`** (6 adaptive moods + live per-stem mute studio), **`PrintedConstruction`** 3D-print building shaders (glowing cyan cut-rim + wireframe scanline twin + sparks), **`ShieldDomes`** Fresnel energy-lattice barriers, **`DynamicFlashLights`** plasma explosions, bioluminescent night flora, Sol day/night cycle, Auto Colony AI commander, First-Person Rover cam (`V`), and 22 Blender `.glb` models.

@@ -199,6 +199,20 @@ export {
   SsgiPass,
   type IrradianceProbe,
 } from './render/webgl/gi';
+export {
+  cornetteShanksPhase,
+  FroxelFogPass,
+  type FroxelFogOptions,
+} from './render/webgl/froxelFog';
+export {
+  halton,
+  kelvinToRgb,
+  TaaPass,
+  Fsr1Pass,
+  CameraPostPass,
+  HiZOcclusionCuller,
+  SoftwareVrsMask,
+} from './render/webgl/postAdvanced';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
 export { PrintedConstruction } from './render/webgl/printShader';
 export {
@@ -239,6 +253,12 @@ export {
   type AdaptivePipelineHandle,
   type SwarmOptions,
 } from './render/webgpu/webgpuPipeline';
+export {
+  BvhPathTracer,
+  type BvhTriangle,
+  type BvhNode,
+  type RayHit,
+} from './render/webgpu/bvhRaytracer';
 
 // Assets & GLTF/GLB Model Loader
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
@@ -259,6 +279,14 @@ export {
   type DebugLogEntry,
   type DebugLogLevel,
 } from './ui/debugDiagnostics';
+export {
+  BenchmarkRunner,
+  computeBenchmarkStats,
+  formatBenchmarkTable,
+  type BenchmarkScenario,
+  type BenchmarkRow,
+  type BenchmarkReport,
+} from './ui/benchmark';
 export {
   FirstPersonViewModelRig,
   type ViewModelSlot,
