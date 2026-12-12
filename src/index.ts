@@ -27,6 +27,11 @@ export { FoliageSystem, type FoliageOptions } from './world/foliage';
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 
+// AI, Road Networks & Autonomous Traffic/Crowd
+export { RoadGraph, type RoadNode, type RoadEdge, type SignalState, type GridRoadOptions } from './ai/roadGraph';
+export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
+export { TrafficSystem, CrowdSystem, type TrafficAgent, type PedestrianAgent } from './ai/traffic';
+
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
