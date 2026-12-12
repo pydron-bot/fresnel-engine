@@ -80,13 +80,51 @@
         bottom: max(14px, env(safe-area-inset-bottom, 14px));
         z-index: 10;
       }
+      body.pad-open #radar-wrap {
+        bottom: auto;
+        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 132px);
+      }
+      #weapon-hud {
+        position: fixed;
+        right: max(10px, env(safe-area-inset-right, 10px));
+        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 84px);
+        z-index: 16; display: flex; align-items: center; gap: 7px;
+        background: rgba(9, 13, 24, 0.84); border: 1px solid rgba(56, 232, 255, 0.34);
+        border-radius: 10px; padding: 6px 11px; backdrop-filter: blur(8px);
+        cursor: pointer; pointer-events: auto;
+      }
+      #weapon-hud:hover { background: rgba(24, 42, 74, 0.9); }
+      #weap-icon { font-size: 16px; line-height: 1; }
+      #weap-name { font-size: 11px; font-weight: 800; color: #eef4fc; letter-spacing: 0.6px; }
+      #weap-ammo { font-size: 11px; font-weight: 700; color: #38e8ff; font-variant-numeric: tabular-nums; }
+      #weap-c4 {
+        display: none; font-size: 10px; font-weight: 800; color: #fff;
+        background: #ef4444; border-radius: 999px; padding: 1px 6px;
+      }
+      #weap-c4.show { display: inline-block; }
+      #crosshair {
+        position: fixed; left: 50%; top: 50%; width: 22px; height: 22px;
+        margin: -11px 0 0 -11px; z-index: 14; pointer-events: none;
+        display: none; align-items: center; justify-content: center;
+      }
+      #crosshair.show { display: flex; }
+      #crosshair::before, #crosshair::after {
+        content: ''; position: absolute; background: rgba(56, 232, 255, 0.85);
+        box-shadow: 0 0 4px rgba(0, 0, 0, 0.85);
+      }
+      #crosshair::before { width: 16px; height: 2px; }
+      #crosshair::after { width: 2px; height: 16px; }
       @media (max-width: 760px) {
         #hud {
           top: calc(max(10px, env(safe-area-inset-top, 10px)) + 106px);
         }
+        #weapon-hud {
+          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 82px);
+          padding: 4px 8px;
+        }
         #radar-wrap {
           bottom: auto;
-          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 98px);
+          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 124px);
         }
       }
       #district-banner {
@@ -144,7 +182,7 @@
       <span id="mini-heat" class="pill">☆☆☆☆☆</span>
     </div>
     <div id="hud">
-      <h1><span>CURBSIDE CITY · 1:1 Map Port</span><span class="badge">v3.0.1</span></h1>
+      <h1><span>CURBSIDE CITY · 1:1 Map Port</span><span class="badge">v3.1.0</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">
         <span id="cred">CRED: 0</span>
@@ -154,8 +192,8 @@
         <span id="district-lbl">GLASS HEIGHTS</span>
       </div>
       <div id="hint">
-        <b>WASD / Stick</b> drive · walk · <b>Shift</b> nitro · <b>Space</b> drift/jump · <b>E</b> Car ↔ Foot · <b>F</b> ragdoll · <b>R</b> radio · <b>H</b> menu<br />
-        Drive into green <b>Pay 'n' Spray</b> bays to repair, repaint &amp; clear Heat! Hit ramps for Airtime CRED!
+        <b>WASD / Arrows</b> drive·walk · <b>Shift</b> nitro/sprint · <b>Space</b> drift/jump · <b>Click / J</b> fire·punch·drive-by<br />
+        <b>Q / Tab / 1–9</b> weapon · <b>G</b> detonate C4 / horn · <b>E / Enter</b> enter·steal·exit car · <b>F</b> ragdoll · <b>R</b> radio · <b>V</b> 1P · <b>M</b> map · <b>P / H</b> menu
       </div>
       <div class="row" id="controls">
         <a class="btn" href="../index.html">← Hub</a>
@@ -168,6 +206,13 @@
       <div class="meter"><div id="hp-fill"></div></div>
       <div class="meter"><div id="armor-fill"></div></div>
     </div>
+    <button id="weapon-hud" type="button" title="Click or press Q / Tab / 1-9 to switch weapon">
+      <span id="weap-icon">🔫</span>
+      <span id="weap-name">PISTOL</span>
+      <span id="weap-ammo">48</span>
+      <span id="weap-c4">C4×0</span>
+    </button>
+    <div id="crosshair"></div>
     <div id="district-banner">DOWNTOWN CORE</div>
     <div id="bust-wrap">
       <div id="bust-lbl">BUSTING…</div>

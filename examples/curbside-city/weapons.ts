@@ -1,0 +1,1234 @@
+/**
+ * Complete Curbside Arsenal & Combat System (`CurbsideWeapons`) built on Fresnel Engine:
+ *  - All 12 Curbside weapon slots: Fists (3-hit combo), Pistol, SMG (auto), Shotgun (7-pellet),
+ *    Grenade, Molotov (fire patch), Rocket Launcher (flying GLB rocket), Air Horn (cone blast),
+ *    Taser (twin electric arcs), Stinger (road spike strip + rear car drop), Smoke Grenade,
+ *    and Sticky Charge (sticks to cars/road + remote G / BOOM detonation)!
+ *  - Loads Curbside's real `weapons.glb` and mounts the equipped weapon directly in the player GLB's
+ *    right hand (`armR` grip socket) in 3P and as a crisp viewmodel in 1P!
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type {
+  AudioBus,
+  CollisionWorld,
+  DebrisSystem,
+  DecalSystem,
+  DynamicFlashLights,
+  ParticleSystem,
+  PedestrianAgent,
+  TrafficAgent,
+} from '../../src/index';
+
+export type WeaponId =
+  | 'fists'
+  | 'pistol'
+  | 'smg'
+  | 'shotgun'
+  | 'grenade'
+  | 'molotov'
+  | 'rocket'
+  | 'horn'
+  | 'taser'
+  | 'stinger'
+  | 'smoke'
+  | 'charge';
+
+export type WeaponMode = 'melee' | 'gun' | 'throw' | 'launcher' | 'horn' | 'taser' | 'stinger';
+
+export interface WeaponSpec {
+  id: WeaponId;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  mode: WeaponMode;
+  damage: number;
+  pellets: number;
+  interval: number;
+  spread: number;
+  range: number;
+  startAmmo: number;
+  pickupAmmo: number;
+  maxAmmo: number;
+  auto: boolean;
+  driveBy: boolean;
+  glbName: string | null;
+  muzzleLen: number;
+  aimClip: 'aim' | 'aimboth' | 'aimrocket' | null;
+  shootClip: 'shoot' | 'shootboth' | 'shootrocket' | 'throw' | 'punch';
+  tracerColor: number;
+}
+
+export const WEAPON_SPECS: readonly WeaponSpec[] = [
+  {
+    id: 'fists', label: 'FISTS', shortLabel: 'FISTS', icon: '👊', mode: 'melee',
+    damage: 24, pellets: 1, interval: 0.28, spread: 0, range: 2.1,
+    startAmmo: 999, pickupAmmo: 0, maxAmmo: 999, auto: false, driveBy: false,
+    glbName: null, muzzleLen: 0, aimClip: null, shootClip: 'punch', tracerColor: 0xffffff,
+  },
+  {
+    id: 'pistol', label: 'PISTOL', shortLabel: 'PISTOL', icon: '🔫', mode: 'gun',
+    damage: 34, pellets: 1, interval: 0.28, spread: 0.025, range: 38,
+    startAmmo: 48, pickupAmmo: 24, maxAmmo: 120, auto: false, driveBy: true,
+    glbName: 'pistol', muzzleLen: 0.20, aimClip: 'aim', shootClip: 'shoot', tracerColor: 0xffe49a,
+  },
+  {
+    id: 'smg', label: 'SMG', shortLabel: 'SMG', icon: '⚡', mode: 'gun',
+    damage: 15, pellets: 1, interval: 0.09, spread: 0.048, range: 32,
+    startAmmo: 150, pickupAmmo: 90, maxAmmo: 300, auto: true, driveBy: true,
+    glbName: 'smg', muzzleLen: 0.38, aimClip: 'aimboth', shootClip: 'shootboth', tracerColor: 0xffd166,
+  },
+  {
+    id: 'shotgun', label: 'SHOTGUN', shortLabel: 'SHOTGN', icon: '💥', mode: 'gun',
+    damage: 16, pellets: 7, interval: 0.82, spread: 0.19, range: 20,
+    startAmmo: 18, pickupAmmo: 12, maxAmmo: 48, auto: false, driveBy: false,
+    glbName: 'shotgun', muzzleLen: 0.73, aimClip: 'aimboth', shootClip: 'shootboth', tracerColor: 0xff9f43,
+  },
+  {
+    id: 'grenade', label: 'GRENADE', shortLabel: 'GREN', icon: '💣', mode: 'throw',
+    damage: 150, pellets: 1, interval: 0.80, spread: 0, range: 20,
+    startAmmo: 6, pickupAmmo: 4, maxAmmo: 12, auto: false, driveBy: false,
+    glbName: 'grenade', muzzleLen: 0, aimClip: null, shootClip: 'throw', tracerColor: 0xff5c5c,
+  },
+  {
+    id: 'molotov', label: 'MOLOTOV', shortLabel: 'FIRE', icon: '🔥', mode: 'throw',
+    damage: 90, pellets: 1, interval: 0.80, spread: 0, range: 18,
+    startAmmo: 4, pickupAmmo: 3, maxAmmo: 10, auto: false, driveBy: false,
+    glbName: 'molotov', muzzleLen: 0, aimClip: null, shootClip: 'throw', tracerColor: 0xff6b1a,
+  },
+  {
+    id: 'rocket', label: 'ROCKETS', shortLabel: 'RPG', icon: '🚀', mode: 'launcher',
+    damage: 200, pellets: 1, interval: 1.25, spread: 0.01, range: 75,
+    startAmmo: 4, pickupAmmo: 3, maxAmmo: 8, auto: false, driveBy: false,
+    glbName: 'rocket_launcher', muzzleLen: 0.61, aimClip: 'aimrocket', shootClip: 'shootrocket', tracerColor: 0xffb703,
+  },
+  {
+    id: 'horn', label: 'AIR HORN', shortLabel: 'HORN', icon: '📣', mode: 'horn',
+    damage: 0, pellets: 1, interval: 1.05, spread: 0.50, range: 15,
+    startAmmo: 8, pickupAmmo: 6, maxAmmo: 12, auto: false, driveBy: false,
+    glbName: 'air_horn', muzzleLen: 0.20, aimClip: 'aim', shootClip: 'shoot', tracerColor: 0x38e8ff,
+  },
+  {
+    id: 'taser', label: 'TASER', shortLabel: 'TASER', icon: '⚡', mode: 'taser',
+    damage: 0, pellets: 1, interval: 1.20, spread: 0, range: 10,
+    startAmmo: 6, pickupAmmo: 4, maxAmmo: 8, auto: false, driveBy: false,
+    glbName: 'taser', muzzleLen: 0.15, aimClip: 'aim', shootClip: 'shoot', tracerColor: 0x67e8f9,
+  },
+  {
+    id: 'stinger', label: 'STINGER', shortLabel: 'SPIKE', icon: '🔺', mode: 'stinger',
+    damage: 0, pellets: 1, interval: 0.95, spread: 0, range: 14,
+    startAmmo: 3, pickupAmmo: 2, maxAmmo: 4, auto: false, driveBy: true,
+    glbName: 'stinger', muzzleLen: 0, aimClip: null, shootClip: 'throw', tracerColor: 0xfacc15,
+  },
+  {
+    id: 'smoke', label: 'SMOKE', shortLabel: 'SMOKE', icon: '💨', mode: 'throw',
+    damage: 0, pellets: 1, interval: 0.80, spread: 0, range: 20,
+    startAmmo: 3, pickupAmmo: 2, maxAmmo: 6, auto: false, driveBy: false,
+    glbName: 'smoke_grenade', muzzleLen: 0, aimClip: null, shootClip: 'throw', tracerColor: 0xcbd5e1,
+  },
+  {
+    id: 'charge', label: 'STICKY C4', shortLabel: 'C4', icon: '🧨', mode: 'throw',
+    damage: 165, pellets: 1, interval: 0.75, spread: 0, range: 16,
+    startAmmo: 4, pickupAmmo: 2, maxAmmo: 6, auto: false, driveBy: false,
+    glbName: 'sticky_charge', muzzleLen: 0, aimClip: null, shootClip: 'throw', tracerColor: 0xff385c,
+  },
+];
+
+export const WEAPON_MAP = new Map<WeaponId, WeaponSpec>(WEAPON_SPECS.map((w) => [w.id, w]));
+
+export interface CombatPoliceTarget {
+  pos: THREE.Vector3;
+  yaw: number;
+  speed: number;
+  hp: number;
+  stunTimer: number;
+}
+
+export interface CombatContext {
+  scene: THREE.Scene;
+  collision: CollisionWorld;
+  particles: ParticleSystem;
+  decals: DecalSystem;
+  debris: DebrisSystem;
+  flashes: DynamicFlashLights;
+  audio: AudioBus;
+  traffic: readonly TrafficAgent[];
+  peds: readonly PedestrianAgent[];
+  police: readonly CombatPoliceTarget[];
+  heliPos: THREE.Vector3;
+  heliActive: boolean;
+  onAddHeat: (amount: number) => void;
+  onAddCred: (amount: number, reason: string) => void;
+  onCameraShake: (amount: number) => void;
+  onToast: (msg: string) => void;
+  onPedHit?: (ped: PedestrianAgent, stunSec: number, fatal: boolean) => void;
+  onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
+  onHeliDamaged?: (dmg: number) => void;
+}
+
+interface TracerBeam {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  life: number;
+  maxLife: number;
+}
+
+interface ThrownProj {
+  kind: 'grenade' | 'molotov' | 'smoke' | 'charge' | 'rocket';
+  mesh: THREE.Object3D;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  fuse: number;
+  age: number;
+}
+
+interface FirePatch {
+  x: number;
+  z: number;
+  life: number;
+  tick: number;
+  lightTimer: number;
+}
+
+interface SmokeCloud {
+  x: number;
+  z: number;
+  life: number;
+  maxLife: number;
+  emitTimer: number;
+}
+
+interface StingerStrip {
+  x: number;
+  z: number;
+  yaw: number;
+  life: number;
+  bites: number;
+  mesh: THREE.Group;
+  hitIds: Set<number>;
+}
+
+interface StuckCharge {
+  mesh: THREE.Group;
+  ledMat: THREE.MeshBasicMaterial;
+  pos: THREE.Vector3;
+  trafficRef: TrafficAgent | null;
+  policeRef: CombatPoliceTarget | null;
+  localOff: THREE.Vector3;
+}
+
+interface RingWave {
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  age: number;
+  maxAge: number;
+  maxRadius: number;
+}
+
+export class CurbsideWeapons {
+  private readonly templates = new Map<string, THREE.Object3D>();
+  private readonly ammo = new Map<WeaponId, number>();
+  private readonly tracers: TracerBeam[] = [];
+  private readonly projectiles: ThrownProj[] = [];
+  private readonly firePatches: FirePatch[] = [];
+  private readonly smokeClouds: SmokeCloud[] = [];
+  private readonly stingers: StingerStrip[] = [];
+  readonly stuckCharges: StuckCharge[] = [];
+  private readonly ringWaves: RingWave[] = [];
+
+  /** Held weapon container mounted onto player hand bone in 3P. */
+  readonly heldRoot = new THREE.Group();
+  /** Held weapon container mounted onto camera in 1P on-foot mode. */
+  readonly fpRoot = new THREE.Group();
+
+  private heldMesh: THREE.Object3D | null = null;
+  private fpMesh: THREE.Object3D | null = null;
+  private equippedIdx = 1; // Start with Pistol ready so user can immediately fire & swap!
+  private cooldown = 0;
+  private comboStep = 0;
+  private comboResetTimer = 0;
+  private hideHeldTimer = 0;
+  private sinceShot = 99;
+  private fpRecoil = 0;
+  private loaded = false;
+
+  // Reusable geometries for lightweight VFX
+  private readonly tracerGeo = new THREE.BoxGeometry(0.055, 0.055, 1);
+  private readonly ringGeo = new THREE.RingGeometry(0.72, 1.0, 24);
+  private readonly tmpA = new THREE.Vector3();
+  private readonly tmpB = new THREE.Vector3();
+  private readonly tmpDir = new THREE.Vector3();
+
+  constructor(private readonly ctx: CombatContext) {
+    this.ringGeo.rotateX(-Math.PI * 0.5);
+    this.refillAll();
+  }
+
+  get current(): WeaponSpec {
+    return WEAPON_SPECS[this.equippedIdx];
+  }
+
+  get currentAmmo(): number {
+    const w = this.current;
+    return w.id === 'fists' ? Infinity : (this.ammo.get(w.id) ?? 0);
+  }
+
+  get hasLiveCharges(): boolean {
+    return this.stuckCharges.length > 0;
+  }
+
+  get isRecentlyFiring(): boolean {
+    return this.sinceShot < 1.35;
+  }
+
+  getAmmo(id: WeaponId): number {
+    return id === 'fists' ? Infinity : (this.ammo.get(id) ?? 0);
+  }
+
+  addAmmo(id: WeaponId, amount: number): void {
+    const spec = WEAPON_MAP.get(id);
+    if (!spec || id === 'fists') return;
+    const cur = this.ammo.get(id) ?? 0;
+    this.ammo.set(id, Math.min(spec.maxAmmo, cur + amount));
+  }
+
+  refillAll(): void {
+    for (const w of WEAPON_SPECS) {
+      this.ammo.set(w.id, w.startAmmo);
+    }
+  }
+
+  /** Load Curbside's real `weapons.glb` containing all 12 weapon meshes. */
+  async loadGlb(url: string): Promise<void> {
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    for (const child of gltf.scene.children) {
+      child.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) {
+          m.castShadow = true;
+          m.receiveShadow = false;
+        }
+      });
+      this.templates.set(child.name, child);
+    }
+    this.loaded = true;
+    this.rebuildHeldMesh();
+  }
+
+  /** Select a specific weapon by index or ID. */
+  selectIndex(idx: number, driving = false): WeaponSpec {
+    const n = WEAPON_SPECS.length;
+    this.equippedIdx = ((idx % n) + n) % n;
+    if (driving && !this.current.driveBy) {
+      return this.cycle(1, true);
+    }
+    this.rebuildHeldMesh();
+    return this.current;
+  }
+
+  selectId(id: WeaponId): WeaponSpec {
+    const idx = WEAPON_SPECS.findIndex((w) => w.id === id);
+    if (idx >= 0) {
+      this.equippedIdx = idx;
+      this.rebuildHeldMesh();
+    }
+    return this.current;
+  }
+
+  /** Cycle to next/previous weapon (skipping empty ammo & optionally filtering to drive-by weapons). */
+  cycle(dir: 1 | -1, driving = false): WeaponSpec {
+    const n = WEAPON_SPECS.length;
+    for (let step = 1; step <= n; step++) {
+      const idx = (this.equippedIdx + dir * step + n * 4) % n;
+      const spec = WEAPON_SPECS[idx];
+      if (driving && !spec.driveBy) continue;
+      if (spec.id !== 'fists' && (this.ammo.get(spec.id) ?? 0) <= 0) continue;
+      this.equippedIdx = idx;
+      this.rebuildHeldMesh();
+      return spec;
+    }
+    if (!driving) {
+      this.equippedIdx = 0; // Fists fallback
+      this.rebuildHeldMesh();
+    }
+    return this.current;
+  }
+
+  /** Get active drive-by weapon (pistol, smg, or stinger) if any has ammo. */
+  getDriveByWeapon(): WeaponSpec | null {
+    if (this.current.driveBy && (this.ammo.get(this.current.id) ?? 0) > 0) return this.current;
+    for (const id of ['smg', 'pistol', 'stinger'] as WeaponId[]) {
+      if ((this.ammo.get(id) ?? 0) > 0) return WEAPON_MAP.get(id) ?? null;
+    }
+    return null;
+  }
+
+  private cloneTemplate(name: string | null): THREE.Object3D | null {
+    if (!name || !this.loaded) return null;
+    const tpl = this.templates.get(name);
+    if (!tpl) return null;
+    const c = tpl.clone(true);
+    // Zero out Blender shelf X-offset (weapons.glb lays out roots side-by-side along +X)
+    c.position.set(0, 0, 0);
+    c.rotation.set(0, 0, 0);
+    return c;
+  }
+
+  rebuildHeldMesh(): void {
+    if (this.heldMesh) {
+      this.heldMesh.removeFromParent();
+      this.heldMesh = null;
+    }
+    if (this.fpMesh) {
+      this.fpMesh.removeFromParent();
+      this.fpMesh = null;
+    }
+    const spec = this.current;
+    const m3 = this.cloneTemplate(spec.glbName);
+    if (m3) {
+      m3.scale.setScalar(1.05);
+      this.heldRoot.add(m3);
+      this.heldMesh = m3;
+    }
+    const m1 = this.cloneTemplate(spec.glbName);
+    if (m1) {
+      m1.scale.setScalar(1.1);
+      // Orient weapon forward along camera -Z in 1P viewmodel
+      m1.rotation.set(0, Math.PI, 0);
+      this.fpRoot.add(m1);
+      this.fpMesh = m1;
+    }
+  }
+
+  /** Trigger primary fire / punch / throw / launch / horn / taser / stinger. Returns clip name if fired. */
+  tryFire(opts: {
+    origin: THREE.Vector3;
+    aimDir: THREE.Vector3;
+    driving: boolean;
+    carYaw?: number;
+    carPos?: THREE.Vector3;
+    isTriggerDown: boolean;
+    justPressed: boolean;
+  }): { fired: boolean; animClip?: string; weapon?: WeaponSpec } {
+    if (this.cooldown > 0) return { fired: false };
+    const spec = opts.driving ? this.getDriveByWeapon() : this.current;
+    if (!spec) return { fired: false };
+
+    if (spec.auto) {
+      if (!opts.isTriggerDown) return { fired: false };
+    } else {
+      if (!opts.justPressed) return { fired: false };
+    }
+
+    if (spec.id !== 'fists') {
+      const rem = this.ammo.get(spec.id) ?? 0;
+      if (rem <= 0) {
+        this.cycle(1, opts.driving);
+        return { fired: false };
+      }
+      this.ammo.set(spec.id, rem - 1);
+    }
+
+    this.cooldown = spec.interval;
+    this.sinceShot = 0;
+    this.fpRecoil = 1.0;
+
+    const dir = this.tmpDir.copy(opts.aimDir).normalize();
+    let animClip: string = spec.shootClip;
+
+    if (spec.mode === 'melee') {
+      const clips = ['punch', 'punch2', 'uppercut'] as const;
+      const dmgTable = [22, 22, 42];
+      animClip = clips[this.comboStep % 3];
+      const dmg = dmgTable[this.comboStep % 3];
+      this.comboStep = (this.comboStep + 1) % 3;
+      this.comboResetTimer = 0.85;
+      this.doMeleeStrike(opts.origin, dir, spec.range, dmg, animClip === 'uppercut');
+    } else if (spec.mode === 'gun') {
+      this.doGunShot(spec, opts.origin, dir, opts.driving);
+    } else if (spec.mode === 'launcher') {
+      this.doRocketLaunch(spec, opts.origin, dir);
+    } else if (spec.mode === 'horn') {
+      this.doAirHorn(spec, opts.origin, dir);
+    } else if (spec.mode === 'taser') {
+      this.doTaser(spec, opts.origin, dir);
+    } else if (spec.mode === 'stinger') {
+      this.doDeployStinger(opts.origin, dir, opts.driving, opts.carPos, opts.carYaw);
+      this.hideHeldTimer = 0.35;
+    } else if (spec.mode === 'throw') {
+      this.doThrowProjectile(spec, opts.origin, dir);
+      this.hideHeldTimer = 0.42;
+    }
+
+    // Auto-cycle if we just emptied a weapon
+    if (spec.id !== 'fists' && (this.ammo.get(spec.id) ?? 0) <= 0) {
+      this.ctx.onToast(`${spec.label} empty — switched weapon`);
+      this.cycle(1, opts.driving);
+    }
+
+    return { fired: true, animClip, weapon: spec };
+  }
+
+  /** Remote-detonate all planted Sticky C4 Charges simultaneously (`G` / `BOOM`)! */
+  detonateCharges(): number {
+    if (this.stuckCharges.length === 0) return 0;
+    const list = this.stuckCharges.splice(0, this.stuckCharges.length);
+    for (const ch of list) {
+      const p = ch.pos.clone();
+      ch.mesh.removeFromParent();
+      this.explode(p, 9.0, 165, 115, 0xff4518);
+    }
+    this.ctx.onToast(`🧨 DETONATED ${list.length} STICKY CHARGE${list.length > 1 ? 'S' : ''}!`);
+    return list.length;
+  }
+
+  private doMeleeStrike(origin: THREE.Vector3, dir: THREE.Vector3, range: number, dmg: number, heavy: boolean): void {
+    this.ctx.audio.playWeaponSfx('punch');
+    let hitAny = false;
+    for (const p of this.ctx.peds) {
+      const dx = p.x - origin.x;
+      const dz = p.z - origin.z;
+      const d = Math.hypot(dx, dz);
+      if (d < range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.35) {
+        hitAny = true;
+        this.ctx.particles.burst({ x: p.x, y: 1.25, z: p.z, count: heavy ? 16 : 9, speedMax: 6, colorStart: 0xffe49a, colorEnd: 0xff5c5c, additive: true });
+        this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy);
+        this.ctx.onAddHeat(0.35);
+      }
+    }
+    // Can also punch nearby traffic/police doors!
+    for (const pol of this.ctx.police) {
+      if (Math.hypot(pol.pos.x - origin.x, pol.pos.z - origin.z) < range + 1.5) {
+        hitAny = true;
+        this.ctx.onPoliceDamaged?.(pol, dmg * 0.4, pol.pos);
+        this.ctx.particles.burst({ x: pol.pos.x, y: 0.9, z: pol.pos.z, count: 10, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
+        this.ctx.onAddHeat(0.6);
+      }
+    }
+    if (hitAny) this.ctx.onCameraShake(heavy ? 0.32 : 0.16);
+  }
+
+  private doGunShot(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, driving: boolean): void {
+    this.ctx.audio.playWeaponSfx(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol');
+    this.ctx.flashes.flash(origin.x + dir.x * 0.4, origin.y + dir.y * 0.4, origin.z + dir.z * 0.4, 0xffd27a, spec.id === 'shotgun' ? 2.4 : 1.6, 9, 0.08);
+    this.ctx.particles.burst({
+      x: origin.x + dir.x * 0.45,
+      y: origin.y + dir.y * 0.45,
+      z: origin.z + dir.z * 0.45,
+      count: spec.id === 'shotgun' ? 10 : 5,
+      speedMax: 7,
+      colorStart: 0xfff3c4,
+      colorEnd: 0xff7b29,
+      additive: true,
+    });
+    this.ctx.onCameraShake(spec.id === 'shotgun' ? 0.28 : spec.id === 'smg' ? 0.06 : 0.11);
+
+    const spreadMult = driving ? 1.4 : 1.0;
+    for (let pel = 0; pel < spec.pellets; pel++) {
+      const s = spec.spread * spreadMult;
+      const sx = dir.x + (Math.random() - 0.5) * s * 2;
+      const sy = dir.y + (Math.random() - 0.5) * s * 1.1;
+      const sz = dir.z + (Math.random() - 0.5) * s * 2;
+      const len = Math.hypot(sx, sy, sz) || 1;
+      const rx = sx / len, ry = sy / len, rz = sz / len;
+
+      let hitDist = spec.range;
+      let hitKind: 'none' | 'wall' | 'ped' | 'car' | 'police' | 'heli' = 'none';
+      let hitPed: PedestrianAgent | null = null;
+      let hitPol: CombatPoliceTarget | null = null;
+      let hitCar: TrafficAgent | null = null;
+
+      // 1. Wall / building raycast (2D XZ)
+      const hLen = Math.hypot(rx, rz);
+      if (hLen > 0.05) {
+        const wall = this.ctx.collision.raycastXZ(origin.x, origin.z, rx / hLen, rz / hLen, spec.range * hLen);
+        if (wall) {
+          hitDist = Math.min(hitDist, wall.distance / hLen);
+          hitKind = 'wall';
+        }
+      }
+      // Ground plane hit if shooting downward
+      if (ry < -0.02) {
+        const tG = -origin.y / ry;
+        if (tG > 0.3 && tG < hitDist) {
+          hitDist = tG;
+          hitKind = 'wall';
+        }
+      }
+
+      // 2. Pedestrians
+      for (const p of this.ctx.peds) {
+        const px = p.x - origin.x;
+        const pz = p.z - origin.z;
+        const proj = px * rx + pz * rz;
+        if (proj < 0.4 || proj > hitDist) continue;
+        const py = origin.y + ry * proj;
+        if (py < 0 || py > 2.05) continue;
+        const perp2 = (px - rx * proj) ** 2 + (pz - rz * proj) ** 2;
+        if (perp2 < 0.65 * 0.65) {
+          hitDist = proj;
+          hitKind = 'ped';
+          hitPed = p;
+        }
+      }
+
+      // 3. Police cruisers
+      for (const pol of this.ctx.police) {
+        const px = pol.pos.x - origin.x;
+        const pz = pol.pos.z - origin.z;
+        const proj = px * rx + pz * rz;
+        if (proj < 0.5 || proj > hitDist) continue;
+        const py = origin.y + ry * proj;
+        if (py < -0.2 || py > 2.1) continue;
+        const perp2 = (px - rx * proj) ** 2 + (pz - rz * proj) ** 2;
+        if (perp2 < 1.9 * 1.9) {
+          hitDist = proj;
+          hitKind = 'police';
+          hitPol = pol;
+        }
+      }
+
+      // 4. Traffic vehicles
+      for (const ag of this.ctx.traffic) {
+        const px = ag.x - origin.x;
+        const pz = ag.z - origin.z;
+        const proj = px * rx + pz * rz;
+        if (proj < 0.6 || proj > hitDist) continue;
+        const py = origin.y + ry * proj;
+        if (py < -0.2 || py > 2.0) continue;
+        const perp2 = (px - rx * proj) ** 2 + (pz - rz * proj) ** 2;
+        if (perp2 < 1.8 * 1.8) {
+          hitDist = proj;
+          hitKind = 'car';
+          hitCar = ag;
+        }
+      }
+
+      // 5. Police helicopter
+      if (this.ctx.heliActive) {
+        const hx = this.ctx.heliPos.x - origin.x;
+        const hy = this.ctx.heliPos.y - origin.y;
+        const hz = this.ctx.heliPos.z - origin.z;
+        const proj = hx * rx + hy * ry + hz * rz;
+        if (proj > 2 && proj < hitDist) {
+          const perp2 = (hx - rx * proj) ** 2 + (hy - ry * proj) ** 2 + (hz - rz * proj) ** 2;
+          if (perp2 < 3.4 * 3.4) {
+            hitDist = proj;
+            hitKind = 'heli';
+          }
+        }
+      }
+
+      const endX = origin.x + rx * hitDist;
+      const endY = Math.max(0.05, origin.y + ry * hitDist);
+      const endZ = origin.z + rz * hitDist;
+      this.spawnTracer(origin.x, origin.y, origin.z, endX, endY, endZ, spec.tracerColor, 0.075);
+
+      if (hitKind === 'wall') {
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 5, speedMax: 5, colorStart: 0xffe49a, colorEnd: 0x94a3b8, additive: true });
+        if (endY < 0.35) {
+          this.ctx.decals.spawn({ kind: 'bullet', x: endX, y: 0.045, z: endZ, width: 0.32, length: 0.32, life: 24 });
+        }
+      } else if (hitKind === 'ped' && hitPed) {
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
+        this.ctx.onPedHit?.(hitPed, 4.0, true);
+        this.ctx.onAddHeat(0.45 / spec.pellets);
+      } else if (hitKind === 'police' && hitPol) {
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
+        this.ctx.onPoliceDamaged?.(hitPol, spec.damage * 0.55, this.tmpA.set(endX, endY, endZ));
+        this.ctx.onAddHeat(0.5 / spec.pellets);
+      } else if (hitKind === 'car' && hitCar) {
+        hitCar.speed = Math.max(0, hitCar.speed * 0.4);
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 7, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
+        this.ctx.onAddHeat(0.28 / spec.pellets);
+      } else if (hitKind === 'heli') {
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 12, speedMax: 9, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
+        this.ctx.onHeliDamaged?.(spec.damage);
+        this.ctx.onAddHeat(0.35 / spec.pellets);
+      }
+    }
+  }
+
+  private doRocketLaunch(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
+    this.ctx.audio.playWeaponSfx('rocket');
+    this.ctx.onCameraShake(0.42);
+    this.ctx.flashes.flash(origin.x, origin.y, origin.z, 0xff9f43, 2.6, 12, 0.14);
+    // Backblast smoke behind launcher!
+    this.ctx.particles.burst({
+      x: origin.x - dir.x * 0.8,
+      y: origin.y - dir.y * 0.4,
+      z: origin.z - dir.z * 0.8,
+      count: 14,
+      speedMax: 6,
+      colorStart: 0xffe0a3,
+      colorEnd: 0x64748b,
+      additive: false,
+    });
+
+    const rocketMesh = this.cloneTemplate('rocket') ?? new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8).rotateX(Math.PI * 0.5),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xff5722, emissiveIntensity: 1.5 }),
+    );
+    rocketMesh.position.copy(origin).addScaledVector(dir, 0.7);
+    rocketMesh.lookAt(rocketMesh.position.clone().add(dir));
+    this.ctx.scene.add(rocketMesh);
+
+    this.projectiles.push({
+      kind: 'rocket',
+      mesh: rocketMesh,
+      pos: rocketMesh.position.clone(),
+      vel: dir.clone().multiplyScalar(28),
+      fuse: spec.range / 28,
+      age: 0,
+    });
+  }
+
+  private doThrowProjectile(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
+    this.ctx.audio.playWeaponSfx('throw');
+    const mesh = this.cloneTemplate(spec.glbName) ?? new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshStandardMaterial({ color: spec.tracerColor, emissive: spec.tracerColor, emissiveIntensity: 0.7 }),
+    );
+    mesh.scale.setScalar(1.35);
+    const startPos = origin.clone().addScaledVector(dir, 0.5);
+    mesh.position.copy(startPos);
+    this.ctx.scene.add(mesh);
+
+    const speed = spec.id === 'charge' ? 14.5 : 17.5;
+    const vel = dir.clone().multiplyScalar(speed);
+    vel.y = Math.max(4.5, dir.y * speed + 5.8);
+
+    this.projectiles.push({
+      kind: spec.id as 'grenade' | 'molotov' | 'smoke' | 'charge',
+      mesh,
+      pos: startPos,
+      vel,
+      fuse: spec.id === 'grenade' ? 2.0 : spec.id === 'smoke' ? 1.2 : 3.5,
+      age: 0,
+    });
+  }
+
+  private doAirHorn(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
+    this.ctx.audio.playWeaponSfx('horn');
+    this.ctx.onCameraShake(0.22);
+    for (let i = 0; i < 3; i++) {
+      this.spawnRingWave(origin.x + dir.x * (1.2 + i * 1.4), origin.z + dir.z * (1.2 + i * 1.4), 0x38e8ff, 4.5 + i * 2.5, 0.42 + i * 0.1);
+    }
+    let affected = 0;
+    for (const p of this.ctx.peds) {
+      const dx = p.x - origin.x;
+      const dz = p.z - origin.z;
+      const d = Math.hypot(dx, dz);
+      if (d < spec.range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.72) {
+        this.ctx.onPedHit?.(p, 3.2, false);
+        affected++;
+      }
+    }
+    for (const ag of this.ctx.traffic) {
+      const dx = ag.x - origin.x;
+      const dz = ag.z - origin.z;
+      const d = Math.hypot(dx, dz);
+      if (d < spec.range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.72) {
+        ag.speed *= 0.15;
+        ag.braking = true;
+        affected++;
+      }
+    }
+    if (affected > 0) this.ctx.onToast(`📣 AIR HORN blasted ${affected} nearby!`);
+  }
+
+  private doTaser(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
+    this.ctx.audio.playWeaponSfx('taser');
+    let bestDist = spec.range;
+    let targetPed: PedestrianAgent | null = null;
+    for (const p of this.ctx.peds) {
+      const dx = p.x - origin.x;
+      const dz = p.z - origin.z;
+      const proj = dx * dir.x + dz * dir.z;
+      if (proj < 0.4 || proj > bestDist) continue;
+      const perp2 = (dx - dir.x * proj) ** 2 + (dz - dir.z * proj) ** 2;
+      if (perp2 < 0.85 * 0.85) {
+        bestDist = proj;
+        targetPed = p;
+      }
+    }
+    const endX = targetPed ? targetPed.x : origin.x + dir.x * bestDist;
+    const endY = targetPed ? 1.15 : Math.max(0.3, origin.y + dir.y * bestDist);
+    const endZ = targetPed ? targetPed.z : origin.z + dir.z * bestDist;
+
+    // Twin crackling cyan-white taser arcs!
+    this.spawnTracer(origin.x, origin.y + 0.04, origin.z, endX + 0.08, endY + 0.08, endZ, 0x67e8f9, 0.35);
+    this.spawnTracer(origin.x, origin.y - 0.04, origin.z, endX - 0.08, endY - 0.08, endZ, 0xe0f2fe, 0.35);
+    this.ctx.flashes.flash(endX, endY, endZ, 0x38bdf8, 2.2, 8, 0.18, 'electric');
+    this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 16, speedMax: 6, colorStart: 0xe0f2fe, colorEnd: 0x0284c7, additive: true });
+
+    if (targetPed) {
+      this.ctx.onPedHit?.(targetPed, 4.0, false);
+      this.ctx.onToast('⚡ TASER STUNNED TARGET (4s)!');
+      this.ctx.onAddHeat(0.2);
+    }
+  }
+
+  private doDeployStinger(
+    origin: THREE.Vector3,
+    dir: THREE.Vector3,
+    driving: boolean,
+    carPos?: THREE.Vector3,
+    carYaw?: number,
+  ): void {
+    this.ctx.audio.playWeaponSfx('throw');
+    let sx = origin.x + dir.x * 3.2;
+    let sz = origin.z + dir.z * 3.2;
+    let yaw = Math.atan2(dir.x, dir.z);
+    if (driving && carPos && carYaw !== undefined) {
+      sx = carPos.x - Math.sin(carYaw) * 3.4;
+      sz = carPos.z - Math.cos(carYaw) * 3.4;
+      yaw = carYaw;
+    }
+
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.06, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
+    );
+    base.position.y = 0.04;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(4.82, 0.07, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
+    );
+    stripe.position.y = 0.05;
+    g.add(base, stripe);
+    const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 4);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+    for (let i = -8; i <= 8; i++) {
+      const sp = new THREE.Mesh(spikeGeo, spikeMat);
+      sp.position.set(i * 0.28, 0.12, 0);
+      g.add(sp);
+    }
+    g.position.set(sx, 0, sz);
+    g.rotation.y = yaw;
+    this.ctx.scene.add(g);
+
+    if (this.stingers.length >= 3) {
+      const old = this.stingers.shift()!;
+      old.mesh.removeFromParent();
+    }
+    this.stingers.push({ x: sx, z: sz, yaw, life: 40, bites: 6, mesh: g, hitIds: new Set() });
+    this.ctx.onToast(driving ? '🔺 SPIKE STINGER DROPPED BEHIND CAR!' : '🔺 SPIKE STINGER DEPLOYED ACROSS ROAD!');
+  }
+
+  private spawnTracer(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, color: number, maxLife: number): void {
+    const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.05) return;
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mesh = new THREE.Mesh(this.tracerGeo, mat);
+    mesh.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
+    mesh.scale.set(1, 1, len);
+    mesh.lookAt(x2, y2, z2);
+    this.ctx.scene.add(mesh);
+    this.tracers.push({ mesh, mat, life: maxLife, maxLife });
+  }
+
+  private spawnRingWave(x: number, z: number, color: number, maxRadius: number, maxAge: number): void {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    const mesh = new THREE.Mesh(this.ringGeo, mat);
+    mesh.position.set(x, 0.25, z);
+    mesh.scale.setScalar(0.5);
+    this.ctx.scene.add(mesh);
+    this.ringWaves.push({ mesh, mat, age: 0, maxAge, maxRadius });
+  }
+
+  private explode(center: THREE.Vector3, radius: number, pedDmg: number, carDmg: number, flashHex: number): void {
+    this.ctx.audio.playWeaponSfx('explosion');
+    this.ctx.onCameraShake(0.65);
+    this.ctx.flashes.flash(center.x, center.y + 1.1, center.z, flashHex, 3.2, 22, 0.35, 'fire');
+    this.ctx.particles.burst({ x: center.x, y: center.y + 0.8, z: center.z, count: 44, speedMax: 15, colorStart: 0xfff0a0, colorEnd: 0xff3b14, additive: true });
+    this.ctx.particles.burst({ x: center.x, y: center.y + 1.0, z: center.z, count: 22, speedMax: 6, colorStart: 0x475569, colorEnd: 0x1e293b, additive: false });
+    this.ctx.debris.spawnExplosion({ x: center.x, y: center.y + 0.6, z: center.z, count: 22, speedMin: 6, speedMax: 18, color: 0xff9f43 });
+    this.ctx.decals.spawn({ kind: 'scorch', x: center.x, y: 0.045, z: center.z, width: radius * 0.7, length: radius * 0.7, life: 45 });
+    this.spawnRingWave(center.x, center.z, 0xff9f43, radius, 0.45);
+
+    let hitSomething = false;
+    for (const p of this.ctx.peds) {
+      const d = Math.hypot(p.x - center.x, p.z - center.z);
+      if (d < radius) {
+        hitSomething = true;
+        this.ctx.onPedHit?.(p, 5.0, pedDmg * (1 - d / radius) > 50);
+      }
+    }
+    for (const ag of this.ctx.traffic) {
+      const d = Math.hypot(ag.x - center.x, ag.z - center.z);
+      if (d < radius) {
+        hitSomething = true;
+        ag.speed = 0;
+        ag.braking = true;
+        this.ctx.particles.burst({ x: ag.x, y: 1.0, z: ag.z, count: 16, speedMax: 8, colorStart: 0xff9f43, colorEnd: 0xff2200, additive: true });
+      }
+    }
+    for (const pol of this.ctx.police) {
+      const d = Math.hypot(pol.pos.x - center.x, pol.pos.z - center.z);
+      if (d < radius) {
+        hitSomething = true;
+        this.ctx.onPoliceDamaged?.(pol, carDmg * (1 - d / radius), center);
+      }
+    }
+    if (this.ctx.heliActive && this.ctx.heliPos.distanceTo(center) < radius + 4.5) {
+      hitSomething = true;
+      this.ctx.onHeliDamaged?.(carDmg * 1.3);
+    }
+    this.ctx.onAddHeat(hitSomething ? 1.15 : 0.45);
+  }
+
+  private plantStickyCharge(pos: THREE.Vector3): void {
+    // Check if near a police cruiser or traffic car to stick directly onto its body!
+    let trafficRef: TrafficAgent | null = null;
+    let policeRef: CombatPoliceTarget | null = null;
+    const localOff = new THREE.Vector3();
+
+    for (const pol of this.ctx.police) {
+      if (Math.hypot(pol.pos.x - pos.x, pol.pos.z - pos.z) < 2.8) {
+        policeRef = pol;
+        localOff.set(0, 1.05, 0);
+        break;
+      }
+    }
+    if (!policeRef) {
+      for (const ag of this.ctx.traffic) {
+        if (Math.hypot(ag.x - pos.x, ag.z - pos.z) < 2.6) {
+          trafficRef = ag;
+          localOff.set(0, 1.05, 0);
+          break;
+        }
+      }
+    }
+
+    const g = new THREE.Group();
+    const m = this.cloneTemplate('sticky_charge') ?? new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.14, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }),
+    );
+    m.scale.setScalar(1.4);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2e55 });
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), ledMat);
+    led.position.set(0, 0.14, 0);
+    g.add(m, led);
+    g.position.copy(pos);
+    g.position.y = Math.max(0.08, pos.y);
+    this.ctx.scene.add(g);
+
+    if (this.stuckCharges.length >= 3) {
+      const old = this.stuckCharges.shift()!;
+      old.mesh.removeFromParent();
+    }
+    this.stuckCharges.push({ mesh: g, ledMat, pos: g.position.clone(), trafficRef, policeRef, localOff });
+    this.ctx.audio.playImpact(0.45);
+    this.ctx.onToast(
+      policeRef || trafficRef
+        ? `🧨 STICKY C4 ATTACHED TO VEHICLE (${this.stuckCharges.length}) — press G / BOOM!`
+        : `🧨 STICKY C4 PLANTED (${this.stuckCharges.length}) — press G / BOOM to detonate!`,
+    );
+  }
+
+  /** Step all projectiles, fire patches, smoke clouds, stingers, sticky charges, and tracers. */
+  update(dt: number, simTime: number): void {
+    this.cooldown = Math.max(0, this.cooldown - dt);
+    this.sinceShot += dt;
+    this.fpRecoil = Math.max(0, this.fpRecoil - dt * 5.5);
+    if (this.hideHeldTimer > 0) {
+      this.hideHeldTimer = Math.max(0, this.hideHeldTimer - dt);
+    }
+    if (this.comboResetTimer > 0) {
+      this.comboResetTimer -= dt;
+      if (this.comboResetTimer <= 0) this.comboStep = 0;
+    }
+
+    if (this.heldMesh) {
+      this.heldMesh.visible = this.hideHeldTimer <= 0;
+    }
+    if (this.fpMesh) {
+      const bob = Math.sin(simTime * 3.2) * 0.006;
+      this.fpRoot.position.set(0.28, -0.24 + bob + this.fpRecoil * 0.04, -0.52 + this.fpRecoil * 0.08);
+      this.fpRoot.rotation.set(this.fpRecoil * 0.24, 0, 0);
+    }
+
+    // 1. Tracers fade
+    for (let i = this.tracers.length - 1; i >= 0; i--) {
+      const tr = this.tracers[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        tr.mesh.removeFromParent();
+        tr.mat.dispose();
+        this.tracers.splice(i, 1);
+      } else {
+        tr.mat.opacity = (tr.life / tr.maxLife) * 0.92;
+      }
+    }
+
+    // 2. Acoustic / shockwave rings
+    for (let i = this.ringWaves.length - 1; i >= 0; i--) {
+      const rw = this.ringWaves[i];
+      rw.age += dt;
+      if (rw.age >= rw.maxAge) {
+        rw.mesh.removeFromParent();
+        rw.mat.dispose();
+        this.ringWaves.splice(i, 1);
+      } else {
+        const u = rw.age / rw.maxAge;
+        rw.mesh.scale.setScalar(0.5 + u * rw.maxRadius);
+        rw.mat.opacity = (1 - u) * 0.8;
+      }
+    }
+
+    // 3. Flying / arcing projectiles
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.age += dt;
+      pr.fuse -= dt;
+
+      if (pr.kind === 'rocket') {
+        pr.pos.addScaledVector(pr.vel, dt);
+        pr.mesh.position.copy(pr.pos);
+        // Smoke trail
+        if (Math.random() < 0.7) {
+          this.ctx.particles.emit({
+            x: pr.pos.x, y: pr.pos.y, z: pr.pos.z,
+            vx: (Math.random() - 0.5) * 0.8, vy: 0.6, vz: (Math.random() - 0.5) * 0.8,
+            sizeStart: 0.45, sizeEnd: 1.5, life: 0.55,
+            colorStart: 0xffe49a, colorEnd: 0x64748b, additive: false,
+          });
+        }
+        const hitWall = this.ctx.collision.resolveCircle(pr.pos.x, pr.pos.z, 0.45).hit || pr.pos.y <= 0.15;
+        let hitTarget = hitWall || pr.fuse <= 0;
+        if (!hitTarget && pr.age > 0.08) {
+          for (const pol of this.ctx.police) {
+            if (Math.hypot(pol.pos.x - pr.pos.x, pol.pos.z - pr.pos.z) < 2.2 && pr.pos.y < 2.4) { hitTarget = true; break; }
+          }
+          if (!hitTarget) {
+            for (const ag of this.ctx.traffic) {
+              if (Math.hypot(ag.x - pr.pos.x, ag.z - pr.pos.z) < 2.1 && pr.pos.y < 2.2) { hitTarget = true; break; }
+            }
+          }
+          if (!hitTarget && this.ctx.heliActive && pr.pos.distanceTo(this.ctx.heliPos) < 4.5) {
+            hitTarget = true;
+          }
+        }
+        if (hitTarget) {
+          pr.mesh.removeFromParent();
+          this.projectiles.splice(i, 1);
+          this.explode(pr.pos, 10.5, 200, 160, 0xff7b1a);
+        }
+        continue;
+      }
+
+      // Thrown ballistic arc (grenade, molotov, smoke, sticky charge)
+      pr.vel.y -= 20.0 * dt;
+      pr.pos.addScaledVector(pr.vel, dt);
+      pr.mesh.position.copy(pr.pos);
+      pr.mesh.rotation.x += dt * 7;
+      pr.mesh.rotation.z += dt * 5;
+
+      const wallRes = this.ctx.collision.resolveCircle(pr.pos.x, pr.pos.z, 0.25);
+      if (wallRes.hit) {
+        pr.pos.x = wallRes.x;
+        pr.pos.z = wallRes.z;
+        pr.vel.x *= -0.35;
+        pr.vel.z *= -0.35;
+      }
+
+      const hitGround = pr.pos.y <= 0.14;
+      if (hitGround) {
+        pr.pos.y = 0.14;
+        if (pr.kind === 'molotov') {
+          pr.mesh.removeFromParent();
+          this.projectiles.splice(i, 1);
+          this.ctx.audio.playWeaponSfx('explosion');
+          this.ctx.flashes.flash(pr.pos.x, 0.8, pr.pos.z, 0xff6b1a, 2.5, 14, 0.25, 'fire');
+          this.ctx.decals.spawn({ kind: 'scorch', x: pr.pos.x, y: 0.045, z: pr.pos.z, width: 5.5, length: 5.5, life: 22 });
+          this.firePatches.push({ x: pr.pos.x, z: pr.pos.z, life: 6.5, tick: 0, lightTimer: 0 });
+          this.ctx.onAddHeat(0.6);
+          continue;
+        }
+        if (pr.kind === 'charge') {
+          pr.mesh.removeFromParent();
+          this.projectiles.splice(i, 1);
+          this.plantStickyCharge(pr.pos);
+          continue;
+        }
+        // Bounce grenade / smoke canister
+        pr.vel.y = Math.abs(pr.vel.y) * 0.32;
+        pr.vel.x *= 0.58;
+        pr.vel.z *= 0.58;
+      }
+
+      // Sticky charge also sticks directly to cars in mid-air!
+      if (pr.kind === 'charge' && pr.pos.y < 1.85) {
+        let hitCar = false;
+        for (const pol of this.ctx.police) {
+          if (Math.hypot(pol.pos.x - pr.pos.x, pol.pos.z - pr.pos.z) < 2.2) { hitCar = true; break; }
+        }
+        if (!hitCar) {
+          for (const ag of this.ctx.traffic) {
+            if (Math.hypot(ag.x - pr.pos.x, ag.z - pr.pos.z) < 2.1) { hitCar = true; break; }
+          }
+        }
+        if (hitCar) {
+          pr.mesh.removeFromParent();
+          this.projectiles.splice(i, 1);
+          this.plantStickyCharge(pr.pos);
+          continue;
+        }
+      }
+
+      if (pr.fuse <= 0) {
+        pr.mesh.removeFromParent();
+        this.projectiles.splice(i, 1);
+        if (pr.kind === 'grenade') {
+          this.explode(pr.pos, 8.2, 150, 105, 0xff6b22);
+        } else if (pr.kind === 'smoke') {
+          this.ctx.audio.playWeaponSfx('throw');
+          this.smokeClouds.push({ x: pr.pos.x, z: pr.pos.z, life: 10.5, maxLife: 10.5, emitTimer: 0 });
+          this.ctx.onToast('💨 SMOKE SCREEN DEPLOYED — breaks cop line of sight!');
+        } else if (pr.kind === 'charge') {
+          this.plantStickyCharge(pr.pos);
+        }
+      }
+    }
+
+    // 4. Molotov Fire Patches
+    for (let i = this.firePatches.length - 1; i >= 0; i--) {
+      const fp = this.firePatches[i];
+      fp.life -= dt;
+      fp.tick -= dt;
+      fp.lightTimer -= dt;
+      if (fp.life <= 0) {
+        this.firePatches.splice(i, 1);
+        continue;
+      }
+      if (fp.lightTimer <= 0) {
+        fp.lightTimer = 0.14;
+        this.ctx.flashes.flash(fp.x, 0.9, fp.z, 0xff6b1a, 1.5, 10, 0.18, 'fire');
+      }
+      if (Math.random() < 0.75) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * 2.8;
+        this.ctx.particles.emit({
+          x: fp.x + Math.cos(a) * r,
+          y: 0.18,
+          z: fp.z + Math.sin(a) * r,
+          vx: (Math.random() - 0.5) * 0.7,
+          vy: 2.2 + Math.random() * 1.8,
+          vz: (Math.random() - 0.5) * 0.7,
+          sizeStart: 0.75,
+          sizeEnd: 1.9,
+          life: 0.65,
+          colorStart: 0xffe066,
+          colorEnd: 0xff3b0a,
+          additive: true,
+        });
+      }
+      if (fp.tick <= 0) {
+        fp.tick = 0.35;
+        for (const p of this.ctx.peds) {
+          if (Math.hypot(p.x - fp.x, p.z - fp.z) < 3.4) {
+            this.ctx.onPedHit?.(p, 3.0, true);
+          }
+        }
+        for (const pol of this.ctx.police) {
+          if (Math.hypot(pol.pos.x - fp.x, pol.pos.z - fp.z) < 3.8) {
+            this.ctx.onPoliceDamaged?.(pol, 14, this.tmpB.set(fp.x, 0.5, fp.z));
+          }
+        }
+      }
+    }
+
+    // 5. Smoke Grenade Clouds (billowy soft Gaussian smoke!)
+    for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
+      const sc = this.smokeClouds[i];
+      sc.life -= dt;
+      sc.emitTimer -= dt;
+      if (sc.life <= 0) {
+        this.smokeClouds.splice(i, 1);
+        continue;
+      }
+      if (sc.emitTimer <= 0) {
+        sc.emitTimer = 0.08;
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.random() * 4.2;
+        this.ctx.particles.emit({
+          x: sc.x + Math.cos(a) * r,
+          y: 0.6 + Math.random() * 1.4,
+          z: sc.z + Math.sin(a) * r,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: 0.8 + Math.random() * 0.9,
+          vz: (Math.random() - 0.5) * 1.1,
+          sizeStart: 2.2,
+          sizeEnd: 5.5,
+          life: 1.9,
+          colorStart: 0xcbd5e1,
+          colorEnd: 0x94a3b8,
+          additive: false,
+        });
+      }
+      // Confuse cops & stall traffic inside smoke!
+      for (const pol of this.ctx.police) {
+        if (Math.hypot(pol.pos.x - sc.x, pol.pos.z - sc.z) < 6.8) {
+          pol.speed *= Math.exp(-dt * 4);
+        }
+      }
+      for (const ag of this.ctx.traffic) {
+        if (Math.hypot(ag.x - sc.x, ag.z - sc.z) < 6.5) {
+          ag.speed *= Math.exp(-dt * 4);
+          ag.braking = true;
+        }
+      }
+    }
+
+    // 6. Stinger Spike Strips
+    for (let i = this.stingers.length - 1; i >= 0; i--) {
+      const st = this.stingers[i];
+      st.life -= dt;
+      if (st.life <= 0 || st.bites <= 0) {
+        st.mesh.removeFromParent();
+        this.stingers.splice(i, 1);
+        continue;
+      }
+      for (const pol of this.ctx.police) {
+        if (Math.hypot(pol.pos.x - st.x, pol.pos.z - st.z) < 2.6 && pol.stunTimer <= 0) {
+          pol.stunTimer = 4.2;
+          pol.speed *= 0.25;
+          pol.yaw += 0.9;
+          st.bites--;
+          this.ctx.audio.playImpact(0.9);
+          this.ctx.particles.burst({ x: pol.pos.x, y: 0.35, z: pol.pos.z, count: 16, speedMax: 7, colorStart: 0xe2e8f0, colorEnd: 0x475569, additive: false });
+          this.ctx.onToast('💥 POLICE CRUISER HIT STINGER — TYRES BLOWN!');
+        }
+      }
+      for (const ag of this.ctx.traffic) {
+        if (!st.hitIds.has(ag.id) && Math.hypot(ag.x - st.x, ag.z - st.z) < 2.5) {
+          st.hitIds.add(ag.id);
+          ag.speed = 0;
+          ag.braking = true;
+          st.bites--;
+          this.ctx.particles.burst({ x: ag.x, y: 0.3, z: ag.z, count: 12, speedMax: 6, colorStart: 0xcbd5e1, colorEnd: 0x475569, additive: false });
+        }
+      }
+    }
+
+    // 7. Planted Sticky Charges (track vehicle position + blink red LED!)
+    const blink = Math.sin(simTime * 14) > 0;
+    for (const ch of this.stuckCharges) {
+      if (ch.policeRef) {
+        ch.pos.set(ch.policeRef.pos.x, ch.localOff.y, ch.policeRef.pos.z);
+        ch.mesh.position.copy(ch.pos);
+        ch.mesh.rotation.y = ch.policeRef.yaw;
+      } else if (ch.trafficRef) {
+        ch.pos.set(ch.trafficRef.x, ch.localOff.y, ch.trafficRef.z);
+        ch.mesh.position.copy(ch.pos);
+        ch.mesh.rotation.y = ch.trafficRef.yaw;
+      }
+      ch.ledMat.color.setHex(blink ? 0xff2e55 : 0x550816);
+    }
+  }
+}

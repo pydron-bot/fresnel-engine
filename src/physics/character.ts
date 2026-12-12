@@ -62,6 +62,15 @@ export class CharacterActor {
   private grounded = true;
   private gaitPhase = 0;
   private recoveryT = 1;
+  private readonly ragStartPos = new THREE.Vector3();
+  private readonly ragStartQuat = new THREE.Quaternion();
+  private readonly ragLastPos = new THREE.Vector3();
+  private readonly ragLastQuat = new THREE.Quaternion();
+  private readonly uprightQuat = new THREE.Quaternion();
+
+  get isGrounded(): boolean {
+    return this.grounded;
+  }
 
   private readonly joints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
   private readonly prevJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
@@ -74,11 +83,17 @@ export class CharacterActor {
   private readonly torsoMesh: THREE.Mesh;
   private readonly headGroup: THREE.Group;
   private readonly statusMat: THREE.MeshStandardMaterial;
-  // Optional attached skeletal GLB human model (`player.glb`, etc.) with automatic Idle/Walk/Run/Fall clips
+  // Optional attached skeletal GLB human model (`player.glb`, etc.) with automatic Idle/Walk/Run + Upper-Body Combat clips
   private skinnedRoot: THREE.Object3D | null = null;
   private mixer: THREE.AnimationMixer | null = null;
   private actions: Record<string, THREE.AnimationAction> = {};
+  private upperActions: Record<string, THREE.AnimationAction> = {};
   private activeClip = '';
+  private activeAimClip: string | null = null;
+  private aimWeight = 0;
+  private oneShotAction: THREE.AnimationAction | null = null;
+  private oneShotTimer = 0;
+  private handMountCache: { bone: THREE.Object3D; localPos: THREE.Vector3; gripQuat: THREE.Quaternion } | null = null;
 
   private readonly LIMBS: [number, number, number][] = [
     [J_PELVIS, J_SPINE, 0.125], [J_CHEST, J_NECK, 0.056], [J_NECK, J_HEAD, 0.048],
@@ -193,6 +208,7 @@ export class CharacterActor {
   triggerRagdoll(impulseDir: THREE.Vector3, strength = 9.0): void {
     if (!this.ragdoll) {
       this.ragdoll = true;
+      this.evaluateIK(this.joints, 0);
       for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].copy(this.joints[i]);
     }
     const d = this.v1.copy(impulseDir).normalize();
@@ -208,10 +224,20 @@ export class CharacterActor {
   standUp(): void {
     if (!this.ragdoll) return;
     this.ragdoll = false;
+    this.ragStartPos.copy(this.ragLastPos);
+    this.ragStartQuat.copy(this.ragLastQuat);
     this.position.set(this.joints[J_PELVIS].x, this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z), this.joints[J_PELVIS].z);
     for (let i = 0; i < J_COUNT; i++) this.blendFrom[i].copy(this.joints[i]);
     this.recoveryT = 0;
     this.speed = 0;
+    this.velY = 0;
+    this.grounded = true;
+    if (this.actions['getupfast']) {
+      const act = this.actions['getupfast'];
+      act.setLoop(THREE.LoopOnce, 1);
+      act.clampWhenFinished = false;
+      this.playClip('getupfast', 0.08, 1.15);
+    }
   }
 
   update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
@@ -380,9 +406,9 @@ export class CharacterActor {
   }
 
   /**
-   * Attach a skeletal GLB character (e.g. Curbside `player.glb` with Idle/Walk/Run/Fall clips).
-   * Automatically crossfades skeletal clips while walking/running and falls back to the 17-joint
-   * Verlet ragdoll when `this.ragdoll = true`!
+   * Attach a skeletal GLB character (e.g. Curbside `player.glb` with Idle/Walk/Run + Combat clips).
+   * Keeps the skeletal GLB visible at all times — including during Verlet ragdoll tumbles and
+   * upright jumps (never reverts to the procedural mannequin or plays knockdown clips on jump).
    */
   attachSkinnedModel(root: THREE.Object3D | null, clips: readonly THREE.AnimationClip[] = []): void {
     if (this.skinnedRoot) {
@@ -391,15 +417,38 @@ export class CharacterActor {
     this.mixer?.stopAllAction();
     this.mixer = null;
     this.actions = {};
+    this.upperActions = {};
     this.activeClip = '';
+    this.activeAimClip = null;
+    this.aimWeight = 0;
+    this.oneShotAction = null;
+    this.oneShotTimer = 0;
+    this.handMountCache = null;
     this.skinnedRoot = root;
 
     if (root) {
       this.group.add(root);
       if (clips.length > 0) {
         this.mixer = new THREE.AnimationMixer(root);
+        const UPPER_BONES = new Set(['armr', 'arml', 'chest', 'head']);
+        const UPPER_CLIPS = new Set([
+          'aim', 'aimboth', 'aimrocket',
+          'shoot', 'shootboth', 'shootrocket',
+          'punch', 'punch2', 'uppercut', 'throw',
+        ]);
         for (const clip of clips) {
-          this.actions[clip.name.toLowerCase()] = this.mixer.clipAction(clip);
+          const key = clip.name.toLowerCase();
+          this.actions[key] = this.mixer.clipAction(clip);
+          if (UPPER_CLIPS.has(key)) {
+            const upperTracks = clip.tracks.filter((tr) => {
+              const bone = tr.name.replace(/\.(position|quaternion|scale)$/, '').replace(/\./g, '').toLowerCase();
+              return UPPER_BONES.has(bone);
+            });
+            if (upperTracks.length > 0) {
+              const upperClip = new THREE.AnimationClip(`${clip.name}_upper`, clip.duration, upperTracks);
+              this.upperActions[key] = this.mixer.clipAction(upperClip);
+            }
+          }
         }
         const idle = this.actions['idle'] ?? Object.values(this.actions)[0];
         if (idle) {
@@ -409,6 +458,67 @@ export class CharacterActor {
       }
     }
     this.syncVisuals(0);
+  }
+
+  /** Set or clear an upper-body aim stance (`'aim' | 'aimboth' | 'aimrocket' | null`) that layers over Walk/Run. */
+  setAimClip(name: string | null): void {
+    const nextKey = name ? name.toLowerCase() : null;
+    if (nextKey === this.activeAimClip) return;
+    if (this.activeAimClip && this.upperActions[this.activeAimClip]) {
+      this.upperActions[this.activeAimClip].stop();
+    }
+    this.activeAimClip = nextKey;
+    if (nextKey && this.upperActions[nextKey]) {
+      const act = this.upperActions[nextKey];
+      act.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+      act.setEffectiveWeight(this.aimWeight * 12);
+    }
+  }
+
+  /** Play an upper-body combat one-shot (`'shoot' | 'shootboth' | 'shootrocket' | 'punch' | 'punch2' | 'uppercut' | 'throw'`). */
+  playActionClip(name: string, speed = 1.15): void {
+    const key = name.toLowerCase();
+    const act = this.upperActions[key] ?? this.actions[key];
+    if (!act) return;
+    if (this.oneShotAction && this.oneShotAction !== act) {
+      this.oneShotAction.stop();
+    }
+    act.reset();
+    act.setLoop(THREE.LoopOnce, 1);
+    act.clampWhenFinished = false;
+    act.timeScale = speed;
+    act.setEffectiveWeight(18);
+    act.play();
+    this.oneShotAction = act;
+    this.oneShotTimer = act.getClip().duration / Math.max(0.2, speed);
+  }
+
+  /** Find the right-hand bone & local grip point/orientation on the attached GLB for holding weapons. */
+  getHandMount(): { bone: THREE.Object3D; localPos: THREE.Vector3; gripQuat: THREE.Quaternion } | null {
+    if (!this.skinnedRoot) return null;
+    if (this.handMountCache) return this.handMountCache;
+    let armR: THREE.Object3D | null = null;
+    let handMesh: THREE.Mesh | null = null;
+    this.skinnedRoot.traverse((o) => {
+      const n = o.name.replace(/\./g, '').toLowerCase();
+      if (!armR && (n === 'armr' || n === 'rightarm' || n === 'handr')) armR = o;
+      if (!handMesh && (o as THREE.Mesh).isMesh && /hand\.?r$/i.test(o.name)) {
+        handMesh = o as THREE.Mesh;
+      }
+    });
+    if (!armR) return null;
+    const localPos = new THREE.Vector3(-0.031, 0.581, 0.001);
+    if (handMesh) {
+      const hm = handMesh as THREE.Mesh;
+      if (hm.position.lengthSq() > 1e-4) {
+        localPos.copy(hm.position);
+      }
+    }
+    // In Curbside GLBs, armR rests at Rx(180°) with +Y down the arm to the fist; when raised to aim (Rx(+90°)),
+    // Rx(-90°) aligns weapon +Z (barrel) along armR +Y (straight forward) and weapon +Y (top) along armR -Z (straight up)!
+    const gripQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI * 0.5);
+    this.handMountCache = { bone: armR, localPos, gripQuat };
+    return this.handMountCache;
   }
 
   private playClip(name: string, fadeSec = 0.16, timeScale = 1): void {
@@ -424,31 +534,105 @@ export class CharacterActor {
   }
 
   private syncVisuals(dt = 0): void {
-    const useSkinned = this.skinnedRoot !== null && !this.ragdoll;
-    this.limbsMesh.visible = !useSkinned;
-    this.jointsMesh.visible = !useSkinned;
-    this.torsoMesh.visible = !useSkinned;
-    this.headGroup.visible = !useSkinned;
+    const hasSkinned = this.skinnedRoot !== null;
+    // Never expose the procedural capsule/sphere mannequin when a GLB character is attached!
+    this.limbsMesh.visible = !hasSkinned;
+    this.jointsMesh.visible = !hasSkinned;
+    this.torsoMesh.visible = !hasSkinned;
+    this.headGroup.visible = !hasSkinned;
 
     if (this.skinnedRoot) {
-      this.skinnedRoot.visible = useSkinned;
-      if (useSkinned) {
-        this.skinnedRoot.position.copy(this.position);
-        this.skinnedRoot.rotation.set(0, this.yaw, 0);
+      this.skinnedRoot.visible = true;
+      if (this.ragdoll) {
+        // Drive the GLB character's full 3D tumbling pose directly from the 17-particle Verlet ragdoll!
+        this.v2.subVectors(this.joints[J_CHEST], this.joints[J_PELVIS]);
+        if (this.v2.lengthSq() < 1e-6) this.v2.set(0, 1, 0);
+        else this.v2.normalize(); // +Y (torso up)
+        this.v3.subVectors(this.joints[J_L_SH], this.joints[J_R_SH]);
+        if (this.v3.lengthSq() < 1e-6) this.v3.set(1, 0, 0);
+        else this.v3.normalize(); // +X (character left)
+        this.v4.crossVectors(this.v3, this.v2); // X x Y = +Z (character forward)
+        if (this.v4.lengthSq() < 1e-6) this.v4.set(0, 0, 1);
+        else this.v4.normalize();
+        this.v3.crossVectors(this.v2, this.v4).normalize(); // Y x Z = +X
+        this.rotM.makeBasis(this.v3, this.v2, this.v4);
+        this.ragLastQuat.setFromRotationMatrix(this.rotM);
+
+        // Align GLB pelvis (local y ≈ 0.90) onto the Verlet pelvis particle so tumble pivots around center of mass
+        this.v1.set(0, 0.90, 0).applyQuaternion(this.ragLastQuat);
+        this.ragLastPos.subVectors(this.joints[J_PELVIS], this.v1);
+        const groundY = this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z);
+        if (this.ragLastPos.y < groundY - 0.85) this.ragLastPos.y = groundY - 0.85;
+
+        this.skinnedRoot.position.copy(this.ragLastPos);
+        this.skinnedRoot.quaternion.copy(this.ragLastQuat);
+
+        // Pause upper-body aiming while ragdolled and hold limp stagger/idle pose (no double-rotation from Fall clip!)
+        if (this.activeAimClip && this.upperActions[this.activeAimClip]) {
+          this.upperActions[this.activeAimClip].setEffectiveWeight(0);
+        }
         if (this.mixer && dt > 0) {
-          if (!this.grounded && this.actions['fall']) {
-            this.playClip('fall', 0.12, 1.0);
-          } else if (this.speed > 4.6 && this.actions['run']) {
-            this.playClip('run', 0.16, THREE.MathUtils.clamp(this.speed / 6.2, 0.85, 1.45));
-          } else if (this.speed > 0.35 && this.actions['walk']) {
-            this.playClip('walk', 0.16, THREE.MathUtils.clamp(this.speed / 2.8, 0.7, 1.6));
-          } else if (this.actions['idle']) {
-            this.playClip('idle', 0.2, 1.0);
-          }
+          if (this.actions['stagger']) this.playClip('stagger', 0.08, 0.25);
+          else if (this.actions['idle']) this.playClip('idle', 0.12, 0.5);
           this.mixer.update(dt);
         }
         return;
       }
+
+      // Upright locomotion, athletic jump (NEVER plays knockdown `fall` clip!), or smooth ragdoll stand-up recovery
+      this.uprightQuat.setFromAxisAngle(this.upAxis, this.yaw);
+      if (!this.grounded) {
+        // Subtle athletic upright pitch while jumping
+        const jumpPitch = THREE.MathUtils.clamp(-this.velY * 0.018, -0.10, 0.12);
+        this.quat.setFromAxisAngle(this.v1.set(1, 0, 0), jumpPitch);
+        this.uprightQuat.multiply(this.quat);
+      }
+
+      if (this.recoveryT < 1) {
+        const u = 1 - Math.pow(1 - this.recoveryT, 3);
+        this.skinnedRoot.position.lerpVectors(this.ragStartPos, this.position, u);
+        this.skinnedRoot.quaternion.slerpQuaternions(this.ragStartQuat, this.uprightQuat, u);
+      } else {
+        this.skinnedRoot.position.copy(this.position);
+        this.skinnedRoot.quaternion.copy(this.uprightQuat);
+      }
+
+      if (this.mixer && dt > 0) {
+        if (this.recoveryT < 0.82 && this.actions['getupfast']) {
+          // Let GetUpFast finish cleanly
+        } else if (!this.grounded) {
+          if (this.actions['jump']) {
+            this.playClip('jump', 0.08, 1.0);
+          } else if (this.speed > 1.0 && this.actions['run']) {
+            // Upright mid-air athletic stride — never plays knockdown `fall`!
+            this.playClip('run', 0.10, 0.42);
+          } else if (this.actions['idle']) {
+            this.playClip('idle', 0.10, 0.75);
+          }
+        } else if (this.speed > 4.6 && this.actions['run']) {
+          this.playClip('run', 0.16, THREE.MathUtils.clamp(this.speed / 5.5, 0.85, 1.45));
+        } else if (this.speed > 0.35 && this.actions['walk']) {
+          this.playClip('walk', 0.16, THREE.MathUtils.clamp(this.speed / 1.9, 0.75, 1.8));
+        } else if (this.actions['idle']) {
+          this.playClip('idle', 0.2, 1.0);
+        }
+
+        // Smoothly fade upper-body Aim stance & expire one-shot combat clips
+        const targetAim = this.activeAimClip ? 1 : 0;
+        this.aimWeight += (targetAim - this.aimWeight) * Math.min(1, dt * 12);
+        if (this.activeAimClip && this.upperActions[this.activeAimClip]) {
+          this.upperActions[this.activeAimClip].setEffectiveWeight(this.aimWeight * 12);
+        }
+        if (this.oneShotTimer > 0) {
+          this.oneShotTimer -= dt;
+          if (this.oneShotTimer <= 0 && this.oneShotAction) {
+            this.oneShotAction.stop();
+            this.oneShotAction = null;
+          }
+        }
+        this.mixer.update(dt);
+      }
+      return;
     }
     for (let i = 0; i < this.LIMBS.length; i++) {
       const [ia, ib, r] = this.LIMBS[i];

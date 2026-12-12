@@ -118,6 +118,74 @@ export class AudioBus {
     osc.stop(t + 0.38);
   }
 
+  /** Procedural gunshot / melee / launcher / gadget SFX burst. */
+  playWeaponSfx(kind: 'pistol' | 'smg' | 'shotgun' | 'rocket' | 'explosion' | 'horn' | 'taser' | 'punch' | 'throw' | 'carHorn'): void {
+    if (!this.enabled || !this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const burstNoise = (dur: number, cutoff: number, vol: number, type: BiquadFilterType = 'bandpass') => {
+      const n = Math.max(256, Math.floor(ctx.sampleRate * dur));
+      const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.32));
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const flt = ctx.createBiquadFilter();
+      flt.type = type;
+      flt.frequency.setValueAtTime(cutoff, t);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(vol, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      src.connect(flt).connect(g).connect(this.master!);
+      src.start(t);
+    };
+
+    if (kind === 'pistol') {
+      burstNoise(0.11, 1300, 0.42, 'bandpass');
+      this.playImpact(0.75);
+    } else if (kind === 'smg') {
+      burstNoise(0.065, 1900, 0.32, 'bandpass');
+    } else if (kind === 'shotgun') {
+      burstNoise(0.24, 720, 0.62, 'lowpass');
+      this.playImpact(1.1);
+    } else if (kind === 'rocket') {
+      burstNoise(0.32, 480, 0.55, 'lowpass');
+      this.playImpact(0.9);
+    } else if (kind === 'explosion') {
+      burstNoise(0.65, 280, 0.85, 'lowpass');
+      this.playImpact(1.4);
+    } else if (kind === 'horn' || kind === 'carHorn') {
+      const base = kind === 'carHorn' ? [349, 440] : [480, 605, 720];
+      const dur = kind === 'carHorn' ? 0.24 : 0.42;
+      for (const f of base) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, t);
+        g.gain.setValueAtTime(0.13, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        osc.connect(g).connect(this.master);
+        osc.start(t);
+        osc.stop(t + dur + 0.02);
+      }
+    } else if (kind === 'taser') {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(78, t);
+      osc.frequency.linearRampToValueAtTime(135, t + 0.28);
+      g.gain.setValueAtTime(0.22, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.connect(g).connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    } else if (kind === 'punch') {
+      this.playImpact(0.65);
+    } else if (kind === 'throw') {
+      burstNoise(0.12, 900, 0.22, 'highpass');
+    }
+  }
+
   dispose(): void {
     if (this.ctx) void this.ctx.close();
     this.ctx = null;

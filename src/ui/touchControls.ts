@@ -10,6 +10,8 @@ export interface TouchActionDef {
   label: string;
   hold?: boolean; // true = stays true while pressed; false = fires one-shot callback / flag
   accent?: boolean;
+  danger?: boolean;
+  visible?: boolean;
   onPress?: () => void;
 }
 
@@ -78,31 +80,47 @@ function ensureStyles(): void {
     }
     .fe-actions-cluster {
       position: fixed;
-      right: max(16px, env(safe-area-inset-right, 16px));
-      bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 18px));
-      display: grid; grid-template-columns: repeat(2, 58px); gap: 10px;
+      right: max(14px, env(safe-area-inset-right, 14px));
+      bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+      display: grid; grid-template-columns: repeat(2, 58px); gap: 9px;
       pointer-events: none;
+    }
+    .fe-actions-cluster.cols-3 {
+      grid-template-columns: repeat(3, 54px); gap: 8px;
+    }
+    .fe-actions-cluster.cols-3 .fe-act-btn {
+      width: 54px; height: 54px; font-size: 10px;
     }
     .fe-act-btn {
       width: 58px; height: 58px; border-radius: 50%;
-      background: rgba(12, 18, 30, 0.78); color: #eef4fc;
+      background: rgba(12, 18, 30, 0.80); color: #eef4fc;
       border: 1.5px solid rgba(255,255,255,0.22);
       backdrop-filter: blur(8px);
       font-family: system-ui, -apple-system, sans-serif;
-      font-size: 11px; font-weight: 700; letter-spacing: 0.2px;
+      font-size: 10.5px; font-weight: 700; letter-spacing: 0.2px;
+      line-height: 1.15; white-space: pre-line;
       display: flex; align-items: center; justify-content: center; text-align: center;
       pointer-events: auto; touch-action: none; user-select: none; cursor: pointer;
       box-shadow: 0 6px 18px rgba(0,0,0,0.42);
       transition: transform 0.08s, background 0.1s;
     }
+    .fe-act-btn.hidden { display: none; }
     .fe-act-btn.accent {
-      border-color: rgba(56,232,255,0.55);
-      background: rgba(24, 62, 118, 0.82);
+      border-color: rgba(56,232,255,0.62);
+      background: rgba(24, 62, 118, 0.84);
+    }
+    .fe-act-btn.danger {
+      border-color: rgba(255, 92, 124, 0.78);
+      background: rgba(155, 28, 52, 0.86);
     }
     .fe-act-btn.active {
       transform: scale(0.92);
       background: #2674d8;
       border-color: #93d5ff;
+    }
+    .fe-act-btn.danger.active {
+      background: #ef4444;
+      border-color: #fecaca;
     }
   `;
   document.head.appendChild(style);
@@ -115,6 +133,8 @@ export class TouchControls {
 
   private readonly stickBase: HTMLDivElement;
   private readonly stickKnob: HTMLDivElement;
+  private readonly cluster: HTMLDivElement;
+  private readonly buttons = new Map<string, HTMLButtonElement>();
   private readonly maxRadius = 38;
   private stickPointerId: number | null = null;
   private stickCenterX = 0;
@@ -168,6 +188,7 @@ export class TouchControls {
     // Right-side action buttons
     const cluster = document.createElement('div');
     cluster.className = 'fe-actions-cluster';
+    this.cluster = cluster;
     if (opts.bottomOffsetPx) {
       cluster.style.bottom = `max(${opts.bottomOffsetPx}px, calc(env(safe-area-inset-bottom, 0px) + ${opts.bottomOffsetPx}px))`;
     }
@@ -175,7 +196,7 @@ export class TouchControls {
       if (act.hold) this.state.holds[act.id] = false;
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `fe-act-btn${act.accent ? ' accent' : ''}`;
+      btn.className = `fe-act-btn${act.accent ? ' accent' : ''}${act.danger ? ' danger' : ''}${act.visible === false ? ' hidden' : ''}`;
       btn.textContent = act.label;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
@@ -192,10 +213,37 @@ export class TouchControls {
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
       btn.addEventListener('pointerleave', release);
+      this.buttons.set(act.id, btn);
       cluster.appendChild(btn);
     }
+    this.syncClusterCols();
     this.root.appendChild(cluster);
     document.body.appendChild(this.root);
+  }
+
+  /** Dynamically update a touch button's label, visibility, or accent/danger state (e.g. Car ↔ Foot). */
+  updateAction(
+    id: string,
+    patch: { label?: string; visible?: boolean; accent?: boolean; danger?: boolean },
+  ): void {
+    const btn = this.buttons.get(id);
+    if (!btn) return;
+    if (patch.label !== undefined) btn.textContent = patch.label;
+    if (patch.visible !== undefined) {
+      btn.classList.toggle('hidden', !patch.visible);
+      if (!patch.visible && id in this.state.holds) this.state.holds[id] = false;
+    }
+    if (patch.accent !== undefined) btn.classList.toggle('accent', patch.accent);
+    if (patch.danger !== undefined) btn.classList.toggle('danger', patch.danger);
+    this.syncClusterCols();
+  }
+
+  private syncClusterCols(): void {
+    let visCount = 0;
+    for (const btn of this.buttons.values()) {
+      if (!btn.classList.contains('hidden')) visCount++;
+    }
+    this.cluster.classList.toggle('cols-3', visCount > 4);
   }
 
   private updateStick(clientX: number, clientY: number): void {

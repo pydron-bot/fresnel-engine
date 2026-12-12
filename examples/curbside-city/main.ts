@@ -13,7 +13,9 @@
  *  - Synthwave Radio Stations (`R`) + Police Scanner Barks + Smart `AutopilotDriver` Non-Interactive Showcase!
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import cityMapRaw from './maps/city.json?raw';
+import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
   AssetLibrary,
   AudioBus,
@@ -23,7 +25,9 @@ import {
   createContactShadowTexture,
   createLightPoolTexture,
   CrowdSystem,
+  DebrisSystem,
   DecalSystem,
+  DynamicFlashLights,
   EngineLoop,
   EngineProfiler,
   EventBus,
@@ -88,6 +92,7 @@ const cityData = JSON.parse(cityMapRaw) as CityMapFile;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
+scene.add(camera);
 const pipeline = new RenderPipeline(scene, camera, { exposure: 1.08, bloomStrength: 0.46 });
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
@@ -167,29 +172,68 @@ for (const sb of SPRAY_BAYS) {
   scene.add(arch, canopy, pad);
 }
 
-// ---- 12 Floating Rotating Pickups ($ Cash, ⚡ Nitro, 🛡️ Armor/Repair)
-type PickupKind = 'cash' | 'nitro' | 'repair';
-interface PickupItem { kind: PickupKind; x: number; z: number; mesh: THREE.Mesh; respawn: number; }
-const PICKUP_MATS: Record<PickupKind, THREE.MeshStandardMaterial> = {
-  cash: new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 3.4 }),
-  nitro: new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x38e8ff, emissiveIntensity: 3.8 }),
-  repair: new THREE.MeshStandardMaterial({ color: 0x60a5fa, emissive: 0x3b82f6, emissiveIntensity: 3.4 }),
+// ---- 18 Floating Rotating Pickups & Curbside Weapon Crates (upgraded with `pickups.glb`!)
+type PickupKind =
+  | 'cash' | 'nitro' | 'repair' | 'ammo'
+  | 'pistol' | 'smg' | 'shotgun' | 'grenade' | 'molotov' | 'rocket' | 'horn' | 'taser' | 'stinger' | 'smoke';
+interface PickupItem {
+  kind: PickupKind;
+  x: number;
+  z: number;
+  group: THREE.Group;
+  fallback: THREE.Mesh;
+  respawn: number;
+}
+const PICKUP_GLB_NAMES: Record<PickupKind, string> = {
+  cash: 'cash',
+  nitro: 'ammo_box',
+  repair: 'health_kit',
+  ammo: 'ammo_box',
+  pistol: 'crate_pistol',
+  smg: 'crate_smg',
+  shotgun: 'crate_shotgun',
+  grenade: 'crate_grenade',
+  molotov: 'crate_molotov',
+  rocket: 'crate_rocket',
+  horn: 'crate_horn',
+  taser: 'crate_taser',
+  stinger: 'crate_stinger',
+  smoke: 'crate_smoke',
+};
+const PICKUP_KINDS_ROTATION: PickupKind[] = [
+  'cash', 'pistol', 'nitro', 'smg', 'repair', 'shotgun',
+  'ammo', 'grenade', 'cash', 'molotov', 'nitro', 'rocket',
+  'repair', 'taser', 'horn', 'stinger', 'smoke', 'ammo',
+];
+const PICKUP_COLORS: Record<PickupKind, number> = {
+  cash: 0x3ef0a0, nitro: 0x38e8ff, repair: 0x60a5fa, ammo: 0xfacc15,
+  pistol: 0xf59e0b, smg: 0xfbbf24, shotgun: 0xf97316, grenade: 0xef4444,
+  molotov: 0xff6b1a, rocket: 0xdc2626, horn: 0x38bdf8, taser: 0x67e8f9,
+  stinger: 0xeab308, smoke: 0xcbd5e1,
 };
 const pickups: PickupItem[] = [];
-const pickupGeo = new THREE.OctahedronGeometry(0.68, 0);
-for (let i = 0; i < 12; i++) {
+const pickupGeo = new THREE.OctahedronGeometry(0.62, 0);
+for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
   const node = graph.nodes[(i * 3 + 2) % graph.nodes.length];
-  const kind: PickupKind = i % 3 === 0 ? 'cash' : i % 3 === 1 ? 'nitro' : 'repair';
-  const m = new THREE.Mesh(pickupGeo, PICKUP_MATS[kind]);
-  m.position.set(node.x, 1.15, node.z);
-  scene.add(m);
-  pickups.push({ kind, x: node.x, z: node.z, mesh: m, respawn: 0 });
+  const kind = PICKUP_KINDS_ROTATION[i];
+  const col = PICKUP_COLORS[kind];
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(
+    pickupGeo,
+    new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 3.0 }),
+  );
+  g.add(m);
+  g.position.set(node.x, 1.05, node.z);
+  scene.add(g);
+  pickups.push({ kind, x: node.x, z: node.z, group: g, fallback: m, respawn: 0 });
 }
 
 const traffic = new TrafficSystem(scene, graph, 96, () => 0);
 const crowd = new CrowdSystem(scene, graph, 140, () => 0.05);
 const particles = new ParticleSystem(scene, 512, 512);
 const decals = new DecalSystem(scene, 360);
+const debris = new DebrisSystem(scene, { maxChunks: 140, heightAt: citySurfaceHeight });
+const flashes = new DynamicFlashLights();
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 560, 280);
 weather.setMode('rain', true);
@@ -273,6 +317,8 @@ interface PoliceUnit {
   speed: number;
   steerAngle: number;
   roll: number;
+  hp: number;
+  stunTimer: number;
   frontWheels: THREE.Object3D[];
   barL: THREE.MeshStandardMaterial;
   barR: THREE.MeshStandardMaterial;
@@ -307,6 +353,8 @@ function spawnPoliceUnit(x: number, z: number): PoliceUnit {
     speed: 0,
     steerAngle: 0,
     roll: 0,
+    hp: 160,
+    stunTimer: 0,
     frontWheels: [],
     barL,
     barR,
@@ -338,6 +386,85 @@ heliGroup.add(heliFallback, heliCone);
 heliGroup.visible = false;
 scene.add(heliGroup);
 let heliGlbRotor: THREE.Object3D | null = null;
+let heliHp = 220;
+let heliRespawnTimer = 0;
+
+// ---- Complete Curbside Arsenal & Combat System (Fists + 11 GLB Weapons + Projectiles + C4 + Stingers!)
+const weapons = new CurbsideWeapons({
+  scene,
+  collision,
+  particles,
+  decals,
+  debris,
+  flashes,
+  audio,
+  traffic: traffic.agents,
+  peds: crowd.pedestrians,
+  police: policeUnits,
+  heliPos: heliGroup.position,
+  get heliActive() { return heliGroup.visible; },
+  onAddHeat: (amt) => addHeat(amt),
+  onAddCred: (amt, reason) => {
+    const bonus = Math.round(amt * credMultiplier());
+    cred += bonus;
+    if (cred > save.data.bestCred) save.save({ bestCred: cred });
+    syncScoreHud();
+    showToast(`+$${bonus} ${reason}`);
+  },
+  onCameraShake: (amt) => camRig.addShake(amt),
+  onToast: (msg) => showToast(msg),
+  onPedHit: (ped, _stunSec, fatal) => {
+    // Push pedestrian away and make them sprint/flee
+    const dx = ped.x - player.position.x;
+    const dz = ped.z - player.position.z;
+    const len = Math.hypot(dx, dz) || 1;
+    ped.x += (dx / len) * (fatal ? 1.1 : 0.45);
+    ped.z += (dz / len) * (fatal ? 1.1 : 0.45);
+    ped.speed = 4.6;
+    if (fatal) {
+      const cash = Math.round(25 * credMultiplier());
+      cred += cash;
+      syncScoreHud();
+    }
+  },
+  onPoliceDamaged: (unit, dmg) => {
+    unit.hp -= dmg;
+    if (unit.hp <= 0) {
+      particles.burst({ x: unit.pos.x, y: 1.2, z: unit.pos.z, count: 44, speedMax: 15, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
+      debris.spawnExplosion({ x: unit.pos.x, y: 1.0, z: unit.pos.z, count: 20, speedMin: 6, speedMax: 16, color: 0x1e293b });
+      flashes.flash(unit.pos.x, 1.4, unit.pos.z, 0xff5722, 2.8, 20, 0.35);
+      audio.playWeaponSfx('explosion');
+      const bonus = Math.round(300 * credMultiplier());
+      cred += bonus;
+      if (cred > save.data.bestCred) save.save({ bestCred: cred });
+      syncScoreHud();
+      showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
+      // Respawn cruiser two blocks away
+      unit.hp = 160;
+      unit.stunTimer = 0;
+      unit.speed = 0;
+      unit.pos.set(car.position.x + (Math.random() > 0.5 ? 1 : -1) * SPACING * 2, 0, car.position.z + (Math.random() > 0.5 ? 1 : -1) * SPACING);
+    }
+  },
+  onHeliDamaged: (dmg) => {
+    heliHp -= dmg;
+    if (heliHp <= 0) {
+      particles.burst({ x: heliGroup.position.x, y: heliGroup.position.y, z: heliGroup.position.z, count: 55, speedMax: 18, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
+      debris.spawnExplosion({ x: heliGroup.position.x, y: heliGroup.position.y, z: heliGroup.position.z, count: 26, speedMin: 8, speedMax: 20, color: 0x334155 });
+      audio.playWeaponSfx('explosion');
+      const bonus = Math.round(500 * credMultiplier());
+      cred += bonus;
+      if (cred > save.data.bestCred) save.save({ bestCred: cred });
+      syncScoreHud();
+      heliHp = 220;
+      heliRespawnTimer = 25;
+      heliGroup.visible = false;
+      showToast(`🚁 AIR-1 CHOPPER DOWN! +${bonus} CRED`);
+    }
+  },
+});
+camera.add(weapons.fpRoot);
+weapons.fpRoot.visible = false;
 
 // ---- Load High-Detail Curbside Blender GLBs (`vehicles.glb`, `heli.glb`, `player*.glb`, `ped_*.glb`, `cop.glb`)
 const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
@@ -435,6 +562,13 @@ function applyPlayerAvatar(idx: number): void {
     else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
   });
   player.attachSkinnedModel(sk, charAssets.getAnimations(name));
+  // Mount Curbside held weapon socket directly onto the player GLB's right hand (`armR`)!
+  const mount = player.getHandMount();
+  if (mount) {
+    weapons.heldRoot.position.copy(mount.localPos);
+    weapons.heldRoot.quaternion.copy(mount.gripQuat);
+    mount.bone.add(weapons.heldRoot);
+  }
 }
 
 // Pool of 18 full Skeletal Animated Blender Pedestrians dynamically assigned to closest visible crowd agents!
@@ -575,6 +709,24 @@ const curbsideAssetsReady = Promise.all([
   city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=2.2.0`).catch((e) =>
     console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
   ),
+  weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=3.1.0`).catch((e) =>
+    console.warn('[Curbside] weapons.glb load failed:', e),
+  ),
+  new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=3.1.0`).then((gltf) => {
+    const byName = new Map<string, THREE.Object3D>();
+    for (const c of gltf.scene.children) byName.set(c.name, c);
+    for (const pk of pickups) {
+      const tpl = byName.get(PICKUP_GLB_NAMES[pk.kind]);
+      if (!tpl) continue;
+      const clone = tpl.clone(true);
+      // Zero out Blender shelf X-offset (pickups.glb lays out roots side-by-side along +X)
+      clone.position.set(0, 0, 0);
+      clone.rotation.set(0, 0, 0);
+      clone.scale.setScalar(1.35);
+      pk.fallback.visible = false;
+      pk.group.add(clone);
+    }
+  }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e)),
 ]).then(() => {
   glbModelsLoaded = true;
 });
@@ -779,6 +931,12 @@ const spdValEl = document.getElementById('spd-val')!;
 const nitroFillEl = document.getElementById('nitro-fill')!;
 const hpFillEl = document.getElementById('hp-fill')!;
 const armorFillEl = document.getElementById('armor-fill')!;
+const weaponHudEl = document.getElementById('weapon-hud')!;
+const weapIconEl = document.getElementById('weap-icon')!;
+const weapNameEl = document.getElementById('weap-name')!;
+const weapAmmoEl = document.getElementById('weap-ammo')!;
+const weapC4El = document.getElementById('weap-c4')!;
+const crosshairEl = document.getElementById('crosshair')!;
 const toastEl = document.getElementById('toast')!;
 const ctrlEl = document.getElementById('controls')!;
 const endScreen = document.getElementById('end-screen')!;
@@ -813,18 +971,98 @@ function setMenuOpen(open: boolean): void {
 menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
 setMenuOpen(menuOpen);
 
+let fireQueued = false;
+let mouseFireHeld = false;
+let mouseDownX = 0;
+let mouseDownY = 0;
+let mouseDownAt = 0;
+let rmbDownAt = 0;
+
+function cycleWeapon(dir: 1 | -1 = 1): void {
+  const w = weapons.cycle(dir, !onFoot);
+  syncControlsUi();
+  showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+}
+
+function selectWeaponSlot(idx: number): void {
+  const w = weapons.selectIndex(idx, !onFoot);
+  syncControlsUi();
+  showToast(`${w.icon} ${w.label}${w.id === 'fists' ? '' : ` · ${weapons.getAmmo(w.id)}`}`);
+}
+
+function honkCarHorn(): void {
+  audio.playWeaponSfx('carHorn');
+  let scared = 0;
+  for (const p of crowd.pedestrians) {
+    const d = Math.hypot(p.x - car.position.x, p.z - car.position.z);
+    if (d < 13) { p.speed = 4.2; scared++; }
+  }
+  for (const ag of traffic.agents) {
+    const d = Math.hypot(ag.x - car.position.x, ag.z - car.position.z);
+    if (d < 14) { ag.speed *= 0.35; ag.braking = true; }
+  }
+  showToast(scared > 0 ? `📯 HORN! (${scared} peds scattered)` : '📯 BEEP BEEP!');
+}
+
+function triggerDetonateOrHorn(): void {
+  if (weapons.hasLiveCharges) {
+    weapons.detonateCharges();
+    syncControlsUi();
+  } else if (!onFoot) {
+    honkCarHorn();
+  } else {
+    showToast('🧨 No Sticky C4 planted — equip Sticky C4 & throw first!');
+  }
+}
+
+weaponHudEl.addEventListener('click', () => cycleWeapon(1));
+
 const touchPad = new TouchControls([
+  { id: 'fire', label: 'FIRE', hold: true, danger: true, onPress: () => { fireQueued = true; } },
   { id: 'boost', label: 'NITRO', hold: true, accent: true },
-  { id: 'jump', label: 'DRIFT\nJUMP', hold: true },
-  { id: 'mode', label: 'CAR /\nFOOT', onPress: () => { lastSnap.interactPressed = true; } },
-  { id: 'ragdoll', label: 'RAG\n(F)', onPress: () => { lastSnap.ragdollPressed = true; } },
+  { id: 'jump', label: 'DRIFT', hold: true },
+  { id: 'swap', label: 'SWAP', onPress: () => cycleWeapon(1) },
+  { id: 'mode', label: 'EXIT', onPress: () => { lastSnap.interactPressed = true; } },
+  { id: 'ragdoll', label: 'RAG\n(F)', visible: false, onPress: () => { lastSnap.ragdollPressed = true; } },
+  { id: 'boom', label: 'BOOM!', danger: true, visible: false, onPress: () => triggerDetonateOrHorn() },
 ]);
 const syncPadBtn = () => {
   padBtn.classList.toggle('on', touchPad.visible);
   padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
+  document.body.classList.toggle('pad-open', touchPad.visible);
 };
 padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
 syncPadBtn();
+
+function syncControlsUi(): void {
+  const driveW = !onFoot ? weapons.getDriveByWeapon() : null;
+  const shownW = onFoot ? weapons.current : (driveW ?? weapons.current);
+  weapIconEl.textContent = shownW.icon;
+  weapNameEl.textContent = !onFoot ? `DRIVE·${shownW.shortLabel}` : shownW.label;
+  weapAmmoEl.textContent = shownW.id === 'fists' ? '∞' : `${weapons.getAmmo(shownW.id)}`;
+  const c4Count = weapons.stuckCharges.length;
+  weapC4El.textContent = `C4×${c4Count}`;
+  weapC4El.classList.toggle('show', c4Count > 0);
+  crosshairEl.classList.toggle('show', (onFoot && !player.ragdoll && shownW.mode !== 'melee') || firstPerson);
+
+  if (onFoot) {
+    touchPad.updateAction('fire', { label: `${shownW.icon}\n${shownW.shortLabel}`, visible: true, danger: true });
+    touchPad.updateAction('boost', { label: 'SPRINT', visible: false });
+    touchPad.updateAction('jump', { label: 'JUMP', visible: true });
+    touchPad.updateAction('swap', { label: 'SWAP', visible: true });
+    touchPad.updateAction('mode', { label: 'CAR /\nSTEAL', visible: true });
+    touchPad.updateAction('ragdoll', { label: 'RAG\n(F)', visible: true });
+    touchPad.updateAction('boom', { label: `BOOM\n(${c4Count})`, visible: c4Count > 0, danger: true });
+  } else {
+    touchPad.updateAction('fire', { label: driveW ? `${driveW.icon}\nFIRE` : 'HORN', visible: true, danger: !!driveW });
+    touchPad.updateAction('boost', { label: 'NITRO', visible: true, accent: true });
+    touchPad.updateAction('jump', { label: 'DRIFT', visible: true });
+    touchPad.updateAction('swap', { label: 'SWAP', visible: true });
+    touchPad.updateAction('mode', { label: 'EXIT', visible: true });
+    touchPad.updateAction('ragdoll', { visible: false });
+    touchPad.updateAction('boom', { label: `BOOM\n(${c4Count})`, visible: c4Count > 0, danger: true });
+  }
+}
 
 const cityPilot = new AutopilotDriver({ rayRange: 18, cruiseThrottle: 0.90, allowBoost: true });
 let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
@@ -939,22 +1177,85 @@ function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
 
 const modeBtn = mkBtn('🚗 Driving (E)', () => toggleOnFoot());
 function toggleOnFoot(): void {
-  onFoot = !onFoot;
-  if (onFoot) {
+  if (!onFoot) {
+    // Exit vehicle onto street
+    onFoot = true;
     player.group.visible = true;
     player.ragdoll = false;
     player.position.set(car.position.x + Math.cos(car.yaw) * 2.5, 0, car.position.z - Math.sin(car.yaw) * 2.5);
-    camRig.mode = 'thirdPerson';
+    player.yaw = car.yaw;
+    camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
     modeBtn.textContent = '🏃 On Foot (E)';
     modeBtn.classList.add('on');
-  } else {
-    player.group.visible = false;
-    player.ragdoll = false;
-    camRig.mode = 'chase';
-    camRig.yaw = car.yaw + Math.PI - 0.14;
-    modeBtn.textContent = '🚗 Driving (E)';
-    modeBtn.classList.remove('on');
+    syncControlsUi();
+    return;
   }
+
+  // On Foot -> Check if near a traffic car or police cruiser to CARJACK / STEAL (Curbside E/Enter)!
+  const distOwnCar = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
+  let stolenLabel: string | null = null;
+
+  // 1. Check nearby AI traffic cars within 5.8m (if closer than our own car or own car > 5.5m away)
+  let bestTrafficIdx = -1;
+  let bestTrafficD = 5.8;
+  for (let i = 0; i < traffic.agents.length; i++) {
+    const ag = traffic.agents[i];
+    const d = Math.hypot(player.position.x - ag.x, player.position.z - ag.z);
+    if (d < bestTrafficD) {
+      bestTrafficD = d;
+      bestTrafficIdx = i;
+    }
+  }
+  if (bestTrafficIdx >= 0 && (bestTrafficD < distOwnCar - 0.8 || distOwnCar > 5.5)) {
+    const ag = traffic.agents[bestTrafficIdx];
+    car.position.set(ag.x, 0, ag.z);
+    car.yaw = ag.yaw;
+    car.speed = 0;
+    carHealth = 100;
+    if (vehLib) {
+      const inst = vehLib.createInstance(ag.archetype, ag.paintHex);
+      if (inst) {
+        car.attachCustomModel(inst.root, {
+          frontWheels: inst.frontWheels,
+          paintMats: inst.paintMats,
+          headMats: inst.headMats,
+          tailMats: inst.tailMats,
+        });
+      }
+    }
+    // Move hijacked traffic slot down the road so it doesn't overlap our newly stolen car
+    ag.t = (ag.t + 0.5) % 1;
+    ag.speed = 0;
+    stolenLabel = ag.archetype.toUpperCase();
+    addHeat(ag.isPolice ? 1.2 : 0.65);
+  } else {
+    // 2. Check nearby pursuing police cruisers within 5.8m
+    for (const pol of policeUnits) {
+      const d = Math.hypot(player.position.x - pol.pos.x, player.position.z - pol.pos.z);
+      if (d < 5.8 && (d < distOwnCar - 0.8 || distOwnCar > 5.5)) {
+        car.position.set(pol.pos.x, 0, pol.pos.z);
+        car.yaw = pol.yaw;
+        car.speed = 0;
+        carHealth = 100;
+        applyPlayerCarModel(2); // Police cruiser!
+        pol.pos.set(car.position.x + SPACING * 2, 0, car.position.z - SPACING);
+        stolenLabel = 'POLICE CRUISER';
+        addHeat(1.4);
+        break;
+      }
+    }
+  }
+
+  onFoot = false;
+  player.group.visible = false;
+  player.ragdoll = false;
+  player.setAimClip(null);
+  camRig.mode = firstPerson ? 'firstPerson' : 'chase';
+  camRig.yaw = car.yaw + Math.PI - 0.14;
+  modeBtn.textContent = '🚗 Driving (E)';
+  modeBtn.classList.remove('on');
+  if (stolenLabel) showToast(`🚗 HIJACKED ${stolenLabel}!`);
+  syncControlsUi();
 }
 
 const TIMES = [
@@ -988,6 +1289,13 @@ const avatarBtn = mkBtn('🧍 Avatar A', () => {
   avatarBtn.textContent = playerAvatarIdx === 0 ? '🧍 Avatar A' : '🧍 Avatar B';
   showToast(`Switched character to ${playerAvatarIdx === 0 ? 'Avatar A' : 'Avatar B'}!`);
 });
+mkBtn('🔫 Next Weapon (Q)', () => cycleWeapon(1));
+mkBtn('🧰 Refill Arsenal', () => {
+  weapons.refillAll();
+  syncControlsUi();
+  audio.playChime(3);
+  showToast('🧰 Full Curbside Arsenal refilled (all 12 weapons)!');
+});
 mkBtn('🏁 Street Race', () => startRace(activeRaceIdx + 1));
 function cycleRadio(): void {
   radioIdx = (radioIdx + 1) % RADIO_STATIONS.length;
@@ -1013,11 +1321,56 @@ const tierBtns = tiers.map((t) =>
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
 
 window.addEventListener('keydown', (e) => {
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
-  if (k === 'h') setMenuOpen(!menuOpen);
+  if (k === 'h' || k === 'p' || k === 'escape') setMenuOpen(!menuOpen);
   if (k === 'r') cycleRadio();
   if (k === 'm') worldMap.toggle();
+  if (k === 'q' || k === 'tab') {
+    e.preventDefault();
+    cycleWeapon(e.shiftKey ? -1 : 1);
+  }
+  if (k === 'g') triggerDetonateOrHorn();
+  if (k === 'enter') lastSnap.interactPressed = true;
+  if (k === 'j' && !e.repeat) fireQueued = true;
+  // Direct weapon slot hotkeys: 1-9, 0, -, = (all 12 Curbside weapons!)
+  const slotKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+  const slotIdx = slotKeys.indexOf(k);
+  if (slotIdx >= 0 && slotIdx < WEAPON_SPECS.length) selectWeaponSlot(slotIdx);
 });
+
+// Mouse click-to-fire (quick click or while RMB aiming / pointer-locked) + RMB quick tap weapon swap
+const canvasEl = pipeline.renderer.domElement;
+canvasEl.addEventListener('pointerdown', (e) => {
+  if (e.button === 0) {
+    mouseDownX = e.clientX;
+    mouseDownY = e.clientY;
+    mouseDownAt = performance.now();
+    if (input.isPointerLocked || input.isDown('q')) {
+      mouseFireHeld = true;
+      fireQueued = true;
+    }
+  } else if (e.button === 2) {
+    rmbDownAt = performance.now();
+  }
+});
+window.addEventListener('pointerup', (e) => {
+  if (e.button === 0) {
+    mouseFireHeld = false;
+    const moved = Math.hypot(e.clientX - mouseDownX, e.clientY - mouseDownY);
+    const dur = performance.now() - mouseDownAt;
+    if (moved < 9 && dur < 280 && e.target === canvasEl) {
+      fireQueued = true;
+    }
+  } else if (e.button === 2) {
+    const dur = performance.now() - rmbDownAt;
+    if (dur < 220 && e.target === canvasEl) {
+      cycleWeapon(1);
+    }
+  }
+});
+syncControlsUi();
 
 let lastSnap = input.poll();
 let routePoints: { x: number; z: number }[] = [];
@@ -1104,6 +1457,55 @@ const loop = new EngineLoop({
       onFoot ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: camRig.yaw, sprint: lastSnap.boost, jump: lastSnap.jump } : null,
       collision,
     );
+
+    // ---- Curbside Weapons & Combat Step (On-Foot Firearms/Melee/Throwables + In-Car Drive-By!)
+    const isTriggerDown = !autoDemo && (input.isDown('j') || mouseFireHeld || !!touchPad.state.holds.fire);
+    const justPressedFire = !autoDemo && fireQueued;
+    fireQueued = false;
+
+    if (onFoot && !player.ragdoll) {
+      player.setAimClip(weapons.current.aimClip);
+    } else {
+      player.setAimClip(null);
+    }
+
+    if (!player.ragdoll && (isTriggerDown || justPressedFire)) {
+      const origin = new THREE.Vector3();
+      const aimDir = new THREE.Vector3();
+      if (firstPerson) {
+        camera.getWorldDirection(aimDir);
+        origin.copy(camera.position).addScaledVector(aimDir, 0.35);
+        origin.y -= 0.1;
+      } else if (onFoot) {
+        aimDir.set(-Math.sin(camRig.yaw), THREE.MathUtils.clamp(-camRig.pitch * 0.35, -0.35, 0.45), -Math.cos(camRig.yaw)).normalize();
+        player.yaw = Math.atan2(aimDir.x, aimDir.z);
+        origin.set(player.position.x + aimDir.x * 0.45, player.position.y + 1.32, player.position.z + aimDir.z * 0.45);
+      } else {
+        aimDir.set(-Math.sin(camRig.yaw), 0.02, -Math.cos(camRig.yaw)).normalize();
+        origin.set(car.position.x + aimDir.x * 0.9, car.position.y + 1.15, car.position.z + aimDir.z * 0.9);
+      }
+
+      if (!onFoot && !weapons.getDriveByWeapon()) {
+        if (justPressedFire) honkCarHorn();
+      } else {
+        const res = weapons.tryFire({
+          origin,
+          aimDir,
+          driving: !onFoot,
+          carYaw: car.yaw,
+          carPos: car.position,
+          isTriggerDown,
+          justPressed: justPressedFire,
+        });
+        if (res.fired) {
+          if (onFoot && res.animClip) player.playActionClip(res.animClip);
+          syncControlsUi();
+        }
+      }
+    }
+    weapons.update(dt, simTime);
+    debris.update(dt, collision);
+    flashes.update(camera, dt, simTime);
 
     // Airborne Stunt Ramp tracking!
     if (!onFoot) {
@@ -1230,18 +1632,18 @@ const loop = new EngineLoop({
     }
     if (!inSpray) sprayTimer = Math.max(0, sprayTimer - dt * 2);
 
-    // Floating Pickups ($ Cash, ⚡ Nitro, 🛡️ Repair/Armor)
+    // Floating Pickups & Curbside Weapon Crates ($ Cash, ⚡ Nitro, 🛡️ Repair/Armor, 🔫 Weapons & Ammo!)
     for (const pk of pickups) {
       if (pk.respawn > 0) {
         pk.respawn -= dt;
-        pk.mesh.visible = pk.respawn <= 0;
+        pk.group.visible = pk.respawn <= 0;
         continue;
       }
-      pk.mesh.rotation.y += dt * 2.4;
-      pk.mesh.position.y = 1.15 + Math.sin(simTime * 3.5 + pk.x) * 0.2;
+      pk.group.rotation.y += dt * 2.2;
+      pk.group.position.y = 0.85 + Math.sin(simTime * 3.5 + pk.x) * 0.18;
       if (Math.hypot(activePos.x - pk.x, activePos.z - pk.z) < 2.8) {
-        pk.respawn = 18;
-        pk.mesh.visible = false;
+        pk.respawn = 22;
+        pk.group.visible = false;
         audio.playChime(pk.kind === 'cash' ? 4 : 2);
         if (pk.kind === 'cash') {
           const val = Math.round(100 * credMultiplier());
@@ -1250,12 +1652,25 @@ const loop = new EngineLoop({
         } else if (pk.kind === 'nitro') {
           nitro = 1.0;
           showToast('⚡ NITRO TANK REFILLED!');
-        } else {
+        } else if (pk.kind === 'repair') {
           carHealth = Math.min(100, carHealth + 35);
           armor = Math.min(100, armor + 25);
-          showToast('🛡️ CAR REPAIRED + ARMOR BOOST!');
+          showToast('🛡️ HEALTH & ARMOR BOOST!');
+        } else if (pk.kind === 'ammo') {
+          for (const w of WEAPON_SPECS) {
+            if (w.id !== 'fists') weapons.addAmmo(w.id, Math.ceil(w.pickupAmmo * 0.5));
+          }
+          showToast('📦 AMMO BOX — All weapons topped up!');
+        } else {
+          const wId = pk.kind as WeaponId;
+          const spec = WEAPON_SPECS.find((w) => w.id === wId);
+          if (spec) {
+            weapons.addAmmo(wId, spec.pickupAmmo);
+            showToast(`${spec.icon} +${spec.pickupAmmo} ${spec.label} picked up!`);
+          }
         }
         syncScoreHud();
+        syncControlsUi();
       }
     }
 
@@ -1265,26 +1680,32 @@ const loop = new EngineLoop({
     for (let u = 0; u < policeUnits.length; u++) {
       const pol = policeUnits[u];
       const pursuing = heat >= (u === 0 ? 1 : 2);
-      const tx = pursuing ? activePos.x : (u === 0 ? -SPACING : SPACING);
-      const tz = pursuing ? activePos.z : (u === 0 ? SPACING : -SPACING);
-      const ctrl = pol.pilot.update({
-        dt,
-        x: pol.pos.x,
-        z: pol.pos.z,
-        yaw: pol.yaw,
-        speed: pol.speed,
-        targetX: tx,
-        targetZ: tz,
-        collision,
-      });
-      const maxPolSpd = pursuing ? 15.5 + Math.min(6, heat * 1.1) : 8.5;
-      pol.speed += THREE.MathUtils.clamp(ctrl.throttle * maxPolSpd - pol.speed, -14 * dt, 11 * dt);
-      // Smooth Ackermann steering actuator + bicycle yaw rate + suspension body roll (zero jerky turns!)
-      pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 6.0);
-      const speedFrac = Math.min(1, Math.abs(pol.speed) / 3.8);
-      const yawRate = -pol.steerAngle * 2.15 * speedFrac * Math.sign(pol.speed || 1);
-      pol.yaw += yawRate * dt;
-      pol.roll += (THREE.MathUtils.clamp(-yawRate * pol.speed * 0.0085, -0.075, 0.075) - pol.roll) * Math.min(1, dt * 8);
+      if (pol.stunTimer > 0) {
+        pol.stunTimer -= dt;
+        pol.speed *= Math.exp(-dt * 3.5);
+        pol.yaw += dt * 1.4;
+      } else {
+        const tx = pursuing ? activePos.x : (u === 0 ? -SPACING : SPACING);
+        const tz = pursuing ? activePos.z : (u === 0 ? SPACING : -SPACING);
+        const ctrl = pol.pilot.update({
+          dt,
+          x: pol.pos.x,
+          z: pol.pos.z,
+          yaw: pol.yaw,
+          speed: pol.speed,
+          targetX: tx,
+          targetZ: tz,
+          collision,
+        });
+        const maxPolSpd = pursuing ? 15.5 + Math.min(6, heat * 1.1) : 8.5;
+        pol.speed += THREE.MathUtils.clamp(ctrl.throttle * maxPolSpd - pol.speed, -14 * dt, 11 * dt);
+        // Smooth Ackermann steering actuator + bicycle yaw rate + suspension body roll (zero jerky turns!)
+        pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 6.0);
+        const speedFrac = Math.min(1, Math.abs(pol.speed) / 3.8);
+        const yawRate = -pol.steerAngle * 2.15 * speedFrac * Math.sign(pol.speed || 1);
+        pol.yaw += yawRate * dt;
+        pol.roll += (THREE.MathUtils.clamp(-yawRate * pol.speed * 0.0085, -0.075, 0.075) - pol.roll) * Math.min(1, dt * 8);
+      }
 
       pol.pos.x += Math.sin(pol.yaw) * pol.speed * dt;
       pol.pos.z += Math.cos(pol.yaw) * pol.speed * dt;
@@ -1302,7 +1723,8 @@ const loop = new EngineLoop({
     }
 
     // Police Searchlight Helicopter at Heat 3★+!
-    const heliActive = heat >= 3;
+    heliRespawnTimer = Math.max(0, heliRespawnTimer - dt);
+    const heliActive = heat >= 3 && heliRespawnTimer <= 0;
     heliGroup.visible = heliActive;
     if (heliActive) {
       const orbitA = simTime * 0.55;
@@ -1452,10 +1874,13 @@ const loop = new EngineLoop({
         camRig.yaw += diff * Math.min(1, dt * 8);
       }
       player.group.visible = false;
+      weapons.fpRoot.visible = onFoot && !player.ragdoll && weapons.current.glbName !== null;
     } else if (onFoot) {
       player.group.visible = true;
+      weapons.fpRoot.visible = false;
       camRig.mode = 'thirdPerson';
     } else {
+      weapons.fpRoot.visible = false;
       camRig.mode = 'chase';
     }
 
@@ -1649,6 +2074,14 @@ Object.assign(window, {
     triggerEndRun,
     startRace,
     worldMap,
+    weapons,
+    cycleWeapon,
+    selectWeaponSlot,
+    triggerDetonateOrHorn,
+    honkCarHorn,
+    fireOnce: () => { fireQueued = true; },
+    jumpOnce: () => { lastSnap.jump = true; },
+    triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
     get glbModelsLoaded() { return glbModelsLoaded; },
   },
 });
