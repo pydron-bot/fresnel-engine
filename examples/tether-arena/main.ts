@@ -1,0 +1,1105 @@
+/**
+ * Tethered: Tailings Basin — Full 5v5 Tactical Arena FPS Port on Fresnel Engine (`v1.3.0`)!
+ * Lives strictly inside `fresnel-engine/examples/tether-arena/` (never touches /home/dmw/dev/tethered).
+ *
+ * Complete Tethered gameplay powered by Fresnel Engine:
+ *  - Tailings Basin sculpted terrain (Union vs Company base plateaus, sunken tailings cut, twin bridges & cover)
+ *  - All 8 Weapons: 1 Pulse Carbine, 2 Scatter Cannon, 3 Hydra Launcher, 4 Coil Pistol,
+ *    5 Arc Blade, 6 Flechette SMG, 7 Rail Rifle, 8 Arc Mortar
+ *  - All 4 Roles (`F` Ability): Assault (Bulwark Shield), Engineer (Auto-Sentry), Infiltrator (Optical Cloak), Support (Nanite Pulse)
+ *  - 3 Domination Capture Nodes (A West Works, B Central Basin, C East Foundry) + 150-ticket drain + Resupply Crates
+ *  - 5v5 Smart Tactical Bot Squads (cover-aware LOS, range weapon switching, strafing, abilities, killfeed)
+ *  - Virtual TouchControls, Collapsible Menu, Live Tactical Minimap & Hands-Free `▶ Auto Match` Spectate/Bot Mode!
+ */
+import * as THREE from 'three';
+import {
+  ARSENAL,
+  AudioBus,
+  CollisionWorld,
+  EngineLoop,
+  InputManager,
+  ParticleSystem,
+  RenderPipeline,
+  resolveHitscan,
+  ROLES,
+  SkyAtmosphere,
+  stepProjectile,
+  TerrainSystem,
+  TouchControls,
+  WaterSurface,
+  WeatherSystem,
+  type BallisticProjectile,
+  type HitTarget,
+  type QualityTier,
+  type RoleSpec,
+  type WeatherMode,
+} from '../../src/index';
+
+const UNION = 0; // Cyan / Steel
+const COMPANY = 1; // Crimson / Amber
+const UNION_NAMES = ['Kestrel', 'Warden', 'Vesper', 'Taro', 'Sable'];
+const COMP_NAMES = ['Vane', 'Rook', 'Marrow', 'Korr', 'Ash'];
+
+// ---- 1. Tailings Basin Analytical Heightfield
+function basinHeight(x: number, z: number): number {
+  const ax = Math.abs(x);
+  const az = Math.abs(z);
+  // Twin elevated base plateaus at x = ±68
+  const basePlateau = 4.6 * THREE.MathUtils.smoothstep(ax, 44, 64);
+  // Outer canyon rim walls
+  const rimX = 11.0 * THREE.MathUtils.smoothstep(ax, 78, 95);
+  const rimZ = 10.5 * THREE.MathUtils.smoothstep(az, 46, 62);
+  // Central tailings river cut along x ≈ 0, gently curving in z
+  const cutCenter = Math.sin(z * 0.055) * 6.0;
+  const riverDip = -2.4 * Math.exp(-(((x - cutCenter) / 8.5) ** 2)) * (1 - THREE.MathUtils.smoothstep(az, 38, 52));
+  const micro = Math.sin(x * 0.08) * Math.cos(z * 0.09) * 0.45;
+  return 1.35 + basePlateau + riverDip + rimX + rimZ + micro;
+}
+
+// Bridges over the central tailings river at z = ±18
+function surfaceHeight(x: number, z: number): number {
+  let h = basinHeight(x, z);
+  if (Math.abs(x) <= 13 && (Math.abs(z - 18) <= 3.6 || Math.abs(z + 18) <= 3.6)) {
+    h = Math.max(h, 1.85);
+  }
+  return h;
+}
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.15, 650);
+const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.06, bloomStrength: 0.42 });
+const input = new InputManager();
+input.attach(pipeline.renderer.domElement);
+const audio = new AudioBus();
+
+const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 16.8, shadowMapSize: 2048, shadowHalfSpan: 76 });
+const terrain = new TerrainSystem(scene, { size: 220, segments: 144, waterLevel: 0.0, heightAt: basinHeight });
+const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
+const particles = new ParticleSystem(scene, 512, 640);
+const weather = new WeatherSystem(scene, 420, 260);
+const collision = new CollisionWorld(12);
+
+// ---- 2. Tailings Basin Industrial Cover, Bunkers, Bridges & Capture Nodes
+const concMat = new THREE.MeshStandardMaterial({ color: 0x5c6470, roughness: 0.84, metalness: 0.12 });
+const darkSteelMat = new THREE.MeshStandardMaterial({ color: 0x333b46, roughness: 0.62, metalness: 0.48 });
+const unionTrimMat = new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x1ec8f0, emissiveIntensity: 2.2 });
+const compTrimMat = new THREE.MeshStandardMaterial({ color: 0xff5c6c, emissive: 0xe63946, emissiveIntensity: 2.2 });
+
+function addCover(id: string, x: number, z: number, w: number, h: number, d: number, mat: THREE.Material = concMat): void {
+  collision.addBoxCenter(id, x, z, w, d, 'cover', h);
+  const y = basinHeight(x, z);
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y + h * 0.5 - 0.3, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  scene.add(m);
+}
+
+// Arena perimeter boundary colliders
+collision.addBox('bound-w', -88, -60, -84, 60, 'boundary', 20);
+collision.addBox('bound-e', 84, -60, 88, 60, 'boundary', 20);
+collision.addBox('bound-n', -88, 52, 88, 56, 'boundary', 20);
+collision.addBox('bound-s', -88, -56, 88, -52, 'boundary', 20);
+
+// Twin Concrete Bridges spanning the central tailings cut
+for (const bz of [-18, 18]) {
+  const bridge = new THREE.Mesh(new THREE.BoxGeometry(26, 0.55, 7.2), concMat);
+  bridge.position.set(0, 1.58, bz);
+  bridge.castShadow = true;
+  bridge.receiveShadow = true;
+  scene.add(bridge);
+}
+
+// Symmetric Tailings Basin Industrial Structures & Tactical Cover
+const COVER_PAIRS: [number, number, number, number, number][] = [
+  [54, 0, 5.5, 4.4, 14.0],     // Base front bunkers
+  [44, 22, 7.0, 3.8, 4.5],     // Flank works
+  [44, -22, 7.0, 3.8, 4.5],
+  [26, 8, 4.0, 3.4, 8.5],      // Mid-lane shield walls
+  [26, -8, 4.0, 3.4, 8.5],
+  [18, 28, 6.5, 4.2, 4.5],     // Outer slag sheds
+  [18, -28, 6.5, 4.2, 4.5],
+];
+COVER_PAIRS.forEach(([x, z, w, h, d], i) => {
+  addCover(`cov-e-${i}`, x, z, w, h, d, i % 2 === 0 ? concMat : darkSteelMat);
+  addCover(`cov-w-${i}`, -x, z, w, h, d, i % 2 === 0 ? concMat : darkSteelMat);
+});
+// Central separator pillar at (0, 0)
+addCover('center-tower', 0, 0, 5.5, 5.4, 5.5, darkSteelMat);
+
+// Base team beacon stripes
+const uBanner = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.0, 14.2), unionTrimMat);
+uBanner.position.set(-51.1, basinHeight(-54, 0) + 2.2, 0);
+const cBanner = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.0, 14.2), compTrimMat);
+cBanner.position.set(51.1, basinHeight(54, 0) + 2.2, 0);
+scene.add(uBanner, cBanner);
+
+// ---- 3. 3 Domination Capture Nodes (A West Works, B Central Basin, C East Foundry)
+interface CaptureNode {
+  label: string;
+  name: string;
+  x: number;
+  z: number;
+  y: number;
+  owner: -1 | 0 | 1;
+  progress: number; // -1 (Company) .. 0 (Neutral) .. +1 (Union)
+  ringMat: THREE.MeshStandardMaterial;
+  beamMat: THREE.MeshBasicMaterial;
+}
+const NODE_SPECS: [string, string, number, number][] = [
+  ['A', 'West Works', -34, -18],
+  ['B', 'Central Basin', 0, 18],
+  ['C', 'East Foundry', 34, -18],
+];
+const captureNodes: CaptureNode[] = NODE_SPECS.map(([label, name, x, z]) => {
+  const y = surfaceHeight(x, z);
+  const ringMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, emissive: 0x94a3b8, emissiveIntensity: 3.0 });
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.16, 10, 32), ringMat);
+  ring.rotation.x = Math.PI * 0.5;
+  ring.position.set(x, y + 0.2, z);
+  const beamMat = new THREE.MeshBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.2, 16, 12, 1, true), beamMat);
+  beam.position.set(x, y + 8, z);
+  scene.add(ring, beam);
+  return { label, name, x, z, y, owner: -1, progress: 0, ringMat, beamMat };
+});
+
+// ---- 4. Resupply / Med / Heavy Ammo Crates
+interface ResupplyCrate { x: number; z: number; mesh: THREE.Mesh; respawn: number; }
+const crateGeo = new THREE.OctahedronGeometry(0.62, 0);
+const crateMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 3.5 });
+const crates: ResupplyCrate[] = [
+  [-20, 0], [20, 0], [0, -18], [-38, 22], [38, 22],
+].map(([x, z]) => {
+  const m = new THREE.Mesh(crateGeo, crateMat);
+  m.position.set(x, surfaceHeight(x, z) + 1.0, z);
+  scene.add(m);
+  return { x, z, mesh: m, respawn: 0 };
+});
+
+// ---- 5. 5v5 Combat Frames (10 Armored Exo-Frames with Team Rim, Weapons, Roles & Bot AI)
+interface Combatant {
+  id: number;
+  name: string;
+  team: 0 | 1;
+  isHuman: boolean;
+  role: RoleSpec;
+  x: number; y: number; z: number;
+  vx: number; vy: number; vz: number;
+  yaw: number;
+  pitch: number;
+  hp: number;
+  shield: number;
+  maxShield: number;
+  alive: boolean;
+  respawnTimer: number;
+  weaponSlot: number;
+  ammo: number[];
+  fireCd: number;
+  abilityCd: number;
+  cloakTimer: number;
+  kills: number;
+  deaths: number;
+  // Bot AI memory
+  aiStrafeDir: number;
+  aiStrafeTimer: number;
+  aiGoalNode: number;
+  // 3D visuals
+  group: THREE.Group;
+  bodyMat: THREE.MeshStandardMaterial;
+  visorMat: THREE.MeshStandardMaterial;
+  gunMesh: THREE.Mesh;
+  shieldAura: THREE.Mesh;
+  phase: number;
+}
+
+const combatants: Combatant[] = [];
+
+function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean, role: RoleSpec): Combatant {
+  const group = new THREE.Group();
+  const teamCol = team === UNION ? 0x1e6091 : 0x9b2226;
+  const trimCol = team === UNION ? 0x38e8ff : 0xff5c6c;
+
+  const bodyMat = new THREE.MeshStandardMaterial({ color: teamCol, roughness: 0.42, metalness: 0.45, transparent: true, opacity: 1 });
+  const visorMat = new THREE.MeshStandardMaterial({ color: trimCol, emissive: trimCol, emissiveIntensity: 3.5, transparent: true, opacity: 1 });
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.38, 0.78, 5, 10), bodyMat);
+  torso.position.y = 0.98;
+  torso.castShadow = true;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), bodyMat);
+  head.position.y = 1.66;
+  head.castShadow = true;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.14), visorMat);
+  visor.position.set(0, 1.68, 0.19);
+  const gunMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.88), darkSteelMat);
+  gunMesh.position.set(0.36, 1.18, 0.42);
+  const shieldAura = new THREE.Mesh(
+    new THREE.SphereGeometry(1.12, 14, 10),
+    new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.24, wireframe: true }),
+  );
+  shieldAura.position.y = 1.05;
+  shieldAura.visible = false;
+
+  group.add(torso, head, visor, gunMesh, shieldAura);
+  scene.add(group);
+
+  const c: Combatant = {
+    id, name, team, isHuman, role,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+    yaw: team === UNION ? Math.PI * 0.5 : -Math.PI * 0.5,
+    pitch: 0,
+    hp: 100,
+    shield: role.basePlating,
+    maxShield: role.basePlating,
+    alive: true,
+    respawnTimer: 0,
+    weaponSlot: role.primarySlot,
+    ammo: ARSENAL.map((w) => w.spawnAmmo),
+    fireCd: 0,
+    abilityCd: 0,
+    cloakTimer: 0,
+    kills: 0,
+    deaths: 0,
+    aiStrafeDir: id % 2 === 0 ? 1 : -1,
+    aiStrafeTimer: 1.5,
+    aiGoalNode: id % 3,
+    group,
+    bodyMat,
+    visorMat,
+    gunMesh,
+    shieldAura,
+    phase: id * 1.3,
+  };
+  spawnCombatant(c);
+  return c;
+}
+
+function spawnCombatant(c: Combatant): void {
+  const sx = c.team === UNION ? -66 + (Math.random() - 0.5) * 8 : 66 + (Math.random() - 0.5) * 8;
+  const sz = (c.id % 5 - 2) * 8 + (Math.random() - 0.5) * 3;
+  c.x = sx;
+  c.z = sz;
+  c.y = surfaceHeight(sx, sz);
+  c.vx = 0; c.vy = 0; c.vz = 0;
+  c.yaw = c.team === UNION ? Math.PI * 0.5 : -Math.PI * 0.5;
+  c.pitch = 0;
+  c.hp = 100;
+  c.maxShield = c.role.basePlating;
+  c.shield = c.role.basePlating;
+  c.alive = true;
+  c.cloakTimer = 0;
+  c.ammo = ARSENAL.map((w) => w.spawnAmmo);
+  c.group.visible = true;
+  c.group.position.set(c.x, c.y, c.z);
+}
+
+// Spawn 5v5 squads (Slot 0 = Human / Player on Union!)
+for (let i = 0; i < 5; i++) {
+  combatants.push(createCombatant(i, UNION_NAMES[i], UNION, i === 0, ROLES[i % ROLES.length]));
+}
+for (let i = 0; i < 5; i++) {
+  combatants.push(createCombatant(5 + i, COMP_NAMES[i], COMPANY, false, ROLES[i % ROLES.length]));
+}
+const human = combatants[0];
+
+// ---- 6. Deployed Engineer Auto-Sentries, Active Projectiles & Tracer Beams
+interface SentryTurret {
+  ownerId: number;
+  team: 0 | 1;
+  x: number; y: number; z: number;
+  yaw: number;
+  hp: number;
+  life: number;
+  fireCd: number;
+  group: THREE.Group;
+}
+const sentries: SentryTurret[] = [];
+
+interface ActiveProj {
+  sim: BallisticProjectile;
+  mesh: THREE.Mesh;
+}
+const activeProjs: ActiveProj[] = [];
+const projGeo = new THREE.SphereGeometry(0.22, 8, 6);
+
+interface TracerBeam {
+  line: THREE.Line;
+  life: number;
+  maxLife: number;
+}
+const tracers: TracerBeam[] = [];
+
+function spawnTracer(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, colorHex: number, dur = 0.14): void {
+  const geo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(x0, y0, z0),
+    new THREE.Vector3(x1, y1, z1),
+  ]);
+  const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
+  const line = new THREE.Line(geo, mat);
+  scene.add(line);
+  tracers.push({ line, life: dur, maxLife: dur });
+}
+
+// ---- 7. Tactical Minimap Canvas
+const isCompact = window.innerWidth <= 760;
+const radarSize = isCompact ? 116 : 164;
+const radarCanvas = document.createElement('canvas');
+radarCanvas.width = radarSize;
+radarCanvas.height = radarSize;
+radarCanvas.style.cssText = `width:${radarSize}px;height:${radarSize}px;border-radius:14px;border:1px solid rgba(56,232,255,0.35);background:rgba(9,14,24,0.86);box-shadow:0 8px 24px rgba(0,0,0,0.45);display:block;`;
+document.getElementById('radar-wrap')!.appendChild(radarCanvas);
+const radarCtx = radarCanvas.getContext('2d')!;
+
+// ---- 8. HUD, Collapsible Menu, 8-Weapon Strip, Virtual TouchControls & Auto Match Mode
+const hudEl = document.getElementById('hud')!;
+const menuBtn = document.getElementById('menu-btn')!;
+const autoBtn = document.getElementById('auto-btn')!;
+const padBtn = document.getElementById('pad-btn')!;
+const miniFpsEl = document.getElementById('mini-fps')!;
+const statsEl = document.getElementById('stats')!;
+const scUnionEl = document.getElementById('sc-union')!;
+const scCompEl = document.getElementById('sc-comp')!;
+const nodeBadgeEls = [0, 1, 2].map((i) => document.getElementById(`nb-${i}`)!);
+const roleRowEl = document.getElementById('role-row')!;
+const ctrlEl = document.getElementById('controls')!;
+const killfeedEl = document.getElementById('killfeed')!;
+const crosshairEl = document.getElementById('crosshair')!;
+const hpBarEl = document.getElementById('hp-bar')!;
+const shBarEl = document.getElementById('sh-bar')!;
+const wpnActiveEl = document.getElementById('wpn-active')!;
+const abilityLblEl = document.getElementById('ability-lbl')!;
+const wpnBarEl = document.getElementById('wpn-bar')!;
+const toastEl = document.getElementById('toast')!;
+const victoryScreen = document.getElementById('victory-screen')!;
+const vicTitleEl = document.getElementById('vic-title')!;
+const vicSubEl = document.getElementById('vic-sub')!;
+
+let toastTimer = 0;
+function showToast(msg: string): void {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl.classList.remove('show'), 2500);
+}
+
+function pushKillfeed(text: string): void {
+  const el = document.createElement('div');
+  el.className = 'kf-item';
+  el.textContent = text;
+  killfeedEl.prepend(el);
+  while (killfeedEl.children.length > 4) killfeedEl.lastChild?.remove();
+  window.setTimeout(() => el.remove(), 4500);
+}
+
+let menuOpen = !isCompact;
+function setMenuOpen(open: boolean): void {
+  menuOpen = open;
+  hudEl.classList.toggle('hidden', !open);
+  menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
+  menuBtn.classList.toggle('on', open);
+}
+menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+setMenuOpen(menuOpen);
+
+const touchPad = new TouchControls([
+  { id: 'fire', label: 'FIRE', hold: true, accent: true },
+  { id: 'ability', label: 'SKILL\n(F)', onPress: () => { triggerRoleAbility(human); } },
+  { id: 'wpn', label: 'NEXT\nWPN', onPress: () => { selectWeapon((human.weaponSlot + 1) % ARSENAL.length); } },
+  { id: 'jump', label: 'JUMP', hold: true },
+]);
+const syncPadBtn = () => {
+  padBtn.classList.toggle('on', touchPad.visible);
+  padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
+};
+padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
+syncPadBtn();
+
+let autoMatch = new URLSearchParams(window.location.search).get('demo') === 'auto';
+let spectateIdx = 0;
+let spectateSwitchT = 0;
+function setAutoMatch(on: boolean): void {
+  autoMatch = on;
+  human.isHuman = !on;
+  autoBtn.classList.toggle('auto-on', on);
+  autoBtn.textContent = on ? '■ Take Control' : '▶ Auto Match';
+  if (on) {
+    setMenuOpen(false);
+    touchPad.setVisible(false);
+    syncPadBtn();
+    showToast('5v5 Bot Match Spectate active — press WASD or Take Control to join!');
+  } else {
+    spectateIdx = 0;
+  }
+}
+autoBtn.addEventListener('click', () => setAutoMatch(!autoMatch));
+
+// 8-Weapon Bottom Strip
+const wpnSlotEls = ARSENAL.map((w, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'wpn-slot';
+  b.textContent = `${i + 1} ${w.short}`;
+  b.onclick = () => selectWeapon(i);
+  wpnBarEl.appendChild(b);
+  return b;
+});
+
+function selectWeapon(slot: number): void {
+  human.weaponSlot = ((slot % ARSENAL.length) + ARSENAL.length) % ARSENAL.length;
+  wpnSlotEls.forEach((el, idx) => el.classList.toggle('active', idx === human.weaponSlot));
+}
+selectWeapon(0);
+
+// Menu Role Buttons + Weather/Quality/Difficulty Controls
+function mkBtn(parent: HTMLElement, label: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = onClick;
+  parent.appendChild(b);
+  return b;
+}
+
+const roleBtns = ROLES.map((r) =>
+  mkBtn(roleRowEl, r.name, () => {
+    human.role = r;
+    human.maxShield = r.basePlating;
+    human.shield = r.basePlating;
+    selectWeapon(r.primarySlot);
+    roleBtns.forEach((b, idx) => b.classList.toggle('on', ROLES[idx].id === r.id));
+    showToast(`Role: ${r.name} · [F] ${r.abilityName}`);
+  }),
+);
+roleBtns[0].classList.add('on');
+
+let botSkill = 0.72; // 0.45 Easy, 0.72 Normal, 0.94 Hard
+const DIFFS: [string, number][] = [['Bots: Easy', 0.45], ['Bots: Normal', 0.72], ['Bots: Hard', 0.94]];
+let diffIdx = 1;
+const diffBtn = mkBtn(ctrlEl, 'Bots: Normal', () => {
+  diffIdx = (diffIdx + 1) % DIFFS.length;
+  botSkill = DIFFS[diffIdx][1];
+  diffBtn.textContent = DIFFS[diffIdx][0];
+});
+
+const WEATHERS: WeatherMode[] = ['clear', 'rain', 'storm'];
+let wIdx = 0;
+const weatherBtn = mkBtn(ctrlEl, 'Clear', () => {
+  wIdx = (wIdx + 1) % WEATHERS.length;
+  weather.setMode(WEATHERS[wIdx]);
+  weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
+});
+
+const audioBtn = mkBtn(ctrlEl, '🔇 Audio', () => {
+  const on = audio.toggle();
+  audioBtn.textContent = on ? '🔊 Audio' : '🔇 Audio';
+  audioBtn.classList.toggle('on', on);
+});
+
+const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
+const tierBtns = tiers.map((t) =>
+  mkBtn(ctrlEl, t[0].toUpperCase() + t.slice(1), () => {
+    pipeline.setQuality(t);
+    sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
+    tierBtns.forEach((b, idx) => b.classList.toggle('on', tiers[idx] === t));
+  }),
+);
+tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
+
+// ---- 9. Combat Mechanics (Damage, All 8 Weapons, All 4 Role Abilities, Match Tickets)
+let tickets = [150, 150];
+let matchOver = false;
+let simTime = 0;
+let hitFlashT = 0;
+let mouseFiring = false;
+
+pipeline.renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && !autoMatch) mouseFiring = true;
+});
+window.addEventListener('pointerup', () => { mouseFiring = false; });
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '8') selectWeapon(Number(k) - 1);
+  if (k === 'f' && !autoMatch) triggerRoleAbility(human);
+  if (k === 'h') setMenuOpen(!menuOpen);
+});
+document.getElementById('rematch-btn')!.addEventListener('click', () => resetMatch());
+
+function resetMatch(): void {
+  tickets = [150, 150];
+  matchOver = false;
+  victoryScreen.classList.remove('show');
+  for (const n of captureNodes) { n.owner = -1; n.progress = 0; }
+  for (const s of sentries) s.group.removeFromParent();
+  sentries.length = 0;
+  for (const c of combatants) { c.kills = 0; c.deaths = 0; spawnCombatant(c); }
+}
+
+function getTargets(): HitTarget[] {
+  return combatants.map((c) => ({
+    id: c.id, team: c.team, x: c.x, y: c.y, z: c.z, radius: 0.68, height: 1.9, alive: c.alive,
+  }));
+}
+
+function damageCombatant(victim: Combatant, attackerId: number, dmg: number, weaponShort: string): void {
+  if (!victim.alive || matchOver) return;
+  let rem = dmg;
+  if (victim.shield > 0) {
+    const soaked = Math.min(victim.shield, rem);
+    victim.shield -= soaked;
+    rem -= soaked;
+  }
+  victim.hp -= rem;
+  if (attackerId === human.id) hitFlashT = 0.16;
+
+  particles.burst({ x: victim.x, y: victim.y + 1.2, z: victim.z, count: 6, speedMax: 5, colorStart: 0x38e8ff, colorEnd: 0xff5c6c, additive: true });
+
+  if (victim.hp <= 0) {
+    victim.alive = false;
+    victim.respawnTimer = 4.5;
+    victim.deaths++;
+    victim.group.visible = false;
+    tickets[victim.team] = Math.max(0, tickets[victim.team] - 3);
+    const killer = combatants.find((c) => c.id === attackerId);
+    if (killer) {
+      killer.kills++;
+      pushKillfeed(`${killer.name} [${weaponShort}] ▸ ${victim.name}`);
+      if (killer.id === human.id) audio.playChime(killer.kills);
+    }
+    particles.burst({ x: victim.x, y: victim.y + 1.0, z: victim.z, count: 22, speedMax: 9, colorStart: 0xffd166, colorEnd: 0xff4518, additive: true });
+    checkVictory();
+  }
+}
+
+function triggerRoleAbility(c: Combatant): void {
+  if (!c.alive || c.abilityCd > 0) return;
+  c.abilityCd = c.role.cooldown;
+  if (c.role.id === 'assault') {
+    c.shield = Math.min(130, c.shield + 65);
+    c.shieldAura.visible = true;
+    particles.burst({ x: c.x, y: c.y + 1.1, z: c.z, count: 18, speedMax: 6, colorStart: 0xf97316, colorEnd: 0xffd166, additive: true });
+    if (c.id === human.id) showToast('🛡️ BULWARK: +65 Overshield!');
+  } else if (c.role.id === 'engineer') {
+    // Limit 1 active sentry per engineer
+    const oldIdx = sentries.findIndex((s) => s.ownerId === c.id);
+    if (oldIdx >= 0) { sentries[oldIdx].group.removeFromParent(); sentries.splice(oldIdx, 1); }
+    const sg = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.58, 0.75, 8), darkSteelMat);
+    base.position.y = 0.38;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.38, 0.85), c.team === UNION ? unionTrimMat : compTrimMat);
+    head.position.set(0, 0.92, 0.15);
+    sg.add(base, head);
+    const sx = c.x + Math.sin(c.yaw) * 2.0;
+    const sz = c.z + Math.cos(c.yaw) * 2.0;
+    const sy = surfaceHeight(sx, sz);
+    sg.position.set(sx, sy, sz);
+    scene.add(sg);
+    sentries.push({ ownerId: c.id, team: c.team, x: sx, y: sy, z: sz, yaw: c.yaw, hp: 90, life: 24, fireCd: 0.4, group: sg });
+    if (c.id === human.id) showToast('⚙️ AUTO-SENTRY DEPLOYED!');
+  } else if (c.role.id === 'infiltrator') {
+    c.cloakTimer = 6.5;
+    if (c.id === human.id) showToast('👻 OPTICAL CLOAK ENGAGED!');
+  } else {
+    // Support Nanite Pulse: heals all nearby teammates!
+    for (const mate of combatants) {
+      if (mate.alive && mate.team === c.team && Math.hypot(mate.x - c.x, mate.z - c.z) < 15) {
+        mate.hp = Math.min(100, mate.hp + 40);
+        mate.shield = Math.min(mate.maxShield, mate.shield + 35);
+      }
+    }
+    particles.burst({ x: c.x, y: c.y + 1.0, z: c.z, count: 28, speedMax: 10, colorStart: 0x34d399, colorEnd: 0x38e8ff, additive: true });
+    if (c.id === human.id) showToast('💚 NANITE PULSE: Squad healed & plated!');
+  }
+}
+
+function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): void {
+  if (!c.alive || c.fireCd > 0) return;
+  const w = ARSENAL[c.weaponSlot];
+  if (w.kind !== 'melee' && w.id !== 'pistol' && c.ammo[w.slot] <= 0) {
+    c.weaponSlot = 3; // fallback to Coil Pistol
+    return;
+  }
+  c.fireCd = w.refire;
+  c.cloakTimer = 0; // firing breaks optical cloak
+  if (w.kind !== 'melee' && w.id !== 'pistol') c.ammo[w.slot]--;
+
+  const ox = c.x + Math.sin(c.yaw) * 0.65;
+  const oy = c.y + 1.38;
+  const oz = c.z + Math.cos(c.yaw) * 0.65;
+  const targets = getTargets();
+
+  if (w.kind === 'melee') {
+    // Arc Blade energy sweep
+    particles.burst({ x: ox + aimDx * 1.4, y: oy, z: oz + aimDz * 1.4, count: 12, speedMax: 6, colorStart: w.color, colorEnd: 0xffffff, additive: true });
+    for (const e of combatants) {
+      if (!e.alive || e.team === c.team) continue;
+      if (Math.hypot(e.x - c.x, e.z - c.z) < w.range) damageCombatant(e, c.id, w.damage, w.short);
+    }
+    if (c.id === human.id) audio.playImpact(0.45);
+    return;
+  }
+
+  if (w.kind === 'rocket' || w.kind === 'mortar') {
+    const len = Math.max(1e-5, Math.hypot(aimDx, aimDy, aimDz));
+    const ux = aimDx / len;
+    const uy = (aimDy / len) + (w.kind === 'mortar' ? 0.34 : 0);
+    const uz = aimDz / len;
+    const pMat = new THREE.MeshBasicMaterial({ color: w.color });
+    const mesh = new THREE.Mesh(projGeo, pMat);
+    mesh.position.set(ox, oy, oz);
+    scene.add(mesh);
+    activeProjs.push({
+      sim: {
+        ownerId: c.id, team: c.team, weapon: w,
+        x: ox, y: oy, z: oz,
+        vx: ux * w.speed, vy: uy * w.speed, vz: uz * w.speed,
+        life: w.kind === 'mortar' ? 2.4 : 3.2,
+        bouncesLeft: w.bounces,
+        exploded: false,
+      },
+      mesh,
+    });
+    if (c.id === human.id) audio.playImpact(0.55);
+    return;
+  }
+
+  // Hitscan (Pulse Carbine, Scatter Cannon, Coil Pistol, Flechette SMG, Rail Rifle)
+  for (let p = 0; p < w.pellets; p++) {
+    const sx = aimDx + (Math.random() - 0.5) * w.spread * 2;
+    const sy = aimDy + (Math.random() - 0.5) * w.spread * 1.4;
+    const sz = aimDz + (Math.random() - 0.5) * w.spread * 2;
+    const res = resolveHitscan(ox, oy, oz, sx, sy, sz, w.range, c.id, c.team, targets, collision);
+    spawnTracer(ox, oy, oz, res.x, res.y, res.z, w.color, w.id === 'rail' ? 0.42 : 0.11);
+    if (res.hitKind === 'target' && res.targetId !== null) {
+      const vic = combatants.find((t) => t.id === res.targetId);
+      if (vic) damageCombatant(vic, c.id, w.damage, w.short);
+    } else if (res.hitKind === 'world') {
+      particles.emit({ x: res.x, y: res.y, z: res.z, vy: 2, life: 0.22, sizeStart: 0.18, colorStart: w.color, colorEnd: 0xffffff, additive: true });
+    }
+  }
+  if (c.id === human.id) audio.playImpact(w.id === 'rail' ? 0.85 : 0.25);
+}
+
+function checkVictory(): void {
+  if (matchOver) return;
+  if (tickets[UNION] <= 0 || tickets[COMPANY] <= 0) {
+    matchOver = true;
+    const unionWon = tickets[COMPANY] <= 0;
+    vicTitleEl.textContent = unionWon ? 'UNION VICTORY' : 'COMPANY VICTORY';
+    vicTitleEl.style.color = unionWon ? '#38e8ff' : '#ff5c6c';
+    vicSubEl.textContent = `Final Tickets — Union ${tickets[UNION]} : ${tickets[COMPANY]} Company · Your K/D: ${human.kills}/${human.deaths}`;
+    victoryScreen.classList.add('show');
+    if (autoMatch) window.setTimeout(() => { if (autoMatch) resetMatch(); }, 4500);
+  }
+}
+
+// ---- 10. Smart 5v5 Tactical Bot AI
+function stepBot(b: Combatant, dt: number): void {
+  if (!b.alive) return;
+  b.aiStrafeTimer -= dt;
+  if (b.aiStrafeTimer <= 0) {
+    b.aiStrafeDir = -b.aiStrafeDir;
+    b.aiStrafeTimer = 1.1 + Math.random() * 1.6;
+  }
+
+  // Find closest visible enemy (skipping cloaked Infiltrators beyond 6m)
+  let target: Combatant | null = null;
+  let bestD = Infinity;
+  for (const e of combatants) {
+    if (!e.alive || e.team === b.team) continue;
+    const d = Math.hypot(e.x - b.x, e.z - b.z);
+    if (e.cloakTimer > 0 && d > 6.5) continue;
+    if (d < bestD && d < 88) {
+      const los = collision.raycast(b.x, b.z, e.x - b.x, e.z - b.z, d - 0.8);
+      if (!los) { bestD = d; target = e; }
+    }
+  }
+
+  // Pick objective node to capture/defend
+  const unowned = captureNodes.filter((n) => n.owner !== b.team);
+  const goalNode = unowned.length > 0 ? unowned[b.id % unowned.length] : captureNodes[b.aiGoalNode % captureNodes.length];
+
+  let moveX = 0;
+  let moveZ = 0;
+  if (target) {
+    const dx = target.x - b.x;
+    const dz = target.z - b.z;
+    const d = Math.max(0.1, bestD);
+    const desiredYaw = Math.atan2(dx, dz);
+    let diff = desiredYaw - b.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    b.yaw += diff * Math.min(1, dt * (6 + botSkill * 6));
+
+    // Range-optimal weapon choice across all 8 weapons!
+    if (d < 4.5) b.weaponSlot = 4; // Arc Blade
+    else if (d < 17) b.weaponSlot = b.role.id === 'assault' ? 1 : 5; // Scatter / SMG
+    else if (d > 48 && b.ammo[6] > 0) b.weaponSlot = 6; // Rail Rifle
+    else if (d > 24 && b.ammo[2] > 0 && b.id % 2 === 0) b.weaponSlot = 2; // Hydra
+    else if (d > 22 && b.ammo[7] > 0 && b.id % 3 === 0) b.weaponSlot = 7; // Arc Mortar
+    else b.weaponSlot = 0; // Pulse Carbine
+
+    // Tactical strafe + hold ideal engagement range
+    const rx = -dz / d;
+    const rz = dx / d;
+    const push = d > 26 ? 0.6 : d < 9 ? -0.5 : 0;
+    moveX = (dx / d) * push + rx * b.aiStrafeDir * 0.85;
+    moveZ = (dz / d) * push + rz * b.aiStrafeDir * 0.85;
+
+    // Trigger Role Abilities tactically!
+    if (b.abilityCd <= 0) {
+      if (b.role.id === 'assault' && b.shield < 20) triggerRoleAbility(b);
+      else if (b.role.id === 'engineer' && d < 35) triggerRoleAbility(b);
+      else if (b.role.id === 'infiltrator' && b.hp < 55) triggerRoleAbility(b);
+      else if (b.role.id === 'support' && b.hp < 75) triggerRoleAbility(b);
+    }
+
+    // Fire with skill-scaled accuracy
+    if (Math.abs(diff) < 0.28) {
+      const aimErr = (1 - botSkill) * 0.14;
+      const adx = dx / d + (Math.random() - 0.5) * aimErr;
+      const ady = ((target.y + 1.1) - (b.y + 1.38)) / d + (Math.random() - 0.5) * aimErr * 0.5;
+      const adz = dz / d + (Math.random() - 0.5) * aimErr;
+      fireWeapon(b, adx, ady, adz);
+    }
+  } else {
+    // Advance toward capture objective with obstacle whisker avoidance
+    const gx = goalNode.x - b.x;
+    const gz = goalNode.z - b.z;
+    const gd = Math.max(0.1, Math.hypot(gx, gz));
+    const ux = gx / gd;
+    const uz = gz / gd;
+    const blocked = collision.raycast(b.x, b.z, ux, uz, 4.5);
+    moveX = blocked ? -uz * b.aiStrafeDir : ux;
+    moveZ = blocked ? ux * b.aiStrafeDir : uz;
+    const desiredYaw = Math.atan2(moveX, moveZ);
+    let diff = desiredYaw - b.yaw;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    b.yaw += diff * Math.min(1, dt * 7);
+  }
+
+  const spd = 7.4 * b.role.speedMult;
+  const ml = Math.hypot(moveX, moveZ);
+  if (ml > 0.05) {
+    b.x += (moveX / ml) * spd * dt;
+    b.z += (moveZ / ml) * spd * dt;
+    b.phase += spd * dt * 2.2;
+  }
+}
+
+// ---- 11. Main Simulation & Render Loop
+let camYaw = -Math.PI * 0.5; // Face EAST (+X) down into Tailings Basin!
+let camPitch = 0.22;
+let ticketDrainAccum = 0;
+let hudTimer = 0;
+if (autoMatch) setAutoMatch(true);
+
+const loop = new EngineLoop({
+  onFixedUpdate(dt) {
+    simTime += dt;
+    hitFlashT = Math.max(0, hitFlashT - dt);
+    if (matchOver) return;
+
+    const snap = input.poll();
+    const userMoved = Math.abs(snap.moveX) > 0.08 || Math.abs(snap.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
+    if (autoMatch && userMoved) setAutoMatch(false);
+
+    // Human controls (when not in Auto Match)
+    if (!autoMatch && human.alive) {
+      camYaw += snap.lookX * 1.1;
+      camPitch = THREE.MathUtils.clamp(camPitch + snap.lookY * 0.9, -0.35, 0.72);
+      const mx = THREE.MathUtils.clamp(snap.moveX + touchPad.state.moveX, -1, 1);
+      const my = THREE.MathUtils.clamp(snap.moveY + touchPad.state.moveY, -1, 1);
+      // Forward is (-sin(camYaw), -cos(camYaw)) from camera toward look point
+      const fwdX = -Math.sin(camYaw);
+      const fwdZ = -Math.cos(camYaw);
+      const rightX = Math.cos(camYaw);
+      const rightZ = -Math.sin(camYaw);
+      const wx = fwdX * my + rightX * mx;
+      const wz = fwdZ * my + rightZ * mx;
+      const wl = Math.hypot(wx, wz);
+      const spd = (snap.boost ? 10.6 : 8.0) * human.role.speedMult;
+      if (wl > 0.05) {
+        human.x += (wx / Math.max(1, wl)) * spd * dt;
+        human.z += (wz / Math.max(1, wl)) * spd * dt;
+        human.phase += spd * dt * 2.3;
+      }
+      human.yaw = Math.atan2(fwdX, fwdZ);
+      if ((snap.jump || touchPad.state.holds.jump) && human.y <= surfaceHeight(human.x, human.z) + 0.08) {
+        human.vy = 7.4;
+      }
+
+      // Fire with gentle soft aim-assist toward enemies near center crosshair!
+      if (mouseFiring || touchPad.state.holds.fire || snap.handbrake) {
+        let ax = fwdX;
+        let ay = -Math.sin(camPitch) * 0.6;
+        let az = fwdZ;
+        let bestDot = 0.94;
+        for (const e of combatants) {
+          if (!e.alive || e.team === human.team || e.cloakTimer > 0) continue;
+          const dx = e.x - human.x;
+          const dy = (e.y + 1.15) - (human.y + 1.38);
+          const dz = e.z - human.z;
+          const d = Math.hypot(dx, dy, dz);
+          if (d < 140) {
+            const dot = (dx * fwdX + dz * fwdZ) / Math.max(0.1, Math.hypot(dx, dz));
+            if (dot > bestDot) { bestDot = dot; ax = dx / d; ay = dy / d; az = dz / d; }
+          }
+        }
+        fireWeapon(human, ax, ay, az);
+      }
+    }
+
+    // Step all combatants (AI bots, physics, cover collision, shield regen, respawn)
+    for (const c of combatants) {
+      c.fireCd = Math.max(0, c.fireCd - dt);
+      c.abilityCd = Math.max(0, c.abilityCd - dt);
+      c.cloakTimer = Math.max(0, c.cloakTimer - dt);
+
+      if (!c.alive) {
+        c.respawnTimer -= dt;
+        if (c.respawnTimer <= 0) spawnCombatant(c);
+        continue;
+      }
+
+      if (!c.isHuman) stepBot(c, dt);
+
+      // Gravity & terrain/bridge grounding
+      c.vy -= 18.5 * dt;
+      c.y += c.vy * dt;
+      const gY = surfaceHeight(c.x, c.z);
+      if (c.y <= gY) { c.y = gY; c.vy = 0; }
+
+      // Cover wall-sliding
+      const res = collision.resolveCircle(c.x, c.z, 0.58);
+      if (res.hit) { c.x = res.x; c.z = res.z; }
+
+      // Passive shield recharge when healthy
+      if (c.shield < c.maxShield) c.shield = Math.min(c.maxShield, c.shield + 4.5 * dt);
+      c.shieldAura.visible = c.shield > c.maxShield + 5;
+
+      // Optical cloak translucency shimmer
+      const cloaked = c.cloakTimer > 0;
+      c.bodyMat.opacity = cloaked ? 0.18 : 1.0;
+      c.visorMat.opacity = cloaked ? 0.25 : 1.0;
+
+      c.group.position.set(c.x, c.y + Math.abs(Math.sin(c.phase)) * 0.05, c.z);
+      c.group.rotation.y = c.yaw;
+    }
+
+    // Step Engineer Auto-Sentries
+    for (let i = sentries.length - 1; i >= 0; i--) {
+      const s = sentries[i];
+      s.life -= dt;
+      s.fireCd = Math.max(0, s.fireCd - dt);
+      if (s.life <= 0) { s.group.removeFromParent(); sentries.splice(i, 1); continue; }
+      let closest: Combatant | null = null;
+      let cd = 32;
+      for (const e of combatants) {
+        if (!e.alive || e.team === s.team || e.cloakTimer > 0) continue;
+        const d = Math.hypot(e.x - s.x, e.z - s.z);
+        if (d < cd && !collision.raycast(s.x, s.z, e.x - s.x, e.z - s.z, d - 0.6)) { cd = d; closest = e; }
+      }
+      if (closest) {
+        s.yaw = Math.atan2(closest.x - s.x, closest.z - s.z);
+        s.group.rotation.y = s.yaw;
+        if (s.fireCd <= 0) {
+          s.fireCd = 0.26;
+          spawnTracer(s.x, s.y + 0.95, s.z, closest.x, closest.y + 1.1, closest.z, s.team === UNION ? 0x38e8ff : 0xff5c6c, 0.12);
+          damageCombatant(closest, s.ownerId, 11, 'SENTRY');
+        }
+      }
+    }
+
+    // Step Rockets (Hydra) & Bouncing Arc Mortars
+    const targets = getTargets();
+    for (let i = activeProjs.length - 1; i >= 0; i--) {
+      const ap = activeProjs[i];
+      const splash = stepProjectile(ap.sim, dt, surfaceHeight, targets, collision);
+      ap.mesh.position.set(ap.sim.x, ap.sim.y, ap.sim.z);
+      particles.emit({
+        x: ap.sim.x, y: ap.sim.y, z: ap.sim.z,
+        vy: 0.4, life: 0.22, sizeStart: 0.18, sizeEnd: 0.04,
+        colorStart: ap.sim.weapon.color, colorEnd: 0x64748b, additive: false,
+      });
+      if (splash) {
+        particles.burst({
+          x: ap.sim.x, y: ap.sim.y + 0.3, z: ap.sim.z,
+          count: 26, speedMax: 11, colorStart: ap.sim.weapon.color, colorEnd: 0xff3818, additive: true,
+        });
+        for (const h of splash) {
+          const vic = combatants.find((c) => c.id === h.targetId);
+          if (vic) damageCombatant(vic, ap.sim.ownerId, h.damage, ap.sim.weapon.short);
+        }
+        ap.mesh.removeFromParent();
+        (ap.mesh.material as THREE.Material).dispose();
+        activeProjs.splice(i, 1);
+      }
+    }
+
+    // Resupply Crates (restores all 8 weapon ammo + HP + Shield!)
+    for (const cr of crates) {
+      if (cr.respawn > 0) {
+        cr.respawn -= dt;
+        cr.mesh.visible = cr.respawn <= 0;
+        continue;
+      }
+      cr.mesh.rotation.y += dt * 2.2;
+      for (const c of combatants) {
+        if (!c.alive) continue;
+        if (Math.hypot(c.x - cr.x, c.z - cr.z) < 2.2) {
+          cr.respawn = 16;
+          cr.mesh.visible = false;
+          c.hp = Math.min(100, c.hp + 45);
+          c.shield = Math.max(c.shield, c.maxShield);
+          c.ammo = ARSENAL.map((w) => w.maxAmmo);
+          if (c.id === human.id) { audio.playChime(3); showToast('📦 RESUPPLIED: Full Ammo (All 8 Weapons) + Meds!'); }
+          break;
+        }
+      }
+    }
+
+    // Domination Capture Nodes (A, B, C) & Ticket Bleed
+    let unionNodes = 0;
+    let compNodes = 0;
+    for (let i = 0; i < captureNodes.length; i++) {
+      const n = captureNodes[i];
+      let uIn = 0;
+      let cIn = 0;
+      for (const c of combatants) {
+        if (!c.alive) continue;
+        if (Math.hypot(c.x - n.x, c.z - n.z) < 5.5) {
+          if (c.team === UNION) uIn++;
+          else cIn++;
+        }
+      }
+      const delta = (uIn - cIn) * 0.22 * dt;
+      if (delta !== 0) {
+        n.progress = THREE.MathUtils.clamp(n.progress + delta, -1, 1);
+        const prev = n.owner;
+        if (n.progress >= 0.99) n.owner = UNION;
+        else if (n.progress <= -0.99) n.owner = COMPANY;
+        if (n.owner !== prev && n.owner !== -1) {
+          showToast(`${n.owner === UNION ? 'UNION' : 'COMPANY'} captured Node ${n.label} (${n.name})!`);
+        }
+      }
+      const col = n.owner === UNION ? 0x38e8ff : n.owner === COMPANY ? 0xff5c6c : 0x94a3b8;
+      n.ringMat.color.setHex(col);
+      n.ringMat.emissive.setHex(col);
+      n.beamMat.color.setHex(col);
+      nodeBadgeEls[i].className = `node-badge${n.owner === UNION ? ' u' : n.owner === COMPANY ? ' c' : ''}`;
+      if (n.owner === UNION) unionNodes++;
+      else if (n.owner === COMPANY) compNodes++;
+    }
+    ticketDrainAccum += dt;
+    if (ticketDrainAccum >= 1.2) {
+      ticketDrainAccum = 0;
+      if (unionNodes > compNodes) tickets[COMPANY] = Math.max(0, tickets[COMPANY] - (unionNodes - compNodes));
+      else if (compNodes > unionNodes) tickets[UNION] = Math.max(0, tickets[UNION] - (compNodes - unionNodes));
+      checkVictory();
+    }
+  },
+  onRender(dt, _alpha, emaMs) {
+    // Fade tracer beams
+    for (let i = tracers.length - 1; i >= 0; i--) {
+      const tr = tracers[i];
+      tr.life -= dt;
+      if (tr.life <= 0) {
+        tr.line.removeFromParent();
+        tr.line.geometry.dispose();
+        (tr.line.material as THREE.Material).dispose();
+        tracers.splice(i, 1);
+      } else {
+        (tr.line.material as THREE.LineBasicMaterial).opacity = tr.life / tr.maxLife;
+      }
+    }
+
+    // Camera follow (over-the-shoulder for human, or cinematic live Spectate Cam in Auto Match!)
+    if (autoMatch) {
+      spectateSwitchT -= dt;
+      if (spectateSwitchT <= 0 || !combatants[spectateIdx]?.alive) {
+        spectateSwitchT = 7.5;
+        const aliveList = combatants.filter((c) => c.alive);
+        if (aliveList.length > 0) spectateIdx = aliveList[Math.floor(simTime * 0.7) % aliveList.length].id;
+      }
+      const focus = combatants[spectateIdx] ?? human;
+      const orbYaw = focus.yaw + Math.PI + Math.sin(simTime * 0.35) * 0.45;
+      const desired = new THREE.Vector3(
+        focus.x + Math.sin(orbYaw) * 9.5,
+        focus.y + 4.8,
+        focus.z + Math.cos(orbYaw) * 9.5,
+      );
+      camera.position.lerp(desired, Math.min(1, dt * 5));
+      camera.lookAt(focus.x, focus.y + 1.4, focus.z);
+    } else {
+      const dist = 6.4;
+      const horiz = Math.cos(camPitch) * dist;
+      const vert = Math.sin(camPitch) * dist;
+      const cx = human.x + Math.sin(camYaw) * horiz + Math.cos(camYaw) * 0.85;
+      const cz = human.z + Math.cos(camYaw) * horiz - Math.sin(camYaw) * 0.85;
+      const cy = Math.max(surfaceHeight(cx, cz) + 0.7, human.y + 2.1 + vert);
+      camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 14));
+      camera.lookAt(human.x - Math.sin(camYaw) * 14, human.y + 1.4 - Math.sin(camPitch) * 6, human.z - Math.cos(camYaw) * 14);
+    }
+
+    sky.update(camera.position);
+    water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
+    particles.update(dt, 1.0, 0.3);
+    weather.update(dt, camera.position, 2.0, 0.6);
+    pipeline.render(dt);
+
+    // Draw Tactical Radar
+    radarCtx.clearRect(0, 0, radarSize, radarSize);
+    const mapX = (wx: number) => ((wx + 88) / 176) * radarSize;
+    const mapZ = (wz: number) => ((wz + 58) / 116) * radarSize;
+    // Tailings river strip
+    radarCtx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+    radarCtx.fillRect(radarSize * 0.45, 0, radarSize * 0.1, radarSize);
+    // Capture nodes
+    for (const n of captureNodes) {
+      radarCtx.strokeStyle = n.owner === UNION ? '#38e8ff' : n.owner === COMPANY ? '#ff5c6c' : '#94a3b8';
+      radarCtx.lineWidth = 2;
+      radarCtx.beginPath();
+      radarCtx.arc(mapX(n.x), mapZ(n.z), 6, 0, Math.PI * 2);
+      radarCtx.stroke();
+    }
+    // Squad combatants
+    for (const c of combatants) {
+      if (!c.alive || (c.team === COMPANY && c.cloakTimer > 0)) continue;
+      radarCtx.fillStyle = c.id === human.id ? '#ffffff' : c.team === UNION ? '#38e8ff' : '#ff5c6c';
+      radarCtx.beginPath();
+      radarCtx.arc(mapX(c.x), mapZ(c.z), c.id === human.id ? 4 : 2.8, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
+    crosshairEl.classList.toggle('hit', hitFlashT > 0);
+    hudTimer += dt;
+    if (hudTimer > 0.14) {
+      hudTimer = 0;
+      const st = pipeline.stats;
+      const fps = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
+      miniFpsEl.textContent = `${fps} · ${human.kills}K/${human.deaths}D`;
+      statsEl.textContent = `${fps} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · 5v5 Tailings Basin`;
+      scUnionEl.textContent = `${tickets[UNION]}`;
+      scCompEl.textContent = `${tickets[COMPANY]}`;
+      const viewActor = autoMatch ? (combatants[spectateIdx] ?? human) : human;
+      hpBarEl.style.width = `${Math.max(0, viewActor.hp)}%`;
+      shBarEl.style.width = `${Math.min(100, (viewActor.shield / Math.max(1, viewActor.maxShield)) * 100)}%`;
+      const w = ARSENAL[viewActor.weaponSlot];
+      const ammoStr = w.kind === 'melee' || w.id === 'pistol' ? '∞' : `${viewActor.ammo[w.slot]}`;
+      wpnActiveEl.textContent = `${w.short} ${ammoStr}`;
+      abilityLblEl.textContent = viewActor.abilityCd > 0 ? `[F] ${viewActor.abilityCd.toFixed(0)}s` : `[F] ${viewActor.role.abilityName}`;
+    }
+  },
+});
+loop.start();
+
+Object.assign(window, {
+  tetherDemo: {
+    scene, camera, pipeline, sky, terrain, water, collision, combatants, captureNodes, sentries, touchPad,
+    selectWeapon,
+    triggerRoleAbility: () => triggerRoleAbility(human),
+    setMenuOpen,
+    setAutoMatch,
+    resetMatch,
+  },
+});

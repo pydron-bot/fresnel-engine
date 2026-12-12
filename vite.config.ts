@@ -11,6 +11,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         hub: resolve(__dirname, 'examples/index.html'),
+        tether: resolve(__dirname, 'examples/tether-arena/index.html'),
         alpine: resolve(__dirname, 'examples/alpine-sandbox/index.html'),
         curbside: resolve(__dirname, 'examples/curbside-city/index.html'),
         collision: resolve(__dirname, 'examples/collision-arena/index.html'),

@@ -72,3 +72,19 @@ export {
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
+
+// Tactical Combat & Arsenal
+export {
+  ARSENAL,
+  ROLES,
+  resolveHitscan,
+  stepProjectile,
+  type WeaponKind,
+  type WeaponSpec,
+  type RoleId,
+  type RoleSpec,
+  type HitTarget,
+  type HitscanOutcome,
+  type BallisticProjectile,
+  type SplashHit,
+} from './combat/weapons';
