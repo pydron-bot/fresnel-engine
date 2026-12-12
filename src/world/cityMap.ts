@@ -239,6 +239,9 @@ export class MapCityBuilder {
   readonly buildingCount: number;
   readonly civicVehicleCount: number;
   readonly awningCount: number;
+  readonly fountainCount: number;
+  readonly sprinklerCount: number;
+  readonly steamVentCount: number;
   readonly props: PropInstancer | null = null;
 
   private readonly uTime = { value: 0 };
@@ -251,6 +254,16 @@ export class MapCityBuilder {
   private readonly signalHeads: { nodeId: number; dx: number; dz: number; idx: number }[] = [];
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
+  private readonly searchlights: THREE.Mesh[] = [];
+  private readonly searchMat: THREE.MeshBasicMaterial;
+  private readonly sprayGeo: THREE.BufferGeometry | null = null;
+  private readonly sprayPos: Float32Array | null = null;
+  private readonly fountains: readonly { x: number; z: number }[];
+  private readonly sprinklers: readonly { x: number; z: number; heading: number; phase: number }[];
+  private readonly steamVents: { x: number; z: number }[] = [];
+  private readonly steamGeo: THREE.BufferGeometry | null = null;
+  private readonly steamPos: Float32Array | null = null;
+  private readonly steamMat: THREE.PointsMaterial;
 
   constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld) {
     this.graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
@@ -646,6 +659,94 @@ export class MapCityBuilder {
       this.props = new PropInstancer(scene, map.props, collisionWorld);
     }
 
+    // 7. 11 Exact Plaza Fountains + 13 Cycling Lawn Sprinklers (stone basins + shimmering animated water arcs!)
+    this.fountains = map.fountains ?? [];
+    this.sprinklers = (map.sprinklers ?? []).map((s, i) => ({
+      x: s.x,
+      z: s.z,
+      heading: s.heading ?? 0,
+      phase: (i * 19.3) % 75,
+    }));
+    this.fountainCount = this.fountains.length;
+    this.sprinklerCount = this.sprinklers.length;
+
+    if (this.fountains.length > 0) {
+      const fGeos: THREE.BufferGeometry[] = [];
+      const wGeos: THREE.BufferGeometry[] = [];
+      for (const f of this.fountains) {
+        const rim = new THREE.CylinderGeometry(3.4, 3.6, 0.58, 16);
+        rim.translate(f.x, 0.29, f.z);
+        fGeos.push(prepColored(rim, 0x9ca3af));
+        const col = new THREE.CylinderGeometry(0.55, 0.72, 1.55, 10);
+        col.translate(f.x, 0.85, f.z);
+        fGeos.push(prepColored(col, 0xb5bcc6));
+        const pool = new THREE.CylinderGeometry(3.05, 3.05, 0.14, 16);
+        pool.translate(f.x, 0.52, f.z);
+        wGeos.push(prepColored(pool, 0x38bdf8));
+      }
+      const fm = new THREE.Mesh(mergeGeometries(fGeos, false)!, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82 }));
+      fm.castShadow = true;
+      fm.receiveShadow = true;
+      const wm = new THREE.Mesh(mergeGeometries(wGeos, false)!, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.2, emissive: 0x0ea5e9, emissiveIntensity: 0.45 }));
+      this.group.add(fm, wm);
+      fGeos.forEach((g) => g.dispose());
+      wGeos.forEach((g) => g.dispose());
+    }
+
+    const totalSprayPts = this.fountains.length * 16 + this.sprinklers.length * 12;
+    if (totalSprayPts > 0) {
+      this.sprayPos = new Float32Array(totalSprayPts * 3);
+      this.sprayGeo = new THREE.BufferGeometry();
+      this.sprayGeo.setAttribute('position', new THREE.BufferAttribute(this.sprayPos, 3));
+      const sprayPts = new THREE.Points(
+        this.sprayGeo,
+        new THREE.PointsMaterial({ color: 0xdff6ff, size: 0.28, transparent: true, opacity: 0.82, depthWrite: false }),
+      );
+      sprayPts.frustumCulled = false;
+      this.group.add(sprayPts);
+    }
+
+    // 8. Night Road Steam Vents (Curbside-style street vents along ~25% of road segments!)
+    for (let i = 0; i < this.graph.edges.length; i += 8) {
+      const e = this.graph.edges[i];
+      if (e.from > e.to) continue;
+      const a = this.graph.nodes[e.from];
+      const b = this.graph.nodes[e.to];
+      this.steamVents.push({ x: (a.x + b.x) * 0.5 + 3.2, z: (a.z + b.z) * 0.5 - 3.2 });
+    }
+    this.steamVentCount = this.steamVents.length;
+    this.steamMat = new THREE.PointsMaterial({ color: 0xcbe4ff, size: 1.55, transparent: true, opacity: 0.24, depthWrite: false, blending: THREE.AdditiveBlending });
+    if (this.steamVents.length > 0) {
+      this.steamPos = new Float32Array(this.steamVents.length * 6 * 3);
+      this.steamGeo = new THREE.BufferGeometry();
+      this.steamGeo.setAttribute('position', new THREE.BufferAttribute(this.steamPos, 3));
+      const sp = new THREE.Points(this.steamGeo, this.steamMat);
+      sp.frustumCulled = false;
+      this.group.add(sp);
+    }
+
+    // 9. 4 Sweeping Downtown Glass Heights Searchlight Beams!
+    this.searchMat = new THREE.MeshBasicMaterial({
+      color: 0x7fd8ff,
+      transparent: true,
+      opacity: 0.13,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const dtTowers = [...map.lots]
+      .filter((l) => l.style === 'downtown')
+      .sort((a, b) => b.h - a.h)
+      .slice(0, 4);
+    const beamGeo = new THREE.ConeGeometry(9.5, 130, 14, 1, true);
+    beamGeo.translate(0, 65, 0);
+    for (const tb of dtTowers) {
+      const beam = new THREE.Mesh(beamGeo, this.searchMat);
+      beam.position.set(tb.x, tb.h * 2.1 + 1.0, tb.z);
+      this.searchlights.push(beam);
+      this.group.add(beam);
+    }
+
     scene.add(this.group);
     this.update(0, 0.35, 0.8);
   }
@@ -662,6 +763,65 @@ export class MapCityBuilder {
     this.bldgMat.emissiveIntensity = 0.16 + night * 1.12;
     this.neonMat.emissiveIntensity = 1.2 + night * 3.2;
     this.props?.update(night);
+
+    // Animate 11 Fountains & 13 Cycling Lawn Sprinklers
+    if (this.sprayPos && this.sprayGeo) {
+      let ptr = 0;
+      for (let i = 0; i < this.fountains.length; i++) {
+        const f = this.fountains[i];
+        for (let k = 0; k < 16; k++) {
+          const p = (simTime * 0.95 + k / 16 + i * 0.13) % 1;
+          const ang = (k / 16) * Math.PI * 2 + simTime * 0.4;
+          const r = p * 2.3;
+          this.sprayPos[ptr++] = f.x + Math.cos(ang) * r;
+          this.sprayPos[ptr++] = 1.55 + Math.sin(p * Math.PI) * 2.1 - p * 1.05;
+          this.sprayPos[ptr++] = f.z + Math.sin(ang) * r;
+        }
+      }
+      for (let i = 0; i < this.sprinklers.length; i++) {
+        const sp = this.sprinklers[i];
+        const cyc = (simTime + sp.phase) % 75;
+        const on = cyc < 45;
+        const sweep = sp.heading + Math.sin(simTime * 1.1 + i) * 0.85;
+        for (let k = 0; k < 12; k++) {
+          if (!on) {
+            this.sprayPos[ptr++] = sp.x;
+            this.sprayPos[ptr++] = -20;
+            this.sprayPos[ptr++] = sp.z;
+          } else {
+            const p = (simTime * 1.4 + k / 12) % 1;
+            this.sprayPos[ptr++] = sp.x + Math.cos(sweep) * p * 5.2;
+            this.sprayPos[ptr++] = 0.15 + Math.sin(p * Math.PI) * 1.45;
+            this.sprayPos[ptr++] = sp.z + Math.sin(sweep) * p * 5.2;
+          }
+        }
+      }
+      (this.sprayGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
+
+    // Animate Night Road Steam Vents
+    this.steamMat.opacity = 0.04 + night * 0.24;
+    if (this.steamPos && this.steamGeo) {
+      let ptr = 0;
+      for (let i = 0; i < this.steamVents.length; i++) {
+        const v = this.steamVents[i];
+        for (let k = 0; k < 6; k++) {
+          const p = (simTime * 0.34 + k / 6 + i * 0.17) % 1;
+          this.steamPos[ptr++] = v.x + Math.sin(simTime + k + i) * 0.55 * p + p * 1.2;
+          this.steamPos[ptr++] = 0.12 + p * 4.2;
+          this.steamPos[ptr++] = v.z + Math.cos(simTime * 0.8 + k) * 0.55 * p;
+        }
+      }
+      (this.steamGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    }
+
+    // Animate 4 Downtown Glass Heights Searchlights
+    this.searchMat.opacity = 0.14 * night;
+    for (let i = 0; i < this.searchlights.length; i++) {
+      const b = this.searchlights[i];
+      b.visible = night > 0.15;
+      b.rotation.set(Math.sin(simTime * (0.36 + i * 0.09) + i * 2) * 0.48, simTime * 0.26 + i, Math.cos(simTime * (0.31 + i * 0.08) + i) * 0.42);
+    }
 
     if (this.signalMesh) {
       for (let i = 0; i < this.signalHeads.length; i++) {

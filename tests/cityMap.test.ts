@@ -22,6 +22,9 @@ describe('Fresnel Engine v1.4.0 — Data-Driven 1:1 CityMap Loader & AreaMap', (
     expect(builder.props!.totalPlaced).toBe(7788);
     expect(builder.props!.lampCount).toBeGreaterThan(500);
     expect(builder.props!.treeCount).toBe(220);
+    expect(builder.fountainCount).toBe(11);
+    expect(builder.sprinklerCount).toBe(13);
+    expect(builder.steamVentCount).toBeGreaterThan(40);
     expect(builder.graph.nodes.length).toBe(290);
     expect(builder.graph.edges.length).toBe(1090); // 545 bidirectional edges * 2
     expect(cw.size).toBeGreaterThanOrEqual(1405);
