@@ -26,6 +26,19 @@ export {
   type CloudShadowUniforms,
 } from './world/volumetricClouds';
 export { TerrainSystem, type TerrainOptions } from './world/terrain';
+export {
+  QuadtreeTerrain,
+  TerrainVirtualTexture,
+  type QuadtreeNode,
+  type QuadtreeTerrainOptions,
+  type VtPageEntry,
+} from './world/terrainLod';
+export {
+  OctahedralImpostorAtlas,
+  octahedralHemiEncode,
+  octahedralHemiDecode,
+  type ImpostorBakeOptions,
+} from './world/impostor';
 export { WaterSurface, type WaterOptions } from './world/water';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
 export { CityBuilder, type CityBuilderOptions, type CityBlockInfo, type DistrictId, type DistrictInfo } from './world/city';
@@ -137,6 +150,17 @@ export {
   WET_PUDDLE_GLSL,
   SILHOUETTE_RIM_GLSL,
 } from './render/webgl/surfaceGlsl';
+export {
+  POM_GLSL,
+  INTERIOR_MAPPING_GLSL,
+  ADVANCED_BRDF_GLSL,
+  applyPomMaterial,
+  applyInteriorMapping,
+  applyAdvancedBrdf,
+  type PomMaterialOptions,
+  type InteriorMappingOptions,
+  type AdvancedBrdfOptions,
+} from './render/webgl/advancedMaterials';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
 export { PrintedConstruction } from './render/webgl/printShader';
 export {
