@@ -37,6 +37,15 @@ export {
   type Pt2,
 } from './world/cityMap';
 export { PropInstancer } from './world/propInstancer';
+export {
+  createAsphaltPbrMaps,
+  createSidewalkPbrMaps,
+  createGrassPbrMaps,
+  createFacadePbrMaps,
+  createContactShadowTexture,
+  createLightPoolTexture,
+  type PbrTextureSet,
+} from './world/urbanTextures';
 
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';

@@ -1,4 +1,4 @@
-# Fresnel Engine (`fresnel-engine` `v2.1.0`)
+# Fresnel Engine (`fresnel-engine` `v2.2.0`)
 
 A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **4 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with First-Person & Third-Person camera modes (`V`), GLB asset loading, virtual touch controls, collapsible menus, and smart context-steering Auto Demo modes.
 

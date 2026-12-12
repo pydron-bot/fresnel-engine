@@ -11,6 +11,13 @@ import type { CollisionWorld } from '../physics/collision';
 import { WET_PUDDLE_GLSL } from '../render/webgl/surfaceGlsl';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
+import {
+  createAsphaltPbrMaps,
+  createFacadePbrMaps,
+  createGrassPbrMaps,
+  createSidewalkPbrMaps,
+  type PbrTextureSet,
+} from './urbanTextures';
 
 export type Pt2 = readonly [number, number];
 
@@ -190,43 +197,15 @@ function prepColored(src: THREE.BufferGeometry, tintHex: number): THREE.BufferGe
   return g;
 }
 
-function makeWindowMaps(seed: number): { albedo: THREE.DataTexture; emissive: THREE.DataTexture } {
-  const w = 128, h = 128;
-  const alb = new Uint8Array(w * h * 4);
-  const emi = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const gx = x % 16;
-      const gy = y % 16;
-      const isPane = gx >= 3 && gx <= 12 && gy >= 3 && gy <= 11;
-      const cell = Math.floor(x / 16) * 23 + Math.floor(y / 16) * 41;
-      const hsh = Math.sin(cell * 12.9898 + seed) * 43758.5453;
-      const f = hsh - Math.floor(hsh);
-      const i = (y * w + x) * 4;
-      if (isPane) {
-        if (f > 0.46) {
-          const warm = f > 0.68;
-          alb[i] = warm ? 235 : 148; alb[i + 1] = warm ? 210 : 218; alb[i + 2] = warm ? 162 : 248;
-          emi[i] = warm ? 255 : 115; emi[i + 1] = warm ? 215 : 220; emi[i + 2] = warm ? 140 : 255;
-        } else {
-          alb[i] = 28; alb[i + 1] = 38; alb[i + 2] = 52;
-        }
-      } else {
-        // Pure neutral light wall so vertex colors tint accurately per district!
-        alb[i] = 215; alb[i + 1] = 215; alb[i + 2] = 215;
-      }
-      alb[i + 3] = 255;
-      emi[i + 3] = 255;
-    }
+function prepWorldUv(src: THREE.BufferGeometry, tileMeters: number, tintHex = 0xffffff): THREE.BufferGeometry {
+  const g = prepColored(src, tintHex);
+  const pos = g.attributes.position as THREE.BufferAttribute;
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  const inv = 1 / Math.max(0.5, tileMeters);
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, pos.getX(i) * inv, pos.getZ(i) * inv);
   }
-  const mk = (buf: Uint8Array) => {
-    const t = new THREE.DataTexture(buf, w, h);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.needsUpdate = true;
-    return t;
-  };
-  return { albedo: mk(alb), emissive: mk(emi) };
+  return g;
 }
 
 function buildPolygonGeo(poly: readonly Pt2[], y: number): THREE.BufferGeometry | null {
@@ -262,6 +241,7 @@ export class MapCityBuilder {
   private readonly neonMat: THREE.MeshStandardMaterial;
   private readonly windowTex: THREE.DataTexture;
   private readonly windowEmiTex: THREE.DataTexture;
+  private readonly extraTextures: THREE.DataTexture[] = [];
   private readonly signalHeads: { nodeId: number; dx: number; dz: number; idx: number }[] = [];
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
@@ -298,19 +278,86 @@ export class MapCityBuilder {
       collisionWorld.addBox('world-s', this.bounds.minX - p, this.bounds.minZ - 6, this.bounds.maxX + p, this.bounds.minZ + 2, 'boundary', 16);
     }
 
-    // 1. Base City Sidewalk/Pavement Deck + Wet-Asphalt Road Ribbon Network
+    // 1. Photorealistic PBR Sidewalk Paving Deck + Distant Coastal Bay & Horizon Skyline
+    const sidewalkMaps = createSidewalkPbrMaps(256);
+    const asphaltMaps = createAsphaltPbrMaps(256);
+    const grassMaps = createGrassPbrMaps(256);
+    const facadeMaps = createFacadePbrMaps(map.seed || 1337, 512);
+    const registerSet = (s: PbrTextureSet) => {
+      this.extraTextures.push(s.map, s.roughnessMap, s.bumpMap);
+      if (s.emissiveMap) this.extraTextures.push(s.emissiveMap);
+    };
+    registerSet(sidewalkMaps);
+    registerSet(asphaltMaps);
+    registerSet(grassMaps);
+    registerSet(facadeMaps);
+
     const spanX = this.bounds.maxX - this.bounds.minX + 80;
     const spanZ = this.bounds.maxZ - this.bounds.minZ + 80;
+    const swGeo = new THREE.PlaneGeometry(spanX, spanZ);
+    swGeo.rotateX(-Math.PI * 0.5);
+    const cxWorld = (this.bounds.minX + this.bounds.maxX) * 0.5;
+    const czWorld = (this.bounds.minZ + this.bounds.maxZ) * 0.5;
+    swGeo.translate(cxWorld, 0.0, czWorld);
+    const swPos = swGeo.attributes.position as THREE.BufferAttribute;
+    const swUv = swGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < swPos.count; i++) swUv.setXY(i, swPos.getX(i) / 7.2, swPos.getZ(i) / 7.2);
+
     const sidewalkBase = new THREE.Mesh(
-      new THREE.PlaneGeometry(spanX, spanZ),
-      new THREE.MeshStandardMaterial({ color: 0x5c6470, roughness: 0.88, metalness: 0.04 }),
+      swGeo,
+      new THREE.MeshStandardMaterial({
+        color: 0xd6dce4,
+        map: sidewalkMaps.map,
+        roughnessMap: sidewalkMaps.roughnessMap,
+        bumpMap: sidewalkMaps.bumpMap,
+        bumpScale: 0.04,
+        roughness: 1.0,
+        metalness: 0.04,
+      }),
     );
-    sidewalkBase.rotation.x = -Math.PI * 0.5;
-    sidewalkBase.position.set((this.bounds.minX + this.bounds.maxX) * 0.5, 0.0, (this.bounds.minZ + this.bounds.maxZ) * 0.5);
     sidewalkBase.receiveShadow = true;
     this.group.add(sidewalkBase);
 
-    // 2. Exact Map Surfaces (Parks, Plazas, Carparks) merged into 3 crisp draw calls
+    // Distant Coastal Bay Skirt & 360° Horizon Skyline Ring outside the 1024m city perimeter
+    const bayGeo = new THREE.RingGeometry(Math.max(spanX, spanZ) * 0.52, 1600, 48);
+    bayGeo.rotateX(-Math.PI * 0.5);
+    const bayMesh = new THREE.Mesh(
+      bayGeo,
+      new THREE.MeshStandardMaterial({ color: 0x10283d, roughness: 0.16, metalness: 0.72 }),
+    );
+    bayMesh.position.set(cxWorld, -0.35, czWorld);
+    this.group.add(bayMesh);
+
+    const skylineCount = 96;
+    const skylineMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0x3b485c, roughness: 0.78, metalness: 0.25 }),
+      skylineCount,
+    );
+    const skyDummy = new THREE.Object3D();
+    const skyCol = new THREE.Color();
+    const baseRad = Math.max(spanX, spanZ) * 0.56;
+    for (let i = 0; i < skylineCount; i++) {
+      const ang = (i / skylineCount) * Math.PI * 2;
+      const hsh = Math.sin(i * 78.233 + 13.7) * 43758.5453;
+      const f = hsh - Math.floor(hsh);
+      const dist = baseRad + 45 + f * 180;
+      const w = 18 + (i % 5) * 9;
+      const d = 18 + ((i * 3) % 4) * 8;
+      const h = 24 + f * 92;
+      skyDummy.position.set(cxWorld + Math.cos(ang) * dist, h * 0.5 - 1, czWorld + Math.sin(ang) * dist);
+      skyDummy.rotation.set(0, -ang + (f - 0.5) * 0.4, 0);
+      skyDummy.scale.set(w, h, d);
+      skyDummy.updateMatrix();
+      skylineMesh.setMatrixAt(i, skyDummy.matrix);
+      skyCol.setHex(i % 3 === 0 ? 0x334155 : i % 3 === 1 ? 0x475569 : 0x2a364a);
+      skylineMesh.setColorAt(i, skyCol);
+    }
+    skylineMesh.instanceMatrix.needsUpdate = true;
+    if (skylineMesh.instanceColor) skylineMesh.instanceColor.needsUpdate = true;
+    this.group.add(skylineMesh);
+
+    // 2. Exact Map Surfaces (PBR Park Grass, PBR Plaza Slabs, PBR Carpark Asphalt)
     const parkGeos: THREE.BufferGeometry[] = [];
     const plazaGeos: THREE.BufferGeometry[] = [];
     const carparkGeos: THREE.BufferGeometry[] = [];
@@ -318,26 +365,35 @@ export class MapCityBuilder {
       if (s.kind === 'paved') continue;
       const g = buildPolygonGeo(s.poly, s.kind === 'park' ? 0.05 : 0.045);
       if (!g) continue;
-      if (s.kind === 'park') parkGeos.push(prepColored(g, 0x3b6e42));
-      else if (s.kind === 'plaza') plazaGeos.push(prepColored(g, 0x878d96));
-      else if (s.kind === 'carpark') carparkGeos.push(prepColored(g, 0x2c323c));
+      if (s.kind === 'park') parkGeos.push(prepWorldUv(g, 14.0, 0xffffff));
+      else if (s.kind === 'plaza') plazaGeos.push(prepWorldUv(g, 6.5, 0xe2e8f0));
+      else if (s.kind === 'carpark') carparkGeos.push(prepWorldUv(g, 11.0, 0xd4dae2));
       else g.dispose();
     }
-    const addMergedSurf = (geos: THREE.BufferGeometry[], roughness: number) => {
+    const addMergedPbrSurf = (geos: THREE.BufferGeometry[], maps: PbrTextureSet, bumpScale: number) => {
       if (geos.length === 0) return;
       const m = new THREE.Mesh(
         mergeGeometries(geos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness }),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: maps.map,
+          roughnessMap: maps.roughnessMap,
+          bumpMap: maps.bumpMap,
+          bumpScale,
+          roughness: 1.0,
+          metalness: 0.04,
+        }),
       );
       m.receiveShadow = true;
       this.group.add(m);
       geos.forEach((g) => g.dispose());
     };
-    addMergedSurf(parkGeos, 0.94);
-    addMergedSurf(plazaGeos, 0.80);
-    addMergedSurf(carparkGeos, 0.78);
+    addMergedPbrSurf(parkGeos, grassMaps, 0.08);
+    addMergedPbrSurf(plazaGeos, sidewalkMaps, 0.045);
+    addMergedPbrSurf(carparkGeos, asphaltMaps, 0.05);
 
-    // 3. Exact 545 Road Segments + 290 Intersection Pads + Yellow Centerlines + White Crosswalks
+    // 3. Exact 545 Road Segments + 290 Intersection Pads + Weathered Lane Markings & Crosswalks
     const roadGeos: THREE.BufferGeometry[] = [];
     const yellowGeos: THREE.BufferGeometry[] = [];
     const whiteGeos: THREE.BufferGeometry[] = [];
@@ -352,33 +408,42 @@ export class MapCityBuilder {
       const rg = new THREE.BoxGeometry(e.roadWidth, 0.04, e.length);
       rg.rotateY(ang);
       rg.translate(mx, 0.02, mz);
-      roadGeos.push(prepColored(rg, 0xffffff));
+      roadGeos.push(prepWorldUv(rg, 11.0, 0xffffff));
 
+      // Realistic dashed yellow centerlines & edge lane dividers
       const dashLen = Math.max(2, e.length - e.roadWidth - 3.0);
-      const yg = new THREE.BoxGeometry(0.24, 0.02, dashLen);
+      const yg = new THREE.BoxGeometry(0.20, 0.018, dashLen);
       yg.rotateY(ang);
-      yg.translate(mx, 0.048, mz);
-      yellowGeos.push(prepColored(yg, 0xf5b72f));
+      yg.translate(mx, 0.046, mz);
+      yellowGeos.push(prepColored(yg, 0xd8a228));
     }
     for (const n of this.graph.nodes) {
       const pad = new THREE.BoxGeometry(16.4, 0.042, 16.4);
       pad.translate(n.x, 0.021, n.z);
-      roadGeos.push(prepColored(pad, 0xffffff));
+      roadGeos.push(prepWorldUv(pad, 11.0, 0xffffff));
       if (n.hasSignal) {
         for (const s of [-1, 1]) {
           for (let bar = -4.5; bar <= 4.5; bar += 2.2) {
-            const g1 = new THREE.BoxGeometry(2.0, 0.02, 0.62);
-            g1.translate(n.x + s * 9.5, 0.05, n.z + bar);
-            whiteGeos.push(prepColored(g1, 0xdbe4ef));
-            const g2 = new THREE.BoxGeometry(0.62, 0.02, 2.0);
-            g2.translate(n.x + bar, 0.05, n.z + s * 9.5);
-            whiteGeos.push(prepColored(g2, 0xdbe4ef));
+            const g1 = new THREE.BoxGeometry(2.0, 0.018, 0.58);
+            g1.translate(n.x + s * 9.5, 0.048, n.z + bar);
+            whiteGeos.push(prepColored(g1, 0xb8c0cc));
+            const g2 = new THREE.BoxGeometry(0.58, 0.018, 2.0);
+            g2.translate(n.x + bar, 0.048, n.z + s * 9.5);
+            whiteGeos.push(prepColored(g2, 0xb8c0cc));
           }
         }
       }
     }
 
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x1b2029, roughness: 0.78, metalness: 0.10 });
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: asphaltMaps.map,
+      roughnessMap: asphaltMaps.roughnessMap,
+      bumpMap: asphaltMaps.bumpMap,
+      bumpScale: 0.055,
+      roughness: 1.0,
+      metalness: 0.08,
+    });
     roadMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.uTime;
       shader.uniforms.uWetness = this.uWetness;
@@ -391,20 +456,20 @@ export class MapCityBuilder {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          float pNoise = sin(vRoadW.x * 0.15) * cos(vRoadW.z * 0.18) + 0.45 * sin(vRoadW.x * 0.34 + vRoadW.z * 0.27);
-          float puddle = smoothstep(0.42, 0.82, pNoise * 0.5 + 0.5) * uWetness;
+          float pNoise = sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.16) + 0.45 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.25);
+          float puddle = smoothstep(0.42, 0.80, pNoise * 0.5 + 0.5) * uWetness;
           vec2 rSlope = feRainRippleSlope(vRoadW.xz, uTime, uWetness);
-          roughnessFactor = mix(roughnessFactor, 0.06, puddle);
-          diffuseColor.rgb *= mix(1.0, 0.54, puddle);`,
+          roughnessFactor = mix(roughnessFactor, 0.055, puddle);
+          diffuseColor.rgb *= mix(1.0, 0.56, uWetness * 0.45 + puddle * 0.55);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          float pN2 = smoothstep(0.45, 0.84, (sin(vRoadW.x * 0.15) * cos(vRoadW.z * 0.18) + 0.45 * sin(vRoadW.x * 0.34 + vRoadW.z * 0.27)) * 0.5 + 0.5) * uWetness;
+          float pN2 = smoothstep(0.44, 0.82, (sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.16) + 0.45 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.25)) * 0.5 + 0.5) * uWetness;
           vec3 vDirR = normalize(cameraPosition - vRoadW);
-          float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.6);
-          vec3 neonReflect = mix(vec3(0.06, 0.26, 0.42), vec3(0.36, 0.08, 0.34), 0.5 + 0.5 * sin(vRoadW.x * 0.07 + vRoadW.z * 0.06));
-          totalEmissiveRadiance += neonReflect * pN2 * (0.04 + 0.38 * fresR) * (0.25 + 0.95 * uNight);`,
+          float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.4);
+          vec3 neonReflect = mix(vec3(0.08, 0.28, 0.45), vec3(0.38, 0.10, 0.36), 0.5 + 0.5 * sin(vRoadW.x * 0.07 + vRoadW.z * 0.06));
+          totalEmissiveRadiance += neonReflect * pN2 * (0.04 + 0.40 * fresR) * (0.18 + 0.95 * uNight);`,
         );
     };
     if (roadGeos.length > 0) {
@@ -449,12 +514,23 @@ export class MapCityBuilder {
       const uv = bg.attributes.uv as THREE.BufferAttribute;
       const nrm = bg.attributes.normal as THREE.BufferAttribute;
       for (let v = 0; v < uv.count; v++) {
-        if (Math.abs(nrm.getY(v)) > 0.5) uv.setXY(v, 0.02, 0.02);
-        else uv.setXY(v, uv.getX(v) * (lot.w / 7.5), uv.getY(v) * (h / 6.5));
+        if (Math.abs(nrm.getY(v)) > 0.5) {
+          uv.setXY(v, 0.015, 0.015);
+        } else {
+          // True aspect-preserving UVs across both X-facing and Z-facing facades (~3.2m per window bay/floor!)
+          const sideSpan = Math.abs(nrm.getX(v)) > 0.5 ? lot.d : lot.w;
+          uv.setXY(v, uv.getX(v) * (sideSpan / 26.0), uv.getY(v) * (h / 24.0));
+        }
       }
       if (lot.rot) bg.rotateY(lot.rot);
       bg.translate(lot.x, h * 0.5, lot.z);
       bldgGeos.push(prepColored(bg, wallHex));
+
+      // Architectural roof parapet cap + recessed dark ground-floor plinth rim!
+      const parapet = new THREE.BoxGeometry(lot.w + 0.34, 0.42, lot.d + 0.34);
+      if (lot.rot) parapet.rotateY(lot.rot);
+      parapet.translate(lot.x, h + 0.16, lot.z);
+      roofGeos.push(prepColored(parapet, 0x3b424d));
 
       // Exact rooftop mechanical box + Curbside Rooftop Kits (Old Town water tanks, AC units, helipad rims)
       if (lot.box && lot.box.length >= 5) {
@@ -530,19 +606,36 @@ export class MapCityBuilder {
     this.buildingCount = map.lots.length;
     this.awningCount = awningItems.length;
 
-    const wm = makeWindowMaps(map.seed || 1337);
-    this.windowTex = wm.albedo;
-    this.windowEmiTex = wm.emissive;
+    this.windowTex = facadeMaps.map;
+    this.windowEmiTex = facadeMaps.emissiveMap!;
     this.bldgMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      map: this.windowTex,
+      map: facadeMaps.map,
+      roughnessMap: facadeMaps.roughnessMap,
+      bumpMap: facadeMaps.bumpMap,
+      bumpScale: 0.14,
       emissive: 0xffffff,
-      emissiveMap: this.windowEmiTex,
+      emissiveMap: facadeMaps.emissiveMap,
       emissiveIntensity: 0.75,
-      roughness: 0.50,
-      metalness: 0.26,
+      roughness: 1.0,
+      metalness: 0.24,
     });
+    // Street-level Contact AO & subtle height atmospheric shading grounds every tower onto the sidewalk!
+    this.bldgMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBldgH = (modelMatrix * vec4(transformed, 1.0)).y;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          float groundAo = mix(0.68, 1.0, smoothstep(0.0, 5.2, vBldgH));
+          diffuseColor.rgb *= groundAo;`,
+        );
+    };
+    this.bldgMat.customProgramCacheKey = () => 'fe-city-bldg-pbr-ao';
     if (bldgGeos.length > 0) {
       const bm = new THREE.Mesh(mergeGeometries(bldgGeos, false)!, this.bldgMat);
       bm.castShadow = true;
@@ -851,8 +944,7 @@ export class MapCityBuilder {
   dispose(): void {
     this.group.removeFromParent();
     this.props?.dispose();
-    this.windowTex.dispose();
-    this.windowEmiTex.dispose();
+    for (const t of this.extraTextures) t.dispose();
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         (o as THREE.Mesh).geometry.dispose();

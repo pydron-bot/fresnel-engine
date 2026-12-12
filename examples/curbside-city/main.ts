@@ -20,6 +20,8 @@ import {
   AutopilotDriver,
   CharacterActor,
   CollisionWorld,
+  createContactShadowTexture,
+  createLightPoolTexture,
   CrowdSystem,
   EngineLoop,
   EventBus,
@@ -538,7 +540,7 @@ const curbsideAssetsReady = Promise.all([
     }
   }).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
-  charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop'], '2.1.0').then(() => {
+  charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
     // Upgrade Helicopter
     const hModel = charAssets.clone('heli', { castShadow: true, receiveShadow: false });
     if (hModel) {
@@ -549,10 +551,77 @@ const curbsideAssetsReady = Promise.all([
     // Upgrade Player Character & build 18-slot Skeletal Pedestrian LOD Pool
     applyPlayerAvatar(0);
     buildSkinnedPedPool();
+    // Spawn flock of 14 circling city pigeons & crows above Glass Heights & plazas!
+    for (let i = 0; i < 14; i++) {
+      const bird = charAssets.clone(i % 3 === 0 ? 'crow' : 'pigeon', { castShadow: false, receiveShadow: false });
+      if (!bird) continue;
+      bird.scale.setScalar(1.35);
+      scene.add(bird);
+      ambientBirds.push({
+        mesh: bird,
+        cx: startNode.x + ((i * 73) % 180) - 90,
+        cz: startNode.z + ((i * 59) % 180) - 90,
+        radius: 16 + (i % 5) * 8,
+        alt: 11 + (i % 4) * 5.5,
+        speed: (0.28 + (i % 4) * 0.08) * (i % 2 === 0 ? 1 : -1),
+        phase: i * 0.9,
+      });
+    }
   }),
+  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=2.2.0`).catch((e) =>
+    console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
+  ),
 ]).then(() => {
   glbModelsLoaded = true;
 });
+
+// ---- Realism Atmosphere Layer: Grounded Car Contact Shadows, Night Streetlamp Light Pools & Ambient Birds!
+interface AmbientBird { mesh: THREE.Object3D; cx: number; cz: number; radius: number; alt: number; speed: number; phase: number; }
+const ambientBirds: AmbientBird[] = [];
+
+const contactShadowTex = createContactShadowTexture(64);
+const contactShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
+contactShadowGeo.rotateX(-Math.PI * 0.5);
+const contactShadowMat = new THREE.MeshBasicMaterial({
+  map: contactShadowTex,
+  transparent: true,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -1,
+});
+const totalShadowCars = 1 + policeUnits.length + traffic.agents.length;
+const carShadowMesh = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat, totalShadowCars);
+carShadowMesh.frustumCulled = false;
+scene.add(carShadowMesh);
+
+// Warm Streetlamp Asphalt Light Pools (lean 8m pools on every 2nd lamp — low overdraw, 60 fps at night!)
+const lampPoolTex = createLightPoolTexture(64);
+const lampPoolMat = new THREE.MeshBasicMaterial({
+  map: lampPoolTex,
+  color: 0xffcf88,
+  transparent: true,
+  opacity: 0.0,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+});
+let lampPoolMesh: THREE.InstancedMesh | null = null;
+if (city.props && city.props.lampPositions.length > 0) {
+  const lpGeo = new THREE.PlaneGeometry(8.2, 8.2);
+  lpGeo.rotateX(-Math.PI * 0.5);
+  const lpList = city.props.lampPositions.filter((_, idx) => idx % 2 === 0);
+  lampPoolMesh = new THREE.InstancedMesh(lpGeo, lampPoolMat, lpList.length);
+  const lpDummy = new THREE.Object3D();
+  for (let i = 0; i < lpList.length; i++) {
+    const l = lpList[i];
+    lpDummy.position.set(l.x + Math.sin(l.heading) * 1.85, 0.055, l.z + Math.cos(l.heading) * 1.85);
+    lpDummy.rotation.set(0, 0, 0);
+    lpDummy.scale.set(1, 1, 1);
+    lpDummy.updateMatrix();
+    lampPoolMesh.setMatrixAt(i, lpDummy.matrix);
+  }
+  lampPoolMesh.instanceMatrix.needsUpdate = true;
+  scene.add(lampPoolMesh);
+}
 
 // Glowing Delivery / Drop-Off Beacon Column
 const beaconGroup = new THREE.Group();
@@ -1500,6 +1569,38 @@ const loop = new EngineLoop({
         if (slot.runAction && slot.running) slot.runAction.timeScale = THREE.MathUtils.clamp(p.speed / 3.2, 0.7, 1.5);
         slot.mixer.update(dt);
       }
+    }
+
+    // Sync Car Contact Shadows (1 instanced draw for player + police + 96 AI traffic cars!)
+    const shDummy = new THREE.Object3D();
+    let si = 0;
+    const placeCarShadow = (x: number, y: number, z: number, yaw: number) => {
+      const groundY = citySurfaceHeight(x, z);
+      const lift = Math.max(0, y - groundY);
+      const fadeScale = Math.max(0.1, 1 - lift * 0.14);
+      shDummy.position.set(x, groundY + 0.048, z);
+      shDummy.rotation.set(0, yaw, 0);
+      shDummy.scale.set(fadeScale, 1, fadeScale);
+      shDummy.updateMatrix();
+      carShadowMesh.setMatrixAt(si++, shDummy.matrix);
+    };
+    placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
+    for (const pol of policeUnits) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
+    for (const ag of traffic.agents) placeCarShadow(ag.x, 0, ag.z, ag.yaw);
+    carShadowMesh.instanceMatrix.needsUpdate = true;
+
+    // Fade warm streetlamp pools smoothly at dusk/night & animate circling city birds
+    if (lampPoolMesh) {
+      lampPoolMat.opacity = Math.max(0, (sky.night * 0.34 + (1 - Math.abs(sky.hour - 17.6) / 3.0) * 0.12) * (0.75 + weather.wetness * 0.45));
+      lampPoolMesh.visible = lampPoolMat.opacity > 0.02;
+    }
+    for (const b of ambientBirds) {
+      const ang = simTime * b.speed + b.phase;
+      const bx = b.cx + Math.cos(ang) * b.radius;
+      const bz = b.cz + Math.sin(ang) * b.radius;
+      const by = b.alt + Math.sin(simTime * 2.1 + b.phase) * 1.4;
+      b.mesh.position.set(bx, by, bz);
+      b.mesh.rotation.set(0, -ang + (b.speed > 0 ? 0 : Math.PI), Math.sin(simTime * 6.5 + b.phase) * 0.18);
     }
 
     hudTimer += dt;

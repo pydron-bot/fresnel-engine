@@ -6,8 +6,60 @@
  *  - Automatically registers solid tree trunks into `CollisionWorld`
  */
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './cityMap';
+
+const SHADOW_PROP_KINDS = new Set([
+  'tree_tall', 'tree_round', 'palm', 'streetlamp', 'bus_shelter',
+  'dumpster', 'food_cart_coffee', 'food_cart_hotdog', 'fruit_stand',
+  'vending_machine', 'atm', 'bench', 'hedge', 'traffic_light',
+]);
+
+function mergePropRootToVertexColoredGeo(root: THREE.Object3D): THREE.BufferGeometry | null {
+  const saved = root.position.clone();
+  root.position.set(0, 0, 0);
+  root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const toRoot = new THREE.Matrix4();
+  const parts: THREE.BufferGeometry[] = [];
+
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+    if (!mat) return;
+    toRoot.multiplyMatrices(invRoot, mesh.matrixWorld);
+
+    let g = mesh.geometry.clone();
+    for (const attr of Object.keys(g.attributes)) {
+      if (attr !== 'position' && attr !== 'normal') g.deleteAttribute(attr);
+    }
+    if (g.index) g = g.toNonIndexed();
+    g.applyMatrix4(toRoot);
+    if (!g.getAttribute('normal')) g.computeVertexNormals();
+
+    const n = g.getAttribute('position').count;
+    const cols = new Float32Array(n * 3);
+    const c = mat.color ?? new THREE.Color(0x94a3b8);
+    // Slightly brighten emissive prop lenses (lamps, vending screens) in vertex color
+    const boost = mat.emissiveIntensity && mat.emissiveIntensity > 0.4 ? 1.35 : 1.0;
+    for (let i = 0; i < n; i++) {
+      cols[i * 3] = Math.min(1, c.r * boost);
+      cols[i * 3 + 1] = Math.min(1, c.g * boost);
+      cols[i * 3 + 2] = Math.min(1, c.b * boost);
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    parts.push(g);
+  });
+
+  root.position.copy(saved);
+  if (parts.length === 0) return null;
+  const merged = mergeGeometries(parts, false);
+  for (const p of parts) p.dispose();
+  return merged;
+}
 
 interface BoxSpec { w: number; h: number; d: number; y: number; hex: number; glowHex?: number; }
 interface CylSpec { rt: number; rb: number; h: number; y: number; hex: number; }
@@ -46,11 +98,18 @@ const CYL_PROPS: Record<string, CylSpec> = {
 
 export class PropInstancer {
   readonly group = new THREE.Group();
+  readonly fallbackGroup = new THREE.Group();
+  readonly glbGroup = new THREE.Group();
+  readonly lampPositions: { x: number; z: number; heading: number }[] = [];
   readonly totalPlaced: number;
   readonly lampCount: number;
   readonly treeCount: number;
+  glbKindsLoaded = 0;
 
+  private readonly sourceProps: readonly MapPropDef[];
+  private readonly heightAtFn: (x: number, z: number) => number;
   private readonly lampBulbMat: THREE.MeshStandardMaterial;
+  private readonly lampBulbMesh: THREE.InstancedMesh | null = null;
   private readonly glowPropMat: THREE.MeshStandardMaterial;
 
   constructor(
@@ -59,6 +118,9 @@ export class PropInstancer {
     collisionWorld?: CollisionWorld,
     heightAt: (x: number, z: number) => number = () => 0,
   ) {
+    this.sourceProps = props;
+    this.heightAtFn = heightAt;
+    this.group.add(this.fallbackGroup, this.glbGroup);
     const lamps: MapPropDef[] = [];
     const tallTrees: MapPropDef[] = [];
     const roundTrees: MapPropDef[] = [];
@@ -110,31 +172,36 @@ export class PropInstancer {
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
-    // 1. Streetlamps (2 draw calls: poles + warm emissive bulbs!)
-    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 3.8 });
+    // 1. Streetlamps (poles + sleek luminaire LED panel aligned to exact props.glb streetlamp_lamp (0, 5.87, +1.85)!)
+    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
     if (lamps.length > 0) {
       const poleMesh = new THREE.InstancedMesh(
-        new THREE.CylinderGeometry(0.08, 0.13, 6.2, 6),
+        new THREE.CylinderGeometry(0.08, 0.13, 6.0, 6),
         new THREE.MeshStandardMaterial({ color: 0x2c3442, roughness: 0.52, metalness: 0.62 }),
         lamps.length,
       );
-      const bulbMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.28, 7, 5), this.lampBulbMat, lamps.length);
+      const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.06, 0.78), this.lampBulbMat, lamps.length);
       for (let i = 0; i < lamps.length; i++) {
         const l = lamps[i];
         const y = heightAt(l.x, l.z);
-        dummy.position.set(l.x, y + 3.1, l.z);
-        dummy.rotation.set(0, l.heading ?? 0, 0);
+        const h = l.heading ?? 0;
+        dummy.position.set(l.x, y + 3.0, l.z);
+        dummy.rotation.set(0, h, 0);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         poleMesh.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(l.x + Math.sin(l.heading ?? 0) * 0.75, y + 6.2, l.z + Math.cos(l.heading ?? 0) * 0.75);
+        dummy.position.set(l.x + Math.sin(h) * 1.85, y + 5.85, l.z + Math.cos(h) * 1.85);
+        dummy.rotation.set(0, h, 0);
         dummy.updateMatrix();
         bulbMesh.setMatrixAt(i, dummy.matrix);
       }
       poleMesh.instanceMatrix.needsUpdate = true;
       bulbMesh.instanceMatrix.needsUpdate = true;
-      this.group.add(poleMesh, bulbMesh);
+      this.fallbackGroup.add(poleMesh);
+      this.lampBulbMesh = bulbMesh;
+      this.group.add(bulbMesh);
+      for (const l of lamps) this.lampPositions.push({ x: l.x, z: l.z, heading: l.heading ?? 0 });
     }
 
     // 2. Urban Forest Trunks + Conifer / Deciduous / Palm Crowns (4 draw calls total!)
@@ -302,12 +369,77 @@ export class PropInstancer {
     this.lampCount = lamps.length;
     this.treeCount = totalTrees;
     this.totalPlaced = lamps.length + totalTrees + shrubs.length + boxes.length + cyls.length;
+    // Move remaining fallback primitives (trees, shrubs, boxes, cyls) under fallbackGroup so upgradeFromGlb hides them cleanly
+    for (const child of [...this.group.children]) {
+      if (child !== this.fallbackGroup && child !== this.glbGroup && (child as THREE.InstancedMesh).material !== this.lampBulbMat && (child as THREE.InstancedMesh).material !== this.glowPropMat) {
+        this.fallbackGroup.add(child);
+      }
+    }
     scene.add(this.group);
   }
 
+  /**
+   * Upgrade all 7,788+ street props to real Blender GLB models (`props.glb`, 1 instanced draw call per prop kind!).
+   * Returns number of distinct prop kinds upgraded.
+   */
+  async upgradeFromGlb(propsGlbUrl: string): Promise<number> {
+    const gltf = await new GLTFLoader().loadAsync(propsGlbUrl);
+    const byKind = new Map<string, MapPropDef[]>();
+    for (const p of this.sourceProps) {
+      let arr = byKind.get(p.kind);
+      if (!arr) { arr = []; byKind.set(p.kind, arr); }
+      arr.push(p);
+    }
+
+    const propMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      roughness: 0.72,
+      metalness: 0.14,
+    });
+    const dummy = new THREE.Object3D();
+    let loadedKinds = 0;
+
+    for (const child of [...gltf.scene.children]) {
+      const list = byKind.get(child.name);
+      if (!list || list.length === 0) continue;
+      const geo = mergePropRootToVertexColoredGeo(child);
+      if (!geo) continue;
+
+      const mesh = new THREE.InstancedMesh(geo, propMat, list.length);
+      mesh.castShadow = SHADOW_PROP_KINDS.has(child.name);
+      mesh.receiveShadow = true;
+
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const y = this.heightAtFn(p.x, p.z);
+        const sc = child.name.startsWith('tree') || child.name === 'palm'
+          ? 0.88 + ((i * 37) % 28) * 0.01
+          : 1.0;
+        dummy.position.set(p.x, y, p.z);
+        dummy.rotation.set(0, p.heading ?? 0, 0);
+        dummy.scale.setScalar(sc);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      this.glbGroup.add(mesh);
+      loadedKinds++;
+    }
+
+    if (loadedKinds > 0) {
+      this.fallbackGroup.visible = false;
+      this.glbKindsLoaded = loadedKinds;
+    }
+    return loadedKinds;
+  }
+
   update(night: number): void {
-    this.lampBulbMat.emissiveIntensity = 0.8 + night * 5.2;
-    this.glowPropMat.emissiveIntensity = 1.0 + night * 3.6;
+    // Streetlamps turn off cleanly in bright daylight and glow warmly at dusk/night!
+    const lampGlow = Math.max(0, (night - 0.06) / 0.94);
+    this.lampBulbMat.emissiveIntensity = lampGlow * 5.4;
+    if (this.lampBulbMesh) this.lampBulbMesh.visible = lampGlow > 0.02;
+    this.glowPropMat.emissiveIntensity = 0.25 + night * 3.8;
   }
 
   dispose(): void {
