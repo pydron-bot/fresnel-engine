@@ -54,9 +54,10 @@ function prepGeo(src: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 
-function createWindowTexture(seed: number): THREE.DataTexture {
+function createWindowTextures(seed: number): { albedo: THREE.DataTexture; emissive: THREE.DataTexture } {
   const w = 128, h = 128;
-  const data = new Uint8Array(w * h * 4);
+  const alb = new Uint8Array(w * h * 4);
+  const emi = new Uint8Array(w * h * 4);
   const rng = makeRng(seed + 91);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
@@ -68,31 +69,39 @@ function createWindowTexture(seed: number): THREE.DataTexture {
       const litFrac = litHash - Math.floor(litHash);
       const idx = (y * w + x) * 4;
       if (isPane) {
-        if (litFrac > 0.42) {
-          // Warm office / cool cyan apartment glow
-          const warm = litFrac > 0.65;
-          data[idx] = warm ? 255 : 155;
-          data[idx + 1] = warm ? 225 : 228;
-          data[idx + 2] = warm ? 165 : 255;
+        if (litFrac > 0.48) {
+          const warm = litFrac > 0.68;
+          alb[idx] = warm ? 230 : 140;
+          alb[idx + 1] = warm ? 205 : 210;
+          alb[idx + 2] = warm ? 155 : 240;
+          emi[idx] = warm ? 255 : 110;
+          emi[idx + 1] = warm ? 210 : 215;
+          emi[idx + 2] = warm ? 135 : 255;
         } else {
-          data[idx] = 24;
-          data[idx + 1] = 32;
-          data[idx + 2] = 44;
+          alb[idx] = 18;
+          alb[idx + 1] = 24;
+          alb[idx + 2] = 36;
+          emi[idx] = 0; emi[idx + 1] = 0; emi[idx + 2] = 0;
         }
       } else {
-        const v = 54 + Math.floor(rng() * 14);
-        data[idx] = v;
-        data[idx + 1] = v + 4;
-        data[idx + 2] = v + 10;
+        const v = 42 + Math.floor(rng() * 14);
+        alb[idx] = v;
+        alb[idx + 1] = v + 4;
+        alb[idx + 2] = v + 10;
+        emi[idx] = 0; emi[idx + 1] = 0; emi[idx + 2] = 0;
       }
-      data[idx + 3] = 255;
+      alb[idx + 3] = 255;
+      emi[idx + 3] = 255;
     }
   }
-  const tex = new THREE.DataTexture(data, w, h);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.needsUpdate = true;
-  return tex;
+  const mk = (buf: Uint8Array) => {
+    const tex = new THREE.DataTexture(buf, w, h);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  };
+  return { albedo: mk(alb), emissive: mk(emi) };
 }
 
 const NEON_COLORS = [0x38e8ff, 0xff4fd8, 0xffaa2b, 0x3ef0a0, 0x7c5cff];
@@ -109,6 +118,7 @@ export class CityBuilder {
   private readonly neonMat: THREE.MeshStandardMaterial;
   private readonly bldgMat: THREE.MeshStandardMaterial;
   private readonly windowTex: THREE.DataTexture;
+  private readonly windowEmissiveTex: THREE.DataTexture;
 
   private readonly signalHeads: { nodeId: number; dx: number; dz: number; idx: number }[] = [];
   private readonly signalMesh: THREE.InstancedMesh | null = null;
@@ -127,9 +137,9 @@ export class CityBuilder {
 
     // 1. Wet-Asphalt Ground Plane with live Fresnel Engine `feRainRippleSlope` puddle reflections
     const roadMat = new THREE.MeshStandardMaterial({
-      color: 0x222730,
-      roughness: 0.78,
-      metalness: 0.08,
+      color: 0x1a1e26,
+      roughness: 0.80,
+      metalness: 0.10,
     });
     roadMat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.uTime;
@@ -143,20 +153,20 @@ export class CityBuilder {
         .replace(
           '#include <roughnessmap_fragment>',
           `#include <roughnessmap_fragment>
-          float pNoise = sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.17) + 0.5 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.27);
-          float puddle = smoothstep(0.15, 0.78, pNoise * 0.5 + 0.5) * uWetness;
+          float pNoise = sin(vRoadW.x * 0.16) * cos(vRoadW.z * 0.19) + 0.45 * sin(vRoadW.x * 0.37 + vRoadW.z * 0.29);
+          float puddle = smoothstep(0.42, 0.82, pNoise * 0.5 + 0.5) * uWetness;
           vec2 rSlope = feRainRippleSlope(vRoadW.xz, uTime, uWetness);
-          roughnessFactor = mix(roughnessFactor, 0.08, puddle);
-          diffuseColor.rgb *= mix(1.0, 0.62, puddle);`,
+          roughnessFactor = mix(roughnessFactor, 0.06, puddle);
+          diffuseColor.rgb *= mix(1.0, 0.52, puddle);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          float pN2 = smoothstep(0.18, 0.80, (sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.17) + 0.5 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.27)) * 0.5 + 0.5) * uWetness;
+          float pN2 = smoothstep(0.45, 0.84, (sin(vRoadW.x * 0.16) * cos(vRoadW.z * 0.19) + 0.45 * sin(vRoadW.x * 0.37 + vRoadW.z * 0.29)) * 0.5 + 0.5) * uWetness;
           vec3 vDirR = normalize(cameraPosition - vRoadW);
-          float fresR = pow(1.0 - max(vDirR.y, 0.0), 4.0);
-          vec3 neonReflect = mix(vec3(0.08, 0.22, 0.38), vec3(0.32, 0.12, 0.35), 0.5 + 0.5 * sin(vRoadW.x * 0.09 + vRoadW.z * 0.07));
-          totalEmissiveRadiance += neonReflect * pN2 * (0.28 + 0.85 * fresR) * (0.35 + 0.9 * uNight);`,
+          float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.6);
+          vec3 neonReflect = mix(vec3(0.06, 0.26, 0.42), vec3(0.36, 0.08, 0.34), 0.5 + 0.5 * sin(vRoadW.x * 0.11 + vRoadW.z * 0.08));
+          totalEmissiveRadiance += neonReflect * pN2 * (0.04 + 0.42 * fresR) * (0.25 + 0.95 * uNight);`,
         );
     };
     const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(spanX + 80, spanZ + 80), roadMat);
@@ -305,15 +315,17 @@ export class CityBuilder {
       sidewalkGeos.forEach((g) => g.dispose());
     }
 
-    this.windowTex = createWindowTexture(opts.seed ?? 42);
+    const winTex = createWindowTextures(opts.seed ?? 42);
+    this.windowTex = winTex.albedo;
+    this.windowEmissiveTex = winTex.emissive;
     this.bldgMat = new THREE.MeshStandardMaterial({
-      color: 0xb8c4d4,
+      color: 0xa2b2c8,
       map: this.windowTex,
       emissive: 0xffffff,
-      emissiveMap: this.windowTex,
-      emissiveIntensity: 0.65,
-      roughness: 0.42,
-      metalness: 0.35,
+      emissiveMap: this.windowEmissiveTex,
+      emissiveIntensity: 0.75,
+      roughness: 0.48,
+      metalness: 0.32,
     });
     if (bldgGeos.length > 0) {
       const bm = new THREE.Mesh(mergeGeometries(bldgGeos, false)!, this.bldgMat);
@@ -419,6 +431,7 @@ export class CityBuilder {
   dispose(): void {
     this.group.removeFromParent();
     this.windowTex.dispose();
+    this.windowEmissiveTex.dispose();
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) {
         (o as THREE.Mesh).geometry.dispose();

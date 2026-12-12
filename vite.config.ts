@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         hub: resolve(__dirname, 'examples/index.html'),
         alpine: resolve(__dirname, 'examples/alpine-sandbox/index.html'),
+        curbside: resolve(__dirname, 'examples/curbside-city/index.html'),
         collision: resolve(__dirname, 'examples/collision-arena/index.html'),
       },
     },
