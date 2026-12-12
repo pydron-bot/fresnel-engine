@@ -1,0 +1,460 @@
+/**
+ * Universal Diagnostic & Error-Collection Debug Mode (`DebugDiagnostics`) for Fresnel Engine (`v3.2.0`):
+ *  - Always-on lightweight error/warning collector: captures `window.error`, `unhandledrejection`,
+ *    `console.error`, `console.warn`, and `webglcontextlost` into a timestamped ring buffer even when closed!
+ *  - Tracks rolling frame timing (FPS, avg, p50, p95, max, slow frames > 33ms), GPU renderer string,
+ *    Three.js `renderer.info` (draws, triangles, geometries, textures, shader programs), viewport/DPR,
+ *    and custom live game-state snapshots (`getState`).
+ *  - Mobile-friendly frosted-glass Debug Panel with 1-tap `Copy Report` (with iOS Safari fallback),
+ *    `Download .txt`, and live error badge callback (`onErrorCountChange`)!
+ */
+import type { RenderPipeline } from '../render/pipeline';
+
+export type DebugLogLevel = 'error' | 'warn' | 'info';
+
+export interface DebugLogEntry {
+  time: string;
+  level: DebugLogLevel;
+  source: string;
+  message: string;
+  stack?: string;
+}
+
+export interface DebugDiagnosticsOptions {
+  appName: string;
+  version: string;
+  pipeline: RenderPipeline;
+  open?: boolean;
+  maxEntries?: number;
+  getState?: () => Record<string, unknown>;
+  onErrorCountChange?: (errorCount: number, warnCount: number) => void;
+}
+
+let debugStylesInjected = false;
+function ensureDebugStyles(): void {
+  if (debugStylesInjected || typeof document === 'undefined') return;
+  debugStylesInjected = true;
+  const style = document.createElement('style');
+  style.textContent = `
+    .fe-dbg-panel {
+      position: fixed;
+      top: calc(max(10px, env(safe-area-inset-top, 10px)) + 42px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 45;
+      width: min(560px, calc(100vw - 16px));
+      max-height: calc(100vh - 76px);
+      display: none;
+      flex-direction: column;
+      background: rgba(8, 12, 22, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 232, 255, 0.38);
+      border-radius: 14px;
+      color: #e6effa;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      pointer-events: auto;
+      touch-action: pan-y;
+    }
+    .fe-dbg-panel.open { display: flex; }
+    .fe-dbg-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+      padding: 10px 12px;
+      background: rgba(16, 26, 44, 0.9);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    }
+    .fe-dbg-title { font-weight: 800; color: #38e8ff; font-size: 12px; letter-spacing: 0.4px; }
+    .fe-dbg-actions { display: flex; gap: 5px; flex-wrap: wrap; }
+    .fe-dbg-btn {
+      background: rgba(255,255,255,0.10); color: #eef4fc;
+      border: 1px solid rgba(255,255,255,0.18); border-radius: 7px;
+      padding: 4px 8px; font-size: 10.5px; font-weight: 700; cursor: pointer;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .fe-dbg-btn:hover { background: rgba(56,232,255,0.22); }
+    .fe-dbg-btn.primary { background: #1d6fe2; border-color: #79beff; }
+    .fe-dbg-body {
+      padding: 10px 12px;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .fe-dbg-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 10px;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px; padding: 8px 10px; line-height: 1.45;
+    }
+    .fe-dbg-k { color: #8ea5c2; }
+    .fe-dbg-v { color: #eef4fc; font-weight: 700; word-break: break-word; }
+    .fe-dbg-state {
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 8px; padding: 7px 9px; white-space: pre-wrap; word-break: break-word;
+      color: #b7d3ee; font-size: 10.5px; line-height: 1.38;
+    }
+    .fe-dbg-logs {
+      display: flex; flex-direction: column; gap: 5px;
+      max-height: 220px; overflow-y: auto;
+    }
+    .fe-dbg-entry {
+      padding: 6px 8px; border-radius: 7px; line-height: 1.35;
+      border-left: 3px solid #38e8ff; background: rgba(255,255,255,0.04);
+      white-space: pre-wrap; word-break: break-word;
+    }
+    .fe-dbg-entry.error { border-left-color: #ff4757; background: rgba(255, 71, 87, 0.14); color: #ffd5da; }
+    .fe-dbg-entry.warn { border-left-color: #f59e0b; background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .fe-dbg-empty { color: #7f95b0; font-style: italic; padding: 6px 2px; }
+  `;
+  document.head.appendChild(style);
+}
+
+function queryGpuInfo(renderer: RenderPipeline['renderer']): { vendor: string; renderer: string; maxTex: number; maxAniso: number } {
+  try {
+    const gl = renderer.getContext();
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    const vendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.VENDOR) ?? 'unknown');
+    const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.RENDERER) ?? 'unknown');
+    return {
+      vendor,
+      renderer: gpu,
+      maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) ?? 0),
+      maxAniso: renderer.capabilities.getMaxAnisotropy(),
+    };
+  } catch {
+    return { vendor: 'unknown', renderer: 'unknown', maxTex: 0, maxAniso: 1 };
+  }
+}
+
+function formatArgs(args: unknown[]): string {
+  return args
+    .map((a) => {
+      if (a instanceof Error) return a.stack || `${a.name}: ${a.message}`;
+      if (typeof a === 'object' && a !== null) {
+        try { return JSON.stringify(a); } catch { return String(a); }
+      }
+      return String(a);
+    })
+    .join(' ');
+}
+
+export class DebugDiagnostics {
+  readonly entries: DebugLogEntry[] = [];
+  private readonly maxEntries: number;
+  private readonly frameSamples: number[] = [];
+  private readonly gpuInfo: { vendor: string; renderer: string; maxTex: number; maxAniso: number };
+  private readonly cleanups: (() => void)[] = [];
+  private readonly panel: HTMLDivElement | null = null;
+  private readonly gridEl: HTMLDivElement | null = null;
+  private readonly stateEl: HTMLDivElement | null = null;
+  private readonly logsEl: HTMLDivElement | null = null;
+  private readonly copyBtn: HTMLButtonElement | null = null;
+
+  private _open = false;
+  private _errorCount = 0;
+  private _warnCount = 0;
+  private refreshAccum = 0;
+  private logsDirty = true;
+
+  constructor(private readonly opts: DebugDiagnosticsOptions) {
+    this.maxEntries = opts.maxEntries ?? 80;
+    this.gpuInfo = queryGpuInfo(opts.pipeline.renderer);
+
+    this.installHooks();
+
+    if (typeof document !== 'undefined') {
+      ensureDebugStyles();
+      const panel = document.createElement('div');
+      panel.className = 'fe-dbg-panel';
+      panel.innerHTML = `
+        <div class="fe-dbg-head">
+          <span class="fe-dbg-title">🐞 ${opts.appName} Debug · v${opts.version}</span>
+          <div class="fe-dbg-actions">
+            <button type="button" class="fe-dbg-btn primary" data-act="copy">📋 Copy Report</button>
+            <button type="button" class="fe-dbg-btn" data-act="dl">💾 Save .txt</button>
+            <button type="button" class="fe-dbg-btn" data-act="clear">🗑️ Clear</button>
+            <button type="button" class="fe-dbg-btn" data-act="close">✕</button>
+          </div>
+        </div>
+        <div class="fe-dbg-body">
+          <div class="fe-dbg-grid"></div>
+          <div class="fe-dbg-state"></div>
+          <div class="fe-dbg-logs"></div>
+        </div>
+      `;
+      this.panel = panel;
+      this.gridEl = panel.querySelector('.fe-dbg-grid');
+      this.stateEl = panel.querySelector('.fe-dbg-state');
+      this.logsEl = panel.querySelector('.fe-dbg-logs');
+      this.copyBtn = panel.querySelector('[data-act="copy"]');
+
+      panel.querySelector('[data-act="copy"]')?.addEventListener('click', () => void this.copyReport());
+      panel.querySelector('[data-act="dl"]')?.addEventListener('click', () => this.downloadReport());
+      panel.querySelector('[data-act="clear"]')?.addEventListener('click', () => this.clear());
+      panel.querySelector('[data-act="close"]')?.addEventListener('click', () => this.setOpen(false));
+
+      document.body.appendChild(panel);
+      if (opts.open) this.setOpen(true);
+    }
+
+    this.log('info', 'init', `Debug diagnostics active (${this.gpuInfo.renderer})`);
+  }
+
+  get open(): boolean { return this._open; }
+  get errorCount(): number { return this._errorCount; }
+  get warnCount(): number { return this._warnCount; }
+
+  setOpen(on: boolean): void {
+    this._open = on;
+    this.panel?.classList.toggle('open', on);
+    if (on) {
+      this.logsDirty = true;
+      this.refreshDom();
+    }
+  }
+
+  toggle(): boolean {
+    this.setOpen(!this._open);
+    return this._open;
+  }
+
+  log(level: DebugLogLevel, source: string, message: string, stack?: string): void {
+    const entry: DebugLogEntry = {
+      time: new Date().toISOString().slice(11, 23),
+      level,
+      source,
+      message: message.slice(0, 600),
+      stack: stack?.slice(0, 1200),
+    };
+    this.entries.push(entry);
+    if (this.entries.length > this.maxEntries) this.entries.shift();
+    if (level === 'error') this._errorCount++;
+    else if (level === 'warn') this._warnCount++;
+    this.logsDirty = true;
+    this.opts.onErrorCountChange?.(this._errorCount, this._warnCount);
+    if (this._open) this.refreshDom();
+  }
+
+  clear(): void {
+    this.entries.length = 0;
+    this._errorCount = 0;
+    this._warnCount = 0;
+    this.logsDirty = true;
+    this.opts.onErrorCountChange?.(0, 0);
+    if (this._open) this.refreshDom();
+  }
+
+  recordFrame(dtSec: number, frameMs: number): void {
+    if (Number.isFinite(frameMs) && frameMs > 0 && frameMs < 2000) {
+      this.frameSamples.push(frameMs);
+      if (this.frameSamples.length > 180) this.frameSamples.shift();
+    }
+    if (!this._open) return;
+    this.refreshAccum += dtSec;
+    if (this.refreshAccum >= 0.25) {
+      this.refreshAccum = 0;
+      this.refreshDom();
+    }
+  }
+
+  private getFrameStats(): { fps: number; avgMs: number; p50: number; p95: number; maxMs: number; slow: number; count: number } {
+    const n = this.frameSamples.length;
+    if (n === 0) return { fps: 0, avgMs: 0, p50: 0, p95: 0, maxMs: 0, slow: 0, count: 0 };
+    const sorted = [...this.frameSamples].sort((a, b) => a - b);
+    let sum = 0;
+    let slow = 0;
+    for (const v of sorted) {
+      sum += v;
+      if (v > 33.3) slow++;
+    }
+    const avgMs = sum / n;
+    return {
+      fps: avgMs > 0 ? 1000 / avgMs : 0,
+      avgMs,
+      p50: sorted[Math.floor(n * 0.5)],
+      p95: sorted[Math.min(n - 1, Math.floor(n * 0.95))],
+      maxMs: sorted[n - 1],
+      slow,
+      count: n,
+    };
+  }
+
+  /** Build a complete copy-pasteable diagnostics report (plaintext summary + JSON snapshot). */
+  buildReport(): string {
+    const f = this.getFrameStats();
+    const r = this.opts.pipeline.renderer;
+    const info = r.info;
+    const stats = this.opts.pipeline.stats;
+    const dpr = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const winW = typeof window !== 'undefined' ? window.innerWidth : 0;
+    const winH = typeof window !== 'undefined' ? window.innerHeight : 0;
+    const scrW = typeof screen !== 'undefined' ? screen.width : 0;
+    const scrH = typeof screen !== 'undefined' ? screen.height : 0;
+    const bufW = r.domElement?.width ?? 0;
+    const bufH = r.domElement?.height ?? 0;
+    const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency ?? 0 : 0;
+    const memGB = typeof navigator !== 'undefined' ? (navigator as unknown as { deviceMemory?: number }).deviceMemory ?? null : null;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : 'node';
+    const gameState = this.opts.getState?.() ?? {};
+
+    const lines: string[] = [
+      `${this.opts.appName} Diagnostics v${this.opts.version} — ${new Date().toISOString()}`,
+      `gpu: ${this.gpuInfo.renderer} (${this.gpuInfo.vendor}) · maxTex ${this.gpuInfo.maxTex} · maxAniso ${this.gpuInfo.maxAniso}`,
+      `screen ${scrW}×${scrH} · window ${winW}×${winH} · dpr ${dpr.toFixed(2)} · buffer ${bufW}×${bufH} · cores ${cores}${memGB ? ` · ram ${memGB}GB` : ''}`,
+      `ua: ${ua}`,
+      `tier: ${this.opts.pipeline.tier} · frame ${f.avgMs.toFixed(1)} ms (${f.fps.toFixed(1)} fps · p50 ${f.p50.toFixed(1)} · p95 ${f.p95.toFixed(1)} · max ${f.maxMs.toFixed(1)} · ${f.slow}/${f.count} >33ms)`,
+      `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${info.programs?.length ?? 0} progs`,
+      `errors: ${this._errorCount} · warnings: ${this._warnCount}`,
+      `state: ${JSON.stringify(gameState)}`,
+    ];
+
+    if (this.entries.length > 0) {
+      lines.push('', '--- LOGS ---');
+      for (const e of this.entries) {
+        lines.push(`[${e.time}] [${e.level.toUpperCase()}] (${e.source}) ${e.message}`);
+        if (e.stack) lines.push(e.stack);
+      }
+    }
+
+    return lines.join('\n');
+  }
+
+  async copyReport(): Promise<boolean> {
+    const text = this.buildReport();
+    let ok = false;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok && typeof document !== 'undefined') {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (this.copyBtn) {
+      this.copyBtn.textContent = ok ? '✓ Copied!' : '⚠️ Copy failed';
+      window.setTimeout(() => {
+        if (this.copyBtn) this.copyBtn.textContent = '📋 Copy Report';
+      }, 1800);
+    }
+    return ok;
+  }
+
+  downloadReport(): void {
+    if (typeof document === 'undefined') return;
+    const text = this.buildReport();
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fresnel-debug-${Date.now()}.txt`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  private refreshDom(): void {
+    if (!this.gridEl || !this.stateEl || !this.logsEl) return;
+    const f = this.getFrameStats();
+    const r = this.opts.pipeline.renderer;
+    const st = this.opts.pipeline.stats;
+    const mem = r.info.memory;
+    this.gridEl.innerHTML = `
+      <div><span class="fe-dbg-k">FPS / ms:</span> <span class="fe-dbg-v">${f.fps.toFixed(1)} · ${f.avgMs.toFixed(1)}ms (p95 ${f.p95.toFixed(1)})</span></div>
+      <div><span class="fe-dbg-k">Tier / Draws:</span> <span class="fe-dbg-v">${this.opts.pipeline.tier} · ${st.draws}d · ${(st.triangles / 1000).toFixed(0)}k tris</span></div>
+      <div><span class="fe-dbg-k">GPU Mem:</span> <span class="fe-dbg-v">${mem.geometries} geos · ${mem.textures} tex · ${r.info.programs?.length ?? 0} progs</span></div>
+      <div><span class="fe-dbg-k">Buffer:</span> <span class="fe-dbg-v">${r.domElement?.width ?? 0}×${r.domElement?.height ?? 0} (dpr ${(window.devicePixelRatio || 1).toFixed(2)})</span></div>
+      <div style="grid-column:span 2"><span class="fe-dbg-k">GPU:</span> <span class="fe-dbg-v">${this.gpuInfo.renderer}</span></div>
+    `;
+    const state = this.opts.getState?.();
+    if (state) {
+      this.stateEl.textContent = Object.entries(state)
+        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
+        .join(' · ');
+    }
+    if (this.logsDirty) {
+      this.logsDirty = false;
+      this.logsEl.innerHTML = '';
+      if (this.entries.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'fe-dbg-empty';
+        empty.textContent = 'No errors or warnings captured.';
+        this.logsEl.appendChild(empty);
+      } else {
+        for (let i = this.entries.length - 1; i >= 0; i--) {
+          const e = this.entries[i];
+          const row = document.createElement('div');
+          row.className = `fe-dbg-entry ${e.level}`;
+          row.textContent = `[${e.time}] ${e.source}: ${e.message}${e.stack ? `\n${e.stack}` : ''}`;
+          this.logsEl.appendChild(row);
+        }
+      }
+    }
+  }
+
+  private installHooks(): void {
+    if (typeof window !== 'undefined') {
+      const onError = (ev: ErrorEvent) => {
+        this.log('error', 'window.error', ev.message || 'Runtime error', ev.error?.stack ?? `${ev.filename}:${ev.lineno}:${ev.colno}`);
+      };
+      const onRej = (ev: PromiseRejectionEvent) => {
+        const reason = ev.reason;
+        const msg = reason instanceof Error ? reason.message : String(reason);
+        const stack = reason instanceof Error ? reason.stack : undefined;
+        this.log('error', 'unhandledrejection', msg, stack);
+      };
+      window.addEventListener('error', onError);
+      window.addEventListener('unhandledrejection', onRej);
+      this.cleanups.push(
+        () => window.removeEventListener('error', onError),
+        () => window.removeEventListener('unhandledrejection', onRej),
+      );
+    }
+
+    const canvas = this.opts.pipeline.renderer.domElement;
+    if (canvas && typeof canvas.addEventListener === 'function') {
+      const onLost = () => this.log('error', 'webgl', 'WebGL context lost!');
+      const onRestored = () => this.log('info', 'webgl', 'WebGL context restored.');
+      canvas.addEventListener('webglcontextlost', onLost);
+      canvas.addEventListener('webglcontextrestored', onRestored);
+      this.cleanups.push(
+        () => canvas.removeEventListener('webglcontextlost', onLost),
+        () => canvas.removeEventListener('webglcontextrestored', onRestored),
+      );
+    }
+
+    const origError = console.error;
+    const origWarn = console.warn;
+    console.error = (...args: unknown[]) => {
+      this.log('error', 'console.error', formatArgs(args));
+      origError.apply(console, args);
+    };
+    console.warn = (...args: unknown[]) => {
+      this.log('warn', 'console.warn', formatArgs(args));
+      origWarn.apply(console, args);
+    };
+    this.cleanups.push(() => {
+      console.error = origError;
+      console.warn = origWarn;
+    });
+  }
+
+  dispose(): void {
+    for (const fn of this.cleanups) fn();
+    this.cleanups.length = 0;
+    this.panel?.remove();
+  }
+}

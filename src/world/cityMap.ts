@@ -14,8 +14,14 @@ import { PropInstancer } from './propInstancer';
 import { getSoftGlowTexture, getSoftSmokeTexture } from '../vfx/particles';
 import {
   createAsphaltPbrMaps,
+  createAwningCanvasPbrMaps,
+  createBrickFacadePbrMaps,
   createFacadePbrMaps,
+  createGlassTowerFacadePbrMaps,
   createGrassPbrMaps,
+  createOceanRipplePbrMaps,
+  createRoadPaintPbrMaps,
+  createRooftopPbrMaps,
   createSidewalkPbrMaps,
   type PbrTextureSet,
 } from './urbanTextures';
@@ -239,6 +245,7 @@ export class MapCityBuilder {
   private readonly uWetness = { value: 0.35 };
   private readonly uNight = { value: 0.6 };
   private readonly bldgMat: THREE.MeshStandardMaterial;
+  private readonly bldgMats: THREE.MeshStandardMaterial[] = [];
   private readonly neonMat: THREE.MeshStandardMaterial;
   private readonly windowTex: THREE.DataTexture;
   private readonly windowEmiTex: THREE.DataTexture;
@@ -279,11 +286,20 @@ export class MapCityBuilder {
       collisionWorld.addBox('world-s', this.bounds.minX - p, this.bounds.minZ - 6, this.bounds.maxX + p, this.bounds.minZ + 2, 'boundary', 16);
     }
 
-    // 1. Photorealistic PBR Sidewalk Paving Deck + Distant Coastal Bay & Horizon Skyline
+    // 1. Complete Photorealistic PBR Urban Texture Suite (zero extra passes, 60 fps mobile!)
     const sidewalkMaps = createSidewalkPbrMaps(256);
     const asphaltMaps = createAsphaltPbrMaps(256);
     const grassMaps = createGrassPbrMaps(256);
     const facadeMaps = createFacadePbrMaps(map.seed || 1337, 512);
+    const glassFacadeMaps = createGlassTowerFacadePbrMaps((map.seed || 1337) + 17, 256);
+    const brickFacadeMaps = createBrickFacadePbrMaps((map.seed || 1337) + 31, 256);
+    const roofMaps = createRooftopPbrMaps(128);
+    const awningMaps = createAwningCanvasPbrMaps(128);
+    const roadPaintMaps = createRoadPaintPbrMaps(128);
+    const oceanMaps = createOceanRipplePbrMaps(128);
+    oceanMaps.map.repeat.set(28, 28);
+    oceanMaps.roughnessMap.repeat.set(28, 28);
+    oceanMaps.bumpMap.repeat.set(28, 28);
     const registerSet = (s: PbrTextureSet) => {
       this.extraTextures.push(s.map, s.roughnessMap, s.bumpMap);
       if (s.emissiveMap) this.extraTextures.push(s.emissiveMap);
@@ -292,6 +308,12 @@ export class MapCityBuilder {
     registerSet(asphaltMaps);
     registerSet(grassMaps);
     registerSet(facadeMaps);
+    registerSet(glassFacadeMaps);
+    registerSet(brickFacadeMaps);
+    registerSet(roofMaps);
+    registerSet(awningMaps);
+    registerSet(roadPaintMaps);
+    registerSet(oceanMaps);
 
     const spanX = this.bounds.maxX - this.bounds.minX + 80;
     const spanZ = this.bounds.maxZ - this.bounds.minZ + 80;
@@ -319,20 +341,39 @@ export class MapCityBuilder {
     sidewalkBase.receiveShadow = true;
     this.group.add(sidewalkBase);
 
-    // Distant Coastal Bay Skirt & 360° Horizon Skyline Ring outside the 1024m city perimeter
+    // Distant Coastal Bay Skirt (rippled ocean PBR!) & Lit 360° Horizon Skyline Ring
     const bayGeo = new THREE.RingGeometry(Math.max(spanX, spanZ) * 0.52, 1600, 48);
     bayGeo.rotateX(-Math.PI * 0.5);
     const bayMesh = new THREE.Mesh(
       bayGeo,
-      new THREE.MeshStandardMaterial({ color: 0x10283d, roughness: 0.16, metalness: 0.72 }),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: oceanMaps.map,
+        roughnessMap: oceanMaps.roughnessMap,
+        bumpMap: oceanMaps.bumpMap,
+        bumpScale: 0.14,
+        roughness: 1.0,
+        metalness: 0.55,
+      }),
     );
     bayMesh.position.set(cxWorld, -0.35, czWorld);
     this.group.add(bayMesh);
 
     const skylineCount = 96;
+    const skylineMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: glassFacadeMaps.map,
+      roughnessMap: glassFacadeMaps.roughnessMap,
+      emissive: 0xffffff,
+      emissiveMap: glassFacadeMaps.emissiveMap,
+      emissiveIntensity: 0.45,
+      roughness: 1.0,
+      metalness: 0.28,
+    });
+    this.bldgMats.push(skylineMat);
     const skylineMesh = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshStandardMaterial({ color: 0x3b485c, roughness: 0.78, metalness: 0.25 }),
+      skylineMat,
       skylineCount,
     );
     const skyDummy = new THREE.Object3D();
@@ -411,12 +452,12 @@ export class MapCityBuilder {
       rg.translate(mx, 0.02, mz);
       roadGeos.push(prepWorldUv(rg, 11.0, 0xffffff));
 
-      // Realistic dashed yellow centerlines & edge lane dividers
+      // Realistic dashed yellow centerlines & edge lane dividers (world-UV weathered road paint!)
       const dashLen = Math.max(2, e.length - e.roadWidth - 3.0);
       const yg = new THREE.BoxGeometry(0.20, 0.018, dashLen);
       yg.rotateY(ang);
       yg.translate(mx, 0.046, mz);
-      yellowGeos.push(prepColored(yg, 0xd8a228));
+      yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
     for (const n of this.graph.nodes) {
       const pad = new THREE.BoxGeometry(16.4, 0.042, 16.4);
@@ -427,10 +468,10 @@ export class MapCityBuilder {
           for (let bar = -4.5; bar <= 4.5; bar += 2.2) {
             const g1 = new THREE.BoxGeometry(2.0, 0.018, 0.58);
             g1.translate(n.x + s * 9.5, 0.048, n.z + bar);
-            whiteGeos.push(prepColored(g1, 0xb8c0cc));
+            whiteGeos.push(prepWorldUv(g1, 2.4, 0xc4ccd8));
             const g2 = new THREE.BoxGeometry(0.58, 0.018, 2.0);
             g2.translate(n.x + bar, 0.048, n.z + s * 9.5);
-            whiteGeos.push(prepColored(g2, 0xb8c0cc));
+            whiteGeos.push(prepWorldUv(g2, 2.4, 0xc4ccd8));
           }
         }
       }
@@ -479,21 +520,33 @@ export class MapCityBuilder {
       this.group.add(rm);
       roadGeos.forEach((g) => g.dispose());
     }
+    const paintMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: roadPaintMaps.map,
+      roughnessMap: roadPaintMaps.roughnessMap,
+      bumpMap: roadPaintMaps.bumpMap,
+      bumpScale: 0.035,
+      roughness: 1.0,
+      metalness: 0.04,
+    });
     if (yellowGeos.length > 0) {
-      const ym = new THREE.Mesh(mergeGeometries(yellowGeos, false)!, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.65 }));
+      const ym = new THREE.Mesh(mergeGeometries(yellowGeos, false)!, paintMat);
       ym.receiveShadow = true;
       this.group.add(ym);
       yellowGeos.forEach((g) => g.dispose());
     }
     if (whiteGeos.length > 0) {
-      const wm = new THREE.Mesh(mergeGeometries(whiteGeos, false)!, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72 }));
+      const wm = new THREE.Mesh(mergeGeometries(whiteGeos, false)!, paintMat);
       wm.receiveShadow = true;
       this.group.add(wm);
       whiteGeos.forEach((g) => g.dispose());
     }
 
-    // 4. All 1,405 Real Buildings + Rooftop Kits (AC, Water Tanks, Helipads) + Shopfront Awnings + Neon Signs!
+    // 4. All 1,405 Real Buildings (3 District Architectural Facades: Glass Curtain-Wall, Old Town Brick, Cladding) + PBR Rooftops & Striped Awnings!
     const bldgGeos: THREE.BufferGeometry[] = [];
+    const glassBldgGeos: THREE.BufferGeometry[] = [];
+    const brickBldgGeos: THREE.BufferGeometry[] = [];
     const roofGeos: THREE.BufferGeometry[] = [];
     const neonItems: { mat: THREE.Matrix4; hex: number }[] = [];
     const awningItems: { mat: THREE.Matrix4; hex: number }[] = [];
@@ -525,13 +578,16 @@ export class MapCityBuilder {
       }
       if (lot.rot) bg.rotateY(lot.rot);
       bg.translate(lot.x, h * 0.5, lot.z);
-      bldgGeos.push(prepColored(bg, wallHex));
+      const coloredBldg = prepColored(bg, wallHex);
+      if (lot.kind === 'building' && lot.style === 'downtown') glassBldgGeos.push(coloredBldg);
+      else if (lot.kind === 'building' && lot.style === 'oldtown') brickBldgGeos.push(coloredBldg);
+      else bldgGeos.push(coloredBldg);
 
-      // Architectural roof parapet cap + recessed dark ground-floor plinth rim!
+      // Architectural roof parapet cap (world-UV tar-and-gravel PBR!)
       const parapet = new THREE.BoxGeometry(lot.w + 0.34, 0.42, lot.d + 0.34);
       if (lot.rot) parapet.rotateY(lot.rot);
       parapet.translate(lot.x, h + 0.16, lot.z);
-      roofGeos.push(prepColored(parapet, 0x3b424d));
+      roofGeos.push(prepWorldUv(parapet, 6.0, 0x626c7a));
 
       // Exact rooftop mechanical box + Curbside Rooftop Kits (Old Town water tanks, AC units, helipad rims)
       if (lot.box && lot.box.length >= 5) {
@@ -540,18 +596,18 @@ export class MapCityBuilder {
         const rg = new THREE.BoxGeometry(Math.min(lot.w * 0.65, rw), rbh, Math.min(lot.d * 0.65, rd));
         if (lot.rot) rg.rotateY(lot.rot);
         rg.translate(lot.x, h + rbh * 0.5, lot.z);
-        roofGeos.push(prepColored(rg, 0x4b5563));
+        roofGeos.push(prepWorldUv(rg, 4.0, 0x737f90));
       }
       if (lot.style === 'oldtown' && (i % 4 === 0) && lot.w > 8 && lot.d > 8) {
         // Classic Old Town wooden rooftop water tank
         const tank = new THREE.CylinderGeometry(1.15, 1.2, 2.2, 8);
         tank.translate(lot.x + lot.w * 0.22, h + 1.8, lot.z - lot.d * 0.2);
-        roofGeos.push(prepColored(tank, 0x7c5434));
+        roofGeos.push(prepWorldUv(tank, 3.0, 0x9c6e49));
       } else if (lot.style === 'downtown' && h > 20 && (i % 5 === 0)) {
         // Downtown skyscraper rooftop helipad marker ring
         const pad = new THREE.CylinderGeometry(Math.min(lot.w, lot.d) * 0.34, Math.min(lot.w, lot.d) * 0.34, 0.16, 14);
         pad.translate(lot.x, h + 0.08, lot.z);
-        roofGeos.push(prepColored(pad, 0x38bdf8));
+        roofGeos.push(prepWorldUv(pad, 5.0, 0x38bdf8));
       }
 
       // Street-facing Shopfront Awnings & Protruding Vertical Neon Signs!
@@ -609,43 +665,68 @@ export class MapCityBuilder {
 
     this.windowTex = facadeMaps.map;
     this.windowEmiTex = facadeMaps.emissiveMap!;
-    this.bldgMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      vertexColors: true,
-      map: facadeMaps.map,
-      roughnessMap: facadeMaps.roughnessMap,
-      bumpMap: facadeMaps.bumpMap,
-      bumpScale: 0.14,
-      emissive: 0xffffff,
-      emissiveMap: facadeMaps.emissiveMap,
-      emissiveIntensity: 0.75,
-      roughness: 1.0,
-      metalness: 0.24,
-    });
-    // Street-level Contact AO & subtle height atmospheric shading grounds every tower onto the sidewalk!
-    this.bldgMat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBldgH = (modelMatrix * vec4(transformed, 1.0)).y;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
+    const makeFacadeMat = (maps: PbrTextureSet, bumpScale: number, metalness: number, cacheKey: string) => {
+      const m = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        vertexColors: true,
+        map: maps.map,
+        roughnessMap: maps.roughnessMap,
+        bumpMap: maps.bumpMap,
+        bumpScale,
+        emissive: 0xffffff,
+        emissiveMap: maps.emissiveMap,
+        emissiveIntensity: 0.75,
+        roughness: 1.0,
+        metalness,
+      });
+      m.onBeforeCompile = (sh) => {
+        sh.vertexShader = sh.vertexShader
+          .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBldgH = (modelMatrix * vec4(transformed, 1.0)).y;');
+        sh.fragmentShader = sh.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
           float groundAo = mix(0.68, 1.0, smoothstep(0.0, 5.2, vBldgH));
           diffuseColor.rgb *= groundAo;`,
-        );
+          );
+      };
+      m.customProgramCacheKey = () => cacheKey;
+      this.bldgMats.push(m);
+      return m;
     };
-    this.bldgMat.customProgramCacheKey = () => 'fe-city-bldg-pbr-ao';
-    if (bldgGeos.length > 0) {
-      const bm = new THREE.Mesh(mergeGeometries(bldgGeos, false)!, this.bldgMat);
+
+    this.bldgMat = makeFacadeMat(facadeMaps, 0.14, 0.24, 'fe-city-bldg-pbr-ao');
+    const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.10, 0.48, 'fe-city-glass-pbr-ao');
+    const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.18, 0.10, 'fe-city-brick-pbr-ao');
+
+    const mountBuildings = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial) => {
+      if (geos.length === 0) return;
+      const bm = new THREE.Mesh(mergeGeometries(geos, false)!, mat);
       bm.castShadow = true;
       bm.receiveShadow = true;
       this.group.add(bm);
-      bldgGeos.forEach((g) => g.dispose());
-    }
+      geos.forEach((g) => g.dispose());
+    };
+    mountBuildings(bldgGeos, this.bldgMat);
+    mountBuildings(glassBldgGeos, glassBldgMat);
+    mountBuildings(brickBldgGeos, brickBldgMat);
+
     if (roofGeos.length > 0) {
-      const rfm = new THREE.Mesh(mergeGeometries(roofGeos, false)!, new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.2 }));
+      const rfm = new THREE.Mesh(
+        mergeGeometries(roofGeos, false)!,
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          vertexColors: true,
+          map: roofMaps.map,
+          roughnessMap: roofMaps.roughnessMap,
+          bumpMap: roofMaps.bumpMap,
+          bumpScale: 0.08,
+          roughness: 1.0,
+          metalness: 0.18,
+        }),
+      );
       rfm.castShadow = true;
       rfm.receiveShadow = true;
       this.group.add(rfm);
@@ -666,11 +747,18 @@ export class MapCityBuilder {
       this.group.add(nm);
     }
 
-    // Shopfront awnings (1 InstancedMesh draw call across the entire 1024m city!)
+    // Shopfront awnings (woven striped canvas PBR — 1 InstancedMesh draw call across the entire 1024m city!)
     if (awningItems.length > 0) {
       const awMesh = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 }),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          map: awningMaps.map,
+          roughnessMap: awningMaps.roughnessMap,
+          bumpMap: awningMaps.bumpMap,
+          bumpScale: 0.05,
+          roughness: 1.0,
+        }),
         awningItems.length,
       );
       const col = new THREE.Color();
@@ -883,7 +971,8 @@ export class MapCityBuilder {
     this.uTime.value = simTime;
     this.uWetness.value = wetness;
     this.uNight.value = night;
-    this.bldgMat.emissiveIntensity = 0.16 + night * 1.12;
+    const bldgGlow = 0.16 + night * 1.12;
+    for (const m of this.bldgMats) m.emissiveIntensity = bldgGlow;
     this.neonMat.emissiveIntensity = 1.2 + night * 3.2;
     this.props?.update(night);
 

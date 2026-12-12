@@ -23,8 +23,12 @@ import {
   CharacterActor,
   CollisionWorld,
   createContactShadowTexture,
+  createFabricPbrMaps,
+  createHazardConcretePbrMaps,
   createLightPoolTexture,
+  createUrbanMetalPbrMaps,
   CrowdSystem,
+  DebugDiagnostics,
   DebrisSystem,
   DecalSystem,
   DynamicFlashLights,
@@ -119,7 +123,46 @@ const RAMPS: StuntRamp[] = [
   { x: 128 + 4, z: -96, dirZ: -1, length: 10.0, width: 4.8, height: 2.4 },
 ];
 
-const rampMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, metalness: 0.2 });
+// Shared Procedural PBR detail maps for Curbside landmarks, characters & crates (zero extra draw calls!)
+const hazardRampMaps = createHazardConcretePbrMaps(128);
+const urbanMetalMaps = createUrbanMetalPbrMaps(128);
+const fabricMaps = createFabricPbrMaps(128);
+
+function ensureMeshBoxUvs(geo: THREE.BufferGeometry, scale = 2.4): void {
+  if (geo.getAttribute('uv')) return;
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!pos) return;
+  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+  const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)), az = Math.abs(nrm.getZ(i));
+    if (ay >= ax && ay >= az) { uvs[i * 2] = px * scale; uvs[i * 2 + 1] = pz * scale; }
+    else if (ax >= az) { uvs[i * 2] = pz * scale; uvs[i * 2 + 1] = py * scale; }
+    else { uvs[i * 2] = px * scale; uvs[i * 2 + 1] = py * scale; }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
+
+function applyFabricPbr(mat: THREE.MeshStandardMaterial): void {
+  mat.map = fabricMaps.map;
+  mat.roughnessMap = fabricMaps.roughnessMap;
+  mat.bumpMap = fabricMaps.bumpMap;
+  mat.bumpScale = 0.032;
+  mat.roughness = 1.0;
+  mat.needsUpdate = true;
+}
+
+const rampMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff,
+  map: hazardRampMaps.map,
+  roughnessMap: hazardRampMaps.roughnessMap,
+  bumpMap: hazardRampMaps.bumpMap,
+  bumpScale: 0.06,
+  roughness: 1.0,
+  metalness: 0.24,
+});
 const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.8 });
 for (const r of RAMPS) {
   const sh = new THREE.Shape();
@@ -130,6 +173,12 @@ for (const r of RAMPS) {
   const geo = new THREE.ExtrudeGeometry(sh, { depth: r.width, bevelEnabled: false });
   geo.translate(0, 0, -r.width * 0.5);
   geo.rotateY(r.dirZ > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
+  // Normalize UVs across ramp width (X) and length (Z) so hazard stripes align cleanly along edges!
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const uv = geo.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    uv.setXY(i, (pos.getX(i) / r.width) + 0.5, (pos.getZ(i) / r.length) + 0.5);
+  }
   const mesh = new THREE.Mesh(geo, rampMat);
   mesh.position.set(r.x, 0.01, r.z);
   mesh.castShadow = true;
@@ -156,11 +205,20 @@ function citySurfaceHeight(x: number, z: number): number {
 // ---- Exact 4 Pay 'n' Spray Bays from city.json!
 const SPRAY_BAYS = (cityData.places.sprays ?? [{ x: -224, z: -144, heading: Math.PI }]).map((s) => ({ x: s.x, z: s.z, heading: s.heading }));
 const sprayMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 4.5, roughness: 0.25 });
+const sprayCanopyMat = new THREE.MeshStandardMaterial({
+  color: 0x334155,
+  map: urbanMetalMaps.map,
+  roughnessMap: urbanMetalMaps.roughnessMap,
+  bumpMap: urbanMetalMaps.bumpMap,
+  bumpScale: 0.05,
+  roughness: 1.0,
+  metalness: 0.42,
+});
 for (const sb of SPRAY_BAYS) {
   const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.26, 10, 24, Math.PI), sprayMat);
   arch.position.set(sb.x, 0.1, sb.z);
   arch.rotation.y = sb.heading;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.35, 7.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.35, 7.6), sprayCanopyMat);
   canopy.position.set(sb.x, 4.35, sb.z);
   canopy.rotation.y = sb.heading;
   const pad = new THREE.Mesh(
@@ -252,7 +310,17 @@ const pkgDummy = new THREE.Object3D();
 
 // ---- 4 Exact Ringing Payphones from city.json!
 const payphoneDefs = cityData.content?.payphones ?? [];
-const phoneBoothMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38e8ff, emissiveIntensity: 2.8, roughness: 0.3 });
+const phoneBoothMat = new THREE.MeshStandardMaterial({
+  color: 0x0ea5e9,
+  map: urbanMetalMaps.map,
+  roughnessMap: urbanMetalMaps.roughnessMap,
+  bumpMap: urbanMetalMaps.bumpMap,
+  bumpScale: 0.04,
+  emissive: 0x38e8ff,
+  emissiveIntensity: 1.6,
+  roughness: 0.85,
+  metalness: 0.45,
+});
 for (const ph of payphoneDefs) {
   const booth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat);
   booth.position.set(ph.x, 1.18, ph.z);
@@ -548,17 +616,18 @@ function applyPlayerAvatar(idx: number): void {
   const sk = charAssets.cloneSkinned(name, { cloneMaterials: true, castShadow: true, receiveShadow: true });
   if (!sk) return;
   applyCharacterLook(sk, name, { hair: 0, hat: 0, back: 0, shades: true });
-  // Crisp street outfit palette on player model
+  // Crisp street outfit palette + woven twill fabric PBR texture on player model!
   sk.traverse((o) => {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
+    ensureMeshBoxUvs(m.geometry, 3.2);
     const mat = m.material as THREE.MeshStandardMaterial;
-    if (mat.name.endsWith('_shirt')) mat.color.setHex(playerAvatarIdx === 0 ? 0x0ea5e9 : 0xec4899);
-    else if (mat.name.endsWith('_pants')) mat.color.setHex(0x1e293b);
-    else if (mat.name.endsWith('_shoes')) mat.color.setHex(0xe2e8f0);
-    else if (mat.name.endsWith('_accent')) mat.color.setHex(0xf59e0b);
-    else if (mat.name.endsWith('_skin')) mat.color.setHex(0xe2b494);
-    else if (mat.name.endsWith('_hair')) mat.color.setHex(0x261c15);
+    if (mat.name.endsWith('_shirt')) { mat.color.setHex(playerAvatarIdx === 0 ? 0x0ea5e9 : 0xec4899); applyFabricPbr(mat); }
+    else if (mat.name.endsWith('_pants')) { mat.color.setHex(0x1e293b); applyFabricPbr(mat); }
+    else if (mat.name.endsWith('_shoes')) { mat.color.setHex(0xe2e8f0); applyFabricPbr(mat); }
+    else if (mat.name.endsWith('_accent')) { mat.color.setHex(0xf59e0b); applyFabricPbr(mat); }
+    else if (mat.name.endsWith('_skin')) { mat.color.setHex(0xe2b494); mat.roughness = 0.68; }
+    else if (mat.name.endsWith('_hair')) { mat.color.setHex(0x261c15); mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; }
     else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
   });
   player.attachSkinnedModel(sk, charAssets.getAnimations(name));
@@ -607,13 +676,14 @@ function buildSkinnedPedPool(): void {
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
+      ensureMeshBoxUvs(m.geometry, 3.2);
       const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.name.endsWith('_shirt')) shirtMats.push(mat);
-      else if (mat.name.endsWith('_pants')) pantsMats.push(mat);
-      else if (mat.name.endsWith('_skin')) skinMats.push(mat);
-      else if (mat.name.endsWith('_hair')) hairMats.push(mat);
-      else if (mat.name.endsWith('_shoes')) mat.color.setHex(0x1f2937);
-      else if (mat.name.endsWith('_accent')) mat.color.setHex(0xf59e0b);
+      if (mat.name.endsWith('_shirt')) { applyFabricPbr(mat); shirtMats.push(mat); }
+      else if (mat.name.endsWith('_pants')) { applyFabricPbr(mat); pantsMats.push(mat); }
+      else if (mat.name.endsWith('_skin')) { mat.roughness = 0.68; skinMats.push(mat); }
+      else if (mat.name.endsWith('_hair')) { mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; hairMats.push(mat); }
+      else if (mat.name.endsWith('_shoes')) { mat.color.setHex(0x1f2937); applyFabricPbr(mat); }
+      else if (mat.name.endsWith('_accent')) { mat.color.setHex(0xf59e0b); applyFabricPbr(mat); }
       else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x10141c); mat.roughness = 0.1; mat.metalness = 0.85; }
     });
     const clips = charAssets.getAnimations(kind);
@@ -719,10 +789,23 @@ const curbsideAssetsReady = Promise.all([
       const tpl = byName.get(PICKUP_GLB_NAMES[pk.kind]);
       if (!tpl) continue;
       const clone = tpl.clone(true);
-      // Zero out Blender shelf X-offset (pickups.glb lays out roots side-by-side along +X)
+      // Zero out Blender shelf X-offset (pickups.glb lays out roots side-by-side along +X) & apply crate PBR detail!
       clone.position.set(0, 0, 0);
       clone.rotation.set(0, 0, 0);
       clone.scale.setScalar(1.35);
+      clone.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        ensureMeshBoxUvs(m.geometry, 2.8);
+        const mat = m.material as THREE.MeshStandardMaterial;
+        if (mat && mat.isMeshStandardMaterial) {
+          mat.map = urbanMetalMaps.map;
+          mat.roughnessMap = urbanMetalMaps.roughnessMap;
+          mat.bumpMap = urbanMetalMaps.bumpMap;
+          mat.bumpScale = 0.035;
+          mat.needsUpdate = true;
+        }
+      });
       pk.fallback.visible = false;
       pk.group.add(clone);
     }
@@ -916,6 +999,46 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'v') setFirstPerson(!firstPerson);
 });
 const padBtn = document.getElementById('pad-btn')!;
+const debugBtn = document.getElementById('debug-btn')!;
+const debugDiag = new DebugDiagnostics({
+  appName: 'Curbside City',
+  version: '3.2.0',
+  pipeline,
+  open: new URLSearchParams(window.location.search).get('debug') === '1',
+  getState: () => ({
+    mode: onFoot ? 'onFoot' : 'driving',
+    view: firstPerson ? '1P' : '3P',
+    tier: pipeline.tier,
+    weapon: weapons.current.label,
+    ammo: weapons.current.id === 'fists' ? 'inf' : weapons.currentAmmo,
+    c4: weapons.stuckCharges.length,
+    heat: Number(heat.toFixed(1)),
+    cred,
+    carHp: Math.round(carHealth),
+    pos: onFoot
+      ? `${player.position.x.toFixed(1)},${player.position.y.toFixed(2)},${player.position.z.toFixed(1)}`
+      : `${car.position.x.toFixed(1)},${car.position.y.toFixed(2)},${car.position.z.toFixed(1)}`,
+    ragdoll: player.ragdoll,
+    grounded: onFoot ? player.isGrounded : car.grounded,
+    glb: glbModelsLoaded,
+    propsGlb: city.props?.glbKindsLoaded ?? 0,
+  }),
+  onErrorCountChange: (errs) => {
+    debugBtn.classList.toggle('err', errs > 0);
+    debugBtn.textContent = errs > 0 ? `⚠️ Debug (${errs})` : '🐞 Debug';
+  },
+});
+debugBtn.addEventListener('click', () => {
+  const open = debugDiag.toggle();
+  debugBtn.classList.toggle('on', open);
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'F3' || e.key === '`') {
+    e.preventDefault();
+    const open = debugDiag.toggle();
+    debugBtn.classList.toggle('on', open);
+  }
+});
 const miniFpsEl = document.getElementById('mini-fps')!;
 const miniHeatEl = document.getElementById('mini-heat')!;
 const statsEl = document.getElementById('stats')!;
@@ -1900,6 +2023,7 @@ const loop = new EngineLoop({
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
     pipeline.render(dt, sky.sunDir);
     profiler.recordFrame(emaMs);
+    debugDiag.recordFrame(dt, emaMs);
 
     // Refresh A* GPS route & MinimapRadar (including green Pay 'n' Spray blips!)
     routeTimer -= dt;
@@ -2055,7 +2179,7 @@ loop.start();
 
 Object.assign(window, {
   curbsideDemo: {
-    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad,
+    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad, debugDiag,
     curbsideAssetsReady,
     applyPlayerCarModel,
     applyPlayerAvatar,

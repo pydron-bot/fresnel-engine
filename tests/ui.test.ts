@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { SaveStore, projectToRadar, computeStickAxes, worldToMapPixel, mapPixelToWorld } from '../src/index';
+import {
+  SaveStore,
+  projectToRadar,
+  computeStickAxes,
+  worldToMapPixel,
+  mapPixelToWorld,
+  DebugDiagnostics,
+  createGlassTowerFacadePbrMaps,
+  createBrickFacadePbrMaps,
+  createRooftopPbrMaps,
+  createAwningCanvasPbrMaps,
+  createRoadPaintPbrMaps,
+  createBarkPbrMaps,
+  createFoliagePbrMaps,
+  createUrbanMetalPbrMaps,
+  createFabricPbrMaps,
+  createCarDetailPbrMaps,
+  createHazardConcretePbrMaps,
+  createOceanRipplePbrMaps,
+} from '../src/index';
+import type { RenderPipeline } from '../src/render/pipeline';
 
 describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => {
   it('persists, merges, resets, and migrates versioned SaveStore data safely', () => {
@@ -64,5 +84,67 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
     const back = mapPixelToWorld(p.px, p.py, bounds, 560, 20);
     expect(back.x).toBeCloseTo(128, 3);
     expect(back.z).toBeCloseTo(-256, 3);
+  });
+
+  it('captures errors, warnings, frame timing & game state in DebugDiagnostics reports', () => {
+    const mockPipeline = {
+      tier: 'high',
+      stats: { draws: 48, triangles: 245000 },
+      renderer: {
+        domElement: { width: 1280, height: 720 },
+        info: { memory: { geometries: 42, textures: 28 }, programs: [{}, {}] },
+        capabilities: { getMaxAnisotropy: () => 8 },
+        getContext: () => ({ getExtension: () => null, getParameter: () => 'MockGPU', VENDOR: 1, RENDERER: 2, MAX_TEXTURE_SIZE: 3 }),
+      },
+    } as unknown as RenderPipeline;
+
+    let lastErrCount = 0;
+    const dbg = new DebugDiagnostics({
+      appName: 'Curbside City',
+      version: '3.2.0',
+      pipeline: mockPipeline,
+      getState: () => ({ mode: 'onFoot', weapon: 'SHOTGUN' }),
+      onErrorCountChange: (e) => { lastErrCount = e; },
+    });
+    dbg.recordFrame(0.016, 16.6);
+    dbg.recordFrame(0.017, 17.1);
+    dbg.log('error', 'test', 'Simulated shader failure', 'at test:1:1');
+    expect(dbg.errorCount).toBe(1);
+    expect(lastErrCount).toBe(1);
+    const report = dbg.buildReport();
+    expect(report).toContain('Curbside City Diagnostics v3.2.0');
+    expect(report).toContain('"weapon":"SHOTGUN"');
+    expect(report).toContain('Simulated shader failure');
+    dbg.clear();
+    expect(dbg.errorCount).toBe(0);
+    dbg.dispose();
+  });
+
+  it('generates valid mipmapped PBR sets for every Curbside urban surface & material', () => {
+    const carMaps = createCarDetailPbrMaps(64);
+    const sets = [
+      createGlassTowerFacadePbrMaps(1, 64),
+      createBrickFacadePbrMaps(2, 64),
+      createRooftopPbrMaps(64),
+      createAwningCanvasPbrMaps(64),
+      createRoadPaintPbrMaps(64),
+      createBarkPbrMaps(64),
+      createFoliagePbrMaps(64),
+      createUrbanMetalPbrMaps(64),
+      createFabricPbrMaps(64),
+      carMaps.paint,
+      carMaps.tire,
+      createHazardConcretePbrMaps(64),
+      createOceanRipplePbrMaps(64),
+    ];
+    for (const s of sets) {
+      expect(s.map.image.width).toBe(64);
+      expect(s.roughnessMap.image.width).toBe(64);
+      expect(s.bumpMap.image.width).toBe(64);
+      s.map.dispose();
+      s.roughnessMap.dispose();
+      s.bumpMap.dispose();
+      s.emissiveMap?.dispose();
+    }
   });
 });

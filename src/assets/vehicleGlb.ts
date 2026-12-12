@@ -8,6 +8,33 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from '../world/urbanTextures';
+
+let cachedCarPbr: { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureSet } | null = null;
+function getCarPbr(): { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureSet } {
+  if (!cachedCarPbr) {
+    const dt = createCarDetailPbrMaps(128);
+    cachedCarPbr = { paint: dt.paint, tire: dt.tire, trim: createUrbanMetalPbrMaps(128) };
+  }
+  return cachedCarPbr;
+}
+
+function ensureBoxUvs(geo: THREE.BufferGeometry, scale = 1.4): void {
+  if (geo.getAttribute('uv')) return;
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute | undefined;
+  if (!pos) return;
+  if (!geo.getAttribute('normal')) geo.computeVertexNormals();
+  const nrm = geo.getAttribute('normal') as THREE.BufferAttribute;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+    const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)), az = Math.abs(nrm.getZ(i));
+    if (ay >= ax && ay >= az) { uvs[i * 2] = px * scale; uvs[i * 2 + 1] = pz * scale; }
+    else if (ax >= az) { uvs[i * 2] = pz * scale; uvs[i * 2 + 1] = py * scale; }
+    else { uvs[i * 2] = px * scale; uvs[i * 2 + 1] = py * scale; }
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+}
 
 export const CAR_PART_KIND = {
   paint: 0,
@@ -183,15 +210,20 @@ export class VehicleGlbLibrary {
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      ensureBoxUvs(mesh.geometry, 1.8);
 
       const wrapMat = (orig: THREE.Material): THREE.MeshStandardMaterial => {
         let m = clonedMats.get(orig);
         if (m) return m;
         m = (orig as THREE.MeshStandardMaterial).clone();
         const kind = classifyCarMaterial(m.name);
+        const carPbr = getCarPbr();
         if (kind === CAR_PART_KIND.paint) {
           if (paintHex !== undefined) m.color.setHex(paintHex);
-          m.roughness = 0.20;
+          m.roughness = 1.0;
+          m.roughnessMap = carPbr.paint.roughnessMap;
+          m.bumpMap = carPbr.paint.bumpMap;
+          m.bumpScale = 0.008;
           m.metalness = 0.68;
           if (hasDecals && this.decals) {
             // Composite subtle crisp decals (panel seams, grille, plates) over paint via shader
@@ -218,8 +250,19 @@ diffuseColor.rgb = mix(diffuseColor.rgb, carDec.rgb, carDec.a * 0.92);`,
           m.roughness = 0.06;
           m.metalness = 0.90;
         } else if (kind === CAR_PART_KIND.tyre) {
-          m.roughness = 0.88;
-          m.metalness = 0.04;
+          m.map = carPbr.tire.map;
+          m.roughnessMap = carPbr.tire.roughnessMap;
+          m.bumpMap = carPbr.tire.bumpMap;
+          m.bumpScale = 0.04;
+          m.roughness = 1.0;
+          m.metalness = 0.06;
+        } else if (kind === CAR_PART_KIND.trim) {
+          m.map = carPbr.trim.map;
+          m.roughnessMap = carPbr.trim.roughnessMap;
+          m.bumpMap = carPbr.trim.bumpMap;
+          m.bumpScale = 0.025;
+          m.roughness = 1.0;
+          m.metalness = 0.36;
         } else if (kind === CAR_PART_KIND.headlight) {
           m.emissive.setHex(0xffe8c2);
           m.emissiveIntensity = 3.2;

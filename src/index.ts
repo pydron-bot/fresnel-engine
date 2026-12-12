@@ -47,6 +47,18 @@ export {
   createSidewalkPbrMaps,
   createGrassPbrMaps,
   createFacadePbrMaps,
+  createGlassTowerFacadePbrMaps,
+  createBrickFacadePbrMaps,
+  createRooftopPbrMaps,
+  createAwningCanvasPbrMaps,
+  createRoadPaintPbrMaps,
+  createBarkPbrMaps,
+  createFoliagePbrMaps,
+  createUrbanMetalPbrMaps,
+  createFabricPbrMaps,
+  createCarDetailPbrMaps,
+  createHazardConcretePbrMaps,
+  createOceanRipplePbrMaps,
   createContactShadowTexture,
   createLightPoolTexture,
   type PbrTextureSet,
@@ -177,6 +189,12 @@ export {
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
 export { EngineProfiler, type EngineProfilerOptions } from './ui/profiler';
+export {
+  DebugDiagnostics,
+  type DebugDiagnosticsOptions,
+  type DebugLogEntry,
+  type DebugLogLevel,
+} from './ui/debugDiagnostics';
 export {
   FirstPersonViewModelRig,
   type ViewModelSlot,

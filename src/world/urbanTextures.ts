@@ -350,3 +350,450 @@ export function createLightPoolTexture(size = 64): THREE.DataTexture {
   }
   return makeDataTex(data, size, size, true, false);
 }
+
+/** 256×256 Downtown sleek glass curtain-wall skyscraper PBR set (tints cleanly with vertexColors). */
+export function createGlassTowerFacadePbrMaps(seed = 2, size = 256): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  const emi = new Uint8Array(size * size * 4);
+  const cellW = 16;
+  const cellH = 16;
+
+  for (let y = 0; y < size; y++) {
+    const cy = Math.floor(y / cellH);
+    const ly = y % cellH;
+    for (let x = 0; x < size; x++) {
+      const cx = Math.floor(x / cellW);
+      const lx = x % cellW;
+      const i = (y * size + x) * 4;
+      const isSpandrel = ly <= 2 || ly >= 14;
+      const isMullion = lx === 0 || lx === 15;
+      const roomHash = hash2(cx * 3, cy * 7, seed * 29 + 11);
+      const lit = roomHash > 0.46;
+
+      if (!isSpandrel && !isMullion) {
+        const py = (ly - 2) / 12;
+        if (lit) {
+          const cool = roomHash > 0.68;
+          const k = 1.12 - py * 0.36;
+          const wr = cool ? 175 : 238;
+          const wg = cool ? 225 : 218;
+          const wb = cool ? 255 : 178;
+          alb[i] = Math.min(255, Math.round(wr * 0.52 * k + 34));
+          alb[i + 1] = Math.min(255, Math.round(wg * 0.56 * k + 40));
+          alb[i + 2] = Math.min(255, Math.round(wb * 0.64 * k + 50));
+          emi[i] = Math.min(255, Math.round(wr * k));
+          emi[i + 1] = Math.min(255, Math.round(wg * k));
+          emi[i + 2] = Math.min(255, Math.round(wb * k));
+        } else {
+          const g = 52 + (1 - py) * 32 + roomHash * 22;
+          alb[i] = Math.round(g * 0.85);
+          alb[i + 1] = Math.round(g * 1.02);
+          alb[i + 2] = Math.min(255, Math.round(g * 1.24));
+          emi[i] = emi[i + 1] = emi[i + 2] = 0;
+        }
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 20;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = 75;
+      } else {
+        // Anodized aluminum spandrel / mullion
+        const m = isMullion ? 68 : 138 + (hash2(x, y, seed * 13) - 0.5) * 14;
+        alb[i] = Math.round(m * 0.96);
+        alb[i + 1] = Math.round(m);
+        alb[i + 2] = Math.min(255, Math.round(m * 1.08));
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = isMullion ? 70 : 120;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = isMullion ? 210 : 175;
+        emi[i] = emi[i + 1] = emi[i + 2] = 0;
+      }
+      alb[i + 3] = rgh[i + 3] = bmp[i + 3] = emi[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+    emissiveMap: makeDataTex(emi, size, size, true),
+  };
+}
+
+/** 256×256 Old Town weathered running-bond brick & tall sash-window facade PBR set. */
+export function createBrickFacadePbrMaps(seed = 3, size = 256): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  const emi = new Uint8Array(size * size * 4);
+  const cellW = 16;
+  const cellH = 16;
+
+  for (let y = 0; y < size; y++) {
+    const cy = Math.floor(y / cellH);
+    const ly = y % cellH;
+    const brickRow = Math.floor(y / 3);
+    const rowOff = (brickRow % 2) * 4;
+    for (let x = 0; x < size; x++) {
+      const cx = Math.floor(x / cellW);
+      const lx = x % cellW;
+      const i = (y * size + x) * 4;
+
+      const inPane = lx >= 4 && lx <= 11 && ly >= 3 && ly <= 12;
+      const isFrame = lx >= 3 && lx <= 12 && ly >= 2 && ly <= 13 && !inPane;
+      const isSill = lx >= 2 && lx <= 13 && ly === 14;
+      const isLintel = lx >= 2 && lx <= 13 && ly === 1;
+      const roomHash = hash2(cx * 5 + 3, cy * 7, seed * 37);
+      const lit = roomHash > 0.48;
+
+      if (inPane) {
+        const isBar = lx === 7 || ly === 7;
+        if (isBar) {
+          alb[i] = 52; alb[i + 1] = 48; alb[i + 2] = 44;
+          rgh[i] = rgh[i + 1] = rgh[i + 2] = 150;
+          bmp[i] = bmp[i + 1] = bmp[i + 2] = 115;
+          emi[i] = emi[i + 1] = emi[i + 2] = 0;
+        } else if (lit) {
+          const py = (ly - 3) / 9;
+          const k = 1.1 - py * 0.35;
+          alb[i] = Math.min(255, Math.round(240 * 0.55 * k + 24));
+          alb[i + 1] = Math.min(255, Math.round(192 * 0.52 * k + 20));
+          alb[i + 2] = Math.min(255, Math.round(126 * 0.48 * k + 18));
+          emi[i] = Math.min(255, Math.round(248 * k));
+          emi[i + 1] = Math.min(255, Math.round(196 * k));
+          emi[i + 2] = Math.min(255, Math.round(118 * k));
+          rgh[i] = rgh[i + 1] = rgh[i + 2] = 28;
+          bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
+        } else {
+          alb[i] = 24; alb[i + 1] = 28; alb[i + 2] = 36;
+          emi[i] = emi[i + 1] = emi[i + 2] = 0;
+          rgh[i] = rgh[i + 1] = rgh[i + 2] = 28;
+          bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
+        }
+      } else if (isSill || isLintel) {
+        // Carved sandstone sill & lintel
+        const st = 212 + (hash2(x, y, 71) - 0.5) * 16;
+        alb[i] = Math.round(st); alb[i + 1] = Math.round(st * 0.96); alb[i + 2] = Math.round(st * 0.88);
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 225;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = 245;
+        emi[i] = emi[i + 1] = emi[i + 2] = 0;
+      } else if (isFrame) {
+        alb[i] = 64; alb[i + 1] = 58; alb[i + 2] = 54;
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 165;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = 110;
+        emi[i] = emi[i + 1] = emi[i + 2] = 0;
+      } else {
+        // Neutral running-bond brick pattern (vertexColors provide brick hue!)
+        const bx = (x + rowOff) % 8;
+        const by = y % 3;
+        const mortar = bx === 0 || by === 0;
+        const brickId = hash2(Math.floor((x + rowOff) / 8), brickRow, seed * 17);
+        const lum = mortar ? 148 : 178 + (brickId - 0.5) * 44 + (hash2(x, y, 83) - 0.5) * 14;
+        alb[i] = Math.max(90, Math.min(242, Math.round(lum * 1.03)));
+        alb[i + 1] = Math.max(85, Math.min(238, Math.round(lum * 0.98)));
+        alb[i + 2] = Math.max(80, Math.min(234, Math.round(lum * 0.94)));
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = mortar ? 242 : 218;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = mortar ? 100 : Math.round(185 + (brickId - 0.5) * 35);
+        emi[i] = emi[i + 1] = emi[i + 2] = 0;
+      }
+      alb[i + 3] = rgh[i + 3] = bmp[i + 3] = emi[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+    emissiveMap: makeDataTex(emi, size, size, true),
+  };
+}
+
+/** 128×128 Tar-and-gravel rooftop membrane + panel seams PBR set. */
+export function createRooftopPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const macro = fbmTile(u, v, 4, 3, 307);
+      const grit = hash2(x, y, 311);
+      const seam = (x % 32 === 0 || y % 32 === 0) ? 1 : 0;
+      const lum = Math.max(75, Math.min(220, Math.round(155 + (macro - 0.5) * 36 + (grit - 0.5) * 28 - seam * 38)));
+      const i = (y * size + x) * 4;
+      alb[i] = lum; alb[i + 1] = lum; alb[i + 2] = Math.min(225, Math.round(lum * 1.03)); alb[i + 3] = 255;
+      const rv = Math.round((0.86 - seam * 0.15 + (grit - 0.5) * 0.1) * 255);
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
+      const bv = Math.max(0, Math.min(255, Math.round((0.55 + (grit - 0.5) * 0.45 - seam * 0.35) * 255)));
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = bv; bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Woven striped storefront awning canvas PBR set (tints cleanly with instanceColor!). */
+export function createAwningCanvasPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const stripe = Math.floor(x / 16) % 2 === 0;
+      const weave = ((x + y) % 2 === 0 ? 1 : -1) * 6;
+      const lum = (stripe ? 242 : 148) + weave + (hash2(x, y, 401) - 0.5) * 8;
+      const c = Math.max(90, Math.min(252, Math.round(lum)));
+      const i = (y * size + x) * 4;
+      alb[i] = alb[i + 1] = alb[i + 2] = c; alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = 228; rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + weave * 5 + (stripe ? 14 : -14)); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Weathered thermoplastic crosswalk & lane paint PBR set (tire scuffs + grit). */
+export function createRoadPaintPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const wear = fbmTile(u, v, 6, 3, 443);
+      const grit = hash2(x, y, 449);
+      const scuff = wear < 0.34 ? (0.34 - wear) * 1.9 : 0;
+      const lum = Math.max(95, Math.min(250, Math.round(234 - scuff * 115 + (grit - 0.5) * 20)));
+      const i = (y * size + x) * 4;
+      alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
+      const rv = Math.round((0.72 + scuff * 0.22 + (grit - 0.5) * 0.08) * 255);
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round((0.55 + (grit - 0.5) * 0.4 - scuff * 0.25) * 255); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Fissured tree bark PBR set for city tree trunks. */
+export function createBarkPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const ridge = fbmTile(u * 3.0, v * 0.75, 4, 3, 503);
+      const grain = hash2(x, y, 509);
+      const furrow = ridge < 0.42 ? (0.42 - ridge) * 1.8 : 0;
+      const lum = Math.max(38, Math.min(185, Math.round(126 + (ridge - 0.5) * 60 - furrow * 65 + (grain - 0.5) * 18)));
+      const i = (y * size + x) * 4;
+      alb[i] = Math.round(lum * 1.12);
+      alb[i + 1] = Math.round(lum * 0.86);
+      alb[i + 2] = Math.round(lum * 0.66);
+      alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = 238; rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.max(0, Math.min(255, Math.round((0.6 + (ridge - 0.5) * 0.7 - furrow * 0.5) * 255))); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Dappled leaf-cluster foliage micro-detail PBR set (neutral so green/flower tints cleanly!). */
+export function createFoliagePbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const leaf = fbmTile(u, v, 12, 3, 557);
+      const fine = hash2(x, y, 563);
+      const lum = Math.max(105, Math.min(250, Math.round(188 + (leaf - 0.5) * 95 + (fine - 0.5) * 26)));
+      const i = (y * size + x) * 4;
+      alb[i] = Math.round(lum * 0.96);
+      alb[i + 1] = Math.min(255, Math.round(lum * 1.04));
+      alb[i + 2] = Math.round(lum * 0.90);
+      alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.78 + (fine - 0.5) * 0.14) * 255); rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.max(0, Math.min(255, Math.round((0.5 + (leaf - 0.5) * 0.8 + (fine - 0.5) * 0.3) * 255))); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Weathered painted metal / brushed gunmetal PBR set (neutral for vertexColors & GLB tinting). */
+export function createUrbanMetalPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const streak = fbmTile(u * 4, v * 0.5, 4, 2, 601);
+      const blotch = fbmTile(u, v, 6, 3, 607);
+      const scratch = hash2(x, y, 613) > 0.96 ? 18 : 0;
+      const seam = (x % 64 === 0 || y % 64 === 0) ? -22 : 0;
+      const lum = Math.max(150, Math.min(252, Math.round(224 + (streak - 0.5) * 22 + (blotch - 0.5) * 24 + scratch + seam)));
+      const i = (y * size + x) * 4;
+      alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
+      const rv = Math.max(70, Math.min(220, Math.round((0.46 + (blotch - 0.5) * 0.24 - scratch * 0.008) * 255)));
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = rv; rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.max(0, Math.min(255, Math.round(135 + (streak - 0.5) * 45 + seam * 2 + scratch * 2))); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Woven cotton/denim fabric twill PBR set for characters (neutral albedo so outfit color shines). */
+export function createFabricPbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const twill = ((x + y) % 4 < 2) ? 1 : -1;
+      const fold = fbmTile(u, v, 4, 2, 653);
+      const grain = (hash2(x, y, 659) - 0.5) * 10;
+      const lum = Math.max(170, Math.min(250, Math.round(228 + twill * 7 + (fold - 0.5) * 22 + grain)));
+      const i = (y * size + x) * 4;
+      alb[i] = alb[i + 1] = alb[i + 2] = lum; alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.86 + (fold - 0.5) * 0.08) * 255); rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(128 + twill * 32 + grain * 2); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Metallic micro-flake car paint roughness/bump + ribbed rubber tire tread PBR sets. */
+export function createCarDetailPbrMaps(size = 128): { paint: PbrTextureSet; tire: PbrTextureSet } {
+  const pAlb = new Uint8Array(size * size * 4);
+  const pRgh = new Uint8Array(size * size * 4);
+  const pBmp = new Uint8Array(size * size * 4);
+  const tAlb = new Uint8Array(size * size * 4);
+  const tRgh = new Uint8Array(size * size * 4);
+  const tBmp = new Uint8Array(size * size * 4);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      // Metallic flake sparkle on car paint
+      const fl = hash2(x, y, 701);
+      const sparkle = fl > 0.88 ? 20 : (fl - 0.5) * 10;
+      const pl = Math.max(215, Math.min(255, Math.round(244 + sparkle)));
+      pAlb[i] = pAlb[i + 1] = pAlb[i + 2] = pl; pAlb[i + 3] = 255;
+      pRgh[i] = pRgh[i + 1] = pRgh[i + 2] = Math.round((0.18 + (fl - 0.5) * 0.08) * 255); pRgh[i + 3] = 255;
+      pBmp[i] = pBmp[i + 1] = pBmp[i + 2] = Math.round((0.5 + (fl - 0.5) * 0.25) * 255); pBmp[i + 3] = 255;
+
+      // Directional rubber tire tread ribs
+      const groove = (y % 8 < 2) || ((x + (y >> 2) * 3) % 16 < 2);
+      const tl = groove ? 32 : 58 + (hash2(x, y, 709) - 0.5) * 14;
+      tAlb[i] = tAlb[i + 1] = tAlb[i + 2] = Math.round(tl); tAlb[i + 3] = 255;
+      tRgh[i] = tRgh[i + 1] = tRgh[i + 2] = groove ? 245 : 212; tRgh[i + 3] = 255;
+      tBmp[i] = tBmp[i + 1] = tBmp[i + 2] = groove ? 40 : 210; tBmp[i + 3] = 255;
+    }
+  }
+  return {
+    paint: {
+      map: makeDataTex(pAlb, size, size, true),
+      roughnessMap: makeDataTex(pRgh, size, size, false),
+      bumpMap: makeDataTex(pBmp, size, size, false),
+    },
+    tire: {
+      map: makeDataTex(tAlb, size, size, true),
+      roughnessMap: makeDataTex(tRgh, size, size, false),
+      bumpMap: makeDataTex(tBmp, size, size, false),
+    },
+  };
+}
+
+/** 128×128 Hazard-striped ribbed concrete/steel PBR set for stunt ramps & service bays. */
+export function createHazardConcretePbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const border = x < 14 || x > size - 15;
+      const chevron = ((x + y) % 24) < 12;
+      const grit = (hash2(x, y, 751) - 0.5) * 18;
+      const rib = (y % 8 === 0) ? -22 : 0;
+      const macro = fbmTile(u, v, 6, 2, 757);
+      const i = (y * size + x) * 4;
+      if (border && chevron) {
+        alb[i] = 232; alb[i + 1] = 166; alb[i + 2] = 28;
+      } else if (border) {
+        alb[i] = 34; alb[i + 1] = 38; alb[i + 2] = 46;
+      } else {
+        const lum = Math.max(70, Math.min(185, Math.round(122 + (macro - 0.5) * 32 + grit + rib)));
+        alb[i] = lum; alb[i + 1] = Math.round(lum * 1.02); alb[i + 2] = Math.round(lum * 1.08);
+      }
+      alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.76 + (macro - 0.5) * 0.14) * 255); rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.max(0, Math.min(255, Math.round(140 + rib * 2 + grit * 2))); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}
+
+/** 128×128 Rippled coastal bay ocean water PBR bump/roughness set. */
+export function createOceanRipplePbrMaps(size = 128): PbrTextureSet {
+  const alb = new Uint8Array(size * size * 4);
+  const rgh = new Uint8Array(size * size * 4);
+  const bmp = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const w1 = fbmTile(u, v, 6, 3, 809);
+      const w2 = fbmTile(u * 2, v, 10, 2, 811);
+      const wave = w1 * 0.65 + w2 * 0.35;
+      const i = (y * size + x) * 4;
+      alb[i] = Math.round(16 + wave * 24);
+      alb[i + 1] = Math.round(42 + wave * 36);
+      alb[i + 2] = Math.round(64 + wave * 48);
+      alb[i + 3] = 255;
+      rgh[i] = rgh[i + 1] = rgh[i + 2] = Math.round((0.12 + (1 - wave) * 0.14) * 255); rgh[i + 3] = 255;
+      bmp[i] = bmp[i + 1] = bmp[i + 2] = Math.round(wave * 255); bmp[i + 3] = 255;
+    }
+  }
+  return {
+    map: makeDataTex(alb, size, size, true),
+    roughnessMap: makeDataTex(rgh, size, size, false),
+    bumpMap: makeDataTex(bmp, size, size, false),
+  };
+}

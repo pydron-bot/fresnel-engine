@@ -9,15 +9,16 @@
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import type {
-  AudioBus,
-  CollisionWorld,
-  DebrisSystem,
-  DecalSystem,
-  DynamicFlashLights,
-  ParticleSystem,
-  PedestrianAgent,
-  TrafficAgent,
+import {
+  createUrbanMetalPbrMaps,
+  type AudioBus,
+  type CollisionWorld,
+  type DebrisSystem,
+  type DecalSystem,
+  type DynamicFlashLights,
+  type ParticleSystem,
+  type PedestrianAgent,
+  type TrafficAgent,
 } from '../../src/index';
 
 export type WeaponId =
@@ -298,16 +299,43 @@ export class CurbsideWeapons {
     }
   }
 
-  /** Load Curbside's real `weapons.glb` containing all 12 weapon meshes. */
+  /** Load Curbside's real `weapons.glb` containing all 12 weapon meshes & apply brushed gunmetal PBR detail. */
   async loadGlb(url: string): Promise<void> {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
+    const metalMaps = createUrbanMetalPbrMaps(128);
     for (const child of gltf.scene.children) {
       child.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.isMesh) {
           m.castShadow = true;
           m.receiveShadow = false;
+          if (!m.geometry.getAttribute('uv')) {
+            const pos = m.geometry.getAttribute('position') as THREE.BufferAttribute | undefined;
+            if (pos) {
+              if (!m.geometry.getAttribute('normal')) m.geometry.computeVertexNormals();
+              const nrm = m.geometry.getAttribute('normal') as THREE.BufferAttribute;
+              const uvs = new Float32Array(pos.count * 2);
+              for (let i = 0; i < pos.count; i++) {
+                const px = pos.getX(i), py = pos.getY(i), pz = pos.getZ(i);
+                const ax = Math.abs(nrm.getX(i)), ay = Math.abs(nrm.getY(i)), az = Math.abs(nrm.getZ(i));
+                if (ay >= ax && ay >= az) { uvs[i * 2] = px * 3.5; uvs[i * 2 + 1] = pz * 3.5; }
+                else if (ax >= az) { uvs[i * 2] = pz * 3.5; uvs[i * 2 + 1] = py * 3.5; }
+                else { uvs[i * 2] = px * 3.5; uvs[i * 2 + 1] = py * 3.5; }
+              }
+              m.geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+            }
+          }
+          const mat = m.material as THREE.MeshStandardMaterial;
+          if (mat && mat.isMeshStandardMaterial) {
+            mat.map = metalMaps.map;
+            mat.roughnessMap = metalMaps.roughnessMap;
+            mat.bumpMap = metalMaps.bumpMap;
+            mat.bumpScale = 0.025;
+            mat.roughness = 0.9;
+            mat.metalness = Math.max(mat.metalness ?? 0.3, 0.42);
+            mat.needsUpdate = true;
+          }
         }
       });
       this.templates.set(child.name, child);

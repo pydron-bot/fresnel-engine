@@ -10,6 +10,11 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './cityMap';
+import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
+
+const FOLIAGE_PROP_KINDS = new Set([
+  'tree_tall', 'tree_round', 'palm', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
+]);
 
 const SHADOW_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'streetlamp', 'bus_shelter',
@@ -41,6 +46,23 @@ function mergePropRootToVertexColoredGeo(root: THREE.Object3D): THREE.BufferGeom
     if (!g.getAttribute('normal')) g.computeVertexNormals();
 
     const n = g.getAttribute('position').count;
+    const posAttr = g.getAttribute('position') as THREE.BufferAttribute;
+    const nrmAttr = g.getAttribute('normal') as THREE.BufferAttribute;
+    // Box-projected local UVs so every GLB street prop & tree receives crisp PBR texture detail!
+    const uvs = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const px = posAttr.getX(i), py = posAttr.getY(i), pz = posAttr.getZ(i);
+      const ax = Math.abs(nrmAttr.getX(i)), ay = Math.abs(nrmAttr.getY(i)), az = Math.abs(nrmAttr.getZ(i));
+      if (ay >= ax && ay >= az) {
+        uvs[i * 2] = px * 0.75; uvs[i * 2 + 1] = pz * 0.75;
+      } else if (ax >= az) {
+        uvs[i * 2] = pz * 0.75; uvs[i * 2 + 1] = py * 0.75;
+      } else {
+        uvs[i * 2] = px * 0.75; uvs[i * 2 + 1] = py * 0.75;
+      }
+    }
+    g.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+
     const cols = new Float32Array(n * 3);
     const c = mat.color ?? new THREE.Color(0x94a3b8);
     // Slightly brighten emissive prop lenses (lamps, vending screens) in vertex color
@@ -172,12 +194,16 @@ export class PropInstancer {
     const dummy = new THREE.Object3D();
     const col = new THREE.Color();
 
+    const barkMaps = createBarkPbrMaps(128);
+    const foliageMaps = createFoliagePbrMaps(128);
+    const metalMaps = createUrbanMetalPbrMaps(128);
+
     // 1. Streetlamps (poles + sleek luminaire LED panel aligned to exact props.glb streetlamp_lamp (0, 5.87, +1.85)!)
     this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
     if (lamps.length > 0) {
       const poleMesh = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.08, 0.13, 6.0, 6),
-        new THREE.MeshStandardMaterial({ color: 0x2c3442, roughness: 0.52, metalness: 0.62 }),
+        new THREE.MeshStandardMaterial({ color: 0x3b4556, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.04, roughness: 1.0, metalness: 0.58 }),
         lamps.length,
       );
       const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.06, 0.78), this.lampBulbMat, lamps.length);
@@ -204,12 +230,12 @@ export class PropInstancer {
       for (const l of lamps) this.lampPositions.push({ x: l.x, z: l.z, heading: l.heading ?? 0 });
     }
 
-    // 2. Urban Forest Trunks + Conifer / Deciduous / Palm Crowns (4 draw calls total!)
+    // 2. Urban Forest Trunks + Conifer / Deciduous / Palm Crowns (PBR bark & leaf clusters!)
     const totalTrees = tallTrees.length + roundTrees.length + palms.length;
     if (totalTrees > 0) {
       const trunkMesh = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.16, 0.28, 1.0, 6),
-        new THREE.MeshStandardMaterial({ color: 0x6b472c, roughness: 0.92 }),
+        new THREE.MeshStandardMaterial({ color: 0x9c7656, map: barkMaps.map, roughnessMap: barkMaps.roughnessMap, bumpMap: barkMaps.bumpMap, bumpScale: 0.09, roughness: 1.0 }),
         totalTrees,
       );
       trunkMesh.castShadow = true;
@@ -232,7 +258,7 @@ export class PropInstancer {
     if (tallTrees.length > 0) {
       const coneMesh = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.0, 5.4, 7),
-        new THREE.MeshStandardMaterial({ color: 0x2f6b3c, roughness: 0.84 }),
+        new THREE.MeshStandardMaterial({ color: 0x3b7d48, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         tallTrees.length,
       );
       coneMesh.castShadow = true;
@@ -253,7 +279,7 @@ export class PropInstancer {
       const count = roundTrees.length + shrubs.length;
       const foliageMesh = new THREE.InstancedMesh(
         new THREE.IcosahedronGeometry(1.0, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         count,
       );
       foliageMesh.castShadow = true;
@@ -290,7 +316,7 @@ export class PropInstancer {
       // Sculpted Miami-deco flared palm frond crown (1 draw call!)
       const palmCrown = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.6, 1.35, 6),
-        new THREE.MeshStandardMaterial({ color: 0x3b8c4a, roughness: 0.78 }),
+        new THREE.MeshStandardMaterial({ color: 0x4b9c58, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         palms.length,
       );
       palmCrown.castShadow = true;
@@ -306,11 +332,11 @@ export class PropInstancer {
       this.group.add(palmCrown);
     }
 
-    // 3. Street Furniture Boxes & Cylinders + Glowing Kiosk Accents (3 draw calls total!)
+    // 3. Street Furniture Boxes & Cylinders (weathered painted metal PBR!) + Glowing Kiosk Accents
     if (boxes.length > 0) {
       const bm = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72, metalness: 0.16 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.22 }),
         boxes.length,
       );
       boxes.forEach(({ p, s }, i) => {
@@ -331,7 +357,7 @@ export class PropInstancer {
     if (cyls.length > 0) {
       const cm = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(1, 1, 1, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.32 }),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.34 }),
         cyls.length,
       );
       cyls.forEach(({ p, s }, i) => {
@@ -391,11 +417,27 @@ export class PropInstancer {
       arr.push(p);
     }
 
+    const urbanMetal = createUrbanMetalPbrMaps(128);
+    const leafDetail = createFoliagePbrMaps(128);
     const propMat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       vertexColors: true,
-      roughness: 0.72,
-      metalness: 0.14,
+      map: urbanMetal.map,
+      roughnessMap: urbanMetal.roughnessMap,
+      bumpMap: urbanMetal.bumpMap,
+      bumpScale: 0.045,
+      roughness: 1.0,
+      metalness: 0.22,
+    });
+    const foliagePropMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: leafDetail.map,
+      roughnessMap: leafDetail.roughnessMap,
+      bumpMap: leafDetail.bumpMap,
+      bumpScale: 0.11,
+      roughness: 1.0,
+      metalness: 0.04,
     });
     const dummy = new THREE.Object3D();
     let loadedKinds = 0;
@@ -406,7 +448,8 @@ export class PropInstancer {
       const geo = mergePropRootToVertexColoredGeo(child);
       if (!geo) continue;
 
-      const mesh = new THREE.InstancedMesh(geo, propMat, list.length);
+      const matForKind = FOLIAGE_PROP_KINDS.has(child.name) ? foliagePropMat : propMat;
+      const mesh = new THREE.InstancedMesh(geo, matForKind, list.length);
       mesh.castShadow = SHADOW_PROP_KINDS.has(child.name);
       mesh.receiveShadow = true;
 
