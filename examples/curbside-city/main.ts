@@ -143,16 +143,19 @@ function citySurfaceHeight(x: number, z: number): number {
 const SPRAY_BAYS = (cityData.places.sprays ?? [{ x: -224, z: -144, heading: Math.PI }]).map((s) => ({ x: s.x, z: s.z, heading: s.heading }));
 const sprayMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 4.5, roughness: 0.25 });
 for (const sb of SPRAY_BAYS) {
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.0, 0.24, 10, 24, Math.PI), sprayMat);
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.26, 10, 24, Math.PI), sprayMat);
   arch.position.set(sb.x, 0.1, sb.z);
   arch.rotation.y = sb.heading;
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.35, 7.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+  canopy.position.set(sb.x, 4.35, sb.z);
+  canopy.rotation.y = sb.heading;
   const pad = new THREE.Mesh(
     new THREE.RingGeometry(2.8, 3.8, 24),
     new THREE.MeshBasicMaterial({ color: 0x3ef0a0, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
   );
   pad.rotation.x = -Math.PI * 0.5;
   pad.position.set(sb.x, 0.06, sb.z);
-  scene.add(arch, pad);
+  scene.add(arch, canopy, pad);
 }
 
 // ---- 12 Floating Rotating Pickups ($ Cash, ⚡ Nitro, 🛡️ Armor/Repair)
@@ -922,6 +925,9 @@ const loop = new EngineLoop({
       radius: a.isPolice ? 3.0 : 2.0,
     }));
     for (const sb of SPRAY_BAYS) blips.push({ x: sb.x, z: sb.z, color: '#3ef0a0', radius: 4.0 });
+    if (cityData.places.police) blips.push({ x: cityData.places.police.x, z: cityData.places.police.z, color: '#3b82f6', radius: 4.2 });
+    if (cityData.places.fire) blips.push({ x: cityData.places.fire.x, z: cityData.places.fire.z, color: '#ef4444', radius: 4.0 });
+    if (cityData.places.hospital) blips.push({ x: cityData.places.hospital.x, z: cityData.places.hospital.z, color: '#e2e8f0', radius: 4.2 });
     for (const pol of policeUnits) {
       blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
     }

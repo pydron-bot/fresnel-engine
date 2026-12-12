@@ -16,6 +16,8 @@ describe('Fresnel Engine v1.4.0 — Data-Driven 1:1 CityMap Loader & AreaMap', (
     const builder = new MapCityBuilder(scene, map, cw);
 
     expect(builder.buildingCount).toBe(1405);
+    expect(builder.civicVehicleCount).toBe(8); // 4 police cruisers + 2 fire engines + 2 ambulances
+    expect(builder.awningCount).toBeGreaterThan(200);
     expect(builder.graph.nodes.length).toBe(290);
     expect(builder.graph.edges.length).toBe(1090); // 545 bidirectional edges * 2
     expect(cw.size).toBeGreaterThanOrEqual(1405);

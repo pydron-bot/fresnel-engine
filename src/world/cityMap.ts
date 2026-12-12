@@ -78,12 +78,12 @@ export interface CityMapFile {
   content?: Record<string, unknown>;
 }
 
-const DISTRICT_PALETTES: Record<DistrictId, { walls: readonly number[]; accent: number; neonChance: number }> = {
-  downtown:    { walls: [0x5d7894, 0x4f8a96, 0x7f96ad, 0x9fd0d6, 0x4a6f9a, 0x8ba6d8, 0x8aa7b8, 0xc9bfe0], accent: 0x38e8ff, neonChance: 0.32 },
-  oldtown:     { walls: [0xa2493a, 0xb5653f, 0x8c3f33, 0xc98a55, 0xd3b07a, 0x9a5a3c, 0xb8483a, 0xc7a07a], accent: 0xffaa38, neonChance: 0.16 },
-  arts:        { walls: [0xc2457a, 0xe07a3b, 0x3aa6a0, 0x7a4fc0, 0xe0b33a, 0x2f8fd0, 0xf2a6c8, 0x4bb06a], accent: 0xff4fd8, neonChance: 0.72 },
-  industrial:  { walls: [0x7c8085, 0x8e6b52, 0x96999c, 0x5f6a63, 0xb39a5a, 0x6e7378, 0xa3793f, 0x59606b], accent: 0xf59e0b, neonChance: 0.05 },
-  residential: { walls: [0xe7c6a5, 0xa9d3c0, 0xc8b8e0, 0xf0dd9a, 0xa8c7e6, 0xe8a99a, 0xd8d2c2, 0xb7d69a], accent: 0x3ef0a0, neonChance: 0.08 },
+const DISTRICT_PALETTES: Record<DistrictId, { walls: readonly number[]; awnings: readonly number[]; accent: number; neonChance: number; shopChance: number }> = {
+  downtown:    { walls: [0x5d7894, 0x4f8a96, 0x7f96ad, 0x9fd0d6, 0x4a6f9a, 0x8ba6d8, 0x8aa7b8, 0xc9bfe0], awnings: [0x1f3b57, 0x2b6f75, 0xc9a227, 0x7d2632], accent: 0x38e8ff, neonChance: 0.34, shopChance: 0.55 },
+  oldtown:     { walls: [0xa2493a, 0xb5653f, 0x8c3f33, 0xc98a55, 0xd3b07a, 0x9a5a3c, 0xb8483a, 0xc7a07a], awnings: [0x2f6b3f, 0xa3262a, 0x1d3f6e, 0xd48a1e], accent: 0xffaa38, neonChance: 0.20, shopChance: 0.72 },
+  arts:        { walls: [0xc2457a, 0xe07a3b, 0x3aa6a0, 0x7a4fc0, 0xe0b33a, 0x2f8fd0, 0xf2a6c8, 0x4bb06a], awnings: [0xe8327a, 0x18b3c0, 0xf2c32e, 0x7d3cd8], accent: 0xff4fd8, neonChance: 0.76, shopChance: 0.85 },
+  industrial:  { walls: [0x7c8085, 0x8e6b52, 0x96999c, 0x5f6a63, 0xb39a5a, 0x6e7378, 0xa3793f, 0x59606b], awnings: [0xd4a81c, 0x3d4a52], accent: 0xf59e0b, neonChance: 0.06, shopChance: 0.12 },
+  residential: { walls: [0xe7c6a5, 0xa9d3c0, 0xc8b8e0, 0xf0dd9a, 0xa8c7e6, 0xe8a99a, 0xd8d2c2, 0xb7d69a], awnings: [0x2f6fa8, 0xc8452f, 0x3f8a52], accent: 0x3ef0a0, neonChance: 0.10, shopChance: 0.18 },
 };
 
 const NEON_TRIM_COLORS = [0x38e8ff, 0xff4fd8, 0xffaa2b, 0x3ef0a0, 0x8b5cf6];
@@ -236,6 +236,8 @@ export class MapCityBuilder {
   readonly areaMap: AreaMap;
   readonly bounds: { minX: number; minZ: number; maxX: number; maxZ: number };
   readonly buildingCount: number;
+  readonly civicVehicleCount: number;
+  readonly awningCount: number;
 
   private readonly uTime = { value: 0 };
   private readonly uWetness = { value: 0.35 };
@@ -398,10 +400,12 @@ export class MapCityBuilder {
       whiteGeos.forEach((g) => g.dispose());
     }
 
-    // 4. All 1,405 Real Buildings + Rooftop Mechanical Boxes + District Palettes + Neon Trim!
+    // 4. All 1,405 Real Buildings + Rooftop Kits (AC, Water Tanks, Helipads) + Shopfront Awnings + Neon Signs!
     const bldgGeos: THREE.BufferGeometry[] = [];
     const roofGeos: THREE.BufferGeometry[] = [];
     const neonItems: { mat: THREE.Matrix4; hex: number }[] = [];
+    const awningItems: { mat: THREE.Matrix4; hex: number }[] = [];
+    const upAxis = new THREE.Vector3(0, 1, 0);
 
     for (let i = 0; i < map.lots.length; i++) {
       const lot = map.lots[i];
@@ -414,7 +418,6 @@ export class MapCityBuilder {
             ? 0xe2e8f0
             : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length];
 
-      // Scale downtown skyscrapers taller for grand 3rd-person skyline presence while keeping exact footprint
       const h = lot.h * (lot.style === 'downtown' ? 2.1 : lot.style === 'arts' ? 1.5 : 1.25);
       const bg = new THREE.BoxGeometry(lot.w, h, lot.d);
       const uv = bg.attributes.uv as THREE.BufferAttribute;
@@ -427,14 +430,49 @@ export class MapCityBuilder {
       bg.translate(lot.x, h * 0.5, lot.z);
       bldgGeos.push(prepColored(bg, wallHex));
 
-      // Exact rooftop mechanical box / stairwell from city.json (`lot.box = [ox, oz, rw, rd, rh]`)
+      // Exact rooftop mechanical box + Curbside Rooftop Kits (Old Town water tanks, AC units, helipad rims)
       if (lot.box && lot.box.length >= 5) {
         const [, , rw, rd, rh] = lot.box;
         const rbh = Math.max(0.9, rh * 1.15);
-        const rg = new THREE.BoxGeometry(Math.min(lot.w * 0.7, rw), rbh, Math.min(lot.d * 0.7, rd));
+        const rg = new THREE.BoxGeometry(Math.min(lot.w * 0.65, rw), rbh, Math.min(lot.d * 0.65, rd));
         if (lot.rot) rg.rotateY(lot.rot);
         rg.translate(lot.x, h + rbh * 0.5, lot.z);
         roofGeos.push(prepColored(rg, 0x4b5563));
+      }
+      if (lot.style === 'oldtown' && (i % 4 === 0) && lot.w > 8 && lot.d > 8) {
+        // Classic Old Town wooden rooftop water tank
+        const tank = new THREE.CylinderGeometry(1.15, 1.2, 2.2, 8);
+        tank.translate(lot.x + lot.w * 0.22, h + 1.8, lot.z - lot.d * 0.2);
+        roofGeos.push(prepColored(tank, 0x7c5434));
+      } else if (lot.style === 'downtown' && h > 20 && (i % 5 === 0)) {
+        // Downtown skyscraper rooftop helipad marker ring
+        const pad = new THREE.CylinderGeometry(Math.min(lot.w, lot.d) * 0.34, Math.min(lot.w, lot.d) * 0.34, 0.16, 14);
+        pad.translate(lot.x, h + 0.08, lot.z);
+        roofGeos.push(prepColored(pad, 0x38bdf8));
+      }
+
+      // Street-facing Shopfront Awnings & Protruding Vertical Neon Signs!
+      const q = new THREE.Quaternion().setFromAxisAngle(upAxis, lot.rot || 0);
+      if (lot.kind === 'building' && lot.seed < pal.shopChance && lot.w > 7 && lot.d > 7) {
+        const awHex = pal.awnings[i % pal.awnings.length];
+        const sideSign = i % 2 === 0 ? 1 : -1;
+        const awMat = new THREE.Matrix4().compose(
+          new THREE.Vector3(lot.x, 2.9, lot.z + sideSign * (lot.d * 0.5 + 0.68)),
+          q,
+          new THREE.Vector3(Math.min(lot.w * 0.72, 9.5), 0.38, 1.35),
+        );
+        awningItems.push({ mat: awMat, hex: awHex });
+
+        // Vertical glowing street blade sign in Neon Mile / Glass Heights / Cobble Row
+        if (lot.seed < pal.neonChance) {
+          const signHex = NEON_TRIM_COLORS[(i * 3 + 1) % NEON_TRIM_COLORS.length];
+          const signMat = new THREE.Matrix4().compose(
+            new THREE.Vector3(lot.x + sideSign * (lot.w * 0.5 + 0.55), Math.min(h - 1.2, 4.6), lot.z + sideSign * (lot.d * 0.32)),
+            q,
+            new THREE.Vector3(0.95, 2.4, 0.22),
+          );
+          neonItems.push({ mat: signMat, hex: signHex });
+        }
       }
 
       // Register exact building collider in CollisionWorld
@@ -446,7 +484,7 @@ export class MapCityBuilder {
         collisionWorld.addBoxCenter(lot.id, lot.x, lot.z, bw, bd, lot.kind === 'building' ? 'building' : lot.kind, h);
       }
 
-      // District neon roofline trim (prominent in Neon Mile & Glass Heights!)
+      // District neon roofline trim (prominent in Neon Mile, Glass Heights & Civic Landmarks!)
       if (lot.seed < pal.neonChance || lot.kind !== 'building') {
         const hex = lot.kind === 'police'
           ? 0x3b82f6
@@ -455,7 +493,6 @@ export class MapCityBuilder {
             : lot.kind === 'hospital'
               ? 0x38e8ff
               : NEON_TRIM_COLORS[i % NEON_TRIM_COLORS.length];
-        const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), lot.rot || 0);
         const m = new THREE.Matrix4().compose(
           new THREE.Vector3(lot.x, h + 0.22, lot.z),
           q,
@@ -465,6 +502,7 @@ export class MapCityBuilder {
       }
     }
     this.buildingCount = map.lots.length;
+    this.awningCount = awningItems.length;
 
     const wm = makeWindowMaps(map.seed || 1337);
     this.windowTex = wm.albedo;
@@ -506,6 +544,73 @@ export class MapCityBuilder {
       nm.instanceMatrix.needsUpdate = true;
       if (nm.instanceColor) nm.instanceColor.needsUpdate = true;
       this.group.add(nm);
+    }
+
+    // Shopfront awnings (1 InstancedMesh draw call across the entire 1024m city!)
+    if (awningItems.length > 0) {
+      const awMesh = new THREE.InstancedMesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 }),
+        awningItems.length,
+      );
+      const col = new THREE.Color();
+      awningItems.forEach((it, idx) => {
+        awMesh.setMatrixAt(idx, it.mat);
+        col.setHex(it.hex);
+        awMesh.setColorAt(idx, col);
+      });
+      awMesh.instanceMatrix.needsUpdate = true;
+      if (awMesh.instanceColor) awMesh.instanceColor.needsUpdate = true;
+      this.group.add(awMesh);
+    }
+
+    // 4b. 3D Civic Landmarks (Police HQ Beacon, Fire Station Arch, Hospital Cross + Parked Fleet Bays!)
+    const civicVehGeos: THREE.BufferGeometry[] = [];
+    const addParkedVehicle = (bay: MapPlaceBay, bodyHex: number, roofHex: number, len = 4.4, wid = 1.95, hgt = 1.15) => {
+      const b = new THREE.BoxGeometry(wid, hgt * 0.62, len);
+      b.rotateY(bay.heading);
+      b.translate(bay.x, hgt * 0.35, bay.z);
+      civicVehGeos.push(prepColored(b, bodyHex));
+      const c = new THREE.BoxGeometry(wid * 0.84, hgt * 0.48, len * 0.52);
+      c.rotateY(bay.heading);
+      c.translate(bay.x, hgt * 0.88, bay.z);
+      civicVehGeos.push(prepColored(c, roofHex));
+    };
+    let civicCount = 0;
+    for (const b of map.places.police?.bays ?? []) { addParkedVehicle(b, 0x0f172a, 0xf2f2f2, 4.3, 1.94, 1.15); civicCount++; }
+    for (const b of map.places.fire?.bays ?? []) { addParkedVehicle(b, 0xc3191c, 0xe2e8f0, 7.2, 2.35, 2.25); civicCount++; }
+    for (const b of map.places.hospital?.bays ?? []) { addParkedVehicle(b, 0xf4f4f0, 0xef4444, 5.2, 2.15, 1.95); civicCount++; }
+    this.civicVehicleCount = civicCount;
+
+    if (civicVehGeos.length > 0) {
+      const vm = new THREE.Mesh(
+        mergeGeometries(civicVehGeos, false)!,
+        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, metalness: 0.45 }),
+      );
+      vm.castShadow = true;
+      vm.receiveShadow = true;
+      this.group.add(vm);
+      civicVehGeos.forEach((g) => g.dispose());
+    }
+
+    // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)
+    if (map.places.police) {
+      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
+      pb.position.set(map.places.police.x, 12.5, map.places.police.z);
+      this.group.add(pb);
+    }
+    if (map.places.fire) {
+      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
+      fb.position.set(map.places.fire.x, 11.0, map.places.fire.z);
+      this.group.add(fb);
+    }
+    if (map.places.hospital) {
+      const hMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
+      const hc1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 0.6), hMat);
+      const hc2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 0.6), hMat);
+      hc1.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
+      hc2.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
+      this.group.add(hc1, hc2);
     }
 
     // 5. Live Synchronized Traffic Signal Orbs at every `'signal'` intersection
