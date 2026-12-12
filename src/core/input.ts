@@ -1,0 +1,147 @@
+/**
+ * Unified Input Manager merging Keyboard, Mouse drag/wheel, and Gamepad API into clean
+ * frame-polled action axes and edge-triggered presses (`justPressed`).
+ */
+export interface InputSnapshot {
+  /** Left/Right movement or steering in [-1, 1]. */
+  moveX: number;
+  /** Forward/Backward throttle or walk in [-1, 1]. */
+  moveY: number;
+  /** Camera yaw delta accumulated since last poll (radians). */
+  lookX: number;
+  /** Camera pitch delta accumulated since last poll (radians). */
+  lookY: number;
+  /** Zoom wheel delta since last poll. */
+  zoomDelta: number;
+  jump: boolean;
+  boost: boolean;
+  handbrake: boolean;
+  interactPressed: boolean;
+  ragdollPressed: boolean;
+  gustPressed: boolean;
+}
+
+export class InputManager {
+  private readonly keys = new Set<string>();
+  private readonly edge = new Set<string>();
+  private lookX = 0;
+  private lookY = 0;
+  private zoomDelta = 0;
+  private dragging = false;
+  private lastX = 0;
+  private lastY = 0;
+  private readonly cleanups: (() => void)[] = [];
+
+  attach(target: HTMLElement): void {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (!this.keys.has(k)) this.edge.add(k);
+      this.keys.add(k);
+      if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+    };
+    const onKeyUp = (e: KeyboardEvent) => { this.keys.delete(e.key.toLowerCase()); };
+    const onBlur = () => { this.keys.clear(); this.dragging = false; };
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      this.dragging = true;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+    };
+    const onPointerMove = (e: PointerEvent) => {
+      if (!this.dragging) return;
+      const dx = e.clientX - this.lastX;
+      const dy = e.clientY - this.lastY;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
+      this.lookX -= dx * 0.0055;
+      this.lookY -= dy * 0.0045;
+    };
+    const onPointerUp = () => { this.dragging = false; };
+    const onWheel = (e: WheelEvent) => {
+      this.zoomDelta += Math.sign(e.deltaY) * 0.85;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    target.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    target.addEventListener('wheel', onWheel, { passive: true });
+
+    this.cleanups.push(
+      () => window.removeEventListener('keydown', onKeyDown),
+      () => window.removeEventListener('keyup', onKeyUp),
+      () => window.removeEventListener('blur', onBlur),
+      () => target.removeEventListener('pointerdown', onPointerDown),
+      () => window.removeEventListener('pointermove', onPointerMove),
+      () => window.removeEventListener('pointerup', onPointerUp),
+      () => target.removeEventListener('wheel', onWheel),
+    );
+  }
+
+  isDown(key: string): boolean {
+    return this.keys.has(key.toLowerCase());
+  }
+
+  consumeEdge(key: string): boolean {
+    const k = key.toLowerCase();
+    if (!this.edge.has(k)) return false;
+    this.edge.delete(k);
+    return true;
+  }
+
+  /** Poll combined keyboard + mouse + gamepad state and reset per-frame deltas. */
+  poll(): InputSnapshot {
+    let moveX = (this.isDown('d') || this.isDown('arrowright') ? 1 : 0) - (this.isDown('a') || this.isDown('arrowleft') ? 1 : 0);
+    let moveY = (this.isDown('w') || this.isDown('arrowup') ? 1 : 0) - (this.isDown('s') || this.isDown('arrowdown') ? 1 : 0);
+    let jump = this.isDown(' ');
+    let boost = this.isDown('shift');
+    let handbrake = this.isDown(' ');
+    let lx = this.lookX;
+    let ly = this.lookY;
+
+    // Poll standard Gamepad API if connected
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const gp of pads) {
+      if (!gp) continue;
+      const dead = (v: number) => (Math.abs(v) > 0.14 ? v : 0);
+      moveX = Math.max(-1, Math.min(1, moveX + dead(gp.axes[0] ?? 0)));
+      const trigAccel = (gp.buttons[7]?.value ?? 0) - (gp.buttons[6]?.value ?? 0);
+      moveY = Math.max(-1, Math.min(1, moveY - dead(gp.axes[1] ?? 0) + trigAccel));
+      lx -= dead(gp.axes[2] ?? 0) * 0.045;
+      ly -= dead(gp.axes[3] ?? 0) * 0.035;
+      if (gp.buttons[0]?.pressed) jump = true;
+      if (gp.buttons[1]?.pressed) handbrake = true;
+      if (gp.buttons[2]?.pressed) boost = true;
+      break;
+    }
+
+    const snap: InputSnapshot = {
+      moveX,
+      moveY,
+      lookX: lx,
+      lookY: ly,
+      zoomDelta: this.zoomDelta,
+      jump,
+      boost,
+      handbrake,
+      interactPressed: this.consumeEdge('e'),
+      ragdollPressed: this.consumeEdge('f'),
+      gustPressed: this.consumeEdge('g'),
+    };
+    this.lookX = 0;
+    this.lookY = 0;
+    this.zoomDelta = 0;
+    return snap;
+  }
+
+  dispose(): void {
+    for (const fn of this.cleanups) fn();
+    this.cleanups.length = 0;
+    this.keys.clear();
+    this.edge.clear();
+  }
+}

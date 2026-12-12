@@ -1,4 +1,9 @@
+// Core Runtime
 export { EngineLoop, type EngineLoopOptions } from './core/loop';
+export { GameWorld, type EntityId, type GameSystem } from './core/ecs';
+export { InputManager, type InputSnapshot } from './core/input';
+export { GameCameraRig, type CameraRigMode, type CameraTargetState } from './core/camera';
+export { AudioBus } from './core/audio';
 export {
   QUALITY_PROFILES,
   detectDevice,
@@ -8,6 +13,20 @@ export {
   type QualityProfile,
   type DeviceInfo,
 } from './core/quality';
+
+// World & Environment Systems
+export { WindField } from './world/wind';
+export { SkyAtmosphere, type SkyAtmosphereOptions } from './world/sky';
+export { TerrainSystem, type TerrainOptions } from './world/terrain';
+export { WaterSurface, type WaterOptions } from './world/water';
+export { FoliageSystem, type FoliageOptions } from './world/foliage';
+
+// Physics, Vehicles & Character Actors
+export { CharacterActor, type CharacterControlInput } from './physics/character';
+export { VehicleActor, type VehicleInput } from './physics/vehicle';
+
+// Rendering Pipeline & Shader Toolkits
+export { RenderPipeline, type PipelineOptions } from './render/pipeline';
 export { EnergyBloomPass, type EnergyBloomOptions } from './render/webgl/EnergyBloomPass';
 export { AGX_GLSL } from './render/webgl/agxGlsl';
 export {

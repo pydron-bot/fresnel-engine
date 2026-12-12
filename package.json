@@ -1,8 +1,8 @@
 {
   "name": "@render-lab/engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Reusable Three.js (WebGPU/TSL + WebGL 2) rendering and game-runtime foundation distilled from Render Lab.",
+  "description": "Reusable Three.js (WebGPU/TSL + WebGL 2) rendering and game-runtime engine distilled from Render Lab.",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -12,8 +12,11 @@
     }
   },
   "scripts": {
+    "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
+    "build:demo": "tsc --noEmit && vite build",
+    "preview": "vite preview --host",
     "test": "vitest run"
   },
   "peerDependencies": {
@@ -26,6 +29,7 @@
     "@types/node": "^24.19.2",
     "@types/three": "^0.186.0",
     "typescript": "^5.8.3",
+    "vite": "^6.2.0",
     "vitest": "^3.1.4"
   }
 }
