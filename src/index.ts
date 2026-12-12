@@ -23,7 +23,7 @@ export { SkyAtmosphere, type SkyAtmosphereOptions } from './world/sky';
 export { TerrainSystem, type TerrainOptions } from './world/terrain';
 export { WaterSurface, type WaterOptions } from './world/water';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
-export { CityBuilder, type CityBuilderOptions, type CityBlockInfo } from './world/city';
+export { CityBuilder, type CityBuilderOptions, type CityBlockInfo, type DistrictId, type DistrictInfo } from './world/city';
 
 // VFX & Weather
 export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
@@ -33,6 +33,7 @@ export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { RoadGraph, type RoadNode, type RoadEdge, type SignalState, type GridRoadOptions } from './ai/roadGraph';
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
 export { TrafficSystem, CrowdSystem, type TrafficAgent, type PedestrianAgent } from './ai/traffic';
+export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';

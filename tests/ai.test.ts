@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  AutopilotDriver,
+  CollisionWorld,
   RoadGraph,
   TrafficSystem,
   CrowdSystem,
+  VehicleActor,
   steerSeek,
   steerArrive,
   steerFlee,
@@ -68,5 +71,61 @@ describe('Fresnel Engine v0.6.0 — RoadGraph, Steering & Traffic/Crowd AI', () 
 
     traffic.dispose();
     crowd.dispose();
+  });
+
+  it('navigates around blocking walls & recovers from head-on pin via AutopilotDriver', () => {
+    const scene = new THREE.Scene();
+    const cw = new CollisionWorld(10);
+    // Solid barrier directly between car (0, -14) and goal (0, +16)
+    cw.addBoxCenter('blocker', 0, 0, 10, 4, 'wall');
+    const car = new VehicleActor(scene, () => 0, new THREE.Vector3(0, 0, -14), -5);
+    const pilot = new AutopilotDriver({ allowBoost: false });
+    const sunDir = new THREE.Vector3(0.4, 0.7, 0.5).normalize();
+    const sunCol = new THREE.Color(0xffffff);
+
+    let minDistToGoal = Infinity;
+    for (let i = 0; i < 420; i++) {
+      const ctrl = pilot.update({
+        dt: 1 / 60,
+        x: car.position.x,
+        z: car.position.z,
+        yaw: car.yaw,
+        speed: car.speed,
+        targetX: 0,
+        targetZ: 16,
+        collision: cw,
+      });
+      car.update(1 / 60, ctrl, sunDir, sunCol, 0, [], cw);
+      const d = Math.hypot(car.position.x - 0, car.position.z - 16);
+      if (d < minDistToGoal) minDistToGoal = d;
+    }
+    // Car must have curved around the 10m-wide barrier and reached near (0, 16)!
+    expect(minDistToGoal).toBeLessThan(6.5);
+
+    // Dead-end 3-sided U-trap: car starts nose-first at (0, 0) facing +Z wall at z=2.5,
+    // side walls at x=-3 and x=+3, open ONLY behind (-Z). Must trigger reverse recovery and escape!
+    const trap = new CollisionWorld(8);
+    trap.addBox('front', -4, 2.2, 4, 4, 'wall');
+    trap.addBox('left', 2.6, -5, 4.5, 4, 'wall');
+    trap.addBox('right', -4.5, -5, -2.6, 4, 'wall');
+    const trappedCar = new VehicleActor(scene, () => 0, new THREE.Vector3(0, 0, 0), -5);
+    const trapPilot = new AutopilotDriver({ allowBoost: false });
+    let sawRecover = false;
+    for (let i = 0; i < 180; i++) {
+      const ctrl = trapPilot.update({
+        dt: 1 / 60,
+        x: trappedCar.position.x,
+        z: trappedCar.position.z,
+        yaw: trappedCar.yaw,
+        speed: trappedCar.speed,
+        collision: trap,
+      });
+      if (trapPilot.recovering) sawRecover = true;
+      trappedCar.update(1 / 60, ctrl, sunDir, sunCol, 0, [], trap);
+    }
+    expect(sawRecover).toBe(true);
+    expect(trappedCar.position.z).toBeLessThan(-2.5);
+    trappedCar.dispose();
+    car.dispose();
   });
 });

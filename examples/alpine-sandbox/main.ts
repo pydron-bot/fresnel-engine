@@ -14,8 +14,10 @@
 import * as THREE from 'three';
 import {
   AudioBus,
+  AutopilotDriver,
   BoatActor,
   CharacterActor,
+  CollisionWorld,
   EngineLoop,
   FoliageSystem,
   GameCameraRig,
@@ -88,6 +90,17 @@ const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
 const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
 const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
+const GATE_COORDS: [number, number, number][] = [
+  [-14, 15.5, 0],     // Right over the stunt ramp lip!
+  [-24, 42, -0.5],
+  [-8, 66, -1.2],
+  [28, 76, -1.6],
+  [66, 62, -2.4],
+  [78, 24, Math.PI],
+  [52, -16, 2.3],
+  [12, -18, 1.4],
+];
+
 const foliage = new FoliageSystem(scene, wind, {
   heightAt: baseTerrainHeight,
   waterLevel: WATER_Y,
@@ -97,8 +110,18 @@ const foliage = new FoliageSystem(scene, wind, {
   exclude: (x, z) =>
     Math.hypot(x - RAMP_X, z - 6) < 16 ||
     Math.hypot(x - LAKE_CX, z - LAKE_CZ) < 34 ||
-    Math.hypot(x - 6.0, z - PIER_Z) < 10,
+    Math.hypot(x - 6.0, z - PIER_Z) < 10 ||
+    GATE_COORDS.some(([gx, gz]) => Math.hypot(x - gx, z - gz) < 9.5),
 });
+
+// Register trees + lake perimeter into CollisionWorld so AutopilotDriver cleanly weaves around them!
+const alpineCollision = new CollisionWorld(14);
+foliage.treeColliders.forEach(([tx, tz, tr], i) => alpineCollision.addCircle(`tree-${i}`, tx, tz, tr + 0.55, 'tree'));
+for (let i = 0; i < 20; i++) {
+  const a = (i / 20) * Math.PI * 2;
+  alpineCollision.addCircle(`lake-${i}`, LAKE_CX + Math.cos(a) * 24, LAKE_CZ + Math.sin(a) * 24, 4.5, 'water');
+}
+const autoPilot = new AutopilotDriver({ rayRange: 17, cruiseThrottle: 0.86, allowBoost: true });
 
 // ---- World Landmarks: Lakeside Pier, Wooden Stunt Ramp, Flickering Stone Campfire & 8 Rally Checkpoint Arches
 const woodMat = new THREE.MeshStandardMaterial({ color: 0x6f4a2e, roughness: 0.82, metalness: 0.04 });
@@ -182,17 +205,7 @@ const emberPoints = new THREE.Points(
 );
 scene.add(emberPoints);
 
-// 4. 8-Gate Timed Rally Checkpoint Course
-const GATE_COORDS: [number, number, number][] = [
-  [-14, 15.5, 0],     // Right over the stunt ramp lip!
-  [-24, 42, -0.5],
-  [-8, 66, -1.2],
-  [28, 76, -1.6],
-  [66, 62, -2.4],
-  [78, 24, Math.PI],
-  [52, -16, 2.3],
-  [12, -18, 1.4],
-];
+// 4. 8-Gate Timed Rally Checkpoint Course (uses GATE_COORDS declared above)
 const activeRingMat = new THREE.MeshStandardMaterial({ color: 0x7fd8ff, emissive: 0x38d8ff, emissiveIntensity: 5.0, roughness: 0.2 });
 const idleRingMat = new THREE.MeshStandardMaterial({ color: 0x45586b, emissive: 0x1e4060, emissiveIntensity: 0.7, roughness: 0.4 });
 const doneRingMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x26d884, emissiveIntensity: 2.2, roughness: 0.3 });
@@ -576,18 +589,25 @@ const loop = new EngineLoop({
       autoPhaseT += dt;
       const cycle = autoPhaseT % 34;
       if (cycle < 18) {
-        if (controlMode !== 'car') setControlMode('car');
+        if (controlMode !== 'car') {
+          setControlMode('car');
+          autoPilot.reset();
+        }
         const g = gates[nextGate];
-        const dx = g.x - car.position.x;
-        const dz = g.z - car.position.z;
-        const desiredYaw = Math.atan2(dx, dz);
-        let diff = desiredYaw - car.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        lastSnap.moveX = THREE.MathUtils.clamp(-diff * 1.8, -1, 1);
-        lastSnap.moveY = Math.abs(diff) > 1.1 ? 0.45 : 0.92;
-        lastSnap.boost = Math.abs(diff) < 0.22;
-        lastSnap.handbrake = false;
+        const ctrl = autoPilot.update({
+          dt,
+          x: car.position.x,
+          z: car.position.z,
+          yaw: car.yaw,
+          speed: car.speed,
+          targetX: g.x,
+          targetZ: g.z,
+          collision: alpineCollision,
+        });
+        lastSnap.moveX = ctrl.steer;
+        lastSnap.moveY = ctrl.throttle;
+        lastSnap.boost = ctrl.boost;
+        lastSnap.handbrake = ctrl.handbrake;
       } else if (cycle < 27) {
         if (controlMode !== 'boat') setControlMode('boat');
         const ang = (cycle - 18) * 0.42;

@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three';
 import {
+  AutopilotDriver,
   CollisionWorld,
   EngineLoop,
   EventBus,
@@ -189,8 +190,10 @@ syncPadBtn();
 
 let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto';
 let autoTimer = 0;
+const arenaPilot = new AutopilotDriver({ rayRange: 19, cruiseThrottle: 0.85, allowBoost: true });
 function setAutoDemo(on: boolean): void {
   autoDemo = on;
+  arenaPilot.reset();
   autoBtn.classList.toggle('auto-on', on);
   autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Lidar';
   if (on) {
@@ -242,30 +245,27 @@ const loop = new EngineLoop({
   onFixedUpdate(dt) {
     hitCooldown = Math.max(0, hitCooldown - dt);
 
-    // Self-driving 18-ray lidar steering! Picks the clearest open corridor in real time.
+    // Self-driving 11-ray Context-Steering + Reverse-Recovery AutopilotDriver!
     if (autoDemo) {
       autoTimer += dt;
-      if (autoTimer > 14) {
+      if (autoTimer > 16) {
         autoTimer = 0;
         scenes.switchTo(scenes.currentId === 'city-blocks' ? 'slalom-cones' : 'city-blocks');
+        arenaPilot.reset();
         syncBtns();
       }
-      let bestScore = -1;
-      let bestFrac = 0;
-      let frontDist = RAY_MAX;
-      for (let i = 0; i < RAY_COUNT; i++) {
-        const frac = i / (RAY_COUNT - 1) - 0.5;
-        const ang = car.yaw + frac * Math.PI * 1.1;
-        const h = collision.raycast(car.position.x, car.position.z, Math.sin(ang), Math.cos(ang), RAY_MAX);
-        const dist = h ? h.dist : RAY_MAX;
-        if (Math.abs(frac) < 0.08) frontDist = Math.min(frontDist, dist);
-        const score = dist * (1 - Math.abs(frac) * 0.45);
-        if (score > bestScore) { bestScore = score; bestFrac = frac; }
-      }
-      lastSnap.moveX = THREE.MathUtils.clamp(-bestFrac * 2.6, -1, 1);
-      lastSnap.moveY = frontDist < 4.5 ? -0.45 : frontDist < 9 ? 0.55 : 0.88;
-      lastSnap.boost = frontDist > 17 && Math.abs(bestFrac) < 0.12;
-      lastSnap.handbrake = false;
+      const ctrl = arenaPilot.update({
+        dt,
+        x: car.position.x,
+        z: car.position.z,
+        yaw: car.yaw,
+        speed: car.speed,
+        collision,
+      });
+      lastSnap.moveX = ctrl.steer;
+      lastSnap.moveY = ctrl.throttle;
+      lastSnap.boost = ctrl.boost;
+      lastSnap.handbrake = ctrl.handbrake;
     }
 
     const prevSpeed = Math.abs(car.speed);

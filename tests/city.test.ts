@@ -26,6 +26,13 @@ describe('Fresnel Engine v0.7.0 — Procedural CityBuilder', () => {
       expect(cw.resolveCircle(p.x, p.z, 2.0).hit).toBe(false);
     }
 
+    // District lookup covers downtown + 4 outer quadrants
+    expect(city.getDistrictAt(0, 0).id).toBe('downtown');
+    expect(city.getDistrictAt(90, 90).id).toBe('arts');
+    expect(city.getDistrictAt(-90, 90).id).toBe('oldtown');
+    expect(city.getDistrictAt(90, -90).id).toBe('industrial');
+    expect(city.getDistrictAt(-90, -90).id).toBe('residential');
+
     // Update wetness/night/signal cycle without throwing
     city.update(3.5, 0.8, 1.0);
     city.dispose();

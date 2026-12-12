@@ -16,7 +16,7 @@
         top: max(10px, env(safe-area-inset-top, 10px));
         left: max(10px, env(safe-area-inset-left, 10px));
         z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-        max-width: calc(100vw - 125px);
+        max-width: calc(100vw - 135px);
       }
       .pill {
         background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
@@ -28,12 +28,13 @@
       .pill.on { background: #1d6fe2; border-color: #79beff; }
       .pill.auto-on { background: #0f9d78; border-color: #5ef2c8; }
       #mini-fps { color: #38e8ff; font-variant-numeric: tabular-nums; cursor: default; }
+      #mini-heat { color: #ff5c7c; font-variant-numeric: tabular-nums; cursor: default; letter-spacing: 1px; }
       #hud {
         position: fixed;
         top: calc(max(10px, env(safe-area-inset-top, 10px)) + 38px);
         left: max(10px, env(safe-area-inset-left, 10px));
-        z-index: 18; max-width: min(440px, calc(100vw - 20px));
-        background: rgba(9, 13, 24, 0.84); backdrop-filter: blur(10px);
+        z-index: 18; max-width: min(450px, calc(100vw - 20px));
+        background: rgba(9, 13, 24, 0.86); backdrop-filter: blur(10px);
         border: 1px solid rgba(56, 232, 255, 0.24); border-radius: 12px; padding: 12px 14px;
         transition: opacity 0.18s, transform 0.18s;
       }
@@ -43,11 +44,12 @@
         align-items: center; margin-bottom: 4px; letter-spacing: 0.3px;
       }
       #hud .badge { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: rgba(255, 79, 216, 0.22); color: #ffb3ef; }
-      #stats { font-size: 11.5px; color: #cbd8ea; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
-      #scorebar { display: flex; gap: 14px; font-size: 12px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+      #stats { font-size: 11px; color: #cbd8ea; font-variant-numeric: tabular-nums; margin-bottom: 5px; }
+      #scorebar { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; font-weight: 700; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
       #cred { color: #3ef0a0; }
       #heat { color: #ff5c7c; }
       #best { color: #ffd166; font-weight: 500; }
+      #district-lbl { color: #7fd8ff; font-weight: 600; }
       #hint { font-size: 10.5px; color: #9eb0c8; line-height: 1.4; margin-bottom: 7px; }
       .row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 5px; }
       .row:last-child { margin-bottom: 0; }
@@ -61,34 +63,71 @@
         position: fixed;
         right: max(10px, env(safe-area-inset-right, 10px));
         top: max(10px, env(safe-area-inset-top, 10px));
-        z-index: 16; text-align: right;
-        background: rgba(9, 13, 24, 0.78); border: 1px solid rgba(255,255,255,0.14);
+        z-index: 16; text-align: right; min-width: 114px;
+        background: rgba(9, 13, 24, 0.80); border: 1px solid rgba(255,255,255,0.14);
         border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px);
       }
       #spd-val { font-size: 24px; font-weight: 800; color: #38e8ff; line-height: 1; font-variant-numeric: tabular-nums; }
-      #spd-unit { font-size: 10px; color: #9ab0cc; letter-spacing: 0.9px; text-transform: uppercase; }
-      #nitro-bar { width: 82px; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 5px; }
-      #nitro-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #38e8ff, #ff4fd8); }
+      #spd-unit { font-size: 9.5px; color: #9ab0cc; letter-spacing: 0.9px; text-transform: uppercase; margin-bottom: 5px; }
+      .meter { width: 100%; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 4px; }
+      .meter > div { height: 100%; transition: width 0.1s; }
+      #nitro-fill { background: linear-gradient(90deg, #38e8ff, #ff4fd8); width: 100%; }
+      #hp-fill { background: linear-gradient(90deg, #22c55e, #86efac); width: 100%; }
+      #armor-fill { background: linear-gradient(90deg, #3b82f6, #93c5fd); width: 50%; }
       #radar-wrap {
         position: fixed;
         right: max(12px, env(safe-area-inset-right, 12px));
         bottom: max(14px, env(safe-area-inset-bottom, 14px));
         z-index: 10;
       }
-      /* On compact/mobile viewports, dock radar below speedometer so bottom-right touch buttons stay unobstructed! */
       @media (max-width: 760px) {
         #radar-wrap {
           bottom: auto;
-          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 70px);
+          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 98px);
         }
       }
+      #district-banner {
+        position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 14;
+        background: linear-gradient(90deg, rgba(9,13,24,0), rgba(9,13,24,0.88) 18%, rgba(9,13,24,0.88) 82%, rgba(9,13,24,0));
+        padding: 6px 34px; font-size: 13px; font-weight: 800; letter-spacing: 2.2px; text-transform: uppercase;
+        color: #7fd8ff; opacity: 0; pointer-events: none; transition: opacity 0.35s;
+      }
+      #district-banner.show { opacity: 1; }
+      #bust-wrap {
+        position: fixed; top: 104px; left: 50%; transform: translateX(-50%); z-index: 15;
+        width: 210px; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.15s;
+      }
+      #bust-wrap.show { opacity: 1; }
+      #bust-lbl { font-size: 11px; font-weight: 800; letter-spacing: 1.2px; color: #ff5c7c; margin-bottom: 3px; }
+      #bust-bar { width: 100%; height: 7px; border-radius: 99px; background: rgba(0,0,0,0.65); border: 1px solid rgba(255,92,124,0.6); overflow: hidden; }
+      #bust-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ff9f43, #ff385c); }
       #toast {
         position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 15;
-        background: rgba(9, 13, 24, 0.90); border: 1px solid rgba(56,232,255,0.45);
+        background: rgba(9, 13, 24, 0.92); border: 1px solid rgba(56,232,255,0.45);
         padding: 8px 16px; border-radius: 999px; font-size: 12.5px; color: #dff8ff;
         opacity: 0; pointer-events: none; transition: opacity 0.22s; white-space: nowrap;
+        max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
       }
       #toast.show { opacity: 1; }
+      #end-screen {
+        position: fixed; inset: 0; z-index: 30;
+        background: rgba(5, 8, 16, 0.86); backdrop-filter: blur(10px);
+        display: none; flex-direction: column; align-items: center; justify-content: center;
+        padding: 20px; text-align: center;
+      }
+      #end-screen.show { display: flex; }
+      #end-title { font-size: 46px; font-weight: 900; letter-spacing: 4px; margin-bottom: 8px; }
+      #end-sub { font-size: 14px; color: #c8d6e8; margin-bottom: 20px; }
+      #perk-cards { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; max-width: 720px; }
+      .perk-card {
+        width: 205px; background: rgba(18, 27, 44, 0.92); border: 1px solid rgba(56,232,255,0.35);
+        border-radius: 12px; padding: 14px; cursor: pointer; text-align: left;
+        transition: transform 0.14s, border-color 0.14s;
+      }
+      .perk-card:hover { transform: translateY(-3px); border-color: #ff4fd8; }
+      .perk-grp { font-size: 10px; letter-spacing: 1px; color: #f6c478; margin-bottom: 4px; }
+      .perk-name { font-size: 15px; font-weight: 800; color: #eef4fc; margin-bottom: 4px; }
+      .perk-desc { font-size: 11.5px; color: #a7bad0; }
     </style>
   </head>
   <body>
@@ -97,17 +136,20 @@
       <button id="auto-btn" class="pill" type="button">▶ Auto Demo</button>
       <button id="pad-btn" class="pill" type="button">🕹️ Pad</button>
       <span id="mini-fps" class="pill">60 fps</span>
+      <span id="mini-heat" class="pill">☆☆☆☆☆</span>
     </div>
     <div id="hud">
-      <h1><span>CURBSIDE CITY · Fresnel Engine Port</span><span class="badge">v1.1.0</span></h1>
+      <h1><span>CURBSIDE CITY · Fresnel Engine Port</span><span class="badge">v1.2.0</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">
         <span id="cred">CRED: 0</span>
         <span id="heat">HEAT: ☆☆☆☆☆</span>
         <span id="best">BEST: 0</span>
+        <span id="district-lbl">Downtown Core</span>
       </div>
       <div id="hint">
-        <b>WASD / Stick</b> drive · walk · <b>Shift</b> nitro · <b>Space</b> drift/jump · <b>E</b> Car ↔ Foot · <b>F</b> ragdoll · <b>H</b> menu
+        <b>WASD / Stick</b> drive · walk · <b>Shift</b> nitro · <b>Space</b> drift/jump · <b>E</b> Car ↔ Foot · <b>F</b> ragdoll · <b>R</b> radio · <b>H</b> menu<br />
+        Drive into green <b>Pay 'n' Spray</b> bays to repair, repaint &amp; clear Heat! Hit ramps for Airtime CRED!
       </div>
       <div class="row" id="controls">
         <a class="btn" href="../index.html">← Hub</a>
@@ -115,11 +157,23 @@
     </div>
     <div id="speedo">
       <div id="spd-val">0</div>
-      <div id="spd-unit">km/h · NITRO</div>
-      <div id="nitro-bar"><div id="nitro-fill"></div></div>
+      <div id="spd-unit">km/h · NITRO / CAR / ARM</div>
+      <div class="meter"><div id="nitro-fill"></div></div>
+      <div class="meter"><div id="hp-fill"></div></div>
+      <div class="meter"><div id="armor-fill"></div></div>
+    </div>
+    <div id="district-banner">DOWNTOWN CORE</div>
+    <div id="bust-wrap">
+      <div id="bust-lbl">BUSTING…</div>
+      <div id="bust-bar"><div id="bust-fill"></div></div>
     </div>
     <div id="radar-wrap"></div>
     <div id="toast"></div>
+    <div id="end-screen">
+      <div id="end-title">WASTED</div>
+      <div id="end-sub">Pick a permanent CRED perk for your next run:</div>
+      <div id="perk-cards"></div>
+    </div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

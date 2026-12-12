@@ -23,12 +23,31 @@ export interface CityBuilderOptions {
   collisionWorld?: CollisionWorld;
 }
 
+export type DistrictId = 'downtown' | 'arts' | 'oldtown' | 'industrial' | 'residential';
+
+export interface DistrictInfo {
+  id: DistrictId;
+  name: string;
+  accentHex: number;
+  wallTint: number;
+  heightScale: number;
+}
+
+const DISTRICT_META: Record<DistrictId, DistrictInfo> = {
+  downtown:    { id: 'downtown',    name: 'Downtown Core',    accentHex: 0x38e8ff, wallTint: 0x9bb7d6, heightScale: 1.45 },
+  arts:        { id: 'arts',        name: 'Neon Arts Quarter', accentHex: 0xff4fd8, wallTint: 0xb094c8, heightScale: 1.15 },
+  oldtown:     { id: 'oldtown',     name: 'Old Town',          accentHex: 0xffaa38, wallTint: 0xc9967a, heightScale: 0.85 },
+  industrial:  { id: 'industrial',  name: 'Dockside Works',    accentHex: 0xf59e0b, wallTint: 0x8e969c, heightScale: 0.72 },
+  residential: { id: 'residential', name: 'Palm Heights',      accentHex: 0x3ef0a0, wallTint: 0xc8c0b4, heightScale: 0.65 },
+};
+
 export interface CityBlockInfo {
   cx: number;
   cz: number;
   width: number;
   depth: number;
   height: number;
+  district: DistrictId;
 }
 
 function makeRng(seed: number): () => number {
@@ -41,14 +60,25 @@ function makeRng(seed: number): () => number {
   };
 }
 
-function prepGeo(src: THREE.BufferGeometry): THREE.BufferGeometry {
+function prepGeo(src: THREE.BufferGeometry, tintHex?: number): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src.clone();
   if (!g.attributes.normal) g.computeVertexNormals();
   if (!g.attributes.uv) {
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
   }
   for (const k of Object.keys(g.attributes)) {
-    if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+    if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') g.deleteAttribute(k);
+  }
+  if (tintHex !== undefined) {
+    const c = new THREE.Color(tintHex);
+    const n = g.attributes.position.count;
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   }
   src.dispose();
   return g;
@@ -123,6 +153,9 @@ export class CityBuilder {
   private readonly signalHeads: { nodeId: number; dx: number; dz: number; idx: number }[] = [];
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
+  private readonly searchlights: THREE.Mesh[] = [];
+  private readonly searchMat: THREE.MeshBasicMaterial;
+  private readonly halfSpan: number;
 
   constructor(
     scene: THREE.Scene,
@@ -134,6 +167,15 @@ export class CityBuilder {
     const rng = makeRng(opts.seed ?? 42);
     const spanX = (cols - 1) * spacing + roadW + 34;
     const spanZ = (rows - 1) * spacing + roadW + 34;
+    this.halfSpan = Math.max(spanX, spanZ) * 0.5;
+    this.searchMat = new THREE.MeshBasicMaterial({
+      color: 0x7fd8ff,
+      transparent: true,
+      opacity: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
 
     // 1. Wet-Asphalt Ground Plane with live Fresnel Engine `feRainRippleSlope` puddle reflections
     const roadMat = new THREE.MeshStandardMaterial({
@@ -268,14 +310,12 @@ export class CityBuilder {
         ];
         for (let k = 0; k < 4; k++) {
           const [cx, cz] = corners[k];
-          const centerDist = Math.hypot(cx, cz);
-          const downtownBias = Math.max(0.35, 1.35 - centerDist / (spacing * cols * 0.55));
-          const h = (7.5 + rng() * 24.0) * downtownBias;
+          const distInfo = this.getDistrictAt(cx, cz);
+          const h = (8.5 + rng() * 21.0) * distInfo.heightScale;
           const bw = sub * (0.82 + rng() * 0.16);
           const bd = sub * (0.82 + rng() * 0.16);
 
           const bg = new THREE.BoxGeometry(bw, h, bd);
-          // Scale UVs proportionally to world dimensions so windows are uniform
           const uv = bg.attributes.uv as THREE.BufferAttribute;
           const nrm = bg.attributes.normal as THREE.BufferAttribute;
           for (let v = 0; v < uv.count; v++) {
@@ -287,19 +327,22 @@ export class CityBuilder {
             }
           }
           bg.translate(cx, 0.22 + h * 0.5, cz);
-          bldgGeos.push(prepGeo(bg));
+          bldgGeos.push(prepGeo(bg, distInfo.wallTint));
 
-          const info: CityBlockInfo = { cx, cz, width: bw, depth: bd, height: h };
+          const info: CityBlockInfo = { cx, cz, width: bw, depth: bd, height: h, district: distInfo.id };
           this.buildings.push(info);
           opts.collisionWorld?.addBoxCenter(`bldg-${r}-${c}-${k}`, cx, cz, bw, bd, 'building', h);
 
-          if ((opts.neonAccent ?? true) && h > 11.5) {
+          if ((opts.neonAccent ?? true) && (h > 12.0 || distInfo.id === 'arts')) {
             const m = new THREE.Matrix4().compose(
               new THREE.Vector3(cx, 0.22 + h + 0.24, cz),
               new THREE.Quaternion(),
-              new THREE.Vector3(bw + 0.25, 0.38, bd + 0.25),
+              new THREE.Vector3(bw + 0.25, 0.42, bd + 0.25),
             );
-            neonMatrices.push({ mat: m, color: NEON_COLORS[(r * 7 + c * 3 + k) % NEON_COLORS.length] });
+            const neonHex = distInfo.id === 'arts' || distInfo.id === 'downtown'
+              ? distInfo.accentHex
+              : NEON_COLORS[(r * 7 + c * 3 + k) % NEON_COLORS.length];
+            neonMatrices.push({ mat: m, color: neonHex });
           }
         }
       }
@@ -319,7 +362,8 @@ export class CityBuilder {
     this.windowTex = winTex.albedo;
     this.windowEmissiveTex = winTex.emissive;
     this.bldgMat = new THREE.MeshStandardMaterial({
-      color: 0xa2b2c8,
+      color: 0xffffff,
+      vertexColors: true,
       map: this.windowTex,
       emissive: 0xffffff,
       emissiveMap: this.windowEmissiveTex,
@@ -400,6 +444,17 @@ export class CityBuilder {
       this.group.add(sm);
     }
 
+    // 7. Sweeping Downtown Night Searchlights rising from the tallest core towers
+    const tallest = [...this.buildings].sort((a, b) => b.height - a.height).slice(0, 3);
+    const beamGeo = new THREE.ConeGeometry(8.5, 95, 14, 1, true);
+    beamGeo.translate(0, 47.5, 0);
+    for (const tb of tallest) {
+      const beam = new THREE.Mesh(beamGeo, this.searchMat);
+      beam.position.set(tb.cx, tb.height + 0.5, tb.cz);
+      this.searchlights.push(beam);
+      this.group.add(beam);
+    }
+
     // Collect clean road delivery/checkpoint spawn points along intersections
     for (const n of graph.nodes) {
       this.spawnPoints.push(new THREE.Vector3(n.x, 0, n.z));
@@ -409,6 +464,16 @@ export class CityBuilder {
     this.update(0, 0.35, 0.5);
   }
 
+  /** Classify any world `(x, z)` position into one of the 5 Curbside-style urban districts. */
+  getDistrictAt(x: number, z: number): DistrictInfo {
+    const r = Math.hypot(x, z);
+    if (r < this.halfSpan * 0.36) return DISTRICT_META.downtown;
+    if (x >= 0 && z >= 0) return DISTRICT_META.arts;
+    if (x < 0 && z >= 0) return DISTRICT_META.oldtown;
+    if (x >= 0 && z < 0) return DISTRICT_META.industrial;
+    return DISTRICT_META.residential;
+  }
+
   update(simTime: number, wetness: number, night: number): void {
     this.uTime.value = simTime;
     this.uWetness.value = wetness;
@@ -416,6 +481,12 @@ export class CityBuilder {
     this.bldgMat.emissiveIntensity = 0.18 + night * 1.15;
     this.lampBulbMat.emissiveIntensity = 0.9 + night * 5.2;
     this.neonMat.emissiveIntensity = 1.4 + night * 3.2;
+    this.searchMat.opacity = 0.14 * night;
+    for (let i = 0; i < this.searchlights.length; i++) {
+      const b = this.searchlights[i];
+      b.visible = night > 0.15;
+      b.rotation.set(Math.sin(simTime * (0.42 + i * 0.11) + i * 2) * 0.48, simTime * 0.3 + i, Math.cos(simTime * (0.37 + i * 0.09) + i) * 0.42);
+    }
 
     if (this.signalMesh) {
       for (let i = 0; i < this.signalHeads.length; i++) {
