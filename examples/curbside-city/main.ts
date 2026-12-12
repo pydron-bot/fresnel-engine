@@ -16,6 +16,38 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
+  ALL_PERKS,
+  EXPORT_LIST_BONUS,
+  ScoreKeeper,
+  STAMPS,
+  colourNameFromHex,
+  credForLife,
+  generateExportList,
+  type PerkId as ParityPerkId,
+  type ShopItem,
+  type VehicleArchetype,
+} from './economy';
+import { VEHICLE_ARCHETYPE_SPECS } from './vehicles';
+import { CurbsideAudioController } from './radioAudio';
+import { WantedDirector } from './police';
+import {
+  ChaosRunEngine,
+  FrenzyEngine,
+  MissionEngine,
+  SideJobsEngine,
+  type MapContent,
+  type MapFrenzyDef,
+  type MapJobDef,
+} from './missions';
+import {
+  CURBSIDE_MAPS,
+  LivingCityDirector,
+  TALK_OPTIONS,
+  TownsfolkDirector,
+  type CurbsideMapId,
+} from './livingCity';
+import { ParityModalController, type CurbsideSettings } from './parityUi';
+import {
   AssetLibrary,
   AudioBus,
   AutopilotDriver,
@@ -93,10 +125,21 @@ const RADIO_STATIONS = [
 
 const SPACING = 64;
 const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
-const mapParam = new URLSearchParams(window.location.search).get('map') ?? 'city';
-const safeMapId = /^[a-z0-9_-]+$/i.test(mapParam) ? mapParam : 'city';
-const mapResp = await fetch(`${curbsideAssetBase}maps/${safeMapId}.json?v=3.8.0`);
-const cityData = (await mapResp.json()) as CityMapFile;
+const urlParams = new URLSearchParams(window.location.search);
+const mapParam = (urlParams.get('map') ?? 'city').toLowerCase();
+const currentMapId: CurbsideMapId = (mapParam in CURBSIDE_MAPS ? mapParam : 'city') as CurbsideMapId;
+const currentMapMeta = CURBSIDE_MAPS[currentMapId];
+let cityData: CityMapFile;
+const customJson = mapParam === 'custom' ? sessionStorage.getItem('fresnel-curbside-custom-map') : null;
+if (customJson) {
+  cityData = JSON.parse(customJson) as CityMapFile;
+} else {
+  const mapResp = await fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=3.9.0`);
+  cityData = (await mapResp.json()) as CityMapFile;
+}
+const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
+const mapTitleLbl = document.getElementById('map-title-lbl');
+if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${currentMapMeta.name}`;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
@@ -105,18 +148,67 @@ const pipeline = new RenderPipeline(scene, camera, { exposure: 1.08, bloomStreng
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
+const radioAudio = new CurbsideAudioController();
 const bus = new EventBus<CityEvents>();
-const save = new SaveStore('fresnel-curbside-v3', 3, {
+const save = new SaveStore('fresnel-curbside-v4', 4, {
+  cash: 500,
+  totalCred: 0,
   bestCred: 0,
   deliveries: 0,
   foundPackages: [] as number[],
-  perks: { tough: 0, bodywork: 0, nitro: 0, hustler: 0, slippery: 0 } as Record<PerkId, number>,
+  passedJobs: [] as string[],
+  passedFrenzies: [] as string[],
+  racesWon: 0,
+  exportsDone: [] as string[],
+  exportSeed: 1,
+  taxiCompleted: 0,
+  chaosMedal: false,
+  ownedUpgrades: [] as string[],
+  stamps: [] as string[],
+  settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'chase' } as CurbsideSettings,
+  perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 21.8, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024, shadowHalfSpan: 72 });
+const sky = new SkyAtmosphere(scene, pipeline.renderer, {
+  hour: currentMapMeta.defaultHour,
+  shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
+  shadowHalfSpan: 72,
+});
 const collision = new CollisionWorld(24);
 const city = new MapCityBuilder(scene, cityData, collision);
 const graph = city.graph;
+
+// Full Curbside Parity Directors (Economy, Wanted/Police, Missions, Frenzies, Chaos Run, Side Jobs, Living City, Townsfolk)
+let cash = save.data.cash ?? 500;
+let currentCarArch: VehicleArchetype = 'sports';
+let currentCarHex = 0xc8342b;
+let paused = false;
+let observeMode = false;
+let lifeSeconds = 0;
+let lifeCash = 0;
+let currentDialogue: { speaker: string; text: string; timer: number } | null = null;
+const scoreKeeper = new ScoreKeeper();
+const wantedDirector = new WantedDirector();
+const missionEngine = new MissionEngine(mapContent, save.data.passedJobs ?? [], { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 });
+const frenzyEngine = new FrenzyEngine(save.data.passedFrenzies ?? []);
+const chaosRun = new ChaosRunEngine();
+const sideJobs = new SideJobsEngine();
+const livingCity = new LivingCityDirector(scene);
+livingCity.setupMapBiome(currentMapMeta);
+const townsfolk = new TownsfolkDirector(cityData.seed || 1337, 180);
+let exportList = generateExportList(save.data.exportSeed ?? 1);
+const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
+const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
+const stampsSet = new Set<string>(save.data.stamps ?? []);
+const settings: CurbsideSettings = {
+  musicVol: save.data.settings?.musicVol ?? 0.42,
+  sfxVol: save.data.settings?.sfxVol ?? 0.65,
+  dayCycle: save.data.settings?.dayCycle ?? true,
+  crtFilter: save.data.settings?.crtFilter ?? false,
+  cameraStyle: save.data.settings?.cameraStyle ?? 'chase',
+};
+if (settings.crtFilter) document.body.classList.add('crt-on');
+radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
 
 // ---- 4 City Stunt Ramps placed cleanly on the 64 m avenues!
 interface StuntRamp { x: number; z: number; dirZ: 1 | -1; length: number; width: number; height: number; }
@@ -298,7 +390,8 @@ const debris = new DebrisSystem(scene, { maxChunks: 140, heightAt: citySurfaceHe
 const flashes = new DynamicFlashLights();
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 560, 280);
-weather.setMode('rain', true);
+const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : currentMapId === 'city' ? 'rain' : 'clear';
+weather.setMode(defaultWeather, true);
 
 // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
 const packageDefs = cityData.content?.packages ?? [];
@@ -555,15 +648,21 @@ const PLAYER_ARCHETYPES = [
 let playerCarIdx = 0;
 let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
 
-function applyPlayerCarModel(idx: number): void {
-  playerCarIdx = ((idx % PLAYER_ARCHETYPES.length) + PLAYER_ARCHETYPES.length) % PLAYER_ARCHETYPES.length;
-  const spec = PLAYER_ARCHETYPES[playerCarIdx];
-  if (spec.id === 'meta' || !vehLib) {
+function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number): void {
+  const sp = VEHICLE_ARCHETYPE_SPECS[arch];
+  currentCarArch = arch;
+  currentCarHex = paintHex ?? sp.defaultHex;
+  car.maxSpeed = sp.maxSpeed * 0.72;
+  car.boostMaxSpeed = sp.maxSpeed * 1.02;
+  car.accel = sp.accel;
+  car.turnRate = sp.turnRate + 0.4;
+  carHealth = Math.min(sp.maxHp, Math.max(carHealth, 100));
+  if (!vehLib) {
     car.attachCustomModel(null);
-    car.setPaintColor(spec.color, 0.88);
+    car.setPaintColor(currentCarHex, 0.86);
     return;
   }
-  const inst = vehLib.createInstance(spec.id, spec.color);
+  const inst = vehLib.createInstance(arch, currentCarHex);
   if (inst) {
     car.attachCustomModel(inst.root, {
       frontWheels: inst.frontWheels,
@@ -572,6 +671,19 @@ function applyPlayerCarModel(idx: number): void {
       tailMats: inst.tailMats,
     });
   }
+}
+
+function applyPlayerCarModel(idx: number): void {
+  playerCarIdx = ((idx % PLAYER_ARCHETYPES.length) + PLAYER_ARCHETYPES.length) % PLAYER_ARCHETYPES.length;
+  const spec = PLAYER_ARCHETYPES[playerCarIdx];
+  if (spec.id === 'meta' || !vehLib) {
+    currentCarArch = 'sports';
+    currentCarHex = spec.color;
+    car.attachCustomModel(null);
+    car.setPaintColor(spec.color, 0.88);
+    return;
+  }
+  applyArchetypeVehicle(spec.id as VehicleArchetype, spec.color);
 }
 
 const VARIANT_PARTS = new Set([
@@ -1231,9 +1343,47 @@ function setAutoDemo(on: boolean): void {
 }
 autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
 
+const cashEl = document.getElementById('cash');
+const wantedGlowEl = document.getElementById('wanted-glow');
+const scannerBarEl = document.getElementById('scanner-bar');
+const actCardEl = document.getElementById('activity-card');
+const actKindEl = document.getElementById('act-kind');
+const actTitleEl = document.getElementById('act-title');
+const actStepEl = document.getElementById('act-step');
+const comboChipEl = document.getElementById('combo-chip');
+const dialogueBarEl = document.getElementById('dialogue-bar');
+
+function earnCash(amount: number, reason?: string): void {
+  cash = Math.max(0, Math.round(cash + amount));
+  if (amount > 0) lifeCash += amount;
+  save.save({ cash });
+  syncScoreHud();
+  if (reason && amount > 0) showToast(`+$${amount} · ${reason}`);
+}
+
+function awardStamp(id: string): void {
+  if (stampsSet.has(id)) return;
+  const def = STAMPS.find((s) => s.id === id);
+  if (!def) return;
+  stampsSet.add(id);
+  save.save({ stamps: [...stampsSet] });
+  radioAudio.playSting('stamp');
+  earnCash(def.bonusCash);
+  showToast(`🏆 STAMP: ${def.title} (+$${def.bonusCash})!`);
+}
+
+function showDialogue(speaker: string, text: string, dur = 4.6): void {
+  currentDialogue = { speaker, text, timer: dur };
+  if (dialogueBarEl) {
+    dialogueBarEl.innerHTML = `<b>${speaker}:</b>${text}`;
+    dialogueBarEl.style.display = 'block';
+  }
+}
+
 function syncScoreHud(): void {
+  if (cashEl) cashEl.textContent = `CASH: $${cash.toLocaleString()}`;
   credEl.textContent = `CRED: ${cred}`;
-  const stars = Math.min(5, Math.floor(heat));
+  const stars = Math.min(5, Math.max(wantedDirector.stars, Math.floor(heat)));
   const starStr = `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`;
   heatEl.textContent = `HEAT: ${starStr}`;
   miniHeatEl.textContent = starStr;
@@ -1243,77 +1393,128 @@ function syncScoreHud(): void {
 syncScoreHud();
 
 bus.on('delivery', ({ earned, totalCred, streak }) => {
+  earnCash(Math.round(earned * 0.5));
+  scoreKeeper.add('DELIVERY', 400);
   if (totalCred > save.data.bestCred) save.save({ bestCred: totalCred, deliveries: save.data.deliveries + 1 });
   syncScoreHud();
-  showToast(`+${earned} CRED · Drop #${streak} complete! Follow cyan GPS route.`);
+  showToast(`+$${Math.round(earned * 0.5)} · +${earned} CRED · Drop #${streak} complete!`);
 });
 bus.on('stunt', ({ airDist, bonus }) => {
   cred += bonus;
+  scoreKeeper.add('STUNT JUMP', Math.round(airDist * 22));
+  chaosRun.addPoints(Math.round(airDist * 22));
+  if (airDist >= 45) awardStamp('airmail');
   if (cred > save.data.bestCred) save.save({ bestCred: cred });
   syncScoreHud();
   showToast(`✈️ STUNT JUMP (${airDist.toFixed(0)} m)! +${bonus} CRED`);
 });
 bus.on('spray', ({ paintName }) => {
+  wantedDirector.clearHeat();
+  wantedDirector.hideRoadblock();
   syncScoreHud();
   showToast(`🎨 PAY 'N' SPRAY: ${paintName} · Repaired 100% · Heat Cleared!`);
 });
 bus.on('heatChanged', () => syncScoreHud());
 
-function addHeat(amount: number): void {
+function addHeat(amount: number, againstPolice = false, reason = 'Disturbance'): void {
   const prev = Math.floor(heat);
-  heat = Math.min(5, heat + amount);
+  const pos = onFoot ? player.position : car.position;
+  let nearestCop = 999;
+  for (const pol of policeUnits) {
+    const d = Math.hypot(pos.x - pol.pos.x, pos.z - pol.pos.z);
+    if (d < nearestCop) nearestCop = d;
+  }
+  const res = wantedDirector.reportCrime({
+    x: pos.x,
+    z: pos.z,
+    deltaStars: amount,
+    againstPolice: againstPolice || amount >= 1.1,
+    nearestCopDist: nearestCop,
+    reason,
+    district: city.areaMap.lookup(pos.x, pos.z).name || currentMapMeta.name,
+    carLabel: `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`,
+  });
+  heat = Math.max(wantedDirector.stars, Math.min(5, heat + amount));
+  if (wantedDirector.stars > Math.floor(heat)) heat = wantedDirector.stars;
   evadeTimer = 11.0;
+  if (res.scannerLine && scannerBarEl) {
+    scannerBarEl.textContent = res.scannerLine;
+    scannerBarEl.style.display = 'block';
+    radioAudio.playScannerPip();
+  }
   if (Math.floor(heat) !== prev) {
     bus.emit('heatChanged', { heat });
     const lvl = Math.floor(heat);
-    if (lvl === 3) showToast('🚁 Heat 3★ — Police Searchlight Helicopter deployed!');
-    else if (lvl > prev) showToast(`🚨 Heat Level ${lvl}★ — Police Cruisers pursuing!`);
+    if (lvl >= 5) awardStamp('public-enemy');
+    if (lvl === 3) showToast('🚁 Heat 3★ — Roadblocks & Helicopter deployed!');
+    else if (lvl > prev) showToast(`🚨 Heat Level ${lvl}★ — Police escalating!`);
   }
 }
 
 function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
   if (ended) return;
   ended = true;
-  if (cred > save.data.bestCred) save.save({ bestCred: cred });
+  scoreKeeper.dropChain();
+  radioAudio.playSting('wasted');
+  const lifeCred = credForLife({ points: scoreKeeper.score, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
+  const nextTotalCred = (save.data.totalCred ?? 0) + lifeCred;
+  const hustlerRank = save.data.perks?.hustler ?? 0;
+  const fineMult = Math.max(0.2, 1 - hustlerRank * 0.2);
+  const fine = kind === 'BUSTED' ? Math.min(1500, Math.round(cash * 0.25 * fineMult)) : Math.round(200 * fineMult);
+  cash = Math.max(0, cash - fine);
+  save.save({
+    cash,
+    totalCred: nextTotalCred,
+    bestCred: Math.max(save.data.bestCred, cred),
+  });
   endTitle.textContent = kind;
   endTitle.style.color = kind === 'WASTED' ? '#ff4757' : '#38bdf8';
-  endSub.textContent = `Run CRED: ${cred} · Best: ${save.data.bestCred} · Choose a permanent perk for next life:`;
+  endSub.textContent = `+${lifeCred} CRED · ${kind === 'BUSTED' ? 'Fine' : 'Hospital bill'}: -$${fine} · Choose a permanent perk for next life:`;
   perkCardsEl.innerHTML = '';
-  const picks = [...PERKS].sort(() => Math.random() - 0.5).slice(0, 3);
+  const picks = [...ALL_PERKS].sort(() => Math.random() - 0.5).slice(0, 3);
   for (const p of picks) {
     const rank = save.data.perks?.[p.id] ?? 0;
     const card = document.createElement('div');
     card.className = 'perk-card';
-    card.innerHTML = `<div class="perk-grp">${p.group} · RANK ${rank + 1}</div><div class="perk-name">${p.name}</div><div class="perk-desc">${p.desc}</div>`;
+    card.innerHTML = `<div class="perk-grp">${p.group} · RANK ${rank + 1}/4</div><div class="perk-name">${p.name}</div><div class="perk-desc">${p.says(Math.min(4, rank + 1))}</div>`;
     card.onclick = () => {
       const nextPerks = { ...save.data.perks, [p.id]: Math.min(4, rank + 1) };
       save.save({ perks: nextPerks });
-      respawnRun();
+      respawnRun(kind);
     };
     perkCardsEl.appendChild(card);
   }
   endScreen.classList.add('show');
 }
 
-function respawnRun(): void {
+function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   ended = false;
   endScreen.classList.remove('show');
   cred = Math.round(cred * 0.75);
   heat = 0;
+  wantedDirector.clearHeat();
+  wantedDirector.hideRoadblock();
   bustProgress = 0;
-  carHealth = 100;
-  armor = 50 + (save.data.perks?.tough ?? 0) * 25;
+  lifeSeconds = 0;
+  lifeCash = 0;
+  const extraHp = (ownedUpgrades.has('armour') ? 50 : 0) + (save.data.perks?.tough ?? 0) * 15;
+  carHealth = 100 + extraHp;
+  armor = 25 + (save.data.perks?.vest ?? 0) * 25;
   nitro = 1.0;
-  car.position.set(startNode.x - 2.6, 0, startNode.z - 12);
+  // Respawn on Hospital steps (WASTED) or Police HQ steps (BUSTED)!
+  const spawnPlace = kind === 'BUSTED' ? cityData.places.police : cityData.places.hospital;
+  const rx = spawnPlace ? spawnPlace.x + 8 : startNode.x - 2.6;
+  const rz = spawnPlace ? spawnPlace.z + 8 : startNode.z - 12;
+  car.position.set(rx, 0, rz);
   car.yaw = 0;
   car.speed = 0;
   car.velY = 0;
   if (onFoot) toggleOnFoot();
-  policeUnits[0].pos.set(startNode.x - SPACING, 0, startNode.z + SPACING);
-  policeUnits[1].pos.set(startNode.x + SPACING, 0, startNode.z - SPACING);
+  policeUnits[0].pos.set(rx - SPACING, 0, rz + SPACING);
+  policeUnits[1].pos.set(rx + SPACING, 0, rz - SPACING);
   cityPilot.reset();
   syncScoreHud();
-  showToast('Back on the streets — perk active!');
+  showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
 }
 
 function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
@@ -1422,9 +1623,9 @@ const timeBtn = mkBtn('Night Neon', () => {
   timeBtn.textContent = TIMES[timeIdx].label;
 });
 
-const WEATHERS: WeatherMode[] = ['rain', 'storm', 'clear'];
-let wIdx = 0;
-const weatherBtn = mkBtn('Rain', () => {
+const WEATHERS: WeatherMode[] = ['rain', 'storm', 'clear', 'snow'];
+let wIdx = Math.max(0, WEATHERS.indexOf(defaultWeather));
+const weatherBtn = mkBtn(defaultWeather[0].toUpperCase() + defaultWeather.slice(1), () => {
   wIdx = (wIdx + 1) % WEATHERS.length;
   weather.setMode(WEATHERS[wIdx]);
   weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
@@ -1449,18 +1650,168 @@ mkBtn('🧰 Refill Arsenal', () => {
   showToast('🧰 Full Curbside Arsenal refilled (all 12 weapons)!');
 });
 mkBtn('🏁 Street Race', () => startRace(activeRaceIdx + 1));
+mkBtn('🎬 Story & Modes', () => parityModal.open('modes'));
+mkBtn('🛒 Shop', () => parityModal.open('shop'));
+mkBtn('🗺 Worlds (4)', () => parityModal.open('maps'));
+
 function cycleRadio(): void {
-  radioIdx = (radioIdx + 1) % RADIO_STATIONS.length;
-  const st = RADIO_STATIONS[radioIdx];
-  radioBtn.textContent = `📻 ${st.name.split(' ')[0]}`;
-  if (st.tracks[0]) showToast(`♫ ${st.name} — ${st.tracks[Math.floor(simTime) % st.tracks.length]}`);
+  const np = radioAudio.cycleStation();
+  radioBtn.textContent = `📻 ${radioAudio.getStationLabel().split(' ')[0]}`;
+  if (np) showToast(`♫ ${np.station} — "${np.title}" · ${np.artist}`);
+  else showToast('📻 RADIO OFF');
 }
 
 const audioBtn = mkBtn('🔇 Audio', () => {
   const on = audio.toggle();
+  radioAudio.setMuted(!on);
   audioBtn.textContent = on ? '🔊 Audio' : '🔇 Audio';
   audioBtn.classList.toggle('on', on);
+  if (on) {
+    const np = radioAudio.getNowPlaying();
+    if (np) showToast(`♫ ${np.station} — "${np.title}" · ${np.artist}`);
+  }
 });
+
+// Mount Full Curbside Pause / Modes / Worlds / Shop / Exports / Garage / Progress / Settings / Talk-To Modal
+const parityModal = new ParityModalController({
+  currentMapId,
+  getCash: () => cash,
+  getTotalCred: () => save.data.totalCred ?? 0,
+  getPerks: () => save.data.perks,
+  getOwnedUpgrades: () => ownedUpgrades,
+  getPassedJobs: () => missionEngine.passedIds,
+  getPassedFrenzies: () => frenzyEngine.passedIds,
+  getFoundPackages: () => foundPkgSet.size,
+  getTotalPackages: () => packageDefs.length,
+  getRacesWon: () => save.data.racesWon ?? 0,
+  getTotalRaces: () => Math.max(1, mapContent.races?.length ?? 6),
+  getExportsDone: () => exportsDoneSet,
+  getExportList: () => exportList,
+  getTaxiCompleted: () => sideJobs.taxiCompleted + (save.data.taxiCompleted ?? 0),
+  getChaosMedal: () => !!(save.data.chaosMedal),
+  getStampsEarned: () => stampsSet,
+  getAllJobs: () => missionEngine.allJobs,
+  getAllFrenzies: () => mapContent.frenzies ?? [],
+  getSettings: () => settings,
+  getObserveMode: () => observeMode,
+  onPauseChange: (p) => { paused = p; },
+  onStartJob: (job: MapJobDef) => {
+    const snap = missionEngine.startJob(job);
+    if (snap.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+    if (snap.dialogue.length > 0) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 6.0);
+    radioAudio.playSting('go');
+    showToast(`📞 JOB STARTED: ${job.title} — ${snap.stepText}`);
+  },
+  onStartFrenzy: (fz: MapFrenzyDef) => {
+    frenzyEngine.start(fz);
+    if (fz.gift) weapons.refillAll();
+    radioAudio.playSting('go');
+    showToast(`💎 FRENZY: ${fz.goal.toUpperCase()} ×${fz.target} in ${fz.seconds}s!`);
+  },
+  onStartChaosRun: () => {
+    chaosRun.start();
+    weapons.refillAll();
+    radioAudio.playSting('go');
+    showToast('🔥 CHAOS RUN (2:00) — Score 15k Bronze / 40k Silver / 80k Gold!');
+  },
+  onStartTaxi: () => {
+    applyArchetypeVehicle('taxi');
+    if (onFoot) toggleOnFoot();
+    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    const dist = Math.hypot(n.x - car.position.x, n.z - car.position.z);
+    sideJobs.startTaxiFare(n.x, n.z, dist);
+    objectivePos.set(n.x, 0, n.z);
+    showToast('🚕 TAXI ON DUTY — Follow cyan GPS to drop off your fare!');
+  },
+  onStartService: (role) => {
+    const archMap = { fire: 'firetruck', tow: 'tow_truck', icecream: 'ice_cream_van', garbage: 'garbage_truck' } as const;
+    applyArchetypeVehicle(archMap[role]);
+    if (onFoot) toggleOnFoot();
+    sideJobs.serviceRole = role;
+    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    sideJobs.serviceTarget = { x: n.x, z: n.z };
+    objectivePos.set(n.x, 0, n.z);
+    if (role === 'icecream') radioAudio.playIceCreamChime();
+    awardStamp('van-nicked');
+    showToast(`🚨 BORROWED BLUES (${role.toUpperCase()}) — Head to the marked callout!`);
+  },
+  onToggleObserve: () => {
+    observeMode = !observeMode;
+    showToast(observeMode ? '👁 OBSERVE FREE CAM — Fly with WASD + Mouse drag!' : 'Exited Observe Mode');
+  },
+  onSwitchMap: (targetId) => {
+    save.save({ cash });
+    const u = new URL(window.location.href);
+    u.searchParams.set('map', targetId);
+    window.location.href = u.toString();
+  },
+  onImportCustomMap: (jsonText) => {
+    try {
+      JSON.parse(jsonText);
+      sessionStorage.setItem('fresnel-curbside-custom-map', jsonText);
+      const u = new URL(window.location.href);
+      u.searchParams.set('map', 'custom');
+      window.location.href = u.toString();
+    } catch {
+      showToast('Invalid custom map JSON file!');
+    }
+  },
+  onBuyItem: (item: ShopItem) => {
+    if (cash < item.price) return 'Not enough cash!';
+    cash -= item.price;
+    if (item.kind === 'upgrade') {
+      ownedUpgrades.add(item.id);
+      save.save({ cash, ownedUpgrades: [...ownedUpgrades] });
+    } else if (item.kind === 'armour') {
+      armor = 100;
+      save.save({ cash });
+    } else if (item.kind === 'ammo') {
+      weapons.refillAll();
+      save.save({ cash });
+    }
+    syncScoreHud();
+    radioAudio.playSting('pass');
+    showToast(`🛒 Purchased ${item.name}!`);
+    return 'Purchased!';
+  },
+  onSelectVehicle: (arch) => {
+    applyArchetypeVehicle(arch);
+    if (onFoot) toggleOnFoot();
+    carModelBtn.textContent = `🚗 ${VEHICLE_ARCHETYPE_SPECS[arch].label}`;
+    showToast(`🚗 Now driving ${VEHICLE_ARCHETYPE_SPECS[arch].label}!`);
+  },
+  onUpdateSettings: (patch) => {
+    Object.assign(settings, patch);
+    save.save({ settings });
+    radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+    document.body.classList.toggle('crt-on', settings.crtFilter);
+  },
+  onTalkChoice: (cit, idx) => {
+    const opt = TALK_OPTIONS[idx];
+    if (!opt) return '';
+    cit.attitude = Math.max(-100, Math.min(100, cit.attitude + opt.attitudeDelta));
+    if (opt.cashDelta && cash + opt.cashDelta >= 0) earnCash(opt.cashDelta);
+    if (opt.heatDelta) addHeat(opt.heatDelta, false, 'Heckling');
+    const line = opt.reply(cit);
+    showDialogue(cit.name, line.replace(`${cit.name}: `, ''), 4.5);
+    return line;
+  },
+  onExportSaveJson: () => JSON.stringify(save.data, null, 2),
+});
+
+function openNearestCitizenTalk(): void {
+  const pos = onFoot ? player.position : car.position;
+  let bestIdx = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < crowd.pedestrians.length; i++) {
+    const p = crowd.pedestrians[i];
+    const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+    if (d < bestD) { bestD = d; bestIdx = p.id; }
+  }
+  parityModal.open('talk', townsfolk.getCitizen(bestIdx));
+}
+document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
+document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
@@ -1476,7 +1827,9 @@ window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
-  if (k === 'h' || k === 'p' || k === 'escape') setMenuOpen(!menuOpen);
+  if (k === 'h') setMenuOpen(!menuOpen);
+  if (k === 'p' || k === 'escape') parityModal.toggle('modes');
+  if (k === 't') openNearestCitizenTalk();
   if (k === 'r') cycleRadio();
   if (k === 'm') worldMap.toggle();
   if (k === 'q' || k === 'tab') {
@@ -1536,8 +1889,12 @@ if (autoDemo) setAutoDemo(true);
 
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
-    if (ended) return;
+    if (ended || paused) return;
     simTime += dt;
+    lifeSeconds += dt;
+    if (settings.dayCycle) {
+      sky.hour = (sky.hour + dt / 30) % 24;
+    }
     hitCooldown = Math.max(0, hitCooldown - dt);
 
     if (lastSnap.interactPressed) {
@@ -2049,6 +2406,154 @@ const loop = new EngineLoop({
         routeTimer = 0;
       }
     }
+
+    // ---- Full Curbside Parity Directors (Economy, Wanted, Missions, Frenzies, Chaos, Taxi, Service, Exports, Living City, Townsfolk)
+    const pPos = onFoot ? player.position : car.position;
+    let nearestCopDist = 999;
+    for (const pol of policeUnits) {
+      const d = Math.hypot(pPos.x - pol.pos.x, pPos.z - pol.pos.z);
+      if (d < nearestCopDist) nearestCopDist = d;
+    }
+
+    // 1. Score Combo Banking
+    const banked = scoreKeeper.step(dt, Math.floor(heat), save.data.perks?.banker ?? 0);
+    if (banked.bankedCash > 0) {
+      earnCash(banked.bankedCash, `COMBO BANKED (${banked.bankedPts} pts)`);
+      if (scoreKeeper.peakMult >= 8) awardStamp('chain-reaction');
+    }
+
+    // 2. Wanted Director (Witness, Search Circle, 3★+ Roadblock, 5★ Heli Door Gunner)
+    const distName = city.areaMap.lookup(pPos.x, pPos.z).name || currentMapMeta.name;
+    const carLabel = `${colourNameFromHex(currentCarHex)} ${VEHICLE_ARCHETYPE_SPECS[currentCarArch].label}`;
+    const wStep = wantedDirector.step(dt, pPos.x, pPos.z, nearestCopDist, false, save.data.perks?.ghost ?? 0, distName, carLabel);
+    if (wStep.scannerLine && scannerBarEl) {
+      scannerBarEl.textContent = wStep.scannerLine;
+      scannerBarEl.style.display = 'block';
+      radioAudio.playScannerPip();
+    }
+    if (wStep.starDropped) {
+      heat = wantedDirector.stars;
+      syncScoreHud();
+    }
+    if (wantedDirector.scannerTimer <= 0 && scannerBarEl) {
+      scannerBarEl.style.display = 'none';
+    }
+    if (wantedDirector.stars >= 3 && !wantedDirector.roadblock?.active) {
+      const fwdX = pPos.x + Math.sin(car.yaw) * 48;
+      const fwdZ = pPos.z + Math.cos(car.yaw) * 48;
+      wantedDirector.ensureRoadblock(scene, fwdX, fwdZ, car.yaw);
+    } else if (wantedDirector.stars < 3 && wantedDirector.roadblock?.active) {
+      wantedDirector.hideRoadblock();
+    }
+    if (wantedDirector.roadblock?.active && !wantedDirector.roadblock.smashed) {
+      const rbd = Math.hypot(pPos.x - wantedDirector.roadblock.x, pPos.z - wantedDirector.roadblock.z);
+      if (rbd < 5.5 && Math.abs(car.speed) > 10) {
+        wantedDirector.roadblock.smashed = true;
+        wantedDirector.hideRoadblock();
+        scoreKeeper.add('ROADBLOCK BUSTED', 800);
+        awardStamp('roadblock-buster');
+      }
+    }
+    if (wStep.gunnerFired) {
+      const gd = Math.hypot(pPos.x - wStep.gunnerFired.x, pPos.z - wStep.gunnerFired.z);
+      particles.burst({ x: wStep.gunnerFired.x, y: 0.8, z: wStep.gunnerFired.z, count: 18, speedMax: 9, colorStart: 0xfde047, colorEnd: 0xef4444, additive: true });
+      if (gd < 5.5) {
+        carHealth = Math.max(0, carHealth - 14);
+        camRig.addShake(0.35);
+      }
+    }
+
+    // 3. Story Missions (All 31 Jobs across City, Low Key, Northridge!)
+    const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
+    if (mRes.completed) {
+      save.save({ passedJobs: [...missionEngine.passedIds] });
+      earnCash(mRes.completed.reward, `JOB PASSED: ${mRes.completed.job.title}`);
+      radioAudio.playSting('pass');
+      const outro = mRes.completed.job.outro?.[0];
+      if (outro) showDialogue(outro.who, outro.text, 6.0);
+    } else if (mRes.stepAdvanced) {
+      const snap = missionEngine.getSnapshot();
+      if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+      if (snap?.dialogue?.[0]) showDialogue(snap.dialogue[0].who, snap.dialogue[0].text, 5.0);
+    }
+
+    // 4. Frenzies, Chaos Run, Taxi Fares, Borrowed Blues & Hot-Car Exports Docks Bay
+    const fzStep = frenzyEngine.step(dt);
+    if (fzStep.failed) {
+      radioAudio.playSting('fail');
+      showToast(`💎 FRENZY FAILED: ${fzStep.failed.goal.toUpperCase()}`);
+    }
+    const chStep = chaosRun.step(dt);
+    if (chStep.finished) {
+      if (chStep.finished.medal !== 'NONE') save.save({ chaosMedal: true });
+      earnCash(chStep.finished.bonusCash, `CHAOS RUN ${chStep.finished.medal} (${chStep.finished.score} pts)`);
+      radioAudio.playSting(chStep.finished.medal === 'NONE' ? 'fail' : 'pass');
+    }
+    const txStep = sideJobs.stepTaxi(dt, pPos.x, pPos.z, Math.floor(heat));
+    if (txStep.arrived) {
+      save.save({ taxiCompleted: (save.data.taxiCompleted ?? 0) + 1 });
+      earnCash(txStep.arrived.pay, `TAXI FARE #${txStep.arrived.streak}`);
+      radioAudio.playSting('pass');
+      const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+      sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
+      objectivePos.set(n.x, 0, n.z);
+    } else if (txStep.bailed) {
+      showToast(`🚕 ${txStep.bailed}`);
+    }
+    if (sideJobs.serviceRole !== 'none' && sideJobs.serviceTarget) {
+      if (Math.hypot(pPos.x - sideJobs.serviceTarget.x, pPos.z - sideJobs.serviceTarget.z) < 10) {
+        sideJobs.serviceCount++;
+        earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), `BORROWED BLUES (${sideJobs.serviceRole.toUpperCase()})`);
+        radioAudio.playSting('pass');
+        const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+        sideJobs.serviceTarget = { x: n.x, z: n.z };
+        objectivePos.set(n.x, 0, n.z);
+      }
+    }
+    // Hot-Car Exports Bay (City Docks x:272, z:224)
+    if (!onFoot && currentMapId === 'city' && Math.hypot(car.position.x - 272, car.position.z - 224) < 8.5 && carHealth >= 50) {
+      const colName = colourNameFromHex(currentCarHex);
+      const match = exportList.find(
+        (o) => !exportsDoneSet.has(o.id) && o.archetype === currentCarArch && (!o.colour || o.colour === colName),
+      );
+      if (match) {
+        exportsDoneSet.add(match.id);
+        const pay = Math.round(match.basePrice * Math.min(1, carHealth / 100));
+        if (exportsDoneSet.size >= exportList.length) {
+          earnCash(pay + EXPORT_LIST_BONUS, `EXPORTS COMPLETE! +$${EXPORT_LIST_BONUS} BONUS`);
+          exportsDoneSet.clear();
+          const nextSeed = (save.data.exportSeed ?? 1) + 1;
+          exportList = generateExportList(nextSeed);
+          save.save({ exportsDone: [], exportSeed: nextSeed });
+        } else {
+          earnCash(pay, `EXPORTED ${match.label} (${exportsDoneSet.size}/8)`);
+          save.save({ exportsDone: [...exportsDoneSet] });
+        }
+        radioAudio.playSting('pass');
+      }
+    }
+
+    // 5. Living City Dynamic Incidents, Hydrant Geysers, Island Ocean/Shark & Townsfolk Barks
+    const lcStep = livingCity.step(dt, simTime, pPos.x, pPos.z, sky.sunDir, () => {
+      const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+      return { x: n.x, z: n.z };
+    });
+    if (lcStep.started) {
+      showToast(`⚡ CITY EVENT: ${lcStep.started.title} (+$${lcStep.started.reward})`);
+    } else if (lcStep.resolved) {
+      earnCash(lcStep.resolved.reward, lcStep.resolved.title);
+      scoreKeeper.add(lcStep.resolved.title, 600);
+      radioAudio.playSting('pass');
+    }
+    townsfolk.step(dt);
+    if (currentDialogue) {
+      currentDialogue.timer -= dt;
+      if (currentDialogue.timer <= 0) {
+        currentDialogue = null;
+        if (dialogueBarEl) dialogueBarEl.style.display = 'none';
+      }
+    }
+    radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible);
   },
   onRender(dt, _alpha, emaMs) {
     const polled = input.poll();
@@ -2072,7 +2577,17 @@ const loop = new EngineLoop({
       ? { position: player.position, yaw: player.yaw, speed: player.speed, eyeHeight: 1.62 }
       : { position: car.position, yaw: car.yaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
 
-    if (firstPerson) {
+    if (observeMode) {
+      camRig.mode = 'orbit';
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      fwd.y = 0;
+      if (fwd.lengthSq() > 1e-4) fwd.normalize();
+      const right = new THREE.Vector3().crossVectors(fwd, THREE.Object3D.DEFAULT_UP).normalize();
+      camera.position.addScaledVector(fwd, lastSnap.moveY * dt * 42);
+      camera.position.addScaledVector(right, lastSnap.moveX * dt * 42);
+      camera.position.y = Math.max(4, camera.position.y);
+    } else if (firstPerson) {
       camRig.mode = 'firstPerson';
       if (!onFoot && Math.abs(lastSnap.lookX) < 1e-4) {
         const fwdYaw = car.yaw + Math.PI;
@@ -2092,10 +2607,61 @@ const loop = new EngineLoop({
       camRig.mode = 'chase';
     }
 
-    camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
+    if (!observeMode) {
+      camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
+      if (settings.cameraStyle === 'overhead' && !firstPerson) {
+        camera.position.set(active.position.x, active.position.y + 34, active.position.z + 18);
+        camera.lookAt(active.position.x, active.position.y + 1, active.position.z);
+      }
+    }
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
+
+    // Update Wanted Red/Blue Edge Glow, Combo Chip & Active Mission/Frenzy/Chaos Card
+    if (wantedGlowEl) {
+      const st = Math.max(wantedDirector.stars, Math.floor(heat));
+      wantedGlowEl.style.opacity = st >= 1 ? String((0.18 + st * 0.09) * (0.65 + 0.35 * Math.sin(simTime * 8))) : '0';
+    }
+    if (comboChipEl) {
+      if (scoreKeeper.chainTimer > 0 && scoreKeeper.chainPoints > 0) {
+        comboChipEl.style.display = 'block';
+        comboChipEl.textContent = `🔥 ${scoreKeeper.chainPoints} pts ×${scoreKeeper.chainMult} (${scoreKeeper.chainTimer.toFixed(1)}s)`;
+      } else {
+        comboChipEl.style.display = 'none';
+      }
+    }
+    if (actCardEl && actKindEl && actTitleEl && actStepEl) {
+      const mSnap = missionEngine.getSnapshot();
+      if (mSnap) {
+        actCardEl.style.display = 'block';
+        actKindEl.textContent = mSnap.job.arc === 'night' ? '☾ NIGHT SHIFT' : '★ STORY MISSION';
+        actTitleEl.textContent = mSnap.job.title;
+        actStepEl.textContent = `${mSnap.stepText} (${mSnap.stepIdx + 1}/${mSnap.job.steps.length})`;
+      } else if (frenzyEngine.active) {
+        actCardEl.style.display = 'block';
+        actKindEl.textContent = '💎 RAMPAGE FRENZY';
+        actTitleEl.textContent = `${frenzyEngine.active.goal.toUpperCase()} ${frenzyEngine.progress}/${frenzyEngine.active.target}`;
+        actStepEl.textContent = `Time left: ${frenzyEngine.timeLeft.toFixed(1)}s`;
+      } else if (chaosRun.active) {
+        actCardEl.style.display = 'block';
+        actKindEl.textContent = '🔥 CHAOS RUN';
+        actTitleEl.textContent = `SCORE: ${chaosRun.score.toLocaleString()}`;
+        actStepEl.textContent = `Time left: ${chaosRun.timeLeft.toFixed(1)}s`;
+      } else if (sideJobs.taxiActive) {
+        actCardEl.style.display = 'block';
+        actKindEl.textContent = `🚕 TAXI FARE (STREAK ${sideJobs.taxiStreak})`;
+        actTitleEl.textContent = 'Drop passenger at cyan marker';
+        actStepEl.textContent = `Time left: ${sideJobs.taxiTimer.toFixed(1)}s`;
+      } else if (sideJobs.serviceRole !== 'none') {
+        actCardEl.style.display = 'block';
+        actKindEl.textContent = '🚨 BORROWED BLUES';
+        actTitleEl.textContent = `${sideJobs.serviceRole.toUpperCase()} DUTY (#${sideJobs.serviceCount})`;
+        actStepEl.textContent = 'Respond to cyan callout marker';
+      } else {
+        actCardEl.style.display = 'none';
+      }
+    }
 
     beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
     sky.update(camera.position);
@@ -2216,6 +2782,9 @@ const loop = new EngineLoop({
       for (const pol of policeUnits) {
         blips.push({ x: pol.pos.x, z: pol.pos.z, color: Math.sin(simTime * 18) > 0 ? '#60a5fa' : '#f87171', radius: 3.6 });
       }
+      if (livingCity.activeIncident) {
+        blips.push({ x: livingCity.activeIncident.x, z: livingCity.activeIncident.z, color: '#f97316', radius: 4.4 });
+      }
       radar.render({
         playerX: active.position.x,
         playerZ: active.position.z,
@@ -2223,6 +2792,7 @@ const loop = new EngineLoop({
         route: routePoints,
         blips,
         objective: objectivePos,
+        searchCircle: wantedDirector.searchCircle,
         simTime,
       });
     }

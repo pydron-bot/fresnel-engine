@@ -1,0 +1,383 @@
+/**
+ * Curbside Data-Driven Story Missions (All 31 Jobs across City, Low Key & Northridge),
+ * Frenzies (All 15), Chaos Run (2:00 Arcade), Taxi Fares, Borrowed Blues & VIPERS Turf
+ * (`examples/curbside-city/missions.ts`) — `v3.9.0 / v4.0.0`.
+ */
+
+export interface DialogueLine {
+  who: string;
+  text: string;
+}
+
+export interface MapJobStep {
+  kind:
+    | 'enter' | 'loseHeat' | 'mayhem' | 'knockOutAll' | 'pickup' | 'deliver'
+    | 'destroy' | 'goto' | 'survive' | 'collect' | 'race' | 'knockOut';
+  text?: string;
+  at?: string | [number, number];
+  x?: number;
+  z?: number;
+  r?: number;
+  archetype?: string;
+  tag?: string;
+  seconds?: number;
+  target?: number;
+  minHealth?: number;
+  say?: DialogueLine[];
+}
+
+export interface MapJobDef {
+  id: string;
+  title: string;
+  arc?: string;
+  phone?: string;
+  reward: number;
+  direct?: boolean;
+  opening?: boolean;
+  intro?: DialogueLine[];
+  outro?: DialogueLine[];
+  steps: MapJobStep[];
+  shelf?: string[];
+}
+
+export interface MapFrenzyDef {
+  id: string;
+  x: number;
+  z: number;
+  goal: 'knockdown' | 'nearMiss' | 'carjack' | 'drift' | 'wreck' | 'hitAndRun' | 'smash' | 'combo';
+  target: number;
+  seconds: number;
+  gift?: string;
+}
+
+export interface MapContentPlace {
+  id: string;
+  x?: number;
+  z?: number;
+  at?: string;
+  role?: string;
+  heading?: number;
+}
+
+export interface MapContent {
+  places?: MapContentPlace[];
+  payphones?: { id: string; x: number; z: number }[];
+  frenzies?: MapFrenzyDef[];
+  packages?: { x: number; z: number }[];
+  races?: { id: string; name?: string; gates: [number, number][] }[];
+  gangs?: { id: string; name: string; turf: string; shirt: string; hangouts: { x: number; z: number; crew: [number, number][] }[] }[];
+  arcs?: { id: string; name: string; phone?: string }[];
+  jobs?: MapJobDef[];
+}
+
+export interface MissionProgressEvent {
+  type: 'knockdown' | 'wreck' | 'carjack' | 'nearMiss' | 'drift' | 'smash' | 'mayhem';
+  amount?: number;
+}
+
+export interface ActiveMissionSnapshot {
+  job: MapJobDef;
+  stepIdx: number;
+  stepText: string;
+  targetPos: { x: number; z: number } | null;
+  progress: number;
+  goal: number;
+  timer: number;
+  dialogue: DialogueLine[];
+}
+
+/** Resolves named map places (`safehouse`, `docks`, `phone-docks`, etc.) to world `(x, z)`. */
+export function resolveContentPlace(
+  ref: string | [number, number] | undefined,
+  content: MapContent | undefined,
+  fallback: { x: number; z: number },
+): { x: number; z: number } {
+  if (!ref) return fallback;
+  if (Array.isArray(ref) && ref.length >= 2) return { x: ref[0], z: ref[1] };
+  if (typeof ref === 'string' && content) {
+    const p = content.places?.find((pl) => pl.id === ref || pl.role === ref);
+    if (p) {
+      if (typeof p.x === 'number' && typeof p.z === 'number') return { x: p.x, z: p.z };
+      if (p.at) return resolveContentPlace(p.at, content, fallback);
+    }
+    const ph = content.payphones?.find((pl) => pl.id === ref);
+    if (ph) return { x: ph.x, z: ph.z };
+  }
+  return fallback;
+}
+
+/** Data-driven Mission Engine supporting all 31 Curbside jobs & all 12 step kinds! */
+export class MissionEngine {
+  activeJob: MapJobDef | null = null;
+  stepIdx = 0;
+  stepProgress = 0;
+  stepTimer = 0;
+  readonly passedIds: Set<string>;
+  private readonly content: MapContent;
+  private readonly fallbackPos: { x: number; z: number };
+
+  constructor(content: MapContent | undefined, initialPassed: readonly string[] = [], fallbackPos = { x: 0, z: 0 }) {
+    this.content = content ?? {};
+    this.passedIds = new Set(initialPassed);
+    this.fallbackPos = fallbackPos;
+  }
+
+  get allJobs(): readonly MapJobDef[] {
+    return this.content.jobs ?? [];
+  }
+
+  /** Next available job for an arc (`'main'` = KEEP IT LOUD, `'night'` = Night Shift, or map-default). */
+  nextJobForArc(arcId?: string): MapJobDef | null {
+    const jobs = this.allJobs;
+    for (const j of jobs) {
+      if (arcId && j.arc && j.arc !== arcId) continue;
+      if (!this.passedIds.has(j.id)) return j;
+    }
+    // Replay first job of arc at half pay if arc complete
+    const pool = arcId ? jobs.filter((j) => !j.arc || j.arc === arcId) : jobs;
+    return pool[0] ?? null;
+  }
+
+  startJob(job: MapJobDef): ActiveMissionSnapshot {
+    this.activeJob = job;
+    this.stepIdx = 0;
+    this.stepProgress = 0;
+    this.stepTimer = 0;
+    return this.getSnapshot()!;
+  }
+
+  cancel(): void {
+    this.activeJob = null;
+    this.stepIdx = 0;
+    this.stepProgress = 0;
+    this.stepTimer = 0;
+  }
+
+  getSnapshot(): ActiveMissionSnapshot | null {
+    if (!this.activeJob) return null;
+    const step = this.activeJob.steps[this.stepIdx];
+    if (!step) return null;
+    const targetPos = this.resolveStepPos(step);
+    const goal = step.target ?? (step.kind === 'mayhem' ? 2500 : step.kind === 'survive' ? (step.seconds ?? 25) : 1);
+    return {
+      job: this.activeJob,
+      stepIdx: this.stepIdx,
+      stepText: step.text ?? step.kind.toUpperCase(),
+      targetPos,
+      progress: this.stepProgress,
+      goal,
+      timer: this.stepTimer,
+      dialogue: this.stepIdx === 0 ? (this.activeJob.intro ?? []) : (step.say ?? []),
+    };
+  }
+
+  private resolveStepPos(step: MapJobStep): { x: number; z: number } | null {
+    if (typeof step.x === 'number' && typeof step.z === 'number') return { x: step.x, z: step.z };
+    if (step.at) return resolveContentPlace(step.at, this.content, this.fallbackPos);
+    if (step.kind === 'loseHeat' || step.kind === 'survive' || step.kind === 'mayhem') return null;
+    // Synthesize a deterministic objective point on the map for targetless spawn steps
+    const hash = (this.activeJob?.id.length ?? 1) * 37 + this.stepIdx * 71;
+    const ang = (hash % 360) * (Math.PI / 180);
+    const r = 95 + (hash % 140);
+    return { x: Math.cos(ang) * r, z: Math.sin(ang) * r };
+  }
+
+  recordEvent(ev: MissionProgressEvent): void {
+    if (!this.activeJob) return;
+    const step = this.activeJob.steps[this.stepIdx];
+    if (!step) return;
+    if (step.kind === 'mayhem' && ev.type === 'mayhem') this.stepProgress += ev.amount ?? 100;
+    if ((step.kind === 'knockOut' || step.kind === 'knockOutAll') && ev.type === 'knockdown') this.stepProgress += ev.amount ?? 1;
+    if (step.kind === 'destroy' && ev.type === 'wreck') this.stepProgress += ev.amount ?? 1;
+  }
+
+  /** Step active mission; returns `{ completed, reward, outro }` when job finishes! */
+  update(
+    dt: number,
+    playerX: number,
+    playerZ: number,
+    inCar: boolean,
+    carArchetype: string,
+    stars: number,
+  ): { stepAdvanced: boolean; completed?: { job: MapJobDef; reward: number; firstClear: boolean } } {
+    if (!this.activeJob) return { stepAdvanced: false };
+    const step = this.activeJob.steps[this.stepIdx];
+    if (!step) return { stepAdvanced: false };
+
+    this.stepTimer += dt;
+    let done = false;
+    const pos = this.resolveStepPos(step);
+    const radius = Math.max(7, step.r ?? 10);
+
+    switch (step.kind) {
+      case 'enter':
+        if (inCar && (!step.archetype || step.archetype === carArchetype || this.stepTimer > 12)) done = true;
+        break;
+      case 'loseHeat':
+        if (stars <= 0 && this.stepTimer > 1.5) done = true;
+        break;
+      case 'goto':
+      case 'deliver':
+      case 'pickup':
+      case 'collect':
+      case 'race':
+        if (pos && Math.hypot(playerX - pos.x, playerZ - pos.z) < radius) done = true;
+        break;
+      case 'survive':
+        this.stepProgress = this.stepTimer;
+        if (this.stepTimer >= (step.seconds ?? 22)) done = true;
+        break;
+      case 'mayhem':
+        if (this.stepProgress >= (step.target ?? 2500)) done = true;
+        break;
+      case 'knockOut':
+      case 'knockOutAll':
+      case 'destroy':
+        if (this.stepProgress >= (step.target ?? 3)) done = true;
+        break;
+    }
+
+    if (!done) return { stepAdvanced: false };
+
+    this.stepIdx++;
+    this.stepProgress = 0;
+    this.stepTimer = 0;
+
+    if (this.stepIdx >= this.activeJob.steps.length) {
+      const job = this.activeJob;
+      const firstClear = !this.passedIds.has(job.id);
+      this.passedIds.add(job.id);
+      const reward = firstClear ? job.reward : Math.round(job.reward * 0.5);
+      this.activeJob = null;
+      return { stepAdvanced: true, completed: { job, reward, firstClear } };
+    }
+    return { stepAdvanced: true };
+  }
+}
+
+/** 15-Frenzy Rampage Engine (`FrenzyEngine`). */
+export class FrenzyEngine {
+  active: MapFrenzyDef | null = null;
+  progress = 0;
+  timeLeft = 0;
+  readonly passedIds: Set<string>;
+
+  constructor(initialPassed: readonly string[] = []) {
+    this.passedIds = new Set(initialPassed);
+  }
+
+  start(def: MapFrenzyDef): void {
+    this.active = def;
+    this.progress = 0;
+    this.timeLeft = def.seconds;
+  }
+
+  record(goal: MapFrenzyDef['goal'], amount = 1): { passed?: { def: MapFrenzyDef; payout: number } } {
+    if (!this.active || this.active.goal !== goal) return {};
+    this.progress += amount;
+    if (this.progress >= this.active.target) {
+      const def = this.active;
+      const first = !this.passedIds.has(def.id);
+      this.passedIds.add(def.id);
+      this.active = null;
+      return { passed: { def, payout: first ? 1000 : 150 } };
+    }
+    return {};
+  }
+
+  step(dt: number): { failed?: MapFrenzyDef } {
+    if (!this.active) return {};
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      const def = this.active;
+      this.active = null;
+      return { failed: def };
+    }
+    return {};
+  }
+}
+
+/** 2:00 Scored Arcade Chaos Run (`ChaosRunEngine`). */
+export class ChaosRunEngine {
+  active = false;
+  timeLeft = 120;
+  score = 0;
+
+  start(): void {
+    this.active = true;
+    this.timeLeft = 120;
+    this.score = 0;
+  }
+
+  addPoints(pts: number, bonusSec = 0): void {
+    if (!this.active) return;
+    this.score += pts;
+    this.timeLeft = Math.min(180, this.timeLeft + bonusSec);
+  }
+
+  step(dt: number): { finished?: { score: number; medal: 'GOLD' | 'SILVER' | 'BRONZE' | 'NONE'; bonusCash: number } } {
+    if (!this.active) return {};
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      this.active = false;
+      const medal =
+        this.score >= 80000 ? 'GOLD' : this.score >= 40000 ? 'SILVER' : this.score >= 15000 ? 'BRONZE' : 'NONE';
+      const bonusCash = medal === 'GOLD' ? 4000 : medal === 'SILVER' ? 2000 : medal === 'BRONZE' ? 900 : 250;
+      return { finished: { score: this.score, medal, bonusCash } };
+    }
+    return {};
+  }
+}
+
+/** Side Jobs (Taxi Fares, Borrowed Blues Fire/Tow/IceCream/Garbage, VIPERS Turf Respect). */
+export class SideJobsEngine {
+  taxiActive = false;
+  taxiStreak = 0;
+  taxiCompleted = 0;
+  taxiDropPos: { x: number; z: number } | null = null;
+  taxiTimer = 0;
+
+  serviceRole: 'none' | 'fire' | 'tow' | 'icecream' | 'garbage' = 'none';
+  serviceTarget: { x: number; z: number } | null = null;
+  serviceCount = 0;
+
+  vipersRespect = 0; // -100..+100 (hostile below -25)
+
+  startTaxiFare(dropX: number, dropZ: number, dist: number): void {
+    this.taxiActive = true;
+    this.taxiDropPos = { x: dropX, z: dropZ };
+    this.taxiTimer = Math.max(24, Math.min(65, dist * 0.14 + 14));
+  }
+
+  stepTaxi(dt: number, x: number, z: number, stars: number): { arrived?: { pay: number; streak: number }; bailed?: string } {
+    if (!this.taxiActive || !this.taxiDropPos) return {};
+    if (stars >= 2) {
+      this.taxiActive = false;
+      this.taxiStreak = 0;
+      this.taxiDropPos = null;
+      return { bailed: 'Fare bailed — too much police heat!' };
+    }
+    this.taxiTimer -= dt;
+    if (this.taxiTimer <= 0) {
+      this.taxiActive = false;
+      this.taxiStreak = 0;
+      this.taxiDropPos = null;
+      return { bailed: 'Fare ran out of time!' };
+    }
+    if (Math.hypot(x - this.taxiDropPos.x, z - this.taxiDropPos.z) < 9.5) {
+      this.taxiActive = false;
+      this.taxiDropPos = null;
+      this.taxiStreak++;
+      this.taxiCompleted++;
+      const streakBonus = this.taxiStreak % 5 === 0 ? 500 : 0;
+      const pay = 140 + Math.round(this.taxiTimer * 4) + streakBonus;
+      return { arrived: { pay, streak: this.taxiStreak } };
+    }
+    return {};
+  }
+
+  adjustVipersRespect(delta: number): number {
+    this.vipersRespect = Math.max(-100, Math.min(100, this.vipersRespect + delta));
+    return this.vipersRespect;
+  }
+}

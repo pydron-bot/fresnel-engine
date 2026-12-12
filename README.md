@@ -1,4 +1,4 @@
-# Fresnel Engine (`fresnel-engine` `v3.7.0`)
+# Fresnel Engine (`fresnel-engine` `v4.0.0`)
 
 A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **7 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with full Render Lab feature parity (POM, Interior Mapping, Thin-Film/Charlie/Burley BRDFs, Quadtree Terrain LOD + VT, Octahedral Impostors, CSM/VSM, Clustered Lights, Area Lights, SH L2 Probes + SSGI, 4-Cascade Crest Water + Wake Sim + Underwater Snell's Window, Fluid Smoke, Cloth, Deformable Mud, Froxel Fog, FSR 1, TAA, Hi-Z, VRS, SAH BVH Path Tracer & Benchmark Runner).
 

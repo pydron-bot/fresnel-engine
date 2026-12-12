@@ -170,23 +170,113 @@
       .perk-grp { font-size: 10px; letter-spacing: 1px; color: #f6c478; margin-bottom: 4px; }
       .perk-name { font-size: 15px; font-weight: 800; color: #eef4fc; margin-bottom: 4px; }
       .perk-desc { font-size: 11.5px; color: #a7bad0; }
+      #wanted-glow {
+        position: fixed; inset: 0; pointer-events: none; z-index: 6; opacity: 0;
+        transition: opacity 0.25s;
+        box-shadow: inset 0 0 90px rgba(239, 68, 68, 0.55), inset 0 0 140px rgba(59, 130, 246, 0.45);
+      }
+      #scanner-bar {
+        position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 16;
+        max-width: min(560px, calc(100vw - 24px)); padding: 6px 14px; border-radius: 10px;
+        background: rgba(8, 13, 24, 0.90); border: 1px solid rgba(59, 130, 246, 0.55);
+        color: #bfdbfe; font: 700 11.5px/1.35 ui-monospace, SFMono-Regular, Menlo, monospace;
+        display: none; text-align: center; pointer-events: none;
+      }
+      #activity-card {
+        position: fixed; top: 94px; right: 12px; z-index: 16; width: 256px; max-width: calc(100vw - 24px);
+        background: rgba(10, 16, 28, 0.88); border: 1px solid rgba(250, 204, 21, 0.45);
+        border-radius: 10px; padding: 9px 11px; display: none; font-size: 11.5px; pointer-events: none;
+      }
+      #activity-card .act-k { font-size: 10px; letter-spacing: 0.8px; color: #fde047; font-weight: 800; }
+      #activity-card .act-t { font-size: 13px; font-weight: 800; color: #fff; margin: 2px 0; }
+      #activity-card .act-s { color: #cbd5e1; font-size: 11px; }
+      #combo-chip {
+        position: fixed; top: 152px; right: 12px; z-index: 15; display: none;
+        background: rgba(16, 22, 36, 0.86); border: 1px solid rgba(56, 232, 255, 0.45);
+        border-radius: 9px; padding: 5px 10px; font-size: 11.5px; font-weight: 800; color: #67e8f9;
+        pointer-events: none;
+      }
+      #dialogue-bar {
+        position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%); z-index: 19;
+        max-width: min(600px, calc(100vw - 24px)); padding: 9px 14px; border-radius: 12px;
+        background: rgba(8, 12, 22, 0.92); border: 1px solid rgba(250, 204, 21, 0.5);
+        color: #f8fafc; font-size: 13px; line-height: 1.4; display: none; pointer-events: none;
+      }
+      #dialogue-bar b { color: #fde047; margin-right: 6px; }
+      #parity-modal {
+        position: fixed; inset: 0; z-index: 60; display: none; align-items: center; justify-content: center;
+        background: rgba(5, 9, 18, 0.78); backdrop-filter: blur(10px); padding: 14px;
+      }
+      #parity-modal.open { display: flex; }
+      .pm-box {
+        width: min(760px, 100%); max-height: min(86vh, 720px); overflow-y: auto;
+        background: rgba(11, 17, 30, 0.96); border: 1px solid rgba(127, 216, 255, 0.35);
+        border-radius: 16px; padding: 16px 18px; color: #eef4fc;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      }
+      .pm-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+      .pm-head h2 { font-size: 18px; color: #7fd8ff; letter-spacing: 0.4px; }
+      .pm-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+      .pm-tab {
+        background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16); color: #dce8f8;
+        padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+      }
+      .pm-tab.on { background: #2563eb; border-color: #7dd3fc; color: #fff; }
+      .pm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 9px; }
+      .pm-card {
+        background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+        border-radius: 10px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; gap: 6px;
+      }
+      .pm-card h3 { font-size: 13px; color: #f8fafc; }
+      .pm-card p { font-size: 11px; color: #9fb3c8; line-height: 1.35; }
+      .pm-btn {
+        background: #1d6fe2; border: 1px solid #7dd3fc; color: #fff; padding: 5px 9px;
+        border-radius: 7px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+      }
+      .pm-btn.sec { background: rgba(255,255,255,0.09); border-color: rgba(255,255,255,0.2); }
+      .pm-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .crt-on canvas { filter: contrast(1.08) saturate(1.14); }
     </style>
   </head>
   <body>
+    <div id="wanted-glow"></div>
     <div id="topbar">
-      <button id="menu-btn" class="pill" type="button">☰ Menu</button>
+      <button id="menu-btn" class="pill" type="button">☰ HUD</button>
+      <button id="pause-btn" class="pill" type="button">⏸ Pause / Modes</button>
       <button id="map-btn" class="pill" type="button">🗺️ Map</button>
       <button id="view-btn" class="pill" type="button">👁️ 1P (V)</button>
-      <button id="auto-btn" class="pill" type="button">▶ Auto Demo</button>
+      <button id="talk-btn" class="pill" type="button">💬 Talk (T)</button>
+      <button id="auto-btn" class="pill" type="button">▶ Auto</button>
       <button id="pad-btn" class="pill" type="button">🕹️ Pad</button>
       <button id="debug-btn" class="pill" type="button">🐞 Debug</button>
       <span id="mini-fps" class="pill">60 fps</span>
       <span id="mini-heat" class="pill">☆☆☆☆☆</span>
     </div>
+    <div id="scanner-bar"></div>
+    <div id="activity-card">
+      <div class="act-k" id="act-kind">MISSION</div>
+      <div class="act-t" id="act-title">—</div>
+      <div class="act-s" id="act-step">—</div>
+    </div>
+    <div id="combo-chip"></div>
+    <div id="dialogue-bar"></div>
+    <div id="parity-modal">
+      <div class="pm-box">
+        <div class="pm-head">
+          <h2 id="pm-title">CURBSIDE · PAUSE &amp; WORLD HUB</h2>
+          <div style="display:flex;gap:6px">
+            <button id="pm-resume" class="pm-btn" type="button">▶ Resume Game</button>
+          </div>
+        </div>
+        <div class="pm-tabs" id="pm-tabs"></div>
+        <div id="pm-body"></div>
+      </div>
+    </div>
     <div id="hud">
-      <h1><span>CURBSIDE CITY · 1:1 Map Port</span><span class="badge">v3.3.0</span></h1>
+      <h1><span id="map-title-lbl">CURBSIDE · 1:1 Parity</span><span class="badge">v4.0.0</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">
+        <span id="cash" style="color:#4ade80">CASH: $500</span>
         <span id="cred">CRED: 0</span>
         <span id="heat">HEAT: ☆☆☆☆☆</span>
         <span id="pkgs" style="color:#ffd166">PKGS: 0/40</span>
@@ -195,7 +285,7 @@
       </div>
       <div id="hint">
         <b>WASD / Arrows</b> drive·walk · <b>Shift</b> nitro/sprint · <b>Space</b> drift/jump · <b>Click / J</b> fire·punch·drive-by<br />
-        <b>Q / Tab / 1–9</b> weapon · <b>G</b> detonate C4 / horn · <b>E / Enter</b> enter·steal·exit car · <b>F</b> ragdoll · <b>R</b> radio · <b>V</b> 1P · <b>M</b> map · <b>P / H</b> menu
+        <b>Q / 1–9</b> weapon · <b>G</b> C4/horn · <b>E</b> car/steal · <b>F</b> ragdoll · <b>R</b> radio · <b>T</b> talk · <b>V</b> 1P · <b>M</b> map · <b>Esc / P</b> pause
       </div>
       <div class="row" id="controls">
         <a class="btn" href="../index.html">← Hub</a>

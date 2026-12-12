@@ -33,6 +33,11 @@ export class VehicleActor {
   speed = 0;
   velY = 0;
   grounded = true;
+  /** Tunable per-archetype handling parameters (defaults match sports coupe). */
+  maxSpeed = 20.5;
+  boostMaxSpeed = 29.0;
+  accel = 14.5;
+  turnRate = 3.1;
   private steerAngle = 0;
   private wheelSpin = 0;
   private pitch = 0;
@@ -233,22 +238,22 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     const steer = input ? input.steer : 0;
     const brake = input ? input.handbrake || (throttle < -0.1 && this.speed > 0.5) : false;
 
-    const maxSpeed = input?.boost ? 29.0 : 20.5;
-    const accel = input?.boost ? 22.0 : 14.5;
+    const maxSpd = input?.boost ? Math.max(this.boostMaxSpeed, this.maxSpeed * 1.38) : this.maxSpeed;
+    const acc = input?.boost ? this.accel * 1.48 : this.accel;
     if (Math.abs(throttle) > 0.04) {
-      this.speed += throttle * accel * safeDt;
+      this.speed += throttle * acc * safeDt;
     } else {
       this.speed *= Math.exp(-safeDt * 2.2);
     }
     if (input?.handbrake) this.speed *= Math.exp(-safeDt * 4.5);
-    this.speed = THREE.MathUtils.clamp(this.speed, -8.5, maxSpeed);
+    this.speed = THREE.MathUtils.clamp(this.speed, -8.5, maxSpd);
 
     // Steering with speed-sensitive curve & playful handbrake drift turn-rate boost
     const targetSteer = -steer * 0.52;
     this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, safeDt * 10);
     const speedFactor = Math.min(1, Math.abs(this.speed) / 3.5);
     const driftBoost = input?.handbrake ? 1.45 : 1.0;
-    this.yaw += this.steerAngle * speedFactor * driftBoost * Math.sign(this.speed || 1) * safeDt * 3.1;
+    this.yaw += this.steerAngle * speedFactor * driftBoost * Math.sign(this.speed || 1) * safeDt * this.turnRate;
 
     const nextX = this.position.x + Math.sin(this.yaw) * this.speed * safeDt;
     const nextZ = this.position.z + Math.cos(this.yaw) * this.speed * safeDt;
