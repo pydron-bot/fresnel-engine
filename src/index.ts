@@ -23,6 +23,10 @@ export { TerrainSystem, type TerrainOptions } from './world/terrain';
 export { WaterSurface, type WaterOptions } from './world/water';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
 
+// VFX & Weather
+export { ParticleSystem, type ParticleEmitOptions, type ParticleBurstOptions } from './vfx/particles';
+export { WeatherSystem, type WeatherMode } from './vfx/weather';
+
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';
 export { VehicleActor, type VehicleInput } from './physics/vehicle';

@@ -21,13 +21,16 @@ import {
   GameCameraRig,
   GameWorld,
   InputManager,
+  ParticleSystem,
   RenderPipeline,
   SkyAtmosphere,
   TerrainSystem,
   VehicleActor,
   WaterSurface,
+  WeatherSystem,
   WindField,
   type QualityTier,
+  type WeatherMode,
 } from '../../src/index';
 
 const WATER_Y = 0.0;
@@ -80,6 +83,8 @@ const audio = new AudioBus();
 
 const wind = new WindField();
 const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: 2048 });
+const particles = new ParticleSystem(scene, 420, 420);
+const weather = new WeatherSystem(scene, 520, 380);
 const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
 const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
 const foliage = new FoliageSystem(scene, wind, {
@@ -331,6 +336,24 @@ world.addSystem({
     if (hit || (!wasGrounded && car.grounded)) {
       camRig.addShake(hit ? 0.42 : 0.32);
       audio.playImpact(hit ? 0.7 : 0.55);
+      particles.burst({ x: car.position.x, y: car.position.y + 0.45, z: car.position.z, count: 16, colorStart: 0xffd26a, colorEnd: 0xff5a1a, additive: true });
+    }
+    // Tire dust / drift smoke & blue-orange nitro exhaust flames
+    const carSpd = Math.abs(car.speed);
+    if (car.grounded && (carSpd > 5.5 || (lastSnap.handbrake && carSpd > 2.5))) {
+      const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
+      const rx = car.position.x - sy * 1.45, rz = car.position.z - cy * 1.45;
+      particles.emitTireSmoke(rx + cy * 0.72, car.position.y, rz - sy * 0.72, sy * car.speed, cy * car.speed, lastSnap.handbrake);
+      particles.emitTireSmoke(rx - cy * 0.72, car.position.y, rz + sy * 0.72, sy * car.speed, cy * car.speed, lastSnap.handbrake);
+    }
+    if (controlMode === 'car' && lastSnap.boost && lastSnap.moveY > 0.1) {
+      const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
+      particles.emitNitroFlame(car.position.x - sy * 2.15 + cy * 0.42, car.position.y + 0.35, car.position.z - cy * 2.15 - sy * 0.42, -sy, -cy);
+      particles.emitNitroFlame(car.position.x - sy * 2.15 - cy * 0.42, car.position.y + 0.35, car.position.z - cy * 2.15 + sy * 0.42, -sy, -cy);
+    }
+    if (Math.abs(boat.speed) > 2.2) {
+      const sy = Math.sin(boat.yaw), cy = Math.cos(boat.yaw);
+      particles.emitWaterSpray(boat.position.x - sy * 1.9, WATER_Y, boat.position.z - cy * 1.9, -sy * boat.speed, -cy * boat.speed);
     }
 
     boat.update(
@@ -356,6 +379,7 @@ world.addSystem({
         rallyStart = simTime;
       }
       audio.playChime(nextGate);
+      particles.burst({ x: g.x, y: g.y + 2.2, z: g.z, count: 28, speedMax: 10, colorStart: 0x62f2ff, colorEnd: 0x3ef0a0, additive: true });
       g.mesh.material = doneRingMat;
       nextGate++;
       if (nextGate >= gates.length) {
@@ -407,7 +431,9 @@ world.addSystem({
     (emberGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
 
     sky.update(camera.position);
-    water.update(simTime, wind.strength, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
+    particles.update(dt, wind.direction.x * wind.strength, wind.direction.y * wind.strength);
+    weather.update(dt, camera.position, wind.direction.x * wind.strength * 2.2, wind.direction.y * wind.strength * 2.2);
+    water.update(simTime, wind.strength + weather.rainIntensity * 0.65, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     audio.update(wind.strength, controlMode === 'boat' ? boat.speed : car.speed, controlMode !== 'foot');
     pipeline.render(dt);
   },
@@ -447,6 +473,19 @@ const timeBtn = mkBtn(ctrlEl, 'Sunset', () => {
   timeIdx = (timeIdx + 1) % TIME_STOPS.length;
   sky.hour = TIME_STOPS[timeIdx].hour;
   timeBtn.textContent = TIME_STOPS[timeIdx].label;
+});
+
+const WEATHER_STOPS: { label: string; mode: WeatherMode }[] = [
+  { label: 'Clear', mode: 'clear' },
+  { label: 'Rain', mode: 'rain' },
+  { label: 'Storm', mode: 'storm' },
+  { label: 'Snow', mode: 'snow' },
+];
+let weatherIdx = 0;
+const weatherBtn = mkBtn(ctrlEl, 'Weather: Clear', () => {
+  weatherIdx = (weatherIdx + 1) % WEATHER_STOPS.length;
+  weather.setMode(WEATHER_STOPS[weatherIdx].mode);
+  weatherBtn.textContent = `Weather: ${WEATHER_STOPS[weatherIdx].label}`;
 });
 
 const PAINTS: [string, number, number][] = [
@@ -535,8 +574,12 @@ loop.start();
 
 Object.assign(window, {
   engineDemo: {
-    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, car, player, boat, camRig,
+    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, car, player, boat, camRig,
     setMode: setControlMode,
+    setWeather: (m: WeatherMode) => {
+      weather.setMode(m, true);
+      weatherBtn.textContent = `Weather: ${m[0].toUpperCase() + m.slice(1)}`;
+    },
     setTime: (h: number) => {
       sky.hour = h;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night' : h >= 16 ? 'Sunset' : 'Day';
