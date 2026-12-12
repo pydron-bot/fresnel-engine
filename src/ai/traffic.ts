@@ -145,6 +145,8 @@ export class TrafficSystem {
   private readonly uNight = { value: 0 };
   private readonly uSirenPhase = { value: 0 };
   private castShadowsEnabled = true;
+  private seededAroundPlayer = false;
+  private recycleCursor = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -476,8 +478,24 @@ if (pkE == 2) {
       (this.tailLightMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + night * 2.4;
     }
 
+    if (playerPos) {
+      if (!this.seededAroundPlayer) {
+        this.seededAroundPlayer = true;
+        for (let i = 0; i < this.agents.length; i++) {
+          this.recycleAgentNear(this.agents[i], playerPos.x, playerPos.z, 16, 115);
+        }
+      }
+    }
+
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
+      if (playerPos) {
+        const pdx = a.x - playerPos.x;
+        const pdz = a.z - playerPos.z;
+        if (pdx * pdx + pdz * pdz > 132 * 132) {
+          this.recycleAgentNear(a, playerPos.x, playerPos.z, 48, 118);
+        }
+      }
       let targetSpeed = a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
 
@@ -617,6 +635,52 @@ if (pkE == 2) {
     this.syncMeshes(simTime);
   }
 
+  /** Place or recycle a traffic vehicle onto a clear road lane within `[minR, maxR]` of `(cx, cz)`. */
+  private recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    const edges = this.graph.edges;
+    if (edges.length === 0) return;
+    const minR2 = minR * minR;
+    const maxR2 = maxR * maxR;
+    const tries = Math.min(edges.length, 44);
+    for (let k = 0; k < tries; k++) {
+      this.recycleCursor = (this.recycleCursor + 17) % edges.length;
+      const edge = edges[this.recycleCursor];
+      const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
+      const pos = this.graph.lanePosition(edge, t);
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minR2 || d2 > maxR2) continue;
+
+      let clear = true;
+      for (let j = 0; j < this.agents.length; j++) {
+        const b = this.agents[j];
+        if (b === a) continue;
+        const bdx = b.x - pos.x;
+        const bdz = b.z - pos.z;
+        if (bdx * bdx + bdz * bdz < 8.5 * 8.5) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+
+      a.edge = edge;
+      a.nextEdge = null;
+      a.inTurn = false;
+      a.t = t;
+      a.x = pos.x;
+      a.z = pos.z;
+      a.yaw = Math.atan2(edge.dx, edge.dz);
+      a.yawRate = 0;
+      a.steerAngle = 0;
+      a.roll = 0;
+      a.pitch = 0;
+      a.speed = edge.speedLimit * 0.65;
+      return;
+    }
+  }
+
   private syncMeshes(simTime: number): void {
     if (this.archetypeBatches.length > 0) {
       for (const batch of this.archetypeBatches) {
@@ -710,6 +774,8 @@ export interface PedestrianAgent {
   hairHex: number;
   /** When true, an external high-detail skeletal GLB actor is drawing this pedestrian! */
   hiddenByLod: boolean;
+  pauseTimer?: number;
+  panicTimer?: number;
 }
 
 const PED_SHIRTS = [0xe11d48, 0x0284c7, 0xf59e0b, 0x10b981, 0x8b5cf6, 0xf97316, 0x334155, 0xec4899, 0x14b8a6, 0x64748b];
@@ -727,6 +793,8 @@ export class CrowdSystem {
   private readonly armRMesh: THREE.InstancedMesh;
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
+  private seededAroundPlayer = false;
+  private recycleCursor = 0;
 
   constructor(
     scene: THREE.Scene,
@@ -769,7 +837,8 @@ export class CrowdSystem {
       const t = (i * 0.29) % 0.9;
       const side: 1 | -1 = i % 2 === 0 ? 1 : -1;
       const pos = graph.lanePosition(edge, t, side * (edge.roadWidth * 0.5 + 1.55));
-      const baseSpeed = 1.25 + (i % 5) * 0.22;
+      const isJogger = i % 6 === 0;
+      const baseSpeed = isJogger ? 2.75 + (i % 3) * 0.2 : 1.22 + (i % 5) * 0.22;
       const shirtHex = PED_SHIRTS[i % PED_SHIRTS.length];
       const pantsHex = PED_PANTS[i % PED_PANTS.length];
       const skinHex = PED_SKINS[i % PED_SKINS.length];
@@ -820,9 +889,40 @@ export class CrowdSystem {
     collisionWorld?: CollisionWorld,
   ): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+    if (threatPos && !this.seededAroundPlayer) {
+      this.seededAroundPlayer = true;
+      for (let i = 0; i < this.pedestrians.length; i++) {
+        this.recyclePedNear(this.pedestrians[i], threatPos.x, threatPos.z, 10, 86);
+      }
+    }
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
-      p.t += (p.baseSpeed * safeDt) / Math.max(1, p.edge.length);
+      if (threatPos) {
+        const pdx = p.x - threatPos.x;
+        const pdz = p.z - threatPos.z;
+        if (pdx * pdx + pdz * pdz > 98 * 98) {
+          this.recyclePedNear(p, threatPos.x, threatPos.z, 36, 90);
+        }
+      }
+
+      const panicking = (p.panicTimer ?? 0) > 0;
+      if (panicking) p.panicTimer = Math.max(0, (p.panicTimer ?? 0) - safeDt);
+
+      // Periodic window-shopping / chatting pauses on calm sidewalks (adds lived-in Curbside street life!)
+      if (!panicking) {
+        if ((p.pauseTimer ?? 0) > 0) {
+          p.pauseTimer = (p.pauseTimer ?? 0) - safeDt;
+          p.vx *= Math.exp(-safeDt * 8);
+          p.vz *= Math.exp(-safeDt * 8);
+          p.speed = Math.hypot(p.vx, p.vz);
+          continue;
+        } else if (p.baseSpeed < 2.3 && ((i * 97 + Math.floor(simTime * 0.7)) % 420 === 0) && Math.sin(simTime * 3.1 + i) > 0.92) {
+          p.pauseTimer = 2.4 + (i % 4) * 0.9;
+        }
+      }
+
+      const activeBaseSpeed = panicking ? 4.6 : p.baseSpeed;
+      p.t += (activeBaseSpeed * safeDt) / Math.max(1, p.edge.length);
       if (p.t >= 0.96) {
         const outs = this.graph.outgoing.get(p.edge.to) ?? [];
         const nonUturn = outs.filter((e) => e.to !== p.edge.from);
@@ -838,8 +938,8 @@ export class CrowdSystem {
       let dx = targetPos.x - p.x;
       let dz = targetPos.z - p.z;
       const dist = Math.hypot(dx, dz);
-      let desiredVx = dist > 0.05 ? (dx / dist) * p.baseSpeed : p.edge.dx * p.baseSpeed;
-      let desiredVz = dist > 0.05 ? (dz / dist) * p.baseSpeed : p.edge.dz * p.baseSpeed;
+      let desiredVx = dist > 0.05 ? (dx / dist) * activeBaseSpeed : p.edge.dx * activeBaseSpeed;
+      let desiredVz = dist > 0.05 ? (dz / dist) * activeBaseSpeed : p.edge.dz * activeBaseSpeed;
 
       // Smoothly dodge away from fast approaching cars
       if (threatPos && Math.abs(threatSpeed) > 3.5) {
@@ -891,6 +991,47 @@ export class CrowdSystem {
       p.phase += p.speed * safeDt * 4.8;
     }
     this.syncMeshes();
+  }
+
+  /** Trigger panicked sprinting among civilians within `radius` of gunfire, explosions, or crashes! */
+  triggerPanic(x: number, z: number, radius = 28): void {
+    const r2 = radius * radius;
+    for (let i = 0; i < this.pedestrians.length; i++) {
+      const p = this.pedestrians[i];
+      const dx = p.x - x;
+      const dz = p.z - z;
+      if (dx * dx + dz * dz <= r2) {
+        p.panicTimer = 4.5 + (i % 4) * 0.8;
+        p.pauseTimer = 0;
+      }
+    }
+  }
+
+  private recyclePedNear(p: PedestrianAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    const edges = this.graph.edges;
+    if (edges.length === 0) return;
+    const minR2 = minR * minR;
+    const maxR2 = maxR * maxR;
+    const tries = Math.min(edges.length, 40);
+    for (let k = 0; k < tries; k++) {
+      this.recycleCursor = (this.recycleCursor + 13) % edges.length;
+      const edge = edges[this.recycleCursor];
+      const t = 0.1 + (((p.id * 29 + k * 19) % 80) / 100);
+      const pos = this.graph.lanePosition(edge, t, p.side * (edge.roadWidth * 0.5 + 1.55));
+      const dx = pos.x - cx;
+      const dz = pos.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minR2 || d2 > maxR2) continue;
+      p.edge = edge;
+      p.t = t;
+      p.x = pos.x;
+      p.z = pos.z;
+      p.vx = edge.dx * p.baseSpeed;
+      p.vz = edge.dz * p.baseSpeed;
+      p.yaw = Math.atan2(edge.dx, edge.dz);
+      p.pauseTimer = 0;
+      return;
+    }
   }
 
   private syncMeshes(): void {

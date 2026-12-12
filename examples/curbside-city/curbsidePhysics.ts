@@ -628,10 +628,19 @@ export class CurbsidePursuitAI {
 
     if (this.mode === 'route') {
       if (this.routeRefresh <= 0 || this.routePts.length === 0) {
-        this.routeRefresh = 0.75;
+        this.routeRefresh = 0.65;
         this.routePts = graph.findRoutePoints(car.x, car.z, quarry.x, quarry.z);
       }
-      const pt = this.routePts.length > 1 ? this.routePts[1] : this.routePts[0];
+      // Pop waypoints immediately as the cruiser passes within 11.5m so it never circles back around a passed node!
+      while (
+        this.routePts.length > 1 &&
+        Math.hypot(this.routePts[0].x - car.x, this.routePts[0].z - car.z) < 11.5
+      ) {
+        this.routePts.shift();
+      }
+      const pt = this.routePts.length > 1 && Math.hypot(this.routePts[0].x - car.x, this.routePts[0].z - car.z) < 11.5
+        ? this.routePts[1]
+        : this.routePts[0];
       if (pt) { aimX = pt.x; aimZ = pt.z; }
       want = Math.min(car.maxSpeed, 22 + stars * 3);
     } else if (this.mode === 'box') {
@@ -710,7 +719,24 @@ export class CurbsidePursuitAI {
       this.stuckTimer = 0;
     }
 
+    const aimGap = Math.hypot(aimX - car.x, aimZ - car.z);
     const diff = wrapAngle(Math.atan2(aimX - car.x, aimZ - car.z) - car.heading);
+
+    // Prevent Turning-Circle Orbit Trap: if aim point is inside turning radius (< 8.5m) & sharply sideways/behind (> 54°),
+    // either park cleanly (box mode) or execute a crisp 3-point reverse pivot instead of orbiting in endless circles!
+    if (aimGap < 8.5 && Math.abs(diff) > 0.95) {
+      if (this.mode === 'box' && aimGap < 4.5) {
+        return { throttle: vF > 0.4 ? -0.9 : 0, steer: 0, handbrake: true };
+      }
+      if (vF > 1.5) {
+        // Brake hard first before pivoting
+        return { throttle: -1.0, steer: Math.max(-1, Math.min(1, -diff * 2.3)), handbrake: true };
+      }
+      this.reverseTimer = 0.65;
+      this.reverseSign = diff >= 0 ? 1 : -1;
+      return { throttle: -0.8, steer: 0.85 * this.reverseSign, handbrake: false };
+    }
+
     if (Math.abs(diff) > 1.0 && vF > 14) want = Math.min(want, 8);
     let throttle = Math.max(-1, Math.min(1, (want - vF) * 0.45));
     if (vF < 0.6 && want > 0.5) throttle = Math.max(0.25, throttle);

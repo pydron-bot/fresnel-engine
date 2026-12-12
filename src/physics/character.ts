@@ -242,7 +242,7 @@ export class CharacterActor {
 
   update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
-    if (!this.group.visible) return;
+    if (!this.group.visible && !ctrl) return;
 
     if (this.ragdoll) {
       this.stepRagdoll(safeDt, collisionWorld);

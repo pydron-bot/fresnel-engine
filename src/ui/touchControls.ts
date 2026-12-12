@@ -9,6 +9,8 @@ export interface TouchActionDef {
   id: string;
   label: string;
   hold?: boolean; // true = stays true while pressed; false = fires one-shot callback / flag
+  /** When true, dragging this button acts as a 360° twin-stick aim pad (`state.aimX`, `state.aimY`, `state.aimActive`)! */
+  aimStick?: boolean;
   accent?: boolean;
   danger?: boolean;
   visible?: boolean;
@@ -18,6 +20,9 @@ export interface TouchActionDef {
 export interface TouchControlsState {
   moveX: number; // [-1, 1] left/right
   moveY: number; // [-1, 1] back/forward
+  aimX: number;  // [-1, 1] twin-stick aim X (screen right)
+  aimY: number;  // [-1, 1] twin-stick aim Y (screen up)
+  aimActive: boolean;
   holds: Record<string, boolean>;
 }
 
@@ -128,7 +133,7 @@ function ensureStyles(): void {
 
 export class TouchControls {
   readonly root: HTMLDivElement;
-  readonly state: TouchControlsState = { moveX: 0, moveY: 0, holds: {} };
+  readonly state: TouchControlsState = { moveX: 0, moveY: 0, aimX: 0, aimY: 0, aimActive: false, holds: {} };
   private _visible: boolean;
 
   private readonly stickBase: HTMLDivElement;
@@ -198,21 +203,51 @@ export class TouchControls {
       btn.type = 'button';
       btn.className = `fe-act-btn${act.accent ? ' accent' : ''}${act.danger ? ' danger' : ''}${act.visible === false ? ' hidden' : ''}`;
       btn.textContent = act.label;
+      let btnPointerId: number | null = null;
+      let btnOriginX = 0;
+      let btnOriginY = 0;
       btn.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
+        btnPointerId = e.pointerId;
+        btn.setPointerCapture?.(e.pointerId);
+        const r = btn.getBoundingClientRect();
+        btnOriginX = r.left + r.width * 0.5;
+        btnOriginY = r.top + r.height * 0.5;
         btn.classList.add('active');
         if (act.hold) this.state.holds[act.id] = true;
         act.onPress?.();
       });
+      if (act.aimStick) {
+        btn.addEventListener('pointermove', (e) => {
+          if (e.pointerId !== btnPointerId) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const ax = computeStickAxes(e.clientX - btnOriginX, e.clientY - btnOriginY, 34, 0.16);
+          if (Math.hypot(ax.x, ax.y) > 0.05) {
+            this.state.aimX = ax.x;
+            this.state.aimY = ax.y;
+            this.state.aimActive = true;
+            btn.style.transform = `translate3d(${(ax.clampedDx * 0.35).toFixed(1)}px, ${(ax.clampedDy * 0.35).toFixed(1)}px, 0px) scale(0.95)`;
+          }
+        });
+      }
       const release = (e: PointerEvent) => {
+        if (btnPointerId !== null && e.pointerId !== btnPointerId) return;
+        btnPointerId = null;
         e.stopPropagation();
         btn.classList.remove('active');
         if (act.hold) this.state.holds[act.id] = false;
+        if (act.aimStick) {
+          this.state.aimX = 0;
+          this.state.aimY = 0;
+          this.state.aimActive = false;
+          btn.style.transform = '';
+        }
       };
       btn.addEventListener('pointerup', release);
       btn.addEventListener('pointercancel', release);
-      btn.addEventListener('pointerleave', release);
+      btn.addEventListener('lostpointercapture', release);
       this.buttons.set(act.id, btn);
       cluster.appendChild(btn);
     }
@@ -263,6 +298,9 @@ export class TouchControls {
     if (!on) {
       this.state.moveX = 0;
       this.state.moveY = 0;
+      this.state.aimX = 0;
+      this.state.aimY = 0;
+      this.state.aimActive = false;
       for (const k of Object.keys(this.state.holds)) this.state.holds[k] = false;
       this.stickKnob.style.transform = 'translate3d(0px, 0px, 0px)';
     }

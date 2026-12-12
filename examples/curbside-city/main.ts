@@ -191,7 +191,7 @@ const sky = new SkyAtmosphere(scene, pipeline.renderer, {
 });
 const collision = new CollisionWorld(24);
 const city = new MapCityBuilder(scene, cityData, collision);
-enhanceCurbsideVisualParity(scene, city, cityData, currentMapId);
+const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
 const graph = city.graph;
 
 // Full Curbside Parity Directors (Economy, Wanted/Police, Missions, Frenzies, Chaos Run, Side Jobs, Living City, Townsfolk)
@@ -399,9 +399,9 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
 }
 
 const isPhoneTier = pipeline.tier === 'phone';
-const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 42 : 96, () => 0);
+const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, () => 0);
 if (isPhoneTier) traffic.setCastShadows(false);
-const crowd = new CrowdSystem(scene, graph, isPhoneTier ? 48 : 140, () => 0.05);
+const crowd = new CrowdSystem(scene, graph, isPhoneTier ? 84 : 165, () => 0.05);
 const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
@@ -602,8 +602,8 @@ const policeUnits: PoliceUnit[] = POLICE_POOL_ARCHETYPES.map((arch, idx) => {
   const px = startNode.x + Math.cos(ang) * (SPACING * 1.15);
   const pz = startNode.z + Math.sin(ang) * (SPACING * 1.15);
   const u = spawnPoliceUnit(px, pz, arch);
-  // Only units 0..1 visible on patrol at 0★; extra force units spawn in cleanly as Heat rises!
-  u.group.visible = idx < 2;
+  // Pursuit units stay hidden at 0★ (`UNITS_BY_STARS[0] = 0`); calm patrol cruisers on streets are lane-following TrafficSystem police!
+  u.group.visible = false;
   return u;
 });
 const curbsideBustMeter = new CurbsideBustMeter();
@@ -1223,6 +1223,8 @@ function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
   firstPerson = mode === 'firstPerson';
   if (mode === 'overhead') {
     settings.cameraStyle = 'overhead';
+    player.group.visible = onFoot;
+    weapons.fpRoot.visible = false;
     curbsideCam.snapTo(onFoot ? player.position.x : car.position.x, onFoot ? player.position.z : car.position.z);
   } else {
     settings.cameraStyle = 'chase';
@@ -1261,7 +1263,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.2.0',
+  version: '4.3.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1400,7 +1402,7 @@ function triggerDetonateOrHorn(): void {
 weaponHudEl.addEventListener('click', () => cycleWeapon(1));
 
 const touchPad = new TouchControls([
-  { id: 'fire', label: 'FIRE', hold: true, danger: true, onPress: () => { fireQueued = true; } },
+  { id: 'fire', label: 'AIM\nFIRE', hold: true, aimStick: true, danger: true, onPress: () => { fireQueued = true; } },
   { id: 'boost', label: 'NITRO', hold: true, accent: true },
   { id: 'jump', label: 'DRIFT', hold: true },
   { id: 'swap', label: 'SWAP', onPress: () => cycleWeapon(1) },
@@ -1645,7 +1647,7 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
     pol.active = false;
     pol.officerActive = false;
     pol.officerMesh.visible = false;
-    pol.group.visible = idx < 2;
+    pol.group.visible = false;
   });
   curbsideBustMeter.reset();
   playerPhys.spin = 0;
@@ -1983,14 +1985,51 @@ window.addEventListener('keydown', (e) => {
   if (slotIdx >= 0 && slotIdx < WEAPON_SPECS.length) selectWeaponSlot(slotIdx);
 });
 
-// Mouse click-to-fire (quick click or while RMB aiming / pointer-locked) + RMB quick tap weapon swap
+// Mouse ground-plane aim cursor (Top-Down) + click/hold-to-fire + Ground Aim Laser Sight & Target Lock Ring!
 const canvasEl = pipeline.renderer.domElement;
+let mouseNdcX = 0;
+let mouseNdcY = 0;
+let mouseAimValid = false;
+const aimRaycaster = new THREE.Raycaster();
+const aimGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0);
+const aimHitPt = new THREE.Vector3();
+const aimNdcVec = new THREE.Vector2();
+
+const aimLaserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -10)]);
+const aimLaserMat = new THREE.LineBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.72, depthWrite: false });
+const aimLaserLine = new THREE.Line(aimLaserGeo, aimLaserMat);
+aimLaserLine.frustumCulled = false;
+aimLaserLine.visible = false;
+scene.add(aimLaserLine);
+
+const aimLockGeo = new THREE.RingGeometry(0.95, 1.25, 24);
+aimLockGeo.rotateX(-Math.PI * 0.5);
+const aimLockMat = new THREE.MeshBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.82, side: THREE.DoubleSide, depthWrite: false });
+const aimLockRing = new THREE.Mesh(aimLockGeo, aimLockMat);
+aimLockRing.visible = false;
+scene.add(aimLockRing);
+
+canvasEl.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'mouse') {
+    const r = canvasEl.getBoundingClientRect();
+    mouseNdcX = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+    mouseNdcY = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1;
+    mouseAimValid = true;
+  }
+});
 canvasEl.addEventListener('pointerdown', (e) => {
   if (e.button === 0) {
     mouseDownX = e.clientX;
     mouseDownY = e.clientY;
     mouseDownAt = performance.now();
-    if (input.isPointerLocked || input.isDown('q')) {
+    if (e.pointerType === 'mouse') {
+      const r = canvasEl.getBoundingClientRect();
+      mouseNdcX = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
+      mouseNdcY = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1;
+      mouseAimValid = true;
+    }
+    const isTopDownNow = settings.cameraStyle === 'overhead' && !firstPerson;
+    if (isTopDownNow || input.isPointerLocked || input.isDown('q')) {
       mouseFireHeld = true;
       fireQueued = true;
     }
@@ -2259,7 +2298,7 @@ const loop = new EngineLoop({
       }
     }
 
-    // ---- Curbside Weapons & Combat Step (On-Foot Firearms/Melee/Throwables + In-Car Drive-By!)
+    // ---- Authentic Curbside Weapons, Twin-Stick / Ground-Cursor Aiming, Smart Auto-Lock & Laser Sight!
     const isTriggerDown = !autoDemo && (input.isDown('j') || mouseFireHeld || !!touchPad.state.holds.fire);
     const justPressedFire = !autoDemo && fireQueued;
     fireQueued = false;
@@ -2270,28 +2309,124 @@ const loop = new EngineLoop({
       player.setAimClip(null);
     }
 
-    if (!player.ragdoll && (isTriggerDown || justPressedFire)) {
-      const origin = new THREE.Vector3();
-      const aimDir = new THREE.Vector3();
-      if (firstPerson) {
-        camera.getWorldDirection(aimDir);
-        origin.copy(camera.position).addScaledVector(aimDir, 0.35);
-        origin.y -= 0.1;
-      } else if (onFoot) {
-        aimDir.set(-Math.sin(camRig.yaw), THREE.MathUtils.clamp(-camRig.pitch * 0.35, -0.35, 0.45), -Math.cos(camRig.yaw)).normalize();
-        player.yaw = Math.atan2(aimDir.x, aimDir.z);
-        origin.set(player.position.x + aimDir.x * 0.45, player.position.y + 1.32, player.position.z + aimDir.z * 0.45);
-      } else {
-        aimDir.set(-Math.sin(camRig.yaw), 0.02, -Math.cos(camRig.yaw)).normalize();
-        origin.set(car.position.x + aimDir.x * 0.9, car.position.y + 1.15, car.position.z + aimDir.z * 0.9);
-      }
+    const activeWeaponForAim = onFoot ? weapons.current : weapons.getDriveByWeapon();
+    const showRangedAim = !autoDemo && !player.ragdoll && !!activeWeaponForAim && activeWeaponForAim.mode !== 'melee';
+    const aimOrigin = new THREE.Vector3();
+    const liveAimDir = new THREE.Vector3();
+    let lockedTargetX = Number.NaN;
+    let lockedTargetZ = Number.NaN;
 
+    const baseActorPos = onFoot ? player.position : car.position;
+    const baseActorYaw = onFoot ? player.yaw : car.yaw;
+
+    if (firstPerson) {
+      camera.getWorldDirection(liveAimDir);
+      aimOrigin.copy(camera.position).addScaledVector(liveAimDir, 0.35);
+      aimOrigin.y -= 0.1;
+    } else if (touchPad.state.aimActive) {
+      // 1. Mobile 360° Twin-Stick Aim (drag AIM/FIRE button in any direction!)
+      liveAimDir.set(touchPad.state.aimX, 0.01, -touchPad.state.aimY).normalize();
+      if (onFoot && !player.ragdoll) player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
+      aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.28 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
+    } else if (classicOverhead && mouseAimValid && !touchPad.visible) {
+      // 2. Desktop Top-Down Ground-Cursor Raycast Aim (1:1 mouse precision on street level!)
+      aimGroundPlane.constant = -(baseActorPos.y + (onFoot ? 1.25 : 1.1));
+      aimNdcVec.set(mouseNdcX, mouseNdcY);
+      aimRaycaster.setFromCamera(aimNdcVec, camera);
+      if (aimRaycaster.ray.intersectPlane(aimGroundPlane, aimHitPt)) {
+        const dx = aimHitPt.x - baseActorPos.x;
+        const dz = aimHitPt.z - baseActorPos.z;
+        if (dx * dx + dz * dz > 0.25) {
+          liveAimDir.set(dx, 0.01, dz).normalize();
+        } else {
+          liveAimDir.set(Math.sin(baseActorYaw), 0.01, Math.cos(baseActorYaw)).normalize();
+        }
+      } else {
+        liveAimDir.set(Math.sin(baseActorYaw), 0.01, Math.cos(baseActorYaw)).normalize();
+      }
+      if (onFoot && !player.ragdoll && (isTriggerDown || justPressedFire || showRangedAim)) {
+        player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
+      }
+      aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.28 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
+    } else if (classicOverhead) {
+      // 3. Smart Curbside Auto-Aim Cone (`26m`, `±62°` ahead of facing direction; locks onto cops, officers & nearby vehicles!)
+      const fdx = Math.sin(baseActorYaw);
+      const fdz = Math.cos(baseActorYaw);
+      let bestScore = Infinity;
+      const checkCandidate = (cx: number, cz: number, priorityWeight: number) => {
+        const dx = cx - baseActorPos.x;
+        const dz = cz - baseActorPos.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 1.2 || d > 26) return;
+        const dot = (dx / d) * fdx + (dz / d) * fdz;
+        if (dot < 0.46) return; // outside ±62° cone
+        const score = (d / priorityWeight) * (1.35 - dot * 0.5);
+        if (score < bestScore) {
+          bestScore = score;
+          lockedTargetX = cx;
+          lockedTargetZ = cz;
+        }
+      };
+      for (const pol of policeUnits) {
+        if (!pol.group.visible) continue;
+        checkCandidate(pol.pos.x, pol.pos.z, 2.2);
+        if (pol.officerActive) checkCandidate(pol.officerPos.x, pol.officerPos.z, 2.5);
+      }
+      if (Number.isNaN(lockedTargetX)) {
+        for (const ag of traffic.agents) {
+          if (Math.abs(ag.x - baseActorPos.x) < 26 && Math.abs(ag.z - baseActorPos.z) < 26) {
+            checkCandidate(ag.x, ag.z, ag.isPolice ? 1.9 : 1.0);
+          }
+        }
+      }
+      if (!Number.isNaN(lockedTargetX)) {
+        liveAimDir.set(lockedTargetX - baseActorPos.x, 0.01, lockedTargetZ - baseActorPos.z).normalize();
+        if (onFoot && !player.ragdoll && (isTriggerDown || justPressedFire)) {
+          player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
+        }
+      } else {
+        liveAimDir.set(fdx, 0.01, fdz).normalize();
+      }
+      aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.28 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
+    } else {
+      // 4. Chase 3P camera crosshair aim
+      liveAimDir.set(-Math.sin(camRig.yaw), THREE.MathUtils.clamp(-camRig.pitch * 0.35, -0.35, 0.45), -Math.cos(camRig.yaw)).normalize();
+      if (onFoot && !player.ragdoll && (isTriggerDown || justPressedFire)) {
+        player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
+      }
+      aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.32 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
+    }
+
+    // Update live Ground Aim Laser Sight & Target Lock Ring!
+    if (showRangedAim && !firstPerson && (onFoot || isTriggerDown || touchPad.state.aimActive)) {
+      const aimLen = !Number.isNaN(lockedTargetX)
+        ? Math.hypot(lockedTargetX - aimOrigin.x, lockedTargetZ - aimOrigin.z)
+        : Math.min(22, activeWeaponForAim?.range ?? 18);
+      const posAttr = aimLaserGeo.attributes.position as THREE.BufferAttribute;
+      posAttr.setXYZ(0, aimOrigin.x, aimOrigin.y - 0.15, aimOrigin.z);
+      posAttr.setXYZ(1, aimOrigin.x + liveAimDir.x * aimLen, aimOrigin.y - 0.15, aimOrigin.z + liveAimDir.z * aimLen);
+      posAttr.needsUpdate = true;
+      aimLaserMat.color.setHex(!Number.isNaN(lockedTargetX) || isTriggerDown ? 0xff4d6d : 0x38e8ff);
+      aimLaserLine.visible = true;
+      if (!Number.isNaN(lockedTargetX)) {
+        aimLockRing.position.set(lockedTargetX, 0.08, lockedTargetZ);
+        aimLockRing.scale.setScalar(1 + Math.sin(simTime * 12) * 0.08);
+        aimLockRing.visible = true;
+      } else {
+        aimLockRing.visible = false;
+      }
+    } else {
+      aimLaserLine.visible = false;
+      aimLockRing.visible = false;
+    }
+
+    if (!player.ragdoll && (isTriggerDown || justPressedFire)) {
       if (!onFoot && !weapons.getDriveByWeapon()) {
         if (justPressedFire) honkCarHorn();
       } else {
         const res = weapons.tryFire({
-          origin,
-          aimDir,
+          origin: aimOrigin,
+          aimDir: liveAimDir,
           driving: !onFoot,
           carYaw: car.yaw,
           carPos: car.position,
@@ -2300,6 +2435,7 @@ const loop = new EngineLoop({
         });
         if (res.fired) {
           if (onFoot && res.animClip) player.playActionClip(res.animClip);
+          crowd.triggerPanic(baseActorPos.x, baseActorPos.z, 30);
           syncControlsUi();
         }
       }
@@ -2336,9 +2472,10 @@ const loop = new EngineLoop({
       showDistrictBanner(distInfo.name, distInfo.accentHex);
     }
 
-    // Traffic & sidewalk crowd AI (crowd now collides cleanly against all buildings, trees & street props!)
+    // Traffic, sidewalk crowd bubble & scattering street pigeons!
     traffic.update(dt, simTime, activePos, sky.night);
     crowd.update(dt, simTime, activePos, activeSpd, collision);
+    visualParity.update(dt, simTime, activePos.x, activePos.z);
 
     // Damage helper with Bodywork & Armor soak
     const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * 0.2);
@@ -2534,7 +2671,7 @@ const loop = new EngineLoop({
     for (let u = 0; u < policeUnits.length; u++) {
       const pol = policeUnits[u];
       const shouldPursue = u < desiredUnits;
-      const shouldShow = shouldPursue || u < 2;
+      const shouldShow = shouldPursue; // At 0★ (`UNITS_BY_STARS[0]=0`), streets use TrafficSystem lane-following patrol cars (never fixed-point orbit!)
       if (shouldPursue && !pol.active) {
         // Spawn newly dispatched backup unit cleanly on a road node ~68–95m from the player!
         const ang = (u * 2.1 + simTime * 0.3) % (Math.PI * 2);
@@ -3101,7 +3238,9 @@ const loop = new EngineLoop({
 
     // Sync Skinned Pedestrians, Car Shadows & Lamp Pools BEFORE pipeline.render() (zero 1-frame lag & zero GC!)
     if (skinnedPedPool.length > 0) {
-      const pedCap = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 6 : pipeline.tier === 'medium' ? 10 : skinnedPedPool.length;
+      const pedCap = isOverheadNow
+        ? (pipeline.tier === 'phone' || pipeline.tier === 'low' ? 0 : 4)
+        : (pipeline.tier === 'phone' || pipeline.tier === 'low' ? 4 : pipeline.tier === 'medium' ? 8 : 12);
       const nearby: { idx: number; d2: number }[] = [];
       for (let i = 0; i < crowd.pedestrians.length; i++) {
         const p = crowd.pedestrians[i];

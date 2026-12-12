@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { CollisionWorld, MapCityBuilder, type CityMapFile } from '../src/index';
+import { CharacterActor, CollisionWorld, CrowdSystem, MapCityBuilder, TrafficSystem, type CityMapFile } from '../src/index';
 import {
   ALL_PERKS,
   SHOP_ITEMS,
@@ -246,5 +246,40 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     expect(rig.currentHeight).toBeGreaterThan(32); // climbs with speed
     expect(rig.focusZ).toBeLessThan(-18); // leads ahead in -Z travel direction
     expect(cam.fov).toBeCloseTo(62, 0); // portrait mobile FOV
+  });
+
+  it('prevents cop orbit-circling, recycles traffic & crowd inside camera bubble, and allows 1P player movement', () => {
+    // 1. Turning-circle orbit prevention: cop with close perpendicular target brakes/reverses instead of driving forward in donuts!
+    const graph = RoadGraph.createGrid({ blocksX: 8, blocksZ: 8, spacing: 64 });
+    const ai = new CurbsidePursuitAI();
+    const cop: PhysicsCarState = {
+      x: 0, z: 0, vx: 0, vz: 0.4, heading: 0, yawRate: 0, spin: 0, archetype: 'police',
+      maxSpeed: 36, accel: 18, brakeDecel: 28, steerRate: 2.7, latAccel: 24, health: 130,
+    };
+    // Target is 5.5m directly to the right (+X, perpendicular 90° inside minimum turning circle)
+    const ctrl = ai.step(cop, { x: 5.5, z: 0, vx: 0, vz: 6, heading: 0, inCar: true, seen: true }, 2, 0, 0.016, graph, []);
+    expect(ctrl.throttle).toBeLessThan(0); // reverses/pivots instead of orbiting forward!
+
+    // 2. TrafficSystem & CrowdSystem keep vehicles & pedestrians densely concentrated inside the camera bubble!
+    const scene = new THREE.Scene();
+    const traffic = new TrafficSystem(scene, graph, 24);
+    const crowd = new CrowdSystem(scene, graph, 32);
+    const playerPos = new THREE.Vector3(64, 0, -64);
+    traffic.update(0.016, 1.0, playerPos, 0);
+    crowd.update(0.016, 1.0, playerPos, 0);
+    const nearbyCars = traffic.agents.filter((a) => Math.hypot(a.x - playerPos.x, a.z - playerPos.z) <= 132).length;
+    const nearbyPeds = crowd.pedestrians.filter((p) => Math.hypot(p.x - playerPos.x, p.z - playerPos.z) <= 98).length;
+    expect(nearbyCars).toBeGreaterThanOrEqual(20);
+    expect(nearbyPeds).toBeGreaterThanOrEqual(28);
+    crowd.triggerPanic(playerPos.x, playerPos.z, 90);
+    expect(crowd.pedestrians.some((p) => (p.panicTimer ?? 0) > 0)).toBe(true);
+
+    // 3. 1P view mode fix: CharacterActor still moves when `player.group.visible = false`!
+    const actor = new CharacterActor(scene, () => 0, new THREE.Vector3(0, 0, 0));
+    actor.group.visible = false;
+    for (let i = 0; i < 15; i++) {
+      actor.update(0.03, i * 0.03, { moveX: 0, moveY: 1, cameraYaw: 0, sprint: true, jump: false });
+    }
+    expect(actor.position.z).toBeLessThan(-0.8);
   });
 });
