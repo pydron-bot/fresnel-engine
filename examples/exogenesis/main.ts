@@ -20,6 +20,7 @@ import {
   ParticleSystem,
   WeatherSystem,
   AssetLibrary,
+  ComputeSwarmField,
   PrintedConstruction,
   ShieldDomes,
   DecalSystem,
@@ -161,6 +162,7 @@ scene.add(terrainMesh);
 const particles = new ParticleSystem(scene, 750, 900);
 const decals = new DecalSystem(scene, 240);
 const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: terrainHeight });
+const spores = new ComputeSwarmField(scene, { count: 160, radius: 44, minY: 1.5, maxY: 9.0, speed: 2.2, color: 0x7ef7e4, size: 0.14 });
 const profiler = new EngineProfiler({ pipeline, sky, open: params.get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 900, 420);
 const shields = new ShieldDomes({ color: '#72f0ff', heightAt: terrainHeight });
@@ -1336,6 +1338,8 @@ function updateSimulation(dt: number): void {
   particles.update(dt);
   decals.update(dt);
   debris.update(dt);
+  spores.update(dt, 0, 0, 0);
+  (spores.mesh.material as THREE.MeshBasicMaterial).opacity = 0.25 + (1 - daylight) * 0.65;
   flashes.update(camera, dt, simTime);
 
   // HUD refresh (~6 Hz)

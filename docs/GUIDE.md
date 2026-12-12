@@ -1,4 +1,4 @@
-# Fresnel Engine — Complete Developer & Programming Guide (`v2.5.2`)
+# Fresnel Engine — Complete Developer & Programming Guide (`v3.0.0`)
 
 Welcome to **Fresnel Engine** (`fresnel-engine`), a modular Three.js (`0.186+`) physically-based & stylized rendering and game-runtime SDK engineered for locked **60 fps** across desktop WebGPU/WebGL 2, laptops, iPad, and mobile browsers.
 
@@ -263,13 +263,13 @@ Fresnel Engine defines 5 profiles (`'phone' | 'low' | 'medium' | 'high' | 'ultra
 
 ## 3. Rendering Pipeline & Shader Toolkits
 
-### 3.1 `RenderPipeline` (HalfFloat HDR, EnergyBloom & AgX)
+### 3.1 `RenderPipeline` (HalfFloat HDR, GTAO, SSR, EnergyBloom, DoF, Motion Blur, FXAA & AgX)
 
-`RenderPipeline` wraps:
-1. `WebGLRenderer` (PCFSoft shadows, `autoReset = false` for accurate multi-pass telemetry).
-2. `HalfFloatType` multisampled `EffectComposer` (4× MSAA on `high`/`ultra`).
-3. **`EnergyBloomPass`** — Call of Duty: Advanced Warfare 13-tap Karis-averaged downsample + 9-tap tent upsample (zero firefly shimmer).
-4. **AgX Filmic Tone Mapping + Punchy Grade + Aspect Vignette**.
+`RenderPipeline` renders the scene **once** into a dedicated HalfFloat HDR `sceneTarget` with a hardware `DepthTexture` (zero depth feedback loops!) and executes:
+1. **`GtaoPass`** — Half-res horizon-based Ground-Truth Ambient Occlusion + screen-space sun contact shadows + separable bilateral edge-preserving blur (`High` / `Ultra`).
+2. **`SsrPass`** — Screen-space wet & glossy horizontal surface reflections (roads, plazas, puddles, water).
+3. **`EnergyBloomPass`** — Call of Duty: Advanced Warfare 13-tap Karis-averaged downsample + 9-tap tent upsample.
+4. **`CinematicGradePass`** — 8-tap Vogel Bokeh Depth of Field + radial speed Motion Blur + FXAA 3.11 edge AA + **AgX Filmic Tone Mapping** + Vignette.
 
 ```ts
 const pipeline = new RenderPipeline(scene, camera, {
@@ -277,10 +277,56 @@ const pipeline = new RenderPipeline(scene, camera, {
   exposure: 1.06,
   bloomStrength: 0.36,
   bloomThreshold: 1.05,
+  gtao: true,
+  ssrStrength: 0.45,
 });
-pipeline.setExposure(1.12);
-pipeline.render(dt);
-const { draws, triangles } = pipeline.stats;
+pipeline.setGtao(true, 1.2, 0.6);
+pipeline.setSsr(weather.wetness * 0.56, 32);
+pipeline.setDof(0.55, /* focusM */ 16, /* rangeM */ 14);
+pipeline.setMotionBlur(0.35);
+pipeline.render(dt, sky.sunDir); // passes sunDir for contact shadows!
+```
+
+### 3.6 GLSL Helpers, WebGPU Adaptive Pipeline & `ComputeSwarmField`
+
+- **Adaptive WebGPU / WebGL 2 Pipeline (`createAdaptivePipeline`):** Probes adapter limits via `probeWebGpuLimits()`, initializes `three/webgpu` `WebGPURenderer` when `preferWebGpu: true` and WebGPU is supported, and seamlessly falls back to full WebGL 2 `RenderPipeline`:
+
+```ts
+import { createAdaptivePipeline, ComputeSwarmField } from 'fresnel-engine';
+
+const gfx = await createAdaptivePipeline(scene, camera, { preferWebGpu: true, tier: 'high' });
+console.log('Active backend:', gfx.backend); // 'webgpu' | 'webgl2'
+
+// 1-draw-call cohesive boids / fireflies / spore swarm:
+const swarm = new ComputeSwarmField(scene, { count: 256, radius: 40, color: 0x7ef7e4 });
+// Inside fixedUpdate: swarm.update(dt, 0, 1, 0);
+```
+
+- **GLSL Snippets (`src/render/webgl/surfaceGlsl.ts` & `agxGlsl.ts`):** `AGX_GLSL`, `HEX_TILING_GLSL`, `SPECULAR_AA_GLSL`, `METAMATERIAL_CAR_GLSL`, `RETROREFLECT_GLSL`, `WET_PUDDLE_GLSL`, `SILHOUETTE_RIM_GLSL`, `bakeProceduralSkyIbl`.
+- **Volumetric Clouds & Cloud Shadows (`VolumetricCloudLayer`):** Automatically mounted by `SkyAtmosphere` (3D 8-step Beer-Lambert + Henyey-Greenstein silver-lining cumulus, cirrus wisps, sun god rays). Project matching drifting cloud shadows onto any ground material via `sky.clouds?.injectCloudShadows(terrainMaterial)`.
+- **Instanced Decals (`DecalSystem`), 3D Rigid-Body Debris (`DebrisSystem`), Flow-Field Pathfinding (`FlowFieldGrid`), Skeletal FSM (`AnimationStateMachine`), & Universal `F3` Profiler (`EngineProfiler`):**
+
+```ts
+import { DecalSystem, DebrisSystem, FlowFieldGrid, AnimationStateMachine, EngineProfiler } from 'fresnel-engine';
+
+const decals = new DecalSystem(scene, 320);
+decals.spawn({ kind: 'scorch', x, y, z, width: 3.0, life: 24 });
+
+const debris = new DebrisSystem(scene, { maxChunks: 256, heightAt });
+debris.spawnExplosion({ x, y: y + 0.5, z, count: 16, color: 0x626c76 });
+
+const flow = new FlowFieldGrid({ minX: -80, minZ: -80, maxX: 80, maxZ: 80, cellSize: 3 });
+flow.bakeFromCollision(collision, 0.9);
+flow.computeField(goalX, goalZ);
+const dir = flow.sample(bot.x, bot.z);
+
+const fsm = new AnimationStateMachine(characterRoot, gltf.animations);
+fsm.addEvent('walk', 0.25, 'footstep', () => audio.playImpact(0.2));
+fsm.fadeTo('walk', { loop: true, fadeSec: 0.12 });
+
+// Drop-in F3 / ` Live Profiler, Shader Inspector & Photo Mode (1 line!):
+const profiler = new EngineProfiler({ pipeline, sky });
+// Inside onRender: profiler.recordFrame(emaMs);
 ```
 
 ### 3.2 `DynamicFlashLights` (Zero-Recompile Point Flashes)

@@ -149,6 +149,14 @@ export {
   guardLensflareForRenderTarget,
   type WebGpuLimitsReport,
 } from './render/webgpu/bootstrap';
+export {
+  createAdaptivePipeline,
+  ComputeSwarmField,
+  type RendererBackend,
+  type AdaptivePipelineOptions,
+  type AdaptivePipelineHandle,
+  type SwarmOptions,
+} from './render/webgpu/webgpuPipeline';
 
 // Assets & GLTF/GLB Model Loader
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';

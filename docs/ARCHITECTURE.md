@@ -1,4 +1,4 @@
-# Fresnel Engine `v2.5.2` Architecture Overview
+# Fresnel Engine `v3.0.0` Architecture Overview
 
 For the full hands-on programming guide, recipes, and API examples, see **[docs/GUIDE.md](./GUIDE.md)**.
 
@@ -25,14 +25,15 @@ flowchart LR
 | --- | --- | --- |
 | `src/core/` | `loop`, `ecs`, `events`, `sceneManager`, `input`, `camera`, `audio`, `quality`, `storage` | Fixed-timestep runtime, ECS, pub/sub, unified input, camera rigs, quality profiles, persistence |
 | `src/audio/` | `notes`, `noise`, `drums`, `musicTypes`, `musicEngine`, `musicDirector`, `formantVoice`, `exoPresets` | Zero-asset Web Audio procedural music composer, 15 percussion synths, adaptive mood director, 3-formant vocal synth |
-| `src/render/` | `pipeline`, `webgl/EnergyBloomPass`, `webgl/agxGlsl`, `webgl/surfaceGlsl`, `webgl/skyIbl`, `webgl/printShader`, `webgl/flashLights`, `webgl/stylizedShaders`, `webgl/broadcastPost`, `webgpu/bootstrap` | HDR + AgX post-processing, 3D-print shader, 4-slot dynamic flash lights, stylized cel/outlines/planar reflections, Broadcast VHS/CRT post-pass, WebGPU guards |
-| `src/world/` | `sky`, `terrain`, `water`, `wind`, `foliage`, `city`, `cityMap`, `propInstancer`, `urbanTextures` | Outdoor nature, procedural & 1:1 JSON cities, GPU-instanced props, procedural PBR surface textures |
-| `src/physics/` | `collision`, `vehicle`, `boat`, `character` | Spatial-hash wall-sliding & raycasts, vehicles, Gerstner boats, 2-bone IK + Verlet ragdoll |
+| `src/render/` | `pipeline`, `webgl/{EnergyBloomPass,GtaoPass,SsrPass,CinematicPass,agxGlsl,surfaceGlsl,skyIbl,printShader,flashLights,stylizedShaders,broadcastPost}`, `webgpu/{bootstrap,webgpuPipeline}` | HalfFloat HDR + GTAO + Contact Shadows + Wet SSR + DoF + Motion Blur + FXAA + AgX, 3D-print shader, dynamic flash lights, stylized cel/outlines/reflections, Broadcast VHS/CRT, adaptive WebGPU path & `ComputeSwarmField` |
+| `src/world/` | `sky`, `volumetricClouds`, `terrain`, `water`, `wind`, `foliage`, `city`, `cityMap`, `propInstancer`, `urbanTextures`, `biomeTextures` | Raymarched 3D volumetric clouds + god rays + cloud shadows, outdoor nature, procedural & 1:1 JSON cities, GPU-instanced props, procedural urban & industrial/alien PBR textures |
+| `src/physics/` | `collision`, `vehicle`, `boat`, `character`, `debris` | Spatial-hash wall-sliding & raycasts, vehicles, Gerstner boats, 2-bone IK + Verlet ragdoll, pooled 1-draw 3D rigid-body debris |
+| `src/animation/` | `stateMachine` | Skeletal `AnimationStateMachine` with smooth cross-fades, one-shot returns & normalized event callbacks |
 | `src/combat/` | `weapons` | 8-weapon data-driven FPS/arena ballistics, hitscan, splash projectiles & roles |
-| `src/ai/` | `roadGraph`, `steering`, `traffic`, `autopilot` | A* road networks, Bezier/Ackermann traffic & crowds, 11-ray context-steering autopilot |
+| `src/ai/` | `roadGraph`, `steering`, `traffic`, `autopilot`, `flowField` | A* road networks, Bezier/Ackermann traffic & crowds, 11-ray autopilot, `FlowFieldGrid` obstacle pathfinding |
 | `src/assets/` | `gltfLibrary`, `vehicleGlb` | Parallel GLB manifest loader, `SkeletonUtils` skinned cloner, multi-vehicle atlas slicing |
-| `src/vfx/` | `particles`, `weather`, `shieldDome` | Pooled 2-draw GPU particles, toroidal rain/storm/snow, Fresnel energy shield domes |
-| `src/ui/` | `touchControls`, `viewmodel`, `radar`, `worldMap` | Mobile virtual thumbstick/buttons, anti-clip FPS viewmodels, GPS radar, full interactive world map |
+| `src/vfx/` | `particles`, `weather`, `shieldDome`, `decals` | Pooled 2-draw GPU particles, toroidal rain/storm/snow, Fresnel energy shield domes, 1-draw instanced `DecalSystem` |
+| `src/ui/` | `touchControls`, `viewmodel`, `radar`, `worldMap`, `profiler` | Mobile virtual thumbstick/buttons, anti-clip FPS viewmodels, GPS radar, full interactive world map, universal `F3` `EngineProfiler` & Photo Mode |
 
 ## Performance Rules Built Into Fresnel Engine
 - **Batched Instancing Everywhere:** Foliage (3 draws), Traffic (3 draws), Crowd (2 draws), City Props (~10 draws for 7,000+ props), Particles (2 draws), Weather (1 draw).

@@ -1,4 +1,4 @@
-# Fresnel Engine (`fresnel-engine` `v2.5.2`)
+# Fresnel Engine (`fresnel-engine` `v3.0.0`)
 
 A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based rendering SDK** — engineered for locked 60 fps across desktop WebGPU/WebGL 2, laptops, iPad, and mobile. Ships with **6 playable interactive demos** accessible from a unified demo hub (`https://deeek.org/fresnel-engine/`), with First-Person & Third-Person camera modes (`V`), procedural Web Audio music & formant vocals, stylized & PBR shaders, GLB asset loading, virtual touch controls, collapsible menus, and hands-free Auto Demo modes.
 
@@ -7,7 +7,7 @@ A modular, battle-tested **Three.js (`0.186+`) game engine & physically-based re
 ```sh
 npm install
 npm run dev         # Launch the Fresnel Engine Multi-Demo Hub (http://localhost:5181)
-npm test            # Run full Vitest suite (40 unit tests across 10 suites)
+npm test            # Run full Vitest suite (46 unit tests across 12 suites)
 npm run build       # Build TypeScript SDK (dist/)
 npm run build:demo  # Build all 6 playable demos + Hub (dist-demo/)
 ```
@@ -70,7 +70,8 @@ npm run build:demo  # Build all 6 playable demos + Hub (dist-demo/)
 - **`FirstPersonViewModelRig`** (`ui/viewmodel.ts`) — Scale-preserving anti-wall-clipping camera-attached FPS weapon rig with hip-fire ↔ ADS interpolation, walk bob, mouse sway, recoil kick, melee slash & barrel muzzle queries.
 - **`ParticleSystem`** (`vfx/particles.ts`) — Pooled 2-draw GPU-instanced VFX (tire smoke, nitro flames, sparks, water spray, radial bursts).
 - **`WeatherSystem`** (`vfx/weather.ts`) — Toroidal camera-wrapped Rain, Storm (with lightning flashes) & Snow driving live `wetness`.
-- **`RenderPipeline`** (`render/pipeline.ts`) — HalfFloat HDR `EffectComposer` + **CoD:AW `EnergyBloomPass`** + **AgX Filmic** grade/vignette + accurate full-frame draw stats.
+- **`RenderPipeline` & `createAdaptivePipeline`** (`render/pipeline.ts`, `render/webgpu/webgpuPipeline.ts`) — Dedicated HalfFloat HDR + DepthTexture pipeline with **GTAO + Contact Shadows**, **Wet-Surface SSR**, **CoD:AW `EnergyBloomPass`**, **Bokeh DoF**, **Speed Motion Blur**, **FXAA**, **AgX Filmic**, optional **WebGPU (`three/webgpu`)** adaptive backend, and 1-draw **`ComputeSwarmField`** boids.
+- **`VolumetricCloudLayer`, `DecalSystem`, `DebrisSystem`, `FlowFieldGrid`, `AnimationStateMachine` & `EngineProfiler`** — 3D raymarched cumulus clouds + god rays + ground cloud shadows, pooled 1-draw surface decals, 1-draw 3D rigid-body debris, grid flow-field pathfinding, skeletal cross-fade FSM, and universal **`F3` / `` ` ``** Live Profiler & Photo Mode across all demos.
 - **`MinimapRadar`** (`ui/radar.ts`) — 2D Canvas GPS radar rendering `RoadGraph` streets, A* cyan route, traffic/police blips, objective beacon & heading-up player chevron.
 - **`WorldMapOverlay`** (`ui/worldMap.ts`) — Interactive full-map 2D Canvas overlay (`M` key) displaying named districts, parks, roads, A* routes & color-coded landmarks with click-to-Fast-Travel and click-to-Set-Waypoint.
 - **`TouchControls`** (`ui/touchControls.ts`) — Multi-touch virtual analog thumbstick & customizable action button cluster for mobile & tablets.
