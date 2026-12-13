@@ -122,7 +122,27 @@ export {
   type NetworkEdgeInput,
 } from './ai/roadGraph';
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
-export { TrafficSystem, CrowdSystem, type TrafficAgent, type TrafficArchetype, type PedestrianAgent } from './ai/traffic';
+export {
+  TrafficSystem,
+  CrowdSystem,
+  DRIVER_TRAIT_SHARES,
+  DRIVER_TRAITS,
+  CITY_TRAFFIC_MIX,
+  COUNTRY_TRAFFIC_MIX,
+  rollDriverTrait,
+  rollRageOutcome,
+  trafficPaintHex,
+  pickTrafficArchetype,
+  type TrafficAgent,
+  type TrafficArchetype,
+  type DriverTrait,
+  type RageOutcome,
+  type DriverTraitTune,
+  type ParkingSpotDef,
+  type SirenSource,
+  type TrafficIncidentEvent,
+  type PedestrianAgent,
+} from './ai/traffic';
 export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
 export { FlowFieldGrid, type FlowFieldOptions } from './ai/flowField';
 export {

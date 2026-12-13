@@ -539,53 +539,7 @@ export function enhanceCurbsideVisualParity(
   addInstanced(hvacUnitGeo, hvacMat, hvacMats, false);
   addInstanced(awnGeo, awnMat, awningMats, false);
 
-  // 5. Parked Kerbside & Carpark Vehicles (~130 parked cars lining commercial blocks & parking bays — 2 InstancedMesh draws!)
-  const parkedSpots: { x: number; z: number; heading: number; hex: number }[] = [];
-  const parkedPalette = [0x3b82f6, 0xef4444, 0xe5e7eb, 0xf59e0b, 0x10b981, 0x64748b, 0x1e293b, 0xd946ef, 0x06b6d4, 0xf97316];
-  const rawParking = (data as CityMapFile & { parking?: readonly { x: number; z: number; heading: number }[] }).parking ?? [];
-  for (let i = 0; i < rawParking.length && parkedSpots.length < 90; i++) {
-    const p = rawParking[i];
-    parkedSpots.push({ x: p.x, z: p.z, heading: p.heading, hex: parkedPalette[i % parkedPalette.length] });
-  }
-  for (let i = 0; i < city.graph.edges.length && parkedSpots.length < 135; i += 3) {
-    const e = city.graph.edges[i];
-    if (e.from > e.to || e.length < 36 || e.roadWidth < 11) continue;
-    const t = 0.34 + (i % 3) * 0.16;
-    const side = i % 2 === 0 ? 1 : -1;
-    const pos = city.graph.lanePosition(e, t, side * (e.roadWidth * 0.5 - 1.05));
-    const heading = Math.atan2(e.dx, e.dz) + (side < 0 ? Math.PI : 0);
-    parkedSpots.push({ x: pos.x, z: pos.z, heading, hex: parkedPalette[(i * 7) % parkedPalette.length] });
-  }
-  if (parkedSpots.length > 0) {
-    const pBodyGeo = new THREE.BoxGeometry(1.88, 0.64, 4.15);
-    pBodyGeo.translate(0, 0.48, 0);
-    const pCabGeo = new THREE.BoxGeometry(1.56, 0.46, 2.0);
-    pCabGeo.translate(0, 0.98, -0.15);
-    const pBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.45 });
-    const pCabMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.2, metalness: 0.65 });
-    const pBodies = new THREE.InstancedMesh(pBodyGeo, pBodyMat, parkedSpots.length);
-    const pCabs = new THREE.InstancedMesh(pCabGeo, pCabMat, parkedSpots.length);
-    pBodies.receiveShadow = true;
-    const pc = new THREE.Color();
-    for (let i = 0; i < parkedSpots.length; i++) {
-      const sp = parkedSpots[i];
-      dm.position.set(sp.x, 0, sp.z);
-      dm.rotation.set(0, sp.heading, 0);
-      dm.scale.set(1, 1, 1);
-      dm.updateMatrix();
-      pBodies.setMatrixAt(i, dm.matrix);
-      pCabs.setMatrixAt(i, dm.matrix);
-      pBodies.setColorAt(i, pc.setHex(sp.hex));
-      collision?.addOrientedBox(`parked-kerb-${i}`, sp.x, sp.z, 1.9, 4.2, sp.heading, 'vehicle', 1.35);
-    }
-    pBodies.instanceMatrix.needsUpdate = true;
-    pCabs.instanceMatrix.needsUpdate = true;
-    pBodies.computeBoundingSphere();
-    pCabs.computeBoundingSphere();
-    if (pBodies.instanceColor) pBodies.instanceColor.needsUpdate = true;
-    group.add(pBodies, pCabs);
-    disposables.push(pBodyGeo, pCabGeo, pBodyMat, pCabMat);
-  }
+  // 5. Parked Kerbside & Carpark Vehicles are now 100% live, stealable, smashable GLB vehicles managed by TrafficSystem (v4.7.0)!
 
   // 6. Living Street Pigeon Flocks (56 birds in 8 street/plaza clusters that peck on sidewalks & scatter into flight when approached!)
   interface PigeonState {

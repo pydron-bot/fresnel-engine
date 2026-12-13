@@ -186,6 +186,7 @@ export interface CombatContext {
   ) => void;
   onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
   onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
+  onTrafficDamaged?: (agent: TrafficAgent, dmg: number, impactSpeed?: number) => void;
   onHeliDamaged?: (dmg: number) => void;
 }
 
@@ -625,7 +626,7 @@ export class CurbsideWeapons {
         }
       }
     }
-    // Can also punch nearby traffic/police doors!
+    // Can also punch nearby traffic/parked/police doors!
     for (const pol of this.ctx.police) {
       if (pol.active === false) continue;
       if (Math.hypot(pol.pos.x - origin.x, pol.pos.z - origin.z) < range + 1.5) {
@@ -633,6 +634,17 @@ export class CurbsideWeapons {
         this.ctx.onPoliceDamaged?.(pol, dmg * 0.4, pol.pos);
         this.ctx.particles.burst({ x: pol.pos.x, y: 0.9, z: pol.pos.z, count: 10, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
         this.ctx.onAddHeat(0.60, true, 'ramCop');
+      }
+    }
+    for (const ag of this.ctx.traffic) {
+      const dx = ag.x - origin.x;
+      const dz = ag.z - origin.z;
+      const d = Math.hypot(dx, dz);
+      if (d < range + 1.55 && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.25) {
+        hitAny = true;
+        this.ctx.onTrafficDamaged?.(ag, dmg * 0.45, heavy ? 5.0 : 3.2);
+        this.ctx.particles.burst({ x: ag.x, y: 0.9, z: ag.z, count: 8, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
+        this.ctx.onAddHeat(ag.isPolice ? 0.60 : 0.12, ag.isPolice, ag.isPolice ? 'ramCop' : 'nuisance');
       }
     }
     if (hitAny) this.ctx.onCameraShake(heavy ? 0.32 : 0.16);
@@ -796,9 +808,10 @@ export class CurbsideWeapons {
         this.ctx.onPoliceDamaged?.(hitPol, spec.damage * 0.55, this.tmpA.set(endX, endY, endZ));
         this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'car' && hitCar) {
-        hitCar.speed = Math.max(0, hitCar.speed * 0.4);
+        hitCar.speed = Math.max(0, hitCar.speed * 0.65);
+        this.ctx.onTrafficDamaged?.(hitCar, spec.damage * 0.62, 6.0);
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 7, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
-        this.ctx.onAddHeat(0.10 / spec.pellets, false, 'nuisance');
+        this.ctx.onAddHeat((hitCar.isPolice ? 0.15 : 0.10) / spec.pellets, hitCar.isPolice, hitCar.isPolice ? 'shootCop' : 'nuisance');
       } else if (hitKind === 'heli') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 12, speedMax: 9, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
         this.ctx.onHeliDamaged?.(spec.damage);
@@ -1037,6 +1050,7 @@ export class CurbsideWeapons {
         hitSomething = true;
         ag.speed = 0;
         ag.braking = true;
+        this.ctx.onTrafficDamaged?.(ag, carDmg * (1 - d / radius), 12.0);
         this.ctx.particles.burst({ x: ag.x, y: 1.0, z: ag.z, count: 16, speedMax: 8, colorStart: 0xff9f43, colorEnd: 0xff2200, additive: true });
       }
     }
@@ -1326,6 +1340,11 @@ export class CurbsideWeapons {
         for (const pol of this.ctx.police) {
           if (Math.hypot(pol.pos.x - fp.x, pol.pos.z - fp.z) < 3.8) {
             this.ctx.onPoliceDamaged?.(pol, 14, this.tmpB.set(fp.x, 0.5, fp.z));
+          }
+        }
+        for (const ag of this.ctx.traffic) {
+          if (Math.hypot(ag.x - fp.x, ag.z - fp.z) < 3.8) {
+            this.ctx.onTrafficDamaged?.(ag, 16, 6.0);
           }
         }
       }

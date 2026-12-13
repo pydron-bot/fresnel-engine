@@ -1,10 +1,14 @@
 /**
- * GPU-Instanced AI Traffic & Sidewalk Crowd Systems (`TrafficSystem`, `CrowdSystem`) for Fresnel Engine:
- *  - `TrafficSystem`: Physically smooth C¹ Quadratic-Bezier intersection cornering, corner deceleration,
- *    rate-limited Ackermann bicycle yaw + suspension roll/pitch, signal & headway obeying, AND pluggable
- *    multi-archetype Blender GLB car instancing (`attachVehicleArchetypes`)!
- *  - `CrowdSystem`: Velocity-driven zero-jerk pedestrian steering around sidewalk corners, car-evasion flee,
- *    6-part articulated swinging limbs/torso/head instancing, plus seamless LOD handoff to skeletal GLB rigs!
+ * Authentic 1:1 Curbside GPU-Instanced AI Traffic, Live Parked Cars, Driver Traits & Road Rage
+ * (`src/ai/traffic.ts` — Phase 3 `v4.7.0`):
+ *  - All 15 City (`CITY_TRAFFIC_MIX`) & 18 Northridge (`COUNTRY_TRAFFIC_MIX`) vehicle archetypes with
+ *    exact Curbside liveries (`taxi, ambulance, firetruck, bus, garbage_truck, tow_truck, limo, ice_cream_van,
+ *    logging_truck, rv, scooter, atv, wagon`, etc.) and `50%` of ambulances & firetrucks responding on
+ *    active emergency calls (`17 m/s`, flashing sirens!).
+ *  - Live interactive kerbside & car-park `parked` GLB vehicles (stealable, smashable, car-alarm-equipped!).
+ *  - 5 `DriverTrait` personalities (`normal 55%, speeder 12%, cautious 12%, hothead 10%, distracted 11%`):
+ *    speeder oncoming-lane overtaking, cautious green-light delay, hothead tailgating/horns, distracted
+ *    lane drift + windshield phone glow, siren pull-over yielding (`40 m`), and crash Panic vs. Road Rage pursuit!
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -20,7 +24,183 @@ export type TrafficArchetype =
   | 'pickup'
   | 'van'
   | 'taxi'
-  | 'police';
+  | 'police'
+  | 'police_suv'
+  | 'swat'
+  | 'cop_bike'
+  | 'scooter'
+  | 'atv'
+  | 'bus'
+  | 'limo'
+  | 'garbage_truck'
+  | 'tow_truck'
+  | 'ice_cream_van'
+  | 'ambulance'
+  | 'firetruck'
+  | 'wagon'
+  | 'logging_truck'
+  | 'rv'
+  | 'snowplough';
+
+export type DriverTrait = 'normal' | 'speeder' | 'cautious' | 'hothead' | 'distracted';
+export type RageOutcome = 'argue' | 'blows' | 'chase';
+
+export interface DriverTraitTune {
+  cruise: number;
+  turn: number;
+  gap: number;
+  amber: number;
+  react: readonly [number, number];
+  honkPlayer: number;
+  honkSlow: number;
+  drift: number;
+  overtakes: boolean;
+  /** Hit hard by player: [panicShare, rageShare] (remainder bail out). */
+  hit: readonly [number, number];
+}
+
+export const DRIVER_TRAIT_SHARES: ReadonlyArray<readonly [DriverTrait, number]> = [
+  ['normal', 0.55],
+  ['speeder', 0.12],
+  ['cautious', 0.12],
+  ['hothead', 0.10],
+  ['distracted', 0.11],
+];
+
+export const DRIVER_TRAITS: Readonly<Record<DriverTrait, DriverTraitTune>> = {
+  normal: { cruise: 1.0, turn: 1.0, gap: 1.0, amber: 7.0, react: [0, 0], honkPlayer: 1.5, honkSlow: 12, drift: 0, overtakes: false, hit: [0.55, 0.25] },
+  speeder: { cruise: 1.25, turn: 1.15, gap: 0.6, amber: 4.5, react: [0, 0], honkPlayer: 1.0, honkSlow: 4, drift: 0, overtakes: true, hit: [0.45, 0.40] },
+  cautious: { cruise: 0.70, turn: 0.75, gap: 1.5, amber: 10.0, react: [1.5, 2.5], honkPlayer: 4.0, honkSlow: 999, drift: 0, overtakes: false, hit: [0.55, 0.05] },
+  hothead: { cruise: 1.10, turn: 1.05, gap: 0.55, amber: 6.0, react: [0, 0], honkPlayer: 0.5, honkSlow: 2, drift: 0, overtakes: false, hit: [0.20, 0.70] },
+  distracted: { cruise: 0.95, turn: 0.90, gap: 1.0, amber: 7.0, react: [1.0, 3.0], honkPlayer: 2.5, honkSlow: 999, drift: 0.45, overtakes: false, hit: [0.50, 0.10] },
+};
+
+export function rollDriverTrait(r: number): DriverTrait {
+  let acc = 0;
+  for (const [t, share] of DRIVER_TRAIT_SHARES) {
+    acc += share;
+    if (r < acc) return t;
+  }
+  return 'normal';
+}
+
+export function rollRageOutcome(trait: DriverTrait, r: number): RageOutcome {
+  const table: Record<DriverTrait, readonly [number, number]> = {
+    hothead: [0.35, 0.30],
+    speeder: [0.40, 0.15],
+    normal: [0.15, 0.15],
+    cautious: [0.0, 0.05],
+    distracted: [0.10, 0.10],
+  };
+  const [chase, blows] = table[trait];
+  return r < chase ? 'chase' : r < chase + blows ? 'blows' : 'argue';
+}
+
+/** Exact Original Curbside 15-vehicle City traffic mix (`game/population.ts`). */
+export const CITY_TRAFFIC_MIX: ReadonlyArray<readonly [TrafficArchetype, number]> = [
+  ['sedan', 0.23],
+  ['compact', 0.18],
+  ['taxi', 0.12],
+  ['pickup', 0.10],
+  ['van', 0.10],
+  ['sports', 0.07],
+  ['muscle', 0.04],
+  ['scooter', 0.025],
+  ['bus', 0.025],
+  ['limo', 0.02],
+  ['garbage_truck', 0.015],
+  ['tow_truck', 0.015],
+  ['ice_cream_van', 0.015],
+  ['ambulance', 0.015],
+  ['firetruck', 0.01],
+  ['police', 0.02],
+];
+
+/** Exact Original Curbside 18-vehicle Northridge mountain-valley traffic mix (`game/population.ts`). */
+export const COUNTRY_TRAFFIC_MIX: ReadonlyArray<readonly [TrafficArchetype, number]> = [
+  ['pickup', 0.30],
+  ['sedan', 0.14],
+  ['van', 0.12],
+  ['compact', 0.08],
+  ['wagon', 0.06],
+  ['muscle', 0.06],
+  ['logging_truck', 0.04],
+  ['tow_truck', 0.035],
+  ['rv', 0.025],
+  ['sports', 0.025],
+  ['taxi', 0.015],
+  ['garbage_truck', 0.015],
+  ['bus', 0.015],
+  ['scooter', 0.01],
+  ['atv', 0.01],
+  ['ice_cream_van', 0.01],
+  ['ambulance', 0.015],
+  ['firetruck', 0.015],
+  ['police_suv', 0.01],
+];
+
+const FIXED_LIVERY_HEX: Partial<Record<TrafficArchetype, number>> = {
+  taxi: 0xf2c12e,
+  ambulance: 0xf4f4f0,
+  firetruck: 0xc3191c,
+  bus: 0xe8a21e,
+  garbage_truck: 0x3f7a3a,
+  tow_truck: 0xe8b923,
+  snowplough: 0xe8782a,
+  police: 0xf2f2f2,
+  police_suv: 0xf2f2f2,
+  cop_bike: 0xf2f2f2,
+  swat: 0x1b1f27,
+};
+
+const MULTI_LIVERY_HEX: Partial<Record<TrafficArchetype, readonly number[]>> = {
+  limo: [0x121316, 0xf2f2ee, 0x1c1c24],
+  ice_cream_van: [0xf7c6d9, 0xbfe8d8, 0xf5ead0, 0xc9dcf5],
+  logging_truck: [0xc8342b, 0x2f6fc0, 0x3d7a4a, 0xe8b923, 0x1f2328],
+  rv: [0xefe8d6, 0xe6dcc4],
+};
+
+const STREET_PAINTS = [0xc8342b, 0x2f6fc0, 0xd9d6cc, 0xe8b923, 0x3d7a4a, 0x1f2328, 0x8a8f96, 0x7a2f5a, 0xc86a2b];
+
+export function trafficPaintHex(archetype: TrafficArchetype, rand: () => number): number {
+  const fixed = FIXED_LIVERY_HEX[archetype];
+  if (fixed !== undefined) return fixed;
+  const multi = MULTI_LIVERY_HEX[archetype];
+  if (multi) return multi[Math.floor(rand() * multi.length)];
+  return STREET_PAINTS[Math.floor(rand() * STREET_PAINTS.length)];
+}
+
+export function pickTrafficArchetype(
+  mix: ReadonlyArray<readonly [TrafficArchetype, number]>,
+  rand: () => number,
+): TrafficArchetype {
+  let r = rand();
+  for (const [arch, w] of mix) {
+    r -= w;
+    if (r <= 0) return arch;
+  }
+  return mix[mix.length - 1][0];
+}
+
+export interface ParkingSpotDef {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+export interface SirenSource {
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+}
+
+export type TrafficIncidentEvent =
+  | { kind: 'honk'; agent: TrafficAgent }
+  | { kind: 'alarm'; agent: TrafficAgent }
+  | { kind: 'rageStart'; agent: TrafficAgent }
+  | { kind: 'bailOut'; agent: TrafficAgent; x: number; z: number; yaw: number }
+  | { kind: 'wrecked'; agent: TrafficAgent; x: number; z: number };
 
 export interface TrafficAgent {
   id: number;
@@ -39,8 +219,27 @@ export interface TrafficAgent {
   roll: number;
   pitch: number;
   isPolice: boolean;
+  /** True for `50%` of ambulances & firetrucks responding on an active 911 call (`17 m/s`, flashing sirens!). */
+  emergency: boolean;
+  /** True when parked unoccupied at the kerb or in a car park (stealable, smashable, car-alarm-equipped!). */
+  parked: boolean;
+  /** True while a driver is inside the vehicle. */
+  occupied: boolean;
+  hp: number;
+  wrecked: boolean;
+  trait: DriverTrait;
+  laneOffset: number;
+  overtaking: boolean;
+  reactTimer: number;
+  heldTimer: number;
+  honkCooldown: number;
+  panicTimer: number;
+  rageTimer: number;
+  alarmTimer: number;
+  hazards: boolean;
+  /** Borrowed by a Phase 5 CityLife scene (ambulance medic, fire crew, tow truck, street race, etc.). */
+  sceneLocked: boolean;
   braking: boolean;
-  // Smooth Quadratic Bezier intersection turn state (eliminates corner snapping!)
   inTurn: boolean;
   turnU: number;
   turnLen: number;
@@ -49,14 +248,6 @@ export interface TrafficAgent {
   p1x: number; p1z: number;
   p2x: number; p2z: number;
 }
-
-const CAR_PALETTE = [
-  0xd9383a, 0x2563eb, 0xeab308, 0x10b981, 0xe2e8f0, 0x6366f1, 0xec4899, 0x14b8a6, 0x475569, 0xf97316, 0x8b5cf6,
-];
-
-const TRAFFIC_ARCHETYPES: TrafficArchetype[] = [
-  'sedan', 'compact', 'sports', 'muscle', 'pickup', 'van', 'taxi', 'sedan', 'compact',
-];
 
 function wrapAngle(a: number): number {
   let d = a;
@@ -76,11 +267,9 @@ function prepGeo(src: THREE.BufferGeometry): THREE.BufferGeometry {
 
 function buildFallbackCarBodyGeo(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  // Lower chassis with front & rear bumper overhangs
   const lower = new THREE.BoxGeometry(1.88, 0.50, 4.24);
   lower.translate(0, 0.46, 0);
   parts.push(prepGeo(lower));
-  // Sloped hood + rear deck
   const hood = new THREE.BoxGeometry(1.74, 0.20, 1.45);
   hood.rotateX(0.06);
   hood.translate(0, 0.74, 1.24);
@@ -88,7 +277,6 @@ function buildFallbackCarBodyGeo(): THREE.BufferGeometry {
   const trunk = new THREE.BoxGeometry(1.76, 0.22, 1.05);
   trunk.translate(0, 0.76, -1.48);
   parts.push(prepGeo(trunk));
-  // Roof cap
   const roof = new THREE.BoxGeometry(1.48, 0.08, 1.62);
   roof.translate(0, 1.28, -0.18);
   parts.push(prepGeo(roof));
@@ -99,18 +287,15 @@ function buildFallbackCarBodyGeo(): THREE.BufferGeometry {
 
 function buildFallbackTrimAndWheelsGeo(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  // Tinted glass greenhouse
   const cab = new THREE.BoxGeometry(1.54, 0.46, 1.92);
   cab.translate(0, 1.02, -0.18);
   parts.push(prepGeo(cab));
-  // Front grille & rear diffuser
   const grille = new THREE.BoxGeometry(1.24, 0.22, 0.08);
   grille.translate(0, 0.46, 2.13);
   parts.push(prepGeo(grille));
   const diff = new THREE.BoxGeometry(1.52, 0.16, 0.10);
   diff.translate(0, 0.28, -2.12);
   parts.push(prepGeo(diff));
-  // 4 cylindrical tires
   for (const [wx, wz] of [[-0.90, 1.32], [0.90, 1.32], [-0.90, -1.30], [0.90, -1.30]] as const) {
     const t = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 12);
     t.rotateZ(Math.PI * 0.5);
@@ -123,12 +308,18 @@ function buildFallbackTrimAndWheelsGeo(): THREE.BufferGeometry {
 }
 
 interface ArchetypeBatch {
+  archetype: string;
   mesh: THREE.InstancedMesh;
   agentIndices: number[];
   brakingAttr: THREE.InstancedBufferAttribute;
   sirenAttr: THREE.InstancedBufferAttribute;
   steerAttr: THREE.InstancedBufferAttribute;
+  headlightAttr: THREE.InstancedBufferAttribute;
 }
+
+const PARKABLE_ARCHETYPES: readonly TrafficArchetype[] = [
+  'sedan', 'compact', 'pickup', 'van', 'sports', 'muscle', 'wagon', 'taxi', 'scooter', 'rv',
+];
 
 export class TrafficSystem {
   readonly agents: TrafficAgent[] = [];
@@ -140,24 +331,57 @@ export class TrafficSystem {
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
 
-  // Optional upgraded GLB archetype batches (replaces fallback meshes when loaded!)
-  private archetypeBatches: ArchetypeBatch[] = [];
+  archetypeBatches: ArchetypeBatch[] = [];
   private readonly uNight = { value: 0 };
   private readonly uSirenPhase = { value: 0 };
   private castShadowsEnabled = true;
   private seededAroundPlayer = false;
   private recycleCursor = 0;
+  private parkingCursor = 0;
+  private rngState = 20261213;
+  private mix: ReadonlyArray<readonly [TrafficArchetype, number]> = CITY_TRAFFIC_MIX;
+  private parkingSpots: ParkingSpotDef[] = [];
+  private readonly pendingEvents: TrafficIncidentEvent[] = [];
+
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
+  /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
+  sirenSources: SirenSource[] = [];
 
   constructor(
     scene: THREE.Scene,
     private readonly graph: RoadGraph,
     count = 24,
     private readonly heightAt: (x: number, z: number) => number = () => 0,
+    opts: {
+      countryMix?: boolean;
+      parkedCount?: number;
+      parkingSpots?: readonly ParkingSpotDef[];
+      seed?: number;
+    } = {},
   ) {
     this.scene = scene;
-    const n = Math.min(count, Math.max(1, graph.edges.length));
+    if (opts.seed) this.rngState = opts.seed >>> 0;
+    if (opts.countryMix) this.mix = COUNTRY_TRAFFIC_MIX;
+
+    if (opts.parkingSpots && opts.parkingSpots.length > 0) {
+      this.parkingSpots.push(...opts.parkingSpots);
+    }
+    for (let ei = 0; ei < graph.edges.length; ei++) {
+      const e = graph.edges[ei];
+      if (e.from > e.to || e.length < 32 || e.roadWidth < 11) continue;
+      for (const frac of [0.30, 0.52, 0.72]) {
+        for (const side of [1, -1] as const) {
+          const pos = graph.lanePosition(e, frac, side * (e.roadWidth * 0.5 - 1.1));
+          const heading = Math.atan2(e.dx, e.dz) + (side < 0 ? Math.PI : 0);
+          this.parkingSpots.push({ x: pos.x, z: pos.z, heading });
+        }
+      }
+    }
+
+    const movingCount = Math.min(count, Math.max(1, graph.edges.length));
+    const parkedCount = opts.parkedCount ?? 0;
+    const n = movingCount + parkedCount;
 
     const bodyGeo = buildFallbackCarBodyGeo();
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
@@ -189,18 +413,32 @@ export class TrafficSystem {
     this.tailLightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     for (let i = 0; i < n; i++) {
-      const edge = graph.edges[Math.floor((i / n) * graph.edges.length) % graph.edges.length];
+      const isParkedSlot = i >= movingCount;
+      const edge = graph.edges[Math.floor((i / Math.max(1, movingCount)) * graph.edges.length) % graph.edges.length];
       const t = 0.2 + ((i * 0.37) % 0.55);
-      const pos = graph.lanePosition(edge, t);
-      const isPolice = i % 16 === 0;
-      const archetype: TrafficArchetype = isPolice
-        ? 'police'
-        : TRAFFIC_ARCHETYPES[i % TRAFFIC_ARCHETYPES.length];
-      const paintHex = isPolice
-        ? 0xf2f2f2
-        : archetype === 'taxi'
-          ? 0xf5c518
-          : CAR_PALETTE[i % CAR_PALETTE.length];
+      const archetype: TrafficArchetype = isParkedSlot
+        ? PARKABLE_ARCHETYPES[Math.floor(this.rand() * PARKABLE_ARCHETYPES.length)]
+        : pickTrafficArchetype(this.mix, () => this.rand());
+      const isPolice = archetype === 'police' || archetype === 'police_suv' || archetype === 'cop_bike' || archetype === 'swat';
+      const emergency = !isParkedSlot && (archetype === 'ambulance' || archetype === 'firetruck') && this.rand() < 0.5;
+      const paintHex = trafficPaintHex(archetype, () => this.rand());
+      const trait: DriverTrait = isPolice || emergency ? 'normal' : rollDriverTrait(this.rand());
+      const tune = DRIVER_TRAITS[trait];
+
+      let x = 0, z = 0, yaw = 0;
+      if (isParkedSlot && this.parkingSpots.length > 0) {
+        const sp = this.parkingSpots[(i * 19) % this.parkingSpots.length];
+        x = sp.x;
+        z = sp.z;
+        yaw = sp.heading;
+      } else {
+        const pos = graph.lanePosition(edge, t, 2.6);
+        x = pos.x;
+        z = pos.z;
+        yaw = Math.atan2(edge.dx, edge.dz);
+      }
+
+      const baseMax = emergency ? 17.0 : edge.speedLimit * (0.78 + (i % 4) * 0.06) * tune.cruise;
 
       this.agents.push({
         id: i,
@@ -209,24 +447,40 @@ export class TrafficSystem {
         edge,
         nextEdge: null,
         t,
-        speed: edge.speedLimit * 0.65,
-        maxSpeed: edge.speedLimit * (0.76 + (i % 4) * 0.07),
-        x: pos.x,
-        z: pos.z,
-        yaw: Math.atan2(edge.dx, edge.dz),
+        speed: isParkedSlot ? 0 : baseMax * 0.72,
+        maxSpeed: baseMax,
+        x,
+        z,
+        yaw,
         yawRate: 0,
         steerAngle: 0,
         roll: 0,
         pitch: 0,
         isPolice,
+        emergency,
+        parked: isParkedSlot,
+        occupied: !isParkedSlot,
+        hp: 100,
+        wrecked: false,
+        trait,
+        laneOffset: 2.6,
+        overtaking: false,
+        reactTimer: 0,
+        heldTimer: 0,
+        honkCooldown: 0,
+        panicTimer: 0,
+        rageTimer: 0,
+        alarmTimer: 0,
+        hazards: false,
+        sceneLocked: false,
         braking: false,
         inTurn: false,
         turnU: 0,
         turnLen: 1,
         turnExitT: 0.15,
-        p0x: pos.x, p0z: pos.z,
-        p1x: pos.x, p1z: pos.z,
-        p2x: pos.x, p2z: pos.z,
+        p0x: x, p0z: z,
+        p1x: x, p1z: z,
+        p2x: x, p2z: z,
       });
       this.col.setHex(paintHex);
       this.bodyMesh.setColorAt(i, this.col);
@@ -237,17 +491,87 @@ export class TrafficSystem {
     this.syncMeshes(0);
   }
 
-  /**
-   * Upgrade all AI traffic vehicles to detailed multi-archetype GLB geometries (each tagged with
-   * `aColor`, `aKind`, `aWheel`, `aDecalUv` attributes — 1 draw call per archetype!).
-   */
+  private rand(): number {
+    this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
+    return this.rngState / 4294967296;
+  }
+
+  consumeEvents(): TrafficIncidentEvent[] {
+    if (this.pendingEvents.length === 0) return [];
+    return this.pendingEvents.splice(0, this.pendingEvents.length);
+  }
+
+  updateAgentPaint(a: TrafficAgent, hex: number): void {
+    a.paintHex = hex;
+    this.col.setHex(hex);
+    this.bodyMesh.setColorAt(a.id, this.col);
+    if (this.bodyMesh.instanceColor) this.bodyMesh.instanceColor.needsUpdate = true;
+    for (const batch of this.archetypeBatches) {
+      const k = batch.agentIndices.indexOf(a.id);
+      if (k >= 0) {
+        batch.mesh.setColorAt(k, this.col);
+        if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
+        break;
+      }
+    }
+  }
+
+  damageAgent(a: TrafficAgent, damage: number, impactSpeed = 0, byPlayer = true): void {
+    if (a.wrecked) return;
+    a.hp = Math.max(0, a.hp - damage);
+    if (a.hp <= 0) {
+      a.wrecked = true;
+      a.occupied = false;
+      a.speed = 0;
+      a.rageTimer = 0;
+      a.panicTimer = 0;
+      a.alarmTimer = 0;
+      a.hazards = false;
+      this.updateAgentPaint(a, 0x1e2024);
+      this.pendingEvents.push({ kind: 'wrecked', agent: a, x: a.x, z: a.z });
+      return;
+    }
+
+    if (a.parked || !a.occupied) {
+      if (impactSpeed > 2.5 || damage >= 12) {
+        if (a.alarmTimer <= 0) this.pendingEvents.push({ kind: 'alarm', agent: a });
+        a.alarmTimer = 10.0;
+        a.hazards = true;
+      }
+      return;
+    }
+
+    if (!byPlayer || (impactSpeed < 4.5 && damage < 18)) return;
+    if (a.rageTimer > 0 || a.panicTimer > 0) return;
+
+    const [panicShare, rageShare] = DRIVER_TRAITS[a.trait].hit;
+    const roll = this.rand();
+    if (roll < panicShare) {
+      a.panicTimer = 10.0;
+      a.reactTimer = 0;
+      this.pendingEvents.push({ kind: 'honk', agent: a });
+    } else if (roll < panicShare + rageShare && !a.isPolice) {
+      a.rageTimer = 12.0;
+      a.reactTimer = 0;
+      a.inTurn = false;
+      this.pendingEvents.push({ kind: 'rageStart', agent: a });
+    } else if (!a.isPolice) {
+      a.occupied = false;
+      a.speed = 0;
+      a.hazards = true;
+      const sideX = a.x - Math.cos(a.yaw) * 1.85;
+      const sideZ = a.z + Math.sin(a.yaw) * 1.85;
+      this.pendingEvents.push({ kind: 'bailOut', agent: a, x: sideX, z: sideZ, yaw: a.yaw });
+    }
+  }
+
   attachVehicleArchetypes(
     geometries: Map<string, THREE.BufferGeometry>,
     decalsTex: THREE.Texture | null = null,
   ): void {
-    // Dispose any prior GLB batches
     for (const b of this.archetypeBatches) {
       b.mesh.removeFromParent();
+      b.mesh.geometry.dispose();
       (b.mesh.material as THREE.Material).dispose();
     }
     this.archetypeBatches = [];
@@ -267,7 +591,6 @@ export class TrafficSystem {
     }
     if (buckets.size === 0) return;
 
-    // Hide fallback primitive meshes
     this.bodyMesh.visible = false;
     this.cabinMesh.visible = false;
     this.headLightMesh.visible = false;
@@ -278,18 +601,14 @@ export class TrafficSystem {
       const geo = baseGeo.clone();
       const count = agentIndices.length;
 
-      const brakingArr = new Float32Array(count);
-      const sirenArr = new Float32Array(count);
-      const steerArr = new Float32Array(count);
-      const brakingAttr = new THREE.InstancedBufferAttribute(brakingArr, 1);
-      const sirenAttr = new THREE.InstancedBufferAttribute(sirenArr, 1);
-      const steerAttr = new THREE.InstancedBufferAttribute(steerArr, 1);
-      brakingAttr.setUsage(THREE.DynamicDrawUsage);
-      sirenAttr.setUsage(THREE.DynamicDrawUsage);
-      steerAttr.setUsage(THREE.DynamicDrawUsage);
+      const brakingAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+      const sirenAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+      const steerAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
+      const headlightAttr = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1).setUsage(THREE.DynamicDrawUsage);
       geo.setAttribute('aBrake', brakingAttr);
       geo.setAttribute('aSiren', sirenAttr);
       geo.setAttribute('aSteer', steerAttr);
+      geo.setAttribute('aHeadlight', headlightAttr);
 
       const mat = new THREE.MeshStandardMaterial({
         color: 0xffffff,
@@ -312,11 +631,13 @@ attribute vec2 aDecalUv;
 attribute float aBrake;
 attribute float aSiren;
 attribute float aSteer;
+attribute float aHeadlight;
 varying vec3 vPartColor;
 varying float vPartKind;
 varying vec2 vDecalUv;
 varying float vBrake;
-varying float vSiren;`,
+varying float vSiren;
+varying float vHeadlight;`,
           )
           .replace(
             '#include <begin_vertex>',
@@ -326,6 +647,7 @@ vPartKind = aPartKind;
 vDecalUv = aDecalUv;
 vBrake = aBrake;
 vSiren = aSiren;
+vHeadlight = aHeadlight;
 if (aWheelPivot.z > 0.5) {
   float cs = cos(aSteer);
   float sn = sin(aSteer);
@@ -346,14 +668,14 @@ varying vec3 vPartColor;
 varying float vPartKind;
 varying vec2 vDecalUv;
 varying float vBrake;
-varying float vSiren;`,
+varying float vSiren;
+varying float vHeadlight;`,
           )
           .replace(
             '#include <color_fragment>',
             `#include <color_fragment>
 int pk = int(vPartKind + 0.5);
 if (pk == 0) {
-  // Paint: tint by instanceColor, overlay crisp vehicle_decals.png markings if present
   diffuseColor.rgb = vColor.rgb;
   if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
     vec4 dc = texture2D(uDecals, vDecalUv);
@@ -385,24 +707,23 @@ else if (pkM == 4) metalnessFactor = 0.04;`,
             `#include <emissivemap_fragment>
 int pkE = int(vPartKind + 0.5);
 if (pkE == 2) {
-  totalEmissiveRadiance += vec3(1.0, 0.94, 0.78) * (1.2 + uNight * 3.4);
+  totalEmissiveRadiance += vec3(1.0, 0.94, 0.78) * (1.2 + uNight * 3.4) * vHeadlight;
 } else if (pkE == 3) {
-  totalEmissiveRadiance += vec3(1.0, 0.08, 0.06) * (0.9 + uNight * 1.6 + vBrake * 3.8);
+  totalEmissiveRadiance += vec3(1.0, 0.08, 0.06) * ((0.85 + uNight * 1.5) * vHeadlight + vBrake * 3.8);
 } else if (pkE == 6) {
   float pulse = step(0.0, uSirenPhase) * vSiren;
-  totalEmissiveRadiance += vec3(0.15, 0.52, 1.0) * (0.35 + pulse * 6.5);
+  totalEmissiveRadiance += vec3(0.15, 0.52, 1.0) * (0.25 + pulse * 6.8);
 } else if (pkE == 7) {
   float pulse = step(uSirenPhase, 0.0) * vSiren;
-  totalEmissiveRadiance += vec3(1.0, 0.12, 0.14) * (0.35 + pulse * 6.5);
+  totalEmissiveRadiance += vec3(1.0, 0.12, 0.14) * (0.25 + pulse * 6.8);
 }`,
           );
       };
-      mat.customProgramCacheKey = () => `fe-glb-traffic-${decalsTex ? 'dec' : 'plain'}`;
+      mat.customProgramCacheKey = () => `fe-glb-traffic-v470-${decalsTex ? 'dec' : 'plain'}`;
 
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.castShadow = this.castShadowsEnabled;
       mesh.receiveShadow = true;
-      // Camera-bubble traffic streams across the entire city map — disable stale initial-sphere frustum culling!
       mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let k = 0; k < count; k++) {
@@ -412,12 +733,11 @@ if (pkE == 2) {
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.scene.add(mesh);
-      this.archetypeBatches.push({ mesh, agentIndices, brakingAttr, sirenAttr, steerAttr });
+      this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr });
     }
     this.syncMeshes(0);
   }
 
-  /** Toggle directional shadow-map casting on AI traffic (disable on `phone` tier; contact shadows remain!). */
   setCastShadows(enabled: boolean): void {
     this.castShadowsEnabled = enabled;
     this.bodyMesh.castShadow = enabled;
@@ -440,9 +760,8 @@ if (pkE == 2) {
     const exitT = Math.min(0.45, turnLead / Math.max(1, next.length));
     const p0x = a.x;
     const p0z = a.z;
-    const p2 = this.graph.lanePosition(next, exitT);
+    const p2 = this.graph.lanePosition(next, exitT, 2.6);
 
-    // Intersect entry lane tangent ray with exit lane tangent ray for C¹ Quadratic Bezier control point P1
     const d1x = a.edge.dx, d1z = a.edge.dz;
     const d2x = next.dx, d2z = next.dz;
     const denom = d1x * d2z - d1z * d2x;
@@ -456,7 +775,6 @@ if (pkE == 2) {
       p1z = p0z + d1z * s;
     }
 
-    // Integrate 6-segment polyline length for constant-speed Bezier traversal
     let arcLen = 0;
     let lx = p0x, lz = p0z;
     for (let k = 1; k <= 6; k++) {
@@ -469,6 +787,8 @@ if (pkE == 2) {
     }
 
     a.inTurn = true;
+    a.overtaking = false;
+    a.laneOffset = 2.6;
     a.turnU = 0;
     a.turnLen = Math.max(2.0, arcLen);
     a.turnExitT = exitT;
@@ -477,7 +797,7 @@ if (pkE == 2) {
     a.p2x = p2.x; a.p2z = p2.z;
   }
 
-  update(dt: number, simTime: number, playerPos?: THREE.Vector3, night = 0): void {
+  update(dt: number, simTime: number, playerPos?: THREE.Vector3, night = 0, collision?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
     this.uNight.value = night;
     this.uSirenPhase.value = Math.sin(simTime * 16);
@@ -486,88 +806,210 @@ if (pkE == 2) {
       (this.tailLightMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + night * 2.4;
     }
 
-    if (playerPos) {
-      if (!this.seededAroundPlayer) {
-        this.seededAroundPlayer = true;
-        for (let i = 0; i < this.agents.length; i++) {
-          this.recycleAgentNear(this.agents[i], playerPos.x, playerPos.z, 16, 115);
-        }
+    if (playerPos && !this.seededAroundPlayer) {
+      this.seededAroundPlayer = true;
+      for (let i = 0; i < this.agents.length; i++) {
+        const ag = this.agents[i];
+        if (ag.parked) this.recycleParkedNear(ag, playerPos.x, playerPos.z, 18, 120);
+        else this.recycleAgentNear(ag, playerPos.x, playerPos.z, 20, 118);
+      }
+    }
+
+    const activeSirens: SirenSource[] = [...this.sirenSources];
+    for (let i = 0; i < this.agents.length; i++) {
+      const s = this.agents[i];
+      if ((s.emergency || (s.isPolice && s.panicTimer > 0)) && !s.parked && !s.wrecked) {
+        activeSirens.push({ x: s.x, z: s.z, vx: Math.sin(s.yaw) * s.speed, vz: Math.cos(s.yaw) * s.speed });
       }
     }
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
+      if (a.sceneLocked) continue;
+
+      if (a.honkCooldown > 0) a.honkCooldown = Math.max(0, a.honkCooldown - safeDt);
+      if (a.alarmTimer > 0) {
+        a.alarmTimer = Math.max(0, a.alarmTimer - safeDt);
+        if (a.alarmTimer === 0) a.hazards = false;
+      }
+
       if (playerPos) {
         const pdx = a.x - playerPos.x;
         const pdz = a.z - playerPos.z;
-        if (pdx * pdx + pdz * pdz > 132 * 132) {
-          this.recycleAgentNear(a, playerPos.x, playerPos.z, 48, 118);
+        const d2 = pdx * pdx + pdz * pdz;
+        if (a.parked) {
+          if (d2 > 148 * 148) this.recycleParkedNear(a, playerPos.x, playerPos.z, 46, 132);
+        } else if (d2 > 140 * 140) {
+          this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126);
         }
       }
-      let targetSpeed = a.maxSpeed;
+
+      if (a.parked || a.wrecked || !a.occupied) {
+        a.speed *= Math.exp(-safeDt * 6);
+        a.braking = a.hazards && Math.sin(simTime * 10) > 0;
+        continue;
+      }
+
+      if (a.rageTimer > 0 && playerPos) {
+        a.rageTimer = Math.max(0, a.rageTimer - safeDt);
+        const dx = playerPos.x - a.x;
+        const dz = playerPos.z - a.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 80 || a.rageTimer <= 0) {
+          a.rageTimer = 0;
+          this.snapBackToNearestRoad(a);
+        } else {
+          const wantYaw = Math.atan2(dx, dz);
+          const diff = wrapAngle(wantYaw - a.yaw);
+          const turnStep = THREE.MathUtils.clamp(diff, -2.4 * safeDt, 2.4 * safeDt);
+          a.yaw = wrapAngle(a.yaw + turnStep);
+          a.yawRate = turnStep / safeDt;
+          a.steerAngle += (THREE.MathUtils.clamp(diff * 0.6, -0.45, 0.45) - a.steerAngle) * Math.min(1, safeDt * 10);
+          const wantSpd = a.maxSpeed * 1.32;
+          a.speed += THREE.MathUtils.clamp(wantSpd - a.speed, -10 * safeDt, 8.5 * safeDt);
+          const nx = a.x + Math.sin(a.yaw) * a.speed * safeDt;
+          const nz = a.z + Math.cos(a.yaw) * a.speed * safeDt;
+          if (collision) {
+            const res = collision.resolveCircle(nx, nz, 1.1);
+            a.x = res.x;
+            a.z = res.z;
+            if (res.hit) a.speed *= 0.55;
+          } else {
+            a.x = nx;
+            a.z = nz;
+          }
+          a.braking = false;
+          continue;
+        }
+      }
+
+      if (a.panicTimer > 0) a.panicTimer = Math.max(0, a.panicTimer - safeDt);
+      const panicking = a.panicTimer > 0;
+      const tune = DRIVER_TRAITS[a.trait];
+      let targetSpeed = panicking ? a.maxSpeed * 1.35 : a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
 
-      // Pre-select next edge well before intersection so car slows down naturally for sharp corners!
-      if (!a.inTurn && !a.nextEdge && distToEnd < 20) {
+      if (!a.inTurn && !a.nextEdge && distToEnd < 22) {
         a.nextEdge = this.pickNextEdge(a, simTime);
       }
 
-      // Cornering deceleration before and during turns
       if (a.nextEdge) {
         const dot = a.edge.dx * a.nextEdge.dx + a.edge.dz * a.nextEdge.dz;
         if (dot < 0.86) {
-          const cornerSpd = THREE.MathUtils.lerp(5.8, a.maxSpeed, THREE.MathUtils.clamp((dot + 0.15) / 1.0, 0, 1));
+          const cornerSpd = THREE.MathUtils.lerp(5.8 * tune.turn, targetSpeed, THREE.MathUtils.clamp((dot + 0.15) / 1.0, 0, 1));
           if (a.inTurn || distToEnd < 18) {
             targetSpeed = Math.min(targetSpeed, cornerSpd);
           }
         }
       }
 
-      // 1. Obey traffic lights & yield to occupied pedestrian crosswalks before entering intersection stop line
-      if (!a.inTurn && distToEnd < 15.5 && distToEnd > 6.2) {
+      if (!a.inTurn && !panicking && distToEnd < 15.5 && distToEnd > 6.2) {
         if (this.crossingBusyPredicate && this.crossingBusyPredicate(a.edge.id)) {
           targetSpeed = 0;
-        } else if (distToEnd < 13.5) {
+        } else if (!a.emergency && distToEnd < 13.5) {
           const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
-          if (sig === 'red' || (sig === 'yellow' && distToEnd > 8.5)) {
+          const runsAmber = tune.amber < 5.5;
+          if (sig === 'red' || (sig === 'yellow' && !runsAmber && distToEnd > 8.5)) {
             targetSpeed = 0;
+            if (a.speed < 0.5 && tune.react[1] > 0) {
+              a.reactTimer = tune.react[0] + ((a.id * 17) % 10) * 0.1 * (tune.react[1] - tune.react[0]);
+            }
           }
         }
+      }
+
+      if (targetSpeed > 1 && a.speed < 0.4 && a.reactTimer > 0 && !panicking && !a.emergency) {
+        a.reactTimer = Math.max(0, a.reactTimer - safeDt);
+        if (a.reactTimer > 0) targetSpeed = 0;
       }
 
       const hdx = Math.sin(a.yaw);
       const hdz = Math.cos(a.yaw);
 
-      // 2. Yield to player vehicle/character directly ahead of current heading
-      if (playerPos) {
-        const px = playerPos.x - a.x;
-        const pz = playerPos.z - a.z;
-        const fwd = px * hdx + pz * hdz;
-        const lat = Math.abs(-px * hdz + pz * hdx);
-        if (fwd > 0 && fwd < 11.0 && lat < 2.6) {
-          targetSpeed = 0;
-        }
-      }
-
-      // 3. Keep headway behind other AI vehicles along current heading (spatial fast-reject before dot product!)
-      for (let j = 0; j < this.agents.length; j++) {
-        if (i === j) continue;
-        const b = this.agents[j];
-        const dx = b.x - a.x;
-        if (dx > 10.5 || dx < -10.5) continue;
-        const dz = b.z - a.z;
-        if (dz > 10.5 || dz < -10.5) continue;
-        const fwd = dx * hdx + dz * hdz;
-        if (fwd > 0 && fwd < 10.0) {
-          const lat = Math.abs(-dx * hdz + dz * hdx);
-          if (lat < 2.2) {
-            targetSpeed = Math.min(targetSpeed, fwd < 6.4 ? 0 : b.speed * 0.85);
+      let yieldingToSiren = false;
+      if (!a.isPolice && !a.emergency && !panicking && !a.inTurn) {
+        for (let si = 0; si < activeSirens.length; si++) {
+          const sr = activeSirens[si];
+          const sx = a.x - sr.x;
+          const sz = a.z - sr.z;
+          const d2 = sx * sx + sz * sz;
+          if (d2 > 40 * 40 || d2 < 1) continue;
+          const srSpd = Math.hypot(sr.vx, sr.vz);
+          if (srSpd < 2) continue;
+          const along = (sx * sr.vx + sz * sr.vz) / srSpd;
+          if (along > -6 && along < 38) {
+            yieldingToSiren = true;
+            targetSpeed = Math.min(targetSpeed, 3.0);
+            break;
           }
         }
       }
 
-      a.braking = targetSpeed < a.speed - 0.6;
-      const accel = targetSpeed > a.speed ? 5.2 : 12.5;
+      let heldByPlayer = false;
+      if (playerPos && !panicking) {
+        const px = playerPos.x - a.x;
+        const pz = playerPos.z - a.z;
+        const fwd = px * hdx + pz * hdz;
+        const lat = Math.abs(-px * hdz + pz * hdx);
+        const stopGap = 11.0 * Math.max(0.65, tune.gap);
+        if (fwd > 0 && fwd < stopGap && lat < 2.6) {
+          targetSpeed = 0;
+          heldByPlayer = true;
+        }
+      }
+
+      let blockedBySlowCar = false;
+      let oncomingClear = true;
+      for (let j = 0; j < this.agents.length; j++) {
+        if (i === j) continue;
+        const b = this.agents[j];
+        if (b.parked) continue;
+        const dx = b.x - a.x;
+        if (dx > 28 || dx < -28) continue;
+        const dz = b.z - a.z;
+        if (dz > 28 || dz < -28) continue;
+        const fwd = dx * hdx + dz * hdz;
+        const lat = -dx * hdz + dz * hdx;
+        if (fwd > -6 && fwd < 28 && lat < -1.0 && lat > -6.5) {
+          const bHdx = Math.sin(b.yaw), bHdz = Math.cos(b.yaw);
+          if (bHdx * hdx + bHdz * hdz < -0.3) oncomingClear = false;
+        }
+        const followDist = 10.5 * tune.gap;
+        if (fwd > 0 && fwd < followDist && Math.abs(lat) < 2.15) {
+          if (tune.overtakes && !a.inTurn && distToEnd > 22 && a.t > 0.12 && oncomingClear && b.speed < a.maxSpeed * 0.82) {
+            a.overtaking = true;
+          } else {
+            targetSpeed = Math.min(targetSpeed, fwd < 6.0 * Math.max(0.7, tune.gap) ? 0 : b.speed * 0.88);
+            if (b.speed < a.maxSpeed * 0.55) blockedBySlowCar = true;
+          }
+        }
+      }
+      if (a.overtaking && (!oncomingClear || distToEnd < 16)) {
+        a.overtaking = false;
+      }
+
+      if (heldByPlayer || blockedBySlowCar) {
+        a.heldTimer += safeDt;
+        const threshold = heldByPlayer ? tune.honkPlayer : tune.honkSlow;
+        if (a.heldTimer >= threshold && a.honkCooldown <= 0) {
+          a.honkCooldown = 4.5 + (a.id % 4);
+          a.heldTimer = 0;
+          this.pendingEvents.push({ kind: 'honk', agent: a });
+        }
+      } else {
+        a.heldTimer = Math.max(0, a.heldTimer - safeDt * 2);
+      }
+
+      const wander = tune.drift > 0 ? Math.sin(simTime * 1.65 + a.id * 2.3) * tune.drift : 0;
+      const wantOffset = a.overtaking
+        ? -2.4
+        : yieldingToSiren
+          ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
+          : 2.6 + wander;
+      a.laneOffset += (wantOffset - a.laneOffset) * Math.min(1, safeDt * 3.8);
+
+      a.braking = targetSpeed < a.speed - 0.6 || (a.hazards && Math.sin(simTime * 10) > 0);
+      const accel = targetSpeed > a.speed ? (panicking || a.emergency ? 8.2 : 5.4) : 13.0;
       const prevSpeed = a.speed;
       a.speed += THREE.MathUtils.clamp(targetSpeed - a.speed, -accel * safeDt, accel * safeDt);
       const longAccel = (a.speed - prevSpeed) / safeDt;
@@ -585,7 +1027,7 @@ if (pkE == 2) {
           }
           a.nextEdge = null;
           a.inTurn = false;
-          const pos = this.graph.lanePosition(a.edge, a.t);
+          const pos = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
           a.x = pos.x;
           a.z = pos.z;
           desiredYaw = Math.atan2(a.edge.dx, a.edge.dz);
@@ -608,37 +1050,36 @@ if (pkE == 2) {
         const remDist = (1 - a.t) * a.edge.length;
 
         if (a.nextEdge && remDist <= turnLead) {
-          // Enter smooth Bezier corner curve cleanly from current position!
           this.beginIntersectionTurn(a, a.nextEdge);
-        } else if (a.t >= 1) {
-          const next = a.nextEdge ?? this.pickNextEdge(a, simTime);
-          if (next) {
-            a.nextEdge = next;
-            this.beginIntersectionTurn(a, next);
-          } else {
-            a.t = 0;
-          }
         } else {
-          const pos = this.graph.lanePosition(a.edge, a.t);
-          // Smooth lateral pull prevents any micro-pop after curve exit
-          a.x += (pos.x - a.x) * Math.min(1, safeDt * 10);
-          a.z += (pos.z - a.z) * Math.min(1, safeDt * 10);
-          desiredYaw = Math.atan2(a.edge.dx, a.edge.dz);
+          if (a.t >= 1) {
+            a.edge = a.nextEdge ?? this.pickNextEdge(a, simTime) ?? a.edge;
+            a.nextEdge = null;
+            a.t = 0.04;
+          }
+          const pos = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
+          const prevX = a.x, prevZ = a.z;
+          a.x = pos.x;
+          a.z = pos.z;
+          const mvx = a.x - prevX, mvz = a.z - prevZ;
+          desiredYaw = mvx * mvx + mvz * mvz > 1e-5 ? Math.atan2(mvx, mvz) : Math.atan2(a.edge.dx, a.edge.dz);
         }
       }
 
-      // Physically bounded Ackermann bicycle yaw rate + front-wheel steer angle + suspension roll/pitch
-      const diff = wrapAngle(desiredYaw - a.yaw);
-      const maxYawRate = Math.min(2.4, Math.max(0.45, Math.abs(a.speed)) * 0.34);
-      const stepYaw = THREE.MathUtils.clamp(diff * Math.min(1, safeDt * 7.5), -maxYawRate * safeDt, maxYawRate * safeDt);
-      a.yaw = wrapAngle(a.yaw + stepYaw);
-      const instYawRate = stepYaw / safeDt;
+      const yawDiff = wrapAngle(desiredYaw - a.yaw);
+      const maxSteerRate = (1.5 + Math.min(1.85, a.speed * 0.18)) * safeDt;
+      const yawStep = THREE.MathUtils.clamp(yawDiff, -maxSteerRate, maxSteerRate);
+      a.yaw = wrapAngle(a.yaw + yawStep);
+      const instYawRate = yawStep / safeDt;
       a.yawRate += (instYawRate - a.yawRate) * Math.min(1, safeDt * 10);
 
       const targetSteer = THREE.MathUtils.clamp(a.yawRate * 0.48, -0.45, 0.45);
       a.steerAngle += (targetSteer - a.steerAngle) * Math.min(1, safeDt * 12);
 
-      const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * 0.0085, -0.075, 0.075);
+      const isBike = a.archetype === 'scooter' || a.archetype === 'cop_bike';
+      const rollScale = isBike ? 0.022 : 0.0085;
+      const rollCap = isBike ? 0.28 : 0.075;
+      const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
       a.roll += (targetRoll - a.roll) * Math.min(1, safeDt * 8);
       const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.004, -0.045, 0.045);
       a.pitch += (targetPitch - a.pitch) * Math.min(1, safeDt * 8);
@@ -647,8 +1088,77 @@ if (pkE == 2) {
     this.syncMeshes(simTime);
   }
 
-  /** Place or recycle a traffic vehicle onto a clear road lane within `[minR, maxR]` of `(cx, cz)`. */
-  private recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+  private snapBackToNearestRoad(a: TrafficAgent): void {
+    let bestEdge = a.edge;
+    let bestT = 0.5;
+    let bestD2 = Infinity;
+    for (let ei = 0; ei < this.graph.edges.length; ei++) {
+      const e = this.graph.edges[ei];
+      const na = this.graph.nodes[e.from];
+      const rx = a.x - na.x;
+      const rz = a.z - na.z;
+      const t = THREE.MathUtils.clamp((rx * e.dx + rz * e.dz) / Math.max(1, e.length), 0.1, 0.85);
+      const pos = this.graph.lanePosition(e, t, 2.6);
+      const d2 = (pos.x - a.x) * (pos.x - a.x) + (pos.z - a.z) * (pos.z - a.z);
+      if (d2 < bestD2) {
+        bestD2 = d2;
+        bestEdge = e;
+        bestT = t;
+      }
+    }
+    a.edge = bestEdge;
+    a.t = bestT;
+    a.nextEdge = null;
+    a.inTurn = false;
+    a.laneOffset = 2.6;
+  }
+
+  recycleParkedNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    if (this.parkingSpots.length === 0) return;
+    const minR2 = minR * minR;
+    const maxR2 = maxR * maxR;
+    const tries = Math.min(this.parkingSpots.length, 48);
+    for (let k = 0; k < tries; k++) {
+      this.parkingCursor = (this.parkingCursor + 23) % this.parkingSpots.length;
+      const sp = this.parkingSpots[this.parkingCursor];
+      const dx = sp.x - cx;
+      const dz = sp.z - cz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < minR2 || d2 > maxR2) continue;
+
+      let clear = true;
+      for (let j = 0; j < this.agents.length; j++) {
+        const b = this.agents[j];
+        if (b === a) continue;
+        if (Math.abs(b.x - sp.x) < 4.5 && Math.abs(b.z - sp.z) < 4.5) {
+          clear = false;
+          break;
+        }
+      }
+      if (!clear) continue;
+
+      a.x = sp.x;
+      a.z = sp.z;
+      a.yaw = sp.heading;
+      a.speed = 0;
+      a.yawRate = 0;
+      a.steerAngle = 0;
+      a.roll = 0;
+      a.pitch = 0;
+      a.parked = true;
+      a.occupied = false;
+      a.hp = 100;
+      if (a.wrecked) {
+        a.wrecked = false;
+        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
+      }
+      a.alarmTimer = 0;
+      a.hazards = false;
+      return;
+    }
+  }
+
+  recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
     const edges = this.graph.edges;
     if (edges.length === 0) return;
     const minR2 = minR * minR;
@@ -658,7 +1168,7 @@ if (pkE == 2) {
       this.recycleCursor = (this.recycleCursor + 17) % edges.length;
       const edge = edges[this.recycleCursor];
       const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
-      const pos = this.graph.lanePosition(edge, t);
+      const pos = this.graph.lanePosition(edge, t, 2.6);
       const dx = pos.x - cx;
       const dz = pos.z - cz;
       const d2 = dx * dx + dz * dz;
@@ -670,7 +1180,7 @@ if (pkE == 2) {
         if (b === a) continue;
         const bdx = b.x - pos.x;
         const bdz = b.z - pos.z;
-        if (bdx * bdx + bdz * bdz < 8.5 * 8.5) {
+        if (bdx * bdx + bdz * bdz < 9.0 * 9.0) {
           clear = false;
           break;
         }
@@ -688,12 +1198,31 @@ if (pkE == 2) {
       a.steerAngle = 0;
       a.roll = 0;
       a.pitch = 0;
-      a.speed = edge.speedLimit * 0.65;
+      a.laneOffset = 2.6;
+      a.overtaking = false;
+      a.parked = false;
+      a.occupied = true;
+      a.hp = 100;
+      a.panicTimer = 0;
+      a.rageTimer = 0;
+      a.alarmTimer = 0;
+      a.hazards = false;
+      a.reactTimer = 0;
+      a.heldTimer = 0;
+      a.trait = a.isPolice || a.emergency ? 'normal' : rollDriverTrait(this.rand());
+      const tune = DRIVER_TRAITS[a.trait];
+      a.maxSpeed = a.emergency ? 17.0 : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
+      a.speed = a.maxSpeed * 0.72;
+      if (a.wrecked) {
+        a.wrecked = false;
+        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
+      }
       return;
     }
   }
 
   private syncMeshes(simTime: number): void {
+    const alarmFlash = Math.sin(simTime * 14) > 0;
     if (this.archetypeBatches.length > 0) {
       for (const batch of this.archetypeBatches) {
         for (let k = 0; k < batch.agentIndices.length; k++) {
@@ -707,10 +1236,22 @@ if (pkE == 2) {
           batch.mesh.setMatrixAt(k, this.dummy.matrix);
           batch.brakingAttr.setX(k, a.braking ? 1 : 0);
           batch.steerAttr.setX(k, a.steerAngle);
+          const sirenOn = !a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0));
+          batch.sirenAttr.setX(k, sirenOn ? 1 : 0);
+          const headOn = a.wrecked
+            ? 0
+            : a.alarmTimer > 0
+              ? (alarmFlash ? 1.4 : 0)
+              : a.occupied
+                ? 1
+                : 0;
+          batch.headlightAttr.setX(k, headOn);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.brakingAttr.needsUpdate = true;
         batch.steerAttr.needsUpdate = true;
+        batch.sirenAttr.needsUpdate = true;
+        batch.headlightAttr.needsUpdate = true;
       }
       return;
     }
@@ -731,10 +1272,15 @@ if (pkE == 2) {
       this.headLightMesh.setMatrixAt(i, this.dummy.matrix);
       this.tailLightMesh.setMatrixAt(i, this.dummy.matrix);
 
-      if (a.isPolice) {
+      if ((a.isPolice || a.emergency) && !a.parked && !a.wrecked) {
         this.col.setHex(flash ? 0x3b82f6 : 0xef4444);
         this.headLightMesh.setColorAt(i, this.col);
         this.col.setHex(flash ? 0xef4444 : 0x3b82f6);
+        this.tailLightMesh.setColorAt(i, this.col);
+      } else if (!a.occupied || a.wrecked) {
+        this.col.setHex(a.alarmTimer > 0 && alarmFlash ? 0xffe49a : 0x1e293b);
+        this.headLightMesh.setColorAt(i, this.col);
+        this.col.setHex(a.braking ? 0xf59e0b : 0x2a1010);
         this.tailLightMesh.setColorAt(i, this.col);
       } else {
         this.col.setHex(0xfff1cc);
@@ -779,12 +1325,10 @@ export interface PedestrianAgent {
   vz: number;
   yaw: number;
   phase: number;
-  /** Shirt / jacket hex color (used by both fallback & skeletal LOD). */
   shirtHex: number;
   pantsHex: number;
   skinHex: number;
   hairHex: number;
-  /** When true, an external high-detail skeletal GLB actor is drawing this pedestrian! */
   hiddenByLod: boolean;
   pauseTimer?: number;
   panicTimer?: number;
@@ -809,7 +1353,6 @@ export class CrowdSystem {
   private recycleCursor = 0;
   private stickMeshesVisible = true;
 
-  /** Toggle procedural 6-part cylinder stick meshes (disabled when GPU-skinned `CharacterBodies` draws 100% of pedestrians!). */
   setStickMeshesVisible(visible: boolean): void {
     this.stickMeshesVisible = visible;
     for (const m of [this.torsoMesh, this.headMesh, this.legLMesh, this.legRMesh, this.armLMesh, this.armRMesh]) {
@@ -832,7 +1375,6 @@ export class CrowdSystem {
     this.torsoMesh.frustumCulled = false;
     this.torsoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    // Head + hair cap merged
     const headBase = new THREE.SphereGeometry(0.135, 10, 8);
     headBase.scale(0.92, 1.08, 0.96);
     this.headMesh = new THREE.InstancedMesh(headBase, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58 }), n);
@@ -935,7 +1477,6 @@ export class CrowdSystem {
       const panicking = (p.panicTimer ?? 0) > 0;
       if (panicking) p.panicTimer = Math.max(0, (p.panicTimer ?? 0) - safeDt);
 
-      // Periodic window-shopping / chatting pauses on calm sidewalks (adds lived-in Curbside street life!)
       if (!panicking) {
         if ((p.pauseTimer ?? 0) > 0) {
           p.pauseTimer = (p.pauseTimer ?? 0) - safeDt;
@@ -959,16 +1500,14 @@ export class CrowdSystem {
         p.t = 0.06;
       }
 
-      // Look slightly ahead along the sidewalk so corners bend smoothly instead of snapping!
       const lookT = Math.min(0.98, p.t + 3.2 / Math.max(4, p.edge.length));
       const targetPos = this.graph.lanePosition(p.edge, lookT, p.side * (p.edge.roadWidth * 0.5 + 1.55));
-      let dx = targetPos.x - p.x;
-      let dz = targetPos.z - p.z;
+      const dx = targetPos.x - p.x;
+      const dz = targetPos.z - p.z;
       const dist = Math.hypot(dx, dz);
       let desiredVx = dist > 0.05 ? (dx / dist) * activeBaseSpeed : p.edge.dx * activeBaseSpeed;
       let desiredVz = dist > 0.05 ? (dz / dist) * activeBaseSpeed : p.edge.dz * activeBaseSpeed;
 
-      // Smoothly dodge away from fast approaching cars
       if (threatPos && Math.abs(threatSpeed) > 3.5) {
         const flee = steerFlee(p.x, p.z, threatPos.x, threatPos.z, 3.8, 8.0);
         if (flee.x !== 0 || flee.z !== 0) {
@@ -977,7 +1516,6 @@ export class CrowdSystem {
         }
       }
 
-      // Bounded velocity acceleration (ZERO teleporting or jerky direction flips!)
       const maxAccel = 5.5;
       const dvx = desiredVx - p.vx;
       const dvz = desiredVz - p.vz;
@@ -995,7 +1533,6 @@ export class CrowdSystem {
         p.x = res.x;
         p.z = res.z;
         if (res.hit) {
-          // Slide pedestrian velocity tangentially along building/prop surface so they never clip through!
           const vn = p.vx * res.normalX + p.vz * res.normalZ;
           if (vn < 0) {
             p.vx -= res.normalX * vn;
@@ -1008,7 +1545,6 @@ export class CrowdSystem {
       }
       p.speed = Math.hypot(p.vx, p.vz);
 
-      // Smooth angular-rate-limited turning aligned to actual velocity vector!
       if (p.speed > 0.15) {
         const desiredYaw = Math.atan2(p.vx, p.vz);
         const diff = wrapAngle(desiredYaw - p.yaw);
@@ -1020,7 +1556,6 @@ export class CrowdSystem {
     this.syncMeshes();
   }
 
-  /** Trigger panicked sprinting among civilians within `radius` of gunfire, explosions, or crashes! */
   triggerPanic(x: number, z: number, radius = 28): void {
     const r2 = radius * radius;
     for (let i = 0; i < this.pedestrians.length; i++) {
@@ -1087,22 +1622,19 @@ export class CrowdSystem {
       this.dummy.scale.set(1, 1, 1);
       this.dummy.rotation.order = 'YXZ';
 
-      // Torso
       this.dummy.position.set(p.x, y + 1.04 + bob, p.z);
       this.dummy.rotation.set(0.06 * stride, p.yaw, Math.sin(p.phase) * 0.04 * stride);
       this.dummy.updateMatrix();
       this.torsoMesh.setMatrixAt(i, this.dummy.matrix);
 
-      // Head
       this.dummy.position.set(p.x, y + 1.48 + bob, p.z);
       this.dummy.rotation.set(0, p.yaw, 0);
       this.dummy.updateMatrix();
       this.headMesh.setMatrixAt(i, this.dummy.matrix);
 
-      // Swinging Legs (pivot at hip)
       const hx = cy * 0.11;
       const hz = -sy * 0.11;
-      this.dummy.position.set(p.x + hx, y + 0.76 + bob, p.z + hz);
+      this.dummy.position.set(p.x + hx, y + 0.76 + bob, p.z + hx * 0 + hz);
       this.dummy.rotation.set(swing, p.yaw, 0);
       this.dummy.updateMatrix();
       this.legLMesh.setMatrixAt(i, this.dummy.matrix);
@@ -1112,7 +1644,6 @@ export class CrowdSystem {
       this.dummy.updateMatrix();
       this.legRMesh.setMatrixAt(i, this.dummy.matrix);
 
-      // Counter-Swinging Arms (pivot at shoulder)
       const sx = cy * 0.24;
       const sz = -sy * 0.24;
       this.dummy.position.set(p.x + sx, y + 1.26 + bob, p.z + sz);

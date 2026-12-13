@@ -417,7 +417,13 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
 }
 
 const isPhoneTier = pipeline.tier === 'phone';
-const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, () => 0);
+const mapParkingSpots = (cityData as CityMapFile & { parking?: { x: number; z: number; heading: number }[] }).parking;
+const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfaceHeight, {
+  countryMix: currentMapId === 'northridge',
+  parkedCount: isPhoneTier ? 14 : 26,
+  parkingSpots: mapParkingSpots,
+  seed: cityData.seed || 1337,
+});
 if (isPhoneTier) traffic.setCastShadows(false);
 const crowd = new CurbsideCrowdSim(graph, isPhoneTier ? 72 : 120, {
   seed: cityData.seed || 1337,
@@ -430,7 +436,7 @@ const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
-  cacheBust: '4.6.0',
+  cacheBust: '4.7.0',
 });
 let crowdRngState = (cityData.seed || 1337) >>> 0;
 const nextCrowdRand = (): number => {
@@ -439,7 +445,7 @@ const nextCrowdRand = (): number => {
 };
 const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
   const body: BodyKind = pickCrowdBody(nextCrowdRand);
-  const outfit = randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'island');
+  const outfit = randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'lowkey');
   const m = characterBodies.create(body, outfit);
   m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
   m.root.rotation.y = p.yaw;
@@ -452,10 +458,70 @@ const refreshPedModelAppearance = (p: CurbsidePed): void => {
   pm.reset();
   const body = pickCrowdBody(nextCrowdRand);
   characterBodies.setBody(pm, body);
-  pm.setOutfit(randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'island'));
+  pm.setOutfit(randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'lowkey'));
 };
 const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
 crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
+
+// Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
+const scooterRiders: CharacterModel[] = Array.from({ length: 6 }, () => {
+  const m = characterBodies.create('ped_slim', randomCrowdOutfit('ped_slim', nextCrowdRand, currentMapId === 'lowkey'));
+  m.riding = true;
+  m.root.visible = false;
+  scene.add(m.root);
+  return m;
+});
+
+// Emissive windshield phone-screen glow for `distracted` drivers (`render/driversLook.ts` parity, 1 draw call)
+const distractedPhoneCap = 16;
+const distractedPhoneMesh = new THREE.InstancedMesh(
+  new THREE.PlaneGeometry(0.18, 0.26),
+  new THREE.MeshBasicMaterial({ color: 0x7dd3fc, side: THREE.DoubleSide, fog: false }),
+  distractedPhoneCap,
+);
+distractedPhoneMesh.frustumCulled = false;
+distractedPhoneMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+scene.add(distractedPhoneMesh);
+const phoneDummy = new THREE.Object3D();
+
+/** Borrow the farthest off-screen pedestrian slot to physically eject a carjacked / knocked-off / bailing driver! */
+function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: string }, provokePlayer: boolean, knockDown = false): void {
+  const refPos = onFoot ? player.position : car.position;
+  let bestPed: CurbsidePed | null = null;
+  let bestD2 = -1;
+  for (let i = 0; i < crowd.pedestrians.length; i++) {
+    const p = crowd.pedestrians[i];
+    if (p.sceneLocked) continue;
+    const d2 = (p.x - refPos.x) ** 2 + (p.z - refPos.z) ** 2;
+    if (d2 > bestD2) {
+      bestD2 = d2;
+      bestPed = p;
+    }
+  }
+  if (!bestPed) return;
+  const doorX = ag.x - Math.cos(ag.yaw) * 1.65;
+  const doorZ = ag.z + Math.sin(ag.yaw) * 1.65;
+  const safe = collision.resolveCircle(doorX, doorZ, 0.42);
+  bestPed.x = safe.x;
+  bestPed.z = safe.z;
+  bestPed.yaw = ag.yaw + Math.PI * 0.5;
+  bestPed.hp = 100;
+  bestPed.injured = false;
+  bestPed.burning = 0;
+  bestPed.suspect = false;
+  bestPed.temper = ag.trait === 'hothead' ? 'fighter' : ag.trait === 'speeder' ? 'armed' : 'calm';
+  refreshPedModelAppearance(bestPed);
+  if (knockDown) {
+    crowd.hurtPed(bestPed, 35, ag.x, ag.z, 2.6, []);
+  } else {
+    pedModels[bestPed.id]?.stagger(0.45);
+  }
+  if (provokePlayer) {
+    crowd.provoke(bestPed, refPos.x, refPos.z);
+  } else {
+    crowd.scare(bestPed, ag.x, ag.z, 6.0);
+  }
+}
 
 interface DroppedLoot {
   x: number;
@@ -845,6 +911,9 @@ const weapons = new CurbsideWeapons({
       pol.group.visible = false;
     }
   },
+  onTrafficDamaged: (ag, dmg, impactSpd) => {
+    traffic.damageAgent(ag, dmg, impactSpd ?? 5.0, true);
+  },
   onHeliDamaged: (dmg) => {
     policeForce.heli.hp -= dmg;
     if (policeForce.heli.hp <= 0 && policeForce.heli.active) {
@@ -893,6 +962,10 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number): void 
   car.boostMaxSpeed = sp.maxSpeed * 1.02;
   car.accel = sp.accel;
   car.turnRate = sp.turnRate + 0.4;
+  playerPhys.archetype = arch;
+  playerPhys.maxSpeed = sp.maxSpeed;
+  playerPhys.accel = sp.accel;
+  playerPhys.steerRate = sp.turnRate;
   carHealth = Math.min(sp.maxHp, Math.max(carHealth, 100));
   if (!vehLib) {
     car.attachCustomModel(null);
@@ -1407,7 +1480,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.6.0',
+  version: '4.7.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1879,11 +1952,12 @@ function toggleOnFoot(): void {
   const distOwnCar = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
   let stolenLabel: string | null = null;
 
-  // 1. Check nearby AI traffic cars within 5.8m (if closer than our own car or own car > 5.5m away)
+  // 1. Check nearby AI moving OR parked GLB vehicles within 5.8m (excluding charred 0-HP wrecks!)
   let bestTrafficIdx = -1;
   let bestTrafficD = 5.8;
   for (let i = 0; i < traffic.agents.length; i++) {
     const ag = traffic.agents[i];
+    if (ag.wrecked) continue;
     const d = Math.hypot(player.position.x - ag.x, player.position.z - ag.z);
     if (d < bestTrafficD) {
       bestTrafficD = d;
@@ -1892,26 +1966,34 @@ function toggleOnFoot(): void {
   }
   if (bestTrafficIdx >= 0 && (bestTrafficD < distOwnCar - 0.8 || distOwnCar > 5.5)) {
     const ag = traffic.agents[bestTrafficIdx];
-    car.position.set(ag.x, 0, ag.z);
+    const stolenArch = (ag.archetype in VEHICLE_ARCHETYPE_SPECS ? ag.archetype : 'sedan') as VehicleArchetype;
+    const wasOccupied = ag.occupied && !ag.parked;
+    const wasParked = ag.parked;
+    car.position.set(ag.x, citySurfaceHeight(ag.x, ag.z), ag.z);
     car.yaw = ag.yaw;
     car.speed = 0;
-    carHealth = 100;
-    if (vehLib) {
-      const inst = vehLib.createInstance(ag.archetype, ag.paintHex);
-      if (inst) {
-        car.attachCustomModel(inst.root, {
-          frontWheels: inst.frontWheels,
-          paintMats: inst.paintMats,
-          headMats: inst.headMats,
-          tailMats: inst.tailMats,
-        });
-      }
+    playerPhys.x = ag.x;
+    playerPhys.z = ag.z;
+    playerPhys.heading = ag.yaw;
+    playerPhys.vx = 0;
+    playerPhys.vz = 0;
+    playerPhys.spin = 0;
+    playerPhys.yawRate = 0;
+    carHealth = Math.max(45, ag.hp);
+    applyArchetypeVehicle(stolenArch, ag.paintHex);
+    if (wasOccupied) {
+      ejectTrafficDriver(ag, true, false);
+      addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
+    } else {
+      audio.playWeaponSfx('carHorn');
+      addHeat(0.18, false, 'Grand Theft Auto', 'carjack');
     }
-    // Move hijacked traffic slot down the road so it doesn't overlap our newly stolen car
-    ag.t = (ag.t + 0.5) % 1;
-    ag.speed = 0;
-    stolenLabel = ag.archetype.toUpperCase();
-    addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
+    if (wasParked) {
+      traffic.recycleParkedNear(ag, player.position.x, player.position.z, 62, 138);
+    } else {
+      traffic.recycleAgentNear(ag, player.position.x, player.position.z, 64, 132);
+    }
+    stolenLabel = VEHICLE_ARCHETYPE_SPECS[stolenArch].label.toUpperCase();
   } else {
     // 2. Check nearby active duty police cruisers within 5.8m (`loseCar` leaves crew on foot!)
     for (const pol of policeUnits) {
@@ -2700,8 +2782,66 @@ const loop = new EngineLoop({
       }
     };
 
-    // Traffic, sidewalk/crosswalk crowd simulation, car-dodge leaps, smoke coughing & pedestrian combat tempers!
-    traffic.update(dt, simTime, activePos, sky.night);
+    // Traffic (15 City / 18 Country vehicles, live parked cars, driver traits, siren pull-over & road rage!)
+    traffic.sirenSources.length = 0;
+    if (wantedDirector.stars > 0) {
+      for (let pi = 0; pi < policeUnits.length; pi++) {
+        const pu = policeUnits[pi];
+        if (!pu.active || policeForce.slots[pu.slotIndex]?.dismissed) continue;
+        traffic.sirenSources.push({ x: pu.pos.x, z: pu.pos.z, vx: pu.phys.vx, vz: pu.phys.vz });
+      }
+    }
+    traffic.update(dt, simTime, activePos, sky.night, collision);
+    for (const tev of traffic.consumeEvents()) {
+      const d = Math.hypot(tev.agent.x - activePos.x, tev.agent.z - activePos.z);
+      if (tev.kind === 'honk') {
+        if (d < 42) audio.playWeaponSfx('carHorn');
+      } else if (tev.kind === 'alarm') {
+        if (d < 46) {
+          audio.playWeaponSfx('carHorn');
+          showToast('🚨 CAR ALARM TRIGGERED!');
+        }
+      } else if (tev.kind === 'rageStart') {
+        if (d < 48) {
+          audio.playWeaponSfx('carHorn');
+          showToast('😡 ROAD RAGE — Angry driver chasing you!');
+        }
+      } else if (tev.kind === 'bailOut') {
+        ejectTrafficDriver(tev.agent, false, false);
+      } else if (tev.kind === 'wrecked') {
+        particles.burst({ x: tev.x, y: 1.1, z: tev.z, count: 40, speedMax: 14, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
+        debris.spawnExplosion({ x: tev.x, y: 0.9, z: tev.z, count: 16, speedMin: 5, speedMax: 15, color: 0x1e293b });
+        decals.spawn({ kind: 'scorch', x: tev.x, y: 0.045, z: tev.z, width: 4.2, length: 4.2, life: 40 });
+        flashes.flash(tev.x, 1.3, tev.z, 0xff5722, 2.6, 18, 0.3, 'fire');
+        if (d < 70) audio.playWeaponSfx('explosion');
+        scoreKeeper.add('CAR WRECKED', 200);
+        if (tev.agent.isPolice) addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
+      }
+    }
+    // Periodic car-alarm horn chirps + damaged/wrecked bonnet smoke on nearby vehicles
+    for (let ti = 0; ti < traffic.agents.length; ti++) {
+      const ta = traffic.agents[ti];
+      if (Math.abs(ta.x - activePos.x) > 55 || Math.abs(ta.z - activePos.z) > 55) continue;
+      if (ta.alarmTimer > 0 && Math.floor((ta.alarmTimer + dt) * 1.6) !== Math.floor(ta.alarmTimer * 1.6)) {
+        audio.playWeaponSfx('carHorn');
+      }
+      if ((ta.wrecked || ta.hp < 45) && Math.random() < (ta.wrecked ? 0.35 : 0.16)) {
+        particles.emit({
+          x: ta.x + Math.sin(ta.yaw) * 1.2 + (Math.random() - 0.5) * 0.4,
+          y: citySurfaceHeight(ta.x, ta.z) + 0.9,
+          z: ta.z + Math.cos(ta.yaw) * 1.2 + (Math.random() - 0.5) * 0.4,
+          vx: (Math.random() - 0.5) * 0.4,
+          vy: 1.1 + Math.random() * 0.8,
+          vz: (Math.random() - 0.5) * 0.4,
+          sizeStart: 0.45,
+          sizeEnd: 1.45,
+          life: 1.1,
+          colorStart: ta.wrecked ? 0x334155 : 0xcbd5e1,
+          colorEnd: 0x1e293b,
+          additive: false,
+        });
+      }
+    }
     const smokeForCrowd = weapons.getSmokeView();
     crowd.applySmokeCheck((sx, sz) => smokeForCrowd.inCloud(sx, sz));
 
@@ -2882,6 +3022,11 @@ const loop = new EngineLoop({
             camRig.addShake(0.5);
             audio.playImpact(0.85);
             particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
+            traffic.damageAgent(a, impactSpd * 2.2, impactSpd, true);
+            if ((a.archetype === 'scooter' || a.archetype === 'atv') && a.occupied && impactSpd > 4.2) {
+              a.occupied = false;
+              ejectTrafficDriver(a, false, true);
+            }
             if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
             else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
             if (impactSpd > 8) applyDamage(impactSpd * 0.85);
@@ -3765,6 +3910,44 @@ const loop = new EngineLoop({
         p.z <= pedCullView.maxZ + 10;
       pm.update(dt, p.speed, p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
     }
+    // Sync visible scooter / ATV riders & distracted-driver windshield phone glows
+    let riderSlot = 0;
+    let phoneSlot = 0;
+    for (let ti = 0; ti < traffic.agents.length; ti++) {
+      const ta = traffic.agents[ti];
+      if (!ta.occupied || ta.wrecked || ta.parked) continue;
+      const inTrafficView =
+        ta.x >= pedCullView.minX - 12 &&
+        ta.x <= pedCullView.maxX + 12 &&
+        ta.z >= pedCullView.minZ - 12 &&
+        ta.z <= pedCullView.maxZ + 12;
+      if (!inTrafficView) continue;
+      if ((ta.archetype === 'scooter' || ta.archetype === 'atv') && riderSlot < scooterRiders.length) {
+        const rm = scooterRiders[riderSlot++];
+        rm.root.visible = true;
+        rm.root.position.set(ta.x, citySurfaceHeight(ta.x, ta.z) + 0.06, ta.z);
+        rm.root.rotation.set(ta.pitch, ta.yaw, ta.roll);
+        rm.update(dt, 0, false, Infinity, true);
+      } else if (ta.trait === 'distracted' && phoneSlot < distractedPhoneCap) {
+        const sy = Math.sin(ta.yaw), cy = Math.cos(ta.yaw);
+        phoneDummy.position.set(
+          ta.x + sy * 0.42 - cy * 0.34,
+          citySurfaceHeight(ta.x, ta.z) + 1.04,
+          ta.z + cy * 0.42 + sy * 0.34,
+        );
+        phoneDummy.rotation.set(-0.35, ta.yaw, 0);
+        phoneDummy.scale.setScalar(0.85 + sky.night * 0.45);
+        phoneDummy.updateMatrix();
+        distractedPhoneMesh.setMatrixAt(phoneSlot++, phoneDummy.matrix);
+      }
+    }
+    for (let rs = riderSlot; rs < scooterRiders.length; rs++) {
+      scooterRiders[rs].root.visible = false;
+    }
+    distractedPhoneMesh.count = phoneSlot;
+    distractedPhoneMesh.visible = phoneSlot > 0;
+    if (phoneSlot > 0) distractedPhoneMesh.instanceMatrix.needsUpdate = true;
+
     characterBodies.setLighting(sky.night);
     characterBodies.flushAll(pedCullView);
 
