@@ -1,6 +1,7 @@
 # Verifies Fresnel Engine on every push and pull request: typechecks engine + demos + tests,
 # runs the Vitest suite, builds the npm library and all demos, and drives every demo headlessly
-# (Chromium, WebGPU and WebGL 2 backends via SwiftShader) failing on any console/runtime error.
+# (Chromium, WebGPU and WebGL 2 backends via SwiftShader) failing on any console/runtime error, and runs a short
+# Curbside benchmark that fails when gameplay compiles pipelines or rebuilds the post chain after warm-up.
 # Pushes to main then publish dist-demo/ to GitHub Pages (vite base './' keeps paths relative).
 name: Build, Test & Deploy to GitHub Pages
 
@@ -39,6 +40,8 @@ jobs:
       - name: GPU environment (headless WebGPU/WebGL backends)
         run: node scripts/gpu-info.mjs
       - run: npm run test:smoke -- --shots=smoke-shots
+      # Curbside benchmark (short, both backends): fails if play compiles a pipeline or rebuilds the post chain.
+      - run: npm run bench:ci
       - if: always()
         uses: actions/upload-artifact@v4
         with:

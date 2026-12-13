@@ -1,7 +1,38 @@
 export { ENGINE_VERSION } from './version';
 
 // Core Runtime
-export { EngineLoop, type EngineLoopOptions } from './core/loop';
+export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
+export {
+  HITCH_THRESHOLDS_MS,
+  FRAME_HISTOGRAM_EDGES_MS,
+  percentile,
+  percentileSorted,
+  summarizeFrames,
+  frameHistogram,
+  formatHistogram,
+  emptyHitchCounts,
+  addHitch,
+  countHitches,
+  hitchCause,
+  describeHitch,
+  aggregateHitches,
+  FrameRing,
+  type FrameSummary,
+  type FrameHistogram,
+  type HitchCounts,
+  type HitchRecord,
+  type HitchAggregate,
+  type HitchCauseTotal,
+} from './core/frameStats';
+export {
+  BenchScenarioRunner,
+  type BenchScenarioDef,
+  type BenchStep,
+  type BenchRun,
+  type BenchPhase,
+  type BenchHost,
+  type BenchRunnerOptions,
+} from './core/benchRunner';
 export { GameWorld, defineComponent, type ComponentType, type EntityId, type GameSystem } from './core/ecs';
 export { EventBus, type EventMap, type EventHandler } from './core/events';
 export { SceneManager, type GameScene } from './core/sceneManager';
@@ -372,6 +403,7 @@ export {
   type BenchmarkRow,
   type BenchmarkReport,
 } from './ui/benchmark';
+export { copyText, shareText, downloadText } from './ui/shareText';
 export {
   FirstPersonViewModelRig,
   type ViewModelSlot,
@@ -472,5 +504,14 @@ export {
   type PipelineSkySource,
   type PostEffect,
   type PostEffectContext,
+  GameBenchmark,
+  benchRequestFromUrl,
+  formatGameBenchReport,
+  type GameBenchmarkOptions,
+  type GameBenchScenario,
+  type GameBenchStep,
+  type GameBenchReport,
+  type GameBenchScenarioResult,
 } from './webgpu/game';
+export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export * as gpu from './webgpu';

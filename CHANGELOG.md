@@ -2,6 +2,48 @@
 
 ## Unreleased
 
+### Stutters: frame probe, prewarm and benchmark mode
+- **`PerfProbe` (`pipeline.perf`), always on**: per-frame interval and main-thread time; render / compute pipeline,
+  shader-stage and node-material-build counts and durations (hooks on `renderer.backend` /
+  `renderer._nodes`, WebGPU and WebGL 2, sync and `compileAsync` paths) with `material@object` labels; post-chain
+  rebuilds with the settings that caused them; texture / buffer uploads; resizes; game `mark(label)`s; long tasks
+  where supported. Frames over 50 ms are **hitches** with a record of what that frame and the two before it did
+  (`describeHitch`, `hitchCause`); counters since start and since `markWarm()` ("after warm-up").
+  `EngineLoop({ probe })` reports frame boundaries to it.
+- **`DebugDiagnostics`** reads raw frame intervals from the probe (the smoothed frame time hid multi-second
+  freezes; frames over 2 s were dropped) and reports hitches > 50 / 250 / 1000 ms, pipelines compiled and post
+  rebuilds since start and after warm-up, and the worst hitches with attribution.
+- **`GamePipeline.prewarm()` / `registerPrewarm()`**: compiles what play would compile mid-game by rendering the real
+  post chain once with frustum culling off, registered (and optionally all hidden) objects visible and empty instanced
+  meshes drawn, and the tier's faded runtime effects (SSR, motion blur) latched at strength 0. (`renderer.compileAsync` skips hidden
+  and culled objects and compiles for the canvas, not the chain's targets.)
+- **Benchmark mode, `GameBenchmark`**: games register scripted scenarios (steps on a scenario clock, setup /
+  teardown, per-frame update); the engine runs tier → setup → warm-up / prewarm → settle → measure, and reports fps
+  avg / p50 / p95 / p99 / max, a frame-time histogram, hitches by bucket and cause, **pipelines compiled after
+  warm-up**, post rebuilds during play, draws / triangles and device info — overlay while running, report panel with
+  Copy / Share / .txt / .json, `globalThis.__fresnel.bench`, `?bench`, `?bench=a,b`, `&benchTiers=`, `&benchQuick`,
+  `&benchNoWarm`. The pure parts (`core/frameStats`, `core/benchRunner`) are exported and unit-tested; the legacy
+  `BenchmarkRunner` and Render Lab's suite now share `core/frameStats`, and the guide says which tool is for what.
+- **`scripts/bench.mjs`** runs a demo's benchmark headlessly (WebGPU / WebGL 2 on SwiftShader, `--isolate`,
+  `--ci --budget`); **`npm run bench:ci`** (in CI after the smoke test) fails when Curbside compiles a pipeline or
+  rebuilds the post chain during play.
+- `QualityManager({ canChange })` defers automatic tier changes (a chain rebuild) while the game says it would hurt.
+
+### Fixed: long stutters in Curbside on mobile
+- **Resizes rebuilt the whole post chain**: `GamePipeline.resize` set the chain dirty on every `resize` /
+  `visualViewport` event, even with an unchanged size (iOS fires them during play) — a full recompile each time. It is
+  now a no-op for an unchanged size and DPR, never rebuilds a non-temporal chain (every pass sizes its targets per
+  frame), and rebuilds a TAA / TAAU chain once, 250 ms after the size settles.
+- **The sky's IBL re-bake recompiled every lit material**: `GameSky` re-baked its PMREM into a new render target
+  every 2° of sun motion (every few seconds with Curbside's day cycle); the new `scene.environment` texture changed
+  every lit render object's cache key — ~65 pipelines and ~80 node builds at once. It now re-bakes into the same
+  target.
+- **Curbside compiled most of its pipelines mid-game** (police cars, helicopter, rain and snow, weapons, tracers,
+  shock rings, rockets, C4, the on-foot player, FX pools): it now prewarms after its GLBs load (and after a tier
+  change), with one of every combat FX object registered (`CurbsideWeapons.prewarmGroup`).
+- `scripts/smoke.mjs` left its `vite preview` server running (it killed `npx`, not vite).
+- Curbside: benchmark scenarios `idle`, `drive`, `rain`, `night`, `combat`, `chase` (`examples/curbside-city/bench.ts`).
+
 ### Input: the virtual-controller system (`src/input/`)
 - **Original Curbside's control system, generalised and exported**: `ActionInput` (a per-device action layer:
   keyboard / mouse / touch / gamepad sources merged, game-declared held and press actions with default bindings,

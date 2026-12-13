@@ -1,10 +1,18 @@
 /**
- * Automated Multi-Scenario GPU/CPU Benchmark Runner (`src/ui/benchmark.ts`) for Fresnel Engine:
- *  - Runs scripted benchmark scenarios (Phone, Low, Medium, High, Ultra + custom feature sweeps)
- *  - Records frame time distributions (avg FPS, 1% low FPS, avg/p50/p95/max ms, draw calls)
- *  - Formats copy-pasteable Render-Lab-style ASCII summary tables & structured JSON reports!
+ * Minimal frame-count benchmark runner (`src/ui/benchmark.ts`): feed it frame times, get avg / 1 % low / p50 / p95 /
+ * max and draw calls per scenario. Renderer-agnostic and synchronous — kept for games that only want a frame-time
+ * table. Its statistics come from the shared `core/frameStats` module.
+ *
+ * The engine's three measuring tools, and when to use which:
+ *  - **`GameBenchmark`** (`fresnel-engine/webgpu`, `src/webgpu/game/benchmark.ts`): scripted *game* scenarios on a
+ *    `GamePipeline` — warm-up/prewarm, hitch counts and attribution, pipelines compiled after warm-up, post rebuilds,
+ *    overlay + report, `?bench`. Use this to find stutters.
+ *  - **Render Lab suite** (`src/webgpu/tools/benchmark.ts`): sweeps renderer settings presets over Render Lab's
+ *    own scene with GPU pass timings — a renderer regression tool, specific to that demo.
+ *  - **`BenchmarkRunner`** (this file): legacy frame-count runner.
  */
 import { ENGINE_VERSION } from '../version';
+import { summarizeFrames } from '../core/frameStats';
 
 export interface BenchmarkScenario {
   id: string;
@@ -42,30 +50,20 @@ export function computeBenchmarkStats(
   frameTimesMs: readonly number[],
   drawCounts: readonly number[],
 ): BenchmarkRow {
-  const n = Math.max(1, frameTimesMs.length);
-  const sorted = [...frameTimesMs].sort((a, b) => a - b);
-  let sum = 0;
-  for (const ms of sorted) sum += ms;
-  const avgMs = sum / n;
-  const p50Ms = sorted[Math.floor(n * 0.5)] ?? avgMs;
-  const p95Ms = sorted[Math.min(n - 1, Math.floor(n * 0.95))] ?? avgMs;
-  const p99Ms = sorted[Math.min(n - 1, Math.floor(n * 0.99))] ?? avgMs;
-  const maxMs = sorted[n - 1] ?? avgMs;
+  const f = summarizeFrames(frameTimesMs);
   let drawSum = 0;
   for (const d of drawCounts) drawSum += d;
-  const avgDraws = drawCounts.length ? drawSum / drawCounts.length : 0;
-
   return {
     id,
     label,
     frames: frameTimesMs.length,
-    avgFps: avgMs > 0 ? 1000 / avgMs : 0,
-    low1Fps: p99Ms > 0 ? 1000 / p99Ms : 0,
-    avgMs,
-    p50Ms,
-    p95Ms,
-    maxMs,
-    avgDraws,
+    avgFps: f.avgFps,
+    low1Fps: f.low1Fps,
+    avgMs: f.avgMs,
+    p50Ms: f.p50,
+    p95Ms: f.p95,
+    maxMs: f.maxMs,
+    avgDraws: drawCounts.length ? drawSum / drawCounts.length : 0,
   };
 }
 
@@ -82,7 +80,10 @@ export function formatBenchmarkTable(report: BenchmarkReport): string {
   return lines.join('\n');
 }
 
-/** Stateful frame-driven multi-scenario benchmark runner. */
+/**
+ * Stateful frame-driven multi-scenario benchmark runner (frame times only).
+ * For game stutter hunting use `GameBenchmark` from `fresnel-engine/webgpu` (hitches, compiles, post rebuilds).
+ */
 export class BenchmarkRunner {
   readonly version: string;
   private scenarios: BenchmarkScenario[] = [];

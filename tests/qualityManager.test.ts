@@ -52,4 +52,19 @@ describe('QualityManager', () => {
     expect(qm.tier).toBe('high');
     expect(() => new QualityManager({ onChange: () => {}, minTier: 'ultra', maxTier: 'low' })).toThrow();
   });
+
+  it('defers automatic changes while canChange() is false (no tier rebuild mid-action), then applies them', () => {
+    const log: QualityTier[] = [];
+    let action = true;
+    const qm = new QualityManager({ onChange: (t) => log.push(t), device: desktop, notifyInitial: false, canChange: () => !action });
+    run(qm, 16, 5); // past the start-up cooldown
+    run(qm, 25, 10); // way over budget for long enough, but in action
+    expect(log).toEqual([]);
+    action = false;
+    qm.sample(25);
+    expect(log).toEqual(['medium']);
+    action = true;
+    qm.setTier('ultra'); // manual changes ignore the gate
+    expect(qm.tier).toBe('ultra');
+  });
 });

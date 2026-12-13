@@ -1451,11 +1451,14 @@ bench.start(
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
 | `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
-| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. |
-| `BenchmarkRunner` | Warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. With a `GamePipeline` it reads the raw frame intervals from `pipeline.perf` and also reports hitches (> 50 / 250 / 1000 ms) and pipelines compiled since start and after warm-up, with the worst hitches attributed (§11.3). |
+| `GameBenchmark` | **Benchmark mode** for games: scripted scenarios, warm-up / prewarm, hitches with attribution, pipelines compiled after warm-up, post rebuilds; overlay, report, `?bench` (§11.3). |
+| `BenchmarkRunner` | Legacy frame-time runner: warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
 
 The TSL library has its own `Diagnostics` and preset `BenchmarkRunner`, which Render Lab uses with `?diag` and
-`?bench`.
+`?bench`: a renderer-settings sweep over Render Lab's scene with GPU pass timings, specific to that demo. All three
+measuring tools share the statistics in `core/frameStats` (percentiles, histograms, hitch buckets); use `GameBenchmark`
+to find stutters in a game.
 
 ---
 
@@ -1469,7 +1472,7 @@ Each demo is a complete game on the engine. They all accept `?backend=webgl`. Al
 | Minimal setup | [`examples/gpu-starter/main.ts`](../examples/gpu-starter/main.ts) | `GamePipeline` + `GameSky` + `EngineLoop` + `QualityManager`, cloud shadows on a node material, the `__fresnel` automation hook |
 | Open-world sandbox | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | Terrain, lake, boat, car and character with interpolation; weather driving sky, terrain and SSR; `setQuality(tier, keep)`; exposure bias over auto-exposure; `hideFromPrePass` / `hideInReflection` |
 | Broadcast fighter | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | A bare pipeline (`toneMap: 'none'`) with `BroadcastPost` as a post effect; `setView` for the TV room; `renderToTarget`; banded rim, outlines, planar reflections; `FormantVoice` |
-| Open-world city | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `TrafficProfile` / `CrowdProfile` / species tables kept in the game folder, `CharacterBodies`, `VehicleGlbLibrary`, `CrestOcean`, radar and world map, `?tier=phone` budgets |
+| Open-world city | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `TrafficProfile` / `CrowdProfile` / species tables kept in the game folder, `CharacterBodies`, `VehicleGlbLibrary`, `CrestOcean`, radar and world map, `?tier=phone` budgets, load-time `prewarm` with a pool of combat FX, `GameBenchmark` scenarios (`bench.ts`, `?bench`) |
 | Arena FPS | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `FirstPersonViewModelRig`, game-owned arsenal (`arsenal.ts`), hitscan and swept rockets, bots, `createWorldQuery` for height-aware fog |
 | Colony RTS | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | GLB materials converted to node twins so `print-cut` and `flash-lights` stack; `PrintedConstruction`, `ShieldDomes`, `MusicDirector` |
 | Collision lab | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
@@ -1536,14 +1539,85 @@ that add whole passes:
 - **Volumetric clouds, froxel fog, SSR and SSGI**, which are ray-marching passes. Their cost scales with resolution;
   the catalogue rates them, and the presets drop them on Phone and Low.
 
-Hitches have different causes from frame time:
+Hitches have different causes from frame time (§11.3 shows how to find them):
 
 - A change to a `CHAIN_KEYS` setting, `setQuality`, `setView`, `hideFromPrePass` or a post-effect change **rebuilds
-  the chain** and compiles shader variants.
+  the chain** and compiles shader variants. (Window / viewport resizes do not: the chain sizes its targets per frame;
+  only TAA / TAAU chains rebuild, once, 250 ms after the size settles.)
+- The first draw of a material / geometry / pass combination **compiles a pipeline**: pooled objects shown for the
+  first time, objects created per spawn, a material change (`needsUpdate`, `transparent`, a new map). Prewarm them.
 - Adding a shaderfx feature recompiles that material.
-- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion.
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion, into the same target (no material rebuild).
 
 Make these changes at loading screens or menus, not mid-action.
+
+### 11.3 Hitches: frame probe, prewarm and benchmark mode
+
+On mobile WebGPU (and on iOS especially) a render or compute pipeline compiled mid-game is a freeze of hundreds of
+milliseconds to seconds, and a post-chain rebuild recompiles dozens of them at once. The frame-time average hides
+this. The engine has three tools for it:
+
+**`pipeline.perf` (`PerfProbe`), always on.** `GamePipeline` attaches it to its renderer: frame intervals, main-thread
+time, render / compute pipeline creations, shader stages and node-material builds (wrapping `renderer.backend`'s
+`createRenderPipeline` / `createComputePipeline` / `createProgram` and `createNodeBuilder`, sync and async paths, on
+WebGPU and WebGL 2), post-chain rebuilds with the settings that caused them, texture and buffer uploads, resizes,
+your `perf.mark(label)` events and, where the browser has it, `PerformanceObserver('longtask')`. A frame interval
+over 50 ms is a **hitch** and gets a `HitchRecord`: what that frame and the two before it did (GPU work is pipelined,
+so a compile stalls the next frame or the one after), with the `material@object` names of the pipelines.
+`perf.markWarm()` (called by `prewarm`, else after 120 frames) starts the "after warm-up" counters: `perf.sinceWarm()`
+is what play compiled. Pass it to `EngineLoop({ probe: pipeline.perf })` to split hitch frames into JS time and
+waiting. `DebugDiagnostics` shows these counts, so a normal diagnostics report already reveals mid-game compiles.
+
+**`pipeline.prewarm()`.** Renders the real post chain once with frustum culling off, objects registered with
+`registerPrewarm()` (and with `includeHidden`, every hidden object in the scene) visible and in the scene, and
+empty instanced meshes drawn with one instance — then restores them. `runtimeEffects` latches the runtime effects
+(`setSsr`, `setMotionBlur`) the tier allows, at strength 0 (DoF has no fade: switch it at a menu). Why not
+`renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects and compiles for the canvas's render context,
+while the game draws into the post chain's targets and the shadow / pre-passes — other pipelines. Call it behind a
+loading screen (it compiles synchronously), after your assets load, and again after a tier change. Mark objects that
+must never be forced visible with `userData.noPrewarm = true`. Things it cannot catch: objects or materials created
+after it runs (pool them, share materials), materials changed later (`needsUpdate`, new features), and new light
+setups (adding or removing a light, toggling `castShadow`) — design those out.
+
+**`GameBenchmark`, benchmark mode.** A game registers named scenarios — scripted steps on a scenario clock
+(`steps: [{ at, label, run }]`, `update(ctx, t, dt)`, `setup`, `teardown`, `duration`) — and the engine runs them:
+tier → setup → warm-up (`ready()`, then `prewarm()`) → settle frames → measure → teardown. The scenario clock advances
+by each frame's interval capped at 100 ms, so a phone, a desktop and a 1 fps software renderer play the same script.
+
+```ts
+const bench = new GameBenchmark(pipeline, {
+  ctx: game,
+  appName: 'My Game',
+  ready: () => assetsLoaded,
+  prewarm: () => pipeline.prewarm({ includeHidden: true }),
+});
+bench.register({
+  name: 'explosion',
+  duration: 6,
+  setup: (g) => g.teleport(0, 0),
+  steps: [
+    { at: 1, label: 'boom', run: (g) => g.spawnExplosion() },
+    { at: 3, label: 'rain', run: (g) => g.setRain(true) },
+  ],
+  teardown: (g) => g.setRain(false),
+});
+const report = await bench.runFromUrl(); // null without ?bench
+```
+
+URL switches: `?bench` (all), `?bench=a,b`, `&benchTiers=phone,medium,high` (switching tiers in-page, prewarming
+each), `&benchQuick` (durations × 0.4), `&benchNoWarm` (skip prewarm: measure a cold start). Per run it reports fps
+avg / p50 / p95 / p99 / max, a frame-time histogram, hitches by bucket and by cause, the worst hitches with
+attribution, **pipelines compiled after warm-up** (with their `material@object` names) and **post rebuilds during
+play** — both should be 0 — plus draws, triangles, backend, adapter and device. An overlay shows progress (tap to
+cancel); the final panel has Copy / Share / .txt / .json, and the report is on `globalThis.__fresnel.bench`
+(`phase`, `done`, `report`, `text`, `run()`).
+
+Headless: `node scripts/bench.mjs --page=curbside-city --backend=webgpu|webgl|both --tiers=phone,medium,high
+[--scenarios=idle,drive] [--isolate] [--quick] [--ci --budget=0]` serves `dist-demo/`, runs the page in Chromium on
+SwiftShader and prints the report (`--isolate`: one page load per scenario × tier, so no scenario inherits another's
+compiles). Absolute times under SwiftShader mean nothing, but compiles after warm-up, rebuilds and the attribution
+do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends and fails when play
+compiles a pipeline or rebuilds the chain; CI runs it after the smoke test.
 
 Habits that keep frames fast:
 

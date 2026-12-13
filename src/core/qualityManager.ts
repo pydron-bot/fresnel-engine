@@ -39,6 +39,12 @@ export interface QualityManagerOptions {
   notifyInitial?: boolean;
   /** Override device detection (tests). */
   device?: DeviceInfo;
+  /**
+   * Gate for automatic changes: a tier change rebuilds the post chain and compiles new pipelines (a freeze on
+   * mobile), so return false while that would hurt — driving fast, in combat, in a cut-scene. A due change waits
+   * until it returns true again (the evidence keeps accumulating). Manual `setTier` ignores it.
+   */
+  canChange?: () => boolean;
 }
 
 export function defaultTierFor(device: DeviceInfo): QualityTier {
@@ -51,6 +57,7 @@ export class QualityManager {
   private readonly minIndex: number;
   private maxIndex: number;
   private readonly onChange: QualityManagerOptions['onChange'];
+  private readonly canChange: () => boolean;
   private readonly targetMs: number;
   private readonly downRatio: number;
   private readonly upRatio: number;
@@ -66,6 +73,7 @@ export class QualityManager {
 
   constructor(opts: QualityManagerOptions) {
     this.onChange = opts.onChange;
+    this.canChange = opts.canChange ?? (() => true);
     this.adaptive = opts.adaptive ?? true;
     this.targetMs = opts.targetMs ?? 1000 / 60;
     this.downRatio = opts.downgradeRatio ?? 1.18;
@@ -115,7 +123,7 @@ export class QualityManager {
     if (this.ema > this.targetMs * this.downRatio) {
       this.overSec += dt;
       this.underSec = 0;
-      if (this.overSec >= this.windowSec && this.tierIndex > this.minIndex) {
+      if (this.overSec >= this.windowSec && this.tierIndex > this.minIndex && this.canChange()) {
         // Remember that the tier we leave could not hold the budget.
         this.ceiling = this.tierIndex - 1;
         this.apply(this.tierIndex - 1, 'downgrade');
@@ -127,7 +135,7 @@ export class QualityManager {
         this.underSec = 0;
       } else {
         this.underSec += dt;
-        if (this.underSec >= this.upWindowSec) this.apply(this.tierIndex + 1, 'upgrade');
+        if (this.underSec >= this.upWindowSec && this.canChange()) this.apply(this.tierIndex + 1, 'upgrade');
       }
     } else {
       this.overSec = Math.max(0, this.overSec - dt);

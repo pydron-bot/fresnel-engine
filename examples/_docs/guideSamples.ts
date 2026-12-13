@@ -58,6 +58,8 @@ import {
   steerSeparation,
   ActionInput,
   PAD,
+  describeHitch,
+  formatGameBenchReport,
   VirtualController,
   blockBrowserGestures,
   createTouchTuning,
@@ -85,6 +87,7 @@ import {
   fx,
   fxNoise,
   GamePipeline,
+  GameBenchmark,
   GameSky,
   PrintedConstruction,
   setStylizedOutlineSize,
@@ -873,6 +876,50 @@ export function automationHook(pipeline: GamePipeline, frameCounter: () => numbe
   (globalThis as { __fresnel?: unknown }).__fresnel = {
     stats: () => ({ backend: pipeline.backendName, frames: frameCounter(), tier: pipeline.tier, ...pipeline.stats }),
   };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// §11.3 Hitches: frame probe, prewarm, benchmark mode
+// ---------------------------------------------------------------------------------------------------------------
+
+export async function hitchTooling(
+  pipeline: GamePipeline,
+  pools: THREE.Object3D[],
+  assetsLoaded: Promise<void>,
+  game: { teleport(x: number, z: number): void; spawnExplosion(): void; setRain(on: boolean): void },
+): Promise<void> {
+  // Always on: `pipeline.perf` counts frames, hitches (> 50 / 250 / 1000 ms) and what each hitch frame did.
+  const loop = new EngineLoop({ probe: pipeline.perf, onFixedUpdate: () => {}, onRender: (dt) => pipeline.render(dt) });
+  loop.start();
+  pipeline.perf.mark('boss spawned'); // name your own events: hitches in that frame list them
+  pipeline.perf.onHitch((h) => console.warn(describeHitch(h)));
+
+  // Compile before play: pooled FX and late spawns, plus the runtime effects this tier allows.
+  pipeline.registerPrewarm(...pools);
+  await assetsLoaded;
+  const warm = await pipeline.prewarm({ includeHidden: true, runtimeEffects: ['ssr', 'motionBlur'] });
+  console.info(`prewarm: ${warm.pipelines} pipelines in ${warm.ms.toFixed(0)} ms`);
+  console.info(pipeline.perf.sinceWarm().pipelines); // pipelines compiled during play: keep this at 0
+
+  // Benchmark mode: ?bench · ?bench=explosion · &benchTiers=phone,medium,high · &benchQuick · &benchNoWarm
+  const bench = new GameBenchmark(pipeline, {
+    ctx: game,
+    appName: 'My Game',
+    ready: () => assetsLoaded,
+    prewarm: () => pipeline.prewarm({ includeHidden: true }),
+  });
+  bench.register({
+    name: 'explosion',
+    duration: 6,
+    setup: (g) => g.teleport(0, 0),
+    steps: [
+      { at: 1, label: 'boom', run: (g) => g.spawnExplosion() },
+      { at: 3, label: 'rain', run: (g) => g.setRain(true) },
+    ],
+    teardown: (g) => g.setRain(false),
+  });
+  const report = await bench.runFromUrl(); // null without ?bench; also on globalThis.__fresnel.bench
+  if (report) console.log(formatGameBenchReport(report), report.totals.pipelinesAfterWarmup);
 }
 
 // §5.3 Arcade vehicle physics -------------------------------------------------------------------------------

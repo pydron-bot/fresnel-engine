@@ -13,3 +13,15 @@ export {
   type PipelineSkySource,
 } from './gamePipeline';
 export { GameSky, type GameSkyOptions } from './gameSky';
+export {
+  GameBenchmark,
+  benchRequestFromUrl,
+  formatGameBenchReport,
+  type GameBenchmarkOptions,
+  type GameBenchScenario,
+  type GameBenchStep,
+  type GameBenchReport,
+  type GameBenchScenarioResult,
+  type BenchAfterWarmup,
+  type BenchUrlRequest,
+} from './benchmark';

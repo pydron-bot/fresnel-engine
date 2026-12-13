@@ -18,6 +18,7 @@ npm test             # unit tests (Vitest)
 npm run build        # npm library -> dist/ (ESM, fresnel-engine and fresnel-engine/webgpu)
 npm run build:demo   # all demos -> dist-demo/
 npm run test:smoke   # after build:demo: drives every demo headlessly on WebGPU and WebGL 2
+npm run bench:ci     # after build:demo: short Curbside benchmark; fails if play compiles pipelines
 npm run verify       # typecheck + tests + both builds
 ```
 
@@ -54,7 +55,7 @@ converts them. Effects stack through the `shaderfx` feature layer (`fx(material)
 | --- | --- |
 | `render-lab/` | Every Render Lab technique on the engine's WebGPU modules, each toggleable, presets Phone → Ultra (`?preset=`, `?diag`, `?bench`). |
 | `gpu-starter/` | The minimal game setup above, with adaptive quality. |
-| `curbside-city/` | Open-world city on 4 data-driven maps: GPU-skinned crowds, GLB traffic with right-of-way, police AI, day/night, rain, ocean. |
+| `curbside-city/` | Open-world city on 4 data-driven maps: GPU-skinned crowds, GLB traffic with right-of-way, police AI, day/night, rain, ocean (`?bench` runs its benchmark scenarios). |
 | `tether-arena/` | First/third-person arena shooter: viewmodels, ballistics, 5v5 bots, floodlights, seeded RNG (`?seed=`). |
 | `signoff/` | 2.5D fighter: banded toon shading, skinned outlines, planar reflections, VHS/CRT broadcast post, TV-room mode. |
 | `exogenesis/` | Colony RTS: 3D-print construction shader, shield domes, flash lights, bioluminescence, adaptive music. |
@@ -93,7 +94,9 @@ arsenals, map styles) lives with each game in `examples/`. See [docs/ARCHITECTUR
   checks (Gerstner waves), and WGSL/GLSL compilation of node materials.
 - `npm run test:smoke` serves the built demos and drives each one with scripted input in headless Chromium, on
   WebGPU (SwiftShader) and on the WebGL 2 backend, failing on any console error, WebGPU validation error or failed
-  request. CI runs all of the above on every push and pull request.
+  request. `npm run bench:ci` runs a short Curbside benchmark (`?bench`, docs/GUIDE.md §11.3) on both backends and
+  fails when gameplay compiles a pipeline or rebuilds the post chain after warm-up. CI runs all of the above on every
+  push and pull request.
 
 ## Documentation
 

@@ -1,6 +1,9 @@
 /**
- * Deterministic benchmark mode: runs a fixed suite of presets, camera paths and times of day, measuring frame time
- * (avg, p50, p95, 1% low, max), CPU time (logic vs render), GPU time, draw calls, triangles and top passes.
+ * Render Lab's renderer benchmark: runs a fixed suite of settings presets, camera paths and times of day over Render
+ * Lab's own scene, measuring frame time (avg, p50, p95, 1% low, max), CPU time (logic vs render), GPU time, draw calls,
+ * triangles and top passes. Specific to the Render Lab demo (its scene, camera poses and `Diagnostics` pass timings).
+ * For games, use `GameBenchmark` (`../game/benchmark.ts`): scripted gameplay scenarios with hitch attribution and
+ * pipelines-compiled-after-warm-up; both share `core/frameStats`.
  *
  * Designed for repeatable before/after testing across commits, backends (?backend=webgl vs WebGPU) and machines.
  * Triggered from Diagnostics → "Run benchmark", Settings → Benchmark, `?bench` in the URL, or `td.bench()`.
@@ -9,6 +12,7 @@ import * as THREE from 'three/webgpu';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import type { Diagnostics, PassRow } from './diagnostics';
 import { appInfo } from '../core/appInfo';
+import { percentile } from '../../core/frameStats';
 
 const BASELINE_KEY = 'renderlab.bench.baseline.v1';
 
@@ -316,11 +320,7 @@ export function scenariosForTarget(target: BenchTarget): BenchScenario[] {
   ];
 }
 
-function pct(a: number[], p: number): number {
-  if (!a.length) return 0;
-  const b = [...a].sort((x, y) => x - y);
-  return b[Math.min(b.length - 1, Math.floor(p * b.length))];
-}
+const pct = (a: number[], p: number): number => percentile(a, p);
 
 function classifyBound(p50: number, p95: number, cpu: number, gpu: number | null): string {
   if (p50 > 15.5 && p50 < 17.8 && p95 < 20) return '60fps cap';
