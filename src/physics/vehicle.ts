@@ -4,10 +4,15 @@
  *  - Responsive arcade-sim vehicle physics: acceleration, steering, handbrake drift, boost & tree collision
  *  - Photonic structural-color chameleon paint (emerald -> cobalt -> violet -> gold flop + 3D metallic flakes),
  *    2×2 twill carbon-fiber aero kit, optical corner-cube retroreflective stripes/plates & glowing DRL/taillights!
+ *  - WebGPU/TSL node materials: the paint is a clearcoated, iridescent `MeshPhysicalNodeMaterial` with the
+ *    `'metamaterial-paint'` shaderfx feature (`metamaterialPaintColor`, shared with Render Lab's car exhibit), the
+ *    safety stripes / plate carry the `'retroreflect'` emissive feature (`retroreflectEmissive`).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { METAMATERIAL_CAR_GLSL, RETROREFLECT_GLSL } from '../render/webgl/surfaceGlsl';
+import { materialColor, uniform, vec4 } from 'three/tsl';
+import { fx } from '../webgpu/core/shaderfx';
+import { metamaterialPaintColor, retroreflectEmissive } from '../webgpu/materials/surfaceFx';
 import type { CollisionWorld, ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
 
@@ -19,6 +24,12 @@ function prep(src: THREE.BufferGeometry): THREE.BufferGeometry {
   src.dispose();
   return g;
 }
+
+/** Paint finishes of {@link VehicleActor.setPaintMode} (the first three match Render Lab's car exhibit). */
+export type VehiclePaintMode = 'metamaterial flop' | 'retro-rally white' | 'liquid obsidian' | 'custom';
+const PAINT_MODES: Record<VehiclePaintMode, number> = { 'metamaterial flop': 0, 'retro-rally white': 1, 'liquid obsidian': 2, custom: 3 };
+/** `setPaintColor` hexes that select a preset finish instead of the custom-colour flop (the demos' paint buttons). */
+const PRESET_PAINT_HEX: Record<number, VehiclePaintMode> = { 0x0b6b66: 'metamaterial flop', 0xe2e8f0: 'retro-rally white', 0x161a24: 'liquid obsidian' };
 
 export interface VehicleInput {
   throttle: number;   // [-1, 1]
@@ -55,7 +66,7 @@ export class VehicleActor {
   private wheelSpin = 0;
   private pitch = 0;
   private roll = 0;
-  private readonly bodyMat: THREE.MeshStandardMaterial;
+  private readonly bodyMat: THREE.MeshPhysicalNodeMaterial;
 
   private readonly bodyTilt = new THREE.Group();
   private readonly proceduralRoot = new THREE.Group();
@@ -65,11 +76,12 @@ export class VehicleActor {
   private customPaintMats: THREE.MeshStandardMaterial[] = [];
   private customTailMats: THREE.MeshStandardMaterial[] = [];
   private customHeadMats: THREE.MeshStandardMaterial[] = [];
-  private readonly uSunDir = { value: new THREE.Vector3(0.4, 0.4, 0.8) };
-  private readonly uSunCol = { value: new THREE.Color(0xffe0b2) };
-  private readonly uNight = { value: 0 };
-  private readonly tailMat: THREE.MeshStandardMaterial;
-  private readonly headMat: THREE.MeshStandardMaterial;
+  private readonly uSunDir = uniform(new THREE.Vector3(0.4, 0.4, 0.8));
+  private readonly uSunCol = uniform(new THREE.Color(0xffe0b2));
+  private readonly uNight = uniform(0);
+  private readonly uPaintMode = uniform(0);
+  private readonly tailMat: THREE.MeshStandardNodeMaterial;
+  private readonly headMat: THREE.MeshStandardNodeMaterial;
 
   constructor(
     scene: THREE.Scene,
@@ -106,24 +118,25 @@ export class VehicleActor {
     const bodyGeo = mergeGeometries(bodyParts)!;
     for (const g of bodyParts) g.dispose();
 
-    this.bodyMat = new THREE.MeshStandardMaterial({ color: 0x0b6b66, metalness: 0.82, roughness: 0.16 });
+    this.bodyMat = new THREE.MeshPhysicalNodeMaterial({
+      color: 0x0b6b66,
+      metalness: 0.82,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      iridescence: 0.85,
+      iridescenceIOR: 1.48,
+      iridescenceThicknessRange: [240, 620],
+    });
+    this.bodyMat.name = 'vehicle metamaterial paint';
     const bodyMat = this.bodyMat;
-    bodyMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uSunDir = this.uSunDir;
-      sh.uniforms.uSunCol = this.uSunCol;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vCarW;\nvarying vec3 vCarN;\nvarying vec3 vCarL;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCarL = position;\nvCarW = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCarN = normalize(mat3(modelMatrix) * objectNormal);');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform vec3 uSunDir, uSunCol;\nvarying vec3 vCarW, vCarN, vCarL;\n${METAMATERIAL_CAR_GLSL}`)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-vec3 cv = normalize(cameraPosition - vCarW);
-totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN), cv, uSunDir, uSunCol, vCarL, 0.95, 0.92);`,
-        );
-    };
-    bodyMat.customProgramCacheKey = () => 'rl-engine-car-meta';
+    const uSunDir = this.uSunDir, uPaintMode = this.uPaintMode, uNight = this.uNight;
+    fx(bodyMat).add({
+      id: 'metamaterial-paint',
+      slots: {
+        color: (prev) => vec4(metamaterialPaintColor({ sunDir: uSunDir, paintMode: uPaintMode, customColor: prev.rgb, flakeScale: 68 }), prev.a),
+      },
+    });
     const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
@@ -136,7 +149,7 @@ totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
     for (const sx of [-1, 1]) {
       const sw = new THREE.BoxGeometry(0.05, 0.28, 1.24); sw.rotateZ(sx * 0.16); sw.translate(sx * 0.91, 1.07, -0.14); gParts.push(prep(sw));
     }
-    const glassMesh = new THREE.Mesh(mergeGeometries(gParts)!, new THREE.MeshStandardMaterial({ color: 0x0a131f, roughness: 0.06, metalness: 0.9 }));
+    const glassMesh = new THREE.Mesh(mergeGeometries(gParts)!, new THREE.MeshPhysicalNodeMaterial({ color: 0x0a131f, roughness: 0.06, metalness: 0.6, clearcoat: 1.0, clearcoatRoughness: 0.03, iridescence: 0.4, iridescenceIOR: 1.38 }));
     for (const g of gParts) g.dispose();
     this.proceduralRoot.add(glassMesh);
 
@@ -160,7 +173,7 @@ totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
         aParts.push(prep(pipe));
       }
     }
-    const aeroMesh = new THREE.Mesh(mergeGeometries(aParts)!, new THREE.MeshStandardMaterial({ color: 0x16191f, roughness: 0.28, metalness: 0.35 }));
+    const aeroMesh = new THREE.Mesh(mergeGeometries(aParts)!, new THREE.MeshPhysicalNodeMaterial({ color: 0x16191f, roughness: 0.28, metalness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.12 }));
     for (const g of aParts) g.dispose();
     aeroMesh.castShadow = true;
     this.proceduralRoot.add(aeroMesh);
@@ -171,28 +184,19 @@ totalEmissiveRadiance += feMetamaterialCarCoat(diffuseColor.rgb, normalize(vCarN
       const st = new THREE.BoxGeometry(0.03, 0.10, 2.0); st.translate(sx * 0.97, 0.46, 0.02); rParts.push(prep(st));
     }
     const rp = new THREE.BoxGeometry(0.48, 0.14, 0.03); rp.translate(0, 0.48, -2.33); rParts.push(prep(rp));
-    const retroMat = new THREE.MeshStandardMaterial({ color: 0xf4c531, roughness: 0.22, metalness: 0.2 });
-    retroMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uSunDir = this.uSunDir;
-      sh.uniforms.uNight = this.uNight;
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRW, vRN, vRL;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRL = position; vRW = (modelMatrix * vec4(transformed,1.0)).xyz; vRN = normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform vec3 uSunDir;\nuniform float uNight;\nvarying vec3 vRW, vRN, vRL;\n${RETROREFLECT_GLSL}`)
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-float ret = feRetroreflect(normalize(vRN), normalize(cameraPosition - vRW), normalize(uSunDir), vRL, uNight);
-totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
-        );
-    };
-    retroMat.customProgramCacheKey = () => 'rl-engine-car-retro';
+    const retroMat = new THREE.MeshPhysicalNodeMaterial({ color: 0xf4c531, roughness: 0.22, metalness: 0.2, clearcoat: 1.0, clearcoatRoughness: 0.05 });
+    retroMat.name = 'vehicle retroreflective stripes';
+    fx(retroMat).add({
+      id: 'retroreflect',
+      slots: {
+        emissive: (prev) => prev.add(retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: materialColor.rgb.mul(0.85), prismScale: 42 })),
+      },
+    });
     this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(rParts)!, retroMat));
     for (const g of rParts) g.dispose();
 
     // 5. Glowing LED DRL Headlights & Full-Width Ruby Tail Lightbar
-    this.headMat = new THREE.MeshStandardMaterial({ color: 0xf2f8ff, emissive: 0xd8f0ff, emissiveIntensity: 3.2 });
+    this.headMat = new THREE.MeshStandardNodeMaterial({ color: 0xf2f8ff, emissive: 0xd8f0ff, emissiveIntensity: 3.2 });
     const hParts: THREE.BufferGeometry[] = [];
     for (const sx of [-0.66, 0.66]) {
       const d = new THREE.BoxGeometry(0.40, 0.085, 0.08); d.rotateY(sx * -0.22); d.translate(sx, 0.58, 2.27); hParts.push(prep(d));
@@ -200,15 +204,15 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(hParts)!, this.headMat));
     for (const g of hParts) g.dispose();
 
-    this.tailMat = new THREE.MeshStandardMaterial({ color: 0xff1c16, emissive: 0xff1612, emissiveIntensity: 2.2 });
+    this.tailMat = new THREE.MeshStandardNodeMaterial({ color: 0xff1c16, emissive: 0xff1612, emissiveIntensity: 2.2 });
     const tail = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.095, 0.065), this.tailMat);
     tail.position.set(0, 0.72, -2.31);
     this.proceduralRoot.add(tail);
 
     // 6. Four Independently Steering & Spinning Forged Alloy Wheels + Red Brake Calipers
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02 });
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xdbe2ec, roughness: 0.24, metalness: 0.94 });
-    const caliperMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45 });
+    const tireMat = new THREE.MeshStandardNodeMaterial({ color: 0x16181c, roughness: 0.88, metalness: 0.02 });
+    const rimMat = new THREE.MeshStandardNodeMaterial({ color: 0xdbe2ec, roughness: 0.24, metalness: 0.94 });
+    const caliperMat = new THREE.MeshStandardNodeMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45 });
     const tireGeo = new THREE.CylinderGeometry(0.355, 0.355, 0.27, 22);
     tireGeo.rotateZ(Math.PI * 0.5);
     const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.285, 10);
@@ -406,14 +410,29 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     }
   }
 
-  /** Switch vehicle body base tint dynamically (e.g. Emerald Metamaterial, Rally Pearl, Obsidian). */
+  /**
+   * Switch vehicle body base tint dynamically. The demos' preset hexes select the matching photonic finish
+   * (`0x0b6b66` metamaterial flop, `0xe2e8f0` pearl rally white, `0x161a24` liquid obsidian); any other colour is
+   * painted as a custom base with a structural-colour flop (see {@link setPaintMode}).
+   */
   setPaintColor(hex: number, metalness = 0.82): void {
     this.bodyMat.color.setHex(hex);
     this.bodyMat.metalness = metalness;
+    this.uPaintMode.value = PAINT_MODES[PRESET_PAINT_HEX[hex] ?? 'custom'];
     for (const pm of this.customPaintMats) {
       pm.color.setHex(hex);
       pm.metalness = Math.min(0.75, metalness);
     }
+  }
+
+  /** Select a paint finish explicitly (`'custom'` uses the body colour set by {@link setPaintColor}). */
+  setPaintMode(mode: VehiclePaintMode): void {
+    this.uPaintMode.value = PAINT_MODES[mode];
+  }
+
+  /** Current paint finish. */
+  get paintMode(): VehiclePaintMode {
+    return (Object.keys(PAINT_MODES) as VehiclePaintMode[]).find((k) => PAINT_MODES[k] === this.uPaintMode.value) ?? 'custom';
   }
 
   private syncTerrain(dt: number): void {
