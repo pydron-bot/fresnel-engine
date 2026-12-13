@@ -392,7 +392,9 @@ export class GameBenchmark<C = unknown> {
     }
     const r = this.pipeline.renderer;
     const nav = typeof navigator !== 'undefined' ? navigator : null;
-    const adapterInfo = (r.backend as unknown as { adapter?: { info?: { vendor?: string; architecture?: string; description?: string } } }).adapter?.info;
+    // three keeps no adapter: `GPUDevice.adapterInfo` (Chromium 132+, WebKit) where the browser has it.
+    type Info = { vendor?: string; architecture?: string; description?: string };
+    const adapterInfo = (r.backend as unknown as { device?: { adapterInfo?: Info } | null }).device?.adapterInfo;
     return {
       app: this.opts.appName ?? 'Fresnel game',
       version: this.opts.version ?? ENGINE_VERSION,
