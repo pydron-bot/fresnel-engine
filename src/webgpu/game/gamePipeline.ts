@@ -17,14 +17,18 @@
  *   settings in {@link CHAIN_KEYS} rebuild the post graph, everything else is a uniform.
  * - Resolution: pixel ratio = device-safe DPR × `renderScale` (re-evaluated on every resize, so moving between
  *   monitors or zooming picks up the new DPR); the canvas tracks the visual viewport (mobile-safe).
+ * - Game-specific post effects: `addPostEffect(id, (input, ctx) => node, order)` appends a TSL stage to the finished,
+ *   display-referred image (after tone mapping, grading, AA and lens, right before the canvas); see {@link PostEffect}.
+ * - `setView(scene, camera)` renders another scene/camera through the same pipeline (e.g. a cut-scene room).
  * - Everything it creates is released by `dispose()` (idempotent).
  */
 import * as THREE from 'three/webgpu';
+import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
-import { buildPost, CHAIN_KEYS, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
+import { buildPost, CHAIN_KEYS, dropRenderObjects, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
 import type { CloudSystem } from '../sky/clouds';
 
 /** Render Lab preset name for each engine quality tier. */
@@ -95,6 +99,85 @@ export interface PipelineSkySource {
   readonly volHide?: THREE.Object3D[];
 }
 
+/** TSL nodes as the post graph uses them (mixed node types; checked by building the graph on both backends). */
+type PostNode = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/** What a {@link PostEffect} gets when the post chain is (re)built. */
+export interface PostEffectContext {
+  readonly renderer: THREE.WebGPURenderer;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  /** The live settings the chain was built from. */
+  readonly settings: Readonly<Settings>;
+  readonly isWebGPU: boolean;
+  /** The scene pass's raw linear HDR colour (before every pipeline stage), e.g. for masks or glow sources. */
+  readonly sceneColor: PostNode;
+  /**
+   * A sampleable texture node of `node` (to read it at other UVs): the node itself if it already is a texture, its
+   * texture if it is backed by one (SMAA, TRAA …), else a render-to-texture copy owned by the chain.
+   */
+  toTexture(node: PostNode): PostNode;
+  /** Display-referred → linear light: inverts the output colour-space transfer (sRGB), not the tone curve. */
+  toLinear(rgb: PostNode): PostNode;
+  /** Linear light → display-referred (the output transfer). */
+  toDisplay(rgb: PostNode): PostNode;
+  /** Register something (node, render target, material) to dispose with the chain. Returns it. */
+  own<T extends { dispose(): void }>(x: T): T;
+}
+
+/**
+ * A game-specific post stage: receives the pipeline's finished, display-referred image (vec4: after tone mapping,
+ * output transform, grading, anti-aliasing and lens) and returns the image to show instead. Effects run in ascending
+ * `order` (ties: insertion order); the chain is rebuilt when one is added or removed. Effects that want linear light
+ * use `ctx.toLinear` / `ctx.toDisplay` (exact with `toneMap: 'none'`).
+ */
+export type PostEffect = (input: PostNode, ctx: PostEffectContext) => PostNode;
+
+/** An ordered set of {@link PostEffect}s by id (what `GamePipeline.addPostEffect` & co. manage). */
+export class PostEffectStack {
+  private readonly list: { id: string; effect: PostEffect; order: number; seq: number }[] = [];
+  private seq = 0;
+
+  /** Add, or replace in place (keeping its insertion rank), the effect `id`. */
+  add(id: string, effect: PostEffect, order = 0): void {
+    const i = this.list.findIndex((e) => e.id === id);
+    const entry = { id, effect, order, seq: i >= 0 ? this.list[i].seq : this.seq++ };
+    if (i >= 0) this.list[i] = entry;
+    else this.list.push(entry);
+  }
+
+  remove(id: string): boolean {
+    const i = this.list.findIndex((e) => e.id === id);
+    if (i < 0) return false;
+    this.list.splice(i, 1);
+    return true;
+  }
+
+  has(id: string): boolean {
+    return this.list.some((e) => e.id === id);
+  }
+
+  get size(): number {
+    return this.list.length;
+  }
+
+  /** Ids in application order: ascending `order`, ties by first insertion. */
+  ids(): string[] {
+    return this.sorted().map((e) => e.id);
+  }
+
+  /** Run every effect over `input` in order. */
+  apply(input: PostNode, ctx: PostEffectContext): PostNode {
+    let out = input;
+    for (const e of this.sorted()) out = e.effect(out, ctx);
+    return out;
+  }
+
+  private sorted() {
+    return [...this.list].sort((a, b) => a.order - b.order || a.seq - b.seq);
+  }
+}
+
 export interface GamePipelineOptions {
   /** Quality tier (default: {@link tierFromUrlOrDevice}). */
   tier?: QualityTier;
@@ -121,8 +204,9 @@ export interface GamePipelineOptions {
 export class GamePipeline {
   readonly renderer: THREE.WebGPURenderer;
   readonly info: GpuRendererInfo;
-  readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
+  /** The scene/camera the chain renders (change with {@link setView}). */
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
   readonly world: WorldQuery;
   /** Live settings (mutate through {@link set} so the chain rebuilds when needed). */
   readonly settings: Settings;
@@ -132,6 +216,8 @@ export class GamePipeline {
   private deps: BatchEPostDeps | null;
   private sky: PipelineSkySource | null = null;
   private readonly volHideExtra: THREE.Object3D[] = [];
+  private readonly effects = new PostEffectStack();
+  private effectOwned: { dispose(): void }[] = [];
   private bloomStrength: number;
   private dofFocus = 12;
   private time = 0;
@@ -266,6 +352,51 @@ export class GamePipeline {
     this.dirty = true;
   }
 
+  /**
+   * Add (or replace, by `id`) a game-specific post effect applied to the finished display-referred image, after
+   * tone mapping / grading / AA / lens and before output. Lower `order` runs first. Rebuilds the chain next frame.
+   */
+  addPostEffect(id: string, effect: PostEffect, order = 0): void {
+    this.effects.add(id, effect, order);
+    this.dirty = true;
+  }
+
+  /** Remove a post effect; returns whether it existed. */
+  removePostEffect(id: string): boolean {
+    if (!this.effects.remove(id)) return false;
+    this.dirty = true;
+    return true;
+  }
+
+  hasPostEffect(id: string): boolean {
+    return this.effects.has(id);
+  }
+
+  /** Post effect ids in the order they are applied. */
+  get postEffectIds(): string[] {
+    return this.effects.ids();
+  }
+
+  /**
+   * Render another scene and/or camera through this pipeline from the next frame (the chain is rebuilt; the camera
+   * gets the pipeline's layers and the canvas aspect).
+   */
+  setView(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+    if (scene === this.scene && camera === this.camera) return;
+    this.scene = scene;
+    if (camera !== this.camera) {
+      this.camera = camera;
+      camera.layers.enable(NO_DEPTH);
+      camera.layers.enable(TRANSMISSIVE);
+      const el = this.renderer.domElement;
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        camera.aspect = el.clientWidth / el.clientHeight;
+        camera.updateProjectionMatrix();
+      }
+    }
+    this.dirty = true;
+  }
+
   /** Force the post chain to rebuild on the next frame (e.g. after swapping many materials). */
   invalidate(): void {
     this.dirty = true;
@@ -334,6 +465,7 @@ export class GamePipeline {
     if (this.disposed) return;
     this.disposed = true;
     this.unbindResize();
+    this.disposeEffects();
     this.post?.dispose();
     this.post = null;
     this.renderer.domElement.remove();
@@ -341,10 +473,45 @@ export class GamePipeline {
   }
 
   private rebuild(): void {
+    this.disposeEffects();
     this.post?.dispose();
     const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
     this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps);
+    this.applyEffects(this.post);
     this.dirty = false;
+  }
+
+  private applyEffects(post: Post): void {
+    if (this.effects.size === 0) return;
+    const owned = this.effectOwned;
+    const own = <T extends { dispose(): void }>(x: T): T => { owned.push(x); return x; };
+    const srgb = this.renderer.outputColorSpace === THREE.SRGBColorSpace;
+    const ctx: PostEffectContext = {
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      settings: this.settings,
+      isWebGPU: this.isWebGPU,
+      sceneColor: post.scenePass.getTextureNode('output'),
+      toTexture: (node) => {
+        if (node?.isTextureNode) return node;
+        if (typeof node?.getTextureNode === 'function') return node.getTextureNode();
+        return own(convertToTexture(node) as unknown as { dispose(): void }) as PostNode;
+      },
+      toLinear: (rgb) => (srgb ? sRGBTransferEOTF(rgb) : rgb),
+      toDisplay: (rgb) => (srgb ? sRGBTransferOETF(rgb) : rgb),
+      own,
+    };
+    post.pipeline.outputNode = this.effects.apply(post.pipeline.outputNode, ctx);
+    post.pipeline.needsUpdate = true;
+  }
+
+  private disposeEffects(): void {
+    const owned = this.effectOwned;
+    if (owned.length === 0) return;
+    this.effectOwned = [];
+    dropRenderObjects(this.renderer, owned);
+    for (const o of owned) o.dispose();
   }
 
   private applyRendererSettings(): void {
