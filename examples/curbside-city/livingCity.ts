@@ -327,7 +327,7 @@ export class LivingCityDirector {
     if (meta.hasShark) {
       this.sharkSystem = new OffshoreSharkSystem(this.scene, meta.waterLevel, true);
       if (assetBaseUrl) {
-        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=4.9.0`);
+        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=5.0.0`);
       }
     }
   }

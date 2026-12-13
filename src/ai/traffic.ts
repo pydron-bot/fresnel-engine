@@ -9,12 +9,28 @@
  *  - 5 `DriverTrait` personalities (`normal 55%, speeder 12%, cautious 12%, hothead 10%, distracted 11%`):
  *    speeder oncoming-lane overtaking, cautious green-light delay, hothead tailgating/horns, distracted
  *    lane drift + windshield phone glow, siren pull-over yielding (`40 m`), and crash Panic vs. Road Rage pursuit!
+ *  - `v5.0.0` hybrid physics: every car carries a persistent `VehicleState` (`sim`) mirrored from its lane
+ *    motion. A contact, shove or PIT (`wake`) hands it to the 1:1 `stepVehicle` integrator: it coasts and
+ *    slews on what the hit gave it, then a recovery driver steers it back onto its lane and it rejoins
+ *    lane-following once settled. Parked, abandoned and wrecked cars stay where they're shoved.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoadGraph, type RoadEdge } from './roadGraph';
 import { steerFlee } from './steering';
 import type { CollisionWorld } from '../physics/collision';
+import {
+  CAR_BODY,
+  SEDAN,
+  createVehicleState,
+  forwardSpeed,
+  stepVehicle,
+  type CarBody,
+  type VehicleControls,
+  type VehicleSpec,
+  type VehicleState,
+} from '../physics/arcadeVehicle';
+import { bodiesMayTouch, collideVehicleStatic, collideVehicles } from '../physics/vehicleContacts';
 
 export type TrafficArchetype =
   | 'sedan'
@@ -247,7 +263,35 @@ export interface TrafficAgent {
   p0x: number; p0z: number;
   p1x: number; p1z: number;
   p2x: number; p2z: number;
+  /** Max health for this archetype (`healthFor`, default 100). */
+  maxHp: number;
+  /** Physics state (`stepVehicle`): mirrored from lane motion, authoritative while `loose`. */
+  sim: VehicleState;
+  /** On physics (woken by a hit) rather than lane-following. */
+  loose: boolean;
+  /** Seconds since it was woken. */
+  looseTime: number;
+  /** Recovery driver: seconds left reversing out of a stuck spot, and the lane it's heading back to. */
+  recoverReverse: number;
+  recoverStuck: number;
+  recoverEdge: RoadEdge | null;
+  recoverT: number;
+  recoverRefresh: number;
 }
+
+/** Per-archetype physics for woken traffic (a game's handling tables); defaults to the reference sedan. */
+export interface TrafficPhysicsTables {
+  specFor?: (archetype: TrafficArchetype) => VehicleSpec;
+  bodyFor?: (archetype: TrafficArchetype) => CarBody;
+  healthFor?: (archetype: TrafficArchetype) => number;
+}
+
+const NO_CONTROLS: VehicleControls = { throttle: 0, steer: 0, handbrake: false };
+/** A woken car rejoins its lane once this close to it (m), this square to it (rad) and its tyres have bitten. */
+const REJOIN_CROSS = 0.6;
+const REJOIN_ANGLE = 0.22;
+/** A woken car with a driver crawls back to its lane at this speed, m/s. */
+const RECOVER_SPEED = 6;
 
 function wrapAngle(a: number): number {
   let d = a;
@@ -343,6 +387,11 @@ export class TrafficSystem {
   private parkingSpots: ParkingSpotDef[] = [];
   private readonly pendingEvents: TrafficIncidentEvent[] = [];
 
+  private readonly specFor: (archetype: TrafficArchetype) => VehicleSpec;
+  private readonly bodyFor: (archetype: TrafficArchetype) => CarBody;
+  private readonly healthFor: (archetype: TrafficArchetype) => number;
+  private readonly fromScratch = { x: 0, z: 0 };
+
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
@@ -358,9 +407,13 @@ export class TrafficSystem {
       parkedCount?: number;
       parkingSpots?: readonly ParkingSpotDef[];
       seed?: number;
+      physics?: TrafficPhysicsTables;
     } = {},
   ) {
     this.scene = scene;
+    this.specFor = opts.physics?.specFor ?? (() => SEDAN);
+    this.bodyFor = opts.physics?.bodyFor ?? (() => CAR_BODY);
+    this.healthFor = opts.physics?.healthFor ?? (() => 100);
     if (opts.seed) this.rngState = opts.seed >>> 0;
     if (opts.countryMix) this.mix = COUNTRY_TRAFFIC_MIX;
 
@@ -461,6 +514,7 @@ export class TrafficSystem {
         parked: isParkedSlot,
         occupied: !isParkedSlot,
         hp: 100,
+        maxHp: 100,
         wrecked: false,
         trait,
         laneOffset: 2.6,
@@ -481,7 +535,19 @@ export class TrafficSystem {
         p0x: x, p0z: z,
         p1x: x, p1z: z,
         p2x: x, p2z: z,
+        sim: createVehicleState(x, z, yaw),
+        loose: false,
+        looseTime: 0,
+        recoverReverse: 0,
+        recoverStuck: 0,
+        recoverEdge: null,
+        recoverT: 0,
+        recoverRefresh: 0,
       });
+      const ag = this.agents[this.agents.length - 1];
+      ag.sim.body = this.bodyFor(archetype);
+      ag.maxHp = ag.hp = this.healthFor(archetype);
+      this.mirrorSim(ag);
       this.col.setHex(paintHex);
       this.bodyMesh.setColorAt(i, this.col);
     }
@@ -825,7 +891,10 @@ if (pkE == 2) {
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      if (a.sceneLocked) continue;
+      if (a.sceneLocked) {
+        if (a.loose) this.settle(a);
+        continue;
+      }
 
       if (a.honkCooldown > 0) a.honkCooldown = Math.max(0, a.honkCooldown - safeDt);
       if (a.alarmTimer > 0) {
@@ -842,6 +911,11 @@ if (pkE == 2) {
         } else if (d2 > 140 * 140) {
           this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126);
         }
+      }
+
+      if (a.loose) {
+        this.stepLoose(a, safeDt, collision);
+        continue;
       }
 
       if (a.parked || a.wrecked || !a.occupied) {
@@ -1085,7 +1159,199 @@ if (pkE == 2) {
       a.pitch += (targetPitch - a.pitch) * Math.min(1, safeDt * 8);
     }
 
+    // Lane-following cars: keep their physics state in step (a hit then starts from how they were really moving).
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (!a.loose) this.mirrorSim(a);
+    }
+    // Woken cars run into the rest (and wake what they hit).
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (!a.loose) continue;
+      for (let j = 0; j < this.agents.length; j++) {
+        const b = this.agents[j];
+        if (b === a || b.sceneLocked || (b.loose && j < i)) continue;
+        if (!bodiesMayTouch(a.sim, b.sim)) continue;
+        const bx = b.sim.x, bz = b.sim.z;
+        const impact = collideVehicles(a.sim, b.sim, undefined, this.specFor(a.archetype).mass, this.specFor(b.archetype).mass);
+        if (impact > 0 || bx !== b.sim.x || bz !== b.sim.z) {
+          this.wake(b);
+          this.pullFromSim(a);
+        }
+      }
+    }
+
     this.syncMeshes(simTime);
+  }
+
+  /** Copy a lane-following car's motion into its physics state. */
+  private mirrorSim(a: TrafficAgent): void {
+    const s = a.sim;
+    s.x = a.x;
+    s.z = a.z;
+    s.heading = a.yaw;
+    const v = a.parked || a.wrecked ? a.speed : Math.max(0, a.speed);
+    s.vx = Math.sin(a.yaw) * v;
+    s.vz = Math.cos(a.yaw) * v;
+    s.yawRate = a.yawRate;
+    s.y = 0;
+    s.vy = 0;
+    s.airborne = false;
+  }
+
+  /** Copy a woken car's physics state back into what's drawn and read. */
+  private pullFromSim(a: TrafficAgent): void {
+    const s = a.sim;
+    a.x = s.x;
+    a.z = s.z;
+    a.yaw = s.heading;
+    a.yawRate = s.yawRate;
+    a.speed = forwardSpeed(s);
+  }
+
+  /** Back on lane-following (or at rest) from physics: clear what the hit left. */
+  private settle(a: TrafficAgent): void {
+    a.loose = false;
+    a.looseTime = 0;
+    a.recoverReverse = 0;
+    a.recoverStuck = 0;
+    a.recoverEdge = null;
+    const s = a.sim;
+    s.spin = s.slide = s.burnout = s.launchTime = 0;
+    this.mirrorSim(a);
+  }
+
+  /**
+   * Hand a car to physics: call after a collision moved or shoved its `sim` (the player's car, police,
+   * a blast). Lane-following cars keep their `sim` mirrored, so it starts from how the car was moving.
+   */
+  wake(a: TrafficAgent): void {
+    if (a.sceneLocked) return;
+    if (!a.loose) {
+      a.loose = true;
+      a.looseTime = 0;
+      a.inTurn = false;
+      a.nextEdge = null;
+      a.overtaking = false;
+      a.recoverEdge = null;
+      a.recoverRefresh = 0;
+      a.recoverStuck = 0;
+      a.recoverReverse = 0;
+    }
+    this.pullFromSim(a);
+  }
+
+  /** One step of a woken car: `stepVehicle`, walls, and (with a driver) the drive back to its lane. */
+  private stepLoose(a: TrafficAgent, dt: number, collision?: CollisionWorld): void {
+    const s = a.sim;
+    a.looseTime += dt;
+    const driven = a.occupied && !a.parked && !a.wrecked && a.rageTimer <= 0;
+    let c = NO_CONTROLS;
+    let rejoin = false;
+    if (driven && s.spin < 0.2) {
+      const ctrl = this.recoveryControls(a, dt);
+      c = ctrl.controls;
+      rejoin = ctrl.rejoin;
+    }
+    this.fromScratch.x = s.x;
+    this.fromScratch.z = s.z;
+    stepVehicle(s, c, this.specFor(a.archetype), dt);
+    if (collision) collideVehicleStatic(s, collision, undefined, this.fromScratch);
+    this.pullFromSim(a);
+    a.braking = c.throttle < 0 || (a.hazards && Math.sin(a.looseTime * 10) > 0);
+    a.steerAngle += (THREE.MathUtils.clamp(-c.steer * 0.45, -0.45, 0.45) - a.steerAngle) * Math.min(1, dt * 12);
+    const sp = Math.hypot(s.vx, s.vz);
+    const targetRoll = THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
+    a.roll += (targetRoll - a.roll) * Math.min(1, dt * 8);
+    a.pitch += (0 - a.pitch) * Math.min(1, dt * 8);
+
+    if (!driven) {
+      // Nobody driving it: it rolls to a stop where it was shoved and stays there.
+      if (s.spin === 0 && sp < 0.15 && Math.abs(s.yawRate) < 0.05) {
+        a.speed = 0;
+        this.settle(a);
+      }
+      return;
+    }
+    if (rejoin && a.recoverEdge) {
+      a.edge = a.recoverEdge;
+      a.t = a.recoverT;
+      a.nextEdge = null;
+      a.inTurn = false;
+      a.laneOffset = 2.6;
+      a.speed = Math.max(0, forwardSpeed(s));
+      this.settle(a);
+    }
+  }
+
+  /** The recovery driver: back to the nearest lane running its way, then onto it. */
+  private recoveryControls(a: TrafficAgent, dt: number): { controls: VehicleControls; rejoin: boolean } {
+    const s = a.sim;
+    a.recoverRefresh -= dt;
+    if (!a.recoverEdge || a.recoverRefresh <= 0) {
+      a.recoverRefresh = 0.5;
+      const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
+      let best: RoadEdge | null = null;
+      let bestT = 0;
+      let bestScore = Infinity;
+      for (let ei = 0; ei < this.graph.edges.length; ei++) {
+        const e = this.graph.edges[ei];
+        const na = this.graph.nodes[e.from];
+        const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
+        if (along < -8 || along > e.length + 8) continue;
+        const t = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
+        const lp = this.graph.lanePosition(e, t, 2.6);
+        const d = Math.hypot(lp.x - s.x, lp.z - s.z);
+        if (d > 30) continue;
+        const align = fx * e.dx + fz * e.dz;
+        const score = d + (align < -0.2 ? 18 : (1 - align) * 4.5);
+        if (score < bestScore) {
+          bestScore = score;
+          best = e;
+          bestT = t;
+        }
+      }
+      a.recoverEdge = best;
+      a.recoverT = bestT;
+    }
+    const e = a.recoverEdge;
+    if (!e) return { controls: { throttle: -0.4, steer: 0, handbrake: false }, rejoin: false };
+    const na = this.graph.nodes[e.from];
+    const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
+    a.recoverT = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
+    const here = this.graph.lanePosition(e, a.recoverT, 2.6);
+    const cross = Math.hypot(here.x - s.x, here.z - s.z);
+    const laneYaw = Math.atan2(e.dx, e.dz);
+    const yawOff = wrapAngle(laneYaw - s.heading);
+    const vF = forwardSpeed(s);
+    if (cross < REJOIN_CROSS && Math.abs(yawOff) < REJOIN_ANGLE && s.spin === 0 && vF > -0.5) {
+      return { controls: NO_CONTROLS, rejoin: true };
+    }
+    // Stuck against something: back out for a moment, wheel the other way.
+    if (a.recoverReverse > 0) {
+      a.recoverReverse -= dt;
+      return { controls: { throttle: -0.8, steer: yawOff >= 0 ? 0.9 : -0.9, handbrake: false }, rejoin: false };
+    }
+    if (Math.abs(vF) < 0.8) {
+      a.recoverStuck += dt;
+      if (a.recoverStuck > 1.6) {
+        a.recoverStuck = 0;
+        a.recoverReverse = 1.1;
+      }
+    } else a.recoverStuck = 0;
+    // Aim a little way down the lane (closer when it's nearly there, so it lines up square).
+    const lead = THREE.MathUtils.clamp(cross * 1.6 + 3, 4, 12);
+    const aimT = THREE.MathUtils.clamp((along + lead) / Math.max(1, e.length), 0.04, 1);
+    const aim = this.graph.lanePosition(e, aimT, 2.6);
+    const diff = wrapAngle(Math.atan2(aim.x - s.x, aim.z - s.z) - s.heading);
+    // Pointing the wrong way and slow: reverse round rather than circle.
+    if (Math.abs(diff) > 2.2 && Math.abs(vF) < 3) {
+      return { controls: { throttle: -0.7, steer: diff >= 0 ? -0.8 : 0.8, handbrake: false }, rejoin: false };
+    }
+    const want = Math.abs(diff) > 0.9 ? 3 : RECOVER_SPEED;
+    const throttle = THREE.MathUtils.clamp((want - vF) * 0.45, -1, 0.7);
+    const steer = THREE.MathUtils.clamp(-diff * 2.3, -1, 1);
+    return { controls: { throttle, steer, handbrake: false }, rejoin: false };
   }
 
   private snapBackToNearestRoad(a: TrafficAgent): void {
@@ -1147,7 +1413,8 @@ if (pkE == 2) {
       a.pitch = 0;
       a.parked = true;
       a.occupied = false;
-      a.hp = 100;
+      a.hp = a.maxHp;
+      this.settle(a);
       if (a.wrecked) {
         a.wrecked = false;
         this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
@@ -1202,7 +1469,8 @@ if (pkE == 2) {
       a.overtaking = false;
       a.parked = false;
       a.occupied = true;
-      a.hp = 100;
+      a.hp = a.maxHp;
+      this.settle(a);
       a.panicTimer = 0;
       a.rageTimer = 0;
       a.alarmTimer = 0;

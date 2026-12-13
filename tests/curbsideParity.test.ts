@@ -14,7 +14,7 @@ import {
   generateExportList,
   levelFor,
 } from '../examples/curbside-city/economy';
-import { ALL_VEHICLE_ARCHETYPES, VEHICLE_ARCHETYPE_SPECS } from '../examples/curbside-city/vehicles';
+import { ALL_VEHICLE_ARCHETYPES, VEHICLE_ARCHETYPE_SPECS, VEHICLE_HEALTH } from '../examples/curbside-city/vehicles';
 import { CURBSIDE_STATIONS } from '../examples/curbside-city/radioAudio';
 import {
   CurbsidePoliceForce,
@@ -33,14 +33,15 @@ import {
   CurbsideBustMeter,
   CurbsidePursuitAI,
   UNITS_BY_STARS,
-  collideMultiCircleVehicles,
-  resolveVehicleStaticWalls,
+  collideCurbsideCars,
+  collideCurbsideStatic,
+  createPhysicsCar,
   screenStickToCarControls,
   stepCurbsidePedestrian,
-  stepCurbsidePlayerVehicle,
-  stepCurbsideVehicle,
+  stepCurbsideCar,
   type PhysicsCarState,
 } from '../examples/curbside-city/curbsidePhysics';
+import type { CarContact } from '../src/index';
 import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
 import { RoadGraph } from '../src/index';
 
@@ -74,7 +75,7 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     expect(ALL_VEHICLE_ARCHETYPES).toHaveLength(25);
     for (const a of ALL_VEHICLE_ARCHETYPES) {
       expect(VEHICLE_ARCHETYPE_SPECS[a].maxSpeed).toBeGreaterThan(15);
-      expect(VEHICLE_ARCHETYPE_SPECS[a].maxHp).toBeGreaterThan(40);
+      expect(VEHICLE_ARCHETYPE_SPECS[a].maxHp).toBe(VEHICLE_HEALTH[a]);
     }
 
     expect(CURBSIDE_STATIONS).toHaveLength(7);
@@ -158,37 +159,39 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
   });
 
   it('runs authentic Curbside multi-circle physics, PIT spin-outs, 4-mode Pursuit AI & BustMeter', () => {
-    const mkCar = (x: number, z: number, heading: number, vx: number, vz: number, arch: 'sports' | 'police' | 'swat'): PhysicsCarState => ({
-      x, z, vx, vz, heading, yawRate: 0, spin: 0, archetype: arch,
-      maxSpeed: 34, accel: 18, brakeDecel: 26, steerRate: 2.7, latAccel: 18, health: 120,
-    });
+    const mkCar = (x: number, z: number, heading: number, vx: number, vz: number, arch: 'sports' | 'police' | 'swat'): PhysicsCarState => {
+      const c = createPhysicsCar(arch, x, z, heading);
+      c.vx = vx;
+      c.vz = vz;
+      return c;
+    };
+    const contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
 
     // 1. Multi-circle rear-quarter lateral impact triggers genuine PIT spin-out on rolling target!
     const quarry = mkCar(0, 0, 0, 0, 14, 'sports'); // rolling forward +Z at 14 m/s (rear circle at z=-1.36)
     const cop = mkCar(1.75, -2.55, -0.45, -7.5, 13.5, 'police'); // front bumper slamming quarry's rear-right quarter
-    const pitRes = collideMultiCircleVehicles(quarry, cop);
-    expect(pitRes.collided).toBe(true);
-    expect(pitRes.pitTriggeredOnA).toBe(true);
+    const pitImpact = collideCurbsideCars(quarry, cop, contact);
+    expect(pitImpact).toBeGreaterThan(0);
+    expect(contact.spinA ?? 0).toBeGreaterThanOrEqual(0.5);
     expect(quarry.spin).toBeGreaterThanOrEqual(0.5);
 
     // Stepping quarry during PIT spin-out produces lateral slide & tail-swap rotation
     const prevHeading = quarry.heading;
-    stepCurbsideVehicle(quarry, { throttle: 1, steer: 0, handbrake: false }, 0.03);
+    stepCurbsideCar(quarry, { throttle: 1, steer: 0, handbrake: false }, 0.03);
     expect(Math.abs(quarry.heading - prevHeading)).toBeGreaterThan(0.01);
 
     // 2. Heavy SWAT vehicle transfers greater impulse onto lighter Sports car (inverse-mass)
     const light = mkCar(0, 0, 0, 0, 0, 'sports');
     const heavy = mkCar(0, -4.0, 0, 0, 14, 'swat');
-    const massRes = collideMultiCircleVehicles(light, heavy);
-    expect(massRes.collided).toBe(true);
+    expect(collideCurbsideCars(light, heavy)).toBeGreaterThan(0);
     expect(light.vz).toBeGreaterThan(heavy.vz);
 
     // 3. Multi-circle static wall collision keeps nose & tail out of walls with glancing alignment
     const cw = new CollisionWorld(16);
     cw.addBoxCenter('wall-1', 4, 0, 4, 20, 'building', 10);
     const scraper = mkCar(1.3, 0, 0.3, 4, 12, 'police');
-    const wallHit = resolveVehicleStaticWalls(scraper, cw);
-    expect(wallHit.hit).toBe(true);
+    const wallHit = collideCurbsideStatic(scraper, cw);
+    expect(wallHit).toBeGreaterThan(0);
     expect(scraper.x).toBeLessThan(1.3);
 
     // 4. 4-Mode Pursuit AI switches cleanly across route -> chase -> pit -> box & stuck reverse
@@ -223,18 +226,15 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
 
   it('runs authentic Curbside player driving (burnout launch, handbrake drift, directional touch stick), on-foot & CurbsideCameraRig', () => {
     // 1. Burnout charge + launch boost + handbrake power-slide (`slide`)
-    const car: PhysicsCarState = {
-      x: 0, z: 0, vx: 0, vz: 0, heading: 0, yawRate: 0, spin: 0, archetype: 'sports',
-      maxSpeed: 42, accel: 20, brakeDecel: 30, steerRate: 3, latAccel: 26, health: 100,
-    };
-    for (let i = 0; i < 30; i++) stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: true }, 0.02);
+    const car: PhysicsCarState = createPhysicsCar('sports', 0, 0, 0);
+    for (let i = 0; i < 30; i++) stepCurbsideCar(car, { throttle: 1, steer: 0, handbrake: true }, 0.02);
     expect(car.burnout).toBeGreaterThan(0.5);
     // Release handbrake on gas -> burnout launch activates!
-    stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
+    stepCurbsideCar(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
     expect(car.launchTime).toBeGreaterThan(0.5);
     // Accelerate then pull handbrake at speed -> drift `slide` engages!
-    for (let i = 0; i < 40; i++) stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
-    stepCurbsidePlayerVehicle(car, { throttle: 1, steer: 1, handbrake: true }, 0.02);
+    for (let i = 0; i < 40; i++) stepCurbsideCar(car, { throttle: 1, steer: 0, handbrake: false }, 0.02);
+    stepCurbsideCar(car, { throttle: 1, steer: 1, handbrake: true }, 0.02);
     expect(car.slide).toBe(1);
 
     // 2. Directional screen-stick driving steers right toward +X when pushing stick right

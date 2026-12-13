@@ -1,4 +1,4 @@
-# Fresnel Engine — Complete Developer & Programming Guide (`v4.9.0`)
+# Fresnel Engine — Complete Developer & Programming Guide (`v5.0.0`)
 
 Welcome to **Fresnel Engine** (`fresnel-engine`), a modular Three.js (`0.186+`) physically-based & stylized rendering and game-runtime SDK engineered for locked **60 fps** across desktop WebGPU/WebGL 2, laptops, iPad, and mobile browsers.
 
@@ -45,7 +45,7 @@ This guide walks through **everything you need to build complete 3D games with F
 9. [HUD, Minimap Radar, World Map, Diagnostics & Benchmarking](#9-hud-minimap-radar--interactive-world-map)
 10. [End-to-End Game Recipes & Reference Demos](#10-end-to-end-game-recipes--reference-demos)
 11. [Performance Budgets, Testing & Best Practices](#11-performance-budgets-testing--best-practices)
-12. [Advanced Engine Systems Added in `v3.1–v4.9`](#12-advanced-engine-systems-added-in-v31v49)
+12. [Advanced Engine Systems Added in `v3.1–v5.0`](#12-advanced-engine-systems-added-in-v31v50)
 
 ---
 
@@ -695,7 +695,7 @@ Every system above is exercised in a complete, self-contained demo inside `examp
 
 ---
 
-## 12. Advanced Engine Systems Added in `v3.1–v4.9`
+## 12. Advanced Engine Systems Added in `v3.1–v5.0`
 
 ### 12.1 `CharacterBatch` GPU-Skinned GLBs, `ClipBank` & `HeldWeapons` (`src/assets/characterBatch.ts`)
 Renders hundreds of animated Blender GLB characters in **1 draw call per body kind** by packing bone matrices, outfits, variant masks (6 hairstyles, 7 hats, 4 bags, sunglasses), and 6 procedural GLSL shirt patterns into a `FloatType` `DataTexture` (`uCrowdTex`), paired with 1-draw `HeldWeapons` (11 weapons) and 1-draw SDF `ContactShadows`:
@@ -725,3 +725,26 @@ bodies.flushAll({ minX: px - 40, maxX: px + 40, minZ: pz - 40, maxZ: pz + 40 });
 ### 12.4 Render Lab Parity Modules (`src/render/webgl/`, `src/world/`, `src/physics/simulations.ts`)
 - **Materials & Lighting**: `advancedMaterials.ts` (POM + self-shadowing, Interior Mapping, Thin-Film, Charlie Velvet, Burley SSS, Multi-Scatter Gold), `csm.ts` (Cascaded/VSM Shadows), `lightingAdvanced.ts` (Clustered & Analytic Area Lights), `gi.ts` (SH L2 Irradiance Probes + SSGI), `froxelFog.ts`, `postAdvanced.ts` (FSR 1 EASU+RCAS, TAA, Hi-Z, VRS), and `bvhRaytracer.ts` (SAH BVH progressive path-tracer reference).
 - **World & Physics**: `terrainLod.ts` (Quadtree Terrain LOD + Virtual Texture), `impostor.ts` (Octahedral Impostors), `advancedWater.ts` (4-cascade Crest Waves, Wake Ripple Sim, Flowing Stream & Underwater Snell's Window), and `simulations.ts` (Verlet Cloth, Fluid Smoke & Deformable Mud).
+
+### 12.5 `ArcadeVehicle` — One 1:1 Vehicle Integrator, Contacts, PIT Credit & Hybrid Traffic (`v5.0.0`)
+`src/physics/arcadeVehicle.ts` is a 1:1 port of Original Curbside's unified `stepVehicle`: speed-sensitive steering capped by the cornering limit (`latAccel / speed`, understeer scrub), handbrake drifts with forward carry, burnout → launch, nitro (`BOOST_ACCEL 1.7`, `BOOST_TOP_SPEED 1.25`), burst tyres (`FLAT_*`), PIT spin-outs (`SPIN_*`), loose ground (`{ grip, top }`) and ballistic flight (`launchVehicle`, `ARCADE_GRAVITY 22`). Velocity is rebuilt from the *pre-rotation* axes so turning creates real slip. Game handling tables spread `ARCADE_SEDAN`; Curbside's 25 live in `examples/curbside-city/vehicles.ts`.
+
+`src/physics/vehicleContacts.ts` ports the collision response: `collideVehicleStatic` (multi-circle `CarBody`, wall scrub/bounce, glancing nose-in alignment, head-on yaw damping, fast-move substep sweep against `CollisionWorld`), `collideVehicles` (mass-weighted impulse, `twist`, rear-quarter PIT `spin`, `CLEARANCE 1.1 m`) and `PitCredit` (pays once the victim has really slewed `1.2 rad`).
+
+```ts
+import { ARCADE_SEDAN, CollisionWorld, collideVehicleStatic, collideVehicles, createVehicleState, makeBody, stepVehicle, type CarContact } from 'fresnel-engine';
+
+const truck = { ...ARCADE_SEDAN, maxSpeed: 25, accel: 8, latAccel: 13, mass: 3 };
+const s = createVehicleState(0, 0, 0);
+s.body = makeBody(1.28, -3.36, 3.44, 5, 1.31); // five 1.28 m circles
+
+// Each fixed step:
+const from = { x: s.x, z: s.z };
+const landedAt = stepVehicle(s, { throttle, steer, handbrake, boost }, truck, dt /*, tyres, ground */);
+const wallImpact = collideVehicleStatic(s, collision, undefined, from);
+const contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
+const carImpact = collideVehicles(s, other, contact, truck.mass, otherSpec.mass); // contact.spinB > 0.5 → a PIT
+```
+
+**Hybrid traffic:** `TrafficSystem` cars keep cheap kinematic lane-following but carry a persistent `agent.sim` (`VehicleState`) mirrored every frame. After a collision moves or shoves `agent.sim`, call `traffic.wake(agent)`: the car runs `stepVehicle` with its archetype's own handling (pass `physics: { specFor, bodyFor, healthFor }` to the constructor), slews on what the hit gave it, then a recovery driver steers it back and it rejoins its lane once square and settled. Unoccupied, parked and wrecked cars come to rest where they were shoved. Woken cars collide with the rest of the traffic (and wake what they hit).
+
