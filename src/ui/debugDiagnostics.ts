@@ -8,6 +8,10 @@
  *  - Mobile-friendly frosted-glass Debug Panel with 1-tap `Copy Report` (with iOS Safari fallback),
  *    `Download .txt`, and live error badge callback (`onErrorCountChange`)!
  */
+import { describeHitch, summarizeFrames, type HitchRecord } from '../core/frameStats';
+import type { PerfProbe } from '../webgpu/core/perfProbe';
+import { copyText, downloadText } from './shareText';
+
 /**
  * What the diagnostics read from a renderer facade: the engine's
  * `GamePipeline` (WebGPU or its WebGL 2 backend), or any object of the same shape.
@@ -25,6 +29,11 @@ export interface DiagnosticsPipeline {
     /** WebGPURenderer: `backend.isWebGLBackend` / `backend.gl` (WebGL 2 fallback) or a WebGPU device. */
     readonly backend?: object;
   };
+  /**
+   * Frame instrumentation (`GamePipeline.perf`): when present, frame stats come from the raw frame intervals (not the
+   * game's smoothed average) and the report shows hitches and pipeline compiles since start and after warm-up.
+   */
+  readonly perf?: Pick<PerfProbe, 'totals' | 'sinceWarm' | 'warm' | 'hitches' | 'intervals'>;
 }
 
 export type DebugLogLevel = 'error' | 'warn' | 'info';
@@ -155,6 +164,8 @@ function programCount(info: unknown): number {
   return (info as { programs?: unknown[] | null }).programs?.length ?? 0;
 }
 
+const f1 = (v: number) => (Number.isFinite(v) ? v.toFixed(0) : '–');
+
 function formatArgs(args: unknown[]): string {
   return args
     .map((a) => {
@@ -273,8 +284,12 @@ export class DebugDiagnostics {
     if (this._open) this.refreshDom();
   }
 
+  /**
+   * Feed one frame. `frameMs` is only used without `pipeline.perf` (then pass the raw frame interval, not a smoothed
+   * average, or freezes vanish from the stats).
+   */
   recordFrame(dtSec: number, frameMs: number): void {
-    if (Number.isFinite(frameMs) && frameMs > 0 && frameMs < 2000) {
+    if (!this.opts.pipeline.perf && Number.isFinite(frameMs) && frameMs > 0) {
       this.frameSamples.push(frameMs);
       if (this.frameSamples.length > 180) this.frameSamples.shift();
     }
@@ -287,25 +302,29 @@ export class DebugDiagnostics {
   }
 
   private getFrameStats(): { fps: number; avgMs: number; p50: number; p95: number; maxMs: number; slow: number; count: number } {
-    const n = this.frameSamples.length;
-    if (n === 0) return { fps: 0, avgMs: 0, p50: 0, p95: 0, maxMs: 0, slow: 0, count: 0 };
-    const sorted = [...this.frameSamples].sort((a, b) => a - b);
-    let sum = 0;
-    let slow = 0;
-    for (const v of sorted) {
-      sum += v;
-      if (v > 33.3) slow++;
+    // Raw frame intervals from the probe when there is one: a smoothed (EMA) frame time hides multi-second freezes.
+    const perf = this.opts.pipeline.perf;
+    const f = perf && perf.intervals.count > 0 ? perf.intervals.summary() : summarizeFrames(this.frameSamples);
+    return { fps: f.avgFps, avgMs: f.avgMs, p50: f.p50, p95: f.p95, maxMs: f.maxMs, slow: f.over33, count: f.frames };
+  }
+
+  /** Hitch and compile lines (empty without a probe). */
+  private perfLines(): string[] {
+    const perf = this.opts.pipeline.perf;
+    if (!perf) return [];
+    const t = perf.totals;
+    const w = perf.sinceWarm();
+    const warm = perf.warm ? 'after warm-up' : 'warm-up not over';
+    const lines = [
+      `hitches: ${t.hitches.over50} >50ms · ${t.hitches.over250} >250ms · ${t.hitches.over1000} >1s since start (${t.frames} frames) · ${warm}: ${w.hitches.over50} / ${w.hitches.over250} / ${w.hitches.over1000}`,
+      `compiles: ${t.pipelines + t.computePipelines} pipelines (${w.pipelines + w.computePipelines} ${warm}) · ${t.nodeBuilds} node builds (${w.nodeBuilds}) · post rebuilds ${t.postRebuilds} (${w.postRebuilds}) · resizes ${t.resizes} · uploads ${t.textures} tex / ${t.buffers} buf`,
+    ];
+    const worst: HitchRecord[] = [...perf.hitches].sort((a, b) => b.intervalMs - a.intervalMs).slice(0, 5);
+    if (worst.length) {
+      lines.push('worst hitches (recent):');
+      for (const h of worst) lines.push(`  ${describeHitch(h)}`);
     }
-    const avgMs = sum / n;
-    return {
-      fps: avgMs > 0 ? 1000 / avgMs : 0,
-      avgMs,
-      p50: sorted[Math.floor(n * 0.5)],
-      p95: sorted[Math.min(n - 1, Math.floor(n * 0.95))],
-      maxMs: sorted[n - 1],
-      slow,
-      count: n,
-    };
+    return lines;
   }
 
   /** Build a complete copy-pasteable diagnostics report (plaintext summary + JSON snapshot). */
@@ -333,6 +352,7 @@ export class DebugDiagnostics {
       `ua: ${ua}`,
       `tier: ${this.opts.pipeline.tier} · frame ${f.avgMs.toFixed(1)} ms (${f.fps.toFixed(1)} fps · p50 ${f.p50.toFixed(1)} · p95 ${f.p95.toFixed(1)} · max ${f.maxMs.toFixed(1)} · ${f.slow}/${f.count} >33ms)`,
       `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${programCount(info)} progs`,
+      ...this.perfLines(),
       `errors: ${this._errorCount} · warnings: ${this._warnCount}`,
       `state: ${JSON.stringify(gameState)}`,
     ];
@@ -349,31 +369,7 @@ export class DebugDiagnostics {
   }
 
   async copyReport(): Promise<boolean> {
-    const text = this.buildReport();
-    let ok = false;
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-        ok = true;
-      }
-    } catch {
-      ok = false;
-    }
-    if (!ok && typeof document !== 'undefined') {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        ok = document.execCommand('copy');
-        ta.remove();
-      } catch {
-        ok = false;
-      }
-    }
+    const ok = await copyText(this.buildReport());
     if (this.copyBtn) {
       this.copyBtn.textContent = ok ? '✓ Copied!' : '⚠️ Copy failed';
       window.setTimeout(() => {
@@ -384,15 +380,18 @@ export class DebugDiagnostics {
   }
 
   downloadReport(): void {
-    if (typeof document === 'undefined') return;
-    const text = this.buildReport();
-    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `fresnel-debug-${Date.now()}.txt`;
-    a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadText(`fresnel-debug-${Date.now()}.txt`, this.buildReport());
+  }
+
+  private perfGridHtml(): string {
+    const perf = this.opts.pipeline.perf;
+    if (!perf) return '';
+    const t = perf.totals;
+    const w = perf.sinceWarm();
+    const bad = w.hitches.over250 > 0 || w.pipelines + w.computePipelines > 0;
+    return `
+      <div><span class="fe-dbg-k">Hitches >50/250/1000:</span> <span class="fe-dbg-v">${t.hitches.over50}/${t.hitches.over250}/${t.hitches.over1000} (max ${f1(this.getFrameStats().maxMs)}ms)</span></div>
+      <div><span class="fe-dbg-k">Pipelines / rebuilds:</span> <span class="fe-dbg-v" style="color:${bad ? '#fca5a5' : '#86efac'}">${t.pipelines + t.computePipelines} (+${w.pipelines + w.computePipelines} in play) · ${t.postRebuilds} (+${w.postRebuilds})</span></div>`;
   }
 
   private refreshDom(): void {
@@ -407,6 +406,7 @@ export class DebugDiagnostics {
       <div><span class="fe-dbg-k">GPU Mem:</span> <span class="fe-dbg-v">${mem.geometries} geos · ${mem.textures} tex · ${programCount(r.info)} progs</span></div>
       <div><span class="fe-dbg-k">Buffer:</span> <span class="fe-dbg-v">${r.domElement?.width ?? 0}×${r.domElement?.height ?? 0} (dpr ${(window.devicePixelRatio || 1).toFixed(2)})</span></div>
       <div style="grid-column:span 2"><span class="fe-dbg-k">GPU:</span> <span class="fe-dbg-v">${this.gpuInfo.renderer}</span></div>
+      ${this.perfGridHtml()}
     `;
     const state = this.opts.getState?.();
     if (state) {

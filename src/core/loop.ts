@@ -14,6 +14,17 @@ export interface EngineLoopOptions {
   onFixedUpdate: (dt: number) => void;
   /** Called once per animation frame with variable `dt` and interpolation `alpha ∈ [0, 1)`. */
   onRender: (dt: number, alpha: number, emaMs: number) => void;
+  /**
+   * Frame instrumentation told where each frame's main-thread work starts and ends (e.g. `GamePipeline.perf`), so
+   * hitch reports split a long frame into JS time and waiting.
+   */
+  probe?: FrameProbe | null;
+}
+
+/** Receives frame boundaries from {@link EngineLoop} (implemented by `PerfProbe`). */
+export interface FrameProbe {
+  beginFrame(nowMs?: number): void;
+  endFrame(nowMs?: number): void;
 }
 
 export class EngineLoop {
@@ -22,6 +33,8 @@ export class EngineLoop {
   private readonly maxSubSteps: number;
   private readonly onFixedUpdate: (dt: number) => void;
   private readonly onRender: (dt: number, alpha: number, emaMs: number) => void;
+  /** Frame instrumentation (see {@link EngineLoopOptions.probe}); may be set after construction. */
+  probe: FrameProbe | null;
 
   private rafId = 0;
   private running = false;
@@ -35,6 +48,7 @@ export class EngineLoop {
     this.maxSubSteps = opts.maxSubSteps ?? 5;
     this.onFixedUpdate = opts.onFixedUpdate;
     this.onRender = opts.onRender;
+    this.probe = opts.probe ?? null;
   }
 
   get isRunning(): boolean {
@@ -52,7 +66,10 @@ export class EngineLoop {
     this.accumulator = 0;
     const tick = (now: number) => {
       if (!this.running) return;
+      // The probe takes its own clock: rAF's `now` is the frame's vsync time, not when this callback started.
+      this.probe?.beginFrame();
       this.step(now);
+      this.probe?.endFrame();
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);

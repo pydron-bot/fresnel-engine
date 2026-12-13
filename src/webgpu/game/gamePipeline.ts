@@ -29,6 +29,7 @@ import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
+import { PerfProbe } from '../core/perfProbe';
 import type { CloudSystem } from '../sky/clouds';
 
 /** Render Lab preset name for each engine quality tier. */
@@ -51,6 +52,8 @@ export function runtimeEffectStep(o: { want: boolean; enabled: boolean; allowed:
   if (!o.want && o.enabled && !o.faded && !o.forced) return 'disable';
   return 'none';
 }
+
+const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 export const TIER_PRESET: Record<QualityTier, string> = {
   phone: 'Phone',
@@ -253,7 +256,15 @@ export class GamePipeline {
   private dofFocus = 12;
   private time = 0;
   private dirty = true;
+  private readonly dirtyReasons: string[] = [];
+  private readonly prewarmObjects = new Set<THREE.Object3D>();
   private disposed = false;
+  /**
+   * Always-on frame instrumentation of this pipeline's renderer: frame intervals, hitches with attribution, pipeline
+   * compiles, post rebuilds, uploads (see {@link PerfProbe}). Games may call `perf.mark(label)` for their own events
+   * and `perf.beginFrame()` / `endFrame()` around a frame (`EngineLoop({ probe })` does).
+   */
+  readonly perf: PerfProbe;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
   private readonly frame: PostFrame = {
@@ -284,6 +295,7 @@ export class GamePipeline {
   private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
     this.info = info;
     this.renderer = info.renderer;
+    this.perf = PerfProbe.attach(info.renderer);
     this.scene = scene;
     this.camera = camera;
     this.onFatal = onFatal;
@@ -334,7 +346,7 @@ export class GamePipeline {
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
     this.applyRendererSettings();
     this.resize();
-    this.dirty = true;
+    this.markDirty(`tier:${tier}`);
   }
 
   /** Change one setting (see `src/webgpu/core/features.ts` for every key, its options and cost). */
@@ -344,7 +356,7 @@ export class GamePipeline {
     this.settings[key] = value;
     if (key === 'renderScale' || key === 'upscaler' || key === 'aa') this.resize();
     if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
-    if ((CHAIN_KEYS as readonly string[]).includes(key)) this.dirty = true;
+    if ((CHAIN_KEYS as readonly string[]).includes(key)) this.markDirty(key);
   }
 
   /** Forget explicit overrides (all, or the given keys) so the current tier's preset decides them again. */
@@ -355,7 +367,7 @@ export class GamePipeline {
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
     this.applyRendererSettings();
     this.resize();
-    this.dirty = true;
+    this.markDirty('clearOverrides');
   }
 
   setExposure(v: number): void {
@@ -403,7 +415,7 @@ export class GamePipeline {
     });
     if (step === 'none') return;
     this.settings[key] = step === 'enable' ? onValue : key === 'dof' ? 'off' : false;
-    this.dirty = true;
+    this.markDirty(`${key}:${step}`);
   }
 
   setMotionBlur(strength: number): void {
@@ -419,19 +431,19 @@ export class GamePipeline {
   /** Let a sky (lighting inputs + clouds) drive the frame. Called by {@link GameSky}'s constructor. */
   attachSky(sky: PipelineSkySource | null): void {
     this.sky = sky;
-    this.dirty = true;
+    this.markDirty('sky');
   }
 
   /** Objects the depth/normal pre-pass and volumetrics should skip (particles, sprites, UI meshes …). */
   hideFromPrePass(...objs: THREE.Object3D[]): void {
     this.volHideExtra.push(...objs);
-    this.dirty = true;
+    this.markDirty('hideFromPrePass');
   }
 
   /** Attach Render Lab scene systems (GI, extra lights, VSM, fluid …) whose post features you want. */
   setDeps(deps: BatchEPostDeps | null): void {
     this.deps = deps;
-    this.dirty = true;
+    this.markDirty('deps');
   }
 
   /**
@@ -440,13 +452,13 @@ export class GamePipeline {
    */
   addPostEffect(id: string, effect: PostEffect, order = 0): void {
     this.effects.add(id, effect, order);
-    this.dirty = true;
+    this.markDirty(`effect:${id}`);
   }
 
   /** Remove a post effect; returns whether it existed. */
   removePostEffect(id: string): boolean {
     if (!this.effects.remove(id)) return false;
-    this.dirty = true;
+    this.markDirty(`effect:-${id}`);
     return true;
   }
 
@@ -476,12 +488,12 @@ export class GamePipeline {
         camera.updateProjectionMatrix();
       }
     }
-    this.dirty = true;
+    this.markDirty('view');
   }
 
   /** Force the post chain to rebuild on the next frame (e.g. after swapping many materials). */
-  invalidate(): void {
-    this.dirty = true;
+  invalidate(reason = 'invalidate'): void {
+    this.markDirty(reason);
   }
 
   /** Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). */
@@ -495,11 +507,121 @@ export class GamePipeline {
     const s = this.settings;
     const taau = s.upscaler === 'TAAU (temporal)' && s.aa !== 'MSAA 4×';
     const device = detectDevice();
-    this.renderer.setPixelRatio(taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, Number(s.renderScale ?? 1)));
+    const pr = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, Number(s.renderScale ?? 1));
+    this.renderer.setPixelRatio(pr);
     this.renderer.setSize(vw, vh, false);
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();
-    this.dirty = true;
+    this.perf.noteResize();
+    this.markDirty('resize');
+  }
+
+  /**
+   * Register objects to compile in {@link prewarm} even while hidden or outside the scene: pooled FX (explosions,
+   * muzzle flashes, debris), vehicles and characters that spawn later, alternate weapon models … Objects not in the
+   * scene graph are added to it for the prewarm frame and removed again.
+   */
+  registerPrewarm(...objs: THREE.Object3D[]): void {
+    for (const o of objs) this.prewarmObjects.add(o);
+  }
+
+  /** Remove objects registered with {@link registerPrewarm}. */
+  unregisterPrewarm(...objs: THREE.Object3D[]): void {
+    for (const o of objs) this.prewarmObjects.delete(o);
+  }
+
+  /**
+   * Compile now what play would otherwise compile mid-game (a pipeline created mid-game is a frame-long freeze on
+   * mobile WebGPU — often seconds on iOS). Renders `frames` frames through the real post chain with:
+   *  - every mesh's frustum culling off (objects behind the camera or across the map),
+   *  - every object registered with {@link registerPrewarm} (and its descendants) visible and in the scene,
+   *  - with `includeHidden`, every hidden object in the scene visible too (the whole pool: police cars, the helicopter,
+   *    FX meshes …; objects with `userData.noPrewarm` stay as they are),
+   *  - empty instanced meshes drawn with one instance,
+   * then restores everything. `runtimeEffects` latches the faded runtime effects (`setSsr` / `setMotionBlur`) this
+   * tier allows, so the first wet road or fast drive does not rebuild the post chain (they stay compiled at strength 0:
+   * the price is their GPU cost when idle; see {@link RUNTIME_EFFECT_TIERS}). DoF has no fade (it would show), so it
+   * is not prewarmable this way: switch it at a menu (photo mode).
+   *
+   * Why not just `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible objects (and frustum-culled
+   * ones), and it compiles for the canvas's render context, while the game draws the scene into the post chain's
+   * targets (other formats / MRT) and the shadow and pre-passes — different pipelines. Rendering the real chain
+   * compiles exactly the pipelines play uses. Pipelines compile synchronously here: call it behind a loading screen.
+   * After it, {@link perf}'s `markWarm()` baseline is set, so the diagnostics count compiles from here on.
+   */
+  async prewarm(opts: { frames?: number; includeHidden?: boolean; runtimeEffects?: readonly ('ssr' | 'motionBlur')[]; yieldBetweenFrames?: boolean } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number }> {
+    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0 };
+    const t0 = performanceNow();
+    const before = this.perf.snapshot();
+    // Latch the runtime effects this tier allows, compiled in at strength 0 until the game sets a strength.
+    for (const key of opts.runtimeEffects ?? []) {
+      if (!RUNTIME_EFFECT_TIERS[key].includes(this._tier)) continue;
+      if (key === 'ssr') this.ssrStrength = 0;
+      else this.motionBlurStrength = 0;
+      this.latchRuntimeEffect(key, true, true);
+    }
+    const frames = Math.max(1, opts.frames ?? 2);
+    for (let i = 0; i < frames && !this.disposed; i++) {
+      // Force, render and restore within one task: the game's own frames may run between prewarm frames.
+      const restore = this.forcePrewarmState(!!opts.includeHidden);
+      try {
+        // The chain's scene pass renders once per node frame, and three only advances the node frame in its own
+        // rAF tick: a prewarm frame in the same tick as the game's frame would draw nothing (and compile nothing).
+        (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
+        this.render(0);
+      } finally {
+        restore();
+      }
+      if (opts.yieldBetweenFrames !== false && i + 1 < frames) await new Promise((r) => setTimeout(r, 0));
+    }
+    this.perf.markWarm();
+    const d = this.perf.snapshot();
+    return { ms: performanceNow() - t0, pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines, postRebuilds: d.postRebuilds - before.postRebuilds };
+  }
+
+  /** Apply the prewarm overrides; returns the function that undoes them. */
+  private forcePrewarmState(includeHidden: boolean): () => void {
+    const undo: (() => void)[] = [];
+    const scene = this.scene;
+    const inScene = (o: THREE.Object3D) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === scene) return true;
+      return false;
+    };
+    for (const o of this.prewarmObjects) {
+      if (inScene(o)) continue;
+      const parent = o.parent;
+      scene.add(o);
+      undo.push(() => {
+        if (parent) parent.add(o);
+        else o.removeFromParent();
+      });
+    }
+    const forced = new Set<THREE.Object3D>();
+    for (const o of this.prewarmObjects) {
+      o.traverse((c) => forced.add(c));
+      for (let p = o.parent; p && p !== scene; p = p.parent) forced.add(p);
+    }
+    const visit = (o: THREE.Object3D) => {
+      if (o.userData?.noPrewarm) return;
+      if (!o.visible && (includeHidden || forced.has(o))) {
+        o.visible = true;
+        undo.push(() => { o.visible = false; });
+      }
+      if (!o.visible) return;
+      const m = o as THREE.Mesh;
+      if ((m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) && o.frustumCulled) {
+        o.frustumCulled = false;
+        undo.push(() => { o.frustumCulled = true; });
+      }
+      const im = o as THREE.InstancedMesh;
+      if (im.isInstancedMesh && im.count === 0) {
+        im.count = 1;
+        undo.push(() => { im.count = 0; });
+      }
+      for (const c of o.children) visit(c);
+    };
+    visit(scene);
+    return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
 
   /**
@@ -508,13 +630,25 @@ export class GamePipeline {
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.disposed) return;
+    this.perf.renderBegin();
+    try {
+      this.renderFrame(dt, sunDir, extra);
+    } finally {
+      this.perf.renderEnd();
+    }
+  }
+
+  private renderFrame(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.dirty || !this.post) {
+      const t0 = performanceNow();
+      const reasons = this.post ? this.dirtyReasons.slice() : ['initial'];
       this.rebuild();
       // Draw the scene once directly so live shadow maps render (and create their GPU textures through the
       // render-target path) before the shadow-holding pre-pass binds them: otherwise the pre-pass caches a bind
       // group to a depth texture that the first real shadow render then destroys and re-creates (WebGPU
       // "Destroyed texture [ShadowDepthTexture] used in a submit" on every frame).
       this.renderer.render(this.scene, this.camera);
+      this.perf.noteRebuild(reasons, performanceNow() - t0);
     }
     this.time += dt;
     const f = this.frame;
@@ -565,10 +699,18 @@ export class GamePipeline {
     this.post?.dispose();
     this.post = null;
     this.renderer.domElement.remove();
+    this.perf.detach();
     this.renderer.dispose();
   }
 
+  /** Mark the post chain for a rebuild on the next frame, remembering why (reported by {@link perf}). */
+  private markDirty(reason: string): void {
+    this.dirty = true;
+    if (this.dirtyReasons.length < 8 && !this.dirtyReasons.includes(reason)) this.dirtyReasons.push(reason);
+  }
+
   private rebuild(): void {
+    this.dirtyReasons.length = 0;
     this.disposeEffects();
     this.post?.dispose();
     const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];

@@ -1,0 +1,178 @@
+#!/usr/bin/env node
+/**
+ * Headless game benchmark (run after `npm run build:demo`): opens a demo with `?bench=…` in Chromium (WebGPU and/or
+ * WebGL 2 on SwiftShader, see scripts/headless-gpu.mjs), waits for `globalThis.__fresnel.bench.done`, prints the
+ * engine's report and writes it as JSON.
+ *
+ *   node scripts/bench.mjs [--page=curbside-city] [--backend=webgpu|webgl|both] [--tiers=phone,medium,high]
+ *     [--scenarios=idle,drive] [--isolate] [--quick] [--no-warm] [--query=map=lowkey] [--out=DIR] [--port=4320]
+ *     [--ci] [--budget=0] [--timeout=900] [--dist=DIR]
+ *
+ * --isolate  one page load per scenario × tier (no scenario inherits another's compiled pipelines; slower).
+ * --ci       exit 1 when a run compiles more than --budget pipelines after warm-up, rebuilds the post chain during
+ *            play, logs a console error, or does not finish.
+ *
+ * Absolute frame times under SwiftShader mean nothing; pipelines compiled after warm-up, post rebuilds and the hitch
+ * attribution do not depend on the GPU — those are what this checks.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { launchGpuBrowser } from './headless-gpu.mjs';
+
+const args = Object.fromEntries(
+  process.argv.slice(2).map((a) => {
+    const [k, ...v] = a.replace(/^--/, '').split('=');
+    return [k, v.length ? v.join('=') : 'true'];
+  }),
+);
+const page = args.page ?? 'curbside-city';
+const backends = (args.backend ?? 'webgpu') === 'both' ? ['webgpu', 'webgl'] : [args.backend ?? 'webgpu'];
+const tiers = (args.tiers ?? 'phone').split(',').filter(Boolean);
+const scenarios = args.scenarios ? args.scenarios.split(',').filter(Boolean) : null;
+const port = Number(args.port ?? 4320);
+const budget = Number(args.budget ?? 0);
+const timeoutMs = Number(args.timeout ?? 900) * 1000;
+const ci = args.ci === 'true';
+const out = args.out ?? null;
+if (out) mkdirSync(out, { recursive: true });
+
+const IGNORE = [
+  /Failed to load resource: the server responded with a status of/i,
+  /GPU stall due to ReadPixels/i,
+  /AudioContext was not allowed to start/i,
+  /Automatic fallback to software WebGL has been deprecated/i,
+];
+
+// `--dist=DIR` serves another build (e.g. a saved baseline) instead of dist-demo/.
+const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort', ...(args.dist ? ['--outDir', args.dist] : [])], { stdio: 'ignore', detached: true });
+// Kill the whole process group (npx → vite): killing npx alone leaves vite serving the port.
+const stopPreview = () => { try { process.kill(-preview.pid); } catch { preview.kill(); } };
+let ready = false;
+for (let i = 0; i < 150 && !ready; i++) {
+  try {
+    ready = (await fetch(`http://localhost:${port}/index.html`)).ok;
+  } catch {
+    await sleep(200);
+  }
+}
+if (!ready) {
+  console.error('vite preview did not start (run `npm run build:demo` first)');
+  stopPreview();
+  process.exit(1);
+}
+
+/** One page load: returns { report, errors }. */
+async function runPage(backend, tier, names) {
+  const b = await launchGpuBrowser('vulkan');
+  const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
+  const pg = await ctx.newPage();
+  const errors = [];
+  pg.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
+  pg.on('console', (m) => {
+    const t = m.text();
+    if (IGNORE.some((r) => r.test(t))) return;
+    if (m.type() === 'error' || /validation error|WebGPU.*error|Shader.*error/i.test(t)) errors.push(`console: ${t.slice(0, 300)}`);
+  });
+  const q = [
+    `bench=${names ? names.join(',') : 'all'}`,
+    `tier=${tier}`,
+    backend === 'webgl' ? 'backend=webgl' : '',
+    args.quick === 'true' ? 'benchQuick' : '',
+    args['no-warm'] === 'true' ? 'benchNoWarm' : '',
+    args.query ?? '',
+  ].filter(Boolean).join('&');
+  const url = `http://localhost:${port}/${page}/index.html?${q}`;
+  const t0 = Date.now();
+  let report = null;
+  try {
+    await pg.goto(url, { waitUntil: 'load', timeout: 120_000 });
+    let lastLog = 0;
+    for (;;) {
+      const st = await pg.evaluate(() => {
+        const b = globalThis.__fresnel?.bench;
+        return b ? { phase: b.phase, done: b.done, scenario: b.scenario, index: b.index, total: b.total, t: b.t } : null;
+      }).catch(() => null);
+      if (st?.done) break;
+      if (Date.now() - t0 > timeoutMs) {
+        errors.push(`timeout after ${timeoutMs / 1000}s (${JSON.stringify(st)})`);
+        break;
+      }
+      if (Date.now() - lastLog > 30_000) {
+        lastLog = Date.now();
+        console.log(`  … [${backend}/${tier}] ${st ? `${st.index}/${st.total} ${st.scenario ?? ''} ${st.phase} t=${(st.t ?? 0).toFixed(1)}` : 'loading'} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+      }
+      await sleep(1000);
+    }
+    report = await pg.evaluate(() => globalThis.__fresnel?.bench?.report ?? null);
+  } catch (e) {
+    errors.push(`navigation: ${String(e).split('\n')[0]}`);
+  }
+  await ctx.close();
+  await b.close();
+  return { report, errors, seconds: (Date.now() - t0) / 1000 };
+}
+
+const all = [];
+let failures = 0;
+for (const backend of backends) {
+  for (const tier of tiers) {
+    const groups = args.isolate === 'true' ? (scenarios ?? (await listScenarios(backend, tier))).map((s) => [s]) : [scenarios];
+    for (const names of groups) {
+      const { report, errors, seconds } = await runPage(backend, tier, names);
+      const label = `[${backend}/${tier}] ${names ? names.join(',') : 'all'}`;
+      if (report) {
+        all.push({ backend, tier, report });
+        const { totals } = report;
+        console.log(`\n${label} (${seconds.toFixed(0)}s)\n${await textOf(report)}`);
+        if (ci) {
+          for (const s of report.scenarios) {
+            const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
+            if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
+            if (s.afterWarmup.postRebuilds > 0) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.postRebuilds} post rebuilds during play (${s.afterWarmup.rebuildReasons.join(', ')})`);
+            if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);
+          }
+        }
+        void totals;
+      } else {
+        errors.push('no report');
+      }
+      if (errors.length) {
+        failures++;
+        console.log(`FAIL ${label}`);
+        for (const e of [...new Set(errors)].slice(0, 10)) console.log(`     ${e}`);
+      }
+    }
+  }
+}
+
+if (out) {
+  writeFileSync(`${out}/bench-${page}-${Date.now()}.json`, JSON.stringify(all, null, 1));
+  console.log(`\nwrote ${out}`);
+}
+stopPreview();
+console.log(failures ? `\n${failures} benchmark run(s) failed` : '\nbenchmark clean');
+process.exit(failures ? 1 : 0);
+
+/** The demo's scenario names (from a page that has `__fresnel.bench` without running it). */
+async function listScenarios(backend, tier) {
+  const b = await launchGpuBrowser('vulkan');
+  const pg = await (await b.newContext({ viewport: { width: 640, height: 360 } })).newPage();
+  await pg.goto(`http://localhost:${port}/${page}/index.html?tier=${tier}${backend === 'webgl' ? '&backend=webgl' : ''}`, { waitUntil: 'load', timeout: 120_000 });
+  await pg.waitForFunction(() => globalThis.__fresnel?.bench?.scenarios?.length > 0, null, { timeout: 240_000, polling: 500 });
+  const names = await pg.evaluate(() => globalThis.__fresnel.bench.scenarios);
+  await b.close();
+  return names;
+}
+
+/** The report's text, formatted by the page's own formatter when available (else a minimal summary). */
+async function textOf(report) {
+  const rows = report.scenarios.map((s) => {
+    const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
+    const worst = s.worstHitches[0] ? ` worst ${s.worstHitches[0].text}` : '';
+    const compiled = s.afterWarmup.compiled.length ? `\n      compiled: ${s.afterWarmup.compiled.slice(0, 10).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}` : '';
+    const rebuilds = s.afterWarmup.postRebuilds ? `\n      rebuilds: ${s.afterWarmup.rebuildReasons.join(', ')}` : '';
+    return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)} · pipelines after warm-up ${String(p).padStart(3)} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
+  });
+  return `${report.env.backend} · prewarm ${report.env.prewarm} · ${report.pass ? 'PASS' : 'FAIL'}\n${rows.join('\n')}`;
+}

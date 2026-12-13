@@ -20,6 +20,7 @@ export * from './core/bluenoise';
 export * from './core/tex';
 export * from './core/assets';
 export * from './core/appInfo';
+export * from './core/perfProbe';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';

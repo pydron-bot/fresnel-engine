@@ -57,7 +57,9 @@ const IGNORE = [
   /Automatic fallback to software WebGL has been deprecated/i,
 ];
 
-const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore', detached: true });
+// Kill the whole process group (npx → vite): killing npx alone leaves vite serving the port.
+const stopPreview = () => { try { process.kill(-preview.pid); } catch { preview.kill(); } };
 let ready = false;
 for (let i = 0; i < 150 && !ready; i++) {
   try {
@@ -68,7 +70,7 @@ for (let i = 0; i < 150 && !ready; i++) {
 }
 if (!ready) {
   console.error('vite preview did not start (run `npm run build:demo` first)');
-  preview.kill();
+  stopPreview();
   process.exit(1);
 }
 
@@ -139,6 +141,6 @@ for (const backend of backends) {
   }
 }
 
-preview.kill();
+stopPreview();
 console.log(failures ? `\n${failures} page run(s) failed` : '\nall pages clean');
 process.exit(failures ? 1 : 0);
