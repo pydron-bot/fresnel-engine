@@ -19,6 +19,7 @@ export {
   type QualityProfile,
   type DeviceInfo,
 } from './core/quality';
+export { QualityManager, QUALITY_TIERS, defaultTierFor, type QualityManagerOptions } from './core/qualityManager';
 
 // World & Environment Systems
 export { WindField } from './world/wind';

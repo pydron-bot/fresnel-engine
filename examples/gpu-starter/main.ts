@@ -6,7 +6,7 @@
  * URL switches: `?backend=webgl`, `?tier=phone|low|medium|high|ultra`, `?hour=7.5`.
  */
 import * as THREE from 'three/webgpu';
-import { EngineLoop, ENGINE_VERSION, type QualityTier } from '../../src/index';
+import { EngineLoop, ENGINE_VERSION, QualityManager, type QualityTier } from '../../src/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
 
 const params = new URLSearchParams(location.search);
@@ -20,6 +20,15 @@ const pipeline = await GamePipeline.create(scene, camera, {
   },
 });
 const sky = new GameSky(scene, pipeline, { hour: Number(params.get('hour') ?? 16.8) });
+
+// Adaptive quality: starts at the pipeline's tier, steps down under sustained load and back up with headroom.
+// `?adaptive=0` pins the tier (the tier buttons always work).
+const quality = new QualityManager({
+  initial: pipeline.tier,
+  adaptive: params.get('adaptive') !== '0',
+  notifyInitial: false,
+  onChange: (t) => { pipeline.setQuality(t); syncTiers(); },
+});
 
 // Ground with drifting cloud shadows (node materials take shader features such as cloud shadows).
 const groundMat = new THREE.MeshStandardNodeMaterial({ color: 0x6d7a5e, roughness: 0.92 });
@@ -51,13 +60,15 @@ document.getElementById('backend')!.textContent = pipeline.backendName;
 document.getElementById('backend')!.title = pipeline.info.backendWhy;
 const tiersEl = document.getElementById('tiers')!;
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
-const syncTiers = () => tiersEl.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tier === pipeline.tier));
+function syncTiers(): void {
+  tiersEl.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tier === pipeline.tier));
+}
 for (const t of tiers) {
   const b = document.createElement('button');
   b.className = 'pill';
   b.dataset.tier = t;
   b.textContent = t;
-  b.onclick = () => { pipeline.setQuality(t); syncTiers(); };
+  b.onclick = () => quality.setTier(t);
   tiersEl.appendChild(b);
 }
 syncTiers();
@@ -76,6 +87,7 @@ const loop = new EngineLoop({
     camera.lookAt(0, 1.4, 0);
     sky.update(camera.position, dt);
     pipeline.render(dt);
+    quality.sample(dt * 1000);
     frames++;
     if (frames % 15 === 0) {
       const s = pipeline.stats;
