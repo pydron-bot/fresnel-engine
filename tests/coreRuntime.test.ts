@@ -32,6 +32,25 @@ describe('GameWorld ECS', () => {
     expect(w.query(['pos', 'vel'])).toEqual([a]);
   });
 
+  it('nested queries inside each(..., also) do not clobber the outer query', () => {
+    const w = new GameWorld();
+    const Tag = defineComponent<number>('tag');
+    for (let i = 0; i < 6; i++) {
+      const e = w.createEntity();
+      w.addComponent(e, Pos, { x: i, y: 0 });
+      if (i % 2 === 0) w.addComponent(e, Vel, { vx: 1, vy: 0 });
+      if (i < 3) w.addComponent(e, Tag, i);
+    }
+    const visited: number[] = [];
+    const inner: number[] = [];
+    w.each(Pos, (id) => {
+      visited.push(id);
+      w.queryInto([Tag], inner); // different component set, runs while the outer each() iterates
+    }, [Vel]);
+    expect(visited).toEqual(w.query([Pos, Vel]));
+    expect(inner.length).toBe(3);
+  });
+
   it('each() tolerates destroying the visited entity', () => {
     const w = new GameWorld();
     for (let i = 0; i < 5; i++) w.addComponent(w.createEntity(), Pos, { x: i, y: 0 });

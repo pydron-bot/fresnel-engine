@@ -1,9 +1,10 @@
 /**
- * Automated Multi-Scenario GPU/CPU Benchmark Runner (`src/ui/benchmark.ts`) for Fresnel Engine (`v3.7.0`):
+ * Automated Multi-Scenario GPU/CPU Benchmark Runner (`src/ui/benchmark.ts`) for Fresnel Engine:
  *  - Runs scripted benchmark scenarios (Phone, Low, Medium, High, Ultra + custom feature sweeps)
  *  - Records frame time distributions (avg FPS, 1% low FPS, avg/p50/p95/max ms, draw calls)
  *  - Formats copy-pasteable Render-Lab-style ASCII summary tables & structured JSON reports!
  */
+import { ENGINE_VERSION } from '../version';
 
 export interface BenchmarkScenario {
   id: string;
@@ -94,7 +95,7 @@ export class BenchmarkRunner {
   private onComplete?: (report: BenchmarkReport) => void;
   private onProgress?: (label: string, idx: number, total: number) => void;
 
-  constructor(version = 'v3.7.0') {
+  constructor(version = `v${ENGINE_VERSION}`) {
     this.version = version;
   }
 

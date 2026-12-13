@@ -58,6 +58,10 @@ export const GAME_SETTING_OVERRIDES: Settings = {
   // Reuse the scene pass depth instead of a separate depth pre-pass whenever no effect needs normals (AO/SSR/GI):
   // ~35% fewer draws on Medium. Tiers whose effects need normals (High/Ultra AO) still get the normals pre-pass.
   mobileBandwidth: true,
+  // Render Lab app-level features the game path doesn't implement: cascaded shadows (GameSky owns one camera-centred
+  // sun shadow map) and dynamic resolution (use QualityManager to adapt tiers). Off so the settings never mislead.
+  csm: false,
+  dynRes: false,
   sssMode: 'wrap',
   view: 'final',
   grade: 'off',
@@ -80,7 +84,7 @@ export function backendFromUrl(search = typeof location !== 'undefined' ? locati
 export function tierFromUrlOrDevice(search = typeof location !== 'undefined' ? location.search : ''): QualityTier {
   const p = new URLSearchParams(search);
   const raw = (p.get('tier') ?? p.get('preset') ?? '').toLowerCase();
-  if (raw in TIER_PRESET) return raw as QualityTier;
+  if (Object.hasOwn(TIER_PRESET, raw)) return raw as QualityTier;
   const d = detectDevice();
   return d.isPhone ? 'phone' : d.isIPad ? 'medium' : 'high';
 }
@@ -215,6 +219,8 @@ export class GamePipeline {
   readonly settings: Settings;
 
   private _tier: QualityTier;
+  /** Settings the game chose explicitly; they survive tier changes. */
+  private readonly userOverrides: Settings = {};
   private post: Post | null = null;
   private deps: BatchEPostDeps | null;
   private sky: PipelineSkySource | null = null;
@@ -263,7 +269,8 @@ export class GamePipeline {
     this.deps = opts.deps ?? null;
     this._tier = opts.tier ?? tierFromUrlOrDevice();
     this.bloomStrength = opts.bloomStrength ?? 0.4;
-    this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...(opts.settings ?? {}) };
+    Object.assign(this.userOverrides, opts.settings ?? {});
+    this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
 
@@ -292,11 +299,16 @@ export class GamePipeline {
     return this._tier;
   }
 
-  /** Switch quality tier: applies the tier preset (+ game overrides) and keeps your explicit `set()` overrides. */
+  /**
+   * Switch quality tier: applies the tier preset and {@link GAME_SETTING_OVERRIDES}, then re-applies your explicit
+   * overrides (`create({ settings })`, every `set()` call, and `keep`, which also becomes an override).
+   * Use {@link clearOverrides} to let the preset decide a key again.
+   */
   setQuality(tier: QualityTier, keep: Settings = {}): void {
     if (tier === this._tier && Object.keys(keep).length === 0) return;
     this._tier = tier;
-    Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, keep);
+    Object.assign(this.userOverrides, keep);
+    Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
     this.applyRendererSettings();
     this.resize();
@@ -305,11 +317,23 @@ export class GamePipeline {
 
   /** Change one setting (see `src/webgpu/core/features.ts` for every key, its options and cost). */
   set(key: string, value: number | boolean | string): void {
+    this.userOverrides[key] = value;
     if (this.settings[key] === value) return;
     this.settings[key] = value;
-    if (key === 'renderScale') this.resize();
+    if (key === 'renderScale' || key === 'upscaler' || key === 'aa') this.resize();
     if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
     if ((CHAIN_KEYS as readonly string[]).includes(key)) this.dirty = true;
+  }
+
+  /** Forget explicit overrides (all, or the given keys) so the current tier's preset decides them again. */
+  clearOverrides(...keys: string[]): void {
+    const ks = keys.length ? keys : Object.keys(this.userOverrides);
+    for (const k of ks) delete this.userOverrides[k];
+    Object.assign(this.settings, PRESETS[TIER_PRESET[this._tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
+    if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+    this.applyRendererSettings();
+    this.resize();
+    this.dirty = true;
   }
 
   setExposure(v: number): void {
@@ -416,7 +440,12 @@ export class GamePipeline {
     const vw = Math.max(1, Math.round(w));
     const vh = Math.max(1, Math.round(h));
     // Re-detect DPR every time: window moved to another monitor, browser zoom, orientation change.
-    this.renderer.setPixelRatio(computeSafePixelRatio(detectDevice(), Number(this.settings.renderScale ?? 1)));
+    // TAAU renders the scene below native resolution inside the post chain (at `renderScale`) and upsamples to the
+    // canvas, so the canvas itself stays native; every other mode scales the canvas.
+    const s = this.settings;
+    const taau = s.upscaler === 'TAAU (temporal)' && s.aa !== 'MSAA 4×';
+    const device = detectDevice();
+    this.renderer.setPixelRatio(taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, Number(s.renderScale ?? 1)));
     this.renderer.setSize(vw, vh, false);
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();

@@ -35,7 +35,9 @@ export class GameWorld {
   private readonly entities = new Set<EntityId>();
   private readonly stores = new Map<string, Map<EntityId, unknown>>();
   private readonly systems: GameSystem[] = [];
-  private readonly scratchStores: (Map<EntityId, unknown> | undefined)[] = [];
+  /** One scratch store list per query nesting depth (a callback may run another query): allocation-free once warm. */
+  private readonly scratchStack: Map<EntityId, unknown>[][] = [];
+  private depth = 0;
   private disposed = false;
 
   createEntity(): EntityId {
@@ -102,12 +104,17 @@ export class GameWorld {
       for (const id of this.entities) out.push(id);
       return out;
     }
-    const smallest = this.collectStores(types);
-    if (!smallest) return out;
-    for (const id of smallest.keys()) {
-      if (this.matchesAll(id)) out.push(id);
+    const scratch = this.enter();
+    try {
+      const smallest = this.collectStores(types, scratch);
+      if (!smallest) return out;
+      for (const id of smallest.keys()) {
+        if (this.matchesAll(id, scratch)) out.push(id);
+      }
+      return out;
+    } finally {
+      this.depth--;
     }
-    return out;
   }
 
   /**
@@ -122,9 +129,14 @@ export class GameWorld {
       for (const [id, value] of store) fn(id, value as T);
       return;
     }
-    if (!this.collectStores(also)) return;
-    for (const [id, value] of store) {
-      if (this.matchesAll(id)) fn(id, value as T);
+    const scratch = this.enter();
+    try {
+      if (!this.collectStores(also, scratch)) return;
+      for (const [id, value] of store) {
+        if (this.matchesAll(id, scratch)) fn(id, value as T);
+      }
+    } finally {
+      this.depth--;
     }
   }
 
@@ -173,8 +185,14 @@ export class GameWorld {
   }
 
   /** Resolve stores for `types` into the scratch list; returns the smallest, or null if any is empty. */
-  private collectStores(types: readonly Key<unknown>[]): Map<EntityId, unknown> | null {
-    const scratch = this.scratchStores;
+  /** Claim the scratch list for the next nesting depth (caller must `this.depth--` when done). */
+  private enter(): Map<EntityId, unknown>[] {
+    const list = (this.scratchStack[this.depth] ??= []);
+    this.depth++;
+    return list;
+  }
+
+  private collectStores(types: readonly Key<unknown>[], scratch: Map<EntityId, unknown>[]): Map<EntityId, unknown> | null {
     scratch.length = 0;
     let smallest: Map<EntityId, unknown> | null = null;
     for (let i = 0; i < types.length; i++) {
@@ -189,8 +207,7 @@ export class GameWorld {
     return smallest;
   }
 
-  private matchesAll(id: EntityId): boolean {
-    const scratch = this.scratchStores;
+  private matchesAll(id: EntityId, scratch: Map<EntityId, unknown>[]): boolean {
     for (let i = 0; i < scratch.length; i++) {
       if (!scratch[i]!.has(id)) return false;
     }

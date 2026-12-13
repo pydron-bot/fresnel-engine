@@ -11,12 +11,10 @@ export { AudioBus } from './core/audio';
 export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
 export { SeededRandom } from './core/random';
 export {
-  QUALITY_PROFILES,
   detectDevice,
   computeSafePixelRatio,
   bindViewportResize,
   type QualityTier,
-  type QualityProfile,
   type DeviceInfo,
 } from './core/quality';
 export { QualityManager, QUALITY_TIERS, defaultTierFor, type QualityManagerOptions } from './core/qualityManager';
@@ -390,8 +388,8 @@ export {
   type WildlifeSpeciesDef,
 } from './ai/wildlifeAndDogs';
 
-// WebGPU / TSL pipeline (Render Lab port). Namespaced to avoid clashing with the legacy WebGL exports above
-// (WindField, QuadtreeTerrain, holdShadows, …); also published as the `fresnel-engine/webgpu` subpath.
+// WebGPU / TSL library (Render Lab port), namespaced as `gpu` (some names, e.g. WindField, also exist among the
+// engine's world modules above); also published as the `fresnel-engine/webgpu` subpath.
 // WebGPU-native game renderer (also available as `gpu.*` and from `fresnel-engine/webgpu`).
 export {
   GamePipeline,

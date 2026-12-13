@@ -170,8 +170,7 @@ export function cutsceneView(pipeline: GamePipeline, roomScene: THREE.Scene, roo
 // ---------------------------------------------------------------------------------------------------------------
 
 export function qualityTiers(pipeline: GamePipeline, params: URLSearchParams): QualityManager {
-  // A game's own look must be re-applied on a tier switch: setQuality() resets every preset key and every
-  // GAME_SETTING_OVERRIDES key (grade, giMode, …) before applying `keep`.
+  // The game's look is an explicit override: setQuality() re-applies it after the tier preset.
   const LOOK = { grade: 'cinematic' };
   const quality = new QualityManager({
     initial: pipeline.tier,

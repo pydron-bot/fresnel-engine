@@ -5,9 +5,8 @@ WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/web
 [Render Lab](https://deeek.org/render-lab/) (v1.8.2), decoupled from its scene. The demo
 `examples/render-lab/` reproduces Render Lab on top of them.
 
-> Legacy: `src/render/webgl/*`, `src/render/webgpu/*` and the GLSL `onBeforeCompile` world modules
-> (`src/world/{advancedWater,terrainLod,impostor,volumetricClouds}.ts`, …) are still exported from the main entry
-> for the existing demos; they will migrate to these modules and be removed in later phases.
+> The 4.x WebGL/GLSL render path (`src/render/**`, `SkyAtmosphere`, `VolumetricCloudLayer`, …) was removed in 5.0.0;
+> games render through `GamePipeline` / `GameSky` (`src/webgpu/game/`), which are built on these modules.
 
 ## Importing
 
@@ -15,8 +14,8 @@ WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/web
 // Subpath (preferred): only the WebGPU pipeline.
 import { createGpuRenderer, createWorldQuery, buildCrestWater, PRESETS } from 'fresnel-engine/webgpu';
 
-// Or through the main entry, as the `gpu` namespace (names such as WindField, QuadtreeTerrain or
-// holdShadows also exist in the legacy WebGL exports, so the WebGPU API is not flattened into it).
+// Or through the main entry, as the `gpu` namespace (the engine's own world modules use some of the same
+// names, e.g. WindField, so the library is namespaced; GamePipeline and GameSky are also top-level exports).
 import { gpu } from 'fresnel-engine';
 const { renderer, isWebGPU } = await gpu.createGpuRenderer();
 ```
@@ -215,11 +214,11 @@ WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` featu
 | `vfx/swarmField.ts` `ComputeSwarmField` (moved from `render/webgpu/webgpuPipeline.ts`, re-exported there) | one instanced additive `MeshBasicNodeMaterial` (`material.opacity`) | — |
 | `webgpu/materials/toNodeMaterial.ts` | `toNodeMaterial(src)`: classic mesh material → node twin (class `copy` carries every property); node materials cloned with their features | `cloneFeatures` |
 | `physics/vehicle.ts` `VehicleActor` | clearcoat/iridescent `MeshPhysicalNodeMaterial` + `'metamaterial-paint'`, `'retroreflect'` features; `setPaintMode()` | `metamaterialPaintColor`, `retroreflectEmissive` (extracted from `materials/carShowcase`) |
-| `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` + the legacy GLSL patch | `silhouetteRimFeature` |
+| `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` (kept by WebGPURenderer's conversion) | `silhouetteRimFeature` |
 | `ui/viewmodel.ts` `FirstPersonViewModelRig` | Muzzle flash on `MeshBasicNodeMaterial`; the rig stays ordinary camera-parented scene geometry (scaled inside the player's collision radius, near plane ≤ 5 cm), so no separate viewmodel pass is needed: it gets the scene's shadows/IBL/lights and consistent depth for the post chain | — |
-| `ui/debugDiagnostics.ts` `DebugDiagnostics` | Accepts a `GamePipeline` (backend name + device limits instead of the GL debug-renderer query) as well as the legacy `RenderPipeline` | — |
+| `ui/debugDiagnostics.ts` `DebugDiagnostics` | Takes any `DiagnosticsPipeline`-shaped facade, i.e. `GamePipeline` (backend name + device limits) | — |
 
-`materials/surfaceFx.ts` maps every chunk of the legacy `render/webgl/surfaceGlsl.ts` to its TSL helper.
+`materials/surfaceFx.ts` holds the TSL versions of the former GLSL surface helpers (hex tiling, specular AA, puddles, rim).
 
 ## Demo and checks
 

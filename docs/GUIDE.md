@@ -262,13 +262,13 @@ reuses the scene pass depth instead of running a depth pre-pass whenever no effe
 effects need normals (AO, SSR) still run the normals pre-pass, which is a second draw of the scene. To re-enable GI
 or the lights, provide the systems through `setDeps` and then call `set()`.
 
-Switch tiers at runtime with `pipeline.setQuality(tier, keep?)`. It re-applies the preset and the game overrides,
-then `keep`. **Any key you set yourself that also appears in the preset or in the overrides is reset**, and so are
-the `options.settings` you passed to `create()`. Pass your look again as `keep`:
+Switch tiers at runtime with `pipeline.setQuality(tier, keep?)`. It applies the tier preset and the game overrides,
+then re-applies your explicit overrides: the `options.settings` you passed to `create()`, every key you changed with
+`set()` (and the setters built on it), and `keep`, which becomes an override too. `clearOverrides(...keys)` hands keys
+back to the preset. A look set once therefore survives tier changes:
 
 ```ts
-// A game's own look must be re-applied on a tier switch: setQuality() resets every preset key and every
-// GAME_SETTING_OVERRIDES key (grade, giMode, …) before applying `keep`.
+// The game's look is an explicit override: setQuality() re-applies it after the tier preset.
 const LOOK = { grade: 'cinematic' };
 const quality = new QualityManager({
   initial: pipeline.tier,
@@ -307,12 +307,11 @@ it:
 - **Read by the renderer and `GamePipeline`:** `toneMap`, `exposure`, `shadows`, `renderScale`.
 - **Read by `GameSky`:** `clouds`, `cloudShadows`.
 
-The remaining keys in `DEFAULTS` configure Render Lab's own scene. Examples: `grass`, `water`, `csm`, `dynRes`,
-`hour`. Through `GamePipeline` they do nothing. In particular, there is no dynamic resolution and no CSM in the game
-path: adapt with `QualityManager` and `renderScale`, and see §2.4 for shadows.
-
-`QUALITY_PROFILES` (`src/core/quality.ts`) is an older per-tier table (render scale, shadow size, bloom mips). It is
-still exported, but neither `GamePipeline` nor `GameSky` reads it.
+The remaining keys in `DEFAULTS` configure Render Lab's own scene. Examples: `grass`, `water`, `hour`. Through
+`GamePipeline` they do nothing. Cascaded shadows and dynamic resolution are Render Lab app features the game path
+does not implement, so `GAME_SETTING_OVERRIDES` forces `csm` and `dynRes` off: adapt with `QualityManager` and
+`renderScale`, and see §2.4 for shadows. With the TAAU upscaler the canvas stays at native resolution and the post
+chain renders the scene at `renderScale` internally.
 
 ### 2.4 `GameSky`
 

@@ -21,7 +21,7 @@ mixed into the engine. All of that is fixed below. This is a breaking release; s
   against the original on WebGPU and WebGL 2.
 - **`GamePipeline`** (`src/webgpu/game`): the game-facing renderer — WebGPU with WebGL 2 fallback, the full post chain
   behind engine quality tiers (`phone`…`ultra`) with game-safe overrides, `set()` for any setting (only chain-shaping
-  keys rebuild), `addPostEffect()` for custom TSL stages, `setView()`, `bloomStrength`, DPR re-detection, full
+  keys rebuild; explicit settings survive tier changes), `addPostEffect()` for custom TSL stages, `setView()`, `bloomStrength`, DPR re-detection, full
   `dispose()`. Defaults reuse the scene depth instead of a depth pre-pass when no effect needs normals.
 - **`GameSky`**: physical day/night sky, sun/moon key light with light-space texel-snapped shadows, PMREM IBL with a
   ground-aware capture and sun-height-aware fill, volumetric clouds + cloud shadows, post-chain fog. Same field names
@@ -29,8 +29,9 @@ mixed into the engine. All of that is fixed below. This is a breaking release; s
 - **Engine features converted to TSL**: terrain, foliage, Gerstner water (CPU/GPU parity from one wave table), decals,
   particles, weather, vehicle paint, GLB silhouette rim, GPU-skinned crowd batches, traffic/vehicle GLB shading, city
   map materials, Crest ocean, Sign Off toolkit (banded rim, skinned outlines, planar reflections, `BroadcastPost` VHS/CRT,
-  `DynamicFlashLights`), `PrintedConstruction`, `ShieldDomes`, compute swarm. Stackable material effects use the
-  `shaderfx` feature layer (survives `Material.clone()`) instead of `onBeforeCompile` string patches.
+  `DynamicFlashLights`), `PrintedConstruction`, `ShieldDomes`, the instanced swarm field (CPU-simulated). Stackable
+  material effects use the `shaderfx` feature layer (copied onto clones with `cloneFeatures`, which `AssetLibrary`
+  does for you) instead of `onBeforeCompile` string patches.
 - **`examples/gpu-starter`**: the minimal end-to-end setup.
 - **Removed**: `RenderPipeline` and the GLSL passes, `SkyAtmosphere`, `VolumetricCloudLayer`, `CrestWaveField`,
   the GLSL "Render Lab" stubs (CSM that rendered one cascade, an FSR without EASU, a TAA that dropped history every 16

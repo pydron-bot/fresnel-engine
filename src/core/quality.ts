@@ -1,28 +1,9 @@
 /**
- * Device-aware 5-tier quality manager & iOS/iPadOS full-viewport DPR guard.
- * Distilled from Render Lab real-device tuning across Blackwell, Intel Xe, M1 iPad Pro & iPhone 15 Pro.
+ * Quality tier names, device detection and the iOS/iPadOS-safe pixel-ratio and viewport helpers.
+ * What each tier renders is defined by the render presets in `src/webgpu/core/features.ts` (mapped by
+ * `GamePipeline`'s `TIER_PRESET`); runtime tier selection is `QualityManager` (`./qualityManager.ts`).
  */
 export type QualityTier = 'phone' | 'low' | 'medium' | 'high' | 'ultra';
-
-export interface QualityProfile {
-  tier: QualityTier;
-  renderScale: number;
-  shadowMapSize: number;
-  bloomMips: number;
-  enableBloom: boolean;
-  enableAo: boolean;
-  enablePuddles: boolean;
-  enableSpecAa: boolean;
-  dynamicRes: boolean;
-}
-
-export const QUALITY_PROFILES: Record<QualityTier, QualityProfile> = {
-  phone:  { tier: 'phone',  renderScale: 0.78, shadowMapSize: 1024, bloomMips: 0, enableBloom: false, enableAo: false, enablePuddles: false, enableSpecAa: true,  dynamicRes: true  },
-  low:    { tier: 'low',    renderScale: 0.85, shadowMapSize: 0,    bloomMips: 0, enableBloom: false, enableAo: false, enablePuddles: false, enableSpecAa: false, dynamicRes: true  },
-  medium: { tier: 'medium', renderScale: 0.92, shadowMapSize: 1024, bloomMips: 4, enableBloom: true,  enableAo: false, enablePuddles: true,  enableSpecAa: true,  dynamicRes: false },
-  high:   { tier: 'high',   renderScale: 1.0,  shadowMapSize: 2048, bloomMips: 6, enableBloom: true,  enableAo: true,  enablePuddles: true,  enableSpecAa: true,  dynamicRes: false },
-  ultra:  { tier: 'ultra',  renderScale: 0.9,  shadowMapSize: 2048, bloomMips: 7, enableBloom: true,  enableAo: true,  enablePuddles: true,  enableSpecAa: true,  dynamicRes: false },
-};
 
 export interface DeviceInfo {
   isIPad: boolean;
