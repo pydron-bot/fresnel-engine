@@ -295,29 +295,40 @@ export {
 } from './render/webgl/postAdvanced';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
 export { PrintedConstruction } from './render/webgl/printShader';
+// Sign Off stylized toolkit — WebGPU / TSL (node materials; `DynamicFlashLights` also still patches classic materials).
 export {
   DynamicFlashLights,
   FLASH_SLOTS,
   FLASH_GLSL,
+  FLASH_FEATURE_ID,
   type FlashFlicker,
   type FlashUniformBlock,
-} from './render/webgl/flashLights';
+} from './webgpu/stylized/flashLights';
 export {
   createStylizedRimController,
   applyBandedRimShader,
+  BandedLambertLightingModel,
+  BANDED_RIM_FEATURE_ID,
   setStylizedOutlineSize,
   computeWeldedOutlineNormals,
+  outlineGeometryView,
+  stylizedOutlineMaterial,
   addStylizedOutline,
   createReflectionPlane,
   addPlanarReflection,
   type StylizedRimController,
   type ReflectionPlane,
-} from './render/webgl/stylizedShaders';
+} from './webgpu/stylized/stylizedShaders';
 export {
-  BroadcastPostPass,
+  BroadcastPost,
+  BroadcastNode,
+  BROADCAST_BLOOM_LEVELS,
   NEUTRAL_BROADCAST_GRADE,
   type BroadcastGrade,
-} from './render/webgl/broadcastPost';
+  type BroadcastNodeOptions,
+  type BroadcastUniforms,
+  type BroadcastEffectContext,
+} from './webgpu/stylized/broadcastPost';
 export {
   probeWebGpuLimits,
   holdShadows,

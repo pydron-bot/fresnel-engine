@@ -2,7 +2,7 @@
 /**
  * Headless smoke test for every demo page (run after `npm run build:demo`).
  *
- *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside]
+ *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--port=4199]
  *
  * Serves dist-demo/ with `vite preview`, opens each page in Chromium (WebGPU via SwiftShader when no
  * hardware adapter exists), drives a short scripted input sequence, and fails on any console error,
@@ -25,11 +25,17 @@ const seconds = Number(args.seconds ?? 10);
 const shots = args.shots;
 const port = Number(args.port ?? 4199);
 
-/** Page path, extra query, and a scripted input sequence that exercises gameplay code paths. */
+/**
+ * Page path, extra query, and a scripted input sequence that exercises gameplay code paths (`lead`: the key held
+ * first, default W; `keys`: `Code` taps, `Code:ms` holds).
+ */
 const PAGES = [
   { name: 'hub', path: 'index.html', keys: [] },
   { name: 'render-showcase', path: 'render-showcase/index.html', keys: ['KeyW', 'KeyU', 'KeyU'] },
-  { name: 'signoff', path: 'signoff/index.html', keys: ['KeyD', 'KeyJ', 'KeyK', 'KeyV', 'KeyV'] },
+  // Sign Off (WebGPU-native): fighters start in striking range (`gap=1.5`) and the lead key walks in (W would jump),
+  // so hits land even at SwiftShader frame rates; heavy/light attacks → impact frames + shockwave, then the 3:33 a.m.
+  // TV room twice (V, attack on the TV, V).
+  { name: 'signoff', path: 'signoff/index.html', query: 'gap=1.5', lead: 'KeyD', keys: ['KeyK', 'KeyJ', 'KeyI', 'KeyK', 'KeyV', 'KeyJ', 'KeyV', 'KeyK'], vulkan: true, waitFrames: 2 },
   { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'] },
   { name: 'tether-arena', path: 'tether-arena/index.html', keys: ['KeyW', 'Digit2', 'KeyR', 'KeyV', 'KeyQ'] },
   { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'] },
@@ -104,11 +110,20 @@ for (const backend of backends) {
       }
       await page.mouse.click(pg.vulkan ? 480 : 640, pg.vulkan ? 300 : 400);
       const per = Math.max(250, ((seconds - 3) * 1000) / Math.max(1, pg.keys.length + 1));
-      await page.keyboard.down('KeyW');
+      const lead = pg.lead ?? 'KeyW';
+      await page.keyboard.down(lead);
       await sleep(per);
-      await page.keyboard.up('KeyW');
+      await page.keyboard.up(lead);
       for (const k of pg.keys) {
-        await page.keyboard.press(k);
+        // `Code:ms` holds the key for that long (e.g. walking), plain `Code` taps it.
+        const [code, hold] = k.split(':');
+        if (hold) {
+          await page.keyboard.down(code);
+          await sleep(Number(hold));
+          await page.keyboard.up(code);
+        } else {
+          await page.keyboard.press(code);
+        }
         await sleep(per);
       }
       const info = await page.evaluate(() => (globalThis.__fresnel ? globalThis.__fresnel.stats?.() : null)).catch(() => null);

@@ -77,6 +77,11 @@ export * from './compute/computeGpu';
 export * from './compute/bvhRt';
 export * from './compute/perfLab';
 
+// ---- Stylized (Sign Off): banded toon + rim + outlines + planar reflections, flash lights, broadcast VHS/CRT post
+export * from './stylized/flashLights';
+export * from './stylized/stylizedShaders';
+export * from './stylized/broadcastPost';
+
 // ---- Tools: diagnostics, benchmark, shader feature panel
 export * from './tools/diagnostics';
 export * from './tools/benchmark';
