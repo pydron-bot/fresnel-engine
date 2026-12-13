@@ -35,6 +35,10 @@ const PAGES = [
   { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'] },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'] },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'] },
+  // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
+  // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
+  // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
+  { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
 ].filter((p) => !args.only || p.name.includes(args.only));
 
 const IGNORE = [
@@ -58,10 +62,11 @@ if (!ready) {
   process.exit(1);
 }
 
-const browser = await chromium.launch({
+const launch = (angle) => chromium.launch({
   args: [
     '--enable-unsafe-webgpu',
-    '--use-angle=swiftshader',
+    `--use-angle=${angle}`,
+    ...(angle === 'vulkan' ? ['--use-vulkan=swiftshader'] : []),
     '--enable-unsafe-swiftshader',
     '--use-webgpu-adapter=swiftshader',
     '--enable-features=Vulkan',
@@ -69,12 +74,15 @@ const browser = await chromium.launch({
     '--autoplay-policy=no-user-gesture-required',
   ],
 });
+const browser = await launch('swiftshader');
+let vulkanBrowser = null;
 if (shots) mkdirSync(shots, { recursive: true });
 
 let failures = 0;
 for (const backend of backends) {
   for (const pg of PAGES) {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const b = pg.vulkan ? (vulkanBrowser ??= await launch('vulkan')) : browser;
+    const ctx = await b.newContext({ viewport: pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
@@ -90,7 +98,10 @@ for (const backend of backends) {
     try {
       await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
       await sleep(2500);
-      await page.mouse.click(640, 400);
+      if (pg.waitFrames) {
+        await page.waitForFunction((n) => (globalThis.__fresnel?.stats?.().frames ?? 0) >= n, pg.waitFrames, { timeout: 240_000, polling: 1000 });
+      }
+      await page.mouse.click(pg.vulkan ? 480 : 640, pg.vulkan ? 300 : 400);
       const per = Math.max(250, ((seconds - 3) * 1000) / Math.max(1, pg.keys.length + 1));
       await page.keyboard.down('KeyW');
       await sleep(per);
@@ -100,7 +111,7 @@ for (const backend of backends) {
         await sleep(per);
       }
       const info = await page.evaluate(() => (globalThis.__fresnel ? globalThis.__fresnel.stats?.() : null)).catch(() => null);
-      if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png` });
+      if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png`, timeout: 240_000 });
       const status = errors.length ? 'FAIL' : 'ok  ';
       console.log(`${status} [${backend}] ${pg.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)${info ? ` ${JSON.stringify(info)}` : ''}`);
     } catch (e) {
@@ -114,6 +125,7 @@ for (const backend of backends) {
 }
 
 await browser.close();
+await vulkanBrowser?.close();
 preview.kill();
 console.log(failures ? `\n${failures} page run(s) failed` : '\nall pages clean');
 process.exit(failures ? 1 : 0);
