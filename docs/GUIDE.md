@@ -1,743 +1,1464 @@
-# Fresnel Engine — Complete Developer & Programming Guide (`v4.9.0`)
+# Fresnel Engine Developer Guide (`v5.0.0`)
 
-Welcome to **Fresnel Engine** (`fresnel-engine`), a modular Three.js (`0.186+`) physically-based & stylized rendering and game-runtime SDK engineered for locked **60 fps** across desktop WebGPU/WebGL 2, laptops, iPad, and mobile browsers.
+Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 5 renders with
+three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
+WebGL 2 backend. This guide covers how to build a game on it, from setup to verification.
 
-This guide walks through **everything you need to build complete 3D games with Fresnel Engine** — from installing the SDK and bootstrapping a game loop to building open-world cities, FPS arenas, RTS colonies, stylized 2.5D fighters, procedural Web Audio soundtracks, custom shaders, and mobile-friendly controls.
+> **The samples are compiled.** Every non-trivial code block in this guide is a function in
+> [`examples/_docs/guideSamples.ts`](../examples/_docs/guideSamples.ts). `npm run typecheck`, which runs in CI,
+> type-checks that file through `tsconfig.examples.json`. In that config, `fresnel-engine` and
+> `fresnel-engine/webgpu` resolve to `src/`. If you change a sample here, change it there too. The section
+> markers (`§2.6` and so on) match between the two files.
 
----
+Related documents:
 
-## Table of Contents
-
-1. [Installation & Project Setup](#1-installation--project-setup)
-2. [Core Runtime Architecture](#2-core-runtime-architecture)
-   - [EngineLoop (Fixed-Timestep Simulation)](#21-engineloop-fixed-timestep-simulation)
-   - [GameWorld ECS & SceneManager](#22-gameworld-ecs--scenemanager)
-   - [EventBus & SaveStore](#23-eventbus--savestore)
-   - [InputManager & TouchControls](#24-inputmanager--touchcontrols)
-   - [GameCameraRig (First-Person, Third-Person, Chase & Orbit)](#25-gamecamerarig-first-person-third-person-chase--orbit)
-   - [Quality Tiers & Mobile/iPad Safety](#26-quality-tiers--mobileipad-safety)
-3. [Rendering Pipeline & Shader Toolkits](#3-rendering-pipeline--shader-toolkits)
-   - [RenderPipeline (HalfFloat HDR, EnergyBloom & AgX)](#31-renderpipeline-halffloat-hdr-energybloom--agx)
-   - [DynamicFlashLights (Zero-Recompile Point Flashes)](#32-dynamicflashlights-zero-recompile-point-flashes)
-   - [PrintedConstruction & ShieldDomes (Sci-Fi VFX Shaders)](#33-printedconstruction--shielddomes-sci-fi-vfx-shaders)
-   - [Stylized Shaders (3-Band Cel, Outlines & Zero-RT Reflections)](#34-stylized-shaders-3-band-cel-outlines--zero-rt-reflections)
-   - [BroadcastPost (VHS / CRT / Shockwave / Impact Frames)](#35-broadcastpost-vhs--crt--shockwave--impact-frames)
-   - [GLSL Helpers & WebGPU Utilities](#36-glsl-helpers--webgpu-utilities)
-4. [Worlds, Environments & Procedural Cities](#4-worlds-environments--procedural-cities)
-   - [SkyAtmosphere, TerrainSystem, WaterSurface, WindField & FoliageSystem](#41-skyatmosphere-terrainsystem-watersurface-windfield--foliagesystem)
-   - [Procedural & Data-Driven Cities (CityBuilder, MapCityBuilder, PropInstancer & Urban PBR Textures)](#42-procedural--data-driven-cities)
-5. [Physics, Vehicles, Boats, Characters & Combat](#5-physics-vehicles-boats-characters--combat)
-   - [CollisionWorld (Spatial-Hash AABB/Circle Wall-Sliding & Raycasts)](#51-collisionworld)
-   - [VehicleActor, BoatActor & CharacterActor (IK + Verlet Ragdoll)](#52-vehicleactor-boatactor--characteractor)
-   - [Tactical Weapons & Ballistics (`combat/weapons`)](#53-tactical-weapons--ballistics)
-6. [AI, Road Networks, Traffic & Autopilot](#6-ai-road-networks-traffic--autopilot)
-   - [RoadGraph & A* GPS Routing](#61-roadgraph--a-gps-routing)
-   - [TrafficSystem & CrowdSystem (Smooth Bezier & Ackermann Motion)](#62-trafficsystem--crowdsystem)
-   - [AutopilotDriver & Steering Primitives](#63-autopilotdriver--steering-primitives)
-7. [GLB Assets & First-Person Viewmodels](#7-glb-assets--first-person-viewmodels)
-   - [AssetLibrary & VehicleGlbLibrary](#71-assetlibrary--vehicleglblibrary)
-   - [FirstPersonViewModelRig](#72-firstpersonviewmodelrig)
-8. [Procedural Audio, Adaptive Music & Formant Voice](#8-procedural-audio-adaptive-music--formant-voice)
-   - [AudioBus (Procedural SFX)](#81-audiobus-procedural-sfx)
-   - [ProceduralMusicEngine & MusicDirector](#82-proceduralmusicengine--musicdirector)
-   - [Writing Custom Procedural Tracks (`MusicDef`)](#83-writing-custom-procedural-tracks-musicdef)
-   - [FormantVoice (Zero-Asset Character Vocals)](#84-formantvoice-zero-asset-character-vocals)
-9. [HUD, Minimap Radar, World Map, Diagnostics & Benchmarking](#9-hud-minimap-radar--interactive-world-map)
-10. [End-to-End Game Recipes & Reference Demos](#10-end-to-end-game-recipes--reference-demos)
-11. [Performance Budgets, Testing & Best Practices](#11-performance-budgets-testing--best-practices)
-12. [Advanced Engine Systems Added in `v3.1–v4.9`](#12-advanced-engine-systems-added-in-v31v49)
+- [`CHANGELOG.md`](../CHANGELOG.md): what changed in 5.0.0, plus *Migrating from 4.x*.
+- [`docs/WEBGPU_MODULES.md`](./WEBGPU_MODULES.md): the TSL module map, Render Lab provenance, and `WorldQuery`.
+- [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md): how the engine is structured.
+- [`docs/PORTING_1TO1_GUIDELINES.md`](./PORTING_1TO1_GUIDELINES.md): rules for porting an existing game 1:1.
 
 ---
 
-## 1. Installation & Project Setup
+## Contents
 
-### Using Fresnel Engine in Your Own Project
+1. [Setup](#1-setup)
+2. [Rendering (WebGPU-first)](#2-rendering-webgpu-first)
+   1. [Backends and fallback](#21-backends-and-fallback) · 2. [`GamePipeline`](#22-gamepipeline) ·
+   3. [Quality tiers](#23-quality-tiers) · 4. [`GameSky`](#24-gamesky) ·
+   5. [Node materials vs classic materials](#25-node-materials-vs-classic-materials) ·
+   6. [Shader features (`shaderfx`)](#26-shader-features-shaderfx) · 7. [Custom post effects](#27-custom-post-effects) ·
+   8. [GPU limits: 16 samplers, 8 vertex buffers](#28-gpu-limits-16-samplers-8-vertex-buffers) ·
+   9. [The TSL library](#29-the-tsl-library-fresnel-enginewebgpu)
+3. [Core runtime](#3-core-runtime)
+4. [World and environment](#4-world-and-environment)
+5. [Physics, actors and combat](#5-physics-actors-and-combat)
+6. [AI](#6-ai)
+7. [Assets and animation](#7-assets-and-animation)
+8. [Audio](#8-audio)
+9. [UI and tools](#9-ui-and-tools)
+10. [Reference games (recipes)](#10-reference-games-recipes)
+11. [Performance and verification](#11-performance-and-verification)
+12. [Migrating from 4.x](#12-migrating-from-4x)
+
+---
+
+## 1. Setup
+
+### 1.1 Install
 
 ```bash
 npm install fresnel-engine three
 ```
 
-> Peer dependency: `three >= 0.186.0`. Fresnel Engine ships full ES modules (`dist/index.js`) and TypeScript declarations (`dist/index.d.ts`).
+`three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. It has
+two entry points:
 
-### Developing Inside the Fresnel Engine Repo
+| Import | Contains |
+| --- | --- |
+| `fresnel-engine` | Runtime (loop, ECS, input, scenes, saves, quality), world systems, physics, AI, assets, audio, UI, the Sign Off / Exo Genesis toolkits. The TSL library is also available here as the `gpu` namespace. |
+| `fresnel-engine/webgpu` | The TSL library: `GamePipeline`, `GameSky`, `createGpuRenderer`, `shaderfx` (`fx`), quality presets (`PRESETS`, `GROUPS`), `WorldQuery`, and the Render Lab modules (atmosphere, clouds, water, terrain, foliage, GI, post nodes …). |
+
+Import three from `three/webgpu`, and TSL from `three/tsl`. Addons that import `'three'`, such as `GLTFLoader`, still
+work, because `three` and `three/webgpu` share `three.core.js`. Do not alias `three` to `three/webgpu`.
+
+```ts
+import * as THREE from 'three/webgpu';
+import { uniform, vec4 } from 'three/tsl';
+import { EngineLoop, InputManager, gpu } from 'fresnel-engine';
+import { GamePipeline, GameSky, fx } from 'fresnel-engine/webgpu';
+```
+
+Some names exist in both entry points with different meanings. Main `WindField` is the world wind used by foliage;
+the TSL `WindField` is a type returned by `buildWind`. Main `BenchmarkRunner` is the generic frame-time runner;
+the TSL `BenchmarkRunner` is Render Lab's preset benchmark. Because of these clashes, the main entry exposes the TSL
+library only as the `gpu` namespace.
+
+### 1.2 Working in this repository
 
 ```bash
-git clone https://github.com/pydron-bot/fresnel-engine.git
-cd fresnel-engine
-npm install
-npm run dev         # Start multi-demo Hub on http://localhost:5181
-npm test            # Run all Vitest unit tests
-npm run typecheck   # Strict TypeScript check
-npm run build       # Build library SDK into dist/
-npm run build:demo  # Build Hub + all 6 playable demos into dist-demo/
+npm ci
+npm run dev           # demo hub on http://localhost:5181 (examples/index.html)
+npm run typecheck     # tsc over src/, then src + examples + tests (tsconfig.examples.json)
+npm test              # Vitest (tests/**/*.test.ts), runs in Node, no GPU
+npm run build         # library: Vite ESM build + declarations into dist/ (both entry points)
+npm run build:demo    # typecheck, then build the hub and every demo into dist-demo/
+npm run test:smoke    # headless Chromium on dist-demo/, WebGPU (SwiftShader) and WebGL 2; see §11
+npm run verify        # typecheck + test + build + build:demo (CI additionally runs test:smoke)
 ```
 
-### Minimal "Hello 3D World" (~35 lines)
+### 1.3 A minimal game
+
+The smallest complete setup is [`examples/gpu-starter/main.ts`](../examples/gpu-starter/main.ts). The
+version below adds a terrain, a drivable car and a chase camera:
 
 ```ts
-import * as THREE from 'three';
-import {
-  EngineLoop,
-  InputManager,
-  RenderPipeline,
-  SkyAtmosphere,
-  TerrainSystem,
-  VehicleActor,
-  GameCameraRig,
-} from 'fresnel-engine';
-
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 800);
+const camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.15, 900);
 
-// Creates WebGLRenderer, appends canvas, sets up HDR + EnergyBloom + AgX, and binds resize automatically
-const pipeline = new RenderPipeline(scene, camera, { tier: 'high', exposure: 1.05, bloomStrength: 0.35 });
+// WebGPU where available, WebGL 2 backend otherwise (or with ?backend=webgl). Appends the canvas to <body>.
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: 1.0,
+  onFatal: (msg) => console.error(msg), // device lost, context lost, frame errors
+});
+const sky = new GameSky(scene, pipeline, { hour: 16.5 });
+
+const heightAt = (x: number, z: number) => Math.sin(x * 0.04) * Math.cos(z * 0.04) * 2.2;
+const terrain = new TerrainSystem(scene, { size: 320, segments: 128, waterLevel: -4, heightAt });
+sky.clouds?.injectCloudShadows(terrain.material);
+
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
-
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 16.5, shadowMapSize: 2048 });
-const heightAt = (x: number, z: number) => Math.sin(x * 0.04) * Math.cos(z * 0.04) * 2.2;
-new TerrainSystem(scene, { size: 320, segments: 128, waterLevel: -4, heightAt });
-
-const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0), 0);
+const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0));
 const rig = new GameCameraRig(camera, heightAt);
+let snap = input.poll();
 
-new EngineLoop({
-  fixedStep: 1 / 60,
-  onFixedUpdate(dt) {
-    const s = input.poll();
-    car.update(dt, { throttle: s.moveY, steer: s.moveX, handbrake: s.handbrake, boost: s.boost }, sky.sunDir, sky.sunColor, sky.night);
-  },
-  onRender(dt) {
-    rig.update(dt, car, 0, 0, 0);
-    sky.update(camera.position);
-    pipeline.render(dt);
-  },
-}).start();
-```
-
----
-
-## 2. Core Runtime Architecture
-
-### 2.1 `EngineLoop` (Fixed-Timestep Simulation)
-
-`EngineLoop` decouples deterministic **60 Hz physics/AI** from variable display refresh rates (30–240 Hz) and clamps frame deltas (`maxFrameDt = 0.1`, `maxSubSteps = 5`) so switching browser tabs never causes physics explosions.
-
-```ts
 const loop = new EngineLoop({
-  fixedStep: 1 / 60,
-  maxFrameDt: 0.1,
-  maxSubSteps: 5,
   onFixedUpdate(dt) {
-    // Physics, AI, timers, collisions (exact 1/60 s step)
+    car.update(dt, { throttle: snap.moveY, steer: snap.moveX, handbrake: snap.handbrake, boost: snap.boost }, sky.sunDir, sky.sunColor, sky.night);
   },
-  onRender(dt, alpha, emaMs) {
-    // Visual interpolation, camera smoothing, rendering
-    const fps = Math.round(1000 / Math.max(1, emaMs));
+  onRender(dt, alpha) {
+    snap = input.poll(dt);
+    car.interpolate(alpha); // draw between the last two fixed steps
+    rig.update(dt, { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed }, snap.lookX, snap.lookY, snap.zoomDelta);
+    sky.update(camera.position, dt);
     pipeline.render(dt);
   },
 });
 loop.start();
-// Later: loop.stop();
 ```
 
-### 2.2 `GameWorld` ECS & `SceneManager`
+Every frame does the same three steps in this order: interpolate the actors, update the sky with the camera
+position, then render.
 
-Use `GameWorld` when you want clean entity-component separation across systems:
+---
+
+## 2. Rendering (WebGPU-first)
+
+### 2.1 Backends and fallback
+
+`GamePipeline.create` calls `createGpuRenderer` from `fresnel-engine/webgpu`, which does the following:
+
+1. **Limit negotiation.** It probes the adapter and requests up to 32 sampled textures and samplers per shader stage,
+   clamped to what the adapter reports. WebGPU's default is 16. Some drivers, such as NVIDIA on Vulkan/D3D12, cap
+   samplers at 16 even when they allow more sampled textures.
+2. **Automatic fallback.** If `WebGPURenderer.init()` fails (no `navigator.gpu`, no adapter, a blocklisted driver),
+   it retries on three's WebGL 2 backend of the same renderer. The scene, node materials and post chain stay the
+   same: TSL compiles to WGSL on WebGPU and to GLSL ES 3.00 on WebGL 2.
+3. **Failure reporting.** Device loss (WebGPU) and context loss (WebGL 2) call `onFatal`, so you get an error message
+   instead of a black canvas.
+
+To check what you got, read `pipeline.backendName` (`'WebGPU' | 'WebGL 2'`), `pipeline.isWebGPU`, and
+`pipeline.info`:
+
+- `backendWhy`: one sentence explaining the choice. The demos show it as a tooltip.
+- `fellBack`: true if WebGPU was attempted and failed.
+- `requiredLimits`: the limits that were requested.
+- `stageBindingLimit`: textures per stage actually available.
+
+`?backend=webgl` forces the fallback (`backendFromUrl()`), so you can compare backends on one machine. Every demo
+supports it, and the smoke test runs every page both ways.
+
+Things that differ between the backends:
+
+- **Compute shaders run only on WebGPU.** The compute modules (`buildComputeGpu`, `buildFluid3D`) check `isWebGPU`
+  and fall back to fragment or CPU paths, or hide themselves.
+- **Screen-space contact shadows band on sloped surfaces on the WebGL 2 backend.** The alpine demo sets
+  `contactShadows: false` when `!pipeline.isWebGPU`.
+- **`THREE.Points` draw 1 px wide on WebGPU.** Use `PointSpriteCloud` instead (§4.4).
+
+### 2.2 `GamePipeline`
+
+`GamePipeline` (`src/webgpu/game/gamePipeline.ts`) is the game-facing renderer. It wraps Render Lab's post chain
+(`buildPost`): a scene pass, an optional depth/normal pre-pass, GTAO, SSGI, Hi-Z SSR, energy-conserving bloom, height
+and froxel fog, volumetric clouds, god rays, bokeh DoF, motion blur, local tonemapping, grade, lens, and
+SMAA/FXAA/TAA/TAAU/FSR 1. On top of that it adds engine quality tiers, resize handling and a post-effect hook.
 
 ```ts
-import { GameWorld, type GameSystem } from 'fresnel-engine';
+const pipeline = await GamePipeline.create(scene, camera, {
+  tier: 'medium', // default: ?tier= / ?preset= from the URL, else phone → 'phone', iPad → 'medium', else 'high'
+  backend: 'auto', // 'webgl' forces three's WebGL 2 backend; default reads ?backend=webgl
+  exposure: 1.05,
+  bloomStrength: 0.36, // energy-conserving bloom mix = 0.3 × this; 0 turns bloom off
+  settings: { grade: 'cinematic', aa: 'SMAA' }, // any key of src/webgpu/core/features.ts
+  world: createWorldQuery({ heightAt: (x, z) => Math.sin(x * 0.03) * 3, waterY: 0 }),
+  container: document.getElementById('game'), // default document.body; null = do not attach
+});
+console.info(pipeline.backendName, pipeline.info.backendWhy, pipeline.info.fellBack);
+```
+
+**Settings.** All settings live in one flat object, `pipeline.settings`. `src/webgpu/core/features.ts` is the
+catalogue: `GROUPS` lists every control with a description, typical games that use it, a cost class (`free` …
+`very high`) and the reason for that cost. Change settings with `set(key, value)`. What a change costs depends on the
+key:
+
+- **`CHAIN_KEYS`** (`shadows`, `aa`, `ao`, `giMode`, `ssr`, `dof`, `bloom`, `clouds`, `fog`, `froxelFog`,
+  `volumetric`, `godrays`, `contactShadows`, `grade`, `lens`, `motionBlur`, `upscaler`, `mobileBandwidth`, `view` …)
+  mark the chain dirty. The next `render()` disposes the post graph, builds a new one, and draws the scene once
+  directly so shadow maps exist before the pre-pass binds them. New shader variants then compile, so expect a hitch.
+  Do not toggle these keys every frame.
+- **`exposure`, `toneMap`, `shadows`** also update the renderer immediately.
+- **`renderScale`** resizes the drawing buffer.
+- **Any other key** is stored. It takes effect only if something reads it (see §2.3).
+
+```ts
+// Uniform-only settings apply immediately; CHAIN_KEYS ('ssr', 'aa', 'bloom', 'dof', …) rebuild the graph next frame.
+pipeline.set('exposure', 1.1);
+pipeline.setSsr(wetness > 0.3 ? 1 : 0);
+pipeline.setDof(1, /* focus distance, m */ 14);
+
+// Transparent/additive things must not write the depth/normal pre-pass (AO, SSR, fog read it).
+pipeline.hideFromPrePass(...particles.meshes);
+
+// `extra` overrides post inputs for this frame (fog multiplier, underwater amount, focus …).
+pipeline.render(dt, undefined, { fogMul: 0.6 });
+
+const { draws, triangles } = pipeline.stats;
+```
+
+The convenience setters map onto `set()`:
+
+| Setter | Effect |
+| --- | --- |
+| `setExposure(v)` | Sets `exposure`. |
+| `setBloom(strength)` | Sets the strength, and `bloom` to `'energy-conserving'` or `'off'`. |
+| `setSsr(s)` | Turns `ssr` on or off. Strength is only a threshold; the shader has no strength parameter. |
+| `setDof(s, focusM)` | Turns `dof` on or off and sets the focus distance. |
+| `setMotionBlur(s)` | Turns `motionBlur` on or off. |
+| `setAntiAliasing(on)` | Picks AA for the current tier: FXAA, SMAA or TAA. |
+
+The rest of the API:
+
+| Member | Purpose |
+| --- | --- |
+| `render(dt, sunDir?, extra?)` | Draw one frame. Reads the sun, fog and rain from the attached `GameSky`. `extra: Partial<PostFrame>` overrides inputs for this frame, e.g. `fogMul`, `underwater`, `fireIntensity`, `snow`. |
+| `hideFromPrePass(...objs)` | Keep particles, sprites, decals, rain and UI meshes out of the depth/normal pre-pass and the volumetrics. Otherwise GTAO, SSR and fog treat them as solid surfaces. Rebuilds the chain. |
+| `setView(scene, camera)` | Render another scene or camera through the same chain from the next frame. Sign Off uses this for its TV room. Rebuilds the chain. |
+| `addPostEffect` / `removePostEffect` / `hasPostEffect` / `postEffectIds` | Game post stages (§2.7). |
+| `setDeps(deps)` | Attach Render Lab scene systems: terrain shadow map, extra lights, GI, VSM pages, fluid. This re-enables the post features that need them. |
+| `world` (option) | A `WorldQuery` for height-aware effects: froxel fog ground, lake mist, AO lakebed mask. Default: a flat, dry world. |
+| `invalidate()` | Force a chain rebuild, e.g. after swapping many materials. |
+| `stats` | `{ draws, triangles }` of the last frame, all passes included. |
+| `postNodes` | The named nodes of the current graph, for inspection. |
+| `dispose()` | Releases the chain, the post effects, the resize listener, the canvas and the renderer. Idempotent. |
+
+The canvas follows the visual viewport through `bindViewportResize`, which is safe for the iOS URL bar. On every
+resize the pipeline recomputes the pixel ratio as `computeSafePixelRatio(device, renderScale)`: capped at 2 on
+desktop, 1.85 on 3× iPhones and 1.5 on iPads. Moving the window to another monitor therefore picks up the new DPR.
+
+### 2.3 Quality tiers
+
+Engine tiers are `'phone' | 'low' | 'medium' | 'high' | 'ultra'` (`QualityTier`). Each tier maps through
+`TIER_PRESET` to a Render Lab preset in `PRESETS`: `Phone`, `Low`, `Medium`, `High`, `Ultra`. The live settings are
+built in four layers, later layers winning:
+
+```
+DEFAULTS  →  PRESETS[tier]  →  GAME_SETTING_OVERRIDES  →  your options.settings
+```
+
+`GAME_SETTING_OVERRIDES` turns off features whose inputs exist only in Render Lab's own scene: festoon and area
+lights, probe GI, the path-trace reference, campfire and fluid smoke, terrain shadows, the compute swarm and software
+VRS. It also sets `grade: 'off'`, `sssMode: 'wrap'` and `mobileBandwidth: true`. With `mobileBandwidth`, the chain
+reuses the scene pass depth instead of running a depth pre-pass whenever no effect needs normals. Tiers whose
+effects need normals (AO, SSR) still run the normals pre-pass, which is a second draw of the scene. To re-enable GI
+or the lights, provide the systems through `setDeps` and then call `set()`.
+
+Switch tiers at runtime with `pipeline.setQuality(tier, keep?)`. It re-applies the preset and the game overrides,
+then `keep`. **Any key you set yourself that also appears in the preset or in the overrides is reset**, and so are
+the `options.settings` you passed to `create()`. Pass your look again as `keep`:
+
+```ts
+// A game's own look must be re-applied on a tier switch: setQuality() resets every preset key and every
+// GAME_SETTING_OVERRIDES key (grade, giMode, …) before applying `keep`.
+const LOOK = { grade: 'cinematic' };
+const quality = new QualityManager({
+  initial: pipeline.tier,
+  adaptive: params.get('adaptive') !== '0',
+  notifyInitial: false,
+  onChange: (tier: QualityTier, reason) => {
+    pipeline.setQuality(tier, LOOK);
+    console.info(`quality → ${tier} (${reason})`);
+  },
+});
+// call quality.sample(frameMs) once per rendered frame; quality.setTier('low') from a menu
+```
+
+`QualityManager` is independent of the renderer. Its behaviour, with the defaults from
+`src/core/qualityManager.ts`:
+
+- **Initial tier:** `defaultTierFor(detectDevice())`: phone → `phone`, iPad → `medium`, anything else → `high`.
+- **Smoothing:** an EMA of frame time.
+- **Downgrade:** after 2.5 s above 1.18 × the target (16.7 ms).
+- **Upgrade:** after 8 s below 0.72 × the target.
+- **Cooldown:** 4 s at start-up and after every change. Frame samples are clamped to 250 ms, so a single long hitch
+  counts as 250 ms.
+- **No oscillation:** after a downgrade it will not climb back above the tier that failed until you call
+  `resetCeiling()`.
+
+`setTier()` is the manual override.
+
+Only some settings do anything in a game. A key takes effect only if `buildPost`, the renderer or `GameSky` reads
+it:
+
+- **Read by `buildPost`:** `aa`, `ao`, `bloom`, `clouds`, `contactShadows`, `dof`/`dofFstop`/`dofBlades`, `fog`,
+  `froxelFog`, `godrays`, `grade`, `lens`, `localTonemap`/`localContrast`, `motionBlur`, `nightLook`, `ssr`/
+  `ssrQuality`, `sssMode`, `toneSpace`, `upscaler`/`fsrSharpness`, `volumetric`/`volQuality`, `whiteBalance`,
+  `mobileBandwidth`, `softwareVrs`, `hdrClamp`, `view`. Also `giMode`, `festoonLights`, `areaLights` and
+  `pathTraceRef`, which need the systems from `setDeps`.
+- **Read by the renderer and `GamePipeline`:** `toneMap`, `exposure`, `shadows`, `renderScale`.
+- **Read by `GameSky`:** `clouds`, `cloudShadows`.
+
+The remaining keys in `DEFAULTS` configure Render Lab's own scene. Examples: `grass`, `water`, `csm`, `dynRes`,
+`hour`. Through `GamePipeline` they do nothing. In particular, there is no dynamic resolution and no CSM in the game
+path: adapt with `QualityManager` and `renderScale`, and see §2.4 for shadows.
+
+`QUALITY_PROFILES` (`src/core/quality.ts`) is an older per-tier table (render scale, shadow size, bloom mips). It is
+still exported, but neither `GamePipeline` nor `GameSky` reads it.
+
+### 2.4 `GameSky`
+
+`GameSky` (`src/webgpu/game/gameSky.ts`) adds the lighting environment to the scene and registers itself with the
+pipeline. It consists of:
+
+- **Physical sky.** A Hillaire 2020 atmosphere with transmittance and sky-view LUTs, multiple scattering, moon, stars
+  and rainbow. The dome follows the camera and is scaled to fit inside its far plane.
+- **Sun and moon key light.** A shadow-casting `DirectionalLight` with **one** orthographic shadow map. The map is
+  centred on the camera (`shadowHalfSpan`, default 58 m) and snapped to texels in light space, so shadows do not
+  swim. At night a dim blue moon light replaces the sun. There are no cascades: shadows end beyond the span.
+- **Ambient light.** A `HemisphereLight`, plus `scene.environment` set to a PMREM of an analytic sky. The PMREM bake
+  removes the sun disc and includes a ground disc. It is **re-baked whenever the sun moves more than
+  `envRefreshDegrees`** (default 2°). Each re-bake renders a cube and prefilters it, so a fast time-lapse re-bakes
+  often.
+- **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
+  It is deliberately not set as `scene.fog`, which would fog the scene twice.
+- **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
+  when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
+  `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
+
+```ts
+const sky = new GameSky(scene, pipeline, {
+  hour: 17.4,
+  cloudCoverage: 0.3,
+  shadowMapSize: 2048, // 0 = no sun shadows; default 1024 on phone/low tiers, else 2048
+  shadowHalfSpan: 58, // camera-centred shadow frustum half-size, m
+  autoExposure: false, // true: exposure follows sky luminance
+});
+// Per frame, before pipeline.render():
+sky.rain = weather.rainIntensity;
+sky.wind = wind.strength;
+sky.cloudCoverage = 0.3 + 0.5 * weather.rainIntensity;
+```
+
+The fields you read and write:
+
+- **Read by game code:** `sunDir`, `sunColor`, `night` (0–1), `skyHorizon`, `skyZenith`. Vehicles, water and
+  foliage take these as inputs.
+- **Writable:** `hour`, `rain`, `wind`, `cloudCoverage`, and the light scales `sunIntensity`, `envIntensity`,
+  `hemiIntensity`.
+- **Methods:** `setShadowMapSize(n)`, `invalidateEnvironment()` (force a re-bake after a large weather change),
+  `dispose()`.
+
+The field names match the removed `SkyAtmosphere`.
+
+### 2.5 Node materials vs classic materials
+
+`WebGPURenderer` draws node materials (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`,
+`MeshLambertNodeMaterial`, `MeshBasicNodeMaterial` …). Classic materials such as `MeshStandardMaterial` still render,
+because three converts them to node materials the first time it draws them. The difference is in what you can attach
+to them:
+
+| | Node material | Classic material |
+| --- | --- | --- |
+| Renders on both backends | yes | yes (converted) |
+| `fx(material).add(feature)` (§2.6) | yes | no: `fx()` reports "is not a node material" (throws in development) |
+| `sky.clouds.injectCloudShadows` | yes | skipped, with a console warning |
+| `DynamicFlashLights.injectMaterial` | yes (a feature) | yes (sets `emissiveNode`) |
+| `AssetLibrary.applySilhouetteRim` | yes (a feature) | yes (sets `emissiveNode`) |
+| `onBeforeCompile` | — | ignored by `WebGPURenderer` (it is a `WebGLRenderer` hook) |
+
+Use node materials for anything you want to extend. To convert a loaded model's materials, use
+`toNodeMaterial(src)`. It returns the node twin, with every property copied; given a node material, it returns a
+clone that keeps its features.
+
+```ts
+// Node material: takes shaderfx features (cloud shadows, flash lights, your own).
+const ground = new THREE.MeshStandardNodeMaterial({ color: 0x6d7a5e, roughness: 0.92 });
+sky.clouds?.injectCloudShadows(ground);
+flashes.injectMaterial(ground);
+
+// Classic material: WebGPURenderer converts it when it first draws it. It renders, keeps `emissiveNode`
+// (flash lights work), but cannot take features (fx() requires a node material).
+const crate = new THREE.MeshStandardMaterial({ color: 0x8b5a2b });
+flashes.injectMaterial(crate);
+
+// GLTFLoader returns classic materials: convert the ones you want to extend.
+gltfRoot.traverse((o) => {
+  const mesh = o as THREE.Mesh;
+  if (!mesh.isMesh || Array.isArray(mesh.material)) return;
+  const node = toNodeMaterial<THREE.MeshStandardNodeMaterial>(mesh.material);
+  sky.clouds?.injectCloudShadows(node);
+  mesh.material = node;
+});
+```
+
+The engine's own world systems already use node materials: terrain, foliage, water, decals, particles, weather, the
+vehicle paint, city maps, character batches and the stylized toolkits.
+
+### 2.6 Shader features (`shaderfx`)
+
+In v4, games patched GLSL strings with `onBeforeCompile`. In v5, `fx(material)` from `fresnel-engine/webgpu` keeps
+an ordered list of **features** per node material. A feature fills **slots** with TSL:
+
+| Slot | Contents |
+| --- | --- |
+| `position` | Object space, after skinning and instancing. |
+| `color` | Base colour, vec4, including `map`. |
+| `normal` | View space, including `normalMap`. |
+| `ao` | Multiplies indirect light. |
+| `output` | The final lit colour. |
+| `roughness`, `metalness`, `emissive` | The matching material properties. |
+| `clearcoat`, `clearcoatRoughness`, `clearcoatNormal` | `MeshPhysicalNodeMaterial` only. |
+
+Each slot is a chain: a feature receives the node so far and returns the new one, so features stack.
+
+```ts
+const wetness = uniform(0); // a TSL uniform: change `.value` at runtime, no recompile
+fx(material).add({
+  id: 'my-wet',
+  slots: {
+    // Each slot receives the node so far (three's default or the previous feature's) and returns the new one.
+    color: (prev) => vec4(prev.rgb.mul(mix(float(1), float(0.55), wetness)), prev.a),
+    roughness: (prev) => mix(prev, float(0.08), wetness),
+  },
+});
+```
+
+```ts
+const set = fx(material);
+set.add({ id: 'grime', slots: { color: (prev) => vec4(prev.rgb.mul(fxNoise(vec2(screenUV.x, screenUV.y).mul(40)).mul(0.3).add(0.7)), prev.a) } });
+console.info(set.ids(), set.slots()); // ['grime'], [['grime', ['color']]]
+set.remove('grime'); // slots are rebuilt from the material's own nodes: nothing is left behind
+
+// Material.clone() copies the composed nodes but not the feature list: carry it explicitly.
+const copy = material.clone();
+cloneFeatures(material, copy);
+```
+
+Rules for writing features:
+
+- **Ids are unique per material.** Adding the same id twice is reported, and in a development build it throws
+  (`IS_DEV`). Engine features use fixed ids: `flash-lights`, `silhouette-rim`, `banded-rim`, `print-cut`,
+  `terrain-surface`, `grass-wind` …. `fx(m).has(id)` makes your own helpers idempotent.
+- **Set the material's own nodes first.** The first `fx(material)` call records `material.colorNode` and the other
+  slot nodes as the base of each chain, and every add or remove rebuilds the chains from that record. A node you
+  assign directly to a slot property after that point is overwritten at the next rebuild.
+- **Clones forget the feature list.** `Material.clone()` copies the composed nodes, so the clone renders with the
+  features, but it does not copy the list. Without `cloneFeatures(src, dst)`, removing a feature from the clone is
+  impossible and re-adding one applies it twice. `toNodeMaterial()` and `AssetLibrary` clones call
+  `cloneFeatures` for you.
+- **Use the shared TSL helpers.** `fxNoise(vec2)` and `fxHash(vec2)` are emitted once per shader.
+- **Inspect features in the debug view.** `registry` holds every material with features, and the setting
+  `view: 'shader features'` lists them.
+- **Features cost compile time, not frame time, when you change them.** Each add or remove sets
+  `material.needsUpdate`, so the material compiles again. Change values through uniforms instead of adding and
+  removing features.
+
+### 2.7 Custom post effects
+
+`addPostEffect(id, effect, order)` appends a TSL stage to the **finished, display-referred** image: after tone
+mapping, output transform, grade, anti-aliasing and lens, right before the canvas. Effects run in ascending `order`,
+ties in insertion order. Adding or removing an effect rebuilds the chain on the next frame.
+
+```ts
+const damage = uniform(0);
+
+// A red vignette that grows with `damage`, applied in linear light.
+const hurt: PostEffect = (input, ctx) => {
+  const lin = ctx.toLinear(input.rgb);
+  const edge = smoothstep(0.25, 0.75, screenUV.sub(0.5).length()).mul(damage);
+  return vec4(ctx.toDisplay(mix(lin, lin.mul(vec4(1.0, 0.25, 0.2, 1).rgb), edge)), 1);
+};
+pipeline.addPostEffect('hurt', hurt, /* order */ 10);
+
+// An effect that reads the image at other UVs needs a texture: ctx.toTexture() reuses the AA output when it is one,
+// else makes a render-to-texture copy owned by the chain (one extra full-screen pass).
+pipeline.addPostEffect('wobble', (input, ctx) => {
+  const tex = ctx.toTexture(input);
+  const uv = screenUV.add(vec2(screenUV.y.mul(40).sin().mul(0.002), 0));
+  return tex.sample(uv);
+}, 20);
+
+console.info(pipeline.postEffectIds); // ['hurt', 'wobble']
+pipeline.removePostEffect('wobble');
+```
+
+`ctx` (`PostEffectContext`) provides:
+
+- `renderer`, `scene`, `camera`, `settings` and `isWebGPU`.
+- `sceneColor`: the raw linear HDR scene pass, for masks and glow sources.
+- `toTexture(node)`: a sampleable texture of `node`.
+- `toLinear` / `toDisplay`: these invert and re-apply **only the sRGB output transfer**, not the tone curve. An
+  effect that grades in linear light should therefore run with `toneMap: 'none'`.
+- `own(disposable)`: registers a resource to be freed with the chain.
+
+`BroadcastPost` (§2.9) is a complete example. Sign Off runs it with `toneMap: 'none'` and `hdrClamp: 64`, so the
+scene's full HDR range reaches the broadcast bloom.
+
+You can unit-test the ordering and composition in Node with `PostEffectStack`, as
+`tests/gamePipelineEffects.test.ts` does. The graph itself needs a GPU; the smoke test covers it (§11).
+
+### 2.8 GPU limits: 16 samplers, 8 vertex buffers
+
+The two WebGPU limits that games run into, and how to stay within them:
+
+| Limit | Guaranteed default | How the engine stays inside it |
+| --- | --- | --- |
+| Sampled textures / samplers per shader stage | 16 | `createGpuRenderer` requests up to 32 where the adapter allows. The game-path materials of Curbside, Exo Genesis and Tethered are compiled in tests and kept within 16 (some within 8 or 12). Render Lab's Ultra configuration is designed to use the negotiated headroom. `pipeline.info.stageBindingLimit` reports the real number; `GamePipeline` and `GameSky` do not adapt to it themselves, so cap point-light shadows and texture layers yourself. |
+| Vertex buffers per render pipeline | 8 | Per-instance and per-vertex extras are interleaved into **one** buffer: `TrafficSystem` per-instance car state, `VehicleGlbLibrary` part tags, character data read from a data texture by `instanceIndex`. |
+
+How vertex buffers add up: every non-interleaved `BufferAttribute` is one buffer. An `InstancedMesh` adds one for
+`instanceMatrix` and one more for `instanceColor`. A plain textured instanced mesh with colours (position, normal,
+uv, matrix, colour) therefore uses 5 already. Pack your extras into one buffer:
+
+```ts
+// Four per-instance floats in ONE vertex buffer instead of four (WebGPU: at most 8 vertex buffers per pipeline;
+// position/normal/uv, instanceMatrix and instanceColor already use 5).
+const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 4), 4, 1).setUsage(THREE.DynamicDrawUsage);
+geometry.setAttribute('aBrake', new THREE.InterleavedBufferAttribute(state, 1, 0));
+geometry.setAttribute('aSiren', new THREE.InterleavedBufferAttribute(state, 1, 1));
+geometry.setAttribute('aSteer', new THREE.InterleavedBufferAttribute(state, 1, 2));
+geometry.setAttribute('aLight', new THREE.InterleavedBufferAttribute(state, 1, 3));
+return new THREE.InstancedMesh(geometry, material, count);
+```
+
+Textures add up just as fast: shadow maps, the cloud-shadow map, IBL, PBR layers and data textures all count
+against the 16. Over the limit, pipeline creation fails on strict GPUs only, so it can pass on your desktop and fail
+on a user's. Check in a Node test. `tests/fixtures/nodeShaders.ts` builds a material to WGSL and GLSL exactly as the
+renderer would, including instancing, attributes, lights and shadows:
+
+```ts
+/** In a Vitest test (Node, no GPU): build the material to WGSL and GLSL and count what it binds. */
+export function shaderLimitCheck(mesh: THREE.Mesh, scene: THREE.Scene, camera: THREE.Camera) {
+  compileNodeMaterial(mesh, scene, camera, 'glsl'); // throws on TSL errors for the WebGL 2 backend
+  const wgsl = compileNodeMaterial(mesh, scene, camera, 'wgsl');
+  return {
+    buffers: vertexBufferCount(mesh), // expect ≤ 8
+    vertexInputs: wgslVertexInputs(wgsl.vertex), // @location inputs (WebGPU default limit 16)
+    fragmentTextures: wgslTextureBindings(wgsl.fragment), // expect ≤ 16 (the default per-stage limit)
+  };
+}
+```
+
+`tests/curbsideNodeMaterials.test.ts` and `tests/exogenesisNodeMaterials.test.ts` use this pattern for real scenes,
+with a lit scene that includes a shadow-casting sun. Node compilation does not cover driver-side pipeline validation;
+the smoke test does (§11).
+
+### 2.9 The TSL library (`fresnel-engine/webgpu`)
+
+`src/webgpu/**` is a port of Render Lab (v1.8.2). Its scene coupling is replaced by `WorldQuery`
+(`createWorldQuery({ heightAt, waterY, lake, plaza, mud, stream })`, where omitted fields mean a flat, empty world)
+and by options. `docs/WEBGPU_MODULES.md` has the module map. The groups:
+
+- **Core:** `createGpuRenderer`, `WorldQuery`, `features` (`GROUPS`, `DEFAULTS`, `PRESETS`), `shaderfx`, `GpuTimer`,
+  blue noise, texture generators, `setGpuAssetBase`.
+- **Post:** `buildPost` and its nodes: `EnergyBloomNode`, `RefinedSSRNode`, `HizPyramid`, `CinematicDofNode`,
+  `LocalTonemapNode`, `Fsr1Node`, `TaauNode`, `TemporalHistory`, `VolumetricLightNode`, `buildProbe`.
+- **Sky:** `buildAtmosphere`, `buildCloudSystem`, `FroxelFogNode`, `skyLit`.
+- **Water:** `buildCrestWater` (the lake, with wake sim and underwater view), `CrestOcean` (open sea, one draw, CPU
+  `sample()` for physics), `WaterMesh`, `buildStream`, `buildMud`, `buildFluid3D`.
+- **Terrain:** `buildQuadtreeTerrain` (CDLOD), `buildTerrainVT`, `attachTerrainSurface`, `buildPbrLibraryAsync`.
+- **Foliage:** `buildForest`, `buildGrass`, `buildOctImpostor`, `buildWind`, `buildHeroClusters`.
+- **Lighting:** `buildGiSystem`, `buildExtraLights` / `RestirDiNode`, `buildVirtualShadowMap`.
+- **Materials:** `buildBatchG`, `buildCarShowcase`, `buildClothSystem`, `buildCharacterSystem`, `toNodeMaterial`.
+- **Compute:** `buildComputeGpu`, `buildTriangleBvh` / `traceBvhCpu`, `buildBatchH` / `SoftwareVrsNode`.
+- **Stylized:** see below.
+- **Tools:** `Diagnostics`, `BenchmarkRunner`, `buildFxPanel`.
+- **Game:** `GamePipeline`, `PostEffectStack`, `GameSky`.
+
+`examples/render-lab/` assembles all of them into Render Lab. It drives `buildPost` directly instead of going through
+`GamePipeline`, and it is the reference for wiring the heavier systems (GI, VSM, festoon lights) through `deps`.
+
+Some of these techniques are expensive, and the catalogue in `features.ts` gives each one a cost class with a reason.
+Treat `very high` entries as showcase or Ultra-only. Several are deliberately reference implementations: the BVH path
+tracer, the white-furnace test and the debug views.
+
+**Open sea.** `CrestOcean` is a sea surface whose CPU sampling matches the GPU:
+
+```ts
+// CPU wave sampling that matches the TSL surface (boats, buoyancy, predators).
+const ocean = new CrestOcean({ waterLevel: -0.35, chopScale: 0.45 });
+return ocean.sample(boatX, boatZ, time).height;
+```
+
+**Stylized toolkits.** These are exported from both entry points, except `ShieldDomes`, which is in the main entry
+only.
+
+- **`DynamicFlashLights`** gives four view-space point lights for explosions, muzzle flashes and lightning. Changing
+  them never recompiles a shader; selecting the brightest four sources is done on the CPU each frame.
+  ```ts
+  const flashes = new DynamicFlashLights();
+  flashes.injectMaterial(terrainMat); // once per material (idempotent)
+  // A decaying burst: position, colour, power, reach (m), duration (s), flicker.
+  flashes.flash(0, 2, 0, '#62f4ff', 2.0, 10, 0.25, 'electric');
+  // A light for this frame only (projectile, torch); cleared by update().
+  flashes.addFrameLight(4, 1, 0, '#ff8833', 1.4, 5.5, 'fire', 7);
+  flashes.update(camera, dt, time); // after moving the camera, before rendering
+  ```
+- **Sign Off look:** banded Lambert lighting with a rim and VHS wear (`applyBandedRimShader` on a
+  `MeshLambertNodeMaterial`), welded constant-pixel outlines that also work on skinned meshes, and planar
+  reflections that need no render target. The reflection is a second, mirrored draw of the model that shares its
+  skeleton.
+  ```ts
+  const rim = createStylizedRimController(0xbfd8ff, 0.58, 0.72);
+  const wear = { value: 0 }; // 0 = clean, 1 = heavy signal damage
+  applyBandedRimShader(fighterMat, rim, { wear, flashes });
+  setStylizedOutlineSize(innerHeight);
+  addStylizedOutline(fighter, 0x07060c);
+  const floor = createReflectionPlane([0, 1, 0], 0, 1.8);
+  floor.strength.value = 0.55;
+  addPlanarReflection(fighter, floor);
+  ```
+- **`BroadcastPost`** is a broadcast composite: a 4-level Dual-Kawase bloom, YIQ chroma smear, tracking tears, RGB
+  split, shockwave, zoom blur, an impact frame, and optional CRT curvature. Use it as a pipeline post effect, or
+  render a scene through it into a `RenderTarget` with `renderToTarget(renderer, scene, camera, target, scale)`.
+  Sign Off plays a live match on a TV in a room this way.
+  ```ts
+  const pipeline = await GamePipeline.create(scene, camera, {
+    // BroadcastPost does its own bloom and grading in linear light: run the pipeline without a tone curve.
+    settings: { toneMap: 'none', bloom: 'off', grade: 'off', lens: false, hdrClamp: 64 },
+  });
+  const post = new BroadcastPost();
+  pipeline.addPostEffect('broadcast', post.effect());
+  post.shock = 0.7;
+  post.impact = 0.8;
+  post.update(performance.now()); // push the fields into the uniforms
+  pipeline.render(dt);
+  ```
+- **`PrintedConstruction`** shows a model being 3D-printed: node-material copies with a `print-cut` feature, an
+  additive wireframe twin and spark sprites. **`ShieldDomes`** are additive Fresnel lattice domes that flash
+  automatically when `charge` drops.
+  ```ts
+  const printed = new PrintedConstruction(model.clone(), '#5ff4ff', { glow: 3 });
+  scene.add(printed.root);
+  printed.setProgress(progress01, time);
+
+  const shields = new ShieldDomes({ color: '#72f0ff', heightAt });
+  scene.add(shields.group);
+  shields.sync([{ id: 'base-1', x: 0, z: 0, radius: 14, charge: 0.85, up: true }], time, dt);
+  ```
+
+Two name collisions to be aware of:
+
+- `THREE.RenderPipeline` from `three/webgpu` is three's post-processing class (formerly `PostProcessing`). It is
+  unrelated to the engine's removed `RenderPipeline`.
+- `ComputeSwarmField` (main entry) is a swarm **stepped on the CPU** and drawn as one instanced node-material batch.
+  The GPU-compute swarm is part of `buildComputeGpu` and runs on WebGPU only.
+
+---
+
+## 3. Core runtime
+
+### 3.1 `EngineLoop` and render interpolation
+
+`EngineLoop` runs the simulation at a fixed step and renders at the display rate. Each frame it passes `alpha`, the
+fraction of a step accumulated since the last fixed step. To keep the loop from falling further and further behind,
+it clamps long frames (`maxFrameDt`) and caps substeps (`maxSubSteps`); when it drops steps it keeps the fractional
+remainder, so `alpha` does not jump back.
+
+```ts
+const loop = new EngineLoop({
+  fixedStep: 1 / 60, // simulation step, s
+  maxFrameDt: 0.1, // longer frames are clamped (tab switch)
+  maxSubSteps: 5, // spiral-of-death guard
+  onFixedUpdate(dt) {
+    world.fixedUpdate(dt); // physics, AI, timers
+  },
+  onRender(dt, alpha, emaMs) {
+    car.interpolate(alpha);
+    boat.interpolate(alpha);
+    world.renderUpdate(dt, alpha);
+    sky.update(camera.position, dt);
+    pipeline.render(dt);
+  },
+});
+loop.start();
+```
+
+`loop.step(nowMs)` advances one frame by hand, for deterministic tests and benchmarks.
+
+`VehicleActor`, `BoatActor` and `CharacterActor` keep the pose from the start and the end of their latest fixed step.
+`interpolate(alpha)` places the `group` between the two and updates `renderPosition` and `renderYaw`. Feed cameras
+and render-rate effects from `renderPosition`/`renderYaw`, never from the simulation `position`. Otherwise a frame
+that runs 0 or 2 steps judders. After a teleport, call `resetInterpolation()`:
+
+```ts
+car.position.set(10, 0, 10);
+car.yaw = Math.PI / 2;
+car.resetInterpolation(); // otherwise the jump is smeared across one rendered frame
+```
+
+Your own actors can use `InterpolatedPose`:
+
+- `capturePrevious()` at the start of each fixed step.
+- `commit(pos, quat, yaw)` at its end.
+- `apply(object, alpha)` once per rendered frame.
+- `snap()` after a teleport.
+
+`lerpAngle` interpolates angles along the shortest arc.
+
+### 3.2 `GameWorld` (ECS)
+
+```ts
+interface Health { current: number; max: number }
+const Health = defineComponent<Health>('health');
+const Position = defineComponent<{ x: number; z: number }>('position');
 
 const world = new GameWorld();
 const player = world.createEntity();
-world.addComponent(player, 'pos', { x: 0, z: 0 });
-world.addComponent(player, 'hp', { current: 100, max: 100 });
+world.addComponent(player, Position, { x: 0, z: 0 });
+world.addComponent(player, Health, { current: 60, max: 100 });
 
-const regenSystem: GameSystem = {
-  fixedUpdate(w, dt) {
-    for (const id of w.query(['hp'])) {
-      const hp = w.getComponent<{ current: number; max: number }>(id, 'hp')!;
-      hp.current = Math.min(hp.max, hp.current + 2 * dt);
+const scratch: number[] = []; // reused by queryInto: no per-frame allocation
+const regen: GameSystem = {
+  name: 'regen',
+  fixedUpdate(dt, w) {
+    // Typed payload, no casts; `also` filters to entities that have Position too.
+    w.each(Health, (_id, hp) => { hp.current = Math.min(hp.max, hp.current + 2 * dt); }, [Position]);
+    for (const id of w.queryInto([Health, Position], scratch)) {
+      if (w.getComponent(id, Health)!.current <= 0) w.destroyEntity(id);
     }
   },
 };
-world.addSystem(regenSystem);
-// Call world.fixedUpdate(dt) in onFixedUpdate and world.renderUpdate(dt, alpha) in onRender
+world.addSystem(regen);
 ```
 
-Use `SceneManager<Ctx>` to swap cleanly between Title, Match, Pause, or Arena layouts with automatic `onEnter` / `onExit` / `back()` history:
+Notes on the API:
+
+- **Systems need a unique `name`.** Their hooks are `fixedUpdate(dt, world)` and
+  `renderUpdate(dt, alpha, world)`; the world comes last. `removeSystem(name)` disposes the system.
+- **Queries:** `query()` allocates a new array. `queryInto()` and `each()` do not.
+- **Deleting inside `each()` is safe** for the visited entity: `destroyEntity` and `removeComponent` work.
+- **String keys work but are untyped.** `addComponent(id, 'hp', …)` still compiles; `defineComponent` keys carry
+  the payload type.
+- **`dispose()`** disposes the systems in reverse registration order.
+
+### 3.3 `SceneManager`
+
+`SceneManager<Ctx>` manages the game's scenes (states):
+
+- **One scene is active at a time.** The old scene's `onExit` always runs before the new scene's `onEnter`.
+- **A failing `onEnter` leaves no half-active scene.** The scene's own `onExit` runs, no scene is active, and the
+  error is rethrown.
+- **Re-entrant calls are queued.** `switchTo` or `back` called from inside a hook runs after the current transition
+  finishes.
 
 ```ts
-import { SceneManager } from 'fresnel-engine';
-
-const scenes = new SceneManager({ scene, collision });
-scenes.register({
+const scenes = new SceneManager<Ctx>(ctx);
+const menu: GameScene<Ctx> = {
   id: 'menu',
-  onEnter(ctx) { /* build menu scene */ },
-  onExit(ctx) { /* clean up */ },
-  fixedUpdate(ctx, dt) {},
-});
-scenes.switchTo('menu');
-```
-
-### 2.3 `EventBus` & `SaveStore`
-
-**Typed Pub/Sub (`EventBus`):**
-
-```ts
-import { EventBus } from 'fresnel-engine';
-
-type GameEvents = {
-  hit: { targetId: number; damage: number };
-  checkpoint: { gate: number; time: number };
+  onEnter(c) { c.scene.background = new THREE.Color(0x101820); },
+  onExit(c) { c.scene.background = null; },
 };
-const bus = new EventBus<GameEvents>();
-const unsub = bus.on('hit', ({ targetId, damage }) => console.log(targetId, damage));
-bus.emit('hit', { targetId: 4, damage: 35 });
-unsub();
+const match: GameScene<Ctx> = {
+  id: 'match',
+  // Runs while 'menu' is still active; an abort means a newer transition superseded this one.
+  async load(c, signal) {
+    await c.assets.loadManifest('./assets/models/', ['arena', 'bot']);
+    if (signal.aborted) return;
+  },
+  onEnter(c) { const arena = c.assets.clone('arena'); if (arena) c.scene.add(arena); },
+  onFixedUpdate(dt) { void dt; },
+  onExit() { /* remove what onEnter added */ },
+};
+scenes.register(menu).register(match);
+scenes.switchTo('menu');
+await scenes.transitionTo('match'); // resolves null if superseded; rejects (menu stays) if load() throws
+scenes.back(); // history: back to 'menu'
 ```
 
-**Versioned Persistence (`SaveStore`):** Automatically falls back to an in-memory map in private browsing or Node tests, and safely resets when `version` bumps.
+Drive the active scene from the loop with `scenes.fixedUpdate(dt)` and `scenes.renderUpdate(dt, alpha)`.
+`dispose()` exits the active scene and then calls every scene's optional `dispose(ctx)`.
+
+### 3.4 `EventBus`, `SaveStore`, `SeededRandom`
 
 ```ts
-import { SaveStore } from 'fresnel-engine';
-
-const store = new SaveStore('my-game-save', 1, { bestLap: 999, packages: [] as number[] });
-const data = store.load();
-store.save({ bestLap: 42.3 });
+type GameEvents = { hit: { targetId: number; damage: number }; checkpoint: { gate: number; time: number } };
+const bus = new EventBus<GameEvents>();
+const off = bus.on('hit', ({ targetId, damage }) => console.info(targetId, damage));
+bus.once('checkpoint', ({ gate }) => console.info('first gate', gate));
+bus.emit('hit', { targetId: 4, damage: 35 });
+off();
 ```
 
-### 2.4 `InputManager` & `TouchControls`
+`SaveStore` wraps `localStorage` with an in-memory fallback, for Node or private browsing. Its behaviour:
 
-`InputManager` unifies **Keyboard (`WASD`/Arrows/Space/Shift/E/F/G/V)**, **Mouse drag + Pointer Lock + Wheel**, and the **Gamepad API**:
+- **Copies in and out.** Data is deep-copied both ways, so callers can never mutate the cache or the defaults.
+- **Per-field validation.** Each loaded field is checked against the type of its default; a field of the wrong type
+  falls back to the default.
+- **Migration.** A version change runs `migrate(old, fromVersion)`. Without it, or when it returns `null`, the save
+  resets.
+- **Reported write failures.** Failed writes show up in `persisted` / `lastError`.
+
+```ts
+// v2 renamed `best` to `bestLap`: migrate v1 saves instead of resetting them.
+const store = new SaveStore('my-game', 2, { bestLap: 999, unlocked: [] as number[] }, {
+  migrate: (old, fromVersion) => (fromVersion === 1 ? { bestLap: Number(old.best ?? 999) } : null),
+});
+const data = store.data; // deep copy; mutating it does not touch the store
+data.unlocked.push(3);
+store.save({ unlocked: data.unlocked, bestLap: 41.7 });
+if (!store.persisted) console.warn('save failed', store.lastError); // quota / private mode
+```
+
+`SeededRandom` is a mulberry32 generator: the same seed gives the same sequence on every platform. It is not
+cryptographically secure. Pass it where a system accepts an RNG: `DebrisSystem({ rng })`,
+`TrafficSystem(…, { rng: () => r.next() })`, `SidewalkCrowdSim(…, { rng })`, `MusicDirector(…, { rng })`. Then a
+fixed-step simulation is reproducible.
+
+```ts
+const rng = new SeededRandom(1234);
+const spread = rng.range(-0.02, 0.02);
+const debrisRng = rng.fork(7); // independent child stream, same for the same parent state + seed
+const saved = rng.getState();
+const a = rng.next();
+rng.setState(saved);
+console.assert(rng.next() === a); // replayable
+```
+
+### 3.5 `InputManager` and `TouchControls`
+
+`InputManager` tracks keys by **physical code** (`KeyboardEvent.code`), so WASD keeps working on AZERTY and Dvorak
+layouts, and a key released while Shift is held is still released. `isDown` and `consumeEdge` accept a code
+(`'KeyW'`, `'Space'`, `'ShiftLeft'`) or a legacy name (`'w'`, `' '`, `'shift'`, `'arrowup'`); legacy names map to
+the US-layout codes. It also handles:
+
+- **Mouse buttons**, including chorded presses that arrive as `pointermove`.
+- **Interruptions.** Window blur and tab hide release every key and button (`releaseAll()`). `pointercancel` and
+  lost pointer capture end a mouse drag.
+- **Gamepad.** The sticks use a radial deadzone, and right-stick look is scaled by `dt`.
 
 ```ts
 const input = new InputManager();
-input.attach(pipeline.renderer.domElement);
-
-// Inside fixedUpdate:
-const snap = input.poll();
-// snap.moveX (-1..1), snap.moveY (-1..1), snap.lookX, snap.lookY, snap.zoomDelta
-// snap.jump, snap.boost, snap.handbrake, snap.ads, snap.cameraTogglePressed
-// Also raw helpers: input.isDown('KeyQ'), input.consumeEdge('KeyR')
-// Pointer Lock for FPS: input.requestPointerLock(), input.exitPointerLock()
-```
-
-Add **multi-touch virtual joystick + action buttons** for phones & tablets in 5 lines:
-
-```ts
-import { TouchControls } from 'fresnel-engine';
+input.attach(canvas);
+const snap = input.poll(dt); // dt scales gamepad look
+if (input.consumeEdge('KeyR')) console.info('reload'); // physical key code…
+if (input.isDown('shift')) console.info('sprint'); // …or a legacy name ('shift' = ShiftLeft | ShiftRight)
 
 const touch = new TouchControls(
   [
-    { id: 'fire', label: '🔥', hold: true, accent: true },
-    { id: 'jump', label: '▲', hold: true },
-    { id: 'cam', label: '👁', onPress: () => toggleCamera() },
+    { id: 'fire', label: 'Fire', hold: true, accent: true },
+    { id: 'jump', label: 'Jump', hold: true },
+    { id: 'cam', label: 'Cam', onPress: toggleCamera },
   ],
   { autoShowOnTouch: true, bottomOffsetPx: 20 },
 );
-// Merge into movement:
 const moveX = THREE.MathUtils.clamp(snap.moveX + touch.state.moveX, -1, 1);
-const moveY = THREE.MathUtils.clamp(snap.moveY + touch.state.moveY, -1, 1);
 const firing = !!touch.state.holds.fire;
 ```
 
-### 2.5 `GameCameraRig` (First-Person, Third-Person, Chase & Orbit)
+`poll()` returns the following and then resets the look and zoom deltas, so call it once per frame:
 
-```ts
-const rig = new GameCameraRig(camera, heightAt);
-rig.mode = 'chase'; // 'chase' | 'thirdPerson' | 'firstPerson' | 'orbit'
-rig.addShake(0.35); // trauma-squared camera shake on impacts
+- `moveX`, `moveY`, `lookX`, `lookY`, `zoomDelta`.
+- `jump`, `boost`, `handbrake`, `ads`.
+- The edge flags `interactPressed` (E), `ragdollPressed` (F), `gustPressed` (G) and `cameraTogglePressed` (V).
 
-// Inside onRender:
-rig.update(dt, targetState, snap.lookX, snap.lookY, snap.zoomDelta);
-```
+`requestPointerLock()` and `exitPointerLock()` are for first-person games. A `TouchActionDef` with `aimStick: true`
+turns that button into a twin-stick aim pad (`state.aimX`, `state.aimY`, `state.aimActive`).
 
-### 2.6 Quality Tiers & Mobile/iPad Safety
+### 3.6 `GameCameraRig`
 
-Fresnel Engine defines 5 profiles (`'phone' | 'low' | 'medium' | 'high' | 'ultra'`) via `QUALITY_PROFILES`, `detectDevice()`, `computeSafePixelRatio()`, and `bindViewportResize()`.
+`GameCameraRig` has four modes: `'chase'`, `'thirdPerson'`, `'firstPerson'` and `'orbit'`. It provides:
 
-- `RenderPipeline` automatically picks a safe default tier (`phone` on phones, `medium` on iPads, `high` on desktops), caps iPhone 3× DPR at `1.85` and iPad at `1.5`, and listens to `visualViewport` + `orientationchange` so mobile URL bar collapse never leaves black bands.
-- Switch tiers live at runtime: `pipeline.setQuality('ultra')`.
+- **Spring-damped follow**, with terrain clearance through the optional `heightAt` passed to the constructor.
+- **Speed-dependent FOV**, plus an aim-down-sights FOV.
+- **Trauma shake** through `addShake(amount)`.
 
----
-
-## 3. Rendering Pipeline & Shader Toolkits
-
-### 3.1 `RenderPipeline` (HalfFloat HDR, GTAO, SSR, EnergyBloom, DoF, Motion Blur, FXAA & AgX)
-
-`RenderPipeline` renders the scene **once** into a dedicated HalfFloat HDR `sceneTarget` with a hardware `DepthTexture` (zero depth feedback loops!) and executes:
-1. **`GtaoPass`** — Half-res horizon-based Ground-Truth Ambient Occlusion + screen-space sun contact shadows + separable bilateral edge-preserving blur (`High` / `Ultra`).
-2. **`SsrPass`** — Screen-space wet & glossy horizontal surface reflections (roads, plazas, puddles, water).
-3. **`EnergyBloomPass`** — Call of Duty: Advanced Warfare 13-tap Karis-averaged downsample + 9-tap tent upsample.
-4. **`CinematicGradePass`** — 8-tap Vogel Bokeh Depth of Field + radial speed Motion Blur + FXAA 3.11 edge AA + **AgX Filmic Tone Mapping** + Vignette.
-
-```ts
-const pipeline = new RenderPipeline(scene, camera, {
-  tier: 'high',
-  exposure: 1.06,
-  bloomStrength: 0.36,
-  bloomThreshold: 1.05,
-  gtao: true,
-  ssrStrength: 0.45,
-});
-pipeline.setGtao(true, 1.2, 0.6);
-pipeline.setSsr(weather.wetness * 0.56, 32);
-pipeline.setDof(0.55, /* focusM */ 16, /* rangeM */ 14);
-pipeline.setMotionBlur(0.35);
-pipeline.render(dt, sky.sunDir); // passes sunDir for contact shadows!
-```
-
-### 3.6 GLSL Helpers, WebGPU Adaptive Pipeline & `ComputeSwarmField`
-
-- **Adaptive WebGPU / WebGL 2 Pipeline (`createAdaptivePipeline`):** Probes adapter limits via `probeWebGpuLimits()`, initializes `three/webgpu` `WebGPURenderer` when `preferWebGpu: true` and WebGPU is supported, and seamlessly falls back to full WebGL 2 `RenderPipeline`:
-
-```ts
-import { createAdaptivePipeline, ComputeSwarmField } from 'fresnel-engine';
-
-const gfx = await createAdaptivePipeline(scene, camera, { preferWebGpu: true, tier: 'high' });
-console.log('Active backend:', gfx.backend); // 'webgpu' | 'webgl2'
-
-// 1-draw-call cohesive boids / fireflies / spore swarm:
-const swarm = new ComputeSwarmField(scene, { count: 256, radius: 40, color: 0x7ef7e4 });
-// Inside fixedUpdate: swarm.update(dt, 0, 1, 0);
-```
-
-- **GLSL Snippets (`src/render/webgl/surfaceGlsl.ts` & `agxGlsl.ts`):** `AGX_GLSL`, `HEX_TILING_GLSL`, `SPECULAR_AA_GLSL`, `METAMATERIAL_CAR_GLSL`, `RETROREFLECT_GLSL`, `WET_PUDDLE_GLSL`, `SILHOUETTE_RIM_GLSL`, `bakeProceduralSkyIbl`.
-- **Full Render Lab Feature Parity (`v3.4–v3.7`):**
-  - **Advanced Materials (`render/webgl/advancedMaterials.ts`):** `applyPomMaterial` (POM + self-shadowing), `applyInteriorMapping` (1-quad raycast 3D lit skyscraper rooms), `applyAdvancedBrdf` (Multi-Scatter GGX, Thin-Film Iridescence, Charlie Velvet Sheen, Burley Subsurface Scattering).
-  - **World Scale & LOD (`world/impostor.ts`, `world/terrainLod.ts`):** `OctahedralImpostorAtlas` (`octahedralHemiEncode/Decode`), `QuadtreeTerrain`, `TerrainVirtualTexture` (LRU clipmap atlas).
-  - **Lighting, Shadows & GI (`render/webgl/csm.ts`, `lightingAdvanced.ts`, `gi.ts`):** `CascadedShadowMaps` (texel-snapped PSSM + far-cascade staggering), `VsmPageTable`, `ClusteredLightGrid` (128-light DataTexture), `AreaLightSystem` (representative-point sphere area lights), `IrradianceProbeGrid` (SH L2 + `chebyshevVisibility` leak suppression), `SsgiPass`.
-  - **Advanced Water & Physics Sims (`world/advancedWater.ts`, `physics/simulations.ts`):** `CrestWaveField` (4-cascade Gerstner waves + GPU mesh), `WakeRippleSim`, `StreamSurface` (seamless pond confluence fade), `UnderwaterPass` (Snell's Window + Beer-Lambert absorption + caustics), `FluidSmokeSim` (3D Stam Eulerian fluid), `ClothSimulation` (Verlet cloth), `DeformableMudField`.
-  - **Volumetrics, Post, Path-Tracer & Benchmark (`render/webgl/froxelFog.ts`, `postAdvanced.ts`, `render/webgpu/bvhRaytracer.ts`, `ui/benchmark.ts`, `ui/debugDiagnostics.ts`):** `FroxelFogPass` (`cornetteShanksPhase`), `Fsr1Pass` (EASU+RCAS), `TaaPass` (`halton` jitter + 3×3 clamp), `CameraPostPass` (auto-exposure, local tonemapping, `kelvinToRgb`, Purkinje night vision), `HiZOcclusionCuller`, `SoftwareVrsMask`, `BvhPathTracer` (SAH BVH progressive reference), `BenchmarkRunner`, and `DebugDiagnostics`.
-- **Volumetric Clouds & Cloud Shadows (`VolumetricCloudLayer`):** Automatically mounted by `SkyAtmosphere` (3D 8-step Beer-Lambert + Henyey-Greenstein silver-lining cumulus, cirrus wisps, sun god rays). Project matching drifting cloud shadows onto any ground material via `sky.clouds?.injectCloudShadows(terrainMaterial)`.
-- **Instanced Decals (`DecalSystem`), 3D Rigid-Body Debris (`DebrisSystem`), Flow-Field Pathfinding (`FlowFieldGrid`), Skeletal FSM (`AnimationStateMachine`), & Universal `F3` Profiler (`EngineProfiler`):**
-
-```ts
-import { DecalSystem, DebrisSystem, FlowFieldGrid, AnimationStateMachine, EngineProfiler } from 'fresnel-engine';
-
-const decals = new DecalSystem(scene, 320);
-decals.spawn({ kind: 'scorch', x, y, z, width: 3.0, life: 24 });
-
-const debris = new DebrisSystem(scene, { maxChunks: 256, heightAt });
-debris.spawnExplosion({ x, y: y + 0.5, z, count: 16, color: 0x626c76 });
-
-const flow = new FlowFieldGrid({ minX: -80, minZ: -80, maxX: 80, maxZ: 80, cellSize: 3 });
-flow.bakeFromCollision(collision, 0.9);
-flow.computeField(goalX, goalZ);
-const dir = flow.sample(bot.x, bot.z);
-
-const fsm = new AnimationStateMachine(characterRoot, gltf.animations);
-fsm.addEvent('walk', 0.25, 'footstep', () => audio.playImpact(0.2));
-fsm.fadeTo('walk', { loop: true, fadeSec: 0.12 });
-
-// Drop-in F3 / ` Live Profiler, Shader Inspector & Photo Mode (1 line!):
-const profiler = new EngineProfiler({ pipeline, sky });
-// Inside onRender: profiler.recordFrame(emaMs);
-```
-
-### 3.2 `DynamicFlashLights` (Zero-Recompile Point Flashes)
-
-Ported from **Sign Off** (`src/webgpu/stylized/flashLights.ts`). Adding/removing Three.js `PointLight` objects dynamically forces expensive shader recompilations and hitching. `DynamicFlashLights` adds a fixed 4-slot view-space point-light set (`uniforms.pos[4]`, `uniforms.col[4]`) to any lit material with **zero recompiles** and **zero per-frame allocations**. On TSL node materials (`MeshLambertNodeMaterial`, `MeshStandardNodeMaterial`, …) `injectMaterial` adds the `flash-lights` shaderfx feature (`emissive += diffuseColor × Σ flash`); classic `WebGLRenderer` materials still get the GLSL `onBeforeCompile` injection. `flashes.lightNode(normal, viewPos)` returns the TSL sum for custom shaders:
-
-```ts
-import { DynamicFlashLights } from 'fresnel-engine';
-
-const flashes = new DynamicFlashLights();
-flashes.gain = 3.2;
-
-// Inject once when creating terrain/building/character materials:
-flashes.injectMaterial(terrainMaterial);
-
-// Trigger decaying explosions, muzzle flashes, or lightning anywhere:
-flashes.flash(x, y, z, '#62f4ff', /* power */ 2.0, /* reach */ 10, /* sec */ 0.25, 'electric');
-
-// Or push continuous single-frame glows (projectiles, torches):
-flashes.addFrameLight(px, py, pz, '#ff8833', 1.4, 5.5, 'fire', seed);
-
-// Call once per frame after moving camera:
-flashes.update(camera, dt, simTime);
-```
-
-### 3.3 `PrintedConstruction` & `ShieldDomes` (Sci-Fi VFX Shaders)
-
-Ported from **Exo Genesis** — WebGPU / TSL (`src/webgpu/stylized/printedConstruction.ts`, `src/vfx/shieldDome.ts`).
-The printed solids are node-material copies of the model's materials (classic GLTF materials become their node twins
-via `toNodeMaterial`; node materials keep their shaderfx features, e.g. flash lights) with a `print-cut` feature;
-the wireframe twin is an additive `MeshBasicNodeMaterial` and the sparks a `PointSpriteCloud`. Domes are unlit
-additive `MeshBasicNodeMaterial`s with the Fresnel lattice in `colorNode`. All animation is uniforms (no recompiles):
-
-```ts
-import { PrintedConstruction, ShieldDomes } from 'fresnel-engine';
-
-// 1. 3D-Printed Building Shader (solid below cut line + glowing cyan rim & interior + scanline wireframe above + sparks)
-//    `glow` scales the cut band / interior emissive (raise it under a bright physical sun, e.g. 3 with GameSky).
-const printed = new PrintedConstruction(clonedModel, '#5ff4ff', { glow: 3 });
-printed.root.position.set(x, y, z);
-scene.add(printed.root);
-// Each frame:
-printed.setProgress(progress01, simTime);
-// When complete: scene.remove(printed.root); printed.dispose();
-
-// 2. Fresnel Energy-Lattice Protective Shield Domes (auto-flashes whenever `charge` drops!)
-const shields = new ShieldDomes({ color: '#72f0ff', heightAt });
-scene.add(shields.group);
-// Each frame:
-shields.sync([{ id: 'base-1', x: 0, z: 0, radius: 14, charge: 0.85, up: true }], simTime, dt);
-```
-
-### 3.4 Stylized Shaders (3-Band Cel, Outlines & Zero-RT Reflections)
-
-Ported from **Sign Off** — WebGPU / TSL (`src/webgpu/stylized/stylizedShaders.ts`; fighter materials are `MeshLambertNodeMaterial`s). The banded lighting is a `PhongLightingModel` subclass and rim / wear / flashes the `banded-rim` shaderfx feature; outlines skin a welded-normal geometry view with three's TSL skinning; reflections mirror the skinned world position in `vertexNode`:
-
-```ts
-import {
-  createStylizedRimController,
-  applyBandedRimShader,
-  setStylizedOutlineSize,
-  addStylizedOutline,
-  createReflectionPlane,
-  addPlanarReflection,
-} from 'fresnel-engine';
-
-const rim = createStylizedRimController(0xbfd8ff, 0.58, /* band */ 0.72);
-const wear = { value: 0.0 }; // 0 = pristine, 1 = heavy VHS static/bruise signal damage
-
-// Patch a fighter MeshLambertNodeMaterial (supports DynamicFlashLights too!)
-applyBandedRimShader(fighterMat, rim, { wear, flashes });
-
-// Welded constant-pixel screen-space backface outline (supports SkinnedMesh!)
-setStylizedOutlineSize(window.innerHeight);
-addStylizedOutline(fighterModel, 0x07060c);
-
-// Zero-render-target planar floor or mirror reflection (shares live Skeleton!)
-const floorPlane = createReflectionPlane([0, 1, 0], /* y */ 0.0, /* fadeDist */ 1.8);
-floorPlane.strength.value = 0.55;
-addPlanarReflection(fighterModel, floorPlane);
-```
-
-### 3.5 `BroadcastPost` (VHS / CRT / Shockwave / Impact Frames)
-
-Ported from **Sign Off** — WebGPU / TSL (`src/webgpu/stylized/broadcastPost.ts`). A 4-level Dual-Kawase HDR bloom + NTSC YIQ chroma smear + tracking tears + RGB gun split + radial hit shockwave + ender zoom blur + negative impact frame + optional CRT curvature/bezel, as one TSL node (`BroadcastNode`). Use it as a `GamePipeline` post effect **or render it into a `RenderTarget`** (e.g., to play a live match on a 3D CRT television inside a room!):
-
-```ts
-import { GamePipeline, BroadcastPost } from 'fresnel-engine/webgpu';
-
-const pipeline = await GamePipeline.create(scene, camera, { settings: { toneMap: 'none', bloom: 'off', grade: 'off', lens: false } });
-const post = new BroadcastPost();
-pipeline.addPostEffect('broadcast', post.effect());
-post.vhs = 0.85;
-
-// Trigger heavy hit effects:
-post.shockX = screenU; post.shockY = screenV; post.shockR = 0.02; post.shock = 0.7;
-post.split = 0.6; post.tear = 0.5; post.impact = 0.8;
-
-// Each frame: push the fields into the uniforms, then render.
-post.update(performance.now());
-pipeline.render(dt);
-
-// Or into a 3D TV screen render target (its own scene pass + node):
-post.renderToTarget(pipeline.renderer, fightScene, fightCam, tvTarget);
-```
-
-### 3.6 GLSL Helpers & WebGPU Utilities
-
-- **GLSL Snippets (`src/render/webgl/surfaceGlsl.ts` & `agxGlsl.ts`):** `AGX_GLSL`, `HEX_TILING_GLSL` (`feSampleHex`), `SPECULAR_AA_GLSL` (`feSpecularAA`), `METAMATERIAL_CAR_GLSL` (`feMetamaterialCarCoat`), `RETROREFLECT_GLSL` (`feRetroreflect`), `WET_PUDDLE_GLSL` (`feRainRippleSlope`), `SILHOUETTE_RIM_GLSL` (`feSilhouetteRim`), and `bakeProceduralSkyIbl`.
-- **WebGPU Helpers (`src/render/webgpu/bootstrap.ts`):** `probeWebGpuLimits`, `holdShadows`, `disposeGpuDeferred`, and `guardLensflareForRenderTarget` for safe WebGPU/TSL initialization across iOS/iPadOS/desktop adapters.
+Call `rig.update(dt, target, lookX, lookY, zoomDelta)` each rendered frame. `target` is a `CameraTargetState` built
+from the **interpolated** pose (§3.1): `position`, `yaw`, `speed`, plus the optional `eyeHeight`, `cockpitForward`
+and `ads`.
 
 ---
 
-## 4. Worlds, Environments & Procedural Cities
+## 4. World and environment
 
-### 4.1 `SkyAtmosphere`, `TerrainSystem`, `WaterSurface`, `WindField` & `FoliageSystem`
+### 4.1 Terrain, water, wind, foliage, weather
+
+These systems take the inputs `GameSky` produces (`sunDir`, `sunColor`, `night`, `skyZenith`, `skyHorizon`). Wire
+them once, then update them every frame:
 
 ```ts
+const heightAt = (x: number, z: number) => Math.sin(x * 0.03) * Math.cos(z * 0.03) * 3 - 1;
 const wind = new WindField();
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: 2048 });
-const terrain = new TerrainSystem(scene, { size: 400, segments: 192, waterLevel: 0, heightAt });
-const water = new WaterSurface(scene, { size: 120, segments: 96, waterLevel: 0, center: [36, 28] });
-const foliage = new FoliageSystem(scene, { heightAt, waterLevel: 0, treeCount: 380, grassCount: 4500 });
+const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: 0, heightAt });
+const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: 0, center: [36, 28], heightAt });
+const foliage = new FoliageSystem(scene, wind, { heightAt, waterLevel: 0, treeCount: 280, grassCount: 4000, exclude: (x, z) => Math.hypot(x - 36, z - 28) < 34 });
+const weather = new WeatherSystem(scene, 520, 380);
+const particles = new ParticleSystem(scene, 420, 420);
+const decals = new DecalSystem(scene, 320);
+sky.clouds?.injectCloudShadows(terrain.material);
+pipeline.hideFromPrePass(decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
+water.hideInReflection(foliage.grassMesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
+weather.setMode('rain');
 
-// Trigger expanding radial wind gust:
-wind.triggerGust(playerX, playerZ, 28, 12);
-
-// Per render frame:
-sky.hour = currentHour;
-sky.update(camera.position);
-water.update(time, 1.0, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
-foliage.update(time, wind);
+// Each frame (dt, time):
+wind.update(dt);
+weather.update(dt, camera.position, wind.direction.x * wind.strength, wind.direction.y * wind.strength);
+terrain.setWetness(weather.wetness);
+terrain.setSnowCover(weather.snowCover);
+sky.rain = weather.rainIntensity;
+sky.wind = wind.strength;
+foliage.setLighting(sky.sunDir, sky.sunColor, sky.night);
+water.update(time, wind.strength, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog, weather.rainIntensity);
+particles.update(dt, wind.direction.x * wind.strength, wind.direction.y * wind.strength);
+decals.update(dt);
 ```
 
-- `WaterSurface.waveHeightAt(x, z, time)` computes the **exact CPU Gerstner height** matching the GPU vertex shader — used directly by `BoatActor` for 4-point buoyancy!
+**`TerrainSystem`** is one mesh with a `'terrain-surface'` feature: biome vertex colours, hex-tiled grain (3 taps),
+wet shore, rain puddles, snow cover and Kaplanyan specular AA. `normalAt(x, z)` gives the surface normal for placing
+decals.
 
-### 4.2 Procedural & Data-Driven Cities
+**`WaterSurface`** is a planar Gerstner lake:
 
-- **Procedural Grid City (`CityBuilder`):** Generates a 5-district wet-asphalt city with buildings, crosswalks, neon trims, street lamps, synced traffic signals, and automatic `CollisionWorld` registration.
-- **1:1 JSON City Map (`MapCityBuilder` + `AreaMap` + `PropInstancer`):** Loads arbitrary city JSON files (`nodes`, `roads`, `areas`, `surfaces`, `lots`, `props`) with procedural PBR textures (`createAsphaltPbrMaps`, `createSidewalkPbrMaps`, `createGrassPbrMaps`, `createFacadePbrMaps`, `createContactShadowTexture`, `createLightPoolTexture`) and GPU-instanced prop batching (~10 draw calls for 7,000+ props!).
+- **Shared wave table.** CPU and GPU evaluate one table, `GERSTNER_WAVES`, through `evalGerstner` with
+  `NUMBER_WAVE_MATH` and `NODE_WAVE_MATH` respectively. `waveHeightAt(x, z, t, wind)` therefore matches the drawn
+  surface, and `BoatActor` uses it for buoyancy.
+- **Mirror reflection.** By default the scene is rendered a second time into a half-resolution target
+  (`reflectionScale` 0.5). Use `hideInReflection(...)` for things that should not appear in it, and
+  `reflections: false` to reflect the sky colours only.
+- **Shoreline.** Passing `heightAt` bakes a depth map, which gives shallow-water tint and shore foam.
+
+**`WindField`** holds a direction, a strength and radial gusts (`triggerGust(x, z, amplitude)`). Its `uniforms` feed
+the foliage features. `sampleAt(x, z)` returns the wind vector for CPU code.
+
+**`FoliageSystem(scene, wind, opts)`** draws instanced conifers (trunks and crowns) and grass. Wind sway is computed
+on the GPU from per-instance roots. It exposes `treeColliders` (`[x, z, r][]`) for `CollisionWorld`.
+
+**`WeatherSystem`** has the modes `'clear' | 'rain' | 'storm' | 'snow'` and ramps between them;
+`setMode(m, instant)` skips the ramp. It draws instanced rain streaks and snow sprites, and exposes `rainIntensity`,
+`snowIntensity`, `wetness`, `snowCover` and `lightningFlash` for the other systems.
+
+For an open sea, use `CrestOcean` (§2.9). For the Render Lab lake with wake simulation and an underwater view, use
+`buildCrestWater(world, …)`.
+
+### 4.2 Cities
+
+**`CityBuilder(scene, graph, { cols, rows, spacing, collisionWorld })`** builds a procedural grid city with 5
+districts, signals, lamps and neon. **`MapCityBuilder(scene, mapJson, collision, { districtStyles, lotWallPalette })`**
+builds a city 1:1 from a JSON map (`CityMapFile`: road nodes/edges, areas, surfaces, lots, props). It creates its own
+`RoadGraph` and `AreaMap`, and a `PropInstancer` that batches props by type. Both use node materials with wet asphalt
+and ground AO, and both are updated with `update(simTime, wetness, night)`.
+
+The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrMaps`, … ,
+`createAlienRegolithPbr`) build textures on a canvas at load time; they need no asset files.
+
+`examples/curbside-city/` is the reference. It covers four maps (`?map=`), district styles in `mapStyle.ts`, and
+traffic and crowd profiles.
+
+### 4.3 Wildlife
+
+`DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
+fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
+`WildlifeSpeciesDef[]`. Curbside's species table is in `examples/curbside-city/wildlifeProfile.ts`.
+
+### 4.4 Particles, decals, sprites
+
+```ts
+particles.burst({ x, y, z, count: 16, colorStart: 0xffd26a, colorEnd: 0xff5a1a, additive: true });
+const n = terrain.normalAt(x, z);
+decals.spawn({ kind: 'scorch', x, y: y + 0.02, z, nx: n.x, ny: n.y, nz: n.z, width: 3, life: 24 });
+
+// THREE.Points draw 1 px wide on WebGPU: use world-sized sprites instead.
+const embers = new PointSpriteCloud(64, { color: 0xffb347, size: 0.09, additive: true, glow: true });
+embers.positions.set([x, y + 1, z], 0);
+embers.count = 1;
+embers.commit();
+scene.add(embers.mesh);
+```
+
+`ParticleSystem` uses two instanced batches, soft and glow. Particles are simulated on the CPU and billboarded in the
+vertex shader. Presets: `emitTireSmoke`, `emitNitroFlame`, `emitWaterSpray`. `DecalSystem` is one instanced batch
+whose decals fade out over their `life`. All three are transparent: pass their meshes to `hideFromPrePass`.
 
 ---
 
-## 5. Physics, Vehicles, Boats, Characters & Combat
+## 5. Physics, actors and combat
 
 ### 5.1 `CollisionWorld`
 
-Fast 2D spatial-hash collider store for wall-sliding movement and 2D line-of-sight / lidar raycasts:
+`CollisionWorld` is a 2D spatial hash of boxes, circles and oriented boxes. Each collider has a height
+(`height`, `baseY`). It provides:
+
+- **Movement:** wall-sliding circle resolution, and a swept variant against tunnelling.
+- **Raycasts:** a 2D ray against footprints, and a 3D ray that respects collider heights.
 
 ```ts
-import { CollisionWorld } from 'fresnel-engine';
+const collision = new CollisionWorld(16); // cell size, m
+collision.addBoxCenter('wall-1', 10, 0, 6, 2, 'wall', 1.2, 0); // id, cx, cz, width, depth, tag, height, baseY
+collision.addCircle('pillar-1', -8, 4, 1.2, 'pillar', 5, 0);
+collision.addOrientedBox('car-1', 3, 3, 2, 4.4, 0.6, 'vehicle', 1.5, 0);
 
-const collision = new CollisionWorld(16);
-collision.addBoxCenter('wall-1', 10, 0, 6, 2, 'wall', 4);
-collision.addCircle('pillar-1', -8, 4, 1.2, 'pillar', 5);
-
-// Wall-sliding circle resolution:
-const res = collision.resolveCircle(player.x, player.z, 0.55);
-player.x = res.x;
-player.z = res.z;
-
-// Lidar / LOS raycast:
-const hit = collision.raycast(x, z, dirX, dirZ, 45);
-if (hit) console.log(hit.distance, hit.nx, hit.nz, hit.collider.tag);
+const res = collision.resolveCircle(px, pz, 0.55); // wall sliding
+const swept = collision.resolveSweptCircle(px, pz, res.x + 3, res.z, 0.55); // no tunnelling
+const hit = collision.raycast(swept.x, swept.z, dirX, dirZ, 45);
+if (hit) console.info(hit.dist, hit.normalX, hit.normalZ, hit.hitTag);
+const hit3 = collision.raycast3D(px, 1.6, pz, dirX, -0.1, dirZ, 60, ['wall', 'vehicle']); // respects heights
 ```
 
-### 5.2 `VehicleActor`, `BoatActor` & `CharacterActor`
+Every query takes an optional `tags` filter and an optional `out` object, so it need not allocate.
 
-- **`VehicleActor`:** 4-wheel suspension, metamaterial/retroreflective body shader, airborne jump physics, nitro flames, and `CollisionWorld` wall-sliding.
-- **`BoatActor`:** 4-point Gerstner wave buoyancy (`water.waveHeightAt`), rudder steering, throttle boost, and shore grounding guard.
-- **`CharacterActor`:** 17-joint explorer in **4 draw calls** with analytic 2-bone leg IK and toggleable 17-particle Velocity-Verlet ragdoll (`character.toggleRagdoll()`).
+**Vertical extent.** A collider registered with `baseY` spans `[baseY, baseY + height]`, so `raycast3D` and
+`resolveHitscan` pass over a 1.2 m wall like the one above. A collider registered without `baseY` keeps the legacy
+window `[-2, max(12, height)]` (`LEGACY_COLLIDER_MIN_Y` / `LEGACY_COLLIDER_MAX_Y`) and blocks every shot below 12 m.
+Pass `baseY` for low cover.
 
-### 5.3 Tactical Weapons & Ballistics
+A ray that starts inside a collider hits at `dist = 0`.
 
-`src/combat/weapons.ts` exports the data shapes for a game's arsenal (`WeaponSpec`, `RoleSpec`), cover-aware `resolveHitscan`, and `stepProjectile` (with bounce & splash damage). The weapon/role tables themselves live with the game — e.g. Tethered's 8-weapon `ARSENAL` and 4 `ROLES` in [`examples/tether-arena/arsenal.ts`](../examples/tether-arena/arsenal.ts).
+### 5.2 Actors
+
+```ts
+const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0), /* waterLevel */ 0);
+const boat = new BoatActor(scene, (x, z, t, w) => water.waveHeightAt(x, z, t, w), heightAt, new THREE.Vector3(30, 0, 30), 0);
+const hiker = new CharacterActor(scene, heightAt, new THREE.Vector3(4, 0, 4));
+
+// Fixed step:
+const crashed = car.update(dt, { throttle: 1, steer: 0, handbrake: false, boost: false }, sky.sunDir, sky.sunColor, sky.night, [], collision);
+boat.update(dt, time, wind.strength, sky.night, { throttle: 0.6, steer: 0.1, boost: false });
+hiker.update(dt, time, { moveX: 0, moveY: 1, cameraYaw, sprint: false, jump: false }, collision);
+if (crashed) hiker.triggerRagdoll(new THREE.Vector3(0, 0.7, 1), 9);
+car.setPaintMode('retro-rally white');
+```
+
+**`VehicleActor`** is arcade handling, not a rigid-body model:
+
+- **Driving:** speed, acceleration and turn rate are tunable fields; the boost raises the top speed.
+- **Terrain:** terrain-following suspension, ramp jumps, and wall sliding against `CollisionWorld`.
+- **Paint:** a clearcoat/iridescent `MeshPhysicalNodeMaterial`. `setPaintMode()` selects the metamaterial or
+  retroreflective finish; `setPaintColor(hex)` sets a custom colour.
+- **Return value:** `update()` returns true on impact.
+
+**`BoatActor`** floats on 4-point buoyancy over a wave function you supply.
+
+**`CharacterActor`** is a 17-joint procedural explorer:
+
+- **IK:** analytic 2-bone leg IK.
+- **Ragdoll:** a Verlet ragdoll started with `triggerRagdoll(dir, strength)`; `standUp()` ends it.
+- **GLB rig:** `attachSkinnedModel(root, clips)` drives a skinned model, with `setAimClip` and `playActionClip`.
+
+**`DebrisSystem`** spawns instanced rigid chunks that bounce off the terrain and off `CollisionWorld` walls. Their
+motion does not depend on the frame rate.
+
+```ts
+const rng = new SeededRandom(99);
+const debris = new DebrisSystem(scene, { maxChunks: 256, heightAt, rng });
+debris.spawnExplosion({ x: 0, y: 1, z: 0, count: 16, color: 0x626c76 });
+debris.update(dt, collision); // chunks bounce off CollisionWorld walls
+```
+
+`FluidSmokeSim` (a 3D Stam solver), `ClothSimulation` (Verlet) and `DeformableMudField` (a stamped height texture)
+are **CPU** simulations. Their cost grows with grid or mesh size; keep grids small. The WebGPU compute fluid is
+`buildFluid3D` in the TSL library, which falls back to the CPU on WebGL 2 and iOS.
+
+### 5.3 Combat
+
+`src/combat/weapons.ts` provides the data shapes `WeaponSpec` and `RoleSpec`, and the two resolvers. Weapon tables
+belong to your game: Tethered's 8 weapons and 4 roles are in
+[`examples/tether-arena/arsenal.ts`](../examples/tether-arena/arsenal.ts).
+
+```ts
+const shot = resolveHitscan(shooter.x, shooter.y + 1.5, shooter.z, 0, 0, 1, 80, shooter.id, shooter.team, targets, collision);
+if (shot.hitKind === 'target') console.info('hit', shot.targetId, shot.dist);
+
+const p: BallisticProjectile = {
+  ownerId: shooter.id, team: shooter.team, weapon: rocket,
+  x: shooter.x, y: shooter.y + 1.5, z: shooter.z, vx: 0, vy: 2, vz: rocket.speed,
+  life: 4, bouncesLeft: rocket.bounces, exploded: false,
+};
+// Swept against targets and walls; splash damage needs line of sight. Returns hits when it explodes.
+const splash = stepProjectile(p, dt, heightAt, targets, collision);
+for (const h of splash ?? []) console.info(h.targetId, h.damage);
+```
+
+Hitscan respects collider heights for colliders that have a `baseY` (§5.1). Rockets are swept, so they cannot
+tunnel through walls.
 
 ---
 
-## 6. AI, Road Networks, Traffic & Autopilot
+## 6. AI
 
-### 6.1 `RoadGraph` & A* GPS Routing
+### 6.1 Roads, traffic and crowds
 
 ```ts
-import { RoadGraph } from 'fresnel-engine';
-
-// Either procedural grid OR arbitrary city network:
 const graph = RoadGraph.createGrid({ cols: 6, rows: 6, spacing: 48 });
-// const graph = RoadGraph.fromNetwork(cityJson.nodes, cityJson.roads);
+const path = graph.findPath(0, graph.nodes.length - 1); // A* node ids
+const route = graph.findRoutePoints(player.x, player.z, 120, 80); // polyline for a GPS line
 
-const path = graph.findPath(startNodeId, goalNodeId); // A* shortest path!
+const rng = new SeededRandom(42);
+const traffic = new TrafficSystem(scene, graph, 24, heightAt, { parkedCount: 6, rng: () => rng.next() });
+const crowd = new SidewalkCrowdSim(graph, 60, { seed: 7 });
+traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId); // cars yield to crossings
+
+traffic.update(dt, simTime, player, /* night */ 0, collision);
+const events = crowd.update(dt, simTime, 17.5, 0, { x: player.x, z: player.z, inCar: false, alive: true }, [], null, collision);
+for (const ev of traffic.consumeEvents()) console.info(ev);
 ```
 
-### 6.2 `TrafficSystem` & `CrowdSystem`
+**`RoadGraph`** builds a road network with `createGrid(opts)`, or `fromNetwork(nodes, edges)` for map data. It has
+signalled junctions (`getSignalState`) and A* pathfinding on a binary heap. Empty graphs and dead ends are handled.
 
-- **`TrafficSystem`** drives AI traffic cars along `RoadGraph` lanes with **C¹ Quadratic Bezier intersection cornering**, automatic corner speed moderation, **Ackermann steering**, red-light compliance, and headway braking — zero jerky snapping!
-- **`CrowdSystem`** drives sidewalk pedestrians with smooth corner steering and threat scatter.
+**`TrafficSystem`** drives cars along lanes:
 
-### 6.3 `AutopilotDriver` & Steering Primitives
+- **Driving:** corner slow-down, traffic signals, following-gap braking, junction arbitration (right-of-way),
+  overtaking that checks oncoming traffic, and pulling over for sirens within 40 m.
+- **Data:** all of it comes from a **`TrafficProfile`**: archetypes, spawn mix, parkable set, paints and driver-trait
+  tunings. `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype profile; Curbside's is in
+  `examples/curbside-city/trafficProfile.ts`.
+- **GLB cars:** `attachVehicleArchetypes(geometries, decals)` swaps the procedural boxes for GLB archetypes, one
+  draw per archetype.
 
-- **`AutopilotDriver`:** 11-ray context steering with commitment hysteresis + 3-point reverse-turn stuck recovery FSM. Feed it current pose, waypoint, and `collision` to get smooth `{ throttle, steer, handbrake, boost }` `VehicleInput` every tick!
-- **Steering Primitives (`src/ai/steering.ts`):** `steerSeek`, `steerArrive`, `steerFlee`, `steerPursuit`, `steerSeparation`.
+**`SidewalkCrowdSim`** runs pedestrians on a sidewalk network that `buildSidewalkNetwork(graph)` derives from the
+roads:
+
+- **Behaviour:** crosswalks, a day/night/rain mood (`CityMood`), separation through a spatial hash, dodging cars,
+  stagger/knockdown/KO states, and calm/fighter/armed responses.
+- **Data:** a **`CrowdProfile`** supplies district densities, temper odds and loot (`DEFAULT_CROWD_PROFILE`, or
+  Curbside's `examples/curbside-city/crowdProfile.ts`).
+- **Rendering:** the sim draws nothing. Render pedestrians with `CharacterBodies` (§7.2).
+
+`CrowdSystem` is the simpler crowd that draws its own stick figures and is driven by the road graph.
+
+### 6.2 Autopilot, flow fields, steering
+
+`AutopilotDriver` steers a vehicle toward a target using 11 context-steering rays, holds its chosen direction to
+avoid dithering, and reverses out when stuck. It returns a `VehicleInput`:
+
+```ts
+const autopilot = new AutopilotDriver({ rayRange: 17, cruiseThrottle: 0.86, allowBoost: true });
+const input = autopilot.update({ dt, x: car.position.x, z: car.position.z, yaw: car.yaw, speed: car.speed, targetX: goalX, targetZ: goalZ, collision });
+car.update(dt, input, sunDir, sunColor, 0, [], collision);
+```
+
+`FlowFieldGrid` is a breadth-first field over a grid: compute it once per goal, then every agent samples it
+bilinearly. `SpatialHash2D` and `steerSeparation` keep agents apart without O(n²) neighbour checks:
+
+```ts
+const flow = new FlowFieldGrid({ minX: -80, minZ: -80, maxX: 80, maxZ: 80, cellSize: 2 });
+flow.bakeFromCollision(collision, 0.65);
+flow.computeField(goalX, goalZ); // once per goal change, not per agent
+const near: { x: number; z: number }[] = [];
+const hash = new SpatialHash2D(3);
+hash.rebuild(bots);
+for (const b of bots) {
+  const dir = flow.sample(b.x, b.z);
+  const push = steerSeparation(b.x, b.z, hash.queryInto(b.x, b.z, 3, near, b), 3, 6);
+  b.x += (dir.x * 4 + push.x) * (1 / 60);
+  b.z += (dir.z * 4 + push.z) * (1 / 60);
+}
+```
+
+The other steering primitives are `steerSeek`, `steerArrive`, `steerFlee` and `steerPursuit`.
 
 ---
 
-## 7. GLB Assets & First-Person Viewmodels
+## 7. Assets and animation
 
-### 7.1 `AssetLibrary` & `VehicleGlbLibrary`
+### 7.1 `AssetLibrary`, animation, viewmodels
 
 ```ts
-import { AssetLibrary } from 'fresnel-engine';
-
 const assets = new AssetLibrary();
-await assets.loadManifest('./assets/models/', ['hero', 'crate', 'turret']);
+const loaded = await assets.loadManifest('./assets/models/', ['hero', 'crate', 'rifle']); // missing files are skipped
+if (!loaded.includes('hero')) return;
 
-// Static mesh clone:
-const turret = assets.clone('turret', { cloneMaterials: true, castShadow: true });
+const crate = assets.clone('crate', { cloneMaterials: true, castShadow: true });
+const hero = assets.cloneSkinned('hero'); // SkeletonUtils clone: its own skeleton
+if (!crate || !hero) return;
+scene.add(crate, hero);
+AssetLibrary.applySilhouetteRim(AssetLibrary.findMaterials(hero, 'body'), 0x62c8ff, 'team-blue', 0.45);
 
-// Rigged/skinned clone (uses SkeletonUtils so each instance animates independently!):
-const npc = assets.cloneSkinned('hero');
-const clips = assets.getAnimations('hero');
+const anim = new AnimationStateMachine(hero, assets.getAnimations('hero'));
+anim.addEvent('walk', 0.25, 'footstep', () => console.info('step'));
+anim.fadeTo('walk', { loop: true, fadeSec: 0.12 });
+anim.update(dt);
 
-// Optional Fresnel team silhouette rim:
-AssetLibrary.applySilhouetteRim(mats, 0x62c8ff, 'team-blue', 0.45);
+const rifle = assets.clone('rifle');
+const vm = new FirstPersonViewModelRig(camera, 0.38);
+if (rifle) vm.setSlots([{ group: rifle, hipOffset: [0.22, -0.22, -0.45], adsOffset: [0, -0.16, -0.35] }]);
+vm.setActiveSlot(0);
+vm.triggerRecoil(0.9, 0x66e8ff);
+vm.update({ dt, moveSpeed: 0, onGround: true, ads: false, lookDeltaX: 0, lookDeltaY: 0, visible: true });
 ```
 
-- **`VehicleGlbLibrary`** (`src/assets/vehicleGlb.ts`) slices multi-vehicle GLB atlases into reusable vehicle instances with per-car paint color, brake lights, headlights, and spinning wheel handles.
+Notes:
 
-### 7.2 `FirstPersonViewModelRig`
+- **Loading.** `loadManifest` loads `<name>.glb` files in parallel. It never rejects: files that fail are logged
+  and missing from the returned list, so the game can fall back to procedural models.
+- **Rigged models.** Use `cloneSkinned` for anything with a skeleton; a plain clone shares the skeleton between
+  instances.
+- **Materials.** `GLTFLoader` returns classic materials (§2.5). Convert them with `toNodeMaterial` before adding
+  features.
+- **Disposal.** `dispose()` frees the source models, and clones share their geometry. Dispose the library only after
+  its clones are gone.
+- **Viewmodel.** `FirstPersonViewModelRig` keeps the weapon as ordinary geometry parented to the camera, scaled to
+  fit inside the player's collision radius. It therefore receives the scene's shadows and IBL and writes consistent
+  depth for the post chain; no separate viewmodel pass is needed.
+- **Animation events.** `AnimationStateMachine` fires an event once each time playback crosses its time, once per loop for looping clips. An event at `at = 0` fires once on entry, and a clamped one-shot clip never fires again.
 
-Attaches weapon models directly to `camera` at `0.38×` world scale (preventing near-plane wall clipping) with smooth Hip ↔ ADS interpolation, walk bob, mouse sway, recoil kick, melee slash, and world-space muzzle queries (`getMuzzleWorldPos`):
+### 7.2 Vehicle GLBs and character batches
 
-```ts
-import { FirstPersonViewModelRig } from 'fresnel-engine';
+`VehicleGlbLibrary.load(url, decalsUrl?)` loads a pack of several vehicles. If the file is missing it resolves to an
+empty library (`isEmpty`, `loadError`) instead of rejecting, so the game keeps its procedural cars. The library
+provides:
 
-const vmRig = new FirstPersonViewModelRig(camera, 0.38);
-vmRig.setSlots([{ group: rifleGroup, muzzle: muzzleNode, hipOffset: [0.22, -0.22, -0.45], adsOffset: [0, -0.16, -0.35] }]);
-vmRig.setActiveSlot(0);
-// On fire: vmRig.triggerRecoil(0.9, 0x66e8ff);
-// Each frame: vmRig.update({ dt, moveSpeed, grounded, ads, lookX, lookY });
-```
+- `instancedGeometries`: one geometry per archetype, with part tags interleaved in a single vertex buffer.
+  `TrafficSystem.attachVehicleArchetypes` takes these.
+- `createInstance(archetype, paintHex)`: a hero car instance with steerable wheels.
+
+`CharacterBodies(scene, assetBaseUrl, opts)` draws GPU-skinned crowds, **one draw per body kind**:
+
+- **Data texture.** The vertex shader reads bone matrices, palette, look bits and the instance transform from a data
+  texture, indexed by `instanceIndex`.
+- **Shared batches.** Held weapons and contact shadows are one batch each.
+- **Game data.** Body ids, outfits and held weapons come from `CharacterBodiesOptions`; Curbside's are in
+  `examples/curbside-city/characterProfile.ts`.
+- **Per frame:** `model.update(dt, speed, down, downLeft, visible)` per character, then one
+  `bodies.flushAll(viewBounds)`.
 
 ---
 
-## 8. Procedural Audio, Adaptive Music & Formant Voice
+## 8. Audio
 
-### 8.1 `AudioBus` (Procedural SFX)
-
-Zero-asset Web Audio engine hum, wind noise, impact thuds, and pentatonic pickup chimes (`audio.unlock()`, `audio.updateEngine(...)`, `audio.playImpact(...)`, `audio.playChime(...)`).
-
-### 8.2 `ProceduralMusicEngine` & `MusicDirector`
-
-Ported from **Exo Genesis** — generates full multi-layer ambient, synthwave, orchestral, or intense combat soundtracks in real time with **zero `.mp3`/`.wav` files**:
+Browsers start Web Audio only inside a user gesture. Create or resume the audio context in a click or key handler.
 
 ```ts
-import { MusicDirector } from 'fresnel-engine';
-// Moods are game data: e.g. examples/exogenesis/musicPresets.ts or examples/signoff/musicPresets.ts
-import { EXO_MUSIC_PRESETS } from './musicPresets';
+const sfx = new AudioBus();
+const music = new MusicDirector({ boss: BOSS_THEME });
+playButton.addEventListener('click', () => {
+  sfx.toggle(); // Web Audio starts only inside a user gesture
+  music.enable(); // ditto
+});
+sfx.playImpact(0.6);
+music.updateAdaptive(simTime, daylight01); // picks title/day/night/tension moods; crossfades with hysteresis
+music.reportCombat(simTime); // repeated combat escalates to a 'tension' mood
+music.setMuffled(true); // low-pass, e.g. music heard through a wall
 
-const music = new MusicDirector(EXO_MUSIC_PRESETS);
-
-// Unlock inside any user click/tap gesture:
-playBtn.addEventListener('click', () => music.enable());
-
-// In your game loop — automatically crossfades Day <-> Night (with hysteresis) & Combat Tension!
-music.updateAdaptive(simTime, daylight01, /* onTitle */ false);
-
-// Report combat events (3+ events within 8 s escalate smoothly to 'tension' music for 20 s):
-music.reportCombat(simTime);
-
-// Live stem muting ('pad' | 'drums' | 'arp' | 'bells' | 'bass' | 'melody' | 'choir' ...):
-music.toggleLayer('drums');
-
-// Smooth 1.7 kHz "TV across the room" low-pass muffle filter:
-music.setMuffled(watchingOnTv);
+const ctx = music.audioContext;
+const out = music.outputNode;
+if (ctx && out) {
+  const voice = new FormantVoice(ctx, out);
+  voice.say(0, { pitch: 145, tract: 1.05, breath: 0.3, grit: 0.2 }, 'effort', 0.6);
+}
 ```
 
-### 8.3 Writing Custom Procedural Tracks (`MusicDef`)
+**`AudioBus`** synthesizes ambient wind, an engine hum (`update(wind, speed, driving)`), impacts, chimes and weapon
+sounds (`playWeaponSfx(kind)`). It uses no audio files.
 
-Every track is plain JSON/TypeScript data (`MusicDef`):
+**`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:
+
+- **Selection:** it picks a mood by `use` (`'title' | 'day' | 'night' | 'tension'`), crossfades between moods, and
+  escalates to `tension` after repeated `reportCombat` calls.
+- **Control:** `holdMood(id)` / `releaseHold()` pin a mood; `toggleLayer(layer)` mutes a stem.
+- **Scheduling:** the scheduler does not burst after main-thread stalls.
+
+Moods are game data. Exo Genesis and Sign Off keep theirs in `examples/<game>/musicPresets.ts`. A minimal
+chord-based mood:
 
 ```ts
-import type { MusicDef } from 'fresnel-engine';
-
-const myBossTheme: MusicDef = {
-  id: 'boss-reactor',
+/** A chord-driven mood. Required fields: name, use, swell, release, pad, padTone, brightness, bass, bells, bellTone, pulse, air, echo, space, level. */
+export const BOSS_THEME: MusicDef = {
   name: 'Reactor Core',
   use: 'tension',
-  bpm: 124,
-  scale: 'D2 F2 G2 A2 Bb2 C3 D3',
-  pad: 0.35,
-  padTone: 'brass',
-  bass: 0.6,
-  bassline: 'D2 - . D2 F2 . G2 A2',
-  bassTone: 'saw',
-  arp: 0.4,
-  arpMode: 'updown',
-  arpRate: '16ths',
-  arpTone: 'pluck',
-  drums: 0.78,
-  drum: [
-    { kind: 'kick', steps: 'x... x... x.x. ....' },
-    { kind: 'snare', steps: '.... x... .... x..o' },
-    { kind: 'hat', steps: 'x.o. x.o. x.o. x.xx' },
+  chords: [
+    { notes: 'D3 A3 D4 F4', bass: 'D2', bells: 'D5 F5 A5' },
+    { notes: 'Bb2 F3 Bb3 D4', bass: 'Bb1', bells: 'D5 F5 Bb5' },
   ],
-  reverb: 0.32,
+  order: 'cycle',
+  chordMin: 3.7,
+  chordMax: 3.7,
+  swell: 1.6,
+  release: 2,
+  pad: 0.5,
+  padTone: 'strings',
+  brightness: 0.55,
+  bass: 0.4,
+  bells: 0.2,
+  bellTone: 'metal',
+  pulse: 0,
+  drums: 0.8,
+  drumTracks: [
+    { sound: 'kick', steps: 'x... x... x.x. ....', level: 0.9 },
+    { sound: 'snare', steps: '.... x... .... x..o', level: 0.7 },
+    { sound: 'hat', steps: 'x.o. x.o. x.o. x.xx', level: 0.35 },
+  ],
+  air: 0.1,
   echo: 0.28,
-  grit: 0.15,
+  space: 0.32,
+  level: 0.8,
 };
-music.register('boss-reactor', myBossTheme);
 ```
 
-- **Pitch notation (`parseNotes` / `noteMidi`):** Scientific pitch (`C4`, `F#3`, `Bb2`).
-- **Drum step grids (`parseSteps`):** `x` = full hit (`1.0`), `o` = ghost hit (`0.45`), `.`/`-` = rest, spaces & `|` ignored. 15 built-in drum synths: `kick`, `thud`, `tom`, `snare`, `rim`, `hat`, `shaker`, `clank`, `taiko`, `hand`, `clap`, `block`, `zap`, `crash`, `swell`.
-- **Melody phrases (`parsePhrase`):** Space-separated tokens — note name starts a note, `-` extends/holds it, `.` rests (e.g. `'D5 - F#5 . A5 - - .'`).
+The notation:
 
-### 8.4 `FormantVoice` (Zero-Asset Character Vocals)
+- **Notes:** scientific pitch (`C4`, `F#3`, `Bb2`); see `parseNotes` and `noteMidi`.
+- **Drum steps:** `x` is a hit, `o` a ghost hit, `.` or `-` a rest, and spaces and `|` are ignored (`parseSteps`).
+- **Drum sounds:** the 15 synthesized drums are listed in `DRUMS`.
+- **Melodies:** a note name starts a note, `-` holds it, and `.` rests (`parsePhrase`).
+- **Written scores:** use `score` sections of `bars` instead of `chords`.
 
-Ported from **Sign Off** — shapes a sawtooth glottal buzz + onset breath noise through 3 gliding bandpass formant filters:
+**`FormantVoice`** generates vocal sounds without samples: a glottal buzz shaped by three formant filters. Each
+`say(slot, profileOrId, kind, intensity)` call interrupts only the previous sound in the same slot. Named voices,
+such as Sign Off's in `examples/signoff/voices.ts`, are passed as the fourth constructor argument.
+
+---
+
+## 9. UI and tools
 
 ```ts
-import { FormantVoice } from 'fresnel-engine';
-import { VOICE_PROFILES } from './voices'; // game data, e.g. examples/signoff/voices.ts
+const radar = new MinimapRadar(graph, { size: 164, worldRadius: 110 });
+document.body.appendChild(radar.canvas);
+radar.render({ playerX: player.x, playerZ: player.z, playerYaw: player.yaw, blips: [{ x: 10, z: 4, color: '#ff4d4d' }] });
 
-// Optional 4th argument registers named voices so `say()` also accepts their ids.
-const voice = new FormantVoice(music.audioContext!, music.outputNode!, Math.random, VOICE_PROFILES);
+const profiler = new EngineProfiler({ pipeline, sky }); // F3 / ` toggles it
+profiler.recordFrame(emaMs);
 
-// Slot 0 = P1 (interrupts only P1's previous vocal), Slot 1 = P2:
-voice.say(0, VOICE_PROFILES.dale, 'shout', 0.85);
-voice.say(1, VOICE_PROFILES.rox, 'pain', 0.7);
+const diag = new DebugDiagnostics({ appName: 'My Game', version: ENGINE_VERSION, pipeline, getState: () => ({ tier: pipeline.tier }) });
+diag.recordFrame(1 / 60, emaMs);
 
-// Or define your own custom character voice profile:
-voice.say(2, { pitch: 145, tract: 1.05, breath: 0.3, grit: 0.2 }, 'effort', 0.6);
+const bench = new BenchmarkRunner(ENGINE_VERSION);
+bench.start(
+  (['phone', 'medium', 'high'] as const).map((t) => ({ id: t, label: t, setup: () => pipeline.setQuality(t) })),
+  { onComplete: (report) => console.table(report.rows) },
+);
+// Each frame while running: bench.recordFrame(frameMs, pipeline.stats.draws)
 ```
 
+| Tool | What it does |
+| --- | --- |
+| `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
+| `WorldMapOverlay` | Full-screen map with districts, roads, markers, click-to-waypoint and fast travel. |
+| `TouchControls` | Virtual stick and action buttons (§3.5). |
+| `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
+| `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. |
+| `BenchmarkRunner` | Warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |
+
+The TSL library has its own `Diagnostics` and preset `BenchmarkRunner`, which Render Lab uses with `?diag` and
+`?bench`.
+
 ---
 
-## 9. HUD, Minimap Radar & Interactive World Map
+## 10. Reference games (recipes)
 
-- **`MinimapRadar`** (`src/ui/radar.ts`): 2D Canvas heading-up (or north-up) GPS radar displaying `RoadGraph` streets, A* route polyline, color-coded blips, wanted search circles, and player chevron.
-- **`WorldMapOverlay`** (`src/ui/worldMap.ts`): Full-screen interactive map overlay (`M` key) with district polygons, road networks, icons, click-to-Fast-Travel, and click-to-Set-Waypoint.
-- **`DebugDiagnostics` & `BenchmarkRunner`** (`src/ui/debugDiagnostics.ts`, `src/ui/benchmark.ts`): One-click clipboard diagnostic report (GPU adapter, frame p50/p95/max, draw/triangle counts, console error capture, custom game state) and automated multi-tier frame-time benchmark runner.
+Each demo is a complete game on the engine. They all accept `?backend=webgl`. All except Render Lab render through
+`GamePipeline`, and most read `?tier=`. Sign Off picks its tier from the device; Render Lab takes `?preset=`.
 
----
-
-## 10. End-to-End Game Recipes & Reference Demos
-
-Every system above is exercised in a complete, self-contained demo inside `examples/`:
-
-| Genre / Recipe | Demo Source | Featured Systems |
+| Recipe | Source | What to copy from it |
 | --- | --- | --- |
-| **Render Lab Showcase** | [`examples/render-showcase/main.ts`](../examples/render-showcase/main.ts) | POM, Interior Mapping, Thin-Film/Charlie/Burley BRDFs, Quadtree Terrain LOD + VT, 4-Cascade Crest Water + Wake + Underwater Snell's Window, Cloth, Clustered/Area Lights, SH L2 + SSGI, SAH BVH Path Tracer, `BenchmarkRunner` |
-| **2.5D Broadcast Fighter** | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | `applyBandedRimShader`, `addStylizedOutline`, `addPlanarReflection`, `BroadcastPost`, `DynamicFlashLights`, `FormantVoice`, `MusicDirector` (TV muffle), `room.glb` live CRT render-to-texture |
-| **Colony Defense RTS** | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | `ProceduralMusicEngine`, `MusicDirector` (6 moods + stem studio), `PrintedConstruction`, `ShieldDomes`, `DynamicFlashLights`, `AssetLibrary`, Sol day/night bioluminescence |
-| **5v5 Arena FPS** | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `AssetLibrary`, `FirstPersonViewModelRig` (8 weapons + ADS), `combat/weapons`, articulated GLB gait animation, `CollisionWorld`, `ParticleSystem` |
-| **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `CharacterBodies` (GPU-skinned GLBs + `HeldWeapons`), `SidewalkNetwork` & `SidewalkCrowdSim`, `TrafficSystem` (15/18 archetypes, parked cars, 5 `DriverTrait`s), `DogPackSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`, `MinimapRadar`, `WorldMapOverlay`, `DebugDiagnostics` |
-| **Open-World Sandbox** | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | `TerrainSystem`, `WaterSurface`, `BoatActor`, `VehicleActor`, `CharacterActor` (IK + Ragdoll), `FoliageSystem`, `WindField`, `WeatherSystem` |
-| **Physics & Lidar Lab** | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
+| Minimal setup | [`examples/gpu-starter/main.ts`](../examples/gpu-starter/main.ts) | `GamePipeline` + `GameSky` + `EngineLoop` + `QualityManager`, cloud shadows on a node material, the `__fresnel` automation hook |
+| Open-world sandbox | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | Terrain, lake, boat, car and character with interpolation; weather driving sky, terrain and SSR; `setQuality(tier, keep)`; exposure bias over auto-exposure; `hideFromPrePass` / `hideInReflection` |
+| Broadcast fighter | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | A bare pipeline (`toneMap: 'none'`) with `BroadcastPost` as a post effect; `setView` for the TV room; `renderToTarget`; banded rim, outlines, planar reflections; `FormantVoice` |
+| Open-world city | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `TrafficProfile` / `CrowdProfile` / species tables kept in the game folder, `CharacterBodies`, `VehicleGlbLibrary`, `CrestOcean`, radar and world map, `?tier=phone` budgets |
+| Arena FPS | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `FirstPersonViewModelRig`, game-owned arsenal (`arsenal.ts`), hitscan and swept rockets, bots, `createWorldQuery` for height-aware fog |
+| Colony RTS | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | GLB materials converted to node twins so `print-cut` and `flash-lights` stack; `PrintedConstruction`, `ShieldDomes`, `MusicDirector` |
+| Collision lab | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
+| Render Lab | [`examples/render-lab/`](../examples/render-lab/) | Every TSL technique wired to a scene through `WorldQuery`, `buildPost` driven directly, `?diag`, `?bench` |
 
 ---
 
-## 11. Performance Budgets, Testing & Best Practices
+## 11. Performance and verification
 
-1. **Keep Draw Calls Low via Instancing & Merging:** Batch static props with `PropInstancer`, terrain/foliage with `FoliageSystem`, VFX with `ParticleSystem` (2 draws max), and dynamic lights with `DynamicFlashLights` (0 recompiles).
-2. **Respect GLB Local Forward Axes:**
-   - Standard glTF characters/vehicles may face `+Z` or `-Z`. Verify with node coordinates before animating limb pitches (`+X` vs `-X` around local joints).
-   - Always use `AssetLibrary.cloneSkinned()` for `SkinnedMesh` rigs so independent skeletons never overwrite each other.
-3. **Zero Per-Frame Allocations in `onFixedUpdate` / `onRender`:** Reuse scratch `THREE.Vector3` / `Matrix4` / `Quaternion` objects outside loops.
-4. **Always Unlock Audio Inside a User Gesture:** Browsers block Web Audio until a `click`, `pointerdown`, or `keydown` event; call `music.enable()` or `audio.unlock()` directly inside that handler.
-5. **Lockfile, Automated Tests & GPU Verification:**
-   - Run `npm run typecheck && npm run build && npm run build:demo && npm test` (currently **84 tests across 20 Vitest suites**).
-   - Keep `package-lock.json` synced (`npm install --package-lock-only`) whenever `package.json` changes so CI (`npm ci`) stays green.
-   - For 1:1 game ports, follow **[docs/PORTING_1TO1_GUIDELINES.md](./PORTING_1TO1_GUIDELINES.md)** (audit & discuss first, real GPU verification on `?tier=phone` `< 165 draws` / `< 310k tris` / `0` errors, visual screenshot review).
+### 11.1 Verifying a game
 
----
+Run these steps in order before you ship or merge. CI runs all of them.
 
-## 12. Advanced Engine Systems Added in `v3.1–v4.9`
+1. **`npm run typecheck`.** This checks `src/` with `tsconfig.json`, then `src + examples + tests` with
+   `tsconfig.examples.json`. Demo code and the samples in this guide are type-checked, not only the engine.
+2. **`npm test`.** The Vitest suite runs in Node:
+   - Unit tests.
+   - Seeded golden snapshots: the Curbside simulation is checked against recorded traces in
+     `tests/examples/__fixtures__`.
+   - Node-material compilation to WGSL and GLSL, with limit checks (§2.8).
+3. **`npm run build`.** The library build: ESM with `.js` specifiers, both entry points, and declarations.
+4. **`npm run build:demo`.** Runs typecheck again, then builds every page listed in `vite.config.ts` `input`.
+5. **`npm run test:smoke`.** Needs `npx playwright install chromium` once, and runs after `build:demo`. It serves
+   `dist-demo/` with `vite preview` and opens each page in headless Chromium, on WebGPU (SwiftShader) and on
+   WebGL 2. It drives a short scripted key sequence and **fails on any console error, uncaught exception, failed
+   request or WebGPU validation error**. Options:
+   - `--backend=webgpu|webgl|both`
+   - `--only=<name>`
+   - `--seconds=10`
+   - `--shots=DIR` (screenshots per page and backend)
 
-### 12.1 `CharacterBatch` GPU-Skinned GLBs, `ClipBank` & `HeldWeapons` (`src/assets/characterBatch.ts`)
-Renders hundreds of animated Blender GLB characters in **1 draw call per body kind** by packing bone matrices, outfits, variant masks (6 hairstyles, 7 hats, 4 bags, sunglasses), and 6 procedural GLSL shirt patterns into a `FloatType` `DataTexture` (`uCrowdTex`), paired with 1-draw `HeldWeapons` and 1-draw SDF `ContactShadows`. Body ids, lazy bodies and held weapons (`HeldWeaponDef[]`) are game data passed in `CharacterBodiesOptions`:
+   SwiftShader is slow; WEBGPU_MODULES.md cites about 0.1 fps. Pages that need warm-up set `waitFrames`.
+
+To put a new game under the smoke test:
+
+1. Add its `index.html` to `build.rollupOptions.input` in `vite.config.ts`.
+2. Add an entry to `PAGES` in `scripts/smoke.mjs` with `name`, `path`, an optional `query` and `keys`, plus
+   `vulkan: true, waitFrames: 2` for WebGPU pages. With `--use-angle=swiftshader`, SwiftShader WebGPU only presents
+   one frame; the Vulkan ANGLE launch is needed for anything more.
+3. Expose the hook the script waits on:
 
 ```ts
-import { CharacterBodies } from 'fresnel-engine';
-// Curbside's bodies, held weapons & crowd-look roller (examples/curbside-city/characterProfile.ts):
-import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
-
-const bodies = new CharacterBodies(scene, '/assets/curbside/', { ...CURBSIDE_CHARACTER_BODIES, castShadows: true });
-const npc = bodies.create(pickCrowdBody(Math.random), randomCrowdOutfit('ped_slim', Math.random));
-scene.add(npc.root);
-
-// Each frame:
-npc.update(dt, speed, isDown, downTimer, inView);
-bodies.setLighting(sky.night);
-bodies.flushAll({ minX: px - 40, maxX: px + 40, minZ: pz - 40, maxZ: pz + 40 });
+// scripts/smoke.mjs waits for `stats().frames` to reach `waitFrames` and logs the object.
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ backend: pipeline.backendName, frames: frameCounter(), tier: pipeline.tier, ...pipeline.stats }),
+};
 ```
 
-### 12.2 `SidewalkNetwork`, `SidewalkCrowdSim` & Upgraded `TrafficSystem` (`src/ai/sidewalks.ts`, `src/ai/traffic.ts`)
-- **`buildSidewalkNetwork` & `SidewalkCrowdSim`**: Builds `1.5 m`-inset pavement polylines and signalized/median zebra crosswalks directly from `RoadGraph`, driving `CityMood` (day/night/nightlife/rain density), clustered off-screen spawns, speeding-car dodge leaps, `100 HP` stagger/knockdown/KO/fire/smoke-cough states, and `calm / fighter / armed` retaliation. District kinds, densities, temper odds and loot come from a `CrowdProfile` (`opts.profile`; neutral `DEFAULT_CROWD_PROFILE`, Curbside's in `examples/curbside-city/crowdProfile.ts`). Connect `traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId)` so cars yield to crossing pedestrians.
-- **`TrafficSystem` (data-driven archetypes + Parked Cars + `DriverTrait`s)**: Pass `{ profile, parkedCount, parkingSpots, seed }`; the `TrafficProfile` supplies archetypes (liveries, police, emergency shares, two-wheelers), the spawn mix, parkable set and driver-trait tunings (neutral `DEFAULT_TRAFFIC_PROFILE`; Curbside's 15 City / 18 Country mixes and 5 traits live in `examples/curbside-city/trafficProfile.ts`). Streams GLB archetypes plus live stealable/alarm-equipped parked cars, emergency responders with sirens, `speeder` overtaking, `40 m` siren pull-over yielding (`traffic.sirenSources`), and crash Panic / Road Rage / Bail-Out via `traffic.damageAgent()` & `traffic.consumeEvents()`.
+A clean smoke run proves only that the page runs without errors on both backends. It does not check that the output
+looks right. Check screenshots (`--shots`) and real hardware for visual changes, and for 1:1 ports follow
+`docs/PORTING_1TO1_GUIDELINES.md`.
 
-### 12.3 Fauna & Wildlife (`src/ai/wildlifeAndDogs.ts`)
-- **`DogPackSystem`**: 1-draw instanced stray & leashed dogs (`trot, sniff, chase, flee, down, led`) that trot sidewalks, chase sprinting runners (`3.5 s`), and bolt from gunfire (`32 m`).
-- **`SeagullFlockSystem` & `OffshorePredatorSystem`**: Coastal wheeling gulls and an offshore circling/charging predator (`safeDistance`, default `45 m`; `upgradeFromGlb(url, nodeName)`).
-- **`WildlifeHerdSystem`**: Instanced herds of game-defined species (`WildlifeSpeciesDef[]`: herd size, coat, scale, eyes, flee speed, flier / rearing / freeze flags, GLB pose node names) upgraded via `upgradeFromGlb(url)`, with dawn/dusk road crossings, rearing, nighttime retro-reflective headlight eye-shine, and freeze-in-headlights. Curbside's 8 Northridge species live in `examples/curbside-city/wildlifeProfile.ts`.
+### 11.2 Where the frame time goes
 
-### 12.4 Render Lab Parity Modules (`src/render/webgl/`, `src/world/`, `src/physics/simulations.ts`)
-- **Materials & Lighting**: `advancedMaterials.ts` (POM + self-shadowing, Interior Mapping, Thin-Film, Charlie Velvet, Burley SSS, Multi-Scatter Gold), `csm.ts` (Cascaded/VSM Shadows), `lightingAdvanced.ts` (Clustered & Analytic Area Lights), `gi.ts` (SH L2 Irradiance Probes + SSGI), `froxelFog.ts`, `postAdvanced.ts` (FSR 1 EASU+RCAS, TAA, Hi-Z, VRS), and `bvhRaytracer.ts` (SAH BVH progressive path-tracer reference).
-- **World & Physics**: `terrainLod.ts` (Quadtree Terrain LOD + Virtual Texture), `impostor.ts` (Octahedral Impostors), `advancedWater.ts` (4-cascade Crest Waves, Wake Ripple Sim, Flowing Stream & Underwater Snell's Window), and `simulations.ts` (Verlet Cloth, Fluid Smoke & Deformable Mud).
+`pipeline.stats` reports draws and triangles across **all** passes. Read it on a real device at each tier. Settings
+that add whole passes:
+
+- **A depth/normal pre-pass**, i.e. a second scene draw. It runs when AO, SSR or GI need normals, or whenever
+  `mobileBandwidth` is false.
+- **The water mirror**, which renders the scene again at half resolution. Use `reflections: false`, or
+  `hideInReflection` for the expensive objects.
+- **Shadow maps**, which draw every caster once per map.
+- **`ctx.toTexture()` in a post effect**, when the input is not already a texture: one extra full-screen pass.
+- **Volumetric clouds, froxel fog, SSR and SSGI**, which are ray-marching passes. Their cost scales with resolution;
+  the catalogue rates them, and the presets drop them on Phone and Low.
+
+Hitches have different causes from frame time:
+
+- A change to a `CHAIN_KEYS` setting, `setQuality`, `setView`, `hideFromPrePass` or a post-effect change **rebuilds
+  the chain** and compiles shader variants.
+- Adding a shaderfx feature recompiles that material.
+- `GameSky` re-bakes its PMREM every `envRefreshDegrees` of sun motion.
+
+Make these changes at loading screens or menus, not mid-action.
+
+Habits that keep frames fast:
+
+1. **Instance.** Use `PropInstancer` for props, the instanced systems (foliage, particles, decals, debris, weather,
+   wildlife), `CharacterBodies` (one draw per body kind) and traffic batches (one draw per archetype).
+2. **Use uniforms, not recompiles.** Change values through TSL `uniform(...).value`, flash-light slots and `set()` on
+   non-chain keys.
+3. **Do not allocate in `onFixedUpdate` / `onRender`.** Reuse scratch vectors, and use `queryInto`, `each`, the `out`
+   parameters of `CollisionWorld` queries and `SpatialHash2D.queryInto`.
+4. **Keep transparent things out of the pre-pass** (`hideFromPrePass`). Otherwise AO and SSR treat them as solid.
+5. **Stay inside the 16-texture / 8-buffer limits by construction** (§2.8). Test the counts in Node rather than
+   finding out on a user's GPU.
+6. **Respect GLB axes.** glTF assets may face +Z or −Z; check before driving limbs or wheels.
+7. **Dispose.** Every engine system that owns GPU resources has an idempotent `dispose()`; scenes should call them in
+   `onExit` / `dispose`.
+
+---
+
+## 12. Migrating from 4.x
+
+The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:
+
+| 4.x | 5.0 |
+| --- | --- |
+| `new RenderPipeline(scene, camera, opts)` | `await GamePipeline.create(scene, camera, opts)` |
+| `new SkyAtmosphere(scene, renderer, opts)` | `new GameSky(scene, pipeline, opts)`, then `sky.update(cameraPos, dt)` before `pipeline.render(dt)` |
+| `pipeline.setGtao(...)`, `setSsr(strength, steps)`, `setDof(s, focus, range)` | `pipeline.set('ao', bool)`, `setSsr(s)`, `setDof(s, focus)`; any `features.ts` key through `set()` |
+| `createAdaptivePipeline`, `probeWebGpuLimits`, `src/render/**` GLSL passes/helpers | Removed: `GamePipeline` always uses `WebGPURenderer` with the WebGL 2 fallback; `createGpuRenderer` negotiates limits |
+| `VolumetricCloudLayer`, `CrestWaveField`, `QuadtreeTerrain` / `OctahedralImpostorAtlas` / GLSL Render Lab modules | `GameSky` clouds, `CrestOcean`, and the TSL modules in `fresnel-engine/webgpu` (§2.9) |
+| `onBeforeCompile` material patches | `fx(material).add({ id, slots })` on node materials (§2.6) |
+| String component keys with `getComponent<T>(id, 'hp')` casts, allocating `query()` | `defineComponent<T>()` typed keys (string keys still work), `queryInto` / `each`; `SceneManager.transitionTo` + `load()` |
+| `CurbsideCrowdSim` / `CurbsidePed` / `NorthridgeWildlifeSystem` / `OffshoreSharkSystem` | `SidewalkCrowdSim` / `SidewalkPed` / `WildlifeHerdSystem` / `OffshorePredatorSystem`; game tables live in `examples/<game>/` |
+| Key names (`'w'`) | Physical codes (`'KeyW'`); legacy names still accepted |
+| Camera following `actor.position` | `actor.interpolate(alpha)` then `actor.renderPosition` / `renderYaw` |
