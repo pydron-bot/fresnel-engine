@@ -65,6 +65,7 @@ export function classifyCarMaterial(name: string): number {
 export interface VehicleInstanceHandle {
   root: THREE.Group;
   frontWheels: THREE.Object3D[];
+  seatAnchor: THREE.Vector3 | null;
   paintMats: THREE.MeshStandardMaterial[];
   headMats: THREE.MeshStandardMaterial[];
   tailMats: THREE.MeshStandardMaterial[];
@@ -183,10 +184,164 @@ export class VehicleGlbLibrary {
     return [...this.roots.keys()];
   }
 
-  /** Create an individual high-detail 3D vehicle with steering front wheels, clearcoat paint & lights. */
+  /**
+   * Create an individual high-detail 3D vehicle in a SINGLE draw call (merged vertex-tagged geometry
+   * with GPU front-wheel steering, crisp `vehicle_decals.png` overlay, lights & red/blue siren bars!).
+   */
   createInstance(archetype: string, paintHex?: number): VehicleInstanceHandle | null {
     const src = this.roots.get(archetype);
     if (!src) return null;
+
+    src.position.set(0, 0, 0);
+    src.updateMatrixWorld(true);
+    const seatObj = src.getObjectByName(`${archetype}_seat`);
+    let seatAnchor: THREE.Vector3 | null = null;
+    if (seatObj) {
+      const inv = new THREE.Matrix4().copy(src.matrixWorld).invert();
+      const m = new THREE.Matrix4().multiplyMatrices(inv, seatObj.matrixWorld);
+      seatAnchor = new THREE.Vector3().setFromMatrixPosition(m);
+    }
+
+    const mergedGeo = this.instancedGeometries.get(archetype);
+    if (mergedGeo) {
+      const root = new THREE.Group();
+      const wheelProxy = new THREE.Object3D();
+      const paintMatProxy = new THREE.MeshStandardMaterial({ color: paintHex ?? 0xffffff });
+      const headMatProxy = new THREE.MeshStandardMaterial({ emissive: 0xffe8c2, emissiveIntensity: 3.0 });
+      const tailMatProxy = new THREE.MeshStandardMaterial({ emissive: 0xff1e16, emissiveIntensity: 2.2 });
+      const sirenBlueProxy = new THREE.MeshStandardMaterial({ emissive: 0x2563eb, emissiveIntensity: 1.5 });
+      const sirenRedProxy = new THREE.MeshStandardMaterial({ emissive: 0xef4444, emissiveIntensity: 1.5 });
+
+      const uPaint = { value: new THREE.Color(paintHex ?? 0xffffff) };
+      const uSteer = { value: 0 };
+      const uHead = { value: 3.0 };
+      const uTail = { value: 2.2 };
+      const uBlue = { value: 1.5 };
+      const uRed = { value: 1.5 };
+      const decalsTex = this.decals;
+
+      const mat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        roughness: 0.32,
+        metalness: 0.22,
+      });
+      mat.onBeforeCompile = (sh) => {
+        sh.uniforms.uCarPaint = uPaint;
+        sh.uniforms.uSteer = uSteer;
+        sh.uniforms.uHeadGlow = uHead;
+        sh.uniforms.uTailGlow = uTail;
+        sh.uniforms.uBlueGlow = uBlue;
+        sh.uniforms.uRedGlow = uRed;
+        sh.uniforms.uDecals = { value: decalsTex };
+        sh.uniforms.uHasDecals = { value: decalsTex ? 1.0 : 0.0 };
+        sh.vertexShader = sh.vertexShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+attribute vec3 aPartColor;
+attribute float aPartKind;
+attribute vec3 aWheelPivot;
+attribute vec2 aDecalUv;
+uniform float uSteer;
+varying vec3 vPartColor;
+varying float vPartKind;
+varying vec2 vDecalUv;`,
+          )
+          .replace(
+            '#include <begin_vertex>',
+            `#include <begin_vertex>
+vPartColor = aPartColor;
+vPartKind = aPartKind;
+vDecalUv = aDecalUv;
+if (aWheelPivot.z > 0.5) {
+  float cs = cos(uSteer);
+  float sn = sin(uSteer);
+  vec2 wd = transformed.xz - aWheelPivot.xy;
+  transformed.x = aWheelPivot.x + wd.x * cs + wd.y * sn;
+  transformed.z = aWheelPivot.y - wd.x * sn + wd.y * cs;
+}`,
+          );
+        sh.fragmentShader = sh.fragmentShader
+          .replace(
+            '#include <common>',
+            `#include <common>
+uniform vec3 uCarPaint;
+uniform float uHeadGlow;
+uniform float uTailGlow;
+uniform float uBlueGlow;
+uniform float uRedGlow;
+uniform sampler2D uDecals;
+uniform float uHasDecals;
+varying vec3 vPartColor;
+varying float vPartKind;
+varying vec2 vDecalUv;`,
+          )
+          .replace(
+            '#include <color_fragment>',
+            `#include <color_fragment>
+int pk = int(vPartKind + 0.5);
+if (pk == 0) {
+  diffuseColor.rgb = uCarPaint;
+  if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
+    vec4 dc = texture2D(uDecals, vDecalUv);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, dc.a * 0.92);
+  }
+} else {
+  diffuseColor.rgb = vPartColor;
+}`,
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            `#include <roughnessmap_fragment>
+int pkR = int(vPartKind + 0.5);
+if (pkR == 0) roughnessFactor = 0.28;
+else if (pkR == 1) roughnessFactor = 0.08;
+else if (pkR == 4) roughnessFactor = 0.88;
+else if (pkR == 5) roughnessFactor = 0.52;`,
+          )
+          .replace(
+            '#include <metalnessmap_fragment>',
+            `#include <metalnessmap_fragment>
+int pkM = int(vPartKind + 0.5);
+if (pkM == 0) metalnessFactor = 0.22;
+else if (pkM == 1) metalnessFactor = 0.85;
+else if (pkM == 4) metalnessFactor = 0.05;`,
+          )
+          .replace(
+            '#include <emissivemap_fragment>',
+            `#include <emissivemap_fragment>
+int pkE = int(vPartKind + 0.5);
+if (pkE == 2) totalEmissiveRadiance += vec3(1.0, 0.94, 0.78) * uHeadGlow;
+else if (pkE == 3) totalEmissiveRadiance += vec3(1.0, 0.09, 0.06) * uTailGlow;
+else if (pkE == 6) totalEmissiveRadiance += vec3(0.18, 0.52, 1.0) * uBlueGlow;
+else if (pkE == 7) totalEmissiveRadiance += vec3(1.0, 0.14, 0.14) * uRedGlow;`,
+          );
+      };
+      mat.customProgramCacheKey = () => `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
+
+      const mesh = new THREE.Mesh(mergedGeo, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.onBeforeRender = () => {
+        uPaint.value.copy(paintMatProxy.color);
+        uSteer.value = wheelProxy.rotation.y;
+        uHead.value = headMatProxy.emissiveIntensity;
+        uTail.value = tailMatProxy.emissiveIntensity;
+        uBlue.value = sirenBlueProxy.emissiveIntensity;
+        uRed.value = sirenRedProxy.emissiveIntensity;
+      };
+      root.add(mesh);
+      return {
+        root,
+        frontWheels: [wheelProxy],
+        seatAnchor,
+        paintMats: [paintMatProxy],
+        headMats: [headMatProxy],
+        tailMats: [tailMatProxy],
+        sirenBlueMats: [sirenBlueProxy],
+        sirenRedMats: [sirenRedProxy],
+      };
+    }
 
     const clone = src.clone(true);
     clone.position.set(0, 0, 0);
@@ -220,11 +375,12 @@ export class VehicleGlbLibrary {
         const carPbr = getCarPbr();
         if (kind === CAR_PART_KIND.paint) {
           if (paintHex !== undefined) m.color.setHex(paintHex);
-          m.roughness = 1.0;
+          m.roughness = 0.32;
           m.roughnessMap = carPbr.paint.roughnessMap;
           m.bumpMap = carPbr.paint.bumpMap;
           m.bumpScale = 0.008;
-          m.metalness = 0.68;
+          // Moderate dielectric/clearcoat metalness so crisp white police paint (#f2f2f2) & yellow taxis stay bright!
+          m.metalness = 0.22;
           if (hasDecals && this.decals) {
             // Composite subtle crisp decals (panel seams, grille, plates) over paint via shader
             const decTex = this.decals;
@@ -289,6 +445,70 @@ diffuseColor.rgb = mix(diffuseColor.rgb, carDec.rgb, carDec.a * 0.92);`,
         : wrapMat(mesh.material);
     });
 
-    return { root, frontWheels, paintMats, headMats, tailMats, sirenBlueMats, sirenRedMats };
+    return { root, frontWheels, seatAnchor, paintMats, headMats, tailMats, sirenBlueMats, sirenRedMats };
+  }
+
+  /**
+   * Create a single-draw `MeshStandardMaterial` for `instancedGeometries` (e.g. parked Police HQ / Fire / Ambulance fleets)
+   * that properly shades `aPartKind` (paint vs dark trim/tyres/glass/lights) and composites `vehicle_decals.png`!
+   */
+  createBatchMaterial(paintHex: number): THREE.MeshStandardMaterial {
+    const paintCol = new THREE.Color(paintHex);
+    const decalsTex = this.decals;
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.34,
+      metalness: 0.24,
+    });
+    mat.onBeforeCompile = (sh) => {
+      sh.uniforms.uBatchPaint = { value: paintCol };
+      sh.uniforms.uDecals = { value: decalsTex };
+      sh.uniforms.uHasDecals = { value: decalsTex ? 1.0 : 0.0 };
+      sh.vertexShader = sh.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+attribute vec3 aPartColor;
+attribute float aPartKind;
+attribute vec2 aDecalUv;
+varying vec3 vPartColor;
+varying float vPartKind;
+varying vec2 vDecalUv;`,
+        )
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+vPartColor = aPartColor;
+vPartKind = aPartKind;
+vDecalUv = aDecalUv;`,
+        );
+      sh.fragmentShader = sh.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+uniform vec3 uBatchPaint;
+uniform sampler2D uDecals;
+uniform float uHasDecals;
+varying vec3 vPartColor;
+varying float vPartKind;
+varying vec2 vDecalUv;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+int pk = int(vPartKind + 0.5);
+if (pk == 0) {
+  diffuseColor.rgb = uBatchPaint;
+  if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
+    vec4 dc = texture2D(uDecals, vDecalUv);
+    diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, dc.a * 0.92);
+  }
+} else {
+  diffuseColor.rgb = vPartColor;
+}`,
+        );
+    };
+    mat.customProgramCacheKey = () => `fe-civic-batch-${decalsTex ? 'dec' : 'plain'}`;
+    return mat;
   }
 }

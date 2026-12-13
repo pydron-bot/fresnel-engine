@@ -191,7 +191,7 @@ export class TrafficSystem {
         ? 'police'
         : TRAFFIC_ARCHETYPES[i % TRAFFIC_ARCHETYPES.length];
       const paintHex = isPolice
-        ? 0x111827
+        ? 0xf2f2f2
         : archetype === 'taxi'
           ? 0xf5c518
           : CAR_PALETTE[i % CAR_PALETTE.length];
@@ -370,7 +370,7 @@ else if (pkR == 5) roughnessFactor = 0.55;`,
             '#include <metalnessmap_fragment>',
             `#include <metalnessmap_fragment>
 int pkM = int(vPartKind + 0.5);
-if (pkM == 0) metalnessFactor = 0.58;
+if (pkM == 0) metalnessFactor = 0.24;
 else if (pkM == 1) metalnessFactor = 0.85;
 else if (pkM == 4) metalnessFactor = 0.04;`,
           )

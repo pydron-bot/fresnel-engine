@@ -4,7 +4,7 @@
  * (`UNITS_BY_STARS = [0,2,3,4,6,7]`) & Exact Multi-Circle `BustMeter`
  * (`examples/curbside-city/curbsidePhysics.ts`).
  */
-import type { CollisionWorld, RoadGraph } from '../../src/index';
+import type { CollisionWorld, RoadEdge, RoadGraph } from '../../src/index';
 import type { VehicleArchetype } from './economy';
 
 export interface MultiCircleBody {
@@ -570,8 +570,29 @@ export interface PursuitQuarry {
   vz: number;
   heading: number;
   inCar: boolean;
+  /** Unobstructed direct line-of-sight from THIS unit (`u.direct && police.seen`). */
   seen: boolean;
+  /** Whether dispatch/radio currently knows the target's position (`police.seen || tracked`). */
+  known?: boolean;
 }
+
+export type CruiserDazeKind = 'none' | 'crawl' | 'stop' | 'wrongTurn';
+
+export interface CruiserDazeState {
+  kind: CruiserDazeKind;
+  timer: number;
+  turnBias: number;
+}
+
+const BOX_SLOTS: ReadonlyArray<readonly [across: number, along: number]> = [
+  [0, 10],
+  [-3.5, 0],
+  [3.5, 0],
+  [-4, 6],
+  [4, 6],
+];
+
+export const CRUISE_BY_STARS = [0, 20, 22, 25, 26, 27] as const;
 
 export class CurbsidePursuitAI {
   mode: PursuitMode = 'chase';
@@ -579,8 +600,170 @@ export class CurbsidePursuitAI {
   stuckTimer = 0;
   reverseTimer = 0;
   reverseSign = 1;
+  reverseAttempts = 0;
   routePts: { x: number; z: number }[] = [];
+  routeNodes: number[] = [];
+  curEdge: RoadEdge | null = null;
+  nextEdge: RoadEdge | null = null;
+  routeGoalNode = -1;
   routeRefresh = 0;
+  daze: CruiserDazeState = { kind: 'none', timer: 0, turnBias: 0 };
+
+  reset(edge: RoadEdge | null = null): void {
+    this.mode = 'route';
+    this.ramCooldown = 0;
+    this.stuckTimer = 0;
+    this.reverseTimer = 0;
+    this.reverseAttempts = 0;
+    this.routePts = [];
+    this.routeNodes = [];
+    this.curEdge = edge;
+    this.nextEdge = null;
+    this.routeGoalNode = -1;
+    this.routeRefresh = 0;
+    this.daze = { kind: 'none', timer: 0, turnBias: 0 };
+  }
+
+  get isHopeless(): boolean {
+    return this.reverseAttempts >= 6;
+  }
+
+  triggerSmokeDaze(roll: number): void {
+    if (this.daze.timer > 1.2) return;
+    const kind: CruiserDazeKind = roll < 0.34 ? 'crawl' : roll < 0.67 ? 'stop' : 'wrongTurn';
+    this.daze = {
+      kind,
+      timer: 3.5,
+      turnBias: roll < 0.83 ? -0.65 : 0.65,
+    };
+  }
+
+  /** Find the closest directed `RoadEdge` aligned with or near `(x, z, heading)`. */
+  private snapToBestEdge(x: number, z: number, heading: number, graph: RoadGraph): RoadEdge | null {
+    if (graph.edges.length === 0) return null;
+    const fx = Math.sin(heading), fz = Math.cos(heading);
+    let best: RoadEdge | null = null;
+    let bestScore = Infinity;
+    for (let i = 0; i < graph.edges.length; i++) {
+      const e = graph.edges[i];
+      const a = graph.nodes[e.from];
+      const relX = x - a.x, relZ = z - a.z;
+      const along = Math.max(0, Math.min(e.length, relX * e.dx + relZ * e.dz));
+      // Measure distance to right-hand lane (`rx = -e.dz, rz = e.dx`, offset 2.6m)
+      const lx = a.x + e.dx * along - e.dz * 2.6;
+      const lz = a.z + e.dz * along + e.dx * 2.6;
+      const d = Math.hypot(x - lx, z - lz);
+      const align = fx * e.dx + fz * e.dz; // +1 same direction, -1 oncoming
+      const penalty = align < -0.2 ? 18 : (1 - align) * 4.5;
+      const score = d + penalty;
+      if (score < bestScore) {
+        bestScore = score;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Compute right-hand lane lookahead aim point & corner-safe speed along `RoadGraph` lanes! */
+  private computeLaneRouteAim(
+    car: PhysicsCarState,
+    goalX: number,
+    goalZ: number,
+    baseCruise: number,
+    graph: RoadGraph,
+  ): { aimX: number; aimZ: number; want: number } {
+    if (graph.edges.length === 0) {
+      return { aimX: goalX, aimZ: goalZ, want: baseCruise };
+    }
+    if (!this.curEdge) {
+      this.curEdge = this.snapToBestEdge(car.x, car.z, car.heading, graph);
+    }
+    const edge = this.curEdge;
+    if (!edge) {
+      return { aimX: goalX, aimZ: goalZ, want: baseCruise };
+    }
+
+    const a = graph.nodes[edge.from];
+    const relX = car.x - a.x;
+    const relZ = car.z - a.z;
+    const along = relX * edge.dx + relZ * edge.dz;
+    const crossDist = Math.abs(relX * (-edge.dz) + relZ * edge.dx - 2.6);
+
+    // Re-snap if knocked far off our current road edge (> 22m laterally or behind/past)
+    if (crossDist > 22 || along < -14 || along > edge.length + 18) {
+      const snapped = this.snapToBestEdge(car.x, car.z, car.heading, graph);
+      if (snapped && snapped !== this.curEdge) {
+        this.curEdge = snapped;
+        this.nextEdge = null;
+        this.routeRefresh = 0;
+      }
+    }
+
+    const cur = this.curEdge!;
+    const ca = graph.nodes[cur.from];
+    const curAlong = Math.max(0, (car.x - ca.x) * cur.dx + (car.z - ca.z) * cur.dz);
+    const rem = cur.length - curAlong;
+
+    // Refresh A* node path from `cur.to` to `nearestNode(goalX, goalZ)`
+    const goalNode = graph.nearestNode(goalX, goalZ);
+    if (goalNode && (this.routeRefresh <= 0 || this.routeGoalNode !== goalNode.id || !this.nextEdge)) {
+      this.routeRefresh = 0.6;
+      this.routeGoalNode = goalNode.id;
+      this.routeNodes = graph.findPath(cur.to, goalNode.id);
+      this.routePts = this.routeNodes.map((id) => ({ x: graph.nodes[id].x, z: graph.nodes[id].z }));
+      const outs = graph.outgoing.get(cur.to) ?? [];
+      if (this.routeNodes.length >= 2) {
+        const nextNodeId = this.routeNodes[1];
+        this.nextEdge = outs.find((e) => e.to === nextNodeId) ?? null;
+      } else {
+        // Already arriving at `cur.to` -> pick outgoing edge pointing closest toward `(goalX, goalZ)`
+        const nonU = outs.filter((e) => e.to !== cur.from);
+        const pool = nonU.length > 0 ? nonU : outs;
+        let bestOut: RoadEdge | null = null;
+        let bestD = Infinity;
+        for (const cand of pool) {
+          const lp = graph.lanePosition(cand, Math.min(1, 14 / Math.max(1, cand.length)), 2.6);
+          const d = Math.hypot(goalX - lp.x, goalZ - lp.z);
+          if (d < bestD) { bestD = d; bestOut = cand; }
+        }
+        this.nextEdge = bestOut;
+      }
+    }
+
+    // Advance cleanly onto `nextEdge` once entering the intersection throat (`rem < 5.5m`)
+    if (rem < 5.5 && this.nextEdge) {
+      this.curEdge = this.nextEdge;
+      this.nextEdge = null;
+      this.routeRefresh = 0;
+    }
+
+    const activeEdge = this.curEdge!;
+    const aa = graph.nodes[activeEdge.from];
+    const activeAlong = Math.max(0, (car.x - aa.x) * activeEdge.dx + (car.z - aa.z) * activeEdge.dz);
+    const lookahead = Math.max(11, Math.min(20, Math.hypot(car.vx, car.vz) * 0.75 + 8));
+    const targetAlong = activeAlong + lookahead;
+
+    let aimPos: { x: number; z: number };
+    if (targetAlong <= activeEdge.length || !this.nextEdge) {
+      const t = Math.max(0, Math.min(1, targetAlong / Math.max(1, activeEdge.length)));
+      aimPos = graph.lanePosition(activeEdge, t, 2.6);
+    } else {
+      const over = targetAlong - activeEdge.length;
+      const tNext = Math.max(0, Math.min(1, over / Math.max(1, this.nextEdge.length)));
+      aimPos = graph.lanePosition(this.nextEdge, tNext, 2.6);
+    }
+
+    // Slow smoothly to `PURSUIT_TURN_SPEED = 12 m/s` before sharp corners (`dot < 0.78`)
+    let want = baseCruise;
+    if (this.nextEdge && activeEdge.length - activeAlong < 24) {
+      const dot = activeEdge.dx * this.nextEdge.dx + activeEdge.dz * this.nextEdge.dz;
+      if (dot < 0.78) {
+        const turnSpeed = 12 + Math.max(0, dot) * 6;
+        want = Math.min(want, turnSpeed);
+      }
+    }
+    return { aimX: aimPos.x, aimZ: aimPos.z, want };
+  }
 
   step(
     car: PhysicsCarState,
@@ -594,6 +777,23 @@ export class CurbsidePursuitAI {
     this.ramCooldown = Math.max(0, this.ramCooldown - dt);
     this.routeRefresh = Math.max(0, this.routeRefresh - dt);
 
+    // Smoke cloud `Daze` (`1/3` stop with hazards, `1/3` crawl, `1/3` confused wrong turn)
+    if (this.daze.timer > 0) {
+      this.daze.timer = Math.max(0, this.daze.timer - dt);
+      if (this.daze.timer <= 0) this.daze.kind = 'none';
+      if (this.daze.kind === 'stop') {
+        return { throttle: 0, steer: 0, handbrake: true };
+      }
+      if (this.daze.kind === 'crawl') {
+        const cfx0 = Math.sin(car.heading), cfz0 = Math.cos(car.heading);
+        const vF0 = car.vx * cfx0 + car.vz * cfz0;
+        return { throttle: vF0 < 4.5 ? 0.32 : -0.4, steer: 0, handbrake: false };
+      }
+      if (this.daze.kind === 'wrongTurn') {
+        return { throttle: 0.45, steer: this.daze.turnBias, handbrake: false };
+      }
+    }
+
     const dx = quarry.x - car.x;
     const dz = quarry.z - car.z;
     const dist = Math.hypot(dx, dz);
@@ -602,20 +802,26 @@ export class CurbsidePursuitAI {
     const qfx = Math.sin(quarry.heading), qfz = Math.cos(quarry.heading);
     const cfx = Math.sin(car.heading), cfz = Math.cos(car.heading);
     const vF = car.vx * cfx + car.vz * cfz;
+    const known = quarry.known ?? true;
+    const starTop = TOP_BY_STARS[Math.min(5, Math.max(1, stars))] ?? car.maxSpeed;
+    const starCruise = CRUISE_BY_STARS[Math.min(5, Math.max(1, stars))] ?? 20;
+    const top = Math.min(car.maxSpeed, starTop);
 
-    // 1. Choose exact Curbside Pursuit Mode (`choosePursuitMode`)
-    const sameWay = Math.abs(wrapAngle(car.heading - quarry.heading)) < 0.6;
+    // 1. Choose exact Curbside Pursuit Mode (`pursuit.ts` `chooseMode`)
+    // CRITICAL: If `!quarry.seen` (a building blocks THIS car's `u.direct` LOS, or `dist > 70m`), stay in `route`!
+    const sameWay = Math.abs(wrapAngle(car.heading - quarry.heading)) < 0.65;
     const relX = car.x - quarry.x, relZ = car.z - quarry.z;
     const along = relX * qfx + relZ * qfz;
-    const lateral = Math.abs(relX * qfz - relZ * qfx);
-    const alongside = sameWay && along > -5.5 && along < 1.5 && lateral > 1.4 && lateral < 5.0;
+    const acrossSigned = relX * qfz - relZ * qfx;
+    const lateral = Math.abs(acrossSigned);
+    const alongside = sameWay && along > -5.5 && along < 1.5 && lateral > 1.3 && lateral < 5.2;
     const headOn = quarry.inCar && qSpeed > 5 && Math.cos(car.heading - quarry.heading) < -0.3;
 
     if (!quarry.seen || dist > 70) {
       this.mode = 'route';
-    } else if (dist < 32 && (!quarry.inCar || qSpeed < 3.0)) {
+    } else if (dist < 32 && (!quarry.inCar || qSpeed < 3.0 || (stars <= 2 && qSpeed < 8.0 && slotIndex > 0))) {
       this.mode = 'box';
-    } else if (stars >= 3 && this.ramCooldown <= 0 && dist < 14 && !headOn) {
+    } else if (stars >= 3 && this.ramCooldown <= 0 && dist < 16 && !headOn) {
       this.mode = quarry.inCar && qSpeed > 8 && alongside ? 'pit' : 'ram';
     } else {
       this.mode = 'chase';
@@ -624,62 +830,60 @@ export class CurbsidePursuitAI {
     // 2. Compute mode aim point & desired speed (`want`)
     let aimX = quarry.x;
     let aimZ = quarry.z;
-    let want = car.maxSpeed * 0.85;
+    let want = top;
 
     if (this.mode === 'route') {
-      if (this.routeRefresh <= 0 || this.routePts.length === 0) {
-        this.routeRefresh = 0.65;
-        this.routePts = graph.findRoutePoints(car.x, car.z, quarry.x, quarry.z);
-      }
-      // Pop waypoints immediately as the cruiser passes within 11.5m so it never circles back around a passed node!
-      while (
-        this.routePts.length > 1 &&
-        Math.hypot(this.routePts[0].x - car.x, this.routePts[0].z - car.z) < 11.5
-      ) {
-        this.routePts.shift();
-      }
-      const pt = this.routePts.length > 1 && Math.hypot(this.routePts[0].x - car.x, this.routePts[0].z - car.z) < 11.5
-        ? this.routePts[1]
-        : this.routePts[0];
-      if (pt) { aimX = pt.x; aimZ = pt.z; }
-      want = Math.min(car.maxSpeed, 22 + stars * 3);
+      const routeBase = known ? top : starCruise;
+      const laneAim = this.computeLaneRouteAim(car, quarry.x, quarry.z, routeBase, graph);
+      aimX = laneAim.aimX;
+      aimZ = laneAim.aimZ;
+      want = laneAim.want;
     } else if (this.mode === 'box') {
       if (!quarry.inCar) {
         const stopX = quarry.x - (dx / Math.max(1, dist)) * 7.0;
         const stopZ = quarry.z - (dz / Math.max(1, dist)) * 7.0;
         aimX = stopX; aimZ = stopZ;
+        const gap = Math.hypot(aimX - car.x, aimZ - car.z);
+        want = gap < 2.2 ? 0 : Math.min(14, gap * 0.9);
       } else {
-        const slot = slotIndex & 3;
-        if (slot === 0) { aimX = quarry.x + qfx * 5.6; aimZ = quarry.z + qfz * 5.6; }
-        else if (slot === 1) { aimX = quarry.x - qfx * 5.6; aimZ = quarry.z - qfz * 5.6; }
-        else if (slot === 2) { aimX = quarry.x + qfz * 2.6; aimZ = quarry.z - qfx * 2.6; }
-        else { aimX = quarry.x - qfz * 2.6; aimZ = quarry.z + qfx * 2.6; }
+        const [sAcross, sAlong] = BOX_SLOTS[slotIndex % BOX_SLOTS.length];
+        aimX = quarry.x + qfx * sAlong + qfz * sAcross;
+        aimZ = quarry.z + qfz * sAlong - qfx * sAcross;
+        const gap = Math.hypot(aimX - car.x, aimZ - car.z);
+        want = qSpeed < 1.8
+          ? (gap < 2.0 ? 0 : Math.min(13, gap * 0.9))
+          : Math.min(top, qSpeed + Math.max(-4, Math.min(10, gap * 0.55)));
       }
-      const gap = Math.hypot(aimX - car.x, aimZ - car.z);
-      want = gap < 2.0 ? 0 : Math.min(14, gap * 0.9);
     } else if (this.mode === 'pit') {
-      // Aim right at quarry's rear quarter (`t - fwd_t * 1.4 + v_t * 0.15`) to spin them out!
-      aimX = quarry.x - qfx * 1.4 + quarry.vx * 0.15;
-      aimZ = quarry.z - qfz * 1.4 + quarry.vz * 0.15;
-      want = Math.min(car.maxSpeed, qSpeed + 3.5);
-      if (dist < 3.6) this.ramCooldown = 2.6;
+      // Exact two-stage Curbside PIT (`pursuit.ts` lines 259-271):
+      // Stage 1: pull alongside rear quarter (`±2.7m` across, `-2.2m` aft).
+      // Stage 2: once in pocket (`|along + 1.5| < 2.2` & `lateral < 3.4`), cut across rear fender (`∓1.2m` across)!
+      const side = acrossSigned >= 0 ? 1 : -1;
+      const inPocket = Math.abs(along + 1.5) < 2.2 && lateral < 3.4;
+      const targetAcross = inPocket ? -side * 1.2 : side * 2.7;
+      const targetAlong = inPocket ? -1.4 : -2.2;
+      aimX = quarry.x + qfx * targetAlong + qfz * targetAcross + quarry.vx * 0.14;
+      aimZ = quarry.z + qfz * targetAlong - qfx * targetAcross + quarry.vz * 0.14;
+      want = Math.min(car.maxSpeed, qSpeed + 6.0);
+      if (dist < 3.4 && inPocket) this.ramCooldown = 2.6;
     } else if (this.mode === 'ram') {
-      aimX = quarry.x + quarry.vx * 0.25;
-      aimZ = quarry.z + quarry.vz * 0.25;
-      want = Math.min(car.maxSpeed, quarry.inCar ? qSpeed + 5.0 : 10);
-      if (dist < 5.0) this.ramCooldown = 2.6;
+      aimX = quarry.x + quarry.vx * 0.35;
+      aimZ = quarry.z + quarry.vz * 0.35;
+      want = Math.min(car.maxSpeed * 1.12, quarry.inCar ? Math.max(top, qSpeed + 6.0) : 11);
+      if (dist < 4.6) this.ramCooldown = 2.6;
     } else {
-      // `chase`: velocity-lead intercept
-      const away = (quarry.vx * dx + quarry.vz * dz) / Math.max(1, dist);
-      const lead = Math.max(0, Math.min(1.2, dist / Math.max(Math.max(cSpeed, 10) - away, 1)));
-      aimX = quarry.x + quarry.vx * lead;
-      aimZ = quarry.z + quarry.vz * lead;
+      // `chase`: velocity-lead intercept (`LEAD_TIME = 0.6s`, `MAX_LEAD = 18m`)
+      const leadSec = Math.max(0, Math.min(0.6, dist / Math.max(cSpeed, 8)));
+      const lx = Math.max(-18, Math.min(18, quarry.vx * leadSec));
+      const lz = Math.max(-18, Math.min(18, quarry.vz * leadSec));
+      aimX = quarry.x + lx;
+      aimZ = quarry.z + lz;
       if (headOn && dist < 45) {
-        aimX += cfz * 5.0;
-        aimZ -= cfx * 5.0;
-        want = Math.min(qSpeed, 12);
+        aimX += cfz * 4.5;
+        aimZ -= cfx * 4.5;
+        want = Math.min(qSpeed + 4, 15);
       } else {
-        want = Math.min(car.maxSpeed, qSpeed + Math.max(-6, Math.min(16, (dist - 10) * 0.7)));
+        want = Math.min(top, Math.max(qSpeed + 8, top * 0.92));
       }
     }
 
@@ -702,21 +906,23 @@ export class CurbsidePursuitAI {
       }
     }
 
-    // 4. Stuck unstick FSM (`STUCK_SECONDS = 1.2`, `REVERSE_SECONDS = 1.0`)
+    // 4. Stuck unstick FSM (`STUCK_SECONDS = 0.9`, `REVERSE_SECONDS = 1.1`, `HOPELESS_ATTEMPTS = 6`)
     if (this.reverseTimer > 0) {
       this.reverseTimer -= dt;
-      return { throttle: -0.8, steer: 0.8 * this.reverseSign, handbrake: false };
+      return { throttle: -0.85, steer: 0.9 * this.reverseSign, handbrake: false };
     }
-    if (want >= 2 && cSpeed <= 1.0) {
+    if (want >= 2 && cSpeed <= 1.2) {
       this.stuckTimer += dt;
-      if (this.stuckTimer >= 1.2) {
+      if (this.stuckTimer >= 0.9) {
         this.stuckTimer = 0;
-        this.reverseTimer = 1.0;
+        this.reverseTimer = 1.1;
         this.reverseSign *= -1;
-        return { throttle: -0.8, steer: 0.8 * this.reverseSign, handbrake: false };
+        this.reverseAttempts++;
+        return { throttle: -0.85, steer: 0.9 * this.reverseSign, handbrake: false };
       }
     } else {
       this.stuckTimer = 0;
+      if (cSpeed > 5.0) this.reverseAttempts = 0;
     }
 
     const aimGap = Math.hypot(aimX - car.x, aimZ - car.z);

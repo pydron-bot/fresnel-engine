@@ -138,11 +138,22 @@ export const WEAPON_SPECS: readonly WeaponSpec[] = [
 export const WEAPON_MAP = new Map<WeaponId, WeaponSpec>(WEAPON_SPECS.map((w) => [w.id, w]));
 
 export interface CombatPoliceTarget {
+  active?: boolean;
   pos: THREE.Vector3;
   yaw: number;
   speed: number;
   hp: number;
   stunTimer: number;
+}
+
+export interface CombatOfficerTarget {
+  id: number;
+  active: boolean;
+  x: number;
+  z: number;
+  hp: number;
+  stunTimer: number;
+  mode: string;
 }
 
 export interface CombatContext {
@@ -156,14 +167,16 @@ export interface CombatContext {
   traffic: readonly TrafficAgent[];
   peds: readonly PedestrianAgent[];
   police: readonly CombatPoliceTarget[];
+  officers?: readonly CombatOfficerTarget[];
   heliPos: THREE.Vector3;
   heliActive: boolean;
-  onAddHeat: (amount: number) => void;
+  onAddHeat: (amount: number, againstPolice?: boolean, crime?: string) => void;
   onAddCred: (amount: number, reason: string) => void;
   onCameraShake: (amount: number) => void;
   onToast: (msg: string) => void;
   onPedHit?: (ped: PedestrianAgent, stunSec: number, fatal: boolean) => void;
   onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
+  onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
   onHeliDamaged?: (dmg: number) => void;
 }
 
@@ -280,6 +293,69 @@ export class CurbsideWeapons {
 
   get isRecentlyFiring(): boolean {
     return this.sinceShot < 1.35;
+  }
+
+  /**
+   * Smoke sight query matching Original Curbside (`systems/smoke.ts`):
+   *  - `inCloud(x, z)`: true inside `6.5 m` radius of an active smoke grenade cloud
+   *  - `blocksSight(ax, az, bx, bz)`: true when line segment intersects `6.5 m` smoke cloud (`> 2.5 m`)
+   */
+  getSmokeView(): {
+    inCloud: (x: number, z: number) => boolean;
+    blocksSight: (ax: number, az: number, bx: number, bz: number) => boolean;
+  } {
+    return {
+      inCloud: (x: number, z: number) => {
+        for (let i = 0; i < this.smokeClouds.length; i++) {
+          const sc = this.smokeClouds[i];
+          if (Math.hypot(x - sc.x, z - sc.z) <= 6.5) return true;
+        }
+        return false;
+      },
+      blocksSight: (ax: number, az: number, bx: number, bz: number) => {
+        if (this.smokeClouds.length === 0) return false;
+        const dx = bx - ax;
+        const dz = bz - az;
+        const segLen = Math.hypot(dx, dz);
+        if (segLen < 2.5) return false;
+        const ux = dx / segLen;
+        const uz = dz / segLen;
+        for (let i = 0; i < this.smokeClouds.length; i++) {
+          const sc = this.smokeClouds[i];
+          const fx = sc.x - ax;
+          const fz = sc.z - az;
+          const t = Math.max(0, Math.min(segLen, fx * ux + fz * uz));
+          const px = ax + ux * t - sc.x;
+          const pz = az + uz * t - sc.z;
+          if (px * px + pz * pz <= 6.5 * 6.5) return true;
+        }
+        return false;
+      },
+    };
+  }
+
+  /** Render an incoming tracer + muzzle flash from an officer, 4★+ cruiser, or 5★ chopper door gunner! */
+  fireEnemyTracer(
+    ox: number,
+    oy: number,
+    oz: number,
+    tx: number,
+    ty: number,
+    tz: number,
+    color = 0xffc857,
+    isBurst = false,
+  ): void {
+    this.spawnTracer(ox, oy, oz, tx, ty, tz, color, isBurst ? 0.095 : 0.085);
+    this.ctx.particles.burst({
+      x: ox,
+      y: oy,
+      z: oz,
+      count: 3,
+      speedMax: 4,
+      colorStart: 0xfff3c4,
+      colorEnd: 0xff7b29,
+      additive: true,
+    });
   }
 
   getAmmo(id: WeaponId): number {
@@ -522,16 +598,31 @@ export class CurbsideWeapons {
         hitAny = true;
         this.ctx.particles.burst({ x: p.x, y: 1.25, z: p.z, count: heavy ? 16 : 9, speedMax: 6, colorStart: 0xffe49a, colorEnd: 0xff5c5c, additive: true });
         this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy);
-        this.ctx.onAddHeat(0.35);
+        this.ctx.onAddHeat(0.30, false, 'assault');
+      }
+    }
+    if (this.ctx.officers) {
+      for (const off of this.ctx.officers) {
+        if (!off.active || off.mode === 'down') continue;
+        const dx = off.x - origin.x;
+        const dz = off.z - origin.z;
+        const d = Math.hypot(dx, dz);
+        if (d < range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.32) {
+          hitAny = true;
+          this.ctx.particles.burst({ x: off.x, y: 1.25, z: off.z, count: heavy ? 16 : 9, speedMax: 6, colorStart: 0xffe49a, colorEnd: 0xff5c5c, additive: true });
+          this.ctx.onOfficerDamaged?.(off, dmg, heavy ? 2.5 : 1.0);
+          this.ctx.onAddHeat(0.60, true, 'shootCop');
+        }
       }
     }
     // Can also punch nearby traffic/police doors!
     for (const pol of this.ctx.police) {
+      if (pol.active === false) continue;
       if (Math.hypot(pol.pos.x - origin.x, pol.pos.z - origin.z) < range + 1.5) {
         hitAny = true;
         this.ctx.onPoliceDamaged?.(pol, dmg * 0.4, pol.pos);
         this.ctx.particles.burst({ x: pol.pos.x, y: 0.9, z: pol.pos.z, count: 10, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
-        this.ctx.onAddHeat(0.6);
+        this.ctx.onAddHeat(0.60, true, 'ramCop');
       }
     }
     if (hitAny) this.ctx.onCameraShake(heavy ? 0.32 : 0.16);
@@ -562,8 +653,9 @@ export class CurbsideWeapons {
       const rx = sx / len, ry = sy / len, rz = sz / len;
 
       let hitDist = spec.range;
-      let hitKind: 'none' | 'wall' | 'ped' | 'car' | 'police' | 'heli' = 'none';
+      let hitKind: 'none' | 'wall' | 'ped' | 'officer' | 'car' | 'police' | 'heli' = 'none';
       let hitPed: PedestrianAgent | null = null;
+      let hitOff: CombatOfficerTarget | null = null;
       let hitPol: CombatPoliceTarget | null = null;
       let hitCar: TrafficAgent | null = null;
 
@@ -601,8 +693,28 @@ export class CurbsideWeapons {
         }
       }
 
+      // 2b. Deployed On-Foot Police Officers
+      if (this.ctx.officers) {
+        for (const off of this.ctx.officers) {
+          if (!off.active || off.mode === 'down') continue;
+          const px = off.x - origin.x;
+          const pz = off.z - origin.z;
+          const proj = px * rx + pz * rz;
+          if (proj < 0.4 || proj > hitDist) continue;
+          const py = origin.y + ry * proj;
+          if (py < 0 || py > 2.05) continue;
+          const perp2 = (px - rx * proj) ** 2 + (pz - rz * proj) ** 2;
+          if (perp2 < 0.68 * 0.68) {
+            hitDist = proj;
+            hitKind = 'officer';
+            hitOff = off;
+          }
+        }
+      }
+
       // 3. Police cruisers
       for (const pol of this.ctx.police) {
+        if (pol.active === false) continue;
         const px = pol.pos.x - origin.x;
         const pz = pol.pos.z - origin.z;
         const proj = px * rx + pz * rz;
@@ -653,6 +765,8 @@ export class CurbsideWeapons {
       const endZ = origin.z + rz * hitDist;
       this.spawnTracer(origin.x, origin.y, origin.z, endX, endY, endZ, spec.tracerColor, 0.075);
 
+      if (pel === 0) this.ctx.onAddHeat(0.05, false, 'gunfire');
+
       if (hitKind === 'wall') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 5, speedMax: 5, colorStart: 0xffe49a, colorEnd: 0x94a3b8, additive: true });
         if (endY < 0.35) {
@@ -661,19 +775,23 @@ export class CurbsideWeapons {
       } else if (hitKind === 'ped' && hitPed) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
         this.ctx.onPedHit?.(hitPed, 4.0, true);
-        this.ctx.onAddHeat(0.45 / spec.pellets);
+        this.ctx.onAddHeat(0.30 / spec.pellets, false, 'assault');
+      } else if (hitKind === 'officer' && hitOff) {
+        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 9, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
+        this.ctx.onOfficerDamaged?.(hitOff, spec.damage, 0.3);
+        this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'police' && hitPol) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
         this.ctx.onPoliceDamaged?.(hitPol, spec.damage * 0.55, this.tmpA.set(endX, endY, endZ));
-        this.ctx.onAddHeat(0.5 / spec.pellets);
+        this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'car' && hitCar) {
         hitCar.speed = Math.max(0, hitCar.speed * 0.4);
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 7, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
-        this.ctx.onAddHeat(0.28 / spec.pellets);
+        this.ctx.onAddHeat(0.10 / spec.pellets, false, 'nuisance');
       } else if (hitKind === 'heli') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 12, speedMax: 9, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
         this.ctx.onHeliDamaged?.(spec.damage);
-        this.ctx.onAddHeat(0.35 / spec.pellets);
+        this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       }
     }
   }
@@ -794,7 +912,17 @@ export class CurbsideWeapons {
     if (targetPed) {
       this.ctx.onPedHit?.(targetPed, 4.0, false);
       this.ctx.onToast('⚡ TASER STUNNED TARGET (4s)!');
-      this.ctx.onAddHeat(0.2);
+      this.ctx.onAddHeat(0.30, false, 'assault');
+    } else if (this.ctx.officers) {
+      for (const off of this.ctx.officers) {
+        if (!off.active || off.mode === 'down') continue;
+        if (Math.hypot(off.x - endX, off.z - endZ) < 1.6) {
+          this.ctx.onOfficerDamaged?.(off, 0, 4.0);
+          this.ctx.onToast('⚡ TASER STUNNED OFFICER (4s)!');
+          this.ctx.onAddHeat(0.60, true, 'shootCop');
+          break;
+        }
+      }
     }
   }
 
@@ -895,18 +1023,33 @@ export class CurbsideWeapons {
         this.ctx.particles.burst({ x: ag.x, y: 1.0, z: ag.z, count: 16, speedMax: 8, colorStart: 0xff9f43, colorEnd: 0xff2200, additive: true });
       }
     }
+    let hitPolice = false;
     for (const pol of this.ctx.police) {
+      if (pol.active === false) continue;
       const d = Math.hypot(pol.pos.x - center.x, pol.pos.z - center.z);
       if (d < radius) {
         hitSomething = true;
+        hitPolice = true;
         this.ctx.onPoliceDamaged?.(pol, carDmg * (1 - d / radius), center);
+      }
+    }
+    if (this.ctx.officers) {
+      for (const off of this.ctx.officers) {
+        if (!off.active || off.mode === 'down') continue;
+        const d = Math.hypot(off.x - center.x, off.z - center.z);
+        if (d < radius) {
+          hitSomething = true;
+          hitPolice = true;
+          this.ctx.onOfficerDamaged?.(off, pedDmg * (1 - d / radius), 3.0);
+        }
       }
     }
     if (this.ctx.heliActive && this.ctx.heliPos.distanceTo(center) < radius + 4.5) {
       hitSomething = true;
+      hitPolice = true;
       this.ctx.onHeliDamaged?.(carDmg * 1.3);
     }
-    this.ctx.onAddHeat(hitSomething ? 1.15 : 0.45);
+    this.ctx.onAddHeat(hitSomething ? 0.85 : 0.60, hitPolice, hitPolice ? 'shootCop' : 'explosion');
   }
 
   private plantStickyCharge(pos: THREE.Vector3): void {
@@ -1223,6 +1366,7 @@ export class CurbsideWeapons {
         continue;
       }
       for (const pol of this.ctx.police) {
+        if (pol.active === false) continue;
         if (Math.hypot(pol.pos.x - st.x, pol.pos.z - st.z) < 2.6 && pol.stunTimer <= 0) {
           pol.stunTimer = 4.2;
           pol.speed *= 0.25;

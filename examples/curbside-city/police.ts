@@ -1,18 +1,211 @@
 /**
- * Curbside 1–5★ Wanted Director, Witness System, Police Search Circle, Roadblocks & Scanner
- * (`examples/curbside-city/police.ts`) — 1:1 gameplay parity for Fresnel Engine (`v3.9.0`).
+ * Authentic 1:1 Port of Original Curbside's Complete Police & Wanted Architecture
+ * (`examples/curbside-city/police.ts`) — `v4.4.0`:
+ *  1. `WantedDirector`: Continuous `heat ∈ [0..5]`, 5-second `Allowance` crime windows, `3.999` Civilian Cap,
+ *     droppable 3–5 s 911 Witness phone calls, sub-1★ cooling, 8 s `RESPONSE_GRACE`, `1.5 s` search transition,
+ *     and star-by-star `[70, 90, 110, 140, 170] m` Search Circle evasion (`6 + 3*stars` s).
+ *  2. Per-unit Building Line-of-Sight (`u.direct` via `CollisionWorld.raycast` + smoke clouds) vs shared radio
+ *     `PursuitTarget`, plus random search-area combing (`searchSpot`) when lost.
+ *  3. Scaling roster (`UNITS_BY_STARS = [0,2,3,4,6,7]`, `SWAT_BY_STARS = [0,0,0,0,2,3]`, `cop_bike` at 1–2★,
+ *     `police_suv` at 3★+), staggered rolling `16 m/s` off-screen lane spawns (`75–140 m`, 65% ahead bias),
+ *     off-screen hopeless/far recycling, and seamless `backToPatrol` dismissal (no pop-in/pop-out!).
+ *  4. Crew lifecycle: `2` officers aboard (`1` on bike); cruisers PARK when officers deploy; `18 m` stop deploy
+ *     + `2.5 s` park/beach stall deploy; re-boarding when player drives off (`>14 m`); 1★ cuff-only, 2★ armed/running
+ *     fire, 3★+ shoot-on-sight with Unarmed Stationary Surrender rule (`< 1.0 m/s`), 4★+ passenger drive-by shots.
+ *  5. Physical `3★+` Multi-Car Roadblocks (`120–170 m` ahead off-screen, `2–3` angled cruisers + armed officers
+ *     behind them, packing up into active pursuit once passed by `45 m`).
+ *  6. `5★`-only Helicopter (`HELI_FROM = 5`, `27 m/s` outrunnable physics, `7.5 m` wandering spotlight,
+ *     `45 s / 30 s` refuel shifts, and `3.0 s` laser warning + lagging burst door gunner).
  */
 import * as THREE from 'three';
-import { PER_RANK } from './economy';
+import type { CollisionWorld, PedestrianAgent, RoadEdge, RoadGraph } from '../../src/index';
+import { PER_RANK, type VehicleArchetype } from './economy';
+import {
+  CRUISE_BY_STARS,
+  CurbsidePursuitAI,
+  TOP_BY_STARS,
+  UNITS_BY_STARS,
+  wrapAngle,
+  type PhysicsCarState,
+  type PursuitInput,
+} from './curbsidePhysics';
+
+// ---- Exact Original Curbside Police Liveries & Uniforms (`src/systems/police.ts`) ----
+export const POLICE_PAINT_HEX = 0xf2f2f2;
+export const SWAT_PAINT_HEX = 0x1b1f27;
+
+export const COP_OUTFIT_HEX = {
+  shirt: 0x2c4a8a,
+  pants: 0x151d33,
+  shoes: 0x0b0b0d,
+  hair: 0x203469, // Navy peaked cap
+  badge: 0xfbbf24,
+} as const;
+
+export const SWAT_OUTFIT_HEX = {
+  shirt: 0x22262d,
+  pants: 0x1a1d22,
+  shoes: 0x0b0b0d,
+  hair: 0x15171b, // Tactical helmet
+  badge: 0x94a3b8,
+} as const;
+
+export const OFFICER_SKINS = [0xe0ac84, 0xc68e63, 0x8d5a3b, 0xf1c9a5, 0x5e3b26] as const;
 
 export const WANTED_TITLES = ['', 'WANTED', 'HOT PURSUIT', 'ROADBLOCKS', 'SWAT RESPONSE', 'CHOPPER'] as const;
-export const SEARCH_RADII = [0, 75, 100, 125, 150, 170] as const;
+/** Exact Curbside `SEARCH_RADIUS = [0, 70, 90, 110, 140, 170]` m. */
+export const SEARCH_RADII = [0, 70, 90, 110, 140, 170] as const;
+
+export const SWAT_BY_STARS = [0, 0, 0, 0, 2, 3] as const;
+export const SPAWN_EVERY = [0, 5.0, 3.0, 2.0, 1.6, 1.2] as const;
+export const FIRST_SPAWN = 0.6;
+export const SPAWN_RANGE = [75, 140] as const;
+export const SPAWN_SPEED = 16;
+export const LEAVE_SPEED = 8;
+export const DESPAWN_RANGE = 210;
+export const VIEW_MARGIN = 8;
+
+export const CAR_PROXIMITY = 20;
+export const CAR_SIGHT = 62;
+export const OFFICER_PROXIMITY = 15;
+export const OFFICER_SIGHT = 40;
+export const SIGHT_HZ = 4;
+
+export const DEPLOY_RANGE = 18;
+export const STALL_SECONDS = 2.5;
+export const FOOT_CHASE_RANGE = 140;
+export const STALL_SPEED = 1.5;
+export const RECALL_RANGE = 14;
+export const ABANDON_RANGE = 30;
+export const OFFICER_DESPAWN = 90;
+export const SHOOT_FROM = 7;
+export const SURRENDER_SPEED = 1.0;
+export const CAR_SHOT_RANGE = 20;
+export const CAR_SHOT_EVERY = 2.2;
+export const CREW_WAIT = 12;
+
+export const ROADBLOCK_FROM = 3;
+export const ROADBLOCK_EVERY = 25;
+export const ROADBLOCK_PASSED = 45;
+export const ROADBLOCK_LIFE = 35;
+
+export const HELI_FROM = 5;
+export const HELI_SPEED = 27;
+export const HELI_ACCEL = 7;
+export const HELI_SPAWN = 140;
+export const HELI_GONE = 210;
+export const HELI_SHIFT = 45;
+export const HELI_REFUEL = 30;
+export const SPOT_RADIUS = 7.5;
+
+/** All tall static structure tags in `CollisionWorld` that block police/helicopter line-of-sight. */
+export const BUILDING_LOS_TAGS: readonly string[] = [
+  'building',
+  'police',
+  'hospital',
+  'fire',
+  'motel',
+  'shop',
+  'trailer',
+  'house',
+  'boathouse',
+  'lighthouse',
+  'solid',
+];
+
+export function searchRadiusForStars(stars: number): number {
+  return SEARCH_RADII[Math.min(5, Math.max(0, Math.floor(stars)))] ?? 0;
+}
+
+export interface SmokeSightView {
+  inCloud(x: number, z: number): boolean;
+  blocksSight(ax: number, az: number, bx: number, bz: number): boolean;
+}
+
+const NO_SMOKE: SmokeSightView = {
+  inCloud: () => false,
+  blocksSight: () => false,
+};
+
+/** Exact building + smoke 2D line-of-sight test (`src/systems/sight.ts`). */
+export function hasPoliceLineOfSight(
+  collision: CollisionWorld | null,
+  smoke: SmokeSightView,
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+): boolean {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.5) return true;
+  if (smoke.inCloud(bx, bz) || smoke.blocksSight(ax, az, bx, bz)) return false;
+  if (!collision) return true;
+  const hit = collision.raycast(ax, az, dx / dist, dz / dist, dist - 0.35, BUILDING_LOS_TAGS);
+  return hit === null;
+}
+
+// ============================================================================
+// 1. Exact Crimes, 5s Allowances, Civilian Cap, Witnesses & Search Circle Evasion
+// ============================================================================
+
+export type CrimeKind =
+  | 'assault'
+  | 'carjack'
+  | 'gunfire'
+  | 'nuisance'
+  | 'explosion'
+  | 'ramCop'
+  | 'shootCop'
+  | 'copDown'
+  | 'copCarWrecked'
+  | 'copCarStolen'
+  | 'tookGetaway';
+
+interface CrimeSpec {
+  add: number;
+  floor?: number;
+  againstPolice: boolean;
+  windowCap?: number; // Max heat added per 5s window (`Allowance`)
+  witnessable?: boolean;
+  label: string;
+}
+
+const CRIME_SPECS: Readonly<Record<CrimeKind, CrimeSpec>> = {
+  assault:       { add: 0.30, againstPolice: false, witnessable: true, label: 'Assault' },
+  carjack:       { add: 0.35, againstPolice: false, witnessable: true, label: 'Grand Theft Auto' },
+  gunfire:       { add: 0.05, againstPolice: false, windowCap: 0.50, label: 'Shots Fired' },
+  nuisance:      { add: 0.10, againstPolice: false, windowCap: 0.20, label: 'Reckless Disturbance' },
+  explosion:     { add: 0.60, againstPolice: false, label: 'Explosion' },
+  ramCop:        { add: 0.60, againstPolice: true, windowCap: 0.90, label: 'Ramming Police Unit' },
+  shootCop:      { add: 0.15, againstPolice: true, windowCap: 0.60, label: 'Firing on Officers' },
+  copDown:       { add: 1.00, againstPolice: true, windowCap: 1.00, label: 'Officer Down' },
+  copCarWrecked: { add: 1.00, againstPolice: true, label: 'Police Vehicle Destroyed' },
+  copCarStolen:  { add: 0.65, floor: 1.0, againstPolice: true, label: 'Stolen Police Cruiser' },
+  tookGetaway:   { add: 0.50, floor: 2.0, againstPolice: true, label: 'Getaway Vehicle Spotted' },
+};
+
+const CIVILIAN_CAP = 3.999;
+const ALLOWANCE_WINDOW = 5.0;
+const COOL_AFTER = 10.0;
+const COOL_RATE = 0.03;
+const RESPONSE_GRACE = 8.0;
+const SEARCH_AFTER = 1.5;
+const EVADE_BASE = 6.0;
+const EVADE_PER_STAR = 3.0;
+const WITNESS_COP_RANGE = 60;
+const WITNESS_PED_RANGE = 26;
+const WITNESS_CALL_RANGE = 45;
 
 export interface PendingWitness {
   x: number;
   z: number;
   timer: number;
+  maxTimer: number;
   starsToAdd: number;
+  crime?: CrimeKind;
+  pedId?: number;
   reason: string;
 }
 
@@ -28,33 +221,147 @@ export interface RoadblockState {
   z: number;
   yaw: number;
   smashed: boolean;
-  group: THREE.Group;
+  group?: THREE.Group;
 }
 
 export class WantedDirector {
+  /** Continuous heat in `[0, 5]`; `stars === Math.floor(heat)`. */
+  heat = 0;
   stars = 0;
   peakStars = 0;
+  state: 'calm' | 'chasing' | 'searching' = 'calm';
   evadeTimer = 0;
   evading = false;
   blinkPhase = 0;
+  /** Remaining `RESPONSE_GRACE` seconds during which dispatch knows live suspect coordinates. */
+  graceTimer = 0;
+  unseenTimer = 0;
+  quietTimer = 0;
+
   searchCircle: SearchCircle | null = null;
   witness: PendingWitness | null = null;
   lastScannerLine = '';
   scannerTimer = 0;
 
-  // 5★ Helicopter Door Gunner warning ring & refuel cycle
-  heliFuel = 55;
+  // Exposed for HUD / compatibility
+  heliFuel = HELI_SHIFT;
   heliRefueling = false;
-  gunnerCooldown = 4.0;
+  gunnerCooldown = 3.0;
   gunnerAimPos: { x: number; z: number; charge: number } | null = null;
-
   roadblock: RoadblockState | null = null;
 
+  private readonly allowanceUsed = new Map<CrimeKind, { used: number; resetIn: number }>();
+
+  get tracked(): boolean {
+    return this.graceTimer > 0;
+  }
+
+  get evadeProgress(): number {
+    if (this.stars <= 0) return 0;
+    const dur = EVADE_BASE + EVADE_PER_STAR * this.stars;
+    return Math.min(1, this.evadeTimer / dur);
+  }
+
+  private takeAllowance(crime: CrimeKind, amount: number, cap?: number): number {
+    if (cap === undefined) return amount;
+    let slot = this.allowanceUsed.get(crime);
+    if (!slot || slot.resetIn <= 0) {
+      slot = { used: 0, resetIn: ALLOWANCE_WINDOW };
+      this.allowanceUsed.set(crime, slot);
+    }
+    const allowed = Math.max(0, Math.min(amount, cap - slot.used));
+    slot.used += allowed;
+    return allowed;
+  }
+
+  /** Cancel an active 911 witness phone call if that pedestrian was knocked down or stunned! */
+  cancelWitnessIfPed(pedId: number, px?: number, pz?: number): boolean {
+    if (!this.witness) return false;
+    if (this.witness.pedId !== undefined && this.witness.pedId === pedId) {
+      this.witness = null;
+      return true;
+    }
+    if (px !== undefined && pz !== undefined && Math.hypot(px - this.witness.x, pz - this.witness.z) < 2.2) {
+      this.witness = null;
+      return true;
+    }
+    return false;
+  }
+
   /**
-   * Report a crime. If a cop is within 60 m or `againstPolice` is true, stars apply immediately;
-   * otherwise a 3.2 s passer-by witness call starts (player can flee >45 m or knock out witness to stop!).
-   * Civilian crimes cap at 3★; 4★ and 5★ require attacking police!
+   * Commit an exact Curbside `CrimeKind` (or legacy `reportCrime` payload) with 5-second allowances,
+   * `3.999` civilian cap, 911 passer-by witness phone calls, and `8 s` `RESPONSE_GRACE`!
    */
+  commitCrime(opts: {
+    crime: CrimeKind;
+    x: number;
+    z: number;
+    nearestCopDist: number;
+    peds?: readonly PedestrianAgent[];
+    district: string;
+    carLabel: string;
+    reason?: string;
+  }): { escalated: boolean; newStars: number; scannerLine?: string; witnessStarted?: boolean } {
+    const spec = CRIME_SPECS[opts.crime];
+    this.quietTimer = 0;
+
+    // Witness check: `assault` and `carjack` at 0★ with no cop within 60m require a passer-by to dial 911!
+    if (spec.witnessable && !spec.againstPolice && this.stars === 0 && opts.nearestCopDist > WITNESS_COP_RANGE) {
+      if (opts.peds && opts.peds.length > 0) {
+        let caller: PedestrianAgent | null = null;
+        let bestD = WITNESS_PED_RANGE;
+        for (let i = 0; i < opts.peds.length; i++) {
+          const p = opts.peds[i];
+          const dx = opts.x - p.x;
+          const dz = opts.z - p.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.8 || d >= bestD) continue;
+          const pfx = Math.sin(p.yaw), pfz = Math.cos(p.yaw);
+          const inCone = d < 4.0 || (dx * pfx + dz * pfz) / d >= 0.2588; // cos(75°)
+          if (inCone) {
+            bestD = d;
+            caller = p;
+          }
+        }
+        if (!caller) {
+          // Unwitnessed crime in an empty alley!
+          return { escalated: false, newStars: this.stars };
+        }
+        if (!this.witness) {
+          const callDur = 3.2 + (caller.id % 5) * 0.35;
+          this.witness = {
+            x: caller.x,
+            z: caller.z,
+            timer: callDur,
+            maxTimer: callDur,
+            starsToAdd: Math.max(1, spec.add),
+            crime: opts.crime,
+            pedId: caller.id,
+            reason: opts.reason ?? spec.label,
+          };
+          return { escalated: false, newStars: this.stars, witnessStarted: true };
+        }
+        return { escalated: false, newStars: this.stars };
+      } else if (!this.witness) {
+        this.witness = {
+          x: opts.x,
+          z: opts.z,
+          timer: 3.2,
+          maxTimer: 3.2,
+          starsToAdd: Math.max(1, spec.add),
+          crime: opts.crime,
+          reason: opts.reason ?? spec.label,
+        };
+        return { escalated: false, newStars: this.stars, witnessStarted: true };
+      }
+      return { escalated: false, newStars: this.stars };
+    }
+
+    const delta = this.takeAllowance(opts.crime, spec.add, spec.windowCap);
+    return this.applyHeatDelta(delta, spec.floor ?? 0, spec.againstPolice, opts.x, opts.z, opts.reason ?? spec.label, opts.district, opts.carLabel);
+  }
+
+  /** Backwards-compatible crime report entry point (maps onto continuous `heat` + `CIVILIAN_CAP` + `RESPONSE_GRACE`). */
   reportCrime(opts: {
     x: number;
     z: number;
@@ -64,33 +371,91 @@ export class WantedDirector {
     reason: string;
     district: string;
     carLabel: string;
+    crime?: CrimeKind;
+    peds?: readonly PedestrianAgent[];
   }): { escalated: boolean; newStars: number; scannerLine?: string; witnessStarted?: boolean } {
-    const cap = opts.againstPolice ? 5 : 3;
-    const immediate = opts.againstPolice || opts.nearestCopDist < 60 || this.stars >= 1;
-
+    if (opts.crime) {
+      return this.commitCrime({
+        crime: opts.crime,
+        x: opts.x,
+        z: opts.z,
+        nearestCopDist: opts.nearestCopDist,
+        peds: opts.peds,
+        district: opts.district,
+        carLabel: opts.carLabel,
+        reason: opts.reason,
+      });
+    }
+    this.quietTimer = 0;
+    const immediate = opts.againstPolice || opts.nearestCopDist <= WITNESS_COP_RANGE || this.stars >= 1;
     if (!immediate) {
       if (!this.witness) {
-        this.witness = { x: opts.x, z: opts.z, timer: 3.2, starsToAdd: Math.max(1, opts.deltaStars), reason: opts.reason };
+        this.witness = {
+          x: opts.x,
+          z: opts.z,
+          timer: 3.2,
+          maxTimer: 3.2,
+          starsToAdd: Math.max(1, opts.deltaStars),
+          reason: opts.reason,
+        };
         return { escalated: false, newStars: this.stars, witnessStarted: true };
       }
       return { escalated: false, newStars: this.stars };
     }
+    return this.applyHeatDelta(opts.deltaStars, 0, opts.againstPolice, opts.x, opts.z, opts.reason, opts.district, opts.carLabel);
+  }
 
-    const prev = this.stars;
-    const target = Math.min(cap, Math.max(this.stars, Math.floor(this.stars + opts.deltaStars)));
-    this.stars = Math.max(this.stars, target);
+  private applyHeatDelta(
+    delta: number,
+    floorHeat: number,
+    againstPolice: boolean,
+    x: number,
+    z: number,
+    reason: string,
+    district: string,
+    carLabel: string,
+  ): { escalated: boolean; newStars: number; scannerLine?: string } {
+    const prevStars = this.stars;
+    const cap = againstPolice ? 5.0 : Math.max(this.heat, CIVILIAN_CAP);
+    let next = Math.max(this.heat, floorHeat) + delta;
+    next = Math.min(5.0, Math.min(cap, next));
+    this.heat = next;
+    this.stars = Math.min(5, Math.floor(this.heat));
+
     if (this.stars > this.peakStars) this.peakStars = this.stars;
-    this.updateSearchCircle(opts.x, opts.z);
-    this.evadeTimer = 0;
-    this.evading = false;
+    if (this.stars > 0) {
+      this.updateSearchCircle(x, z);
+      this.evadeTimer = 0;
+      this.evading = false;
+      this.unseenTimer = 0;
+      this.state = 'chasing';
+    }
 
     let scannerLine: string | undefined;
-    if (this.stars > prev) {
-      scannerLine = `DISPATCH: ${WANTED_TITLES[this.stars]} (${this.stars}★) — ${opts.carLabel} in ${opts.district} (${opts.reason})`;
+    if (this.stars > prevStars) {
+      // New star gained -> 8s dispatch live-track grace so evasion can't start before units arrive!
+      this.graceTimer = RESPONSE_GRACE;
+      scannerLine = `DISPATCH: ${WANTED_TITLES[this.stars]} (${this.stars}★) — ${carLabel} in ${district} (${reason})`;
       this.lastScannerLine = scannerLine;
       this.scannerTimer = 5.5;
     }
-    return { escalated: this.stars > prev, newStars: this.stars, scannerLine };
+    return { escalated: this.stars > prevStars, newStars: this.stars, scannerLine };
+  }
+
+  setHeatDirect(h: number, x = 0, z = 0): void {
+    this.heat = Math.max(0, Math.min(5, h));
+    this.stars = Math.min(5, Math.floor(this.heat));
+    if (this.stars > this.peakStars) this.peakStars = this.stars;
+    if (this.stars > 0) {
+      this.state = 'chasing';
+      this.graceTimer = RESPONSE_GRACE;
+      this.unseenTimer = 0;
+      this.evadeTimer = 0;
+      this.evading = false;
+      this.updateSearchCircle(x, z);
+    } else {
+      this.clearHeat();
+    }
   }
 
   updateSearchCircle(x: number, z: number): void {
@@ -98,24 +463,33 @@ export class WantedDirector {
       this.searchCircle = null;
       return;
     }
-    this.searchCircle = { x, z, radius: SEARCH_RADII[Math.min(5, Math.max(1, this.stars))] };
+    this.searchCircle = { x, z, radius: searchRadiusForStars(this.stars) };
   }
 
   clearHeat(): void {
+    this.heat = 0;
     this.stars = 0;
+    this.state = 'calm';
+    this.graceTimer = 0;
+    this.unseenTimer = 0;
     this.evadeTimer = 0;
     this.evading = false;
     this.searchCircle = null;
     this.witness = null;
     this.gunnerAimPos = null;
+    this.allowanceUsed.clear();
   }
 
-  /** Step witness countdown, Search Circle star-by-star fade, and 5★ heli gunner cycle. */
+  /**
+   * Step witness 911 countdown, sub-1★ fractional cooling, `RESPONSE_GRACE`, `1.5 s` search blink,
+   * and star-by-star `[70..170] m` Search Circle evasion!
+   * Note: `nearestCopDistOrSeen` accepts either a boolean (`police.seen`) or legacy distance in meters.
+   */
   step(
     dt: number,
     playerX: number,
     playerZ: number,
-    nearestCopDist: number,
+    nearestCopDistOrSeen: number | boolean,
     inSmoke: boolean,
     ghostRank: number,
     district: string,
@@ -123,29 +497,34 @@ export class WantedDirector {
   ): {
     witnessTriggered: boolean;
     starDropped: boolean;
+    allEvaded: boolean;
     scannerLine?: string;
     gunnerFired?: { x: number; z: number };
   } {
     let witnessTriggered = false;
     let starDropped = false;
+    let allEvaded = false;
     let scannerLine: string | undefined;
-    let gunnerFired: { x: number; z: number } | undefined;
 
     if (this.scannerTimer > 0) this.scannerTimer = Math.max(0, this.scannerTimer - dt);
 
-    // 1. Witness call-in timer (escape > 48m or hide in smoke to cancel!)
+    // Tick 5-second crime allowance windows
+    for (const [k, slot] of this.allowanceUsed) {
+      slot.resetIn -= dt;
+      if (slot.resetIn <= 0) this.allowanceUsed.delete(k);
+    }
+
+    // 1. 911 Witness phone call timer (flee > 45m, hide in smoke, or knock caller down to drop call!)
     if (this.witness) {
       const wd = Math.hypot(playerX - this.witness.x, playerZ - this.witness.z);
-      if (wd > 48 || inSmoke) {
+      if (wd > WITNESS_CALL_RANGE || inSmoke) {
         this.witness = null;
       } else {
         this.witness.timer -= dt;
         if (this.witness.timer <= 0) {
           const w = this.witness;
           this.witness = null;
-          this.stars = Math.min(3, Math.max(1, this.stars + w.starsToAdd));
-          if (this.stars > this.peakStars) this.peakStars = this.stars;
-          this.updateSearchCircle(playerX, playerZ);
+          this.applyHeatDelta(Math.max(1.0 - this.heat, w.starsToAdd), 1.0, false, playerX, playerZ, w.reason, district, carLabel);
           witnessTriggered = true;
           scannerLine = `911 CALL: Witness reported ${w.reason} — ${carLabel} in ${district}!`;
           this.lastScannerLine = scannerLine;
@@ -154,125 +533,1562 @@ export class WantedDirector {
       }
     }
 
-    // 2. Police sight vs Search Circle evasion
-    if (this.stars > 0) {
-      const spotted = !inSmoke && nearestCopDist < (this.stars >= 4 ? 46 : 36);
-      if (spotted) {
-        this.updateSearchCircle(playerX, playerZ);
-        this.evadeTimer = 0;
-        this.evading = false;
-      } else if (this.searchCircle) {
-        const distOut = Math.hypot(playerX - this.searchCircle.x, playerZ - this.searchCircle.z);
-        const outside = distOut > this.searchCircle.radius || inSmoke;
-        this.evading = outside;
-        if (outside) {
-          this.blinkPhase += dt * 7;
-          const speedBonus = 1 + ghostRank * PER_RANK.ghost + (inSmoke ? 0.65 : 0);
-          this.evadeTimer += dt * speedBonus;
-          const fadeInterval = 6.5 + this.stars * 1.4;
-          if (this.evadeTimer >= fadeInterval) {
-            this.evadeTimer = 0;
-            this.stars = Math.max(0, this.stars - 1);
-            starDropped = true;
-            if (this.stars === 0) {
-              this.clearHeat();
-              scannerLine = `DISPATCH: Suspect lost in ${district}. All units resume patrol.`;
-              this.lastScannerLine = scannerLine;
-              this.scannerTimer = 4.5;
-            } else {
-              this.updateSearchCircle(this.searchCircle.x, this.searchCircle.z);
-            }
-          }
-        } else {
-          this.evadeTimer = Math.max(0, this.evadeTimer - dt * 0.4);
+    // 2. Sub-1★ fractional heat cooling (`COOL_AFTER = 10s`, `COOL_RATE = 0.03/s`)
+    if (this.stars === 0) {
+      this.state = 'calm';
+      if (this.heat > 0) {
+        this.quietTimer += dt;
+        if (this.quietTimer >= COOL_AFTER) {
+          this.heat = Math.max(0, this.heat - COOL_RATE * dt);
         }
       }
+      return { witnessTriggered, starDropped, allEvaded, scannerLine };
     }
 
-    // 3. 5★ Helicopter Refuel & Door Gunner bursts
-    if (this.stars >= 5) {
-      if (this.heliRefueling) {
-        this.heliFuel += dt * 4.2;
-        this.gunnerAimPos = null;
-        if (this.heliFuel >= 55) {
-          this.heliFuel = 55;
-          this.heliRefueling = false;
-          scannerLine = 'AIR-1: Refueled and back on station!';
-          this.lastScannerLine = scannerLine;
-          this.scannerTimer = 4.0;
+    // 3. Determine whether police currently have eyes on suspect
+    const seen = typeof nearestCopDistOrSeen === 'boolean'
+      ? (nearestCopDistOrSeen && !inSmoke)
+      : (!inSmoke && nearestCopDistOrSeen < (this.stars >= 4 ? 46 : 36));
+
+    if (seen) {
+      // First real visual contact ends `RESPONSE_GRACE` and pins Search Circle to live position!
+      this.graceTimer = 0;
+      this.unseenTimer = 0;
+      this.evadeTimer = 0;
+      this.evading = false;
+      this.state = 'chasing';
+      this.updateSearchCircle(playerX, playerZ);
+    } else if (this.graceTimer > 0) {
+      // Dispatch response grace (up to 8s before first unit sees you): tracks live position!
+      this.graceTimer = Math.max(0, this.graceTimer - dt);
+      this.unseenTimer = 0;
+      this.evadeTimer = 0;
+      this.evading = false;
+      this.state = 'chasing';
+      this.updateSearchCircle(playerX, playerZ);
+    } else {
+      this.unseenTimer += dt;
+      if (this.unseenTimer >= SEARCH_AFTER) {
+        this.state = 'searching';
+        this.blinkPhase += dt * 6.5;
+      }
+      if (!this.searchCircle) {
+        this.updateSearchCircle(playerX, playerZ);
+      }
+      const sc = this.searchCircle!;
+      const distFromLastKnown = Math.hypot(playerX - sc.x, playerZ - sc.z);
+      const outsideCircle = distFromLastKnown > sc.radius;
+      this.evading = outsideCircle;
+
+      if (outsideCircle) {
+        const ghostMult = 1 + ghostRank * PER_RANK.ghost;
+        this.evadeTimer += dt * ghostMult;
+        const needed = EVADE_BASE + EVADE_PER_STAR * this.stars; // 9s, 12s, 15s, 18s, 21s
+        if (this.evadeTimer >= needed) {
+          this.evadeTimer = 0;
+          const nextStars = Math.max(0, this.stars - 1);
+          starDropped = true;
+          if (nextStars === 0) {
+            allEvaded = true;
+            this.clearHeat();
+            scannerLine = `DISPATCH: Suspect lost in ${district}. All units resume patrol.`;
+            this.lastScannerLine = scannerLine;
+            this.scannerTimer = 4.5;
+          } else {
+            this.stars = nextStars;
+            this.heat = nextStars;
+            this.updateSearchCircle(sc.x, sc.z);
+            scannerLine = `DISPATCH: Visual lost — dropping response to ${nextStars}★ (${WANTED_TITLES[nextStars]}).`;
+            this.lastScannerLine = scannerLine;
+            this.scannerTimer = 3.5;
+          }
         }
       } else {
-        this.heliFuel -= dt;
-        if (this.heliFuel <= 0) {
-          this.heliRefueling = true;
-          this.gunnerAimPos = null;
-          scannerLine = 'AIR-1: Low fuel — breaking off to refuel!';
-          this.lastScannerLine = scannerLine;
-          this.scannerTimer = 4.0;
-        } else if (!inSmoke) {
-          if (this.gunnerAimPos) {
-            this.gunnerAimPos.charge += dt / 1.35;
-            if (this.gunnerAimPos.charge >= 1) {
-              gunnerFired = { x: this.gunnerAimPos.x, z: this.gunnerAimPos.z };
-              this.gunnerAimPos = null;
-              this.gunnerCooldown = 4.2;
-            }
-          } else {
-            this.gunnerCooldown -= dt;
-            if (this.gunnerCooldown <= 0) {
-              this.gunnerAimPos = { x: playerX, z: playerZ, charge: 0 };
-            }
-          }
-        }
+        // Re-entering the search circle resets evasion progress immediately (exact Curbside rule!)
+        this.evadeTimer = 0;
       }
-    } else {
-      this.gunnerAimPos = null;
-      this.heliFuel = Math.min(55, this.heliFuel + dt * 2);
-      this.heliRefueling = false;
     }
 
-    return { witnessTriggered, starDropped, scannerLine, gunnerFired };
-  }
-
-  /** Build or relocate a 3★+ Police Roadblock ahead of the player. */
-  ensureRoadblock(scene: THREE.Scene, x: number, z: number, yaw: number): RoadblockState {
-    if (!this.roadblock) {
-      const g = new THREE.Group();
-      const barrierMat = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 });
-      const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 });
-      for (const ox of [-3.4, 0, 3.4]) {
-        const b = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.05, 0.55), barrierMat);
-        b.position.set(ox, 0.52, 0);
-        b.castShadow = true;
-        g.add(b);
-        const st = new THREE.Mesh(new THREE.BoxGeometry(2.44, 0.24, 0.58), stripeMat);
-        st.position.set(ox, 0.72, 0);
-        g.add(st);
-      }
-      // Flashing red/blue strobe cones
-      const coneL = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 8), new THREE.MeshBasicMaterial({ color: 0x3b82f6 }));
-      coneL.position.set(-5.2, 0.38, 0.4);
-      const coneR = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.75, 8), new THREE.MeshBasicMaterial({ color: 0xef4444 }));
-      coneR.position.set(5.2, 0.38, 0.4);
-      g.add(coneL, coneR);
-      scene.add(g);
-      this.roadblock = { active: true, x, z, yaw, smashed: false, group: g };
-    }
-    this.roadblock.active = true;
-    this.roadblock.smashed = false;
-    this.roadblock.x = x;
-    this.roadblock.z = z;
-    this.roadblock.yaw = yaw;
-    this.roadblock.group.visible = true;
-    this.roadblock.group.position.set(x, 0, z);
-    this.roadblock.group.rotation.y = yaw;
-    return this.roadblock;
+    return { witnessTriggered, starDropped, allEvaded, scannerLine };
   }
 
   hideRoadblock(): void {
     if (this.roadblock) {
       this.roadblock.active = false;
-      this.roadblock.group.visible = false;
+      if (this.roadblock.group) this.roadblock.group.visible = false;
     }
+  }
+}
+
+// ============================================================================
+// 2. Road-Graph Ahead Roadblock Site Finder (`src/systems/graphRoadblock.ts`)
+// ============================================================================
+
+export interface GroundViewRect {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export function isInsideView(x: number, z: number, view: GroundViewRect | null, margin = VIEW_MARGIN): boolean {
+  if (!view) return false;
+  return (
+    x >= view.minX - margin &&
+    x <= view.maxX + margin &&
+    z >= view.minZ - margin &&
+    z <= view.maxZ + margin
+  );
+}
+
+export interface RoadblockSite {
+  x: number;
+  z: number;
+  /** Direction suspect is travelling along the road (`atan2(edge.dx, edge.dz)`). */
+  heading: number;
+  width: number;
+  edge: RoadEdge;
+}
+
+/**
+ * Trace straight ahead along the player's current road direction (`120–170 m` ahead, off-screen)
+ * to place a physical multi-car police roadblock across the lanes (`graphRoadblock.ts`).
+ */
+export function findRoadblockSite(
+  graph: RoadGraph,
+  px: number,
+  pz: number,
+  vx: number,
+  vz: number,
+  view: GroundViewRect | null,
+): RoadblockSite | null {
+  const spd = Math.hypot(vx, vz);
+  if (spd < 10 || graph.edges.length === 0) return null;
+  const dirX = vx / spd;
+  const dirZ = vz / spd;
+
+  // 1. Find the road edge the suspect is currently speeding along (`along >= 0.8`)
+  let startEdge: RoadEdge | null = null;
+  let startAlong = 0;
+  let bestLat = 14;
+  for (let i = 0; i < graph.edges.length; i++) {
+    const e = graph.edges[i];
+    const dot = e.dx * dirX + e.dz * dirZ;
+    if (dot < 0.8) continue;
+    const a = graph.nodes[e.from];
+    const rx = px - a.x, rz = pz - a.z;
+    const along = rx * e.dx + rz * e.dz;
+    if (along < -6 || along > e.length + 6) continue;
+    const lat = Math.abs(rx * (-e.dz) + rz * e.dx);
+    if (lat < bestLat) {
+      bestLat = lat;
+      startEdge = e;
+      startAlong = Math.max(0, Math.min(e.length, along));
+    }
+  }
+  if (!startEdge) return null;
+
+  // 2. Walk straight through connected intersections (`dot >= 0.82`) until `120..170 m` ahead
+  let cur = startEdge;
+  let travelled = -startAlong;
+  for (let hop = 0; hop < 8; hop++) {
+    const segStart = Math.max(0, 120 - travelled);
+    const segEnd = Math.min(cur.length, 170 - travelled);
+    // Keep at least 14m clear of intersection nodes so barricade sits cleanly across the street!
+    const lo = Math.max(14, segStart);
+    const hi = Math.min(cur.length - 14, segEnd);
+    if (hi >= lo) {
+      const mid = (lo + hi) * 0.5;
+      const a = graph.nodes[cur.from];
+      const sx = a.x + cur.dx * mid;
+      const sz = a.z + cur.dz * mid;
+      if (!isInsideView(sx, sz, view, 12)) {
+        return {
+          x: sx,
+          z: sz,
+          heading: Math.atan2(cur.dx, cur.dz),
+          width: cur.roadWidth ?? 14,
+          edge: cur,
+        };
+      }
+    }
+    travelled += cur.length;
+    if (travelled > 175) break;
+
+    const outs = graph.outgoing.get(cur.to) ?? [];
+    let straight: RoadEdge | null = null;
+    let bestDot = 0.82;
+    for (const cand of outs) {
+      if (cand.to === cur.from) continue;
+      const d = cur.dx * cand.dx + cur.dz * cand.dz;
+      if (d > bestDot) {
+        bestDot = d;
+        straight = cand;
+      }
+    }
+    if (!straight) break;
+    cur = straight;
+  }
+  return null;
+}
+
+// ============================================================================
+// 3. 5★ Police Helicopter & Lagging Burst Door Gunner (`helicopter.ts`, `heliGunner.ts`)
+// ============================================================================
+
+export interface HeliSimState {
+  active: boolean;
+  leaving: boolean;
+  refuelTimer: number;
+  shiftTimer: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  heading: number;
+  spotX: number;
+  spotZ: number;
+  sees: boolean;
+  phase: number;
+  hp: number;
+  downTimer: number;
+}
+
+export interface GunnerSimState {
+  phase: 'idle' | 'aim' | 'burst';
+  aimX: number;
+  aimZ: number;
+  /** `0..1` warning progress during `'aim'` (ring closes & blinks faster!). */
+  warn: number;
+  timer: number;
+  roundsLeft: number;
+  shotCooldown: number;
+  hasFiredBefore: boolean;
+}
+
+export function createHeliSim(): HeliSimState {
+  return {
+    active: false,
+    leaving: false,
+    refuelTimer: 0,
+    shiftTimer: HELI_SHIFT,
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    heading: 0,
+    spotX: 0,
+    spotZ: 0,
+    sees: false,
+    phase: 0,
+    hp: 220,
+    downTimer: 0,
+  };
+}
+
+export function createGunnerSim(): GunnerSimState {
+  return {
+    phase: 'idle',
+    aimX: 0,
+    aimZ: 0,
+    warn: 0,
+    timer: 3.0,
+    roundsLeft: 0,
+    shotCooldown: 0,
+    hasFiredBefore: false,
+  };
+}
+
+export function stepCurbsideHelicopter(
+  h: HeliSimState,
+  g: GunnerSimState,
+  dt: number,
+  opts: {
+    stars: number;
+    targetX: number;
+    targetZ: number;
+    suspectX: number;
+    suspectZ: number;
+    surrendering: boolean;
+    collision: CollisionWorld | null;
+    smoke: SmokeSightView;
+  },
+): { scannerLine?: string; shots: { x: number; z: number }[] } {
+  const shots: { x: number; z: number }[] = [];
+  let scannerLine: string | undefined;
+
+  if (h.downTimer > 0) {
+    h.downTimer = Math.max(0, h.downTimer - dt);
+    h.active = false;
+    h.sees = false;
+    g.phase = 'idle';
+    return { shots };
+  }
+
+  const wanted = opts.stars >= HELI_FROM;
+  if (!wanted) {
+    if (h.active) h.leaving = true;
+    h.refuelTimer = 0;
+    h.shiftTimer = HELI_SHIFT;
+  } else if (!h.active) {
+    if (h.refuelTimer > 0) {
+      h.refuelTimer -= dt;
+      if (h.refuelTimer > 0) {
+        h.sees = false;
+        g.phase = 'idle';
+        return { shots };
+      }
+      scannerLine = 'AIR-1: Refueled and back on station!';
+    }
+    // Spawn 140m out and fly in at 27 m/s!
+    const ang = (h.phase * 1.7 + 0.9) % (Math.PI * 2);
+    h.x = opts.targetX + Math.cos(ang) * HELI_SPAWN;
+    h.z = opts.targetZ + Math.sin(ang) * HELI_SPAWN;
+    h.heading = Math.atan2(opts.targetX - h.x, opts.targetZ - h.z);
+    h.vx = Math.sin(h.heading) * HELI_SPEED * 0.75;
+    h.vz = Math.cos(h.heading) * HELI_SPEED * 0.75;
+    h.spotX = h.x;
+    h.spotZ = h.z;
+    h.active = true;
+    h.leaving = false;
+    h.shiftTimer = HELI_SHIFT;
+    g.phase = 'idle';
+    g.hasFiredBefore = false;
+    if (!scannerLine) scannerLine = 'AIR-1: Chopper on station — spotlight active!';
+  } else if (!h.leaving) {
+    h.shiftTimer -= dt;
+    if (h.shiftTimer <= 0) {
+      h.leaving = true;
+      h.refuelTimer = HELI_REFUEL;
+      scannerLine = 'AIR-1: Bingo fuel — breaking off for 30s refuel!';
+    }
+  }
+
+  if (!h.active) {
+    h.sees = false;
+    g.phase = 'idle';
+    return { scannerLine, shots };
+  }
+
+  h.phase += dt;
+
+  // Goal point: orbit gently ~12m around target when on station, or peel off 220m away when leaving!
+  let goalX: number;
+  let goalZ: number;
+  if (h.leaving) {
+    const awayX = h.x - opts.suspectX;
+    const awayZ = h.z - opts.suspectZ;
+    const awayLen = Math.hypot(awayX, awayZ) || 1;
+    goalX = opts.suspectX + (awayX / awayLen) * (HELI_GONE + 40);
+    goalZ = opts.suspectZ + (awayZ / awayLen) * (HELI_GONE + 40);
+  } else {
+    const orbit = h.phase * 0.42;
+    goalX = opts.targetX + Math.cos(orbit) * 11;
+    goalZ = opts.targetZ + Math.sin(orbit) * 11;
+  }
+
+  const dx = goalX - h.x;
+  const dz = goalZ - h.z;
+  const dist = Math.hypot(dx, dz);
+  const wantSpeed = h.leaving ? HELI_SPEED : Math.min(HELI_SPEED, dist * 1.15 + 3.5);
+  const wantVx = dist > 0.5 ? (dx / dist) * wantSpeed : 0;
+  const wantVz = dist > 0.5 ? (dz / dist) * wantSpeed : 0;
+
+  const dvx = wantVx - h.vx;
+  const dvz = wantVz - h.vz;
+  const dv = Math.hypot(dvx, dvz);
+  const maxDv = HELI_ACCEL * dt;
+  if (dv <= maxDv) {
+    h.vx = wantVx;
+    h.vz = wantVz;
+  } else {
+    h.vx += (dvx / dv) * maxDv;
+    h.vz += (dvz / dv) * maxDv;
+  }
+  h.x += h.vx * dt;
+  h.z += h.vz * dt;
+
+  const spd = Math.hypot(h.vx, h.vz);
+  if (spd > 1.2) {
+    const targetHeading = Math.atan2(h.vx, h.vz);
+    const diff = wrapAngle(targetHeading - h.heading);
+    h.heading = wrapAngle(h.heading + Math.max(-2.2 * dt, Math.min(2.2 * dt, diff)));
+  }
+
+  if (h.leaving) {
+    h.sees = false;
+    g.phase = 'idle';
+    if (Math.hypot(h.x - opts.suspectX, h.z - opts.suspectZ) >= HELI_GONE) {
+      h.active = false;
+      h.leaving = false;
+    }
+    return { scannerLine, shots };
+  }
+
+  // Wandering 7.5m spotlight beam (`SPOT_WANDER = 3.5m`)
+  const wanderX = Math.sin(h.phase * 1.3) * 3.5 + Math.cos(h.phase * 0.7) * 1.4;
+  const wanderZ = Math.cos(h.phase * 1.1) * 3.5 + Math.sin(h.phase * 0.8) * 1.4;
+  const desiredSpotX = h.x + (opts.targetX - h.x) * 0.45 + wanderX;
+  const desiredSpotZ = h.z + (opts.targetZ - h.z) * 0.45 + wanderZ;
+  const spotFollow = Math.min(1, dt * 3.4);
+  h.spotX += (desiredSpotX - h.spotX) * spotFollow;
+  h.spotZ += (desiredSpotZ - h.spotZ) * spotFollow;
+
+  const spotDist = Math.hypot(opts.suspectX - h.spotX, opts.suspectZ - h.spotZ);
+  h.sees =
+    spotDist <= SPOT_RADIUS + 2.5 &&
+    !opts.smoke.inCloud(opts.suspectX, opts.suspectZ) &&
+    hasPoliceLineOfSight(opts.collision, opts.smoke, h.x, h.z, opts.suspectX, opts.suspectZ);
+
+  // Door Gunner (`5★` while caught in spotlight and NOT surrendering unarmed!)
+  if (!h.sees || opts.surrendering || opts.stars < HELI_FROM) {
+    g.phase = 'idle';
+    g.warn = 0;
+    return { scannerLine, shots };
+  }
+
+  // Lagging tracking aim (`TRACK_RATE = 3.2/s` — lags behind speeding cars!)
+  const trackK = Math.min(1, 3.2 * dt);
+  if (g.phase === 'idle') {
+    g.phase = 'aim';
+    const aimDur = g.hasFiredBefore ? 1.6 : 3.0;
+    g.timer = aimDur;
+    g.aimX = opts.suspectX;
+    g.aimZ = opts.suspectZ;
+    g.warn = 0;
+  } else if (g.phase === 'aim') {
+    g.aimX += (opts.suspectX - g.aimX) * trackK;
+    g.aimZ += (opts.suspectZ - g.aimZ) * trackK;
+    const total = g.hasFiredBefore ? 1.6 : 3.0;
+    g.timer -= dt;
+    g.warn = Math.max(0, Math.min(1, 1 - g.timer / total));
+    if (g.timer <= 0) {
+      g.phase = 'burst';
+      g.hasFiredBefore = true;
+      g.roundsLeft = 6 + (Math.floor(h.phase * 10) % 3); // 6–8 rounds
+      g.shotCooldown = 0;
+    }
+  } else if (g.phase === 'burst') {
+    g.aimX += (opts.suspectX - g.aimX) * (trackK * 0.75);
+    g.aimZ += (opts.suspectZ - g.aimZ) * (trackK * 0.75);
+    g.shotCooldown -= dt;
+    while (g.shotCooldown <= 0 && g.roundsLeft > 0) {
+      g.shotCooldown += 0.11;
+      g.roundsLeft--;
+      const ang = (g.roundsLeft * 2.399 + h.phase * 7) % (Math.PI * 2);
+      const rad = ((g.roundsLeft * 0.37) % 1) * 1.4;
+      shots.push({
+        x: g.aimX + Math.cos(ang) * rad,
+        z: g.aimZ + Math.sin(ang) * rad,
+      });
+    }
+    if (g.roundsLeft <= 0) {
+      g.phase = 'aim';
+      g.timer = 1.6;
+      g.warn = 0;
+    }
+  }
+
+  return { scannerLine, shots };
+}
+
+// ============================================================================
+// 4. Full `CurbsidePoliceForce`: Units, Officers, Spawning, LOS, Roadblocks & Dismissal
+// ============================================================================
+
+export type PoliceUnitKind = 'patrol' | 'swat' | 'bike';
+export type PoliceUnitRole = 'pursuit' | 'roadblock';
+
+export interface DeployedOfficerState {
+  id: number;
+  unitSlot: number;
+  active: boolean;
+  isSwat: boolean;
+  skinHex: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  hp: number;
+  stunTimer: number;
+  coughTimer: number;
+  shootCooldown: number;
+  seesPlayer: boolean;
+  sightTimer: number;
+  mode: 'chase' | 'shoot' | 'returning' | 'roadblock' | 'cough' | 'down';
+  /** Attached visual rig managed by `main.ts` (`cop.glb` clone + `AnimationMixer`). */
+  visualIndex: number;
+}
+
+export interface PoliceVehicleSlot {
+  slotIndex: number;
+  inDuty: boolean;
+  dismissed: boolean;
+  dismissWait: number;
+  kind: PoliceUnitKind;
+  role: PoliceUnitRole;
+  archetype: VehicleArchetype;
+  paintHex: number;
+  aboard: number;
+  maxCrew: number;
+  phys: PhysicsCarState;
+  ai: CurbsidePursuitAI;
+  /** Direct building-unobstructed sight from THIS cruiser to suspect (`<= 62m`). */
+  direct: boolean;
+  seesPlayer: boolean;
+  sightTimer: number;
+  stallTimer: number;
+  carShotCooldown: number;
+  searchX: number;
+  searchZ: number;
+  searchTimer: number;
+  roadblockAge: number;
+  roadblockOriginX: number;
+  roadblockOriginZ: number;
+  roadblockDirX: number;
+  roadblockDirZ: number;
+  /** IDs of officers currently deployed on foot belonging to this cruiser. */
+  officerIds: number[];
+  carLost: boolean;
+}
+
+export interface PoliceStepContext {
+  dt: number;
+  simTime: number;
+  stars: number;
+  tracked: boolean;
+  suspectX: number;
+  suspectZ: number;
+  suspectVx: number;
+  suspectVz: number;
+  suspectHeading: number;
+  suspectInCar: boolean;
+  suspectArmed: boolean;
+  suspectStunned: boolean;
+  viewRect: GroundViewRect | null;
+  stationBays?: readonly { x: number; z: number; heading: number }[];
+  stationPos?: { x: number; z: number };
+  graph: RoadGraph;
+  collision: CollisionWorld | null;
+  smoke?: SmokeSightView;
+  otherCars: readonly { x: number; z: number }[];
+}
+
+export interface PoliceShotEvent {
+  fromX: number;
+  fromY: number;
+  fromZ: number;
+  toX: number;
+  toY: number;
+  toZ: number;
+  isSwat: boolean;
+  fromCar: boolean;
+  damage: number;
+}
+
+const PARKED_INPUT: PursuitInput = { throttle: 0, steer: 0, handbrake: true };
+
+export class CurbsidePoliceForce {
+  readonly slots: PoliceVehicleSlot[] = [];
+  readonly officers: DeployedOfficerState[] = [];
+  readonly heli = createHeliSim();
+  readonly gunner = createGunnerSim();
+
+  /** Shared radio target (`police.target` in Original Curbside) — ONLY updated when `seen || tracked`! */
+  readonly radioTarget = {
+    x: 0,
+    z: 0,
+    vx: 0,
+    vz: 0,
+    heading: 0,
+    inCar: true,
+    seen: false,
+    known: false,
+  };
+
+  /** True if ANY car, officer, or helicopter currently has unobstructed sight of the suspect. */
+  seen = false;
+  spawnTimer = FIRST_SPAWN;
+  roadblockTimer = 10;
+  private rngState = 0x51f2a9c3;
+
+  constructor(poolSlots = 10, officerPoolSlots = 14) {
+    for (let i = 0; i < poolSlots; i++) {
+      this.slots.push({
+        slotIndex: i,
+        inDuty: false,
+        dismissed: false,
+        dismissWait: 0,
+        kind: 'patrol',
+        role: 'pursuit',
+        archetype: 'police',
+        paintHex: POLICE_PAINT_HEX,
+        aboard: 2,
+        maxCrew: 2,
+        phys: {
+          x: 9999,
+          z: 9999,
+          vx: 0,
+          vz: 0,
+          heading: 0,
+          yawRate: 0,
+          spin: 0,
+          archetype: 'police',
+          maxSpeed: 36,
+          accel: 18,
+          brakeDecel: 28,
+          steerRate: 2.75,
+          latAccel: 24,
+          health: 130,
+        },
+        ai: new CurbsidePursuitAI(),
+        direct: false,
+        seesPlayer: false,
+        sightTimer: (i * 0.07) % (1 / SIGHT_HZ),
+        stallTimer: 0,
+        carShotCooldown: 1.2 + (i % 3) * 0.5,
+        searchX: 0,
+        searchZ: 0,
+        searchTimer: 0,
+        roadblockAge: 0,
+        roadblockOriginX: 0,
+        roadblockOriginZ: 0,
+        roadblockDirX: 0,
+        roadblockDirZ: 1,
+        officerIds: [],
+        carLost: false,
+      });
+    }
+
+    for (let i = 0; i < officerPoolSlots; i++) {
+      this.officers.push({
+        id: i,
+        unitSlot: -1,
+        active: false,
+        isSwat: false,
+        skinHex: OFFICER_SKINS[i % OFFICER_SKINS.length],
+        x: 9999,
+        z: 9999,
+        vx: 0,
+        vz: 0,
+        yaw: 0,
+        hp: 65,
+        stunTimer: 0,
+        coughTimer: 0,
+        shootCooldown: 0.5,
+        seesPlayer: false,
+        sightTimer: (i * 0.09) % (1 / SIGHT_HZ),
+        mode: 'chase',
+        visualIndex: i,
+      });
+    }
+  }
+
+  private rand(): number {
+    let x = this.rngState | 0;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this.rngState = x;
+    return ((x >>> 0) % 100000) / 100000;
+  }
+
+  resetAll(): void {
+    for (const s of this.slots) {
+      s.inDuty = false;
+      s.dismissed = false;
+      s.carLost = false;
+      s.officerIds.length = 0;
+      s.phys.vx = s.phys.vz = 0;
+      s.phys.spin = s.phys.yawRate = 0;
+    }
+    for (const o of this.officers) {
+      o.active = false;
+      o.unitSlot = -1;
+    }
+    this.heli.active = false;
+    this.heli.leaving = false;
+    this.heli.downTimer = 0;
+    this.heli.hp = 220;
+    this.gunner.phase = 'idle';
+    this.seen = false;
+    this.radioTarget.seen = false;
+    this.radioTarget.known = false;
+    this.spawnTimer = FIRST_SPAWN;
+    this.roadblockTimer = 10;
+  }
+
+  /** Number of active non-dismissed pursuit units (`role === 'pursuit'`). */
+  get activePursuitCount(): number {
+    let n = 0;
+    for (const s of this.slots) {
+      if (s.inDuty && !s.dismissed && s.role === 'pursuit' && !s.carLost) n++;
+    }
+    return n;
+  }
+
+  private activeSwatCount(): number {
+    let n = 0;
+    for (const s of this.slots) {
+      if (s.inDuty && !s.dismissed && s.role === 'pursuit' && s.kind === 'swat' && !s.carLost) n++;
+    }
+    return n;
+  }
+
+  private activeBikeCount(): number {
+    let n = 0;
+    for (const s of this.slots) {
+      if (s.inDuty && !s.dismissed && s.kind === 'bike' && !s.carLost) n++;
+    }
+    return n;
+  }
+
+  /** Detach a police car when wrecked or stolen by the player; surviving crew remains on foot! */
+  loseCar(slotIndex: number): void {
+    const s = this.slots[slotIndex];
+    if (!s || !s.inDuty) return;
+    s.carLost = true;
+    s.aboard = 0;
+    // Orphan any deployed officers into independent on-foot strays
+    for (const oid of s.officerIds) {
+      const o = this.officers[oid];
+      if (o && o.active) o.unitSlot = -1;
+    }
+    s.officerIds.length = 0;
+    s.inDuty = false;
+    s.dismissed = false;
+  }
+
+  private configureSlotArchetype(s: PoliceVehicleSlot, kind: PoliceUnitKind, stars: number): void {
+    s.kind = kind;
+    if (kind === 'swat') {
+      s.archetype = 'swat';
+      s.paintHex = SWAT_PAINT_HEX;
+      s.maxCrew = 2;
+      s.aboard = 2;
+      s.phys.archetype = 'swat';
+      s.phys.maxSpeed = 29;
+      s.phys.accel = 13;
+      s.phys.brakeDecel = 22;
+      s.phys.steerRate = 1.95;
+      s.phys.latAccel = 16;
+      s.phys.health = 240;
+    } else if (kind === 'bike') {
+      s.archetype = 'cop_bike';
+      s.paintHex = POLICE_PAINT_HEX;
+      s.maxCrew = 1;
+      s.aboard = 1;
+      s.phys.archetype = 'cop_bike';
+      s.phys.maxSpeed = (TOP_BY_STARS[Math.min(5, Math.max(1, stars))] ?? 32) * 1.1;
+      s.phys.accel = 25;
+      s.phys.brakeDecel = 28;
+      s.phys.steerRate = 3.4;
+      s.phys.latAccel = 28;
+      s.phys.health = 70;
+    } else {
+      const useSuv = stars >= 3 && this.rand() < 0.5;
+      s.archetype = useSuv ? 'police_suv' : 'police';
+      s.paintHex = POLICE_PAINT_HEX;
+      s.maxCrew = 2;
+      s.aboard = 2;
+      s.phys.archetype = s.archetype;
+      s.phys.maxSpeed = useSuv ? 35 : 38;
+      s.phys.accel = useSuv ? 17 : 19;
+      s.phys.brakeDecel = useSuv ? 25 : 28;
+      s.phys.steerRate = useSuv ? 2.4 : 2.75;
+      s.phys.latAccel = useSuv ? 20 : 24;
+      s.phys.health = useSuv ? 165 : 130;
+    }
+  }
+
+  /** Pick an off-screen right-hand road lane `75–140 m` away, biased `65%` ahead on fresh call (`30%` mid-chase). */
+  private pickOffscreenSpawn(
+    ctx: PoliceStepContext,
+    freshCall: boolean,
+  ): { x: number; z: number; heading: number; speed: number; edge: RoadEdge | null } | null {
+    // 1. Check if Police Station bay is within `75..150m` and off-screen!
+    if (ctx.stationBays && ctx.stationBays.length > 0 && this.rand() < 0.25) {
+      const bay = ctx.stationBays[Math.floor(this.rand() * ctx.stationBays.length)];
+      const bd = Math.hypot(bay.x - ctx.suspectX, bay.z - ctx.suspectZ);
+      if (bd >= 55 && bd <= 155 && !isInsideView(bay.x, bay.z, ctx.viewRect, VIEW_MARGIN)) {
+        return { x: bay.x, z: bay.z, heading: bay.heading, speed: LEAVE_SPEED, edge: null };
+      }
+    }
+
+    const edges = ctx.graph.edges;
+    if (edges.length === 0) return null;
+    const sSpd = Math.hypot(ctx.suspectVx, ctx.suspectVz);
+    const hasTravelDir = sSpd > 3.0;
+    const travelX = hasTravelDir ? ctx.suspectVx / sSpd : Math.sin(ctx.suspectHeading);
+    const travelZ = hasTravelDir ? ctx.suspectVz / sSpd : Math.cos(ctx.suspectHeading);
+    const wantAhead = hasTravelDir && this.rand() < (freshCall ? 0.65 : 0.30);
+
+    let best: { x: number; z: number; heading: number; speed: number; edge: RoadEdge } | null = null;
+    let bestScore = -Infinity;
+
+    for (let attempt = 0; attempt < 26; attempt++) {
+      const edge = edges[Math.floor(this.rand() * edges.length)];
+      const t = 0.2 + this.rand() * 0.6;
+      const lp = ctx.graph.lanePosition(edge, t, 2.6);
+      const dx = lp.x - ctx.suspectX;
+      const dz = lp.z - ctx.suspectZ;
+      const d = Math.hypot(dx, dz);
+      if (d < SPAWN_RANGE[0] || d > SPAWN_RANGE[1]) continue;
+      if (isInsideView(lp.x, lp.z, ctx.viewRect, VIEW_MARGIN)) continue;
+
+      // Avoid spawning right on top of another police cruiser
+      let crowded = false;
+      for (const other of this.slots) {
+        if (other.inDuty && Math.hypot(other.phys.x - lp.x, other.phys.z - lp.z) < 11) {
+          crowded = true;
+          break;
+        }
+      }
+      if (crowded) continue;
+
+      const aheadDot = (dx * travelX + dz * travelZ) / d;
+      // Prefer edges pointing roughly toward suspect so rolling cruisers close in naturally!
+      const toSuspectDot = (-dx * edge.dx - dz * edge.dz) / d;
+      let score = toSuspectDot * 2.0 - Math.abs(d - 98) * 0.015;
+      if (wantAhead) score += aheadDot * 2.4;
+      if (score > bestScore) {
+        bestScore = score;
+        best = {
+          x: lp.x,
+          z: lp.z,
+          heading: Math.atan2(edge.dx, edge.dz),
+          speed: SPAWN_SPEED,
+          edge,
+        };
+      }
+    }
+    return best;
+  }
+
+  private allocateSlot(): PoliceVehicleSlot | null {
+    // Prefer completely free slot first; otherwise reclaim a far dismissed slot
+    for (const s of this.slots) {
+      if (!s.inDuty) return s;
+    }
+    for (const s of this.slots) {
+      if (s.inDuty && s.dismissed && s.officerIds.length === 0) {
+        s.inDuty = false;
+        s.dismissed = false;
+        return s;
+      }
+    }
+    return null;
+  }
+
+  private spawnOfficer(
+    unit: PoliceVehicleSlot | null,
+    x: number,
+    z: number,
+    yaw: number,
+    isSwat: boolean,
+    mode: DeployedOfficerState['mode'] = 'chase',
+  ): DeployedOfficerState | null {
+    let slot: DeployedOfficerState | null = null;
+    for (const o of this.officers) {
+      if (!o.active) {
+        slot = o;
+        break;
+      }
+    }
+    if (!slot) return null;
+
+    slot.active = true;
+    slot.unitSlot = unit ? unit.slotIndex : -1;
+    slot.isSwat = isSwat;
+    slot.x = x;
+    slot.z = z;
+    slot.vx = 0;
+    slot.vz = 0;
+    slot.yaw = yaw;
+    slot.hp = isSwat ? 95 : 65;
+    slot.stunTimer = 0;
+    slot.coughTimer = 0;
+    slot.shootCooldown = 0.45 + this.rand() * 0.5;
+    slot.seesPlayer = true;
+    slot.mode = mode;
+    if (unit) unit.officerIds.push(slot.id);
+    return slot;
+  }
+
+  /** Deploy `count` officers from stopped cruiser `s` onto safe ground beside its doors! */
+  private deployCrew(s: PoliceVehicleSlot, count: number, ctx: PoliceStepContext): void {
+    const toDeploy = Math.min(count, s.aboard);
+    if (toDeploy <= 0) return;
+    const fx = Math.sin(s.phys.heading);
+    const fz = Math.cos(s.phys.heading);
+    const rx = fz;
+    const rz = -fx;
+
+    for (let k = 0; k < toDeploy; k++) {
+      const side = k === 0 ? -1 : 1;
+      let ox = s.phys.x + rx * (s.kind === 'bike' ? 0.85 : 1.55) * side;
+      let oz = s.phys.z + rz * (s.kind === 'bike' ? 0.85 : 1.55) * side;
+      if (ctx.collision) {
+        const safe = ctx.collision.resolveCircle(ox, oz, 0.44);
+        ox = safe.x;
+        oz = safe.z;
+      }
+      const yaw = Math.atan2(ctx.suspectX - ox, ctx.suspectZ - oz);
+      const spawned = this.spawnOfficer(s, ox, oz, yaw, s.kind === 'swat', 'chase');
+      if (spawned) {
+        s.aboard--;
+      }
+    }
+  }
+
+  /** Spawn a physical 2- or 3-car angled roadblock + armed officers behind the barricade (`120–170m` ahead)! */
+  private trySpawnRoadblock(ctx: PoliceStepContext): boolean {
+    let activeRb = 0;
+    for (const s of this.slots) if (s.inDuty && s.role === 'roadblock') activeRb++;
+    if (activeRb > 0) return false;
+
+    const site = findRoadblockSite(ctx.graph, ctx.suspectX, ctx.suspectZ, ctx.suspectVx, ctx.suspectVz, ctx.viewRect);
+    if (!site) return false;
+
+    const carCount = ctx.stars >= 4 ? 3 : 2;
+    const lateralOffsets = carCount === 3 ? [-3.2, 1.4, 5.6] : [-2.4, 2.6];
+    const dirX = Math.sin(site.heading);
+    const dirZ = Math.cos(site.heading);
+    const rightX = dirZ;
+    const rightZ = -dirX;
+
+    let placed = 0;
+    for (let i = 0; i < carCount; i++) {
+      const slot = this.allocateSlot();
+      if (!slot) break;
+      const useSwat = ctx.stars >= 4 && i === 1;
+      this.configureSlotArchetype(slot, useSwat ? 'swat' : 'patrol', ctx.stars);
+      slot.inDuty = true;
+      slot.dismissed = false;
+      slot.carLost = false;
+      slot.role = 'roadblock';
+      slot.officerIds.length = 0;
+      slot.roadblockAge = 0;
+      slot.roadblockOriginX = site.x;
+      slot.roadblockOriginZ = site.z;
+      slot.roadblockDirX = dirX;
+      slot.roadblockDirZ = dirZ;
+
+      const depthStagger = (i % 2 === 0 ? -1.1 : 1.1);
+      const cx = site.x + rightX * lateralOffsets[i] + dirX * depthStagger;
+      const cz = site.z + rightZ * lateralOffsets[i] + dirZ * depthStagger;
+      // Parked sideways across the road (`±90°` + `0.25 rad` V-chevron toe-in facing approaching suspect!)
+      const sideSign = i % 2 === 0 ? 1 : -1;
+      const carHeading = wrapAngle(site.heading + sideSign * (Math.PI * 0.5 - 0.25));
+
+      slot.phys.x = cx;
+      slot.phys.z = cz;
+      slot.phys.vx = 0;
+      slot.phys.vz = 0;
+      slot.phys.spin = 0;
+      slot.phys.yawRate = 0;
+      slot.phys.heading = carHeading;
+      slot.ai.reset(site.edge);
+
+      // Stand 1 armed officer 3.0m behind each barricade cruiser (facing approaching suspect!)
+      const ox = cx + dirX * 3.0;
+      const oz = cz + dirZ * 3.0;
+      const faceSuspect = wrapAngle(site.heading + Math.PI);
+      if (this.spawnOfficer(slot, ox, oz, faceSuspect, useSwat, 'roadblock')) {
+        slot.aboard = Math.max(0, slot.aboard - 1);
+      }
+      placed++;
+    }
+    return placed > 0;
+  }
+
+  /** Advance one simulation frame: staggered building LOS, spawning, roadblocks, crew, pursuit & 5★ chopper! */
+  step(ctx: PoliceStepContext): {
+    seen: boolean;
+    shots: PoliceShotEvent[];
+    heliBursts: { x: number; z: number }[];
+    scannerLine?: string;
+    roadblockSpawned: boolean;
+  } {
+    const dt = Math.min(0.05, Math.max(0.001, ctx.dt));
+    const smoke = ctx.smoke ?? NO_SMOKE;
+    const shots: PoliceShotEvent[] = [];
+    let scannerLine: string | undefined;
+    let roadblockSpawned = false;
+
+    const suspectSpeed = Math.hypot(ctx.suspectVx, ctx.suspectVz);
+    const surrendering =
+      !ctx.suspectInCar &&
+      !ctx.suspectArmed &&
+      (suspectSpeed < SURRENDER_SPEED || ctx.suspectStunned);
+
+    // ---- 1. Staggered 4 Hz Line-of-Sight from every active cruiser & officer ----
+    let anySeen = false;
+    for (const s of this.slots) {
+      if (!s.inDuty || s.dismissed || s.carLost) {
+        s.direct = false;
+        s.seesPlayer = false;
+        continue;
+      }
+      const d = Math.hypot(ctx.suspectX - s.phys.x, ctx.suspectZ - s.phys.z);
+      s.sightTimer -= dt;
+      if (s.sightTimer <= 0) {
+        s.sightTimer = 1 / SIGHT_HZ;
+        const clear = d <= 72 && hasPoliceLineOfSight(ctx.collision, smoke, s.phys.x, s.phys.z, ctx.suspectX, ctx.suspectZ);
+        s.direct = clear;
+        const hasObserver = s.aboard > 0;
+        s.seesPlayer =
+          hasObserver &&
+          !smoke.inCloud(ctx.suspectX, ctx.suspectZ) &&
+          ((d < CAR_PROXIMITY && clear) || (d <= CAR_SIGHT && clear));
+      }
+      if (ctx.stars > 0 && s.seesPlayer) anySeen = true;
+    }
+
+    for (const o of this.officers) {
+      if (!o.active || o.mode === 'down') {
+        o.seesPlayer = false;
+        continue;
+      }
+      const d = Math.hypot(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+      o.sightTimer -= dt;
+      if (o.sightTimer <= 0) {
+        o.sightTimer = 1 / SIGHT_HZ;
+        const clear = d <= OFFICER_SIGHT + 4 && hasPoliceLineOfSight(ctx.collision, smoke, o.x, o.z, ctx.suspectX, ctx.suspectZ);
+        o.seesPlayer =
+          !smoke.inCloud(ctx.suspectX, ctx.suspectZ) &&
+          !smoke.inCloud(o.x, o.z) &&
+          ((d < OFFICER_PROXIMITY && clear) || (d <= OFFICER_SIGHT && clear));
+      }
+      if (ctx.stars > 0 && o.seesPlayer) anySeen = true;
+    }
+
+    // ---- 2. Step 5★ Police Helicopter & Lagging Door Gunner ----
+    const heliTargetX = this.radioTarget.known ? this.radioTarget.x : ctx.suspectX;
+    const heliTargetZ = this.radioTarget.known ? this.radioTarget.z : ctx.suspectZ;
+    const heliRes = stepCurbsideHelicopter(this.heli, this.gunner, dt, {
+      stars: ctx.stars,
+      targetX: heliTargetX,
+      targetZ: heliTargetZ,
+      suspectX: ctx.suspectX,
+      suspectZ: ctx.suspectZ,
+      surrendering,
+      collision: ctx.collision,
+      smoke,
+    });
+    if (heliRes.scannerLine) scannerLine = heliRes.scannerLine;
+    if (ctx.stars > 0 && this.heli.active && this.heli.sees) anySeen = true;
+
+    this.seen = ctx.stars > 0 && anySeen;
+    const known = ctx.stars > 0 && (this.seen || ctx.tracked);
+    if (known) {
+      this.radioTarget.x = ctx.suspectX;
+      this.radioTarget.z = ctx.suspectZ;
+      this.radioTarget.vx = ctx.suspectVx;
+      this.radioTarget.vz = ctx.suspectVz;
+      this.radioTarget.heading = ctx.suspectHeading;
+      this.radioTarget.inCar = ctx.suspectInCar;
+    }
+    this.radioTarget.seen = this.seen;
+    this.radioTarget.known = known;
+
+    // ---- 3. Force Staffing: Dismiss surplus units (`backToPatrol`) & stagger-spawn needed units ----
+    const wantUnits = UNITS_BY_STARS[Math.min(5, Math.max(0, ctx.stars))] ?? 0;
+    let curPursuit = this.activePursuitCount;
+
+    if (curPursuit > wantUnits) {
+      // Dismiss farthest units first -> they wait for officers, switch off sirens, and cruise back to patrol!
+      const candidates = this.slots
+        .filter((s) => s.inDuty && !s.dismissed && s.role === 'pursuit')
+        .sort(
+          (a, b) =>
+            Math.hypot(b.phys.x - ctx.suspectX, b.phys.z - ctx.suspectZ) -
+            Math.hypot(a.phys.x - ctx.suspectX, a.phys.z - ctx.suspectZ),
+        );
+      for (const s of candidates) {
+        if (curPursuit <= wantUnits) break;
+        s.dismissed = true;
+        s.dismissWait = CREW_WAIT;
+        curPursuit--;
+      }
+      if (ctx.stars === 0) {
+        // Also dismiss any leftover roadblocks when heat clears
+        for (const s of this.slots) {
+          if (s.inDuty && !s.dismissed) {
+            s.dismissed = true;
+            s.dismissWait = CREW_WAIT;
+            s.role = 'pursuit';
+          }
+        }
+      }
+    } else if (curPursuit < wantUnits && ctx.stars > 0) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        const freshCall = curPursuit === 0;
+        const spawn = this.pickOffscreenSpawn(ctx, freshCall);
+        const slot = spawn ? this.allocateSlot() : null;
+        if (spawn && slot) {
+          const wantSwat = SWAT_BY_STARS[ctx.stars] ?? 0;
+          let kind: PoliceUnitKind = 'patrol';
+          if (this.activeSwatCount() < wantSwat) {
+            kind = 'swat';
+          } else if (ctx.stars >= 1 && ctx.stars <= 2 && this.activeBikeCount() < 1 && this.rand() < 0.5) {
+            kind = 'bike';
+          }
+          this.configureSlotArchetype(slot, kind, ctx.stars);
+          slot.inDuty = true;
+          slot.dismissed = false;
+          slot.carLost = false;
+          slot.role = 'pursuit';
+          slot.officerIds.length = 0;
+          slot.stallTimer = 0;
+          slot.searchTimer = 0;
+          slot.phys.x = spawn.x;
+          slot.phys.z = spawn.z;
+          slot.phys.heading = spawn.heading;
+          slot.phys.vx = Math.sin(spawn.heading) * spawn.speed;
+          slot.phys.vz = Math.cos(spawn.heading) * spawn.speed;
+          slot.phys.yawRate = 0;
+          slot.phys.spin = 0;
+          slot.ai.reset(spawn.edge);
+          this.spawnTimer = SPAWN_EVERY[ctx.stars] ?? 2.5;
+        } else {
+          this.spawnTimer = 0.5;
+        }
+      }
+    } else {
+      this.spawnTimer = FIRST_SPAWN;
+    }
+
+    // ---- 4. Physical `3★+` Multi-Car Roadblocks (`120–170m` ahead off-screen) ----
+    if (ctx.stars >= ROADBLOCK_FROM && ctx.suspectInCar) {
+      this.roadblockTimer -= dt;
+      if (this.roadblockTimer <= 0) {
+        if (this.trySpawnRoadblock(ctx)) {
+          roadblockSpawned = true;
+          this.roadblockTimer = ROADBLOCK_EVERY;
+          if (!scannerLine) scannerLine = 'DISPATCH: Units setting up roadblock ahead!';
+        } else {
+          this.roadblockTimer = 2.0;
+        }
+      }
+    }
+
+    // ---- 5. Step Each Duty Vehicle Slot (Deployment, Recall, Search Combing, Daze, Roadblocks, Patrol Return) ----
+    for (const s of this.slots) {
+      if (!s.inDuty || s.carLost) continue;
+
+      const distToSuspect = Math.hypot(ctx.suspectX - s.phys.x, ctx.suspectZ - s.phys.z);
+      const carSpeed = Math.hypot(s.phys.vx, s.phys.vz);
+      const offscreen = !isInsideView(s.phys.x, s.phys.z, ctx.viewRect, 14);
+
+      // Smoke cloud confusion (`Daze`: 1/3 crawl, 1/3 stop, 1/3 wrong turn!)
+      if (!s.dismissed && s.role === 'pursuit' && smoke.inCloud(s.phys.x, s.phys.z)) {
+        s.ai.triggerSmokeDaze(this.rand());
+      }
+
+      // Roadblock pack-up check: once suspect passes 45m beyond roadblock (or 35s elapses), recall crew & join chase!
+      if (s.role === 'roadblock' && !s.dismissed) {
+        s.roadblockAge += dt;
+        const passed =
+          (ctx.suspectX - s.roadblockOriginX) * s.roadblockDirX +
+          (ctx.suspectZ - s.roadblockOriginZ) * s.roadblockDirZ;
+        if (passed > ROADBLOCK_PASSED || s.roadblockAge >= ROADBLOCK_LIFE) {
+          s.role = 'pursuit';
+          for (const oid of s.officerIds) {
+            const o = this.officers[oid];
+            if (o && o.active && o.mode !== 'down') o.mode = 'returning';
+          }
+        }
+      }
+
+      // Dismissed unit (`backToPatrol`): recall crew up to `CREW_WAIT = 12s`, then drive calmly off-screen!
+      if (s.dismissed) {
+        s.dismissWait -= dt;
+        for (const oid of s.officerIds) {
+          const o = this.officers[oid];
+          if (o && o.active && o.mode !== 'down') o.mode = 'returning';
+        }
+        if (s.dismissWait <= 0 && s.officerIds.length > 0) {
+          // Leave stragglers behind if they took >12s, or if no driver aboard leave car
+          for (const oid of s.officerIds) {
+            const o = this.officers[oid];
+            if (o) o.unitSlot = -1;
+          }
+          s.officerIds.length = 0;
+          if (s.aboard === 0) s.aboard = 1;
+        }
+        if (offscreen && distToSuspect > 85) {
+          for (const oid of s.officerIds) {
+            const o = this.officers[oid];
+            if (o) { o.active = false; o.unitSlot = -1; }
+          }
+          s.officerIds.length = 0;
+          s.inDuty = false;
+          s.dismissed = false;
+          continue;
+        }
+      } else {
+        // Active duty recycling if fallen >210m behind off-screen or hopelessly wedged off-screen (`6` attempts)
+        if (
+          s.role === 'pursuit' &&
+          s.officerIds.length === 0 &&
+          offscreen &&
+          (distToSuspect > DESPAWN_RANGE || (s.ai.isHopeless && distToSuspect > 45))
+        ) {
+          s.inDuty = false;
+          this.spawnTimer = Math.min(this.spawnTimer, 0.5);
+          continue;
+        }
+
+        // Crew Deployment & Recall (`DEPLOY_RANGE = 18m`, `STALL_SECONDS = 2.5s`, `RECALL_RANGE = 14m`)
+        if (s.role === 'pursuit' && s.aboard > 0 && s.officerIds.length === 0) {
+          const suspectSlowOrFoot = !ctx.suspectInCar || suspectSpeed < 3.0;
+          if (distToSuspect <= DEPLOY_RANGE && carSpeed < 2.8 && suspectSlowOrFoot) {
+            const count = ctx.stars === 1 && s.kind !== 'swat' ? 1 : s.aboard;
+            this.deployCrew(s, count, ctx);
+          } else if (!ctx.suspectInCar && distToSuspect <= FOOT_CHASE_RANGE && carSpeed < STALL_SPEED) {
+            s.stallTimer += dt;
+            if (s.stallTimer >= STALL_SECONDS) {
+              s.stallTimer = 0;
+              this.deployCrew(s, s.aboard, ctx);
+            }
+          } else {
+            s.stallTimer = 0;
+          }
+        } else if (s.role === 'pursuit' && s.officerIds.length > 0) {
+          // If suspect jumped in a car and drove >14m away at >4 m/s, recall officers to their cruiser!
+          if (ctx.suspectInCar && suspectSpeed > 4.0 && distToSuspect > RECALL_RANGE) {
+            for (let k = s.officerIds.length - 1; k >= 0; k--) {
+              const o = this.officers[s.officerIds[k]];
+              if (!o || !o.active) {
+                s.officerIds.splice(k, 1);
+                continue;
+              }
+              const carD = Math.hypot(o.x - s.phys.x, o.z - s.phys.z);
+              if (carD > ABANDON_RANGE) {
+                // Too far from cruiser -> becomes independent stray officer on foot!
+                o.unitSlot = -1;
+                s.officerIds.splice(k, 1);
+              } else if (o.mode !== 'down') {
+                o.mode = 'returning';
+              }
+            }
+          }
+        }
+
+        // 4★+ Passenger Window Drive-By Shooting (`CAR_SHOT_RANGE = 20m`, `CAR_SHOT_EVERY = 2.2s`)
+        if (
+          ctx.stars >= 4 &&
+          s.role === 'pursuit' &&
+          s.aboard > 0 &&
+          s.officerIds.length === 0 &&
+          s.seesPlayer &&
+          !surrendering &&
+          distToSuspect <= CAR_SHOT_RANGE
+        ) {
+          s.carShotCooldown -= dt;
+          if (s.carShotCooldown <= 0) {
+            s.carShotCooldown = CAR_SHOT_EVERY * (0.85 + this.rand() * 0.3);
+            const spread = (this.rand() - 0.5) * 1.1;
+            shots.push({
+              fromX: s.phys.x,
+              fromY: 1.15,
+              fromZ: s.phys.z,
+              toX: ctx.suspectX + spread,
+              toY: ctx.suspectInCar ? 0.85 : 1.05,
+              toZ: ctx.suspectZ + (this.rand() - 0.5) * 1.1,
+              isSwat: s.kind === 'swat',
+              fromCar: true,
+              damage: s.kind === 'swat' ? 7 : 5,
+            });
+          }
+        }
+      }
+    }
+
+    // ---- 6. Step All Active On-Foot Officers (Chase, Re-board, Cuff/Surrender, 2★+ Shooting, Smoke Cough) ----
+    for (const o of this.officers) {
+      if (!o.active) continue;
+
+      const dist = Math.hypot(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+      const offscreen = !isInsideView(o.x, o.z, ctx.viewRect, 12);
+
+      // Despawn stray/downed officers far behind & off-screen (`OFFICER_DESPAWN = 90m`)
+      if ((o.unitSlot < 0 || o.mode === 'down') && offscreen && dist > (o.mode === 'down' ? 45 : OFFICER_DESPAWN)) {
+        o.active = false;
+        o.unitSlot = -1;
+        continue;
+      }
+
+      if (o.mode === 'down') continue;
+
+      if (o.hp <= 0) {
+        o.mode = 'down';
+        if (o.unitSlot >= 0) {
+          const u = this.slots[o.unitSlot];
+          const idx = u ? u.officerIds.indexOf(o.id) : -1;
+          if (u && idx >= 0) u.officerIds.splice(idx, 1);
+          o.unitSlot = -1;
+        }
+        continue;
+      }
+
+      if (o.stunTimer > 0) {
+        o.stunTimer = Math.max(0, o.stunTimer - dt);
+        o.vx = o.vz = 0;
+        continue;
+      }
+
+      // Thick smoke makes on-foot officers stop and cough!
+      if (smoke.inCloud(o.x, o.z)) {
+        o.coughTimer = 1.2;
+      }
+      if (o.coughTimer > 0) {
+        o.coughTimer = Math.max(0, o.coughTimer - dt);
+        o.mode = 'cough';
+        o.vx = o.vz = 0;
+        continue;
+      } else if (o.mode === 'cough') {
+        o.mode = 'chase';
+      }
+
+      // Returning to board cruiser
+      if (o.mode === 'returning') {
+        const u = o.unitSlot >= 0 ? this.slots[o.unitSlot] : null;
+        if (!u || !u.inDuty || u.carLost) {
+          o.unitSlot = -1;
+          o.mode = 'chase';
+        } else {
+          const cdx = u.phys.x - o.x;
+          const cdz = u.phys.z - o.z;
+          const cd = Math.hypot(cdx, cdz);
+          if (cd < 2.35) {
+            // Climbed back inside cruiser!
+            u.aboard = Math.min(u.maxCrew, u.aboard + 1);
+            const idx = u.officerIds.indexOf(o.id);
+            if (idx >= 0) u.officerIds.splice(idx, 1);
+            o.active = false;
+            o.unitSlot = -1;
+            continue;
+          }
+          const runSpd = 5.6;
+          o.vx = (cdx / cd) * runSpd;
+          o.vz = (cdz / cd) * runSpd;
+          o.x += o.vx * dt;
+          o.z += o.vz * dt;
+          o.yaw = Math.atan2(cdx, cdz);
+          if (ctx.collision) {
+            const res = ctx.collision.resolveCircle(o.x, o.z, 0.42);
+            if (res.hit) { o.x = res.x; o.z = res.z; }
+          }
+          continue;
+        }
+      }
+
+      // Roadblock officer standing behind barricade aiming up the road (breaks into chase/shoot if close!)
+      if (o.mode === 'roadblock') {
+        o.vx = o.vz = 0;
+        if (dist < 42) {
+          o.yaw = Math.atan2(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+          if (ctx.stars >= 3 && o.seesPlayer && !surrendering && dist > SHOOT_FROM) {
+            o.shootCooldown -= dt;
+            if (o.shootCooldown <= 0) {
+              o.shootCooldown = o.isSwat ? 0.34 : 0.95;
+              shots.push({
+                fromX: o.x,
+                fromY: 1.32,
+                fromZ: o.z,
+                toX: ctx.suspectX + (this.rand() - 0.5) * 0.9,
+                toY: ctx.suspectInCar ? 0.85 : 1.05,
+                toZ: ctx.suspectZ + (this.rand() - 0.5) * 0.9,
+                isSwat: o.isSwat,
+                fromCar: false,
+                damage: o.isSwat ? 6 : 8,
+              });
+            }
+          }
+        }
+        continue;
+      }
+
+      // Active pursuit officer orders (`police.ts` `orders`):
+      // - 1★: NEVER shoot — sprint in to grab/cuff!
+      // - 2★: Shoot (`> 7m`) ONLY if suspect is armed or running (`> 3.5 m/s` or in car)!
+      // - 3★+: Shoot on sight (`> 7m`) EXCEPT when suspect is surrendering unarmed (`surrendering`)!
+      const mayShoot =
+        ctx.stars >= 2 &&
+        o.seesPlayer &&
+        dist > SHOOT_FROM &&
+        dist <= OFFICER_SIGHT &&
+        !surrendering &&
+        (ctx.stars >= 3 || ctx.suspectArmed || ctx.suspectInCar || suspectSpeed > 3.5);
+
+      const goalX = this.radioTarget.known ? this.radioTarget.x : o.x;
+      const goalZ = this.radioTarget.known ? this.radioTarget.z : o.z;
+      const gdx = goalX - o.x;
+      const gdz = goalZ - o.z;
+      const gd = Math.hypot(gdx, gdz);
+
+      if (mayShoot) {
+        o.mode = 'shoot';
+        o.yaw = Math.atan2(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+        // Advance slowly while firing if far (`> 16m`), plant feet within `16m`
+        if (gd > 16) {
+          o.vx = (gdx / gd) * 2.4;
+          o.vz = (gdz / gd) * 2.4;
+          o.x += o.vx * dt;
+          o.z += o.vz * dt;
+        } else {
+          o.vx = o.vz = 0;
+        }
+        o.shootCooldown -= dt;
+        if (o.shootCooldown <= 0) {
+          o.shootCooldown = o.isSwat ? 0.28 + this.rand() * 0.14 : 0.85 + this.rand() * 0.35;
+          const jitter = o.isSwat ? 0.85 : 0.7;
+          shots.push({
+            fromX: o.x,
+            fromY: 1.32,
+            fromZ: o.z,
+            toX: ctx.suspectX + (this.rand() - 0.5) * jitter,
+            toY: ctx.suspectInCar ? 0.85 : 1.05,
+            toZ: ctx.suspectZ + (this.rand() - 0.5) * jitter,
+            isSwat: o.isSwat,
+            fromCar: false,
+            damage: o.isSwat ? 5 : 8,
+          });
+        }
+      } else {
+        o.mode = 'chase';
+        if (ctx.stars === 0) {
+          // Calm down once wanted level clears
+          o.vx = o.vz = 0;
+        } else if (gd > 0.95) {
+          const sprintSpd = o.isSwat ? 5.3 : 5.75;
+          o.vx = (gdx / gd) * sprintSpd;
+          o.vz = (gdz / gd) * sprintSpd;
+          o.x += o.vx * dt;
+          o.z += o.vz * dt;
+          o.yaw = Math.atan2(gdx, gdz);
+        } else {
+          o.vx = o.vz = 0;
+          o.yaw = Math.atan2(ctx.suspectX - o.x, ctx.suspectZ - o.z);
+        }
+      }
+
+      if (ctx.collision) {
+        const res = ctx.collision.resolveCircle(o.x, o.z, 0.42);
+        if (res.hit) {
+          o.x = res.x;
+          o.z = res.z;
+        }
+      }
+    }
+
+    return {
+      seen: this.seen,
+      shots,
+      heliBursts: heliRes.shots,
+      scannerLine,
+      roadblockSpawned,
+    };
+  }
+
+  /**
+   * Compute vehicle driving controls for duty cruiser `s` (`police.ts` `drive`):
+   *  - PARKED when acting as a roadblock OR when officers are deployed on foot (`nobody at the wheel`!)
+   *  - Calm lane-following street patrol (`13 m/s`) when `s.dismissed` (`backToPatrol`)
+   *  - Independent random Search-Circle combing (`searchSpot`) when `!radioTarget.known`
+   *  - Masked `seen = radioTarget.seen && s.direct` so building-occluded cruisers route via road lanes!
+   */
+  driveSlot(
+    s: PoliceVehicleSlot,
+    stars: number,
+    dt: number,
+    graph: RoadGraph,
+    otherCars: readonly { x: number; z: number }[],
+  ): PursuitInput {
+    if (!s.inDuty || s.carLost) return PARKED_INPUT;
+
+    // Parked: roadblock barricade OR officers out on foot (`u.officers.length > 0 || u.aboard === 0`)!
+    if (s.role === 'roadblock' || s.officerIds.length > 0 || s.aboard === 0) {
+      return PARKED_INPUT;
+    }
+
+    // Dismissed unit returning calmly to street patrol (`backToPatrol`)
+    if (s.dismissed || stars <= 0) {
+      const fwdGoalX = s.phys.x + Math.sin(s.phys.heading) * 60;
+      const fwdGoalZ = s.phys.z + Math.cos(s.phys.heading) * 60;
+      const ctrl = s.ai.step(
+        s.phys,
+        { x: fwdGoalX, z: fwdGoalZ, vx: 0, vz: 0, heading: s.phys.heading, inCar: true, seen: false, known: false },
+        1,
+        s.slotIndex,
+        dt,
+        graph,
+        otherCars,
+      );
+      const cfx = Math.sin(s.phys.heading), cfz = Math.cos(s.phys.heading);
+      const vF = s.phys.vx * cfx + s.phys.vz * cfz;
+      return {
+        throttle: vF > 13.5 ? -0.25 : Math.min(0.55, ctrl.throttle),
+        steer: ctrl.steer,
+        handbrake: false,
+      };
+    }
+
+    // Lost suspect (`!radioTarget.known`): each cruiser independently combs random spots in `searchRadius(stars)`!
+    if (!this.radioTarget.known) {
+      const r = searchRadiusForStars(stars);
+      s.searchTimer -= dt;
+      const outOfArea = Math.hypot(s.searchX - this.radioTarget.x, s.searchZ - this.radioTarget.z) > r;
+      const reached = Math.hypot(s.phys.x - s.searchX, s.phys.z - s.searchZ) < 15;
+      if (s.searchTimer <= 0 || outOfArea || reached) {
+        const ang = this.rand() * Math.PI * 2;
+        const rad = Math.sqrt(this.rand()) * r * 0.85;
+        s.searchX = this.radioTarget.x + Math.cos(ang) * rad;
+        s.searchZ = this.radioTarget.z + Math.sin(ang) * rad;
+        s.searchTimer = 20;
+      }
+      return s.ai.step(
+        s.phys,
+        {
+          x: s.searchX,
+          z: s.searchZ,
+          vx: 0,
+          vz: 0,
+          heading: this.radioTarget.heading,
+          inCar: this.radioTarget.inCar,
+          seen: false,
+          known: false,
+        },
+        stars,
+        s.slotIndex,
+        dt,
+        graph,
+        otherCars,
+      );
+    }
+
+    // Shared radio coordinates, but ONLY `s.direct` (clear building LOS from THIS cruiser) unlocks straight `chase/pit/ram/box`!
+    return s.ai.step(
+      s.phys,
+      {
+        x: this.radioTarget.x,
+        z: this.radioTarget.z,
+        vx: this.radioTarget.vx,
+        vz: this.radioTarget.vz,
+        heading: this.radioTarget.heading,
+        inCar: this.radioTarget.inCar,
+        seen: this.radioTarget.seen && s.direct,
+        known: true,
+      },
+      stars,
+      s.slotIndex,
+      dt,
+      graph,
+      otherCars,
+    );
   }
 }
