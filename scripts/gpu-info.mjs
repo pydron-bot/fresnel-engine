@@ -15,6 +15,7 @@ const CONFIGS = {
   'angle-swiftshader': ['--use-angle=swiftshader'],
 };
 const COMMON = [
+  ...(process.env.GPUINFO_LOG === '1' ? ['--enable-logging=stderr', '--v=0'] : []),
   '--enable-unsafe-webgpu',
   '--enable-unsafe-swiftshader',
   '--use-webgpu-adapter=swiftshader',
@@ -23,10 +24,11 @@ const COMMON = [
 ];
 /** Browser builds to probe: Playwright's headless shell, its full Chromium in new-headless mode, and the system's
  * Google Chrome stable (preinstalled on GitHub's Ubuntu runners). `--browsers=shell,chromium,chrome` to pick. */
+const HEADED = process.env.GPUINFO_HEADED === '1'; // run under xvfb-run on CI
 const BROWSERS = {
-  shell: { headless: true },
-  chromium: { headless: true, channel: 'chromium' },
-  chrome: { headless: true, channel: 'chrome' },
+  shell: { headless: !HEADED },
+  chromium: { headless: !HEADED, channel: 'chromium' },
+  chrome: { headless: !HEADED, channel: 'chrome' },
 };
 const pickArg = process.argv.find((a) => a.startsWith('--browsers='));
 const browserNames = pickArg ? pickArg.split('=')[1].split(',') : Object.keys(BROWSERS);
