@@ -192,7 +192,7 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     expect(scraper.x).toBeLessThan(1.3);
 
     // 4. 4-Mode Pursuit AI switches cleanly across route -> chase -> pit -> box & stuck reverse
-    const graph = RoadGraph.createGrid({ blocksX: 3, blocksZ: 3, spacing: 64 });
+    const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 64 });
     const ai = new CurbsidePursuitAI();
     const unit = mkCar(0, -100, 0, 0, 12, 'police');
     ai.step(unit, { x: 0, z: 0, vx: 0, vz: 0, heading: 0, inCar: true, seen: false }, 3, 0, 0.016, graph, []);
@@ -260,7 +260,7 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
 
   it('prevents cop orbit-circling, recycles traffic & crowd inside camera bubble, and allows 1P player movement', () => {
     // 1. Turning-circle orbit prevention: cop with close perpendicular target brakes/reverses instead of driving forward in donuts!
-    const graph = RoadGraph.createGrid({ blocksX: 8, blocksZ: 8, spacing: 64 });
+    const graph = RoadGraph.createGrid({ cols: 8, rows: 8, spacing: 64 });
     const ai = new CurbsidePursuitAI();
     const cop: PhysicsCarState = {
       x: 0, z: 0, vx: 0, vz: 0.4, heading: 0, yawRate: 0, spin: 0, archetype: 'police',

@@ -87,6 +87,7 @@ import {
   type PhysicsCarState,
 } from './curbsidePhysics';
 import {
+  ENGINE_VERSION,
   AssetLibrary,
   AudioBus,
   AutopilotDriver,
@@ -187,7 +188,7 @@ const customJson = mapParam === 'custom' ? sessionStorage.getItem('fresnel-curbs
 if (customJson) {
   cityData = JSON.parse(customJson) as CityMapFile;
 } else {
-  const mapResp = await fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=3.9.0`);
+  const mapResp = await fetch(`${curbsideAssetBase}maps/${currentMapId}.json?v=${ENGINE_VERSION}`);
   cityData = (await mapResp.json()) as CityMapFile;
 }
 const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
@@ -477,7 +478,7 @@ const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
-  cacheBust: '4.9.0',
+  cacheBust: ENGINE_VERSION,
 });
 let crowdRngState = (cityData.seed || 1337) >>> 0;
 const nextCrowdRand = (): number => {
@@ -518,8 +519,8 @@ const applyGangMemberLook = (p: CurbsidePed, body: BodyKind, shirtHex: number, p
     shirt: shirtHex,
     pants: pantsHex,
     accent: shirtHex,
-    pattern: 2,
-    shades: true,
+    // Gang colours: striped shirt (pattern 2) + shades (face 1)
+    look: { ...(base.look ?? { hair: 0, hat: 0, back: 0, pattern: 0 }), pattern: 2, face: 1 },
   });
 };
 const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
@@ -1212,8 +1213,8 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
 let glbModelsLoaded = false;
 const curbsideAssetsReady = Promise.all([
   VehicleGlbLibrary.load(
-    `${curbsideAssetBase}vehicles.glb?v=2.1.0`,
-    `${curbsideAssetBase}vehicle_decals.png?v=2.1.0`,
+    `${curbsideAssetBase}vehicles.glb?v=${ENGINE_VERSION}`,
+    `${curbsideAssetBase}vehicle_decals.png?v=${ENGINE_VERSION}`,
   ).then((lib) => {
     vehLib = lib;
     // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
@@ -1314,14 +1315,14 @@ const curbsideAssetsReady = Promise.all([
       });
     }
   }),
-  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=2.2.0`).catch((e) =>
+  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
   ),
-  wildlife.upgradeFromForestGlb(`${curbsideAssetBase}forest.glb?v=4.9.0`),
-  weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=3.1.0`).catch((e) =>
+  wildlife.upgradeFromForestGlb(`${curbsideAssetBase}forest.glb?v=${ENGINE_VERSION}`),
+  weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ),
-  new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=3.1.0`).then((gltf) => {
+  new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
     const byName = new Map<string, THREE.Object3D>();
     for (const c of gltf.scene.children) byName.set(c.name, c);
     for (const pk of pickups) {
@@ -1576,7 +1577,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.9.0',
+  version: ENGINE_VERSION,
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -2396,7 +2397,7 @@ function openNearestCitizenTalk(): void {
     district: realCit.district,
     temper: realCit.temper === 'grumpy' ? 'grumpy' : realCit.temper === 'nervous' ? 'timid' : realCit.temper === 'laidback' ? 'chill' : 'friendly',
     attitude: Math.round(citizenMemory.attitudeOf(realCit.id, sky.hour)),
-    colorHex: realCit.outfit.shirt,
+    colorHex: new THREE.Color(realCit.outfit.shirt ?? 0x888888).getHex(),
   };
   parityModal.open('talk', profile);
 }
@@ -3986,7 +3987,7 @@ const loop = new EngineLoop({
         const mood = citizenMemory.moodOf(bp.citizenId, sky.hour);
         let cue: BarkCue = 'smalltalk';
         let urgent = false;
-        if (bp.mode === 'dodge') {
+        if (bp.dodge > 0) {
           cue = 'nearMiss';
           urgent = true;
         } else if (bp.mode === 'flee') {
@@ -3999,8 +4000,9 @@ const loop = new EngineLoop({
         } else if (wantedDirector.stars > 0) {
           if ((mood === 'warm' || mood === 'fan') && wantedDirector.state === 'searching') {
             cue = 'wrongWay';
-            policeForce.lastKnownX += 95;
-            policeForce.lastKnownZ -= 85;
+            // Misdirect: radio a false last-known position away from the player
+            policeForce.radioTarget.x += 95;
+            policeForce.radioTarget.z -= 85;
             if (wantedDirector.searchCircle) {
               wantedDirector.searchCircle.x += 95;
               wantedDirector.searchCircle.z -= 85;
@@ -4010,8 +4012,8 @@ const loop = new EngineLoop({
           } else if ((mood === 'cold' || mood === 'hostile') && wantedDirector.state === 'searching') {
             cue = 'pointOut';
             urgent = true;
-            policeForce.lastKnownX = pPos.x;
-            policeForce.lastKnownZ = pPos.z;
+            policeForce.radioTarget.x = pPos.x;
+            policeForce.radioTarget.z = pPos.z;
             wantedDirector.graceTimer = Math.max(wantedDirector.graceTimer, 3.5);
             if (wantedDirector.searchCircle) {
               wantedDirector.searchCircle.x = pPos.x;

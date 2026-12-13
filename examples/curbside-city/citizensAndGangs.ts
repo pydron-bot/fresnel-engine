@@ -4,7 +4,7 @@
  * (`examples/curbside-city/citizensAndGangs.ts` — Phase 4 `v4.8.0`).
  */
 import * as THREE from 'three';
-import type { BodyKind, CharacterOutfit, CurbsideCrowdSim, CurbsidePed, DistrictKind } from '../../src/index';
+import type { BodyKind, Outfit as CharacterOutfit, CurbsideCrowdSim, CurbsidePed, CurbsideDistrictKind as DistrictKind } from '../../src/index';
 import { pickCrowdBody, randomCrowdOutfit } from '../../src/index';
 
 export type CitizenRole = 'local' | 'tourist';
@@ -250,7 +250,7 @@ export class CitizenRoster {
     }
 
     // Classify lots into homes, hotels, shops, offices, and industrial yards
-    const safeLots: MapLotInput[] = lots.length > 0 ? lots : [{ x: 0, z: 0, w: 18, d: 18, h: 12, style: 'oldtown' }];
+    const safeLots: readonly MapLotInput[] = lots.length > 0 ? lots : [{ x: 0, z: 0, w: 18, d: 18, h: 12, style: 'oldtown' }];
     const homeLotIndices: number[] = [];
     const homeWeights: number[] = [];
     const hotelPlaces: number[] = [];
@@ -390,7 +390,8 @@ export class CitizenRoster {
 
   outfitAt(c: CitizenRecord, hour: number): CharacterOutfit {
     if (c.uniformHex !== null && this.isOnShift(c, hour)) {
-      return { ...c.outfit, shirt: c.uniformHex, pattern: c.uniformHex === HI_VIS_HEX ? 4 : 0 };
+      const look = c.outfit.look ?? { hair: 0, hat: 0, back: 0, pattern: 0 };
+      return { ...c.outfit, shirt: c.uniformHex, look: { ...look, pattern: c.uniformHex === HI_VIS_HEX ? 4 : 0 } };
     }
     return c.outfit;
   }

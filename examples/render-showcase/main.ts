@@ -206,7 +206,7 @@ const towerMat = new THREE.MeshStandardMaterial({
   roughness: 0.14,
   metalness: 0.45,
 });
-applyInteriorMapping(towerMat, { roomsPerTile: 6, roomDepth: 0.72, glassReflectivity: 0.28, emission: 1.5 });
+applyInteriorMapping(towerMat, { roomsPerTile: 6, roomDepth: 0.72 });
 const tower = new THREE.Mesh(new THREE.BoxGeometry(7.5, 16, 7.5), towerMat);
 tower.position.set(11.5, 8.8, -8.5);
 tower.castShadow = true;

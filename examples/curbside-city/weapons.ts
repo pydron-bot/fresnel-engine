@@ -17,7 +17,7 @@ import {
   type DecalSystem,
   type DynamicFlashLights,
   type ParticleSystem,
-  type PedestrianAgent,
+  type CurbsidePed as PedestrianAgent,
   type TrafficAgent,
 } from '../../src/index';
 
@@ -154,6 +154,7 @@ export interface CombatOfficerTarget {
   hp: number;
   stunTimer: number;
   mode: string;
+  isSwat: boolean;
 }
 
 export interface CombatContext {

@@ -1,0 +1,119 @@
+#!/usr/bin/env node
+/**
+ * Headless smoke test for every demo page (run after `npm run build:demo`).
+ *
+ *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside]
+ *
+ * Serves dist-demo/ with `vite preview`, opens each page in Chromium (WebGPU via SwiftShader when no
+ * hardware adapter exists), drives a short scripted input sequence, and fails on any console error,
+ * uncaught exception, failed request or WebGPU validation error. Exit code 1 on failure.
+ */
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { chromium } from 'playwright';
+
+const args = Object.fromEntries(
+  process.argv.slice(2).map((a) => {
+    const [k, v] = a.replace(/^--/, '').split('=');
+    return [k, v ?? 'true'];
+  }),
+);
+const backendArg = args.backend ?? 'both';
+const backends = backendArg === 'both' ? ['webgpu', 'webgl'] : [backendArg];
+const seconds = Number(args.seconds ?? 10);
+const shots = args.shots;
+const port = Number(args.port ?? 4199);
+
+/** Page path, extra query, and a scripted input sequence that exercises gameplay code paths. */
+const PAGES = [
+  { name: 'hub', path: 'index.html', keys: [] },
+  { name: 'render-showcase', path: 'render-showcase/index.html', keys: ['KeyW', 'KeyU', 'KeyU'] },
+  { name: 'signoff', path: 'signoff/index.html', keys: ['KeyD', 'KeyJ', 'KeyK', 'KeyV', 'KeyV'] },
+  { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'] },
+  { name: 'tether-arena', path: 'tether-arena/index.html', keys: ['KeyW', 'Digit2', 'KeyR', 'KeyV', 'KeyQ'] },
+  { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'] },
+  { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'] },
+  { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'] },
+].filter((p) => !args.only || p.name.includes(args.only));
+
+const IGNORE = [
+  /GPU stall due to ReadPixels/i, // SwiftShader perf notice, not an error
+  /AudioContext was not allowed to start/i, // autoplay policy before first gesture
+  /Automatic fallback to software WebGL has been deprecated/i,
+];
+
+const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore' });
+let ready = false;
+for (let i = 0; i < 150 && !ready; i++) {
+  try {
+    ready = (await fetch(`http://localhost:${port}/index.html`)).ok;
+  } catch {
+    await sleep(200);
+  }
+}
+if (!ready) {
+  console.error('vite preview did not start (run `npm run build:demo` first)');
+  preview.kill();
+  process.exit(1);
+}
+
+const browser = await chromium.launch({
+  args: [
+    '--enable-unsafe-webgpu',
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--use-webgpu-adapter=swiftshader',
+    '--enable-features=Vulkan',
+    '--ignore-gpu-blocklist',
+    '--autoplay-policy=no-user-gesture-required',
+  ],
+});
+if (shots) mkdirSync(shots, { recursive: true });
+
+let failures = 0;
+for (const backend of backends) {
+  for (const pg of PAGES) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
+    page.on('console', (m) => {
+      const t = m.text();
+      if (IGNORE.some((r) => r.test(t))) return;
+      if (m.type() === 'error' || /validation error|WebGPU.*error|Shader.*error/i.test(t)) errors.push(`console: ${t.slice(0, 300)}`);
+    });
+    page.on('requestfailed', (r) => errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
+    const q = [pg.query, backend === 'webgl' ? 'backend=webgl' : ''].filter(Boolean).join('&');
+    const url = `http://localhost:${port}/${pg.path}${q ? `?${q}` : ''}`;
+    const t0 = Date.now();
+    try {
+      await page.goto(url, { waitUntil: 'load', timeout: 60_000 });
+      await sleep(2500);
+      await page.mouse.click(640, 400);
+      const per = Math.max(250, ((seconds - 3) * 1000) / Math.max(1, pg.keys.length + 1));
+      await page.keyboard.down('KeyW');
+      await sleep(per);
+      await page.keyboard.up('KeyW');
+      for (const k of pg.keys) {
+        await page.keyboard.press(k);
+        await sleep(per);
+      }
+      const info = await page.evaluate(() => (globalThis.__fresnel ? globalThis.__fresnel.stats?.() : null)).catch(() => null);
+      if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png` });
+      const status = errors.length ? 'FAIL' : 'ok  ';
+      console.log(`${status} [${backend}] ${pg.name} (${((Date.now() - t0) / 1000).toFixed(1)}s)${info ? ` ${JSON.stringify(info)}` : ''}`);
+    } catch (e) {
+      errors.push(`navigation: ${String(e).split('\n')[0]}`);
+      console.log(`FAIL [${backend}] ${pg.name}`);
+    }
+    for (const e of [...new Set(errors)].slice(0, 8)) console.log(`     ${e}`);
+    if (errors.length) failures++;
+    await ctx.close();
+  }
+}
+
+await browser.close();
+preview.kill();
+console.log(failures ? `\n${failures} page run(s) failed` : '\nall pages clean');
+process.exit(failures ? 1 : 0);

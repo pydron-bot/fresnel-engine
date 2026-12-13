@@ -20,6 +20,8 @@ export interface QuadtreeTerrainOptions {
   patchGrid?: number;
   splitFactor?: number;
   heightAt: (x: number, z: number) => number;
+  /** Optional material for all patches (caller keeps ownership). Defaults to a neutral grass PBR material. */
+  material?: THREE.MeshStandardMaterial;
 }
 
 export class QuadtreeTerrain {
@@ -31,6 +33,7 @@ export class QuadtreeTerrain {
   private readonly patchGeo: THREE.PlaneGeometry;
   private readonly patchMat: THREE.MeshStandardMaterial;
   private readonly pool: THREE.Mesh[] = [];
+  private readonly ownsMaterial: boolean;
   activeLeafCount = 0;
 
   constructor(scene: THREE.Scene, opts: QuadtreeTerrainOptions) {
@@ -42,7 +45,8 @@ export class QuadtreeTerrain {
     const segs = Math.max(4, Math.min(32, opts.patchGrid ?? 16));
     this.patchGeo = new THREE.PlaneGeometry(1, 1, segs, segs);
     this.patchGeo.rotateX(-Math.PI * 0.5);
-    this.patchMat = new THREE.MeshStandardMaterial({
+    this.ownsMaterial = !opts.material;
+    this.patchMat = opts.material ?? new THREE.MeshStandardMaterial({
       color: 0x627358,
       roughness: 0.88,
       metalness: 0.04,
@@ -114,7 +118,7 @@ export class QuadtreeTerrain {
     this.group.removeFromParent();
     for (const m of this.pool) m.geometry.dispose();
     this.patchGeo.dispose();
-    this.patchMat.dispose();
+    if (this.ownsMaterial) this.patchMat.dispose();
   }
 }
 

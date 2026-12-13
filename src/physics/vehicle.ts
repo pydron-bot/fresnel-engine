@@ -38,7 +38,8 @@ export class VehicleActor {
   boostMaxSpeed = 29.0;
   accel = 14.5;
   turnRate = 3.1;
-  private steerAngle = 0;
+  /** Current front-wheel steer angle in radians (read-only outside the actor). */
+  steerAngle = 0;
   private wheelSpin = 0;
   private pitch = 0;
   private roll = 0;

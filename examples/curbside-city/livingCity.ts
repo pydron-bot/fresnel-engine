@@ -15,10 +15,11 @@
  */
 import * as THREE from 'three';
 import {
+  ENGINE_VERSION,
   CrestWaveField,
   OffshoreSharkSystem,
   type CharacterModel,
-  type CharacterOutfit,
+  type Outfit as CharacterOutfit,
   type CurbsideCrowdSim,
   type CurbsidePed,
   type DynamicFlashLights,
@@ -327,7 +328,7 @@ export class LivingCityDirector {
     if (meta.hasShark) {
       this.sharkSystem = new OffshoreSharkSystem(this.scene, meta.waterLevel, true);
       if (assetBaseUrl) {
-        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=4.9.0`);
+        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=${ENGINE_VERSION}`);
       }
     }
   }
@@ -485,7 +486,7 @@ export class LivingCityDirector {
             medic.z = amb.z;
             const pm = pedModels[medic.id];
             if (pm) {
-              const cur: CharacterOutfit = { shirt: 0xeef2f4, pants: 0x1f3a6b, shoes: 0x111827, hair: 0x261c15, skin: 0xe0ac84, accent: 0xef4444, hat: 0, back: 1 };
+              const cur: CharacterOutfit = { shirt: 0xeef2f4, pants: 0x1f3a6b, shoes: 0x111827, hair: 0x261c15, skin: 0xe0ac84, accent: 0xef4444, look: { hair: 0, hat: 0, back: 1, pattern: 0 } };
               pm.setOutfit(cur);
             }
             const sc: ActiveCityScene = {
@@ -694,7 +695,7 @@ export class LivingCityDirector {
         if (!mugger || !victim) { sc.timer = 0; continue; }
         victim.speed = 0;
         victim.yaw = Math.atan2(mugger.x - victim.x, mugger.z - victim.z);
-        if (Math.sin(simTime * 5) > 0.6) pedModels[victim.id]?.wave();
+        if (Math.sin(simTime * 5) > 0.6) pedModels[victim.id]?.hail(0.6);
 
         if (mugger.mode === 'down' || !mugger.suspect) {
           // Player stopped the mugger! Drop the recoverable amber bag!
@@ -743,7 +744,7 @@ export class LivingCityDirector {
         busker.speed = 0;
         busker.yaw += Math.sin(simTime * 3) * dt * 1.4;
         if (Math.floor((simTime + dt) * 0.9) !== Math.floor(simTime * 0.9)) {
-          pedModels[busker.id]?.wave();
+          pedModels[busker.id]?.hail(0.6);
         }
         for (let w = 1; w < sc.pedIds.length; w++) {
           const watcher = crowd.pedestrians[sc.pedIds[w]];
@@ -816,7 +817,7 @@ export class LivingCityDirector {
           d0.speed = 0; d1.speed = 0;
           d0.yaw = Math.atan2(d1.x - d0.x, d1.z - d0.z);
           d1.yaw = Math.atan2(d0.x - d1.x, d0.z - d1.z);
-          if (Math.floor((simTime + dt) * 1.1) !== Math.floor(simTime * 1.1)) pedModels[d0.id]?.wave();
+          if (Math.floor((simTime + dt) * 1.1) !== Math.floor(simTime * 1.1)) pedModels[d0.id]?.hail(0.6);
         }
       }
     }
@@ -837,7 +838,7 @@ export class LivingCityDirector {
         this.droppedBag.active = false;
         this.droppedBagMesh.visible = false;
         const vic = crowd.pedestrians[this.droppedBag.victimPedId];
-        if (vic) pedModels[vic.id]?.wave();
+        if (vic) pedModels[vic.id]?.hail(0.6);
         resolved = {
           title: '👜 BAG RETURNED — HAVE-A-GO HERO!',
           reward: 75,

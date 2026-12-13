@@ -2,7 +2,8 @@
  * Zero-dependency strongly-typed Pub/Sub EventBus for Fresnel Engine.
  * Decouples physics collisions, pickups, AI alerts, audio triggers, and HUD notifications.
  */
-export type EventMap = Record<string, unknown>;
+/** Any object type (including interfaces, which lack an index signature) mapping event names to payloads. */
+export type EventMap = object;
 export type EventHandler<T> = (payload: T) => void;
 
 export class EventBus<Events extends EventMap = Record<string, unknown>> {

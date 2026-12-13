@@ -59,16 +59,16 @@ describe('Procedural Music & Formant Voice (v2.3.0)', () => {
     expect(allPresets.length).toBe(9);
     for (const def of allPresets) {
       expect(def.name.length).toBeGreaterThan(0);
-      if (def.bpm !== undefined) {
-        expect(def.bpm).toBeGreaterThan(30);
-        expect(def.bpm).toBeLessThan(200);
+      if (def.pulseRate !== undefined) {
+        expect(def.pulseRate).toBeGreaterThan(30);
+        expect(def.pulseRate).toBeLessThan(200);
       }
       const bars = scoreBars(def);
       if (def.score) {
         expect(bars).not.toBeNull();
         expect(bars!.length).toBeGreaterThan(0);
       }
-      for (const drum of def.drum ?? []) {
+      for (const drum of def.drumTracks ?? []) {
         const res = parseSteps(drum.steps);
         expect(res.bad).toEqual([]);
         expect(res.steps.length).toBeGreaterThan(0);

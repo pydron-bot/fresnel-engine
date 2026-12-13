@@ -18,7 +18,7 @@
  *     `45 s / 30 s` refuel shifts, and `3.0 s` laser warning + lagging burst door gunner).
  */
 import * as THREE from 'three';
-import type { CollisionWorld, PedestrianAgent, RoadEdge, RoadGraph } from '../../src/index';
+import type { CollisionWorld, CurbsidePed as PedestrianAgent, RoadEdge, RoadGraph } from '../../src/index';
 import { PER_RANK, type VehicleArchetype } from './economy';
 import {
   CRUISE_BY_STARS,

@@ -77,7 +77,7 @@ export const CURBSIDE_STATIONS: readonly CurbsideStation[] = [
   },
 ];
 
-function buildMusicDef(stationIdx: number, trackIdx: number, chaseBoost = false): MusicDef {
+export function buildMusicDef(stationIdx: number, trackIdx: number, chaseBoost = false): MusicDef {
   const st = CURBSIDE_STATIONS[stationIdx % CURBSIDE_STATIONS.length];
   const tr = st.tracks[trackIdx % st.tracks.length];
   const isMinor = tr.scale === 'minor' || tr.scale === 'phrygian';
@@ -91,29 +91,42 @@ function buildMusicDef(stationIdx: number, trackIdx: number, chaseBoost = false)
   const snarePat = st.id === 'sideways808' ? '....x.......x..x' : '....x.......x...';
   const hatPat = st.id === 'lowtide' ? '..x...x...x...x.' : 'x.x.x.x.x.x.x.x.';
 
+  // One bar per chord: barSteps 16ths at `bpm` quarter-notes -> 4 beats per chord.
+  const barSec = (4 * 60) / bpm;
   return {
-    bpm,
-    bars: 4,
-    barBeats: 4,
-    padTone: st.id === 'insertcoin' ? 'saw' : st.id === 'lowtide' ? 'air' : 'warm',
-    padGain: 0.2,
-    bassGain: 0.28,
+    id: `${st.id}-${trackIdx}${chaseBoost ? '-chase' : ''}`,
+    name: `${st.name} — ${tr.title}`,
+    use: chaseBoost ? 'tension' : 'day',
+    chords: notes.map((c, i) => ({ notes: c.join(' '), bass: bass[i] })),
+    order: 'cycle',
+    chordMin: barSec,
+    chordMax: barSec,
+    pulseRate: bpm,
+    barSteps: 16,
+    swell: 0.35,
+    release: 0.8,
+    pad: 0.2,
+    padTone: st.id === 'insertcoin' ? 'glass' : st.id === 'lowtide' ? 'soft' : 'warm',
+    brightness: st.id === 'insertcoin' ? 0.85 : 0.65,
+    bass: 0.28,
+    bells: 0,
+    bellTone: 'glass',
+    pulse: 0,
+    arp: 0.16,
     arpTone: st.id === 'insertcoin' ? 'square' : 'pluck',
     arpMode: st.id === 'breakneck' ? 'updown' : 'up',
-    arpRate: '8th',
-    arpGain: 0.16,
-    echo: st.id === 'dubwise' ? 0.55 : 0.26,
-    reverb: st.id === 'lowtide' ? 0.45 : 0.22,
-    chords: notes.map((c, i) => ({
-      bar: i,
-      notes: c.join(' '),
-      bass: bass[i],
-    })),
-    drums: [
-      { drum: 'kick', steps: kickPat, gain: 0.55 },
-      { drum: 'snare', steps: snarePat, gain: 0.42 },
-      { drum: 'hat', steps: hatPat, gain: 0.22 },
+    arpRate: '8ths',
+    drums: 1,
+    drumsIn: 0,
+    drumTracks: [
+      { sound: 'kick', steps: kickPat, level: 0.55 },
+      { sound: 'snare', steps: snarePat, level: 0.42 },
+      { sound: 'hat', steps: hatPat, level: 0.22 },
     ],
+    air: 0,
+    echo: st.id === 'dubwise' ? 0.55 : 0.26,
+    space: st.id === 'lowtide' ? 0.45 : 0.22,
+    level: 1,
   };
 }
 
@@ -232,8 +245,8 @@ export class CurbsideAudioController {
     this.music = null;
     if (this.stationIndex >= CURBSIDE_STATIONS.length) return;
     const def = buildMusicDef(this.stationIndex, this.trackIndex, this.inChaseScore);
-    this.music = new ProceduralMusicEngine(this.ctx, this.musicGainNode, def);
-    this.music.start();
+    // The engine schedules itself on the audio clock from construction (autoTick); it reads its mood lazily.
+    this.music = new ProceduralMusicEngine(this.ctx, this.musicGainNode, () => def, 1, 0.6);
   }
 
   /** Update spatial Doppler sirens, heli rotor, and automatic 3★+ Chase Score intensity! */

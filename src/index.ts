@@ -1,3 +1,5 @@
+export { ENGINE_VERSION } from './version';
+
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions } from './core/loop';
 export { GameWorld, type EntityId, type GameSystem } from './core/ecs';

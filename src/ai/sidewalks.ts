@@ -745,6 +745,8 @@ export interface CurbsidePed {
   kerbGo: number;
   crossing: boolean;
   pauseTimer: number;
+  /** Seconds remaining of a sideways car-dodge leap (`> 0` while leaping out of a speeding car's path). */
+  dodge: number;
   panicTimer?: number;
   /** Optional Citizen ID assigned by Phase 4's 3,000-citizen roster (`-1` if generic). */
   citizenId: number;
@@ -859,6 +861,7 @@ export class CurbsideCrowdSim {
         kerbGo: -1,
         crossing: false,
         pauseTimer: 0,
+        dodge: 0,
         citizenId: -1,
         gangId: null,
         sceneLocked: false,
@@ -1142,6 +1145,54 @@ export class CurbsideCrowdSim {
     return false;
   }
 
+  /**
+   * Immediately recycle `p` onto the sidewalk point nearest `(x, z)` (e.g. an ambulance carrying a revived
+   * patient away), resetting it to a fresh walking pedestrian. Releases any CityLife scene lock.
+   */
+  recycleFarFrom(p: CurbsidePed, x: number, z: number, onRespawn?: (ped: CurbsidePed) => void): void {
+    const walks = this.network.walks;
+    let bestW = -1;
+    let bestI = 0;
+    let bestD2 = Infinity;
+    for (let w = 0; w < walks.length; w++) {
+      const wk = walks[w];
+      for (let i = 0; i < wk.xs.length; i++) {
+        const dx = wk.xs[i] - x;
+        const dz = wk.zs[i] - z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          bestW = w;
+          bestI = i;
+        }
+      }
+    }
+    if (bestW >= 0) {
+      p.x = walks[bestW].xs[bestI];
+      p.z = walks[bestW].zs[bestI];
+      p.walk.walk = bestW;
+      p.walk.i = bestI;
+    } else {
+      p.x = x;
+      p.z = z;
+    }
+    p.walk.cross = -1;
+    p.walk.from = 0;
+    p.walk.leg = 0;
+    p.walk.dir = this.rand() < 0.5 ? 1 : -1;
+    p.vx = p.vz = p.speed = 0;
+    p.pace = 0.45 + this.rand() * 0.28;
+    p.baseSpeed = WALK_SPEED * p.pace;
+    p.mode = 'walk';
+    p.temper = rollPedTemper(() => this.rand());
+    p.hp = PED_HP;
+    p.timer = p.stagger = p.burning = p.cower = p.cough = p.dodge = 0;
+    p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = p.sceneLocked = false;
+    p.pauseTimer = 0;
+    p.gangId = null;
+    onRespawn?.(p);
+  }
+
   update(
     dt: number,
     simTime: number,
@@ -1205,6 +1256,7 @@ export class CurbsideCrowdSim {
               p.timer = p.stagger = p.burning = p.cower = p.cough = 0;
               p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = false;
               p.pauseTimer = 0;
+              p.dodge = 0;
               p.gangId = null;
               p.walk.walk = wIdx;
               p.walk.i = ptIdx;
@@ -1226,6 +1278,7 @@ export class CurbsideCrowdSim {
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
       p.attackCooldown = Math.max(0, p.attackCooldown - safeDt);
+      p.dodge = Math.max(0, p.dodge - safeDt);
 
       // 1. Speeding Car Impact & Sideways Car-Dodge Leap (`dodge`)
       if (p.mode !== 'down') {
@@ -1280,6 +1333,7 @@ export class CurbsideCrowdSim {
             p.pauseTimer = 0;
             p.mode = 'flee';
             p.timer = 1.5;
+            p.dodge = 1.5;
             p.fleeX = fz * side;
             p.fleeZ = -fx * side;
           }

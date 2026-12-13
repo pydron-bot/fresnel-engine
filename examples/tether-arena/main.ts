@@ -13,6 +13,7 @@
  */
 import * as THREE from 'three';
 import {
+  ENGINE_VERSION,
   ARSENAL,
   AssetLibrary,
   AudioBus,
@@ -737,7 +738,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Tethered: Tailings Basin',
-  version: '3.3.0',
+  version: ENGINE_VERSION,
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
