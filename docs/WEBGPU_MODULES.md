@@ -210,6 +210,10 @@ WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` featu
 | `vfx/decals.ts`, `vfx/particles.ts` | `MeshBasicNodeMaterial`, per-instance attributes read with `attribute()`, camera billboards (`billboardCorner`) | — |
 | `vfx/particles.ts` `PointSpriteCloud` | world-size point sprites (WebGPU draws `Points` 1 px wide) | — |
 | `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads, snow `PointSpriteCloud`, new `snowCover` | — |
+| `webgpu/stylized/printedConstruction.ts` `PrintedConstruction` (re-exported at `render/webgl/printShader.ts`) | `'print-cut'` feature on node-material copies (discard above the cut, cut band + back-face interior glow via `frontFacing`), additive wireframe twin, `PointSpriteCloud` sparks; shared `uniforms` (`cut`, `base`, `up`, `time`, `color`, `glow`) | `toNodeMaterial` |
+| `vfx/shieldDome.ts` `ShieldDomes` | `createShieldMaterial`: additive two-sided `MeshBasicNodeMaterial`, world-space Fresnel + object-space lat/long lattice; `hitLevel()`, `uniformsOf()` | — |
+| `vfx/swarmField.ts` `ComputeSwarmField` (moved from `render/webgpu/webgpuPipeline.ts`, re-exported there) | one instanced additive `MeshBasicNodeMaterial` (`material.opacity`) | — |
+| `webgpu/materials/toNodeMaterial.ts` | `toNodeMaterial(src)`: classic mesh material → node twin (class `copy` carries every property); node materials cloned with their features | `cloneFeatures` |
 | `physics/vehicle.ts` `VehicleActor` | clearcoat/iridescent `MeshPhysicalNodeMaterial` + `'metamaterial-paint'`, `'retroreflect'` features; `setPaintMode()` | `metamaterialPaintColor`, `retroreflectEmissive` (extracted from `materials/carShowcase`) |
 | `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` + the legacy GLSL patch | `silhouetteRimFeature` |
 

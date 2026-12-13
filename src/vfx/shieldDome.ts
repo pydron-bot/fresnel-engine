@@ -2,48 +2,73 @@
  * Fresnel Energy-Lattice Protective Shield Domes (`ShieldDomes`), ported from Exo Genesis into Fresnel Engine:
  *  - Additive translucent hemisphere/sphere glowing sharply along the Fresnel grazing rim (`pow(1 - |N·V|, 2.4)`)
  *    with a slowly drifting latitude/longitude holographic lattice.
- *  - Automatically detects drops in `charge` between frames to trigger an impact flash pulse (`uHit`).
+ *  - Automatically detects drops in `charge` between frames to trigger an impact flash pulse (`hit`).
+ *
+ * WebGPU / TSL: one unlit `MeshBasicNodeMaterial` per dome (additive, two-sided, no depth write) whose `colorNode`
+ * is the Fresnel + lattice term; charge / hit / time are uniforms, so nothing recompiles while domes pulse. The
+ * lattice is in the dome's object space (unit sphere), the Fresnel term in world space, both per fragment.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { abs, atan, dot, float, Fn, fract, max, min, normalize, normalWorld, positionGeometry, positionWorld, cameraPosition, pow, smoothstep, uniform, vec4 } from 'three/tsl';
 
-const VERT = /* glsl */ `
-#include <common>
-#include <logdepthbuf_pars_vertex>
-varying vec3 vN;
-varying vec3 vView;
-varying vec3 vLocal;
-void main() {
-  vLocal = position;
-  vec4 wp = modelMatrix * vec4(position, 1.0);
-  vN = normalize(mat3(modelMatrix) * normal);
-  vView = cameraPosition - wp.xyz;
-  gl_Position = projectionMatrix * viewMatrix * wp;
-  #include <logdepthbuf_vertex>
-}`;
+/** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const FRAG = /* glsl */ `
-#include <logdepthbuf_pars_fragment>
-uniform vec3 uColor;
-uniform float uCharge;
-uniform float uHit;
-uniform float uTime;
-varying vec3 vN;
-varying vec3 vView;
-varying vec3 vLocal;
-void main() {
-  #include <logdepthbuf_fragment>
-  float rim = 1.0 - abs(dot(normalize(vN), normalize(vView)));
-  rim = pow(rim, 2.4);
-  float lat = abs(fract(vLocal.y * 6.0 - uTime * 0.15) - 0.5);
-  float lon = abs(fract(atan(vLocal.z, vLocal.x) * 3.8197 + uTime * 0.05) - 0.5);
-  float grid = smoothstep(0.06, 0.0, min(lat, lon) - 0.01) * 0.35;
-  float a = (0.05 + rim * 0.55 + grid * (0.25 + rim)) * (0.35 + 0.65 * uCharge) + uHit * (0.25 + rim * 0.6);
-  gl_FragColor = vec4(uColor * (1.0 + uHit * 1.5), a);
-}`;
+/** Per-dome uniforms (exposed for tests and tooling). */
+export interface ShieldUniforms {
+  readonly color: THREE.UniformNode<'color', THREE.Color>;
+  readonly charge: THREE.UniformNode<'float', number>;
+  readonly hit: THREE.UniformNode<'float', number>;
+  readonly time: THREE.UniformNode<'float', number>;
+}
+
+/**
+ * The shield dome material: additive Fresnel rim + drifting lat/long lattice, brightened by `hit`, dimmed by low
+ * `charge` (`a = (0.05 + rim·0.55 + grid·(0.25 + rim))·(0.35 + 0.65·charge) + hit·(0.25 + rim·0.6)`).
+ */
+export function createShieldMaterial(color: THREE.ColorRepresentation): { material: THREE.MeshBasicNodeMaterial; uniforms: ShieldUniforms } {
+  const uColor = uniform(new THREE.Color(color));
+  const uCharge = uniform(1);
+  const uHit = uniform(0);
+  const uTime = uniform(0);
+  const mat = new THREE.MeshBasicNodeMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  mat.name = 'shield dome';
+  mat.fog = false;
+  mat.lights = false;
+  mat.colorNode = Fn(() => {
+    const local = positionGeometry as N;
+    const view = normalize((cameraPosition as N).sub(positionWorld));
+    // |N·V| is two-sided: the inside of the dome (back faces) gets the same rim.
+    const rim = pow(max(float(1).sub(abs(dot(normalize(normalWorld as N), view))), 0.0), 2.4);
+    const lat = abs(fract(local.y.mul(6.0).sub((uTime as N).mul(0.15))).sub(0.5));
+    const lon = abs(fract(atan(local.z, local.x).mul(3.8197).add((uTime as N).mul(0.05))).sub(0.5));
+    // GLSL original: smoothstep(0.06, 0.0, d) — written with ascending edges (WGSL needs low < high).
+    const grid = float(1).sub(smoothstep(0.0, 0.06, min(lat, lon).sub(0.01))).mul(0.35);
+    const a = float(0.05).add(rim.mul(0.55)).add(grid.mul(rim.add(0.25)))
+      .mul((uCharge as N).mul(0.65).add(0.35))
+      .add((uHit as N).mul(rim.mul(0.6).add(0.25)));
+    return vec4((uColor as N).mul((uHit as N).mul(1.5).add(1.0)), a);
+  })();
+  return {
+    material: mat,
+    uniforms: {
+      color: uColor as unknown as ShieldUniforms['color'],
+      charge: uCharge as unknown as ShieldUniforms['charge'],
+      hit: uHit as unknown as ShieldUniforms['hit'],
+      time: uTime as unknown as ShieldUniforms['time'],
+    },
+  };
+}
 
 interface Entry {
   mesh: THREE.Mesh;
-  mat: THREE.ShaderMaterial;
+  mat: THREE.MeshBasicNodeMaterial;
+  u: ShieldUniforms;
   lastCharge: number;
   hit: number;
 }
@@ -78,6 +103,16 @@ export class ShieldDomes {
     return n;
   }
 
+  /** Current impact-flash level (`0..1`) of dome `id` (0 if unknown). */
+  hitLevel(id: string): number {
+    return this.entries.get(id)?.hit ?? 0;
+  }
+
+  /** The uniforms of dome `id` (for tooling / tests), if it exists. */
+  uniformsOf(id: string): ShieldUniforms | undefined {
+    return this.entries.get(id)?.u;
+  }
+
   /** Sync all active domes for this frame (any omitted IDs are disposed & removed). */
   sync(shields: readonly ShieldLook[], timeSec: number, dt: number): void {
     const seen = new Set<string>();
@@ -85,25 +120,13 @@ export class ShieldDomes {
       seen.add(s.id);
       let e = this.entries.get(s.id);
       if (!e) {
-        const mat = new THREE.ShaderMaterial({
-          vertexShader: VERT,
-          fragmentShader: FRAG,
-          transparent: true,
-          depthWrite: false,
-          side: THREE.DoubleSide,
-          blending: THREE.AdditiveBlending,
-          uniforms: {
-            uColor: { value: this.color.clone() },
-            uCharge: { value: 1 },
-            uHit: { value: 0 },
-            uTime: { value: 0 },
-          },
-        });
-        const mesh = new THREE.Mesh(this.geo, mat);
+        const { material, uniforms } = createShieldMaterial(this.color);
+        const mesh = new THREE.Mesh(this.geo, material);
+        mesh.name = `shield ${s.id}`;
         mesh.renderOrder = 5;
         mesh.frustumCulled = false;
         this.group.add(mesh);
-        e = { mesh, mat, lastCharge: s.charge, hit: 0 };
+        e = { mesh, mat: material, u: uniforms, lastCharge: s.charge, hit: 0 };
         this.entries.set(s.id, e);
       }
       if (s.charge < e.lastCharge - 1e-4) e.hit = 1;
@@ -115,9 +138,9 @@ export class ShieldDomes {
       const y = s.y ?? (this.heightAt ? this.heightAt(s.x, s.z) : 0);
       e.mesh.position.set(s.x, y, s.z);
       e.mesh.scale.setScalar(s.radius);
-      e.mat.uniforms.uCharge.value = s.charge;
-      e.mat.uniforms.uHit.value = e.hit;
-      e.mat.uniforms.uTime.value = timeSec;
+      e.u.charge.value = s.charge;
+      e.u.hit.value = e.hit;
+      e.u.time.value = timeSec;
     }
 
     for (const [id, e] of this.entries) {

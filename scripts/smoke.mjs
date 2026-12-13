@@ -36,7 +36,8 @@ const PAGES = [
   // so hits land even at SwiftShader frame rates; heavy/light attacks → impact frames + shockwave, then the 3:33 a.m.
   // TV room twice (V, attack on the TV, V).
   { name: 'signoff', path: 'signoff/index.html', query: 'gap=1.5', lead: 'KeyD', keys: ['KeyK', 'KeyJ', 'KeyI', 'KeyK', 'KeyV', 'KeyJ', 'KeyV', 'KeyK'], vulkan: true, waitFrames: 2 },
-  { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'] },
+  // Exo Genesis (WebGPU-native): rover cam on/off while the colony prints, patrols and lights up.
+  { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'tether-arena', path: 'tether-arena/index.html', keys: ['KeyW', 'Digit2', 'KeyR', 'KeyV', 'KeyQ'] },
   { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'], vulkan: true, waitFrames: 2 },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },

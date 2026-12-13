@@ -8,14 +8,15 @@
  *  - DynamicFlashLights 4-slot zero-recompile explosions & plasma impact lighting
  *  - 22 curated Blender GLB models from Exo Genesis (buildings, drones, rovers, tanks, alien waves, bioluminescent flora, wildlife)
  *  - Bioluminescent night flora ramp, Sol day/night cycle, coastal water, Auto Colony AI Commander & First-Person Rover cam
+ *  - GamePipeline (WebGPURenderer + TSL post chain, WebGL 2 fallback via `?backend=webgl`) + GameSky (physical sky,
+ *    volumetric clouds + cloud shadows, PMREM IBL); every material is a node material (GLB materials become their
+ *    node twins so the flash-light and print-cut `shaderfx` features stack on them)
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
   EngineLoop,
   EngineProfiler,
   InputManager,
-  RenderPipeline,
-  SkyAtmosphere,
   WaterSurface,
   ParticleSystem,
   WeatherSystem,
@@ -36,6 +37,7 @@ import {
   type ShieldLook,
   type WeatherMode,
 } from '../../src/index';
+import { createWorldQuery, GamePipeline, GameSky, tierFromUrlOrDevice, toNodeMaterial } from '../../src/webgpu';
 import { EXO_MUSIC_PRESETS } from './musicPresets';
 
 // ---------- Config & URL Parameters ----------
@@ -66,6 +68,19 @@ const SPECS: Record<BuildingKind, BuildingSpec> = {
   bay: { kind: 'bay', label: 'Vehicle Bay', glb: 'exo-bay.glb', cost: 110, power: -9, maxHp: 260, radius: 5.0, buildTime: 8.0, scale: 0.92 },
   shield: { kind: 'shield', label: 'Shield Projector', glb: 'exo-shield.glb', cost: 125, power: -14, maxHp: 220, radius: 3.8, buildTime: 7.5, scale: 0.95 },
 };
+
+// ---------- Look (GamePipeline exposure / bloom; bloom rises at night for the bioluminescence) ----------
+const EXPOSURE = 1.04;
+const BLOOM_DAY = 0.34;
+const BLOOM_NIGHT = 0.9;
+/** Emissive gain on the flora's bioluminescence ramp (physical sky + AgX need more than the old WebGL look). */
+const BIO_EMISSIVE_GAIN = 1.5;
+let appliedBloom = BLOOM_DAY;
+/** Night light lifts (× GameSky's physical moon key / hemisphere + IBL fill). */
+const NIGHT_MOON_LIFT = 3.0;
+const NIGHT_FILL_LIFT = 3.0;
+/** Print cut-band / interior glow gain (the physical sun is ~2× the old WebGL key light). */
+const PRINT_GLOW = 3.0;
 
 // ---------- Alien Valley Terrain ("Touchdown") ----------
 const WORLD_HALF = 115;
@@ -124,7 +139,7 @@ function buildAlienTerrain(flashes: DynamicFlashLights): THREE.Mesh {
   geo.computeVertexNormals();
 
   const regolithPbr = createAlienRegolithPbr(18, 18);
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardNodeMaterial({
     vertexColors: true,
     map: regolithPbr.map,
     bumpMap: regolithPbr.bumpMap,
@@ -142,21 +157,30 @@ function buildAlienTerrain(flashes: DynamicFlashLights): THREE.Mesh {
 
 // ---------- Renderer, Scene, Sky, Water, VFX ----------
 const device = detectDevice();
-const initialTier: QualityTier = (params.get('tier') as QualityTier) || (device.isPhone ? 'phone' : 'high');
+const initialTier: QualityTier = params.get('tier') ? tierFromUrlOrDevice() : device.isPhone ? 'phone' : 'high';
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.4, 520);
-const pipeline = new RenderPipeline(scene, camera, { tier: initialTier, exposure: 1.04, bloomStrength: 0.34 });
+const pipeline = await GamePipeline.create(scene, camera, {
+  tier: initialTier,
+  exposure: EXPOSURE,
+  bloomStrength: BLOOM_DAY,
+  // Height-aware post effects (froxel fog ground, AO) see the valley and the south-west lagoon.
+  world: createWorldQuery({ heightAt: terrainHeight, waterY: WATER_Y, lake: { x: -52, z: 50, r: 30 } }),
+  onFatal: (m) => {
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+  },
+});
 const renderer = pipeline.renderer;
 
-const sky = new SkyAtmosphere(scene, renderer, { hour: 10.6, shadowMapSize: initialTier === 'phone' ? 1024 : 2048 });
-const water = new WaterSurface(scene, { size: 120, segments: 56, waterLevel: WATER_Y, center: [-52, 50] });
+const sky = new GameSky(scene, pipeline, { hour: 10.6, shadowMapSize: initialTier === 'phone' ? 1024 : 2048, cloudCoverage: 0.38 });
+const water = new WaterSurface(scene, { size: 120, segments: 56, waterLevel: WATER_Y, center: [-52, 50], heightAt: terrainHeight });
 
 const flashes = new DynamicFlashLights();
 flashes.gain = 3.2;
 
 const terrainMesh = buildAlienTerrain(flashes);
-if (sky.clouds) sky.clouds.injectCloudShadows(terrainMesh.material as THREE.Material);
+sky.clouds?.injectCloudShadows(terrainMesh.material as THREE.Material);
 scene.add(terrainMesh);
 
 const particles = new ParticleSystem(scene, 750, 900);
@@ -167,6 +191,8 @@ const profiler = new EngineProfiler({ pipeline, sky, open: params.get('profiler'
 const weather = new WeatherSystem(scene, 900, 420);
 const shields = new ShieldDomes({ color: '#72f0ff', heightAt: terrainHeight });
 scene.add(shields.group);
+// Transparent FX stay out of the volumetric / depth pre-passes.
+pipeline.hideFromPrePass(shields.group, spores.mesh, decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
 
 // FlowField routing alien waves around coastal water & outer structures toward Command Core
 const waveFlow = new FlowFieldGrid({ minX: -96, minZ: -96, maxX: 96, maxZ: 96, cellSize: 4.0 });
@@ -187,7 +213,7 @@ function addPowerConduit(x: number, y: number, z: number): void {
   }
   const line = new THREE.Line(
     new THREE.BufferGeometry().setFromPoints(pts),
-    new THREE.LineBasicMaterial({ color: '#42e8ff', transparent: true, opacity: 0.42 }),
+    new THREE.LineBasicNodeMaterial({ color: '#42e8ff', transparent: true, opacity: 0.42 }),
   );
   conduitGroup.add(line);
 }
@@ -202,12 +228,12 @@ const SEAMS = [
   new THREE.Vector2(-24, -18),
   new THREE.Vector2(18, 24),
 ];
-const seamMats: THREE.MeshStandardMaterial[] = [];
+const seamMats: THREE.MeshStandardNodeMaterial[] = [];
 for (const s of SEAMS) {
   const y = terrainHeight(s.x, s.y);
   const seamGroup = new THREE.Group();
   seamGroup.position.set(s.x, y + 0.05, s.y);
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshStandardNodeMaterial({
     color: '#2dd4bf',
     emissive: '#14b8a6',
     emissiveIntensity: 0.9,
@@ -226,7 +252,7 @@ for (const s of SEAMS) {
   }
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(2.6, 3.2, 28),
-    new THREE.MeshBasicMaterial({ color: '#5ef2e6', transparent: true, opacity: 0.32, side: THREE.DoubleSide }),
+    new THREE.MeshBasicNodeMaterial({ color: '#5ef2e6', transparent: true, opacity: 0.32, side: THREE.DoubleSide }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.08;
@@ -327,7 +353,8 @@ const defenders: Defender[] = [];
 const enemies: Enemy[] = [];
 const projectiles: Projectile[] = [];
 const wildlife: Wildlife[] = [];
-const bioMaterials: THREE.MeshStandardMaterial[] = [];
+/** Flora materials whose emissive ramps up at dusk (shared node twins: one per GLB part). */
+const bioMaterials = new Set<THREE.MeshStandardMaterial>();
 const nests: THREE.Vector2[] = [
   new THREE.Vector2(62, -46),
   new THREE.Vector2(-60, -48),
@@ -365,7 +392,7 @@ let downPointerY = 0;
 // Placement ghost ring
 const ghostRing = new THREE.Mesh(
   new THREE.RingGeometry(2.8, 3.5, 32),
-  new THREE.MeshBasicMaterial({ color: '#64f4ff', transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+  new THREE.MeshBasicNodeMaterial({ color: '#64f4ff', transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
 );
 ghostRing.rotation.x = -Math.PI / 2;
 ghostRing.visible = false;
@@ -379,18 +406,29 @@ const music = new MusicDirector(EXO_MUSIC_PRESETS);
 let manualMusicLock = false;
 
 // ---------- Helpers ----------
+/**
+ * GLB (classic) material → shared node twin with the 4-slot flash lights. Clones share their source's twin (one
+ * material per GLB part, not per instance): the demo never mutates materials per instance (flora tint/glow is per
+ * GLB), and `PrintedConstruction` makes its own copies.
+ */
+const nodeTwins = new Map<THREE.Material, THREE.Material>();
+function nodeTwinOf(src: THREE.Material): THREE.Material {
+  let m = nodeTwins.get(src);
+  if (!m) {
+    m = toNodeMaterial(src);
+    if ((m as THREE.MeshStandardMaterial).isMeshStandardMaterial) flashes.injectMaterial(m);
+    nodeTwins.set(src, m);
+  }
+  return m;
+}
+
 function injectFlashesRecursive(obj: THREE.Object3D): void {
   obj.traverse((child) => {
     const m = child as THREE.Mesh;
     if (!m.isMesh) return;
     m.castShadow = true;
     m.receiveShadow = true;
-    const mats = Array.isArray(m.material) ? m.material : [m.material];
-    for (const mat of mats) {
-      if (mat && (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
-        flashes.injectMaterial(mat);
-      }
-    }
+    m.material = Array.isArray(m.material) ? m.material.map(nodeTwinOf) : nodeTwinOf(m.material);
   });
 }
 
@@ -420,7 +458,7 @@ function findChildByHint(root: THREE.Object3D, hints: string[]): THREE.Object3D 
 
 function cloneModel(glb: string, scale = 1): THREE.Object3D {
   const key = glb.endsWith('.glb') ? glb.slice(0, -4) : glb;
-  const obj = assets.clone(key, { cloneMaterials: true, castShadow: true, receiveShadow: true }) ?? new THREE.Group();
+  const obj = assets.clone(key, { cloneMaterials: false, castShadow: true, receiveShadow: true }) ?? new THREE.Group();
   if (scale !== 1) obj.scale.setScalar(scale);
   injectFlashesRecursive(obj);
   return obj;
@@ -465,7 +503,7 @@ function placeBuilding(kind: BuildingKind, x: number, z: number, instant = false
     if (kind !== 'civic') addPowerConduit(x, y, z);
   } else {
     const printCopy = cloneModel(spec.glb, spec.scale);
-    const printed = new PrintedConstruction(printCopy, '#5ff4ff');
+    const printed = new PrintedConstruction(printCopy, '#5ff4ff', { glow: PRINT_GLOW });
     printed.root.position.set(x, y, z);
     printed.setProgress(b.progress, simTime);
     scene.add(printed.root);
@@ -504,7 +542,7 @@ function spawnDrone(x: number, z: number): void {
   scene.add(mesh);
 
   const beamGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-  const beamMat = new THREE.LineBasicMaterial({ color: '#68f4ff', transparent: true, opacity: 0.78 });
+  const beamMat = new THREE.LineBasicNodeMaterial({ color: new THREE.Color('#68f4ff').multiplyScalar(1.8), transparent: true, opacity: 0.78 });
   const beam = new THREE.Line(beamGeo, beamMat);
   beam.visible = false;
   scene.add(beam);
@@ -533,6 +571,17 @@ function spawnDefender(kind: 'rover' | 'tank', x: number, z: number): void {
 }
 
 const PROJ_GEO = new THREE.SphereGeometry(0.28, 8, 6);
+/** One unlit HDR material per projectile colour (×2.2 so plasma bolts bloom). */
+const projMats = new Map<number, THREE.MeshBasicNodeMaterial>();
+function projectileMaterial(colorHex: number): THREE.MeshBasicNodeMaterial {
+  let m = projMats.get(colorHex);
+  if (!m) {
+    m = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(colorHex).multiplyScalar(2.2) });
+    m.name = 'plasma bolt';
+    projMats.set(colorHex, m);
+  }
+  return m;
+}
 function fireProjectile(
   x: number,
   y: number,
@@ -549,8 +598,7 @@ function fireProjectile(
   const dy = ty - y;
   const dz = tz - z;
   const d = Math.max(0.01, Math.hypot(dx, dy, dz));
-  const mat = new THREE.MeshBasicMaterial({ color: colorHex });
-  const mesh = new THREE.Mesh(PROJ_GEO, mat);
+  const mesh = new THREE.Mesh(PROJ_GEO, projectileMaterial(colorHex));
   mesh.position.set(x, y, z);
   mesh.scale.setScalar(friendly ? 1.0 : 1.25);
   scene.add(mesh);
@@ -658,11 +706,11 @@ async function initWorld(): Promise<void> {
         const sm = mat as THREE.MeshStandardMaterial;
         if (sm.isMeshStandardMaterial) {
           if (sm.emissive && sm.emissive.getHex() > 0x050505) {
-            bioMaterials.push(sm);
+            bioMaterials.add(sm);
           } else if (fi === 1 || fi === 2) {
             sm.emissive.setHex(bioTint[fi]);
             sm.emissiveIntensity = 0.22;
-            bioMaterials.push(sm);
+            bioMaterials.add(sm);
           }
         }
       }
@@ -984,13 +1032,24 @@ function updateSimulation(dt: number): void {
   }
   const daylight = THREE.MathUtils.clamp(Math.sin(((solHour - 5.5) / 13.5) * Math.PI), 0, 1);
   sky.hour = solHour;
-  sky.update(camera.position);
+  sky.rain = weather.rainIntensity;
+  // Exo night is a bright moonlit blue (as the WebGL original), not a physical near-black: lift moon key + fill.
+  sky.sunIntensity = 1 + NIGHT_MOON_LIFT * sky.night;
+  sky.hemiIntensity = 1 + NIGHT_FILL_LIFT * sky.night;
+  sky.envIntensity = 1 + NIGHT_FILL_LIFT * 0.6 * sky.night;
+  sky.update(camera.position, dt);
   water.update(simTime, 1.0, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
 
   // Ramp alien flora bioluminescence at dusk/night!
   const bioGlow = 0.22 + (1 - daylight) * 1.45;
-  for (const m of bioMaterials) m.emissiveIntensity = bioGlow;
+  for (const m of bioMaterials) m.emissiveIntensity = bioGlow * BIO_EMISSIVE_GAIN;
   for (const m of seamMats) m.emissiveIntensity = 0.75 + 0.35 * Math.sin(simTime * 2.4) + (1 - daylight) * 0.5;
+  // Bloom follows the night so the flora, seams, shields and plasma glow (energy-conserving: no threshold).
+  const bloom = THREE.MathUtils.lerp(BLOOM_DAY, BLOOM_NIGHT, 1 - daylight);
+  if (pipeline.settings.bloom === 'energy-conserving' && Math.abs(bloom - appliedBloom) > 0.01) {
+    pipeline.setBloom(bloom);
+    appliedBloom = bloom;
+  }
 
   // Adaptive Exo Genesis procedural music
   music.updateAdaptive(simTime, daylight, false);
@@ -1309,7 +1368,6 @@ function updateSimulation(dt: number): void {
 
     if (hit) {
       scene.remove(p.mesh);
-      (p.mesh.material as THREE.Material).dispose();
       projectiles.splice(i, 1);
     }
   }
@@ -1339,7 +1397,7 @@ function updateSimulation(dt: number): void {
   decals.update(dt);
   debris.update(dt);
   spores.update(dt, 0, 0, 0);
-  (spores.mesh.material as THREE.MeshBasicMaterial).opacity = 0.25 + (1 - daylight) * 0.65;
+  spores.material.opacity = 0.25 + (1 - daylight) * 0.65;
   flashes.update(camera, dt, simTime);
 
   // HUD refresh (~6 Hz)
@@ -1357,11 +1415,86 @@ function updateSimulation(dt: number): void {
   }
 }
 
+// ---------- Debug hook (`globalThis.__fresnel`): deterministic stills for before/after captures & smoke tests ----------
+/** Frozen: the simulation runs with dt = 0 (camera, sky, shaders, shields and flashes keep updating, nothing moves). */
+let debugFrozen = false;
+let renderedFrames = 0;
+interface DebugStillOptions {
+  /** Sol hour (stops the automatic day/night flow). */
+  hour?: number;
+  /** Print progress 0..1 of a building under construction (a Vehicle Bay is started if none is printing). */
+  print?: number;
+  /** Knock the first shield dome's charge down: impact flash pulse + plasma flash on the dome. */
+  shieldHit?: boolean;
+  /** RTS camera: orbit target (x, z), yaw, pitch, distance. */
+  cam?: { x?: number; z?: number; yaw?: number; pitch?: number; dist?: number };
+}
+function debugStill(o: DebugStillOptions = {}): { printAt: [number, number] | null } {
+  let printAt: [number, number] | null = null;
+  debugFrozen = true;
+  autoColony = false;
+  roverFpMode = false;
+  if (o.hour !== undefined) {
+    solHour = o.hour;
+    autoSolFlow = false;
+  }
+  if (o.cam) {
+    if (o.cam.x !== undefined) camTarget.x = o.cam.x;
+    if (o.cam.z !== undefined) camTarget.z = o.cam.z;
+    if (o.cam.yaw !== undefined) camYaw = o.cam.yaw;
+    if (o.cam.pitch !== undefined) camPitch = o.cam.pitch;
+    if (o.cam.dist !== undefined) camDist = o.cam.dist;
+  }
+  if (o.print !== undefined) {
+    let b = buildings.find((x) => !x.built && x.printed);
+    if (!b) {
+      alloy += SPECS.bay.cost;
+      b = placeBuilding('bay', 2, -19, false) ?? undefined;
+    }
+    if (b?.printed) {
+      b.progress = o.print;
+      b.printed.setProgress(o.print, simTime);
+      printAt = [b.x, b.z];
+    }
+  }
+  if (o.shieldHit) {
+    const s = buildings.find((x) => x.kind === 'shield' && x.built);
+    if (s) {
+      s.shieldCharge = Math.max(0.3, s.shieldCharge - 0.12);
+      // Plasma impact on the dome's camera-facing side.
+      const hx = s.x + 6.5;
+      const hz = s.z + 9.5;
+      const hy = terrainHeight(s.x, s.z) + 7.5;
+      flashes.flash(hx, hy, hz, '#78f4ff', 1.8, 9, 0.22);
+      particles.burst({ x: hx, y: hy, z: hz, count: 10, speedMin: 1.5, speedMax: 4, colorStart: 0x78f4ff, colorEnd: 0x2266ff, additive: true });
+    }
+  }
+  return { printAt };
+}
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({
+    backend: pipeline.backendName,
+    frames: renderedFrames,
+    frozen: debugFrozen,
+    hour: Math.round(solHour * 100) / 100,
+    buildings: buildings.length,
+    printing: buildings.filter((b) => !b.built).length,
+    enemies: enemies.length,
+    shields: shields.activeCount,
+    ...pipeline.stats,
+  }),
+  still: debugStill,
+  resume: () => {
+    debugFrozen = false;
+  },
+};
+
 // ---------- Main Loop ----------
 const loop = new EngineLoop({
   fixedStep: 1 / 60,
-  onFixedUpdate: updateSimulation,
+  onFixedUpdate: (dt) => updateSimulation(debugFrozen ? 0 : dt),
   onRender: (dt, _alpha, emaMs) => {
+    renderedFrames++;
     pipeline.render(dt, sky.sunDir);
     profiler.recordFrame(emaMs);
     const fps = emaMs > 0.1 ? Math.round(1000 / emaMs) : 60;

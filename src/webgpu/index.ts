@@ -73,6 +73,7 @@ export * from './materials/carShowcase';
 export * from './materials/cloth';
 export * from './materials/characterIk';
 export { specularAaRoughness, silhouetteRimFeature, SILHOUETTE_RIM_ID, type SilhouetteRim } from './materials/surfaceFx';
+export { toNodeMaterial, hasNodeTwin } from './materials/toNodeMaterial';
 
 // ---- Compute: WebGPU compute passes, triangle BVH, performance lab
 export * from './compute/computeGpu';
@@ -83,6 +84,7 @@ export * from './compute/perfLab';
 export * from './stylized/flashLights';
 export * from './stylized/stylizedShaders';
 export * from './stylized/broadcastPost';
+export * from './stylized/printedConstruction';
 
 // ---- Tools: diagnostics, benchmark, shader feature panel
 export * from './tools/diagnostics';
