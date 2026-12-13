@@ -83,14 +83,14 @@ const launch = (angle) => chromium.launch({
     '--autoplay-policy=no-user-gesture-required',
   ],
 });
-const browser = await launch('swiftshader');
-let vulkanBrowser = null;
+// A fresh browser per page: a GPU-process crash or context loss in one demo (SwiftShader runs out of memory after
+// many heavy pages in one process) must not poison the pages after it, so each result stands on its own.
 if (shots) mkdirSync(shots, { recursive: true });
 
 let failures = 0;
 for (const backend of backends) {
   for (const pg of PAGES) {
-    const b = pg.vulkan ? (vulkanBrowser ??= await launch('vulkan')) : browser;
+    const b = await launch(pg.vulkan ? 'vulkan' : 'swiftshader');
     const ctx = await b.newContext({ viewport: pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 } });
     const page = await ctx.newPage();
     const errors = [];
@@ -139,11 +139,10 @@ for (const backend of backends) {
     for (const e of [...new Set(errors)].slice(0, 8)) console.log(`     ${e}`);
     if (errors.length) failures++;
     await ctx.close();
+    await b.close();
   }
 }
 
-await browser.close();
-await vulkanBrowser?.close();
 preview.kill();
 console.log(failures ? `\n${failures} page run(s) failed` : '\nall pages clean');
 process.exit(failures ? 1 : 0);
