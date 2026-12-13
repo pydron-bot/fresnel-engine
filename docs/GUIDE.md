@@ -29,7 +29,7 @@ Related documents:
    6. [Shader features (`shaderfx`)](#26-shader-features-shaderfx) · 7. [Custom post effects](#27-custom-post-effects) ·
    8. [GPU limits: 16 samplers, 8 vertex buffers](#28-gpu-limits-16-samplers-8-vertex-buffers) ·
    9. [The TSL library](#29-the-tsl-library-fresnel-enginewebgpu)
-3. [Core runtime](#3-core-runtime)
+3. [Core runtime](#3-core-runtime) (input: [§3.5](#35-input-actioninput-virtualcontroller-inputmanager-touchcontrols))
 4. [World and environment](#4-world-and-environment)
 5. [Physics, actors and combat](#5-physics-actors-and-combat)
 6. [AI](#6-ai)
@@ -823,7 +823,7 @@ rng.setState(saved);
 console.assert(rng.next() === a); // replayable
 ```
 
-### 3.5 `InputManager` and `TouchControls`
+### 3.5 Input: `ActionInput`, `VirtualController`, `InputManager`, `TouchControls`
 
 `InputManager` tracks keys by **physical code** (`KeyboardEvent.code`), so WASD keeps working on AZERTY and Dvorak
 layouts, and a key released while Shift is held is still released. `isDown` and `consumeEdge` accept a code
@@ -862,6 +862,84 @@ const firing = !!touch.state.holds.fire;
 
 `requestPointerLock()` and `exitPointerLock()` are for first-person games. A `TouchActionDef` with `aimStick: true`
 turns that button into a twin-stick aim pad (`state.aimX`, `state.aimY`, `state.aimActive`).
+
+#### The virtual-controller system (`src/input`)
+
+`InputManager` and `TouchControls` stay for simple games. For a full phone-and-pad control scheme the engine ships
+Original Curbside's control system, generalised (the Curbside demo uses it: `examples/curbside-city/controls/`):
+
+- **`ActionInput<Hold, Press>`** — the per-device action layer. A game declares its held actions, its press actions
+  and the default bindings (`ActionBindings`: keyboard codes, mouse buttons and wheel, `PAD.*` gamepad buttons, each
+  optionally only in a *context* such as `'foot'` / `'car'`). Every device writes its own `ControlSource`
+  (`keyboard`, `mouse`, `touch`, `gamepad`); reads merge them: `readVehicle(car, dt)` (strongest steer / throttle,
+  any handbrake; the touch stick as point-to-steer when `steering === 'point'`), `readMove()` (the most-deflected
+  vector, any sprint), `readAim()` (touch aim stick, right stick, or the mouse — whose `mouse.aimX/aimY` the game
+  writes with `aimToward` / `groundUnderCursor`), `isHeld(h)`. Presses are counters consumed once (`consume`,
+  `consumeOnce`); auto-repeat never counts. `lastDevice` follows the device in use (a drifting stick doesn't steal
+  it); `consumeNav()` gives menu commands from keys and the D-pad / left stick with hold-to-repeat. `resetAll()`
+  (blur, pause, resume) forgets everything held and runs reset hooks; keys still held must be pressed afresh.
+  `setContext()` + `resetContextActions()` on a foot ↔ car switch drop pending presses and make held action keys and
+  buttons need a fresh press (Space as handbrake must not become gunfire).
+- **`VirtualController`** — the touch layer over the canvas, written into `input.touch`: a floating move stick under
+  the thumb (walk with continuous walk → run via `footScale`, or drive: classic steer with expo plus the shaped
+  direction for point-to-steer), an aim stick (twin-stick fire past `fireAt`, tap to fire, with a throwable
+  `setAimMode(armed, true)` the release throws once), a pedal pad (one element tracking every finger: slide
+  GAS ↔ BRAKE, the GAS + HAND band presses both), buttons (`press` counters, `hold`s, optional `dragAim`), modes,
+  left-handed mirroring (`setLeftHanded`, mirrored to `body[data-hand]` for the HUD), safe-area insets, pointer
+  capture with `pointercancel` / `lostpointercapture`, and haptics. `reset()` releases everything; a thumb still down
+  takes its stick back when it moves. The layout and look are CSS (`installControllerSkin(css)`); the engine's
+  `DEFAULT_CONTROLLER_SKIN` is neutral (six `vc-slot-*` button spots), a game ships its own.
+- **Pure helpers** (unit-testable, the same numbers as Curbside): `shapeStick`, `shapeAxis`, `followThumb`,
+  `clampToRect`, `footScale`; `directionalControls` (point-to-steer over the arcade `VehicleState`: lifts for sharp
+  turns, brakes into corners, three-point turns, backs off a wall); `pedalsAt`, `chordBetween`; `aimToward`,
+  `approachAngle`, `groundUnderCursor`.
+- **`TuningRegistry`** — named values with defaults, ranges and steps, clamped and snapped, persisted under a
+  game-chosen key (only the changed ones), applied only while `setEnabled(true)` (a debug overlay), with `changed()` /
+  `summary()` to report the numbers to bake in. `createTouchTuning(key)` builds one from `TOUCH_TUNING_SPECS` (stick
+  and aim radius, deadzones, steer gain / expo, pedal reach and size); `createTuningPanel()` is a −/+ sheet for it.
+- `Haptics` (gamepad rumble, Android vibrate, the iOS 18 switch tick from inside a touch), `blockBrowserGestures`
+  (pinch, double-tap zoom, callouts), `safeInsets`, `padLines` (gamepad readout).
+
+```ts
+type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
+type Press = 'shoot' | 'use' | 'pause';
+const input = new ActionInput<Hold, Press>(
+  {
+    holds: ['fire', 'handbrake', 'sprint', 'boost'],
+    presses: ['shoot', 'use', 'pause'],
+    keyboard: {
+      up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
+      bindings: [
+        { codes: ['Space'], hold: 'handbrake' },
+        { codes: ['Space'], hold: 'fire', press: 'shoot', context: 'foot' }, // Space fires only on foot
+        { codes: ['ShiftLeft', 'ShiftRight'], hold: ['sprint', 'boost'] },
+        { codes: ['KeyE'], press: 'use' },
+        { codes: ['Escape'], press: 'pause' },
+      ],
+      contextResetKeys: ['Space'],
+    },
+    mouse: { primary: { press: 'shoot', hold: 'fire' } },
+    gamepad: { buttons: [{ button: PAD.A, hold: ['handbrake', 'sprint'], nav: 'confirm' }, { button: PAD.X, hold: 'fire', press: 'shoot' }] },
+    vehicle: { handbrake: 'handbrake', boost: 'boost' },
+    move: { sprint: 'sprint' },
+  },
+  window,
+  { tuning: tune.values, context: 'foot' }, // tune = createTouchTuning('mygame.tune', localStorage)
+);
+const pad = new VirtualController<Hold, Press>({
+  root: document.body, out: input.touch, tuning: tune, modes: ['foot', 'car'],
+  stick: { roles: { foot: 'walk', car: 'drive' }, walk: { walkSpeed: 2.4, runSpeed: 6, sprint: 'sprint' } },
+  aim: { modes: ['foot'], tapPress: 'shoot' },
+  pedals: { modes: ['car'], hand: 'handbrake', gas: { label: 'GAS', icon: '' }, brake: { label: 'BRAKE', icon: '' }, handPedal: { label: 'HAND', icon: '' } },
+  buttons: [{ id: 'fire', className: 'vc-slot-1', html: '<b>FIRE</b>', modes: ['foot'], press: 'shoot', hold: 'fire' }],
+});
+input.addResetHook(() => pad.reset());
+// Per frame / step: input.pollGamepad(); input.readVehicle(car, dt); input.readMove(); input.readAim(); input.consume('use')
+```
+
+The full sample is `virtualControllerSample` in `examples/_docs/guideSamples.ts`. Curbside's own bindings
+(`CURBSIDE_BINDINGS`, `CurbsideInput` with the original's `consumePunch` / `consumeCycle` / … API) and pad
+(`mountCurbsidePad`) are in `examples/curbside-city/controls/`; `tests/controls*.test.ts` are the original's tests.
 
 ### 3.6 `GameCameraRig`
 
@@ -1371,6 +1449,7 @@ bench.start(
 | `MinimapRadar` | Canvas 2D radar, heading-up by default. Roads are drawn once into a cached canvas; route, blips and a search circle are drawn on top. |
 | `WorldMapOverlay` | Full-screen map with districts, roads, markers, click-to-waypoint and fast travel. |
 | `TouchControls` | Virtual stick and action buttons (§3.5). |
+| `VirtualController`, `ActionInput` | The full virtual-controller system: floating sticks, point-to-steer, pedal pad, per-device bindings, tuning (§3.5). |
 | `EngineProfiler` | F3 (or `` ` ``) overlay: frame-time sparkline, FPS, draws and triangles from `pipeline.stats`, GPU memory, a photo-mode DoF toggle, and PNG capture (`captureSnapshot`). |
 | `DebugDiagnostics` | Collects console errors and frame p50/p95, and produces a clipboard or downloadable report: backend, device limits, draws, your `getState()`. |
 | `BenchmarkRunner` | Warm-up plus measurement per scenario. Reports avg/1% low FPS, p50/p95/max ms and average draws, formatted by `formatBenchmarkTable`. |

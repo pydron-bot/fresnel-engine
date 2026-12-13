@@ -56,6 +56,13 @@ import {
   resolveHitscan,
   stepProjectile,
   steerSeparation,
+  ActionInput,
+  PAD,
+  VirtualController,
+  blockBrowserGestures,
+  createTouchTuning,
+  installControllerSkin,
+  type ActionBindings,
   type BallisticProjectile,
   type GameScene,
   type GameSystem,
@@ -527,6 +534,86 @@ export function inputSample(canvas: HTMLCanvasElement, toggleCamera: () => void,
   const moveX = THREE.MathUtils.clamp(snap.moveX + touch.state.moveX, -1, 1);
   const firing = !!touch.state.holds.fire;
   return { moveX, moveY: THREE.MathUtils.clamp(snap.moveY + touch.state.moveY, -1, 1), firing };
+}
+
+// §3.5 The virtual-controller system (src/input)
+type Hold = 'fire' | 'handbrake' | 'sprint' | 'boost';
+type Press = 'shoot' | 'use' | 'pause';
+
+export function virtualControllerSample(canvas: HTMLCanvasElement, car: VehicleState, dt: number): void {
+  const bindings: ActionBindings<Hold, Press> = {
+    holds: ['fire', 'handbrake', 'sprint', 'boost'],
+    presses: ['shoot', 'use', 'pause'],
+    keyboard: {
+      up: ['KeyW', 'ArrowUp'],
+      down: ['KeyS', 'ArrowDown'],
+      left: ['KeyA', 'ArrowLeft'],
+      right: ['KeyD', 'ArrowRight'],
+      bindings: [
+        { codes: ['Space'], hold: 'handbrake' },
+        { codes: ['Space'], hold: 'fire', press: 'shoot', context: 'foot' }, // Space fires only on foot
+        { codes: ['ShiftLeft', 'ShiftRight'], hold: ['sprint', 'boost'] },
+        { codes: ['KeyE'], press: 'use' },
+        { codes: ['Escape'], press: 'pause' },
+      ],
+      preventDefault: ['Space', 'ArrowUp', 'ArrowDown'],
+      contextResetKeys: ['Space'],
+    },
+    mouse: { primary: { press: 'shoot', hold: 'fire' } },
+    gamepad: {
+      buttons: [
+        { button: PAD.A, hold: ['handbrake', 'sprint'], nav: 'confirm' },
+        { button: PAD.B, nav: 'back' },
+        { button: PAD.X, hold: 'fire', press: 'shoot' },
+        { button: PAD.Y, press: 'use' },
+        { button: PAD.START, press: 'pause' },
+      ],
+      contextResetButtons: [PAD.A, PAD.X],
+    },
+    vehicle: { handbrake: 'handbrake', boost: 'boost' },
+    move: { sprint: 'sprint' },
+    contextResetHolds: ['fire'],
+    contextResetPresses: ['shoot', 'use'],
+  };
+  const tune = createTouchTuning('mygame.tune', window.localStorage);
+  tune.load();
+  tune.setEnabled(new URLSearchParams(location.search).has('debug'));
+  const input = new ActionInput(bindings, window, { tuning: tune.values, context: 'foot' });
+  input.attachMouse(canvas);
+
+  installControllerSkin(); // the neutral skin; a game passes its own CSS
+  const pad = new VirtualController<Hold, Press>({
+    root: document.body,
+    out: input.touch,
+    tuning: tune,
+    modes: ['foot', 'car'],
+    stick: { roles: { foot: 'walk', car: 'drive' }, walk: { walkSpeed: 2.4, runSpeed: 6, sprint: 'sprint' } },
+    aim: { modes: ['foot'], tapPress: 'shoot' },
+    pedals: { modes: ['car'], hand: 'handbrake', gas: { label: 'GAS', icon: '' }, brake: { label: 'BRAKE', icon: '' }, handPedal: { label: 'HAND', icon: '' } },
+    buttons: [
+      { id: 'fire', className: 'vc-slot-1', html: '<b>FIRE</b>', modes: ['foot'], press: 'shoot', hold: 'fire' },
+      { id: 'use', className: 'vc-slot-3', html: '<b>USE</b>', press: 'use' },
+      { id: 'nos', className: 'vc-slot-6', html: '<b>NOS</b>', modes: ['car'], hold: 'boost' },
+    ],
+  });
+  pad.layer.dataset.visible = String(input.lastDevice === 'touch');
+  input.addResetHook(() => pad.reset());
+  blockBrowserGestures([canvas, pad.layer]);
+
+  // Per frame / sim step:
+  input.pollGamepad();
+  if (input.consume('pause') % 2 === 1) input.resetAll();
+  const driving = input.context === 'car';
+  if (input.consumeOnce('use')) {
+    input.setContext(driving ? 'foot' : 'car');
+    input.resetContextActions();
+    pad.setMode(input.context);
+  }
+  const controls = input.readVehicle(car, dt); // touch stick = point-to-steer (input.steering = 'point')
+  const move = input.readMove(); // { x, y (screen-up), sprint }
+  const aim = input.readAim(); // { x, y, active, fire (twin-stick), release (throw) }
+  const firing = input.isHeld('fire') || aim.fire || input.consumeOnce('shoot');
+  console.info(controls.throttle, move.x, firing, tune.summary());
 }
 
 // ---------------------------------------------------------------------------------------------------------------

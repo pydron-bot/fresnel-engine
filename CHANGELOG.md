@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Input: the virtual-controller system (`src/input/`)
+- **Original Curbside's control system, generalised and exported**: `ActionInput` (a per-device action layer:
+  keyboard / mouse / touch / gamepad sources merged, game-declared held and press actions with default bindings,
+  contexts such as foot / car, presses counted once, `lastDevice`, menu navigation with hold-to-repeat, reset hooks),
+  `VirtualController` (floating move stick, twin-stick aim stick with drag-to-throw, the pedal pad with the GAS + HAND
+  chord band, hold / press / drag-aim buttons, modes, left-handed mirroring, safe-area insets, pointer capture and
+  `pointercancel`, multi-touch by pointerId), point-to-steer over the arcade `VehicleState` (`directionalControls`),
+  stick math (`shapeStick`, `followThumb`, `footScale`, …), pedal hit-testing (`pedalsAt`, `chordBetween`),
+  `TuningRegistry` / `createTouchTuning` (ranged, persisted, enable-gated tuning with a changed-values report),
+  `Haptics`, `blockBrowserGestures`, `safeInsets`, a neutral skin and a tuning panel. `InputManager` and
+  `TouchControls` are unchanged.
+- **Curbside demo: the original's controls.** Its touch layout and look (the original CSS and icons: pedal pad, car
+  FIRE / service tool, NOS, BOOM, the door button, ❚❚ top centre, the radio's now-playing card) and every keyboard /
+  mouse / gamepad binding of the original's controls table (`examples/curbside-city/controls/`), with Settings →
+  touch steering Point / Classic and a left-handed layout. Grenades land at the mouse cursor or as far as the aim
+  stick is pushed. The demo's jump and ragdoll moved to C and X (Space and F belong to fire and enter/exit); the wheel
+  no longer zooms the chase camera (it switches weapon, as in the original).
+- The original's `stick`, `steering`, `pedalZones`, `touchTuning`, `input` and `inputProbes` tests are ported
+  (`tests/controls*.test.ts`) with their expected values unchanged.
+
 ## 6.0.0
 
 Fresnel Engine 6 is **WebGPU-native**. Every demo renders with `WebGPURenderer` + TSL node materials, with three's WebGL 2
