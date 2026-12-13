@@ -3,7 +3,12 @@
   "compilerOptions": {
     "noEmit": true,
     "rootDir": ".",
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "node"],
+    // The guide's compiled samples (examples/_docs/guideSamples.ts) import the package by its published names.
+    "paths": {
+      "fresnel-engine": ["./src/index.ts"],
+      "fresnel-engine/webgpu": ["./src/webgpu/index.ts"]
+    }
   },
   "include": ["src/**/*.ts", "examples/**/*.ts", "tests/**/*.ts", "vite.config.ts", "vitest.config.ts"]
 }
