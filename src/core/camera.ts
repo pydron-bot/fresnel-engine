@@ -8,6 +8,12 @@ import * as THREE from 'three';
 export type CameraRigMode = 'chase' | 'thirdPerson' | 'firstPerson' | 'orbit';
 
 export interface CameraTargetState {
+  /**
+   * Target position. The rig runs at render rate, so pass the actor's INTERPOLATED render pose
+   * (`actor.renderPosition` / `actor.renderYaw` after `actor.interpolate(alpha)`), not the raw fixed-step
+   * `position` — `firstPerson` mode places the eye directly on it, so a raw sim pose judders whenever a
+   * frame runs 0 or 2 fixed steps.
+   */
   position: THREE.Vector3;
   yaw: number;
   speed: number;

@@ -5,7 +5,12 @@
  *  - 4 Tactical Roles (Assault/Bulwark, Engineer/Sentry, Infiltrator/Cloak, Support/Nanite Pulse)
  *  - Cover-aware `resolveHitscan` against `CollisionWorld` + `stepProjectile` (rockets & bouncing mortars)
  */
-import type { CollisionWorld } from '../physics/collision';
+import type { CollisionWorld, RaycastHit3D } from '../physics/collision';
+
+/** Reused ray-hit records so per-shot / per-step traces don't allocate. */
+let hitscanScratch: RaycastHit3D | undefined;
+let projectileScratch: RaycastHit3D | undefined;
+let losScratch: RaycastHit3D | undefined;
 
 export type WeaponKind = 'hitscan' | 'melee' | 'rocket' | 'mortar';
 
@@ -140,15 +145,14 @@ export function resolveHitscan(
   let hitKind: 'none' | 'world' | 'target' = 'none';
   let targetId: number | null = null;
 
-  // 1. Static cover raycast in XZ (respects wall height!)
-  const hLen = Math.hypot(ux, uz);
-  if (collision && hLen > 1e-4) {
-    const wHit = collision.raycast(ox, oz, ux / hLen, uz / hLen, range * hLen);
+  // 1. Static cover: true 3D trace against each collider's vertical extent, so a shot passing over low
+  //    cover keeps going (and can hit a farther, taller wall) while plunging shots still hit tall towers.
+  if (collision) {
+    const wHit = collision.raycast3D(ox, oy, oz, ux, uy, uz, range, undefined, hitscanScratch);
     if (wHit) {
-      const dist3 = wHit.dist / hLen;
-      const hitY = oy + uy * dist3;
-      if (dist3 < bestDist && hitY >= -2 && hitY <= 12) {
-        bestDist = dist3;
+      hitscanScratch = wHit;
+      if (wHit.dist < bestDist) {
+        bestDist = wHit.dist;
         hitKind = 'world';
       }
     }
@@ -203,7 +207,77 @@ export interface SplashHit {
   damage: number;
 }
 
-/** Advance a rocket or bouncing Arc Mortar grenade; returns splash hits if it detonated. */
+/** Distance a detonation / bounce point is backed off the wall surface so it never sits inside it. */
+const PROJECTILE_SKIN = 0.06;
+
+/**
+ * Earliest fraction `t ∈ [0, tMax]` at which segment `s + seg * t` enters the target's (radius-padded)
+ * vertical cylinder, or `Infinity` if it never does.
+ */
+function segmentVsTarget(
+  sx: number, sy: number, sz: number,
+  dx: number, dy: number, dz: number,
+  tMax: number,
+  t: HitTarget,
+): number {
+  const r = t.radius + 0.45;
+  const fx = sx - t.x;
+  const fz = sz - t.z;
+  const a = dx * dx + dz * dz;
+  const c = fx * fx + fz * fz - r * r;
+  let lo: number;
+  let hi: number;
+  if (a < 1e-12) {
+    if (c > 0) return Infinity;
+    lo = -Infinity;
+    hi = Infinity;
+  } else {
+    const b = fx * dx + fz * dz;
+    const disc = b * b - a * c;
+    if (disc < 0) return Infinity;
+    const sq = Math.sqrt(disc);
+    lo = (-b - sq) / a;
+    hi = (-b + sq) / a;
+  }
+  const yMin = t.y - 0.1;
+  const yMax = t.y + t.height + 0.2;
+  if (Math.abs(dy) < 1e-12) {
+    if (sy < yMin || sy > yMax) return Infinity;
+  } else {
+    const v1 = (yMin - sy) / dy;
+    const v2 = (yMax - sy) / dy;
+    lo = Math.max(lo, Math.min(v1, v2));
+    hi = Math.min(hi, Math.max(v1, v2));
+  }
+  lo = Math.max(lo, 0);
+  hi = Math.min(hi, tMax);
+  return lo <= hi ? lo : Infinity;
+}
+
+/** True when no static cover blocks the straight line between two points. */
+function hasLineOfSight(
+  collision: CollisionWorld,
+  ax: number, ay: number, az: number,
+  bx: number, by: number, bz: number,
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dz = bz - az;
+  const d = Math.hypot(dx, dy, dz);
+  if (d < 1e-4) return true;
+  const hit = collision.raycast3D(ax, ay, az, dx, dy, dz, d, undefined, losScratch);
+  if (!hit) return true;
+  losScratch = hit;
+  return false;
+}
+
+/**
+ * Advance a rocket or bouncing Arc Mortar grenade; returns splash hits if it detonated.
+ *  - The whole path travelled this step is swept against `CollisionWorld` (no tunnelling through thin walls);
+ *    impacts / bounces happen at the contact point, backed off the surface by `PROJECTILE_SKIN`.
+ *  - Direct hits test the swept segment against each enemy cylinder.
+ *  - Splash damage requires line of sight from the blast to the target (cover shields it).
+ */
 export function stepProjectile(
   p: BallisticProjectile,
   dt: number,
@@ -215,61 +289,101 @@ export function stepProjectile(
   p.life -= dt;
   p.vy -= p.weapon.gravity * dt;
 
-  const nx = p.x + p.vx * dt;
-  const ny = p.y + p.vy * dt;
-  const nz = p.z + p.vz * dt;
+  const sx = p.x;
+  const sy = p.y;
+  const sz = p.z;
+  const segX = p.vx * dt;
+  const segY = p.vy * dt;
+  const segZ = p.vz * dt;
+  const segLen = Math.hypot(segX, segY, segZ);
 
   let detonate = p.life <= 0;
+  let ex = sx + segX;
+  let ey = sy + segY;
+  let ez = sz + segZ;
+  let tEnd = 1;
 
-  // Static cover hit
-  if (!detonate && collision) {
-    const res = collision.resolveCircle(nx, nz, 0.28);
-    if (res.hit && ny < 8.0) {
-      if (p.bouncesLeft > 0) {
-        p.bouncesLeft--;
-        const dot = p.vx * res.normalX + p.vz * res.normalZ;
-        p.vx = (p.vx - 2 * dot * res.normalX) * 0.62;
-        p.vz = (p.vz - 2 * dot * res.normalZ) * 0.62;
-        p.x = res.x;
-        p.z = res.z;
-        p.y = ny;
-        return null;
-      }
-      detonate = true;
+  // 1. Swept static cover hit along the segment travelled this step
+  let wallHit = false;
+  let wnx = 0;
+  let wny = 0;
+  let wnz = 0;
+  if (collision && segLen > 1e-6) {
+    const hit = collision.raycast3D(sx, sy, sz, segX, segY, segZ, segLen, undefined, projectileScratch);
+    if (hit) {
+      projectileScratch = hit;
+      wallHit = true;
+      wnx = hit.normalX;
+      wny = hit.normalY;
+      wnz = hit.normalZ;
+      tEnd = hit.dist / segLen;
+      const back = Math.min(hit.dist, PROJECTILE_SKIN) / segLen;
+      ex = hit.x - segX * back + wnx * PROJECTILE_SKIN * 0.5;
+      ey = hit.y - segY * back + wny * PROJECTILE_SKIN * 0.5;
+      ez = hit.z - segZ * back + wnz * PROJECTILE_SKIN * 0.5;
     }
   }
 
-  // Ground impact
-  const gY = heightAt(nx, nz);
-  if (!detonate && ny <= gY + 0.15) {
+  // 2. Direct enemy frame hit anywhere along the (possibly wall-truncated) segment
+  let targetT = Infinity;
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    if (!t.alive || t.id === p.ownerId || t.team === p.team) continue;
+    const tt = segmentVsTarget(sx, sy, sz, segX, segY, segZ, tEnd, t);
+    if (tt < targetT) targetT = tt;
+  }
+  if (targetT !== Infinity) {
+    detonate = true;
+    wallHit = false;
+    ex = sx + segX * targetT;
+    ey = sy + segY * targetT;
+    ez = sz + segZ * targetT;
+  }
+
+  // 3. Wall bounce (mortars) or impact detonation at the contact point
+  if (wallHit) {
+    if (!detonate && p.bouncesLeft > 0) {
+      p.bouncesLeft--;
+      const dot = p.vx * wnx + p.vy * wny + p.vz * wnz;
+      p.vx -= 2 * dot * wnx;
+      p.vy -= 2 * dot * wny;
+      p.vz -= 2 * dot * wnz;
+      if (Math.abs(wny) > 0.5) {
+        // Landed on a roof / top face: behave like a ground bounce
+        p.vy *= 0.52;
+        p.vx *= 0.72;
+        p.vz *= 0.72;
+      } else {
+        p.vx *= 0.62;
+        p.vz *= 0.62;
+      }
+      p.x = ex;
+      p.y = ey;
+      p.z = ez;
+      return null;
+    }
+    detonate = true;
+  }
+
+  // 4. Ground impact
+  const gY = heightAt(ex, ez);
+  if (!detonate && ey <= gY + 0.15) {
     if (p.bouncesLeft > 0) {
       p.bouncesLeft--;
       p.y = gY + 0.18;
       p.vy = Math.abs(p.vy) * 0.52;
       p.vx *= 0.72;
       p.vz *= 0.72;
-      p.x = nx;
-      p.z = nz;
+      p.x = ex;
+      p.z = ez;
       return null;
     }
     detonate = true;
   }
 
-  // Direct enemy frame hit
-  if (!detonate) {
-    for (let i = 0; i < targets.length; i++) {
-      const t = targets[i];
-      if (!t.alive || t.id === p.ownerId || t.team === p.team) continue;
-      if (Math.hypot(nx - t.x, nz - t.z) < t.radius + 0.45 && ny >= t.y - 0.1 && ny <= t.y + t.height + 0.2) {
-        detonate = true;
-        break;
-      }
-    }
-  }
-
-  p.x = nx;
-  p.y = Math.max(gY + 0.12, ny);
-  p.z = nz;
+  p.x = ex;
+  p.y = Math.max(gY + 0.12, ey);
+  p.z = ez;
 
   if (!detonate) return null;
 
@@ -279,11 +393,19 @@ export function stepProjectile(
   for (let i = 0; i < targets.length; i++) {
     const t = targets[i];
     if (!t.alive || t.team === p.team) continue;
-    const d = Math.hypot(p.x - t.x, p.y - (t.y + t.height * 0.5), p.z - t.z);
-    if (d <= rad) {
-      const falloff = 1 - (d / rad) * 0.65;
-      hits.push({ targetId: t.id, damage: Math.round(p.weapon.damage * falloff) });
+    const cy = t.y + t.height * 0.5;
+    const d = Math.hypot(p.x - t.x, p.y - cy, p.z - t.z);
+    if (d > rad) continue;
+    // Cover shields splash: need a clear line to the target's centre or head
+    if (
+      collision &&
+      !hasLineOfSight(collision, p.x, p.y, p.z, t.x, cy, t.z) &&
+      !hasLineOfSight(collision, p.x, p.y, p.z, t.x, t.y + t.height * 0.9, t.z)
+    ) {
+      continue;
     }
+    const falloff = 1 - (d / rad) * 0.65;
+    hits.push({ targetId: t.id, damage: Math.round(p.weapon.damage * falloff) });
   }
   return hits;
 }

@@ -4,6 +4,17 @@
  *  - Iterative multi-contact `resolveCircle` for smooth wall-sliding without corner snagging
  *  - Exact 2D `raycast` across AABBs and circles for AI line-of-sight, obstacle sensors & weapons
  *  - Spatial hash cell acceleration for O(1) local queries even in dense 1,000+ building cities
+ *  - `raycast3D` clips the 2D footprint test against each collider's vertical extent
+ *    (`baseY .. baseY + height`) so shots can pass over low cover and still hit tall towers
+ *
+ * Ray-origin-inside convention (both `raycast` and `raycast3D`, for circles, AABBs and OBBs alike):
+ * a ray that STARTS inside a collider reports a hit at `dist = 0` with the normal pointing back
+ * along the ray (`-dir`). Solids are treated as solid from the inside too, which is the conservative
+ * answer for line-of-sight and weapon traces.
+ *
+ * Vertical extent: colliders registered with an explicit `baseY` span `[baseY, baseY + height]`.
+ * Colliders without `baseY` keep the legacy hitscan window `[-2, max(12, height)]`
+ * (`LEGACY_COLLIDER_MIN_Y` / `LEGACY_COLLIDER_MAX_Y`), so existing scenes never block less than before.
  */
 export interface BoxCollider {
   readonly kind: 'box';
@@ -14,6 +25,8 @@ export interface BoxCollider {
   readonly maxZ: number;
   readonly tag: string;
   readonly height: number;
+  /** Optional world-space Y of the collider's bottom; when set the solid spans `[baseY, baseY + height]`. */
+  readonly baseY?: number;
 }
 
 export interface CircleCollider {
@@ -24,6 +37,8 @@ export interface CircleCollider {
   readonly radius: number;
   readonly tag: string;
   readonly height: number;
+  /** Optional world-space Y of the collider's bottom; when set the solid spans `[baseY, baseY + height]`. */
+  readonly baseY?: number;
 }
 
 export interface OrientedBoxCollider {
@@ -37,9 +52,26 @@ export interface OrientedBoxCollider {
   readonly sin: number;
   readonly tag: string;
   readonly height: number;
+  /** Optional world-space Y of the collider's bottom; when set the solid spans `[baseY, baseY + height]`. */
+  readonly baseY?: number;
 }
 
 export type Collider = BoxCollider | CircleCollider | OrientedBoxCollider;
+
+/** Bottom of the legacy vertical window used for colliders registered without `baseY`. */
+export const LEGACY_COLLIDER_MIN_Y = -2;
+/** Top of the legacy vertical window used for colliders registered without `baseY`. */
+export const LEGACY_COLLIDER_MAX_Y = 12;
+
+/** World-space bottom of a collider's vertical extent (see module docs for the legacy default). */
+export function colliderMinY(c: Collider): number {
+  return c.baseY ?? LEGACY_COLLIDER_MIN_Y;
+}
+
+/** World-space top of a collider's vertical extent (see module docs for the legacy default). */
+export function colliderMaxY(c: Collider): number {
+  return c.baseY !== undefined ? c.baseY + c.height : Math.max(LEGACY_COLLIDER_MAX_Y, c.height);
+}
 
 /** Resolve a 2D circle `(x, z, radius)` against a single oriented box (OBB). */
 export function resolveCircleVsObb(
@@ -122,7 +154,126 @@ export interface RaycastHit {
   hitTag: string;
 }
 
+/** Result of `CollisionWorld.raycast3D` (full 3D hit point & normal; `dist` is the 3D ray distance). */
+export interface RaycastHit3D {
+  dist: number;
+  x: number;
+  y: number;
+  z: number;
+  normalX: number;
+  normalY: number;
+  normalZ: number;
+  hitId: string;
+  hitTag: string;
+  collider: Collider;
+}
+
 type InternalCollider = Collider & { _qStamp?: number };
+
+/** Scratch interval for the 2D footprint ray test. `t` is in units of the (possibly non-unit) direction. */
+interface RayInterval {
+  tEnter: number;
+  tExit: number;
+  nx: number;
+  nz: number;
+}
+
+/**
+ * Intersect a 2D ray `o + d*t` with a 1D slab `[min, max]`. Handles a zero direction component explicitly
+ * (no `0 * Infinity = NaN`): the slab is then either the whole line (origin within) or empty.
+ * Writes `[lo, hi]` and the entering-face sign into `st`; returns false when the slab is missed.
+ */
+function slab1D(o: number, d: number, min: number, max: number, st: { lo: number; hi: number; sign: number }): boolean {
+  if (Math.abs(d) < 1e-12) {
+    if (o < min || o > max) return false;
+    st.lo = -Infinity;
+    st.hi = Infinity;
+    st.sign = 0;
+    return true;
+  }
+  const inv = 1 / d;
+  const t1 = (min - o) * inv;
+  const t2 = (max - o) * inv;
+  if (t1 <= t2) {
+    st.lo = t1;
+    st.hi = t2;
+    st.sign = -1; // entering through the min face (outward normal -axis)
+  } else {
+    st.lo = t2;
+    st.hi = t1;
+    st.sign = 1;
+  }
+  return true;
+}
+
+const slabX = { lo: 0, hi: 0, sign: 0 };
+const slabZ = { lo: 0, hi: 0, sign: 0 };
+
+/** Local-space box slab test shared by AABBs and OBBs. Normal is written in local axes. */
+function rayVsLocalBox(
+  ox: number, oz: number, dx: number, dz: number,
+  minX: number, minZ: number, maxX: number, maxZ: number,
+  out: RayInterval,
+): boolean {
+  if (!slab1D(ox, dx, minX, maxX, slabX)) return false;
+  if (!slab1D(oz, dz, minZ, maxZ, slabZ)) return false;
+  const tEnter = Math.max(slabX.lo, slabZ.lo);
+  const tExit = Math.min(slabX.hi, slabZ.hi);
+  if (tEnter > tExit) return false;
+  out.tEnter = tEnter;
+  out.tExit = tExit;
+  if (slabX.lo >= slabZ.lo) {
+    out.nx = slabX.sign;
+    out.nz = 0;
+  } else {
+    out.nx = 0;
+    out.nz = slabZ.sign;
+  }
+  return true;
+}
+
+/** Footprint (XZ) ray interval against any collider; direction may be non-unit or zero. */
+function rayVsCollider2D(c: Collider, ox: number, oz: number, dx: number, dz: number, out: RayInterval): boolean {
+  if (c.kind === 'circle') {
+    const fx = ox - c.x;
+    const fz = oz - c.z;
+    const cc = fx * fx + fz * fz - c.radius * c.radius;
+    const a = dx * dx + dz * dz;
+    if (a < 1e-18) {
+      if (cc > 0) return false;
+      out.tEnter = -Infinity;
+      out.tExit = Infinity;
+      out.nx = 0;
+      out.nz = 0;
+      return true;
+    }
+    const b = fx * dx + fz * dz;
+    const disc = b * b - a * cc;
+    if (disc < 0) return false;
+    const sq = Math.sqrt(disc);
+    out.tEnter = (-b - sq) / a;
+    out.tExit = (-b + sq) / a;
+    const il = 1 / Math.max(1e-6, c.radius);
+    out.nx = (fx + dx * out.tEnter) * il;
+    out.nz = (fz + dz * out.tEnter) * il;
+    return true;
+  }
+  if (c.kind === 'obb') {
+    const rx = ox - c.cx;
+    const rz = oz - c.cz;
+    const lox = rx * c.cos - rz * c.sin;
+    const loz = rx * c.sin + rz * c.cos;
+    const ldx = dx * c.cos - dz * c.sin;
+    const ldz = dx * c.sin + dz * c.cos;
+    if (!rayVsLocalBox(lox, loz, ldx, ldz, -c.halfW, -c.halfD, c.halfW, c.halfD, out)) return false;
+    const lnx = out.nx;
+    const lnz = out.nz;
+    out.nx = lnx * c.cos + lnz * c.sin;
+    out.nz = -lnx * c.sin + lnz * c.cos;
+    return true;
+  }
+  return rayVsLocalBox(ox, oz, dx, dz, c.minX, c.minZ, c.maxX, c.maxZ, out);
+}
 
 export class CollisionWorld {
   private readonly cellSize: number;
@@ -132,6 +283,10 @@ export class CollisionWorld {
   private readonly colliderCells = new Map<string, number[]>();
   private queryStamp = 0;
   private readonly scratchCandidates: InternalCollider[] = [];
+  private readonly sweepScratch: ResolveResult = {
+    x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
+  };
+  private readonly rayScratch: RayInterval = { tEnter: 0, tExit: 0, nx: 0, nz: 0 };
 
   constructor(cellSize = 16) {
     this.cellSize = Math.max(2, cellSize);
@@ -189,7 +344,8 @@ export class CollisionWorld {
     this.colliderCells.set(c.id, keys);
   }
 
-  addBox(id: string, minX: number, minZ: number, maxX: number, maxZ: number, tag = 'solid', height = 10): BoxCollider {
+  /** `baseY` (optional) is the world Y of the box bottom; see module docs for the default vertical extent. */
+  addBox(id: string, minX: number, minZ: number, maxX: number, maxZ: number, tag = 'solid', height = 10, baseY?: number): BoxCollider {
     const c: BoxCollider = {
       kind: 'box',
       id,
@@ -199,17 +355,18 @@ export class CollisionWorld {
       maxZ: Math.max(minZ, maxZ),
       tag,
       height,
+      baseY,
     };
     this.insert(c);
     return c;
   }
 
-  addBoxCenter(id: string, cx: number, cz: number, width: number, depth: number, tag = 'solid', height = 10): BoxCollider {
-    return this.addBox(id, cx - width * 0.5, cz - depth * 0.5, cx + width * 0.5, cz + depth * 0.5, tag, height);
+  addBoxCenter(id: string, cx: number, cz: number, width: number, depth: number, tag = 'solid', height = 10, baseY?: number): BoxCollider {
+    return this.addBox(id, cx - width * 0.5, cz - depth * 0.5, cx + width * 0.5, cz + depth * 0.5, tag, height, baseY);
   }
 
-  addCircle(id: string, x: number, z: number, radius: number, tag = 'solid', height = 4): CircleCollider {
-    const c: CircleCollider = { kind: 'circle', id, x, z, radius: Math.max(0.05, radius), tag, height };
+  addCircle(id: string, x: number, z: number, radius: number, tag = 'solid', height = 4, baseY?: number): CircleCollider {
+    const c: CircleCollider = { kind: 'circle', id, x, z, radius: Math.max(0.05, radius), tag, height, baseY };
     this.insert(c);
     return c;
   }
@@ -224,6 +381,7 @@ export class CollisionWorld {
     yaw = 0,
     tag = 'solid',
     height = 6,
+    baseY?: number,
   ): OrientedBoxCollider {
     const c: OrientedBoxCollider = {
       kind: 'obb',
@@ -236,9 +394,15 @@ export class CollisionWorld {
       sin: Math.sin(yaw),
       tag,
       height,
+      baseY,
     };
     this.insert(c);
     return c;
+  }
+
+  /** Look up a registered collider by id. */
+  get(id: string): Collider | undefined {
+    return this.colliders.get(id);
   }
 
   remove(id: string): boolean {
@@ -275,7 +439,7 @@ export class CollisionWorld {
     return this.colliders.size;
   }
 
-  private collectRange(minX: number, minZ: number, maxX: number, maxZ: number, tagFilter?: Set<string>): InternalCollider[] {
+  private collectRange(minX: number, minZ: number, maxX: number, maxZ: number, tagFilter?: readonly string[]): InternalCollider[] {
     const x0 = Math.floor(minX * this.invCell);
     const z0 = Math.floor(minZ * this.invCell);
     const x1 = Math.floor(maxX * this.invCell);
@@ -291,7 +455,7 @@ export class CollisionWorld {
           const c = bucket[i];
           if (c._qStamp === stamp) continue;
           c._qStamp = stamp;
-          if (tagFilter && !tagFilter.has(c.tag)) continue;
+          if (tagFilter && tagFilter.indexOf(c.tag) < 0) continue;
           out.push(c);
         }
       }
@@ -299,10 +463,11 @@ export class CollisionWorld {
     return out;
   }
 
-  queryRadius(x: number, z: number, radius: number, tags?: readonly string[]): Collider[] {
-    const filter = tags ? new Set(tags) : undefined;
-    const candidates = this.collectRange(x - radius, z - radius, x + radius, z + radius, filter);
-    const hits: Collider[] = [];
+  /** Colliders overlapping the circle. Pass `out` to reuse an array (it is cleared first). */
+  queryRadius(x: number, z: number, radius: number, tags?: readonly string[], out?: Collider[]): Collider[] {
+    const candidates = this.collectRange(x - radius, z - radius, x + radius, z + radius, tags);
+    const hits: Collider[] = out ?? [];
+    hits.length = 0;
     for (const c of candidates) {
       if (c.kind === 'circle') {
         const d = c.radius + radius;
@@ -328,10 +493,11 @@ export class CollisionWorld {
 
   /**
    * Resolve a moving circle `(x, z, radius)` against all nearby boxes and circles.
-   * Performs up to 3 relaxation passes for clean multi-wall corner sliding.
+   * Performs up to 5 relaxation passes for clean multi-wall corner sliding.
+   * Pass `out` to write the result into a reusable object instead of allocating one.
    */
-  resolveCircle(x: number, z: number, radius: number, tags?: readonly string[]): ResolveResult {
-    const filter = tags ? new Set(tags) : undefined;
+  resolveCircle(x: number, z: number, radius: number, tags?: readonly string[], out?: ResolveResult): ResolveResult {
+    const filter = tags;
     let rx = x;
     let rz = z;
     let hit = false;
@@ -458,7 +624,16 @@ export class CollisionWorld {
       if (!moved) break;
     }
 
-    return { x: rx, z: rz, hit, normalX: nx, normalZ: nz, penetration: maxPen, hitId, hitTag };
+    if (!out) return { x: rx, z: rz, hit, normalX: nx, normalZ: nz, penetration: maxPen, hitId, hitTag };
+    out.x = rx;
+    out.z = rz;
+    out.hit = hit;
+    out.normalX = nx;
+    out.normalZ = nz;
+    out.penetration = maxPen;
+    out.hitId = hitId;
+    out.hitTag = hitTag;
+    return out;
   }
 
   /**
@@ -472,13 +647,14 @@ export class CollisionWorld {
     toZ: number,
     radius: number,
     tags?: readonly string[],
+    out?: ResolveResult,
   ): ResolveResult {
     const dx = toX - fromX;
     const dz = toZ - fromZ;
     const dist = Math.hypot(dx, dz);
     const maxStep = Math.max(0.18, radius * 0.65);
     if (dist <= maxStep) {
-      return this.resolveCircle(toX, toZ, radius, tags);
+      return this.resolveCircle(toX, toZ, radius, tags, out);
     }
     const steps = Math.min(8, Math.ceil(dist / maxStep));
     const stepX = dx / steps;
@@ -491,8 +667,9 @@ export class CollisionWorld {
     let penetration = 0;
     let hitId: string | null = null;
     let hitTag: string | null = null;
+    const res = this.sweepScratch;
     for (let s = 0; s < steps; s++) {
-      const res = this.resolveCircle(cx + stepX, cz + stepZ, radius, tags);
+      this.resolveCircle(cx + stepX, cz + stepZ, radius, tags, res);
       cx = res.x;
       cz = res.z;
       if (res.hit) {
@@ -504,11 +681,22 @@ export class CollisionWorld {
         hitTag = res.hitTag;
       }
     }
-    return { x: cx, z: cz, hit, normalX, normalZ, penetration, hitId, hitTag };
+    if (!out) return { x: cx, z: cz, hit, normalX, normalZ, penetration, hitId, hitTag };
+    out.x = cx;
+    out.z = cz;
+    out.hit = hit;
+    out.normalX = normalX;
+    out.normalZ = normalZ;
+    out.penetration = penetration;
+    out.hitId = hitId;
+    out.hitTag = hitTag;
+    return out;
   }
 
   /**
    * 2D Raycast from `(ox, oz)` along unit/non-unit direction `(dx, dz)` up to `maxDist`.
+   * Ignores vertical extents (pure footprint test). A ray starting inside a collider hits at `dist = 0`
+   * with normal `-dir` (see module docs). Pass `out` to reuse a result object.
    */
   raycast(
     ox: number,
@@ -517,125 +705,145 @@ export class CollisionWorld {
     dz: number,
     maxDist: number,
     tags?: readonly string[],
+    out?: RaycastHit,
   ): RaycastHit | null {
     const len = Math.hypot(dx, dz);
-    if (len < 1e-8 || maxDist <= 0) return null;
+    if (!(len >= 1e-8) || !(maxDist > 0)) return null;
     const ux = dx / len;
     const uz = dz / len;
     const ex = ox + ux * maxDist;
     const ez = oz + uz * maxDist;
-    const filter = tags ? new Set(tags) : undefined;
     const candidates = this.collectRange(
       Math.min(ox, ex),
       Math.min(oz, ez),
       Math.max(ox, ex),
       Math.max(oz, ez),
-      filter,
+      tags,
     );
 
-    let best: RaycastHit | null = null;
+    const iv = this.rayScratch;
     let bestT = maxDist;
+    let best: Collider | null = null;
+    let bnx = 0;
+    let bnz = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      if (!rayVsCollider2D(c, ox, oz, ux, uz, iv)) continue;
+      if (iv.tExit < 0) continue; // entirely behind the origin
+      const inside = iv.tEnter < 0;
+      const t = inside ? 0 : iv.tEnter;
+      if (t >= bestT) continue;
+      bestT = t;
+      best = c;
+      bnx = inside ? -ux : iv.nx;
+      bnz = inside ? -uz : iv.nz;
+    }
+    if (!best) return null;
+    const hit: RaycastHit = out ?? { dist: 0, x: 0, z: 0, normalX: 0, normalZ: 0, hitId: '', hitTag: '' };
+    hit.dist = bestT;
+    hit.x = ox + ux * bestT;
+    hit.z = oz + uz * bestT;
+    hit.normalX = bnx;
+    hit.normalZ = bnz;
+    hit.hitId = best.id;
+    hit.hitTag = best.tag;
+    return hit;
+  }
 
-    for (const c of candidates) {
-      if (c.kind === 'circle') {
-        const fx = ox - c.x;
-        const fz = oz - c.z;
-        const b = fx * ux + fz * uz;
-        const cc = fx * fx + fz * fz - c.radius * c.radius;
-        const disc = b * b - cc;
-        if (disc < 0) continue;
-        const t = -b - Math.sqrt(disc);
-        if (t >= 0 && t < bestT) {
-          bestT = t;
-          const hx = ox + ux * t;
-          const hz = oz + uz * t;
-          const il = 1 / Math.max(1e-6, c.radius);
-          best = {
-            dist: t,
-            x: hx,
-            z: hz,
-            normalX: (hx - c.x) * il,
-            normalZ: (hz - c.z) * il,
-            hitId: c.id,
-            hitTag: c.tag,
-          };
-        }
-      } else if (c.kind === 'obb') {
-        // Transform ray into OBB local frame for exact slab intersection
-        const dx0 = ox - c.cx;
-        const dz0 = oz - c.cz;
-        const lox = dx0 * c.cos - dz0 * c.sin;
-        const loz = dx0 * c.sin + dz0 * c.cos;
-        const lux = ux * c.cos - uz * c.sin;
-        const luz = ux * c.sin + uz * c.cos;
+  /**
+   * 3D raycast from `(ox, oy, oz)` along `(dx, dy, dz)` up to `maxDist` (3D distance). Each collider is an
+   * extruded prism spanning `[colliderMinY, colliderMaxY]`, so a ray passing over (or under) a collider keeps
+   * travelling and can hit something farther away; rays can also hit a collider's top/bottom face.
+   * A ray starting inside a collider hits at `dist = 0` with normal `-dir`. Pass `out` to reuse a result object.
+   */
+  raycast3D(
+    ox: number,
+    oy: number,
+    oz: number,
+    dx: number,
+    dy: number,
+    dz: number,
+    maxDist: number,
+    tags?: readonly string[],
+    out?: RaycastHit3D,
+  ): RaycastHit3D | null {
+    const len = Math.hypot(dx, dy, dz);
+    if (!(len >= 1e-8) || !(maxDist > 0)) return null;
+    const ux = dx / len;
+    const uy = dy / len;
+    const uz = dz / len;
+    const ex = ox + ux * maxDist;
+    const ez = oz + uz * maxDist;
+    const candidates = this.collectRange(
+      Math.min(ox, ex),
+      Math.min(oz, ez),
+      Math.max(ox, ex),
+      Math.max(oz, ez),
+      tags,
+    );
 
-        const invX = Math.abs(lux) > 1e-8 ? 1 / lux : Infinity;
-        const invZ = Math.abs(luz) > 1e-8 ? 1 / luz : Infinity;
-        const tx1 = (-c.halfW - lox) * invX;
-        const tx2 = (c.halfW - lox) * invX;
-        const tminX = Math.min(tx1, tx2);
-        const tmaxX = Math.max(tx1, tx2);
-
-        const tz1 = (-c.halfD - loz) * invZ;
-        const tz2 = (c.halfD - loz) * invZ;
-        const tminZ = Math.min(tz1, tz2);
-        const tmaxZ = Math.max(tz1, tz2);
-
-        const tEnter = Math.max(tminX, tminZ);
-        const tExit = Math.min(tmaxX, tmaxZ);
-        if (tExit < Math.max(0, tEnter) || tEnter > bestT) continue;
-        const t = tEnter >= 0 ? tEnter : 0;
-        if (t < bestT) {
-          bestT = t;
-          let lnx = 0, lnz = 0;
-          if (tminX > tminZ) lnx = lux > 0 ? -1 : 1;
-          else lnz = luz > 0 ? -1 : 1;
-          best = {
-            dist: t,
-            x: ox + ux * t,
-            z: oz + uz * t,
-            normalX: lnx * c.cos + lnz * c.sin,
-            normalZ: -lnx * c.sin + lnz * c.cos,
-            hitId: c.id,
-            hitTag: c.tag,
-          };
-        }
+    const iv = this.rayScratch;
+    let bestT = maxDist;
+    let best: Collider | null = null;
+    let bnx = 0;
+    let bny = 0;
+    let bnz = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const c = candidates[i];
+      // (ux, uz) is the horizontal part of the 3D unit vector, so footprint t values are 3D distances.
+      if (!rayVsCollider2D(c, ox, oz, ux, uz, iv)) continue;
+      let lo = iv.tEnter;
+      let hi = iv.tExit;
+      let nx = iv.nx;
+      let ny = 0;
+      let nz = iv.nz;
+      const minY = colliderMinY(c);
+      const maxY = colliderMaxY(c);
+      if (Math.abs(uy) < 1e-12) {
+        if (oy < minY || oy > maxY) continue;
       } else {
-        // Exact slab intersection for AABB
-        const invX = Math.abs(ux) > 1e-8 ? 1 / ux : Infinity;
-        const invZ = Math.abs(uz) > 1e-8 ? 1 / uz : Infinity;
-        const tx1 = (c.minX - ox) * invX;
-        const tx2 = (c.maxX - ox) * invX;
-        const tminX = Math.min(tx1, tx2);
-        const tmaxX = Math.max(tx1, tx2);
-
-        const tz1 = (c.minZ - oz) * invZ;
-        const tz2 = (c.maxZ - oz) * invZ;
-        const tminZ = Math.min(tz1, tz2);
-        const tmaxZ = Math.max(tz1, tz2);
-
-        const tEnter = Math.max(tminX, tminZ);
-        const tExit = Math.min(tmaxX, tmaxZ);
-        if (tExit < Math.max(0, tEnter) || tEnter > bestT) continue;
-        const t = tEnter >= 0 ? tEnter : 0;
-        if (t < bestT) {
-          bestT = t;
-          let rnx = 0, rnz = 0;
-          if (tminX > tminZ) rnx = ux > 0 ? -1 : 1;
-          else rnz = uz > 0 ? -1 : 1;
-          best = {
-            dist: t,
-            x: ox + ux * t,
-            z: oz + uz * t,
-            normalX: rnx,
-            normalZ: rnz,
-            hitId: c.id,
-            hitTag: c.tag,
-          };
+        const v1 = (minY - oy) / uy;
+        const v2 = (maxY - oy) / uy;
+        const vlo = Math.min(v1, v2);
+        const vhi = Math.max(v1, v2);
+        if (vlo > lo) {
+          lo = vlo;
+          nx = 0;
+          ny = uy > 0 ? -1 : 1;
+          nz = 0;
         }
+        if (vhi < hi) hi = vhi;
+      }
+      if (lo > hi || hi < 0) continue;
+      const inside = lo < 0;
+      const t = inside ? 0 : lo;
+      if (t >= bestT) continue;
+      bestT = t;
+      best = c;
+      if (inside) {
+        bnx = -ux;
+        bny = -uy;
+        bnz = -uz;
+      } else {
+        bnx = nx;
+        bny = ny;
+        bnz = nz;
       }
     }
-
-    return best;
+    if (!best) return null;
+    const hit: RaycastHit3D = out ?? {
+      dist: 0, x: 0, y: 0, z: 0, normalX: 0, normalY: 0, normalZ: 0, hitId: '', hitTag: '', collider: best,
+    };
+    hit.dist = bestT;
+    hit.x = ox + ux * bestT;
+    hit.y = oy + uy * bestT;
+    hit.z = oz + uz * bestT;
+    hit.normalX = bnx;
+    hit.normalY = bny;
+    hit.normalZ = bnz;
+    hit.hitId = best.id;
+    hit.hitTag = best.tag;
+    hit.collider = best;
+    return hit;
   }
 }

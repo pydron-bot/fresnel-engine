@@ -80,8 +80,12 @@ export class EngineLoop {
       this.accumulator -= this.fixedStep;
       steps++;
     }
-    if (steps === this.maxSubSteps && this.accumulator > this.fixedStep) {
-      this.accumulator = 0;
+    if (steps === this.maxSubSteps && this.accumulator >= this.fixedStep) {
+      // Spiral-of-death guard: drop the whole steps we could not afford, but KEEP the fractional
+      // remainder. Zeroing it would snap `alpha` to 0 and make interpolated actors jump backwards by up
+      // to one step (a visible hitch); keeping the phase means only simulated time is lost, not
+      // render continuity.
+      this.accumulator %= this.fixedStep;
     }
 
     const alpha = Math.max(0, Math.min(1, this.accumulator / this.fixedStep));
