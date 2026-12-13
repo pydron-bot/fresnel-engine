@@ -4,7 +4,7 @@
  * (`examples/curbside-city/livingCity.ts` — Phase 5 `v4.9.0`).
  *
  * Replaces placeholder wireframe incident markers with real physical NPC-acted street scenes
- * borrowing live `TrafficAgent`s and `CurbsidePed`s (`0` extra character/vehicle batches!):
+ * borrowing live `TrafficAgent`s and `SidewalkPed`s (`0` extra character/vehicle batches!):
  *  - Ambulance Medics rescuing `injured` KO'd pedestrians
  *  - Fire Engine Crews hosing burning wrecks & Tow Trucks hitching/hauling wrecks
  *  - City Bus Stops, Ice Cream Van Chime Queues & Bin Day Garbage Loaders
@@ -17,17 +17,18 @@ import * as THREE from 'three';
 import {
   ENGINE_VERSION,
   CrestWaveField,
-  OffshoreSharkSystem,
+  OffshorePredatorSystem,
   type CharacterModel,
   type Outfit as CharacterOutfit,
-  type CurbsideCrowdSim,
-  type CurbsidePed,
+  type SidewalkCrowdSim,
+  type SidewalkPed,
   type DynamicFlashLights,
   type ParticleSystem,
   type RoadGraph,
   type TrafficAgent,
   type TrafficSystem,
 } from '../../src/index';
+import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 
 export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake';
 
@@ -211,12 +212,12 @@ export interface CityLifeStepDeps {
   sunDir: THREE.Vector3;
   graph: RoadGraph;
   traffic: TrafficSystem;
-  crowd: CurbsideCrowdSim;
+  crowd: SidewalkCrowdSim;
   pedModels: readonly CharacterModel[];
   particles: ParticleSystem;
   flashes: DynamicFlashLights;
   surfaceY: (x: number, z: number) => number;
-  restorePedLook: (ped: CurbsidePed) => void;
+  restorePedLook: (ped: SidewalkPed) => void;
   onPlayChime?: (note: number) => void;
   onSharkBite?: (x: number, z: number) => void;
 }
@@ -250,7 +251,7 @@ export class LivingCityDirector {
   // Coastal Crest ocean, ambient boats & `island.glb` Offshore Shark
   private waveField: CrestWaveField | null = null;
   private waterUniforms: Record<string, THREE.IUniform> | null = null;
-  sharkSystem: OffshoreSharkSystem | null = null;
+  sharkSystem: OffshorePredatorSystem | null = null;
   private waterLevel = -2.2;
   private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
 
@@ -295,7 +296,7 @@ export class LivingCityDirector {
     return this.rng / 4294967296;
   }
 
-  /** Spawn coastal Crest ocean, ambient boats & `OffshoreSharkSystem` on water maps! */
+  /** Spawn coastal Crest ocean, ambient boats & `OffshorePredatorSystem` shark on water maps! */
   setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
     this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
@@ -326,9 +327,9 @@ export class LivingCityDirector {
     }
 
     if (meta.hasShark) {
-      this.sharkSystem = new OffshoreSharkSystem(this.scene, meta.waterLevel, true);
+      this.sharkSystem = new OffshorePredatorSystem(this.scene, meta.waterLevel, true, { safeDistance: SHARK_WATERS });
       if (assetBaseUrl) {
-        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=${ENGINE_VERSION}`);
+        void this.sharkSystem.upgradeFromGlb(`${assetBaseUrl}${SHARK_GLB}?v=${ENGINE_VERSION}`, SHARK_NODE);
       }
     }
   }
@@ -376,8 +377,8 @@ export class LivingCityDirector {
     return best;
   }
 
-  private borrowFarPed(crowd: CurbsideCrowdSim, px: number, pz: number): CurbsidePed | null {
-    let best: CurbsidePed | null = null;
+  private borrowFarPed(crowd: SidewalkCrowdSim, px: number, pz: number): SidewalkPed | null {
+    let best: SidewalkPed | null = null;
     let bestD2 = -1;
     for (const p of crowd.pedestrians) {
       if (p.sceneLocked || p.gangId !== null || p.mode === 'down') continue;
@@ -399,7 +400,7 @@ export class LivingCityDirector {
     return best;
   }
 
-  private releaseScene(sc: ActiveCityScene, traffic: TrafficSystem, crowd: CurbsideCrowdSim, restorePedLook: (p: CurbsidePed) => void): void {
+  private releaseScene(sc: ActiveCityScene, traffic: TrafficSystem, crowd: SidewalkCrowdSim, restorePedLook: (p: SidewalkPed) => void): void {
     for (const cid of sc.carIds) {
       const a = traffic.agents[cid];
       if (!a) continue;

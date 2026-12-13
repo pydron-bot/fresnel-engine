@@ -1,56 +1,72 @@
 /**
- * Authentic 1:1 Port of Curbside's Sidewalk/Crosswalk Graph, CityMood & Reactive Pedestrian Combat AI
- * (`src/ai/sidewalks.ts` — Phase 2 `v4.6.0`):
+ * Sidewalk/Crosswalk Graph, District Crowd Mood & Reactive Pedestrian Combat AI (`src/ai/sidewalks.ts`):
  *  - `buildSidewalkNetwork`: Builds `1.5 m`-inset pavement `Walk` polylines along both sides of roads,
  *    rounds open corners (`roundCorner`), places signalized/unsignalized `Crossing` zebras (with median
  *    refuge islands on wide roads), and links every corner (`CornerLinks`) so walkers never cut diagonally
  *    through intersections.
- *  - `CityMood`: District crowd densities by hour of day (`DAY` vs `NIGHT` + `NIGHTLIFE` in Neon Mile / Old Town)
- *    and rain (`RAIN_THIN = 0.45`, `RAIN_HURRY = 0.5`).
- *  - `CurbsideCrowdSim`: Clustered `2–4` off-screen pedestrian spawns (`75%` heading toward player), kerb & median
+ *  - `CityMood`: District crowd densities by hour of day (day vs. night density blended by a nightlife
+ *    curve) and rain (`RAIN_THIN = 0.45`, `RAIN_HURRY = 0.5`). District kinds and their densities are
+ *    game data, injected through a `CrowdDensityProfile`.
+ *  - `SidewalkCrowdSim`: Clustered `2–4` off-screen pedestrian spawns (`75%` heading toward player), kerb & median
  *    signal waiting, bold jaywalkers, shopfront pauses, speeding-car dodge leaps, `100 HP` stagger / knockdown /
- *    `GetUp` / `8 s` KO / injured / burning / smoke-cough / gunfire-cower states, and `70% calm / 20% fighter /
- *    10% armed` combat tempers (punching & shooting back + collectible weapon/cash drops!).
+ *    `GetUp` / `8 s` KO / injured / burning / smoke-cough / gunfire-cower states, and data-driven
+ *    `calm / fighter / armed` combat tempers (punching & shooting back + collectible weapon/cash drops).
  */
 import type { CollisionWorld } from '../physics/collision';
 import type { CullBounds } from '../assets/characterBatch';
 import type { RoadEdge, RoadGraph } from './roadGraph';
+import { SpatialHash2D } from './spatialHash';
 
 // ============================================================================
-// 1. CityMood (`game/cityMood.ts`) — District Crowd Density by Hour & Rain
+// 1. CityMood — District Crowd Density by Hour & Rain
 // ============================================================================
 
-export type CurbsideDistrictKind = 'downtown' | 'oldtown' | 'arts' | 'industrial' | 'residential';
-export const CURBSIDE_DISTRICTS: readonly CurbsideDistrictKind[] = [
-  'downtown',
-  'oldtown',
-  'arts',
-  'industrial',
-  'residential',
-];
+/** Free-form district kind id chosen by the game (e.g. `'downtown'`, `'harbour'`). */
+export type CrowdDistrictKind = string;
 
-const DAY_DENSITY: Record<CurbsideDistrictKind, number> = {
-  downtown: 1.15,
-  oldtown: 1.0,
-  arts: 0.9,
-  industrial: 0.55,
-  residential: 0.8,
-};
+/** Per-district crowd densities (data supplied by the game). */
+export interface CrowdDensityProfile {
+  /** Every district kind, in a stable order. The first entry is the fallback for unknown kinds. */
+  readonly districts: readonly CrowdDistrictKind[];
+  /** Relative pedestrian density per district in daytime. */
+  readonly dayDensity: Readonly<Record<CrowdDistrictKind, number>>;
+  /** Relative pedestrian density per district at night (blended in by `nightlifeFactor`). */
+  readonly nightDensity: Readonly<Record<CrowdDistrictKind, number>>;
+  /** Nightlife intensity per district in `[0, 1]` (scaled by `nightlifeFactor`). */
+  readonly nightlife: Readonly<Record<CrowdDistrictKind, number>>;
+}
 
-const NIGHT_DENSITY: Record<CurbsideDistrictKind, number> = {
-  downtown: 0.55,
-  oldtown: 1.05,
-  arts: 1.3,
-  industrial: 0.22,
-  residential: 0.3,
-};
+/** Cumulative temper roll thresholds: `roll < armedBelow` → armed, `roll < fighterBelow` → fighter, else calm. */
+export interface PedTemperOdds {
+  readonly armedBelow: number;
+  readonly fighterBelow: number;
+}
 
-export const NIGHTLIFE_BY_DISTRICT: Record<CurbsideDistrictKind, number> = {
-  downtown: 0.3,
-  oldtown: 0.6,
-  arts: 1.0,
-  industrial: 0.0,
-  residential: 0.1,
+/** What a knocked-out armed pedestrian (or gang member) drops. */
+export interface PedLootTable {
+  /** Weapon id dropped by armed civilians. */
+  readonly armedWeapon: string;
+  /** Weapon id dropped by gang members (`gangId !== null`). */
+  readonly gangWeapon: string;
+  /** Cash dropped: `cashMin + floor(rand * cashSpread)`. */
+  readonly cashMin: number;
+  readonly cashSpread: number;
+}
+
+/** Complete crowd behaviour profile for `SidewalkCrowdSim`. */
+export interface CrowdProfile extends CrowdDensityProfile {
+  readonly temper: PedTemperOdds;
+  readonly loot: PedLootTable;
+}
+
+/** Neutral single-district profile: uniform density that halves at night, everyone calm. */
+export const DEFAULT_CROWD_PROFILE: CrowdProfile = {
+  districts: ['default'],
+  dayDensity: { default: 1.0 },
+  nightDensity: { default: 0.5 },
+  nightlife: { default: 0 },
+  temper: { armedBelow: 0, fighterBelow: 0 },
+  loot: { armedWeapon: 'pistol', gangWeapon: 'smg', cashMin: 20, cashSpread: 45 },
 };
 
 export const RAIN_THIN = 0.45;
@@ -73,9 +89,20 @@ export function nightlifeFactor(hour: number): number {
   return 0;
 }
 
-export function densityForDistrict(district: CurbsideDistrictKind, hour: number, rain: number): number {
+function profileDistrict(profile: CrowdDensityProfile, district: CrowdDistrictKind): CrowdDistrictKind {
+  return district in profile.dayDensity ? district : profile.districts[0];
+}
+
+export function densityForDistrict(
+  district: CrowdDistrictKind,
+  hour: number,
+  rain: number,
+  profile: CrowdDensityProfile = DEFAULT_CROWD_PROFILE,
+): number {
+  const k = profileDistrict(profile, district);
   const n = nightlifeFactor(hour);
-  const d = DAY_DENSITY[district] + (NIGHT_DENSITY[district] - DAY_DENSITY[district]) * n;
+  const day = profile.dayDensity[k];
+  const d = day + (profile.nightDensity[k] - day) * n;
   const wet = 1 - RAIN_THIN * clamp01(rain);
   return Math.max(0.15, Math.min(1.4, d * wet));
 }
@@ -84,28 +111,23 @@ export function rainPace(pace: number, rain: number): number {
   return Math.min(1, pace * (1 + RAIN_HURRY * clamp01(rain)));
 }
 
-export function classifyDistrictName(name: string): CurbsideDistrictKind {
-  const s = name.toLowerCase();
-  if (s.includes('neon') || s.includes('art') || s.includes('strip') || s.includes('beach')) return 'arts';
-  if (s.includes('cobble') || s.includes('old') || s.includes('harbor') || s.includes('town')) return 'oldtown';
-  if (s.includes('rust') || s.includes('dock') || s.includes('yard') || s.includes('mill')) return 'industrial';
-  if (s.includes('hill') || s.includes('park') || s.includes('wood') || s.includes('ridge')) return 'residential';
-  return 'downtown';
-}
-
 export class CityMood {
   hour = 17;
   rain = 0;
   nightlife = 0;
-  private readonly densities = new Float32Array(CURBSIDE_DISTRICTS.length);
+  private readonly densities: Float32Array;
+  private readonly districtIndex = new Map<CrowdDistrictKind, number>();
   private peak = 1;
   private ready = false;
 
   constructor(
-    private readonly districtLookup: (x: number, z: number) => CurbsideDistrictKind = () => 'downtown',
+    private readonly districtLookup?: (x: number, z: number) => CrowdDistrictKind,
     hour = 17,
     rain = 0,
+    readonly profile: CrowdDensityProfile = DEFAULT_CROWD_PROFILE,
   ) {
+    this.densities = new Float32Array(profile.districts.length);
+    profile.districts.forEach((d, i) => this.districtIndex.set(d, i));
     this.set(hour, rain);
   }
 
@@ -116,8 +138,9 @@ export class CityMood {
     this.rain = rain;
     this.nightlife = nightlifeFactor(hour);
     let peak = 0.15;
-    for (let i = 0; i < CURBSIDE_DISTRICTS.length; i++) {
-      const d = densityForDistrict(CURBSIDE_DISTRICTS[i], hour, rain);
+    const districts = this.profile.districts;
+    for (let i = 0; i < districts.length; i++) {
+      const d = densityForDistrict(districts[i], hour, rain, this.profile);
       this.densities[i] = d;
       if (d > peak) peak = d;
     }
@@ -128,14 +151,16 @@ export class CityMood {
     return this.rain > 0.2;
   }
 
+  private kindAt(x: number, z: number): CrowdDistrictKind {
+    return this.districtLookup ? this.districtLookup(x, z) : this.profile.districts[0];
+  }
+
   densityAt(x: number, z: number): number {
-    const k = this.districtLookup(x, z);
-    return this.densities[CURBSIDE_DISTRICTS.indexOf(k)];
+    return this.densities[this.districtIndex.get(this.kindAt(x, z)) ?? 0];
   }
 
   nightlifeAt(x: number, z: number): number {
-    const k = this.districtLookup(x, z);
-    return NIGHTLIFE_BY_DISTRICT[k] * this.nightlife;
+    return this.profile.nightlife[profileDistrict(this.profile, this.kindAt(x, z))] * this.nightlife;
   }
 
   weightAt(x: number, z: number): number {
@@ -684,7 +709,7 @@ export function chooseWalkAtEnd(net: SidewalkNetwork, p: WalkPlace, rand: () => 
 }
 
 // ============================================================================
-// 3. CurbsidePed & CurbsideCrowdSim (`crowd.ts` + `population.ts` Pedestrians)
+// 3. SidewalkPed & SidewalkCrowdSim — Pedestrian Population
 // ============================================================================
 
 export type PedMode = 'walk' | 'flee' | 'down' | 'fight' | 'shoot';
@@ -713,8 +738,11 @@ const CROSS_PACE = 0.72;
 const BOLD_THRESHOLD = 0.8;
 const MEDIAN_ON = 1.0;
 const PAUSE_RATE = 0.015;
+/** Personal-space radius & push speed for pedestrian-pedestrian separation (spatial-hash, O(n)). */
+const PED_SEPARATION_RADIUS = 1.0;
+const PED_SEPARATION_STRENGTH = 1.6;
 
-export interface CurbsidePed {
+export interface SidewalkPed {
   id: number;
   x: number;
   z: number;
@@ -748,17 +776,17 @@ export interface CurbsidePed {
   /** Seconds remaining of a sideways car-dodge leap (`> 0` while leaping out of a speeding car's path). */
   dodge: number;
   panicTimer?: number;
-  /** Optional Citizen ID assigned by Phase 4's 3,000-citizen roster (`-1` if generic). */
+  /** Optional persistent citizen id assigned by the game (`-1` if generic). */
   citizenId: number;
-  /** Optional street gang ID (e.g. `'vipers'`). */
+  /** Optional street gang ID assigned by the game (`null` for ordinary civilians). */
   gangId: string | null;
-  /** Borrowed by an ambient CityLife scene (Phase 5) so upkeep won't recycle them mid-scene! */
+  /** Borrowed by a scripted game scene so upkeep won't recycle them mid-scene. */
   sceneLocked: boolean;
   /** True if fleeing a street crime (mugger / shoplifter / suspect) — tackling them doesn't add heat! */
   suspect: boolean;
   /** Whether this ped already dropped their weapon/cash on KO during this life. */
   droppedLoot: boolean;
-  /** Compatibility fields read by legacy systems (`WantedDirector`, `CurbsideWeaponsSystem`). */
+  /** Compatibility fields read by game-side systems (e.g. wanted-level or weapon directors). */
   edge?: RoadEdge;
   t?: number;
   side?: 1 | -1;
@@ -771,10 +799,10 @@ export interface CurbsidePed {
 }
 
 export type CrowdCombatEvent =
-  | { kind: 'punch'; ped: CurbsidePed; step: number }
-  | { kind: 'shoot'; ped: CurbsidePed; fromX: number; fromZ: number; dirX: number; dirZ: number }
-  | { kind: 'struckByCar'; ped: CurbsidePed; carIndex: number; speed: number; ko: boolean }
-  | { kind: 'weaponDrop'; ped: CurbsidePed; x: number; z: number; weapon: 'pistol' | 'smg'; cash: number };
+  | { kind: 'punch'; ped: SidewalkPed; step: number }
+  | { kind: 'shoot'; ped: SidewalkPed; fromX: number; fromZ: number; dirX: number; dirZ: number }
+  | { kind: 'struckByCar'; ped: SidewalkPed; carIndex: number; speed: number; ko: boolean }
+  | { kind: 'weaponDrop'; ped: SidewalkPed; x: number; z: number; weapon: string; cash: number };
 
 export interface CrowdPlayerTarget {
   x: number;
@@ -789,22 +817,27 @@ function wrapAngleRad(a: number): number {
   return r - Math.PI;
 }
 
-function pedTrait(p: CurbsidePed, prime: number): number {
+function pedTrait(p: SidewalkPed, prime: number): number {
   const v = p.pace * prime;
   return v - Math.floor(v);
 }
 
-export function rollPedTemper(rand: () => number): PedTemper {
+export function rollPedTemper(rand: () => number, odds: PedTemperOdds = DEFAULT_CROWD_PROFILE.temper): PedTemper {
   const r = rand();
-  return r < 0.1 ? 'armed' : r < 0.3 ? 'fighter' : 'calm';
+  return r < odds.armedBelow ? 'armed' : r < odds.fighterBelow ? 'fighter' : 'calm';
 }
 
-export class CurbsideCrowdSim {
-  readonly pedestrians: CurbsidePed[] = [];
+export class SidewalkCrowdSim {
+  readonly pedestrians: SidewalkPed[] = [];
   readonly network: SidewalkNetwork;
   readonly mood: CityMood;
+  readonly profile: CrowdProfile;
   private rngState: number;
   private spawnCooldown = 0;
+  private readonly externalRng: (() => number) | null;
+  private readonly sepGrid = new SpatialHash2D<SidewalkPed>(PED_SEPARATION_RADIUS);
+  /** Pedestrian-pedestrian separation (personal space). Disable for scripted crowd tableaux. */
+  separationEnabled = true;
 
   constructor(
     private readonly graph: RoadGraph,
@@ -813,12 +846,18 @@ export class CurbsideCrowdSim {
       seed?: number;
       inset?: number;
       blocked?: (x: number, z: number) => boolean;
-      districtLookup?: (x: number, z: number) => CurbsideDistrictKind;
+      districtLookup?: (x: number, z: number) => CrowdDistrictKind;
+      /** District densities, temper odds & loot (defaults to the neutral `DEFAULT_CROWD_PROFILE`). */
+      profile?: CrowdProfile;
+      /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
+      rng?: () => number;
     } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     this.rngState = ((opts.seed ?? 1337) >>> 0) || 1337;
     this.network = buildSidewalkNetwork(graph, { inset: opts.inset ?? 1.5, blocked: opts.blocked });
-    this.mood = new CityMood(opts.districtLookup);
+    this.profile = opts.profile ?? DEFAULT_CROWD_PROFILE;
+    this.mood = new CityMood(opts.districtLookup, 17, 0, this.profile);
 
     const n = Math.max(1, count);
     const walks = this.network.walks;
@@ -841,7 +880,7 @@ export class CurbsideCrowdSim {
         baseSpeed: WALK_SPEED * pace,
         pace,
         mode: 'walk',
-        temper: rollPedTemper(() => this.rand()),
+        temper: rollPedTemper(() => this.rand(), this.profile.temper),
         hp: PED_HP,
         timer: 0,
         stagger: 0,
@@ -881,12 +920,13 @@ export class CurbsideCrowdSim {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
     return this.rngState / 4294967296;
   }
 
   /** Seed initial clusters of 2–4 walkers around `(cx, cz)` at `[16, 62] m`. */
-  seedAround(cx: number, cz: number, onRespawn?: (ped: CurbsidePed) => void): void {
+  seedAround(cx: number, cz: number, onRespawn?: (ped: SidewalkPed) => void): void {
     let idx = 0;
     while (idx < this.pedestrians.length) {
       const clusterSize = Math.min(this.pedestrians.length - idx, 2 + Math.floor(this.rand() * 3));
@@ -903,7 +943,7 @@ export class CurbsideCrowdSim {
     minR: number,
     maxR: number,
     view: CullBounds | null,
-    onRespawn?: (ped: CurbsidePed) => void,
+    onRespawn?: (ped: SidewalkPed) => void,
   ): boolean {
     const walks = this.network.walks;
     if (walks.length === 0) return false;
@@ -945,7 +985,7 @@ export class CurbsideCrowdSim {
         p.pace = 0.45 + this.rand() * 0.28;
         p.baseSpeed = WALK_SPEED * p.pace;
         p.mode = 'walk';
-        p.temper = rollPedTemper(() => this.rand());
+        p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
         p.hp = PED_HP;
         p.timer = 0;
         p.stagger = 0;
@@ -985,7 +1025,7 @@ export class CurbsideCrowdSim {
 
   /** Damage a pedestrian (`PED_HP = 100`), applying `0.3 s` stagger, `2.5 s` knockdown, or `8 s` KO! */
   hurtPed(
-    p: CurbsidePed,
+    p: SidewalkPed,
     damage: number,
     fromX: number,
     fromZ: number,
@@ -1009,8 +1049,8 @@ export class CurbsideCrowdSim {
           ped: p,
           x: p.x,
           z: p.z,
-          weapon: p.gangId ? 'smg' : 'pistol',
-          cash: 20 + Math.floor(this.rand() * 45),
+          weapon: p.gangId ? this.profile.loot.gangWeapon : this.profile.loot.armedWeapon,
+          cash: this.profile.loot.cashMin + Math.floor(this.rand() * this.profile.loot.cashSpread),
         });
       }
       return 'ko';
@@ -1030,8 +1070,8 @@ export class CurbsideCrowdSim {
     return 'hit';
   }
 
-  /** Provoke a pedestrian (`70%` flee, `20%` fighter punch-chase, `10%` armed pistol-shooter!). */
-  provoke(p: CurbsidePed, fromX: number, fromZ: number): void {
+  /** Provoke a pedestrian (calm ones flee, `fighter`s punch-chase, `armed` ones draw and shoot — per their temper). */
+  provoke(p: SidewalkPed, fromX: number, fromZ: number): void {
     if (p.mode === 'down') {
       p.provoked = true;
       return;
@@ -1052,7 +1092,7 @@ export class CurbsideCrowdSim {
     }
   }
 
-  knockDown(p: CurbsidePed, fromX: number, fromZ: number, push = 3.0, seconds = PED_KNOCKDOWN_SECONDS): void {
+  knockDown(p: SidewalkPed, fromX: number, fromZ: number, push = 3.0, seconds = PED_KNOCKDOWN_SECONDS): void {
     const dx = p.x - fromX;
     const dz = p.z - fromZ;
     const d = Math.hypot(dx, dz) || 1;
@@ -1066,7 +1106,7 @@ export class CurbsideCrowdSim {
     p.vz = (dz / d) * push;
   }
 
-  scare(p: CurbsidePed, fromX: number, fromZ: number, seconds = 4.2): void {
+  scare(p: SidewalkPed, fromX: number, fromZ: number, seconds = 4.2): void {
     if (p.mode === 'down' || p.mode === 'fight' || p.mode === 'shoot') return;
     const dx = p.x - fromX;
     const dz = p.z - fromZ;
@@ -1147,9 +1187,9 @@ export class CurbsideCrowdSim {
 
   /**
    * Immediately recycle `p` onto the sidewalk point nearest `(x, z)` (e.g. an ambulance carrying a revived
-   * patient away), resetting it to a fresh walking pedestrian. Releases any CityLife scene lock.
+   * patient away), resetting it to a fresh walking pedestrian. Releases any scripted-scene lock.
    */
-  recycleFarFrom(p: CurbsidePed, x: number, z: number, onRespawn?: (ped: CurbsidePed) => void): void {
+  recycleFarFrom(p: SidewalkPed, x: number, z: number, onRespawn?: (ped: SidewalkPed) => void): void {
     const walks = this.network.walks;
     let bestW = -1;
     let bestI = 0;
@@ -1184,7 +1224,7 @@ export class CurbsideCrowdSim {
     p.pace = 0.45 + this.rand() * 0.28;
     p.baseSpeed = WALK_SPEED * p.pace;
     p.mode = 'walk';
-    p.temper = rollPedTemper(() => this.rand());
+    p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
     p.hp = PED_HP;
     p.timer = p.stagger = p.burning = p.cower = p.cough = p.dodge = 0;
     p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = p.sceneLocked = false;
@@ -1202,11 +1242,12 @@ export class CurbsideCrowdSim {
     vehicles: readonly CrossingVehicleView[],
     view: CullBounds | null,
     collision?: CollisionWorld,
-    onRespawn?: (ped: CurbsidePed) => void,
+    onRespawn?: (ped: SidewalkPed) => void,
   ): CrowdCombatEvent[] {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.mood.set(hour, rain);
     const events: CrowdCombatEvent[] = [];
+    if (this.separationEnabled) this.sepGrid.rebuild(this.pedestrians);
 
     // Off-screen clustered recycling (`[20, 62] m` spawn ring, `82 m` despawn, `2–4` cluster size)
     this.spawnCooldown -= safeDt;
@@ -1251,7 +1292,7 @@ export class CurbsideCrowdSim {
               p.pace = 0.45 + this.rand() * 0.28;
               p.baseSpeed = WALK_SPEED * p.pace;
               p.mode = 'walk';
-              p.temper = rollPedTemper(() => this.rand());
+              p.temper = rollPedTemper(() => this.rand(), this.profile.temper);
               p.hp = PED_HP;
               p.timer = p.stagger = p.burning = p.cower = p.cough = 0;
               p.ko = p.injured = p.provoked = p.kerb = p.crossing = p.suspect = p.droppedLoot = false;
@@ -1318,8 +1359,8 @@ export class CurbsideCrowdSim {
                   ped: p,
                   x: p.x,
                   z: p.z,
-                  weapon: p.gangId ? 'smg' : 'pistol',
-                  cash: 20 + Math.floor(this.rand() * 45),
+                  weapon: p.gangId ? this.profile.loot.gangWeapon : this.profile.loot.armedWeapon,
+                  cash: this.profile.loot.cashMin + Math.floor(this.rand() * this.profile.loot.cashSpread),
                 });
               }
             }
@@ -1467,7 +1508,7 @@ export class CurbsideCrowdSim {
         continue;
       }
 
-      // If borrowed by a Phase 5 CityLife scene in 'walk' mode, scene controller drives position if sceneLocked
+      // If borrowed by a scripted scene in 'walk' mode, the scene controller drives position while sceneLocked
       if (p.sceneLocked) {
         p.speed = Math.hypot(p.vx, p.vz);
         continue;
@@ -1550,7 +1591,7 @@ export class CurbsideCrowdSim {
   }
 
   private stepAtCrossing(
-    p: CurbsidePed,
+    p: SidewalkPed,
     c: Crossing,
     vehicles: readonly CrossingVehicleView[],
     simTime: number,
@@ -1607,7 +1648,7 @@ export class CurbsideCrowdSim {
     p.crossing = true;
   }
 
-  resumeWalking(p: CurbsidePed): void {
+  resumeWalking(p: SidewalkPed): void {
     p.mode = 'walk';
     p.cower = 0;
     p.kerb = false;
@@ -1620,13 +1661,18 @@ export class CurbsideCrowdSim {
   }
 
   private steerVelocity(
-    p: CurbsidePed,
+    p: SidewalkPed,
     wantVx: number,
     wantVz: number,
     dt: number,
     collision?: CollisionWorld,
   ): void {
     const maxAccel = 11.0;
+    if (this.separationEnabled && !p.ko) {
+      const sep = this.sepGrid.separation(p, PED_SEPARATION_RADIUS, PED_SEPARATION_STRENGTH);
+      wantVx += sep.x;
+      wantVz += sep.z;
+    }
     const dvx = wantVx - p.vx;
     const dvz = wantVz - p.vz;
     const dvl = Math.hypot(dvx, dvz);
@@ -1646,7 +1692,7 @@ export class CurbsideCrowdSim {
   }
 
   private movePedWithCollision(
-    p: CurbsidePed,
+    p: SidewalkPed,
     dx: number,
     dz: number,
     collision?: CollisionWorld,

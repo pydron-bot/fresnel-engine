@@ -17,7 +17,7 @@ import {
   type DecalSystem,
   type DynamicFlashLights,
   type ParticleSystem,
-  type CurbsidePed as PedestrianAgent,
+  type SidewalkPed as PedestrianAgent,
   type TrafficAgent,
 } from '../../src/index';
 

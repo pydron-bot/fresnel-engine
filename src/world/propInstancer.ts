@@ -1,6 +1,6 @@
 /**
  * High-Density GPU Prop Batcher (`PropInstancer`) for Fresnel Engine:
- *  - Renders thousands of placed world props (7,788+ in Curbside City!) in ~10 instanced draw calls
+ *  - Renders thousands of placed world props (7,788+ on a full 1 km city map) in ~10 instanced draw calls
  *  - Supports streetlamps (night-dimmed emissive bulbs), tall/round/palm trees, hedges & flowering shrubs,
  *    and rich urban street furniture (hydrants, benches, dumpsters, food carts, vending machines, ATMs, etc.)
  *  - Automatically registers solid tree trunks into `CollisionWorld`

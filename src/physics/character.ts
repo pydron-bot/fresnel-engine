@@ -6,7 +6,8 @@
  *  - Full 17-particle Velocity-Verlet/PBD ragdoll physics with smooth cubic stand-up recovery!
  */
 import * as THREE from 'three';
-import type { CollisionWorld } from './collision';
+import type { CollisionWorld, ResolveResult } from './collision';
+import { InterpolatedPose } from './interpolation';
 
 const J_PELVIS = 0, J_SPINE = 1, J_CHEST = 2, J_NECK = 3, J_HEAD = 4;
 const J_L_SH = 5, J_L_EL = 6, J_L_HN = 7, J_R_SH = 8, J_R_EL = 9, J_R_HN = 10;
@@ -15,6 +16,11 @@ const J_COUNT = 17;
 
 const LEN_THIGH = 0.44, LEN_SHIN = 0.43, LEN_UARM = 0.30, LEN_FARM = 0.28;
 const HALF_SH = 0.21, HALF_HP = 0.115, FOOT_SOLE = 0.06;
+/** Verlet half-steps per ragdoll update (impulses must be scaled by the same sub-step). */
+const RAGDOLL_SUBSTEPS = 2;
+/** Max drop (m) the character snaps down to while walking (stairs / downhill) before it counts as a ledge. */
+const STEP_DOWN = 0.3;
+const IDENTITY_QUAT = new THREE.Quaternion();
 
 interface Link { a: number; b: number; len: number; stiff: number }
 
@@ -71,6 +77,23 @@ export class CharacterActor {
   get isGrounded(): boolean {
     return this.grounded;
   }
+
+  /**
+   * Interpolated render position / yaw. Equal to the latest simulated pose after every `update()` and
+   * refined by `interpolate(alpha)` each render frame — feed these (not `position`) to cameras.
+   */
+  readonly renderPosition = new THREE.Vector3();
+  renderYaw = 0;
+  private readonly bodyPose = new InterpolatedPose();
+  private readonly rootPose = new InterpolatedPose();
+  private readonly prevVisJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
+  private readonly currVisJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
+  private readonly renderJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
+  private snapNext = false;
+  private lastStepDt = 1 / 60;
+  private readonly resolveScratch: ResolveResult = {
+    x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
+  };
 
   private readonly joints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
   private readonly prevJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
@@ -203,16 +226,71 @@ export class CharacterActor {
     this.evaluateIK(this.joints, 0);
     for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].copy(this.joints[i]);
     this.syncVisuals(0);
+    this.snapNext = true;
+    this.commitVisualPose();
+  }
+
+  /** Shift the latest committed pose into the "previous" slot. Called automatically at the start of `update()`. */
+  capturePrevious(): void {
+    this.bodyPose.capturePrevious();
+    this.rootPose.capturePrevious();
+    for (let i = 0; i < J_COUNT; i++) this.prevVisJoints[i].copy(this.currVisJoints[i]);
+  }
+
+  /** Record the current simulated/visual pose as the latest fixed-step pose (automatic at the end of `update()`). */
+  commitVisualPose(): void {
+    this.bodyPose.commit(this.position, IDENTITY_QUAT, this.yaw);
+    if (this.skinnedRoot) this.rootPose.commit(this.skinnedRoot.position, this.skinnedRoot.quaternion, this.yaw);
+    for (let i = 0; i < J_COUNT; i++) this.currVisJoints[i].copy(this.joints[i]);
+    this.renderPosition.copy(this.position);
+    this.renderYaw = this.yaw;
+    if (this.snapNext) {
+      this.snapNext = false;
+      this.bodyPose.snap();
+      this.rootPose.snap();
+      for (let i = 0; i < J_COUNT; i++) this.prevVisJoints[i].copy(this.currVisJoints[i]);
+    }
+  }
+
+  /**
+   * Render-frame hook: draw the character at `lerp(previous, current, alpha)` (alpha from `EngineLoop.onRender`).
+   * Interpolates the skinned GLB root transform, or every procedural joint, plus `renderPosition` / `renderYaw`.
+   */
+  interpolate(alpha: number): void {
+    const a = THREE.MathUtils.clamp(alpha, 0, 1);
+    this.bodyPose.positionAt(a, this.renderPosition);
+    this.renderYaw = this.bodyPose.yawAt(a);
+    if (!this.group.visible) return;
+    if (this.skinnedRoot) {
+      this.rootPose.apply(this.skinnedRoot, a);
+    } else {
+      for (let i = 0; i < J_COUNT; i++) this.renderJoints[i].lerpVectors(this.prevVisJoints[i], this.currVisJoints[i], a);
+      this.drawProcedural(this.renderJoints, this.renderYaw);
+    }
+  }
+
+  /** Call after teleporting (setting `position` directly): the next fixed step will not be smeared from the old pose. */
+  resetInterpolation(): void {
+    this.snapNext = true;
   }
 
   triggerRagdoll(impulseDir: THREE.Vector3, strength = 9.0): void {
+    // Verlet velocity is (p - prev) per SUB-step, so impulses/momentum must use the sub-step length.
+    const h = this.lastStepDt / RAGDOLL_SUBSTEPS;
     if (!this.ragdoll) {
       this.ragdoll = true;
       this.evaluateIK(this.joints, 0);
-      for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].copy(this.joints[i]);
+      // Carry the current walking / jumping momentum into the ragdoll instead of starting from rest
+      const vx = Math.sin(this.yaw) * this.speed;
+      const vz = Math.cos(this.yaw) * this.speed;
+      const vy = this.velY;
+      for (let i = 0; i < J_COUNT; i++) {
+        const j = this.joints[i];
+        this.prevJoints[i].set(j.x - vx * h, j.y - vy * h, j.z - vz * h);
+      }
     }
     const d = this.v1.copy(impulseDir).normalize();
-    const step = 1 / 60;
+    const step = h;
     for (let i = 0; i < J_COUNT; i++) {
       const w = i === J_CHEST || i === J_HEAD ? 1.15 : i === J_L_FT || i === J_R_FT ? 0.25 : 0.7;
       this.prevJoints[i].x -= d.x * strength * w * step;
@@ -242,13 +320,16 @@ export class CharacterActor {
 
   update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
+    this.capturePrevious();
     if (!this.group.visible && !ctrl) return;
+    this.lastStepDt = safeDt;
 
     if (this.ragdoll) {
       this.stepRagdoll(safeDt, collisionWorld);
       this.statusMat.color.setHex(0xff6b3d);
       this.statusMat.emissive.setHex(0xff6b3d);
       this.syncVisuals(safeDt);
+      this.commitVisualPose();
       return;
     }
 
@@ -277,7 +358,7 @@ export class CharacterActor {
       this.position.x += Math.sin(this.yaw) * this.speed * safeDt;
       this.position.z += Math.cos(this.yaw) * this.speed * safeDt;
       if (collisionWorld) {
-        const res = collisionWorld.resolveSweptCircle(prevX, prevZ, this.position.x, this.position.z, 0.45);
+        const res = collisionWorld.resolveSweptCircle(prevX, prevZ, this.position.x, this.position.z, 0.45, undefined, this.resolveScratch);
         if (res.hit) {
           this.position.x = res.x;
           this.position.z = res.z;
@@ -285,9 +366,12 @@ export class CharacterActor {
       }
       this.gaitPhase += this.speed * safeDt * 2.85;
 
+      const wasGrounded = this.grounded;
+      let jumped = false;
       if (ctrl.jump && this.grounded) {
         this.velY = 6.2;
         this.grounded = false;
+        jumped = true;
       }
       this.velY -= 17.5 * safeDt;
       this.position.y += this.velY * safeDt;
@@ -296,10 +380,20 @@ export class CharacterActor {
         this.position.y = gY;
         this.velY = 0;
         this.grounded = true;
+      } else if (wasGrounded && !jumped && this.position.y - gY <= STEP_DOWN) {
+        // Stick to the ground walking downhill / down small steps
+        this.position.y = gY;
+        this.velY = 0;
+        this.grounded = true;
+      } else {
+        // Walked off a ledge (or mid-jump): airborne until we land again
+        this.grounded = false;
       }
     } else {
       this.speed *= Math.exp(-safeDt * 8);
       this.position.y = this.heightAt(this.position.x, this.position.z);
+      this.velY = 0;
+      this.grounded = true;
     }
 
     this.evaluateIK(this.ikJoints, time);
@@ -321,6 +415,7 @@ export class CharacterActor {
     this.statusMat.color.setHex(colHex);
     this.statusMat.emissive.setHex(colHex);
     this.syncVisuals(safeDt);
+    this.commitVisualPose();
   }
 
   private evaluateIK(out: THREE.Vector3[], time: number): void {
@@ -372,7 +467,7 @@ export class CharacterActor {
   }
 
   private stepRagdoll(dt: number, collisionWorld?: CollisionWorld): void {
-    const sub = 2, h = dt / sub, h2 = h * h;
+    const sub = RAGDOLL_SUBSTEPS, h = dt / sub, h2 = h * h;
     for (let s = 0; s < sub; s++) {
       for (let i = 0; i < J_COUNT; i++) {
         const p = this.joints[i], pv = this.prevJoints[i];
@@ -403,7 +498,7 @@ export class CharacterActor {
           }
           // Collide ragdoll body joints against solid walls, buildings & street props!
           if (collisionWorld && it === 7) {
-            const res = collisionWorld.resolveCircle(p.x, p.z, 0.24);
+            const res = collisionWorld.resolveCircle(p.x, p.z, 0.24, undefined, this.resolveScratch);
             if (res.hit) {
               p.x = res.x;
               p.z = res.z;
@@ -418,7 +513,7 @@ export class CharacterActor {
   }
 
   /**
-   * Attach a skeletal GLB character (e.g. Curbside `player.glb` with Idle/Walk/Run + Combat clips).
+   * Attach a skeletal GLB character (e.g. a `player.glb` rig with Idle/Walk/Run + Combat clips).
    * Keeps the skeletal GLB visible at all times — including during Verlet ragdoll tumbles and
    * upright jumps (never reverts to the procedural mannequin or plays knockdown clips on jump).
    */
@@ -470,6 +565,8 @@ export class CharacterActor {
       }
     }
     this.syncVisuals(0);
+    this.snapNext = true;
+    this.commitVisualPose();
   }
 
   /** Set or clear an upper-body aim stance (`'aim' | 'aimboth' | 'aimrocket' | null`) that layers over Walk/Run. */
@@ -526,7 +623,7 @@ export class CharacterActor {
         localPos.copy(hm.position);
       }
     }
-    // In Curbside GLBs, armR rests at Rx(180°) with +Y down the arm to the fist; when raised to aim (Rx(+90°)),
+    // In the supported character rig, armR rests at Rx(180°) with +Y down the arm to the fist; when raised to aim (Rx(+90°)),
     // Rx(-90°) aligns weapon +Z (barrel) along armR +Y (straight forward) and weapon +Y (top) along armR -Z (straight up)!
     const gripQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI * 0.5);
     this.handMountCache = { bone: armR, localPos, gripQuat };
@@ -646,9 +743,14 @@ export class CharacterActor {
       }
       return;
     }
+    this.drawProcedural(this.joints, this.yaw);
+  }
+
+  /** Write the procedural mannequin's instance matrices / torso / head from a joint set (sim or interpolated). */
+  private drawProcedural(joints: readonly THREE.Vector3[], yaw: number): void {
     for (let i = 0; i < this.LIMBS.length; i++) {
       const [ia, ib, r] = this.LIMBS[i];
-      const a = this.joints[ia], b = this.joints[ib];
+      const a = joints[ia], b = joints[ib];
       this.v1.subVectors(b, a);
       const len = this.v1.length();
       this.v2.addVectors(a, b).multiplyScalar(0.5);
@@ -663,35 +765,35 @@ export class CharacterActor {
     for (let i = 0; i < this.J_DRAWS.length; i++) {
       const [ji, r] = this.J_DRAWS[i];
       if (!this.ragdoll && (ji === J_L_FT || ji === J_R_FT)) {
-        this.quat.setFromAxisAngle(this.upAxis, this.yaw);
+        this.quat.setFromAxisAngle(this.upAxis, yaw);
         this.scl.set(r * 1.05, r * 0.82, r * 1.85);
-        this.v1.copy(this.joints[ji]);
-        this.v1.x += Math.sin(this.yaw) * 0.04;
-        this.v1.z += Math.cos(this.yaw) * 0.04;
+        this.v1.copy(joints[ji]);
+        this.v1.x += Math.sin(yaw) * 0.04;
+        this.v1.z += Math.cos(yaw) * 0.04;
         this.mtx.compose(this.v1, this.quat, this.scl);
       } else {
         this.quat.identity();
         this.scl.setScalar(r);
-        this.mtx.compose(this.joints[ji], this.quat, this.scl);
+        this.mtx.compose(joints[ji], this.quat, this.scl);
       }
       this.jointsMesh.setMatrixAt(i, this.mtx);
     }
     this.jointsMesh.instanceMatrix.needsUpdate = true;
 
-    this.v1.addVectors(this.joints[J_PELVIS], this.joints[J_CHEST]).multiplyScalar(0.5);
-    this.v2.subVectors(this.joints[J_CHEST], this.joints[J_PELVIS]).normalize();
-    this.v3.subVectors(this.joints[J_L_SH], this.joints[J_R_SH]).normalize();
+    this.v1.addVectors(joints[J_PELVIS], joints[J_CHEST]).multiplyScalar(0.5);
+    this.v2.subVectors(joints[J_CHEST], joints[J_PELVIS]).normalize();
+    this.v3.subVectors(joints[J_L_SH], joints[J_R_SH]).normalize();
     this.v4.crossVectors(this.v2, this.v3).normalize();
     this.v3.crossVectors(this.v4, this.v2).normalize();
     this.rotM.makeBasis(this.v3, this.v2, this.v4);
     this.torsoMesh.position.copy(this.v1);
     this.torsoMesh.quaternion.setFromRotationMatrix(this.rotM);
 
-    this.headGroup.position.copy(this.joints[J_HEAD]);
+    this.headGroup.position.copy(joints[J_HEAD]);
     if (this.ragdoll) {
       this.headGroup.quaternion.setFromRotationMatrix(this.rotM);
     } else {
-      this.headGroup.quaternion.setFromAxisAngle(this.upAxis, this.yaw);
+      this.headGroup.quaternion.setFromAxisAngle(this.upAxis, yaw);
     }
   }
 

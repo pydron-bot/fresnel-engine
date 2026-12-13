@@ -28,7 +28,11 @@ export class MusicDirector {
   private _muffled = false;
   readonly mutedLayers = new Set<string>();
 
-  constructor(initialMoods: Record<string, MusicDef> | readonly MusicDef[] = []) {
+  /** Mood-rotation RNG (inject a seeded `() => number` for deterministic playlists; defaults to `Math.random`). */
+  private readonly rng: () => number;
+
+  constructor(initialMoods: Record<string, MusicDef> | readonly MusicDef[] = [], opts: { rng?: () => number } = {}) {
+    this.rng = opts.rng ?? Math.random;
     if (Array.isArray(initialMoods)) {
       for (const m of initialMoods) this.register(m.id ?? m.name, m);
     } else {
@@ -204,7 +208,7 @@ export class MusicDirector {
     }
     const last = this.lastByUse.get(use);
     const pool = candidates.length > 1 && last ? candidates.filter((id) => id !== last) : candidates;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    const pick = pool[Math.floor(this.rng() * pool.length)];
     this.lastByUse.set(use, pick);
     return pick;
   }
@@ -230,6 +234,10 @@ export class MusicDirector {
   }
 
   dispose(): void {
+    if (this.engine) {
+      this.engine.dispose();
+      this.engine = null;
+    }
     this.disable(0.1);
     if (this.ctx) {
       void this.ctx.close();

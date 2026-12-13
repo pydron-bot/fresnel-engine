@@ -26,14 +26,14 @@ import {
   BroadcastPostPass,
   NEUTRAL_BROADCAST_GRADE,
   MusicDirector,
-  CHANNEL0_MUSIC_PRESETS,
   FormantVoice,
-  VOICE_PROFILES,
   TouchControls,
   detectDevice,
   type BroadcastGrade,
   type VocalKind,
 } from '../../src/index';
+import { CHANNEL0_MUSIC_PRESETS } from './musicPresets';
+import { VOICE_PROFILES } from './voices';
 
 const params = new URLSearchParams(window.location.search);
 const ASSET_BASE = new URL('../assets/signoff/', window.location.href).href;
@@ -123,7 +123,7 @@ let audioUnlocked = false;
 function ensureAudio(): void {
   if (!music.enabled) music.enable(segmentMusicId());
   if (!voice && music.audioContext && music.outputNode) {
-    voice = new FormantVoice(music.audioContext, music.outputNode);
+    voice = new FormantVoice(music.audioContext, music.outputNode, Math.random, VOICE_PROFILES);
   }
   audioUnlocked = music.enabled;
   music.setMuffled(tvMode);

@@ -8,6 +8,7 @@ import { getNoiseBuffer } from './noise';
 
 export type VocalKind = 'effort' | 'shout' | 'pain' | 'oof' | 'scream' | 'talk';
 
+/** A character's voice: base pitch (Hz), vocal-tract scale, breathiness, grit, optional vibrato & jaw clack. */
 export interface VoiceProfile {
   readonly pitch: number;
   readonly tract: number;
@@ -17,15 +18,8 @@ export interface VoiceProfile {
   readonly clack?: boolean;
 }
 
-export const VOICE_PROFILES: Readonly<Record<string, VoiceProfile>> = {
-  dale: { pitch: 118, tract: 1.0, breath: 0.25, grit: 0.15 },
-  rox: { pitch: 225, tract: 1.17, breath: 0.45, grit: 0.05 },
-  hollis: { pitch: 86, tract: 0.9, breath: 0.2, grit: 0.45 },
-  mumbles: { pitch: 290, tract: 1.35, breath: 0.1, grit: 0.25, clack: true },
-  margaret: { pitch: 195, tract: 1.12, breath: 0.2, grit: 0 },
-  gus: { pitch: 102, tract: 0.95, breath: 0.3, grit: 0.35 },
-  gideon: { pitch: 128, tract: 1.0, breath: 0.2, grit: 0.15, vibrato: [0.6, 6] },
-};
+/** Neutral mid-pitch voice, used when `say()` is given an unknown voice id. */
+export const DEFAULT_VOICE_PROFILE: VoiceProfile = { pitch: 118, tract: 1.0, breath: 0.25, grit: 0.15 };
 
 type Vowel = readonly [number, number, number];
 const AH: Vowel = [800, 1200, 2500];
@@ -55,32 +49,55 @@ const SHAPES: Readonly<Record<VocalKind, VocalShape>> = {
 const Q = [7, 9, 10] as const;
 const FORMANT_GAIN = [1, 0.55, 0.28] as const;
 
+/**
+ * Cut an `AudioParam` automation at `t` without a step discontinuity: `cancelAndHoldAtTime` freezes the
+ * in-flight ramp at its current value (plain `cancelScheduledValues` mid-ramp snaps back to the last
+ * set point -> audible click). Falls back to cancel + explicit hold of the present value.
+ */
+export function holdParamAt(param: AudioParam, t: number): void {
+  const p = param as AudioParam & { cancelAndHoldAtTime?: (time: number) => AudioParam };
+  if (typeof p.cancelAndHoldAtTime === 'function') {
+    p.cancelAndHoldAtTime(t);
+    return;
+  }
+  const v = param.value;
+  param.cancelScheduledValues(t);
+  param.setValueAtTime(v, t);
+}
+
 export class FormantVoice {
   private readonly current = new Map<number, GainNode>();
   private readonly curves = new Map<number, Float32Array<ArrayBuffer>>();
+  private readonly live = new Set<AudioScheduledSourceNode>();
+  private disposed = false;
 
   constructor(
     private readonly ctx: BaseAudioContext,
     private readonly out: AudioNode,
+    private readonly rng: () => number = Math.random,
+    /** Named voices resolvable by id in `say()`. */
+    private readonly voices: Readonly<Record<string, VoiceProfile>> = {},
   ) {}
 
   say(slot: number, profileOrId: string | VoiceProfile, kind: VocalKind, intensity = 0.6): void {
+    if (this.disposed) return;
     const c = this.ctx;
     const t = c.currentTime + 0.005;
-    const v = typeof profileOrId === 'string' ? (VOICE_PROFILES[profileOrId] ?? VOICE_PROFILES.dale) : profileOrId;
+    const v = typeof profileOrId === 'string' ? (this.voices[profileOrId] ?? DEFAULT_VOICE_PROFILE) : profileOrId;
     const s = SHAPES[kind];
     const size = Math.max(0, Math.min(1, intensity));
+    const random = this.rng;
 
     const prev = this.current.get(slot);
     if (prev) {
-      prev.gain.cancelScheduledValues(t);
+      holdParamAt(prev.gain, t);
       prev.gain.setTargetAtTime(0, t, 0.012);
     }
 
     const dur = s.dur[0] + s.dur[1] * size;
     const end = t + dur;
-    const f0 = v.pitch * (0.94 + Math.random() * 0.12);
-    const [from, to] = s.vowels[Math.floor(Math.random() * s.vowels.length)];
+    const f0 = v.pitch * (0.94 + random() * 0.12);
+    const [from, to] = s.vowels[Math.floor(random() * s.vowels.length)];
 
     const osc = c.createOscillator();
     osc.type = 'sawtooth';
@@ -148,13 +165,19 @@ export class FormantVoice {
     this.current.set(slot, env);
 
     osc.start(t);
-    nz.start(t, Math.random() * 0.8);
+    nz.start(t, random() * 0.8);
     lfo?.start(t);
     const stop = end + 0.05;
     osc.stop(stop);
     nz.stop(stop);
     lfo?.stop(stop);
+    this.live.add(osc);
+    this.live.add(nz);
+    if (lfo) this.live.add(lfo);
     osc.onended = () => {
+      this.live.delete(osc);
+      this.live.delete(nz);
+      if (lfo) this.live.delete(lfo);
       if (this.current.get(slot) === env) this.current.delete(slot);
       env.disconnect();
     };
@@ -176,6 +199,27 @@ export class FormantVoice {
     o.connect(g).connect(this.out);
     o.start(at);
     o.stop(at + 0.05);
+    this.live.add(o);
+    o.onended = () => {
+      this.live.delete(o);
+      g.disconnect();
+    };
+  }
+
+  /** Stop every sounding voice immediately and disconnect it. Idempotent; `say()` is a no-op afterwards. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const src of this.live) {
+      try { src.stop(); } catch { /* already stopped */ }
+      try { src.disconnect(); } catch { /* ignore */ }
+    }
+    this.live.clear();
+    for (const env of this.current.values()) {
+      try { env.disconnect(); } catch { /* ignore */ }
+    }
+    this.current.clear();
+    this.curves.clear();
   }
 
   private curve(k: number): Float32Array<ArrayBuffer> {

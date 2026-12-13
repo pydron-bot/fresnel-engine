@@ -124,7 +124,11 @@ const alpineCollision = new CollisionWorld(14);
 foliage.treeColliders.forEach(([tx, tz, tr], i) => alpineCollision.addCircle(`tree-${i}`, tx, tz, tr + 0.55, 'tree'));
 for (let i = 0; i < 20; i++) {
   const a = (i / 20) * Math.PI * 2;
-  alpineCollision.addCircle(`lake-${i}`, LAKE_CX + Math.cos(a) * 24, LAKE_CZ + Math.sin(a) * 24, 4.5, 'water');
+  const lx = LAKE_CX + Math.cos(a) * 24;
+  const lz = LAKE_CZ + Math.sin(a) * 24;
+  // Leave the pier walkway open (this barrier is now also used by the on-foot player & car)
+  if (lx > PIER_X0 - 4.5 && lx < PIER_X1 + 4.5 && Math.abs(lz - PIER_Z) < 1.75 + 4.5) continue;
+  alpineCollision.addCircle(`lake-${i}`, lx, lz, 4.5, 'water');
 }
 const autoPilot = new AutopilotDriver({ rayRange: 17, cruiseThrottle: 0.86, allowBoost: true });
 
@@ -234,6 +238,7 @@ const car = new VehicleActor(scene, surfaceHeight, new THREE.Vector3(RAMP_X, 0, 
 const player = new CharacterActor(scene, surfaceHeight, new THREE.Vector3(fireX + 1.5, 0, fireZ + 1.2));
 const boat = new BoatActor(scene, (x, z, t, w) => water.waveHeightAt(x, z, t, w), baseTerrainHeight, new THREE.Vector3(PIER_X1 + 4.5, 0, PIER_Z + 1.5), WATER_Y);
 boat.yaw = Math.PI * 0.42;
+boat.resetInterpolation();
 const camRig = new GameCameraRig(camera, surfaceHeight);
 camRig.yaw = Math.PI - 0.18; // Start cleanly behind the GT Coupe looking straight at the stunt ramp & Gate 1!
 camRig.pitch = 0.24;
@@ -305,6 +310,7 @@ function setControlMode(next: ControlMode): void {
       const ez = car.position.z - Math.sin(car.yaw) * 2.6;
       player.position.set(ex, surfaceHeight(ex, ez), ez);
     }
+    player.resetInterpolation();
     camRig.mode = 'thirdPerson';
     showToast('On Foot (2-Bone IK) — press F for Verlet Ragdoll or walk to the Pier!');
   }
@@ -326,6 +332,7 @@ world.addSystem({
         player.group.visible = true;
         player.ragdoll = false;
         player.position.set(PIER_X1 - 2.0, surfaceHeight(PIER_X1 - 2.0, PIER_Z), PIER_Z);
+        player.resetInterpolation();
         camRig.mode = 'thirdPerson';
         syncModeButtons();
       } else {
@@ -343,6 +350,7 @@ world.addSystem({
         player.group.visible = true;
         player.position.set(car.position.x, car.position.y + 1.4, car.position.z);
         player.yaw = car.yaw;
+        player.resetInterpolation();
         camRig.mode = 'thirdPerson';
         player.triggerRagdoll(new THREE.Vector3(Math.sin(car.yaw), 0.72, Math.cos(car.yaw)), Math.max(9.0, Math.abs(car.speed) * 0.85));
         camRig.addShake(0.6);
@@ -372,7 +380,8 @@ world.addSystem({
       sky.sunDir,
       sky.sunColor,
       sky.night,
-      foliage.treeColliders,
+      [],
+      alpineCollision, // trees are in the spatial hash (+ lake barrier) — no linear tree scan
     );
     if (hit || (!wasGrounded && car.grounded)) {
       camRig.addShake(hit ? 0.42 : 0.32);
@@ -413,6 +422,7 @@ world.addSystem({
       dt,
       simTime,
       controlMode === 'foot' ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: camRig.yaw, sprint: lastSnap.boost, jump: lastSnap.jump } : null,
+      alpineCollision,
     );
 
     // Check active Rally Checkpoint ring pass-through!
@@ -444,13 +454,17 @@ world.addSystem({
     lastSnap.ragdollPressed = false;
     lastSnap.gustPressed = false;
   },
-  renderUpdate(dt) {
+  renderUpdate(dt, alpha) {
+    // Render-interpolate every actor between its last two fixed-step poses, and drive the camera from that
+    car.interpolate(alpha);
+    boat.interpolate(alpha);
+    player.interpolate(alpha);
     const active =
       controlMode === 'car'
-        ? { position: car.position, yaw: car.yaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.45 }
+        ? { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.45 }
         : controlMode === 'boat'
-          ? { position: boat.position, yaw: boat.yaw, speed: boat.speed, eyeHeight: 1.45, cockpitForward: 0.35 }
-          : { position: player.position, yaw: player.yaw, speed: player.speed, eyeHeight: 1.62 };
+          ? { position: boat.renderPosition, yaw: boat.renderYaw, speed: boat.speed, eyeHeight: 1.45, cockpitForward: 0.35 }
+          : { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 };
 
     if (firstPerson) {
       camRig.mode = 'firstPerson';
@@ -675,6 +689,7 @@ const loop = new EngineLoop({
         if (controlMode !== 'foot') {
           setControlMode('foot');
           player.position.set(fireX + 1.8, surfaceHeight(fireX + 1.8, fireZ + 2.0), fireZ + 2.0);
+          player.resetInterpolation();
         }
         lastSnap.moveX = 0.25;
         lastSnap.moveY = 0.35;
@@ -686,7 +701,7 @@ const loop = new EngineLoop({
     world.fixedUpdate(dt);
   },
   onRender: (dt, alpha, emaMs) => {
-    const polled = input.poll();
+    const polled = input.poll(dt);
     const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoDemo && userMoved) setAutoDemo(false);
 

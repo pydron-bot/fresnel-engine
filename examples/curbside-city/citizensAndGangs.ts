@@ -4,8 +4,9 @@
  * (`examples/curbside-city/citizensAndGangs.ts` — Phase 4 `v4.8.0`).
  */
 import * as THREE from 'three';
-import type { BodyKind, Outfit as CharacterOutfit, CurbsideCrowdSim, CurbsidePed, CurbsideDistrictKind as DistrictKind } from '../../src/index';
-import { pickCrowdBody, randomCrowdOutfit } from '../../src/index';
+import type { BodyKind, Outfit as CharacterOutfit, SidewalkCrowdSim, SidewalkPed } from '../../src/index';
+import type { CurbsideDistrictKind as DistrictKind } from './crowdProfile';
+import { pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 
 export type CitizenRole = 'local' | 'tourist';
 export type CitizenTemper = 'friendly' | 'grumpy' | 'nervous' | 'laidback' | 'chatty';
@@ -866,7 +867,7 @@ export class BarkSystem {
     this.lastSpokeAt = new Float64Array(roster.people.length).fill(-999);
   }
 
-  step(dt: number, peds?: readonly CurbsidePed[], px?: number, pz?: number, maxDist = 36): void {
+  step(dt: number, peds?: readonly SidewalkPed[], px?: number, pz?: number, maxDist = 36): void {
     this.time += dt;
     const maxD2 = maxDist * maxDist;
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
@@ -952,7 +953,7 @@ export class BarkSystem {
 
 /**
  * Zero-GC World-Projected Overhead Speech Bubble HUD (`SpeechBubbleOverlay`, `MAX_BUBBLES = 3`):
- * Projects `<b>{first}</b><span>{text}</span>` above the speaking `CurbsidePed`'s head and stacks overlapping bubbles!
+ * Projects `<b>{first}</b><span>{text}</span>` above the speaking `SidewalkPed`'s head and stacks overlapping bubbles!
  */
 export class SpeechBubbleOverlay {
   private readonly layer: HTMLDivElement;
@@ -1003,7 +1004,7 @@ export class SpeechBubbleOverlay {
   update(
     camera: THREE.Camera,
     barks: BarkSystem,
-    peds: readonly CurbsidePed[],
+    peds: readonly SidewalkPed[],
     surfaceY: (x: number, z: number) => number,
     active = true,
   ): void {
@@ -1425,7 +1426,7 @@ export class GangDirector {
     x: number,
     z: number,
     ko: boolean,
-    crowd: CurbsideCrowdSim,
+    crowd: SidewalkCrowdSim,
     playerX: number,
     playerZ: number,
   ): { respect: number; standing: GangStanding } {
@@ -1460,9 +1461,9 @@ export class GangDirector {
     playerX: number,
     playerZ: number,
     gunfireNear: boolean,
-    crowd: CurbsideCrowdSim,
-    applyGangLook: (ped: CurbsidePed, body: BodyKind, shirtHex: number, pantsHex: number) => void,
-    releaseGangLook: (ped: CurbsidePed) => void,
+    crowd: SidewalkCrowdSim,
+    applyGangLook: (ped: SidewalkPed, body: BodyKind, shirtHex: number, pantsHex: number) => void,
+    releaseGangLook: (ped: SidewalkPed) => void,
     onBoomboxBeat?: (dist: number) => void,
   ): { cutHangout?: GangHangoutRuntime } {
     // 1. Forgive negative grudges by +1 every 20s
@@ -1514,7 +1515,7 @@ export class GangDirector {
           let ped = sp.pedId >= 0 ? crowd.pedestrians[sp.pedId] : null;
           if (!ped || ped.gangId !== h.gang.id) {
             // Borrow farthest non-locked pedestrian slot
-            let best: CurbsidePed | null = null;
+            let best: SidewalkPed | null = null;
             let bestD2 = -1;
             for (const cand of crowd.pedestrians) {
               if (cand.sceneLocked || cand.gangId !== null) continue;

@@ -1,18 +1,37 @@
 /**
- * Authentic 1:1 Curbside Animals & Map Wildlife (`src/ai/wildlifeAndDogs.ts` — Phase 5 `v4.9.0`):
+ * Ambient Animals & Map Wildlife (`src/ai/wildlifeAndDogs.ts`):
  *  - `DogPackSystem`: GPU-instanced articulated stray dogs & leashed dog-walker companions (`trot, sniff, chase, flee, down, led`)
  *    trotting sidewalks, sniffing, barking & chasing sprinting runners (`3.5 s`), bolting from gunfire (`32 m`), and tumbling on impact.
- *  - `SeagullFlockSystem` & `OffshoreSharkSystem`: Coastal wheeling gulls + Low Key offshore circling/charging shark (`SHARK_WATERS = 45 m`,
- *    upgraded from `island.glb`).
- *  - `NorthridgeWildlifeSystem`: All 8 Northridge species (`deer, buck, elk, moose, bear, raccoon, rabbit, owl`) in herds (`forest.glb`
- *    pose-swapping instanced meshes + procedural fallback), dawn/dusk road crossings, bears rearing at bins, nighttime retro-reflective
- *    headlight eye-shine, deer-in-headlights `freeze`, and non-lethal car knockdown tumble & bolt!
+ *  - `SeagullFlockSystem` & `OffshorePredatorSystem`: Coastal wheeling gulls + an offshore circling/charging predator that menaces
+ *    swimmers beyond a safe distance (default `45 m`), optionally upgraded to a GLB model node.
+ *  - `WildlifeHerdSystem`: Data-driven species (`WildlifeSpeciesDef`) spawned in herds (GLB pose-swapping instanced meshes +
+ *    procedural fallback), dawn/dusk road crossings, rearing species, perching fliers, nighttime retro-reflective headlight
+ *    eye-shine, freeze-in-headlights, and non-lethal car knockdown tumble & bolt.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoadGraph } from './roadGraph';
 import { chooseWalkAtEnd, nearestWalkPlace, type SidewalkNetwork, type WalkPlace } from './sidewalks';
+
+/** Dispose every geometry/material under `root` once (shared resources de-duplicated). */
+function disposeTree(root: THREE.Object3D): void {
+  const seen = new Set<object>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!seen.has(mesh.geometry)) {
+      seen.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (m && !seen.has(m)) {
+        seen.add(m);
+        m.dispose();
+      }
+    }
+  });
+}
 
 function makeEmptyWalkPlace(): WalkPlace {
   return { walk: 0, i: 0, dir: 1, cross: -1, from: 0, leg: 0 };
@@ -140,6 +159,8 @@ export class DogPackSystem {
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
   private rng = 0x51a7d06;
+  private readonly externalRng: (() => number) | null;
+  private disposed = false;
 
   onDogBark?: (dog: DogAgent) => void;
   onDogYelp?: (dog: DogAgent) => void;
@@ -149,7 +170,9 @@ export class DogPackSystem {
     private readonly network: SidewalkNetwork,
     count = 8,
     leashedCount = 2,
+    opts: { rng?: () => number } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 });
     this.standMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(false), mat, count);
     this.strideMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(true), mat, count);
@@ -201,8 +224,24 @@ export class DogPackSystem {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
     return this.rng / 4294967296;
+  }
+
+  /** Remove & free dog meshes (shared material once), leash lines and instanced GL buffers. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const m of [this.standMesh, this.strideMesh]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.dispose();
+    }
+    (this.standMesh.material as THREE.Material).dispose();
+    this.leashLines.removeFromParent();
+    this.leashLines.geometry.dispose();
+    (this.leashLines.material as THREE.Material).dispose();
   }
 
   scareFromGunshot(sx: number, sz: number): void {
@@ -455,12 +494,23 @@ export class DogPackSystem {
 }
 
 // ============================================================================
-// 2. Coastal Seagulls & Low Key Offshore Shark (`SHARK_WATERS = 45m`)
+// 2. Coastal Seagulls & Offshore Circling Predator
 // ============================================================================
 export class SeagullFlockSystem {
   readonly mesh: THREE.InstancedMesh;
   private readonly gulls: { cx: number; cz: number; r: number; alt: number; speed: number; phase: number }[] = [];
   private readonly dummy = new THREE.Object3D();
+  private disposed = false;
+
+  /** Remove & free the gull mesh, its material and instanced GL buffers. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+  }
 
   constructor(scene: THREE.Scene, count = 12, originX = 0, originZ = 0) {
     const parts: THREE.BufferGeometry[] = [];
@@ -519,21 +569,32 @@ export class SeagullFlockSystem {
   }
 }
 
-export type SharkState = 'patrol' | 'circling' | 'charging' | 'leaving';
-export const SHARK_WATERS = 45;
+export type PredatorState = 'patrol' | 'circling' | 'charging' | 'leaving';
+/** Default distance offshore (m) beyond which a swimmer starts building the predator's menace. */
+export const DEFAULT_PREDATOR_SAFE_DISTANCE = 45;
 
-export class OffshoreSharkSystem {
+export class OffshorePredatorSystem {
   readonly group = new THREE.Group();
   private fallbackGroup = new THREE.Group();
-  state: SharkState = 'patrol';
+  state: PredatorState = 'patrol';
   menace = 0;
   x = 165;
   z = 0;
   heading = 0;
   private angle = 0;
   private leaveTimer = 0;
+  private disposed = false;
+  private glbModel: THREE.Object3D | null = null;
+  /** Swimmers further offshore than this (m) build menace. */
+  readonly safeDistance: number;
 
-  constructor(scene: THREE.Scene, private readonly waterLevel = -0.35, enabled = false) {
+  constructor(
+    scene: THREE.Scene,
+    private readonly waterLevel = -0.35,
+    enabled = false,
+    opts: { safeDistance?: number } = {},
+  ) {
+    this.safeDistance = opts.safeDistance ?? DEFAULT_PREDATOR_SAFE_DISTANCE;
     const fin = new THREE.Mesh(
       new THREE.ConeGeometry(0.38, 0.95, 4),
       new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.35 }),
@@ -552,19 +613,31 @@ export class OffshoreSharkSystem {
     scene.add(this.group);
   }
 
-  async upgradeFromIslandGlb(islandGlbUrl: string): Promise<void> {
+  /** Replace the procedural fin with node `nodeName` of the GLB at `url` (kept on failure / missing node). */
+  async upgradeFromGlb(url: string, nodeName: string): Promise<void> {
     try {
-      const gltf = await new GLTFLoader().loadAsync(islandGlbUrl);
-      const sharkNode = gltf.scene.getObjectByName('shark');
-      if (sharkNode) {
-        const clone = sharkNode.clone(true);
+      const gltf = await new GLTFLoader().loadAsync(url);
+      if (this.disposed) return; // torn down while loading: never touch the scene graph again
+      const node = gltf.scene.getObjectByName(nodeName);
+      if (node) {
+        const clone = node.clone(true);
         clone.position.set(0, 0, 0);
         this.fallbackGroup.visible = false;
         this.group.add(clone);
+        this.glbModel = clone;
       }
     } catch {
       // Keep crisp procedural dorsal fin fallback
     }
+  }
+
+  /** Remove the predator group and free its procedural + GLB meshes. Pending GLB upgrades become no-ops. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.group.removeFromParent();
+    disposeTree(this.group);
+    this.glbModel = null;
   }
 
   update(
@@ -576,9 +649,9 @@ export class OffshoreSharkSystem {
     onCircling?: (x: number, z: number) => void,
   ): void {
     if (!this.group.visible) return;
-    const outDeep = swimmer !== null && offshoreDist > SHARK_WATERS;
+    const outDeep = swimmer !== null && offshoreDist > this.safeDistance;
     if (outDeep) {
-      this.menace = Math.min(1, this.menace + dt * (0.14 + (offshoreDist - SHARK_WATERS) * 0.01));
+      this.menace = Math.min(1, this.menace + dt * (0.14 + (offshoreDist - this.safeDistance) * 0.01));
     } else {
       this.menace = Math.max(0, this.menace - dt * 0.3);
     }
@@ -644,10 +717,10 @@ export class OffshoreSharkSystem {
 }
 
 // ============================================================================
-// 3. Northridge 8-Species Wildlife Herds (`NorthridgeWildlifeSystem`)
+// 3. Data-Driven Wildlife Herds (`WildlifeHerdSystem`)
 // ============================================================================
-export const WILDLIFE_KINDS = ['deer', 'buck', 'elk', 'moose', 'bear', 'raccoon', 'rabbit', 'owl'] as const;
-export type WildlifeKind = (typeof WILDLIFE_KINDS)[number];
+/** Species id (free-form, chosen by the game). */
+export type WildlifeKind = string;
 export type WildlifeMode = 'graze' | 'look' | 'walk' | 'cross' | 'freeze' | 'flee' | 'down' | 'rear' | 'perch' | 'fly';
 
 export interface WildlifeAnimal {
@@ -674,49 +747,51 @@ export interface WildlifeAnimal {
   mass: number;
 }
 
-const WILDLIFE_COATS: Readonly<Record<WildlifeKind, number>> = {
-  deer: 0x966e46,
-  buck: 0x8a6440,
-  elk: 0x966e46,
-  moose: 0x32241c,
-  bear: 0x241e1b,
-  raccoon: 0x82807c,
-  rabbit: 0x82705c,
-  owl: 0x785a3c,
-};
+/** GLB node names of a species' poses (all optional except the implied `base`). */
+export interface WildlifePoseNodes {
+  /** Standing / idle pose (defaults to the species id). */
+  readonly base?: string;
+  /** Mid-stride pose alternated with `base` while moving. */
+  readonly stride?: string;
+  /** Head-down grazing pose. */
+  readonly graze?: string;
+  /** Rearing pose (species with `rears`). */
+  readonly rear?: string;
+  /** In-flight pose (species with `flier`). */
+  readonly fly?: string;
+}
 
-const WILDLIFE_SCALE: Readonly<Record<WildlifeKind, number>> = {
-  deer: 1.9,
-  buck: 2.05,
-  elk: 2.5,
-  moose: 3.0,
-  bear: 2.1,
-  raccoon: 0.9,
-  rabbit: 0.55,
-  owl: 0.65,
-};
+/** One wildlife species: herd size, look, physique and behaviour flags. */
+export interface WildlifeSpeciesDef {
+  readonly id: WildlifeKind;
+  /** Animals spawned in this species' herd. */
+  readonly herdSize: number;
+  /** Coat colour (instance colour). */
+  readonly coat: number;
+  /** Uniform scale of the procedural fallback body. */
+  readonly fallbackScale: number;
+  /** Uniform scale applied to GLB pose meshes. */
+  readonly modelScale: number;
+  /** Relative mass, exposed on each animal for game-side impact response. */
+  readonly mass: number;
+  /** Eye-shine placement `[forward, up, halfApart]` (m, before scale). */
+  readonly eyes: readonly [number, number, number];
+  /** Flee speed (m/s). */
+  readonly fleeSpeed: number;
+  /** Perching flier: perches at `perchHeight`, takes flight instead of fleeing, never struck by cars. */
+  readonly flier?: boolean;
+  /** Freezes when caught in headlights at night. */
+  readonly freezesInHeadlights?: boolean;
+  /** Herd leader spawns rearing; rears (35%) after walking at dawn/dusk. */
+  readonly rears?: boolean;
+  /** Bob height while moving (default `0.04`). */
+  readonly hopHeight?: number;
+  /** GLB pose node names. */
+  readonly poses?: WildlifePoseNodes;
+}
 
-const WILDLIFE_MASS: Readonly<Record<WildlifeKind, number>> = {
-  deer: 0.14,
-  buck: 0.18,
-  elk: 0.28,
-  moose: 0.45,
-  bear: 0.34,
-  raccoon: 0.04,
-  rabbit: 0.02,
-  owl: 0.02,
-};
-
-const WILDLIFE_EYES: Readonly<Record<WildlifeKind, readonly [number, number, number]>> = {
-  deer: [0.68, 1.15, 0.09],
-  buck: [0.72, 1.22, 0.09],
-  elk: [0.95, 1.65, 0.11],
-  moose: [1.18, 1.75, 0.12],
-  bear: [0.78, 0.78, 0.08],
-  raccoon: [0.32, 0.26, 0.05],
-  rabbit: [0.18, 0.22, 0.04],
-  owl: [0.08, 0.44, 0.05],
-};
+/** Height (m) at which flier species perch. */
+const PERCH_HEIGHT = 1.4;
 
 function mergeRootNodeGeometry(root: THREE.Object3D): THREE.BufferGeometry | null {
   root.updateMatrixWorld(true);
@@ -742,8 +817,11 @@ function mergeRootNodeGeometry(root: THREE.Object3D): THREE.BufferGeometry | nul
   return merged;
 }
 
-export class NorthridgeWildlifeSystem {
+export class WildlifeHerdSystem {
   readonly animals: WildlifeAnimal[] = [];
+  readonly species: readonly WildlifeSpeciesDef[];
+  private readonly speciesById = new Map<WildlifeKind, WildlifeSpeciesDef>();
+  private readonly minModelPoses: number;
   private readonly fallbackMesh: THREE.InstancedMesh;
   private readonly eyeShineMesh: THREE.InstancedMesh;
   private readonly glbPoseMeshes = new Map<string, THREE.InstancedMesh>();
@@ -751,15 +829,28 @@ export class NorthridgeWildlifeSystem {
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
   private rng = 0x7711d1fe;
+  private readonly externalRng: (() => number) | null;
+  private disposed = false;
   readonly enabled: boolean;
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly graph: RoadGraph,
     enabled = false,
+    opts: {
+      rng?: () => number;
+      /** Species to spawn, one herd each (spread evenly on a `78 m` ring). */
+      species?: readonly WildlifeSpeciesDef[];
+      /** Distinct GLB pose meshes required before switching from the procedural fallback (default 6). */
+      minModelPoses?: number;
+    } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     this.enabled = enabled;
-    const cap = enabled ? 22 : 1;
+    this.species = opts.species ?? [];
+    for (const sp of this.species) this.speciesById.set(sp.id, sp);
+    this.minModelPoses = opts.minModelPoses ?? 6;
+    const cap = enabled ? Math.max(1, this.species.reduce((n, sp) => n + sp.herdSize, 0)) : 1;
     this.fallbackMesh = new THREE.InstancedMesh(
       buildLowPolyDogGeometry(false),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
@@ -782,20 +873,12 @@ export class NorthridgeWildlifeSystem {
 
     if (!enabled) return;
 
-    // Spawn 7 herds totaling 22 animals across all 8 Northridge species!
-    const herdSpecs: readonly [WildlifeKind, number][] = [
-      ['deer', 5],
-      ['buck', 2],
-      ['elk', 4],
-      ['moose', 2],
-      ['bear', 2],
-      ['raccoon', 3],
-      ['rabbit', 2],
-      ['owl', 2],
-    ];
+    // One herd per species, spread evenly around a ring.
     let herdId = 0;
-    for (const [kind, cnt] of herdSpecs) {
-      const ang = (herdId / herdSpecs.length) * Math.PI * 2;
+    for (const sp of this.species) {
+      const kind = sp.id;
+      const cnt = sp.herdSize;
+      const ang = (herdId / this.species.length) * Math.PI * 2;
       const hx = Math.cos(ang) * 78;
       const hz = Math.sin(ang) * 78;
       for (let m = 0; m < cnt; m++) {
@@ -807,10 +890,10 @@ export class NorthridgeWildlifeSystem {
           herdId,
           x: ax,
           z: az,
-          y: kind === 'owl' ? 1.4 : 0,
+          y: sp.flier ? PERCH_HEIGHT : 0,
           heading: this.rand() * Math.PI * 2,
           speed: 0,
-          mode: kind === 'owl' ? 'perch' : kind === 'bear' && m === 0 ? 'rear' : m % 2 === 0 ? 'graze' : 'walk',
+          mode: sp.flier ? 'perch' : sp.rears && m === 0 ? 'rear' : m % 2 === 0 ? 'graze' : 'walk',
           timer: 3 + this.rand() * 5,
           goalX: ax + (this.rand() - 0.5) * 14,
           goalZ: az + (this.rand() - 0.5) * 14,
@@ -822,7 +905,7 @@ export class NorthridgeWildlifeSystem {
           frozeOnce: false,
           onRoad: false,
           scale: 1,
-          mass: WILDLIFE_MASS[kind],
+          mass: sp.mass,
         });
       }
       herdId++;
@@ -830,25 +913,49 @@ export class NorthridgeWildlifeSystem {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
     return this.rng / 4294967296;
   }
 
-  /** Upgrade wildlife visuals to real multi-pose `forest.glb` Blender models (`deer, elk, moose, bear_up, owl_fly`, etc.)! */
-  async upgradeFromForestGlb(forestGlbUrl: string): Promise<void> {
+  /** Remove & free fallback, eye-shine and GLB pose meshes (+ instanced GL buffers). Late GLB loads are discarded. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const m of [this.fallbackMesh, this.eyeShineMesh]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
+    let shared: THREE.Material | null = null;
+    for (const m of this.glbPoseMeshes.values()) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      shared = m.material as THREE.Material;
+      m.dispose();
+    }
+    shared?.dispose();
+    this.glbPoseMeshes.clear();
+    this.glbReady = false;
+  }
+
+  private speciesOf(a: WildlifeAnimal): WildlifeSpeciesDef {
+    return this.speciesById.get(a.kind)!;
+  }
+
+  /** Upgrade wildlife visuals to multi-pose GLB models: every species' pose nodes are looked up by name. */
+  async upgradeFromGlb(url: string): Promise<void> {
     if (!this.enabled) return;
     try {
-      const gltf = await new GLTFLoader().loadAsync(forestGlbUrl);
-      const poseNames = [
-        'deer', 'deer_stride', 'deer_graze',
-        'buck', 'buck_stride', 'buck_graze',
-        'elk', 'elk_stride', 'elk_graze',
-        'moose', 'moose_stride',
-        'bear', 'bear_stride', 'bear_up',
-        'raccoon', 'raccoon_stride',
-        'rabbit', 'rabbit_hop',
-        'owl', 'owl_fly',
-      ];
+      const gltf = await new GLTFLoader().loadAsync(url);
+      // Torn down while the GLB was in flight: don't add meshes to a scene we no longer own.
+      if (this.disposed) return;
+      const poseNames: string[] = [];
+      for (const sp of this.species) {
+        const p = sp.poses ?? {};
+        for (const n of [p.base ?? sp.id, p.stride, p.graze, p.rear, p.fly]) if (n && !poseNames.includes(n)) poseNames.push(n);
+      }
       const sharedMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
       for (const name of poseNames) {
         const node = gltf.scene.getObjectByName(name);
@@ -862,7 +969,7 @@ export class NorthridgeWildlifeSystem {
         this.scene.add(inst);
         this.glbPoseMeshes.set(name, inst);
       }
-      if (this.glbPoseMeshes.size >= 6) {
+      if (this.glbPoseMeshes.size >= this.minModelPoses) {
         this.glbReady = true;
         this.fallbackMesh.visible = false;
       }
@@ -873,13 +980,13 @@ export class NorthridgeWildlifeSystem {
 
   private poseNameFor(a: WildlifeAnimal): string {
     const moving = a.speed > 0.2;
-    if (a.kind === 'bear' && a.mode === 'rear') return 'bear_up';
-    if (a.kind === 'owl') return a.mode === 'fly' ? 'owl_fly' : 'owl';
-    if (a.kind === 'rabbit') return moving && a.stride < 0.5 ? 'rabbit_hop' : 'rabbit';
-    if (a.mode === 'graze' && (a.kind === 'deer' || a.kind === 'buck' || a.kind === 'elk')) {
-      return `${a.kind}_graze`;
-    }
-    return moving && a.stride < 0.5 ? `${a.kind}_stride` : a.kind;
+    const sp = this.speciesOf(a);
+    const p = sp.poses ?? {};
+    const base = p.base ?? sp.id;
+    if (a.mode === 'rear' && p.rear) return p.rear;
+    if (sp.flier) return a.mode === 'fly' && p.fly ? p.fly : base;
+    if (a.mode === 'graze' && p.graze) return p.graze;
+    return moving && a.stride < 0.5 && p.stride ? p.stride : base;
   }
 
   update(
@@ -897,19 +1004,22 @@ export class NorthridgeWildlifeSystem {
     const hdz = Math.cos(playerCar.yaw);
 
     for (const a of this.animals) {
+      const sp = this.speciesOf(a);
       // Keep herds recycled in [52, 118]m ring around player
       const pdx = a.x - playerCar.x;
       const pdz = a.z - playerCar.z;
       const pDist = Math.hypot(pdx, pdz);
       if (pDist > 130) {
-        const ang = Math.atan2(playerCar.z, playerCar.x) + (this.rand() - 0.5) * 2.2;
+        // Respawn ahead of the player's HEADING (not along the world-origin -> player bearing, which
+        // biased every herd to one side of the map wherever the player happened to be).
+        const ang = Math.atan2(hdz, hdx) + (this.rand() - 0.5) * 2.2;
         const rad = 58 + this.rand() * 44;
         a.x = playerCar.x + Math.cos(ang) * rad;
         a.z = playerCar.z + Math.sin(ang) * rad;
         a.goalX = a.x + (this.rand() - 0.5) * 16;
         a.goalZ = a.z + (this.rand() - 0.5) * 16;
-        a.mode = a.kind === 'owl' ? 'perch' : 'graze';
-        a.y = a.kind === 'owl' ? 1.4 : 0;
+        a.mode = sp.flier ? 'perch' : 'graze';
+        a.y = sp.flier ? PERCH_HEIGHT : 0;
         a.scale = 1;
         a.tumble = 0;
         a.frozeOnce = false;
@@ -922,7 +1032,7 @@ export class NorthridgeWildlifeSystem {
         const lat = Math.abs(-pdx * hdz + pdz * hdx);
         if (fwd > 2 && fwd < 46 && lat < 4.5 + fwd * 0.16) {
           a.eyeShine = Math.min(1, (1 - fwd / 48) * 1.4) * night;
-          if (!a.frozeOnce && a.mode !== 'down' && a.mode !== 'flee' && (a.kind === 'deer' || a.kind === 'buck' || a.kind === 'elk' || a.kind === 'moose' || a.kind === 'rabbit')) {
+          if (!a.frozeOnce && a.mode !== 'down' && a.mode !== 'flee' && sp.freezesInHeadlights) {
             a.frozeOnce = true;
             a.mode = 'freeze';
             a.timer = 2.4;
@@ -933,7 +1043,7 @@ export class NorthridgeWildlifeSystem {
       }
 
       // Non-lethal car collision -> tumble, stun, rise & bolt!
-      if (playerCar.inCar && Math.abs(playerCar.speed) > 3.5 && a.mode !== 'down' && a.kind !== 'owl' && pDist < 2.2) {
+      if (playerCar.inCar && Math.abs(playerCar.speed) > 3.5 && a.mode !== 'down' && !sp.flier && pDist < 2.2) {
         a.mode = 'down';
         a.timer = 2.4;
         a.speed = 0;
@@ -943,7 +1053,7 @@ export class NorthridgeWildlifeSystem {
         a.awayZ = pdz / len;
         onCarHitAnimal?.(a, Math.abs(playerCar.speed));
       } else if (pDist < (playerCar.inCar ? 14 : 10) && a.mode !== 'down' && a.mode !== 'flee' && a.mode !== 'freeze' && a.mode !== 'fly') {
-        if (a.kind === 'owl') {
+        if (sp.flier) {
           a.mode = 'fly';
           a.timer = 4.0;
         } else {
@@ -973,12 +1083,12 @@ export class NorthridgeWildlifeSystem {
           a.scale = Math.max(0.05, a.timer / 4.0);
           if (a.timer <= 0) {
             a.mode = 'perch';
-            a.y = 1.4;
+            a.y = PERCH_HEIGHT;
             a.scale = 1;
             a.timer = 8.0;
           }
         } else if (a.mode === 'flee') {
-          a.speed = a.kind === 'bear' ? 7.5 : a.kind === 'moose' ? 8.0 : 9.5;
+          a.speed = sp.fleeSpeed;
           a.heading = Math.atan2(a.awayX, a.awayZ);
           a.x += a.awayX * a.speed * safeDt;
           a.z += a.awayZ * a.speed * safeDt;
@@ -1001,7 +1111,7 @@ export class NorthridgeWildlifeSystem {
           const gz = a.goalZ - a.z;
           const gd = Math.hypot(gx, gz);
           if (gd < 0.8 || a.timer <= 0) {
-            a.mode = a.kind === 'bear' && isCrepuscular && this.rand() < 0.35 ? 'rear' : 'graze';
+            a.mode = sp.rears && isCrepuscular && this.rand() < 0.35 ? 'rear' : 'graze';
             a.timer = 3 + this.rand() * 4;
             a.speed = 0;
           } else {
@@ -1013,7 +1123,7 @@ export class NorthridgeWildlifeSystem {
         } else {
           // graze / look / rear / perch
           a.speed = 0;
-          if (a.timer <= 0 && a.kind !== 'owl') {
+          if (a.timer <= 0 && !sp.flier) {
             // At dawn & dusk, herds cross roads more frequently!
             if (isCrepuscular && this.graph.edges.length > 0 && this.rand() < 0.32) {
               const e = this.graph.edges[Math.floor(this.rand() * this.graph.edges.length)];
@@ -1043,21 +1153,22 @@ export class NorthridgeWildlifeSystem {
     if (this.glbReady) {
       const counts = new Map<string, number>();
       for (const a of this.animals) {
+        const sp = this.speciesOf(a);
         let pName = this.poseNameFor(a);
-        if (!this.glbPoseMeshes.has(pName)) pName = a.kind;
+        if (!this.glbPoseMeshes.has(pName)) pName = sp.poses?.base ?? sp.id;
         const mesh = this.glbPoseMeshes.get(pName);
         if (!mesh) continue;
         const idx = counts.get(pName) ?? 0;
         counts.set(pName, idx + 1);
 
         const groundY = surfaceY(a.x, a.z);
-        const hop = a.speed > 0.2 ? Math.abs(Math.sin(a.stride * Math.PI * 2)) * (a.kind === 'rabbit' ? 0.14 : 0.04) : 0;
+        const hop = a.speed > 0.2 ? Math.abs(Math.sin(a.stride * Math.PI * 2)) * (sp.hopHeight ?? 0.04) : 0;
         this.dummy.position.set(a.x, groundY + a.y + hop + a.tumble * 0.25, a.z);
         this.dummy.rotation.set(0, a.heading, a.tumble * Math.PI * 0.5);
-        this.dummy.scale.setScalar((a.kind === 'raccoon' || a.kind === 'rabbit' || a.kind === 'owl' ? 1.55 : 1.22) * a.scale);
+        this.dummy.scale.setScalar(sp.modelScale * a.scale);
         this.dummy.updateMatrix();
         mesh.setMatrixAt(idx, this.dummy.matrix);
-        this.col.setHex(WILDLIFE_COATS[a.kind]);
+        this.col.setHex(sp.coat);
         mesh.setColorAt(idx, this.col);
       }
       for (const [name, mesh] of this.glbPoseMeshes) {
@@ -1072,13 +1183,14 @@ export class NorthridgeWildlifeSystem {
     } else {
       for (let i = 0; i < this.animals.length; i++) {
         const a = this.animals[i];
+        const sp = this.speciesOf(a);
         const groundY = surfaceY(a.x, a.z);
         this.dummy.position.set(a.x, groundY + a.y + a.tumble * 0.24, a.z);
         this.dummy.rotation.set(a.mode === 'graze' ? 0.24 : 0, a.heading, a.tumble * Math.PI * 0.5);
-        this.dummy.scale.setScalar(WILDLIFE_SCALE[a.kind] * a.scale);
+        this.dummy.scale.setScalar(sp.fallbackScale * a.scale);
         this.dummy.updateMatrix();
         this.fallbackMesh.setMatrixAt(i, this.dummy.matrix);
-        this.col.setHex(WILDLIFE_COATS[a.kind]);
+        this.col.setHex(sp.coat);
         this.fallbackMesh.setColorAt(i, this.col);
       }
       this.fallbackMesh.count = this.animals.length;
@@ -1091,7 +1203,7 @@ export class NorthridgeWildlifeSystem {
 
     for (const a of this.animals) {
       if (a.eyeShine > 0.05 && a.tumble < 0.3 && a.mode !== 'graze' && eyeCount + 2 <= this.eyeShineMesh.instanceMatrix.count) {
-        const [fwd, up, apart] = WILDLIFE_EYES[a.kind];
+        const [fwd, up, apart] = this.speciesOf(a).eyes;
         const fx = Math.sin(a.heading), fz = Math.cos(a.heading);
         const baseY = surfaceY(a.x, a.z) + a.y + up;
         for (const side of [-1, 1]) {

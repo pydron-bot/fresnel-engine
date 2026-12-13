@@ -132,6 +132,7 @@ const cityBlocksScene: GameScene = {
     car.position.set(0, 0, -26);
     car.yaw = 0;
     car.speed = 0;
+    car.resetInterpolation();
     bus.emit('sceneChanged', { id: 'city-blocks', colliders: collision.size });
   },
 };
@@ -151,6 +152,7 @@ const slalomScene: GameScene = {
     car.position.set(0, 0, -32);
     car.yaw = 0;
     car.speed = 0;
+    car.resetInterpolation();
     bus.emit('sceneChanged', { id: 'slalom-cones', colliders: collision.size });
   },
 };
@@ -287,7 +289,7 @@ const loop = new EngineLoop({
     scenes.fixedUpdate(dt);
   },
   onRender(dt, alpha, emaMs) {
-    const polled = input.poll();
+    const polled = input.poll(dt);
     const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoDemo && userMoved) setAutoDemo(false);
     if (!autoDemo) {
@@ -300,22 +302,27 @@ const loop = new EngineLoop({
     lastSnap.lookY = polled.lookY;
     lastSnap.zoomDelta = polled.zoomDelta;
 
+    // Draw the car (and lidar/camera from it) at the interpolated pose between fixed steps
+    car.interpolate(alpha);
+    const carPos = car.renderPosition;
+    const carYaw = car.renderYaw;
+
     // Update live 18-ray lidar sensor fan
     let rayHits = 0;
     for (let i = 0; i < RAY_COUNT; i++) {
       const frac = i / (RAY_COUNT - 1) - 0.5; // -0.5 .. +0.5
-      const ang = car.yaw + frac * Math.PI * 1.35;
+      const ang = carYaw + frac * Math.PI * 1.35;
       const dx = Math.sin(ang);
       const dz = Math.cos(ang);
-      const hit = collision.raycast(car.position.x, car.position.z, dx, dz, RAY_MAX);
+      const hit = collision.raycast(carPos.x, carPos.z, dx, dz, RAY_MAX);
       const d = hit ? hit.dist : RAY_MAX;
       const base = i * 6;
-      rayPositions[base] = car.position.x;
+      rayPositions[base] = carPos.x;
       rayPositions[base + 1] = 0.85;
-      rayPositions[base + 2] = car.position.z;
-      rayPositions[base + 3] = car.position.x + dx * d;
+      rayPositions[base + 2] = carPos.z;
+      rayPositions[base + 3] = carPos.x + dx * d;
       rayPositions[base + 4] = 0.85;
-      rayPositions[base + 5] = car.position.z + dz * d;
+      rayPositions[base + 5] = carPos.z + dz * d;
 
       const r = hit ? 1.0 : 0.22;
       const g = hit ? 0.38 : 0.92;
@@ -339,7 +346,7 @@ const loop = new EngineLoop({
     rayGeo.attributes.color.needsUpdate = true;
     hitDots.instanceMatrix.needsUpdate = true;
 
-    camRig.update(dt, { position: car.position, yaw: car.yaw, speed: car.speed }, polled.lookX, polled.lookY, polled.zoomDelta);
+    camRig.update(dt, { position: carPos, yaw: carYaw, speed: car.speed }, polled.lookX, polled.lookY, polled.zoomDelta);
     sky.update(camera.position);
     scenes.renderUpdate(dt, alpha);
     pipeline.render(dt);

@@ -159,7 +159,7 @@ export function createCorrugatedSteelPbr(baseHex = '#536475', repeatX = 2, repea
   return { map, bumpMap, roughnessMap, dispose: () => { map.dispose(); bumpMap.dispose(); roughnessMap.dispose(); } };
 }
 
-/** Alien wind-rippled ochre sandstone & basalt regolith grain for Exo Genesis terrain. */
+/** Alien wind-rippled ochre sandstone & basalt regolith grain for off-world desert terrain. */
 export function createAlienRegolithPbr(repeatX = 16, repeatY = 16): BiomePbrSet {
   if (typeof document === 'undefined') return emptyPbr();
   const S = 512;
@@ -204,7 +204,7 @@ export function createAlienRegolithPbr(repeatX = 16, repeatY = 16): BiomePbrSet 
   return { map, bumpMap, roughnessMap, dispose: () => { map.dispose(); bumpMap.dispose(); roughnessMap.dispose(); } };
 }
 
-/** Crushed industrial tailings gravel & mossy basin ground for Tethered. */
+/** Crushed industrial tailings gravel & mossy basin ground for industrial arenas. */
 export function createTailingsGravelPbr(repeatX = 22, repeatY = 22): BiomePbrSet {
   if (typeof document === 'undefined') return emptyPbr();
   const S = 512;

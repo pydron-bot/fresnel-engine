@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARSENAL,
-  ROLES,
   CollisionWorld,
   resolveHitscan,
   stepProjectile,
   type BallisticProjectile,
   type HitTarget,
 } from '../src/index';
+import { TEST_MORTAR } from './fixtures/engineFixtures';
 
-describe('Fresnel Engine v1.3.0 — Tethered 8-Weapon Combat Arsenal & Ballistics', () => {
-  it('defines all 8 Tethered weapons and 4 tactical roles cleanly', () => {
-    expect(ARSENAL.map((w) => w.id)).toEqual([
-      'carbine', 'scatter', 'hydra', 'pistol', 'blade', 'smg', 'rail', 'mortar',
-    ]);
-    expect(ROLES.map((r) => r.id)).toEqual(['assault', 'engineer', 'infiltrator', 'support']);
-  });
-
+describe('Combat: cover-aware hitscan & ballistics', () => {
   it('blocks hitscan shots behind CollisionWorld cover and hits exposed enemies', () => {
     const cw = new CollisionWorld(10);
     cw.addBoxCenter('bunker', 10, 0, 2, 6, 'cover', 5);
@@ -37,8 +29,8 @@ describe('Fresnel Engine v1.3.0 — Tethered 8-Weapon Combat Arsenal & Ballistic
     expect(hit.targetId).toBe(3);
   });
 
-  it('bounces Arc Mortar grenades off terrain before splash detonation', () => {
-    const mortar = ARSENAL.find((w) => w.id === 'mortar')!;
+  it('bounces mortar grenades off terrain before splash detonation', () => {
+    const mortar = TEST_MORTAR;
     const enemy: HitTarget = { id: 9, team: 1, x: 14, y: 0, z: 0, radius: 0.7, height: 1.9, alive: true };
     const proj: BallisticProjectile = {
       ownerId: 1,

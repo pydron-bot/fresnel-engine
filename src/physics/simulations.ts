@@ -175,7 +175,8 @@ export class FluidSmokeSim {
       }
     }
 
-    // 4. Semi-Lagrangian density advection
+    // 4. Semi-Lagrangian density advection (`dissipation` is the per-1/60 s factor → dt-correct power)
+    const keep = Math.pow(this.dissipation, stepDt * 60);
     for (let z = 0; z < nz; z++) {
       for (let y = 0; y < ny; y++) {
         for (let x = 0; x < nx; x++) {
@@ -183,7 +184,7 @@ export class FluidSmokeSim {
           const bx = x - this.vx[i] * stepDt;
           const by = y - this.vy[i] * stepDt;
           const bz = z - this.vz[i] * stepDt;
-          this.densityTmp[i] = this.sampleTrilinear(this.density, bx, by, bz) * this.dissipation;
+          this.densityTmp[i] = this.sampleTrilinear(this.density, bx, by, bz) * keep;
         }
       }
     }
@@ -214,7 +215,9 @@ export class ClothSimulation {
   private readonly pinned: Uint8Array;
   private readonly constraints: ClothConstraint[] = [];
   gravity = -9.8;
+  /** Velocity retention per 1/60 s (applied as `damping^(dt·60)` so it is frame-rate independent). */
   damping = 0.985;
+  private lastH = 0;
 
   constructor(opts: {
     width?: number;
@@ -294,14 +297,19 @@ export class ClothSimulation {
     const h = Math.min(0.033, Math.max(0.001, dt));
     const h2 = h * h;
     const count = this.pinned.length;
+    // Time-corrected Verlet: (x - prev) is a displacement over the PREVIOUS step, rescale it to this step,
+    // and apply damping per elapsed time instead of per call.
+    const ratio = this.lastH > 0 ? h / this.lastH : 1;
+    this.lastH = h;
+    const damp = Math.pow(this.damping, h * 60) * ratio;
 
     for (let i = 0; i < count; i++) {
       if (this.pinned[i]) continue;
       const o = i * 3;
       const x = this.pos[o], y = this.pos[o + 1], z = this.pos[o + 2];
-      const vx = (x - this.prev[o]) * this.damping;
-      const vy = (y - this.prev[o + 1]) * this.damping;
-      const vz = (z - this.prev[o + 2]) * this.damping;
+      const vx = (x - this.prev[o]) * damp;
+      const vy = (y - this.prev[o + 1]) * damp;
+      const vz = (z - this.prev[o + 2]) * damp;
       this.prev[o] = x;
       this.prev[o + 1] = y;
       this.prev[o + 2] = z;

@@ -464,7 +464,7 @@ export class CityBuilder {
     this.update(0, 0.35, 0.5);
   }
 
-  /** Classify any world `(x, z)` position into one of the 5 Curbside-style urban districts. */
+  /** Classify any world `(x, z)` position into one of the 5 built-in urban district styles. */
   getDistrictAt(x: number, z: number): DistrictInfo {
     const r = Math.hypot(x, z);
     if (r < this.halfSpan * 0.36) return DISTRICT_META.downtown;

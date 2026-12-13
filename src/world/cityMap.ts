@@ -136,24 +136,38 @@ export interface CityMapFile {
   content?: CityMapContent;
 }
 
-/** Exact Curbside Low Key / Northridge wall & roof palettes (`lowKey.ts`). */
-export const ISLAND_WALL_PALETTE: readonly number[] = [
-  0xf4c7b8, 0xf7e3a1, 0xb9e4d0, 0xa9d2ef, 0xf2b5c9, 0xefe9dc,
-  0xd9c2ef, 0xf6d0a0, 0xc9e8a8, 0xffffff, 0xe5d3b3, 0x9fd8e0,
-];
-export const ISLAND_ROOF_PALETTE: readonly number[] = [
-  0x8b9096, 0xb45a3c, 0x6d4c3d, 0x5f8f8a, 0xa7a49b, 0x7e5a44, 0x4f6a7a, 0xc0b8a8,
-];
-
 /** Exact rendered wall height for any `MapLotDef` (used by rooftop & visual-parity builders). */
 export function getMapLotHeight(lot: MapLotDef): number {
-  if (!lot.style) return lot.h; // 1:1 authentic heights for Low Key cottages, motels, lighthouse & Northridge cabins
+  if (!lot.style) return lot.h; // unstyled lots (cottages, motels, lighthouses, cabins) use their authored height
   if (lot.style === 'downtown') return lot.h * 1.55;
   if (lot.style === 'arts') return lot.h * 1.15;
   return lot.h * 1.05;
 }
 
-const DISTRICT_PALETTES: Record<DistrictId, { walls: readonly number[]; awnings: readonly number[]; accent: number; neonChance: number; shopChance: number }> = {
+/** Facade, awning & sign styling for one district style. */
+export interface MapDistrictStyle {
+  /** Wall colours (picked by lot seed). */
+  readonly walls: readonly number[];
+  /** Shopfront awning colours. */
+  readonly awnings: readonly number[];
+  /** District accent colour (map/HUD tint). */
+  readonly accent: number;
+  /** Probability (vs. lot seed) of a vertical blade sign / neon roofline trim. */
+  readonly neonChance: number;
+  /** Probability (vs. lot seed) of a street-facing shopfront awning. */
+  readonly shopChance: number;
+}
+
+/** Optional styling for `MapCityBuilder` (all data; neutral defaults). */
+export interface MapCityBuilderOptions {
+  /** Per-district styling (missing styles fall back to `DEFAULT_MAP_DISTRICT_STYLES`). */
+  districtStyles?: Partial<Record<DistrictId, MapDistrictStyle>>;
+  /** Palette indexed by `MapLotDef.wall` (defaults to the residential wall palette). */
+  lotWallPalette?: readonly number[];
+}
+
+/** Default styling of the five built-in district styles. */
+export const DEFAULT_MAP_DISTRICT_STYLES: Readonly<Record<DistrictId, MapDistrictStyle>> = {
   downtown:    { walls: [0x5d7894, 0x4f8a96, 0x7f96ad, 0x9fd0d6, 0x4a6f9a, 0x8ba6d8, 0x8aa7b8, 0xc9bfe0], awnings: [0x1f3b57, 0x2b6f75, 0xc9a227, 0x7d2632], accent: 0x38e8ff, neonChance: 0.34, shopChance: 0.55 },
   oldtown:     { walls: [0xa2493a, 0xb5653f, 0x8c3f33, 0xc98a55, 0xd3b07a, 0x9a5a3c, 0xb8483a, 0xc7a07a], awnings: [0x2f6b3f, 0xa3262a, 0x1d3f6e, 0xd48a1e], accent: 0xffaa38, neonChance: 0.20, shopChance: 0.72 },
   arts:        { walls: [0xc2457a, 0xe07a3b, 0x3aa6a0, 0x7a4fc0, 0xe0b33a, 0x2f8fd0, 0xf2a6c8, 0x4bb06a], awnings: [0xe8327a, 0x18b3c0, 0xf2c32e, 0x7d3cd8], accent: 0xff4fd8, neonChance: 0.76, shopChance: 0.85 },
@@ -187,6 +201,7 @@ export class AreaMap {
     readonly areas: readonly MapAreaDef[],
     bounds: { minX: number; minZ: number; maxX: number; maxZ: number },
     cellSize = 8,
+    private readonly districtStyles: Partial<Record<DistrictId, MapDistrictStyle>> = DEFAULT_MAP_DISTRICT_STYLES,
   ) {
     this.cell = cellSize;
     this.minX = bounds.minX;
@@ -225,10 +240,11 @@ export class AreaMap {
 
   lookup(x: number, z: number): { name: string; style: DistrictId; accentHex: number } {
     if (this.areas.length === 0) return { name: 'CITY', style: 'downtown', accentHex: 0x38e8ff };
+    const styles = this.districtStyles;
     const c = Math.max(0, Math.min(this.cols - 1, Math.floor((x - this.minX) / this.cell) || 0));
     const r = Math.max(0, Math.min(this.rows - 1, Math.floor((z - this.minZ) / this.cell) || 0));
     const a = this.areas[this.grid[r * this.cols + c]];
-    return { name: a.name, style: a.style, accentHex: DISTRICT_PALETTES[a.style]?.accent ?? 0x38e8ff };
+    return { name: a.name, style: a.style, accentHex: (styles[a.style] ?? DEFAULT_MAP_DISTRICT_STYLES[a.style])?.accent ?? 0x38e8ff };
   }
 }
 
@@ -315,7 +331,9 @@ export class MapCityBuilder {
   private readonly steamMat: THREE.PointsMaterial;
   private lastSignalBucket = -1;
 
-  constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld) {
+  constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld, opts: MapCityBuilderOptions = {}) {
+    const styles: Record<DistrictId, MapDistrictStyle> = { ...DEFAULT_MAP_DISTRICT_STYLES, ...opts.districtStyles };
+    const lotWallPalette = opts.lotWallPalette ?? styles.residential.walls;
     this.graph = RoadGraph.fromNetwork(map.roads.nodes, map.roads.edges);
 
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
@@ -326,7 +344,7 @@ export class MapCityBuilder {
       if (n.z > maxZ) maxZ = n.z;
     }
     this.bounds = { minX: minX - 24, minZ: minZ - 24, maxX: maxX + 24, maxZ: maxZ + 24 };
-    this.areaMap = new AreaMap(map.areas, this.bounds, 8);
+    this.areaMap = new AreaMap(map.areas, this.bounds, 8, styles);
 
     // World outer perimeter colliders just outside outer ring road
     if (collisionWorld) {
@@ -371,7 +389,7 @@ export class MapCityBuilder {
     const cxWorld = (this.bounds.minX + this.bounds.maxX) * 0.5;
     const czWorld = (this.bounds.minZ + this.bounds.maxZ) * 0.5;
     const isUrbanCity = map.id === 'city' || map.surfaces.some((s) => s.kind === 'paved');
-    const isIslandMap = !isUrbanCity && map.surfaces.some((s) => s.kind === 'sand');
+    const isCoastalMap = !isUrbanCity && map.surfaces.some((s) => s.kind === 'sand');
 
     if (isUrbanCity) {
       const swGeo = new THREE.PlaneGeometry(spanX, spanZ);
@@ -456,8 +474,8 @@ export class MapCityBuilder {
       skylineMesh.instanceMatrix.needsUpdate = true;
       if (skylineMesh.instanceColor) skylineMesh.instanceColor.needsUpdate = true;
       this.group.add(skylineMesh);
-    } else if (isIslandMap) {
-      // Low Key Island: wide turquoise tropical Caribbean sea plane surrounding the exact `land` & `sand` polygons!
+    } else if (isCoastalMap) {
+      // Sandy coastal map: wide turquoise tropical sea plane surrounding the exact `land` & `sand` polygons!
       const seaGeo = new THREE.PlaneGeometry(3600, 3600);
       seaGeo.rotateX(-Math.PI * 0.5);
       const seaMesh = new THREE.Mesh(
@@ -478,7 +496,7 @@ export class MapCityBuilder {
       this.group.add(seaMesh);
     }
 
-    // 2. Exact Map Surfaces (City: park/plaza/carpark; Island: land/sand; Valley: land/woods/meadow/gravel/dirt/gorge/mountain)
+    // 2. Exact Map Surfaces (City: park/plaza/carpark; Coast: land/sand; Valley: land/woods/meadow/gravel/dirt/gorge/mountain)
     const parkGeos: THREE.BufferGeometry[] = [];
     const plazaGeos: THREE.BufferGeometry[] = [];
     const carparkGeos: THREE.BufferGeometry[] = [];
@@ -538,7 +556,7 @@ export class MapCityBuilder {
     addMergedPbrSurf(sandGeos, sidewalkMaps, 0.03, 'biome-sand-surface');
     addMergedPbrSurf(biomeFlatGeos, grassMaps, 0.06, 'biome-detail-surfaces');
 
-    // 2b. Map Pads (driveways & shop carparks on Low Key & Northridge), Wooden Piers & Moored Boats!
+    // 2b. Map Pads (driveways & shop carparks on rural/coastal maps), Wooden Piers & Moored Boats!
     if (map.pads && map.pads.length > 0) {
       const padGeos: THREE.BufferGeometry[] = [];
       const bayLineGeos: THREE.BufferGeometry[] = [];
@@ -768,7 +786,7 @@ export class MapCityBuilder {
       whiteGeos.forEach((g) => g.dispose());
     }
 
-    // 4. All Real Buildings (City Glass/Brick/Cladding + Island/Valley Pastel Cottages & Lighthouse!)
+    // 4. All Real Buildings (City Glass/Brick/Cladding + unstyled Pastel Cottages & Lighthouse!)
     const bldgGeos: THREE.BufferGeometry[] = [];
     const glassBldgGeos: THREE.BufferGeometry[] = [];
     const brickBldgGeos: THREE.BufferGeometry[] = [];
@@ -780,8 +798,8 @@ export class MapCityBuilder {
 
     for (let i = 0; i < map.lots.length; i++) {
       const lot = map.lots[i];
-      const isIslandLot = !lot.style;
-      const pal = lot.style ? (DISTRICT_PALETTES[lot.style] ?? DISTRICT_PALETTES.downtown) : DISTRICT_PALETTES.residential;
+      const isCottageLot = !lot.style;
+      const pal = lot.style ? (styles[lot.style] ?? styles.downtown) : styles.residential;
       const wallHex = lot.kind === 'police'
         ? 0x2b4c7e
         : lot.kind === 'fire'
@@ -791,7 +809,7 @@ export class MapCityBuilder {
             : lot.kind === 'lighthouse'
               ? 0xfafaf9
               : lot.wall !== undefined
-                ? ISLAND_WALL_PALETTE[Math.abs(lot.wall) % ISLAND_WALL_PALETTE.length]
+                ? lotWallPalette[Math.abs(lot.wall) % lotWallPalette.length]
                 : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length];
 
       const h = getMapLotHeight(lot);
@@ -812,7 +830,7 @@ export class MapCityBuilder {
         for (let v = 0; v < uv.count; v++) {
           if (Math.abs(nrm.getY(v)) > 0.5) {
             uv.setXY(v, 0.015, 0.015);
-          } else if (isIslandLot) {
+          } else if (isCottageLot) {
             // 1 window bay every 3.8m horizontally, 1 floor every 3.6m vertically
             const sideSpan = Math.abs(nrm.getX(v)) > 0.5 ? lot.d : lot.w;
             uv.setXY(v, uv.getX(v) * (sideSpan / 3.8), uv.getY(v) * Math.max(1, h / 3.6));
@@ -824,22 +842,22 @@ export class MapCityBuilder {
         if (lot.rot) bg.rotateY(lot.rot);
         bg.translate(lot.x, h * 0.5, lot.z);
         const coloredBldg = prepColored(bg, wallHex);
-        if (isIslandLot) cottageBldgGeos.push(coloredBldg);
+        if (isCottageLot) cottageBldgGeos.push(coloredBldg);
         else if (lot.kind === 'building' && lot.style === 'downtown') glassBldgGeos.push(coloredBldg);
         else if (lot.kind === 'building' && lot.style === 'oldtown') brickBldgGeos.push(coloredBldg);
         else bldgGeos.push(coloredBldg);
       }
 
       // Architectural roof parapet cap only on flat-roofed urban city buildings (pitched roofs sit cleanly on cottages/oldtown!)
-      if (!isIslandLot && lot.style !== 'oldtown' && lot.style !== 'residential') {
+      if (!isCottageLot && lot.style !== 'oldtown' && lot.style !== 'residential') {
         const parapet = new THREE.BoxGeometry(lot.w + 0.34, 0.38, lot.d + 0.34);
         if (lot.rot) parapet.rotateY(lot.rot);
         parapet.translate(lot.x, h + 0.14, lot.z);
         roofGeos.push(prepWorldUv(parapet, 6.0, 0x626c7a));
       }
 
-      // Exact rooftop mechanical box + Curbside Rooftop Kits (Old Town water tanks, AC units, helipad rims)
-      if (!isIslandLot && lot.box && lot.box.length >= 5) {
+      // Exact rooftop mechanical box + district rooftop kits (old-town water tanks, AC units, helipad rims)
+      if (!isCottageLot && lot.box && lot.box.length >= 5) {
         const [, , rw, rd, rh] = lot.box;
         const rbh = Math.max(0.9, rh * 1.15);
         const rg = new THREE.BoxGeometry(Math.min(lot.w * 0.65, rw), rbh, Math.min(lot.d * 0.65, rd));
@@ -869,8 +887,8 @@ export class MapCityBuilder {
         );
         awningItems.push({ mat: awMat, hex: awHex });
 
-        // Saturated vertical street blade sign in Neon Mile / Glass Heights / Cobble Row
-        if (!isIslandLot && lot.seed < pal.neonChance) {
+        // Saturated vertical street blade sign on styled (urban) lots
+        if (!isCottageLot && lot.seed < pal.neonChance) {
           const signHex = NEON_TRIM_COLORS[(i * 3 + 1) % NEON_TRIM_COLORS.length];
           const signMat = new THREE.Matrix4().compose(
             new THREE.Vector3(lot.x + sideSign * (lot.w * 0.5 + 0.5), Math.min(h - 1.0, 4.4), lot.z + sideSign * (lot.d * 0.32)),
@@ -891,8 +909,8 @@ export class MapCityBuilder {
         }
       }
 
-      // District neon roofline trim ONLY on Neon Mile / Glass Heights & Civic Landmarks (never on pitched cottages!)
-      if ((!isIslandLot && (lot.style === 'arts' || lot.style === 'downtown') && lot.seed < pal.neonChance) || lot.kind === 'police' || lot.kind === 'fire' || lot.kind === 'hospital') {
+      // District neon roofline trim ONLY on arts / downtown lots & civic landmarks (never on pitched cottages!)
+      if ((!isCottageLot && (lot.style === 'arts' || lot.style === 'downtown') && lot.seed < pal.neonChance) || lot.kind === 'police' || lot.kind === 'fire' || lot.kind === 'hospital') {
         const hex = lot.kind === 'police'
           ? 0x3b82f6
           : lot.kind === 'fire'
@@ -1260,7 +1278,7 @@ export class MapCityBuilder {
       this.group.add(sp);
     }
 
-    // 9. 4 Sweeping Downtown Glass Heights Searchlight Beams!
+    // 9. 4 Sweeping Downtown Tower Searchlight Beams!
     this.searchMat = new THREE.MeshBasicMaterial({
       color: 0x7fd8ff,
       transparent: true,
@@ -1359,7 +1377,7 @@ export class MapCityBuilder {
       (this.steamGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     }
 
-    // Animate 4 Downtown Glass Heights Searchlights
+    // Animate 4 Downtown Tower Searchlights
     this.searchMat.opacity = 0.14 * night;
     for (let i = 0; i < this.searchlights.length; i++) {
       const b = this.searchlights[i];

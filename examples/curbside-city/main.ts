@@ -86,6 +86,11 @@ import {
   wrapAngle,
   type PhysicsCarState,
 } from './curbsidePhysics';
+import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
+import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
+import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
+import { CURBSIDE_MAP_STYLE } from './mapStyle';
+import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import {
   ENGINE_VERSION,
   AssetLibrary,
@@ -94,14 +99,13 @@ import {
   CharacterActor,
   CharacterBodies,
   CharacterModel,
-  classifyDistrictName,
   CollisionWorld,
   createContactShadowTexture,
   createFabricPbrMaps,
   createHazardConcretePbrMaps,
   createLightPoolTexture,
   createUrbanMetalPbrMaps,
-  CurbsideCrowdSim,
+  SidewalkCrowdSim,
   DebugDiagnostics,
   DebrisSystem,
   DecalSystem,
@@ -114,10 +118,7 @@ import {
   InputManager,
   MapCityBuilder,
   MinimapRadar,
-  NorthridgeWildlifeSystem,
   ParticleSystem,
-  pickCrowdBody,
-  randomCrowdOutfit,
   RenderPipeline,
   resolveCircleVsObb,
   SaveStore,
@@ -128,13 +129,14 @@ import {
   VehicleActor,
   VehicleGlbLibrary,
   WeatherSystem,
+  WildlifeHerdSystem,
   WorldMapOverlay,
   type BodyKind,
   type CityMapFile,
   type CrossingVehicleView,
   type CrowdCombatEvent,
   type CullBounds,
-  type CurbsidePed,
+  type SidewalkPed,
   type DogRunnerView,
   type DynamicObstacle,
   type QualityTier,
@@ -231,7 +233,7 @@ const sky = new SkyAtmosphere(scene, pipeline.renderer, {
   shadowHalfSpan: 72,
 });
 const collision = new CollisionWorld(24);
-const city = new MapCityBuilder(scene, cityData, collision);
+const city = new MapCityBuilder(scene, cityData, collision, CURBSIDE_MAP_STYLE);
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
 const graph = city.graph;
 
@@ -271,7 +273,7 @@ const gangDirector = new GangDirector(
 );
 let gunfireBarkTimer = 0;
 let streetBarkTick = 0;
-let talkTargetPed: CurbsidePed | null = null;
+let talkTargetPed: SidewalkPed | null = null;
 let exportList = generateExportList(save.data.exportSeed ?? 1);
 const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
 const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
@@ -461,20 +463,22 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
 const isPhoneTier = pipeline.tier === 'phone';
 const mapParkingSpots = (cityData as CityMapFile & { parking?: { x: number; z: number; heading: number }[] }).parking;
 const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfaceHeight, {
-  countryMix: currentMapId === 'northridge',
+  profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
   parkedCount: isPhoneTier ? 14 : 26,
   parkingSpots: mapParkingSpots,
   seed: cityData.seed || 1337,
 });
 if (isPhoneTier) traffic.setCastShadows(false);
-const crowd = new CurbsideCrowdSim(graph, isPhoneTier ? 72 : 120, {
+const crowd = new SidewalkCrowdSim(graph, isPhoneTier ? 72 : 120, {
   seed: cityData.seed || 1337,
   inset: 1.5,
   blocked: (wx, wz) => collision.resolveCircle(wx, wz, 0.36).hit,
   districtLookup: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
+  profile: CURBSIDE_CROWD_PROFILE,
 });
 traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
 const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
+  ...CURBSIDE_CHARACTER_BODIES,
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
@@ -496,7 +500,7 @@ const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
   scene.add(m.root);
   return m;
 });
-const refreshPedModelAppearance = (p: CurbsidePed): void => {
+const refreshPedModelAppearance = (p: SidewalkPed): void => {
   const pm = pedModels[p.id];
   if (!pm) return;
   barkSystem.hushPed(p.id);
@@ -508,7 +512,7 @@ const refreshPedModelAppearance = (p: CurbsidePed): void => {
   characterBodies.setBody(pm, cit.body);
   pm.setOutfit(citizenRoster.outfitAt(cit, sky.hour));
 };
-const applyGangMemberLook = (p: CurbsidePed, body: BodyKind, shirtHex: number, pantsHex: number): void => {
+const applyGangMemberLook = (p: SidewalkPed, body: BodyKind, shirtHex: number, pantsHex: number): void => {
   const pm = pedModels[p.id];
   if (!pm) return;
   pm.reset();
@@ -533,7 +537,7 @@ dogPack.onDogBark = (d) => {
   if (Math.hypot(d.x - ref.x, d.z - ref.z) < 28 && settings.sfxVol > 0.05) audio.playChime(2);
 };
 const seagullFlock = new SeagullFlockSystem(scene, isPhoneTier ? 8 : 12, crowdSeedOrigin.x, crowdSeedOrigin.z);
-const wildlife = new NorthridgeWildlifeSystem(scene, graph, currentMapId === 'northridge');
+const wildlife = new WildlifeHerdSystem(scene, graph, currentMapId === 'northridge', { species: NORTHRIDGE_SPECIES });
 
 // Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
 const scooterRiders: CharacterModel[] = Array.from({ length: 6 }, () => {
@@ -559,7 +563,7 @@ const phoneDummy = new THREE.Object3D();
 /** Borrow the farthest off-screen pedestrian slot to physically eject a carjacked / knocked-off / bailing driver! */
 function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: string }, provokePlayer: boolean, knockDown = false): void {
   const refPos = onFoot ? player.position : car.position;
-  let bestPed: CurbsidePed | null = null;
+  let bestPed: SidewalkPed | null = null;
   let bestD2 = -1;
   for (let i = 0; i < crowd.pedestrians.length; i++) {
     const p = crowd.pedestrians[i];
@@ -907,7 +911,7 @@ const weapons = new CurbsideWeapons({
   onCameraShake: (amt) => camRig.addShake(amt),
   onToast: (msg) => showToast(msg),
   onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire) => {
-    const cp = ped as CurbsidePed;
+    const cp = ped as SidewalkPed;
     // Knocking down or shooting a 911 witness caller immediately drops the phone call!
     if (wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
       showToast('📵 911 CALL DROPPED — stayed clean!');
@@ -929,7 +933,7 @@ const weapons = new CurbsideWeapons({
       if (res === 'hit') pm.stagger(0.3);
     }
     for (const ev of hitEvents) {
-      if (ev.kind === 'weaponDrop') spawnDroppedLoot(ev.x, ev.z, ev.weapon, ev.cash);
+      if (ev.kind === 'weaponDrop') spawnDroppedLoot(ev.x, ev.z, ev.weapon as 'pistol' | 'smg', ev.cash);
     }
     if (cp.citizenId >= 0) {
       citizenMemory.note(cp.citizenId, res === 'ko' ? MEMORY_DELTA.hospital : MEMORY_DELTA.hurt, res === 'ko' ? F_HOSPITAL : F_HURT, sky.hour, true);
@@ -1318,7 +1322,7 @@ const curbsideAssetsReady = Promise.all([
   city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
   ),
-  wildlife.upgradeFromForestGlb(`${curbsideAssetBase}forest.glb?v=${ENGINE_VERSION}`),
+  wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${ENGINE_VERSION}`),
   weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ),
@@ -1512,7 +1516,9 @@ const worldMap = new WorldMapOverlay(
     if (teleport) {
       car.position.set(tx - 4, 0, tz);
       car.speed = 0;
+      car.resetInterpolation();
       if (onFoot) player.position.set(tx, 0, tz);
+      player.resetInterpolation();
       cityPilot.reset();
       showToast(`⚡ Fast-traveled to ${city.getDistrictAt(tx, tz).name}!`);
     } else {
@@ -2035,6 +2041,7 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   car.yaw = 0;
   car.speed = 0;
   car.velY = 0;
+  car.resetInterpolation();
   if (onFoot) toggleOnFoot();
   policeForce.resetAll();
   for (const pol of policeUnits) {
@@ -2077,6 +2084,7 @@ function toggleOnFoot(): void {
     const safeExit = collision.resolveCircle(ex, ez, 0.52);
     player.position.set(safeExit.x, citySurfaceHeight(safeExit.x, safeExit.z), safeExit.z);
     player.yaw = car.yaw;
+    player.resetInterpolation();
     camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
     modeBtn.textContent = '🏃 On Foot (E)';
     modeBtn.classList.add('on');
@@ -2108,6 +2116,7 @@ function toggleOnFoot(): void {
     car.position.set(ag.x, citySurfaceHeight(ag.x, ag.z), ag.z);
     car.yaw = ag.yaw;
     car.speed = 0;
+    car.resetInterpolation();
     playerPhys.x = ag.x;
     playerPhys.z = ag.z;
     playerPhys.heading = ag.yaw;
@@ -2139,6 +2148,7 @@ function toggleOnFoot(): void {
         car.position.set(pol.pos.x, 0, pol.pos.z);
         car.yaw = pol.yaw;
         car.speed = 0;
+        car.resetInterpolation();
         playerPhys.x = pol.pos.x;
         playerPhys.z = pol.pos.z;
         playerPhys.heading = pol.yaw;
@@ -2374,7 +2384,7 @@ const parityModal = new ParityModalController({
 
 function openNearestCitizenTalk(): void {
   const pos = onFoot ? player.position : car.position;
-  let bestPed: CurbsidePed | null = null;
+  let bestPed: SidewalkPed | null = null;
   let bestD = Infinity;
   for (let i = 0; i < crowd.pedestrians.length; i++) {
     const p = crowd.pedestrians[i];
@@ -2517,6 +2527,9 @@ if (autoDemo) setAutoDemo(true);
 
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
+    // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
+    car.capturePrevious();
+    player.capturePrevious();
     if (ended || paused) return;
     simTime += dt;
     lifeSeconds += dt;
@@ -3119,7 +3132,7 @@ const loop = new EngineLoop({
           }
         }
       } else if (ev.kind === 'weaponDrop') {
-        spawnDroppedLoot(ev.x, ev.z, ev.weapon, ev.cash);
+        spawnDroppedLoot(ev.x, ev.z, ev.weapon as 'pistol' | 'smg', ev.cash);
       }
     }
 
@@ -4051,9 +4064,13 @@ const loop = new EngineLoop({
       }
     }
     radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible);
+    // The player car's transform is written by Curbside's own physics after car.update(): record the final pose
+    car.commitVisualPose();
   },
-  onRender(dt, _alpha, emaMs) {
-    const polled = input.poll();
+  onRender(dt, alpha, emaMs) {
+    car.interpolate(alpha);
+    player.interpolate(alpha);
+    const polled = input.poll(dt);
     const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoDemo && userMoved) setAutoDemo(false);
 
@@ -4071,8 +4088,8 @@ const loop = new EngineLoop({
     if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
 
     const active = onFoot
-      ? { position: player.position, yaw: player.yaw, speed: player.speed, eyeHeight: 1.62 }
-      : { position: car.position, yaw: car.yaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
+      ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
+      : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
 
     if (observeMode) {
       camRig.mode = 'orbit';
@@ -4508,6 +4525,8 @@ Object.assign(window, {
       car.position.set(x, 0, z);
       car.speed = 0;
       player.position.set(x, 0, z);
+      car.resetInterpolation();
+      player.resetInterpolation();
       playerPhys.x = x;
       playerPhys.z = z;
       playerPhys.vx = 0;

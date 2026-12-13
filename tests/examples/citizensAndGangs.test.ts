@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CurbsideCrowdSim, RoadGraph } from '../src';
+import { RoadGraph, SidewalkCrowdSim } from '../../src';
+import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
 import {
   BARK_CUES,
   BarkSystem,
@@ -19,7 +20,7 @@ import {
   evaluateTalkChoice,
   findCitizenAcquaintance,
   gangStandingOf,
-} from '../examples/curbside-city/citizensAndGangs';
+} from '../../examples/curbside-city/citizensAndGangs';
 
 describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-To & Street Gangs', () => {
   const sampleLots = Array.from({ length: 120 }, (_, i) => ({
@@ -85,7 +86,7 @@ describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-T
   it('materialises VIPERS gang hangout crews, tracks respect (-100..+100), and cuts boombox on gunfire/trouble', () => {
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 48 });
-    const crowd = new CurbsideCrowdSim(graph, 16, { seed: 7 });
+    const crowd = new SidewalkCrowdSim(graph, 16, { seed: 7, profile: CURBSIDE_CROWD_PROFILE });
     const gangs = new GangDirector(
       scene,
       [{

@@ -2,13 +2,14 @@ export { ENGINE_VERSION } from './version';
 
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions } from './core/loop';
-export { GameWorld, type EntityId, type GameSystem } from './core/ecs';
+export { GameWorld, defineComponent, type ComponentType, type EntityId, type GameSystem } from './core/ecs';
 export { EventBus, type EventMap, type EventHandler } from './core/events';
 export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState } from './core/camera';
 export { AudioBus } from './core/audio';
-export { SaveStore, type StorageLike } from './core/storage';
+export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
+export { SeededRandom } from './core/random';
 export {
   QUALITY_PROFILES,
   detectDevice,
@@ -59,9 +60,10 @@ export {
   MapCityBuilder,
   pointInPolygon,
   getMapLotHeight,
-  ISLAND_WALL_PALETTE,
-  ISLAND_ROOF_PALETTE,
+  DEFAULT_MAP_DISTRICT_STYLES,
   type CityMapFile,
+  type MapCityBuilderOptions,
+  type MapDistrictStyle,
   type MapAreaDef,
   type MapSurfaceDef,
   type MapLotDef,
@@ -124,13 +126,11 @@ export {
   type NetworkEdgeInput,
 } from './ai/roadGraph';
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
+export { SpatialHash2D } from './ai/spatialHash';
 export {
   TrafficSystem,
   CrowdSystem,
-  DRIVER_TRAIT_SHARES,
-  DRIVER_TRAITS,
-  CITY_TRAFFIC_MIX,
-  COUNTRY_TRAFFIC_MIX,
+  DEFAULT_TRAFFIC_PROFILE,
   rollDriverTrait,
   rollRageOutcome,
   trafficPaintHex,
@@ -140,6 +140,8 @@ export {
   type DriverTrait,
   type RageOutcome,
   type DriverTraitTune,
+  type TrafficArchetypeDef,
+  type TrafficProfile,
   type ParkingSpotDef,
   type SirenSource,
   type TrafficIncidentEvent,
@@ -148,8 +150,7 @@ export {
 export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
 export { FlowFieldGrid, type FlowFieldOptions } from './ai/flowField';
 export {
-  CURBSIDE_DISTRICTS,
-  NIGHTLIFE_BY_DISTRICT,
+  DEFAULT_CROWD_PROFILE,
   RAIN_THIN,
   RAIN_HURRY,
   KERB_IN,
@@ -162,7 +163,6 @@ export {
   nightlifeFactor,
   densityForDistrict,
   rainPace,
-  classifyDistrictName,
   CityMood,
   buildSidewalkNetwork,
   hasRefuge,
@@ -173,8 +173,12 @@ export {
   faceWalkAlong,
   chooseWalkAtEnd,
   rollPedTemper,
-  CurbsideCrowdSim,
-  type CurbsideDistrictKind,
+  SidewalkCrowdSim,
+  type CrowdDistrictKind,
+  type CrowdDensityProfile,
+  type CrowdProfile,
+  type PedTemperOdds,
+  type PedLootTable,
   type SidewalkSegment,
   type WalkPolyline,
   type WalkPlace,
@@ -185,7 +189,7 @@ export {
   type PedMode,
   type PedTemper,
   type PedHurtResult,
-  type CurbsidePed,
+  type SidewalkPed,
   type CrowdCombatEvent,
   type CrowdPlayerTarget,
 } from './ai/sidewalks';
@@ -195,6 +199,7 @@ export { CharacterActor, type CharacterControlInput } from './physics/character'
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
+export { InterpolatedPose, lerpAngle } from './physics/interpolation';
 export {
   FluidSmokeSim,
   ClothSimulation,
@@ -208,6 +213,11 @@ export {
 export {
   CollisionWorld,
   resolveCircleVsObb,
+  colliderMinY,
+  colliderMaxY,
+  LEGACY_COLLIDER_MIN_Y,
+  LEGACY_COLLIDER_MAX_Y,
+  type RaycastHit3D,
   type Collider,
   type BoxCollider,
   type CircleCollider,
@@ -334,27 +344,15 @@ export {
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
 export {
   VehicleGlbLibrary,
+  VehicleGlbLoadError,
   CAR_PART_KIND,
   classifyCarMaterial,
   type VehicleInstanceHandle,
 } from './assets/vehicleGlb';
 export {
-  BODY_KINDS,
-  STORY_BODIES,
-  CROWD_BODIES,
-  CAP_COLOURS,
-  CROWD_ACCENTS,
-  CROWD_SHIRTS,
-  CROWD_PANTS,
-  CROWD_SKIN,
-  CROWD_HAIR,
   UPPER_BONES,
   BAKE_FPS,
   CHARACTER_CULL_MARGIN,
-  pickCrowdBody,
-  playerBody,
-  randomCrowdLook,
-  randomCrowdOutfit,
   poseForWeapon,
   bakeTrack,
   ClipBank,
@@ -370,6 +368,8 @@ export {
   type OutfitSlot,
   type Outfit,
   type HeldWeaponKind,
+  type HeldWeaponDef,
+  type CharacterBodiesOptions,
   type ArmedPose,
   type CullBounds,
   type BakedTrack,
@@ -412,8 +412,6 @@ export {
 
 // Tactical Combat & Arsenal
 export {
-  ARSENAL,
-  ROLES,
   resolveHitscan,
   stepProjectile,
   type WeaponKind,
@@ -457,28 +455,28 @@ export {
 export { MusicDirector } from './audio/musicDirector';
 export {
   FormantVoice,
-  VOICE_PROFILES,
+  DEFAULT_VOICE_PROFILE,
   type VocalKind,
   type VoiceProfile,
 } from './audio/formantVoice';
-export { EXO_MUSIC_PRESETS, CHANNEL0_MUSIC_PRESETS } from './audio/exoPresets';
 
-// Curbside Fauna & Wildlife (Stray Dogs, Leashed Walkers, Seagulls, Offshore Shark & 8-Species Herds)
+// Ambient Fauna & Wildlife (Stray Dogs, Leashed Walkers, Seagulls, Offshore Predator & Data-Driven Herds)
 export {
   DogPackSystem,
   SeagullFlockSystem,
-  OffshoreSharkSystem,
-  NorthridgeWildlifeSystem,
-  SHARK_WATERS,
-  WILDLIFE_KINDS,
+  OffshorePredatorSystem,
+  WildlifeHerdSystem,
+  DEFAULT_PREDATOR_SAFE_DISTANCE,
   type DogMode,
   type DogAgent,
   type DogRunnerView,
   type DogVehicleView,
-  type SharkState,
+  type PredatorState,
   type WildlifeKind,
   type WildlifeMode,
   type WildlifeAnimal,
+  type WildlifePoseNodes,
+  type WildlifeSpeciesDef,
 } from './ai/wildlifeAndDogs';
 
 // WebGPU / TSL pipeline (Render Lab port). Namespaced to avoid clashing with the legacy WebGL exports above

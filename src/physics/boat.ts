@@ -4,6 +4,7 @@
  *  - Responsive throttle, reverse, rudder steering, wake trail particles, and working navigation lantern
  */
 import * as THREE from 'three';
+import { InterpolatedPose } from './interpolation';
 
 export interface BoatInput {
   throttle: number; // [-1, 1]
@@ -16,6 +17,11 @@ export class BoatActor {
   readonly position = new THREE.Vector3();
   yaw = 0;
   speed = 0;
+  /** Interpolated render pose (see `VehicleActor.renderPosition`). */
+  readonly renderPosition = new THREE.Vector3();
+  renderYaw = 0;
+  private readonly pose = new InterpolatedPose();
+  private snapNext = false;
 
   private pitch = 0;
   private roll = 0;
@@ -87,10 +93,45 @@ export class BoatActor {
     this.hullTilt.add(mast, bulb);
 
     scene.add(this.group);
+    this.commitVisualPose();
+    this.pose.snap();
+  }
+
+  /** Shift the latest committed pose into the "previous" slot. Called automatically at the start of `update()`. */
+  capturePrevious(): void {
+    this.pose.capturePrevious();
+  }
+
+  /** Record `group`'s transform as the latest simulated pose (automatic at the end of `update()`). */
+  commitVisualPose(): void {
+    this.pose.commit(this.group.position, this.group.quaternion, this.yaw);
+    this.renderPosition.copy(this.group.position);
+    this.renderYaw = this.yaw;
+    if (this.snapNext) {
+      this.snapNext = false;
+      this.pose.snap();
+    }
+  }
+
+  /** Render-frame hook: place `group` at `lerp(previous, current, alpha)`. */
+  interpolate(alpha: number): void {
+    this.pose.apply(this.group, alpha);
+    this.renderPosition.copy(this.group.position);
+    this.renderYaw = this.pose.yawAt(alpha);
+  }
+
+  /** Call after teleporting (setting `position` / `yaw` directly) so the jump is not smeared across a frame. */
+  resetInterpolation(): void {
+    this.group.position.copy(this.position);
+    this.group.rotation.order = 'YXZ';
+    this.group.rotation.set(this.pitch, this.yaw, this.roll);
+    this.snapNext = true;
+    this.commitVisualPose();
   }
 
   update(dt: number, time: number, wind: number, night: number, input: BoatInput | null): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
+    this.capturePrevious();
     const throttle = input ? input.throttle : 0;
     const steer = input ? input.steer : 0;
 
@@ -124,7 +165,8 @@ export class BoatActor {
 
     const targetY = (hBow + hStern + hPort + hStbd) * 0.25 - 0.08;
     const targetPitch = Math.atan2(hStern - hBow, 3.6) - Math.min(0.14, Math.max(0, this.speed) * 0.008);
-    const targetRoll = Math.atan2(hStbd - hPort, 1.7) + steer * Math.min(1, Math.abs(this.speed) / 8) * 0.16;
+    // Port samples local +X; with YXZ Euler a positive roll raises +X, so roll follows (port - starboard).
+    const targetRoll = Math.atan2(hPort - hStbd, 1.7) + steer * Math.min(1, Math.abs(this.speed) / 8) * 0.16;
 
     const k = Math.min(1, safeDt * 7.5);
     this.position.y += (targetY - this.position.y) * k;
@@ -134,6 +176,7 @@ export class BoatActor {
     this.group.position.copy(this.position);
     this.group.rotation.order = 'YXZ';
     this.group.rotation.set(this.pitch, this.yaw, this.roll);
+    this.commitVisualPose();
     this.lanternMat.emissiveIntensity = THREE.MathUtils.lerp(1.5, 6.5, night);
   }
 

@@ -8,7 +8,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { METAMATERIAL_CAR_GLSL, RETROREFLECT_GLSL } from '../render/webgl/surfaceGlsl';
-import type { CollisionWorld } from './collision';
+import type { CollisionWorld, ResolveResult } from './collision';
+import { InterpolatedPose } from './interpolation';
 
 function prep(src: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = src.index ? src.toNonIndexed() : src.clone();
@@ -38,8 +39,19 @@ export class VehicleActor {
   boostMaxSpeed = 29.0;
   accel = 14.5;
   turnRate = 3.1;
-  /** Current front-wheel steer angle in radians (read-only outside the actor). */
+  /** Current front-wheel steer angle (radians, read-only for gameplay/FX code). */
   steerAngle = 0;
+  /**
+   * Interpolated render pose. Valid after every `update()` (= latest simulated pose) and refined by
+   * `interpolate(alpha)` each render frame. Feed this (not `position`) to cameras / render-rate FX.
+   */
+  readonly renderPosition = new THREE.Vector3();
+  renderYaw = 0;
+  private readonly pose = new InterpolatedPose();
+  private snapNext = false;
+  private readonly resolveScratch: ResolveResult = {
+    x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
+  };
   private wheelSpin = 0;
   private pitch = 0;
   private roll = 0;
@@ -218,6 +230,43 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
 
     scene.add(this.group);
     this.syncTerrain(1);
+    this.commitVisualPose();
+    this.pose.snap();
+  }
+
+  /** Shift the latest committed pose into the "previous" slot. Called automatically at the start of `update()`. */
+  capturePrevious(): void {
+    this.pose.capturePrevious();
+  }
+
+  /**
+   * Record `group`'s current transform as the latest simulated pose. Called automatically at the end of
+   * `update()`; call it yourself (inside the fixed step) if you overwrite `group`'s transform afterwards.
+   */
+  commitVisualPose(): void {
+    this.pose.commit(this.group.position, this.group.quaternion, this.yaw);
+    this.renderPosition.copy(this.group.position);
+    this.renderYaw = this.yaw;
+    if (this.snapNext) {
+      this.snapNext = false;
+      this.pose.snap();
+    }
+  }
+
+  /** Render-frame hook: place `group` at `lerp(previous, current, alpha)` (alpha from `EngineLoop.onRender`). */
+  interpolate(alpha: number): void {
+    this.pose.apply(this.group, alpha);
+    this.renderPosition.copy(this.group.position);
+    this.renderYaw = this.pose.yawAt(alpha);
+  }
+
+  /** Call after teleporting (setting `position` / `yaw` directly) so the jump is not smeared across a frame. */
+  resetInterpolation(): void {
+    this.group.position.copy(this.position);
+    this.group.rotation.order = 'YXZ';
+    this.group.rotation.set(this.pitch, this.yaw, this.roll);
+    this.snapNext = true;
+    this.commitVisualPose();
   }
 
   update(
@@ -230,6 +279,7 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     collisionWorld?: CollisionWorld,
   ): boolean {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
+    this.capturePrevious();
     this.uSunDir.value.copy(sunDir);
     this.uSunCol.value.copy(sunCol);
     this.uNight.value = night;
@@ -269,8 +319,9 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
       hitSomething = true;
     }
 
-    // Tree trunk collision push-out
-    for (let i = 0; i < treeColliders.length; i++) {
+    // Legacy tree trunk push-out (linear scan) — only when no CollisionWorld is supplied; with a world the
+    // trees should be registered as circles in its spatial hash and are resolved below.
+    for (let i = 0; !collisionWorld && i < treeColliders.length; i++) {
       const [tx, tz, tr] = treeColliders[i];
       const dx = this.position.x - tx;
       const dz = this.position.z - tz;
@@ -287,13 +338,15 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
 
     // Spatial CollisionWorld AABB & circle wall-slide resolution
     if (collisionWorld) {
-      const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 1.32);
+      const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 1.32, undefined, this.resolveScratch);
       if (res.hit) {
         this.position.x = res.x;
         this.position.z = res.z;
-        // Project velocity along wall tangent so cars scrape/slide smoothly instead of dead-stopping
-        const fx = Math.sin(this.yaw);
-        const fz = Math.cos(this.yaw);
+        // Project velocity along wall tangent so cars scrape/slide smoothly instead of dead-stopping.
+        // Use the TRAVEL direction (facing × sign(speed)) so reversing into a wall also bleeds speed.
+        const dir = this.speed < 0 ? -1 : 1;
+        const fx = Math.sin(this.yaw) * dir;
+        const fz = Math.cos(this.yaw) * dir;
         const intoWall = -(fx * res.normalX + fz * res.normalZ);
         if (intoWall > 0.15) {
           this.speed *= Math.max(0.2, 1 - intoWall * 0.72);
@@ -322,6 +375,7 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     for (const tm of this.customTailMats) tm.emissiveIntensity = tailIntensity * 0.85;
 
     this.syncTerrain(safeDt);
+    this.commitVisualPose();
     return hitSomething;
   }
 
@@ -393,7 +447,9 @@ totalEmissiveRadiance += diffuseColor.rgb * ret * 0.85;`,
     }
 
     const targetPitch = this.grounded ? slopePitch : THREE.MathUtils.clamp(-this.velY * 0.035, -0.35, 0.35);
-    const targetRoll = (this.grounded ? Math.atan2(((hFR + hRR) - (hFL + hRL)) * 0.5, 1.8) : 0)
+    // FL/RL sample local +X (left of a +Z-forward car). With YXZ Euler a positive roll raises +X, so the
+    // roll must follow (left - right): ground higher on the left lifts the left side.
+    const targetRoll = (this.grounded ? Math.atan2(((hFL + hRL) - (hFR + hRR)) * 0.5, 1.8) : 0)
       - this.steerAngle * Math.min(1, Math.abs(this.speed) / 14) * 0.14;
 
     const k = Math.min(1, safeDt * 11);

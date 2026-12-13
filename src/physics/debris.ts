@@ -5,7 +5,17 @@
  *    angular velocity integration, radial explosion bursts (`spawnExplosion`), and smooth shrink-out on expiry.
  */
 import * as THREE from 'three';
-import type { CollisionWorld } from '../physics/collision';
+import type { CollisionWorld, ResolveResult } from '../physics/collision';
+
+/** Minimal random source (`Math.random`-compatible); pass a `SeededRandom` for reproducible bursts. */
+export interface DebrisRandomSource {
+  next(): number;
+}
+
+const MATH_RANDOM: DebrisRandomSource = { next: () => Math.random() };
+/** Normal restitution & tangential friction when a chunk rebounds off a `CollisionWorld` wall. */
+const WALL_RESTITUTION = 0.45;
+const WALL_FRICTION = 0.8;
 
 export interface DebrisBurstOptions {
   x: number;
@@ -48,7 +58,11 @@ export class DebrisSystem {
   private readonly maxChunks: number;
   private readonly chunks: Chunk[];
   private readonly heightAt: (x: number, z: number) => number;
+  private readonly rng: DebrisRandomSource;
   private cursor = 0;
+  private readonly resolveScratch: ResolveResult = {
+    x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
+  };
 
   private readonly tmpMat = new THREE.Matrix4();
   private readonly tmpPos = new THREE.Vector3();
@@ -59,10 +73,11 @@ export class DebrisSystem {
 
   constructor(
     scene: THREE.Scene,
-    opts: { maxChunks?: number; heightAt?: (x: number, z: number) => number } = {},
+    opts: { maxChunks?: number; heightAt?: (x: number, z: number) => number; rng?: DebrisRandomSource } = {},
   ) {
     this.maxChunks = Math.max(16, opts.maxChunks ?? 256);
     this.heightAt = opts.heightAt ?? (() => 0);
+    this.rng = opts.rng ?? MATH_RANDOM;
     this.chunks = Array.from({ length: this.maxChunks }, () => ({
       alive: false,
       x: 0, y: 0, z: 0,
@@ -107,35 +122,37 @@ export class DebrisSystem {
     const szMax = opts.sizeMax ?? 0.42;
     const lMin = opts.lifeMin ?? 3.5;
     const lMax = opts.lifeMax ?? 6.5;
+    const rng = this.rng;
+    const rnd = () => rng.next();
 
     for (let i = 0; i < count; i++) {
       const idx = this.cursor;
       this.cursor = (this.cursor + 1) % this.maxChunks;
       const c = this.chunks[idx];
-      const ang = Math.random() * Math.PI * 2;
-      const spd = sMin + Math.random() * (sMax - sMin);
+      const ang = rnd() * Math.PI * 2;
+      const spd = sMin + rnd() * (sMax - sMin);
       c.alive = true;
-      c.x = opts.x + (Math.random() - 0.5) * 0.4;
-      c.y = opts.y + Math.random() * 0.35;
-      c.z = opts.z + (Math.random() - 0.5) * 0.4;
+      c.x = opts.x + (rnd() - 0.5) * 0.4;
+      c.y = opts.y + rnd() * 0.35;
+      c.z = opts.z + (rnd() - 0.5) * 0.4;
       c.vx = Math.cos(ang) * spd;
-      c.vy = up * (0.45 + Math.random() * 0.85);
+      c.vy = up * (0.45 + rnd() * 0.85);
       c.vz = Math.sin(ang) * spd;
-      c.rx = Math.random() * Math.PI * 2;
-      c.ry = Math.random() * Math.PI * 2;
-      c.rz = Math.random() * Math.PI * 2;
-      c.avx = (Math.random() - 0.5) * 14;
-      c.avy = (Math.random() - 0.5) * 14;
-      c.avz = (Math.random() - 0.5) * 14;
-      const baseSz = szMin + Math.random() * (szMax - szMin);
-      c.sx = baseSz * (0.7 + Math.random() * 0.7);
-      c.sy = baseSz * (0.5 + Math.random() * 0.6);
-      c.sz = baseSz * (0.7 + Math.random() * 0.7);
+      c.rx = rnd() * Math.PI * 2;
+      c.ry = rnd() * Math.PI * 2;
+      c.rz = rnd() * Math.PI * 2;
+      c.avx = (rnd() - 0.5) * 14;
+      c.avy = (rnd() - 0.5) * 14;
+      c.avz = (rnd() - 0.5) * 14;
+      const baseSz = szMin + rnd() * (szMax - szMin);
+      c.sx = baseSz * (0.7 + rnd() * 0.7);
+      c.sy = baseSz * (0.5 + rnd() * 0.6);
+      c.sz = baseSz * (0.7 + rnd() * 0.7);
       c.age = 0;
-      c.life = lMin + Math.random() * (lMax - lMin);
+      c.life = lMin + rnd() * (lMax - lMin);
 
       this.tmpCol.set(opts.color ?? 0x77808a);
-      this.tmpCol.offsetHSL(0, 0, (Math.random() - 0.5) * 0.14);
+      this.tmpCol.offsetHSL(0, 0, (rnd() - 0.5) * 0.14);
       this.mesh.setColorAt(idx, this.tmpCol);
     }
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
@@ -162,12 +179,18 @@ export class DebrisSystem {
       c.z += c.vz * dt;
 
       if (collision) {
-        const hit = collision.resolveCircle(c.x, c.z, c.sx * 0.5);
+        const hit = collision.resolveCircle(c.x, c.z, c.sx * 0.5, undefined, this.resolveScratch);
         if (hit.hit) {
           c.x = hit.x;
           c.z = hit.z;
-          c.vx *= -0.45;
-          c.vz *= -0.45;
+          // Reflect about the contact normal: bounce the normal component, keep (rubbed) tangential slide
+          const vn = c.vx * hit.normalX + c.vz * hit.normalZ;
+          if (vn < 0) {
+            const tx = c.vx - vn * hit.normalX;
+            const tz = c.vz - vn * hit.normalZ;
+            c.vx = tx * WALL_FRICTION - vn * WALL_RESTITUTION * hit.normalX;
+            c.vz = tz * WALL_FRICTION - vn * WALL_RESTITUTION * hit.normalZ;
+          }
         }
       }
 
