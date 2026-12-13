@@ -3,12 +3,15 @@
  * Print the headless browser's GPU environment for each launch configuration the smoke test can use:
  * the WebGPU adapter (info + key limits), whether a WebGPU canvas keeps presenting frames, and the
  * WebGL unmasked renderer, which names the ANGLE backend in use (chrome:// pages are blocked in headless). Run it in CI before the smoke test so a
- * runner whose graphics stack differs (and makes WebGPU drop its device) is diagnosable from the log.
+ * runner whose graphics stack differs (and makes WebGPU drop its device) is diagnosable from the log. The first entry
+ * (`smoke`) is the launch the smoke test uses (scripts/headless-gpu.mjs); `GPUINFO_LOG=1` adds Chromium's stderr
+ * logging (with `DEBUG=pw:browser`), `GPUINFO_HEADED=1` runs headed (under xvfb-run).
  *
  *   node scripts/gpu-info.mjs
  */
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
+import { bundledSwiftShaderIcd, launchGpuBrowser } from './headless-gpu.mjs';
 
 const CONFIGS = {
   'angle-vulkan': ['--use-angle=vulkan', '--use-vulkan=swiftshader'],
@@ -72,10 +75,14 @@ window.__done = out;
 const server = createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(PAGE); }).listen(0);
 const port = server.address().port;
 
+// The configuration the smoke test uses (bundled SwiftShader ICD forced for the Vulkan loader).
+console.log(`bundled SwiftShader ICD: ${bundledSwiftShaderIcd() ?? 'not found'}`);
+browserNames.unshift('smoke');
 for (const bn of browserNames) for (const [name, flags] of Object.entries(CONFIGS)) {
   let b;
   try {
-    b = await chromium.launch({ ...BROWSERS[bn], args: [...COMMON, ...flags] });
+    if (bn === 'smoke' && name !== 'angle-vulkan') continue;
+    b = bn === 'smoke' ? await launchGpuBrowser('vulkan', { extraArgs: process.env.GPUINFO_LOG === '1' ? ['--enable-logging=stderr', '--v=0'] : [] }) : await chromium.launch({ ...BROWSERS[bn], args: [...COMMON, ...flags] });
   } catch (e) {
     console.log(`== ${bn} / ${name}: not available (${String(e).split('\n')[0].slice(0, 120)})`);
     continue;

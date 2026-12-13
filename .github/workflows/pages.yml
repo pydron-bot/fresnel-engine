@@ -38,12 +38,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: GPU environment (headless WebGPU/WebGL backends)
         run: node scripts/gpu-info.mjs
-      - name: TEMP gpu debug (headed under xvfb)
-        run: GPUINFO_HEADED=1 xvfb-run -a node scripts/gpu-info.mjs --browsers=chromium,chrome || true
-      - name: TEMP gpu debug (browser stderr)
-        run: GPUINFO_LOG=1 DEBUG=pw:browser node scripts/gpu-info.mjs --browsers=chrome 2>&1 | grep -iE "gpu|vulkan|swiftshader|crash|fatal|error|angle|dawn|instance" | head -80 || true
-      - name: TEMP stop
-        run: exit 1
       - run: npm run test:smoke -- --shots=smoke-shots
       - if: always()
         uses: actions/upload-artifact@v4
