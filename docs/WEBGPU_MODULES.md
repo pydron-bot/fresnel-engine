@@ -1,0 +1,166 @@
+# WebGPU / TSL modules (`fresnel-engine/webgpu`)
+
+The engine's rendering is **WebGPU-native**: three r186 `WebGPURenderer` + TSL node materials, with three's built-in
+WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/webgpu/` are a 1:1 port of
+[Render Lab](https://deeek.org/render-lab/) (v1.8.2), decoupled from its scene. The demo
+`examples/render-lab/` reproduces Render Lab on top of them.
+
+> Legacy: `src/render/webgl/*`, `src/render/webgpu/*` and the GLSL `onBeforeCompile` world modules
+> (`src/world/{advancedWater,terrainLod,impostor,volumetricClouds}.ts`, …) are still exported from the main entry
+> for the existing demos; they will migrate to these modules and be removed in later phases.
+
+## Importing
+
+```ts
+// Subpath (preferred): only the WebGPU pipeline.
+import { createGpuRenderer, createWorldQuery, buildCrestWater, PRESETS } from 'fresnel-engine/webgpu';
+
+// Or through the main entry, as the `gpu` namespace (names such as WindField, QuadtreeTerrain or
+// holdShadows also exist in the legacy WebGL exports, so the WebGPU API is not flattened into it).
+import { gpu } from 'fresnel-engine';
+const { renderer, isWebGPU } = await gpu.createGpuRenderer();
+```
+
+`package.json` exports `"./webgpu"` → `dist/webgpu/index.js`; `vite.lib.config.ts` builds both entries.
+Every module imports `three/webgpu` and `three/tsl` explicitly (no `three` → `three/webgpu` alias is needed or
+allowed: the WebGL demos in the same build still use `WebGLRenderer`). three addons that import `'three'`
+(`GLTFLoader`, `KTX2Loader`, `BufferGeometryUtils`, …) interoperate because `three` and `three/webgpu` share
+`three.core.js`.
+
+## Bootstrapping
+
+```ts
+import { createGpuRenderer, setGpuAssetBase, PRESETS, DEFAULTS } from 'fresnel-engine/webgpu';
+
+const gpu = await createGpuRenderer({
+  forceWebGL: new URLSearchParams(location.search).get('backend') === 'webgl',
+  onFatal: (msg) => showErrorOverlay(msg),
+});
+// gpu.renderer, gpu.isWebGPU, gpu.backendName ('WebGPU' | 'WebGL 2'), gpu.backendWhy,
+// gpu.stageBindingLimit (cap point-light shadows on 16-unit GPUs), gpu.requiredLimits, gpu.fellBack
+setGpuAssetBase('/assets/render-lab/'); // where textures/, textures-ktx2/, models/, basis/ live
+const settings = { ...DEFAULTS, ...PRESETS.High };
+```
+
+`createGpuRenderer` negotiates up to 32 sampled textures / samplers per stage (clamped to the adapter), retries
+on the WebGL 2 backend when WebGPU init fails, reports device / context loss, and installs the three r186 leak
+workarounds (`installGpuLeakWorkarounds`, idempotent; opt out with `leakWorkarounds: false`).
+
+## World coupling: `WorldQuery`
+
+Render Lab's modules imported `heightAt`, `LAKE`, `WATER_Y`, `PLAZA_TOP`, `PLAZA_HALF`, `MUD` and the stream spline
+from its `world.ts`. In the engine every module that needs them takes a `WorldQuery` (first argument of the
+`build*` functions):
+
+```ts
+interface WorldQuery {
+  heightAt(x: number, z: number): number;          // ground height, m
+  waterY: number;                                  // lake level, m
+  lake:  { x: number; z: number; r: number };      // basin centre / radius (z squashed by 0.8)
+  plaza: { half: number; top: number };            // square plaza at the origin
+  mud:   { x: number; z: number; half: number; y: number };
+  stream: StreamSpline;                            // points, sample(t), infoAt(x, z)
+}
+
+const world = createWorldQuery({
+  heightAt: myTerrain.heightAt, waterY: -0.8,
+  lake: { x: 0, z: 78, r: 58 }, plaza: { half: 12, top: 0.25 },
+  mud: { x: -20, z: 2, half: 6, y: 0.08 },
+  stream: [[58, 7, 3.25, 1.05], /* [x, z, waterY, halfWidth] … */],
+});
+const water = buildCrestWater(world, scene, waterNormals, notInMirror, boat.wake);
+```
+
+Omitted fields default to a flat, empty world (no lake, plaza, mud or stream), so modules degrade to open terrain.
+Other scene couplings became options: `buildProbe({ scene, hide, hideWhileCapturing, showWhileCapturing, sky, home })`,
+`buildGiSystem(world, scene, sdf = createPlazaGlobalSdf(world))` (pluggable analytic Global SDF),
+`buildCharacterSystem(world, scene, { obstacles, patrol })`, `buildComputeGpu(renderer, scene, isWebGPU, world,
+{ bvh, spheres })` (generic `buildTriangleBvh` + `traceBvhCpu`). Render-layer conventions (`NO_DEPTH = 1`,
+`TRANSMISSIVE = 2`) and `holdShadows(scene)` live in `core/world.ts`.
+
+Still Render Lab-specific by design (they *are* the showcase exhibits, positioned relative to `world.plaza`):
+the plaza exhibits of `advancedMaterials`, `carShowcase`, `perfLab`, the pavilion (`PAVILION`), the campfire
+position (`CAMPFIRE_POS`, mutable) and the 1400 m terrain extent (`TERRAIN_SIZE`).
+
+## Quality tiers
+
+`core/features.ts` is the source of truth for the GPU pipeline's settings: `GROUPS` (every control with label,
+explanation, "seen in", cost and cost rationale), `DEFAULTS`, and `PRESETS` `Phone` / `Low` / `Medium` / `High` /
+`Ultra`. `buildPost(world, renderer, scene, camera, settings, …)` and the systems read the flat settings object,
+so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
+
+## Module map
+
+| Render Lab | Engine module | Main exports |
+| --- | --- | --- |
+| `main.ts` (renderer setup) | `core/renderer.ts` | `createGpuRenderer`, `negotiateGpuLimits`, `isWebGpuBackend`, `stageBindingLimitOf` |
+| `world.ts` (imports) | `core/world.ts` | `WorldQuery`, `createWorldQuery`, `createStreamSpline`, `holdShadows`, `NO_DEPTH`, `TRANSMISSIVE` |
+| `features.ts` | `core/features.ts` | `GROUPS`, `DEFAULTS`, `PRESETS`, `Settings` |
+| `shaderfx.ts` | `core/shaderfx.ts` | `fx`, `fxNoise`, `fxHash`, `registry` |
+| `gpu-leaks.ts` | `core/gpuLeaks.ts` | `installGpuLeakWorkarounds` |
+| `timing.ts` | `core/timing.ts` | `GpuTimer` |
+| `bluenoise.ts` | `core/bluenoise.ts` | `blueNoiseNode`, `advanceBlueNoise` |
+| `tex.ts` | `core/tex.ts` | `makeWaterNormals`, `makeDetail`, `makeGlow`, `makeRing`, `tileFbm`, `hash2` |
+| — | `core/assets.ts`, `core/appInfo.ts` | `setGpuAssetBase`, `gpuAssetUrl`, `setAppInfo` |
+| `post.ts` | `post/post.ts` | `buildPost`, `CHAIN_KEYS` |
+| `history.ts` | `post/history.ts` | `TemporalHistory`, `upsampleByDepth` |
+| `bloom.ts` | `post/bloom.ts` | `EnergyBloomNode` |
+| `hiz.ts` | `post/hiz.ts` | `HizPyramid` |
+| `ssr.ts` | `post/ssr.ts` | `RefinedSSRNode`, `dfgApprox` |
+| `camera-i.ts` | `post/cameraOptics.ts` | `CinematicDofNode`, `LocalTonemapNode`, `Fsr1Node`, `TaauNode` |
+| `volumetric.ts` | `post/volumetric.ts` | `VolShadow`, `VolumetricLightNode` |
+| `topdown.ts` | `post/topdown.ts` | `buildWorldOcclusion` |
+| `probe.ts` | `post/probe.ts` | `buildProbe` |
+| `atmosphere.ts` | `sky/atmosphere.ts` | `buildAtmosphere` |
+| `clouds.ts` | `sky/clouds.ts` | `buildCloudSystem`, `VolumetricCloudsNode`, `CLOUD_PRESETS` |
+| `froxels.ts` | `sky/froxels.ts` | `FroxelFogNode`, `buildCampfire`, `buildTerrainShadowMap` |
+| `skylight.ts` | `sky/skylight.ts` | `skyLit` |
+| `water.ts` | `water/water.ts` | `buildCrestWater`, `evalWaterHeight` |
+| `water-mesh.ts` | `water/waterMesh.ts` | `WaterMesh` |
+| `boat.ts` | `water/boat.ts` | `buildBoat` |
+| `stream.ts` | `water/stream.ts` | `buildStream` |
+| `ripples.ts` | `water/ripples.ts` | `rainRippleSlope` |
+| `mud.ts` | `water/mud.ts` | `buildMud` |
+| `fluid3d.ts` | `water/fluid3d.ts` | `buildFluid3D`, `sampleFluid3D` |
+| `terrain-lod.ts` | `terrain/terrainLod.ts` | `buildTerrainMaps`, `buildQuadtreeTerrain`, `evalTerrainBiome` |
+| `terrain-vt.ts` | `terrain/terrainVt.ts` | `buildTerrainVT` |
+| `surface.ts` | `terrain/surface.ts` | `attachTerrainSurface`, `attachPlazaDetails`, `attachRockSurface`, `applySpecularAa` |
+| `pbr-textures.ts` | `terrain/pbrTextures.ts` | `buildPbrLibraryAsync`, `buildPbrLibrary` |
+| `trees.ts` | `foliage/trees.ts` | `buildForest` |
+| `grass.ts` | `foliage/grass.ts` | `buildGrass` |
+| `impostor.ts` | `foliage/impostor.ts` | `buildOctImpostor`, `hemiOctEncode`, `hemiOctDecode` |
+| `wind.ts` | `foliage/wind.ts` | `buildWind` |
+| `clusters.ts` | `foliage/clusters.ts` | `buildHeroClusters` |
+| `gi.ts` | `lighting/gi.ts` | `buildGiSystem`, `createPlazaGlobalSdf`, `ScreenSpaceGiNode` |
+| `lights-e.ts` | `lighting/advancedLights.ts` | `buildExtraLights`, `RestirDiNode` |
+| `vsm-pages.ts` | `lighting/virtualShadowMaps.ts` | `buildVirtualShadowMap` |
+| `interior.ts` | `lighting/interior.ts` | `buildPavilionInterior`, `PAVILION` |
+| `materials-g.ts` | `materials/advancedMaterials.ts` | `buildBatchG` |
+| `car-showcase.ts` | `materials/carShowcase.ts` | `buildCarShowcase` |
+| `cloth.ts` | `materials/cloth.ts` | `buildClothSystem` |
+| `character-ik.ts` | `materials/characterIk.ts` | `buildCharacterSystem`, `plazaObstacles` |
+| `compute-gpu.ts` | `compute/computeGpu.ts` | `buildComputeGpu` |
+| `bvh-rt.ts` | `compute/bvhRt.ts` | `buildTriangleBvh`, `traceBvhCpu`, `buildPlazaTriangleBvh` |
+| `perf-h.ts` | `compute/perfLab.ts` | `buildBatchH`, `SoftwareVrsNode` |
+| `diagnostics.ts` | `tools/diagnostics.ts` | `Diagnostics` |
+| `benchmark.ts` | `tools/benchmark.ts` | `BenchmarkRunner`, `BENCH_TARGETS` |
+| `fxpanel.ts` | `tools/fxPanel.ts` | `buildFxPanel` |
+| `world.ts`, `world-polish.ts`, `ui.ts`, `tour.ts`, `touch-controls.ts`, `audio.ts`, rest of `main.ts` | `examples/render-lab/` | demo scene & app glue |
+
+Every system that owns GPU resources has an idempotent `dispose()`.
+
+## Demo and checks
+
+`examples/render-lab/index.html` (hub card "Render Lab (WebGPU-native)") supports `?backend=webgl`,
+`?preset=Phone|Low|Medium|High|Ultra`, `?diag`, `?bench`, `?reset=1`, and exposes
+`globalThis.__fresnel.stats()` → `{ backend, fps, draws, triangles, frames, preset }` for automation.
+Assets live in `examples/public/assets/render-lab/` (see its `CREDITS.md`: Lee Perry-Smith head scan by
+Infinite-Realities, CC BY 3.0, via three.js examples).
+
+Headless Chromium can run the WebGPU backend on SwiftShader, but the canvas swap chain only presents with ANGLE on
+Vulkan: launch with `--enable-unsafe-webgpu --use-angle=vulkan --use-vulkan=swiftshader --enable-unsafe-swiftshader
+--use-webgpu-adapter=swiftshader --enable-features=Vulkan --ignore-gpu-blocklist` (with `--use-angle=swiftshader`
+the device is destroyed after the first presented frame). Expect ~0.1 fps; give screenshots a long timeout.
+
+Further reading: Render Lab's knowledge base (`docs/kb/*.md` in the Render Lab repository) — WebGPU/TSL traps
+(sampler limits, WGSL `smoothstep`/`pow`, uniformity, nested passes on Safari, …) and per-domain playbooks.
