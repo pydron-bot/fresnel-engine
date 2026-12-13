@@ -257,6 +257,9 @@ export class GamePipeline {
   private time = 0;
   private dirty = true;
   private readonly dirtyReasons: string[] = [];
+  private resizeRebuildAt = 0;
+  private sizeW = 0;
+  private sizeH = 0;
   private readonly prewarmObjects = new Set<THREE.Object3D>();
   private disposed = false;
   /**
@@ -496,7 +499,13 @@ export class GamePipeline {
     this.markDirty(reason);
   }
 
-  /** Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). */
+  /**
+   * Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). A no-op when neither the size nor
+   * the device pixel ratio changed: iOS fires `window` and `visualViewport` resizes for one change and during toolbar
+   * animations. The post graph adapts to the drawing-buffer size by itself (every pass sizes its targets per frame),
+   * so a resize never rebuilds it — except for temporal chains (TAA / TAAU), whose history is rebuilt once the size
+   * has been stable for 250 ms (a rotation fires several resizes: one rebuild, not one per event).
+   */
   resize(w = typeof window !== 'undefined' ? window.innerWidth : this.renderer.domElement.width, h = typeof window !== 'undefined' ? window.innerHeight : this.renderer.domElement.height): void {
     if (this.disposed) return;
     const vw = Math.max(1, Math.round(w));
@@ -508,12 +517,15 @@ export class GamePipeline {
     const taau = s.upscaler === 'TAAU (temporal)' && s.aa !== 'MSAA 4×';
     const device = detectDevice();
     const pr = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, Number(s.renderScale ?? 1));
+    if (vw === this.sizeW && vh === this.sizeH && pr === this.renderer.getPixelRatio()) return;
+    this.sizeW = vw;
+    this.sizeH = vh;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(vw, vh, false);
     this.camera.aspect = vw / vh;
     this.camera.updateProjectionMatrix();
     this.perf.noteResize();
-    this.markDirty('resize');
+    if (this.post && (taau || s.aa === 'TAA')) this.resizeRebuildAt = performanceNow() + 250;
   }
 
   /**
@@ -639,6 +651,10 @@ export class GamePipeline {
   }
 
   private renderFrame(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+    if (this.resizeRebuildAt > 0 && performanceNow() >= this.resizeRebuildAt) {
+      this.resizeRebuildAt = 0;
+      this.markDirty('resize');
+    }
     if (this.dirty || !this.post) {
       const t0 = performanceNow();
       const reasons = this.post ? this.dirtyReasons.slice() : ['initial'];

@@ -294,10 +294,11 @@ export class GameSky implements PipelineSkySource {
     // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
     const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);
     (this.envGround.material as THREE.MeshBasicNodeMaterial).color.copy(this.envGroundColor).multiplyScalar(lit * (1 - this.night * 0.85));
-    const prev = this.envRT;
-    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
-    this.scene.environment = this.envRT.texture;
-    prev?.dispose();
+    // Re-bake into the same target: a new environment texture would give `scene.environment` a new texture node, and
+    // node materials key their build on it — every lit material in the scene would rebuild its node graph (a
+    // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`.
+    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, this.envRT ? { renderTarget: this.envRT } : {});
+    if (this.scene.environment !== this.envRT.texture) this.scene.environment = this.envRT.texture;
     this.envSunDir.copy(this.sunDir);
   }
 }
