@@ -1459,7 +1459,7 @@ export function buildPost(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, vol: volNode, volShadow, clouds: cloudsNode, froxel: froxelNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, froxel: froxelNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);

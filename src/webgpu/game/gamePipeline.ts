@@ -187,7 +187,7 @@ export interface GamePipelineOptions {
   settings?: Settings;
   /** Tone-mapping exposure (default 1). */
   exposure?: number;
-  /** Bloom intensity multiplier; 0 disables bloom (default 1). */
+  /** Bloom intensity (energy-conserving mix = 0.3 × this); 0 disables bloom (default 0.4). */
   bloomStrength?: number;
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
@@ -259,7 +259,7 @@ export class GamePipeline {
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this._tier = opts.tier ?? tierFromUrlOrDevice();
-    this.bloomStrength = opts.bloomStrength ?? 1;
+    this.bloomStrength = opts.bloomStrength ?? 0.4;
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...(opts.settings ?? {}) };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
@@ -316,6 +316,7 @@ export class GamePipeline {
   /** Bloom on/off by strength (energy-conserving bloom has no separate gain; 0 disables it). */
   setBloom(strength: number): void {
     this.bloomStrength = strength;
+    this.applyBloomStrength();
     this.set('bloom', strength > 0 ? 'energy-conserving' : 'off');
   }
 
@@ -489,7 +490,14 @@ export class GamePipeline {
     const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
     this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps);
     this.applyEffects(this.post);
+    this.applyBloomStrength();
     this.dirty = false;
+  }
+
+  /** Energy-conserving bloom mix = 0.3 × `bloomStrength` (0.4 → 0.12; Render Lab's own default is 0.06). */
+  private applyBloomStrength(): void {
+    const eb = (this.post?.nodes as { energyBloom?: { strength: { value: number } } | null } | undefined)?.energyBloom;
+    if (eb) eb.strength.value = 0.3 * Math.max(0, this.bloomStrength);
   }
 
   private applyEffects(post: Post): void {
