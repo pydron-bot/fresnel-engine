@@ -1,44 +1,74 @@
-# Fresnel Engine `v4.9.0` Architecture Overview
+# Fresnel Engine Architecture
 
-For the full hands-on programming guide, recipes, and API examples, see **[docs/GUIDE.md](./GUIDE.md)**. For 1:1 game porting standards, see **[docs/PORTING_1TO1_GUIDELINES.md](./PORTING_1TO1_GUIDELINES.md)**.
+Hands-on usage: [GUIDE.md](./GUIDE.md). The TSL rendering library module by module: [WEBGPU_MODULES.md](./WEBGPU_MODULES.md).
 
-## System Overview
+## Frame flow
 
 ```mermaid
 flowchart LR
-  Loop["EngineLoop (60 Hz fixed)"] --> World["GameWorld ECS / SceneManager"]
-  Input["InputManager + TouchControls"] --> World
-  World --> Physics["CollisionWorld · Vehicle · Boat · Character IK · Simulations · Combat"]
-  World --> AI["RoadGraph · 15/18-Archetype Traffic · Sidewalk/Crowd AI · Wildlife/Dogs · Autopilot"]
-  World --> Nature["Sky · Clouds · Terrain/Quadtree · Crest Water · Impostors · MapCityBuilder · PropInstancer"]
-  World --> VFX["ParticleSystem · Weather · ShieldDomes · PrintedConstruction · Decals"]
-  World <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
-  World <--> Bus["EventBus + SaveStore + AssetLibrary + CharacterBatch + VehicleGlbLibrary"]
-  Physics & AI & Nature & VFX --> Pipe["RenderPipeline (HDR · EnergyBloom · GTAO · SSR · AgX · FSR1 · TAA) / BroadcastPost"]
-  Physics & Nature --> Shaders["DynamicFlashLights · POM/ThinFilm/Burley · CSM/GI/Froxels · Stylized Shaders"]
-  AI --> UI["MinimapRadar · WorldMapOverlay · FirstPersonViewModelRig · DebugDiagnostics · BenchmarkRunner"]
+  Loop["EngineLoop<br/>fixed 60 Hz sim + interpolated render"] --> Sim["Simulation<br/>GameWorld / SceneManager"]
+  Input["InputManager · TouchControls"] --> Sim
+  Sim --> Physics["CollisionWorld · Vehicle · Boat · Character · Combat"]
+  Sim --> AI["RoadGraph · Traffic · SidewalkCrowdSim · Wildlife · Autopilot"]
+  Sim <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
+  Physics & AI --> Interp["actors.interpolate(alpha)"]
+  Interp --> Sky["GameSky.update<br/>atmosphere · sun/moon · IBL · clouds"]
+  Sky --> Pipe["GamePipeline.render<br/>WebGPURenderer (WebGL 2 fallback)"]
+  Pipe --> Post["buildPost chain<br/>pre-pass · AO/GI · SSR · fog/froxels · clouds · DoF · bloom · tonemap · AA · custom effects"]
 ```
 
-## Module Map (`src/`)
+`EngineLoop` advances the simulation in fixed steps and renders once per display frame with an interpolation factor
+`alpha`; actors keep previous and current poses and draw between them, so motion is smooth at any refresh rate.
 
-| Directory | Modules | Purpose |
-| --- | --- | --- |
-| `src/core/` | `loop`, `ecs`, `events`, `sceneManager`, `input`, `camera`, `audio`, `quality`, `storage` | Fixed-timestep runtime, ECS, pub/sub, unified input, camera rigs, quality profiles, persistence |
-| `src/audio/` | `notes`, `noise`, `drums`, `musicTypes`, `musicEngine`, `musicDirector`, `formantVoice`, `exoPresets` | Zero-asset Web Audio procedural music composer, 15 percussion synths, adaptive mood director, 3-formant vocal synth |
-| `src/render/` | `pipeline`, `webgl/{EnergyBloomPass,GtaoPass,SsrPass,CinematicPass,advancedMaterials,csm,froxelFog,gi,lightingAdvanced,postAdvanced,agxGlsl,surfaceGlsl,skyIbl,printShader,flashLights,stylizedShaders,broadcastPost}`, `webgpu/{bootstrap,webgpuPipeline,bvhRaytracer}` | HalfFloat HDR + GTAO + Contact Shadows + Wet SSR + DoF + Motion Blur + FSR 1 + TAA + Hi-Z + VRS + AgX, POM/Thin-Film/Charlie/Burley BRDFs, CSM/VSM, Froxel Fog, SH L2 Probes + SSGI, Clustered/Area Lights, 3D-print shader, dynamic flash lights, stylized cel/outlines/reflections, Broadcast VHS/CRT, adaptive WebGPU path, `ComputeSwarmField` & SAH BVH Path Tracer |
-| `src/world/` | `sky`, `volumetricClouds`, `terrain`, `terrainLod`, `impostor`, `water`, `advancedWater`, `wind`, `foliage`, `city`, `cityMap`, `propInstancer`, `urbanTextures`, `biomeTextures` | Raymarched 3D volumetric clouds + god rays + cloud shadows, Quadtree Terrain LOD + VT, Octahedral Impostors, 4-cascade Crest Water + Wake Sim + Underwater Snell's Window, procedural & 1:1 JSON cities, GPU-instanced props, procedural urban & industrial/alien PBR textures |
-| `src/physics/` | `collision`, `vehicle`, `boat`, `character`, `debris`, `simulations` | Spatial-hash wall-sliding & raycasts, vehicles, Gerstner boats, 2-bone IK + Verlet ragdoll, pooled 1-draw 3D rigid-body debris, Verlet Cloth, Fluid Smoke & Deformable Mud |
-| `src/animation/` | `stateMachine` | Skeletal `AnimationStateMachine` with smooth cross-fades, one-shot returns & normalized event callbacks |
-| `src/combat/` | `weapons` | 8-weapon data-driven FPS/arena ballistics, hitscan, splash projectiles & roles |
-| `src/ai/` | `roadGraph`, `steering`, `traffic`, `sidewalks`, `wildlifeAndDogs`, `autopilot`, `flowField` | A* road networks, profile-driven TrafficSystem (`TrafficProfile`: archetypes, mix, liveries, `DriverTrait` tunings; live parked cars, overtaking, siren yielding, road rage), `SidewalkNetwork` & `SidewalkCrowdSim` (crosswalks, `CityMood`, `CrowdProfile` densities & combat tempers), `DogPackSystem` / `SeagullFlockSystem` / `OffshorePredatorSystem` / `WildlifeHerdSystem` (data-driven `WildlifeSpeciesDef` herds), 11-ray autopilot & `FlowFieldGrid` |
-| `src/assets/` | `gltfLibrary`, `vehicleGlb`, `characterBatch` | Parallel GLB manifest loader, `SkeletonUtils` skinned cloner, multi-vehicle atlas slicing, and 1-draw-per-body GPU-skinned `CharacterBatch` (`ClipBank` 22 baked clips, hair/hat/bag/shades variants, 6 shirt patterns, `HeldWeapons` & `ContactShadows`) |
-| `src/vfx/` | `particles`, `weather`, `shieldDome`, `decals` | Pooled 2-draw GPU particles, toroidal rain/storm/snow, Fresnel energy shield domes, 1-draw instanced `DecalSystem` |
-| `src/ui/` | `touchControls`, `viewmodel`, `radar`, `worldMap`, `profiler`, `debugDiagnostics`, `benchmark` | Mobile virtual thumbstick/buttons, anti-clip FPS viewmodels, GPS radar, full interactive world map, universal `F3` `EngineProfiler` & Photo Mode, `DebugDiagnostics` copy-report overlay, and multi-tier `BenchmarkRunner` |
+## Rendering model
 
-## Performance Rules Built Into Fresnel Engine
-- **Batched Instancing Everywhere:** Foliage (3 draws), Traffic (3 draws), Crowd (2 draws), City Props (~10 draws for 7,000+ props), Particles (2 draws), Weather (1 draw).
-- **Zero-Recompile Dynamic Lighting:** `DynamicFlashLights` passes the brightest 4 transient flashes/emitters via shared view-space shader uniforms.
-- **Zero-RT Stylized Reflections:** `addPlanarReflection` mirrors skinned characters across floor/mirror planes in vertex shaders with accurate plane-ray depth projection.
-- **Accurate Full-Frame Telemetry:** `RenderPipeline` sets `renderer.info.autoReset = false` and calls `renderer.info.reset()` once per frame so multi-pass `EffectComposer` reports true scene draw & triangle counts.
-- **Zero Far-Plane Sky Clipping:** `SkyAtmosphere` clamps the sky dome to NDC depth `clipPos.w * 0.99999` with `THREE.LessEqualDepth`, working identically at any `camera.far`.
-- **Safe Mobile/iPad Scaling:** `computeSafePixelRatio` caps iPhone 3× displays at `1.85` and iPad at `1.5`, and `bindViewportResize` listens to `visualViewport` & `orientationchange`.
+- **One renderer, two backends.** `GamePipeline.create()` negotiates WebGPU limits (samplers, sampled textures) and
+  falls back to `WebGPURenderer`'s WebGL 2 backend when WebGPU is unavailable or fails to initialise. Node materials and
+  the TSL post chain compile to WGSL or GLSL from the same code.
+- **Materials are node materials.** Engine effects attach to materials as `shaderfx` features — reducers over material
+  slots (`position`, `color`, `normal`, `roughness`, `emissive`, `output` …) identified by id, rebuilt from the pristine
+  base nodes when a feature is added or removed, and carried over `Material.clone()`. Classic three materials still
+  render (three converts them) and can take an `emissiveNode`.
+- **Settings drive the post graph.** `src/webgpu/core/features.ts` defines every rendering setting with its options,
+  cost and per-preset values. Engine tiers map onto presets; `GamePipeline.set(key, value)` rebuilds the graph only for
+  keys in `CHAIN_KEYS`, other settings are uniforms.
+- **World coupling is explicit.** Effects that need to know about the world (froxel ground fog, water, GI SDF) read a
+  `WorldQuery` (`heightAt`, water level, lake, …) instead of importing a scene module.
+- **Hardware limits are designed in.** Max 16 samplers per stage (texture arrays, packed channels, screen-space
+  evaluation of exotic lights) and 8 vertex buffers per pipeline (packed per-vertex/per-instance attributes). Tests
+  compile the engine's node materials to WGSL and GLSL in Node and check both limits.
+
+## Module map (`src/`)
+
+| Directory | Responsibility |
+| --- | --- |
+| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras, persistence with migrations, quality tiers + `QualityManager`, `SeededRandom`, procedural SFX bus |
+| `webgpu/game/` | `GamePipeline` and `GameSky`: the game-facing renderer |
+| `webgpu/core/` | Renderer bootstrap, `shaderfx` feature layer, settings/presets schema, `WorldQuery`, GPU timing, leak workarounds, blue noise, procedural textures |
+| `webgpu/post/` | Post chain (`buildPost`), temporal history, energy-conserving bloom, Hi-Z, refined SSR, camera optics (bokeh DoF, local tonemap, FSR 1, TAA/TAAU), volumetric light, top-down occlusion, reflection probes |
+| `webgpu/sky/`, `water/`, `terrain/`, `foliage/`, `lighting/`, `materials/`, `compute/`, `stylized/`, `tools/` | The Render Lab technique library and the engine's own TSL effects (see WEBGPU_MODULES.md) |
+| `world/` | Terrain, foliage, Gerstner water (one wave table for CPU sampling and GPU displacement), wind, procedural and JSON-map cities, city shading features, prop instancing, procedural PBR textures |
+| `physics/` | 2.5D spatial-hash collision (circles, AABBs, OBBs, swept circles, 2D/3D raycasts with collider heights), vehicle, boat, IK + Verlet ragdoll character, debris, cloth/smoke/mud, interpolation helpers |
+| `ai/` | Road graph with A* (binary heap) and junction arbitration, traffic with driver profiles, sidewalk crowds with profiles and separation, steering, autopilot, flow fields, wildlife herds, spatial hash |
+| `assets/` | GLB library (clone-safe rims), GPU-skinned character batches (baked clips in a data texture, one draw per body type), GLB vehicles and car shading |
+| `audio/` | Procedural music engine (audio-clock lookahead scheduler), mood director, drums, formant voice |
+| `vfx/`, `combat/`, `animation/`, `ui/` | Particles and point sprites, decals, weather, shield domes, compute swarm; weapons and swept projectiles; animation state machine; HUD widgets, profiler, diagnostics, benchmark |
+
+## Engine vs. game
+
+`src/` holds mechanisms with neutral defaults. Game content — crowd and traffic profiles, wildlife species, map
+styles, music presets, voices, arsenals — lives in `examples/<game>/` and is passed in through options. No engine
+module imports from `examples/`. Seeded golden-snapshot tests (`tests/examples/`) pin the Curbside simulation so
+refactors can't change behaviour silently.
+
+## Lifecycle
+
+Every class that owns GPU, audio or DOM resources has an idempotent `dispose()`; async loads check a disposed flag
+before touching the scene. `GamePipeline.dispose()` releases the post graph, listeners and renderer;
+`SceneManager.dispose()` exits the active scene and disposes every registered scene.
+
+## Verification
+
+`npm run typecheck` (engine + demos + tests), `npm test`, `npm run build`, `npm run build:demo`, and
+`npm run test:smoke` (every demo driven with scripted input in headless Chromium, on WebGPU and on WebGL 2, failing
+on console errors, WebGPU validation errors and failed requests). CI runs all of them on pushes and pull requests.

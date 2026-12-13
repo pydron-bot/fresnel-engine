@@ -392,4 +392,18 @@ export {
 
 // WebGPU / TSL pipeline (Render Lab port). Namespaced to avoid clashing with the legacy WebGL exports above
 // (WindField, QuadtreeTerrain, holdShadows, …); also published as the `fresnel-engine/webgpu` subpath.
+// WebGPU-native game renderer (also available as `gpu.*` and from `fresnel-engine/webgpu`).
+export {
+  GamePipeline,
+  GameSky,
+  GAME_SETTING_OVERRIDES,
+  TIER_PRESET,
+  backendFromUrl,
+  tierFromUrlOrDevice,
+  type GamePipelineOptions,
+  type GameSkyOptions,
+  type PipelineSkySource,
+  type PostEffect,
+  type PostEffectContext,
+} from './webgpu/game';
 export * as gpu from './webgpu';

@@ -1,5 +1,9 @@
 # Fresnel Engine — Full Performance Improvement Analysis (`v3.7.0` Audit → `v3.8.0` Overhaul)
 
+> **Historical document.** This audit describes the 3.x WebGL pipeline (`RenderPipeline`, GLSL passes), which was
+> removed in 5.0.0. The general findings (instancing, zero-GC hot paths, bundle splitting) still apply; the renderer
+> specifics do not. Current budgets and verification: README → *Quality and backends*, `npm run test:smoke`.
+
 This audit examines CPU, GPU, memory/VRAM, draw calls, shader efficiency, and bundle size across `src/` and `examples/` (with `curbside-city` as the heaviest 1024 m urban stress scene).
 
 ---

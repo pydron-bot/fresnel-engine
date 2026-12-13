@@ -34,15 +34,17 @@ Whenever starting a new 1:1 porting domain (police, NPCs, vehicle physics, envir
 ## 4. Mandatory Verification & Release Gate (Every Phase / Version)
 Every completed phase gets its own version bump (`vX.Y.Z`) and must pass **all** checks before tagging and pushing:
 
-1. **Version Sync:** Update version strings in `package.json`, `examples/index.html`, `examples/<game>/index.html`, and the demo's `DebugDiagnostics` / asset cache-bust config.
-2. **Unit Tests & Production Build:**
-   - Write targeted unit tests in `tests/` covering the new formulas, state transitions, and regressions.
-   - Run `npm run typecheck && npm run build:demo && npm test` with 100% passing.
-3. **Real GPU Verification & Visual Inspection (Quadro P1000):**
-   - Because `tsc --noEmit` only checks `src/` while Vite bundles `examples/`, always run a headless Chrome CDP verification pass against `vite preview` with Vulkan/NVIDIA GPU enabled (`VK_DRIVER_FILES=/usr/share/vulkan/icd.d/nvidia_icd.json`, `node --experimental-websocket`).
-   - Verify **`0` console/runtime/WebGL errors** (catches TDZ errors, missing bindings, and shader compile issues).
-   - **Mobile (`?tier=phone`) 60 fps Budget Gate:** Keep Curbside `phone` tier under **`< 165 draws`** and **`< 310k tris`**.
-   - **Visual inspection:** Capture and inspect screenshots of the new features in action before shipping.
-4. **Git Release:**
-   - `git add -A && git commit -m "vX.Y.Z: ..."`
-   - `git tag vX.Y.Z && git push origin main --tags`
+1. **Version Sync:** Bump `package.json`, then `npm run version:sync` (writes `src/version.ts`; HTML badges use
+   `%VITE_APP_VERSION%` and asset cache-busting uses `ENGINE_VERSION`, so nothing else needs editing — a unit test
+   fails if they drift).
+2. **Tests & builds:** Write targeted unit tests in `tests/` for new formulas, state transitions and regressions
+   (simulation changes: extend the seeded golden-snapshot tests). Then `npm run verify` (typecheck of engine, demos
+   and tests; unit tests; library build; demo build) must pass with zero errors.
+3. **Headless GPU verification & visual inspection:**
+   - `npm run test:smoke` drives every demo with scripted input in headless Chromium on WebGPU (SwiftShader, via
+     ANGLE-on-Vulkan) and on the WebGL 2 backend; it must report `all pages clean` (0 console/runtime errors, 0 WebGPU
+     validation errors, 0 failed requests). Add `--shots=<dir>` to capture screenshots and look at them.
+   - On a real GPU (e.g. Quadro P1000), additionally check frame time on the `phone` tier.
+   - **Mobile (`?tier=phone`) budget gate:** keep Curbside `phone` tier under **`< 165 draws`** and **`< 310k tris`**.
+4. **Git Release:** commit, tag `vX.Y.Z`, push the branch and the tag; merge to `main` through a pull request (CI runs
+   the full verification on it).

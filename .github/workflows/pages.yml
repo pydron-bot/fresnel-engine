@@ -22,6 +22,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    # The smoke test renders every demo on WebGPU and WebGL 2 under SwiftShader (CPU): allow for it, but never hang.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
