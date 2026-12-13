@@ -189,7 +189,7 @@ export class VehicleActor {
     fx(retroMat).add({
       id: 'retroreflect',
       slots: {
-        emissive: (prev) => prev.add(retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: materialColor.rgb.mul(0.85), prismScale: 42 })),
+        emissive: (prev) => prev.add(retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: materialColor.rgb.mul(0.42), prismScale: 42 })),
       },
     });
     this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(rParts)!, retroMat));
@@ -204,7 +204,7 @@ export class VehicleActor {
     this.proceduralRoot.add(new THREE.Mesh(mergeGeometries(hParts)!, this.headMat));
     for (const g of hParts) g.dispose();
 
-    this.tailMat = new THREE.MeshStandardNodeMaterial({ color: 0xff1c16, emissive: 0xff1612, emissiveIntensity: 2.2 });
+    this.tailMat = new THREE.MeshStandardNodeMaterial({ color: 0xff1c16, emissive: 0xff0804, emissiveIntensity: 1.0 });
     const tail = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.095, 0.065), this.tailMat);
     tail.position.set(0, 0.72, -2.31);
     this.proceduralRoot.add(tail);
@@ -373,8 +373,10 @@ export class VehicleActor {
 
     const headIntensity = THREE.MathUtils.lerp(2.4, 7.2, night);
     const tailIntensity = (brake ? 6.5 : 2.0) + night * 2.5;
-    this.headMat.emissiveIntensity = headIntensity;
-    this.tailMat.emissiveIntensity = tailIntensity;
+    // The procedural lamps sit in a physically exposed (auto-EV) frame: scaled so the ruby lightbar stays red instead
+    // of burning through to orange/white at night (custom GLB lamps keep the shared 0.85 factor).
+    this.headMat.emissiveIntensity = headIntensity * 0.6;
+    this.tailMat.emissiveIntensity = tailIntensity * 0.4;
     for (const hm of this.customHeadMats) hm.emissiveIntensity = headIntensity * 0.85;
     for (const tm of this.customTailMats) tm.emissiveIntensity = tailIntensity * 0.85;
 

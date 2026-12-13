@@ -79,7 +79,7 @@ function surfaceHeight(x: number, z: number): number {
 }
 
 /** Demo look kept across quality-tier switches. */
-const DEMO_LOOK = { grade: 'cinematic' };
+const DEMO_LOOK: Record<string, string | boolean> = { grade: 'cinematic' };
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 900);
 const pipeline = await GamePipeline.create(scene, camera, {
@@ -93,6 +93,11 @@ const pipeline = await GamePipeline.create(scene, camera, {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
   },
 });
+// Screen-space contact shadows band sloped surfaces on three's WebGL 2 backend: keep them to WebGPU.
+if (!pipeline.isWebGPU) {
+  DEMO_LOOK.contactShadows = false;
+  pipeline.set('contactShadows', false);
+}
 const world = new GameWorld();
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
@@ -543,7 +548,7 @@ world.addSystem({
     pipeline.setSsr(ssrOn ? 1 : 0);
     // Exposure: physical EV from the sky × demo bias, lifted at golden hour (backlit valley) and lowered under rain.
     const golden = (1 - THREE.MathUtils.smoothstep(sky.sunDir.y, 0.05, 0.35)) * (1 - sky.night);
-    const bias = EXPOSURE_BIAS * (1 + 0.3 * golden) * (1 - 0.3 * weather.rainIntensity);
+    const bias = EXPOSURE_BIAS * (1 + 0.3 * golden + 0.25 * sky.night) * (1 - 0.3 * weather.rainIntensity);
     pipeline.renderer.toneMappingExposure = (sky.autoExposure ? sky.atmosphere.autoExposure : Number(pipeline.settings.exposure)) * bias;
     // Lighter valley haze than the facade default (it is tuned for Render Lab's 1.4 km vista), esp. in rain.
     const fogMul = (sky.fogMul * 0.6) / (1 + 1.6 * weather.rainIntensity);

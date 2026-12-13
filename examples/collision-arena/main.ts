@@ -32,6 +32,8 @@ const pipeline = await GamePipeline.create(scene, camera, {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
   },
 });
+// Screen-space contact shadows band sloped surfaces on three's WebGL 2 backend: keep them to WebGPU.
+if (!pipeline.isWebGPU) pipeline.set('contactShadows', false);
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 
