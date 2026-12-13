@@ -3,14 +3,21 @@
  *  - `AreaMap`: exact point-in-polygon + baked 8 m grid lookup for named urban districts
  *  - `MapCityBuilder`: ingests a full 1024m+ city JSON (290 road nodes, 545 roads, 42 parks/plazas,
  *    1,405 buildings + rooftop housings) and renders it in ~11 merged/instanced draw calls at 60 fps!
+ *
+ * WebGPU-native: node materials only (three `WebGPURenderer`, WebGL 2 backend as fallback). The wet-asphalt roads,
+ * facade ground occlusion and instance-tinted neon are `shaderfx` features (`./cityShading`); fountain spray and
+ * steam are instanced point sprites.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoadGraph, type NetworkEdgeInput, type NetworkNodeInput } from '../ai/roadGraph';
 import type { CollisionWorld } from '../physics/collision';
-import { WET_PUDDLE_GLSL } from '../render/webgl/surfaceGlsl';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
+import {
+  addColourTintedEmissive, addGroundAo, addWetAsphalt, createCityShadingUniforms, createPointSprites,
+  markPointSpritesDirty, MAP_ROAD_WET,
+} from './cityShading';
 import { getSoftGlowTexture, getSoftSmokeTexture } from '../vfx/particles';
 import {
   createAsphaltPbrMaps,
@@ -307,12 +314,10 @@ export class MapCityBuilder {
   readonly steamVentCount: number;
   readonly props: PropInstancer | null = null;
 
-  private readonly uTime = { value: 0 };
-  private readonly uWetness = { value: 0.35 };
-  private readonly uNight = { value: 0.6 };
-  private readonly bldgMat: THREE.MeshStandardMaterial;
-  private readonly bldgMats: THREE.MeshStandardMaterial[] = [];
-  private readonly neonMat: THREE.MeshStandardMaterial;
+  private readonly shading = createCityShadingUniforms(0.35, 0.6);
+  private readonly bldgMat: THREE.MeshStandardNodeMaterial;
+  private readonly bldgMats: THREE.MeshStandardNodeMaterial[] = [];
+  private readonly neonMat: THREE.MeshStandardNodeMaterial;
   private readonly windowTex: THREE.DataTexture;
   private readonly windowEmiTex: THREE.DataTexture;
   private readonly extraTextures: THREE.DataTexture[] = [];
@@ -320,15 +325,15 @@ export class MapCityBuilder {
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
   private readonly searchlights: THREE.Mesh[] = [];
-  private readonly searchMat: THREE.MeshBasicMaterial;
-  private readonly sprayGeo: THREE.BufferGeometry | null = null;
+  private readonly searchMat: THREE.MeshBasicNodeMaterial;
+  private readonly spraySprites: THREE.Sprite | null = null;
   private readonly sprayPos: Float32Array | null = null;
   private readonly fountains: readonly { x: number; z: number }[];
   private readonly sprinklers: readonly { x: number; z: number; heading: number; phase: number }[];
   private readonly steamVents: { x: number; z: number }[] = [];
-  private readonly steamGeo: THREE.BufferGeometry | null = null;
+  private readonly steamSprites: THREE.Sprite | null = null;
   private readonly steamPos: Float32Array | null = null;
-  private readonly steamMat: THREE.PointsMaterial;
+  private readonly steamMat: THREE.PointsNodeMaterial | null = null;
   private lastSignalBucket = -1;
 
   constructor(scene: THREE.Scene, readonly map: CityMapFile, collisionWorld?: CollisionWorld, opts: MapCityBuilderOptions = {}) {
@@ -401,7 +406,7 @@ export class MapCityBuilder {
 
       const sidewalkBase = new THREE.Mesh(
         swGeo,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xd6dce4,
           map: sidewalkMaps.map,
           roughnessMap: sidewalkMaps.roughnessMap,
@@ -420,7 +425,7 @@ export class MapCityBuilder {
       bayGeo.rotateX(-Math.PI * 0.5);
       const bayMesh = new THREE.Mesh(
         bayGeo,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xffffff,
           map: oceanMaps.map,
           roughnessMap: oceanMaps.roughnessMap,
@@ -435,7 +440,7 @@ export class MapCityBuilder {
       this.group.add(bayMesh);
 
       const skylineCount = 96;
-      const skylineMat = new THREE.MeshStandardMaterial({
+      const skylineMat = new THREE.MeshStandardNodeMaterial({
         color: 0xffffff,
         map: glassFacadeMaps.map,
         roughnessMap: glassFacadeMaps.roughnessMap,
@@ -480,7 +485,7 @@ export class MapCityBuilder {
       seaGeo.rotateX(-Math.PI * 0.5);
       const seaMesh = new THREE.Mesh(
         seaGeo,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0x32b8c6,
           map: oceanMaps.map,
           roughnessMap: oceanMaps.roughnessMap,
@@ -533,7 +538,7 @@ export class MapCityBuilder {
       if (geos.length === 0) return;
       const m = new THREE.Mesh(
         mergeGeometries(geos, false)!,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xffffff,
           vertexColors: true,
           map: maps.map,
@@ -583,7 +588,7 @@ export class MapCityBuilder {
       if (bayLineGeos.length > 0) {
         const bm = new THREE.Mesh(
           mergeGeometries(bayLineGeos, false)!,
-          new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72 }),
+          new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72 }),
         );
         bm.receiveShadow = true;
         this.group.add(bm);
@@ -627,7 +632,7 @@ export class MapCityBuilder {
       if (woodGeos.length > 0) {
         const pm = new THREE.Mesh(
           mergeGeometries(woodGeos, false)!,
-          new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86 }),
+          new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86 }),
         );
         pm.castShadow = true;
         pm.receiveShadow = true;
@@ -637,7 +642,7 @@ export class MapCityBuilder {
       if (lampGeos.length > 0) {
         const lm = new THREE.Mesh(
           mergeGeometries(lampGeos, false)!,
-          new THREE.MeshBasicMaterial({ color: 0x5eead4 }),
+          new THREE.MeshBasicNodeMaterial({ color: 0x5eead4 }),
         );
         this.group.add(lm);
         lampGeos.forEach((g) => g.dispose());
@@ -663,7 +668,7 @@ export class MapCityBuilder {
       }
       const bm = new THREE.Mesh(
         mergeGeometries(boatGeos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.38, metalness: 0.15 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.38, metalness: 0.15 }),
       );
       bm.castShadow = true;
       bm.receiveShadow = true;
@@ -719,7 +724,7 @@ export class MapCityBuilder {
       }
     }
 
-    const roadMat = new THREE.MeshStandardMaterial({
+    const roadMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       map: asphaltMaps.map,
       roughnessMap: asphaltMaps.roughnessMap,
@@ -728,40 +733,14 @@ export class MapCityBuilder {
       roughness: 1.0,
       metalness: 0.08,
     });
-    roadMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.uTime;
-      shader.uniforms.uWetness = this.uWetness;
-      shader.uniforms.uNight = this.uNight;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRoadW;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uTime, uWetness, uNight;\nvarying vec3 vRoadW;\n${WET_PUDDLE_GLSL}`)
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-          float pNoise = sin(vRoadW.x * 0.14) * cos(vRoadW.z * 0.16) + 0.45 * sin(vRoadW.x * 0.31 + vRoadW.z * 0.25);
-          float puddle = smoothstep(0.42, 0.80, pNoise * 0.5 + 0.5) * uWetness;
-          roughnessFactor = mix(roughnessFactor, 0.055, puddle);
-          diffuseColor.rgb *= mix(1.0, 0.56, uWetness * 0.45 + puddle * 0.55);`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          float pN2 = smoothstep(0.44, 0.82, pNoise * 0.5 + 0.5) * uWetness;
-          vec3 vDirR = normalize(cameraPosition - vRoadW);
-          float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.4);
-          vec3 neonReflect = mix(vec3(0.08, 0.28, 0.45), vec3(0.38, 0.10, 0.36), 0.5 + 0.5 * sin(vRoadW.x * 0.07 + vRoadW.z * 0.06));
-          totalEmissiveRadiance += neonReflect * pN2 * (0.04 + 0.40 * fresR) * (0.18 + 0.95 * uNight);`,
-        );
-    };
+    addWetAsphalt(roadMat, this.shading, MAP_ROAD_WET);
     if (roadGeos.length > 0) {
       const rm = new THREE.Mesh(mergeGeometries(roadGeos, false)!, roadMat);
       rm.receiveShadow = true;
       this.group.add(rm);
       roadGeos.forEach((g) => g.dispose());
     }
-    const paintMat = new THREE.MeshStandardMaterial({
+    const paintMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: roadPaintMaps.map,
@@ -932,7 +911,7 @@ export class MapCityBuilder {
     this.windowTex = facadeMaps.map;
     this.windowEmiTex = facadeMaps.emissiveMap!;
     const makeFacadeMat = (maps: PbrTextureSet, bumpScale: number, metalness: number, cacheKey: string) => {
-      const m = new THREE.MeshStandardMaterial({
+      const m = new THREE.MeshStandardNodeMaterial({
         color: 0xffffff,
         vertexColors: true,
         map: maps.map,
@@ -945,20 +924,8 @@ export class MapCityBuilder {
         roughness: 1.0,
         metalness,
       });
-      m.onBeforeCompile = (sh) => {
-        sh.vertexShader = sh.vertexShader
-          .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBldgH = (modelMatrix * vec4(transformed, 1.0)).y;');
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nvarying float vBldgH;')
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-          float groundAo = mix(0.68, 1.0, smoothstep(0.0, 5.2, vBldgH));
-          diffuseColor.rgb *= groundAo;`,
-          );
-      };
-      m.customProgramCacheKey = () => cacheKey;
+      m.name = cacheKey;
+      addGroundAo(m);
       this.bldgMats.push(m);
       return m;
     };
@@ -967,7 +934,7 @@ export class MapCityBuilder {
     const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.10, 0.48, 'fe-city-glass-pbr-ao');
     const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.18, 0.10, 'fe-city-brick-pbr-ao');
 
-    const mountBuildings = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardMaterial) => {
+    const mountBuildings = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardNodeMaterial) => {
       if (geos.length === 0) return;
       const bm = new THREE.Mesh(mergeGeometries(geos, false)!, mat);
       bm.castShadow = true;
@@ -1012,7 +979,7 @@ export class MapCityBuilder {
       cottageTex.needsUpdate = true;
       this.extraTextures.push(cottageTex);
 
-      const cottageMat = new THREE.MeshStandardMaterial({
+      const cottageMat = new THREE.MeshStandardNodeMaterial({
         color: 0xffffff,
         vertexColors: true,
         map: cottageTex,
@@ -1025,7 +992,7 @@ export class MapCityBuilder {
     if (roofGeos.length > 0) {
       const rfm = new THREE.Mesh(
         mergeGeometries(roofGeos, false)!,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xffffff,
           vertexColors: true,
           map: roofMaps.map,
@@ -1043,15 +1010,9 @@ export class MapCityBuilder {
     }
 
     // Multiply emissive by per-instance color (`diffuseColor.rgb`) so neon signs glow in TRUE saturated pink/cyan/gold, never blinding white!
-    this.neonMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.25 });
-    this.neonMat.onBeforeCompile = (sh) => {
-      sh.fragmentShader = sh.fragmentShader.replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-        totalEmissiveRadiance *= diffuseColor.rgb;`,
-      );
-    };
-    this.neonMat.customProgramCacheKey = () => 'fe-neon-instance-colored';
+    this.neonMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 1.35, roughness: 0.25 });
+    this.neonMat.name = 'fe-neon-instance-colored';
+    addColourTintedEmissive(this.neonMat);
     if (neonItems.length > 0) {
       const nm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.neonMat, neonItems.length);
       const col = new THREE.Color();
@@ -1069,7 +1030,7 @@ export class MapCityBuilder {
     if (awningItems.length > 0) {
       const awMesh = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xffffff,
           map: awningMaps.map,
           roughnessMap: awningMaps.roughnessMap,
@@ -1123,7 +1084,7 @@ export class MapCityBuilder {
     if (civicVehGeos.length > 0) {
       const vm = new THREE.Mesh(
         mergeGeometries(civicVehGeos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, metalness: 0.45 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.32, metalness: 0.45 }),
       );
       vm.castShadow = true;
       vm.receiveShadow = true;
@@ -1136,17 +1097,17 @@ export class MapCityBuilder {
 
     // Glowing Civic Rooftop Beacons (Police Blue, Fire Red, Hospital Cross!)
     if (map.places.police) {
-      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
+      const pb = new THREE.Mesh(new THREE.BoxGeometry(8, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0x3b82f6, emissive: 0x3b82f6, emissiveIntensity: 5.0 }));
       pb.position.set(map.places.police.x, 12.5, map.places.police.z);
       this.group.add(pb);
     }
     if (map.places.fire) {
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
+      const fb = new THREE.Mesh(new THREE.BoxGeometry(9, 1.4, 0.6), new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xef4444, emissiveIntensity: 5.0 }));
       fb.position.set(map.places.fire.x, 11.0, map.places.fire.z);
       this.group.add(fb);
     }
     if (map.places.hospital) {
-      const hMat = new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
+      const hMat = new THREE.MeshStandardNodeMaterial({ color: 0xef4444, emissive: 0xff3b4e, emissiveIntensity: 5.2 });
       const hc1 = new THREE.Mesh(new THREE.BoxGeometry(5.2, 1.5, 0.6), hMat);
       const hc2 = new THREE.Mesh(new THREE.BoxGeometry(1.5, 5.2, 0.6), hMat);
       hc1.position.set(map.places.hospital.x, 14.5, map.places.hospital.z);
@@ -1167,7 +1128,7 @@ export class MapCityBuilder {
     if (sigPos.length > 0) {
       const sm = new THREE.InstancedMesh(
         new THREE.SphereGeometry(0.40, 8, 6),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.8 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.8 }),
         sigPos.length,
       );
       sigPos.forEach((p, i) => {
@@ -1213,7 +1174,7 @@ export class MapCityBuilder {
       });
       const fm = new THREE.Mesh(
         mergeGeometries(fGeos, false)!,
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshStandardNodeMaterial({
           color: 0xffffff,
           vertexColors: true,
           map: sidewalkMaps.map,
@@ -1225,7 +1186,7 @@ export class MapCityBuilder {
       );
       fm.castShadow = true;
       fm.receiveShadow = true;
-      const wm = new THREE.Mesh(mergeGeometries(wGeos, false)!, new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.2, emissive: 0x0ea5e9, emissiveIntensity: 0.45 }));
+      const wm = new THREE.Mesh(mergeGeometries(wGeos, false)!, new THREE.MeshStandardNodeMaterial({ color: 0x38bdf8, roughness: 0.12, metalness: 0.2, emissive: 0x0ea5e9, emissiveIntensity: 0.45 }));
       this.group.add(fm, wm);
       fGeos.forEach((g) => g.dispose());
       wGeos.forEach((g) => g.dispose());
@@ -1234,21 +1195,16 @@ export class MapCityBuilder {
     const totalSprayPts = this.fountains.length * 16 + this.sprinklers.length * 12;
     if (totalSprayPts > 0) {
       this.sprayPos = new Float32Array(totalSprayPts * 3);
-      this.sprayGeo = new THREE.BufferGeometry();
-      this.sprayGeo.setAttribute('position', new THREE.BufferAttribute(this.sprayPos, 3));
-      const sprayPts = new THREE.Points(
-        this.sprayGeo,
-        new THREE.PointsMaterial({
-          color: 0xdff6ff,
-          map: getSoftGlowTexture(),
-          size: 0.34,
-          transparent: true,
-          opacity: 0.78,
-          depthWrite: false,
-        }),
-      );
-      sprayPts.frustumCulled = false;
-      this.group.add(sprayPts);
+      this.spraySprites = createPointSprites(this.sprayPos, {
+        color: 0xdff6ff,
+        map: getSoftGlowTexture(),
+        size: 0.34,
+        transparent: true,
+        opacity: 0.78,
+        depthWrite: false,
+      });
+      this.spraySprites.name = 'city-fountain-spray';
+      this.group.add(this.spraySprites);
     }
 
     // 8. Night Road Steam Vents (soft feathered cloud puffs rising from street vents — zero hard squares!)
@@ -1260,26 +1216,24 @@ export class MapCityBuilder {
       this.steamVents.push({ x: (a.x + b.x) * 0.5 + 3.2, z: (a.z + b.z) * 0.5 - 3.2 });
     }
     this.steamVentCount = this.steamVents.length;
-    this.steamMat = new THREE.PointsMaterial({
-      color: 0xcbe4ff,
-      map: getSoftSmokeTexture(),
-      size: 2.35,
-      transparent: true,
-      opacity: 0.22,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
     if (this.steamVents.length > 0) {
       this.steamPos = new Float32Array(this.steamVents.length * 6 * 3);
-      this.steamGeo = new THREE.BufferGeometry();
-      this.steamGeo.setAttribute('position', new THREE.BufferAttribute(this.steamPos, 3));
-      const sp = new THREE.Points(this.steamGeo, this.steamMat);
-      sp.frustumCulled = false;
-      this.group.add(sp);
+      this.steamSprites = createPointSprites(this.steamPos, {
+        color: 0xcbe4ff,
+        map: getSoftSmokeTexture(),
+        size: 2.35,
+        transparent: true,
+        opacity: 0.22,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      this.steamSprites.name = 'city-steam-vents';
+      this.steamMat = this.steamSprites.material as THREE.PointsNodeMaterial;
+      this.group.add(this.steamSprites);
     }
 
     // 9. 4 Sweeping Downtown Tower Searchlight Beams!
-    this.searchMat = new THREE.MeshBasicMaterial({
+    this.searchMat = new THREE.MeshBasicNodeMaterial({
       color: 0x7fd8ff,
       transparent: true,
       opacity: 0.13,
@@ -1318,16 +1272,16 @@ export class MapCityBuilder {
   }
 
   update(simTime: number, wetness: number, night: number): void {
-    this.uTime.value = simTime;
-    this.uWetness.value = wetness;
-    this.uNight.value = night;
+    this.shading.time.value = simTime;
+    this.shading.wetness.value = wetness;
+    this.shading.night.value = night;
     const bldgGlow = 0.12 + night * 0.95;
     for (const m of this.bldgMats) m.emissiveIntensity = bldgGlow;
     this.neonMat.emissiveIntensity = 0.72 + night * 1.65;
     this.props?.update(night);
 
     // Animate 11 Fountains & 13 Cycling Lawn Sprinklers
-    if (this.sprayPos && this.sprayGeo) {
+    if (this.sprayPos && this.spraySprites) {
       let ptr = 0;
       for (let i = 0; i < this.fountains.length; i++) {
         const f = this.fountains[i];
@@ -1358,12 +1312,12 @@ export class MapCityBuilder {
           }
         }
       }
-      (this.sprayGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      markPointSpritesDirty(this.spraySprites);
     }
 
     // Animate Night Road Steam Vents (skip CPU loop + VBO upload in bright daylight!)
-    this.steamMat.opacity = 0.04 + night * 0.24;
-    if (this.steamPos && this.steamGeo && night > 0.08) {
+    if (this.steamMat) this.steamMat.opacity = 0.04 + night * 0.24;
+    if (this.steamPos && this.steamSprites && night > 0.08) {
       let ptr = 0;
       for (let i = 0; i < this.steamVents.length; i++) {
         const v = this.steamVents[i];
@@ -1374,7 +1328,7 @@ export class MapCityBuilder {
           this.steamPos[ptr++] = v.z + Math.cos(simTime * 0.8 + k) * 0.55 * p;
         }
       }
-      (this.steamGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      markPointSpritesDirty(this.steamSprites);
     }
 
     // Animate 4 Downtown Tower Searchlights
@@ -1406,7 +1360,9 @@ export class MapCityBuilder {
     this.props?.dispose();
     for (const t of this.extraTextures) t.dispose();
     this.group.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
+      if ((o as THREE.Sprite).isSprite) {
+        ((o as THREE.Sprite).material as THREE.Material).dispose();
+      } else if ((o as THREE.Mesh).isMesh) {
         (o as THREE.Mesh).geometry.dispose();
         const m = (o as THREE.Mesh).material;
         if (Array.isArray(m)) m.forEach((x) => x.dispose());

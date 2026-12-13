@@ -359,7 +359,9 @@ export {
   VehicleGlbLoadError,
   CAR_PART_KIND,
   classifyCarMaterial,
+  buildTaggedArchetypeGeometry,
   type VehicleInstanceHandle,
+  type VehicleMaterial,
 } from './assets/vehicleGlb';
 export {
   UPPER_BONES,

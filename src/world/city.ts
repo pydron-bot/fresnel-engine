@@ -7,11 +7,11 @@
  *    * Instanced street lamps & live Red/Yellow/Green intersection traffic signal orbs
  *  - Automatically populates `CollisionWorld` with exact AABB colliders for every building
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { RoadGraph } from '../ai/roadGraph';
 import type { CollisionWorld } from '../physics/collision';
-import { WET_PUDDLE_GLSL } from '../render/webgl/surfaceGlsl';
+import { addWetAsphalt, createCityShadingUniforms, GRID_ROAD_WET } from './cityShading';
 
 export interface CityBuilderOptions {
   cols: number;
@@ -141,12 +141,10 @@ export class CityBuilder {
   readonly buildings: CityBlockInfo[] = [];
   readonly spawnPoints: THREE.Vector3[] = [];
 
-  private readonly uTime = { value: 0 };
-  private readonly uWetness = { value: 0.35 };
-  private readonly uNight = { value: 0.5 };
-  private readonly lampBulbMat: THREE.MeshStandardMaterial;
-  private readonly neonMat: THREE.MeshStandardMaterial;
-  private readonly bldgMat: THREE.MeshStandardMaterial;
+  private readonly shading = createCityShadingUniforms(0.35, 0.5);
+  private readonly lampBulbMat: THREE.MeshStandardNodeMaterial;
+  private readonly neonMat: THREE.MeshStandardNodeMaterial;
+  private readonly bldgMat: THREE.MeshStandardNodeMaterial;
   private readonly windowTex: THREE.DataTexture;
   private readonly windowEmissiveTex: THREE.DataTexture;
 
@@ -154,7 +152,7 @@ export class CityBuilder {
   private readonly signalMesh: THREE.InstancedMesh | null = null;
   private readonly sigCol = new THREE.Color();
   private readonly searchlights: THREE.Mesh[] = [];
-  private readonly searchMat: THREE.MeshBasicMaterial;
+  private readonly searchMat: THREE.MeshBasicNodeMaterial;
   private readonly halfSpan: number;
 
   constructor(
@@ -168,7 +166,7 @@ export class CityBuilder {
     const spanX = (cols - 1) * spacing + roadW + 34;
     const spanZ = (rows - 1) * spacing + roadW + 34;
     this.halfSpan = Math.max(spanX, spanZ) * 0.5;
-    this.searchMat = new THREE.MeshBasicMaterial({
+    this.searchMat = new THREE.MeshBasicNodeMaterial({
       color: 0x7fd8ff,
       transparent: true,
       opacity: 0.12,
@@ -178,39 +176,13 @@ export class CityBuilder {
     });
 
     // 1. Wet-Asphalt Ground Plane with live Fresnel Engine `feRainRippleSlope` puddle reflections
-    const roadMat = new THREE.MeshStandardMaterial({
+    const roadMat = new THREE.MeshStandardNodeMaterial({
       color: 0x1a1e26,
       roughness: 0.80,
       metalness: 0.10,
     });
-    roadMat.onBeforeCompile = (shader) => {
-      shader.uniforms.uTime = this.uTime;
-      shader.uniforms.uWetness = this.uWetness;
-      shader.uniforms.uNight = this.uNight;
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRoadW;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoadW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\nuniform float uTime, uWetness, uNight;\nvarying vec3 vRoadW;\n${WET_PUDDLE_GLSL}`)
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-          float pNoise = sin(vRoadW.x * 0.16) * cos(vRoadW.z * 0.19) + 0.45 * sin(vRoadW.x * 0.37 + vRoadW.z * 0.29);
-          float puddle = smoothstep(0.42, 0.82, pNoise * 0.5 + 0.5) * uWetness;
-          vec2 rSlope = feRainRippleSlope(vRoadW.xz, uTime, uWetness);
-          roughnessFactor = mix(roughnessFactor, 0.06, puddle);
-          diffuseColor.rgb *= mix(1.0, 0.52, puddle);`,
-        )
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-          float pN2 = smoothstep(0.45, 0.84, (sin(vRoadW.x * 0.16) * cos(vRoadW.z * 0.19) + 0.45 * sin(vRoadW.x * 0.37 + vRoadW.z * 0.29)) * 0.5 + 0.5) * uWetness;
-          vec3 vDirR = normalize(cameraPosition - vRoadW);
-          float fresR = pow(1.0 - max(vDirR.y, 0.0), 3.6);
-          vec3 neonReflect = mix(vec3(0.06, 0.26, 0.42), vec3(0.36, 0.08, 0.34), 0.5 + 0.5 * sin(vRoadW.x * 0.11 + vRoadW.z * 0.08));
-          totalEmissiveRadiance += neonReflect * pN2 * (0.04 + 0.42 * fresR) * (0.25 + 0.95 * uNight);`,
-        );
-    };
+    // (The former GLSL also evaluated `feRainRippleSlope` here but never used its result, so it is not ported.)
+    addWetAsphalt(roadMat, this.shading, GRID_ROAD_WET);
     const roadPlane = new THREE.Mesh(new THREE.PlaneGeometry(spanX + 80, spanZ + 80), roadMat);
     roadPlane.rotation.x = -Math.PI * 0.5;
     roadPlane.receiveShadow = true;
@@ -259,7 +231,7 @@ export class CityBuilder {
     if (yellowGeos.length > 0) {
       const m = new THREE.Mesh(
         mergeGeometries(yellowGeos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0xf5b72f, roughness: 0.65 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xf5b72f, roughness: 0.65 }),
       );
       m.receiveShadow = true;
       this.group.add(m);
@@ -268,7 +240,7 @@ export class CityBuilder {
     if (whiteGeos.length > 0) {
       const m = new THREE.Mesh(
         mergeGeometries(whiteGeos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0xdbe4ef, roughness: 0.72 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xdbe4ef, roughness: 0.72 }),
       );
       m.receiveShadow = true;
       this.group.add(m);
@@ -351,7 +323,7 @@ export class CityBuilder {
     if (sidewalkGeos.length > 0) {
       const swMesh = new THREE.Mesh(
         mergeGeometries(sidewalkGeos, false)!,
-        new THREE.MeshStandardMaterial({ color: 0x626b78, roughness: 0.88 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0x626b78, roughness: 0.88 }),
       );
       swMesh.receiveShadow = true;
       this.group.add(swMesh);
@@ -361,7 +333,7 @@ export class CityBuilder {
     const winTex = createWindowTextures(opts.seed ?? 42);
     this.windowTex = winTex.albedo;
     this.windowEmissiveTex = winTex.emissive;
-    this.bldgMat = new THREE.MeshStandardMaterial({
+    this.bldgMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: this.windowTex,
@@ -380,7 +352,7 @@ export class CityBuilder {
     }
 
     // 4. Glowing Synthwave Neon Rooftop Trim (1 InstancedMesh draw call)
-    this.neonMat = new THREE.MeshStandardMaterial({
+    this.neonMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       emissive: 0xffffff,
       emissiveIntensity: 2.8,
@@ -401,9 +373,9 @@ export class CityBuilder {
 
     // 5. Instanced Street Lamps (2 draw calls total)
     const poleGeo = new THREE.CylinderGeometry(0.08, 0.12, 5.8, 6);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x333c4a, roughness: 0.5, metalness: 0.6 });
+    const poleMat = new THREE.MeshStandardNodeMaterial({ color: 0x333c4a, roughness: 0.5, metalness: 0.6 });
     const poles = new THREE.InstancedMesh(poleGeo, poleMat, Math.max(1, lampPositions.length));
-    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 3.5 });
+    this.lampBulbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfff0cc, emissive: 0xffc66e, emissiveIntensity: 3.5 });
     const bulbs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.26, 8, 6), this.lampBulbMat, Math.max(1, lampPositions.length));
     const dummy = new THREE.Object3D();
     lampPositions.forEach(([lx, lz], i) => {
@@ -431,7 +403,7 @@ export class CityBuilder {
     if (sigPos.length > 0) {
       const sm = new THREE.InstancedMesh(
         new THREE.SphereGeometry(0.38, 8, 6),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.8 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.8 }),
         sigPos.length,
       );
       sigPos.forEach((p, i) => {
@@ -475,9 +447,9 @@ export class CityBuilder {
   }
 
   update(simTime: number, wetness: number, night: number): void {
-    this.uTime.value = simTime;
-    this.uWetness.value = wetness;
-    this.uNight.value = night;
+    this.shading.time.value = simTime;
+    this.shading.wetness.value = wetness;
+    this.shading.night.value = night;
     this.bldgMat.emissiveIntensity = 0.18 + night * 1.15;
     this.lampBulbMat.emissiveIntensity = 0.9 + night * 5.2;
     this.neonMat.emissiveIntensity = 1.4 + night * 3.2;

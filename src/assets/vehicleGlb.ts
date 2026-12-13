@@ -4,11 +4,27 @@
  *  - Produces single-draw vertex-tagged `BufferGeometry` per archetype for `TrafficSystem.attachVehicleArchetypes`
  *  - Clones individual hero / pursuit / parked 3D car instances with steering front-wheel pivots, glossy paint,
  *    decal overlay, glowing headlights/taillights & flashing police siren bars!
+ *  - WebGPU-native node materials (`CarPartMaterial`, `shaderfx` decal feature); WebGL 2 backend as fallback.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { materialMetalness, materialRoughness, mix, positionLocal, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from '../world/urbanTextures';
+import { fx } from '../webgpu/core/shaderfx';
+import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, steerWheels } from './carShading';
+
+/** Node materials created by the library (`createBatchMaterial`). */
+export type VehicleMaterial = THREE.MeshStandardNodeMaterial;
+
+/** A node-material copy of a (GLTF-loaded) `MeshStandardMaterial`: every standard property carried over. */
+function toStandardNode(src: THREE.Material): VehicleMaterial {
+  if ((src as { isNodeMaterial?: boolean }).isNodeMaterial) return src.clone() as VehicleMaterial;
+  const m = new THREE.MeshStandardNodeMaterial();
+  // MeshStandardMaterial.copy only touches properties the node material shares (colour, maps, PBR scalars, flags).
+  THREE.MeshStandardMaterial.prototype.copy.call(m as unknown as THREE.MeshStandardMaterial, src as THREE.MeshStandardMaterial);
+  return m;
+}
 
 let cachedCarPbr: { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureSet } | null = null;
 function getCarPbr(): { paint: PbrTextureSet; tire: PbrTextureSet; trim: PbrTextureSet } {
@@ -66,6 +82,10 @@ export interface VehicleInstanceHandle {
   root: THREE.Group;
   frontWheels: THREE.Object3D[];
   seatAnchor: THREE.Vector3 | null;
+  /**
+   * Materials whose `color` / `emissiveIntensity` the game drives. Plain `MeshStandardMaterial`s (the WebGPU renderer
+   * builds node versions of them; on the single-draw path they are state proxies feeding the car's TSL uniforms).
+   */
   paintMats: THREE.MeshStandardMaterial[];
   headMats: THREE.MeshStandardMaterial[];
   tailMats: THREE.MeshStandardMaterial[];
@@ -105,7 +125,11 @@ function isFrontWheelNode(obj: THREE.Object3D): boolean {
   return /_wheel_F[LR]$/.test(obj.name) || (!!obj.parent && /_wheel_F[LR]$/.test(obj.parent.name));
 }
 
-function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.BufferGeometry | null {
+/**
+ * Merge one vehicle archetype (a GLB root) into ONE vertex-tagged geometry: `aPartColor`, `aPartKind`,
+ * `aWheelPivot` (front-wheel pivot, z = 1 on steered wheels) and `aDecalUv` (-1 = none), interleaved in one buffer.
+ */
+export function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.BufferGeometry | null {
   const savedPos = root.position.clone();
   root.position.set(0, 0, 0);
   root.updateMatrixWorld(true);
@@ -170,7 +194,25 @@ function buildTaggedArchetypeGeometry(root: THREE.Object3D): THREE.BufferGeometr
   if (parts.length === 0) return null;
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();
+  if (merged) interleavePartAttributes(merged);
   return merged;
+}
+
+/** Per-vertex part tags, interleaved into ONE vertex buffer (WebGPU allows only 8 vertex buffers per pipeline). */
+const PART_ATTRIBUTES: ReadonlyArray<readonly [string, number]> = [['aPartColor', 3], ['aPartKind', 1], ['aWheelPivot', 3], ['aDecalUv', 2]];
+
+function interleavePartAttributes(geo: THREE.BufferGeometry): void {
+  const n = geo.getAttribute('position').count;
+  const stride = PART_ATTRIBUTES.reduce((a, [, size]) => a + size, 0);
+  const data = new Float32Array(n * stride);
+  const buffer = new THREE.InterleavedBuffer(data, stride);
+  let offset = 0;
+  for (const [name, size] of PART_ATTRIBUTES) {
+    const src = geo.getAttribute(name) as THREE.BufferAttribute;
+    for (let i = 0; i < n; i++) for (let c = 0; c < size; c++) data[i * stride + offset + c] = src.array[i * size + c];
+    geo.setAttribute(name, new THREE.InterleavedBufferAttribute(buffer, size, offset));
+    offset += size;
+  }
 }
 
 export class VehicleGlbLibrary {
@@ -259,118 +301,34 @@ export class VehicleGlbLibrary {
     if (mergedGeo) {
       const root = new THREE.Group();
       const wheelProxy = new THREE.Object3D();
+      // Proxies: never rendered, they hold the state games drive (`color`, `emissiveIntensity`, wheel yaw).
       const paintMatProxy = new THREE.MeshStandardMaterial({ color: paintHex ?? 0xffffff });
       const headMatProxy = new THREE.MeshStandardMaterial({ emissive: 0xffe8c2, emissiveIntensity: 3.0 });
       const tailMatProxy = new THREE.MeshStandardMaterial({ emissive: 0xff1e16, emissiveIntensity: 2.2 });
       const sirenBlueProxy = new THREE.MeshStandardMaterial({ emissive: 0x2563eb, emissiveIntensity: 1.5 });
       const sirenRedProxy = new THREE.MeshStandardMaterial({ emissive: 0xef4444, emissiveIntensity: 1.5 });
 
-      const uPaint = { value: new THREE.Color(paintHex ?? 0xffffff) };
-      const uSteer = { value: 0 };
-      const uHead = { value: 3.0 };
-      const uTail = { value: 2.2 };
-      const uBlue = { value: 1.5 };
-      const uRed = { value: 1.5 };
+      const uPaint = uniform(new THREE.Color(paintHex ?? 0xffffff));
+      const uSteer = uniform(0);
+      const uHead = uniform(3.0);
+      const uTail = uniform(2.2);
+      const uBlue = uniform(1.5);
+      const uRed = uniform(1.5);
       const decalsTex = this.decals;
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.32,
-        metalness: 0.22,
+      const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.22 });
+      mat.name = `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
+      // Not instanced: steering can live in positionNode (so the shadow pass steers the wheels too).
+      mat.positionNode = steerWheels(positionLocal, uSteer);
+      mat.colorNode = carPartColor(uPaint, decalsTex);
+      mat.roughnessNode = perPart({ [PART.paint]: 0.28, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.52 }, materialRoughness);
+      mat.metalnessNode = perPart({ [PART.paint]: 0.22, [PART.glass]: 0.85, [PART.tyre]: 0.05 }, materialMetalness);
+      mat.emissiveNode = perPartEmissive({
+        [PART.headlight]: vec3(1.0, 0.94, 0.78).mul(uHead),
+        [PART.taillight]: vec3(1.0, 0.09, 0.06).mul(uTail),
+        [PART.sirenBlue]: vec3(0.18, 0.52, 1.0).mul(uBlue),
+        [PART.sirenRed]: vec3(1.0, 0.14, 0.14).mul(uRed),
       });
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uCarPaint = uPaint;
-        sh.uniforms.uSteer = uSteer;
-        sh.uniforms.uHeadGlow = uHead;
-        sh.uniforms.uTailGlow = uTail;
-        sh.uniforms.uBlueGlow = uBlue;
-        sh.uniforms.uRedGlow = uRed;
-        sh.uniforms.uDecals = { value: decalsTex };
-        sh.uniforms.uHasDecals = { value: decalsTex ? 1.0 : 0.0 };
-        sh.vertexShader = sh.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-attribute vec3 aPartColor;
-attribute float aPartKind;
-attribute vec3 aWheelPivot;
-attribute vec2 aDecalUv;
-uniform float uSteer;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;`,
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-vPartColor = aPartColor;
-vPartKind = aPartKind;
-vDecalUv = aDecalUv;
-if (aWheelPivot.z > 0.5) {
-  float cs = cos(uSteer);
-  float sn = sin(uSteer);
-  vec2 wd = transformed.xz - aWheelPivot.xy;
-  transformed.x = aWheelPivot.x + wd.x * cs + wd.y * sn;
-  transformed.z = aWheelPivot.y - wd.x * sn + wd.y * cs;
-}`,
-          );
-        sh.fragmentShader = sh.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-uniform vec3 uCarPaint;
-uniform float uHeadGlow;
-uniform float uTailGlow;
-uniform float uBlueGlow;
-uniform float uRedGlow;
-uniform sampler2D uDecals;
-uniform float uHasDecals;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;`,
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-int pk = int(vPartKind + 0.5);
-if (pk == 0) {
-  diffuseColor.rgb = uCarPaint;
-  if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
-    vec4 dc = texture2D(uDecals, vDecalUv);
-    diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, dc.a * 0.92);
-  }
-} else {
-  diffuseColor.rgb = vPartColor;
-}`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-int pkR = int(vPartKind + 0.5);
-if (pkR == 0) roughnessFactor = 0.28;
-else if (pkR == 1) roughnessFactor = 0.08;
-else if (pkR == 4) roughnessFactor = 0.88;
-else if (pkR == 5) roughnessFactor = 0.52;`,
-          )
-          .replace(
-            '#include <metalnessmap_fragment>',
-            `#include <metalnessmap_fragment>
-int pkM = int(vPartKind + 0.5);
-if (pkM == 0) metalnessFactor = 0.22;
-else if (pkM == 1) metalnessFactor = 0.85;
-else if (pkM == 4) metalnessFactor = 0.05;`,
-          )
-          .replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-int pkE = int(vPartKind + 0.5);
-if (pkE == 2) totalEmissiveRadiance += vec3(1.0, 0.94, 0.78) * uHeadGlow;
-else if (pkE == 3) totalEmissiveRadiance += vec3(1.0, 0.09, 0.06) * uTailGlow;
-else if (pkE == 6) totalEmissiveRadiance += vec3(0.18, 0.52, 1.0) * uBlueGlow;
-else if (pkE == 7) totalEmissiveRadiance += vec3(1.0, 0.14, 0.14) * uRedGlow;`,
-          );
-      };
-      mat.customProgramCacheKey = () => `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
 
       const mesh = new THREE.Mesh(mergedGeo, mat);
       mesh.castShadow = true;
@@ -438,21 +396,16 @@ else if (pkE == 7) totalEmissiveRadiance += vec3(1.0, 0.14, 0.14) * uRedGlow;`,
           if (hasDecals && this.decals) {
             // Composite subtle crisp decals (panel seams, grille, plates) over paint via shader
             const decTex = this.decals;
-            m.onBeforeCompile = (sh) => {
-              sh.uniforms.uCarDecals = { value: decTex };
-              sh.vertexShader = sh.vertexShader
-                .replace('#include <common>', '#include <common>\nvarying vec2 vCarDecUv;')
-                .replace('#include <uv_vertex>', '#include <uv_vertex>\nvCarDecUv = uv;');
-              sh.fragmentShader = sh.fragmentShader
-                .replace('#include <common>', '#include <common>\nuniform sampler2D uCarDecals;\nvarying vec2 vCarDecUv;')
-                .replace(
-                  '#include <color_fragment>',
-                  `#include <color_fragment>
-vec4 carDec = texture2D(uCarDecals, vCarDecUv);
-diffuseColor.rgb = mix(diffuseColor.rgb, carDec.rgb, carDec.a * 0.92);`,
-                );
-            };
-            m.customProgramCacheKey = () => 'fe-hero-car-decals';
+            // Decals need a node material: same properties, plus the decal feature on the colour slot. It is
+            // handed out with the plain-material type (it has the same `color` / `emissive*` / PBR fields).
+            const nm = toStandardNode(m);
+            m.dispose();
+            const dec = texture(decTex, uv());
+            fx(nm).add({
+              id: 'car-decals',
+              slots: { color: (prev) => vec4(mix(prev.rgb, dec.rgb, dec.a.mul(0.92)), prev.a) },
+            });
+            m = nm as unknown as THREE.MeshStandardMaterial;
           }
           paintMats.push(m);
         } else if (kind === CAR_PART_KIND.glass) {
@@ -514,68 +467,21 @@ diffuseColor.rgb = mix(diffuseColor.rgb, carDec.rgb, carDec.a * 0.92);`,
   }
 
   /**
-   * Create a single-draw `MeshStandardMaterial` for `instancedGeometries` (e.g. parked Police HQ / Fire / Ambulance fleets)
+   * Create a single-draw node material for `instancedGeometries` (e.g. parked Police HQ / Fire / Ambulance fleets)
    * that properly shades `aPartKind` (paint vs dark trim/tyres/glass/lights) and composites `vehicle_decals.png`!
    */
-  createBatchMaterial(paintHex: number): THREE.MeshStandardMaterial {
-    const paintCol = new THREE.Color(paintHex);
+  createBatchMaterial(paintHex: number): VehicleMaterial {
     const decalsTex = this.decals;
-    const mat = new THREE.MeshStandardMaterial({
+    const mat = new CarPartMaterial({
       color: 0xffffff,
       roughness: 0.34,
       metalness: 0.24,
     });
-    mat.onBeforeCompile = (sh) => {
-      sh.uniforms.uBatchPaint = { value: paintCol };
-      sh.uniforms.uDecals = { value: decalsTex };
-      sh.uniforms.uHasDecals = { value: decalsTex ? 1.0 : 0.0 };
-      sh.vertexShader = sh.vertexShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-attribute vec3 aPartColor;
-attribute float aPartKind;
-attribute vec2 aDecalUv;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;`,
-        )
-        .replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-vPartColor = aPartColor;
-vPartKind = aPartKind;
-vDecalUv = aDecalUv;`,
-        );
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-uniform vec3 uBatchPaint;
-uniform sampler2D uDecals;
-uniform float uHasDecals;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;`,
-        )
-        .replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-int pk = int(vPartKind + 0.5);
-if (pk == 0) {
-  diffuseColor.rgb = uBatchPaint;
-  if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
-    vec4 dc = texture2D(uDecals, vDecalUv);
-    diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, dc.a * 0.92);
-  }
-} else {
-  diffuseColor.rgb = vPartColor;
-}`,
-        );
-    };
-    mat.customProgramCacheKey = () => `fe-civic-batch-${decalsTex ? 'dec' : 'plain'}`;
+    mat.name = `fe-civic-batch-${decalsTex ? 'dec' : 'plain'}`;
+    mat.colorNode = carPartColor(uniform(new THREE.Color(paintHex)), decalsTex);
     return mat;
   }
+
 
   /**
    * Free the merged archetype geometries, source GLB meshes/materials and the decal texture. Instances

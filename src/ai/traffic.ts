@@ -9,9 +9,13 @@
  *    pull-over yielding (`40 m`), and crash Panic vs. Road Rage pursuit. Trait names, tunings and shares are
  *    game data supplied through the profile; `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype,
  *    single-trait setup.
+ *  - Rendering: WebGPU-native node materials (WebGL 2 backend as fallback); GLB archetypes draw in ONE instanced
+ *    `CarPartMaterial` draw each (per-instance paint, brake, siren, steering & headlight attributes).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { attribute, materialMetalness, materialRoughness, step, uniform, varying, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { CarPartMaterial, carPartColor, instancePaint, PART, perPart, perPartEmissive } from '../assets/carShading';
 import { RoadGraph, type RoadEdge } from './roadGraph';
 import { steerFlee } from './steering';
 import { SpatialHash2D } from './spatialHash';
@@ -253,10 +257,10 @@ interface ArchetypeBatch {
   archetype: string;
   mesh: THREE.InstancedMesh;
   agentIndices: number[];
-  brakingAttr: THREE.InstancedBufferAttribute;
-  sirenAttr: THREE.InstancedBufferAttribute;
-  steerAttr: THREE.InstancedBufferAttribute;
-  headlightAttr: THREE.InstancedBufferAttribute;
+  brakingAttr: THREE.InterleavedBufferAttribute;
+  sirenAttr: THREE.InterleavedBufferAttribute;
+  steerAttr: THREE.InterleavedBufferAttribute;
+  headlightAttr: THREE.InterleavedBufferAttribute;
 }
 
 /** Placeholder edge for parked cars on a graph that has no road edges at all. */
@@ -325,8 +329,8 @@ export class TrafficSystem {
   private readonly col = new THREE.Color();
 
   archetypeBatches: ArchetypeBatch[] = [];
-  private readonly uNight = { value: 0 };
-  private readonly uSirenPhase = { value: 0 };
+  private readonly uNight = uniform(0);
+  private readonly uSirenPhase = uniform(0);
   private castShadowsEnabled = true;
   private seededAroundPlayer = false;
   private recycleCursor = 0;
@@ -420,7 +424,7 @@ export class TrafficSystem {
     }
 
     const bodyGeo = buildFallbackCarBodyGeo();
-    const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
+    const bodyMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
     this.bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, n);
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
@@ -428,7 +432,7 @@ export class TrafficSystem {
     this.bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const cabinGeo = buildFallbackTrimAndWheelsGeo();
-    const cabinMat = new THREE.MeshStandardMaterial({ color: 0x161c26, roughness: 0.24, metalness: 0.65 });
+    const cabinMat = new THREE.MeshStandardNodeMaterial({ color: 0x161c26, roughness: 0.24, metalness: 0.65 });
     this.cabinMesh = new THREE.InstancedMesh(cabinGeo, cabinMat, n);
     this.cabinMesh.castShadow = true;
     this.cabinMesh.frustumCulled = false;
@@ -436,14 +440,14 @@ export class TrafficSystem {
 
     const hlGeo = new THREE.BoxGeometry(1.58, 0.14, 0.08);
     hlGeo.translate(0, 0.56, 2.13);
-    const hlMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, emissive: 0xffe4b5, emissiveIntensity: 2.2 });
+    const hlMat = new THREE.MeshStandardNodeMaterial({ color: 0xf8fbff, emissive: 0xffe4b5, emissiveIntensity: 2.2 });
     this.headLightMesh = new THREE.InstancedMesh(hlGeo, hlMat, n);
     this.headLightMesh.frustumCulled = false;
     this.headLightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const tlGeo = new THREE.BoxGeometry(1.62, 0.13, 0.08);
     tlGeo.translate(0, 0.58, -2.13);
-    const tlMat = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1e1e, emissiveIntensity: 2.0 });
+    const tlMat = new THREE.MeshStandardNodeMaterial({ color: 0xff2222, emissive: 0xff1e1e, emissiveIntensity: 2.0 });
     this.tailLightMesh = new THREE.InstancedMesh(tlGeo, tlMat, n);
     this.tailLightMesh.frustumCulled = false;
     this.tailLightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -650,126 +654,20 @@ export class TrafficSystem {
       const geo = baseGeo.clone();
       const count = agentIndices.length;
 
-      const brakingAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
-      const sirenAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
-      const steerAttr = new THREE.InstancedBufferAttribute(new Float32Array(count), 1).setUsage(THREE.DynamicDrawUsage);
-      const headlightAttr = new THREE.InstancedBufferAttribute(new Float32Array(count).fill(1), 1).setUsage(THREE.DynamicDrawUsage);
+      // Per-instance car state interleaved in ONE instanced buffer (brake, siren, steer, headlight): WebGPU allows
+      // only 8 vertex buffers per pipeline.
+      const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 4), 4, 1).setUsage(THREE.DynamicDrawUsage);
+      const brakingAttr = new THREE.InterleavedBufferAttribute(state, 1, 0);
+      const sirenAttr = new THREE.InterleavedBufferAttribute(state, 1, 1);
+      const steerAttr = new THREE.InterleavedBufferAttribute(state, 1, 2);
+      const headlightAttr = new THREE.InterleavedBufferAttribute(state, 1, 3);
+      for (let k = 0; k < count; k++) headlightAttr.setX(k, 1);
       geo.setAttribute('aBrake', brakingAttr);
       geo.setAttribute('aSiren', sirenAttr);
       geo.setAttribute('aSteer', steerAttr);
       geo.setAttribute('aHeadlight', headlightAttr);
 
-      const mat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        roughness: 0.34,
-        metalness: 0.55,
-      });
-      mat.onBeforeCompile = (sh) => {
-        sh.uniforms.uNight = this.uNight;
-        sh.uniforms.uSirenPhase = this.uSirenPhase;
-        sh.uniforms.uDecals = { value: decalsTex };
-        sh.uniforms.uHasDecals = { value: decalsTex ? 1.0 : 0.0 };
-        sh.vertexShader = sh.vertexShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-attribute vec3 aPartColor;
-attribute float aPartKind;
-attribute vec3 aWheelPivot;
-attribute vec2 aDecalUv;
-attribute float aBrake;
-attribute float aSiren;
-attribute float aSteer;
-attribute float aHeadlight;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;
-varying float vBrake;
-varying float vSiren;
-varying float vHeadlight;`,
-          )
-          .replace(
-            '#include <begin_vertex>',
-            `#include <begin_vertex>
-vPartColor = aPartColor;
-vPartKind = aPartKind;
-vDecalUv = aDecalUv;
-vBrake = aBrake;
-vSiren = aSiren;
-vHeadlight = aHeadlight;
-if (aWheelPivot.z > 0.5) {
-  float cs = cos(aSteer);
-  float sn = sin(aSteer);
-  vec2 d = transformed.xz - aWheelPivot.xy;
-  transformed.x = aWheelPivot.x + d.x * cs + d.y * sn;
-  transformed.z = aWheelPivot.y - d.x * sn + d.y * cs;
-}`,
-          );
-        sh.fragmentShader = sh.fragmentShader
-          .replace(
-            '#include <common>',
-            `#include <common>
-uniform float uNight;
-uniform float uSirenPhase;
-uniform sampler2D uDecals;
-uniform float uHasDecals;
-varying vec3 vPartColor;
-varying float vPartKind;
-varying vec2 vDecalUv;
-varying float vBrake;
-varying float vSiren;
-varying float vHeadlight;`,
-          )
-          .replace(
-            '#include <color_fragment>',
-            `#include <color_fragment>
-int pk = int(vPartKind + 0.5);
-if (pk == 0) {
-  diffuseColor.rgb = vColor.rgb;
-  if (uHasDecals > 0.5 && vDecalUv.x >= 0.0) {
-    vec4 dc = texture2D(uDecals, vDecalUv);
-    diffuseColor.rgb = mix(diffuseColor.rgb, dc.rgb, dc.a * 0.92);
-  }
-} else {
-  diffuseColor.rgb = vPartColor;
-}`,
-          )
-          .replace(
-            '#include <roughnessmap_fragment>',
-            `#include <roughnessmap_fragment>
-int pkR = int(vPartKind + 0.5);
-if (pkR == 0) roughnessFactor = 0.24;
-else if (pkR == 1) roughnessFactor = 0.08;
-else if (pkR == 4) roughnessFactor = 0.88;
-else if (pkR == 5) roughnessFactor = 0.55;`,
-          )
-          .replace(
-            '#include <metalnessmap_fragment>',
-            `#include <metalnessmap_fragment>
-int pkM = int(vPartKind + 0.5);
-if (pkM == 0) metalnessFactor = 0.24;
-else if (pkM == 1) metalnessFactor = 0.85;
-else if (pkM == 4) metalnessFactor = 0.04;`,
-          )
-          .replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-int pkE = int(vPartKind + 0.5);
-if (pkE == 2) {
-  totalEmissiveRadiance += vec3(1.0, 0.94, 0.78) * (1.2 + uNight * 3.4) * vHeadlight;
-} else if (pkE == 3) {
-  totalEmissiveRadiance += vec3(1.0, 0.08, 0.06) * ((0.85 + uNight * 1.5) * vHeadlight + vBrake * 3.8);
-} else if (pkE == 6) {
-  float pulse = step(0.0, uSirenPhase) * vSiren;
-  totalEmissiveRadiance += vec3(0.15, 0.52, 1.0) * (0.25 + pulse * 6.8);
-} else if (pkE == 7) {
-  float pulse = step(uSirenPhase, 0.0) * vSiren;
-  totalEmissiveRadiance += vec3(1.0, 0.12, 0.14) * (0.25 + pulse * 6.8);
-}`,
-          );
-      };
-      mat.customProgramCacheKey = () => `fe-glb-traffic-v470-${decalsTex ? 'dec' : 'plain'}`;
-
+      const mat = this.createArchetypeMaterial(decalsTex);
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.castShadow = this.castShadowsEnabled;
       mesh.receiveShadow = true;
@@ -785,6 +683,31 @@ if (pkE == 2) {
       this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr });
     }
     this.syncMeshes(0);
+  }
+
+  /**
+   * One node material per archetype batch: paint from the per-instance colour (+ decal atlas), per-part
+   * roughness / metalness, head/tail/brake/siren emission and front-wheel steering from per-instance attributes.
+   */
+  private createArchetypeMaterial(decalsTex: THREE.Texture | null): CarPartMaterial {
+    const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.55 });
+    mat.name = `fe-glb-traffic-${decalsTex ? 'dec' : 'plain'}`;
+    mat.steerNode = attribute('aSteer', 'float');
+    mat.colorNode = carPartColor(instancePaint(), decalsTex);
+    mat.roughnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.55 }, materialRoughness);
+    mat.metalnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.85, [PART.tyre]: 0.04 }, materialMetalness);
+    const night = this.uNight;
+    const phase = this.uSirenPhase;
+    const head = varying(attribute('aHeadlight', 'float'));
+    const brake = varying(attribute('aBrake', 'float'));
+    const siren = varying(attribute('aSiren', 'float'));
+    mat.emissiveNode = perPartEmissive({
+      [PART.headlight]: vec3(1.0, 0.94, 0.78).mul(night.mul(3.4).add(1.2)).mul(head),
+      [PART.taillight]: vec3(1.0, 0.08, 0.06).mul(night.mul(1.5).add(0.85).mul(head).add(brake.mul(3.8))),
+      [PART.sirenBlue]: vec3(0.15, 0.52, 1.0).mul(step(0.0, phase).mul(siren).mul(6.8).add(0.25)),
+      [PART.sirenRed]: vec3(1.0, 0.12, 0.14).mul(step(phase, 0.0).mul(siren).mul(6.8).add(0.25)),
+    });
+    return mat;
   }
 
   setCastShadows(enabled: boolean): void {
@@ -988,8 +911,8 @@ if (pkE == 2) {
     this.uNight.value = night;
     this.uSirenPhase.value = Math.sin(simTime * 16);
     if (this.headLightMesh.visible) {
-      (this.headLightMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + night * 3.2;
-      (this.tailLightMesh.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.4 + night * 2.4;
+      (this.headLightMesh.material as THREE.MeshStandardNodeMaterial).emissiveIntensity = 1.4 + night * 3.2;
+      (this.tailLightMesh.material as THREE.MeshStandardNodeMaterial).emissiveIntensity = 1.4 + night * 2.4;
     }
 
     if (playerPos && !this.seededAroundPlayer) {
@@ -1789,20 +1712,20 @@ export class CrowdSystem {
 
     const torsoGeo = new THREE.CylinderGeometry(0.18, 0.145, 0.54, 10);
     torsoGeo.scale(1.15, 1.0, 0.72);
-    this.torsoMesh = new THREE.InstancedMesh(torsoGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 }), n);
+    this.torsoMesh = new THREE.InstancedMesh(torsoGeo, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.72 }), n);
     this.torsoMesh.castShadow = true;
     this.torsoMesh.frustumCulled = false;
     this.torsoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const headBase = new THREE.SphereGeometry(0.135, 10, 8);
     headBase.scale(0.92, 1.08, 0.96);
-    this.headMesh = new THREE.InstancedMesh(headBase, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58 }), n);
+    this.headMesh = new THREE.InstancedMesh(headBase, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.58 }), n);
     this.headMesh.frustumCulled = false;
     this.headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const legGeo = new THREE.CapsuleGeometry(0.068, 0.56, 4, 7);
     legGeo.translate(0, -0.34, 0);
-    const pantsMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
+    const pantsMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.82 });
     this.legLMesh = new THREE.InstancedMesh(legGeo, pantsMat, n);
     this.legRMesh = new THREE.InstancedMesh(legGeo, pantsMat, n);
     this.legLMesh.frustumCulled = false;
@@ -1812,7 +1735,7 @@ export class CrowdSystem {
 
     const armGeo = new THREE.CapsuleGeometry(0.052, 0.44, 4, 6);
     armGeo.translate(0, -0.26, 0);
-    const armMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74 });
+    const armMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.74 });
     this.armLMesh = new THREE.InstancedMesh(armGeo, armMat, n);
     this.armRMesh = new THREE.InstancedMesh(armGeo, armMat, n);
     this.armLMesh.frustumCulled = false;

@@ -151,6 +151,27 @@ so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
 | Sign Off post | `stylized/broadcastPost.ts` | `BroadcastPost`, `BroadcastNode` (Dual-Kawase bloom + VHS/CRT/impact composite) |
 | `world.ts`, `world-polish.ts`, `ui.ts`, `tour.ts`, `touch-controls.ts`, `audio.ts`, rest of `main.ts` | `examples/render-lab/` | demo scene & app glue |
 
+Engine modules added on top of the Render Lab port:
+
+| Module | Main exports | Notes |
+| --- | --- | --- |
+| `water/ocean.ts` | `CrestOcean`, `DEFAULT_OCEAN_CASCADES` | Open sea for games: the former WebGL `CrestWaveField` (same CPU `sample()` for boats / sharks / physics) with a TSL surface (one draw, no samplers). The lake water above stays `buildCrestWater`. |
+
+Game modules converted to node materials (they import `three/webgpu` + `three/tsl` and render through
+`GamePipeline`, on WebGPU or the WebGL 2 backend):
+
+| Module | What the shading became |
+| --- | --- |
+| `src/assets/characterBatch.ts` | `CharacterBatch`: one `MeshLambertNodeMaterial` draw per body; the vertex stage `textureLoad`s bone matrices, palette, look bits and the instance transform from the crowd data texture (row = `instanceIndex`), the fragment stage shades the 6 shirt patterns (`crowdPattern`), hit flash and sky/lamp rim. Shadows reuse `positionNode` (no custom depth material). `ContactShadows` / `HeldWeapons` are node materials too. `characterSharedUniforms` are TSL uniforms (`.value`). |
+| `src/assets/carShading.ts` | `CarPartMaterial` + part-kind helpers for vertex-tagged vehicle geometry (paint/decals, per-part roughness/metalness/emission, wheel steering before instancing). |
+| `src/assets/vehicleGlb.ts` | Archetype geometry part tags interleaved in ONE vertex buffer (WebGPU's 8-buffer limit); hero/civic cars use `CarPartMaterial`; the decal paint of the clone fallback is a `shaderfx` feature. |
+| `src/ai/traffic.ts` | GLB archetype batches: `CarPartMaterial`, per-instance brake/siren/steer/headlight interleaved in one instanced buffer. |
+| `src/world/cityShading.ts` | `shaderfx` features: wet asphalt (`addWetAsphalt`), facade ground AO, instance-tinted neon; `createPointSprites` (instanced size-attenuated sprites replacing `THREE.Points`, which are 1 px on WebGPU). |
+| `src/world/{cityMap,city,propInstancer}.ts` | Node materials + the features above. |
+
+Dev harness: `examples/_harness/curbside-modules/` (`?map=city|lowkey&shot=tilt|street|crowd|top&hour=&rain=&backend=webgl`).
+Unit tests compile these materials to WGSL and GLSL in Node (`tests/fixtures/nodeShaders.ts`).
+
 Every system that owns GPU resources has an idempotent `dispose()`.
 
 ## Game post effects (`GamePipeline.addPostEffect`)
