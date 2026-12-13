@@ -416,9 +416,9 @@ describe('AssetLibrary silhouette rim', () => {
     const cloned = AssetLibrary.findMaterials(clone, 'body')[0];
     expect(cloned).not.toBe(mat);
     expect(AssetLibrary.hasSilhouetteRim(cloned)).toBe(true);
-    expect(cloned.customProgramCacheKey()).toBe('fe-rim-red');
+    expect((cloned as unknown as { emissiveNode?: unknown }).emissiveNode).toBeTruthy();
 
-    const plain = mat.clone(); // three.js copies userData._feRimPatched but drops onBeforeCompile
+    const plain = mat.clone(); // three.js copies userData._feRimPatched but drops the custom emissiveNode
     expect(plain.userData._feRimPatched).toBe(true);
     expect(AssetLibrary.hasSilhouetteRim(plain)).toBe(false);
     AssetLibrary.applySilhouetteRim([plain], 0x00ff00, 'green');

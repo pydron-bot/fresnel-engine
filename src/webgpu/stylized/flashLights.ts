@@ -8,8 +8,8 @@
  *
  * WebGPU / TSL: on node materials (`MeshLambertNodeMaterial`, `MeshStandardNodeMaterial`, …) {@link injectMaterial}
  * adds a `shaderfx` feature (`flash-lights`) to the material's emissive slot — `diffuseColor.rgb × Σ flash` added after
- * lighting, exactly what the GLSL version added to `reflectedLight.directDiffuse`. Classic (WebGL-only) materials still
- * get the original `onBeforeCompile` GLSL injection, so legacy demos keep working with the same instance.
+ * lighting. Classic materials (e.g. straight from `GLTFLoader`) get the same term as their `emissiveNode`, which
+ * `WebGPURenderer` keeps when it converts them to node materials.
  *
  * Why not four real `PointLight`s: the look is a wrapped (`N·L × 0.75 + 0.25`), quadratic-cutoff falloff added on top
  * of banded toon shading (not banded itself), which three's physical point lights can't reproduce; and four extra
@@ -17,7 +17,7 @@
  * while this is 8 shared uniforms and one unrolled 4-tap sum.
  */
 import * as THREE from 'three/webgpu';
-import { clamp, diffuseColor, dot, float, Fn, length, max, normalView, positionView, uniform, vec3 } from 'three/tsl';
+import { clamp, diffuseColor, dot, float, Fn, length, materialColor, materialEmissive, max, normalView, positionView, uniform, vec3 } from 'three/tsl';
 import { fx } from '../core/shaderfx';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
@@ -31,22 +31,6 @@ export interface FlashUniformBlock {
   readonly pos: { value: THREE.Vector4[] };
   readonly col: { value: THREE.Vector3[] };
 }
-
-/** GLSL version of the 4-slot light sum, for classic `WebGLRenderer` materials (`onBeforeCompile`). */
-export const FLASH_GLSL = /* glsl */ `
-uniform vec4 uFlashPos[${FLASH_SLOTS}];
-uniform vec3 uFlashCol[${FLASH_SLOTS}];
-vec3 fresnelFlashLight(vec3 n, vec3 viewPos) {
-  vec3 sum = vec3(0.0);
-  for (int i = 0; i < ${FLASH_SLOTS}; i++) {
-    vec3 toL = uFlashPos[i].xyz + viewPos;
-    float d = length(toL);
-    float a = clamp(1.0 - d / max(uFlashPos[i].w, 0.001), 0.0, 1.0);
-    sum += uFlashCol[i] * (a * a) * clamp(dot(n, toL / max(d, 1e-3)) * 0.75 + 0.25, 0.0, 1.0);
-  }
-  return sum;
-}
-`;
 
 /** Id of the `shaderfx` feature {@link DynamicFlashLights.injectMaterial} adds to node materials. */
 export const FLASH_FEATURE_ID = 'flash-lights';
@@ -284,8 +268,8 @@ export class DynamicFlashLights {
 
   /**
    * Add the 4-slot dynamic flash lights to a lit material. Node materials get a `shaderfx` feature
-   * ({@link FLASH_FEATURE_ID}: `emissive += diffuseColor.rgb × Σ flash`); classic WebGL materials get the GLSL
-   * `onBeforeCompile` injection (preserving any existing hook). Idempotent per material.
+   * ({@link FLASH_FEATURE_ID}: `emissive += diffuseColor.rgb × Σ flash`); classic materials get the same term as
+   * their `emissiveNode` (kept by WebGPURenderer's conversion). Idempotent per material.
    */
   injectMaterial(material: THREE.Material): void {
     if ((material as THREE.Material & { isNodeMaterial?: boolean }).isNodeMaterial) {
@@ -297,24 +281,12 @@ export class DynamicFlashLights {
       });
       return;
     }
-    const prev = material.onBeforeCompile;
-    const prevKey = material.customProgramCacheKey?.bind(material);
-    material.onBeforeCompile = (shader, renderer) => {
-      prev?.call(material, shader, renderer);
-      shader.uniforms.uFlashPos = this.uniforms.pos;
-      shader.uniforms.uFlashCol = this.uniforms.col;
-      if (!shader.fragmentShader.includes('fresnelFlashLight')) {
-        shader.fragmentShader = shader.fragmentShader
-          .replace('#include <common>', `#include <common>\n${FLASH_GLSL}`)
-          .replace(
-            '#include <lights_fragment_end>',
-            `#include <lights_fragment_end>
-            reflectedLight.directDiffuse += diffuseColor.rgb * fresnelFlashLight(normal, vViewPosition);`,
-          );
-      }
-    };
-    material.customProgramCacheKey = () => `${prevKey ? prevKey() : ''}+fresnel-flash4`;
-    material.needsUpdate = true;
+    // Classic material: WebGPURenderer converts it to a node material and keeps `emissiveNode`.
+    const m = material as THREE.Material & { emissiveNode?: N | null; userData: Record<string, unknown> };
+    if (m.userData.__flashLights) return;
+    m.userData.__flashLights = true;
+    m.emissiveNode = (m.emissiveNode ?? materialEmissive).add(materialColor.rgb.mul(this.lightNode()));
+    m.needsUpdate = true;
   }
 
   clear(): void {

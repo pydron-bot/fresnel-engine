@@ -10,15 +10,8 @@ import {
   VehicleActor,
   QUALITY_PROFILES,
   computeSafePixelRatio,
-  AGX_GLSL,
-  HEX_TILING_GLSL,
-  SPECULAR_AA_GLSL,
-  METAMATERIAL_CAR_GLSL,
-  RETROREFLECT_GLSL,
-  WET_PUDDLE_GLSL,
-  SILHOUETTE_RIM_GLSL,
-  holdShadows,
 } from '../src/index';
+import { holdShadows } from '../src/webgpu';
 
 describe('Fresnel Engine (fresnel-engine) v0.3.1', () => {
   it('runs deterministic fixed-timestep substeps with interpolation alpha', () => {
@@ -101,25 +94,17 @@ describe('Fresnel Engine (fresnel-engine) v0.3.1', () => {
     expect(QUALITY_PROFILES.ultra.bloomMips).toBe(7);
   });
 
-  it('holds and restores light castShadow safely around secondary renders', () => {
+  it('freezes and restores shadow-map updates around secondary renders (holdShadows)', () => {
     const scene = new THREE.Scene();
     const sun = new THREE.DirectionalLight();
     sun.castShadow = true;
     scene.add(sun);
-    let inside = true;
-    holdShadows(scene, () => { inside = sun.castShadow; });
-    expect(inside).toBe(false);
+    const restore = holdShadows(scene);
+    const frozen = !sun.shadow.autoUpdate && !sun.shadow.needsUpdate;
+    restore();
+    expect(frozen).toBe(true);
+    expect(sun.shadow.autoUpdate).toBe(true);
     expect(sun.castShadow).toBe(true);
-  });
-
-  it('exports valid GLSL helper functions', () => {
-    expect(AGX_GLSL).toContain('feAgxToneMapping');
-    expect(HEX_TILING_GLSL).toContain('feSampleHex');
-    expect(SPECULAR_AA_GLSL).toContain('feSpecularAA');
-    expect(METAMATERIAL_CAR_GLSL).toContain('feMetamaterialCarCoat');
-    expect(RETROREFLECT_GLSL).toContain('feRetroreflect');
-    expect(WET_PUDDLE_GLSL).toContain('feRainRippleSlope');
-    expect(SILHOUETTE_RIM_GLSL).toContain('feSilhouetteRim');
   });
 
   it('simulates BoatActor 4-point Gerstner buoyancy and throttle/steering', () => {

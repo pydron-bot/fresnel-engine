@@ -7,15 +7,13 @@
  *    Motion Blur, Bloom, Exposure, FXAA, Time of Day, and Volumetric Cloud Coverage
  *  - Built-in **📸 Save PNG Snapshot** button + **Photo Mode** toggle!
  */
-import type { RenderPipeline } from '../render/pipeline';
 import type { GamePipeline } from '../webgpu/game/gamePipeline';
 import type { GameSky } from '../webgpu/game/gameSky';
-import type { SkyAtmosphere } from '../world/sky';
 
 export interface EngineProfilerOptions {
-  /** The legacy WebGL `RenderPipeline` or the WebGPU `GamePipeline`. */
-  pipeline: RenderPipeline | GamePipeline;
-  sky?: SkyAtmosphere | GameSky;
+  /** The game's `GamePipeline`. */
+  pipeline: GamePipeline;
+  sky?: GameSky;
   /** Toggle shortcut key (default `'F3'`; also accepts `Backquote` `` ` ``). */
   hotkey?: string;
   /** Start visible immediately (default `false`). */
@@ -61,18 +59,8 @@ export class EngineProfiler {
     this.statsEl.style.cssText = 'font-variant-numeric:tabular-nums;color:#b8cfe6;margin-bottom:8px;font-size:10.5px';
     this.root.appendChild(this.statsEl);
 
-    const legacy = 'getSettings' in opts.pipeline ? opts.pipeline : null;
-    const gpu = legacy ? null : (opts.pipeline as GamePipeline);
-    if (legacy) {
-      const s = legacy.getSettings();
-      this.addToggle('GTAO + Contact Shadows', s.gtaoEnabled, (on) => legacy.setGtao(on));
-      this.addToggle('FXAA Edge Anti-Aliasing', s.aaEnabled, (on) => legacy.setAntiAliasing(on));
-      this.addSlider('SSR Wet Reflect', 0, 0.75, 0.05, s.ssrStrength, (v) => legacy.setSsr(v));
-      this.addSlider('Bokeh DoF Blur', 0, 1, 0.05, s.dofStrength, (v) => legacy.setDof(v));
-      this.addSlider('DoF Focus (m)', 3, 60, 1, s.dofFocus, (v) => legacy.setDof(legacy.getSettings().dofStrength, v));
-      this.addSlider('Exposure', 0.6, 1.6, 0.05, s.exposure, (v) => legacy.setExposure(v));
-      this.addSlider('Bloom', 0, 1.0, 0.05, s.bloomStrength, (v) => legacy.setBloom(v));
-    } else if (gpu) {
+    const gpu = opts.pipeline;
+    {
       // GamePipeline: post features are on/off settings (each toggle rebuilds the post graph once).
       const st = gpu.settings;
       this.addToggle('GTAO', !!st.ao, (on) => gpu.set('ao', on));
@@ -87,12 +75,7 @@ export class EngineProfiler {
     if (opts.sky) {
       const sky = opts.sky;
       this.addSlider('Time of Day', 0, 23.9, 0.2, sky.hour, (v) => { sky.hour = v; });
-      if ('cloudCoverage' in sky) {
-        this.addSlider('Cloud Cover', 0, 0.9, 0.05, sky.cloudCoverage, (v) => { sky.cloudCoverage = v; });
-      } else if (sky.clouds) {
-        const clouds = sky.clouds;
-        this.addSlider('Cloud Cover', 0, 0.9, 0.05, clouds.coverage, (v) => { clouds.coverage = v; });
-      }
+      this.addSlider('Cloud Cover', 0, 0.9, 0.05, sky.cloudCoverage, (v) => { sky.cloudCoverage = v; });
     }
 
     const actions = document.createElement('div');
@@ -100,8 +83,7 @@ export class EngineProfiler {
     const photoBtn = this.makeBtn('📷 Photo DoF', () => {
       this.photoMode = !this.photoMode;
       photoBtn.style.background = this.photoMode ? 'rgba(38,162,216,0.55)' : 'rgba(255,255,255,0.08)';
-      if (legacy) legacy.setDof(this.photoMode ? 0.65 : 0, 16, 14);
-      else gpu?.setDof(this.photoMode ? 1 : 0, 14);
+      gpu.setDof(this.photoMode ? 1 : 0, 14);
     });
     const snapBtn = this.makeBtn('💾 Save PNG', () => this.captureSnapshot());
     actions.append(photoBtn, snapBtn);
