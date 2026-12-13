@@ -33,8 +33,8 @@ const PAGES = [
   { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'] },
   { name: 'tether-arena', path: 'tether-arena/index.html', keys: ['KeyW', 'Digit2', 'KeyR', 'KeyV', 'KeyQ'] },
   { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'] },
-  { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'] },
-  { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'] },
+  { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
+  { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
