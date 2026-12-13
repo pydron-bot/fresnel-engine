@@ -542,7 +542,8 @@ export function buildPost(
   const contactOn = !!s.contactShadows && final;
   const burleySssOn = (s.sssMode === 'screen-space (Burley)' && final) || sssSamplesView;
 
-  const cap = s.bloom === 'energy-conserving' ? 60 : 3;
+  // `hdrClamp` (optional setting) overrides the cap, e.g. for a game whose own post effect blooms from the full range.
+  const cap = s.hdrClamp !== undefined ? Number(s.hdrClamp) : s.bloom === 'energy-conserving' ? 60 : 3;
   // Everything this chain creates that holds GPU resources (render targets, materials), disposed with it: a
   // rebuild used to leak ~18 textures (bloom levels, the denoiser, DoF, SMAA, texture copies), until the tab ran
   // out of memory.
@@ -1604,7 +1605,7 @@ export function buildPost(
  * node graphs). Here the render objects drawn into the old chain's targets are disposed with it. (Not on a target's
  * own 'dispose': three's RenderTarget.setSize fires that, and dynamic resolution would recompile every frame it moves.)
  */
-function dropRenderObjects(renderer: THREE.WebGPURenderer, nodes: object[]) {
+export function dropRenderObjects(renderer: THREE.WebGPURenderer, nodes: object[]): void {
   const rts = new Set<unknown>();
   const visit = (v: unknown, depth: number) => {
     if (!v || typeof v !== 'object') return;

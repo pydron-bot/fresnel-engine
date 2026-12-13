@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import * as GPU from 'three/webgpu';
 import {
   ParticleSystem,
   WeatherSystem,
@@ -98,7 +99,7 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
 
   it('applies Sign Off stylized banded-rim shader, welded screen-space outline, and planar reflection copies', () => {
     const root = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ color: '#4488ff' });
+    const mat = new GPU.MeshLambertNodeMaterial({ color: '#4488ff' });
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 2, 1), mat);
     mesh.name = 'body';
     const fxMesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), mat);
@@ -109,7 +110,8 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     rim.setSignal(1.5, 0.8);
     const flashes = new DynamicFlashLights();
     applyBandedRimShader(mat, rim, { wear: { value: 0.4 }, flashes });
-    expect(mat.customProgramCacheKey()).toBe('fresnel-banded-rim-flash');
+    expect(mat.userData.fresnelStylized).toBe('banded-rim-flash');
+    expect(mat.outputNode).toBeTruthy();
 
     setStylizedOutlineSize(1080);
     const outlines = addStylizedOutline(root);

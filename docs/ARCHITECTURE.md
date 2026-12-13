@@ -14,7 +14,7 @@ flowchart LR
   World --> VFX["ParticleSystem · Weather · ShieldDomes · PrintedConstruction · Decals"]
   World <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
   World <--> Bus["EventBus + SaveStore + AssetLibrary + CharacterBatch + VehicleGlbLibrary"]
-  Physics & AI & Nature & VFX --> Pipe["RenderPipeline (HDR · EnergyBloom · GTAO · SSR · AgX · FSR1 · TAA) / BroadcastPostPass"]
+  Physics & AI & Nature & VFX --> Pipe["RenderPipeline (HDR · EnergyBloom · GTAO · SSR · AgX · FSR1 · TAA) / BroadcastPost"]
   Physics & Nature --> Shaders["DynamicFlashLights · POM/ThinFilm/Burley · CSM/GI/Froxels · Stylized Shaders"]
   AI --> UI["MinimapRadar · WorldMapOverlay · FirstPersonViewModelRig · DebugDiagnostics · BenchmarkRunner"]
 ```

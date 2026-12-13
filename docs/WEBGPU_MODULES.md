@@ -145,9 +145,35 @@ so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
 | `diagnostics.ts` | `tools/diagnostics.ts` | `Diagnostics` |
 | `benchmark.ts` | `tools/benchmark.ts` | `BenchmarkRunner`, `BENCH_TARGETS` |
 | `fxpanel.ts` | `tools/fxPanel.ts` | `buildFxPanel` |
+| — (engine) | `game/gamePipeline.ts`, `game/gameSky.ts` | `GamePipeline` (+ `addPostEffect` / `removePostEffect` / `setView`), `PostEffectStack`, `GameSky` |
+| Sign Off `setFlash.ts` | `stylized/flashLights.ts` | `DynamicFlashLights` (shaderfx `flash-lights`; GLSL path for classic materials) |
+| Sign Off shaders | `stylized/stylizedShaders.ts` | `applyBandedRimShader`, `BandedLambertLightingModel`, `addStylizedOutline`, `addPlanarReflection` |
+| Sign Off post | `stylized/broadcastPost.ts` | `BroadcastPost`, `BroadcastNode` (Dual-Kawase bloom + VHS/CRT/impact composite) |
 | `world.ts`, `world-polish.ts`, `ui.ts`, `tour.ts`, `touch-controls.ts`, `audio.ts`, rest of `main.ts` | `examples/render-lab/` | demo scene & app glue |
 
 Every system that owns GPU resources has an idempotent `dispose()`.
+
+## Game post effects (`GamePipeline.addPostEffect`)
+
+Games add their own TSL stages to the pipeline without forking `buildPost`:
+
+```ts
+pipeline.addPostEffect('broadcast', (input, ctx) => {
+  const src = ctx.toTexture(input);            // sampleable (reuses SMAA/TRAA output, else an owned RTT copy)
+  const c = ctx.toLinear(src.sample(screenUV).rgb);
+  return vec4(ctx.toDisplay(myLook(c)), 1);    // replaces the image
+}, /* order */ 0);
+pipeline.removePostEffect('broadcast');
+```
+
+`input` is the finished display-referred frame (after tone mapping, output transform, grade, AA and lens), and the
+result goes straight to the canvas. Effects run by ascending `order` (ties by insertion); adding/removing one
+rebuilds the chain on the next frame. `ctx` also gives `renderer`, `scene`, `camera`, `settings`, `isWebGPU`, the raw
+linear `sceneColor`, and `own(disposable)` for resources freed with the chain. `toLinear`/`toDisplay` invert only the
+output transfer (sRGB), so effects that grade in linear light should run with `toneMap: 'none'` (Sign Off does; it
+also sets `hdrClamp` so the scene's HDR range up to 64 reaches its bloom). `setView(scene, camera)` switches what the
+pipeline renders (Sign Off's TV room), and `BroadcastPost.renderToTarget` renders a scene through its own chain into a
+`RenderTarget`.
 
 ## Demo and checks
 

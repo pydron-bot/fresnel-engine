@@ -1,21 +1,31 @@
 /**
  * Fresnel Engine — Sign Off: Channel 0 (2.5D Late-Night Broadcast Fighting Game Demo)
  *
+ * WebGPU-native: `GamePipeline` (WebGPURenderer + TSL, WebGL 2 fallback with `?backend=webgl`) with the broadcast
+ * post as a pipeline post effect; TSL node materials throughout.
+ *
  * Showcases:
  *  - Stylized Banded Lambert + Fresnel Rim + VHS Signal-Damage Wear (`applyBandedRimShader`)
  *  - Constant-Pixel Welded Screen-Space Outlines with Skeletal Skinning (`addStylizedOutline`)
  *  - Zero-RT Planar Floor & Mirror Reflections sharing live Skeletons (`addPlanarReflection`)
  *  - 4-Slot Zero-Recompile Dynamic Flash Lights (`DynamicFlashLights`) for hits, lightning & specials
- *  - Broadcast VHS / CRT / Shockwave / Negative-Impact Post-Pass (`BroadcastPostPass`)
+ *  - Broadcast VHS / CRT / Shockwave / Negative-Impact post effect (`BroadcastPost`, a `GamePipeline` post effect)
  *  - FormantVoice 3-formant procedural fighter vocals (`dale`, `rox`) + `CHANNEL0_MUSIC_PRESETS` adaptive
  *    segment soundtrack (`MusicDirector` with automatic 1.7 kHz TV muffle filter in 3:33 a.m. Room mode!)
  *  - Live 3:33 a.m. Living Room TV (`room.glb`) rendering the live fight broadcast onto the CRT glass!
+ *    (`BroadcastPost.renderToTarget` into a `RenderTarget`; the pipeline then renders the room via `setView`)
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { materialColor, texture } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { EngineLoop } from '../../src/core/loop';
+import { detectDevice } from '../../src/core/quality';
+import { AnimationStateMachine } from '../../src/animation/stateMachine';
+import { MusicDirector } from '../../src/audio/musicDirector';
+import { FormantVoice, type VocalKind } from '../../src/audio/formantVoice';
+import { TouchControls } from '../../src/ui/touchControls';
 import {
-  AnimationStateMachine,
-  EngineLoop,
+  GamePipeline,
   DynamicFlashLights,
   createStylizedRimController,
   applyBandedRimShader,
@@ -23,15 +33,10 @@ import {
   addStylizedOutline,
   createReflectionPlane,
   addPlanarReflection,
-  BroadcastPostPass,
-  NEUTRAL_BROADCAST_GRADE,
-  MusicDirector,
-  FormantVoice,
-  TouchControls,
-  detectDevice,
+  BroadcastPost,
   type BroadcastGrade,
-  type VocalKind,
-} from '../../src/index';
+  type Settings,
+} from '../../src/webgpu';
 import { CHANNEL0_MUSIC_PRESETS } from './musicPresets';
 import { VOICE_PROFILES } from './voices';
 
@@ -39,35 +44,50 @@ const params = new URLSearchParams(window.location.search);
 const ASSET_BASE = new URL('../assets/signoff/', window.location.href).href;
 const device = detectDevice();
 
-// ---------- Renderer & Scenes ----------
-const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.NoToneMapping;
-document.body.appendChild(renderer.domElement);
-
-const post = new BroadcastPostPass(renderer, device.isPhone ? 0 : 4);
-post.setSize(window.innerWidth, window.innerHeight, device.isPhone ? 0.8 : 1.0);
-setStylizedOutlineSize(window.innerHeight);
-
+// ---------- Renderer, Pipeline & Scenes ----------
 const fightScene = new THREE.Scene();
 fightScene.background = new THREE.Color(0x0b101b);
 const fightCam = new THREE.PerspectiveCamera(30, window.innerWidth / window.innerHeight, 0.15, 80);
+
+/**
+ * Sign Off's look is its own: Lambert toon shading with no tone curve, and the broadcast post doing bloom + grading.
+ * So the pipeline runs bare (no AO / fog / sky / grade / lens / pipeline bloom / depth pre-pass), keeps the full HDR
+ * range for the broadcast bloom (`hdrClamp`), and uses SMAA in place of the old 4× MSAA scene target (none on phones).
+ */
+const SIGNOFF_SETTINGS: Settings = {
+  toneMap: 'none', exposure: 1, grade: 'off', nightLook: 'blue moon', lens: false, bloom: 'off', localTonemap: 'off',
+  ao: false, ssr: false, giMode: 'off', fog: false, froxelFog: false, volumetric: false, godrays: false, clouds: 'off',
+  contactShadows: false, festoonLights: 'off', areaLights: false, dof: 'off', motionBlur: false, shadows: 'off',
+  upscaler: 'browser bilinear', softwareVrs: false, dynRes: false, mobileBandwidth: true,
+  aa: device.isPhone ? 'off' : 'SMAA', renderScale: device.isPhone ? 0.8 : 1, hdrClamp: 64,
+};
+const pipeline = await GamePipeline.create(fightScene, fightCam, {
+  tier: device.isPhone ? 'phone' : 'high',
+  settings: SIGNOFF_SETTINGS,
+  onFatal: (m) => {
+    console.error(m);
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
+  },
+});
+const renderer = pipeline.renderer;
+
+const post = new BroadcastPost();
+const broadcastEffect = post.effect();
+pipeline.addPostEffect('broadcast', broadcastEffect);
+setStylizedOutlineSize(window.innerHeight);
 
 // 3:33 a.m. Living Room TV Scene (`room.glb`)
 const roomScene = new THREE.Scene();
 roomScene.background = new THREE.Color(0x020205);
 const roomCam = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 40);
-const tvTarget = new THREE.WebGLRenderTarget(640, 480, {
-  type: THREE.UnsignedByteType,
+// The live broadcast, in linear light (half float), shown on the CRT glass.
+const tvTarget = new THREE.RenderTarget(640, 480, {
+  type: THREE.HalfFloatType,
+  depthBuffer: false,
   minFilter: THREE.LinearFilter,
   magFilter: THREE.LinearFilter,
   generateMipmaps: false,
 });
-tvTarget.texture.repeat.set(1, -1);
-tvTarget.texture.offset.set(0, 1);
-tvTarget.texture.colorSpace = THREE.SRGBColorSpace;
 
 const roomGlow = new THREE.PointLight(0x88b4ff, 4.5, 7, 2);
 roomScene.add(new THREE.HemisphereLight(0x283552, 0x09080c, 0.45), roomGlow);
@@ -100,7 +120,7 @@ function makeContactShadow(): THREE.Mesh {
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  const mat = new THREE.MeshBasicMaterial({
+  const mat = new THREE.MeshBasicNodeMaterial({
     map: new THREE.CanvasTexture(c),
     transparent: true,
     depthWrite: false,
@@ -333,7 +353,7 @@ const SPARK_PALETTE = [0x00ffff, 0xff00ff, 0xffff00, 0xffffff, 0xff4455];
 function spawnSignalSpray(x: number, y: number, dir: number, count: number): void {
   for (let i = 0; i < count; i++) {
     const col = SPARK_PALETTE[i % SPARK_PALETTE.length];
-    const m = new THREE.Mesh(SPARK_GEO, new THREE.MeshBasicMaterial({ color: col }));
+    const m = new THREE.Mesh(SPARK_GEO, new THREE.MeshBasicNodeMaterial({ color: col }));
     m.position.set(x, y, (Math.random() - 0.5) * 0.25);
     fightScene.add(m);
     sparks.push({
@@ -357,9 +377,9 @@ function toLambertStage(root: THREE.Object3D, lightMap: THREE.Texture | null): v
     const conv = (src: THREE.Material): THREE.Material => {
       const s = src as THREE.MeshStandardMaterial;
       if (s.emissive && s.emissive.getHex() > 0x333333 && s.emissiveIntensity >= 1) {
-        return new THREE.MeshBasicMaterial({ color: s.emissive, map: s.map ?? null });
+        return new THREE.MeshBasicNodeMaterial({ color: s.emissive, map: s.map ?? null });
       }
-      const lm = new THREE.MeshLambertMaterial({
+      const lm = new THREE.MeshLambertNodeMaterial({
         color: s.color ? s.color.clone() : new THREE.Color(0xffffff),
         map: s.map ?? null,
         vertexColors: !!s.vertexColors,
@@ -402,7 +422,7 @@ async function loadFighterGlb(f: Fighter): Promise<void> {
     }
     const conv = (src: THREE.Material): THREE.Material => {
       const s = src as THREE.MeshStandardMaterial;
-      const lm = new THREE.MeshLambertMaterial({
+      const lm = new THREE.MeshLambertNodeMaterial({
         color: s.color ? s.color.clone() : new THREE.Color(0xffffff),
         map: s.map ?? null,
         vertexColors: !!s.vertexColors,
@@ -466,14 +486,17 @@ async function loadRoomGlb(): Promise<void> {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     if (m.name === 'screen') {
-      m.material = new THREE.MeshBasicMaterial({ map: tvTarget.texture, color: new THREE.Color(1.22, 1.22, 1.24) });
+      const screenMat = new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(1.22, 1.22, 1.24) });
+      // No `repeat (1, -1)` flip as with WebGLRenderTarget: node materials sample render targets upright on both backends.
+      screenMat.colorNode = texture(tvTarget.texture).mul(materialColor);
+      m.material = screenMat;
       const pos = new THREE.Vector3();
       m.getWorldPosition(pos);
       roomGlow.position.set(pos.x, pos.y + 0.1, pos.z + 0.65);
       return;
     }
     const s = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
-    const mat = new THREE.MeshLambertMaterial({
+    const mat = new THREE.MeshLambertNodeMaterial({
       color: s?.color ? s.color.clone() : new THREE.Color(0xffffff),
       map: s?.map ?? null,
       vertexColors: !!s?.vertexColors,
@@ -522,6 +545,8 @@ let roundClock = 99;
 let roundNum = 1;
 let roundOverTimer = 0;
 let autoMatch = params.get('auto') === '1' || params.get('tv') === '1';
+/** Round-start distance between the fighters (`?gap=` for tests: e.g. 1.5 starts in striking range). */
+const START_GAP = params.get('gap') ? THREE.MathUtils.clamp(Number(params.get('gap')) || 4.4, 0.9, 8) : 4.4;
 let showHitboxes = false;
 let vhsOn = true;
 let lightningTimer = 5.5;
@@ -548,7 +573,7 @@ function resetRound(fullMatch = false): void {
     segmentIdx = 0;
     applyStageAndSegment();
   }
-  const xs = [-2.2, 2.2];
+  const xs = [-START_GAP / 2, START_GAP / 2];
   for (let i = 0; i < 2; i++) {
     const f = fighters[i];
     f.x = xs[i];
@@ -613,6 +638,8 @@ function applyHit(att: Fighter, def: Fighter, dmg: number, knockX: number, knock
   }
 
   def.hp = Math.max(0, def.hp - dmg);
+  statHits++;
+  if (heavy) statHeavyHits++;
   def.wear.value = Math.min(1, 1 - def.hp / def.maxHp);
   def.vx = att.facing * knockX;
   def.vy = knockY;
@@ -785,7 +812,7 @@ function stepFighter(f: Fighter, opp: Fighter, inp: FighterInput, dt: number): v
     if (f.modeFrame === m.startup && m.projectile) {
       const pm = new THREE.Mesh(
         new THREE.OctahedronGeometry(0.28, 1),
-        new THREE.MeshBasicMaterial({ color: m.projectile.color }),
+        new THREE.MeshBasicNodeMaterial({ color: m.projectile.color }),
       );
       pm.position.set(f.x + f.facing * 0.8, f.y + 1.25, 0);
       fightScene.add(pm);
@@ -889,7 +916,7 @@ function stepFighter(f: Fighter, opp: Fighter, inp: FighterInput, dt: number): v
   const s = Math.max(0.38, 1 - f.y / 2.6);
   shadows[f.idx].position.set(f.x, 0.015, 0);
   shadows[f.idx].scale.setScalar(s);
-  (shadows[f.idx].material as THREE.MeshBasicMaterial).opacity = 0.62 * s;
+  (shadows[f.idx].material as THREE.MeshBasicNodeMaterial).opacity = 0.62 * s;
 }
 
 function updateSimulation(dt: number): void {
@@ -1012,7 +1039,14 @@ function updateSimulation(dt: number): void {
     }
   }
 
-  // Dynamic 2.5D Fight Camera (tracks midpoint + distance + hit trauma shake!)
+  updateFightCamera();
+  flashes.update(fightCam, dt, simTime);
+  updateHud();
+  if (showHitboxes) drawHitboxOverlay();
+}
+
+// Dynamic 2.5D Fight Camera (tracks midpoint + distance + hit trauma shake!)
+function updateFightCamera(): void {
   const midX = (fighters[0].x + fighters[1].x) * 0.5;
   const gap = Math.abs(fighters[1].x - fighters[0].x);
   const dist = THREE.MathUtils.clamp(gap * 1.15 + 3.6, 6.4, 12.2) - camPush;
@@ -1023,10 +1057,6 @@ function updateSimulation(dt: number): void {
   fightCam.position.set(midX + camLean + sx, targetY + dist * 0.065 + sy, dist);
   fightCam.lookAt(midX, targetY, 0);
   fightCam.rotation.z += Math.sin(simTime * 71) * 0.035 * shake;
-
-  flashes.update(fightCam, dt, simTime);
-  updateHud();
-  if (showHitboxes) drawHitboxOverlay();
 }
 
 // ---------- HUD & Hitbox Overlay ----------
@@ -1141,6 +1171,7 @@ btnAuto.addEventListener('click', () => {
 });
 function toggleTvMode(): void {
   tvMode = !tvMode;
+  statTvToggles++;
   music.setMuffled(tvMode);
   refreshAudioUi();
   updateTopButtons();
@@ -1196,44 +1227,173 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 window.addEventListener('resize', () => {
+  // The pipeline resizes the canvas and its current camera; keep the other view's camera and the outlines in step.
   const w = window.innerWidth;
   const h = window.innerHeight;
-  renderer.setSize(w, h);
   fightCam.aspect = w / h;
   fightCam.updateProjectionMatrix();
   roomCam.aspect = w / h;
   roomCam.updateProjectionMatrix();
-  post.setSize(w, h, device.isPhone ? 0.8 : 1.0);
   setStylizedOutlineSize(h);
 });
+
+// ---------- Debug hook (`globalThis.__fresnel`): deterministic stills for before/after captures & smoke tests ----------
+let debugFrozen = false;
+/** Counters for smoke tests (`__fresnel.stats()`): clean hits, heavy hits (impact frame + shockwave), TV toggles. */
+let statHits = 0;
+let statHeavyHits = 0;
+let statTvToggles = 0;
+/** Debug: show the CRT-tube framing on the fight view (what TV mode shows until `room.glb` has loaded). */
+let debugCrt = false;
+let renderedFrames = 0;
+type DebugImpact = 'none' | 'light' | 'heavy' | 'super';
+/** Freeze the simulation in a reproducible pose (`clips` sampled at `t` s), optionally mid-impact `age` s after a hit. */
+function debugStill(opts: { t?: number; clips?: [string, string]; gap?: number; impact?: DebugImpact; age?: number; wear?: [number, number] } = {}): void {
+  debugFrozen = true;
+  post.stillGrain = true;
+  document.getElementById('callout')!.classList.remove('show');
+  simTime = 1;
+  hitstopFrames = 0;
+  camTrauma = 0;
+  camLean = 0;
+  camPush = 0;
+  const gap = opts.gap ?? 2.1;
+  for (const f of fighters) {
+    f.x = f.idx === 0 ? -gap / 2 : gap / 2;
+    f.y = 0;
+    f.vx = f.vy = 0;
+    f.facing = f.idx === 0 ? 1 : -1;
+    f.wear.value = opts.wear?.[f.idx] ?? 0;
+    f.root.position.set(f.x, 0, 0);
+    f.root.rotation.y = f.facing === 1 ? Math.PI * 0.5 : -Math.PI * 0.5;
+    shadows[f.idx].position.set(f.x, 0.015, 0);
+    shadows[f.idx].scale.setScalar(1);
+    (shadows[f.idx].material as THREE.MeshBasicNodeMaterial).opacity = 0.62;
+    if (f.fsm) {
+      const want = opts.clips?.[f.idx] ?? 'idle';
+      f.fsm.fadeTo(f.fsm.hasState(want) ? want : 'idle', { loop: true, fadeSec: 0 });
+      f.fsm.update(opts.t ?? 0.6);
+    }
+  }
+  post.tear = post.split = post.impact = post.zoom = post.focus = post.drain = post.speed = post.shock = 0;
+  post.shockR = 0;
+  flashes.clear();
+  const kind = opts.impact ?? 'none';
+  if (kind !== 'none') {
+    const heavy = kind !== 'light';
+    const superHit = kind === 'super';
+    const age = opts.age ?? 0;
+    const hitX = 0;
+    const hitY = 1.15;
+    updateFightCamera();
+    fightCam.updateMatrixWorld();
+    const v = new THREE.Vector3(hitX, hitY, 0).project(fightCam);
+    post.shockX = v.x * 0.5 + 0.5;
+    post.shockY = v.y * 0.5 + 0.5;
+    if (heavy) {
+      post.shockR = 0.02 + age * 1.45;
+      post.shock = Math.max(0, (superHit ? 0.95 : 0.55) - age * 2.6);
+      post.split = Math.max(0, (superHit ? 1.0 : 0.55) - age * 3.0);
+      post.tear = Math.max(0, (superHit ? 0.9 : 0.42) - age * 2.4);
+      post.impact = Math.max(0, (superHit ? 0.95 : 0.45) - age * 8.5);
+      if (superHit) {
+        post.zoom = Math.max(0, 0.85 - age * 4.2);
+        post.drainX = post.shockX;
+        post.drainY = post.shockY;
+        post.drain = Math.max(0, 0.9 - age * 2.6);
+      }
+    } else {
+      post.split = Math.max(0, 0.22 - age * 3.0);
+    }
+    flashes.flash(hitX, hitY, 0.5, superHit ? 0xffffff : heavy ? 0xffbb44 : 0xffe4b0, superHit ? 3.2 : heavy ? 2.1 : 1.1, heavy ? 5.5 : 3.2, heavy ? 0.25 : 0.14);
+    flashes.update(fightCam, age, simTime);
+  }
+  rimCtrl.setSignal(simTime, vhsOn ? 1 : 0);
+  updateFightCamera();
+  if (kind === 'none') flashes.update(fightCam, 0, simTime);
+  updateHud();
+}
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({
+    backend: pipeline.backendName,
+    frames: renderedFrames,
+    tvMode,
+    roomReady,
+    stage: activeStage,
+    seg: segmentIdx,
+    hits: statHits,
+    heavyHits: statHeavyHits,
+    tvToggles: statTvToggles,
+    ...pipeline.stats,
+  }),
+  still: debugStill,
+  resume: () => {
+    debugFrozen = false;
+    post.stillGrain = false;
+  },
+  setCrt: (on: boolean) => {
+    debugCrt = on;
+  },
+  setTv: (on: boolean) => {
+    if (tvMode !== on) toggleTvMode();
+    updateHud();
+  },
+  setStage: (stage: StageId, seg: number) => {
+    activeStage = stage;
+    segmentIdx = seg;
+    applyStageAndSegment();
+  },
+};
 
 // ---------- Main Render Loop ----------
 const loop = new EngineLoop({
   fixedStep: 1 / 60,
-  onFixedUpdate: updateSimulation,
-  onRender: (_dt, _alpha, emaMs) => {
+  onFixedUpdate: (dt) => {
+    if (!debugFrozen) updateSimulation(dt);
+  },
+  onRender: (dt, _alpha, emaMs) => {
     const nowMs = performance.now();
-    if (tvMode && roomReady) {
+    const roomView = tvMode && roomReady;
+    syncView(roomView);
+    if (roomView) {
       // Render live 4:3 fight broadcast onto the CRT TV screen inside the 3:33 a.m. living room!
       fightCam.aspect = 4 / 3;
       fightCam.updateProjectionMatrix();
       post.crt = 0;
-      post.render(fightScene, fightCam, nowMs, tvTarget);
+      post.update(nowMs);
+      post.renderToTarget(renderer, fightScene, fightCam, tvTarget, tvPassScale());
 
       // Subtle CRT screen flicker illuminating the dark living room
       roomGlow.intensity = 4.2 + Math.sin(nowMs * 0.023) * 0.55 + post.impact * 4.5;
-      renderer.setRenderTarget(null);
-      renderer.render(roomScene, roomCam);
     } else {
       fightCam.aspect = window.innerWidth / window.innerHeight;
       fightCam.updateProjectionMatrix();
-      post.crt = tvMode ? 1 : 0;
-      post.render(fightScene, fightCam, nowMs, null);
+      post.crt = tvMode || debugCrt ? 1 : 0;
+      post.update(nowMs);
     }
+    pipeline.render(dt);
     const fps = emaMs > 0.1 ? Math.round(1000 / emaMs) : 60;
     statFps.textContent = `${fps} fps`;
+    renderedFrames++;
   },
 });
+
+/** Fight view: fight scene + broadcast post effect. Room view: the living room, plain (the TV carries the broadcast). */
+let viewIsRoom = false;
+function syncView(room: boolean): void {
+  if (room === viewIsRoom) return;
+  viewIsRoom = room;
+  pipeline.setView(room ? roomScene : fightScene, room ? roomCam : fightCam);
+  if (room) pipeline.removePostEffect('broadcast');
+  else pipeline.addPostEffect('broadcast', broadcastEffect);
+}
+
+/** The TV's fight pass: up to ~960 px tall (2× the 480-line target) rather than the full drawing buffer. */
+const tvSize = new THREE.Vector2();
+function tvPassScale(): number {
+  renderer.getDrawingBufferSize(tvSize);
+  return Math.min(1, 960 / Math.max(1, tvSize.y));
+}
 
 Promise.all([
   loadFighterGlb(fighters[0]),
@@ -1254,5 +1414,5 @@ window.addEventListener('beforeunload', () => {
   touch.dispose();
   post.dispose();
   tvTarget.dispose();
-  renderer.dispose();
+  pipeline.dispose();
 });
