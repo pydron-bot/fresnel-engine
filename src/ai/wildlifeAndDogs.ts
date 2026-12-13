@@ -14,6 +14,25 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { RoadGraph } from './roadGraph';
 import { chooseWalkAtEnd, nearestWalkPlace, type SidewalkNetwork, type WalkPlace } from './sidewalks';
 
+/** Dispose every geometry/material under `root` once (shared resources de-duplicated). */
+function disposeTree(root: THREE.Object3D): void {
+  const seen = new Set<object>();
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (!seen.has(mesh.geometry)) {
+      seen.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+      if (m && !seen.has(m)) {
+        seen.add(m);
+        m.dispose();
+      }
+    }
+  });
+}
+
 function makeEmptyWalkPlace(): WalkPlace {
   return { walk: 0, i: 0, dir: 1, cross: -1, from: 0, leg: 0 };
 }
@@ -140,6 +159,8 @@ export class DogPackSystem {
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
   private rng = 0x51a7d06;
+  private readonly externalRng: (() => number) | null;
+  private disposed = false;
 
   onDogBark?: (dog: DogAgent) => void;
   onDogYelp?: (dog: DogAgent) => void;
@@ -149,7 +170,9 @@ export class DogPackSystem {
     private readonly network: SidewalkNetwork,
     count = 8,
     leashedCount = 2,
+    opts: { rng?: () => number } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.05 });
     this.standMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(false), mat, count);
     this.strideMesh = new THREE.InstancedMesh(buildLowPolyDogGeometry(true), mat, count);
@@ -201,8 +224,24 @@ export class DogPackSystem {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
     return this.rng / 4294967296;
+  }
+
+  /** Remove & free dog meshes (shared material once), leash lines and instanced GL buffers. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const m of [this.standMesh, this.strideMesh]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.dispose();
+    }
+    (this.standMesh.material as THREE.Material).dispose();
+    this.leashLines.removeFromParent();
+    this.leashLines.geometry.dispose();
+    (this.leashLines.material as THREE.Material).dispose();
   }
 
   scareFromGunshot(sx: number, sz: number): void {
@@ -461,6 +500,17 @@ export class SeagullFlockSystem {
   readonly mesh: THREE.InstancedMesh;
   private readonly gulls: { cx: number; cz: number; r: number; alt: number; speed: number; phase: number }[] = [];
   private readonly dummy = new THREE.Object3D();
+  private disposed = false;
+
+  /** Remove & free the gull mesh, its material and instanced GL buffers. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+  }
 
   constructor(scene: THREE.Scene, count = 12, originX = 0, originZ = 0) {
     const parts: THREE.BufferGeometry[] = [];
@@ -532,6 +582,8 @@ export class OffshoreSharkSystem {
   heading = 0;
   private angle = 0;
   private leaveTimer = 0;
+  private disposed = false;
+  private glbShark: THREE.Object3D | null = null;
 
   constructor(scene: THREE.Scene, private readonly waterLevel = -0.35, enabled = false) {
     const fin = new THREE.Mesh(
@@ -555,16 +607,27 @@ export class OffshoreSharkSystem {
   async upgradeFromIslandGlb(islandGlbUrl: string): Promise<void> {
     try {
       const gltf = await new GLTFLoader().loadAsync(islandGlbUrl);
+      if (this.disposed) return; // torn down while loading: never touch the scene graph again
       const sharkNode = gltf.scene.getObjectByName('shark');
       if (sharkNode) {
         const clone = sharkNode.clone(true);
         clone.position.set(0, 0, 0);
         this.fallbackGroup.visible = false;
         this.group.add(clone);
+        this.glbShark = clone;
       }
     } catch {
       // Keep crisp procedural dorsal fin fallback
     }
+  }
+
+  /** Remove the shark group and free its procedural + GLB meshes. Pending GLB upgrades become no-ops. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.group.removeFromParent();
+    disposeTree(this.group);
+    this.glbShark = null;
   }
 
   update(
@@ -751,13 +814,17 @@ export class NorthridgeWildlifeSystem {
   private readonly dummy = new THREE.Object3D();
   private readonly col = new THREE.Color();
   private rng = 0x7711d1fe;
+  private readonly externalRng: (() => number) | null;
+  private disposed = false;
   readonly enabled: boolean;
 
   constructor(
     private readonly scene: THREE.Scene,
     private readonly graph: RoadGraph,
     enabled = false,
+    opts: { rng?: () => number } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     this.enabled = enabled;
     const cap = enabled ? 22 : 1;
     this.fallbackMesh = new THREE.InstancedMesh(
@@ -830,8 +897,31 @@ export class NorthridgeWildlifeSystem {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
     return this.rng / 4294967296;
+  }
+
+  /** Remove & free fallback, eye-shine and GLB pose meshes (+ instanced GL buffers). Late GLB loads are discarded. Idempotent. */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const m of [this.fallbackMesh, this.eyeShineMesh]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+      m.dispose();
+    }
+    let shared: THREE.Material | null = null;
+    for (const m of this.glbPoseMeshes.values()) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      shared = m.material as THREE.Material;
+      m.dispose();
+    }
+    shared?.dispose();
+    this.glbPoseMeshes.clear();
+    this.glbReady = false;
   }
 
   /** Upgrade wildlife visuals to real multi-pose `forest.glb` Blender models (`deer, elk, moose, bear_up, owl_fly`, etc.)! */
@@ -839,6 +929,8 @@ export class NorthridgeWildlifeSystem {
     if (!this.enabled) return;
     try {
       const gltf = await new GLTFLoader().loadAsync(forestGlbUrl);
+      // Torn down while the GLB was in flight: don't add meshes to a scene we no longer own.
+      if (this.disposed) return;
       const poseNames = [
         'deer', 'deer_stride', 'deer_graze',
         'buck', 'buck_stride', 'buck_graze',
@@ -902,7 +994,9 @@ export class NorthridgeWildlifeSystem {
       const pdz = a.z - playerCar.z;
       const pDist = Math.hypot(pdx, pdz);
       if (pDist > 130) {
-        const ang = Math.atan2(playerCar.z, playerCar.x) + (this.rand() - 0.5) * 2.2;
+        // Respawn ahead of the player's HEADING (not along the world-origin -> player bearing, which
+        // biased every herd to one side of the map wherever the player happened to be).
+        const ang = Math.atan2(hdz, hdx) + (this.rand() - 0.5) * 2.2;
         const rad = 58 + this.rand() * 44;
         a.x = playerCar.x + Math.cos(ang) * rad;
         a.z = playerCar.z + Math.sin(ang) * rad;

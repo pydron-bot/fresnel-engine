@@ -42,6 +42,8 @@ const CALL_PEAK = 0.05;
 const CHOIR_GAIN = 3.3;
 const AIR_PEAK = 0.011;
 const LOOKAHEAD = 1.2;
+/** Lead time used when re-syncing the scheduler after a main-thread stall (never schedule in the past). */
+const RESYNC_LEAD = 0.05;
 
 const VOWELS: Record<'choir-ah' | 'choir-oo', [number, number, number][]> = {
   'choir-ah': [[780, 3.0, 1], [1180, 3.5, 0.55], [2600, 4.5, 0.18]],
@@ -225,6 +227,10 @@ export class ProceduralMusicEngine {
   private drifting = false;
   private held: { c: Chord; gains: GainNode[] } | null = null;
   private stopped = false;
+  private disposed = false;
+  private cleanupTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Parsed drum step grids keyed by their source string (re-parsing every 16th was pure garbage). */
+  private readonly stepCache = new Map<string, number[]>();
 
   /** Live per-layer mute set (e.g. `engine.mutedLayers.add('drums')` for interactive music studio!). */
   readonly mutedLayers = new Set<string>();
@@ -388,20 +394,71 @@ export class ProceduralMusicEngine {
     this.out.gain.cancelScheduledValues(t);
     this.out.gain.setValueAtTime(this.out.gain.value, t);
     this.out.gain.linearRampToValueAtTime(0, t + Math.max(0.05, fade));
-    const cleanup = () => {
-      for (const n of this.nodes) {
-        try { (n as AudioScheduledSourceNode).stop?.(); } catch { /* already stopped */ }
-        try { n.disconnect(); } catch { /* ignore */ }
-      }
-    };
-    if (typeof setTimeout !== 'undefined') setTimeout(cleanup, (fade + 0.3) * 1000);
-    else cleanup();
+    if (typeof setTimeout !== 'undefined') {
+      this.cleanupTimer = setTimeout(() => {
+        this.cleanupTimer = null;
+        this.releaseNodes();
+      }, (fade + 0.3) * 1000);
+    } else {
+      this.releaseNodes();
+    }
+  }
+
+  private releaseNodes(): void {
+    for (const n of this.nodes) {
+      try { (n as AudioScheduledSourceNode).stop?.(); } catch { /* already stopped */ }
+      try { n.disconnect(); } catch { /* ignore */ }
+    }
+    this.nodes.length = 0;
+    this.drumPans.length = 0;
+  }
+
+  /**
+   * Hard teardown: stop the scheduler timer and any pending fade-out timer, stop all long-lived sources
+   * (chorus LFOs, air bed) and disconnect every node right now (no fade). Idempotent; safe after `stop()`.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.stopped = true;
+    if (this.timer !== null) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
+    if (this.cleanupTimer !== null) {
+      clearTimeout(this.cleanupTimer);
+      this.cleanupTimer = null;
+    }
+    this.releaseNodes();
+    this.queue = [];
+    this.held = null;
+    this.arpOn = null;
+    this.stepCache.clear();
+  }
+
+  /**
+   * After a main-thread stall the `next*` clocks can lag the audio clock by seconds; scheduling the
+   * backlog would fire a burst of overlapping notes, many in the past. Shift every layer clock by the
+   * same amount so the earliest lands at `now + RESYNC_LEAD`: missed steps are skipped (not replayed)
+   * and relative bar/beat alignment between layers is preserved exactly.
+   */
+  private resync(now: number): void {
+    const earliest = Math.min(this.nextChord, this.nextBell, this.nextPulse, this.nextStep, this.nextArp, this.nextCall);
+    if (!(earliest < now)) return;
+    const shift = now + RESYNC_LEAD - earliest;
+    this.nextChord += shift;
+    this.nextBell += shift;
+    this.nextPulse += shift;
+    this.nextStep += shift;
+    this.nextArp += shift;
+    this.nextCall += shift;
   }
 
   /** Manually advance lookahead scheduler (used by OfflineAudioContext & tests). */
   tick(): void {
     if (this.stopped) return;
     const now = this.c.currentTime, ahead = now + LOOKAHEAD;
+    this.resync(now);
     this.levels();
     const m = this.mood(), bars = scoreBars(m);
     while (this.nextChord < ahead) {
@@ -824,7 +881,7 @@ export class ProceduralMusicEngine {
     const at = t + (n % 2 ? dur * Math.min(0.5, fin(m.swing, 0)) : 0);
     m.drumTracks.forEach((tr, k) => {
       const hit = DRUM_HITS[tr?.sound];
-      const { steps } = parseSteps(tr?.steps);
+      const steps = this.parsedSteps(tr?.steps);
       if (!hit || !steps.length) return;
       const v = steps[n % steps.length];
       if (!v) return;
@@ -844,6 +901,17 @@ export class ProceduralMusicEngine {
       this.played.hits++;
     });
     return dur;
+  }
+
+  private parsedSteps(text: string | undefined): number[] {
+    const key = text ?? '';
+    let steps = this.stepCache.get(key);
+    if (!steps) {
+      if (this.stepCache.size > 256) this.stepCache.clear();
+      steps = parseSteps(key).steps;
+      this.stepCache.set(key, steps);
+    }
+    return steps;
   }
 
   private basslineStep(t: number, n: number, dur: number, m: MusicDef): void {

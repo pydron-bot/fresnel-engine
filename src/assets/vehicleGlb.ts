@@ -71,6 +71,34 @@ export interface VehicleInstanceHandle {
   tailMats: THREE.MeshStandardMaterial[];
   sirenBlueMats: THREE.MeshStandardMaterial[];
   sirenRedMats: THREE.MeshStandardMaterial[];
+  /**
+   * Detach `root` and free every material created for THIS instance (shared archetype geometry and
+   * library textures are left alone — they belong to `VehicleGlbLibrary.dispose()`). Idempotent.
+   */
+  dispose(): void;
+}
+
+/** Thrown by `VehicleGlbLibrary.load(..., { strict: true })` when the vehicle pack cannot be loaded. */
+export class VehicleGlbLoadError extends Error {
+  readonly url: string;
+  override readonly cause: unknown;
+  constructor(url: string, cause: unknown) {
+    super(`[VehicleGlbLibrary] failed to load vehicle pack "${url}": ${cause instanceof Error ? cause.message : String(cause)}`);
+    this.name = 'VehicleGlbLoadError';
+    this.url = url;
+    this.cause = cause;
+  }
+}
+
+function makeInstanceDisposer(root: THREE.Object3D, materials: Iterable<THREE.Material>): () => void {
+  let done = false;
+  const mats = [...materials];
+  return () => {
+    if (done) return;
+    done = true;
+    root.removeFromParent();
+    for (const m of mats) m.dispose();
+  };
 }
 
 function isFrontWheelNode(obj: THREE.Object3D): boolean {
@@ -149,14 +177,34 @@ export class VehicleGlbLibrary {
   readonly roots = new Map<string, THREE.Object3D>();
   readonly instancedGeometries = new Map<string, THREE.BufferGeometry>();
   decals: THREE.Texture | null = null;
+  /** Set when `load()` degraded to an empty library (missing / broken `vehicles.glb`). */
+  loadError: VehicleGlbLoadError | null = null;
+  private disposed = false;
 
-  static async load(vehiclesGlbUrl: string, decalsUrl?: string): Promise<VehicleGlbLibrary> {
+  /** True when no archetypes are available (load failed or empty pack) — callers keep procedural cars. */
+  get isEmpty(): boolean {
+    return this.roots.size === 0;
+  }
+
+  /**
+   * Load a multi-archetype vehicle pack. By default a missing/broken pack (e.g. HTTP 404) does NOT reject:
+   * it logs a clear warning and resolves to an EMPTY library (`isEmpty`, `loadError` set) so callers keep
+   * their procedural fallback (`TrafficSystem`'s built-in cars; `createInstance` returns `null`).
+   * Pass `{ strict: true }` to reject with a typed `VehicleGlbLoadError` instead.
+   */
+  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
     const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
 
     const [gltf, decals] = await Promise.all([
-      gltfLoader.loadAsync(vehiclesGlbUrl),
+      gltfLoader.loadAsync(vehiclesGlbUrl).catch((err: unknown) => {
+        const e = new VehicleGlbLoadError(vehiclesGlbUrl, err);
+        if (opts.strict) throw e;
+        console.warn(`${e.message} — falling back to procedural vehicles.`);
+        lib.loadError = e;
+        return null;
+      }),
       decalsUrl
         ? texLoader.loadAsync(decalsUrl).then(
             (t) => {
@@ -169,6 +217,10 @@ export class VehicleGlbLibrary {
           )
         : Promise.resolve(null),
     ]);
+    if (!gltf) {
+      decals?.dispose();
+      return lib;
+    }
     lib.decals = decals;
 
     for (const child of [...gltf.scene.children]) {
@@ -189,6 +241,7 @@ export class VehicleGlbLibrary {
    * with GPU front-wheel steering, crisp `vehicle_decals.png` overlay, lights & red/blue siren bars!).
    */
   createInstance(archetype: string, paintHex?: number): VehicleInstanceHandle | null {
+    if (this.disposed) return null;
     const src = this.roots.get(archetype);
     if (!src) return null;
 
@@ -340,6 +393,7 @@ else if (pkE == 7) totalEmissiveRadiance += vec3(1.0, 0.14, 0.14) * uRedGlow;`,
         tailMats: [tailMatProxy],
         sirenBlueMats: [sirenBlueProxy],
         sirenRedMats: [sirenRedProxy],
+        dispose: makeInstanceDisposer(root, [mat, paintMatProxy, headMatProxy, tailMatProxy, sirenBlueProxy, sirenRedProxy]),
       };
     }
 
@@ -445,7 +499,18 @@ diffuseColor.rgb = mix(diffuseColor.rgb, carDec.rgb, carDec.a * 0.92);`,
         : wrapMat(mesh.material);
     });
 
-    return { root, frontWheels, seatAnchor, paintMats, headMats, tailMats, sirenBlueMats, sirenRedMats };
+    return {
+      root,
+      frontWheels,
+      seatAnchor,
+      paintMats,
+      headMats,
+      tailMats,
+      sirenBlueMats,
+      sirenRedMats,
+      // Cloned meshes share the library's geometry & PBR textures: only the per-instance materials are freed.
+      dispose: makeInstanceDisposer(root, clonedMats.values()),
+    };
   }
 
   /**
@@ -510,5 +575,41 @@ if (pk == 0) {
     };
     mat.customProgramCacheKey = () => `fe-civic-batch-${decalsTex ? 'dec' : 'plain'}`;
     return mat;
+  }
+
+  /**
+   * Free the merged archetype geometries, source GLB meshes/materials and the decal texture. Instances
+   * created earlier share these, so dispose them (or stop rendering them) first. Idempotent.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const g of this.instancedGeometries.values()) g.dispose();
+    this.instancedGeometries.clear();
+    const seen = new Set<object>();
+    for (const root of this.roots.values()) {
+      root.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (!seen.has(mesh.geometry)) {
+          seen.add(mesh.geometry);
+          mesh.geometry.dispose();
+        }
+        for (const m of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
+          if (!m || seen.has(m)) continue;
+          seen.add(m);
+          const sm = m as THREE.MeshStandardMaterial;
+          // Shared procedural car PBR maps (module cache) are reused across libraries: don't free those.
+          if (sm.map && !seen.has(sm.map) && sm.map !== this.decals) {
+            seen.add(sm.map);
+            sm.map.dispose();
+          }
+          m.dispose();
+        }
+      });
+    }
+    this.roots.clear();
+    this.decals?.dispose();
+    this.decals = null;
   }
 }

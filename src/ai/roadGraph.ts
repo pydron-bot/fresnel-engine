@@ -47,17 +47,90 @@ export interface NetworkEdgeInput {
   major?: boolean;
 }
 
+/**
+ * Binary min-heap of A* open-set entries ordered by `(f, seq)`. `seq` is the order in which a node
+ * (re-)entered the open set, which reproduces the exact tie-breaking of the original linear scan over
+ * an insertion-ordered `Set` (first-inserted node wins among equal `f`).
+ */
+class OpenHeap {
+  private readonly ids: number[] = [];
+  private readonly fs: number[] = [];
+  private readonly seqs: number[] = [];
+
+  get size(): number {
+    return this.ids.length;
+  }
+
+  private less(i: number, j: number): boolean {
+    return this.fs[i] < this.fs[j] || (this.fs[i] === this.fs[j] && this.seqs[i] < this.seqs[j]);
+  }
+
+  private swap(i: number, j: number): void {
+    const id = this.ids[i], f = this.fs[i], sq = this.seqs[i];
+    this.ids[i] = this.ids[j]; this.fs[i] = this.fs[j]; this.seqs[i] = this.seqs[j];
+    this.ids[j] = id; this.fs[j] = f; this.seqs[j] = sq;
+  }
+
+  push(id: number, f: number, seq: number): void {
+    this.ids.push(id);
+    this.fs.push(f);
+    this.seqs.push(seq);
+    let i = this.ids.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (!this.less(i, parent)) break;
+      this.swap(i, parent);
+      i = parent;
+    }
+  }
+
+  /** Pops the minimum entry into `out` (`[id, f]`). */
+  pop(out: [number, number]): void {
+    out[0] = this.ids[0];
+    out[1] = this.fs[0];
+    const last = this.ids.length - 1;
+    this.swap(0, last);
+    this.ids.pop();
+    this.fs.pop();
+    this.seqs.pop();
+    let i = 0;
+    const n = this.ids.length;
+    for (;;) {
+      const l = i * 2 + 1;
+      const r = l + 1;
+      let m = i;
+      if (l < n && this.less(l, m)) m = l;
+      if (r < n && this.less(r, m)) m = r;
+      if (m === i) break;
+      this.swap(i, m);
+      i = m;
+    }
+  }
+}
+
 export class RoadGraph {
   readonly nodes: RoadNode[] = [];
   readonly edges: RoadEdge[] = [];
   readonly outgoing = new Map<number, RoadEdge[]>();
   signalCycleSec = 14.0;
 
+  /** Lazily built uniform grid over node positions for `nearestNode` (rebuilt after `addNode`). */
+  private nodeGrid: { minX: number; minZ: number; cell: number; w: number; h: number; cells: number[][] } | null = null;
+
   addNode(x: number, z: number, hasSignal = true, phaseOffset = 0): RoadNode {
     const node: RoadNode = { id: this.nodes.length, x, z, hasSignal, phaseOffset };
     this.nodes.push(node);
     this.outgoing.set(node.id, []);
+    this.nodeGrid = null;
     return node;
+  }
+
+  /** The opposite-direction twin of `edge` (`to -> from`), if the road is two-way. */
+  reverseOf(edge: RoadEdge): RoadEdge | null {
+    for (const e of this.outgoing.get(edge.to) ?? []) {
+      if (e.to === edge.from) return e;
+    }
+    return null;
   }
 
   addEdge(from: number, to: number, speedLimit = 13.5, roadWidth = 11): RoadEdge {
@@ -177,44 +250,91 @@ export class RoadGraph {
     return 'yellow';
   }
 
-  nearestNode(x: number, z: number): RoadNode | null {
-    let best: RoadNode | null = null;
-    let bestD2 = Infinity;
+  private buildNodeGrid(): NonNullable<RoadGraph['nodeGrid']> {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const n of this.nodes) {
-      const dx = n.x - x;
-      const dz = n.z - z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = n;
-      }
+      if (n.x < minX) minX = n.x;
+      if (n.x > maxX) maxX = n.x;
+      if (n.z < minZ) minZ = n.z;
+      if (n.z > maxZ) maxZ = n.z;
     }
-    return best;
+    const spanX = Math.max(1e-3, maxX - minX);
+    const spanZ = Math.max(1e-3, maxZ - minZ);
+    // ~2 nodes per cell on average, capped so tiny or degenerate graphs stay a single cell.
+    const cell = Math.max(1e-3, Math.sqrt((spanX * spanZ * 2) / Math.max(1, this.nodes.length)), Math.max(spanX, spanZ) / 256);
+    const w = Math.max(1, Math.ceil(spanX / cell) + 1);
+    const h = Math.max(1, Math.ceil(spanZ / cell) + 1);
+    const cells: number[][] = Array.from({ length: w * h }, () => []);
+    for (const n of this.nodes) {
+      const cx = Math.min(w - 1, Math.floor((n.x - minX) / cell));
+      const cz = Math.min(h - 1, Math.floor((n.z - minZ) / cell));
+      cells[cz * w + cx].push(n.id);
+    }
+    return { minX, minZ, cell, w, h, cells };
   }
 
-  /** Exact A* shortest path returning ordered node IDs from `startId` to `goalId`. */
+  /** Nearest node to `(x, z)` (ties -> lowest id, identical to a linear scan) via an expanding ring grid search. */
+  nearestNode(x: number, z: number): RoadNode | null {
+    if (this.nodes.length === 0) return null;
+    const grid = (this.nodeGrid ??= this.buildNodeGrid());
+    const { minX, minZ, cell, w, h, cells } = grid;
+    const qx = Math.min(w - 1, Math.max(0, Math.floor((x - minX) / cell)));
+    const qz = Math.min(h - 1, Math.max(0, Math.floor((z - minZ) / cell)));
+    let best = -1;
+    let bestD2 = Infinity;
+    const maxRing = Math.max(w, h);
+    for (let ring = 0; ring <= maxRing; ring++) {
+      const x0 = qx - ring, x1 = qx + ring, z0 = qz - ring, z1 = qz + ring;
+      for (let cz = z0; cz <= z1; cz++) {
+        if (cz < 0 || cz >= h) continue;
+        const edgeRow = cz === z0 || cz === z1;
+        for (let cx = x0; cx <= x1; cx += edgeRow ? 1 : x1 - x0 || 1) {
+          if (cx < 0 || cx >= w) continue;
+          for (const id of cells[cz * w + cx]) {
+            const n = this.nodes[id];
+            const dx = n.x - x;
+            const dz = n.z - z;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < bestD2 || (d2 === bestD2 && id < best)) {
+              bestD2 = d2;
+              best = id;
+            }
+          }
+        }
+      }
+      // Any node in ring r+1 or beyond is at least `ring * cell` away from the query point.
+      if (best >= 0 && Math.sqrt(bestD2) < ring * cell) break;
+    }
+    return best >= 0 ? this.nodes[best] : null;
+  }
+
+  /**
+   * Exact A* shortest path returning ordered node IDs from `startId` to `goalId`.
+   * Binary-heap open set (O((V + E) log V)); results and tie-breaking match the original linear-scan version.
+   */
   findPath(startId: number, goalId: number): number[] {
     if (startId === goalId) return [startId];
     const goal = this.nodes[goalId];
     if (!this.nodes[startId] || !goal) return [];
 
-    const open = new Set<number>([startId]);
     const cameFrom = new Map<number, number>();
     const gScore = new Map<number, number>([[startId, 0]]);
-    const fScore = new Map<number, number>([
-      [startId, Math.hypot(goal.x - this.nodes[startId].x, goal.z - this.nodes[startId].z)],
-    ]);
+    const fScore = new Map<number, number>();
+    /** Nodes currently in the open set -> their insertion sequence number. */
+    const openSeq = new Map<number, number>();
+    const heap = new OpenHeap();
+    let seq = 0;
+    const startF = Math.hypot(goal.x - this.nodes[startId].x, goal.z - this.nodes[startId].z);
+    fScore.set(startId, startF);
+    openSeq.set(startId, seq);
+    heap.push(startId, startF, seq++);
+    const top: [number, number] = [0, 0];
 
-    while (open.size > 0) {
-      let current = -1;
-      let bestF = Infinity;
-      for (const id of open) {
-        const f = fScore.get(id) ?? Infinity;
-        if (f < bestF) {
-          bestF = f;
-          current = id;
-        }
-      }
+    while (heap.size > 0) {
+      heap.pop(top);
+      const current = top[0];
+      // Lazy deletion: skip entries for closed nodes or superseded (stale) f values.
+      if (!openSeq.has(current) || top[1] !== fScore.get(current)) continue;
       if (current === goalId) {
         const path: number[] = [current];
         let cur = current;
@@ -224,7 +344,7 @@ export class RoadGraph {
         }
         return path.reverse();
       }
-      open.delete(current);
+      openSeq.delete(current);
       const curG = gScore.get(current) ?? Infinity;
       for (const edge of this.outgoing.get(current) ?? []) {
         const tentative = curG + edge.length;
@@ -232,8 +352,14 @@ export class RoadGraph {
           cameFrom.set(edge.to, current);
           gScore.set(edge.to, tentative);
           const n = this.nodes[edge.to];
-          fScore.set(edge.to, tentative + Math.hypot(goal.x - n.x, goal.z - n.z));
-          open.add(edge.to);
+          const f = tentative + Math.hypot(goal.x - n.x, goal.z - n.z);
+          fScore.set(edge.to, f);
+          let sq = openSeq.get(edge.to);
+          if (sq === undefined) {
+            sq = seq++;
+            openSeq.set(edge.to, sq);
+          }
+          heap.push(edge.to, f, sq);
         }
       }
     }

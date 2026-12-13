@@ -34,6 +34,8 @@ export class AnimationStateMachine {
   private readonly states = new Map<string, StateEntry>();
   private current: string | null = null;
   private prevNormTime = 0;
+  /** True until the first `update()` after entering a state, so `at = 0` events fire exactly once on entry. */
+  private freshState = false;
 
   constructor(root: THREE.Object3D, clips: readonly THREE.AnimationClip[] = []) {
     this.mixer = new THREE.AnimationMixer(root);
@@ -104,6 +106,7 @@ export class AnimationStateMachine {
 
     this.current = name;
     this.prevNormTime = 0;
+    this.freshState = true;
     return true;
   }
 
@@ -117,15 +120,26 @@ export class AnimationStateMachine {
     const dur = Math.max(1e-4, entry.clip.duration);
     const norm = entry.loop ? (entry.action.time % dur) / dur : Math.min(1, entry.action.time / dur);
 
-    for (const ev of entry.events) {
-      const wrapped = entry.loop && norm < this.prevNormTime;
-      const crossed = wrapped
-        ? ev.at >= this.prevNormTime || ev.at <= norm
-        : ev.at >= this.prevNormTime && ev.at <= norm;
-      if (crossed) {
-        ev.onTrigger(this.current, ev.name);
+    const prev = this.prevNormTime;
+    const stateName = this.current;
+    if (this.freshState) {
+      // First sample of this state: closed interval [0, norm] so `at = 0` fires exactly once on entry.
+      this.freshState = false;
+      for (const ev of entry.events) {
+        if (ev.at <= norm) ev.onTrigger(stateName, ev.name);
+      }
+    } else if (norm !== prev) {
+      // Half-open (prev, norm]: a clamped one-shot or a zero-dt frame (norm === prev) never re-fires.
+      const wrapped = entry.loop && norm < prev;
+      for (const ev of entry.events) {
+        const crossed = wrapped
+          ? ev.at > prev || ev.at <= norm // (prev, 1] then [0, norm] on loop wrap
+          : ev.at > prev && ev.at <= norm;
+        if (crossed) ev.onTrigger(stateName, ev.name);
       }
     }
+    // A callback may have switched state (fadeTo resets prevNormTime / freshState): don't clobber it.
+    if (this.current !== stateName || this.freshState) return;
     this.prevNormTime = norm;
 
     if (!entry.loop && entry.nextState && entry.action.time >= dur - 1e-4) {

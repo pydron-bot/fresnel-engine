@@ -16,10 +16,56 @@ export interface CloneModelOptions {
   receiveShadow?: boolean;
 }
 
+type RimPatchFn = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
+
+/**
+ * Rim patches keyed on the exact `onBeforeCompile` function identity (NOT on `userData`, which
+ * `Material.clone()` deep-copies while silently dropping `onBeforeCompile`).
+ */
+const RIM_PATCHES = new WeakMap<RimPatchFn, { cacheKey: () => string }>();
+
+/** Re-attach a Fresnel rim patch (if any) from `src` onto its fresh `clone` (which three.js leaves unpatched). */
+function carryRimPatch(src: THREE.Material, clone: THREE.Material): void {
+  const fn = src.onBeforeCompile as RimPatchFn;
+  const patch = RIM_PATCHES.get(fn);
+  if (!patch) return;
+  clone.onBeforeCompile = fn;
+  clone.customProgramCacheKey = patch.cacheKey;
+  clone.needsUpdate = true;
+}
+
+function disposeObjectTree(root: THREE.Object3D, seen: Set<object>): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (mesh.geometry && !seen.has(mesh.geometry)) {
+      seen.add(mesh.geometry);
+      mesh.geometry.dispose();
+    }
+    const mats = mesh.material ? (Array.isArray(mesh.material) ? mesh.material : [mesh.material]) : [];
+    for (const mat of mats) {
+      if (!mat || seen.has(mat)) continue;
+      seen.add(mat);
+      for (const value of Object.values(mat)) {
+        if (value && (value as THREE.Texture).isTexture && !seen.has(value)) {
+          seen.add(value);
+          (value as THREE.Texture).dispose();
+        }
+      }
+      mat.dispose();
+    }
+    if ((obj as THREE.SkinnedMesh).isSkinnedMesh) (obj as THREE.SkinnedMesh).skeleton?.dispose();
+  });
+}
+
 export class AssetLibrary {
   private readonly scenes = new Map<string, THREE.Object3D>();
   private readonly animations = new Map<string, THREE.AnimationClip[]>();
   private readonly loader = new GLTFLoader();
+  private disposed = false;
+
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
 
   /** Register a pre-built or procedurally constructed Object3D (useful for tests & fallbacks). */
   register(name: string, root: THREE.Object3D, clips: THREE.AnimationClip[] = []): void {
@@ -58,6 +104,11 @@ export class AssetLibrary {
         }
         try {
           const gltf = await this.loader.loadAsync(`${prefix}${name}${suffix}`);
+          if (this.disposed) {
+            // Library was torn down while this file was in flight: free it instead of caching it.
+            disposeObjectTree(gltf.scene, new Set());
+            return;
+          }
           gltf.scene.traverse((obj) => {
             const mesh = obj as THREE.Mesh;
             if (!mesh.isMesh) return;
@@ -112,6 +163,7 @@ export class AssetLibrary {
           let c = copies.get(mat);
           if (!c) {
             c = mat.clone();
+            carryRimPatch(mat, c);
             copies.set(mat, c);
           }
           return c;
@@ -149,9 +201,11 @@ export class AssetLibrary {
   ): void {
     const rimCol = new THREE.Color(rimColorHex);
     for (const mat of materials) {
-      if (mat.userData._feRimPatched) continue;
+      // Key on the live onBeforeCompile identity: a cloned material keeps `userData._feRimPatched`
+      // but loses the hook, so a userData-only check would wrongly skip re-patching it.
+      if (RIM_PATCHES.has(mat.onBeforeCompile as RimPatchFn)) continue;
       mat.userData._feRimPatched = true;
-      mat.onBeforeCompile = (sh) => {
+      const patch: RimPatchFn = (sh) => {
         sh.uniforms.uFeRimCol = { value: rimCol };
         sh.uniforms.uFeRimStr = { value: strength };
         sh.fragmentShader = sh.fragmentShader
@@ -163,8 +217,30 @@ float feRimNdv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1
 totalEmissiveRadiance += uFeRimCol * pow(1.0 - feRimNdv, 3.0) * uFeRimStr;`,
           );
       };
-      mat.customProgramCacheKey = () => `fe-rim-${cacheTag}`;
+      const cacheKey = () => `fe-rim-${cacheTag}`;
+      RIM_PATCHES.set(patch, { cacheKey });
+      mat.onBeforeCompile = patch;
+      mat.customProgramCacheKey = cacheKey;
       mat.needsUpdate = true;
     }
+  }
+
+  /** True if `mat` currently carries a Fresnel silhouette rim patch (survives `AssetLibrary` clones). */
+  static hasSilhouetteRim(mat: THREE.Material): boolean {
+    return RIM_PATCHES.has(mat.onBeforeCompile as RimPatchFn);
+  }
+
+  /**
+   * Free every cached source model (geometries, materials, textures, skeletons) and forget all clips.
+   * Clones made with `clone()`/`cloneSkinned()` share geometry/textures with these sources, so call this
+   * only once those clones are no longer rendered. Idempotent; in-flight `loadManifest` results are discarded.
+   */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    const seen = new Set<object>();
+    for (const root of this.scenes.values()) disposeObjectTree(root, seen);
+    this.scenes.clear();
+    this.animations.clear();
   }
 }

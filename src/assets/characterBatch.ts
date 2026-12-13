@@ -630,10 +630,16 @@ export class ContactShadows {
     }
   }
 
+  private disposed = false;
+
+  /** Free geometry, material and the instanced GL buffers (r186 frees those only on the mesh's dispose event). Idempotent. */
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
   }
 }
 
@@ -769,6 +775,13 @@ export class CharacterBatch {
   private warned = false;
   private readonly url: string;
   private loadStarted = false;
+  private disposed = false;
+  /** RNG for per-character animation desync (gait / idle phase). Inject a seeded `() => number` for determinism. */
+  rng: () => number = Math.random;
+
+  get isDisposed(): boolean {
+    return this.disposed;
+  }
 
   constructor(
     url: string,
@@ -817,12 +830,18 @@ export class CharacterBatch {
   }
 
   ensureLoaded(): void {
-    if (this.loadStarted || !this.url) return;
+    if (this.loadStarted || !this.url || this.disposed) return;
     this.loadStarted = true;
     const url = this.url;
     new GLTFLoader().loadAsync(url).then(
-      (gltf) => this.useModel(gltf.scene, gltf.animations),
-      (err) => console.warn(`[CharacterBatch] Failed to load ${url}:`, err),
+      (gltf) => {
+        // Batch torn down while the GLB was in flight: never build GPU resources for it.
+        if (this.disposed) return;
+        this.useModel(gltf.scene, gltf.animations);
+      },
+      (err) => {
+        if (!this.disposed) console.warn(`[CharacterBatch] Failed to load ${url}:`, err);
+      },
     );
   }
 
@@ -905,6 +924,7 @@ export class CharacterBatch {
 
   /** Directly ingest a loaded/synthetic Object3D + clips (also useful for unit tests). */
   useModel(scene: THREE.Object3D, clips: THREE.AnimationClip[]): void {
+    if (this.disposed) return;
     scene.updateMatrixWorld(true);
     const bones: THREE.Object3D[] = [];
     const palette = SLOTS.map((s) => new THREE.Color(SLOT_DEFAULT[s]));
@@ -999,6 +1019,10 @@ export class CharacterBatch {
     matrices.array.set(
       this.mesh.instanceMatrix.array.subarray(0, Math.min(this.mesh.instanceMatrix.array.length, capacity * 16)),
     );
+    // r186 frees an InstancedMesh's instanceMatrix GL buffer (and VAO state) only on the mesh's 'dispose'
+    // event. Fire it for the OLD attribute before swapping, so a resize doesn't leak a GPU buffer. The
+    // renderer re-registers its listener and uploads the new attribute on the next frame.
+    this.mesh.dispatchEvent({ type: 'dispose' });
     this.mesh.instanceMatrix = matrices;
   }
 
@@ -1102,12 +1126,16 @@ export class CharacterBatch {
     }
   }
 
+  /** Free geometry, materials, the crowd data texture and instanced GL buffers; cancels pending loads. Idempotent. */
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     if (this.mesh.customDepthMaterial) this.mesh.customDepthMaterial.dispose();
     (this.uniforms.uCrowdTex.value as THREE.DataTexture).dispose();
+    this.mesh.dispose();
   }
 }
 
@@ -1181,8 +1209,8 @@ export class CharacterModel {
   private downPhase: 'none' | 'fall' | 'down' | 'getup' = 'none';
   private aimPose: ArmedPose = false;
   private actKind: 'none' | 'shoot' | 'punch' | 'throw' | 'hail' = 'none';
-  private gait = Math.random();
-  private idleTime = Math.random() * 2;
+  private gait: number;
+  private idleTime: number;
   private walkSpeed = 1.6;
   private runSpeed = 5.5;
   private armR: THREE.Object3D | null = null;
@@ -1210,6 +1238,8 @@ export class CharacterModel {
     private batch: CharacterBatch,
     outfit: Outfit,
   ) {
+    this.gait = batch.rng();
+    this.idleTime = batch.rng() * 2;
     this.root.add(this.body);
     this.setOutfit(outfit);
   }
@@ -1707,6 +1737,7 @@ export class HeldWeapons {
   private readonly muzzleHeight = { ...MUZZLE_HEIGHT_GUESS };
   loaded = false;
   private warned = false;
+  private disposed = false;
 
   constructor(
     url = '',
@@ -1735,8 +1766,12 @@ export class HeldWeapons {
 
     if (url) {
       new GLTFLoader().loadAsync(url).then(
-        (gltf) => this.useModel(gltf.scene),
-        (err) => console.warn(`[HeldWeapons] Failed to load ${url}:`, err),
+        (gltf) => {
+          if (!this.disposed) this.useModel(gltf.scene);
+        },
+        (err) => {
+          if (!this.disposed) console.warn(`[HeldWeapons] Failed to load ${url}:`, err);
+        },
       );
     }
   }
@@ -1776,6 +1811,7 @@ export class HeldWeapons {
   }
 
   useModel(scene: THREE.Object3D): void {
+    if (this.disposed) return;
     const parts: THREE.BufferGeometry[] = [];
     const colour = new THREE.Color();
     for (const kind of HELD_LIST) {
@@ -1823,10 +1859,14 @@ export class HeldWeapons {
     this.loaded = true;
   }
 
+  /** Free geometry, material and instanced GL buffers; late GLB loads are ignored. Idempotent. */
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
   }
 }
 
@@ -1843,7 +1883,14 @@ export class CharacterBodies {
   constructor(
     scene: THREE.Scene,
     assetBaseUrl: string,
-    opts: { castShadows?: boolean; shadowCapacity?: number; weaponCapacity?: number; cacheBust?: string } = {},
+    opts: {
+      castShadows?: boolean;
+      shadowCapacity?: number;
+      weaponCapacity?: number;
+      cacheBust?: string;
+      /** RNG for per-character animation desync; defaults to `Math.random`. */
+      rng?: () => number;
+    } = {},
   ) {
     const prefix = assetBaseUrl ? (assetBaseUrl.endsWith('/') ? assetBaseUrl : `${assetBaseUrl}/`) : '';
     const suffix = opts.cacheBust ? `?v=${encodeURIComponent(opts.cacheBust)}` : '';
@@ -1853,6 +1900,7 @@ export class CharacterBodies {
       const url = prefix ? `${prefix}${kind}.glb${suffix}` : '';
       const b = new CharacterBatch(url, kind, lazy ? 4 : 32, 192, lazy);
       if (opts.castShadows !== undefined) b.setCastShadows(opts.castShadows);
+      if (opts.rng) b.rng = opts.rng;
       scene.add(b.mesh);
       batches[kind] = b;
     }

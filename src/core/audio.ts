@@ -1,3 +1,5 @@
+import { getNoiseBuffer } from '../audio/noise';
+
 /**
  * Procedural Zero-Asset Spatial Web Audio Bus (`AudioBus`).
  * Synthesizes ambient wind, dynamic vehicle engine hum, and impact/gust bursts using pure Web Audio
@@ -124,20 +126,26 @@ export class AudioBus {
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const burstNoise = (dur: number, cutoff: number, vol: number, type: BiquadFilterType = 'bandpass') => {
-      const n = Math.max(256, Math.floor(ctx.sampleRate * dur));
-      const buf = ctx.createBuffer(1, n, ctx.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (n * 0.32));
+      // Reuse the shared per-context 1 s white-noise buffer (no per-shot AudioBuffer allocation). The old
+      // baked-in sample decay exp(-x / 0.32) is folded into the gain ramp: vol * e^(-x/0.32) * (0.001/vol)^x
+      // is itself exponential and ends at 0.001 * e^(-1/0.32), so one exponential ramp reproduces it exactly.
+      const noise = getNoiseBuffer(ctx);
       const src = ctx.createBufferSource();
-      src.buffer = buf;
+      src.buffer = noise;
       const flt = ctx.createBiquadFilter();
       flt.type = type;
       flt.frequency.setValueAtTime(cutoff, t);
       const g = ctx.createGain();
       g.gain.setValueAtTime(vol, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      g.gain.exponentialRampToValueAtTime(0.001 * Math.exp(-1 / 0.32), t + dur);
       src.connect(flt).connect(g).connect(this.master!);
-      src.start(t);
+      const offset = Math.random() * Math.max(0, noise.duration - dur);
+      src.start(t, offset, dur);
+      src.onended = () => {
+        src.disconnect();
+        flt.disconnect();
+        g.disconnect();
+      };
     };
 
     if (kind === 'pistol') {

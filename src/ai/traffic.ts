@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoadGraph, type RoadEdge } from './roadGraph';
 import { steerFlee } from './steering';
+import { SpatialHash2D } from './spatialHash';
 import type { CollisionWorld } from '../physics/collision';
 
 export type TrafficArchetype =
@@ -317,6 +318,61 @@ interface ArchetypeBatch {
   headlightAttr: THREE.InstancedBufferAttribute;
 }
 
+/** Placeholder edge for parked cars on a graph that has no road edges at all. */
+const NULL_EDGE: RoadEdge = { id: -1, from: -1, to: -1, length: 1, dx: 0, dz: 1, speedLimit: 0, roadWidth: 0 };
+
+// --- Overtaking (speeders) -------------------------------------------------------------------------
+/** Oncoming traffic must be at least this many seconds away (closing speed) before an overtake starts. */
+export const OVERTAKE_START_TTC = 6.5;
+/** An in-progress overtake is aborted when oncoming traffic gets this close in time-to-meet. */
+export const OVERTAKE_ABORT_TTC = 3.4;
+const OVERTAKE_START_CLEAR_DIST = 70;
+const OVERTAKE_ABORT_CLEAR_DIST = 32;
+/** Merge back once the overtaken car is this far behind us along the lane. */
+const OVERTAKE_MERGE_AHEAD = 7.5;
+const OVERTAKE_MIN_EDGE_LEFT = 45;
+/** Overtakes must be finished (or are aborted) this far before the end of the road / next junction. */
+const OVERTAKE_END_CLEAR_DIST = 30;
+const OPPOSING_LANE_OFFSET = -2.4;
+
+// --- Junction box arbitration -----------------------------------------------------------------------
+/** Lead cars within this distance of a junction (>= 3 arms) request its reservation. */
+const JUNCTION_CLAIM_DIST = 28;
+/** Safety valve: a reservation held this long (stuck holder) is force-released. */
+const JUNCTION_MAX_HOLD_SEC = 15;
+
+interface JunctionMove {
+  approach: RoadEdge;
+  exit: RoadEdge | null;
+}
+
+interface JunctionState {
+  /** Agents currently allowed inside the junction box, with the movement each was granted. */
+  holders: Map<number, JunctionMove>;
+  /** Waiting agent ids in arrival order (first come, first served). */
+  queue: number[];
+}
+
+type TurnKind = 'straight' | 'right' | 'left';
+
+/** Classify the movement `inE -> outE` (right = towards the driving side, `(-dz, dx)`). */
+function turnKind(inE: RoadEdge, outE: RoadEdge | null): TurnKind {
+  if (!outE) return 'straight';
+  if (inE.dx * outE.dx + inE.dz * outE.dz > 0.86) return 'straight';
+  const side = outE.dx * -inE.dz + outE.dz * inE.dx;
+  return side > 0.5 ? 'right' : 'left'; // U-turns count as left (they cross the opposing lanes)
+}
+
+/**
+ * Two junction movements may share the box iff they come from the same approach (they follow each
+ * other), or from directly opposing approaches with neither turning left (their paths never cross).
+ */
+function movesCompatible(a: JunctionMove, b: JunctionMove): boolean {
+  if (a.approach.id === b.approach.id) return true;
+  const opposing = a.approach.dx * b.approach.dx + a.approach.dz * b.approach.dz < -0.86;
+  return opposing && turnKind(a.approach, a.exit) !== 'left' && turnKind(b.approach, b.exit) !== 'left';
+}
+
 const PARKABLE_ARCHETYPES: readonly TrafficArchetype[] = [
   'sedan', 'compact', 'pickup', 'van', 'sports', 'muscle', 'wagon', 'taxi', 'scooter', 'rv',
 ];
@@ -342,7 +398,25 @@ export class TrafficSystem {
   private mix: ReadonlyArray<readonly [TrafficArchetype, number]> = CITY_TRAFFIC_MIX;
   private parkingSpots: ParkingSpotDef[] = [];
   private readonly pendingEvents: TrafficIncidentEvent[] = [];
+  private readonly externalRng: (() => number) | null;
+  private disposed = false;
 
+  /** Per-agent overtake target id (-1 = none) and aborted-overtake target still alongside (-1 = none). */
+  private readonly overtakeTarget: Int32Array;
+  private readonly overtakeAbortFrom: Int32Array;
+  /** Junction reservation bookkeeping (unsignalised nodes only). */
+  private readonly junctions = new Map<number, JunctionState>();
+  private readonly heldJunction: Int32Array;
+  private readonly heldSince: Float64Array;
+  private readonly waitingJunction: Int32Array;
+  /** Distinct neighbouring nodes per node (junctions with >= 3 arms need arbitration). */
+  private readonly nodeArms: Int32Array;
+  /** Seconds each agent has been yielding to cross traffic (breaks symmetric yield deadlocks). */
+  private readonly crossYieldTimer: Float32Array;
+  private readonly waitFrame: Int32Array;
+  private frame = 0;
+  /** Simulation clock used for junction hold time-outs. */
+  private clock = 0;
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
@@ -358,9 +432,12 @@ export class TrafficSystem {
       parkedCount?: number;
       parkingSpots?: readonly ParkingSpotDef[];
       seed?: number;
+      /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
+      rng?: () => number;
     } = {},
   ) {
     this.scene = scene;
+    this.externalRng = opts.rng ?? null;
     if (opts.seed) this.rngState = opts.seed >>> 0;
     if (opts.countryMix) this.mix = COUNTRY_TRAFFIC_MIX;
 
@@ -379,9 +456,28 @@ export class TrafficSystem {
       }
     }
 
-    const movingCount = Math.min(count, Math.max(1, graph.edges.length));
-    const parkedCount = opts.parkedCount ?? 0;
+    // Moving cars need road edges; parked cars need parking spots or edges to stand on.
+    const hasEdges = graph.edges.length > 0;
+    const movingCount = hasEdges ? Math.min(count, graph.edges.length) : 0;
+    const parkedCount = hasEdges || this.parkingSpots.length > 0 ? (opts.parkedCount ?? 0) : 0;
     const n = movingCount + parkedCount;
+
+    this.overtakeTarget = new Int32Array(n).fill(-1);
+    this.overtakeAbortFrom = new Int32Array(n).fill(-1);
+    this.heldJunction = new Int32Array(n).fill(-1);
+    this.heldSince = new Float64Array(n);
+    this.waitingJunction = new Int32Array(n).fill(-1);
+    this.crossYieldTimer = new Float32Array(n);
+    this.waitFrame = new Int32Array(n);
+    this.nodeArms = new Int32Array(graph.nodes.length);
+    {
+      const arms = graph.nodes.map(() => new Set<number>());
+      for (const e of graph.edges) {
+        arms[e.from]?.add(e.to);
+        arms[e.to]?.add(e.from);
+      }
+      for (let k = 0; k < arms.length; k++) this.nodeArms[k] = arms[k].size;
+    }
 
     const bodyGeo = buildFallbackCarBodyGeo();
     const bodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.26, metalness: 0.62 });
@@ -414,7 +510,9 @@ export class TrafficSystem {
 
     for (let i = 0; i < n; i++) {
       const isParkedSlot = i >= movingCount;
-      const edge = graph.edges[Math.floor((i / Math.max(1, movingCount)) * graph.edges.length) % graph.edges.length];
+      const edge = hasEdges
+        ? graph.edges[Math.floor((i / Math.max(1, movingCount)) * graph.edges.length) % graph.edges.length]
+        : NULL_EDGE;
       const t = 0.2 + ((i * 0.37) % 0.55);
       const archetype: TrafficArchetype = isParkedSlot
         ? PARKABLE_ARCHETYPES[Math.floor(this.rand() * PARKABLE_ARCHETYPES.length)]
@@ -492,6 +590,7 @@ export class TrafficSystem {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
     return this.rngState / 4294967296;
   }
@@ -569,10 +668,12 @@ export class TrafficSystem {
     geometries: Map<string, THREE.BufferGeometry>,
     decalsTex: THREE.Texture | null = null,
   ): void {
+    if (this.disposed) return;
     for (const b of this.archetypeBatches) {
       b.mesh.removeFromParent();
       b.mesh.geometry.dispose();
       (b.mesh.material as THREE.Material).dispose();
+      b.mesh.dispose(); // frees instanceMatrix / instanceColor GL buffers (r186: only on the mesh dispose event)
     }
     this.archetypeBatches = [];
 
@@ -797,8 +898,145 @@ if (pkE == 2) {
     a.p2x = p2.x; a.p2z = p2.z;
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Junction box arbitration (every node with >= 3 arms). Unsignalised junctions previously had no
+  // right of way at all ('green' for everyone). A car may only enter the box once it holds a
+  // reservation; reservations are granted first-come-first-served and only to movements that are
+  // compatible with every current holder (same approach, or opposing approaches with no left turn).
+  // At signalised junctions cars only queue while their light lets them go, so this simply keeps
+  // left turners from cutting through opposing straight traffic.
+  // ---------------------------------------------------------------------------------------------
+
+  /** True if `nodeId` is a junction (>= 3 arms) whose box needs right-of-way arbitration. */
+  private isArbitrated(nodeId: number): boolean {
+    return !!this.graph.nodes[nodeId] && this.nodeArms[nodeId] >= 3;
+  }
+
+  private junctionState(nodeId: number): JunctionState {
+    let j = this.junctions.get(nodeId);
+    if (!j) {
+      j = { holders: new Map(), queue: [] };
+      this.junctions.set(nodeId, j);
+    }
+    return j;
+  }
+
+  /** Agent ids that currently own the junction box at `nodeId` (diagnostics / tests). */
+  junctionHolders(nodeId: number): number[] {
+    return [...(this.junctions.get(nodeId)?.holders.keys() ?? [])];
+  }
+
+  /** Request (or keep) the reservation of junction `nodeId` for `a` approaching on `a.edge`. */
+  private requestJunction(a: TrafficAgent, nodeId: number): boolean {
+    const held = this.heldJunction[a.id];
+    if (held === nodeId) return true;
+    if (held >= 0) return false; // still clearing the previous junction box
+    const j = this.junctionState(nodeId);
+    if (this.waitingJunction[a.id] !== nodeId) {
+      this.leaveQueue(a.id);
+      this.waitingJunction[a.id] = nodeId;
+      j.queue.push(a.id);
+    }
+    this.waitFrame[a.id] = this.frame;
+    // Prune entries of cars that stopped requesting (recycled, turned away, scene-locked...).
+    let w = 0;
+    for (let r = 0; r < j.queue.length; r++) {
+      const id = j.queue[r];
+      if (this.waitingJunction[id] === nodeId && this.frame - this.waitFrame[id] <= 1) j.queue[w++] = id;
+      else if (this.waitingJunction[id] === nodeId) this.waitingJunction[id] = -1;
+    }
+    j.queue.length = w;
+
+    const move: JunctionMove = { approach: a.edge, exit: a.nextEdge };
+    for (const h of j.holders.values()) {
+      if (!movesCompatible(move, h)) return false;
+    }
+    // First come, first served: everyone queued ahead of us must be compatible with our movement.
+    for (const id of j.queue) {
+      if (id === a.id) break;
+      const q = this.agents[id];
+      if (!movesCompatible(move, { approach: q.edge, exit: q.nextEdge })) return false;
+    }
+    j.holders.set(a.id, move);
+    this.leaveQueue(a.id);
+    this.heldJunction[a.id] = nodeId;
+    this.heldSince[a.id] = this.clock;
+    return true;
+  }
+
+  private leaveQueue(agentId: number): void {
+    const node = this.waitingJunction[agentId];
+    if (node < 0) return;
+    this.waitingJunction[agentId] = -1;
+    const j = this.junctions.get(node);
+    if (!j) return;
+    const k = j.queue.indexOf(agentId);
+    if (k >= 0) j.queue.splice(k, 1);
+  }
+
+  private releaseHeldJunction(agentId: number): void {
+    const node = this.heldJunction[agentId];
+    if (node < 0) return;
+    this.heldJunction[agentId] = -1;
+    const j = this.junctions.get(node);
+    if (!j) return;
+    j.holders.delete(agentId);
+  }
+
+  /** Drop every junction claim and overtake state of `a` (teleports, parking, wrecks, rage...). */
+  private resetAgentClaims(a: TrafficAgent): void {
+    if (a.id >= this.heldJunction.length) return;
+    this.releaseHeldJunction(a.id);
+    this.leaveQueue(a.id);
+    this.overtakeTarget[a.id] = -1;
+    this.overtakeAbortFrom[a.id] = -1;
+    this.crossYieldTimer[a.id] = 0;
+    a.overtaking = false;
+  }
+
+  /** Release a held junction once the car's rear has cleared the box on its exit edge (or a stuck hold times out). */
+  private updateJunctionHold(a: TrafficAgent): void {
+    const held = this.heldJunction[a.id];
+    if (held < 0) return;
+    const onApproach = a.edge.to === held;
+    const onExit = a.edge.from === held && !a.inTurn;
+    const clear = Math.min(a.edge.roadWidth * 0.5 + 4.5, a.edge.length * 0.45);
+    if (
+      (onExit && a.t * a.edge.length > clear) ||
+      (!onApproach && !onExit && !a.inTurn) ||
+      this.clock - this.heldSince[a.id] > JUNCTION_MAX_HOLD_SEC
+    ) {
+      this.releaseHeldJunction(a.id);
+    }
+  }
+
+  /**
+   * End of a road with no outgoing edge: U-turn onto the reverse edge if the road is two-way,
+   * otherwise despawn & respawn the car elsewhere on the network; if that is impossible it stays
+   * stopped at the end of the road (never teleports back along the same edge).
+   */
+  private handleDeadEnd(a: TrafficAgent): boolean {
+    const rev = this.graph.reverseOf(a.edge);
+    if (rev) {
+      this.resetAgentClaims(a);
+      a.edge = rev;
+      a.nextEdge = null;
+      a.t = 0.04;
+      a.laneOffset = 2.6;
+      a.yaw = Math.atan2(rev.dx, rev.dz);
+      return true;
+    }
+    if (this.recycleAgentNear(a, a.x, a.z, 25, 1e7)) return true;
+    a.speed = 0;
+    a.t = Math.min(a.t, 1);
+    return false;
+  }
+
   update(dt: number, simTime: number, playerPos?: THREE.Vector3, night = 0, collision?: CollisionWorld): void {
+    if (this.disposed) return;
+    this.frame++;
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+    this.clock += safeDt;
     this.uNight.value = night;
     this.uSirenPhase.value = Math.sin(simTime * 16);
     if (this.headLightMesh.visible) {
@@ -825,7 +1063,10 @@ if (pkE == 2) {
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      if (a.sceneLocked) continue;
+      if (a.sceneLocked) {
+        this.resetAgentClaims(a);
+        continue;
+      }
 
       if (a.honkCooldown > 0) a.honkCooldown = Math.max(0, a.honkCooldown - safeDt);
       if (a.alarmTimer > 0) {
@@ -845,12 +1086,14 @@ if (pkE == 2) {
       }
 
       if (a.parked || a.wrecked || !a.occupied) {
+        this.resetAgentClaims(a);
         a.speed *= Math.exp(-safeDt * 6);
         a.braking = a.hazards && Math.sin(simTime * 10) > 0;
         continue;
       }
 
       if (a.rageTimer > 0 && playerPos) {
+        this.resetAgentClaims(a);
         a.rageTimer = Math.max(0, a.rageTimer - safeDt);
         const dx = playerPos.x - a.x;
         const dz = playerPos.z - a.z;
@@ -889,8 +1132,12 @@ if (pkE == 2) {
       let targetSpeed = panicking ? a.maxSpeed * 1.35 : a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
 
-      if (!a.inTurn && !a.nextEdge && distToEnd < 22) {
+      if (!a.inTurn && !a.nextEdge && distToEnd < JUNCTION_CLAIM_DIST) {
         a.nextEdge = this.pickNextEdge(a, simTime);
+        if (!a.nextEdge) {
+          // Dead end ahead (no outgoing edge): roll to a stop at the end of the road.
+          targetSpeed = Math.min(targetSpeed, Math.sqrt(2 * 5 * Math.max(0, distToEnd - 2.5)));
+        }
       }
 
       if (a.nextEdge) {
@@ -958,34 +1205,214 @@ if (pkE == 2) {
         }
       }
 
+      // ---- Car-car interaction: following, oncoming (head-on) and cross traffic ----------------------
+      // Lane-relative frame of the current edge: overtake clearance is judged against road geometry,
+      // NOT against our own (possibly already displaced into the opposing lane) position.
+      const ex = a.edge.dx, ez = a.edge.dz;
+      const fromNode = this.graph.nodes[a.edge.from];
+      const fx0 = fromNode ? fromNode.x : a.x;
+      const fz0 = fromNode ? fromNode.z : a.z;
+      // Following distance grows with speed so even tailgating traits can still stop behind a stopped car.
+      const stopGap = 6.0 * Math.max(0.7, tune.gap);
+      const followDist = Math.max(10.5 * tune.gap, stopGap + 2 + (a.speed * a.speed) / (2 * 8));
+      const scan = tune.overtakes ? OVERTAKE_START_CLEAR_DIST + 20 : 30;
+      const ovTargetId = a.overtaking ? this.overtakeTarget[i] : -1;
       let blockedBySlowCar = false;
-      let oncomingClear = true;
+      let leadOnApproach = true;
+      let oncomingTtc = Infinity;
+      let oncomingAlong = Infinity;
+      let slowLeader: TrafficAgent | null = null;
+      let slowLeaderFwd = Infinity;
+      let yieldingToCross = false;
+      let sameLaneAhead = 0;
+      const committed = a.inTurn || this.heldJunction[i] >= 0;
       for (let j = 0; j < this.agents.length; j++) {
         if (i === j) continue;
         const b = this.agents[j];
         if (b.parked) continue;
         const dx = b.x - a.x;
-        if (dx > 28 || dx < -28) continue;
+        if (dx > scan || dx < -scan) continue;
         const dz = b.z - a.z;
-        if (dz > 28 || dz < -28) continue;
+        if (dz > scan || dz < -scan) continue;
         const fwd = dx * hdx + dz * hdz;
         const lat = -dx * hdz + dz * hdx;
-        if (fwd > -6 && fwd < 28 && lat < -1.0 && lat > -6.5) {
-          const bHdx = Math.sin(b.yaw), bHdz = Math.cos(b.yaw);
-          if (bHdx * hdx + bHdz * hdz < -0.3) oncomingClear = false;
+        const bhx = Math.sin(b.yaw);
+        const bhz = Math.cos(b.yaw);
+        const dirDot = bhx * hdx + bhz * hdz;
+
+        if (dirDot < -0.3) {
+          // Opposite-direction traffic is never a follow or overtake target.
+          if (!a.inTurn && bhx * ex + bhz * ez < -0.3) {
+            const along = dx * ex + dz * ez;
+            const bLane = (b.x - fx0) * -ez + (b.z - fz0) * ex; // + = our driving side of the centre line
+            if (bLane < 1.2 && bLane > -7.5 && along > -6) {
+              const closing = Math.max(1, a.speed + Math.max(0, b.speed));
+              const ttc = Math.max(0, along) / closing;
+              if (ttc < oncomingTtc) oncomingTtc = ttc;
+              if (along < oncomingAlong) oncomingAlong = along;
+            }
+          }
+          // Head-on emergency: an oncoming car physically in our path (straight road; turning cars are
+          // covered by the junction reservation and would otherwise "see" cars waiting at the stop line).
+          if (!a.inTurn && !b.inTurn && fwd > 0 && fwd < 28 && Math.abs(lat) < 2.3) {
+            const closing = Math.max(0.5, a.speed + Math.max(0, b.speed));
+            targetSpeed = fwd < 10 || fwd / closing < 2.0 ? 0 : Math.min(targetSpeed, Math.max(2, a.speed * 0.5));
+          }
+          continue;
         }
-        const followDist = 10.5 * tune.gap;
-        if (fwd > 0 && fwd < followDist && Math.abs(lat) < 2.15) {
-          if (tune.overtakes && !a.inTurn && distToEnd > 22 && a.t > 0.12 && oncomingClear && b.speed < a.maxSpeed * 0.82) {
-            a.overtaking = true;
-          } else {
-            targetSpeed = Math.min(targetSpeed, fwd < 6.0 * Math.max(0.7, tune.gap) ? 0 : b.speed * 0.88);
+
+        if (dirDot < 0.7) {
+          // Anything physically ahead in our lane (a turning car, a car slewed at a stop) is an obstacle,
+          // whatever its heading: brake for it like a leader.
+          if (fwd > 0 && Math.abs(lat) < 2.15 && fwd < followDist) {
+            if (fwd < distToEnd + 2) leadOnApproach = false;
+            const bAlong = Math.max(0, b.speed * dirDot);
+            targetSpeed = Math.min(targetSpeed, fwd < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, fwd - stopGap)));
+          }
+          // Cross traffic (junction conflicts): predict the closest approach with current velocities.
+          // Only cars that have NOT yet committed to a junction box yield; committed cars (turning or
+          // holding a reservation) always clear the box, so yields can never form a waiting cycle.
+          if (!committed && fwd > -2 && fwd < 20 && Math.abs(lat) < 14) {
+            const rvx = bhx * b.speed - hdx * a.speed;
+            const rvz = bhz * b.speed - hdz * a.speed;
+            const vv = rvx * rvx + rvz * rvz;
+            const tStar = vv > 1e-4 ? THREE.MathUtils.clamp(-(dx * rvx + dz * rvz) / vv, 0, 3.0) : 0;
+            const cx = dx + rvx * tStar;
+            const cz = dz + rvz * tStar;
+            const inPath = fwd > 0 && Math.abs(lat) < 2.4;
+            if (inPath || cx * cx + cz * cz < 3.2 * 3.2) {
+              // Right-hand priority: yield to cars coming from our right (lat > 0) or already in our path;
+              // a mutual "each in the other's path" standoff is broken by id so exactly one car proceeds.
+              const bFwd = -(dx * bhx + dz * bhz);
+              const bLat = -(-dx * bhz + dz * bhx);
+              const mutual = inPath && bFwd > 0 && Math.abs(bLat) < 2.4;
+              const mustYield = mutual ? a.id > b.id : inPath || (lat > 0 && this.crossYieldTimer[i] < 4.0);
+              if (mustYield && fwd > 0) {
+                yieldingToCross = true;
+                targetSpeed = Math.min(targetSpeed, fwd < 8 ? 0 : (fwd - 7) * 0.9);
+              }
+            }
+          }
+          continue;
+        }
+
+        // Same-direction traffic. Lane frame first: count cars queued in our own lane up to the junction
+        // (overtakes only past a lone car), and while merging back from the opposing lane brake for
+        // whatever occupies the lane we are merging into.
+        if (!a.inTurn) {
+          const along = dx * ex + dz * ez;
+          const bLane = (b.x - fx0) * -ez + (b.z - fz0) * ex;
+          if (bLane > 0.8 && bLane < 4.6) {
+            if (along > 0 && along < distToEnd) sameLaneAhead++;
+            if (!a.overtaking && a.laneOffset < 2.0 && along > -3 && along < followDist && b.id !== ovTargetId) {
+              const bAlong = Math.max(0, b.speed * dirDot);
+              targetSpeed = Math.min(targetSpeed, along < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, along - stopGap)));
+            }
+          }
+        }
+        if (fwd > 0 && Math.abs(lat) < 2.15) {
+          if (fwd < distToEnd + 2) leadOnApproach = false;
+          if (fwd < followDist && b.id !== ovTargetId) {
+            if (fwd < slowLeaderFwd) {
+              slowLeaderFwd = fwd;
+              slowLeader = b;
+            }
+            const bAlong = Math.max(0, b.speed * dirDot);
+            const kinematic = bAlong + Math.sqrt(2 * 7 * Math.max(0, fwd - stopGap));
+            targetSpeed = Math.min(targetSpeed, fwd < stopGap ? 0 : Math.min(kinematic, Math.max(b.speed * 0.88, kinematic * 0.6)));
             if (b.speed < a.maxSpeed * 0.55) blockedBySlowCar = true;
           }
         }
       }
-      if (a.overtaking && (!oncomingClear || distToEnd < 16)) {
-        a.overtaking = false;
+      this.crossYieldTimer[i] = yieldingToCross && a.speed < 0.5
+        ? this.crossYieldTimer[i] + safeDt
+        : Math.max(0, this.crossYieldTimer[i] - safeDt);
+
+      // ---- Overtaking state machine (speeders) ---------------------------------------------------
+      let abortFrom = this.overtakeAbortFrom[i] >= 0 ? this.agents[this.overtakeAbortFrom[i]] : null;
+      if (a.overtaking) {
+        const tgt = ovTargetId >= 0 ? this.agents[ovTargetId] : null;
+        const tgtAlong = tgt ? (tgt.x - a.x) * ex + (tgt.z - a.z) * ez : -Infinity;
+        const tgtValid = !!tgt && !tgt.parked && !tgt.wrecked && tgt.edge === a.edge && !tgt.inTurn;
+        if (a.inTurn || !tgt || !tgtValid || tgtAlong < -OVERTAKE_MERGE_AHEAD) {
+          // Passed the target (or it left our road): merge back into our lane.
+          a.overtaking = false;
+          this.overtakeTarget[i] = -1;
+        } else if (
+          oncomingTtc < OVERTAKE_ABORT_TTC ||
+          oncomingAlong < OVERTAKE_ABORT_CLEAR_DIST ||
+          distToEnd < OVERTAKE_END_CLEAR_DIST ||
+          (tgt.speed < 1 && tgtAlong > 0)
+        ) {
+          // Oncoming traffic closing in (or road running out): abort and drop back behind the target.
+          a.overtaking = false;
+          this.overtakeTarget[i] = -1;
+          this.overtakeAbortFrom[i] = tgt.id;
+          abortFrom = tgt;
+        }
+      } else if (
+        tune.overtakes &&
+        slowLeader &&
+        abortFrom === null &&
+        !a.inTurn &&
+        !panicking &&
+        !yieldingToSiren &&
+        !yieldingToCross &&
+        a.t > 0.12 &&
+        distToEnd > OVERTAKE_MIN_EDGE_LEFT &&
+        sameLaneAhead <= 1 && // the slow car is the last one before the junction: room to merge back
+        // Enough road left to complete the pass (at the speed difference) and still merge back clear of the junction.
+        distToEnd >
+          OVERTAKE_END_CLEAR_DIST +
+            (a.maxSpeed * (slowLeaderFwd + OVERTAKE_MERGE_AHEAD + 5)) / Math.max(0.5, a.maxSpeed - slowLeader.speed) &&
+        slowLeader.edge === a.edge &&
+        !slowLeader.inTurn &&
+        slowLeader.speed > 2 && // never "overtake" a car queueing at a stop line
+        (1 - slowLeader.t) * slowLeader.edge.length > 40 &&
+        slowLeader.speed < a.maxSpeed * 0.82 &&
+        oncomingTtc > OVERTAKE_START_TTC &&
+        oncomingAlong > OVERTAKE_START_CLEAR_DIST
+      ) {
+        a.overtaking = true;
+        this.overtakeTarget[i] = slowLeader.id;
+      }
+      let abortHold = false;
+      if (abortFrom) {
+        const tAlong = (abortFrom.x - a.x) * ex + (abortFrom.z - a.z) * ez;
+        if (a.inTurn || abortFrom.parked || abortFrom.edge !== a.edge || tAlong > 6.5 || tAlong < -OVERTAKE_MERGE_AHEAD) {
+          this.overtakeAbortFrom[i] = -1; // clear of the target: merge back normally
+        } else {
+          // Still alongside the target: straddle the centre line and brake to tuck in behind it.
+          abortHold = true;
+          targetSpeed = Math.min(targetSpeed, Math.max(0, abortFrom.speed * 0.6));
+        }
+      }
+
+      // ---- Unsignalised junction right-of-way ------------------------------------------------------
+      this.updateJunctionHold(a);
+      if (!a.inTurn && distToEnd < JUNCTION_CLAIM_DIST && this.isArbitrated(a.edge.to)) {
+        const node = this.graph.nodes[a.edge.to];
+        // While its light holds it (same rule as the stop-line logic above) a car must neither queue nor
+        // keep a reservation: it would block the crossing flow that has green. Past the stop zone it is
+        // committed anyway.
+        let lightHolds = false;
+        if (node.hasSignal && !a.emergency && !panicking && distToEnd > 6.2) {
+          const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
+          lightHolds = sig === 'red' || (sig === 'yellow' && tune.amber >= 5.5 && distToEnd > 8.5);
+        }
+        const lightAllows = !lightHolds;
+        if (lightHolds) {
+          this.leaveQueue(i);
+          if (this.heldJunction[i] === a.edge.to) this.releaseHeldJunction(i);
+        }
+        const granted = lightAllows && leadOnApproach && this.requestJunction(a, a.edge.to);
+        if (!granted) {
+          // Stop before the turn curve starts (the curve itself is inside the junction box).
+          const lead = a.nextEdge ? Math.min(9.0, a.edge.length * 0.34, a.nextEdge.length * 0.34) : 0;
+          const stopLine = Math.max(4.5, a.edge.roadWidth * 0.5 + 2.2, lead + 1.0);
+          const room = distToEnd - stopLine;
+          targetSpeed = Math.min(targetSpeed, room > 0.4 ? Math.sqrt(2 * 5.5 * room) : 0);
+        }
       }
 
       if (heldByPlayer || blockedBySlowCar) {
@@ -1002,8 +1429,10 @@ if (pkE == 2) {
 
       const wander = tune.drift > 0 ? Math.sin(simTime * 1.65 + a.id * 2.3) * tune.drift : 0;
       const wantOffset = a.overtaking
-        ? -2.4
-        : yieldingToSiren
+        ? OPPOSING_LANE_OFFSET
+        : abortHold
+          ? 0.35
+          : yieldingToSiren
           ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
           : 2.6 + wander;
       a.laneOffset += (wantOffset - a.laneOffset) * Math.min(1, safeDt * 3.8);
@@ -1015,6 +1444,7 @@ if (pkE == 2) {
       const longAccel = (a.speed - prevSpeed) / safeDt;
 
       let desiredYaw = a.yaw;
+      let teleported = false;
       if (a.inTurn) {
         a.turnU += (a.speed * safeDt) / a.turnLen;
         if (a.turnU >= 1) {
@@ -1049,20 +1479,41 @@ if (pkE == 2) {
           : 0;
         const remDist = (1 - a.t) * a.edge.length;
 
-        if (a.nextEdge && remDist <= turnLead) {
+        if (a.nextEdge && remDist <= turnLead && this.isArbitrated(a.edge.to) && this.heldJunction[i] !== a.edge.to) {
+          // No reservation for this junction box: hold at the box entry instead of starting the turn.
+          a.t = Math.min(a.t, 1 - turnLead / Math.max(1, a.edge.length));
+          a.speed = 0;
+          const pos = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
+          a.x = pos.x;
+          a.z = pos.z;
+          desiredYaw = Math.atan2(a.edge.dx, a.edge.dz);
+        } else if (a.nextEdge && remDist <= turnLead) {
           this.beginIntersectionTurn(a, a.nextEdge);
         } else {
-          if (a.t >= 1) {
-            a.edge = a.nextEdge ?? this.pickNextEdge(a, simTime) ?? a.edge;
+          const atDeadEnd = !a.nextEdge && (1 - a.t) * a.edge.length < 3.0 && a.speed < 0.3;
+          if (a.t >= 1 || atDeadEnd) {
+            const nxt = a.nextEdge ?? this.pickNextEdge(a, simTime);
             a.nextEdge = null;
-            a.t = 0.04;
+            if (nxt) {
+              a.edge = nxt;
+              a.t = 0.04;
+            } else {
+              teleported = this.handleDeadEnd(a);
+            }
           }
           const pos = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
           const prevX = a.x, prevZ = a.z;
           a.x = pos.x;
           a.z = pos.z;
           const mvx = a.x - prevX, mvz = a.z - prevZ;
-          desiredYaw = mvx * mvx + mvz * mvz > 1e-5 ? Math.atan2(mvx, mvz) : Math.atan2(a.edge.dx, a.edge.dz);
+          if (teleported) {
+            desiredYaw = Math.atan2(a.edge.dx, a.edge.dz);
+            a.yaw = desiredYaw;
+          } else {
+            // At (near) standstill a lane-offset change (drift, pull-over) is pure sideways motion: keep the
+            // car aligned with the road instead of slewing it towards the kerb.
+            desiredYaw = mvx * mvx + mvz * mvz > 1e-5 && a.speed > 0.8 ? Math.atan2(mvx, mvz) : Math.atan2(a.edge.dx, a.edge.dz);
+          }
         }
       }
 
@@ -1106,6 +1557,7 @@ if (pkE == 2) {
         bestT = t;
       }
     }
+    this.resetAgentClaims(a);
     a.edge = bestEdge;
     a.t = bestT;
     a.nextEdge = null;
@@ -1137,6 +1589,7 @@ if (pkE == 2) {
       }
       if (!clear) continue;
 
+      this.resetAgentClaims(a);
       a.x = sp.x;
       a.z = sp.z;
       a.yaw = sp.heading;
@@ -1158,9 +1611,10 @@ if (pkE == 2) {
     }
   }
 
-  recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+  /** Respawn moving car `a` on a free lane spot `[minR, maxR]` m from `(cx, cz)`. Returns false if none was found. */
+  recycleAgentNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): boolean {
     const edges = this.graph.edges;
-    if (edges.length === 0) return;
+    if (edges.length === 0) return false;
     const minR2 = minR * minR;
     const maxR2 = maxR * maxR;
     const tries = Math.min(edges.length, 44);
@@ -1187,6 +1641,7 @@ if (pkE == 2) {
       }
       if (!clear) continue;
 
+      this.resetAgentClaims(a);
       a.edge = edge;
       a.nextEdge = null;
       a.inTurn = false;
@@ -1217,8 +1672,9 @@ if (pkE == 2) {
         a.wrecked = false;
         this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
       }
-      return;
+      return true;
     }
+    return false;
   }
 
   private syncMeshes(simTime: number): void {
@@ -1297,18 +1753,29 @@ if (pkE == 2) {
     if (this.tailLightMesh.instanceColor) this.tailLightMesh.instanceColor.needsUpdate = true;
   }
 
+  /** Remove & free every mesh, geometry, material and instanced GL buffer. Idempotent. */
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const m of [this.bodyMesh, this.cabinMesh, this.headLightMesh, this.tailLightMesh]) {
       m.removeFromParent();
       m.geometry.dispose();
       (m.material as THREE.Material).dispose();
+      m.dispose();
     }
     for (const b of this.archetypeBatches) {
       b.mesh.removeFromParent();
       b.mesh.geometry.dispose();
       (b.mesh.material as THREE.Material).dispose();
+      b.mesh.dispose();
     }
     this.archetypeBatches = [];
+    this.junctions.clear();
+    this.pendingEvents.length = 0;
+  }
+
+  get isDisposed(): boolean {
+    return this.disposed;
   }
 }
 
@@ -1352,6 +1819,10 @@ export class CrowdSystem {
   private seededAroundPlayer = false;
   private recycleCursor = 0;
   private stickMeshesVisible = true;
+  private disposed = false;
+  private readonly sepGrid = new SpatialHash2D<PedestrianAgent>(1.1);
+  /** Pedestrian-pedestrian separation (personal space) via a per-frame spatial hash (O(n)). */
+  separationEnabled = true;
 
   setStickMeshesVisible(visible: boolean): void {
     this.stickMeshesVisible = visible;
@@ -1401,7 +1872,9 @@ export class CrowdSystem {
     this.armLMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.armRMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    for (let i = 0; i < n; i++) {
+    // A graph without edges has no sidewalks to walk: keep the (empty) meshes but spawn nobody.
+    const pedCount = graph.edges.length > 0 ? n : 0;
+    for (let i = 0; i < pedCount; i++) {
       const edge = graph.edges[i % graph.edges.length];
       const t = (i * 0.29) % 0.9;
       const side: 1 | -1 = i % 2 === 0 ? 1 : -1;
@@ -1444,6 +1917,7 @@ export class CrowdSystem {
       this.headMesh.setColorAt(i, this.col);
     }
     for (const m of [this.torsoMesh, this.headMesh, this.legLMesh, this.legRMesh, this.armLMesh, this.armRMesh]) {
+      m.count = pedCount;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       scene.add(m);
     }
@@ -1457,7 +1931,9 @@ export class CrowdSystem {
     threatSpeed = 0,
     collisionWorld?: CollisionWorld,
   ): void {
+    if (this.disposed) return;
     const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+    if (this.separationEnabled) this.sepGrid.rebuild(this.pedestrians);
     if (threatPos && !this.seededAroundPlayer) {
       this.seededAroundPlayer = true;
       for (let i = 0; i < this.pedestrians.length; i++) {
@@ -1514,6 +1990,12 @@ export class CrowdSystem {
           desiredVx = flee.x;
           desiredVz = flee.z;
         }
+      }
+
+      if (this.separationEnabled) {
+        const sep = this.sepGrid.separation(p, 1.1, 1.8);
+        desiredVx += sep.x;
+        desiredVz += sep.z;
       }
 
       const maxAccel = 5.5;
@@ -1662,10 +2144,14 @@ export class CrowdSystem {
     }
   }
 
+  /** Remove & free meshes, geometries, materials and instanced GL buffers. Idempotent. */
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     for (const m of [this.torsoMesh, this.headMesh, this.legLMesh, this.legRMesh, this.armLMesh, this.armRMesh]) {
       m.removeFromParent();
       m.geometry.dispose();
+      m.dispose();
     }
     (this.torsoMesh.material as THREE.Material).dispose();
     (this.headMesh.material as THREE.Material).dispose();

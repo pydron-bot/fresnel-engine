@@ -125,6 +125,7 @@ export {
   type NetworkEdgeInput,
 } from './ai/roadGraph';
 export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type Vec2 } from './ai/steering';
+export { SpatialHash2D } from './ai/spatialHash';
 export {
   TrafficSystem,
   CrowdSystem,
@@ -341,6 +342,7 @@ export {
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
 export {
   VehicleGlbLibrary,
+  VehicleGlbLoadError,
   CAR_PART_KIND,
   classifyCarMaterial,
   type VehicleInstanceHandle,

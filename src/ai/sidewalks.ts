@@ -15,6 +15,7 @@
 import type { CollisionWorld } from '../physics/collision';
 import type { CullBounds } from '../assets/characterBatch';
 import type { RoadEdge, RoadGraph } from './roadGraph';
+import { SpatialHash2D } from './spatialHash';
 
 // ============================================================================
 // 1. CityMood (`game/cityMood.ts`) — District Crowd Density by Hour & Rain
@@ -713,6 +714,9 @@ const CROSS_PACE = 0.72;
 const BOLD_THRESHOLD = 0.8;
 const MEDIAN_ON = 1.0;
 const PAUSE_RATE = 0.015;
+/** Personal-space radius & push speed for pedestrian-pedestrian separation (spatial-hash, O(n)). */
+const PED_SEPARATION_RADIUS = 1.0;
+const PED_SEPARATION_STRENGTH = 1.6;
 
 export interface CurbsidePed {
   id: number;
@@ -805,6 +809,10 @@ export class CurbsideCrowdSim {
   readonly mood: CityMood;
   private rngState: number;
   private spawnCooldown = 0;
+  private readonly externalRng: (() => number) | null;
+  private readonly sepGrid = new SpatialHash2D<CurbsidePed>(PED_SEPARATION_RADIUS);
+  /** Pedestrian-pedestrian separation (personal space). Disable for scripted crowd tableaux. */
+  separationEnabled = true;
 
   constructor(
     private readonly graph: RoadGraph,
@@ -814,8 +822,11 @@ export class CurbsideCrowdSim {
       inset?: number;
       blocked?: (x: number, z: number) => boolean;
       districtLookup?: (x: number, z: number) => CurbsideDistrictKind;
+      /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
+      rng?: () => number;
     } = {},
   ) {
+    this.externalRng = opts.rng ?? null;
     this.rngState = ((opts.seed ?? 1337) >>> 0) || 1337;
     this.network = buildSidewalkNetwork(graph, { inset: opts.inset ?? 1.5, blocked: opts.blocked });
     this.mood = new CityMood(opts.districtLookup);
@@ -881,6 +892,7 @@ export class CurbsideCrowdSim {
   }
 
   private rand(): number {
+    if (this.externalRng) return this.externalRng();
     this.rngState = (Math.imul(this.rngState, 1664525) + 1013904223) >>> 0;
     return this.rngState / 4294967296;
   }
@@ -1207,6 +1219,7 @@ export class CurbsideCrowdSim {
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     this.mood.set(hour, rain);
     const events: CrowdCombatEvent[] = [];
+    if (this.separationEnabled) this.sepGrid.rebuild(this.pedestrians);
 
     // Off-screen clustered recycling (`[20, 62] m` spawn ring, `82 m` despawn, `2–4` cluster size)
     this.spawnCooldown -= safeDt;
@@ -1627,6 +1640,11 @@ export class CurbsideCrowdSim {
     collision?: CollisionWorld,
   ): void {
     const maxAccel = 11.0;
+    if (this.separationEnabled && !p.ko) {
+      const sep = this.sepGrid.separation(p, PED_SEPARATION_RADIUS, PED_SEPARATION_STRENGTH);
+      wantVx += sep.x;
+      wantVz += sep.z;
+    }
     const dvx = wantVx - p.vx;
     const dvz = wantVz - p.vz;
     const dvl = Math.hypot(dvx, dvz);
