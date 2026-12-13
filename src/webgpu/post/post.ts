@@ -75,6 +75,10 @@ export interface PostFrame {
   /** G4 screen-space Burley SSS mean free path & bust centre. */
   sssMfp?: number;
   bustWorldPos?: THREE.Vector3;
+  /** Runtime intensity of SSR (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
+  ssrStrength?: number;
+  /** Runtime intensity of motion blur (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
+  motionBlurStrength?: number;
   /** v1.0.0 Interactive Before/After Split-Screen Wipe (`enabled`, normalized divider `x ∈ [0..1]`). */
   splitWipe?: boolean;
   splitX?: number;
@@ -659,6 +663,7 @@ export function buildPost(
   const uDensity = uniform(0.012), uFalloff = uniform(0.09);
   const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
+  const uSsrStrength = uniform(1);
   const uNear = uniform(camera.near);
   const uVolMat = uniform(new THREE.Matrix4()), uVolStrength = uniform(0);
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
@@ -702,7 +707,8 @@ export function buildPost(
       const sf = surf.rg.toVar();
       const ab = dfgApprox(clamp(sf.g, 0.02, 1), ndotv);
       const w = clamp(sf.r.mul(ab.x).add(ab.y.mul(min(sf.r.mul(4), 1))), 0, 1).toVar();
-      return vec4(c.rgb.mul(float(1).sub(w.mul(sr.a))).add(sr.rgb.mul(w)), c.a);
+      const ws = w.mul(uSsrStrength).toVar();
+      return vec4(c.rgb.mul(float(1).sub(ws.mul(sr.a))).add(sr.rgb.mul(ws)), c.a);
     })();
   }
 
@@ -729,7 +735,7 @@ export function buildPost(
       const dPlane = sr.a.mul(abs(dot(I, Nn)));
       const att = clamp(float(1).sub(dPlane.div(14)), 0, 1);
       const w = refl.r.mul(att.mul(att)).mul(dot(I, R).add(1).div(2)).mul(step(1e-4, sr.a));
-      return vec4(c.rgb.mul(float(1).sub(clamp(w, 0, 1))).add(sr.rgb), c.a);
+      return vec4(c.rgb.mul(float(1).sub(clamp(w, 0, 1).mul(uSsrStrength))).add(sr.rgb.mul(uSsrStrength)), c.a);
     })();
   }
 
@@ -1545,7 +1551,8 @@ export function buildPost(
       uGodStrength.value = inFront ? 0.55 * onScreen * smooth(-0.03, 0.06, el) * day * (1 - uw) : 0;
       uGodCol.value.copy(f.sunColor).multiplyScalar(0.9);
       // Motion blur as long as a 60 fps camera's shutter, whatever the frame rate.
-      uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240));
+      uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240)) * Math.max(0, f.motionBlurStrength ?? 1);
+      uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
         // Threshold bloom: by day only the truly hot things bloom (sun glare on wet stone would smear everywhere);
         // at night lamps and neon do.

@@ -32,6 +32,26 @@ import { buildPost, CHAIN_KEYS, dropRenderObjects, type BatchEPostDeps, type Pos
 import type { CloudSystem } from '../sky/clouds';
 
 /** Render Lab preset name for each engine quality tier. */
+/**
+ * Tiers on which gameplay-driven runtime effects (`setSsr`, `setMotionBlur`, `setDof`) may switch on. SSR needs a
+ * normals pre-pass (a second scene render) and motion blur a velocity buffer: neither belongs on phone/low.
+ */
+export const RUNTIME_EFFECT_TIERS: Record<'ssr' | 'motionBlur' | 'dof', readonly QualityTier[]> = {
+  ssr: ['high', 'ultra'],
+  motionBlur: ['high', 'ultra'],
+  dof: ['medium', 'high', 'ultra'],
+};
+
+/**
+ * What a runtime effect request does to the post chain (see `GamePipeline` runtime setters): `'enable'` compiles it
+ * in (one rebuild), `'disable'` takes it out (one rebuild), `'none'` leaves the chain alone (strength uniforms only).
+ */
+export function runtimeEffectStep(o: { want: boolean; enabled: boolean; allowed: boolean; faded: boolean; forced: boolean }): 'enable' | 'disable' | 'none' {
+  if (o.want && o.allowed && !o.enabled) return 'enable';
+  if (!o.want && o.enabled && !o.faded && !o.forced) return 'disable';
+  return 'none';
+}
+
 export const TIER_PRESET: Record<QualityTier, string> = {
   phone: 'Phone',
   low: 'Low',
@@ -228,6 +248,8 @@ export class GamePipeline {
   private readonly effects = new PostEffectStack();
   private effectOwned: { dispose(): void }[] = [];
   private bloomStrength: number;
+  private ssrStrength = 1;
+  private motionBlurStrength = 1;
   private dofFocus = 12;
   private time = 0;
   private dirty = true;
@@ -349,17 +371,45 @@ export class GamePipeline {
 
   /** Screen-space reflections on when `strength > 0`. */
   setSsr(strength: number): void {
-    this.set('ssr', strength > 0);
+    this.ssrStrength = Math.max(0, Math.min(1, strength));
+    this.latchRuntimeEffect('ssr', this.ssrStrength > 0, true);
   }
 
   /** Physical bokeh depth of field on when `strength > 0`; `focusDist` in metres. */
   setDof(strength: number, focusDist?: number): void {
     if (focusDist !== undefined) this.dofFocus = focusDist;
-    this.set('dof', strength > 0 ? 'cinematic bokeh' : 'off');
+    this.latchRuntimeEffect('dof', strength > 0, false, 'cinematic bokeh');
+  }
+
+  /**
+   * Runtime effect toggles (`setSsr`, `setMotionBlur`, `setDof`) are meant to be called every frame from gameplay
+   * (wet roads, car speed, photo mode). Flipping a chain key rebuilds and recompiles the whole post graph — on mobile
+   * WebGPU that is a multi-second freeze — so these never toggle the chain back and forth:
+   *  - an effect is only enabled on tiers listed in {@link RUNTIME_EFFECT_TIERS} (an explicit `set(key, true)` still
+   *    forces it on any tier);
+   *  - once enabled it stays compiled ("latched") for the session or until the next tier change; later strength
+   *    changes, including 0, only drive a uniform (`ssrStrength` / `motionBlurStrength`) — no rebuild.
+   * `faded` effects (SSR, motion blur) fade through a uniform; DoF has no fade, so turning it off does rebuild, but
+   * only when the caller actually switches it (photo mode), never from a per-frame value hovering around 0.
+   */
+  private latchRuntimeEffect(key: 'ssr' | 'motionBlur' | 'dof', want: boolean, faded: boolean, onValue: string | boolean = true): void {
+    const forced = this.userOverrides[key] === onValue;
+    const step = runtimeEffectStep({
+      want,
+      enabled: this.settings[key] === onValue,
+      allowed: RUNTIME_EFFECT_TIERS[key].includes(this._tier) || forced,
+      faded,
+      forced,
+    });
+    if (step === 'none') return;
+    this.settings[key] = step === 'enable' ? onValue : key === 'dof' ? 'off' : false;
+    this.dirty = true;
   }
 
   setMotionBlur(strength: number): void {
-    this.set('motionBlur', strength > 0);
+    // Callers pass camera-speed-scaled amounts (0..~0.6); the post chain's own shutter model does the rest.
+    this.motionBlurStrength = Math.max(0, Math.min(1, strength / 0.55));
+    this.latchRuntimeEffect('motionBlur', this.motionBlurStrength > 0, true);
   }
 
   setAntiAliasing(enabled: boolean): void {
@@ -483,6 +533,8 @@ export class GamePipeline {
     }
     if (sunDir) f.sunDir.copy(sunDir);
     f.focus = this.dofFocus;
+    f.ssrStrength = this.ssrStrength;
+    f.motionBlurStrength = this.motionBlurStrength;
     f.nightLook = String(this.settings.nightLook ?? 'Purkinje');
     if (extra) Object.assign(f, extra);
     try {

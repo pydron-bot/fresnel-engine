@@ -3,6 +3,8 @@ export {
   PostEffectStack,
   GAME_SETTING_OVERRIDES,
   TIER_PRESET,
+  RUNTIME_EFFECT_TIERS,
+  runtimeEffectStep,
   backendFromUrl,
   tierFromUrlOrDevice,
   type GamePipelineOptions,
