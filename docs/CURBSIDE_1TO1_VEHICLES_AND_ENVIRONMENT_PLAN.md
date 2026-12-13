@@ -1,0 +1,123 @@
+# Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v5.5.0`)
+
+**Baseline:** Fresnel Engine `v4.9.0` (`806d68b` — all 5 NPC/Traffic/Citizens/Gangs/City Life/Wildlife phases shipped)  
+**Reference Repo (Strictly Read-Only — NEVER modify):** `/home/dmw/dev/curbside`  
+**Target Repo:** `/home/dmw/dev/fresnel-engine` (`examples/curbside-city/` + reusable engine modules in `src/`)  
+**Performance Gate (Every Milestone):** Unit tests passing (`vitest run`), production build (`npm run build:demo`), and Quadro P1000 GPU verification on `?tier=phone` (`< 165 draws`, `< 310k tris`, `0` console/WebGL errors).
+
+---
+
+## Part 1 — 1:1 Vehicle Physics, Handling, Damage, All 25 Models, Shaders & Audio
+
+### 1.1 Unified Handling & Physics (`curbside/src/entities/vehicle.ts`)
+Original Curbside simulates player, AI traffic, police, and ambient scenes via one unified `stepVehicle(s, c, spec, dt, tyres, ground)` integrator (`+Z` forward at `heading = 0`, `fx = sin(h), fz = cos(h)`, left axis `lx = cos(h), lz = -sin(h)`):
+
+- **Core Constants:**
+  - `GRAVITY = 22 m/s²`, `AIR_YAW_DAMP = 0.3 /s`, `AIR_DRAG = 0.02 /s`
+  - `BOOST_ACCEL = 1.7`, `BOOST_TOP_SPEED = 1.25`
+  - `BURNOUT_SPEED = 2.5 m/s`, `BURNOUT_CHARGE = 0.9 s` (`muscle`: `0.6 s`), `LAUNCH_SECONDS = 1.4 s`, `LAUNCH_ACCEL = 1.75` (`muscle`: `2.3`), `DONUT_YAW = 2.3 rad/s`
+  - `SCRUB = 5 m/s²` (understeer speed loss), `DRIFT_YAW = 2.4` (yaw cap multiplier at `slide = 1`)
+  - Burst tyres: `FLAT_TOP = 0.5`, `FLAT_ACCEL = 0.45`, `FLAT_BRAKE = 0.4`, `FLAT_GRIP = 0.5`, `FLAT_LAT = 0.4`, `FLAT_SCRUB = 7 m/s²`, `FLAT_PULL = 0.45 rad/s`
+  - PIT spin-out: `SPIN_GRIP = 1.5`, `SPIN_YAW_DAMP = 0.6`, `SPIN_SWAP = 1.1`, `SPIN_SWAP_SPEED = 18 m/s`, `SPIN_POWER = 0.35`, `SPIN_RECOVER = 0.7 /s` (`×4` when `|vF| < 3 && |vL| < 3`)
+- **Slip-Angle Creation:** Advance `s.heading += s.yawRate * dt`, then rebuild world `(s.vx, s.vz)` from **pre-rotation** `(fx, fz)` and `(lx, lz)` so turning creates true lateral slip `vL` on the next step.
+- **Handbrake Drift & Forward Carry:** `handbrake && |vF| > 4` sets `slide = 1`; otherwise decays at `driftRecover * (throttle > 0.5 ? 0.3 : 1) * (|vL| < 0.15 * max(4, |vF|) ? 4 : 1)`. Lateral bleed `vL = vL0 * exp(-grip * dt)` converts bled lateral momentum into forward carry (`|vL0 - vL| * driftCarry * slide * throttle`).
+
+### 1.2 Complete 25-Archetype Specs, Multi-Circle Footprints, HP & Liveries
+Fresnel `v4.9.0` currently omits 14 of 25 archetypes in `CURBSIDE_HANDLING`, 11 of 25 in `MULTI_CIRCLE_BODIES`, and mismatches `VEHICLE_ARCHETYPE_SPECS` (`vehicles.ts`) & `defaultHex` liveries. All 25 must match Original Curbside exactly:
+
+| Archetype | `maxSpeed / accel / brake` | `steerRate / resp / grip / latAccel` | `hbGrip / driftGrip / recover / carry` | `mass / HP` | `VEHICLE_BODIES` (`n × r`, `[rear..front]`, `hw`) | Canonical Livery (`defaultHex`) |
+|---|---|---|---|---|---|---|
+| `sedan` | `33 / 14 / 26` | `2.6 / 10 / 9.0 / 21` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street paint |
+| `compact` | `30 / 13 / 26` | `2.9 / 12 / 9.5 / 22` | `1.4 / 2.5 / 2.2 / 0.35` | `0.85 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street paint |
+| `sports` | `42 / 20 / 30` | `3.0 / 15 / 10.5 / 26` | `1.1 / 2.4 / 1.8 / 0.42` | `0.9 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xc8342b` |
+| `van` | `27 / 11 / 19` | `2.1 / 6 / 7.5 / 16` | `1.9 / 3.8 / 3.0 / 0.25` | `1.6 / 140` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xd9d6cc` |
+| `police` | `34 / 17 / 28` | `2.7 / 11 / 9.0 / 24` | `1.4 / 2.5 / 2.2 / 0.35` | `1.15 / 130` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xf2f2f2` |
+| `taxi` | `32 / 13 / 26` | `2.6 / 10 / 9.0 / 20` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xf2c12e` |
+| `pickup` | `31 / 12 / 26` | `2.3 / 8 / 8.0 / 18` | `1.6 / 3.4 / 2.2 / 0.35` | `1.35 / 125` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xc86a2b` |
+| `muscle` | `40 / 18 / 25` (`launch 2.3, charge 0.6`) | `2.6 / 10 / 8.5 / 20` | `1.0 / 2.0 / 1.5 / 0.46` | `1.15 / 110` | `3 × 1.0` `[-1.45..1.45]` `1.0` | `0x2f6fc0` |
+| `limo` | `32 / 11 / 21` | `2.0 / 4.5 / 6.5 / 15` | `1.3 / 2.8 / 1.4 / 0.30` | `1.7 / 150` | `4 × 1.0` `[-2.45..2.45]` `1.0` | `0x121316` |
+| `police_suv` | `35 / 16 / 27` | `2.5 / 10 / 8.5 / 22` | `1.4 / 3.0 / 2.2 / 0.35` | `1.45 / 160` | `3 × 1.02` `[-1.48..1.55]` `1.02` | `0xf2f2f2` |
+| `swat` | `30 / 12 / 20` | `2.0 / 6 / 8.0 / 16` | `2.0 / 4.0 / 3.0 / 0.35` | `2.2 / 220` | `3 × 1.18` `[-1.86..2.07]` `1.25` | `0x1b1f27` |
+| `ambulance` | `29 / 11 / 20` | `2.1 / 6 / 7.5 / 16` | `1.4 / 3.8 / 3.0 / 0.35` | `1.8 / 160` | `3 × 1.10` `[-1.94..2.02]` `1.13` | `0xf4f4f0` |
+| `firetruck` | `25 / 8 / 16` | `1.7 / 4.5 / 7.0 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.0 / 300` | `5 × 1.28` `[-3.36..3.44]` `1.31` | `0xc3191c` |
+| `garbage_truck` | `21 / 6.5 / 15` | `1.7 / 4.0 / 7.0 / 12` | `2.4 / 4.5 / 3.5 / 0.15` | `3.1 / 320` | `4 × 1.28` `[-3.06..3.14]` `1.31` | `0x3f7a3a` |
+| `tow_truck` | `27 / 10 / 19` | `2.0 / 6 / 7.5 / 15` | `1.4 / 3.8 / 3.0 / 0.35` | `2.0 / 180` | `4 × 1.12` `[-2.38..2.15]` `1.16` | `0xe8b923` |
+| `ice_cream_van` | `22 / 8 / 17` | `2.0 / 5 / 7.0 / 13` | `1.4 / 3.8 / 3.0 / 0.35` | `1.5 / 120` | `3 × 1.10` `[-1.64..1.72]` `1.11` | `0xf7c6d9` |
+| `bus` | `22 / 6 / 14` (`fullSpd 4`) | `1.5 / 4 / 7.0 / 12` | `2.6 / 4.8 / 4.0 / 0.10` | `3.4 / 320` | `5 × 1.30` `[-4.74..4.83]` `1.33` | `0xe8a21e` |
+| `scooter` | `24 / 19 / 24` (`rev 3/3, hb 8`) | `3.6 / 16 / 12 / 29` | `3.0 / 5.0 / 3.5 / 0.30` | `0.35 / 35` | `2 × 0.44` `[-0.40..0.42]` `0.31` | `0xf97316` |
+| `cop_bike` | `38 / 26 / 28` (`rev 3/3, hb 8`) | `3.4 / 15 / 12 / 30` | `2.6 / 4.5 / 3.0 / 0.35` | `0.5 / 60` | `3 × 0.45` `[-0.64..0.66]` `0.38` | `0xf2f2f2` |
+| `logging_truck` | `23 / 5.5 / 13` (`fullSpd 4`) | `1.45 / 3.8 / 7.0 / 11` | `2.6 / 4.8 / 4.0 / 0.10` | `3.8 / 340` | `6 × 1.25` `[-6.30..5.95]` `1.30` | `0xc8342b` |
+| `wagon` | `31 / 12.5 / 26` | `2.4 / 8.5 / 8.6 / 19.5` | `1.4 / 2.8 / 2.2 / 0.35` | `1.15 / 105` | `3 × 0.98` `[-1.58..1.58]` `0.98` | `0x3d7a4a` |
+| `rv` | `25 / 7.5 / 16` | `1.8 / 4.5 / 7.0 / 13` | `2.2 / 4.0 / 3.2 / 0.15` | `2.3 / 200` | `4 × 1.20` `[-3.20..3.20]` `1.30` | `0xefe8d6` |
+| `snowplough` | `22 / 7.0 / 16` | `1.7 / 4.5 / 7.5 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.3 / 320` | `5 × 1.28` `[-2.80..4.25]` `1.60` | `0xe8782a` |
+| `atv` | `24 / 17 / 24` (`rev 5/5, hb 8`) | `3.2 / 14 / 10 / 22` | `2.0 / 3.4 / 2.6 / 0.40` | `0.5 / 55` | `2 × 0.58` `[-0.40..0.40]` `0.58` | `0x3d8f4a` |
+| `snowmobile` | `28 / 16 / 18` (`rev 3/3, hb 7`) | `2.9 / 12 / 8.5 / 19` | `1.6 / 2.6 / 2.2 / 0.45` | `0.45 / 45` | `3 × 0.50` `[-0.95..1.15]` `0.50` | `0xc8342b` |
+
+### 1.3 Additional Vehicle Physics & Damage Gaps to Close
+- **Surface / Loose-Ground Grip (`looseGround.ts`):** `paved (1, 1)`, `gravel (0.8, 0.92)`, `dirt (0.75, 0.85)`, `forest (0.7, 0.55)`, `meadow (0.85, 0.8)`, `MUD (0.6, 0.6)` when `wetness > 0.45`, `SNOW_DUST (×0.82, ×0.95)` at `uSnow > 0.25`, `SNOW_DEEP (×0.66, ×0.86)` at `uSnow > 0.6`, plus `quad` (`atv`) and `sled` (`snowmobile`: `1.0` everywhere on snow, `top 0.5` on bare tarmac).
+- **Collisions & PIT (`physics.ts`, `pit.ts`):** Fix inverted `left` sign (`cos(h)*nx - sin(h)*nz`) and `GLANCE_ALIGN = 7` in `resolveVehicleStaticWalls`; add fast-mover substep sweep; add `CLEARANCE = 1.1 m` height check; persist `yawRate/spin/vx/vz` on AI traffic so AI cars can be PIT-maneuvered; require `>= 1.2 rad` actual victim slew via `PitCredit`.
+- **Airborne / Ramps / Stunts (`ramps.ts`, `stunts.ts`):** Lock out steering/drive in `stepAir`; add solid-sided `ramp` (`6×3.2×1.6, kick 0.36`) & `kicker` (`2.5×2.2×0.6, kick 0.24`); add `landingDamage` (`vy > 10 m/s`), crooked-landing `slide`, and `180/360 GREAT/INSANE STUNT` spin scoring.
+- **Style-Only Nitro (`nitro.ts`):** Start at `0.5`, `3.2 s` burn, `0.12` ignition hysteresis, **zero passive recharge** — refill strictly from drifting (`+0.14/s`), near-misses (`+0.15`), and stunts (`+0.30`).
+- **Two-Wheelers:** Mount player's `CharacterModel` (`'Ride'` pose) on `<arch>_seat`; lean up to `0.62 rad` (`35.5°`, scaled `1.0` bikes, `0.4` snowmobile, `0.12` ATV); on `> 8 m/s` crash throw rider over handlebars and tip bike onto its side (`1.38 rad`) sliding at `exp(-2.4*dt)`.
+- **Damage Pipeline (`damage.ts`, `vehicleBatch.ts`, `debris.glb`, `stinger.ts`):**
+  - `<= 60%` smoke → `<= 20%` permanent engine fire (`4.44 s` doom timer to bail out!) → `0 HP` blast (`9 m` radius, `4.8 m` chain-reaction `igniteRadius`) → matte-soot `charred` husk smouldering `25 s`. Stop routing car crashes through personal body `armor`.
+  - `CAR_WEAR_GLSL`: per-car `aWear.x` grime/rust (`10%` beaters) + continuous `aWear.y` bumper primer scratches & 3D-noise normal-map crumpling (`carDent`) + retroreflective emergency decals.
+  - Load `debris.glb` (`door, hood, bumper, wheel, panel_a/b/c`) tinted in the exploding car's paint RGB.
+  - Stingers snap perpendicular across road lanes and permanently burst tyres (`FLAT_*` penalties + sideways pull + `3 s` shredded rubber + grinding rim sparks) on player, police, and traffic.
+- **Car Visuals, Lights, Suspension & Audio (`fxCarBody.ts`, `fxDriving.ts`, `carNeon.ts`, `carSound.ts`):**
+  - Fix player front-wheel steering & brake lights (stop passing `null` to `car.update`) and rotate `objectNormal` on steered wheels in `vehicleGlb.ts` / `traffic.ts`.
+  - Port 3 underdamped `Spring`s (`pitch 95/9.5`, `roll 95/9.5`, `squash 260/11`) + crash jolt, landing slam, and explosion hop.
+  - Add `13 m` night projected headlight cones & lamp flares, taillight speed ribbons & wet smears, amber turn signals & 4-corner hazards, neon underglow (`sports 100%`, `muscle 30%`, `limo 20%`, etc.), `snowplough` rotating amber beacons, and player sirens.
+  - Add continuous stitched `SkidTrail` ribbons for all cars (per-archetype wheel tracks), grey→gold→hot-pink drift smoke, off-road brown ruts/dust, and wet-asphalt tyre spray rooster-tails.
+  - Port `carSound.ts` (`25` engine profiles, 5-speed automatic gearbox with shift dips/kickdowns/clutch slip, starter crank vs carjack blip, exhaust backfire pops, continuous tyre squeal, and gravel crunch).
+
+---
+
+## Part 2 — 1:1 Smooth Sun/Time-of-Day, Knockdownable Poles & Props, Weather & Signature World FX
+
+### 2.1 Fixing All 7 Causes of Abrupt Sun & Lighting Jumps (`timeOfDay.ts`, `sceneLighting.ts`, `sunShadow.ts`)
+1. **12 $C^1$ Hermite Keyframes (`KEYS`):** Smoothly drive directional light & `shadow.intensity` to **`0.0`** at exact `SUNRISE = 5.6` and `SUNSET = 19.8` while lifting hemisphere sky fill (`hemi: 2.5–2.8`), so the sun↔moon direction handoff is 100% invisible (eliminating Fresnel's 1-frame ~140° shadow teleport at `night = 0.55`).
+2. **Eliminate Discrete PMREM Cubemap Swaps (`sky.ts:255`):** Replace the 3 hard-swapped `scene.environment` slots (`day / sunset / night`) with continuous shader sky-tint/ambient/IBL-intensity scaling (`0.25` night → `1.0` day) and smooth tone-mapping exposure (`1.0` day → `1.14` golden → `1.38` dusk/night).
+3. **Fix Midnight (`00:00`) Streetlamp Pool Blackout (`main.ts:4312`):** Replace the unclamped `1 - Math.abs(sky.hour - 17.6) / 3.0` formula (which goes negative at `00:00` and kills all 1,533 streetlamps until `~06:05`) with `LampField` (`uLampGrid` Float `DataTexture`, `8` heads per `12 m` cell) + continuous `uNight` lighting.
+4. **Light-Space Shadow Frustum Fitting (`sunShadow.ts`):** Project visible ground `(Rect ± 3 m) × [0, 16 m]` into the light's orthonormal basis `(ax, ay, az)`, quantize bounds in `6 m` steps, snap `(cx, cy)` to exact **light-space texels**, and clamp sun elevation smoothly at `MIN_LIGHT_ELEVATION = 24°` (`SUN_PEAK = 62°`).
+5. **Living Windows & Dawn Mist:** Add staggered per-window `uNight` turn-on + `uLate` (`20:00–04:00`) turn-off and `morningMist` (`05:00–08:15`).
+6. **Per-Render-Frame Clock:** Advance `sky.hour` on render `dt` and smoothly slew hour presets instead of snapping.
+
+### 2.2 Knockdownable Light Poles, 35 Flying Street Props & Wall Breaches (`poles.ts`, `knockables.ts`, `breaches.ts`)
+- **Snap-At-Base Poles (`poles.ts` + `poleFx.ts`):**
+  - `streetlamp` (`>= 9 m/s`, `-25%` car speed, `6.0 m` tall) and `traffic_light` (`>= 11 m/s`, `-35%` speed, `4.4 m` tall); solid below threshold, snaps above.
+  - Quadratic `0.75 s` gravity topple (`75% carTravel + 25% pushNormal`), `0.5 m` base slide, self-twist to lay arm flat, `0.5 s` damped ground bounce, base & head **spark showers + dust rings**, dark fallen head (`PHASE_DARK`), **`uOutLamps` (up to 8 nearest knocked heads) cutting out that exact streetlamp's light pool** / disabling knocked traffic signal glow, and `60 s` off-screen respawn.
+- **35 Flying Street Furniture Kinds (`knockables.ts` + `knockFx.ts`):**
+  - Launch at `>= 3 m/s` with per-kind speed drag (`1%` cone/flamingo → `5%` hydrant/meter → `12%` bench), ballistic tumble & bounce (`GRAVITY = 22 m/s²`, `0.3` rebound, `2.6 s` shrink-out), sparks on metal props, and `60 s` off-screen respawn.
+  - **Sheared Fire Hydrants:** Erupt a **`14 s`, `28 puffs/s` ballistic water geyser** tapering over the final `3 s`.
+- **Explosive Building Wall Breaches (`breaches.ts`, `breachScars.ts`, `destruction.ts`):**
+  - Car blasts (`5 m`), grenades (`4 m`), rockets (`3.5 m`) carve up to `32` **3D ray-cast ellipsoid craters** (`BREACH_FRAGMENT_GLSL`) into building walls (interior slabs, rebar, `3 s` hot glowing rim, `7.5 s` embers, soot plume, `200 s` rubble spill decal, and pushable rubble chunks).
+
+### 2.3 Weather, Wetness, See-Through Occlusion & Signature World FX
+- **Autonomous `WeatherCycle` & GPU Rain/Splash Shader (`fxWeather.ts`):** Dry `[170, 340] s` ↔ showers `[55, 115] s` (`7 s` ramp-in, `12 s` ramp-out, `9 s` wetting lag, `70 s` linear drying — remove Fresnel's permanent `>= 0.25` wet clamp!), overcast sun/shadow dimming (`-55%` sun, `+20%` fill, `35%` shadows), 1-draw `900`-quad world-anchored GPU rain (`90%` perspective streaks + `10%` expanding ground splash rings) + Northridge snow accumulation (`uSnow`).
+- **Gutter Puddle Ripples, True Per-Sign Neon Reflections & Rain Umbrellas (`neonReflect.ts`, `atmosphereLook.ts`):** Call `feRainRippleSlope()` on gutter-biased puddles, mirror real shopfront neon, rooftop neon, traffic lights, and streetlamps (`pLampGlints`) onto wet tarmac, and open 6-color pedestrian umbrellas in rain.
+- **4×4 Bayer-Dithered See-Through Occlusion (`seeThrough.ts`):** View-ray cylinder cut through tall buildings/trees (`UB_SEE_THROUGH`), `7.5 m` garage/spray-booth roof cut (`ROOF_CUT`), forest canopy dither (`CANOPY_OPEN`), overpass deck hole (`DECK_HOLE`), and on-foot smoke thinning (`2.8 m`).
+- **Signature World Atmosphere:**
+  - Analytic `uSirens[4]` (`20 m` red/blue wash) & `uBlasts[2]` (`30 m` orange flash) on walls & roads.
+  - District-tinted night road steam (`steamLook.ts`: pink/cyan Neon Mile, cyan Glass Heights, warm elsewhere).
+  - 8-jet rim-arc fountains with night cyan glow & sunny-day procedural rainbow + lawn sprinklers that shut off at night (`uNight > 0.35`) and in rain (`uRain > 0.1`).
+  - Wind-swaying dappled trees (`DAPPLE`), bobbing buoys, sagging catenary `powerLines.ts`, daytime aeroplane/blimp/water-bomber `flyovers.ts` + ground cloud shadows, `23:30–00:45` midnight downtown `fireworks.ts`, horizontal-sweeping rooftop searchlights, animated night billboards, and Low Key shoreline swash waves, surf foam lace & boat V-wakes.
+
+---
+
+## Phased Execution Roadmap (`v5.0.0` → `v5.5.0`)
+
+Each phase is independently testable, GPU-verified on the Quadro P1000 (`?tier=phone` `<165 draws / <310k tris / 0 errors`), committed, tagged, and pushed to `origin/main`:
+
+1. **Phase 1 (`v5.0.0`) — 1:1 Vehicle Physics, All 25 Archetypes, Surface/Snow Grip, Two-Wheelers, Ramps/Stunts & Style-Only Nitro**
+   - Files: `examples/curbside-city/curbsidePhysics.ts`, `examples/curbside-city/vehicles.ts`, `src/ai/traffic.ts`, `examples/curbside-city/main.ts`, `tests/vehiclePhysics1to1.test.ts`
+2. **Phase 2 (`v5.1.0`) — 1:1 Vehicle Damage (`SMOKE 60%` → `FIRE 20%` Doom Timer → Chain Blasts → Charred Husks), `CAR_WEAR_GLSL` Denting/Rust, `debris.glb` Parts & Permanent Burst-Tyre Stingers**
+   - Files: `src/assets/vehicleGlb.ts`, `src/ai/traffic.ts`, `examples/curbside-city/weapons.ts`, `examples/curbside-city/main.ts`, `tests/vehicleDamage1to1.test.ts`
+3. **Phase 3 (`v5.2.0`) — 1:1 Car Models/Liveries/Steering Fixes, `fxCarBody` Suspension Springs, Headlight Cones, Turn/Hazard Signals, Underglow, Stitched Skid/Spray Trails & 25-Profile 5-Speed Engine/Tyre Audio**
+   - Files: `src/assets/vehicleGlb.ts`, `src/core/audio.ts`, `examples/curbside-city/curbsidePhysics.ts`, `examples/curbside-city/main.ts`, `tests/vehicleVisualsAudio.test.ts`
+4. **Phase 4 (`v5.3.0`) — 1:1 Smooth 12-Keyframe Sun/Time-of-Day Lighting, Light-Space Shadow Fitting, Continuous Reflection/Exposure & Analytic `LampField` / `uSirens` Wash**
+   - Files: `src/world/sky.ts`, `src/world/cityMap.ts`, `examples/curbside-city/main.ts`, `tests/smoothTimeOfDay.test.ts`
+5. **Phase 5 (`v5.4.0`) — 1:1 Knockdownable Streetlamps, Traffic Lights & All 35 Flying Street Props (`uOutLamps` Darkening, Spark Showers, `14 s` Ballistic Hydrant Geysers & `60 s` Respawn) + Building Wall Breaches**
+   - Files: `src/world/propInstancer.ts`, `src/world/cityMap.ts`, `examples/curbside-city/livingCity.ts`, `examples/curbside-city/main.ts`, `tests/knockablesAndBreaches.test.ts`
+6. **Phase 6 (`v5.5.0`) — 1:1 Weather/Rain/Snow Cycle (GPU Streaks + Splash Rings, Gutter Puddle Ripples, True Per-Sign Neon Reflections, Rain Umbrellas), 4×4 Bayer See-Through Occlusion & Signature World FX**
+   - Files: `src/vfx/weather.ts`, `src/world/cityMap.ts`, `examples/curbside-city/curbsideWorld.ts`, `examples/curbside-city/main.ts`, `tests/weatherAndWorldFx.test.ts`
