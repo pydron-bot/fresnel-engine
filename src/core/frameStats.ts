@@ -196,7 +196,8 @@ export function hitchCause(h: HitchRecord): string {
   if (h.resizes > 0) return 'resize';
   if (h.marks.length > 0) return `mark:${h.marks[0]}`;
   if (h.jsMs > h.intervalMs * 0.5) return 'js';
-  if (h.longTaskMs > 0) return 'long task';
+  // A long task (≥ 50 ms by definition) that merely touches the frame's edge says nothing about it.
+  if (h.longTaskMs >= Math.min(50, h.intervalMs * 0.5)) return 'long task';
   return 'wait (gpu/os)';
 }
 
@@ -213,7 +214,7 @@ export function describeHitch(h: HitchRecord): string {
   if (h.textures || h.buffers) ev.push(`uploads ${h.textures} tex / ${h.buffers} buf ${r1(h.uploadMs)}ms`);
   if (h.resizes) ev.push('resize');
   if (h.marks.length) ev.push(`marks: ${h.marks.join(', ')}`);
-  if (h.longTaskMs > 0) ev.push(`longtask ${r1(h.longTaskMs)}ms`);
+  if (h.longTaskMs >= 1) ev.push(`longtask ${r1(h.longTaskMs)}ms`);
   if (h.labels.length) ev.push(`(${h.labels.join(', ')})`);
   const e = h.earlier;
   if (e && (e.pipelines || e.postRebuilds)) {
