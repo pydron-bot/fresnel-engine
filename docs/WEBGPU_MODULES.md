@@ -212,6 +212,8 @@ WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` featu
 | `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads, snow `PointSpriteCloud`, new `snowCover` | — |
 | `physics/vehicle.ts` `VehicleActor` | clearcoat/iridescent `MeshPhysicalNodeMaterial` + `'metamaterial-paint'`, `'retroreflect'` features; `setPaintMode()` | `metamaterialPaintColor`, `retroreflectEmissive` (extracted from `materials/carShowcase`) |
 | `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` + the legacy GLSL patch | `silhouetteRimFeature` |
+| `ui/viewmodel.ts` `FirstPersonViewModelRig` | Muzzle flash on `MeshBasicNodeMaterial`; the rig stays ordinary camera-parented scene geometry (scaled inside the player's collision radius, near plane ≤ 5 cm), so no separate viewmodel pass is needed: it gets the scene's shadows/IBL/lights and consistent depth for the post chain | — |
+| `ui/debugDiagnostics.ts` `DebugDiagnostics` | Accepts a `GamePipeline` (backend name + device limits instead of the GL debug-renderer query) as well as the legacy `RenderPipeline` | — |
 
 `materials/surfaceFx.ts` maps every chunk of the legacy `render/webgl/surfaceGlsl.ts` to its TSL helper.
 

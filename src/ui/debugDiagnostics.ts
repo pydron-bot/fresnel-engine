@@ -9,6 +9,7 @@
  *    `Download .txt`, and live error badge callback (`onErrorCountChange`)!
  */
 import type { RenderPipeline } from '../render/pipeline';
+import type { GamePipeline } from '../webgpu/game/gamePipeline';
 
 export type DebugLogLevel = 'error' | 'warn' | 'info';
 
@@ -23,7 +24,8 @@ export interface DebugLogEntry {
 export interface DebugDiagnosticsOptions {
   appName: string;
   version: string;
-  pipeline: RenderPipeline;
+  /** The legacy WebGL `RenderPipeline` or the WebGPU `GamePipeline`. */
+  pipeline: RenderPipeline | GamePipeline;
   open?: boolean;
   maxEntries?: number;
   getState?: () => Record<string, unknown>;
@@ -109,8 +111,23 @@ function ensureDebugStyles(): void {
   document.head.appendChild(style);
 }
 
-function queryGpuInfo(renderer: RenderPipeline['renderer']): { vendor: string; renderer: string; maxTex: number; maxAniso: number } {
+type GpuInfo = { vendor: string; renderer: string; maxTex: number; maxAniso: number };
+
+function queryGpuInfo(pipeline: RenderPipeline | GamePipeline): GpuInfo {
   try {
+    if ('info' in pipeline && pipeline.info?.renderer) {
+      // WebGPURenderer (WebGPU or its WebGL 2 backend): no GL context to query; report the backend and its limits.
+      const gp = pipeline as GamePipeline;
+      const backend = gp.info.backendName;
+      const caps = (gp.renderer.backend as unknown as { device?: { limits?: { maxTextureDimension2D?: number } } }).device?.limits;
+      return {
+        vendor: backend,
+        renderer: `${backend} · ${gp.info.backendWhy}`,
+        maxTex: Number(caps?.maxTextureDimension2D ?? 0),
+        maxAniso: 16,
+      };
+    }
+    const renderer = (pipeline as RenderPipeline).renderer;
     const gl = renderer.getContext();
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const vendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.VENDOR) ?? 'unknown');
@@ -124,6 +141,11 @@ function queryGpuInfo(renderer: RenderPipeline['renderer']): { vendor: string; r
   } catch {
     return { vendor: 'unknown', renderer: 'unknown', maxTex: 0, maxAniso: 1 };
   }
+}
+
+/** Shader program count (classic `WebGLRenderer` only; node renderers don't expose one). */
+function programCount(info: unknown): number {
+  return (info as { programs?: unknown[] | null }).programs?.length ?? 0;
 }
 
 function formatArgs(args: unknown[]): string {
@@ -158,7 +180,7 @@ export class DebugDiagnostics {
 
   constructor(private readonly opts: DebugDiagnosticsOptions) {
     this.maxEntries = opts.maxEntries ?? 80;
-    this.gpuInfo = queryGpuInfo(opts.pipeline.renderer);
+    this.gpuInfo = queryGpuInfo(opts.pipeline);
 
     this.installHooks();
 
@@ -303,7 +325,7 @@ export class DebugDiagnostics {
       `screen ${scrW}×${scrH} · window ${winW}×${winH} · dpr ${dpr.toFixed(2)} · buffer ${bufW}×${bufH} · cores ${cores}${memGB ? ` · ram ${memGB}GB` : ''}`,
       `ua: ${ua}`,
       `tier: ${this.opts.pipeline.tier} · frame ${f.avgMs.toFixed(1)} ms (${f.fps.toFixed(1)} fps · p50 ${f.p50.toFixed(1)} · p95 ${f.p95.toFixed(1)} · max ${f.maxMs.toFixed(1)} · ${f.slow}/${f.count} >33ms)`,
-      `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${info.programs?.length ?? 0} progs`,
+      `render: ${stats.draws} draws · ${(stats.triangles / 1000).toFixed(1)}k tris · mem: ${info.memory.geometries} geos, ${info.memory.textures} tex, ${programCount(info)} progs`,
       `errors: ${this._errorCount} · warnings: ${this._warnCount}`,
       `state: ${JSON.stringify(gameState)}`,
     ];
@@ -375,7 +397,7 @@ export class DebugDiagnostics {
     this.gridEl.innerHTML = `
       <div><span class="fe-dbg-k">FPS / ms:</span> <span class="fe-dbg-v">${f.fps.toFixed(1)} · ${f.avgMs.toFixed(1)}ms (p95 ${f.p95.toFixed(1)})</span></div>
       <div><span class="fe-dbg-k">Tier / Draws:</span> <span class="fe-dbg-v">${this.opts.pipeline.tier} · ${st.draws}d · ${(st.triangles / 1000).toFixed(0)}k tris</span></div>
-      <div><span class="fe-dbg-k">GPU Mem:</span> <span class="fe-dbg-v">${mem.geometries} geos · ${mem.textures} tex · ${r.info.programs?.length ?? 0} progs</span></div>
+      <div><span class="fe-dbg-k">GPU Mem:</span> <span class="fe-dbg-v">${mem.geometries} geos · ${mem.textures} tex · ${programCount(r.info)} progs</span></div>
       <div><span class="fe-dbg-k">Buffer:</span> <span class="fe-dbg-v">${r.domElement?.width ?? 0}×${r.domElement?.height ?? 0} (dpr ${(window.devicePixelRatio || 1).toFixed(2)})</span></div>
       <div style="grid-column:span 2"><span class="fe-dbg-k">GPU:</span> <span class="fe-dbg-v">${this.gpuInfo.renderer}</span></div>
     `;

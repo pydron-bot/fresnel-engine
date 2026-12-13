@@ -4,8 +4,14 @@
  *  - Uses scale-preserving anti-wall-clipping projection (0.38× distance & scale) so barrels stay inside
  *    the player's collision capsule while looking identical on screen
  *  - Smooth hip-fire ↔ ADS interpolation, walk bobbing, turn sway, weapon swap draw-up, recoil kick & melee slash
+ *
+ * WebGPU: the rig needs no separate viewmodel pass or depth hack. It is ordinary scene geometry parented to the camera,
+ * so it renders in the main `WebGPURenderer` pass (and the post chain's depth/normal pre-pass) with the scene's sun
+ * shadows, IBL and lights, and post effects see consistent depth/motion. Wall clipping is prevented geometrically:
+ * the whole weapon sits within ~0.4 m of the eye (inside the player's 0.62 m collision radius) and the camera's near
+ * plane must be ≤ ~0.05 m. The muzzle flash is a `MeshBasicNodeMaterial`.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 export interface ViewModelSlot {
   group: THREE.Object3D;
@@ -59,14 +65,16 @@ export class FirstPersonViewModelRig {
 
     // Compact muzzle flash star attached dynamically to active slot muzzle
     const flashGeo = new THREE.OctahedronGeometry(0.06, 0);
-    const flashMat = new THREE.MeshBasicMaterial({
+    const flashMat = new THREE.MeshBasicNodeMaterial({
       color: 0xffd166,
       transparent: true,
       opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
+    flashMat.name = 'fe-vm-muzzle-flash';
     this.muzzleFlash = new THREE.Mesh(flashGeo, flashMat);
+    this.muzzleFlash.name = 'fe-vm-muzzle-flash';
     this.muzzleFlash.visible = false;
     this.vmRoot.add(this.muzzleFlash);
 
@@ -108,7 +116,7 @@ export class FirstPersonViewModelRig {
     this.recoil = Math.min(1.6, this.recoil + strength);
     const slot = this.slots[this.activeIndex];
     if (slot && !slot.isMelee) {
-      (this.muzzleFlash.material as THREE.MeshBasicMaterial).color.setHex(flashColorHex);
+      (this.muzzleFlash.material as THREE.MeshBasicNodeMaterial).color.setHex(flashColorHex);
       this.flashT = 0.055;
       this.muzzleFlash.rotation.z = Math.random() * Math.PI * 2;
       if (slot.muzzle) {

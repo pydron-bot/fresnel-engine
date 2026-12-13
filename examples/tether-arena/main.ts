@@ -10,8 +10,15 @@
  *  - 3 Domination Capture Nodes (A West Works, B Central Basin, C East Foundry) + 150-ticket drain + Resupply Crates
  *  - 5v5 Smart Tactical Bot Squads (cover-aware LOS, range weapon switching, strafing, abilities, killfeed)
  *  - Virtual TouchControls, Collapsible Menu, Live Tactical Minimap & Hands-Free `▶ Auto Match` Spectate/Bot Mode!
+ *
+ * Rendering: `GamePipeline` (WebGPURenderer + the TSL post chain; three's WebGL 2 backend as the fallback, forced with
+ * `?backend=webgl`) + `GameSky` (physical atmosphere, sun shadows, IBL, volumetric clouds + cloud shadows on the
+ * terrain). The first-person viewmodel is ordinary scene geometry parented to the camera (`FirstPersonViewModelRig`
+ * keeps it inside the player's collision radius, so it can't clip into walls with the 4 cm near plane) — no second
+ * pass. Floodlights are real spot lights + TSL light shafts that fade in at dusk/night (`?hour=`, menu ☀ button).
+ * URL: `?seed=` (deterministic match), `?hour=`, `?view=third`, `?demo=auto`, `?tier=`, `?backend=webgl`.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
   ENGINE_VERSION,
   AssetLibrary,
@@ -23,6 +30,7 @@ import {
   DebugDiagnostics,
   DecalSystem,
   DebrisSystem,
+  DynamicFlashLights,
   EngineLoop,
   EngineProfiler,
   FirstPersonViewModelRig,
@@ -31,10 +39,8 @@ import {
   InputManager,
   lerpAngle,
   ParticleSystem,
-  RenderPipeline,
   resolveHitscan,
   SeededRandom,
-  SkyAtmosphere,
   stepProjectile,
   TerrainSystem,
   TouchControls,
@@ -47,7 +53,9 @@ import {
   type ViewModelSlot,
   type WeatherMode,
 } from '../../src/index';
+import { createWorldQuery, GamePipeline, GameSky } from '../../src/webgpu';
 import { ARSENAL, ROLES } from './arsenal';
+import { FloodlightRig } from './floodlights';
 
 const UNION = 0; // Cyan / Steel
 const COMPANY = 1; // Crimson / Amber
@@ -89,7 +97,17 @@ camRig.adsFov = 46;
 camRig.eyeHeight = 1.60;
 const vmRig = new FirstPersonViewModelRig(camera, 0.38);
 
-const pipeline = new RenderPipeline(scene, camera, { exposure: 1.06, bloomStrength: 0.42 });
+const urlParams = new URLSearchParams(window.location.search);
+const EXPOSURE = 1.06;
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: EXPOSURE,
+  bloomStrength: 0.42,
+  // Height-aware post effects (froxel fog ground, AO) see the basin; the tailings strip is the only water.
+  world: createWorldQuery({ heightAt: basinHeight, waterY: -0.15 }),
+  onFatal: (m) => {
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+  },
+});
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
@@ -145,19 +163,31 @@ const VM_SPECS: {
   { file: 'vm_arc_mortar' },
 ];
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 15.8, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024, shadowHalfSpan: 76 });
+const DAY_HOUR = 15.8;
+const sky = new GameSky(scene, pipeline, {
+  hour: Number(urlParams.get('hour') ?? DAY_HOUR),
+  shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
+  shadowHalfSpan: 76,
+  cloudCoverage: 0.24,
+});
 const terrain = new TerrainSystem(scene, { size: 220, segments: 144, waterLevel: 0.0, heightAt: basinHeight });
 const tailingsPbr = createTailingsGravelPbr(24, 24);
 {
-  const tMat = terrain.mesh.material as THREE.MeshStandardMaterial;
+  // TerrainSystem's node material takes classic maps (its 'terrain-surface' feature layers on top of them).
+  const tMat = terrain.material;
   tMat.map = tailingsPbr.map;
   tMat.bumpMap = tailingsPbr.bumpMap;
   tMat.bumpScale = 0.24;
   tMat.roughnessMap = tailingsPbr.roughnessMap;
   tMat.needsUpdate = true;
-  if (sky.clouds) sky.clouds.injectCloudShadows(tMat);
+  sky.clouds?.injectCloudShadows(tMat);
 }
-const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
+const water = new WaterSurface(scene, {
+  size: 42, segments: 48, waterLevel: -0.15, center: [0, 0], heightAt: basinHeight,
+  // A planar mirror redraws the whole arena for a narrow strip of tailings water (~+25 % draws): ultra only; the
+  // other tiers reflect the analytic sky, like the original.
+  reflections: pipeline.tier === 'ultra',
+});
 const particles = new ParticleSystem(scene, 512, 640);
 const decals = new DecalSystem(scene, 320);
 // Deterministic simulation RNG (weapon spread, bot jitter, spawns, debris): same `?seed=` → same match.
@@ -167,20 +197,29 @@ const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: surfaceHeight
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 420, 260);
 const collision = new CollisionWorld(12);
+// Transparent FX stay out of the depth/normal pre-pass and the volumetrics.
+pipeline.hideFromPrePass(decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
+// The camera-attached viewmodel must not show up in the tailings mirror either.
+water.hideInReflection(vmRig.anchor, decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
+const floodlights = new FloodlightRig();
+scene.add(floodlights.group);
 
 // ---- 2. Tailings Basin Industrial Cover, Bunkers, Bridges & Capture Nodes (Full PBR Industrial Materials!)
 const concPbr = createIndustrialConcretePbr(2, 1);
 const steelPbr = createCorrugatedSteelPbr('#445364', 2, 1);
 const rustPbr = createCorrugatedSteelPbr('#874b32', 2, 1);
-const concMat = new THREE.MeshStandardMaterial({
+// Node materials (TSL) so the 4-slot dynamic flash lights (muzzle blasts, explosions, rockets) light the basin.
+const flashes = new DynamicFlashLights();
+const concMat = new THREE.MeshStandardNodeMaterial({
   map: concPbr.map, bumpMap: concPbr.bumpMap, bumpScale: 0.14, roughnessMap: concPbr.roughnessMap, roughness: 0.88, metalness: 0.1,
 });
-const darkSteelMat = new THREE.MeshStandardMaterial({
+const darkSteelMat = new THREE.MeshStandardNodeMaterial({
   map: steelPbr.map, bumpMap: steelPbr.bumpMap, bumpScale: 0.16, roughnessMap: steelPbr.roughnessMap, roughness: 0.65, metalness: 0.45,
 });
-const rustSteelMat = new THREE.MeshStandardMaterial({
+const rustSteelMat = new THREE.MeshStandardNodeMaterial({
   map: rustPbr.map, bumpMap: rustPbr.bumpMap, bumpScale: 0.16, roughnessMap: rustPbr.roughnessMap, roughness: 0.72, metalness: 0.35,
 });
+for (const m of [concMat, darkSteelMat, rustSteelMat, terrain.material]) flashes.injectMaterial(m);
 const unionTrimMat = new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive: 0x1ec8f0, emissiveIntensity: 2.2 });
 const compTrimMat = new THREE.MeshStandardMaterial({ color: 0xff5c6c, emissive: 0xe63946, emissiveIntensity: 2.2 });
 
@@ -657,7 +696,15 @@ function mountTetheredWorldProps(): void {
     [-14, 22, -Math.PI * 0.25], [14, 22, Math.PI * 0.25],
     [-14, -22, -Math.PI * 0.75], [14, -22, Math.PI * 0.75],
   ] as const) {
-    placeTetherProp('prop_floodlight', fx, fz, fyaw, 1.1, 0, false, 'circle');
+    const lamp = placeTetherProp('prop_floodlight', fx, fz, fyaw, 1.1, 0, false, 'circle');
+    // The GLB's lamp panel sits ~4.7 m up on its local -Z face: a spot light + light shaft from there, aimed ~15 m
+    // out over the bridge into the basin.
+    const fwdX = -Math.sin(fyaw);
+    const fwdZ = -Math.cos(fyaw);
+    const head = new THREE.Vector3(fx + fwdX * 0.29, surfaceHeight(fx, fz) + 4.68 * 1.1, fz + fwdZ * 0.29);
+    const tx = fx + fwdX * 15;
+    const tz = fz + fwdZ * 15;
+    floodlights.add(head, new THREE.Vector3(tx, surfaceHeight(tx, tz), tz), lamp);
   }
 
   // Functional Jump Pads (walk-on triggers -> no blocking collider)
@@ -712,22 +759,55 @@ interface ActiveProj {
 }
 const activeProjs: ActiveProj[] = [];
 const projGeo = new THREE.SphereGeometry(0.22, 8, 6);
+/** One shared unlit material per projectile colour (no per-rocket material build). */
+const projMats = new Map<number, THREE.MeshBasicMaterial>();
+function projMaterial(colorHex: number): THREE.MeshBasicMaterial {
+  let m = projMats.get(colorHex);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color: colorHex });
+    projMats.set(colorHex, m);
+  }
+  return m;
+}
 
 interface TracerBeam {
   line: THREE.Line;
   life: number;
   maxLife: number;
 }
+/**
+ * Live tracer beams, drawn from a fixed pool of pre-built lines (each with its own material for the fade): spawning a
+ * shot only rewrites two vertices, so WebGPU never builds a render object / bind group per bullet. When the pool is
+ * exhausted the oldest beam is recycled. Purely visual: the simulation never reads tracers.
+ */
 const tracers: TracerBeam[] = [];
+const TRACER_POOL = 96;
+const tracerFree: THREE.Line[] = [];
+for (let i = 0; i < TRACER_POOL; i++) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false }));
+  line.frustumCulled = false;
+  line.visible = false;
+  line.name = 'tracer';
+  scene.add(line);
+  tracerFree.push(line);
+}
 
 function spawnTracer(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, colorHex: number, dur = 0.14): void {
-  const geo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(x0, y0, z0),
-    new THREE.Vector3(x1, y1, z1),
-  ]);
-  const mat = new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 });
-  const line = new THREE.Line(geo, mat);
-  scene.add(line);
+  let line = tracerFree.pop();
+  if (!line) {
+    const oldest = tracers.shift()!;
+    line = oldest.line;
+  }
+  const attr = line.geometry.getAttribute('position') as THREE.BufferAttribute;
+  attr.setXYZ(0, x0, y0, z0);
+  attr.setXYZ(1, x1, y1, z1);
+  attr.needsUpdate = true;
+  const mat = line.material as THREE.LineBasicMaterial;
+  mat.color.setHex(colorHex);
+  mat.opacity = 0.95;
+  line.visible = true;
   tracers.push({ line, life: dur, maxLife: dur });
 }
 
@@ -934,11 +1014,28 @@ const audioBtn = mkBtn(ctrlEl, '🔇 Audio', () => {
   audioBtn.classList.toggle('on', on);
 });
 
+// Time of day (render-only: gameplay is identical) — floodlights take over at dusk and night.
+const TIMES: [string, number][] = [['☀ Day', DAY_HOUR], ['🌇 Dusk', 17.85], ['🌙 Night', 21.6]];
+let timeIdx = Math.max(0, TIMES.findIndex(([, h]) => Math.abs(h - sky.hour) < 0.01));
+function setHour(h: number): void {
+  sky.hour = h;
+  const i = TIMES.findIndex(([, th]) => Math.abs(th - h) < 0.01);
+  timeBtn.textContent = i >= 0 ? TIMES[i][0] : `🕒 ${h.toFixed(1)}h`;
+}
+const timeBtn = mkBtn(ctrlEl, TIMES[timeIdx][0], () => {
+  timeIdx = (timeIdx + 1) % TIMES.length;
+  setHour(TIMES[timeIdx][1]);
+});
+setHour(sky.hour);
+
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
   mkBtn(ctrlEl, t[0].toUpperCase() + t.slice(1), () => {
-    pipeline.setQuality(t);
+    if (t === pipeline.tier) return;
     sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
+    pipeline.setQuality(t);
+    // The new shadow map / light set must not be bound by the previous chain's cached passes.
+    pipeline.invalidate();
     tierBtns.forEach((b, idx) => b.classList.toggle('on', tiers[idx] === t));
   }),
 );
@@ -1094,6 +1191,9 @@ function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): 
     ox = mPos.x; oy = mPos.y; oz = mPos.z;
   }
   const targets = getTargets();
+  // Render-only: light the surroundings with the shot (never reads or advances the simulation RNG).
+  if (w.kind === 'melee') flashes.flash(ox + aimDx * 1.2, oy, oz + aimDz * 1.2, w.color, 1.4, 4.5, 0.14, 'electric');
+  else flashes.flash(ox, oy, oz, w.color, w.id === 'rail' || w.id === 'scatter' ? 2.2 : 1.1, w.id === 'rail' ? 7 : 4.5, 0.07);
 
   if (w.kind === 'melee') {
     // Arc Blade energy sweep
@@ -1111,8 +1211,7 @@ function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): 
     const ux = aimDx / len;
     const uy = (aimDy / len) + (w.kind === 'mortar' ? 0.34 : 0);
     const uz = aimDz / len;
-    const pMat = new THREE.MeshBasicMaterial({ color: w.color });
-    const mesh = new THREE.Mesh(projGeo, pMat);
+    const mesh = new THREE.Mesh(projGeo, projMaterial(w.color));
     mesh.position.set(ox, oy, oz);
     scene.add(mesh);
     activeProjs.push({
@@ -1273,6 +1372,7 @@ let hudTimer = 0;
 if (autoMatch) setAutoMatch(true);
 
 const renderPosScratch = new THREE.Vector3();
+let frames = 0;
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
     // Capture start-of-step poses for render interpolation (also while the match is over, so they hold still)
@@ -1549,6 +1649,7 @@ const loop = new EngineLoop({
         colorStart: ap.sim.weapon.color, colorEnd: 0x64748b, additive: false,
       });
       if (splash) {
+        flashes.flash(ap.sim.x, ap.sim.y + 0.6, ap.sim.z, 0xff8a3a, 3.2, 12, 0.38, 'fire');
         decals.spawn({ kind: 'scorch', x: ap.sim.x, y: surfaceHeight(ap.sim.x, ap.sim.z) + 0.03, z: ap.sim.z, width: 3.2, life: 24 });
         debris.spawnExplosion({ x: ap.sim.x, y: ap.sim.y + 0.35, z: ap.sim.z, count: 14, color: 0x626c76, speedMax: 11 });
         particles.burst({
@@ -1560,7 +1661,6 @@ const loop = new EngineLoop({
           if (vic) damageCombatant(vic, ap.sim.ownerId, h.damage, ap.sim.weapon.short);
         }
         ap.mesh.removeFromParent();
-        (ap.mesh.material as THREE.Material).dispose();
         activeProjs.splice(i, 1);
       }
     }
@@ -1649,9 +1749,8 @@ const loop = new EngineLoop({
       const tr = tracers[i];
       tr.life -= dt;
       if (tr.life <= 0) {
-        tr.line.removeFromParent();
-        tr.line.geometry.dispose();
-        (tr.line.material as THREE.Material).dispose();
+        tr.line.visible = false;
+        tracerFree.push(tr.line);
         tracers.splice(i, 1);
       } else {
         (tr.line.material as THREE.LineBasicMaterial).opacity = tr.life / tr.maxLife;
@@ -1724,12 +1823,24 @@ const loop = new EngineLoop({
       camera.lookAt(hp.x - Math.sin(camYaw) * 14, hp.y + 1.4 - Math.sin(camPitch) * 6, hp.z - Math.cos(camYaw) * 14);
     }
 
-    sky.update(camera.position);
-    water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
+    for (let i = 0; i < activeProjs.length; i++) {
+      const pm = activeProjs[i].mesh.position;
+      flashes.addFrameLight(pm.x, pm.y, pm.z, activeProjs[i].sim.weapon.color, 1.1, 5, 'fire', i + 1);
+    }
+    flashes.update(camera, dt, simTime);
+    sky.rain = weather.rainIntensity;
+    sky.cloudCoverage = THREE.MathUtils.lerp(0.24, 0.85, weather.rainIntensity);
+    sky.update(camera.position, dt);
+    floodlights.update(sky.sunDir.y);
+    // Fixed daytime exposure (the original look); lifted at dusk/night so the floodlit basin stays playable.
+    pipeline.renderer.toneMappingExposure = Number(pipeline.settings.exposure ?? EXPOSURE) * (1 + 0.8 * floodlights.level + 1.6 * sky.night) * (1 - 0.2 * weather.rainIntensity);
+    water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog, weather.rainIntensity);
     particles.update(dt, 1.0, 0.3);
     decals.update(dt);
     weather.update(dt, camera.position, 2.0, 0.6);
-    pipeline.render(dt, sky.sunDir);
+    terrain.setWetness(weather.wetness);
+    pipeline.render(dt);
+    frames++;
     profiler.recordFrame(emaMs);
     debugDiag.recordFrame(dt, emaMs);
 
@@ -1779,6 +1890,17 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+
+/** Automation / debug hooks (smoke test, screenshots). Render-side only: never touches the simulation RNG. */
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, glbs: glbLoadedCount, ...pipeline.stats }),
+  /** Aim the player's camera (yaw/pitch in radians; yaw -π/2 faces east into the basin). */
+  setLook: (yaw: number, pitch = 0) => { camYaw = yaw; camPitch = pitch; },
+  setHour,
+  pipeline,
+  sky,
+  floodlights,
+};
 
 Object.assign(window, {
   tetherDemo: {
