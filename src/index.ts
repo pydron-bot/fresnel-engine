@@ -9,6 +9,7 @@ export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState } from './core/camera';
 export { AudioBus } from './core/audio';
 export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
+export { SeededRandom } from './core/random';
 export {
   QUALITY_PROFILES,
   detectDevice,
@@ -195,6 +196,7 @@ export { CharacterActor, type CharacterControlInput } from './physics/character'
 export { VehicleActor, type VehicleInput } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
+export { InterpolatedPose, lerpAngle } from './physics/interpolation';
 export {
   FluidSmokeSim,
   ClothSimulation,
@@ -208,6 +210,11 @@ export {
 export {
   CollisionWorld,
   resolveCircleVsObb,
+  colliderMinY,
+  colliderMaxY,
+  LEGACY_COLLIDER_MIN_Y,
+  LEGACY_COLLIDER_MAX_Y,
+  type RaycastHit3D,
   type Collider,
   type BoxCollider,
   type CircleCollider,

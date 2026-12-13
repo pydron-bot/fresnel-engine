@@ -30,10 +30,12 @@ import {
   FlowFieldGrid,
   GameCameraRig,
   InputManager,
+  lerpAngle,
   ParticleSystem,
   RenderPipeline,
   resolveHitscan,
   ROLES,
+  SeededRandom,
   SkyAtmosphere,
   stepProjectile,
   TerrainSystem,
@@ -159,7 +161,10 @@ const tailingsPbr = createTailingsGravelPbr(24, 24);
 const water = new WaterSurface(scene, { size: 42, segments: 48, waterLevel: -0.15, center: [0, 0] });
 const particles = new ParticleSystem(scene, 512, 640);
 const decals = new DecalSystem(scene, 320);
-const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: surfaceHeight });
+// Deterministic simulation RNG (weapon spread, bot jitter, spawns, debris): same `?seed=` → same match.
+const simSeed = Number(new URLSearchParams(window.location.search).get('seed') ?? '') || 0x7e7e5eed;
+const simRng = new SeededRandom(simSeed);
+const debris = new DebrisSystem(scene, { maxChunks: 192, heightAt: surfaceHeight, rng: simRng.fork(1) });
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 420, 260);
 const collision = new CollisionWorld(12);
@@ -181,8 +186,9 @@ const unionTrimMat = new THREE.MeshStandardMaterial({ color: 0x38e8ff, emissive:
 const compTrimMat = new THREE.MeshStandardMaterial({ color: 0xff5c6c, emissive: 0xe63946, emissiveIntensity: 2.2 });
 
 function addCover(id: string, x: number, z: number, w: number, h: number, d: number, mat: THREE.Material = concMat): void {
-  collision.addBoxCenter(id, x, z, w, d, 'cover', h);
   const y = basinHeight(x, z);
+  // Solid spans the visible mesh: bottom sunk 0.3 m into the terrain, top at y + h - 0.3
+  collision.addBoxCenter(id, x, z, w, d, 'cover', h, y - 0.3);
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   m.position.set(x, y + h * 0.5 - 0.3, z);
   m.castShadow = true;
@@ -337,6 +343,8 @@ interface Combatant {
   x: number; y: number; z: number;
   vx: number; vy: number; vz: number;
   yaw: number;
+  /** Pose at the start of the latest fixed step (render interpolation). */
+  prevX: number; prevY: number; prevZ: number; prevYaw: number;
   pitch: number;
   hp: number;
   shield: number;
@@ -407,6 +415,7 @@ function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean
     id, name, team, isHuman, role,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
     yaw: team === UNION ? Math.PI * 0.5 : -Math.PI * 0.5,
+    prevX: 0, prevY: 0, prevZ: 0, prevYaw: 0,
     pitch: 0,
     hp: 100,
     shield: role.basePlating,
@@ -441,8 +450,8 @@ function createCombatant(id: number, name: string, team: 0 | 1, isHuman: boolean
 }
 
 function spawnCombatant(c: Combatant): void {
-  const sx = c.team === UNION ? -66 + (Math.random() - 0.5) * 8 : 66 + (Math.random() - 0.5) * 8;
-  const sz = (c.id % 5 - 2) * 8 + (Math.random() - 0.5) * 3;
+  const sx = c.team === UNION ? -66 + (simRng.next() - 0.5) * 8 : 66 + (simRng.next() - 0.5) * 8;
+  const sz = (c.id % 5 - 2) * 8 + (simRng.next() - 0.5) * 3;
   c.x = sx;
   c.z = sz;
   c.y = surfaceHeight(sx, sz);
@@ -457,6 +466,8 @@ function spawnCombatant(c: Combatant): void {
   c.ammo = ARSENAL.map((w) => w.spawnAmmo);
   c.group.visible = true;
   c.group.position.set(c.x, c.y, c.z);
+  // Respawn is a teleport: don't interpolate from the death position
+  c.prevX = c.x; c.prevY = c.y; c.prevZ = c.z; c.prevYaw = c.yaw;
 }
 
 // Spawn 5v5 squads (Slot 0 = Human / Player on Union!)
@@ -605,11 +616,13 @@ function placeTetherProp(
     const cx = x + ctr.x * cos + ctr.z * sin;
     const cz = z - ctr.x * sin + ctr.z * cos;
     const id = `tprop-${name}-${propColliderSeq++}`;
+    // Real vertical extent so shots can pass over low props (and splash is shielded only by real cover)
+    const baseY = surfaceHeight(x, z) + yOffset + box.min.y;
     if (colliderKind === 'circle') {
       const r = Math.max(0.35, Math.min(sz.x, sz.z) * 0.48);
-      collision.addCircle(id, cx, cz, r, 'prop', Math.max(1.2, sz.y));
+      collision.addCircle(id, cx, cz, r, 'prop', Math.max(1.2, sz.y), baseY);
     } else {
-      collision.addOrientedBox(id, cx, cz, Math.max(0.6, sz.x * 0.94), Math.max(0.6, sz.z * 0.94), rotY, 'prop', Math.max(1.2, sz.y));
+      collision.addOrientedBox(id, cx, cz, Math.max(0.6, sz.x * 0.94), Math.max(0.6, sz.z * 0.94), rotY, 'prop', Math.max(1.2, sz.y), baseY);
     }
   }
   m.position.set(x, surfaceHeight(x, z) + yOffset, z);
@@ -1120,9 +1133,9 @@ function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): 
 
   // Hitscan (Pulse Carbine, Scatter Cannon, Coil Pistol, Flechette SMG, Rail Rifle)
   for (let p = 0; p < w.pellets; p++) {
-    const sx = aimDx + (Math.random() - 0.5) * w.spread * 2;
-    const sy = aimDy + (Math.random() - 0.5) * w.spread * 1.4;
-    const sz = aimDz + (Math.random() - 0.5) * w.spread * 2;
+    const sx = aimDx + (simRng.next() - 0.5) * w.spread * 2;
+    const sy = aimDy + (simRng.next() - 0.5) * w.spread * 1.4;
+    const sz = aimDz + (simRng.next() - 0.5) * w.spread * 2;
     const res = resolveHitscan(ox, oy, oz, sx, sy, sz, w.range, c.id, c.team, targets, collision);
     spawnTracer(ox, oy, oz, res.x, res.y, res.z, w.color, w.id === 'rail' ? 0.42 : 0.11);
     if (res.hitKind === 'target' && res.targetId !== null) {
@@ -1154,7 +1167,7 @@ function stepBot(b: Combatant, dt: number): void {
   b.aiStrafeTimer -= dt;
   if (b.aiStrafeTimer <= 0) {
     b.aiStrafeDir = -b.aiStrafeDir;
-    b.aiStrafeTimer = 1.1 + Math.random() * 1.6;
+    b.aiStrafeTimer = 1.1 + simRng.next() * 1.6;
   }
 
   // Find closest visible enemy (skipping cloaked Infiltrators beyond 6m)
@@ -1212,9 +1225,9 @@ function stepBot(b: Combatant, dt: number): void {
     // Fire with skill-scaled accuracy
     if (Math.abs(diff) < 0.28) {
       const aimErr = (1 - botSkill) * 0.14;
-      const adx = dx / d + (Math.random() - 0.5) * aimErr;
-      const ady = ((target.y + 1.1) - (b.y + 1.38)) / d + (Math.random() - 0.5) * aimErr * 0.5;
-      const adz = dz / d + (Math.random() - 0.5) * aimErr;
+      const adx = dx / d + (simRng.next() - 0.5) * aimErr;
+      const ady = ((target.y + 1.1) - (b.y + 1.38)) / d + (simRng.next() - 0.5) * aimErr * 0.5;
+      const adz = dz / d + (simRng.next() - 0.5) * aimErr;
       fireWeapon(b, adx, ady, adz);
     }
   } else {
@@ -1260,13 +1273,20 @@ let ticketDrainAccum = 0;
 let hudTimer = 0;
 if (autoMatch) setAutoMatch(true);
 
+const renderPosScratch = new THREE.Vector3();
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
+    // Capture start-of-step poses for render interpolation (also while the match is over, so they hold still)
+    for (const c of combatants) {
+      c.prevX = c.x; c.prevY = c.y; c.prevZ = c.z; c.prevYaw = c.yaw;
+    }
     simTime += dt;
     hitFlashT = Math.max(0, hitFlashT - dt);
+    // Debris is simulation: fixed dt, deterministic, every step
+    debris.update(dt, collision);
     if (matchOver) return;
 
-    const snap = input.poll();
+    const snap = input.poll(dt);
     lastLookX = snap.lookX;
     lastLookY = snap.lookY;
     adsActive = !autoMatch && viewMode === 'first' && snap.ads;
@@ -1608,7 +1628,23 @@ const loop = new EngineLoop({
       checkVictory();
     }
   },
-  onRender(dt, _alpha, emaMs) {
+  onRender(dt, alpha, emaMs) {
+    // Render-interpolate every combatant between its last two fixed-step poses
+    for (const c of combatants) {
+      if (!c.group.visible) continue;
+      c.group.position.set(
+        c.prevX + (c.x - c.prevX) * alpha,
+        c.prevY + (c.y - c.prevY) * alpha + (c.joints ? 0 : Math.abs(Math.sin(c.phase)) * 0.05),
+        c.prevZ + (c.z - c.prevZ) * alpha,
+      );
+      c.group.rotation.y = lerpAngle(c.prevYaw, c.yaw, alpha);
+    }
+    const humanRenderPos = renderPosScratch.set(
+      human.prevX + (human.x - human.prevX) * alpha,
+      human.prevY + (human.y - human.prevY) * alpha,
+      human.prevZ + (human.z - human.prevZ) * alpha,
+    );
+
     // Fade tracer beams
     for (let i = tracers.length - 1; i >= 0; i--) {
       const tr = tracers[i];
@@ -1634,14 +1670,17 @@ const loop = new EngineLoop({
         if (aliveList.length > 0) spectateIdx = aliveList[Math.floor(simTime * 0.7) % aliveList.length].id;
       }
       const focus = combatants[spectateIdx] ?? human;
+      const fx = focus.prevX + (focus.x - focus.prevX) * alpha;
+      const fy = focus.prevY + (focus.y - focus.prevY) * alpha;
+      const fz = focus.prevZ + (focus.z - focus.prevZ) * alpha;
       const orbYaw = focus.yaw + Math.PI + Math.sin(simTime * 0.35) * 0.45;
       const desired = new THREE.Vector3(
-        focus.x + Math.sin(orbYaw) * 9.5,
-        focus.y + 4.8,
-        focus.z + Math.cos(orbYaw) * 9.5,
+        fx + Math.sin(orbYaw) * 9.5,
+        fy + 4.8,
+        fz + Math.cos(orbYaw) * 9.5,
       );
       camera.position.lerp(desired, Math.min(1, dt * 5));
-      camera.lookAt(focus.x, focus.y + 1.4, focus.z);
+      camera.lookAt(fx, fy + 1.4, fz);
     } else if (inFirstPerson) {
       camRig.mode = 'firstPerson';
       camRig.yaw = camYaw;
@@ -1649,7 +1688,7 @@ const loop = new EngineLoop({
       camRig.update(
         dt,
         {
-          position: new THREE.Vector3(human.x, human.y, human.z),
+          position: humanRenderPos,
           yaw: camYaw,
           speed: human.moveSpeed,
           eyeHeight: 1.60,
@@ -1678,18 +1717,18 @@ const loop = new EngineLoop({
       const dist = 6.2;
       const horiz = Math.cos(camPitch) * dist;
       const vert = Math.sin(camPitch) * dist;
-      const cx = human.x + Math.sin(camYaw) * horiz + Math.cos(camYaw) * 0.85;
-      const cz = human.z + Math.cos(camYaw) * horiz - Math.sin(camYaw) * 0.85;
-      const cy = Math.max(surfaceHeight(cx, cz) + 0.7, human.y + 2.1 + vert);
+      const hp = humanRenderPos;
+      const cx = hp.x + Math.sin(camYaw) * horiz + Math.cos(camYaw) * 0.85;
+      const cz = hp.z + Math.cos(camYaw) * horiz - Math.sin(camYaw) * 0.85;
+      const cy = Math.max(surfaceHeight(cx, cz) + 0.7, hp.y + 2.1 + vert);
       camera.position.lerp(new THREE.Vector3(cx, cy, cz), Math.min(1, dt * 14));
-      camera.lookAt(human.x - Math.sin(camYaw) * 14, human.y + 1.4 - Math.sin(camPitch) * 6, human.z - Math.cos(camYaw) * 14);
+      camera.lookAt(hp.x - Math.sin(camYaw) * 14, hp.y + 1.4 - Math.sin(camPitch) * 6, hp.z - Math.cos(camYaw) * 14);
     }
 
     sky.update(camera.position);
     water.update(simTime, 0.8, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
     particles.update(dt, 1.0, 0.3);
     decals.update(dt);
-    debris.update(dt, collision);
     weather.update(dt, camera.position, 2.0, 0.6);
     pipeline.render(dt, sky.sunDir);
     profiler.recordFrame(emaMs);

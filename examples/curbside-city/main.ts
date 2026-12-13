@@ -1512,7 +1512,9 @@ const worldMap = new WorldMapOverlay(
     if (teleport) {
       car.position.set(tx - 4, 0, tz);
       car.speed = 0;
+      car.resetInterpolation();
       if (onFoot) player.position.set(tx, 0, tz);
+      player.resetInterpolation();
       cityPilot.reset();
       showToast(`⚡ Fast-traveled to ${city.getDistrictAt(tx, tz).name}!`);
     } else {
@@ -2035,6 +2037,7 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   car.yaw = 0;
   car.speed = 0;
   car.velY = 0;
+  car.resetInterpolation();
   if (onFoot) toggleOnFoot();
   policeForce.resetAll();
   for (const pol of policeUnits) {
@@ -2077,6 +2080,7 @@ function toggleOnFoot(): void {
     const safeExit = collision.resolveCircle(ex, ez, 0.52);
     player.position.set(safeExit.x, citySurfaceHeight(safeExit.x, safeExit.z), safeExit.z);
     player.yaw = car.yaw;
+    player.resetInterpolation();
     camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
     modeBtn.textContent = '🏃 On Foot (E)';
     modeBtn.classList.add('on');
@@ -2108,6 +2112,7 @@ function toggleOnFoot(): void {
     car.position.set(ag.x, citySurfaceHeight(ag.x, ag.z), ag.z);
     car.yaw = ag.yaw;
     car.speed = 0;
+    car.resetInterpolation();
     playerPhys.x = ag.x;
     playerPhys.z = ag.z;
     playerPhys.heading = ag.yaw;
@@ -2139,6 +2144,7 @@ function toggleOnFoot(): void {
         car.position.set(pol.pos.x, 0, pol.pos.z);
         car.yaw = pol.yaw;
         car.speed = 0;
+        car.resetInterpolation();
         playerPhys.x = pol.pos.x;
         playerPhys.z = pol.pos.z;
         playerPhys.heading = pol.yaw;
@@ -2517,6 +2523,9 @@ if (autoDemo) setAutoDemo(true);
 
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
+    // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
+    car.capturePrevious();
+    player.capturePrevious();
     if (ended || paused) return;
     simTime += dt;
     lifeSeconds += dt;
@@ -4051,9 +4060,13 @@ const loop = new EngineLoop({
       }
     }
     radioAudio.update(dt, Math.max(wantedDirector.stars, Math.floor(heat)), nearestCopDist, heliGroup.visible);
+    // The player car's transform is written by Curbside's own physics after car.update(): record the final pose
+    car.commitVisualPose();
   },
-  onRender(dt, _alpha, emaMs) {
-    const polled = input.poll();
+  onRender(dt, alpha, emaMs) {
+    car.interpolate(alpha);
+    player.interpolate(alpha);
+    const polled = input.poll(dt);
     const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
     if (autoDemo && userMoved) setAutoDemo(false);
 
@@ -4071,8 +4084,8 @@ const loop = new EngineLoop({
     if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
 
     const active = onFoot
-      ? { position: player.position, yaw: player.yaw, speed: player.speed, eyeHeight: 1.62 }
-      : { position: car.position, yaw: car.yaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
+      ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
+      : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
 
     if (observeMode) {
       camRig.mode = 'orbit';
@@ -4508,6 +4521,8 @@ Object.assign(window, {
       car.position.set(x, 0, z);
       car.speed = 0;
       player.position.set(x, 0, z);
+      car.resetInterpolation();
+      player.resetInterpolation();
       playerPhys.x = x;
       playerPhys.z = z;
       playerPhys.vx = 0;
