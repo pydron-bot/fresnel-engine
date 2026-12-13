@@ -1,0 +1,283 @@
+/**
+ * `GameSky` — WebGPU/TSL day-night sky, sun, ambient, fog, IBL and clouds for games.
+ *
+ * - Visible sky: the physical Hillaire 2020 atmosphere (transmittance + sky-view LUTs, multiple scattering, moon,
+ *   stars, rainbow) from `sky/atmosphere`, scaled to the camera's far plane and centred on the camera.
+ * - Sun: a shadow-casting `DirectionalLight` with a camera-centred, light-space texel-snapped orthographic frustum
+ *   (no shadow swimming); a dim blue moon key light takes over at night.
+ * - Ambient: `HemisphereLight` + `scene.environment` — a PMREM of an analytic sky (sun disc removed so the
+ *   unshadowed fill doesn't wash out shadows) re-baked whenever the sun moves more than `envRefreshDegrees`.
+ * - Fog: rendered by the post chain (height fog, or froxel volumetric fog on medium+ tiers). `sky.fog` (a `FogExp2`)
+ *   is the control: its density (denser at dusk/night/rain) scales the post fog via `fogMul`; it is NOT attached to
+ *   `scene.fog` (that would fog twice).
+ * - Clouds (optional): the Nubis-style volumetric cloud system, rendered by the {@link GamePipeline} post chain when
+ *   its `clouds` setting is 'volumetric', plus drifting cloud shadows on any node material via
+ *   `clouds.injectCloudShadows(material)`.
+ *
+ * Field names match the engine's former WebGL `SkyAtmosphere` (`hour`, `sunDir`, `sunColor`, `night`, `fog`,
+ * `skyHorizon`, `skyZenith`, `update(cameraPos)`, `setShadowMapSize`) so games port by swapping the class.
+ */
+import * as THREE from 'three/webgpu';
+import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
+import { NO_DEPTH } from '../core/world';
+import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
+import { buildCloudSystem, type CloudSystem } from '../sky/clouds';
+import type { GamePipeline, PipelineSkySource } from './gamePipeline';
+
+export interface GameSkyOptions {
+  /** Time of day in hours [0, 24) (default 17.3). */
+  hour?: number;
+  /** Sun shadow map size; 0 disables sun shadows (default 2048, 1024 on phone/low tiers). */
+  shadowMapSize?: number;
+  /** Half-extent in metres of the camera-centred sun shadow frustum (default 58). */
+  shadowHalfSpan?: number;
+  /** Build the volumetric cloud system (default true). */
+  clouds?: boolean;
+  /** Cloud coverage 0..1 (default 0.5). */
+  cloudCoverage?: number;
+  /** Re-bake the IBL environment when the sun direction changes by more than this many degrees (default 2). */
+  envRefreshDegrees?: number;
+  /** Retarget exposure from sky luminance (physical EV auto-exposure). Default false: keep the pipeline exposure. */
+  autoExposure?: boolean;
+}
+
+const smoothstep = THREE.MathUtils.smoothstep;
+
+export class GameSky implements PipelineSkySource {
+  hour: number;
+  readonly sun: THREE.DirectionalLight;
+  readonly hemi: THREE.HemisphereLight;
+  readonly fog: THREE.FogExp2;
+  readonly atmosphere: AtmosphereSystem;
+  readonly cloudSystem: CloudSystem | null;
+  /** Legacy-compatible handle: `sky.clouds?.injectCloudShadows(material)`. */
+  readonly clouds: { injectCloudShadows(material: THREE.Material): void } | null;
+  readonly sunDir = new THREE.Vector3(0.4, 0.4, 0.8);
+  readonly sunColor = new THREE.Color(0xfff3dc);
+  readonly skyHorizon = new THREE.Color(0xbcd8f4);
+  readonly skyZenith = new THREE.Color(0x1b529e);
+  readonly volHide: THREE.Object3D[];
+  night = 0;
+  /** Post-fog multiplier derived from `fog.density` (read by the pipeline). */
+  fogMul = 1;
+  rain = 0;
+  wind = 1;
+  cloudCoverage: number;
+  autoExposure: boolean;
+
+  private readonly pipeline: GamePipeline;
+  private readonly scene: THREE.Scene;
+  private readonly shadowHalfSpan: number;
+  private readonly envScene = new THREE.Scene();
+  private readonly envSky = new SkyMesh();
+  private pmrem: THREE.PMREMGenerator | null = null;
+  private envRT: THREE.RenderTarget | null = null;
+  private readonly envSunDir = new THREE.Vector3(0, -1, 0);
+  private readonly envCos: number;
+  private time = 0;
+  private disposed = false;
+  private readonly keyDir = new THREE.Vector3();
+  private readonly snap = new THREE.Vector3();
+  private static readonly ORIGIN = new THREE.Vector3();
+  /** Daytime clear-weather fog density; `fog.density / BASE_FOG_DENSITY` is the post-fog multiplier. */
+  static readonly BASE_FOG_DENSITY = 0.00145;
+  private readonly lightView = new THREE.Matrix4();
+  private readonly lightViewInv = new THREE.Matrix4();
+  private readonly cSunDusk = new THREE.Color(0xff9244);
+  private readonly cMoon = new THREE.Color(0.55, 0.65, 1.0);
+  private readonly cGroundDay = new THREE.Color(0x3a372f);
+  private readonly cGroundNight = new THREE.Color(0x0d121a);
+
+  constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}) {
+    this.scene = scene;
+    this.pipeline = pipeline;
+    this.hour = opts.hour ?? 17.3;
+    this.shadowHalfSpan = opts.shadowHalfSpan ?? 58;
+    this.cloudCoverage = opts.cloudCoverage ?? 0.5;
+    this.autoExposure = opts.autoExposure ?? false;
+    this.envCos = Math.cos(THREE.MathUtils.degToRad(opts.envRefreshDegrees ?? 2));
+
+    this.hemi = new THREE.HemisphereLight(0x8fb5ff, 0x3b352c, 0.65);
+    this.sun = new THREE.DirectionalLight(0xffe0b2, 2.8);
+    const lowTier = pipeline.tier === 'phone' || pipeline.tier === 'low';
+    const size = opts.shadowMapSize ?? (lowTier ? 1024 : 2048);
+    this.sun.castShadow = size > 0;
+    this.sun.shadow.mapSize.set(Math.max(512, size), Math.max(512, size));
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -this.shadowHalfSpan;
+    sc.right = sc.top = this.shadowHalfSpan;
+    sc.near = 2;
+    sc.far = 320;
+    sc.updateProjectionMatrix();
+    this.sun.shadow.bias = -0.00045;
+    this.sun.shadow.normalBias = 0.035;
+    scene.add(this.hemi, this.sun, this.sun.target);
+
+    this.fog = new THREE.FogExp2(0x9ab0c8, GameSky.BASE_FOG_DENSITY);
+
+    this.atmosphere = buildAtmosphere(scene, NO_DEPTH);
+    this.cloudSystem = opts.clouds === false ? null : buildCloudSystem(scene);
+    const cs = this.cloudSystem;
+    this.clouds = cs
+      ? {
+          injectCloudShadows: (material: THREE.Material) => {
+            if ((material as THREE.NodeMaterial).isNodeMaterial) cs.addShadowsTo(material as THREE.NodeMaterial);
+            else console.warn('GameSky.clouds.injectCloudShadows: needs a NodeMaterial (e.g. MeshStandardNodeMaterial); skipped', material.name);
+          },
+        }
+      : null;
+    this.volHide = [this.atmosphere.skyMesh, ...(cs ? [cs.reflectionDome] : [])];
+
+    // IBL source: an analytic sky (same look family) without the sun disc, prefiltered by PMREM.
+    this.envSky.scale.setScalar(4500);
+    this.envScene.add(this.envSky);
+
+    pipeline.attachSky(this);
+    this.update(pipeline.camera.position, 0);
+  }
+
+  /** Advance sun, sky LUTs, ambient, fog, clouds, IBL and the shadow frustum for this frame. */
+  update(cameraPos: THREE.Vector3, dt = 1 / 60): void {
+    if (this.disposed) return;
+    this.time += dt;
+    // Same diurnal path as the engine's former sky: sunrise ~6h, sunset ~18h, sun arcs over +x, leaning to +z.
+    const angle = ((this.hour - 6) / 24) * Math.PI * 2;
+    const elev = Math.sin(angle);
+    this.sunDir.set(Math.cos(angle) * 0.82, Math.max(-0.4, elev), 0.56).normalize();
+    this.night = smoothstep(-elev, -0.05, 0.16);
+    const dusk = Math.max(0, 1 - Math.abs(elev - 0.12) / 0.24) * (1 - this.night * 0.6);
+
+    const s = this.pipeline.settings;
+    const atmo = this.atmosphere;
+    atmo.update({
+      dt,
+      time: this.time,
+      sunDir: this.sunDir,
+      night: this.night,
+      mode: 'physical (Hillaire)',
+      rayleighSpace: 'LMS',
+      weatherMode: 'Manual',
+      manualRain: this.rain,
+      manualWind: this.wind,
+      manualCloudCov: this.cloudCoverage,
+      manualCloudType: 0.62,
+      manualSnow: 0,
+      underwater: 0,
+      autoExposureOn: this.autoExposure,
+      manualExposure: Number(s.exposure ?? 1),
+    });
+    if (this.autoExposure) this.pipeline.renderer.toneMappingExposure = atmo.autoExposure;
+    this.skyHorizon.copy(atmo.horizonColor);
+    this.skyZenith.copy(atmo.zenithColor);
+
+    // Sun / moon key light.
+    const sunEl = this.sunDir.y;
+    this.sunColor.setRGB(1, 0.55 + 0.45 * smoothstep(sunEl, 0.0, 0.5), 0.25 + 0.75 * smoothstep(sunEl, 0.02, 0.6)).lerp(this.cSunDusk, dusk * 0.35);
+    const moon = this.night > 0.55;
+    const keyDir = moon ? this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.keyDir.copy(this.sunDir);
+    if (moon) {
+      this.sun.color.copy(this.cMoon);
+      this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1);
+    } else {
+      this.sun.color.copy(this.sunColor);
+      this.sun.intensity = 3.2 * smoothstep(sunEl, -0.04, 0.12);
+    }
+    this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
+    this.hemi.groundColor.copy(this.cGroundDay).lerp(this.cGroundNight, this.night);
+    this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night);
+
+    this.fog.color.copy(this.skyHorizon);
+    this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.rain * 0.8);
+    this.fogMul = (this.fog.density / GameSky.BASE_FOG_DENSITY) * atmo.weather.fogMul;
+
+    // Sky dome: inside the camera's far plane, centred on the camera (the shader only uses the view direction).
+    const cam = this.pipeline.camera;
+    const dome = atmo.skyMesh;
+    dome.position.copy(cameraPos);
+    dome.scale.setScalar(Math.min(1, (cam.far * 0.92) / 4500));
+
+    // Clouds.
+    const cs = this.cloudSystem;
+    if (cs) {
+      cs.update(this.pipeline.renderer, cam, this.time, this.wind, this.rain, this.sunDir, this.sun.color, this.night, {
+        volumetric: s.clouds === 'volumetric',
+        coverage: this.cloudCoverage,
+        type: 0.62,
+        phase: 'Horizon (Nubis)',
+        noise: 'Alligator (Nubis³)',
+        shadows: !!s.cloudShadows,
+      });
+    }
+
+    // IBL environment, re-baked when the sun has moved enough.
+    if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos) this.bakeEnvironment();
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.85, 0.35, this.night);
+
+    // Camera-centred shadow frustum, snapped to shadow-map texels in LIGHT space (stable under camera motion).
+    if (this.sun.castShadow) {
+      const texel = (this.shadowHalfSpan * 2) / this.sun.shadow.mapSize.x;
+      const dist = 160;
+      this.lightView.lookAt(keyDir, GameSky.ORIGIN, THREE.Object3D.DEFAULT_UP);
+      this.lightViewInv.copy(this.lightView).invert();
+      const p = this.snap.copy(cameraPos).applyMatrix4(this.lightViewInv);
+      p.x = Math.round(p.x / texel) * texel;
+      p.y = Math.round(p.y / texel) * texel;
+      p.applyMatrix4(this.lightView);
+      this.sun.target.position.copy(p);
+      this.sun.position.copy(p).addScaledVector(keyDir, dist);
+      this.sun.target.updateMatrixWorld();
+      this.sun.updateMatrixWorld();
+    }
+  }
+
+  /** Change the sun shadow map size (0 disables sun shadows). */
+  setShadowMapSize(size: number): void {
+    this.sun.castShadow = size > 0;
+    if (size > 0 && this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+  }
+
+  /** Force the IBL environment to re-bake on the next update (e.g. after big weather changes). */
+  invalidateEnvironment(): void {
+    this.envSunDir.set(0, -1, 0);
+    this.envRT?.dispose();
+    this.envRT = null;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.pipeline.attachSky(null);
+    this.scene.remove(this.hemi, this.sun, this.sun.target);
+    if (this.envRT && this.scene.environment === this.envRT.texture) this.scene.environment = null;
+    this.atmosphere.skyMesh.removeFromParent();
+    this.atmosphere.dispose();
+    this.cloudSystem?.reflectionDome.removeFromParent();
+    this.cloudSystem?.dispose();
+    this.envRT?.dispose();
+    this.pmrem?.dispose();
+    this.envSky.geometry.dispose();
+    (this.envSky.material as THREE.Material).dispose();
+  }
+
+  private bakeEnvironment(): void {
+    const r = this.pipeline.renderer;
+    this.pmrem ??= new THREE.PMREMGenerator(r);
+    const sky = this.envSky;
+    sky.sunPosition.value.copy(this.sunDir).multiplyScalar(1000);
+    sky.turbidity.value = 2.2 + this.rain * 6;
+    sky.rayleigh.value = 1.4;
+    // No sun disc and a weak halo: direct sun comes from the shadowed key light, not the unshadowed fill.
+    sky.showSunDisc.value = 0;
+    sky.mieCoefficient.value = 0.0012;
+    sky.mieDirectionalG.value = 0.8;
+    const prev = this.envRT;
+    this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
+    this.scene.environment = this.envRT.texture;
+    prev?.dispose();
+    this.envSunDir.copy(this.sunDir);
+  }
+}

@@ -81,3 +81,4 @@ export * from './compute/perfLab';
 export * from './tools/diagnostics';
 export * from './tools/benchmark';
 export * from './tools/fxPanel';
+export * from './game';

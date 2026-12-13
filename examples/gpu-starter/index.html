@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Fresnel Engine — WebGPU Starter</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0c121c; color: #edf4fc;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; touch-action: none; user-select: none; }
+      #bar { position: fixed; top: max(10px, env(safe-area-inset-top, 10px)); left: max(10px, env(safe-area-inset-left, 10px));
+        z-index: 10; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .pill { background: rgba(10, 15, 24, 0.8); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16);
+        color: #eef4fc; border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .pill.on { background: #2674d8; border-color: #79beff; }
+      #stats { cursor: default; font-variant-numeric: tabular-nums; }
+      a.pill { text-decoration: none; }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <a class="pill" href="../index.html">← Hub</a>
+      <span class="pill" id="backend">…</span>
+      <span id="tiers"></span>
+      <span class="pill" id="stats">v%VITE_APP_VERSION%</span>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

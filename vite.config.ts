@@ -33,6 +33,7 @@ export default defineConfig({
         exogenesis: resolve(__dirname, 'examples/exogenesis/index.html'),
         signoff: resolve(__dirname, 'examples/signoff/index.html'),
         showcase: resolve(__dirname, 'examples/render-showcase/index.html'),
+        starter: resolve(__dirname, 'examples/gpu-starter/index.html'),
         renderlab: resolve(__dirname, 'examples/render-lab/index.html'),
       },
     },

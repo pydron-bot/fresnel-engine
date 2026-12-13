@@ -1,0 +1,365 @@
+/**
+ * `GamePipeline` — the engine's WebGPU-native frame renderer for games.
+ *
+ * Wraps the full Render Lab post chain (`buildPost`: GTAO / SSGI, Hi-Z SSR, energy-conserving bloom, froxel fog,
+ * volumetric clouds, god rays, physical DoF, motion blur, local tonemapping, grade, lens, SMAA / FXAA / TAA / TAAU,
+ * FSR 1, software VRS …) behind a small game-facing API:
+ *
+ *   const pipeline = await GamePipeline.create(scene, camera, { tier: 'high' });
+ *   const sky = new GameSky(scene, pipeline, { hour: 17.5 });
+ *   loop: sky.update(camera.position); pipeline.render(dt);
+ *
+ * - Backend: `WebGPURenderer` on WebGPU where available, otherwise three's WebGL 2 backend of the same renderer
+ *   (`?backend=webgl` forces it via {@link backendFromUrl}); device/context loss surfaces through `onFatal`.
+ * - Quality: engine tiers (`phone|low|medium|high|ultra`) map onto the Render Lab presets, then game-safe overrides
+ *   (features that need Render Lab's scene systems — festoon/area lights, probe GI, path-trace reference, campfire
+ *   smoke — are off unless you provide those systems through `deps`). Any setting can be changed with `set()`; only
+ *   settings in {@link CHAIN_KEYS} rebuild the post graph, everything else is a uniform.
+ * - Resolution: pixel ratio = device-safe DPR × `renderScale` (re-evaluated on every resize, so moving between
+ *   monitors or zooming picks up the new DPR); the canvas tracks the visual viewport (mobile-safe).
+ * - Everything it creates is released by `dispose()` (idempotent).
+ */
+import * as THREE from 'three/webgpu';
+import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
+import { DEFAULTS, PRESETS, type Settings } from '../core/features';
+import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
+import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
+import { buildPost, CHAIN_KEYS, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
+import type { CloudSystem } from '../sky/clouds';
+
+/** Render Lab preset name for each engine quality tier. */
+export const TIER_PRESET: Record<QualityTier, string> = {
+  phone: 'Phone',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  ultra: 'Ultra',
+};
+
+/**
+ * Overrides applied on top of every preset for games: features whose inputs only exist in Render Lab's own scene
+ * (festoon / area lights, the probe-GI grid, the path-trace reference, campfire and fluid smoke, terrain horizon
+ * shadows) are disabled, and the debug view is the final image. Provide `deps` and re-enable them with `set()`.
+ */
+export const GAME_SETTING_OVERRIDES: Settings = {
+  festoonLights: 'off',
+  areaLights: false,
+  giMode: 'off',
+  pathTraceRef: 'off',
+  campfireSmoke: false,
+  fluidSmoke: false,
+  terrainShadows: false,
+  computeSwarm: false,
+  softwareVrs: false,
+  sssMode: 'wrap',
+  view: 'final',
+  grade: 'off',
+};
+
+const TONE: Record<string, THREE.ToneMapping> = {
+  none: THREE.NoToneMapping,
+  Reinhard: THREE.ReinhardToneMapping,
+  ACES: THREE.ACESFilmicToneMapping,
+  AgX: THREE.AgXToneMapping,
+  Neutral: THREE.NeutralToneMapping,
+};
+
+/** `?backend=webgl` forces the WebGL 2 fallback (to compare backends on one machine). */
+export function backendFromUrl(search = typeof location !== 'undefined' ? location.search : ''): 'auto' | 'webgl' {
+  return new URLSearchParams(search).get('backend') === 'webgl' ? 'webgl' : 'auto';
+}
+
+/** Initial tier: `?tier=` / `?preset=` from the URL if present, else phone on phones, else high. */
+export function tierFromUrlOrDevice(search = typeof location !== 'undefined' ? location.search : ''): QualityTier {
+  const p = new URLSearchParams(search);
+  const raw = (p.get('tier') ?? p.get('preset') ?? '').toLowerCase();
+  if (raw in TIER_PRESET) return raw as QualityTier;
+  const d = detectDevice();
+  return d.isPhone ? 'phone' : d.isIPad ? 'medium' : 'high';
+}
+
+/** Something that can feed the pipeline its per-frame lighting inputs (a {@link GameSky}). */
+export interface PipelineSkySource {
+  readonly sunDir: THREE.Vector3;
+  readonly sunColor: THREE.Color;
+  readonly night: number;
+  readonly skyHorizon: THREE.Color;
+  readonly skyZenith: THREE.Color;
+  readonly rain?: number;
+  readonly wind?: number;
+  /** Fog density multiplier for the post fog (1 = clear day). */
+  readonly fogMul?: number;
+  /** Volumetric cloud system rendered by the post chain (null = none). */
+  readonly cloudSystem?: CloudSystem | null;
+  /** Objects the scene pre-pass and volumetrics must skip (sky dome, cloud reflection dome …). */
+  readonly volHide?: THREE.Object3D[];
+}
+
+export interface GamePipelineOptions {
+  /** Quality tier (default: {@link tierFromUrlOrDevice}). */
+  tier?: QualityTier;
+  /** 'auto' = WebGPU with WebGL 2 fallback; 'webgl' forces the WebGL 2 backend. Default {@link backendFromUrl}. */
+  backend?: 'auto' | 'webgl';
+  /** Setting overrides applied after the tier preset and {@link GAME_SETTING_OVERRIDES}. */
+  settings?: Settings;
+  /** Tone-mapping exposure (default 1). */
+  exposure?: number;
+  /** Bloom intensity multiplier; 0 disables bloom (default 1). */
+  bloomStrength?: number;
+  /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
+  world?: WorldQuery;
+  /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
+  deps?: BatchEPostDeps | null;
+  /** Where to put the canvas (default `document.body`; pass `null` to not attach it). */
+  container?: HTMLElement | null;
+  /** Called with a human-readable message on fatal GPU errors (device lost, context lost, frame errors). */
+  onFatal?: (message: string) => void;
+  /** Extra renderer construction options. */
+  renderer?: Omit<GpuRendererOptions, 'forceWebGL' | 'onFatal'>;
+}
+
+export class GamePipeline {
+  readonly renderer: THREE.WebGPURenderer;
+  readonly info: GpuRendererInfo;
+  readonly scene: THREE.Scene;
+  readonly camera: THREE.PerspectiveCamera;
+  readonly world: WorldQuery;
+  /** Live settings (mutate through {@link set} so the chain rebuilds when needed). */
+  readonly settings: Settings;
+
+  private _tier: QualityTier;
+  private post: Post | null = null;
+  private deps: BatchEPostDeps | null;
+  private sky: PipelineSkySource | null = null;
+  private readonly volHideExtra: THREE.Object3D[] = [];
+  private bloomStrength: number;
+  private dofFocus = 12;
+  private time = 0;
+  private dirty = true;
+  private disposed = false;
+  private readonly unbindResize: () => void;
+  private readonly onFatal: (m: string) => void;
+  private readonly frame: PostFrame = {
+    dt: 0,
+    time: 0,
+    sunDir: new THREE.Vector3(0.4, 0.6, 0.5).normalize(),
+    sunColor: new THREE.Color(0xfff3dc),
+    night: 0,
+    rain: 0,
+    focus: 12,
+  };
+
+  /** Create the renderer (async: WebGPU adapter/device negotiation) and the pipeline. */
+  static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
+    const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
+    const info = await createGpuRenderer({
+      ...(opts.renderer ?? {}),
+      forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
+      onFatal,
+    });
+    return new GamePipeline(info, scene, camera, opts, onFatal);
+  }
+
+  private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
+    this.info = info;
+    this.renderer = info.renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.onFatal = onFatal;
+    this.world = opts.world ?? createWorldQuery();
+    this.deps = opts.deps ?? null;
+    this._tier = opts.tier ?? tierFromUrlOrDevice();
+    this.bloomStrength = opts.bloomStrength ?? 1;
+    this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...(opts.settings ?? {}) };
+    if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
+    if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+
+    // The sky dome and water surfaces live on NO_DEPTH, transmissive glass on TRANSMISSIVE: the camera must see them.
+    camera.layers.enable(NO_DEPTH);
+    camera.layers.enable(TRANSMISSIVE);
+
+    const r = this.renderer;
+    r.outputColorSpace = THREE.SRGBColorSpace;
+    this.applyRendererSettings();
+    const container = opts.container === undefined ? (typeof document !== 'undefined' ? document.body : null) : opts.container;
+    if (container) container.appendChild(r.domElement);
+    this.unbindResize = typeof window !== 'undefined' ? bindViewportResize(r.domElement, (w, h) => this.resize(w, h)) : () => {};
+  }
+
+  /** 'WebGPU' or 'WebGL 2'. */
+  get backendName(): string {
+    return this.info.backendName;
+  }
+
+  get isWebGPU(): boolean {
+    return this.info.isWebGPU;
+  }
+
+  get tier(): QualityTier {
+    return this._tier;
+  }
+
+  /** Switch quality tier: applies the tier preset (+ game overrides) and keeps your explicit `set()` overrides. */
+  setQuality(tier: QualityTier, keep: Settings = {}): void {
+    if (tier === this._tier && Object.keys(keep).length === 0) return;
+    this._tier = tier;
+    Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, keep);
+    if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+    this.applyRendererSettings();
+    this.resize();
+    this.dirty = true;
+  }
+
+  /** Change one setting (see `src/webgpu/core/features.ts` for every key, its options and cost). */
+  set(key: string, value: number | boolean | string): void {
+    if (this.settings[key] === value) return;
+    this.settings[key] = value;
+    if (key === 'renderScale') this.resize();
+    if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
+    if ((CHAIN_KEYS as readonly string[]).includes(key)) this.dirty = true;
+  }
+
+  setExposure(v: number): void {
+    this.set('exposure', v);
+  }
+
+  /** Bloom on/off by strength (energy-conserving bloom has no separate gain; 0 disables it). */
+  setBloom(strength: number): void {
+    this.bloomStrength = strength;
+    this.set('bloom', strength > 0 ? 'energy-conserving' : 'off');
+  }
+
+  /** Screen-space reflections on when `strength > 0`. */
+  setSsr(strength: number): void {
+    this.set('ssr', strength > 0);
+  }
+
+  /** Physical bokeh depth of field on when `strength > 0`; `focusDist` in metres. */
+  setDof(strength: number, focusDist?: number): void {
+    if (focusDist !== undefined) this.dofFocus = focusDist;
+    this.set('dof', strength > 0 ? 'cinematic bokeh' : 'off');
+  }
+
+  setMotionBlur(strength: number): void {
+    this.set('motionBlur', strength > 0);
+  }
+
+  setAntiAliasing(enabled: boolean): void {
+    this.set('aa', enabled ? (this._tier === 'ultra' ? 'TAA' : this._tier === 'phone' || this._tier === 'low' ? 'FXAA' : 'SMAA') : 'off');
+  }
+
+  /** Let a sky (lighting inputs + clouds) drive the frame. Called by {@link GameSky}'s constructor. */
+  attachSky(sky: PipelineSkySource | null): void {
+    this.sky = sky;
+    this.dirty = true;
+  }
+
+  /** Objects the depth/normal pre-pass and volumetrics should skip (particles, sprites, UI meshes …). */
+  hideFromPrePass(...objs: THREE.Object3D[]): void {
+    this.volHideExtra.push(...objs);
+    this.dirty = true;
+  }
+
+  /** Attach Render Lab scene systems (GI, extra lights, VSM, fluid …) whose post features you want. */
+  setDeps(deps: BatchEPostDeps | null): void {
+    this.deps = deps;
+    this.dirty = true;
+  }
+
+  /** Force the post chain to rebuild on the next frame (e.g. after swapping many materials). */
+  invalidate(): void {
+    this.dirty = true;
+  }
+
+  /** Resize the canvas/drawing buffer (automatic on window/visual-viewport changes). */
+  resize(w = typeof window !== 'undefined' ? window.innerWidth : this.renderer.domElement.width, h = typeof window !== 'undefined' ? window.innerHeight : this.renderer.domElement.height): void {
+    if (this.disposed) return;
+    const vw = Math.max(1, Math.round(w));
+    const vh = Math.max(1, Math.round(h));
+    // Re-detect DPR every time: window moved to another monitor, browser zoom, orientation change.
+    this.renderer.setPixelRatio(computeSafePixelRatio(detectDevice(), Number(this.settings.renderScale ?? 1)));
+    this.renderer.setSize(vw, vh, false);
+    this.camera.aspect = vw / vh;
+    this.camera.updateProjectionMatrix();
+    this.dirty = true;
+  }
+
+  /**
+   * Render one frame. `sunDir` overrides the attached sky's sun (legacy signature); `extra` overrides any post input
+   * (underwater amount, focus distance, weather …).
+   */
+  render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+    if (this.disposed) return;
+    if (this.dirty || !this.post) this.rebuild();
+    this.time += dt;
+    const f = this.frame;
+    const sky = this.sky;
+    f.dt = dt;
+    f.time = this.time;
+    if (sky) {
+      f.sunDir.copy(sky.sunDir);
+      f.sunColor.copy(sky.sunColor);
+      f.night = sky.night;
+      f.horizonColor = sky.skyHorizon;
+      f.zenithColor = sky.skyZenith;
+      f.rain = sky.rain ?? 0;
+      f.wind = sky.wind ?? 1;
+      f.fogMul = sky.fogMul ?? 1;
+    }
+    if (sunDir) f.sunDir.copy(sunDir);
+    f.focus = this.dofFocus;
+    f.nightLook = String(this.settings.nightLook ?? 'Purkinje');
+    if (extra) Object.assign(f, extra);
+    try {
+      this.post!.update(f);
+      this.post!.render();
+    } catch (e) {
+      this.onFatal(`Render frame error (${this.backendName}): ${(e as Error).stack ?? (e as Error).message ?? e}`);
+      throw e;
+    }
+  }
+
+  /** Draw calls and triangles of the last frame (all passes). */
+  get stats(): { draws: number; triangles: number } {
+    const i = this.renderer.info.render;
+    return { draws: i.drawCalls, triangles: i.triangles };
+  }
+
+  /** The current post graph's named nodes (for inspection / advanced tweaking). */
+  get postNodes(): Record<string, unknown> {
+    return this.post?.nodes ?? {};
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.unbindResize();
+    this.post?.dispose();
+    this.post = null;
+    this.renderer.domElement.remove();
+    this.renderer.dispose();
+  }
+
+  private rebuild(): void {
+    this.post?.dispose();
+    const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
+    this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps);
+    this.dirty = false;
+  }
+
+  private applyRendererSettings(): void {
+    const r = this.renderer;
+    const s = this.settings;
+    r.toneMapping = TONE[String(s.toneMap)] ?? THREE.AgXToneMapping;
+    r.toneMappingExposure = Number(s.exposure ?? 1);
+    const shadows = String(s.shadows);
+    r.shadowMap.enabled = shadows !== 'off' && shadows !== 'virtual (paged)';
+    const type = shadows === 'hard' ? THREE.BasicShadowMap : shadows === 'VSM' ? THREE.VSMShadowMap : THREE.PCFShadowMap;
+    if (r.shadowMap.type !== type) {
+      r.shadowMap.type = type;
+      // Node renderers cache shadow sampling per render object: drop them so the new filter compiles in.
+      const all = (r as unknown as { _objects?: { _renderObjects?: Set<{ dispose(): void }> } })._objects?._renderObjects;
+      if (all) for (const ro of [...all]) ro.dispose();
+    }
+  }
+}

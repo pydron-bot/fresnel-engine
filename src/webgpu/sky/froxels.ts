@@ -153,9 +153,12 @@ export class FroxelFogNode extends THREE.TempNode {
         .mul(exp(hAbove.negate().mul(0.055))).mul(nearRamp);
       // Lake basin mist pool centred over LAKE (x=0, z=48)
       const lakeD = length(vec2(wp.x.sub(world.lake.x), wp.z.sub(world.lake.z).mul(0.85)));
-      const lakeMist = float(1.0).sub(smoothstep(world.lake.r * 0.35, world.lake.r * 1.25, lakeD))
-        .mul(exp(max(wp.y.add(0.4), 0.0).negate().mul(0.26)))
-        .mul(float(0.0016).add(this.u.uRain.mul(0.0020)));
+      // No lake in this world (r = 0): no mist pool. (WGSL rejects smoothstep with equal constant edges.)
+      const lakeMist = world.lake.r > 0
+        ? float(1.0).sub(smoothstep(world.lake.r * 0.35, world.lake.r * 1.25, lakeD))
+          .mul(exp(max(wp.y.add(0.4), 0.0).negate().mul(0.26)))
+          .mul(float(0.0016).add(this.u.uRain.mul(0.0020)))
+        : float(0.0);
       // Subtle animated 3D mist wisps
       const wisp = fxNoise(wp.xz.mul(0.032).add(vec2(this.u.uTime.mul(0.03), this.u.uTime.mul(-0.02))));
       const density = baseDens.add(lakeMist.mul(mix(0.55, 1.35, wisp))).toVar();
