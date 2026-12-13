@@ -1,4 +1,4 @@
-# Fresnel Engine — Complete Developer & Programming Guide (`v3.0.0`)
+# Fresnel Engine — Complete Developer & Programming Guide (`v4.9.0`)
 
 Welcome to **Fresnel Engine** (`fresnel-engine`), a modular Three.js (`0.186+`) physically-based & stylized rendering and game-runtime SDK engineered for locked **60 fps** across desktop WebGPU/WebGL 2, laptops, iPad, and mobile browsers.
 
@@ -42,9 +42,10 @@ This guide walks through **everything you need to build complete 3D games with F
    - [ProceduralMusicEngine & MusicDirector](#82-proceduralmusicengine--musicdirector)
    - [Writing Custom Procedural Tracks (`MusicDef`)](#83-writing-custom-procedural-tracks-musicdef)
    - [FormantVoice (Zero-Asset Character Vocals)](#84-formantvoice-zero-asset-character-vocals)
-9. [HUD, Minimap Radar & Interactive World Map](#9-hud-minimap-radar--interactive-world-map)
+9. [HUD, Minimap Radar, World Map, Diagnostics & Benchmarking](#9-hud-minimap-radar--interactive-world-map)
 10. [End-to-End Game Recipes & Reference Demos](#10-end-to-end-game-recipes--reference-demos)
 11. [Performance Budgets, Testing & Best Practices](#11-performance-budgets-testing--best-practices)
+12. [Advanced Engine Systems Added in `v3.1–v4.9`](#12-advanced-engine-systems-added-in-v31v49)
 
 ---
 
@@ -657,8 +658,9 @@ voice.say(2, { pitch: 145, tract: 1.05, breath: 0.3, grit: 0.2 }, 'effort', 0.6)
 
 ## 9. HUD, Minimap Radar & Interactive World Map
 
-- **`MinimapRadar`** (`src/ui/radar.ts`): 2D Canvas heading-up (or north-up) GPS radar displaying `RoadGraph` streets, A* route polyline, color-coded blips, and player chevron.
+- **`MinimapRadar`** (`src/ui/radar.ts`): 2D Canvas heading-up (or north-up) GPS radar displaying `RoadGraph` streets, A* route polyline, color-coded blips, wanted search circles, and player chevron.
 - **`WorldMapOverlay`** (`src/ui/worldMap.ts`): Full-screen interactive map overlay (`M` key) with district polygons, road networks, icons, click-to-Fast-Travel, and click-to-Set-Waypoint.
+- **`DebugDiagnostics` & `BenchmarkRunner`** (`src/ui/debugDiagnostics.ts`, `src/ui/benchmark.ts`): One-click clipboard diagnostic report (GPU adapter, frame p50/p95/max, draw/triangle counts, console error capture, custom game state) and automated multi-tier frame-time benchmark runner.
 
 ---
 
@@ -668,10 +670,11 @@ Every system above is exercised in a complete, self-contained demo inside `examp
 
 | Genre / Recipe | Demo Source | Featured Systems |
 | --- | --- | --- |
+| **Render Lab Showcase** | [`examples/render-showcase/main.ts`](../examples/render-showcase/main.ts) | POM, Interior Mapping, Thin-Film/Charlie/Burley BRDFs, Quadtree Terrain LOD + VT, 4-Cascade Crest Water + Wake + Underwater Snell's Window, Cloth, Clustered/Area Lights, SH L2 + SSGI, SAH BVH Path Tracer, `BenchmarkRunner` |
 | **2.5D Broadcast Fighter** | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | `applyBandedRimShader`, `addStylizedOutline`, `addPlanarReflection`, `BroadcastPostPass`, `DynamicFlashLights`, `FormantVoice`, `MusicDirector` (TV muffle), `room.glb` live CRT render-to-texture |
 | **Colony Defense RTS** | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | `ProceduralMusicEngine`, `MusicDirector` (6 moods + stem studio), `PrintedConstruction`, `ShieldDomes`, `DynamicFlashLights`, `AssetLibrary`, Sol day/night bioluminescence |
 | **5v5 Arena FPS** | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `AssetLibrary`, `FirstPersonViewModelRig` (8 weapons + ADS), `combat/weapons`, articulated GLB gait animation, `CollisionWorld`, `ParticleSystem` |
-| **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `urbanTextures`, `VehicleGlbLibrary`, `TrafficSystem` (Bezier/Ackermann), `CrowdSystem`, `AutopilotDriver`, `MinimapRadar`, `WorldMapOverlay` |
+| **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `CharacterBodies` (GPU-skinned GLBs + `HeldWeapons`), `SidewalkNetwork` & `CurbsideCrowdSim`, `TrafficSystem` (15/18 archetypes, parked cars, 5 `DriverTrait`s), `DogPackSystem`, `OffshoreSharkSystem`, `NorthridgeWildlifeSystem`, `MinimapRadar`, `WorldMapOverlay`, `DebugDiagnostics` |
 | **Open-World Sandbox** | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | `TerrainSystem`, `WaterSurface`, `BoatActor`, `VehicleActor`, `CharacterActor` (IK + Ragdoll), `FoliageSystem`, `WindField`, `WeatherSystem` |
 | **Physics & Lidar Lab** | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
 
@@ -685,6 +688,40 @@ Every system above is exercised in a complete, self-contained demo inside `examp
    - Always use `AssetLibrary.cloneSkinned()` for `SkinnedMesh` rigs so independent skeletons never overwrite each other.
 3. **Zero Per-Frame Allocations in `onFixedUpdate` / `onRender`:** Reuse scratch `THREE.Vector3` / `Matrix4` / `Quaternion` objects outside loops.
 4. **Always Unlock Audio Inside a User Gesture:** Browsers block Web Audio until a `click`, `pointerdown`, or `keydown` event; call `music.enable()` or `audio.unlock()` directly inside that handler.
-5. **Lockfile & Automated Verification:**
-   - Run `npm test` (Vitest) and `npm run typecheck && npm run build && npm run build:demo` before every release.
+5. **Lockfile, Automated Tests & GPU Verification:**
+   - Run `npm run typecheck && npm run build && npm run build:demo && npm test` (currently **84 tests across 20 Vitest suites**).
    - Keep `package-lock.json` synced (`npm install --package-lock-only`) whenever `package.json` changes so CI (`npm ci`) stays green.
+   - For 1:1 game ports, follow **[docs/PORTING_1TO1_GUIDELINES.md](./PORTING_1TO1_GUIDELINES.md)** (audit & discuss first, real GPU verification on `?tier=phone` `< 165 draws` / `< 310k tris` / `0` errors, visual screenshot review).
+
+---
+
+## 12. Advanced Engine Systems Added in `v3.1–v4.9`
+
+### 12.1 `CharacterBatch` GPU-Skinned GLBs, `ClipBank` & `HeldWeapons` (`src/assets/characterBatch.ts`)
+Renders hundreds of animated Blender GLB characters in **1 draw call per body kind** by packing bone matrices, outfits, variant masks (6 hairstyles, 7 hats, 4 bags, sunglasses), and 6 procedural GLSL shirt patterns into a `FloatType` `DataTexture` (`uCrowdTex`), paired with 1-draw `HeldWeapons` (11 weapons) and 1-draw SDF `ContactShadows`:
+
+```ts
+import { CharacterBodies, pickCrowdBody, randomCrowdOutfit } from 'fresnel-engine';
+
+const bodies = new CharacterBodies(scene, '/assets/curbside/', { castShadows: true });
+const npc = bodies.create(pickCrowdBody(Math.random), randomCrowdOutfit('ped_slim', Math.random));
+scene.add(npc.root);
+
+// Each frame:
+npc.update(dt, speed, isDown, downTimer, inView);
+bodies.setLighting(sky.night);
+bodies.flushAll({ minX: px - 40, maxX: px + 40, minZ: pz - 40, maxZ: pz + 40 });
+```
+
+### 12.2 `SidewalkNetwork`, `CurbsideCrowdSim` & Upgraded `TrafficSystem` (`src/ai/sidewalks.ts`, `src/ai/traffic.ts`)
+- **`buildSidewalkNetwork` & `CurbsideCrowdSim`**: Builds `1.5 m`-inset pavement polylines and signalized/median zebra crosswalks directly from `RoadGraph`, driving `CityMood` (day/night/nightlife/rain density), clustered off-screen spawns, speeding-car dodge leaps, `100 HP` stagger/knockdown/KO/fire/smoke-cough states, and `calm / fighter / armed` retaliation. Connect `traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId)` so cars yield to crossing pedestrians.
+- **`TrafficSystem` (15 City / 18 Country Archetypes + Parked Cars + 5 `DriverTrait`s)**: Pass `{ countryMix, parkedCount, parkingSpots, seed }` to stream all 15 City (`CITY_TRAFFIC_MIX`) or 18 Country (`COUNTRY_TRAFFIC_MIX`) GLB archetypes plus live stealable/alarm-equipped parked cars, `50%` emergency ambulances/firetrucks with sirens, `speeder` overtaking, `40 m` siren pull-over yielding (`traffic.sirenSources`), and crash Panic / Road Rage / Bail-Out via `traffic.damageAgent()` & `traffic.consumeEvents()`.
+
+### 12.3 Fauna & Wildlife (`src/ai/wildlifeAndDogs.ts`)
+- **`DogPackSystem`**: 1-draw instanced stray & leashed dogs (`trot, sniff, chase, flee, down, led`) that trot sidewalks, chase sprinting runners (`3.5 s`), and bolt from gunfire (`32 m`).
+- **`SeagullFlockSystem` & `OffshoreSharkSystem`**: Coastal wheeling gulls and offshore circling/charging shark (`SHARK_WATERS = 45 m`, upgradeable from `island.glb`).
+- **`NorthridgeWildlifeSystem`**: 8-species instanced herds (`deer, buck, elk, moose, bear, raccoon, rabbit, owl`) upgraded from `forest.glb` pose meshes, with dawn/dusk road crossings, bears rearing up, nighttime retro-reflective headlight eye-shine, and deer-in-headlights `freeze`.
+
+### 12.4 Render Lab Parity Modules (`src/render/webgl/`, `src/world/`, `src/physics/simulations.ts`)
+- **Materials & Lighting**: `advancedMaterials.ts` (POM + self-shadowing, Interior Mapping, Thin-Film, Charlie Velvet, Burley SSS, Multi-Scatter Gold), `csm.ts` (Cascaded/VSM Shadows), `lightingAdvanced.ts` (Clustered & Analytic Area Lights), `gi.ts` (SH L2 Irradiance Probes + SSGI), `froxelFog.ts`, `postAdvanced.ts` (FSR 1 EASU+RCAS, TAA, Hi-Z, VRS), and `bvhRaytracer.ts` (SAH BVH progressive path-tracer reference).
+- **World & Physics**: `terrainLod.ts` (Quadtree Terrain LOD + Virtual Texture), `impostor.ts` (Octahedral Impostors), `advancedWater.ts` (4-cascade Crest Waves, Wake Ripple Sim, Flowing Stream & Underwater Snell's Window), and `simulations.ts` (Verlet Cloth, Fluid Smoke & Deformable Mud).
