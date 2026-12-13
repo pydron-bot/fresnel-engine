@@ -110,8 +110,8 @@ rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPositions, 3));
 rayGeo.setAttribute('color', new THREE.BufferAttribute(rayColors, 3));
 const rayLines = new THREE.LineSegments(
   rayGeo,
-  // HDR line colour (×2.4) so the lidar fan glows through the tone mapper and the bloom like the old overlay.
-  new THREE.LineBasicMaterial({ vertexColors: true, color: new THREE.Color(2.4, 2.4, 2.4), transparent: true, opacity: 0.92 }),
+  // HDR line colour (×1.6) so the lidar fan glows through the tone mapper and the bloom like the old overlay.
+  new THREE.LineBasicMaterial({ vertexColors: true, color: new THREE.Color(1.6, 1.6, 1.6), transparent: true, opacity: 0.92 }),
 );
 scene.add(rayLines);
 

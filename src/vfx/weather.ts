@@ -71,7 +71,7 @@ export class WeatherSystem {
       const along = head.add(streak.mul(float(1).sub(t)));
       return billboardCorner(along, vec2(positionGeometry.x.mul(0.024), 0));
     })();
-    this.rainMat.colorNode = vec4(0.8, 0.88, 1.0, mix(float(0.1), float(1.4), t).mul(opacity));
+    this.rainMat.colorNode = vec4(0.8, 0.88, 1.0, mix(float(0.15), float(2.0), t).mul(opacity));
     this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, rainDrops);
     this.rainMesh.name = 'rain';
     this.rainMesh.frustumCulled = false;

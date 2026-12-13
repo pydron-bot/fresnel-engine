@@ -78,11 +78,15 @@ function surfaceHeight(x: number, z: number): number {
   return h;
 }
 
+/** Demo look kept across quality-tier switches. */
+const DEMO_LOOK = { grade: 'cinematic' };
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 900);
 const pipeline = await GamePipeline.create(scene, camera, {
   exposure: 1.0,
   bloomStrength: 0.36,
+  // A touch of filmic contrast / saturation over AgX so the alpine colours read like the WebGL original.
+  settings: DEMO_LOOK,
   // Height-aware post effects (froxel fog ground, lake mist, AO lakebed mask) see the valley and the lake.
   world: createWorldQuery({ heightAt: baseTerrainHeight, waterY: WATER_Y, lake: { x: LAKE_CX, z: LAKE_CZ, r: 26 } }),
   onFatal: (m) => {
@@ -96,8 +100,8 @@ const audio = new AudioBus();
 
 const wind = new WindField();
 // Physical EV auto-exposure follows the sky through day / sunset / night (biased a touch brighter for gameplay).
-const sky = new GameSky(scene, pipeline, { hour: 17.4, cloudCoverage: 0.42, autoExposure: true });
-const EXPOSURE_BIAS = 1.3;
+const sky = new GameSky(scene, pipeline, { hour: 17.4, cloudCoverage: 0.3, autoExposure: true });
+const EXPOSURE_BIAS = 1.4;
 const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
 const decals = new DecalSystem(scene, 320);
@@ -523,7 +527,7 @@ world.addSystem({
     // Weather drives the sky (rain fog, overcast clouds), the ground (wet / snowy) and the lake (rain ripples).
     sky.rain = weather.rainIntensity;
     sky.wind = wind.strength;
-    sky.cloudCoverage = THREE.MathUtils.lerp(0.42, 0.86, Math.max(weather.rainIntensity, weather.snowIntensity * 0.8));
+    sky.cloudCoverage = THREE.MathUtils.lerp(0.3, 0.86, Math.max(weather.rainIntensity, weather.snowIntensity * 0.8));
     terrain.setWetness(weather.wetness);
     terrain.setSnowCover(weather.snowCover);
     sky.update(camera.position, dt);
@@ -537,7 +541,10 @@ world.addSystem({
     if (!ssrOn && weather.wetness > 0.3) ssrOn = true;
     else if (ssrOn && weather.wetness < 0.12) ssrOn = false;
     pipeline.setSsr(ssrOn ? 1 : 0);
-    pipeline.renderer.toneMappingExposure = (sky.autoExposure ? sky.atmosphere.autoExposure : Number(pipeline.settings.exposure)) * EXPOSURE_BIAS;
+    // Exposure: physical EV from the sky × demo bias, lifted at golden hour (backlit valley) and lowered under rain.
+    const golden = (1 - THREE.MathUtils.smoothstep(sky.sunDir.y, 0.05, 0.35)) * (1 - sky.night);
+    const bias = EXPOSURE_BIAS * (1 + 0.3 * golden) * (1 - 0.3 * weather.rainIntensity);
+    pipeline.renderer.toneMappingExposure = (sky.autoExposure ? sky.atmosphere.autoExposure : Number(pipeline.settings.exposure)) * bias;
     // Lighter valley haze than the facade default (it is tuned for Render Lab's 1.4 km vista), esp. in rain.
     const fogMul = (sky.fogMul * 0.6) / (1 + 1.6 * weather.rainIntensity);
     pipeline.render(dt, undefined, { fogMul, fireIntensity: flick * (0.35 + 0.65 * sky.night), snow: weather.snowIntensity });
@@ -660,7 +667,7 @@ const audioBtn = mkBtn(ctrlEl, '🔇 Audio', () => {
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
   mkBtn(ctrlEl, t[0].toUpperCase() + t.slice(1), () => {
-    pipeline.setQuality(t);
+    pipeline.setQuality(t, DEMO_LOOK);
     tierBtns.forEach((x, idx) => x.classList.toggle('on', tiers[idx] === t));
   }),
 );
@@ -770,7 +777,7 @@ loop.start();
 
 Object.assign(window, {
   engineDemo: {
-    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, car, player, boat, camRig, touchPad,
+    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, decals, car, player, boat, camRig, touchPad,
     setMode: setControlMode,
     setMenuOpen,
     setAutoDemo,

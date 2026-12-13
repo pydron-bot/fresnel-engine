@@ -136,7 +136,7 @@ export class TerrainSystem {
     const snowMask = () => smoothstep(0.72, 0.9, normalWorldGeometry.y).mul(smoothstep(0.1, 0.9, positionWorld.y.sub(uWaterY))).mul(uSnow);
     const shoreWetAt = () => float(1).sub(smoothstep(0.0, 1.25, positionWorld.y.sub(uWaterY)));
     // Rain puddles collect in noise-shaped patches on flat ground (glossy), the rest is just damp.
-    const puddleAt = () => smoothstep(0.58, 0.74, fxNoise(positionWorld.xz.mul(0.16)))
+    const puddleAt = () => smoothstep(0.62, 0.78, fxNoise(positionWorld.xz.mul(0.16)))
       .mul(smoothstep(0.94, 0.99, normalWorldGeometry.y)).mul(smoothstep(0.5, 1.0, uWet));
     fx(this.material).add({
       id: 'terrain-surface',
@@ -152,7 +152,7 @@ export class TerrainSystem {
         })(),
         roughness: (prev) => Fn(() => {
           const shoreWet = shoreWetAt();
-          const wetR = mix(mix(mix(prev, float(0.16), shoreWet), float(0.66), uWet.mul(0.85)), float(0.12), puddleAt());
+          const wetR = mix(mix(mix(prev, float(0.16), shoreWet), float(0.66), uWet.mul(0.85)), float(0.22), puddleAt());
           const r = mix(wetR, float(0.62), snowMask());
           return specularAaRoughness(r, normalWorldGeometry);
         })(),
