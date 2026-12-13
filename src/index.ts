@@ -2,13 +2,13 @@ export { ENGINE_VERSION } from './version';
 
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions } from './core/loop';
-export { GameWorld, type EntityId, type GameSystem } from './core/ecs';
+export { GameWorld, defineComponent, type ComponentType, type EntityId, type GameSystem } from './core/ecs';
 export { EventBus, type EventMap, type EventHandler } from './core/events';
 export { SceneManager, type GameScene } from './core/sceneManager';
 export { InputManager, type InputSnapshot } from './core/input';
 export { GameCameraRig, type CameraRigMode, type CameraTargetState } from './core/camera';
 export { AudioBus } from './core/audio';
-export { SaveStore, type StorageLike } from './core/storage';
+export { SaveStore, type SaveStoreOptions, type StorageLike } from './core/storage';
 export {
   QUALITY_PROFILES,
   detectDevice,
