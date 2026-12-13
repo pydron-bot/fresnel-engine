@@ -490,6 +490,87 @@ export class CurbsideWeapons {
     return c;
   }
 
+  // ---- Runtime FX objects. One factory each, so `prewarmGroup()` builds exactly what play spawns.
+
+  private makeRocket(): THREE.Object3D {
+    return this.cloneTemplate('rocket') ?? new THREE.Mesh(
+      new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8).rotateX(Math.PI * 0.5),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xff5722, emissiveIntensity: 1.5 }),
+    );
+  }
+
+  private makeThrown(spec: WeaponSpec): THREE.Object3D {
+    return this.cloneTemplate(spec.glbName) ?? new THREE.Mesh(
+      new THREE.SphereGeometry(0.14, 10, 8),
+      new THREE.MeshStandardMaterial({ color: spec.tracerColor, emissive: spec.tracerColor, emissiveIntensity: 0.7 }),
+    );
+  }
+
+  private makeStinger(): THREE.Group {
+    const g = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.06, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
+    );
+    base.position.y = 0.04;
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(4.82, 0.07, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
+    );
+    stripe.position.y = 0.05;
+    g.add(base, stripe);
+    const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 4);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
+    for (let i = -8; i <= 8; i++) {
+      const sp = new THREE.Mesh(spikeGeo, spikeMat);
+      sp.position.set(i * 0.28, 0.12, 0);
+      g.add(sp);
+    }
+    return g;
+  }
+
+  private makeTracer(color: number): { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
+    return { mesh: new THREE.Mesh(this.tracerGeo, mat), mat };
+  }
+
+  private makeRing(color: number): { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial } {
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+    return { mesh: new THREE.Mesh(this.ringGeo, mat), mat };
+  }
+
+  private makeCharge(): { g: THREE.Group; ledMat: THREE.MeshBasicMaterial } {
+    const g = new THREE.Group();
+    const m = this.cloneTemplate('sticky_charge') ?? new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.14, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }),
+    );
+    m.scale.setScalar(1.4);
+    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2e55 });
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), ledMat);
+    led.position.set(0, 0.14, 0);
+    g.add(m, led);
+    return { g, ledMat };
+  }
+
+  /**
+   * One of every object combat creates at runtime (tracers, shock rings, rockets, thrown weapons, stingers, sticky
+   * charges) and a clone of every weapon model, for `GamePipeline.prewarm`: their materials compile before the first
+   * shot instead of freezing the frame of it. Materials are property-keyed, so per-spawn copies reuse these pipelines.
+   * Call after the weapons GLB loaded; keep it registered (a tier change prewarms again).
+   */
+  prewarmGroup(): THREE.Group {
+    const g = new THREE.Group();
+    g.name = 'curbside-weapons-prewarm';
+    g.add(this.makeTracer(0xffd27a).mesh, this.makeRing(0xff9f43).mesh, this.makeRocket(), this.makeStinger(), this.makeCharge().g);
+    for (const spec of WEAPON_SPECS) if (spec.mode === 'throw') g.add(this.makeThrown(spec));
+    for (const name of this.templates.keys()) {
+      const c = this.cloneTemplate(name);
+      if (c) g.add(c);
+    }
+    return g;
+  }
+
   rebuildHeldMesh(): void {
     if (this.heldMesh) {
       this.heldMesh.removeFromParent();
@@ -842,10 +923,7 @@ export class CurbsideWeapons {
       additive: false,
     });
 
-    const rocketMesh = this.cloneTemplate('rocket') ?? new THREE.Mesh(
-      new THREE.CylinderGeometry(0.08, 0.08, 0.65, 8).rotateX(Math.PI * 0.5),
-      new THREE.MeshStandardMaterial({ color: 0xd97706, emissive: 0xff5722, emissiveIntensity: 1.5 }),
-    );
+    const rocketMesh = this.makeRocket();
     rocketMesh.position.copy(origin).addScaledVector(dir, 0.7);
     rocketMesh.lookAt(rocketMesh.position.clone().add(dir));
     this.ctx.scene.add(rocketMesh);
@@ -862,10 +940,7 @@ export class CurbsideWeapons {
 
   private doThrowProjectile(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, throwDist?: number): void {
     this.ctx.audio.playWeaponSfx('throw');
-    const mesh = this.cloneTemplate(spec.glbName) ?? new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 10, 8),
-      new THREE.MeshStandardMaterial({ color: spec.tracerColor, emissive: spec.tracerColor, emissiveIntensity: 0.7 }),
-    );
+    const mesh = this.makeThrown(spec);
     mesh.scale.setScalar(1.35);
     const startPos = origin.clone().addScaledVector(dir, 0.5);
     mesh.position.copy(startPos);
@@ -986,25 +1061,7 @@ export class CurbsideWeapons {
       yaw = carYaw;
     }
 
-    const g = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(4.8, 0.06, 0.36),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.7 }),
-    );
-    base.position.y = 0.04;
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(4.82, 0.07, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xfacc15, emissiveIntensity: 1.4 }),
-    );
-    stripe.position.y = 0.05;
-    g.add(base, stripe);
-    const spikeGeo = new THREE.ConeGeometry(0.055, 0.18, 4);
-    const spikeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 });
-    for (let i = -8; i <= 8; i++) {
-      const sp = new THREE.Mesh(spikeGeo, spikeMat);
-      sp.position.set(i * 0.28, 0.12, 0);
-      g.add(sp);
-    }
+    const g = this.makeStinger();
     g.position.set(sx, 0, sz);
     g.rotation.y = yaw;
     this.ctx.scene.add(g);
@@ -1021,8 +1078,7 @@ export class CurbsideWeapons {
     const dx = x2 - x1, dy = y2 - y1, dz = z2 - z1;
     const len = Math.hypot(dx, dy, dz);
     if (len < 0.05) return;
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false });
-    const mesh = new THREE.Mesh(this.tracerGeo, mat);
+    const { mesh, mat } = this.makeTracer(color);
     mesh.position.set((x1 + x2) * 0.5, (y1 + y2) * 0.5, (z1 + z2) * 0.5);
     mesh.scale.set(1, 1, len);
     mesh.lookAt(x2, y2, z2);
@@ -1031,8 +1087,7 @@ export class CurbsideWeapons {
   }
 
   private spawnRingWave(x: number, z: number, color: number, maxRadius: number, maxAge: number): void {
-    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-    const mesh = new THREE.Mesh(this.ringGeo, mat);
+    const { mesh, mat } = this.makeRing(color);
     mesh.position.set(x, 0.25, z);
     mesh.scale.setScalar(0.5);
     this.ctx.scene.add(mesh);
@@ -1121,16 +1176,7 @@ export class CurbsideWeapons {
       }
     }
 
-    const g = new THREE.Group();
-    const m = this.cloneTemplate('sticky_charge') ?? new THREE.Mesh(
-      new THREE.BoxGeometry(0.28, 0.14, 0.22),
-      new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.5 }),
-    );
-    m.scale.setScalar(1.4);
-    const ledMat = new THREE.MeshBasicMaterial({ color: 0xff2e55 });
-    const led = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), ledMat);
-    led.position.set(0, 0.14, 0);
-    g.add(m, led);
+    const { g, ledMat } = this.makeCharge();
     g.position.copy(pos);
     g.position.y = Math.max(0.08, pos.y);
     this.ctx.scene.add(g);
