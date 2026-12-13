@@ -127,7 +127,7 @@ export {
   type ParticleBurstOptions,
 } from './vfx/particles';
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
-export { ShieldDomes, type ShieldLook } from './vfx/shieldDome';
+export { ShieldDomes, createShieldMaterial, type ShieldLook, type ShieldUniforms } from './vfx/shieldDome';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
 
 // AI, Road Networks & Autonomous Traffic/Crowd
@@ -309,7 +309,7 @@ export {
   SoftwareVrsMask,
 } from './render/webgl/postAdvanced';
 export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
-export { PrintedConstruction } from './render/webgl/printShader';
+export { PrintedConstruction, printCutFeature, createPrintWireMaterial, PRINT_CUT_FEATURE_ID, type PrintUniforms, type PrintedConstructionOptions } from './webgpu/stylized/printedConstruction';
 // Sign Off stylized toolkit — WebGPU / TSL (node materials; `DynamicFlashLights` also still patches classic materials).
 export {
   DynamicFlashLights,
@@ -353,12 +353,11 @@ export {
 } from './render/webgpu/bootstrap';
 export {
   createAdaptivePipeline,
-  ComputeSwarmField,
   type RendererBackend,
   type AdaptivePipelineOptions,
   type AdaptivePipelineHandle,
-  type SwarmOptions,
 } from './render/webgpu/webgpuPipeline';
+export { ComputeSwarmField, type SwarmOptions } from './vfx/swarmField';
 export {
   BvhPathTracer,
   type BvhTriangle,

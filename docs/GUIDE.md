@@ -361,13 +361,18 @@ flashes.update(camera, dt, simTime);
 
 ### 3.3 `PrintedConstruction` & `ShieldDomes` (Sci-Fi VFX Shaders)
 
-Ported from **Exo Genesis**:
+Ported from **Exo Genesis** — WebGPU / TSL (`src/webgpu/stylized/printedConstruction.ts`, `src/vfx/shieldDome.ts`).
+The printed solids are node-material copies of the model's materials (classic GLTF materials become their node twins
+via `toNodeMaterial`; node materials keep their shaderfx features, e.g. flash lights) with a `print-cut` feature;
+the wireframe twin is an additive `MeshBasicNodeMaterial` and the sparks a `PointSpriteCloud`. Domes are unlit
+additive `MeshBasicNodeMaterial`s with the Fresnel lattice in `colorNode`. All animation is uniforms (no recompiles):
 
 ```ts
 import { PrintedConstruction, ShieldDomes } from 'fresnel-engine';
 
 // 1. 3D-Printed Building Shader (solid below cut line + glowing cyan rim & interior + scanline wireframe above + sparks)
-const printed = new PrintedConstruction(clonedModel, '#5ff4ff');
+//    `glow` scales the cut band / interior emissive (raise it under a bright physical sun, e.g. 3 with GameSky).
+const printed = new PrintedConstruction(clonedModel, '#5ff4ff', { glow: 3 });
 printed.root.position.set(x, y, z);
 scene.add(printed.root);
 // Each frame:

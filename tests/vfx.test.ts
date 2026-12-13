@@ -68,6 +68,8 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     box.position.y = 2;
     const printed = new PrintedConstruction(box);
     expect(printed.height).toBeCloseTo(4, 2);
+    // WebGPU/TSL: the classic source material becomes a node-material solid (print-cut shaderfx feature).
+    expect((box.material as unknown as GPU.MeshStandardNodeMaterial).isNodeMaterial).toBe(true);
     printed.setProgress(0.5, 1.2);
     expect(printed.cutHeight).toBeGreaterThan(1.5);
     expect(printed.cutHeight).toBeLessThan(2.5);
@@ -77,8 +79,10 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     const domes = new ShieldDomes({ heightAt: () => 1.0 });
     domes.sync([{ id: 's1', x: 10, z: -5, radius: 12, charge: 1.0, up: true }], 0.5, 0.016);
     expect(domes.activeCount).toBe(1);
+    expect(((domes.group.children[0] as THREE.Mesh).material as GPU.MeshBasicNodeMaterial).isNodeMaterial).toBe(true);
     domes.sync([{ id: 's1', x: 10, z: -5, radius: 12, charge: 0.7, up: true }], 0.6, 0.016);
     expect(domes.activeCount).toBe(1);
+    expect(domes.hitLevel('s1')).toBeGreaterThan(0.9);
     domes.sync([], 0.7, 0.016);
     expect(domes.activeCount).toBe(0);
     domes.dispose();
