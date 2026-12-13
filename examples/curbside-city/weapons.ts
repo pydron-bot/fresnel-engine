@@ -525,6 +525,11 @@ export class CurbsideWeapons {
     carPos?: THREE.Vector3;
     isTriggerDown: boolean;
     justPressed: boolean;
+    /**
+     * A throwable's landing distance, m (Original Curbside: the mouse cursor's ground point, or the aim
+     * stick's push — further = further, full push = full range). Omitted: the default lob.
+     */
+    throwDist?: number;
   }): { fired: boolean; animClip?: string; weapon?: WeaponSpec } {
     if (this.cooldown > 0) return { fired: false };
     const spec = opts.driving ? this.getDriveByWeapon() : this.current;
@@ -572,7 +577,7 @@ export class CurbsideWeapons {
       this.doDeployStinger(opts.origin, dir, opts.driving, opts.carPos, opts.carYaw);
       this.hideHeldTimer = 0.35;
     } else if (spec.mode === 'throw') {
-      this.doThrowProjectile(spec, opts.origin, dir);
+      this.doThrowProjectile(spec, opts.origin, dir, opts.throwDist);
       this.hideHeldTimer = 0.42;
     }
 
@@ -855,7 +860,7 @@ export class CurbsideWeapons {
     });
   }
 
-  private doThrowProjectile(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
+  private doThrowProjectile(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, throwDist?: number): void {
     this.ctx.audio.playWeaponSfx('throw');
     const mesh = this.cloneTemplate(spec.glbName) ?? new THREE.Mesh(
       new THREE.SphereGeometry(0.14, 10, 8),
@@ -869,6 +874,15 @@ export class CurbsideWeapons {
     const speed = spec.id === 'charge' ? 14.5 : 17.5;
     const vel = dir.clone().multiplyScalar(speed);
     vel.y = Math.max(4.5, dir.y * speed + 5.8);
+    if (throwDist !== undefined && Number.isFinite(throwDist)) {
+      // Land `throwDist` metres out (ballistic arc under the 20 m/s² below, down to the 0.14 m ground line).
+      const flat = Math.hypot(dir.x, dir.z) || 1;
+      const drop = Math.max(0, startPos.y - 0.14);
+      const t = (vel.y + Math.sqrt(vel.y * vel.y + 2 * 20.0 * drop)) / 20.0;
+      const hSpeed = Math.max(0.5, Math.max(0, throwDist - 0.5) / t);
+      vel.x = (dir.x / flat) * hSpeed;
+      vel.z = (dir.z / flat) * hSpeed;
+    }
 
     this.projectiles.push({
       kind: spec.id as 'grenade' | 'molotov' | 'smoke' | 'charge',

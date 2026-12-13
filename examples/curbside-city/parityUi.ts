@@ -24,6 +24,10 @@ export interface CurbsideSettings {
   dayCycle: boolean;
   crtFilter: boolean;
   cameraStyle: 'chase' | 'overhead';
+  /** Touch steering (Original Curbside settings.steering): the stick points where to go, or steers left/right. */
+  touchSteering: 'point' | 'classic';
+  /** Mirror the touch controls and the HUD for left-handed play. */
+  leftHanded: boolean;
 }
 
 export type ParityTab = 'modes' | 'maps' | 'shop' | 'exports' | 'garage' | 'progress' | 'settings' | 'talk';
@@ -450,6 +454,8 @@ export class ParityModalController {
 
     wrap.appendChild(mkToggle('Continuous 24h Day Cycle', '30s per in-game hour (sunsets, dusk, night shift).', s.dayCycle, () => this.ctx.onUpdateSettings({ dayCycle: !s.dayCycle })));
     wrap.appendChild(mkToggle('CRT / Neon Filter', 'Subtle broadcast punchy contrast & saturation.', s.crtFilter, () => this.ctx.onUpdateSettings({ crtFilter: !s.crtFilter })));
+    wrap.appendChild(mkToggle('Touch Steering: Point', 'On: the stick points where to go, push further for more gas (default). Off: Classic, the stick steers left/right.', s.touchSteering === 'point', () => this.ctx.onUpdateSettings({ touchSteering: s.touchSteering === 'point' ? 'classic' : 'point' })));
+    wrap.appendChild(mkToggle('Left-Handed Layout', 'Mirrors the touch controls and the HUD.', s.leftHanded, () => this.ctx.onUpdateSettings({ leftHanded: !s.leftHanded })));
     wrap.appendChild(mkToggle('Classic Overhead Camera', 'Toggle Curbside classic angled-overhead view vs Chase cam.', s.cameraStyle === 'overhead', () => this.ctx.onUpdateSettings({ cameraStyle: s.cameraStyle === 'overhead' ? 'chase' : 'overhead' })));
 
     const expCard = document.createElement('div');

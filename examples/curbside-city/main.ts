@@ -88,7 +88,6 @@ import {
   collideCurbsideStatic,
   createPhysicsCar,
   resetCarMotion,
-  screenStickToCarControls,
   setCarArchetype,
   stepCurbsideCar,
   wrapAngle,
@@ -130,8 +129,12 @@ import {
   resolveCircleVsObb,
   SaveStore,
   SeagullFlockSystem,
-  TouchControls,
   TrafficSystem,
+  Haptics,
+  aimToward,
+  blockBrowserGestures,
+  createTouchTuning,
+  groundUnderCursor,
   PitCredit,
   PIT_COP_BONUS,
   PIT_MIN_SPIN,
@@ -158,6 +161,9 @@ import {
   type WorldMapMarker,
 } from '../../src/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
+import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
+import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
+import { ICONS } from './controls/icons';
 
 interface CityEvents {
   delivery: { earned: number; totalCred: number; streak: number };
@@ -227,8 +233,21 @@ function tierLook(t: QualityTier): Record<string, string> {
   return t === 'phone' ? { shadows: 'soft (PCF)' } : {};
 }
 if (pipeline.tier === 'phone') pipeline.set('shadows', 'soft (PCF)');
+// Mouse-drag / pointer-lock camera look for the demo's extra Chase / 1P cameras only (its keys and wheel are unused):
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
+// Original Curbside's controls (keyboard / mouse / touch / gamepad merged, `controls/curbsideInput.ts`) on the
+// engine's action layer, with its touch tuning (`curbside.tune`, live only with `?debug=1`).
+const touchTune = createTouchTuning(CURBSIDE_TUNE_KEY);
+try {
+  touchTune.load(window.localStorage);
+} catch {
+  touchTune.load(null);
+}
+touchTune.setEnabled(new URLSearchParams(window.location.search).get('debug') === '1');
+const controls = new CurbsideInput(window, touchTune.values);
+controls.attachMouse(pipeline.renderer.domElement);
+const haptics = new Haptics({ device: () => controls.lastDevice, pad: () => controls.pad });
 const audio = new AudioBus();
 const radioAudio = new CurbsideAudioController();
 const bus = new EventBus<CityEvents>();
@@ -248,7 +267,7 @@ const save = new SaveStore('fresnel-curbside-v5', 5, {
   ownedUpgrades: [] as string[],
   stamps: [] as string[],
   gangRespect: {} as Record<string, number>,
-  settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead' } as CurbsideSettings,
+  settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
 
@@ -309,9 +328,41 @@ const settings: CurbsideSettings = {
   dayCycle: save.data.settings?.dayCycle ?? true,
   crtFilter: save.data.settings?.crtFilter ?? false,
   cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
+  touchSteering: save.data.settings?.touchSteering === 'classic' ? 'classic' : 'point',
+  leftHanded: save.data.settings?.leftHanded === true,
 };
 if (settings.crtFilter) document.body.classList.add('crt-on');
 radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+
+// ---- Original Curbside's touch controls (layout, look, buttons) on the engine's VirtualController
+const pad = mountCurbsidePad({
+  root: document.body,
+  out: controls.touch,
+  tuning: touchTune,
+  haptics,
+  // The demo walker (CharacterActor) walks at 4.2 m/s and sprints at 7.4: the stick walks to 0.6, then ramps to a run.
+  walkSpeed: 4.2,
+  runSpeed: 7.4,
+  leftHanded: settings.leftHanded,
+  steering: settings.touchSteering,
+});
+controls.steering = settings.touchSteering;
+controls.addResetHook(() => pad.reset());
+blockBrowserGestures([pipeline.renderer.domElement, pad.layer]);
+// ❚❚ top centre (Original Curbside hud.ts) and the radio's "now playing" card (ui/radioToast.ts).
+const csHud = document.createElement('div');
+csHud.id = 'cs-hud';
+csHud.innerHTML = `<button class="hud-pause" type="button" aria-label="Pause">${ICONS.pause}</button>`;
+document.body.append(csHud);
+const radioCard = document.createElement('div');
+radioCard.id = 'radio';
+radioCard.hidden = true;
+radioCard.innerHTML = `
+    <div class="radio-eq" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="radio-text"><small></small><b></b><span class="radio-song"></span></div>`;
+document.body.append(radioCard);
+document.body.dataset.scene = 'play';
+document.body.dataset.device = controls.lastDevice;
 
 // ---- 4 City Stunt Ramps placed cleanly on the 64 m avenues!
 interface StuntRamp { x: number; z: number; dirZ: 1 | -1; length: number; width: number; height: number; }
@@ -1700,7 +1751,8 @@ function showDistrictBanner(name: string, accentHex: number): void {
   bannerTimer = window.setTimeout(() => districtBanner.classList.remove('show'), 2200);
 }
 
-let menuOpen = !isCompact;
+// Closed on touch screens: the panel would sit over the move stick's half (Original Curbside has no such panel).
+let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches;
 function setMenuOpen(open: boolean): void {
   menuOpen = open;
   hudEl.classList.toggle('hidden', !open);
@@ -1710,12 +1762,9 @@ function setMenuOpen(open: boolean): void {
 menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
 setMenuOpen(menuOpen);
 
+/** Test / debug hooks (`curbsideDemo.fireOnce`, `jumpOnce`): one queued press each. */
 let fireQueued = false;
-let mouseFireHeld = false;
-let mouseDownX = 0;
-let mouseDownY = 0;
-let mouseDownAt = 0;
-let rmbDownAt = 0;
+let jumpQueued = false;
 
 function cycleWeapon(dir: 1 | -1 = 1): void {
   const w = weapons.cycle(dir, !onFoot);
@@ -1746,6 +1795,13 @@ function honkCarHorn(): void {
   showToast(scared > 0 ? `📯 HORN! (${scared} peds scattered)` : '📯 BEEP BEEP!');
 }
 
+/** G / BOOM / D-pad down (Original Curbside): sets the sticky charges off, nothing else. */
+function detonateCharges(): void {
+  if (!weapons.hasLiveCharges) return;
+  weapons.detonateCharges();
+  syncControlsUi();
+}
+
 function triggerDetonateOrHorn(): void {
   if (weapons.hasLiveCharges) {
     weapons.detonateCharges();
@@ -1759,21 +1815,17 @@ function triggerDetonateOrHorn(): void {
 
 weaponHudEl.addEventListener('click', () => cycleWeapon(1));
 
-const touchPad = new TouchControls([
-  { id: 'fire', label: 'AIM\nFIRE', hold: true, aimStick: true, danger: true, onPress: () => { fireQueued = true; } },
-  { id: 'boost', label: 'NITRO', hold: true, accent: true },
-  { id: 'jump', label: 'DRIFT', hold: true },
-  { id: 'swap', label: 'SWAP', onPress: () => cycleWeapon(1) },
-  { id: 'mode', label: 'EXIT', onPress: () => { lastSnap.interactPressed = true; } },
-  { id: 'ragdoll', label: 'RAG\n(F)', visible: false, onPress: () => { lastSnap.ragdollPressed = true; } },
-  { id: 'boom', label: 'BOOM!', danger: true, visible: false, onPress: () => triggerDetonateOrHorn() },
-]);
+// The demo's 🕹️ Pad button forces the touch controls on a desktop (they show by themselves on touch).
 const syncPadBtn = () => {
-  padBtn.classList.toggle('on', touchPad.visible);
-  padBtn.textContent = touchPad.visible ? '🕹️ Pad On' : '🕹️ Pad';
-  document.body.classList.toggle('pad-open', touchPad.visible);
+  const on = document.body.dataset.pad === 'on';
+  padBtn.classList.toggle('on', on);
+  padBtn.textContent = on ? '🕹️ Pad On' : '🕹️ Pad';
 };
-padBtn.addEventListener('click', () => { touchPad.toggle(); syncPadBtn(); });
+padBtn.addEventListener('click', () => {
+  if (document.body.dataset.pad === 'on') delete document.body.dataset.pad;
+  else document.body.dataset.pad = 'on';
+  syncPadBtn();
+});
 syncPadBtn();
 
 function syncControlsUi(): void {
@@ -1787,23 +1839,77 @@ function syncControlsUi(): void {
   weapC4El.classList.toggle('show', c4Count > 0);
   crosshairEl.classList.toggle('show', (onFoot && !player.ragdoll && shownW.mode !== 'melee') || firstPerson);
 
-  if (onFoot) {
-    touchPad.updateAction('fire', { label: `${shownW.icon}\n${shownW.shortLabel}`, visible: true, danger: true });
-    touchPad.updateAction('boost', { label: 'SPRINT', visible: false });
-    touchPad.updateAction('jump', { label: 'JUMP', visible: true });
-    touchPad.updateAction('swap', { label: 'SWAP', visible: true });
-    touchPad.updateAction('mode', { label: 'CAR /\nSTEAL', visible: true });
-    touchPad.updateAction('ragdoll', { label: 'RAG\n(F)', visible: true });
-    touchPad.updateAction('boom', { label: `BOOM\n(${c4Count})`, visible: c4Count > 0, danger: true });
-  } else {
-    touchPad.updateAction('fire', { label: driveW ? `${driveW.icon}\nFIRE` : 'HORN', visible: true, danger: !!driveW });
-    touchPad.updateAction('boost', { label: 'NITRO', visible: true, accent: true });
-    touchPad.updateAction('jump', { label: 'DRIFT', visible: true });
-    touchPad.updateAction('swap', { label: 'SWAP', visible: true });
-    touchPad.updateAction('mode', { label: 'EXIT', visible: true });
-    touchPad.updateAction('ragdoll', { visible: false });
-    touchPad.updateAction('boom', { label: `BOOM\n(${c4Count})`, visible: c4Count > 0, danger: true });
+}
+
+/** A borrowed service vehicle's tool (Original Curbside systems/serviceTools.ts toolFor). */
+function serviceToolFor(arch: VehicleArchetype): ToolKind | null {
+  return arch === 'firetruck' ? 'hose' : arch === 'ice_cream_van' ? 'chime' : arch === 'tow_truck' ? 'winch' : arch === 'garbage_truck' ? 'tip' : null;
+}
+
+/**
+ * What the door button / E / Y does on foot: 'car' with a car to get into in reach (it pulses), 'talk' with
+ * only a person beside you (TALK), else 'none'. The reach is toggleOnFoot's (traffic and cruisers 5.8 m, your
+ * own car 5.5 m).
+ */
+function doorTarget(): 'car' | 'talk' | 'none' {
+  const px = player.position.x;
+  const pz = player.position.z;
+  if (Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
+  for (const ag of traffic.agents) if (!ag.wrecked && Math.abs(ag.x - px) < 5.8 && Math.abs(ag.z - pz) < 5.8 && Math.hypot(ag.x - px, ag.z - pz) < 5.8) return 'car';
+  for (const pol of policeUnits) if (pol.active && Math.hypot(pol.pos.x - px, pol.pos.z - pz) < 5.8) return 'car';
+  for (const p of crowd.pedestrians) if (p.mode !== 'down' && Math.abs(p.x - px) < 2.2 && Math.abs(p.z - pz) < 2.2 && Math.hypot(p.x - px, p.z - pz) < 2.2) return 'talk';
+  return 'none';
+}
+
+/** Enter / exit (E / F / Enter, Y, the door button); on foot beside only a person, TALK to them. */
+function doorAction(): void {
+  if (onFoot && !player.ragdoll && doorTarget() === 'talk') openNearestCitizenTalk();
+  else toggleOnFoot();
+}
+
+/** Any gun (not fists) with ammo: ⇄ shows. */
+function ownsGun(): boolean {
+  for (const w of WEAPON_SPECS) if (w.id !== 'fists' && weapons.getAmmo(w.id) > 0) return true;
+  return false;
+}
+
+/** Per frame: the touch layer and HUD follow the game (Original Curbside main.ts: touch.setWeapon / setDetonate / setMode, carButtons.update). */
+function syncTouchHud(): void {
+  const body = document.body;
+  const sceneNow = paused || ended || parityModal.isOpen ? 'pause' : 'play';
+  if (body.dataset.scene !== sceneNow) body.dataset.scene = sceneNow;
+  const dev = controls.lastDevice;
+  if (body.dataset.device !== dev) body.dataset.device = dev;
+  const mouseAimNow = onFoot && !autoDemo && controls.mouseAimLive() ? 'mouse' : '';
+  if ((body.dataset.aim ?? '') !== mouseAimNow) body.dataset.aim = mouseAimNow;
+  const cur = weapons.current;
+  const gun = cur.id === 'fists' ? null : (cur.id as IconWeapon);
+  pad.setWeapon(gun, gun !== null || ownsGun(), cur.mode === 'throw');
+  pad.setDetonate(weapons.hasLiveCharges && !autoDemo);
+  const target = onFoot && !player.ragdoll ? doorTarget() : 'none';
+  pad.setMode(onFoot ? 'foot' : 'car', target !== 'none', target === 'talk' ? 'TALK' : undefined);
+  const dbw = onFoot ? null : weapons.getDriveByWeapon();
+  pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, nitro, nitro > 0.04, onFoot ? null : serviceToolFor(currentCarArch));
+}
+
+/** Keyboard / pad navigation of the pause hub (Original Curbside menus: up/down/left/right move, confirm, back). */
+let menuFocus = -1;
+function navigateMenu(cmd: 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back'): void {
+  if (cmd === 'back') {
+    parityModal.close();
+    return;
   }
+  const items = Array.from(document.querySelectorAll<HTMLElement>('#parity-modal button:not([disabled])')).filter((b) => b.offsetParent !== null);
+  if (items.length === 0) return;
+  const cur = items.indexOf(document.activeElement as HTMLElement);
+  if (cmd === 'confirm') {
+    if (cur >= 0) items[cur].click();
+    return;
+  }
+  const step = cmd === 'up' || cmd === 'left' ? -1 : 1;
+  menuFocus = cur < 0 ? (step > 0 ? 0 : items.length - 1) : (cur + step + items.length) % items.length;
+  items[menuFocus].focus();
+  items[menuFocus].scrollIntoView({ block: 'nearest' });
 }
 
 const cityPilot = new AutopilotDriver({ rayRange: 18, cruiseThrottle: 0.90, allowBoost: true });
@@ -1817,7 +1923,7 @@ function setAutoDemo(on: boolean): void {
   if (on) {
     if (onFoot) toggleOnFoot();
     setMenuOpen(false);
-    touchPad.setVisible(false);
+    delete document.body.dataset.pad;
     syncPadBtn();
     showToast('Smart GPS Autopilot active — press WASD or Stop Auto to drive!');
   }
@@ -2125,6 +2231,9 @@ function toggleOnFoot(): void {
     camRig.mode = firstPerson ? 'firstPerson' : 'thirdPerson';
     modeBtn.textContent = '🏃 On Foot (E)';
     modeBtn.classList.add('on');
+    // Original Curbside: the bindings follow foot / car, and held action buttons need a fresh press.
+    controls.setDriving(false);
+    controls.resetActions();
     syncControlsUi();
     return;
   }
@@ -2206,6 +2315,10 @@ function toggleOnFoot(): void {
   modeBtn.textContent = '🚗 Driving (E)';
   modeBtn.classList.remove('on');
   if (stolenLabel) showToast(`🚗 HIJACKED ${stolenLabel}!`);
+  controls.setDriving(true);
+  controls.resetActions();
+  // Getting in: the radio's "now playing" card drops in (Original Curbside ui/radioToast.ts).
+  showRadioCard();
   syncControlsUi();
 }
 
@@ -2253,11 +2366,39 @@ mkBtn('🛒 Shop', () => parityModal.open('shop'));
 mkBtn('🗺 Worlds (4)', () => parityModal.open('maps'));
 
 function cycleRadio(): void {
-  const np = radioAudio.cycleStation();
+  radioAudio.cycleStation();
   radioBtn.textContent = `📻 ${radioAudio.getStationLabel().split(' ')[0]}`;
-  if (np) showToast(`♫ ${np.station} — "${np.title}" · ${np.artist}`);
-  else showToast('📻 RADIO OFF');
+  showRadioCard();
 }
+
+// The radio's "now playing" card (Original Curbside ui/radioToast.ts): drops in under ❚❚ on a station change
+// or getting into a car; tap it (touch) or press R (keyboard) / Select (pad) for the next station.
+let radioHideTimer = 0;
+let radioGoneTimer = 0;
+const radioHint = radioCard.querySelector('small')!;
+const radioName = radioCard.querySelector('b')!;
+const radioSong = radioCard.querySelector<HTMLElement>('.radio-song')!;
+function showRadioCard(): void {
+  const np = radioAudio.getNowPlaying();
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  radioHint.textContent = `NOW PLAYING · ${coarse ? 'TAP TO TUNE' : 'R TO TUNE'}`;
+  radioName.textContent = np ? np.station : 'RADIO OFF';
+  radioSong.textContent = np ? `${np.title} — ${np.artist}` : '';
+  radioSong.hidden = !np;
+  window.clearTimeout(radioHideTimer);
+  window.clearTimeout(radioGoneTimer);
+  radioCard.hidden = false;
+  // Next frame, so the slide-in transition runs from the hidden position.
+  requestAnimationFrame(() => radioCard.classList.add('in'));
+  radioHideTimer = window.setTimeout(() => {
+    radioCard.classList.remove('in');
+    radioGoneTimer = window.setTimeout(() => (radioCard.hidden = true), 400);
+  }, 2600);
+}
+radioCard.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  cycleRadio();
+});
 
 const audioBtn = mkBtn('🔇 Audio', () => {
   const on = audio.toggle();
@@ -2292,7 +2433,11 @@ const parityModal = new ParityModalController({
   getAllFrenzies: () => mapContent.frenzies ?? [],
   getSettings: () => settings,
   getObserveMode: () => observeMode,
-  onPauseChange: (p) => { paused = p; },
+  // Original Curbside: pausing and resuming forget everything held (a thumb still down takes its stick back when it moves).
+  onPauseChange: (p) => {
+    paused = p;
+    controls.resetAll();
+  },
   onStartJob: (job: MapJobDef) => {
     const snap = missionEngine.startJob(job);
     if (snap.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
@@ -2383,6 +2528,8 @@ const parityModal = new ParityModalController({
     save.save({ settings });
     radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
     document.body.classList.toggle('crt-on', settings.crtFilter);
+    pad.setLeftHanded(settings.leftHanded);
+    pad.setSteering(settings.touchSteering);
   },
   onTalkChoice: (cit, idx) => {
     const opt = CURBSIDE_TALK_CHOICES[idx];
@@ -2443,6 +2590,10 @@ function openNearestCitizenTalk(): void {
   parityModal.open('talk', profile);
 }
 document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
+// ❚❚ top centre (Original Curbside hud.ts): pauses on a tap.
+csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
+  if (!ended) parityModal.toggle('modes');
+});
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
@@ -2455,37 +2606,28 @@ const tierBtns = tiers.map((t) =>
 );
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
 
+// The game controls (move, fire, weapon switch, detonate, enter/exit, pause, menus) are `controls`
+// (Original Curbside's bindings); these are the demo's own extra keys, on keys the original leaves free.
 window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-  const k = e.key.toLowerCase();
-  if (k === 'h') setMenuOpen(!menuOpen);
-  if (k === 'p' || k === 'escape') parityModal.toggle('modes');
-  if (k === 't') openNearestCitizenTalk();
-  if (k === 'r') cycleRadio();
-  if (k === 'm') worldMap.toggle();
-  if (k === 'q' || k === 'tab') {
-    e.preventDefault();
-    cycleWeapon(e.shiftKey ? -1 : 1);
-  }
-  if (k === 'g') triggerDetonateOrHorn();
-  if (k === 'enter') lastSnap.interactPressed = true;
-  if (k === 'j' && !e.repeat) fireQueued = true;
+  if (e.repeat || e.metaKey || e.ctrlKey) return;
+  const c = e.code;
+  if (c === 'KeyR') cycleRadio(); // Original Curbside: R tunes the radio directly.
+  if (c === 'KeyH') setMenuOpen(!menuOpen);
+  if (c === 'KeyT') openNearestCitizenTalk();
+  if (c === 'KeyM') worldMap.toggle();
+  // The demo's jump and ragdoll (Space and F in the original belong to fire and enter/exit).
+  if (c === 'KeyC') jumpQueued = true;
+  if (c === 'KeyX') lastSnap.ragdollPressed = true;
   // Direct weapon slot hotkeys: 1-9, 0, -, = (all 12 Curbside weapons!)
-  const slotKeys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
-  const slotIdx = slotKeys.indexOf(k);
-  if (slotIdx >= 0 && slotIdx < WEAPON_SPECS.length) selectWeaponSlot(slotIdx);
+  const slotKeys = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6', 'Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'];
+  const slotIdx = slotKeys.indexOf(c);
+  if (slotIdx >= 0 && slotIdx < WEAPON_SPECS.length && !paused) selectWeaponSlot(slotIdx);
 });
 
 // Mouse ground-plane aim cursor (Top-Down) + click/hold-to-fire + Ground Aim Laser Sight & Target Lock Ring!
 const canvasEl = pipeline.renderer.domElement;
-let mouseNdcX = 0;
-let mouseNdcY = 0;
-let mouseAimValid = false;
-const aimRaycaster = new THREE.Raycaster();
-const aimGroundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.0);
-const aimHitPt = new THREE.Vector3();
-const aimNdcVec = new THREE.Vector2();
 
 const aimLaserGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 0, -10)]);
 const aimLaserMat = new THREE.LineBasicMaterial({ color: 0x38e8ff, transparent: true, opacity: 0.72, depthWrite: false });
@@ -2501,49 +2643,10 @@ const aimLockRing = new THREE.Mesh(aimLockGeo, aimLockMat);
 aimLockRing.visible = false;
 scene.add(aimLockRing);
 
-canvasEl.addEventListener('pointermove', (e) => {
-  if (e.pointerType === 'mouse') {
-    const r = canvasEl.getBoundingClientRect();
-    mouseNdcX = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
-    mouseNdcY = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1;
-    mouseAimValid = true;
-  }
-});
-canvasEl.addEventListener('pointerdown', (e) => {
-  if (e.button === 0) {
-    mouseDownX = e.clientX;
-    mouseDownY = e.clientY;
-    mouseDownAt = performance.now();
-    if (e.pointerType === 'mouse') {
-      const r = canvasEl.getBoundingClientRect();
-      mouseNdcX = ((e.clientX - r.left) / Math.max(1, r.width)) * 2 - 1;
-      mouseNdcY = -((e.clientY - r.top) / Math.max(1, r.height)) * 2 + 1;
-      mouseAimValid = true;
-    }
-    const isTopDownNow = settings.cameraStyle === 'overhead' && !firstPerson;
-    if (isTopDownNow || input.isPointerLocked || input.isDown('q')) {
-      mouseFireHeld = true;
-      fireQueued = true;
-    }
-  } else if (e.button === 2) {
-    rmbDownAt = performance.now();
-  }
-});
-window.addEventListener('pointerup', (e) => {
-  if (e.button === 0) {
-    mouseFireHeld = false;
-    const moved = Math.hypot(e.clientX - mouseDownX, e.clientY - mouseDownY);
-    const dur = performance.now() - mouseDownAt;
-    if (moved < 9 && dur < 280 && e.target === canvasEl) {
-      fireQueued = true;
-    }
-  } else if (e.button === 2) {
-    const dur = performance.now() - rmbDownAt;
-    if (dur < 220 && e.target === canvasEl) {
-      cycleWeapon(1);
-    }
-  }
-});
+/** Where the mouse cursor meets the aim plane this step (Original Curbside ui/mouseAim.ts): the aim, and where a throw lands. */
+const mouseGround = { x: 0, z: 0, valid: false };
+const aimRaycaster = new THREE.Raycaster();
+const mouseAimDir = { x: 0, y: 0 };
 syncControlsUi();
 
 let lastSnap = input.poll();
@@ -2557,6 +2660,7 @@ let hudTimer = 0;
 if (autoDemo) setAutoDemo(true);
 
 let renderedFrames = 0;
+const NO_MOVE = { x: 0, y: 0, sprint: false };
 const NIGHT_EXPOSURE_LIFT = 0.6;
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
@@ -2571,6 +2675,14 @@ const loop = new EngineLoop({
     }
     hitCooldown = Math.max(0, hitCooldown - dt);
 
+    // ---- Original Curbside's controls: presses are drained once per sim step (fire, switch, door, detonate).
+    const ctlPressed = controls.consumePunch() && !autoDemo;
+    const ctlCycle = controls.consumeCycle();
+    const ctlActed = controls.consumeAction() && !autoDemo;
+    // DETONATE (G, D-pad down, BOOM): drained every step, acted on only in play (we are: not paused, not ended).
+    if (controls.consumeDetonate() && !autoDemo && !player.ragdoll) detonateCharges();
+    if (ctlCycle !== 0 && !autoDemo) cycleWeapon(ctlCycle);
+    if (ctlActed) doorAction();
     if (lastSnap.interactPressed) {
       lastSnap.interactPressed = false;
       toggleOnFoot();
@@ -2636,22 +2748,22 @@ const loop = new EngineLoop({
 
     const nitroRecharge = 0.15 * (1 + (save.data.perks?.nitro ?? 0) * 0.25);
     const classicOverhead = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
-    const touchStickMag = Math.hypot(touchPad.state.moveX, touchPad.state.moveY);
-    const keyDrivingHeld =
-      input.isDown('w') || input.isDown('s') || input.isDown('a') || input.isDown('d') ||
-      input.isDown('arrowup') || input.isDown('arrowdown') || input.isDown('arrowleft') || input.isDown('arrowright');
-
-    // Compute authentic Curbside driving input (directional touch stick in Top-Down mode, classic WASD on keyboard!)
+    // Original Curbside driving: keys / pad / pedals merged, the touch stick as point-to-steer (Settings → Touch
+    // Steering). Point-to-steer reads the stick against the screen, so it applies in the overhead view (screen-up
+    // is world −Z); the demo's chase / 1P cameras read the stick classic (left/right).
+    controls.steering = classicOverhead ? settings.touchSteering : 'classic';
     let driveThrottle = lastSnap.moveY;
     let driveSteer = lastSnap.moveX;
-    if (!onFoot && !autoDemo && classicOverhead && touchStickMag > 0.14 && !keyDrivingHeld) {
-      const fwdSpd = playerPhys.vx * Math.sin(playerPhys.heading) + playerPhys.vz * Math.cos(playerPhys.heading);
-      const dCtrl = screenStickToCarControls(playerPhys.heading, touchPad.state.moveX, touchPad.state.moveY, fwdSpd);
-      driveThrottle = dCtrl.throttle;
-      driveSteer = dCtrl.steer;
-    }
+    let driveBoost = lastSnap.boost;
+    if (!onFoot && !autoDemo) {
+      const vc = controls.readVehicle(playerPhys, dt);
+      driveThrottle = vc.throttle;
+      driveSteer = vc.steer;
+      driveBoost = !!vc.boost;
+      lastSnap.handbrake = vc.handbrake;
+    } else if (!autoDemo) lastSnap.handbrake = false;
 
-    const usingNitro = !onFoot && lastSnap.boost && driveThrottle > 0.1 && nitro > 0.04;
+    const usingNitro = !onFoot && driveBoost && driveThrottle > 0.1 && nitro > 0.04;
     nitro = THREE.MathUtils.clamp(nitro + (usingNitro ? -0.32 : nitroRecharge) * dt, 0, 1);
 
     const wasGrounded = car.grounded;
@@ -2746,11 +2858,14 @@ const loop = new EngineLoop({
 
     // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
     const footYawRef = classicOverhead ? 0 : camRig.yaw;
-    const footSprint = lastSnap.boost || (touchStickMag > 0.72);
+    // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
+    const mv = autoDemo ? NO_MOVE : controls.readMove();
+    const jumpNow = jumpQueued;
+    jumpQueued = false;
     player.update(
       dt,
       simTime,
-      onFoot ? { moveX: lastSnap.moveX, moveY: lastSnap.moveY, cameraYaw: footYawRef, sprint: footSprint, jump: lastSnap.jump } : null,
+      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow } : null,
       collision,
     );
 
@@ -2798,10 +2913,6 @@ const loop = new EngineLoop({
     }
 
     // ---- Authentic Curbside Weapons, Twin-Stick / Ground-Cursor Aiming, Smart Auto-Lock & Laser Sight!
-    const isTriggerDown = !autoDemo && (input.isDown('j') || mouseFireHeld || !!touchPad.state.holds.fire);
-    const justPressedFire = !autoDemo && fireQueued;
-    fireQueued = false;
-
     if (onFoot && !player.ragdoll) {
       player.setAimClip(weapons.current.aimClip);
     } else {
@@ -2818,31 +2929,57 @@ const loop = new EngineLoop({
     const baseActorPos = onFoot ? player.position : car.position;
     const baseActorYaw = onFoot ? player.yaw : car.yaw;
 
+    // Aim (Original Curbside): the touch aim stick, the pad's right stick, or the mouse cursor on the ground
+    // (ui/mouseAim.ts: written into the mouse source before readAim, and where a throw lands).
+    mouseGround.valid = false;
+    controls.mouse.aimX = controls.mouse.aimY = 0;
+    if (classicOverhead && !autoDemo && controls.mouseAimLive()) {
+      const r = canvasEl.getBoundingClientRect();
+      const mp = controls.mousePosition;
+      if (groundUnderCursor(camera, mp.x - r.left, mp.y - r.top, r.width, r.height, mouseGround, baseActorPos.y)) {
+        mouseGround.valid = true;
+        aimToward(baseActorPos.x, baseActorPos.z, mouseGround.x, mouseGround.z, mouseAimDir);
+        controls.mouse.aimX = mouseAimDir.x;
+        controls.mouse.aimY = mouseAimDir.y;
+      }
+    }
+    const aim = controls.readAim();
+    const stickAim = aim.active && controls.lastDevice !== 'keyboard';
+    const mouseAim = aim.active && controls.lastDevice === 'keyboard' && mouseGround.valid;
+    // A borrowed service vehicle's tool takes the car's fire slot (HOSE, CHIME, WINCH, TIP).
+    const tool = !onFoot && !autoDemo ? serviceToolFor(currentCarArch) : null;
+    // Punch / fire (Original Curbside): a press fires once, held automatics keep firing; the aim stick fires
+    // twin-stick style past half-way, and a throwable goes when the aim stick is let go (once).
+    const throwingW = onFoot && weapons.current.mode === 'throw';
+    const stickShot = onFoot && (throwingW ? aim.release : aim.fire);
+    const isTriggerDown = !autoDemo && !tool && (controls.fireHeld || (onFoot && !throwingW && aim.fire));
+    const justPressedFire = !autoDemo && !tool && (ctlPressed || fireQueued || stickShot);
+    fireQueued = false;
+    if (tool === 'chime' && ctlPressed) radioAudio.playIceCreamChime();
+    // Throw distance: to the cursor, or by how far the stick is pushed (full push = full range).
+    const throwRange = weapons.current.range;
+    const throwDist = !throwingW
+      ? undefined
+      : mouseAim
+        ? Math.min(throwRange, Math.hypot(mouseGround.x - baseActorPos.x, mouseGround.z - baseActorPos.z))
+        : stickAim
+          ? 4 + (throwRange - 4) * Math.min(1, Math.hypot(aim.x, aim.y))
+          : undefined;
+
     if (firstPerson) {
       camera.getWorldDirection(liveAimDir);
       aimOrigin.copy(camera.position).addScaledVector(liveAimDir, 0.35);
       aimOrigin.y -= 0.1;
-    } else if (touchPad.state.aimActive) {
-      // 1. Mobile 360° Twin-Stick Aim (drag AIM/FIRE button in any direction!)
-      liveAimDir.set(touchPad.state.aimX, 0.01, -touchPad.state.aimY).normalize();
+    } else if (stickAim) {
+      // 1. Twin-stick aim (the touch aim stick, the pad's right stick), screen-relative to the view.
+      const sy = Math.sin(footYawRef);
+      const cy = Math.cos(footYawRef);
+      liveAimDir.set(aim.x * cy - aim.y * sy, 0.01, -aim.x * sy - aim.y * cy).normalize();
       if (onFoot && !player.ragdoll) player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
       aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.28 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
-    } else if (classicOverhead && mouseAimValid && !touchPad.visible) {
-      // 2. Desktop Top-Down Ground-Cursor Raycast Aim (1:1 mouse precision on street level!)
-      aimGroundPlane.constant = -(baseActorPos.y + (onFoot ? 1.25 : 1.1));
-      aimNdcVec.set(mouseNdcX, mouseNdcY);
-      aimRaycaster.setFromCamera(aimNdcVec, camera);
-      if (aimRaycaster.ray.intersectPlane(aimGroundPlane, aimHitPt)) {
-        const dx = aimHitPt.x - baseActorPos.x;
-        const dz = aimHitPt.z - baseActorPos.z;
-        if (dx * dx + dz * dz > 0.25) {
-          liveAimDir.set(dx, 0.01, dz).normalize();
-        } else {
-          liveAimDir.set(Math.sin(baseActorYaw), 0.01, Math.cos(baseActorYaw)).normalize();
-        }
-      } else {
-        liveAimDir.set(Math.sin(baseActorYaw), 0.01, Math.cos(baseActorYaw)).normalize();
-      }
+    } else if (mouseAim) {
+      // 2. Desktop Top-Down mouse aim: toward the ground point under the cursor (a throw lands there).
+      liveAimDir.set(mouseAimDir.x, 0.01, -mouseAimDir.y).normalize();
       if (onFoot && !player.ragdoll && (isTriggerDown || justPressedFire || showRangedAim)) {
         player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
       }
@@ -2906,7 +3043,7 @@ const loop = new EngineLoop({
     }
 
     // Update live Ground Aim Laser Sight & Target Lock Ring!
-    if (showRangedAim && !firstPerson && (onFoot || isTriggerDown || touchPad.state.aimActive)) {
+    if (showRangedAim && !firstPerson && (onFoot || isTriggerDown || aim.active)) {
       const aimLen = !Number.isNaN(lockedTargetX)
         ? Math.hypot(lockedTargetX - aimOrigin.x, lockedTargetZ - aimOrigin.z)
         : Math.min(22, activeWeaponForAim?.range ?? 18);
@@ -2940,6 +3077,7 @@ const loop = new EngineLoop({
           carPos: car.position,
           isTriggerDown,
           justPressed: justPressedFire,
+          throwDist,
         });
         if (res.fired) {
           if (onFoot && res.animClip) player.playActionClip(res.animClip);
@@ -4106,22 +4244,28 @@ const loop = new EngineLoop({
   onRender(dt, alpha, emaMs) {
     car.interpolate(alpha);
     player.interpolate(alpha);
+    // Original Curbside: poll the pad every frame (also while paused, for Start and menu navigation).
+    controls.pollGamepad();
+    // The pad's Select / View tunes the radio anywhere, like R or tapping the radio card.
+    if (controls.consumeStation()) cycleRadio();
+    // P / Esc / Start (and ❚❚): two toggles in one frame cancel out.
+    if (controls.consumePause() % 2 === 1 && !ended) parityModal.toggle('modes');
+    // Menus: arrows / D-pad / left stick move, Enter / A confirm, Backspace / B back (B resumes).
+    for (let nav = controls.consumeNav(); nav; nav = controls.consumeNav()) if (parityModal.isOpen) navigateMenu(nav);
     const polled = input.poll(dt);
-    const userMoved = Math.abs(polled.moveX) > 0.08 || Math.abs(polled.moveY) > 0.08 || Math.abs(touchPad.state.moveX) > 0.08 || Math.abs(touchPad.state.moveY) > 0.08;
+    const mvNow = controls.readMove();
+    const userMoved = Math.abs(mvNow.x) > 0.08 || Math.abs(mvNow.y) > 0.08 || controls.touch.throttle !== 0;
     if (autoDemo && userMoved) setAutoDemo(false);
 
     if (!autoDemo) {
-      lastSnap.moveX = THREE.MathUtils.clamp(polled.moveX + touchPad.state.moveX, -1, 1);
-      lastSnap.moveY = THREE.MathUtils.clamp(polled.moveY + touchPad.state.moveY, -1, 1);
-      lastSnap.jump = polled.jump || !!touchPad.state.holds.jump;
-      lastSnap.boost = polled.boost || !!touchPad.state.holds.boost;
-      lastSnap.handbrake = polled.handbrake || !!touchPad.state.holds.jump;
+      // The observe camera flies on the move vector (keys / stick / touch).
+      lastSnap.moveX = mvNow.x;
+      lastSnap.moveY = mvNow.y;
     }
+    // Mouse-drag / pointer-lock look for the demo's Chase / 1P cameras (the wheel switches weapon, as in the original).
     lastSnap.lookX += polled.lookX;
     lastSnap.lookY += polled.lookY;
-    lastSnap.zoomDelta += polled.zoomDelta;
-    if (polled.interactPressed) lastSnap.interactPressed = true;
-    if (polled.ragdollPressed) lastSnap.ragdollPressed = true;
+    syncTouchHud();
 
     const active = onFoot
       ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
@@ -4540,7 +4684,10 @@ loop.start();
 
 Object.assign(window, {
   curbsideDemo: {
-    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, touchPad, debugDiag,
+    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+    controls,
+    pad,
+    touchTune,
     policeForce,
     policeUnits,
     officerVisuals,
@@ -4603,7 +4750,7 @@ Object.assign(window, {
     triggerDetonateOrHorn,
     honkCarHorn,
     fireOnce: () => { fireQueued = true; },
-    jumpOnce: () => { lastSnap.jump = true; },
+    jumpOnce: () => { jumpQueued = true; },
     triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
     get glbModelsLoaded() { return glbModelsLoaded; },
   },
