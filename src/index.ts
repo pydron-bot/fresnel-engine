@@ -351,6 +351,9 @@ export {
   type CharacterTemplateInput,
 } from './assets/characterBatch';
 
+// Input: the virtual-controller system (floating sticks, point-to-steer, pedal pad, per-device action layer, tuning)
+export * from './input/index';
+
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
 export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
