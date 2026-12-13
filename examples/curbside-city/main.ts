@@ -63,6 +63,7 @@ import {
   F_HOSPITAL,
   F_HURT,
   F_ROBBED,
+  F_TIPPED,
   F_WITNESS,
   GangDirector,
   MEMORY_DELTA,
@@ -103,6 +104,7 @@ import {
   DebugDiagnostics,
   DebrisSystem,
   DecalSystem,
+  DogPackSystem,
   DynamicFlashLights,
   EngineLoop,
   EngineProfiler,
@@ -111,12 +113,14 @@ import {
   InputManager,
   MapCityBuilder,
   MinimapRadar,
+  NorthridgeWildlifeSystem,
   ParticleSystem,
   pickCrowdBody,
   randomCrowdOutfit,
   RenderPipeline,
   resolveCircleVsObb,
   SaveStore,
+  SeagullFlockSystem,
   SkyAtmosphere,
   TouchControls,
   TrafficSystem,
@@ -130,6 +134,7 @@ import {
   type CrowdCombatEvent,
   type CullBounds,
   type CurbsidePed,
+  type DogRunnerView,
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
@@ -245,7 +250,7 @@ const frenzyEngine = new FrenzyEngine(save.data.passedFrenzies ?? []);
 const chaosRun = new ChaosRunEngine();
 const sideJobs = new SideJobsEngine();
 const livingCity = new LivingCityDirector(scene);
-livingCity.setupMapBiome(currentMapMeta);
+livingCity.setupMapBiome(currentMapMeta, curbsideAssetBase);
 const citizenRoster = new CitizenRoster(
   cityData.seed || 1337,
   ((cityData as unknown as { lots?: { x: number; z: number; w?: number; d?: number; h?: number; style?: string; kind?: string }[] }).lots) ?? [],
@@ -472,7 +477,7 @@ const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
-  cacheBust: '4.8.0',
+  cacheBust: '4.9.0',
 });
 let crowdRngState = (cityData.seed || 1337) >>> 0;
 const nextCrowdRand = (): number => {
@@ -519,6 +524,15 @@ const applyGangMemberLook = (p: CurbsidePed, body: BodyKind, shirtHex: number, p
 };
 const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
 crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
+
+// Phase 5 (v4.9.0): Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds!
+const dogPack = new DogPackSystem(scene, crowd.network, isPhoneTier ? 6 : 8, 2);
+dogPack.onDogBark = (d) => {
+  const ref = onFoot ? player.position : car.position;
+  if (Math.hypot(d.x - ref.x, d.z - ref.z) < 28 && settings.sfxVol > 0.05) audio.playChime(2);
+};
+const seagullFlock = new SeagullFlockSystem(scene, isPhoneTier ? 8 : 12, crowdSeedOrigin.x, crowdSeedOrigin.z);
+const wildlife = new NorthridgeWildlifeSystem(scene, graph, currentMapId === 'northridge');
 
 // Visible GPU-skinned riders for AI traffic scooters & ATVs (0 extra draw calls — shares CharacterBatch('ped_slim')!)
 const scooterRiders: CharacterModel[] = Array.from({ length: 6 }, () => {
@@ -1303,6 +1317,7 @@ const curbsideAssetsReady = Promise.all([
   city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=2.2.0`).catch((e) =>
     console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
   ),
+  wildlife.upgradeFromForestGlb(`${curbsideAssetBase}forest.glb?v=4.9.0`),
   weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=3.1.0`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ),
@@ -1561,7 +1576,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.8.0',
+  version: '4.9.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1910,6 +1925,7 @@ function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', 
   heat = wantedDirector.heat;
   if (crime === 'gunfire' || crime === 'shootCop') {
     gunfireBarkTimer = 3.2;
+    dogPack.scareFromGunshot(pos.x, pos.z);
     townNews.note('shooting', pos.x, pos.z);
     for (const p of crowd.pedestrians) {
       if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 24) {
@@ -1920,6 +1936,7 @@ function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', 
     }
   } else if (crime === 'explosion' || crime === 'copCarWrecked') {
     gunfireBarkTimer = 4.0;
+    dogPack.scareFromGunshot(pos.x, pos.z);
     townNews.note('blast', pos.x, pos.z);
   } else if (crime === 'carjack' || crime === 'copCarStolen') {
     townNews.note('carjack', pos.x, pos.z);
@@ -3849,18 +3866,92 @@ const loop = new EngineLoop({
       }
     }
 
-    // 5. Living City Dynamic Incidents, Hydrant Geysers, Island Ocean/Shark & Townsfolk Barks
-    const lcStep = livingCity.step(dt, simTime, pPos.x, pPos.z, sky.sunDir, () => {
-      const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
-      return { x: n.x, z: n.z };
+    // 5. Autonomous Physical NPC "City Life" Street Scenes, Dogs, Seagulls, Shark & Northridge Wildlife!
+    const lcStep = livingCity.stepCityLife({
+      dt,
+      simTime,
+      hour: sky.hour,
+      night: sky.night,
+      playerX: pPos.x,
+      playerZ: pPos.z,
+      playerInCar: !onFoot,
+      playerSpeed: Math.abs(onFoot ? player.speed : car.speed),
+      playerCarArch: currentCarArch,
+      sunDir: sky.sunDir,
+      graph,
+      traffic,
+      crowd,
+      pedModels,
+      particles,
+      flashes,
+      surfaceY: citySurfaceHeight,
+      restorePedLook: refreshPedModelAppearance,
+      onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
+      onSharkBite: (sx, sz) => {
+        townNews.note('shark', sx, sz);
+        particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
+        camRig.addShake(0.6);
+        showToast('🦈 SHARK ATTACK OFFSHORE!');
+        if (!autoDemo) triggerEndRun('WASTED');
+      },
     });
-    if (lcStep.started) {
-      showToast(`⚡ CITY EVENT: ${lcStep.started.title} (+$${lcStep.started.reward})`);
+    if (lcStep.started && (lcStep.started.reward > 0 || Math.hypot(lcStep.started.x - pPos.x, lcStep.started.z - pPos.z) < 52)) {
+      showToast(`⚡ ${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
     } else if (lcStep.resolved) {
       earnCash(lcStep.resolved.reward, lcStep.resolved.title);
-      scoreKeeper.add(lcStep.resolved.title, 600);
+      scoreKeeper.add(lcStep.resolved.title, 500);
       radioAudio.playSting('pass');
+      if (lcStep.resolved.fondnessPedId !== undefined) {
+        const vp = crowd.pedestrians[lcStep.resolved.fondnessPedId];
+        if (vp && vp.citizenId >= 0) {
+          citizenMemory.note(vp.citizenId, 25, F_TIPPED, sky.hour, true);
+          barkSystem.say(vp.id, vp.citizenId, 'fond', sky.hour, nextCrowdRand, true);
+        }
+      }
     }
+    if (lcStep.photographerFlashed) {
+      for (const p of crowd.pedestrians) {
+        if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pPos.x, p.z - pPos.z) < 14) {
+          barkSystem.say(p.id, p.citizenId, 'admire', sky.hour, nextCrowdRand, true);
+          break;
+        }
+      }
+    }
+
+    // Step Stray Dogs & Leashed Dog Walkers, Coastal Seagulls & Northridge 8-Species Wildlife Herds
+    const dogRunners: DogRunnerView[] = [];
+    if (onFoot) {
+      dogRunners.push({
+        x: player.position.x,
+        z: player.position.z,
+        vx: Math.sin(player.yaw) * player.speed,
+        vz: Math.cos(player.yaw) * player.speed,
+      });
+    }
+    for (let pi = 0; pi < crowd.pedestrians.length; pi++) {
+      const cp = crowd.pedestrians[pi];
+      if (cp.speed > 3.2 && Math.abs(cp.x - pPos.x) < 60 && Math.abs(cp.z - pPos.z) < 60) {
+        dogRunners.push({ x: cp.x, z: cp.z, vx: Math.sin(cp.yaw) * cp.speed, vz: Math.cos(cp.yaw) * cp.speed });
+      }
+    }
+    dogPack.update(dt, pPos.x, pPos.z, dogRunners, crowdVehicles, crowd.pedestrians, citySurfaceHeight);
+    seagullFlock.update(simTime, pPos.x, pPos.z);
+    wildlife.update(
+      dt,
+      sky.hour,
+      sky.night,
+      { x: car.position.x, z: car.position.z, yaw: car.yaw, speed: car.speed, inCar: !onFoot },
+      citySurfaceHeight,
+      (animal, impact) => {
+        // Heavy wildlife knockdown (moose mass = 0.45 dents the bonnet; zero police heat!)
+        car.speed *= Math.max(0.35, 1 - animal.mass * 1.1);
+        playerPhys.vx *= Math.max(0.35, 1 - animal.mass * 1.1);
+        playerPhys.vz *= Math.max(0.35, 1 - animal.mass * 1.1);
+        camRig.addShake(0.25 + animal.mass * 0.6);
+        audio.playImpact(0.55);
+        if (impact > 8 && animal.mass >= 0.25) applyDamage(impact * animal.mass * 1.8);
+      },
+    );
     townNews.step(dt);
     barkSystem.step(dt, crowd.pedestrians, pPos.x, pPos.z, 36);
     if (gunfireBarkTimer > 0) gunfireBarkTimer = Math.max(0, gunfireBarkTimer - dt);
@@ -4396,6 +4487,10 @@ Object.assign(window, {
     barkSystem,
     speechOverlay,
     gangDirector,
+    livingCity,
+    dogPack,
+    seagullFlock,
+    wildlife,
     parityModal,
     openNearestCitizenTalk,
     heliGroup,

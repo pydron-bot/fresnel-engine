@@ -1,10 +1,32 @@
 /**
- * Curbside Living City Director, Destructible Props/Hydrants, Townsfolk Roster/Talk-To,
- * Multi-Map Biomes (City, Low Key Island, Northridge Valley, Test Lake) & Custom Map Loader
- * (`examples/curbside-city/livingCity.ts`) — `v4.0.0 / v4.1.0`.
+ * Curbside Autonomous "City Life" NPC Street Scenes, Destructible Hydrant Geysers,
+ * Multi-Map Biomes (City, Low Key Island, Northridge Valley, Test Lake) & Offshore GLB Shark
+ * (`examples/curbside-city/livingCity.ts` — Phase 5 `v4.9.0`).
+ *
+ * Replaces placeholder wireframe incident markers with real physical NPC-acted street scenes
+ * borrowing live `TrafficAgent`s and `CurbsidePed`s (`0` extra character/vehicle batches!):
+ *  - Ambulance Medics rescuing `injured` KO'd pedestrians
+ *  - Fire Engine Crews hosing burning wrecks & Tow Trucks hitching/hauling wrecks
+ *  - City Bus Stops, Ice Cream Van Chime Queues & Bin Day Garbage Loaders
+ *  - NPC-vs-NPC Police Chases (ram suspect for Citizen's Arrest!)
+ *  - Muggings with Red Suspect Ring & Recoverable Amber Bag (Have-a-Go Hero!)
+ *  - Street Buskers with Onlooker Arc & Parabolic Glinting Tossed Gold Coins
+ *  - Fender-Bender Breakdowns, Nightlife Street Races, Joggers, Night Phone Zombies & Supercar Photographers!
  */
 import * as THREE from 'three';
-import { CrestWaveField } from '../../src/index';
+import {
+  CrestWaveField,
+  OffshoreSharkSystem,
+  type CharacterModel,
+  type CharacterOutfit,
+  type CurbsideCrowdSim,
+  type CurbsidePed,
+  type DynamicFlashLights,
+  type ParticleSystem,
+  type RoadGraph,
+  type TrafficAgent,
+  type TrafficSystem,
+} from '../../src/index';
 
 export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake';
 
@@ -76,91 +98,46 @@ export const CURBSIDE_MAPS: Readonly<Record<CurbsideMapId, CurbsideMapMeta>> = {
   },
 };
 
-/** Named Townsfolk Roster & Persistent Relationship Memory! */
 export interface CitizenProfile {
   id: number;
   name: string;
   job: string;
   district: string;
-  attitude: number; // -100 grudge .. +100 fan
-  homeX: number;
-  homeZ: number;
+  attitude: number;
+  temper?: string;
+  colorHex?: number;
+  homeX?: number;
+  homeZ?: number;
 }
-
-const FIRST_NAMES = [
-  'Doreen', 'Lionel', 'Vex', 'Manny', 'Todd', 'Rico', 'Mavis', 'Deacon', 'Tuna', 'Sable',
-  'Mina', 'Gavin', 'Tessa', 'Kieran', 'Nadia', 'Bram', 'Cleo', 'Jules', 'Owen', 'Priya',
-  'Rory', 'Sonia', 'Hector', 'Vera', 'Callum', 'Zara', 'Declan', 'Iris', 'Felix', 'Margo',
-];
-const LAST_NAMES = [
-  'Kerb', 'Vance', 'Holloway', 'Mercer', 'Lull', 'Pike', 'Clamp', 'Baxter', 'Vega', 'Storm',
-  'Okafor', 'Patel', 'Sato', 'Kowalski', 'Morales', 'Byrne', 'Novak', 'Alvarez', 'Quinn', 'Diaz',
-];
-const JOBS = [
-  'Alarm Fitter', 'Cab Driver', 'Ice Cream Vendor', 'Dock Foreman', 'Paramedic',
-  'Firefighter', 'Barista', 'Busker', 'Mechanic', 'Reporter', 'Security Guard', 'Courier',
-];
-
-const BARK_CALM = [
-  'Nice wheels!', 'Keep it loud, friend!', 'Mayor Lull ruined the chimes...',
-  'Careful on the wet tarmac.', 'Docks pay good for clean sports cars.',
-  'Heard Vex is hiring at night.', 'Watch out for the Vipers in Neon Mile.',
-];
-const BARK_PANIC = [
-  'WATCH IT!!', 'CALL THE COPS!', 'MY COFFEE!!', 'LUNATIC ON THE KERB!',
-  'SOMEBODY STOP THEM!', 'GET OUTTA THE WAY!',
-];
-
-export interface TalkOption {
-  id: string;
-  label: string;
-  reply: (c: CitizenProfile) => string;
-  attitudeDelta: number;
-  cashDelta?: number;
-  heatDelta?: number;
-}
-
-export const TALK_OPTIONS: readonly TalkOption[] = [
-  { id: 'greet', label: '1. Say Hi', reply: (c) => `${c.name}: "Alright? Tough shift as a ${c.job}, but we keep rolling."`, attitudeDelta: 12 },
-  { id: 'rumour', label: '2. Ask Street Rumour', reply: (c) => `${c.name}: "Word in ${c.district} is a red sports car gets top dollar at the Docks."`, attitudeDelta: 6 },
-  { id: 'tip', label: '3. Drop $25 Tip', reply: (c) => `${c.name}: "Whoa, cheers! If the cops ask, I saw nobody!"`, attitudeDelta: 28, cashDelta: -25 },
-  { id: 'lift', label: '4. Offer Free Lift', reply: (c) => `${c.name}: "Legend! Hop in a cab anytime for paid fares."`, attitudeDelta: 20 },
-  { id: 'boast', label: '5. Brag About Heat', reply: (c) => `${c.name}: "You're the one from the scanner?! Don't drag them over here!"`, attitudeDelta: -8 },
-  { id: 'heckle', label: '6. Heckle', reply: (c) => `${c.name}: "Keep walking before I call dispatch!"`, attitudeDelta: -25, heatDelta: 0.4 },
-  { id: 'apologise', label: '7. Apologise', reply: (c) => `${c.name}: "Fair enough. Just watch the bumper next time."`, attitudeDelta: 15 },
-];
 
 export class TownsfolkDirector {
   readonly roster: CitizenProfile[] = [];
   activeBark: { speaker: string; text: string; timer: number } | null = null;
-
   constructor(seed = 1337, count = 180) {
+    const first = ['Doreen', 'Lionel', 'Vex', 'Manny', 'Todd', 'Rico', 'Mavis', 'Deacon', 'Tuna', 'Sable'];
+    const last = ['Kerb', 'Vance', 'Holloway', 'Mercer', 'Lull', 'Pike', 'Clamp', 'Baxter', 'Vega', 'Storm'];
+    const jobs = ['Paramedic', 'Firefighter', 'Barista', 'Busker', 'Mechanic', 'Courier'];
     const districts = ['Glass Heights', 'Cobble Row', 'Neon Mile', 'Rustwater Docks', 'Maple Flats'];
     for (let i = 0; i < count; i++) {
       const h = (seed * 31 + i * 97) >>> 0;
       this.roster.push({
         id: i,
-        name: `${FIRST_NAMES[h % FIRST_NAMES.length]} ${LAST_NAMES[(h >> 5) % LAST_NAMES.length]}`,
-        job: JOBS[(h >> 9) % JOBS.length],
+        name: `${first[h % first.length]} ${last[(h >> 5) % last.length]}`,
+        job: jobs[(h >> 9) % jobs.length],
         district: districts[i % districts.length],
         attitude: 0,
-        homeX: ((h % 600) - 300),
-        homeZ: (((h >> 4) % 600) - 300),
+        homeX: (h % 600) - 300,
+        homeZ: ((h >> 4) % 600) - 300,
       });
     }
   }
-
   getCitizen(pedIdx: number): CitizenProfile {
     return this.roster[Math.abs(pedIdx) % this.roster.length];
   }
-
   triggerBark(pedIdx: number, panic: boolean): void {
     const c = this.getCitizen(pedIdx);
-    const pool = panic ? BARK_PANIC : BARK_CALM;
-    const line = pool[(pedIdx + Math.floor(performance.now() * 0.01)) % pool.length];
-    this.activeBark = { speaker: `${c.name} (${c.job})`, text: line, timer: 3.4 };
+    this.activeBark = { speaker: `${c.name} (${c.job})`, text: panic ? 'WATCH IT!!' : 'Keep it loud, friend!', timer: 3.2 };
   }
-
   step(dt: number): void {
     if (this.activeBark) {
       this.activeBark.timer -= dt;
@@ -169,16 +146,32 @@ export class TownsfolkDirector {
   }
 }
 
-/** Living City Dynamic Incident & Destructible Hydrant Geyser Director! */
-export interface DynamicIncident {
+export type CitySceneKind =
+  | 'medics'
+  | 'fire_call'
+  | 'tow'
+  | 'mugging'
+  | 'chase'
+  | 'busker'
+  | 'ice_cream'
+  | 'bus_stop'
+  | 'bin_day'
+  | 'breakdown'
+  | 'street_race';
+
+export interface ActiveCityScene {
   id: string;
-  kind: 'chase' | 'cash_van' | 'street_race' | 'busker' | 'fire_call' | 'accident';
+  kind: CitySceneKind;
   title: string;
   x: number;
   z: number;
   timer: number;
+  phase: 'enroute' | 'onsite' | 'depart';
   reward: number;
-  markerMesh: THREE.Mesh;
+  carIds: number[];
+  pedIds: number[];
+  targetWreckId?: number;
+  targetPatientId?: number;
 }
 
 export interface HydrantGeyser {
@@ -188,10 +181,54 @@ export interface HydrantGeyser {
   mesh: THREE.Mesh;
 }
 
+interface TossedCoin {
+  fromX: number;
+  fromZ: number;
+  toX: number;
+  toZ: number;
+  age: number;
+}
+
+interface DroppedMuggerBag {
+  active: boolean;
+  x: number;
+  z: number;
+  life: number;
+  victimPedId: number;
+}
+
+export interface CityLifeStepDeps {
+  dt: number;
+  simTime: number;
+  hour: number;
+  night: number;
+  playerX: number;
+  playerZ: number;
+  playerInCar: boolean;
+  playerSpeed: number;
+  playerCarArch: string;
+  sunDir: THREE.Vector3;
+  graph: RoadGraph;
+  traffic: TrafficSystem;
+  crowd: CurbsideCrowdSim;
+  pedModels: readonly CharacterModel[];
+  particles: ParticleSystem;
+  flashes: DynamicFlashLights;
+  surfaceY: (x: number, z: number) => number;
+  restorePedLook: (ped: CurbsidePed) => void;
+  onPlayChime?: (note: number) => void;
+  onSharkBite?: (x: number, z: number) => void;
+}
+
 export class LivingCityDirector {
-  activeIncident: DynamicIncident | null = null;
+  activeIncident: ActiveCityScene | null = null;
+  readonly activeScenes: ActiveCityScene[] = [];
   readonly geysers: HydrantGeyser[] = [];
-  private nextIncidentTimer = 18;
+  private nextAmbientTimer = 9;
+  private medicScanTimer = 1.5;
+  private photoCooldown = 6;
+  private rng = 0xc1711fe5;
+
   private readonly geyserGeo = new THREE.CylinderGeometry(0.18, 0.55, 4.8, 10, 1, true);
   private readonly geyserMat = new THREE.MeshBasicMaterial({
     color: 0xbae6fd,
@@ -200,16 +237,66 @@ export class LivingCityDirector {
     side: THREE.DoubleSide,
   });
 
-  // Optional island water, circling shark & ambient boats for Low Key / Northridge / Test Lake
+  // Physical scene props (pulsing red mugger suspect ring, recoverable amber bag, glinting tossed busker coins, night phone-zombie screens!)
+  private readonly suspectRing: THREE.Mesh;
+  private readonly droppedBagMesh: THREE.Mesh;
+  private readonly droppedBag: DroppedMuggerBag = { active: false, x: 0, z: 0, life: 0, victimPedId: -1 };
+  private readonly coinMesh: THREE.InstancedMesh;
+  private readonly coins: TossedCoin[] = Array.from({ length: 6 }, () => ({ fromX: 0, fromZ: 0, toX: 0, toZ: 0, age: 1 }));
+  private readonly phoneZombieMesh: THREE.InstancedMesh;
+  private readonly dummy = new THREE.Object3D();
+
+  // Coastal Crest ocean, ambient boats & `island.glb` Offshore Shark
   private waveField: CrestWaveField | null = null;
   private waterUniforms: Record<string, THREE.IUniform> | null = null;
-  private sharkMesh: THREE.Group | null = null;
-  private boatMeshes: { mesh: THREE.Mesh; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
+  sharkSystem: OffshoreSharkSystem | null = null;
+  private waterLevel = -2.2;
+  private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene: THREE.Scene) {
+    this.suspectRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.78, 24).rotateX(-Math.PI * 0.5),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.88, side: THREE.DoubleSide, depthWrite: false }),
+    );
+    this.suspectRing.visible = false;
+    scene.add(this.suspectRing);
 
-  /** Spawn coastal Crest ocean, piers, ambient boats & circling shark on water maps! */
-  setupMapBiome(meta: CurbsideMapMeta): void {
+    this.droppedBagMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.38, 0.28, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 2.2, roughness: 0.4 }),
+    );
+    this.droppedBagMesh.visible = false;
+    scene.add(this.droppedBagMesh);
+
+    this.coinMesh = new THREE.InstancedMesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 0.02, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15 }),
+      6,
+    );
+    this.coinMesh.frustumCulled = false;
+    this.coinMesh.visible = false;
+    this.coinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(this.coinMesh);
+
+    this.phoneZombieMesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(0.12, 0.19),
+      new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide, fog: false }),
+      14,
+    );
+    this.phoneZombieMesh.frustumCulled = false;
+    this.phoneZombieMesh.visible = false;
+    this.phoneZombieMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(this.phoneZombieMesh);
+  }
+
+  private rand(): number {
+    this.rng = (Math.imul(this.rng, 1664525) + 1013904223) >>> 0;
+    return this.rng / 4294967296;
+  }
+
+  /** Spawn coastal Crest ocean, ambient boats & `OffshoreSharkSystem` on water maps! */
+  setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
+    this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
     this.waveField = new CrestWaveField({ waterLevel: meta.waterLevel, chopScale: meta.id === 'lowkey' ? 0.95 : 0.45 });
     const { mesh, uniforms } = this.waveField.createMesh({
@@ -222,7 +309,6 @@ export class LivingCityDirector {
     this.waterUniforms = uniforms;
     this.scene.add(mesh);
 
-    // Ambient cruising coastal boats
     const boatGeo = new THREE.BoxGeometry(2.4, 0.9, 6.2);
     const boatMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
     for (let i = 0; i < 6; i++) {
@@ -238,28 +324,14 @@ export class LivingCityDirector {
       });
     }
 
-    // Iconic Low Key circling offshore shark fin!
     if (meta.hasShark) {
-      const g = new THREE.Group();
-      const fin = new THREE.Mesh(
-        new THREE.ConeGeometry(0.42, 1.1, 4),
-        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 }),
-      );
-      fin.position.y = 0.35;
-      fin.rotation.x = -0.3;
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.45, 2.2, 6, 10),
-        new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.45 }),
-      );
-      body.rotation.x = Math.PI * 0.5;
-      body.position.y = -0.35;
-      g.add(fin, body);
-      this.scene.add(g);
-      this.sharkMesh = g;
+      this.sharkSystem = new OffshoreSharkSystem(this.scene, meta.waterLevel, true);
+      if (assetBaseUrl) {
+        void this.sharkSystem.upgradeFromIslandGlb(`${assetBaseUrl}island.glb?v=4.9.0`);
+      }
     }
   }
 
-  /** Spawn a dramatic burst fire-hydrant water geyser when a car smashes a hydrant! */
   spawnHydrantGeyser(x: number, z: number): void {
     if (this.geysers.length >= 6) {
       const old = this.geysers.shift()!;
@@ -271,37 +343,111 @@ export class LivingCityDirector {
     this.geysers.push({ x, z, timer: 18, mesh: m });
   }
 
-  /** Step living-city incidents, geysers, island waves, boats & shark! */
-  step(
-    dt: number,
-    simTime: number,
-    playerX: number,
-    playerZ: number,
-    sunDir: THREE.Vector3,
-    pickNodePos: () => { x: number; z: number },
-  ): { started?: DynamicIncident; resolved?: { title: string; reward: number } } {
+  private borrowFarCar(
+    traffic: TrafficSystem,
+    px: number,
+    pz: number,
+    wantArch: TrafficAgent['archetype'],
+    paintHex?: number,
+  ): TrafficAgent | null {
+    // Prefer an existing off-screen car of matching archetype, else repurpose any non-locked moving slot
+    let best: TrafficAgent | null = null;
+    let bestScore = -1;
+    for (const a of traffic.agents) {
+      if (a.sceneLocked || a.parked || a.wrecked) continue;
+      const d = Math.hypot(a.x - px, a.z - pz);
+      if (d < 34) continue;
+      const bonus = a.archetype === wantArch ? 500 : 0;
+      if (d + bonus > bestScore) {
+        bestScore = d + bonus;
+        best = a;
+      }
+    }
+    if (!best) return null;
+    best.sceneLocked = true;
+    best.occupied = true;
+    best.parked = false;
+    best.wrecked = false;
+    best.hp = 100;
+    best.rageTimer = 0;
+    best.panicTimer = 0;
+    if (paintHex !== undefined) traffic.updateAgentPaint(best, paintHex);
+    return best;
+  }
+
+  private borrowFarPed(crowd: CurbsideCrowdSim, px: number, pz: number): CurbsidePed | null {
+    let best: CurbsidePed | null = null;
+    let bestD2 = -1;
+    for (const p of crowd.pedestrians) {
+      if (p.sceneLocked || p.gangId !== null || p.mode === 'down') continue;
+      const d2 = (p.x - px) ** 2 + (p.z - pz) ** 2;
+      if (d2 < 32 * 32) continue;
+      if (d2 > bestD2) {
+        bestD2 = d2;
+        best = p;
+      }
+    }
+    if (!best) return null;
+    best.sceneLocked = true;
+    best.hp = 100;
+    best.injured = false;
+    best.burning = 0;
+    best.cower = 0;
+    best.suspect = false;
+    best.mode = 'walk';
+    return best;
+  }
+
+  private releaseScene(sc: ActiveCityScene, traffic: TrafficSystem, crowd: CurbsideCrowdSim, restorePedLook: (p: CurbsidePed) => void): void {
+    for (const cid of sc.carIds) {
+      const a = traffic.agents[cid];
+      if (!a) continue;
+      a.sceneLocked = false;
+      a.hazards = false;
+      a.emergency = false;
+      a.braking = false;
+    }
+    for (const pid of sc.pedIds) {
+      const p = crowd.pedestrians[pid];
+      if (!p) continue;
+      p.sceneLocked = false;
+      p.suspect = false;
+      restorePedLook(p);
+    }
+  }
+
+  /** Step all autonomous physical NPC City Life street scenes, ocean/shark, geysers, coins & phone zombies! */
+  stepCityLife(deps: CityLifeStepDeps): {
+    started?: ActiveCityScene;
+    resolved?: { title: string; reward: number; fondnessPedId?: number };
+    photographerFlashed?: boolean;
+  } {
+    const { dt, simTime, hour, night, playerX, playerZ, traffic, crowd, pedModels, particles, flashes, surfaceY, restorePedLook } = deps;
+
     if (this.waterUniforms) {
       this.waterUniforms.uTime.value = simTime;
-      this.waterUniforms.uSunDir.value.copy(sunDir);
+      this.waterUniforms.uSunDir.value.copy(deps.sunDir);
     }
     for (const b of this.boatMeshes) {
       const a = simTime * b.speed + b.phase;
       const bx = b.cx + Math.cos(a) * b.r;
       const bz = b.cz + Math.sin(a) * b.r;
-      const wy = this.waveField ? this.waveField.sample(bx, bz, simTime).height : 0;
+      const wy = this.waveField ? this.waveField.sample(bx, bz, simTime).height : this.waterLevel;
       b.mesh.position.set(bx, wy + 0.25, bz);
       b.mesh.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
     }
-    if (this.sharkMesh) {
-      const sa = simTime * 0.34;
-      const sx = Math.cos(sa) * 185;
-      const sz = Math.sin(sa) * 185;
-      const sy = this.waveField ? this.waveField.sample(sx, sz, simTime).height : -0.35;
-      this.sharkMesh.position.set(sx, sy, sz);
-      this.sharkMesh.rotation.y = -sa;
+    if (this.sharkSystem) {
+      const offshore = !deps.playerInCar ? Math.max(0, Math.hypot(playerX, playerZ) - 185) : 0;
+      this.sharkSystem.update(
+        dt,
+        simTime,
+        !deps.playerInCar && offshore > 0 ? { x: playerX, z: playerZ } : null,
+        offshore,
+        deps.onSharkBite,
+      );
     }
 
-    // Animate hydrant geysers
+    // Hydrant geysers
     for (let i = this.geysers.length - 1; i >= 0; i--) {
       const g = this.geysers[i];
       g.timer -= dt;
@@ -313,55 +459,687 @@ export class LivingCityDirector {
       }
     }
 
-    // Dynamic Living City Incidents (Cash Van, Busker, Fire Call, Street Race, Police Chase)
-    if (this.activeIncident) {
-      this.activeIncident.timer -= dt;
-      this.activeIncident.markerMesh.rotation.y = simTime * 2.4;
-      const d = Math.hypot(playerX - this.activeIncident.x, playerZ - this.activeIncident.z);
-      if (d < 11) {
-        const res = { title: this.activeIncident.title, reward: this.activeIncident.reward };
-        this.activeIncident.markerMesh.removeFromParent();
-        this.activeIncident = null;
-        this.nextIncidentTimer = 26;
-        return { resolved: res };
+    let started: ActiveCityScene | undefined;
+    let resolved: { title: string; reward: number; fondnessPedId?: number } | undefined;
+    let photographerFlashed = false;
+
+    // 1. Reactive Emergency Scenes: Ambulance Medics for `injured` KO'd peds & Fire Engine / Tow Truck for `wrecked` cars!
+    this.medicScanTimer -= dt;
+    if (this.medicScanTimer <= 0 && this.activeScenes.length < 3) {
+      this.medicScanTimer = 1.6;
+      const hasMedic = this.activeScenes.some((s) => s.kind === 'medics');
+      if (!hasMedic) {
+        const patient = crowd.pedestrians.find(
+          (p) => p.mode === 'down' && p.injured && !p.sceneLocked && !p.gangId && Math.hypot(p.x - playerX, p.z - playerZ) < 95,
+        );
+        if (patient) {
+          const amb = this.borrowFarCar(traffic, playerX, playerZ, 'ambulance', 0xf4f4f0);
+          const medic = this.borrowFarPed(crowd, playerX, playerZ);
+          if (amb && medic) {
+            amb.emergency = true;
+            const ang = this.rand() * Math.PI * 2;
+            amb.x = patient.x + Math.cos(ang) * 28;
+            amb.z = patient.z + Math.sin(ang) * 28;
+            amb.yaw = Math.atan2(patient.x - amb.x, patient.z - amb.z);
+            medic.x = amb.x;
+            medic.z = amb.z;
+            const pm = pedModels[medic.id];
+            if (pm) {
+              const cur: CharacterOutfit = { shirt: 0xeef2f4, pants: 0x1f3a6b, shoes: 0x111827, hair: 0x261c15, skin: 0xe0ac84, accent: 0xef4444, hat: 0, back: 1 };
+              pm.setOutfit(cur);
+            }
+            const sc: ActiveCityScene = {
+              id: `medic-${Math.floor(simTime * 10)}`,
+              kind: 'medics',
+              title: 'AMBULANCE MEDIC CALLOUT',
+              x: patient.x,
+              z: patient.z,
+              timer: 26,
+              phase: 'enroute',
+              reward: 0,
+              carIds: [amb.id],
+              pedIds: [medic.id],
+              targetPatientId: patient.id,
+            };
+            this.activeScenes.push(sc);
+          } else {
+            if (amb) amb.sceneLocked = false;
+            if (medic) medic.sceneLocked = false;
+          }
+        }
       }
-      if (this.activeIncident.timer <= 0) {
-        this.activeIncident.markerMesh.removeFromParent();
-        this.activeIncident = null;
-        this.nextIncidentTimer = 22;
+
+      const hasFire = this.activeScenes.some((s) => s.kind === 'fire_call' || s.kind === 'tow');
+      if (!hasFire) {
+        const wreck = traffic.agents.find(
+          (a) => a.wrecked && !a.sceneLocked && Math.hypot(a.x - playerX, a.z - playerZ) < 95,
+        );
+        if (wreck) {
+          const useFire = this.rand() < 0.65;
+          const srv = this.borrowFarCar(traffic, playerX, playerZ, useFire ? 'firetruck' : 'tow_truck', useFire ? 0xc3191c : 0xe8b923);
+          if (srv) {
+            srv.emergency = useFire;
+            srv.hazards = !useFire;
+            const ang = this.rand() * Math.PI * 2;
+            srv.x = wreck.x + Math.cos(ang) * 26;
+            srv.z = wreck.z + Math.sin(ang) * 26;
+            srv.yaw = Math.atan2(wreck.x - srv.x, wreck.z - srv.z);
+            this.activeScenes.push({
+              id: `${useFire ? 'fire' : 'tow'}-${Math.floor(simTime * 10)}`,
+              kind: useFire ? 'fire_call' : 'tow',
+              title: useFire ? 'FIRE CREW EXTINGUISHING WRECK' : 'TOW TRUCK RECOVERY',
+              x: wreck.x,
+              z: wreck.z,
+              timer: 22,
+              phase: 'enroute',
+              reward: 0,
+              carIds: [srv.id],
+              pedIds: [],
+              targetWreckId: wreck.id,
+            });
+          }
+        }
       }
-      return {};
     }
 
-    this.nextIncidentTimer -= dt;
-    if (this.nextIncidentTimer <= 0) {
-      const pt = pickNodePos();
-      const kinds: { kind: DynamicIncident['kind']; title: string; reward: number; color: number }[] = [
-        { kind: 'cash_van', title: 'CASH-IN-TRANSIT VAN', reward: 900, color: 0x22c55e },
-        { kind: 'fire_call', title: 'VEHICLE BLAZE CALLOUT', reward: 450, color: 0xf97316 },
-        { kind: 'street_race', title: 'AMBIENT STREET RACE', reward: 650, color: 0xe879f9 },
-        { kind: 'busker', title: 'STREET BUSKER JAM', reward: 250, color: 0x38bdf8 },
-        { kind: 'chase', title: "CITIZEN'S ARREST CHASE", reward: 550, color: 0xef4444 },
-      ];
-      const pick = kinds[Math.floor(simTime * 7) % kinds.length];
-      const markerMesh = new THREE.Mesh(
-        new THREE.OctahedronGeometry(1.1, 0),
-        new THREE.MeshBasicMaterial({ color: pick.color, wireframe: true }),
-      );
-      markerMesh.position.set(pt.x, 3.2, pt.z);
-      this.scene.add(markerMesh);
-      this.activeIncident = {
-        id: `inc-${Math.floor(simTime)}`,
-        kind: pick.kind,
-        title: pick.title,
-        x: pt.x,
-        z: pt.z,
-        timer: 55,
-        reward: pick.reward,
-        markerMesh,
-      };
-      return { started: this.activeIncident };
+    // 2. Scheduled Ambient Street Life Scenes (Muggings, NPC Police Chases, Buskers, Ice Cream Vans, Bus Stops, Breakdowns, Street Races!)
+    this.nextAmbientTimer -= dt;
+    if (this.nextAmbientTimer <= 0 && this.activeScenes.length < 2 && deps.graph.edges.length > 0) {
+      this.nextAmbientTimer = 18 + this.rand() * 12;
+      const roll = this.rand();
+      if (roll < 0.24) {
+        started = this.startMuggingScene(deps) ?? undefined;
+      } else if (roll < 0.46) {
+        started = this.startNpcPoliceChaseScene(deps) ?? undefined;
+      } else if (roll < 0.66) {
+        started = this.startBuskerScene(deps) ?? undefined;
+      } else if (roll < 0.84) {
+        const kind: CitySceneKind = hour < 21.5 && this.rand() < 0.45 ? 'ice_cream' : this.rand() < 0.5 ? 'bus_stop' : 'bin_day';
+        started = this.startKerbStopScene(deps, kind) ?? undefined;
+      } else {
+        const isNight = hour >= 20 || hour < 5;
+        started = (isNight ? this.startStreetRaceScene(deps) : this.startBreakdownScene(deps)) ?? undefined;
+      }
     }
-    return {};
+
+    // 3. Step all active physical NPC street scenes!
+    this.suspectRing.visible = false;
+    for (let i = this.activeScenes.length - 1; i >= 0; i--) {
+      const sc = this.activeScenes[i];
+      sc.timer -= dt;
+      const distPlayer = Math.hypot(sc.x - playerX, sc.z - playerZ);
+      if (sc.timer <= 0 || distPlayer > 175) {
+        this.releaseScene(sc, traffic, crowd, restorePedLook);
+        this.activeScenes.splice(i, 1);
+        continue;
+      }
+
+      if (sc.kind === 'medics') {
+        const amb = traffic.agents[sc.carIds[0]];
+        const medic = crowd.pedestrians[sc.pedIds[0]];
+        const patient = sc.targetPatientId !== undefined ? crowd.pedestrians[sc.targetPatientId] : undefined;
+        if (!amb || !medic || !patient) { sc.timer = 0; continue; }
+        patient.timer = Math.max(patient.timer, 3.0); // Hold patient until medic reaches them!
+        if (sc.phase === 'enroute') {
+          const dx = patient.x - amb.x, dz = patient.z - amb.z;
+          const d = Math.hypot(dx, dz);
+          amb.yaw = Math.atan2(dx, dz);
+          if (d > 6.5) {
+            amb.speed = 13.5;
+            amb.x += (dx / d) * amb.speed * dt;
+            amb.z += (dz / d) * amb.speed * dt;
+            medic.x = amb.x;
+            medic.z = amb.z;
+          } else {
+            amb.speed = 0;
+            amb.braking = true;
+            medic.x = amb.x - Math.cos(amb.yaw) * 1.8;
+            medic.z = amb.z + Math.sin(amb.yaw) * 1.8;
+            sc.phase = 'onsite';
+            sc.timer = 9.0;
+          }
+        } else if (sc.phase === 'onsite') {
+          const dx = patient.x - medic.x, dz = patient.z - medic.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 1.1) {
+            medic.speed = 2.6;
+            medic.yaw = Math.atan2(dx, dz);
+            medic.x += (dx / d) * medic.speed * dt;
+            medic.z += (dz / d) * medic.speed * dt;
+          } else {
+            medic.speed = 0;
+            medic.cower = 0.6; // Kneel beside patient to treat!
+            if (sc.timer < 5.2) {
+              // Revive & load patient into ambulance!
+              patient.injured = false;
+              patient.hp = 100;
+              patient.mode = 'walk';
+              patient.timer = 0.2;
+              crowd.recycleFarFrom(patient, playerX + 95, playerZ + 95, restorePedLook);
+              sc.phase = 'depart';
+              sc.timer = 5.0;
+            }
+          }
+        } else {
+          medic.cower = 0;
+          medic.x = amb.x;
+          medic.z = amb.z;
+          amb.speed = 13.0;
+          amb.x += Math.sin(amb.yaw) * amb.speed * dt;
+          amb.z += Math.cos(amb.yaw) * amb.speed * dt;
+        }
+      } else if (sc.kind === 'fire_call' || sc.kind === 'tow') {
+        const srv = traffic.agents[sc.carIds[0]];
+        const wreck = sc.targetWreckId !== undefined ? traffic.agents[sc.targetWreckId] : undefined;
+        if (!srv || !wreck) { sc.timer = 0; continue; }
+        if (sc.phase === 'enroute') {
+          const dx = wreck.x - srv.x, dz = wreck.z - srv.z;
+          const d = Math.hypot(dx, dz);
+          srv.yaw = Math.atan2(dx, dz);
+          if (d > 7.2) {
+            srv.speed = 13.0;
+            srv.x += (dx / d) * srv.speed * dt;
+            srv.z += (dz / d) * srv.speed * dt;
+          } else {
+            srv.speed = 0;
+            srv.braking = true;
+            sc.phase = 'onsite';
+            sc.timer = 7.5;
+          }
+        } else if (sc.phase === 'onsite') {
+          if (sc.kind === 'fire_call') {
+            // Pressurized fire-hose water stream particles onto the burning wreck!
+            const hx = wreck.x - srv.x, hz = wreck.z - srv.z;
+            const hd = Math.max(0.1, Math.hypot(hx, hz));
+            for (let k = 0; k < 2; k++) {
+              particles.emit({
+                x: srv.x + (hx / hd) * 2.2,
+                y: surfaceY(srv.x, srv.z) + 1.45,
+                z: srv.z + (hz / hd) * 2.2,
+                vx: (hx / hd) * 11 + (this.rand() - 0.5) * 1.2,
+                vy: 1.6 + (this.rand() - 0.5) * 0.6,
+                vz: (hz / hd) * 11 + (this.rand() - 0.5) * 1.2,
+                sizeStart: 0.25,
+                sizeEnd: 0.85,
+                life: 0.55,
+                colorStart: 0xe0f2fe,
+                colorEnd: 0x38bdf8,
+                additive: true,
+              });
+            }
+            if (sc.timer < 2.5) {
+              wreck.wrecked = false;
+              wreck.hp = 60;
+              traffic.recycleAgentNear(wreck, playerX, playerZ, 78, 136);
+              sc.phase = 'depart';
+            }
+          } else {
+            // Tow truck hitches and hauls the wreck behind it!
+            sc.phase = 'depart';
+            sc.timer = 6.5;
+          }
+        } else {
+          srv.speed = 10.5;
+          srv.x += Math.sin(srv.yaw) * srv.speed * dt;
+          srv.z += Math.cos(srv.yaw) * srv.speed * dt;
+          if (sc.kind === 'tow' && wreck) {
+            wreck.x = srv.x - Math.sin(srv.yaw) * 5.4;
+            wreck.z = srv.z - Math.cos(srv.yaw) * 5.4;
+            wreck.yaw = srv.yaw;
+          }
+        }
+      } else if (sc.kind === 'mugging') {
+        const mugger = crowd.pedestrians[sc.pedIds[0]];
+        const victim = crowd.pedestrians[sc.pedIds[1]];
+        if (!mugger || !victim) { sc.timer = 0; continue; }
+        victim.speed = 0;
+        victim.yaw = Math.atan2(mugger.x - victim.x, mugger.z - victim.z);
+        if (Math.sin(simTime * 5) > 0.6) pedModels[victim.id]?.wave();
+
+        if (mugger.mode === 'down' || !mugger.suspect) {
+          // Player stopped the mugger! Drop the recoverable amber bag!
+          this.droppedBag.active = true;
+          this.droppedBag.x = mugger.x;
+          this.droppedBag.z = mugger.z;
+          this.droppedBag.life = 35;
+          this.droppedBag.victimPedId = victim.id;
+          mugger.suspect = false;
+          sc.timer = 0;
+          continue;
+        }
+        mugger.speed = 4.6;
+        mugger.x += Math.sin(mugger.yaw) * mugger.speed * dt;
+        mugger.z += Math.cos(mugger.yaw) * mugger.speed * dt;
+        sc.x = mugger.x;
+        sc.z = mugger.z;
+        this.suspectRing.visible = true;
+        this.suspectRing.position.set(mugger.x, surfaceY(mugger.x, mugger.z) + 0.08, mugger.z);
+        this.suspectRing.scale.setScalar(0.95 + Math.sin(simTime * 12) * 0.14);
+      } else if (sc.kind === 'chase') {
+        const suspect = traffic.agents[sc.carIds[0]];
+        const cop = traffic.agents[sc.carIds[1]];
+        if (!suspect || !cop) { sc.timer = 0; continue; }
+        sc.x = suspect.x;
+        sc.z = suspect.z;
+        // If player rammed/damaged or boxed in the fleeing suspect -> CITIZEN'S ARREST!
+        if (suspect.wrecked || suspect.hp < 82 || (deps.playerInCar && Math.hypot(suspect.x - playerX, suspect.z - playerZ) < 5.5 && suspect.speed < 3.5)) {
+          resolved = { title: "CITIZEN'S ARREST — SUSPECT STOPPED!", reward: 250 };
+          sc.timer = 0;
+          continue;
+        }
+        // Keep cop chasing behind suspect with sirens flashing!
+        cop.emergency = true;
+        const dx = suspect.x - cop.x, dz = suspect.z - cop.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 7.5) {
+          cop.yaw = Math.atan2(dx, dz);
+          cop.speed = Math.min(18.5, suspect.speed + 2.2);
+          cop.x += (dx / d) * cop.speed * dt;
+          cop.z += (dz / d) * cop.speed * dt;
+        }
+      } else if (sc.kind === 'busker') {
+        const busker = crowd.pedestrians[sc.pedIds[0]];
+        if (!busker) { sc.timer = 0; continue; }
+        busker.speed = 0;
+        busker.yaw += Math.sin(simTime * 3) * dt * 1.4;
+        if (Math.floor((simTime + dt) * 0.9) !== Math.floor(simTime * 0.9)) {
+          pedModels[busker.id]?.wave();
+        }
+        for (let w = 1; w < sc.pedIds.length; w++) {
+          const watcher = crowd.pedestrians[sc.pedIds[w]];
+          if (!watcher) continue;
+          watcher.speed = 0;
+          watcher.yaw = Math.atan2(busker.x - watcher.x, busker.z - watcher.z);
+          if (this.rand() < dt * 0.45) {
+            const freeCoin = this.coins.find((c) => c.age >= 0.65);
+            if (freeCoin) {
+              freeCoin.fromX = watcher.x;
+              freeCoin.fromZ = watcher.z;
+              freeCoin.toX = busker.x + Math.sin(busker.yaw) * 0.65;
+              freeCoin.toZ = busker.z + Math.cos(busker.yaw) * 0.65;
+              freeCoin.age = 0;
+            }
+          }
+        }
+      } else if (sc.kind === 'ice_cream' || sc.kind === 'bus_stop' || sc.kind === 'bin_day') {
+        const veh = traffic.agents[sc.carIds[0]];
+        if (!veh) { sc.timer = 0; continue; }
+        veh.speed = 0;
+        veh.hazards = true;
+        if (sc.kind === 'ice_cream' && hour < 22 && Math.floor((simTime + dt) * 0.7) !== Math.floor(simTime * 0.7)) {
+          if (Math.hypot(veh.x - playerX, veh.z - playerZ) < 36) deps.onPlayChime?.(4);
+        }
+        for (let q = 0; q < sc.pedIds.length; q++) {
+          const qp = crowd.pedestrians[sc.pedIds[q]];
+          if (!qp) continue;
+          const sideX = veh.x + Math.cos(veh.yaw) * (2.2 + q * 1.15);
+          const sideZ = veh.z - Math.sin(veh.yaw) * (2.2 + q * 1.15);
+          const dx = sideX - qp.x, dz = sideZ - qp.z;
+          const d = Math.hypot(dx, dz);
+          if (d > 0.35) {
+            qp.speed = 1.35;
+            qp.yaw = Math.atan2(dx, dz);
+            qp.x += (dx / d) * qp.speed * dt;
+            qp.z += (dz / d) * qp.speed * dt;
+          } else {
+            qp.speed = 0;
+            qp.yaw = Math.atan2(veh.x - qp.x, veh.z - qp.z);
+          }
+        }
+      } else if (sc.kind === 'breakdown') {
+        const carA = traffic.agents[sc.carIds[0]];
+        const carB = traffic.agents[sc.carIds[1]];
+        if (carA) {
+          carA.speed = 0;
+          carA.hazards = true;
+          if (this.rand() < 0.35) {
+            particles.emit({
+              x: carA.x + Math.sin(carA.yaw) * 1.6,
+              y: surfaceY(carA.x, carA.z) + 0.95,
+              z: carA.z + Math.cos(carA.yaw) * 1.6,
+              vx: (this.rand() - 0.5) * 0.3,
+              vy: 1.0 + this.rand() * 0.7,
+              vz: (this.rand() - 0.5) * 0.3,
+              sizeStart: 0.35,
+              sizeEnd: 1.2,
+              life: 0.9,
+              colorStart: 0xe2e8f0,
+              colorEnd: 0x94a3b8,
+              additive: false,
+            });
+          }
+        }
+        if (carB) { carB.speed = 0; carB.hazards = true; }
+        const d0 = crowd.pedestrians[sc.pedIds[0]];
+        const d1 = crowd.pedestrians[sc.pedIds[1]];
+        if (d0 && d1) {
+          d0.speed = 0; d1.speed = 0;
+          d0.yaw = Math.atan2(d1.x - d0.x, d1.z - d0.z);
+          d1.yaw = Math.atan2(d0.x - d1.x, d0.z - d1.z);
+          if (Math.floor((simTime + dt) * 1.1) !== Math.floor(simTime * 1.1)) pedModels[d0.id]?.wave();
+        }
+      }
+    }
+
+    this.activeIncident = this.activeScenes.find((s) => s.kind === 'chase' || s.kind === 'mugging' || s.kind === 'street_race') ?? this.activeScenes[0] ?? null;
+
+    // 4. Step Recoverable Dropped Mugger Bag (`Have-a-Go Hero!`)
+    if (this.droppedBag.active) {
+      this.droppedBag.life -= dt;
+      this.droppedBagMesh.visible = true;
+      this.droppedBagMesh.position.set(
+        this.droppedBag.x,
+        surfaceY(this.droppedBag.x, this.droppedBag.z) + 0.24 + Math.sin(simTime * 5) * 0.08,
+        this.droppedBag.z,
+      );
+      this.droppedBagMesh.rotation.y = simTime * 2.5;
+      if (Math.hypot(playerX - this.droppedBag.x, playerZ - this.droppedBag.z) < 2.2) {
+        this.droppedBag.active = false;
+        this.droppedBagMesh.visible = false;
+        const vic = crowd.pedestrians[this.droppedBag.victimPedId];
+        if (vic) pedModels[vic.id]?.wave();
+        resolved = {
+          title: '👜 BAG RETURNED — HAVE-A-GO HERO!',
+          reward: 75,
+          fondnessPedId: this.droppedBag.victimPedId,
+        };
+      } else if (this.droppedBag.life <= 0) {
+        this.droppedBag.active = false;
+        this.droppedBagMesh.visible = false;
+      }
+    }
+
+    // 5. Step Parabolic Glinting Tossed Busker Coins (`TIP_FLIGHT = 0.65 s`)
+    let coinShown = 0;
+    for (const c of this.coins) {
+      if (c.age >= 0.65) continue;
+      c.age += dt;
+      const u = Math.min(1, c.age / 0.65);
+      const cx = c.fromX + (c.toX - c.fromX) * u;
+      const cz = c.fromZ + (c.toZ - c.fromZ) * u;
+      const arcY = surfaceY(cx, cz) + 0.95 * (1 - u) + 0.12 * u + Math.sin(u * Math.PI) * 0.85;
+      this.dummy.position.set(cx, arcY, cz);
+      this.dummy.rotation.set(simTime * 12, simTime * 9, 0);
+      this.dummy.scale.setScalar(1);
+      this.dummy.updateMatrix();
+      this.coinMesh.setMatrixAt(coinShown++, this.dummy.matrix);
+    }
+    this.coinMesh.count = coinShown;
+    this.coinMesh.visible = coinShown > 0;
+    if (coinShown > 0) this.coinMesh.instanceMatrix.needsUpdate = true;
+
+    // 6. Everyday Street Details: Joggers, Nighttime Phone Zombies & Supercar Photographers!
+    if (this.photoCooldown > 0) this.photoCooldown = Math.max(0, this.photoCooldown - dt);
+    const flashWorthyCar = deps.playerInCar && (deps.playerCarArch === 'sports' || deps.playerCarArch === 'limo' || deps.playerCarArch === 'muscle');
+    let zombiePhones = 0;
+    for (let i = 0; i < crowd.pedestrians.length; i++) {
+      const p = crowd.pedestrians[i];
+      if (p.mode !== 'walk' || p.sceneLocked) continue;
+      // Every 11th pedestrian is an energetic street jogger (`3.7 m/s`); at night every 7th is a slow phone zombie!
+      if (i % 11 === 0) {
+        p.baseSpeed = 3.7;
+      } else if (night > 0.35 && i % 7 === 0) {
+        p.baseSpeed = 0.92;
+        if (zombiePhones < 14 && Math.hypot(p.x - playerX, p.z - playerZ) < 42) {
+          const fx = Math.sin(p.yaw), fz = Math.cos(p.yaw);
+          this.dummy.position.set(p.x + fx * 0.36, surfaceY(p.x, p.z) + 1.18, p.z + fz * 0.36);
+          this.dummy.rotation.set(-0.55, p.yaw, 0);
+          this.dummy.scale.setScalar(1);
+          this.dummy.updateMatrix();
+          this.phoneZombieMesh.setMatrixAt(zombiePhones++, this.dummy.matrix);
+        }
+      }
+      // Supercar photographer camera flash!
+      if (flashWorthyCar && this.photoCooldown <= 0 && deps.playerSpeed < 16 && i % 9 === 0) {
+        const d = Math.hypot(p.x - playerX, p.z - playerZ);
+        if (d > 4.5 && d < 13.5) {
+          this.photoCooldown = 14.0;
+          p.speed = 0;
+          p.yaw = Math.atan2(playerX - p.x, playerZ - p.z);
+          flashes.flash(p.x + Math.sin(p.yaw) * 0.4, surfaceY(p.x, p.z) + 1.45, p.z + Math.cos(p.yaw) * 0.4, 0xffffff, 2.8, 12, 0.12);
+          photographerFlashed = true;
+        }
+      }
+    }
+    this.phoneZombieMesh.count = zombiePhones;
+    this.phoneZombieMesh.visible = zombiePhones > 0;
+    if (zombiePhones > 0) this.phoneZombieMesh.instanceMatrix.needsUpdate = true;
+
+    return { started, resolved, photographerFlashed };
+  }
+
+  private pickNearbyEdgeSpot(graph: RoadGraph, px: number, pz: number, minR: number, maxR: number) {
+    for (let t = 0; t < 28; t++) {
+      const e = graph.edges[Math.floor(this.rand() * graph.edges.length)];
+      if (!e || e.length < 24) continue;
+      const pos = graph.lanePosition(e, 0.5, 2.6);
+      const d = Math.hypot(pos.x - px, pos.z - pz);
+      if (d >= minR && d <= maxR) return { edge: e, x: pos.x, z: pos.z, yaw: Math.atan2(e.dx, e.dz) };
+    }
+    return null;
+  }
+
+  private startMuggingScene(deps: CityLifeStepDeps): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 16, 40);
+    if (!spot) return null;
+    const mugger = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    const victim = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    if (!mugger || !victim) {
+      if (mugger) mugger.sceneLocked = false;
+      if (victim) victim.sceneLocked = false;
+      return null;
+    }
+    const kerbX = spot.x - Math.cos(spot.yaw) * 4.8;
+    const kerbZ = spot.z + Math.sin(spot.yaw) * 4.8;
+    victim.x = kerbX;
+    victim.z = kerbZ;
+    mugger.x = kerbX + Math.sin(spot.yaw) * 1.4;
+    mugger.z = kerbZ + Math.cos(spot.yaw) * 1.4;
+    mugger.yaw = spot.yaw;
+    mugger.suspect = true;
+    const sc: ActiveCityScene = {
+      id: `mug-${Math.floor(deps.simTime * 10)}`,
+      kind: 'mugging',
+      title: 'PURSE SNATCHER — STOP THE RED-RINGED MUGGER!',
+      x: mugger.x,
+      z: mugger.z,
+      timer: 26,
+      phase: 'onsite',
+      reward: 75,
+      carIds: [],
+      pedIds: [mugger.id, victim.id],
+    };
+    this.activeScenes.push(sc);
+    return sc;
+  }
+
+  private startNpcPoliceChaseScene(deps: CityLifeStepDeps): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 26, 65);
+    if (!spot) return null;
+    const suspect = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'sports', 0xd9383a);
+    const cop = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'police', 0xf2f2f2);
+    if (!suspect || !cop) {
+      if (suspect) suspect.sceneLocked = false;
+      if (cop) cop.sceneLocked = false;
+      return null;
+    }
+    // Suspect uses TrafficSystem's smooth lane-following while panicked; cop chases directly behind!
+    suspect.sceneLocked = false;
+    suspect.edge = spot.edge;
+    suspect.t = 0.32;
+    suspect.inTurn = false;
+    suspect.nextEdge = null;
+    suspect.x = spot.x;
+    suspect.z = spot.z;
+    suspect.yaw = spot.yaw;
+    suspect.maxSpeed = 17.5;
+    suspect.speed = 15.5;
+    suspect.panicTimer = 28;
+    cop.isPolice = true;
+    cop.emergency = true;
+    cop.x = spot.x - Math.sin(spot.yaw) * 9.5;
+    cop.z = spot.z - Math.cos(spot.yaw) * 9.5;
+    cop.yaw = spot.yaw;
+    cop.speed = 16.0;
+    const sc: ActiveCityScene = {
+      id: `chase-${Math.floor(deps.simTime * 10)}`,
+      kind: 'chase',
+      title: "POLICE PURSUIT — RAM SUSPECT FOR CITIZEN'S ARREST!",
+      x: spot.x,
+      z: spot.z,
+      timer: 28,
+      phase: 'onsite',
+      reward: 250,
+      carIds: [suspect.id, cop.id],
+      pedIds: [],
+    };
+    this.activeScenes.push(sc);
+    return sc;
+  }
+
+  private startBuskerScene(deps: CityLifeStepDeps): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 18, 48);
+    if (!spot) return null;
+    const busker = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    const w1 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    const w2 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    if (!busker || !w1 || !w2) {
+      if (busker) busker.sceneLocked = false;
+      if (w1) w1.sceneLocked = false;
+      if (w2) w2.sceneLocked = false;
+      return null;
+    }
+    const bx = spot.x - Math.cos(spot.yaw) * 5.6;
+    const bz = spot.z + Math.sin(spot.yaw) * 5.6;
+    busker.x = bx;
+    busker.z = bz;
+    busker.yaw = spot.yaw + Math.PI * 0.5;
+    w1.x = bx + Math.cos(spot.yaw) * 2.1 + Math.sin(spot.yaw) * 1.1;
+    w1.z = bz - Math.sin(spot.yaw) * 2.1 + Math.cos(spot.yaw) * 1.1;
+    w2.x = bx + Math.cos(spot.yaw) * 2.1 - Math.sin(spot.yaw) * 1.1;
+    w2.z = bz - Math.sin(spot.yaw) * 2.1 - Math.cos(spot.yaw) * 1.1;
+    const sc: ActiveCityScene = {
+      id: `busk-${Math.floor(deps.simTime * 10)}`,
+      kind: 'busker',
+      title: 'STREET BUSKER PERFORMANCE',
+      x: bx,
+      z: bz,
+      timer: 32,
+      phase: 'onsite',
+      reward: 0,
+      carIds: [],
+      pedIds: [busker.id, w1.id, w2.id],
+    };
+    this.activeScenes.push(sc);
+    return sc;
+  }
+
+  private startKerbStopScene(deps: CityLifeStepDeps, kind: 'ice_cream' | 'bus_stop' | 'bin_day'): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 22, 56);
+    if (!spot) return null;
+    const wantArch = kind === 'ice_cream' ? 'ice_cream_van' : kind === 'bus_stop' ? 'bus' : 'garbage_truck';
+    const hex = kind === 'ice_cream' ? 0xf7c6d9 : kind === 'bus_stop' ? 0xe8a21e : 0x3f7a3a;
+    const veh = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, wantArch, hex);
+    const p1 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    const p2 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    if (!veh || !p1 || !p2) {
+      if (veh) veh.sceneLocked = false;
+      if (p1) p1.sceneLocked = false;
+      if (p2) p2.sceneLocked = false;
+      return null;
+    }
+    veh.x = spot.x - Math.cos(spot.yaw) * 1.4;
+    veh.z = spot.z + Math.sin(spot.yaw) * 1.4;
+    veh.yaw = spot.yaw;
+    veh.speed = 0;
+    veh.hazards = true;
+    p1.x = veh.x + Math.cos(veh.yaw) * 2.8;
+    p1.z = veh.z - Math.sin(veh.yaw) * 2.8;
+    p2.x = veh.x + Math.cos(veh.yaw) * 4.0;
+    p2.z = veh.z - Math.sin(veh.yaw) * 4.0;
+    const sc: ActiveCityScene = {
+      id: `${kind}-${Math.floor(deps.simTime * 10)}`,
+      kind,
+      title: kind === 'ice_cream' ? 'ICE CREAM VAN QUEUE' : kind === 'bus_stop' ? 'CITY BUS STOP' : 'BIN DAY COLLECTION',
+      x: veh.x,
+      z: veh.z,
+      timer: 24,
+      phase: 'onsite',
+      reward: 0,
+      carIds: [veh.id],
+      pedIds: [p1.id, p2.id],
+    };
+    this.activeScenes.push(sc);
+    return sc;
+  }
+
+  private startBreakdownScene(deps: CityLifeStepDeps): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 24, 58);
+    if (!spot) return null;
+    const c1 = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'sedan');
+    const c2 = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'compact');
+    const d1 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    const d2 = this.borrowFarPed(deps.crowd, deps.playerX, deps.playerZ);
+    if (!c1 || !c2 || !d1 || !d2) {
+      if (c1) c1.sceneLocked = false;
+      if (c2) c2.sceneLocked = false;
+      if (d1) d1.sceneLocked = false;
+      if (d2) d2.sceneLocked = false;
+      return null;
+    }
+    c1.x = spot.x;
+    c1.z = spot.z;
+    c1.yaw = spot.yaw;
+    c2.x = spot.x - Math.sin(spot.yaw) * 4.7;
+    c2.z = spot.z - Math.cos(spot.yaw) * 4.7;
+    c2.yaw = spot.yaw + 0.14;
+    d1.x = spot.x - Math.cos(spot.yaw) * 1.9 - Math.sin(spot.yaw) * 1.4;
+    d1.z = spot.z + Math.sin(spot.yaw) * 1.9 - Math.cos(spot.yaw) * 1.4;
+    d2.x = spot.x - Math.cos(spot.yaw) * 1.9 - Math.sin(spot.yaw) * 3.0;
+    d2.z = spot.z + Math.sin(spot.yaw) * 1.9 - Math.cos(spot.yaw) * 3.0;
+    const sc: ActiveCityScene = {
+      id: `fender-${Math.floor(deps.simTime * 10)}`,
+      kind: 'breakdown',
+      title: 'FENDER-BENDER ARGUMENT',
+      x: spot.x,
+      z: spot.z,
+      timer: 25,
+      phase: 'onsite',
+      reward: 0,
+      carIds: [c1.id, c2.id],
+      pedIds: [d1.id, d2.id],
+    };
+    this.activeScenes.push(sc);
+    return sc;
+  }
+
+  private startStreetRaceScene(deps: CityLifeStepDeps): ActiveCityScene | null {
+    const spot = this.pickNearbyEdgeSpot(deps.graph, deps.playerX, deps.playerZ, 26, 62);
+    if (!spot) return null;
+    const r1 = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'sports', 0x0ea5e9);
+    const r2 = this.borrowFarCar(deps.traffic, deps.playerX, deps.playerZ, 'muscle', 0xf43f5e);
+    if (!r1 || !r2) {
+      if (r1) r1.sceneLocked = false;
+      if (r2) r2.sceneLocked = false;
+      return null;
+    }
+    r1.sceneLocked = false;
+    r2.sceneLocked = false;
+    r1.edge = spot.edge; r1.t = 0.18; r1.inTurn = false; r1.panicTimer = 20; r1.maxSpeed = 19; r1.speed = 17;
+    r2.edge = spot.edge; r2.t = 0.15; r2.inTurn = false; r2.panicTimer = 20; r2.maxSpeed = 19.5; r2.speed = 17.5; r2.laneOffset = 0.2;
+    const sc: ActiveCityScene = {
+      id: `race-${Math.floor(deps.simTime * 10)}`,
+      kind: 'street_race',
+      title: 'MIDNIGHT STREET RACERS',
+      x: spot.x,
+      z: spot.z,
+      timer: 20,
+      phase: 'onsite',
+      reward: 0,
+      carIds: [],
+      pedIds: [],
+    };
+    this.activeScenes.push(sc);
+    return sc;
   }
 }

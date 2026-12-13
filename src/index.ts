@@ -460,3 +460,21 @@ export {
   type VoiceProfile,
 } from './audio/formantVoice';
 export { EXO_MUSIC_PRESETS, CHANNEL0_MUSIC_PRESETS } from './audio/exoPresets';
+
+// Curbside Fauna & Wildlife (Stray Dogs, Leashed Walkers, Seagulls, Offshore Shark & 8-Species Herds)
+export {
+  DogPackSystem,
+  SeagullFlockSystem,
+  OffshoreSharkSystem,
+  NorthridgeWildlifeSystem,
+  SHARK_WATERS,
+  WILDLIFE_KINDS,
+  type DogMode,
+  type DogAgent,
+  type DogRunnerView,
+  type DogVehicleView,
+  type SharkState,
+  type WildlifeKind,
+  type WildlifeMode,
+  type WildlifeAnimal,
+} from './ai/wildlifeAndDogs';
