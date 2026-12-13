@@ -46,5 +46,5 @@ Every completed phase gets its own version bump (`vX.Y.Z`) and must pass **all**
      validation errors, 0 failed requests). Add `--shots=<dir>` to capture screenshots and look at them.
    - On a real GPU (e.g. Quadro P1000), additionally check frame time on the `phone` tier.
    - **Mobile (`?tier=phone`) budget gate:** keep Curbside `phone` tier under **`< 165 draws`** and **`< 310k tris`**.
-4. **Git Release:** commit, tag `vX.Y.Z`, push the branch and the tag; merge to `main` through a pull request (CI runs
-   the full verification on it).
+4. **Git Release:** commit and push; `main` gets the release once CI is green. No git tags: the version lives in
+   `package.json` / `ENGINE_VERSION` and the CHANGELOG entry.
