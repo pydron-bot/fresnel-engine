@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { CurbsideCrowdSim, RoadGraph } from '../src';
+import {
+  BARK_CUES,
+  BarkSystem,
+  CURBSIDE_TALK_CHOICES,
+  CitizenMemory,
+  CitizenRoster,
+  F_ROBBED,
+  F_TIPPED,
+  GangDirector,
+  HI_VIS_HEX,
+  MAX_BUBBLES,
+  MEMORY_DELTA,
+  SCRUBS_HEX,
+  SHOP_TRADES,
+  TownNews,
+  evaluateTalkChoice,
+  findCitizenAcquaintance,
+  gangStandingOf,
+} from '../examples/curbside-city/citizensAndGangs';
+
+describe('Phase 4 (v4.8.0): ~3,000 Named Citizens, 34 Bark Cues, 7-Choice Talk-To & Street Gangs', () => {
+  const sampleLots = Array.from({ length: 120 }, (_, i) => ({
+    x: (i % 12) * 32 - 160,
+    z: Math.floor(i / 12) * 32 - 160,
+    w: 16,
+    d: 18,
+    h: 9 + (i % 5) * 4,
+    style: i % 5 === 0 ? 'downtown' : i % 4 === 0 ? 'industrial' : i % 3 === 0 ? 'arts' : 'residential',
+  }));
+
+  it('deterministically builds ~3,000 named citizens across 39 shop trades, hotels & civic stations', () => {
+    expect(SHOP_TRADES.length).toBe(39);
+    const roster = new CitizenRoster(
+      1337,
+      sampleLots,
+      { police: { x: 20, z: 20 }, fire: { x: -40, z: 20 }, hospital: { x: 60, z: -30 }, sprays: [{ x: 0, z: 0 }] },
+      () => 'NEON MILE',
+    );
+    expect(roster.people.length).toBeGreaterThan(2800);
+    expect(roster.people.length).toBeLessThan(3600);
+    expect(roster.people.some((p) => p.role === 'tourist')).toBe(true);
+    expect(roster.people.some((p) => p.uniformHex === SCRUBS_HEX)).toBe(true);
+    expect(roster.people.some((p) => p.uniformHex === HI_VIS_HEX)).toBe(true);
+  });
+
+  it('supports all 34 bark cues, TownNews gossip, CitizenMemory circle spread & 7-choice Talk-To', () => {
+    expect(BARK_CUES.length).toBe(34);
+    expect(CURBSIDE_TALK_CHOICES.length).toBe(7);
+
+    const roster = new CitizenRoster(1337, sampleLots, { hospital: { x: 0, z: 0 } }, () => 'GLASS HEIGHTS');
+    const memory = new CitizenMemory(roster);
+    const news = new TownNews(() => 'GLASS HEIGHTS');
+    const barks = new BarkSystem(roster, news, false);
+
+    news.note('blast', 10, 20);
+    const gossip = news.tell(() => 0.2, 80);
+    expect(gossip).toContain('Glass Heights');
+
+    // Enforces MAX_BUBBLES = 3
+    for (let i = 0; i < 6; i++) {
+      barks.say(i, i, 'hello', 14.0, () => 0.3, true);
+    }
+    expect(barks.bubbles.length).toBe(MAX_BUBBLES);
+
+    // Social circle spread on tip & robbery + acquaintance lookup
+    const target = roster.people.find((p) => p.job >= 0) ?? roster.people[0];
+    const acq = findCitizenAcquaintance(roster, target, () => 0.1);
+    expect(acq).not.toBeNull();
+
+    const tipRes = evaluateTalkChoice('tip', target, roster, memory, news, 14.0, 100, () => 0.2);
+    expect(tipRes.cashDelta).toBe(-20);
+    expect(memory.hasFlag(target.id, F_TIPPED)).toBe(true);
+    expect(memory.attitudeOf(target.id, 14.0)).toBeGreaterThanOrEqual(MEMORY_DELTA.tip);
+
+    // Nervous citizen complies with mugging ('threaten')
+    const nervous = roster.people.find((p) => p.temper === 'nervous')!;
+    const mugRes = evaluateTalkChoice('threaten', nervous, roster, memory, news, 14.0, 100, () => 0.1);
+    expect(mugRes.cashDelta).toBeGreaterThan(0);
+    expect(memory.hasFlag(nervous.id, F_ROBBED)).toBe(true);
+  });
+
+  it('materialises VIPERS gang hangout crews, tracks respect (-100..+100), and cuts boombox on gunfire/trouble', () => {
+    const scene = new THREE.Scene();
+    const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 48 });
+    const crowd = new CurbsideCrowdSim(graph, 16, { seed: 7 });
+    const gangs = new GangDirector(
+      scene,
+      [{
+        id: 'vipers',
+        name: 'VIPERS',
+        turf: 'arts',
+        shirt: '#8dff2e',
+        pants: '#16161c',
+        bodies: ['ped_slim', 'ped_stocky', 'ped_coat'],
+        hangouts: [{ x: 10, z: 10, crew: [[8, 10], [10, 10], [12, 10]] }],
+      }],
+      undefined,
+      () => 0,
+    );
+
+    // Calm approach within 70m -> materialises 3 VIPERS & turns boombox ON
+    gangs.step(0.1, 1.0, 14, 14, false, crowd, () => {}, () => {});
+    expect(gangs.hangouts[0].boomboxOn).toBe(true);
+    expect(crowd.pedestrians.filter((p) => p.gangId === 'vipers').length).toBe(3);
+
+    // Gunfire near hangout -> cuts boombox immediately!
+    const cutStep = gangs.step(0.1, 1.1, 14, 14, true, crowd, () => {}, () => {});
+    expect(cutStep.cutHangout).toBeDefined();
+    expect(gangs.hangouts[0].boomboxOn).toBe(false);
+
+    // Knocking out 3 members drops respect below HOSTILE_BELOW (-25)
+    gangs.onMemberHurtByPlayer('vipers', 10, 10, true, crowd, 14, 14);
+    gangs.onMemberHurtByPlayer('vipers', 10, 10, true, crowd, 14, 14);
+    const r3 = gangs.onMemberHurtByPlayer('vipers', 10, 10, true, crowd, 14, 14);
+    expect(r3.respect).toBe(-30);
+    expect(gangStandingOf(r3.respect)).toBe('hostile');
+  });
+});

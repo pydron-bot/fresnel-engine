@@ -52,10 +52,26 @@ import {
 import {
   CURBSIDE_MAPS,
   LivingCityDirector,
-  TALK_OPTIONS,
-  TownsfolkDirector,
+  type CitizenProfile,
   type CurbsideMapId,
 } from './livingCity';
+import {
+  BarkSystem,
+  CURBSIDE_TALK_CHOICES,
+  CitizenMemory,
+  CitizenRoster,
+  F_HOSPITAL,
+  F_HURT,
+  F_ROBBED,
+  F_WITNESS,
+  GangDirector,
+  MEMORY_DELTA,
+  SpeechBubbleOverlay,
+  TownNews,
+  evaluateTalkChoice,
+  type BarkCue,
+  type MapGangJson,
+} from './citizensAndGangs';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig } from './curbsideCamera';
@@ -198,6 +214,7 @@ const save = new SaveStore('fresnel-curbside-v5', 5, {
   chaosMedal: false,
   ownedUpgrades: [] as string[],
   stamps: [] as string[],
+  gangRespect: {} as Record<string, number>,
   settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead' } as CurbsideSettings,
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
@@ -229,7 +246,26 @@ const chaosRun = new ChaosRunEngine();
 const sideJobs = new SideJobsEngine();
 const livingCity = new LivingCityDirector(scene);
 livingCity.setupMapBiome(currentMapMeta);
-const townsfolk = new TownsfolkDirector(cityData.seed || 1337, 180);
+const citizenRoster = new CitizenRoster(
+  cityData.seed || 1337,
+  ((cityData as unknown as { lots?: { x: number; z: number; w?: number; d?: number; h?: number; style?: string; kind?: string }[] }).lots) ?? [],
+  cityData.places,
+  (wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name,
+  currentMapId === 'lowkey',
+);
+const citizenMemory = new CitizenMemory(citizenRoster);
+const townNews = new TownNews((wx, wz) => city.areaMap.lookup(wx, wz).name || currentMapMeta.name);
+const barkSystem = new BarkSystem(citizenRoster, townNews, currentMapId === 'northridge');
+const speechOverlay = new SpeechBubbleOverlay(document.body);
+const gangDirector = new GangDirector(
+  scene,
+  ((mapContent as unknown as { gangs?: MapGangJson[] }).gangs) ?? [],
+  save.data.gangRespect,
+  () => 0,
+);
+let gunfireBarkTimer = 0;
+let streetBarkTick = 0;
+let talkTargetPed: CurbsidePed | null = null;
 let exportList = generateExportList(save.data.exportSeed ?? 1);
 const ownedUpgrades = new Set<string>(save.data.ownedUpgrades ?? []);
 const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
@@ -436,17 +472,19 @@ const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
-  cacheBust: '4.7.0',
+  cacheBust: '4.8.0',
 });
 let crowdRngState = (cityData.seed || 1337) >>> 0;
 const nextCrowdRand = (): number => {
   crowdRngState = (Math.imul(crowdRngState, 1664525) + 1013904223) >>> 0;
   return crowdRngState / 4294967296;
 };
+const activeStreetCitizens = new Set<number>();
 const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
-  const body: BodyKind = pickCrowdBody(nextCrowdRand);
-  const outfit = randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'lowkey');
-  const m = characterBodies.create(body, outfit);
+  const cit = citizenRoster.pickCitizenNear(p.x, p.z, sky.hour, activeStreetCitizens, nextCrowdRand);
+  p.citizenId = cit.id;
+  activeStreetCitizens.add(cit.id);
+  const m = characterBodies.create(cit.body, citizenRoster.outfitAt(cit, sky.hour));
   m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
   m.root.rotation.y = p.yaw;
   scene.add(m.root);
@@ -455,10 +493,29 @@ const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
 const refreshPedModelAppearance = (p: CurbsidePed): void => {
   const pm = pedModels[p.id];
   if (!pm) return;
+  barkSystem.hushPed(p.id);
+  if (p.citizenId >= 0) activeStreetCitizens.delete(p.citizenId);
+  const cit = citizenRoster.pickCitizenNear(p.x, p.z, sky.hour, activeStreetCitizens, nextCrowdRand);
+  p.citizenId = cit.id;
+  activeStreetCitizens.add(cit.id);
   pm.reset();
-  const body = pickCrowdBody(nextCrowdRand);
+  characterBodies.setBody(pm, cit.body);
+  pm.setOutfit(citizenRoster.outfitAt(cit, sky.hour));
+};
+const applyGangMemberLook = (p: CurbsidePed, body: BodyKind, shirtHex: number, pantsHex: number): void => {
+  const pm = pedModels[p.id];
+  if (!pm) return;
+  pm.reset();
   characterBodies.setBody(pm, body);
-  pm.setOutfit(randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'lowkey'));
+  const base = randomCrowdOutfit(body, nextCrowdRand, false);
+  pm.setOutfit({
+    ...base,
+    shirt: shirtHex,
+    pants: pantsHex,
+    accent: shirtHex,
+    pattern: 2,
+    shades: true,
+  });
 };
 const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
 crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
@@ -859,6 +916,20 @@ const weapons = new CurbsideWeapons({
     for (const ev of hitEvents) {
       if (ev.kind === 'weaponDrop') spawnDroppedLoot(ev.x, ev.z, ev.weapon, ev.cash);
     }
+    if (cp.citizenId >= 0) {
+      citizenMemory.note(cp.citizenId, res === 'ko' ? MEMORY_DELTA.hospital : MEMORY_DELTA.hurt, res === 'ko' ? F_HOSPITAL : F_HURT, sky.hour, true);
+      if (res === 'ko') {
+        barkSystem.hushPed(cp.id);
+        citizenRoster.dischargeAt[cp.citizenId] = citizenRoster.day * 24 + sky.hour + 12;
+      } else {
+        barkSystem.say(cp.id, cp.citizenId, 'hurt', sky.hour, nextCrowdRand, true);
+      }
+    }
+    if (cp.gangId) {
+      const gRes = gangDirector.onMemberHurtByPlayer(cp.gangId, cp.x, cp.z, res === 'ko', crowd, attackerPos.x, attackerPos.z);
+      save.save({ gangRespect: gangDirector.exportRespect() });
+      showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
+    }
     if (res === 'ko') {
       const cashGain = Math.round((cp.suspect ? 150 : 25) * credMultiplier());
       cred += cashGain;
@@ -884,6 +955,11 @@ const weapons = new CurbsideWeapons({
       off.mode = 'down';
       spawnDroppedLoot(off.x, off.z, off.isSwat ? 'smg' : 'pistol', 40);
       addHeat(1.0, true, 'Officer Down', 'copDown');
+      const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
+      if (turfGain) {
+        save.save({ gangRespect: gangDirector.exportRespect() });
+        showToast(`🐍 +2 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
+      }
       scoreKeeper.add('OFFICER DOWN', 350);
       const bonus = Math.round(150 * credMultiplier());
       cred += bonus;
@@ -900,6 +976,11 @@ const weapons = new CurbsideWeapons({
       flashes.flash(pol.pos.x, 1.4, pol.pos.z, 0xff5722, 2.8, 20, 0.35);
       audio.playWeaponSfx('explosion');
       addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
+      const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(pol.pos.x, pol.pos.z).name), 3);
+      if (turfGain) {
+        save.save({ gangRespect: gangDirector.exportRespect() });
+        showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
+      }
       const bonus = Math.round(300 * credMultiplier());
       cred += bonus;
       scoreKeeper.add('COP WRECKED', 500);
@@ -1480,7 +1561,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.7.0',
+  version: '4.8.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1755,6 +1836,14 @@ bus.on('stunt', ({ airDist, bonus }) => {
   cred += bonus;
   scoreKeeper.add('STUNT JUMP', Math.round(airDist * 22));
   chaosRun.addPoints(Math.round(airDist * 22));
+  townNews.note('stunt', car.position.x, car.position.z);
+  for (const p of crowd.pedestrians) {
+    if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - car.position.x, p.z - car.position.z) < 26) {
+      const mood = citizenMemory.moodOf(p.citizenId, sky.hour);
+      barkSystem.say(p.id, p.citizenId, mood === 'cold' || mood === 'hostile' ? 'tut' : 'cheer', sky.hour, nextCrowdRand, true);
+      break;
+    }
+  }
   if (airDist >= 45) awardStamp('airmail');
   if (cred > save.data.bestCred) save.save({ bestCred: cred });
   syncScoreHud();
@@ -1819,10 +1908,39 @@ function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', 
       });
 
   heat = wantedDirector.heat;
+  if (crime === 'gunfire' || crime === 'shootCop') {
+    gunfireBarkTimer = 3.2;
+    townNews.note('shooting', pos.x, pos.z);
+    for (const p of crowd.pedestrians) {
+      if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 24) {
+        citizenMemory.note(p.citizenId, MEMORY_DELTA.witness, F_WITNESS, sky.hour, false);
+        barkSystem.say(p.id, p.citizenId, 'gunfire', sky.hour, nextCrowdRand, true);
+        break;
+      }
+    }
+  } else if (crime === 'explosion' || crime === 'copCarWrecked') {
+    gunfireBarkTimer = 4.0;
+    townNews.note('blast', pos.x, pos.z);
+  } else if (crime === 'carjack' || crime === 'copCarStolen') {
+    townNews.note('carjack', pos.x, pos.z);
+    for (const p of crowd.pedestrians) {
+      if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 22) {
+        barkSystem.say(p.id, p.citizenId, 'carjack', sky.hour, nextCrowdRand, true);
+        break;
+      }
+    }
+  }
   if (res.witnessStarted) {
+    if (wantedDirector.witness?.pedId !== undefined) {
+      const wp = crowd.pedestrians[wantedDirector.witness.pedId];
+      if (wp && wp.citizenId >= 0) barkSystem.say(wp.id, wp.citizenId, 'snitch', sky.hour, nextCrowdRand, true);
+    }
     showToast('📞 WITNESS DIALING 911 — knock them down or flee >45m!');
     syncScoreHud();
     return;
+  }
+  if (wantedDirector.stars >= 3 && wantedDirector.stars > prev) {
+    townNews.note('chase', pos.x, pos.z);
   }
   if (res.scannerLine && scannerBarEl) {
     scannerBarEl.textContent = res.scannerLine;
@@ -2208,28 +2326,62 @@ const parityModal = new ParityModalController({
     document.body.classList.toggle('crt-on', settings.crtFilter);
   },
   onTalkChoice: (cit, idx) => {
-    const opt = TALK_OPTIONS[idx];
+    const opt = CURBSIDE_TALK_CHOICES[idx];
     if (!opt) return '';
-    cit.attitude = Math.max(-100, Math.min(100, cit.attitude + opt.attitudeDelta));
-    if (opt.cashDelta && cash + opt.cashDelta >= 0) earnCash(opt.cashDelta);
-    if (opt.heatDelta) addHeat(opt.heatDelta, false, 'Heckling');
-    const line = opt.reply(cit);
-    showDialogue(cit.name, line.replace(`${cit.name}: `, ''), 4.5);
-    return line;
+    const realCit = citizenRoster.people[cit.id] ?? citizenRoster.people[0];
+    const res = evaluateTalkChoice(opt.id, realCit, citizenRoster, citizenMemory, townNews, sky.hour, cash, nextCrowdRand);
+    cit.attitude = Math.round(citizenMemory.attitudeOf(realCit.id, sky.hour));
+    if (res.cashDelta !== 0) earnCash(res.cashDelta);
+    if (res.cashDelta > 0 && opt.id === 'threaten') {
+      const pPos = onFoot ? player.position : car.position;
+      townNews.note('mugging', pPos.x, pPos.z);
+    }
+    if (res.heatDelta > 0) addHeat(res.heatDelta, false, 'Mugging', 'assault');
+    if (talkTargetPed) {
+      const pos = onFoot ? player.position : car.position;
+      if (res.provokeFight) crowd.provoke(talkTargetPed, pos.x, pos.z);
+      else if (res.flee) crowd.scare(talkTargetPed, pos.x, pos.z, 6.0);
+    }
+    showDialogue(realCit.first, res.reply, 4.8);
+    return { text: `${realCit.first}: "${res.reply}"`, close: res.closePanel };
+  },
+  getGangRespectSummary: () => {
+    if (gangDirector.gangs.length === 0) return 'No street gangs active on this map.';
+    return gangDirector.gangs
+      .map((g) => `${g.name} (${g.turf.toUpperCase()}): ${gangDirector.getRespect(g.id)} [${gangDirector.getStanding(g.id).toUpperCase()}]`)
+      .join(' · ');
   },
   onExportSaveJson: () => JSON.stringify(save.data, null, 2),
 });
 
 function openNearestCitizenTalk(): void {
   const pos = onFoot ? player.position : car.position;
-  let bestIdx = 0;
+  let bestPed: CurbsidePed | null = null;
   let bestD = Infinity;
   for (let i = 0; i < crowd.pedestrians.length; i++) {
     const p = crowd.pedestrians[i];
+    if (p.mode === 'down') continue;
     const d = Math.hypot(p.x - pos.x, p.z - pos.z);
-    if (d < bestD) { bestD = d; bestIdx = p.id; }
+    if (d < bestD) { bestD = d; bestPed = p; }
   }
-  parityModal.open('talk', townsfolk.getCitizen(bestIdx));
+  talkTargetPed = bestPed;
+  const cid = bestPed && bestPed.citizenId >= 0 ? bestPed.citizenId : 0;
+  const realCit = citizenRoster.people[cid] ?? citizenRoster.people[0];
+  if (bestPed) {
+    bestPed.speed = 0;
+    bestPed.yaw = Math.atan2(pos.x - bestPed.x, pos.z - bestPed.z);
+    barkSystem.say(bestPed.id, realCit.id, 'hello', sky.hour, nextCrowdRand, true);
+  }
+  const profile: CitizenProfile = {
+    id: realCit.id,
+    name: `${realCit.first} ${realCit.last}`,
+    job: realCit.title,
+    district: realCit.district,
+    temper: realCit.temper === 'grumpy' ? 'grumpy' : realCit.temper === 'nervous' ? 'timid' : realCit.temper === 'laidback' ? 'chill' : 'friendly',
+    attitude: Math.round(citizenMemory.attitudeOf(realCit.id, sky.hour)),
+    colorHex: realCit.outfit.shirt,
+  };
+  parityModal.open('talk', profile);
 }
 document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
@@ -2939,6 +3091,7 @@ const loop = new EngineLoop({
             showToast('📵 911 CALL DROPPED — stayed clean!');
           } else if (!ev.ped.suspect) {
             addHeat(ev.ko ? 0.35 : 0.2, false, 'Hit & Run', 'assault');
+            if (ev.ko) townNews.note('hitAndRun', ev.ped.x, ev.ped.z);
           } else {
             ev.ped.suspect = false;
             scoreKeeper.add('CITIZEN ARREST', 400);
@@ -3708,7 +3861,95 @@ const loop = new EngineLoop({
       scoreKeeper.add(lcStep.resolved.title, 600);
       radioAudio.playSting('pass');
     }
-    townsfolk.step(dt);
+    townNews.step(dt);
+    barkSystem.step(dt, crowd.pedestrians, pPos.x, pPos.z, 36);
+    if (gunfireBarkTimer > 0) gunfireBarkTimer = Math.max(0, gunfireBarkTimer - dt);
+
+    // Step Neon Mile VIPERS Street Gangs & Reactive Hangout Boombox!
+    const gangStep = gangDirector.step(
+      dt,
+      simTime,
+      pPos.x,
+      pPos.z,
+      gunfireBarkTimer > 0,
+      crowd,
+      applyGangMemberLook,
+      refreshPedModelAppearance,
+      (boomDist) => {
+        if (boomDist < 22 && settings.sfxVol > 0.05) audio.playChime(1);
+      },
+    );
+    if (gangStep.cutHangout) {
+      showToast(`📻 ${gangStep.cutHangout.gang.name} BOOMBOX CUT — street trouble!`);
+    }
+
+    // Contextual Overhead Speech Bubble Barks & Townsfolk Relationship Acts (`MAX_BUBBLES = 3`)!
+    streetBarkTick -= dt;
+    if (streetBarkTick <= 0 && !autoDemo) {
+      streetBarkTick = 0.48;
+      for (let bi = 0; bi < crowd.pedestrians.length; bi++) {
+        const bp = crowd.pedestrians[(bi + Math.floor(simTime * 3)) % crowd.pedestrians.length];
+        if (bp.mode === 'down' || bp.citizenId < 0) continue;
+        const d = Math.hypot(bp.x - pPos.x, bp.z - pPos.z);
+        if (d > 17.5) continue;
+        const mood = citizenMemory.moodOf(bp.citizenId, sky.hour);
+        let cue: BarkCue = 'smalltalk';
+        let urgent = false;
+        if (bp.mode === 'dodge') {
+          cue = 'nearMiss';
+          urgent = true;
+        } else if (bp.mode === 'flee') {
+          cue = 'fleeing';
+        } else if (!onFoot && Math.abs(car.speed) > 15 && d < 12) {
+          cue = 'speeding';
+          urgent = true;
+        } else if (!onFoot && Math.abs(car.speed) < 5 && (currentCarArch === 'sports' || currentCarArch === 'muscle' || currentCarArch === 'limo') && nextCrowdRand() < 0.35) {
+          cue = 'admire';
+        } else if (wantedDirector.stars > 0) {
+          if ((mood === 'warm' || mood === 'fan') && wantedDirector.state === 'searching') {
+            cue = 'wrongWay';
+            policeForce.lastKnownX += 95;
+            policeForce.lastKnownZ -= 85;
+            if (wantedDirector.searchCircle) {
+              wantedDirector.searchCircle.x += 95;
+              wantedDirector.searchCircle.z -= 85;
+            }
+          } else if ((mood === 'warm' || mood === 'fan') && nearestCopDist < 65) {
+            cue = 'warnCops';
+          } else if ((mood === 'cold' || mood === 'hostile') && wantedDirector.state === 'searching') {
+            cue = 'pointOut';
+            urgent = true;
+            policeForce.lastKnownX = pPos.x;
+            policeForce.lastKnownZ = pPos.z;
+            wantedDirector.graceTimer = Math.max(wantedDirector.graceTimer, 3.5);
+            if (wantedDirector.searchCircle) {
+              wantedDirector.searchCircle.x = pPos.x;
+              wantedDirector.searchCircle.z = pPos.z;
+            }
+          } else {
+            cue = 'wanted';
+          }
+        } else if (onFoot && d < 2.2) {
+          cue = 'bumped';
+        } else if (mood === 'fan' && onFoot && d < 5.5 && nextCrowdRand() < 0.14) {
+          cue = 'gift';
+          earnCash(20, `Fan gift from ${citizenRoster.people[bp.citizenId].first}!`);
+        } else if (mood === 'warm' || mood === 'fan') {
+          cue = nextCrowdRand() < 0.5 ? 'fond' : 'wave';
+        } else if (mood === 'cold' || mood === 'hostile') {
+          cue = citizenMemory.hasFlag(bp.citizenId, F_ROBBED)
+            ? 'robbedBy'
+            : citizenMemory.hasFlag(bp.citizenId, F_HOSPITAL)
+              ? 'hospitalBy'
+              : 'grudge';
+        } else if (weather.rainIntensity > 0.25 && nextCrowdRand() < 0.38) {
+          cue = 'rain';
+        } else {
+          cue = d < 7.5 && nextCrowdRand() < 0.45 ? 'hello' : 'smalltalk';
+        }
+        if (barkSystem.say(bp.id, bp.citizenId, cue, sky.hour, nextCrowdRand, urgent)) break;
+      }
+    }
     if (currentDialogue) {
       currentDialogue.timer -= dt;
       if (currentDialogue.timer <= 0) {
@@ -3982,6 +4223,7 @@ const loop = new EngineLoop({
     }
 
     pipeline.render(dt, sky.sunDir);
+    speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
     profiler.recordFrame(emaMs);
     debugDiag.recordFrame(dt, emaMs);
 
@@ -4148,6 +4390,14 @@ Object.assign(window, {
     officerVisuals,
     characterBodies,
     pedModels,
+    citizenRoster,
+    citizenMemory,
+    townNews,
+    barkSystem,
+    speechOverlay,
+    gangDirector,
+    parityModal,
+    openNearestCitizenTalk,
     heliGroup,
     wantedDirector,
     curbsideBustMeter,

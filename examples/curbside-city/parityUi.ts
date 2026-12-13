@@ -14,7 +14,8 @@ import {
   type VehicleArchetype,
 } from './economy';
 import { ALL_VEHICLE_ARCHETYPES, VEHICLE_ARCHETYPE_SPECS } from './vehicles';
-import { CURBSIDE_MAPS, TALK_OPTIONS, type CitizenProfile, type CurbsideMapId } from './livingCity';
+import { CURBSIDE_MAPS, type CitizenProfile, type CurbsideMapId } from './livingCity';
+import { CURBSIDE_TALK_CHOICES, moodOfAttitude } from './citizensAndGangs';
 import type { MapFrenzyDef, MapJobDef } from './missions';
 
 export interface CurbsideSettings {
@@ -60,7 +61,8 @@ export interface ParityUiContext {
   onBuyItem: (item: ShopItem) => string;
   onSelectVehicle: (arch: VehicleArchetype) => void;
   onUpdateSettings: (patch: Partial<CurbsideSettings>) => void;
-  onTalkChoice: (citizen: CitizenProfile, choiceIdx: number) => string;
+  onTalkChoice: (citizen: CitizenProfile, choiceIdx: number) => { text: string; close?: boolean } | string;
+  getGangRespectSummary?: () => string;
   onExportSaveJson: () => string;
 }
 
@@ -405,6 +407,14 @@ export class ParityModalController {
       sGrid.appendChild(c);
     }
     this.bodyEl.appendChild(sGrid);
+    const gangLine = this.ctx.getGangRespectSummary?.();
+    if (gangLine) {
+      const gh = document.createElement('div');
+      gh.className = 'pm-card';
+      gh.style.marginTop = '12px';
+      gh.innerHTML = `<h3>🐍 STREET GANG RESPECT</h3><p>${gangLine}</p>`;
+      this.bodyEl.appendChild(gh);
+    }
   }
 
   private renderSettings(): void {
@@ -464,20 +474,27 @@ export class ParityModalController {
     const head = document.createElement('div');
     head.className = 'pm-card';
     head.style.marginBottom = '10px';
-    const rel = cit.attitude >= 20 ? 'FAN' : cit.attitude <= -20 ? 'GRUDGE' : 'NEUTRAL';
-    head.innerHTML = `<h3>💬 ${cit.name} — ${cit.job} (${cit.district})</h3><p>Relationship: <b>${rel}</b> (${cit.attitude}) ${this.talkFeedback ? `<br/><span style="color:#fde047">${this.talkFeedback}</span>` : ''}</p>`;
+    const rel = moodOfAttitude(cit.attitude).toUpperCase();
+    head.innerHTML = `<h3>💬 ${cit.name} — ${cit.job} (${cit.district})</h3><p>Temper: <b>${cit.temper}</b> · Relationship: <b>${rel}</b> (${Math.round(cit.attitude)}) ${this.talkFeedback ? `<br/><span style="color:#fde047">${this.talkFeedback}</span>` : ''}</p>`;
     this.bodyEl.appendChild(head);
 
     const grid = document.createElement('div');
     grid.className = 'pm-grid';
-    TALK_OPTIONS.forEach((opt, idx) => {
+    CURBSIDE_TALK_CHOICES.forEach((opt, idx) => {
       const b = document.createElement('button');
       b.className = 'pm-btn sec';
       b.style.textAlign = 'left';
-      b.textContent = opt.label;
+      b.textContent = `${idx + 1}. ${opt.label}`;
       b.onclick = () => {
-        this.talkFeedback = this.ctx.onTalkChoice(cit, idx);
-        this.render();
+        const res = this.ctx.onTalkChoice(cit, idx);
+        if (typeof res === 'string') {
+          this.talkFeedback = res;
+          this.render();
+        } else {
+          this.talkFeedback = res.text;
+          if (res.close) this.close();
+          else this.render();
+        }
       };
       grid.appendChild(b);
     });
