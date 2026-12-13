@@ -801,6 +801,15 @@ export class CrowdSystem {
   private readonly col = new THREE.Color();
   private seededAroundPlayer = false;
   private recycleCursor = 0;
+  private stickMeshesVisible = true;
+
+  /** Toggle procedural 6-part cylinder stick meshes (disabled when GPU-skinned `CharacterBodies` draws 100% of pedestrians!). */
+  setStickMeshesVisible(visible: boolean): void {
+    this.stickMeshesVisible = visible;
+    for (const m of [this.torsoMesh, this.headMesh, this.legLMesh, this.legRMesh, this.armLMesh, this.armRMesh]) {
+      m.visible = visible;
+    }
+  }
 
   constructor(
     scene: THREE.Scene,
@@ -1047,6 +1056,7 @@ export class CrowdSystem {
   }
 
   private syncMeshes(): void {
+    if (!this.stickMeshesVisible) return;
     for (let i = 0; i < this.pedestrians.length; i++) {
       const p = this.pedestrians[i];
       if (p.hiddenByLod) {

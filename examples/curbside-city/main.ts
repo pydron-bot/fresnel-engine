@@ -74,6 +74,8 @@ import {
   AudioBus,
   AutopilotDriver,
   CharacterActor,
+  CharacterBodies,
+  CharacterModel,
   CollisionWorld,
   createContactShadowTexture,
   createFabricPbrMaps,
@@ -93,6 +95,8 @@ import {
   MapCityBuilder,
   MinimapRadar,
   ParticleSystem,
+  pickCrowdBody,
+  randomCrowdOutfit,
   RenderPipeline,
   resolveCircleVsObb,
   SaveStore,
@@ -103,7 +107,9 @@ import {
   VehicleGlbLibrary,
   WeatherSystem,
   WorldMapOverlay,
+  type BodyKind,
   type CityMapFile,
+  type CullBounds,
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
@@ -410,6 +416,28 @@ const isPhoneTier = pipeline.tier === 'phone';
 const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, () => 0);
 if (isPhoneTier) traffic.setCastShadows(false);
 const crowd = new CrowdSystem(scene, graph, isPhoneTier ? 84 : 165, () => 0.05);
+// Zero stick figures! 100% of street pedestrians, officers & bike riders draw via 1-draw-per-body GPU-skinned CharacterBodies!
+crowd.setStickMeshesVisible(false);
+const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
+  castShadows: !isPhoneTier,
+  shadowCapacity: 320,
+  weaponCapacity: 64,
+  cacheBust: '4.5.0',
+});
+let crowdRngState = (cityData.seed || 1337) >>> 0;
+const nextCrowdRand = (): number => {
+  crowdRngState = (Math.imul(crowdRngState, 1664525) + 1013904223) >>> 0;
+  return crowdRngState / 4294967296;
+};
+const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
+  const body: BodyKind = pickCrowdBody(nextCrowdRand);
+  const outfit = randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'island');
+  const m = characterBodies.create(body, outfit);
+  m.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+  m.root.rotation.y = p.yaw;
+  scene.add(m.root);
+  return m;
+});
 const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
@@ -508,8 +536,7 @@ interface PoliceUnit {
   group: THREE.Group;
   fallbackRoot: THREE.Group;
   glbRoot: THREE.Group | null;
-  bikeRiderRoot: THREE.Object3D | null;
-  bikeRiderMixer: THREE.AnimationMixer | null;
+  bikeRiderModel: CharacterModel | null;
   boundArch: VehicleArchetype | '';
   boundHex: number;
   pos: THREE.Vector3;
@@ -530,24 +557,7 @@ interface PoliceUnit {
 }
 
 interface OfficerVisual {
-  group: THREE.Group;
-  fallbackRoot: THREE.Group;
-  skinnedRoot: THREE.Object3D | null;
-  mixer: THREE.AnimationMixer | null;
-  runAction: THREE.AnimationAction | null;
-  aimAction: THREE.AnimationAction | null;
-  aimBothAction: THREE.AnimationAction | null;
-  cowerAction: THREE.AnimationAction | null;
-  downAction: THREE.AnimationAction | null;
-  currentClip: string;
-  shirtMats: THREE.MeshStandardMaterial[];
-  pantsMats: THREE.MeshStandardMaterial[];
-  shoesMats: THREE.MeshStandardMaterial[];
-  hairMats: THREE.MeshStandardMaterial[];
-  skinMats: THREE.MeshStandardMaterial[];
-  badgeMats: THREE.MeshStandardMaterial[];
-  pistolMesh: THREE.Object3D | null;
-  smgMesh: THREE.Object3D | null;
+  model: CharacterModel;
   boundSwat: boolean | null;
   boundSkin: number;
 }
@@ -580,8 +590,7 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
     group: g,
     fallbackRoot,
     glbRoot: null,
-    bikeRiderRoot: null,
-    bikeRiderMixer: null,
+    bikeRiderModel: null,
     boundArch: '',
     boundHex: 0,
     pos: new THREE.Vector3(9999, 0, 9999),
@@ -603,39 +612,17 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
 }
 
 function createOfficerVisualSlot(): OfficerVisual {
-  const group = new THREE.Group();
-  const fallbackRoot = new THREE.Group();
-  const oTorso = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.68, 0.26), new THREE.MeshStandardMaterial({ color: COP_OUTFIT_HEX.shirt, roughness: 0.7 }));
-  oTorso.position.y = 1.04;
-  const oLegs = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.68, 0.24), new THREE.MeshStandardMaterial({ color: COP_OUTFIT_HEX.pants, roughness: 0.8 }));
-  oLegs.position.y = 0.36;
-  const oHead = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), new THREE.MeshStandardMaterial({ color: 0xe0ac84, roughness: 0.6 }));
-  oHead.position.y = 1.54;
-  const oCap = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.11, 0.34), new THREE.MeshStandardMaterial({ color: COP_OUTFIT_HEX.hair, roughness: 0.5 }));
-  oCap.position.set(0, 1.70, 0.03);
-  fallbackRoot.add(oTorso, oLegs, oHead, oCap);
-  group.add(fallbackRoot);
-  group.visible = false;
-  scene.add(group);
+  const model = characterBodies.create('cop', {
+    shirt: COP_OUTFIT_HEX.shirt,
+    pants: COP_OUTFIT_HEX.pants,
+    shoes: COP_OUTFIT_HEX.shoes,
+    hair: COP_OUTFIT_HEX.hair,
+    skin: 0xe0ac84,
+  });
+  model.root.visible = false;
+  scene.add(model.root);
   return {
-    group,
-    fallbackRoot,
-    skinnedRoot: null,
-    mixer: null,
-    runAction: null,
-    aimAction: null,
-    aimBothAction: null,
-    cowerAction: null,
-    downAction: null,
-    currentClip: '',
-    shirtMats: [],
-    pantsMats: [],
-    shoesMats: [],
-    hairMats: [],
-    skinMats: [],
-    badgeMats: [],
-    pistolMesh: null,
-    smgMesh: null,
+    model,
     boundSwat: null,
     boundSkin: -1,
   };
@@ -742,6 +729,11 @@ const weapons = new CurbsideWeapons({
     if (wantedDirector.cancelWitnessIfPed(ped.id, ped.x, ped.z)) {
       showToast('📵 911 CALL DROPPED — stayed clean!');
     }
+    const pm = pedModels[ped.id];
+    if (pm) {
+      pm.flash();
+      pm.stagger(0.35);
+    }
     const dx = ped.x - player.position.x;
     const dz = ped.z - player.position.z;
     const len = Math.hypot(dx, dz) || 1;
@@ -757,6 +749,11 @@ const weapons = new CurbsideWeapons({
   onOfficerDamaged: (off, dmg, stunSec) => {
     off.hp -= dmg;
     off.stunTimer = Math.max(off.stunTimer, stunSec);
+    const ov = officerVisuals[off.id];
+    if (ov) {
+      ov.model.flash();
+      ov.model.stagger(0.32);
+    }
     if (off.hp <= 0 && off.mode !== 'down') {
       off.mode = 'down';
       addHeat(1.0, true, 'Officer Down', 'copDown');
@@ -936,81 +933,17 @@ function applyPlayerAvatar(idx: number): void {
   }
 }
 
-// Pool of 18 full Skeletal Animated Blender Pedestrians dynamically assigned to closest visible crowd agents!
-interface SkinnedPedSlot {
-  root: THREE.Object3D;
-  mixer: THREE.AnimationMixer;
-  walkAction: THREE.AnimationAction | null;
-  runAction: THREE.AnimationAction | null;
-  shirtMats: THREE.MeshStandardMaterial[];
-  pantsMats: THREE.MeshStandardMaterial[];
-  skinMats: THREE.MeshStandardMaterial[];
-  hairMats: THREE.MeshStandardMaterial[];
-  assignedPedId: number;
-  running: boolean;
-}
-const skinnedPedPool: SkinnedPedSlot[] = [];
-const PED_GLB_KINDS = ['ped_coat', 'ped_slim', 'ped_stocky', 'cop'] as const;
-
-function buildSkinnedPedPool(): void {
-  const poolSize = 18;
-  for (let i = 0; i < poolSize; i++) {
-    const kind = PED_GLB_KINDS[i % PED_GLB_KINDS.length];
-    const root = charAssets.cloneSkinned(kind, { cloneMaterials: true, castShadow: true, receiveShadow: true });
-    if (!root) continue;
-    applyCharacterLook(root, kind, {
-      hair: i % 6,
-      hat: i % 4 === 0 ? ((i % 6) + 1) : 0,
-      back: i % 3 === 0 ? 1 : i % 5 === 0 ? 2 : 0,
-      shades: i % 3 === 1,
-    });
-    root.visible = false;
-    const shirtMats: THREE.MeshStandardMaterial[] = [];
-    const pantsMats: THREE.MeshStandardMaterial[] = [];
-    const skinMats: THREE.MeshStandardMaterial[] = [];
-    const hairMats: THREE.MeshStandardMaterial[] = [];
-    root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      ensureMeshBoxUvs(m.geometry, 3.2);
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.name.endsWith('_shirt')) { applyFabricPbr(mat); shirtMats.push(mat); }
-      else if (mat.name.endsWith('_pants')) { applyFabricPbr(mat); pantsMats.push(mat); }
-      else if (mat.name.endsWith('_skin')) { mat.roughness = 0.68; skinMats.push(mat); }
-      else if (mat.name.endsWith('_hair')) { mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; hairMats.push(mat); }
-      else if (mat.name.endsWith('_shoes')) { mat.color.setHex(0x1f2937); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_accent')) { mat.color.setHex(0xf59e0b); applyFabricPbr(mat); }
-      else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x10141c); mat.roughness = 0.1; mat.metalness = 0.85; }
-    });
-    const clips = charAssets.getAnimations(kind);
-    const mixer = new THREE.AnimationMixer(root);
-    const walkClip = clips.find((c) => c.name.toLowerCase() === 'walk') ?? clips[0];
-    const runClip = clips.find((c) => c.name.toLowerCase() === 'run') ?? walkClip;
-    const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
-    const runAction = runClip ? mixer.clipAction(runClip) : null;
-    if (walkAction) {
-      walkAction.play();
-      mixer.update((i * 0.37) % 1.2);
-    }
-    scene.add(root);
-    skinnedPedPool.push({
-      root, mixer, walkAction, runAction,
-      shirtMats, pantsMats, skinMats, hairMats,
-      assignedPedId: -1,
-      running: false,
-    });
-  }
-}
-
-/** Attach or hot-swap the exact Blender `vehicles.glb` model (`#f2f2f2` white police + decals, `#1b1f27` SWAT, + bike rider!) on a duty slot. */
+/** Attach or hot-swap the exact Blender `vehicles.glb` model (`#f2f2f2` white police + decals, `#1b1f27` SWAT, + GPU-batched bike rider!) on a duty slot. */
 function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, paintHex: number): void {
   if (!vehLib) return;
   if (pol.boundArch === arch && pol.boundHex === paintHex && pol.glbRoot) return;
+  if (pol.bikeRiderModel) {
+    pol.bikeRiderModel.dispose();
+    pol.bikeRiderModel = null;
+  }
   if (pol.glbRoot) {
     pol.group.remove(pol.glbRoot);
     pol.glbRoot = null;
-    pol.bikeRiderRoot = null;
-    pol.bikeRiderMixer = null;
   }
   const inst = vehLib.createInstance(arch, paintHex) ?? vehLib.createInstance('police', POLICE_PAINT_HEX);
   if (!inst) return;
@@ -1020,34 +953,21 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
       if (m.isMesh) m.castShadow = false;
     });
   }
-  // If this unit is a `cop_bike`, mount a uniformed `cop.glb` officer in the `'Ride'` pose on `cop_bike_seat`!
+  // If this unit is a `cop_bike`, mount a uniformed `cop.glb` CharacterModel in the `'Ride'` pose on `cop_bike_seat` (0 extra draw calls — shares CharacterBatch('cop')!)
   if (arch === 'cop_bike') {
-    const rider = charAssets.cloneSkinned('cop', { cloneMaterials: true, castShadow: !isPhoneTier, receiveShadow: true });
-    if (rider) {
-      rider.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        const mat = m.material as THREE.MeshStandardMaterial;
-        if (mat.name.endsWith('_shirt')) mat.color.setHex(COP_OUTFIT_HEX.shirt);
-        else if (mat.name.endsWith('_pants')) mat.color.setHex(COP_OUTFIT_HEX.pants);
-        else if (mat.name.endsWith('_shoes')) mat.color.setHex(COP_OUTFIT_HEX.shoes);
-        else if (mat.name.endsWith('_hair')) mat.color.setHex(COP_OUTFIT_HEX.hair);
-        else if (mat.name.endsWith('_badge')) mat.color.setHex(COP_OUTFIT_HEX.badge);
-        else if (mat.name.endsWith('_skin')) mat.color.setHex(0xe0ac84);
-      });
-      const anchor = inst.seatAnchor ?? new THREE.Vector3(0, 0.55, -0.15);
-      rider.position.set(anchor.x, Math.max(0, anchor.y - 0.55), anchor.z);
-      const clips = charAssets.getAnimations('cop');
-      const rideClip = clips.find((c) => c.name.toLowerCase() === 'ride') ?? clips[0];
-      const rMixer = new THREE.AnimationMixer(rider);
-      if (rideClip) {
-        rMixer.clipAction(rideClip).play();
-        rMixer.update(0.05);
-      }
-      inst.root.add(rider);
-      pol.bikeRiderRoot = rider;
-      pol.bikeRiderMixer = rMixer;
-    }
+    const rider = characterBodies.create('cop', {
+      shirt: COP_OUTFIT_HEX.shirt,
+      pants: COP_OUTFIT_HEX.pants,
+      shoes: COP_OUTFIT_HEX.shoes,
+      hair: COP_OUTFIT_HEX.hair,
+      skin: 0xe0ac84,
+    });
+    rider.riding = true;
+    const anchor = inst.seatAnchor ?? new THREE.Vector3(0, 0.65, -0.15);
+    rider.root.position.set(anchor.x, Math.max(0, anchor.y - 0.72), anchor.z);
+    rider.update(0.05, 0, false, Infinity, true);
+    inst.root.add(rider.root);
+    pol.bikeRiderModel = rider;
   }
   pol.fallbackRoot.visible = false;
   pol.group.add(inst.root);
@@ -1058,67 +978,6 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
   pol.boundArch = arch;
   pol.boundHex = paintHex;
   pol.archetype = arch;
-}
-
-/** Upgrade all 14 On-Foot Officer visual slots to rigged animated `cop.glb` models (`COP_OUTFIT_HEX` / `SWAT_OUTFIT_HEX`)! */
-function buildRiggedOfficerVisuals(): void {
-  const clips = charAssets.getAnimations('cop');
-  const findClip = (n: string) => clips.find((c) => c.name.toLowerCase() === n.toLowerCase());
-  const runClip = findClip('run') ?? findClip('walk') ?? clips[0];
-  const aimClip = findClip('aim') ?? findClip('shoot') ?? runClip;
-  const aimBothClip = findClip('aimboth') ?? aimClip;
-  const cowerClip = findClip('cower') ?? findClip('stagger') ?? aimClip;
-  const downClip = findClip('down') ?? findClip('fall') ?? cowerClip;
-
-  for (let i = 0; i < officerVisuals.length; i++) {
-    const ov = officerVisuals[i];
-    if (ov.skinnedRoot) continue;
-    const root = charAssets.cloneSkinned('cop', { cloneMaterials: true, castShadow: !isPhoneTier, receiveShadow: true });
-    if (!root) continue;
-    root.traverse((o) => {
-      const m = o as THREE.Mesh;
-      if (!m.isMesh) return;
-      ensureMeshBoxUvs(m.geometry, 3.2);
-      const mat = m.material as THREE.MeshStandardMaterial;
-      if (mat.name.endsWith('_shirt')) { applyFabricPbr(mat); ov.shirtMats.push(mat); }
-      else if (mat.name.endsWith('_pants')) { applyFabricPbr(mat); ov.pantsMats.push(mat); }
-      else if (mat.name.endsWith('_shoes')) { applyFabricPbr(mat); ov.shoesMats.push(mat); }
-      else if (mat.name.endsWith('_hair')) { mat.roughness = 0.72; ov.hairMats.push(mat); }
-      else if (mat.name.endsWith('_skin')) { mat.roughness = 0.68; ov.skinMats.push(mat); }
-      else if (mat.name.endsWith('_badge')) { mat.metalness = 0.85; mat.roughness = 0.22; ov.badgeMats.push(mat); }
-    });
-    // Attach lightweight gun mesh to officer's right hand bone (`arm.R`)
-    const handBone = root.getObjectByName('arm.R') ?? root.getObjectByName('cop_hand.R');
-    if (handBone) {
-      const gunMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.78, roughness: 0.32 });
-      const pistol = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.22), gunMat);
-      pistol.position.set(0, -0.26, 0.12);
-      const smg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.14, 0.40), gunMat);
-      smg.position.set(0, -0.26, 0.18);
-      smg.visible = false;
-      handBone.add(pistol, smg);
-      ov.pistolMesh = pistol;
-      ov.smgMesh = smg;
-    }
-    const mixer = new THREE.AnimationMixer(root);
-    ov.skinnedRoot = root;
-    ov.mixer = mixer;
-    ov.runAction = runClip ? mixer.clipAction(runClip) : null;
-    ov.aimAction = aimClip ? mixer.clipAction(aimClip) : null;
-    ov.aimBothAction = aimBothClip ? mixer.clipAction(aimBothClip) : null;
-    ov.cowerAction = cowerClip ? mixer.clipAction(cowerClip) : null;
-    ov.downAction = downClip ? mixer.clipAction(downClip) : null;
-    if (ov.downAction) {
-      ov.downAction.setLoop(THREE.LoopOnce, 1);
-      ov.downAction.clampWhenFinished = true;
-    }
-    if (ov.runAction) {
-      ov.runAction.play();
-      ov.currentClip = 'run';
-    }
-    ov.fallbackRoot.visible = false;
-    ov.group.add(root);
-  }
 }
 
 let glbModelsLoaded = false;
@@ -1207,18 +1066,8 @@ const curbsideAssetsReady = Promise.all([
         }
       });
     }
-    // Upgrade Player Character, 14 Rigged `cop.glb` Officers & 18-slot Skeletal Pedestrian LOD Pool!
+    // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
     applyPlayerAvatar(0);
-    buildRiggedOfficerVisuals();
-    buildSkinnedPedPool();
-    // Re-sync any cop_bike slots if `vehicles.glb` finished before `cop.glb`
-    policeUnits.forEach((pol) => {
-      if (pol.boundArch === 'cop_bike' && !pol.bikeRiderRoot) {
-        pol.boundArch = '';
-        const slot = policeForce.slots[pol.slotIndex];
-        syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
-      }
-    });
     // Spawn flock of 14 circling city pigeons & crows above Glass Heights & plazas!
     for (let i = 0; i < 14; i++) {
       const bird = charAssets.clone(i % 3 === 0 ? 'crow' : 'pigeon', { castShadow: false, receiveShadow: false });
@@ -1497,7 +1346,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.4.1',
+  version: '4.5.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1921,7 +1770,8 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
     pol.stunTimer = 0;
   }
   for (const ov of officerVisuals) {
-    ov.group.visible = false;
+    ov.model.root.visible = false;
+    ov.model.reset();
   }
   heliGroup.visible = false;
   heliSpotGroup.visible = false;
@@ -3022,9 +2872,12 @@ const loop = new EngineLoop({
       if (!visible) continue;
 
       syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
-      if (pol.bikeRiderRoot) {
-        pol.bikeRiderRoot.visible = slot.aboard > 0;
-        if (pol.bikeRiderRoot.visible && pol.bikeRiderMixer) pol.bikeRiderMixer.update(dt);
+      if (pol.bikeRiderModel) {
+        pol.bikeRiderModel.root.visible = slot.aboard > 0;
+        if (pol.bikeRiderModel.root.visible) {
+          pol.bikeRiderModel.riding = true;
+          pol.bikeRiderModel.update(dt, 0, false, Infinity, true);
+        }
       }
 
       if (pol.stunTimer > 0) {
@@ -3104,27 +2957,25 @@ const loop = new EngineLoop({
       if (!slot.dismissed && dCop < nearestCopDist) nearestCopDist = dCop;
     }
 
-    // 2. Sync all 14 Rigged `cop.glb` On-Foot Officers (`COP_OUTFIT` / `SWAT_OUTFIT`, animations & car-vs-officer hits!)
+    // 2. Sync all 14 GPU-batched `cop.glb` On-Foot Officers (`COP_OUTFIT` / `SWAT_OUTFIT`, HeldWeapons & car-vs-officer hits!)
     for (let i = 0; i < policeForce.officers.length; i++) {
       const off = policeForce.officers[i];
       const ov = officerVisuals[i];
       if (!off.active) {
-        ov.group.visible = false;
+        ov.model.root.visible = false;
         continue;
       }
-      ov.group.visible = true;
+      ov.model.root.visible = true;
 
-      // Apply officer outfit (`COP_OUTFIT_HEX` vs `SWAT_OUTFIT_HEX`) + skin tone when newly spawned
       if (ov.boundSwat !== off.isSwat || ov.boundSkin !== off.skinHex) {
         const outfit = off.isSwat ? SWAT_OUTFIT_HEX : COP_OUTFIT_HEX;
-        for (const m of ov.shirtMats) m.color.setHex(outfit.shirt);
-        for (const m of ov.pantsMats) m.color.setHex(outfit.pants);
-        for (const m of ov.shoesMats) m.color.setHex(outfit.shoes);
-        for (const m of ov.hairMats) m.color.setHex(outfit.hair);
-        for (const m of ov.badgeMats) m.color.setHex(outfit.badge);
-        for (const m of ov.skinMats) m.color.setHex(off.skinHex);
-        if (ov.pistolMesh) ov.pistolMesh.visible = !off.isSwat;
-        if (ov.smgMesh) ov.smgMesh.visible = off.isSwat;
+        ov.model.setOutfit({
+          shirt: outfit.shirt,
+          pants: outfit.pants,
+          shoes: outfit.shoes,
+          hair: outfit.hair,
+          skin: off.skinHex,
+        });
         ov.boundSwat = off.isSwat;
         ov.boundSkin = off.skinHex;
       }
@@ -3138,6 +2989,7 @@ const loop = new EngineLoop({
           if (Math.abs(car.speed) > 6.5) {
             off.hp = 0;
             off.mode = 'down';
+            ov.model.flash();
             particles.burst({ x: off.x, y: 1.0, z: off.z, count: 14, speedMax: 7, colorStart: 0xffd26a, colorEnd: 0xff4d4d, additive: true });
             audio.playImpact(0.75);
             addHeat(1.0, true, 'Officer Struck', 'copDown');
@@ -3146,41 +2998,14 @@ const loop = new EngineLoop({
         }
       }
 
-      // Drive skeletal animation clip (`run` | `aim` | `aimBoth` | `cower` | `down`)
-      const wantClip =
-        off.mode === 'down'
-          ? 'down'
-          : off.mode === 'cough' || off.stunTimer > 0
-            ? 'cower'
-            : off.mode === 'shoot' || off.mode === 'roadblock'
-              ? (off.isSwat ? 'aimBoth' : 'aim')
-              : 'run';
-      if (ov.mixer) {
-        if (ov.currentClip !== wantClip) {
-          const mapAct: Record<string, THREE.AnimationAction | null> = {
-            run: ov.runAction,
-            aim: ov.aimAction,
-            aimBoth: ov.aimBothAction,
-            cower: ov.cowerAction,
-            down: ov.downAction,
-          };
-          const prevAct = mapAct[ov.currentClip];
-          const nextAct = mapAct[wantClip] ?? ov.runAction;
-          if (nextAct) {
-            nextAct.reset().play();
-            if (prevAct && prevAct !== nextAct) prevAct.crossFadeTo(nextAct, 0.16, false);
-          }
-          ov.currentClip = wantClip;
-        }
-        const moveSpd = Math.hypot(off.vx, off.vz);
-        if (wantClip === 'run' && ov.runAction) {
-          ov.runAction.timeScale = moveSpd < 0.35 ? 0.15 : Math.max(0.65, moveSpd / 4.8);
-        }
-        ov.mixer.update(dt);
-      }
-
-      ov.group.position.set(off.x, ov.skinnedRoot ? 0 : Math.abs(Math.sin(simTime * 11 + i)) * 0.07, off.z);
-      ov.group.rotation.set(ov.skinnedRoot ? 0 : (off.mode === 'down' ? Math.PI * 0.5 : 0), off.yaw, 0);
+      const aiming = off.mode === 'shoot' || off.mode === 'roadblock';
+      ov.model.cowering = off.mode === 'cough' || off.stunTimer > 0;
+      ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
+      const moveSpd = Math.hypot(off.vx, off.vz);
+      const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
+      ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
+      ov.model.root.rotation.set(0, off.yaw, 0);
+      ov.model.update(dt, moveSpd, off.mode === 'down', Infinity, inView);
 
       if (off.mode !== 'down') {
         const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
@@ -3201,7 +3026,22 @@ const loop = new EngineLoop({
       }
     };
     for (const sh of policeRes.shots) {
-      weapons.fireEnemyTracer(sh.fromX, sh.fromY, sh.fromZ, sh.toX, sh.toY, sh.toZ, sh.isSwat ? 0xffd166 : 0xffe49a, sh.isSwat);
+      let fx = sh.fromX, fy = sh.fromY, fz = sh.fromZ;
+      for (let oi = 0; oi < policeForce.officers.length; oi++) {
+        const off = policeForce.officers[oi];
+        if (!off.active || off.mode === 'down') continue;
+        if ((off.x - sh.fromX) * (off.x - sh.fromX) + (off.z - sh.fromZ) * (off.z - sh.fromZ) < 1.5) {
+          officerVisuals[oi].model.shoot();
+          const muz = new THREE.Vector3();
+          if (characterBodies.heldWeapons.muzzleOf(officerVisuals[oi].model, muz)) {
+            fx = muz.x;
+            fy = muz.y;
+            fz = muz.z;
+          }
+          break;
+        }
+      }
+      weapons.fireEnemyTracer(fx, fy, fz, sh.toX, sh.toY, sh.toZ, sh.isSwat ? 0xffd166 : 0xffe49a, sh.isSwat);
       audio.playWeaponSfx(sh.isSwat ? 'smg' : 'pistol');
       const hd = Math.hypot(activePos.x - sh.toX, activePos.z - sh.toZ);
       if (hd < (onFoot ? 1.15 : 2.2)) {
@@ -3670,57 +3510,53 @@ const loop = new EngineLoop({
     pipeline.setSsr(ssrStr, 32);
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
 
-    // Sync Skinned Pedestrians, Car Shadows & Lamp Pools BEFORE pipeline.render() (zero 1-frame lag & zero GC!)
-    if (skinnedPedPool.length > 0) {
-      const pedCap = isOverheadNow
-        ? (pipeline.tier === 'phone' || pipeline.tier === 'low' ? 0 : 4)
-        : (pipeline.tier === 'phone' || pipeline.tier === 'low' ? 4 : pipeline.tier === 'medium' ? 8 : 12);
-      const nearby: { idx: number; d2: number }[] = [];
-      for (let i = 0; i < crowd.pedestrians.length; i++) {
-        const p = crowd.pedestrians[i];
-        p.hiddenByLod = false;
-        const dx = p.x - camera.position.x;
-        const dz = p.z - camera.position.z;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < 46 * 46) nearby.push({ idx: i, d2 });
+    // Sync 100% GPU-Skinned GLB Pedestrians, Officers, HeldWeapons, ContactShadows & Car Shadows BEFORE pipeline.render()!
+    characterBodies.setCastShadows(pipeline.tier !== 'phone');
+    let pedCullView: CullBounds;
+    if (isOverheadNow) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      let hits = 0;
+      const gPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+      const cpt = new THREE.Vector3();
+      const cndc = new THREE.Vector2();
+      for (const [nx, ny] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+        cndc.set(nx, ny);
+        aimRaycaster.setFromCamera(cndc, camera);
+        if (aimRaycaster.ray.intersectPlane(gPlane, cpt) && Math.hypot(cpt.x - active.position.x, cpt.z - active.position.z) < 120) {
+          minX = Math.min(minX, cpt.x);
+          maxX = Math.max(maxX, cpt.x);
+          minZ = Math.min(minZ, cpt.z);
+          maxZ = Math.max(maxZ, cpt.z);
+          hits++;
+        }
       }
-      nearby.sort((a, b) => a.d2 - b.d2);
-      const count = Math.min(pedCap, nearby.length);
-      for (let s = 0; s < skinnedPedPool.length; s++) {
-        const slot = skinnedPedPool[s];
-        if (s >= count) {
-          slot.root.visible = false;
-          slot.assignedPedId = -1;
-          continue;
-        }
-        const p = crowd.pedestrians[nearby[s].idx];
-        p.hiddenByLod = true;
-        slot.root.visible = true;
-        if (slot.assignedPedId !== p.id) {
-          slot.assignedPedId = p.id;
-          for (const m of slot.shirtMats) m.color.setHex(p.shirtHex);
-          for (const m of slot.pantsMats) m.color.setHex(p.pantsHex);
-          for (const m of slot.skinMats) m.color.setHex(p.skinHex);
-          for (const m of slot.hairMats) m.color.setHex(p.hairHex);
-        }
-        slot.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
-        slot.root.rotation.set(0, p.yaw, 0);
-        const shouldRun = p.speed > 2.6;
-        if (shouldRun !== slot.running && slot.walkAction && slot.runAction) {
-          slot.running = shouldRun;
-          if (shouldRun) {
-            slot.runAction.reset().play();
-            slot.walkAction.crossFadeTo(slot.runAction, 0.18, false);
-          } else {
-            slot.walkAction.reset().play();
-            slot.runAction.crossFadeTo(slot.walkAction, 0.18, false);
-          }
-        }
-        if (slot.walkAction && !slot.running) slot.walkAction.timeScale = THREE.MathUtils.clamp(p.speed / 1.45, 0.5, 1.8);
-        if (slot.runAction && slot.running) slot.runAction.timeScale = THREE.MathUtils.clamp(p.speed / 3.2, 0.7, 1.5);
-        slot.mixer.update(dt);
-      }
+      pedCullView = hits >= 3
+        ? { minX, maxX, minZ, maxZ }
+        : { minX: active.position.x - 32, maxX: active.position.x + 32, minZ: active.position.z - 28, maxZ: active.position.z + 28 };
+    } else {
+      const cullSpan = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 52 : 76;
+      pedCullView = {
+        minX: active.position.x - cullSpan,
+        maxX: active.position.x + cullSpan,
+        minZ: active.position.z - cullSpan,
+        maxZ: active.position.z + cullSpan,
+      };
     }
+    for (let i = 0; i < crowd.pedestrians.length; i++) {
+      const p = crowd.pedestrians[i];
+      const pm = pedModels[i];
+      if (!pm) continue;
+      pm.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
+      pm.root.rotation.set(0, p.yaw, 0);
+      const inView =
+        p.x >= pedCullView.minX - 10 &&
+        p.x <= pedCullView.maxX + 10 &&
+        p.z >= pedCullView.minZ - 10 &&
+        p.z <= pedCullView.maxZ + 10;
+      pm.update(dt, p.speed, false, Infinity, inView);
+    }
+    characterBodies.setLighting(sky.night);
+    characterBodies.flushAll(pedCullView);
 
     let si = 0;
     const placeCarShadow = (x: number, y: number, z: number, yaw: number) => {
@@ -3917,6 +3753,8 @@ Object.assign(window, {
     policeForce,
     policeUnits,
     officerVisuals,
+    characterBodies,
+    pedModels,
     heliGroup,
     wantedDirector,
     curbsideBustMeter,
