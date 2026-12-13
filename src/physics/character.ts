@@ -513,7 +513,7 @@ export class CharacterActor {
   }
 
   /**
-   * Attach a skeletal GLB character (e.g. Curbside `player.glb` with Idle/Walk/Run + Combat clips).
+   * Attach a skeletal GLB character (e.g. a `player.glb` rig with Idle/Walk/Run + Combat clips).
    * Keeps the skeletal GLB visible at all times — including during Verlet ragdoll tumbles and
    * upright jumps (never reverts to the procedural mannequin or plays knockdown clips on jump).
    */
@@ -623,7 +623,7 @@ export class CharacterActor {
         localPos.copy(hm.position);
       }
     }
-    // In Curbside GLBs, armR rests at Rx(180°) with +Y down the arm to the fist; when raised to aim (Rx(+90°)),
+    // In the supported character rig, armR rests at Rx(180°) with +Y down the arm to the fist; when raised to aim (Rx(+90°)),
     // Rx(-90°) aligns weapon +Z (barrel) along armR +Y (straight forward) and weapon +Y (top) along armR -Z (straight up)!
     const gripQuat = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI * 0.5);
     this.handMountCache = { bone: armR, localPos, gripQuat };

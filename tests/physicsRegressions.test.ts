@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
-  ARSENAL,
   BoatActor,
   CharacterActor,
   ClothSimulation,
@@ -18,6 +17,7 @@ import {
   type HitTarget,
   type ResolveResult,
 } from '../src/index';
+import { TEST_ROCKET } from './fixtures/engineFixtures';
 import { radialDeadzone } from '../src/core/input';
 
 const SUN_DIR = new THREE.Vector3(0.4, 0.7, 0.5).normalize();
@@ -185,7 +185,7 @@ describe('Hitscan respects collider vertical extent', () => {
 });
 
 describe('Projectiles do not tunnel', () => {
-  const hydra = ARSENAL.find((w) => w.id === 'hydra')!;
+  const hydra = TEST_ROCKET;
   const mk = (z: number, vy: number): BallisticProjectile => ({
     ownerId: 1, team: 0, weapon: hydra,
     x: 0, y: 1.5, z,

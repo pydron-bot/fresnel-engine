@@ -3,14 +3,15 @@ import {
   buildSidewalkNetwork,
   CityMood,
   crossingClear,
-  CurbsideCrowdSim,
+  SidewalkCrowdSim,
   PED_HP,
   RoadGraph,
   walkSignalSecondsLeft,
   type CrowdCombatEvent,
 } from '../src/index';
+import { TEST_DENSITY_PROFILE } from './fixtures/engineFixtures';
 
-describe('Phase 2 (v4.6.0) — Sidewalk/Crosswalk Graph, CityMood & Pedestrian Combat AI', () => {
+describe('Sidewalk/Crosswalk Graph, CityMood & Pedestrian Combat AI', () => {
   it('builds 1.5m-inset sidewalk polylines, rounded corners & signalized crosswalks from RoadGraph', () => {
     const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 64, roadWidth: 16 });
     const net = buildSidewalkNetwork(graph, { inset: 1.5 });
@@ -37,8 +38,8 @@ describe('Phase 2 (v4.6.0) — Sidewalk/Crosswalk Graph, CityMood & Pedestrian C
     expect(crossingClear(c, [closingCar], 0, 2.0)).toBe(false);
   });
 
-  it('shifts CityMood crowd density from daytime Downtown/OldTown into late-night Neon Mile nightlife & rain hurry', () => {
-    const mood = new CityMood((x) => (x > 0 ? 'arts' : 'industrial'));
+  it('shifts CityMood crowd density from daytime districts into late-night nightlife districts & rain hurry', () => {
+    const mood = new CityMood((x) => (x > 0 ? 'nightlife' : 'works'), 17, 0, TEST_DENSITY_PROFILE);
     mood.set(13, 0);
     const dayInd = mood.densityAt(-50, 0);
     const dayArts = mood.densityAt(50, 0);
@@ -54,7 +55,7 @@ describe('Phase 2 (v4.6.0) — Sidewalk/Crosswalk Graph, CityMood & Pedestrian C
 
   it('simulates fighter punches, armed civilian shooting + weapon drops, car-dodge leaps, and 100 HP knockdowns', () => {
     const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 64, roadWidth: 16 });
-    const sim = new CurbsideCrowdSim(graph, 24, { seed: 2026 });
+    const sim = new SidewalkCrowdSim(graph, 24, { seed: 2026 });
     sim.seedAround(0, 0);
     expect(sim.pedestrians.length).toBe(24);
     expect(sim.pedestrians[0].hp).toBe(PED_HP);

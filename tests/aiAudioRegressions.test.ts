@@ -12,25 +12,26 @@ import {
   CharacterBatch,
   CharacterBodies,
   CrowdSystem,
-  CurbsideCrowdSim,
   DogPackSystem,
-  EXO_MUSIC_PRESETS,
   FormantVoice,
-  NorthridgeWildlifeSystem,
-  OffshoreSharkSystem,
+  OffshorePredatorSystem,
   ProceduralMusicEngine,
   RoadGraph,
   SeagullFlockSystem,
   SeededRandom,
+  SidewalkCrowdSim,
   SpatialHash2D,
   TrafficSystem,
   VehicleGlbLibrary,
   VehicleGlbLoadError,
+  WildlifeHerdSystem,
   type MusicDef,
   type RoadEdge,
   type TrafficAgent,
 } from '../src';
 import { holdParamAt } from '../src/audio/formantVoice';
+import { EXO_MUSIC_PRESETS } from '../examples/exogenesis/musicPresets';
+import { TEST_SPECIES, TEST_TRAFFIC_PROFILE } from './fixtures/engineFixtures';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -143,7 +144,7 @@ describe('traffic overtaking (speeders) is judged against lane geometry', () => 
 
   it('never drives head-on into oncoming traffic, completes the pass and merges back', () => {
     const g = straightRoad();
-    const traffic = new TrafficSystem(new THREE.Scene(), g, 10, () => 0, { seed: 7 });
+    const traffic = new TrafficSystem(new THREE.Scene(), g, 10, () => 0, { seed: 7, profile: TEST_TRAFFIC_PROFILE });
     const A = traffic.agents;
     const fwd = (k: number) => g.edges.find((e) => e.from === k && e.to === k + 1)!;
     const back = (k: number) => g.edges.find((e) => e.from === k + 1 && e.to === k)!;
@@ -172,7 +173,7 @@ describe('traffic overtaking (speeders) is judged against lane geometry', () => 
 
   it('refuses to start an overtake while an oncoming car is within the time-to-collision window', () => {
     const g = straightRoad();
-    const traffic = new TrafficSystem(new THREE.Scene(), g, 10, () => 0, { seed: 3 });
+    const traffic = new TrafficSystem(new THREE.Scene(), g, 10, () => 0, { seed: 3, profile: TEST_TRAFFIC_PROFILE });
     const A = traffic.agents;
     const fwd0 = g.edges.find((e) => e.from === 0 && e.to === 1)!;
     const back0 = g.edges.find((e) => e.from === 1 && e.to === 0)!;
@@ -230,7 +231,7 @@ describe('junction arbitration', () => {
   it('keeps every pair of cars apart on a grid with signalised and unsignalised junctions, without gridlock', () => {
     for (const seed of [1, 3, 4, 9]) {
       const g = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 60 });
-      const traffic = new TrafficSystem(new THREE.Scene(), g, 12, () => 0, { seed });
+      const traffic = new TrafficSystem(new THREE.Scene(), g, 12, () => 0, { seed, profile: TEST_TRAFFIC_PROFILE });
       const still = new Array(traffic.agents.length).fill(0);
       let maxStill = 0;
       let minD = Infinity;
@@ -289,10 +290,10 @@ describe('junction arbitration', () => {
     expect(withSep).toBeGreaterThan(0.25);
   });
 
-  it('CurbsideCrowdSim pedestrians spread out of a tight clump', () => {
+  it('SidewalkCrowdSim pedestrians spread out of a tight clump', () => {
     const run = (sep: boolean) => {
       const g = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 60 });
-      const sim = new CurbsideCrowdSim(g, 20, { seed: 4 });
+      const sim = new SidewalkCrowdSim(g, 20, { seed: 4 });
       sim.separationEnabled = sep;
       const rng = new SeededRandom(9);
       const anchor = sim.pedestrians[0];
@@ -449,7 +450,7 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     const scene = new THREE.Scene();
     const g = RoadGraph.createGrid({ cols: 3, rows: 3 });
     const traffic = new TrafficSystem(scene, g, 6, () => 0, { parkedCount: 2 });
-    traffic.attachVehicleArchetypes(new Map([['sedan', new THREE.BoxGeometry()]]));
+    traffic.attachVehicleArchetypes(new Map([['car', new THREE.BoxGeometry()]]));
     const crowd = new CrowdSystem(scene, g, 6);
     const w = watchInstancedDispose(scene);
     expect(w.meshes.length).toBeGreaterThan(8);
@@ -463,7 +464,7 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
 
   it('CharacterBatch.resize releases the old instanceMatrix buffer; disposed batches ignore late models', () => {
     const scene = new THREE.Scene();
-    const batch = new CharacterBatch('', 'player', 2, 16);
+    const batch = new CharacterBatch('', 'body', 2, 16);
     scene.add(batch.mesh);
     let disposeEvents = 0;
     batch.mesh.addEventListener('dispose', () => disposeEvents++);
@@ -483,25 +484,25 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
 
   it('CharacterBodies dispose frees all batches, held weapons and contact shadows', () => {
     const scene = new THREE.Scene();
-    const bodies = new CharacterBodies(scene, '');
+    const bodies = new CharacterBodies(scene, '', { bodies: ['a', 'b', 'c'], lazyBodies: ['c'] });
     const w = watchInstancedDispose(scene);
     bodies.dispose();
     bodies.dispose();
     expect(w.count()).toBe(w.meshes.length);
   });
 
-  it('wildlife systems dispose cleanly and a late forest.glb never reaches the scene', async () => {
+  it('wildlife systems dispose cleanly and a late wildlife GLB never reaches the scene', async () => {
     const scene = new THREE.Scene();
     const g = RoadGraph.createGrid({ cols: 3, rows: 3 });
-    const net = new CurbsideCrowdSim(g, 2).network;
+    const net = new SidewalkCrowdSim(g, 2).network;
     const dogs = new DogPackSystem(scene, net, 4, 1);
     const gulls = new SeagullFlockSystem(scene, 4);
-    const shark = new OffshoreSharkSystem(scene, -0.35, true);
-    const wild = new NorthridgeWildlifeSystem(scene, g, true);
+    const shark = new OffshorePredatorSystem(scene, -0.35, true);
+    const wild = new WildlifeHerdSystem(scene, g, true, { species: TEST_SPECIES });
 
     let resolveLoad!: (v: unknown) => void;
     vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(() => new Promise((r) => (resolveLoad = r)) as never);
-    const pending = wild.upgradeFromForestGlb('forest.glb');
+    const pending = wild.upgradeFromGlb('wildlife.glb');
     const w = watchInstancedDispose(scene);
     for (const sys of [dogs, gulls, shark, wild]) {
       sys.dispose();
@@ -511,7 +512,7 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     expect(scene.children.length).toBe(0);
 
     const fake = new THREE.Group();
-    for (const name of ['deer', 'buck', 'elk', 'moose', 'bear', 'raccoon', 'rabbit', 'owl']) {
+    for (const name of ['grazer', 'grazer_stride', 'grazer_graze', 'flier', 'flier_fly', 'extra']) {
       const node = new THREE.Group();
       node.name = name;
       node.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
@@ -752,7 +753,7 @@ describe('edge cases', () => {
 
   it('wildlife respawns ahead of the player heading, not along the origin->player bearing', () => {
     const scene = new THREE.Scene();
-    const wild = new NorthridgeWildlifeSystem(scene, RoadGraph.createGrid({ cols: 2, rows: 2 }), true);
+    const wild = new WildlifeHerdSystem(scene, RoadGraph.createGrid({ cols: 2, rows: 2 }), true, { species: TEST_SPECIES });
     const player = { x: 1000, z: 0, yaw: Math.PI, speed: 0, inCar: false }; // facing -Z, standing on +X
     wild.update(0.016, 12, 0, player, () => 0);
     for (const a of wild.animals) expect(a.z - player.z).toBeLessThan(0);
@@ -773,7 +774,7 @@ describe('edge cases', () => {
   it('injectable RNG makes traffic population deterministic', () => {
     const make = () => {
       const r = new SeededRandom(77);
-      return new TrafficSystem(new THREE.Scene(), RoadGraph.createGrid(), 12, () => 0, { rng: () => r.next() }).agents.map(
+      return new TrafficSystem(new THREE.Scene(), RoadGraph.createGrid(), 12, () => 0, { rng: () => r.next(), profile: TEST_TRAFFIC_PROFILE }).agents.map(
         (a) => `${a.archetype}/${a.trait}/${a.paintHex}`,
       );
     };

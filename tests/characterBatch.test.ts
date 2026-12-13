@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  BODY_KINDS,
   CharacterBatch,
   CharacterBodies,
   ClipBank,
   ContactShadows,
   HeldWeapons,
-  pickCrowdBody,
   poseForWeapon,
-  randomCrowdOutfit,
 } from '../src/index';
+import { TEST_HELD_WEAPONS } from './fixtures/engineFixtures';
 
 function buildSyntheticRigAndClips(): { rig: THREE.Group; clips: THREE.AnimationClip[] } {
   const rig = new THREE.Group();
@@ -89,7 +87,8 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
     expect(bank.upper.length).toBeGreaterThan(0);
 
     const scene = new THREE.Scene();
-    const batch = new CharacterBatch('', 'ped_slim', 8, 64, true);
+    const batch = new CharacterBatch('', 'slim', 8, 64, true);
+    batch.heldWeaponDefs = TEST_HELD_WEAPONS;
     scene.add(batch.mesh);
     batch.useModel(rig, clips);
 
@@ -126,7 +125,8 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
   it('merges HeldWeapons into 1 instanced draw call tracking armed CharacterModels and resolves barrel muzzles', () => {
     const { rig, clips } = buildSyntheticRigAndClips();
     const scene = new THREE.Scene();
-    const batch = new CharacterBatch('', 'cop', 8, 32, true);
+    const batch = new CharacterBatch('', 'guard', 8, 32, true);
+    batch.heldWeaponDefs = TEST_HELD_WEAPONS;
     scene.add(batch.mesh);
     batch.useModel(rig, clips);
 
@@ -136,12 +136,12 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
     pistolRoot.userData.muzzle = 0.24;
     pistolRoot.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.22), new THREE.MeshStandardMaterial({ color: 0x222222 })));
     const smgRoot = new THREE.Group();
-    smgRoot.name = 'smg';
+    smgRoot.name = 'rifle';
     smgRoot.userData.muzzle = 0.4;
     smgRoot.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.38), new THREE.MeshStandardMaterial({ color: 0x111111 })));
     weaponsScene.add(pistolRoot, smgRoot);
 
-    const held = new HeldWeapons('', 16);
+    const held = new HeldWeapons('', 16, TEST_HELD_WEAPONS);
     scene.add(held.mesh);
     held.useModel(weaponsScene);
 
@@ -149,7 +149,8 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
     const cop2 = batch.create({ shirt: '#22262d' });
     scene.add(cop1.root, cop2.root);
     cop1.hold('pistol', true);
-    cop2.hold('smg', true);
+    cop2.hold('rifle', true);
+    expect(cop2.armed).toBe('two');
     cop1.update(0.1, 1.8, false, Infinity, true);
     cop2.update(0.1, 3.6, false, Infinity, true);
 
@@ -160,27 +161,8 @@ describe('Phase 1 (v4.5.0) — CharacterBatch GPU-Skinned GLBs, ClipBank & HeldW
 
     const muzzle = new THREE.Vector3();
     expect(held.muzzleOf(cop1, muzzle)).toBe(true);
-    expect(poseForWeapon('rocket')).toBe('rocket');
-  });
-
-  it('registers all 9 Curbside GLB BodyKinds and generates varied street & tourist CrowdLook outfits', () => {
-    expect(BODY_KINDS).toEqual(['player', 'player_f', 'ped_slim', 'ped_stocky', 'ped_coat', 'cop', 'vex', 'tuna', 'pike']);
-    const scene = new THREE.Scene();
-    const bodies = new CharacterBodies(scene, '');
-    expect(bodies.batchList.length).toBe(9);
-
-    let s = 42;
-    const rng = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
-    const seenBodies = new Set<string>();
-    const seenPatterns = new Set<number>();
-    for (let i = 0; i < 80; i++) {
-      const b = pickCrowdBody(rng);
-      seenBodies.add(b);
-      const o = randomCrowdOutfit(b, rng, i % 2 === 0);
-      seenPatterns.add(o.look?.pattern ?? 0);
-    }
-    expect(seenBodies.size).toBe(5);
-    expect(seenPatterns.size).toBeGreaterThanOrEqual(4);
-    bodies.dispose();
+    expect(poseForWeapon('launcher', TEST_HELD_WEAPONS)).toBe('rocket');
+    expect(poseForWeapon('grenade', TEST_HELD_WEAPONS)).toBe(false);
+    expect(poseForWeapon('unknown', TEST_HELD_WEAPONS)).toBe(false);
   });
 });

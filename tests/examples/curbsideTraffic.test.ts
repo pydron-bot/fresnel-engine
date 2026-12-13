@@ -1,20 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { RoadGraph, TrafficSystem, rollDriverTrait, trafficPaintHex } from '../../src';
 import {
   CITY_TRAFFIC_MIX,
   COUNTRY_TRAFFIC_MIX,
+  CURBSIDE_CITY_TRAFFIC,
+  CURBSIDE_COUNTRY_TRAFFIC,
   DRIVER_TRAITS,
-  RoadGraph,
-  TrafficSystem,
-  rollDriverTrait,
-  trafficPaintHex,
-} from '../src';
+} from '../../examples/curbside-city/trafficProfile';
 
 function makeGridGraph(): RoadGraph {
   return RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 52 });
 }
 
-describe('Phase 3 (v4.7.0): 15/18 Traffic Archetypes, Live Parked Cars, Driver Traits & Road Rage', () => {
+describe('Curbside traffic data: 15/18 Traffic Archetypes, Live Parked Cars, Driver Traits & Road Rage', () => {
   it('exposes exact 15+1 City and 18+1 Country traffic mixes and liveries', () => {
     const citySum = CITY_TRAFFIC_MIX.reduce((s, [, w]) => s + w, 0);
     const countrySum = COUNTRY_TRAFFIC_MIX.reduce((s, [, w]) => s + w, 0);
@@ -25,14 +24,15 @@ describe('Phase 3 (v4.7.0): 15/18 Traffic Archetypes, Live Parked Cars, Driver T
     expect(CITY_TRAFFIC_MIX.some(([k]) => k === 'firetruck')).toBe(true);
     expect(COUNTRY_TRAFFIC_MIX.some(([k]) => k === 'logging_truck')).toBe(true);
     expect(COUNTRY_TRAFFIC_MIX.some(([k]) => k === 'rv')).toBe(true);
-    expect(trafficPaintHex('taxi', () => 0.5)).toBe(0xf2c12e);
-    expect(trafficPaintHex('firetruck', () => 0.5)).toBe(0xc3191c);
+    expect(trafficPaintHex('taxi', () => 0.5, CURBSIDE_CITY_TRAFFIC)).toBe(0xf2c12e);
+    expect(trafficPaintHex('firetruck', () => 0.5, CURBSIDE_CITY_TRAFFIC)).toBe(0xc3191c);
   });
 
   it('spawns live parked cars, triggers car alarms when hit, and wrecks at 0 HP', () => {
     const scene = new THREE.Scene();
     const graph = makeGridGraph();
     const traffic = new TrafficSystem(scene, graph, 8, () => 0, {
+      profile: CURBSIDE_CITY_TRAFFIC,
       parkedCount: 6,
       seed: 42,
     });
@@ -57,17 +57,17 @@ describe('Phase 3 (v4.7.0): 15/18 Traffic Archetypes, Live Parked Cars, Driver T
   });
 
   it('rolls all 5 DriverTraits, yields to sirens within 40m, and triggers panic/rage/bailOut on hard crash', () => {
-    expect(rollDriverTrait(0.1)).toBe('normal');
-    expect(rollDriverTrait(0.60)).toBe('speeder');
-    expect(rollDriverTrait(0.72)).toBe('cautious');
-    expect(rollDriverTrait(0.84)).toBe('hothead');
-    expect(rollDriverTrait(0.95)).toBe('distracted');
+    expect(rollDriverTrait(0.1, CURBSIDE_CITY_TRAFFIC)).toBe('normal');
+    expect(rollDriverTrait(0.60, CURBSIDE_CITY_TRAFFIC)).toBe('speeder');
+    expect(rollDriverTrait(0.72, CURBSIDE_CITY_TRAFFIC)).toBe('cautious');
+    expect(rollDriverTrait(0.84, CURBSIDE_CITY_TRAFFIC)).toBe('hothead');
+    expect(rollDriverTrait(0.95, CURBSIDE_CITY_TRAFFIC)).toBe('distracted');
     expect(DRIVER_TRAITS.speeder.overtakes).toBe(true);
     expect(DRIVER_TRAITS.distracted.drift).toBeGreaterThan(0);
 
     const scene = new THREE.Scene();
     const graph = makeGridGraph();
-    const traffic = new TrafficSystem(scene, graph, 6, () => 0, { countryMix: true, seed: 99 });
+    const traffic = new TrafficSystem(scene, graph, 6, () => 0, { profile: CURBSIDE_COUNTRY_TRAFFIC, seed: 99 });
     const driver = traffic.agents[0];
     driver.isPolice = false;
     driver.emergency = false;

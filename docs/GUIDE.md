@@ -498,7 +498,7 @@ if (hit) console.log(hit.distance, hit.nx, hit.nz, hit.collider.tag);
 
 ### 5.3 Tactical Weapons & Ballistics
 
-`src/combat/weapons.ts` exports data-driven FPS/arena weapon definitions (`ARSENAL` — 8 weapons: Carbine, Scatter, Hydra Rocket, Coil Pistol, Arc Blade, Flechette SMG, Rail Rifle, Arc Mortar), 4 `ROLES`, `resolveHitscan`, and `stepProjectile` (with bounce & splash damage).
+`src/combat/weapons.ts` exports the data shapes for a game's arsenal (`WeaponSpec`, `RoleSpec`), cover-aware `resolveHitscan`, and `stepProjectile` (with bounce & splash damage). The weapon/role tables themselves live with the game — e.g. Tethered's 8-weapon `ARSENAL` and 4 `ROLES` in [`examples/tether-arena/arsenal.ts`](../examples/tether-arena/arsenal.ts).
 
 ---
 
@@ -578,7 +578,9 @@ Zero-asset Web Audio engine hum, wind noise, impact thuds, and pentatonic pickup
 Ported from **Exo Genesis** — generates full multi-layer ambient, synthwave, orchestral, or intense combat soundtracks in real time with **zero `.mp3`/`.wav` files**:
 
 ```ts
-import { MusicDirector, EXO_MUSIC_PRESETS, CHANNEL0_MUSIC_PRESETS } from 'fresnel-engine';
+import { MusicDirector } from 'fresnel-engine';
+// Moods are game data: e.g. examples/exogenesis/musicPresets.ts or examples/signoff/musicPresets.ts
+import { EXO_MUSIC_PRESETS } from './musicPresets';
 
 const music = new MusicDirector(EXO_MUSIC_PRESETS);
 
@@ -642,9 +644,11 @@ music.register('boss-reactor', myBossTheme);
 Ported from **Sign Off** — shapes a sawtooth glottal buzz + onset breath noise through 3 gliding bandpass formant filters:
 
 ```ts
-import { FormantVoice, VOICE_PROFILES } from 'fresnel-engine';
+import { FormantVoice } from 'fresnel-engine';
+import { VOICE_PROFILES } from './voices'; // game data, e.g. examples/signoff/voices.ts
 
-const voice = new FormantVoice(music.audioContext!, music.outputNode!);
+// Optional 4th argument registers named voices so `say()` also accepts their ids.
+const voice = new FormantVoice(music.audioContext!, music.outputNode!, Math.random, VOICE_PROFILES);
 
 // Slot 0 = P1 (interrupts only P1's previous vocal), Slot 1 = P2:
 voice.say(0, VOICE_PROFILES.dale, 'shout', 0.85);
@@ -674,7 +678,7 @@ Every system above is exercised in a complete, self-contained demo inside `examp
 | **2.5D Broadcast Fighter** | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | `applyBandedRimShader`, `addStylizedOutline`, `addPlanarReflection`, `BroadcastPostPass`, `DynamicFlashLights`, `FormantVoice`, `MusicDirector` (TV muffle), `room.glb` live CRT render-to-texture |
 | **Colony Defense RTS** | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | `ProceduralMusicEngine`, `MusicDirector` (6 moods + stem studio), `PrintedConstruction`, `ShieldDomes`, `DynamicFlashLights`, `AssetLibrary`, Sol day/night bioluminescence |
 | **5v5 Arena FPS** | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `AssetLibrary`, `FirstPersonViewModelRig` (8 weapons + ADS), `combat/weapons`, articulated GLB gait animation, `CollisionWorld`, `ParticleSystem` |
-| **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `CharacterBodies` (GPU-skinned GLBs + `HeldWeapons`), `SidewalkNetwork` & `CurbsideCrowdSim`, `TrafficSystem` (15/18 archetypes, parked cars, 5 `DriverTrait`s), `DogPackSystem`, `OffshoreSharkSystem`, `NorthridgeWildlifeSystem`, `MinimapRadar`, `WorldMapOverlay`, `DebugDiagnostics` |
+| **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `CharacterBodies` (GPU-skinned GLBs + `HeldWeapons`), `SidewalkNetwork` & `SidewalkCrowdSim`, `TrafficSystem` (15/18 archetypes, parked cars, 5 `DriverTrait`s), `DogPackSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`, `MinimapRadar`, `WorldMapOverlay`, `DebugDiagnostics` |
 | **Open-World Sandbox** | [`examples/alpine-sandbox/main.ts`](../examples/alpine-sandbox/main.ts) | `TerrainSystem`, `WaterSurface`, `BoatActor`, `VehicleActor`, `CharacterActor` (IK + Ragdoll), `FoliageSystem`, `WindField`, `WeatherSystem` |
 | **Physics & Lidar Lab** | [`examples/collision-arena/main.ts`](../examples/collision-arena/main.ts) | `CollisionWorld` raycasts, `AutopilotDriver`, `EventBus`, `SceneManager` |
 
@@ -698,12 +702,14 @@ Every system above is exercised in a complete, self-contained demo inside `examp
 ## 12. Advanced Engine Systems Added in `v3.1–v4.9`
 
 ### 12.1 `CharacterBatch` GPU-Skinned GLBs, `ClipBank` & `HeldWeapons` (`src/assets/characterBatch.ts`)
-Renders hundreds of animated Blender GLB characters in **1 draw call per body kind** by packing bone matrices, outfits, variant masks (6 hairstyles, 7 hats, 4 bags, sunglasses), and 6 procedural GLSL shirt patterns into a `FloatType` `DataTexture` (`uCrowdTex`), paired with 1-draw `HeldWeapons` (11 weapons) and 1-draw SDF `ContactShadows`:
+Renders hundreds of animated Blender GLB characters in **1 draw call per body kind** by packing bone matrices, outfits, variant masks (6 hairstyles, 7 hats, 4 bags, sunglasses), and 6 procedural GLSL shirt patterns into a `FloatType` `DataTexture` (`uCrowdTex`), paired with 1-draw `HeldWeapons` and 1-draw SDF `ContactShadows`. Body ids, lazy bodies and held weapons (`HeldWeaponDef[]`) are game data passed in `CharacterBodiesOptions`:
 
 ```ts
-import { CharacterBodies, pickCrowdBody, randomCrowdOutfit } from 'fresnel-engine';
+import { CharacterBodies } from 'fresnel-engine';
+// Curbside's bodies, held weapons & crowd-look roller (examples/curbside-city/characterProfile.ts):
+import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 
-const bodies = new CharacterBodies(scene, '/assets/curbside/', { castShadows: true });
+const bodies = new CharacterBodies(scene, '/assets/curbside/', { ...CURBSIDE_CHARACTER_BODIES, castShadows: true });
 const npc = bodies.create(pickCrowdBody(Math.random), randomCrowdOutfit('ped_slim', Math.random));
 scene.add(npc.root);
 
@@ -713,14 +719,14 @@ bodies.setLighting(sky.night);
 bodies.flushAll({ minX: px - 40, maxX: px + 40, minZ: pz - 40, maxZ: pz + 40 });
 ```
 
-### 12.2 `SidewalkNetwork`, `CurbsideCrowdSim` & Upgraded `TrafficSystem` (`src/ai/sidewalks.ts`, `src/ai/traffic.ts`)
-- **`buildSidewalkNetwork` & `CurbsideCrowdSim`**: Builds `1.5 m`-inset pavement polylines and signalized/median zebra crosswalks directly from `RoadGraph`, driving `CityMood` (day/night/nightlife/rain density), clustered off-screen spawns, speeding-car dodge leaps, `100 HP` stagger/knockdown/KO/fire/smoke-cough states, and `calm / fighter / armed` retaliation. Connect `traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId)` so cars yield to crossing pedestrians.
-- **`TrafficSystem` (15 City / 18 Country Archetypes + Parked Cars + 5 `DriverTrait`s)**: Pass `{ countryMix, parkedCount, parkingSpots, seed }` to stream all 15 City (`CITY_TRAFFIC_MIX`) or 18 Country (`COUNTRY_TRAFFIC_MIX`) GLB archetypes plus live stealable/alarm-equipped parked cars, `50%` emergency ambulances/firetrucks with sirens, `speeder` overtaking, `40 m` siren pull-over yielding (`traffic.sirenSources`), and crash Panic / Road Rage / Bail-Out via `traffic.damageAgent()` & `traffic.consumeEvents()`.
+### 12.2 `SidewalkNetwork`, `SidewalkCrowdSim` & Upgraded `TrafficSystem` (`src/ai/sidewalks.ts`, `src/ai/traffic.ts`)
+- **`buildSidewalkNetwork` & `SidewalkCrowdSim`**: Builds `1.5 m`-inset pavement polylines and signalized/median zebra crosswalks directly from `RoadGraph`, driving `CityMood` (day/night/nightlife/rain density), clustered off-screen spawns, speeding-car dodge leaps, `100 HP` stagger/knockdown/KO/fire/smoke-cough states, and `calm / fighter / armed` retaliation. District kinds, densities, temper odds and loot come from a `CrowdProfile` (`opts.profile`; neutral `DEFAULT_CROWD_PROFILE`, Curbside's in `examples/curbside-city/crowdProfile.ts`). Connect `traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId)` so cars yield to crossing pedestrians.
+- **`TrafficSystem` (data-driven archetypes + Parked Cars + `DriverTrait`s)**: Pass `{ profile, parkedCount, parkingSpots, seed }`; the `TrafficProfile` supplies archetypes (liveries, police, emergency shares, two-wheelers), the spawn mix, parkable set and driver-trait tunings (neutral `DEFAULT_TRAFFIC_PROFILE`; Curbside's 15 City / 18 Country mixes and 5 traits live in `examples/curbside-city/trafficProfile.ts`). Streams GLB archetypes plus live stealable/alarm-equipped parked cars, emergency responders with sirens, `speeder` overtaking, `40 m` siren pull-over yielding (`traffic.sirenSources`), and crash Panic / Road Rage / Bail-Out via `traffic.damageAgent()` & `traffic.consumeEvents()`.
 
 ### 12.3 Fauna & Wildlife (`src/ai/wildlifeAndDogs.ts`)
 - **`DogPackSystem`**: 1-draw instanced stray & leashed dogs (`trot, sniff, chase, flee, down, led`) that trot sidewalks, chase sprinting runners (`3.5 s`), and bolt from gunfire (`32 m`).
-- **`SeagullFlockSystem` & `OffshoreSharkSystem`**: Coastal wheeling gulls and offshore circling/charging shark (`SHARK_WATERS = 45 m`, upgradeable from `island.glb`).
-- **`NorthridgeWildlifeSystem`**: 8-species instanced herds (`deer, buck, elk, moose, bear, raccoon, rabbit, owl`) upgraded from `forest.glb` pose meshes, with dawn/dusk road crossings, bears rearing up, nighttime retro-reflective headlight eye-shine, and deer-in-headlights `freeze`.
+- **`SeagullFlockSystem` & `OffshorePredatorSystem`**: Coastal wheeling gulls and an offshore circling/charging predator (`safeDistance`, default `45 m`; `upgradeFromGlb(url, nodeName)`).
+- **`WildlifeHerdSystem`**: Instanced herds of game-defined species (`WildlifeSpeciesDef[]`: herd size, coat, scale, eyes, flee speed, flier / rearing / freeze flags, GLB pose node names) upgraded via `upgradeFromGlb(url)`, with dawn/dusk road crossings, rearing, nighttime retro-reflective headlight eye-shine, and freeze-in-headlights. Curbside's 8 Northridge species live in `examples/curbside-city/wildlifeProfile.ts`.
 
 ### 12.4 Render Lab Parity Modules (`src/render/webgl/`, `src/world/`, `src/physics/simulations.ts`)
 - **Materials & Lighting**: `advancedMaterials.ts` (POM + self-shadowing, Interior Mapping, Thin-Film, Charlie Velvet, Burley SSS, Multi-Scatter Gold), `csm.ts` (Cascaded/VSM Shadows), `lightingAdvanced.ts` (Clustered & Analytic Area Lights), `gi.ts` (SH L2 Irradiance Probes + SSGI), `froxelFog.ts`, `postAdvanced.ts` (FSR 1 EASU+RCAS, TAA, Hi-Z, VRS), and `bvhRaytracer.ts` (SAH BVH progressive path-tracer reference).

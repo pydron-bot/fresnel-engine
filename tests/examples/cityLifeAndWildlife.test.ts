@@ -1,24 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  CurbsideCrowdSim,
   DogPackSystem,
   DynamicFlashLights,
-  NorthridgeWildlifeSystem,
-  OffshoreSharkSystem,
+  OffshorePredatorSystem,
   ParticleSystem,
   RoadGraph,
-  SHARK_WATERS,
+  SidewalkCrowdSim,
   TrafficSystem,
-  WILDLIFE_KINDS,
-} from '../src';
-import { LivingCityDirector } from '../examples/curbside-city/livingCity';
+  WildlifeHerdSystem,
+} from '../../src';
+import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
+import { CURBSIDE_CITY_TRAFFIC } from '../../examples/curbside-city/trafficProfile';
+import { NORTHRIDGE_SPECIES, SHARK_WATERS } from '../../examples/curbside-city/wildlifeProfile';
+import { LivingCityDirector } from '../../examples/curbside-city/livingCity';
 
 describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshore Shark & 8-Species Wildlife', () => {
   it('simulates stray dogs chasing sprinting runners, bolting from gunfire, and leashed walkers', () => {
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 44 });
-    const crowd = new CurbsideCrowdSim(graph, 14, { seed: 5 });
+    const crowd = new SidewalkCrowdSim(graph, 14, { seed: 5, profile: CURBSIDE_CROWD_PROFILE });
     const dogs = new DogPackSystem(scene, crowd.network, 6, 2);
     expect(dogs.dogs.filter((d) => d.mode === 'led').length).toBe(2);
 
@@ -42,10 +43,10 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
   });
 
   it('spawns all 8 Northridge wildlife species with nighttime headlight eye-shine & deer-in-headlights freeze, plus Low Key Shark', () => {
-    expect(WILDLIFE_KINDS).toEqual(['deer', 'buck', 'elk', 'moose', 'bear', 'raccoon', 'rabbit', 'owl']);
+    expect(NORTHRIDGE_SPECIES.map((s) => s.id)).toEqual(['deer', 'buck', 'elk', 'moose', 'bear', 'raccoon', 'rabbit', 'owl']);
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 3, rows: 3, spacing: 50 });
-    const wild = new NorthridgeWildlifeSystem(scene, graph, true);
+    const wild = new WildlifeHerdSystem(scene, graph, true, { species: NORTHRIDGE_SPECIES });
     expect(wild.animals.length).toBe(22);
     expect(wild.animals.find((a) => a.kind === 'moose')?.mass).toBe(0.45);
 
@@ -60,7 +61,7 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
     expect(deer.mode).toBe('freeze');
 
     // Offshore shark builds menace past SHARK_WATERS (45m) and circles/charges swimmer!
-    const shark = new OffshoreSharkSystem(scene, -0.35, true);
+    const shark = new OffshorePredatorSystem(scene, -0.35, true, { safeDistance: SHARK_WATERS });
     let bit = false;
     for (let i = 0; i < 120; i++) {
       shark.update(0.1, i * 0.1, { x: 100, z: 100 }, SHARK_WATERS + 25, () => { bit = true; });
@@ -72,8 +73,8 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
   it('dispatches physical Ambulance Medics for injured KO pedestrians & Mugging scenes with recoverable bags (zero wireframe markers)', () => {
     const scene = new THREE.Scene();
     const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 48 });
-    const traffic = new TrafficSystem(scene, graph, 16, () => 0, { seed: 11 });
-    const crowd = new CurbsideCrowdSim(graph, 20, { seed: 11 });
+    const traffic = new TrafficSystem(scene, graph, 16, () => 0, { seed: 11, profile: CURBSIDE_CITY_TRAFFIC });
+    const crowd = new SidewalkCrowdSim(graph, 20, { seed: 11, profile: CURBSIDE_CROWD_PROFILE });
     const particles = new ParticleSystem(scene, 64, 64);
     const flashes = new DynamicFlashLights();
     const director = new LivingCityDirector(scene);

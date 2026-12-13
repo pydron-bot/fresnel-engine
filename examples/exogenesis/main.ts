@@ -29,7 +29,6 @@ import {
   FlowFieldGrid,
   createAlienRegolithPbr,
   MusicDirector,
-  EXO_MUSIC_PRESETS,
   MUSIC_LAYERS,
   TouchControls,
   detectDevice,
@@ -37,6 +36,7 @@ import {
   type ShieldLook,
   type WeatherMode,
 } from '../../src/index';
+import { EXO_MUSIC_PRESETS } from './musicPresets';
 
 // ---------- Config & URL Parameters ----------
 const params = new URLSearchParams(window.location.search);

@@ -8,6 +8,7 @@ import { getNoiseBuffer } from './noise';
 
 export type VocalKind = 'effort' | 'shout' | 'pain' | 'oof' | 'scream' | 'talk';
 
+/** A character's voice: base pitch (Hz), vocal-tract scale, breathiness, grit, optional vibrato & jaw clack. */
 export interface VoiceProfile {
   readonly pitch: number;
   readonly tract: number;
@@ -17,15 +18,8 @@ export interface VoiceProfile {
   readonly clack?: boolean;
 }
 
-export const VOICE_PROFILES: Readonly<Record<string, VoiceProfile>> = {
-  dale: { pitch: 118, tract: 1.0, breath: 0.25, grit: 0.15 },
-  rox: { pitch: 225, tract: 1.17, breath: 0.45, grit: 0.05 },
-  hollis: { pitch: 86, tract: 0.9, breath: 0.2, grit: 0.45 },
-  mumbles: { pitch: 290, tract: 1.35, breath: 0.1, grit: 0.25, clack: true },
-  margaret: { pitch: 195, tract: 1.12, breath: 0.2, grit: 0 },
-  gus: { pitch: 102, tract: 0.95, breath: 0.3, grit: 0.35 },
-  gideon: { pitch: 128, tract: 1.0, breath: 0.2, grit: 0.15, vibrato: [0.6, 6] },
-};
+/** Neutral mid-pitch voice, used when `say()` is given an unknown voice id. */
+export const DEFAULT_VOICE_PROFILE: VoiceProfile = { pitch: 118, tract: 1.0, breath: 0.25, grit: 0.15 };
 
 type Vowel = readonly [number, number, number];
 const AH: Vowel = [800, 1200, 2500];
@@ -81,13 +75,15 @@ export class FormantVoice {
     private readonly ctx: BaseAudioContext,
     private readonly out: AudioNode,
     private readonly rng: () => number = Math.random,
+    /** Named voices resolvable by id in `say()`. */
+    private readonly voices: Readonly<Record<string, VoiceProfile>> = {},
   ) {}
 
   say(slot: number, profileOrId: string | VoiceProfile, kind: VocalKind, intensity = 0.6): void {
     if (this.disposed) return;
     const c = this.ctx;
     const t = c.currentTime + 0.005;
-    const v = typeof profileOrId === 'string' ? (VOICE_PROFILES[profileOrId] ?? VOICE_PROFILES.dale) : profileOrId;
+    const v = typeof profileOrId === 'string' ? (this.voices[profileOrId] ?? DEFAULT_VOICE_PROFILE) : profileOrId;
     const s = SHAPES[kind];
     const size = Math.max(0, Math.min(1, intensity));
     const random = this.rng;

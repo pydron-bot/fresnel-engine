@@ -13,7 +13,8 @@
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { getMapLotHeight, ISLAND_ROOF_PALETTE, type CityMapFile, type CollisionWorld, type MapCityBuilder } from '../../src/index';
+import { getMapLotHeight, type CityMapFile, type CollisionWorld, type MapCityBuilder } from '../../src/index';
+import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];

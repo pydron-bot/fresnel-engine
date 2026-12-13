@@ -1,14 +1,14 @@
 /**
- * Authentic 1:1 Curbside GPU-Instanced AI Traffic, Live Parked Cars, Driver Traits & Road Rage
- * (`src/ai/traffic.ts` — Phase 3 `v4.7.0`):
- *  - All 15 City (`CITY_TRAFFIC_MIX`) & 18 Northridge (`COUNTRY_TRAFFIC_MIX`) vehicle archetypes with
- *    exact Curbside liveries (`taxi, ambulance, firetruck, bus, garbage_truck, tow_truck, limo, ice_cream_van,
- *    logging_truck, rv, scooter, atv, wagon`, etc.) and `50%` of ambulances & firetrucks responding on
- *    active emergency calls (`17 m/s`, flashing sirens!).
- *  - Live interactive kerbside & car-park `parked` GLB vehicles (stealable, smashable, car-alarm-equipped!).
- *  - 5 `DriverTrait` personalities (`normal 55%, speeder 12%, cautious 12%, hothead 10%, distracted 11%`):
- *    speeder oncoming-lane overtaking, cautious green-light delay, hothead tailgating/horns, distracted
- *    lane drift + windshield phone glow, siren pull-over yielding (`40 m`), and crash Panic vs. Road Rage pursuit!
+ * GPU-Instanced AI Traffic, Live Parked Cars, Driver Traits & Road Rage (`src/ai/traffic.ts`):
+ *  - Data-driven vehicle archetypes (`TrafficProfile`): weighted spawn mix, parkable set, fixed or pooled
+ *    liveries, police units, and emergency responders (a configurable share of an archetype responding
+ *    on active calls at `emergencySpeed` with flashing sirens).
+ *  - Live interactive kerbside & car-park `parked` vehicles (stealable, smashable, car-alarm-equipped).
+ *  - `DriverTrait` personalities with per-trait tunings (cruise/turn speed, following gap, amber
+ *    behaviour, reaction delay, honking, lane drift, overtaking, crash panic vs. road-rage odds), siren
+ *    pull-over yielding (`40 m`), and crash Panic vs. Road Rage pursuit. Trait names, tunings and shares are
+ *    game data supplied through the profile; `DEFAULT_TRAFFIC_PROFILE` is a neutral single-archetype,
+ *    single-trait setup.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -17,33 +17,10 @@ import { steerFlee } from './steering';
 import { SpatialHash2D } from './spatialHash';
 import type { CollisionWorld } from '../physics/collision';
 
-export type TrafficArchetype =
-  | 'sedan'
-  | 'compact'
-  | 'sports'
-  | 'muscle'
-  | 'pickup'
-  | 'van'
-  | 'taxi'
-  | 'police'
-  | 'police_suv'
-  | 'swat'
-  | 'cop_bike'
-  | 'scooter'
-  | 'atv'
-  | 'bus'
-  | 'limo'
-  | 'garbage_truck'
-  | 'tow_truck'
-  | 'ice_cream_van'
-  | 'ambulance'
-  | 'firetruck'
-  | 'wagon'
-  | 'logging_truck'
-  | 'rv'
-  | 'snowplough';
-
-export type DriverTrait = 'normal' | 'speeder' | 'cautious' | 'hothead' | 'distracted';
+/** Vehicle archetype id (free-form, chosen by the game, e.g. `'sedan'`). */
+export type TrafficArchetype = string;
+/** Driver personality id (free-form, chosen by the game, e.g. `'normal'`). */
+export type DriverTrait = string;
 export type RageOutcome = 'argue' | 'blows' | 'chase';
 
 export interface DriverTraitTune {
@@ -58,117 +35,81 @@ export interface DriverTraitTune {
   overtakes: boolean;
   /** Hit hard by player: [panicShare, rageShare] (remainder bail out). */
   hit: readonly [number, number];
+  /** Road-rage outcome odds: [chaseShare, blowsShare] (remainder argue). Defaults to `[0, 0]`. */
+  rage?: readonly [number, number];
 }
 
-export const DRIVER_TRAIT_SHARES: ReadonlyArray<readonly [DriverTrait, number]> = [
-  ['normal', 0.55],
-  ['speeder', 0.12],
-  ['cautious', 0.12],
-  ['hothead', 0.10],
-  ['distracted', 0.11],
-];
+/** Per-archetype traffic data. */
+export interface TrafficArchetypeDef {
+  /** Fixed livery hex (no roll), or a livery pool (one rolled per spawn). Omitted → `streetPaints`. */
+  readonly paint?: number | readonly number[];
+  /** Police unit: sirens while panicking, never rages or bails out, always drives `defaultTrait`. */
+  readonly police?: boolean;
+  /** Share of moving spawns of this archetype that respond on an emergency call (sirens, `emergencySpeed`). */
+  readonly emergencyShare?: number;
+  /** Two-wheeler: leans harder into turns. */
+  readonly twoWheeler?: boolean;
+}
 
-export const DRIVER_TRAITS: Readonly<Record<DriverTrait, DriverTraitTune>> = {
-  normal: { cruise: 1.0, turn: 1.0, gap: 1.0, amber: 7.0, react: [0, 0], honkPlayer: 1.5, honkSlow: 12, drift: 0, overtakes: false, hit: [0.55, 0.25] },
-  speeder: { cruise: 1.25, turn: 1.15, gap: 0.6, amber: 4.5, react: [0, 0], honkPlayer: 1.0, honkSlow: 4, drift: 0, overtakes: true, hit: [0.45, 0.40] },
-  cautious: { cruise: 0.70, turn: 0.75, gap: 1.5, amber: 10.0, react: [1.5, 2.5], honkPlayer: 4.0, honkSlow: 999, drift: 0, overtakes: false, hit: [0.55, 0.05] },
-  hothead: { cruise: 1.10, turn: 1.05, gap: 0.55, amber: 6.0, react: [0, 0], honkPlayer: 0.5, honkSlow: 2, drift: 0, overtakes: false, hit: [0.20, 0.70] },
-  distracted: { cruise: 0.95, turn: 0.90, gap: 1.0, amber: 7.0, react: [1.0, 3.0], honkPlayer: 2.5, honkSlow: 999, drift: 0.45, overtakes: false, hit: [0.50, 0.10] },
+/** Complete traffic population & driver behaviour data for `TrafficSystem`. */
+export interface TrafficProfile {
+  readonly archetypes: Readonly<Record<TrafficArchetype, TrafficArchetypeDef>>;
+  /** Weighted spawn mix for moving traffic (`[archetype, weight]`, weights summing to ~1). */
+  readonly mix: ReadonlyArray<readonly [TrafficArchetype, number]>;
+  /** Archetypes picked uniformly for parked cars. */
+  readonly parkable: readonly TrafficArchetype[];
+  /** Random paint pool for archetypes without their own livery. */
+  readonly streetPaints: readonly number[];
+  /** Geometry used by `attachVehicleArchetypes` for agents whose archetype has none. */
+  readonly fallbackArchetype: TrafficArchetype;
+  readonly driverTraits: Readonly<Record<DriverTrait, DriverTraitTune>>;
+  /** Weighted driver trait shares (`[trait, share]`). */
+  readonly driverTraitShares: ReadonlyArray<readonly [DriverTrait, number]>;
+  /** Trait of police / emergency drivers and the fallback for unknown traits. */
+  readonly defaultTrait: DriverTrait;
+  /** Cruise speed (m/s) of emergency responders. */
+  readonly emergencySpeed: number;
+}
+
+/** Neutral profile: one generic `car` archetype in varied street paints, every driver `normal`. */
+export const DEFAULT_TRAFFIC_PROFILE: TrafficProfile = {
+  archetypes: { car: {} },
+  mix: [['car', 1]],
+  parkable: ['car'],
+  streetPaints: [0xc8342b, 0x2f6fc0, 0xd9d6cc, 0xe8b923, 0x3d7a4a, 0x1f2328, 0x8a8f96, 0x7a2f5a, 0xc86a2b],
+  fallbackArchetype: 'car',
+  driverTraits: {
+    normal: { cruise: 1.0, turn: 1.0, gap: 1.0, amber: 7.0, react: [0, 0], honkPlayer: 1.5, honkSlow: 12, drift: 0, overtakes: false, hit: [0.55, 0.25], rage: [0.15, 0.15] },
+  },
+  driverTraitShares: [['normal', 1]],
+  defaultTrait: 'normal',
+  emergencySpeed: 17.0,
 };
 
-export function rollDriverTrait(r: number): DriverTrait {
+export function rollDriverTrait(r: number, profile: TrafficProfile = DEFAULT_TRAFFIC_PROFILE): DriverTrait {
   let acc = 0;
-  for (const [t, share] of DRIVER_TRAIT_SHARES) {
+  for (const [t, share] of profile.driverTraitShares) {
     acc += share;
     if (r < acc) return t;
   }
-  return 'normal';
+  return profile.defaultTrait;
 }
 
-export function rollRageOutcome(trait: DriverTrait, r: number): RageOutcome {
-  const table: Record<DriverTrait, readonly [number, number]> = {
-    hothead: [0.35, 0.30],
-    speeder: [0.40, 0.15],
-    normal: [0.15, 0.15],
-    cautious: [0.0, 0.05],
-    distracted: [0.10, 0.10],
-  };
-  const [chase, blows] = table[trait];
+export function rollRageOutcome(trait: DriverTrait, r: number, profile: TrafficProfile = DEFAULT_TRAFFIC_PROFILE): RageOutcome {
+  const [chase, blows] = profile.driverTraits[trait]?.rage ?? [0, 0];
   return r < chase ? 'chase' : r < chase + blows ? 'blows' : 'argue';
 }
 
-/** Exact Original Curbside 15-vehicle City traffic mix (`game/population.ts`). */
-export const CITY_TRAFFIC_MIX: ReadonlyArray<readonly [TrafficArchetype, number]> = [
-  ['sedan', 0.23],
-  ['compact', 0.18],
-  ['taxi', 0.12],
-  ['pickup', 0.10],
-  ['van', 0.10],
-  ['sports', 0.07],
-  ['muscle', 0.04],
-  ['scooter', 0.025],
-  ['bus', 0.025],
-  ['limo', 0.02],
-  ['garbage_truck', 0.015],
-  ['tow_truck', 0.015],
-  ['ice_cream_van', 0.015],
-  ['ambulance', 0.015],
-  ['firetruck', 0.01],
-  ['police', 0.02],
-];
-
-/** Exact Original Curbside 18-vehicle Northridge mountain-valley traffic mix (`game/population.ts`). */
-export const COUNTRY_TRAFFIC_MIX: ReadonlyArray<readonly [TrafficArchetype, number]> = [
-  ['pickup', 0.30],
-  ['sedan', 0.14],
-  ['van', 0.12],
-  ['compact', 0.08],
-  ['wagon', 0.06],
-  ['muscle', 0.06],
-  ['logging_truck', 0.04],
-  ['tow_truck', 0.035],
-  ['rv', 0.025],
-  ['sports', 0.025],
-  ['taxi', 0.015],
-  ['garbage_truck', 0.015],
-  ['bus', 0.015],
-  ['scooter', 0.01],
-  ['atv', 0.01],
-  ['ice_cream_van', 0.01],
-  ['ambulance', 0.015],
-  ['firetruck', 0.015],
-  ['police_suv', 0.01],
-];
-
-const FIXED_LIVERY_HEX: Partial<Record<TrafficArchetype, number>> = {
-  taxi: 0xf2c12e,
-  ambulance: 0xf4f4f0,
-  firetruck: 0xc3191c,
-  bus: 0xe8a21e,
-  garbage_truck: 0x3f7a3a,
-  tow_truck: 0xe8b923,
-  snowplough: 0xe8782a,
-  police: 0xf2f2f2,
-  police_suv: 0xf2f2f2,
-  cop_bike: 0xf2f2f2,
-  swat: 0x1b1f27,
-};
-
-const MULTI_LIVERY_HEX: Partial<Record<TrafficArchetype, readonly number[]>> = {
-  limo: [0x121316, 0xf2f2ee, 0x1c1c24],
-  ice_cream_van: [0xf7c6d9, 0xbfe8d8, 0xf5ead0, 0xc9dcf5],
-  logging_truck: [0xc8342b, 0x2f6fc0, 0x3d7a4a, 0xe8b923, 0x1f2328],
-  rv: [0xefe8d6, 0xe6dcc4],
-};
-
-const STREET_PAINTS = [0xc8342b, 0x2f6fc0, 0xd9d6cc, 0xe8b923, 0x3d7a4a, 0x1f2328, 0x8a8f96, 0x7a2f5a, 0xc86a2b];
-
-export function trafficPaintHex(archetype: TrafficArchetype, rand: () => number): number {
-  const fixed = FIXED_LIVERY_HEX[archetype];
-  if (fixed !== undefined) return fixed;
-  const multi = MULTI_LIVERY_HEX[archetype];
-  if (multi) return multi[Math.floor(rand() * multi.length)];
-  return STREET_PAINTS[Math.floor(rand() * STREET_PAINTS.length)];
+export function trafficPaintHex(
+  archetype: TrafficArchetype,
+  rand: () => number,
+  profile: TrafficProfile = DEFAULT_TRAFFIC_PROFILE,
+): number {
+  const paint = profile.archetypes[archetype]?.paint;
+  if (typeof paint === 'number') return paint;
+  if (paint) return paint[Math.floor(rand() * paint.length)];
+  const pool = profile.streetPaints;
+  return pool[Math.floor(rand() * pool.length)];
 }
 
 export function pickTrafficArchetype(
@@ -220,7 +161,7 @@ export interface TrafficAgent {
   roll: number;
   pitch: number;
   isPolice: boolean;
-  /** True for `50%` of ambulances & firetrucks responding on an active 911 call (`17 m/s`, flashing sirens!). */
+  /** True for emergency responders on an active call (`emergencySpeed`, flashing sirens). */
   emergency: boolean;
   /** True when parked unoccupied at the kerb or in a car park (stealable, smashable, car-alarm-equipped!). */
   parked: boolean;
@@ -238,7 +179,7 @@ export interface TrafficAgent {
   rageTimer: number;
   alarmTimer: number;
   hazards: boolean;
-  /** Borrowed by a Phase 5 CityLife scene (ambulance medic, fire crew, tow truck, street race, etc.). */
+  /** Borrowed by a scripted game scene (e.g. a medic call-out or street race) so upkeep will not recycle it. */
   sceneLocked: boolean;
   braking: boolean;
   inTurn: boolean;
@@ -373,10 +314,6 @@ function movesCompatible(a: JunctionMove, b: JunctionMove): boolean {
   return opposing && turnKind(a.approach, a.exit) !== 'left' && turnKind(b.approach, b.exit) !== 'left';
 }
 
-const PARKABLE_ARCHETYPES: readonly TrafficArchetype[] = [
-  'sedan', 'compact', 'pickup', 'van', 'sports', 'muscle', 'wagon', 'taxi', 'scooter', 'rv',
-];
-
 export class TrafficSystem {
   readonly agents: TrafficAgent[] = [];
   private readonly scene: THREE.Scene;
@@ -395,7 +332,8 @@ export class TrafficSystem {
   private recycleCursor = 0;
   private parkingCursor = 0;
   private rngState = 20261213;
-  private mix: ReadonlyArray<readonly [TrafficArchetype, number]> = CITY_TRAFFIC_MIX;
+  /** Archetypes, spawn mix, liveries & driver traits driving this system. */
+  readonly profile: TrafficProfile;
   private parkingSpots: ParkingSpotDef[] = [];
   private readonly pendingEvents: TrafficIncidentEvent[] = [];
   private readonly externalRng: (() => number) | null;
@@ -428,7 +366,8 @@ export class TrafficSystem {
     count = 24,
     private readonly heightAt: (x: number, z: number) => number = () => 0,
     opts: {
-      countryMix?: boolean;
+      /** Vehicle archetypes, mix & driver traits (defaults to the neutral `DEFAULT_TRAFFIC_PROFILE`). */
+      profile?: TrafficProfile;
       parkedCount?: number;
       parkingSpots?: readonly ParkingSpotDef[];
       seed?: number;
@@ -439,7 +378,8 @@ export class TrafficSystem {
     this.scene = scene;
     this.externalRng = opts.rng ?? null;
     if (opts.seed) this.rngState = opts.seed >>> 0;
-    if (opts.countryMix) this.mix = COUNTRY_TRAFFIC_MIX;
+    this.profile = opts.profile ?? DEFAULT_TRAFFIC_PROFILE;
+    const profile = this.profile;
 
     if (opts.parkingSpots && opts.parkingSpots.length > 0) {
       this.parkingSpots.push(...opts.parkingSpots);
@@ -515,13 +455,15 @@ export class TrafficSystem {
         : NULL_EDGE;
       const t = 0.2 + ((i * 0.37) % 0.55);
       const archetype: TrafficArchetype = isParkedSlot
-        ? PARKABLE_ARCHETYPES[Math.floor(this.rand() * PARKABLE_ARCHETYPES.length)]
-        : pickTrafficArchetype(this.mix, () => this.rand());
-      const isPolice = archetype === 'police' || archetype === 'police_suv' || archetype === 'cop_bike' || archetype === 'swat';
-      const emergency = !isParkedSlot && (archetype === 'ambulance' || archetype === 'firetruck') && this.rand() < 0.5;
-      const paintHex = trafficPaintHex(archetype, () => this.rand());
-      const trait: DriverTrait = isPolice || emergency ? 'normal' : rollDriverTrait(this.rand());
-      const tune = DRIVER_TRAITS[trait];
+        ? profile.parkable[Math.floor(this.rand() * profile.parkable.length)]
+        : pickTrafficArchetype(profile.mix, () => this.rand());
+      const def = profile.archetypes[archetype];
+      const isPolice = def?.police === true;
+      const emergencyShare = def?.emergencyShare ?? 0;
+      const emergency = !isParkedSlot && emergencyShare > 0 && this.rand() < emergencyShare;
+      const paintHex = trafficPaintHex(archetype, () => this.rand(), profile);
+      const trait: DriverTrait = isPolice || emergency ? profile.defaultTrait : rollDriverTrait(this.rand(), profile);
+      const tune = this.traitTune(trait);
 
       let x = 0, z = 0, yaw = 0;
       if (isParkedSlot && this.parkingSpots.length > 0) {
@@ -536,7 +478,7 @@ export class TrafficSystem {
         yaw = Math.atan2(edge.dx, edge.dz);
       }
 
-      const baseMax = emergency ? 17.0 : edge.speedLimit * (0.78 + (i % 4) * 0.06) * tune.cruise;
+      const baseMax = emergency ? profile.emergencySpeed : edge.speedLimit * (0.78 + (i % 4) * 0.06) * tune.cruise;
 
       this.agents.push({
         id: i,
@@ -595,6 +537,12 @@ export class TrafficSystem {
     return this.rngState / 4294967296;
   }
 
+  /** Tuning of `trait` (unknown traits fall back to the profile's `defaultTrait`). */
+  traitTune(trait: DriverTrait): DriverTraitTune {
+    const traits = this.profile.driverTraits;
+    return traits[trait] ?? traits[this.profile.defaultTrait];
+  }
+
   consumeEvents(): TrafficIncidentEvent[] {
     if (this.pendingEvents.length === 0) return [];
     return this.pendingEvents.splice(0, this.pendingEvents.length);
@@ -643,7 +591,7 @@ export class TrafficSystem {
     if (!byPlayer || (impactSpeed < 4.5 && damage < 18)) return;
     if (a.rageTimer > 0 || a.panicTimer > 0) return;
 
-    const [panicShare, rageShare] = DRIVER_TRAITS[a.trait].hit;
+    const [panicShare, rageShare] = this.traitTune(a.trait).hit;
     const roll = this.rand();
     if (roll < panicShare) {
       a.panicTimer = 10.0;
@@ -682,8 +630,8 @@ export class TrafficSystem {
       const a = this.agents[i];
       const key = geometries.has(a.archetype)
         ? a.archetype
-        : geometries.has('sedan')
-          ? 'sedan'
+        : geometries.has(this.profile.fallbackArchetype)
+          ? this.profile.fallbackArchetype
           : [...geometries.keys()][0];
       if (!key) continue;
       let list = buckets.get(key);
@@ -1128,7 +1076,7 @@ if (pkE == 2) {
 
       if (a.panicTimer > 0) a.panicTimer = Math.max(0, a.panicTimer - safeDt);
       const panicking = a.panicTimer > 0;
-      const tune = DRIVER_TRAITS[a.trait];
+      const tune = this.traitTune(a.trait);
       let targetSpeed = panicking ? a.maxSpeed * 1.35 : a.maxSpeed;
       const distToEnd = (1 - a.t) * a.edge.length;
 
@@ -1527,7 +1475,7 @@ if (pkE == 2) {
       const targetSteer = THREE.MathUtils.clamp(a.yawRate * 0.48, -0.45, 0.45);
       a.steerAngle += (targetSteer - a.steerAngle) * Math.min(1, safeDt * 12);
 
-      const isBike = a.archetype === 'scooter' || a.archetype === 'cop_bike';
+      const isBike = this.profile.archetypes[a.archetype]?.twoWheeler === true;
       const rollScale = isBike ? 0.022 : 0.0085;
       const rollCap = isBike ? 0.28 : 0.075;
       const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
@@ -1603,7 +1551,7 @@ if (pkE == 2) {
       a.hp = 100;
       if (a.wrecked) {
         a.wrecked = false;
-        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
+        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
       }
       a.alarmTimer = 0;
       a.hazards = false;
@@ -1664,13 +1612,13 @@ if (pkE == 2) {
       a.hazards = false;
       a.reactTimer = 0;
       a.heldTimer = 0;
-      a.trait = a.isPolice || a.emergency ? 'normal' : rollDriverTrait(this.rand());
-      const tune = DRIVER_TRAITS[a.trait];
-      a.maxSpeed = a.emergency ? 17.0 : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
+      a.trait = a.isPolice || a.emergency ? this.profile.defaultTrait : rollDriverTrait(this.rand(), this.profile);
+      const tune = this.traitTune(a.trait);
+      a.maxSpeed = a.emergency ? this.profile.emergencySpeed : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
       a.speed = a.maxSpeed * 0.72;
       if (a.wrecked) {
         a.wrecked = false;
-        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand()));
+        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
       }
       return true;
     }

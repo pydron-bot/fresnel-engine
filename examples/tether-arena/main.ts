@@ -14,7 +14,6 @@
 import * as THREE from 'three';
 import {
   ENGINE_VERSION,
-  ARSENAL,
   AssetLibrary,
   AudioBus,
   CollisionWorld,
@@ -34,7 +33,6 @@ import {
   ParticleSystem,
   RenderPipeline,
   resolveHitscan,
-  ROLES,
   SeededRandom,
   SkyAtmosphere,
   stepProjectile,
@@ -49,6 +47,7 @@ import {
   type ViewModelSlot,
   type WeatherMode,
 } from '../../src/index';
+import { ARSENAL, ROLES } from './arsenal';
 
 const UNION = 0; // Cyan / Steel
 const COMPANY = 1; // Crimson / Amber

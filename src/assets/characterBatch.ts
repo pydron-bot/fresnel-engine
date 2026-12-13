@@ -1,5 +1,5 @@
 /**
- * Authentic 1:1 Port of Curbside's GPU-Skinned Instanced GLB Character System (`src/assets/characterBatch.ts`):
+ * GPU-Skinned Instanced GLB Character System (`src/assets/characterBatch.ts`):
  *  - `ClipBank`, `Pose`, `Layer`, `bake`: Zero-GC baked `Float32Array` keyframe sampling across all 22 skeletal
  *    clips (`Idle, Walk, Run, Fall, Down, GetUp, GetUpFast, Arrested, Cower, Cheer, EnterCar, Ride, Stagger,
  *    Aim, AimBoth, AimRocket, Shoot, ShootBoth, ShootRocket, Punch, Punch2, Uppercut, Throw, Hail`) with
@@ -8,66 +8,17 @@
  *    vertex with `aBone`, `aSlot` (`skin, hair, shirt, pants, shoes, badge, accent, lens`), and `aVariant`
  *    (6 hairstyles, 7 hats, 4 bags, sunglasses), packing bone matrices + colors + variants + 6 procedural GLSL
  *    shirt patterns (`CROWD_PATTERN_GLSL`) into a `FloatType` `DataTexture` (`uCrowdTex`) — 1 draw call per body!
- *  - `HeldWeapons`: Merges all 11 held weapons from `weapons.glb` into 1 `InstancedMesh` tracking right-hand `gripMatrix`.
+ *  - `HeldWeapons`: Merges the game's held weapons (`HeldWeaponDef[]`) from one weapons GLB into 1 `InstancedMesh`
+ *    tracking each armed character's right-hand `gripMatrix`.
  *  - `ContactShadows`: 1-draw analytical SDF rounded-rectangle contact shadows (standing circle, kneeling oval, lying body).
- *  - `CharacterBodies`: Manages all 9 Curbside GLB bodies (`player, player_f, ped_slim, ped_stocky, ped_coat, cop, vex, tuna, pike`).
+ *  - `CharacterBodies`: Manages one batch per game-defined GLB body (`<body>.glb`), optionally lazy-loaded.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-export type BodyKind =
-  | 'player'
-  | 'player_f'
-  | 'ped_slim'
-  | 'ped_stocky'
-  | 'ped_coat'
-  | 'cop'
-  | 'vex'
-  | 'tuna'
-  | 'pike';
-
-export const BODY_KINDS: readonly BodyKind[] = [
-  'player',
-  'player_f',
-  'ped_slim',
-  'ped_stocky',
-  'ped_coat',
-  'cop',
-  'vex',
-  'tuna',
-  'pike',
-];
-
-export const STORY_BODIES: readonly BodyKind[] = ['vex', 'tuna', 'pike'];
-
-export const CROWD_BODIES: ReadonlyArray<readonly [BodyKind, number]> = [
-  ['player', 0.14],
-  ['player_f', 0.14],
-  ['ped_slim', 0.26],
-  ['ped_stocky', 0.24],
-  ['ped_coat', 0.22],
-];
-
-export function pickCrowdBody(rand: () => number): BodyKind {
-  let r = rand();
-  for (const [kind, w] of CROWD_BODIES) {
-    r -= w;
-    if (r <= 0) return kind;
-  }
-  return CROWD_BODIES[CROWD_BODIES.length - 1][0];
-}
-
-export function playerBody(character: 'male' | 'female'): BodyKind {
-  return character === 'female' ? 'player_f' : 'player';
-}
-
-export const CAP_COLOURS = ['#c0392b', '#1f3a7a', '#2e7d4f', '#e8e4d8', '#1a1a1a', '#e08a1e', '#6a2c91'] as const;
-export const CROWD_ACCENTS = ['#c84632', '#2d5fa8', '#e0b52c', '#2f8a4a', '#e8e4da', '#1e1e22', '#d0608c', '#e07a28', '#5cc0c8'] as const;
-export const CROWD_SHIRTS = ['#c94f4f', '#4f7cc9', '#5aa36a', '#d8d2c0', '#2f2f35', '#a0662f', '#7d4fc9', '#e08a3c'] as const;
-export const CROWD_PANTS = ['#2e3a5c', '#3b3b3b', '#6b5a45', '#1f2a24', '#59606b'] as const;
-export const CROWD_SKIN = ['#e0ac84', '#c68e63', '#8d5a3b', '#f1c9a5', '#5e3b26'] as const;
-export const CROWD_HAIR = ['#281c16', '#5a3a22', '#bfa06a', '#1a1a1a', '#8c8c8c', '#7a3a1a'] as const;
+/** Character body id (free-form, chosen by the game; also the body's GLB file stem). */
+export type BodyKind = string;
 
 export interface CrowdLook {
   hair: number;
@@ -95,79 +46,30 @@ const SLOT_DEFAULT: Record<PaletteSlot, string> = {
 const SHIRT_SLOT = SLOTS.indexOf('shirt');
 const ACCENT_SLOT = SLOTS.indexOf('accent');
 
-const HAIR_WEIGHTS: Partial<Record<BodyKind, readonly number[]>> = {
-  player: [4, 3, 1.2, 0.6, 1.2, 0.6],
-  player_f: [4, 1, 1.2, 2, 0.2, 2],
-  ped_slim: [3, 2, 1.2, 1.2, 0.8, 1.2],
-  ped_stocky: [4, 2.5, 1, 0.3, 2, 0.3],
-  ped_coat: [4, 1, 1, 2, 0.3, 1],
-};
-
-function weightedChoice(weights: readonly number[], rand: () => number): number {
-  let r = rand() * weights.reduce((a, b) => a + b, 0);
-  for (let i = 0; i < weights.length; i++) {
-    r -= weights[i];
-    if (r <= 0) return i;
-  }
-  return weights.length - 1;
-}
-
-export function randomCrowdLook(body: BodyKind, rand: () => number, tourist = false): { look: CrowdLook; accent: string } {
-  const hair = weightedChoice(HAIR_WEIGHTS[body] ?? [1], rand);
-  const capped = body === 'ped_stocky' && hair === 0;
-  const hat = capped ? 0 : tourist ? weightedChoice([3.0, 0.3, 1.8, 2.2, 1.2, 1.5], rand) : weightedChoice([6.5, 1.2, 1.6, 0.7], rand);
-  const back = weightedChoice([5, 2, 1.5, body === 'ped_slim' ? 1.5 : 0], rand);
-  const pattern = tourist ? weightedChoice([3, 1.2, 1.0, 0.8, 0.1, 3.2], rand) : weightedChoice([6, 1.4, 1.4, 1, 0.35], rand);
-  const face = rand() < (tourist ? 0.42 : 0.16) ? 1 : 0;
-  const accent = CROWD_ACCENTS[Math.floor(rand() * CROWD_ACCENTS.length)];
-  return { look: { hair, hat, back, pattern, face }, accent };
-}
-
-export function randomCrowdOutfit(body: BodyKind, rand: () => number, tourist = false): Outfit {
-  const { look, accent } = randomCrowdLook(body, rand, tourist);
-  const capped = body === 'ped_stocky' && look.hair === 0;
-  return {
-    skin: CROWD_SKIN[Math.floor(rand() * CROWD_SKIN.length)],
-    hair: capped
-      ? CAP_COLOURS[Math.floor(rand() * CAP_COLOURS.length)]
-      : CROWD_HAIR[Math.floor(rand() * CROWD_HAIR.length)],
-    shirt: CROWD_SHIRTS[Math.floor(rand() * CROWD_SHIRTS.length)],
-    pants: CROWD_PANTS[Math.floor(rand() * CROWD_PANTS.length)],
-    shoes: rand() < 0.35 ? '#e2e0d8' : '#1b1d22',
-    accent,
-    look,
-  };
-}
-
-export type HeldWeaponKind =
-  | 'pistol'
-  | 'smg'
-  | 'shotgun'
-  | 'grenade'
-  | 'molotov'
-  | 'rocket'
-  | 'horn'
-  | 'taser'
-  | 'stinger'
-  | 'smoke'
-  | 'charge';
+/** Held weapon id (free-form, chosen by the game). */
+export type HeldWeaponKind = string;
 
 export type ArmedPose = false | 'one' | 'two' | 'rocket';
 
-export function poseForWeapon(weapon: HeldWeaponKind | null): ArmedPose {
-  switch (weapon) {
-    case 'pistol':
-    case 'horn':
-    case 'taser':
-      return 'one';
-    case 'smg':
-    case 'shotgun':
-      return 'two';
-    case 'rocket':
-      return 'rocket';
-    default:
-      return false;
-  }
+/** One held weapon in the weapons GLB. */
+export interface HeldWeaponDef {
+  /** Id passed to `CharacterModel.hold()`. */
+  readonly id: HeldWeaponKind;
+  /** Root node name in the weapons GLB (optional markers: `${node}_muzzle` / `${node}_barrel`). */
+  readonly node: string;
+  /** Aim pose while held (`false` = carried, not aimed — thrown items, tools). */
+  readonly pose: ArmedPose;
+  /** Muzzle forward offset (m) until the GLB node provides `userData.muzzle`. */
+  readonly muzzle: number;
+  /** Muzzle height (m) until the GLB provides a `_muzzle` / `_barrel` marker. */
+  readonly muzzleHeight: number;
+}
+
+/** Aim pose of `weapon` according to `defs` (`false` when unarmed or unknown). */
+export function poseForWeapon(weapon: HeldWeaponKind | null, defs: readonly HeldWeaponDef[]): ArmedPose {
+  if (weapon === null) return false;
+  for (const d of defs) if (d.id === weapon) return d.pose;
+  return false;
 }
 
 export interface CullBounds {
@@ -778,6 +680,8 @@ export class CharacterBatch {
   private disposed = false;
   /** RNG for per-character animation desync (gait / idle phase). Inject a seeded `() => number` for determinism. */
   rng: () => number = Math.random;
+  /** Held weapons known to this batch's models (resolves `CharacterModel.hold()` aim poses). */
+  heldWeaponDefs: readonly HeldWeaponDef[] = [];
 
   get isDisposed(): boolean {
     return this.disposed;
@@ -785,7 +689,7 @@ export class CharacterBatch {
 
   constructor(
     url: string,
-    readonly kind: BodyKind = 'player',
+    readonly kind: BodyKind = 'default',
     capacity = START_CAPACITY,
     private readonly maxCapacity = 192,
     lazy = false,
@@ -1284,7 +1188,7 @@ export class CharacterModel {
 
   hold(weapon: HeldWeaponKind | null, aiming = true): void {
     this.weapon = weapon;
-    this.armed = aiming ? poseForWeapon(weapon) : false;
+    this.armed = aiming ? poseForWeapon(weapon, this.batch.heldWeaponDefs) : false;
   }
 
   attach(input: CharacterTemplateInput): void {
@@ -1667,64 +1571,8 @@ export class CharacterModel {
 }
 
 // ============================================================================
-// 4. HeldWeapons (`heldWeapons.ts`) — 1 Instanced Draw Call for All 11 Weapons
+// 4. HeldWeapons — 1 Instanced Draw Call for Every Held Weapon
 // ============================================================================
-
-const HELD_LIST: readonly HeldWeaponKind[] = [
-  'pistol',
-  'smg',
-  'shotgun',
-  'grenade',
-  'molotov',
-  'rocket',
-  'horn',
-  'taser',
-  'stinger',
-  'smoke',
-  'charge',
-];
-
-const HELD_ROOT_NAMES: Record<HeldWeaponKind, string> = {
-  pistol: 'pistol',
-  smg: 'smg',
-  shotgun: 'shotgun',
-  grenade: 'grenade',
-  molotov: 'molotov',
-  rocket: 'rocket_launcher',
-  horn: 'air_horn',
-  taser: 'taser',
-  stinger: 'stinger',
-  smoke: 'smoke_grenade',
-  charge: 'sticky_charge',
-};
-
-const MUZZLE_GUESS: Record<HeldWeaponKind, number> = {
-  pistol: 0.2,
-  smg: 0.38,
-  shotgun: 0.73,
-  grenade: 0,
-  molotov: 0,
-  rocket: 0.76,
-  horn: 0.2,
-  taser: 0.15,
-  stinger: 0,
-  smoke: 0,
-  charge: 0,
-};
-
-const MUZZLE_HEIGHT_GUESS: Record<HeldWeaponKind, number> = {
-  pistol: 0.05,
-  smg: 0.07,
-  shotgun: 0.07,
-  grenade: 0,
-  molotov: 0,
-  rocket: 0.11,
-  horn: 0.06,
-  taser: 0.05,
-  stinger: 0,
-  smoke: 0,
-  charge: 0,
-};
 
 const heldHandM = new THREE.Matrix4();
 const heldWorldM = new THREE.Matrix4();
@@ -1733,8 +1581,9 @@ const heldInvM = new THREE.Matrix4();
 export class HeldWeapons {
   readonly mesh: THREE.InstancedMesh;
   private readonly sel: THREE.InstancedBufferAttribute;
-  private readonly muzzle = { ...MUZZLE_GUESS };
-  private readonly muzzleHeight = { ...MUZZLE_HEIGHT_GUESS };
+  private readonly muzzle = new Map<HeldWeaponKind, number>();
+  private readonly muzzleHeight = new Map<HeldWeaponKind, number>();
+  private readonly weaponIndex = new Map<HeldWeaponKind, number>();
   loaded = false;
   private warned = false;
   private disposed = false;
@@ -1742,7 +1591,14 @@ export class HeldWeapons {
   constructor(
     url = '',
     private readonly capacity = 64,
+    /** The weapons in the GLB (ids, node names, aim poses & muzzle guesses). */
+    readonly defs: readonly HeldWeaponDef[] = [],
   ) {
+    defs.forEach((d, i) => {
+      this.weaponIndex.set(d.id, i);
+      this.muzzle.set(d.id, d.muzzle);
+      this.muzzleHeight.set(d.id, d.muzzleHeight);
+    });
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     material.onBeforeCompile = (shader) => {
       shader.vertexShader = glslAfter(shader.vertexShader, '#include <common>', 'attribute float aWeapon;\nattribute float aSel;');
@@ -1791,7 +1647,7 @@ export class HeldWeapons {
           }
           heldWorldM.multiplyMatrices(m.instanceMatrix, heldHandM);
           this.mesh.setMatrixAt(n, heldWorldM);
-          this.sel.array[n] = HELD_LIST.indexOf(m.weapon);
+          this.sel.array[n] = this.weaponIndex.get(m.weapon) ?? -1;
           n++;
         }
       }
@@ -1806,7 +1662,7 @@ export class HeldWeapons {
   muzzleOf(model: CharacterModel, out: THREE.Vector3): boolean {
     if (!model.weapon || !model.gripMatrix(heldHandM)) return false;
     heldWorldM.multiplyMatrices(model.instanceMatrix, heldHandM);
-    out.set(0, this.muzzleHeight[model.weapon], this.muzzle[model.weapon]).applyMatrix4(heldWorldM);
+    out.set(0, this.muzzleHeight.get(model.weapon) ?? 0, this.muzzle.get(model.weapon) ?? 0).applyMatrix4(heldWorldM);
     return true;
   }
 
@@ -1814,15 +1670,16 @@ export class HeldWeapons {
     if (this.disposed) return;
     const parts: THREE.BufferGeometry[] = [];
     const colour = new THREE.Color();
-    for (const kind of HELD_LIST) {
-      const root = scene.getObjectByName(HELD_ROOT_NAMES[kind]);
+    for (let wi = 0; wi < this.defs.length; wi++) {
+      const { id: kind, node } = this.defs[wi];
+      const root = scene.getObjectByName(node);
       if (!root) continue;
       const m = root.userData?.muzzle;
-      if (typeof m === 'number') this.muzzle[kind] = m;
+      if (typeof m === 'number') this.muzzle.set(kind, m);
       const bore =
-        root.getObjectByName(`${HELD_ROOT_NAMES[kind]}_muzzle`) ??
-        root.getObjectByName(`${HELD_ROOT_NAMES[kind]}_barrel`);
-      if (bore?.parent === root) this.muzzleHeight[kind] = bore.position.y;
+        root.getObjectByName(`${node}_muzzle`) ??
+        root.getObjectByName(`${node}_barrel`);
+      if (bore?.parent === root) this.muzzleHeight.set(kind, bore.position.y);
       root.updateMatrixWorld(true);
       heldInvM.copy(root.matrixWorld).invert();
       root.traverse((o) => {
@@ -1845,7 +1702,7 @@ export class HeldWeapons {
           rgb[i * 3 + 2] = colour.b;
         }
         nonIdx.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
-        nonIdx.setAttribute('aWeapon', new THREE.BufferAttribute(new Float32Array(count).fill(HELD_LIST.indexOf(kind)), 1));
+        nonIdx.setAttribute('aWeapon', new THREE.BufferAttribute(new Float32Array(count).fill(wi), 1));
         parts.push(nonIdx);
       });
     }
@@ -1871,8 +1728,25 @@ export class HeldWeapons {
 }
 
 // ============================================================================
-// 5. CharacterBodies — Unified 9-Body GLB Manager + HeldWeapons + ContactShadows
+// 5. CharacterBodies — Unified Multi-Body GLB Manager + HeldWeapons + ContactShadows
 // ============================================================================
+
+export interface CharacterBodiesOptions {
+  /** Body ids to create batches for; each loads `<assetBaseUrl>/<body>.glb`. */
+  bodies: readonly BodyKind[];
+  /** Bodies loaded lazily on first use (rare story characters, etc.). */
+  lazyBodies?: readonly BodyKind[];
+  /** Weapons in the shared weapons GLB (ids, node names, aim poses & muzzle guesses). */
+  heldWeapons?: readonly HeldWeaponDef[];
+  /** File name of the shared held-weapons GLB under `assetBaseUrl` (default `'weapons.glb'`). */
+  weaponsGlb?: string;
+  castShadows?: boolean;
+  shadowCapacity?: number;
+  weaponCapacity?: number;
+  cacheBust?: string;
+  /** RNG for per-character animation desync; defaults to `Math.random`. */
+  rng?: () => number;
+}
 
 export class CharacterBodies {
   readonly batches: Record<BodyKind, CharacterBatch>;
@@ -1883,30 +1757,29 @@ export class CharacterBodies {
   constructor(
     scene: THREE.Scene,
     assetBaseUrl: string,
-    opts: {
-      castShadows?: boolean;
-      shadowCapacity?: number;
-      weaponCapacity?: number;
-      cacheBust?: string;
-      /** RNG for per-character animation desync; defaults to `Math.random`. */
-      rng?: () => number;
-    } = {},
+    opts: CharacterBodiesOptions,
   ) {
     const prefix = assetBaseUrl ? (assetBaseUrl.endsWith('/') ? assetBaseUrl : `${assetBaseUrl}/`) : '';
     const suffix = opts.cacheBust ? `?v=${encodeURIComponent(opts.cacheBust)}` : '';
     const batches = {} as Record<BodyKind, CharacterBatch>;
-    for (const kind of BODY_KINDS) {
-      const lazy = STORY_BODIES.includes(kind);
+    const heldDefs = opts.heldWeapons ?? [];
+    for (const kind of opts.bodies) {
+      const lazy = opts.lazyBodies?.includes(kind) ?? false;
       const url = prefix ? `${prefix}${kind}.glb${suffix}` : '';
       const b = new CharacterBatch(url, kind, lazy ? 4 : 32, 192, lazy);
       if (opts.castShadows !== undefined) b.setCastShadows(opts.castShadows);
       if (opts.rng) b.rng = opts.rng;
+      b.heldWeaponDefs = heldDefs;
       scene.add(b.mesh);
       batches[kind] = b;
     }
     this.batches = batches;
-    this.batchList = BODY_KINDS.map((k) => batches[k]);
-    this.heldWeapons = new HeldWeapons(prefix ? `${prefix}weapons.glb${suffix}` : '', opts.weaponCapacity ?? 64);
+    this.batchList = opts.bodies.map((k) => batches[k]);
+    this.heldWeapons = new HeldWeapons(
+      prefix ? `${prefix}${opts.weaponsGlb ?? 'weapons.glb'}${suffix}` : '',
+      opts.weaponCapacity ?? 64,
+      heldDefs,
+    );
     scene.add(this.heldWeapons.mesh);
     this.contactShadows = new ContactShadows(opts.shadowCapacity ?? 256);
     scene.add(this.contactShadows.mesh);
@@ -1930,7 +1803,7 @@ export class CharacterBodies {
     if (lampColor !== undefined) characterSharedUniforms.uLampColor.value.set(lampColor);
   }
 
-  /** Flush all 9 character batches, held weapons, and optional extra vehicle contact shadows in one pass! */
+  /** Flush every character batch, held weapons, and optional extra vehicle contact shadows in one pass! */
   flushAll(
     view?: CullBounds,
     appendExtraShadows?: (shadows: ContactShadows) => void,
