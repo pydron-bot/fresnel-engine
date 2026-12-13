@@ -22,10 +22,17 @@ const stubCanvas = {
   },
 };
 
-let renderer: THREE.WebGPURenderer | null = null;
-function getRenderer(): THREE.WebGPURenderer {
+/**
+ * One renderer per target language, as at runtime (a renderer has one backend): TSL `Fn().setLayout()` functions
+ * cache their generated code in the renderer's global node cache, so one renderer shared by both builders hands
+ * GLSL to the WGSL parser (or vice versa) for the second backend.
+ */
+const renderers = new Map<'wgsl' | 'glsl', THREE.WebGPURenderer>();
+function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
+  let renderer = renderers.get(backend);
   if (!renderer) {
     renderer = new THREE.WebGPURenderer({ canvas: stubCanvas as unknown as HTMLCanvasElement });
+    renderers.set(backend, renderer);
     renderer.shadowMap.enabled = true;
     // No device: answer the capability queries the builders make (instance-matrix UBO size) with WebGPU's default.
     (renderer.backend as unknown as { capabilities: { getUniformBufferLimit(): number } }).capabilities.getUniformBufferLimit = () => 65536;
@@ -43,7 +50,7 @@ export function compileNodeMaterial(
   backend: 'wgsl' | 'glsl',
   material?: THREE.Material,
 ): CompiledShaders {
-  const r = getRenderer();
+  const r = getRenderer(backend);
   const Builder = backend === 'wgsl' ? THREE.WGSLNodeBuilder : THREE.GLSLNodeBuilder;
   const b = new Builder(object, r) as THREE.NodeBuilder & {
     scene: THREE.Scene;
