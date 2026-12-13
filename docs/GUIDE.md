@@ -21,7 +21,7 @@ This guide walks through **everything you need to build complete 3D games with F
    - [DynamicFlashLights (Zero-Recompile Point Flashes)](#32-dynamicflashlights-zero-recompile-point-flashes)
    - [PrintedConstruction & ShieldDomes (Sci-Fi VFX Shaders)](#33-printedconstruction--shielddomes-sci-fi-vfx-shaders)
    - [Stylized Shaders (3-Band Cel, Outlines & Zero-RT Reflections)](#34-stylized-shaders-3-band-cel-outlines--zero-rt-reflections)
-   - [BroadcastPostPass (VHS / CRT / Shockwave / Impact Frames)](#35-broadcastpostpass-vhs--crt--shockwave--impact-frames)
+   - [BroadcastPost (VHS / CRT / Shockwave / Impact Frames)](#35-broadcastpost-vhs--crt--shockwave--impact-frames)
    - [GLSL Helpers & WebGPU Utilities](#36-glsl-helpers--webgpu-utilities)
 4. [Worlds, Environments & Procedural Cities](#4-worlds-environments--procedural-cities)
    - [SkyAtmosphere, TerrainSystem, WaterSurface, WindField & FoliageSystem](#41-skyatmosphere-terrainsystem-watersurface-windfield--foliagesystem)
@@ -338,7 +338,7 @@ const profiler = new EngineProfiler({ pipeline, sky });
 
 ### 3.2 `DynamicFlashLights` (Zero-Recompile Point Flashes)
 
-Ported from **Sign Off**. Adding/removing Three.js `PointLight` objects dynamically forces expensive shader recompilations and hitching. `DynamicFlashLights` injects a fixed 4-slot view-space point-light uniform array (`uFlashPos[4]`, `uFlashCol[4]`) into any lit material with **zero recompiles** and **zero per-frame allocations**:
+Ported from **Sign Off** (`src/webgpu/stylized/flashLights.ts`). Adding/removing Three.js `PointLight` objects dynamically forces expensive shader recompilations and hitching. `DynamicFlashLights` adds a fixed 4-slot view-space point-light set (`uniforms.pos[4]`, `uniforms.col[4]`) to any lit material with **zero recompiles** and **zero per-frame allocations**. On TSL node materials (`MeshLambertNodeMaterial`, `MeshStandardNodeMaterial`, …) `injectMaterial` adds the `flash-lights` shaderfx feature (`emissive += diffuseColor × Σ flash`); classic `WebGLRenderer` materials still get the GLSL `onBeforeCompile` injection. `flashes.lightNode(normal, viewPos)` returns the TSL sum for custom shaders:
 
 ```ts
 import { DynamicFlashLights } from 'fresnel-engine';
@@ -383,7 +383,7 @@ shields.sync([{ id: 'base-1', x: 0, z: 0, radius: 14, charge: 0.85, up: true }],
 
 ### 3.4 Stylized Shaders (3-Band Cel, Outlines & Zero-RT Reflections)
 
-Ported from **Sign Off** (`src/render/webgl/stylizedShaders.ts`):
+Ported from **Sign Off** — WebGPU / TSL (`src/webgpu/stylized/stylizedShaders.ts`; fighter materials are `MeshLambertNodeMaterial`s). The banded lighting is a `PhongLightingModel` subclass and rim / wear / flashes the `banded-rim` shaderfx feature; outlines skin a welded-normal geometry view with three's TSL skinning; reflections mirror the skinned world position in `vertexNode`:
 
 ```ts
 import {
@@ -398,7 +398,7 @@ import {
 const rim = createStylizedRimController(0xbfd8ff, 0.58, /* band */ 0.72);
 const wear = { value: 0.0 }; // 0 = pristine, 1 = heavy VHS static/bruise signal damage
 
-// Patch fighter MeshLambertMaterial (supports DynamicFlashLights too!)
+// Patch a fighter MeshLambertNodeMaterial (supports DynamicFlashLights too!)
 applyBandedRimShader(fighterMat, rim, { wear, flashes });
 
 // Welded constant-pixel screen-space backface outline (supports SkinnedMesh!)
@@ -411,23 +411,28 @@ floorPlane.strength.value = 0.55;
 addPlanarReflection(fighterModel, floorPlane);
 ```
 
-### 3.5 `BroadcastPostPass` (VHS / CRT / Shockwave / Impact Frames)
+### 3.5 `BroadcastPost` (VHS / CRT / Shockwave / Impact Frames)
 
-Ported from **Sign Off** (`src/render/webgl/broadcastPost.ts`). Runs a 4-level Dual-Kawase HDR bloom + NTSC YIQ chroma smear + tracking tears + RGB gun split + radial hit shockwave + ender zoom blur + negative impact frame + optional CRT curvature/bezel — and can render to screen **or into a `WebGLRenderTarget`** (e.g., to play a live match on a 3D CRT television inside a room!):
+Ported from **Sign Off** — WebGPU / TSL (`src/webgpu/stylized/broadcastPost.ts`). A 4-level Dual-Kawase HDR bloom + NTSC YIQ chroma smear + tracking tears + RGB gun split + radial hit shockwave + ender zoom blur + negative impact frame + optional CRT curvature/bezel, as one TSL node (`BroadcastNode`). Use it as a `GamePipeline` post effect **or render it into a `RenderTarget`** (e.g., to play a live match on a 3D CRT television inside a room!):
 
 ```ts
-import { BroadcastPostPass } from 'fresnel-engine';
+import { GamePipeline, BroadcastPost } from 'fresnel-engine/webgpu';
 
-const post = new BroadcastPostPass(renderer, 4);
-post.setSize(window.innerWidth, window.innerHeight, 1.0);
+const pipeline = await GamePipeline.create(scene, camera, { settings: { toneMap: 'none', bloom: 'off', grade: 'off', lens: false } });
+const post = new BroadcastPost();
+pipeline.addPostEffect('broadcast', post.effect());
 post.vhs = 0.85;
 
 // Trigger heavy hit effects:
 post.shockX = screenU; post.shockY = screenV; post.shockR = 0.02; post.shock = 0.7;
 post.split = 0.6; post.tear = 0.5; post.impact = 0.8;
 
-// Render to screen (null) OR to a 3D TV screen render target:
-post.render(scene, camera, performance.now(), null);
+// Each frame: push the fields into the uniforms, then render.
+post.update(performance.now());
+pipeline.render(dt);
+
+// Or into a 3D TV screen render target (its own scene pass + node):
+post.renderToTarget(pipeline.renderer, fightScene, fightCam, tvTarget);
 ```
 
 ### 3.6 GLSL Helpers & WebGPU Utilities
@@ -675,7 +680,7 @@ Every system above is exercised in a complete, self-contained demo inside `examp
 | Genre / Recipe | Demo Source | Featured Systems |
 | --- | --- | --- |
 | **Render Lab Showcase** | [`examples/render-showcase/main.ts`](../examples/render-showcase/main.ts) | POM, Interior Mapping, Thin-Film/Charlie/Burley BRDFs, Quadtree Terrain LOD + VT, 4-Cascade Crest Water + Wake + Underwater Snell's Window, Cloth, Clustered/Area Lights, SH L2 + SSGI, SAH BVH Path Tracer, `BenchmarkRunner` |
-| **2.5D Broadcast Fighter** | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | `applyBandedRimShader`, `addStylizedOutline`, `addPlanarReflection`, `BroadcastPostPass`, `DynamicFlashLights`, `FormantVoice`, `MusicDirector` (TV muffle), `room.glb` live CRT render-to-texture |
+| **2.5D Broadcast Fighter** | [`examples/signoff/main.ts`](../examples/signoff/main.ts) | `applyBandedRimShader`, `addStylizedOutline`, `addPlanarReflection`, `BroadcastPost`, `DynamicFlashLights`, `FormantVoice`, `MusicDirector` (TV muffle), `room.glb` live CRT render-to-texture |
 | **Colony Defense RTS** | [`examples/exogenesis/main.ts`](../examples/exogenesis/main.ts) | `ProceduralMusicEngine`, `MusicDirector` (6 moods + stem studio), `PrintedConstruction`, `ShieldDomes`, `DynamicFlashLights`, `AssetLibrary`, Sol day/night bioluminescence |
 | **5v5 Arena FPS** | [`examples/tether-arena/main.ts`](../examples/tether-arena/main.ts) | `AssetLibrary`, `FirstPersonViewModelRig` (8 weapons + ADS), `combat/weapons`, articulated GLB gait animation, `CollisionWorld`, `ParticleSystem` |
 | **Open-World 1:1 City** | [`examples/curbside-city/main.ts`](../examples/curbside-city/main.ts) | `MapCityBuilder`, `AreaMap`, `PropInstancer`, `CharacterBodies` (GPU-skinned GLBs + `HeldWeapons`), `SidewalkNetwork` & `SidewalkCrowdSim`, `TrafficSystem` (15/18 archetypes, parked cars, 5 `DriverTrait`s), `DogPackSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`, `MinimapRadar`, `WorldMapOverlay`, `DebugDiagnostics` |
