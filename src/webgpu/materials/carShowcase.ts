@@ -100,6 +100,117 @@ const fbm3 = Fn(([p]: [N]) => {
   return n0.add(n1).add(n2);
 });
 
+/** Options of {@link metamaterialPaintColor}. */
+export interface MetamaterialPaintOptions {
+  /** World-space sun direction (vec3 node, normalised or not). */
+  sunDir: N;
+  /**
+   * Paint mode (float node): 0 = metamaterial flop (emerald → cobalt → violet → copper-gold), 1 = pearl rally white,
+   * 2 = liquid obsidian, 3 = custom base colour (`customColor`) with a structural-colour flop towards its complement.
+   */
+  paintMode: N;
+  /** Base colour for mode 3 (vec3 node). Default: the material's own colour is not used; pass `materialColor.rgb`. */
+  customColor?: N;
+  /** Micro-flake cells per local-space metre (default 95). */
+  flakeScale?: number;
+}
+
+/**
+ * Photonic metamaterial chameleon car paint (colour node): angle-dependent Bragg thin-film structural-colour flop
+ * + 3D cell-hashed metallic micro-flake sparkle catching the sun. Pair with a `MeshPhysicalNodeMaterial` with
+ * clearcoat (and optionally iridescence) for the wet lacquer layer. Used by the Render Lab car exhibit and the
+ * engine's `VehicleActor`.
+ */
+export function metamaterialPaintColor(o: MetamaterialPaintOptions): N {
+  const uSunDir = o.sunDir;
+  const uPaintMode = o.paintMode;
+  const flakeScale = o.flakeScale ?? 95.0;
+  return Fn(() => {
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const Nn = normalize(normalWorld);
+    const ndv = clamp(dot(Nn, V), 0.0, 1.0).toVar();
+    const fres = pow(float(1.0).sub(ndv), float(1.75)).toVar();
+
+    // Photonic thin-film structural color sweep: emerald-teal -> electric cobalt -> royal violet -> copper-gold grazing
+    const cCore = vec3(0.02, 0.44, 0.42);    // Head-on morpho emerald-teal
+    const cMid = vec3(0.06, 0.20, 0.72);     // Mid-angle photonic cobalt
+    const cEdge = vec3(0.56, 0.12, 0.64);    // Oblique royal violet
+    const cGraze = vec3(0.88, 0.46, 0.12);   // Grazing copper-gold interference rim
+    const flop01 = mix(cCore, cMid, smoothstep(0.05, 0.42, fres));
+    const flop02 = mix(flop01, cEdge, smoothstep(0.38, 0.72, fres));
+    const metaPaint = mix(flop02, cGraze, smoothstep(0.68, 0.96, fres));
+
+    // Mode 1: pearl rally white with subtle cyan-gold interference sheen
+    const rallyWhite = mix(vec3(0.88, 0.90, 0.92), vec3(0.76, 0.88, 0.98), fres.mul(0.55));
+    // Mode 2: liquid obsidian dark metallic with emerald-violet edge flip
+    const obsidian = mix(vec3(0.025, 0.028, 0.036), vec3(0.14, 0.22, 0.34), fres.mul(0.85));
+
+    const isWhite = uPaintMode.greaterThan(0.5).and(uPaintMode.lessThan(1.5));
+    const isObs = uPaintMode.greaterThan(1.5).and(uPaintMode.lessThan(2.5));
+    let basePaint: N = isObs.select(obsidian, isWhite.select(rallyWhite, metaPaint));
+    if (o.customColor) {
+      // Mode 3: any base colour with a subtle photonic flop towards a cool complementary tint at grazing angles.
+      const c = o.customColor;
+      const custom = mix(c, c.gbr.mul(0.72).add(vec3(0.10, 0.18, 0.32)), fres.mul(0.85));
+      basePaint = uPaintMode.greaterThan(2.5).select(custom, basePaint);
+    }
+
+    // 3D metallic micro-flake sparkle (discrete cell-hashed normals catching sun & grazing highlights)
+    const flakeCell = floor(positionLocal.mul(flakeScale));
+    const fh: N = hash31(flakeCell);
+    const fh2: N = hash31(flakeCell.add(vec3(17.3, 41.9, 9.1)));
+    const sparkleDir = normalize(vec3(fh.sub(0.5), fh2.sub(0.5), float(0.85)));
+    const H = normalize(V.add(normalize(uSunDir)));
+    const glint = pow(max(dot(normalize(Nn.add(sparkleDir.mul(0.28))), H), float(0.0)), float(42.0));
+    const flakeSparkle = smoothstep(0.55, 0.98, fh).mul(glint).mul(0.95);
+    const flakeTint = isWhite.select(vec3(0.95, 0.98, 1.0), mix(vec3(0.35, 0.95, 0.85), vec3(1.0, 0.75, 0.35), fres));
+
+    return basePaint.add(flakeTint.mul(flakeSparkle));
+  })();
+}
+
+/** Options of {@link retroreflectEmissive}. */
+export interface RetroreflectOptions {
+  /** World-space sun direction (vec3 node). */
+  sunDir: N;
+  /** 0 day … 1 night (float node): boosts the coaxial (headlamp / camera-axis) return. */
+  night: N;
+  /** Retroreflective sheeting colour (vec3 node). */
+  baseColor: N;
+  /** Corner-cube micro-prism cells per local-space metre (default 48). */
+  prismScale?: number;
+}
+
+/**
+ * Corner-cube / glass-microbead optical retroreflection (emissive node): solar opposition surge peaking along
+ * `dot(V, L)^48` + coaxial camera-axis cat's-eye return (stronger at night, distance-attenuated like a headlamp)
+ * over a diamond micro-prism lattice. Used by the Render Lab car exhibit and the engine's `VehicleActor`.
+ */
+export function retroreflectEmissive(o: RetroreflectOptions): N {
+  const prismScale = o.prismScale ?? 48.0;
+  return Fn(() => {
+    const V = normalize(cameraPosition.sub(positionWorld));
+    const Nn = normalize(normalWorld);
+    const L = normalize(o.sunDir);
+    const ndv = max(dot(Nn, V), float(0.0)).toVar();
+    // 1. Prismatic diamond corner-cube micro-lattice (visible close-up like 3M Scotchlite tape!)
+    const pCell = positionLocal.mul(prismScale);
+    const px = abs(fract(pCell.x.add(pCell.z)).sub(0.5)).mul(2.0);
+    const py = abs(fract(pCell.y.sub(pCell.z)).sub(0.5)).mul(2.0);
+    const prismFacet = float(0.72).add(smoothstep(0.1, 0.85, max(px, py)).mul(0.55));
+    // 2. Solar opposition-surge retroreflection: peaks intensely when sun is behind camera (dot(V, L) -> 1)!
+    const sunAlign = max(dot(V, L), float(0.0));
+    const solarRetro = pow(sunAlign, float(48.0)).mul(max(dot(Nn, L), float(0.0))).mul(6.5);
+    // 3. Coaxial headlamp / camera-axis retroreflection: cat's-eye return up to ~68° incidence (dramatic at dusk/night!)
+    const camDist = length(cameraPosition.sub(positionWorld));
+    const headlampAtten = float(1.0).div(float(1.0).add(camDist.mul(camDist).mul(0.008)));
+    const coaxEnvelope = smoothstep(0.18, 0.72, ndv).mul(pow(ndv, float(0.55)));
+    const nightBoost = mix(float(0.95), float(2.8), o.night);
+    const coaxRetro = coaxEnvelope.mul(headlampAtten).mul(nightBoost).mul(1.65);
+    return o.baseColor.mul(coaxRetro.add(solarRetro).mul(prismFacet));
+  })();
+}
+
 /** Shared 2×2 diagonal twill carbon-fiber weave material (used on both Gallery Torus & Car Aero Kit). */
 function makeCarbonFiberMaterial(scale = 26.0): THREE.MeshPhysicalNodeMaterial {
   const mat = new THREE.MeshPhysicalNodeMaterial({
@@ -476,42 +587,7 @@ function buildMetamaterialCar(scene: THREE.Scene): {
   bodyMat.name = 'car-metamaterial-paint';
 
   // Metamaterial structural color flop (angle-dependent Bragg thin-film shift) + 3D Voronoi metallic flake sparkle!
-  bodyMat.colorNode = Fn(() => {
-    const V = normalize(cameraPosition.sub(positionWorld));
-    const Nn = normalize(normalWorld);
-    const ndv = clamp(dot(Nn, V), 0.0, 1.0).toVar();
-    const fres = pow(float(1.0).sub(ndv), float(1.75)).toVar();
-
-    // Photonic thin-film structural color sweep: emerald-teal -> electric cobalt -> royal violet -> copper-gold grazing
-    const cCore = vec3(0.02, 0.44, 0.42);    // Head-on morpho emerald-teal
-    const cMid = vec3(0.06, 0.20, 0.72);     // Mid-angle photonic cobalt
-    const cEdge = vec3(0.56, 0.12, 0.64);    // Oblique royal violet
-    const cGraze = vec3(0.88, 0.46, 0.12);   // Grazing copper-gold interference rim
-    const flop01 = mix(cCore, cMid, smoothstep(0.05, 0.42, fres));
-    const flop02 = mix(flop01, cEdge, smoothstep(0.38, 0.72, fres));
-    const metaPaint = mix(flop02, cGraze, smoothstep(0.68, 0.96, fres));
-
-    // Mode 1: pearl rally white with subtle cyan-gold interference sheen
-    const rallyWhite = mix(vec3(0.88, 0.90, 0.92), vec3(0.76, 0.88, 0.98), fres.mul(0.55));
-    // Mode 2: liquid obsidian dark metallic with emerald-violet edge flip
-    const obsidian = mix(vec3(0.025, 0.028, 0.036), vec3(0.14, 0.22, 0.34), fres.mul(0.85));
-
-    const isWhite = uPaintMode.greaterThan(0.5).and(uPaintMode.lessThan(1.5));
-    const isObs = uPaintMode.greaterThan(1.5);
-    const basePaint = isObs.select(obsidian, isWhite.select(rallyWhite, metaPaint));
-
-    // 3D metallic micro-flake sparkle (discrete cell-hashed normals catching sun & grazing highlights)
-    const flakeCell = floor(positionLocal.mul(95.0));
-    const fh: N = hash31(flakeCell);
-    const fh2: N = hash31(flakeCell.add(vec3(17.3, 41.9, 9.1)));
-    const sparkleDir = normalize(vec3(fh.sub(0.5), fh2.sub(0.5), float(0.85)));
-    const H = normalize(V.add(normalize(uSunDir)));
-    const glint = pow(max(dot(normalize(Nn.add(sparkleDir.mul(0.28))), H), float(0.0)), float(42.0));
-    const flakeSparkle = smoothstep(0.55, 0.98, fh).mul(glint).mul(0.95);
-    const flakeTint = isWhite.select(vec3(0.95, 0.98, 1.0), mix(vec3(0.35, 0.95, 0.85), vec3(1.0, 0.75, 0.35), fres));
-
-    return basePaint.add(flakeTint.mul(flakeSparkle));
-  })();
+  bodyMat.colorNode = metamaterialPaintColor({ sunDir: uSunDir, paintMode: uPaintMode });
 
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
@@ -665,26 +741,12 @@ function buildMetamaterialCar(scene: THREE.Scene): {
   });
   retroMat.name = 'car-retroreflective-optics';
 
-  const retroEval = Fn(() => {
-    const V = normalize(cameraPosition.sub(positionWorld));
-    const Nn = normalize(normalWorld);
-    const L = normalize(uSunDir);
-    const ndv = max(dot(Nn, V), float(0.0)).toVar();
-    // 1. Prismatic diamond corner-cube micro-lattice (visible close-up like 3M Scotchlite tape!)
-    const pCell = positionLocal.mul(48.0);
-    const px = abs(fract(pCell.x.add(pCell.z)).sub(0.5)).mul(2.0);
-    const py = abs(fract(pCell.y.sub(pCell.z)).sub(0.5)).mul(2.0);
-    const prismFacet = float(0.72).add(smoothstep(0.1, 0.85, max(px, py)).mul(0.55));
-    // 2. Solar opposition-surge retroreflection: peaks intensely when sun is behind camera (dot(V, L) -> 1)!
-    const sunAlign = max(dot(V, L), float(0.0));
-    const solarRetro = pow(sunAlign, float(48.0)).mul(max(dot(Nn, L), float(0.0))).mul(6.5);
-    // 3. Coaxial headlamp / camera-axis retroreflection: cat's-eye return up to ~68° incidence (dramatic at dusk/night!)
-    const camDist = length(cameraPosition.sub(positionWorld));
-    const headlampAtten = float(1.0).div(float(1.0).add(camDist.mul(camDist).mul(0.008)));
-    const coaxEnvelope = smoothstep(0.18, 0.72, ndv).mul(pow(ndv, float(0.55)));
-    const nightBoost = mix(float(0.95), float(2.8), uNight);
-    const coaxRetro = coaxEnvelope.mul(headlampAtten).mul(nightBoost).mul(1.65);
-
+  retroMat.colorNode = Fn(() => {
+    const isRearRed = positionLocal.z.lessThan(-2.1).and(abs(positionLocal.x).greaterThan(0.32));
+    const isPlate = abs(positionLocal.x).lessThan(0.28).and(abs(positionLocal.z).greaterThan(2.0));
+    return isRearRed.select(vec3(0.68, 0.06, 0.05), isPlate.select(vec3(0.84, 0.87, 0.90), vec3(0.92, 0.72, 0.16)));
+  })();
+  retroMat.emissiveNode = Fn(() => {
     // Colour-code by position on car: crimson rear bumper cat's-eyes, bright silver-white plates, safety-amber side/bay chevrons
     const isRearRed = positionLocal.z.lessThan(-2.1).and(abs(positionLocal.x).greaterThan(0.32));
     const isPlate = abs(positionLocal.x).lessThan(0.28).and(abs(positionLocal.z).greaterThan(2.0));
@@ -695,16 +757,8 @@ function buildMetamaterialCar(scene: THREE.Scene): {
       vec3(1.0, 0.10, 0.08),
       isPlate.select(vec3(0.94, 0.97, 1.0), isBayStud.select(vec3(1.0, 0.70, 0.10), stripeTint)),
     );
-    const retroEnergy = coaxRetro.add(solarRetro).mul(prismFacet);
-    return vec3(baseCol.r.mul(retroEnergy), baseCol.g.mul(retroEnergy), baseCol.b.mul(retroEnergy));
-  });
-
-  retroMat.colorNode = Fn(() => {
-    const isRearRed = positionLocal.z.lessThan(-2.1).and(abs(positionLocal.x).greaterThan(0.32));
-    const isPlate = abs(positionLocal.x).lessThan(0.28).and(abs(positionLocal.z).greaterThan(2.0));
-    return isRearRed.select(vec3(0.68, 0.06, 0.05), isPlate.select(vec3(0.84, 0.87, 0.90), vec3(0.92, 0.72, 0.16)));
+    return retroreflectEmissive({ sunDir: uSunDir, night: uNight, baseColor: baseCol });
   })();
-  retroMat.emissiveNode = retroEval();
 
   const retroMesh = new THREE.Mesh(retroGeo, retroMat);
   retroMesh.receiveShadow = true;
