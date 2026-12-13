@@ -64,12 +64,23 @@ export class GameSky implements PipelineSkySource {
   wind = 1;
   cloudCoverage: number;
   autoExposure: boolean;
+  /** Scales of the three light sources (sun/moon key, IBL environment, hemisphere fill). */
+  sunIntensity = 1;
+  envIntensity = 1;
+  hemiIntensity = 1;
 
   private readonly pipeline: GamePipeline;
   private readonly scene: THREE.Scene;
   private readonly shadowHalfSpan: number;
   private readonly envScene = new THREE.Scene();
   private readonly envSky = new SkyMesh();
+  /** Ground below the horizon in the IBL capture (an analytic sky is bright underneath; real probes see ground). */
+  private readonly envGround = new THREE.Mesh(
+    new THREE.CircleGeometry(4400, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicNodeMaterial({ color: 0x2a2620, fog: false }),
+  );
+  /** Albedo-ish colour of the ground the environment capture sees (default warm dark earth). */
+  readonly envGroundColor = new THREE.Color(0x3b352c);
   private pmrem: THREE.PMREMGenerator | null = null;
   private envRT: THREE.RenderTarget | null = null;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
@@ -130,7 +141,8 @@ export class GameSky implements PipelineSkySource {
 
     // IBL source: an analytic sky (same look family) without the sun disc, prefiltered by PMREM.
     this.envSky.scale.setScalar(4500);
-    this.envScene.add(this.envSky);
+    this.envGround.position.y = -2;
+    this.envScene.add(this.envSky, this.envGround);
 
     pipeline.attachSky(this);
     this.update(pipeline.camera.position, 0);
@@ -177,14 +189,14 @@ export class GameSky implements PipelineSkySource {
     const keyDir = moon ? this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.keyDir.copy(this.sunDir);
     if (moon) {
       this.sun.color.copy(this.cMoon);
-      this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1);
+      this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1) * this.sunIntensity;
     } else {
       this.sun.color.copy(this.sunColor);
-      this.sun.intensity = 3.2 * smoothstep(sunEl, -0.04, 0.12);
+      this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity;
     }
     this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
     this.hemi.groundColor.copy(this.cGroundDay).lerp(this.cGroundNight, this.night);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night);
+    this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night) * this.hemiIntensity;
 
     this.fog.color.copy(this.skyHorizon);
     this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.rain * 0.8);
@@ -211,7 +223,10 @@ export class GameSky implements PipelineSkySource {
 
     // IBL environment, re-baked when the sun has moved enough.
     if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos) this.bakeEnvironment();
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(0.85, 0.35, this.night);
+    // The analytic sky's radiance grows much faster with sun height than the key light does: a high sun needs a
+    // dimmer sky fill or the shadowed side washes out; low sun / dusk keeps the fuller fill.
+    const dayFill = THREE.MathUtils.lerp(0.85, 0.35, smoothstep(sunEl, 0.15, 0.6));
+    this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity;
 
     // Camera-centred shadow frustum, snapped to shadow-map texels in LIGHT space (stable under camera motion).
     if (this.sun.castShadow) {
@@ -260,6 +275,8 @@ export class GameSky implements PipelineSkySource {
     this.envRT?.dispose();
     this.pmrem?.dispose();
     this.envSky.geometry.dispose();
+    this.envGround.geometry.dispose();
+    (this.envGround.material as THREE.Material).dispose();
     (this.envSky.material as THREE.Material).dispose();
   }
 
@@ -274,6 +291,9 @@ export class GameSky implements PipelineSkySource {
     sky.showSunDisc.value = 0;
     sky.mieCoefficient.value = 0.0012;
     sky.mieDirectionalG.value = 0.8;
+    // Ground radiance ≈ albedo × (sun + sky irradiance), scaled to the analytic sky's output range.
+    const lit = 0.25 + 0.75 * THREE.MathUtils.smoothstep(this.sunDir.y, -0.05, 0.35);
+    (this.envGround.material as THREE.MeshBasicNodeMaterial).color.copy(this.envGroundColor).multiplyScalar(lit * (1 - this.night * 0.85));
     const prev = this.envRT;
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000);
     this.scene.environment = this.envRT.texture;

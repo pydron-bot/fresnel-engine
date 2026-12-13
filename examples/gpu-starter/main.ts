@@ -99,4 +99,8 @@ loop.start();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, ...pipeline.stats }),
+  /** Debug handles for automated checks and console tweaking. */
+  pipeline,
+  sky,
+  quality,
 };
