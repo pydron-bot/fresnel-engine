@@ -134,6 +134,7 @@ import {
   aimToward,
   blockBrowserGestures,
   createTouchTuning,
+  createTuningPanel,
   groundUnderCursor,
   PitCredit,
   PIT_COP_BONUS,
@@ -1569,6 +1570,9 @@ document.getElementById('radar-wrap')!.appendChild(radar.canvas);
 
 // HUD & UI refs
 const hudEl = document.getElementById('hud')!;
+// Touch tuning (Original Curbside Diagnostics → TOUCH TUNING): with ?debug=1 the −/+ sheet sits in the HUD panel;
+// the values apply live and persist in `curbside.tune` (`curbsideDemo.touchTune.summary()` lists what to bake in).
+if (touchTune.enabled) hudEl.append(createTuningPanel(touchTune).el);
 const menuBtn = document.getElementById('menu-btn')!;
 const mapBtn = document.getElementById('map-btn')!;
 const autoBtn = document.getElementById('auto-btn')!;
@@ -1891,6 +1895,16 @@ function syncTouchHud(): void {
   const dbw = onFoot ? null : weapons.getDriveByWeapon();
   pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, nitro, nitro > 0.04, onFoot ? null : serviceToolFor(currentCarArch));
 }
+
+// In the pause hub, Enter / Space confirm through `controls` (navigateMenu): stop the browser activating the
+// focused button a second time.
+window.addEventListener(
+  'keydown',
+  (e) => {
+    if (parityModal.isOpen && (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') && (e.target as HTMLElement | null)?.tagName === 'BUTTON') e.preventDefault();
+  },
+  { capture: true },
+);
 
 /** Keyboard / pad navigation of the pause hub (Original Curbside menus: up/down/left/right move, confirm, back). */
 let menuFocus = -1;
@@ -2783,6 +2797,8 @@ const loop = new EngineLoop({
       const wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
       hitWall = wallImpact > 3.5;
       if (wallImpact > 3.0) {
+        // Original Curbside haptics: a crash scaled by the impact.
+        haptics.pulse(Math.max(0, Math.min(1, (wallImpact - 3) / 18)), 40 + Math.min(160, wallImpact * 6));
         const imp = wallImpact;
         curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
         curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
@@ -3080,6 +3096,8 @@ const loop = new EngineLoop({
           throwDist,
         });
         if (res.fired) {
+          // Original Curbside haptics: a light tick per shot (the shotgun kicks).
+          haptics.pulse(res.weapon?.id === 'shotgun' ? 0.45 : 0.15, res.weapon?.id === 'shotgun' ? 70 : 30);
           if (onFoot && res.animClip) player.playActionClip(res.animClip);
           crowd.triggerPanic(baseActorPos.x, baseActorPos.z, 30);
           syncControlsUi();
