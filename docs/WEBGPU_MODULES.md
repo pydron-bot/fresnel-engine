@@ -5,7 +5,7 @@ WebGL 2 backend (`forceWebGL`) as automatic fallback. The modules under `src/web
 [Render Lab](https://deeek.org/render-lab/) (v1.8.2), decoupled from its scene. The demo
 `examples/render-lab/` reproduces Render Lab on top of them.
 
-> The 4.x WebGL/GLSL render path (`src/render/**`, `SkyAtmosphere`, `VolumetricCloudLayer`, …) was removed in 5.0.0;
+> The 4.x WebGL/GLSL render path (`src/render/**`, `SkyAtmosphere`, `VolumetricCloudLayer`, …) was removed in 6.0.0;
 > games render through `GamePipeline` / `GameSky` (`src/webgpu/game/`), which are built on these modules.
 
 ## Importing

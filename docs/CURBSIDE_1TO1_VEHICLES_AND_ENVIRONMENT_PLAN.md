@@ -1,4 +1,4 @@
-# Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v5.5.0`)
+# Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v5.7.0`)
 
 **Baseline:** Fresnel Engine `v4.9.0` (`806d68b` — all 5 NPC/Traffic/Citizens/Gangs/City Life/Wildlife phases shipped)  
 **Reference Repo (Strictly Read-Only — NEVER modify):** `/home/dmw/dev/curbside`  
@@ -23,39 +23,43 @@ Original Curbside simulates player, AI traffic, police, and ambient scenes via o
 - **Handbrake Drift & Forward Carry:** `handbrake && |vF| > 4` sets `slide = 1`; otherwise decays at `driftRecover * (throttle > 0.5 ? 0.3 : 1) * (|vL| < 0.15 * max(4, |vF|) ? 4 : 1)`. Lateral bleed `vL = vL0 * exp(-grip * dt)` converts bled lateral momentum into forward carry (`|vL0 - vL| * driftCarry * slide * throttle`).
 
 ### 1.2 Complete 25-Archetype Specs, Multi-Circle Footprints, HP & Liveries
-Fresnel `v4.9.0` currently omits 14 of 25 archetypes in `CURBSIDE_HANDLING`, 11 of 25 in `MULTI_CIRCLE_BODIES`, and mismatches `VEHICLE_ARCHETYPE_SPECS` (`vehicles.ts`) & `defaultHex` liveries. All 25 must match Original Curbside exactly:
+Fresnel `v4.9.0` currently omits 14 of 25 archetypes in `CURBSIDE_HANDLING` (silently falling back to sedan), 11 of 25 in `MULTI_CIRCLE_BODIES` (8 of the 14 present have wrong circles/masses), and every `VEHICLE_ARCHETYPE_SPECS` value (`vehicles.ts`: top speed, accel, turn rate, HP, mass) is invented. All 25 must match Original Curbside exactly.
 
-| Archetype | `maxSpeed / accel / brake` | `steerRate / resp / grip / latAccel` | `hbGrip / driftGrip / recover / carry` | `mass / HP` | `VEHICLE_BODIES` (`n × r`, `[rear..front]`, `hw`) | Canonical Livery (`defaultHex`) |
+**Paint (corrected 2026-12-13):** the original has no per-archetype `defaultHex`. Only 9 archetypes carry a fixed `LIVERY` (plus police/cop-bike `POLICE_PAINT`), 4 pick from their own `LIVERIES` set, and everything else draws from the 9-colour street palette `#c8342b #2f6fc0 #d9d6cc #e8b923 #3d7a4a #1f2328 #8a8f96 #7a2f5a #c86a2b`. (`#f97316` for the scooter does not exist in the original; `#f2731d` is the *delivery job's* `DELIVERY_PAINT`.)
+
+| Archetype | `maxSpeed / accel / brake` | `steerRate / resp / grip / latAccel` | `hbGrip / driftGrip / recover / carry` | `mass / HP` | `VEHICLE_BODIES` (`n × r`, `[rear..front]`, `hw`) | Paint (`game/population.ts` `trafficPaint`) |
 |---|---|---|---|---|---|---|
-| `sedan` | `33 / 14 / 26` | `2.6 / 10 / 9.0 / 21` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street paint |
-| `compact` | `30 / 13 / 26` | `2.9 / 12 / 9.5 / 22` | `1.4 / 2.5 / 2.2 / 0.35` | `0.85 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street paint |
-| `sports` | `42 / 20 / 30` | `3.0 / 15 / 10.5 / 26` | `1.1 / 2.4 / 1.8 / 0.42` | `0.9 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xc8342b` |
-| `van` | `27 / 11 / 19` | `2.1 / 6 / 7.5 / 16` | `1.9 / 3.8 / 3.0 / 0.25` | `1.6 / 140` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xd9d6cc` |
-| `police` | `34 / 17 / 28` | `2.7 / 11 / 9.0 / 24` | `1.4 / 2.5 / 2.2 / 0.35` | `1.15 / 130` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xf2f2f2` |
-| `taxi` | `32 / 13 / 26` | `2.6 / 10 / 9.0 / 20` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xf2c12e` |
-| `pickup` | `31 / 12 / 26` | `2.3 / 8 / 8.0 / 18` | `1.6 / 3.4 / 2.2 / 0.35` | `1.35 / 125` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `0xc86a2b` |
-| `muscle` | `40 / 18 / 25` (`launch 2.3, charge 0.6`) | `2.6 / 10 / 8.5 / 20` | `1.0 / 2.0 / 1.5 / 0.46` | `1.15 / 110` | `3 × 1.0` `[-1.45..1.45]` `1.0` | `0x2f6fc0` |
-| `limo` | `32 / 11 / 21` | `2.0 / 4.5 / 6.5 / 15` | `1.3 / 2.8 / 1.4 / 0.30` | `1.7 / 150` | `4 × 1.0` `[-2.45..2.45]` `1.0` | `0x121316` |
-| `police_suv` | `35 / 16 / 27` | `2.5 / 10 / 8.5 / 22` | `1.4 / 3.0 / 2.2 / 0.35` | `1.45 / 160` | `3 × 1.02` `[-1.48..1.55]` `1.02` | `0xf2f2f2` |
-| `swat` | `30 / 12 / 20` | `2.0 / 6 / 8.0 / 16` | `2.0 / 4.0 / 3.0 / 0.35` | `2.2 / 220` | `3 × 1.18` `[-1.86..2.07]` `1.25` | `0x1b1f27` |
-| `ambulance` | `29 / 11 / 20` | `2.1 / 6 / 7.5 / 16` | `1.4 / 3.8 / 3.0 / 0.35` | `1.8 / 160` | `3 × 1.10` `[-1.94..2.02]` `1.13` | `0xf4f4f0` |
-| `firetruck` | `25 / 8 / 16` | `1.7 / 4.5 / 7.0 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.0 / 300` | `5 × 1.28` `[-3.36..3.44]` `1.31` | `0xc3191c` |
-| `garbage_truck` | `21 / 6.5 / 15` | `1.7 / 4.0 / 7.0 / 12` | `2.4 / 4.5 / 3.5 / 0.15` | `3.1 / 320` | `4 × 1.28` `[-3.06..3.14]` `1.31` | `0x3f7a3a` |
-| `tow_truck` | `27 / 10 / 19` | `2.0 / 6 / 7.5 / 15` | `1.4 / 3.8 / 3.0 / 0.35` | `2.0 / 180` | `4 × 1.12` `[-2.38..2.15]` `1.16` | `0xe8b923` |
-| `ice_cream_van` | `22 / 8 / 17` | `2.0 / 5 / 7.0 / 13` | `1.4 / 3.8 / 3.0 / 0.35` | `1.5 / 120` | `3 × 1.10` `[-1.64..1.72]` `1.11` | `0xf7c6d9` |
-| `bus` | `22 / 6 / 14` (`fullSpd 4`) | `1.5 / 4 / 7.0 / 12` | `2.6 / 4.8 / 4.0 / 0.10` | `3.4 / 320` | `5 × 1.30` `[-4.74..4.83]` `1.33` | `0xe8a21e` |
-| `scooter` | `24 / 19 / 24` (`rev 3/3, hb 8`) | `3.6 / 16 / 12 / 29` | `3.0 / 5.0 / 3.5 / 0.30` | `0.35 / 35` | `2 × 0.44` `[-0.40..0.42]` `0.31` | `0xf97316` |
-| `cop_bike` | `38 / 26 / 28` (`rev 3/3, hb 8`) | `3.4 / 15 / 12 / 30` | `2.6 / 4.5 / 3.0 / 0.35` | `0.5 / 60` | `3 × 0.45` `[-0.64..0.66]` `0.38` | `0xf2f2f2` |
-| `logging_truck` | `23 / 5.5 / 13` (`fullSpd 4`) | `1.45 / 3.8 / 7.0 / 11` | `2.6 / 4.8 / 4.0 / 0.10` | `3.8 / 340` | `6 × 1.25` `[-6.30..5.95]` `1.30` | `0xc8342b` |
-| `wagon` | `31 / 12.5 / 26` | `2.4 / 8.5 / 8.6 / 19.5` | `1.4 / 2.8 / 2.2 / 0.35` | `1.15 / 105` | `3 × 0.98` `[-1.58..1.58]` `0.98` | `0x3d7a4a` |
-| `rv` | `25 / 7.5 / 16` | `1.8 / 4.5 / 7.0 / 13` | `2.2 / 4.0 / 3.2 / 0.15` | `2.3 / 200` | `4 × 1.20` `[-3.20..3.20]` `1.30` | `0xefe8d6` |
-| `snowplough` | `22 / 7.0 / 16` | `1.7 / 4.5 / 7.5 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.3 / 320` | `5 × 1.28` `[-2.80..4.25]` `1.60` | `0xe8782a` |
-| `atv` | `24 / 17 / 24` (`rev 5/5, hb 8`) | `3.2 / 14 / 10 / 22` | `2.0 / 3.4 / 2.6 / 0.40` | `0.5 / 55` | `2 × 0.58` `[-0.40..0.40]` `0.58` | `0x3d8f4a` |
-| `snowmobile` | `28 / 16 / 18` (`rev 3/3, hb 7`) | `2.9 / 12 / 8.5 / 19` | `1.6 / 2.6 / 2.2 / 0.45` | `0.45 / 45` | `3 × 0.50` `[-0.95..1.15]` `0.50` | `0xc8342b` |
+| `sedan` | `33 / 14 / 26` | `2.6 / 10 / 9.0 / 21` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street palette |
+| `compact` | `30 / 13 / 26` | `2.9 / 12 / 9.5 / 22` | `1.4 / 2.5 / 2.2 / 0.35` | `0.85 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street palette |
+| `sports` | `42 / 20 / 30` | `3.0 / 15 / 10.5 / 26` | `1.1 / 2.4 / 1.8 / 0.42` | `0.9 / 90` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street palette |
+| `van` | `27 / 11 / 19` | `2.1 / 6 / 7.5 / 16` | `1.9 / 3.8 / 3.0 / 0.25` | `1.6 / 140` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street palette |
+| `police` | `34 / 17 / 28` | `2.7 / 11 / 9.0 / 24` | `1.4 / 2.5 / 2.2 / 0.35` | `1.15 / 130` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `#f2f2f2` (`POLICE_PAINT`) |
+| `taxi` | `32 / 13 / 26` | `2.6 / 10 / 9.0 / 20` | `1.4 / 2.5 / 2.2 / 0.35` | `1.0 / 100` | `3 × 0.98` `[-1.38..1.38]` `0.98` | `#f2c12e` |
+| `pickup` | `31 / 12 / 26` | `2.3 / 8 / 8.0 / 18` | `1.6 / 3.4 / 2.2 / 0.35` | `1.35 / 125` | `3 × 0.98` `[-1.38..1.38]` `0.98` | street palette |
+| `muscle` | `40 / 18 / 25` (`launch 2.3, charge 0.6`) | `2.6 / 10 / 8.5 / 20` | `1.0 / 2.0 / 1.5 / 0.46` | `1.15 / 110` | `3 × 1.0` `[-1.45..1.45]` `1.0` | street palette |
+| `limo` | `32 / 11 / 21` | `2.0 / 4.5 / 6.5 / 15` | `1.3 / 2.8 / 1.4 / 0.30` | `1.7 / 150` | `4 × 1.0` `[-2.45..2.45]` `1.0` | own: `#121316 / #f2f2ee / #1c1c24` |
+| `police_suv` | `35 / 16 / 27` | `2.5 / 10 / 8.5 / 22` | `1.4 / 3.0 / 2.2 / 0.35` | `1.45 / 160` | `3 × 1.02` `[-1.48..1.55]` `1.02` | `#f2f2f2` |
+| `swat` | `30 / 12 / 20` | `2.0 / 6 / 8.0 / 16` | `2.0 / 4.0 / 3.0 / 0.35` | `2.2 / 220` | `3 × 1.18` `[-1.86..2.07]` `1.25` | `#1b1f27` |
+| `ambulance` | `29 / 11 / 20` | `2.1 / 6 / 7.5 / 16` | `1.4 / 3.8 / 3.0 / 0.35` | `1.8 / 160` | `3 × 1.10` `[-1.94..2.02]` `1.13` | `#f4f4f0` |
+| `firetruck` | `25 / 8 / 16` | `1.7 / 4.5 / 7.0 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.0 / 300` | `5 × 1.28` `[-3.36..3.44]` `1.31` | `#c3191c` |
+| `garbage_truck` | `21 / 6.5 / 15` | `1.7 / 4.0 / 7.0 / 12` | `2.4 / 4.5 / 3.5 / 0.15` | `3.1 / 320` | `4 × 1.28` `[-3.06..3.14]` `1.31` | `#3f7a3a` |
+| `tow_truck` | `27 / 10 / 19` | `2.0 / 6 / 7.5 / 15` | `1.4 / 3.8 / 3.0 / 0.35` | `2.0 / 180` | `4 × 1.12` `[-2.38..2.15]` `1.16` | `#e8b923` |
+| `ice_cream_van` | `22 / 8 / 17` | `2.0 / 5 / 7.0 / 13` | `1.4 / 3.8 / 3.0 / 0.35` | `1.5 / 120` | `3 × 1.10` `[-1.64..1.72]` `1.11` | own: `#f7c6d9 / #bfe8d8 / #f5ead0 / #c9dcf5` |
+| `bus` | `22 / 6 / 14` (`fullSpd 4`) | `1.5 / 4 / 7.0 / 12` | `2.6 / 4.8 / 4.0 / 0.10` | `3.4 / 320` | `5 × 1.30` `[-4.74..4.83]` `1.33` | `#e8a21e` |
+| `scooter` | `24 / 19 / 24` (`rev 3/3, hb 8`) | `3.6 / 16 / 12 / 29` | `3.0 / 5.0 / 3.5 / 0.30` | `0.35 / 35` | `2 × 0.44` `[-0.40..0.42]` `0.31` | street palette |
+| `cop_bike` | `38 / 26 / 28` (`rev 3/3, hb 8`) | `3.4 / 15 / 12 / 30` | `2.6 / 4.5 / 3.0 / 0.35` | `0.5 / 60` | `3 × 0.45` `[-0.64..0.66]` `0.38` | `#f2f2f2` (`POLICE_PAINT`) |
+| `logging_truck` | `23 / 5.5 / 13` (`fullSpd 4`) | `1.45 / 3.8 / 7.0 / 11` | `2.6 / 4.8 / 4.0 / 0.10` | `3.8 / 340` | `6 × 1.25` `[-6.30..5.95]` `1.30` | own: `#c8342b / #2f6fc0 / #3d7a4a / #e8b923 / #1f2328` |
+| `wagon` | `31 / 12.5 / 26` | `2.4 / 8.5 / 8.6 / 19.5` | `1.4 / 2.8 / 2.2 / 0.35` | `1.15 / 105` | `3 × 0.98` `[-1.58..1.58]` `0.98` | street palette |
+| `rv` | `25 / 7.5 / 16` | `1.8 / 4.5 / 7.0 / 13` | `2.2 / 4.0 / 3.2 / 0.15` | `2.3 / 200` | `4 × 1.20` `[-3.20..3.20]` `1.30` | own: `#efe8d6 / #e6dcc4` |
+| `snowplough` | `22 / 7.0 / 16` | `1.7 / 4.5 / 7.5 / 13` | `2.4 / 4.5 / 3.5 / 0.15` | `3.3 / 320` | `5 × 1.28` `[-2.80..4.25]` `1.60` | `#e8782a` |
+| `atv` | `24 / 17 / 24` (`rev 5/5, hb 8`) | `3.2 / 14 / 10 / 22` | `2.0 / 3.4 / 2.6 / 0.40` | `0.5 / 55` | `2 × 0.58` `[-0.40..0.40]` `0.58` | street palette |
+| `snowmobile` | `28 / 16 / 18` (`rev 3/3, hb 7`) | `2.9 / 12 / 8.5 / 19` | `1.6 / 2.6 / 2.2 / 0.45` | `0.45 / 45` | `3 × 0.50` `[-0.95..1.15]` `0.50` | street palette |
 
 ### 1.3 Additional Vehicle Physics & Damage Gaps to Close
 - **Surface / Loose-Ground Grip (`looseGround.ts`):** `paved (1, 1)`, `gravel (0.8, 0.92)`, `dirt (0.75, 0.85)`, `forest (0.7, 0.55)`, `meadow (0.85, 0.8)`, `MUD (0.6, 0.6)` when `wetness > 0.45`, `SNOW_DUST (×0.82, ×0.95)` at `uSnow > 0.25`, `SNOW_DEEP (×0.66, ×0.86)` at `uSnow > 0.6`, plus `quad` (`atv`) and `sled` (`snowmobile`: `1.0` everywhere on snow, `top 0.5` on bare tarmac).
-- **Collisions & PIT (`physics.ts`, `pit.ts`):** Fix inverted `left` sign (`cos(h)*nx - sin(h)*nz`) and `GLANCE_ALIGN = 7` in `resolveVehicleStaticWalls`; add fast-mover substep sweep; add `CLEARANCE = 1.1 m` height check; persist `yawRate/spin/vx/vz` on AI traffic so AI cars can be PIT-maneuvered; require `>= 1.2 rad` actual victim slew via `PitCredit`.
+- **One integrator for everyone:** Fresnel's police `stepCurbsideVehicle` is a different model (linear grip decay, no taper, no cornering cap, post-rotation velocity rebuild that erases slip). Player and police both move onto the single ported `stepVehicle`.
+- **Traffic — hybrid (decided 2026-12-13):** `TrafficSystem` cars keep kinematic lane-following, but carry a persistent `VehicleState`. A contact/shove/PIT wakes the car onto `stepVehicle` (coasting, then a recovery driver steering back to its lane) and it rejoins lane-following once settled and back on the lane. Faithful PITs/shunts without paying full physics for ~96 cars on phone.
+- **Collisions & PIT (`physics.ts`, `pit.ts`):** Fix inverted `left` sign (`cos(h)*nx - sin(h)*nz`), the `GLANCE_ALIGN = 7` kick (Fresnel scales it to `1.75`), the missing head-on yaw damping (`yawRate *= 1 - 0.4·hard`) and the double-applied bounce of two passes in `resolveVehicleStaticWalls`; add fast-mover substep sweep; add `CLEARANCE = 1.1 m` height check; require `>= 1.2 rad` actual victim slew via `PitCredit`.
 - **Airborne / Ramps / Stunts (`ramps.ts`, `stunts.ts`):** Lock out steering/drive in `stepAir`; add solid-sided `ramp` (`6×3.2×1.6, kick 0.36`) & `kicker` (`2.5×2.2×0.6, kick 0.24`); add `landingDamage` (`vy > 10 m/s`), crooked-landing `slide`, and `180/360 GREAT/INSANE STUNT` spin scoring.
 - **Style-Only Nitro (`nitro.ts`):** Start at `0.5`, `3.2 s` burn, `0.12` ignition hysteresis, **zero passive recharge** — refill strictly from drifting (`+0.14/s`), near-misses (`+0.15`), and stunts (`+0.30`).
 - **Two-Wheelers:** Mount player's `CharacterModel` (`'Ride'` pose) on `<arch>_seat`; lean up to `0.62 rad` (`35.5°`, scaled `1.0` bikes, `0.4` snowmobile, `0.12` ATV); on `> 8 m/s` crash throw rider over handlebars and tip bike onto its side (`1.38 rad`) sliding at `exp(-2.4*dt)`.
@@ -105,19 +109,22 @@ Fresnel `v4.9.0` currently omits 14 of 25 archetypes in `CURBSIDE_HANDLING`, 11 
 
 ---
 
-## Phased Execution Roadmap (`v5.0.0` → `v5.5.0`)
+## Phased Execution Roadmap (`v5.0.0` → `v5.7.0`, re-split 2026-12-13)
 
-Each phase is independently testable, GPU-verified on the Quadro P1000 (`?tier=phone` `<165 draws / <310k tris / 0 errors`), committed, tagged, and pushed to `origin/main`:
+Each phase is independently testable, GPU-verified on the Quadro P1000 (`?tier=phone` `<165 draws / <310k tris / 0 errors`), committed, tagged, and pushed to `origin/main`. The original Phase 1 was split three ways.
 
-1. **Phase 1 (`v5.0.0`) — 1:1 Vehicle Physics, All 25 Archetypes, Surface/Snow Grip, Two-Wheelers, Ramps/Stunts & Style-Only Nitro**
-   - Files: `examples/curbside-city/curbsidePhysics.ts`, `examples/curbside-city/vehicles.ts`, `src/ai/traffic.ts`, `examples/curbside-city/main.ts`, `tests/vehiclePhysics1to1.test.ts`
-2. **Phase 2 (`v5.1.0`) — 1:1 Vehicle Damage (`SMOKE 60%` → `FIRE 20%` Doom Timer → Chain Blasts → Charred Husks), `CAR_WEAR_GLSL` Denting/Rust, `debris.glb` Parts & Permanent Burst-Tyre Stingers**
+1. ✅ **Phase 1a (`v5.0.0`, shipped 2026-12-13) — One Shared Vehicle Model, All 25 Specs/Bodies/HP/Paints, Collision Fixes, Hybrid Traffic Physics & PIT Credit**
+   - Port `stepVehicle`/`stepAir` + collisions (`collideVehicleStatic` sweep, `collideVehicles` + `twist`, `CLEARANCE`) + `PitCredit` into `src/physics/`; drive player and police with it (delete `stepCurbsideVehicle`); hybrid wake-on-contact traffic in `src/ai/traffic.ts`; `tyres` input ready for Phase 2.
+   - Files: `src/physics/arcadeVehicle.ts`, `src/physics/vehicleContacts.ts`, `src/ai/traffic.ts`, `examples/curbside-city/{vehicles,curbsidePhysics,police,main}.ts`, `tests/vehiclePhysics1to1.test.ts`
+2. **Phase 1b (`v5.1.0`) — Original Ramps & Kickers (rules + placement, solid sides, `LAUNCH_SPEED 14`), Airborne Lock-Out, Landing Damage/Slide, Stunt Scoring & Style-Only Nitro** (Fresnel's nitro pickups stay)
+3. **Phase 1c (`v5.2.0`) — Loose-Ground/Snow Grip (`tyres / quad / sled`) & Two-Wheelers (rider pose, lean, throw-off, tip-over)**
+4. **Phase 2 (`v5.3.0`) — 1:1 Vehicle Damage (`SMOKE 60%` → `FIRE 20%` Doom Timer → Chain Blasts → Charred Husks), `CAR_WEAR_GLSL` Denting/Rust, `debris.glb` Parts & Permanent Burst-Tyre Stingers**
    - Files: `src/assets/vehicleGlb.ts`, `src/ai/traffic.ts`, `examples/curbside-city/weapons.ts`, `examples/curbside-city/main.ts`, `tests/vehicleDamage1to1.test.ts`
-3. **Phase 3 (`v5.2.0`) — 1:1 Car Models/Liveries/Steering Fixes, `fxCarBody` Suspension Springs, Headlight Cones, Turn/Hazard Signals, Underglow, Stitched Skid/Spray Trails & 25-Profile 5-Speed Engine/Tyre Audio**
-   - Files: `src/assets/vehicleGlb.ts`, `src/core/audio.ts`, `examples/curbside-city/curbsidePhysics.ts`, `examples/curbside-city/main.ts`, `tests/vehicleVisualsAudio.test.ts`
-4. **Phase 4 (`v5.3.0`) — 1:1 Smooth 12-Keyframe Sun/Time-of-Day Lighting, Light-Space Shadow Fitting, Continuous Reflection/Exposure & Analytic `LampField` / `uSirens` Wash**
+5. **Phase 3 (`v5.4.0`) — 1:1 Car Models/Steering Fixes, `fxCarBody` Suspension Springs, Headlight Cones, Turn/Hazard Signals, Underglow, Stitched Skid/Spray Trails & 25-Profile 5-Speed Engine/Tyre Audio**
+   - Files: `src/assets/vehicleGlb.ts`, `src/core/audio.ts`, `examples/curbside-city/main.ts`, `tests/vehicleVisualsAudio.test.ts`
+6. **Phase 4 (`v5.5.0`) — 1:1 Smooth 12-Keyframe Sun/Time-of-Day Lighting, Light-Space Shadow Fitting, Continuous Reflection/Exposure & Analytic `LampField` / `uSirens` Wash**
    - Files: `src/world/sky.ts`, `src/world/cityMap.ts`, `examples/curbside-city/main.ts`, `tests/smoothTimeOfDay.test.ts`
-5. **Phase 5 (`v5.4.0`) — 1:1 Knockdownable Streetlamps, Traffic Lights & All 35 Flying Street Props (`uOutLamps` Darkening, Spark Showers, `14 s` Ballistic Hydrant Geysers & `60 s` Respawn) + Building Wall Breaches**
+7. **Phase 5 (`v5.6.0`) — 1:1 Knockdownable Streetlamps, Traffic Lights & All 35 Flying Street Props + Building Wall Breaches**
    - Files: `src/world/propInstancer.ts`, `src/world/cityMap.ts`, `examples/curbside-city/livingCity.ts`, `examples/curbside-city/main.ts`, `tests/knockablesAndBreaches.test.ts`
-6. **Phase 6 (`v5.5.0`) — 1:1 Weather/Rain/Snow Cycle (GPU Streaks + Splash Rings, Gutter Puddle Ripples, True Per-Sign Neon Reflections, Rain Umbrellas), 4×4 Bayer See-Through Occlusion & Signature World FX**
+8. **Phase 6 (`v5.7.0`) — 1:1 Weather/Rain/Snow Cycle, Gutter Puddle Ripples, Per-Sign Neon Reflections, Rain Umbrellas, 4×4 Bayer See-Through Occlusion & Signature World FX**
    - Files: `src/vfx/weather.ts`, `src/world/cityMap.ts`, `examples/curbside-city/curbsideWorld.ts`, `examples/curbside-city/main.ts`, `tests/weatherAndWorldFx.test.ts`

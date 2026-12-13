@@ -23,12 +23,15 @@ import { PER_RANK, type VehicleArchetype } from './economy';
 import {
   CRUISE_BY_STARS,
   CurbsidePursuitAI,
-  TOP_BY_STARS,
   UNITS_BY_STARS,
+  createPhysicsCar,
+  resetCarMotion,
+  setCarArchetype,
   wrapAngle,
   type PhysicsCarState,
   type PursuitInput,
 } from './curbsidePhysics';
+import { VEHICLE_HEALTH } from './vehicles';
 
 // ---- Exact Original Curbside Police Liveries & Uniforms (`src/systems/police.ts`) ----
 export const POLICE_PAINT_HEX = 0xf2f2f2;
@@ -1126,22 +1129,7 @@ export class CurbsidePoliceForce {
         paintHex: POLICE_PAINT_HEX,
         aboard: 2,
         maxCrew: 2,
-        phys: {
-          x: 9999,
-          z: 9999,
-          vx: 0,
-          vz: 0,
-          heading: 0,
-          yawRate: 0,
-          spin: 0,
-          archetype: 'police',
-          maxSpeed: 36,
-          accel: 18,
-          brakeDecel: 28,
-          steerRate: 2.75,
-          latAccel: 24,
-          health: 130,
-        },
+        phys: createPhysicsCar('police', 9999, 9999, 0),
         ai: new CurbsidePursuitAI(),
         direct: false,
         seesPlayer: false,
@@ -1200,8 +1188,7 @@ export class CurbsidePoliceForce {
       s.dismissed = false;
       s.carLost = false;
       s.officerIds.length = 0;
-      s.phys.vx = s.phys.vz = 0;
-      s.phys.spin = s.phys.yawRate = 0;
+      resetCarMotion(s.phys);
     }
     for (const o of this.officers) {
       o.active = false;
@@ -1267,38 +1254,23 @@ export class CurbsidePoliceForce {
       s.paintHex = SWAT_PAINT_HEX;
       s.maxCrew = 2;
       s.aboard = 2;
-      s.phys.archetype = 'swat';
-      s.phys.maxSpeed = 29;
-      s.phys.accel = 13;
-      s.phys.brakeDecel = 22;
-      s.phys.steerRate = 1.95;
-      s.phys.latAccel = 16;
-      s.phys.health = 240;
+      setCarArchetype(s.phys, 'swat');
+      s.phys.health = VEHICLE_HEALTH.swat;
     } else if (kind === 'bike') {
       s.archetype = 'cop_bike';
       s.paintHex = POLICE_PAINT_HEX;
       s.maxCrew = 1;
       s.aboard = 1;
-      s.phys.archetype = 'cop_bike';
-      s.phys.maxSpeed = (TOP_BY_STARS[Math.min(5, Math.max(1, stars))] ?? 32) * 1.1;
-      s.phys.accel = 25;
-      s.phys.brakeDecel = 28;
-      s.phys.steerRate = 3.4;
-      s.phys.latAccel = 28;
-      s.phys.health = 70;
+      setCarArchetype(s.phys, 'cop_bike');
+      s.phys.health = VEHICLE_HEALTH.cop_bike;
     } else {
       const useSuv = stars >= 3 && this.rand() < 0.5;
       s.archetype = useSuv ? 'police_suv' : 'police';
       s.paintHex = POLICE_PAINT_HEX;
       s.maxCrew = 2;
       s.aboard = 2;
-      s.phys.archetype = s.archetype;
-      s.phys.maxSpeed = useSuv ? 35 : 38;
-      s.phys.accel = useSuv ? 17 : 19;
-      s.phys.brakeDecel = useSuv ? 25 : 28;
-      s.phys.steerRate = useSuv ? 2.4 : 2.75;
-      s.phys.latAccel = useSuv ? 20 : 24;
-      s.phys.health = useSuv ? 165 : 130;
+      setCarArchetype(s.phys, s.archetype);
+      s.phys.health = VEHICLE_HEALTH[s.archetype];
     }
   }
 
@@ -1484,10 +1456,7 @@ export class CurbsidePoliceForce {
 
       slot.phys.x = cx;
       slot.phys.z = cz;
-      slot.phys.vx = 0;
-      slot.phys.vz = 0;
-      slot.phys.spin = 0;
-      slot.phys.yawRate = 0;
+      resetCarMotion(slot.phys);
       slot.phys.heading = carHeading;
       slot.ai.reset(site.edge);
 
@@ -1644,13 +1613,12 @@ export class CurbsidePoliceForce {
           slot.officerIds.length = 0;
           slot.stallTimer = 0;
           slot.searchTimer = 0;
+          resetCarMotion(slot.phys);
           slot.phys.x = spawn.x;
           slot.phys.z = spawn.z;
           slot.phys.heading = spawn.heading;
           slot.phys.vx = Math.sin(spawn.heading) * spawn.speed;
           slot.phys.vz = Math.cos(spawn.heading) * spawn.speed;
-          slot.phys.yawRate = 0;
-          slot.phys.spin = 0;
           slot.ai.reset(spawn.edge);
           this.spawnTimer = SPAWN_EVERY[ctx.stars] ?? 2.5;
         } else {

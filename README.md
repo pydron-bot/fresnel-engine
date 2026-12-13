@@ -69,7 +69,7 @@ converts them. Effects stack through the `shaderfx` feature layer (`fx(material)
 | `webgpu/game/` | `GamePipeline` (renderer bootstrap, quality tiers, full post chain, custom post effects), `GameSky` |
 | `webgpu/**` | The TSL rendering library (atmosphere, clouds, froxel fog, water, terrain, foliage, GI, lights, shadows, materials, post, compute, tools). Module map: [docs/WEBGPU_MODULES.md](docs/WEBGPU_MODULES.md) |
 | `world/` | Terrain, foliage, Gerstner water, wind, procedural and data-driven cities, prop instancing |
-| `physics/` | `CollisionWorld` (2.5D spatial hash, swept circles, 2D/3D raycasts), vehicle, boat, IK/ragdoll character, debris, cloth/smoke/mud sims, render interpolation |
+| `physics/` | `CollisionWorld` (2.5D spatial hash, swept circles, 2D/3D raycasts), arcade vehicle integrator + multi-circle car contacts and PIT credit, vehicle/boat/IK-ragdoll actors, debris, cloth/smoke/mud sims, render interpolation |
 | `ai/` | Road graph + A*, traffic, sidewalk crowds, steering, autopilot, flow fields, wildlife |
 | `assets/` | GLB library, GPU-skinned character batches, GLB vehicles |
 | `audio/` | Procedural music engine and director, drums, formant voice |

@@ -1,11 +1,11 @@
 # Changelog
 
-## 5.0.0
+## 6.0.0
 
-Fresnel Engine 5 is **WebGPU-native**. Every demo renders with `WebGPURenderer` + TSL node materials, with three's WebGL 2
+Fresnel Engine 6 is **WebGPU-native**. Every demo renders with `WebGPURenderer` + TSL node materials, with three's WebGL 2
 backend of the same renderer as the automatic fallback (`?backend=webgl` forces it). It is also a hardening release:
 a review found real runtime bugs hidden by gaps in CI, stub implementations presented as features, and game content
-mixed into the engine. All of that is fixed below. This is a breaking release; see *Migrating from 4.x*.
+mixed into the engine. All of that is fixed below. This is a breaking release; see *Migrating from 4.x / 5.0*. It includes everything from 5.0.0 below.
 
 ### WebGPU-native rendering
 - **Render Lab techniques ported in full** (`src/webgpu/**`, also `fresnel-engine/webgpu` and the `gpu` namespace):
@@ -74,7 +74,7 @@ mixed into the engine. All of that is fixed below. This is a breaking release; s
   assets (811 kB vs 9.2 MB), with a `fresnel-engine/webgpu` subpath.
 - One version source (`package.json` → `ENGINE_VERSION`, `%VITE_APP_VERSION%`), checked by a test.
 
-### Migrating from 4.x
+### Migrating from 4.x / 5.0
 - Replace `new RenderPipeline(scene, camera, opts)` with `await GamePipeline.create(scene, camera, opts)` and
   `new SkyAtmosphere(scene, renderer, opts)` with `new GameSky(scene, pipeline, opts)`; call `sky.update(cameraPos, dt)`
   then `pipeline.render(dt)` each frame.
@@ -84,3 +84,17 @@ mixed into the engine. All of that is fixed below. This is a breaking release; s
 - Renamed: `CurbsideCrowdSim` → `SidewalkCrowdSim`, `CurbsidePed` → `SidewalkPed`, `NorthridgeWildlifeSystem` →
   `WildlifeHerdSystem`, `OffshoreSharkSystem` → `OffshorePredatorSystem`; game data tables now live with your game.
 - Input: key queries accept `KeyboardEvent.code` (`'KeyW'`) as well as the old names (`'w'`).
+- Traffic physics tables (`TrafficSystem` `opts.physics`): an archetype a table doesn't cover now falls back to a
+  generic sedan instead of crashing.
+
+## 5.0.0
+
+- **One arcade vehicle model** (`physics/arcadeVehicle.ts`, ported from Curbside's `stepVehicle`) for the player,
+  police and hybrid traffic: cornering limit and understeer scrub, handbrake drifts, burnouts, nitro, burst tyres,
+  spin-outs, loose ground, airborne arcs, bike lean and rider throws.
+- **Vehicle contacts** (`physics/vehicleContacts.ts`): multi-circle car bodies against `CollisionWorld` and each other
+  (mass-weighted impulses, twist), PIT detection and `PitCredit` scoring.
+- **Hybrid traffic**: lane-following cars carry a mirrored `VehicleState`; `traffic.wake(agent)` hands a hit car to the
+  integrator until a recovery driver returns it to its lane.
+- All 25 Curbside archetypes with their handling tables (`examples/curbside-city/vehicles.ts`); collision fixes; PIT credit.
+

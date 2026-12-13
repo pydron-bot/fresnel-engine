@@ -32,7 +32,7 @@ import {
   type ShopItem,
   type VehicleArchetype,
 } from './economy';
-import { VEHICLE_ARCHETYPE_SPECS } from './vehicles';
+import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from './vehicles';
 import { CurbsideAudioController } from './radioAudio';
 import {
   COP_OUTFIT_HEX,
@@ -83,11 +83,14 @@ import { enhanceCurbsideVisualParity } from './curbsideWorld';
 import { CurbsideCameraRig } from './curbsideCamera';
 import {
   CurbsideBustMeter,
-  collideMultiCircleVehicles,
-  resolveVehicleStaticWalls,
+  carsTouching,
+  collideCurbsideCars,
+  collideCurbsideStatic,
+  createPhysicsCar,
+  resetCarMotion,
   screenStickToCarControls,
-  stepCurbsidePlayerVehicle,
-  stepCurbsideVehicle,
+  setCarArchetype,
+  stepCurbsideCar,
   wrapAngle,
   type PhysicsCarState,
 } from './curbsidePhysics';
@@ -129,6 +132,13 @@ import {
   SeagullFlockSystem,
   TouchControls,
   TrafficSystem,
+  PitCredit,
+  PIT_COP_BONUS,
+  PIT_MIN_SPIN,
+  forwardSpeed,
+  vehicleSpeed,
+  type CarContact,
+  type TrafficAgent,
   VehicleActor,
   VehicleGlbLibrary,
   WeatherSystem,
@@ -482,6 +492,12 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
   parkedCount: isPhoneTier ? 14 : 26,
   parkingSpots: mapParkingSpots,
   seed: cityData.seed || 1337,
+  // v5.0.0 hybrid traffic: woken (hit/shoved/PIT-ed) cars run the 1:1 `stepVehicle` with their archetype's own handling.
+  physics: {
+    specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
+    bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],
+    healthFor: (a) => VEHICLE_HEALTH[a as VehicleArchetype],
+  },
 });
 if (isPhoneTier) traffic.setCastShadows(false);
 const crowd = new SidewalkCrowdSim(graph, isPhoneTier ? 72 : 120, {
@@ -832,22 +848,12 @@ function createOfficerVisualSlot(): OfficerVisual {
 const policeUnits: PoliceUnit[] = policeForce.slots.map((_, idx) => createPoliceVisualSlot(idx));
 const officerVisuals: OfficerVisual[] = policeForce.officers.map(() => createOfficerVisualSlot());
 const curbsideBustMeter = new CurbsideBustMeter();
-const playerPhys: PhysicsCarState = {
-  x: startNode.x,
-  z: startNode.z,
-  vx: 0,
-  vz: 0,
-  heading: 0,
-  yawRate: 0,
-  spin: 0,
-  archetype: currentCarArch,
-  maxSpeed: 30,
-  accel: 14,
-  brakeDecel: 22,
-  steerRate: 2.8,
-  latAccel: 18,
-  health: 100,
-};
+const playerPhys: PhysicsCarState = createPhysicsCar(currentCarArch, startNode.x, startNode.z, 0);
+/** PIT MANOEUVRE credit (original `systems/pit.ts`): pays once the victim has really slewed `>= 1.2 rad`. */
+const pitCredit = new PitCredit<object>();
+const pitSpun: object[] = [];
+const pitSims = new Map<object, PhysicsCarState | TrafficAgent['sim']>();
+const pitContact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
 
 // ---- 5★ Police Searchlight Helicopter (`HELI_FROM = 5`, spinning `heli_rotor_main` & `heli_rotor_tail`, spotlight & gunner ring!)
 const heliGroup = new THREE.Group();
@@ -1069,7 +1075,11 @@ const PLAYER_ARCHETYPES = [
 let playerCarIdx = 0;
 let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
 
-function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number): void {
+/**
+ * Put the player in a car of `arch`: its 1:1 handling, footprint and max health follow. `health`: the
+ * car's own (a stolen car keeps its damage); left out, a fresh car at full health.
+ */
+function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health?: number): void {
   const sp = VEHICLE_ARCHETYPE_SPECS[arch];
   currentCarArch = arch;
   currentCarHex = paintHex ?? sp.defaultHex;
@@ -1077,11 +1087,9 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number): void 
   car.boostMaxSpeed = sp.maxSpeed * 1.02;
   car.accel = sp.accel;
   car.turnRate = sp.turnRate + 0.4;
-  playerPhys.archetype = arch;
-  playerPhys.maxSpeed = sp.maxSpeed;
-  playerPhys.accel = sp.accel;
-  playerPhys.steerRate = sp.turnRate;
-  carHealth = Math.min(sp.maxHp, Math.max(carHealth, 100));
+  setCarArchetype(playerPhys, arch);
+  carMaxHealth = sp.maxHp;
+  carHealth = Math.min(carMaxHealth, health ?? carMaxHealth);
   if (!vehLib) {
     car.attachCustomModel(null);
     car.setPaintColor(currentCarHex, 0.86);
@@ -1458,6 +1466,8 @@ let heat = 0;
 let evadeTimer = 0;
 let bustProgress = 0;
 let carHealth = 100;
+/** The current car's max health (`VEHICLE_HEALTH`). */
+let carMaxHealth = 100;
 let armor = 50 + (save.data.perks?.tough ?? 0) * 25;
 let nitro = 1.0;
 let sprayTimer = 0;
@@ -2055,7 +2065,7 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   lifeSeconds = 0;
   lifeCash = 0;
   const extraHp = (ownedUpgrades.has('armour') ? 50 : 0) + (save.data.perks?.tough ?? 0) * 15;
-  carHealth = 100 + extraHp;
+  carHealth = carMaxHealth + extraHp;
   armor = 25 + (save.data.perks?.vest ?? 0) * 25;
   nitro = 1.0;
   // Respawn on Hospital steps (WASTED) or Police HQ steps (BUSTED)!
@@ -2082,8 +2092,10 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   heliSpotGroup.visible = false;
   gunnerAimGroup.visible = false;
   curbsideBustMeter.reset();
-  playerPhys.spin = 0;
-  playerPhys.yawRate = 0;
+  resetCarMotion(playerPhys);
+  playerPhys.x = rx;
+  playerPhys.z = rz;
+  playerPhys.heading = 0;
   cityPilot.reset();
   syncScoreHud();
   showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
@@ -2142,15 +2154,11 @@ function toggleOnFoot(): void {
     car.yaw = ag.yaw;
     car.speed = 0;
     car.resetInterpolation();
+    resetCarMotion(playerPhys);
     playerPhys.x = ag.x;
     playerPhys.z = ag.z;
     playerPhys.heading = ag.yaw;
-    playerPhys.vx = 0;
-    playerPhys.vz = 0;
-    playerPhys.spin = 0;
-    playerPhys.yawRate = 0;
-    carHealth = Math.max(45, ag.hp);
-    applyArchetypeVehicle(stolenArch, ag.paintHex);
+    applyArchetypeVehicle(stolenArch, ag.paintHex, ag.hp);
     if (wasOccupied) {
       ejectTrafficDriver(ag, true, false);
       addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
@@ -2174,13 +2182,11 @@ function toggleOnFoot(): void {
         car.yaw = pol.yaw;
         car.speed = 0;
         car.resetInterpolation();
+        resetCarMotion(playerPhys);
         playerPhys.x = pol.pos.x;
         playerPhys.z = pol.pos.z;
         playerPhys.heading = pol.yaw;
-        playerPhys.vx = 0;
-        playerPhys.vz = 0;
-        carHealth = Math.max(60, pol.hp);
-        applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX);
+        applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX, pol.hp);
         policeForce.loseCar(pol.slotIndex);
         pol.active = false;
         pol.group.visible = false;
@@ -2594,7 +2600,7 @@ const loop = new EngineLoop({
       autoClock += dt;
       if (onFoot) toggleOnFoot();
       // If damaged or Heat >= 4, route to nearest Pay 'n' Spray bay!
-      const needSpray = carHealth < 40 || heat >= 4;
+      const needSpray = carHealth < carMaxHealth * 0.4 || heat >= 4;
       let goal = routePoints.length > 1 ? routePoints[1] : objectivePos;
       if (needSpray) {
         sprayRouteTimer -= dt;
@@ -2650,21 +2656,22 @@ const loop = new EngineLoop({
 
     const wasGrounded = car.grounded;
     let hitWall = false;
-    // Step Player Car with EXACT Original Curbside `stepCurbsidePlayerVehicle` + multi-circle static walls!
-    playerPhys.archetype = currentCarArch;
+    // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
+    if (playerPhys.archetype !== currentCarArch) setCarArchetype(playerPhys, currentCarArch);
     if (!onFoot) {
       playerPhys.x = car.position.x;
       playerPhys.z = car.position.z;
       playerPhys.heading = car.yaw;
-      stepCurbsidePlayerVehicle(
+      const fromX = playerPhys.x, fromZ = playerPhys.z;
+      stepCurbsideCar(
         playerPhys,
         { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
         dt,
       );
-      const wallRes = resolveVehicleStaticWalls(playerPhys, collision);
-      hitWall = wallRes.hit && wallRes.impact > 3.5;
-      if (wallRes.hit && wallRes.impact > 3.0) {
-        const imp = wallRes.impact;
+      const wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+      hitWall = wallImpact > 3.5;
+      if (wallImpact > 3.0) {
+        const imp = wallImpact;
         curbsideCam.addTrauma(Math.min(0.55, imp * 0.035));
         curbsideCam.kick(-Math.sin(playerPhys.heading), -Math.cos(playerPhys.heading), Math.min(0.9, imp * 0.045));
         if (imp > 10) curbsideCam.punchFov(3.5);
@@ -3198,53 +3205,48 @@ const loop = new EngineLoop({
       playerPhys.vz = Math.cos(car.yaw) * car.speed;
     }
 
-    // Player car vs AI traffic collisions (exact Curbside multi-circle mass-weighted impulse + PIT twist!)
+    // Player car vs AI traffic (1:1 `collideVehicles` on each car's persistent sim; a touched car wakes onto physics).
     if (!onFoot) {
       for (const a of traffic.agents) {
-        if (Math.abs(car.position.x - a.x) > 8.5 || Math.abs(car.position.z - a.z) > 8.5) continue;
-        const trafPhys: PhysicsCarState = {
-          x: a.x,
-          z: a.z,
-          vx: Math.sin(a.yaw) * a.speed,
-          vz: Math.cos(a.yaw) * a.speed,
-          heading: a.yaw,
-          yawRate: 0,
-          spin: 0,
-          archetype: (a.archetype in VEHICLE_ARCHETYPE_SPECS ? a.archetype : 'sedan') as VehicleArchetype,
-          maxSpeed: 18,
-          accel: 8,
-          brakeDecel: 16,
-          steerRate: 2.2,
-          latAccel: 14,
-          health: 100,
-        };
-        const colRes = collideMultiCircleVehicles(playerPhys, trafPhys);
-        if (colRes.collided) {
-          car.position.x = playerPhys.x;
-          car.position.z = playerPhys.z;
-          const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
-          car.speed = playerPhys.vx * fx + playerPhys.vz * fz;
-          a.x = trafPhys.x;
-          a.z = trafPhys.z;
-          a.speed = Math.max(0, trafPhys.vx * Math.sin(a.yaw) + trafPhys.vz * Math.cos(a.yaw));
-          if (hitCooldown <= 0 && colRes.impact > 3.0) {
-            hitCooldown = 0.42;
-            const impactSpd = colRes.impact;
-            camRig.addShake(0.5);
-            audio.playImpact(0.85);
-            particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
-            traffic.damageAgent(a, impactSpd * 2.2, impactSpd, true);
-            if ((a.archetype === 'scooter' || a.archetype === 'atv') && a.occupied && impactSpd > 4.2) {
-              a.occupied = false;
-              ejectTrafficDriver(a, false, true);
-            }
-            if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
-            else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
-            if (impactSpd > 8) applyDamage(impactSpd * 0.85);
+        if (a.sceneLocked) continue;
+        const sx = a.sim.x, sz = a.sim.z;
+        const victimSpeed = forwardSpeed(a.sim);
+        const impact = collideCurbsideCars(playerPhys, a.sim, pitContact, a.archetype as VehicleArchetype);
+        if (impact <= 0 && sx === a.sim.x && sz === a.sim.z) continue;
+        traffic.wake(a);
+        car.position.x = playerPhys.x;
+        car.position.z = playerPhys.z;
+        car.speed = forwardSpeed(playerPhys);
+        if (impact > 0) {
+          pitSims.set(a, a.sim);
+          pitCredit.hit(a, a.sim, pitContact.spinB ?? 0, victimSpeed, vehicleSpeed(playerPhys), simTime);
+        }
+        if (hitCooldown <= 0 && impact > 3.0) {
+          hitCooldown = 0.42;
+          const impactSpd = impact;
+          camRig.addShake(0.5);
+          audio.playImpact(0.85);
+          particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
+          traffic.damageAgent(a, impactSpd * 2.2, impactSpd, true);
+          if ((a.archetype === 'scooter' || a.archetype === 'atv') && a.occupied && impactSpd > 4.2) {
+            a.occupied = false;
+            ejectTrafficDriver(a, false, true);
           }
+          if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
+          else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
+          if (impactSpd > 8) applyDamage(impactSpd * 0.85);
         }
       }
     }
+
+    // PIT MANOEUVRE: a car the player knocked loose has now really slewed round (1:1 `PitCredit`, +250 more for police).
+    for (const v of pitCredit.step((k) => pitSims.get(k) ?? { heading: 0, spin: 0 }, simTime, pitSpun)) {
+      const cop = policeUnits.some((u) => u.phys === pitSims.get(v)) || (v as TrafficAgent).isPolice === true;
+      scoreKeeper.add('PIT MANOEUVRE', 250 + (cop ? PIT_COP_BONUS : 0));
+      showToast(cop ? `🌀 PIT MANOEUVRE ON A CRUISER! +${250 + PIT_COP_BONUS}` : '🌀 PIT MANOEUVRE! +250');
+      audio.playChime(4);
+    }
+    if (pitCredit.watchedCount === 0) pitSims.clear();
 
     if (hitWall && hitCooldown <= 0 && Math.abs(car.speed) > 5) {
       hitCooldown = 0.35;
@@ -3281,7 +3283,7 @@ const loop = new EngineLoop({
             paintIdx = (paintIdx + 1) % RESPRAY_PAINTS.length;
             const [pName, pHex, pMet] = RESPRAY_PAINTS[paintIdx];
             car.setPaintColor(pHex, pMet);
-            carHealth = 100;
+            carHealth = carMaxHealth;
             nitro = 1.0;
             heat = 0;
             bustProgress = 0;
@@ -3316,7 +3318,7 @@ const loop = new EngineLoop({
           nitro = 1.0;
           showToast('⚡ NITRO TANK REFILLED!');
         } else if (pk.kind === 'repair') {
-          carHealth = Math.min(100, carHealth + 35);
+          carHealth = Math.min(carMaxHealth, carHealth + 35);
           armor = Math.min(100, armor + 25);
           showToast('🛡️ HEALTH & ARMOR BOOST!');
         } else if (pk.kind === 'ammo') {
@@ -3439,25 +3441,30 @@ const loop = new EngineLoop({
         }
       }
 
+      const copFromX = slot.phys.x, copFromZ = slot.phys.z;
       if (pol.stunTimer > 0) {
         pol.stunTimer -= dt;
         slot.phys.spin = Math.max(slot.phys.spin, 0.78);
-        stepCurbsideVehicle(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
+        stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
       } else {
         const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve);
-        stepCurbsideVehicle(slot.phys, ctrl, dt);
+        stepCurbsideCar(slot.phys, ctrl, dt);
         pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
       }
 
-      resolveVehicleStaticWalls(slot.phys, collision);
+      collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
 
-      // Multi-circle car-vs-car collision against Player Vehicle + PIT spin-out + Roadblock smash!
+      // 1:1 car-vs-car against the player's car (+ PIT credit both ways) & roadblock smash.
       if (!onFoot) {
-        const touch = collideMultiCircleVehicles(playerPhys, slot.phys, 0.35);
-        if (!slot.dismissed && touch.collided) copCarTouching = true;
+        if (!slot.dismissed && carsTouching(playerPhys, slot.phys)) copCarTouching = true;
 
-        const col = collideMultiCircleVehicles(playerPhys, slot.phys, 0);
+        const copSpeed = forwardSpeed(slot.phys);
+        const playerSpinBefore = playerPhys.spin;
+        const impact = collideCurbsideCars(playerPhys, slot.phys, pitContact);
+        const col = { collided: impact > 0, impact };
         if (col.collided) {
+          pitSims.set(slot, slot.phys);
+          pitCredit.hit(slot, slot.phys, pitContact.spinB ?? 0, copSpeed, vehicleSpeed(playerPhys), simTime);
           car.position.x = playerPhys.x;
           car.position.z = playerPhys.z;
           const pfx = Math.sin(car.yaw), pfz = Math.cos(car.yaw);
@@ -3477,13 +3484,8 @@ const loop = new EngineLoop({
             applyDamage(Math.min(18, col.impact * 0.85));
             addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
           }
-          if (col.pitTriggeredOnB) {
-            scoreKeeper.add('PIT', 250);
-            showToast('🌀 PIT MANEUVER ON CRUISER! +250');
-            audio.playChime(4);
-          }
-          if (col.pitTriggeredOnA) {
-            car.yaw += playerPhys.yawRate * 0.14;
+          // A police PIT that spun the player (original: the 'pitted' street event).
+          if ((pitContact.spinA ?? 0) >= PIT_MIN_SPIN && playerSpinBefore < PIT_MIN_SPIN && slot.ai.mode === 'pit') {
             showToast('⚠️ COP PIT MANEUVER — COUNTER-STEER!');
           }
         }
@@ -3493,7 +3495,14 @@ const loop = new EngineLoop({
       for (let v = 0; v < u; v++) {
         const other = policeUnits[v];
         if (!other.active) continue;
-        collideMultiCircleVehicles(slot.phys, other.phys, 0);
+        collideCurbsideCars(slot.phys, other.phys);
+      }
+      // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
+      for (const ta of traffic.agents) {
+        if (ta.sceneLocked) continue;
+        const tx = ta.sim.x, tz = ta.sim.z;
+        const hit = collideCurbsideCars(slot.phys, ta.sim, undefined, ta.archetype as VehicleArchetype);
+        if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
       }
 
       pol.hp = slot.phys.health;
@@ -3885,14 +3894,14 @@ const loop = new EngineLoop({
       }
     }
     // Hot-Car Exports Bay (City Docks x:272, z:224)
-    if (!onFoot && currentMapId === 'city' && Math.hypot(car.position.x - 272, car.position.z - 224) < 8.5 && carHealth >= 50) {
+    if (!onFoot && currentMapId === 'city' && Math.hypot(car.position.x - 272, car.position.z - 224) < 8.5 && carHealth >= carMaxHealth * 0.5) {
       const colName = colourNameFromHex(currentCarHex);
       const match = exportList.find(
         (o) => !exportsDoneSet.has(o.id) && o.archetype === currentCarArch && (!o.colour || o.colour === colName),
       );
       if (match) {
         exportsDoneSet.add(match.id);
-        const pay = Math.round(match.basePrice * Math.min(1, carHealth / 100));
+        const pay = Math.round(match.basePrice * Math.min(1, carHealth / carMaxHealth));
         if (exportsDoneSet.size >= exportList.length) {
           earnCash(pay + EXPORT_LIST_BONUS, `EXPORTS COMPLETE! +$${EXPORT_LIST_BONUS} BONUS`);
           exportsDoneSet.clear();
@@ -4480,7 +4489,7 @@ const loop = new EngineLoop({
       statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
       nitroFillEl.style.width = `${Math.round(nitro * 100)}%`;
-      hpFillEl.style.width = `${Math.round(carHealth)}%`;
+      hpFillEl.style.width = `${Math.round(Math.min(100, (carHealth / carMaxHealth) * 100))}%`;
       armorFillEl.style.width = `${Math.round(Math.min(100, armor))}%`;
     }
   },

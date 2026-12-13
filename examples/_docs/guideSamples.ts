@@ -787,3 +787,45 @@ export function automationHook(pipeline: GamePipeline, frameCounter: () => numbe
     stats: () => ({ backend: pipeline.backendName, frames: frameCounter(), tier: pipeline.tier, ...pipeline.stats }),
   };
 }
+
+// §5.3 Arcade vehicle physics -------------------------------------------------------------------------------
+import {
+  ARCADE_SEDAN,
+  collideVehicleStatic,
+  collideVehicles,
+  createVehicleState,
+  makeBody,
+  stepVehicle,
+  type CarContact,
+  type CollisionWorld as VehicleCollisionWorld,
+  type TrafficAgent,
+  type TrafficSystem as GuideTrafficSystem,
+  type VehicleState,
+} from 'fresnel-engine';
+
+export function arcadeTruckStep(
+  collision: VehicleCollisionWorld,
+  other: VehicleState,
+  controls: { throttle: number; steer: number; handbrake: boolean; boost?: boolean },
+  dt: number,
+): { wallImpact: number; carImpact: number; pit: boolean } {
+  const truck = { ...ARCADE_SEDAN, maxSpeed: 25, accel: 8, latAccel: 13, mass: 3 };
+  const s = createVehicleState(0, 0, 0);
+  s.body = makeBody(1.28, -3.36, 3.44, 5, 1.31); // five 1.28 m circles along the chassis
+
+  // Each fixed step: integrate, then resolve against static colliders and other cars.
+  const from = { x: s.x, z: s.z };
+  stepVehicle(s, controls, truck, dt);
+  const wallImpact = collideVehicleStatic(s, collision, undefined, from);
+  const contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
+  const carImpact = collideVehicles(s, other, contact, truck.mass, ARCADE_SEDAN.mass);
+  return { wallImpact, carImpact, pit: (contact.spinB ?? 0) > 0.5 };
+}
+
+export function shoveTrafficCar(traffic: GuideTrafficSystem, agent: TrafficAgent, impulseX: number, impulseZ: number): void {
+  // Lane-following cars carry a mirrored `sim`; push it and wake the car onto physics.
+  agent.sim.vx += impulseX;
+  agent.sim.vz += impulseZ;
+  traffic.wake(agent);
+}
+

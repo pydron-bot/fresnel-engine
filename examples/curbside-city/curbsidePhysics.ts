@@ -1,254 +1,123 @@
 /**
- * Authentic 1:1 Port of Original Curbside's Multi-Circle Vehicle Collisions, PIT Spin-Out Physics,
- * 4-Mode Police Pursuit Controller (`route | chase | ram | pit | box`), Scaling Police Force
- * (`UNITS_BY_STARS = [0,2,3,4,6,7]`) & Exact Multi-Circle `BustMeter`
- * (`examples/curbside-city/curbsidePhysics.ts`).
+ * Curbside car physics glue (`examples/curbside-city/curbsidePhysics.ts`) — `v5.0.0`: every Curbside car
+ * (player, police, woken traffic) is stepped by the engine's 1:1 `stepVehicle` with `VEHICLE_SPECS`, and
+ * collides through the engine's 1:1 `collideVehicleStatic` / `collideVehicles`. Also the 4-mode police
+ * pursuit controller (`route | chase | ram | pit | box`), scaling force (`UNITS_BY_STARS`) & `BustMeter`.
  */
 import type { CollisionWorld, RoadEdge, RoadGraph } from '../../src/index';
 import type { VehicleArchetype } from './economy';
 
-export interface MultiCircleBody {
-  radius: number;
-  offsets: readonly number[];
-  reach: number;
-  mass: number;
-}
+import {
+  collideVehicles,
+  collideVehicleStatic,
+  createVehicleState,
+  stepVehicle,
+  type CarContact,
+  type VehicleControls,
+  type VehicleState,
+  type Tyres,
+} from '../../src/index';
+import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from './vehicles';
 
-/** Exact multi-circle vehicle footprints matching original Curbside (`VEHICLE_BODIES`). */
-export const MULTI_CIRCLE_BODIES: Readonly<Record<string, MultiCircleBody>> = {
-  default:       { radius: 0.98, offsets: [-1.38, 0, 1.38], reach: 2.36, mass: 1.0 },
-  compact:       { radius: 0.88, offsets: [-1.12, 0, 1.12], reach: 2.0,  mass: 0.85 },
-  sports:        { radius: 0.96, offsets: [-1.36, 0, 1.36], reach: 2.32, mass: 0.95 },
-  muscle:        { radius: 1.0,  offsets: [-1.42, 0, 1.42], reach: 2.42, mass: 1.15 },
-  police:        { radius: 0.98, offsets: [-1.38, 0, 1.38], reach: 2.36, mass: 1.15 },
-  police_suv:    { radius: 1.02, offsets: [-1.48, 0, 1.55], reach: 2.57, mass: 1.45 },
-  swat:          { radius: 1.18, offsets: [-1.86, 0, 2.07], reach: 3.25, mass: 2.2 },
-  cop_bike:      { radius: 0.45, offsets: [-0.64, 0, 0.66], reach: 1.11, mass: 0.5 },
-  scooter:       { radius: 0.42, offsets: [-0.58, 0, 0.60], reach: 1.02, mass: 0.4 },
-  limo:          { radius: 1.02, offsets: [-2.1, -0.7, 0.7, 2.1], reach: 3.12, mass: 1.6 },
-  bus:           { radius: 1.24, offsets: [-4.2, -1.4, 1.4, 4.2], reach: 5.44, mass: 3.0 },
-  firetruck:     { radius: 1.22, offsets: [-3.4, -1.1, 1.1, 3.4], reach: 4.62, mass: 2.8 },
-  garbage_truck: { radius: 1.2,  offsets: [-2.8, 0, 2.8], reach: 4.0, mass: 2.5 },
-  ambulance:     { radius: 1.08, offsets: [-1.75, 0, 1.75], reach: 2.83, mass: 1.55 },
-};
-
-export function getMultiCircleBody(arch: string): MultiCircleBody {
-  return MULTI_CIRCLE_BODIES[arch] ?? MULTI_CIRCLE_BODIES.default;
-}
-
-export interface PhysicsCarState {
-  x: number;
-  z: number;
-  vx: number;
-  vz: number;
-  heading: number;
-  yawRate: number;
-  spin: number;
-  /** 0..1 loose rear during handbrake power-slide (drift). */
-  slide?: number;
-  /** 0..1 burnout launch charge when holding handbrake + gas from standstill. */
-  burnout?: number;
-  /** Remaining burnout launch boost seconds. */
-  launchTime?: number;
+/**
+ * A Curbside car's sim state: the engine's `VehicleState` (stepped by the 1:1 `stepVehicle`) plus its
+ * archetype, top speed (the spec's, for the pursuit AI) and health. Player, police and woken traffic
+ * all carry one.
+ */
+export interface PhysicsCarState extends VehicleState {
   archetype: VehicleArchetype;
+  /** `VEHICLE_SPECS[archetype].maxSpeed` (kept in step by `setCarArchetype`). */
   maxSpeed: number;
-  accel: number;
-  brakeDecel: number;
-  steerRate: number;
-  latAccel: number;
   health: number;
 }
 
-export interface PursuitInput {
-  throttle: number;
-  steer: number;
-  handbrake: boolean;
-  boost?: boolean;
+export type PursuitInput = VehicleControls;
+
+/** A fresh car of `archetype` at rest (original `createVehicleState` + the archetype's `VEHICLE_BODIES` footprint). */
+export function createPhysicsCar(archetype: VehicleArchetype, x = 0, z = 0, heading = Math.PI): PhysicsCarState {
+  const s = createVehicleState(x, z, heading) as PhysicsCarState;
+  s.archetype = archetype;
+  s.body = VEHICLE_BODIES[archetype];
+  s.maxSpeed = VEHICLE_SPECS[archetype].maxSpeed;
+  s.health = VEHICLE_HEALTH[archetype];
+  return s;
 }
 
-/** Exact Curbside vehicle handling specs (`src/entities/vehicle.ts`) for authentic player driving feel! */
-export interface CurbsideHandlingSpec {
-  maxSpeed: number;
-  maxReverseSpeed: number;
-  accel: number;
-  reverseAccel: number;
-  brakeDecel: number;
-  handbrakeDecel: number;
-  drag: number;
-  rollingResistance: number;
-  steerRate: number;
-  steerFullSpeed: number;
-  steerFalloffSpeed: number;
-  steerResponse: number;
-  grip: number;
-  handbrakeGrip: number;
-  handbrakeYawBoost: number;
-  latAccel: number;
-  driftGrip: number;
-  driftRecover: number;
-  driftCarry: number;
+/** Restyle a car as `archetype`: its footprint and top speed follow (health is the caller's to set). */
+export function setCarArchetype(s: PhysicsCarState, archetype: VehicleArchetype): void {
+  s.archetype = archetype;
+  s.body = VEHICLE_BODIES[archetype];
+  s.maxSpeed = VEHICLE_SPECS[archetype].maxSpeed;
 }
 
-const SEDAN_HANDLING: CurbsideHandlingSpec = {
-  maxSpeed: 33, maxReverseSpeed: 9, accel: 14, reverseAccel: 7,
-  brakeDecel: 26, handbrakeDecel: 6, drag: 0.04, rollingResistance: 1.2,
-  steerRate: 2.6, steerFullSpeed: 6, steerFalloffSpeed: 30, steerResponse: 10,
-  grip: 9, handbrakeGrip: 1.4, handbrakeYawBoost: 1.5, latAccel: 21,
-  driftGrip: 2.5, driftRecover: 2.2, driftCarry: 0.35,
-};
+/** Stop a car dead and settle it (a respawn, a teleport, a fresh run): no velocity, slide, spin, launch or flight. */
+export function resetCarMotion(s: PhysicsCarState): void {
+  s.vx = s.vz = s.vy = s.y = 0;
+  s.yawRate = s.spin = s.slide = s.burnout = s.launchTime = 0;
+  s.airborne = false;
+}
 
-export const CURBSIDE_HANDLING: Readonly<Record<string, CurbsideHandlingSpec>> = {
-  sedan: SEDAN_HANDLING,
-  compact: { ...SEDAN_HANDLING, maxSpeed: 30, accel: 13, steerRate: 2.9, steerResponse: 12, grip: 9.5, latAccel: 22 },
-  sports: {
-    ...SEDAN_HANDLING,
-    maxSpeed: 42, accel: 20, brakeDecel: 30, steerRate: 3.0, steerResponse: 15,
-    grip: 10.5, handbrakeGrip: 1.1, handbrakeYawBoost: 1.6, latAccel: 26,
-    driftGrip: 2.4, driftRecover: 1.8, driftCarry: 0.42,
-  },
-  muscle: {
-    ...SEDAN_HANDLING,
-    maxSpeed: 39, accel: 22, brakeDecel: 26, steerRate: 2.75, steerResponse: 12,
-    grip: 8.6, handbrakeGrip: 1.0, handbrakeYawBoost: 1.7, latAccel: 22,
-    driftGrip: 2.0, driftRecover: 1.6, driftCarry: 0.45,
-  },
-  police: { ...SEDAN_HANDLING, maxSpeed: 36, accel: 18, brakeDecel: 28, steerRate: 2.75, steerResponse: 11.5, latAccel: 24 },
-  police_suv: { ...SEDAN_HANDLING, maxSpeed: 34, accel: 16, brakeDecel: 24, steerRate: 2.4, steerResponse: 9, latAccel: 20 },
-  swat: { ...SEDAN_HANDLING, maxSpeed: 28, accel: 11, brakeDecel: 20, steerRate: 1.9, steerResponse: 6.5, latAccel: 15 },
-  cop_bike: {
-    ...SEDAN_HANDLING,
-    maxSpeed: 38, maxReverseSpeed: 3, accel: 26, reverseAccel: 3, brakeDecel: 28,
-    steerRate: 3.4, steerFullSpeed: 3, steerFalloffSpeed: 30, steerResponse: 15,
-    grip: 12, handbrakeGrip: 2.6, handbrakeYawBoost: 1.5, latAccel: 30, driftGrip: 4.5, driftCarry: 0.35,
-  },
-  van: { ...SEDAN_HANDLING, maxSpeed: 27, accel: 11, brakeDecel: 19, steerRate: 2.1, steerResponse: 6, grip: 7.5, latAccel: 16 },
-  bus: { ...SEDAN_HANDLING, maxSpeed: 24, accel: 7.5, brakeDecel: 15, steerRate: 1.55, steerResponse: 4.5, grip: 7.0, latAccel: 12 },
-  firetruck: { ...SEDAN_HANDLING, maxSpeed: 28, accel: 10, brakeDecel: 18, steerRate: 1.75, steerResponse: 5.5, grip: 7.5, latAccel: 14 },
-};
+/** The sim's own step (the original runs a fixed 60 Hz sim); longer frames are cut into steps this long or less. */
+export const SIM_STEP = 1 / 60;
 
-export function getCurbsideHandling(arch: string): CurbsideHandlingSpec {
-  return CURBSIDE_HANDLING[arch] ?? SEDAN_HANDLING;
+/**
+ * Step a Curbside car with the original's unified integrator (`stepVehicle` + `VEHICLE_SPECS`), in
+ * sub-steps of at most `SIM_STEP`. Returns the hardest landing speed (m/s, 0 if none).
+ */
+export function stepCurbsideCar(
+  s: PhysicsCarState,
+  c: VehicleControls,
+  dt: number,
+  tyres?: Tyres,
+  ground?: { readonly grip: number; readonly top: number },
+): number {
+  const spec = VEHICLE_SPECS[s.archetype];
+  const n = Math.min(4, Math.max(1, Math.ceil(dt / SIM_STEP - 1e-6)));
+  const h = dt / n;
+  let landed = 0;
+  for (let i = 0; i < n; i++) landed = Math.max(landed, stepVehicle(s, c, spec, h, tyres, ground));
+  return landed;
+}
+
+const fromScratch = { x: 0, z: 0 };
+/** Walls (original `collideVehicleStatic`, fast moves swept from `(fromX, fromZ)`). Returns the impact speed. */
+export function collideCurbsideStatic(s: PhysicsCarState, collision: CollisionWorld, fromX?: number, fromZ?: number, contact?: { x: number; z: number }): number {
+  if (fromX === undefined || fromZ === undefined) return collideVehicleStatic(s, collision, contact);
+  fromScratch.x = fromX;
+  fromScratch.z = fromZ;
+  return collideVehicleStatic(s, collision, contact, fromScratch);
 }
 
 /**
- * Exact 1:1 port of Original Curbside's player `stepVehicle` (`src/entities/vehicle.ts`):
- *  - True cornering grip limit (`latAccel / speed`) + understeer speed scrub
- *  - Handbrake drift (`slide ∈ [0,1]`), counter-steer stabilization & `driftCarry` forward transfer
- *  - Standstill burnout charge (`handbrake + gas`) -> burnout launch boost & donuts
- *  - Nitro (`BOOST_ACCEL = 1.7`, `BOOST_TOP_SPEED = 1.25`) + PIT spin-out tail-swap!
+ * Car on car (original `collideVehicles` with the archetypes' relative masses). `bArchetype`: b's, when b
+ * is a plain `VehicleState` (a traffic car's `sim`). Returns the impact speed.
  */
-export function stepCurbsidePlayerVehicle(s: PhysicsCarState, c: PursuitInput, dt: number): void {
-  const safeDt = Math.min(0.04, Math.max(0.001, dt));
-  const spec = getCurbsideHandling(s.archetype);
-  const throttle = Math.max(-1, Math.min(1, c.throttle));
-  const steer = Math.max(-1, Math.min(1, c.steer));
-  const boost = c.boost === true && throttle > 0;
-  const spin = Math.max(0, Math.min(1, s.spin));
-  let slide = s.slide ?? 0;
-  let burnout = s.burnout ?? 0;
-  let launchTime = s.launchTime ?? 0;
+export function collideCurbsideCars(a: PhysicsCarState, b: VehicleState, contact?: CarContact, bArchetype?: VehicleArchetype): number {
+  const bArch = bArchetype ?? (b as Partial<PhysicsCarState>).archetype;
+  if (!bArch) throw new Error('collideCurbsideCars: b has no archetype');
+  return collideVehicles(a, b, contact, VEHICLE_SPECS[a.archetype].mass, VEHICLE_SPECS[bArch].mass);
+}
 
-  const fx = Math.sin(s.heading);
-  const fz = Math.cos(s.heading);
-  const lx = Math.cos(s.heading);
-  const lz = -Math.sin(s.heading);
+/** Extra reach for "touching" between car collision circles (`systems/arrest.ts` `TOUCH_SLOP`), m. */
+export const TOUCH_SLOP = 0.35;
 
-  let vF = s.vx * fx + s.vz * fz;
-  let vL = s.vx * lx + s.vz * lz;
-
-  const decay = (v: number, amt: number) => (Math.abs(v) <= amt ? 0 : v - Math.sign(v) * amt);
-
-  // Burnout charge & launch
-  const burning = c.handbrake && throttle > 0.5 && Math.abs(vF) < 2.5;
-  if (burning) {
-    burnout = Math.min(1, burnout + safeDt / 0.9);
-  } else if (burnout > 0) {
-    if (!c.handbrake && throttle > 0.3 && burnout > 0.25) launchTime = 1.4 * burnout;
-    burnout = 0;
-  }
-  if (launchTime > 0) launchTime = throttle > 0 ? Math.max(0, launchTime - safeDt) : 0;
-
-  // Longitudinal engine + drag + braking
-  const top = spec.maxSpeed * (boost ? 1.25 : 1);
-  const accel = spec.accel * (boost ? 1.7 : 1) * (launchTime > 0 ? 1.75 : 1) * (1 - 0.65 * spin);
-  const brakeDecel = spec.brakeDecel * (1 - 0.65 * spin);
-  const net = accel - spec.drag * top;
-  const limit = net > 1e-6 ? (accel * top) / net : top * 4;
-
-  if (burning) {
-    vF = decay(vF, 14 * safeDt);
-  } else if (throttle > 0) {
-    if (vF < -0.5) vF = decay(vF, brakeDecel * throttle * safeDt);
-    else vF += accel * throttle * Math.max(0, 1 - vF / limit) * safeDt;
-  } else if (throttle < 0) {
-    if (vF > 0.5) vF = decay(vF, brakeDecel * -throttle * safeDt);
-    else vF += spec.reverseAccel * throttle * Math.max(0, 1 + vF / spec.maxReverseSpeed) * safeDt;
-  }
-  if (c.handbrake && !burning) vF = decay(vF, spec.handbrakeDecel * safeDt);
-  vF -= vF * spec.drag * safeDt;
-  if (throttle === 0) vF = decay(vF, spec.rollingResistance * safeDt);
-
-  // Drift state (`slide`)
-  const absF = Math.abs(vF);
-  if (c.handbrake && absF > 4) slide = 1;
-  else if (slide > 0) {
-    const straight = Math.abs(vL) < 0.15 * Math.max(4, absF);
-    const rate = spec.driftRecover * (throttle > 0.5 ? 0.3 : 1) * (straight ? 4 : 1);
-    slide = Math.max(0, slide - rate * safeDt);
-  }
-
-  // Lateral grip & power-slide forward transfer
-  let grip = c.handbrake ? spec.handbrakeGrip : spec.grip + (spec.driftGrip - spec.grip) * slide;
-  if (spin > 0) grip += (Math.min(grip, 1.5) - grip) * spin;
-  const vL0 = vL;
-  vL *= Math.exp(-grip * safeDt);
-  if (slide > 0 && throttle > 0 && vF > 0) {
-    vF = Math.min(Math.max(vF, top), vF + Math.abs(vL0 - vL) * spec.driftCarry * slide * throttle);
-  }
-
-  // Speed-sensitive steering + latAccel cornering limit + donuts + PIT tail-swap
-  let targetYaw: number;
-  let response = spec.steerResponse;
-  if (burning) {
-    targetYaw = -steer * 2.3;
-  } else {
-    const lowSpeedFactor = Math.min(1, absF / spec.steerFullSpeed);
-    const highSpeedFactor = 1 / (1 + Math.max(0, absF - spec.steerFullSpeed) / spec.steerFalloffSpeed);
-    const dir = vF >= 0 ? 1 : -1;
-    targetYaw = -steer * spec.steerRate * lowSpeedFactor * highSpeedFactor * dir;
-    if (c.handbrake) targetYaw *= spec.handbrakeYawBoost;
-    const cap = (spec.latAccel / Math.max(1, absF)) * (1 + 1.4 * slide);
-    const want = Math.abs(targetYaw);
-    if (want > cap) {
-      targetYaw = Math.sign(targetYaw) * cap;
-      if (slide < 0.5 && spin < 0.5) vF = decay(vF, 5 * Math.min(1, want / cap - 1) * safeDt);
+/** Are two cars' bodies within `TOUCH_SLOP` of each other (original `arrest.ts` `carsTouching`)? */
+export function carsTouching(a: PhysicsCarState, b: PhysicsCarState, slop = TOUCH_SLOP): boolean {
+  const ba = a.body ?? VEHICLE_BODIES.sedan;
+  const bb = b.body ?? VEHICLE_BODIES.sedan;
+  const far = ba.reach + bb.reach + slop;
+  if (Math.abs(a.x - b.x) > far || Math.abs(a.z - b.z) > far) return false;
+  const reach = ba.radius + bb.radius + slop;
+  const afx = Math.sin(a.heading), afz = Math.cos(a.heading);
+  const bfx = Math.sin(b.heading), bfz = Math.cos(b.heading);
+  for (const oa of ba.offsets) {
+    const ax = a.x + afx * oa, az = a.z + afz * oa;
+    for (const ob of bb.offsets) {
+      const dx = ax - (b.x + bfx * ob), dz = az - (b.z + bfz * ob);
+      if (dx * dx + dz * dz < reach * reach) return true;
     }
-    response *= 1 + 0.4 * slide;
   }
-
-  if (spin > 0) {
-    const hold = 1 - spin;
-    s.yawRate += (targetYaw - s.yawRate) * Math.min(1, response * hold * hold * safeDt);
-    s.yawRate -= s.yawRate * 0.6 * spin * safeDt;
-    if (vF > 0) {
-      const sp = Math.max(1, Math.hypot(vF, vL0));
-      s.yawRate -= 1.1 * spin * (vL0 / sp) * Math.max(sp, 18) * safeDt;
-    }
-    const rec = 0.7 * (absF < 3 && Math.abs(vL) < 3 ? 4 : 1);
-    s.spin = Math.max(0, spin - rec * safeDt);
-  } else {
-    s.yawRate += (targetYaw - s.yawRate) * Math.min(1, response * safeDt);
-  }
-  s.heading = wrapAngle(s.heading + s.yawRate * safeDt);
-
-  // Rebuild world velocity from PRE-rotation axes (creates natural tyre slip that grip resolves next frame!)
-  s.vx = fx * vF + lx * vL;
-  s.vz = fz * vF + lz * vL;
-  s.x += s.vx * safeDt;
-  s.z += s.vz * safeDt;
-  s.slide = slide;
-  s.burnout = burnout;
-  s.launchTime = launchTime;
+  return false;
 }
 
 /**
@@ -328,238 +197,6 @@ export function wrapAngle(a: number): number {
   while (r > Math.PI) r -= Math.PI * 2;
   while (r < -Math.PI) r += Math.PI * 2;
   return r;
-}
-
-/** Exact Curbside `stepVehicle` with realistic lateral grip & PIT spin-out loss of traction! */
-export function stepCurbsideVehicle(s: PhysicsCarState, inp: PursuitInput, dt: number): void {
-  const safeDt = Math.min(0.04, Math.max(0.001, dt));
-  const fx = Math.sin(s.heading);
-  const fz = Math.cos(s.heading);
-  const rx = fz;
-  const rz = -fx;
-
-  let vF = s.vx * fx + s.vz * fz;
-  let vL = s.vx * rx + s.vz * rz;
-
-  const spin = Math.max(0, Math.min(1, s.spin));
-  const powerScale = 1 - (1 - 0.35) * spin;
-
-  // Longitudinal acceleration / braking
-  if (inp.throttle > 0.02) {
-    if (vF < -0.5) vF += s.brakeDecel * safeDt;
-    else vF += inp.throttle * s.accel * powerScale * safeDt;
-  } else if (inp.throttle < -0.02) {
-    if (vF > 0.5) vF -= s.brakeDecel * safeDt;
-    else vF += inp.throttle * (s.accel * 0.65) * powerScale * safeDt;
-  } else {
-    vF *= Math.exp(-safeDt * 1.45);
-  }
-  if (inp.handbrake) {
-    vF *= Math.exp(-safeDt * 3.8);
-  }
-  vF = Math.max(-9.5, Math.min(s.maxSpeed, vF));
-
-  // Lateral grip drops drastically during handbrake or PIT spin-out (`SPIN_GRIP = 1.5`)
-  const baseGrip = inp.handbrake ? Math.min(s.latAccel, 6.5) : s.latAccel;
-  const grip = baseGrip + (Math.min(baseGrip, 1.5) - baseGrip) * spin;
-  const latDrop = Math.min(Math.abs(vL), grip * safeDt);
-  vL -= Math.sign(vL) * latDrop;
-
-  // Steering & yaw dynamics (authority fades quadratically during spin-out!)
-  const speedFrac = Math.min(1, Math.abs(vF) / 4.2);
-  const targetYaw = -inp.steer * s.steerRate * speedFrac * (vF >= -0.1 ? 1 : -1) * (inp.handbrake ? 1.35 : 1);
-  const hold = 1 - spin;
-  s.yawRate += (targetYaw - s.yawRate) * Math.min(1, 11 * hold * hold * safeDt);
-  s.yawRate -= s.yawRate * 0.6 * spin * safeDt;
-
-  // Tail-swap torque during PIT spin-out while rolling forward
-  const sp = Math.hypot(vF, vL);
-  if (spin > 0.01 && vF > 0.5 && sp > 0.5) {
-    s.yawRate -= 1.1 * spin * (vL / sp) * Math.max(sp, 18) * safeDt;
-  }
-
-  s.heading = wrapAngle(s.heading + s.yawRate * safeDt);
-  const nfx = Math.sin(s.heading);
-  const nfz = Math.cos(s.heading);
-  const nrx = nfz;
-  const nrz = -nfx;
-  s.vx = nfx * vF + nrx * vL;
-  s.vz = nfz * vF + nrz * vL;
-  s.x += s.vx * safeDt;
-  s.z += s.vz * safeDt;
-
-  // Spin recovery (4× faster once nearly stopped)
-  if (s.spin > 0) {
-    const recMult = Math.abs(vF) < 3 && Math.abs(vL) < 3 ? 4 : 1;
-    s.spin = Math.max(0, s.spin - 0.7 * recMult * safeDt);
-  }
-}
-
-/** Exact Curbside multi-circle static wall collision with bounce, scrub & glancing wall alignment! */
-export function resolveVehicleStaticWalls(s: PhysicsCarState, collision: CollisionWorld): { hit: boolean; impact: number } {
-  const body = getMultiCircleBody(s.archetype);
-  const fx = Math.sin(s.heading);
-  const fz = Math.cos(s.heading);
-  let anyHit = false;
-  let maxImpact = 0;
-
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < body.offsets.length; i++) {
-      const off = body.offsets[i];
-      const cx = s.x + fx * off;
-      const cz = s.z + fz * off;
-      const res = collision.resolveCircle(cx, cz, body.radius);
-      if (!res.hit) continue;
-      anyHit = true;
-      s.x += res.x - cx;
-      s.z += res.z - cz;
-
-      const vn = s.vx * res.normalX + s.vz * res.normalZ;
-      if (vn < 0) {
-        const impact = -vn;
-        if (impact > maxImpact) maxImpact = impact;
-        const hard = Math.min(1, impact / 10);
-        const keep = 1 - 0.45 * hard * hard;
-        // Separate normal & tangential components
-        const tx = s.vx - vn * res.normalX;
-        const tz = s.vz - vn * res.normalZ;
-        const bounce = -0.25 * vn;
-        s.vx = tx * keep + res.normalX * bounce;
-        s.vz = tz * keep + res.normalZ * bounce;
-
-        // Glancing wall alignment (`noseIn ∈ (0, 0.64)` ~40°)
-        const noseIn = -(fx * res.normalX + fz * res.normalZ);
-        if (noseIn > 0 && noseIn < 0.64) {
-          const left = fx * res.normalZ - fz * res.normalX;
-          s.yawRate = s.yawRate * (1 - 0.5 * hard) + Math.sign(left || 1) * Math.asin(noseIn) * 7 * 0.25;
-        }
-      }
-    }
-  }
-  return { hit: anyHit, impact: maxImpact };
-}
-
-/** Apply Curbside angular `twist` & PIT spin-out trigger on rear-quarter lateral impact! */
-function applyImpactTwist(
-  s: PhysicsCarState,
-  body: MultiCircleBody,
-  contactX: number,
-  contactZ: number,
-  dvx: number,
-  dvz: number,
-): boolean {
-  const rx = contactX - s.x;
-  const rz = contactZ - s.z;
-  const fx = Math.sin(s.heading);
-  const fz = Math.cos(s.heading);
-  const k2 = (body.reach * body.reach) / 3;
-  const kick = Math.max(-6, Math.min(6, (0.5 * (dvx * rz - dvz * rx)) / Math.max(0.5, k2)));
-  s.yawRate = Math.max(-6, Math.min(6, s.yawRate + kick));
-
-  // PIT spin trigger: rear quarter behind -0.35 * reach + strong lateral dv while rolling forward!
-  const along = rx * fx + rz * fz;
-  if (along <= -0.35 * body.reach) {
-    const dvMag = Math.hypot(dvx, dvz);
-    const side = Math.abs(dvx * fz - dvz * fx);
-    const vF = s.vx * fx + s.vz * fz;
-    const rolling = (vF - 4) / (9 - 4);
-    if (side >= 1.2 && side >= 0.85 * dvMag && rolling > 0) {
-      const prevSpin = s.spin;
-      s.spin = Math.max(s.spin, Math.min(1, s.spin + side / 2.4, rolling));
-      return s.spin >= 0.5 && prevSpin < 0.5;
-    }
-  }
-  return false;
-}
-
-/** Exact Curbside multi-circle car-vs-car impulse collision + PIT spin-out! */
-export function collideMultiCircleVehicles(
-  a: PhysicsCarState,
-  b: PhysicsCarState,
-  slop = 0,
-): { collided: boolean; impact: number; pitTriggeredOnA: boolean; pitTriggeredOnB: boolean } {
-  const ba = getMultiCircleBody(a.archetype);
-  const bb = getMultiCircleBody(b.archetype);
-  const quickR = ba.reach + bb.reach + slop;
-  if (Math.hypot(a.x - b.x, a.z - b.z) > quickR) {
-    return { collided: false, impact: 0, pitTriggeredOnA: false, pitTriggeredOnB: false };
-  }
-
-  const afx = Math.sin(a.heading), afz = Math.cos(a.heading);
-  const bfx = Math.sin(b.heading), bfz = Math.cos(b.heading);
-  const minDist = ba.radius + bb.radius + slop;
-
-  let bestPen = 0;
-  let bestNx = 1, bestNz = 0;
-  let bestCx = 0, bestCz = 0;
-
-  for (let i = 0; i < ba.offsets.length; i++) {
-    const ax = a.x + afx * ba.offsets[i];
-    const az = a.z + afz * ba.offsets[i];
-    for (let j = 0; j < bb.offsets.length; j++) {
-      const bx = b.x + bfx * bb.offsets[j];
-      const bz = b.z + bfz * bb.offsets[j];
-      const dx = ax - bx;
-      const dz = az - bz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < minDist * minDist) {
-        const d = Math.sqrt(Math.max(1e-6, d2));
-        const pen = minDist - d;
-        if (pen > bestPen) {
-          bestPen = pen;
-          bestNx = dx / d;
-          bestNz = dz / d;
-          bestCx = (ax + bx) * 0.5;
-          bestCz = (az + bz) * 0.5;
-        }
-      }
-    }
-  }
-
-  if (bestPen <= 0) {
-    return { collided: false, impact: 0, pitTriggeredOnA: false, pitTriggeredOnB: false };
-  }
-
-  // Pure touch query (slop > 0 for BustMeter check without impulse)
-  if (slop > 0) {
-    return { collided: true, impact: 0, pitTriggeredOnA: false, pitTriggeredOnB: false };
-  }
-
-  const ia = 1 / ba.mass;
-  const ib = 1 / bb.mass;
-  const invSum = ia + ib;
-  const shareA = ia / invSum;
-  const shareB = ib / invSum;
-
-  // Separate penetration cleanly
-  a.x += bestNx * bestPen * shareA;
-  a.z += bestNz * bestPen * shareA;
-  b.x -= bestNx * bestPen * shareB;
-  b.z -= bestNz * bestPen * shareB;
-
-  const rvx = a.vx - b.vx;
-  const rvz = a.vz - b.vz;
-  const vRel = rvx * bestNx + rvz * bestNz;
-  if (vRel >= 0) {
-    return { collided: true, impact: 0, pitTriggeredOnA: false, pitTriggeredOnB: false };
-  }
-
-  // Restitution = 0.35 (exact Curbside CAR_RESTITUTION)
-  const j = (-(1 + 0.35) * vRel) / invSum;
-  const dvAx = bestNx * j * ia;
-  const dvAz = bestNz * j * ia;
-  const dvBx = -bestNx * j * ib;
-  const dvBz = -bestNz * j * ib;
-
-  a.vx += dvAx; a.vz += dvAz;
-  b.vx += dvBx; b.vz += dvBz;
-
-  if (a.spin === 0) a.yawRate *= 0.7;
-  if (b.spin === 0) b.yawRate *= 0.7;
-  const pitA = applyImpactTwist(a, ba, bestCx, bestCz, dvAx, dvAz);
-  const pitB = applyImpactTwist(b, bb, bestCx, bestCz, dvBx, dvBz);
-
-  return { collided: true, impact: -vRel, pitTriggeredOnA: pitA, pitTriggeredOnB: pitB };
 }
 
 /** Exact Curbside 4-Mode Pursuit AI Controller (`route | chase | ram | pit | box`)! */
@@ -805,7 +442,9 @@ export class CurbsidePursuitAI {
     const known = quarry.known ?? true;
     const starTop = TOP_BY_STARS[Math.min(5, Math.max(1, stars))] ?? car.maxSpeed;
     const starCruise = CRUISE_BY_STARS[Math.min(5, Math.max(1, stars))] ?? 20;
-    const top = Math.min(car.maxSpeed, starTop);
+    // Original `police.ts`: `topSpeed = TOP_BY_STARS[stars] × (swat 0.85, bike BIKE_PACE 1.1)`; the spec caps the rest.
+    const kindPace = car.archetype === 'swat' ? 0.85 : car.archetype === 'cop_bike' ? 1.1 : 1;
+    const top = Math.min(car.maxSpeed, starTop * kindPace);
 
     // 1. Choose exact Curbside Pursuit Mode (`pursuit.ts` `chooseMode`)
     // CRITICAL: If `!quarry.seen` (a building blocks THIS car's `u.direct` LOS, or `dist > 70m`), stay in `route`!

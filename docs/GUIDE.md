@@ -1,4 +1,4 @@
-# Fresnel Engine Developer Guide (`v5.0.0`)
+# Fresnel Engine Developer Guide (`v6.0.0`)
 
 Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 5 renders with
 three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
@@ -12,7 +12,7 @@ WebGL 2 backend. This guide covers how to build a game on it, from setup to veri
 
 Related documents:
 
-- [`CHANGELOG.md`](../CHANGELOG.md): what changed in 5.0.0, plus *Migrating from 4.x*.
+- [`CHANGELOG.md`](../CHANGELOG.md): what changed in 6.0.0, plus *Migrating from 4.x / 5.0*.
 - [`docs/WEBGPU_MODULES.md`](./WEBGPU_MODULES.md): the TSL module map, Render Lab provenance, and `WorldQuery`.
 - [`docs/ARCHITECTURE.md`](./ARCHITECTURE.md): how the engine is structured.
 - [`docs/PORTING_1TO1_GUIDELINES.md`](./PORTING_1TO1_GUIDELINES.md): rules for porting an existing game 1:1.
@@ -38,7 +38,7 @@ Related documents:
 9. [UI and tools](#9-ui-and-tools)
 10. [Reference games (recipes)](#10-reference-games-recipes)
 11. [Performance and verification](#11-performance-and-verification)
-12. [Migrating from 4.x](#12-migrating-from-4x)
+12. [Migrating from 4.x / 5.0](#12-migrating-from-4x--50)
 
 ---
 
@@ -404,7 +404,7 @@ vehicle paint, city maps, character batches and the stylized toolkits.
 
 ### 2.6 Shader features (`shaderfx`)
 
-In v4, games patched GLSL strings with `onBeforeCompile`. In v5, `fx(material)` from `fresnel-engine/webgpu` keeps
+Up to 5.0, games patched GLSL strings with `onBeforeCompile`. Since 6.0, `fx(material)` from `fresnel-engine/webgpu` keeps
 an ordered list of **features** per node material. A feature fills **slots** with TSL:
 
 | Slot | Contents |
@@ -1056,7 +1056,45 @@ debris.update(dt, collision); // chunks bounce off CollisionWorld walls
 are **CPU** simulations. Their cost grows with grid or mesh size; keep grids small. The WebGPU compute fluid is
 `buildFluid3D` in the TSL library, which falls back to the CPU on WebGL 2 and iOS.
 
-### 5.3 Combat
+### 5.3 Arcade vehicle physics and hybrid traffic
+
+`src/physics/arcadeVehicle.ts` is one vehicle integrator for the player, police, scene cars and woken traffic, ported
+from Curbside's `stepVehicle`: speed-sensitive steering capped by the cornering limit (`latAccel / speed`) with
+understeer scrub, handbrake drifts with forward carry, burnout launches, nitro (`BOOST_ACCEL`, `BOOST_TOP_SPEED`),
+burst tyres and spin-outs, loose-ground grip, airborne arcs, and bikes that lean and throw their rider.
+`src/physics/vehicleContacts.ts` resolves collisions for the multi-circle `CarBody`: `collideVehicleStatic` against
+`CollisionWorld` (wall scrub and bounce, glancing alignment, a sub-stepped sweep for fast moves) and `collideVehicles`
+(mass-weighted impulse with twist; a rear-quarter hit that spins the other car reports a PIT through `contact.spinB`,
+and `PitCredit` scores them). Handling tables per archetype are game data: Curbside's live in
+`examples/curbside-city/vehicles.ts` and spread `ARCADE_SEDAN`.
+
+```ts
+const truck = { ...ARCADE_SEDAN, maxSpeed: 25, accel: 8, latAccel: 13, mass: 3 };
+const s = createVehicleState(0, 0, 0);
+s.body = makeBody(1.28, -3.36, 3.44, 5, 1.31); // five 1.28 m circles along the chassis
+
+// Each fixed step: integrate, then resolve against static colliders and other cars.
+const from = { x: s.x, z: s.z };
+stepVehicle(s, controls, truck, dt);
+const wallImpact = collideVehicleStatic(s, collision, undefined, from);
+const contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
+const carImpact = collideVehicles(s, other, contact, truck.mass, ARCADE_SEDAN.mass);
+```
+
+**Hybrid traffic.** `TrafficSystem` cars follow their lanes kinematically (cheap) but carry a persistent `agent.sim`
+(`VehicleState`) mirrored every frame. After a collision moves or shoves `agent.sim`, call `traffic.wake(agent)`: the
+car runs `stepVehicle` with its archetype's handling (pass `physics: { specFor, bodyFor, healthFor }` to the
+constructor; archetypes missing from those tables fall back to a generic sedan), slides on what the hit gave it, then
+a recovery driver steers it back and it rejoins its lane once settled. Empty, parked and wrecked cars come to rest where
+they were shoved; woken cars collide with the rest of the traffic and wake what they hit.
+
+```ts
+agent.sim.vx += impulseX;
+agent.sim.vz += impulseZ;
+traffic.wake(agent);
+```
+
+### 5.4 Combat
 
 `src/combat/weapons.ts` provides the data shapes `WeaponSpec` and `RoleSpec`, and the two resolvers. Weapon tables
 belong to your game: Tethered's 8 weapons and 4 roles are in
@@ -1445,7 +1483,7 @@ Habits that keep frames fast:
 
 ---
 
-## 12. Migrating from 4.x
+## 12. Migrating from 4.x / 5.0
 
 The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:
 
