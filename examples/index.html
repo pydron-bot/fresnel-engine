@@ -47,7 +47,7 @@
         <a class="btn" style="margin-left:auto" href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">📖 Developer Guide</a>
       </header>
       <p class="sub">
-        Modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering &amp; game-runtime engine. Play interactively (First-Person or Third-Person via <b>V</b>, keyboard/mouse, gamepad, or virtual stick) or watch any demo in hands-free <b>Auto Demo</b> mode:
+        WebGPU-native Three.js game engine (WebGPURenderer + TSL, automatic WebGL 2 fallback on every page — add <code>?backend=webgl</code> to compare). Play interactively (First-Person or Third-Person via <b>V</b>, keyboard/mouse, gamepad, or virtual stick) or watch any demo in hands-free <b>Auto Demo</b> mode:
       </p>
       <div class="grid">
         <div class="card">
@@ -64,13 +64,14 @@
         </div>
         <div class="card">
           <div>
-            <div class="tag">Render Lab Parity · Materials, Water, GI &amp; Benchmark</div>
-            <h2>Render Lab Feature Showcase</h2>
-            <p>Full Render Lab parity stage: POM + self-shadows, Interior Mapping glass tower, Thin-Film / Charlie Sheen / Burley SSS BRDFs, Quadtree Terrain LOD, 4-cascade Crest waves + Wake Sim + Flowing Stream + Underwater view, Verlet Cloth, Clustered Lights, Area Lights, SH L2 Probes, SAH BVH Path-Tracer &amp; Benchmark Runner.</p>
+            <div class="tag">WebGPU / TSL · Minimal game setup</div>
+            <h2>WebGPU Starter</h2>
+            <p>The smallest complete engine setup: <code>GamePipeline</code> (WebGPURenderer + full TSL post chain, WebGL 2 fallback) + <code>GameSky</code> (physical atmosphere, sun/moon shadows, IBL, volumetric clouds) + <code>QualityManager</code> adaptive tiers + <code>EngineLoop</code>. Start here when building a game.</p>
           </div>
           <div class="actions">
-            <a class="btn primary" href="./render-showcase/index.html">Launch Showcase</a>
-            <a class="btn auto" href="./render-showcase/index.html?demo=auto">▶ Auto Tour</a>
+            <a class="btn primary" href="./gpu-starter/index.html">Launch Starter</a>
+            <a class="btn" href="./gpu-starter/index.html?backend=webgl">WebGL 2 fallback</a>
+            <a class="btn auto" href="./gpu-starter/index.html?hour=21.5">Night</a>
           </div>
         </div>
         <div class="card">

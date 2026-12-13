@@ -31,7 +31,6 @@ const port = Number(args.port ?? 4199);
  */
 const PAGES = [
   { name: 'hub', path: 'index.html', keys: [] },
-  { name: 'render-showcase', path: 'render-showcase/index.html', keys: ['KeyW', 'KeyU', 'KeyU'] },
   // Sign Off (WebGPU-native): fighters start in striking range (`gap=1.5`) and the lead key walks in (W would jump),
   // so hits land even at SwiftShader frame rates; heavy/light attacks → impact frames + shockwave, then the 3:33 a.m.
   // TV room twice (V, attack on the TV, V).

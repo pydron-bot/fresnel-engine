@@ -5,8 +5,7 @@
  *  - Clones models with shared geometry/textures and selective material cloning
  *  - Includes Fresnel silhouette rim patching helper for combat readability: on node materials it is the
  *    `'silhouette-rim'` shaderfx feature (stackable, carried onto material clones); on classic materials (e.g. what
- *    `GLTFLoader` returns) it sets an `emissiveNode` (used when `WebGPURenderer` converts the material) and keeps a
- *    GLSL `onBeforeCompile` patch for the legacy `WebGLRenderer`.
+ *    `GLTFLoader` returns) it sets an `emissiveNode`, which `WebGPURenderer` keeps when it converts the material.
  */
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -30,22 +29,18 @@ export interface CloneModelOptions {
   receiveShadow?: boolean;
 }
 
-type RimPatchFn = (shader: THREE.WebGLProgramParametersWithUniforms, renderer: THREE.WebGLRenderer) => void;
-
 /**
- * Rim patches keyed on the exact `onBeforeCompile` function identity (NOT on `userData`, which
- * `Material.clone()` deep-copies while silently dropping `onBeforeCompile`).
+ * Rim emissive nodes applied to classic materials, keyed by material. `Material.clone()` drops the custom
+ * `emissiveNode` property, so clones made through the library get it re-attached from here.
  */
-const RIM_PATCHES = new WeakMap<RimPatchFn, { cacheKey: () => string; emissiveNode: unknown }>();
+const RIM_NODES = new WeakMap<THREE.Material, unknown>();
 
-/** Re-attach a Fresnel rim patch (if any) from `src` onto its fresh `clone` (which three.js leaves unpatched). */
+/** Re-attach a Fresnel rim (if any) from `src` onto its fresh `clone`. */
 function carryRimPatch(src: THREE.Material, clone: THREE.Material): void {
-  const fn = src.onBeforeCompile as RimPatchFn;
-  const patch = RIM_PATCHES.get(fn);
-  if (!patch) return;
-  clone.onBeforeCompile = fn;
-  clone.customProgramCacheKey = patch.cacheKey;
-  (clone as THREE.Material & { emissiveNode?: unknown }).emissiveNode = patch.emissiveNode;
+  const node = RIM_NODES.get(src);
+  if (node === undefined) return;
+  (clone as THREE.Material & { emissiveNode?: unknown }).emissiveNode = node;
+  RIM_NODES.set(clone, node);
   clone.needsUpdate = true;
 }
 
@@ -210,7 +205,7 @@ export class AssetLibrary {
 
   /**
    * Apply Fresnel Engine silhouette rim glow (team / night readability) to materials: node materials get the
-   * `'silhouette-rim'` shaderfx feature; classic materials an `emissiveNode` (WebGPU) + GLSL patch (WebGL).
+   * `'silhouette-rim'` shaderfx feature; classic materials an `emissiveNode` (kept by WebGPURenderer's conversion).
    */
   static applySilhouetteRim(
     materials: readonly THREE.Material[],
@@ -226,28 +221,11 @@ export class AssetLibrary {
         fx(mat as unknown as Parameters<typeof fx>[0]).add(silhouetteRimFeature(rimColorHex, strength).feature);
         continue;
       }
-      // Key on the live onBeforeCompile identity: a cloned material keeps `userData._feRimPatched`
-      // but loses the hook, so a userData-only check would wrongly skip re-patching it.
-      if (RIM_PATCHES.has(mat.onBeforeCompile as RimPatchFn)) continue;
+      if (RIM_NODES.has(mat)) continue;
       mat.userData._feRimPatched = true;
-      const patch: RimPatchFn = (sh) => {
-        sh.uniforms.uFeRimCol = { value: rimCol };
-        sh.uniforms.uFeRimStr = { value: strength };
-        sh.fragmentShader = sh.fragmentShader
-          .replace('#include <common>', '#include <common>\nuniform vec3 uFeRimCol;\nuniform float uFeRimStr;')
-          .replace(
-            '#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-float feRimNdv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
-totalEmissiveRadiance += uFeRimCol * pow(1.0 - feRimNdv, 3.0) * uFeRimStr;`,
-          );
-      };
-      const cacheKey = () => `fe-rim-${cacheTag}`;
       const emissiveNode = rimEmissiveNode(rimCol, strength);
-      RIM_PATCHES.set(patch, { cacheKey, emissiveNode });
+      RIM_NODES.set(mat, emissiveNode);
       (mat as THREE.Material & { emissiveNode?: unknown }).emissiveNode = emissiveNode;
-      mat.onBeforeCompile = patch;
-      mat.customProgramCacheKey = cacheKey;
       mat.needsUpdate = true;
     }
   }
@@ -255,7 +233,7 @@ totalEmissiveRadiance += uFeRimCol * pow(1.0 - feRimNdv, 3.0) * uFeRimStr;`,
   /** True if `mat` currently carries a Fresnel silhouette rim patch (survives `AssetLibrary` clones). */
   static hasSilhouetteRim(mat: THREE.Material): boolean {
     if (isNodeMaterial(mat)) return fxOf(mat)?.has(SILHOUETTE_RIM_ID) ?? false;
-    return RIM_PATCHES.has(mat.onBeforeCompile as RimPatchFn);
+    return RIM_NODES.has(mat);
   }
 
   /**

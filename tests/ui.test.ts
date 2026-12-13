@@ -19,7 +19,7 @@ import {
   createHazardConcretePbrMaps,
   createOceanRipplePbrMaps,
 } from '../src/index';
-import type { RenderPipeline } from '../src/render/pipeline';
+import type { DiagnosticsPipeline } from '../src/ui/debugDiagnostics';
 
 describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => {
   it('persists, merges, resets, and migrates versioned SaveStore data safely', () => {
@@ -96,7 +96,7 @@ describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => 
         capabilities: { getMaxAnisotropy: () => 8 },
         getContext: () => ({ getExtension: () => null, getParameter: () => 'MockGPU', VENDOR: 1, RENDERER: 2, MAX_TEXTURE_SIZE: 3 }),
       },
-    } as unknown as RenderPipeline;
+    } as unknown as DiagnosticsPipeline;
 
     let lastErrCount = 0;
     const dbg = new DebugDiagnostics({

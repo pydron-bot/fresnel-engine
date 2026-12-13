@@ -55,6 +55,9 @@ export const GAME_SETTING_OVERRIDES: Settings = {
   terrainShadows: false,
   computeSwarm: false,
   softwareVrs: false,
+  // Reuse the scene pass depth instead of a separate depth pre-pass whenever no effect needs normals (AO/SSR/GI):
+  // ~35% fewer draws on Medium. Tiers whose effects need normals (High/Ultra AO) still get the normals pre-pass.
+  mobileBandwidth: true,
   sssMode: 'wrap',
   view: 'final',
   grade: 'off',

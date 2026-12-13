@@ -7,7 +7,6 @@ import {
   PrintedConstruction,
   ShieldDomes,
   DecalSystem,
-  VolumetricCloudLayer,
   DynamicFlashLights,
   FLASH_SLOTS,
   createStylizedRimController,
@@ -129,7 +128,7 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     expect(refs[0].renderOrder).toBe(2);
   });
 
-  it('spawns and expires pooled DecalSystem marks and updates VolumetricCloudLayer', () => {
+  it('spawns and expires pooled DecalSystem marks', () => {
     const scene = new THREE.Scene();
     const decals = new DecalSystem(scene, 32);
     decals.spawn({ kind: 'skid', x: 1, y: 0, z: 2, angle: 0.4, life: 1.0 });
@@ -142,19 +141,5 @@ describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
     expect(decals.activeCount).toBe(0);
     decals.dispose();
 
-    const clouds = new VolumetricCloudLayer(scene, { coverage: 0.55, godRays: 0.7 });
-    clouds.update(
-      new THREE.Vector3(0, 10, 0),
-      12.5,
-      new THREE.Color(0x2255aa),
-      new THREE.Color(0xaaccff),
-      new THREE.Vector3(0.4, 0.7, 0.5).normalize(),
-      new THREE.Color(0xfff0d0),
-      0,
-    );
-    const groundMat = new THREE.MeshStandardMaterial({ color: '#668844' });
-    clouds.injectCloudShadows(groundMat);
-    expect(groundMat.customProgramCacheKey()).toContain('fresnel-cloudshadow');
-    clouds.dispose();
   });
 });

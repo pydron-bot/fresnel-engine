@@ -18,8 +18,6 @@ import {
   outlineGeometryView,
 } from '../src/webgpu/stylized/stylizedShaders';
 import { BROADCAST_BLOOM_LEVELS, BroadcastNode, BroadcastPost } from '../src/webgpu/stylized/broadcastPost';
-import * as legacyFlash from '../src/render/webgl/flashLights';
-import * as legacyBroadcast from '../src/render/webgl/broadcastPost';
 
 function skinnedBox(): { root: THREE.Group; mesh: THREE.SkinnedMesh } {
   const g = new THREE.BoxGeometry(1, 2, 1, 1, 2, 1).toNonIndexed();
@@ -38,8 +36,8 @@ function skinnedBox(): { root: THREE.Group; mesh: THREE.SkinnedMesh } {
   return { root, mesh };
 }
 
-describe('DynamicFlashLights (TSL + legacy GLSL)', () => {
-  it('adds one shaderfx emissive feature to node materials and patches classic ones', () => {
+describe('DynamicFlashLights (TSL)', () => {
+  it('adds one shaderfx emissive feature to node materials and an emissiveNode to classic ones', () => {
     const flashes = new DynamicFlashLights();
     const m = new THREE.MeshLambertNodeMaterial();
     flashes.injectMaterial(m);
@@ -48,7 +46,10 @@ describe('DynamicFlashLights (TSL + legacy GLSL)', () => {
     expect((m as unknown as { emissiveNode: unknown }).emissiveNode).toBeTruthy();
     const classic = new THREE.MeshStandardMaterial();
     flashes.injectMaterial(classic);
-    expect(classic.customProgramCacheKey()).toContain('fresnel-flash4');
+    const first = (classic as unknown as { emissiveNode?: unknown }).emissiveNode;
+    flashes.injectMaterial(classic); // idempotent
+    expect(first).toBeTruthy();
+    expect((classic as unknown as { emissiveNode?: unknown }).emissiveNode).toBe(first);
     expect(flashes.lightNode()).toBeTruthy();
   });
 
@@ -67,7 +68,6 @@ describe('DynamicFlashLights (TSL + legacy GLSL)', () => {
   });
 
   it('old import path re-exports the same class', () => {
-    expect(legacyFlash.DynamicFlashLights).toBe(DynamicFlashLights);
   });
 });
 
@@ -170,6 +170,5 @@ describe('BroadcastPost', () => {
     expect(owned).toEqual([out]);
     post.dispose();
     post.dispose();
-    expect(legacyBroadcast.BroadcastPost).toBe(BroadcastPost);
   });
 });

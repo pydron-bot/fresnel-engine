@@ -23,26 +23,7 @@ export { QualityManager, QUALITY_TIERS, defaultTierFor, type QualityManagerOptio
 
 // World & Environment Systems
 export { WindField } from './world/wind';
-export { SkyAtmosphere, type SkyAtmosphereOptions } from './world/sky';
-export {
-  VolumetricCloudLayer,
-  type VolumetricCloudOptions,
-  type CloudShadowUniforms,
-} from './world/volumetricClouds';
 export { TerrainSystem, type TerrainOptions } from './world/terrain';
-export {
-  QuadtreeTerrain,
-  TerrainVirtualTexture,
-  type QuadtreeNode,
-  type QuadtreeTerrainOptions,
-  type VtPageEntry,
-} from './world/terrainLod';
-export {
-  OctahedralImpostorAtlas,
-  octahedralHemiEncode,
-  octahedralHemiDecode,
-  type ImpostorBakeOptions,
-} from './world/impostor';
 export {
   WaterSurface,
   GERSTNER_WAVES,
@@ -55,16 +36,6 @@ export {
   type GerstnerSample,
   type WaveMath,
 } from './world/water';
-export {
-  DEFAULT_CREST_CASCADES,
-  CrestWaveField,
-  WakeRippleSim,
-  StreamSurface,
-  CAUSTICS_GLSL,
-  UnderwaterPass,
-  type CrestWaveCascade,
-  type CrestWaveSample,
-} from './world/advancedWater';
 export { FoliageSystem, type FoliageOptions } from './world/foliage';
 export { CityBuilder, type CityBuilderOptions, type CityBlockInfo, type DistrictId, type DistrictInfo } from './world/city';
 export {
@@ -242,79 +213,11 @@ export {
 } from './physics/collision';
 
 // Rendering Pipeline & Shader Toolkits
-export {
-  RenderPipeline,
-  type PipelineOptions,
-  type PipelineSettingsSnapshot,
-} from './render/pipeline';
-export { EnergyBloomPass, type EnergyBloomOptions } from './render/webgl/EnergyBloomPass';
-export { GtaoPass, type GtaoOptions } from './render/webgl/GtaoPass';
-export { SsrPass } from './render/webgl/SsrPass';
-export { CinematicGradePass } from './render/webgl/CinematicPass';
-export { AGX_GLSL } from './render/webgl/agxGlsl';
-export {
-  HEX_TILING_GLSL,
-  SPECULAR_AA_GLSL,
-  METAMATERIAL_CAR_GLSL,
-  RETROREFLECT_GLSL,
-  WET_PUDDLE_GLSL,
-  SILHOUETTE_RIM_GLSL,
-} from './render/webgl/surfaceGlsl';
-export {
-  POM_GLSL,
-  INTERIOR_MAPPING_GLSL,
-  ADVANCED_BRDF_GLSL,
-  applyPomMaterial,
-  applyInteriorMapping,
-  applyAdvancedBrdf,
-  type PomMaterialOptions,
-  type InteriorMappingOptions,
-  type AdvancedBrdfOptions,
-} from './render/webgl/advancedMaterials';
-export {
-  computeCascadeSplits,
-  CascadedShadowMaps,
-  VsmPageTable,
-  type CsmOptions,
-  type VsmPage,
-} from './render/webgl/csm';
-export {
-  MAX_CLUSTERED_LIGHTS,
-  CLUSTERED_LIGHTS_GLSL,
-  ClusteredLightGrid,
-  AREA_LIGHTS_GLSL,
-  AreaLightSystem,
-  type LocalPointLight,
-  type SphereAreaLight,
-} from './render/webgl/lightingAdvanced';
-export {
-  evaluateShL2,
-  chebyshevVisibility,
-  IrradianceProbeGrid,
-  SsgiPass,
-  type IrradianceProbe,
-} from './render/webgl/gi';
-export {
-  cornetteShanksPhase,
-  FroxelFogPass,
-  type FroxelFogOptions,
-} from './render/webgl/froxelFog';
-export {
-  halton,
-  kelvinToRgb,
-  TaaPass,
-  Fsr1Pass,
-  CameraPostPass,
-  HiZOcclusionCuller,
-  SoftwareVrsMask,
-} from './render/webgl/postAdvanced';
-export { bakeProceduralSkyIbl, type SkyIblPalette } from './render/webgl/skyIbl';
 export { PrintedConstruction, printCutFeature, createPrintWireMaterial, PRINT_CUT_FEATURE_ID, type PrintUniforms, type PrintedConstructionOptions } from './webgpu/stylized/printedConstruction';
 // Sign Off stylized toolkit — WebGPU / TSL (node materials; `DynamicFlashLights` also still patches classic materials).
 export {
   DynamicFlashLights,
   FLASH_SLOTS,
-  FLASH_GLSL,
   FLASH_FEATURE_ID,
   type FlashFlicker,
   type FlashUniformBlock,
@@ -344,26 +247,7 @@ export {
   type BroadcastUniforms,
   type BroadcastEffectContext,
 } from './webgpu/stylized/broadcastPost';
-export {
-  probeWebGpuLimits,
-  holdShadows,
-  disposeGpuDeferred,
-  guardLensflareForRenderTarget,
-  type WebGpuLimitsReport,
-} from './render/webgpu/bootstrap';
-export {
-  createAdaptivePipeline,
-  type RendererBackend,
-  type AdaptivePipelineOptions,
-  type AdaptivePipelineHandle,
-} from './render/webgpu/webgpuPipeline';
 export { ComputeSwarmField, type SwarmOptions } from './vfx/swarmField';
-export {
-  BvhPathTracer,
-  type BvhTriangle,
-  type BvhNode,
-  type RayHit,
-} from './render/webgpu/bvhRaytracer';
 
 // Assets & GLTF/GLB Model Loader
 export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
