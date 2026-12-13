@@ -13,10 +13,9 @@
  *  - Street Buskers with Onlooker Arc & Parabolic Glinting Tossed Gold Coins
  *  - Fender-Bender Breakdowns, Nightlife Street Races, Joggers, Night Phone Zombies & Supercar Photographers!
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
   ENGINE_VERSION,
-  CrestWaveField,
   OffshorePredatorSystem,
   type CharacterModel,
   type Outfit as CharacterOutfit,
@@ -28,6 +27,7 @@ import {
   type TrafficAgent,
   type TrafficSystem,
 } from '../../src/index';
+import { CrestOcean, type OceanUniforms } from '../../src/webgpu/water/ocean';
 import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 
 export type CurbsideMapId = 'city' | 'lowkey' | 'northridge' | 'testlake';
@@ -249,8 +249,8 @@ export class LivingCityDirector {
   private readonly dummy = new THREE.Object3D();
 
   // Coastal Crest ocean, ambient boats & `island.glb` Offshore Shark
-  private waveField: CrestWaveField | null = null;
-  private waterUniforms: Record<string, THREE.IUniform> | null = null;
+  private waveField: CrestOcean | null = null;
+  private waterUniforms: OceanUniforms | null = null;
   sharkSystem: OffshorePredatorSystem | null = null;
   private waterLevel = -2.2;
   private boatMeshes: { mesh: THREE.Object3D; cx: number; cz: number; r: number; speed: number; phase: number }[] = [];
@@ -300,7 +300,7 @@ export class LivingCityDirector {
   setupMapBiome(meta: CurbsideMapMeta, assetBaseUrl?: string): void {
     this.waterLevel = meta.waterLevel;
     if (!meta.hasWater) return;
-    this.waveField = new CrestWaveField({ waterLevel: meta.waterLevel, chopScale: meta.id === 'lowkey' ? 0.95 : 0.45 });
+    this.waveField = new CrestOcean({ waterLevel: meta.waterLevel, chopScale: meta.id === 'lowkey' ? 0.95 : 0.45 });
     const { mesh, uniforms } = this.waveField.createMesh({
       size: 1600,
       segments: 72,

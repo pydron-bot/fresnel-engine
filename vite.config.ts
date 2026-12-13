@@ -35,7 +35,6 @@ export default defineConfig({
         showcase: resolve(__dirname, 'examples/render-showcase/index.html'),
         starter: resolve(__dirname, 'examples/gpu-starter/index.html'),
         renderlab: resolve(__dirname, 'examples/render-lab/index.html'),
-        curbsideModules: resolve(__dirname, 'examples/_harness/curbside-modules/index.html'),
       },
     },
   },

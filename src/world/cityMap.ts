@@ -1263,10 +1263,15 @@ export class MapCityBuilder {
     return { id: a.style, name: a.name, accentHex: a.accentHex };
   }
 
-  /** Tune distant skyline visibility & GLB prop distance culling / shadow casting for 60 fps mobile! */
+  /**
+   * Tune distant scenery visibility (`hideSkyline`: the skyline ring and the bay skirt, both hundreds of metres out,
+   * always inside their own huge bounding spheres) & GLB prop distance culling / shadow casting for 60 fps mobile!
+   */
   updatePerformance(cx: number, cz: number, propRadius: number, propShadows: boolean, hideSkyline: boolean): void {
     const skyRing = this.group.getObjectByName('city-skyline-ring');
     if (skyRing) skyRing.visible = !hideSkyline;
+    const bayRing = this.group.getObjectByName('city-bay-ring');
+    if (bayRing) bayRing.visible = !hideSkyline;
     this.props?.setCastShadows(propShadows);
     this.props?.updateCulling(cx, cz, propRadius);
   }
@@ -1317,6 +1322,8 @@ export class MapCityBuilder {
 
     // Animate Night Road Steam Vents (skip CPU loop + VBO upload in bright daylight!)
     if (this.steamMat) this.steamMat.opacity = 0.04 + night * 0.24;
+    // In daylight the puffs are frozen and ~4 % opaque: skip their draw altogether.
+    if (this.steamSprites) this.steamSprites.visible = night > 0.08;
     if (this.steamPos && this.steamSprites && night > 0.08) {
       let ptr = 0;
       for (let i = 0; i < this.steamVents.length; i++) {

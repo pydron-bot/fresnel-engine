@@ -6,7 +6,7 @@
  *  - Per-axis soft-clamped velocity look-ahead (`LEAD_CAR` / `LEAD_FOOT`) + velocity feed-forward (zero lag!)
  *  - Trauma² smooth shake + directional impact spring kick + FOV crash punch!
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 export interface CurbsideLeadSettings {
   seconds: number;

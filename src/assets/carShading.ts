@@ -5,7 +5,7 @@
  * when none). Ported 1:1 from the former GLSL `onBeforeCompile` patches.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, cos, float, instanceColor, positionLocal, select, sin, texture, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, cos, float, instanceColor, mix, positionLocal, select, sin, texture, varying, vec3, vec4 } from 'three/tsl';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -15,8 +15,11 @@ export const PART = { paint: 0, glass: 1, headlight: 2, taillight: 3, tyre: 4, t
 
 /** The vertex's part kind (float varying; compare with {@link isPart}). */
 export function partKind(): N {
-  return varying(attribute('aPartKind', 'float'));
+  // One shared node: every slot of every car material reads the same varying (one interpolator, not one per use).
+  partKindNode ??= varying(attribute('aPartKind', 'float'), 'vCarPartKind');
+  return partKindNode;
 }
+let partKindNode: N = null;
 
 /** `kind == id` for a part-kind node. */
 export function isPart(kind: N, id: number): N {
@@ -45,7 +48,8 @@ export function carPartColor(paint: N, decals: THREE.Texture | null): N {
   if (decals) {
     const duv = varying(attribute('aDecalUv', 'vec2'));
     const dc = texture(decals, duv);
-    painted = select(duv.x.greaterThanEqual(0), paint.mix(dc.rgb, dc.a.mul(0.92)), paint);
+    // (Not `paint.mix(...)`: TSL's chained `t.mix(a, b)` means mix(a, b, t).)
+    painted = select(duv.x.greaterThanEqual(0), mix(paint, dc.rgb, dc.a.mul(0.92)), paint);
   }
   const part = varying(attribute('aPartColor', 'vec3'));
   return vec4(select(isPart(kind, PART.paint), painted, part), 1);

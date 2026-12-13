@@ -11,8 +11,13 @@
  *  - Wanted Heat 1★-5★ Escalation: 2 Smart Autopilot Police Cruisers + 3★+ Police Searchlight Helicopter!
  *  - Bust Meter, Car Durability/Armor, WASTED/BUSTED Overlay with 5 Permanent CRED Perk Upgrades (SaveStore)
  *  - Synthwave Radio Stations (`R`) + Police Scanner Barks + Smart `AutopilotDriver` Non-Interactive Showcase!
+ *
+ * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
+ * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
+ * draws with node materials. URL: `?map=city|lowkey|northridge|testlake`, `?tier=phone|low|medium|high|ultra`,
+ * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|snow`, `?look=x,z`, `?demo=auto`.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
@@ -119,11 +124,9 @@ import {
   MapCityBuilder,
   MinimapRadar,
   ParticleSystem,
-  RenderPipeline,
   resolveCircleVsObb,
   SaveStore,
   SeagullFlockSystem,
-  SkyAtmosphere,
   TouchControls,
   TrafficSystem,
   VehicleActor,
@@ -144,6 +147,7 @@ import {
   type WeatherMode,
   type WorldMapMarker,
 } from '../../src/index';
+import { GamePipeline, GameSky } from '../../src/webgpu';
 
 interface CityEvents {
   delivery: { earned: number; totalCred: number; streak: number };
@@ -200,8 +204,19 @@ if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${currentMapMeta.name}`;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
 scene.add(camera);
-const pipeline = new RenderPipeline(scene, camera, { exposure: 1.08, bloomStrength: 0.46 });
-if (urlParams.get('tier') === 'phone') pipeline.setQuality('phone');
+// WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: 1.08,
+  bloomStrength: 0.46,
+  onFatal: (m) => {
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+  },
+});
+/** Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth). */
+function tierLook(t: QualityTier): Record<string, string> {
+  return t === 'phone' ? { shadows: 'soft (PCF)' } : {};
+}
+if (pipeline.tier === 'phone') pipeline.set('shadows', 'soft (PCF)');
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
@@ -227,7 +242,7 @@ const save = new SaveStore('fresnel-curbside-v5', 5, {
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, {
+const sky = new GameSky(scene, pipeline, {
   hour: currentMapMeta.defaultHour,
   shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
   shadowHalfSpan: 72,
@@ -1409,6 +1424,16 @@ if (city.props && city.props.lampPositions.length > 0) {
   lampPoolMesh.computeBoundingSphere();
   scene.add(lampPoolMesh);
 }
+// Transparent ground decals & FX skip the depth/normal pre-pass and the volumetrics (they are drawn in the main pass).
+pipeline.hideFromPrePass(
+  carShadowMesh,
+  ...(lampPoolMesh ? [lampPoolMesh] : []),
+  characterBodies.contactShadows.mesh,
+  decals.mesh,
+  weather.rainMesh,
+  weather.snowMesh,
+  ...particles.meshes,
+);
 
 // Glowing Delivery / Drop-Off Beacon Column
 const beaconGroup = new THREE.Group();
@@ -2417,7 +2442,7 @@ document.getElementById('talk-btn')?.addEventListener('click', () => openNearest
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
   mkBtn(t[0].toUpperCase() + t.slice(1), () => {
-    pipeline.setQuality(t);
+    pipeline.setQuality(t, tierLook(t));
     sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
     tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
   }),
@@ -2525,6 +2550,8 @@ const carShadowDummy = new THREE.Object3D();
 let hudTimer = 0;
 if (autoDemo) setAutoDemo(true);
 
+let renderedFrames = 0;
+const NIGHT_EXPOSURE_LIFT = 0.6;
 const loop = new EngineLoop({
   onFixedUpdate(dt) {
     // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
@@ -4147,7 +4174,8 @@ const loop = new EngineLoop({
           : pipeline.tier === 'medium' ? 175
             : 250;
     const propShadows = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
-    city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow);
+    // Phone's 240 m far plane never reaches the skyline / bay rings (~0.6–1.6 km out): don't draw them there either.
+    city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow || pipeline.tier === 'phone');
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
@@ -4206,11 +4234,13 @@ const loop = new EngineLoop({
     audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
     // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
     const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
-    pipeline.setSsr(ssrStr, 32);
+    pipeline.setSsr(ssrStr);
     pipeline.setMotionBlur(!onFoot ? THREE.MathUtils.clamp((Math.abs(car.speed) - 18) / 28, 0, 0.55) : 0);
 
     // Sync 100% GPU-Skinned GLB Pedestrians, Officers, HeldWeapons, ContactShadows & Car Shadows BEFORE pipeline.render()!
     characterBodies.setCastShadows(pipeline.tier !== 'phone');
+    // Same policy for the on-foot player rig (~19 GLB parts): no sun-shadow draws on the phone tier.
+    if (pipeline.tier === 'phone') player.group.traverse((o) => { o.castShadow = false; });
     let pedCullView: CullBounds;
     if (isOverheadNow) {
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -4332,7 +4362,10 @@ const loop = new EngineLoop({
       lampPoolMesh.visible = lampPoolMat.opacity > 0.02;
     }
 
+    // Night exposure lift: the physical night sky is far darker than the former WebGL sky; keep streets readable.
+    pipeline.renderer.toneMappingExposure = Number(pipeline.settings.exposure ?? 1.08) * (1 + NIGHT_EXPOSURE_LIFT * sky.night);
     pipeline.render(dt, sky.sunDir);
+    renderedFrames++;
     speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
     profiler.recordFrame(emaMs);
     debugDiag.recordFrame(dt, emaMs);
@@ -4453,6 +4486,10 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+// Automation / smoke hook: backend, tier, rendered frames, draws and triangles of the last frame.
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
+};
 
 // Support Curbside-compatible inspection URL params (`?look=X,Z&view=overhead&hour=15&rain=0|1`)
 {
@@ -4479,7 +4516,7 @@ loop.start();
     setCameraMode('chase');
   }
   if (urlParams.get('tier') === 'phone') {
-    pipeline.setQuality('phone');
+    pipeline.setQuality('phone', tierLook('phone'));
   }
   const hourParam = urlParams.get('hour');
   if (hourParam !== null && Number.isFinite(Number(hourParam))) {

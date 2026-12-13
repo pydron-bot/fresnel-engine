@@ -8,7 +8,24 @@
  *  - Mobile-friendly frosted-glass Debug Panel with 1-tap `Copy Report` (with iOS Safari fallback),
  *    `Download .txt`, and live error badge callback (`onErrorCountChange`)!
  */
-import type { RenderPipeline } from '../render/pipeline';
+/**
+ * What the diagnostics read from a renderer facade: the legacy WebGL `RenderPipeline` and the WebGPU-native
+ * `GamePipeline` (WebGPU or its WebGL 2 backend) both fit.
+ */
+export interface DiagnosticsPipeline {
+  readonly tier: string;
+  readonly stats: { draws: number; triangles: number };
+  readonly renderer: {
+    readonly domElement?: HTMLCanvasElement;
+    readonly info: { memory: { geometries: number; textures: number }; programs?: unknown[] | null };
+    /** WebGLRenderer only. */
+    getContext?: () => unknown;
+    /** WebGLRenderer only. */
+    readonly capabilities?: { getMaxAnisotropy(): number };
+    /** WebGPURenderer: `backend.isWebGLBackend` / `backend.gl` (WebGL 2 fallback) or a WebGPU device. */
+    readonly backend?: object;
+  };
+}
 
 export type DebugLogLevel = 'error' | 'warn' | 'info';
 
@@ -23,7 +40,7 @@ export interface DebugLogEntry {
 export interface DebugDiagnosticsOptions {
   appName: string;
   version: string;
-  pipeline: RenderPipeline;
+  pipeline: DiagnosticsPipeline;
   open?: boolean;
   maxEntries?: number;
   getState?: () => Record<string, unknown>;
@@ -109,9 +126,16 @@ function ensureDebugStyles(): void {
   document.head.appendChild(style);
 }
 
-function queryGpuInfo(renderer: RenderPipeline['renderer']): { vendor: string; renderer: string; maxTex: number; maxAniso: number } {
+function queryGpuInfo(renderer: DiagnosticsPipeline['renderer']): { vendor: string; renderer: string; maxTex: number; maxAniso: number } {
   try {
-    const gl = renderer.getContext();
+    const backend = renderer.backend as
+      | { isWebGLBackend?: boolean; gl?: WebGL2RenderingContext; device?: { limits?: { maxTextureDimension2D?: number } } | null }
+      | undefined;
+    if (backend && !backend.isWebGLBackend) {
+      // WebGPU: the adapter string is only available asynchronously (`adapter.info`); report the backend and limits.
+      return { vendor: 'WebGPU', renderer: 'WebGPU', maxTex: backend.device?.limits?.maxTextureDimension2D ?? 0, maxAniso: 16 };
+    }
+    const gl = (backend?.gl ?? renderer.getContext?.()) as WebGL2RenderingContext;
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     const vendor = dbg ? String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.VENDOR) ?? 'unknown');
     const gpu = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? 'unknown') : String(gl.getParameter(gl.RENDERER) ?? 'unknown');
@@ -119,7 +143,7 @@ function queryGpuInfo(renderer: RenderPipeline['renderer']): { vendor: string; r
       vendor,
       renderer: gpu,
       maxTex: Number(gl.getParameter(gl.MAX_TEXTURE_SIZE) ?? 0),
-      maxAniso: renderer.capabilities.getMaxAnisotropy(),
+      maxAniso: renderer.capabilities?.getMaxAnisotropy() ?? 16,
     };
   } catch {
     return { vendor: 'unknown', renderer: 'unknown', maxTex: 0, maxAniso: 1 };
@@ -424,7 +448,7 @@ export class DebugDiagnostics {
       );
     }
 
-    const canvas = this.opts.pipeline.renderer.domElement;
+    const canvas = this.opts.pipeline.renderer.domElement as HTMLCanvasElement | undefined;
     if (canvas && typeof canvas.addEventListener === 'function') {
       const onLost = () => this.log('error', 'webgl', 'WebGL context lost!');
       const onRestored = () => this.log('info', 'webgl', 'WebGL context restored.');

@@ -13,7 +13,8 @@ import { CityBuilder } from '../src/world/city';
 import { RoadGraph } from '../src/ai/roadGraph';
 import { TrafficSystem } from '../src/ai/traffic';
 import { buildTaggedArchetypeGeometry, VehicleGlbLibrary } from '../src/assets/vehicleGlb';
-import { CarPartMaterial } from '../src/assets/carShading';
+import { CarPartMaterial, carPartColor } from '../src/assets/carShading';
+import { uniform } from 'three/tsl';
 import { CrestOcean, DEFAULT_OCEAN_CASCADES } from '../src/webgpu/water/ocean';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from './fixtures/nodeShaders';
@@ -244,6 +245,20 @@ describe('vehicles on node materials', () => {
     const wgsl = compileBoth(batch, scene, camera);
     expect(wgslVertexInputs(wgsl.vertex)).toBeLessThanOrEqual(16);
     traffic.dispose();
+  });
+
+  it('composites decals as mix(paint, decal.rgb, decal.a × 0.92)', () => {
+    const { scene, camera } = litScene();
+    const geo = tagged();
+    const decals = new THREE.DataTexture(new Uint8Array(16), 2, 2);
+    decals.needsUpdate = true;
+    const m = new THREE.MeshStandardNodeMaterial();
+    m.colorNode = carPartColor(uniform(new THREE.Color(1, 0, 0)), decals);
+    const mesh = new THREE.Mesh(geo, m);
+    scene.add(mesh);
+    const f = compileNodeMaterial(mesh, scene, camera, 'wgsl').fragment;
+    // The paint uniform is mix's FIRST argument (TSL's chained `t.mix(a, b)` would put it last).
+    expect(f).toMatch(/mix\( object\.nodeUniform\d+, \w+\.xyz, \( \w+\.w \* 0\.92 \) \)/);
   });
 
   it('single-draw hero cars and civic batches compile; proxies keep the plain-material API', () => {

@@ -169,7 +169,7 @@ Game modules converted to node materials (they import `three/webgpu` + `three/ts
 | `src/world/cityShading.ts` | `shaderfx` features: wet asphalt (`addWetAsphalt`), facade ground AO, instance-tinted neon; `createPointSprites` (instanced size-attenuated sprites replacing `THREE.Points`, which are 1 px on WebGPU). |
 | `src/world/{cityMap,city,propInstancer}.ts` | Node materials + the features above. |
 
-Dev harness: `examples/_harness/curbside-modules/` (`?map=city|lowkey&shot=tilt|street|crowd|top&hour=&rain=&backend=webgl`).
+Demo: `examples/curbside-city/` (all 4 maps, `?map=`, `?tier=`, `?backend=webgl`, `?view=tilt|overhead|chase`, `?hour=`, `?rain=`).
 Unit tests compile these materials to WGSL and GLSL in Node (`tests/fixtures/nodeShaders.ts`).
 
 Every system that owns GPU resources has an idempotent `dispose()`.

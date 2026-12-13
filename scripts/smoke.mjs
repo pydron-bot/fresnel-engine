@@ -38,7 +38,7 @@ const PAGES = [
   { name: 'signoff', path: 'signoff/index.html', query: 'gap=1.5', lead: 'KeyD', keys: ['KeyK', 'KeyJ', 'KeyI', 'KeyK', 'KeyV', 'KeyJ', 'KeyV', 'KeyK'], vulkan: true, waitFrames: 2 },
   { name: 'exogenesis', path: 'exogenesis/index.html', keys: ['KeyV', 'KeyW', 'KeyV'] },
   { name: 'tether-arena', path: 'tether-arena/index.html', keys: ['KeyW', 'Digit2', 'KeyR', 'KeyV', 'KeyQ'] },
-  { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'] },
+  { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'], vulkan: true, waitFrames: 2 },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
@@ -46,8 +46,6 @@ const PAGES = [
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
-  // Dev harness: Curbside's engine modules (city, characters, traffic, ocean) on GamePipeline + GameSky.
-  { name: 'curbside-modules', path: '_harness/curbside-modules/index.html', query: 'map=lowkey&shot=tilt', keys: [], vulkan: true, waitFrames: 2 },
 ].filter((p) => !args.only || p.name.includes(args.only));
 
 const IGNORE = [

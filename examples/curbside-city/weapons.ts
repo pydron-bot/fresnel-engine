@@ -7,7 +7,7 @@
  *  - Loads Curbside's real `weapons.glb` and mounts the equipped weapon directly in the player GLB's
  *    right hand (`armR` grip socket) in 3P and as a crisp viewmodel in 1P!
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   createUrbanMetalPbrMaps,

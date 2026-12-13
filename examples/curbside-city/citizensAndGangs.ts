@@ -3,7 +3,7 @@
  * TownNews Gossip, Relationship Memory, 7-Choice Talk-To & Street Gangs with Reactive Boombox
  * (`examples/curbside-city/citizensAndGangs.ts` — Phase 4 `v4.8.0`).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { BodyKind, Outfit as CharacterOutfit, SidewalkCrowdSim, SidewalkPed } from '../../src/index';
 import type { CurbsideDistrictKind as DistrictKind } from './crowdProfile';
 import { pickCrowdBody, randomCrowdOutfit } from './characterProfile';

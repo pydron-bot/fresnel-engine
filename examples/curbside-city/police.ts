@@ -17,7 +17,7 @@
  *  6. `5★`-only Helicopter (`HELI_FROM = 5`, `27 m/s` outrunnable physics, `7.5 m` wandering spotlight,
  *     `45 s / 30 s` refuel shifts, and `3.0 s` laser warning + lagging burst door gunner).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { CollisionWorld, SidewalkPed as PedestrianAgent, RoadEdge, RoadGraph } from '../../src/index';
 import { PER_RANK, type VehicleArchetype } from './economy';
 import {
