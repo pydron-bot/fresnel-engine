@@ -5,8 +5,26 @@
  *  - True GPU spherical camera-billboarding on 2-triangle quads (10× fewer vertices than icosahedrons!)
  *  - Procedural multi-puff soft Gaussian smoke texture & radial glow texture (zero blocky hexagons/squares!)
  *  - Per-instance smooth fade-in / fade-out alpha (`aAlpha`) & spin (`aSpin`) with zero per-frame allocations
+ *  - WebGPU/TSL: unlit `MeshBasicNodeMaterial`s; the billboard is built in `positionNode` from the camera's world
+ *    right/up axes, reading the per-instance attributes directly so the per-frame uploads are honoured.
+ *  - `PointSpriteCloud`: camera-facing round point sprites with a world-space size (WebGPU has no point size, so
+ *    `THREE.Points` + `PointsMaterial.size` render 1 px dots there) for embers, snow and similar.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { attribute, cameraWorldMatrix, cos, Discard, float, Fn, length, positionGeometry, sin, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
+
+/**
+ * World-space camera-facing quad corner: `center + right·offset.x + up·offset.y` (view-plane aligned, like a
+ * view-space offset), for use in a `positionNode` of an identity-transformed mesh.
+ */
+export function billboardCorner(center: N, offset: N): N {
+  const right = (cameraWorldMatrix as N).element(0).xyz;
+  const up = (cameraWorldMatrix as N).element(1).xyz;
+  return center.add(right.mul(offset.x)).add(up.mul(offset.y));
+}
 
 export interface ParticleEmitOptions {
   x: number;
@@ -146,52 +164,31 @@ class ParticleBatch {
     geo.setAttribute('aSpin', this.spinAttr);
 
     const tex = additive ? getSoftGlowTexture() : getSoftSmokeTexture();
-    const mat = new THREE.ShaderMaterial({
+    const mat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: {
-        tMap: { value: tex },
-        uHasMap: { value: tex ? 1 : 0 },
-        uOpacity: { value: additive ? 0.90 : 0.62 },
-      },
-      vertexShader: /* glsl */ `
-        attribute vec4 aPosSize;
-        attribute vec4 aColAlpha;
-        attribute float aSpin;
-        varying vec2 vUv;
-        varying vec4 vColAlpha;
-        void main() {
-          vUv = uv;
-          vColAlpha = aColAlpha;
-          float c = cos(aSpin);
-          float s = sin(aSpin);
-          vec2 rot = vec2(position.x * c - position.y * s, position.x * s + position.y * c) * aPosSize.w;
-          vec4 mvCenter = modelViewMatrix * vec4(aPosSize.xyz, 1.0);
-          mvCenter.xy += rot;
-          gl_Position = projectionMatrix * mvCenter;
-        }
-      `,
-      fragmentShader: /* glsl */ `
-        uniform sampler2D tMap;
-        uniform float uHasMap;
-        uniform float uOpacity;
-        varying vec2 vUv;
-        varying vec4 vColAlpha;
-        void main() {
-          float shape = 1.0;
-          if (uHasMap > 0.5) {
-            shape = texture2D(tMap, vUv).a;
-          } else {
-            float d = length(vUv - 0.5) * 2.0;
-            shape = smoothstep(1.0, 0.15, d);
-          }
-          float a = shape * vColAlpha.a * uOpacity;
-          if (a < 0.004) discard;
-          gl_FragColor = vec4(vColAlpha.rgb, a);
-        }
-      `,
     });
+    mat.name = additive ? 'particles (additive glow)' : 'particles (soft smoke)';
+    mat.lights = false;
+    mat.fog = false;
+    const aPosSize = attribute<'vec4'>('aPosSize', 'vec4');
+    const aColAlpha = attribute<'vec4'>('aColAlpha', 'vec4');
+    const aSpin = attribute<'float'>('aSpin', 'float');
+    const uOpacity = uniform(additive ? 0.90 : 0.62);
+    const texNode = tex ? texture(tex) : null;
+    mat.positionNode = Fn(() => {
+      const c = cos(aSpin), sn = sin(aSpin);
+      const p = positionGeometry;
+      const rot = vec2(p.x.mul(c).sub(p.y.mul(sn)), p.x.mul(sn).add(p.y.mul(c))).mul(aPosSize.w);
+      return billboardCorner(aPosSize.xyz, rot);
+    })();
+    mat.colorNode = Fn(() => {
+      const shape = texNode ? texNode.sample(uv()).a : smoothstep(0.15, 1.0, float(1).sub(length(uv().sub(0.5)).mul(2.0)));
+      const a = shape.mul(aColAlpha.w).mul(uOpacity);
+      Discard(a.lessThan(0.004));
+      return vec4(aColAlpha.xyz, a);
+    })();
 
     this.mesh = new THREE.InstancedMesh(geo, mat, maxCount);
     this.mesh.frustumCulled = false;
@@ -310,6 +307,11 @@ export class ParticleSystem {
     return this.soft.count + this.glow.count;
   }
 
+  /** The two instanced batches (soft smoke, additive glow), e.g. for `GamePipeline.hideFromPrePass`. */
+  get meshes(): THREE.InstancedMesh[] {
+    return [this.soft.mesh, this.glow.mesh];
+  }
+
   emit(opts: ParticleEmitOptions): void {
     if (opts.additive) this.glow.emit(opts);
     else this.soft.emit(opts);
@@ -408,5 +410,87 @@ export class ParticleSystem {
   dispose(): void {
     this.soft.dispose();
     this.glow.dispose();
+  }
+}
+
+/** Options of {@link PointSpriteCloud}. */
+export interface PointSpriteOptions {
+  color?: THREE.ColorRepresentation;
+  /** Sprite diameter in world metres (default 0.15). */
+  size?: number;
+  opacity?: number;
+  additive?: boolean;
+  /** Soft round falloff (default) or the procedural glow texture. */
+  glow?: boolean;
+}
+
+/**
+ * Camera-facing round point sprites with a world-space size, 1 instanced draw call. Write `positions` (xyz per
+ * point) and call `commit()`; `count` limits how many are drawn. Replaces `THREE.Points` + `PointsMaterial.size`
+ * (WebGPU draws points 1 px wide).
+ */
+export class PointSpriteCloud {
+  readonly mesh: THREE.InstancedMesh;
+  readonly positions: Float32Array;
+  readonly material: THREE.MeshBasicNodeMaterial;
+  /** Opacity multiplier (uniform; animate freely). */
+  readonly opacity: THREE.UniformNode<'float', number>;
+  readonly color: THREE.UniformNode<'color', THREE.Color>;
+  readonly size: THREE.UniformNode<'float', number>;
+  private readonly attr: THREE.InstancedBufferAttribute;
+
+  constructor(maxCount: number, opts: PointSpriteOptions = {}) {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.positions = new Float32Array(maxCount * 3);
+    this.attr = new THREE.InstancedBufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aSpritePos', this.attr);
+    const opacity = uniform(opts.opacity ?? 1);
+    const color = uniform(new THREE.Color(opts.color ?? 0xffffff));
+    const size = uniform(opts.size ?? 0.15);
+    this.opacity = opacity as unknown as PointSpriteCloud['opacity'];
+    this.color = color as unknown as PointSpriteCloud['color'];
+    this.size = size as unknown as PointSpriteCloud['size'];
+    const mat = new THREE.MeshBasicNodeMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    mat.name = 'point sprites';
+    mat.lights = false;
+    mat.fog = false;
+    const aPos = attribute<'vec3'>('aSpritePos', 'vec3');
+    mat.positionNode = billboardCorner(aPos, positionGeometry.xy.mul(size));
+    const glowTex = opts.glow ? getSoftGlowTexture() : null;
+    const glowNode = glowTex ? texture(glowTex) : null;
+    mat.colorNode = Fn(() => {
+      const shape = glowNode ? glowNode.sample(uv()).a : smoothstep(0.0, 0.85, float(1).sub(length(uv().sub(0.5)).mul(2.0)));
+      const a = shape.mul(opacity);
+      Discard(a.lessThan(0.004));
+      return vec4(color, a);
+    })();
+    this.material = mat;
+    this.mesh = new THREE.InstancedMesh(geo, mat, maxCount);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = maxCount;
+    this.mesh.name = 'point sprites';
+  }
+
+  get count(): number {
+    return this.mesh.count;
+  }
+
+  set count(n: number) {
+    this.mesh.count = Math.max(0, Math.min(n, this.positions.length / 3));
+  }
+
+  /** Upload `positions` after writing them. */
+  commit(): void {
+    this.attr.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
   }
 }

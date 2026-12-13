@@ -43,7 +43,18 @@ export {
   octahedralHemiDecode,
   type ImpostorBakeOptions,
 } from './world/impostor';
-export { WaterSurface, type WaterOptions } from './world/water';
+export {
+  WaterSurface,
+  GERSTNER_WAVES,
+  gerstnerWaveScale,
+  evalGerstner,
+  NUMBER_WAVE_MATH,
+  NODE_WAVE_MATH,
+  type WaterOptions,
+  type GerstnerWave,
+  type GerstnerSample,
+  type WaveMath,
+} from './world/water';
 export {
   DEFAULT_CREST_CASCADES,
   CrestWaveField,
@@ -109,6 +120,9 @@ export {
   ParticleSystem,
   getSoftSmokeTexture,
   getSoftGlowTexture,
+  PointSpriteCloud,
+  billboardCorner,
+  type PointSpriteOptions,
   type ParticleEmitOptions,
   type ParticleBurstOptions,
 } from './vfx/particles';
@@ -197,7 +211,7 @@ export {
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';
-export { VehicleActor, type VehicleInput } from './physics/vehicle';
+export { VehicleActor, type VehicleInput, type VehiclePaintMode } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
 export { InterpolatedPose, lerpAngle } from './physics/interpolation';

@@ -4,8 +4,11 @@
  *    plasma/acid burns, and scuff marks in a **single instanced draw call**!
  *  - Ring-buffered slot allocation (zero GC, zero per-frame object creation) with automatic
  *    surface-normal alignment, polygon offset (zero z-fighting), and smooth age fade-out.
+ *  - WebGPU/TSL: an unlit `MeshBasicNodeMaterial` reading the per-instance atlas cell (`aAtlasOff`) and fade
+ *    (`aDecalAlpha`) attributes directly (so per-frame `needsUpdate` re-uploads), tinted by the instance colour.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { attribute, Discard, float, Fn, texture, uv, vec4 } from 'three/tsl';
 
 export type DecalKind = 'skid' | 'bullet' | 'scorch' | 'plasma';
 
@@ -146,32 +149,26 @@ export class DecalSystem {
     geo.setAttribute('aDecalAlpha', this.alphaAttr);
 
     this.atlasTex = createDecalAtlas();
-    const mat = new THREE.MeshBasicMaterial({
-      map: this.atlasTex,
+    const mat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     });
-
-    mat.onBeforeCompile = (shader) => {
-      shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aAtlasOff;\nattribute float aDecalAlpha;\nvarying vec2 vAtlasOff;\nvarying float vDecalAlpha;')
-        .replace('#include <uv_vertex>', '#include <uv_vertex>\nvAtlasOff = aAtlasOff;\nvDecalAlpha = aDecalAlpha;');
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec2 vAtlasOff;\nvarying float vDecalAlpha;')
-        .replace(
-          '#include <map_fragment>',
-          `#ifdef USE_MAP
-            vec4 sampledDiffuseColor = texture2D(map, vMapUv * 0.5 + vAtlasOff);
-            diffuseColor *= sampledDiffuseColor;
-          #endif
-          diffuseColor.a *= vDecalAlpha;
-          if (diffuseColor.a < 0.01) discard;`,
-        );
-    };
-    mat.customProgramCacheKey = () => 'fresnel-instanced-decal';
+    mat.name = 'fresnel-instanced-decal';
+    mat.lights = false;
+    const atlasOff = attribute<'vec2'>('aAtlasOff', 'vec2');
+    const decalAlpha = attribute<'float'>('aDecalAlpha', 'float');
+    const atlasNode = this.atlasTex ? texture(this.atlasTex) : null;
+    // Instance colour (tint) is multiplied in by three after this node.
+    mat.colorNode = Fn(() => {
+      const c = atlasNode ? atlasNode.sample(uv().mul(0.5).add(atlasOff)) : vec4(0.1, 0.1, 0.1, 0.8);
+      const a = c.a.mul(decalAlpha);
+      Discard(a.lessThan(0.01));
+      return vec4(c.rgb, a);
+    })();
+    mat.opacityNode = float(1);
 
     this.mesh = new THREE.InstancedMesh(geo, mat, this.maxDecals);
     this.mesh.frustumCulled = false;

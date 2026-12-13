@@ -1,8 +1,9 @@
 /**
  * Fresnel Engine v0.4.0 Feature Demo:
  * Spatial-Hash CollisionWorld + Live 18-Ray Lidar Sensor + Typed EventBus + SceneManager!
+ * Rendered by the WebGPU `GamePipeline` + `GameSky` (WebGL 2 fallback: `?backend=webgl`, tier: `?tier=`).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
   AutopilotDriver,
   CollisionWorld,
@@ -10,13 +11,12 @@ import {
   EventBus,
   GameCameraRig,
   InputManager,
-  RenderPipeline,
   SceneManager,
-  SkyAtmosphere,
   TouchControls,
   VehicleActor,
   type GameScene,
 } from '../../src/index';
+import { GamePipeline, GameSky } from '../../src/webgpu';
 
 interface ArenaEvents {
   impact: { id: string; tag: string; speed: number };
@@ -25,16 +25,27 @@ interface ArenaEvents {
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 500);
-const pipeline = new RenderPipeline(scene, camera, { exposure: 1.05, bloomStrength: 0.35 });
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: 1.0,
+  bloomStrength: 0.35,
+  onFatal: (m) => {
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+  },
+});
+// Screen-space contact shadows band sloped surfaces on three's WebGL 2 backend: keep them to WebGPU.
+if (!pipeline.isWebGPU) pipeline.set('contactShadows', false);
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.6, shadowMapSize: 2048 });
+// Physical EV auto-exposure from the sky, biased a touch brighter so the dusk arena reads well.
+const sky = new GameSky(scene, pipeline, { hour: 17.6, cloudCoverage: 0.4, autoExposure: true });
+const EXPOSURE_BIAS = 1.35;
 const bus = new EventBus<ArenaEvents>();
 const collision = new CollisionWorld(10);
 
 // Flat asphalt test pad
-const floorMat = new THREE.MeshStandardMaterial({ color: 0x262c36, roughness: 0.82, metalness: 0.08 });
+const floorMat = new THREE.MeshStandardNodeMaterial({ color: 0x262c36, roughness: 0.82, metalness: 0.08 });
+sky.clouds?.injectCloudShadows(floorMat);
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), floorMat);
 floor.rotation.x = -Math.PI * 0.5;
 floor.receiveShadow = true;
@@ -101,7 +112,8 @@ rayGeo.setAttribute('position', new THREE.BufferAttribute(rayPositions, 3));
 rayGeo.setAttribute('color', new THREE.BufferAttribute(rayColors, 3));
 const rayLines = new THREE.LineSegments(
   rayGeo,
-  new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.92 }),
+  // HDR line colour (×1.6) so the lidar fan glows through the tone mapper and the bloom like the old overlay.
+  new THREE.LineBasicMaterial({ vertexColors: true, color: new THREE.Color(1.6, 1.6, 1.6), transparent: true, opacity: 0.92 }),
 );
 scene.add(rayLines);
 
@@ -113,6 +125,9 @@ const hitDots = new THREE.InstancedMesh(
 hitDots.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 scene.add(hitDots);
 const dummy = new THREE.Object3D();
+// The lidar overlay is not part of the lit scene: keep it out of the depth/normal pre-pass (AO, SSR, fog depth).
+pipeline.hideFromPrePass(rayLines, grid);
+let frames = 0;
 
 // Two SceneManager layouts
 const cityBlocksScene: GameScene = {
@@ -347,9 +362,11 @@ const loop = new EngineLoop({
     hitDots.instanceMatrix.needsUpdate = true;
 
     camRig.update(dt, { position: carPos, yaw: carYaw, speed: car.speed }, polled.lookX, polled.lookY, polled.zoomDelta);
-    sky.update(camera.position);
+    sky.update(camera.position, dt);
+    pipeline.renderer.toneMappingExposure = (sky.autoExposure ? sky.atmosphere.autoExposure : Number(pipeline.settings.exposure)) * EXPOSURE_BIAS;
     scenes.renderUpdate(dt, alpha);
     pipeline.render(dt);
+    frames++;
 
     hudTimer += dt;
     if (hudTimer > 0.16) {
@@ -357,10 +374,14 @@ const loop = new EngineLoop({
       const st = pipeline.stats;
       const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       miniFpsEl.textContent = `${fpsStr} · ${lastHits}/${RAY_COUNT} lidar`;
-      statsEl.textContent = `${fpsStr} · ${st.draws} draws · ${collision.size} colliders · ${lastHits}/${RAY_COUNT} lidar hits`;
+      statsEl.textContent = `${fpsStr} · ${st.draws} draws · ${collision.size} colliders · ${lastHits}/${RAY_COUNT} lidar hits · ${pipeline.backendName}`;
     }
   },
 });
 loop.start();
 
-Object.assign(window, { arenaDemo: { scenes, collision, bus, car, camRig, sky, touchPad, setMenuOpen, setAutoDemo } });
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, ...pipeline.stats }),
+};
+
+Object.assign(window, { arenaDemo: { scenes, collision, bus, car, camRig, sky, pipeline, touchPad, setMenuOpen, setAutoDemo } });

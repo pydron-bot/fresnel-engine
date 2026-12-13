@@ -1,10 +1,14 @@
 /**
  * Dynamic Weather & Precipitation System (`WeatherSystem`) for Fresnel Engine:
  *  - Modes: 'clear' | 'rain' | 'storm' | 'snow' with smooth wetness & intensity transitions
- *  - Camera-wrapped toroidal rain streaks (1 LineSegments draw call) and snow flurries (1 Points draw call)
- *  - Procedural storm lightning flash timer & shared `wetness` scalar for wet pavement/puddle shaders
+ *  - Camera-wrapped toroidal rain streaks and snow flurries (1 instanced draw call each)
+ *  - Procedural storm lightning flash timer & shared `wetness` / `snowCover` scalars for wet / snowy ground shaders
+ *  - WebGPU/TSL: rain streaks are camera-facing instanced quads stretched along the wind-slanted fall direction
+ *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { attribute, float, Fn, mix, positionGeometry, uniform, vec2, vec4 } from 'three/tsl';
+import { billboardCorner, PointSpriteCloud } from './particles';
 
 export type WeatherMode = 'clear' | 'rain' | 'storm' | 'snow';
 
@@ -13,23 +17,31 @@ export class WeatherSystem {
   rainIntensity = 0;
   snowIntensity = 0;
   wetness = 0;
+  /** Slowly accumulating (and melting) snow cover 0..1 for ground shaders. */
+  snowCover = 0;
   lightningFlash = 0;
 
   private readonly rainCount: number;
   private readonly rainBox = 44;
   private readonly rainHeight = 26;
   private readonly rainSeeds: Float32Array;
+  /** Streak head positions (xyz per drop). */
   private readonly rainPositions: Float32Array;
+  private readonly rainAttr: THREE.InstancedBufferAttribute;
   private readonly rainGeo: THREE.BufferGeometry;
-  private readonly rainMat: THREE.LineBasicMaterial;
-  readonly rainMesh: THREE.LineSegments;
+  private readonly rainMat: THREE.MeshBasicNodeMaterial;
+  private readonly uRainOpacity = uniform(0);
+  /** Streak vector head → tail: (−slantX, −length, −slantZ). */
+  private readonly uRainStreak = uniform(new THREE.Vector3(0, -1, 0));
+  /** Instanced camera-facing rain streak quads. */
+  readonly rainMesh: THREE.InstancedMesh;
 
   private readonly snowCount: number;
   private readonly snowSeeds: Float32Array;
   private readonly snowPositions: Float32Array;
-  private readonly snowGeo: THREE.BufferGeometry;
-  private readonly snowMat: THREE.PointsMaterial;
-  readonly snowMesh: THREE.Points;
+  private readonly snow: PointSpriteCloud;
+  /** Instanced camera-facing snow-flake sprites. */
+  readonly snowMesh: THREE.InstancedMesh;
 
   private lightningTimer = 5.0;
   private simTime = 0;
@@ -37,32 +49,45 @@ export class WeatherSystem {
   constructor(scene: THREE.Scene, rainDrops = 480, snowFlakes = 360) {
     this.rainCount = rainDrops;
     this.rainSeeds = new Float32Array(rainDrops * 3);
-    this.rainPositions = new Float32Array(rainDrops * 6);
+    this.rainPositions = new Float32Array(rainDrops * 3);
     for (let i = 0; i < rainDrops; i++) {
       this.rainSeeds[i * 3] = (Math.random() - 0.5) * this.rainBox;
       this.rainSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
       this.rainSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
     }
-    this.rainGeo = new THREE.BufferGeometry();
-    this.rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
-    this.rainMat = new THREE.LineBasicMaterial({ color: 0xb9d7f5, transparent: true, opacity: 0, depthWrite: false });
-    this.rainMesh = new THREE.LineSegments(this.rainGeo, this.rainMat);
+    this.rainGeo = new THREE.PlaneGeometry(1, 1);
+    this.rainAttr = new THREE.InstancedBufferAttribute(this.rainPositions, 3).setUsage(THREE.DynamicDrawUsage);
+    this.rainGeo.setAttribute('aRainHead', this.rainAttr);
+    this.rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    this.rainMat.name = 'rain streaks';
+    this.rainMat.lights = false;
+    this.rainMat.fog = false;
+    const head = attribute<'vec3'>('aRainHead', 'vec3');
+    const streak = this.uRainStreak;
+    const opacity = this.uRainOpacity;
+    const t = positionGeometry.y.add(0.5); // 0 tail … 1 head
+    this.rainMat.positionNode = Fn(() => {
+      // Point along the streak (tail → head), widened along the camera's right axis.
+      const along = head.add(streak.mul(float(1).sub(t)));
+      return billboardCorner(along, vec2(positionGeometry.x.mul(0.024), 0));
+    })();
+    this.rainMat.colorNode = vec4(0.8, 0.88, 1.0, mix(float(0.15), float(2.0), t).mul(opacity));
+    this.rainMesh = new THREE.InstancedMesh(this.rainGeo, this.rainMat, rainDrops);
+    this.rainMesh.name = 'rain';
     this.rainMesh.frustumCulled = false;
     this.rainMesh.visible = false;
 
     this.snowCount = snowFlakes;
     this.snowSeeds = new Float32Array(snowFlakes * 3);
-    this.snowPositions = new Float32Array(snowFlakes * 3);
     for (let i = 0; i < snowFlakes; i++) {
       this.snowSeeds[i * 3] = (Math.random() - 0.5) * this.rainBox;
       this.snowSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
       this.snowSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
     }
-    this.snowGeo = new THREE.BufferGeometry();
-    this.snowGeo.setAttribute('position', new THREE.BufferAttribute(this.snowPositions, 3));
-    this.snowMat = new THREE.PointsMaterial({ color: 0xeff6ff, size: 0.19, transparent: true, opacity: 0, depthWrite: false });
-    this.snowMesh = new THREE.Points(this.snowGeo, this.snowMat);
-    this.snowMesh.frustumCulled = false;
+    this.snow = new PointSpriteCloud(Math.max(1, snowFlakes), { color: 0xeff6ff, size: 0.075, opacity: 0 });
+    this.snowPositions = this.snow.positions;
+    this.snowMesh = this.snow.mesh;
+    this.snowMesh.name = 'snow';
     this.snowMesh.visible = false;
 
     scene.add(this.rainMesh, this.snowMesh);
@@ -88,6 +113,8 @@ export class WeatherSystem {
     this.rainIntensity += (targetRain - this.rainIntensity) * Math.min(1, safeDt * 2.2);
     this.snowIntensity += (targetSnow - this.snowIntensity) * Math.min(1, safeDt * 2.2);
     this.wetness += (targetWet - this.wetness) * Math.min(1, safeDt * (targetWet > this.wetness ? 0.65 : 0.25));
+    const targetCover = this.mode === 'snow' ? 1 : 0;
+    this.snowCover += (targetCover - this.snowCover) * Math.min(1, safeDt * (targetCover > this.snowCover ? 0.12 : 0.2));
 
     // Storm lightning flash envelope
     if (this.mode === 'storm') {
@@ -109,7 +136,7 @@ export class WeatherSystem {
 
     if (this.rainIntensity > 0.02) {
       this.rainMesh.visible = true;
-      this.rainMat.opacity = 0.36 * this.rainIntensity;
+      this.uRainOpacity.value = 0.36 * this.rainIntensity;
       const fall = 26 + this.rainIntensity * 10;
       const slantX = windX * 0.14;
       const slantZ = windZ * 0.14;
@@ -126,22 +153,20 @@ export class WeatherSystem {
         if (y < 0) y += this.rainHeight;
         y += yMin;
 
-        const b = i * 6;
+        const b = i * 3;
         this.rainPositions[b] = x;
         this.rainPositions[b + 1] = y;
         this.rainPositions[b + 2] = z;
-        this.rainPositions[b + 3] = x - slantX;
-        this.rainPositions[b + 4] = y - len;
-        this.rainPositions[b + 5] = z - slantZ;
       }
-      this.rainGeo.attributes.position.needsUpdate = true;
+      this.uRainStreak.value.set(-slantX, -len, -slantZ);
+      this.rainAttr.needsUpdate = true;
     } else {
       this.rainMesh.visible = false;
     }
 
     if (this.snowIntensity > 0.02) {
       this.snowMesh.visible = true;
-      this.snowMat.opacity = 0.85 * this.snowIntensity;
+      this.snow.opacity.value = 0.85 * this.snowIntensity;
       const yMin = cameraPos.y - 6;
       for (let i = 0; i < this.snowCount; i++) {
         const sx = this.snowSeeds[i * 3] + this.simTime * (windX * 0.65) + Math.sin(this.simTime * 1.5 + i) * 0.8;
@@ -157,7 +182,7 @@ export class WeatherSystem {
         this.snowPositions[i * 3 + 1] = y;
         this.snowPositions[i * 3 + 2] = z;
       }
-      this.snowGeo.attributes.position.needsUpdate = true;
+      this.snow.commit();
     } else {
       this.snowMesh.visible = false;
     }
@@ -167,8 +192,6 @@ export class WeatherSystem {
     this.rainMesh.removeFromParent();
     this.rainGeo.dispose();
     this.rainMat.dispose();
-    this.snowMesh.removeFromParent();
-    this.snowGeo.dispose();
-    this.snowMat.dispose();
+    this.snow.dispose();
   }
 }

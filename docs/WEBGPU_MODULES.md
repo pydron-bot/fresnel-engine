@@ -196,6 +196,25 @@ also sets `hdrClamp` so the scene's HDR range up to 64 reaches its bloom). `setV
 pipeline renders (Sign Off's TV room), and `BroadcastPost.renderToTarget` renders a scene through its own chain into a
 `RenderTarget`.
 
+## Engine game modules on TSL (migration wave A)
+
+These main-entry modules now build three node materials (they need `WebGPURenderer`, i.e. `GamePipeline`; three's
+WebGL 2 backend of it is the fallback) and compose through `core/shaderfx` features instead of `onBeforeCompile`:
+
+| Module | TSL approach | Reused / extracted |
+| --- | --- | --- |
+| `world/terrain.ts` `TerrainSystem` | `'terrain-surface'` feature: biome vertex colours, hex-tiled grain, wet shore, rain wetness + puddles, snow cover, Kaplanyan roughness; `setWetness()`, `setSnowCover()` | `sampleHexTiled` / `hexTileTaps` (extracted from `terrain/surface`), `applySpecularAa` |
+| `world/foliage.ts` `FoliageSystem` | `'conifer-wind'` / `'grass-wind'` position features (world-space wind from per-instance roots), `'conifer-lit'` / `'grass-lit'` (AO, backlit transmission); `setLighting()` | grass B6 transmission from `foliage/grass` |
+| `world/wind.ts` `WindField` | `uniforms` are TSL uniform nodes (still `{ value }`-shaped) | — |
+| `world/water.ts` `WaterSurface` | `GERSTNER_WAVES` + generic `evalGerstner(math, …)` run with `NUMBER_WAVE_MATH` (CPU `waveHeightAt`) and `NODE_WAVE_MATH` (GPU displacement); `reflector` planar mirror, optional baked depth (`heightAt`) | `rainRippleSlope`, `holdShadows`, `NO_DEPTH` |
+| `vfx/decals.ts`, `vfx/particles.ts` | `MeshBasicNodeMaterial`, per-instance attributes read with `attribute()`, camera billboards (`billboardCorner`) | — |
+| `vfx/particles.ts` `PointSpriteCloud` | world-size point sprites (WebGPU draws `Points` 1 px wide) | — |
+| `vfx/weather.ts` `WeatherSystem` | instanced rain streak quads, snow `PointSpriteCloud`, new `snowCover` | — |
+| `physics/vehicle.ts` `VehicleActor` | clearcoat/iridescent `MeshPhysicalNodeMaterial` + `'metamaterial-paint'`, `'retroreflect'` features; `setPaintMode()` | `metamaterialPaintColor`, `retroreflectEmissive` (extracted from `materials/carShowcase`) |
+| `assets/gltfLibrary.ts` | `applySilhouetteRim` → `'silhouette-rim'` feature on node materials (`cloneFeatures` carries it onto clones); classic materials get an `emissiveNode` + the legacy GLSL patch | `silhouetteRimFeature` |
+
+`materials/surfaceFx.ts` maps every chunk of the legacy `render/webgl/surfaceGlsl.ts` to its TSL helper.
+
 ## Demo and checks
 
 `examples/render-lab/index.html` (hub card "Render Lab (WebGPU-native)") supports `?backend=webgl`,

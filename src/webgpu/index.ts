@@ -72,6 +72,7 @@ export * from './materials/advancedMaterials';
 export * from './materials/carShowcase';
 export * from './materials/cloth';
 export * from './materials/characterIk';
+export { specularAaRoughness, silhouetteRimFeature, SILHOUETTE_RIM_ID, type SilhouetteRim } from './materials/surfaceFx';
 
 // ---- Compute: WebGPU compute passes, triangle BVH, performance lab
 export * from './compute/computeGpu';

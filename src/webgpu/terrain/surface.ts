@@ -83,6 +83,70 @@ const hash22 = Fn(([p]: [N]): N => {
 /** Rotate a 2D vector by (cosA, sinA). */
 const rot2 = (v: N, ca: N, sa: N) => vec2(v.x.mul(ca).sub(v.y.mul(sa)), v.x.mul(sa).add(v.y.mul(ca)));
 
+/** One tap of the 3-tap hex-tiling lattice: rotated/offset UV + derivatives, its rotation and its blend weight. */
+export interface HexTileTap { uv: N; dx: N; dy: N; c: N; s: N; w: N }
+
+/**
+ * D1: Heitz & Neyret (2018) hex-tiling lattice for `uvIn` (call inside an enclosing `Fn`): the 3 surrounding
+ * triangular-lattice vertices, each with a hashed random rotation + offset applied to the UV and to the analytic
+ * derivatives (`ddxIn`, `ddyIn`, so `.grad()` sampling stays WGSL-uniform) and a sharpened (pow 6) normalised weight.
+ * Rotate tangent-space samples back with `(c, -s)`.
+ */
+export function hexTileTaps(uvIn: N, ddxIn: N, ddyIn: N): [HexTileTap, HexTileTap, HexTileTap] {
+  const s = vec2(uvIn.x.sub(uvIn.y.mul(0.57735027)), uvIn.y.mul(1.15470054)).toVar();
+  const base = floor(s).toVar();
+  const f = fract(s).toVar();
+
+  const v1 = base.toVar();
+  const v2 = base.add(vec2(1, 1)).toVar();
+  const v3 = base.add(vec2(0, 1)).toVar();
+  const w1 = float(1).sub(f.y).toVar();
+  const w2 = f.x.toVar();
+  const w3 = f.y.sub(f.x).toVar();
+  If(f.x.greaterThan(f.y), () => {
+    v3.assign(base.add(vec2(1, 0)));
+    w1.assign(float(1).sub(f.x));
+    w2.assign(f.y);
+    w3.assign(f.x.sub(f.y));
+  });
+
+  const sw1 = pow(max(w1, 1e-4), 6.0).toVar();
+  const sw2 = pow(max(w2, 1e-4), 6.0).toVar();
+  const sw3 = pow(max(w3, 1e-4), 6.0).toVar();
+  const wSum = sw1.add(sw2).add(sw3).toVar();
+  sw1.divAssign(wSum); sw2.divAssign(wSum); sw3.divAssign(wSum);
+
+  const h1 = hash22(v1).toVar(), a1 = h1.x.mul(6.2831853).toVar(), c1 = cos(a1).toVar(), s1 = sin(a1).toVar();
+  const u1 = rot2(uvIn, c1, s1).add(h1), dx1 = rot2(ddxIn, c1, s1), dy1 = rot2(ddyIn, c1, s1);
+
+  const h2 = hash22(v2).toVar(), a2 = h2.x.mul(6.2831853).toVar(), c2 = cos(a2).toVar(), s2 = sin(a2).toVar();
+  const u2 = rot2(uvIn, c2, s2).add(h2), dx2 = rot2(ddxIn, c2, s2), dy2 = rot2(ddyIn, c2, s2);
+
+  const h3 = hash22(v3).toVar(), a3 = h3.x.mul(6.2831853).toVar(), c3 = cos(a3).toVar(), s3 = sin(a3).toVar();
+  const u3 = rot2(uvIn, c3, s3).add(h3), dx3 = rot2(ddxIn, c3, s3), dy3 = rot2(ddyIn, c3, s3);
+  return [
+    { uv: u1, dx: dx1, dy: dy1, c: c1, s: s1, w: sw1 },
+    { uv: u2, dx: dx2, dy: dy2, c: c2, s: s2, w: sw2 },
+    { uv: u3, dx: dx3, dy: dy3, c: c3, s: s3, w: sw3 },
+  ];
+}
+
+/**
+ * Hex-tiled sample of a plain 2D texture node (contrast-preserving variance renormalisation towards `mean`), with
+ * analytic derivatives. Must run inside a `Fn`. Returns the blended `vec4`.
+ */
+export function sampleHexTiled(tex: N, uvIn: N, mean: N, contrast = 0.7): N {
+  const ddxIn = dFdx(uvIn);
+  const ddyIn = dFdy(uvIn);
+  const [t1, t2, t3] = hexTileTaps(uvIn, ddxIn, ddyIn);
+  const c1 = tex.sample(t1.uv).grad(t1.dx, t1.dy);
+  const c2 = tex.sample(t2.uv).grad(t2.dx, t2.dy);
+  const c3 = tex.sample(t3.uv).grad(t3.dx, t3.dy);
+  const avg = c1.mul(t1.w).add(c2.mul(t2.w)).add(c3.mul(t3.w));
+  const invNorm = float(1.0).div(max(sqrt(t1.w.mul(t1.w).add(t2.w.mul(t2.w)).add(t3.w.mul(t3.w))), 0.42));
+  return clamp(mean.add(avg.sub(mean).mul(mix(1.0, invNorm, contrast))), 0.0, 1.0);
+}
+
 /**
  * D1: Emit hex-tiling / tile-hiding sampling for Albedo + Height/Roughness from a `DataArrayTexture` inside an enclosing `Fn`.
  * Uses 1 shared array binding per map type (`albedo`, `hra`) instead of separate per-layer bindings.
@@ -122,37 +186,10 @@ function emitTiledArrayAlbedoHra(
     h.assign(hra.r);
     rough.assign(hra.b);
   }).Else(() => {
-    const s = vec2(uvIn.x.sub(uvIn.y.mul(0.57735027)), uvIn.y.mul(1.15470054)).toVar();
-    const base = floor(s).toVar();
-    const f = fract(s).toVar();
-
-    const v1 = base.toVar();
-    const v2 = base.add(vec2(1, 1)).toVar();
-    const v3 = base.add(vec2(0, 1)).toVar();
-    const w1 = float(1).sub(f.y).toVar();
-    const w2 = f.x.toVar();
-    const w3 = f.y.sub(f.x).toVar();
-    If(f.x.greaterThan(f.y), () => {
-      v3.assign(base.add(vec2(1, 0)));
-      w1.assign(float(1).sub(f.x));
-      w2.assign(f.y);
-      w3.assign(f.x.sub(f.y));
-    });
-
-    const sw1 = pow(max(w1, 1e-4), 6.0).toVar();
-    const sw2 = pow(max(w2, 1e-4), 6.0).toVar();
-    const sw3 = pow(max(w3, 1e-4), 6.0).toVar();
-    const wSum = sw1.add(sw2).add(sw3).toVar();
-    sw1.divAssign(wSum); sw2.divAssign(wSum); sw3.divAssign(wSum);
-
-    const h1 = hash22(v1).toVar(), a1 = h1.x.mul(6.2831853).toVar(), c1 = cos(a1).toVar(), s1 = sin(a1).toVar();
-    const u1 = rot2(uvIn, c1, s1).add(h1), dx1 = rot2(ddxIn, c1, s1), dy1 = rot2(ddyIn, c1, s1);
-
-    const h2 = hash22(v2).toVar(), a2 = h2.x.mul(6.2831853).toVar(), c2 = cos(a2).toVar(), s2 = sin(a2).toVar();
-    const u2 = rot2(uvIn, c2, s2).add(h2), dx2 = rot2(ddxIn, c2, s2), dy2 = rot2(ddyIn, c2, s2);
-
-    const h3 = hash22(v3).toVar(), a3 = h3.x.mul(6.2831853).toVar(), c3 = cos(a3).toVar(), s3 = sin(a3).toVar();
-    const u3 = rot2(uvIn, c3, s3).add(h3), dx3 = rot2(ddxIn, c3, s3), dy3 = rot2(ddyIn, c3, s3);
+    const [t1, t2, t3] = hexTileTaps(uvIn, ddxIn, ddyIn);
+    const { w: sw1, uv: u1, dx: dx1, dy: dy1 } = t1;
+    const { w: sw2, uv: u2, dx: dx2, dy: dy2 } = t2;
+    const { w: sw3, uv: u3, dx: dx3, dy: dy3 } = t3;
 
     const col1 = texture(arr.albedo, u1).depth(lay).grad(dx1, dy1).rgb;
     const col2 = texture(arr.albedo, u2).depth(lay).grad(dx2, dy2).rgb;
@@ -203,37 +240,10 @@ function emitTiledArrayNormalAo(
     nXY.assign(vec2(unN.x.mul(flipX), unN.y));
     ao.assign(texture(arr.hra, rLoc).depth(lay).grad(rDx, rDy).g);
   }).Else(() => {
-    const s = vec2(uvIn.x.sub(uvIn.y.mul(0.57735027)), uvIn.y.mul(1.15470054)).toVar();
-    const base = floor(s).toVar();
-    const f = fract(s).toVar();
-
-    const v1 = base.toVar();
-    const v2 = base.add(vec2(1, 1)).toVar();
-    const v3 = base.add(vec2(0, 1)).toVar();
-    const w1 = float(1).sub(f.y).toVar();
-    const w2 = f.x.toVar();
-    const w3 = f.y.sub(f.x).toVar();
-    If(f.x.greaterThan(f.y), () => {
-      v3.assign(base.add(vec2(1, 0)));
-      w1.assign(float(1).sub(f.x));
-      w2.assign(f.y);
-      w3.assign(f.x.sub(f.y));
-    });
-
-    const sw1 = pow(max(w1, 1e-4), 6.0).toVar();
-    const sw2 = pow(max(w2, 1e-4), 6.0).toVar();
-    const sw3 = pow(max(w3, 1e-4), 6.0).toVar();
-    const wSum = sw1.add(sw2).add(sw3).toVar();
-    sw1.divAssign(wSum); sw2.divAssign(wSum); sw3.divAssign(wSum);
-
-    const h1 = hash22(v1).toVar(), a1 = h1.x.mul(6.2831853).toVar(), c1 = cos(a1).toVar(), s1 = sin(a1).toVar();
-    const u1 = rot2(uvIn, c1, s1).add(h1), dx1 = rot2(ddxIn, c1, s1), dy1 = rot2(ddyIn, c1, s1);
-
-    const h2 = hash22(v2).toVar(), a2 = h2.x.mul(6.2831853).toVar(), c2 = cos(a2).toVar(), s2 = sin(a2).toVar();
-    const u2 = rot2(uvIn, c2, s2).add(h2), dx2 = rot2(ddxIn, c2, s2), dy2 = rot2(ddyIn, c2, s2);
-
-    const h3 = hash22(v3).toVar(), a3 = h3.x.mul(6.2831853).toVar(), c3 = cos(a3).toVar(), s3 = sin(a3).toVar();
-    const u3 = rot2(uvIn, c3, s3).add(h3), dx3 = rot2(ddxIn, c3, s3), dy3 = rot2(ddyIn, c3, s3);
+    const [t1, t2, t3] = hexTileTaps(uvIn, ddxIn, ddyIn);
+    const { w: sw1, uv: u1, dx: dx1, dy: dy1, c: c1, s: s1 } = t1;
+    const { w: sw2, uv: u2, dx: dx2, dy: dy2, c: c2, s: s2 } = t2;
+    const { w: sw3, uv: u3, dx: dx3, dy: dy3, c: c3, s: s3 } = t3;
 
     const n1 = rot2(texture(arr.normal, u1).depth(lay).grad(dx1, dy1).xy.mul(2).sub(1), c1, s1.negate());
     const n2 = rot2(texture(arr.normal, u2).depth(lay).grad(dx2, dy2).xy.mul(2).sub(1), c2, s2.negate());

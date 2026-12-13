@@ -3,15 +3,15 @@
  *
  * Showcases every engine subsystem working together at locked 60 fps:
  *  - Fixed-timestep EngineLoop + GameWorld ECS + Keyboard/Mouse/Gamepad InputManager + AudioBus
- *  - RenderPipeline (HalfFloat HDR + CoD:AW EnergyBloom + AgX Filmic + 5 live Quality Tiers)
- *  - SkyAtmosphere (Day/Sunset/Night + camera-snapped shadows + dynamic PMREM IBL)
- *  - TerrainSystem (3-tap Hex-Tiling + Kaplanyan Specular AA + wet shore + integrated stunt ramp & pier!)
- *  - WaterSurface (6-wave Gerstner lake) + 4-point buoyant BoatActor
+ *  - GamePipeline (WebGPURenderer + TSL post chain, WebGL 2 fallback via `?backend=webgl`, 5 live Quality Tiers)
+ *  - GameSky (physical Hillaire atmosphere, Day/Sunset/Night, volumetric clouds + cloud shadows, PMREM IBL)
+ *  - TerrainSystem (3-tap Hex-Tiling + Kaplanyan Specular AA + wet shore, rain wetness & snow cover)
+ *  - WaterSurface (6-wave Gerstner lake, planar reflections, depth-tinted shallows) + 4-point buoyant BoatActor
  *  - WindField + 3-draw GPU-instanced Alpine Forest & Wind-Swaying Grass + radial `G` gusts
  *  - Drivable Metamaterial & Retroreflective GT Coupe (ramp jumps + paint finishes) + 17-joint IK/Ragdoll Explorer
  *  - 8-Gate Timed Rally Ring Course, Lakeside Wooden Pier & Flickering Stone Campfire!
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import {
   AudioBus,
   AutopilotDriver,
@@ -26,8 +26,7 @@ import {
   GameWorld,
   InputManager,
   ParticleSystem,
-  RenderPipeline,
-  SkyAtmosphere,
+  PointSpriteCloud,
   TerrainSystem,
   TouchControls,
   VehicleActor,
@@ -37,6 +36,7 @@ import {
   type QualityTier,
   type WeatherMode,
 } from '../../src/index';
+import { CAMPFIRE_POS, createWorldQuery, GamePipeline, GameSky } from '../../src/webgpu';
 
 const WATER_Y = 0.0;
 const LAKE_CX = 36.0;
@@ -78,23 +78,42 @@ function surfaceHeight(x: number, z: number): number {
   return h;
 }
 
+/** Demo look kept across quality-tier switches. */
+const DEMO_LOOK: Record<string, string | boolean> = { grade: 'cinematic' };
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 900);
-const pipeline = new RenderPipeline(scene, camera, { exposure: 1.06, bloomStrength: 0.36 });
+const pipeline = await GamePipeline.create(scene, camera, {
+  exposure: 1.0,
+  bloomStrength: 0.36,
+  // A touch of filmic contrast / saturation over AgX so the alpine colours read like the WebGL original.
+  settings: DEMO_LOOK,
+  // Height-aware post effects (froxel fog ground, lake mist, AO lakebed mask) see the valley and the lake.
+  world: createWorldQuery({ heightAt: baseTerrainHeight, waterY: WATER_Y, lake: { x: LAKE_CX, z: LAKE_CZ, r: 26 } }),
+  onFatal: (m) => {
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+  },
+});
+// Screen-space contact shadows band sloped surfaces on three's WebGL 2 backend: keep them to WebGPU.
+if (!pipeline.isWebGPU) {
+  DEMO_LOOK.contactShadows = false;
+  pipeline.set('contactShadows', false);
+}
 const world = new GameWorld();
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
 const audio = new AudioBus();
 
 const wind = new WindField();
-const sky = new SkyAtmosphere(scene, pipeline.renderer, { hour: 17.4, shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024 });
+// Physical EV auto-exposure follows the sky through day / sunset / night (biased a touch brighter for gameplay).
+const sky = new GameSky(scene, pipeline, { hour: 17.4, cloudCoverage: 0.3, autoExposure: true });
+const EXPOSURE_BIAS = 1.4;
 const particles = new ParticleSystem(scene, 420, 420);
 const weather = new WeatherSystem(scene, 520, 380);
 const decals = new DecalSystem(scene, 320);
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const terrain = new TerrainSystem(scene, { size: 420, segments: 192, waterLevel: WATER_Y, heightAt: baseTerrainHeight });
-if (sky.clouds) sky.clouds.injectCloudShadows(terrain.mesh.material as THREE.Material);
-const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ] });
+sky.clouds?.injectCloudShadows(terrain.material);
+const water = new WaterSurface(scene, { size: 96, segments: 96, waterLevel: WATER_Y, center: [LAKE_CX, LAKE_CZ], heightAt: baseTerrainHeight });
 const GATE_COORDS: [number, number, number][] = [
   [-14, 15.5, 0],     // Right over the stunt ramp lip!
   [-24, 42, -0.5],
@@ -197,22 +216,22 @@ const flameMat = new THREE.MeshStandardMaterial({ color: 0xff8a24, emissive: 0xf
 const flameMesh = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.85, 8), flameMat);
 flameMesh.position.set(fireX, fireY + 0.42, fireZ);
 scene.add(flameMesh);
+// The post chain's froxel fog scatters the fire's glow into the air around it (fed per frame below).
+CAMPFIRE_POS.set(fireX, fireY, fireZ);
 const fireLight = new THREE.PointLight(0xff7d28, 22, 24, 1.7);
 fireLight.position.set(fireX, fireY + 1.1, fireZ);
 scene.add(fireLight);
 
-// Rising campfire embers (1 Points draw call)
+// Rising campfire embers (1 instanced draw call of camera-facing glow sprites)
 const EMBER_N = 48;
-const emberPos = new Float32Array(EMBER_N * 3);
+const embers = new PointSpriteCloud(EMBER_N, { color: 0xffb347, size: 0.09, opacity: 0.9, additive: true, glow: true });
+const emberPos = embers.positions;
 const emberPhase = new Float32Array(EMBER_N);
 for (let i = 0; i < EMBER_N; i++) emberPhase[i] = i / EMBER_N;
-const emberGeo = new THREE.BufferGeometry();
-emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-const emberPoints = new THREE.Points(
-  emberGeo,
-  new THREE.PointsMaterial({ color: 0xffb347, size: 0.14, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }),
-);
-scene.add(emberPoints);
+scene.add(embers.mesh);
+
+// Transparent FX skip the depth/normal pre-pass; grass, FX and precipitation are not drawn into the lake mirror.
+pipeline.hideFromPrePass(embers.mesh, decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
 
 // 4. 8-Gate Timed Rally Checkpoint Course (uses GATE_COORDS declared above)
 const activeRingMat = new THREE.MeshStandardMaterial({ color: 0x7fd8ff, emissive: 0x38d8ff, emissiveIntensity: 5.0, roughness: 0.2 });
@@ -246,6 +265,10 @@ camRig.pitch = 0.24;
 world.addComponent(world.createEntity(), 'vehicle', car);
 world.addComponent(world.createEntity(), 'character', player);
 world.addComponent(world.createEntity(), 'boat', boat);
+
+water.hideInReflection(foliage.grassMesh, embers.mesh, decals.mesh, weather.rainMesh, weather.snowMesh, ...particles.meshes);
+let ssrOn = false;
+let frames = 0;
 
 type ControlMode = 'car' | 'foot' | 'boat';
 let controlMode: ControlMode = 'car';
@@ -504,17 +527,33 @@ world.addSystem({
       emberPos[i * 3 + 1] = fireY + 0.35 + p * 3.4;
       emberPos[i * 3 + 2] = fireZ + Math.sin(ang) * rad + wv.y * p * 1.6;
     }
-    (emberGeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    embers.commit();
 
-    sky.update(camera.position);
+    // Weather drives the sky (rain fog, overcast clouds), the ground (wet / snowy) and the lake (rain ripples).
+    sky.rain = weather.rainIntensity;
+    sky.wind = wind.strength;
+    sky.cloudCoverage = THREE.MathUtils.lerp(0.3, 0.86, Math.max(weather.rainIntensity, weather.snowIntensity * 0.8));
+    terrain.setWetness(weather.wetness);
+    terrain.setSnowCover(weather.snowCover);
+    sky.update(camera.position, dt);
+    foliage.setLighting(sky.sunDir, sky.sunColor, sky.night);
     particles.update(dt, wind.direction.x * wind.strength, wind.direction.y * wind.strength);
     decals.update(dt);
     weather.update(dt, camera.position, wind.direction.x * wind.strength * 2.2, wind.direction.y * wind.strength * 2.2);
-    water.update(simTime, wind.strength + weather.rainIntensity * 0.65, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog);
+    water.update(simTime, wind.strength + weather.rainIntensity * 0.65, sky.sunDir, sky.sunColor, sky.skyZenith, sky.skyHorizon, sky.fog, weather.rainIntensity);
     audio.update(wind.strength, controlMode === 'boat' ? boat.speed : car.speed, controlMode !== 'foot');
-    pipeline.setSsr(weather.wetness * 0.44, 28);
-    pipeline.setMotionBlur(controlMode === 'car' ? THREE.MathUtils.clamp((Math.abs(car.speed) - 16) / 24, 0, 0.45) : 0);
-    pipeline.render(dt, sky.sunDir);
+    // Wet-ground screen-space reflections (with hysteresis: toggling SSR rebuilds the post graph).
+    if (!ssrOn && weather.wetness > 0.3) ssrOn = true;
+    else if (ssrOn && weather.wetness < 0.12) ssrOn = false;
+    pipeline.setSsr(ssrOn ? 1 : 0);
+    // Exposure: physical EV from the sky × demo bias, lifted at golden hour (backlit valley) and lowered under rain.
+    const golden = (1 - THREE.MathUtils.smoothstep(sky.sunDir.y, 0.05, 0.35)) * (1 - sky.night);
+    const bias = EXPOSURE_BIAS * (1 + 0.3 * golden + 0.25 * sky.night) * (1 - 0.3 * weather.rainIntensity);
+    pipeline.renderer.toneMappingExposure = (sky.autoExposure ? sky.atmosphere.autoExposure : Number(pipeline.settings.exposure)) * bias;
+    // Lighter valley haze than the facade default (it is tuned for Render Lab's 1.4 km vista), esp. in rain.
+    const fogMul = (sky.fogMul * 0.6) / (1 + 1.6 * weather.rainIntensity);
+    pipeline.render(dt, undefined, { fogMul, fireIntensity: flick * (0.35 + 0.65 * sky.night), snow: weather.snowIntensity });
+    frames++;
   },
 });
 
@@ -633,8 +672,7 @@ const audioBtn = mkBtn(ctrlEl, '🔇 Audio', () => {
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
 const tierBtns = tiers.map((t) =>
   mkBtn(ctrlEl, t[0].toUpperCase() + t.slice(1), () => {
-    pipeline.setQuality(t);
-    sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
+    pipeline.setQuality(t, DEMO_LOOK);
     tierBtns.forEach((x, idx) => x.classList.toggle('on', tiers[idx] === t));
   }),
 );
@@ -729,7 +767,7 @@ const loop = new EngineLoop({
       const spdKmh = Math.round(Math.abs(controlMode === 'boat' ? boat.speed : car.speed) * 3.6);
       const modeStr = controlMode === 'car' ? `Car ${spdKmh} km/h` : controlMode === 'boat' ? `Boat ${spdKmh} km/h` : player.ragdoll ? 'Ragdoll' : 'On Foot (IK)';
       miniFpsEl.textContent = `${fpsStr} · ${modeStr}`;
-      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr}`;
+      statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr} · ${pipeline.backendName}`;
       const elapsed = rallyStarted ? ` · ${(simTime - rallyStart).toFixed(1)}s` : '';
       const best = bestLapSec !== null ? ` · Best ${bestLapSec.toFixed(1)}s` : '';
       rallyEl.textContent = `Rally Course: Gate ${nextGate + 1}/${gates.length}${elapsed}${best}`;
@@ -738,9 +776,13 @@ const loop = new EngineLoop({
 });
 loop.start();
 
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({ backend: pipeline.backendName, frames, tier: pipeline.tier, ...pipeline.stats }),
+};
+
 Object.assign(window, {
   engineDemo: {
-    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, car, player, boat, camRig, touchPad,
+    scene, camera, pipeline, world, sky, terrain, water, wind, foliage, particles, weather, decals, car, player, boat, camRig, touchPad,
     setMode: setControlMode,
     setMenuOpen,
     setAutoDemo,

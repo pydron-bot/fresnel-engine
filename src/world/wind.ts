@@ -1,20 +1,26 @@
 /**
  * Unified 2D Vector Wind Field & Radial Gust Motor (`WindField`).
  * Shared across foliage shaders, grass blades, water waves, particles, and character bracing
- * so gusts visibly sweep across meadow -> trees -> lake in unison.
+ * so gusts visibly sweep across meadow -> trees -> lake in unison. The GPU side is a set of TSL uniform nodes
+ * (`uniforms`) read by `FoliageSystem`'s node-material wind features.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 
 export class WindField {
   strength = 0.85;
   readonly direction = new THREE.Vector2(0.86, 0.51).normalize();
-  /** Shared GPU uniforms consumed by foliage & grass shaders. */
+  /**
+   * Shared GPU uniforms consumed by the foliage & grass shaders. They are TSL uniform nodes (use them directly in
+   * node graphs); each also has the `{ value }` shape of a classic three uniform, so legacy GLSL code that does
+   * `Object.assign(shader.uniforms, wind.uniforms)` keeps working.
+   */
   readonly uniforms = {
-    uWindTime: { value: 0 },
-    uWindStrength: { value: 0.85 },
-    uWindDir: { value: new THREE.Vector2(0.86, 0.51) },
+    uWindTime: uniform(0),
+    uWindStrength: uniform(0.85),
+    uWindDir: uniform(new THREE.Vector2(0.86, 0.51)),
     /** Active radial gust: (x, z, radius, amplitude). */
-    uGust: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uGust: uniform(new THREE.Vector4(0, 0, 1, 0)),
   };
 
   private gustAge = 99;

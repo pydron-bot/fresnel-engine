@@ -233,6 +233,10 @@ export class GamePipeline {
     night: 0,
     rain: 0,
     focus: 12,
+    // No Render Lab campfire unless the game asks for one (`extra.fireIntensity` / `smokeOn`, at `CAMPFIRE_POS`):
+    // the post chain's froxel fog otherwise injects a fire glow + smoke plume at Render Lab's plaza campfire.
+    fireIntensity: 0,
+    smokeOn: false,
   };
 
   /** Create the renderer (async: WebGPU adapter/device negotiation) and the pipeline. */
@@ -421,7 +425,14 @@ export class GamePipeline {
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.disposed) return;
-    if (this.dirty || !this.post) this.rebuild();
+    if (this.dirty || !this.post) {
+      this.rebuild();
+      // Draw the scene once directly so live shadow maps render (and create their GPU textures through the
+      // render-target path) before the shadow-holding pre-pass binds them: otherwise the pre-pass caches a bind
+      // group to a depth texture that the first real shadow render then destroys and re-creates (WebGPU
+      // "Destroyed texture [ShadowDepthTexture] used in a submit" on every frame).
+      this.renderer.render(this.scene, this.camera);
+    }
     this.time += dt;
     const f = this.frame;
     const sky = this.sky;

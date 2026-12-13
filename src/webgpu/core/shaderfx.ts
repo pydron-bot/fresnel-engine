@@ -112,6 +112,10 @@ export interface FeatureSet {
   ids(): string[];
   /** Which slots each feature fills, in order: `[['grass-wind', ['position']], …]`. */
   slots(): [string, Slot[]][];
+  /** The features, in order (the same objects that were added). */
+  features(): readonly Feature[];
+  /** The material's own node for a slot (what the chain starts from; `null` = three's default). */
+  own(slot: Slot): N | null;
 }
 
 type Slotted = Record<string, N | null>;
@@ -157,8 +161,30 @@ export function fx(material: THREE.NodeMaterial): FeatureSet {
     has: (id) => list.some((x) => x.id === id),
     ids: () => list.map((x) => x.id),
     slots: () => list.map((f) => [f.id, Object.keys(f.slots) as Slot[]]),
+    features: () => list.slice(),
+    own: (slot) => own[slot],
   };
   sets.set(material, set);
   registry.add(set);
   return set;
+}
+
+/** The feature set of a material if it has one (never creates one, accepts any material). */
+export function fxOf(material: THREE.Material): FeatureSet | undefined {
+  return sets.get(material);
+}
+
+/**
+ * Give `dst` (typically `src.clone()`) the same features as `src`. `Material.clone()` copies the composed slot nodes
+ * but not the feature list, so the clone would render the features yet "forget" them (removing one would be
+ * impossible and adding one again would apply it twice). This resets `dst`'s slots to `src`'s own nodes and
+ * re-adds every feature in order. No-op when `src` has no features or `dst` already has a feature set.
+ */
+export function cloneFeatures(src: THREE.Material, dst: THREE.Material): void {
+  const from = sets.get(src);
+  if (!from || sets.has(dst) || !(dst as THREE.Material & { isNodeMaterial?: boolean }).isNodeMaterial) return;
+  const d = dst as unknown as Slotted;
+  for (const slot of Object.keys(SLOTS) as Slot[]) d[SLOTS[slot]] = from.own(slot);
+  const to = fx(dst as THREE.NodeMaterial);
+  for (const f of from.features()) to.add(f);
 }

@@ -2,10 +2,15 @@
  * Reusable Heightfield Terrain System (`TerrainSystem`) featuring:
  *  - Pluggable analytical or baked `heightAt(x, z)` + finite-difference `normalAt(x, z)`
  *  - Slope & elevation biome blending (wet shore sand, meadow grass, alpine rock, snow peaks)
- *  - Built-in 3-tap Stochastic Hex-Tiling + Kaplanyan Specular AA + glossy wet shore/puddles!
+ *  - WebGPU/TSL node material (`MeshStandardNodeMaterial`, WebGL 2 fallback through the same renderer) with
+ *    3-tap Heitz-Neyret hex-tiling (`sampleHexTiled`), Kaplanyan specular AA (`applySpecularAa`), glossy wet shore,
+ *    weather wetness (damp darker ground + glossy noise-shaped puddles on flat spots) and snow cover on gentle slopes — all as one stackable
+ *    `shaderfx` feature (`'terrain-surface'`), so cloud shadows and other features compose on top.
  */
-import * as THREE from 'three';
-import { HEX_TILING_GLSL, SPECULAR_AA_GLSL } from '../render/webgl/surfaceGlsl';
+import * as THREE from 'three/webgpu';
+import { float, Fn, mix, normalWorldGeometry, positionWorld, smoothstep, texture, uniform, uv as uvNode, vec3, vec4, vertexColor } from 'three/tsl';
+import { fx, fxNoise } from '../webgpu/core/shaderfx';
+import { sampleHexTiled, specularAaRoughness } from '../webgpu/materials/surfaceFx';
 
 export interface TerrainOptions {
   /** Total terrain span in meters (square centered at origin, default 420). */
@@ -51,10 +56,13 @@ function makeGroundGrainTexture(): THREE.DataTexture {
 
 export class TerrainSystem {
   readonly mesh: THREE.Mesh;
-  readonly material: THREE.MeshStandardMaterial;
+  /** Node material (needs `WebGPURenderer`; three's WebGL 2 backend of it is the fallback). */
+  readonly material: THREE.MeshStandardNodeMaterial;
   readonly waterLevel: number;
   readonly heightAt: (x: number, z: number) => number;
   private readonly grainTex: THREE.DataTexture;
+  private readonly uWetness = uniform(0);
+  private readonly uSnow = uniform(0);
 
   constructor(scene: THREE.Scene, opts: TerrainOptions) {
     const size = opts.size ?? 420;
@@ -113,55 +121,58 @@ export class TerrainSystem {
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
     this.grainTex = makeGroundGrainTexture();
-    this.material = new THREE.MeshStandardMaterial({
-      map: this.grainTex,
-      vertexColors: true,
+    // Biome vertex colours are applied inside the surface feature (before snow), not by `vertexColors`.
+    this.material = new THREE.MeshStandardNodeMaterial({
       roughness: 0.88,
       metalness: 0.02,
     });
+    this.material.name = 'terrain';
 
-    const wl = this.waterLevel;
-    this.material.onBeforeCompile = (sh) => {
-      sh.uniforms.uWaterY = { value: wl };
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTerWorld;\nvarying vec3 vTerNrmW;')
-        .replace(
-          '#include <begin_vertex>',
-          '#include <begin_vertex>\nvTerWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvTerNrmW = normalize(mat3(modelMatrix) * objectNormal);',
-        );
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-uniform float uWaterY;
-varying vec3 vTerWorld;
-varying vec3 vTerNrmW;
-${HEX_TILING_GLSL}
-${SPECULAR_AA_GLSL}`,
-        )
-        .replace(
-          '#include <map_fragment>',
-          `#ifdef USE_MAP
-  vec4 sampledDiffuseColor = feSampleHex(map, vMapUv);
-  float shoreWet = 1.0 - smoothstep(0.0, 1.25, vTerWorld.y - uWaterY);
-  sampledDiffuseColor.rgb *= mix(1.0, 0.68, shoreWet);
-  diffuseColor *= sampledDiffuseColor;
-#endif`,
-        )
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-float shoreWetR = 1.0 - smoothstep(0.0, 1.25, vTerWorld.y - uWaterY);
-float baseR = mix(roughnessFactor, 0.16, shoreWetR);
-roughnessFactor = feSpecularAA(vTerNrmW, baseR, 0.22, 0.18);`,
-        );
-    };
-    this.material.customProgramCacheKey = () => 'rl-engine-terrain-hex';
+    const grain = texture(this.grainTex);
+    const uWaterY = uniform(this.waterLevel);
+    const uWet = this.uWetness;
+    const uSnow = this.uSnow;
+    // Snow settles on gentle upward-facing ground above the waterline (0 on cliffs and the lakebed).
+    const snowMask = () => smoothstep(0.72, 0.9, normalWorldGeometry.y).mul(smoothstep(0.1, 0.9, positionWorld.y.sub(uWaterY))).mul(uSnow);
+    const shoreWetAt = () => float(1).sub(smoothstep(0.0, 1.25, positionWorld.y.sub(uWaterY)));
+    // Rain puddles collect in noise-shaped patches on flat ground (glossy), the rest is just damp.
+    const puddleAt = () => smoothstep(0.62, 0.78, fxNoise(positionWorld.xz.mul(0.16)))
+      .mul(smoothstep(0.94, 0.99, normalWorldGeometry.y)).mul(smoothstep(0.5, 1.0, uWet));
+    fx(this.material).add({
+      id: 'terrain-surface',
+      slots: {
+        color: (prev) => Fn(() => {
+          // 3-tap stochastic hex-tiled micro-grain (no visible 9 m repetition), contrast-preserving.
+          const g = sampleHexTiled(grain, uvNode(), vec4(0.9, 0.89, 0.87, 1.0));
+          const shoreWet = shoreWetAt();
+          // Porous ground darkens when wet (shore band always, everything else with rain wetness).
+          const wetDark = mix(float(1), float(0.68), shoreWet).mul(mix(float(1), float(0.62), uWet.mul(0.8))).mul(mix(float(1), float(0.75), puddleAt()));
+          const rgb = prev.rgb.mul(vertexColor().rgb).mul(g.rgb).mul(wetDark);
+          return vec4(mix(rgb, vec3(0.86, 0.9, 0.96), snowMask()), prev.a);
+        })(),
+        roughness: (prev) => Fn(() => {
+          const shoreWet = shoreWetAt();
+          const wetR = mix(mix(mix(prev, float(0.16), shoreWet), float(0.66), uWet.mul(0.85)), float(0.22), puddleAt());
+          const r = mix(wetR, float(0.62), snowMask());
+          return specularAaRoughness(r, normalWorldGeometry);
+        })(),
+      },
+    });
 
     this.mesh = new THREE.Mesh(geo, this.material);
     this.mesh.receiveShadow = true;
     this.mesh.castShadow = true;
     scene.add(this.mesh);
+  }
+
+  /** Rain wetness 0..1 (darker, glossier ground; e.g. `WeatherSystem.wetness`). */
+  setWetness(w: number): void {
+    this.uWetness.value = THREE.MathUtils.clamp(w, 0, 1);
+  }
+
+  /** Snow cover 0..1 on gentle upward-facing slopes (e.g. `WeatherSystem.snowCover`). */
+  setSnowCover(s: number): void {
+    this.uSnow.value = THREE.MathUtils.clamp(s, 0, 1);
   }
 
   /** Analytical finite-difference terrain surface normal at (x, z). */
