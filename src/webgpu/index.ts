@@ -40,6 +40,7 @@ export * from './sky/skylight';
 
 // ---- Water: Crest lake, planar mirror water, boat, stream, ripples, mud, 3D fluid
 export * from './water/water';
+export * from './water/ocean';
 export * from './water/waterMesh';
 export * from './water/boat';
 export * from './water/stream';

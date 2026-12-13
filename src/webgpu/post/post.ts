@@ -577,8 +577,13 @@ export function buildPost(
     const savedSkip: boolean[] = cull ? new Array(cull.skip.length) : [];
     const savedDist: boolean[] = cull ? new Array(cull.distCull.length) : [];
     const grassPreDist = dofMode !== 'off' ? 24 : 18;
+    // The FIRST pre-pass draws the shadow maps: holding them there let the pre-pass bind not-yet-allocated shadow
+    // depth textures, which the main pass then (re)allocated while this frame's pre-pass commands still referenced
+    // them ("Destroyed texture [ShadowDepthTexture] used in a submit" on the first frame).
+    let shadowsPrimed = false;
     const execPrePass = (frame: THREE.NodeFrame) => {
-      const restore = holdShadows(scene);
+      const restore = shadowsPrimed ? holdShadows(scene) : () => {};
+      shadowsPrimed = true;
       let restoreGrass: (() => void) | null = null;
       if (cull) {
         const cp = camera.position;

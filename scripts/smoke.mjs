@@ -40,6 +40,8 @@ const PAGES = [
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
+  // Dev harness: Curbside's engine modules (city, characters, traffic, ocean) on GamePipeline + GameSky.
+  { name: 'curbside-modules', path: '_harness/curbside-modules/index.html', query: 'map=lowkey&shot=tilt', keys: [], vulkan: true, waitFrames: 2 },
 ].filter((p) => !args.only || p.name.includes(args.only));
 
 const IGNORE = [

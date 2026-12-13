@@ -5,7 +5,7 @@
  *    and rich urban street furniture (hydrants, benches, dumpsters, food carts, vending machines, ATMs, etc.)
  *  - Automatically registers solid tree trunks into `CollisionWorld`
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
@@ -131,9 +131,9 @@ export class PropInstancer {
 
   private readonly sourceProps: readonly MapPropDef[];
   private readonly heightAtFn: (x: number, z: number) => number;
-  private readonly lampBulbMat: THREE.MeshStandardMaterial;
+  private readonly lampBulbMat: THREE.MeshStandardNodeMaterial;
   private readonly lampBulbMesh: THREE.InstancedMesh | null = null;
-  private readonly glowPropMat: THREE.MeshStandardMaterial;
+  private readonly glowPropMat: THREE.MeshStandardNodeMaterial;
   private readonly glbBatches: {
     kind: string;
     mesh: THREE.InstancedMesh;
@@ -231,11 +231,11 @@ export class PropInstancer {
     const metalMaps = createUrbanMetalPbrMaps(128);
 
     // 1. Streetlamps (poles + sleek luminaire LED panel aligned to exact props.glb streetlamp_lamp (0, 5.87, +1.85)!)
-    this.lampBulbMat = new THREE.MeshStandardMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
+    this.lampBulbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfff0cc, emissive: 0xffcf7a, emissiveIntensity: 0.0 });
     if (lamps.length > 0) {
       const poleMesh = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.08, 0.13, 6.0, 6),
-        new THREE.MeshStandardMaterial({ color: 0x3b4556, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.04, roughness: 1.0, metalness: 0.58 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0x3b4556, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.04, roughness: 1.0, metalness: 0.58 }),
         lamps.length,
       );
       const bulbMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.36, 0.06, 0.78), this.lampBulbMat, lamps.length);
@@ -267,7 +267,7 @@ export class PropInstancer {
     if (totalTrees > 0) {
       const trunkMesh = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(0.16, 0.28, 1.0, 6),
-        new THREE.MeshStandardMaterial({ color: 0x9c7656, map: barkMaps.map, roughnessMap: barkMaps.roughnessMap, bumpMap: barkMaps.bumpMap, bumpScale: 0.09, roughness: 1.0 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0x9c7656, map: barkMaps.map, roughnessMap: barkMaps.roughnessMap, bumpMap: barkMaps.bumpMap, bumpScale: 0.09, roughness: 1.0 }),
         totalTrees,
       );
       trunkMesh.castShadow = true;
@@ -290,7 +290,7 @@ export class PropInstancer {
     if (tallTrees.length > 0) {
       const coneMesh = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.0, 5.4, 7),
-        new THREE.MeshStandardMaterial({ color: 0x3b7d48, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0x3b7d48, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         tallTrees.length,
       );
       coneMesh.castShadow = true;
@@ -311,7 +311,7 @@ export class PropInstancer {
       const count = roundTrees.length + shrubs.length;
       const foliageMesh = new THREE.InstancedMesh(
         new THREE.IcosahedronGeometry(1.0, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         count,
       );
       foliageMesh.castShadow = true;
@@ -348,7 +348,7 @@ export class PropInstancer {
       // Sculpted Miami-deco flared palm frond crown (1 draw call!)
       const palmCrown = new THREE.InstancedMesh(
         new THREE.ConeGeometry(2.6, 1.35, 6),
-        new THREE.MeshStandardMaterial({ color: 0x4b9c58, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0x4b9c58, map: foliageMaps.map, roughnessMap: foliageMaps.roughnessMap, bumpMap: foliageMaps.bumpMap, bumpScale: 0.12, roughness: 1.0 }),
         palms.length,
       );
       palmCrown.castShadow = true;
@@ -368,7 +368,7 @@ export class PropInstancer {
     if (boxes.length > 0) {
       const bm = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.22 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.22 }),
         boxes.length,
       );
       boxes.forEach(({ p, s }, i) => {
@@ -389,7 +389,7 @@ export class PropInstancer {
     if (cyls.length > 0) {
       const cm = new THREE.InstancedMesh(
         new THREE.CylinderGeometry(1, 1, 1, 8),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.34 }),
+        new THREE.MeshStandardNodeMaterial({ color: 0xffffff, map: metalMaps.map, roughnessMap: metalMaps.roughnessMap, bumpMap: metalMaps.bumpMap, bumpScale: 0.05, roughness: 1.0, metalness: 0.34 }),
         cyls.length,
       );
       cyls.forEach(({ p, s }, i) => {
@@ -407,7 +407,7 @@ export class PropInstancer {
       this.group.add(cm);
     }
 
-    this.glowPropMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.0 });
+    this.glowPropMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 3.0 });
     if (glows.length > 0) {
       const gm = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), this.glowPropMat, glows.length);
       glows.forEach((g, i) => {
@@ -451,7 +451,7 @@ export class PropInstancer {
 
     const urbanMetal = createUrbanMetalPbrMaps(128);
     const leafDetail = createFoliagePbrMaps(128);
-    const propMat = new THREE.MeshStandardMaterial({
+    const propMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: urbanMetal.map,
@@ -461,7 +461,7 @@ export class PropInstancer {
       roughness: 1.0,
       metalness: 0.22,
     });
-    const foliagePropMat = new THREE.MeshStandardMaterial({
+    const foliagePropMat = new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: leafDetail.map,

@@ -6,16 +6,29 @@
  *    locomotion gait blending, whole-body crossfades, and upper-body bone masking (`armR, armL, chest, head`).
  *  - `CharacterBatch` & `CharacterModel`: Merges each GLB body's rigid parts into ONE `BufferGeometry` tagged per
  *    vertex with `aBone`, `aSlot` (`skin, hair, shirt, pants, shoes, badge, accent, lens`), and `aVariant`
- *    (6 hairstyles, 7 hats, 4 bags, sunglasses), packing bone matrices + colors + variants + 6 procedural GLSL
- *    shirt patterns (`CROWD_PATTERN_GLSL`) into a `FloatType` `DataTexture` (`uCrowdTex`) — 1 draw call per body!
+ *    (6 hairstyles, 7 hats, 4 bags, sunglasses), packing bone matrices + colors + variants + instance transform into
+ *    a `FloatType` `DataTexture` (`uCrowdTex`, read with `textureLoad` in the vertex stage) and shading 6 procedural
+ *    TSL shirt patterns (`crowdPattern`) — 1 draw call per body, on WebGPU and the WebGL 2 fallback!
  *  - `HeldWeapons`: Merges the game's held weapons (`HeldWeaponDef[]`) from one weapons GLB into 1 `InstancedMesh`
  *    tracking each armed character's right-hand `gripMatrix`.
  *  - `ContactShadows`: 1-draw analytical SDF rounded-rectangle contact shadows (standing circle, kneeling oval, lying body).
  *  - `CharacterBodies`: Manages one batch per game-defined GLB body (`<body>.glb`), optionally lazy-loaded.
+ *
+ * Rendering is WebGPU-native (three `WebGPURenderer` node materials, TSL); the same graphs compile to GLSL on the
+ * renderer's WebGL 2 backend. Sampler budget: the batch material adds ONE texture (the crowd data, `textureLoad`, no
+ * sampler) to three's Lambert inputs, so it stays far below WebGPU's 16-sampler limit.
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
+import {
+  abs, attribute, cameraPosition, clamp, dot, float, floor, Fn, fract, If, instanceIndex, int, ivec2, length, max,
+  min, mix, mod, modelWorldMatrix, normalGeometry, normalize, normalLocal, positionGeometry, positionLocal,
+  positionWorld, pow, select, smoothstep, step, texture, uniform, uv, varying, vec2, vec3, vec4,
+} from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+/** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
+type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Character body id (free-form, chosen by the game; also the body's GLB file stem). */
 export type BodyKind = string;
@@ -465,31 +478,19 @@ export class ContactShadows {
     const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     this.shape = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aShape', this.shape);
-    const mat = new THREE.ShaderMaterial({
-      vertexShader: /* glsl */ `
-        attribute vec4 aShape;
-        varying vec2 vP;
-        varying vec4 vShape;
-        void main() {
-          vShape = aShape;
-          vP = (uv - 0.5) * 2.0 * (aShape.xy + aShape.z);
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        varying vec2 vP;
-        varying vec4 vShape;
-        void main() {
-          vec2 h = vShape.xy;
-          float r = min(h.x, h.y) * 0.7;
-          vec2 q = abs(vP) - (h - r);
-          float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-          float a = 1.0 - smoothstep(-vShape.z * 0.7, vShape.z, d);
-          gl_FragColor = vec4(0.0, 0.0, 0.0, a * a * vShape.w);
-        }`,
-      transparent: true,
-      depthWrite: false,
-      fog: false,
-    });
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, fog: false });
+    mat.lights = false;
+    // Analytic rounded-rectangle SDF (standing circle, kneeling oval, lying body), soft-edged, alpha only.
+    const shape = attribute('aShape', 'vec4');
+    const vShape = varying(shape);
+    const vP = varying(uv().sub(0.5).mul(2).mul(shape.xy.add(shape.z)));
+    const h = vShape.xy;
+    const r = min(h.x, h.y).mul(0.7);
+    const q = abs(vP).sub(h.sub(r));
+    const d = length(max(q, 0)).add(min(max(q.x, q.y), 0)).sub(r);
+    const a = float(1).sub(smoothstep(vShape.z.mul(-0.7), vShape.z, d));
+    mat.colorNode = vec4(0, 0, 0, 1);
+    mat.opacityNode = a.mul(a).mul(vShape.w);
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.count = 0;
@@ -549,45 +550,44 @@ export class ContactShadows {
 // 3. CharacterBatch & CharacterModel (`characterModel.ts`)
 // ============================================================================
 
-const CROWD_PATTERN_GLSL = /* glsl */ `
-vec3 crowdPattern(vec3 base, vec3 accent, int pattern, vec3 p) {
-  bool arm = pattern >= 8;
-  int k = arm ? pattern - 8 : pattern;
-  if (k == 1) return mix(base, accent, step(0.5, fract(p.y * 7.0)));
-  if (k == 2 && !arm) return abs(p.x) < 0.07 && p.z > 0.0 ? accent : base;
-  if (k == 3 && arm) return accent;
-  if (k == 4 && !arm) {
-    float band = step(abs(p.y - 1.12), 0.03) + step(abs(p.y - 1.3), 0.03);
-    return band > 0.5 ? vec3(0.75, 0.76, 0.78) : vec3(0.75, 0.95, 0.05);
-  }
-  if (k == 5) {
-    vec2 q = vec2((p.x + p.z) * 9.0, p.y * 9.0);
-    q.x += step(1.0, mod(floor(q.y), 2.0)) * 0.5;
-    vec2 f = fract(q) - 0.5;
-    float r = length(f);
-    vec3 leaf = mix(base, vec3(0.1, 0.35, 0.18), 0.55);
-    vec3 c = abs(f.x - f.y) < 0.09 && r > 0.3 ? leaf : base;
-    c = r < 0.3 ? accent : c;
-    return r < 0.09 ? mix(accent, vec3(1.0, 0.95, 0.8), 0.7) : c;
-  }
-  return base;
-}`;
+/**
+ * Procedural shirt patterns in body space `p` (`pattern` 0 plain, 1 stripes, 2 placket, 3 contrast sleeves,
+ * 4 hi-vis bands, 5 floral; +8 on arm parts).
+ */
+const crowdPattern = Fn(([base, accent, patternF, p]: [N, N, N, N]) => {
+  const pattern = int(floor(patternF.add(0.5)));
+  const arm = pattern.greaterThanEqual(int(8));
+  const k = select(arm, pattern.sub(int(8)), pattern);
+  const out = vec3(base).toVar();
+  out.assign(base);
+  If(k.equal(int(1)), () => {
+    out.assign(mix(base, accent, step(0.5, fract(p.y.mul(7.0)))));
+  }).ElseIf(k.equal(int(2)).and(arm.not()), () => {
+    out.assign(select(abs(p.x).lessThan(0.07).and(p.z.greaterThan(0.0)), accent, base));
+  }).ElseIf(k.equal(int(3)).and(arm), () => {
+    out.assign(accent);
+  }).ElseIf(k.equal(int(4)).and(arm.not()), () => {
+    const band = step(abs(p.y.sub(1.12)), 0.03).add(step(abs(p.y.sub(1.3)), 0.03));
+    out.assign(select(band.greaterThan(0.5), vec3(0.75, 0.76, 0.78), vec3(0.75, 0.95, 0.05)));
+  }).ElseIf(k.equal(int(5)), () => {
+    const qy = p.y.mul(9.0);
+    const qx = p.x.add(p.z).mul(9.0).add(step(1.0, mod(floor(qy), 2.0)).mul(0.5));
+    const f = fract(vec2(qx, qy)).sub(0.5);
+    const rr = length(f);
+    const leaf = mix(base, vec3(0.1, 0.35, 0.18), 0.55);
+    const c0 = select(abs(f.x.sub(f.y)).lessThan(0.09).and(rr.greaterThan(0.3)), leaf, base);
+    const c1 = select(rr.lessThan(0.3), accent, c0);
+    out.assign(select(rr.lessThan(0.09), mix(accent, vec3(1.0, 0.95, 0.8), 0.7), c1));
+  });
+  return out;
+});
 
-function glslAfter(src: string, needle: string, code: string): string {
-  const i = src.indexOf(needle);
-  if (i < 0) return src;
-  const at = i + needle.length;
-  return `${src.slice(0, at)}\n${code}${src.slice(at)}`;
-}
-
-function glslReplace(src: string, needle: string, code: string): string {
-  const i = src.indexOf(needle);
-  if (i < 0) return src;
-  return `${src.slice(0, i)}${code}${src.slice(i + needle.length)}`;
-}
+/** Row layout of the crowd data texture after the bone matrices: palette (8), misc (1), instance transform (4). */
+const MISC_TEXEL = SLOTS.length;
+const INST_TEXEL = SLOTS.length + 1;
 
 const FLASH_SECONDS = 0.09;
-const EXTRA_TEXELS = SLOTS.length + 1;
+const EXTRA_TEXELS = SLOTS.length + 1 + 4;
 const START_CAPACITY = 24;
 export const CHARACTER_CULL_MARGIN = 10;
 
@@ -604,11 +604,84 @@ export interface CharacterTemplate {
 export type CharacterTemplateInput = Omit<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'> &
   Partial<Pick<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'>> & { clips?: THREE.AnimationClip[] };
 
+/** Lighting shared by every character batch (TSL uniforms: set `.value`). */
 export const characterSharedUniforms = {
-  uNight: { value: 0 },
-  uSkyTint: { value: new THREE.Color('#bcd2ff') },
-  uLampColor: { value: new THREE.Color('#ffb866') },
+  uNight: uniform(0),
+  uSkyTint: uniform(new THREE.Color('#bcd2ff')),
+  uLampColor: uniform(new THREE.Color('#ffb866')),
 };
+
+/**
+ * Crowd vertex/fragment graph: bone-from-texture skinning, variant culling and the outfit / pattern / rim shading,
+ * reading row `instanceIndex` of the crowd data texture.
+ */
+function buildCrowdNodes(crowdTex: N, boneCount: N): { position: N; normal: N; color: N; emissive: N } {
+  const row = int(instanceIndex);
+  const texel = (col: N): N => crowdTex.load(ivec2(col, row));
+  const aBone = attribute('aBone', 'float');
+  const aSlot = attribute('aSlot', 'float');
+  const aVariant = attribute('aVariant', 'float');
+  const extra = int(boneCount).mul(int(4));
+  const b = int(aBone.add(0.5)).mul(int(4));
+  const m0 = texel(b), m1 = texel(b.add(int(1))), m2 = texel(b.add(int(2))), m3 = texel(b.add(int(3)));
+  const i0 = texel(extra.add(int(INST_TEXEL)));
+  const i1 = texel(extra.add(int(INST_TEXEL + 1)));
+  const i2 = texel(extra.add(int(INST_TEXEL + 2)));
+  const i3 = texel(extra.add(int(INST_TEXEL + 3)));
+  const misc = texel(extra.add(int(MISC_TEXEL)));
+
+  // Variant parts (hair / hat / bag / shades): hidden unless the character's pick bit is set in the part's mask.
+  const v = int(aVariant.add(0.5));
+  const group = v.div(int(256));
+  const mask = v.sub(group.mul(int(256)));
+  const pick = select(
+    group.equal(int(0)),
+    misc.g,
+    select(group.equal(int(1)), mod(misc.b, 16.0), select(group.equal(int(2)), mod(misc.a, 8.0), floor(misc.b.div(16.0)))),
+  );
+  const hidden = aVariant.greaterThanEqual(0.0).and(mask.shiftRight(int(pick.add(0.5))).bitAnd(int(1)).equal(int(0)));
+
+  // Body space (bone matrix), then the instance transform (root × body) stored in the same row.
+  const body = m0.mul(positionGeometry.x).add(m1.mul(positionGeometry.y)).add(m2.mul(positionGeometry.z)).add(m3).xyz;
+  const local = select(hidden, vec3(0), body);
+  const position = i0.mul(local.x).add(i1.mul(local.y)).add(i2.mul(local.z)).add(i3).xyz;
+
+  const objN = m0.xyz.mul(normalGeometry.x).add(m1.xyz.mul(normalGeometry.y)).add(m2.xyz.mul(normalGeometry.z));
+  const ns = objN.div(vec3(dot(i0.xyz, i0.xyz), dot(i1.xyz, i1.xyz), dot(i2.xyz, i2.xyz)));
+  const normal = i0.xyz.mul(ns.x).add(i1.xyz.mul(ns.y)).add(i2.xyz.mul(ns.z));
+  const instN = i0.xyz.mul(objN.x).add(i1.xyz.mul(objN.y)).add(i2.xyz.mul(objN.z));
+  const vWorldN = varying(normalize(modelWorldMatrix.mul(vec4(instN, 0)).xyz));
+
+  // Outfit: slot colour + accent per instance; shirt slots carry the pattern id (+8 on arms).
+  const s = int(aSlot.add(0.5));
+  const arm = s.greaterThanEqual(int(16));
+  const slot = select(arm, s.sub(int(16)), s);
+  const vPart = varying(texel(extra.add(slot)).rgb);
+  const vAccent = varying(texel(extra.add(int(ACCENT_SLOT))).rgb);
+  const vFlash: N = varying(misc.r);
+  const vPattern = varying(select(slot.equal(int(SHIRT_SLOT)), floor(misc.a.div(8.0).add(0.01)).add(select(arm, 8.0, 0.0)), float(0)));
+  const vBody = varying(body);
+
+  const color = vec4(crowdPattern(vPart, vAccent, vPattern, vBody), 1);
+  const u = characterSharedUniforms;
+  const crN = normalize(vWorldN);
+  const crV = normalize(cameraPosition.sub(positionWorld));
+  const rim = pow(max(float(1).sub(clamp(dot(crN, crV), 0, 1)), 1e-6), 2.8).mul(clamp(crN.y.mul(0.5).add(0.5), 0.25, 1.0));
+  const rimCol = mix(u.uSkyTint.mul(0.14), mix(u.uSkyTint, u.uLampColor, 0.45).mul(0.42), u.uNight);
+  const emissive = vec3(vFlash).add(rimCol.mul(rim));
+  return { position, normal, color, emissive };
+}
+
+/** Lambert node material whose vertex normal comes from the crowd data (positionNode alone can't move normals). */
+class CrowdLambertMaterial extends THREE.MeshLambertNodeMaterial {
+  crowdNormal: N = null;
+
+  override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
+    const p = super.setupPosition(builder);
+    if (this.crowdNormal) normalLocal.assign(this.crowdNormal);
+    return p;
+  }
+}
 
 function tagCharacterGeometry(
   geo: THREE.BufferGeometry,
@@ -672,7 +745,8 @@ export class CharacterBatch {
   private rowTexels = 4 + EXTRA_TEXELS;
   private capacity: number;
   private data: Float32Array;
-  private readonly uniforms: Record<string, THREE.IUniform>;
+  private readonly crowdTex: N;
+  private readonly uBoneCount = uniform(1);
   private readonly m = new THREE.Matrix4();
   private warned = false;
   private readonly url: string;
@@ -697,20 +771,20 @@ export class CharacterBatch {
     this.url = url;
     this.capacity = capacity;
     this.data = new Float32Array(this.rowTexels * capacity * 4);
-    this.uniforms = {
-      uCrowdTex: { value: this.makeTexture() },
-      uBoneCount: { value: 1 },
-      uNight: characterSharedUniforms.uNight,
-      uSkyTint: characterSharedUniforms.uSkyTint,
-      uLampColor: characterSharedUniforms.uLampColor,
-    };
+    this.crowdTex = texture(this.makeTexture());
 
     const capsule = new THREE.CapsuleGeometry(0.26, 1.08, 4, 8);
     tagCharacterGeometry(capsule, 0, SLOTS.indexOf('shirt'), -1, false);
 
-    const material = new THREE.MeshLambertMaterial();
-    material.onBeforeCompile = (shader) => this.patch(shader, true);
-    material.customProgramCacheKey = () => 'fresnel-character-batch-v1';
+    // One node material per batch: its vertex stage skins from the crowd texture (the shadow and depth pre-passes
+    // reuse `positionNode`), its fragment stage shades outfit, pattern, hit flash and the sky/lamp rim.
+    const nodes = buildCrowdNodes(this.crowdTex, this.uBoneCount);
+    const material = new CrowdLambertMaterial();
+    material.positionNode = nodes.position;
+    material.crowdNormal = nodes.normal;
+    material.colorNode = nodes.color;
+    (material as N).emissiveNode = nodes.emissive;
+    material.name = `characters-${kind}`;
 
     this.mesh = new THREE.InstancedMesh(capsule, material, capacity);
     this.mesh.count = 0;
@@ -720,10 +794,6 @@ export class CharacterBatch {
     this.mesh.receiveShadow = true;
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
-    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-    depth.onBeforeCompile = (shader) => this.patch(shader, false);
-    depth.customProgramCacheKey = () => 'fresnel-character-batch-depth-v1';
-    this.mesh.customDepthMaterial = depth;
     this.mesh.name = `characters-${kind}`;
 
     if (url && !lazy) this.ensureLoaded();
@@ -802,7 +872,9 @@ export class CharacterBatch {
       this.m.multiplyMatrices(model.root.matrixWorld, model.body.matrix);
       model.instanceMatrix.copy(this.m);
       this.mesh.setMatrixAt(row, this.m);
-      model.write(this.data, row * this.rowTexels * 4, this.boneCount);
+      const at = row * this.rowTexels * 4;
+      model.write(this.data, at, this.boneCount);
+      this.data.set(this.m.elements, at + (this.boneCount * 4 + INST_TEXEL) * 4);
 
       if (shadows && !model.riding) {
         const e = this.m.elements;
@@ -823,7 +895,7 @@ export class CharacterBatch {
     this.mesh.visible = row > 0;
     if (row === 0) return;
     uploadAttrRange(this.mesh.instanceMatrix, row);
-    (this.uniforms.uCrowdTex.value as THREE.DataTexture).needsUpdate = true;
+    (this.crowdTex.value as THREE.DataTexture).needsUpdate = true;
   }
 
   /** Directly ingest a loaded/synthetic Object3D + clips (also useful for unit tests). */
@@ -887,7 +959,7 @@ export class CharacterBatch {
 
     this.boneCount = bones.length;
     this.resize(this.capacity, this.boneCount * 4 + EXTRA_TEXELS);
-    this.uniforms.uBoneCount.value = this.boneCount;
+    this.uBoneCount.value = this.boneCount;
     const oldGeo = this.mesh.geometry;
     this.mesh.geometry = merged;
     oldGeo.dispose();
@@ -915,119 +987,24 @@ export class CharacterBatch {
     if (rowTexels === this.rowTexels) this.data.set(old.subarray(0, Math.min(old.length, this.data.length)));
     this.capacity = capacity;
     this.rowTexels = rowTexels;
-    const oldTex = this.uniforms.uCrowdTex.value as THREE.DataTexture;
-    this.uniforms.uCrowdTex.value = this.makeTexture();
-    oldTex.dispose();
+    // `crowdTex` is null only while the constructor allocates the first texture.
+    const texNode = this.crowdTex as N;
+    if (texNode) {
+      const oldTex = texNode.value as THREE.DataTexture;
+      texNode.value = this.makeTexture();
+      oldTex.dispose();
+    }
     const matrices = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
     matrices.setUsage(THREE.DynamicDrawUsage);
     matrices.array.set(
       this.mesh.instanceMatrix.array.subarray(0, Math.min(this.mesh.instanceMatrix.array.length, capacity * 16)),
     );
-    // r186 frees an InstancedMesh's instanceMatrix GL buffer (and VAO state) only on the mesh's 'dispose'
-    // event. Fire it for the OLD attribute before swapping, so a resize doesn't leak a GPU buffer. The
-    // renderer re-registers its listener and uploads the new attribute on the next frame.
+    // r186 frees an InstancedMesh's instance buffers only on the mesh's 'dispose' event: fire it for the OLD
+    // attribute before swapping so a resize doesn't leak a GPU buffer, and rebuild the material (node renderers
+    // bind the instance matrices at build time).
     this.mesh.dispatchEvent({ type: 'dispose' });
     this.mesh.instanceMatrix = matrices;
-  }
-
-  private patch(
-    shader: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string },
-    lit: boolean,
-  ): void {
-    Object.assign(shader.uniforms, this.uniforms);
-    const fetch = `
-      int crowdRow = gl_InstanceID;
-      int crowdBone = int(aBone + 0.5) * 4;
-      mat4 crowdM = mat4(
-        texelFetch(uCrowdTex, ivec2(crowdBone, crowdRow), 0),
-        texelFetch(uCrowdTex, ivec2(crowdBone + 1, crowdRow), 0),
-        texelFetch(uCrowdTex, ivec2(crowdBone + 2, crowdRow), 0),
-        texelFetch(uCrowdTex, ivec2(crowdBone + 3, crowdRow), 0));
-      vec4 crowdMisc = texelFetch(uCrowdTex, ivec2(uBoneCount * 4 + ${SLOTS.length}, crowdRow), 0);
-      bool crowdHidden = false;
-      if (aVariant >= 0.0) {
-        int group = int(aVariant + 0.5) / 256;
-        int mask = int(aVariant + 0.5) - group * 256;
-        float pick = group == 0 ? crowdMisc.g : group == 1 ? mod(crowdMisc.b, 16.0) : group == 2 ? mod(crowdMisc.a, 8.0) : floor(crowdMisc.b / 16.0);
-        crowdHidden = ((mask >> int(pick + 0.5)) & 1) == 0;
-      }`;
-    shader.vertexShader = glslAfter(
-      shader.vertexShader,
-      '#include <common>',
-      `uniform highp sampler2D uCrowdTex;
-      uniform int uBoneCount;
-      attribute float aBone;
-      attribute float aSlot;
-      attribute float aVariant;
-      ${lit ? 'varying vec3 vPartColor;\nvarying float vFlash;\nvarying vec3 vCrowdWorld;\nvarying vec3 vCrowdNormal;\nvarying vec3 vCrowdBody;\nvarying vec3 vCrowdAccent;\nflat varying int vCrowdPattern;' : ''}`,
-    );
-    if (lit) {
-      shader.vertexShader = glslReplace(
-        shader.vertexShader,
-        '#include <beginnormal_vertex>',
-        `${fetch}
-        int crowdExtra = uBoneCount * 4;
-        int crowdSlot = int(aSlot + 0.5);
-        bool crowdArm = crowdSlot >= 16;
-        crowdSlot -= crowdArm ? 16 : 0;
-        vPartColor = texelFetch(uCrowdTex, ivec2(crowdExtra + crowdSlot, crowdRow), 0).rgb;
-        vCrowdAccent = texelFetch(uCrowdTex, ivec2(crowdExtra + ${ACCENT_SLOT}, crowdRow), 0).rgb;
-        vFlash = crowdMisc.r;
-        vCrowdPattern = crowdSlot == ${SHIRT_SLOT} ? int(floor(crowdMisc.a / 8.0 + 0.01)) + (crowdArm ? 8 : 0) : 0;
-        #include <beginnormal_vertex>
-        objectNormal = mat3(crowdM) * objectNormal;`,
-      );
-      shader.vertexShader = glslAfter(
-        shader.vertexShader,
-        '#include <begin_vertex>',
-        `transformed = (crowdM * vec4(transformed, 1.0)).xyz;
-        vCrowdBody = transformed;
-        if (crowdHidden) transformed = vec3(0.0);`,
-      );
-      shader.vertexShader = glslAfter(
-        shader.vertexShader,
-        '#include <project_vertex>',
-        `vCrowdWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
-        vCrowdNormal = normalize(mat3(modelMatrix * instanceMatrix) * objectNormal);`,
-      );
-      shader.fragmentShader = glslAfter(
-        shader.fragmentShader,
-        '#include <common>',
-        `uniform float uNight;
-        uniform vec3 uSkyTint;
-        uniform vec3 uLampColor;
-        varying vec3 vPartColor;
-        varying float vFlash;
-        varying vec3 vCrowdWorld;
-        varying vec3 vCrowdNormal;
-        varying vec3 vCrowdBody;
-        varying vec3 vCrowdAccent;
-        flat varying int vCrowdPattern;
-        ${CROWD_PATTERN_GLSL}`,
-      );
-      shader.fragmentShader = glslReplace(
-        shader.fragmentShader,
-        '#include <color_fragment>',
-        'diffuseColor.rgb *= crowdPattern(vPartColor, vCrowdAccent, vCrowdPattern, vCrowdBody);',
-      );
-      shader.fragmentShader = glslAfter(
-        shader.fragmentShader,
-        '#include <emissivemap_fragment>',
-        `vec3 crN = normalize(vCrowdNormal);
-        vec3 crV = normalize(cameraPosition - vCrowdWorld);
-        float crRim = pow(1.0 - clamp(dot(crN, crV), 0.0, 1.0), 2.8) * clamp(crN.y * 0.5 + 0.5, 0.25, 1.0);
-        vec3 crRimCol = mix(uSkyTint * 0.14, mix(uSkyTint, uLampColor, 0.45) * 0.42, uNight);
-        totalEmissiveRadiance += vec3(vFlash) + crRimCol * crRim;`,
-      );
-    } else {
-      shader.vertexShader = glslReplace(
-        shader.vertexShader,
-        '#include <begin_vertex>',
-        `${fetch}
-        #include <begin_vertex>
-        transformed = crowdHidden ? vec3(0.0) : (crowdM * vec4(transformed, 1.0)).xyz;`,
-      );
-    }
+    (this.mesh.material as THREE.Material).needsUpdate = true;
   }
 
   /** Free geometry, materials, the crowd data texture and instanced GL buffers; cancels pending loads. Idempotent. */
@@ -1037,8 +1014,7 @@ export class CharacterBatch {
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
-    if (this.mesh.customDepthMaterial) this.mesh.customDepthMaterial.dispose();
-    (this.uniforms.uCrowdTex.value as THREE.DataTexture).dispose();
+    (this.crowdTex.value as THREE.DataTexture).dispose();
     this.mesh.dispose();
   }
 }
@@ -1599,16 +1575,14 @@ export class HeldWeapons {
       this.muzzle.set(d.id, d.muzzle);
       this.muzzleHeight.set(d.id, d.muzzleHeight);
     });
-    const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader = glslAfter(shader.vertexShader, '#include <common>', 'attribute float aWeapon;\nattribute float aSel;');
-      shader.vertexShader = glslAfter(
-        shader.vertexShader,
-        '#include <begin_vertex>',
-        'if (abs(aWeapon - aSel) > 0.5) transformed = vec3(0.0);',
-      );
-    };
-    material.customProgramCacheKey = () => 'fresnel-held-weapons-v1';
+    const material = new THREE.MeshLambertNodeMaterial({ vertexColors: true });
+    // Every weapon is in the one merged geometry; each instance keeps only the weapon it selects (`aSel`).
+    material.positionNode = select(
+      abs(attribute('aWeapon', 'float').sub(attribute('aSel', 'float'))).greaterThan(0.5),
+      vec3(0),
+      positionLocal,
+    );
+    material.name = 'held-weapons';
 
     const geometry = new THREE.BufferGeometry();
     this.sel = new THREE.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(THREE.DynamicDrawUsage);
