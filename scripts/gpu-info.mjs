@@ -21,7 +21,15 @@ const COMMON = [
   '--enable-features=Vulkan',
   '--ignore-gpu-blocklist',
 ];
-const HEADLESS = (process.env.SMOKE_HEADLESS ?? 'shell') === 'new' ? { headless: true, channel: 'chromium' } : { headless: true };
+/** Browser builds to probe: Playwright's headless shell, its full Chromium in new-headless mode, and the system's
+ * Google Chrome stable (preinstalled on GitHub's Ubuntu runners). `--browsers=shell,chromium,chrome` to pick. */
+const BROWSERS = {
+  shell: { headless: true },
+  chromium: { headless: true, channel: 'chromium' },
+  chrome: { headless: true, channel: 'chrome' },
+};
+const pickArg = process.argv.find((a) => a.startsWith('--browsers='));
+const browserNames = pickArg ? pickArg.split('=')[1].split(',') : Object.keys(BROWSERS);
 
 // A tiny page on http://localhost (WebGPU needs a secure context) that renders frames to a WebGPU canvas.
 const PAGE = `<!doctype html><canvas id=c width=256 height=256></canvas><script type=module>
@@ -62,8 +70,14 @@ window.__done = out;
 const server = createServer((_q, r) => { r.writeHead(200, { 'content-type': 'text/html' }); r.end(PAGE); }).listen(0);
 const port = server.address().port;
 
-for (const [name, flags] of Object.entries(CONFIGS)) {
-  const b = await chromium.launch({ ...HEADLESS, args: [...COMMON, ...flags] });
+for (const bn of browserNames) for (const [name, flags] of Object.entries(CONFIGS)) {
+  let b;
+  try {
+    b = await chromium.launch({ ...BROWSERS[bn], args: [...COMMON, ...flags] });
+  } catch (e) {
+    console.log(`== ${bn} / ${name}: not available (${String(e).split('\n')[0].slice(0, 120)})`);
+    continue;
+  }
   try {
     const p = await b.newPage();
     const errors = [];
@@ -71,7 +85,7 @@ for (const [name, flags] of Object.entries(CONFIGS)) {
     p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text().slice(0, 200)); });
     await p.goto(`http://localhost:${port}/`);
     const res = await p.waitForFunction(() => window.__done, null, { timeout: 60_000 }).then((h) => h.jsonValue()).catch((e) => ({ timeout: String(e).split('\n')[0] }));
-    console.log(`== ${name} (${HEADLESS.channel ?? 'headless-shell'} ${b.version()})`);
+    console.log(`== ${bn} / ${name} (${b.version()})`);
     const { webglRenderer, ...gpu } = res;
     console.log(`   WebGL renderer (ANGLE backend): ${webglRenderer}`);
     console.log(`   WebGPU: ${JSON.stringify(gpu)}`);
