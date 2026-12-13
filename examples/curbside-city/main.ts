@@ -162,6 +162,7 @@ import {
   type WorldMapMarker,
 } from '../../src/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
+import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
 import { ICONS } from './controls/icons';
@@ -2611,13 +2612,12 @@ csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
-const tierBtns = tiers.map((t) =>
-  mkBtn(t[0].toUpperCase() + t.slice(1), () => {
-    pipeline.setQuality(t, tierLook(t));
-    sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
-    tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-  }),
-);
+function applyTier(t: QualityTier): void {
+  pipeline.setQuality(t, tierLook(t));
+  sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
+  tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
+}
+const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => applyTier(t)));
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
 
 // The game controls (move, fire, weapon switch, detonate, enter/exit, pause, menus) are `controls`
@@ -2677,6 +2677,8 @@ let renderedFrames = 0;
 const NO_MOVE = { x: 0, y: 0, sprint: false };
 const NIGHT_EXPOSURE_LIFT = 0.6;
 const loop = new EngineLoop({
+  // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
+  probe: pipeline.perf,
   onFixedUpdate(dt) {
     // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
     car.capturePrevious();
@@ -4658,9 +4660,10 @@ const loop = new EngineLoop({
 });
 loop.start();
 // Automation / smoke hook: backend, tier, rendered frames, draws and triangles of the last frame.
-(globalThis as { __fresnel?: unknown }).__fresnel = {
+// (merged: the benchmark adds `__fresnel.bench`)
+Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
   stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
-};
+});
 
 // Support Curbside-compatible inspection URL params (`?look=X,Z&view=overhead&hour=15&rain=0|1`)
 {
@@ -4771,5 +4774,16 @@ Object.assign(window, {
     jumpOnce: () => { jumpQueued = true; },
     triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
     get glbModelsLoaded() { return glbModelsLoaded; },
+    get onFoot() { return onFoot; },
+    spawn: { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 },
   },
 });
+
+// Benchmark mode (`?bench`, `?bench=drive,combat`, `&benchTiers=phone,medium,high`, `&benchQuick`): see ./bench.ts.
+const curbsideBench = createCurbsideBench(pipeline, (window as unknown as { curbsideDemo: Parameters<typeof createCurbsideBench>[1] }).curbsideDemo, {
+  ready: () => curbsideAssetsReady,
+  applyTier,
+  prewarm: null,
+  version: ENGINE_VERSION,
+});
+void curbsideBench.runFromUrl();
