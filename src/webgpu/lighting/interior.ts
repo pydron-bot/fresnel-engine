@@ -37,6 +37,8 @@ export interface PavilionInterior {
     uNight: { value: number };
     uInterior: { value: number };
   };
+  /** Free the window pane's geometry and material and remove it from the scene. Idempotent. */
+  dispose(): void;
 }
 
 /**
@@ -296,5 +298,10 @@ export function buildPavilionInterior(
     windowMesh,
     material: mat,
     uniforms: { uTime, uWet, uNight, uInterior },
+    dispose() {
+      windowMesh.removeFromParent();
+      geo.dispose();
+      mat.dispose();
+    },
   };
 }

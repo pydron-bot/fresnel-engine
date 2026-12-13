@@ -43,6 +43,8 @@ export interface WorldOcclusion {
   refreshFallback(renderer: THREE.WebGPURenderer, scene: THREE.Scene, hide: THREE.Object3D[]): void;
   /** Make a lit node material read the pre-baked occlusion map. */
   addTo(material: THREE.NodeMaterial): void;
+  /** Free the top-down render targets and bake materials. Idempotent. */
+  dispose(): void;
 }
 
 export function buildWorldOcclusion(): WorldOcclusion {
@@ -174,6 +176,10 @@ export function buildWorldOcclusion(): WorldOcclusion {
   }
 
   return {
+    dispose() {
+      for (const rt of [topRT, groundRT, heightRT, waoRT, topColorRT, heightSmallRT, fallbackRT]) rt.dispose();
+      for (const m of [convertMat, copyHeightMat, packMat, bakeMat, depthOnly]) m.dispose();
+    },
     uniforms: { uWaoOn, uWaoDebug },
     fallback: { texture: fallbackRT.texture, span: SPAN },
     bake(renderer, scene, hide, groundMeshes) {

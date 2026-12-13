@@ -28,13 +28,23 @@ const CELL = 128;
 const ATLAS = GRID * CELL; // 1024×1024
 
 /** Decode hemi-octahedron grid coordinate (u, v) ∈ [0, 1]² to unit upper-hemisphere direction (y ≥ 0). */
-function hemiOctDecode(u: number, v: number, out = new THREE.Vector3()): THREE.Vector3 {
+export function hemiOctDecode(u: number, v: number, out = new THREE.Vector3()): THREE.Vector3 {
   const ox = u * 2 - 1;
   const oz = v * 2 - 1;
   const px = (ox + oz) * 0.5;
   const pz = (ox - oz) * 0.5;
   const py = Math.max(0, 1 - Math.abs(px) - Math.abs(pz));
   return out.set(px, py, pz).normalize();
+}
+
+/**
+ * Encode a direction onto the hemi-octahedron: (u, v) ∈ [0, 1]² (CPU mirror of the runtime shader's `octUv`, before
+ * its clamp; directions below the horizon fold onto it). Inverse of {@link hemiOctDecode} for y ≥ 0.
+ */
+export function hemiOctEncode(x: number, y: number, z: number, out = new THREE.Vector2()): THREE.Vector2 {
+  const l1 = Math.max(Math.abs(x) + Math.max(y, 0) + Math.abs(z), 1e-4);
+  const px = x / l1, pz = z / l1;
+  return out.set((px + pz) * 0.5 + 0.5, (px - pz) * 0.5 + 0.5);
 }
 
 /** 4×4 Bayer ordered dither threshold in (0, 1) from screen pixel coordinates (16 distinct levels, WGSL-uniform). */

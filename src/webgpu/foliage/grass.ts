@@ -102,6 +102,8 @@ export interface Grass {
   /** Temporarily hide far grass chunks (> maxDist from camera) during normals/depth pre-pass; returns restore callback. */
   prePassCull(camPos: THREE.Vector3, maxDist: number): () => void;
   total(): number;
+  /** Free the blade geometries and the shared material; removes the group from its parent. Idempotent. */
+  dispose(): void;
 }
 
 export function buildGrass(world: WorldQuery, wind: WindField, pbr: PbrLibrary): Grass {
@@ -274,9 +276,18 @@ export function buildGrass(world: WorldQuery, wind: WindField, pbr: PbrLibrary):
     for (let i = 0; i < chunks.length; i++) chunks[i].mesh.visible = savedVis[i];
   };
 
+  let disposed = false;
   return {
     group,
     material,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      group.removeFromParent();
+      for (const c of chunks) { c.mesh.geometry.dispose(); c.mesh.dispose(); }
+      blade.dispose();
+      material.dispose();
+    },
     total: () => chunks.reduce((a, c) => a + (c.mesh.visible ? c.mesh.count : 0), 0),
     prePassCull(camPos, maxDist) {
       const r2 = maxDist > 0 ? (maxDist + CHUNK * 0.72) ** 2 : -1;

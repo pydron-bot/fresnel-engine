@@ -58,6 +58,8 @@ export interface PbrLibrary {
   formatLabel: string;
   /** Resolves once all texture assets have finished loading (or fallen back). */
   ready: Promise<void>;
+  /** Free every texture in {@link PbrLibrary.allTextures}. Idempotent. */
+  dispose(): void;
 }
 
 interface LoadSpec {
@@ -484,6 +486,7 @@ export function buildPbrLibrary(): PbrLibrary {
     compressed: false,
     formatLabel: 'WebP RGBA8',
     ready: Promise.all(tasks).then(() => undefined),
+    dispose: () => { for (const t of allTextures) t.dispose(); },
   };
 }
 
@@ -611,6 +614,7 @@ export async function buildPbrLibraryAsync(
         compressed: true,
         formatLabel,
         ready: Promise.resolve(),
+        dispose: () => { for (const t of allTextures) t.dispose(); },
       },
       ktx2,
     };

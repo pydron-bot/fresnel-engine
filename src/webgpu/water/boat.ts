@@ -358,8 +358,10 @@ export function buildBoat(world: WorldQuery, scene: THREE.Scene, csmMaterials: T
     }
   };
   const onKeyUp = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); };
-  addEventListener('keydown', onKeyDown);
-  addEventListener('keyup', onKeyUp);
+  // Keyboard steering (WASD / arrows) where there is a window; headless builds (tests, workers) skip it.
+  const hasWindow = typeof globalThis.addEventListener === 'function';
+  if (hasWindow) globalThis.addEventListener('keydown', onKeyDown);
+  if (hasWindow) globalThis.addEventListener('keyup', onKeyUp);
 
   const prevCenter = new THREE.Vector2(posX, posZ);
   const texelM = WAKE_SPAN / WAKE_RES;
@@ -485,8 +487,8 @@ export function buildBoat(world: WorldQuery, scene: THREE.Scene, csmMaterials: T
       }
     },
     dispose() {
-      removeEventListener('keydown', onKeyDown);
-      removeEventListener('keyup', onKeyUp);
+      if (hasWindow) globalThis.removeEventListener('keydown', onKeyDown);
+      if (hasWindow) globalThis.removeEventListener('keyup', onKeyUp);
       woodMesh.geometry.dispose();
       (woodMesh.material as THREE.Material).dispose();
       metalMesh.geometry.dispose();

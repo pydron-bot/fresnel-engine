@@ -25,6 +25,8 @@ export interface Mud {
   deform: THREE.RenderTarget;
   setEnabled(on: boolean): void;
   update(dt: number, wet: number): void;
+  /** Free the deformation map, meshes and materials, remove the pointer listeners. Idempotent. */
+  dispose(): void;
 }
 
 export function buildMud(world: WorldQuery, renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.Camera, controls: { enabled: boolean }): Mud {
@@ -184,7 +186,8 @@ export function buildMud(world: WorldQuery, renderer: THREE.WebGPURenderer, scen
     if (Math.abs(hit.x - world.mud.x) > world.mud.half - 0.4 || Math.abs(hit.z - world.mud.z) > world.mud.half - 0.4) return null;
     return toUv(hit.x, hit.z);
   };
-  el.addEventListener('pointerdown', (e) => {
+  let disposed = false;
+  const onDown = (e: PointerEvent) => {
     if (!enabled || !mesh.visible) return;
     const p = pick(e);
     if (!p) return;
@@ -193,14 +196,16 @@ export function buildMud(world: WorldQuery, renderer: THREE.WebGPURenderer, scen
     el.setPointerCapture(e.pointerId);
     lastPaint.copy(p);
     queue.push([p.clone(), p.clone(), 0.14]);
-  }, { capture: true });
-  el.addEventListener('pointermove', (e) => {
+  };
+  el.addEventListener('pointerdown', onDown, { capture: true });
+  const onMove = (e: PointerEvent) => {
     if (!painting) return;
     const p = pick(e);
     if (!p) return;
     queue.push([lastPaint.clone(), p.clone(), 0.14]);
     lastPaint.copy(p);
-  });
+  };
+  el.addEventListener('pointermove', onMove);
   const stop = () => { if (painting) { painting = false; controls.enabled = true; } };
   el.addEventListener('pointerup', stop);
   el.addEventListener('pointercancel', stop);
@@ -209,6 +214,24 @@ export function buildMud(world: WorldQuery, renderer: THREE.WebGPURenderer, scen
   let cleared = false;
   return {
     mesh, wheel, material, deform: rt,
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      el.removeEventListener('pointerdown', onDown, { capture: true });
+      el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerup', stop);
+      el.removeEventListener('pointercancel', stop);
+      mesh.removeFromParent();
+      wheel.removeFromParent();
+      geo.dispose();
+      material.dispose();
+      rt.dispose();
+      stampMat.dispose();
+      stampQuad.geometry.dispose();
+      wheel.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      wood.dispose();
+      iron.dispose();
+    },
     setEnabled(on) {
       enabled = on;
       mesh.visible = wheel.visible = on;

@@ -480,3 +480,7 @@ export {
   type WildlifeMode,
   type WildlifeAnimal,
 } from './ai/wildlifeAndDogs';
+
+// WebGPU / TSL pipeline (Render Lab port). Namespaced to avoid clashing with the legacy WebGL exports above
+// (WindField, QuadtreeTerrain, holdShadows, …); also published as the `fresnel-engine/webgpu` subpath.
+export * as gpu from './webgpu';

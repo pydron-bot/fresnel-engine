@@ -16,7 +16,8 @@ export default defineConfig({
     sourcemap: true,
     minify: false,
     lib: {
-      entry: resolve(__dirname, 'src/index.ts'),
+      // Two entries: the main barrel and the `fresnel-engine/webgpu` subpath (WebGPU/TSL modules).
+      entry: { index: resolve(__dirname, 'src/index.ts'), 'webgpu/index': resolve(__dirname, 'src/webgpu/index.ts') },
       formats: ['es'],
     },
     rollupOptions: {
