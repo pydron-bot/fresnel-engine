@@ -162,24 +162,28 @@ export class TrafficSystem {
     this.bodyMesh = new THREE.InstancedMesh(bodyGeo, bodyMat, n);
     this.bodyMesh.castShadow = true;
     this.bodyMesh.receiveShadow = true;
+    this.bodyMesh.frustumCulled = false;
     this.bodyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const cabinGeo = buildFallbackTrimAndWheelsGeo();
     const cabinMat = new THREE.MeshStandardMaterial({ color: 0x161c26, roughness: 0.24, metalness: 0.65 });
     this.cabinMesh = new THREE.InstancedMesh(cabinGeo, cabinMat, n);
     this.cabinMesh.castShadow = true;
+    this.cabinMesh.frustumCulled = false;
     this.cabinMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const hlGeo = new THREE.BoxGeometry(1.58, 0.14, 0.08);
     hlGeo.translate(0, 0.56, 2.13);
     const hlMat = new THREE.MeshStandardMaterial({ color: 0xf8fbff, emissive: 0xffe4b5, emissiveIntensity: 2.2 });
     this.headLightMesh = new THREE.InstancedMesh(hlGeo, hlMat, n);
+    this.headLightMesh.frustumCulled = false;
     this.headLightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const tlGeo = new THREE.BoxGeometry(1.62, 0.13, 0.08);
     tlGeo.translate(0, 0.58, -2.13);
     const tlMat = new THREE.MeshStandardMaterial({ color: 0xff2222, emissive: 0xff1e1e, emissiveIntensity: 2.0 });
     this.tailLightMesh = new THREE.InstancedMesh(tlGeo, tlMat, n);
+    this.tailLightMesh.frustumCulled = false;
     this.tailLightMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     for (let i = 0; i < n; i++) {
@@ -396,6 +400,8 @@ if (pkE == 2) {
       const mesh = new THREE.InstancedMesh(geo, mat, count);
       mesh.castShadow = this.castShadowsEnabled;
       mesh.receiveShadow = true;
+      // Camera-bubble traffic streams across the entire city map — disable stale initial-sphere frustum culling!
+      mesh.frustumCulled = false;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       for (let k = 0; k < count; k++) {
         const ag = this.agents[agentIndices[k]];
@@ -808,12 +814,14 @@ export class CrowdSystem {
     torsoGeo.scale(1.15, 1.0, 0.72);
     this.torsoMesh = new THREE.InstancedMesh(torsoGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 }), n);
     this.torsoMesh.castShadow = true;
+    this.torsoMesh.frustumCulled = false;
     this.torsoMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     // Head + hair cap merged
     const headBase = new THREE.SphereGeometry(0.135, 10, 8);
     headBase.scale(0.92, 1.08, 0.96);
     this.headMesh = new THREE.InstancedMesh(headBase, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58 }), n);
+    this.headMesh.frustumCulled = false;
     this.headMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     const legGeo = new THREE.CapsuleGeometry(0.068, 0.56, 4, 7);
@@ -821,6 +829,8 @@ export class CrowdSystem {
     const pantsMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
     this.legLMesh = new THREE.InstancedMesh(legGeo, pantsMat, n);
     this.legRMesh = new THREE.InstancedMesh(legGeo, pantsMat, n);
+    this.legLMesh.frustumCulled = false;
+    this.legRMesh.frustumCulled = false;
     this.legLMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.legRMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
@@ -829,6 +839,8 @@ export class CrowdSystem {
     const armMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74 });
     this.armLMesh = new THREE.InstancedMesh(armGeo, armMat, n);
     this.armRMesh = new THREE.InstancedMesh(armGeo, armMat, n);
+    this.armLMesh.frustumCulled = false;
+    this.armRMesh.frustumCulled = false;
     this.armLMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.armRMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 

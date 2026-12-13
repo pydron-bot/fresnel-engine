@@ -281,6 +281,19 @@ describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Veh
     const nearbyPeds = crowd.pedestrians.filter((p) => Math.hypot(p.x - playerPos.x, p.z - playerPos.z) <= 98).length;
     expect(nearbyCars).toBeGreaterThanOrEqual(20);
     expect(nearbyPeds).toBeGreaterThanOrEqual(28);
+    // Regression check for v4.4.1 "phantom cars": all dynamic streaming TrafficSystem & CrowdSystem InstancedMeshes MUST disable stale initial-sphere frustum culling!
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh) {
+        expect(obj.frustumCulled).toBe(false);
+      }
+    });
+    const fakeGeos = new Map<string, THREE.BufferGeometry>([['sedan', new THREE.BoxGeometry(1.8, 0.7, 4.2)]]);
+    traffic.attachVehicleArchetypes(fakeGeos, null);
+    scene.traverse((obj) => {
+      if (obj instanceof THREE.InstancedMesh && obj.visible) {
+        expect(obj.frustumCulled).toBe(false);
+      }
+    });
     crowd.triggerPanic(playerPos.x, playerPos.z, 90);
     expect(crowd.pedestrians.some((p) => (p.panicTimer ?? 0) > 0)).toBe(true);
 

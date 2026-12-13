@@ -1157,6 +1157,7 @@ const curbsideAssetsReady = Promise.all([
           inst.setMatrixAt(i, civicDummy.matrix);
         }
         inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
         scene.add(inst);
         placedFleet += bays.length;
         return;
@@ -1283,6 +1284,8 @@ contactShadowGeo.rotateX(-Math.PI * 0.5);
 const contactShadowMat = new THREE.MeshBasicMaterial({
   map: contactShadowTex,
   transparent: true,
+  opacity: 0.62,
+  fog: false,
   depthWrite: false,
   polygonOffset: true,
   polygonOffsetFactor: -1,
@@ -1299,6 +1302,7 @@ const lampPoolMat = new THREE.MeshBasicMaterial({
   color: 0xffcf88,
   transparent: true,
   opacity: 0.0,
+  fog: false,
   blending: THREE.AdditiveBlending,
   depthWrite: false,
 });
@@ -1318,6 +1322,7 @@ if (city.props && city.props.lampPositions.length > 0) {
     lampPoolMesh.setMatrixAt(i, lpDummy.matrix);
   }
   lampPoolMesh.instanceMatrix.needsUpdate = true;
+  lampPoolMesh.computeBoundingSphere();
   scene.add(lampPoolMesh);
 }
 
@@ -1492,7 +1497,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.4.0',
+  version: '4.4.1',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -3728,10 +3733,16 @@ const loop = new EngineLoop({
       carShadowDummy.updateMatrix();
       carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
     };
+    const hideCarShadow = () => {
+      carShadowDummy.position.set(0, -500, 0);
+      carShadowDummy.scale.set(0, 0, 0);
+      carShadowDummy.updateMatrix();
+      carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
+    };
     placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
     for (const pol of policeUnits) {
       if (pol.group.visible) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
-      else placeCarShadow(0, -50, 0, 0);
+      else hideCarShadow();
     }
     for (const ag of traffic.agents) placeCarShadow(ag.x, 0, ag.z, ag.yaw);
     carShadowMesh.instanceMatrix.needsUpdate = true;

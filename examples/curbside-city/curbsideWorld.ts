@@ -533,6 +533,7 @@ export function enhanceCurbsideVisualParity(
     inst.receiveShadow = true;
     for (let i = 0; i < list.length; i++) inst.setMatrixAt(i, list[i]);
     inst.instanceMatrix.needsUpdate = true;
+    inst.computeBoundingSphere();
     group.add(inst);
   };
   addInstanced(hvacUnitGeo, hvacMat, hvacMats, false);
@@ -579,6 +580,8 @@ export function enhanceCurbsideVisualParity(
     }
     pBodies.instanceMatrix.needsUpdate = true;
     pCabs.instanceMatrix.needsUpdate = true;
+    pBodies.computeBoundingSphere();
+    pCabs.computeBoundingSphere();
     if (pBodies.instanceColor) pBodies.instanceColor.needsUpdate = true;
     group.add(pBodies, pCabs);
     disposables.push(pBodyGeo, pCabGeo, pBodyMat, pCabMat);
