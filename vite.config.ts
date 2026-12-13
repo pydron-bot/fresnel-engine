@@ -16,7 +16,11 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('node_modules/three')) return 'three-vendor';
+          // three.core.js is shared by the WebGL (`three`) and WebGPU (`three/webgpu`) builds: keep it in its own chunk
+          // so WebGL-only demos never download WebGPURenderer/TSL and the Render Lab demo never downloads WebGLRenderer.
+          if (id.includes('node_modules/three/build/three.core')) return 'three-core';
+          if (id.includes('node_modules/three/build/three.webgpu') || id.includes('node_modules/three/build/three.tsl')) return 'three-webgpu';
+          if (id.includes('node_modules/three/build/three.module')) return 'three-vendor';
           return undefined;
         },
       },
@@ -29,6 +33,7 @@ export default defineConfig({
         exogenesis: resolve(__dirname, 'examples/exogenesis/index.html'),
         signoff: resolve(__dirname, 'examples/signoff/index.html'),
         showcase: resolve(__dirname, 'examples/render-showcase/index.html'),
+        renderlab: resolve(__dirname, 'examples/render-lab/index.html'),
       },
     },
   },
