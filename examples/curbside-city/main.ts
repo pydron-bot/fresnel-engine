@@ -76,13 +76,14 @@ import {
   CharacterActor,
   CharacterBodies,
   CharacterModel,
+  classifyDistrictName,
   CollisionWorld,
   createContactShadowTexture,
   createFabricPbrMaps,
   createHazardConcretePbrMaps,
   createLightPoolTexture,
   createUrbanMetalPbrMaps,
-  CrowdSystem,
+  CurbsideCrowdSim,
   DebugDiagnostics,
   DebrisSystem,
   DecalSystem,
@@ -109,7 +110,10 @@ import {
   WorldMapOverlay,
   type BodyKind,
   type CityMapFile,
+  type CrossingVehicleView,
+  type CrowdCombatEvent,
   type CullBounds,
+  type CurbsidePed,
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
@@ -415,14 +419,18 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
 const isPhoneTier = pipeline.tier === 'phone';
 const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, () => 0);
 if (isPhoneTier) traffic.setCastShadows(false);
-const crowd = new CrowdSystem(scene, graph, isPhoneTier ? 84 : 165, () => 0.05);
-// Zero stick figures! 100% of street pedestrians, officers & bike riders draw via 1-draw-per-body GPU-skinned CharacterBodies!
-crowd.setStickMeshesVisible(false);
+const crowd = new CurbsideCrowdSim(graph, isPhoneTier ? 72 : 120, {
+  seed: cityData.seed || 1337,
+  inset: 1.5,
+  blocked: (wx, wz) => collision.resolveCircle(wx, wz, 0.36).hit,
+  districtLookup: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
+});
+traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
 const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
-  cacheBust: '4.5.0',
+  cacheBust: '4.6.0',
 });
 let crowdRngState = (cityData.seed || 1337) >>> 0;
 const nextCrowdRand = (): number => {
@@ -438,6 +446,42 @@ const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
   scene.add(m.root);
   return m;
 });
+const refreshPedModelAppearance = (p: CurbsidePed): void => {
+  const pm = pedModels[p.id];
+  if (!pm) return;
+  pm.reset();
+  const body = pickCrowdBody(nextCrowdRand);
+  characterBodies.setBody(pm, body);
+  pm.setOutfit(randomCrowdOutfit(body, nextCrowdRand, currentMapId === 'island'));
+};
+const crowdSeedOrigin = cityData.places.spawn ?? graph.nodes[0] ?? { x: 0, z: 0 };
+crowd.seedAround(crowdSeedOrigin.x, crowdSeedOrigin.z, refreshPedModelAppearance);
+
+interface DroppedLoot {
+  x: number;
+  z: number;
+  weapon: 'pistol' | 'smg';
+  cash: number;
+  life: number;
+  mesh: THREE.Mesh;
+}
+const droppedLootPickups: DroppedLoot[] = [];
+const droppedLootGeo = new THREE.BoxGeometry(0.42, 0.16, 0.28);
+function spawnDroppedLoot(x: number, z: number, weapon: 'pistol' | 'smg', cashAmt: number): void {
+  if (droppedLootPickups.length >= 16) {
+    const old = droppedLootPickups.shift()!;
+    old.mesh.removeFromParent();
+    (old.mesh.material as THREE.Material).dispose();
+  }
+  const col = weapon === 'smg' ? 0xf59e0b : 0x38bdf8;
+  const mesh = new THREE.Mesh(
+    droppedLootGeo,
+    new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2, roughness: 0.3, metalness: 0.6 }),
+  );
+  mesh.position.set(x, citySurfaceHeight(x, z) + 0.32, z);
+  scene.add(mesh);
+  droppedLootPickups.push({ x, z, weapon, cash: cashAmt, life: 25, mesh });
+}
 const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
@@ -724,25 +768,41 @@ const weapons = new CurbsideWeapons({
   },
   onCameraShake: (amt) => camRig.addShake(amt),
   onToast: (msg) => showToast(msg),
-  onPedHit: (ped, _stunSec, fatal) => {
+  onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire) => {
+    const cp = ped as CurbsidePed;
     // Knocking down or shooting a 911 witness caller immediately drops the phone call!
-    if (wantedDirector.cancelWitnessIfPed(ped.id, ped.x, ped.z)) {
+    if (wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
       showToast('📵 911 CALL DROPPED — stayed clean!');
     }
-    const pm = pedModels[ped.id];
+    const attackerPos = onFoot ? player.position : car.position;
+    const fx = fromX ?? attackerPos.x;
+    const fz = fromZ ?? attackerPos.z;
+    if (isFire) {
+      cp.burning = Math.max(cp.burning, 4.2);
+    }
+    const hitEvents: CrowdCombatEvent[] = [];
+    const res = crowd.hurtPed(cp, damage ?? (fatal ? 100 : 34), fx, fz, knockPush ?? 0, hitEvents);
+    if (res !== 'ko') {
+      crowd.provoke(cp, attackerPos.x, attackerPos.z);
+    }
+    const pm = pedModels[cp.id];
     if (pm) {
       pm.flash();
-      pm.stagger(0.35);
+      if (res === 'hit') pm.stagger(0.3);
     }
-    const dx = ped.x - player.position.x;
-    const dz = ped.z - player.position.z;
-    const len = Math.hypot(dx, dz) || 1;
-    ped.x += (dx / len) * (fatal ? 1.1 : 0.45);
-    ped.z += (dz / len) * (fatal ? 1.1 : 0.45);
-    ped.speed = 4.6;
-    if (fatal) {
-      const cashGain = Math.round(25 * credMultiplier());
+    for (const ev of hitEvents) {
+      if (ev.kind === 'weaponDrop') spawnDroppedLoot(ev.x, ev.z, ev.weapon, ev.cash);
+    }
+    if (res === 'ko') {
+      const cashGain = Math.round((cp.suspect ? 150 : 25) * credMultiplier());
       cred += cashGain;
+      cash += cp.suspect ? 120 : 15;
+      lifeCash += cp.suspect ? 120 : 15;
+      if (cp.suspect) {
+        cp.suspect = false;
+        scoreKeeper.add('CITIZEN ARREST', 400);
+        showToast('🏅 SUSPECT TAKEDOWN! +$120');
+      }
       syncScoreHud();
     }
   },
@@ -756,6 +816,7 @@ const weapons = new CurbsideWeapons({
     }
     if (off.hp <= 0 && off.mode !== 'down') {
       off.mode = 'down';
+      spawnDroppedLoot(off.x, off.z, off.isSwat ? 'smg' : 'pistol', 40);
       addHeat(1.0, true, 'Officer Down', 'copDown');
       scoreKeeper.add('OFFICER DOWN', 350);
       const bonus = Math.round(150 * credMultiplier());
@@ -1346,7 +1407,7 @@ const padBtn = document.getElementById('pad-btn')!;
 const debugBtn = document.getElementById('debug-btn')!;
 const debugDiag = new DebugDiagnostics({
   appName: 'Curbside City',
-  version: '4.5.0',
+  version: '4.6.0',
   pipeline,
   open: new URLSearchParams(window.location.search).get('debug') === '1',
   getState: () => ({
@@ -1462,7 +1523,10 @@ function honkCarHorn(): void {
   let scared = 0;
   for (const p of crowd.pedestrians) {
     const d = Math.hypot(p.x - car.position.x, p.z - car.position.z);
-    if (d < 13) { p.speed = 4.2; scared++; }
+    if (d < 14) {
+      crowd.scare(p, car.position.x, car.position.z, 2.8);
+      scared++;
+    }
   }
   for (const ag of traffic.agents) {
     const d = Math.hypot(ag.x - car.position.x, ag.z - car.position.z);
@@ -2511,6 +2575,12 @@ const loop = new EngineLoop({
         if (!off.active || off.mode === 'down') continue;
         checkCandidate(off.x, off.z, 2.6);
       }
+      for (const hp of crowd.pedestrians) {
+        if (hp.mode === 'down') continue;
+        if (hp.mode === 'fight' || hp.mode === 'shoot' || hp.suspect) {
+          checkCandidate(hp.x, hp.z, 2.4);
+        }
+      }
       if (Number.isNaN(lockedTargetX)) {
         for (const ag of traffic.agents) {
           if (Math.abs(ag.x - baseActorPos.x) < 26 && Math.abs(ag.z - baseActorPos.z) < 26) {
@@ -2611,11 +2681,6 @@ const loop = new EngineLoop({
       showDistrictBanner(distInfo.name, distInfo.accentHex);
     }
 
-    // Traffic, sidewalk crowd bubble & scattering street pigeons!
-    traffic.update(dt, simTime, activePos, sky.night);
-    crowd.update(dt, simTime, activePos, activeSpd, collision);
-    visualParity.update(dt, simTime, activePos.x, activePos.z);
-
     // Damage helper with Bodywork & Armor soak
     const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * 0.2);
     const applyDamage = (raw: number) => {
@@ -2634,6 +2699,144 @@ const loop = new EngineLoop({
         triggerEndRun('WASTED');
       }
     };
+
+    // Traffic, sidewalk/crosswalk crowd simulation, car-dodge leaps, smoke coughing & pedestrian combat tempers!
+    traffic.update(dt, simTime, activePos, sky.night);
+    const smokeForCrowd = weapons.getSmokeView();
+    crowd.applySmokeCheck((sx, sz) => smokeForCrowd.inCloud(sx, sz));
+
+    const crowdVehicles: CrossingVehicleView[] = [
+      {
+        x: car.position.x,
+        z: car.position.z,
+        vx: Math.sin(car.yaw) * car.speed,
+        vz: Math.cos(car.yaw) * car.speed,
+        halfWidth: 1.04,
+        halfLength: 2.25,
+      },
+    ];
+    for (let ti = 0; ti < traffic.agents.length; ti++) {
+      const ta = traffic.agents[ti];
+      if (Math.abs(ta.x - activePos.x) > 75 || Math.abs(ta.z - activePos.z) > 75) continue;
+      crowdVehicles.push({
+        x: ta.x,
+        z: ta.z,
+        vx: Math.sin(ta.yaw) * ta.speed,
+        vz: Math.cos(ta.yaw) * ta.speed,
+        halfWidth: 1.0,
+        halfLength: 2.2,
+      });
+    }
+    for (let pi = 0; pi < policeUnits.length; pi++) {
+      const pu = policeUnits[pi];
+      if (!pu.active) continue;
+      crowdVehicles.push({
+        x: pu.pos.x,
+        z: pu.pos.z,
+        vx: pu.phys.vx,
+        vz: pu.phys.vz,
+        halfWidth: 1.05,
+        halfLength: 2.25,
+      });
+    }
+
+    const crowdEvents = crowd.update(
+      dt,
+      simTime,
+      sky.hour,
+      weather.rainIntensity,
+      { x: activePos.x, z: activePos.z, inCar: !onFoot, alive: !ended },
+      crowdVehicles,
+      { minX: activePos.x - 36, maxX: activePos.x + 36, minZ: activePos.z - 32, maxZ: activePos.z + 32 },
+      collision,
+      refreshPedModelAppearance,
+    );
+
+    for (const ev of crowdEvents) {
+      const pm = pedModels[ev.ped.id];
+      if (ev.kind === 'punch') {
+        pm?.punch(ev.step);
+        audio.playWeaponSfx('punch');
+        if (onFoot && !autoDemo && !ended) {
+          camRig.addShake(0.16);
+          armor = Math.max(0, armor - 8);
+          if (armor <= 0) {
+            carHealth = Math.max(0, carHealth - 8);
+            if (carHealth <= 0) triggerEndRun('WASTED');
+          }
+        }
+      } else if (ev.kind === 'shoot') {
+        pm?.shoot();
+        let fx = ev.fromX, fy = 1.28, fz = ev.fromZ;
+        if (pm) {
+          const muz = new THREE.Vector3();
+          if (characterBodies.heldWeapons.muzzleOf(pm, muz)) {
+            fx = muz.x;
+            fy = muz.y;
+            fz = muz.z;
+          }
+        }
+        const range = 20;
+        const tx = activePos.x + (Math.random() - 0.5) * 1.1;
+        const tz = activePos.z + (Math.random() - 0.5) * 1.1;
+        const d = Math.min(range, Math.hypot(tx - fx, tz - fz));
+        weapons.fireEnemyTracer(fx, fy, fz, fx + ev.dirX * d, 1.15, fz + ev.dirZ * d, 0xffe49a, false);
+        audio.playWeaponSfx('pistol');
+        if (!autoDemo && !ended && Math.random() < 0.45) {
+          if (!onFoot) applyDamage(4);
+          else {
+            armor = Math.max(0, armor - 7);
+            camRig.addShake(0.12);
+            if (armor <= 0) triggerEndRun('WASTED');
+          }
+        }
+      } else if (ev.kind === 'struckByCar') {
+        pm?.flash();
+        particles.burst({ x: ev.ped.x, y: 0.95, z: ev.ped.z, count: 10, speedMax: 6, colorStart: 0xffd26a, colorEnd: 0xff5c5c, additive: true });
+        audio.playImpact(0.55);
+        if (ev.carIndex === 0 && !onFoot) {
+          if (wantedDirector.cancelWitnessIfPed(ev.ped.id, ev.ped.x, ev.ped.z)) {
+            showToast('📵 911 CALL DROPPED — stayed clean!');
+          } else if (!ev.ped.suspect) {
+            addHeat(ev.ko ? 0.35 : 0.2, false, 'Hit & Run', 'assault');
+          } else {
+            ev.ped.suspect = false;
+            scoreKeeper.add('CITIZEN ARREST', 400);
+            cash += 120;
+            lifeCash += 120;
+            showToast('🏅 RAMMED FLEEING SUSPECT! +$120');
+          }
+        }
+      } else if (ev.kind === 'weaponDrop') {
+        spawnDroppedLoot(ev.x, ev.z, ev.weapon, ev.cash);
+      }
+    }
+
+    // Collect dropped weapon & cash loot from knocked-out armed NPCs!
+    for (let li = droppedLootPickups.length - 1; li >= 0; li--) {
+      const dl = droppedLootPickups[li];
+      dl.life -= dt;
+      dl.mesh.rotation.y += dt * 3.0;
+      dl.mesh.position.y = citySurfaceHeight(dl.x, dl.z) + 0.3 + Math.sin(simTime * 5 + dl.x) * 0.1;
+      if (Math.hypot(activePos.x - dl.x, activePos.z - dl.z) < 2.2) {
+        weapons.addAmmo(dl.weapon, dl.weapon === 'smg' ? 60 : 24);
+        cash += dl.cash;
+        lifeCash += dl.cash;
+        audio.playChime(3);
+        showToast(`🔫 +${dl.weapon.toUpperCase()} AMMO & +$${dl.cash}`);
+        syncControlsUi();
+        syncScoreHud();
+        dl.mesh.removeFromParent();
+        (dl.mesh.material as THREE.Material).dispose();
+        droppedLootPickups.splice(li, 1);
+      } else if (dl.life <= 0) {
+        dl.mesh.removeFromParent();
+        (dl.mesh.material as THREE.Material).dispose();
+        droppedLootPickups.splice(li, 1);
+      }
+    }
+
+    visualParity.update(dt, simTime, activePos.x, activePos.z);
 
     // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
     if (onFoot) {
@@ -3548,12 +3751,19 @@ const loop = new EngineLoop({
       if (!pm) continue;
       pm.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
       pm.root.rotation.set(0, p.yaw, 0);
+      pm.cowering = p.cower > 0;
+      pm.followStagger(p.stagger);
+      if (p.mode === 'shoot') {
+        pm.hold(p.gangId ? 'smg' : 'pistol', true);
+      } else if (pm.weapon !== null) {
+        pm.hold(null, false);
+      }
       const inView =
         p.x >= pedCullView.minX - 10 &&
         p.x <= pedCullView.maxX + 10 &&
         p.z >= pedCullView.minZ - 10 &&
         p.z <= pedCullView.maxZ + 10;
-      pm.update(dt, p.speed, false, Infinity, inView);
+      pm.update(dt, p.speed, p.mode === 'down', p.mode === 'down' ? p.timer : Infinity, inView);
     }
     characterBodies.setLighting(sky.night);
     characterBodies.flushAll(pedCullView);

@@ -174,7 +174,16 @@ export interface CombatContext {
   onAddCred: (amount: number, reason: string) => void;
   onCameraShake: (amount: number) => void;
   onToast: (msg: string) => void;
-  onPedHit?: (ped: PedestrianAgent, stunSec: number, fatal: boolean) => void;
+  onPedHit?: (
+    ped: PedestrianAgent,
+    stunSec: number,
+    fatal: boolean,
+    damage?: number,
+    knockPush?: number,
+    fromX?: number,
+    fromZ?: number,
+    isFire?: boolean,
+  ) => void;
   onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
   onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
   onHeliDamaged?: (dmg: number) => void;
@@ -591,13 +600,14 @@ export class CurbsideWeapons {
     this.ctx.audio.playWeaponSfx('punch');
     let hitAny = false;
     for (const p of this.ctx.peds) {
+      if ((p as { mode?: string }).mode === 'down') continue;
       const dx = p.x - origin.x;
       const dz = p.z - origin.z;
       const d = Math.hypot(dx, dz);
       if (d < range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.35) {
         hitAny = true;
         this.ctx.particles.burst({ x: p.x, y: 1.25, z: p.z, count: heavy ? 16 : 9, speedMax: 6, colorStart: 0xffe49a, colorEnd: 0xff5c5c, additive: true });
-        this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy);
+        this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy, dmg, heavy ? 3.4 : 0, origin.x, origin.z);
         this.ctx.onAddHeat(0.30, false, 'assault');
       }
     }
@@ -679,6 +689,7 @@ export class CurbsideWeapons {
 
       // 2. Pedestrians
       for (const p of this.ctx.peds) {
+        if ((p as { mode?: string }).mode === 'down') continue;
         const px = p.x - origin.x;
         const pz = p.z - origin.z;
         const proj = px * rx + pz * rz;
@@ -774,7 +785,7 @@ export class CurbsideWeapons {
         }
       } else if (hitKind === 'ped' && hitPed) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
-        this.ctx.onPedHit?.(hitPed, 4.0, true);
+        this.ctx.onPedHit?.(hitPed, 4.0, spec.damage >= 50, spec.damage, spec.id === 'shotgun' ? 3.2 : 0, origin.x, origin.z);
         this.ctx.onAddHeat(0.30 / spec.pellets, false, 'assault');
       } else if (hitKind === 'officer' && hitOff) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 9, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
@@ -863,11 +874,12 @@ export class CurbsideWeapons {
     }
     let affected = 0;
     for (const p of this.ctx.peds) {
+      if ((p as { mode?: string }).mode === 'down') continue;
       const dx = p.x - origin.x;
       const dz = p.z - origin.z;
       const d = Math.hypot(dx, dz);
       if (d < spec.range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.72) {
-        this.ctx.onPedHit?.(p, 3.2, false);
+        this.ctx.onPedHit?.(p, 3.2, false, 5, 4.2, origin.x, origin.z);
         affected++;
       }
     }
@@ -889,6 +901,7 @@ export class CurbsideWeapons {
     let bestDist = spec.range;
     let targetPed: PedestrianAgent | null = null;
     for (const p of this.ctx.peds) {
+      if ((p as { mode?: string }).mode === 'down') continue;
       const dx = p.x - origin.x;
       const dz = p.z - origin.z;
       const proj = dx * dir.x + dz * dir.z;
@@ -910,9 +923,11 @@ export class CurbsideWeapons {
     this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 16, speedMax: 6, colorStart: 0xe0f2fe, colorEnd: 0x0284c7, additive: true });
 
     if (targetPed) {
-      this.ctx.onPedHit?.(targetPed, 4.0, false);
+      this.ctx.onPedHit?.(targetPed, 4.0, false, 15, 2.2, origin.x, origin.z);
       this.ctx.onToast('⚡ TASER STUNNED TARGET (4s)!');
-      this.ctx.onAddHeat(0.30, false, 'assault');
+      if (!(targetPed as { suspect?: boolean }).suspect) {
+        this.ctx.onAddHeat(0.30, false, 'assault');
+      }
     } else if (this.ctx.officers) {
       for (const off of this.ctx.officers) {
         if (!off.active || off.mode === 'down') continue;
@@ -1008,10 +1023,12 @@ export class CurbsideWeapons {
 
     let hitSomething = false;
     for (const p of this.ctx.peds) {
+      if ((p as { mode?: string }).mode === 'down') continue;
       const d = Math.hypot(p.x - center.x, p.z - center.z);
       if (d < radius) {
         hitSomething = true;
-        this.ctx.onPedHit?.(p, 5.0, pedDmg * (1 - d / radius) > 50);
+        const dmg = pedDmg * (1 - d / radius);
+        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, center.x, center.z);
       }
     }
     for (const ag of this.ctx.traffic) {
@@ -1303,7 +1320,7 @@ export class CurbsideWeapons {
         fp.tick = 0.35;
         for (const p of this.ctx.peds) {
           if (Math.hypot(p.x - fp.x, p.z - fp.z) < 3.4) {
-            this.ctx.onPedHit?.(p, 3.0, true);
+            this.ctx.onPedHit?.(p, 3.0, false, 18, 0, fp.x, fp.z, true);
           }
         }
         for (const pol of this.ctx.police) {

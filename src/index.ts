@@ -125,6 +125,48 @@ export { steerSeek, steerArrive, steerFlee, steerPursuit, steerSeparation, type 
 export { TrafficSystem, CrowdSystem, type TrafficAgent, type TrafficArchetype, type PedestrianAgent } from './ai/traffic';
 export { AutopilotDriver, type AutopilotOptions, type AutopilotStepInput, type DynamicObstacle } from './ai/autopilot';
 export { FlowFieldGrid, type FlowFieldOptions } from './ai/flowField';
+export {
+  CURBSIDE_DISTRICTS,
+  NIGHTLIFE_BY_DISTRICT,
+  RAIN_THIN,
+  RAIN_HURRY,
+  KERB_IN,
+  PED_HP,
+  PED_STAGGER_SECONDS,
+  PED_KNOCKDOWN_SECONDS,
+  PED_KO_SECONDS,
+  PED_PUNCH_REACH,
+  PED_SHOOT_RANGE,
+  nightlifeFactor,
+  densityForDistrict,
+  rainPace,
+  classifyDistrictName,
+  CityMood,
+  buildSidewalkNetwork,
+  hasRefuge,
+  crossingPoint,
+  walkSignalSecondsLeft,
+  crossingClear,
+  nearestWalkPlace,
+  faceWalkAlong,
+  chooseWalkAtEnd,
+  rollPedTemper,
+  CurbsideCrowdSim,
+  type CurbsideDistrictKind,
+  type SidewalkSegment,
+  type WalkPolyline,
+  type WalkPlace,
+  type Crossing,
+  type CornerLinks,
+  type SidewalkNetwork,
+  type CrossingVehicleView,
+  type PedMode,
+  type PedTemper,
+  type PedHurtResult,
+  type CurbsidePed,
+  type CrowdCombatEvent,
+  type CrowdPlayerTarget,
+} from './ai/sidewalks';
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, type CharacterControlInput } from './physics/character';

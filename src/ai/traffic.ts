@@ -147,6 +147,8 @@ export class TrafficSystem {
   private castShadowsEnabled = true;
   private seededAroundPlayer = false;
   private recycleCursor = 0;
+  /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
+  crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -521,11 +523,15 @@ if (pkE == 2) {
         }
       }
 
-      // 1. Obey traffic lights before entering intersection stop line
-      if (!a.inTurn && distToEnd < 13.5 && distToEnd > 6.5) {
-        const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
-        if (sig === 'red' || (sig === 'yellow' && distToEnd > 8.5)) {
+      // 1. Obey traffic lights & yield to occupied pedestrian crosswalks before entering intersection stop line
+      if (!a.inTurn && distToEnd < 15.5 && distToEnd > 6.2) {
+        if (this.crossingBusyPredicate && this.crossingBusyPredicate(a.edge.id)) {
           targetSpeed = 0;
+        } else if (distToEnd < 13.5) {
+          const sig = this.graph.getSignalState(a.edge.to, a.edge.dx, a.edge.dz, simTime);
+          if (sig === 'red' || (sig === 'yellow' && distToEnd > 8.5)) {
+            targetSpeed = 0;
+          }
         }
       }
 
