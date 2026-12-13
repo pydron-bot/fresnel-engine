@@ -11,7 +11,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium } from 'playwright';
+import { launchGpuBrowser } from './headless-gpu.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map((a) => {
@@ -51,6 +51,7 @@ const PAGES = [
 ].filter((p) => !args.only || p.name.includes(args.only));
 
 const IGNORE = [
+  /Failed to load resource: the server responded with a status of/i, // reported by URL via page.on('response')
   /GPU stall due to ReadPixels/i, // SwiftShader perf notice, not an error
   /AudioContext was not allowed to start/i, // autoplay policy before first gesture
   /Automatic fallback to software WebGL has been deprecated/i,
@@ -71,18 +72,8 @@ if (!ready) {
   process.exit(1);
 }
 
-const launch = (angle) => chromium.launch({
-  args: [
-    '--enable-unsafe-webgpu',
-    `--use-angle=${angle}`,
-    ...(angle === 'vulkan' ? ['--use-vulkan=swiftshader'] : []),
-    '--enable-unsafe-swiftshader',
-    '--use-webgpu-adapter=swiftshader',
-    '--enable-features=Vulkan',
-    '--ignore-gpu-blocklist',
-    '--autoplay-policy=no-user-gesture-required',
-  ],
-});
+/** GPU-ready headless Chromium (SwiftShader WebGPU/WebGL; see scripts/headless-gpu.mjs for why). */
+const launch = (angle) => launchGpuBrowser(angle);
 // A fresh browser per page: a GPU-process crash or context loss in one demo (SwiftShader runs out of memory after
 // many heavy pages in one process) must not poison the pages after it, so each result stands on its own.
 if (shots) mkdirSync(shots, { recursive: true });
@@ -101,6 +92,11 @@ for (const backend of backends) {
       if (m.type() === 'error' || /validation error|WebGPU.*error|Shader.*error/i.test(t)) errors.push(`console: ${t.slice(0, 300)}`);
     });
     page.on('requestfailed', (r) => errors.push(`requestfailed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
+    // HTTP errors by URL (the console's "Failed to load resource" line has no URL). The full Chromium build asks for
+    // /favicon.ico, which the demos don't ship: that one is expected.
+    page.on('response', (r) => {
+      if (r.status() >= 400 && !new URL(r.url()).pathname.endsWith('/favicon.ico')) errors.push(`http ${r.status()}: ${r.url()}`);
+    });
     const q = [pg.query, backend === 'webgl' ? 'backend=webgl' : ''].filter(Boolean).join('&');
     const url = `http://localhost:${port}/${pg.path}${q ? `?${q}` : ''}`;
     const t0 = Date.now();
