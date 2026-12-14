@@ -825,6 +825,11 @@ export interface SidewalkPed {
   gangId: string | null;
   /** Borrowed by a scripted game scene so upkeep won't recycle them mid-scene. */
   sceneLocked: boolean;
+  /**
+   * v6.6.2: put away by {@link SidewalkCrowdSim.setDensity} (a lower quality tier's crowd): off the world, held like a
+   * scene's ped (`sceneLocked`) so nothing borrows or recycles it, until the density rises again.
+   */
+  dormant?: boolean;
   /** True if fleeing a street crime (mugger / shoplifter / suspect) — tackling them doesn't add heat! */
   suspect: boolean;
   /** Whether this ped already dropped their weapon/cash on KO during this life. */
@@ -963,6 +968,40 @@ export class SidewalkCrowdSim {
         hairHex: 0x281c16,
         hiddenByLod: false,
       });
+    }
+  }
+
+  /** v6.6.2: walkers in the world (of `pedestrians.length`, the pool); see {@link setDensity}. */
+  get density(): number {
+    let n = 0;
+    for (const p of this.pedestrians) if (!p.dormant) n++;
+    return n;
+  }
+
+  /**
+   * v6.6.2: how many of the pool's walkers are in the world (a quality tier's crowd). Walkers spread evenly over the
+   * pool are put away (`dormant`: far off the world and `sceneLocked`, so no scene borrows them) or let back, where the
+   * off-screen recycling brings them in round the player within a second or two. A walker a scene holds stays.
+   */
+  setDensity(n: number): void {
+    const total = this.pedestrians.length;
+    const want = Math.max(0, Math.min(total, Math.round(n)));
+    for (let k = 0; k < total; k++) {
+      const p = this.pedestrians[k];
+      const on = Math.floor(((k + 1) * want) / total) > Math.floor((k * want) / total);
+      if (!on && !p.dormant) {
+        if (p.sceneLocked) continue;
+        p.dormant = true;
+        p.sceneLocked = true;
+        p.mode = 'walk';
+        p.gangId = null;
+        p.x = p.z = 1e6;
+        p.vx = p.vz = p.speed = 0;
+      } else if (on && p.dormant) {
+        // Still far off the world: the recycling (> 82 m, out of view) places it.
+        p.dormant = false;
+        p.sceneLocked = false;
+      }
     }
   }
 

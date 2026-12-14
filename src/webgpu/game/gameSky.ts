@@ -34,6 +34,12 @@ import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
 import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
 
+/**
+ * v6.6.2: the key light (and its shadows) turns in steps of this, rad (0.2°: a 12 m wall's shadow end moves ~4 cm a
+ * step, about every 0.4 s of the day cycle), so between steps the shadow map's texel grid holds still.
+ */
+export const SHADOW_DIR_STEP = (0.2 * Math.PI) / 180;
+
 export interface GameSkyOptions {
   /** Time of day in hours [0, 24) (default 17.3). */
   hour?: number;
@@ -133,6 +139,9 @@ export class GameSky implements PipelineSkySource {
   private readonly envFill: number;
   private readonly sunArr: [number, number, number] = [0, 1, 0];
   private readonly box = createShadowBox();
+  /** The key light's direction as last stepped (see `SHADOW_DIR_STEP`). */
+  private readonly shadowDir = new THREE.Vector3();
+  private shadowDirSet = false;
   /** The shadow camera holds a `fitShadowView` box (restored to the camera-centred square on the next update). */
   private fitted = false;
 
@@ -266,6 +275,13 @@ export class GameSky implements PipelineSkySource {
       this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night) * this.hemiIntensity;
       this.shadowStrength = 1;
     }
+    // v6.6.2: the light turns in steps of SHADOW_DIR_STEP (the clock moves the sun ~0.5°/s): a light basis turning
+    // every frame moved every shadow texel every frame, and the texel snapping can't hold that still (shimmer).
+    if (!this.shadowDirSet || this.shadowDir.angleTo(keyDir) > SHADOW_DIR_STEP) {
+      this.shadowDir.copy(keyDir);
+      this.shadowDirSet = true;
+    }
+    keyDir = this.shadowDir;
     this.lightDir.copy(keyDir);
     if (keyed) this.sun.shadow.intensity = this.shadowStrength;
 
@@ -338,7 +354,7 @@ export class GameSky implements PipelineSkySource {
    */
   fitShadowView(view: GroundRect): void {
     if (!this.sun.castShadow) return;
-    fitShadowBox(view, this.lightDir, this.sun.shadow.mapSize.x, this.box);
+    fitShadowBox(view, this.lightDir, this.sun.shadow.mapSize.x, this.box, true);
     applyShadowBox(this.sun, this.box);
     this.fitted = true;
   }

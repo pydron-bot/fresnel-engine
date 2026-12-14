@@ -89,3 +89,50 @@ export class GpuTimer {
     return [...this.ms].map(([k, v]) => `${k} ${v.toFixed(1)}`).join(' · ');
   }
 }
+
+/** The parts of three's WebGL timestamp-query pool {@link guardTimerQueries} looks at. */
+interface GuardPool { activeQuery: number | null }
+/** The parts of three's WebGL backend {@link guardTimerQueries} wraps. */
+interface GuardBackend {
+  isWebGPUBackend?: boolean;
+  timestampQueryPool?: Record<string, GuardPool | null | undefined>;
+  initTimestampQuery?: (type: string, uid: string) => void;
+  prepareTimestampBuffer?: (type: string, uid: string) => void;
+  __fresnelQueryGuard?: boolean;
+}
+
+/**
+ * May a new GPU timer query start now? WebGL 2 has one `TIME_ELAPSED_EXT` query at a time for the whole context, but
+ * three r186 keeps one timestamp pool per query type (render / compute), each tracking only its own active query: a
+ * compute pass inside a render pass, or a pool that runs full (it resets its own `activeQuery` to null while that
+ * query is still running on the GPU, then begins the next) starts a second one, and the browser logs
+ * "beginQuery: a query is already active" (about 90 per benchmark run in 6.5.1). No while any pool has a query
+ * running; so a pass inside another is never timed on its own, and a pool only ever wraps with nothing running.
+ */
+export function timerQueryMayBegin(pools: Record<string, GuardPool | null | undefined>): boolean {
+  for (const k in pools) if (pools[k] && pools[k]!.activeQuery !== null) return false;
+  return true;
+}
+
+/**
+ * Keep three's WebGL 2 backend to one GPU timer query at a time (see {@link timerQueryMayBegin}): a pass that starts
+ * while another pass's query runs is simply not timed (it is inside the outer pass's time anyway). No-op on WebGPU
+ * (its timestamp writes nest freely) and when called twice. Returns whether it installed.
+ */
+export function guardTimerQueries(backend: unknown): boolean {
+  const b = backend as GuardBackend;
+  if (!b || b.isWebGPUBackend || b.__fresnelQueryGuard || typeof b.initTimestampQuery !== 'function' || typeof b.prepareTimestampBuffer !== 'function') return false;
+  const init = b.initTimestampQuery.bind(b);
+  const prepare = b.prepareTimestampBuffer.bind(b);
+  b.initTimestampQuery = (type, uid) => {
+    if (!timerQueryMayBegin(b.timestampQueryPool ?? {})) return;
+    init(type, uid);
+  };
+  b.prepareTimestampBuffer = (type, uid) => {
+    // A pass whose query never began (guarded above) may have no pool of its type yet.
+    if (!b.timestampQueryPool?.[type]) return;
+    prepare(type, uid);
+  };
+  b.__fresnelQueryGuard = true;
+  return true;
+}

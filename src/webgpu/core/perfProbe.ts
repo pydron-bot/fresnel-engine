@@ -230,10 +230,15 @@ export class PerfProbe {
   /**
    * Declare warm-up over (loading, prewarm and the first frames done): everything counted from here on is "after
    * warm-up" — pipelines compiled now are stutters a player sees. Call again to re-baseline (e.g. after a tier change).
+   *
+   * The frame interval open at the mark (from the last warm-up frame to the next game frame: the GPU drain, the
+   * loading screen going away) belongs to loading, not play: it is dropped, so it never counts as a hitch "after
+   * warm-up" (v6.6.2: WebGL's 2.6 s load-time freeze did).
    */
   markWarm(): void {
     this.warmCounters = this.snapshot();
     this.warmAtMs = now();
+    this.frameStart = 0;
   }
 
   /** Record a game event (spawn, asset load, map switch …) so hitches in this frame name it. */

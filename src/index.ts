@@ -487,9 +487,11 @@ export {
   createShadowBox,
   fitShadowBox,
   applyShadowBox,
+  holdHalf,
   type ShadowBox,
   type GroundRect,
 } from './world/sunShadow';
+export { createHorizonBackdrop, ringHeight, type HorizonBackdropOptions } from './world/horizonBackdrop';
 export {
   worldLight,
   useLampField,
@@ -733,7 +735,7 @@ export {
 export { ComputeSwarmField, type SwarmOptions } from './vfx/swarmField';
 
 // Assets & GLTF/GLB Model Loader
-export { AssetLibrary, type CloneModelOptions } from './assets/gltfLibrary';
+export { AssetLibrary, bakeInstancedModel, type CloneModelOptions } from './assets/gltfLibrary';
 export {
   VehicleGlbLibrary,
   VehicleGlbLoadError,

@@ -110,9 +110,15 @@ export function untrackCarLights(rec: CarLightTrack): void {
   rec.tracked = false;
 }
 
-/** Are a car's lamps on (not burnt out, moved within the last {@link LIGHTS_LINGER} s)? 1 or 0. */
-export function lampsOn(rec: CarLightTrack, charred: boolean): number {
-  return !charred && rec.idle < LIGHTS_LINGER ? 1 : 0;
+/**
+ * Are a car's lamps on? 1 or 0. The original: not burnt out and moved within the last {@link LIGHTS_LINGER} s (its
+ * stand-in for "someone is driving it": parked cars stay dark). v6.6.2: also whenever someone is at the wheel
+ * (`driven`: a lane car waiting at a junction, in a queue or a jam, the player sitting in their car), so a car stuck
+ * in Fresnel's denser traffic (96 + 26 cars on the City to the original's 24) no longer goes dark after 20 s with its
+ * driver in it: at dusk and at night most of a jammed street's cars had no beams. On wherever the original's are.
+ */
+export function lampsOn(rec: CarLightTrack, charred: boolean, driven = false): number {
+  return !charred && (driven || rec.idle < LIGHTS_LINGER) ? 1 : 0;
 }
 
 /** The LOOK panel's light strengths (1 = the original's). */

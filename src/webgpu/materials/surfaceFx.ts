@@ -15,7 +15,7 @@
  * of `onBeforeCompile` string patches.
  */
 import * as THREE from 'three/webgpu';
-import { clamp, dot, float, max, normalView, positionViewDirection, pow, uniform } from 'three/tsl';
+import { abs, clamp, dot, float, fwidth, length, max, mix, normalView, positionViewDirection, positionWorld, pow, smoothstep, uniform } from 'three/tsl';
 import type { Feature } from '../core/shaderfx';
 import { applySpecularAa } from '../terrain/surface';
 
@@ -62,4 +62,33 @@ export function silhouetteRimFeature(rimColor: THREE.ColorRepresentation, streng
     },
   };
   return { feature, color: color as unknown as SilhouetteRim['color'], strength: uStrength as unknown as SilhouetteRim['strength'] };
+}
+
+/** Feature id used by {@link footprintSpecularAaFeature}. */
+export const FOOTPRINT_SPEC_AA_ID = 'footprint-spec-aa';
+
+/**
+ * v6.6.2: specular anti-aliasing for detailed flat surfaces (window facades): a surface whose detail (window frames,
+ * glossy panes, bumps) is finer than a pixel at this distance and angle gets rougher, so its highlights can't flicker
+ * from pixel to pixel as the camera moves. The pixel's footprint on the surface, m (`fwidth(positionWorld)`), raises
+ * the roughness toward `floor` between `from` and `to` m per pixel, and a grazing view (the facades along a street at
+ * the screen's edges) by up to `grazing` more. Near and face-on, nothing changes.
+ */
+export function footprintSpecularAaFeature(o: { from?: number; to?: number; floor?: number; grazing?: number } = {}): Feature {
+  const from = o.from ?? 0.025;
+  const to = o.to ?? 0.2;
+  const floorRough = o.floor ?? 0.6;
+  const grazing = o.grazing ?? 0.35;
+  return {
+    id: FOOTPRINT_SPEC_AA_ID,
+    slots: {
+      roughness: (prev) => {
+        const footprint = length(fwidth(positionWorld));
+        const far = smoothstep(from, to, footprint);
+        const ndv = clamp(abs(dot(normalView, positionViewDirection)), 0, 1);
+        const graze = pow(float(1).sub(ndv), 3).mul(grazing).mul(smoothstep(from * 0.5, to * 0.5, footprint));
+        return clamp(max(prev as N, mix(prev as N, float(floorRough), far)).add(graze), 0, 1) as N;
+      },
+    },
+  };
 }

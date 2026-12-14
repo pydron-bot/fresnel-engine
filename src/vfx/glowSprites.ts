@@ -13,6 +13,7 @@
  * camera (about one axis or both), pulled a little toward it so the bodywork they sit on doesn't cut them.
  */
 import * as THREE from 'three/webgpu';
+import { keepSceneVelocity } from '../webgpu/post/velocity';
 import { abs, attribute, cameraPosition, float, Fn, If, length, max, mix, positionWorld, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
 
 /** Where a headlight cone's two lamps sit, as a fraction of its half-width (callers size the cone to put them on the model's). */
@@ -132,6 +133,8 @@ export class GlowSprites {
     geo.setAttribute('aGlow', this.look);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     mat.name = 'fe-glow-sprites';
+    // v6.6.2: additive light leaves the motion of what it lies on.
+    keepSceneVelocity(mat);
     mat.fog = false;
     mat.lights = false;
     const glow = varying(attribute('aGlow', 'vec4'), 'vGlow');

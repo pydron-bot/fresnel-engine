@@ -7,6 +7,9 @@
  * light's orthonormal basis (ax, ay, az); the box's half-sizes grow in `SIZE_STEP` m steps (so zooming doesn't
  * resize it every frame) and its centre is snapped to whole light-space shadow texels, so shadow edges stay still
  * instead of crawling as the camera moves. `GameSky.fitShadowView` drives a `DirectionalLight` with it.
+ *
+ * Fresnel (v6.6.2, `holdSize`): the size is held with hysteresis between steps (see {@link holdHalf}); `GameSky` also
+ * turns the light in small fixed steps (`SHADOW_DIR_STEP`), so the texel grid holds still between them.
  */
 import * as THREE from 'three/webgpu';
 
@@ -55,7 +58,7 @@ const p = new THREE.Vector3();
  * (unit vector toward the light), with a `mapSize`² shadow map. The box's light-space axes match what three.js uses
  * for a DirectionalLight (camera.lookAt with +Y up), so snapping lines up with the real shadow texels.
  */
-export function fitShadowBox(view: GroundRect, toLight: THREE.Vector3, mapSize: number, out: ShadowBox): ShadowBox {
+export function fitShadowBox(view: GroundRect, toLight: THREE.Vector3, mapSize: number, out: ShadowBox, holdSize = false): ShadowBox {
   az.copy(toLight).normalize();
   ax.crossVectors(UP, az);
   if (ax.lengthSq() < 1e-8) ax.set(1, 0, 0); // light straight overhead
@@ -84,8 +87,14 @@ export function fitShadowBox(view: GroundRect, toLight: THREE.Vector3, mapSize: 
     minZ = Math.min(minZ, z);
     maxZ = Math.max(maxZ, z);
   }
-  const halfWidth = Math.ceil((maxX - minX) / 2 / SHADOW_SIZE_STEP) * SHADOW_SIZE_STEP;
-  const halfHeight = Math.ceil((maxY - minY) / 2 / SHADOW_SIZE_STEP) * SHADOW_SIZE_STEP;
+  let halfWidth = Math.ceil((maxX - minX) / 2 / SHADOW_SIZE_STEP) * SHADOW_SIZE_STEP;
+  let halfHeight = Math.ceil((maxY - minY) / 2 / SHADOW_SIZE_STEP) * SHADOW_SIZE_STEP;
+  if (holdSize) {
+    // Fresnel (v6.6.2): keep the last size until the view outgrows it or shrinks two steps under it, so a view
+    // hovering at a step boundary (the lead camera at speed) doesn't flip the texel size, re-rasterising every shadow.
+    halfWidth = holdHalf(out.halfWidth, halfWidth);
+    halfHeight = holdHalf(out.halfHeight, halfHeight);
+  }
   const texelX = (2 * halfWidth) / mapSize;
   const texelY = (2 * halfHeight) / mapSize;
   const cx = Math.round((minX + maxX) / 2 / texelX) * texelX;
@@ -102,6 +111,11 @@ export function fitShadowBox(view: GroundRect, toLight: THREE.Vector3, mapSize: 
   out.texelX = texelX;
   out.texelY = texelY;
   return out;
+}
+
+/** A held box half-size: `prev` while `need` is within (prev − 2 steps, prev], else `need`. */
+export function holdHalf(prev: number, need: number): number {
+  return need <= prev && need > prev - 2 * SHADOW_SIZE_STEP ? prev : need;
 }
 
 /**
