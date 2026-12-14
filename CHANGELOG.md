@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Curbside 1:1 UI & story port plan (`ext/ui-story-plan`)
+- Added **`docs/UI_STORY_PORT_PLAN.md`**: full read-only inventory of original Curbside's `src/ui/` (100 files,
+  23,796 LOC) and story/progression state machine (`Title → Character Pick → Cold Open → Story Jobs → Saves →
+  BUSTED / WASTED → Post-Opening Safe House`), mapping to existing `examples/curbside-city/` code, engine-generic
+  UI kit vs Curbside-only split, `Settings → Handling` integration (`handlingSettings.ts`), and a 5-phase port
+  roadmap with 1:1 headless esbuild test fixtures.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
