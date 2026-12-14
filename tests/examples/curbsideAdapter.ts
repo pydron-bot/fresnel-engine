@@ -20,13 +20,15 @@ import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from '../../examples/
 import { NORTHRIDGE_SPECIES, SHARK_WATERS } from '../../examples/curbside-city/wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from '../../examples/curbside-city/mapStyle';
 import { pickCrowdBody, randomCrowdOutfit } from '../../examples/curbside-city/characterProfile';
+import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../../examples/curbside-city/vehicles';
+import type { VehicleArchetype } from '../../examples/curbside-city/economy';
 
 export interface CurbsideSimAdapter {
   createTraffic(
     scene: THREE.Scene,
     graph: RoadGraph,
     count: number,
-    o: { country: boolean; parkedCount: number; seed: number; rng?: () => number },
+    o: { country: boolean; parkedCount: number; seed: number; rng?: () => number; physics?: boolean },
   ): TrafficSystem;
   createCrowd(graph: RoadGraph, count: number, o: { seed: number; areaName: (x: number, z: number) => string }): SidewalkCrowdSim;
   createWildlife(scene: THREE.Scene, graph: RoadGraph, o: { rng: () => number }): WildlifeHerdSystem;
@@ -46,6 +48,14 @@ export const curbsideAdapter: CurbsideSimAdapter = {
       parkedCount: o.parkedCount,
       seed: o.seed,
       rng: o.rng,
+      // 6.6.1: with Curbside's handling tables (bodies, specs and the long vehicles' rear axles, health).
+      physics: o.physics
+        ? {
+            specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
+            bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],
+            healthFor: (a) => VEHICLE_HEALTH[a as VehicleArchetype],
+          }
+        : undefined,
     }),
   createCrowd: (graph, count, o) =>
     new SidewalkCrowdSim(graph, count, {

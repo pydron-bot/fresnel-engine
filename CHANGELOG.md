@@ -1,5 +1,66 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: vehicle collisions, long-vehicle steering, AI driving, gunfire on cars
+- **Vehicles passed through each other** (a pickup and a van inside a bus at a crosswalk). Lane-following traffic
+  only kept a centre-to-centre gap to the car ahead in its lane (6 m, 4.2 m for a tailgater: inside a car, let alone
+  a bus's 12 m) and nothing at all against cars meeting it in a junction, turning or changing lanes, parked or woken
+  cars, the player's car or the police; the player's car left standing and burnt-out police cars collided with
+  nobody; deep hits between long bodies stayed inside each other for several steps. Now (`src/ai/traffic.ts`): a lane
+  car never takes a step (along its lane, through a turn, or a sideways lane-offset change) that deepens an overlap
+  with any vehicle's real body (`bodyOverlap`, grown by `BODY_MARGIN` 0.14 m; agents found through 16 m spatial
+  buckets, plus the game's `TrafficSystem.externalBodies`: the player's car, the police); held `BLOCK_GIVE_UP` 4 s by
+  something that won't move (a parked, woken or burnt-out car in the road, or a car held by it in turn; 8 s for the
+  player's car or a police car) it is recycled out of view, else woken to back out round it. Headway is length-aware as the original's (`clearDistance`'s
+  `longer`, `vehicleObstacles`: a long body is seen a point per circle), the stop gap never under two bodies; a woken
+  car rejoins its lane only where that spot is clear, and one put back past a junction's box entry holds where it is
+  instead of being pulled back into the car behind. **`collideVehiclesFully`** (`physics/vehicleContacts.ts`; the
+  original parts one pair of circles a step, the same flaw): further separation passes in the same step. Curbside
+  (`main.ts`): the player's car left standing moves on its own sim (shoved, slid, stopped by its walls) and collides
+  with traffic and the police; burnt-out police cars with traffic and each other.
+- **The player on foot walked through vehicles** (a bus's front). `collidePedVehicle` (1:1 original
+  `systems/physics.ts`, `PED_RADIUS` 0.35): pushed out of every circle of a vehicle's body, the part of their
+  velocity into it taken away. The player (radius 0.48) against every vehicle (moving, parked, woken, wrecks,
+  burnt-out cruisers, their own car), the officers on foot too; `SidewalkCrowdSim` against vehicles that carry their
+  `heading` and `body` (`CrossingVehicleView`: struck by and pushed out of the real footprint, 1:1 `touchesCar`).
+  A car only pushes (the original); Fresnel's knock-down from one coming at over 8.5 m/s stays, now off the footprint.
+- **Long vehicles turned like cars** (user-approved departure from the original, which turns every vehicle about its
+  middle). `VehicleSpec.pivot`: on grip `stepVehicle` yaws a vehicle about its rear axle (the velocity is the axle's,
+  the body swings round it; a loose rear, a spin or a burnout pivot about the middle again). Curbside's `REAR_AXLES`
+  (vehicles.glb's wheel nodes: the mean of each model's unsteered axles' z) for the bodies longer than the original's
+  own long-vehicle line (`CAR_BODY.reach + 0.3`): limo 2.3, swat 1.85, ambulance 1.75, fire and garbage trucks
+  2.675, tow truck 1.75, ice-cream van 1.65, bus 3.6, logging truck 1.18, RV 1.6, snowplough 2.05 m; a saloon's axle
+  (1.35 m) is under what a driver notices, so the short cars keep the original's handling to the bit. Lane traffic's
+  long vehicles keep their middle on the lane with their rear axle trailing (moving only along their heading). Every
+  other handling number is the original's. A bus's tail now swings out less than half as far in a tight turn.
+- **AI cars steered back and forth and sometimes drove in circles.** Woken traffic's recovery driver hunted between
+  two near-equal lanes every 0.5 s, gave wrong-way lock reversing, aimed inside its turning circle and flipped gear
+  every step: it now keeps its lane unless another is 3 m better, eases its wheel (`STEER_EASE`), reverses in legs of
+  at least 1 s with the original's opposite lock, slows for a point it couldn't turn into, and backs out when it goes
+  round in circles (a turn in 8 s within 12 m); the second time, or 30 s without its lane, it gives up (hazards on)
+  and is recycled out of view. Lane cars' yaw no longer flicks between their motion and the road at 0.8 m/s (the
+  slew fades in from a crawl); a siren's pull-over is held 1.2 s. Police pursuit (`curbsidePhysics.ts`): the swerve
+  goes round the nearest car ahead (the port took the first in the list) and keeps its side 0.8 s, eased in; box and
+  ram ranges have hysteresis (a quarry crawling at 3 m/s flicked the mode each step); the wheel moves at most 6/s;
+  never aiming inside the turning circle; circling backs it out and finds the road afresh.
+- **Shooting cars didn't damage them.** Rounds were tested against a 1.8 m circle round a traffic car's middle
+  (1.9 m for police) with a 2D projection a pitched first-person or chase shot fooled, so most of a bus and many
+  first-person shots missed; parked-off player's cars and burnt-out cruisers weren't targets. `rayHitVehicle`
+  (`weapons.ts`): the original's bullet circles (0.9 × each body circle) stood up to the body's height
+  (`vehicleHeight`: 1.7 m a car, 2.5 a van, 3.1 a bus or truck, 1.4 a bike), into a side, an end or down onto the
+  roof; for every gun's every pellet, melee and rockets (by body distance), against traffic (moving, parked, woken,
+  wrecks), police and burnt-out police cars and the player's own car left standing. A hit throws sparks back toward
+  the shooter with a flare and a wisp of smoke (1:1 original `Effects.impact`); 34 × `VEHICLE_SHARE` 0.35 a pistol
+  round: a saloon smokes from the 4th, burns from the 7th.
+- Tests: `tests/vehicleFixes661.test.ts` (rear axles against vehicles.glb, tail swing before/after, short cars
+  unchanged, lane traffic's trailing axle, following a bus, stopping for the player's car, long bodies parted,
+  people against a bus's whole length and the crowd, pistol rounds to smoke and fire, a bus side-on and end-on, every
+  gun, first-person and over-the-roof shots, police, husks and the player's car); `tests/trafficDense.test.ts` (180 s
+  of 122 City cars, a shove every 2 s: no circling, no overlap over 0.3 m, steering flips per second);
+  `tests/pursuitSteering.test.ts` (four cruisers chasing through traffic: no circling, steady wheels); the traffic
+  golden snapshots re-captured and `trafficCityPhysics` added.
+
 ## 6.6.0
 
 ### Curbside Phase 5: knockable poles and props, wall breaches

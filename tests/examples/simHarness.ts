@@ -97,6 +97,37 @@ export function trafficScenario(ad: CurbsideSimAdapter, mapId: 'city' | 'northri
   };
 }
 
+/**
+ * 6.6.1: the City's traffic with Curbside's physics tables (bodies, the long vehicles' rear axles), cars knocked
+ * onto physics now and then (a shove, as the player or the police give): lane-following with real footprints, the
+ * recovery driver, rejoining. Records poses, who's woken and the deepest overlap between any two cars.
+ */
+export function trafficPhysicsScenario(ad: CurbsideSimAdapter): unknown {
+  const map = loadCurbsideMap('city');
+  const { graph } = graphAndAreas(map);
+  const traffic = ad.createTraffic(new THREE.Scene(), graph, 96, { country: false, parkedCount: 26, seed: map.seed || 1337, physics: true });
+  const player = new THREE.Vector3(map.places.spawn.x, 0, map.places.spawn.z);
+  const trace: string[] = [];
+  const dt = 1 / 60;
+  for (let f = 0; f < 1800; f++) {
+    const t = f * dt;
+    player.set(map.places.spawn.x + Math.cos(t * 0.05) * 40, 0, map.places.spawn.z + Math.sin(t * 0.05) * 40);
+    if (f % 150 === 75) {
+      const a = traffic.agents[(f * 7) % 96];
+      a.sim.vx += Math.cos(f) * 5;
+      a.sim.vz += Math.sin(f) * 5;
+      traffic.wake(a);
+    }
+    traffic.update(dt, t, player, 0.4);
+    traffic.consumeEvents();
+    if (f % 180 === 0) trace.push(digest(traffic.agents.map((a) => [a.x, a.z, a.yaw, a.speed, a.loose])));
+  }
+  return {
+    trace,
+    agents: traffic.agents.map((a) => ({ id: a.id, archetype: a.archetype, x: a.x, z: a.z, yaw: a.yaw, speed: a.speed, loose: a.loose, parked: a.parked })),
+  };
+}
+
 export function crowdScenario(ad: CurbsideSimAdapter, mapId: 'city' | 'lowkey'): unknown {
   const map = loadCurbsideMap(mapId);
   const { graph, areaMap } = graphAndAreas(map);
@@ -282,6 +313,7 @@ export function runAllScenarios(ad: CurbsideSimAdapter): Record<string, unknown>
   return {
     trafficCity: trafficScenario(ad, 'city'),
     trafficNorthridge: trafficScenario(ad, 'northridge'),
+    trafficCityPhysics: trafficPhysicsScenario(ad),
     crowdCity: crowdScenario(ad, 'city'),
     crowdLowkey: crowdScenario(ad, 'lowkey'),
     wildlife: wildlifeScenario(ad),
