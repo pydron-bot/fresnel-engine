@@ -405,6 +405,21 @@ export interface CloudSystem {
 const cloudQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let cloudState = undefined as unknown as THREE.RendererUtils.RendererState;
 
+/** The cloud palette's fixed tints, lerped toward every frame in `update` (module constants: no per-frame allocation). */
+const CLOUD_TINT = {
+  SUN_DAY: new THREE.Color(1.06, 1.03, 0.98),
+  SUN_GOLDEN: new THREE.Color(1.45, 0.72, 0.30),
+  SUN_NIGHT: new THREE.Color(0.26, 0.34, 0.56),
+  TOP_GOLDEN: new THREE.Color(0.32, 0.30, 0.56),
+  TOP_NIGHT: new THREE.Color(0.035, 0.055, 0.12),
+  SHADOW_GOLDEN: new THREE.Color(0.22, 0.17, 0.30),
+  SHADOW_NIGHT: new THREE.Color(0.018, 0.026, 0.055),
+  HORIZ_GOLDEN: new THREE.Color(1.08, 0.58, 0.32),
+  HORIZ_NIGHT: new THREE.Color(0.04, 0.06, 0.12),
+  CIRRUS_GOLDEN: new THREE.Color(1.38, 0.72, 0.58),
+  CIRRUS_NIGHT: new THREE.Color(0.14, 0.19, 0.32),
+} as const;
+
 /** Build the shared cloud volumes, shadow map, reflection dome, and TSL density sampler. */
 export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
   const shapeTex = bakeShapeVolume();
@@ -696,31 +711,31 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
 
       // Sun direct tint: crisp pure warm-white at midday, molten amber-gold at golden hour
       sunLitCol.copy(sunColor);
-      if (day > 0.01) sunLitCol.lerp(new THREE.Color(1.06, 1.03, 0.98), day * 0.62);
-      if (golden > 0.01) sunLitCol.lerp(new THREE.Color(1.45, 0.72, 0.30), golden * 0.72);
-      if (night > 0.3) sunLitCol.lerp(new THREE.Color(0.26, 0.34, 0.56), night);
+      if (day > 0.01) sunLitCol.lerp(CLOUD_TINT.SUN_DAY, day * 0.62);
+      if (golden > 0.01) sunLitCol.lerp(CLOUD_TINT.SUN_GOLDEN, golden * 0.72);
+      if (night > 0.3) sunLitCol.lerp(CLOUD_TINT.SUN_NIGHT, night);
       u.sunCol.value.copy(sunLitCol);
 
       // Zenith skylight (illuminates top-facing shadowed cloud domes)
-      skyTopCol.setRGB(0.28, 0.52, 0.92).lerp(new THREE.Color(0.32, 0.30, 0.56), golden * 0.78);
-      if (night > 0.3) skyTopCol.lerp(new THREE.Color(0.035, 0.055, 0.12), night);
+      skyTopCol.setRGB(0.28, 0.52, 0.92).lerp(CLOUD_TINT.TOP_GOLDEN, golden * 0.78);
+      if (night > 0.3) skyTopCol.lerp(CLOUD_TINT.TOP_NIGHT, night);
       u.skyTop.value.copy(skyTopCol);
 
       // Underside shadow ambient: cool slate-blue at noon, rich plum/violet-indigo at sunset (never muddy brown!)
-      skyShadowCol.setRGB(0.25, 0.35, 0.52).lerp(new THREE.Color(0.22, 0.17, 0.30), golden * 0.85);
+      skyShadowCol.setRGB(0.25, 0.35, 0.52).lerp(CLOUD_TINT.SHADOW_GOLDEN, golden * 0.85);
       // Stormy rain clouds deepen underside contrast further
       skyShadowCol.multiplyScalar(1 - rain * 0.24);
-      if (night > 0.3) skyShadowCol.lerp(new THREE.Color(0.018, 0.026, 0.055), night);
+      if (night > 0.3) skyShadowCol.lerp(CLOUD_TINT.SHADOW_NIGHT, night);
       u.skyShadow.value.copy(skyShadowCol);
 
       // Horizon aerial-perspective tint
-      skyHorizCol.setRGB(0.56, 0.74, 0.96).lerp(new THREE.Color(1.08, 0.58, 0.32), golden * 0.88);
-      if (night > 0.3) skyHorizCol.lerp(new THREE.Color(0.04, 0.06, 0.12), night);
+      skyHorizCol.setRGB(0.56, 0.74, 0.96).lerp(CLOUD_TINT.HORIZ_GOLDEN, golden * 0.88);
+      if (night > 0.3) skyHorizCol.lerp(CLOUD_TINT.HORIZ_NIGHT, night);
       u.skyHoriz.value.copy(skyHorizCol);
 
       // High-altitude 7.5 km cirrus tint: pure snowy white at midday, luminous rose-peach/coral alpenglow at sunset!
-      cirrusCol.setRGB(1.02, 1.02, 1.05).lerp(new THREE.Color(1.38, 0.72, 0.58), golden * 0.88);
-      if (night > 0.3) cirrusCol.lerp(new THREE.Color(0.14, 0.19, 0.32), night);
+      cirrusCol.setRGB(1.02, 1.02, 1.05).lerp(CLOUD_TINT.CIRRUS_GOLDEN, golden * 0.88);
+      if (night > 0.3) cirrusCol.lerp(CLOUD_TINT.CIRRUS_NIGHT, night);
       u.cirrusCol.value.copy(cirrusCol);
 
       // C7: Subtle occasional distant storm lightning flashes when rain & cloud cover are both stormy.

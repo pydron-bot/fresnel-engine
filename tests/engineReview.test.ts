@@ -27,3 +27,27 @@ describe('B1 GamePipeline.render extra holds for one frame (FrameOverrides)', ()
     expect(f.fogMul).toBe(2);
   });
 });
+
+describe('A1 clouds.update: palette tints are module constants (no per-frame Color allocation)', () => {
+  it('golden-hour and night palettes match the pre-change values and repeat exactly', async () => {
+    const THREE = await import('three/webgpu');
+    const { buildCloudSystem } = await import('../src/webgpu/sky/clouds');
+    const c = buildCloudSystem(new THREE.Scene());
+    const cam = new THREE.PerspectiveCamera();
+    const opts = { volumetric: true, coverage: 0.5, type: 0.5, phase: 'HG', noise: 'Perlin', shadows: false };
+    const run = (el: number, night: number) => {
+      const sun = new THREE.Vector3(0.6, el, 0.3).normalize();
+      c.update({} as never, cam, 1, 1, 0.2, sun, new THREE.Color(1, 0.9, 0.8), night, opts);
+      const u = c.uniforms;
+      return [u.sunCol, u.skyTop, u.skyShadow, u.skyHoriz, u.cirrusCol].map((x) => (x.value as InstanceType<typeof THREE.Color>).toArray().map((v) => +v.toFixed(5)));
+    };
+    const golden = run(0.06, 0);
+    const night = run(-0.3, 0.9);
+    expect(run(0.06, 0)).toEqual(golden);
+    expect(run(-0.3, 0.9)).toEqual(night);
+    expect({ golden, night }).toEqual(PINNED_CLOUD_PALETTE);
+    c.dispose();
+  });
+});
+/** clouds.update's colours at 6.7.0 (before the tints became constants), rounded to 5 places. */
+const PINNED_CLOUD_PALETTE = {"golden":[[1.28697,0.79095,0.49034],[0.30742,0.3692,0.67323],[0.21667,0.2052,0.33859],[0.96214,0.61626,0.46506],[1.29841,0.788,0.68653]],"night":[[0.334,0.396,0.584],[0.0595,0.1015,0.2],[0.04,0.05672,0.099],[0.092,0.128,0.204],[0.228,0.273,0.393]]};
