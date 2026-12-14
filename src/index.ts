@@ -797,7 +797,11 @@ export {
   type ClipData,
   type CharacterTemplate,
   type CharacterTemplateInput,
+  type CharacterLodOptions,
 } from './assets/characterBatch';
+
+// Humanoid person model: standard 18-bone rig, low-poly body with LODs, IK-authored standard clips, GLB writer
+export * from './assets/humanoid/index';
 
 // Input: the virtual-controller system (floating sticks, point-to-steer, pedal pad, per-device action layer, tuning)
 export * from './input/index';
