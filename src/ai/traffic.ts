@@ -56,6 +56,7 @@ import {
 } from '../physics/vehicleDamage';
 import { applyCarWear } from '../assets/carWear';
 import { rampBodyPitch } from '../physics/ramps';
+import { copyLaneShift, createLaneShift, laneShifting, laneShiftRate, settleLaneShift, stepLaneShift, type LaneShift } from './laneShift';
 import { followLean, drawnLean, stepTipped, LEAN_FOLLOW, TIPPED_LIFT, TIPPED_ROLL } from '../physics/twoWheelers';
 
 /** Vehicle archetype id (free-form, chosen by the game, e.g. `'sedan'`). */
@@ -558,6 +559,15 @@ export class TrafficSystem {
   private readonly nodeArms: Int32Array;
   /** Seconds each agent has been yielding to cross traffic (breaks symmetric yield deadlocks). */
   private readonly crossYieldTimer: Float32Array;
+  /**
+   * 6.6.2 smooth lane changes (`laneShift.ts`): each agent's planned shift, the offset it last wrote (a write from
+   * elsewhere, e.g. a car put back on its lane, re-settles the plan there) and how much of a distracted driver's
+   * wander is on (eased in and out, so it never jumps).
+   */
+  private readonly laneShifts: LaneShift[];
+  private readonly laneWritten: Float64Array;
+  private readonly wanderGain: Float32Array;
+  private readonly shiftUndo: LaneShift = createLaneShift();
   private readonly waitFrame: Int32Array;
   private frame = 0;
   /** Simulation clock used for junction hold time-outs. */
@@ -660,6 +670,9 @@ export class TrafficSystem {
     this.heldSince = new Float64Array(n);
     this.waitingJunction = new Int32Array(n).fill(-1);
     this.crossYieldTimer = new Float32Array(n);
+    this.laneShifts = Array.from({ length: n }, () => createLaneShift(2.6));
+    this.laneWritten = new Float64Array(n).fill(NaN);
+    this.wanderGain = new Float32Array(n);
     this.waitFrame = new Int32Array(n);
     this.blockTime = new Float32Array(n);
     this.blockerOf = new Int32Array(n).fill(-1);
@@ -1046,7 +1059,16 @@ export class TrafficSystem {
    * picked one (within `JUNCTION_CLAIM_DIST` of the junction) and through the turn: −1 left, +1 right, 0 straight.
    */
   signalOf(a: TrafficAgent): number {
-    if (a.loose || a.parked || !a.occupied || a.wrecked || !a.nextEdge) return 0;
+    if (a.loose || a.parked || !a.occupied || a.wrecked) return 0;
+    if (!a.nextEdge) {
+      // 6.6.2 (departure: the original's drivers only indicate turns): pulling out to overtake, back in, or over for
+      // a siren, it indicates the way it's moving across for as long as the shift lasts. The offset is metres to the
+      // right of the road's centre line, so a falling offset is a move to the left.
+      const sh = this.laneShifts[a.id];
+      if (!sh || !laneShifting(sh) || a.inTurn) return 0;
+      const rate = laneShiftRate(sh);
+      return Math.abs(sh.target - a.laneOffset) > 0.4 && Math.abs(rate) > 1e-3 ? (rate < 0 ? -1 : 1) : 0;
+    }
     const k = turnKind(a.edge, a.nextEdge);
     return k === 'left' ? -1 : k === 'right' ? 1 : 0;
   }
@@ -1698,9 +1720,21 @@ export class TrafficSystem {
           ? 0.35
           : yieldingToSiren
           ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
-          : 2.6 + wander;
+          : 2.6;
       const prevOffset = a.laneOffset;
-      a.laneOffset += (wantOffset - a.laneOffset) * Math.min(1, safeDt * 3.8);
+      // 6.6.2: an S-curve over the road the car covers (`laneShift.ts`), nose first, instead of the 3.8 / s chase
+      // that slid a car 5 m sideways in under a second. A distracted driver's wander rides on top, eased in and out.
+      const shift = this.laneShifts[i];
+      const wg0 = this.wanderGain[i];
+      if (a.laneOffset !== this.laneWritten[i]) {
+        settleLaneShift(shift, a.laneOffset - wg0 * wander);
+      }
+      copyLaneShift(this.shiftUndo, shift);
+      const wantWander = !a.overtaking && !abortHold && !yieldingToSiren ? 1 : 0;
+      const wg = wg0 + (wantWander - wg0) * Math.min(1, safeDt * 0.8);
+      this.wanderGain[i] = wg;
+      a.laneOffset = stepLaneShift(shift, wantOffset, a.speed, safeDt) + wg * wander;
+      this.laneWritten[i] = a.laneOffset;
 
       // v6.3.0: on burst tyres (a stinger) it runs on its rims at FLAT_TOP less of its top speed, for good.
       const flat = a.damage.flat ?? 0;
@@ -1742,6 +1776,9 @@ export class TrafficSystem {
       if (blocker !== -1) {
         a.speed = 0;
         a.laneOffset = prevOffset;
+        copyLaneShift(shift, this.shiftUndo);
+        this.wanderGain[i] = wg0;
+        this.laneWritten[i] = a.laneOffset;
         a.braking = true;
         this.blockTime[i] += safeDt;
         this.blockerOf[i] = blocker;
