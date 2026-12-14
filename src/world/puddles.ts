@@ -1,0 +1,177 @@
+/**
+ * `src/world/puddles.ts` — Standalone 1:1 port of Curbside's gutter puddle mask, Lagarde rain
+ * ripple rings, Fresnel sky/lamp/sun specular, and tyre spray rate (`islandPaving.ts` & `fxDriving.ts`).
+ *
+ * Includes both pure CPU evaluators (for 1:1 unit tests and gameplay wet-traction queries) and a
+ * reusable WebGPU/TSL surface helper (`createPuddleUniforms`, `puddleOverlayNode`).
+ */
+import * as THREE from 'three/webgpu';
+import { clamp, dot, float, floor, Fn, fract, length, max, mix, normalize, pow, sin, smoothstep, step, uniform, vec2, vec3 } from 'three/tsl';
+
+export const TYRE_SPRAY_MIN_WETNESS = 0.15;
+export const TYRE_SPRAY_MIN_SPEED = 6;
+export const TYRE_SPRAY_TINT = [0.62, 0.67, 0.74] as const;
+
+function ss(e0: number, e1: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+  return t * t * (3 - 2 * t);
+}
+
+/** Gutter pooling factor from distance to kerb `kerb = halfWidth - abs(u)` (`islandPaving.ts:732`). */
+export function cityGutterMask(kerbDist: number): number {
+  return 0.45 + (1.0 - 0.45) * (1.0 - ss(0.6, 3.0, kerbDist));
+}
+
+/** Pure CPU hash matching `ubHash(p)` (`fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453)`). */
+export function puddleHashCpu(px: number, pz: number): number {
+  const s = Math.sin(px * 127.1 + pz * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Pure CPU value noise matching `ubNoise(p)`. */
+export function puddleNoiseCpu(px: number, pz: number): number {
+  const ix = Math.floor(px);
+  const iz = Math.floor(pz);
+  const fx = px - ix;
+  const fz = pz - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uz = fz * fz * (3 - 2 * fz);
+  const a = puddleHashCpu(ix, iz);
+  const b = puddleHashCpu(ix + 1, iz);
+  const c = puddleHashCpu(ix, iz + 1);
+  const d = puddleHashCpu(ix + 1, iz + 1);
+  return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
+}
+
+/** 3-octave FBM matching `ubFbm(p)`. */
+export function puddleFbmCpu(px: number, pz: number): number {
+  return (
+    puddleNoiseCpu(px, pz) * 0.5 +
+    puddleNoiseCpu(px * 2.0, pz * 2.0) * 0.25 +
+    puddleNoiseCpu(px * 4.0, pz * 4.0) * 0.125
+  ) / 0.875;
+}
+
+/**
+ * Evaluate 1:1 Curbside puddle mask at world `(wx, wz)` (`islandPaving.ts:628`).
+ * `gutter`: `cityGutterMask(kerb)` on streets, `0.45` on junctions, `0.2` on sidewalks.
+ */
+export function evalPuddleMaskCpu(wx: number, wz: number, wetness: number, gutter = 1): number {
+  if (wetness <= 0) return 0;
+  const fbm = puddleFbmCpu(wx * 0.35 + 20, wz * 0.35 + 20);
+  return ss(0.74 - 0.12 * wetness, 0.82 - 0.12 * wetness, fbm) * wetness * gutter;
+}
+
+/** Evaluate 1:1 Lagarde rain ripple ring intensity & normal slope at `(wx, wz, time, rain)`. */
+export function evalLagardeRippleCpu(
+  wx: number,
+  wz: number,
+  time: number,
+  rain: number,
+): { ring: number; slopeX: number; slopeZ: number } {
+  if (rain <= 0.02) return { ring: 0, slopeX: 0, slopeZ: 0 };
+  const cx = Math.floor(wx / 0.9);
+  const cz = Math.floor(wz / 0.9);
+  const ax = (cx + 0.25 + 0.5 * puddleHashCpu(cx, cz)) * 0.9;
+  const az = (cz + 0.25 + 0.5 * puddleHashCpu(cx + 7, cz + 7)) * 0.9;
+  const tRaw = time * 0.9 + puddleHashCpu(cx + 3, cz + 3);
+  const t = tRaw - Math.floor(tRaw);
+  const dx = wx - ax;
+  const dz = wz - az;
+  const dLen = Math.hypot(dx, dz) + 1e-4;
+  const band = 1 - ss(0, 0.04, Math.abs(dLen - t * 0.42));
+  const active = puddleHashCpu(cx + 11, cz + 11) <= rain ? 1 : 0;
+  const ring = band * (1 - t) * active;
+  const wave = Math.sin((dLen - t * 0.42) * 38.0) * ring * 0.24;
+  return { ring, slopeX: (dx / dLen) * wave, slopeZ: (dz / dLen) * wave };
+}
+
+/** 1:1 rear-wheel tyre spray emission rate (particles/s) (`fxDriving.ts:401-404`). */
+export function tyreSprayRate(speedMs: number, wetness: number, scale = 1): number {
+  if (wetness <= TYRE_SPRAY_MIN_WETNESS || speedMs <= TYRE_SPRAY_MIN_SPEED) return 0;
+  return Math.min(26, (speedMs - TYRE_SPRAY_MIN_SPEED) * 1.1) * wetness * scale;
+}
+
+export interface PuddleUniforms {
+  readonly uWetness: ReturnType<typeof uniform<'float'>>;
+  readonly uRain: ReturnType<typeof uniform<'float'>>;
+  readonly uNight: ReturnType<typeof uniform<'float'>>;
+  readonly uTime: ReturnType<typeof uniform<'float'>>;
+  readonly uSunDir: ReturnType<typeof uniform<'vec3'>>;
+  readonly uSkyTint: ReturnType<typeof uniform<'vec3'>>;
+  readonly uLampColor: ReturnType<typeof uniform<'vec3'>>;
+}
+
+export function createPuddleUniforms(): PuddleUniforms {
+  return {
+    uWetness: uniform(0),
+    uRain: uniform(0),
+    uNight: uniform(0),
+    uTime: uniform(0),
+    uSunDir: uniform(new THREE.Vector3(0.4, 0.6, 0.5).normalize()),
+    uSkyTint: uniform(new THREE.Vector3(0.7, 0.8, 0.95)),
+    uLampColor: uniform(new THREE.Vector3(1.0, 0.82, 0.55)),
+  };
+}
+
+/**
+ * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node.
+ * Returns `{ color, emissive, puddle }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any, gutterNode: any, u: PuddleUniforms) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const hash2 = (p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const noise2 = (p: any) => {
+    const i = floor(p);
+    const f = fract(p);
+    const s = f.mul(f).mul(vec2(3.0).sub(f.mul(2.0)));
+    const a = hash2(i);
+    const b = hash2(i.add(vec2(1.0, 0.0)));
+    const c = hash2(i.add(vec2(0.0, 1.0)));
+    const d = hash2(i.add(vec2(1.0, 1.0)));
+    return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
+  };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const fbm2 = (p: any) =>
+    noise2(p).mul(0.5).add(noise2(p.mul(2.0)).mul(0.25)).add(noise2(p.mul(4.0)).mul(0.125)).div(0.875);
+
+  const puddle = smoothstep(
+    float(0.74).sub(u.uWetness.mul(0.12)),
+    float(0.82).sub(u.uWetness.mul(0.12)),
+    fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)),
+  ).mul(u.uWetness).mul(gutterNode);
+
+  const darkened = vec3(baseColor).mul(float(1.0).sub(u.uWetness.mul(0.35)).sub(puddle.mul(0.45)));
+
+  const emissive = Fn(() => {
+    const w = vec2(worldPosXZ);
+    const cell = floor(w.div(0.9));
+    const at = cell.add(0.25).add(vec2(hash2(cell), hash2(cell.add(7.0))).mul(0.5)).mul(0.9);
+    const t = fract(u.uTime.mul(0.9).add(hash2(cell.add(3.0))));
+    const dVec = w.sub(at);
+    const dLen = length(dVec).add(1e-4);
+    const ring = float(1.0).sub(smoothstep(0.0, 0.04, dLen.sub(t.mul(0.42)).abs()));
+    const rainOn = step(0.02, u.uRain);
+    const rippleRing = ring.mul(float(1.0).sub(t)).mul(step(hash2(cell.add(11.0)), u.uRain)).mul(rainOn);
+    const ripSlope = dVec.div(dLen).mul(sin(dLen.sub(t.mul(0.42)).mul(38.0))).mul(rippleRing).mul(0.24);
+
+    const pN = normalize(vec3(ripSlope.x, 1.0, ripSlope.y));
+    const pv = normalize(vec3(viewDir));
+    const pFres = float(0.04).add(pow(float(1.0).sub(clamp(dot(pN, pv), 0.0, 1.0)), 4.0).mul(0.96));
+    const pHalf = normalize(pv.add(normalize(u.uSunDir)));
+    const pSunSpec = pow(max(dot(pN, pHalf), 0.0), 72.0).mul(float(1.0).sub(u.uNight)).mul(max(u.uSunDir.y, 0.0));
+
+    const dayTerm = u.uSkyTint.mul(float(0.04).add(pFres.mul(0.22))).mul(float(1.0).sub(u.uNight));
+    const nightTerm = vec3(0.10, 0.13, 0.20).mul(float(0.08).add(pFres.mul(0.28))).add(u.uLampColor.mul(pFres.mul(0.05))).mul(u.uNight);
+    const sunTerm = vec3(1.0, 0.95, 0.85).mul(pSunSpec.mul(0.45));
+    const rippleGlow = rippleRing.mul(
+      u.uSkyTint.mul(0.08).mul(float(1.0).sub(u.uNight))
+        .add(vec3(0.28, 0.34, 0.46).mul(0.22).add(u.uLampColor.mul(0.10)).mul(u.uNight)),
+    );
+    return puddle.mul(dayTerm.add(nightTerm).add(sunTerm).add(rippleGlow));
+  })();
+
+  return { color: darkened, emissive, puddle };
+}

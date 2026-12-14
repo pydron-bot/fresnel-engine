@@ -1075,3 +1075,72 @@ export {
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export * as gpu from './webgpu';
+
+// Phase 6 Environment & World Effects (1:1 standalone modules)
+export {
+  WeatherCycle,
+  SNOW_SHARE,
+  RAIN_SUN_CUT,
+  RAIN_FILL_GAIN,
+  RAIN_SHADOW_KEEP,
+  DEFAULT_WEATHER_CYCLE_OPTIONS,
+  rainSun,
+  rainShadow,
+  rainFill,
+  weatherExposureBoost,
+  type WeatherCycleOptions,
+  type WeatherState,
+} from './world/weatherCycle';
+export {
+  cityGutterMask,
+  puddleHashCpu,
+  puddleNoiseCpu,
+  puddleFbmCpu,
+  evalPuddleMaskCpu,
+  evalLagardeRippleCpu,
+  tyreSprayRate,
+  createPuddleUniforms,
+  puddleOverlayNode,
+  type PuddleUniforms,
+} from './world/puddles';
+export {
+  SEE_THROUGH_STUB,
+  BAYER_4X4,
+  seeThroughRadius,
+  canopyCutRadius,
+  evalSeeThroughKCpu,
+  bayerDiscardCpu,
+  createSeeThroughUniforms,
+  seeThroughAlphaNode,
+  type SeeThroughUniforms,
+} from './render/seeThrough';
+export {
+  FIREWORKS_CENTRE,
+  FIREWORKS_RADIUS,
+  FIREWORKS_EVERY,
+  FIREWORKS_FLASH,
+  FIREWORKS_MAX_BURSTS,
+  FIREWORKS_COLOURS,
+  SEARCHLIGHT_MAX,
+  SEARCHLIGHT_APART,
+  SEARCHLIGHT_MIN_HEIGHT,
+  SEARCHLIGHT_REACH,
+  SPRINKLER_CYCLE,
+  SPRINKLER_ON,
+  FLYOVER_GAP_MIN,
+  FLYOVER_GAP_SPREAD,
+  FLYOVER_INITIAL_WAIT,
+  FLYOVER_SPECS,
+  STREET_MOOD,
+  UMBRELLA_COLOURS,
+  STEAM_EVERY,
+  STEAM_TINTS,
+  fireworksLevel,
+  searchlightHeading,
+  sprinklerOn,
+  sprinklerAngle,
+  flyoverHours,
+  steamTintForDistrict,
+  waterRippleFrame,
+  type SearchlightSpec,
+} from './world/worldEffects';

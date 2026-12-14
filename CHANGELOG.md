@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Phase 6 Environment & World Effects (1:1 standalone engine modules)
+- **`src/world/weatherCycle.ts`**: 1:1 port of Curbside's deterministic `WeatherCycle` state machine (`SNOW_SHARE = 0.35`, `firstDry`/`dry`/`wet`/`rampIn`/`rampOut`/`wetTime`/`dryRate`/`coverTime`/`meltRate`, `set`/`step`/`save`/`restore`) plus `rainSun`, `rainShadow`, `rainFill`, and `weatherExposureBoost`.
+- **`src/world/puddles.ts`**: 1:1 wet road & puddle module with CPU reference (`cityGutterMask`, `evalPuddleMaskCpu`, `evalLagardeRippleCpu`, `tyreSprayRate`) and reusable TSL node (`createPuddleUniforms`, `puddleOverlayNode`) for fBm puddle darkening, Lagarde rain ripples, and Fresnel sky/lamp/sun specular.
+- **`src/render/seeThrough.ts`**: 1:1 building & tree-canopy occlusion cutout (`SEE_THROUGH_STUB = 0.9`, `seeThroughRadius`, `canopyCutRadius`, `evalSeeThroughKCpu`, `bayerDiscardCpu`, `createSeeThroughUniforms`, `seeThroughAlphaNode` analytic 4×4 Bayer TSL node).
+- **`src/world/worldEffects.ts`**: 1:1 world effects helpers (`fireworksLevel`, `searchlightHeading`, `sprinklerOn`, `sprinklerAngle`, `flyoverHours`, `FLYOVER_SPECS`, `STREET_MOOD`, `UMBRELLA_COLOURS`, `steamTintForDistrict`, `waterRippleFrame`).
+- **Showcase, Tests & Wiring**: Added `examples/phase6-showcase/`, `tests/phase6Modules1to1.test.ts` pinned against `tests/fixtures/curbsidePhase6_1to1.json` (`< 1e-9` parity), and `docs/WIRING_TASK9_PHASE6.md`.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
