@@ -1640,8 +1640,10 @@ SwiftShader and prints the report (`--isolate`: one page load per scenario × ti
 compiles). Absolute times under SwiftShader mean nothing, but compiles after warm-up, rebuilds and the attribution
 do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends (phone tier), plus one
 WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur and the instancing velocity path, with a crowd
-surge that grows a character batch), and fails when play compiles a pipeline, rebuilds the chain or logs an error;
-CI runs it after the smoke test.
+surge that grows a character batch), and fails when play compiles a pipeline or builds a node material, rebuilds the
+chain, reports 0 draws or logs an error; CI runs it after the smoke test. Intervals in which the page was paused (tab
+hidden; or a ≥ 5 s gap with no main-thread or compile work, `isPausedInterval`) are left out of every number and
+reported as `paused (tab hidden) N s` (`paused`, `trustworthy: false` in the JSON).
 
 Habits that keep frames fast:
 

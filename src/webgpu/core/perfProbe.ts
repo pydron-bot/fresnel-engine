@@ -28,6 +28,7 @@ import {
   emptyHitchCounts,
   FrameRing,
   HITCH_THRESHOLDS_MS,
+  isPausedInterval,
   type HitchCounts,
   type HitchRecord,
 } from '../../core/frameStats';
@@ -164,12 +165,16 @@ export class PerfProbe {
   /** Last frame interval / JS time (ms). */
   lastIntervalMs = 0;
   lastJsMs = 0;
+  /** Whether the last interval was a pause (tab hidden …; see `isPausedInterval`), and pauses so far. */
+  lastPaused = false;
+  pauses = 0;
+  pausedMs = 0;
 
   private readonly renderer: THREE.WebGPURenderer;
   private readonly maxHitches: number;
   private readonly autoWarmFrames: number;
   private readonly restore: (() => void)[] = [];
-  private readonly frameListeners: ((intervalMs: number, nowMs: number) => void)[] = [];
+  private readonly frameListeners: ((intervalMs: number, nowMs: number, paused: boolean) => void)[] = [];
   private readonly hitchListeners: ((h: HitchRecord) => void)[] = [];
   private compileSeq = 0;
   private frameStart = 0;
@@ -252,8 +257,11 @@ export class PerfProbe {
     this.win.resizes++;
   }
 
-  /** Listen to every frame boundary (`intervalMs` of the frame that just ended). Returns an unsubscribe function. */
-  onFrame(fn: (intervalMs: number, nowMs: number) => void): () => void {
+  /**
+   * Listen to every frame boundary (`intervalMs` of the frame that just ended; `paused`: the page was paused during
+   * it — tab hidden …). Returns an unsubscribe function.
+   */
+  onFrame(fn: (intervalMs: number, nowMs: number, paused: boolean) => void): () => void {
     this.frameListeners.push(fn);
     return () => { const i = this.frameListeners.indexOf(fn); if (i >= 0) this.frameListeners.splice(i, 1); };
   }
@@ -305,16 +313,28 @@ export class PerfProbe {
       const js = Math.max(0, Math.min(interval, (this.jsEnd > this.frameStart ? this.jsEnd : t) - this.frameStart));
       this.lastIntervalMs = interval;
       this.lastJsMs = js;
-      this.intervals.push(interval);
-      this.jsTimes.push(js);
       this.totals.frames++;
       const hidden = this.hiddenInWindow || (typeof document !== 'undefined' && document.visibilityState === 'hidden');
-      if (!hidden && interval > this.hitchThresholdMs) {
-        addHitch(this.totals.hitches, interval, [this.hitchThresholdMs, HITCH_THRESHOLDS_MS[1], HITCH_THRESHOLDS_MS[2]]);
-        this.recordHitch(t, interval, js);
+      const w0 = this.win;
+      const work = w0.pipelines + w0.computePipelines + w0.nodeBuilds + w0.postRebuilds + w0.programs
+        + this.prev1.pipelines + this.prev2.pipelines + this.prev1.postRebuilds + this.prev2.postRebuilds;
+      // A paused interval (tab hidden …) is no frame the player waited for: not in the rings, not a hitch; listeners
+      // are told (`paused`), so fps / histograms can leave it out too and report it on its own.
+      const paused = isPausedInterval({ intervalMs: interval, jsMs: js, hidden, work });
+      this.lastPaused = paused;
+      if (paused) {
+        this.pauses++;
+        this.pausedMs += interval;
+      } else {
+        this.intervals.push(interval);
+        this.jsTimes.push(js);
+        if (interval > this.hitchThresholdMs) {
+          addHitch(this.totals.hitches, interval, [this.hitchThresholdMs, HITCH_THRESHOLDS_MS[1], HITCH_THRESHOLDS_MS[2]]);
+          this.recordHitch(t, interval, js);
+        }
       }
       if (!this.warmCounters && this.totals.frames >= this.autoWarmFrames) this.markWarm();
-      for (let i = 0; i < this.frameListeners.length; i++) this.frameListeners[i](interval, t);
+      for (let i = 0; i < this.frameListeners.length; i++) this.frameListeners[i](interval, t, paused);
     }
     this.frameStart = t;
     this.hiddenInWindow = false;

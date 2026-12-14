@@ -33,6 +33,9 @@ import { PerfProbe } from '../core/perfProbe';
 import type { CloudSystem } from '../sky/clouds';
 
 /** Render Lab preset name for each engine quality tier. */
+/** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
+const PREWARM_FRAME: Partial<PostFrame> = { ssrStrength: 1, motionBlurStrength: 1 };
+
 /**
  * Tiers on which gameplay-driven runtime effects (`setSsr`, `setMotionBlur`, `setDof`) may switch on. SSR needs a
  * normals pre-pass (a second scene render) and motion blur a velocity buffer: neither belongs on phone/low.
@@ -635,7 +638,9 @@ export class GamePipeline {
       setPostPrewarming(true);
       try {
         this.advanceNodeFrame();
-        this.render(0);
+        // The faded runtime effects run at full strength in these (unseen) frames, so whatever the GPU and driver do
+        // on a pass's first real workload (SSR's first hits on a wet road …) happens here, not mid-game.
+        this.render(0, undefined, PREWARM_FRAME);
       } finally {
         setPostPrewarming(false);
         restore();
@@ -798,12 +803,26 @@ export class GamePipeline {
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.disposed) return;
     this.perf.renderBegin();
+    const info = this.renderer.info.render;
+    const d0 = info.drawCalls;
+    const t0 = info.triangles;
     try {
       this.renderFrame(dt, sunDir, extra);
     } finally {
+      // Snapshot this frame's counts now: three's own rAF tick resets `renderer.info` (`autoReset`), and whether it
+      // runs before or after the game's tick is up to the browser — read later (the next frame's start, a HUD
+      // refresh), `info` was often already 0 (6.5.0: "0 draws · 0.0k tris" in the benchmark and diagnostics).
+      // Nothing resets it inside this synchronous call, so the delta is exactly this frame's (all passes).
+      const d1 = info.drawCalls;
+      const t1 = info.triangles;
+      this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
+      this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
       this.perf.renderEnd();
     }
   }
+
+  private lastDraws = 0;
+  private lastTriangles = 0;
 
   private renderFrame(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.resizeRebuildAt > 0 && performanceNow() >= this.resizeRebuildAt) {
@@ -850,10 +869,9 @@ export class GamePipeline {
     }
   }
 
-  /** Draw calls and triangles of the last frame (all passes). */
+  /** Draw calls and triangles of the last {@link render} (all passes), whenever it is read. */
   get stats(): { draws: number; triangles: number } {
-    const i = this.renderer.info.render;
-    return { draws: i.drawCalls, triangles: i.triangles };
+    return { draws: this.lastDraws, triangles: this.lastTriangles };
   }
 
   /** The current post graph's named nodes (for inspection / advanced tweaking). */

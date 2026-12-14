@@ -9,6 +9,7 @@ import {
   frameHistogram,
   formatHistogram,
   hitchCause,
+  isPausedInterval,
   percentile,
   summarizeFrames,
   type BenchHost,
@@ -69,6 +70,20 @@ describe('frame statistics', () => {
     expect([...r.copyTo()]).toEqual([3, 4, 5]);
     expect(r.last()).toBe(5);
     expect(r.summary().maxMs).toBe(5);
+  });
+});
+
+describe('pauses (tab hidden) vs freezes', () => {
+  it('hidden is always a pause; a long gap is one only with no main-thread or compile work around it', () => {
+    expect(isPausedInterval({ intervalMs: 80, jsMs: 5, hidden: true, work: 0 })).toBe(true);
+    // The user's 20 s chase frame with the tab in the background, if visibility was missed: idle gap.
+    expect(isPausedInterval({ intervalMs: 20266, jsMs: 3, hidden: false, work: 0 })).toBe(true);
+    // 6.4.0's prewarm freeze: 10 s of main-thread work — a hitch.
+    expect(isPausedInterval({ intervalMs: 10328, jsMs: 10326, hidden: false, work: 502 })).toBe(false);
+    // …and the 11.8 s GPU wait after it (little JS, but the pipelines were created just before) — a hitch.
+    expect(isPausedInterval({ intervalMs: 14883, jsMs: 310, hidden: false, work: 502 })).toBe(false);
+    expect(isPausedInterval({ intervalMs: 6000, jsMs: 3, hidden: false, work: 1 })).toBe(false);
+    expect(isPausedInterval({ intervalMs: 1200, jsMs: 3, hidden: false, work: 0 })).toBe(false);
   });
 });
 
@@ -209,6 +224,31 @@ describe('benchmark scenario runner', () => {
     void r;
   });
 
+  it('a paused interval (tab hidden) is not measured, not a settle frame and does not advance the scenario clock', async () => {
+    const log: string[] = [];
+    const host = fakeHost(log);
+    const seen: boolean[] = [];
+    const frame = host.frame;
+    host.frame = (ms, run, paused) => { seen.push(!!paused); if (!paused) frame(ms, run); };
+    const runner = new BenchScenarioRunner(host, { settleFrames: 1, maxStepMs: 100 });
+    const done = runner.start([{ name: 'p', duration: 0.3 }]);
+    await flush();
+    expect(runner.phase).toBe('settle');
+    runner.tick(20266, true); // hidden during settle: still settling
+    expect(runner.phase).toBe('settle');
+    runner.tick(16);
+    expect(runner.phase).toBe('measure');
+    runner.tick(100);
+    runner.tick(20266, true);
+    expect(runner.t).toBeCloseTo(0.1);
+    for (let i = 0; i < 10 && runner.running; i++) { runner.tick(100); await flush(); }
+    const [r] = await done;
+    expect(r.frames).toEqual([100, 100, 100]);
+    expect(seen).toContain(true);
+    const run = (runner as unknown as { plan: { pauses: number; pausedMs: number }[] }).plan[0];
+    expect(run).toMatchObject({ pauses: 1, pausedMs: 20266 });
+  });
+
   it('cancel resolves with the results so far', async () => {
     const runner = new BenchScenarioRunner(fakeHost([]), { settleFrames: 0 });
     const done = runner.start(scenarios);
@@ -235,7 +275,8 @@ describe('benchmark URL and report', () => {
       hitchCauses: { 'pipeline compile': { count: 1, totalMs: 400, maxMs: 400 } },
       worstHitches: [{ ms: 400, cause: 'pipeline compile', text: describeHitch(hitch({ intervalMs: 400, pipelines: 2, labels: ['Smoke@fx'] })) }],
       afterWarmup: { pipelines: 2, computePipelines: 0, programs: 2, nodeBuilds: 1, postRebuilds: 0, rebuildReasons: [], textures: 0, buffers: 0, compiled: [{ label: 'Smoke@fx', kind: 'render', count: 2 }] },
-      warmup: { ms: 3000, pipelines: 150, postRebuilds: 1 }, jsMs: 4, draws: { avg: 120, max: 130 }, triangles: { avg: 250000, max: 260000 }, errors: [],
+      warmup: { ms: 3000, pipelines: 150, postRebuilds: 1 }, jsMs: 4, draws: { avg: 120, max: 130 }, triangles: { avg: 250000, max: 260000 },
+      paused: { count: 1, ms: 20266 }, trustworthy: false, errors: [],
     };
     const report: GameBenchReport = {
       app: 'Test', version: '1', engine: '1', timestamp: 't', url: '', env: { backend: 'WebGPU', ua: 'x' }, pass: false, pipelineBudget: 0,
@@ -245,5 +286,8 @@ describe('benchmark URL and report', () => {
     expect(text).toContain('FAIL: pipelines compiled after warm-up 2');
     expect(text).toContain('drive');
     expect(text).toContain('compiled after warm-up: Smoke@fx ×2');
+    // 6.5.1: a hidden-tab pause is reported on its own, on the row and in the detail.
+    expect(text).toContain('paused (tab hidden) 20.3 s');
+    expect(text).toContain('mid-measurement');
   });
 });

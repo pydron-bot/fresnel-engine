@@ -44,3 +44,26 @@ describe('GamePipeline post-effect stack', () => {
     expect(new PostEffectStack().apply(input, ctx)).toBe(input);
   });
 });
+
+describe('GamePipeline.stats', () => {
+  // 6.5.0 read `renderer.info` when asked; three resets it in its own rAF tick, so a read after that tick (the
+  // benchmark samples at the next frame's start) gave 0 draws / 0 triangles on the report's high-tier GPU run.
+  it("keeps the last render's draws and triangles across three's per-tick info reset", () => {
+    const info = { render: { drawCalls: 40, triangles: 9000 } };
+    const fake = {
+      disposed: false,
+      perf: { renderBegin() {}, renderEnd() {} },
+      renderer: { info },
+      renderFrame() {
+        info.render.drawCalls += 310; // shadow maps, pre-pass, scene pass, post quads …
+        info.render.triangles += 1_200_000;
+      },
+    };
+    gpu.GamePipeline.prototype.render.call(fake as never, 1 / 60);
+    // three's rAF tick resets the counters before anyone reads them.
+    info.render.drawCalls = 0;
+    info.render.triangles = 0;
+    const stats = Object.getOwnPropertyDescriptor(gpu.GamePipeline.prototype, 'stats')!.get!.call(fake);
+    expect(stats).toEqual({ draws: 310, triangles: 1_200_000 });
+  });
+});

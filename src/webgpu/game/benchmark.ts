@@ -76,6 +76,13 @@ export interface GameBenchScenarioResult {
   jsMs: number;
   draws: { avg: number; max: number };
   triangles: { avg: number; max: number };
+  /**
+   * Intervals the page was paused (tab hidden …) during measurement: left out of fps, percentiles, max, histogram,
+   * hitches and draws, and not counted on the scenario clock (the measurement ran on to its full duration).
+   */
+  paused: { count: number; ms: number };
+  /** False when a pause happened mid-measurement: the numbers hold, but warm caches / thermals may differ. */
+  trustworthy: boolean;
   errors: string[];
 }
 
@@ -141,6 +148,11 @@ export function benchRequestFromUrl(search = typeof location !== 'undefined' ? l
 
 const f1 = (v: number) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 
+/** "paused (tab hidden) 20.3 s" (one or more intervals the page was paused). */
+export function formatPaused(p: { count: number; ms: number }): string {
+  return `paused (tab hidden) ${f1(p.ms / 1000)} s${p.count > 1 ? ` ×${p.count}` : ''}`;
+}
+
 /** Plain-text report: one table row per run, then the worst hitches and what compiled after warm-up. */
 export function formatGameBenchReport(r: GameBenchReport): string {
   const L: string[] = [];
@@ -156,7 +168,8 @@ export function formatGameBenchReport(r: GameBenchReport): string {
       s.name.slice(0, 17).padEnd(18) + s.tier.slice(0, 6).padEnd(7) + f1(s.fps.avgFps).padStart(6) + f1(s.fps.p50).padStart(7) + f1(s.fps.p95).padStart(7)
       + f1(s.fps.p99).padStart(7) + f1(s.fps.maxMs).padStart(8) + ` ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000}`.padEnd(17)
       + String(s.afterWarmup.pipelines + s.afterWarmup.computePipelines).padStart(6) + String(s.afterWarmup.postRebuilds).padStart(6)
-      + Math.round(s.draws.avg).toString().padStart(6) + (s.triangles.avg / 1000).toFixed(0).padStart(7),
+      + Math.round(s.draws.avg).toString().padStart(6) + (s.triangles.avg / 1000).toFixed(0).padStart(7)
+      + (s.paused?.count ? `  ${formatPaused(s.paused)}` : ''),
     );
   }
   for (const s of r.scenarios) {
@@ -165,6 +178,7 @@ export function formatGameBenchReport(r: GameBenchReport): string {
     if (s.afterWarmup.compiled.length) detail.push(`  compiled after warm-up: ${s.afterWarmup.compiled.slice(0, 12).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}`);
     if (s.afterWarmup.rebuildReasons.length) detail.push(`  post rebuilds: ${s.afterWarmup.rebuildReasons.join(', ')}`);
     if (s.errors.length) detail.push(`  errors: ${s.errors.join(' | ')}`);
+    if (s.paused?.count) detail.push(`  ${formatPaused(s.paused)} mid-measurement: excluded from every number above; re-run it in the foreground to be sure`);
     if (!detail.length) continue;
     L.push('', `${s.name} @ ${s.tier} — ${s.frames} frames, ${f1(s.scenarioSeconds)} s scenario, warm-up ${f1(s.warmup.ms / 1000)} s (${s.warmup.pipelines} pipelines), histogram ${formatHistogram(s.histogram)}`);
     L.push(...detail);
@@ -264,13 +278,13 @@ export class GameBenchmark<C = unknown> {
         if (prewarm) await prewarm((run.tier ?? this.pipeline.tier) as QualityTier);
       },
       beginMeasure: (run) => this.beginMeasure(run),
-      frame: (interval) => this.recordFrame(interval),
+      frame: (interval, _run, paused) => this.recordFrame(interval, paused),
       onStep: (step) => this.probe.mark(step.label ?? `step@${step.at}`),
       endMeasure: (run) => this.endMeasure(run),
       progress: (phase, run, t) => this.progress(phase, run, t),
     }, { settleFrames: this.opts.settleFrames, timeScale: o.quick ? 0.4 : this.opts.timeScale ?? 1 });
     this.runner = runner;
-    this.unsubFrame = this.probe.onFrame((interval) => runner.tick(interval));
+    this.unsubFrame = this.probe.onFrame((interval, _now, paused) => runner.tick(interval, paused));
     this.expose('setup');
     const results = await runner.start(list, tiers ?? [null]);
     this.unsubFrame?.();
@@ -314,9 +328,9 @@ export class GameBenchmark<C = unknown> {
     void run;
   }
 
-  private recordFrame(interval: number): void {
+  private recordFrame(interval: number, paused = false): void {
     const m = this.measure;
-    if (!m) return;
+    if (!m || paused) return;
     if (m.frames >= m.intervals.length) {
       const grown = new Float32Array(m.intervals.length * 2);
       grown.set(m.intervals);
@@ -371,6 +385,8 @@ export class GameBenchmark<C = unknown> {
       jsMs: m.jsSum / n,
       draws: { avg: m.drawSum / n, max: m.drawMax },
       triangles: { avg: m.triSum / n, max: m.triMax },
+      paused: { count: run.pauses, ms: run.pausedMs },
+      trustworthy: run.pauses === 0,
       errors: [...run.errors],
     };
   }

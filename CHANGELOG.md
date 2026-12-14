@@ -36,6 +36,34 @@
   - `bench:ci` adds a WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur, the instancing velocity
     path); Curbside's `idle` scenario starts with a crowd surge (`curbsideDemo.crowdSurge(48)` /
     `clearCrowdSurge()`), so a crowd batch grows mid-play. `scripts/bench.mjs --extra=backend:tier:scenario+…`.
+- **Benchmark / diagnostics showed 0 draws and 0 triangles** (the report's high-tier run on an NVIDIA GPU: `draws {avg
+  0, max 0}`, DebugDiagnostics "render: 0 draws · 0.0k tris"). `pipeline.stats` read `renderer.info` whenever it was
+  asked, and three resets `info` in its own rAF tick: when that tick ran between the game's render and the read (the
+  benchmark samples at the next frame's start), it read 0. `GamePipeline.render` now snapshots its own frame's draws
+  and triangles (a delta across the call, all passes), so `stats` is right whenever it is read, on every tier and
+  both backends. `bench:ci` fails a run that reports 0 draws (the high-tier pass included).
+- **Hidden-tab pauses counted as frames** (the report's chase run: a 20.3 s "frame", max 20,266 ms and a >1 s
+  histogram bucket, but no hitch — the tab was in the background). The probe already kept such intervals out of the
+  hitches, not out of fps, percentiles, max or the histogram. Now a paused interval (`isPausedInterval`: the page
+  was hidden — `visibilityState` / `visibilitychange` — or, as a fallback, a gap of ≥ 5 s with < 5% of it on the main
+  thread and no compile or rebuild around it) is left out of all of them, is no settle frame and does not advance the
+  scenario clock (the measurement runs on to its full length); the probe's frame listeners get a `paused` flag and
+  it counts `pauses` / `pausedMs`. The report says `paused (tab hidden) 20.3 s` on the scenario's row and in its
+  detail, and the result has `paused: { count, ms }` and `trustworthy: false`. A real freeze (a long compile or the
+  GPU wait after one) still counts as a hitch.
+- **Node-material builds after warm-up when a police car changed** (the report: a 57 ms `[shader build]`
+  `fe-single-car-dec@Mesh`, 7 node builds after warm-up in total, pipelines 0). Every single-draw car (police,
+  SWAT, police SUV, cop bike, the player's car and every carjacked ride) had its own node material, so each new one
+  built its node graph on first sight even though its pipeline was cached. `VehicleGlbLibrary` now gives all of them
+  one shared material whose per-car values (paint, steering, lights, sirens, wear) are object-group uniforms set per
+  draw from each car's proxies; it is built once in the prewarm. (New police cars also get the street-lamp light now,
+  which per-car materials created after the prewarm missed.) `bench:ci` fails on node builds after warm-up too
+  (`--node-budget`, default `--budget`).
+- **First rain on a wet road** (the report: a 218 ms GPU wait when rain starts while driving; 3 texture uploads, no
+  compile). In the headless reproduction rain start creates no pipeline, node build, render target or texture (the 3
+  uploads are the per-frame sky LUT and lamp-table updates, in every frame). What is left is GPU / driver work on a
+  pass's first real workload: `prewarm`'s frames now run SSR and motion blur at full strength (behind the loading
+  screen), so that happens at load. Not verifiable without the user's GPU.
 - **Loading screen (Curbside)**: a progress bar and stage label in `index.html` (shown by the HTML before any JS runs:
   no black screen) that advance through the real stages — map, renderer, building the city, downloading assets
   (bytes), building shaders (record frame N / M), compiling pipelines (N / M), warming up — with yields between them so

@@ -527,7 +527,7 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     expect(scene.children.length).toBe(0);
   });
 
-  it('VehicleGlbLibrary instance handles free their per-car materials; library dispose is idempotent', () => {
+  it('VehicleGlbLibrary instance handles free their per-car proxies (the shared node material goes with the library); dispose is idempotent', () => {
     const lib = new VehicleGlbLibrary();
     const geo = new THREE.BoxGeometry();
     lib.instancedGeometries.set('sedan', geo);
@@ -545,13 +545,15 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     for (const m of mats) m.addEventListener('dispose', () => disposed++);
     inst.dispose();
     inst.dispose();
-    expect(disposed).toBe(6);
+    // 6.5.1: the five proxies are per car; the node material is shared by every single-draw car.
+    expect(disposed).toBe(5);
     expect(inst.root.parent).toBeNull();
 
     let geoDisposed = 0;
     geo.addEventListener('dispose', () => geoDisposed++);
     lib.dispose();
     lib.dispose();
+    expect(disposed).toBe(6);
     expect(geoDisposed).toBe(1);
     expect(lib.createInstance('sedan')).toBeNull();
   });

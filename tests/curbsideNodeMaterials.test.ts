@@ -327,8 +327,26 @@ describe('vehicles on node materials', () => {
     const civic = new THREE.InstancedMesh(geo, lib.createBatchMaterial(0xc3191c), 2);
     scene.add(civic);
     compileBoth(civic, scene, camera);
+    // 6.5.1: every single-draw car shares one node material (a new police / SWAT car or a carjacked ride builds no
+    // node graph after warm-up); its per-car values are object-group uniforms set per draw from the proxies.
+    const other = lib.createInstance('coupe', 0x1b1f27)!;
+    const otherMesh = other.root.children[0] as THREE.Mesh;
+    expect(otherMesh.material).toBe(mesh.material);
+    const u = (lib as unknown as { singleCar: { u: { paint: { value: THREE.Color }; steer: { value: number } } } }).singleCar.u;
+    otherMesh.onBeforeRender(undefined as never, scene, camera, otherMesh.geometry, otherMesh.material as THREE.Material, null as never);
+    expect(u.paint.value.getHex()).toBe(0x1b1f27);
+    expect(u.steer.value).toBe(0);
+    mesh.onBeforeRender(undefined as never, scene, camera, mesh.geometry, mesh.material as THREE.Material, null as never);
+    expect(u.paint.value.getHex()).toBe(0xff0000);
+    expect(u.steer.value).toBeCloseTo(0.4);
     inst.dispose();
+    // Disposing one car leaves the shared material alone.
+    let disposed = false;
+    (mesh.material as THREE.Material).addEventListener('dispose', () => { disposed = true; });
+    other.dispose();
+    expect(disposed).toBe(false);
     lib.dispose();
+    expect(disposed).toBe(true);
   });
 });
 

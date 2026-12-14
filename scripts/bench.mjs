@@ -6,13 +6,14 @@
  *
  *   node scripts/bench.mjs [--page=curbside-city] [--backend=webgpu|webgl|both] [--tiers=phone,medium,high]
  *     [--scenarios=idle,drive] [--isolate] [--quick] [--no-warm] [--query=map=lowkey] [--out=DIR] [--port=4320]
- *     [--ci] [--budget=0] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…]
+ *     [--ci] [--budget=0] [--node-budget=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…]
  *
  * --extra    more page loads after the main matrix, each `backend:tier:scenario+scenario` (e.g. `webgpu:high:idle`:
  *            the CI's high-tier pass — SSR, motion blur and the instancing velocity path the phone tier never builds).
  * --isolate  one page load per scenario × tier (no scenario inherits another's compiled pipelines; slower).
- * --ci       exit 1 when a run compiles more than --budget pipelines after warm-up, rebuilds the post chain during
- *            play, logs a console error, or does not finish.
+ * --ci       exit 1 when a run compiles more than --budget pipelines (or builds more than --node-budget node
+ *            materials, default --budget) after warm-up, rebuilds the post chain during play, reports 0 draws, logs a
+ *            console error, or does not finish.
  *
  * Absolute frame times under SwiftShader mean nothing; pipelines compiled after warm-up, post rebuilds and the hitch
  * attribution do not depend on the GPU — those are what this checks.
@@ -34,6 +35,7 @@ const tiers = (args.tiers ?? 'phone').split(',').filter(Boolean);
 const scenarios = args.scenarios ? args.scenarios.split(',').filter(Boolean) : null;
 const port = Number(args.port ?? 4320);
 const budget = Number(args.budget ?? 0);
+const nodeBudget = Number(args['node-budget'] ?? budget);
 const timeoutMs = Number(args.timeout ?? 900) * 1000;
 const ci = args.ci === 'true';
 const out = args.out ?? null;
@@ -146,6 +148,10 @@ for (const [backend, tier, names] of plan) {
         const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
         if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
         if (s.afterWarmup.postRebuilds > 0) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.postRebuilds} post rebuilds during play (${s.afterWarmup.rebuildReasons.join(', ')})`);
+        // A node-material build after warm-up is a main-thread stall even when its pipeline is cached.
+        if (s.afterWarmup.nodeBuilds > nodeBudget) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.nodeBuilds} node-material builds after warm-up (budget ${nodeBudget})`);
+        // The renderer's draw counter must reach the report (6.5.0 read 0 on the high tier).
+        if (!(s.draws.max > 0)) errors.push(`${s.name}@${s.tier}: 0 draws reported (pipeline.stats)`);
         if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);
       }
     }
@@ -186,7 +192,8 @@ async function textOf(report) {
     const worst = s.worstHitches[0] ? ` worst ${s.worstHitches[0].text}` : '';
     const compiled = s.afterWarmup.compiled.length ? `\n      compiled: ${s.afterWarmup.compiled.slice(0, 10).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}` : '';
     const rebuilds = s.afterWarmup.postRebuilds ? `\n      rebuilds: ${s.afterWarmup.rebuildReasons.join(', ')}` : '';
-    return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)} · pipelines after warm-up ${String(p).padStart(3)} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
+    const paused = s.paused?.count ? ` · paused (tab hidden) ${(s.paused.ms / 1000).toFixed(1)} s — not trustworthy` : '';
+    return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)}${paused} · draws ${Math.round(s.draws.avg)} · pipelines after warm-up ${String(p).padStart(3)} · node builds ${s.afterWarmup.nodeBuilds} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
   });
   return `${report.env.backend} · prewarm ${report.env.prewarm} · ${report.pass ? 'PASS' : 'FAIL'}\n${rows.join('\n')}`;
 }

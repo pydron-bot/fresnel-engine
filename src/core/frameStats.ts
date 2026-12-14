@@ -109,6 +109,33 @@ export function formatHistogram(h: FrameHistogram): string {
   return parts.join(' ') || '–';
 }
 
+/** A frame gap at least this long with no work to explain it is treated as a pause (see {@link isPausedInterval}). */
+export const PAUSE_GAP_MS = 5000;
+
+/** What is known about one frame interval when deciding whether the page was paused rather than frozen. */
+export interface FrameGapEvidence {
+  intervalMs: number;
+  /** Main-thread time of that frame. */
+  jsMs: number;
+  /** The page was hidden at some point in the interval (`document.visibilityState`, `visibilitychange`). */
+  hidden: boolean;
+  /** Compile / rebuild / long-task work in that frame or the two before it (pipelined GPU work stalls later). */
+  work: number;
+}
+
+/**
+ * Was this interval a pause (tab hidden, window minimised, laptop asleep) rather than a frame the player waited for?
+ * A pause is excluded from fps, percentiles, max, the histogram and the hitch counts and reported on its own
+ * ("paused (tab hidden) N s"). Hidden → paused. As a fallback for pauses the visibility API misses (rAF throttled
+ * while occluded, a debugger break, sleep): a gap of `gapMs` or more with under 5% of it on the main thread and no
+ * compile, rebuild or long-task work around it. A real freeze (a 10 s compile, a GPU wait after one) has that work
+ * nearby and stays a hitch.
+ */
+export function isPausedInterval(e: FrameGapEvidence, gapMs = PAUSE_GAP_MS): boolean {
+  if (e.hidden) return true;
+  return e.intervalMs >= gapMs && e.jsMs < e.intervalMs * 0.05 && e.work === 0;
+}
+
 /** Hitch counts. Cumulative: a 1.2 s freeze counts in all three. */
 export interface HitchCounts {
   over50: number;

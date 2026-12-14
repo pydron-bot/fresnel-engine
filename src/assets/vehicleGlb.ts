@@ -222,6 +222,20 @@ function interleavePartAttributes(geo: THREE.BufferGeometry): void {
   }
 }
 
+/** The shared single-draw car material's per-draw uniforms (object group: set per mesh in `onBeforeRender`). */
+function makeSingleCarUniforms() {
+  return {
+    paint: uniform(new THREE.Color(0xffffff)),
+    steer: uniform(0),
+    head: uniform(3.0),
+    tail: uniform(2.2),
+    blue: uniform(1.5),
+    red: uniform(1.5),
+    wear: uniform(new THREE.Vector4()),
+  };
+}
+type SingleCarUniforms = ReturnType<typeof makeSingleCarUniforms>;
+
 export class VehicleGlbLibrary {
   readonly roots = new Map<string, THREE.Object3D>();
   readonly instancedGeometries = new Map<string, THREE.BufferGeometry>();
@@ -312,6 +326,32 @@ export class VehicleGlbLibrary {
    * Create an individual high-detail 3D vehicle in a SINGLE draw call (merged vertex-tagged geometry
    * with GPU front-wheel steering, crisp `vehicle_decals.png` overlay, lights & red/blue siren bars!).
    */
+  private singleCar: { mat: CarPartMaterial; u: SingleCarUniforms } | null = null;
+
+  /** The single-draw cars' shared node material (built once, on the first `createInstance`). */
+  private singleCarMaterial(): { mat: CarPartMaterial; u: SingleCarUniforms } {
+    if (this.singleCar) return this.singleCar;
+    const u = makeSingleCarUniforms();
+    const decalsTex = this.decals;
+    const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.22 });
+    mat.name = `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
+    // Not instanced: steering can live in positionNode (so the shadow pass steers the wheels too).
+    mat.positionNode = steerWheels(positionLocal, u.steer);
+    mat.steerNormalNode = u.steer;
+    mat.colorNode = carPartColor(u.paint, decalsTex);
+    mat.roughnessNode = perPart({ [PART.paint]: 0.28, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.52 }, materialRoughness);
+    mat.metalnessNode = perPart({ [PART.paint]: 0.22, [PART.glass]: 0.85, [PART.tyre]: 0.05 }, materialMetalness);
+    mat.emissiveNode = perPartEmissive({
+      [PART.headlight]: vec3(1.0, 0.94, 0.78).mul(u.head),
+      [PART.taillight]: vec3(1.0, 0.09, 0.06).mul(u.tail),
+      [PART.sirenBlue]: vec3(0.18, 0.52, 1.0).mul(u.blue),
+      [PART.sirenRed]: vec3(1.0, 0.14, 0.14).mul(u.red),
+    });
+    applyCarWear(mat, u.wear, decalsTex !== null);
+    this.singleCar = { mat, u };
+    return this.singleCar;
+  }
+
   createInstance(archetype: string, paintHex?: number): VehicleInstanceHandle | null {
     if (this.disposed) return null;
     const src = this.roots.get(archetype);
@@ -338,43 +378,24 @@ export class VehicleGlbLibrary {
       const sirenBlueProxy = new THREE.MeshStandardMaterial({ emissive: 0x2563eb, emissiveIntensity: 1.5 });
       const sirenRedProxy = new THREE.MeshStandardMaterial({ emissive: 0xef4444, emissiveIntensity: 1.5 });
 
-      const uPaint = uniform(new THREE.Color(paintHex ?? 0xffffff));
-      const uSteer = uniform(0);
-      const uHead = uniform(3.0);
-      const uTail = uniform(2.2);
-      const uBlue = uniform(1.5);
-      const uRed = uniform(1.5);
       const wear = new THREE.Vector4(0, 0, 0, 0);
-      const uWear = uniform(new THREE.Vector4());
-      const decalsTex = this.decals;
-
-      const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.22 });
-      mat.name = `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
-      // Not instanced: steering can live in positionNode (so the shadow pass steers the wheels too).
-      mat.positionNode = steerWheels(positionLocal, uSteer);
-      mat.steerNormalNode = uSteer;
-      mat.colorNode = carPartColor(uPaint, decalsTex);
-      mat.roughnessNode = perPart({ [PART.paint]: 0.28, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.52 }, materialRoughness);
-      mat.metalnessNode = perPart({ [PART.paint]: 0.22, [PART.glass]: 0.85, [PART.tyre]: 0.05 }, materialMetalness);
-      mat.emissiveNode = perPartEmissive({
-        [PART.headlight]: vec3(1.0, 0.94, 0.78).mul(uHead),
-        [PART.taillight]: vec3(1.0, 0.09, 0.06).mul(uTail),
-        [PART.sirenBlue]: vec3(0.18, 0.52, 1.0).mul(uBlue),
-        [PART.sirenRed]: vec3(1.0, 0.14, 0.14).mul(uRed),
-      });
-      applyCarWear(mat, uWear, decalsTex !== null);
-
-      const mesh = new THREE.Mesh(mergedGeo, mat);
+      // One node material for every single-draw car (6.5.1): its uniforms are object-group uniforms, set per draw from
+      // this instance's proxies in `onBeforeRender` (every pass: scene, pre-pass, shadows). A material per instance
+      // made each new car (a police unit switching to SWAT, a carjacked ride) build its node graph on first sight —
+      // a main-thread stall after warm-up even with the pipeline already compiled.
+      const shared = this.singleCarMaterial();
+      const u = shared.u;
+      const mesh = new THREE.Mesh(mergedGeo, shared.mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       mesh.onBeforeRender = () => {
-        uPaint.value.copy(paintMatProxy.color);
-        uSteer.value = wheelProxy.rotation.y;
-        uHead.value = headMatProxy.emissiveIntensity;
-        uTail.value = tailMatProxy.emissiveIntensity;
-        uBlue.value = sirenBlueProxy.emissiveIntensity;
-        uRed.value = sirenRedProxy.emissiveIntensity;
-        uWear.value.copy(wear);
+        u.paint.value.copy(paintMatProxy.color);
+        u.steer.value = wheelProxy.rotation.y;
+        u.head.value = headMatProxy.emissiveIntensity;
+        u.tail.value = tailMatProxy.emissiveIntensity;
+        u.blue.value = sirenBlueProxy.emissiveIntensity;
+        u.red.value = sirenRedProxy.emissiveIntensity;
+        u.wear.value.copy(wear);
       };
       root.add(mesh);
       return {
@@ -387,7 +408,8 @@ export class VehicleGlbLibrary {
         sirenBlueMats: [sirenBlueProxy],
         sirenRedMats: [sirenRedProxy],
         wear,
-        dispose: makeInstanceDisposer(root, [mat, paintMatProxy, headMatProxy, tailMatProxy, sirenBlueProxy, sirenRedProxy]),
+        // The shared material stays (the library's `dispose` frees it).
+        dispose: makeInstanceDisposer(root, [paintMatProxy, headMatProxy, tailMatProxy, sirenBlueProxy, sirenRedProxy]),
       };
     }
 
@@ -527,6 +549,8 @@ export class VehicleGlbLibrary {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.singleCar?.mat.dispose();
+    this.singleCar = null;
     for (const g of this.instancedGeometries.values()) g.dispose();
     this.instancedGeometries.clear();
     const seen = new Set<object>();

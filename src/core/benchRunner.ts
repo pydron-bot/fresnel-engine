@@ -46,6 +46,9 @@ export interface BenchRun<C> {
   index: number;
   total: number;
   errors: string[];
+  /** Paused intervals during measurement (tab hidden …): excluded from the stats; the scenario clock skips them. */
+  pauses: number;
+  pausedMs: number;
 }
 
 export type BenchPhase = 'idle' | 'tier' | 'setup' | 'warmup' | 'settle' | 'measure' | 'teardown' | 'done' | 'cancelled';
@@ -60,7 +63,7 @@ export interface BenchHost<C, R> {
   /** Measurement starts (snapshot counters). */
   beginMeasure(run: BenchRun<C>): void;
   /** One measured frame (`intervalMs` of the frame that just ended). */
-  frame(intervalMs: number, run: BenchRun<C>): void;
+  frame(intervalMs: number, run: BenchRun<C>, paused?: boolean): void;
   /** Measurement ended: build the result. */
   endMeasure(run: BenchRun<C>): R;
   /** A scripted step fired (e.g. to `mark` it on the frame probe, so hitches name the action). */
@@ -121,7 +124,7 @@ export class BenchScenarioRunner<C, R> {
     this.plan = [];
     this.results.length = 0;
     const total = scenarios.length * tiers.length;
-    for (const tier of tiers) for (const scenario of scenarios) this.plan.push({ scenario, tier, index: this.plan.length, total, errors: [] });
+    for (const tier of tiers) for (const scenario of scenarios) this.plan.push({ scenario, tier, index: this.plan.length, total, errors: [], pauses: 0, pausedMs: 0 });
     this.next = 0;
     this.lastTier = null;
     const done = new Promise<R[]>((res) => { this.resolveDone = res; });
@@ -135,16 +138,26 @@ export class BenchScenarioRunner<C, R> {
     this.finish();
   }
 
-  /** Feed every rendered frame (`intervalMs` of the frame that just ended). */
-  tick(intervalMs: number): void {
+  /**
+   * Feed every rendered frame (`intervalMs` of the frame that just ended). `paused`: the page was paused during it
+   * (tab hidden …): the host is told, but it is no settle frame and does not advance the scenario clock — the
+   * measurement runs on until the scenario has its full duration of real frames.
+   */
+  tick(intervalMs: number, paused = false): void {
     const run = this.current;
     if (!run) return;
     if (this.phase === 'settle') {
+      if (paused) return;
       if (--this.settleLeft <= 0) this.beginMeasure(run);
       return;
     }
     if (this.phase !== 'measure') return;
-    this.host.frame(intervalMs, run);
+    this.host.frame(intervalMs, run, paused);
+    if (paused) {
+      run.pauses++;
+      run.pausedMs += intervalMs;
+      return;
+    }
     const dt = Math.max(0, Math.min(intervalMs, this.maxStepMs)) / 1000;
     this.t += dt;
     this.fireSteps(run);

@@ -17,6 +17,7 @@ export {
   GameBenchmark,
   benchRequestFromUrl,
   formatGameBenchReport,
+  formatPaused,
   type GameBenchmarkOptions,
   type GameBenchScenario,
   type GameBenchStep,
