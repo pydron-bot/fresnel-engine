@@ -193,6 +193,10 @@ export interface CarFxFrame {
   wetAt: ((x: number, z: number) => boolean) | null;
   /** v6.5.0: the light bars nearest the view for the wash on walls and road (`uSirens`), or null. */
   sirens?: SirenSlots | null;
+  /** v6.6.1: the camera's position (the lights' flares and tail lights turn to face a low camera). */
+  eye?: { x: number; y: number; z: number } | null;
+  /** v6.6.1: the car the camera sits on (hood / bars view): its own lamps' glows are left out. */
+  ownView?: object | null;
 }
 
 export class CurbsideCarFx {
@@ -210,6 +214,7 @@ export class CurbsideCarFx {
   private readonly skid: SkidInput = { slip: 0, speed: 0, forward: 0, accel: 0, handbrake: false, throttle: 0 };
   private readonly dims = new Map<string, CarDims>();
   private streakDebt = 0;
+  private ownView: object | null = null;
   private dustLeft = 0;
   private readonly streaks: { x: number; y: number; z: number; h: number; len: number; alpha: number; age: number; life: number }[] = [];
 
@@ -295,6 +300,8 @@ export class CurbsideCarFx {
     this.frame++;
     const glows = this.glows;
     glows.begin();
+    if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
+    this.ownView = f.ownView ?? null;
     this.dustLeft = DUST_PER_FRAME;
     if (f.player === null) this.drift.reset();
     const time = f.time;
@@ -520,7 +527,7 @@ export class CurbsideCarFx {
     const d = this.dimsOf(c.archetype);
     const lights = lampsOn(rec.lights, c.charred);
     const fy = c.ground + (s.floor ?? 0);
-    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred }, time, night);
+    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night);
     if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time);
     if (c.charred) return;
     const reach = s.body?.reach ?? 2.3;

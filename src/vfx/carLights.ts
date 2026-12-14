@@ -14,6 +14,11 @@
  *  - amber indicators (front and back corners on the side it is turning, on 0.4 s / off 0.35 s), four-corner hazards
  *    (on 0.45 s / off 0.35 s), a car alarm's flashing indicators (2 Hz) and a snowplough's turning amber beacons.
  * Pure arithmetic over a glow batch: unit-tested against the original's numbers.
+ *
+ * v6.6.1: the lights themselves (flares, tail lights, trails, blinkers, beacons) go in as facing glows
+ * (`GlowSprites.addFacing`): flat for a camera looking down as in the original, upright toward a low one; the light
+ * on the road stays flat (`addFlat`, faded toward a grazing view). A car seen from its own hood camera
+ * (`LitCar.ownView`) shows only its light on the road.
  */
 import { BEAM_LAMP, GLOW, type GlowSprites } from './glowSprites';
 
@@ -153,6 +158,8 @@ export interface LitCar {
   speed: number;
   /** Its light bar is running (and it isn't burnt out). */
   siren: boolean;
+  /** v6.6.1: the camera is on this car (its hood / bars view): none of its lamps' own glows, only its light on the road. */
+  ownView?: boolean;
 }
 
 /** Headlight cones and lamp flares, tail and brake lights, light trails, wet smears, light-bar flares and wash. */
@@ -166,21 +173,37 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
     // half-width, so its width puts them on this model's.
     const reach = BEAM_REACH;
     const width = Math.min(10, Math.max(4.5, (2 * d.lampX) / BEAM_LAMP));
-    glows.addFlat(x + sin * (d.front + reach / 2 - 0.3), fy + 0.07, z + cos * (d.front + reach / 2 - 0.3), heading, width, reach, 0.34 * beams * hl, 0.29 * beams * hl, 0.2 * beams * hl, GLOW.cone);
-    for (let side = -1; side <= 1; side += 2) {
+    // From its own hood the beam starts right under the eye: softer there (its pool fills the lower screen).
+    const own = c.ownView ? 0.55 : 1;
+    glows.addFlat(x + sin * (d.front + reach / 2 - 0.3), fy + 0.07, z + cos * (d.front + reach / 2 - 0.3), heading, width, reach, 0.34 * beams * hl * own, 0.29 * beams * hl * own, 0.2 * beams * hl * own, GLOW.cone);
+    for (let side = -1; side <= 1 && !c.ownView; side += 2) {
       const lx = x + sin * (d.front - 0.1) + cos * side * d.lampX;
       const lz = z + cos * (d.front - 0.1) - sin * side * d.lampX;
-      glows.addFlat(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * beams * hl, 0.8 * beams * hl, 0.6 * beams * hl, GLOW.disc);
+      glows.addFacing(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * beams * hl, 0.8 * beams * hl, 0.6 * beams * hl, GLOW.disc, 'both');
     }
   }
   const tail = (0.55 * beams + 1.5 * c.brake) * hl;
   if (tail > 0.02) {
-    glows.addFlat(x - sin * (d.rear + 0.2), fy + 0.75, z - cos * (d.rear + 0.2), heading, d.halfWidth * 2.3, 0.9, tail, 0.06 * tail, 0.04 * tail, GLOW.bar);
+    if (!c.ownView) {
+      // From above, the original's strip across the tail; seen from low, a glow at each lamp instead (a strip
+      // standing up behind the car read as a red slab over its whole back).
+      const tx = x - sin * (d.rear + 0.2);
+      const tz = z - cos * (d.rear + 0.2);
+      const up = glows.faceAmount(tx, fy + 0.75, tz);
+      if (up < 0.999) glows.addFlat(tx, fy + 0.75, tz, heading, d.halfWidth * 2.3, 0.9, tail * (1 - up), 0.06 * tail * (1 - up), 0.04 * tail * (1 - up), GLOW.bar);
+      if (up > 0.001) {
+        const k = tail * up * 1.3;
+        const across = d.halfWidth * 0.74;
+        for (let side = -1; side <= 1; side += 2) {
+          glows.addFacing(tx + cos * side * across, fy + 0.75, tz - sin * side * across, heading, 0.8, 0.8, k, 0.07 * k, 0.05 * k, GLOW.disc, 'both');
+        }
+      }
+    }
     // At speed, a light trail streaming off them.
-    const trail = beams > 0.05 ? trailLength(c.speed) : 0;
+    const trail = beams > 0.05 && !c.ownView ? trailLength(c.speed) : 0;
     if (trail > 0) {
       const k = 0.22 * beams * tail * look.underglow;
-      glows.addFlat(x - sin * (d.rear + trail / 2), fy + 0.72, z - cos * (d.rear + trail / 2), heading + Math.PI, d.halfWidth * 1.7, trail, k, 0.02 * k, 0.06 * k, GLOW.beam);
+      glows.addFacing(x - sin * (d.rear + trail / 2), fy + 0.72, z - cos * (d.rear + trail / 2), heading + Math.PI, d.halfWidth * 1.7, trail, k, 0.02 * k, 0.06 * k, GLOW.beam, 'along');
     }
     // At night, their red smeared on the damp road behind.
     const wet = tail * beams;
@@ -209,7 +232,7 @@ export function drawSirenBar(glows: GlowSprites, d: CarDims, x: number, z: numbe
   const g = blue ? 0.45 : 0.1;
   const b = blue ? 2.6 : 0.08;
   const flare = 2.2 * (0.5 + 0.5 * size);
-  glows.addFlat(bx, fy + top, bz, heading, flare, flare, r, g, b, GLOW.disc);
+  glows.addFacing(bx, fy + top, bz, heading, flare, flare, r, g, b, GLOW.disc, 'both');
   const wash = 0.18 + 0.22 * night;
   const pool = 11 * (0.55 + 0.45 * size);
   glows.addFlat(x, fy + 0.08, z, heading, pool, pool, r * wash, g * wash, b * wash, GLOW.disc);
@@ -254,7 +277,7 @@ export function drawIndicator(glows: GlowSprites, x: number, z: number, heading:
   const across = -side * (halfWidth - 0.1);
   for (let k = 0; k < 2; k++) {
     const along = k === 0 ? r : -r;
-    glows.addFlat(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.7, 0.7, 1.6, 0.75, 0.1, GLOW.disc);
+    glows.addFacing(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.7, 0.7, 1.6, 0.75, 0.1, GLOW.disc, 'both');
   }
 }
 
@@ -267,7 +290,7 @@ export function drawHazards(glows: GlowSprites, x: number, z: number, heading: n
   for (let k = 0; k < 4; k++) {
     const along = k < 2 ? r : -r;
     const across = k % 2 ? half : -half;
-    glows.addFlat(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.9, 0.9, 1.6, 0.75, 0.1, GLOW.disc);
+    glows.addFacing(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.9, 0.9, 1.6, 0.75, 0.1, GLOW.disc, 'both');
   }
 }
 
@@ -279,7 +302,7 @@ export function drawAlarm(glows: GlowSprites, x: number, z: number, heading: num
   const half = halfWidth * 0.85;
   for (let end = -1; end <= 1; end += 2) {
     for (let side = -1; side <= 1; side += 2) {
-      glows.addFlat(x + fx * end * r + fz * side * half, 0.85, z + fz * end * r - fx * side * half, heading, 1.4, 1.4, 2.6, 1.25, 0.12, GLOW.disc);
+      glows.addFacing(x + fx * end * r + fz * side * half, 0.85, z + fz * end * r - fx * side * half, heading, 1.4, 1.4, 2.6, 1.25, 0.12, GLOW.disc, 'both');
     }
   }
   const wash = 0.18 + 0.25 * night;
@@ -296,7 +319,7 @@ export function drawPloughBeacon(glows: GlowSprites, x: number, y: number, z: nu
   const turn = (time * 2.6) % 1;
   for (let side = -1; side <= 1; side += 2) {
     const k = (side < 0) === turn < 0.5 ? 1.8 : 0.25;
-    glows.addFlat(x + fx * PLOUGH_BAR.z + fz * side * PLOUGH_BAR.x, y + PLOUGH_BAR.y, z + fz * PLOUGH_BAR.z - fx * side * PLOUGH_BAR.x, heading, 1.4, 1.4, 1.6 * k, 0.75 * k, 0.05 * k, GLOW.disc);
+    glows.addFacing(x + fx * PLOUGH_BAR.z + fz * side * PLOUGH_BAR.x, y + PLOUGH_BAR.y, z + fz * PLOUGH_BAR.z - fx * side * PLOUGH_BAR.x, heading, 1.4, 1.4, 1.6 * k, 0.75 * k, 0.05 * k, GLOW.disc, 'both');
   }
   const wash = (0.1 + 0.22 * night) * (0.6 + 0.4 * Math.sin(time * 16));
   glows.addFlat(x, 0.08, z, heading, 11, 11, 1.4 * wash, 0.7 * wash, 0.05 * wash, GLOW.disc);

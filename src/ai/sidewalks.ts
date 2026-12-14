@@ -763,6 +763,25 @@ const PAUSE_RATE = 0.015;
 /** Personal-space radius & push speed for pedestrian-pedestrian separation (spatial-hash, O(n)). */
 const PED_SEPARATION_RADIUS = 1.0;
 const PED_SEPARATION_STRENGTH = 1.6;
+/** Most the personal-space push adds to a walker's velocity, m/s. */
+const PED_SEPARATION_MAX = 1.8;
+/** Walking at someone coming the other way: step aside (keep to their own right) this hard, of the push. */
+const PED_SIDESTEP = 0.7;
+/**
+ * v6.6.1: people never stand inside one another: after every step, any two closer than this (centre to centre, m)
+ * are pushed apart (each half the overlap; someone lying down or held by a scene doesn't move).
+ */
+export const PED_BODY_GAP = 0.62;
+/** …and nobody stands inside the player on foot (centre to centre, m): they're pushed out, the player isn't moved. */
+export const PED_PLAYER_GAP = 0.78;
+/** At the kerb: close enough to their waiting spot to stand (m); once standing they stay until pushed this far off. */
+const KERB_SETTLE = 0.35;
+const KERB_HOLD = 0.6;
+const KERB_UNSETTLE = 2.2;
+/** Walking up behind someone already standing there, within this of the spot, they stop behind them (m). */
+const KERB_QUEUE = 1.2;
+/** Walking up to the kerb they slow down over the last this-many metres (no overshoot, no shuffle). */
+const KERB_SLOW = 1.2;
 
 export interface SidewalkPed {
   id: number;
@@ -793,6 +812,8 @@ export interface SidewalkPed {
   kerb: boolean;
   kerbWait: number;
   kerbGo: number;
+  /** v6.6.1: standing at their spot on the kerb (stays put until pushed well off it: no shuffling while they wait). */
+  kerbSettled?: boolean;
   crossing: boolean;
   pauseTimer: number;
   /** Seconds remaining of a sideways car-dodge leap (`> 0` while leaping out of a speeding car's path). */
@@ -831,6 +852,8 @@ export interface CrowdPlayerTarget {
   z: number;
   inCar: boolean;
   alive: boolean;
+  /** v6.6.1: the player on foot is solid to the crowd (default true: on foot and alive). */
+  solid?: boolean;
 }
 
 function wrapAngleRad(a: number): number {
@@ -858,6 +881,8 @@ export class SidewalkCrowdSim {
   private spawnCooldown = 0;
   private readonly externalRng: (() => number) | null;
   private readonly sepGrid = new SpatialHash2D<SidewalkPed>(PED_SEPARATION_RADIUS);
+  private readonly sepScratch: SidewalkPed[] = [];
+  private readonly sepOut = { x: 0, z: 0 };
   /** Pedestrian-pedestrian separation (personal space). Disable for scripted crowd tableaux. */
   separationEnabled = true;
 
@@ -1609,6 +1634,8 @@ export class SidewalkCrowdSim {
       this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd, safeDt, collision);
     }
 
+    if (this.separationEnabled) this.resolveOverlaps(target, collision);
+
     // 6.6.1 (1:1 original `collidePedVehicle`): nobody on their feet stands inside a vehicle's body (parked, moving,
     // a wreck); they're pushed out of its circles. Only vehicles that carry their body (`CrossingVehicleView.body`).
     for (let vi = 0; vi < vehicles.length; vi++) {
@@ -1639,11 +1666,19 @@ export class SidewalkCrowdSim {
     const dx = kerbPt.x - p.x;
     const dz = kerbPt.z - p.z;
     const d = Math.hypot(dx, dz);
-    if (d > 0.35) {
-      const spd = WALK_SPEED * p.pace;
+    // v6.6.1: walk up slowing down, stand once there and stay standing (facing over) until pushed well off the spot.
+    // Those waiting together keep apart by the body push alone (resolveOverlaps), which moves nobody's velocity or
+    // heading: no stepping back and forth, no turning to and fro while the queue waits.
+    if (p.kerbSettled) {
+      // Stay put while at the spot or queued behind someone; walk up again once the queue in front has gone.
+      if (d > KERB_UNSETTLE || (d > KERB_HOLD && !this.queuedNear(p, 0.35))) p.kerbSettled = false;
+    } else if (d <= KERB_SETTLE || (d <= KERB_QUEUE && this.queuedNear(p, 0.12))) p.kerbSettled = true;
+    if (!p.kerbSettled) {
+      const spd = WALK_SPEED * p.pace * Math.min(1, Math.max(0.35, d / KERB_SLOW));
       this.steerVelocity(p, (dx / d) * spd, (dz / d) * spd, dt, collision);
     } else {
-      this.steerVelocity(p, 0, 0, dt, collision);
+      p.kerbSettled = true;
+      this.steerVelocity(p, 0, 0, dt, collision, false);
       const wantYaw = Math.atan2(-c.ax * p.walk.from, -c.az * p.walk.from);
       const turn = wrapAngleRad(wantYaw - p.yaw);
       p.yaw = wrapAngleRad(p.yaw + Math.max(-dt * 5, Math.min(dt * 5, turn)));
@@ -1680,6 +1715,7 @@ export class SidewalkCrowdSim {
     p.kerbGo -= dt;
     if (p.kerbGo > 0) return;
     p.kerb = false;
+    p.kerbSettled = false;
     p.crossing = true;
   }
 
@@ -1701,10 +1737,11 @@ export class SidewalkCrowdSim {
     wantVz: number,
     dt: number,
     collision?: CollisionWorld,
+    personalSpace = true,
   ): void {
     const maxAccel = 11.0;
-    if (this.separationEnabled && !p.ko) {
-      const sep = this.sepGrid.separation(p, PED_SEPARATION_RADIUS, PED_SEPARATION_STRENGTH);
+    if (this.separationEnabled && personalSpace && !p.ko) {
+      const sep = this.personalSpace(p, wantVx, wantVz);
       wantVx += sep.x;
       wantVz += sep.z;
     }
@@ -1723,6 +1760,125 @@ export class SidewalkCrowdSim {
       const diff = wrapAngleRad(wantYaw - p.yaw);
       const maxTurn = 6.5 * dt;
       p.yaw = wrapAngleRad(p.yaw + Math.max(-maxTurn, Math.min(maxTurn, diff * Math.min(1, dt * 10))));
+    }
+  }
+
+  /** v6.6.1: someone already standing waiting at the kerb right next to them (they stop behind, not push in). */
+  private queuedNear(p: SidewalkPed, slack: number): boolean {
+    const near = this.sepGrid.queryInto(p.x, p.z, PED_BODY_GAP + slack, this.sepScratch, p);
+    for (let k = 0; k < near.length; k++) if (near[k].kerb && near[k].kerbSettled) return true;
+    return false;
+  }
+
+  /**
+   * v6.6.1: the push away from everyone within PED_SEPARATION_RADIUS (summed, not averaged: a crowd pushes harder
+   * than one), capped at PED_SEPARATION_MAX, plus a sidestep to their own right from anyone ahead in the way they
+   * want to go (two walking at each other pass, instead of stopping nose to nose).
+   */
+  private personalSpace(p: SidewalkPed, wantVx: number, wantVz: number): { x: number; z: number } {
+    const out = this.sepOut;
+    out.x = out.z = 0;
+    const near = this.sepGrid.queryInto(p.x, p.z, PED_SEPARATION_RADIUS, this.sepScratch, p);
+    if (near.length === 0) return out;
+    const want = Math.hypot(wantVx, wantVz);
+    const fx = want > 0.3 ? wantVx / want : 0;
+    const fz = want > 0.3 ? wantVz / want : 0;
+    for (let k = 0; k < near.length; k++) {
+      const q = near[k];
+      const dx = p.x - q.x;
+      const dz = p.z - q.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 1e-4 || d >= PED_SEPARATION_RADIUS) continue;
+      const w = 1 - d / PED_SEPARATION_RADIUS;
+      out.x += (dx / d) * w;
+      out.z += (dz / d) * w;
+      // Ahead of them (within ±60°): step to their own right of the way they're going.
+      const ahead = -(dx * fx + dz * fz) / d;
+      if (ahead > 0.5) {
+        out.x += fz * w * PED_SIDESTEP * ahead;
+        out.z -= fx * w * PED_SIDESTEP * ahead;
+      }
+    }
+    out.x *= PED_SEPARATION_STRENGTH;
+    out.z *= PED_SEPARATION_STRENGTH;
+    const m = Math.hypot(out.x, out.z);
+    if (m > PED_SEPARATION_MAX) {
+      out.x *= PED_SEPARATION_MAX / m;
+      out.z *= PED_SEPARATION_MAX / m;
+    }
+    return out;
+  }
+
+  /**
+   * v6.6.1: nobody stands inside anybody: every pair closer than PED_BODY_GAP is pushed apart (half each; someone
+   * lying down or held by a scene stays put and the other takes it all), and everyone out of the player on foot
+   * (PED_PLAYER_GAP; the player isn't moved). Positions only: velocities and headings are left alone, so a queue
+   * at the kerb stands still instead of shuffling. One pass over the spatial hash (O(n)), run after every step.
+   */
+  private resolveOverlaps(target: CrowdPlayerTarget, collision?: CollisionWorld): void {
+    const peds = this.pedestrians;
+    this.sepGrid.rebuild(peds);
+    const solidPlayer = (target.solid ?? true) && target.alive && !target.inCar;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      const pFixed = p.mode === 'down' || p.sceneLocked;
+      let moved = false;
+      if (!pFixed && solidPlayer) {
+        const dx = p.x - target.x;
+        const dz = p.z - target.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < PED_PLAYER_GAP * PED_PLAYER_GAP) {
+          const d = Math.sqrt(d2);
+          const nx = d > 1e-4 ? dx / d : Math.sin(p.yaw + Math.PI);
+          const nz = d > 1e-4 ? dz / d : Math.cos(p.yaw + Math.PI);
+          p.x = target.x + nx * PED_PLAYER_GAP;
+          p.z = target.z + nz * PED_PLAYER_GAP;
+          moved = true;
+        }
+      }
+      const near = this.sepGrid.queryInto(p.x, p.z, PED_BODY_GAP, this.sepScratch, p);
+      for (let k = 0; k < near.length; k++) {
+        const q = near[k];
+        // Each pair once (the lower index handles it), unless only this one can move.
+        const qFixed = q.mode === 'down' || q.sceneLocked;
+        if (pFixed && qFixed) continue;
+        if (q.id < p.id && !qFixed && !pFixed) continue;
+        let dx = q.x - p.x;
+        let dz = q.z - p.z;
+        let d = Math.hypot(dx, dz);
+        if (d >= PED_BODY_GAP) continue;
+        if (d < 1e-4) {
+          // Exactly on top of each other: part them across their headings.
+          dx = Math.cos(p.yaw);
+          dz = -Math.sin(p.yaw);
+          d = 1;
+        } else {
+          dx /= d;
+          dz /= d;
+        }
+        const over = PED_BODY_GAP - Math.min(d, PED_BODY_GAP);
+        const pShare = pFixed ? 0 : qFixed ? 1 : 0.5;
+        const qShare = 1 - pShare;
+        if (pShare > 0) {
+          p.x -= dx * over * pShare;
+          p.z -= dz * over * pShare;
+          moved = true;
+        }
+        if (qShare > 0) {
+          q.x += dx * over * qShare;
+          q.z += dz * over * qShare;
+          if (collision) {
+            const r = collision.resolveCircle(q.x, q.z, 0.34);
+            q.x = r.x;
+            q.z = r.z;
+          }
+        }
+      }
+      if (moved && collision) {
+        const r = collision.resolveCircle(p.x, p.z, 0.34);
+        p.x = r.x;
+        p.z = r.z;
+      }
     }
   }
 

@@ -5,9 +5,15 @@
  * `begin()`, `add…()`, `end()`. Adding light this way costs no real lights, so lit materials never recompile and the
  * per-pixel lighting cost stays flat. Each quad's shape is drawn analytically in the fragment (crisp at any size, no
  * texture); colour is linear and may exceed 1 (it is added).
+ *
+ * v6.6.1: they read right from any camera, not only the original's high one. The light on the road (`addFlat`: beams,
+ * washes, pools, smears) fades out toward a grazing view, per pixel, and every shape fades to nothing at its quad's
+ * edges (no hard line where a beam or a smear starts); the lights themselves (`addFacing`: lamp and light-bar flares,
+ * tail lights, light trails, blinkers) lie flat for a camera looking down, as in the original, and turn to face a low
+ * camera (about one axis or both), pulled a little toward it so the bodywork they sit on doesn't cut them.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, Fn, If, length, max, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
+import { abs, attribute, cameraPosition, float, Fn, If, length, max, mix, positionWorld, pow, smoothstep, step, uv, varying, vec2, vec4 } from 'three/tsl';
 
 /** Where a headlight cone's two lamps sit, as a fraction of its half-width (callers size the cone to put them on the model's). */
 export const BEAM_LAMP = 0.16;
@@ -31,6 +37,20 @@ export const GLOW = {
 } as const;
 export type GlowShape = (typeof GLOW)[keyof typeof GLOW];
 
+/** How a facing glow ({@link GlowSprites.addFacing}) turns toward a low camera. */
+export type GlowFacing = 'across' | 'along' | 'both';
+
+/** Added to a quad's shape id: it faces the camera (no grazing fade). */
+const FACING_FLAG = 8;
+/** Looking down steeper than this (sine of the angle below the horizon) a facing glow lies flat, as the original's. */
+const FACE_FLAT_FROM = 0.97;
+/** …and faces the camera fully below this. */
+const FACE_FULL_BELOW = 0.82;
+/** Facing a low camera fully, a light's glow is this much of its top-down size (the original sized them for a camera 26+ m up). */
+const FACE_SIZE = 0.62;
+/** Light on the road fades out toward a grazing view: gone below this sine of the view's angle, full above the second. */
+export const GLOW_GRAZE: readonly [number, number] = [0.03, 0.2];
+
 /** Typed loosely: TSL graphs mix many node types (checked by compiling them on both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -53,7 +73,8 @@ export function glowShapeAlpha(shape: N, uvNode: N): N {
         // The two cones overlap in the middle; don't let the overlap double up.
         beam.assign(max(beam, float(0.8).mul(float(1).sub(smoothstep(0, cx.add(w.mul(0.6)), ax))).mul(step(0.25, v))));
         const hot = float(1).sub(smoothstep(0, 0.1, abs(ax.sub(BEAM_LAMP)).add(v.mul(0.9))));
-        a.assign(beam.mul(pow(float(1).sub(v), 1.4)).mul(smoothstep(0, 0.05, v)).add(hot.mul(0.7)));
+        // v6.6.1: the hot spots fade in from the quad's edge too (no hard line at the lamps from a low camera).
+        a.assign(beam.mul(pow(float(1).sub(v), 1.4)).mul(smoothstep(0, 0.05, v)).add(hot.mul(0.7).mul(smoothstep(0, 0.04, v))));
       })
       .ElseIf(shape.lessThan(2.5), () => {
         a.assign(float(1).sub(smoothstep(0, 0.12, abs(length(p).sub(0.82)))));
@@ -71,7 +92,8 @@ export function glowShapeAlpha(shape: N, uvNode: N): N {
       })
       .ElseIf(shape.lessThan(5.5), () => {
         const f = float(1).sub(uvNode.y);
-        a.assign(f.mul(f).mul(float(1).sub(smoothstep(0.2, 1.0, abs(p.x)))));
+        // v6.6.1: soft start (v = 0 used to be full strength right at the quad's edge).
+        a.assign(f.mul(f).mul(float(1).sub(smoothstep(0.2, 1.0, abs(p.x)))).mul(smoothstep(0, 0.12, uvNode.y)));
       })
       .Else(() => {
         // Searchlight: a cone from the lamp, soft-edged, fading with distance.
@@ -101,6 +123,8 @@ export class GlowSprites {
   private readonly m = new THREE.Matrix4();
   private count = 0;
   private areaNow = 0;
+  private eyeSet = false;
+  private readonly eye = new THREE.Vector3();
 
   constructor(readonly capacity = 640) {
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -111,8 +135,13 @@ export class GlowSprites {
     mat.fog = false;
     mat.lights = false;
     const glow = varying(attribute('aGlow', 'vec4'), 'vGlow');
-    const a = glowShapeAlpha(glow.w, uv());
-    mat.colorNode = vec4(glow.xyz.mul(a), 1);
+    const facing = step(FACING_FLAG - 0.5, glow.w);
+    const a = glowShapeAlpha(glow.w.sub(facing.mul(FACING_FLAG)), uv());
+    // Light lying on the road fades toward a grazing view (a flat quad seen edge-on reads as a hard-edged slab).
+    const toEye = cameraPosition.sub(positionWorld);
+    const graze = abs(toEye.y).div(max(length(toEye), 1e-3));
+    const fade = mix(smoothstep(GLOW_GRAZE[0], GLOW_GRAZE[1], graze), float(1), facing);
+    mat.colorNode = vec4(glow.xyz.mul(a).mul(fade), 1);
     mat.opacityNode = float(1);
     this.material = mat;
     this.mesh = new THREE.InstancedMesh(geo, mat, capacity);
@@ -129,6 +158,12 @@ export class GlowSprites {
   begin(): void {
     this.count = 0;
     this.areaNow = 0;
+  }
+
+  /** Where the camera is this frame (facing glows turn toward it); without one they lie flat. */
+  setEye(x: number, y: number, z: number): void {
+    this.eye.set(x, y, z);
+    this.eyeSet = true;
   }
 
   /** Glows in the current (or, between frames, the last) frame. */
@@ -160,6 +195,117 @@ export class GlowSprites {
     if (this.push(r, g, b, shape)) this.areaNow += Math.abs(width * height);
   }
 
+  /**
+   * How far a facing glow at (x, y, z) turns toward the camera: 0 for a camera looking down on it (it lies flat, the
+   * original's look), 1 for a low one (it stands facing it). 0 with no eye set.
+   */
+  faceAmount(x: number, y: number, z: number): number {
+    if (!this.eyeSet) return 0;
+    const dx = this.eye.x - x;
+    const dy = this.eye.y - y;
+    const dz = this.eye.z - z;
+    const d = Math.hypot(dx, dy, dz);
+    if (d < 1e-4) return 1;
+    const t = Math.min(1, Math.max(0, (FACE_FLAT_FROM - dy / d) / (FACE_FLAT_FROM - FACE_FULL_BELOW)));
+    return t * t * (3 - 2 * t);
+  }
+
+  /**
+   * A light itself (a lamp's or light bar's flare, a tail light, a light trail, a blinker): laid out as
+   * {@link addFlat} (flat, exactly the original's, for a camera looking down), but turned to face a low camera —
+   * about its width axis (`'across'`: a tail-light bar stands up behind the car), its length axis (`'along'`: a
+   * light trail), or both (`'both'`: a round flare) — and pulled toward it by half its size so the bodywork it sits
+   * on doesn't cut it. Seen edge-on about its axis, it fades out.
+   */
+  addFacing(x: number, y: number, z: number, heading: number, width: number, length: number, r: number, g: number, b: number, shape: GlowShape, facing: GlowFacing): void {
+    if (!this.eyeSet) {
+      this.addFlat(x, y, z, heading, width, length, r, g, b, shape);
+      return;
+    }
+    const c = Math.cos(heading);
+    const s = Math.sin(heading);
+    // Unit width (W) and length (L) axes of the flat quad; view direction v.
+    const wx = -c, wz = s;
+    const lx = s, lz = c;
+    let vx = this.eye.x - x;
+    let vy = this.eye.y - y;
+    let vz = this.eye.z - z;
+    const dist = Math.hypot(vx, vy, vz);
+    if (dist < 1e-4) return;
+    vx /= dist;
+    vy /= dist;
+    vz /= dist;
+    // 0: lie flat (looking down, the original's look); 1: face the camera.
+    const k = this.faceAmount(x, y, z);
+    // The facing normal n (in the plane across the axis it turns about), blended from straight up.
+    let nx = vx, ny = vy, nz = vz;
+    let seen = 1;
+    if (facing === 'across') {
+      const d = vx * wx + vz * wz;
+      nx -= d * wx;
+      nz -= d * wz;
+    } else if (facing === 'along') {
+      const d = vx * lx + vz * lz;
+      nx -= d * lx;
+      nz -= d * lz;
+    }
+    const nl = Math.hypot(nx, ny, nz);
+    if (facing !== 'both') {
+      // Edge-on about its axis: fade it out (a tail-light bar seen from the side).
+      const e = Math.min(1, Math.max(0, (nl - 0.12) / 0.3));
+      seen = 1 - k + k * e * e * (3 - 2 * e);
+      if (seen <= 0.01) return;
+    }
+    if (nl > 1e-4) {
+      nx = (nx / nl) * k;
+      ny = (ny / nl) * k + (1 - k);
+      nz = (nz / nl) * k;
+    } else {
+      nx = 0;
+      ny = 1;
+      nz = 0;
+    }
+    const n2 = Math.hypot(nx, ny, nz);
+    nx /= n2;
+    ny /= n2;
+    nz /= n2;
+    // The in-plane axes: L = n × W (about W), W = L × n (about L), or W from L × n then L = n × W (both).
+    let ax: number, ay: number, az: number, bx: number, by: number, bz: number;
+    if (facing === 'along') {
+      bx = lx; by = 0; bz = lz;
+      ax = by * nz - bz * ny;
+      ay = bz * nx - bx * nz;
+      az = bx * ny - by * nx;
+    } else {
+      if (facing === 'both') {
+        ax = 0 * nz - lz * ny;
+        ay = lz * nx - lx * nz;
+        az = lx * ny - 0 * nx;
+        const al = Math.hypot(ax, ay, az);
+        if (al < 1e-4) {
+          ax = wx; ay = 0; az = wz;
+        } else {
+          ax /= al; ay /= al; az /= al;
+        }
+      } else {
+        ax = wx; ay = 0; az = wz;
+      }
+      bx = ny * az - nz * ay;
+      by = nz * ax - nx * az;
+      bz = nx * ay - ny * ax;
+    }
+    // Smaller up close to it, and pulled toward the camera (only as it turns to face it: looking down nothing changes).
+    const size = 1 - (1 - FACE_SIZE) * k;
+    width *= size;
+    length *= size;
+    const pull = Math.min(0.5 * Math.min(Math.abs(width), Math.abs(length)), dist * 0.4) * k;
+    const px = x + vx * pull;
+    const py = y + vy * pull;
+    const pz = z + vz * pull;
+    this.m.set(ax * width, bx * length, nx, px, ay * width, by * length, ny, py, az * width, bz * length, nz, pz, 0, 0, 0, 1);
+    if (this.push(r * seen, g * seen, b * seen, shape + FACING_FLAG)) this.areaNow += Math.abs(width * length);
+  }
+
   /** The quad matrix of the last add (tests). */
   lastMatrix(out: THREE.Matrix4): THREE.Matrix4 {
     return out.copy(this.m);
@@ -180,7 +326,7 @@ export class GlowSprites {
     uploadRange(this.look, n);
   }
 
-  private push(r: number, g: number, b: number, shape: GlowShape): boolean {
+  private push(r: number, g: number, b: number, shape: number): boolean {
     if (this.count >= this.capacity) return false;
     const i = this.count++;
     this.mesh.setMatrixAt(i, this.m);
