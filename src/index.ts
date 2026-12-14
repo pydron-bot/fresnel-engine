@@ -295,6 +295,17 @@ export {
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, RAGDOLL_REST_HEIGHT, type CharacterControlInput } from './physics/character';
+export {
+  ActiveRagdollController,
+  RagdollBudgetPool,
+  DEFAULT_ACTIVE_RAGDOLL_CONFIG,
+  RAGDOLL_JOINTS,
+  RAGDOLL_ACTIVE_LIMIT,
+  type ActiveRagdollConfig,
+  type RagdollMode,
+  type RagdollTelemetry,
+  type RagdollJointIndex,
+} from './physics/activeRagdoll';
 export { VehicleActor, type VehicleInput, type VehiclePaintMode } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';

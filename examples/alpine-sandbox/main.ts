@@ -17,6 +17,8 @@ import {
   AutopilotDriver,
   BoatActor,
   CharacterActor,
+  RAGDOLL_JOINTS,
+  type RagdollMode,
   CollisionWorld,
   DecalSystem,
   EngineLoop,
@@ -618,6 +620,29 @@ const carBtn = mkBtn(modeRow, '🚗 GT Coupe', () => setControlMode('car'));
 const footBtn = mkBtn(modeRow, '🏃 On Foot (IK)', () => setControlMode('foot'));
 const boatBtn = mkBtn(modeRow, '🚤 Lake Boat', () => setControlMode('boat'));
 mkBtn(modeRow, '💥 Ragdoll (F)', () => { lastSnap.ragdollPressed = true; });
+const RAGDOLL_MODES: { label: string; mode: RagdollMode }[] = [
+  { label: 'Active', mode: 'active' },
+  { label: 'Bracing', mode: 'bracing' },
+  { label: 'Animated', mode: 'animated' },
+  { label: 'Limp', mode: 'limp' },
+];
+let ragdollModeIdx = 0;
+const ragModeBtn = mkBtn(modeRow, '🦴 Rag: Active', () => {
+  ragdollModeIdx = (ragdollModeIdx + 1) % RAGDOLL_MODES.length;
+  const next = RAGDOLL_MODES[ragdollModeIdx];
+  player.setRagdollMode(next.mode);
+  ragModeBtn.textContent = `🦴 Rag: ${next.label}`;
+  showToast(`Ragdoll mode: ${next.label}`);
+});
+mkBtn(modeRow, '⚡ Hit Shoulder', () => {
+  if (controlMode !== 'foot') setControlMode('foot');
+  player.applyImpulseAtJoint(
+    RAGDOLL_JOINTS.L_SH,
+    new THREE.Vector3(-Math.sin(camRig.yaw), 0.22, -Math.cos(camRig.yaw)),
+    10.5,
+  );
+  showToast('Localized shoulder impulse — rotational whip & fall bracing');
+});
 function syncModeButtons(): void {
   carBtn.classList.toggle('on', controlMode === 'car');
   footBtn.classList.toggle('on', controlMode === 'foot');
@@ -765,7 +790,12 @@ const loop = new EngineLoop({
       const st = pipeline.stats;
       const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
       const spdKmh = Math.round(Math.abs(controlMode === 'boat' ? boat.speed : car.speed) * 3.6);
-      const modeStr = controlMode === 'car' ? `Car ${spdKmh} km/h` : controlMode === 'boat' ? `Boat ${spdKmh} km/h` : player.ragdoll ? 'Ragdoll' : 'On Foot (IK)';
+      const ragStr = (() => {
+        if (!player.ragdoll) return 'On Foot (IK)';
+        const t = player.getRagdollTelemetry();
+        return `Ragdoll (${t.mode} · tone ${Math.round(t.muscleTone * 100)}% · brace ${Math.round(t.braceWeight * 100)}%)`;
+      })();
+      const modeStr = controlMode === 'car' ? `Car ${spdKmh} km/h` : controlMode === 'boat' ? `Boat ${spdKmh} km/h` : ragStr;
       miniFpsEl.textContent = `${fpsStr} · ${modeStr}`;
       statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${modeStr} · ${pipeline.backendName}`;
       const elapsed = rallyStarted ? ` · ${(simTime - rallyStart).toFixed(1)}s` : '';
