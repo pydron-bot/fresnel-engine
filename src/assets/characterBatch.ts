@@ -4,6 +4,10 @@
  *    clips (`Idle, Walk, Run, Fall, Down, GetUp, GetUpFast, Arrested, Cower, Cheer, EnterCar, Ride, Stagger,
  *    Aim, AimBoth, AimRocket, Shoot, ShootBoth, ShootRocket, Punch, Punch2, Uppercut, Throw, Hail`) with
  *    locomotion gait blending, whole-body crossfades, and upper-body bone masking (`armR, armL, chest, head`).
+ *  - Bodies: the engine's humanoid rig (`./humanoid`: 18 bones with knees, elbows, spine, neck, hands and feet; upper
+ *    body = `HUMANOID_UPPER_BONES`; held items on the `gripR` node) or the legacy 8-bone rig (`armR`, `legL` …).
+ *  - Distance LOD (`CharacterLodOptions`): a GLB's `lod` 0 / 1 parts become a near and a far mesh per body, sharing
+ *    one material and data texture; `split: false` keeps it to one draw per body.
  *  - `CharacterBatch` & `CharacterModel`: Merges each GLB body's rigid parts into ONE `BufferGeometry` tagged per
  *    vertex with `aBone`, `aSlot` (`skin, hair, shirt, pants, shoes, badge, accent, lens`), and `aVariant`
  *    (6 hairstyles, 7 hats, 4 bags, sunglasses), packing bone matrices + colors + variants + instance transform into
@@ -26,6 +30,7 @@ import {
 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { HUMANOID_GRIP_R, HUMANOID_UPPER_BONES } from './humanoid/rig';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -96,7 +101,8 @@ export interface CullBounds {
 // 1. Baked Zero-GC ClipBank, Pose & Layer (`characterAnim.ts`)
 // ============================================================================
 
-export const UPPER_BONES: readonly string[] = ['armR', 'armL', 'chest', 'head'];
+/** Bones the upper-body layers (aim, shoot, punch, throw) drive: the humanoid rig's, and the legacy 8-bone rig's. */
+export const UPPER_BONES: readonly string[] = ['armR', 'armL', ...HUMANOID_UPPER_BONES];
 export const BAKE_FPS = 30;
 const MAX_STEP_ANGLE = (10 * Math.PI) / 180;
 
@@ -598,7 +604,19 @@ export interface CharacterTemplate {
   walkSpeed: number;
   runSpeed: number;
   palette: THREE.Color[];
-  grip: { position: THREE.Vector3; quaternion: THREE.Quaternion };
+  /** Held item's origin and axes in the `bone`'s frame (the humanoid's `gripR` node; legacy rigs: `armR`). */
+  grip: { position: THREE.Vector3; quaternion: THREE.Quaternion; bone?: string };
+}
+
+/**
+ * Distance LOD of a batch (a humanoid GLB's `lod` 0 / 1 parts): people within `distance` m of the eye draw the near
+ * model, the rest the far one. `split`: near and far people in one frame each get their mesh (up to 2 draws per
+ * body); off, the body draws all its people at one LOD — near when anyone is within `distance` (1 draw, as without
+ * LODs: for draw-call-bound tiers). 10 % hysteresis either way.
+ */
+export interface CharacterLodOptions {
+  distance: number;
+  split: boolean;
 }
 
 export type CharacterTemplateInput = Omit<CharacterTemplate, 'bank' | 'runSpeed' | 'grip'> &
@@ -613,10 +631,10 @@ export const characterSharedUniforms = {
 
 /**
  * Crowd vertex/fragment graph: bone-from-texture skinning, variant culling and the outfit / pattern / rim shading,
- * reading row `instanceIndex` of the crowd data texture.
+ * reading row `instanceIndex + rowOffset` of the crowd data texture (the far LOD's mesh starts after the near rows).
  */
-function buildCrowdNodes(crowdTex: N, boneCount: N): { position: N; normal: N; color: N; emissive: N } {
-  const row = int(instanceIndex);
+function buildCrowdNodes(crowdTex: N, boneCount: N, rowOffset: N): { position: N; normal: N; color: N; emissive: N } {
+  const row = int(instanceIndex).add(int(rowOffset));
   const texel = (col: N): N => crowdTex.load(ivec2(col, row));
   const aBone = attribute('aBone', 'float');
   const aSlot = attribute('aSlot', 'float');
@@ -699,10 +717,13 @@ function tagCharacterGeometry(
 function gripFrame(
   rig: THREE.Object3D,
   hand: THREE.Vector3 | null,
-): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
+): { position: THREE.Vector3; quaternion: THREE.Quaternion; bone: string } {
+  // Humanoid rig: the hand's grip node gives the held item's origin and axes in the hand's frame.
+  const grip = rig.getObjectByName(HUMANOID_GRIP_R);
+  if (grip?.parent) return { position: grip.position.clone(), quaternion: grip.quaternion.clone(), bone: grip.parent.name };
   const arm = rig.getObjectByName('armR');
   const position = hand ? hand.clone() : new THREE.Vector3(0, 0.58, 0);
-  if (!arm) return { position, quaternion: new THREE.Quaternion() };
+  if (!arm) return { position, quaternion: new THREE.Quaternion(), bone: 'armR' };
   rig.updateMatrixWorld(true);
   const rest = new THREE.Quaternion();
   for (let o: THREE.Object3D | null = arm; o && o !== rig; o = o.parent) rest.premultiply(o.quaternion);
@@ -711,7 +732,7 @@ function gripFrame(
   const up = forward.sub(barrel.clone().multiplyScalar(forward.dot(barrel))).normalize();
   const side = new THREE.Vector3().crossVectors(up, barrel);
   const quaternion = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, up, barrel));
-  return { position, quaternion };
+  return { position, quaternion, bone: 'armR' };
 }
 
 function completeTemplate(t: CharacterTemplateInput): CharacterTemplate {
@@ -735,7 +756,15 @@ function isObjectShown(o: THREE.Object3D): boolean {
 }
 
 export class CharacterBatch {
+  /** The near (or only) model's mesh. */
   readonly mesh: THREE.InstancedMesh;
+  /**
+   * The far LOD's mesh (same material; rows after the near ones). Draws only when the GLB has `lod` 1 parts, an eye
+   * is given to `flush` and {@link lod} sends someone far.
+   */
+  readonly farMesh: THREE.InstancedMesh;
+  /** Distance LOD (null: everyone near). */
+  lod: CharacterLodOptions | null = null;
   readonly models: CharacterModel[] = [];
   readonly shown: CharacterModel[] = [];
   live = 0;
@@ -747,6 +776,10 @@ export class CharacterBatch {
   private data: Float32Array;
   private readonly crowdTex: N;
   private readonly uBoneCount = uniform(1);
+  /** Per mesh (an object uniform): the far mesh's instances read the rows after the near ones. */
+  private readonly uRowOffset = uniform(0).onObjectUpdate(({ object }) => (object?.userData?.crowdRowOffset as number | undefined) ?? 0);
+  private hasFar = false;
+  private farMode = false;
   private readonly m = new THREE.Matrix4();
   private warned = false;
   private readonly url: string;
@@ -778,7 +811,7 @@ export class CharacterBatch {
 
     // One node material per batch: its vertex stage skins from the crowd texture (the shadow and depth pre-passes
     // reuse `positionNode`), its fragment stage shades outfit, pattern, hit flash and the sky/lamp rim.
-    const nodes = buildCrowdNodes(this.crowdTex, this.uBoneCount);
+    const nodes = buildCrowdNodes(this.crowdTex, this.uBoneCount, this.uRowOffset);
     const material = new CrowdLambertMaterial();
     material.positionNode = nodes.position;
     material.crowdNormal = nodes.normal;
@@ -800,12 +833,35 @@ export class CharacterBatch {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 
     this.mesh.name = `characters-${kind}`;
+    this.mesh.userData.crowdRowOffset = 0;
+
+    // The far LOD: same material (one pipeline), its own geometry and instance matrices, also at `maxCapacity`.
+    this.farMesh = new THREE.InstancedMesh(capsule, material, Math.max(capacity, maxCapacity));
+    this.farMesh.count = 0;
+    this.farMesh.visible = false;
+    this.farMesh.frustumCulled = false;
+    this.farMesh.castShadow = true;
+    this.farMesh.receiveShadow = true;
+    this.farMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.farMesh.name = `characters-${kind}-far`;
+    this.farMesh.userData.crowdRowOffset = 0;
 
     if (url && !lazy) this.ensureLoaded();
   }
 
+  /** Both LOD meshes (add both to the scene). */
+  get meshes(): readonly THREE.InstancedMesh[] {
+    return [this.mesh, this.farMesh];
+  }
+
+  /** True once a GLB with far-LOD parts is in. */
+  get hasFarLod(): boolean {
+    return this.hasFar;
+  }
+
   setCastShadows(cast: boolean): void {
     this.mesh.castShadow = cast;
+    this.farMesh.castShadow = cast;
   }
 
   ensureLoaded(): void {
@@ -847,11 +903,16 @@ export class CharacterBatch {
     return this.template ? out.copy(this.template.palette[slot]) : out.set(SLOT_DEFAULT[SLOTS[slot]]);
   }
 
-  flush(shadows?: ContactShadows, view?: CullBounds): void {
-    let row = 0;
+  /**
+   * Write every shown person's row (bones, outfit, transform) and contact shadow. `view` culls people off the map
+   * window; `eye` (the camera, world space) picks each person's LOD (see {@link lod}).
+   */
+  flush(shadows?: ContactShadows, view?: CullBounds, eye?: THREE.Vector3Like): void {
     let live = 0;
     const shown = this.shown;
     shown.length = 0;
+    const lod = this.hasFar && eye && this.lod ? this.lod : null;
+    let nearest = Infinity;
     for (const model of this.models) {
       if (!isObjectShown(model.root)) continue;
       live++;
@@ -866,40 +927,72 @@ export class CharacterBatch {
       ) {
         continue;
       }
-      if (row >= this.capacity && !this.grow()) {
+      if (shown.length >= this.capacity && !this.grow()) {
         if (!this.warned) {
           console.warn(`[CharacterBatch ${this.kind}] capacity ${this.capacity} reached`);
           this.warned = true;
         }
         break;
       }
-      model.body.updateMatrix();
-      this.m.multiplyMatrices(model.root.matrixWorld, model.body.matrix);
-      model.instanceMatrix.copy(this.m);
-      this.mesh.setMatrixAt(row, this.m);
-      const at = row * this.rowTexels * 4;
-      model.write(this.data, at, this.boneCount);
-      this.data.set(this.m.elements, at + (this.boneCount * 4 + INST_TEXEL) * 4);
-
-      if (shadows && !model.riding) {
-        const e = this.m.elements;
-        const fy = Math.max(0, model.root.position.y);
-        if (model.lying) {
-          shadows.add(e[12] - e[8] * 0.8, e[14] - e[10] * 0.8, Math.atan2(e[8], e[10]), 0.4, 0.9, 0.25, 0.45, fy);
-        } else if (model.kneeling) {
-          shadows.add(e[12] - e[8] * 0.35, e[14] - e[10] * 0.35, Math.atan2(e[8], e[10]), 0.35, 0.6, 0.25, 0.5, fy);
-        } else {
-          shadows.add(e[12], e[14], 0, 0.3, 0.3, 0.25, 0.5, fy);
-        }
+      if (lod && eye) {
+        const d = Math.hypot(w[12] - eye.x, w[13] - eye.y, w[14] - eye.z);
+        model.lodDistance = d;
+        if (d < nearest) nearest = d;
       }
       shown.push(model);
-      row++;
     }
     this.live = live;
-    this.mesh.count = row;
-    this.mesh.visible = row > 0;
+    if (!lod) {
+      this.farMode = false;
+      for (const model of shown) model.lodFar = false;
+    } else if (!lod.split) {
+      // One draw for the body: everyone near while anyone is close.
+      this.farMode = this.farMode ? nearest > lod.distance * 0.9 : nearest > lod.distance * 1.1;
+      for (const model of shown) model.lodFar = this.farMode;
+    } else {
+      for (const model of shown) {
+        model.lodFar = model.lodFar ? model.lodDistance > lod.distance * 0.9 : model.lodDistance > lod.distance * 1.1;
+      }
+    }
+    let nearRows = 0;
+    for (const model of shown) if (!model.lodFar) nearRows++;
+    let row = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      const far = pass === 1;
+      const mesh = far ? this.farMesh : this.mesh;
+      for (const model of shown) {
+        if (model.lodFar !== far) continue;
+        model.body.updateMatrix();
+        this.m.multiplyMatrices(model.root.matrixWorld, model.body.matrix);
+        model.instanceMatrix.copy(this.m);
+        mesh.setMatrixAt(far ? row - nearRows : row, this.m);
+        const at = row * this.rowTexels * 4;
+        model.write(this.data, at, this.boneCount);
+        this.data.set(this.m.elements, at + (this.boneCount * 4 + INST_TEXEL) * 4);
+
+        if (shadows && !model.riding) {
+          const e = this.m.elements;
+          const fy = Math.max(0, model.root.position.y);
+          if (model.lying) {
+            shadows.add(e[12] - e[8] * 0.8, e[14] - e[10] * 0.8, Math.atan2(e[8], e[10]), 0.4, 0.9, 0.25, 0.45, fy);
+          } else if (model.kneeling) {
+            shadows.add(e[12] - e[8] * 0.35, e[14] - e[10] * 0.35, Math.atan2(e[8], e[10]), 0.35, 0.6, 0.25, 0.5, fy);
+          } else {
+            shadows.add(e[12], e[14], 0, 0.3, 0.3, 0.25, 0.5, fy);
+          }
+        }
+        row++;
+      }
+    }
+    const farRows = row - nearRows;
+    this.mesh.count = nearRows;
+    this.mesh.visible = nearRows > 0;
+    this.farMesh.count = farRows;
+    this.farMesh.visible = farRows > 0;
+    this.farMesh.userData.crowdRowOffset = nearRows;
     if (row === 0) return;
-    uploadAttrRange(this.mesh.instanceMatrix, row);
+    if (nearRows > 0) uploadAttrRange(this.mesh.instanceMatrix, nearRows);
+    if (farRows > 0) uploadAttrRange(this.farMesh.instanceMatrix, farRows);
     (this.crowdTex.value as THREE.DataTexture).needsUpdate = true;
   }
 
@@ -909,7 +1002,9 @@ export class CharacterBatch {
     scene.updateMatrixWorld(true);
     const bones: THREE.Object3D[] = [];
     const palette = SLOTS.map((s) => new THREE.Color(SLOT_DEFAULT[s]));
-    const parts: THREE.BufferGeometry[] = [];
+    // Parts per level of detail (a humanoid GLB tags them `lod` 0 near / 1 far; untagged parts are in both).
+    const nearParts: THREE.BufferGeometry[] = [];
+    const farParts: THREE.BufferGeometry[] = [];
     const meshes: THREE.Mesh[] = [];
     scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
@@ -939,13 +1034,22 @@ export class CharacterBatch {
         hand = geo.boundingBox!.getCenter(new THREE.Vector3());
       }
       const variant = typeof mesh.userData?.variant === 'number' ? mesh.userData.variant : -1;
-      tagCharacterGeometry(geo, b, slot, variant, bone.name.startsWith('arm'));
-      parts.push(geo);
+      tagCharacterGeometry(geo, b, slot, variant, /arm/i.test(bone.name));
+      const lod = mesh.userData?.lod;
+      if (lod !== 1) nearParts.push(geo);
+      if (lod !== 0) farParts.push(lod === 1 ? geo : geo.clone());
     }
 
-    const allIndexed = parts.every((g) => g.index !== null);
-    const merged = mergeGeometries(allIndexed ? parts : parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-    for (const p of parts) p.dispose();
+    const mergeParts = (parts: THREE.BufferGeometry[]): THREE.BufferGeometry | null => {
+      if (parts.length === 0) return null;
+      const allIndexed = parts.every((g) => g.index !== null);
+      const out = mergeGeometries(allIndexed ? parts : parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+      for (const p of parts) p.dispose();
+      return out;
+    };
+    const hasFar = meshes.some((m) => m.userData?.lod === 1);
+    const merged = mergeParts(nearParts);
+    const mergedFar = hasFar ? mergeParts(farParts) : (farParts.forEach((g) => g.dispose()), null);
     if (!merged) return;
 
     for (const mesh of meshes) mesh.removeFromParent();
@@ -966,8 +1070,12 @@ export class CharacterBatch {
     this.resize(this.capacity, this.boneCount * 4 + EXTRA_TEXELS);
     this.uBoneCount.value = this.boneCount;
     const oldGeo = this.mesh.geometry;
+    const oldFar = this.farMesh.geometry;
     this.mesh.geometry = merged;
+    this.farMesh.geometry = mergedFar ?? merged;
     oldGeo.dispose();
+    if (oldFar !== oldGeo) oldFar.dispose();
+    this.hasFar = mergedFar !== null;
     this.loaded = true;
     for (const model of this.models) model.attach(this.template);
   }
@@ -1008,10 +1116,13 @@ export class CharacterBatch {
     if (this.disposed) return;
     this.disposed = true;
     this.mesh.removeFromParent();
+    this.farMesh.removeFromParent();
+    if (this.farMesh.geometry !== this.mesh.geometry) this.farMesh.geometry.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
     (this.crowdTex.value as THREE.DataTexture).dispose();
     this.mesh.dispose();
+    this.farMesh.dispose();
   }
 }
 
@@ -1070,6 +1181,10 @@ export class CharacterModel {
   cowering = false;
   riding = false;
   readonly instanceMatrix = new THREE.Matrix4();
+  /** Drawn with the far LOD this frame (set by `CharacterBatch.flush`). */
+  lodFar = false;
+  /** Distance from the LOD eye at the last flush (m). */
+  lodDistance = 0;
 
   private template: CharacterTemplate | null = null;
   private rig: THREE.Object3D | null = null;
@@ -1090,6 +1205,8 @@ export class CharacterModel {
   private walkSpeed = 1.6;
   private runSpeed = 5.5;
   private armR: THREE.Object3D | null = null;
+  /** The bone the held item's grip frame hangs off (`handR` on the humanoid rig, `armR` on the legacy rig). */
+  private gripBone: THREE.Object3D | null = null;
   private armL: THREE.Object3D | null = null;
   private chest: THREE.Object3D | null = null;
   private punchTime = 0;
@@ -1173,6 +1290,7 @@ export class CharacterModel {
     this.pose = new Pose(t.bank);
     this.animBones = t.bank.bones.map((n) => this.rig!.getObjectByName(n) ?? null);
     this.armR = this.rig.getObjectByName('armR') ?? null;
+    this.gripBone = this.rig.getObjectByName(t.grip.bone ?? 'armR') ?? null;
     this.armL = this.rig.getObjectByName('armL') ?? null;
     this.chest = this.rig.getObjectByName('chest') ?? null;
     this.fakeRest.length = 0;
@@ -1370,7 +1488,7 @@ export class CharacterModel {
 
   gripMatrix(out: THREE.Matrix4): boolean {
     const g = this.template?.grip;
-    const arm = this.armR;
+    const arm = this.gripBone;
     if (!g || !arm) return false;
     gripQ.identity();
     for (let o: THREE.Object3D | null = arm; o && o !== this.rig; o = o.parent) gripQ.premultiply(o.quaternion);
@@ -1716,6 +1834,8 @@ export interface CharacterBodiesOptions {
   cacheBust?: string;
   /** RNG for per-character animation desync; defaults to `Math.random`. */
   rng?: () => number;
+  /** Distance LOD for every body (needs an eye in `flushAll`); default none (everyone near). */
+  lod?: CharacterLodOptions | null;
 }
 
 export class CharacterBodies {
@@ -1740,7 +1860,8 @@ export class CharacterBodies {
       if (opts.castShadows !== undefined) b.setCastShadows(opts.castShadows);
       if (opts.rng) b.rng = opts.rng;
       b.heldWeaponDefs = heldDefs;
-      scene.add(b.mesh);
+      b.lod = opts.lod ?? null;
+      scene.add(b.mesh, b.farMesh);
       batches[kind] = b;
     }
     this.batches = batches;
@@ -1767,19 +1888,28 @@ export class CharacterBodies {
     for (const b of this.batchList) b.setCastShadows(cast);
   }
 
+  /** Distance LOD for every body (null: everyone near). */
+  setLod(lod: CharacterLodOptions | null): void {
+    for (const b of this.batchList) b.lod = lod;
+  }
+
   setLighting(night: number, skyTint?: THREE.ColorRepresentation, lampColor?: THREE.ColorRepresentation): void {
     characterSharedUniforms.uNight.value = night;
     if (skyTint !== undefined) characterSharedUniforms.uSkyTint.value.set(skyTint);
     if (lampColor !== undefined) characterSharedUniforms.uLampColor.value.set(lampColor);
   }
 
-  /** Flush every character batch, held weapons, and optional extra vehicle contact shadows in one pass! */
+  /**
+   * Flush every character batch, held weapons, and optional extra vehicle contact shadows in one pass. `eye` (the
+   * camera's world position) drives the distance LOD.
+   */
   flushAll(
     view?: CullBounds,
     appendExtraShadows?: (shadows: ContactShadows) => void,
+    eye?: THREE.Vector3Like,
   ): void {
     this.contactShadows.begin();
-    for (const b of this.batchList) b.flush(this.contactShadows, view);
+    for (const b of this.batchList) b.flush(this.contactShadows, view, eye);
     this.heldWeapons.flush(this.batchList);
     if (appendExtraShadows) appendExtraShadows(this.contactShadows);
     this.contactShadows.end();

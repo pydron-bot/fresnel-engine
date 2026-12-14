@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import type { CollisionWorld, ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
+import { HUMANOID_GRIP_R, HUMANOID_RAGDOLL, HUMANOID_UPPER_BONES, isHumanoidRig, type HumanoidBone } from '../assets/humanoid/rig';
+import { aimBone } from '../assets/humanoid/pose';
 
 const J_PELVIS = 0, J_SPINE = 1, J_CHEST = 2, J_NECK = 3, J_HEAD = 4;
 const J_L_SH = 5, J_L_EL = 6, J_L_HN = 7, J_R_SH = 8, J_R_EL = 9, J_R_HN = 10;
@@ -42,6 +44,25 @@ const SKIN_FIT_POINTS: readonly (readonly [number, number, number])[] = [
 ];
 
 interface Link { a: number; b: number; len: number; stiff: number }
+
+/**
+ * Knees and elbows of the ragdoll as hinges: the chain never straightens past `reach` of its full length (a limp
+ * body's knees and elbows stay bent), and the middle joint stays on its side (`side` +1: knees, ahead of the
+ * hip-foot line along the torso's forward; -1: elbows, behind the shoulder-hand line).
+ */
+const RAGDOLL_HINGES: readonly { a: number; m: number; b: number; reach: number; side: 1 | -1 }[] = [
+  { a: J_L_HP, m: J_L_KN, b: J_L_FT, reach: 0.965, side: 1 },
+  { a: J_R_HP, m: J_R_KN, b: J_R_FT, reach: 0.965, side: 1 },
+  { a: J_L_SH, m: J_L_EL, b: J_L_HN, reach: 0.93, side: -1 },
+  { a: J_R_SH, m: J_R_EL, b: J_R_HN, reach: 0.93, side: -1 },
+];
+
+/** Thickness (m) round humanoid bone joints: what must stay above the ground when the body follows the ragdoll. */
+const HUMANOID_CLEARANCE: Partial<Record<HumanoidBone, number>> = {
+  hips: 0.11, spine: 0.11, chest: 0.12, neck: 0.06, head: 0.07,
+  upperArmL: 0.055, lowerArmL: 0.045, handL: 0.035, upperArmR: 0.055, lowerArmR: 0.045, handR: 0.035,
+  thighL: 0.075, shinL: 0.055, footL: 0.05, thighR: 0.075, shinR: 0.055, footR: 0.05,
+};
 
 function solveTwoBoneIK(
   root: THREE.Vector3,
@@ -136,6 +157,14 @@ export class CharacterActor {
   private oneShotAction: THREE.AnimationAction | null = null;
   private oneShotTimer = 0;
   private handMountCache: { bone: THREE.Object3D; localPos: THREE.Vector3; gripQuat: THREE.Quaternion } | null = null;
+  /** Humanoid rig bones of the attached model (by name), when it has the standard skeleton. */
+  private humanoid: Map<HumanoidBone, THREE.Object3D> | null = null;
+  /** Each humanoid bone's axis toward its child at rest (bone frame), for following the ragdoll. */
+  private readonly humanoidAxis = new Map<HumanoidBone, THREE.Vector3>();
+  /** Hips height above the model's root at rest. */
+  private humanoidHipY = 0.9;
+  /** Bone rotations when the ragdoll ended: the stand-up blends from these to the clip. */
+  private readonly ragdollLocal = new Map<HumanoidBone, THREE.Quaternion>();
   /** Riding (`mount`): what the skinned model sits on, and its meshes' own shadow flags to give back. */
   private mountParent: THREE.Object3D | null = null;
   private readonly mountShadows = new Map<THREE.Object3D, boolean>();
@@ -332,6 +361,12 @@ export class CharacterActor {
     this.speed = 0;
     this.velY = 0;
     this.grounded = true;
+    if (this.humanoid) {
+      for (const [name, bone] of this.humanoid) {
+        const q = this.ragdollLocal.get(name) ?? new THREE.Quaternion();
+        this.ragdollLocal.set(name, q.copy(bone.quaternion));
+      }
+    }
     if (this.actions['getupfast']) {
       const act = this.actions['getupfast'];
       act.setLoop(THREE.LoopOnce, 1);
@@ -516,6 +551,7 @@ export class CharacterActor {
           a.x += dx * f; a.y += dy * f; a.z += dz * f;
           b.x -= dx * f; b.y -= dy * f; b.z -= dz * f;
         }
+        this.applyHinges();
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
           const gy = this.heightAt(p.x, p.z) + RAGDOLL_REST_HEIGHT[i];
@@ -542,6 +578,39 @@ export class CharacterActor {
     this.position.copy(this.joints[J_PELVIS]);
   }
 
+  /** Knee / elbow hinge limits on the ragdoll's particles (see {@link RAGDOLL_HINGES}). */
+  private applyHinges(): void {
+    const j = this.joints;
+    // Torso forward: left shoulder minus right × up the spine.
+    const fwd = this.v4.crossVectors(
+      this.v1.subVectors(j[J_L_SH], j[J_R_SH]),
+      this.v2.subVectors(j[J_CHEST], j[J_PELVIS]),
+    );
+    if (fwd.lengthSq() < 1e-8) return;
+    fwd.normalize();
+    for (const hg of RAGDOLL_HINGES) {
+      const a = j[hg.a], m = j[hg.m], b = j[hg.b];
+      const l1 = hg.a === J_L_HP || hg.a === J_R_HP ? LEN_THIGH : LEN_UARM;
+      const l2 = hg.a === J_L_HP || hg.a === J_R_HP ? LEN_SHIN : LEN_FARM;
+      // Never straight: pull the ends together past `reach`.
+      const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+      const d = Math.hypot(dx, dy, dz) || 1e-5;
+      const max = (l1 + l2) * hg.reach;
+      if (d > max) {
+        const f = ((d - max) / d) * 0.5;
+        a.x += dx * f; a.y += dy * f; a.z += dz * f;
+        b.x -= dx * f; b.y -= dy * f; b.z -= dz * f;
+      }
+      // Bend the right way: the middle joint on its side of the end-to-end line.
+      const mx = m.x - (a.x + b.x) * 0.5, my = m.y - (a.y + b.y) * 0.5, mz = m.z - (a.z + b.z) * 0.5;
+      const off = (mx * fwd.x + my * fwd.y + mz * fwd.z) * hg.side;
+      if (off < 0.02) {
+        const k = (0.02 - off) * 0.5 * hg.side;
+        m.x += fwd.x * k; m.y += fwd.y * k; m.z += fwd.z * k;
+      }
+    }
+  }
+
   /**
    * Attach a skeletal GLB character (e.g. a `player.glb` rig with Idle/Walk/Run + Combat clips).
    * Keeps the skeletal GLB visible at all times — including during Verlet ragdoll tumbles and
@@ -563,12 +632,29 @@ export class CharacterActor {
     this.oneShotTimer = 0;
     this.handMountCache = null;
     this.skinnedRoot = root;
+    this.humanoid = null;
+    this.humanoidAxis.clear();
+    this.ragdollLocal.clear();
+    if (root && isHumanoidRig(root)) {
+      const map = new Map<HumanoidBone, THREE.Object3D>();
+      root.traverse((o) => {
+        if (o.name in HUMANOID_CLEARANCE || o.name === 'root') map.set(o.name as HumanoidBone, o);
+      });
+      this.humanoid = map;
+      for (const seg of HUMANOID_RAGDOLL) {
+        const child = map.get(seg.restChild);
+        if (child) this.humanoidAxis.set(seg.bone, child.position.clone().normalize());
+      }
+      const hips = map.get('hips');
+      const rootBone = map.get('root');
+      this.humanoidHipY = (hips?.position.y ?? 0.9) + (rootBone?.position.y ?? 0);
+    }
 
     if (root) {
       this.group.add(root);
       if (clips.length > 0) {
         this.mixer = new THREE.AnimationMixer(root);
-        const UPPER_BONES = new Set(['armr', 'arml', 'chest', 'head']);
+        const UPPER_BONES = new Set(['armr', 'arml', ...HUMANOID_UPPER_BONES.map((b) => b.toLowerCase())]);
         const UPPER_CLIPS = new Set([
           'aim', 'aimboth', 'aimrocket',
           'shoot', 'shootboth', 'shootrocket',
@@ -691,6 +777,12 @@ export class CharacterActor {
   getHandMount(): { bone: THREE.Object3D; localPos: THREE.Vector3; gripQuat: THREE.Quaternion } | null {
     if (!this.skinnedRoot) return null;
     if (this.handMountCache) return this.handMountCache;
+    // Humanoid rig: the right hand's grip node (held item's origin, +Z barrel, +Y top) in the hand's frame.
+    const grip = this.skinnedRoot.getObjectByName(HUMANOID_GRIP_R);
+    if (grip?.parent) {
+      this.handMountCache = { bone: grip.parent, localPos: grip.position.clone(), gripQuat: grip.quaternion.clone() };
+      return this.handMountCache;
+    }
     let armR: THREE.Object3D | null = null;
     let handMesh: THREE.Mesh | null = null;
     this.skinnedRoot.traverse((o) => {
@@ -753,8 +845,15 @@ export class CharacterActor {
         this.ragLastQuat.setFromRotationMatrix(this.rotM);
 
         // Align GLB pelvis (local y ≈ 0.90) onto the Verlet pelvis particle so tumble pivots around center of mass
-        this.v1.set(0, 0.90, 0).applyQuaternion(this.ragLastQuat);
+        this.v1.set(0, this.humanoid ? this.humanoidHipY : 0.90, 0).applyQuaternion(this.ragLastQuat);
         this.ragLastPos.subVectors(this.joints[J_PELVIS], this.v1);
+        if (this.humanoid) {
+          // Every limb follows its particles: knees, elbows, spine and neck bend as the ragdoll does.
+          this.skinnedRoot.position.copy(this.ragLastPos);
+          this.skinnedRoot.quaternion.copy(this.ragLastQuat);
+          this.poseHumanoidFromRagdoll();
+          return;
+        }
         // v6.6.1: one rigid body, so keep every part of it above the ground under it (the soles, knees, back,
         // shoulders and head): lying flat it rests on the road, never half sunk into it.
         let lift = 0;
@@ -833,9 +932,64 @@ export class CharacterActor {
         }
         this.mixer.update(dt);
       }
+      if (this.humanoid && this.recoveryT < 1 && this.ragdollLocal.size) {
+        // Stand-up: the limbs ease out of the pose they lay in into the clip's.
+        const u = 1 - Math.pow(1 - this.recoveryT, 3);
+        for (const [name, bone] of this.humanoid) {
+          const from = this.ragdollLocal.get(name);
+          if (from) bone.quaternion.slerpQuaternions(from, this.quat.copy(bone.quaternion), u);
+        }
+      }
       return;
     }
     this.drawProcedural(this.joints, this.yaw);
+  }
+
+  /**
+   * Humanoid model on the ragdoll: the root carries the torso's frame (pelvis on its particle), then every bone in
+   * {@link HUMANOID_RAGDOLL} is aimed down its particle segment (shortest turn from its rest, so no spurious twist);
+   * the head, hands and feet keep their rest angle to their parent. Finally the whole body is lifted so no joint is in
+   * the ground (each with its thickness): lying flat it rests on the road.
+   */
+  private poseHumanoidFromRagdoll(): void {
+    const map = this.humanoid;
+    const root = this.skinnedRoot;
+    if (!map || !root) return;
+    for (const [name, bone] of map) if (name !== 'root') bone.quaternion.identity();
+    root.updateMatrixWorld(true);
+    for (const seg of HUMANOID_RAGDOLL) {
+      const bone = map.get(seg.bone);
+      const axis = this.humanoidAxis.get(seg.bone);
+      if (!bone || !axis) continue;
+      this.v1.subVectors(this.joints[seg.to], this.joints[seg.from]);
+      if (this.v1.lengthSq() < 1e-8) continue;
+      aimBone(bone, axis, this.v1);
+    }
+    let lift = 0;
+    for (const [name, bone] of map) {
+      const r = HUMANOID_CLEARANCE[name];
+      if (r === undefined) continue;
+      bone.getWorldPosition(this.v1);
+      const under = this.heightAt(this.v1.x, this.v1.z) + r - this.v1.y;
+      if (under > lift) lift = under;
+    }
+    // The head's crown and the toes stick out past their joints.
+    const head = map.get('head');
+    if (head) {
+      this.v1.set(0, 0.1, 0.02).applyMatrix4(head.matrixWorld);
+      lift = Math.max(lift, this.heightAt(this.v1.x, this.v1.z) + 0.1 - this.v1.y);
+    }
+    for (const foot of ['footL', 'footR'] as const) {
+      const f = map.get(foot);
+      if (!f) continue;
+      this.v1.set(0, -0.05, 0.16).applyMatrix4(f.matrixWorld);
+      lift = Math.max(lift, this.heightAt(this.v1.x, this.v1.z) + 0.025 - this.v1.y);
+    }
+    if (lift > 0) {
+      this.ragLastPos.y += lift;
+      root.position.y += lift;
+      root.updateMatrixWorld(true);
+    }
   }
 
   /** Write the procedural mannequin's instance matrices / torso / head from a joint set (sim or interpolated). */
