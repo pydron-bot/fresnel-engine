@@ -8,6 +8,12 @@
 import * as THREE from 'three';
 import type { CollisionWorld, ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
+import {
+  ActiveRagdollController,
+  type ActiveRagdollConfig,
+  type RagdollMode,
+  type RagdollTelemetry,
+} from './activeRagdoll';
 
 const J_PELVIS = 0, J_SPINE = 1, J_CHEST = 2, J_NECK = 3, J_HEAD = 4;
 const J_L_SH = 5, J_L_EL = 6, J_L_HN = 7, J_R_SH = 8, J_R_EL = 9, J_R_HN = 10;
@@ -63,6 +69,8 @@ export class CharacterActor {
   yaw = 0;
   speed = 0;
   ragdoll = false;
+  /** Active ragdoll controller (soft joint limits, NASA NBP, PD muscles, self-preservation, rotational impacts). */
+  readonly activeRagdoll = new ActiveRagdollController();
 
   private velY = 0;
   private grounded = true;
@@ -297,11 +305,63 @@ export class CharacterActor {
       this.prevJoints[i].y -= Math.max(0.28, d.y + 0.35) * strength * w * step;
       this.prevJoints[i].z -= d.z * strength * w * step;
     }
+    this.activeRagdoll.recordImpact(J_CHEST, strength);
+  }
+
+  /**
+   * Apply a localized impulse to a specific skeleton joint (e.g. `RAGDOLL_JOINTS.HEAD`, `L_SH`, `L_KN`),
+   * automatically entering ragdoll mode with carried momentum, skeleton-graph cascade, rotational whip,
+   * and impact-induced muscle weakening / temporary joint looseness.
+   */
+  applyImpulseAtJoint(jointIndex: number, impulseDir: THREE.Vector3, strength = 9.0): void {
+    const h = this.lastStepDt / RAGDOLL_SUBSTEPS;
+    if (!this.ragdoll) {
+      this.ragdoll = true;
+      this.evaluateIK(this.joints, 0);
+      const vx = Math.sin(this.yaw) * this.speed;
+      const vz = Math.cos(this.yaw) * this.speed;
+      const vy = this.velY;
+      for (let i = 0; i < J_COUNT; i++) {
+        const j = this.joints[i];
+        this.prevJoints[i].set(j.x - vx * h, j.y - vy * h, j.z - vz * h);
+      }
+    }
+    this.activeRagdoll.applyImpulseAtJoint(
+      this.joints,
+      this.prevJoints,
+      jointIndex,
+      impulseDir,
+      strength,
+      h,
+      this.heightAt,
+    );
+  }
+
+  /** Switch active ragdoll behavior mode (`'active' | 'animated' | 'bracing' | 'limp'`). */
+  setRagdollMode(mode: RagdollMode): void {
+    this.activeRagdoll.configure({ mode });
+  }
+
+  /** Update active ragdoll tuning parameters live. */
+  configureRagdoll(config: Partial<ActiveRagdollConfig>): void {
+    this.activeRagdoll.configure(config);
+  }
+
+  /** Read live active ragdoll telemetry (muscle tone, hand bracing, head tuck, weakened joints, etc.). */
+  getRagdollTelemetry(): RagdollTelemetry {
+    return this.activeRagdoll.getTelemetry();
+  }
+
+  /** Copy the world-space position of any of the 17 skeleton joints. */
+  getJointPosition(jointIndex: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const idx = THREE.MathUtils.clamp(Math.round(jointIndex), 0, J_COUNT - 1);
+    return out.copy(this.joints[idx]);
   }
 
   standUp(): void {
     if (!this.ragdoll) return;
     this.ragdoll = false;
+    this.activeRagdoll.reset();
     this.ragStartPos.copy(this.ragLastPos);
     this.ragStartQuat.copy(this.ragLastQuat);
     this.position.set(this.joints[J_PELVIS].x, this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z), this.joints[J_PELVIS].z);
@@ -325,9 +385,11 @@ export class CharacterActor {
     this.lastStepDt = safeDt;
 
     if (this.ragdoll) {
-      this.stepRagdoll(safeDt, collisionWorld);
-      this.statusMat.color.setHex(0xff6b3d);
-      this.statusMat.emissive.setHex(0xff6b3d);
+      this.stepRagdoll(safeDt, time, collisionWorld);
+      const mode = this.activeRagdoll.config.mode;
+      const ragHex = mode === 'limp' ? 0xff4d4d : mode === 'animated' ? 0xa37dff : 0xff8b3d;
+      this.statusMat.color.setHex(ragHex);
+      this.statusMat.emissive.setHex(ragHex);
       this.syncVisuals(safeDt);
       this.commitVisualPose();
       return;
@@ -466,8 +528,15 @@ export class CharacterActor {
     solveTwoBoneIK(out[J_R_SH], this.vHR, LEN_UARM, LEN_FARM, this.vPR, out[J_R_EL], out[J_R_HN], this.v1, this.v2);
   }
 
-  private stepRagdoll(dt: number, collisionWorld?: CollisionWorld): void {
+  private stepRagdoll(dt: number, time: number, collisionWorld?: CollisionWorld): void {
     const sub = RAGDOLL_SUBSTEPS, h = dt / sub, h2 = h * h;
+    const needsIkTarget =
+      this.activeRagdoll.config.mode === 'animated' || this.activeRagdoll.config.animationBlend > 0.001;
+    if (needsIkTarget) {
+      this.evaluateIK(this.ikJoints, time);
+    }
+    const ikRef = needsIkTarget ? this.ikJoints : undefined;
+
     for (let s = 0; s < sub; s++) {
       for (let i = 0; i < J_COUNT; i++) {
         const p = this.joints[i], pv = this.prevJoints[i];
@@ -477,6 +546,10 @@ export class CharacterActor {
         p.y += vy - 9.81 * h2;
         p.z += vz;
       }
+
+      // Active ragdoll PD muscle drives (NASA NBP + self-preservation bracing/tuck + optional animation blend)
+      this.activeRagdoll.applyMuscleDrives(this.joints, this.prevJoints, h, this.heightAt, ikRef);
+
       for (let it = 0; it < 8; it++) {
         for (const ln of this.links) {
           const a = this.joints[ln.a], b = this.joints[ln.b];
@@ -486,14 +559,21 @@ export class CharacterActor {
           a.x += dx * f; a.y += dy * f; a.z += dz * f;
           b.x -= dx * f; b.y -= dy * f; b.z -= dz * f;
         }
+
+        // Soft joint limits (knees/elbows hinges + spine/neck/head cones) & self-collision separation
+        this.activeRagdoll.solveConstraints(this.joints, this.prevJoints, it === 7);
+
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
           const gy = this.heightAt(p.x, p.z) + 0.08;
           if (p.y < gy) {
             p.y = gy;
             if (it === 7) {
-              pv.x = p.x - (p.x - pv.x) * 0.65;
-              pv.z = p.z - (p.z - pv.z) * 0.65;
+              // Planted feet & bracing hands grip the ground more strongly than sliding torso/head
+              const isGripJoint = i === J_L_FT || i === J_R_FT || i === J_L_HN || i === J_R_HN;
+              const slideKeep = isGripJoint && this.activeRagdoll.config.mode !== 'limp' ? 0.52 : 0.65;
+              pv.x = p.x - (p.x - pv.x) * slideKeep;
+              pv.z = p.z - (p.z - pv.z) * slideKeep;
             }
           }
           // Collide ragdoll body joints against solid walls, buildings & street props!
