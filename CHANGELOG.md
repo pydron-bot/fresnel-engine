@@ -1,5 +1,56 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: cameras, crowds, knockdowns, NPC attacks and light glows
+- **First person on foot looks round** (`examples/curbside-city/firstPersonLook.ts`, a Fresnel view: the original only
+  has its high camera): click the game for pointer lock and the mouse looks (a left-button drag without the lock), a
+  finger dragged on the right half (left half left-handed) over the game or the aim pad looks, and so does the pad's
+  right stick; free yaw, pitch within ±1.35 rad. Walking is relative to the look, the body turns with it (standing, or
+  firing) and shots go where the crosshair is; in first person the aim pad / right stick no longer fire (FIRE, RT / X,
+  the mouse do). Settings: **First-Person Look Speed** (0.2–2.5×) and **Invert Look Up/Down**.
+- **First person in a vehicle is a hood view**: the eye sits at the nose (`hoodEye`: up the front by the vehicle's
+  height from its model, `CarDims`), or over the bars at the rider's eye on a bike, scooter, ATV or snowmobile (its
+  `<arch>_seat`), and the player's own vehicle is hidden from the camera, so its unmodelled inside (wheel blobs, the
+  shell's inner faces) never shows; all 25 archetypes. Look round within ±1.9 rad of the nose and 0.55 rad down /
+  0.35 up, easing back ahead 1.2 s after the last look (it used to snap back every frame the mouse didn't move). Its
+  own lamp flares and tail lights aren't drawn from there (its light on the road is, softer).
+- **The chase camera frames the vehicle** (`chaseFraming`, `CameraTargetState.chaseScale` / `lookHeight` /
+  `lookAhead` in `GameCameraRig`): distance, look height and look-ahead from its length and height (a sedan as before,
+  a bus about twice as far and looking over it, a scooter closer), eased over about a second when switching vehicles.
+- **Car light glows read right from low cameras** (`src/vfx/glowSprites.ts`, `carLights.ts`): the flat quads Phase 3
+  drew for the original's high camera showed as hard-edged red slabs floating behind cars in Chase and 1P. Light on the
+  road (headlight beams, wet smears, light-bar washes, underglow) now fades out toward a grazing view per pixel
+  (`GLOW_GRAZE`), and the beam / smear shapes fade in from their quad's edge; the lights themselves
+  (`GlowSprites.addFacing`: lamp, light-bar, blinker and beacon flares, light trails) lie flat for a camera looking
+  down, exactly as before, and turn to face a low camera (about one axis or both, at 62% size, pulled toward it so the
+  bodywork doesn't cut them; edge-on they fade); the tail-light strip becomes a glow at each tail lamp from low
+  (`faceAmount`). Same single draw, no new material.
+- **The crowd waits at the kerb without jittering** (`src/ai/sidewalks.ts`): walking up they slow down and stand once
+  at their spot (or queued behind someone standing there, `kerbSettled`), facing over, until it's time to go; the
+  push that keeps them apart no longer steps them back and forth or turns them to and fro (6 people waiting 6 s: 5.2 m
+  of shuffling and 72 rad of turning before, none now).
+- **People no longer walk through each other or the player**: the personal-space push is summed (a crowd pushes harder
+  than one) and capped, with a keep-right sidestep for someone walking straight at them, and after every step a
+  positional pass keeps everyone `PED_BODY_GAP` 0.62 m apart and `PED_PLAYER_GAP` 0.78 m off the player on foot
+  (someone lying down or held by a scene stays put). One spatial-hash pass, O(n).
+- **Knockdowns**: the player's ragdoll rests on the road (each joint at the body's half-thickness,
+  `RAGDOLL_REST_HEIGHT`, and the rigid model lifted so no part of it sinks) in one piece; `knockdown.ts`
+  `PlayerKnockdown` times every knockdown (blasts 2 s, own car blowing up 2.5 s, bike throw-off 1.6 s, dragged out
+  1.8 s, anything untimed such as a car hit or the X key 2 s) with a watchdog that stands the player up 4 s after the
+  last knock whatever happened. A car hit used to leave the player lying in the road for good.
+- **NPC attacks**: checked headlessly, kind by kind (`npm run test:hostiles`, `scripts/hostiles.mjs`): sidewalk fighters
+  and armed civilians, a hostile gang hangout, a mugger with a temper, police on foot at 2★ (armed or running suspect,
+  as the original's orders) and the helicopter's gunner all hurt the player. The one that never could was the
+  **road-rager**: now (1:1 original `draggedOut.ts` rager, `npcActs.ts` odds, `roadRageDoor.ts`) within 16 m of the
+  player on foot, or of the player's car stood still 1.2 s, a rager may pull up and get out (hothead 90% … cautious
+  15%, one try per 20 s): on foot they square up; at the wheel they run to the driver's door and after a 0.7 s beat
+  to floor it haul the player out onto the ground (3.2 m/s, down 1.8 s), then fight or shout and go. A mugger who turns
+  on the player is no longer also run off by the scene. Deviation: the original's rager can drive off in the
+  player's car; here that share fights.
+- Test hook `curbsideDemo.fastForward(seconds)` (the fixed-step sim without drawing, for headless probes) and
+  `curbsideDemo.loop`, `knockdown`, `rageDoor`, `ended`.
+
 ## 6.6.0
 
 ### Curbside Phase 5: knockable poles and props, wall breaches
