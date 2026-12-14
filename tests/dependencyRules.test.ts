@@ -64,6 +64,7 @@ const KIT_VEHICLES = new Set([
   'physics/stinger.ts',
   'physics/stunts.ts',
   'physics/twoWheelers.ts',
+  'physics/handlingTuning.ts',
   'physics/vehicle.ts',
   'physics/vehicleContacts.ts',
   'physics/vehicleDamage.ts',

@@ -69,7 +69,7 @@ In **7.0**, the engine splits cleanly into three strict dependency layers:
 - **UI:** `ui/radar.ts`, `ui/worldMap.ts` — city minimap radar and district world-map overlay.
 
 ### 2.3 `kit:vehicles` (`fresnel-engine/vehicles`, 22 files)
-- **Physics:** `physics/arcadeVehicle.ts`, `physics/vehicle.ts`, `physics/vehicleContacts.ts`, `physics/vehicleDamage.ts`, `physics/twoWheelers.ts`, `physics/ramps.ts`, `physics/stunts.ts`, `physics/nitro.ts`, `physics/stinger.ts`, `physics/boat.ts` — arcade & 4-wheel suspension driving, PIT/spin contacts, damage/wear, bikes, ramps, stunts, nitro, police stingers, boats.
+- **Physics:** `physics/arcadeVehicle.ts`, `physics/vehicle.ts`, `physics/vehicleContacts.ts`, `physics/vehicleDamage.ts`, `physics/twoWheelers.ts`, `physics/handlingTuning.ts`, `physics/ramps.ts`, `physics/stunts.ts`, `physics/nitro.ts`, `physics/stinger.ts`, `physics/boat.ts` — arcade & 4-wheel suspension driving, PIT/spin contacts, damage/wear, bikes, ramps, stunts, nitro, police stingers, boats.
 - **Assets & VFX:** `assets/vehicleGlb.ts`, `assets/carShading.ts`, `assets/carWear.ts`, `vfx/carBody.ts`, `vfx/carDebris.ts`, `vfx/carLights.ts`, `vfx/drivingFx.ts`, `vfx/groundRibbons.ts` — vehicle GLB loader, wear/crumple shader, headlights/underglow/sirens, skid/drift ribbons, car part debris.
 - **AI, Audio & Input:** `ai/autopilot.ts` (raycast vehicle driver), `audio/carSound.ts` (procedural engine + tyre audio), `input/pedalZones.ts`, `input/pointSteering.ts` (top-down driving touch controls).
 
