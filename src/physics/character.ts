@@ -21,6 +21,25 @@ const RAGDOLL_SUBSTEPS = 2;
 /** Max drop (m) the character snaps down to while walking (stairs / downhill) before it counts as a ledge. */
 const STEP_DOWN = 0.3;
 const IDENTITY_QUAT = new THREE.Quaternion();
+/**
+ * v6.6.1: how far each ragdoll joint's particle rests above the ground (m): the body's half-thickness there, so a body
+ * lying flat lies ON the road (it used to rest every particle 8 cm up, and the body sank half into the road).
+ */
+export const RAGDOLL_REST_HEIGHT: readonly number[] = [
+  0.13, 0.13, 0.14, 0.08, 0.11, // pelvis, spine, chest, neck, head
+  0.07, 0.05, 0.04, 0.07, 0.05, 0.04, // left shoulder / elbow / hand, right shoulder / elbow / hand
+  0.1, 0.07, 0.06, 0.1, 0.07, 0.06, // left hip / knee / foot, right hip / knee / foot
+];
+/**
+ * v6.6.1: points of an attached skinned model (its own space: y up, feet at 0, facing +Z) that must stay above the
+ * ground while it tumbles as one rigid body: soles, knees, the pelvis and chest front and back, the top of the head.
+ */
+const SKIN_FIT_POINTS: readonly (readonly [number, number, number])[] = [
+  [0.12, 0.02, 0], [-0.12, 0.02, 0], [0.12, 0.5, 0], [-0.12, 0.5, 0],
+  [0, 0.9, 0.13], [0, 0.9, -0.13], [0.18, 0.9, 0], [-0.18, 0.9, 0],
+  [0, 1.32, 0.14], [0, 1.32, -0.14], [0.24, 1.38, 0], [-0.24, 1.38, 0],
+  [0, 1.62, 0.1], [0, 1.62, -0.1], [0, 1.78, 0],
+];
 
 interface Link { a: number; b: number; len: number; stiff: number }
 
@@ -499,7 +518,7 @@ export class CharacterActor {
         }
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
-          const gy = this.heightAt(p.x, p.z) + 0.08;
+          const gy = this.heightAt(p.x, p.z) + RAGDOLL_REST_HEIGHT[i];
           if (p.y < gy) {
             p.y = gy;
             if (it === 7) {
@@ -736,8 +755,15 @@ export class CharacterActor {
         // Align GLB pelvis (local y ≈ 0.90) onto the Verlet pelvis particle so tumble pivots around center of mass
         this.v1.set(0, 0.90, 0).applyQuaternion(this.ragLastQuat);
         this.ragLastPos.subVectors(this.joints[J_PELVIS], this.v1);
-        const groundY = this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z);
-        if (this.ragLastPos.y < groundY - 0.85) this.ragLastPos.y = groundY - 0.85;
+        // v6.6.1: one rigid body, so keep every part of it above the ground under it (the soles, knees, back,
+        // shoulders and head): lying flat it rests on the road, never half sunk into it.
+        let lift = 0;
+        for (const [px, py, pz] of SKIN_FIT_POINTS) {
+          this.v1.set(px, py, pz).applyQuaternion(this.ragLastQuat).add(this.ragLastPos);
+          const under = this.heightAt(this.v1.x, this.v1.z) + 0.015 - this.v1.y;
+          if (under > lift) lift = under;
+        }
+        this.ragLastPos.y += lift;
 
         this.skinnedRoot.position.copy(this.ragLastPos);
         this.skinnedRoot.quaternion.copy(this.ragLastQuat);

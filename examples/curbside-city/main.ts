@@ -103,6 +103,7 @@ import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
+import { PlayerKnockdown } from './knockdown';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { createEngine } from './engineProfiles';
@@ -889,7 +890,7 @@ function throwPlayerOffBike(impact: number): void {
   const dz = safe.z - fromZ;
   const d = Math.hypot(dx, dz) || 1;
   player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), throwPush(impact));
-  bikeThrowStun = BIKE_THROW_STUN;
+  knockdown.knock(BIKE_THROW_STUN);
   stunts.cancel();
   camRig.addShake(0.5);
   audio.playImpact(Math.min(1, impact / 18));
@@ -961,7 +962,7 @@ function knockPlayerDown(x: number, z: number, speed: number, stun: number): voi
   const dz = player.position.z - z;
   const d = Math.hypot(dx, dz) || 1;
   player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), speed);
-  bikeThrowStun = Math.max(bikeThrowStun, stun);
+  knockdown.knock(stun);
 }
 
 /**
@@ -1042,7 +1043,7 @@ function explodeOwnCar(): void {
   const d = Math.hypot(dx, dz) || 1;
   player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), OWN_CAR_THROW_SPEED);
   // The same knocked-flat timer as a bike throw-off: back up after OWN_CAR_STUN s.
-  bikeThrowStun = OWN_CAR_STUN;
+  knockdown.knock(OWN_CAR_STUN);
   if (!ended) playerHealth.ownCarExploded();
 }
 
@@ -1710,7 +1711,11 @@ let playerSeat: THREE.Vector3 | null = null;
 /** v6.2.0 two-wheelers (1:1 original): the player's bike's lean, whether it's lying on its side, and how long the rider thrown off it stays down (s). */
 let playerLean = 0;
 let playerTipped = false;
-let bikeThrowStun = 0;
+/**
+ * v6.6.1: the player's knockdown timer and get-up watchdog (blasts 2 s, own car 2.5 s, bike throw-off 1.6 s, any
+ * other ragdoll 2 s; never more than 4 s after the last knock): `knockdown.ts`.
+ */
+const knockdown = new PlayerKnockdown();
 
 /**
  * Put the player in a car of `arch`: its 1:1 handling, footprint and max health follow. `health`: the
@@ -3159,7 +3164,7 @@ function toggleOnFoot(): void {
   // A bike on its side is stood back up (1:1 original `boardVehicle`).
   playerTipped = false;
   playerLean = 0;
-  bikeThrowStun = 0;
+  knockdown.clear();
   camRig.mode = firstPerson ? 'firstPerson' : 'chase';
   camRig.yaw = car.yaw + Math.PI - 0.14;
   modeBtn.textContent = '🚗 Driving (E)';
@@ -4614,10 +4619,8 @@ const loop = new EngineLoop({
 
     // v6.2.0: a crash over 8 m/s throws the player off their bike (1:1 original `throwRider`).
     if (!onFoot && isBike(currentCarArch) && bikeThrows(playerBikeCrash)) throwPlayerOffBike(playerBikeCrash);
-    if (bikeThrowStun > 0) {
-      bikeThrowStun -= dt;
-      if (bikeThrowStun <= 0 && player.ragdoll) player.standUp();
-    }
+    // v6.6.1: up again once the stun is over, and always within the watchdog's time (`knockdown.ts`).
+    if (knockdown.step(dt, onFoot && player.ragdoll)) player.standUp();
 
     // ---- Hard landings, stunts and style-only nitro refills (v6.1.0, the original main loop's order: after every
     // car has moved and collided) ----
@@ -5827,6 +5830,16 @@ Object.assign(window, {
     honkCarHorn,
     fireOnce: () => { fireQueued = true; },
     jumpOnce: () => { jumpQueued = true; },
+    /**
+     * v6.6.1 test hook: run the fixed-step sim for `seconds` without drawing (headless probes: SwiftShader draws a
+     * frame in seconds, so play itself crawls there). `loop.stop()` / `loop.start()` hold the drawn frames meanwhile.
+     */
+    loop,
+    knockdown,
+    fastForward: (seconds: number) => {
+      const fixed = (loop as unknown as { onFixedUpdate: (dt: number) => void }).onFixedUpdate;
+      for (let i = 0, n = Math.round(seconds * 60); i < n; i++) fixed(1 / 60);
+    },
     triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
     get glbModelsLoaded() { return glbModelsLoaded; },
     get onFoot() { return onFoot; },

@@ -271,6 +271,8 @@ export {
   chooseWalkAtEnd,
   rollPedTemper,
   SidewalkCrowdSim,
+  PED_BODY_GAP,
+  PED_PLAYER_GAP,
   type CrowdDistrictKind,
   type CrowdDensityProfile,
   type CrowdProfile,
@@ -292,7 +294,7 @@ export {
 } from './ai/sidewalks';
 
 // Physics, Vehicles & Character Actors
-export { CharacterActor, type CharacterControlInput } from './physics/character';
+export { CharacterActor, RAGDOLL_REST_HEIGHT, type CharacterControlInput } from './physics/character';
 export { VehicleActor, type VehicleInput, type VehiclePaintMode } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
