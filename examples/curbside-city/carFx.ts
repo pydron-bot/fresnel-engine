@@ -64,6 +64,7 @@ import {
   type ParticleSystem,
   type SkidInput,
   type VehicleState,
+  type SirenSlots,
 } from '../../src/index';
 import type { VehicleArchetype } from './economy';
 import { VEHICLE_SPECS } from './vehicles';
@@ -190,6 +191,8 @@ export interface CarFxFrame {
   lawnAt: ((x: number, z: number) => boolean) | null;
   /** In the sea (no marks). */
   wetAt: ((x: number, z: number) => boolean) | null;
+  /** v6.5.0: the light bars nearest the view for the wash on walls and road (`uSirens`), or null. */
+  sirens?: SirenSlots | null;
 }
 
 export class CurbsideCarFx {
@@ -296,11 +299,14 @@ export class CurbsideCarFx {
     if (f.player === null) this.drift.reset();
     const time = f.time;
     const night = f.night;
+    f.sirens?.begin(f.view);
     for (let i = 0; i < this.count; i++) {
       const c = this.pool[i];
       const s = c.sim;
       const rec = this.record(c);
       rec.seen = this.frame;
+      // The light bars round the view wash the walls and road (1:1 original `CarBatch.flush` → `uSirens`).
+      if (c.visible && c.siren && !c.charred) f.sirens?.offer(s.x, s.z);
       if (!c.visible) {
         untrackCarLights(rec.lights);
         rec.left.reset();
@@ -340,6 +346,7 @@ export class CurbsideCarFx {
       }
       this.tyres(c, rec, f, sin, cos, fwd);
     }
+    f.sirens?.end();
     this.updateStreaks(dt);
     glows.end();
     this.ribbons.night.value = night;

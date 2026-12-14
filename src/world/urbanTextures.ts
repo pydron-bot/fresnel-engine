@@ -236,7 +236,11 @@ export function createGrassPbrMaps(size = 256): PbrTextureSet {
  *  - Matte weathered stone/concrete wall structure (`roughness ≈ 0.86`) that tints cleanly with vertexColors!
  *  - Black-mortar Emissive map so only lit office/apartment windows glow at dusk & night!
  */
-export function createFacadePbrMaps(seed = 1, size = 512): PbrTextureSet {
+/**
+ * `allPanesEmissive` (v6.5.0): every pane carries its room's light in the emissive map (the albedo is unchanged), so
+ * a shader decides which windows are lit (`addLivingWindows`); by default only the baked "lit" rooms glow.
+ */
+export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = false): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
@@ -298,7 +302,16 @@ export function createFacadePbrMaps(seed = 1, size = 512): PbrTextureSet {
           alb[i] = Math.round(interiorTone * 0.85 * blindSlats);
           alb[i + 1] = Math.round(interiorTone * 1.02 * blindSlats);
           alb[i + 2] = Math.round(interiorTone * 1.24 * blindSlats);
-          emi[i] = 0; emi[i + 1] = 0; emi[i + 2] = 0;
+          if (allPanesEmissive) {
+            // This room's light when a shader turns it on: warm or cool office, from its own hash.
+            const tone = hash2(cx + 23, cy + 41, seed * 61);
+            const k = (1.15 - py * 0.42) * blindSlats;
+            emi[i] = Math.min(255, Math.round((tone > 0.6 ? 245 : tone > 0.3 ? 228 : 175) * k));
+            emi[i + 1] = Math.min(255, Math.round((tone > 0.6 ? 204 : tone > 0.3 ? 216 : 222) * k));
+            emi[i + 2] = Math.min(255, Math.round((tone > 0.6 ? 142 : tone > 0.3 ? 196 : 250) * k));
+          } else {
+            emi[i] = 0; emi[i + 1] = 0; emi[i + 2] = 0;
+          }
         }
         // Glossy glass roughness (~0.09) + recessed bump
         rgh[i] = rgh[i + 1] = rgh[i + 2] = 24;
@@ -385,7 +398,8 @@ export function createLightPoolTexture(size = 64): THREE.DataTexture {
 }
 
 /** 256×256 Downtown sleek glass curtain-wall skyscraper PBR set (tints cleanly with vertexColors). */
-export function createGlassTowerFacadePbrMaps(seed = 2, size = 256): PbrTextureSet {
+/** `allPanesEmissive`: as `createFacadePbrMaps`. */
+export function createGlassTowerFacadePbrMaps(seed = 2, size = 256, allPanesEmissive = false): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
@@ -424,7 +438,15 @@ export function createGlassTowerFacadePbrMaps(seed = 2, size = 256): PbrTextureS
           alb[i] = Math.round(g * 0.85);
           alb[i + 1] = Math.round(g * 1.02);
           alb[i + 2] = Math.min(255, Math.round(g * 1.24));
-          emi[i] = emi[i + 1] = emi[i + 2] = 0;
+          if (allPanesEmissive) {
+            const cool = hash2(cx + 19, cy + 5, seed * 47) > 0.55;
+            const k = 1.12 - py * 0.36;
+            emi[i] = Math.min(255, Math.round((cool ? 175 : 238) * k));
+            emi[i + 1] = Math.min(255, Math.round((cool ? 225 : 218) * k));
+            emi[i + 2] = Math.min(255, Math.round((cool ? 255 : 178) * k));
+          } else {
+            emi[i] = emi[i + 1] = emi[i + 2] = 0;
+          }
         }
         rgh[i] = rgh[i + 1] = rgh[i + 2] = 20;
         bmp[i] = bmp[i + 1] = bmp[i + 2] = 75;
@@ -450,7 +472,8 @@ export function createGlassTowerFacadePbrMaps(seed = 2, size = 256): PbrTextureS
 }
 
 /** 256×256 Old Town weathered running-bond brick & tall sash-window facade PBR set. */
-export function createBrickFacadePbrMaps(seed = 3, size = 256): PbrTextureSet {
+/** `allPanesEmissive`: as `createFacadePbrMaps`. */
+export function createBrickFacadePbrMaps(seed = 3, size = 256, allPanesEmissive = false): PbrTextureSet {
   const alb = new Uint8Array(size * size * 4);
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
@@ -495,7 +518,14 @@ export function createBrickFacadePbrMaps(seed = 3, size = 256): PbrTextureSet {
           bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
         } else {
           alb[i] = 24; alb[i + 1] = 28; alb[i + 2] = 36;
-          emi[i] = emi[i + 1] = emi[i + 2] = 0;
+          if (allPanesEmissive) {
+            const k = 1.1 - ((ly - 3) / 9) * 0.35;
+            emi[i] = Math.min(255, Math.round(248 * k));
+            emi[i + 1] = Math.min(255, Math.round(196 * k));
+            emi[i + 2] = Math.min(255, Math.round(118 * k));
+          } else {
+            emi[i] = emi[i + 1] = emi[i + 2] = 0;
+          }
           rgh[i] = rgh[i + 1] = rgh[i + 2] = 28;
           bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
         }

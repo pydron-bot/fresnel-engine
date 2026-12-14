@@ -239,6 +239,15 @@ import {
   describeCarSound,
   crunchOf,
   sirenBlue,
+  TimeOfDay,
+  CYCLE_SECONDS,
+  buildLampField,
+  lampHeads,
+  useLampField,
+  worldLight,
+  addWorldLightTo,
+  SirenSlots,
+  BlastFlashes,
 } from '../../src/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
@@ -357,7 +366,14 @@ const sky = new GameSky(scene, pipeline, {
   hour: currentMapMeta.defaultHour,
   shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
   shadowHalfSpan: 72,
+  // v6.5.0 Curbside Phase 4: the original's 12 keyframes light the scene (sun / moon, fill, shadows, IBL, exposure).
+  timeOfDay: 'keyframes',
 });
+/**
+ * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
+ * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
+ */
+const clock = new TimeOfDay(currentMapMeta.defaultHour);
 const collision = new CollisionWorld(24);
 // v6.1.0: the original's stunt ramps and kickers (`ramps.ts`: its placement rules on its own road centrelines,
 // then fitted onto the straight roads Fresnel draws; none on the City, whose blocks are too short). props.glb draws
@@ -380,6 +396,15 @@ const cityBuildData: CityMapFile = {
 };
 const city = new MapCityBuilder(scene, cityBuildData, collision, CURBSIDE_MAP_STYLE);
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
+// v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
+// shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
+useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
+// Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
+addWorldLightTo(city.group, { sirens: true, blasts: true });
+for (const o of scene.children) if (o.name === 'curbside-visual-parity') addWorldLightTo(o, { sirens: true, blasts: true });
+/** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
+const sirenSlots = new SirenSlots();
+const blastFlashes = new BlastFlashes();
 const graph = city.graph;
 
 // Full Curbside Parity Directors (Economy, Wanted/Police, Missions, Frenzies, Chaos Run, Side Jobs, Living City, Townsfolk)
@@ -928,6 +953,8 @@ function vehicleBlast(kind: BlastKind, x: number, z: number, byPlayer: boolean, 
     }
   }
   carDamage.blastCars(kind, x, z, byPlayer, simTime, gatherDamageCars(), source, onBlastShove);
+  // v6.5.0: its flash on the walls and road (1:1 original `Effects.explode` → `uBlasts`).
+  blastFlashes.flash(x, z);
   // v6.4.0: nearby bodies hop and tumble (1:1 original fxDirector `onExplosion`: `BLAST_RADIUS` + 3 m, the car that
   // blew up hardest).
   carFx.blast(x, z);
@@ -1954,7 +1981,7 @@ const wearColour = new THREE.Color();
  * retroreflection reads.
  */
 function syncCarWear(): void {
-  setCarLookLight(sky.sunDir, sky.night);
+  setCarLookLight(sky.lightDir, sky.night);
   if (playerCarInst) {
     wearColour.setHex(currentCarHex);
     playerCarInst.wear.set(ownWear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
@@ -2062,6 +2089,7 @@ function updateCarFx(dt: number): void {
   f.snow = weather.snowCover;
   f.scale = isPhoneTier ? 0.5 : 1;
   f.surfaceAt = surfaceUnder;
+  f.sirens = sirenSlots;
   carFx.update(f);
 
   // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
@@ -2069,7 +2097,7 @@ function updateCarFx(dt: number): void {
   else car.group.scale.set(1, 1, 1);
   const lamps = carFx.lamps(playerPhys, ownCar.wrecked);
   // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
-  car.syncLooks(dt, sky.sunDir, sky.sunColor, sky.night, onFoot ? 0 : -lastDriveSteer * 0.5, lamps.brake, lamps.on);
+  car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -lastDriveSteer * 0.5, lamps.brake, lamps.on);
   for (const pol of policeUnits) {
     if (!pol.group.visible) continue;
     const slot = policeForce.slots[pol.slotIndex];
@@ -2118,40 +2146,10 @@ const carShadowMesh = new THREE.InstancedMesh(contactShadowGeo, contactShadowMat
 carShadowMesh.frustumCulled = false;
 scene.add(carShadowMesh);
 
-// Warm Streetlamp Asphalt Light Pools (lean 8m pools on every 2nd lamp — low overdraw, 60 fps at night!)
-const lampPoolTex = createLightPoolTexture(64);
-const lampPoolMat = new THREE.MeshBasicMaterial({
-  map: lampPoolTex,
-  color: 0xffcf88,
-  transparent: true,
-  opacity: 0.0,
-  fog: false,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-});
-let lampPoolMesh: THREE.InstancedMesh | null = null;
-if (city.props && city.props.lampPositions.length > 0) {
-  const lpGeo = new THREE.PlaneGeometry(8.2, 8.2);
-  lpGeo.rotateX(-Math.PI * 0.5);
-  const lpList = city.props.lampPositions.filter((_, idx) => idx % 2 === 0);
-  lampPoolMesh = new THREE.InstancedMesh(lpGeo, lampPoolMat, lpList.length);
-  const lpDummy = new THREE.Object3D();
-  for (let i = 0; i < lpList.length; i++) {
-    const l = lpList[i];
-    lpDummy.position.set(l.x + Math.sin(l.heading) * 1.85, 0.055, l.z + Math.cos(l.heading) * 1.85);
-    lpDummy.rotation.set(0, 0, 0);
-    lpDummy.scale.set(1, 1, 1);
-    lpDummy.updateMatrix();
-    lampPoolMesh.setMatrixAt(i, lpDummy.matrix);
-  }
-  lampPoolMesh.instanceMatrix.needsUpdate = true;
-  lampPoolMesh.computeBoundingSphere();
-  scene.add(lampPoolMesh);
-}
+// v6.5.0: the lamps' light pools are the analytic lamp table now (`useLampField`), on walls and cars too.
 // Transparent ground decals & FX skip the depth/normal pre-pass and the volumetrics (they are drawn in the main pass).
 pipeline.hideFromPrePass(
   carShadowMesh,
-  ...(lampPoolMesh ? [lampPoolMesh] : []),
   characterBodies.contactShadows.mesh,
   decals.mesh,
   weather.rainMesh,
@@ -3090,7 +3088,8 @@ const TIMES = [
 let timeIdx = 0;
 const timeBtn = mkBtn('Night Neon', () => {
   timeIdx = (timeIdx + 1) % TIMES.length;
-  sky.hour = TIMES[timeIdx].hour;
+  // v6.5.0: glide there (the sun, shadows, lamps and exposure move smoothly) instead of snapping.
+  clock.slewTo(TIMES[timeIdx].hour, 1.5);
   timeBtn.textContent = TIMES[timeIdx].label;
 });
 
@@ -3428,7 +3427,6 @@ if (autoDemo) setAutoDemo(true);
 
 let renderedFrames = 0;
 const NO_MOVE = { x: 0, y: 0, sprint: false };
-const NIGHT_EXPOSURE_LIFT = 0.6;
 const loop = new EngineLoop({
   // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
   probe: pipeline.perf,
@@ -3450,9 +3448,6 @@ const loop = new EngineLoop({
     if (stepDamage(ownCar, dt)) explodeOwnCar();
     else if (ownCar.wrecked) ownWreckAge += dt;
     if (ended) return;
-    if (settings.dayCycle) {
-      sky.hour = (sky.hour + dt / 30) % 24;
-    }
     hitCooldown = Math.max(0, hitCooldown - dt);
 
     // ---- Original Curbside's controls: presses are drained once per sim step (fire, switch, door, detonate).
@@ -3656,7 +3651,7 @@ const loop = new EngineLoop({
       playerPhys.vx *= Math.exp(-dt * 6);
       playerPhys.vz *= Math.exp(-dt * 6);
       car.speed = Math.hypot(playerPhys.vx, playerPhys.vz);
-      car.update(dt, null, sky.sunDir, sky.sunColor, sky.night, [], collision);
+      car.update(dt, null, sky.lightDir, sky.sunColor, sky.night, [], collision);
     }
 
     // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
@@ -5291,7 +5286,17 @@ const loop = new EngineLoop({
     }
 
     beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
+    // v6.5.0: the clock runs on the render frame (a glide runs even behind a menu).
+    clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
+    clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
+    sky.hour = clock.hour;
     sky.update(camera.position);
+    worldLight.time.value = simTime;
+    worldLight.night.value = sky.night;
+    worldLight.late.value = sky.late;
+    worldLight.mist.value = sky.mist;
+    worldLight.skyTint.value.copy(sky.skyTint);
+    blastFlashes.step(paused || ended ? 0 : dt);
     weather.update(dt, camera.position, 2.2, 0.8);
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
@@ -5432,13 +5437,12 @@ const loop = new EngineLoop({
     for (const ag of traffic.agents) placeCarShadow(ag.x, ag.loose ? ag.sim.y : 0, ag.z, ag.yaw);
     carShadowMesh.instanceMatrix.needsUpdate = true;
 
-    if (lampPoolMesh) {
-      lampPoolMat.opacity = Math.max(0, (sky.night * 0.34 + (1 - Math.abs(sky.hour - 17.6) / 3.0) * 0.12) * (0.75 + weather.wetness * 0.45));
-      lampPoolMesh.visible = lampPoolMat.opacity > 0.02;
-    }
+    // v6.5.0: the light-space shadow box over the visible ground (1:1 original `fitShadowBox`); the chase camera
+    // keeps the camera-centred box.
+    if (isOverheadNow) sky.fitShadowView(pedCullView);
 
-    // Night exposure lift: the physical night sky is far darker than the former WebGL sky; keep streets readable.
-    pipeline.renderer.toneMappingExposure = Number(pipeline.settings.exposure ?? 1.08) * (1 + NIGHT_EXPOSURE_LIFT * sky.night);
+    // v6.5.0: the keys' smooth exposure (1.0 day → 1.14 golden → 1.38 dusk / night) over the game's own.
+    pipeline.renderer.toneMappingExposure = Number(pipeline.settings.exposure ?? 1.08) * sky.exposure;
     pipeline.render(dt, sky.sunDir);
     renderedFrames++;
     speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
@@ -5604,7 +5608,8 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
   }
   const hourParam = urlParams.get('hour');
   if (hourParam !== null && Number.isFinite(Number(hourParam))) {
-    sky.hour = Number(hourParam);
+    clock.set(Number(hourParam));
+    sky.hour = clock.hour;
     settings.dayCycle = false;
   }
   const rainParam = urlParams.get('rain');
@@ -5619,6 +5624,10 @@ Object.assign(window, {
     controls,
     // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
     carFx,
+    // v6.5.0: the clock and the world's analytic night light (lamp table, light bars, blasts, windows, mist).
+    clock,
+    worldLight,
+    blastFlashes,
     carAudio,
     // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
     playerPhys,
@@ -5678,7 +5687,8 @@ Object.assign(window, {
       curbsideCam.snapTo(x, z);
     },
     setTime: (h: number) => {
-      sky.hour = h;
+      clock.set(h);
+      sky.hour = clock.hour;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';
     },
     setWeather: (m: WeatherMode) => {
@@ -5732,6 +5742,10 @@ function prewarmCurbside(): Promise<void> {
     await curbsideAssetsReady;
     // Combat FX and weapon models are created on first use: register one of each (never shown).
     if (!weaponsPrewarm) pipeline.registerPrewarm((weaponsPrewarm = weapons.prewarmGroup()));
+    // v6.5.0: the street lamps light the cars, people and props too (1:1 original: every lit material takes
+    // `ubStreetLight`); added once, before the warm-up compiles them.
+    addWorldLightTo(scene);
+    addWorldLightTo(weaponsPrewarm);
     const r = await pipeline.prewarm({ includeHidden: true, runtimeEffects: ['ssr', 'motionBlur'] });
     console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms`);
   })();

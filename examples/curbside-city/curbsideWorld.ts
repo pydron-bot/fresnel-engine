@@ -192,7 +192,7 @@ export function enhanceCurbsideVisualParity(
     const biomeTex = makeBiomeGroundTexture(mapId === 'northridge' ? 'northridge' : 'lowkey');
     biomeTex.repeat.set(1, 1); // biome-land-surface already has world-meter UVs (1 tile = 24m)
     disposables.push(biomeTex);
-    const biomeMat = new THREE.MeshStandardMaterial({
+    const biomeMat = new THREE.MeshStandardNodeMaterial({
       map: biomeTex,
       roughness: 0.92,
       metalness: 0.0,
@@ -231,7 +231,7 @@ export function enhanceCurbsideVisualParity(
       }
       mtnGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
       mtnGeo.computeVertexNormals();
-      const mtnMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 });
+      const mtnMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 });
       const mtnMesh = new THREE.Mesh(mtnGeo, mtnMat);
       mtnMesh.receiveShadow = true;
       group.add(mtnMesh);
@@ -242,8 +242,8 @@ export function enhanceCurbsideVisualParity(
       trunkGeo.translate(0, 1.6, 0);
       const crownGeo = new THREE.ConeGeometry(2.2, 8.8, 6);
       crownGeo.translate(0, 6.4, 0);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a3525, roughness: 0.95 });
-      const crownMat = new THREE.MeshStandardMaterial({ color: 0x264b2c, roughness: 0.88 });
+      const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a3525, roughness: 0.95 });
+      const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x264b2c, roughness: 0.88 });
       const treeSpots: [number, number, number][] = [];
       for (let i = 0; i < 4200 && treeSpots.length < 2400; i++) {
         const tx = (hash1(i * 19 + 7) - 0.5) * 1400;
@@ -304,10 +304,10 @@ export function enhanceCurbsideVisualParity(
 
       const mat =
         area.style === 'oldtown'
-          ? new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.88 })
+          ? new THREE.MeshStandardNodeMaterial({ map: brickTex, roughness: 0.88 })
           : area.style === 'arts'
-            ? new THREE.MeshStandardMaterial({ map: checkTex, roughness: 0.78 })
-            : new THREE.MeshStandardMaterial({ color: 0x76a25e, roughness: 0.92 });
+            ? new THREE.MeshStandardNodeMaterial({ map: checkTex, roughness: 0.78 })
+            : new THREE.MeshStandardNodeMaterial({ color: 0x76a25e, roughness: 0.92 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.y = 0.015;
       mesh.receiveShadow = true;
@@ -391,7 +391,7 @@ export function enhanceCurbsideVisualParity(
 
   if (doubleYellowGeos.length > 0) {
     const dyGeo = mergeGeometries(doubleYellowGeos, false)!;
-    const dyMat = new THREE.MeshStandardMaterial({ color: 0xefc028, roughness: 0.65 });
+    const dyMat = new THREE.MeshStandardNodeMaterial({ color: 0xefc028, roughness: 0.65 });
     const dyMesh = new THREE.Mesh(dyGeo, dyMat);
     dyMesh.receiveShadow = true;
     group.add(dyMesh);
@@ -400,7 +400,7 @@ export function enhanceCurbsideVisualParity(
   }
   if (markWhiteGeos.length > 0) {
     const mwGeo = mergeGeometries(markWhiteGeos, false)!;
-    const mwMat = new THREE.MeshStandardMaterial({ color: 0xe6ebf2, roughness: 0.68 });
+    const mwMat = new THREE.MeshStandardNodeMaterial({ color: 0xe6ebf2, roughness: 0.68 });
     const mwMesh = new THREE.Mesh(mwGeo, mwMat);
     mwMesh.receiveShadow = true;
     group.add(mwMesh);
@@ -410,7 +410,7 @@ export function enhanceCurbsideVisualParity(
   if (rainbowBars.length > 0) {
     const rbGeo = new THREE.PlaneGeometry(2.4, 0.68);
     rbGeo.rotateX(-Math.PI / 2);
-    const rbMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+    const rbMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.6 });
     const rbMesh = new THREE.InstancedMesh(rbGeo, rbMat, rainbowBars.length);
     const dm = new THREE.Object3D();
     const rc = new THREE.Color();
@@ -437,7 +437,7 @@ export function enhanceCurbsideVisualParity(
   }
   if (signalBoxPositions.length > 0) {
     const sbGeo = new THREE.BoxGeometry(0.48, 1.15, 0.48);
-    const sbMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.4 });
+    const sbMat = new THREE.MeshStandardNodeMaterial({ color: 0xfacc15, emissive: 0xf59e0b, emissiveIntensity: 0.35, roughness: 0.4 });
     const sbInst = new THREE.InstancedMesh(sbGeo, sbMat, signalBoxPositions.length);
     const dm = new THREE.Object3D();
     for (let i = 0; i < signalBoxPositions.length; i++) {
@@ -454,8 +454,8 @@ export function enhanceCurbsideVisualParity(
 
   // 4. Authentic Pitched Terracotta/Timber Hipped Roofs (flush on exact `getMapLotHeight`!),
   //    Rooftop HVAC Kits & Pixel-Font Shopfront Awnings!
-  const roofMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.12 });
-  const hvacMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.55, metalness: 0.2 });
+  const roofMat = new THREE.MeshStandardNodeMaterial({ color: 0xffffff, roughness: 0.74, metalness: 0.12 });
+  const hvacMat = new THREE.MeshStandardNodeMaterial({ color: 0xcbd5e1, roughness: 0.55, metalness: 0.2 });
   const roofUnitGeo = new THREE.ConeGeometry(0.71, 1.0, 4);
   roofUnitGeo.rotateY(Math.PI / 4);
   roofUnitGeo.translate(0, 0.5, 0);
@@ -463,7 +463,7 @@ export function enhanceCurbsideVisualParity(
   const awnTex = makeAwningAtlasTexture();
   const awnGeo = new THREE.PlaneGeometry(4.8, 1.45);
   awnGeo.rotateX(-Math.PI / 2 + 0.28);
-  const awnMat = new THREE.MeshStandardMaterial({ map: awnTex, roughness: 0.72, side: THREE.DoubleSide });
+  const awnMat = new THREE.MeshStandardNodeMaterial({ map: awnTex, roughness: 0.72, side: THREE.DoubleSide });
   disposables.push(roofUnitGeo, hvacUnitGeo, awnTex, awnGeo, awnMat, roofMat, hvacMat);
 
   const pitchedRoofs: { mat: THREE.Matrix4; hex: number }[] = [];
@@ -571,7 +571,7 @@ export function enhanceCurbsideVisualParity(
   }
   const pigGeo = new THREE.ConeGeometry(0.14, 0.36, 5);
   pigGeo.rotateX(Math.PI * 0.5);
-  const pigMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.75 });
+  const pigMat = new THREE.MeshStandardNodeMaterial({ color: 0x94a3b8, roughness: 0.75 });
   const pigMesh = new THREE.InstancedMesh(pigGeo, pigMat, pigeons.length);
   pigMesh.frustumCulled = false;
   group.add(pigMesh);

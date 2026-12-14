@@ -12,7 +12,7 @@ flowchart LR
   Sim --> AI["RoadGraph · Traffic · SidewalkCrowdSim · Wildlife · Autopilot"]
   Sim <--> Audio["AudioBus · ProceduralMusicEngine · MusicDirector · FormantVoice"]
   Physics & AI --> Interp["actors.interpolate(alpha)"]
-  Interp --> Sky["GameSky.update<br/>atmosphere · sun/moon · IBL · clouds"]
+  Interp --> Sky["GameSky.update<br/>atmosphere · sun/moon (or the 12 time-of-day keys) · IBL · clouds · shadow fit"]
   Sky --> Pipe["GamePipeline.render<br/>WebGPURenderer (WebGL 2 fallback)"]
   Pipe --> Post["buildPost chain<br/>pre-pass · AO/GI · SSR · fog/froxels · clouds · DoF · bloom · tonemap · AA · custom effects"]
 ```
@@ -32,6 +32,17 @@ flowchart LR
 - **Settings drive the post graph.** `src/webgpu/core/features.ts` defines every rendering setting with its options,
   cost and per-preset values. Engine tiers map onto presets; `GamePipeline.set(key, value)` rebuilds the graph only for
   keys in `CHAIN_KEYS`, other settings are uniforms.
+- **Time of day without swaps.** `GameSky` runs either the physical sun or (`timeOfDay: 'keyframes'`) the 12 C¹
+  keyframes of `world/timeOfDay.ts` (Original Curbside's): the key light's colour, strength and direction, the
+  hemisphere fill, shadow strength, IBL strength and exposure all change continuously, the light is exactly 0 where
+  the sun and moon swap, and the environment is re-baked into the same PMREM target — uniforms change, materials and
+  environment textures never do, so a day cycle compiles nothing. `fitShadowView(rect)` fits the sun's shadow box to
+  the visible ground in light space (`world/sunShadow.ts`: 6 m size steps, texel-snapped centre).
+- **Analytic world light.** `world/worldLight.ts` shares one set of TSL uniforms (`night`, `late`, `mist`, light bars,
+  blasts, the lamp table) by reference across materials; `addWorldLight` adds the street lamps (`LampField`: a float
+  texture of 8 heads per 12 m cell, read per fragment), the police light bars' wash and explosions' flashes to a
+  material's emission (no lights, no draws); `addLivingWindows` / `addMorningMist` are the facades' per-window night
+  lights and the dawn mist.
 - **World coupling is explicit.** Effects that need to know about the world (froxel ground fog, water, GI SDF) read a
   `WorldQuery` (`heightAt`, water level, lake, …) instead of importing a scene module.
 - **Hardware limits are designed in.** Max 16 samplers per stage (texture arrays, packed channels, screen-space
@@ -47,7 +58,7 @@ flowchart LR
 | `webgpu/core/` | Renderer bootstrap, `shaderfx` feature layer, settings/presets schema, `WorldQuery`, GPU timing, leak workarounds, blue noise, procedural textures |
 | `webgpu/post/` | Post chain (`buildPost`), temporal history, energy-conserving bloom, Hi-Z, refined SSR, camera optics (bokeh DoF, local tonemap, FSR 1, TAA/TAAU), volumetric light, top-down occlusion, reflection probes |
 | `webgpu/sky/`, `water/`, `terrain/`, `foliage/`, `lighting/`, `materials/`, `compute/`, `stylized/`, `tools/` | The Render Lab technique library and the engine's own TSL effects (see WEBGPU_MODULES.md) |
-| `world/` | Terrain, foliage, Gerstner water (one wave table for CPU sampling and GPU displacement), wind, procedural and JSON-map cities, city shading features, prop instancing, procedural PBR textures, loose ground (surface under a car from a map's country-ground field and road styles, grip and top speed per surface, ride, wetness and snow cover) |
+| `world/` | Terrain, foliage, Gerstner water (one wave table for CPU sampling and GPU displacement), wind, procedural and JSON-map cities, city shading features, prop instancing, procedural PBR textures, loose ground (surface under a car from a map's country-ground field and road styles, grip and top speed per surface, ride, wetness and snow cover), time of day (`timeOfDay`: the 12-keyframe sky, clock with glides, mist, lateness), light-space shadow fitting (`sunShadow`), the street-lamp table (`lampField`) and the analytic world light (`worldLight`: lamps, light-bar wash, blast flashes, living windows, mist) |
 | `physics/` | 2.5D spatial-hash collision (circles, AABBs, OBBs, swept circles, 2D/3D raycasts with collider heights), arcade vehicle integrator (`stepVehicle`) with multi-circle car contacts, PIT credit and hybrid traffic hand-off, stunt ramps, stunt scoring and style-only nitro, ridden vehicles (lean, rider seat, throw-off, tipped-over slide), vehicle damage (smoke → fire → doom timer → blast, chain ignition, crash / blast / fire damage, wreck smoulder, per-car wear rolls) and stingers (laid across the road, burst tyres), vehicle/boat/IK + Verlet ragdoll actors (a character can ride a vehicle: `CharacterActor.mount`), debris, cloth/smoke/mud, interpolation helpers |
 | `ai/` | Road graph with A* (binary heap) and junction arbitration, traffic with driver profiles, sidewalk crowds with profiles and separation, steering, autopilot, flow fields, wildlife herds, spatial hash |
 | `assets/` | GLB library (clone-safe rims), GPU-skinned character batches (baked clips in a data texture, one draw per body type), GLB vehicles and car shading (per-part TSL, steered front wheels and their normals, wear / rust / scratches / dents, the charred shell, retroreflective livery) |

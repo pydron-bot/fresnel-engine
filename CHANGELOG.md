@@ -1,5 +1,54 @@
 # Changelog
 
+## 6.5.0
+
+### Curbside Phase 4: smooth time of day, shadow fitting and lamp field
+- **`src/world/timeOfDay.ts`** (1:1 original `render/timeOfDay.ts` + `sceneLighting.ts` `lateness`): the 12 keyframes
+  (`KEYS`, exported as `SKY_KEYS`) blended with a smoothstep between neighbours (C¹ over the whole day, the 24 h wrap
+  included): key light colour and strength, hemisphere sky / ground fill (2.5 at `SUNRISE` 5.6, 2.8 at `SUNSET` 19.8),
+  fog, exposure (1.0 day → 1.14 golden hour → 1.38 dusk and night), `night`, reflection strength (0.25 night → 1.0
+  day); `sampleSky`, `sunDirection` (east → south → west, `SUN_PEAK` 62°, clamped at `MIN_LIGHT_ELEVATION` 24°),
+  `MOON_DIR`, the shadow strength fading with the light (exactly 0 at sunrise and sunset, where the sun and moon swap:
+  no shadow teleport), `morningMist` (05:00–08:15), `lateness` (0 until 20:00, 1 by 04:00, 0 from 06:00), `TimeOfDay`
+  (a day in `CYCLE_SECONDS` 720 s). Fresnel additions: `skySunDirection` (the sky dome's sun, below the horizon at
+  night, C¹ at the horizon) and `TimeOfDay.slewTo` (presets glide, eased, the short way round).
+- **`src/world/sunShadow.ts`** (1:1 `render/sunShadow.ts`): `fitShadowBox` — the visible ground `(view ± 3 m) ×
+  [0, 16 m]` in the light's basis, half-sizes in 6 m steps, the centre snapped to whole light-space texels;
+  `applyShadowBox`.
+- **`src/world/lampField.ts`** (1:1 `world/lampField.ts` + `streetLamps.ts`): `buildLampField` (8 heads per 12 m cell,
+  nearest first), `fieldLampsNear`, `lampHeads` (out along the 1.85 m arm), `LAMP_HEIGHT` 5.87, `LAMP_REACH2` 132;
+  `lampLightAt` / `lampTerm` (the shader's term on the CPU).
+- **`src/world/worldLight.ts`** (1:1 `render/shaderLib.ts` `worldUniforms`, `ubStreetLight` / `ubLampTerm`,
+  `ubSirenWash`, `ubBlastFlash`, `ubNoise` / `ubFbm` / `ubMist`, and `world/cityMesh.ts`' living windows, on TSL):
+  `worldLight` (shared uniforms: `night`, `late`, `mist`, `time`, lamp colour, sky tint, `sirens[4]`, `blasts[2]`, the
+  lamp table `uLampGrid` as an RGBA float texture, the original's noise texture); `addWorldLight` (`emissive += albedo ×
+  (lamps + light bars + blasts)`), `addWorldLightTo` (every lit node material under an object), `addLivingWindows` (each
+  window lit on `step(h, 0.1 + 0.32·night)`, out on `step(late·0.85, fract(57h))`, 13% flickering like a TV, none by
+  day), `addMorningMist` (albedo toward the mist colour by 0.42 × mist, low on the walls), `SirenSlots` (the 4 light
+  bars nearest the view), `BlastFlashes` (the dimmest slot at `1 / booms`, fading in 0.2 s), `useLampField`.
+- **`GameSky`**: `timeOfDay: 'keyframes'` lights the scene from the keys (key light, fill, `shadow.intensity`,
+  `scene.environmentIntensity` = key `env` × `envFill` 0.5, `exposure`, `late`, `mist`, `skyTint`, `lightDir`); the
+  physical atmosphere follows `skySunDirection`. The environment is still re-baked into the same PMREM target (no
+  texture swap, no material rebuild). `fitShadowView(rect)`: the light-space shadow fit (otherwise the camera-centred
+  box). The default `'physical'` mode is unchanged for the other demos.
+- **`MapCityBuilder`**: facades with living windows (every pane carries its room's light: `createFacadePbrMaps` /
+  `createGlassTowerFacadePbrMaps` / `createBrickFacadePbrMaps` `allPanesEmissive`; `WINDOW_GLOW` 1.07, dark by day) and
+  the dawn mist on the walls (1 in the old town and on cottages, 0.2 elsewhere).
+- **Curbside** (`main.ts`, `carFx.ts`, `curbsideWorld.ts`): the original's sky and clock (run on the render frame, the
+  TIME button glides); the keys' exposure replaces the night exposure lift; the shadow box is fitted to the visible
+  ground (top-down views); every street lamp lights the ground, walls, props, cars and people from the lamp table at
+  night — the lamp-pool mesh (and its midnight blackout, `1 − |h − 17.6| / 3` going negative from 00:00 to ~06:05) is
+  gone, one draw fewer; police and emergency light bars wash walls and road red / blue, every blast (car, grenade,
+  rocket, C4) flashes them orange; car glints follow the key light. `curbsideDemo.clock`, `worldLight`,
+  `blastFlashes`. Knocked-down lamps going dark (`uOutLamps`) come with Phase 5; the original's colour grade over AgX
+  (saturation, tints) is not ported, so the lamps read less amber than the original's.
+- `tests/smoothTimeOfDay.test.ts` against the original run headlessly (`tests/fixtures/curbsideTimeOfDay1to1.json`):
+  every key, the sky / sun / mist / lateness at 519 hours, the clock, the lamp table cell for cell and 200 lookups,
+  576 shadow fits over a day; continuity (no jumps, no kinks), the light and shadows at 0 across the sun / moon swap,
+  the exposure curve, the dome's sun, glides, midnight lamps on, 6 m steps and texel snapping, window / mist timing,
+  light-bar and blast slots; the lamp / siren / blast light, windows and mist compile on WGSL and GLSL with the normal
+  built outside the night-only branch.
+
 ## 6.4.0
 
 ### Curbside Phase 3: car bodies, lights, trails and engine audio

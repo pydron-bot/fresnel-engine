@@ -14,6 +14,7 @@ import { RoadGraph, type NetworkEdgeInput, type NetworkNodeInput } from '../ai/r
 import type { CollisionWorld } from '../physics/collision';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
+import { addLivingWindows, addMorningMist } from './worldLight';
 import {
   addColourTintedEmissive, addGroundAo, addWetAsphalt, createCityShadingUniforms, createPointSprites,
   markPointSpritesDirty, MAP_ROAD_WET,
@@ -301,6 +302,11 @@ function buildPolygonGeo(poly: readonly Pt2[], y: number): THREE.BufferGeometry 
 }
 
 export class MapCityBuilder {
+  /**
+   * Facade window glow at full night (v6.5.0): the living windows' shader scales it by `worldLight.night` and turns
+   * each window on and off (it was `0.12 + 0.95 · night` over the baked lit rooms).
+   */
+  static readonly WINDOW_GLOW = 1.07;
   readonly group = new THREE.Group();
   readonly graph: RoadGraph;
   readonly areaMap: AreaMap;
@@ -364,9 +370,10 @@ export class MapCityBuilder {
     const sidewalkMaps = createSidewalkPbrMaps(256);
     const asphaltMaps = createAsphaltPbrMaps(256);
     const grassMaps = createGrassPbrMaps(256);
-    const facadeMaps = createFacadePbrMaps(map.seed || 1337, 512);
-    const glassFacadeMaps = createGlassTowerFacadePbrMaps((map.seed || 1337) + 17, 256);
-    const brickFacadeMaps = createBrickFacadePbrMaps((map.seed || 1337) + 31, 256);
+    // v6.5.0: every pane carries its room's light; `addLivingWindows` decides per window which are on (1:1 original).
+    const facadeMaps = createFacadePbrMaps(map.seed || 1337, 512, true);
+    const glassFacadeMaps = createGlassTowerFacadePbrMaps((map.seed || 1337) + 17, 256, true);
+    const brickFacadeMaps = createBrickFacadePbrMaps((map.seed || 1337) + 31, 256, true);
     const roofMaps = createRooftopPbrMaps(128);
     const awningMaps = createAwningCanvasPbrMaps(128);
     const roadPaintMaps = createRoadPaintPbrMaps(128);
@@ -446,10 +453,11 @@ export class MapCityBuilder {
         roughnessMap: glassFacadeMaps.roughnessMap,
         emissive: 0xffffff,
         emissiveMap: glassFacadeMaps.emissiveMap,
-        emissiveIntensity: 0.45,
+        emissiveIntensity: MapCityBuilder.WINDOW_GLOW,
         roughness: 1.0,
         metalness: 0.28,
       });
+      addLivingWindows(skylineMat);
       this.bldgMats.push(skylineMat);
       const skylineMesh = new THREE.InstancedMesh(
         new THREE.BoxGeometry(1, 1, 1),
@@ -910,7 +918,7 @@ export class MapCityBuilder {
 
     this.windowTex = facadeMaps.map;
     this.windowEmiTex = facadeMaps.emissiveMap!;
-    const makeFacadeMat = (maps: PbrTextureSet, bumpScale: number, metalness: number, cacheKey: string) => {
+    const makeFacadeMat = (maps: PbrTextureSet, bumpScale: number, metalness: number, cacheKey: string, mist: number) => {
       const m = new THREE.MeshStandardNodeMaterial({
         color: 0xffffff,
         vertexColors: true,
@@ -920,19 +928,23 @@ export class MapCityBuilder {
         bumpScale,
         emissive: 0xffffff,
         emissiveMap: maps.emissiveMap,
-        emissiveIntensity: 0.75,
+        emissiveIntensity: MapCityBuilder.WINDOW_GLOW,
         roughness: 1.0,
         metalness,
       });
       m.name = cacheKey;
       addGroundAo(m);
+      // v6.5.0 (1:1 original `cityMesh.ts`): living windows, and the dawn mist low on the walls.
+      addLivingWindows(m);
+      addMorningMist(m, mist);
       this.bldgMats.push(m);
       return m;
     };
 
-    this.bldgMat = makeFacadeMat(facadeMaps, 0.14, 0.24, 'fe-city-bldg-pbr-ao');
-    const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.10, 0.48, 'fe-city-glass-pbr-ao');
-    const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.18, 0.10, 'fe-city-brick-pbr-ao');
+    // The mist's district weight: 1 in the old town (brick) and the residential streets (cottages), 0.2 elsewhere.
+    this.bldgMat = makeFacadeMat(facadeMaps, 0.14, 0.24, 'fe-city-bldg-pbr-ao', 0.2);
+    const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.10, 0.48, 'fe-city-glass-pbr-ao', 0.2);
+    const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.18, 0.10, 'fe-city-brick-pbr-ao', 1);
 
     const mountBuildings = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardNodeMaterial) => {
       if (geos.length === 0) return;
@@ -986,6 +998,7 @@ export class MapCityBuilder {
         roughness: 0.82,
         metalness: 0.05,
       });
+      addMorningMist(cottageMat, 1);
       mountBuildings(cottageBldgGeos, cottageMat);
     }
 
@@ -1280,8 +1293,6 @@ export class MapCityBuilder {
     this.shading.time.value = simTime;
     this.shading.wetness.value = wetness;
     this.shading.night.value = night;
-    const bldgGlow = 0.12 + night * 0.95;
-    for (const m of this.bldgMats) m.emissiveIntensity = bldgGlow;
     this.neonMat.emissiveIntensity = 0.72 + night * 1.65;
     this.props?.update(night);
 

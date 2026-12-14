@@ -16,6 +16,14 @@
  *
  * Field names match the engine's former WebGL `SkyAtmosphere` (`hour`, `sunDir`, `sunColor`, `night`, `fog`,
  * `skyHorizon`, `skyZenith`, `update(cameraPos)`, `setShadowMapSize`) so games port by swapping the class.
+ *
+ * `timeOfDay: 'keyframes'` (v6.5.0, Curbside Phase 4) lights the scene from Original Curbside's 12 C¹ keyframes
+ * (`src/world/timeOfDay.ts`) instead of the physical sun: the key light's colour, strength and direction (sun clamped
+ * at 24°, moon after dark, swapped where the light is exactly 0), the hemisphere fill, the shadows' strength, the
+ * IBL strength and the exposure (`exposure`) all follow the keys continuously; the sky dome keeps the physical
+ * atmosphere on a sun that sets below the horizon. `fitShadowView(rect)` fits the shadow box to the visible ground in
+ * light space (`src/world/sunShadow.ts`). The environment is still re-baked into the same target (never a new
+ * texture), so no material rebuilds.
  */
 import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
@@ -23,6 +31,8 @@ import { NO_DEPTH } from '../core/world';
 import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
 import { buildCloudSystem, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
+import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
+import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
 
 export interface GameSkyOptions {
   /** Time of day in hours [0, 24) (default 17.3). */
@@ -39,6 +49,13 @@ export interface GameSkyOptions {
   envRefreshDegrees?: number;
   /** Retarget exposure from sky luminance (physical EV auto-exposure). Default false: keep the pipeline exposure. */
   autoExposure?: boolean;
+  /**
+   * What lights the scene: 'physical' (default) — the physical sun and a moon key after dark; 'keyframes' — Original
+   * Curbside's 12 keyframes (`sampleSky`), continuous through the day (see the class comment).
+   */
+  timeOfDay?: 'physical' | 'keyframes';
+  /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
+  envFill?: number;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -68,6 +85,21 @@ export class GameSky implements PipelineSkySource {
   sunIntensity = 1;
   envIntensity = 1;
   hemiIntensity = 1;
+  /** Unit vector toward the key light that lights the scene and casts the shadows (sun, or moon after dark). */
+  readonly lightDir = new THREE.Vector3(0, 1, 0);
+  /** 'keyframes': the keys' tone-mapping exposure (1.0 day → 1.14 golden → 1.38 dusk/night); 1 in 'physical'. */
+  exposure = 1;
+  /** 'keyframes': how far into the night (0 until 20:00, 1 by 04:00, 0 from 06:00): living windows go out. */
+  late = 0;
+  /** 'keyframes': morning mist 0..1 (05:00–08:15). */
+  mist = 0;
+  /** Shadow darkness 0..1 (the key light's `shadow.intensity`). */
+  shadowStrength = 1;
+  /** 'keyframes': the sky fill colour (linear), e.g. for faked reflections and the mist's tint. */
+  readonly skyTint = new THREE.Color(0xbcd2ff);
+  /** 'keyframes': the sampled keys this frame. */
+  readonly skyState: SkyState = createSkyState();
+  readonly mode: 'physical' | 'keyframes';
 
   private readonly pipeline: GamePipeline;
   private readonly scene: THREE.Scene;
@@ -98,6 +130,11 @@ export class GameSky implements PipelineSkySource {
   private readonly cMoon = new THREE.Color(0.55, 0.65, 1.0);
   private readonly cGroundDay = new THREE.Color(0x3a372f);
   private readonly cGroundNight = new THREE.Color(0x0d121a);
+  private readonly envFill: number;
+  private readonly sunArr: [number, number, number] = [0, 1, 0];
+  private readonly box = createShadowBox();
+  /** The shadow camera holds a `fitShadowView` box (restored to the camera-centred square on the next update). */
+  private fitted = false;
 
   constructor(scene: THREE.Scene, pipeline: GamePipeline, opts: GameSkyOptions = {}) {
     this.scene = scene;
@@ -107,6 +144,8 @@ export class GameSky implements PipelineSkySource {
     this.cloudCoverage = opts.cloudCoverage ?? 0.5;
     this.autoExposure = opts.autoExposure ?? false;
     this.envCos = Math.cos(THREE.MathUtils.degToRad(opts.envRefreshDegrees ?? 2));
+    this.mode = opts.timeOfDay ?? 'physical';
+    this.envFill = opts.envFill ?? 0.5;
 
     this.hemi = new THREE.HemisphereLight(0x8fb5ff, 0x3b352c, 0.65);
     this.sun = new THREE.DirectionalLight(0xffe0b2, 2.8);
@@ -152,11 +191,26 @@ export class GameSky implements PipelineSkySource {
   update(cameraPos: THREE.Vector3, dt = 1 / 60): void {
     if (this.disposed) return;
     this.time += dt;
-    // Same diurnal path as the engine's former sky: sunrise ~6h, sunset ~18h, sun arcs over +x, leaning to +z.
-    const angle = ((this.hour - 6) / 24) * Math.PI * 2;
-    const elev = Math.sin(angle);
-    this.sunDir.set(Math.cos(angle) * 0.82, Math.max(-0.4, elev), 0.56).normalize();
-    this.night = smoothstep(-elev, -0.05, 0.16);
+    const keyed = this.mode === 'keyframes';
+    let elev: number;
+    if (keyed) {
+      // The keys light the scene; the dome's sun sets below the horizon (C¹) so the physical sky darkens at night.
+      const s = sampleSky(this.hour, this.skyState);
+      skySunDirection(this.hour, this.sunArr);
+      this.sunDir.set(this.sunArr[0], this.sunArr[1], this.sunArr[2]);
+      elev = this.sunDir.y;
+      this.night = s.night;
+      this.late = lateness(s.hour);
+      this.mist = morningMist(s.hour);
+      this.exposure = s.exposure;
+    } else {
+      // Same diurnal path as the engine's former sky: sunrise ~6h, sunset ~18h, sun arcs over +x, leaning to +z.
+      const angle = ((this.hour - 6) / 24) * Math.PI * 2;
+      elev = Math.sin(angle);
+      this.sunDir.set(Math.cos(angle) * 0.82, Math.max(-0.4, elev), 0.56).normalize();
+      this.night = smoothstep(-elev, -0.05, 0.16);
+      this.exposure = 1;
+    }
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.12) / 0.24) * (1 - this.night * 0.6);
 
     const s = this.pipeline.settings;
@@ -184,19 +238,36 @@ export class GameSky implements PipelineSkySource {
 
     // Sun / moon key light.
     const sunEl = this.sunDir.y;
-    this.sunColor.setRGB(1, 0.55 + 0.45 * smoothstep(sunEl, 0.0, 0.5), 0.25 + 0.75 * smoothstep(sunEl, 0.02, 0.6)).lerp(this.cSunDusk, dusk * 0.35);
-    const moon = this.night > 0.55;
-    const keyDir = moon ? this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.keyDir.copy(this.sunDir);
-    if (moon) {
-      this.sun.color.copy(this.cMoon);
-      this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1) * this.sunIntensity;
-    } else {
+    let keyDir: THREE.Vector3;
+    if (keyed) {
+      const s = this.skyState;
+      keyDir = this.keyDir.set(s.lightDir[0], s.lightDir[1], s.lightDir[2]);
+      this.sunColor.setRGB(s.lightColor[0], s.lightColor[1], s.lightColor[2], THREE.SRGBColorSpace);
       this.sun.color.copy(this.sunColor);
-      this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity;
+      this.sun.intensity = s.lightIntensity * this.sunIntensity;
+      this.hemi.color.setRGB(s.skyColor[0], s.skyColor[1], s.skyColor[2], THREE.SRGBColorSpace);
+      this.hemi.groundColor.setRGB(s.groundColor[0], s.groundColor[1], s.groundColor[2], THREE.SRGBColorSpace);
+      this.hemi.intensity = s.hemiIntensity * this.hemiIntensity;
+      this.skyTint.copy(this.hemi.color);
+      this.shadowStrength = Math.min(1, s.shadowStrength);
+    } else {
+      this.sunColor.setRGB(1, 0.55 + 0.45 * smoothstep(sunEl, 0.0, 0.5), 0.25 + 0.75 * smoothstep(sunEl, 0.02, 0.6)).lerp(this.cSunDusk, dusk * 0.35);
+      const moon = this.night > 0.55;
+      keyDir = moon ? this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.keyDir.copy(this.sunDir);
+      if (moon) {
+        this.sun.color.copy(this.cMoon);
+        this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1) * this.sunIntensity;
+      } else {
+        this.sun.color.copy(this.sunColor);
+        this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity;
+      }
+      this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
+      this.hemi.groundColor.copy(this.cGroundDay).lerp(this.cGroundNight, this.night);
+      this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night) * this.hemiIntensity;
+      this.shadowStrength = 1;
     }
-    this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
-    this.hemi.groundColor.copy(this.cGroundDay).lerp(this.cGroundNight, this.night);
-    this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night) * this.hemiIntensity;
+    this.lightDir.copy(keyDir);
+    if (keyed) this.sun.shadow.intensity = this.shadowStrength;
 
     this.fog.color.copy(this.skyHorizon);
     this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.rain * 0.8);
@@ -225,11 +296,26 @@ export class GameSky implements PipelineSkySource {
     if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos) this.bakeEnvironment();
     // The analytic sky's radiance grows much faster with sun height than the key light does: a high sun needs a
     // dimmer sky fill or the shadowed side washes out; low sun / dusk keeps the fuller fill.
-    const dayFill = THREE.MathUtils.lerp(0.85, 0.35, smoothstep(sunEl, 0.15, 0.6));
-    this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity;
+    if (keyed) {
+      // Continuous IBL strength from the keys (0.25 night → 1.0 day), never a texture swap.
+      this.scene.environmentIntensity = this.skyState.envIntensity * this.envFill * this.envIntensity;
+    } else {
+      const dayFill = THREE.MathUtils.lerp(0.85, 0.35, smoothstep(sunEl, 0.15, 0.6));
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity;
+    }
 
     // Camera-centred shadow frustum, snapped to shadow-map texels in LIGHT space (stable under camera motion).
     if (this.sun.castShadow) {
+      // Back to the camera-centred box after a fit (a `fitShadowView` later this frame refits it).
+      const sc = this.sun.shadow.camera;
+      if (this.fitted) {
+        this.fitted = false;
+        sc.left = sc.bottom = -this.shadowHalfSpan;
+        sc.right = sc.top = this.shadowHalfSpan;
+        sc.near = 2;
+        sc.far = 320;
+        sc.updateProjectionMatrix();
+      }
       const texel = (this.shadowHalfSpan * 2) / this.sun.shadow.mapSize.x;
       const dist = 160;
       this.lightView.lookAt(keyDir, GameSky.ORIGIN, THREE.Object3D.DEFAULT_UP);
@@ -243,6 +329,18 @@ export class GameSky implements PipelineSkySource {
       this.sun.target.updateMatrixWorld();
       this.sun.updateMatrixWorld();
     }
+  }
+
+  /**
+   * Fit this frame's shadow box to the visible ground `view` in light space (1:1 Original Curbside `fitShadowBox`:
+   * `(view ± 3 m) × [0, 16 m]` in the light's basis, half-sizes in 6 m steps, centre snapped to shadow texels). Call
+   * after `update` and before rendering; without it the box is the camera-centred `shadowHalfSpan` square.
+   */
+  fitShadowView(view: GroundRect): void {
+    if (!this.sun.castShadow) return;
+    fitShadowBox(view, this.lightDir, this.sun.shadow.mapSize.x, this.box);
+    applyShadowBox(this.sun, this.box);
+    this.fitted = true;
   }
 
   /** Change the sun shadow map size (0 disables sun shadows). */
