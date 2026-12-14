@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+### Curbside AgX colour grade, EnergyBloom & NeonReflect (`ext/look-grade`)
+- Added **`src/webgpu/grade/agxGrade.ts`** (exported from `src/index.ts` and `fresnel-engine/webgpu`): standalone
+  TSL custom AgX tone curve + 6-uniform colour grade (`exposure`, `darkSat`, `brightSat`, `pinkMids`, `contrast`,
+  `shadowTint`, `highlightTint`), named presets (`curbside`, `neutral`, `neonNight`, `pastelDay`), 12-keyframe
+  time-of-day exposure/night table, and CPU reference evaluator verified `< 1e-9` against original Curbside GLSL.
+- Added **`src/webgpu/grade/curbsideBloom.ts`**: standalone 6-mip 13-tap Karis-weighted CoD:AW energy-conserving
+  bloom with `maxLuma = 64` firefly clamp, `knee = 0.45` soft threshold, 9-tap tent upsample, and 1:1 day→night
+  threshold/strength ramp (`curbsideBloomForNight`).
+- Added **`src/webgpu/grade/neonReflect.ts`**: standalone 1:1 mirror-projected wet-road neon reflection streak
+  renderer (`NeonReflectRenderer`, `packNeonSources`, `glintOf`, `onGridRoad`, 1 additive instanced draw call).
+- Added **`examples/curbside-city/lookData.ts`** (complete original district/shop/roof/island neon palette &
+  geometry inventory + diff vs current Fresnel), side-by-side showcase **`examples/look-grade/`**, wiring note
+  **`docs/WIRING_TASK8_LOOK_GRADE.md`**, and 1:1 esbuild fixture tests **`tests/lookGrade1to1.test.ts`**.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
