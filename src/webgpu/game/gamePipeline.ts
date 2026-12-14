@@ -31,6 +31,7 @@ import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../co
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
 import type { CloudSystem } from '../sky/clouds';
+import { FrameOverrides } from './frameOverrides';
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -273,6 +274,7 @@ export class GamePipeline {
   readonly perf: PerfProbe;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
+  private readonly overrides = new FrameOverrides<PostFrame>();
   private readonly frame: PostFrame = {
     dt: 0,
     time: 0,
@@ -873,13 +875,17 @@ export class GamePipeline {
     f.ssrStrength = this.ssrStrength;
     f.motionBlurStrength = this.motionBlurStrength;
     f.nightLook = String(this.settings.nightLook ?? 'Purkinje');
-    if (extra) Object.assign(f, extra);
+    // `extra` holds for this frame only: written onto the persistent frame and put back after (until 6.7.0 it was
+    // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).
+    this.overrides.apply(f, extra);
     try {
       this.post!.update(f);
       this.post!.render();
     } catch (e) {
       this.onFatal(`Render frame error (${this.backendName}): ${(e as Error).stack ?? (e as Error).message ?? e}`);
       throw e;
+    } finally {
+      this.overrides.restore(f);
     }
   }
 

@@ -13,6 +13,7 @@ export {
   type PipelineSkySource,
 } from './gamePipeline';
 export { GameSky, type GameSkyOptions } from './gameSky';
+export { FrameOverrides } from './frameOverrides';
 export {
   GameBenchmark,
   benchRequestFromUrl,

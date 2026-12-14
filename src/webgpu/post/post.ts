@@ -24,7 +24,7 @@ import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
 import { EnergyBloomNode } from './bloom';
-import { holdShadows, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
+import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
@@ -493,9 +493,13 @@ export interface PrePassCullConfig {
   grassCull?: (camPos: THREE.Vector3, maxDist: number) => () => void;
 }
 
+/**
+ * Optional systems the post chain composes when present (each one alone is fine: e.g. `{ gi }` or `{ vsmPages }`).
+ * Until 6.7.0 `terrainShadow` and `extraLights` were required, so attaching only GI meant building both.
+ */
 export interface BatchEPostDeps {
-  terrainShadow: TerrainShadowMap;
-  extraLights: ExtraLights;
+  terrainShadow?: TerrainShadowMap;
+  extraLights?: ExtraLights;
   gi?: GiSystem;
   batchH?: BatchHSystem;
   computeGpu?: ComputeGpuSystem;
@@ -549,8 +553,8 @@ export function buildPost(
   const vrsOn = !!batchE?.batchH && ((!!s.softwareVrs && final) || vrsRateView);
   const motionOn = !!s.motionBlur && final;
   const vsmPagesOn = !!batchE?.vsmPages && ((s.shadows === 'virtual (paged)' && final) || vsmPagesView);
-  const restirOn = !!batchE && ((s.festoonLights === 'ReSTIR DI' && final) || restirDebugView);
-  const extraLightsOn = !!batchE && ((s.festoonLights !== 'off' || !!s.areaLights) && final || lightCellView || restirDebugView);
+  const restirOn = !!batchE?.extraLights && ((s.festoonLights === 'ReSTIR DI' && final) || restirDebugView);
+  const extraLightsOn = !!batchE?.extraLights && ((s.festoonLights !== 'off' || !!s.areaLights) && final || lightCellView || restirDebugView);
   const needNormal = aoOn || ssrOn || giOn || view === 'normals' || roughView || extraLightsOn || vsmPagesOn;
   const needVelocity = taaOn || taauOn || motionOn || taaRejectionView || velView;
   const volOn = !!s.volumetric && final;
@@ -608,7 +612,7 @@ export function buildPost(
     // them ("Destroyed texture [ShadowDepthTexture] used in a submit" on the first frame).
     let shadowsPrimed = false;
     const execPrePass = (frame: THREE.NodeFrame) => {
-      const restore = shadowsPrimed ? holdShadows(scene) : () => {};
+      const restore = shadowsPrimed ? holdShadows(scene) : NO_SHADOW_HOLD;
       shadowsPrimed = true;
       let restoreGrass: (() => void) | null = null;
       if (cull) {
@@ -820,9 +824,9 @@ export function buildPost(
   if (contactOn) {
     contactNode = own(new ContactShadowsNode(flatPreDepth ?? depthOf(), uProj, uProjInv, uViewMat, uSunDir, uUnderNight, uUnderWater, !!flatPreDepth));
   }
-  if ((contactNode || batchE || vsmPagesOn) && (final || vsmPagesView)) {
+  if ((contactNode || batchE?.terrainShadow || vsmPagesOn) && (final || vsmPagesView)) {
     const c = color;
-    const tsTex = batchE?.terrainShadow.texture ?? null;
+    const tsTex = batchE?.terrainShadow?.texture ?? null;
     const cSh = contactNode as N;
     const vsm = vsmPagesOn ? batchE!.vsmPages! : null;
     color = Fn(() => {
@@ -867,7 +871,7 @@ export function buildPost(
   let restirNode: RestirDiNode | null = null;
   if (restirOn && batchE) {
     restirNode = own(new RestirDiNode(
-      batchE.extraLights,
+      batchE.extraLights!,
       flatPreDepth ?? depthOf(),
       flatPreNormal ?? normal!,
       uProjInv, uCamWorld, uCamPos, uUnderWater,
@@ -888,7 +892,7 @@ export function buildPost(
       const viewDir = normalize(uCamPos.sub(wp0));
       // Approximate diffuse reflectance from lit frame so extra lights tint stonework & cobbles naturally
       const approxAlb = clamp(c.rgb.mul(0.85).add(vec3(0.22)), 0.18, 0.92);
-      const extraBase = batchE.extraLights.evalLights({
+      const extraBase = batchE.extraLights!.evalLights({
         wp: wp0, worldN, viewDir, albedo: approxAlb, screenUv: screenUV, time: uTime, cellDebug: lightCellView,
       });
       const extra: N = rNode ? extraBase.add(rNode.rgb.mul(approxAlb)) : extraBase;
@@ -1060,7 +1064,7 @@ export function buildPost(
   let froxelNode: FroxelFogNode | null = null;
   if (froxelOn) {
     froxelNode = own(new FroxelFogNode(
-      world, fu, depthOf(), clouds, batchE?.terrainShadow.texture ?? null, froxelSliceView,
+      world, fu, depthOf(), clouds, batchE?.terrainShadow?.texture ?? null, froxelSliceView,
       volUnifiedInFroxels ? volShadow!.depth : null,
     ));
     const c = color, fr = froxelNode as N;

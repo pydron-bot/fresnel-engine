@@ -16,6 +16,7 @@ import { fx } from '../core/shaderfx';
 import { bayer4, buildOctImpostor, coniferFrondAlpha, type OctImpostor } from './impostor';
 import type { WindField } from './wind';
 import type { PbrLibrary } from '../terrain/pbrTextures';
+import { detectDevice } from '../../core/quality';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -452,7 +453,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
   }
 
   const isWebGPU = !(renderer.backend as unknown as { isWebGLBackend?: boolean })?.isWebGLBackend;
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOS = detectDevice().isIOS; // Node / SSR safe (no `navigator` there)
   const gpuImpCull = isWebGPU && !isIOS;
 
   // ---- Build 8×8 Hemi-Octahedral Impostors for both species (B4) using photographic bark & foliage maps
@@ -704,6 +705,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
   const projScreen = new THREE.Matrix4();
   const order = new Int32Array(N);
   const d2Arr = new Float32Array(N);
+  const byDistance = (a: number, b: number): number => d2Arr[a] - d2Arr[b];
   let baked = false;
   let needRebake = false;
   pbr.ready.then(() => { needRebake = true; });
@@ -797,8 +799,11 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
           const dx = spots[i].x - cp.x, dz = spots[i].z - cp.z;
           d2Arr[i] = dx * dx + dz * dz;
         }
-        const sorted = Array.from(order).sort((a, b) => d2Arr[a] - d2Arr[b]).slice(0, POOL);
-        sorted.forEach((idx, j) => {
+        // Nearest first, sorted in place (no array copies or comparator closure per frame).
+        order.sort(byDistance);
+        const shown = Math.min(N, POOL);
+        for (let j = 0; j < shown; j++) {
+          const idx = order[j];
           const s = spots[idx];
           let m = pool[j];
           if (!m) {
@@ -815,7 +820,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
           m.matrixWorldNeedsUpdate = true;
           m.frustumCulled = o.culling;
           m.visible = true;
-        });
+        }
         return;
       }
 

@@ -35,10 +35,16 @@ export class EngineLoop {
   private readonly onRender: (dt: number, alpha: number, emaMs: number) => void;
   /** Frame instrumentation (see {@link EngineLoopOptions.probe}); may be set after construction. */
   probe: FrameProbe | null;
+  /**
+   * Game-time multiplier (default 1): 0 pauses the simulation (frames still render, with `dt` 0), 0.25 is slow motion.
+   * Scales the time fed to the fixed steps and the render `dt`; the frame-time average stays wall-clock.
+   */
+  timeScale = 1;
 
   private rafId = 0;
   private running = false;
-  private lastMs = 0;
+  /** NaN until the first frame: a manual `step()` before `start()` then counts as a zero-length frame. */
+  private lastMs = Number.NaN;
   private accumulator = 0;
   private emaMs = 16.67;
 
@@ -84,11 +90,14 @@ export class EngineLoop {
 
   /** Advance one frame manually (useful for deterministic headless tests and benchmarks). */
   step(nowMs: number): void {
-    const rawMs = Math.max(0, nowMs - this.lastMs);
+    // The first frame has no previous one: until 6.7.0 `lastMs` started at 0, so a headless `step(performance.now())`
+    // before `start()` was one huge frame (a burst of fixed steps and a 250 ms spike in the average).
+    const rawMs = Number.isNaN(this.lastMs) ? 0 : Math.max(0, nowMs - this.lastMs);
     this.lastMs = nowMs;
     if (rawMs > 0) this.emaMs = this.emaMs * 0.9 + Math.min(rawMs, 250) * 0.1;
 
-    const frameDt = Math.min(rawMs * 0.001, this.maxFrameDt);
+    const scale = Number.isFinite(this.timeScale) ? Math.max(0, this.timeScale) : 1;
+    const frameDt = Math.min(rawMs * 0.001, this.maxFrameDt) * scale;
     this.accumulator += frameDt;
 
     let steps = 0;

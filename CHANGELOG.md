@@ -126,6 +126,33 @@ An external tester's report (NVIDIA Quadro P1000, Chrome 153, 1280×720, on 6.5.
   weather sizes, the timer-query guard against three's pool behaviour, the warm-up mark, the headlight schedule at
   19:48 / 22:00 / 00:00, the baked flock, the shadow fit's held size, the backdrop, the kerbside parking).
 
+### Engine audit re-check: small fixes from the 6.1.0 review
+- **`docs/ENGINE_REVIEW_STATUS.md`**: every finding of the 6.1.0 engine audit (branch `docs/6.1.0-engine-audit`)
+  re-checked against 6.7.0. Each is marked fixed / still valid / no longer applies / disagree, with file:line
+  evidence and a size, and the larger ones are listed as proposals.
+- **`GamePipeline.render(dt, sun, extra)`: `extra` holds for one frame.** It was `Object.assign`ed onto the
+  persistent frame, so an `underwater` or `fireIntensity` passed once stayed on every later frame. New
+  `FrameOverrides` applies it and restores the previous values after the frame, without allocating.
+- **Fewer per-frame allocations**: the cloud palette's 11 `Color`s per update are constants (`CLOUD_TINT`, same
+  colours, pinned by a test); `holdShadows`, which runs every frame in the post pre-pass, pools its saved flags,
+  and its light cache holds scenes weakly (a `WeakMap`), so a disposed scene can be collected; the volumetric sun
+  depth pass, the VSM page bake, the wind's camera wake, the non-instanced tree pool's sort and `ClothSimulation`'s
+  default wind reuse scratch.
+- **`EngineLoop.timeScale`** (0 pauses the simulation while frames still render; 0.5 is slow motion). A `step()`
+  before `start()` is now a zero-length first frame, not a clamped 100 ms one.
+- **`BatchEPostDeps`: `terrainShadow` and `extraLights` are optional**, so a game can attach only GI or VSM pages. The
+  shadow-shading pass is skipped when it would only multiply by 1.
+- **Node / SSR**: the cloth, 3D fluid and tree systems no longer read `navigator` (they use `detectDevice()`).
+  `safeArea` adds no listeners when imported (it re-measures when the window size changes; new
+  `disposeSafeArea()`). New `Haptics.dispose()` removes the iOS switch, and new `clearUrbanTextureCache()` frees the
+  procedural pixel cache.
+- **Packaging**: `three` is a peer dependency only (`>=0.186.0`) and a dev dependency (`^0.186.1`), no longer also a
+  dependency.
+- **Reproducible people**: the humanoid GLB writer rounds its colour factors (to 1e-9). `**` differs by one ULP between
+  V8 versions, so on Node 24.22 the committed 6.7.0 GLBs didn't match a rebuild (`tests/humanoid.test.ts`). The 9
+  Curbside people are rebuilt.
+- Tests: `tests/engineReview.test.ts` (14 tests, one `describe` per finding).
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs

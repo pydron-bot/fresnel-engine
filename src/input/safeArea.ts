@@ -15,14 +15,15 @@ export interface Insets {
 const insets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 let probe: HTMLElement | null = null;
 let stale = true;
+let measuredW = -1;
+let measuredH = -1;
 
-// Registered when the module loads, so it runs before any resize handler that reads the insets.
-if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => (stale = true));
-  window.addEventListener('orientationchange', () => (stale = true));
-}
-
-/** Current insets; re-measured after a resize or rotation, otherwise cached. */
+/**
+ * Current insets; re-measured after the viewport's size changes (a resize or rotation), otherwise cached.
+ * No listeners: until 6.7.0 the module added `resize` / `orientationchange` listeners when it was imported, a side
+ * effect in a package marked `sideEffects: false`. Comparing the window size on each read is as early as any resize
+ * handler can be (it reads the new size too) and needs nothing torn down.
+ */
 export function safeInsets(): Readonly<Insets> {
   if (typeof document === 'undefined' || !document.body) return insets;
   if (!probe) {
@@ -34,8 +35,13 @@ export function safeInsets(): Readonly<Insets> {
       'var(--safe-b, env(safe-area-inset-bottom, 0px)) var(--safe-l, env(safe-area-inset-left, 0px))';
     document.body.append(probe);
   }
+  const w = typeof window !== 'undefined' ? window.innerWidth : 0;
+  const h = typeof window !== 'undefined' ? window.innerHeight : 0;
+  if (w !== measuredW || h !== measuredH) stale = true;
   if (stale) {
     stale = false;
+    measuredW = w;
+    measuredH = h;
     const cs = getComputedStyle(probe);
     insets.top = parseFloat(cs.paddingTop) || 0;
     insets.right = parseFloat(cs.paddingRight) || 0;
@@ -47,5 +53,12 @@ export function safeInsets(): Readonly<Insets> {
 
 /** Force a re-measure on the next read (e.g. after injecting test CSS). */
 export function invalidateSafeInsets(): void {
+  stale = true;
+}
+
+/** Remove the probe element (e.g. when a game unmounts); the next {@link safeInsets} read makes a new one. */
+export function disposeSafeArea(): void {
+  probe?.remove();
+  probe = null;
   stale = true;
 }

@@ -13,6 +13,7 @@ import {
   abs, clamp, cos, cross, float, floor, Fn, fract, If, instanceIndex, int, length, max, min, mix, normalize,
   select, sin, smoothstep, storage, texture, textureStore, uniform, uvec2, vec2, vec3, vec4,
 } from 'three/tsl';
+import { detectDevice } from '../../core/quality';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -73,7 +74,7 @@ export function sampleFluid3D(atlasTex: THREE.Texture, uvw: N): N {
 }
 
 export function buildFluid3D(isWebGPU: boolean): Fluid3DSystem {
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOS = detectDevice().isIOS; // Node / SSR safe (no `navigator` there)
   const useGpu = isWebGPU && !isIOS;
 
   const uEnabled = uniform(1);

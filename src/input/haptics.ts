@@ -36,7 +36,7 @@ export class Haptics {
   enabled = true;
   /** The iOS switch's 'change' events: proof the toggle ran (diagnostics probes). */
   switchChanges = 0;
-  private readonly iosLabel: HTMLLabelElement | null;
+  private iosLabel: HTMLLabelElement | null;
   private iosPendingAt = -Infinity;
   private iosLastAt = -Infinity;
   private rumbleUntil = 0;
@@ -46,6 +46,12 @@ export class Haptics {
     this.opts = opts;
     this.iosLabel = isIos() ? makeSwitch() : null;
     this.iosLabel?.querySelector('input')?.addEventListener('change', () => this.switchChanges++);
+  }
+
+  /** Remove the hidden iOS switch from the page (idempotent); pulses after this only vibrate / rumble. */
+  dispose(): void {
+    this.iosLabel?.remove();
+    this.iosLabel = null;
   }
 
   private get on(): boolean {
