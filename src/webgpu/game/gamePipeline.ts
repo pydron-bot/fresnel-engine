@@ -231,6 +231,13 @@ export interface GamePipelineOptions {
   container?: HTMLElement | null;
   /** Called with a human-readable message on fatal GPU errors (device lost, context lost, frame errors). */
   onFatal?: (message: string) => void;
+  /**
+   * When true (default in browsers), post-chain rebuilds after initial `prewarm()` compile their new pipelines
+   * asynchronously behind a short "Applying graphics settings…" state instead of freezing live frames at ~1 fps.
+   */
+  asyncApply?: boolean;
+  /** Called when an async settings-change prewarm starts, progresses, or finishes. */
+  onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   /** Extra renderer construction options. */
   renderer?: Omit<GpuRendererOptions, 'forceWebGL' | 'onFatal'>;
 }
@@ -265,6 +272,14 @@ export class GamePipeline {
   private sizeW = 0;
   private sizeH = 0;
   private readonly prewarmObjects = new Set<THREE.Object3D>();
+  private hasPrewarmed = false;
+  private asyncApply: boolean;
+  private readonly onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
+  private applying = false;
+  private inPrewarm = false;
+  private applyGen = 0;
+  private applyPromise: Promise<void> | null = null;
+  private applyOverlayEl: HTMLDivElement | null = null;
   private disposed = false;
   /**
    * Always-on frame instrumentation of this pipeline's renderer: frame intervals, hitches with attribution, pipeline
@@ -314,6 +329,8 @@ export class GamePipeline {
     this.scene = scene;
     this.camera = camera;
     this.onFatal = onFatal;
+    this.asyncApply = opts.asyncApply ?? (typeof document !== 'undefined' && typeof setTimeout !== 'undefined');
+    this.onApplyingChange = opts.onApplyingChange;
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
     this._tier = opts.tier ?? tierFromUrlOrDevice();
@@ -346,6 +363,41 @@ export class GamePipeline {
 
   get tier(): QualityTier {
     return this._tier;
+  }
+
+  /** True while a post-chain settings/tier change is prewarming its new pipelines asynchronously. */
+  get isApplying(): boolean {
+    return this.applying;
+  }
+
+  /** Resolves once any in-flight async settings/tier prewarm finishes (immediately if idle). */
+  whenReady(): Promise<void> {
+    return this.applyPromise ?? Promise.resolve();
+  }
+
+  /**
+   * Switch quality tier and prewarm its new pipelines asynchronously (resolves once the new pipelines are ready
+   * and GPU-idle so the next frame runs at full speed without a multi-second compile stall).
+   */
+  async setQualityAsync(tier: QualityTier, keep: Settings = {}): Promise<void> {
+    this.setQuality(tier, keep);
+    if (this.dirty && !this.disposed) {
+      await this.startAsyncApply();
+    } else if (this.applyPromise) {
+      await this.applyPromise;
+    }
+  }
+
+  /**
+   * Apply a batch of `set()` / `setQuality()` mutations and prewarm any resulting post-chain rebuild asynchronously.
+   */
+  async applySettingsAsync(mutate: () => void): Promise<void> {
+    mutate();
+    if (this.dirty && !this.disposed) {
+      await this.startAsyncApply();
+    } else if (this.applyPromise) {
+      await this.applyPromise;
+    }
   }
 
   /**
@@ -605,80 +657,190 @@ export class GamePipeline {
     settleFrames?: number;
   } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number; buildMs: number; compileWaitMs: number }> {
     if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0 };
+    // Explicit prewarm supersedes any automatic background apply transition.
+    this.applyGen++;
+    this.setApplyingUi(false);
+    this.applying = false;
+    this.inPrewarm = true;
     const t0 = performanceNow();
     const before = this.perf.snapshot();
-    // Latch the runtime effects this tier allows, compiled in at strength 0 until the game sets a strength.
-    for (const key of opts.runtimeEffects ?? []) {
-      if (!RUNTIME_EFFECT_TIERS[key].includes(this._tier)) continue;
-      if (key === 'ssr') this.ssrStrength = 0;
-      else this.motionBlurStrength = 0;
-      this.latchRuntimeEffect(key, true, true);
-    }
-    const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
-    let buildMs = 0;
-    let compileWaitMs = 0;
-    if (opts.parallel !== false) {
-      const batches = Math.max(1, Math.round(opts.batches ?? 6));
-      const promises: Promise<unknown>[] = [];
-      for (let b = 0; b < batches && !this.disposed; b++) {
-        const tb = performanceNow();
-        const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+    try {
+      // Latch the runtime effects this tier allows, compiled in at strength 0 until the game sets a strength.
+      for (const key of opts.runtimeEffects ?? []) {
+        if (!RUNTIME_EFFECT_TIERS[key].includes(this._tier)) continue;
+        if (key === 'ssr') this.ssrStrength = 0;
+        else this.motionBlurStrength = 0;
+        this.latchRuntimeEffect(key, true, true);
+      }
+      const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+      let buildMs = 0;
+      let compileWaitMs = 0;
+      if (opts.parallel !== false) {
+        const batches = Math.max(1, Math.round(opts.batches ?? 6));
+        const promises: Promise<unknown>[] = [];
+        for (let b = 0; b < batches && !this.disposed; b++) {
+          const tb = performanceNow();
+          const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+          setPostPrewarming(true);
+          try {
+            this.recordFrame(promises);
+          } finally {
+            setPostPrewarming(false);
+            restore();
+          }
+          buildMs += performanceNow() - tb;
+          opts.onProgress?.(b + 1, batches, 'build');
+          // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
+          await yieldNow();
+        }
+        const tw = performanceNow();
+        let ready = 0;
+        const total = promises.length;
+        opts.onProgress?.(0, total, 'compile');
+        await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+          ready++;
+          // Coalesced by the caller's UI; cheap.
+          opts.onProgress?.(ready, total, 'compile');
+        })));
+        compileWaitMs = performanceNow() - tw;
+      }
+      const frames = Math.max(1, opts.frames ?? 2);
+      for (let i = 0; i < frames && !this.disposed; i++) {
+        // Force, render and restore within one task: the game's own frames may run between prewarm frames.
+        const restore = this.forcePrewarmState(!!opts.includeHidden);
         setPostPrewarming(true);
         try {
-          this.recordFrame(promises);
+          this.advanceNodeFrame();
+          // The faded runtime effects run at full strength in these (unseen) frames, so whatever the GPU and driver do
+          // on a pass's first real workload (SSR's first hits on a wet road …) happens here, not mid-game.
+          this.render(0, undefined, PREWARM_FRAME);
         } finally {
           setPostPrewarming(false);
           restore();
         }
-        buildMs += performanceNow() - tb;
-        opts.onProgress?.(b + 1, batches, 'build');
-        // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
-        await yieldNow();
+        if (opts.yieldBetweenFrames !== false && i + 1 < frames) await yieldNow();
       }
-      const tw = performanceNow();
-      let ready = 0;
-      const total = promises.length;
-      opts.onProgress?.(0, total, 'compile');
-      await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
-        ready++;
-        // Coalesced by the caller's UI; cheap.
-        opts.onProgress?.(ready, total, 'compile');
-      })));
-      compileWaitMs = performanceNow() - tw;
+      // Wait for the GPU to finish the warm-up frames (and any pipeline the driver compiles lazily on first use), so a
+      // loading screen covers that wait too instead of the first game frame.
+      if (opts.awaitGpu !== false) {
+        const tg = performanceNow();
+        await this.gpuIdle();
+        compileWaitMs += performanceNow() - tg;
+      }
+      this.hasPrewarmed = true;
+      this.perf.markWarm();
+      this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
+      const d = this.perf.snapshot();
+      return {
+        ms: performanceNow() - t0,
+        pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines,
+        postRebuilds: d.postRebuilds - before.postRebuilds,
+        buildMs,
+        compileWaitMs,
+      };
+    } finally {
+      this.inPrewarm = false;
     }
-    const frames = Math.max(1, opts.frames ?? 2);
-    for (let i = 0; i < frames && !this.disposed; i++) {
-      // Force, render and restore within one task: the game's own frames may run between prewarm frames.
-      const restore = this.forcePrewarmState(!!opts.includeHidden);
-      setPostPrewarming(true);
+  }
+
+  /**
+   * Background-prewarm a post-chain rebuild triggered after initial warm-up, keeping the last clean canvas frame
+   * visible behind a brief "Applying graphics settings…" badge until all new pipelines are compiled and GPU-idle.
+   */
+  private startAsyncApply(): Promise<void> {
+    const gen = ++this.applyGen;
+    this.applying = true;
+    this.setApplyingUi(true);
+    const run = async () => {
       try {
-        this.advanceNodeFrame();
-        // The faded runtime effects run at full strength in these (unseen) frames, so whatever the GPU and driver do
-        // on a pass's first real workload (SSR's first hits on a wet road …) happens here, not mid-game.
-        this.render(0, undefined, PREWARM_FRAME);
+        while (!this.disposed && gen === this.applyGen && this.dirty) {
+          this.inPrewarm = true;
+          try {
+            const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+            const batches = 6;
+            const promises: Promise<unknown>[] = [];
+            for (let b = 0; b < batches && !this.disposed && gen === this.applyGen; b++) {
+              const restore = this.forcePrewarmState(false, { batch: b, batches });
+              setPostPrewarming(true);
+              try {
+                this.recordFrame(promises);
+              } finally {
+                setPostPrewarming(false);
+                restore();
+              }
+              this.onApplyingChange?.(true, { done: b + 1, total: batches, phase: 'build' });
+              await yieldNow();
+            }
+            if (this.disposed || gen !== this.applyGen) break;
+            let ready = 0;
+            const total = promises.length;
+            this.onApplyingChange?.(true, { done: 0, total, phase: 'compile' });
+            await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+              ready++;
+              if (gen === this.applyGen) this.onApplyingChange?.(true, { done: ready, total, phase: 'compile' });
+            })));
+            if (this.disposed || gen !== this.applyGen) break;
+            for (let i = 0; i < 2 && !this.disposed && gen === this.applyGen; i++) {
+              const restore = this.forcePrewarmState(false);
+              setPostPrewarming(true);
+              try {
+                this.advanceNodeFrame();
+                this.render(0, undefined, PREWARM_FRAME);
+              } finally {
+                setPostPrewarming(false);
+                restore();
+              }
+              if (i === 0) await yieldNow();
+            }
+            if (this.disposed || gen !== this.applyGen) break;
+            await this.gpuIdle();
+          } finally {
+            this.inPrewarm = false;
+          }
+        }
       } finally {
-        setPostPrewarming(false);
-        restore();
+        if (gen === this.applyGen) {
+          this.applying = false;
+          this.applyPromise = null;
+          this.setApplyingUi(false);
+        }
       }
-      if (opts.yieldBetweenFrames !== false && i + 1 < frames) await yieldNow();
-    }
-    // Wait for the GPU to finish the warm-up frames (and any pipeline the driver compiles lazily on first use), so a
-    // loading screen covers that wait too instead of the first game frame.
-    if (opts.awaitGpu !== false) {
-      const tg = performanceNow();
-      await this.gpuIdle();
-      compileWaitMs += performanceNow() - tg;
-    }
-    this.perf.markWarm();
-    this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
-    const d = this.perf.snapshot();
-    return {
-      ms: performanceNow() - t0,
-      pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines,
-      postRebuilds: d.postRebuilds - before.postRebuilds,
-      buildMs,
-      compileWaitMs,
     };
+    this.applyPromise = run();
+    return this.applyPromise;
+  }
+
+  private setApplyingUi(active: boolean): void {
+    this.onApplyingChange?.(active);
+    if (typeof document === 'undefined') return;
+    if (active) {
+      if (!this.applyOverlayEl) {
+        const el = document.createElement('div');
+        el.dataset.fresnelApplying = '1';
+        el.textContent = 'Applying graphics settings…';
+        Object.assign(el.style, {
+          position: 'fixed',
+          top: '16px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          padding: '8px 16px',
+          borderRadius: '999px',
+          background: 'rgba(10, 14, 22, 0.86)',
+          color: '#e6f0ff',
+          font: '600 13px/1.2 system-ui, -apple-system, sans-serif',
+          letterSpacing: '0.02em',
+          boxShadow: '0 4px 18px rgba(0, 0, 0, 0.4)',
+          border: '1px solid rgba(140, 190, 255, 0.3)',
+          zIndex: '9999',
+          pointerEvents: 'none',
+        });
+        document.body?.appendChild(el);
+        this.applyOverlayEl = el;
+      }
+      this.applyOverlayEl.style.display = 'block';
+    } else if (this.applyOverlayEl) {
+      this.applyOverlayEl.style.display = 'none';
+    }
   }
 
   /** Resolves when the GPU has finished the work submitted so far (WebGPU); at once on WebGL 2. */
@@ -818,6 +980,13 @@ export class GamePipeline {
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.disposed) return;
+    // While an async settings-change prewarm is running, hold the last clean frame on screen instead of
+    // synchronously stalling the main thread at ~1 fps on uncompiled pipelines.
+    if (this.applying && !this.inPrewarm) return;
+    if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm) {
+      void this.startAsyncApply();
+      return;
+    }
     this.perf.renderBegin();
     const info = this.renderer.info.render;
     const d0 = info.drawCalls;
@@ -906,6 +1075,10 @@ export class GamePipeline {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.applyGen++;
+    this.applying = false;
+    this.applyOverlayEl?.remove();
+    this.applyOverlayEl = null;
     this.unbindResize();
     this.disposeEffects();
     this.post?.dispose();
