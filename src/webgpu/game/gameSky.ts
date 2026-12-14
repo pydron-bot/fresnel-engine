@@ -353,11 +353,9 @@ export class GameSky implements PipelineSkySource {
     }
   }
 
-  /** Force the IBL environment to re-bake on the next update (e.g. after big weather changes). */
+  /** Force the IBL environment to re-bake on the next update (reuses `envRT` so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
-    this.envRT?.dispose();
-    this.envRT = null;
   }
 
   dispose(): void {

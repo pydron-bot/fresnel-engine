@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### WebGPU settings-change async prewarm & frame-pacing fixes (`ext/webgpu-stalls`)
+- **`GamePipeline` (`src/webgpu/game/gamePipeline.ts`)**:
+  - Post-chain rebuilds after initial `prewarm()` (e.g. switching quality tiers or toggling post settings) now
+    prewarm their new pipelines asynchronously in batches behind a brief `"Applying graphics settings…"` state
+    (`isApplying`, `whenReady()`, `setQualityAsync()`, `applySettingsAsync()`, `asyncApply`, `onApplyingChange`)
+    instead of stalling live frames at ~1 fps for 5–14 s on synchronous shader/driver compilation.
+  - Reset transient per-frame `PostFrame` overrides (`fireIntensity`, `smokeOn`, `underwater`) before applying
+    `extra`, preventing one-off overrides from leaking onto subsequent frames.
+- **`GameSky.invalidateEnvironment()` (`src/webgpu/game/gameSky.ts`)**:
+  - Re-bakes into the existing `envRT` instead of disposing and replacing the texture, eliminating full-scene
+    node-material rebuild storms on weather/environment invalidation.
+- **Zero-GC cloud update (`src/webgpu/sky/clouds.ts`)**:
+  - Hoisted 11 per-frame `new THREE.Color()` allocations in `CloudSystem.update()` to pre-allocated palette
+    constants to reduce GC pressure and tighten p95/p99 frame pacing.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs

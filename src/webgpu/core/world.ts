@@ -24,16 +24,20 @@ export const TRANSMISSIVE = 2;
 export const RENDER_LAYERS = { NO_DEPTH, TRANSMISSIVE } as const;
 
 type ShadowNodeLike = { lights?: { shadow?: THREE.LightShadow }[] };
-let lightCache: { scene: THREE.Scene; at: number; lights: (THREE.Light & { shadow?: THREE.LightShadow })[] } | null = null;
-/** The scene's shadow-casting lights, looked up at most once a second. */
+const lightCache = new WeakMap<THREE.Scene, { at: number; lights: (THREE.Light & { shadow?: THREE.LightShadow })[] }>();
+/** The scene's shadow-casting lights, looked up at most once a second (WeakMap avoids leaking disposed scenes). */
 function shadowLights(scene: THREE.Scene): (THREE.Light & { shadow?: THREE.LightShadow })[] {
   const now = performance.now();
-  if (!lightCache || lightCache.scene !== scene || now - lightCache.at > 1000) {
-    const lights: (THREE.Light & { shadow?: THREE.LightShadow })[] = [];
+  let entry = lightCache.get(scene);
+  if (!entry || now - entry.at > 1000) {
+    const lights: (THREE.Light & { shadow?: THREE.LightShadow })[] = entry ? entry.lights : [];
+    lights.length = 0;
     scene.traverse((o) => { const l = o as THREE.Light & { shadow?: THREE.LightShadow }; if (l.isLight && l.castShadow && l.shadow) lights.push(l); });
-    lightCache = { scene, at: now, lights };
+    if (entry) entry.at = now;
+    else lightCache.set(scene, { at: now, lights });
+    return lights;
   }
-  return lightCache.lights;
+  return entry.lights;
 }
 /**
  * Every shadow in the scene (CSM cascades included) with its update flags cleared; returns the undo.
