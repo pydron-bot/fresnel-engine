@@ -2,6 +2,12 @@
 
 ## 6.7.1
 
+### Fixed: people's detail level on phone, low and medium
+- Near and far people now get their own mesh on every tier (`curbsideCharacterLod`), so only people within 14 m of
+  the camera use the detailed 6.7.0 model. 6.7.0 kept these tiers to one draw a body, which made a whole body kind
+  detailed while any one of it was close: in first person during chain explosions that peaked at 340k triangles on
+  phone (budget 310k); now 300k, with the same 119-draw peak.
+
 ### Fixed: car steering feel
 - **Measured first.** Original Curbside's `stepVehicle` and the port's, driven headless with the same inputs (step
   steer at 5, 15 and 25 m/s, a 100 ms key tap, a slalom, a handbrake slide and its catch; sedan, sports, van,
