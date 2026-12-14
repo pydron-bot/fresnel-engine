@@ -10,8 +10,21 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
+  BLASTS,
+  DROP_BEHIND,
+  FIRE_LIFE,
+  FIRE_RADIUS,
+  STINGER_LENGTH,
+  STINGER_UNROLL,
+  Stingers,
+  blastFalloff,
   createUrbanMetalPbrMaps,
+  fireReach,
+  stingerAcross,
   type AudioBus,
+  type BlastKind,
+  type StingerPlace,
+  type StingerRoads,
   type CollisionWorld,
   type DebrisSystem,
   type DecalSystem,
@@ -135,6 +148,12 @@ export const WEAPON_SPECS: readonly WeaponSpec[] = [
   },
 ];
 
+/** v6.3.0, 1:1 original `systems/weapons.ts`: a round into a car does this share of its damage to people. */
+export const VEHICLE_SHARE = 0.35;
+
+/** The stinger mesh's own length (scaled to STINGER_LENGTH on the road). */
+const STINGER_MESH_LENGTH = 4.8;
+
 export const WEAPON_MAP = new Map<WeaponId, WeaponSpec>(WEAPON_SPECS.map((w) => [w.id, w]));
 
 export interface CombatPoliceTarget {
@@ -189,6 +208,19 @@ export interface CombatContext {
   onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
   onTrafficDamaged?: (agent: TrafficAgent, dmg: number, impactSpeed?: number) => void;
   onHeliDamaged?: (dmg: number) => void;
+  /**
+   * v6.3.0: a blast of `kind` at (x, z) (1:1 original `Combat.blast`): the game does the cars (fire on a short fuse
+   * inside `igniteRadius`, the falloff, the shove; the player's own car too) and the player on foot (hurt by the
+   * falloff, knocked down). The weapons do the fireball, the crowd, officers and the helicopter.
+   */
+  onBlast?: (kind: BlastKind, x: number, z: number, byPlayer: boolean) => void;
+  /**
+   * v6.3.0: a sticky charge stuck to a car went off: the game sets that car alight on a breath of a fuse (1:1
+   * original `detonate`: the car's own wreck and blast). Return false if the car is gone (it goes off as a grenade).
+   */
+  onChargeOnCar?: (trafficRef: TrafficAgent | null, policeRef: CombatPoliceTarget | null) => boolean;
+  /** v6.3.0: the roads a stinger squares itself across (the original's road graph), or null off any map. */
+  stingerRoads?: StingerRoads | null;
 }
 
 interface TracerBeam {
@@ -211,6 +243,7 @@ interface FirePatch {
   x: number;
   z: number;
   life: number;
+  age: number;
   tick: number;
   lightTimer: number;
 }
@@ -223,14 +256,13 @@ interface SmokeCloud {
   emitTimer: number;
 }
 
-interface StingerStrip {
+/** A molotov's fire on the ground (the original's `FirePatch`). */
+export interface FireView {
   x: number;
   z: number;
-  yaw: number;
-  life: number;
-  bites: number;
-  mesh: THREE.Group;
-  hitIds: Set<number>;
+  /** How far it reaches now (it spreads out over its first moments: `fireReach`), m. */
+  reach: number;
+  byPlayer: boolean;
 }
 
 interface StuckCharge {
@@ -257,7 +289,12 @@ export class CurbsideWeapons {
   private readonly projectiles: ThrownProj[] = [];
   private readonly firePatches: FirePatch[] = [];
   private readonly smokeClouds: SmokeCloud[] = [];
-  private readonly stingers: StingerStrip[] = [];
+  /** v6.3.0: the strips down on the road (1:1 original `Stingers`: 3 at once, 40 s or 6 cars each). */
+  readonly stingers = new Stingers();
+  private readonly stingerMeshes: THREE.Group[] = [];
+  private readonly stingerAt: StingerPlace = { x: 0, z: 0, ax: 1, az: 0 };
+  private readonly fireViews: FireView[] = [];
+  private readonly fireOut: FireView[] = [];
   readonly stuckCharges: StuckCharge[] = [];
   private readonly ringWaves: RingWave[] = [];
 
@@ -604,6 +641,8 @@ export class CurbsideWeapons {
     driving: boolean;
     carYaw?: number;
     carPos?: THREE.Vector3;
+    /** The car's body reach (centre to bumper), m: a stinger drops DROP_BEHIND behind it. */
+    carReach?: number;
     isTriggerDown: boolean;
     justPressed: boolean;
     /**
@@ -655,7 +694,7 @@ export class CurbsideWeapons {
     } else if (spec.mode === 'taser') {
       this.doTaser(spec, opts.origin, dir);
     } else if (spec.mode === 'stinger') {
-      this.doDeployStinger(opts.origin, dir, opts.driving, opts.carPos, opts.carYaw);
+      this.doDeployStinger(opts.origin, dir, opts.driving, opts.carPos, opts.carYaw, opts.carReach, opts.throwDist ?? spec.range * 0.5);
       this.hideHeldTimer = 0.35;
     } else if (spec.mode === 'throw') {
       this.doThrowProjectile(spec, opts.origin, dir, opts.throwDist);
@@ -671,6 +710,20 @@ export class CurbsideWeapons {
     return { fired: true, animClip, weapon: spec };
   }
 
+  /** A car blew up with charges stuck to it: they go with it (no extra blast). Returns how many. */
+  dropChargesOn(trafficRef: TrafficAgent | null, policeRef: CombatPoliceTarget | null): number {
+    let n = 0;
+    for (let i = this.stuckCharges.length - 1; i >= 0; i--) {
+      const ch = this.stuckCharges[i];
+      if ((trafficRef && ch.trafficRef === trafficRef) || (policeRef && ch.policeRef === policeRef)) {
+        ch.mesh.removeFromParent();
+        this.stuckCharges.splice(i, 1);
+        n++;
+      }
+    }
+    return n;
+  }
+
   /** Remote-detonate all planted Sticky C4 Charges simultaneously (`G` / `BOOM`)! */
   detonateCharges(): number {
     if (this.stuckCharges.length === 0) return 0;
@@ -678,7 +731,12 @@ export class CurbsideWeapons {
     for (const ch of list) {
       const p = ch.pos.clone();
       ch.mesh.removeFromParent();
-      this.explode(p, 9.0, 165, 115, 0xff4518);
+      // On a car: that car goes up on a breath of a fuse (its own blast); on the road: a grenade.
+      if ((ch.trafficRef || ch.policeRef) && this.ctx.onChargeOnCar?.(ch.trafficRef, ch.policeRef)) {
+        this.ctx.flashes.flash(p.x, p.y + 0.6, p.z, 0xff4518, 2.4, 12, 0.2, 'fire');
+        continue;
+      }
+      this.explode(p, 'grenade', 0xff4518);
     }
     this.ctx.onToast(`🧨 DETONATED ${list.length} STICKY CHARGE${list.length > 1 ? 'S' : ''}!`);
     return list.length;
@@ -892,11 +950,11 @@ export class CurbsideWeapons {
         this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'police' && hitPol) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
-        this.ctx.onPoliceDamaged?.(hitPol, spec.damage * 0.55, this.tmpA.set(endX, endY, endZ));
+        this.ctx.onPoliceDamaged?.(hitPol, spec.damage * VEHICLE_SHARE, this.tmpA.set(endX, endY, endZ));
         this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'car' && hitCar) {
         hitCar.speed = Math.max(0, hitCar.speed * 0.65);
-        this.ctx.onTrafficDamaged?.(hitCar, spec.damage * 0.62, 6.0);
+        this.ctx.onTrafficDamaged?.(hitCar, spec.damage * VEHICLE_SHARE, 6.0);
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 7, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
         this.ctx.onAddHeat((hitCar.isPolice ? 0.15 : 0.10) / spec.pellets, hitCar.isPolice, hitCar.isPolice ? 'shootCop' : 'nuisance');
       } else if (hitKind === 'heli') {
@@ -1044,34 +1102,72 @@ export class CurbsideWeapons {
     }
   }
 
+  /**
+   * Lay a stinger (1:1 original `Combat.layStinger` / `dropStinger`): on foot it lands where thrown (`dist` m out);
+   * in a car it drops DROP_BEHIND m behind the back bumper. Square across the road it lands on (`stingerAcross`),
+   * else square to the throw or the car.
+   */
   private doDeployStinger(
     origin: THREE.Vector3,
     dir: THREE.Vector3,
     driving: boolean,
     carPos?: THREE.Vector3,
     carYaw?: number,
+    carReach = 2.4,
+    dist = 8,
   ): void {
     this.ctx.audio.playWeaponSfx('throw');
-    let sx = origin.x + dir.x * 3.2;
-    let sz = origin.z + dir.z * 3.2;
-    let yaw = Math.atan2(dir.x, dir.z);
+    let sx = origin.x + dir.x * dist;
+    let sz = origin.z + dir.z * dist;
+    let dx = dir.x;
+    let dz = dir.z;
     if (driving && carPos && carYaw !== undefined) {
-      sx = carPos.x - Math.sin(carYaw) * 3.4;
-      sz = carPos.z - Math.cos(carYaw) * 3.4;
-      yaw = carYaw;
+      const back = carReach + DROP_BEHIND;
+      sx = carPos.x - Math.sin(carYaw) * back;
+      sz = carPos.z - Math.cos(carYaw) * back;
+      dx = Math.sin(carYaw);
+      dz = Math.cos(carYaw);
     }
+    const at = stingerAcross(sx, sz, dx, dz, this.stingerAt, this.ctx.stingerRoads ?? null);
+    this.stingers.lay(at, true);
+    this.ctx.onToast(driving ? '🔺 STINGER DROPPED ACROSS THE ROAD!' : '🔺 STINGER LAID ACROSS THE ROAD!');
+  }
 
-    const g = this.makeStinger();
-    g.position.set(sx, 0, sz);
-    g.rotation.y = yaw;
-    this.ctx.scene.add(g);
-
-    if (this.stingers.length >= 3) {
-      const old = this.stingers.shift()!;
-      old.mesh.removeFromParent();
+  /** The strips' meshes (one each, pooled), unrolling from their middle as they land (original `stingerLook`). */
+  private syncStingerMeshes(): void {
+    const list = this.stingers.list;
+    for (let i = 0; i < list.length; i++) {
+      let g = this.stingerMeshes[i];
+      if (!g) {
+        g = this.stingerMeshes[i] = this.makeStinger();
+        g.visible = false;
+        g.userData.noPrewarm = true;
+        this.ctx.scene.add(g);
+      }
+      const st = list[i];
+      g.visible = st.alive;
+      if (!st.alive) continue;
+      g.position.set(st.x, 0, st.z);
+      // Local +X along the strip.
+      g.rotation.set(0, Math.atan2(-st.az, st.ax), 0);
+      g.scale.set(Math.max(0.02, Math.min(1, st.age / STINGER_UNROLL)) * (STINGER_LENGTH / STINGER_MESH_LENGTH), 1, 1);
     }
-    this.stingers.push({ x: sx, z: sz, yaw, life: 40, bites: 6, mesh: g, hitIds: new Set() });
-    this.ctx.onToast(driving ? '🔺 SPIKE STINGER DROPPED BEHIND CAR!' : '🔺 SPIKE STINGER DEPLOYED ACROSS ROAD!');
+  }
+
+  /** Molotov fires burning now, with their reach (the game burns cars and the player in them). */
+  getFires(): readonly FireView[] {
+    const views = this.fireViews;
+    while (views.length < this.firePatches.length) views.push({ x: 0, z: 0, reach: 0, byPlayer: true });
+    this.fireOut.length = 0;
+    for (let i = 0; i < this.firePatches.length; i++) {
+      const fp = this.firePatches[i];
+      const v = views[i];
+      v.x = fp.x;
+      v.z = fp.z;
+      v.reach = fireReach(FIRE_RADIUS, fp.age);
+      this.fireOut.push(v);
+    }
+    return this.fireOut;
   }
 
   private spawnTracer(x1: number, y1: number, z1: number, x2: number, y2: number, z2: number, color: number, maxLife: number): void {
@@ -1094,7 +1190,12 @@ export class CurbsideWeapons {
     this.ringWaves.push({ mesh, mat, age: 0, maxAge, maxRadius });
   }
 
-  private explode(center: THREE.Vector3, radius: number, pedDmg: number, carDmg: number, flashHex: number): void {
+  /**
+   * A blast of `kind` (1:1 original `BLASTS`: grenade 8 m, rocket 10 m) at `center`: the fireball, the crowd, officers
+   * and the helicopter here; the cars and the player through `onBlast`.
+   */
+  private explode(center: THREE.Vector3, kind: BlastKind, flashHex: number): void {
+    const radius = BLASTS[kind].radius;
     this.ctx.audio.playWeaponSfx('explosion');
     this.ctx.onCameraShake(0.65);
     this.ctx.flashes.flash(center.x, center.y + 1.1, center.z, flashHex, 3.2, 22, 0.35, 'fire');
@@ -1103,54 +1204,50 @@ export class CurbsideWeapons {
     this.ctx.debris.spawnExplosion({ x: center.x, y: center.y + 0.6, z: center.z, count: 22, speedMin: 6, speedMax: 18, color: 0xff9f43 });
     this.ctx.decals.spawn({ kind: 'scorch', x: center.x, y: 0.045, z: center.z, width: radius * 0.7, length: radius * 0.7, life: 45 });
     this.spawnRingWave(center.x, center.z, 0xff9f43, radius, 0.45);
+    this.blastPeople(center.x, center.z, kind, true);
+    this.ctx.onBlast?.(kind, center.x, center.z, true);
+  }
 
+  /**
+   * The people a blast of `kind` at (x, z) reaches (1:1 original: `pedDamage` falling off to 0 at the radius), the
+   * officers too, the helicopter within radius + 4.5 m (`carDamage` × 1.3). The player's blasts add heat. Returns
+   * whether it reached anyone.
+   */
+  blastPeople(x: number, z: number, kind: BlastKind, byPlayer: boolean): boolean {
+    const b = BLASTS[kind];
+    const radius = b.radius;
     let hitSomething = false;
     for (const p of this.ctx.peds) {
       if ((p as { mode?: string }).mode === 'down') continue;
-      const d = Math.hypot(p.x - center.x, p.z - center.z);
+      const d = Math.hypot(p.x - x, p.z - z);
       if (d < radius) {
         hitSomething = true;
-        const dmg = pedDmg * (1 - d / radius);
-        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, center.x, center.z);
-      }
-    }
-    for (const ag of this.ctx.traffic) {
-      const d = Math.hypot(ag.x - center.x, ag.z - center.z);
-      if (d < radius) {
-        hitSomething = true;
-        ag.speed = 0;
-        ag.braking = true;
-        this.ctx.onTrafficDamaged?.(ag, carDmg * (1 - d / radius), 12.0);
-        this.ctx.particles.burst({ x: ag.x, y: 1.0, z: ag.z, count: 16, speedMax: 8, colorStart: 0xff9f43, colorEnd: 0xff2200, additive: true });
+        const dmg = blastFalloff(d, radius, b.pedDamage);
+        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, x, z);
       }
     }
     let hitPolice = false;
-    for (const pol of this.ctx.police) {
-      if (pol.active === false) continue;
-      const d = Math.hypot(pol.pos.x - center.x, pol.pos.z - center.z);
-      if (d < radius) {
-        hitSomething = true;
-        hitPolice = true;
-        this.ctx.onPoliceDamaged?.(pol, carDmg * (1 - d / radius), center);
-      }
-    }
     if (this.ctx.officers) {
       for (const off of this.ctx.officers) {
         if (!off.active || off.mode === 'down') continue;
-        const d = Math.hypot(off.x - center.x, off.z - center.z);
+        const d = Math.hypot(off.x - x, off.z - z);
         if (d < radius) {
           hitSomething = true;
           hitPolice = true;
-          this.ctx.onOfficerDamaged?.(off, pedDmg * (1 - d / radius), 3.0);
+          this.ctx.onOfficerDamaged?.(off, blastFalloff(d, radius, b.pedDamage), 3.0);
         }
       }
     }
-    if (this.ctx.heliActive && this.ctx.heliPos.distanceTo(center) < radius + 4.5) {
+    if (this.ctx.heliActive && Math.hypot(this.ctx.heliPos.x - x, this.ctx.heliPos.y - 1, this.ctx.heliPos.z - z) < radius + 4.5) {
       hitSomething = true;
       hitPolice = true;
-      this.ctx.onHeliDamaged?.(carDmg * 1.3);
+      this.ctx.onHeliDamaged?.(b.carDamage * 1.3);
     }
-    this.ctx.onAddHeat(hitSomething ? 0.85 : 0.60, hitPolice, hitPolice ? 'shootCop' : 'explosion');
+    for (const pol of this.ctx.police) {
+      if (pol.active !== false && Math.hypot(pol.pos.x - x, pol.pos.z - z) < radius) hitPolice = true;
+    }
+    if (byPlayer) this.ctx.onAddHeat(hitSomething ? 0.85 : 0.60, hitPolice, hitPolice ? 'shootCop' : 'explosion');
+    return hitSomething;
   }
 
   private plantStickyCharge(pos: THREE.Vector3): void {
@@ -1280,7 +1377,7 @@ export class CurbsideWeapons {
         if (hitTarget) {
           pr.mesh.removeFromParent();
           this.projectiles.splice(i, 1);
-          this.explode(pr.pos, 10.5, 200, 160, 0xff7b1a);
+          this.explode(pr.pos, 'rocket', 0xff7b1a);
         }
         continue;
       }
@@ -1309,7 +1406,7 @@ export class CurbsideWeapons {
           this.ctx.audio.playWeaponSfx('explosion');
           this.ctx.flashes.flash(pr.pos.x, 0.8, pr.pos.z, 0xff6b1a, 2.5, 14, 0.25, 'fire');
           this.ctx.decals.spawn({ kind: 'scorch', x: pr.pos.x, y: 0.045, z: pr.pos.z, width: 5.5, length: 5.5, life: 22 });
-          this.firePatches.push({ x: pr.pos.x, z: pr.pos.z, life: 6.5, tick: 0, lightTimer: 0 });
+          this.firePatches.push({ x: pr.pos.x, z: pr.pos.z, life: FIRE_LIFE, age: 0, tick: 0, lightTimer: 0 });
           this.ctx.onAddHeat(0.6);
           continue;
         }
@@ -1348,7 +1445,7 @@ export class CurbsideWeapons {
         pr.mesh.removeFromParent();
         this.projectiles.splice(i, 1);
         if (pr.kind === 'grenade') {
-          this.explode(pr.pos, 8.2, 150, 105, 0xff6b22);
+          this.explode(pr.pos, 'grenade', 0xff6b22);
         } else if (pr.kind === 'smoke') {
           this.ctx.audio.playWeaponSfx('throw');
           this.smokeClouds.push({ x: pr.pos.x, z: pr.pos.z, life: 10.5, maxLife: 10.5, emitTimer: 0 });
@@ -1363,6 +1460,7 @@ export class CurbsideWeapons {
     for (let i = this.firePatches.length - 1; i >= 0; i--) {
       const fp = this.firePatches[i];
       fp.life -= dt;
+      fp.age += dt;
       fp.tick -= dt;
       fp.lightTimer -= dt;
       if (fp.life <= 0) {
@@ -1393,19 +1491,11 @@ export class CurbsideWeapons {
       }
       if (fp.tick <= 0) {
         fp.tick = 0.35;
+        // The fuel spreads out quickly (1:1 original `stepFires`); cars and the player in it burn through `getFires`.
+        const reach = fireReach(FIRE_RADIUS, fp.age);
         for (const p of this.ctx.peds) {
-          if (Math.hypot(p.x - fp.x, p.z - fp.z) < 3.4) {
+          if (Math.hypot(p.x - fp.x, p.z - fp.z) < reach) {
             this.ctx.onPedHit?.(p, 3.0, false, 18, 0, fp.x, fp.z, true);
-          }
-        }
-        for (const pol of this.ctx.police) {
-          if (Math.hypot(pol.pos.x - fp.x, pol.pos.z - fp.z) < 3.8) {
-            this.ctx.onPoliceDamaged?.(pol, 14, this.tmpB.set(fp.x, 0.5, fp.z));
-          }
-        }
-        for (const ag of this.ctx.traffic) {
-          if (Math.hypot(ag.x - fp.x, ag.z - fp.z) < 3.8) {
-            this.ctx.onTrafficDamaged?.(ag, 16, 6.0);
           }
         }
       }
@@ -1453,37 +1543,9 @@ export class CurbsideWeapons {
       }
     }
 
-    // 6. Stinger Spike Strips
-    for (let i = this.stingers.length - 1; i >= 0; i--) {
-      const st = this.stingers[i];
-      st.life -= dt;
-      if (st.life <= 0 || st.bites <= 0) {
-        st.mesh.removeFromParent();
-        this.stingers.splice(i, 1);
-        continue;
-      }
-      for (const pol of this.ctx.police) {
-        if (pol.active === false) continue;
-        if (Math.hypot(pol.pos.x - st.x, pol.pos.z - st.z) < 2.6 && pol.stunTimer <= 0) {
-          pol.stunTimer = 4.2;
-          pol.speed *= 0.25;
-          pol.yaw += 0.9;
-          st.bites--;
-          this.ctx.audio.playImpact(0.9);
-          this.ctx.particles.burst({ x: pol.pos.x, y: 0.35, z: pol.pos.z, count: 16, speedMax: 7, colorStart: 0xe2e8f0, colorEnd: 0x475569, additive: false });
-          this.ctx.onToast('💥 POLICE CRUISER HIT STINGER — TYRES BLOWN!');
-        }
-      }
-      for (const ag of this.ctx.traffic) {
-        if (!st.hitIds.has(ag.id) && Math.hypot(ag.x - st.x, ag.z - st.z) < 2.5) {
-          st.hitIds.add(ag.id);
-          ag.speed = 0;
-          ag.braking = true;
-          st.bites--;
-          this.ctx.particles.burst({ x: ag.x, y: 0.3, z: ag.z, count: 12, speedMax: 6, colorStart: 0xcbd5e1, colorEnd: 0x475569, additive: false });
-        }
-      }
-    }
+    // 6. Stinger Spike Strips (1:1 original: they age out after 40 s; the game bursts the tyres that cross them)
+    this.stingers.step(dt);
+    this.syncStingerMeshes();
 
     // 7. Planted Sticky Charges (track vehicle position + blink red LED!)
     const blink = Math.sin(simTime * 14) > 0;

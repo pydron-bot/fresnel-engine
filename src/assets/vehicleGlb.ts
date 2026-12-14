@@ -13,6 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from '../world/urbanTextures';
 import { fx } from '../webgpu/core/shaderfx';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, steerWheels } from './carShading';
+import { applyCarWear } from './carWear';
 
 /** Node materials created by the library (`createBatchMaterial`). */
 export type VehicleMaterial = THREE.MeshStandardNodeMaterial;
@@ -91,6 +92,12 @@ export interface VehicleInstanceHandle {
   tailMats: THREE.MeshStandardMaterial[];
   sirenBlueMats: THREE.MeshStandardMaterial[];
   sirenRedMats: THREE.MeshStandardMaterial[];
+  /**
+   * v6.3.0: the car's wear-shader input (wear, damage, seed, charred: `applyCarWear`), read every frame. Games set
+   * it from the car's state (`carWear`, `bodyworkDamage`, `wearSeed`, 1 once it has blown up). Single-draw cars only
+   * (the per-mesh clone fallback ignores it).
+   */
+  wear: THREE.Vector4;
   /**
    * Detach `root` and free every material created for THIS instance (shared archetype geometry and
    * library textures are left alone — they belong to `VehicleGlbLibrary.dispose()`). Idempotent.
@@ -337,6 +344,8 @@ export class VehicleGlbLibrary {
       const uTail = uniform(2.2);
       const uBlue = uniform(1.5);
       const uRed = uniform(1.5);
+      const wear = new THREE.Vector4(0, 0, 0, 0);
+      const uWear = uniform(new THREE.Vector4());
       const decalsTex = this.decals;
 
       const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.32, metalness: 0.22 });
@@ -352,6 +361,7 @@ export class VehicleGlbLibrary {
         [PART.sirenBlue]: vec3(0.18, 0.52, 1.0).mul(uBlue),
         [PART.sirenRed]: vec3(1.0, 0.14, 0.14).mul(uRed),
       });
+      applyCarWear(mat, uWear, decalsTex !== null);
 
       const mesh = new THREE.Mesh(mergedGeo, mat);
       mesh.castShadow = true;
@@ -363,6 +373,7 @@ export class VehicleGlbLibrary {
         uTail.value = tailMatProxy.emissiveIntensity;
         uBlue.value = sirenBlueProxy.emissiveIntensity;
         uRed.value = sirenRedProxy.emissiveIntensity;
+        uWear.value.copy(wear);
       };
       root.add(mesh);
       return {
@@ -374,6 +385,7 @@ export class VehicleGlbLibrary {
         tailMats: [tailMatProxy],
         sirenBlueMats: [sirenBlueProxy],
         sirenRedMats: [sirenRedProxy],
+        wear,
         dispose: makeInstanceDisposer(root, [mat, paintMatProxy, headMatProxy, tailMatProxy, sirenBlueProxy, sirenRedProxy]),
       };
     }
@@ -484,6 +496,7 @@ export class VehicleGlbLibrary {
       tailMats,
       sirenBlueMats,
       sirenRedMats,
+      wear: new THREE.Vector4(),
       // Cloned meshes share the library's geometry & PBR textures: only the per-instance materials are freed.
       dispose: makeInstanceDisposer(root, clonedMats.values()),
     };

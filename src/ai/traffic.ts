@@ -30,6 +30,7 @@ import {
   SEDAN,
   bikeLean,
   createVehicleState,
+  FLAT_TOP,
   forwardSpeed,
   stepVehicle,
   type CarBody,
@@ -37,7 +38,23 @@ import {
   type VehicleSpec,
   type VehicleState,
 } from '../physics/arcadeVehicle';
-import { bodiesMayTouch, collideVehicleStatic, collideVehicles } from '../physics/vehicleContacts';
+import { bodiesMayTouch, collideVehicleStatic, collideVehicles, type CarContact } from '../physics/vehicleContacts';
+import {
+  applyDamage,
+  bodyworkDamage,
+  carWear,
+  crashDamage,
+  createDamage,
+  impactDamage,
+  KEPT_CLEAN,
+  markPlayerHit,
+  resetDamage,
+  stepDamage,
+  wearRoll,
+  wearSeed,
+  type DamageState,
+} from '../physics/vehicleDamage';
+import { applyCarWear } from '../assets/carWear';
 import { rampBodyPitch } from '../physics/ramps';
 import { followLean, drawnLean, stepTipped, LEAN_FOLLOW, TIPPED_LIFT, TIPPED_ROLL } from '../physics/twoWheelers';
 
@@ -179,7 +196,13 @@ export type TrafficIncidentEvent =
   | { kind: 'alarm'; agent: TrafficAgent }
   | { kind: 'rageStart'; agent: TrafficAgent }
   | { kind: 'bailOut'; agent: TrafficAgent; x: number; z: number; yaw: number }
-  | { kind: 'wrecked'; agent: TrafficAgent; x: number; z: number };
+  /**
+   * v6.3.0: the car burnt down and blew up this step (1:1 original `stepDamage`: smoke at 60%, fire at 20%, the
+   * blast 4.44 s later). It is a charred wreck from now on; the game does the blast (`BLASTS.car`).
+   */
+  | { kind: 'wrecked'; agent: TrafficAgent; x: number; z: number }
+  /** v6.3.0: its driver gets out of a burning car (the original's `ejectDriver` for any AI car on fire). */
+  | { kind: 'fireBail'; agent: TrafficAgent; x: number; z: number; yaw: number };
 
 export interface TrafficAgent {
   id: number;
@@ -204,8 +227,21 @@ export interface TrafficAgent {
   parked: boolean;
   /** True while a driver is inside the vehicle. */
   occupied: boolean;
+  /** Health (`damage.health`). */
   hp: number;
+  /** Burnt out and blown up (`damage.wrecked`): a charred wreck. Setting it false also puts any fire out. */
   wrecked: boolean;
+  /**
+   * v6.3.0: the 1:1 original damage state (`physics/vehicleDamage.ts`): health, fire, wreck, blame, burst tyres
+   * (`flat` / `pull`, `stepVehicle`'s `tyres`). `hp`, `maxHp` and `wrecked` read and write it.
+   */
+  damage: DamageState;
+  /** Age and grime, 0 showroom .. 1 a rusting beater (rolled per car: `carWear`). */
+  wear: number;
+  /** Seconds since it blew up (its flames die down over 6 s, it smoulders to 25 s). */
+  wreckAge: number;
+  /** A stung driver (a stinger) stamps on the brake and sits this long more, s. */
+  stall: number;
   trait: DriverTrait;
   laneOffset: number;
   overtaking: boolean;
@@ -268,9 +304,13 @@ export interface TrafficPhysicsTables {
   groundFor?: (agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined;
   /** A woken car hit a wall or another car at `impact` m/s (a game throws a bike's rider off: `tipOver`). */
   onCrash?: (agent: TrafficAgent, impact: number) => void;
+  /** Archetypes rolled clean (fleets; `carWear`'s `keptClean`), default `KEPT_CLEAN`. */
+  keptClean?: readonly string[];
 }
 
 const NO_CONTROLS: VehicleControls = { throttle: 0, steer: 0, handbrake: false };
+/** A stung driver's foot on the brake. */
+const STALL_BRAKE: VehicleControls = { throttle: -1, steer: 0, handbrake: false };
 /** A woken car rejoins its lane once this close to it (m), this square to it (rad) and its tyres have bitten. */
 const REJOIN_CROSS = 0.6;
 const REJOIN_ANGLE = 0.22;
@@ -343,6 +383,8 @@ interface ArchetypeBatch {
   sirenAttr: THREE.InterleavedBufferAttribute;
   steerAttr: THREE.InterleavedBufferAttribute;
   headlightAttr: THREE.InterleavedBufferAttribute;
+  /** Per instance (wear, damage, seed, charred): the wear shader's input (`applyCarWear`). */
+  wearAttr: THREE.InterleavedBufferAttribute;
 }
 
 /** Placeholder edge for parked cars on a graph that has no road edges at all. */
@@ -448,7 +490,13 @@ export class TrafficSystem {
   private readonly collideExtra: ((agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void) | null;
   private readonly groundFor: ((agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined) | null;
   private readonly onCrash: ((agent: TrafficAgent, impact: number) => void) | null;
+  private readonly keptClean: readonly string[];
+  /** Cars' looks rolled so far (the original's `wearRolls`: a hashed counter, the same cars each run). */
+  private wearRolls = 0;
+  /** Sim time of the last `update` (blame for the player's hits). */
+  private simTime = 0;
   private readonly fromScratch = { x: 0, z: 0 };
+  private readonly contact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
 
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
@@ -478,6 +526,7 @@ export class TrafficSystem {
     this.specFor = (a) => phys?.specFor?.(a) ?? SEDAN;
     this.bodyFor = (a) => phys?.bodyFor?.(a) ?? CAR_BODY;
     this.healthFor = (a) => phys?.healthFor?.(a) ?? 100;
+    this.keptClean = phys?.keptClean ?? KEPT_CLEAN;
     this.afterStep = phys?.afterStep ?? null;
     this.collideExtra = phys?.collideExtra ?? null;
     this.groundFor = phys?.groundFor ?? null;
@@ -614,9 +663,29 @@ export class TrafficSystem {
         emergency,
         parked: isParkedSlot,
         occupied: !isParkedSlot,
-        hp: 100,
-        maxHp: 100,
-        wrecked: false,
+        damage: createDamage(100),
+        get hp() {
+          return this.damage.health;
+        },
+        set hp(v: number) {
+          this.damage.health = v;
+        },
+        get maxHp() {
+          return this.damage.maxHealth;
+        },
+        set maxHp(v: number) {
+          this.damage.maxHealth = v;
+        },
+        get wrecked() {
+          return this.damage.wrecked;
+        },
+        set wrecked(v: boolean) {
+          this.damage.wrecked = v;
+          if (!v) this.damage.burning = false;
+        },
+        wear: carWear(archetype, wearRoll(this.wearRolls++), this.keptClean),
+        wreckAge: 0,
+        stall: 0,
         trait,
         laneOffset: 2.6,
         overtaking: false,
@@ -694,21 +763,27 @@ export class TrafficSystem {
     }
   }
 
+  /**
+   * A recycled car is a fresh one (v6.3.0): full health, no fire, whole tyres, nobody's blame, its look rolled
+   * again (the original's `restyle` re-rolls a recycled car's wear).
+   */
+  mend(a: TrafficAgent): void {
+    resetDamage(a.damage, this.healthFor(a.archetype));
+    a.wreckAge = 0;
+    a.stall = 0;
+    a.wear = carWear(a.archetype, wearRoll(this.wearRolls++), this.keptClean);
+  }
+
+  /**
+   * Hurt `a` by `damage` (1:1 original `applyDamage`: at 20% of its health it catches fire for good and burns down
+   * to a blast; the `wrecked` event comes when it goes up), the player's doing if `byPlayer` (blame for 10 s). A
+   * parked car's alarm goes off; a driver may panic, rage or bail out.
+   */
   damageAgent(a: TrafficAgent, damage: number, impactSpeed = 0, byPlayer = true): void {
     if (a.wrecked) return;
-    a.hp = Math.max(0, a.hp - damage);
-    if (a.hp <= 0) {
-      a.wrecked = true;
-      a.occupied = false;
-      a.speed = 0;
-      a.rageTimer = 0;
-      a.panicTimer = 0;
-      a.alarmTimer = 0;
-      a.hazards = false;
-      this.updateAgentPaint(a, 0x1e2024);
-      this.pendingEvents.push({ kind: 'wrecked', agent: a, x: a.x, z: a.z });
-      return;
-    }
+    applyDamage(a.damage, damage);
+    if (byPlayer && damage > 0) markPlayerHit(a.damage, this.simTime);
+    if (a.damage.burning) return;
 
     if (a.parked || !a.occupied) {
       if (impactSpeed > 2.5 || damage >= 12) {
@@ -781,18 +856,18 @@ export class TrafficSystem {
       const geo = baseGeo.clone();
       const count = agentIndices.length;
 
-      // Per-instance car state interleaved in ONE instanced buffer (brake, siren, steer, headlight): WebGPU allows
-      // only 8 vertex buffers per pipeline.
-      const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 4), 4, 1).setUsage(THREE.DynamicDrawUsage);
+      // Per-instance car state interleaved in ONE instanced buffer: (brake, siren, steer, headlight) and the wear
+      // shader's (wear, damage, seed, charred), as two vec4 attributes: WebGPU allows only 8 vertex buffers and 16
+      // vertex attributes per pipeline.
+      const state = new THREE.InstancedInterleavedBuffer(new Float32Array(count * 8), 8, 1).setUsage(THREE.DynamicDrawUsage);
       const brakingAttr = new THREE.InterleavedBufferAttribute(state, 1, 0);
       const sirenAttr = new THREE.InterleavedBufferAttribute(state, 1, 1);
       const steerAttr = new THREE.InterleavedBufferAttribute(state, 1, 2);
       const headlightAttr = new THREE.InterleavedBufferAttribute(state, 1, 3);
+      const wearAttr = new THREE.InterleavedBufferAttribute(state, 4, 4);
       for (let k = 0; k < count; k++) headlightAttr.setX(k, 1);
-      geo.setAttribute('aBrake', brakingAttr);
-      geo.setAttribute('aSiren', sirenAttr);
-      geo.setAttribute('aSteer', steerAttr);
-      geo.setAttribute('aHeadlight', headlightAttr);
+      geo.setAttribute('aCarState', new THREE.InterleavedBufferAttribute(state, 4, 0));
+      geo.setAttribute('aWear', wearAttr);
 
       const mat = this.createArchetypeMaterial(decalsTex);
       const mesh = new THREE.InstancedMesh(geo, mat, count);
@@ -807,7 +882,7 @@ export class TrafficSystem {
       }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       this.scene.add(mesh);
-      this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr });
+      this.archetypeBatches.push({ archetype: arch, mesh, agentIndices, brakingAttr, sirenAttr, steerAttr, headlightAttr, wearAttr });
     }
     this.syncMeshes(0);
   }
@@ -819,21 +894,25 @@ export class TrafficSystem {
   private createArchetypeMaterial(decalsTex: THREE.Texture | null): CarPartMaterial {
     const mat = new CarPartMaterial({ color: 0xffffff, roughness: 0.34, metalness: 0.55 });
     mat.name = `fe-glb-traffic-${decalsTex ? 'dec' : 'plain'}`;
-    mat.steerNode = attribute('aSteer', 'float');
+    const carState = attribute('aCarState', 'vec4');
+    mat.steerNode = carState.z;
     mat.colorNode = carPartColor(instancePaint(), decalsTex);
     mat.roughnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.55 }, materialRoughness);
     mat.metalnessNode = perPart({ [PART.paint]: 0.24, [PART.glass]: 0.85, [PART.tyre]: 0.04 }, materialMetalness);
     const night = this.uNight;
     const phase = this.uSirenPhase;
-    const head = varying(attribute('aHeadlight', 'float'));
-    const brake = varying(attribute('aBrake', 'float'));
-    const siren = varying(attribute('aSiren', 'float'));
+    const lit = varying(carState, 'vCarState');
+    const head = lit.w;
+    const brake = lit.x;
+    const siren = lit.y;
     mat.emissiveNode = perPartEmissive({
       [PART.headlight]: vec3(1.0, 0.94, 0.78).mul(night.mul(3.4).add(1.2)).mul(head),
       [PART.taillight]: vec3(1.0, 0.08, 0.06).mul(night.mul(1.5).add(0.85).mul(head).add(brake.mul(3.8))),
       [PART.sirenBlue]: vec3(0.15, 0.52, 1.0).mul(step(0.0, phase).mul(siren).mul(6.8).add(0.25)),
       [PART.sirenRed]: vec3(1.0, 0.12, 0.14).mul(step(phase, 0.0).mul(siren).mul(6.8).add(0.25)),
     });
+    // v6.3.0, 1:1 original `CAR_WEAR_GLSL`: grime, rust, scratches and dents; a charred shell once it blew up.
+    applyCarWear(mat, varying(attribute('aWear', 'vec4'), 'vCarWear'), decalsTex !== null);
     return mat;
   }
 
@@ -1442,6 +1521,9 @@ export class TrafficSystem {
           : 2.6 + wander;
       a.laneOffset += (wantOffset - a.laneOffset) * Math.min(1, safeDt * 3.8);
 
+      // v6.3.0: on burst tyres (a stinger) it runs on its rims at FLAT_TOP less of its top speed, for good.
+      const flat = a.damage.flat ?? 0;
+      if (flat > 0) targetSpeed = Math.min(targetSpeed, a.maxSpeed * (1 - FLAT_TOP * flat));
       a.braking = targetSpeed < a.speed - 0.6 || (a.hazards && Math.sin(simTime * 10) > 0);
       const accel = targetSpeed > a.speed ? (panicking || a.emergency ? 8.2 : 5.4) : 13.0;
       const prevSpeed = a.speed;
@@ -1562,17 +1644,57 @@ export class TrafficSystem {
         if (b === a || b.sceneLocked || (b.loose && j < i)) continue;
         if (!bodiesMayTouch(a.sim, b.sim)) continue;
         const bx = b.sim.x, bz = b.sim.z;
-        const impact = collideVehicles(a.sim, b.sim, undefined, this.specFor(a.archetype).mass, this.specFor(b.archetype).mass);
+        const ma = this.specFor(a.archetype).mass;
+        const mb = this.specFor(b.archetype).mass;
+        const impact = collideVehicles(a.sim, b.sim, this.contact, ma, mb);
         if (impact > 0 || bx !== b.sim.x || bz !== b.sim.z) {
           this.wake(b);
           this.pullFromSim(a);
         }
-        if (impact > 0 && this.onCrash) {
-          this.onCrash(a, impact);
-          this.onCrash(b, impact);
+        if (impact > 0) {
+          // v6.3.0, 1:1 original: the rammer takes less than the car it hits, the heavier car less than the lighter.
+          const c = this.contact;
+          this.damageAgent(a, crashDamage(impact, c.closingA, c.closingB, ma, mb), impact, false);
+          this.damageAgent(b, crashDamage(impact, c.closingB, c.closingA, mb, ma), impact, false);
+          if (this.onCrash) {
+            this.onCrash(a, impact);
+            this.onCrash(b, impact);
+          }
         }
       }
     }
+
+    // v6.3.0 fire and explosions (1:1 original main loop): a driver gets out of a burning car; it burns down and
+    // goes up (the game does the blast on the `wrecked` event); a wreck burns out and smoulders.
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (a.away) continue;
+      if (a.stall > 0) a.stall = Math.max(0, a.stall - safeDt);
+      const d = a.damage;
+      if (d.wrecked) {
+        a.wreckAge += safeDt;
+        continue;
+      }
+      if (d.burning && a.occupied && !a.sceneLocked) {
+        a.occupied = false;
+        a.rageTimer = 0;
+        a.panicTimer = 0;
+        const sideX = a.x - Math.cos(a.yaw) * 1.85;
+        const sideZ = a.z + Math.sin(a.yaw) * 1.85;
+        this.pendingEvents.push({ kind: 'fireBail', agent: a, x: sideX, z: sideZ, yaw: a.yaw });
+      }
+      if (stepDamage(d, safeDt)) {
+        a.wreckAge = 0;
+        a.occupied = false;
+        a.rageTimer = 0;
+        a.panicTimer = 0;
+        a.alarmTimer = 0;
+        a.hazards = false;
+        a.stall = 0;
+        this.pendingEvents.push({ kind: 'wrecked', agent: a, x: a.x, z: a.z });
+      }
+    }
+    this.simTime = simTime;
 
     this.syncMeshes(simTime);
   }
@@ -1674,7 +1796,10 @@ export class TrafficSystem {
     const driven = a.occupied && !a.parked && !a.wrecked && a.rageTimer <= 0;
     let c = NO_CONTROLS;
     let rejoin = false;
-    if (driven && s.spin < 0.2) {
+    if (driven && a.stall > 0) {
+      // Stung (a stinger): stamp on the brake and sit a moment.
+      c = forwardSpeed(s) > 0.5 ? STALL_BRAKE : NO_CONTROLS;
+    } else if (driven && s.spin < 0.2) {
       const ctrl = this.recoveryControls(a, dt);
       c = ctrl.controls;
       rejoin = ctrl.rejoin;
@@ -1683,12 +1808,16 @@ export class TrafficSystem {
     this.fromScratch.z = s.z;
     const ground = this.groundFor?.(a);
     // A bike on its side scrapes along (1:1 original: `slideOnSide`, then the integrator with no controls).
-    const landed = a.tipped ? stepTipped(s, this.specFor(a.archetype), dt, undefined, ground) : stepVehicle(s, c, this.specFor(a.archetype), dt, undefined, ground);
+    const landed = a.tipped ? stepTipped(s, this.specFor(a.archetype), dt, undefined, ground) : stepVehicle(s, c, this.specFor(a.archetype), dt, a.damage, ground);
     this.afterStep?.(a, landed);
     const wallImpact = collision ? collideVehicleStatic(s, collision, undefined, this.fromScratch) : 0;
     this.collideExtra?.(a, this.fromScratch);
     this.pullFromSim(a);
-    if (wallImpact > 0) this.onCrash?.(a, wallImpact);
+    if (wallImpact > 0) {
+      // v6.3.0, 1:1 original: a wall costs `impactDamage`.
+      this.damageAgent(a, impactDamage(wallImpact), wallImpact, false);
+      this.onCrash?.(a, wallImpact);
+    }
     a.braking = c.throttle < 0 || (a.hazards && Math.sin(a.looseTime * 10) > 0);
     a.steerAngle += (THREE.MathUtils.clamp(-c.steer * 0.45, -0.45, 0.45) - a.steerAngle) * Math.min(1, dt * 12);
     const sp = Math.hypot(s.vx, s.vz);
@@ -1859,12 +1988,10 @@ export class TrafficSystem {
       a.pitch = 0;
       a.parked = true;
       a.occupied = false;
-      a.hp = a.maxHp;
+      const wasWreck = a.wrecked;
+      this.mend(a);
       this.settle(a);
-      if (a.wrecked) {
-        a.wrecked = false;
-        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
-      }
+      if (wasWreck) this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
       a.alarmTimer = 0;
       a.hazards = false;
       return;
@@ -1919,7 +2046,8 @@ export class TrafficSystem {
       a.overtaking = false;
       a.parked = false;
       a.occupied = true;
-      a.hp = a.maxHp;
+      const wasWreck = a.wrecked;
+      this.mend(a);
       this.settle(a);
       a.panicTimer = 0;
       a.rageTimer = 0;
@@ -1931,10 +2059,7 @@ export class TrafficSystem {
       const tune = this.traitTune(a.trait);
       a.maxSpeed = a.emergency ? this.profile.emergencySpeed : edge.speedLimit * (0.78 + (a.id % 4) * 0.06) * tune.cruise;
       a.speed = a.maxSpeed * 0.72;
-      if (a.wrecked) {
-        a.wrecked = false;
-        this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
-      }
+      if (wasWreck) this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
       return true;
     }
     return false;
@@ -1965,6 +2090,8 @@ export class TrafficSystem {
                 ? 1
                 : 0;
           batch.headlightAttr.setX(k, headOn);
+          this.col.setHex(a.paintHex);
+          batch.wearAttr.setXYZW(k, a.wear, bodyworkDamage(a.damage), wearSeed(this.col.r, this.col.b, a.wear), a.wrecked ? 1 : 0);
         }
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.brakingAttr.needsUpdate = true;

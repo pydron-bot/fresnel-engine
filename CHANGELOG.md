@@ -1,5 +1,82 @@
 # Changelog
 
+## 6.3.0
+
+### Curbside Phase 2: vehicle damage, wear, debris and stingers
+- **`src/physics/vehicleDamage.ts`** (1:1 original `systems/damage.ts`, with `game/combat.ts`' blast and fire rules):
+  `DamageState` (`createDamage`, `resetDamage`), `applyDamage` (at `FIRE_AT` 20% of its health a car catches fire
+  for good; `taken`: the BODYWORK share), `ignite`, `stepDamage` (burning at `BURN_RATE` 4.5% of max per second:
+  `DOOM_SECONDS` 4.44 s from 20% to the blast), `damageStage` (`ok` / `smoking` from `SMOKE_AT` 60% / `burning` /
+  `wrecked`), `burnLeft`, blame (`markPlayerHit`, `blamesPlayer`, `ATTRIBUTION_SECONDS` 10), `impactDamage` (2.6 per
+  m/s over 6), `crashDamage` (the rammer's `RAMMER_SHARE` 0.3 + the share of the speed the other brought, × √(mass
+  ratio) clamped 0.7..1.4), `PLAYER_CRASH_SHARE` 0.6; `BLASTS` (`car` 9 m / 85 / ignites within 4.8 m / player 60 /
+  ped 120 / shove 9; `grenade` 8 m / 105 / 3.2 m / 70 / 150 / 9; `rocket` 10 m / 160 / 5.5 m / 90 / 200 / 13),
+  `blastFalloff`, `blastVehicle` (one car in a blast: alight on `PLAYER_CAR_FUSE` 3 + rand s for the player's own
+  car, 0.5 + 1.4 rand s for anyone else, else the falloff; the shove), `DETONATE_FUSE` 0.05 s, `BOOM_SCORE_RANGE`
+  60 m, `FIRE_RADIUS` 3.2 m / `FIRE_LIFE` 6 s / `FIRE_CAR_DPS` 12 (`fireReach`: the fuel spreads out over 0.2 s);
+  the wreck (`WRECK_FLAMES` 6 s, `WRECK_EMBERS` 10 s, `WRECK_SMOULDER` 25 s, `damageFxRates`: the original's smoke,
+  fire, ember and glow rates), `bodyworkDamage` (the dents' 0..1 from health) and the per-car wear roll (`carWear`:
+  most cars 0.05..0.35, one in five 0.4..0.7, one in ten a 0.75..1 beater; `KEPT_CLEAN` fleets and the limo under
+  0.15; `wearRoll`, the original's hashed counter; `wearSeed`).
+- **`src/physics/stinger.ts`** (1:1 `systems/stinger.ts`): `stingerAcross` (square across the road it lands on, kept
+  on its tarmac; in a junction or off road square to the throw), `stingerTouches` (the axle line crossing the strip
+  within `STINGER_REACH` 0.35 m, not in the air), `burstTyres` (flat for good, a pull of 0.45..1 either way, a slew of
+  up to `SLEW_YAW` 1.4 rad/s and `SLEW_SLIDE` 0.85 by `SLEW_SPEED` 20 m/s), the `Stingers` pool (`MAX_STINGERS` 3,
+  `STINGER_LIFE` 40 s or `STINGER_BITES` 6 cars, `STINGER_LENGTH` 8 m), `stungStall` (1.5..3 s) and `stepRim`
+  (`RIM_STREAK` 3 s of shredded rubber, then the rims grind: `RIM_SPARKS` 3 / s above 6 m/s). Burst tyres are
+  `stepVehicle`'s existing `tyres` (`FLAT_*`: half the top speed, less grip, brakes and cornering, the pull).
+  `SurfaceRoads.centre` (the original `RoadGraph.centre`) for the road lookup.
+- **`src/assets/carWear.ts`** (1:1 `CAR_WEAR_GLSL` on TSL): `applyCarWear(material, wear)` on a `CarPartMaterial`
+  with a vec4 (wear, damage, seed, charred): grime rising from the sills, roof dust, rust round the arches past 0.55
+  wear, primer scratches and dark creases toward the bumpers with damage, the normal crumpled by 3D noise (`carDent`);
+  charred: matte soot (`CHARRED_COLOUR`, roughness 0.95, no metal), no decals, lights or wear; retroreflective livery
+  decals (sun glint by day, headlight-angle pop at night: `carLookUniforms` / `setCarLookLight`). The original's
+  256² hashed value-noise texture is ported byte for byte (`carNoiseBytes`, `ubNoise`, `carNoise`). Traffic batches
+  carry it per instance (`aWear`, packed with the car state into one stride-8 instanced buffer: ≤ 8 vertex buffers,
+  ≤ 16 attributes); single-draw cars through `VehicleInstanceHandle.wear`.
+- **`src/vfx/carDebris.ts`**: `CarPartDebris`, `debris.glb`'s seven parts (`door`, `hood`, `bumper`, `wheel`,
+  `panel_a/b/c`) merged into one geometry and drawn by ONE instanced mesh (each instance shows its own part), paint
+  surfaces in the exploding car's paint, trim and tyres in their own; the original's debris physics (gravity 24,
+  bounce 0.32 below −1.5 m/s, sliding to a stop lying at 0.12 m, shrink-out over the last 15%) and its blast
+  (`blastPieces`: 12 for a lone blast, fewer in a chain; every third piece a dark chunk).
+- **`TrafficSystem`**: each agent's `damage` (`hp`, `maxHp`, `wrecked` read and write it), `wear`, `wreckAge`,
+  `stall`; `damageAgent` is `applyDamage` with the player's blame; a driver bails out of a burning car (`fireBail`
+  event), it burns down and the `wrecked` event comes when it blows up (no longer at 0 HP, and no charcoal repaint:
+  the shader chars it); woken cars take the original's wall (`impactDamage`) and car-on-car (`crashDamage`) damage and
+  run on their burst tyres; a stung driver brakes and sits; lane cars on burst tyres keep to half their top speed;
+  `mend(agent)` (a recycled car is a fresh one: health, fire, tyres, a re-rolled look); physics option `keptClean`.
+- **Curbside** (`examples/curbside-city/carDamage.ts`, `main.ts`, `weapons.ts`, `police.ts`): the player's car, the
+  police and traffic run the original pipeline (`PhysicsCarState.damage`). A car smokes from 60%, catches fire for
+  good at 20% (the player gets "YOUR CAR IS ON FIRE — GET OUT!" and 4.44 s; traffic drivers bail out; a police crew
+  bails out and leaves the car to burn: `abandonBurning`, its slot held while the husk stands, `releaseHusk`), then
+  blows up: fireball, smoke column, dust ring, embers, scorch, `debris.glb` parts in its paint, a 9 m blast that hurts
+  the player on foot (60 at the centre) and knocks them down 2 s, shoves cars and sets those within 4.8 m alight on a
+  0.5..1.9 s fuse (a jam goes up in a ripple; the player's car inside gets 3..4 s), and KABOOM (500) within 60 m
+  unless it was their own car; a charred husk that burns out over 6 s and smoulders to 25 s, with a flickering fire
+  light while it burns. The player's own grenades (8 m), rockets (10 m) and C4 now use `BLASTS` on every car and on
+  the player (`onBlast`); a charge stuck to a car sets it alight on `DETONATE_FUSE` (its own blast; replaces the
+  9 m / 165 / 115 invented charge blast); molotov fires (6 s, 3.2 m spreading) burn cars at 12 HP / s and the player
+  on foot at 14 / s in 0.3 s ticks. `blowUpOwnCar` is gone: at 0 HP the player's car is on fire with 4.44 s left;
+  staying in is the own-car blast (thrown clear, 35), getting out leaves it to go up as their own (no KABOOM, no
+  blame). Crashes are the original's: walls `impactDamage` (× 0.6 for the player's car), car on car `crashDamage`
+  both ways for player × traffic / police and police × traffic / police (replacing the invented 2.2 / 0.85 / 0.45
+  per m/s and the 18-point cap). Gunfire into cars is the original's `VEHICLE_SHARE` 0.35 (was 0.55 / 0.62). Taking a
+  car keeps its damage, fire, flats and look. Stingers lay square across the road (8 m) on foot where thrown, from a
+  car 1.2 m behind its bumper, unroll over 0.3 s and burst the tyres of every car that crosses them (player, police
+  and traffic) for good: the slew, shredded-rubber streaks for 3 s, then sparks off the rims; traffic sits 1.5..3 s,
+  police limp on; spiking a police car is SPIKED (300). Every car carries the original's wear (one in ten a rusting
+  beater; fleets clean), dents and scratches as it takes damage, and the charred shell once it blew up. The
+  respray is a fresh car (tyres too); the 🛡️ repair never puts a fire out. `curbsideDemo.carDamage`,
+  `carDamagePipeline`, `carDebris`, `policeUnits`, `gatherDamageCars`, `vehicleBlast`.
+- `tests/vehicleDamage1to1.test.ts` against the original run headlessly (`tests/fixtures/curbsideVehicleDamage1to1.json`):
+  constants, impact / landing / crash / blast tables, six damage sequences state for state, every archetype's doom
+  timer (267 steps at 60 Hz), two blast chains through jams (fuses, falloff, shoves, the order cars go up) to 1e-9,
+  stinger contact over 8,192 poses, bursts, the pool, 800 throws laid across the City's roads, three burst-tyre
+  trajectories, 64 wear rolls and the noise texture byte for byte; the wear shader on traffic batches and hero cars
+  and the debris mesh (real `debris.glb`) compile on WGSL and GLSL within the vertex-buffer, attribute and texture
+  limits; traffic burning down, bailing out, blowing up and mending. `curbsideTraffic` updated: 0 HP burns, then
+  blows up on the next step.
+
 ## 6.2.1
 
 ### Fixed: player health (1:1 original)

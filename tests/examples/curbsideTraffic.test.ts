@@ -28,7 +28,7 @@ describe('Curbside traffic data: 15/18 Traffic Archetypes, Live Parked Cars, Dri
     expect(trafficPaintHex('firetruck', () => 0.5, CURBSIDE_CITY_TRAFFIC)).toBe(0xc3191c);
   });
 
-  it('spawns live parked cars, triggers car alarms when hit, and wrecks at 0 HP', () => {
+  it('spawns live parked cars, triggers car alarms when hit, and blows up (a charred wreck) the step after 0 HP', () => {
     const scene = new THREE.Scene();
     const graph = makeGridGraph();
     const traffic = new TrafficSystem(scene, graph, 8, () => 0, {
@@ -48,10 +48,13 @@ describe('Curbside traffic data: 15/18 Traffic Archetypes, Live Parked Cars, Dri
     const evs1 = traffic.consumeEvents();
     expect(evs1.some((e) => e.kind === 'alarm')).toBe(true);
 
-    // Destroy car -> charred wreck event!
+    // v6.3.0 (1:1 original damage): at 0 HP it is on fire and goes up on the next step -> charred wreck event!
     traffic.damageAgent(parked[0], 120, 14.0, true);
-    expect(parked[0].wrecked).toBe(true);
     expect(parked[0].hp).toBe(0);
+    expect(parked[0].damage.burning).toBe(true);
+    expect(parked[0].wrecked).toBe(false);
+    traffic.update(1 / 60, 1);
+    expect(parked[0].wrecked).toBe(true);
     const evs2 = traffic.consumeEvents();
     expect(evs2.some((e) => e.kind === 'wrecked')).toBe(true);
   });

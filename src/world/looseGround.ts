@@ -393,6 +393,37 @@ export class SurfaceRoads {
     this.cellLists = buckets.map((b) => (b ? Int32Array.from(b) : null));
   }
 
+  /**
+   * The centreline's point and unit tangent `s` m along edge a→b (original `RoadGraph.centre`; ends clamped), into
+   * `out` (v6.3.0: the stinger squares itself across the road with it).
+   */
+  centre(edge: number, s: number, out: { x: number; z: number; tx: number; tz: number }): { x: number; z: number; tx: number; tz: number } {
+    const E = this.edges[edge];
+    const cum = E.cum;
+    const n = cum.length;
+    const seg = (i: number, t: number) => {
+      const ax = E.xs[i], az = E.zs[i];
+      const dx = E.xs[i + 1] - ax, dz = E.zs[i + 1] - az;
+      const l = hyp(dx, dz) || 1;
+      out.x = ax + dx * t;
+      out.z = az + dz * t;
+      out.tx = dx / l;
+      out.tz = dz / l;
+      return out;
+    };
+    if (s <= 0) return seg(0, 0);
+    if (s >= E.length) return seg(n - 2, 1);
+    let lo = 0;
+    let hi = n - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (cum[mid] <= s) lo = mid;
+      else hi = mid;
+    }
+    const segLen = cum[hi] - cum[lo] || 1;
+    return seg(lo, (s - cum[lo]) / segLen);
+  }
+
   /** The road's height `s` m along edge a→b: 0 on the ground; on a deck, eased up its ramps (original `heightAt`). */
   heightAt(edge: number, s: number): number {
     const E = this.edges[edge];

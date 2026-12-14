@@ -32,7 +32,7 @@ import {
   type PursuitInput,
 } from './curbsidePhysics';
 import { VEHICLE_HEALTH } from './vehicles';
-import { driverDoorPosition } from '../../src/index';
+import { driverDoorPosition, resetDamage } from '../../src/index';
 
 /** An officer thrown off a police bike lies on the road this long (the original's `knockDown(…, 2.5)`), s. */
 const BIKE_OFFICER_DOWN = 2.5;
@@ -1062,6 +1062,11 @@ export interface PoliceVehicleSlot {
   carLost: boolean;
   /** A police bike down in a hard crash (v6.2.0, `tipBike`): it lies on its side, its officer thrown off. */
   tipped: boolean;
+  /**
+   * v6.3.0: its car caught fire and was left to burn (`abandonBurning`): the slot is held for the burning, then
+   * burnt-out car until the game lets it go (`releaseHusk`), so it isn't sent out again while still on the road.
+   */
+  husk: boolean;
 }
 
 export interface PoliceStepContext {
@@ -1155,6 +1160,7 @@ export class CurbsidePoliceForce {
         officerIds: [],
         carLost: false,
         tipped: false,
+        husk: false,
       });
     }
 
@@ -1198,6 +1204,7 @@ export class CurbsidePoliceForce {
       s.dismissed = false;
       s.carLost = false;
       s.tipped = false;
+      s.husk = false;
       s.officerIds.length = 0;
       resetCarMotion(s.phys);
     }
@@ -1266,14 +1273,14 @@ export class CurbsidePoliceForce {
       s.maxCrew = 2;
       s.aboard = 2;
       setCarArchetype(s.phys, 'swat');
-      s.phys.health = VEHICLE_HEALTH.swat;
+      resetDamage(s.phys.damage, VEHICLE_HEALTH.swat);
     } else if (kind === 'bike') {
       s.archetype = 'cop_bike';
       s.paintHex = POLICE_PAINT_HEX;
       s.maxCrew = 1;
       s.aboard = 1;
       setCarArchetype(s.phys, 'cop_bike');
-      s.phys.health = VEHICLE_HEALTH.cop_bike;
+      resetDamage(s.phys.damage, VEHICLE_HEALTH.cop_bike);
     } else {
       const useSuv = stars >= 3 && this.rand() < 0.5;
       s.archetype = useSuv ? 'police_suv' : 'police';
@@ -1281,7 +1288,7 @@ export class CurbsidePoliceForce {
       s.maxCrew = 2;
       s.aboard = 2;
       setCarArchetype(s.phys, s.archetype);
-      s.phys.health = VEHICLE_HEALTH[s.archetype];
+      resetDamage(s.phys.damage, VEHICLE_HEALTH[s.archetype]);
     }
   }
 
@@ -1352,7 +1359,7 @@ export class CurbsidePoliceForce {
   private allocateSlot(): PoliceVehicleSlot | null {
     // Prefer completely free slot first; otherwise reclaim a far dismissed slot
     for (const s of this.slots) {
-      if (!s.inDuty) return s;
+      if (!s.inDuty && !s.husk) return s;
     }
     for (const s of this.slots) {
       if (s.inDuty && s.dismissed && s.officerIds.length === 0) {
@@ -1426,6 +1433,37 @@ export class CurbsidePoliceForce {
     }
     s.officerIds.length = 0;
     return true;
+  }
+
+  /**
+   * v6.3.0, 1:1 original `checkUnits`: the unit's car is on fire: everyone out (beside the driver's door, on foot
+   * without a unit) and the car is left to burn (the slot held as a husk). False if it has no car on duty.
+   */
+  abandonBurning(slotIndex: number, collision?: CollisionWorld | null): boolean {
+    const s = this.slots[slotIndex];
+    if (!s || !s.inDuty || s.carLost) return false;
+    const crew = s.aboard;
+    const fx = Math.sin(s.phys.heading);
+    const fz = Math.cos(s.phys.heading);
+    for (let k = 0; k < crew; k++) {
+      const door = driverDoorPosition(s.phys);
+      // The second one out of the far side.
+      const side = k % 2 === 0 ? 0 : -2 * ((s.phys.body?.halfWidth ?? 0.98) + 0.62);
+      const x = door.x + fz * side;
+      const z = door.z - fx * side;
+      const safe = collision ? collision.resolveCircle(x, z, 0.44) : { x, z };
+      this.spawnOfficer(null, safe.x, safe.z, s.phys.heading, s.kind === 'swat', 'chase');
+    }
+    s.aboard = 0;
+    this.loseCar(slotIndex);
+    s.husk = true;
+    return true;
+  }
+
+  /** v6.3.0: the burnt-out car has smouldered out of the way: its slot can be sent out again. */
+  releaseHusk(slotIndex: number): void {
+    const s = this.slots[slotIndex];
+    if (s) s.husk = false;
   }
 
   /** Deploy `count` officers from stopped cruiser `s` onto safe ground beside its doors! */

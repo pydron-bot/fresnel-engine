@@ -102,7 +102,8 @@ import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfil
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
-import { curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
+import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
+import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideRampMesh } from './rampMesh';
 import {
   ENGINE_VERSION,
@@ -192,7 +193,34 @@ import {
   OWN_CAR_STUN,
   OWN_CAR_THROW_SPEED,
   npcShotDamage,
+  BLASTS,
+  BOOM_SCORE_RANGE,
+  CarPartDebris,
+  DETONATE_FUSE,
+  FIRE_PLAYER_DPS,
+  FIRE_PLAYER_TICK,
+  PLAYER_CRASH_SHARE,
+  SurfaceRoads,
+  applyDamage as applyCarDamage,
+  blamesPlayer,
+  blastFalloff,
+  bodyworkDamage,
+  carWear,
+  crashDamage,
+  ignite,
+  impactDamage,
+  markPlayerHit,
+  resetDamage,
+  stepDamage,
+  WRECK_SMOULDER,
+  stungStall,
+  setCarLookLight,
+  wearRoll,
+  wearSeed,
+  type BlastKind,
+  type DamageState,
   type BodyKind,
+  type VehicleInstanceHandle,
   type CityMapFile,
   type CrossingVehicleView,
   type CrowdCombatEvent,
@@ -329,6 +357,16 @@ const collision = new CollisionWorld(24);
 // them (`ramp` / `kicker` / `pier_ramp`) through the prop instancer, in place of the map's own ramp props
 // (Northridge's quarry, which the placement includes).
 const curbsideRamps = curbsideRampsFor(cityData as unknown as RampMapSource);
+/**
+ * v6.3.0: the roads a stinger squares itself across (the original's road-graph lookup, `SurfaceRoads`), read as
+ * Fresnel draws them (straight junction to junction, as the ramps and the loose ground read them).
+ */
+const stingerRoads: SurfaceRoads | null = (() => {
+  const src = cityData as unknown as RampMapSource;
+  if (!src.roads?.edges?.length) return null;
+  const lines = new Centrelines({ ...src, roads: { ...src.roads, edges: src.roads.edges.map(({ via: _via, ...e }) => e) } });
+  return new SurfaceRoads(src.roads.nodes, lines.edges.map((e) => ({ a: e.a, b: e.b, kind: e.kind, width: e.width, xs: e.xs, zs: e.zs, deck: e.deck })));
+})();
 const cityBuildData: CityMapFile = {
   ...cityData,
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
@@ -795,32 +833,133 @@ function throwPlayerOffBike(impact: number): void {
   if (!autoDemo) hurtPlayer(impact * BIKE_THROW_HURT);
 }
 
+// ---- v6.3.0 Phase 2: the original's vehicle damage (`systems/damage.ts`, `game/combat.ts` blasts and fires,
+// `render/fxDriving.ts` smoke / fire / wrecks, `effects.ts` explosions with `debris.glb` parts, stingers) over the
+// player's car, traffic and police (./carDamage.ts).
+
+/** The cars the damage pipeline sees this step (refilled by `gatherDamageCars`; the records are reused). */
+const damageCars: DamageCar[] = [];
+let ownDamageCar: DamageCar | null = null;
+/** The player's own car as the damage pipeline sees it (made on first use: `playerPhys` comes later in the file). */
+function ownDC(): DamageCar {
+  return (ownDamageCar ??= { kind: 'own', sim: playerPhys, damage: ownCar, archetype: 'sports', paintHex: 0, wreckAge: 0, floor: 0, index: -1, occupied: false });
+}
+const trafficDamageCars: DamageCar[] = [];
+const policeDamageCars: DamageCar[] = [];
+
+/** Every car in the world now: the player's own, traffic (not borrowed by a scene) and police units (with their husks). */
+function gatherDamageCars(): DamageCar[] {
+  damageCars.length = 0;
+  const own = ownDC();
+  own.archetype = currentCarArch;
+  own.paintHex = currentCarHex;
+  own.wreckAge = ownWreckAge;
+  own.floor = 0;
+  own.occupied = !onFoot;
+  damageCars.push(own);
+  const agents = traffic.agents;
+  for (let i = 0; i < agents.length; i++) {
+    const a = agents[i];
+    if (a.away || a.sceneLocked) continue;
+    let c = trafficDamageCars[i];
+    if (!c) c = trafficDamageCars[i] = { kind: 'traffic', sim: a.sim, damage: a.damage, archetype: 'sedan', paintHex: 0, wreckAge: 0, floor: 0, index: i, occupied: false };
+    c.sim = a.sim;
+    c.damage = a.damage;
+    c.archetype = (a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype;
+    c.paintHex = a.paintHex;
+    c.wreckAge = a.wreckAge;
+    c.floor = 0;
+    damageCars.push(c);
+  }
+  for (let u = 0; u < policeUnits.length; u++) {
+    const pol = policeUnits[u];
+    if (!pol.active && !pol.husk) continue;
+    let c = policeDamageCars[u];
+    if (!c) c = policeDamageCars[u] = { kind: 'police', sim: pol.phys, damage: pol.phys.damage, archetype: 'police', paintHex: POLICE_PAINT_HEX, wreckAge: 0, floor: 0, index: u, occupied: false };
+    c.sim = pol.phys;
+    c.damage = pol.phys.damage;
+    c.archetype = pol.phys.archetype;
+    c.paintHex = pol.boundHex || POLICE_PAINT_HEX;
+    c.wreckAge = pol.wreckAge;
+    damageCars.push(c);
+  }
+  return damageCars;
+}
+
+/** A car's velocity was changed by a blast: traffic wakes onto physics. */
+function onBlastShove(c: DamageCar): void {
+  if (c.kind === 'traffic') traffic.wake(traffic.agents[c.index]);
+}
+
+/** Knocked flat by a blast on foot (original `Player.knockDown(x, z, 6, 2)`): thrown away from it, down 2 s. */
+function knockPlayerDown(x: number, z: number, speed: number, stun: number): void {
+  if (!onFoot) return;
+  const dx = player.position.x - x;
+  const dz = player.position.z - z;
+  const d = Math.hypot(dx, dz) || 1;
+  player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), speed);
+  bikeThrowStun = Math.max(bikeThrowStun, stun);
+}
+
 /**
- * v6.2.1: the player's car reached 0 HP with them in it, and blows up under them (1:1 original
- * `Combat.vehicleExploded` → `Player.ownCarExploded`): thrown clear out of the driver's side at `OWN_CAR_THROW_SPEED`,
- * down `OWN_CAR_STUN` s and hurt `OWN_CAR_BLAST_DAMAGE` once (armour first; not also caught in the blast). Losing
- * your own ride scores nothing. The car is left a wreck nobody gets back into.
- *
- * Phase 2 seam: the original reaches this by smoke (below 60%) → fire (below 20%) → burning down (~4.5 s to bail
- * out) → `blast('car')`, which also hurts, shoves and sets alight what's round it. Fresnel has no burn yet, so 0 HP
- * is the bang; the burn and the blast's surroundings plug in here.
+ * A blast of `kind` at (x, z) on the cars and the player (1:1 original `Combat.blast`): the player on foot is hurt
+ * by the falloff and knocked down (in a car, the car takes it: the one they're in throws them clear itself); every
+ * car within the radius catches fire on a short fuse or takes the falloff, and is shoved. `source`: the car that
+ * blew up, if any.
  */
-function blowUpOwnCar(): void {
-  ownCarDoomed = false;
-  ownCarWrecked = true;
+function vehicleBlast(kind: BlastKind, x: number, z: number, byPlayer: boolean, source: DamageCar | null): void {
+  const b = BLASTS[kind];
+  if (onFoot && !ended && !autoDemo) {
+    const dist = Math.hypot(player.position.x - x, player.position.z - z);
+    if (dist < b.radius) {
+      hurtPlayer(blastFalloff(dist, b.radius, b.playerDamage));
+      knockPlayerDown(x, z, 6, 2);
+    }
+  }
+  carDamage.blastCars(kind, x, z, byPlayer, simTime, gatherDamageCars(), source, onBlastShove);
+}
+
+/**
+ * A car burnt down and blew up (1:1 original `explode` → `Combat.vehicleExploded`): charred (the wear shader's
+ * soot), the explosion with its `debris.glb` parts, any charge on it goes too, the blast (`BLASTS.car`: 9 m, cars
+ * within 4.8 m set alight, so a jam ripples), and KABOOM within 60 m of the player unless it was their own car.
+ */
+function carExploded(c: DamageCar, trafficRef: TrafficAgent | null, policeRef: PoliceUnit | null): void {
+  const x = c.sim.x;
+  const z = c.sim.z;
+  const ownBlast = c.kind === 'own' && (!onFoot || ownLeftBurning);
+  // Wrecked some other way with a charge on it: the charge goes up too, and it's the player's.
+  if (weapons.dropChargesOn(trafficRef, policeRef) > 0) markPlayerHit(c.damage, simTime);
+  const byPlayer = ownBlast || blamesPlayer(c.damage, simTime);
+  carDamage.explosion(x, z, c.floor, c.paintHex);
+  const here = onFoot ? player.position : car.position;
+  const d = Math.hypot(x - here.x, z - here.z);
+  if (d < 90) audio.playWeaponSfx('explosion');
+  camRig.addShake(Math.max(0, 0.75 - d / 60));
+  // Your own car going up isn't a crime (what it takes with it is: original `heat.ts`).
+  weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
+  vehicleBlast('car', x, z, byPlayer, c);
+  if (!ownBlast && !ended && d < BOOM_SCORE_RANGE) {
+    scoreKeeper.add('KABOOM', 500);
+    syncScoreHud();
+  }
+}
+
+/**
+ * The player's car burnt down and blew up (1:1 original `Combat.vehicleExploded` → `Player.ownCarExploded`): with
+ * them in it, thrown clear out of the driver's side at `OWN_CAR_THROW_SPEED`, down `OWN_CAR_STUN` s and hurt
+ * `OWN_CAR_BLAST_DAMAGE` once (armour first; not also caught in the blast). Losing your own ride scores nothing. The
+ * car is left a charred wreck nobody gets back into.
+ */
+function explodeOwnCar(): void {
+  ownWreckAge = 0;
+  if (!playerCarInst) car.setPaintColor(0x1a1716, 0.15);
+  const inside = !onFoot;
+  gatherDamageCars();
+  carExploded(ownDC(), null, null);
+  // Already off it (thrown from a bike, or got out in time): an empty car going up.
+  if (!inside) return;
   const s = playerPhys;
-  const cx = s.x;
-  const cz = s.z;
-  particles.burst({ x: cx, y: 1.2, z: cz, count: 48, speedMax: 14, colorStart: 0xffd26a, colorEnd: 0xff2200, additive: true });
-  debris.spawnExplosion({ x: cx, y: 1.0, z: cz, count: 20, speedMin: 6, speedMax: 16, color: 0x1e293b });
-  flashes.flash(cx, 1.4, cz, 0xff5722, 2.8, 20, 0.35);
-  audio.playWeaponSfx('explosion');
-  audio.playImpact(1.0);
-  camRig.addShake(0.7);
-  // Charred.
-  car.setPaintColor(0x1a1716, 0.15);
-  // Already off it (thrown from a bike the same step): an empty car going up (Phase 2's blast hurts who's near).
-  if (onFoot) return;
   stunts.cancel();
   toggleOnFoot();
   const door = driverDoorPosition(s);
@@ -828,14 +967,130 @@ function blowUpOwnCar(): void {
   player.position.set(safe.x, citySurfaceHeight(safe.x, safe.z), safe.z);
   player.yaw = s.heading;
   player.resetInterpolation();
-  const dx = safe.x - cx;
-  const dz = safe.z - cz;
+  const dx = safe.x - s.x;
+  const dz = safe.z - s.z;
   const d = Math.hypot(dx, dz) || 1;
   player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), OWN_CAR_THROW_SPEED);
   // The same knocked-flat timer as a bike throw-off: back up after OWN_CAR_STUN s.
   bikeThrowStun = OWN_CAR_STUN;
   if (!ended) playerHealth.ownCarExploded();
 }
+
+/** The contact of car-on-car crashes between NPC cars (police and traffic), for the damage split. */
+const carContact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
+
+/**
+ * Two NPC cars crashed at `impact` (1:1 original: the rammer takes less than the car it hits, the heavier car less
+ * than the lighter; `carContact` holds who brought the speed). `a` is a police car; the other (`bArch`) another
+ * police car (`bDamage`) or a traffic car (`agent`).
+ */
+function crashDamageBoth(a: PhysicsCarState, bArch: VehicleArchetype, impact: number, bDamage: DamageState | null, agent?: TrafficAgent): void {
+  const ma = VEHICLE_SPECS[a.archetype].mass;
+  const mb = VEHICLE_SPECS[bArch].mass;
+  applyCarDamage(a.damage, crashDamage(impact, carContact.closingA, carContact.closingB, ma, mb));
+  const hitB = crashDamage(impact, carContact.closingB, carContact.closingA, mb, ma);
+  if (agent) traffic.damageAgent(agent, hitB, impact, false);
+  else if (bDamage) applyCarDamage(bDamage, hitB);
+}
+
+/** A police unit's car blew up: the blast, and (the player's doing) the original's heat and Fresnel's police rewards. */
+function policeCarExploded(u: number): void {
+  const pol = policeUnits[u];
+  const c = gatherDamageCars().find((d) => d.kind === 'police' && d.index === u);
+  if (!c) return;
+  pol.wreckAge = 0;
+  const byPlayer = blamesPlayer(pol.phys.damage, simTime) || weapons.stuckCharges.some((ch) => ch.policeRef === pol);
+  carExploded(c, null, pol);
+  if (!byPlayer || ended) return;
+  addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
+  const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(pol.pos.x, pol.pos.z).name), 3);
+  if (turfGain) {
+    save.save({ gangRespect: gangDirector.exportRespect() });
+    showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
+  }
+  const bonus = Math.round(300 * credMultiplier());
+  cred += bonus;
+  scoreKeeper.add('COP WRECKED', 500);
+  if (cred > save.data.bestCred) save.save({ bestCred: cred });
+  syncScoreHud();
+  showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
+}
+
+/**
+ * One step of a police car left to burn, then its charred wreck (v6.3.0): it rolls to a stop on its own (burst
+ * tyres and all), meets the walls and the player's car, burns down and goes up (`policeCarExploded`), and once it has
+ * smouldered out (`WRECK_SMOULDER`) and is 60 m from the player, its slot is let go.
+ */
+function stepPoliceHusk(u: number, dt: number): void {
+  const pol = policeUnits[u];
+  const slot = policeForce.slots[u];
+  const s = slot.phys;
+  const d = s.damage;
+  if (stepDamage(d, dt)) policeCarExploded(u);
+  else if (d.wrecked) pol.wreckAge += dt;
+  const here = onFoot ? player.position : car.position;
+  if (d.wrecked && pol.wreckAge > WRECK_SMOULDER && Math.hypot(s.x - here.x, s.z - here.z) > 60) {
+    pol.husk = false;
+    pol.group.visible = false;
+    policeForce.releaseHusk(u);
+    return;
+  }
+  const fromX = s.x;
+  const fromZ = s.z;
+  const landed = slot.tipped ? stepTipped(s, VEHICLE_SPECS[s.archetype], dt, undefined, groundUnder(s, s.archetype)) : stepCurbsideCar(s, NO_PEDALS, dt, d, groundUnder(s, s.archetype));
+  if (landed > 0) applyCarDamage(d, landingDamage(landed));
+  applyCarDamage(d, impactDamage(collideCurbsideStatic(s, collision, fromX, fromZ)));
+  if (!onFoot) {
+    const impact = collideCurbsideCars(playerPhys, s, pitContact);
+    if (impact > 0) {
+      const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
+      const mc = VEHICLE_SPECS[s.archetype].mass;
+      applyCarDamage(ownCar, autoDemo ? 0 : crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mc) * PLAYER_CRASH_SHARE);
+      applyCarDamage(d, crashDamage(impact, pitContact.closingB, pitContact.closingA, mc, mp));
+      markPlayerHit(d, simTime);
+      car.position.x = playerPhys.x;
+      car.position.z = playerPhys.z;
+    }
+  }
+  pol.hp = d.health;
+  pol.pos.set(s.x, s.y, s.z);
+  pol.yaw = s.heading;
+  pol.speed = forwardSpeed(s);
+  pol.group.position.copy(pol.pos);
+  if (slot.tipped) pol.group.position.y += TIPPED_LIFT;
+  pol.group.rotation.set(slot.tipped ? 0 : rampBodyPitch(s), pol.yaw, slot.tipped ? TIPPED_ROLL : 0);
+}
+
+/**
+ * A car ran over a stinger and its tyres burst (1:1 original `Combat.burst`): traffic stamps on the brake and sits
+ * (`stungStall`), police limp on; the player's strip blames them; spiking a police car is SPIKED.
+ */
+function onStingerBurst(c: DamageCar, st: { byPlayer: boolean }, speed: number): void {
+  const own = c.kind === 'own';
+  let police = c.kind === 'police';
+  if (c.kind === 'traffic') {
+    const a = traffic.agents[c.index];
+    police = a.isPolice;
+    traffic.wake(a);
+    if (a.occupied && a.rageTimer <= 0) a.stall = stungStall(Math.random);
+  }
+  if (st.byPlayer && !own) markPlayerHit(c.damage, simTime);
+  const here = onFoot ? player.position : car.position;
+  if (Math.hypot(c.sim.x - here.x, c.sim.z - here.z) < 60) {
+    audio.playImpact(Math.min(1, 0.4 + speed / 30));
+    particles.burst({ x: c.sim.x, y: 0.3, z: c.sim.z, count: 12, speedMax: 6, colorStart: 0x3a3a3a, colorEnd: 0x111111, additive: false });
+  }
+  if (own) showToast('💥 TYRES BLOWN — RUNNING ON THE RIMS!');
+  if (!st.byPlayer || own || !police || ended) return;
+  scoreKeeper.add('SPIKED', 300);
+  syncScoreHud();
+  showToast('🔺 SPIKED! Police cruiser on its rims!');
+}
+
+/** Standing in a molotov's fire on foot: hurt in ticks (original `stepFires`: 14 / s, every 0.3 s). */
+let firePlayerTimer = 0;
+/** The "on fire" warning was shown for this fire. */
+let ownBurnWarned = false;
 
 interface DroppedLoot {
   x: number;
@@ -866,6 +1121,11 @@ const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
 const flashes = new DynamicFlashLights();
+/** v6.3.0: blown-up cars' `debris.glb` parts (one instanced draw; the GLB arrives with the other assets). */
+const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
+scene.add(carDebris.mesh);
+/** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
+const carDamage = new CurbsideCarDamage({ particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: isPhoneTier ? 0.5 : 1 });
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, isPhoneTier ? 180 : 560, isPhoneTier ? 100 : 280);
 const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
@@ -980,6 +1240,17 @@ interface PoliceUnit {
   archetype: VehicleArchetype;
   phys: PhysicsCarState;
   active: boolean;
+  /**
+   * v6.3.0: a burning or burnt-out police car left where it stopped (the crew bailed out; the slot is held until
+   * it has smouldered out of sight): drawn, collided with, charred once it blew up.
+   */
+  husk: boolean;
+  /** Seconds since it blew up. */
+  wreckAge: number;
+  /** Its look: age and grime (fleets are kept clean). */
+  wear: number;
+  /** Its GLB instance (the wear shader's input), or null on the fallback boxes. */
+  inst: VehicleInstanceHandle | null;
 }
 
 interface OfficerVisual {
@@ -1025,7 +1296,7 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
     steerAngle: 0,
     roll: 0,
     lean: 0,
-    hp: slot.phys.health,
+    hp: slot.phys.damage.health,
     stunTimer: 0,
     frontWheels: [],
     barL,
@@ -1035,6 +1306,10 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
     archetype: slot.archetype,
     phys: slot.phys,
     active: false,
+    husk: false,
+    wreckAge: 0,
+    wear: 0,
+    inst: null,
   };
 }
 
@@ -1216,31 +1491,24 @@ const weapons = new CurbsideWeapons({
       syncScoreHud();
     }
   },
+  // v6.3.0: hits on a police car wear its health down (1:1 original `applyDamage`): it smokes, catches fire at 20%
+  // (the crew bails out and leaves it), and goes up 4.44 s later (`policeCarExploded`).
   onPoliceDamaged: (unit, dmg) => {
     const pol = unit as PoliceUnit;
-    pol.hp -= dmg;
-    pol.phys.health = pol.hp;
-    if (pol.hp <= 0 && pol.active) {
-      particles.burst({ x: pol.pos.x, y: 1.2, z: pol.pos.z, count: 44, speedMax: 15, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
-      debris.spawnExplosion({ x: pol.pos.x, y: 1.0, z: pol.pos.z, count: 20, speedMin: 6, speedMax: 16, color: 0x1e293b });
-      flashes.flash(pol.pos.x, 1.4, pol.pos.z, 0xff5722, 2.8, 20, 0.35);
-      audio.playWeaponSfx('explosion');
-      addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
-      const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(pol.pos.x, pol.pos.z).name), 3);
-      if (turfGain) {
-        save.save({ gangRespect: gangDirector.exportRespect() });
-        showToast(`🐍 +3 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
-      }
-      const bonus = Math.round(300 * credMultiplier());
-      cred += bonus;
-      scoreKeeper.add('COP WRECKED', 500);
-      if (cred > save.data.bestCred) save.save({ bestCred: cred });
-      syncScoreHud();
-      showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
-      policeForce.loseCar(pol.slotIndex);
-      pol.active = false;
-      pol.group.visible = false;
-    }
+    applyCarDamage(pol.phys.damage, dmg);
+    markPlayerHit(pol.phys.damage, simTime);
+    pol.hp = pol.phys.damage.health;
+  },
+  onBlast: (kind, x, z, byPlayer) => vehicleBlast(kind, x, z, byPlayer, null),
+  onChargeOnCar: (trafficRef, policeRef) => {
+    const d = trafficRef ? trafficRef.damage : policeRef ? (policeRef as PoliceUnit).phys.damage : null;
+    if (!d || d.wrecked) return false;
+    markPlayerHit(d, simTime);
+    ignite(d, DETONATE_FUSE);
+    return true;
+  },
+  get stingerRoads() {
+    return stingerRoads;
   },
   onTrafficDamaged: (ag, dmg, impactSpd) => {
     traffic.damageAgent(ag, dmg, impactSpd ?? 5.0, true);
@@ -1286,6 +1554,8 @@ let playerCarIdx = 0;
 let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
 /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
 let playerCarRoot: THREE.Object3D | null = null;
+/** The player's car's GLB instance (its wear-shader input: `wear`), or null on the procedural car. */
+let playerCarInst: VehicleInstanceHandle | null = null;
 let playerSeat: THREE.Vector3 | null = null;
 /** v6.2.0 two-wheelers (1:1 original): the player's bike's lean, whether it's lying on its side, and how long the rider thrown off it stays down (s). */
 let playerLean = 0;
@@ -1296,11 +1566,16 @@ let bikeThrowStun = 0;
  * Put the player in a car of `arch`: its 1:1 handling, footprint and max health follow. `health`: the
  * car's own (a stolen car keeps its damage); left out, a fresh car at full health.
  */
-function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health?: number): void {
+/**
+ * The player's car becomes a fresh `arch` in `paintHex`; or, taking a car over (`from`: a stolen car's damage and
+ * wear), that car as it is: its health, its fire, its burst tyres, its look (1:1 original: it is the same vehicle).
+ */
+function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, from?: { damage: DamageState; wear: number }): void {
   const sp = VEHICLE_ARCHETYPE_SPECS[arch];
   // Off the old model before it goes; a fresh vehicle stands upright.
   player.dismount();
   playerCarRoot = null;
+  playerCarInst = null;
   playerSeat = null;
   playerLean = 0;
   playerTipped = false;
@@ -1311,11 +1586,18 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health
   car.accel = sp.accel;
   car.turnRate = sp.turnRate + 0.4;
   setCarArchetype(playerPhys, arch);
-  carMaxHealth = sp.maxHp;
-  carHealth = Math.min(carMaxHealth, health ?? carMaxHealth);
-  // Another ride: the old one's wreck stays behind.
-  ownCarDoomed = false;
-  ownCarWrecked = false;
+  resetDamage(ownCar, sp.maxHp);
+  ownWreckAge = 0;
+  ownLeftBurning = false;
+  ownWear = carWear(arch, wearRoll(ownWearRolls++));
+  if (from) {
+    ownCar.health = Math.min(ownCar.maxHealth, from.damage.health);
+    ownCar.burning = from.damage.burning;
+    ownCar.flat = from.damage.flat;
+    ownCar.pull = from.damage.pull;
+    ownCar.lastPlayerHit = from.damage.lastPlayerHit;
+    ownWear = from.wear;
+  }
   if (!vehLib) {
     car.attachCustomModel(null);
     car.setPaintColor(currentCarHex, 0.86);
@@ -1324,6 +1606,7 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health
   const inst = vehLib.createInstance(arch, currentCarHex);
   if (inst) {
     playerCarRoot = inst.root;
+    playerCarInst = inst;
     playerSeat = isBike(arch) ? inst.seatAnchor : null;
     car.attachCustomModel(inst.root, {
       frontWheels: inst.frontWheels,
@@ -1344,9 +1627,8 @@ function applyPlayerCarModel(idx: number): void {
     playerTipped = false;
     currentCarArch = 'sports';
     currentCarHex = spec.color;
-    if (ownCarWrecked || ownCarDoomed) carHealth = carMaxHealth;
-    ownCarDoomed = false;
-    ownCarWrecked = false;
+    playerCarInst = null;
+    if (ownCar.wrecked || ownCar.burning) mendOwnCar();
     car.attachCustomModel(null);
     car.setPaintColor(spec.color, 0.88);
     return;
@@ -1465,6 +1747,8 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
   pol.fallbackRoot.visible = false;
   pol.group.add(inst.root);
   pol.glbRoot = inst.root;
+  pol.inst = inst;
+  pol.wear = carWear(arch, wearRoll(ownWearRolls++));
   pol.frontWheels = inst.frontWheels;
   pol.sirenBlues = inst.sirenBlueMats.length > 0 ? inst.sirenBlueMats : [pol.barL];
   pol.sirenReds = inst.sirenRedMats.length > 0 ? inst.sirenRedMats : [pol.barR];
@@ -1616,9 +1900,33 @@ const curbsideAssetsReady = Promise.all([
       pk.group.add(clone);
     }
   }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e)),
+  // v6.3.0: blown-up cars shed debris.glb's parts (door, hood, bumper, wheel, panels) in their paint.
+  new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${ENGINE_VERSION}`).then((gltf) => {
+    if (!carDebris.setParts(gltf.scene)) console.warn('[Curbside] debris.glb is missing car parts: blasts throw chunks only.');
+  }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e)),
 ]).then(() => {
   glbModelsLoaded = true;
 });
+
+const wearColour = new THREE.Color();
+/**
+ * v6.3.0: per frame, the cars drawn one by one (the player's, police units) get their wear-shader input: wear,
+ * bodywork damage, seed, charred (traffic batches write theirs per instance). And the sun and night the livery's
+ * retroreflection reads.
+ */
+function syncCarWear(): void {
+  setCarLookLight(sky.sunDir, sky.night);
+  if (playerCarInst) {
+    wearColour.setHex(currentCarHex);
+    playerCarInst.wear.set(ownWear, bodyworkDamage(ownCar), wearSeed(wearColour.r, wearColour.b, ownWear), ownCar.wrecked ? 1 : 0);
+  }
+  for (const pol of policeUnits) {
+    if (!pol.inst || !pol.group.visible) continue;
+    const d = pol.phys.damage;
+    wearColour.setHex(pol.boundHex || POLICE_PAINT_HEX);
+    pol.inst.wear.set(pol.wear, bodyworkDamage(d), wearSeed(wearColour.r, wearColour.b, pol.wear), d.wrecked ? 1 : 0);
+  }
+}
 
 // ---- Realism Atmosphere Layer: Grounded Car Contact Shadows, Night Streetlamp Light Pools & Ambient Birds!
 interface AmbientBird { mesh: THREE.Object3D; cx: number; cz: number; radius: number; alt: number; speed: number; phase: number; }
@@ -1704,13 +2012,22 @@ let deliveries = 0;
 let heat = 0;
 let evadeTimer = 0;
 let bustProgress = 0;
-/** The player's car's health (its own, not the player's: in a car, hits land here). */
-let carHealth = 100;
-/** The current car's max health (`VEHICLE_HEALTH`). */
-let carMaxHealth = 100;
+/**
+ * v6.3.0: the player's car's damage (its own, not the player's: in a car, hits land here), the 1:1 original
+ * `DamageState` (`playerPhys.damage`): smoke at 60%, fire at 20% for good (4.44 s to bail out), then the blast.
+ */
+const ownCar: DamageState = playerPhys.damage;
+/** Seconds since the player's car blew up (its wreck burns out and smoulders). */
+let ownWreckAge = 0;
+/** Their car was already on fire when they got out (original `Player.leftBurning`): its blast is still their own car going up. */
+let ownLeftBurning = false;
+/** The player's car's look: age and grime (rolled per car, `carWear`). */
+let ownWear = 0;
+/** Player cars rolled so far (their own run of the original's wear roll). */
+let ownWearRolls = 1000;
 /**
  * v6.2.1: the player's own health and armour (1:1 original `game/player.ts`: `src/combat/playerHealth.ts`). On
- * foot every hit lands here; in a car only the car blowing up under them does (`blowUpOwnCar`). 0 is WASTED.
+ * foot every hit lands here; in a car only the car blowing up under them does (`explodeOwnCar`). 0 is WASTED.
  */
 const playerHealth = new PlayerHealth({ onDied: () => triggerEndRun('WASTED') });
 /** Hurt the player (armour first); nothing lands once the run has ended. */
@@ -1728,20 +2045,13 @@ function startPlayerLife(): void {
   playerHealth.addArmour(PER_RANK.vest * (save.data.perks?.vest ?? 0));
 }
 startPlayerLife();
-/**
- * The player's car reached 0 HP and blows up under them at the next step (`blowUpOwnCar`); until another car or
- * a respawn, it's a wreck nobody gets back into.
- */
-let ownCarDoomed = false;
-let ownCarWrecked = false;
-/** The player's car back to full health (a respawn, the Auto Demo), its scorch painted over. */
+/** The player's car back to full health, no fire, whole tyres (a respawn, the Auto Demo), its scorch painted over. */
 function mendOwnCar(): void {
-  carHealth = carMaxHealth;
-  ownCarDoomed = false;
-  if (ownCarWrecked) {
-    ownCarWrecked = false;
-    car.setPaintColor(currentCarHex, 0.86);
-  }
+  const wasWreck = ownCar.wrecked;
+  resetDamage(ownCar);
+  ownWreckAge = 0;
+  ownLeftBurning = false;
+  if (wasWreck && !playerCarInst) car.setPaintColor(currentCarHex, 0.86);
 }
 /**
  * The player's nitro tank (v6.1.0, 1:1 original `game/nitro.ts`): starts half full, fills only by driving with style
@@ -1919,7 +2229,7 @@ const debugDiag = new DebugDiagnostics({
     c4: weapons.stuckCharges.length,
     heat: Number(heat.toFixed(1)),
     cred,
-    carHp: Math.round(carHealth),
+    carHp: Math.round(ownCar.health),
     hp: Math.ceil(playerHealth.health),
     armour: Math.ceil(playerHealth.armour),
     pos: onFoot
@@ -2102,7 +2412,7 @@ function serviceToolFor(arch: VehicleArchetype): ToolKind | null {
 function doorTarget(): 'car' | 'talk' | 'none' {
   const px = player.position.x;
   const pz = player.position.z;
-  if (!ownCarWrecked && Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
+  if (!ownCar.wrecked && Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
   for (const ag of traffic.agents) if (!ag.wrecked && Math.abs(ag.x - px) < 5.8 && Math.abs(ag.z - pz) < 5.8 && Math.hypot(ag.x - px, ag.z - pz) < 5.8) return 'car';
   for (const pol of policeUnits) if (pol.active && Math.hypot(pol.pos.x - px, pol.pos.z - pz) < 5.8) return 'car';
   for (const p of crowd.pedestrians) if (p.mode !== 'down' && Math.abs(p.x - px) < 2.2 && Math.abs(p.z - pz) < 2.2 && Math.hypot(p.x - px, p.z - pz) < 2.2) return 'talk';
@@ -2177,7 +2487,7 @@ function setAutoDemo(on: boolean): void {
   autoDemo = on;
   // The Auto Demo plays in god mode (nothing hurts the player), in a car that runs.
   playerHealth.invulnerable = on;
-  if (on && (ownCarWrecked || ownCarDoomed)) mendOwnCar();
+  if (on && (ownCar.wrecked || ownCar.burning)) mendOwnCar();
   cityPilot.reset();
   autoBtn.classList.toggle('auto-on', on);
   autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Demo';
@@ -2450,9 +2760,11 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   policeForce.resetAll();
   for (const pol of policeUnits) {
     pol.active = false;
+    pol.husk = false;
     pol.group.visible = false;
     pol.stunTimer = 0;
   }
+  weapons.stingers.clear();
   for (const ov of officerVisuals) {
     ov.model.root.visible = false;
     ov.model.reset();
@@ -2483,6 +2795,8 @@ function toggleOnFoot(): void {
   if (!onFoot) {
     // Exit vehicle onto street — resolve against CollisionWorld so exiting beside a wall never clips inside!
     onFoot = true;
+    // 1:1 original `Player.exit`: a car left on fire still goes up as the player's own.
+    ownLeftBurning = ownCar.burning;
     player.dismount();
     player.group.visible = true;
     player.ragdoll = false;
@@ -2531,7 +2845,7 @@ function toggleOnFoot(): void {
     playerPhys.x = ag.x;
     playerPhys.z = ag.z;
     playerPhys.heading = ag.yaw;
-    applyArchetypeVehicle(stolenArch, ag.paintHex, ag.hp);
+    applyArchetypeVehicle(stolenArch, ag.paintHex, { damage: ag.damage, wear: ag.wear });
     if (wasOccupied) {
       ejectTrafficDriver(ag, true, false);
       addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
@@ -2560,7 +2874,7 @@ function toggleOnFoot(): void {
         playerPhys.x = pol.pos.x;
         playerPhys.z = pol.pos.z;
         playerPhys.heading = pol.yaw;
-        applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX, pol.hp);
+        applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX, { damage: pol.phys.damage, wear: pol.wear });
         policeForce.loseCar(pol.slotIndex);
         pol.active = false;
         pol.group.visible = false;
@@ -2571,7 +2885,7 @@ function toggleOnFoot(): void {
     }
   }
   // Your own car blew up: nobody gets back into a wreck (1:1 original `Player.enter`).
-  if (!stolenLabel && (ownCarWrecked || ownCarDoomed)) {
+  if (!stolenLabel && ownCar.wrecked) {
     showToast('🔥 That ride is a wreck — find another!');
     return;
   }
@@ -2953,9 +3267,16 @@ const loop = new EngineLoop({
     if (ended || paused) return;
     simTime += dt;
     lifeSeconds += dt;
-    // v6.2.1 player health (1:1 original `Player.step`): the slow regen; then the car that hit 0 HP last step goes up.
+    // v6.2.1 player health (1:1 original `Player.step`): the slow regen.
     playerHealth.step(dt);
-    if (ownCarDoomed) blowUpOwnCar();
+    // v6.3.0: the player's car on fire burns down (1:1 original `stepDamage`: 4.44 s from 20%) and goes up.
+    ownCar.taken = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * PER_RANK.bodywork);
+    if (ownCar.burning && !ownBurnWarned && !onFoot) {
+      ownBurnWarned = true;
+      showToast('🔥 YOUR CAR IS ON FIRE — GET OUT!');
+    } else if (!ownCar.burning) ownBurnWarned = false;
+    if (stepDamage(ownCar, dt)) explodeOwnCar();
+    else if (ownCar.wrecked) ownWreckAge += dt;
     if (ended) return;
     if (settings.dayCycle) {
       sky.hour = (sky.hour + dt / 30) % 24;
@@ -2999,7 +3320,7 @@ const loop = new EngineLoop({
       autoClock += dt;
       if (onFoot) toggleOnFoot();
       // If damaged or Heat >= 4, route to nearest Pay 'n' Spray bay!
-      const needSpray = carHealth < carMaxHealth * 0.4 || heat >= 4;
+      const needSpray = ownCar.health < ownCar.maxHealth * 0.4 || (ownCar.flat ?? 0) > 0 || heat >= 4;
       let goal = routePoints.length > 1 ? routePoints[1] : objectivePos;
       if (needSpray) {
         sprayRouteTimer -= dt;
@@ -3071,7 +3392,8 @@ const loop = new EngineLoop({
         playerPhys,
         { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
         dt,
-        undefined,
+        // v6.3.0: burst tyres (a stinger) are the car's damage state's (`FLAT_*`).
+        ownCar,
         // v6.2.0: on the loose ground under it (1:1 `rideGrip`: tyres, quad or sled; wetness, snow cover).
         groundUnder(playerPhys, currentCarArch),
       );
@@ -3084,6 +3406,8 @@ const loop = new EngineLoop({
       }
       hitWall = wallImpact > 3.5;
       playerBikeCrash = Math.max(playerBikeCrash, wallImpact);
+      // v6.3.0, 1:1 original: a wall costs `impactDamage` (the player's car PLAYER_CRASH_SHARE of it).
+      if (!autoDemo) applyCarDamage(ownCar, impactDamage(wallImpact) * PLAYER_CRASH_SHARE);
       if (wallImpact > 3.0) {
         // Original Curbside haptics: a crash scaled by the impact.
         haptics.pulse(Math.max(0, Math.min(1, (wallImpact - 3) / 18)), 40 + Math.min(160, wallImpact * 6));
@@ -3116,7 +3440,7 @@ const loop = new EngineLoop({
       // at 10/s, capped at 0.62 rad; a wreck sits up); a car body rolls a little.
       let roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
       if (isBike(currentCarArch)) {
-        playerLean = followLean(playerLean, playerPhys, leanShare(currentCarArch), dt, carHealth <= 0);
+        playerLean = followLean(playerLean, playerPhys, leanShare(currentCarArch), dt, ownCar.wrecked);
         roll = drawnLean(playerLean);
       }
       // Up a ramp the nose lifts; in the air it follows the arc (original `fxDriving`).
@@ -3405,6 +3729,7 @@ const loop = new EngineLoop({
           driving: !onFoot,
           carYaw: car.yaw,
           carPos: car.position,
+          carReach: (playerPhys.body ?? VEHICLE_BODIES.sedan).reach,
           isTriggerDown,
           justPressed: justPressedFire,
           throwDist,
@@ -3419,6 +3744,29 @@ const loop = new EngineLoop({
       }
     }
     weapons.update(dt, simTime);
+    // ---- v6.3.0 vehicle damage (1:1 original `Combat.step` / `fxDriving`): stingers burst the tyres of every car
+    // that crosses one, molotov fires burn the cars (and the player on foot) in them, and the damaged cars smoke,
+    // burn and smoulder; blown-up cars' parts fly.
+    {
+      const cars = gatherDamageCars();
+      carDamage.stingCars(weapons.stingers, cars, onStingerBurst);
+      const fires = weapons.getFires();
+      carDamage.burnCars(fires, cars, dt, simTime);
+      let inFire = false;
+      if (onFoot && !ended && !autoDemo) {
+        for (const f of fires) if (Math.hypot(player.position.x - f.x, player.position.z - f.z) < f.reach) inFire = true;
+      }
+      if (inFire) {
+        firePlayerTimer -= dt;
+        if (firePlayerTimer <= 0) {
+          firePlayerTimer = FIRE_PLAYER_TICK;
+          hurtPlayer(FIRE_PLAYER_DPS * FIRE_PLAYER_TICK);
+        }
+      } else firePlayerTimer = 0;
+      const fxAt = onFoot ? player.position : car.position;
+      carDamage.stepFx(dt, cars, fxAt.x, fxAt.z);
+      carDebris.update(dt);
+    }
     debris.update(dt, collision);
     flashes.update(camera, dt, simTime);
 
@@ -3434,13 +3782,11 @@ const loop = new EngineLoop({
     }
 
     // Damage to the player's car (its health only: 1:1 original, the player's armour and health aren't touched).
-    // BODYWORK: the car takes 10% less per rank (original `perkEffects.carDamage`, `DamageState.taken`).
-    const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * PER_RANK.bodywork);
+    // BODYWORK: the car takes 10% less per rank (original `perkEffects.carDamage`, `DamageState.taken`, set above).
+    // v6.3.0: the original's `applyDamage` (at 20% it catches fire for good and burns down to the blast).
     const applyDamage = (raw: number) => {
-      if (autoDemo || onFoot || ownCarDoomed || ownCarWrecked) return; // keep Auto Demo running smoothly forever
-      carHealth = Math.max(0, carHealth - raw * dmgScale);
-      // At 0 it blows up under them at the start of the next step (`blowUpOwnCar`), after this step's moves.
-      if (carHealth <= 0) ownCarDoomed = true;
+      if (autoDemo || onFoot) return; // keep Auto Demo running smoothly forever
+      applyCarDamage(ownCar, raw);
     };
 
     // Traffic (15 City / 18 Country vehicles, live parked cars, driver traits, siren pull-over & road rage!)
@@ -3469,38 +3815,26 @@ const loop = new EngineLoop({
         }
       } else if (tev.kind === 'bailOut') {
         ejectTrafficDriver(tev.agent, false, false);
+      } else if (tev.kind === 'fireBail') {
+        // v6.3.0: out of a burning car (1:1 original `ejectDriver`), running from it.
+        ejectTrafficDriver(tev.agent, false, false);
       } else if (tev.kind === 'wrecked') {
-        particles.burst({ x: tev.x, y: 1.1, z: tev.z, count: 40, speedMax: 14, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
-        debris.spawnExplosion({ x: tev.x, y: 0.9, z: tev.z, count: 16, speedMin: 5, speedMax: 15, color: 0x1e293b });
-        decals.spawn({ kind: 'scorch', x: tev.x, y: 0.045, z: tev.z, width: 4.2, length: 4.2, life: 40 });
-        flashes.flash(tev.x, 1.3, tev.z, 0xff5722, 2.6, 18, 0.3, 'fire');
-        if (d < 70) audio.playWeaponSfx('explosion');
-        scoreKeeper.add('CAR WRECKED', 200);
-        if (tev.agent.isPolice) addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
+        // v6.3.0: it burnt down and blew up (1:1 original `explode`): the blast, the chain, the wreck.
+        const ag = tev.agent;
+        const c = gatherDamageCars().find((dc) => dc.kind === 'traffic' && dc.index === traffic.agents.indexOf(ag));
+        if (c) {
+          const blamed = blamesPlayer(ag.damage, simTime);
+          carExploded(c, ag, null);
+          if (ag.isPolice && blamed) addHeat(1.0, true, 'Police Vehicle Destroyed', 'copCarWrecked');
+        }
       }
     }
-    // Periodic car-alarm horn chirps + damaged/wrecked bonnet smoke on nearby vehicles
+    // Periodic car-alarm horn chirps on nearby vehicles (their smoke and fire: `carDamage.stepFx`).
     for (let ti = 0; ti < traffic.agents.length; ti++) {
       const ta = traffic.agents[ti];
       if (Math.abs(ta.x - activePos.x) > 55 || Math.abs(ta.z - activePos.z) > 55) continue;
       if (ta.alarmTimer > 0 && Math.floor((ta.alarmTimer + dt) * 1.6) !== Math.floor(ta.alarmTimer * 1.6)) {
         audio.playWeaponSfx('carHorn');
-      }
-      if ((ta.wrecked || ta.hp < 45) && Math.random() < (ta.wrecked ? 0.35 : 0.16)) {
-        particles.emit({
-          x: ta.x + Math.sin(ta.yaw) * 1.2 + (Math.random() - 0.5) * 0.4,
-          y: citySurfaceHeight(ta.x, ta.z) + 0.9,
-          z: ta.z + Math.cos(ta.yaw) * 1.2 + (Math.random() - 0.5) * 0.4,
-          vx: (Math.random() - 0.5) * 0.4,
-          vy: 1.1 + Math.random() * 0.8,
-          vz: (Math.random() - 0.5) * 0.4,
-          sizeStart: 0.45,
-          sizeEnd: 1.45,
-          life: 1.1,
-          colorStart: ta.wrecked ? 0x334155 : 0xcbd5e1,
-          colorEnd: 0x1e293b,
-          additive: false,
-        });
       }
     }
     const smokeForCrowd = weapons.getSmokeView();
@@ -3659,6 +3993,15 @@ const loop = new EngineLoop({
         car.position.z = playerPhys.z;
         car.speed = forwardSpeed(playerPhys);
         if (impact > 0) {
+          // v6.3.0, 1:1 original: the rammer takes less than the car it hits, the heavier car less than the lighter
+          // (the player's own car PLAYER_CRASH_SHARE of it); both are on the player.
+          const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
+          const mt = VEHICLE_SPECS[(a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype].mass;
+          const hitOwn = crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mt) * PLAYER_CRASH_SHARE;
+          const hitCar = crashDamage(impact, pitContact.closingB, pitContact.closingA, mt, mp);
+          applyDamage(hitOwn);
+          traffic.damageAgent(a, hitCar, impact, true);
+          if (hitOwn + hitCar > 0) markPlayerHit(ownCar, simTime);
           pitSims.set(a, a.sim);
           pitCredit.hit(a, a.sim, pitContact.spinB ?? 0, victimSpeed, vehicleSpeed(playerPhys), simTime);
           playerBikeCrash = Math.max(playerBikeCrash, impact);
@@ -3671,10 +4014,8 @@ const loop = new EngineLoop({
           camRig.addShake(0.5);
           audio.playImpact(0.85);
           particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
-          traffic.damageAgent(a, impactSpd * 2.2, impactSpd, true);
           if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
           else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
-          if (impactSpd > 8) applyDamage(impactSpd * 0.85);
         }
       }
     }
@@ -3693,7 +4034,6 @@ const loop = new EngineLoop({
       camRig.addShake(0.38);
       audio.playImpact(0.65);
       particles.burst({ x: car.position.x, y: 0.6, z: car.position.z, count: 14, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
-      applyDamage(Math.abs(car.speed) * 0.45);
     }
 
     // Tire smoke & cyan-magenta nitro exhaust flames
@@ -3723,8 +4063,11 @@ const loop = new EngineLoop({
             paintIdx = (paintIdx + 1) % RESPRAY_PAINTS.length;
             const [pName, pHex, pMet] = RESPRAY_PAINTS[paintIdx];
             car.setPaintColor(pHex, pMet);
-            carHealth = carMaxHealth;
-            ownCarDoomed = false;
+            // A respray is a fresh car (original: a fresh DamageState: no dents, no fire, whole tyres).
+            if (!ownCar.wrecked) {
+              resetDamage(ownCar);
+              ownLeftBurning = false;
+            }
             heat = 0;
             bustProgress = 0;
             audio.playChime(5);
@@ -3760,7 +4103,8 @@ const loop = new EngineLoop({
           showToast('⚡ NITRO TANK REFILLED!');
         } else if (pk.kind === 'repair') {
           // Fresnel's 🛡️ crate: the original's health crate (+50 health, to max) and, driving, a car repair (+35).
-          if (!onFoot && !ownCarWrecked) carHealth = Math.min(carMaxHealth, carHealth + 35);
+          // (Never puts a fire out: the original's fire is for good.)
+          if (!onFoot && !ownCar.wrecked && !ownCar.burning) ownCar.health = Math.min(ownCar.maxHealth, ownCar.health + 35);
           playerHealth.heal(HEALTH_PICKUP);
           showToast(onFoot ? '🛡️ HEALTH BOOST!' : '🛡️ HEALTH & REPAIR BOOST!');
         } else if (pk.kind === 'ammo') {
@@ -3869,9 +4213,22 @@ const loop = new EngineLoop({
     for (let u = 0; u < policeUnits.length; u++) {
       const pol = policeUnits[u];
       const slot = policeForce.slots[u];
-      const visible = slot.inDuty && !slot.carLost;
+      let visible = slot.inDuty && !slot.carLost;
+      // v6.3.0, 1:1 original `checkUnits`: a police car on fire: everyone out, and the car is left to burn.
+      if (visible && slot.phys.damage.burning && policeForce.abandonBurning(u, collision)) {
+        visible = false;
+        pol.husk = true;
+        pol.wreckAge = 0;
+        for (const sb of pol.sirenBlues) sb.emissiveIntensity = 0;
+        for (const sr of pol.sirenReds) sr.emissiveIntensity = 0;
+        if (pol.bikeRiderModel) pol.bikeRiderModel.root.visible = false;
+      }
       pol.active = visible;
-      pol.group.visible = visible;
+      pol.group.visible = visible || pol.husk;
+      if (pol.husk) {
+        stepPoliceHusk(u, dt);
+        continue;
+      }
       if (!visible) continue;
 
       syncPoliceUnitVisualModel(pol, slot.archetype, slot.paintHex);
@@ -3893,20 +4250,22 @@ const loop = new EngineLoop({
       } else if (pol.stunTimer > 0) {
         pol.stunTimer -= dt;
         slot.phys.spin = Math.max(slot.phys.spin, 0.78);
-        copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt, undefined, copGround);
+        copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt, slot.phys.damage, copGround);
       } else {
         const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve);
-        copLanded = stepCurbsideCar(slot.phys, ctrl, dt, undefined, copGround);
+        copLanded = stepCurbsideCar(slot.phys, ctrl, dt, slot.phys.damage, copGround);
         pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
       }
       // Ramps for police too (the original runs every car through them): hard landings cost health.
-      if (copLanded > 0) slot.phys.health = Math.max(0, slot.phys.health - landingDamage(copLanded));
+      if (copLanded > 0) applyCarDamage(slot.phys.damage, landingDamage(copLanded));
       if (curbsideRamps.length > 0) rideRamps(slot.phys, curbsideRamps);
 
       copBikeCrash = collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
       if (curbsideRamps.length > 0 && !slot.phys.airborne && slot.phys.y <= 0 && !enteringRamp(slot.phys, curbsideRamps)) {
         copBikeCrash = Math.max(copBikeCrash, collideCurbsideStatic(slot.phys, rampWorld, copFromX, copFromZ));
       }
+      // v6.3.0, 1:1 original: a wall costs `impactDamage`.
+      applyCarDamage(slot.phys.damage, impactDamage(copBikeCrash));
 
       // 1:1 car-vs-car against the player's car (+ PIT credit both ways) & roadblock smash.
       if (!onFoot) {
@@ -3932,12 +4291,23 @@ const loop = new EngineLoop({
             awardStamp('roadblock-buster');
             showToast('🚧 ROADBLOCK SMASHED! +800');
           }
+          // v6.3.0, 1:1 original: the rammer takes less than the car it hits, the heavier car less than the lighter
+          // (the player's own car PLAYER_CRASH_SHARE of it), and both are on the player.
+          const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
+          const mc = VEHICLE_SPECS[slot.phys.archetype].mass;
+          const hitOwn = crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mc) * PLAYER_CRASH_SHARE;
+          const hitCop = crashDamage(impact, pitContact.closingB, pitContact.closingA, mc, mp);
+          applyDamage(hitOwn);
+          applyCarDamage(slot.phys.damage, hitCop);
+          if (hitOwn + hitCop > 0) {
+            markPlayerHit(ownCar, simTime);
+            markPlayerHit(slot.phys.damage, simTime);
+          }
           if (col.impact > 3.5 && hitCooldown <= 0) {
             hitCooldown = 0.35;
             camRig.addShake(Math.min(0.65, col.impact * 0.04));
             audio.playImpact(Math.min(1, col.impact / 18));
             particles.burst({ x: (playerPhys.x + slot.phys.x) * 0.5, y: 0.9, z: (playerPhys.z + slot.phys.z) * 0.5, count: 16, speedMax: 10, colorStart: 0xffd26a, colorEnd: 0xff6b35, additive: true });
-            applyDamage(Math.min(18, col.impact * 0.85));
             addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
           }
           // A police PIT that spun the player (original: the 'pitted' street event).
@@ -3950,24 +4320,26 @@ const loop = new EngineLoop({
       // Multi-circle police-vs-police collisions
       for (let v = 0; v < u; v++) {
         const other = policeUnits[v];
-        if (!other.active) continue;
-        const hit = collideCurbsideCars(slot.phys, other.phys);
+        if (!other.active && !other.husk) continue;
+        const hit = collideCurbsideCars(slot.phys, other.phys, carContact);
         copBikeCrash = Math.max(copBikeCrash, hit);
+        if (hit > 0) crashDamageBoth(slot.phys, other.phys.archetype, hit, other.phys.damage);
         if (policeForce.slots[v].kind === 'bike' && bikeThrows(hit)) policeForce.tipBike(v, collision);
       }
       // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
       for (const ta of traffic.agents) {
         if (ta.sceneLocked) continue;
         const tx = ta.sim.x, tz = ta.sim.z;
-        const hit = collideCurbsideCars(slot.phys, ta.sim, undefined, ta.archetype as VehicleArchetype);
+        const hit = collideCurbsideCars(slot.phys, ta.sim, carContact, ta.archetype as VehicleArchetype);
         if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
+        if (hit > 0) crashDamageBoth(slot.phys, ta.archetype as VehicleArchetype, hit, null, ta);
         copBikeCrash = Math.max(copBikeCrash, hit);
         if (isBike(ta.archetype as VehicleArchetype) && bikeThrows(hit)) throwTrafficRider(ta, hit, false);
       }
       // A hard crash throws a police bike's officer off (1:1 original `throwRider`: the police see `tipped`).
       if (slot.kind === 'bike' && bikeThrows(copBikeCrash)) policeForce.tipBike(u, collision);
 
-      pol.hp = slot.phys.health;
+      pol.hp = slot.phys.damage.health;
       pol.pos.set(slot.phys.x, slot.phys.y, slot.phys.z);
       pol.yaw = slot.phys.heading;
       const cfx = Math.sin(pol.yaw), cfz = Math.cos(pol.yaw);
@@ -3975,7 +4347,7 @@ const loop = new EngineLoop({
       if (slot.tipped) pol.roll = TIPPED_ROLL;
       else if (slot.kind === 'bike') {
         // A police bike leans into its turns, its officer with it (1:1 original `streetLife.ts`).
-        pol.lean = followLean(pol.lean, slot.phys, leanShare(slot.archetype), dt, slot.phys.health <= 0);
+        pol.lean = followLean(pol.lean, slot.phys, leanShare(slot.archetype), dt, slot.phys.damage.wrecked);
         pol.roll = drawnLean(pol.lean);
       } else {
         pol.roll += (THREE.MathUtils.clamp(-slot.phys.yawRate * pol.speed * 0.0085, -0.08, 0.08) - pol.roll) * Math.min(1, dt * 8);
@@ -4018,14 +4390,14 @@ const loop = new EngineLoop({
       }
       // Stunt scoring (1:1 `StuntTracker`): airtime, distance and spin from take-off to landing.
       const stunt = stunts.step(playerPhys, dt);
-      if (stunt && carHealth > 0) {
+      if (stunt && !ownCar.wrecked) {
         nitro.add(NITRO_STUNT);
         const big = stunt.points >= 3500;
         audio.playChime(big ? 6 : 3);
         particles.burst({ x: playerPhys.x, y: 0.9, z: playerPhys.z, count: big ? 28 : 16, speedMax: big ? 11 : 8, colorStart: 0xffd166, colorEnd: 0x2ee6ff, additive: true });
         bus.emit('stunt', { x: playerPhys.x, z: playerPhys.z, airtime: stunt.airtime, distance: stunt.distance, spin: stunt.spin, points: stunt.points, label: stunt.label });
       }
-      if (carHealth > 0 && !playerPhys.airborne) {
+      if (!ownCar.wrecked && !playerPhys.airborne) {
         // Drifting fills the tank (spun out by a hit isn't a drift).
         const slip = playerPhys.spin > 0 ? 0 : Math.abs(lateralSpeed(playerPhys));
         nitro.add(nitroDriftFill(slip, vehicleSpeed(playerPhys), dt));
@@ -4037,7 +4409,7 @@ const loop = new EngineLoop({
           }
           for (let u = 0; u < policeUnits.length; u++) {
             const slot = policeForce.slots[u];
-            if (policeUnits[u].active && slot.phys.health > 0 && nearMisses.check(playerPhys, slot, slot.phys, simTime)) missed++;
+            if (policeUnits[u].active && !slot.phys.damage.wrecked && nearMisses.check(playerPhys, slot, slot.phys, simTime)) missed++;
           }
           for (let m = 0; m < missed; m++) {
             nitro.add(NITRO_NEAR_MISS);
@@ -4417,14 +4789,14 @@ const loop = new EngineLoop({
       }
     }
     // Hot-Car Exports Bay (City Docks x:272, z:224)
-    if (!onFoot && currentMapId === 'city' && Math.hypot(car.position.x - 272, car.position.z - 224) < 8.5 && carHealth >= carMaxHealth * 0.5) {
+    if (!onFoot && currentMapId === 'city' && Math.hypot(car.position.x - 272, car.position.z - 224) < 8.5 && ownCar.health >= ownCar.maxHealth * 0.5 && !ownCar.burning) {
       const colName = colourNameFromHex(currentCarHex);
       const match = exportList.find(
         (o) => !exportsDoneSet.has(o.id) && o.archetype === currentCarArch && (!o.colour || o.colour === colName),
       );
       if (match) {
         exportsDoneSet.add(match.id);
-        const pay = Math.round(match.basePrice * Math.min(1, carHealth / carMaxHealth));
+        const pay = Math.round(match.basePrice * Math.min(1, ownCar.health / ownCar.maxHealth));
         if (exportsDoneSet.size >= exportList.length) {
           earnCash(pay + EXPORT_LIST_BONUS, `EXPORTS COMPLETE! +$${EXPORT_LIST_BONUS} BONUS`);
           exportsDoneSet.clear();
@@ -4629,6 +5001,7 @@ const loop = new EngineLoop({
   },
   onRender(dt, alpha, emaMs) {
     car.interpolate(alpha);
+    syncCarWear();
     player.interpolate(alpha);
     // Original Curbside: poll the pad every frame (also while paused, for Start and menu navigation).
     controls.pollGamepad();
@@ -5035,7 +5408,7 @@ const loop = new EngineLoop({
       armorMeterEl.hidden = armourPct <= 0;
       armorFillEl.style.width = `${Math.min(100, armourPct)}%`;
       carMeterEl.hidden = onFoot;
-      carFillEl.style.width = `${Math.round(Math.min(100, (carHealth / carMaxHealth) * 100))}%`;
+      carFillEl.style.width = `${Math.round(Math.min(100, (ownCar.health / ownCar.maxHealth) * 100))}%`;
     }
   },
 });
@@ -5163,7 +5536,14 @@ Object.assign(window, {
     triggerEndRun,
     /** v6.2.1: the player's health and armour (`PlayerHealth`). */
     playerHealth,
-    get carHealth() { return carHealth; },
+    get carHealth() { return ownCar.health; },
+    /** v6.3.0: the player's car's damage state (fire, wreck, burst tyres). */
+    get carDamage() { return ownCar; },
+    /** v6.3.0: the damage pipeline (blasts, fires, stingers, effects) and its debris. */
+    carDamagePipeline: carDamage,
+    carDebris,
+    gatherDamageCars,
+    vehicleBlast,
     startRace,
     worldMap,
     weapons,

@@ -6,6 +6,7 @@
  */
 import type { CollisionWorld, RoadEdge, RoadGraph } from '../../src/index';
 import type { VehicleArchetype } from './economy';
+import { createDamage, type DamageState } from '../../src/index';
 
 import {
   collideVehicles,
@@ -28,7 +29,10 @@ export interface PhysicsCarState extends VehicleState {
   archetype: VehicleArchetype;
   /** `VEHICLE_SPECS[archetype].maxSpeed` (kept in step by `setCarArchetype`). */
   maxSpeed: number;
-  health: number;
+  /**
+   * v6.3.0: the car's 1:1 original damage state (health, fire, wreck, blame, burst tyres: `stepVehicle`'s `tyres`).
+   */
+  damage: DamageState;
 }
 
 export type PursuitInput = VehicleControls;
@@ -39,7 +43,7 @@ export function createPhysicsCar(archetype: VehicleArchetype, x = 0, z = 0, head
   s.archetype = archetype;
   s.body = VEHICLE_BODIES[archetype];
   s.maxSpeed = VEHICLE_SPECS[archetype].maxSpeed;
-  s.health = VEHICLE_HEALTH[archetype];
+  s.damage = createDamage(VEHICLE_HEALTH[archetype]);
   return s;
 }
 
