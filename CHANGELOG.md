@@ -50,7 +50,7 @@
   and identity parts, the 24 clips and their durations, Walk / Run foot speed and knee bend, Ride hip height on every
   body, Arrested, the held weapon's grip on the hand, the ragdoll lying on the road with bent knees and getting up,
   LOD switching split and one-draw with hysteresis). Curbside on WebGPU, draws / triangles before → after: phone smoke run 163 / 253,662 →
-  155 / 251,851; phone tilt view 129 / 250,310 → 119 / 241,417, chase on foot 163 / 254,816 → 154 / 254,499, first
+  155 / 253,505; phone tilt view 129 / 250,310 → 119 / 241,417, chase on foot 163 / 254,816 → 154 / 254,499, first
   person 137 / 250,608 → 137 / 249,598; high tilt 320 / 885,572 → 294 / 879,993, chase 384 / 940,652 →
   377 / 970,128. GLB sizes ~300 KB a crowd body (was ~220 KB).
 
