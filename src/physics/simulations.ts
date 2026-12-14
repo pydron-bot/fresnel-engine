@@ -206,6 +206,9 @@ interface ClothConstraint {
 }
 
 /** Interactive Verlet Cloth Simulation (`ClothSimulation`) for banners, flags & capes. */
+/** `ClothSimulation.step`'s wind when none is given (read only; shared so a step allocates nothing). */
+const CLOTH_DEFAULT_WIND: Readonly<THREE.Vector3> = new THREE.Vector3(4.5, 0.2, 1.4);
+
 export class ClothSimulation {
   readonly cols: number;
   readonly rows: number;
@@ -289,7 +292,7 @@ export class ClothSimulation {
   /** Step Verlet physics with optional wind vector and optional sphere collider in cloth-local space. */
   step(
     dt: number,
-    wind: THREE.Vector3 = new THREE.Vector3(4.5, 0.2, 1.4),
+    wind: THREE.Vector3 = CLOTH_DEFAULT_WIND,
     time = 0,
     sphereCollider?: { center: THREE.Vector3; radius: number },
     iterations = 4,

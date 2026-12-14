@@ -97,3 +97,17 @@ describe('A4 VolShadow.render: hidden objects restored from a reused scratch', (
     expect(objs.map((o) => o.visible)).toEqual([true, false, true]);
   });
 });
+
+describe('A6 ClothSimulation.step default wind is a shared constant', () => {
+  it('stepping with the default wind equals passing (4.5, 0.2, 1.4) and never changes it', async () => {
+    const THREE = await import('three/webgpu');
+    const { ClothSimulation } = await import('../src/physics/simulations');
+    const a = new ClothSimulation({ cols: 5, rows: 5 });
+    const b = new ClothSimulation({ cols: 5, rows: 5 });
+    for (let i = 0; i < 30; i++) { a.step(1 / 60); b.step(1 / 60, new THREE.Vector3(4.5, 0.2, 1.4)); }
+    expect(Array.from(a.pos)).toEqual(Array.from(b.pos));
+    const c = new ClothSimulation({ cols: 5, rows: 5 });
+    for (let i = 0; i < 30; i++) c.step(1 / 60);
+    expect(Array.from(c.pos)).toEqual(Array.from(a.pos));
+  });
+});
