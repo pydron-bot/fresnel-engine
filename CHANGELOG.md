@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.5.1
 
 ### Fixed: crash and long freezes on the high tier
 - **Crash: `RangeError: offset is out of bounds`** (`Float32Array.set` in three's `OnAfterObjectUpdate`, Curbside on
