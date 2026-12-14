@@ -159,3 +159,13 @@ describe('B3 EngineLoop: first manual step and timeScale', () => {
     expect(fixed).toBe(7); // floor(120 / 16.67)
   });
 });
+
+describe('G5 BatchEPostDeps: every system optional', () => {
+  it('accepts a single system (typechecked by tsconfig.examples.json)', async () => {
+    type Deps = import('../src/webgpu/post/post').BatchEPostDeps;
+    const onlyCull: Deps = { prePassCull: undefined };
+    const none: Deps = {};
+    expect(onlyCull).toBeTruthy();
+    expect(Object.keys(none)).toHaveLength(0);
+  });
+});
