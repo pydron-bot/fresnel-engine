@@ -30,6 +30,7 @@ import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
+import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 
 /** Render Lab preset name for each engine quality tier. */
@@ -249,6 +250,7 @@ export class GamePipeline {
   private readonly userOverrides: Settings = {};
   private post: Post | null = null;
   private deps: BatchEPostDeps | null;
+  private lateLayer: LateLayer | null = null;
   private sky: PipelineSkySource | null = null;
   private readonly volHideExtra: THREE.Object3D[] = [];
   private readonly effects = new PostEffectStack();
@@ -450,6 +452,21 @@ export class GamePipeline {
   setDeps(deps: BatchEPostDeps | null): void {
     this.deps = deps;
     this.markDirty('deps');
+  }
+
+  /**
+   * Attach (or with null, detach) a late layer: a scene drawn after TAA and motion blur and composited in HDR before
+   * bloom (see `post/lateLayer.ts`; `EffectsSystem.layer`). Rebuilds the chain: attach before {@link prewarm}.
+   */
+  setLateLayer(layer: LateLayer | null): void {
+    if (this.lateLayer === layer) return;
+    this.lateLayer = layer;
+    this.markDirty('lateLayer');
+  }
+
+  /** The attached late layer, if any. */
+  get late(): LateLayer | null {
+    return this.lateLayer;
   }
 
   /**
@@ -902,7 +919,7 @@ export class GamePipeline {
     this.disposeEffects();
     this.post?.dispose();
     const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
-    this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps);
+    this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps, this.lateLayer);
     this.applyEffects(this.post);
     this.applyBloomStrength();
     this.dirty = false;
