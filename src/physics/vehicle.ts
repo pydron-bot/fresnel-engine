@@ -13,7 +13,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { materialColor, uniform, vec4 } from 'three/tsl';
 import { fx } from '../webgpu/core/shaderfx';
 import { metamaterialPaintColor, retroreflectEmissive } from '../webgpu/materials/surfaceFx';
-import type { CollisionWorld, ResolveResult } from './collision';
+import { VEHICLE_SOLIDS, type CollisionWorld, type ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
 
 function prep(src: THREE.BufferGeometry): THREE.BufferGeometry {
@@ -342,7 +342,7 @@ export class VehicleActor {
 
     // Spatial CollisionWorld AABB & circle wall-slide resolution
     if (collisionWorld) {
-      const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 1.32, undefined, this.resolveScratch);
+      const res = collisionWorld.resolveCircle(this.position.x, this.position.z, 1.32, VEHICLE_SOLIDS, this.resolveScratch);
       if (res.hit) {
         this.position.x = res.x;
         this.position.z = res.z;

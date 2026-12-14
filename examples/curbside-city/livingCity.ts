@@ -1,5 +1,5 @@
 /**
- * Curbside Autonomous "City Life" NPC Street Scenes, Destructible Hydrant Geysers,
+ * Curbside Autonomous "City Life" NPC Street Scenes (burst hydrants geyser through `streetDamage.ts`, v6.6.0),
  * Multi-Map Biomes (City, Low Key Island, Northridge Valley, Test Lake) & Offshore GLB Shark
  * (`examples/curbside-city/livingCity.ts` — Phase 5 `v4.9.0`).
  *
@@ -176,13 +176,6 @@ export interface ActiveCityScene {
   targetPatientId?: number;
 }
 
-export interface HydrantGeyser {
-  x: number;
-  z: number;
-  timer: number;
-  mesh: THREE.Mesh;
-}
-
 interface TossedCoin {
   fromX: number;
   fromZ: number;
@@ -225,19 +218,11 @@ export interface CityLifeStepDeps {
 export class LivingCityDirector {
   activeIncident: ActiveCityScene | null = null;
   readonly activeScenes: ActiveCityScene[] = [];
-  readonly geysers: HydrantGeyser[] = [];
   private nextAmbientTimer = 9;
   private medicScanTimer = 1.5;
   private photoCooldown = 6;
   private rng = 0xc1711fe5;
 
-  private readonly geyserGeo = new THREE.CylinderGeometry(0.18, 0.55, 4.8, 10, 1, true);
-  private readonly geyserMat = new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
-    transparent: true,
-    opacity: 0.65,
-    side: THREE.DoubleSide,
-  });
 
   // Physical scene props (pulsing red mugger suspect ring, recoverable amber bag, glinting tossed busker coins, night phone-zombie screens!)
   private readonly suspectRing: THREE.Mesh;
@@ -334,17 +319,6 @@ export class LivingCityDirector {
     }
   }
 
-  spawnHydrantGeyser(x: number, z: number): void {
-    if (this.geysers.length >= 6) {
-      const old = this.geysers.shift()!;
-      old.mesh.removeFromParent();
-    }
-    const m = new THREE.Mesh(this.geyserGeo, this.geyserMat);
-    m.position.set(x, 2.4, z);
-    this.scene.add(m);
-    this.geysers.push({ x, z, timer: 18, mesh: m });
-  }
-
   private borrowFarCar(
     traffic: TrafficSystem,
     px: number,
@@ -418,7 +392,7 @@ export class LivingCityDirector {
     }
   }
 
-  /** Step all autonomous physical NPC City Life street scenes, ocean/shark, geysers, coins & phone zombies! */
+  /** Step all autonomous physical NPC City Life street scenes, ocean/shark, coins & phone zombies! */
   stepCityLife(deps: CityLifeStepDeps): {
     started?: ActiveCityScene;
     resolved?: { title: string; reward: number; fondnessPedId?: number };
@@ -447,18 +421,6 @@ export class LivingCityDirector {
         offshore,
         deps.onSharkBite,
       );
-    }
-
-    // Hydrant geysers
-    for (let i = this.geysers.length - 1; i >= 0; i--) {
-      const g = this.geysers[i];
-      g.timer -= dt;
-      const pulse = 0.88 + Math.sin(simTime * 18 + i) * 0.14;
-      g.mesh.scale.set(pulse, 0.9 + Math.sin(simTime * 11 + i) * 0.15, pulse);
-      if (g.timer <= 0) {
-        g.mesh.removeFromParent();
-        this.geysers.splice(i, 1);
-      }
     }
 
     let started: ActiveCityScene | undefined;

@@ -275,6 +275,14 @@ function rayVsCollider2D(c: Collider, ox: number, oz: number, dx: number, dz: nu
   return rayVsLocalBox(ox, oz, dx, dz, c.minX, c.minZ, c.maxX, c.maxZ, out);
 }
 
+/**
+ * Tag of colliders solid to people but not to vehicles (v6.6.0: street furniture a car knocks flying, original
+ * Curbside `systems/knockables.ts`: "stops against nothing: they're not solid"). Cars resolve with `VEHICLE_SOLIDS`.
+ */
+export const PED_ONLY_TAG = 'ped-only';
+/** A tag filter meaning "every tag but `PED_ONLY_TAG`" (what a car collides with; `collideVehicleStatic`'s default). */
+export const VEHICLE_SOLIDS: readonly string[] = Object.freeze(['!' + PED_ONLY_TAG]);
+
 export class CollisionWorld {
   private readonly cellSize: number;
   private readonly invCell: number;
@@ -322,6 +330,11 @@ export class CollisionWorld {
       Math.floor((c.x + c.radius) * this.invCell),
       Math.floor((c.z + c.radius) * this.invCell),
     ];
+  }
+
+  /** Put back a collider taken out with `remove` (the same object `get` or an `add…` call returned). */
+  readd(c: Collider): void {
+    this.insert(c as InternalCollider);
   }
 
   private insert(c: InternalCollider): void {
@@ -455,7 +468,11 @@ export class CollisionWorld {
           const c = bucket[i];
           if (c._qStamp === stamp) continue;
           c._qStamp = stamp;
-          if (tagFilter && tagFilter.indexOf(c.tag) < 0) continue;
+          if (tagFilter) {
+            if (tagFilter === VEHICLE_SOLIDS) {
+              if (c.tag === PED_ONLY_TAG) continue;
+            } else if (tagFilter.indexOf(c.tag) < 0) continue;
+          }
           out.push(c);
         }
       }

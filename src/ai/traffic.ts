@@ -24,7 +24,7 @@ import { CarPartMaterial, carPartColor, instancePaint, PART, perPart, perPartEmi
 import { RoadGraph, type RoadEdge } from './roadGraph';
 import { steerFlee } from './steering';
 import { SpatialHash2D } from './spatialHash';
-import type { CollisionWorld } from '../physics/collision';
+import { VEHICLE_SOLIDS, type CollisionWorld } from '../physics/collision';
 import {
   CAR_BODY,
   SEDAN,
@@ -298,6 +298,11 @@ export interface TrafficPhysicsTables {
    * while that is above the ground (pitched by `rampBodyPitch`).
    */
   afterStep?: (agent: TrafficAgent, landed: number) => void;
+  /**
+   * A woken car's step, just before its walls (v6.6.0: the game's knockable street furniture and snappable poles,
+   * original `Knockables.step` / `Poles.step`, which run before the static collision so a snapped pole lets it through).
+   */
+  beforeWalls?: (agent: TrafficAgent) => void;
   /** A woken car's extra statics after its walls (a game's ramp solids); `from`: where it was before the step. */
   collideExtra?: (agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void;
   /** The ground under a woken car (`stepVehicle`'s `ground`: loose ground, snow), or undefined for tarmac. */
@@ -487,6 +492,7 @@ export class TrafficSystem {
   private readonly bodyFor: (archetype: TrafficArchetype) => CarBody;
   private readonly healthFor: (archetype: TrafficArchetype) => number;
   private readonly afterStep: ((agent: TrafficAgent, landed: number) => void) | null;
+  private readonly beforeWalls: ((agent: TrafficAgent) => void) | null;
   private readonly collideExtra: ((agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void) | null;
   private readonly groundFor: ((agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined) | null;
   private readonly onCrash: ((agent: TrafficAgent, impact: number) => void) | null;
@@ -528,6 +534,7 @@ export class TrafficSystem {
     this.healthFor = (a) => phys?.healthFor?.(a) ?? 100;
     this.keptClean = phys?.keptClean ?? KEPT_CLEAN;
     this.afterStep = phys?.afterStep ?? null;
+    this.beforeWalls = phys?.beforeWalls ?? null;
     this.collideExtra = phys?.collideExtra ?? null;
     this.groundFor = phys?.groundFor ?? null;
     this.onCrash = phys?.onCrash ?? null;
@@ -1223,7 +1230,7 @@ export class TrafficSystem {
           const nx = a.x + Math.sin(a.yaw) * a.speed * safeDt;
           const nz = a.z + Math.cos(a.yaw) * a.speed * safeDt;
           if (collision) {
-            const res = collision.resolveCircle(nx, nz, 1.1);
+            const res = collision.resolveCircle(nx, nz, 1.1, VEHICLE_SOLIDS);
             a.x = res.x;
             a.z = res.z;
             if (res.hit) a.speed *= 0.55;
@@ -1837,6 +1844,7 @@ export class TrafficSystem {
     // A bike on its side scrapes along (1:1 original: `slideOnSide`, then the integrator with no controls).
     const landed = a.tipped ? stepTipped(s, this.specFor(a.archetype), dt, undefined, ground) : stepVehicle(s, c, this.specFor(a.archetype), dt, a.damage, ground);
     this.afterStep?.(a, landed);
+    this.beforeWalls?.(a);
     const wallImpact = collision ? collideVehicleStatic(s, collision, undefined, this.fromScratch) : 0;
     this.collideExtra?.(a, this.fromScratch);
     this.pullFromSim(a);

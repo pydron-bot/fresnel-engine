@@ -158,6 +158,40 @@ export class DebrisSystem {
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
+  /**
+   * One chunk thrown from (x, y, z) at (vx, vy, vz), tumbling, of size (sx, sy, sz) m in linear colour `rgb`, for
+   * `lifeMin`..`lifeMax` s (the original Curbside `DebrisPool.throw`: a wall breach's chips).
+   */
+  throwChunk(
+    x: number, y: number, z: number, vx: number, vy: number, vz: number, sx: number, sy: number, sz: number,
+    rgb: { r: number; g: number; b: number }, lifeMin: number, lifeMax: number,
+  ): void {
+    const idx = this.cursor;
+    this.cursor = (this.cursor + 1) % this.maxChunks;
+    const c = this.chunks[idx];
+    const rnd = () => this.rng.next();
+    c.alive = true;
+    c.x = x;
+    c.y = y;
+    c.z = z;
+    c.vx = vx;
+    c.vy = vy;
+    c.vz = vz;
+    c.rx = rnd() * Math.PI * 2;
+    c.ry = rnd() * Math.PI * 2;
+    c.rz = rnd() * Math.PI * 2;
+    c.avx = (rnd() - 0.5) * 14;
+    c.avy = (rnd() - 0.5) * 14;
+    c.avz = (rnd() - 0.5) * 14;
+    c.sx = sx;
+    c.sy = sy;
+    c.sz = sz;
+    c.age = 0;
+    c.life = lifeMin + rnd() * (lifeMax - lifeMin);
+    this.mesh.setColorAt(idx, this.tmpCol.setRGB(rgb.r, rgb.g, rgb.b));
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+  }
+
   update(dt: number, collision?: CollisionWorld): void {
     let dirty = false;
     const gravity = 20.0;

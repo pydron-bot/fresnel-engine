@@ -7,7 +7,7 @@
  * ones for a bike). Each function returns the impact speed (m/s along the contact normal) so damage and
  * sound can hook in; 0 means no hit. Hot paths reuse scratch objects instead of allocating.
  */
-import type { CollisionWorld } from './collision';
+import { VEHICLE_SOLIDS, type CollisionWorld } from './collision';
 import { CAR_BODY, len2, wrapAngle, type CarBody, type VehicleState } from './arcadeVehicle';
 
 const WALL_RESTITUTION = 0.25;
@@ -111,7 +111,8 @@ export function bodyDistance(s: VehicleState, x: number, z: number): number {
 /**
  * Push a car out of walls and bounce it. If `contact` is given and the car hit something, it receives
  * the point of impact (on the wall surface). With `from` (where it was at the start of the step) a fast
- * move is swept in substeps, so it can't skip through a thin post. `tags` filters the statics.
+ * move is swept in substeps, so it can't skip through a thin post. `tags` filters the statics (default
+ * `VEHICLE_SOLIDS`: everything but the people-only colliders of street furniture a car knocks flying).
  *
  * Only the part of the velocity into the wall is stopped (and bounced); the part along it is scrubbed
  * in proportion to how hard the hit was, and a glancing nose-in swings the car parallel.
@@ -121,7 +122,7 @@ export function collideVehicleStatic(
   world: CollisionWorld,
   contact?: Point,
   from?: Point,
-  tags?: readonly string[],
+  tags: readonly string[] = VEHICLE_SOLIDS,
 ): number {
   if (from) {
     const dx = s.x - from.x;

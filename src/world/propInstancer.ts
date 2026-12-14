@@ -8,9 +8,11 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CollisionWorld } from '../physics/collision';
+import { PED_ONLY_TAG, type CollisionWorld } from '../physics/collision';
 import type { MapPropDef } from './cityMap';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
+import { POST_HALF } from './poles';
+import type { KnockProps } from '../vfx/knockFx';
 
 const FOLIAGE_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
@@ -87,6 +89,35 @@ function mergePropRootToVertexColoredGeo(root: THREE.Object3D): THREE.BufferGeom
 }
 
 interface BoxSpec { w: number; h: number; d: number; y: number; hex: number; glowHex?: number; }
+
+/** Spare instances per GLB batch for this frame's flying / toppled copies (`beginDynamic` … `endDynamic`). */
+export const DYNAMIC_SPARE = 48;
+
+export interface PropInstancerOptions {
+  /**
+   * Kinds a car knocks flying (v6.6.0, original `systems/knockables.ts`): their colliders are tagged `PED_ONLY_TAG`,
+   * so people still bump into them but cars go through (the game's `Knockables` decides what flies).
+   */
+  knockable?: (kind: string) => boolean;
+}
+
+interface GlbBatch {
+  kind: string;
+  mesh: THREE.InstancedMesh;
+  /** Packed [x, y, z, heading, scale] per placed instance for fast zero-GC distance culling! */
+  data: Float32Array;
+  total: number;
+  defaultCastShadow: boolean;
+  /** 1 for a placed instance knocked over / down (not drawn where it stood). */
+  hidden: Uint8Array;
+  /** Instances drawn by the culling (the dynamic copies go after them). */
+  vis: number;
+  /** Dynamic copies this frame and last. */
+  dyn: number;
+  lastDyn: number;
+  /** The culling rewrote the whole buffer this frame (no update range for the dynamic tail). */
+  fullDirty: boolean;
+}
 interface CylSpec { rt: number; rb: number; h: number; y: number; hex: number; }
 
 const BOX_PROPS: Record<string, BoxSpec> = {
@@ -121,7 +152,7 @@ const CYL_PROPS: Record<string, CylSpec> = {
   tyres:         { rt: 0.38, rb: 0.38, h: 0.48, y: 0.24, hex: 0x18181b },
 };
 
-export class PropInstancer {
+export class PropInstancer implements KnockProps {
   readonly group = new THREE.Group();
   readonly fallbackGroup = new THREE.Group();
   readonly glbGroup = new THREE.Group();
@@ -136,14 +167,14 @@ export class PropInstancer {
   private readonly lampBulbMat: THREE.MeshStandardNodeMaterial;
   private readonly lampBulbMesh: THREE.InstancedMesh | null = null;
   private readonly glowPropMat: THREE.MeshStandardNodeMaterial;
-  private readonly glbBatches: {
-    kind: string;
-    mesh: THREE.InstancedMesh;
-    /** Packed [x, y, z, heading, scale] per placed instance for fast zero-GC distance culling! */
-    data: Float32Array;
-    total: number;
-    defaultCastShadow: boolean;
-  }[] = [];
+  private readonly glbBatches: GlbBatch[] = [];
+  private readonly batchByKind = new Map<string, GlbBatch>();
+  /** Per source prop: its GLB batch and index in it (after `upgradeFromGlb`). */
+  private propBatch: (GlbBatch | null)[] = [];
+  private propLocal = new Int32Array(0);
+  /** Per source prop: its lamp bulb's instance (streetlamps), else -1. */
+  private readonly lampBulbIndex: Int32Array;
+  private readonly bulbDummy = new THREE.Object3D();
   private readonly cullDummy = new THREE.Object3D();
   private lastCullX = Number.NaN;
   private lastCullZ = Number.NaN;
@@ -155,8 +186,13 @@ export class PropInstancer {
     props: readonly MapPropDef[],
     collisionWorld?: CollisionWorld,
     heightAt: (x: number, z: number) => number = () => 0,
+    opts: PropInstancerOptions = {},
   ) {
     this.sourceProps = props;
+    this.lampBulbIndex = new Int32Array(props.length).fill(-1);
+    const knockable = opts.knockable ?? (() => false);
+    /** A knockable's collider: solid to people only (cars knock it flying). */
+    const tagFor = (kind: string, tag: string) => (knockable(kind) ? PED_ONLY_TAG : tag);
     this.heightAtFn = heightAt;
     this.group.add(this.fallbackGroup, this.glbGroup);
     const lamps: MapPropDef[] = [];
@@ -171,8 +207,10 @@ export class PropInstancer {
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
       if (p.kind === 'streetlamp') {
+        this.lampBulbIndex[i] = lamps.length;
         lamps.push(p);
-        collisionWorld?.addCircle(`plamp-${i}`, p.x, p.z, 0.24, 'prop', 6);
+        // v6.6.0, 1:1 original `finishIsland`: a lamp post is a POST_HALF box (it snaps under a fast car: `Poles`).
+        collisionWorld?.addBox(`plamp-${i}`, p.x - POST_HALF, p.z - POST_HALF, p.x + POST_HALF, p.z + POST_HALF, 'prop', 6);
       } else if (p.kind === 'traffic_light') {
         collisionWorld?.addCircle(`ptlight-${i}`, p.x, p.z, 0.28, 'prop', 6);
       } else if (p.kind === 'bus_shelter') {
@@ -195,14 +233,14 @@ export class PropInstancer {
         if (p.kind === 'hedge') {
           collisionWorld?.addOrientedBox(`phedge-${i}`, p.x, p.z, sx, sz, p.heading ?? 0, 'prop', sy);
         } else if (p.kind === 'potted_plant') {
-          collisionWorld?.addCircle(`ppot-${i}`, p.x, p.z, 0.34, 'prop', sy);
+          collisionWorld?.addCircle(`ppot-${i}`, p.x, p.z, 0.34, tagFor(p.kind, 'prop'), sy);
         }
       } else if (BOX_PROPS[p.kind]) {
         const s = BOX_PROPS[p.kind];
         boxes.push({ p, s });
         // Register solid OBB colliders for all bulky sidewalk furniture (skip tiny ground clutter!)
         if (p.kind !== 'loose_litter' && p.kind !== 'mattress' && p.kind !== 'milk_crates' && p.kind !== 'cardboard_boxes') {
-          collisionWorld?.addOrientedBox(`pbox-${i}`, p.x, p.z, s.w * 0.92, s.d * 0.92, p.heading ?? 0, 'prop', s.h);
+          collisionWorld?.addOrientedBox(`pbox-${i}`, p.x, p.z, s.w * 0.92, s.d * 0.92, p.heading ?? 0, tagFor(p.kind, 'prop'), s.h);
         }
         if (s.glowHex) {
           glows.push({
@@ -220,7 +258,7 @@ export class PropInstancer {
         const s = CYL_PROPS[p.kind];
         cyls.push({ p, s });
         if (p.kind !== 'trash_bags') {
-          collisionWorld?.addCircle(`pcyl-${i}`, p.x, p.z, Math.max(0.18, s.rb), 'prop', s.h);
+          collisionWorld?.addCircle(`pcyl-${i}`, p.x, p.z, Math.max(0.18, s.rb), tagFor(p.kind, 'prop'), s.h);
         }
       }
     }
@@ -444,12 +482,15 @@ export class PropInstancer {
    */
   async upgradeFromGlb(propsGlbUrl: string): Promise<number> {
     const gltf = await new GLTFLoader().loadAsync(propsGlbUrl);
-    const byKind = new Map<string, MapPropDef[]>();
-    for (const p of this.sourceProps) {
+    const byKind = new Map<string, number[]>();
+    for (let i = 0; i < this.sourceProps.length; i++) {
+      const p = this.sourceProps[i];
       let arr = byKind.get(p.kind);
       if (!arr) { arr = []; byKind.set(p.kind, arr); }
-      arr.push(p);
+      arr.push(i);
     }
+    this.propBatch = new Array<GlbBatch | null>(this.sourceProps.length).fill(null);
+    this.propLocal = new Int32Array(this.sourceProps.length).fill(-1);
 
     const urbanMetal = createUrbanMetalPbrMaps(128);
     const leafDetail = createFoliagePbrMaps(128);
@@ -483,7 +524,9 @@ export class PropInstancer {
       if (!geo) continue;
 
       const matForKind = FOLIAGE_PROP_KINDS.has(child.name) ? foliagePropMat : propMat;
-      const mesh = new THREE.InstancedMesh(geo, matForKind, list.length);
+      // Room after the placed instances for this frame's flying / toppled copies (v6.6.0).
+      const mesh = new THREE.InstancedMesh(geo, matForKind, list.length + DYNAMIC_SPARE);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const defaultCastShadow = SHADOW_PROP_KINDS.has(child.name);
       mesh.castShadow = this.allowPropShadows && defaultCastShadow;
       mesh.receiveShadow = true;
@@ -491,7 +534,7 @@ export class PropInstancer {
 
       const packed = new Float32Array(list.length * 5);
       for (let i = 0; i < list.length; i++) {
-        const p = list[i];
+        const p = this.sourceProps[list[i]];
         const y = this.heightAtFn(p.x, p.z);
         const sc = child.name.startsWith('tree') || child.name === 'palm'
           ? 0.88 + ((i * 37) % 28) * 0.01
@@ -508,9 +551,19 @@ export class PropInstancer {
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       }
+      mesh.count = list.length;
       mesh.instanceMatrix.needsUpdate = true;
       this.glbGroup.add(mesh);
-      this.glbBatches.push({ kind: child.name, mesh, data: packed, total: list.length, defaultCastShadow });
+      const batch: GlbBatch = {
+        kind: child.name, mesh, data: packed, total: list.length, defaultCastShadow,
+        hidden: new Uint8Array(list.length), vis: list.length, dyn: 0, lastDyn: 0, fullDirty: true,
+      };
+      this.glbBatches.push(batch);
+      this.batchByKind.set(child.name, batch);
+      for (let i = 0; i < list.length; i++) {
+        this.propBatch[list[i]] = batch;
+        this.propLocal[list[i]] = i;
+      }
       loadedKinds++;
     }
 
@@ -570,7 +623,9 @@ export class PropInstancer {
       const batch = this.glbBatches[b];
       const d = batch.data;
       let vis = 0;
+      const hidden = batch.hidden;
       for (let i = 0; i < batch.total; i++) {
+        if (hidden[i]) continue;
         const px = d[i * 5];
         const pz = d[i * 5 + 2];
         const dx = px - cx;
@@ -583,10 +638,107 @@ export class PropInstancer {
           batch.mesh.setMatrixAt(vis++, dm.matrix);
         }
       }
-      batch.mesh.count = vis;
-      batch.mesh.visible = vis > 0;
+      batch.vis = vis;
+      batch.mesh.count = vis + batch.dyn;
+      batch.mesh.visible = vis + batch.dyn > 0;
+      batch.fullDirty = true;
+      batch.mesh.instanceMatrix.clearUpdateRanges();
       if (vis > 0) batch.mesh.instanceMatrix.needsUpdate = true;
     }
+  }
+
+  // ---- v6.6.0: knocked-over furniture and toppled poles (`KnockProps`, original `WorldProps.knock` / `restore`,
+  // `PropBatch.addMatrix`) ----
+
+  /** Is a placed prop's kind drawn by its GLB model (only those are knocked: the original's `props.loaded`)? */
+  isGlbProp(id: number): boolean {
+    return this.propBatch[id] != null;
+  }
+
+  /** Hide the placed prop `id` where it stood (knocked flying, toppled) and its lamp bulb. */
+  knock(id: number): void {
+    this.setHidden(id, true);
+  }
+
+  /** Show the placed prop `id` again (put back). */
+  restore(id: number): void {
+    this.setHidden(id, false);
+  }
+
+  /** Is the placed prop `id` hidden (knocked)? */
+  isHidden(id: number): boolean {
+    const b = this.propBatch[id];
+    return !!b && b.hidden[this.propLocal[id]] === 1;
+  }
+
+  private setHidden(id: number, hide: boolean): void {
+    const b = this.propBatch[id];
+    if (b) {
+      const v = hide ? 1 : 0;
+      if (b.hidden[this.propLocal[id]] === v) return;
+      b.hidden[this.propLocal[id]] = v;
+      // Re-cull now with the same centre (a knock is an event, not a frame).
+      if (Number.isFinite(this.lastCullX) && this.lastCullR > 0) {
+        const cx = this.lastCullX, cz = this.lastCullZ, r = this.lastCullR;
+        this.lastCullR = -1;
+        this.updateCulling(cx, cz, r);
+      }
+    }
+    const bulb = this.lampBulbIndex[id];
+    if (bulb >= 0 && this.lampBulbMesh) {
+      const l = this.lampPositions[bulb];
+      const dm = this.bulbDummy;
+      const h = l.heading;
+      dm.position.set(l.x + Math.sin(h) * 1.85, this.heightAtFn(l.x, l.z) + 5.85, l.z + Math.cos(h) * 1.85);
+      dm.rotation.set(0, h, 0);
+      dm.scale.setScalar(hide ? 0 : 1);
+      dm.updateMatrix();
+      this.lampBulbMesh.setMatrixAt(bulb, dm.matrix);
+      this.lampBulbMesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Start this frame's dynamic copies. */
+  beginDynamic(): void {
+    for (let i = 0; i < this.glbBatches.length; i++) this.glbBatches[i].dyn = 0;
+  }
+
+  /** One copy of `kind` drawn with `m` this frame (dropped past `DYNAMIC_SPARE` or for a kind with no GLB batch). */
+  addMatrix(kind: string, m: THREE.Matrix4): void {
+    const b = this.batchByKind.get(kind);
+    if (!b || b.dyn >= DYNAMIC_SPARE) return;
+    b.mesh.setMatrixAt(b.vis + b.dyn, m);
+    b.dyn++;
+  }
+
+  /** Upload this frame's dynamic copies (only the batches that had any, this frame or last). */
+  endDynamic(): void {
+    for (let i = 0; i < this.glbBatches.length; i++) {
+      const b = this.glbBatches[i];
+      if (b.dyn === 0 && b.lastDyn === 0) {
+        b.fullDirty = false;
+        continue;
+      }
+      b.mesh.count = b.vis + b.dyn;
+      b.mesh.visible = b.mesh.count > 0;
+      if (b.dyn > 0) {
+        const attr = b.mesh.instanceMatrix;
+        if (!b.fullDirty) {
+          attr.clearUpdateRanges();
+          attr.addUpdateRange(b.vis * 16, b.dyn * 16);
+        }
+        attr.needsUpdate = true;
+      }
+      b.lastDyn = b.dyn;
+      b.fullDirty = false;
+    }
+  }
+
+  /** Dynamic copies drawn this frame (all batches). */
+  get dynamicCount(): number {
+    let n = 0;
+    for (let i = 0; i < this.glbBatches.length; i++) n += this.glbBatches[i].dyn;
+    return n;
   }
 
   update(night: number): void {
