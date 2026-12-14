@@ -1072,6 +1072,7 @@ export {
   type GameBenchStep,
   type GameBenchReport,
   type GameBenchScenarioResult,
+  FrameOverrides,
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export * as gpu from './webgpu';
