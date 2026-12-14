@@ -110,6 +110,8 @@ export {
   createOceanRipplePbrMaps,
   createContactShadowTexture,
   createLightPoolTexture,
+  clearUrbanTextureCache,
+  urbanTextureCacheSize,
   type PbrTextureSet,
 } from './world/urbanTextures';
 export {

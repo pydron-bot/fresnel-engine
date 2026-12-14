@@ -36,6 +36,20 @@ interface CachedPbrPixels {
 
 const pbrPixelCache = new Map<string, CachedPbrPixels>();
 
+/**
+ * Drop the cached procedural pixels of the bark, foliage and metal sets (kept so a second material of the same kind
+ * skips the bake). Textures already made keep their data; the next request bakes again. Call when leaving a city for
+ * good (e.g. a single-page app unmounting the game).
+ */
+export function clearUrbanTextureCache(): void {
+  pbrPixelCache.clear();
+}
+
+/** How many procedural texture sets are cached (diagnostics, tests). */
+export function urbanTextureCacheSize(): number {
+  return pbrPixelCache.size;
+}
+
 function getCachedPbrSet(
   key: string,
   width: number,

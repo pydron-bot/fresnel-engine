@@ -220,3 +220,17 @@ describe('D2 Haptics.dispose removes the hidden iOS switch', () => {
     }
   });
 });
+
+describe('D4 urban texture pixel cache can be cleared', () => {
+  it('caches a baked set, clears it, and bakes again on the next request', async () => {
+    const m = await import('../src/world/urbanTextures');
+    m.clearUrbanTextureCache();
+    const a = m.createBarkPbrMaps(16);
+    expect(m.urbanTextureCacheSize()).toBe(1);
+    m.clearUrbanTextureCache();
+    expect(m.urbanTextureCacheSize()).toBe(0);
+    const b = m.createBarkPbrMaps(16);
+    expect(m.urbanTextureCacheSize()).toBe(1);
+    expect(Array.from(b.map.image.data as Uint8Array)).toEqual(Array.from(a.map.image.data as Uint8Array));
+  });
+});
