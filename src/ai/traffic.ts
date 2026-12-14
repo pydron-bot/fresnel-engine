@@ -38,7 +38,7 @@ import {
   type VehicleSpec,
   type VehicleState,
 } from '../physics/arcadeVehicle';
-import { bodiesMayTouch, collideVehicleStatic, collideVehicles, type CarContact } from '../physics/vehicleContacts';
+import { bodiesMayTouch, collideVehicleStatic, collideVehiclesFully, type CarContact } from '../physics/vehicleContacts';
 import {
   applyDamage,
   bodyworkDamage,
@@ -284,6 +284,20 @@ export interface TrafficAgent {
   home: ParkingSpotDef | null;
   /** A map-owned vehicle that was taken (`takeParked`): out of the world from then on. */
   away: boolean;
+  /**
+   * 6.6.1 recovery driver state: forward (1) or backing out (-1), seconds in that leg, the steer it last gave
+   * (eased: no flip-flopping), and the circling watch (yaw turned and where the window began, s into it). A driver
+   * that can't get back to its lane gives up (`recoverGaveUp`): it stops with its hazards on until it's recycled.
+   */
+  recoverGear: number;
+  recoverLeg: number;
+  recoverSteer: number;
+  recoverTurned: number;
+  recoverWinX: number;
+  recoverWinZ: number;
+  recoverWinT: number;
+  recoverCircles: number;
+  recoverGaveUp: boolean;
 }
 
 /** Per-archetype physics for woken traffic (a game's handling tables); defaults to the reference sedan. */
@@ -314,6 +328,66 @@ export interface TrafficPhysicsTables {
 }
 
 const NO_CONTROLS: VehicleControls = { throttle: 0, steer: 0, handbrake: false };
+/** A driver that gave up: foot on the brake where it stands. */
+const GAVE_UP: VehicleControls = { throttle: -1, steer: 0, handbrake: true };
+/**
+ * 6.6.1: lane-following cars never drive into another vehicle's body (any car, parked or woken, and the game's
+ * `externalBodies`: the player's car, the police): a step that would deepen an overlap with a body inflated by
+ * BODY_MARGIN is not taken. Held like that BLOCK_GIVE_UP s by something that won't move (a parked or woken car in the
+ * road, a wreck, or a car held by it in turn), it gives up: recycled out of view, else woken to back out round it.
+ */
+const BODY_MARGIN = 0.14;
+const BLOCK_GIVE_UP = 4;
+/** Out of the player's view beyond this, m: a hopeless car is recycled instead of worked free. */
+const UNSEEN_RANGE = 70;
+/** Body reach over which other drivers see a vehicle as a point per circle (the original's `LONG_REACH`). */
+const LONG_REACH = CAR_BODY.reach + 0.3;
+/** A woken car flying higher than this passes over the lane cars (vehicleContacts' CLEARANCE), m. */
+const CLEARANCE_Y = 1.1;
+/** Spatial buckets for the body checks: cells this size (> twice the longest reach), in a table this big. */
+const CELL = 16;
+const CELL_TABLE = 1024;
+/**
+ * The recovery driver (6.6.1): a leg backing out lasts at least REVERSE_MIN s; circling (more than a turn in
+ * CIRCLE_WINDOW s for under CIRCLE_SPAN m) backs it out, and a second time or RECOVER_GIVE_UP s without its lane it
+ * gives up. Its steering eases toward what it wants at STEER_EASE per s.
+ */
+const REVERSE_MIN = 1;
+const CIRCLE_WINDOW = 8;
+const CIRCLE_SPAN = 12;
+const RECOVER_GIVE_UP = 30;
+const STEER_EASE = 5;
+/** A lane car's yaw follows its motion with its forward part at least this fast, m/s (creeping sideways doesn't slew it). */
+const YAW_FLOOR_SPEED = 3;
+/** Rear-axle steering only from this speed, m/s (standing, a nudge sideways doesn't swing a bus round). */
+const PIVOT_MIN_SPEED = 0.5;
+/** A siren's pull-over is held this long after it passes, s (no in-and-out weaving as it goes by). */
+const SIREN_HOLD = 1.2;
+
+/** Deepest overlap of two bodies' circles at these poses, each grown by `margin`, m (≤ 0: apart). */
+export function bodyOverlap(
+  ax: number, az: number, ah: number, ab: CarBody,
+  bx: number, bz: number, bh: number, bb: CarBody,
+  margin = 0,
+): number {
+  const reach = ab.reach + bb.reach + 2 * margin;
+  if (Math.abs(ax - bx) > reach || Math.abs(az - bz) > reach) return -1;
+  const afx = Math.sin(ah), afz = Math.cos(ah);
+  const bfx = Math.sin(bh), bfz = Math.cos(bh);
+  const touch = ab.radius + bb.radius + 2 * margin;
+  let worst = -Infinity;
+  for (let i = 0; i < ab.offsets.length; i++) {
+    const px = ax + afx * ab.offsets[i];
+    const pz = az + afz * ab.offsets[i];
+    for (let j = 0; j < bb.offsets.length; j++) {
+      const dx = px - (bx + bfx * bb.offsets[j]);
+      const dz = pz - (bz + bfz * bb.offsets[j]);
+      const o = touch - Math.sqrt(dx * dx + dz * dz);
+      if (o > worst) worst = o;
+    }
+  }
+  return worst;
+}
 /** A stung driver's foot on the brake. */
 const STALL_BRAKE: VehicleControls = { throttle: -1, steer: 0, handbrake: false };
 /** A woken car rejoins its lane once this close to it (m), this square to it (rad) and its tyres have bitten. */
@@ -508,6 +582,21 @@ export class TrafficSystem {
   crossingBusyPredicate: ((edgeId: number) => boolean) | null = null;
   /** External siren vehicles (e.g. active duty police cruisers) that AI traffic pulls over for within `40 m`! */
   sirenSources: SirenSource[] = [];
+  /**
+   * 6.6.1: the game's other vehicles (the player's car, driven or left; police cars; wrecks), with their `body`.
+   * Lane-following cars stop short of them rather than drive into them (contacts are the game's to resolve).
+   */
+  externalBodies: readonly VehicleState[] = [];
+  /** Seconds each agent has been held short of a body (`BODY_MARGIN`), and by which (agent index, -2 external, -1 none). */
+  private readonly blockTime: Float32Array;
+  private readonly blockerOf: Int32Array;
+  /** Seconds left of each agent's pull-over for a siren (`SIREN_HOLD`). */
+  private readonly sirenHold: Float32Array;
+  /** Body-check buckets (rebuilt each update): first agent per cell, and the next in its cell. */
+  private readonly cellHead = new Int32Array(CELL_TABLE);
+  private readonly cellNext: Int32Array;
+  private playerX = Number.NaN;
+  private playerZ = Number.NaN;
 
   constructor(
     scene: THREE.Scene,
@@ -572,6 +661,10 @@ export class TrafficSystem {
     this.waitingJunction = new Int32Array(n).fill(-1);
     this.crossYieldTimer = new Float32Array(n);
     this.waitFrame = new Int32Array(n);
+    this.blockTime = new Float32Array(n);
+    this.blockerOf = new Int32Array(n).fill(-1);
+    this.sirenHold = new Float32Array(n);
+    this.cellNext = new Int32Array(n).fill(-1);
     this.nodeArms = new Int32Array(graph.nodes.length);
     {
       const arms = graph.nodes.map(() => new Set<number>());
@@ -724,6 +817,15 @@ export class TrafficSystem {
         tipped: false,
         home,
         away: false,
+        recoverGear: 1,
+        recoverLeg: 0,
+        recoverSteer: 0,
+        recoverTurned: 0,
+        recoverWinX: x,
+        recoverWinZ: z,
+        recoverWinT: 0,
+        recoverCircles: 0,
+        recoverGaveUp: false,
       });
       const ag = this.agents[this.agents.length - 1];
       ag.sim.body = this.bodyFor(archetype);
@@ -1163,6 +1265,10 @@ export class TrafficSystem {
       }
     }
 
+    this.playerX = playerPos ? playerPos.x : Number.NaN;
+    this.playerZ = playerPos ? playerPos.z : Number.NaN;
+    this.bucketAgents();
+
     const activeSirens: SirenSource[] = [...this.sirenSources];
     for (let i = 0; i < this.agents.length; i++) {
       const s = this.agents[i];
@@ -1227,8 +1333,14 @@ export class TrafficSystem {
           a.steerAngle += (THREE.MathUtils.clamp(diff * 0.6, -0.45, 0.45) - a.steerAngle) * Math.min(1, safeDt * 10);
           const wantSpd = a.maxSpeed * 1.32;
           a.speed += THREE.MathUtils.clamp(wantSpd - a.speed, -10 * safeDt, 8.5 * safeDt);
-          const nx = a.x + Math.sin(a.yaw) * a.speed * safeDt;
-          const nz = a.z + Math.cos(a.yaw) * a.speed * safeDt;
+          let nx = a.x + Math.sin(a.yaw) * a.speed * safeDt;
+          let nz = a.z + Math.cos(a.yaw) * a.speed * safeDt;
+          // 6.6.1: not through another car (the player's car it's after is the game's contact to resolve).
+          if (this.bodyBlocker(a, nx, nz, a.yaw) >= 0) {
+            nx = a.x;
+            nz = a.z;
+            a.speed = 0;
+          }
           if (collision) {
             const res = collision.resolveCircle(nx, nz, 1.1, VEHICLE_SOLIDS);
             a.x = res.x;
@@ -1303,17 +1415,25 @@ export class TrafficSystem {
           const along = (sx * sr.vx + sz * sr.vz) / srSpd;
           if (along > -6 && along < 38) {
             yieldingToSiren = true;
-            targetSpeed = Math.min(targetSpeed, 3.0);
             break;
           }
         }
       }
+      // 6.6.1: held a moment after the siren passes, so a pull-over doesn't flick in and out as it goes by.
+      if (yieldingToSiren) this.sirenHold[i] = SIREN_HOLD;
+      else if (this.sirenHold[i] > 0) {
+        this.sirenHold[i] = Math.max(0, this.sirenHold[i] - safeDt);
+        yieldingToSiren = !a.isPolice && !a.emergency && !panicking && !a.inTurn;
+      }
+      if (yieldingToSiren) targetSpeed = Math.min(targetSpeed, 3.0);
 
+      // 6.6.1 (1:1 original `clearDistance`): a long vehicle keeps its distance from its nose, not its middle.
+      const longerA = Math.max(0, (a.sim.body ?? CAR_BODY).reach - CAR_BODY.reach);
       let heldByPlayer = false;
       if (playerPos && !panicking) {
         const px = playerPos.x - a.x;
         const pz = playerPos.z - a.z;
-        const fwd = px * hdx + pz * hdz;
+        const fwd = px * hdx + pz * hdz - longerA;
         const lat = Math.abs(-px * hdz + pz * hdx);
         const stopGap = 11.0 * Math.max(0.65, tune.gap);
         if (fwd > 0 && fwd < stopGap && lat < 2.6) {
@@ -1330,7 +1450,8 @@ export class TrafficSystem {
       const fx0 = fromNode ? fromNode.x : a.x;
       const fz0 = fromNode ? fromNode.z : a.z;
       // Following distance grows with speed so even tailgating traits can still stop behind a stopped car.
-      const stopGap = 6.0 * Math.max(0.7, tune.gap);
+      // 6.6.1: never closer than two cars' bodies and a little (a tailgater's 4.2 m put its bumper in the car ahead).
+      const stopGap = Math.max(6.0 * Math.max(0.7, tune.gap), 2 * CAR_BODY.reach + 0.8);
       const followDist = Math.max(10.5 * tune.gap, stopGap + 2 + (a.speed * a.speed) / (2 * 8));
       const scan = tune.overtakes ? OVERTAKE_START_CLEAR_DIST + 20 : 30;
       const ovTargetId = a.overtaking ? this.overtakeTarget[i] : -1;
@@ -1351,11 +1472,36 @@ export class TrafficSystem {
         if (dx > scan || dx < -scan) continue;
         const dz = b.z - a.z;
         if (dz > scan || dz < -scan) continue;
-        const fwd = dx * hdx + dz * hdz;
-        const lat = -dx * hdz + dz * hdx;
+        let fwd = dx * hdx + dz * hdz;
+        let lat = -dx * hdz + dz * hdx;
         const bhx = Math.sin(b.yaw);
         const bhz = Math.cos(b.yaw);
         const dirDot = bhx * hdx + bhz * hdz;
+        // 6.6.1 (1:1 original `vehicleObstacles`): a long body (a bus, a fire truck) is seen a point per collision
+        // circle, so whoever queues behind or meets one crossing stops at the end of it, not at its middle.
+        const bBody = b.sim.body ?? CAR_BODY;
+        let wideB = 0;
+        let longerB = 0;
+        if (bBody.reach > LONG_REACH) {
+          wideB = Math.max(0, bBody.halfWidth - 1);
+          longerB = bBody.reach - CAR_BODY.reach;
+          let bestF = Infinity;
+          for (let k = 0; k < bBody.offsets.length; k++) {
+            const o = bBody.offsets[k];
+            const ox = dx + bhx * o;
+            const oz = dz + bhz * o;
+            const f = ox * hdx + oz * hdz;
+            const l = -ox * hdz + oz * hdx;
+            if (f > 0 && f < bestF && Math.abs(l) < 2.15 + wideB) {
+              bestF = f;
+              fwd = f;
+              lat = l;
+            }
+          }
+          if (bestF < Infinity) fwd += CAR_BODY.reach - bBody.radius;
+        }
+        // Distance to it from our nose's side of things (a long vehicle's nose is further out).
+        const fwdF = fwd - longerA;
 
         if (dirDot < -0.3) {
           // Opposite-direction traffic is never a follow or overtake target.
@@ -1381,10 +1527,10 @@ export class TrafficSystem {
         if (dirDot < 0.7) {
           // Anything physically ahead in our lane (a turning car, a car slewed at a stop) is an obstacle,
           // whatever its heading: brake for it like a leader.
-          if (fwd > 0 && Math.abs(lat) < 2.15 && fwd < followDist) {
+          if (fwd > 0 && Math.abs(lat) < 2.15 + wideB && fwdF < followDist) {
             if (fwd < distToEnd + 2) leadOnApproach = false;
             const bAlong = Math.max(0, b.speed * dirDot);
-            targetSpeed = Math.min(targetSpeed, fwd < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, fwd - stopGap)));
+            targetSpeed = Math.min(targetSpeed, fwdF < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, fwdF - stopGap)));
           }
           // Cross traffic (junction conflicts): predict the closest approach with current velocities.
           // Only cars that have NOT yet committed to a junction box yield; committed cars (turning or
@@ -1421,22 +1567,23 @@ export class TrafficSystem {
           const bLane = (b.x - fx0) * -ez + (b.z - fz0) * ex;
           if (bLane > 0.8 && bLane < 4.6) {
             if (along > 0 && along < distToEnd) sameLaneAhead++;
-            if (!a.overtaking && a.laneOffset < 2.0 && along > -3 && along < followDist && b.id !== ovTargetId) {
+            const alongF = along - longerA - longerB;
+            if (!a.overtaking && a.laneOffset < 2.0 && along > -3 && alongF < followDist && b.id !== ovTargetId) {
               const bAlong = Math.max(0, b.speed * dirDot);
-              targetSpeed = Math.min(targetSpeed, along < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, along - stopGap)));
+              targetSpeed = Math.min(targetSpeed, alongF < stopGap ? 0 : bAlong + Math.sqrt(2 * 7 * Math.max(0, alongF - stopGap)));
             }
           }
         }
-        if (fwd > 0 && Math.abs(lat) < 2.15) {
+        if (fwd > 0 && Math.abs(lat) < 2.15 + wideB) {
           if (fwd < distToEnd + 2) leadOnApproach = false;
-          if (fwd < followDist && b.id !== ovTargetId) {
-            if (fwd < slowLeaderFwd) {
-              slowLeaderFwd = fwd;
+          if (fwdF < followDist && b.id !== ovTargetId) {
+            if (fwdF < slowLeaderFwd) {
+              slowLeaderFwd = fwdF;
               slowLeader = b;
             }
             const bAlong = Math.max(0, b.speed * dirDot);
-            const kinematic = bAlong + Math.sqrt(2 * 7 * Math.max(0, fwd - stopGap));
-            targetSpeed = Math.min(targetSpeed, fwd < stopGap ? 0 : Math.min(kinematic, Math.max(b.speed * 0.88, kinematic * 0.6)));
+            const kinematic = bAlong + Math.sqrt(2 * 7 * Math.max(0, fwdF - stopGap));
+            targetSpeed = Math.min(targetSpeed, fwdF < stopGap ? 0 : Math.min(kinematic, Math.max(b.speed * 0.88, kinematic * 0.6)));
             if (b.speed < a.maxSpeed * 0.55) blockedBySlowCar = true;
           }
         }
@@ -1552,6 +1699,7 @@ export class TrafficSystem {
           : yieldingToSiren
           ? Math.min(a.edge.roadWidth * 0.5 - 1.15, 4.1)
           : 2.6 + wander;
+      const prevOffset = a.laneOffset;
       a.laneOffset += (wantOffset - a.laneOffset) * Math.min(1, safeDt * 3.8);
 
       // v6.3.0: on burst tyres (a stinger) it runs on its rims at FLAT_TOP less of its top speed, for good.
@@ -1561,8 +1709,66 @@ export class TrafficSystem {
       const accel = targetSpeed > a.speed ? (panicking || a.emergency ? 8.2 : 5.4) : 13.0;
       const prevSpeed = a.speed;
       a.speed += THREE.MathUtils.clamp(targetSpeed - a.speed, -accel * safeDt, accel * safeDt);
+
+      // 6.6.1: never into another vehicle's body. Where this step would take it (along the turn or the lane), and
+      // whether that's deeper into anything: then it stays put this step (a hard stop; the headway above keeps that rare).
+      let blocker = -1;
+      if (a.speed > 0.01 || (!a.inTurn && Math.abs(a.laneOffset - prevOffset) > 1e-5)) {
+        const ds = a.speed * safeDt;
+        let nx: number, nz: number;
+        let nh = a.yaw;
+        if (a.inTurn) {
+          const u = Math.min(1, a.turnU + ds / a.turnLen);
+          const om = 1 - u;
+          nx = om * om * a.p0x + 2 * om * u * a.p1x + u * u * a.p2x;
+          nz = om * om * a.p0z + 2 * om * u * a.p1z + u * u * a.p2z;
+          const tx = 2 * om * (a.p1x - a.p0x) + 2 * u * (a.p2x - a.p1x);
+          const tz = 2 * om * (a.p1z - a.p0z) + 2 * u * (a.p2z - a.p1z);
+          // Its nose follows the curve at the rate-limited pace below.
+          if (tx * tx + tz * tz > 1e-4) {
+            const turnStep = (1.5 + Math.min(1.85, a.speed * 0.18)) * safeDt;
+            nh = a.yaw + THREE.MathUtils.clamp(wrapAngle(Math.atan2(tx, tz) - a.yaw), -turnStep, turnStep);
+          }
+        } else {
+          const np = this.graph.lanePosition(a.edge, Math.min(1, a.t + ds / Math.max(1, a.edge.length)), a.laneOffset);
+          nx = np.x;
+          nz = np.z;
+        }
+        // A long vehicle's nose swings about its rear axle (below): where that leaves it pointing.
+        const pv = this.pivotOf(a);
+        if (pv > 0) nh = a.speed > PIVOT_MIN_SPEED ? Math.atan2(nx - (a.x - Math.sin(a.yaw) * pv), nz - (a.z - Math.cos(a.yaw) * pv)) : a.yaw;
+        blocker = this.bodyBlocker(a, nx, nz, nh);
+      }
+      if (blocker !== -1) {
+        a.speed = 0;
+        a.laneOffset = prevOffset;
+        a.braking = true;
+        this.blockTime[i] += safeDt;
+        this.blockerOf[i] = blocker;
+        if (this.blockTime[i] > BLOCK_GIVE_UP) {
+          // Held by something that isn't going anywhere (a parked, woken or burnt-out car in the road, or a car held
+          // by this one in turn; one of the game's own vehicles for twice as long: the original's drivers push
+          // through after a long wait): recycled where nobody sees, else woken to back out and round it.
+          const b = blocker >= 0 ? this.agents[blocker] : null;
+          if (b ? b.loose || b.parked || b.wrecked || !b.occupied || this.blockerOf[blocker] === i : this.blockTime[i] > BLOCK_GIVE_UP * 2) {
+            this.blockTime[i] = 0;
+            this.blockerOf[i] = -1;
+            const unseen = playerPos !== undefined && Math.hypot(a.x - playerPos.x, a.z - playerPos.z) > UNSEEN_RANGE;
+            if (!(playerPos && unseen && this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126))) {
+              this.wake(a);
+              a.recoverGear = -1;
+              a.recoverLeg = 0;
+            }
+            continue;
+          }
+        }
+      } else {
+        this.blockTime[i] = 0;
+        this.blockerOf[i] = -1;
+      }
       const longAccel = (a.speed - prevSpeed) / safeDt;
 
+      const x0 = a.x, z0 = a.z, yaw0 = a.yaw;
       let desiredYaw = a.yaw;
       let teleported = false;
       if (a.inTurn) {
@@ -1600,8 +1806,12 @@ export class TrafficSystem {
         const remDist = (1 - a.t) * a.edge.length;
 
         if (a.nextEdge && remDist <= turnLead && this.isArbitrated(a.edge.to) && this.heldJunction[i] !== a.edge.to) {
-          // No reservation for this junction box: hold at the box entry instead of starting the turn.
-          a.t = Math.min(a.t, 1 - turnLead / Math.max(1, a.edge.length));
+          // No reservation for this junction box: hold at the box entry instead of starting the turn. 6.6.1: one
+          // already past it (put back on its lane there after a knock) holds where it is: pulled back, it would land
+          // in whoever is queued behind.
+          const entryT = 1 - turnLead / Math.max(1, a.edge.length);
+          if (a.t - entryT < 0.3 / Math.max(1, a.edge.length)) a.t = Math.min(a.t, entryT);
+          else a.t -= (a.speed * safeDt) / Math.max(1, a.edge.length);
           a.speed = 0;
           const pos = this.graph.lanePosition(a.edge, a.t, a.laneOffset);
           a.x = pos.x;
@@ -1630,15 +1840,32 @@ export class TrafficSystem {
             desiredYaw = Math.atan2(a.edge.dx, a.edge.dz);
             a.yaw = desiredYaw;
           } else {
-            // At (near) standstill a lane-offset change (drift, pull-over) is pure sideways motion: keep the
-            // car aligned with the road instead of slewing it towards the kerb.
-            desiredYaw = mvx * mvx + mvz * mvz > 1e-5 && a.speed > 0.8 ? Math.atan2(mvx, mvz) : Math.atan2(a.edge.dx, a.edge.dz);
+            // Along its motion, as if going at least YAW_FLOOR_SPEED forward (6.6.1): creeping in a queue, a
+            // lane-offset change (drift, pull-over) is mostly sideways and would slew the car to and fro.
+            // Standing still it's a sideways shuffle, so the slew fades in from a crawl (no switch to flick between).
+            const ex = a.edge.dx, ez = a.edge.dz;
+            const mvF = Math.max(mvx * ex + mvz * ez, YAW_FLOOR_SPEED * safeDt);
+            const mvL = (-mvx * ez + mvz * ex) * THREE.MathUtils.clamp((a.speed - 0.3) / 1.5, 0, 1);
+            desiredYaw = Math.atan2(ex * mvF - ez * mvL, ez * mvF + ex * mvL);
           }
         }
       }
 
+      // 6.6.1 rear-axle steering (`VehicleSpec.pivot`, the long vehicles): its middle keeps to the lane and its rear
+      // axle trails it, moving only along the way it points (a bus's tail follows instead of swinging out).
+      const pivot = this.pivotOf(a);
+      if (pivot > 0 && !teleported && a.speed > PIVOT_MIN_SPEED) {
+        const mx = a.x - x0, mz = a.z - z0;
+        const rx = a.x - (x0 - Math.sin(yaw0) * pivot);
+        const rz = a.z - (z0 - Math.cos(yaw0) * pivot);
+        desiredYaw = mx * mx + mz * mz > 1e-10 && rx * rx + rz * rz > 1e-6 ? Math.atan2(rx, rz) : a.yaw;
+      } else if (pivot > 0 && !teleported) {
+        // Standing (a queue, a lane-offset change at a crawl): a sideways nudge isn't a turn.
+        desiredYaw = a.yaw;
+      }
+
       const yawDiff = wrapAngle(desiredYaw - a.yaw);
-      const maxSteerRate = (1.5 + Math.min(1.85, a.speed * 0.18)) * safeDt;
+      const maxSteerRate = (pivot > 0 ? 4 : 1.5 + Math.min(1.85, a.speed * 0.18)) * safeDt;
       const yawStep = THREE.MathUtils.clamp(yawDiff, -maxSteerRate, maxSteerRate);
       a.yaw = wrapAngle(a.yaw + yawStep);
       const instYawRate = yawStep / safeDt;
@@ -1679,7 +1906,7 @@ export class TrafficSystem {
         const bx = b.sim.x, bz = b.sim.z;
         const ma = this.specFor(a.archetype).mass;
         const mb = this.specFor(b.archetype).mass;
-        const impact = collideVehicles(a.sim, b.sim, this.contact, ma, mb);
+        const impact = collideVehiclesFully(a.sim, b.sim, this.contact, ma, mb);
         if (impact > 0 || bx !== b.sim.x || bz !== b.sim.z) {
           this.wake(b);
           this.pullFromSim(a);
@@ -1733,6 +1960,82 @@ export class TrafficSystem {
     if (!this.visualHooks) this.syncMeshes(simTime);
   }
 
+  /** How far behind its middle `a` turns about (its archetype's rear axle, `VehicleSpec.pivot`; 0: about its middle), m. */
+  private pivotOf(a: TrafficAgent): number {
+    return this.specFor(a.archetype).pivot ?? 0;
+  }
+
+  /** The body-check buckets' cell for (x, z). */
+  private cellOf(x: number, z: number): number {
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    return ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & (CELL_TABLE - 1);
+  }
+
+  /** Bucket every agent by where it is (once an update: cells are wider than two bodies plus a step). */
+  private bucketAgents(): void {
+    this.cellHead.fill(-1);
+    for (let i = 0; i < this.agents.length; i++) {
+      const a = this.agents[i];
+      if (a.away) continue;
+      const c = this.cellOf(a.x, a.z);
+      this.cellNext[i] = this.cellHead[c];
+      this.cellHead[c] = i;
+    }
+  }
+
+  /**
+   * Would moving `a`'s middle to (nx, nz) at heading `nh` take it deeper into another vehicle's body (agents, and the
+   * game's `externalBodies`)? Returns the blocker's agent index, -2 for an external body, -1 for none.
+   */
+  private bodyBlocker(a: TrafficAgent, nx: number, nz: number, nh: number): number {
+    const ab = a.sim.body ?? CAR_BODY;
+    const ext = this.externalBodies;
+    for (let k = 0; k < ext.length; k++) {
+      const e = ext[k];
+      if (e === a.sim || e.y > CLEARANCE_Y) continue;
+      const eb = e.body ?? CAR_BODY;
+      const d1 = bodyOverlap(nx, nz, nh, ab, e.x, e.z, e.heading, eb, BODY_MARGIN);
+      if (d1 > 0 && d1 > bodyOverlap(a.x, a.z, a.yaw, ab, e.x, e.z, e.heading, eb, BODY_MARGIN) + 1e-6) return -2;
+    }
+    const cx = Math.floor(a.x / CELL);
+    const cz = Math.floor(a.z / CELL);
+    for (let ox = -1; ox <= 1; ox++) {
+      for (let oz = -1; oz <= 1; oz++) {
+        const c = ((Math.imul(cx + ox, 73856093) ^ Math.imul(cz + oz, 19349663)) >>> 0) & (CELL_TABLE - 1);
+        for (let j = this.cellHead[c]; j >= 0; j = this.cellNext[j]) {
+          const b = this.agents[j];
+          if (b === a || b.away) continue;
+          // A woken car is where its physics put it; a lane car where it was drawn.
+          const bx = b.loose ? b.sim.x : b.x;
+          const bz = b.loose ? b.sim.z : b.z;
+          const bh = b.loose ? b.sim.heading : b.yaw;
+          if (b.loose && b.sim.y > CLEARANCE_Y) continue;
+          const bb = b.sim.body ?? CAR_BODY;
+          const d1 = bodyOverlap(nx, nz, nh, ab, bx, bz, bh, bb, BODY_MARGIN);
+          if (d1 > 0 && d1 > bodyOverlap(a.x, a.z, a.yaw, ab, bx, bz, bh, bb, BODY_MARGIN) + 1e-6) return j;
+        }
+      }
+    }
+    return -1;
+  }
+
+  /** Would `a` put back on its lane (`recoverEdge` at `recoverT`, square to it) touch any other vehicle's body? */
+  private laneSpotTaken(a: TrafficAgent): boolean {
+    const e = a.recoverEdge!;
+    const p = this.graph.lanePosition(e, a.recoverT, 2.6);
+    const h = Math.atan2(e.dx, e.dz);
+    const ab = a.sim.body ?? CAR_BODY;
+    for (const o of this.externalBodies) {
+      if (o !== a.sim && o.y <= CLEARANCE_Y && bodyOverlap(p.x, p.z, h, ab, o.x, o.z, o.heading, o.body ?? CAR_BODY, BODY_MARGIN) > 0) return true;
+    }
+    for (const b of this.agents) {
+      if (b === a || b.away) continue;
+      if (bodyOverlap(p.x, p.z, h, ab, b.sim.x, b.sim.z, b.sim.heading, b.sim.body ?? CAR_BODY, BODY_MARGIN) > 0) return true;
+    }
+    return false;
+  }
+
   /** Copy a lane-following car's motion into its physics state. */
   private mirrorSim(a: TrafficAgent): void {
     const s = a.sim;
@@ -1765,6 +2068,8 @@ export class TrafficSystem {
     a.recoverReverse = 0;
     a.recoverStuck = 0;
     a.recoverEdge = null;
+    a.recoverGaveUp = false;
+    a.recoverCircles = 0;
     const s = a.sim;
     s.spin = s.slide = s.burnout = s.launchTime = 0;
     this.mirrorSim(a);
@@ -1786,6 +2091,15 @@ export class TrafficSystem {
       a.recoverRefresh = 0;
       a.recoverStuck = 0;
       a.recoverReverse = 0;
+      a.recoverGear = 1;
+      a.recoverLeg = 0;
+      a.recoverSteer = 0;
+      a.recoverTurned = 0;
+      a.recoverWinT = 0;
+      a.recoverWinX = a.sim.x;
+      a.recoverWinZ = a.sim.z;
+      a.recoverCircles = 0;
+      a.recoverGaveUp = false;
     }
     this.pullFromSim(a);
   }
@@ -1833,10 +2147,16 @@ export class TrafficSystem {
     if (driven && a.stall > 0) {
       // Stung (a stinger): stamp on the brake and sit a moment.
       c = forwardSpeed(s) > 0.5 ? STALL_BRAKE : NO_CONTROLS;
+    } else if (driven && a.recoverGaveUp) {
+      // Gave up getting back to its lane: it waits, hazards on, and goes once nobody is looking.
+      c = GAVE_UP;
+      a.hazards = true;
+      if (Math.hypot(s.x - this.playerX, s.z - this.playerZ) > UNSEEN_RANGE && this.recycleAgentNear(a, this.playerX, this.playerZ, 54, 126)) return;
     } else if (driven && s.spin < 0.2) {
       const ctrl = this.recoveryControls(a, dt);
       c = ctrl.controls;
       rejoin = ctrl.rejoin;
+      this.watchCircling(a, dt);
     }
     this.fromScratch.x = s.x;
     this.fromScratch.z = s.z;
@@ -1876,8 +2196,9 @@ export class TrafficSystem {
       }
       return;
     }
-    // Back onto its lane only with all four wheels on the road (not mid-jump or up a ramp).
-    if (rejoin && a.recoverEdge && !s.airborne && s.y <= 0) {
+    // Back onto its lane only with all four wheels on the road (not mid-jump or up a ramp), and not into anyone
+    // (6.6.1: lane cars don't push each other apart, so it waits on physics until its spot in the lane is clear).
+    if (rejoin && a.recoverEdge && !s.airborne && s.y <= 0 && !this.laneSpotTaken(a)) {
       a.edge = a.recoverEdge;
       a.t = a.recoverT;
       a.nextEdge = null;
@@ -1888,35 +2209,69 @@ export class TrafficSystem {
     }
   }
 
-  /** The recovery driver: back to the nearest lane running its way, then onto it. */
+  /**
+   * 6.6.1: a woken car going round in circles (more than a full turn in CIRCLE_WINDOW s, under CIRCLE_SPAN m from
+   * where it began) backs out and picks its lane afresh; the second time, or after RECOVER_GIVE_UP s without its
+   * lane, it gives up (`recoverGaveUp`).
+   */
+  private watchCircling(a: TrafficAgent, dt: number): void {
+    const s = a.sim;
+    a.recoverTurned += Math.abs(s.yawRate) * dt;
+    a.recoverWinT += dt;
+    if (a.recoverWinT >= CIRCLE_WINDOW) {
+      if (a.recoverTurned > Math.PI * 2 && Math.hypot(s.x - a.recoverWinX, s.z - a.recoverWinZ) < CIRCLE_SPAN) {
+        a.recoverCircles++;
+        a.recoverGear = -1;
+        a.recoverLeg = 0;
+        a.recoverEdge = null;
+        if (a.recoverCircles >= 2) a.recoverGaveUp = true;
+      }
+      a.recoverWinT = 0;
+      a.recoverTurned = 0;
+      a.recoverWinX = s.x;
+      a.recoverWinZ = s.z;
+    }
+    if (a.looseTime > RECOVER_GIVE_UP) a.recoverGaveUp = true;
+  }
+
+  /** How well lane `e` (at its point nearest the car) suits a woken car to rejoin: distance plus a turn-round penalty. */
+  private recoverScore(s: VehicleState, e: RoadEdge): { score: number; t: number } {
+    const na = this.graph.nodes[e.from];
+    const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
+    if (along < -8 || along > e.length + 8) return { score: Infinity, t: 0 };
+    const t = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
+    const lp = this.graph.lanePosition(e, t, 2.6);
+    const d = Math.hypot(lp.x - s.x, lp.z - s.z);
+    if (d > 30) return { score: Infinity, t };
+    const align = Math.sin(s.heading) * e.dx + Math.cos(s.heading) * e.dz;
+    return { score: d + (align < -0.2 ? 18 : (1 - align) * 4.5), t };
+  }
+
+  /**
+   * The recovery driver: back to the nearest lane running its way, then onto it. 6.6.1: it keeps the lane it chose
+   * unless another is clearly better (no flip-flopping between two), eases its wheel, slows for a point it couldn't
+   * turn into at its speed (never aiming inside its turning circle), and backs out in legs of at least REVERSE_MIN s.
+   */
   private recoveryControls(a: TrafficAgent, dt: number): { controls: VehicleControls; rejoin: boolean } {
     const s = a.sim;
+    const spec = this.specFor(a.archetype);
     a.recoverRefresh -= dt;
     if (!a.recoverEdge || a.recoverRefresh <= 0) {
       a.recoverRefresh = 0.5;
-      const fx = Math.sin(s.heading), fz = Math.cos(s.heading);
+      const keep = a.recoverEdge ? this.recoverScore(s, a.recoverEdge).score : Infinity;
       let best: RoadEdge | null = null;
-      let bestT = 0;
       let bestScore = Infinity;
       for (let ei = 0; ei < this.graph.edges.length; ei++) {
         const e = this.graph.edges[ei];
-        const na = this.graph.nodes[e.from];
-        const along = (s.x - na.x) * e.dx + (s.z - na.z) * e.dz;
-        if (along < -8 || along > e.length + 8) continue;
-        const t = THREE.MathUtils.clamp(along / Math.max(1, e.length), 0.04, 0.9);
-        const lp = this.graph.lanePosition(e, t, 2.6);
-        const d = Math.hypot(lp.x - s.x, lp.z - s.z);
-        if (d > 30) continue;
-        const align = fx * e.dx + fz * e.dz;
-        const score = d + (align < -0.2 ? 18 : (1 - align) * 4.5);
-        if (score < bestScore) {
-          bestScore = score;
+        const sc = this.recoverScore(s, e).score;
+        if (sc < bestScore) {
+          bestScore = sc;
           best = e;
-          bestT = t;
         }
       }
-      a.recoverEdge = best;
-      a.recoverT = bestT;
+      // Switch lanes only for a clearly better one (3 m): two near-equal lanes would otherwise swap every refresh.
+      if (best && best !== a.recoverEdge && bestScore < keep - 3) a.recoverEdge = best;
+      else if (!a.recoverEdge || keep === Infinity) a.recoverEdge = best;
     }
     const e = a.recoverEdge;
     if (!e) return { controls: { throttle: -0.4, steer: 0, handbrake: false }, rejoin: false };
@@ -1931,31 +2286,50 @@ export class TrafficSystem {
     if (cross < REJOIN_CROSS && Math.abs(yawOff) < REJOIN_ANGLE && s.spin === 0 && vF > -0.5) {
       return { controls: NO_CONTROLS, rejoin: true };
     }
-    // Stuck against something: back out for a moment, wheel the other way.
-    if (a.recoverReverse > 0) {
-      a.recoverReverse -= dt;
-      return { controls: { throttle: -0.8, steer: yawOff >= 0 ? 0.9 : -0.9, handbrake: false }, rejoin: false };
-    }
-    if (Math.abs(vF) < 0.8) {
-      a.recoverStuck += dt;
-      if (a.recoverStuck > 1.6) {
-        a.recoverStuck = 0;
-        a.recoverReverse = 1.1;
-      }
-    } else a.recoverStuck = 0;
     // Aim a little way down the lane (closer when it's nearly there, so it lines up square).
     const lead = THREE.MathUtils.clamp(cross * 1.6 + 3, 4, 12);
     const aimT = THREE.MathUtils.clamp((along + lead) / Math.max(1, e.length), 0.04, 1);
     const aim = this.graph.lanePosition(e, aimT, 2.6);
-    const diff = wrapAngle(Math.atan2(aim.x - s.x, aim.z - s.z) - s.heading);
-    // Pointing the wrong way and slow: reverse round rather than circle.
-    if (Math.abs(diff) > 2.2 && Math.abs(vF) < 3) {
-      return { controls: { throttle: -0.7, steer: diff >= 0 ? -0.8 : 0.8, handbrake: false }, rejoin: false };
+    const ax = aim.x - s.x, az = aim.z - s.z;
+    const diff = wrapAngle(Math.atan2(ax, az) - s.heading);
+    a.recoverLeg += dt;
+
+    // Gear: back out when stuck (wanting to move, not moving) or pointing well away from the aim at a crawl; a leg
+    // backing out lasts REVERSE_MIN s at least and ends once the nose has come round (hysteresis: no gear hunting).
+    if (a.recoverGear < 0) {
+      if (a.recoverLeg > REVERSE_MIN && (Math.abs(diff) < 1.2 || a.recoverLeg > REVERSE_MIN * 2.5)) {
+        a.recoverGear = 1;
+        a.recoverLeg = 0;
+        a.recoverStuck = 0;
+      }
+    } else {
+      if (Math.abs(vF) < 0.8) a.recoverStuck += dt;
+      else a.recoverStuck = 0;
+      if (a.recoverStuck > 1.6 || (Math.abs(diff) > 2.2 && Math.abs(vF) < 3 && a.recoverLeg > 0.5)) {
+        a.recoverGear = -1;
+        a.recoverLeg = 0;
+        a.recoverStuck = 0;
+      }
     }
-    const want = Math.abs(diff) > 0.9 ? 3 : RECOVER_SPEED;
-    const throttle = THREE.MathUtils.clamp((want - vF) * 0.45, -1, 0.7);
-    const steer = THREE.MathUtils.clamp(-diff * 2.3, -1, 1);
-    return { controls: { throttle, steer, handbrake: false }, rejoin: false };
+
+    let throttle: number;
+    let want: number;
+    if (a.recoverGear < 0) {
+      // Reversing flips which way the wheel turns the car: opposite lock swings the nose round toward the aim.
+      want = -3;
+      throttle = vF > 0.5 ? -1 : -0.75;
+    } else {
+      want = Math.abs(diff) > 0.9 ? 3 : RECOVER_SPEED;
+      // Never aim inside the turning circle: the radius that reaches the aim point, and the speed that turns that tight.
+      const dist = Math.hypot(ax, az);
+      const need = dist / Math.max(0.05, 2 * Math.sin(Math.min(Math.abs(diff), Math.PI / 2)));
+      const turnable = Math.min(need * spec.steerRate * 0.8, Math.sqrt(spec.latAccel * need) * 0.8);
+      want = Math.max(1.2, Math.min(want, turnable));
+      throttle = THREE.MathUtils.clamp((want - vF) * 0.45, -1, 0.7);
+    }
+    const wantSteer = THREE.MathUtils.clamp(-diff * 2.3, -1, 1) * (a.recoverGear < 0 ? -1 : 1);
+    a.recoverSteer += THREE.MathUtils.clamp(wantSteer - a.recoverSteer, -STEER_EASE * dt, STEER_EASE * dt);
+    return { controls: { throttle, steer: a.recoverSteer, handbrake: false }, rejoin: false };
   }
 
   private snapBackToNearestRoad(a: TrafficAgent): void {

@@ -13,6 +13,8 @@
  *    `calm / fighter / armed` combat tempers (punching & shooting back + collectible weapon/cash drops).
  */
 import type { CollisionWorld } from '../physics/collision';
+import type { CarBody } from '../physics/arcadeVehicle';
+import { collidePedVehicle, PED_RADIUS } from '../physics/vehicleContacts';
 import type { CullBounds } from '../assets/characterBatch';
 import type { RoadEdge, RoadGraph } from './roadGraph';
 import { SpatialHash2D } from './spatialHash';
@@ -261,6 +263,26 @@ export interface CrossingVehicleView {
   vz: number;
   halfWidth?: number;
   halfLength?: number;
+  /**
+   * 6.6.1: the vehicle's heading and collision body (its circles: `CarBody`). With them people are struck by, and
+   * pushed out of, its real footprint (a bus's whole length; 1:1 original `touchesCar` / `collidePedVehicle`)
+   * instead of the `halfWidth` × `halfLength` box round its middle.
+   */
+  heading?: number;
+  body?: CarBody;
+}
+
+/** 1:1 original `touchesCar`: is someone at (px, pz) within a person's reach (+0.1 m) of any of the body's circles? */
+function touchesBody(px: number, pz: number, x: number, z: number, heading: number, body: CarBody): boolean {
+  const reach = body.radius + PED_RADIUS + 0.1;
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  for (let i = 0; i < body.offsets.length; i++) {
+    const dx = x + fx * body.offsets[i] - px;
+    const dz = z + fz * body.offsets[i] - pz;
+    if (dx * dx + dz * dz < reach * reach) return true;
+  }
+  return false;
 }
 
 export function buildSidewalkNetwork(
@@ -1337,7 +1359,7 @@ export class SidewalkCrowdSim {
           const lat = rx * fz - rz * fx;
           const hw = (v.halfWidth ?? 1.0) + 0.36;
           const hl = (v.halfLength ?? 2.2) + 0.36;
-          if (sp > 4.2 && Math.abs(along) < hl && Math.abs(lat) < hw) {
+          if (sp > 4.2 && (v.body && v.heading !== undefined ? touchesBody(p.x, p.z, v.x, v.z, v.heading, v.body) : Math.abs(along) < hl && Math.abs(lat) < hw)) {
             p.mode = 'down';
             p.cower = 0;
             p.kerb = false;
@@ -1585,6 +1607,19 @@ export class SidewalkCrowdSim {
 
       const spd = WALK_SPEED * activePace;
       this.steerVelocity(p, (dx / dist) * spd, (dz / dist) * spd, safeDt, collision);
+    }
+
+    // 6.6.1 (1:1 original `collidePedVehicle`): nobody on their feet stands inside a vehicle's body (parked, moving,
+    // a wreck); they're pushed out of its circles. Only vehicles that carry their body (`CrossingVehicleView.body`).
+    for (let vi = 0; vi < vehicles.length; vi++) {
+      const v = vehicles[vi];
+      if (!v.body || v.heading === undefined) continue;
+      const reach = v.body.reach + PED_RADIUS;
+      for (let i = 0; i < this.pedestrians.length; i++) {
+        const p = this.pedestrians[i];
+        if (p.mode === 'down' || Math.abs(p.x - v.x) > reach || Math.abs(p.z - v.z) > reach) continue;
+        collidePedVehicle(p, v as { x: number; z: number; heading: number; body: CarBody }, PED_RADIUS);
+      }
     }
 
     return events;
