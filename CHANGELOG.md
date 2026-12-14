@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.6.1
 
 ### Fixed: vehicle collisions, long-vehicle steering, AI driving, gunfire on cars
 - **Vehicles passed through each other** (a pickup and a van inside a bus at a crosswalk). Lane-following traffic
