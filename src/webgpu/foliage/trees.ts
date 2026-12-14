@@ -704,6 +704,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
   const projScreen = new THREE.Matrix4();
   const order = new Int32Array(N);
   const d2Arr = new Float32Array(N);
+  const byDistance = (a: number, b: number): number => d2Arr[a] - d2Arr[b];
   let baked = false;
   let needRebake = false;
   pbr.ready.then(() => { needRebake = true; });
@@ -797,8 +798,11 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
           const dx = spots[i].x - cp.x, dz = spots[i].z - cp.z;
           d2Arr[i] = dx * dx + dz * dz;
         }
-        const sorted = Array.from(order).sort((a, b) => d2Arr[a] - d2Arr[b]).slice(0, POOL);
-        sorted.forEach((idx, j) => {
+        // Nearest first, sorted in place (no array copies or comparator closure per frame).
+        order.sort(byDistance);
+        const shown = Math.min(N, POOL);
+        for (let j = 0; j < shown; j++) {
+          const idx = order[j];
           const s = spots[idx];
           let m = pool[j];
           if (!m) {
@@ -815,7 +819,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
           m.matrixWorldNeedsUpdate = true;
           m.frustumCulled = o.culling;
           m.visible = true;
-        });
+        }
         return;
       }
 
