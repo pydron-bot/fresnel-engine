@@ -1326,7 +1326,8 @@ provides:
   `TrafficSystem.attachVehicleArchetypes` takes these.
 - `createInstance(archetype, paintHex)`: a hero car instance with steerable wheels.
 
-`CharacterBodies(scene, assetBaseUrl, opts)` draws GPU-skinned crowds, **one draw per body kind**:
+`CharacterBodies(scene, assetBaseUrl, opts)` draws GPU-skinned crowds, **one draw per body kind** (two with a split
+distance LOD):
 
 - **Data texture.** The vertex shader reads bone matrices, palette, look bits and the instance transform from a data
   texture, indexed by `instanceIndex`.
@@ -1334,7 +1335,15 @@ provides:
 - **Game data.** Body ids, outfits and held weapons come from `CharacterBodiesOptions`; Curbside's are in
   `examples/curbside-city/characterProfile.ts`.
 - **Per frame:** `model.update(dt, speed, down, downLeft, visible)` per character, then one
-  `bodies.flushAll(viewBounds)`.
+  `bodies.flushAll(viewBounds, undefined, camera.position)` (the eye drives the LOD).
+- **Bodies.** Any GLB of rigid parts parented to bones works; the engine's own person is `src/assets/humanoid`: the
+  18-bone `HUMANOID_BONES` rig (knees, elbows, spine, neck, hands, feet; held items on its `gripR` node), a low-poly
+  body with near / far LOD parts and crowd-variety parts, the 24 standard clips authored with IK, and a GLB writer.
+  `buildHumanoid(name, spec)` + `humanoidGlb(asset, spec)` make a file; Curbside's script is `npm run build:people`.
+- **LOD.** `opts.lod` / `setLod({ distance, split })`: near people draw the near model, far ones the far model;
+  `split: false` keeps one draw per body (all near while anyone is within `distance`).
+- **Player model.** `CharacterActor.attachSkinnedModel` takes a cloned humanoid GLB (`keepHumanoidLod(root, 0)`,
+  `mergeRigidParts(root)` for a draw per material); its ragdoll then bends every joint of the skeleton.
 
 ---
 

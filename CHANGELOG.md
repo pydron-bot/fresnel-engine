@@ -1,5 +1,59 @@
 # Changelog
 
+## Unreleased
+
+### Person model: full skeleton, new animations, distance LODs
+- **People are people, not stick figures** (asked for once first person on foot and the hood view brought them up
+  close; and the ragdoll needs the joints). **`src/assets/humanoid/`** (exported from `src/index.ts`): the engine's
+  standard person. `rig.ts`: 18 bones — `root`, `hips`, `spine`, `chest`, `neck`, `head` and per side `upperArm`,
+  `lowerArm`, `hand`, `thigh`, `shin`, `foot` — every one at rest with an identity rotation (poses are rotations in
+  model axes), `gripR` / `gripL` attachment frames in the hands, `HUMANOID_UPPER_BONES`, and `HUMANOID_RAGDOLL`
+  (which particles of the 17-joint ragdoll each bone follows: the joint set the active-ragdoll controller drives).
+  `body.ts`: a stylised low-poly body on it — shaped pelvis, waist and ribcage, shoulders, a neck, a head with a jaw,
+  nose, ears, eyes and brows, tapered upper arms and forearms, hands with a thumb, thighs, calves, shoes — in rigid
+  segments, each capped with a dome centred on its joint so a bent knee or elbow stays closed. Rigid, not skinned:
+  one bone per vertex keeps the crowd's vertex shader exactly as it was (no second bone fetch, no new pipeline) and
+  the joint domes hide the seams at the bend angles people use. Clothing and silhouettes as options (waist, belly,
+  coat, ankle coat on the legs, overalls, tool belt, hood, headphones, police uniform, backpack, ponytail, long hair,
+  hair styles) and the crowd-variety parts (6 hair styles, 6 hats, 3 bags, sunglasses), same tags as before.
+  `pose.ts`: `HumanoidPoser` (Euler keys, analytic two-bone IK for hands and feet with poles, targets in any bone's
+  frame, rest-on-the-ground). `clips.ts`: the 24 standard clips with the original's names and lengths, authored per
+  body with IK: Walk and Run solved per frame (heel strike, flat foot, toe-off; the planted foot moves back at
+  exactly 1.6 / 5.5 m/s; hips as high as the legs reach; knees and elbows bend, arms swing against the legs), Ride
+  with the hips at the seat (0.75 m) and knees bent, Arrested kneeling with hands on the head, Cower, Fall / Down
+  (on the back, knees up), GetUp (sit up, squat over the feet, stand), aims that hold the gun level ahead in the hand.
+  `glb.ts`: a Node-safe GLB writer; `avatar.ts`: `keepHumanoidLod`, `mergeRigidParts` (a body's visible parts as
+  one skinned mesh per material).
+- **Curbside's 9 people rebuilt without Blender**: `npm run build:people` (`scripts/build-people.ts`,
+  `examples/curbside-city/peopleSpec.ts`) writes `player`, `player_f`, `ped_slim`, `ped_stocky`, `ped_coat`, `cop`,
+  `vex`, `tuna`, `pike` byte-for-byte reproducibly, each keeping its identity from the original's generator
+  (proportions, backpack, coat and long hair, cap, peaked cop cap, badge, short sleeves, duty belt and holster,
+  ponytail, overalls and tool belt, hoodie and headphones, ankle coat and collar), its colour slots and the crowd
+  looks. Game code is unchanged: same clip names, durations, `walkSpeed` / `runSpeed` and seat height.
+- **Distance LODs** (`CharacterLodOptions`, `CharacterBodies({ lod })` / `setLod`, `flushAll(view, extra, eye)`): a
+  humanoid GLB's `lod` 0 / 1 parts become a near and a far mesh per body (far: ~0.37× the triangles), sharing the
+  material (one pipeline; the far mesh reads its rows after the near ones through a per-object uniform) and the data
+  texture; both meshes allocated at full capacity and drawn by the prewarm. `split: false` keeps a body to one draw
+  (everyone near while anyone of it is within `distance`, 10% hysteresis): Curbside phone / low / medium (14 m); high
+  and ultra split per person (22 m). Without an eye (other games, tests) everyone is near, as before.
+- **The player's model costs 6 draws, not 14**: Curbside folds the cloned body into one skinned mesh per material
+  (`mergeRigidParts`) after picking its look, and keeps only the near LOD. In first person the body is still hidden
+  (nothing to clip the camera).
+- **Held weapons sit in the hand**: `CharacterBatch` / `CharacterModel.gripMatrix` and `CharacterActor.getHandMount`
+  take the `gripR` frame on `handR` (legacy rigs: `armR` as before); the aim clips point it level ahead.
+- **The ragdoll moves the whole skeleton** (`CharacterActor`): with a humanoid model each bone follows its particles
+  (shortest turn from rest, no spurious twist), the body lifted so no joint is in the road; knees and elbows are
+  hinges (`RAGDOLL_HINGES`: never fully straight, bending the right way), so a knocked-down body lies with bent knees
+  and elbows; standing up, the limbs ease from where they lay into the clip. Knockdown timing (`knockdown.ts`)
+  unchanged. Legacy models still tumble as one piece.
+- Tests: `tests/humanoid.test.ts` (bone hierarchy and names, reproducible GLBs, every body's skeleton, LODs, slots
+  and identity parts, the 24 clips and their durations, Walk / Run foot speed and knee bend, Ride hip height on every
+  body, Arrested, the held weapon's grip on the hand, the ragdoll lying on the road with bent knees and getting up,
+  LOD switching split and one-draw with hysteresis). Curbside on WebGPU, draws / triangles before → after: phone smoke run 163 / 253,662 →
+  155 / 251,851; phone tilt view 129 / 250,310 → 119 / 241,417, chase on foot 163 / 254,816 → 154 / 254,499, first
+  person 137 / 250,608 → 137 / 249,598; high tilt 320 / 885,572 → 294 / 879,993, chase 384 / 940,652 →
+  377 / 970,128. GLB sizes ~300 KB a crowd body (was ~220 KB).
+
 ## 6.6.1
 
 ### Fixed: vehicle collisions, long-vehicle steering, AI driving, gunfire on cars
