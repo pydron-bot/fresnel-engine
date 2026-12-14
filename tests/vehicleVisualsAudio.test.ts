@@ -57,10 +57,18 @@ function rng(seed: number) {
   };
 }
 
-/** A recorder with GlowSprites' addFlat. */
+/**
+ * A recorder with GlowSprites' addFlat (v6.6.1: and addFacing, recorded the same: with no camera set a facing glow is
+ * the flat quad, the original's top-down look, which is what the fixtures hold).
+ */
 function recorder(): { glows: GlowSprites; quads: number[][] } {
   const quads: number[][] = [];
-  const glows = { addFlat: (...a: number[]) => quads.push(a.map(r9)), addUpright: () => undefined } as unknown as GlowSprites;
+  const glows = {
+    addFlat: (...a: number[]) => quads.push(a.map(r9)),
+    addFacing: (...a: (number | string)[]) => quads.push((a.slice(0, 10) as number[]).map(r9)),
+    faceAmount: () => 0,
+    addUpright: () => undefined,
+  } as unknown as GlowSprites;
   return { glows, quads };
 }
 

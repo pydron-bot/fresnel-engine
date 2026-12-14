@@ -104,6 +104,7 @@ import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
+import { FirstPersonLook, chaseFraming, hoodEye, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
@@ -133,6 +134,7 @@ import {
   EngineProfiler,
   EventBus,
   GameCameraRig,
+  type CameraTargetState,
   InputManager,
   MapCityBuilder,
   MinimapRadar,
@@ -2221,7 +2223,7 @@ function updateCarFx(dt: number): void {
   own.key = playerPhys;
   own.archetype = currentCarArch;
   own.sim = playerPhys;
-  own.visible = car.group.visible && !playerTipped;
+  own.visible = (car.group.visible || hoodView) && !playerTipped;
   own.charred = ownCar.wrecked;
   own.wrecked = ownCar.wrecked;
   own.flat = ownCar.flat ?? 0;
@@ -2285,10 +2287,12 @@ function updateCarFx(dt: number): void {
   f.scale = isPhoneTier ? 0.5 : 1;
   f.surfaceAt = surfaceUnder;
   f.sirens = sirenSlots;
+  f.eye = camera.position;
+  f.ownView = hoodView ? playerPhys : null;
   carFx.update(f);
 
   // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
-  if (car.group.visible && !playerTipped) applyBodyPose(car.group, carFx.pose(playerPhys));
+  if ((car.group.visible || hoodView) && !playerTipped) applyBodyPose(car.group, carFx.pose(playerPhys));
   else car.group.scale.set(1, 1, 1);
   const lamps = carFx.lamps(playerPhys, ownCar.wrecked);
   // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
@@ -2468,6 +2472,21 @@ camRig.distance = 10.2;
 car.yaw = Math.PI;
 playerPhys.heading = Math.PI;
 const curbsideCam = new CurbsideCameraRig(camera);
+/** v6.6.1: first-person look input (pointer-locked mouse, touch drags on the look half, the right stick). */
+const fpLook = new FirstPersonLook(pipeline.renderer.domElement, () => document.querySelector('.aim-zone'));
+fpLook.attach();
+function applyLookSettings(): void {
+  fpLook.sensitivity = settings.lookSensitivity ?? 1;
+  fpLook.invertY = settings.invertY === true;
+  fpLook.leftHanded = settings.leftHanded;
+}
+applyLookSettings();
+const fpLookState: LookState = { yaw: 0, pitch: 0, idle: 0 };
+const fpLookDelta = { x: 0, y: 0 };
+/** The first-person view sits on the player's vehicle (its hood / bars): the vehicle itself is hidden from it. */
+let hoodView = false;
+const hoodEyeOff: EyeOffset = { x: 0, y: 0, z: 0 };
+const hoodEyeAt = new THREE.Vector3();
 curbsideCam.snapTo(car.position.x, car.position.z, 28);
 
 const isCompact = window.innerWidth <= 760;
@@ -2537,6 +2556,10 @@ function syncViewButton(): void {
 }
 function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
   firstPerson = mode === 'firstPerson';
+  if (!firstPerson) {
+    fpLook.releaseLock();
+    fpLook.reset();
+  }
   if (mode === 'overhead') {
     settings.cameraStyle = 'overhead';
     player.group.visible = onFoot;
@@ -3488,6 +3511,7 @@ const parityModal = new ParityModalController({
     document.body.classList.toggle('crt-on', settings.crtFilter);
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);
+    applyLookSettings();
   },
   onTalkChoice: (cit, idx) => {
     const opt = CURBSIDE_TALK_CHOICES[idx];
@@ -3951,8 +3975,9 @@ const loop = new EngineLoop({
     // Punch / fire (Original Curbside): a press fires once, held automatics keep firing; the aim stick fires
     // twin-stick style past half-way, and a throwable goes when the aim stick is let go (once).
     const throwingW = onFoot && weapons.current.mode === 'throw';
-    const stickShot = onFoot && (throwingW ? aim.release : aim.fire);
-    const isTriggerDown = !autoDemo && !tool && (controls.fireHeld || (onFoot && !throwingW && aim.fire));
+    // v6.6.1: in first person the aim pad / right stick look round instead (fire with the FIRE button, RT / X, the mouse).
+    const stickShot = onFoot && !firstPerson && (throwingW ? aim.release : aim.fire);
+    const isTriggerDown = !autoDemo && !tool && (controls.fireHeld || (onFoot && !firstPerson && !throwingW && aim.fire));
     const justPressedFire = !autoDemo && !tool && (ctlPressed || fireQueued || stickShot);
     fireQueued = false;
     if (tool === 'chime' && ctlPressed) radioAudio.playIceCreamChime();
@@ -3970,6 +3995,8 @@ const loop = new EngineLoop({
       camera.getWorldDirection(liveAimDir);
       aimOrigin.copy(camera.position).addScaledVector(liveAimDir, 0.35);
       aimOrigin.y -= 0.1;
+      // On foot the body turns with the look (standing, or firing where they look).
+      if (onFoot && !player.ragdoll && (player.speed < 0.5 || isTriggerDown || justPressedFire)) player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
     } else if (stickAim) {
       // 1. Twin-stick aim (the touch aim stick, the pad's right stick), screen-relative to the view.
       const sy = Math.sin(footYawRef);
@@ -5378,9 +5405,29 @@ const loop = new EngineLoop({
     lastSnap.lookY += polled.lookY;
     syncTouchHud();
 
-    const active = onFoot
+    const active: CameraTargetState = onFoot
       ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
       : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
+    // v6.6.1: first-person mouse / touch / pad look, the hood (or bars) view in a vehicle, chase framing by size.
+    fpLook.active = firstPerson && !observeMode && !paused && !ended && !parityModal.isOpen;
+    if (!fpLook.active && fpLook.locked) fpLook.releaseLock();
+    hoodView = firstPerson && !onFoot && !observeMode;
+    car.group.visible = !hoodView;
+    if (!onFoot) {
+      const dims = carFx.dimsOf(currentCarArch);
+      if (hoodView) {
+        hoodEye(dims, playerSeat, hoodEyeOff);
+        const cy = Math.cos(car.renderYaw);
+        const sy = Math.sin(car.renderYaw);
+        const p = car.renderPosition;
+        active.eye = hoodEyeAt.set(p.x + hoodEyeOff.x * cy + hoodEyeOff.z * sy, p.y + hoodEyeOff.y, p.z - hoodEyeOff.x * sy + hoodEyeOff.z * cy);
+      } else {
+        const fr = chaseFraming(dims);
+        active.chaseScale = fr.scale;
+        active.lookHeight = fr.lookHeight;
+        active.lookAhead = fr.lookAhead;
+      }
+    }
 
     if (observeMode) {
       camRig.mode = 'orbit';
@@ -5394,13 +5441,16 @@ const loop = new EngineLoop({
       camera.position.y = Math.max(4, camera.position.y);
     } else if (firstPerson) {
       camRig.mode = 'firstPerson';
-      if (!onFoot && Math.abs(lastSnap.lookX) < 1e-4) {
-        const fwdYaw = car.yaw + Math.PI;
-        let diff = fwdYaw - camRig.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        camRig.yaw += diff * Math.min(1, dt * 8);
-      }
+      // Look: the mouse (pointer lock), a drag on the look half, the right stick; within limits round the nose in a
+      // vehicle, easing back ahead when left alone (it used to snap back every frame the mouse didn't move).
+      const lk = fpLook.consume(dt, controls.gamepad.aimX, controls.gamepad.aimY, fpLookDelta);
+      fpLookState.yaw = camRig.yaw;
+      fpLookState.pitch = camRig.pitch;
+      stepLook(fpLookState, lk.x, lk.y, dt, onFoot ? null : car.renderYaw);
+      camRig.yaw = fpLookState.yaw;
+      camRig.pitch = fpLookState.pitch;
+      lastSnap.lookX = 0;
+      lastSnap.lookY = 0;
       player.group.visible = false;
       weapons.fpRoot.visible = onFoot && !player.ragdoll && weapons.current.glbName !== null;
     } else if (onFoot) {

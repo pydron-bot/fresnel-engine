@@ -28,6 +28,9 @@ export interface CurbsideSettings {
   touchSteering: 'point' | 'classic';
   /** Mirror the touch controls and the HUD for left-handed play. */
   leftHanded: boolean;
+  /** v6.6.1: first-person look speed (mouse, touch and right stick), 1 = default; and up/down flipped. */
+  lookSensitivity?: number;
+  invertY?: boolean;
 }
 
 export type ParityTab = 'modes' | 'maps' | 'shop' | 'exports' | 'garage' | 'progress' | 'settings' | 'talk';
@@ -456,6 +459,22 @@ export class ParityModalController {
     wrap.appendChild(mkToggle('CRT / Neon Filter', 'Subtle broadcast punchy contrast & saturation.', s.crtFilter, () => this.ctx.onUpdateSettings({ crtFilter: !s.crtFilter })));
     wrap.appendChild(mkToggle('Touch Steering: Point', 'On: the stick points where to go, push further for more gas (default). Off: Classic, the stick steers left/right.', s.touchSteering === 'point', () => this.ctx.onUpdateSettings({ touchSteering: s.touchSteering === 'point' ? 'classic' : 'point' })));
     wrap.appendChild(mkToggle('Left-Handed Layout', 'Mirrors the touch controls and the HUD.', s.leftHanded, () => this.ctx.onUpdateSettings({ leftHanded: !s.leftHanded })));
+    // v6.6.1: first-person look (the demo's 1P view: mouse with pointer lock, a drag on the right half, right stick).
+    const sens = s.lookSensitivity ?? 1;
+    const sensCard = document.createElement('div');
+    sensCard.className = 'pm-card';
+    const sensLabel = (v: number) => `First-Person Look Speed: ${v.toFixed(1)}×`;
+    sensCard.innerHTML = `<h3>${sensLabel(sens)}</h3>`;
+    const sensIn = document.createElement('input');
+    sensIn.type = 'range'; sensIn.min = '0.2'; sensIn.max = '2.5'; sensIn.step = '0.1'; sensIn.value = String(sens);
+    sensIn.oninput = () => {
+      const v = Number(sensIn.value);
+      this.ctx.onUpdateSettings({ lookSensitivity: v });
+      sensCard.querySelector('h3')!.textContent = sensLabel(v);
+    };
+    sensCard.appendChild(sensIn);
+    wrap.appendChild(sensCard);
+    wrap.appendChild(mkToggle('Invert Look Up/Down', 'First-person view: pushing up looks down (mouse, touch and right stick).', s.invertY === true, () => this.ctx.onUpdateSettings({ invertY: !s.invertY })));
     wrap.appendChild(mkToggle('Classic Overhead Camera', 'Toggle Curbside classic angled-overhead view vs Chase cam.', s.cameraStyle === 'overhead', () => this.ctx.onUpdateSettings({ cameraStyle: s.cameraStyle === 'overhead' ? 'chase' : 'overhead' })));
 
     const expCard = document.createElement('div');

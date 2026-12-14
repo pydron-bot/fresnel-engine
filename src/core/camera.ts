@@ -23,6 +23,16 @@ export interface CameraTargetState {
   cockpitForward?: number;
   /** Optional ADS (Aim-Down-Sights) zoom factor `0..1`. */
   ads?: number;
+  /**
+   * `chase` mode framing for the vehicle followed (v6.6.1: scale it to the vehicle, so a bus stays in frame): the
+   * distance multiplier (default 1), the height looked at above its origin (default 1.35 m) and how far ahead of it
+   * (default 0). The rig eases between framings (switching vehicles never jumps).
+   */
+  chaseScale?: number;
+  lookHeight?: number;
+  lookAhead?: number;
+  /** `firstPerson`: the eye's full world position (overrides `position` + `eyeHeight` / `cockpitForward`). */
+  eye?: THREE.Vector3;
 }
 
 export class GameCameraRig {
@@ -39,6 +49,11 @@ export class GameCameraRig {
   private readonly desiredLook = new THREE.Vector3();
   private readonly currentLook = new THREE.Vector3();
   private initialized = false;
+  /** The chase framing now (eased toward the target's). */
+  private frameScale = 1;
+  private frameLookH = 1.35;
+  private frameAhead = 0;
+  private framed = false;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -74,11 +89,14 @@ export class GameCameraRig {
       const bobY = Math.sin(this.bobPhase * 2) * bobAmp;
 
       const fwdOff = target.cockpitForward ?? 0;
-      this.camera.position.set(
-        target.position.x + Math.sin(target.yaw) * fwdOff,
-        target.position.y + eyeH + bobY,
-        target.position.z + Math.cos(target.yaw) * fwdOff,
-      );
+      if (target.eye) this.camera.position.set(target.eye.x, target.eye.y + bobY, target.eye.z);
+      else {
+        this.camera.position.set(
+          target.position.x + Math.sin(target.yaw) * fwdOff,
+          target.position.y + eyeH + bobY,
+          target.position.z + Math.cos(target.yaw) * fwdOff,
+        );
+      }
 
       // Trauma-squared micro shake
       let shakeYaw = 0;
@@ -117,22 +135,40 @@ export class GameCameraRig {
       this.yaw += diff * Math.min(1, safeDt * 2.8);
     }
 
-    const dist = this.mode === 'thirdPerson' ? Math.min(this.distance, 6.2) : this.distance;
-    const lookYOff = this.mode === 'chase' ? 1.35 : 1.55;
+    // Chase framing, eased (a vehicle swap glides over ~1 s instead of jumping).
+    const chase = this.mode === 'chase';
+    const wantScale = chase ? target.chaseScale ?? 1 : 1;
+    const wantLookH = chase ? target.lookHeight ?? 1.35 : 1.55;
+    const wantAhead = chase ? target.lookAhead ?? 0 : 0;
+    if (!this.framed || !this.initialized) {
+      this.frameScale = wantScale;
+      this.frameLookH = wantLookH;
+      this.frameAhead = wantAhead;
+      this.framed = true;
+    } else {
+      const fk = 1 - Math.exp(-safeDt * 2.6);
+      this.frameScale += (wantScale - this.frameScale) * fk;
+      this.frameLookH += (wantLookH - this.frameLookH) * fk;
+      this.frameAhead += (wantAhead - this.frameAhead) * fk;
+    }
+    const dist = this.mode === 'thirdPerson' ? Math.min(this.distance, 6.2) : this.distance * this.frameScale;
+    const lookYOff = this.frameLookH;
+    const aheadX = Math.sin(target.yaw) * this.frameAhead;
+    const aheadZ = Math.cos(target.yaw) * this.frameAhead;
     const horiz = Math.cos(this.pitch) * dist;
     const vert = Math.sin(this.pitch) * dist;
 
     this.desiredPos.set(
-      target.position.x + Math.sin(this.yaw) * horiz,
+      target.position.x + aheadX + Math.sin(this.yaw) * horiz,
       target.position.y + lookYOff + vert,
-      target.position.z + Math.cos(this.yaw) * horiz,
+      target.position.z + aheadZ + Math.cos(this.yaw) * horiz,
     );
     if (this.groundHeightAt) {
       const minY = this.groundHeightAt(this.desiredPos.x, this.desiredPos.z) + 0.65;
       if (this.desiredPos.y < minY) this.desiredPos.y = minY;
     }
 
-    this.desiredLook.set(target.position.x, target.position.y + lookYOff, target.position.z);
+    this.desiredLook.set(target.position.x + aheadX, target.position.y + lookYOff, target.position.z + aheadZ);
 
     if (!this.initialized) {
       this.camera.position.copy(this.desiredPos);

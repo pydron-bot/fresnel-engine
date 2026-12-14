@@ -149,7 +149,7 @@ export {
   type BodyRoot,
   type CarBodyPose,
 } from './vfx/carBody';
-export { GlowSprites, GLOW, BEAM_LAMP, glowShapeAlpha, type GlowShape } from './vfx/glowSprites';
+export { GlowSprites, GLOW, BEAM_LAMP, GLOW_GRAZE, glowShapeAlpha, type GlowShape, type GlowFacing } from './vfx/glowSprites';
 export { GroundRibbons, RIBBON, RIBBON_QUADS, type RibbonKind, type RibbonSink } from './vfx/groundRibbons';
 export {
   skidAmount,
