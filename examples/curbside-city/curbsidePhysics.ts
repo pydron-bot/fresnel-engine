@@ -9,7 +9,7 @@ import type { VehicleArchetype } from './economy';
 import { createDamage, type DamageState } from '../../src/index';
 
 import {
-  collideVehicles,
+  collideVehiclesFully,
   collideVehicleStatic,
   createVehicleState,
   stepVehicle,
@@ -99,7 +99,8 @@ export function collideCurbsideStatic(s: PhysicsCarState, collision: CollisionWo
 export function collideCurbsideCars(a: PhysicsCarState, b: VehicleState, contact?: CarContact, bArchetype?: VehicleArchetype): number {
   const bArch = bArchetype ?? (b as Partial<PhysicsCarState>).archetype;
   if (!bArch) throw new Error('collideCurbsideCars: b has no archetype');
-  return collideVehicles(a, b, contact, VEHICLE_SPECS[a.archetype].mass, VEHICLE_SPECS[bArch].mass);
+  // 6.6.1: `collideVehiclesFully`: long bodies parted in one step, not left inside each other for several.
+  return collideVehiclesFully(a, b, contact, VEHICLE_SPECS[a.archetype].mass, VEHICLE_SPECS[bArch].mass);
 }
 
 /** Extra reach for "touching" between car collision circles (`systems/arrest.ts` `TOUCH_SLOP`), m. */
@@ -249,6 +250,19 @@ export class CurbsidePursuitAI {
   routeGoalNode = -1;
   routeRefresh = 0;
   daze: CruiserDazeState = { kind: 'none', timer: 0, turnBias: 0 };
+  /**
+   * 6.6.1 steadiness (the original steers straight off each step's aim, and its swerve picks a side afresh every
+   * step): the wheel it last gave (eased at PURSUIT_STEER_RATE), the side it swerves a blocker on and for how much
+   * longer it keeps to it, the swerve's eased offset, and the circling watch (yaw turned, where and when the window began).
+   */
+  steerOut = 0;
+  swerveSide = 0;
+  swerveHold = 0;
+  swerveShift = 0;
+  circTurn = 0;
+  circX = 0;
+  circZ = 0;
+  circT = 0;
 
   reset(edge: RoadEdge | null = null): void {
     this.mode = 'route';
@@ -263,6 +277,12 @@ export class CurbsidePursuitAI {
     this.routeGoalNode = -1;
     this.routeRefresh = 0;
     this.daze = { kind: 'none', timer: 0, turnBias: 0 };
+    this.steerOut = 0;
+    this.swerveSide = 0;
+    this.swerveHold = 0;
+    this.swerveShift = 0;
+    this.circTurn = 0;
+    this.circT = 0;
   }
 
   get isHopeless(): boolean {
@@ -460,11 +480,15 @@ export class CurbsidePursuitAI {
     const alongside = sameWay && along > -5.5 && along < 1.5 && lateral > 1.3 && lateral < 5.2;
     const headOn = quarry.inCar && qSpeed > 5 && Math.cos(car.heading - quarry.heading) < -0.3;
 
+    // 6.6.1: hysteresis on the box and ram ranges (the original re-picks every step: a quarry crawling at about 3 m/s,
+    // or one about 16 m off, flicked the mode, and with it the aim, from one step to the next).
+    const boxing = this.mode === 'box';
+    const ramming = this.mode === 'ram' || this.mode === 'pit';
     if (!quarry.seen || dist > 70) {
       this.mode = 'route';
-    } else if (dist < 32 && (!quarry.inCar || qSpeed < 3.0 || (stars <= 2 && qSpeed < 8.0 && slotIndex > 0))) {
+    } else if (dist < (boxing ? 36 : 32) && (!quarry.inCar || qSpeed < (boxing ? 4.5 : 3.0) || (stars <= 2 && qSpeed < (boxing ? 9.5 : 8.0) && slotIndex > 0))) {
       this.mode = 'box';
-    } else if (stars >= 3 && this.ramCooldown <= 0 && dist < 16 && !headOn) {
+    } else if (stars >= 3 && this.ramCooldown <= 0 && dist < (ramming ? 19 : 16) && !headOn) {
       this.mode = quarry.inCar && qSpeed > 8 && alongside ? 'pit' : 'ram';
     } else {
       this.mode = 'chase';
@@ -530,29 +554,64 @@ export class CurbsidePursuitAI {
       }
     }
 
-    // 3. Obstacle swerve (non-box modes): shift aim 3.4 m around blocking vehicles
+    // 3. Obstacle swerve (non-box modes): shift aim 3.4 m around blocking vehicles. 6.6.1: round the nearest one
+    // ahead (the original's `swerve`; this port took the first in the list), keeping to the side it chose for
+    // SWERVE_HOLD s (a car dead ahead flips its side as the gap closes), the shift eased in and out.
+    this.swerveHold = Math.max(0, this.swerveHold - dt);
+    let swerveWant = 0;
     if (this.mode !== 'box') {
       const reach = Math.max(6, Math.min(16, cSpeed * 0.9));
+      let bestFwd = reach;
+      let side = 0;
       for (let i = 0; i < otherCars.length; i++) {
         const o = otherCars[i];
         if (Math.abs(o.x - quarry.x) < 2.5 && Math.abs(o.z - quarry.z) < 2.5) continue;
         const odx = o.x - car.x, odz = o.z - car.z;
         const fwd = odx * cfx + odz * cfz;
-        if (fwd <= 0.5 || fwd > reach) continue;
+        if (fwd <= 0.5 || fwd >= bestFwd) continue;
         const lat = odx * cfz - odz * cfx;
         if (Math.abs(lat) <= 2.3) {
-          const dir = lat >= 0 ? -1 : 1;
-          aimX += cfz * dir * 3.4;
-          aimZ -= cfx * dir * 3.4;
-          break;
+          bestFwd = fwd;
+          side = lat >= 0 ? -1 : 1;
         }
+      }
+      if (side !== 0) {
+        if (this.swerveHold > 0 && this.swerveSide !== 0) side = this.swerveSide;
+        else {
+          this.swerveSide = side;
+          this.swerveHold = SWERVE_HOLD;
+        }
+        swerveWant = side * 3.4;
+      } else if (this.swerveHold <= 0) this.swerveSide = 0;
+    }
+    this.swerveShift += Math.max(-SWERVE_EASE * dt, Math.min(SWERVE_EASE * dt, swerveWant - this.swerveShift));
+    aimX += cfz * this.swerveShift;
+    aimZ -= cfx * this.swerveShift;
+
+    // 6.6.1: going round in circles (more than a full turn in CIRCLE_WINDOW s within CIRCLE_SPAN m): back out and
+    // find the road again.
+    this.circTurn += Math.abs(car.yawRate) * dt;
+    this.circT += dt;
+    if (this.circT >= CIRCLE_WINDOW) {
+      const circling = this.circTurn > Math.PI * 2 && Math.hypot(car.x - this.circX, car.z - this.circZ) < CIRCLE_SPAN;
+      this.circT = 0;
+      this.circTurn = 0;
+      this.circX = car.x;
+      this.circZ = car.z;
+      if (circling) {
+        this.reverseTimer = 1.1;
+        this.reverseSign *= -1;
+        this.reverseAttempts++;
+        this.curEdge = null;
+        this.nextEdge = null;
+        this.routeRefresh = 0;
       }
     }
 
     // 4. Stuck unstick FSM (`STUCK_SECONDS = 0.9`, `REVERSE_SECONDS = 1.1`, `HOPELESS_ATTEMPTS = 6`)
     if (this.reverseTimer > 0) {
       this.reverseTimer -= dt;
-      return { throttle: -0.85, steer: 0.9 * this.reverseSign, handbrake: false };
+      return { throttle: -0.85, steer: this.easeSteer(0.9 * this.reverseSign, dt), handbrake: false };
     }
     if (want >= 2 && cSpeed <= 1.2) {
       this.stuckTimer += dt;
@@ -561,7 +620,7 @@ export class CurbsidePursuitAI {
         this.reverseTimer = 1.1;
         this.reverseSign *= -1;
         this.reverseAttempts++;
-        return { throttle: -0.85, steer: 0.9 * this.reverseSign, handbrake: false };
+        return { throttle: -0.85, steer: this.easeSteer(0.9 * this.reverseSign, dt), handbrake: false };
       }
     } else {
       this.stuckTimer = 0;
@@ -575,25 +634,45 @@ export class CurbsidePursuitAI {
     // either park cleanly (box mode) or execute a crisp 3-point reverse pivot instead of orbiting in endless circles!
     if (aimGap < 8.5 && Math.abs(diff) > 0.95) {
       if (this.mode === 'box' && aimGap < 4.5) {
-        return { throttle: vF > 0.4 ? -0.9 : 0, steer: 0, handbrake: true };
+        return { throttle: vF > 0.4 ? -0.9 : 0, steer: this.easeSteer(0, dt), handbrake: true };
       }
       if (vF > 1.5) {
         // Brake hard first before pivoting
-        return { throttle: -1.0, steer: Math.max(-1, Math.min(1, -diff * 2.3)), handbrake: true };
+        return { throttle: -1.0, steer: this.easeSteer(Math.max(-1, Math.min(1, -diff * 2.3)), dt), handbrake: true };
       }
       this.reverseTimer = 0.65;
       this.reverseSign = diff >= 0 ? 1 : -1;
-      return { throttle: -0.8, steer: 0.85 * this.reverseSign, handbrake: false };
+      return { throttle: -0.8, steer: this.easeSteer(0.85 * this.reverseSign, dt), handbrake: false };
     }
 
     if (Math.abs(diff) > 1.0 && vF > 14) want = Math.min(want, 8);
+    // 6.6.1: never aim inside the turning circle. The radius that reaches the aim point from here, and the speed this
+    // car turns that tight at (its yaw rate, its grip): faster than that it would orbit the point, so it slows.
+    if (Math.abs(diff) > 0.2) {
+      const spec = VEHICLE_SPECS[car.archetype];
+      const need = aimGap / (2 * Math.sin(Math.min(Math.abs(diff), Math.PI / 2)));
+      want = Math.min(want, Math.max(4, Math.min(need * spec.steerRate, Math.sqrt(spec.latAccel * need)) * 0.9));
+    }
     let throttle = Math.max(-1, Math.min(1, (want - vF) * 0.45));
     if (vF < 0.6 && want > 0.5) throttle = Math.max(0.25, throttle);
-    const steer = Math.max(-1, Math.min(1, -diff * 2.3));
+    const steer = this.easeSteer(Math.max(-1, Math.min(1, -diff * 2.3)), dt);
     const handbrake = Math.abs(diff) > 1.4 && vF > 9;
     return { throttle, steer, handbrake };
   }
+
+  /** The wheel moves toward `want` at PURSUIT_STEER_RATE per s at most (6.6.1: no lock-to-lock flicking). */
+  private easeSteer(want: number, dt: number): number {
+    this.steerOut += Math.max(-PURSUIT_STEER_RATE * dt, Math.min(PURSUIT_STEER_RATE * dt, want - this.steerOut));
+    return this.steerOut;
+  }
 }
+
+/** 6.6.1 pursuit steadiness: wheel rate (full lock to full lock in 0.33 s), swerve side hold, swerve ease, circling watch. */
+const PURSUIT_STEER_RATE = 6;
+const SWERVE_HOLD = 0.8;
+const SWERVE_EASE = 9;
+const CIRCLE_WINDOW = 8;
+const CIRCLE_SPAN = 12;
 
 /** Exact Curbside `BustMeter` (`src/systems/arrest.ts`). */
 export class CurbsideBustMeter {

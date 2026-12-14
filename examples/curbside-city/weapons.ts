@@ -18,6 +18,7 @@ import {
   STINGER_UNROLL,
   Stingers,
   blastFalloff,
+  bodyDistance,
   createUrbanMetalPbrMaps,
   fireReach,
   stingerAcross,
@@ -32,6 +33,9 @@ import {
   type ParticleSystem,
   type SidewalkPed as PedestrianAgent,
   type TrafficAgent,
+  type CarBody,
+  type DamageState,
+  type VehicleState,
 } from '../../src/index';
 
 export type WeaponId =
@@ -158,6 +162,10 @@ export const WEAPON_MAP = new Map<WeaponId, WeaponSpec>(WEAPON_SPECS.map((w) => 
 
 export interface CombatPoliceTarget {
   active?: boolean;
+  /** 6.6.1: a burnt-out car left where it burnt (still in the way of a bullet). */
+  husk?: boolean;
+  /** 6.6.1: its sim (pose and collision body): bullets hit its real footprint. */
+  phys?: VehicleState;
   pos: THREE.Vector3;
   yaw: number;
   speed: number;
@@ -221,6 +229,85 @@ export interface CombatContext {
   onChargeOnCar?: (trafficRef: TrafficAgent | null, policeRef: CombatPoliceTarget | null) => boolean;
   /** v6.3.0: the roads a stinger squares itself across (the original's road graph), or null off any map. */
   stingerRoads?: StingerRoads | null;
+  /**
+   * 6.6.1: the player's own car while they're out of it (1:1 original: a bullet hits any car but the one being
+   * driven), or null; and the game's damage for it.
+   */
+  leftCar?: () => { sim: VehicleState; damage: DamageState } | null;
+  onLeftCarDamaged?: (dmg: number) => void;
+}
+
+/**
+ * 6.6.1: a car's height over the road for bullets, m, from its body: tall bodies (a bus, the trucks, an ambulance)
+ * 3.1, a van's width 2.5, a two-wheeler 1.4, a car 1.7. (The original's bullets are 2D: this keeps a shot over a car's
+ * roof, e.g. from a high first-person view, from hitting it, and one into its side from missing.)
+ */
+const VEHICLE_FALLBACK_BODY: CarBody = { radius: 0.98, offsets: [-1.38, 0, 1.38], reach: 2.36, halfWidth: 0.98 };
+
+export function vehicleHeight(body: CarBody): number {
+  if (body.radius < 0.7) return 1.4;
+  if (body.halfWidth >= 1.25) return 3.1;
+  if (body.halfWidth >= 1.1) return 2.5;
+  return 1.7;
+}
+
+/**
+ * 6.6.1: where a ray from (ox, oy, oz) along unit (rx, ry, rz) first enters vehicle `v`'s body, as a distance along
+ * the ray, or Infinity. The body is its collision circles at the original's bullet radius (0.9 × each circle's:
+ * `traceBullet`), stood up from the road to `vehicleHeight`: a shot into its side, either end or down onto its roof.
+ */
+export function rayHitVehicle(ox: number, oy: number, oz: number, rx: number, ry: number, rz: number, v: VehicleState, maxT = Infinity): number {
+  const body = v.body ?? VEHICLE_FALLBACK_BODY;
+  const hLen = Math.hypot(rx, rz);
+  const top = (v.floor ?? 0) + v.y + vehicleHeight(body);
+  const bottom = (v.floor ?? 0) + v.y - 0.2;
+  const r = body.radius * 0.9;
+  if (hLen < 1e-4) {
+    // Straight down (or up): only if it starts over the body.
+    return bodyContains(v, body, ox, oz, r) && oy > top && ry < 0 ? (oy - top) / -ry : Infinity;
+  }
+  const dx = rx / hLen;
+  const dz = rz / hLen;
+  // Cheap reject: the ray's line passes nowhere near the body.
+  const cx = v.x - ox, cz = v.z - oz;
+  const along = cx * dx + cz * dz;
+  if (along < -body.reach - r || Math.abs(cx * dz - cz * dx) > body.reach + r) return Infinity;
+  const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+  let best = Infinity;
+  for (let i = 0; i < body.offsets.length; i++) {
+    const qx = v.x + fx * body.offsets[i] - ox;
+    const qz = v.z + fz * body.offsets[i] - oz;
+    const b = qx * dx + qz * dz;
+    const c2 = qx * qx + qz * qz - r * r;
+    const disc = b * b - c2;
+    if (disc < 0) continue;
+    const root = Math.sqrt(disc);
+    const sIn = Math.max(0, b - root);
+    const sOut = b + root;
+    if (sOut <= 0) continue;
+    // Along the ray (3D) to where it's over this circle, and the height there.
+    const tIn = sIn / hLen;
+    const yIn = oy + ry * tIn;
+    let t = Infinity;
+    if (yIn >= bottom && yIn <= top) t = tIn;
+    else if (yIn > top && ry < 0) {
+      // Over the roof as it comes over the circle: down through the roof inside it?
+      const tRoof = (top - oy) / ry;
+      if (tRoof * hLen <= sOut) t = tRoof;
+    }
+    if (t < best) best = t;
+  }
+  return best <= maxT ? best : Infinity;
+}
+
+function bodyContains(v: VehicleState, body: CarBody, x: number, z: number, r: number): boolean {
+  const fx = Math.sin(v.heading), fz = Math.cos(v.heading);
+  for (let i = 0; i < body.offsets.length; i++) {
+    const dx = v.x + fx * body.offsets[i] - x;
+    const dz = v.z + fz * body.offsets[i] - z;
+    if (dx * dx + dz * dz < r * r) return true;
+  }
+  return false;
 }
 
 interface TracerBeam {
@@ -771,10 +858,10 @@ export class CurbsideWeapons {
         }
       }
     }
-    // Can also punch nearby traffic/parked/police doors!
+    // Can also punch nearby traffic/parked/police doors! (6.6.1: within reach of the car's body, not its middle.)
     for (const pol of this.ctx.police) {
       if (pol.active === false) continue;
-      if (Math.hypot(pol.pos.x - origin.x, pol.pos.z - origin.z) < range + 1.5) {
+      if (pol.phys ? bodyDistance(pol.phys, origin.x, origin.z) < range + 0.3 : Math.hypot(pol.pos.x - origin.x, pol.pos.z - origin.z) < range + 1.5) {
         hitAny = true;
         this.ctx.onPoliceDamaged?.(pol, dmg * 0.4, pol.pos);
         this.ctx.particles.burst({ x: pol.pos.x, y: 0.9, z: pol.pos.z, count: 10, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
@@ -782,10 +869,12 @@ export class CurbsideWeapons {
       }
     }
     for (const ag of this.ctx.traffic) {
+      if (ag.away) continue;
       const dx = ag.x - origin.x;
       const dz = ag.z - origin.z;
       const d = Math.hypot(dx, dz);
-      if (d < range + 1.55 && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.25) {
+      const gap = bodyDistance(ag.sim, origin.x, origin.z);
+      if (gap < range + 0.3 && (gap < 0.6 || (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.25)) {
         hitAny = true;
         this.ctx.onTrafficDamaged?.(ag, dmg * 0.45, heavy ? 5.0 : 3.2);
         this.ctx.particles.burst({ x: ag.x, y: 0.9, z: ag.z, count: 8, speedMax: 5, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
@@ -820,7 +909,7 @@ export class CurbsideWeapons {
       const rx = sx / len, ry = sy / len, rz = sz / len;
 
       let hitDist = spec.range;
-      let hitKind: 'none' | 'wall' | 'ped' | 'officer' | 'car' | 'police' | 'heli' = 'none';
+      let hitKind: 'none' | 'wall' | 'ped' | 'officer' | 'car' | 'police' | 'ownCar' | 'heli' = 'none';
       let hitPed: PedestrianAgent | null = null;
       let hitOff: CombatOfficerTarget | null = null;
       let hitPol: CombatPoliceTarget | null = null;
@@ -880,9 +969,20 @@ export class CurbsideWeapons {
         }
       }
 
-      // 3. Police cruisers
+      // 3. Vehicles (6.6.1): police cars (and burnt-out ones), traffic (moving, parked, woken, wrecks) and the
+      // player's car left standing, each by its real footprint and height (`rayHitVehicle`; was a 1.8 m circle round
+      // its middle, which missed most of a bus, and a 2D projection that a pitched first-person or chase shot fooled).
       for (const pol of this.ctx.police) {
-        if (pol.active === false) continue;
+        if (pol.active === false && !pol.husk) continue;
+        if (pol.phys) {
+          const t = rayHitVehicle(origin.x, origin.y, origin.z, rx, ry, rz, pol.phys, hitDist);
+          if (t > 0.5 && t < hitDist) {
+            hitDist = t;
+            hitKind = 'police';
+            hitPol = pol;
+          }
+          continue;
+        }
         const px = pol.pos.x - origin.x;
         const pz = pol.pos.z - origin.z;
         const proj = px * rx + pz * rz;
@@ -896,20 +996,21 @@ export class CurbsideWeapons {
           hitPol = pol;
         }
       }
-
-      // 4. Traffic vehicles
       for (const ag of this.ctx.traffic) {
-        const px = ag.x - origin.x;
-        const pz = ag.z - origin.z;
-        const proj = px * rx + pz * rz;
-        if (proj < 0.6 || proj > hitDist) continue;
-        const py = origin.y + ry * proj;
-        if (py < -0.2 || py > 2.0) continue;
-        const perp2 = (px - rx * proj) ** 2 + (pz - rz * proj) ** 2;
-        if (perp2 < 1.8 * 1.8) {
-          hitDist = proj;
+        if (ag.away) continue;
+        const t = rayHitVehicle(origin.x, origin.y, origin.z, rx, ry, rz, ag.sim, hitDist);
+        if (t > 0.5 && t < hitDist) {
+          hitDist = t;
           hitKind = 'car';
           hitCar = ag;
+        }
+      }
+      const left = this.ctx.leftCar?.() ?? null;
+      if (left) {
+        const t = rayHitVehicle(origin.x, origin.y, origin.z, rx, ry, rz, left.sim, hitDist);
+        if (t > 0.5 && t < hitDist) {
+          hitDist = t;
+          hitKind = 'ownCar';
         }
       }
 
@@ -949,20 +1050,36 @@ export class CurbsideWeapons {
         this.ctx.onOfficerDamaged?.(hitOff, spec.damage, 0.3);
         this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'police' && hitPol) {
-        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
+        this.vehicleHitFx(endX, endY, endZ, origin.x, origin.z);
         this.ctx.onPoliceDamaged?.(hitPol, spec.damage * VEHICLE_SHARE, this.tmpA.set(endX, endY, endZ));
-        this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
+        if (hitPol.active !== false) this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       } else if (hitKind === 'car' && hitCar) {
         hitCar.speed = Math.max(0, hitCar.speed * 0.65);
         this.ctx.onTrafficDamaged?.(hitCar, spec.damage * VEHICLE_SHARE, 6.0);
-        this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 7, speedMax: 7, colorStart: 0xfff3c4, colorEnd: 0xff6210, additive: true });
+        this.vehicleHitFx(endX, endY, endZ, origin.x, origin.z);
         this.ctx.onAddHeat((hitCar.isPolice ? 0.15 : 0.10) / spec.pellets, hitCar.isPolice, hitCar.isPolice ? 'shootCop' : 'nuisance');
+      } else if (hitKind === 'ownCar') {
+        this.ctx.onLeftCarDamaged?.(spec.damage * VEHICLE_SHARE);
+        this.vehicleHitFx(endX, endY, endZ, origin.x, origin.z);
       } else if (hitKind === 'heli') {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 12, speedMax: 9, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
         this.ctx.onHeliDamaged?.(spec.damage);
         this.ctx.onAddHeat(0.15 / spec.pellets, true, 'shootCop');
       }
     }
+  }
+
+  /**
+   * A bullet into a car (1:1 original `Effects.impact` for a vehicle): sparks thrown back toward the shooter, a hot
+   * flare and a wisp of smoke where it struck. Its dents and smoke come from the damage it did (the car's own look).
+   */
+  private vehicleHitFx(x: number, y: number, z: number, fromX: number, fromZ: number): void {
+    const dx = fromX - x, dz = fromZ - z;
+    const d = Math.hypot(dx, dz) || 1;
+    const bx = (dx / d) * 0.25, bz = (dz / d) * 0.25;
+    this.ctx.particles.burst({ x: x + bx, y, z: z + bz, count: 7, speedMin: 5, speedMax: 13, upBias: 1.5, gravity: -14, lifeMin: 0.12, lifeMax: 0.3, sizeStart: 0.12, sizeEnd: 0.02, colorStart: 0xfff3c4, colorEnd: 0xff7b29, additive: true });
+    this.ctx.particles.burst({ x: x + bx, y, z: z + bz, count: 2, speedMin: 0.3, speedMax: 1.2, upBias: 0.6, lifeMin: 0.6, lifeMax: 0.9, sizeStart: 0.35, sizeEnd: 1.2, colorStart: 0x9aa0a8, colorEnd: 0x5b6068 });
+    this.ctx.flashes.flash(x + bx, y, z + bz, 0xffd27a, 1.4, 5, 0.06);
   }
 
   private doRocketLaunch(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3): void {
@@ -1362,14 +1479,19 @@ export class CurbsideWeapons {
         const hitWall = this.ctx.collision.resolveCircle(pr.pos.x, pr.pos.z, 0.45).hit || pr.pos.y <= 0.15;
         let hitTarget = hitWall || pr.fuse <= 0;
         if (!hitTarget && pr.age > 0.08) {
+          // 6.6.1: against each car's real body and height (a bus's end, not 2 m round its middle).
           for (const pol of this.ctx.police) {
-            if (Math.hypot(pol.pos.x - pr.pos.x, pol.pos.z - pr.pos.z) < 2.2 && pr.pos.y < 2.4) { hitTarget = true; break; }
+            if (pol.active === false && !pol.husk) continue;
+            const near = pol.phys ? bodyDistance(pol.phys, pr.pos.x, pr.pos.z) < 0.35 && pr.pos.y < vehicleHeight(pol.phys.body ?? VEHICLE_FALLBACK_BODY) + 0.2 : Math.hypot(pol.pos.x - pr.pos.x, pol.pos.z - pr.pos.z) < 2.2 && pr.pos.y < 2.4;
+            if (near) { hitTarget = true; break; }
           }
           if (!hitTarget) {
             for (const ag of this.ctx.traffic) {
-              if (Math.hypot(ag.x - pr.pos.x, ag.z - pr.pos.z) < 2.1 && pr.pos.y < 2.2) { hitTarget = true; break; }
+              if (!ag.away && bodyDistance(ag.sim, pr.pos.x, pr.pos.z) < 0.35 && pr.pos.y < vehicleHeight(ag.sim.body ?? VEHICLE_FALLBACK_BODY) + 0.2) { hitTarget = true; break; }
             }
           }
+          const left = this.ctx.leftCar?.() ?? null;
+          if (!hitTarget && left && bodyDistance(left.sim, pr.pos.x, pr.pos.z) < 0.35 && pr.pos.y < vehicleHeight(left.sim.body ?? VEHICLE_FALLBACK_BODY) + 0.2) hitTarget = true;
           if (!hitTarget && this.ctx.heliActive && pr.pos.distanceTo(this.ctx.heliPos) < 4.5) {
             hitTarget = true;
           }

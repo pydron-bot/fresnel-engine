@@ -135,7 +135,6 @@ import {
   MapCityBuilder,
   MinimapRadar,
   ParticleSystem,
-  resolveCircleVsObb,
   SaveStore,
   SeagullFlockSystem,
   TrafficSystem,
@@ -153,6 +152,7 @@ import {
   vehicleSpeed,
   addRampSolids,
   collideVehicleStatic,
+  collidePedVehicle,
   enteringRamp,
   jumpAirtime,
   landingDamage,
@@ -178,6 +178,7 @@ import {
   throwPush,
   type CarContact,
   type TrafficAgent,
+  type VehicleState,
   VehicleActor,
   VehicleGlbLibrary,
   WeatherSystem,
@@ -1086,6 +1087,81 @@ function policeCarExploded(u: number): void {
   showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
 }
 
+/** The player on foot against the cars' bodies (`collidePedVehicle`): their radius (the character's), and scratch. */
+const PLAYER_FOOT_RADIUS = 0.48;
+const footPed = { x: 0, z: 0 };
+const footNormal = { x: 0, z: 0 };
+
+/** The vehicles that aren't traffic, for traffic's body checks (`TrafficSystem.externalBodies`), refilled each step. */
+const trafficBodies: VehicleState[] = [];
+
+/**
+ * 6.6.1: the player's car left standing (on foot) moves on its own sim: its speed and spin die away (Fresnel's parked
+ * brake), a shove slides it, its walls stop it, and the car is drawn there.
+ */
+function stepLeftCar(dt: number): void {
+  const k = Math.exp(-dt * 6);
+  playerPhys.vx *= k;
+  playerPhys.vz *= k;
+  playerPhys.yawRate *= k;
+  const fromX = playerPhys.x, fromZ = playerPhys.z;
+  playerPhys.x += playerPhys.vx * dt;
+  playerPhys.z += playerPhys.vz * dt;
+  playerPhys.heading = wrapAngle(playerPhys.heading + playerPhys.yawRate * dt);
+  collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+  car.position.x = playerPhys.x;
+  car.position.z = playerPhys.z;
+  car.yaw = playerPhys.heading;
+  car.speed = 0;
+  car.update(dt, null, sky.lightDir, sky.sunColor, sky.night, [], collision);
+  playerPhys.x = car.position.x;
+  playerPhys.z = car.position.z;
+  car.speed = forwardSpeed(playerPhys);
+}
+
+/**
+ * 6.6.1 (1:1 original: every pair of vehicles collides): the pairs the per-unit passes don't cover. A burnt-out
+ * police car against traffic and the other husks, and the player's car left standing (on foot) against the police.
+ * Each is shoved (a traffic car wakes) and both take the crash (nobody's doing).
+ */
+function collideLeftoverPairs(): void {
+  for (let u = 0; u < policeUnits.length; u++) {
+    const pol = policeUnits[u];
+    if (!pol.husk) continue;
+    const s = policeForce.slots[u].phys;
+    for (const ta of traffic.agents) {
+      if (ta.sceneLocked || ta.away) continue;
+      const tx = ta.sim.x, tz = ta.sim.z;
+      const hit = collideCurbsideCars(s, ta.sim, carContact, ta.archetype as VehicleArchetype);
+      if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
+      if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
+      if (hit > 0) crashDamageBoth(s, ta.archetype as VehicleArchetype, hit, null, ta);
+    }
+    for (let v = 0; v < u; v++) {
+      if (!policeUnits[v].husk) continue;
+      const other = policeForce.slots[v].phys;
+      const hit = collideCurbsideCars(s, other, carContact);
+      if (hit > 0) crashDamageBoth(s, other.archetype, hit, other.damage);
+    }
+    pol.pos.set(s.x, s.y, s.z);
+    pol.yaw = s.heading;
+    pol.group.position.copy(pol.pos);
+    pol.group.rotation.y = pol.yaw;
+  }
+  if (!onFoot || playerPhys.y > 0.8) return;
+  for (let u = 0; u < policeUnits.length; u++) {
+    const pol = policeUnits[u];
+    if (!pol.active) continue;
+    const s = policeForce.slots[u].phys;
+    const hit = collideCurbsideCars(s, playerPhys, carContact);
+    if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
+    if (hit > 0) crashDamageBoth(s, playerPhys.archetype, hit, ownCar);
+  }
+  car.position.x = playerPhys.x;
+  car.position.z = playerPhys.z;
+  car.yaw = playerPhys.heading;
+}
+
 /**
  * One step of a police car left to burn, then its charred wreck (v6.3.0): it rolls to a stop on its own (burst
  * tyres and all), meets the walls and the player's car, burns down and goes up (`policeCarExploded`), and once it has
@@ -1112,15 +1188,16 @@ function stepPoliceHusk(u: number, dt: number): void {
   const huskWall = collideCurbsideStatic(s, collision, fromX, fromZ, crashAt);
   applyCarDamage(d, impactDamage(huskWall));
   if (huskWall > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, huskWall);
-  if (!onFoot) {
+  // 6.6.1: the player's car left standing too (1:1 original: every pair; the driver's share only while driving).
+  if (playerPhys.y <= 0.8) {
     const impact = collideCurbsideCars(playerPhys, s, pitContact);
     if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
     if (impact > 0) {
       const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
       const mc = VEHICLE_SPECS[s.archetype].mass;
-      applyCarDamage(ownCar, autoDemo ? 0 : crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mc) * PLAYER_CRASH_SHARE);
+      applyCarDamage(ownCar, autoDemo ? 0 : crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mc) * (onFoot ? 1 : PLAYER_CRASH_SHARE));
       applyCarDamage(d, crashDamage(impact, pitContact.closingB, pitContact.closingA, mc, mp));
-      markPlayerHit(d, simTime);
+      if (!onFoot) markPlayerHit(d, simTime);
       car.position.x = playerPhys.x;
       car.position.z = playerPhys.z;
     }
@@ -1662,6 +1739,13 @@ const weapons = new CurbsideWeapons({
   },
   onTrafficDamaged: (ag, dmg, impactSpd) => {
     traffic.damageAgent(ag, dmg, impactSpd ?? 5.0, true);
+  },
+  // 6.6.1: the player's own car, while they're out of it, takes bullets too (1:1 original: any car not being driven).
+  leftCar: () => (onFoot && playerPhys.y <= 0.8 ? { sim: playerPhys, damage: ownCar } : null),
+  onLeftCarDamaged: (dmg) => {
+    if (autoDemo) return;
+    applyCarDamage(ownCar, dmg);
+    markPlayerHit(ownCar, simTime);
   },
   onHeliDamaged: (dmg) => {
     policeForce.heli.hp -= dmg;
@@ -3744,11 +3828,9 @@ const loop = new EngineLoop({
       car.group.position.copy(car.position);
       car.group.rotation.set(rampBodyPitch(playerPhys), car.yaw, 0);
     } else {
-      // Idle parked car gently decays velocity
-      playerPhys.vx *= Math.exp(-dt * 6);
-      playerPhys.vz *= Math.exp(-dt * 6);
-      car.speed = Math.hypot(playerPhys.vx, playerPhys.vz);
-      car.update(dt, null, sky.lightDir, sky.sunColor, sky.night, [], collision);
+      // Idle parked car gently decays velocity. 6.6.1: on its own sim (a shove from traffic or the police slides and
+      // turns it, its walls stop it), drawn where that leaves it.
+      stepLeftCar(dt);
     }
 
     // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
@@ -3765,38 +3847,25 @@ const loop = new EngineLoop({
     );
 
     // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
+    // 6.6.1 (1:1 original `collidePedVehicle`): against every vehicle's real body (its collision circles: a bus's
+    // five, a parked car, a wreck, a burnt-out cruiser, the player's own car), not a car-sized box round its middle.
+    // A car moving into them pushes them out of its way (the original); Fresnel's knock-down from a fast one stays.
     if (onFoot && !player.ragdoll) {
-      const ownRes = resolveCircleVsObb(player.position.x, player.position.z, 0.48, car.position.x, car.position.z, 1.05, 2.25, car.yaw);
-      if (ownRes.hit) {
-        player.position.x = ownRes.x;
-        player.position.z = ownRes.z;
-      }
-      for (const pol of policeUnits) {
-        if (!pol.active) continue;
-        const pr = resolveCircleVsObb(player.position.x, player.position.z, 0.48, pol.pos.x, pol.pos.z, 1.08, 2.25, pol.yaw);
-        if (pr.hit) {
-          player.position.x = pr.x;
-          player.position.z = pr.z;
-          if (Math.abs(pol.speed) > 9.5 && hitCooldown <= 0) {
-            hitCooldown = 0.8;
-            player.triggerRagdoll(new THREE.Vector3(pr.normalX, 0.45, pr.normalZ), 9.5);
-            camRig.addShake(0.45);
-            audio.playImpact(0.9);
-          }
-        }
-      }
-      for (const ag of traffic.agents) {
-        if (Math.abs(player.position.x - ag.x) > 4.2 || Math.abs(player.position.z - ag.z) > 4.2) continue;
-        const tr = resolveCircleVsObb(player.position.x, player.position.z, 0.48, ag.x, ag.z, 1.02, 2.2, ag.yaw);
-        if (tr.hit) {
-          player.position.x = tr.x;
-          player.position.z = tr.z;
-          if (Math.abs(ag.speed) > 8.5 && hitCooldown <= 0) {
-            hitCooldown = 0.8;
-            player.triggerRagdoll(new THREE.Vector3(tr.normalX, 0.42, tr.normalZ), 8.5);
-            camRig.addShake(0.4);
-            audio.playImpact(0.8);
-          }
+      for (const dc of gatherDamageCars()) {
+        const v = dc.sim;
+        if (v.y > 0.8) continue;
+        footPed.x = player.position.x;
+        footPed.z = player.position.z;
+        if (collidePedVehicle(footPed, v, PLAYER_FOOT_RADIUS, footNormal) <= 0) continue;
+        player.position.x = footPed.x;
+        player.position.z = footPed.z;
+        // How fast the car came at them (its velocity along the push), for the knock-down.
+        const closing = v.vx * footNormal.x + v.vz * footNormal.z;
+        if (closing > 8.5 && hitCooldown <= 0 && dc !== damageCars[0]) {
+          hitCooldown = 0.8;
+          player.triggerRagdoll(new THREE.Vector3(footNormal.x, 0.42, footNormal.z), Math.min(12, closing));
+          camRig.addShake(0.4);
+          audio.playImpact(0.8);
         }
       }
       // Re-clamp against static walls so a car never squeezes the player inside a building!
@@ -4039,6 +4108,11 @@ const loop = new EngineLoop({
         traffic.sirenSources.push({ x: pu.pos.x, z: pu.pos.z, vx: pu.phys.vx, vz: pu.phys.vz });
       }
     }
+    // 6.6.1: lane traffic stops short of the player's car (driven or left) and the police instead of driving into them.
+    trafficBodies.length = 0;
+    trafficBodies.push(playerPhys);
+    for (let u = 0; u < policeUnits.length; u++) if (policeUnits[u].active || policeUnits[u].husk) trafficBodies.push(policeForce.slots[u].phys);
+    traffic.externalBodies = trafficBodies;
     traffic.update(dt, simTime, activePos, sky.night, collision);
     for (const tev of traffic.consumeEvents()) {
       const d = Math.hypot(tev.agent.x - activePos.x, tev.agent.z - activePos.z);
@@ -4089,6 +4163,9 @@ const loop = new EngineLoop({
         vz: Math.cos(car.yaw) * car.speed,
         halfWidth: 1.04,
         halfLength: 2.25,
+        // 6.6.1: their real footprints (people are struck by and pushed out of a car's circles: a bus's whole length).
+        heading: playerPhys.heading,
+        body: playerPhys.body,
       },
     ];
     for (let ti = 0; ti < traffic.agents.length; ti++) {
@@ -4101,11 +4178,13 @@ const loop = new EngineLoop({
         vz: Math.cos(ta.yaw) * ta.speed,
         halfWidth: 1.0,
         halfLength: 2.2,
+        heading: ta.yaw,
+        body: ta.sim.body,
       });
     }
     for (let pi = 0; pi < policeUnits.length; pi++) {
       const pu = policeUnits[pi];
-      if (!pu.active) continue;
+      if (!pu.active && !pu.husk) continue;
       crowdVehicles.push({
         x: pu.pos.x,
         z: pu.pos.z,
@@ -4113,6 +4192,8 @@ const loop = new EngineLoop({
         vz: pu.phys.vz,
         halfWidth: 1.05,
         halfLength: 2.25,
+        heading: pu.phys.heading,
+        body: pu.phys.body,
       });
     }
 
@@ -4217,14 +4298,13 @@ const loop = new EngineLoop({
       playerPhys.x = car.position.x;
       playerPhys.z = car.position.z;
       playerPhys.heading = car.yaw;
-      playerPhys.vx = Math.sin(car.yaw) * car.speed;
-      playerPhys.vz = Math.cos(car.yaw) * car.speed;
     }
 
     // Player car vs AI traffic (1:1 `collideVehicles` on each car's persistent sim; a touched car wakes onto physics).
-    if (!onFoot) {
+    // 6.6.1: the car the player left standing (on foot) too: traffic shoves it (nobody's doing) instead of passing through.
+    if (playerPhys.y <= 0.8 || !onFoot) {
       for (const a of traffic.agents) {
-        if (a.sceneLocked) continue;
+        if (a.sceneLocked || a.away) continue;
         const sx = a.sim.x, sz = a.sim.z;
         const victimSpeed = forwardSpeed(a.sim);
         const impact = collideCurbsideCars(playerPhys, a.sim, pitContact, a.archetype as VehicleArchetype);
@@ -4233,6 +4313,16 @@ const loop = new EngineLoop({
         traffic.wake(a);
         car.position.x = playerPhys.x;
         car.position.z = playerPhys.z;
+        if (onFoot) {
+          car.yaw = playerPhys.heading;
+          if (impact > 0) {
+            const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
+            const mt = VEHICLE_SPECS[(a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype].mass;
+            applyCarDamage(ownCar, crashDamage(impact, pitContact.closingA, pitContact.closingB, mp, mt));
+            traffic.damageAgent(a, crashDamage(impact, pitContact.closingB, pitContact.closingA, mt, mp), impact, false);
+          }
+          continue;
+        }
         car.speed = forwardSpeed(playerPhys);
         if (impact > 0) {
           // v6.3.0, 1:1 original: the rammer takes less than the car it hits, the heavier car less than the lighter
@@ -4431,6 +4521,14 @@ const loop = new EngineLoop({
       smoke: smokeView,
       otherCars: otherCarsForSwerve,
     });
+    // 6.6.1 (1:1 original `collidePedVehicle`): officers on foot don't stand inside a car's body either.
+    if (policeForce.officers.length > 0) {
+      const cars = gatherDamageCars();
+      for (const o of policeForce.officers) {
+        if (!o.active) continue;
+        for (const dc of cars) if (dc.sim.y <= 0.8) collidePedVehicle(o, dc.sim);
+      }
+    }
 
     if (policeRes.scannerLine && scannerBarEl) {
       scannerBarEl.textContent = policeRes.scannerLine;
@@ -4612,6 +4710,8 @@ const loop = new EngineLoop({
       if (!slot.dismissed && dCop < nearestCopDist) nearestCopDist = dCop;
     }
 
+    collideLeftoverPairs();
+
     // v6.2.0: a crash over 8 m/s throws the player off their bike (1:1 original `throwRider`).
     if (!onFoot && isBike(currentCarArch) && bikeThrows(playerBikeCrash)) throwPlayerOffBike(playerBikeCrash);
     if (bikeThrowStun > 0) {
@@ -4693,10 +4793,8 @@ const loop = new EngineLoop({
 
       // Car running over an on-foot officer!
       if (!onFoot && off.mode !== 'down') {
-        const hitRes = resolveCircleVsObb(off.x, off.z, 0.44, car.position.x, car.position.z, 1.04, 2.25, car.yaw);
-        if (hitRes.hit) {
-          off.x = hitRes.x;
-          off.z = hitRes.z;
+        // 6.6.1: by the car's real body (a bus's whole length), not a saloon-sized box round its middle.
+        if (collidePedVehicle(off, playerPhys, 0.44) > 0) {
           if (Math.abs(car.speed) > 6.5) {
             off.hp = 0;
             off.mode = 'down';
