@@ -73,8 +73,12 @@
       .meter { width: 100%; height: 5px; border-radius: 99px; background: rgba(255,255,255,0.12); overflow: hidden; margin-top: 4px; }
       .meter > div { height: 100%; transition: width 0.1s; }
       #nitro-fill { background: linear-gradient(90deg, #38e8ff, #ff4fd8); width: 100%; }
+      #car-fill { background: linear-gradient(90deg, #f59e0b, #fde68a); width: 100%; }
       #hp-fill { background: linear-gradient(90deg, #22c55e, #86efac); width: 100%; }
-      #armor-fill { background: linear-gradient(90deg, #3b82f6, #93c5fd); width: 50%; }
+      #hp-fill.critical { background: linear-gradient(90deg, #ef4444, #fca5a5); animation: hp-critical 0.8s ease-in-out infinite alternate; }
+      @keyframes hp-critical { to { filter: brightness(1.7); } }
+      #armor-fill { background: linear-gradient(90deg, #29c6ff, #b8f4ff); box-shadow: 0 0 6px rgb(41 198 255 / 0.8); width: 0%; }
+      .meter[hidden] { display: none; }
       #radar-wrap {
         position: fixed;
         right: max(12px, env(safe-area-inset-right, 12px));
@@ -293,10 +297,11 @@
     </div>
     <div id="speedo">
       <div id="spd-val">0</div>
-      <div id="spd-unit">km/h · NITRO / CAR / ARM</div>
-      <div class="meter"><div id="nitro-fill"></div></div>
-      <div class="meter"><div id="hp-fill"></div></div>
-      <div class="meter"><div id="armor-fill"></div></div>
+      <div id="spd-unit">km/h · NITRO / CAR / HP / ARM</div>
+      <div class="meter" title="Nitro"><div id="nitro-fill"></div></div>
+      <div class="meter" title="Car health"><div id="car-fill"></div></div>
+      <div class="meter" title="Health"><div id="hp-fill"></div></div>
+      <div class="meter" title="Armour" hidden><div id="armor-fill"></div></div>
     </div>
     <button id="weapon-hud" type="button" title="Click, or wheel / right click / Q / Tab / 1-9 to switch weapon">
       <span id="weap-icon">🔫</span>

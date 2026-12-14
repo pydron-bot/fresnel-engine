@@ -1,5 +1,41 @@
 # Changelog
 
+## 6.2.1
+
+### Fixed: player health (1:1 original)
+- **`src/combat/playerHealth.ts`** (1:1 original `game/player.ts`): `PlayerHealth` with `MAX_HEALTH` 100 (`maxHealth`
+  raised per life: `setMaxHealth(max, fresh)`, the original's `applyUpgrades`), body armour to `MAX_ARMOUR` 100
+  (none at the start of a life) soaking every hit first (`hurt`, `onHurt` with what it absorbed), the slow regen
+  (after `REGEN_DELAY` 6 s out of the fight, `REGEN_RATE` 4 / s up to `REGEN_TO` 40, never past it), death once
+  (`onDied`), `respawn` (full `maxHealth`, no armour), `addArmour`, `heal` (a crate, to `maxHealth`), `helpedUp`,
+  `ownCarExploded` (`OWN_CAR_BLAST_DAMAGE` 35 once; thrown clear at `OWN_CAR_THROW_SPEED` 4 m/s, down
+  `OWN_CAR_STUN` 2.5 s), god mode (`invulnerable`: the hit lands, health doesn't move) and `arrested`. The damage
+  amounts with it: `NPC_PUNCH_DAMAGE` 9, `NPC_SHOT_DAMAGE` 8 (`NPC_FAR_DAMAGE` 6 beyond `NPC_FAR` 14 m:
+  `npcShotDamage`), `NPC_VEHICLE_SHARE` 0.45 (a round into a car), `HELI_FOOT_DAMAGE` 6, `HELI_CAR_DAMAGE` 4,
+  `FIRE_PLAYER_DPS` 14 in `FIRE_PLAYER_TICK` 0.3 s ticks, `HEALTH_PICKUP` / `ARMOUR_PICKUP` 50, `blastDamage`,
+  `LETHAL`.
+- **Curbside** ("I die so quickly compared to the original"): the port had no player health: on foot the armour
+  counter was the player's life (50 + 25 per TOUGH rank on the first life, only 25 + 25 per KEVLAR rank after a
+  respawn), police fire on foot hit × 1.35, and in a car the car's health was the player's too (armour soaking 65%
+  of every crash, WASTED the instant the car reached 0). Now the player has the original's health and armour, on
+  foot and driving: police and crowd rounds 8 (6 from beyond 14 m), crowd punches 9, the door gunner 6, a bike
+  throw-off 1.4 per m/s of impact, the shark's bite `LETHAL`; WASTED only at 0 health. In a car every hit goes to the
+  car (police and crowd rounds 8 × 0.45, the door gunner 4; crashes, landings and animals as before) and never to
+  the player; a car at 0 HP blows up under them at the next step: thrown clear by the driver's door, down 2.5 s,
+  hurt 35 (armour first), the car left a charred wreck nobody gets back into until another ride, a respawn or the
+  Auto Demo (`blowUpOwnCar`, the seam for Phase 2's smoke → fire → burn-down → blast). Max health per life is 100
+  + 50 TOUGH SKIN (shop; topped up at purchase) + 15 per TOUGH rank (no longer extra car HP); a life starts with
+  KEVLAR's 25 armour per rank and nothing else; BODY ARMOUR (shop) puts on 100. The 🛡️ crate is the original's
+  health crate (+50 to max) plus, driving, Fresnel's +35 car repair. BODYWORK takes 10% per rank off the car's
+  damage, as its card says (it took 20%). The Auto Demo plays in god mode. HUD: the speedo panel shows nitro, the
+  car's health (driving only), the player's health (share of this life's max; pulsing red under 30%) and a cyan
+  armour strip (when there is armour). `curbsideDemo.playerHealth`, `carHealth`; the debug panel's `hp` / `armour`.
+  From a fresh respawn, police pistol fire on foot now takes 13 hits to kill (17 from beyond 14 m), was 3.
+- `tests/playerHealth1to1.test.ts` against the original run headlessly (`tests/fixtures/curbsidePlayerHealth1to1.json`:
+  ten scripted sequences of hits, armour, regen, death, respawn, own-car blasts, god mode, TOUGH SKIN, crates and a
+  hand up, state for state), plus soak, regen timing and cap, death, respawn, own-car blast, god mode, custody,
+  shot and blast falloff, and Curbside reaching WASTED only through player health.
+
 ## 6.2.0
 
 ### Curbside Phase 1c: loose-ground and snow grip, two-wheelers

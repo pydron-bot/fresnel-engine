@@ -52,7 +52,7 @@ flowchart LR
 | `ai/` | Road graph with A* (binary heap) and junction arbitration, traffic with driver profiles, sidewalk crowds with profiles and separation, steering, autopilot, flow fields, wildlife herds, spatial hash |
 | `assets/` | GLB library (clone-safe rims), GPU-skinned character batches (baked clips in a data texture, one draw per body type), GLB vehicles and car shading |
 | `audio/` | Procedural music engine (audio-clock lookahead scheduler), mood director, drums, formant voice |
-| `vfx/`, `combat/`, `animation/`, `ui/` | Particles and point sprites, decals, weather, shield domes, compute swarm; weapons and swept projectiles; animation state machine; HUD widgets, profiler, diagnostics, benchmark |
+| `vfx/`, `combat/`, `animation/`, `ui/` | Particles and point sprites, decals, weather, shield domes, compute swarm; weapons and swept projectiles, player health and armour; animation state machine; HUD widgets, profiler, diagnostics, benchmark |
 
 ## Engine vs. game
 

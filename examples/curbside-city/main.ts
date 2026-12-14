@@ -8,9 +8,9 @@
  *  - 2 Working Pay 'n' Spray Bays (repair car to 100%, repaint metallic finish, clear all Heat stars!)
  *  - Original stunt ramps & kickers (placed by the original's rules on every map; the City has none), solid sides,
  *    airborne lock-out, hard-landing damage, 180/360 STUNT scoring and style-only nitro (v6.1.0)
- *  - 12 Floating Rotating Pickups ($ Cash, ⚡ Nitro, 🛡️ Armor/Repair)
+ *  - 12 Floating Rotating Pickups ($ Cash, ⚡ Nitro, 🛡️ Health/Repair)
  *  - Wanted Heat 1★-5★ Escalation: 2 Smart Autopilot Police Cruisers + 3★+ Police Searchlight Helicopter!
- *  - Bust Meter, Car Durability/Armor, WASTED/BUSTED Overlay with 5 Permanent CRED Perk Upgrades (SaveStore)
+ *  - Bust Meter, Player Health/Armour (1:1 original, v6.2.1) + Car Durability, WASTED/BUSTED Overlay with 5 Permanent CRED Perk Upgrades (SaveStore)
  *  - Synthwave Radio Stations (`R`) + Police Scanner Barks + Smart `AutopilotDriver` Non-Interactive Showcase!
  *
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
@@ -27,6 +27,7 @@ import {
   PER_RANK,
   ScoreKeeper,
   STAMPS,
+  TOUGH_SKIN_HEALTH,
   colourNameFromHex,
   credForLife,
   generateExportList,
@@ -178,6 +179,19 @@ import {
   WeatherSystem,
   WildlifeHerdSystem,
   WorldMapOverlay,
+  PlayerHealth,
+  MAX_ARMOUR,
+  MAX_HEALTH,
+  HEALTH_PICKUP,
+  HELI_CAR_DAMAGE,
+  HELI_FOOT_DAMAGE,
+  LETHAL,
+  NPC_PUNCH_DAMAGE,
+  NPC_SHOT_DAMAGE,
+  NPC_VEHICLE_SHARE,
+  OWN_CAR_STUN,
+  OWN_CAR_THROW_SPEED,
+  npcShotDamage,
   type BodyKind,
   type CityMapFile,
   type CrossingVehicleView,
@@ -754,7 +768,7 @@ function throwTrafficRider(a: TrafficAgent, impact: number, byPlayer: boolean): 
 /**
  * The player's bike crashed hard (1:1 original `main.ts` `throwRider`, an impact over `BIKE_THROW_IMPACT`): they're
  * thrown off over the bars by the driver's side, flung on along the way the bike was going (`throwPush`), knocked
- * flat `BIKE_THROW_STUN` s and hurt `BIKE_THROW_HURT` per m/s of impact (Fresnel's on-foot health is the armour);
+ * flat `BIKE_THROW_STUN` s and hurt `BIKE_THROW_HURT` per m/s of impact (player health, armour first: `PlayerHealth`);
  * any stunt in the air is void; the bike is left on its side, scraping to a stop, until they get back on.
  */
 function throwPlayerOffBike(impact: number): void {
@@ -778,10 +792,49 @@ function throwPlayerOffBike(impact: number): void {
   stunts.cancel();
   camRig.addShake(0.5);
   audio.playImpact(Math.min(1, impact / 18));
-  if (!autoDemo) {
-    armor = Math.max(0, armor - impact * BIKE_THROW_HURT);
-    if (armor <= 0) triggerEndRun('WASTED');
-  }
+  if (!autoDemo) hurtPlayer(impact * BIKE_THROW_HURT);
+}
+
+/**
+ * v6.2.1: the player's car reached 0 HP with them in it, and blows up under them (1:1 original
+ * `Combat.vehicleExploded` → `Player.ownCarExploded`): thrown clear out of the driver's side at `OWN_CAR_THROW_SPEED`,
+ * down `OWN_CAR_STUN` s and hurt `OWN_CAR_BLAST_DAMAGE` once (armour first; not also caught in the blast). Losing
+ * your own ride scores nothing. The car is left a wreck nobody gets back into.
+ *
+ * Phase 2 seam: the original reaches this by smoke (below 60%) → fire (below 20%) → burning down (~4.5 s to bail
+ * out) → `blast('car')`, which also hurts, shoves and sets alight what's round it. Fresnel has no burn yet, so 0 HP
+ * is the bang; the burn and the blast's surroundings plug in here.
+ */
+function blowUpOwnCar(): void {
+  ownCarDoomed = false;
+  ownCarWrecked = true;
+  const s = playerPhys;
+  const cx = s.x;
+  const cz = s.z;
+  particles.burst({ x: cx, y: 1.2, z: cz, count: 48, speedMax: 14, colorStart: 0xffd26a, colorEnd: 0xff2200, additive: true });
+  debris.spawnExplosion({ x: cx, y: 1.0, z: cz, count: 20, speedMin: 6, speedMax: 16, color: 0x1e293b });
+  flashes.flash(cx, 1.4, cz, 0xff5722, 2.8, 20, 0.35);
+  audio.playWeaponSfx('explosion');
+  audio.playImpact(1.0);
+  camRig.addShake(0.7);
+  // Charred.
+  car.setPaintColor(0x1a1716, 0.15);
+  // Already off it (thrown from a bike the same step): an empty car going up (Phase 2's blast hurts who's near).
+  if (onFoot) return;
+  stunts.cancel();
+  toggleOnFoot();
+  const door = driverDoorPosition(s);
+  const safe = collision.resolveCircle(door.x, door.z, 0.52);
+  player.position.set(safe.x, citySurfaceHeight(safe.x, safe.z), safe.z);
+  player.yaw = s.heading;
+  player.resetInterpolation();
+  const dx = safe.x - cx;
+  const dz = safe.z - cz;
+  const d = Math.hypot(dx, dz) || 1;
+  player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), OWN_CAR_THROW_SPEED);
+  // The same knocked-flat timer as a bike throw-off: back up after OWN_CAR_STUN s.
+  bikeThrowStun = OWN_CAR_STUN;
+  if (!ended) playerHealth.ownCarExploded();
 }
 
 interface DroppedLoot {
@@ -1260,6 +1313,9 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health
   setCarArchetype(playerPhys, arch);
   carMaxHealth = sp.maxHp;
   carHealth = Math.min(carMaxHealth, health ?? carMaxHealth);
+  // Another ride: the old one's wreck stays behind.
+  ownCarDoomed = false;
+  ownCarWrecked = false;
   if (!vehLib) {
     car.attachCustomModel(null);
     car.setPaintColor(currentCarHex, 0.86);
@@ -1288,6 +1344,9 @@ function applyPlayerCarModel(idx: number): void {
     playerTipped = false;
     currentCarArch = 'sports';
     currentCarHex = spec.color;
+    if (ownCarWrecked || ownCarDoomed) carHealth = carMaxHealth;
+    ownCarDoomed = false;
+    ownCarWrecked = false;
     car.attachCustomModel(null);
     car.setPaintColor(spec.color, 0.88);
     return;
@@ -1645,10 +1704,45 @@ let deliveries = 0;
 let heat = 0;
 let evadeTimer = 0;
 let bustProgress = 0;
+/** The player's car's health (its own, not the player's: in a car, hits land here). */
 let carHealth = 100;
 /** The current car's max health (`VEHICLE_HEALTH`). */
 let carMaxHealth = 100;
-let armor = 50 + (save.data.perks?.tough ?? 0) * 25;
+/**
+ * v6.2.1: the player's own health and armour (1:1 original `game/player.ts`: `src/combat/playerHealth.ts`). On
+ * foot every hit lands here; in a car only the car blowing up under them does (`blowUpOwnCar`). 0 is WASTED.
+ */
+const playerHealth = new PlayerHealth({ onDied: () => triggerEndRun('WASTED') });
+/** Hurt the player (armour first); nothing lands once the run has ended. */
+function hurtPlayer(amount: number): void {
+  if (!ended) playerHealth.hurt(amount);
+}
+/** This life's max health (original `applyUpgrades`): 100, + TOUGH SKIN (shop), + 15 per TOUGH perk rank. */
+function playerMaxHealth(): number {
+  return MAX_HEALTH + (ownedUpgrades.has('armour') ? TOUGH_SKIN_HEALTH : 0) + PER_RANK.tough * (save.data.perks?.tough ?? 0);
+}
+/** A new life (the first, or a respawn): full max health, then KEVLAR's armour (25 per rank; none without it). */
+function startPlayerLife(): void {
+  playerHealth.maxHealth = playerMaxHealth();
+  playerHealth.respawn();
+  playerHealth.addArmour(PER_RANK.vest * (save.data.perks?.vest ?? 0));
+}
+startPlayerLife();
+/**
+ * The player's car reached 0 HP and blows up under them at the next step (`blowUpOwnCar`); until another car or
+ * a respawn, it's a wreck nobody gets back into.
+ */
+let ownCarDoomed = false;
+let ownCarWrecked = false;
+/** The player's car back to full health (a respawn, the Auto Demo), its scorch painted over. */
+function mendOwnCar(): void {
+  carHealth = carMaxHealth;
+  ownCarDoomed = false;
+  if (ownCarWrecked) {
+    ownCarWrecked = false;
+    car.setPaintColor(currentCarHex, 0.86);
+  }
+}
 /**
  * The player's nitro tank (v6.1.0, 1:1 original `game/nitro.ts`): starts half full, fills only by driving with style
  * (drifting, near misses, stunts) and from Fresnel's ⚡ nitro pickups; no passive recharge.
@@ -1826,6 +1920,8 @@ const debugDiag = new DebugDiagnostics({
     heat: Number(heat.toFixed(1)),
     cred,
     carHp: Math.round(carHealth),
+    hp: Math.ceil(playerHealth.health),
+    armour: Math.ceil(playerHealth.armour),
     pos: onFoot
       ? `${player.position.x.toFixed(1)},${player.position.y.toFixed(2)},${player.position.z.toFixed(1)}`
       : `${car.position.x.toFixed(1)},${car.position.y.toFixed(2)},${car.position.z.toFixed(1)}`,
@@ -1868,6 +1964,11 @@ const spdValEl = document.getElementById('spd-val')!;
 const nitroFillEl = document.getElementById('nitro-fill')!;
 const hpFillEl = document.getElementById('hp-fill')!;
 const armorFillEl = document.getElementById('armor-fill')!;
+const armorMeterEl = armorFillEl.parentElement!;
+const carFillEl = document.getElementById('car-fill')!;
+const carMeterEl = carFillEl.parentElement!;
+/** Below this health the bar pulses red (original `hud.ts` `CRITICAL_HEALTH`). */
+const CRITICAL_HEALTH = 30;
 const weaponHudEl = document.getElementById('weapon-hud')!;
 const weapIconEl = document.getElementById('weap-icon')!;
 const weapNameEl = document.getElementById('weap-name')!;
@@ -2001,7 +2102,7 @@ function serviceToolFor(arch: VehicleArchetype): ToolKind | null {
 function doorTarget(): 'car' | 'talk' | 'none' {
   const px = player.position.x;
   const pz = player.position.z;
-  if (Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
+  if (!ownCarWrecked && Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
   for (const ag of traffic.agents) if (!ag.wrecked && Math.abs(ag.x - px) < 5.8 && Math.abs(ag.z - pz) < 5.8 && Math.hypot(ag.x - px, ag.z - pz) < 5.8) return 'car';
   for (const pol of policeUnits) if (pol.active && Math.hypot(pol.pos.x - px, pol.pos.z - pz) < 5.8) return 'car';
   for (const p of crowd.pedestrians) if (p.mode !== 'down' && Math.abs(p.x - px) < 2.2 && Math.abs(p.z - pz) < 2.2 && Math.hypot(p.x - px, p.z - pz) < 2.2) return 'talk';
@@ -2074,6 +2175,9 @@ let autoDemo = new URLSearchParams(window.location.search).get('demo') === 'auto
 let autoClock = 0;
 function setAutoDemo(on: boolean): void {
   autoDemo = on;
+  // The Auto Demo plays in god mode (nothing hurts the player), in a car that runs.
+  playerHealth.invulnerable = on;
+  if (on && (ownCarWrecked || ownCarDoomed)) mendOwnCar();
   cityPilot.reset();
   autoBtn.classList.toggle('auto-on', on);
   autoBtn.textContent = on ? '■ Stop Auto' : '▶ Auto Demo';
@@ -2327,9 +2431,9 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   bustProgress = 0;
   lifeSeconds = 0;
   lifeCash = 0;
-  const extraHp = (ownedUpgrades.has('armour') ? 50 : 0) + (save.data.perks?.tough ?? 0) * 15;
-  carHealth = carMaxHealth + extraHp;
-  armor = 25 + (save.data.perks?.vest ?? 0) * 25;
+  // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's. The car is mended.
+  startPlayerLife();
+  mendOwnCar();
   // A respawn: the starting tank, nothing burning; any jump in progress is void.
   nitro.reset();
   stunts.cancel();
@@ -2465,6 +2569,11 @@ function toggleOnFoot(): void {
         break;
       }
     }
+  }
+  // Your own car blew up: nobody gets back into a wreck (1:1 original `Player.enter`).
+  if (!stolenLabel && (ownCarWrecked || ownCarDoomed)) {
+    showToast('🔥 That ride is a wreck — find another!');
+    return;
   }
 
   onFoot = false;
@@ -2670,8 +2779,10 @@ const parityModal = new ParityModalController({
     if (item.kind === 'upgrade') {
       ownedUpgrades.add(item.id);
       save.save({ cash, ownedUpgrades: [...ownedUpgrades] });
+      // TOUGH SKIN: the new max health at once, topped up to it (original `applyUpgrades(true)`).
+      playerHealth.setMaxHealth(playerMaxHealth(), true);
     } else if (item.kind === 'armour') {
-      armor = 100;
+      playerHealth.addArmour(MAX_ARMOUR);
       save.save({ cash });
     } else if (item.kind === 'ammo') {
       weapons.refillAll();
@@ -2842,6 +2953,10 @@ const loop = new EngineLoop({
     if (ended || paused) return;
     simTime += dt;
     lifeSeconds += dt;
+    // v6.2.1 player health (1:1 original `Player.step`): the slow regen; then the car that hit 0 HP last step goes up.
+    playerHealth.step(dt);
+    if (ownCarDoomed) blowUpOwnCar();
+    if (ended) return;
     if (settings.dayCycle) {
       sky.hour = (sky.hour + dt / 30) % 24;
     }
@@ -3318,23 +3433,14 @@ const loop = new EngineLoop({
       showDistrictBanner(distInfo.name, distInfo.accentHex);
     }
 
-    // Damage helper with Bodywork & Armor soak
-    const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * 0.2);
+    // Damage to the player's car (its health only: 1:1 original, the player's armour and health aren't touched).
+    // BODYWORK: the car takes 10% less per rank (original `perkEffects.carDamage`, `DamageState.taken`).
+    const dmgScale = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * PER_RANK.bodywork);
     const applyDamage = (raw: number) => {
-      if (autoDemo) return; // keep Auto Demo running smoothly forever
-      const d = raw * dmgScale;
-      if (armor > 0) {
-        const soak = Math.min(armor, d * 0.65);
-        armor -= soak;
-        carHealth = Math.max(0, carHealth - (d - soak));
-      } else {
-        carHealth = Math.max(0, carHealth - d);
-      }
-      if (carHealth <= 0) {
-        particles.burst({ x: car.position.x, y: 1.2, z: car.position.z, count: 48, speedMax: 14, colorStart: 0xffd26a, colorEnd: 0xff2200, additive: true });
-        audio.playImpact(1.0);
-        triggerEndRun('WASTED');
-      }
+      if (autoDemo || onFoot || ownCarDoomed || ownCarWrecked) return; // keep Auto Demo running smoothly forever
+      carHealth = Math.max(0, carHealth - raw * dmgScale);
+      // At 0 it blows up under them at the start of the next step (`blowUpOwnCar`), after this step's moves.
+      if (carHealth <= 0) ownCarDoomed = true;
     };
 
     // Traffic (15 City / 18 Country vehicles, live parked cars, driver traits, siren pull-over & road rage!)
@@ -3452,13 +3558,10 @@ const loop = new EngineLoop({
       if (ev.kind === 'punch') {
         pm?.punch(ev.step);
         audio.playWeaponSfx('punch');
+        // A hostile ped's punch (1:1 original `npcPunch`: on foot only, NPC_PUNCH_DAMAGE 9).
         if (onFoot && !autoDemo && !ended) {
           camRig.addShake(0.16);
-          armor = Math.max(0, armor - 8);
-          if (armor <= 0) {
-            carHealth = Math.max(0, carHealth - 8);
-            if (carHealth <= 0) triggerEndRun('WASTED');
-          }
+          hurtPlayer(NPC_PUNCH_DAMAGE);
         }
       } else if (ev.kind === 'shoot') {
         pm?.shoot();
@@ -3477,12 +3580,12 @@ const loop = new EngineLoop({
         const d = Math.min(range, Math.hypot(tx - fx, tz - fz));
         weapons.fireEnemyTracer(fx, fy, fz, fx + ev.dirX * d, 1.15, fz + ev.dirZ * d, 0xffe49a, false);
         audio.playWeaponSfx('pistol');
+        // 1:1 original `npcShoot`: a round into the player 8 (6 from beyond 14 m); into their car 8 × 0.45.
         if (!autoDemo && !ended && Math.random() < 0.45) {
-          if (!onFoot) applyDamage(4);
+          if (!onFoot) applyDamage(NPC_SHOT_DAMAGE * NPC_VEHICLE_SHARE);
           else {
-            armor = Math.max(0, armor - 7);
             camRig.addShake(0.12);
-            if (armor <= 0) triggerEndRun('WASTED');
+            hurtPlayer(npcShotDamage(Math.hypot(activePos.x - ev.fromX, activePos.z - ev.fromZ)));
           }
         }
       } else if (ev.kind === 'struckByCar') {
@@ -3621,6 +3724,7 @@ const loop = new EngineLoop({
             const [pName, pHex, pMet] = RESPRAY_PAINTS[paintIdx];
             car.setPaintColor(pHex, pMet);
             carHealth = carMaxHealth;
+            ownCarDoomed = false;
             heat = 0;
             bustProgress = 0;
             audio.playChime(5);
@@ -3655,9 +3759,10 @@ const loop = new EngineLoop({
           nitro.charge = 1;
           showToast('⚡ NITRO TANK REFILLED!');
         } else if (pk.kind === 'repair') {
-          carHealth = Math.min(carMaxHealth, carHealth + 35);
-          armor = Math.min(100, armor + 25);
-          showToast('🛡️ HEALTH & ARMOR BOOST!');
+          // Fresnel's 🛡️ crate: the original's health crate (+50 health, to max) and, driving, a car repair (+35).
+          if (!onFoot && !ownCarWrecked) carHealth = Math.min(carMaxHealth, carHealth + 35);
+          playerHealth.heal(HEALTH_PICKUP);
+          showToast(onFoot ? '🛡️ HEALTH BOOST!' : '🛡️ HEALTH & REPAIR BOOST!');
         } else if (pk.kind === 'ammo') {
           for (const w of WEAPON_SPECS) {
             if (w.id !== 'fists') weapons.addAmmo(w.id, Math.ceil(w.pickupAmmo * 0.5));
@@ -4001,14 +4106,15 @@ const loop = new EngineLoop({
     }
 
     // 3. Apply incoming Officer, 4★+ Passenger Drive-By, and 5★ Door Gunner Fire!
-    const applyIncomingGunDamage = (dmg: number) => {
+    // 1:1 original `npcShoot` / `heliShoot`: on foot the player takes `foot` (armour first); in a car the car takes
+    // `inCar` (its health, not the player's).
+    const applyIncomingGunDamage = (foot: number, inCar: number) => {
       if (autoDemo || ended) return;
       if (!onFoot) {
-        applyDamage(dmg);
+        applyDamage(inCar);
       } else {
-        armor = Math.max(0, armor - dmg * 1.35);
         camRig.addShake(0.14);
-        if (armor <= 0) triggerEndRun('WASTED');
+        hurtPlayer(foot);
       }
     };
     for (const sh of policeRes.shots) {
@@ -4031,7 +4137,7 @@ const loop = new EngineLoop({
       audio.playWeaponSfx(sh.isSwat ? 'smg' : 'pistol');
       const hd = Math.hypot(activePos.x - sh.toX, activePos.z - sh.toZ);
       if (hd < (onFoot ? 1.15 : 2.2)) {
-        applyIncomingGunDamage(sh.damage);
+        applyIncomingGunDamage(npcShotDamage(Math.hypot(activePos.x - sh.fromX, activePos.z - sh.fromZ)), NPC_SHOT_DAMAGE * NPC_VEHICLE_SHARE);
       }
     }
 
@@ -4114,7 +4220,7 @@ const loop = new EngineLoop({
       audio.playWeaponSfx('smg');
       particles.burst({ x: hb.x, y: 0.25, z: hb.z, count: 7, speedMax: 7, colorStart: 0xfde047, colorEnd: 0xef4444, additive: true });
       if (Math.hypot(activePos.x - hb.x, activePos.z - hb.z) < (onFoot ? 1.8 : 2.8)) {
-        applyIncomingGunDamage(7);
+        applyIncomingGunDamage(HELI_FOOT_DAMAGE, HELI_CAR_DAMAGE);
       }
     }
 
@@ -4359,7 +4465,8 @@ const loop = new EngineLoop({
         particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
         camRig.addShake(0.6);
         showToast('🦈 SHARK ATTACK OFFSHORE!');
-        if (!autoDemo) triggerEndRun('WASTED');
+        // 1:1 original: the bite is `player.hurt(1e6)`.
+        if (!autoDemo) hurtPlayer(LETHAL);
       },
     });
     if (lcStep.started && (lcStep.started.reward > 0 || Math.hypot(lcStep.started.x - pPos.x, lcStep.started.z - pPos.z) < 52)) {
@@ -4919,8 +5026,16 @@ const loop = new EngineLoop({
       statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
       nitroFillEl.style.width = `${Math.round(nitro.charge * 100)}%`;
-      hpFillEl.style.width = `${Math.round(Math.min(100, (carHealth / carMaxHealth) * 100))}%`;
-      armorFillEl.style.width = `${Math.round(Math.min(100, armor))}%`;
+      // v6.2.1: the player's health (share of this life's max) and armour strip, on foot and driving; the car's
+      // health only while driving (1:1 original HUD: health bar + cyan armour strip, the car's health in the speedo).
+      const hpPct = Math.max(0, Math.ceil(playerHealth.share * 100));
+      hpFillEl.style.width = `${Math.min(100, hpPct)}%`;
+      hpFillEl.classList.toggle('critical', hpPct > 0 && hpPct < CRITICAL_HEALTH);
+      const armourPct = Math.ceil(playerHealth.armour);
+      armorMeterEl.hidden = armourPct <= 0;
+      armorFillEl.style.width = `${Math.min(100, armourPct)}%`;
+      carMeterEl.hidden = onFoot;
+      carFillEl.style.width = `${Math.round(Math.min(100, (carHealth / carMaxHealth) * 100))}%`;
     }
   },
 });
@@ -5046,6 +5161,9 @@ Object.assign(window, {
     },
     toggleOnFoot,
     triggerEndRun,
+    /** v6.2.1: the player's health and armour (`PlayerHealth`). */
+    playerHealth,
+    get carHealth() { return carHealth; },
     startRace,
     worldMap,
     weapons,
