@@ -307,6 +307,10 @@ export class GamePipeline {
     this.info = info;
     this.renderer = info.renderer;
     this.perf = PerfProbe.attach(info.renderer);
+    // `?fresneldev`: expose the pipeline to automation (profiling scripts toggle settings and read GPU pass times).
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
+      (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
+    }
     this.scene = scene;
     this.camera = camera;
     this.onFatal = onFatal;
