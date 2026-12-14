@@ -21,6 +21,8 @@ const SHADOW_PROP_KINDS = new Set([
   'tree_tall', 'tree_round', 'palm', 'bus_shelter',
   'food_cart_coffee', 'food_cart_hotdog', 'fruit_stand',
   'vending_machine', 'atm', 'traffic_light',
+  // Stunt ramps, kickers and the pier jump (big solid wedges: the original's cast shadows).
+  'ramp', 'kicker', 'pier_ramp',
 ]);
 
 function mergePropRootToVertexColoredGeo(root: THREE.Object3D): THREE.BufferGeometry | null {
@@ -529,6 +531,11 @@ export class PropInstancer {
       }
     }
     return loadedKinds;
+  }
+
+  /** Was this prop kind upgraded to its GLB model (`upgradeFromGlb`)? */
+  hasGlbKind(kind: string): boolean {
+    return this.glbBatches.some((b) => b.kind === kind);
   }
 
   /** Toggle shadow casting on GLB props (disable on `phone` tier to cut shadow-pass draws & tris in half!). */

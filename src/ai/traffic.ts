@@ -37,6 +37,7 @@ import {
   type VehicleState,
 } from '../physics/arcadeVehicle';
 import { bodiesMayTouch, collideVehicleStatic, collideVehicles } from '../physics/vehicleContacts';
+import { rampBodyPitch } from '../physics/ramps';
 
 /** Vehicle archetype id (free-form, chosen by the game, e.g. `'sedan'`). */
 export type TrafficArchetype = string;
@@ -232,6 +233,14 @@ export interface TrafficPhysicsTables {
   specFor?: (archetype: TrafficArchetype) => VehicleSpec | undefined;
   bodyFor?: (archetype: TrafficArchetype) => CarBody | undefined;
   healthFor?: (archetype: TrafficArchetype) => number | undefined;
+  /**
+   * A woken car's step, right after `stepVehicle` (before its walls): the game's ramps (`rideRamps`), landing
+   * damage. `landed`: the landing speed `stepVehicle` returned (0 if none). A woken car is drawn at `sim.y`
+   * while that is above the ground (pitched by `rampBodyPitch`).
+   */
+  afterStep?: (agent: TrafficAgent, landed: number) => void;
+  /** A woken car's extra statics after its walls (a game's ramp solids); `from`: where it was before the step. */
+  collideExtra?: (agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void;
 }
 
 const NO_CONTROLS: VehicleControls = { throttle: 0, steer: 0, handbrake: false };
@@ -408,6 +417,8 @@ export class TrafficSystem {
   private readonly specFor: (archetype: TrafficArchetype) => VehicleSpec;
   private readonly bodyFor: (archetype: TrafficArchetype) => CarBody;
   private readonly healthFor: (archetype: TrafficArchetype) => number;
+  private readonly afterStep: ((agent: TrafficAgent, landed: number) => void) | null;
+  private readonly collideExtra: ((agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void) | null;
   private readonly fromScratch = { x: 0, z: 0 };
 
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
@@ -438,6 +449,8 @@ export class TrafficSystem {
     this.specFor = (a) => phys?.specFor?.(a) ?? SEDAN;
     this.bodyFor = (a) => phys?.bodyFor?.(a) ?? CAR_BODY;
     this.healthFor = (a) => phys?.healthFor?.(a) ?? 100;
+    this.afterStep = phys?.afterStep ?? null;
+    this.collideExtra = phys?.collideExtra ?? null;
     if (opts.seed) this.rngState = opts.seed >>> 0;
     this.profile = opts.profile ?? DEFAULT_TRAFFIC_PROFILE;
     const profile = this.profile;
@@ -1579,15 +1592,18 @@ export class TrafficSystem {
     }
     this.fromScratch.x = s.x;
     this.fromScratch.z = s.z;
-    stepVehicle(s, c, this.specFor(a.archetype), dt);
+    const landed = stepVehicle(s, c, this.specFor(a.archetype), dt);
+    this.afterStep?.(a, landed);
     if (collision) collideVehicleStatic(s, collision, undefined, this.fromScratch);
+    this.collideExtra?.(a, this.fromScratch);
     this.pullFromSim(a);
     a.braking = c.throttle < 0 || (a.hazards && Math.sin(a.looseTime * 10) > 0);
     a.steerAngle += (THREE.MathUtils.clamp(-c.steer * 0.45, -0.45, 0.45) - a.steerAngle) * Math.min(1, dt * 12);
     const sp = Math.hypot(s.vx, s.vz);
     const targetRoll = THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
     a.roll += (targetRoll - a.roll) * Math.min(1, dt * 8);
-    a.pitch += (0 - a.pitch) * Math.min(1, dt * 8);
+    // Up a ramp the nose lifts; in the air it follows the arc.
+    a.pitch += (rampBodyPitch(s) - a.pitch) * Math.min(1, dt * 8);
 
     if (!driven) {
       // Nobody driving it: it rolls to a stop where it was shoved and stays there.
@@ -1597,7 +1613,8 @@ export class TrafficSystem {
       }
       return;
     }
-    if (rejoin && a.recoverEdge) {
+    // Back onto its lane only with all four wheels on the road (not mid-jump or up a ramp).
+    if (rejoin && a.recoverEdge && !s.airborne && s.y <= 0) {
       a.edge = a.recoverEdge;
       a.t = a.recoverT;
       a.nextEdge = null;
@@ -1824,7 +1841,7 @@ export class TrafficSystem {
       for (const batch of this.archetypeBatches) {
         for (let k = 0; k < batch.agentIndices.length; k++) {
           const a = this.agents[batch.agentIndices[k]];
-          const y = this.heightAt(a.x, a.z);
+          const y = a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z);
           this.dummy.position.set(a.x, y, a.z);
           this.dummy.rotation.order = 'YXZ';
           this.dummy.rotation.set(a.pitch, a.yaw, a.roll);
@@ -1856,7 +1873,7 @@ export class TrafficSystem {
     const flash = Math.sin(simTime * 16) > 0;
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      const y = this.heightAt(a.x, a.z);
+      const y = a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z);
 
       this.dummy.position.set(a.x, y, a.z);
       this.dummy.rotation.order = 'YXZ';

@@ -1,6 +1,45 @@
 # Changelog
 
-## Unreleased
+## 6.1.0
+
+### Curbside Phase 1b: ramps, kickers, stunts and style-only nitro
+- **`src/physics/ramps.ts`** (1:1 original `world/ramps.ts`): `RAMP_SIZES` (`ramp` 6 × 3.2 m, 1.6 m lip, kick 0.36;
+  `kicker` 2.5 × 2.2 m, 0.6 m lip, kick 0.24), `rideRamps` (up the slope only from the front, then over the lip a
+  launch of `kick · speed · k`, `k` easing in from 0.55 to 1.0 × `LAUNCH_SPEED 14`: a drop at a crawl; off a side,
+  a drop), `rampSolids` / `addRampSolids` (all but the 2 m entry is solid, a rotated box for an angled ramp) and
+  `enteringRamp` (a car lined up on the front skips them), `rampHeight`, `jumpAirtime`, `rampBodyPitch` (nose up the
+  slope, along the arc in flight) and `rampSurfaceHeight`.
+- **`src/physics/stunts.ts`** (1:1 `systems/stunts.ts`, `damage.ts`): `StuntTracker` (airtime, distance, spin from
+  take-off to landing; hops under 0.45 s don't count), `stuntPoints` (1000 / s, 20 / m, 500 per half-turn with 30°
+  grace) and `stuntLabel` (`STUNT` / `GREAT STUNT` from 2000 / `INSANE STUNT` from 3500, `180` / `360` / … for
+  spins); `landingDamage` (3 HP per m/s over 10 m/s down); `NearMissTracker` (2.05–3.4 m, ≥ 10 m/s, once per car per
+  2.5 s).
+- **`src/physics/nitro.ts`** (1:1 `game/nitro.ts`): `Nitro` starts at 0.5, burns a full tank in 3.2 s, lights from
+  0.12 and burns on below it once lit, and never recharges by itself: drifting +0.14 / s, near misses +0.15 and
+  stunts +0.30, times the NITRO JUNKIE `fill`; `nitroDriftFill`.
+- **Airborne lock-out** was already in the 1:1 `stepVehicle` (`stepAir`: no engine, steering, handbrake or nitro;
+  crooked landings slide); it now drives the player's car height and pitch, replacing the demo's own jump physics.
+- **`TrafficSystem` physics hooks** `afterStep(agent, landed)` / `collideExtra(agent, from)`: a woken car rides a
+  game's ramps and meets their solid sides; it is drawn at `sim.y`, pitched by `rampBodyPitch`.
+- `PropInstancer.hasGlbKind(kind)`; `ramp`, `kicker` and `pier_ramp` props cast shadows.
+- **Curbside**: the original's placement (`examples/curbside-city/ramps.ts`: six ramps then six kickers on straight
+  open road with clear run-ups, seeded, on the original's own Catmull–Rom centrelines; the map's own ramp props; the
+  pier jump), pinned against the original's output on all four maps — the City has none (its 64 m blocks are too
+  short), Low Key 13, Northridge 15, the test lake 8. Fresnel draws map roads straight from junction to junction
+  (not along the original's curves), so the placed ones are then fitted onto the drawn centreline they run along
+  (moved ≤ 6.5 m, squared to it; the map's own and the pier jump stay put). Drawn as props.glb's `ramp` / `kicker` /
+  `pier_ramp` models through the prop instancer (the painted, night-glowing wedge until they load, `rampMesh.ts`)
+  with pulsing amber approach chevrons (one instanced draw, only near a ramp; nothing on a map without ramps).
+  Player, police and woken traffic ride them,
+  hit their sides and take landing damage; landings kick dust, sparks over 10 m/s, camera trauma and haptics; jumps
+  punch the FOV. Stunts score on the combo chain under their own label (`540 INSANE STUNT`), refill nitro and get
+  talked about from 2000 points; near misses score 100 and refill nitro. The old invented ramps (four on the City),
+  the passive nitro recharge and the refills from resprays and deliveries are gone; ⚡ nitro pickups still fill the
+  tank. The auto demo drives without nitro (the original's attract mode).
+- `tests/rampsAndStunts1to1.test.ts`: launches, kicker hop, drop, spin jump and an angled ramp against trajectories
+  recorded from the original; solids, entry, air lock-out, landing damage and slide, scoring, nitro, near misses,
+  placement on every map, the fit to Fresnel's roads, the traffic hooks; the ramp materials compile on both backends
+  (`curbsideNodeMaterials.test.ts`).
 
 ### Stutters: frame probe, prewarm and benchmark mode
 - **`PerfProbe` (`pipeline.perf`), always on**: per-frame interval and main-thread time; render / compute pipeline,

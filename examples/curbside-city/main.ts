@@ -6,7 +6,8 @@
  *  - 5 Named Districts (Downtown Core, Neon Arts Quarter, Old Town, Dockside Works, Palm Heights) + Welcome Banners
  *  - Sweeping Downtown Night Searchlights + 100 Lit Skyline Towers + Wet-Puddle Asphalt + Live Signals
  *  - 2 Working Pay 'n' Spray Bays (repair car to 100%, repaint metallic finish, clear all Heat stars!)
- *  - 4 Drive-Up City Stunt Ramps with Airborne Launch & Airtime CRED Bonuses!
+ *  - Original stunt ramps & kickers (placed by the original's rules on every map; the City has none), solid sides,
+ *    airborne lock-out, hard-landing damage, 180/360 STUNT scoring and style-only nitro (v6.1.0)
  *  - 12 Floating Rotating Pickups ($ Cash, ⚡ Nitro, 🛡️ Armor/Repair)
  *  - Wanted Heat 1★-5★ Escalation: 2 Smart Autopilot Police Cruisers + 3★+ Police Searchlight Helicopter!
  *  - Bust Meter, Car Durability/Armor, WASTED/BUSTED Overlay with 5 Permanent CRED Perk Upgrades (SaveStore)
@@ -23,6 +24,7 @@ import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
   ALL_PERKS,
   EXPORT_LIST_BONUS,
+  PER_RANK,
   ScoreKeeper,
   STAMPS,
   colourNameFromHex,
@@ -98,6 +100,8 @@ import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfil
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
+import { curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
+import { CurbsideRampMesh } from './rampMesh';
 import {
   ENGINE_VERSION,
   AssetLibrary,
@@ -109,7 +113,6 @@ import {
   CollisionWorld,
   createContactShadowTexture,
   createFabricPbrMaps,
-  createHazardConcretePbrMaps,
   createLightPoolTexture,
   createUrbanMetalPbrMaps,
   SidewalkCrowdSim,
@@ -140,7 +143,22 @@ import {
   PIT_COP_BONUS,
   PIT_MIN_SPIN,
   forwardSpeed,
+  lateralSpeed,
   vehicleSpeed,
+  addRampSolids,
+  collideVehicleStatic,
+  enteringRamp,
+  jumpAirtime,
+  landingDamage,
+  nitroDriftFill,
+  rampBodyPitch,
+  rampSurfaceHeight,
+  rideRamps,
+  NearMissTracker,
+  Nitro,
+  NITRO_NEAR_MISS,
+  NITRO_STUNT,
+  StuntTracker,
   type CarContact,
   type TrafficAgent,
   VehicleActor,
@@ -169,7 +187,8 @@ import { ICONS } from './controls/icons';
 
 interface CityEvents {
   delivery: { earned: number; totalCred: number; streak: number };
-  stunt: { airDist: number; bonus: number };
+  /** A STUNT award (1:1 `StuntTracker`): where it landed, its scoring and its feed label. */
+  stunt: { x: number; z: number; airtime: number; distance: number; spin: number; points: number; label: string };
   spray: { paintName: string };
   heatChanged: { heat: number };
 }
@@ -279,7 +298,16 @@ const sky = new GameSky(scene, pipeline, {
   shadowHalfSpan: 72,
 });
 const collision = new CollisionWorld(24);
-const city = new MapCityBuilder(scene, cityData, collision, CURBSIDE_MAP_STYLE);
+// v6.1.0: the original's stunt ramps and kickers (`ramps.ts`: its placement rules on its own road centrelines,
+// then fitted onto the straight roads Fresnel draws; none on the City, whose blocks are too short). props.glb draws
+// them (`ramp` / `kicker` / `pier_ramp`) through the prop instancer, in place of the map's own ramp props
+// (Northridge's quarry, which the placement includes).
+const curbsideRamps = curbsideRampsFor(cityData as unknown as RampMapSource);
+const cityBuildData: CityMapFile = {
+  ...cityData,
+  props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
+};
+const city = new MapCityBuilder(scene, cityBuildData, collision, CURBSIDE_MAP_STYLE);
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
 const graph = city.graph;
 
@@ -366,17 +394,7 @@ document.body.append(radioCard);
 document.body.dataset.scene = 'play';
 document.body.dataset.device = controls.lastDevice;
 
-// ---- 4 City Stunt Ramps placed cleanly on the 64 m avenues!
-interface StuntRamp { x: number; z: number; dirZ: 1 | -1; length: number; width: number; height: number; }
-const RAMPS: StuntRamp[] = [
-  { x: -4, z: 32, dirZ: 1, length: 10.5, width: 4.8, height: 2.5 },
-  { x: 64 + 4, z: -32, dirZ: -1, length: 10.5, width: 4.8, height: 2.5 },
-  { x: -128 - 4, z: 32, dirZ: 1, length: 10.0, width: 4.8, height: 2.4 },
-  { x: 128 + 4, z: -96, dirZ: -1, length: 10.0, width: 4.8, height: 2.4 },
-];
-
 // Shared Procedural PBR detail maps for Curbside landmarks, characters & crates (zero extra draw calls!)
-const hazardRampMaps = createHazardConcretePbrMaps(128);
 const urbanMetalMaps = createUrbanMetalPbrMaps(128);
 const fabricMaps = createFabricPbrMaps(128);
 
@@ -406,52 +424,16 @@ function applyFabricPbr(mat: THREE.MeshStandardMaterial): void {
   mat.needsUpdate = true;
 }
 
-const rampMat = new THREE.MeshStandardMaterial({
-  color: 0xffffff,
-  map: hazardRampMaps.map,
-  roughnessMap: hazardRampMaps.roughnessMap,
-  bumpMap: hazardRampMaps.bumpMap,
-  bumpScale: 0.06,
-  roughness: 1.0,
-  metalness: 0.24,
-});
-const stripeMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, emissive: 0xf59e0b, emissiveIntensity: 1.8 });
-for (const r of RAMPS) {
-  const sh = new THREE.Shape();
-  sh.moveTo(-r.length * 0.5, 0);
-  sh.lineTo(r.length * 0.5, 0);
-  sh.lineTo(r.length * 0.5, r.height);
-  sh.closePath();
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: r.width, bevelEnabled: false });
-  geo.translate(0, 0, -r.width * 0.5);
-  geo.rotateY(r.dirZ > 0 ? -Math.PI * 0.5 : Math.PI * 0.5);
-  // Normalize UVs across ramp width (X) and length (Z) so hazard stripes align cleanly along edges!
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const uv = geo.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, (pos.getX(i) / r.width) + 0.5, (pos.getZ(i) / r.length) + 0.5);
-  }
-  const mesh = new THREE.Mesh(geo, rampMat);
-  mesh.position.set(r.x, 0.01, r.z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  const lip = new THREE.Mesh(new THREE.BoxGeometry(r.width + 0.1, 0.14, 0.32), stripeMat);
-  lip.position.set(r.x, r.height + 0.04, r.z + r.dirZ * (r.length * 0.5 - 0.15));
-  scene.add(mesh, lip);
-}
+// ---- Stunt ramps and kickers (v6.1.0, 1:1 original `world/ramps.ts`): solid sides and backs in a world of their own
+// (the original's `rampGrid`: a car lined up on the front drives through onto the slope), the painted wedges until
+// props.glb's models are in, and the approach chevrons on the road.
+const rampWorld = new CollisionWorld(16);
+addRampSolids(rampWorld, curbsideRamps);
+const rampMesh = new CurbsideRampMesh(scene, curbsideRamps);
 
+/** Ground height for things drawn standing on it (peds, debris, the parked car): the ramps' slopes, else 0. */
 function citySurfaceHeight(x: number, z: number): number {
-  let h = 0;
-  for (let i = 0; i < RAMPS.length; i++) {
-    const r = RAMPS[i];
-    if (Math.abs(x - r.x) <= r.width * 0.52 && Math.abs(z - r.z) <= r.length * 0.5) {
-      const u = r.dirZ > 0
-        ? (z - (r.z - r.length * 0.5)) / r.length
-        : ((r.z + r.length * 0.5) - z) / r.length;
-      h = Math.max(h, Math.max(0, Math.min(1, u)) * r.height);
-    }
-  }
-  return h;
+  return curbsideRamps.length > 0 ? rampSurfaceHeight(x, z, curbsideRamps) : 0;
 }
 
 // ---- Exact 4 Pay 'n' Spray Bays from city.json!
@@ -550,6 +532,19 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
     specFor: (a) => VEHICLE_SPECS[a as VehicleArchetype],
     bodyFor: (a) => VEHICLE_BODIES[a as VehicleArchetype],
     healthFor: (a) => VEHICLE_HEALTH[a as VehicleArchetype],
+    // v6.1.0: a woken car rides the ramps, takes hard landings and meets their solid sides like any other car.
+    afterStep: (a, landed) => {
+      if (landed > 0) {
+        const hurt = landingDamage(landed);
+        if (hurt > 0) traffic.damageAgent(a, hurt, landed, false);
+      }
+      if (curbsideRamps.length > 0) rideRamps(a.sim, curbsideRamps);
+    },
+    collideExtra: (a, from) => {
+      if (curbsideRamps.length > 0 && !a.sim.airborne && a.sim.y <= 0 && !enteringRamp(a.sim, curbsideRamps)) {
+        collideVehicleStatic(a.sim, rampWorld, undefined, from);
+      }
+    },
   },
 });
 if (isPhoneTier) traffic.setCastShadows(false);
@@ -1395,9 +1390,12 @@ const curbsideAssetsReady = Promise.all([
       });
     }
   }),
-  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`).catch((e) =>
-    console.warn('[Curbside] props.glb load failed, keeping procedural props:', e),
-  ),
+  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`)
+    .then(() => {
+      // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
+      if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
+    })
+    .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)),
   wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${ENGINE_VERSION}`),
   weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
@@ -1522,15 +1520,27 @@ let carHealth = 100;
 /** The current car's max health (`VEHICLE_HEALTH`). */
 let carMaxHealth = 100;
 let armor = 50 + (save.data.perks?.tough ?? 0) * 25;
-let nitro = 1.0;
+/**
+ * The player's nitro tank (v6.1.0, 1:1 original `game/nitro.ts`): starts half full, fills only by driving with style
+ * (drifting, near misses, stunts) and from Fresnel's ⚡ nitro pickups; no passive recharge.
+ */
+const nitro = new Nitro();
+/** The original's near-miss check (traffic and police the player's car shaves past at speed). */
+const nearMisses = new NearMissTracker<object>();
+/** Stunt scoring for the player's car (1:1 `StuntTracker`). */
+const stunts = new StuntTracker();
+/** Original `townNews`: a stunt worth this many points gets talked about. */
+const TALKED_ABOUT_STUNT = 2000;
+/** The player's car's landing speed this step (0: none), for the damage and effects after every car has moved. */
+let playerLanded = 0;
+/** No pedals: the player's empty car coasting (got out mid-air). */
+const NO_PEDALS = { throttle: 0, steer: 0, handbrake: false } as const;
 let sprayTimer = 0;
 let paintIdx = 3;
 let onFoot = false;
 let simTime = 0;
 let hitCooldown = 0;
 let ended = false;
-let airStartPos = new THREE.Vector3();
-let airTime = 0;
 let lastDistrictId = '';
 let radioIdx = 0;
 
@@ -1692,6 +1702,9 @@ const debugDiag = new DebugDiagnostics({
       : `${car.position.x.toFixed(1)},${car.position.y.toFixed(2)},${car.position.z.toFixed(1)}`,
     ragdoll: player.ragdoll,
     grounded: onFoot ? player.isGrounded : car.grounded,
+    airborne: playerPhys.airborne,
+    nitro: Number(nitro.charge.toFixed(3)),
+    ramps: curbsideRamps.length,
     glb: glbModelsLoaded,
     propsGlb: city.props?.glbKindsLoaded ?? 0,
   }),
@@ -1894,7 +1907,7 @@ function syncTouchHud(): void {
   const target = onFoot && !player.ragdoll ? doorTarget() : 'none';
   pad.setMode(onFoot ? 'foot' : 'car', target !== 'none', target === 'talk' ? 'TALK' : undefined);
   const dbw = onFoot ? null : weapons.getDriveByWeapon();
-  pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, nitro, nitro > 0.04, onFoot ? null : serviceToolFor(currentCarArch));
+  pad.updateCar(dbw ? (dbw.id as IconWeapon) : null, nitro.charge, nitro.ready, onFoot ? null : serviceToolFor(currentCarArch));
 }
 
 // In the pause hub, Enter / Space confirm through `controls` (navigateMenu): stop the browser activating the
@@ -2010,22 +2023,22 @@ bus.on('delivery', ({ earned, totalCred, streak }) => {
   syncScoreHud();
   showToast(`+$${Math.round(earned * 0.5)} · +${earned} CRED · Drop #${streak} complete!`);
 });
-bus.on('stunt', ({ airDist, bonus }) => {
-  cred += bonus;
-  scoreKeeper.add('STUNT JUMP', Math.round(airDist * 22));
-  chaosRun.addPoints(Math.round(airDist * 22));
-  townNews.note('stunt', car.position.x, car.position.z);
+bus.on('stunt', (st) => {
+  // The original's `score.award('stunt', points)` (all bonus, on the combo chain) under the jump's own label.
+  const pts = scoreKeeper.add(st.label, st.points);
+  chaosRun.addPoints(st.points);
+  // The town talks about the big ones (original `townNews`: TALKED_ABOUT_STUNT 2000 points).
+  if (st.points >= TALKED_ABOUT_STUNT) townNews.note('stunt', st.x, st.z);
   for (const p of crowd.pedestrians) {
-    if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - car.position.x, p.z - car.position.z) < 26) {
+    if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - st.x, p.z - st.z) < 26) {
       const mood = citizenMemory.moodOf(p.citizenId, sky.hour);
       barkSystem.say(p.id, p.citizenId, mood === 'cold' || mood === 'hostile' ? 'tut' : 'cheer', sky.hour, nextCrowdRand, true);
       break;
     }
   }
-  if (airDist >= 45) awardStamp('airmail');
-  if (cred > save.data.bestCred) save.save({ bestCred: cred });
+  if (st.distance >= 45) awardStamp('airmail');
   syncScoreHud();
-  showToast(`✈️ STUNT JUMP (${airDist.toFixed(0)} m)! +${bonus} CRED`);
+  showToast(`✈️ ${st.label}! +${pts} · ${st.airtime.toFixed(1)} s · ${st.distance.toFixed(0)} m${st.spin >= 150 ? ` · ${Math.round(st.spin)}°` : ''}`);
 });
 bus.on('spray', ({ paintName }) => {
   wantedDirector.clearHeat();
@@ -2188,7 +2201,9 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   const extraHp = (ownedUpgrades.has('armour') ? 50 : 0) + (save.data.perks?.tough ?? 0) * 15;
   carHealth = carMaxHealth + extraHp;
   armor = 25 + (save.data.perks?.vest ?? 0) * 25;
-  nitro = 1.0;
+  // A respawn: the starting tank, nothing burning; any jump in progress is void.
+  nitro.reset();
+  stunts.cancel();
   // Respawn on Hospital steps (WASTED) or Police HQ steps (BUSTED)!
   const spawnPlace = kind === 'BUSTED' ? cityData.places.police : cityData.places.hospital;
   const rx = spawnPlace ? spawnPlace.x + 8 : startNode.x - 2.6;
@@ -2763,12 +2778,11 @@ const loop = new EngineLoop({
       });
       lastSnap.moveX = ctrl.steer;
       lastSnap.moveY = ctrl.throttle;
-      lastSnap.boost = ctrl.boost && nitro > 0.28;
+      lastSnap.boost = ctrl.boost;
       lastSnap.handbrake = ctrl.handbrake;
       camRig.yaw += Math.sin(autoClock * 0.35) * dt * 0.14;
     }
 
-    const nitroRecharge = 0.15 * (1 + (save.data.perks?.nitro ?? 0) * 0.25);
     const classicOverhead = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
     // Original Curbside driving: keys / pad / pedals merged, the touch stick as point-to-steer (Settings → Touch
     // Steering). Point-to-steer reads the stick against the screen, so it applies in the overhead view (screen-up
@@ -2785,11 +2799,14 @@ const loop = new EngineLoop({
       lastSnap.handbrake = vc.handbrake;
     } else if (!autoDemo) lastSnap.handbrake = false;
 
-    const usingNitro = !onFoot && driveBoost && driveThrottle > 0.1 && nitro > 0.04;
-    nitro = THREE.MathUtils.clamp(nitro + (usingNitro ? -0.32 : nitroRecharge) * dt, 0, 1);
+    // Nitro (1:1 original): burns only while held, lit and in the tank; the NITRO JUNKIE perk scales the refills.
+    // Not in the auto demo (the original's attract mode drives without it).
+    nitro.fill = 1 + PER_RANK.nitro * (save.data.perks?.nitro ?? 0);
+    const usingNitro = nitro.step(dt, !onFoot && driveBoost && !autoDemo, onFoot ? null : playerPhys);
 
-    const wasGrounded = car.grounded;
     let hitWall = false;
+    playerLanded = 0;
+    let playerJumped = false;
     // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
     if (playerPhys.archetype !== currentCarArch) setCarArchetype(playerPhys, currentCarArch);
     if (!onFoot) {
@@ -2797,12 +2814,19 @@ const loop = new EngineLoop({
       playerPhys.z = car.position.z;
       playerPhys.heading = car.yaw;
       const fromX = playerPhys.x, fromZ = playerPhys.z;
-      stepCurbsideCar(
+      // In the air `stepVehicle` is ballistic: no engine, steering, handbrake or nitro (the original's `stepAir`).
+      playerLanded = stepCurbsideCar(
         playerPhys,
         { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
         dt,
       );
-      const wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+      // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
+      playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
+      let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+      // A ramp's sides and back are solid to a car not riding up it.
+      if (curbsideRamps.length > 0 && !playerPhys.airborne && playerPhys.y <= 0 && !enteringRamp(playerPhys, curbsideRamps)) {
+        wallImpact = Math.max(wallImpact, collideCurbsideStatic(playerPhys, rampWorld, fromX, fromZ));
+      }
       hitWall = wallImpact > 3.5;
       if (wallImpact > 3.0) {
         // Original Curbside haptics: a crash scaled by the impact.
@@ -2813,30 +2837,16 @@ const loop = new EngineLoop({
         if (imp > 10) curbsideCam.punchFov(3.5);
       }
 
-      // Vertical stunt ramp jump physics (`GRAVITY = 22`, exact Curbside snappy arc!)
-      const gY = citySurfaceHeight(playerPhys.x, playerPhys.z);
-      const fwdSpd = playerPhys.vx * Math.sin(playerPhys.heading) + playerPhys.vz * Math.cos(playerPhys.heading);
-      if (car.grounded) {
-        const slopeH = citySurfaceHeight(
-          playerPhys.x + Math.sin(playerPhys.heading) * 1.4,
-          playerPhys.z + Math.cos(playerPhys.heading) * 1.4,
-        );
-        if (gY > 0.25 && slopeH > gY + 0.05 && fwdSpd > 9) {
-          car.velY = Math.min(13.5, fwdSpd * 0.34);
-          car.grounded = false;
-        } else {
-          car.position.y = gY;
-          car.velY = 0;
-        }
-      } else {
-        car.velY -= 22 * dt;
-        car.position.y += car.velY * dt;
-        if (car.position.y <= gY) {
-          car.position.y = gY;
-          if (car.velY < -6) curbsideCam.addTrauma(Math.min(0.45, Math.abs(car.velY) * 0.03));
-          car.velY = 0;
-          car.grounded = true;
-        }
+      // Height from the physics: up a ramp's slope (`rideRamps`) and in flight (`stepVehicle`'s ballistic `stepAir`).
+      const fwdSpd = forwardSpeed(playerPhys);
+      car.position.y = playerPhys.y;
+      car.velY = playerPhys.vy;
+      car.grounded = !playerPhys.airborne;
+      if (playerJumped) {
+        // Off the lip (original 'jump' event): dust off the lip, the camera punches in.
+        particles.burst({ x: playerPhys.x, y: 0.25, z: playerPhys.z, count: 10, speedMin: 0.8, speedMax: 2.5, upBias: 0.8, gravity: -1.5, lifeMin: 0.5, lifeMax: 1.0, sizeStart: 0.7, sizeEnd: 1.6, colorStart: 0xcbbfa8, colorEnd: 0x8a8273 });
+        curbsideCam.punchFov(3);
+        if (jumpAirtime(playerPhys) >= 0.9) haptics.pulse(0.25, 60);
       }
 
       // Sync visual car rig & emit tactile drift smoke + skidmarks!
@@ -2847,7 +2857,8 @@ const loop = new EngineLoop({
       car.group.position.copy(car.position);
       car.group.rotation.order = 'YXZ';
       const roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
-      const pitch = THREE.MathUtils.clamp(-driveThrottle * 0.035, -0.05, 0.05);
+      // Up a ramp the nose lifts; in the air it follows the arc (original `fxDriving`).
+      const pitch = THREE.MathUtils.clamp(-driveThrottle * 0.035, -0.05, 0.05) * (playerPhys.airborne ? 0 : 1) + rampBodyPitch(playerPhys);
       car.group.rotation.set(pitch, car.yaw, roll);
 
       const sliding = (playerPhys.slide ?? 0) > 0.25 || (playerPhys.burnout ?? 0) > 0.15 || playerPhys.spin > 0.2;
@@ -2867,11 +2878,27 @@ const loop = new EngineLoop({
       }
       // Update metamaterial coat sun/night uniforms without overwriting our exact Curbside physics
       car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
-      car.position.set(playerPhys.x, car.position.y, playerPhys.z);
+      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
+      car.velY = playerPhys.vy;
+      car.grounded = !playerPhys.airborne;
       car.yaw = playerPhys.heading;
       car.speed = fwdSpd;
       car.group.position.copy(car.position);
       car.group.rotation.set(pitch, car.yaw, roll);
+    } else if (playerPhys.airborne || playerPhys.y > 0) {
+      // Got out in the air or up a ramp: the empty car flies on and comes down (the original steps every car).
+      stepCurbsideCar(playerPhys, NO_PEDALS, dt);
+      if (curbsideRamps.length > 0) rideRamps(playerPhys, curbsideRamps);
+      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
+      car.yaw = playerPhys.heading;
+      car.speed = forwardSpeed(playerPhys);
+      car.velY = playerPhys.vy;
+      car.grounded = !playerPhys.airborne;
+      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
+      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
+      car.grounded = !playerPhys.airborne;
+      car.group.position.copy(car.position);
+      car.group.rotation.set(rampBodyPitch(playerPhys), car.yaw, 0);
     } else {
       // Idle parked car gently decays velocity
       playerPhys.vx *= Math.exp(-dt * 6);
@@ -3116,23 +3143,6 @@ const loop = new EngineLoop({
     debris.update(dt, collision);
     flashes.update(camera, dt, simTime);
 
-    // Airborne Stunt Ramp tracking!
-    if (!onFoot) {
-      if (!car.grounded) {
-        if (wasGrounded) airStartPos.copy(car.position);
-        airTime += dt;
-      } else if (!wasGrounded) {
-        const airDist = Math.hypot(car.position.x - airStartPos.x, car.position.z - airStartPos.z);
-        if (airTime > 0.42 && airDist > 7.5) {
-          const bonus = Math.round((150 + airDist * 10) * credMultiplier());
-          audio.playChime(deliveries + 2);
-          particles.burst({ x: car.position.x, y: 0.8, z: car.position.z, count: 28, speedMax: 10, colorStart: 0xffd166, colorEnd: 0xff4fd8, additive: true });
-          bus.emit('stunt', { airDist, bonus });
-        }
-        airTime = 0;
-      }
-    }
-
     const activePos = onFoot ? player.position : car.position;
     const activeSpd = onFoot ? player.speed : car.speed;
 
@@ -3361,7 +3371,7 @@ const loop = new EngineLoop({
     visualParity.update(dt, simTime, activePos.x, activePos.z);
 
     // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
-    if (onFoot) {
+    if (onFoot && !playerPhys.airborne && playerPhys.y <= 0) {
       playerPhys.x = car.position.x;
       playerPhys.z = car.position.z;
       playerPhys.heading = car.yaw;
@@ -3448,7 +3458,6 @@ const loop = new EngineLoop({
             const [pName, pHex, pMet] = RESPRAY_PAINTS[paintIdx];
             car.setPaintColor(pHex, pMet);
             carHealth = carMaxHealth;
-            nitro = 1.0;
             heat = 0;
             bustProgress = 0;
             audio.playChime(5);
@@ -3479,7 +3488,8 @@ const loop = new EngineLoop({
           cred += val;
           showToast(`+$${val} Street Cash collected!`);
         } else if (pk.kind === 'nitro') {
-          nitro = 1.0;
+          // Fresnel's ⚡ pickups stay: a full tank.
+          nitro.charge = 1;
           showToast('⚡ NITRO TANK REFILLED!');
         } else if (pk.kind === 'repair') {
           carHealth = Math.min(carMaxHealth, carHealth + 35);
@@ -3606,17 +3616,24 @@ const loop = new EngineLoop({
       }
 
       const copFromX = slot.phys.x, copFromZ = slot.phys.z;
+      let copLanded: number;
       if (pol.stunTimer > 0) {
         pol.stunTimer -= dt;
         slot.phys.spin = Math.max(slot.phys.spin, 0.78);
-        stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
+        copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
       } else {
         const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve);
-        stepCurbsideCar(slot.phys, ctrl, dt);
+        copLanded = stepCurbsideCar(slot.phys, ctrl, dt);
         pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
       }
+      // Ramps for police too (the original runs every car through them): hard landings cost health.
+      if (copLanded > 0) slot.phys.health = Math.max(0, slot.phys.health - landingDamage(copLanded));
+      if (curbsideRamps.length > 0) rideRamps(slot.phys, curbsideRamps);
 
       collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
+      if (curbsideRamps.length > 0 && !slot.phys.airborne && slot.phys.y <= 0 && !enteringRamp(slot.phys, curbsideRamps)) {
+        collideCurbsideStatic(slot.phys, rampWorld, copFromX, copFromZ);
+      }
 
       // 1:1 car-vs-car against the player's car (+ PIT credit both ways) & roadblock smash.
       if (!onFoot) {
@@ -3670,7 +3687,7 @@ const loop = new EngineLoop({
       }
 
       pol.hp = slot.phys.health;
-      pol.pos.set(slot.phys.x, 0, slot.phys.z);
+      pol.pos.set(slot.phys.x, slot.phys.y, slot.phys.z);
       pol.yaw = slot.phys.heading;
       const cfx = Math.sin(pol.yaw), cfz = Math.cos(pol.yaw);
       pol.speed = slot.phys.vx * cfx + slot.phys.vz * cfz;
@@ -3679,7 +3696,7 @@ const loop = new EngineLoop({
       pol.roll += (THREE.MathUtils.clamp(-slot.phys.yawRate * pol.speed * leanMult, -maxLean, maxLean) - pol.roll) * Math.min(1, dt * 8);
       pol.group.position.copy(pol.pos);
       pol.group.rotation.order = 'YXZ';
-      pol.group.rotation.set(0, pol.yaw, pol.roll);
+      pol.group.rotation.set(rampBodyPitch(slot.phys), pol.yaw, pol.roll);
       for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
       const sirensOn = !slot.dismissed && wantedDirector.stars > 0;
       for (const sb of pol.sirenBlues) sb.emissiveIntensity = sirensOn ? (flash ? 9 : 1.0) : 0.35;
@@ -3688,6 +3705,54 @@ const loop = new EngineLoop({
       const dCop = Math.hypot(activePos.x - pol.pos.x, activePos.z - pol.pos.z);
       if (!slot.dismissed && dCop < nearestCopDist) nearestCopDist = dCop;
     }
+
+    // ---- Hard landings, stunts and style-only nitro refills (v6.1.0, the original main loop's order: after every
+    // car has moved and collided) ----
+    if (!onFoot) {
+      // A hard landing hurts the car (1:1 `landingDamage`: over 10 m/s down, 3 per m/s); the 'land' fx from 3 m/s.
+      if (playerLanded > 0) {
+        applyDamage(landingDamage(playerLanded));
+        if (playerLanded > 3) {
+          const imp = playerLanded;
+          particles.burst({ x: playerPhys.x, y: 0.2, z: playerPhys.z, count: Math.round(5 + imp * 0.6), speedMin: 1, speedMax: 2 + imp * 0.25, upBias: 0.9, gravity: -1.5, lifeMin: 0.5, lifeMax: 1.1, sizeStart: 0.8, sizeEnd: 1.8, colorStart: 0xcbbfa8, colorEnd: 0x8a8273 });
+          if (imp > 10) particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 8, speedMin: 3, speedMax: 9, upBias: 2, colorStart: 0xffd26a, colorEnd: 0xff6b1a, additive: true });
+          curbsideCam.addTrauma(Math.min(0.6, 0.1 + imp / 30));
+          curbsideCam.kick(0, -1, Math.min(0.8, imp * 0.05));
+          audio.playImpact(Math.min(1, 0.25 + imp / 24));
+          haptics.pulse(Math.min(1, imp / 20), 50 + Math.min(120, imp * 6));
+        }
+      }
+      // Stunt scoring (1:1 `StuntTracker`): airtime, distance and spin from take-off to landing.
+      const stunt = stunts.step(playerPhys, dt);
+      if (stunt && carHealth > 0) {
+        nitro.add(NITRO_STUNT);
+        const big = stunt.points >= 3500;
+        audio.playChime(big ? 6 : 3);
+        particles.burst({ x: playerPhys.x, y: 0.9, z: playerPhys.z, count: big ? 28 : 16, speedMax: big ? 11 : 8, colorStart: 0xffd166, colorEnd: 0x2ee6ff, additive: true });
+        bus.emit('stunt', { x: playerPhys.x, z: playerPhys.z, airtime: stunt.airtime, distance: stunt.distance, spin: stunt.spin, points: stunt.points, label: stunt.label });
+      }
+      if (carHealth > 0 && !playerPhys.airborne) {
+        // Drifting fills the tank (spun out by a hit isn't a drift).
+        const slip = playerPhys.spin > 0 ? 0 : Math.abs(lateralSpeed(playerPhys));
+        nitro.add(nitroDriftFill(slip, vehicleSpeed(playerPhys), dt));
+        // Near misses: shaving past traffic or police at speed.
+        if (nearMisses.fast(playerPhys)) {
+          let missed = 0;
+          for (const a of traffic.agents) {
+            if (!a.wrecked && nearMisses.check(playerPhys, a, a.sim, simTime)) missed++;
+          }
+          for (let u = 0; u < policeUnits.length; u++) {
+            const slot = policeForce.slots[u];
+            if (policeUnits[u].active && slot.phys.health > 0 && nearMisses.check(playerPhys, slot, slot.phys, simTime)) missed++;
+          }
+          for (let m = 0; m < missed; m++) {
+            nitro.add(NITRO_NEAR_MISS);
+            const pts = scoreKeeper.add('NEAR MISS', 100);
+            showToast(`💨 NEAR MISS +${pts}`);
+          }
+        }
+      }
+    } else stunts.cancel(); // out of the car mid-air: that jump is void
 
     // 2. Sync all 14 GPU-batched `cop.glb` On-Foot Officers (`COP_OUTFIT` / `SWAT_OUTFIT`, HeldWeapons & car-vs-officer hits!)
     for (let i = 0; i < policeForce.officers.length; i++) {
@@ -3957,7 +4022,6 @@ const loop = new EngineLoop({
         deliveries++;
         const earned = Math.round(((phoneCooldown > 0 ? 400 : 150) + Math.floor(heat) * 60) * credMultiplier());
         cred += earned;
-        nitro = 1.0;
         audio.playChime(deliveries);
         particles.burst({ x: objectivePos.x, y: 1.5, z: objectivePos.z, count: 36, speedMax: 11, colorStart: 0x38e8ff, colorEnd: 0xff4fd8, additive: true });
         bus.emit('delivery', { earned, totalCred: cred, streak: deliveries });
@@ -4408,6 +4472,7 @@ const loop = new EngineLoop({
     sky.update(camera.position);
     weather.update(dt, camera.position, 2.2, 0.8);
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
+    rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
     particles.update(dt, 1.2, 0.5);
     decals.update(dt);
     audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
@@ -4530,10 +4595,10 @@ const loop = new EngineLoop({
     };
     placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
     for (const pol of policeUnits) {
-      if (pol.group.visible) placeCarShadow(pol.pos.x, 0, pol.pos.z, pol.yaw);
+      if (pol.group.visible) placeCarShadow(pol.pos.x, pol.pos.y, pol.pos.z, pol.yaw);
       else hideCarShadow();
     }
-    for (const ag of traffic.agents) placeCarShadow(ag.x, 0, ag.z, ag.yaw);
+    for (const ag of traffic.agents) placeCarShadow(ag.x, ag.loose ? ag.sim.y : 0, ag.z, ag.yaw);
     carShadowMesh.instanceMatrix.needsUpdate = true;
 
     if (lampPoolMesh) {
@@ -4658,7 +4723,7 @@ const loop = new EngineLoop({
       miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
       statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
       spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
-      nitroFillEl.style.width = `${Math.round(nitro * 100)}%`;
+      nitroFillEl.style.width = `${Math.round(nitro.charge * 100)}%`;
       hpFillEl.style.width = `${Math.round(Math.min(100, (carHealth / carMaxHealth) * 100))}%`;
       armorFillEl.style.width = `${Math.round(Math.min(100, armor))}%`;
     }
@@ -4713,6 +4778,12 @@ Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
     controls,
+    // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
+    playerPhys,
+    ramps: curbsideRamps,
+    rampMesh,
+    nitro,
+    stunts,
     pad,
     touchTune,
     policeForce,
@@ -4741,16 +4812,21 @@ Object.assign(window, {
     setMenuOpen,
     setAutoDemo,
     setCameraStyle: (style: 'chase' | 'overhead') => { setCameraMode(style); },
-    teleport: (x: number, z: number) => {
+    teleport: (x: number, z: number, heading?: number) => {
       car.position.set(x, 0, z);
       car.speed = 0;
+      car.velY = 0;
+      car.grounded = true;
+      if (heading !== undefined) car.yaw = heading;
       player.position.set(x, 0, z);
       car.resetInterpolation();
       player.resetInterpolation();
+      // Settled on the ground: no flight, ramp or jump in progress.
+      resetCarMotion(playerPhys);
+      stunts.cancel();
       playerPhys.x = x;
       playerPhys.z = z;
-      playerPhys.vx = 0;
-      playerPhys.vz = 0;
+      if (heading !== undefined) playerPhys.heading = heading;
       curbsideCam.snapTo(x, z);
     },
     setTime: (h: number) => {

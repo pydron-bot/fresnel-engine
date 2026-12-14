@@ -19,6 +19,8 @@ import { CrestOcean, DEFAULT_OCEAN_CASCADES } from '../src/webgpu/water/ocean';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from './fixtures/nodeShaders';
 import { TEST_HELD_WEAPONS, TEST_TRAFFIC_PROFILE } from './fixtures/engineFixtures';
+import { CurbsideRampMesh } from '../examples/curbside-city/rampMesh';
+import { RAMP_SIZES } from '../src/physics/ramps';
 
 function litScene(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera } {
   const scene = new THREE.Scene();
@@ -315,5 +317,36 @@ describe('CrestOcean', () => {
     expect(mesh.position.y).toBe(-0.35);
     const wgsl = compileBoth(mesh, scene, camera);
     expect(wgslTextureBindings(wgsl.fragment)).toBe(0);
+  });
+
+});
+
+describe('Curbside stunt ramps on node materials', () => {
+  it('Curbside stunt ramps: painted wedges and approach chevrons are instanced node materials that compile on both backends', () => {
+    const { scene, camera } = litScene();
+    const ramps = [
+      { kind: 'ramp' as const, x: 0, z: 0, heading: 0.4, ...RAMP_SIZES.ramp },
+      { kind: 'kicker' as const, x: 12, z: 5, heading: -1.2, ...RAMP_SIZES.kicker },
+    ];
+    const rm = new CurbsideRampMesh(scene, ramps);
+    rm.update(2, 0.8, 0, 0);
+    expect(rm.wedges.count).toBe(2);
+    expect(rm.chevrons.count).toBe(6);
+    expect(rm.chevrons.visible).toBe(true);
+    for (const mesh of [rm.wedges, rm.chevrons]) {
+      expect((mesh.material as THREE.Material & { isNodeMaterial?: boolean }).isNodeMaterial).toBe(true);
+      expect(vertexBuffers(mesh)).toBeLessThanOrEqual(8);
+      const wgsl = compileBoth(mesh, scene, camera);
+      expect(wgslVertexInputs(wgsl.vertex)).toBeLessThanOrEqual(8);
+    }
+    // Far from every ramp: the chevrons don't draw. No ramps at all: nothing draws.
+    rm.update(3, 0, 900, 900);
+    expect(rm.chevrons.visible).toBe(false);
+    const none = new CurbsideRampMesh(new THREE.Scene(), []);
+    expect(none.wedges.visible || none.chevrons.visible).toBe(false);
+    rm.useGlbModels();
+    expect(rm.wedges.parent).toBeNull();
+    rm.dispose();
+    none.dispose();
   });
 });

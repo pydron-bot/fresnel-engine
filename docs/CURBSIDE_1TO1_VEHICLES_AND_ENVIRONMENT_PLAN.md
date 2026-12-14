@@ -1,4 +1,4 @@
-# Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v5.7.0`)
+# Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v6.7.0`)
 
 **Baseline:** Fresnel Engine `v4.9.0` (`806d68b` — all 5 NPC/Traffic/Citizens/Gangs/City Life/Wildlife phases shipped)  
 **Reference Repo (Strictly Read-Only — NEVER modify):** `/home/dmw/dev/curbside`  
@@ -109,22 +109,24 @@ Fresnel `v4.9.0` currently omits 14 of 25 archetypes in `CURBSIDE_HANDLING` (sil
 
 ---
 
-## Phased Execution Roadmap (`v5.0.0` → `v5.7.0`, re-split 2026-12-13)
+## Phased Execution Roadmap (`v5.0.0` → `v6.7.0`, re-split 2026-12-13)
 
 Each phase is independently testable, GPU-verified on the Quadro P1000 (`?tier=phone` `<165 draws / <310k tris / 0 errors`), committed, tagged, and pushed to `origin/main`. The original Phase 1 was split three ways.
 
 1. ✅ **Phase 1a (`v5.0.0`, shipped 2026-12-13) — One Shared Vehicle Model, All 25 Specs/Bodies/HP/Paints, Collision Fixes, Hybrid Traffic Physics & PIT Credit**
    - Port `stepVehicle`/`stepAir` + collisions (`collideVehicleStatic` sweep, `collideVehicles` + `twist`, `CLEARANCE`) + `PitCredit` into `src/physics/`; drive player and police with it (delete `stepCurbsideVehicle`); hybrid wake-on-contact traffic in `src/ai/traffic.ts`; `tyres` input ready for Phase 2.
    - Files: `src/physics/arcadeVehicle.ts`, `src/physics/vehicleContacts.ts`, `src/ai/traffic.ts`, `examples/curbside-city/{vehicles,curbsidePhysics,police,main}.ts`, `tests/vehiclePhysics1to1.test.ts`
-2. **Phase 1b (`v5.1.0`) — Original Ramps & Kickers (rules + placement, solid sides, `LAUNCH_SPEED 14`), Airborne Lock-Out, Landing Damage/Slide, Stunt Scoring & Style-Only Nitro** (Fresnel's nitro pickups stay)
-3. **Phase 1c (`v5.2.0`) — Loose-Ground/Snow Grip (`tyres / quad / sled`) & Two-Wheelers (rider pose, lean, throw-off, tip-over)**
-4. **Phase 2 (`v5.3.0`) — 1:1 Vehicle Damage (`SMOKE 60%` → `FIRE 20%` Doom Timer → Chain Blasts → Charred Husks), `CAR_WEAR_GLSL` Denting/Rust, `debris.glb` Parts & Permanent Burst-Tyre Stingers**
+2. ✅ **Phase 1b (`v6.1.0`, shipped 2026-12-14) — Original Ramps & Kickers (rules + placement, solid sides, `LAUNCH_SPEED 14`), Airborne Lock-Out, Landing Damage/Slide, Stunt Scoring & Style-Only Nitro** (Fresnel's nitro pickups stay)
+   - Port `world/ramps.ts` (`rideRamps`, `rampSolids`, `enteringRamp`), `systems/stunts.ts`, `landingDamage` and `game/nitro.ts` into `src/physics/`; the original's placement (`islandExtras.ts`) on its own road centrelines (the City has none: its blocks are too short); player, police and woken traffic ride them.
+   - Files: `src/physics/{ramps,stunts,nitro}.ts`, `src/ai/traffic.ts`, `src/world/propInstancer.ts`, `examples/curbside-city/{ramps,rampMesh,main}.ts`, `tests/rampsAndStunts1to1.test.ts`
+3. **Phase 1c (`v6.2.0`) — Loose-Ground/Snow Grip (`tyres / quad / sled`) & Two-Wheelers (rider pose, lean, throw-off, tip-over)**
+4. **Phase 2 (`v6.3.0`) — 1:1 Vehicle Damage (`SMOKE 60%` → `FIRE 20%` Doom Timer → Chain Blasts → Charred Husks), `CAR_WEAR_GLSL` Denting/Rust, `debris.glb` Parts & Permanent Burst-Tyre Stingers**
    - Files: `src/assets/vehicleGlb.ts`, `src/ai/traffic.ts`, `examples/curbside-city/weapons.ts`, `examples/curbside-city/main.ts`, `tests/vehicleDamage1to1.test.ts`
-5. **Phase 3 (`v5.4.0`) — 1:1 Car Models/Steering Fixes, `fxCarBody` Suspension Springs, Headlight Cones, Turn/Hazard Signals, Underglow, Stitched Skid/Spray Trails & 25-Profile 5-Speed Engine/Tyre Audio**
+5. **Phase 3 (`v6.4.0`) — 1:1 Car Models/Steering Fixes, `fxCarBody` Suspension Springs, Headlight Cones, Turn/Hazard Signals, Underglow, Stitched Skid/Spray Trails & 25-Profile 5-Speed Engine/Tyre Audio**
    - Files: `src/assets/vehicleGlb.ts`, `src/core/audio.ts`, `examples/curbside-city/main.ts`, `tests/vehicleVisualsAudio.test.ts`
-6. **Phase 4 (`v5.5.0`) — 1:1 Smooth 12-Keyframe Sun/Time-of-Day Lighting, Light-Space Shadow Fitting, Continuous Reflection/Exposure & Analytic `LampField` / `uSirens` Wash**
+6. **Phase 4 (`v6.5.0`) — 1:1 Smooth 12-Keyframe Sun/Time-of-Day Lighting, Light-Space Shadow Fitting, Continuous Reflection/Exposure & Analytic `LampField` / `uSirens` Wash**
    - Files: `src/world/sky.ts`, `src/world/cityMap.ts`, `examples/curbside-city/main.ts`, `tests/smoothTimeOfDay.test.ts`
-7. **Phase 5 (`v5.6.0`) — 1:1 Knockdownable Streetlamps, Traffic Lights & All 35 Flying Street Props + Building Wall Breaches**
+7. **Phase 5 (`v6.6.0`) — 1:1 Knockdownable Streetlamps, Traffic Lights & All 35 Flying Street Props + Building Wall Breaches**
    - Files: `src/world/propInstancer.ts`, `src/world/cityMap.ts`, `examples/curbside-city/livingCity.ts`, `examples/curbside-city/main.ts`, `tests/knockablesAndBreaches.test.ts`
-8. **Phase 6 (`v5.7.0`) — 1:1 Weather/Rain/Snow Cycle, Gutter Puddle Ripples, Per-Sign Neon Reflections, Rain Umbrellas, 4×4 Bayer See-Through Occlusion & Signature World FX**
+8. **Phase 6 (`v6.7.0`) — 1:1 Weather/Rain/Snow Cycle, Gutter Puddle Ripples, Per-Sign Neon Reflections, Rain Umbrellas, 4×4 Bayer See-Through Occlusion & Signature World FX**
    - Files: `src/vfx/weather.ts`, `src/world/cityMap.ts`, `examples/curbside-city/curbsideWorld.ts`, `examples/curbside-city/main.ts`, `tests/weatherAndWorldFx.test.ts`
