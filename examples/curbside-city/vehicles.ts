@@ -1,7 +1,8 @@
 /**
  * All 25 Curbside vehicle archetypes (`examples/curbside-city/vehicles.ts`) — `v5.0.0`, 1:1 with Original
  * Curbside: handling (`VEHICLE_SPECS`), collision footprints (`VEHICLE_BODIES`) and max health
- * (`VEHICLE_HEALTH`) are copied verbatim from `curbside/src/entities/vehicle.ts`; paints follow
+ * (`VEHICLE_HEALTH`) are copied verbatim from `curbside/src/entities/vehicle.ts` (6.6.1: plus the long vehicles' rear
+ * axles, `REAR_AXLES`, which they turn about: a user-approved departure); paints follow
  * `curbside/src/game/population.ts` (`trafficPaint`, mirrored by the engine's `trafficPaintHex`).
  * `VEHICLE_ARCHETYPE_SPECS` is the display view (label, top speed, HP, service role) derived from them:
  * nothing there is tuned independently.
@@ -38,7 +39,7 @@ export function isEmergency(a: VehicleArchetype): boolean {
  * rear), the van heavy and lazy (slow response, low limit, grips back fast,
  * shoves other cars about), police a little quicker than most traffic.
  */
-export const VEHICLE_SPECS: Readonly<Record<VehicleArchetype, VehicleSpec>> = {
+const ORIGINAL_SPECS: Readonly<Record<VehicleArchetype, VehicleSpec>> = {
   sedan: SEDAN,
   compact: { ...SEDAN, maxSpeed: 30, accel: 13, steerRate: 2.9, steerResponse: 12, grip: 9.5, latAccel: 22, mass: 0.85 },
   sports: {
@@ -316,6 +317,35 @@ export const VEHICLE_SPECS: Readonly<Record<VehicleArchetype, VehicleSpec>> = {
     mass: 0.45,
   },
 };
+
+/**
+ * Fresnel 6.6.1 (user-approved departure from the original, which turns every vehicle about its middle): the long
+ * vehicles yaw about their rear axle (`VehicleSpec.pivot`), so a bus or a fire truck's front swings out and its tail
+ * stays put instead of skating sideways. Only bodies longer than `LONG_PIVOT_REACH` (the original's own "long vehicle"
+ * line in `traffic.ts`: `CAR_BODY.reach + 0.3`, where other drivers start seeing it as a point per circle): a saloon's
+ * axle is 1.35 m from its middle, under the step a driver notices, and its handling stays the original's, golden
+ * tests and all. The distances are vehicles.glb's: the mean of each model's unsteered wheel nodes' z (the logging
+ * truck's tandem and trailer axles; the fire and garbage trucks' tandems), m behind the origin.
+ */
+export const LONG_PIVOT_REACH = CAR_BODY.reach + 0.3;
+export const REAR_AXLES: Readonly<Partial<Record<VehicleArchetype, number>>> = {
+  limo: 2.3,
+  swat: 1.85,
+  ambulance: 1.75,
+  firetruck: 2.675,
+  garbage_truck: 2.675,
+  tow_truck: 1.75,
+  ice_cream_van: 1.65,
+  bus: 3.6,
+  logging_truck: 1.1833,
+  rv: 1.6,
+  snowplough: 2.05,
+};
+
+/** Handling per archetype: the original's (`ORIGINAL_SPECS`), the long ones turning about their rear axle (`REAR_AXLES`). */
+export const VEHICLE_SPECS: Readonly<Record<VehicleArchetype, VehicleSpec>> = Object.fromEntries(
+  (Object.keys(ORIGINAL_SPECS) as VehicleArchetype[]).map((a) => [a, REAR_AXLES[a] === undefined ? ORIGINAL_SPECS[a] : { ...ORIGINAL_SPECS[a], pivot: REAR_AXLES[a] }]),
+) as Record<VehicleArchetype, VehicleSpec>;
 
 /**
  * Collision footprints per archetype, matched to the models' lengths

@@ -80,6 +80,13 @@ export interface VehicleSpec {
   launch?: number;
   /** Seconds of burnout to a full launch charge (default BURNOUT_CHARGE). */
   burnoutCharge?: number;
+  /**
+   * Fresnel 6.6.1 (a departure from the original, which turns every vehicle about its middle): how far behind the
+   * car's origin its rear axle is, m. On grip the car yaws about that point (the rear wheels don't slide sideways,
+   * so a bus's front swings out and its tail barely moves); a loose rear (`slide`), a spin or the air turn it about
+   * its middle again. Left out (0): about the middle, as the original.
+   */
+  pivot?: number;
 }
 
 export interface VehicleState {
@@ -445,6 +452,13 @@ export function stepVehicle(s: VehicleState, c: VehicleControls, spec: VehicleSp
 
   s.x += s.vx * dt;
   s.z += s.vz * dt;
+  // A long vehicle turns about its rear axle (`pivot`): the velocity above is the axle's, and the body swings
+  // round it (its middle moves by pivot × the change of its nose's direction). A loose rear or a spin pivots less.
+  const pivot = (spec.pivot ?? 0) * (1 - s.slide) * (1 - spin) * (burning ? 0 : 1);
+  if (pivot > 0) {
+    s.x += pivot * (Math.sin(s.heading) - fx);
+    s.z += pivot * (Math.cos(s.heading) - fz);
+  }
   return 0;
 }
 

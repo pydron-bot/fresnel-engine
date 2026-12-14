@@ -341,6 +341,10 @@ export {
 export {
   collideVehicleStatic,
   collideVehicles,
+  collideVehiclesFully,
+  collidePedVehicle,
+  PED_RADIUS,
+  type PedBody,
   bodiesMayTouch,
   bodyOf,
   bodyDistance,

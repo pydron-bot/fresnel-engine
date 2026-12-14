@@ -76,7 +76,7 @@ const scratchB: Point[] = [];
 const sparePoints: Point[] = [];
 
 /** A vehicle's collision shape (the standard car's unless it carries its own). */
-export function bodyOf(s: VehicleState): CarBody {
+export function bodyOf(s: Pick<VehicleState, 'body'>): CarBody {
   return s.body ?? CAR_BODY;
 }
 
@@ -192,6 +192,61 @@ function resolveStatic(s: VehicleState, world: CollisionWorld, contact: Point | 
   return impact;
 }
 
+/** Someone on foot for `collidePedVehicle`: where they are and (optionally) how they're moving. */
+export interface PedBody {
+  x: number;
+  z: number;
+  vx?: number;
+  vz?: number;
+}
+
+/** The original's `PED_RADIUS`, m. */
+export const PED_RADIUS = 0.35;
+
+/**
+ * 1:1 original `collidePedVehicle` (`systems/physics.ts`): people can't walk through cars. Pushes `p` out of every
+ * circle of the vehicle's body (the car isn't affected: it's far heavier) and takes the part of their velocity into
+ * it away. Returns how deep they were (0: not touching); `normal`, if given, gets the last push's direction (from
+ * the car toward them). `radius` defaults to the original's PED_RADIUS.
+ */
+export function collidePedVehicle(p: PedBody, v: Pick<VehicleState, 'x' | 'z' | 'heading' | 'body'>, radius = PED_RADIUS, normal?: Point): number {
+  const body = bodyOf(v);
+  const reach = body.reach + radius;
+  if (Math.abs(p.x - v.x) > reach || Math.abs(p.z - v.z) > reach) return 0;
+  const fx = Math.sin(v.heading);
+  const fz = Math.cos(v.heading);
+  let depth = 0;
+  for (let i = 0; i < body.offsets.length; i++) {
+    let dx = p.x - (v.x + fx * body.offsets[i]);
+    let dz = p.z - (v.z + fz * body.offsets[i]);
+    const d = len2(dx, dz);
+    const overlap = body.radius + radius - d;
+    if (overlap <= 0) continue;
+    if (d > 1e-6) {
+      dx /= d;
+      dz /= d;
+    } else {
+      dx = 1;
+      dz = 0;
+    }
+    p.x += dx * overlap;
+    p.z += dz * overlap;
+    if (p.vx !== undefined && p.vz !== undefined) {
+      const vn = p.vx * dx + p.vz * dz;
+      if (vn < 0) {
+        p.vx -= vn * dx;
+        p.vz -= vn * dz;
+      }
+    }
+    if (normal) {
+      normal.x = dx;
+      normal.z = dz;
+    }
+    depth = Math.max(depth, overlap);
+  }
+  return depth;
+}
+
 /** Cheap reject for collideVehicles: false if the two bodies can't be touching. */
 export function bodiesMayTouch(a: VehicleState, b: VehicleState): boolean {
   const reach = bodyOf(a).reach + bodyOf(b).reach;
@@ -271,6 +326,23 @@ export function collideVehicles(a: VehicleState, b: VehicleState, contact?: Poin
       }
       return impact; // one contact pair per step is enough to separate
     }
+  }
+  return impact;
+}
+
+/**
+ * 6.6.1: `collideVehicles`, then up to `passes` more separations while the bodies still overlap. The original (and
+ * `collideVehicles`) parts one pair of circles a step, which leaves two long bodies (a bus and a fire truck, five
+ * circles each) visibly inside each other for several steps after a deep hit; the extra passes only push apart (the
+ * bodies are already separating, so they exchange no more momentum). Returns the first pass's impact.
+ */
+export function collideVehiclesFully(a: VehicleState, b: VehicleState, contact?: Point | CarContact, massA = 1, massB = 1, passes = 3): number {
+  const impact = collideVehicles(a, b, contact, massA, massB);
+  for (let i = 0; i < passes; i++) {
+    const x = a.x;
+    const z = a.z;
+    collideVehicles(a, b, undefined, massA, massB);
+    if (x === a.x && z === a.z) break;
   }
   return impact;
 }
