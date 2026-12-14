@@ -42,6 +42,8 @@ export class VolShadow {
   private readonly lastSun = new THREE.Vector3(1e9, 1e9, 1e9);
   private readonly lastMat = new THREE.Matrix4();
   private frameTick = 0;
+  /** The hidden objects' visibility during a re-render (reused: no array per update). */
+  private readonly shown: boolean[] = [];
 
   constructor(renderer: THREE.WebGPURenderer, readonly size = 1024) {
     // MeshBasicNodeMaterial defaults to lights = true in three r186, which attaches lightsNode and triggers every
@@ -87,8 +89,9 @@ export class VolShadow {
     this.cam.updateMatrixWorld();
     volMat.multiplyMatrices(this.bias, this.cam.projectionMatrix).multiply(this.cam.matrixWorldInverse);
     this.lastMat.copy(volMat);
-    const vis = hide.map((o) => o.visible);
-    for (const o of hide) o.visible = false;
+    const shown = this.shown;
+    shown.length = hide.length;
+    for (let i = 0; i < hide.length; i++) { shown[i] = hide[i].visible; hide[i].visible = false; }
     const restoreShadows = holdShadows(scene);
     const prevOverride = scene.overrideMaterial, prevTarget = renderer.getRenderTarget();
     try {
@@ -100,7 +103,7 @@ export class VolShadow {
       renderer.setRenderTarget(prevTarget);
       scene.overrideMaterial = prevOverride;
       restoreShadows();
-      hide.forEach((o, i) => { o.visible = vis[i]; });
+      for (let i = 0; i < hide.length; i++) hide[i].visible = shown[i];
     }
   }
 

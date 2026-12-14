@@ -76,3 +76,24 @@ describe('A8 holdShadows: pooled, order-independent, scene held weakly', () => {
     expect(a.shadow.autoUpdate).toBe(true);
   });
 });
+
+describe('A4 VolShadow.render: hidden objects restored from a reused scratch', () => {
+  it('hides `hide` during the depth pass and restores each object\'s own visibility', async () => {
+    const THREE = await import('three/webgpu');
+    const { VolShadow } = await import('../src/webgpu/post/volumetric');
+    const seen: boolean[][] = [];
+    const objs = [new THREE.Object3D(), new THREE.Object3D(), new THREE.Object3D()];
+    objs[1].visible = false;
+    const renderer = {
+      coordinateSystem: THREE.WebGPUCoordinateSystem,
+      getRenderTarget: () => null, setRenderTarget: () => {}, clear: () => {},
+      render: () => { seen.push(objs.map((o) => o.visible)); },
+    };
+    const v = new VolShadow(renderer as never, 64);
+    const m = new THREE.Matrix4();
+    v.render(renderer as never, new THREE.Scene(), new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0.2).normalize(), m, objs);
+    v.render(renderer as never, new THREE.Scene(), new THREE.Vector3(50, 0, 0), new THREE.Vector3(0.3, 1, 0).normalize(), m, objs.slice(0, 2));
+    expect(seen).toEqual([[false, false, false], [false, false, true]]);
+    expect(objs.map((o) => o.visible)).toEqual([true, false, true]);
+  });
+});
