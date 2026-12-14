@@ -24,7 +24,7 @@ import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
 import { EnergyBloomNode } from './bloom';
-import { holdShadows, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
+import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
@@ -597,7 +597,7 @@ export function buildPost(
     // them ("Destroyed texture [ShadowDepthTexture] used in a submit" on the first frame).
     let shadowsPrimed = false;
     const execPrePass = (frame: THREE.NodeFrame) => {
-      const restore = shadowsPrimed ? holdShadows(scene) : () => {};
+      const restore = shadowsPrimed ? holdShadows(scene) : NO_SHADOW_HOLD;
       shadowsPrimed = true;
       let restoreGrass: (() => void) | null = null;
       if (cull) {

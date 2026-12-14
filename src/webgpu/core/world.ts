@@ -24,30 +24,73 @@ export const TRANSMISSIVE = 2;
 export const RENDER_LAYERS = { NO_DEPTH, TRANSMISSIVE } as const;
 
 type ShadowNodeLike = { lights?: { shadow?: THREE.LightShadow }[] };
-let lightCache: { scene: THREE.Scene; at: number; lights: (THREE.Light & { shadow?: THREE.LightShadow })[] } | null = null;
+type ShadowLight = THREE.Light & { shadow?: THREE.LightShadow };
+/** Per scene (weakly held, so a disposed scene can be collected): its shadow-casting lights and when they were found. */
+const lightCache = new WeakMap<THREE.Scene, { at: number; lights: ShadowLight[] }>();
 /** The scene's shadow-casting lights, looked up at most once a second. */
-function shadowLights(scene: THREE.Scene): (THREE.Light & { shadow?: THREE.LightShadow })[] {
+function shadowLights(scene: THREE.Scene): ShadowLight[] {
   const now = performance.now();
-  if (!lightCache || lightCache.scene !== scene || now - lightCache.at > 1000) {
-    const lights: (THREE.Light & { shadow?: THREE.LightShadow })[] = [];
-    scene.traverse((o) => { const l = o as THREE.Light & { shadow?: THREE.LightShadow }; if (l.isLight && l.castShadow && l.shadow) lights.push(l); });
-    lightCache = { scene, at: now, lights };
+  let entry = lightCache.get(scene);
+  if (!entry) {
+    entry = { at: -Infinity, lights: [] };
+    lightCache.set(scene, entry);
   }
-  return lightCache.lights;
+  if (now - entry.at > 1000) {
+    const lights = entry.lights;
+    lights.length = 0;
+    scene.traverse((o) => { const l = o as ShadowLight; if (l.isLight && l.castShadow && l.shadow) lights.push(l); });
+    entry.at = now;
+  }
+  return entry.lights;
 }
+
+/** One `holdShadows` call's saved flags and its undo; pooled, so the per-frame pre-pass allocates nothing. */
+class ShadowHold {
+  readonly shadows: THREE.LightShadow[] = [];
+  readonly auto: boolean[] = [];
+  readonly need: boolean[] = [];
+  active = false;
+  readonly undo = (): void => {
+    if (!this.active) return; // a second call is a no-op, as before
+    for (let i = 0; i < this.shadows.length; i++) {
+      this.shadows[i].autoUpdate = this.auto[i];
+      this.shadows[i].needsUpdate = this.need[i];
+    }
+    this.shadows.length = this.auto.length = this.need.length = 0;
+    this.active = false;
+    freeHolds.push(this);
+  };
+  hold(sh: THREE.LightShadow | undefined): void {
+    if (!sh) return;
+    this.shadows.push(sh);
+    this.auto.push(sh.autoUpdate);
+    this.need.push(sh.needsUpdate);
+    sh.autoUpdate = sh.needsUpdate = false;
+  }
+}
+const freeHolds: ShadowHold[] = [];
+
 /**
  * Every shadow in the scene (CSM cascades included) with its update flags cleared; returns the undo.
  * Wrap every secondary camera pass in it: three r186 re-renders live shadow maps for any `render()` call otherwise.
+ * Holds may nest and be undone in any order. Call each undo once and drop it: undos are pooled, so a kept one may
+ * belong to a later hold.
  */
 export function holdShadows(scene: THREE.Scene): () => void {
-  const held: [THREE.LightShadow, boolean, boolean][] = [];
-  const hold = (sh: THREE.LightShadow | undefined) => { if (sh) { held.push([sh, sh.autoUpdate, sh.needsUpdate]); sh.autoUpdate = sh.needsUpdate = false; } };
-  for (const l of shadowLights(scene)) {
-    hold(l.shadow);
-    (l.shadow as THREE.LightShadow & { shadowNode?: ShadowNodeLike })?.shadowNode?.lights?.forEach((c) => hold(c.shadow));
+  const h = freeHolds.pop() ?? new ShadowHold();
+  h.active = true;
+  const lights = shadowLights(scene);
+  for (let i = 0; i < lights.length; i++) {
+    const sh = lights[i].shadow;
+    h.hold(sh);
+    const cascades = (sh as (THREE.LightShadow & { shadowNode?: ShadowNodeLike }) | undefined)?.shadowNode?.lights;
+    if (cascades) for (let j = 0; j < cascades.length; j++) h.hold(cascades[j].shadow);
   }
-  return () => { for (const [sh, a, n] of held) { sh.autoUpdate = a; sh.needsUpdate = n; } };
+  return h.undo;
 }
+
+/** An undo that does nothing (for a pass that holds no shadows), shared so callers need not allocate one. */
+export const NO_SHADOW_HOLD = (): void => {};
 
 // ---------------------------------------------------------------- world description
 

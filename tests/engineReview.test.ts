@@ -51,3 +51,28 @@ describe('A1 clouds.update: palette tints are module constants (no per-frame Col
 });
 /** clouds.update's colours at 6.7.0 (before the tints became constants), rounded to 5 places. */
 const PINNED_CLOUD_PALETTE = {"golden":[[1.28697,0.79095,0.49034],[0.30742,0.3692,0.67323],[0.21667,0.2052,0.33859],[0.96214,0.61626,0.46506],[1.29841,0.788,0.68653]],"night":[[0.334,0.396,0.584],[0.0595,0.1015,0.2],[0.04,0.05672,0.099],[0.092,0.128,0.204],[0.228,0.273,0.393]]};
+
+describe('A8 holdShadows: pooled, order-independent, scene held weakly', () => {
+  it('clears and restores every shadow flag, nested holds undone in any order, undos reused', async () => {
+    const THREE = await import('three/webgpu');
+    const { holdShadows } = await import('../src/webgpu/core/world');
+    const scene = new THREE.Scene();
+    const a = new THREE.DirectionalLight(); a.castShadow = true; scene.add(a);
+    const b = new THREE.SpotLight(); b.castShadow = true; scene.add(b);
+    a.shadow.autoUpdate = true; a.shadow.needsUpdate = true;
+    b.shadow.autoUpdate = false; b.shadow.needsUpdate = true;
+    const outer = holdShadows(scene);
+    expect([a.shadow.autoUpdate, a.shadow.needsUpdate, b.shadow.autoUpdate, b.shadow.needsUpdate]).toEqual([false, false, false, false]);
+    const inner = holdShadows(scene);
+    outer(); // out of order: the outer restores the originals...
+    expect([a.shadow.autoUpdate, a.shadow.needsUpdate, b.shadow.autoUpdate, b.shadow.needsUpdate]).toEqual([true, true, false, true]);
+    inner(); // ...and the inner puts back what it saw (all held), as before the change
+    expect(a.shadow.autoUpdate).toBe(false);
+    a.shadow.autoUpdate = true;
+    // Steady state: a hold/undo cycle reuses the same undo (no allocation per pass).
+    const u1 = holdShadows(scene); u1();
+    const u2 = holdShadows(scene); u2();
+    expect(u2).toBe(u1);
+    expect(a.shadow.autoUpdate).toBe(true);
+  });
+});
