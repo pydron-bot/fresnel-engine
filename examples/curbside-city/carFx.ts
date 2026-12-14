@@ -1,0 +1,631 @@
+/**
+ * Curbside's per-car visuals, every render frame (1:1 original `render/fxDriving.ts` `DrivingFx` + `render/
+ * vehicleBatch.ts`'s lights + `render/trafficLook.ts` / `driversLook.ts` / `emergencyLook.ts` / `northridgeLook.ts`'s
+ * car lights), for the player's car, the police and traffic alike:
+ *  - body motion (`CarBodyMotion`: pitch / roll / squash springs from each car's acceleration, crash jolts, landing
+ *    slams, blast hops), also for far cars so they don't snap when they come into view;
+ *  - a stitched rubber ribbon from each rear wheel (per-archetype wheel tracks: `WHEELS`; one down the middle on a
+ *    bike or snowmobile) whenever it skids, brown ruts on loose ground, rubber streaks off burst tyres then rim sparks;
+ *  - tyre smoke on a real slide (the player's warming grey → gold → hot pink with the drift's points), dust off dry
+ *    loose ground and park lawns, spray rooster-tails off a wet road, wind streaks past the player's car at speed;
+ *  - at night 13 m headlight cones and lamp flares, tail and brake lights, light trails and wet-road smears; light
+ *    bars and their wash; neon underglow; indicators, hazards, car alarms and the snowplough's beacons.
+ * Everything draws through two batches: {@link GlowSprites} (one draw) and {@link GroundRibbons} (one draw), plus the
+ * game's pooled particles: a whole traffic jam's lights and marks add two draw calls.
+ */
+import * as THREE from 'three/webgpu';
+import {
+  CarBodyMotion,
+  carBodyPose,
+  createCarBodyPose,
+  createCarLightTrack,
+  crashScuff,
+  DEFAULT_CAR_DIMS,
+  DriftMeter,
+  driftTint,
+  drawAlarm,
+  drawCarLights,
+  drawHazards,
+  drawIndicator,
+  drawPloughBeacon,
+  drawUnderglow,
+  dustRate,
+  dustTint,
+  DUST_DRY,
+  DUST_PER_FRAME,
+  FX_RANGE,
+  GlowSprites,
+  GLOW,
+  GroundRibbons,
+  hazardsLit,
+  indicatorLit,
+  alarmLit,
+  lampsOn,
+  LAWN_DUST,
+  lawnDustRate,
+  pickUnderglow,
+  RIBBON,
+  RIM_MARK,
+  skidAmount,
+  SkidTrail,
+  SPRAY_TINT,
+  sprayRate,
+  streakRate,
+  trackCarLights,
+  tyreSmokeRate,
+  untrackCarLights,
+  carDimsOf,
+  isLoose,
+  SURFACE,
+  type Surface,
+  type CarBodyPose,
+  type CarDims,
+  type CarLightTrack,
+  type ParticleSystem,
+  type SkidInput,
+  type VehicleState,
+} from '../../src/index';
+import type { VehicleArchetype } from './economy';
+import { VEHICLE_SPECS } from './vehicles';
+
+/** Rear axle (m behind the root, along the car) and half the track width, per model (1:1 `fxDriving.ts` `WHEELS`). */
+export const WHEELS: Readonly<Record<VehicleArchetype, { rear: number; track: number }>> = {
+  sedan: { rear: 1.35, track: 0.78 },
+  compact: { rear: 1.15, track: 0.74 },
+  sports: { rear: 1.3, track: 0.8 },
+  van: { rear: 1.55, track: 0.82 },
+  police: { rear: 1.35, track: 0.8 },
+  taxi: { rear: 1.35, track: 0.78 },
+  pickup: { rear: 1.6, track: 0.82 },
+  muscle: { rear: 1.42, track: 0.82 },
+  limo: { rear: 2.3, track: 0.8 },
+  police_suv: { rear: 1.45, track: 0.83 },
+  swat: { rear: 1.85, track: 0.92 },
+  ambulance: { rear: 1.75, track: 0.9 },
+  firetruck: { rear: 2.7, track: 1.05 },
+  garbage_truck: { rear: 2.7, track: 1.05 },
+  tow_truck: { rear: 1.75, track: 0.92 },
+  ice_cream_van: { rear: 1.65, track: 0.88 },
+  bus: { rear: 3.6, track: 1.08 },
+  // One track down the middle (both trails on top of each other read as one dark line).
+  scooter: { rear: 0.6, track: 0 },
+  cop_bike: { rear: 0.78, track: 0 },
+  logging_truck: { rear: 5.5, track: 1.08 },
+  wagon: { rear: 1.5, track: 0.8 },
+  rv: { rear: 2.6, track: 1.0 },
+  snowplough: { rear: 2.4, track: 1.05 },
+  atv: { rear: 0.62, track: 0.46 },
+  // The snowmobile's track: one wide trail down the middle.
+  snowmobile: { rear: 0.9, track: 0 },
+};
+
+/** Odds of an underglow by model (1:1 `render/carNeon.ts`); anything not listed never has one. */
+export const UNDERGLOW_ODDS: Readonly<Partial<Record<VehicleArchetype, number>>> = {
+  sports: 1,
+  muscle: 0.3,
+  compact: 0.12,
+  limo: 0.2,
+  scooter: 0.15,
+  pickup: 0.08,
+  sedan: 0.05,
+};
+
+/** Light bars that wash the road at once and blast reach for body hops (fxDirector `BLAST_RADIUS` 9 + 3), m. */
+export const BLAST_HOP_RADIUS = 12;
+/** Cars this far outside the visible ground still draw their lights (their pools reach in), m. */
+const VIEW_MARGIN = 10;
+/** Speed streaks: most alive at once. */
+const STREAKS = 48;
+
+/** One car this frame, as the game describes it (pooled: fill the one {@link CurbsideCarFx.car} hands out). */
+export interface FxCar {
+  key: object;
+  archetype: VehicleArchetype;
+  /** Its physics state (x, z, heading, velocity, height off the road, airborne). */
+  sim: VehicleState;
+  /** Drawn at all (in the scene, not a hidden pool slot). */
+  visible: boolean;
+  /** Burnt out (a charred husk). */
+  charred: boolean;
+  /** A wreck: no tyre marks. */
+  wrecked: boolean;
+  /** Burst tyres (a stinger): 0 whole. */
+  flat: number;
+  /** Its light bar is running. */
+  siren: boolean;
+  /** Indicating: −1 left, +1 right, 0 not. */
+  signal: number;
+  hazards: boolean;
+  /** Seconds since its alarm went off, or −1. */
+  alarmAge: number;
+  /** Paint (sRGB hex): a new paint on a recycled car is a new car (a new underglow roll). */
+  paint: number;
+  /** The ground under it, m. */
+  ground: number;
+  /** Driven by the AI (a plough's beacon turns even standing; the player's or a parked one's only on the move). */
+  driven: boolean;
+}
+
+interface CarRecord {
+  body: CarBodyMotion;
+  left: SkidTrail;
+  right: SkidTrail;
+  smokeDebt: number;
+  sprayDebt: number;
+  dustDebt: number;
+  /** Accel along the car (smoothed like the body's), m/s². */
+  accel: number;
+  svF: number;
+  /** Seconds of shredded-rubber streaks left; −1 until its tyres burst. */
+  rim: number;
+  lights: CarLightTrack;
+  underglow: number;
+  rolledFor: string;
+  pose: CarBodyPose;
+  seen: number;
+}
+
+/** What the world looks like this frame. */
+export interface CarFxFrame {
+  dt: number;
+  /** The lights' clock (blinkers, light bars, beacons), s: the sim's, so the model's lenses flash with them. */
+  time: number;
+  /** The player's car key (null on foot) and its controls. */
+  player: object | null;
+  throttle: number;
+  handbrake: boolean;
+  focusX: number;
+  focusZ: number;
+  /** The visible ground (lights cull to it, plus a margin). */
+  view: { minX: number; maxX: number; minZ: number; maxZ: number };
+  night: number;
+  wetness: number;
+  rain: number;
+  snow: number;
+  /** Particle scale (phone 0.5). */
+  scale: number;
+  /** The surface under a wheel (`SURFACE` ids: 0 paved, 1 gravel, 2 dirt, 3 forest floor, 4 meadow), or null. */
+  surfaceAt: ((x: number, z: number) => number) | null;
+  /** A park lawn under a wheel. */
+  lawnAt: ((x: number, z: number) => boolean) | null;
+  /** In the sea (no marks). */
+  wetAt: ((x: number, z: number) => boolean) | null;
+}
+
+export class CurbsideCarFx {
+  readonly glows: GlowSprites;
+  readonly ribbons: GroundRibbons;
+  /** The drift in progress (its points colour the player's smoke). */
+  readonly drift = new DriftMeter();
+  private readonly records = new Map<object, CarRecord>();
+  private readonly pool: FxCar[] = [];
+  private count = 0;
+  private frame = 0;
+  private time = 0;
+  private rolls = 0;
+  private readonly tint = { r: 0.78, g: 0.78, b: 0.78 };
+  private readonly skid: SkidInput = { slip: 0, speed: 0, forward: 0, accel: 0, handbrake: false, throttle: 0 };
+  private readonly dims = new Map<string, CarDims>();
+  private streakDebt = 0;
+  private dustLeft = 0;
+  private readonly streaks: { x: number; y: number; z: number; h: number; len: number; alpha: number; age: number; life: number }[] = [];
+
+  constructor(
+    scene: THREE.Scene,
+    private readonly particles: ParticleSystem,
+    private readonly heightAt: (x: number, z: number) => number,
+    glowCapacity = 640,
+  ) {
+    this.glows = new GlowSprites(glowCapacity);
+    this.ribbons = new GroundRibbons();
+    this.ribbons.heightAt = heightAt;
+    scene.add(this.glows.mesh, this.ribbons.mesh);
+    for (let i = 0; i < STREAKS; i++) this.streaks.push({ x: 0, y: 0, z: 0, h: 0, len: 0, alpha: 0, age: 1, life: 0 });
+  }
+
+  /** The meshes to prewarm (`GamePipeline.registerPrewarm`). */
+  get meshes(): THREE.Object3D[] {
+    return [this.glows.mesh, this.ribbons.mesh];
+  }
+
+  /** vehicles.glb is in: each archetype's lamps and size from its tagged geometry. */
+  setModels(geometries: ReadonlyMap<string, THREE.BufferGeometry>): void {
+    for (const [arch, geo] of geometries) {
+      const pos = geo.getAttribute('position');
+      const kind = geo.getAttribute('aPartKind');
+      const positions = new Float32Array(pos.count * 3);
+      const kinds = kind ? new Float32Array(pos.count) : null;
+      for (let i = 0; i < pos.count; i++) {
+        positions[i * 3] = pos.getX(i);
+        positions[i * 3 + 1] = pos.getY(i);
+        positions[i * 3 + 2] = pos.getZ(i);
+        if (kinds && kind) kinds[i] = kind.getX(i);
+      }
+      this.dims.set(arch, carDimsOf(positions, kinds));
+    }
+  }
+
+  dimsOf(archetype: string): CarDims {
+    return this.dims.get(archetype) ?? DEFAULT_CAR_DIMS;
+  }
+
+  /** Start describing this frame's cars. */
+  begin(): void {
+    this.count = 0;
+  }
+
+  /** The next car's descriptor (fill every field). */
+  car(): FxCar {
+    let c = this.pool[this.count];
+    if (!c) {
+      c = { key: this, archetype: 'sedan', sim: null as unknown as VehicleState, visible: true, charred: false, wrecked: false, flat: 0, siren: false, signal: 0, hazards: false, alarmAge: -1, paint: 0, ground: 0, driven: false };
+      this.pool.push(c);
+    }
+    this.count++;
+    return c;
+  }
+
+  /** A car's body pose this frame (pitch, roll, lift, scale), or null if it isn't tracked. */
+  pose(key: object): CarBodyPose | null {
+    return this.records.get(key)?.pose ?? null;
+  }
+
+  /** A car's brake lights 0..1 and lamps on (from its motion: the original's render-side tracking). Shared: read it at once. */
+  lamps(key: object, charred: boolean): { brake: number; on: number } {
+    const rec = this.records.get(key);
+    const out = this.lampScratch;
+    out.brake = rec && !charred ? rec.lights.brake : 0;
+    out.on = rec ? lampsOn(rec.lights, charred) : 0;
+    return out;
+  }
+  private readonly lampScratch = { brake: 0, on: 0 };
+
+  /** The underglow rolled for a car (sRGB hex, −1 none). */
+  underglowOf(key: object): number {
+    return this.records.get(key)?.underglow ?? -1;
+  }
+
+  /** Run every described car's effects for one frame. */
+  update(f: CarFxFrame): void {
+    const dt = f.dt;
+    this.time += dt;
+    this.frame++;
+    const glows = this.glows;
+    glows.begin();
+    this.dustLeft = DUST_PER_FRAME;
+    if (f.player === null) this.drift.reset();
+    const time = f.time;
+    const night = f.night;
+    for (let i = 0; i < this.count; i++) {
+      const c = this.pool[i];
+      const s = c.sim;
+      const rec = this.record(c);
+      rec.seen = this.frame;
+      if (!c.visible) {
+        untrackCarLights(rec.lights);
+        rec.left.reset();
+        rec.right.reset();
+        rec.body.reset();
+        carBodyPose(rec.body, rec.pose);
+        continue;
+      }
+      // Body motion (also for far cars, so they don't snap when they come into view).
+      rec.body.step(s, dt);
+      carBodyPose(rec.body, rec.pose);
+      const sin = Math.sin(s.heading);
+      const cos = Math.cos(s.heading);
+      if (c.key === f.player && dt > 0) this.drift.step(s.spin > 0 || s.airborne ? 0 : Math.abs(s.vx * cos - s.vz * sin), Math.sqrt(s.vx * s.vx + s.vz * s.vz), dt);
+      trackCarLights(rec.lights, s.x, s.z, sin, cos, dt);
+      const fwd = s.vx * sin + s.vz * cos;
+      if (dt > 0) {
+        const k = 1 - Math.exp(-9 * dt);
+        rec.accel = (fwd - rec.svF) * 9;
+        rec.svF += (fwd - rec.svF) * k;
+      }
+      // Lights: in (or near) view only.
+      const v = f.view;
+      if (s.x > v.minX - VIEW_MARGIN && s.x < v.maxX + VIEW_MARGIN && s.z > v.minZ - VIEW_MARGIN && s.z < v.maxZ + VIEW_MARGIN) this.drawLights(c, rec, sin, cos, night, time);
+      if (dt <= 0) continue;
+      const near = Math.abs(s.x - f.focusX) < FX_RANGE && Math.abs(s.z - f.focusZ) < FX_RANGE;
+      if (!near) {
+        rec.left.reset();
+        rec.right.reset();
+        continue;
+      }
+      // Wrecks, cars off the ground or up a ramp (the marks lie on the ground) and cars in the sea leave no marks.
+      if (c.wrecked || s.y > 0.05 || (s.floor ?? 0) > 0.05 || (f.wetAt !== null && f.wetAt(s.x, s.z))) {
+        rec.left.reset();
+        rec.right.reset();
+        continue;
+      }
+      this.tyres(c, rec, f, sin, cos, fwd);
+    }
+    this.updateStreaks(dt);
+    glows.end();
+    this.ribbons.night.value = night;
+    this.ribbons.update(dt);
+    // Forget cars gone for good (recycled into nothing, a new run).
+    if (this.frame % 300 === 0) for (const [k, r] of this.records) if (this.frame - r.seen > 600) this.records.delete(k);
+  }
+
+  private tyres(c: FxCar, rec: CarRecord, f: CarFxFrame, sin: number, cos: number, fwd: number): void {
+    const s = c.sim;
+    const dt = f.dt;
+    const scale = f.scale;
+    const isPlayer = c.key === f.player;
+    const sp = Math.sqrt(s.vx * s.vx + s.vz * s.vz);
+    const sk = this.skid;
+    sk.slip = Math.abs(s.vx * cos - s.vz * sin);
+    sk.speed = sp;
+    sk.forward = fwd;
+    sk.accel = rec.accel;
+    sk.handbrake = isPlayer && f.handbrake;
+    sk.throttle = isPlayer ? f.throttle : 0;
+    // Tyres burst (a stinger): streaks of shredded rubber for 3 s, then the rims grinding.
+    if (c.flat <= 0) rec.rim = -1;
+    else if (rec.rim < 0) rec.rim = 3;
+    const streak = rec.rim > 0 && sp > 3;
+    if (rec.rim > 0) rec.rim = Math.max(0, rec.rim - dt);
+    const amount = Math.max(skidAmount(sk), streak ? RIM_MARK : 0);
+    const w = WHEELS[c.archetype] ?? WHEELS.sedan;
+    // Rear wheels: behind the centre, either side (left axis is (cos, -sin)).
+    const rx = s.x - sin * w.rear;
+    const rz = s.z - cos * w.rear;
+    const lx = rx + cos * w.track;
+    const lz = rz - sin * w.track;
+    const qx = rx - cos * w.track;
+    const qz = rz + sin * w.track;
+    const ground = f.surfaceAt ? f.surfaceAt(rx, rz) : SURFACE.paved;
+    const loose = isLoose(ground as Surface);
+    // Off the tarmac the tyres churn the ground: ruts, and a slide throws its colour, not tyre smoke.
+    const kind = ground !== SURFACE.paved ? RIBBON.rut : RIBBON.skid;
+    rec.left.step(lx, lz, amount, this.ribbons, kind);
+    // A bike has one rear wheel: one trail.
+    rec.right.step(qx, qz, w.track > 0 ? amount : 0, this.ribbons, kind);
+    const gy = c.ground;
+    if (amount > 0.3) {
+      driftTint(isPlayer ? this.drift.points : 0, this.tint);
+      if (ground !== SURFACE.paved) dustTint(ground, this.tint);
+      const heat = isPlayer ? Math.min(1, this.drift.points / 800) : 0;
+      rec.smokeDebt += dt * tyreSmokeRate(amount, heat) * scale;
+      const a = Math.min(1, amount + heat * 0.5);
+      while (rec.smokeDebt >= 1) {
+        rec.smokeDebt -= 1;
+        const side = Math.random() < 0.5;
+        this.particles.emit({
+          x: (side ? lx : qx) + (Math.random() - 0.5) * 0.4,
+          y: gy + 0.35,
+          z: (side ? lz : qz) + (Math.random() - 0.5) * 0.4,
+          vx: s.vx * 0.25 + (Math.random() - 0.5),
+          vy: 0.5 + Math.random() * 0.6,
+          vz: s.vz * 0.25 + (Math.random() - 0.5),
+          gravity: 0,
+          drag: 1.4,
+          life: 1.1 + a * 1.1 + Math.random() * 0.4,
+          sizeStart: 0.7,
+          sizeEnd: 2.4 + a * 2.4,
+          rgb: this.tint,
+          alpha: 0.3 + a * 0.35,
+          spinSpeed: (Math.random() - 0.5) * 1.2,
+        });
+      }
+    }
+    if (loose && sp > 4 && this.dustLeft > 0 && f.wetness < DUST_DRY && f.rain < DUST_DRY && f.snow < DUST_DRY) {
+      rec.dustDebt += dt * dustRate(sp) * scale;
+      dustTint(ground, this.tint);
+      while (rec.dustDebt >= 1 && this.dustLeft > 0) {
+        rec.dustDebt -= 1;
+        this.dustLeft--;
+        const side = Math.random() < 0.5;
+        this.puff(side ? lx : qx, gy + 0.3, side ? lz : qz, 0.8, 3.2 + sp * 0.08, 0.55, -s.vx * 0.12, 0.6, -s.vz * 0.12, 1.7, this.tint);
+      }
+      rec.dustDebt = Math.min(rec.dustDebt, 1);
+    } else if (sp > 4 && f.lawnAt?.(rx, rz)) {
+      rec.dustDebt += dt * lawnDustRate(sp) * scale;
+      while (rec.dustDebt >= 1) {
+        rec.dustDebt -= 1;
+        const side = Math.random() < 0.5;
+        this.puff(side ? lx : qx, gy + 0.3, side ? lz : qz, 0.6, 2.4 + sp * 0.04, 0.5, -s.vx * 0.15, 0.7, -s.vz * 0.15, 1.1, LAWN_RGB);
+      }
+    }
+    // Wet road: spray off the rear tyres, more the faster and wetter.
+    const spray = sprayRate(sp, f.wetness);
+    if (spray > 0) {
+      rec.sprayDebt += dt * spray * scale;
+      while (rec.sprayDebt >= 1) {
+        rec.sprayDebt -= 1;
+        const side = Math.random() < 0.5;
+        this.puff(side ? lx : qx, gy + 0.25, side ? lz : qz, 0.35, 1.6 + sp * 0.05, 0.32, -s.vx * 0.22, 0.8, -s.vz * 0.22, 0.6, SPRAY_RGB);
+      }
+    } else rec.sprayDebt = 0;
+    if (c.flat > 0 && !streak && sp > 6 && Math.random() < dt * 3 * scale) {
+      const side = Math.random() < 0.5;
+      this.sparks(side ? lx : qx, gy + 0.15, side ? lz : qz, -s.vx / sp, -s.vz / sp);
+    }
+    if (isPlayer) this.speedStreaks(c, sp, dt, scale);
+  }
+
+  /** The original `Effects.puff` (soft, drag 2, a little sideways scatter) in a colour. */
+  private puff(x: number, y: number, z: number, size0: number, size1: number, alpha: number, vx: number, vy: number, vz: number, life: number, rgb: { r: number; g: number; b: number }): void {
+    this.particles.emit({
+      x, y, z,
+      vx: vx + (Math.random() - 0.5) * 0.5, vy, vz: vz + (Math.random() - 0.5) * 0.5,
+      gravity: 0, drag: 2,
+      life: life * (0.8 + Math.random() * 0.4),
+      sizeStart: size0, sizeEnd: size1,
+      rgb, alpha,
+    });
+  }
+
+  /** Two rim sparks thrown back along (dx, dz) (the original `Effects.sparks(x, y, z, 2, 2, 5, dx, dz)`). */
+  private sparks(x: number, y: number, z: number, dx: number, dz: number): void {
+    for (let k = 0; k < 2; k++) {
+      const a = Math.atan2(dz, dx) + (Math.random() - 0.5) * 2.2;
+      const sp = 2 + Math.random() * 3;
+      const up = 0.15 + Math.random() * 0.6;
+      this.particles.emit({ x, y, z, vx: Math.cos(a) * sp, vy: sp * up, vz: Math.sin(a) * sp, gravity: -22, drag: 1.2, life: 0.22 + Math.random() * 0.4, sizeStart: 0.1 + Math.random() * 0.06, sizeEnd: 0.06, colorStart: 0xfff1c4, colorEnd: 0xff8a2a, additive: true });
+    }
+  }
+
+  /** Pale streaks hanging in the air beside the player's car above ~62% of its top speed. */
+  private speedStreaks(c: FxCar, sp: number, dt: number, scale: number): void {
+    const rate = streakRate(sp, VEHICLE_SPECS[c.archetype].maxSpeed);
+    if (rate <= 0) {
+      this.streakDebt = 0;
+      return;
+    }
+    const over = Math.min(1, rate / 55);
+    const s = c.sim;
+    const dx = s.vx / sp;
+    const dz = s.vz / sp;
+    this.streakDebt += dt * rate * Math.max(0.5, scale);
+    while (this.streakDebt >= 1) {
+      this.streakDebt -= 1;
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const off = side * (2.2 + Math.random() * 9);
+      const ahead = 4 + Math.random() * 26;
+      let slot = this.streaks[0];
+      for (const st of this.streaks) if (st.age >= st.life) { slot = st; break; }
+      slot.x = s.x + dx * ahead - dz * off;
+      slot.z = s.z + dz * ahead + dx * off;
+      slot.y = c.ground + 1 + Math.random() * 4;
+      slot.h = Math.atan2(dx, dz);
+      slot.len = 3 + Math.random() * 5;
+      slot.alpha = 0.12 + 0.2 * over;
+      slot.age = 0;
+      slot.life = 0.28;
+    }
+  }
+
+  private updateStreaks(dt: number): void {
+    for (const st of this.streaks) {
+      if (st.age >= st.life) continue;
+      st.age += dt;
+      const k = st.alpha * Math.max(0, 1 - st.age / st.life);
+      if (k <= 0) continue;
+      this.glows.addFlat(st.x, st.y, st.z, st.h, 0.11, st.len, 1.4 * k, 1.5 * k, 1.7 * k, GLOW.bar);
+    }
+  }
+
+  private drawLights(c: FxCar, rec: CarRecord, sin: number, cos: number, night: number, time: number): void {
+    const s = c.sim;
+    const glows = this.glows;
+    const d = this.dimsOf(c.archetype);
+    const lights = lampsOn(rec.lights, c.charred);
+    const fy = c.ground + (s.floor ?? 0);
+    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred }, time, night);
+    if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time);
+    if (c.charred) return;
+    const reach = s.body?.reach ?? 2.3;
+    const half = s.body?.halfWidth ?? 0.95;
+    if (c.alarmAge >= 0) {
+      if (alarmLit(c.alarmAge)) drawAlarm(glows, s.x, s.z, s.heading, reach, half, night);
+    } else if (c.hazards) {
+      if (hazardsLit(time)) drawHazards(glows, s.x, s.z, s.heading, reach, half);
+    } else if (c.signal !== 0 && indicatorLit(time)) drawIndicator(glows, s.x, s.z, s.heading, c.signal, reach, half);
+    // The plough's turning amber bar (any plough, traffic's or the player's: the player's only on the move).
+    if (c.archetype === 'snowplough' && !c.wrecked && (c.driven || Math.hypot(s.vx, s.vz) >= 0.5)) {
+      drawPloughBeacon(glows, s.x, fy + s.y, s.z, s.heading, time, night);
+    }
+  }
+
+  /** A crash at (x, z): bodies of cars at the contact lurch, and a scrape is left on the road. */
+  crash(x: number, z: number, impact: number): void {
+    for (let i = 0; i < this.count; i++) {
+      const c = this.pool[i];
+      if (!c.visible) continue;
+      const d = Math.hypot(c.sim.x - x, c.sim.z - z);
+      if (d > 3.6) continue;
+      this.record(c).body.impact(c.sim, x, z, impact);
+    }
+    crashScuff(this.ribbons, x, z, impact, Math.random() * Math.PI);
+  }
+
+  /** A blast at (x, z) of radius r: nearby bodies hop and tumble (the source car hardest). */
+  blast(x: number, z: number, r = BLAST_HOP_RADIUS): void {
+    for (let i = 0; i < this.count; i++) {
+      const c = this.pool[i];
+      if (!c.visible) continue;
+      const d = Math.hypot(c.sim.x - x, c.sim.z - z);
+      if (d > r) continue;
+      this.record(c).body.blast(c.sim, x, z, d < 0.5 ? 1 : 0.85 * (1 - d / r));
+    }
+  }
+
+  /** Coming down from a jump: this car's body slams and bounces. */
+  land(key: object, impact: number): void {
+    this.records.get(key)?.body.land(impact);
+  }
+
+  /** Forget body motion, ribbons and streaks (a fresh run). */
+  reset(): void {
+    for (const rec of this.records.values()) {
+      rec.body.reset();
+      rec.left.reset();
+      rec.right.reset();
+    }
+    this.ribbons.clear();
+    this.drift.reset();
+  }
+
+  /** A uniform roll in [0, 1) for the cars' looks: the original `CarBatch.roll`'s hashed counter. */
+  private roll(): number {
+    let h = (this.rolls++ * 0x9e3779b1) >>> 0;
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+
+  private record(c: FxCar): CarRecord {
+    let rec = this.records.get(c.key);
+    if (!rec) {
+      rec = {
+        body: new CarBodyMotion(),
+        left: new SkidTrail(),
+        right: new SkidTrail(),
+        smokeDebt: 0,
+        sprayDebt: 0,
+        dustDebt: 0,
+        accel: 0,
+        svF: 0,
+        rim: -1,
+        lights: createCarLightTrack(),
+        underglow: -1,
+        rolledFor: '',
+        pose: createCarBodyPose(),
+        seen: 0,
+      };
+      this.records.set(c.key, rec);
+    }
+    // A new car (made, recycled or restyled): its neon rolled again.
+    const id = `${c.archetype}:${c.paint}`;
+    if (rec.rolledFor !== id) {
+      rec.rolledFor = id;
+      rec.underglow = pickUnderglow(UNDERGLOW_ODDS[c.archetype] ?? 0, this.roll(), this.roll());
+    }
+    return rec;
+  }
+
+  dispose(): void {
+    this.glows.dispose();
+    this.ribbons.dispose();
+    this.records.clear();
+  }
+}
+
+const LAWN_RGB = { r: LAWN_DUST[0], g: LAWN_DUST[1], b: LAWN_DUST[2] };
+const SPRAY_RGB = { r: SPRAY_TINT[0], g: SPRAY_TINT[1], b: SPRAY_TINT[2] };
+
+/** A body pose onto an Object3D the game has placed this frame (post-multiplied: on top of its heading, ramp pitch and lean). */
+const qBody = new THREE.Quaternion();
+const eBody = new THREE.Euler(0, 0, 0, 'YXZ');
+export function applyBodyPose(o: THREE.Object3D, pose: CarBodyPose | null): void {
+  if (!pose) {
+    o.scale.set(1, 1, 1);
+    return;
+  }
+  eBody.set(pose.pitch, 0, pose.roll, 'YXZ');
+  o.quaternion.multiply(qBody.setFromEuler(eBody));
+  o.position.y += pose.lift;
+  o.scale.set(pose.sx, pose.sy, pose.sz);
+}

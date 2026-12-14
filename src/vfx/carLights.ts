@@ -1,0 +1,303 @@
+/**
+ * A car's faked lights (1:1 original Curbside `render/vehicleBatch.ts` `track` / `addLights` / `addUnderglow`,
+ * `render/carNeon.ts`, `render/trafficLook.ts` `indicator` / `hazards`, `render/emergencyLook.ts` `alarmLook` and
+ * `render/northridgeLook.ts`'s plough beacon), drawn into a {@link GlowSprites} batch:
+ *  - motion tracking (render side, so it works the same for every car): forward speed, the brake lights (lit on a
+ *    deceleration past 4 m/s² while moving, on at 14/s and off at 3/s) and how long it has stood still — headlights
+ *    stay on {@link LIGHTS_LINGER} 20 s after a car last moved (parked cars stay dark);
+ *  - at night a 13 m projected headlight cone on the road from the model's lamps and a flare at each lamp, the tail
+ *    lights (brighter braking), a light trail streaming off them at speed and their red smeared on the damp road;
+ *  - a light bar's flares (blue / red alternating at 2.5 Hz) and its coloured wash on the road;
+ *  - neon underglow (a breathing oval pool round the body, faint by day) rolled per car: sports cars always, muscle
+ *    30%, limo 20%, scooter 15%, compact 12%, pickup 8%, sedan 5% (a game's odds table), in the title's pink / cyan /
+ *    violet / green;
+ *  - amber indicators (front and back corners on the side it is turning, on 0.4 s / off 0.35 s), four-corner hazards
+ *    (on 0.45 s / off 0.35 s), a car alarm's flashing indicators (2 Hz) and a snowplough's turning amber beacons.
+ * Pure arithmetic over a glow batch: unit-tested against the original's numbers.
+ */
+import { BEAM_LAMP, GLOW, type GlowSprites } from './glowSprites';
+
+/** Headlights stay on this long after a car last moved (parked cars stay dark), s. */
+export const LIGHTS_LINGER = 20;
+/** A headlight cone's reach along the road, m. */
+export const BEAM_REACH = 13;
+
+/** A car model's size (the original `CarDims`; from its geometry: {@link carDimsOf}). */
+export interface CarDims {
+  halfWidth: number;
+  /** Nose and tail, along local +Z / −Z. */
+  front: number;
+  rear: number;
+  /** Roof height. */
+  height: number;
+  /** How far the headlights sit from the centre line (their vertices' mean |x|), m: the beams start there. */
+  lampX: number;
+}
+
+/** A placeholder sedan's size, until a model is in. */
+export const DEFAULT_CAR_DIMS: Readonly<CarDims> = { halfWidth: 0.95, front: 2.2, rear: 2.2, height: 1.6, lampX: 0.95 * 0.62 };
+
+/**
+ * A model's {@link CarDims} from its positions (model space, y up, nose +Z) and, when tagged, its part kinds
+ * (`headlightKind` the headlight id): the bounding box, and the headlight vertices' mean |x| (else 62% of the half-width).
+ */
+export function carDimsOf(positions: ArrayLike<number>, kinds?: ArrayLike<number> | null, headlightKind = 2): CarDims {
+  let minX = Infinity, maxX = -Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  const n = Math.floor(positions.length / 3);
+  let lampSum = 0;
+  let lamps = 0;
+  for (let i = 0; i < n; i++) {
+    const x = positions[i * 3];
+    const y = positions[i * 3 + 1];
+    const z = positions[i * 3 + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+    if (kinds && Math.round(kinds[i]) === headlightKind) {
+      lampSum += Math.abs(x);
+      lamps++;
+    }
+  }
+  if (n === 0) return { ...DEFAULT_CAR_DIMS };
+  const halfWidth = Math.max(-minX, maxX);
+  return { halfWidth, front: maxZ, rear: -minZ, height: maxY, lampX: lamps ? lampSum / lamps : halfWidth * 0.62 };
+}
+
+/** Per-car light bookkeeping: motion (to light brake lights) and when it last moved. */
+export interface CarLightTrack {
+  x: number;
+  z: number;
+  /** Smoothed forward speed, m/s. */
+  speed: number;
+  /** Brake lights 0..1. */
+  brake: number;
+  /** Seconds since it last moved. */
+  idle: number;
+  tracked: boolean;
+}
+
+export function createCarLightTrack(): CarLightTrack {
+  return { x: 0, z: 0, speed: 0, brake: 0, idle: LIGHTS_LINGER, tracked: false };
+}
+
+/** Follow a car's motion one frame at (x, z) facing (sin, cos) = (sin h, cos h). */
+export function trackCarLights(rec: CarLightTrack, x: number, z: number, sin: number, cos: number, dt: number): void {
+  if (rec.tracked && dt > 0) {
+    const forward = ((x - rec.x) * sin + (z - rec.z) * cos) / dt;
+    const accel = (forward - rec.speed) / dt;
+    rec.speed += (forward - rec.speed) * Math.min(1, dt * 12);
+    const braking = Math.abs(rec.speed) > 0.6 && accel * Math.sign(rec.speed) < -4 ? 1 : 0;
+    rec.brake += (braking - rec.brake) * Math.min(1, dt * (braking ? 14 : 3));
+    rec.idle = Math.abs(rec.speed) > 0.4 ? 0 : rec.idle + dt;
+  } else {
+    rec.speed = 0;
+    rec.brake = 0;
+  }
+  rec.x = x;
+  rec.z = z;
+  rec.tracked = true;
+}
+
+/** Forget a car's motion (it was hidden, recycled or teleported). */
+export function untrackCarLights(rec: CarLightTrack): void {
+  rec.tracked = false;
+}
+
+/** Are a car's lamps on (not burnt out, moved within the last {@link LIGHTS_LINGER} s)? 1 or 0. */
+export function lampsOn(rec: CarLightTrack, charred: boolean): number {
+  return !charred && rec.idle < LIGHTS_LINGER ? 1 : 0;
+}
+
+/** The LOOK panel's light strengths (1 = the original's). */
+export interface CarLightLook {
+  /** Beams, flares and tail lights. */
+  headlights: number;
+  /** Underglow and light trails. */
+  underglow: number;
+}
+
+export const DEFAULT_CAR_LIGHT_LOOK: Readonly<CarLightLook> = { headlights: 1, underglow: 1 };
+
+/** Underglow colours (sRGB hex), weighted toward the logo's pink and cyan. */
+export const UNDERGLOW_COLOURS: readonly number[] = [0xff2d95, 0x22e4ff, 0xb14bff, 0xff2d95, 0x22e4ff, 0x3dff8b];
+
+/** The underglow for a new car from two uniform rolls in [0, 1) at `odds` (0..1): a colour (sRGB hex), or −1 for none. */
+export function pickUnderglow(odds: number, roll: number, colourRoll: number): number {
+  if (roll >= odds) return -1;
+  return UNDERGLOW_COLOURS[Math.min(UNDERGLOW_COLOURS.length - 1, Math.floor(colourRoll * UNDERGLOW_COLOURS.length))];
+}
+
+/** A light trail's length behind a car at this speed (m/s), m: none below 9 m/s, capped at 7 m. */
+export function trailLength(speed: number): number {
+  const s = Math.abs(speed);
+  return s < 9 ? 0 : Math.min(7, 1.5 + (s - 9) * 0.35);
+}
+
+/** A car being lit this frame: where it is and what its lights are doing. */
+export interface LitCar {
+  dims: CarDims;
+  x: number;
+  z: number;
+  /** sin / cos of the heading (nose along (sin, cos)). */
+  sin: number;
+  cos: number;
+  heading: number;
+  /** Height of the ground (or deck) it stands on, m: the pools and flares go up with it. */
+  floor: number;
+  /** night × lamps on. */
+  beams: number;
+  /** Brake lights 0..1 and forward speed (from {@link trackCarLights}). */
+  brake: number;
+  speed: number;
+  /** Its light bar is running (and it isn't burnt out). */
+  siren: boolean;
+}
+
+/** Headlight cones and lamp flares, tail and brake lights, light trails, wet smears, light-bar flares and wash. */
+export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night: number, look: CarLightLook = DEFAULT_CAR_LIGHT_LOOK): void {
+  const d = c.dims;
+  const { x, z, sin, cos, heading, beams } = c;
+  const fy = c.floor;
+  const hl = look.headlights;
+  if (beams > 0.01) {
+    // Beam on the road ahead, and flares at the lamps themselves. The cone's lamps sit at ±BEAM_LAMP of its
+    // half-width, so its width puts them on this model's.
+    const reach = BEAM_REACH;
+    const width = Math.min(10, Math.max(4.5, (2 * d.lampX) / BEAM_LAMP));
+    glows.addFlat(x + sin * (d.front + reach / 2 - 0.3), fy + 0.07, z + cos * (d.front + reach / 2 - 0.3), heading, width, reach, 0.34 * beams * hl, 0.29 * beams * hl, 0.2 * beams * hl, GLOW.cone);
+    for (let side = -1; side <= 1; side += 2) {
+      const lx = x + sin * (d.front - 0.1) + cos * side * d.lampX;
+      const lz = z + cos * (d.front - 0.1) - sin * side * d.lampX;
+      glows.addFlat(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * beams * hl, 0.8 * beams * hl, 0.6 * beams * hl, GLOW.disc);
+    }
+  }
+  const tail = (0.55 * beams + 1.5 * c.brake) * hl;
+  if (tail > 0.02) {
+    glows.addFlat(x - sin * (d.rear + 0.2), fy + 0.75, z - cos * (d.rear + 0.2), heading, d.halfWidth * 2.3, 0.9, tail, 0.06 * tail, 0.04 * tail, GLOW.bar);
+    // At speed, a light trail streaming off them.
+    const trail = beams > 0.05 ? trailLength(c.speed) : 0;
+    if (trail > 0) {
+      const k = 0.22 * beams * tail * look.underglow;
+      glows.addFlat(x - sin * (d.rear + trail / 2), fy + 0.72, z - cos * (d.rear + trail / 2), heading + Math.PI, d.halfWidth * 1.7, trail, k, 0.02 * k, 0.06 * k, GLOW.beam);
+    }
+    // At night, their red smeared on the damp road behind.
+    const wet = tail * beams;
+    if (wet > 0.02) {
+      const len = 2.6 + 1.6 * c.brake;
+      glows.addFlat(x - sin * (d.rear + len / 2), fy + 0.06, z - cos * (d.rear + len / 2), heading + Math.PI, d.halfWidth * 1.9, len, 0.22 * wet, 0.015 * wet, 0.04 * wet, GLOW.beam);
+    }
+  }
+  if (c.siren) drawSirenBar(glows, d, x, z, sin, cos, heading, fy, time, night);
+}
+
+/** Is the light bar showing blue (else red) at `time`? Alternating at 2.5 Hz. */
+export function sirenBlue(time: number): boolean {
+  return (time * 2.5) % 1 < 0.5;
+}
+
+/** A light bar's flare (a police bike's smaller and closer in) and its red / blue wash on the road round the car. */
+export function drawSirenBar(glows: GlowSprites, d: CarDims, x: number, z: number, sin: number, cos: number, heading: number, fy: number, time: number, night: number): void {
+  const blue = sirenBlue(time);
+  const side = blue ? 1 : -1;
+  const top = d.height + 0.15;
+  const size = Math.min(1, d.halfWidth / 0.9);
+  const bx = x + cos * side * 0.45 * size;
+  const bz = z - sin * side * 0.45 * size;
+  const r = blue ? 0.15 : 2.2;
+  const g = blue ? 0.45 : 0.1;
+  const b = blue ? 2.6 : 0.08;
+  const flare = 2.2 * (0.5 + 0.5 * size);
+  glows.addFlat(bx, fy + top, bz, heading, flare, flare, r, g, b, GLOW.disc);
+  const wash = 0.18 + 0.22 * night;
+  const pool = 11 * (0.55 + 0.45 * size);
+  glows.addFlat(x, fy + 0.08, z, heading, pool, pool, r * wash, g * wash, b * wash, GLOW.disc);
+}
+
+/** Neon under the body: faint by day, bright at night, a slow breath (`hex` sRGB). */
+export function drawUnderglow(glows: GlowSprites, hex: number, d: CarDims, x: number, z: number, sin: number, cos: number, heading: number, fy: number, night: number, time: number, look: CarLightLook = DEFAULT_CAR_LIGHT_LOOK): void {
+  const mid = (d.front - d.rear) / 2;
+  const k = (0.3 + 0.7 * night) * 0.9 * (1 + 0.08 * Math.sin(time * 2.6 + x * 0.1)) * look.underglow;
+  const r = (((hex >> 16) & 255) / 255) ** 2.2 * k;
+  const g = (((hex >> 8) & 255) / 255) ** 2.2 * k;
+  const b = ((hex & 255) / 255) ** 2.2 * k;
+  // An oval pool well past the body's outline: the body hides the middle, the rim shows round it.
+  glows.addFlat(x + sin * mid, fy + 0.05, z + cos * mid, heading, d.halfWidth * 2 + 3, d.front + d.rear + 3, r, g, b, GLOW.disc);
+}
+
+/** Indicators blink on 0.4 s, off 0.35 s. */
+export function indicatorLit(time: number): boolean {
+  return time % 0.75 < 0.4;
+}
+
+/** Hazards blink on 0.45 s, off 0.35 s. */
+export function hazardsLit(time: number): boolean {
+  return time % 0.8 < 0.45;
+}
+
+/** A car alarm's indicators flash at 2 Hz, lit the first half of each flash (`age` s since it went off). */
+export function alarmLit(age: number): boolean {
+  return (age * 2) % 1 < 0.5;
+}
+
+/**
+ * An indicator: amber blinkers at the front and back corners on the side the car is turning (`side` +1 right,
+ * −1 left). `reach` / `halfWidth`: its collision footprint's (the original's `s.body`).
+ */
+export function drawIndicator(glows: GlowSprites, x: number, z: number, heading: number, side: number, reach: number, halfWidth: number): void {
+  if (side === 0) return;
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const r = reach - 0.15;
+  // (fz, −fx) is the left of travel: a right turn (+1) blinks on the other side.
+  const across = -side * (halfWidth - 0.1);
+  for (let k = 0; k < 2; k++) {
+    const along = k === 0 ? r : -r;
+    glows.addFlat(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.7, 0.7, 1.6, 0.75, 0.1, GLOW.disc);
+  }
+}
+
+/** Four amber blinkers at the corners of a car. */
+export function drawHazards(glows: GlowSprites, x: number, z: number, heading: number, reach: number, halfWidth: number): void {
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const r = reach - 0.15;
+  const half = halfWidth - 0.1;
+  for (let k = 0; k < 4; k++) {
+    const along = k < 2 ? r : -r;
+    const across = k % 2 ? half : -half;
+    glows.addFlat(x + fx * along + fz * across, 0.9, z + fz * along - fx * across, heading, 0.9, 0.9, 1.6, 0.75, 0.1, GLOW.disc);
+  }
+}
+
+/** A sounding car alarm: the four indicators flashing amber, and a blink of wash on the road. */
+export function drawAlarm(glows: GlowSprites, x: number, z: number, heading: number, reach: number, halfWidth: number, night: number): void {
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const r = reach - 0.15;
+  const half = halfWidth * 0.85;
+  for (let end = -1; end <= 1; end += 2) {
+    for (let side = -1; side <= 1; side += 2) {
+      glows.addFlat(x + fx * end * r + fz * side * half, 0.85, z + fz * end * r - fx * side * half, heading, 1.4, 1.4, 2.6, 1.25, 0.12, GLOW.disc);
+    }
+  }
+  const wash = 0.18 + 0.25 * night;
+  glows.addFlat(x, 0.08, z, heading, 7, 9, 1.4 * wash, 0.7 * wash, 0.05 * wash, GLOW.disc);
+}
+
+/** The snowplough's light bar (vehicles.glb `snowplough_lightbar`): across, up and forward of the origin, m. */
+export const PLOUGH_BAR = { x: 0.55, y: 2.85, z: 2.7 } as const;
+
+/** Two amber lamps turning on a plough's cab (2.6 turns/s, one bright at a time), and their wash on the snow at night. */
+export function drawPloughBeacon(glows: GlowSprites, x: number, y: number, z: number, heading: number, time: number, night: number): void {
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const turn = (time * 2.6) % 1;
+  for (let side = -1; side <= 1; side += 2) {
+    const k = (side < 0) === turn < 0.5 ? 1.8 : 0.25;
+    glows.addFlat(x + fx * PLOUGH_BAR.z + fz * side * PLOUGH_BAR.x, y + PLOUGH_BAR.y, z + fz * PLOUGH_BAR.z - fx * side * PLOUGH_BAR.x, heading, 1.4, 1.4, 1.6 * k, 0.75 * k, 0.05 * k, GLOW.disc);
+  }
+  const wash = (0.1 + 0.22 * night) * (0.6 + 0.4 * Math.sin(time * 16));
+  glows.addFlat(x, 0.08, z, heading, 11, 11, 1.4 * wash, 0.7 * wash, 0.05 * wash, GLOW.disc);
+}

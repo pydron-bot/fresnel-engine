@@ -40,6 +40,12 @@ export interface ParticleEmitOptions {
   sizeEnd?: number;
   colorStart?: number;
   colorEnd?: number;
+  /** Linear colour (start and end), instead of the sRGB hexes. */
+  rgb?: { r: number; g: number; b: number };
+  /** Peak opacity multiplier (default 1). */
+  alpha?: number;
+  /** Spin speed, rad/s (default random ±1.2). */
+  spinSpeed?: number;
   additive?: boolean;
 }
 
@@ -134,6 +140,7 @@ interface Slot {
   sizeEnd: number;
   spin: number;
   spinSpeed: number;
+  alpha: number;
   r0: number; g0: number; b0: number;
   r1: number; g1: number; b1: number;
 }
@@ -198,7 +205,7 @@ class ParticleBatch {
       alive: false, age: 0, life: 1,
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
       gravity: 0, drag: 1, sizeStart: 0.2, sizeEnd: 0.5,
-      spin: 0, spinSpeed: 0,
+      spin: 0, spinSpeed: 0, alpha: 1,
       r0: 1, g0: 1, b0: 1, r1: 1, g1: 1, b1: 1,
     }));
   }
@@ -222,7 +229,12 @@ class ParticleBatch {
     s.sizeStart = o.sizeStart ?? 0.28;
     s.sizeEnd = o.sizeEnd ?? 0.04;
     s.spin = Math.random() * Math.PI * 2;
-    s.spinSpeed = (Math.random() - 0.5) * 2.4;
+    s.spinSpeed = o.spinSpeed ?? (Math.random() - 0.5) * 2.4;
+    s.alpha = o.alpha ?? 1;
+    if (o.rgb) {
+      s.r0 = s.r1 = o.rgb.r; s.g0 = s.g1 = o.rgb.g; s.b0 = s.b1 = o.rgb.b;
+      return;
+    }
     this.col.setHex(o.colorStart ?? 0xffffff);
     s.r0 = this.col.r; s.g0 = this.col.g; s.b0 = this.col.b;
     this.col.setHex(o.colorEnd ?? o.colorStart ?? 0xffffff);
@@ -254,7 +266,7 @@ class ParticleBatch {
       // Soft ease-in over first 12% of life, smooth quadratic fade-out over the rest
       const fadeIn = Math.min(1, t / 0.12);
       const fadeOut = (1 - t) * (1 - t * 0.55);
-      const alpha = fadeIn * fadeOut;
+      const alpha = fadeIn * fadeOut * s.alpha;
 
       const i4 = drawn * 4;
       this.posSizeArr[i4] = s.x;

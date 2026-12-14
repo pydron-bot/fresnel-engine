@@ -129,6 +129,83 @@ export {
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { ShieldDomes, createShieldMaterial, type ShieldLook, type ShieldUniforms } from './vfx/shieldDome';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
+// v6.4.0 Curbside Phase 3: car bodies, lights, ribbons and driving effects (1:1 original Curbside).
+export {
+  Spring,
+  CarBodyMotion,
+  carBodyPose,
+  createCarBodyPose,
+  applyCarBody,
+  ROLL_PER_ACCEL,
+  PITCH_PER_ACCEL,
+  MAX_ROLL,
+  MAX_PITCH,
+  BODY_ACCEL_RATE,
+  type BodySim,
+  type BodyRoot,
+  type CarBodyPose,
+} from './vfx/carBody';
+export { GlowSprites, GLOW, BEAM_LAMP, glowShapeAlpha, type GlowShape } from './vfx/glowSprites';
+export { GroundRibbons, RIBBON, RIBBON_QUADS, type RibbonKind, type RibbonSink } from './vfx/groundRibbons';
+export {
+  skidAmount,
+  driftTint,
+  dustTint,
+  tyreSmokeRate,
+  sprayRate,
+  dustRate,
+  lawnDustRate,
+  streakRate,
+  crashScuff,
+  SkidTrail,
+  DriftMeter,
+  DRIFT_RATE,
+  DRIFT_GRACE,
+  TYRE_WIDTH,
+  SKID_LIFE,
+  SKID_SEGMENT,
+  SKID_BREAK,
+  FX_RANGE,
+  MAX_FIRE_GLOWS,
+  DUST_PER_CAR,
+  DUST_PER_FRAME,
+  DUST_DRY,
+  SPRAY_WET,
+  LAWN_DUST,
+  SPRAY_TINT,
+  type SkidInput,
+  type Rgb,
+} from './vfx/drivingFx';
+export {
+  LIGHTS_LINGER,
+  BEAM_REACH,
+  DEFAULT_CAR_DIMS,
+  DEFAULT_CAR_LIGHT_LOOK,
+  UNDERGLOW_COLOURS,
+  PLOUGH_BAR,
+  carDimsOf,
+  createCarLightTrack,
+  trackCarLights,
+  untrackCarLights,
+  lampsOn,
+  pickUnderglow,
+  trailLength,
+  drawCarLights,
+  drawSirenBar,
+  sirenBlue,
+  drawUnderglow,
+  indicatorLit,
+  hazardsLit,
+  alarmLit,
+  drawIndicator,
+  drawHazards,
+  drawAlarm,
+  drawPloughBeacon,
+  type CarDims,
+  type CarLightTrack,
+  type CarLightLook,
+  type LitCar,
+} from './vfx/carLights';
 
 // AI, Road Networks & Autonomous Traffic/Crowd
 export {
@@ -676,6 +753,37 @@ export {
 // Procedural Music, Percussion & Formant Voice
 export { noteMidi, parseNotes, midiHz } from './audio/notes';
 export { getNoiseBuffer } from './audio/noise';
+export {
+  EngineModel,
+  CarEngineAudio,
+  CarNoiseBank,
+  createCarSound,
+  describeCarSound,
+  engineHz,
+  backfireChance,
+  squealAmount,
+  crunchAmount,
+  roadAmount,
+  windAmount,
+  driveCurve,
+  GEARS,
+  GEAR_STEP,
+  TOP_GEAR_HEADROOM,
+  UPSHIFT_AT,
+  DOWNSHIFT_DRIVING,
+  DOWNSHIFT_COASTING,
+  SHIFT_TIME,
+  CLUTCH_SPEED,
+  FREE_REV,
+  CRANK_TIME,
+  WARM_BLIP,
+  ENGINE_LEVEL,
+  PARAM_INTERVAL,
+  CARJACK_WINDOW_MS,
+  type CarSound,
+  type CarSoundSim,
+  type EngineProfile,
+} from './audio/carSound';
 export { DRUMS, DRUM_HITS, parseSteps, type Drum } from './audio/drums';
 export {
   MUSIC_USES,

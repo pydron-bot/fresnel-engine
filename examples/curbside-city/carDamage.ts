@@ -20,9 +20,6 @@ import {
   BLASTS,
   BOOM_SCORE_RANGE,
   FIRE_CAR_DPS,
-  RIM_MARK,
-  RIM_SPARKS,
-  RIM_SPARK_SPEED,
   applyDamage,
   blastPieces,
   blastVehicle,
@@ -31,7 +28,6 @@ import {
   burstTyres,
   damageFxRates,
   markPlayerHit,
-  stepRim,
   type BlastKind,
   type CarPartDebris,
   type DamageFxRates,
@@ -275,20 +271,7 @@ export class CurbsideCarDamage {
       } else {
         rec.smoke = rec.fire = 0;
       }
-      // Burst tyres (a stinger): streaks of shredded rubber, then the rims grinding.
-      const flat = d.flat ?? 0;
-      const sp = Math.hypot(s.vx, s.vz);
-      const rim = stepRim(rec.rim, flat, sp, dt);
-      if (rim === 'none' || s.y > 0.3) continue;
-      const rx = s.x - sin * 1.3;
-      const rz = s.z - cos * 1.3;
-      if (rim === 'streak') {
-        if (rand() < dt * 14) decals.spawn({ kind: 'skid', x: rx + (rand() - 0.5) * 1.4, y: v.floor + 0.04, z: rz + (rand() - 0.5) * 1.4, angle: s.heading, width: 0.3, length: 0.6 + sp * 0.03, life: 22 * RIM_MARK + 8 });
-        if (rand() < dt * 10 * scale) particles.emitTireSmoke(rx, v.floor, rz, s.vx, s.vz, false);
-      } else if (sp > RIM_SPARK_SPEED && rand() < dt * RIM_SPARKS * scale) {
-        const side = rand() < 0.5 ? 0.8 : -0.8;
-        particles.burst({ x: rx + cos * side, y: v.floor + 0.15, z: rz - sin * side, count: 2, speedMin: 2, speedMax: 5, upBias: 0.6, colorStart: 0xfff1b0, colorEnd: 0xff8a1a, additive: true });
-      }
+      // Burst tyres (a stinger): the shredded-rubber streaks and rim sparks are `carFx`'s (v6.4.0, the original's skid path).
     }
   }
 }

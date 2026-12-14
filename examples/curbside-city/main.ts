@@ -104,6 +104,8 @@ import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
+import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
+import { createEngine } from './engineProfiles';
 import { CurbsideRampMesh } from './rampMesh';
 import {
   ENGINE_VERSION,
@@ -232,6 +234,11 @@ import {
   type RadarBlip,
   type WeatherMode,
   type WorldMapMarker,
+  CarEngineAudio,
+  createCarSound,
+  describeCarSound,
+  crunchOf,
+  sirenBlue,
 } from '../../src/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
@@ -618,6 +625,8 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
       if (landed > 0) {
         const hurt = landingDamage(landed);
         if (hurt > 0) traffic.damageAgent(a, hurt, landed, false);
+        // v6.4.0: the body slams down and bounces (1:1 original 'land' event, from 3 m/s).
+        if (landed > 3) carFx.land(a, landed);
       }
       if (curbsideRamps.length > 0) rideRamps(a.sim, curbsideRamps);
     },
@@ -629,6 +638,8 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
     // v6.2.0: woken cars on the loose ground too, and a hard crash throws a bike's rider off.
     groundFor: (a) => groundUnder(a.sim, a.archetype),
     onCrash: (a, impact) => {
+      // v6.4.0: the body jolts (1:1 original `crash` event's `DrivingFx.crash`, at the car: no contact point here).
+      if (impact > CRASH_EVENT_MIN) carFx.crash(a.sim.x, a.sim.z, impact);
       if (isBike(a.archetype as VehicleArchetype) && bikeThrows(impact)) throwTrafficRider(a, impact, false);
     },
   },
@@ -917,6 +928,9 @@ function vehicleBlast(kind: BlastKind, x: number, z: number, byPlayer: boolean, 
     }
   }
   carDamage.blastCars(kind, x, z, byPlayer, simTime, gatherDamageCars(), source, onBlastShove);
+  // v6.4.0: nearby bodies hop and tumble (1:1 original fxDirector `onExplosion`: `BLAST_RADIUS` + 3 m, the car that
+  // blew up hardest).
+  carFx.blast(x, z);
 }
 
 /**
@@ -1039,9 +1053,12 @@ function stepPoliceHusk(u: number, dt: number): void {
   const fromZ = s.z;
   const landed = slot.tipped ? stepTipped(s, VEHICLE_SPECS[s.archetype], dt, undefined, groundUnder(s, s.archetype)) : stepCurbsideCar(s, NO_PEDALS, dt, d, groundUnder(s, s.archetype));
   if (landed > 0) applyCarDamage(d, landingDamage(landed));
-  applyCarDamage(d, impactDamage(collideCurbsideStatic(s, collision, fromX, fromZ)));
+  const huskWall = collideCurbsideStatic(s, collision, fromX, fromZ, crashAt);
+  applyCarDamage(d, impactDamage(huskWall));
+  if (huskWall > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, huskWall);
   if (!onFoot) {
     const impact = collideCurbsideCars(playerPhys, s, pitContact);
+    if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
     if (impact > 0) {
       const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
       const mc = VEHICLE_SPECS[s.archetype].mass;
@@ -1126,6 +1143,21 @@ const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt:
 scene.add(carDebris.mesh);
 /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
 const carDamage = new CurbsideCarDamage({ particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: isPhoneTier ? 0.5 : 1 });
+// v6.4.0 Curbside Phase 3 (1:1 original `fxCarBody` / `fxDriving` / `vehicleBatch` lights / `carSound`): every car's
+// body springs, stitched skid ribbons, smoke / dust / spray, headlight cones, tail lights, trails, underglow,
+// indicators, hazards and beacons (two draws for all of them), and the player's engine and tyres.
+const carFx = new CurbsideCarFx(scene, particles, citySurfaceHeight);
+const carAudio = new CarEngineAudio((arch) => createEngine(arch as VehicleArchetype));
+const carSound = createCarSound();
+// Their two batches compile behind the loading screen (empty until the first car moves, skids or night falls).
+pipeline.registerPrewarm(...carFx.meshes);
+/** A crash under this closing speed raises no `crash` event (1:1 original `CRASH_EVENT_MIN`), m/s. */
+const CRASH_EVENT_MIN = 2.5;
+/** Where a car met a wall (`collideCurbsideStatic`'s contact). */
+const crashAt = { x: 0, z: 0 };
+let lastDriveThrottle = 0;
+let lastDriveSteer = 0;
+let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, isPhoneTier ? 180 : 560, isPhoneTier ? 100 : 280);
 const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
@@ -1251,6 +1283,8 @@ interface PoliceUnit {
   wear: number;
   /** Its GLB instance (the wear shader's input), or null on the fallback boxes. */
   inst: VehicleInstanceHandle | null;
+  /** Its light bar is running (on duty with heat). */
+  sirenOn: boolean;
 }
 
 interface OfficerVisual {
@@ -1310,6 +1344,7 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
     wreckAge: 0,
     wear: 0,
     inst: null,
+    sirenOn: false,
   };
 }
 
@@ -1605,6 +1640,8 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, from?:
   }
   const inst = vehLib.createInstance(arch, currentCarHex);
   if (inst) {
+    // The player's car never runs a light bar (1:1 original: a taken police car or ambulance goes dark).
+    for (const m of [...inst.sirenBlueMats, ...inst.sirenRedMats]) m.emissiveIntensity = 0;
     playerCarRoot = inst.root;
     playerCarInst = inst;
     playerSeat = isBike(arch) ? inst.seatAnchor : null;
@@ -1767,6 +1804,8 @@ const curbsideAssetsReady = Promise.all([
     // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
     traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
     if (isPhoneTier) traffic.setCastShadows(false);
+    // Each model's lamps and size, for its headlight cones, tail lights and underglow.
+    carFx.setModels(lib.instancedGeometries);
     // 2. Upgrade Player Car to Blender Sports model
     applyPlayerCarModel(0);
     // 3. Upgrade all Police Force vehicle slots to crisp black-and-white (`#f2f2f2`) / SWAT (`#1b1f27`) GLB models!
@@ -1926,6 +1965,136 @@ function syncCarWear(): void {
     wearColour.setHex(pol.boundHex || POLICE_PAINT_HEX);
     pol.inst.wear.set(pol.wear, bodyworkDamage(d), wearSeed(wearColour.r, wearColour.b, pol.wear), d.wrecked ? 1 : 0);
   }
+}
+
+/** The cars' effects frame (reused). */
+const carFxFrame: CarFxFrame = {
+  dt: 0, time: 0, player: null, throttle: 0, handbrake: false, focusX: 0, focusZ: 0, view: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
+  night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: null,
+};
+const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
+const trafficLamps = { brake: 0, head: 0 };
+// Traffic cars carry the bodies' poses and the render-side lamps (the original draws every car the same way).
+traffic.visualHooks = {
+  pose: (a, o) => {
+    if (!a.tipped) applyBodyPose(o, carFx.pose(a));
+  },
+  lamps: (a) => {
+    const l = carFx.lamps(a, a.wrecked);
+    trafficLamps.brake = l.brake;
+    trafficLamps.head = l.on;
+    return trafficLamps;
+  },
+};
+
+/**
+ * v6.4.0 (1:1 original `fx.update` → `DrivingFx.update` + `CarBatch.flush`'s lights): every car's body springs,
+ * skid ribbons, smoke, dust, spray and lights this render frame, then each drawn car takes its body pose; the
+ * player's engine and tyres follow their car. `dt` 0 while paused.
+ */
+function updateCarFx(dt: number): void {
+  carFx.begin();
+  // The player's car (driven, or parked where they left it).
+  const own = carFx.car();
+  own.key = playerPhys;
+  own.archetype = currentCarArch;
+  own.sim = playerPhys;
+  own.visible = car.group.visible && !playerTipped;
+  own.charred = ownCar.wrecked;
+  own.wrecked = ownCar.wrecked;
+  own.flat = ownCar.flat ?? 0;
+  own.siren = false;
+  own.signal = 0;
+  own.hazards = false;
+  own.alarmAge = -1;
+  own.paint = currentCarHex;
+  own.ground = citySurfaceHeight(playerPhys.x, playerPhys.z);
+  own.driven = false;
+  for (const pol of policeUnits) {
+    if (!pol.group.visible) continue;
+    const slot = policeForce.slots[pol.slotIndex];
+    const c = carFx.car();
+    c.key = slot.phys;
+    c.archetype = pol.archetype;
+    c.sim = slot.phys;
+    c.visible = !slot.tipped;
+    c.charred = slot.phys.damage.wrecked;
+    c.wrecked = slot.phys.damage.wrecked;
+    c.flat = slot.phys.damage.flat ?? 0;
+    c.siren = pol.sirenOn && pol.active;
+    c.signal = 0;
+    c.hazards = false;
+    c.alarmAge = -1;
+    c.paint = pol.boundHex;
+    c.ground = citySurfaceHeight(slot.phys.x, slot.phys.z);
+    c.driven = pol.active;
+  }
+  for (const a of traffic.agents) {
+    const c = carFx.car();
+    c.key = a;
+    c.archetype = (a.archetype in VEHICLE_SPECS ? a.archetype : 'sedan') as VehicleArchetype;
+    c.sim = a.sim;
+    c.visible = !a.away && !a.tipped;
+    c.charred = a.wrecked;
+    c.wrecked = a.wrecked;
+    c.flat = a.damage.flat ?? 0;
+    c.siren = !a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0));
+    c.signal = traffic.signalOf(a);
+    c.hazards = a.hazards;
+    c.alarmAge = a.alarmTimer > 0 ? 10 - a.alarmTimer : -1;
+    c.paint = a.paintHex;
+    c.ground = citySurfaceHeight(a.x, a.z);
+    c.driven = a.occupied && !a.parked;
+  }
+  const f = carFxFrame;
+  f.dt = dt;
+  f.time = simTime;
+  f.player = onFoot ? null : playerPhys;
+  f.throttle = autoDemo ? lastSnap.moveY : lastDriveThrottle;
+  f.handbrake = !onFoot && lastSnap.handbrake;
+  const focus = onFoot ? player.position : car.renderPosition;
+  f.focusX = focus.x;
+  f.focusZ = focus.z;
+  f.view = carFxView;
+  f.night = sky.night;
+  f.wetness = weather.wetness;
+  f.rain = weather.rainIntensity;
+  f.snow = weather.snowCover;
+  f.scale = isPhoneTier ? 0.5 : 1;
+  f.surfaceAt = surfaceUnder;
+  carFx.update(f);
+
+  // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
+  if (car.group.visible && !playerTipped) applyBodyPose(car.group, carFx.pose(playerPhys));
+  else car.group.scale.set(1, 1, 1);
+  const lamps = carFx.lamps(playerPhys, ownCar.wrecked);
+  // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
+  car.syncLooks(dt, sky.sunDir, sky.sunColor, sky.night, onFoot ? 0 : -lastDriveSteer * 0.5, lamps.brake, lamps.on);
+  for (const pol of policeUnits) {
+    if (!pol.group.visible) continue;
+    const slot = policeForce.slots[pol.slotIndex];
+    pol.group.position.copy(pol.pos);
+    if (slot.tipped) {
+      pol.group.position.y += TIPPED_LIFT;
+      pol.group.rotation.set(0, pol.yaw, TIPPED_ROLL);
+      pol.group.scale.set(1, 1, 1);
+      continue;
+    }
+    pol.group.rotation.set(rampBodyPitch(slot.phys), pol.yaw, pol.roll);
+    applyBodyPose(pol.group, carFx.pose(slot.phys));
+  }
+  traffic.refreshVisuals();
+
+  // The player's engine, gearbox and tyres (1:1 original `GameAudio.updateCar`), on the loose ground's crunch.
+  const driving = !onFoot && !ownCar.wrecked && !ended;
+  carAudio.update(
+    audio.context,
+    audio.output,
+    driving
+      ? describeCarSound(carSound, playerPhys, { throttle: f.throttle, handbrake: f.handbrake }, currentCarArch, surfaceUnder ? crunchOf(surfaceUnder(playerPhys.x, playerPhys.z)) : 0)
+      : null,
+    dt,
+  );
 }
 
 // ---- Realism Atmosphere Layer: Grounded Car Contact Shadows, Night Streetlamp Light Pools & Ambient Birds!
@@ -2847,6 +3016,8 @@ function toggleOnFoot(): void {
     playerPhys.heading = ag.yaw;
     applyArchetypeVehicle(stolenArch, ag.paintHex, { damage: ag.damage, wear: ag.wear });
     if (wasOccupied) {
+      // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).
+      carAudio.carjacked();
       ejectTrafficDriver(ag, true, false);
       addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
     } else {
@@ -2875,6 +3046,7 @@ function toggleOnFoot(): void {
         playerPhys.z = pol.pos.z;
         playerPhys.heading = pol.yaw;
         applyArchetypeVehicle(pol.archetype, pol.boundHex || POLICE_PAINT_HEX, { damage: pol.phys.damage, wear: pol.wear });
+        carAudio.carjacked();
         policeForce.loseCar(pol.slotIndex);
         pol.active = false;
         pol.group.visible = false;
@@ -3369,6 +3541,8 @@ const loop = new EngineLoop({
       driveBoost = !!vc.boost;
       lastSnap.handbrake = vc.handbrake;
     } else if (!autoDemo) lastSnap.handbrake = false;
+    lastDriveThrottle = onFoot ? 0 : driveThrottle;
+    lastDriveSteer = onFoot ? 0 : driveSteer;
 
     // Nitro (1:1 original): burns only while held, lit and in the tank; the NITRO JUNKIE perk scales the refills.
     // Not in the auto demo (the original's attract mode drives without it).
@@ -3399,7 +3573,8 @@ const loop = new EngineLoop({
       );
       // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
       playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
-      let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+      let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ, crashAt);
+      if (wallImpact > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, wallImpact);
       // A ramp's sides and back are solid to a car not riding up it.
       if (curbsideRamps.length > 0 && !playerPhys.airborne && playerPhys.y <= 0 && !enteringRamp(playerPhys, curbsideRamps)) {
         wallImpact = Math.max(wallImpact, collideCurbsideStatic(playerPhys, rampWorld, fromX, fromZ));
@@ -3437,39 +3612,15 @@ const loop = new EngineLoop({
       car.group.position.copy(car.position);
       car.group.rotation.order = 'YXZ';
       // A bike, quad or snowmobile leans into its turns (1:1 original `streetLife.ts`: `leanOf` × `leanShare`, followed
-      // at 10/s, capped at 0.62 rad; a wreck sits up); a car body rolls a little.
-      let roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
+      // at 10/s, capped at 0.62 rad; a wreck sits up). A car's body pitch and roll are its springs (v6.4.0, `carFx`:
+      // the original `fxCarBody`), put on in the render frame.
+      let roll = 0;
       if (isBike(currentCarArch)) {
         playerLean = followLean(playerLean, playerPhys, leanShare(currentCarArch), dt, ownCar.wrecked);
         roll = drawnLean(playerLean);
       }
       // Up a ramp the nose lifts; in the air it follows the arc (original `fxDriving`).
-      const pitch = THREE.MathUtils.clamp(-driveThrottle * 0.035, -0.05, 0.05) * (playerPhys.airborne ? 0 : 1) + rampBodyPitch(playerPhys);
-      car.group.rotation.set(pitch, car.yaw, roll);
-
-      const sliding = (playerPhys.slide ?? 0) > 0.25 || (playerPhys.burnout ?? 0) > 0.15 || playerPhys.spin > 0.2;
-      if (sliding && car.grounded && Math.random() < 0.65) {
-        const fx = Math.sin(car.yaw), fz = Math.cos(car.yaw);
-        const rx = Math.cos(car.yaw), rz = -Math.sin(car.yaw);
-        for (const side of [-0.72, 0.72]) {
-          const wx = car.position.x - fx * 1.35 + rx * side;
-          const wz = car.position.z - fz * 1.35 + rz * side;
-          decals.spawn({ kind: 'skid', x: wx, y: car.position.y + 0.03, z: wz, angle: car.yaw, width: 0.34, length: 0.72, life: 14 });
-          particles.emit({
-            x: wx, y: car.position.y + 0.18, z: wz,
-            vx: (Math.random() - 0.5) * 1.2, vy: 0.9 + Math.random() * 0.6, vz: (Math.random() - 0.5) * 1.2,
-            sizeStart: 0.45, sizeEnd: 1.4, life: 0.55, colorStart: 0xdbe3ee, colorEnd: 0x94a3b8,
-          });
-        }
-      }
-      // Update metamaterial coat sun/night uniforms without overwriting our exact Curbside physics
-      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
-      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
-      car.velY = playerPhys.vy;
-      car.grounded = !playerPhys.airborne;
-      car.yaw = playerPhys.heading;
-      car.speed = fwdSpd;
-      car.group.position.copy(car.position);
+      const pitch = rampBodyPitch(playerPhys);
       car.group.rotation.set(pitch, car.yaw, roll);
       // The player rides it: their own character on its `<arch>_seat`, the Ride clip (1:1 original `streetLife.ts` `sit`).
       if (playerCarRoot && playerSeat) player.mount(playerCarRoot, playerSeat.x, playerSeat.y - RIDE_HIP, playerSeat.z, !firstPerson);
@@ -3484,7 +3635,6 @@ const loop = new EngineLoop({
       car.speed = forwardSpeed(playerPhys);
       car.velY = playerPhys.vy;
       car.grounded = !playerPhys.airborne;
-      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
       car.position.set(playerPhys.x, playerPhys.y + TIPPED_LIFT, playerPhys.z);
       car.group.position.copy(car.position);
       car.group.rotation.set(0, car.yaw, TIPPED_ROLL);
@@ -3497,7 +3647,6 @@ const loop = new EngineLoop({
       car.speed = forwardSpeed(playerPhys);
       car.velY = playerPhys.vy;
       car.grounded = !playerPhys.airborne;
-      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
       car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
       car.grounded = !playerPhys.airborne;
       car.group.position.copy(car.position);
@@ -3988,6 +4137,7 @@ const loop = new EngineLoop({
         const victimSpeed = forwardSpeed(a.sim);
         const impact = collideCurbsideCars(playerPhys, a.sim, pitContact, a.archetype as VehicleArchetype);
         if (impact <= 0 && sx === a.sim.x && sz === a.sim.z) continue;
+        if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
         traffic.wake(a);
         car.position.x = playerPhys.x;
         car.position.z = playerPhys.z;
@@ -4036,15 +4186,7 @@ const loop = new EngineLoop({
       particles.burst({ x: car.position.x, y: 0.6, z: car.position.z, count: 14, colorStart: 0xffd26a, colorEnd: 0xff6210, additive: true });
     }
 
-    // Tire smoke & cyan-magenta nitro exhaust flames
-    const cSpd = Math.abs(car.speed);
-    if (!onFoot && lastSnap.handbrake && cSpd > 3.5) {
-      const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
-      const rx = car.position.x - sy * 1.45, rz = car.position.z - cy * 1.45;
-      particles.emitTireSmoke(rx + cy * 0.72, 0.05, rz - sy * 0.72, sy * car.speed, cy * car.speed, true);
-      particles.emitTireSmoke(rx - cy * 0.72, 0.05, rz + sy * 0.72, sy * car.speed, cy * car.speed, true);
-      decals.spawn({ kind: 'skid', x: rx, y: 0.04, z: rz, angle: car.yaw, width: 1.55, length: 1.3, life: 28 });
-    }
+    // Nitro exhaust flames (tyre smoke and skid ribbons: `carFx`, v6.4.0).
     if (usingNitro) {
       const sy = Math.sin(car.yaw), cy = Math.cos(car.yaw);
       particles.emitNitroFlame(car.position.x - sy * 2.15 + cy * 0.42, 0.38, car.position.z - cy * 2.15 - sy * 0.42, -sy, -cy);
@@ -4129,7 +4271,6 @@ const loop = new EngineLoop({
     // Authentic 1:1 Curbside Police Force, Per-Car Building LOS (`u.direct`),
     // Lane-Following `route`, Rigged `cop.glb` Officers, `3★+` Roadblocks & `5★` Helicopter!
     // ========================================================================
-    const flash = Math.sin(simTime * 18) > 0;
     const smokeView = weapons.getSmokeView();
     const inSmokeNow = smokeView.inCloud(activePos.x, activePos.z);
 
@@ -4157,6 +4298,8 @@ const loop = new EngineLoop({
       viewRect = hits >= 3
         ? { minX, maxX, minZ, maxZ }
         : { minX: activePos.x - 42, maxX: activePos.x + 42, minZ: activePos.z - 42, maxZ: activePos.z + 42 };
+      // The cars' lights cull to the visible ground (a camera near the horizon: the effects' 110 m range).
+      carFxView = hits >= 3 ? viewRect : { minX: activePos.x - 110, maxX: activePos.x + 110, minZ: activePos.z - 110, maxZ: activePos.z + 110 };
     }
 
     const otherCarsForSwerve: { x: number; z: number }[] = [];
@@ -4258,9 +4401,11 @@ const loop = new EngineLoop({
       }
       // Ramps for police too (the original runs every car through them): hard landings cost health.
       if (copLanded > 0) applyCarDamage(slot.phys.damage, landingDamage(copLanded));
+      if (copLanded > 3) carFx.land(slot.phys, copLanded);
       if (curbsideRamps.length > 0) rideRamps(slot.phys, curbsideRamps);
 
-      copBikeCrash = collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
+      copBikeCrash = collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ, crashAt);
+      if (copBikeCrash > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, copBikeCrash);
       if (curbsideRamps.length > 0 && !slot.phys.airborne && slot.phys.y <= 0 && !enteringRamp(slot.phys, curbsideRamps)) {
         copBikeCrash = Math.max(copBikeCrash, collideCurbsideStatic(slot.phys, rampWorld, copFromX, copFromZ));
       }
@@ -4274,6 +4419,7 @@ const loop = new EngineLoop({
         const copSpeed = forwardSpeed(slot.phys);
         const playerSpinBefore = playerPhys.spin;
         const impact = collideCurbsideCars(playerPhys, slot.phys, pitContact);
+        if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
         playerBikeCrash = Math.max(playerBikeCrash, impact);
         copBikeCrash = Math.max(copBikeCrash, impact);
         const col = { collided: impact > 0, impact };
@@ -4322,6 +4468,7 @@ const loop = new EngineLoop({
         const other = policeUnits[v];
         if (!other.active && !other.husk) continue;
         const hit = collideCurbsideCars(slot.phys, other.phys, carContact);
+        if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
         copBikeCrash = Math.max(copBikeCrash, hit);
         if (hit > 0) crashDamageBoth(slot.phys, other.phys.archetype, hit, other.phys.damage);
         if (policeForce.slots[v].kind === 'bike' && bikeThrows(hit)) policeForce.tipBike(v, collision);
@@ -4331,6 +4478,7 @@ const loop = new EngineLoop({
         if (ta.sceneLocked) continue;
         const tx = ta.sim.x, tz = ta.sim.z;
         const hit = collideCurbsideCars(slot.phys, ta.sim, carContact, ta.archetype as VehicleArchetype);
+        if (hit > CRASH_EVENT_MIN) carFx.crash(carContact.x, carContact.z, hit);
         if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
         if (hit > 0) crashDamageBoth(slot.phys, ta.archetype as VehicleArchetype, hit, null, ta);
         copBikeCrash = Math.max(copBikeCrash, hit);
@@ -4350,7 +4498,8 @@ const loop = new EngineLoop({
         pol.lean = followLean(pol.lean, slot.phys, leanShare(slot.archetype), dt, slot.phys.damage.wrecked);
         pol.roll = drawnLean(pol.lean);
       } else {
-        pol.roll += (THREE.MathUtils.clamp(-slot.phys.yawRate * pol.speed * 0.0085, -0.08, 0.08) - pol.roll) * Math.min(1, dt * 8);
+        // A car's body roll and pitch are its springs (v6.4.0 `carFx`, the original `fxCarBody`).
+        pol.roll = 0;
       }
       pol.group.position.copy(pol.pos);
       if (slot.tipped) pol.group.position.y += TIPPED_LIFT;
@@ -4358,8 +4507,11 @@ const loop = new EngineLoop({
       pol.group.rotation.set(slot.tipped ? 0 : rampBodyPitch(slot.phys), pol.yaw, pol.roll);
       for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
       const sirensOn = !slot.dismissed && wantedDirector.stars > 0;
-      for (const sb of pol.sirenBlues) sb.emissiveIntensity = sirensOn ? (flash ? 9 : 1.0) : 0.35;
-      for (const sr of pol.sirenReds) sr.emissiveIntensity = sirensOn ? (flash ? 1.0 : 9) : 0.35;
+      pol.sirenOn = sirensOn;
+      // The light bar's lenses (1:1 original car shader: blue on the second half of each 0.4 s cycle, red the first).
+      const blueLens = !sirenBlue(simTime);
+      for (const sb of pol.sirenBlues) sb.emissiveIntensity = sirensOn ? (blueLens ? 9 : 1.0) : 0.35;
+      for (const sr of pol.sirenReds) sr.emissiveIntensity = sirensOn ? (blueLens ? 1.0 : 9) : 0.35;
 
       const dCop = Math.hypot(activePos.x - pol.pos.x, activePos.z - pol.pos.z);
       if (!slot.dismissed && dCop < nearestCopDist) nearestCopDist = dCop;
@@ -4380,6 +4532,7 @@ const loop = new EngineLoop({
         applyDamage(landingDamage(playerLanded));
         if (playerLanded > 3) {
           const imp = playerLanded;
+          carFx.land(playerPhys, imp);
           particles.burst({ x: playerPhys.x, y: 0.2, z: playerPhys.z, count: Math.round(5 + imp * 0.6), speedMin: 1, speedMax: 2 + imp * 0.25, upBias: 0.9, gravity: -1.5, lifeMin: 0.5, lifeMax: 1.1, sizeStart: 0.8, sizeEnd: 1.8, colorStart: 0xcbbfa8, colorEnd: 0x8a8273 });
           if (imp > 10) particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 8, speedMin: 3, speedMax: 9, upBias: 2, colorStart: 0xffd26a, colorEnd: 0xff6b1a, additive: true });
           curbsideCam.addTrauma(Math.min(0.6, 0.1 + imp / 30));
@@ -5142,9 +5295,12 @@ const loop = new EngineLoop({
     weather.update(dt, camera.position, 2.2, 0.8);
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
+    // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
+    updateCarFx(paused || ended ? 0 : dt);
     particles.update(dt, 1.2, 0.5);
     decals.update(dt);
-    audio.update(0.6 + weather.rainIntensity, car.speed, !onFoot);
+    // The wind bed only: the engine is the car's own (`carAudio`, 1:1 original `carSound`).
+    audio.update(0.6 + weather.rainIntensity, 0, false);
     // Gate SSR strictly on real road wetness (> 0.05) so clear daytime pays zero SSR cost!
     const ssrStr = weather.wetness > 0.05 ? weather.wetness * 0.56 * (0.45 + sky.night * 0.55) : 0;
     pipeline.setSsr(ssrStr);
@@ -5461,6 +5617,9 @@ Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
     controls,
+    // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
+    carFx,
+    carAudio,
     // v6.1.0: the player's car's sim, the ramps, the nitro tank and the stunt tracker.
     playerPhys,
     ramps: curbsideRamps,

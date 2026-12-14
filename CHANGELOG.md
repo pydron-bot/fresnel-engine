@@ -1,5 +1,70 @@
 # Changelog
 
+## 6.4.0
+
+### Curbside Phase 3: car bodies, lights, trails and engine audio
+- **`src/vfx/carBody.ts`** (1:1 original `render/fxCarBody.ts` + `fxMotion.ts`): `Spring` (sub-stepped past 1/50 s) and
+  `CarBodyMotion` (the original `CarBody`): `pitch` 95 / 9.5, `roll` 95 / 9.5 and `squash` 260 / 11 underdamped springs
+  leaning from the smoothed acceleration (`BODY_ACCEL_RATE` 9 / s, `ROLL_PER_ACCEL` 0.0032, `PITCH_PER_ACCEL` 0.0024,
+  capped 0.11 / 0.08 rad), `impact` (a crash jolt away from the contact, `strength / 25`), `blast` (a hop of
+  2 + 4.5·power m/s under gravity 22 with one small bounce, tumbling), `land` (the slam, `impact / 14`), a 12 m jump is a
+  teleport; `carBodyPose` / `applyCarBody` (±0.6 rad, raised by `lift()`, squash scale (1 − 0.4·sq, 1 + sq) at ±0.25).
+- **`src/vfx/drivingFx.ts`** (1:1 `render/fxDriving.ts`): `skidAmount` (slide, handbrake, hard braking, launch wheelspin,
+  burnout), `driftTint` (grey → gold past 150 → hot pink past 600), `SkidTrail` (a 0.3 m ribbon segment every 0.4 m,
+  continuing exactly from the last one's edges; a new ribbon after a lift-off or a > 5 m jump; rubber or a rut),
+  `DriftMeter` (the original score's drift counter: slip × 12 / s, gone 0.35 s out of the slide), `dustTint`, the smoke /
+  spray / dust / lawn / streak rates, `crashScuff`, `SKID_LIFE` 22 s, `FX_RANGE` 110 m, `DUST_PER_FRAME` 4.
+- **`src/vfx/groundRibbons.ts`** (1:1 the ribbon ring of `render/fxDecals.ts`, on TSL): `GroundRibbons`, 2,400 quads in
+  one ring-buffered geometry — ONE draw for every skid mark, brown rut and metal scrape — faded over the last 40% of
+  their life in the shader (tread grooves and patchy wear, churned earth, bare metal dimmed at night), expired quads
+  collapsed, only new quads uploaded, hidden once the last mark is gone.
+- **`src/vfx/glowSprites.ts`** (1:1 `render/glowSprites.ts`, on TSL): `GlowSprites`, faked light as additive quads (disc,
+  two-lamp headlight cone, ring, chevron, bar, beam, searchlight drawn analytically) in ONE instanced draw refilled per
+  frame.
+- **`src/vfx/carLights.ts`** (1:1 `vehicleBatch.ts` `track` / `addLights` / `addUnderglow`, `carNeon.ts`,
+  `trafficLook.ts`, `emergencyLook.ts` `alarmLook`, `northridgeLook.ts`): render-side light tracking (brake lights on a
+  deceleration past 4 m/s², headlights on until 20 s after a car last moved: `LIGHTS_LINGER`), the 13 m headlight cone
+  sized to the model's lamps (`carDimsOf`: the headlight vertices' mean |x|) and a flare at each lamp, tail / brake
+  lights, a light trail past 9 m/s (≤ 7 m) and the red smeared on the road behind, light-bar flares (blue / red at
+  2.5 Hz) and their wash, neon underglow (`pickUnderglow`, `UNDERGLOW_COLOURS`), indicators (on 0.4 s / off 0.35 s),
+  four-corner hazards (0.45 / 0.35 s), car alarms (2 Hz) and the snowplough's turning amber beacons.
+- **`src/audio/carSound.ts`** (1:1 `audio/carSound.ts` + `loops.ts` `EngineVoice` / `TyreVoice` + `sfx.backfire`):
+  `EngineModel`, a five-speed automatic (`GEAR_STEP` 1.38, top gear at 1.08 × top speed, up at 90% of the redline, down
+  below 48% / 30%, a kickdown floored under 55%, `SHIFT_TIME` 0.17 s throttle cut, a clutch slipping below 4 m/s to 62%
+  of the redline, wheelspin flaring the revs in a slide, `CRANK_TIME` 0.55 s starter or a ×1.45 warm blip, overrun);
+  `squealAmount`, `crunchAmount`, `roadAmount`, `windAmount`, `backfireChance`; `CarEngineAudio` (the Web Audio voices:
+  two detuned oscillators soft-clipped and low-passed brighter under load with a V8 / diesel lope, intake hiss, road and
+  wind noise; the squeal tone and band over a scrub; gravel crunch; strings of 1–3 backfire pops; a car entered within
+  1.5 s of a carjack starts warm). `AudioBus.context` / `.output` for a game's own voices.
+- **`src/assets/carShading.ts`**: `steerNormal` (1:1 the original's `beginnormal_vertex` patch): steered wheels turn
+  their normals with them, on traffic batches (`steerNode`) and single-draw cars (`CarPartMaterial.steerNormalNode`).
+- **`VehicleActor.syncLooks`**: looks without motion (front wheels, lamps, brake lights, sun / night) for games that
+  drive the car with their own physics. **`TrafficSystem`**: `visualHooks` (`pose`: a game's body pose on top of each
+  car's; `lamps`: brake lights and lamps; with hooks the built-in four-wheeler roll and pitch are left out) and
+  `refreshVisuals()`; `signalOf(agent)` (the turn coming up). `ParticleEmitOptions`: `rgb`, `alpha`, `spinSpeed`.
+- **Curbside** (`examples/curbside-city/carFx.ts`, `engineProfiles.ts`, `main.ts`): the player's front wheels steer and
+  its brake lights light (it no longer passes `null` controls to `car.update`); every car — the player's, police and
+  traffic — leans, dips, squats and bounces on its springs, jolts in crashes (walls and car on car, at the contact),
+  slams on landings and hops in blasts (9 + 3 m); a rubber ribbon from each rear wheel (`WHEELS`, one down the middle on
+  a bike or snowmobile) whenever it skids, brown ruts and dust off gravel and dirt (`isLoose`), rubber streaks off burst
+  tyres then rim sparks; tyre smoke on a slide (the player's grey → gold → hot pink with the drift), spray off a wet
+  road, wind streaks past the player's car at speed; at night every car's headlight cones, flares, tail and brake
+  lights, trails and smears; police and emergency light bars with their wash; underglow on sports cars (100%), muscle
+  (30%), limos (20%), scooters (15%), compacts (12%), pickups (8%) and sedans (5%); traffic indicates its turns, shows
+  hazards when bailed out of, flashes its indicators when its alarm goes off; the snowplough's beacon turns. All of it
+  in two draws (`GlowSprites`, `GroundRibbons`) plus the pooled particles, prewarmed. The player's engine and tyres are
+  the original's (25 profiles, gravel crunch through `crunchOf`) instead of `AudioBus`'s one-oscillator hum. Replaced:
+  the invented handbrake skid stamps and tyre smoke, the yaw-rate body roll / throttle pitch of the player, police and
+  traffic cars, the headlight flash of alarms, the 2.9 Hz police light-bar flash (now the original's 2.5 Hz). The
+  player's taken police car or ambulance runs no light bar (as in the original). `curbsideDemo.carFx`, `carAudio`.
+- `tests/vehicleVisualsAudio.test.ts` against the original run headlessly
+  (`tests/fixtures/curbsideCarVisualsAudio1to1.json`): springs at 60 / 30 / 10 Hz, a 600-frame body drive with an
+  impact, two blasts, a landing and a teleport, all 25 engines through a crank–launch–cruise–lift–brake–reverse–warm
+  script step for step, squeal / road / wind, underglow rolls (the hashed counter) and odds, trails, 500 skid amounts,
+  drift tints, the stitched ribbon segment for segment, drift points, light tracking, every quad of the headlights,
+  tails, trails, smears, light bars, underglow, indicators, hazards and the plough beacon; the glow batch, the ribbons
+  and steered wheel normals compile on WGSL and GLSL.
+
 ## 6.3.0
 
 ### Curbside Phase 2: vehicle damage, wear, debris and stingers

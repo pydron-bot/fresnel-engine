@@ -386,6 +386,33 @@ export class VehicleActor {
   }
 
   /**
+   * Update the looks only, without moving the car: for games that drive it with their own physics (Curbside's
+   * `stepVehicle`) instead of {@link update}. Sun / night shading, the front wheels turned to `steerAngle` (rad, the
+   * original Curbside's `-steer × 0.5`) and spun by the distance driven, the lamps on (`lamps` 0..1) and the brake
+   * lights (`brake` 0..1, e.g. from render-side motion tracking).
+   */
+  syncLooks(dt: number, sunDir: THREE.Vector3, sunCol: THREE.Color, night: number, steerAngle: number, brake: number, lamps = 1): void {
+    this.uSunDir.value.copy(sunDir);
+    this.uSunCol.value.copy(sunCol);
+    this.uNight.value = night;
+    this.steerAngle = steerAngle;
+    this.wheelSpin += (this.speed * Math.max(0, dt)) / 0.355;
+    for (let i = 0; i < 4; i++) {
+      const w = this.wheels[i];
+      w.rotation.order = 'YXZ';
+      w.rotation.y = i < 2 ? steerAngle : 0;
+      w.rotation.x = this.wheelSpin;
+    }
+    for (const fw of this.customFrontWheels) fw.rotation.y = steerAngle;
+    const headIntensity = THREE.MathUtils.lerp(2.4, 7.2, night) * lamps;
+    const tailIntensity = 2.0 * lamps + 4.5 * brake + night * 2.5 * lamps;
+    this.headMat.emissiveIntensity = headIntensity * 0.6;
+    this.tailMat.emissiveIntensity = tailIntensity * 0.4;
+    for (const hm of this.customHeadMats) hm.emissiveIntensity = headIntensity * 0.85;
+    for (const tm of this.customTailMats) tm.emissiveIntensity = tailIntensity * 0.85;
+  }
+
+  /**
    * Swap the procedural GT Coupe body for a detailed Blender GLB vehicle while keeping ALL
    * suspension, drift, ramp-jump, steering & paint-swap physics intact! Pass `null` to restore default.
    */

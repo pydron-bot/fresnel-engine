@@ -352,6 +352,7 @@ export class VehicleGlbLibrary {
       mat.name = `fe-single-car-${decalsTex ? 'dec' : 'plain'}`;
       // Not instanced: steering can live in positionNode (so the shadow pass steers the wheels too).
       mat.positionNode = steerWheels(positionLocal, uSteer);
+      mat.steerNormalNode = uSteer;
       mat.colorNode = carPartColor(uPaint, decalsTex);
       mat.roughnessNode = perPart({ [PART.paint]: 0.28, [PART.glass]: 0.08, [PART.tyre]: 0.88, [PART.trim]: 0.52 }, materialRoughness);
       mat.metalnessNode = perPart({ [PART.paint]: 0.22, [PART.glass]: 0.85, [PART.tyre]: 0.05 }, materialMetalness);

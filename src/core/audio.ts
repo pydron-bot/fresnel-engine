@@ -17,6 +17,16 @@ export class AudioBus {
     return this.enabled;
   }
 
+  /** The audio context while sound is on (null until the first toggle, or while off): for voices of a game's own. */
+  get context(): AudioContext | null {
+    return this.enabled ? this.ctx : null;
+  }
+
+  /** The master bus voices of a game's own mix into (null until initialised). */
+  get output(): AudioNode | null {
+    return this.master;
+  }
+
   toggle(): boolean {
     if (this.enabled) {
       this.enabled = false;

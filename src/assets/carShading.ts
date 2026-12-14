@@ -5,7 +5,7 @@
  * when none). Ported 1:1 from the former GLSL `onBeforeCompile` patches.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, cos, float, instanceColor, mix, positionLocal, select, sin, texture, varying, vec3, vec4 } from 'three/tsl';
+import { attribute, cos, float, instanceColor, mix, normalLocal, positionLocal, select, sin, texture, varying, vec3, vec4 } from 'three/tsl';
 
 /** TSL node graphs mix many node types; typed loosely, checked by building them on both backends. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -36,6 +36,18 @@ export function steerWheels(p: N, steer: N): N {
   const rx = piv.x.add(dx.mul(cs)).add(dz.mul(sn));
   const rz = piv.y.sub(dx.mul(sn)).add(dz.mul(cs));
   return select(piv.z.greaterThan(0.5), vec3(rx, p.y, rz), p);
+}
+
+/**
+ * The vertex normal turned with its steered wheel (1:1 the original's `beginnormal_vertex` patch: the same rotation
+ * as {@link steerWheels}, so a turned wheel's tread and sidewall shade as turned, not as if still pointing ahead).
+ */
+export function steerNormal(n: N, steer: N): N {
+  const piv: N = attribute('aWheelPivot', 'vec3');
+  const cs: N = cos(steer);
+  const sn: N = sin(steer);
+  const turned: N = vec3(cs.mul(n.x).add(sn.mul(n.z)), n.y, sn.negate().mul(n.x).add(cs.mul(n.z)));
+  return select(piv.z.greaterThan(0.5), turned, n);
 }
 
 /**
@@ -80,8 +92,15 @@ export function perPartEmissive(terms: Partial<Record<number, N>>): N {
  */
 export class CarPartMaterial extends THREE.MeshStandardNodeMaterial {
   steerNode: N = null;
+  /**
+   * Steering for the normals only, when the position is steered by `positionNode` (single-draw cars: so the shadow
+   * pass steers the wheels too). `steerNode` turns both.
+   */
+  steerNormalNode: N = null;
 
   override setupPosition(builder: THREE.NodeBuilder): THREE.Node {
+    const steer = this.steerNode ?? this.steerNormalNode;
+    if (steer) normalLocal.assign(steerNormal(normalLocal, steer));
     if (this.steerNode) positionLocal.assign(steerWheels(positionLocal, this.steerNode));
     return super.setupPosition(builder);
   }

@@ -916,6 +916,32 @@ export class TrafficSystem {
     return mat;
   }
 
+  /**
+   * A game's own car visuals (v6.4.0): `pose` adds a body pose (springs, hops) on top of each car's lane / physics
+   * pose before its instance matrix is written; `lamps` gives the brake lights and lamps (0..1) instead of the built-in
+   * `braking` / occupied flags. With hooks set, the built-in body roll and pitch of four-wheelers are left out
+   * (ridden vehicles keep their lean, every car its ramp pitch).
+   */
+  visualHooks: {
+    pose?(a: TrafficAgent, o: THREE.Object3D): void;
+    lamps?(a: TrafficAgent): { brake: number; head: number } | null;
+  } | null = null;
+
+  /** Rewrite every car's instance (pose, lamps, wear) now: once per render frame when {@link visualHooks} are set. */
+  refreshVisuals(): void {
+    this.syncMeshes(this.simTime);
+  }
+
+  /**
+   * The indicator a lane-following car shows (1:1 original `laneDriver.indicate`): its next road's turn once it has
+   * picked one (within `JUNCTION_CLAIM_DIST` of the junction) and through the turn: −1 left, +1 right, 0 straight.
+   */
+  signalOf(a: TrafficAgent): number {
+    if (a.loose || a.parked || !a.occupied || a.wrecked || !a.nextEdge) return 0;
+    const k = turnKind(a.edge, a.nextEdge);
+    return k === 'left' ? -1 : k === 'right' ? 1 : 0;
+  }
+
   setCastShadows(enabled: boolean): void {
     this.castShadowsEnabled = enabled;
     this.bodyMesh.castShadow = enabled;
@@ -1623,10 +1649,10 @@ export class TrafficSystem {
         const isBike = this.profile.archetypes[a.archetype]?.twoWheeler === true;
         const rollScale = isBike ? 0.022 : 0.0085;
         const rollCap = isBike ? 0.28 : 0.075;
-        const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
+        const targetRoll = this.visualHooks?.pose && !isBike ? 0 : THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
         a.roll += (targetRoll - a.roll) * Math.min(1, safeDt * 8);
       }
-      const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.004, -0.045, 0.045);
+      const targetPitch = this.visualHooks?.pose ? 0 : THREE.MathUtils.clamp(-longAccel * 0.004, -0.045, 0.045);
       a.pitch += (targetPitch - a.pitch) * Math.min(1, safeDt * 8);
     }
 
@@ -1696,7 +1722,8 @@ export class TrafficSystem {
     }
     this.simTime = simTime;
 
-    this.syncMeshes(simTime);
+    // With a game's visual hooks the game refreshes the instances per render frame (`refreshVisuals`).
+    if (!this.visualHooks) this.syncMeshes(simTime);
   }
 
   /** Copy a lane-following car's motion into its physics state. */
@@ -1827,7 +1854,7 @@ export class TrafficSystem {
       a.lean = followLean(a.lean, s, leanShare, dt, a.wrecked);
       a.roll = drawnLean(a.lean);
     } else {
-      const targetRoll = THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
+      const targetRoll = this.visualHooks?.pose ? 0 : THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
       a.roll += (targetRoll - a.roll) * Math.min(1, dt * 8);
     }
     // Up a ramp the nose lifts; in the air it follows the arc.
@@ -2067,6 +2094,7 @@ export class TrafficSystem {
 
   private syncMeshes(simTime: number): void {
     const alarmFlash = Math.sin(simTime * 14) > 0;
+    const hooks = this.visualHooks;
     if (this.archetypeBatches.length > 0) {
       for (const batch of this.archetypeBatches) {
         for (let k = 0; k < batch.agentIndices.length; k++) {
@@ -2076,19 +2104,23 @@ export class TrafficSystem {
           this.dummy.rotation.order = 'YXZ';
           this.dummy.rotation.set(a.pitch, a.yaw, a.roll);
           this.dummy.scale.set(1, 1, 1);
+          hooks?.pose?.(a, this.dummy);
           this.dummy.updateMatrix();
           batch.mesh.setMatrixAt(k, this.dummy.matrix);
-          batch.brakingAttr.setX(k, a.braking ? 1 : 0);
+          const lamps = hooks?.lamps?.(a) ?? null;
+          batch.brakingAttr.setX(k, lamps ? lamps.brake : a.braking ? 1 : 0);
           batch.steerAttr.setX(k, a.steerAngle);
           const sirenOn = !a.wrecked && !a.parked && (a.emergency || (a.isPolice && a.panicTimer > 0));
           batch.sirenAttr.setX(k, sirenOn ? 1 : 0);
           const headOn = a.wrecked
             ? 0
-            : a.alarmTimer > 0
-              ? (alarmFlash ? 1.4 : 0)
-              : a.occupied
-                ? 1
-                : 0;
+            : lamps
+              ? lamps.head
+              : a.alarmTimer > 0
+                ? (alarmFlash ? 1.4 : 0)
+                : a.occupied
+                  ? 1
+                  : 0;
           batch.headlightAttr.setX(k, headOn);
           this.col.setHex(a.paintHex);
           batch.wearAttr.setXYZW(k, a.wear, bodyworkDamage(a.damage), wearSeed(this.col.r, this.col.b, a.wear), a.wrecked ? 1 : 0);
