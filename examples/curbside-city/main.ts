@@ -104,6 +104,7 @@ import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
+import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { createEngine } from './engineProfiles';
@@ -790,7 +791,7 @@ scene.add(distractedPhoneMesh);
 const phoneDummy = new THREE.Object3D();
 
 /** Borrow the farthest off-screen pedestrian slot to physically eject a carjacked / knocked-off / bailing driver! */
-function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: string }, provokePlayer: boolean, knockDown = false): void {
+function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: string }, provokePlayer: boolean, knockDown = false, temper?: SidewalkPed['temper']): SidewalkPed | null {
   const refPos = onFoot ? player.position : car.position;
   let bestPed: SidewalkPed | null = null;
   let bestD2 = -1;
@@ -803,7 +804,7 @@ function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: str
       bestPed = p;
     }
   }
-  if (!bestPed) return;
+  if (!bestPed) return null;
   const doorX = ag.x - Math.cos(ag.yaw) * 1.65;
   const doorZ = ag.z + Math.sin(ag.yaw) * 1.65;
   const safe = collision.resolveCircle(doorX, doorZ, 0.42);
@@ -814,7 +815,7 @@ function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: str
   bestPed.injured = false;
   bestPed.burning = 0;
   bestPed.suspect = false;
-  bestPed.temper = ag.trait === 'hothead' ? 'fighter' : ag.trait === 'speeder' ? 'armed' : 'calm';
+  bestPed.temper = temper ?? (ag.trait === 'hothead' ? 'fighter' : ag.trait === 'speeder' ? 'armed' : 'calm');
   refreshPedModelAppearance(bestPed);
   if (knockDown) {
     crowd.hurtPed(bestPed, 35, ag.x, ag.z, 2.6, []);
@@ -826,6 +827,103 @@ function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: str
   } else {
     crowd.scare(bestPed, ag.x, ag.z, 6.0);
   }
+  return bestPed;
+}
+
+/**
+ * v6.6.1: road-ragers come for the player (1:1 original `draggedOut.ts` rager, `roadRageDoor.ts`): within reach of
+ * the player on foot, or of the player's car stood still, a rager may pull up and get out. On foot they square up
+ * at once; at the wheel they run to the driver's door and, after a beat to floor it, haul the player out onto the
+ * ground, then fight them or shout and go.
+ */
+function stepRoadRagers(dt: number): void {
+  const inCar = !onFoot;
+  if (rageDoor.tick(dt, inCar, car.speed) && !ended && !autoDemo && playerHealth.health > 0) {
+    const at = inCar ? car.position : player.position;
+    for (const a of traffic.agents) {
+      if (a.rageTimer <= 0 || a.isPolice || !a.occupied || a.wrecked || a.tipped || isBike(a.archetype as VehicleArchetype)) continue;
+      if (Math.hypot(a.x - at.x, a.z - at.z) > RAGE_REACH || !rageDoor.tryRager(a, simTime)) continue;
+      if (!rageGoesForDoor(a.trait, rageDoor.rand())) continue;
+      // Pull up and get out: the chase is over, the car left in the lane with its hazards on.
+      a.rageTimer = 0;
+      a.occupied = false;
+      a.speed = 0;
+      a.hazards = true;
+      const outcome = rageDragOutcome(a.trait, rageDoor.rand());
+      const ped = ejectTrafficDriver(a, !inCar, false, 'fighter');
+      if (!ped) break;
+      if (inCar) {
+        ped.sceneLocked = true;
+        ped.mode = 'walk';
+        rageDoor.run = { pedId: ped.id, outcome, running: 0, atDoor: 0 };
+      } else rageDoor.ended.onFoot++;
+      audio.playWeaponSfx('carHorn');
+      showToast(inCar ? '😡 ROAD RAGE — the driver is coming for your door!' : '😡 ROAD RAGE — the driver wants a word!');
+      break;
+    }
+  }
+  const run = rageDoor.run;
+  if (!run) return;
+  const ped = crowd.pedestrians[run.pedId];
+  const release = (provoke: boolean) => {
+    rageDoor.run = null;
+    if (!ped) return;
+    ped.sceneLocked = false;
+    const pp = onFoot ? player.position : car.position;
+    if (provoke) crowd.provoke(ped, pp.x, pp.z);
+    else crowd.resumeWalking(ped);
+  };
+  if (!ped || ped.mode === 'down' || ended) {
+    release(false);
+    return;
+  }
+  // They got out themselves: square up to them there.
+  if (onFoot) {
+    rageDoor.ended.onFoot++;
+    release(run.outcome === 'fight');
+    return;
+  }
+  run.running += dt;
+  const door = driverDoorPosition(playerPhys);
+  const dx = door.x - ped.x;
+  const dz = door.z - ped.z;
+  const d = Math.hypot(dx, dz);
+  if (Math.abs(car.speed) >= DOOR_STILL || run.running > RUN_FOR) {
+    // Floored it, or never got there: shouts after them and goes.
+    rageDoor.ended.gaveUp++;
+    release(false);
+    return;
+  }
+  if (d > AT_DOOR) {
+    const step = Math.min(d, RAGER_RUN * dt);
+    const moved = collision.resolveCircle(ped.x + (dx / d) * step, ped.z + (dz / d) * step, 0.34);
+    ped.x = moved.x;
+    ped.z = moved.z;
+    ped.vx = (dx / d) * RAGER_RUN;
+    ped.vz = (dz / d) * RAGER_RUN;
+    ped.speed = RAGER_RUN;
+    ped.yaw = Math.atan2(dx, dz);
+    return;
+  }
+  ped.vx = ped.vz = ped.speed = 0;
+  ped.yaw = Math.atan2(car.position.x - ped.x, car.position.z - ped.z);
+  if ((run.atDoor += dt) < YANK_AFTER) return;
+  // The yank (original `Player.draggedOut`): out on the ground by the door, on their back, no harm done.
+  pedModels[ped.id]?.punch(0);
+  toggleOnFoot();
+  const out = collision.resolveCircle(door.x, door.z, 0.52);
+  player.position.set(out.x, citySurfaceHeight(out.x, out.z), out.z);
+  player.resetInterpolation();
+  const ax = out.x - car.position.x;
+  const az = out.z - car.position.z;
+  const al = Math.hypot(ax, az) || 1;
+  player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
+  knockdown.knock(DRAG_STUN);
+  camRig.addShake(0.35);
+  audio.playImpact(0.6);
+  rageDoor.ended.yanked++;
+  showToast(run.outcome === 'fight' ? '😡 DRAGGED OUT — and they want a fight!' : '😡 DRAGGED OUT!');
+  release(run.outcome === 'fight');
 }
 
 /**
@@ -1716,6 +1814,8 @@ let playerTipped = false;
  * other ragdoll 2 s; never more than 4 s after the last knock): `knockdown.ts`.
  */
 const knockdown = new PlayerKnockdown();
+/** v6.6.1: the road-rager coming for the player (`roadRageDoor.ts`). */
+const rageDoor = new RoadRageDoor();
 
 /**
  * Put the player in a car of `arch`: its 1:1 handling, footprint and max health follow. `health`: the
@@ -4075,6 +4175,7 @@ const loop = new EngineLoop({
         }
       }
     }
+    stepRoadRagers(dt);
     // Periodic car-alarm horn chirps on nearby vehicles (their smoke and fire: `carDamage.stepFx`).
     for (let ti = 0; ti < traffic.agents.length; ti++) {
       const ta = traffic.agents[ti];
@@ -5836,6 +5937,8 @@ Object.assign(window, {
      */
     loop,
     knockdown,
+    rageDoor,
+    get ended() { return ended; },
     fastForward: (seconds: number) => {
       const fixed = (loop as unknown as { onFixedUpdate: (dt: number) => void }).onFixedUpdate;
       for (let i = 0, n = Math.round(seconds * 60); i < n; i++) fixed(1 / 60);

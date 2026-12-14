@@ -229,3 +229,31 @@ describe('v6.6.1 player knockdowns: rest on the ground, in one piece, and always
     expect(a.joints[0].y).toBeGreaterThan(0.8);
   });
 });
+
+describe('v6.6.1 road-ragers come for the player (original draggedOut.ts rager, npcActs.ts odds)', () => {
+  it('goes for the door by temper, and fights or shouts once the player is out', async () => {
+    const { rageGoesForDoor, rageDragOutcome, RoadRageDoor, STOPPED_FOR, DOOR_STILL, RAGE_RETRY } = await import('../examples/curbside-city/roadRageDoor');
+    // RAGE_DOOR: hothead 0.9, cautious 0.15.
+    expect(rageGoesForDoor('hothead', 0.89)).toBe(true);
+    expect(rageGoesForDoor('hothead', 0.91)).toBe(false);
+    expect(rageGoesForDoor('cautious', 0.2)).toBe(false);
+    // RAGE: hothead [0.35 steal, 0.45 fight]: steal fights here, the rest shout.
+    expect(rageDragOutcome('hothead', 0.1)).toBe('fight');
+    expect(rageDragOutcome('hothead', 0.79)).toBe('fight');
+    expect(rageDragOutcome('hothead', 0.81)).toBe('shout');
+    expect(rageDragOutcome('unknown-trait', 0.5)).toBe('fight');
+    // Only once the player's car has stood still STOPPED_FOR s (on foot: at once); one try per rager per RAGE_RETRY s.
+    const door = new RoadRageDoor();
+    let looked = false;
+    for (let t = 0; t < STOPPED_FOR - 0.1; t += 0.1) looked ||= door.tick(0.1, true, DOOR_STILL - 0.5);
+    expect(looked).toBe(false);
+    for (let t = 0; t < 0.6 && !looked; t += 0.1) looked = door.tick(0.1, true, 0);
+    expect(looked).toBe(true);
+    expect(door.tick(0.6, true, DOOR_STILL + 1)).toBe(false);
+    expect(new RoadRageDoor().tick(0.6, false, 30)).toBe(true);
+    const rager = {};
+    expect(door.tryRager(rager, 10)).toBe(true);
+    expect(door.tryRager(rager, 10 + RAGE_RETRY - 1)).toBe(false);
+    expect(door.tryRager(rager, 10 + RAGE_RETRY + 1)).toBe(true);
+  });
+});

@@ -671,9 +671,14 @@ export class LivingCityDirector {
           sc.timer = 0;
           continue;
         }
-        mugger.speed = 4.6;
-        mugger.x += Math.sin(mugger.yaw) * mugger.speed * dt;
-        mugger.z += Math.cos(mugger.yaw) * mugger.speed * dt;
+        // v6.6.1: hit, a mugger with a temper turns on the player (the crowd's fight / shoot steps them: the scene
+        // used to keep running them off at the same time, so they never reached the player); the bag drops when
+        // they're knocked down, as ever.
+        if (mugger.mode !== 'fight' && mugger.mode !== 'shoot') {
+          mugger.speed = 4.6;
+          mugger.x += Math.sin(mugger.yaw) * mugger.speed * dt;
+          mugger.z += Math.cos(mugger.yaw) * mugger.speed * dt;
+        }
         sc.x = mugger.x;
         sc.z = mugger.z;
         this.suspectRing.visible = true;
