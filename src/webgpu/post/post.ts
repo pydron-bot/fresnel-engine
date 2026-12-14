@@ -47,6 +47,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** What the per-frame uniforms are set from. */
 
+import { sceneVelocityOutput } from './velocity';
 export { keepSceneVelocity } from './velocity';
 
 export interface PostFrame {
@@ -574,7 +575,7 @@ export function buildPost(
     // v6.6.2: the velocity target takes each material's own blending, so a transparent effect that marks itself
     // (`keepSceneVelocity`: smoke, glows, rain) leaves the velocity of what is behind it. Its quad used to overwrite it
     // (MRT attachments default to no blending): motion blur smeared and doubled the car behind the smoke.
-    const sceneMrt = mrt({ output, velocity: vec4(velocity as N, 0, 1) });
+    const sceneMrt = mrt({ output, velocity: sceneVelocityOutput() as N });
     sceneMrt.setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending));
     scenePass.setMRT(sceneMrt);
   }
