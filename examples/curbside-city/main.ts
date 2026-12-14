@@ -101,7 +101,7 @@ import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
 import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
-import { CURBSIDE_CHARACTER_BODIES, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
+import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
 import { FirstPersonLook, chaseFraming, hoodEye, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
@@ -119,6 +119,8 @@ import {
   CharacterActor,
   CharacterBodies,
   CharacterModel,
+  keepHumanoidLod,
+  mergeRigidParts,
   CollisionWorld,
   createContactShadowTexture,
   createFabricPbrMaps,
@@ -712,6 +714,7 @@ const crowd = new SidewalkCrowdSim(graph, isPhoneTier ? 72 : 120, {
 traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
 const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
   ...CURBSIDE_CHARACTER_BODIES,
+  lod: curbsideCharacterLod(pipeline.tier),
   castShadows: !isPhoneTier,
   shadowCapacity: 320,
   weaponCapacity: 64,
@@ -2025,6 +2028,8 @@ function applyPlayerAvatar(idx: number): void {
   const name = playerAvatarIdx === 0 ? 'player' : 'player_f';
   const sk = charAssets.cloneSkinned(name, { cloneMaterials: true, castShadow: true, receiveShadow: true });
   if (!sk) return;
+  // The player is always close to the camera: the near model only (people.glb's `lod` 1 parts are for the crowd).
+  keepHumanoidLod(sk, 0);
   applyCharacterLook(sk, name, { hair: 0, hat: 0, back: 0, shades: true });
   // Crisp street outfit palette + woven twill fabric PBR texture on player model!
   sk.traverse((o) => {
@@ -2040,8 +2045,10 @@ function applyPlayerAvatar(idx: number): void {
     else if (mat.name.endsWith('_hair')) { mat.color.setHex(0x261c15); mat.bumpMap = fabricMaps.bumpMap; mat.bumpScale = 0.02; mat.roughness = 0.84; }
     else if (mat.name.endsWith('_lens')) { mat.color.setHex(0x0b0f17); mat.roughness = 0.08; mat.metalness = 0.9; }
   });
+  // One skinned mesh per material instead of a mesh per body part: ~7 draws for the player, not ~30.
+  mergeRigidParts(sk);
   player.attachSkinnedModel(sk, charAssets.getAnimations(name));
-  // Mount Curbside held weapon socket directly onto the player GLB's right hand (`armR`)!
+  // Mount Curbside held weapon socket onto the player GLB's right hand (the humanoid rig's `gripR` frame).
   const mount = player.getHandMount();
   if (mount) {
     weapons.heldRoot.position.copy(mount.localPos);
@@ -5667,7 +5674,9 @@ const loop = new EngineLoop({
 
     // Sync 100% GPU-Skinned GLB Pedestrians, Officers, HeldWeapons, ContactShadows & Car Shadows BEFORE pipeline.render()!
     characterBodies.setCastShadows(pipeline.tier !== 'phone');
-    // Same policy for the on-foot player rig (~19 GLB parts): no sun-shadow draws on the phone tier.
+    // Distance LOD: one draw per body on draw-bound tiers, near and far people each their own mesh on high / ultra.
+    characterBodies.setLod(curbsideCharacterLod(pipeline.tier));
+    // Same policy for the on-foot player rig (a skinned mesh per material): no sun-shadow draws on the phone tier.
     if (pipeline.tier === 'phone') player.group.traverse((o) => { o.castShadow = false; });
     let pedCullView: CullBounds;
     if (isOverheadNow) {
@@ -5764,7 +5773,7 @@ const loop = new EngineLoop({
     if (phoneSlot > 0) distractedPhoneMesh.instanceMatrix.needsUpdate = true;
 
     characterBodies.setLighting(sky.night);
-    characterBodies.flushAll(pedCullView);
+    characterBodies.flushAll(pedCullView, undefined, camera.position);
 
     let si = 0;
     const placeCarShadow = (x: number, y: number, z: number, yaw: number) => {

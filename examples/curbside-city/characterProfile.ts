@@ -4,7 +4,7 @@
  * hairstyle weights and the look/outfit roller, plus the 11 held weapons of `weapons.glb`. Fed into the
  * engine's generic `CharacterBodies` / `CharacterBatch` / `HeldWeapons`.
  */
-import type { CharacterBodiesOptions, CrowdLook, HeldWeaponDef, Outfit } from '../../src/index';
+import type { CharacterBodiesOptions, CharacterLodOptions, CrowdLook, HeldWeaponDef, Outfit, QualityTier } from '../../src/index';
 
 export type CurbsideBody =
   | 'player'
@@ -124,3 +124,14 @@ export const CURBSIDE_CHARACTER_BODIES: Pick<CharacterBodiesOptions, 'bodies' | 
   lazyBodies: STORY_BODIES,
   heldWeapons: CURBSIDE_HELD_WEAPONS,
 };
+
+/**
+ * People's distance LOD per quality tier (`CharacterBodies.setLod`). Phone, low and medium stay at one draw per
+ * body (a body draws everyone near while anyone of it is within 14 m of the camera: first person, the chase and hood
+ * views); high and ultra give near and far people their own mesh (up to 2 draws a body), the near model within 22 m.
+ */
+const LOD_ONE_DRAW: CharacterLodOptions = { distance: 14, split: false };
+const LOD_SPLIT: CharacterLodOptions = { distance: 22, split: true };
+export function curbsideCharacterLod(tier: QualityTier): CharacterLodOptions {
+  return tier === 'high' || tier === 'ultra' ? LOD_SPLIT : LOD_ONE_DRAW;
+}
