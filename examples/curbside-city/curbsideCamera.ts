@@ -31,6 +31,9 @@ export const CURBSIDE_LEAD_FOOT: CurbsideLeadSettings = {
 
 const DEG = Math.PI / 180;
 
+/** How fast the camera closes on its target, 1/s (the original's `followRate`; Settings → Handling scales it). */
+export const CURBSIDE_FOLLOW_RATE = 6;
+
 function softClamp(v: number, limit: number): number {
   if (limit <= 1e-6) return 0;
   return limit * Math.tanh(v / limit);
@@ -75,8 +78,9 @@ export class CurbsideCameraRig {
   maxHeight = 58;
   heightPerSpeed = 1.05;
   verticalClimb = 0.2;
-  tilt = 0.16;
-  followRate = 6.0;
+  /** 6.6.2: the original's 0.12 (the port had 0.16: the view sat a third further back, the car lower on screen). */
+  tilt = 0.12;
+  followRate = CURBSIDE_FOLLOW_RATE;
   zoomRate = 1.6;
   leadRate = 2.2;
   shakeOffset = 0.045;

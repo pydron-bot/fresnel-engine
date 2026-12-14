@@ -32,6 +32,7 @@ import {
   type DirectionalInput,
   type PointSteerTuning,
 } from './pointSteering';
+import { KeySteer, padSteerCurve, type SteerShaping } from './steerShaping';
 
 export type InputDevice = 'keyboard' | 'touch' | 'gamepad';
 
@@ -164,6 +165,11 @@ export interface ActionBindings<H extends string, P extends string> {
 export interface ActionInputOptions {
   /** Live point-to-steer gain / deadzone (e.g. a `TuningRegistry`'s `values`). */
   tuning?: PointSteerTuning;
+  /**
+   * Driving-input shaping (`steerShaping.ts`: the keys' steer ramp and speed limit, the stick's response curve), read
+   * live on every `readVehicle`; none (the default) hands keys and sticks to the car as they are (1:1).
+   */
+  steerShaping?: SteerShaping;
   /** Initial context. */
   context?: string;
 }
@@ -244,6 +250,9 @@ export class ActionInput<H extends string = string, P extends string = string> {
   steering: TouchSteering = 'point';
   /** Live point-to-steer tuning (gain, deadzone). */
   tuning: PointSteerTuning;
+  /** Driving-input shaping, live (`ActionInputOptions.steerShaping`); null: keys and sticks as they are (1:1). */
+  steerShaping: SteerShaping | null;
+  private readonly keySteer = new KeySteer();
   readonly bindings: ActionBindings<H, P>;
   private readonly sources: ControlSource<H, P>[];
   private readonly keys = new Set<string>();
@@ -288,6 +297,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
     this.gamepad = mk();
     this.sources = [this.keyboard, this.mouse, this.touch, this.gamepad];
     this.tuning = opts.tuning ?? POINT_STEER_DEFAULTS;
+    this.steerShaping = opts.steerShaping ?? null;
     this._context = opts.context ?? '';
     this.navKeys = bindings.keyboard.nav ?? DEFAULT_NAV_KEYS;
     this.preventCodes = new Set(bindings.keyboard.preventDefault ?? []);
@@ -446,6 +456,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
     this.padNavLatched = true;
     this.navQueue.length = 0;
     resetDirectionalState(this.directional);
+    this.keySteer.reset();
     for (const fn of this.resetHooks) fn();
   }
 
@@ -469,6 +480,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
       for (const pb of this.padByButton[i] ?? []) for (const h of asList(pb.hold)) this.gamepad.held[h] = false;
     }
     resetDirectionalState(this.directional);
+    this.keySteer.reset();
   }
 
   private inContext(context: string | undefined): boolean {
@@ -607,10 +619,24 @@ export class ActionInput<H extends string = string, P extends string = string> {
     out.handbrake = false;
     out.boost = false;
     const directional = car !== undefined && this.steering === 'point';
+    const shaping = this.steerShaping;
+    let keySteer = this.keyboard.steer;
+    let padSteer = this.gamepad.steer;
+    if (shaping) {
+      // 6.6.2: the keys' wheel ramps in and back (in sim time: `dt`), eased off at speed unless sliding; the stick
+      // goes through its response curve.
+      let loose = 0;
+      for (const s of this.sources) if (hb && s.held[hb]) loose = 1;
+      if (car) loose = Math.max(loose, car.slide);
+      const speed = car ? car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading) : 0;
+      keySteer = this.keySteer.step(this.keyboard.steer, dt, speed, shaping, loose);
+      padSteer = padSteerCurve(padSteer, shaping.padCurve);
+    }
     for (const s of this.sources) {
       if (boost && s.held[boost]) out.boost = true;
       if (directional && s === this.touch) continue;
-      merge(out, s.steer, s.throttle, hb ? s.held[hb] : false);
+      const steer = s === this.keyboard ? keySteer : s === this.gamepad ? padSteer : s.steer;
+      merge(out, steer, s.throttle, hb ? s.held[hb] : false);
     }
     if (directional) {
       const t = this.touch;

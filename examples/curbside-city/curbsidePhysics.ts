@@ -13,7 +13,9 @@ import {
   collideVehicleStatic,
   createVehicleState,
   stepVehicle,
+  tuneSpec,
   type CarContact,
+  type HandlingTuning,
   type VehicleControls,
   type VehicleState,
   type Tyres,
@@ -66,7 +68,8 @@ export const SIM_STEP = 1 / 60;
 
 /**
  * Step a Curbside car with the original's unified integrator (`stepVehicle` + `VEHICLE_SPECS`), in
- * sub-steps of at most `SIM_STEP`. Returns the hardest landing speed (m/s, 0 if none).
+ * sub-steps of at most `SIM_STEP`. Returns the hardest landing speed (m/s, 0 if none). `handling`: the player's
+ * handling settings (6.6.2, `handlingSettings.ts`); none, or neutral, is the original's car exactly.
  */
 export function stepCurbsideCar(
   s: PhysicsCarState,
@@ -74,8 +77,9 @@ export function stepCurbsideCar(
   dt: number,
   tyres?: Tyres,
   ground?: { readonly grip: number; readonly top: number },
+  handling?: Readonly<HandlingTuning>,
 ): number {
-  const spec = VEHICLE_SPECS[s.archetype];
+  const spec = tuneSpec(VEHICLE_SPECS[s.archetype], handling);
   const n = Math.min(4, Math.max(1, Math.ceil(dt / SIM_STEP - 1e-6)));
   const h = dt / n;
   let landed = 0;

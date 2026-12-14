@@ -1,5 +1,41 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: car steering feel
+- **Measured first.** Original Curbside's `stepVehicle` and the port's, driven headless with the same inputs (step
+  steer at 5, 15 and 25 m/s, a 100 ms key tap, a slalom, a handbrake slide and its catch; sedan, sports, van,
+  compact, muscle): yaw rate, heading and position are identical to the bit (only the 6.6.1 long vehicles' rear axle
+  differs, as approved), the specs match, the keys reach the car the same way (−1 / 0 / +1, read every 1/60 s step),
+  the pad's radial deadzone is the original's 0.15, and render interpolation, the fixed step and body roll match. Now
+  pinned against the original's own traces (`tests/fixtures/curbsideSteering1to1.json`).
+- **The player's car felt twitchy on the keys** (1:1, so a documented departure). A key hands the car full lock at
+  once, and the yaw rate chases it at `steerResponse` (10 / s): any press, however short, asks for the most the tyres
+  give; a 100 ms tap at 20 m/s turned a saloon 4.7°, and at speed every press was a full 2 g corner with the
+  understeer scrub on top. New **`SteerShaping`** (`src/input/steerShaping.ts`, opt-in on `ActionInput`, in sim time
+  so the same at any frame rate): a held key ramps the wheel in (0.22 s to full lock) and back (0.1 s), turning the
+  other way goes through the centre, and at speed the keys' lock eases off (65% at 30 m/s) unless the car is sliding
+  or on the handbrake. A tap is now 1.7°; a held key still corners at the grip limit, with less scrub. The pad's stick
+  gets a response curve (`|x|^1.5`). The front wheels show the shaped steer.
+- **Traffic changed lanes abruptly** (a port difference: the original's lane drivers steer for a point ahead, so
+  their lane changes are curves driven nose first). Lane followers chased a new lane offset at 3.8 / s: an overtake's
+  5 m pull-out started at 19 m/s sideways and was done in under a second at any speed, the car crabbing up to 60° off
+  its path. Now (`src/ai/laneShift.ts`) a minimum-jerk S-curve over 2 s at a crawl to 4 s at 20 m/s (never steeper
+  than ~28°), re-planned smoothly on a change of mind; the nose follows the path (crab under 2°, peak sideways speed
+  3–4 m/s, jerk bounded); a distracted driver's wander eases in and out; and a car indicates the way it's moving
+  across for the length of the shift (a small departure: the original only indicates turns). On a dense City run the
+  share of lane-following samples sliding sideways over 0.5 m/s fell from 0.74% to 0.06%; steering flip rate is
+  unchanged (0.12 / car-s). The three traffic golden snapshots are re-captured for it.
+- **The overhead camera sat a third further back than the original's** (`tilt` 0.16 in the port, 0.12 in the
+  original), now the original's.
+- **Settings → Handling** (Curbside): Steering Speed, Return to Centre, Steering at Speed, Tyre Grip, Camera Follow,
+  Stick Response, with **Reset handling**; saved, applied live. The model is `examples/curbside-city/handlingSettings.ts`
+  (apart from the panel, for the Options screen to come); the engine side is plain multipliers: `SteerShaping`,
+  `HandlingTuning` / `tuneSpec` (grip; neutral returns the very same spec), `GameCameraRig.chaseFollowStiffness`
+  (1 is the rig unchanged; other values swing exponentially) and the overhead rig's `followRate`. Every slider's
+  "original" end is the 1:1 car. The First-Person Look Speed and Invert settings are now read back from the save too
+  (6.6.1 saved but never loaded them).
+
 ## 6.6.1
 
 ### Fixed: vehicle collisions, long-vehicle steering, AI driving, gunfire on cars

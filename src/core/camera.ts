@@ -54,6 +54,13 @@ export class GameCameraRig {
   private frameLookH = 1.35;
   private frameAhead = 0;
   private framed = false;
+  /**
+   * `chase` swing-round rate, 1/s (how fast the view turns to sit behind the vehicle). Scale it with
+   * `chaseFollowStiffness` (a player setting, 6.6.2: 1 is the rig's own feel; any other value swings exponentially,
+   * the same at any frame rate).
+   */
+  chaseFollowRate = 2.8;
+  chaseFollowStiffness = 1;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
@@ -132,7 +139,9 @@ export class GameCameraRig {
       let diff = behind - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
-      this.yaw += diff * Math.min(1, safeDt * 2.8);
+      const rate = this.chaseFollowRate * this.chaseFollowStiffness;
+      // 1 - e^(-rate·dt) (frame-rate independent); the rig's own linear step kept bit-exact at stiffness 1.
+      this.yaw += diff * (this.chaseFollowStiffness !== 1 ? 1 - Math.exp(-safeDt * rate) : Math.min(1, safeDt * rate));
     }
 
     // Chase framing, eased (a vehicle swap glides over ~1 s instead of jumping).

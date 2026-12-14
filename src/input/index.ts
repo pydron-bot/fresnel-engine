@@ -2,6 +2,7 @@
 export * from './stick';
 export * from './aim';
 export * from './pointSteering';
+export * from './steerShaping';
 export * from './pedalZones';
 export * from './tuning';
 export * from './actions';

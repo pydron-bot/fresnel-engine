@@ -340,6 +340,7 @@ export {
   type Tyres,
   type CarBody,
 } from './physics/arcadeVehicle';
+export { tuneSpec, NEUTRAL_HANDLING, HANDLING_GRIP_RANGE, type HandlingTuning } from './physics/handlingTuning';
 export {
   collideVehicleStatic,
   collideVehicles,
