@@ -133,6 +133,22 @@ export {
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { ShieldDomes, createShieldMaterial, type ShieldLook, type ShieldUniforms } from './vfx/shieldDome';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
+export {
+  EffectsSystem,
+  FxPointLights,
+  EFFECTS_TIERS,
+  decalSinkFrom,
+  type EffectsSystemOptions,
+  type EffectsTierSettings,
+  type FxLightSink,
+  type FxDecalSink,
+} from './vfx/effects';
+export { ExplosionFx, type ExplosionOptions } from './vfx/explosions';
+export { FireFx, type FireOptions } from './vfx/fire';
+export { SmokeFx, smokeGrey, type SmokeColumnOptions } from './vfx/smoke';
+export { FxParticleBatch, FxKind, fxEmit, type FxEmit, type FxLighting, type FxParticleBatchOptions } from './vfx/fxParticles';
+export { getFxNoiseTexture, buildFxNoiseData } from './vfx/fxNoise';
+export { LateLayerPassNode, placeholderDepthNode, type LateLayer } from './webgpu/post/lateLayer';
 // v6.4.0 Curbside Phase 3: car bodies, lights, ribbons and driving effects (1:1 original Curbside).
 export {
   Spring,
