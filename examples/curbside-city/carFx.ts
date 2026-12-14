@@ -145,6 +145,8 @@ export interface FxCar {
   ground: number;
   /** Driven by the AI (a plough's beacon turns even standing; the player's or a parked one's only on the move). */
   driven: boolean;
+  /** v6.6.2: someone sits at the wheel (the player in their car): its lamps stay on standing still (`lampsOn`). */
+  atWheel?: boolean;
 }
 
 interface CarRecord {
@@ -270,6 +272,7 @@ export class CurbsideCarFx {
       this.pool.push(c);
     }
     this.count++;
+    c.atWheel = false;
     return c;
   }
 
@@ -279,11 +282,11 @@ export class CurbsideCarFx {
   }
 
   /** A car's brake lights 0..1 and lamps on (from its motion: the original's render-side tracking). Shared: read it at once. */
-  lamps(key: object, charred: boolean): { brake: number; on: number } {
+  lamps(key: object, charred: boolean, driven = false): { brake: number; on: number } {
     const rec = this.records.get(key);
     const out = this.lampScratch;
     out.brake = rec && !charred ? rec.lights.brake : 0;
-    out.on = rec ? lampsOn(rec.lights, charred) : 0;
+    out.on = rec ? lampsOn(rec.lights, charred, driven) : 0;
     return out;
   }
   private readonly lampScratch = { brake: 0, on: 0 };
@@ -525,7 +528,7 @@ export class CurbsideCarFx {
     const s = c.sim;
     const glows = this.glows;
     const d = this.dimsOf(c.archetype);
-    const lights = lampsOn(rec.lights, c.charred);
+    const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
     drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night);
     if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time);

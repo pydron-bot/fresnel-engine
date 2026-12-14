@@ -46,6 +46,10 @@ import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** What the per-frame uniforms are set from. */
+
+import { sceneVelocityOutput } from './velocity';
+export { keepSceneVelocity } from './velocity';
+
 export interface PostFrame {
   dt: number;
   time: number;
@@ -567,7 +571,14 @@ export function buildPost(
   (scenePass as N).diagName = 'scene pass';
   const taauScale = taauOn ? Math.max(0.5, Math.min(1.0, Number(s.renderScale ?? 0.9))) : 1.0;
   if (taauOn && taauScale < 0.999) scenePass.setResolutionScale(taauScale);
-  if (needVelocity) scenePass.setMRT(mrt({ output, velocity }));
+  if (needVelocity) {
+    // v6.6.2: the velocity target takes each material's own blending, so a transparent effect that marks itself
+    // (`keepSceneVelocity`: smoke, glows, rain) leaves the velocity of what is behind it. Its quad used to overwrite it
+    // (MRT attachments default to no blending): motion blur smeared and doubled the car behind the smoke.
+    const sceneMrt = mrt({ output, velocity: sceneVelocityOutput() as N });
+    sceneMrt.setBlendMode('velocity', new THREE.BlendMode(THREE.MaterialBlending));
+    scenePass.setMRT(sceneMrt);
+  }
   // Depth, normals and reflectivity for the screen-space effects come from a pre-pass that leaves out the NO_DEPTH
   // layer (sky, water, impostor cards, stars, dust, distant lights, flare), as v0.5.0's depth pre-pass did. In the
   // scene pass the dust motes and stars would write their depth and normals over what is behind them, and GTAO
@@ -1379,8 +1390,10 @@ export function buildPost(
         sin(screenUV.x.mul(13.0).sub(uTime.mul(2.3))),
       ).mul(0.0035).mul(uUnderWater);
       const baseUv = clamp(screenUV.add(uWobble), 0.002, 0.998);
-      // Chromatic aberration: red and blue pulled apart toward the edges (slightly stronger through water).
-      const off = cc.mul(dot(cc, cc)).mul(float(0.018).add(uUnderWater.mul(0.014)));
+      // Chromatic aberration: red and blue pulled apart toward the edges (stronger through water). v6.6.2: a third of
+      // what it was (0.018: ~3 px of red/blue fringe at a 1280 px screen's sides, 8 px in its corners, which turned
+      // every bright window edge and highlight there into a coloured streak); now about 1 px at the sides.
+      const off = cc.mul(dot(cc, cc)).mul(float(0.006).add(uUnderWater.mul(0.026)));
       const c = vec3(src.sample(clamp(baseUv.sub(off), 0.002, 0.998)).r, src.sample(baseUv).g, src.sample(clamp(baseUv.add(off), 0.002, 0.998)).b).toVar();
       const v = smoothstep(0.85, 0.25, length(cc.mul(vec2(uAspect, 1))).mul(0.9));
       c.mulAssign(mix(0.55, 1, v));

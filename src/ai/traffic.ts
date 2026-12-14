@@ -607,6 +607,17 @@ export class TrafficSystem {
   private readonly cellNext: Int32Array;
   private playerX = Number.NaN;
   private playerZ = Number.NaN;
+  /** v6.6.2: the GLB batches draw only cars within `drawRadius` of this point (0: all; {@link setDrawRange}). */
+  private drawFocusX = 0;
+  private drawFocusZ = 0;
+  private drawRadius = 0;
+  /** Moving cars, then parked ones, the pool was built with (the slots {@link setDensity} chooses from). */
+  readonly movingCapacity: number;
+  readonly parkedCapacity: number;
+  /** 1 for a car {@link setDensity} put away (it comes back when the density rises again). */
+  private readonly dormant: Uint8Array;
+  private activeMoving: number;
+  private activeParked: number;
 
   constructor(
     scene: THREE.Scene,
@@ -618,6 +629,12 @@ export class TrafficSystem {
       profile?: TrafficProfile;
       parkedCount?: number;
       parkingSpots?: readonly ParkingSpotDef[];
+      /**
+       * v6.6.2: a kerbside spot this system lays out itself (along the long, wide roads) where this returns true is
+       * left out: something stands there (a palm, a lamp, a bin; Low Key's palms grew through parked trucks). The
+       * map's own `parkingSpots` are taken as they are.
+       */
+      parkingBlocked?: (x: number, z: number, heading: number) => boolean;
       seed?: number;
       /** Injectable RNG (e.g. `() => seeded.next()`); defaults to the internal LCG seeded by `seed`. */
       rng?: () => number;
@@ -653,6 +670,7 @@ export class TrafficSystem {
         for (const side of [1, -1] as const) {
           const pos = graph.lanePosition(e, frac, side * (e.roadWidth * 0.5 - 1.1));
           const heading = Math.atan2(e.dx, e.dz) + (side < 0 ? Math.PI : 0);
+          if (opts.parkingBlocked?.(pos.x, pos.z, heading)) continue;
           this.parkingSpots.push({ x: pos.x, z: pos.z, heading });
         }
       }
@@ -663,6 +681,9 @@ export class TrafficSystem {
     const movingCount = hasEdges ? Math.min(count, graph.edges.length) : 0;
     const parkedCount = hasEdges || this.parkingSpots.length > 0 ? (opts.parkedCount ?? 0) : 0;
     const n = movingCount + parkedCount + homes.length;
+    this.movingCapacity = this.activeMoving = movingCount;
+    this.parkedCapacity = this.activeParked = parkedCount;
+    this.dormant = new Uint8Array(n);
 
     this.overtakeTarget = new Int32Array(n).fill(-1);
     this.overtakeAbortFrom = new Int32Array(n).fill(-1);
@@ -875,14 +896,7 @@ export class TrafficSystem {
     this.col.setHex(hex);
     this.bodyMesh.setColorAt(a.id, this.col);
     if (this.bodyMesh.instanceColor) this.bodyMesh.instanceColor.needsUpdate = true;
-    for (const batch of this.archetypeBatches) {
-      const k = batch.agentIndices.indexOf(a.id);
-      if (k >= 0) {
-        batch.mesh.setColorAt(k, this.col);
-        if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
-        break;
-      }
-    }
+    // The GLB batches take each car's paint every frame (`syncMeshes`: their slots are packed per frame).
   }
 
   /**
@@ -1052,6 +1066,72 @@ export class TrafficSystem {
   /** Rewrite every car's instance (pose, lamps, wear) now: once per render frame when {@link visualHooks} are set. */
   refreshVisuals(): void {
     this.syncMeshes(this.simTime);
+  }
+
+  /**
+   * v6.6.2: draw only the cars within `radius` m of (`x`, `z`) (a game's view distance; 0 draws them all). The
+   * GLB batches pack the cars in range into their first instances each frame, so an archetype with none in range
+   * costs no draw and far cars no vertices. The simulation is unchanged.
+   */
+  setDrawRange(x: number, z: number, radius: number): void {
+    this.drawFocusX = x;
+    this.drawFocusZ = z;
+    this.drawRadius = Math.max(0, radius);
+  }
+
+  /** Moving and parked cars in the world now (of {@link movingCapacity} / {@link parkedCapacity}). */
+  get density(): { moving: number; parked: number } {
+    return { moving: this.activeMoving, parked: this.activeParked };
+  }
+
+  /**
+   * v6.6.2: how many of the pool's moving and parked cars are in the world (a quality tier's traffic; clamped to
+   * the pool). Cars spread evenly over the pool are put away (`away`, off the world, not simulated or drawn) or
+   * brought back, respawned out of the way `[70, 260]` m from (`cx`, `cz`) (the player). A car a scene holds
+   * (`sceneLocked`) stays. The map's own vehicles (`home`) are not counted and never put away.
+   */
+  setDensity(moving: number, parked: number, cx = this.playerX, cz = this.playerZ): void {
+    const mv = Math.max(0, Math.min(this.movingCapacity, Math.round(moving)));
+    const pk = Math.max(0, Math.min(this.parkedCapacity, Math.round(parked)));
+    const hasFocus = Number.isFinite(cx) && Number.isFinite(cz);
+    const apply = (start: number, total: number, want: number, parkedGroup: boolean) => {
+      for (let k = 0; k < total; k++) {
+        const i = start + k;
+        const a = this.agents[i];
+        // Even spread: slot k is on when the running share steps up there.
+        const on = Math.floor(((k + 1) * want) / total) > Math.floor((k * want) / total);
+        if (!on && !this.dormant[i]) {
+          if (a.sceneLocked || a.away) continue;
+          this.resetAgentClaims(a);
+          if (a.loose) this.settle(a);
+          a.away = true;
+          a.x = a.z = 1e6;
+          a.speed = 0;
+          this.mirrorSim(a);
+          this.dormant[i] = 1;
+        } else if (on && this.dormant[i]) {
+          this.dormant[i] = 0;
+          a.away = false;
+          const x = hasFocus ? cx : 0;
+          const z = hasFocus ? cz : 0;
+          if (parkedGroup) {
+            this.recycleParkedNear(a, x, z, 70, 260);
+            if (a.x === 1e6) this.recycleParkedNear(a, x, z, 0, 1e9);
+          } else if (!this.recycleAgentNear(a, x, z, 70, 260)) {
+            this.recycleAgentNear(a, x, z, 0, 1e9);
+          }
+          if (a.x === 1e6) {
+            // Nowhere to put it: it stays away.
+            a.away = true;
+            this.dormant[i] = 1;
+          }
+        }
+      }
+    };
+    apply(0, this.movingCapacity, mv, false);
+    apply(this.movingCapacity, this.parkedCapacity, pk, true);
+    this.activeMoving = mv;
+    this.activeParked = pk;
   }
 
   /**
@@ -1282,6 +1362,7 @@ export class TrafficSystem {
       this.seededAroundPlayer = true;
       for (let i = 0; i < this.agents.length; i++) {
         const ag = this.agents[i];
+        if (ag.away) continue;
         if (ag.parked) this.recycleParkedNear(ag, playerPos.x, playerPos.z, 18, 120);
         else this.recycleAgentNear(ag, playerPos.x, playerPos.z, 20, 118);
       }
@@ -2515,9 +2596,24 @@ export class TrafficSystem {
     const alarmFlash = Math.sin(simTime * 14) > 0;
     const hooks = this.visualHooks;
     if (this.archetypeBatches.length > 0) {
+      const fx = this.drawFocusX;
+      const fz = this.drawFocusZ;
+      const r2 = this.drawRadius > 0 ? this.drawRadius * this.drawRadius : Infinity;
       for (const batch of this.archetypeBatches) {
-        for (let k = 0; k < batch.agentIndices.length; k++) {
-          const a = this.agents[batch.agentIndices[k]];
+        // v6.6.2: only the cars in the world (not `away`: taken, or put away by `setDensity`) and within the draw
+        // radius take an instance slot (packed from 0, the batch's `count`): a batch with none in range costs no draw.
+        let j = 0;
+        for (let i = 0; i < batch.agentIndices.length; i++) {
+          const a = this.agents[batch.agentIndices[i]];
+          if (a.away) continue;
+          if (r2 !== Infinity) {
+            const dx = a.x - fx;
+            const dz = a.z - fz;
+            if (dx * dx + dz * dz > r2) continue;
+          }
+          const k = j++;
+          this.col.setHex(a.paintHex);
+          batch.mesh.setColorAt(k, this.col);
           const y = (a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z)) + (a.tipped ? TIPPED_LIFT : 0);
           this.dummy.position.set(a.x, y, a.z);
           this.dummy.rotation.order = 'YXZ';
@@ -2544,6 +2640,9 @@ export class TrafficSystem {
           this.col.setHex(a.paintHex);
           batch.wearAttr.setXYZW(k, a.wear, bodyworkDamage(a.damage), wearSeed(this.col.r, this.col.b, a.wear), a.wrecked ? 1 : 0);
         }
+        batch.mesh.count = j;
+        batch.mesh.visible = j > 0;
+        if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
         batch.mesh.instanceMatrix.needsUpdate = true;
         batch.brakingAttr.needsUpdate = true;
         batch.steerAttr.needsUpdate = true;

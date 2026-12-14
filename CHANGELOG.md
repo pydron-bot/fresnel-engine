@@ -36,6 +36,96 @@
   "original" end is the 1:1 car. The First-Person Look Speed and Invert settings are now read back from the save too
   (6.6.1 saved but never loaded them).
 
+### Fixed: real-GPU report — first-person draw budget, tier switching, headlights, window shimmer
+An external tester's report (NVIDIA Quadro P1000, Chrome 153, 1280×720, on 6.5.1), each item checked again on 6.6.1.
+- **Phone draw budget in the low views** (165 draws / 310k triangles a frame, every pass counted, `pipeline.stats`).
+  Top-down stayed under it; first person, the hood view and the chase camera look along the streets to the horizon
+  and drew what the top-down camera never sees: 14 ambient birds of 4–5 part draws each (up to 25 draws), 18 pickup
+  crates of 5–9 part draws each anywhere in the 240 m far plane, the 4 Pay 'n' Spray bays and 4 payphones (20 single
+  draws), the first-person gun's sun shadow (5 draws), every traffic archetype's batch whatever its distance (15–17
+  draws), and three's second pass for transparent double-sided effects (glows, skid marks, pads: 5 draws). Now, on
+  the phone tier's own view distance: traffic is drawn within 100 m and street props within 85 m (`TrafficSystem.setDrawRange`: the GLB batches
+  pack the cars in range, an archetype with none costs no draw; every other tier its far plane), pickups within
+  60 m, no view-model sun shadow; on every tier the birds are one instanced draw per kind (`bakeInstancedModel`), the
+  bays and payphones instanced and packed to the instances in range, the flat effects single-pass
+  (`forceSinglePass`). Peak draws on phone, headless, at the spawn looking all round (WebGPU / WebGL; first person,
+  hood, chase): City 149 / 150, 150 / 150, 139 / 138 → 127 / 127, 124 / 123, 142 / 142; Low Key 170 / 170, 145 / 147,
+  157 / 156 → 116 / 118, 108 / 108, 112 / 112; Northridge 141 / 143, 124 / 125, 114 / 115 → 110 / 111, 102 / 101,
+  107 / 106; Test Lake 184 / 184, 114 / 114, 136 / 136 → 82 / 82, 75 / 74, 77 / 76 (before the single-pass effects,
+  5 draws less again). The 6.6.1 smoke run's 163 draws (WebGPU, phone City) were the chase view after E, V, with
+  these same per-object draws: 130 now. **Gate**: `bench:ci` runs four low-view scenarios on phone, both backends
+  (`fpview`: first person looking all round at the spawn and at the map's edge; `hoodview`; `chaseview`; `fpboom`:
+  rockets on 12 cars round the player) and `bench.mjs --draw-budget=165 --tri-budget=310000` fails a phone scenario
+  over budget at any frame. Peaks there (City, WebGPU / WebGL): first person 117 / 117 draws, 263k / 277k
+  triangles; hood 111 / 112, 263k / 273k; chase 113 / 113, 272k / 287k; explosions 118 / 116, 301k / 307k.
+- **Switching tier in the menu didn't resize traffic** (High → Phone kept 122 City cars instead of 62: 148 draws /
+  401k triangles against 127 / 249k for a phone load; the benchmark's phone rows read 400–480k). The load-sized pools
+  are built for the biggest tier and sized to the current one at load and on every switch, both ways
+  (`applyLoadSizes`, `examples/curbside-city/tierSizes.ts`): `TrafficSystem.setDensity` (moving and parked cars spread
+  evenly over the pool put away, `away`, or brought back out of view 70–260 m off), `SidewalkCrowdSim.setDensity`
+  (walkers put away are held off the world, `dormant`; let back, the off-screen recycling brings them in),
+  `WeatherSystem.setDensity`, the blasts' effects share, and the phone tier's shadow casters (traffic, people, police,
+  civic fleets). City top-down, High → Phone: 122 cars, 120 people, 394k triangles before; 62, 72 and 259k now (a
+  phone load: 62, 72, 243k); and back to High, 122 and 120.
+- **Headlights at dusk**: the original's lamps are on while a car has moved in the last 20 s (`LIGHTS_LINGER`, its
+  stand-in for "parked cars stay dark"); with Fresnel's denser traffic (96 + 26 City cars to the original's 24) many
+  cars wait in queues and jams longer than that and went dark with their drivers in them. `lampsOn(rec, charred,
+  driven)`: on as the original's, and also whenever someone is at the wheel (lane traffic, the player); parked and
+  burnt-out cars stay dark. Night is the original's keyframes (0.62 at 19:48, 1 from 22:00): `?hour=22` and `setTime`
+  light the same. Midnight brighter than 22:00: the keys for 22:00 and 00:00 are identical in the original and the
+  port (1:1, exposure 1.38); headless, 22:00 measured the brighter (phone 56 vs 49, high 62 vs 59, the living windows
+  going out by midnight), so nothing changed there.
+- **Building windows shimmered** (white streaks at the screen's sides, red/blue fringes): the facades' glossy panes,
+  frames and bumps are finer than a pixel further off and along a street seen at a grazing angle, so their
+  highlights flickered pixel to pixel; the lens's chromatic aberration (0.018: ~3 px of fringe at a 1280 px screen's
+  sides, 8 px in its corners) turned them into coloured streaks. `footprintSpecularAaFeature` (`surfaceFx.ts`) on the
+  window facades raises roughness with the pixel's footprint on the surface and a grazing view (nothing changes near
+  and face-on); chromatic aberration a third of what it was (about 1 px at the sides; still stronger underwater). SSR
+  already fades at the screen's edges and only runs on wet roads.
+- **Smoke smeared and doubled what was behind it** under motion blur (High / Ultra, driving fast) and TAA (Ultra):
+  MRT attachments default to no blending, so every smoke, spark and glow quad overwrote the velocity of the car
+  behind it with its own, and motion blur dragged that car along the wrong motion. The scene pass's velocity now
+  takes each material's blending, and `keepSceneVelocity` makes smoke, sparks, glows and rain write zero at zero
+  alpha: what is behind them keeps its own motion. The look of the smoke is unchanged.
+- **Shadows crawled while the camera moved**: the shadow box was snapped to texels, but the day cycle turned the sun
+  (and so the light's basis) a little every frame, and the top-down fit's size flipped between 6 m steps as the lead
+  camera hovered at a boundary (re-rasterising every shadow at another texel size). The key light now turns in
+  `SHADOW_DIR_STEP` 0.2° steps, and the fit holds its size until the view outgrows it or shrinks two steps under it
+  (`holdHalf`). A ground point's sub-texel shift per frame with the camera and the clock moving: top-down 0.39 → 0.11
+  texel (and one box size flip instead of two), chase 0.14 → 0.08.
+- **No fake skyline in the low views**: the City's ring of 96 box towers floating over the bay is gone. Past each
+  map's edge, a landscape built from Kenney's Nature Kit (CC0; ten of its models under
+  `assets/curbside/backdrop/kenney-nature/`, credited in the new `ASSETS_CREDITS.md`): rolling hills
+  (`createHorizonBackdrop`, following the map's rounded rectangle, `edgeRadius`, about 100 m past it) dressed per
+  map: green hills and treelines of oaks and round trees beyond the City's bay; snowy hills and frosted pines behind
+  Northridge's mountains; sandstone cliffs at the waterline and palms on the slopes round Low Key's and Test Lake's
+  sea (`examples/curbside-city/backdrop.ts`). The kit's flat materials become vertex colours through a per-map
+  palette (`bakeKitPiece`), the pieces are scattered over the hills (`scatterOnRing`, seeded) and everything is
+  baked into one mesh (`mergeBackdrop`): one draw, 75–95k triangles, no shadows, built before the load-time
+  prewarm. The hills stay low and close (the height fog washes out anything low a few hundred metres off, which left
+  a farther ring's trees floating over an invisible ground). Shown in first person, hood and chase on every tier but phone (its 240 m far plane never reaches it); not
+  in the top-down views. `tests/assetCredits.test.ts` fails when a file under `examples/public/assets/` has no
+  credits entry (pack and licence, or the script that generates it).
+- **WebGL warnings** (`beginQuery: a query is already active`, ~91 per benchmark run): nothing in a game read the GPU
+  timestamps, so three's WebGL pools filled up and reset themselves mid-pass, and a compute pass inside a render pass
+  started a second query. `GamePipeline` no longer tracks timestamps by default (`renderer.trackTimestamp` opts in),
+  and `guardTimerQueries` (`createGpuRenderer`, WebGL) lets one query run at a time.
+- **WebGL warm-up marker**: the frame interval open at the warm-up mark (the GPU drain, the loading screen going
+  away) counted as a 2–5 s hitch "after warm-up". `PerfProbe.markWarm` drops it, and `prewarm` sets the mark again
+  after the first `settleFrames` (3) game frames.
+- **Engine sound**: 1:1 with the original (`audio/carSound.ts`: the same five-speed gearbox, shift points and
+  profiles; checked against the vehicle sim at full throttle). A sports car shifts at 0.7, 1.0, 1.5 and 2.8 s (each
+  a ~100 Hz drop it climbs back within a quarter second) and spends the rest of its run to 42 m/s in fifth, 300 →
+  407 Hz: what the tester heard. Unchanged.
+- **Low Key: a palm through a parked truck**: the traffic system's own kerbside spots (along the long, wide roads,
+  besides the map's) took no notice of the map's props: 16 on Low Key (2 palms, a tree, lamps, bins, hydrants,
+  benches) and 2 on Northridge had something standing in the car. `TrafficSystem` `parkingBlocked`; Curbside leaves
+  out any spot with a prop inside the car's box plus 0.45 m.
+- Test hooks: `curbsideDemo.setCameraMode`, `setLook`, `camRig`, `blastNearestCars`, `mapEdge`.
+- Tests: `tests/fixes662.test.ts` (tier-switch pool sizes both ways, the traffic draw range's packing, crowd and
+  weather sizes, the timer-query guard against three's pool behaviour, the warm-up mark, the headlight schedule at
+  19:48 / 22:00 / 00:00, the baked flock, the shadow fit's held size, the backdrop, the kerbside parking).
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs

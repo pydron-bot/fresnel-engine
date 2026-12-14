@@ -14,6 +14,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { installGpuLeakWorkarounds } from './gpuLeaks';
+import { guardTimerQueries } from './timing';
 
 export interface GpuRendererOptions {
   /** Force three's WebGL 2 backend (Render Lab: `?backend=webgl`). */
@@ -123,6 +124,8 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
     }
   }
   const isWebGPU = isWebGpuBackend(renderer);
+  // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
+  if (!isWebGPU) guardTimerQueries(renderer.backend);
   // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen.
   if (isWebGPU) {
     const dev = (renderer.backend as unknown as { device?: { lost?: Promise<{ reason?: string; message?: string }> } }).device;

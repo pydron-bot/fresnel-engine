@@ -15,6 +15,8 @@ import type { CollisionWorld } from '../physics/collision';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
 import { addLivingWindows, addMorningMist } from './worldLight';
+import { fx } from '../webgpu/core/shaderfx';
+import { footprintSpecularAaFeature } from '../webgpu/materials/surfaceFx';
 import { addBreaches } from './breachScars';
 import { BREACH_DISTRICTS, type AwningSpan, type BreachBuilding, type BreachDistrict } from './breaches';
 import {
@@ -969,6 +971,9 @@ export class MapCityBuilder {
       // v6.6.0 (1:1 original `BREACH_FRAGMENT_GLSL`): blast craters on the walls, between the windows and the mist.
       if (opts.breaches !== false) addBreaches(m);
       addMorningMist(m, mist);
+      // v6.6.2: the window grid's glossy panes and bumps, finer than a pixel further off (and along the street at the
+      // screen's edges), shimmered as white streaks: rougher there.
+      fx(m).add(footprintSpecularAaFeature());
       this.bldgMats.push(m);
       return m;
     };

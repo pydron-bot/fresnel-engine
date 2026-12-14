@@ -9,6 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { attribute, float, Fn, mix, positionGeometry, uniform, vec2, vec4 } from 'three/tsl';
 import { billboardCorner, PointSpriteCloud } from './particles';
+import { keepSceneVelocity } from '../webgpu/post/velocity';
 
 export type WeatherMode = 'clear' | 'rain' | 'storm' | 'snow';
 
@@ -43,6 +44,9 @@ export class WeatherSystem {
   /** Instanced camera-facing snow-flake sprites. */
   readonly snowMesh: THREE.InstancedMesh;
 
+  /** v6.6.2: drops and flakes drawn ({@link setDensity}), of the pool's `rainDrops` / `snowFlakes`. */
+  private rainActive: number;
+  private snowActive: number;
   private lightningTimer = 5.0;
   private simTime = 0;
 
@@ -60,6 +64,7 @@ export class WeatherSystem {
     this.rainGeo.setAttribute('aRainHead', this.rainAttr);
     this.rainMat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
     this.rainMat.name = 'rain streaks';
+    keepSceneVelocity(this.rainMat);
     this.rainMat.lights = false;
     this.rainMat.fog = false;
     const head = attribute<'vec3'>('aRainHead', 'vec3');
@@ -90,7 +95,18 @@ export class WeatherSystem {
     this.snowMesh.name = 'snow';
     this.snowMesh.visible = false;
 
+    this.rainActive = rainDrops;
+    this.snowActive = snowFlakes;
     scene.add(this.rainMesh, this.snowMesh);
+  }
+
+  /** v6.6.2: draw this share (0..1) of the pool's rain drops and snow flakes (a quality tier's weather). */
+  setDensity(share: number): void {
+    const k = Math.max(0, Math.min(1, share));
+    this.rainActive = Math.max(1, Math.round(this.rainCount * k));
+    this.snowActive = Math.max(1, Math.round(this.snowCount * k));
+    this.rainMesh.count = this.rainActive;
+    this.snow.count = this.snowActive;
   }
 
   setMode(mode: WeatherMode, instant = false): void {
@@ -143,7 +159,7 @@ export class WeatherSystem {
       const len = 0.72 + this.rainIntensity * 0.35;
       const yMin = cameraPos.y - 6;
 
-      for (let i = 0; i < this.rainCount; i++) {
+      for (let i = 0; i < this.rainActive; i++) {
         const sx = this.rainSeeds[i * 3] + this.simTime * windX * 1.4;
         const sy = this.rainSeeds[i * 3 + 1] - this.simTime * fall;
         const sz = this.rainSeeds[i * 3 + 2] + this.simTime * windZ * 1.4;
@@ -168,7 +184,7 @@ export class WeatherSystem {
       this.snowMesh.visible = true;
       this.snow.opacity.value = 0.85 * this.snowIntensity;
       const yMin = cameraPos.y - 6;
-      for (let i = 0; i < this.snowCount; i++) {
+      for (let i = 0; i < this.snowActive; i++) {
         const sx = this.snowSeeds[i * 3] + this.simTime * (windX * 0.65) + Math.sin(this.simTime * 1.5 + i) * 0.8;
         const sy = this.snowSeeds[i * 3 + 1] - this.simTime * 2.4;
         const sz = this.snowSeeds[i * 3 + 2] + this.simTime * (windZ * 0.65) + Math.cos(this.simTime * 1.2 + i * 0.7) * 0.8;

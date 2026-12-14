@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkeleton } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, dot, float, materialEmissive, max, normalView, positionViewDirection, pow, uniform } from 'three/tsl';
 import { cloneFeatures, fx, fxOf } from '../webgpu/core/shaderfx';
 import { SILHOUETTE_RIM_ID, silhouetteRimFeature } from '../webgpu/materials/surfaceFx';
@@ -249,4 +250,63 @@ export class AssetLibrary {
     this.scenes.clear();
     this.animations.clear();
   }
+}
+
+/**
+ * Bake a small untextured model (parts of plain-coloured materials, e.g. a bird) into one `InstancedMesh` of
+ * `capacity`: every part's geometry in the model's space (its current pose), each part's material colour as a vertex
+ * colour, one standard material (the parts' mean roughness / metalness). N copies then cost one draw instead of one per
+ * part per copy (v6.6.2: 14 ambient birds were up to 25 draws in a low view). Returns null when a part is textured or
+ * the parts' attributes don't merge.
+ */
+export function bakeInstancedModel(model: THREE.Object3D, capacity: number, name = model.name || 'baked-model'): THREE.InstancedMesh | null {
+  model.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(model.matrixWorld).invert();
+  const parts: THREE.BufferGeometry[] = [];
+  let rough = 0;
+  let metal = 0;
+  let side: THREE.Side = THREE.FrontSide;
+  let ok = true;
+  const m = new THREE.Matrix4();
+  model.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!ok || !mesh.isMesh) return;
+    const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+    if (!mat || mat.map || !mesh.geometry.attributes.position) {
+      ok = false;
+      return;
+    }
+    const g = new THREE.BufferGeometry();
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    g.setAttribute('position', src.attributes.position.clone());
+    if (src.attributes.normal) g.setAttribute('normal', src.attributes.normal.clone());
+    else g.computeVertexNormals();
+    const n = g.attributes.position.count;
+    const c = mat.color ?? new THREE.Color(1, 1, 1);
+    const cols = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      cols[i * 3] = c.r;
+      cols[i * 3 + 1] = c.g;
+      cols[i * 3 + 2] = c.b;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.applyMatrix4(m.multiplyMatrices(toRoot, mesh.matrixWorld));
+    parts.push(g);
+    rough += mat.roughness ?? 0.6;
+    metal += mat.metalness ?? 0;
+    if (mat.side === THREE.DoubleSide) side = THREE.DoubleSide;
+  });
+  if (!ok || parts.length === 0) return null;
+  const merged = mergeGeometries(parts, false);
+  parts.forEach((g) => g.dispose());
+  if (!merged) return null;
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough / parts.length, metalness: metal / parts.length, side });
+  material.name = `${name}-baked`;
+  const inst = new THREE.InstancedMesh(merged, material, capacity);
+  inst.name = name;
+  inst.count = 0;
+  inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  inst.castShadow = false;
+  inst.receiveShadow = false;
+  return inst;
 }

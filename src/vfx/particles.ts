@@ -11,6 +11,7 @@
  *    `THREE.Points` + `PointsMaterial.size` render 1 px dots there) for embers, snow and similar.
  */
 import * as THREE from 'three/webgpu';
+import { keepSceneVelocity } from '../webgpu/post/velocity';
 import { attribute, cameraWorldMatrix, cos, Discard, float, Fn, length, positionGeometry, sin, smoothstep, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -177,6 +178,8 @@ class ParticleBatch {
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     mat.name = additive ? 'particles (additive glow)' : 'particles (soft smoke)';
+    // v6.6.2: smoke and sparks leave the motion of what is behind them (motion blur / TAA smeared it).
+    keepSceneVelocity(mat);
     mat.lights = false;
     mat.fog = false;
     const aPosSize = attribute<'vec4'>('aPosSize', 'vec4');
@@ -467,6 +470,7 @@ export class PointSpriteCloud {
       depthWrite: false,
       blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
+    keepSceneVelocity(mat);
     mat.name = 'point sprites';
     mat.lights = false;
     mat.fog = false;

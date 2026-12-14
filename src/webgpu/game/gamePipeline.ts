@@ -291,6 +291,9 @@ export class GamePipeline {
   static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
     const info = await createGpuRenderer({
+      // Nothing in a game reads GPU timestamps (Render Lab's GpuTimer does): unread, three's WebGL 2 pools filled up
+      // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`.
+      trackTimestamp: false,
       ...(opts.renderer ?? {}),
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
       onFatal,
@@ -588,6 +591,12 @@ export class GamePipeline {
     awaitGpu?: boolean;
     /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
     onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
+    /**
+     * v6.6.2: the warm-up mark is set again after this many game frames (default 3): the first frames after a
+     * loading screen (its fade, the first present, WebGL's deferred uploads: 1–3 s on the tester's WebGL) are
+     * loading, not play. 0 marks once, at the end of the prewarm.
+     */
+    settleFrames?: number;
   } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number; buildMs: number; compileWaitMs: number }> {
     if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0 };
     const t0 = performanceNow();
@@ -655,6 +664,7 @@ export class GamePipeline {
       compileWaitMs += performanceNow() - tg;
     }
     this.perf.markWarm();
+    this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
     const d = this.perf.snapshot();
     return {
       ms: performanceNow() - t0,
@@ -818,10 +828,14 @@ export class GamePipeline {
       this.lastDraws = d1 >= d0 ? d1 - d0 : d1;
       this.lastTriangles = t1 >= t0 ? t1 - t0 : t1;
       this.perf.renderEnd();
+      // The first game frames after a prewarm are still loading (see `prewarm`'s `settleFrames`): warm after them.
+      if (this.warmSettleFrames > 0 && --this.warmSettleFrames === 0) this.perf.markWarm();
     }
   }
 
   private lastDraws = 0;
+  /** Game frames left before the warm-up mark is set again (`prewarm`'s `settleFrames`). */
+  private warmSettleFrames = 0;
   private lastTriangles = 0;
 
   private renderFrame(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
