@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### WebGPU vs WebGL 2 on the high tier: investigation
+- **Not reproduced on a Quadro P1000** (Chrome 153, 1280×720, headed on Xvfb). The high-tier `?bench` runs at 48.6–51.9
+  fps on WebGPU and 45.8–52.7 on WebGL 2, and the city spawn view at 60 vs 53. The sun shadow pass is the largest cost
+  on both. WebGPU's frame pacing is bimodal (p95 ≈ 32 ms at p50 16 ms), and after a settings change its post-chain
+  rebuild stalls far longer than WebGL 2's. Data and open questions: `docs/WEBGPU_PERF_INVESTIGATION.md`. No
+  rendering change.
+- `?fresneldev` puts the `GamePipeline` on `globalThis.__fresnelPipeline` for automation;
+  `scripts/gpu-perf.mjs` measures frame times on the real GPU, with settings toggles.
+- Also: the humanoid GLB writer rounds its colour factors, as on `ext/audit-review`.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
