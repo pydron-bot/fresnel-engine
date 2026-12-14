@@ -126,12 +126,14 @@ export const CURBSIDE_CHARACTER_BODIES: Pick<CharacterBodiesOptions, 'bodies' | 
 };
 
 /**
- * People's distance LOD per quality tier (`CharacterBodies.setLod`). Phone, low and medium stay at one draw per
- * body (a body draws everyone near while anyone of it is within 14 m of the camera: first person, the chase and hood
- * views); high and ultra give near and far people their own mesh (up to 2 draws a body), the near model within 22 m.
+ * People's distance LOD per quality tier (`CharacterBodies.setLod`). Every tier gives near and far people their own
+ * mesh (up to 2 draws a body), so only people actually close to the camera get the detailed model. Phone, low and
+ * medium switch at 14 m, high and ultra at 22 m. (6.7.0 kept phone to one draw a body, which made everyone of a body
+ * detailed while any one of them was within 14 m: in first person during a chain of explosions that peaked at 340k
+ * triangles, over the phone budget; phone now has the draw headroom for the split.)
  */
-const LOD_ONE_DRAW: CharacterLodOptions = { distance: 14, split: false };
+const LOD_NEAR: CharacterLodOptions = { distance: 14, split: true };
 const LOD_SPLIT: CharacterLodOptions = { distance: 22, split: true };
 export function curbsideCharacterLod(tier: QualityTier): CharacterLodOptions {
-  return tier === 'high' || tier === 'ultra' ? LOD_SPLIT : LOD_ONE_DRAW;
+  return tier === 'high' || tier === 'ultra' ? LOD_SPLIT : LOD_NEAR;
 }
