@@ -492,6 +492,7 @@ export {
   type GroundRect,
 } from './world/sunShadow';
 export { createHorizonBackdrop, edgeRadius, ringHeight, type HorizonBackdropOptions } from './world/horizonBackdrop';
+export { bakeKitPiece, scatterOnRing, mergeBackdrop, type KitPalette, type RingSpot, type RingLayout } from './world/natureBackdrop';
 export {
   worldLight,
   useLampField,

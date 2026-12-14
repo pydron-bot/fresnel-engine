@@ -5,7 +5,9 @@
 import type { QualityTier } from '../../src/index';
 
 /** The phone tier's draw distance for traffic in low views, m (a car is a few pixels there on a phone). */
-export const PHONE_DRAW_DISTANCE = 150;
+export const PHONE_DRAW_DISTANCE = 100;
+/** The phone tier's street-prop radius in low views, m (top-down keeps its 105 m). */
+export const PHONE_PROP_DISTANCE = 85;
 /** The phone tier's draw distance for the pickups (multi-part crates, ~1 m across, 5–9 draws each), m. */
 export const PHONE_PICKUP_DISTANCE = 60;
 

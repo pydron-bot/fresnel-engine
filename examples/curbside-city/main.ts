@@ -109,14 +109,14 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { createEngine } from './engineProfiles';
-import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, loadSizesOf } from './tierSizes';
+import { createCurbsideBackdrop } from './backdrop';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
   ENGINE_VERSION,
   AssetLibrary,
   bakeInstancedModel,
-  createHorizonBackdrop,
   AudioBus,
   AutopilotDriver,
   CharacterActor,
@@ -424,27 +424,13 @@ await yieldToPaint();
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
 /**
  * v6.6.2: past each map's edge, land into the distance for the low views (first person, hood, chase) instead of the
- * City's ring of box towers floating over the bay: hills beyond the City's bay, a far shoreline round Low Key's and
- * Test Lake's sea, snowy ridges behind Northridge's mountains. One draw; not on phone (its 240 m far plane never
- * reaches it) nor in the top-down views (they never see it).
+ * City's ring of box towers floating over the bay (`backdrop.ts`: hills dressed with Kenney's Nature Kit, one draw).
+ * Not on phone (its 240 m far plane never reaches it) nor in the top-down views (they never see it).
  */
-const horizonBackdrop = (() => {
-  const b = city.bounds;
-  const cx = (b.minX + b.maxX) / 2;
-  const cz = (b.minZ + b.maxZ) / 2;
-  const hx = (b.maxX - b.minX) / 2;
-  const hz = (b.maxZ - b.minZ) / 2;
-  city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
-  const mesh =
-    currentMapId === 'northridge'
-      ? createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 260, width: 1500, height: 170, base: -2, low: 0x3c5a3e, high: 0x6f6d6a, peak: 0xeef4fa, peakFrom: 95, seed: 3 })
-      : currentMapId === 'city'
-        ? createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 420, width: 1300, height: 130, base: -0.4, low: 0x51684a, high: 0x6f7e5c, seed: 1 })
-        : createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 320, width: 1100, height: 75, base: -0.4, low: 0xc9b48a, high: 0x5d7f4a, seed: currentMapId === 'testlake' ? 7 : 5 });
-  mesh.visible = false;
-  scene.add(mesh);
-  return mesh;
-})();
+city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
+const backdrop = createCurbsideBackdrop(currentMapId, city.bounds, curbsideAssetBase, ENGINE_VERSION);
+const horizonBackdrop = backdrop.mesh;
+scene.add(horizonBackdrop);
 // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
 // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
 useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
@@ -2340,6 +2326,8 @@ const curbsideAssetsReady = Promise.all([
   weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ),
+  // v6.6.2: the backdrop's kit pieces baked in before the prewarm (it awaits these).
+  backdrop.ready,
   new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
     const byName = new Map<string, THREE.Object3D>();
     for (const c of gltf.scene.children) byName.set(c.name, c);
@@ -5739,11 +5727,11 @@ const loop = new EngineLoop({
       camera.updateProjectionMatrix();
     }
     // v6.6.2: traffic past the view distance takes no instance (an archetype with none nearer costs no draw); on
-    // phone 150 m (a car is a few pixels there on a phone's screen).
+    // phone 100 m (a car is a few pixels there on a phone's screen).
     traffic.setDrawRange(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? PHONE_DRAW_DISTANCE : wantFar + 12);
     packNear(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? PHONE_DRAW_DISTANCE : wantFar + 12);
     const propRadius =
-      pipeline.tier === 'phone' ? 105
+      pipeline.tier === 'phone' ? (isOverheadNow ? 105 : PHONE_PROP_DISTANCE)
         : pipeline.tier === 'low' ? 135
           : pipeline.tier === 'medium' ? 175
             : 250;

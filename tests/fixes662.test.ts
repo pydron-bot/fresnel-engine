@@ -11,6 +11,9 @@ import {
   bakeInstancedModel,
   createHorizonBackdrop,
   edgeRadius,
+  bakeKitPiece,
+  mergeBackdrop,
+  scatterOnRing,
   holdHalf,
   ringHeight,
   createShadowBox,
@@ -31,6 +34,8 @@ import { guardTimerQueries, timerQueryMayBegin } from '../src/webgpu/core/timing
 import { SHADOW_DIR_STEP } from '../src/webgpu/game/gameSky';
 import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';
 import { LOAD_SIZES, loadSizesOf } from '../examples/curbside-city/tierSizes';
+import { BACKDROP_KIT_FILES, BACKDROP_STYLES } from '../examples/curbside-city/backdrop';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /**
  * 6.6.2 (an external tester's real-GPU report): tier switches resize the load-sized pools, the WebGL timer-query
@@ -390,5 +395,49 @@ describe('headlights at dusk and at night (v6.6.2)', () => {
     expect(a.exposure).toBe(b.exposure);
     expect(a.lightIntensity).toBeCloseTo(b.lightIntensity);
     expect(a.hemiIntensity).toBeCloseTo(b.hemiIntensity);
+  });
+});
+
+describe('kit-built backdrop (Kenney Nature Kit, v6.6.2)', () => {
+  const load = (f: string) =>
+    new Promise<THREE.Object3D>((res, rej) => {
+      const buf = readFileSync(resolve(__dirname, `../examples/public/assets/curbside/backdrop/kenney-nature/${f}.glb`));
+      new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', (g) => res(g.scene), rej);
+    });
+
+  it('bakes a kit model to vertex colours through the map palette, and everything into one geometry', async () => {
+    const pine = await load('tree_pineTallA');
+    const g = bakeKitPiece(pine, BACKDROP_STYLES.northridge.palette)!;
+    expect(g.index).toBe(null);
+    const col = g.attributes.color;
+    const seen = new Set<number>();
+    for (let i = 0; i < col.count; i++) seen.add(new THREE.Color(col.getX(i), col.getY(i), col.getZ(i)).getHex());
+    // Frosted needles and dark bark, not the kit's own teal and orange.
+    expect(seen).toEqual(new Set([BACKDROP_STYLES.northridge.palette.leafsDark, BACKDROP_STYLES.northridge.palette.woodBarkDark]));
+    const ring = { cx: 0, cz: 0, halfX: 500, halfZ: 300, gap: 200, width: 800, height: 100, seed: 3, base: 0 };
+    const spots = scatterOnRing(ring, 50, { tFrom: 0.05, tTo: 0.4, scale: [18, 30], seed: 9 });
+    expect(spots).toEqual(scatterOnRing(ring, 50, { tFrom: 0.05, tTo: 0.4, scale: [18, 30], seed: 9 }));
+    for (const s of spots) {
+      expect(Math.hypot(s.x, s.z)).toBeGreaterThan(300 + 200 - 1);
+      expect(s.y).toBeCloseTo(ringHeight(s.a, s.t, 100, 3));
+    }
+    const hills = createHorizonBackdrop({ cx: 0, cz: 0, halfX: 500, halfZ: 300, gap: 200, width: 800, height: 100, low: 0x445533, high: 0x667744, seed: 3 }).geometry;
+    const merged = mergeBackdrop(hills, [{ geometry: g, spots }]);
+    expect(merged.attributes.position.count).toBe((hills.index ? hills.index.count : hills.attributes.position.count) + g.attributes.position.count * 50);
+    expect(Object.keys(merged.attributes).sort()).toEqual(['color', 'normal', 'position']);
+    // The hills plus 50 pines: one geometry, one draw.
+    expect(merged.attributes.position.count / 3).toBeLessThan(40000);
+  });
+
+  it('each map has its style: green treelines, snowy pines, cliffs and palms on the coasts', () => {
+    expect(BACKDROP_STYLES.city.pieces.flatMap((p) => p.files)).toContain('tree_oak');
+    expect(BACKDROP_STYLES.northridge.pieces.flatMap((p) => p.files).every((f) => f.startsWith('tree_pine'))).toBe(true);
+    for (const m of ['lowkey', 'testlake'] as const) {
+      const files = BACKDROP_STYLES[m].pieces.flatMap((p) => p.files);
+      expect(files).toContain('cliff_large_rock');
+      expect(files.some((f) => f.startsWith('tree_palm'))).toBe(true);
+    }
+    const used = new Set(Object.values(BACKDROP_STYLES).flatMap((s) => s.pieces.flatMap((p) => p.files)));
+    expect([...used].sort()).toEqual([...BACKDROP_KIT_FILES].sort());
   });
 });
