@@ -152,7 +152,7 @@ function readDeck(v: RampMapSource['roads']['edges'][number]['deck']): [number, 
 }
 
 /** The original's road graph, as much of it as ramp placement reads. */
-class Centrelines {
+export class Centrelines {
   readonly radius: number[];
   readonly edges: Edge[] = [];
   readonly raised: number[] = [];

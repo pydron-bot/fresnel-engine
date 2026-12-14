@@ -28,6 +28,7 @@ import type { CollisionWorld } from '../physics/collision';
 import {
   CAR_BODY,
   SEDAN,
+  bikeLean,
   createVehicleState,
   forwardSpeed,
   stepVehicle,
@@ -38,6 +39,7 @@ import {
 } from '../physics/arcadeVehicle';
 import { bodiesMayTouch, collideVehicleStatic, collideVehicles } from '../physics/vehicleContacts';
 import { rampBodyPitch } from '../physics/ramps';
+import { followLean, drawnLean, stepTipped, LEAN_FOLLOW, TIPPED_LIFT, TIPPED_ROLL } from '../physics/twoWheelers';
 
 /** Vehicle archetype id (free-form, chosen by the game, e.g. `'sedan'`). */
 export type TrafficArchetype = string;
@@ -71,6 +73,12 @@ export interface TrafficArchetypeDef {
   readonly emergencyShare?: number;
   /** Two-wheeler: leans harder into turns. */
   readonly twoWheeler?: boolean;
+  /**
+   * Ridden astride (v6.2.0, the original's `leanShare`): leans into its turns the original way, `leanOf(sim)` × this
+   * (1 a bike, 0.4 a snowmobile, 0.12 a quad), followed at `LEAN_FOLLOW` / s and capped at `MAX_LEAN`, and can be
+   * tipped over (`tipOver`). Overrides `twoWheeler`'s lean.
+   */
+  readonly leanShare?: number;
 }
 
 /** Complete traffic population & driver behaviour data for `TrafficSystem`. */
@@ -150,6 +158,13 @@ export interface ParkingSpotDef {
   x: number;
   z: number;
   heading: number;
+  /**
+   * The map's own vehicle parked here (v6.2.0; Curbside's `parking[].archetype`, e.g. Northridge's snowmobiles): one
+   * of this archetype stands here from the start and only here (`home`), in `paint` if given; the other parked cars
+   * never take the spot.
+   */
+  archetype?: TrafficArchetype;
+  paint?: number;
 }
 
 export interface SirenSource {
@@ -225,6 +240,14 @@ export interface TrafficAgent {
   recoverEdge: RoadEdge | null;
   recoverT: number;
   recoverRefresh: number;
+  /** A ridden vehicle's lean as it follows its target (uncapped; `roll` is it drawn, capped), rad. */
+  lean: number;
+  /** A bike knocked over in a crash: lies on its side (`TIPPED_ROLL`, raised `TIPPED_LIFT`), scraping to a stop. */
+  tipped: boolean;
+  /** The map's own spot this vehicle belongs to (`ParkingSpotDef.archetype`), or null. */
+  home: ParkingSpotDef | null;
+  /** A map-owned vehicle that was taken (`takeParked`): out of the world from then on. */
+  away: boolean;
 }
 
 /** Per-archetype physics for woken traffic (a game's handling tables); defaults to the reference sedan. */
@@ -241,6 +264,10 @@ export interface TrafficPhysicsTables {
   afterStep?: (agent: TrafficAgent, landed: number) => void;
   /** A woken car's extra statics after its walls (a game's ramp solids); `from`: where it was before the step. */
   collideExtra?: (agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void;
+  /** The ground under a woken car (`stepVehicle`'s `ground`: loose ground, snow), or undefined for tarmac. */
+  groundFor?: (agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined;
+  /** A woken car hit a wall or another car at `impact` m/s (a game throws a bike's rider off: `tipOver`). */
+  onCrash?: (agent: TrafficAgent, impact: number) => void;
 }
 
 const NO_CONTROLS: VehicleControls = { throttle: 0, steer: 0, handbrake: false };
@@ -419,6 +446,8 @@ export class TrafficSystem {
   private readonly healthFor: (archetype: TrafficArchetype) => number;
   private readonly afterStep: ((agent: TrafficAgent, landed: number) => void) | null;
   private readonly collideExtra: ((agent: TrafficAgent, from: { readonly x: number; readonly z: number }) => void) | null;
+  private readonly groundFor: ((agent: TrafficAgent) => { readonly grip: number; readonly top: number } | undefined) | null;
+  private readonly onCrash: ((agent: TrafficAgent, impact: number) => void) | null;
   private readonly fromScratch = { x: 0, z: 0 };
 
   /** Optional callback returning true when pedestrians are crossing at the far end of `edgeId` (so cars yield!). */
@@ -451,12 +480,16 @@ export class TrafficSystem {
     this.healthFor = (a) => phys?.healthFor?.(a) ?? 100;
     this.afterStep = phys?.afterStep ?? null;
     this.collideExtra = phys?.collideExtra ?? null;
+    this.groundFor = phys?.groundFor ?? null;
+    this.onCrash = phys?.onCrash ?? null;
     if (opts.seed) this.rngState = opts.seed >>> 0;
     this.profile = opts.profile ?? DEFAULT_TRAFFIC_PROFILE;
     const profile = this.profile;
 
+    // The map's own vehicles keep their spots; everyone else parks in the rest.
+    const homes = (opts.parkingSpots ?? []).filter((p) => p.archetype !== undefined);
     if (opts.parkingSpots && opts.parkingSpots.length > 0) {
-      this.parkingSpots.push(...opts.parkingSpots);
+      this.parkingSpots.push(...opts.parkingSpots.filter((p) => p.archetype === undefined));
     }
     for (let ei = 0; ei < graph.edges.length; ei++) {
       const e = graph.edges[ei];
@@ -474,7 +507,7 @@ export class TrafficSystem {
     const hasEdges = graph.edges.length > 0;
     const movingCount = hasEdges ? Math.min(count, graph.edges.length) : 0;
     const parkedCount = hasEdges || this.parkingSpots.length > 0 ? (opts.parkedCount ?? 0) : 0;
-    const n = movingCount + parkedCount;
+    const n = movingCount + parkedCount + homes.length;
 
     this.overtakeTarget = new Int32Array(n).fill(-1);
     this.overtakeAbortFrom = new Int32Array(n).fill(-1);
@@ -524,23 +557,30 @@ export class TrafficSystem {
 
     for (let i = 0; i < n; i++) {
       const isParkedSlot = i >= movingCount;
+      const home = i >= movingCount + parkedCount ? homes[i - movingCount - parkedCount] : null;
       const edge = hasEdges
         ? graph.edges[Math.floor((i / Math.max(1, movingCount)) * graph.edges.length) % graph.edges.length]
         : NULL_EDGE;
       const t = 0.2 + ((i * 0.37) % 0.55);
-      const archetype: TrafficArchetype = isParkedSlot
+      const archetype: TrafficArchetype = home
+        ? home.archetype!
+        : isParkedSlot
         ? profile.parkable[Math.floor(this.rand() * profile.parkable.length)]
         : pickTrafficArchetype(profile.mix, () => this.rand());
       const def = profile.archetypes[archetype];
       const isPolice = def?.police === true;
       const emergencyShare = def?.emergencyShare ?? 0;
       const emergency = !isParkedSlot && emergencyShare > 0 && this.rand() < emergencyShare;
-      const paintHex = trafficPaintHex(archetype, () => this.rand(), profile);
+      const paintHex = home?.paint ?? trafficPaintHex(archetype, () => this.rand(), profile);
       const trait: DriverTrait = isPolice || emergency ? profile.defaultTrait : rollDriverTrait(this.rand(), profile);
       const tune = this.traitTune(trait);
 
       let x = 0, z = 0, yaw = 0;
-      if (isParkedSlot && this.parkingSpots.length > 0) {
+      if (home) {
+        x = home.x;
+        z = home.z;
+        yaw = home.heading;
+      } else if (isParkedSlot && this.parkingSpots.length > 0) {
         const sp = this.parkingSpots[(i * 19) % this.parkingSpots.length];
         x = sp.x;
         z = sp.z;
@@ -604,6 +644,10 @@ export class TrafficSystem {
         recoverEdge: null,
         recoverT: 0,
         recoverRefresh: 0,
+        lean: 0,
+        tipped: false,
+        home,
+        away: false,
       });
       const ag = this.agents[this.agents.length - 1];
       ag.sim.body = this.bodyFor(archetype);
@@ -1017,6 +1061,7 @@ export class TrafficSystem {
 
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
+      if (a.away) continue;
       if (a.sceneLocked) {
         this.resetAgentClaims(a);
         if (a.loose) this.settle(a);
@@ -1487,11 +1532,18 @@ export class TrafficSystem {
       const targetSteer = THREE.MathUtils.clamp(a.yawRate * 0.48, -0.45, 0.45);
       a.steerAngle += (targetSteer - a.steerAngle) * Math.min(1, safeDt * 12);
 
-      const isBike = this.profile.archetypes[a.archetype]?.twoWheeler === true;
-      const rollScale = isBike ? 0.022 : 0.0085;
-      const rollCap = isBike ? 0.28 : 0.075;
-      const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
-      a.roll += (targetRoll - a.roll) * Math.min(1, safeDt * 8);
+      const leanShare = this.profile.archetypes[a.archetype]?.leanShare;
+      if (leanShare !== undefined) {
+        // Ridden astride (1:1 original): its lane motion as the sim's (`leanOf`: yaw rate × forward speed).
+        a.lean += (bikeLean(a.yawRate * a.speed) * leanShare - a.lean) * Math.min(1, safeDt * LEAN_FOLLOW);
+        a.roll = drawnLean(a.lean);
+      } else {
+        const isBike = this.profile.archetypes[a.archetype]?.twoWheeler === true;
+        const rollScale = isBike ? 0.022 : 0.0085;
+        const rollCap = isBike ? 0.28 : 0.075;
+        const targetRoll = THREE.MathUtils.clamp(-a.yawRate * a.speed * rollScale, -rollCap, rollCap);
+        a.roll += (targetRoll - a.roll) * Math.min(1, safeDt * 8);
+      }
       const targetPitch = THREE.MathUtils.clamp(-longAccel * 0.004, -0.045, 0.045);
       a.pitch += (targetPitch - a.pitch) * Math.min(1, safeDt * 8);
     }
@@ -1514,6 +1566,10 @@ export class TrafficSystem {
         if (impact > 0 || bx !== b.sim.x || bz !== b.sim.z) {
           this.wake(b);
           this.pullFromSim(a);
+        }
+        if (impact > 0 && this.onCrash) {
+          this.onCrash(a, impact);
+          this.onCrash(b, impact);
         }
       }
     }
@@ -1578,6 +1634,39 @@ export class TrafficSystem {
     this.pullFromSim(a);
   }
 
+  /**
+   * The player took a parked car. A map-owned one (`home`) leaves the world (the player now has it); any other is
+   * recycled to a free spot `[minR, maxR]` m from (`cx`, `cz`), as `recycleParkedNear`.
+   */
+  takeParked(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    if (!a.home) {
+      this.recycleParkedNear(a, cx, cz, minR, maxR);
+      return;
+    }
+    this.resetAgentClaims(a);
+    if (a.loose) this.settle(a);
+    a.away = true;
+    a.x = a.z = 1e6;
+    a.speed = 0;
+    this.mirrorSim(a);
+  }
+
+  /**
+   * A bike's rider thrown off in a hard crash (1:1 original `throwRider`): the bike is left on its side, nobody
+   * aboard, scraping to a stop on physics. The game puts the rider on the road. Returns false if it was already down.
+   */
+  tipOver(a: TrafficAgent): boolean {
+    if (a.tipped || a.sceneLocked) return false;
+    a.tipped = true;
+    a.occupied = false;
+    a.lean = 0;
+    a.roll = TIPPED_ROLL;
+    a.rageTimer = 0;
+    a.panicTimer = 0;
+    this.wake(a);
+    return true;
+  }
+
   /** One step of a woken car: `stepVehicle`, walls, and (with a driver) the drive back to its lane. */
   private stepLoose(a: TrafficAgent, dt: number, collision?: CollisionWorld): void {
     const s = a.sim;
@@ -1592,16 +1681,26 @@ export class TrafficSystem {
     }
     this.fromScratch.x = s.x;
     this.fromScratch.z = s.z;
-    const landed = stepVehicle(s, c, this.specFor(a.archetype), dt);
+    const ground = this.groundFor?.(a);
+    // A bike on its side scrapes along (1:1 original: `slideOnSide`, then the integrator with no controls).
+    const landed = a.tipped ? stepTipped(s, this.specFor(a.archetype), dt, undefined, ground) : stepVehicle(s, c, this.specFor(a.archetype), dt, undefined, ground);
     this.afterStep?.(a, landed);
-    if (collision) collideVehicleStatic(s, collision, undefined, this.fromScratch);
+    const wallImpact = collision ? collideVehicleStatic(s, collision, undefined, this.fromScratch) : 0;
     this.collideExtra?.(a, this.fromScratch);
     this.pullFromSim(a);
+    if (wallImpact > 0) this.onCrash?.(a, wallImpact);
     a.braking = c.throttle < 0 || (a.hazards && Math.sin(a.looseTime * 10) > 0);
     a.steerAngle += (THREE.MathUtils.clamp(-c.steer * 0.45, -0.45, 0.45) - a.steerAngle) * Math.min(1, dt * 12);
     const sp = Math.hypot(s.vx, s.vz);
-    const targetRoll = THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
-    a.roll += (targetRoll - a.roll) * Math.min(1, dt * 8);
+    const leanShare = this.profile.archetypes[a.archetype]?.leanShare;
+    if (a.tipped) a.roll = TIPPED_ROLL;
+    else if (leanShare !== undefined) {
+      a.lean = followLean(a.lean, s, leanShare, dt, a.wrecked);
+      a.roll = drawnLean(a.lean);
+    } else {
+      const targetRoll = THREE.MathUtils.clamp(-s.yawRate * sp * 0.0085, -0.075, 0.075);
+      a.roll += (targetRoll - a.roll) * Math.min(1, dt * 8);
+    }
     // Up a ramp the nose lifts; in the air it follows the arc.
     a.pitch += (rampBodyPitch(s) - a.pitch) * Math.min(1, dt * 8);
 
@@ -1722,6 +1821,8 @@ export class TrafficSystem {
   }
 
   recycleParkedNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    // The map's own vehicles stay where the map parked them (or wherever they were shoved).
+    if (a.home) return;
     if (this.parkingSpots.length === 0) return;
     const minR2 = minR * minR;
     const maxR2 = maxR * maxR;
@@ -1753,6 +1854,8 @@ export class TrafficSystem {
       a.yawRate = 0;
       a.steerAngle = 0;
       a.roll = 0;
+      a.lean = 0;
+      a.tipped = false;
       a.pitch = 0;
       a.parked = true;
       a.occupied = false;
@@ -1809,6 +1912,8 @@ export class TrafficSystem {
       a.yawRate = 0;
       a.steerAngle = 0;
       a.roll = 0;
+      a.lean = 0;
+      a.tipped = false;
       a.pitch = 0;
       a.laneOffset = 2.6;
       a.overtaking = false;
@@ -1841,7 +1946,7 @@ export class TrafficSystem {
       for (const batch of this.archetypeBatches) {
         for (let k = 0; k < batch.agentIndices.length; k++) {
           const a = this.agents[batch.agentIndices[k]];
-          const y = a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z);
+          const y = (a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z)) + (a.tipped ? TIPPED_LIFT : 0);
           this.dummy.position.set(a.x, y, a.z);
           this.dummy.rotation.order = 'YXZ';
           this.dummy.rotation.set(a.pitch, a.yaw, a.roll);
@@ -1873,7 +1978,7 @@ export class TrafficSystem {
     const flash = Math.sin(simTime * 16) > 0;
     for (let i = 0; i < this.agents.length; i++) {
       const a = this.agents[i];
-      const y = a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z);
+      const y = (a.loose && a.sim.y > 0 ? a.sim.y : this.heightAt(a.x, a.z)) + (a.tipped ? TIPPED_LIFT : 0);
 
       this.dummy.position.set(a.x, y, a.z);
       this.dummy.rotation.order = 'YXZ';

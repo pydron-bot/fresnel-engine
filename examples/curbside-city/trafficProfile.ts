@@ -5,6 +5,7 @@
  * distracted 11%`) with their tunings and road-rage odds. Fed into the engine's generic `TrafficSystem`.
  */
 import type { DriverTraitTune, TrafficArchetypeDef, TrafficProfile } from '../../src/index';
+import { leanShare } from './vehicles';
 
 export type CurbsideTrafficArchetype =
   | 'sedan'
@@ -30,7 +31,8 @@ export type CurbsideTrafficArchetype =
   | 'wagon'
   | 'logging_truck'
   | 'rv'
-  | 'snowplough';
+  | 'snowplough'
+  | 'snowmobile';
 
 export type CurbsideDriverTrait = 'normal' | 'speeder' | 'cautious' | 'hothead' | 'distracted';
 
@@ -111,9 +113,10 @@ export const TRAFFIC_ARCHETYPES: Readonly<Record<CurbsideTrafficArchetype, Traff
   police: { paint: 0xf2f2f2, police: true },
   police_suv: { paint: 0xf2f2f2, police: true },
   swat: { paint: 0x1b1f27, police: true },
-  cop_bike: { paint: 0xf2f2f2, police: true, twoWheeler: true },
-  scooter: { twoWheeler: true },
-  atv: {},
+  // Ridden astride (v6.2.0): they lean the original's way (`leanShare`: a bike all, a snowmobile some, a quad hardly).
+  cop_bike: { paint: 0xf2f2f2, police: true, twoWheeler: true, leanShare: leanShare('cop_bike') },
+  scooter: { twoWheeler: true, leanShare: leanShare('scooter') },
+  atv: { leanShare: leanShare('atv') },
   bus: { paint: 0xe8a21e },
   limo: { paint: [0x121316, 0xf2f2ee, 0x1c1c24] },
   garbage_truck: { paint: 0x3f7a3a },
@@ -125,6 +128,8 @@ export const TRAFFIC_ARCHETYPES: Readonly<Record<CurbsideTrafficArchetype, Traff
   logging_truck: { paint: [0xc8342b, 0x2f6fc0, 0x3d7a4a, 0xe8b923, 0x1f2328] },
   rv: { paint: [0xefe8d6, 0xe6dcc4] },
   snowplough: { paint: 0xe8782a },
+  // Only ever the map's own (Northridge's parked pair: `parking[].archetype`), in its own red.
+  snowmobile: { leanShare: leanShare('snowmobile') },
 };
 
 /** Curbside City traffic (downtown mix). */

@@ -32,6 +32,10 @@ import {
   type PursuitInput,
 } from './curbsidePhysics';
 import { VEHICLE_HEALTH } from './vehicles';
+import { driverDoorPosition } from '../../src/index';
+
+/** An officer thrown off a police bike lies on the road this long (the original's `knockDown(…, 2.5)`), s. */
+const BIKE_OFFICER_DOWN = 2.5;
 
 // ---- Exact Original Curbside Police Liveries & Uniforms (`src/systems/police.ts`) ----
 export const POLICE_PAINT_HEX = 0xf2f2f2;
@@ -1015,6 +1019,8 @@ export interface DeployedOfficerState {
   yaw: number;
   hp: number;
   stunTimer: number;
+  /** Knocked flat (thrown off a police bike, v6.2.0): lies on the road this long more, s (`stunTimer` holds them). */
+  knocked: number;
   coughTimer: number;
   shootCooldown: number;
   seesPlayer: boolean;
@@ -1054,6 +1060,8 @@ export interface PoliceVehicleSlot {
   /** IDs of officers currently deployed on foot belonging to this cruiser. */
   officerIds: number[];
   carLost: boolean;
+  /** A police bike down in a hard crash (v6.2.0, `tipBike`): it lies on its side, its officer thrown off. */
+  tipped: boolean;
 }
 
 export interface PoliceStepContext {
@@ -1146,6 +1154,7 @@ export class CurbsidePoliceForce {
         roadblockDirZ: 1,
         officerIds: [],
         carLost: false,
+        tipped: false,
       });
     }
 
@@ -1163,6 +1172,7 @@ export class CurbsidePoliceForce {
         yaw: 0,
         hp: 65,
         stunTimer: 0,
+        knocked: 0,
         coughTimer: 0,
         shootCooldown: 0.5,
         seesPlayer: false,
@@ -1187,6 +1197,7 @@ export class CurbsidePoliceForce {
       s.inDuty = false;
       s.dismissed = false;
       s.carLost = false;
+      s.tipped = false;
       s.officerIds.length = 0;
       resetCarMotion(s.phys);
     }
@@ -1210,7 +1221,7 @@ export class CurbsidePoliceForce {
   get activePursuitCount(): number {
     let n = 0;
     for (const s of this.slots) {
-      if (s.inDuty && !s.dismissed && s.role === 'pursuit' && !s.carLost) n++;
+      if (s.inDuty && !s.dismissed && s.role === 'pursuit' && !s.carLost && !s.tipped) n++;
     }
     return n;
   }
@@ -1380,12 +1391,41 @@ export class CurbsidePoliceForce {
     slot.yaw = yaw;
     slot.hp = isSwat ? 95 : 65;
     slot.stunTimer = 0;
+    slot.knocked = 0;
     slot.coughTimer = 0;
     slot.shootCooldown = 0.45 + this.rand() * 0.5;
     slot.seesPlayer = true;
     slot.mode = mode;
     if (unit) unit.officerIds.push(slot.id);
     return slot;
+  }
+
+  /**
+   * A police bike crashed hard (v6.2.0, 1:1 original `main.ts` `throwRider` + `systems/police.ts`): the bike is
+   * left on its side and its officer thrown off by the driver's side, knocked flat `BIKE_OFFICER_DOWN` s, then on
+   * foot without a unit. False if it isn't an on-duty bike still up.
+   */
+  tipBike(slotIndex: number, collision?: CollisionWorld | null): boolean {
+    const s = this.slots[slotIndex];
+    if (!s || !s.inDuty || s.carLost || s.tipped || s.kind !== 'bike') return false;
+    s.tipped = true;
+    s.role = 'pursuit';
+    if (s.aboard > 0) {
+      const door = driverDoorPosition(s.phys);
+      const safe = collision ? collision.resolveCircle(door.x, door.z, 0.44) : door;
+      const o = this.spawnOfficer(null, safe.x, safe.z, s.phys.heading, false, 'chase');
+      if (o) {
+        o.stunTimer = BIKE_OFFICER_DOWN;
+        o.knocked = BIKE_OFFICER_DOWN;
+      }
+      s.aboard = 0;
+    }
+    for (const oid of s.officerIds) {
+      const o = this.officers[oid];
+      if (o) o.unitSlot = -1;
+    }
+    s.officerIds.length = 0;
+    return true;
   }
 
   /** Deploy `count` officers from stopped cruiser `s` onto safe ground beside its doors! */
@@ -1439,6 +1479,7 @@ export class CurbsidePoliceForce {
       slot.inDuty = true;
       slot.dismissed = false;
       slot.carLost = false;
+      slot.tipped = false;
       slot.role = 'roadblock';
       slot.officerIds.length = 0;
       slot.roadblockAge = 0;
@@ -1569,7 +1610,7 @@ export class CurbsidePoliceForce {
     if (curPursuit > wantUnits) {
       // Dismiss farthest units first -> they wait for officers, switch off sirens, and cruise back to patrol!
       const candidates = this.slots
-        .filter((s) => s.inDuty && !s.dismissed && s.role === 'pursuit')
+        .filter((s) => s.inDuty && !s.dismissed && s.role === 'pursuit' && !s.tipped)
         .sort(
           (a, b) =>
             Math.hypot(b.phys.x - ctx.suspectX, b.phys.z - ctx.suspectZ) -
@@ -1609,6 +1650,7 @@ export class CurbsidePoliceForce {
           slot.inDuty = true;
           slot.dismissed = false;
           slot.carLost = false;
+      slot.tipped = false;
           slot.role = 'pursuit';
           slot.officerIds.length = 0;
           slot.stallTimer = 0;
@@ -1650,6 +1692,16 @@ export class CurbsidePoliceForce {
       const distToSuspect = Math.hypot(ctx.suspectX - s.phys.x, ctx.suspectZ - s.phys.z);
       const carSpeed = Math.hypot(s.phys.vx, s.phys.vz);
       const offscreen = !isInsideView(s.phys.x, s.phys.z, ctx.viewRect, 14);
+
+      // A police bike down lies where it fell (nobody aboard) until it's well out of sight.
+      if (s.tipped) {
+        if (offscreen && distToSuspect > 85) {
+          s.inDuty = false;
+          s.tipped = false;
+          s.dismissed = false;
+        }
+        continue;
+      }
 
       // Smoke cloud confusion (`Daze`: 1/3 crawl, 1/3 stop, 1/3 wrong turn!)
       if (!s.dismissed && s.role === 'pursuit' && smoke.inCloud(s.phys.x, s.phys.z)) {
@@ -1803,6 +1855,7 @@ export class CurbsidePoliceForce {
         continue;
       }
 
+      if (o.knocked > 0) o.knocked = Math.max(0, o.knocked - dt);
       if (o.stunTimer > 0) {
         o.stunTimer = Math.max(0, o.stunTimer - dt);
         o.vx = o.vz = 0;

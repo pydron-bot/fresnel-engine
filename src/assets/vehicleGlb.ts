@@ -278,6 +278,29 @@ export class VehicleGlbLibrary {
     return [...this.roots.keys()];
   }
 
+  private readonly seats = new Map<string, THREE.Vector3 | null>();
+
+  /**
+   * Where a ridden vehicle's rider sits (its `<arch>_seat` empty, in the archetype root's space: where the rider's
+   * hips go), or null if the model has none. Cached; don't mutate the result.
+   */
+  seatOf(archetype: string): THREE.Vector3 | null {
+    if (this.seats.has(archetype)) return this.seats.get(archetype)!;
+    const src = this.roots.get(archetype);
+    let seat: THREE.Vector3 | null = null;
+    if (src) {
+      src.position.set(0, 0, 0);
+      src.updateMatrixWorld(true);
+      const seatObj = src.getObjectByName(`${archetype}_seat`);
+      if (seatObj) {
+        const m = new THREE.Matrix4().multiplyMatrices(new THREE.Matrix4().copy(src.matrixWorld).invert(), seatObj.matrixWorld);
+        seat = new THREE.Vector3().setFromMatrixPosition(m);
+      }
+    }
+    this.seats.set(archetype, seat);
+    return seat;
+  }
+
   /**
    * Create an individual high-detail 3D vehicle in a SINGLE draw call (merged vertex-tagged geometry
    * with GPU front-wheel steering, crisp `vehicle_decals.png` overlay, lights & red/blue siren bars!).

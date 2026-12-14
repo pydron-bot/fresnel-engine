@@ -117,6 +117,9 @@ export class CharacterActor {
   private oneShotAction: THREE.AnimationAction | null = null;
   private oneShotTimer = 0;
   private handMountCache: { bone: THREE.Object3D; localPos: THREE.Vector3; gripQuat: THREE.Quaternion } | null = null;
+  /** Riding (`mount`): what the skinned model sits on, and its meshes' own shadow flags to give back. */
+  private mountParent: THREE.Object3D | null = null;
+  private readonly mountShadows = new Map<THREE.Object3D, boolean>();
 
   private readonly LIMBS: [number, number, number][] = [
     [J_PELVIS, J_SPINE, 0.125], [J_CHEST, J_NECK, 0.056], [J_NECK, J_HEAD, 0.048],
@@ -260,7 +263,7 @@ export class CharacterActor {
     const a = THREE.MathUtils.clamp(alpha, 0, 1);
     this.bodyPose.positionAt(a, this.renderPosition);
     this.renderYaw = this.bodyPose.yawAt(a);
-    if (!this.group.visible) return;
+    if (!this.group.visible || this.mountParent) return;
     if (this.skinnedRoot) {
       this.rootPose.apply(this.skinnedRoot, a);
     } else {
@@ -321,6 +324,14 @@ export class CharacterActor {
   update(dt: number, time: number, ctrl: CharacterControlInput | null, collisionWorld?: CollisionWorld): void {
     const safeDt = Math.min(Math.max(dt, 0.001), 0.04);
     this.capturePrevious();
+    if (this.mountParent) {
+      // Riding: the vehicle carries the model; only the Ride clip plays.
+      if (this.mixer) {
+        this.playClip('ride', 0.15);
+        this.mixer.update(safeDt);
+      }
+      return;
+    }
     if (!this.group.visible && !ctrl) return;
     this.lastStepDt = safeDt;
 
@@ -519,6 +530,7 @@ export class CharacterActor {
    */
   attachSkinnedModel(root: THREE.Object3D | null, clips: readonly THREE.AnimationClip[] = []): void {
     if (this.skinnedRoot) {
+      this.dismount();
       this.skinnedRoot.removeFromParent();
     }
     this.mixer?.stopAllAction();
@@ -567,6 +579,60 @@ export class CharacterActor {
     this.syncVisuals(0);
     this.snapNext = true;
     this.commitVisualPose();
+  }
+
+  /** Is the skinned model sitting on a vehicle (`mount`)? */
+  get mounted(): boolean {
+    return this.mountParent !== null;
+  }
+
+  /**
+   * Ride a vehicle (a bike, a quad, a snowmobile): the skinned model sits on `parent` (the vehicle's model root, so
+   * it leans and tips with it) with its root at local (x, y, z) (the seat, less the `Ride` clip's hip height:
+   * `RIDE_HIP`), facing the vehicle's way, playing its `Ride` clip and casting no shadow (as the original's riders).
+   * Shown (`visible`, e.g. not from a first-person camera) whatever `group` is. Call again each step to move the
+   * seat; `dismount` puts it back. False without a skinned model.
+   */
+  mount(parent: THREE.Object3D, x: number, y: number, z: number, visible = true): boolean {
+    const root = this.skinnedRoot;
+    if (!root) return false;
+    if (this.mountParent !== parent) {
+      if (!this.mountParent) {
+        this.mountShadows.clear();
+        root.traverse((o) => {
+          if ((o as THREE.Mesh).isMesh) {
+            this.mountShadows.set(o, o.castShadow);
+            o.castShadow = false;
+          }
+        });
+      }
+      parent.add(root);
+      this.mountParent = parent;
+      this.ragdoll = false;
+      this.recoveryT = 1;
+      if (this.activeAimClip && this.upperActions[this.activeAimClip]) this.upperActions[this.activeAimClip].setEffectiveWeight(0);
+      this.playClip('ride', 0.15);
+    }
+    root.position.set(x, y, z);
+    root.quaternion.identity();
+    root.visible = visible;
+    return true;
+  }
+
+  /** Off the vehicle: the skinned model goes back to the character (stood at `position`, facing `yaw`). */
+  dismount(): void {
+    const root = this.skinnedRoot;
+    if (!this.mountParent || !root) {
+      this.mountParent = null;
+      return;
+    }
+    this.mountParent = null;
+    this.group.add(root);
+    for (const [o, cast] of this.mountShadows) o.castShadow = cast;
+    this.mountShadows.clear();
+    root.position.copy(this.position);
+    root.quaternion.setFromAxisAngle(this.upAxis, this.yaw);
+    this.snapNext = true;
   }
 
   /** Set or clear an upper-body aim stance (`'aim' | 'aimboth' | 'aimrocket' | null`) that layers over Walk/Run. */

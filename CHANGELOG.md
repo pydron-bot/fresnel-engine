@@ -1,5 +1,53 @@
 # Changelog
 
+## 6.2.0
+
+### Curbside Phase 1c: loose-ground and snow grip, two-wheelers
+- **`src/world/looseGround.ts`** (1:1 original `world/looseGround.ts`): `GROUND_GRIP` per surface (grip, top speed:
+  paved 1 / 1, gravel 0.8 / 0.92, dirt 0.75 / 0.85, forest floor 0.7 / 0.55, meadow 0.85 / 0.8), `MUD` 0.6 / 0.6 on
+  dirt and forest floor past 0.45 wetness, snow past 0.25 cover (× 0.82 / × 0.95) and 0.6 (× 0.66 / × 0.86) beating
+  mud; `rideGrip` for what it runs on (`GroundRide`: `tyres`; a `quad`'s knobblies, at home off the tarmac, its own
+  mud 0.8 / 0.85; a `sled`, 1 / 1 anywhere on snow, 0.7 / 0.5 on bare tarmac); `isLoose`, `crunchOf`. The surface
+  under a car (`surfaceSampler`): the road's style kerb to kerb (a junction loose only if every road meeting there
+  is), else the country's ground. Ported with it, as the original builds it: the rural layer of `bakeIslandField`
+  (`bakeRuralField`, `fillPolygon`, `ruralAt`, 4 m cells), `stampCountryGround` (lawns round lots, 4.5 m verges
+  along roads, over forest floor and open woods only) and the road graph's `nearest` (`SurfaceRoads`: spatial hash,
+  junction discs, decks within 2.5 m of the floor). Its `GroundGrip` is `stepVehicle`'s `ground`.
+- **`src/physics/twoWheelers.ts`** (1:1 `game/streetLife.ts`, `main.ts` `throwRider`): `followLean` (toward
+  `leanOf × share` at 10 / s; a wreck sits up) and `drawnLean` (capped at 0.62 rad), `RIDE_HIP` 0.75 m (the Ride
+  clip's hips over its root), `TIPPED_ROLL` 1.38 rad raised `TIPPED_LIFT` 0.28 m, `stepTipped` (`slideOnSide`:
+  speed × e^−2.4dt, yaw × e^−5dt, then the integrator with no controls), `throwPush` (min(9, 3 + 0.4 × impact)),
+  `BIKE_THROW_STUN` 1.6 s, `BIKE_THROW_HURT` 1.4 per m/s.
+- **`CharacterActor.mount(parent, x, y, z)` / `dismount()`**: a skinned character rides a vehicle (under its model,
+  so it leans and tips with it), playing its `Ride` clip and casting no shadow, as the original's riders.
+- **`TrafficSystem`**: `TrafficArchetypeDef.leanShare` (ridden astride: the original's lean in lane and on physics,
+  replacing `twoWheeler`'s for them); `tipOver(agent)` (on its side, nobody aboard, scraping to a stop on physics,
+  drawn rolled and raised); physics hooks `groundFor(agent)` (woken cars on the ground under them) and
+  `onCrash(agent, impact)` (walls and car-on-car); `ParkingSpotDef.archetype` / `paint` (a map's own vehicle at its own
+  spot only) and `takeParked` (taken, a map-owned one leaves the world). `VehicleGlbLibrary.seatOf(archetype)`.
+- **Curbside** (`examples/curbside-city/looseGround.ts`): Northridge bakes its ground field over the island's bounds
+  as the original does; the City, Low Key and the test lake have no country ground and drive as before. The player,
+  police and woken traffic get their grip each step from the surface under them (cached until a car has moved
+  0.25 m, as the original's `vehicleSurface`), what they run on (snowmobile `sled`, quad `quad`, else `tyres`) and the
+  weather's `wetness` / `snowCover` (Fresnel's `WeatherSystem` until the original's weather cycle, Phase 6:
+  Northridge starts in snow, so its cover passes 0.25 after ~2.5 s and 0.6 after ~8 s of play). Fresnel draws map
+  roads straight from junction to junction (Phase 1b), so in game the lookup reads those straight roads (the 1:1
+  tests read the original's curved centrelines). The player on a scooter, police bike, quad or snowmobile rides it as
+  their own character on its `<arch>_seat` in the Ride pose; bikes lean (scooter and police bike 1, snowmobile 0.4,
+  quad 0.12; police bikes and traffic riders too, replacing the invented roll); a crash over 8 m/s (wall, traffic,
+  police) throws the rider off over the bars by the driver's side (the player ragdolls 1.6 s and loses 1.4 armour
+  per m/s; a traffic rider is knocked flat 2.5 s, picking a fight if the player rammed them; a police officer lies
+  2.5 s, then goes on foot without a unit) and leaves the bike on its side sliding to a stop until someone gets back
+  on (replacing the invented 4.2 m/s eject). Traffic riders sit on the seat (they stood at the bike's origin).
+  Northridge's two parked snowmobiles (`parking[].archetype`, red `#c8342b`) are there to take.
+  `curbsideDemo.applyArchetypeVehicle`, `groundUnder`, `playerTipped`, `playerLean`.
+- `tests/looseGroundAndTwoWheelers1to1.test.ts` against the original run headlessly
+  (`tests/fixtures/curbsideLooseGround1to1.json`): every ride × surface × wetness × snow threshold; Northridge's ground
+  field byte for byte before and after the lawns and verges; the surface on a 3.7 m grid over the whole map
+  (328,329 points) and on the bridges; trajectories and lean on eight ride / ground pairs and two tipped slides to
+  1e-9; the traffic lean, `tipOver`, hooks, map-owned parking and the police bike going down. The seeded traffic
+  snapshot's one scooter now rolls the original's way.
+
 ## 6.1.0
 
 ### Curbside Phase 1b: ramps, kickers, stunts and style-only nitro

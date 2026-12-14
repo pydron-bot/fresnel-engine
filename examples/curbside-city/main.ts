@@ -34,7 +34,8 @@ import {
   type ShopItem,
   type VehicleArchetype,
 } from './economy';
-import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from './vehicles';
+import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
+import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
 import { CurbsideAudioController } from './radioAudio';
 import {
   COP_OUTFIT_HEX,
@@ -159,6 +160,17 @@ import {
   NITRO_NEAR_MISS,
   NITRO_STUNT,
   StuntTracker,
+  BIKE_THROW_HURT,
+  BIKE_THROW_STUN,
+  RIDE_HIP,
+  TIPPED_LIFT,
+  TIPPED_ROLL,
+  bikeThrows,
+  driverDoorPosition,
+  drawnLean,
+  followLean,
+  stepTipped,
+  throwPush,
   type CarContact,
   type TrafficAgent,
   VehicleActor,
@@ -521,7 +533,24 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
 }
 
 const isPhoneTier = pipeline.tier === 'phone';
-const mapParkingSpots = (cityData as CityMapFile & { parking?: { x: number; z: number; heading: number }[] }).parking;
+/** The paint of a map's own parked vehicles (a spot with an archetype: Northridge's snowmobiles; original `islandWorld.ts` `OWN_PAINT`). */
+const OWN_PAINT: Partial<Record<VehicleArchetype, number>> = { snowmobile: 0xc8342b, atv: 0x3d8f4a, snowplough: 0xe8782a };
+const mapParkingSpots = (cityData as CityMapFile & { parking?: { x: number; z: number; heading: number; archetype?: string }[] }).parking?.map((p) =>
+  p.archetype && p.archetype in VEHICLE_SPECS
+    ? { x: p.x, z: p.z, heading: p.heading, archetype: p.archetype, ...(OWN_PAINT[p.archetype as VehicleArchetype] !== undefined ? { paint: OWN_PAINT[p.archetype as VehicleArchetype] } : {}) }
+    : { x: p.x, z: p.z, heading: p.heading },
+);
+
+// v6.2.0 loose ground (1:1 original `world/looseGround.ts`): what each car's tyres are on (a map's country ground,
+// its gravel and dirt roads; Northridge only: the other maps have none and drive as before) and the grip that gives
+// what it runs on (tyres, a quad's knobblies, a snowmobile's skis) at the weather's wetness and snow cover.
+const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
+const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
+/** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
+function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
+  return vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
+}
+
 const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfaceHeight, {
   profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
   parkedCount: isPhoneTier ? 14 : 26,
@@ -544,6 +573,11 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
       if (curbsideRamps.length > 0 && !a.sim.airborne && a.sim.y <= 0 && !enteringRamp(a.sim, curbsideRamps)) {
         collideVehicleStatic(a.sim, rampWorld, undefined, from);
       }
+    },
+    // v6.2.0: woken cars on the loose ground too, and a hard crash throws a bike's rider off.
+    groundFor: (a) => groundUnder(a.sim, a.archetype),
+    onCrash: (a, impact) => {
+      if (isBike(a.archetype as VehicleArchetype) && bikeThrows(impact)) throwTrafficRider(a, impact, false);
     },
   },
 });
@@ -678,6 +712,78 @@ function ejectTrafficDriver(ag: { x: number; z: number; yaw: number; trait?: str
   }
 }
 
+/**
+ * A traffic bike crashed hard (1:1 original `main.ts` `throwRider`, at an impact over `BIKE_THROW_IMPACT`): it's
+ * left on its side (`TrafficSystem.tipOver`) and whoever was riding it is thrown off over the bars, flung on along
+ * the way it was going and knocked flat 2.5 s. `byPlayer`: the player rammed it (they pick a fight).
+ */
+function throwTrafficRider(a: TrafficAgent, impact: number, byPlayer: boolean): void {
+  const s = a.sim;
+  const fromX = s.x - s.vx;
+  const fromZ = s.z - s.vz;
+  const rider = a.occupied && !a.parked;
+  if (!traffic.tipOver(a) || !rider) return;
+  const refPos = onFoot ? player.position : car.position;
+  let ped: SidewalkPed | null = null;
+  let bestD2 = -1;
+  for (let i = 0; i < crowd.pedestrians.length; i++) {
+    const p = crowd.pedestrians[i];
+    if (p.sceneLocked) continue;
+    const d2 = (p.x - refPos.x) ** 2 + (p.z - refPos.z) ** 2;
+    if (d2 > bestD2) {
+      bestD2 = d2;
+      ped = p;
+    }
+  }
+  if (!ped) return;
+  const door = driverDoorPosition(s);
+  const safe = collision.resolveCircle(door.x, door.z, 0.42);
+  ped.x = safe.x;
+  ped.z = safe.z;
+  ped.yaw = s.heading;
+  ped.hp = 100;
+  ped.injured = false;
+  ped.burning = 0;
+  ped.suspect = false;
+  ped.temper = a.trait === 'hothead' ? 'fighter' : a.trait === 'speeder' ? 'armed' : 'calm';
+  refreshPedModelAppearance(ped);
+  crowd.knockDown(ped, fromX, fromZ, throwPush(impact), 2.5);
+  if (byPlayer) crowd.provoke(ped, refPos.x, refPos.z);
+}
+
+/**
+ * The player's bike crashed hard (1:1 original `main.ts` `throwRider`, an impact over `BIKE_THROW_IMPACT`): they're
+ * thrown off over the bars by the driver's side, flung on along the way the bike was going (`throwPush`), knocked
+ * flat `BIKE_THROW_STUN` s and hurt `BIKE_THROW_HURT` per m/s of impact (Fresnel's on-foot health is the armour);
+ * any stunt in the air is void; the bike is left on its side, scraping to a stop, until they get back on.
+ */
+function throwPlayerOffBike(impact: number): void {
+  if (onFoot || playerTipped) return;
+  const s = playerPhys;
+  const fromX = s.x - s.vx;
+  const fromZ = s.z - s.vz;
+  playerTipped = true;
+  playerLean = 0;
+  toggleOnFoot();
+  const door = driverDoorPosition(s);
+  const safe = collision.resolveCircle(door.x, door.z, 0.52);
+  player.position.set(safe.x, citySurfaceHeight(safe.x, safe.z), safe.z);
+  player.yaw = s.heading;
+  player.resetInterpolation();
+  const dx = safe.x - fromX;
+  const dz = safe.z - fromZ;
+  const d = Math.hypot(dx, dz) || 1;
+  player.triggerRagdoll(new THREE.Vector3(dx / d, 0.45, dz / d), throwPush(impact));
+  bikeThrowStun = BIKE_THROW_STUN;
+  stunts.cancel();
+  camRig.addShake(0.5);
+  audio.playImpact(Math.min(1, impact / 18));
+  if (!autoDemo) {
+    armor = Math.max(0, armor - impact * BIKE_THROW_HURT);
+    if (armor <= 0) triggerEndRun('WASTED');
+  }
+}
+
 interface DroppedLoot {
   x: number;
   z: number;
@@ -809,6 +915,8 @@ interface PoliceUnit {
   speed: number;
   steerAngle: number;
   roll: number;
+  /** A police bike's lean as it follows its turns (uncapped; `roll` draws it). */
+  lean: number;
   hp: number;
   stunTimer: number;
   frontWheels: THREE.Object3D[];
@@ -863,6 +971,7 @@ function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
     speed: 0,
     steerAngle: 0,
     roll: 0,
+    lean: 0,
     hp: slot.phys.health,
     stunTimer: 0,
     frontWheels: [],
@@ -1122,6 +1231,13 @@ const PLAYER_ARCHETYPES = [
 ] as const;
 let playerCarIdx = 0;
 let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
+/** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
+let playerCarRoot: THREE.Object3D | null = null;
+let playerSeat: THREE.Vector3 | null = null;
+/** v6.2.0 two-wheelers (1:1 original): the player's bike's lean, whether it's lying on its side, and how long the rider thrown off it stays down (s). */
+let playerLean = 0;
+let playerTipped = false;
+let bikeThrowStun = 0;
 
 /**
  * Put the player in a car of `arch`: its 1:1 handling, footprint and max health follow. `health`: the
@@ -1129,6 +1245,12 @@ let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
  */
 function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health?: number): void {
   const sp = VEHICLE_ARCHETYPE_SPECS[arch];
+  // Off the old model before it goes; a fresh vehicle stands upright.
+  player.dismount();
+  playerCarRoot = null;
+  playerSeat = null;
+  playerLean = 0;
+  playerTipped = false;
   currentCarArch = arch;
   currentCarHex = paintHex ?? sp.defaultHex;
   car.maxSpeed = sp.maxSpeed * 0.72;
@@ -1145,6 +1267,8 @@ function applyArchetypeVehicle(arch: VehicleArchetype, paintHex?: number, health
   }
   const inst = vehLib.createInstance(arch, currentCarHex);
   if (inst) {
+    playerCarRoot = inst.root;
+    playerSeat = isBike(arch) ? inst.seatAnchor : null;
     car.attachCustomModel(inst.root, {
       frontWheels: inst.frontWheels,
       paintMats: inst.paintMats,
@@ -1158,6 +1282,10 @@ function applyPlayerCarModel(idx: number): void {
   playerCarIdx = ((idx % PLAYER_ARCHETYPES.length) + PLAYER_ARCHETYPES.length) % PLAYER_ARCHETYPES.length;
   const spec = PLAYER_ARCHETYPES[playerCarIdx];
   if (spec.id === 'meta' || !vehLib) {
+    player.dismount();
+    playerCarRoot = null;
+    playerSeat = null;
+    playerTipped = false;
     currentCarArch = 'sports';
     currentCarHex = spec.color;
     car.attachCustomModel(null);
@@ -1268,8 +1396,9 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
       skin: 0xe0ac84,
     });
     rider.riding = true;
-    const anchor = inst.seatAnchor ?? new THREE.Vector3(0, 0.65, -0.15);
-    rider.root.position.set(anchor.x, Math.max(0, anchor.y - 0.72), anchor.z);
+    // Hips on the seat (1:1 original `streetLife.ts` `sit`: the Ride clip's hips `RIDE_HIP` above its root).
+    const anchor = inst.seatAnchor ?? new THREE.Vector3(0, 0.86, -0.28);
+    rider.root.position.set(anchor.x, anchor.y - RIDE_HIP, anchor.z);
     rider.update(0.05, 0, false, Infinity, true);
     inst.root.add(rider.root);
     pol.bikeRiderModel = rider;
@@ -2250,6 +2379,7 @@ function toggleOnFoot(): void {
   if (!onFoot) {
     // Exit vehicle onto street — resolve against CollisionWorld so exiting beside a wall never clips inside!
     onFoot = true;
+    player.dismount();
     player.group.visible = true;
     player.ragdoll = false;
     const ex = car.position.x + Math.cos(car.yaw) * 2.5;
@@ -2306,7 +2436,8 @@ function toggleOnFoot(): void {
       addHeat(0.18, false, 'Grand Theft Auto', 'carjack');
     }
     if (wasParked) {
-      traffic.recycleParkedNear(ag, player.position.x, player.position.z, 62, 138);
+      // A map's own (Northridge's snowmobiles) leaves the world: the player has it now.
+      traffic.takeParked(ag, player.position.x, player.position.z, 62, 138);
     } else {
       traffic.recycleAgentNear(ag, player.position.x, player.position.z, 64, 132);
     }
@@ -2340,6 +2471,10 @@ function toggleOnFoot(): void {
   player.group.visible = false;
   player.ragdoll = false;
   player.setAimClip(null);
+  // A bike on its side is stood back up (1:1 original `boardVehicle`).
+  playerTipped = false;
+  playerLean = 0;
+  bikeThrowStun = 0;
   camRig.mode = firstPerson ? 'firstPerson' : 'chase';
   camRig.yaw = car.yaw + Math.PI - 0.14;
   modeBtn.textContent = '🚗 Driving (E)';
@@ -2805,6 +2940,8 @@ const loop = new EngineLoop({
     const usingNitro = nitro.step(dt, !onFoot && driveBoost && !autoDemo, onFoot ? null : playerPhys);
 
     let hitWall = false;
+    /** The hardest hit the player's bike took this step (walls, traffic, police): over 8 m/s throws them off. */
+    let playerBikeCrash = 0;
     playerLanded = 0;
     let playerJumped = false;
     // Step the player's car with the 1:1 unified `stepVehicle` (`VEHICLE_SPECS`) + swept multi-circle walls.
@@ -2819,6 +2956,9 @@ const loop = new EngineLoop({
         playerPhys,
         { throttle: driveThrottle, steer: driveSteer, handbrake: lastSnap.handbrake, boost: usingNitro },
         dt,
+        undefined,
+        // v6.2.0: on the loose ground under it (1:1 `rideGrip`: tyres, quad or sled; wetness, snow cover).
+        groundUnder(playerPhys, currentCarArch),
       );
       // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
       playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
@@ -2828,6 +2968,7 @@ const loop = new EngineLoop({
         wallImpact = Math.max(wallImpact, collideCurbsideStatic(playerPhys, rampWorld, fromX, fromZ));
       }
       hitWall = wallImpact > 3.5;
+      playerBikeCrash = Math.max(playerBikeCrash, wallImpact);
       if (wallImpact > 3.0) {
         // Original Curbside haptics: a crash scaled by the impact.
         haptics.pulse(Math.max(0, Math.min(1, (wallImpact - 3) / 18)), 40 + Math.min(160, wallImpact * 6));
@@ -2856,7 +2997,13 @@ const loop = new EngineLoop({
       car.speed = fwdSpd;
       car.group.position.copy(car.position);
       car.group.rotation.order = 'YXZ';
-      const roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
+      // A bike, quad or snowmobile leans into its turns (1:1 original `streetLife.ts`: `leanOf` × `leanShare`, followed
+      // at 10/s, capped at 0.62 rad; a wreck sits up); a car body rolls a little.
+      let roll = THREE.MathUtils.clamp(-playerPhys.yawRate * fwdSpd * 0.0055, -0.09, 0.09);
+      if (isBike(currentCarArch)) {
+        playerLean = followLean(playerLean, playerPhys, leanShare(currentCarArch), dt, carHealth <= 0);
+        roll = drawnLean(playerLean);
+      }
       // Up a ramp the nose lifts; in the air it follows the arc (original `fxDriving`).
       const pitch = THREE.MathUtils.clamp(-driveThrottle * 0.035, -0.05, 0.05) * (playerPhys.airborne ? 0 : 1) + rampBodyPitch(playerPhys);
       car.group.rotation.set(pitch, car.yaw, roll);
@@ -2885,6 +3032,23 @@ const loop = new EngineLoop({
       car.speed = fwdSpd;
       car.group.position.copy(car.position);
       car.group.rotation.set(pitch, car.yaw, roll);
+      // The player rides it: their own character on its `<arch>_seat`, the Ride clip (1:1 original `streetLife.ts` `sit`).
+      if (playerCarRoot && playerSeat) player.mount(playerCarRoot, playerSeat.x, playerSeat.y - RIDE_HIP, playerSeat.z, !firstPerson);
+      else player.dismount();
+    } else if (playerTipped) {
+      // The bike the player was thrown off lies on its side and scrapes to a stop (1:1 `slideOnSide` + `stepVehicle`).
+      const fromX = playerPhys.x, fromZ = playerPhys.z;
+      stepTipped(playerPhys, VEHICLE_SPECS[currentCarArch], dt, undefined, groundUnder(playerPhys, currentCarArch));
+      collideCurbsideStatic(playerPhys, collision, fromX, fromZ);
+      car.position.set(playerPhys.x, playerPhys.y, playerPhys.z);
+      car.yaw = playerPhys.heading;
+      car.speed = forwardSpeed(playerPhys);
+      car.velY = playerPhys.vy;
+      car.grounded = !playerPhys.airborne;
+      car.update(0.0001, null, sky.sunDir, sky.sunColor, sky.night, [], undefined);
+      car.position.set(playerPhys.x, playerPhys.y + TIPPED_LIFT, playerPhys.z);
+      car.group.position.copy(car.position);
+      car.group.rotation.set(0, car.yaw, TIPPED_ROLL);
     } else if (playerPhys.airborne || playerPhys.y > 0) {
       // Got out in the air or up a ramp: the empty car flies on and comes down (the original steps every car).
       stepCurbsideCar(playerPhys, NO_PEDALS, dt);
@@ -3394,6 +3558,9 @@ const loop = new EngineLoop({
         if (impact > 0) {
           pitSims.set(a, a.sim);
           pitCredit.hit(a, a.sim, pitContact.spinB ?? 0, victimSpeed, vehicleSpeed(playerPhys), simTime);
+          playerBikeCrash = Math.max(playerBikeCrash, impact);
+          // A hard hit throws a bike's rider off (1:1 original: whichever of the two is a bike; rammed by the player).
+          if (isBike(a.archetype as VehicleArchetype) && bikeThrows(impact)) throwTrafficRider(a, impact, true);
         }
         if (hitCooldown <= 0 && impact > 3.0) {
           hitCooldown = 0.42;
@@ -3402,10 +3569,6 @@ const loop = new EngineLoop({
           audio.playImpact(0.85);
           particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
           traffic.damageAgent(a, impactSpd * 2.2, impactSpd, true);
-          if ((a.archetype === 'scooter' || a.archetype === 'atv') && a.occupied && impactSpd > 4.2) {
-            a.occupied = false;
-            ejectTrafficDriver(a, false, true);
-          }
           if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
           else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
           if (impactSpd > 8) applyDamage(impactSpd * 0.85);
@@ -3617,31 +3780,38 @@ const loop = new EngineLoop({
 
       const copFromX = slot.phys.x, copFromZ = slot.phys.z;
       let copLanded: number;
-      if (pol.stunTimer > 0) {
+      // v6.2.0: police on the loose ground too; a police bike down lies on its side and scrapes to a stop.
+      const copGround = groundUnder(slot.phys, slot.archetype);
+      let copBikeCrash = 0;
+      if (slot.tipped) {
+        copLanded = stepTipped(slot.phys, VEHICLE_SPECS[slot.archetype], dt, undefined, copGround);
+      } else if (pol.stunTimer > 0) {
         pol.stunTimer -= dt;
         slot.phys.spin = Math.max(slot.phys.spin, 0.78);
-        copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt);
+        copLanded = stepCurbsideCar(slot.phys, { throttle: 0, steer: 0, handbrake: true }, dt, undefined, copGround);
       } else {
         const ctrl = policeForce.driveSlot(slot, wantedDirector.stars, dt, graph, otherCarsForSwerve);
-        copLanded = stepCurbsideCar(slot.phys, ctrl, dt);
+        copLanded = stepCurbsideCar(slot.phys, ctrl, dt, undefined, copGround);
         pol.steerAngle += (ctrl.steer - pol.steerAngle) * Math.min(1, dt * 8);
       }
       // Ramps for police too (the original runs every car through them): hard landings cost health.
       if (copLanded > 0) slot.phys.health = Math.max(0, slot.phys.health - landingDamage(copLanded));
       if (curbsideRamps.length > 0) rideRamps(slot.phys, curbsideRamps);
 
-      collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
+      copBikeCrash = collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ);
       if (curbsideRamps.length > 0 && !slot.phys.airborne && slot.phys.y <= 0 && !enteringRamp(slot.phys, curbsideRamps)) {
-        collideCurbsideStatic(slot.phys, rampWorld, copFromX, copFromZ);
+        copBikeCrash = Math.max(copBikeCrash, collideCurbsideStatic(slot.phys, rampWorld, copFromX, copFromZ));
       }
 
       // 1:1 car-vs-car against the player's car (+ PIT credit both ways) & roadblock smash.
       if (!onFoot) {
-        if (!slot.dismissed && carsTouching(playerPhys, slot.phys)) copCarTouching = true;
+        if (!slot.dismissed && !slot.tipped && carsTouching(playerPhys, slot.phys)) copCarTouching = true;
 
         const copSpeed = forwardSpeed(slot.phys);
         const playerSpinBefore = playerPhys.spin;
         const impact = collideCurbsideCars(playerPhys, slot.phys, pitContact);
+        playerBikeCrash = Math.max(playerBikeCrash, impact);
+        copBikeCrash = Math.max(copBikeCrash, impact);
         const col = { collided: impact > 0, impact };
         if (col.collided) {
           pitSims.set(slot, slot.phys);
@@ -3676,7 +3846,9 @@ const loop = new EngineLoop({
       for (let v = 0; v < u; v++) {
         const other = policeUnits[v];
         if (!other.active) continue;
-        collideCurbsideCars(slot.phys, other.phys);
+        const hit = collideCurbsideCars(slot.phys, other.phys);
+        copBikeCrash = Math.max(copBikeCrash, hit);
+        if (policeForce.slots[v].kind === 'bike' && bikeThrows(hit)) policeForce.tipBike(v, collision);
       }
       // Police shove traffic about too (the original collides every pair); a touched car wakes onto physics.
       for (const ta of traffic.agents) {
@@ -3684,19 +3856,29 @@ const loop = new EngineLoop({
         const tx = ta.sim.x, tz = ta.sim.z;
         const hit = collideCurbsideCars(slot.phys, ta.sim, undefined, ta.archetype as VehicleArchetype);
         if (hit > 0 || tx !== ta.sim.x || tz !== ta.sim.z) traffic.wake(ta);
+        copBikeCrash = Math.max(copBikeCrash, hit);
+        if (isBike(ta.archetype as VehicleArchetype) && bikeThrows(hit)) throwTrafficRider(ta, hit, false);
       }
+      // A hard crash throws a police bike's officer off (1:1 original `throwRider`: the police see `tipped`).
+      if (slot.kind === 'bike' && bikeThrows(copBikeCrash)) policeForce.tipBike(u, collision);
 
       pol.hp = slot.phys.health;
       pol.pos.set(slot.phys.x, slot.phys.y, slot.phys.z);
       pol.yaw = slot.phys.heading;
       const cfx = Math.sin(pol.yaw), cfz = Math.cos(pol.yaw);
       pol.speed = slot.phys.vx * cfx + slot.phys.vz * cfz;
-      const leanMult = slot.kind === 'bike' ? 0.022 : 0.0085;
-      const maxLean = slot.kind === 'bike' ? 0.32 : 0.08;
-      pol.roll += (THREE.MathUtils.clamp(-slot.phys.yawRate * pol.speed * leanMult, -maxLean, maxLean) - pol.roll) * Math.min(1, dt * 8);
+      if (slot.tipped) pol.roll = TIPPED_ROLL;
+      else if (slot.kind === 'bike') {
+        // A police bike leans into its turns, its officer with it (1:1 original `streetLife.ts`).
+        pol.lean = followLean(pol.lean, slot.phys, leanShare(slot.archetype), dt, slot.phys.health <= 0);
+        pol.roll = drawnLean(pol.lean);
+      } else {
+        pol.roll += (THREE.MathUtils.clamp(-slot.phys.yawRate * pol.speed * 0.0085, -0.08, 0.08) - pol.roll) * Math.min(1, dt * 8);
+      }
       pol.group.position.copy(pol.pos);
+      if (slot.tipped) pol.group.position.y += TIPPED_LIFT;
       pol.group.rotation.order = 'YXZ';
-      pol.group.rotation.set(rampBodyPitch(slot.phys), pol.yaw, pol.roll);
+      pol.group.rotation.set(slot.tipped ? 0 : rampBodyPitch(slot.phys), pol.yaw, pol.roll);
       for (const fw of pol.frontWheels) fw.rotation.y = -pol.steerAngle * 0.45;
       const sirensOn = !slot.dismissed && wantedDirector.stars > 0;
       for (const sb of pol.sirenBlues) sb.emissiveIntensity = sirensOn ? (flash ? 9 : 1.0) : 0.35;
@@ -3704,6 +3886,13 @@ const loop = new EngineLoop({
 
       const dCop = Math.hypot(activePos.x - pol.pos.x, activePos.z - pol.pos.z);
       if (!slot.dismissed && dCop < nearestCopDist) nearestCopDist = dCop;
+    }
+
+    // v6.2.0: a crash over 8 m/s throws the player off their bike (1:1 original `throwRider`).
+    if (!onFoot && isBike(currentCarArch) && bikeThrows(playerBikeCrash)) throwPlayerOffBike(playerBikeCrash);
+    if (bikeThrowStun > 0) {
+      bikeThrowStun -= dt;
+      if (bikeThrowStun <= 0 && player.ragdoll) player.standUp();
     }
 
     // ---- Hard landings, stunts and style-only nitro refills (v6.1.0, the original main loop's order: after every
@@ -3802,7 +3991,7 @@ const loop = new EngineLoop({
       const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
       ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
       ov.model.root.rotation.set(0, off.yaw, 0);
-      ov.model.update(dt, moveSpd, off.mode === 'down', Infinity, inView);
+      ov.model.update(dt, moveSpd, off.mode === 'down' || off.knocked > 0, Infinity, inView);
 
       if (off.mode !== 'down') {
         const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
@@ -4547,11 +4736,17 @@ const loop = new EngineLoop({
         ta.z >= pedCullView.minZ - 12 &&
         ta.z <= pedCullView.maxZ + 12;
       if (!inTrafficView) continue;
-      if ((ta.archetype === 'scooter' || ta.archetype === 'atv') && riderSlot < scooterRiders.length) {
+      const riderSeat = isBike(ta.archetype as VehicleArchetype) ? vehLib?.seatOf(ta.archetype) : null;
+      if (riderSeat && riderSlot < scooterRiders.length) {
+        // On its `<arch>_seat`, the hips there (1:1 original `streetLife.ts` `sit`): the bike's pose, its lean included.
         const rm = scooterRiders[riderSlot++];
         rm.root.visible = true;
-        rm.root.position.set(ta.x, citySurfaceHeight(ta.x, ta.z) + 0.06, ta.z);
+        rm.root.rotation.order = 'YXZ';
         rm.root.rotation.set(ta.pitch, ta.yaw, ta.roll);
+        rm.root.position.set(riderSeat.x, riderSeat.y - RIDE_HIP, riderSeat.z).applyEuler(rm.root.rotation);
+        rm.root.position.x += ta.x;
+        rm.root.position.y += citySurfaceHeight(ta.x, ta.z);
+        rm.root.position.z += ta.z;
         rm.update(dt, 0, false, Infinity, true);
       } else if (ta.trait === 'distracted' && phoneSlot < distractedPhoneCap) {
         const sy = Math.sin(ta.yaw), cy = Math.cos(ta.yaw);
@@ -4809,6 +5004,12 @@ Object.assign(window, {
     curbsideAssetsReady,
     applyPlayerCarModel,
     applyPlayerAvatar,
+    // v6.2.0: put the player in any archetype (a scooter, a quad, a snowmobile); the loose ground; the bike's state.
+    applyArchetypeVehicle,
+    curbsideGround,
+    groundUnder,
+    get playerTipped() { return playerTipped; },
+    get playerLean() { return playerLean; },
     setMenuOpen,
     setAutoDemo,
     setCameraStyle: (style: 'chase' | 'overhead') => { setCameraMode(style); },
