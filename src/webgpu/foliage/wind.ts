@@ -157,7 +157,7 @@ export function buildWind(): WindField {
       const vx = Math.max(-12, Math.min(12, (cp.x - prevCam.x) * invDt));
       const vz = Math.max(-12, Math.min(12, (cp.z - prevCam.z) * invDt));
       prevCam.copy(cp);
-      avgCamVel.lerp(new THREE.Vector2(vx, vz), 0.5);
+      avgCamVel.set(avgCamVel.x + (vx - avgCamVel.x) * 0.5, avgCamVel.y + (vz - avgCamVel.y) * 0.5); // lerp, no temp Vector2
       const low = Math.max(0, 1 - Math.max(0, cp.y - 1.5) / 5.0);
       uCamMotor.value.set(cp.x, cp.z, 3.8, low * 1.15);
       uCamVel.value.copy(avgCamVel).multiplyScalar(0.25);
