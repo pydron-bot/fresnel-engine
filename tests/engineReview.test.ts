@@ -169,3 +169,13 @@ describe('G5 BatchEPostDeps: every system optional', () => {
     expect(Object.keys(none)).toHaveLength(0);
   });
 });
+
+describe('P1 package.json: three is a peer dependency only', () => {
+  it('is not in dependencies (consumers never get a second copy) but is a peer and a dev dependency', async () => {
+    const { readFileSync } = await import('node:fs');
+    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+    expect(pkg.dependencies?.three).toBeUndefined();
+    expect(pkg.peerDependencies.three).toBe('>=0.186.0');
+    expect(pkg.devDependencies.three).toMatch(/0\.186/);
+  });
+});
