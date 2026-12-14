@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
 - **People are people, not stick figures** (asked for once first person on foot and the hood view brought them up
