@@ -41,29 +41,29 @@ const SNOW: KitPalette = { leafsDark: 0xb9c8c6, woodBarkDark: 0x4a3c33, grass: 0
 const COAST: KitPalette = { leafsGreen: 0x5c853a, woodBark: 0x8a6a48, grass: 0x6a8c48, dirt: 0xb89c74 };
 
 const COAST_STYLE = (seed: number): BackdropStyle => ({
-  ring: { gap: 320, width: 1100, height: 75, base: -0.4, low: 0xc9b48a, high: 0x5d7f4a, seed },
+  ring: { gap: 90, width: 700, height: 8, base: -0.4, low: 0xb39d76, high: 0x4f6e3c, seed },
   palette: COAST,
   pieces: [
     // Cliffs along the waterline, facing the map.
-    { files: ['cliff_large_rock'], count: 150, tFrom: 0, tTo: 0.03, scale: [70, 120], stretch: [0.35, 0.7], face: true, sink: 4 },
-    { files: ['rock_largeA'], count: 90, tFrom: 0.02, tTo: 0.25, scale: [40, 80] },
-    { files: ['tree_palmTall', 'tree_palmBend'], count: 320, tFrom: 0.06, tTo: 0.45, scale: [13, 22] },
+    { files: ['cliff_large_rock'], count: 150, tFrom: 0, tTo: 0.04, scale: [80, 140], stretch: [0.3, 0.55], face: true, sink: 3 },
+    { files: ['rock_largeA'], count: 90, tFrom: 0.03, tTo: 0.3, scale: [45, 80] },
+    { files: ['tree_palmTall', 'tree_palmBend'], count: 320, tFrom: 0.05, tTo: 0.45, scale: [14, 24] },
   ],
 });
 
 export const BACKDROP_STYLES: Record<MapId, BackdropStyle> = {
   city: {
-    ring: { gap: 420, width: 1300, height: 130, base: -0.4, low: 0x51684a, high: 0x6f7e5c, seed: 1 },
+    ring: { gap: 110, width: 700, height: 10, base: -0.4, low: 0x3f5a36, high: 0x4f6a40, seed: 1 },
     palette: GREEN,
     pieces: [
-      { files: ['tree_oak', 'tree_default', 'tree_fat'], count: 600, tFrom: 0.03, tTo: 0.5, scale: [16, 28] },
-      { files: ['rock_largeA'], count: 60, tFrom: 0.1, tTo: 0.5, scale: [40, 70] },
+      { files: ['tree_oak', 'tree_default', 'tree_fat'], count: 600, tFrom: 0.02, tTo: 0.5, scale: [16, 28] },
+      { files: ['rock_largeA'], count: 60, tFrom: 0.05, tTo: 0.5, scale: [45, 80] },
     ],
   },
   northridge: {
-    ring: { gap: 260, width: 1500, height: 170, base: -2, low: 0xcfd8dc, high: 0xe9eef1, peak: 0xf7f9fb, peakFrom: 95, seed: 3 },
+    ring: { gap: 150, width: 800, height: 18, base: -2, low: 0xb7c3c8, high: 0xd9e1e5, peak: 0xf2f5f7, peakFrom: 14, seed: 3 },
     palette: SNOW,
-    pieces: [{ files: ['tree_pineTallA', 'tree_pineTallC', 'tree_pineRoundA'], count: 700, tFrom: 0.02, tTo: 0.55, scale: [18, 30] }],
+    pieces: [{ files: ['tree_pineTallA', 'tree_pineTallC', 'tree_pineRoundA'], count: 700, tFrom: 0.02, tTo: 0.55, scale: [18, 32] }],
   },
   lowkey: COAST_STYLE(5),
   testlake: COAST_STYLE(7),
