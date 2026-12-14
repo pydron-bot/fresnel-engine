@@ -13,9 +13,15 @@ export interface HorizonBackdropOptions {
   /** Centre of the map, m. */
   cx: number;
   cz: number;
-  /** Where the hills start (their foot, at `base` height) and where the ring ends, m from the centre. */
-  inner: number;
-  outer: number;
+  /**
+   * The map's half extents, m: the ring follows its rounded rectangle (a superellipse, so a long map isn't ringed
+   * by hills a kilometre off its short sides). 0 / 0: a circle round the centre.
+   */
+  halfX?: number;
+  halfZ?: number;
+  /** Where the hills start (their foot, at `base` height) past that edge, and how wide the ring is, m. */
+  gap: number;
+  width: number;
   /** Tallest hill top, m above the foot. */
   height: number;
   /** Height of the foot (sea level / the ground just past the map), m. */
@@ -34,9 +40,17 @@ export interface HorizonBackdropOptions {
 
 /**
  * Height of the backdrop at angle `a` (rad) and `t` across the ring (0 inner .. 1 outer): rises from the foot over
- * the first fifth, rolling hills of a few overlapping waves round the ring, easing down toward the outer edge so it
+ * the first eighth, rolling hills of a few overlapping waves round the ring, easing down toward the outer edge so it
  * never ends in a wall. 0..`height`.
  */
+/** Distance from the centre to a superellipse (exponent 4) of half extents `hx`, `hz` toward angle `a`, m. */
+export function edgeRadius(a: number, hx: number, hz: number): number {
+  if (hx <= 0 || hz <= 0) return 0;
+  const c = Math.abs(Math.cos(a)) / hx;
+  const s = Math.abs(Math.sin(a)) / hz;
+  return 1 / Math.pow(c ** 4 + s ** 4, 0.25);
+}
+
 export function ringHeight(a: number, t: number, height: number, seed = 1): number {
   const s = seed * 1.618;
   const waves =
@@ -44,7 +58,7 @@ export function ringHeight(a: number, t: number, height: number, seed = 1): numb
     0.22 * Math.sin(a * 5 + s) +
     0.14 * Math.sin(a * 11 + s * 2.3 + t * 2.1) +
     0.09 * Math.sin(a * 23 + s * 4.1 - t * 3.7);
-  const rise = Math.min(1, t / 0.2);
+  const rise = Math.min(1, t / 0.12);
   const ease = rise * rise * (3 - 2 * rise);
   const fall = t > 0.55 ? 1 - ((t - 0.55) / 0.45) * 0.65 : 1;
   return Math.max(0, height * Math.min(1, waves) * ease * fall);
@@ -65,9 +79,11 @@ export function createHorizonBackdrop(o: HorizonBackdropOptions): THREE.Mesh {
   let v = 0;
   for (let i = 0; i <= seg; i++) {
     const a = (i / seg) * Math.PI * 2;
+    const r0 = edgeRadius(a, o.halfX ?? 0, o.halfZ ?? 0) + o.gap;
     for (let j = 0; j <= rings; j++) {
       const t = j / rings;
-      const r = o.inner + (o.outer - o.inner) * t;
+      // Rings closer together near the foot, where the hills rise.
+      const r = r0 + o.width * t * t;
       const h = ringHeight(a, t, o.height, o.seed ?? 1);
       pos[v * 3] = o.cx + Math.cos(a) * r;
       pos[v * 3 + 1] = base + h;

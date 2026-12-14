@@ -10,6 +10,7 @@ import {
   PerfProbe,
   bakeInstancedModel,
   createHorizonBackdrop,
+  edgeRadius,
   holdHalf,
   ringHeight,
   createShadowBox,
@@ -298,7 +299,7 @@ describe('low-view draw savings and shadows (v6.6.2)', () => {
     expect(top).toBeLessThanOrEqual(80);
     expect(top).toBeGreaterThan(55);
     expect(ringHeight(1, 1, 80)).toBeLessThan(ringHeight(1, 0.5, 80));
-    const mesh = createHorizonBackdrop({ cx: 10, cz: -20, inner: 500, outer: 1500, height: 80, low: 0x445533, high: 0x667744, peak: 0xffffff, peakFrom: 70 });
+    const mesh = createHorizonBackdrop({ cx: 10, cz: -20, gap: 500, width: 1000, height: 80, low: 0x445533, high: 0x667744, peak: 0xffffff, peakFrom: 70 });
     expect(mesh.castShadow).toBe(false);
     const n = mesh.geometry.attributes.normal;
     let up = 0;
@@ -306,6 +307,14 @@ describe('low-view draw savings and shadows (v6.6.2)', () => {
     expect(up / n.count).toBeGreaterThan(0.95);
     mesh.geometry.computeBoundingSphere();
     expect(mesh.geometry.boundingSphere!.center.x).toBeCloseTo(10, 0);
+    // A long map: the ring follows its edge (300 m past a 1000 × 400 m map's long and short sides alike).
+    expect(edgeRadius(0, 1000, 400)).toBeCloseTo(1000);
+    expect(edgeRadius(Math.PI / 2, 1000, 400)).toBeCloseTo(400);
+    const long = createHorizonBackdrop({ cx: 0, cz: 0, halfX: 1000, halfZ: 400, gap: 300, width: 900, height: 60, low: 0, high: 0 });
+    const p = long.geometry.attributes.position;
+    let nearestZ = Infinity;
+    for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i)) < 5) nearestZ = Math.min(nearestZ, Math.abs(p.getZ(i)));
+    expect(nearestZ).toBeCloseTo(700, -1);
   });
 });
 

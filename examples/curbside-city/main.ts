@@ -432,14 +432,15 @@ const horizonBackdrop = (() => {
   const b = city.bounds;
   const cx = (b.minX + b.maxX) / 2;
   const cz = (b.minZ + b.maxZ) / 2;
-  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 80;
+  const hx = (b.maxX - b.minX) / 2;
+  const hz = (b.maxZ - b.minZ) / 2;
   city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
   const mesh =
     currentMapId === 'northridge'
-      ? createHorizonBackdrop({ cx: 0, cz: 0, inner: 1000, outer: 2600, height: 170, base: -2, low: 0x3c5a3e, high: 0x6f6d6a, peak: 0xeef4fa, peakFrom: 95, seed: 3 })
+      ? createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 260, width: 1500, height: 170, base: -2, low: 0x3c5a3e, high: 0x6f6d6a, peak: 0xeef4fa, peakFrom: 95, seed: 3 })
       : currentMapId === 'city'
-        ? createHorizonBackdrop({ cx, cz, inner: span * 0.56 + 140, outer: span * 0.56 + 1300, height: 80, base: -0.4, low: 0x51684a, high: 0x6f7e5c, seed: 1 })
-        : createHorizonBackdrop({ cx, cz, inner: span * 0.5 + 520, outer: span * 0.5 + 1500, height: 48, base: -0.4, low: 0xc9b48a, high: 0x5d7f4a, seed: currentMapId === 'testlake' ? 7 : 5 });
+        ? createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 420, width: 1300, height: 130, base: -0.4, low: 0x51684a, high: 0x6f7e5c, seed: 1 })
+        : createHorizonBackdrop({ cx, cz, halfX: hx, halfZ: hz, gap: 320, width: 1100, height: 75, base: -0.4, low: 0xc9b48a, high: 0x5d7f4a, seed: currentMapId === 'testlake' ? 7 : 5 });
   mesh.visible = false;
   scene.add(mesh);
   return mesh;

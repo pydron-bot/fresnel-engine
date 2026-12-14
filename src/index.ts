@@ -491,7 +491,7 @@ export {
   type ShadowBox,
   type GroundRect,
 } from './world/sunShadow';
-export { createHorizonBackdrop, ringHeight, type HorizonBackdropOptions } from './world/horizonBackdrop';
+export { createHorizonBackdrop, edgeRadius, ringHeight, type HorizonBackdropOptions } from './world/horizonBackdrop';
 export {
   worldLight,
   useLampField,
