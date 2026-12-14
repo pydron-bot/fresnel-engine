@@ -92,6 +92,8 @@ export class GroundRibbons implements RibbonSink {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
 
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    // v6.6.2: one pass, not three's two for a transparent double-sided material (marks lying flat on the ground).
+    mat.forceSinglePass = true;
     mat.name = 'fe-ground-ribbons';
     mat.fog = false;
     mat.lights = false;

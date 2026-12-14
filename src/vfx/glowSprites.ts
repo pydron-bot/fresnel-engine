@@ -133,6 +133,9 @@ export class GlowSprites {
     geo.setAttribute('aGlow', this.look);
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     mat.name = 'fe-glow-sprites';
+    // v6.6.2: one pass (three draws a transparent double-sided material twice, back faces then front): additive flat
+    // quads need no face order.
+    mat.forceSinglePass = true;
     // v6.6.2: additive light leaves the motion of what it lies on.
     keepSceneVelocity(mat);
     mat.fog = false;
