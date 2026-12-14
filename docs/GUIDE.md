@@ -1018,6 +1018,8 @@ For an open sea, use `CrestOcean` (§2.9). For the Render Lab lake with wake sim
 
 ### 4.2 Cities
 
+> **7.0 Split Note:** Urban city builders (`CityBuilder`, `MapCityBuilder`, `PropInstancer`, `urbanTextures`, `worldLight`, `lampField`, `poles`, `knockables`, `breaches`) will move to the **`fresnel-engine/urban`** kit in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+
 **`CityBuilder(scene, graph, { cols, rows, spacing, collisionWorld })`** builds a procedural grid city with 5
 districts, signals, lamps and neon. **`MapCityBuilder(scene, mapJson, collision, { districtStyles, lotWallPalette })`**
 builds a city 1:1 from a JSON map (`CityMapFile`: road nodes/edges, areas, surfaces, lots, props). It creates its own
@@ -1031,6 +1033,8 @@ The procedural PBR texture generators (`createAsphaltPbrMaps`, `createFacadePbrM
 traffic and crowd profiles.
 
 ### 4.3 Wildlife
+
+> **7.0 Split Note:** Urban/coastal fauna (`DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`) will move to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
 fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
@@ -1091,6 +1095,8 @@ A ray that starts inside a collider hits at `dist = 0`.
 
 ### 5.2 Actors
 
+> **7.0 Split Note:** `CharacterActor` (and humanoid rigs) will move to **`fresnel-engine/characters`**; `VehicleActor` and `BoatActor` will move to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+
 ```ts
 const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0), /* waterLevel */ 0);
 const boat = new BoatActor(scene, (x, z, t, w) => water.waveHeightAt(x, z, t, w), heightAt, new THREE.Vector3(30, 0, 30), 0);
@@ -1136,6 +1142,8 @@ are **CPU** simulations. Their cost grows with grid or mesh size; keep grids sma
 
 ### 5.3 Arcade vehicle physics and hybrid traffic
 
+> **7.0 Split Note:** Arcade vehicle physics (`arcadeVehicle`, `vehicleContacts`, `vehicleDamage`, `twoWheelers`, `ramps`, `stunts`, `nitro`, `stinger`) will move to **`fresnel-engine/vehicles`**; urban traffic/crowd modules will move to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+
 `src/physics/arcadeVehicle.ts` is one vehicle integrator for the player, police, scene cars and woken traffic, ported
 from Curbside's `stepVehicle`: speed-sensitive steering capped by the cornering limit (`latAccel / speed`) with
 understeer scrub, handbrake drifts with forward carry, burnout launches, nitro (`BOOST_ACCEL`, `BOOST_TOP_SPEED`),
@@ -1174,6 +1182,8 @@ traffic.wake(agent);
 
 ### 5.4 Combat
 
+> **7.0 Split Note:** Combat helpers (`weapons`, `playerHealth`, `shieldDome`) will move to **`fresnel-engine/combat`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+
 `src/combat/weapons.ts` provides the data shapes `WeaponSpec` and `RoleSpec`, and the two resolvers. Weapon tables
 belong to your game: Tethered's 8 weapons and 4 roles are in
 [`examples/tether-arena/arsenal.ts`](../examples/tether-arena/arsenal.ts).
@@ -1200,6 +1210,8 @@ tunnel through walls.
 ## 6. AI
 
 ### 6.1 Roads, traffic and crowds
+
+> **7.0 Split Note:** `RoadGraph`, `TrafficSystem`, `CrowdSystem`, and `SidewalkCrowdSim` (sidewalks, crosswalks, kerbs) are urban-genre systems and will move to **`fresnel-engine/urban`** in 7.0. Generic AI primitives (`FlowFieldGrid`, `SpatialHash2D`, steering) stay in core. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 ```ts
 const graph = RoadGraph.createGrid({ cols: 6, rows: 6, spacing: 48 });
@@ -1241,6 +1253,8 @@ roads:
 `CrowdSystem` is the simpler crowd that draws its own stick figures and is driven by the road graph.
 
 ### 6.2 Autopilot, flow fields, steering
+
+> **7.0 Split Note:** `FlowFieldGrid`, `SpatialHash2D`, and steering stay in core; `AutopilotDriver` will move to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `AutopilotDriver` steers a vehicle toward a target using 11 context-steering rays, holds its chosen direction to
 avoid dithering, and reverses out when stuck. It returns a `VehicleInput`:
@@ -1318,6 +1332,8 @@ Notes:
 
 ### 7.2 Vehicle GLBs and character batches
 
+> **7.0 Split Note:** `VehicleGlbLibrary` / `carWear` / `carShading` will move to **`fresnel-engine/vehicles`**; `CharacterBatch` and `humanoid/*` will move to **`fresnel-engine/characters`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+
 `VehicleGlbLibrary.load(url, decalsUrl?)` loads a pack of several vehicles. If the file is missing it resolves to an
 empty library (`isEmpty`, `loadError`) instead of rejecting, so the game keeps its procedural cars. The library
 provides:
@@ -1348,6 +1364,8 @@ distance LOD):
 ---
 
 ## 8. Audio
+
+> **7.0 Split Note:** `AudioBus`, `ProceduralMusicEngine`, and `MusicDirector` stay in core; `CarEngineAudio` moves to **`fresnel-engine/vehicles`** and `FormantVoice` moves to **`fresnel-engine/stylized`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 Browsers start Web Audio only inside a user gesture. Create or resume the audio context in a click or key handler.
 
@@ -1433,6 +1451,8 @@ such as Sign Off's in `examples/signoff/voices.ts`, are passed as the fourth con
 ---
 
 ## 9. UI and tools
+
+> **7.0 Split Note:** `EngineProfiler`, `DebugDiagnostics`, `TouchControls`, `BenchmarkRunner`, and `FirstPersonViewModelRig` stay in core; `MinimapRadar` and `WorldMapOverlay` move to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 ```ts
 const radar = new MinimapRadar(graph, { size: 164, worldRadius: 110 });

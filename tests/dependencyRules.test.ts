@@ -1,0 +1,236 @@
+/**
+ * 7.0 Split Dependency Rules (`tests/dependencyRules.test.ts`):
+ *
+ * Parses every relative import in `src/**\/*.ts` and enforces the planned 7.0 layer boundaries
+ * documented in `docs/SPLIT_7_0.md`:
+ *  1. `core` never imports `kit` or `game-specific`.
+ *  2. `kit` never imports `examples/` or `game-specific`.
+ *  3. No source file in `src/` ever imports `examples/`.
+ *
+ * Starts in shrinking-allowlist (report-only for existing debt) mode:
+ *  - Passes today with the 16 documented pre-7.0 violations explicitly listed below.
+ *  - Fails immediately if ANY new violation is introduced.
+ *  - Also fails if an allow-listed violation has been fixed (forcing the allow-list to shrink).
+ */
+import { describe, expect, it } from 'vitest';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, posix, relative, resolve } from 'node:path';
+
+type Layer = 'core' | 'kit:urban' | 'kit:vehicles' | 'kit:characters' | 'kit:combat' | 'kit:stylized' | 'game-specific';
+
+const SRC_DIR = resolve(process.cwd(), 'src');
+
+/** Transitional root barrels that intentionally re-export everything in 6.x. */
+const ROOT_BARRELS = new Set(['index.ts', 'webgpu/index.ts']);
+
+const KIT_URBAN = new Set([
+  'ai/roadGraph.ts',
+  'ai/sidewalks.ts',
+  'ai/traffic.ts',
+  'ai/wildlifeAndDogs.ts',
+  'ui/radar.ts',
+  'ui/worldMap.ts',
+  'vfx/destruction.ts',
+  'vfx/knockFx.ts',
+  'vfx/poleFx.ts',
+  'vfx/rubble.ts',
+  'vfx/streetEffects.ts',
+  'world/breachScars.ts',
+  'world/breaches.ts',
+  'world/city.ts',
+  'world/cityMap.ts',
+  'world/cityShading.ts',
+  'world/knockables.ts',
+  'world/lampField.ts',
+  'world/looseGround.ts',
+  'world/poles.ts',
+  'world/propInstancer.ts',
+  'world/urbanTextures.ts',
+  'world/worldLight.ts',
+]);
+
+const KIT_VEHICLES = new Set([
+  'ai/autopilot.ts',
+  'assets/carShading.ts',
+  'assets/carWear.ts',
+  'assets/vehicleGlb.ts',
+  'audio/carSound.ts',
+  'input/pedalZones.ts',
+  'input/pointSteering.ts',
+  'physics/arcadeVehicle.ts',
+  'physics/boat.ts',
+  'physics/nitro.ts',
+  'physics/ramps.ts',
+  'physics/stinger.ts',
+  'physics/stunts.ts',
+  'physics/twoWheelers.ts',
+  'physics/vehicle.ts',
+  'physics/vehicleContacts.ts',
+  'physics/vehicleDamage.ts',
+  'vfx/carBody.ts',
+  'vfx/carDebris.ts',
+  'vfx/carLights.ts',
+  'vfx/drivingFx.ts',
+  'vfx/groundRibbons.ts',
+]);
+
+const KIT_CHARACTERS = new Set([
+  'assets/characterBatch.ts',
+  'assets/humanoid/avatar.ts',
+  'assets/humanoid/body.ts',
+  'assets/humanoid/clips.ts',
+  'assets/humanoid/glb.ts',
+  'assets/humanoid/index.ts',
+  'assets/humanoid/pose.ts',
+  'assets/humanoid/rig.ts',
+  'assets/humanoid/shapes.ts',
+  'physics/character.ts',
+  'physics/activeRagdoll.ts',
+]);
+
+const KIT_COMBAT = new Set([
+  'combat/playerHealth.ts',
+  'combat/weapons.ts',
+  'vfx/shieldDome.ts',
+]);
+
+const KIT_STYLIZED = new Set([
+  'audio/formantVoice.ts',
+  'webgpu/stylized/broadcastPost.ts',
+  'webgpu/stylized/flashLights.ts',
+  'webgpu/stylized/printedConstruction.ts',
+  'webgpu/stylized/stylizedShaders.ts',
+]);
+
+const GAME_SPECIFIC = new Set([
+  'webgpu/compute/computeGpu.ts',
+  'webgpu/compute/perfLab.ts',
+  'webgpu/lighting/interior.ts',
+  'webgpu/materials/advancedMaterials.ts',
+  'webgpu/materials/carShowcase.ts',
+  'webgpu/materials/characterIk.ts',
+  'webgpu/materials/cloth.ts',
+  'webgpu/tools/benchmark.ts',
+  'webgpu/water/boat.ts',
+]);
+
+function classify(relPath: string): Layer {
+  if (KIT_URBAN.has(relPath)) return 'kit:urban';
+  if (KIT_VEHICLES.has(relPath)) return 'kit:vehicles';
+  if (KIT_CHARACTERS.has(relPath)) return 'kit:characters';
+  if (KIT_COMBAT.has(relPath)) return 'kit:combat';
+  if (KIT_STYLIZED.has(relPath)) return 'kit:stylized';
+  if (GAME_SPECIFIC.has(relPath)) return 'game-specific';
+  return 'core';
+}
+
+function walkTs(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const full = resolve(dir, name);
+    const st = statSync(full);
+    if (st.isDirectory()) walkTs(full, out);
+    else if (name.endsWith('.ts') && !name.endsWith('.d.ts')) {
+      out.push(relative(SRC_DIR, full).split('\\').join('/'));
+    }
+  }
+  return out;
+}
+
+const IMPORT_RE = /(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+
+function extractSpecifiers(code: string): string[] {
+  // Strip block and line comments so doc examples aren't misparsed as imports
+  const stripped = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+  const specs: string[] = [];
+  let m: RegExpExecArray | null;
+  IMPORT_RE.lastIndex = 0;
+  while ((m = IMPORT_RE.exec(stripped)) !== null) {
+    specs.push(m[1]);
+  }
+  return specs;
+}
+
+function resolveRel(fromRel: string, spec: string, allFiles: Set<string>): string | null {
+  if (!spec.startsWith('.')) return null;
+  const base = posix.normalize(posix.join(dirname(fromRel), spec));
+  if (base.startsWith('../')) return base; // points outside src/ (e.g. examples/)
+  const candidates = [base, `${base}.ts`, `${base}/index.ts`, base.replace(/\.js$/, '.ts')];
+  for (const c of candidates) {
+    if (allFiles.has(c)) return c;
+  }
+  return base;
+}
+
+/**
+ * Known pre-7.0 `core -> kit` and `core -> game-specific` violations (see `docs/SPLIT_7_0.md §3.1`).
+ * This list MUST ONLY SHRINK — new violations fail the test, and resolved entries must be removed.
+ */
+const KNOWN_CORE_VIOLATIONS = new Set([
+  // core -> kit:vehicles (9 edges)
+  'input/actions.ts -> physics/arcadeVehicle.ts',
+  'input/actions.ts -> input/pointSteering.ts',
+  'input/aim.ts -> physics/arcadeVehicle.ts',
+  'input/aim.ts -> input/pointSteering.ts',
+  'input/index.ts -> input/pointSteering.ts',
+  'input/index.ts -> input/pedalZones.ts',
+  'input/stick.ts -> physics/arcadeVehicle.ts',
+  'input/virtualController.ts -> input/pedalZones.ts',
+  'input/virtualController.ts -> physics/arcadeVehicle.ts',
+  // core -> kit:urban (1 edge)
+  'vfx/decals.ts -> world/worldLight.ts',
+  // core -> game-specific (6 edges)
+  'webgpu/lighting/gi.ts -> webgpu/lighting/interior.ts',
+  'webgpu/materials/surfaceFx.ts -> webgpu/materials/carShowcase.ts',
+  'webgpu/post/post.ts -> webgpu/compute/perfLab.ts',
+  'webgpu/post/post.ts -> webgpu/compute/computeGpu.ts',
+  'webgpu/tools/diagnostics.ts -> webgpu/tools/benchmark.ts',
+  'webgpu/water/water.ts -> webgpu/water/boat.ts',
+]);
+
+describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
+  const files = walkTs(SRC_DIR).sort();
+  const fileSet = new Set(files);
+
+  const coreViolations = new Set<string>();
+  const kitToExamples: string[] = [];
+  const kitToGameSpecific: string[] = [];
+
+  for (const file of files) {
+    if (ROOT_BARRELS.has(file)) continue;
+    const fromLayer = classify(file);
+    const code = readFileSync(resolve(SRC_DIR, file), 'utf8');
+    for (const spec of extractSpecifiers(code)) {
+      const target = resolveRel(file, spec, fileSet);
+      if (!target) continue;
+      if (target.includes('examples/')) {
+        kitToExamples.push(`${file} -> ${target}`);
+        continue;
+      }
+      if (!fileSet.has(target)) continue;
+      const toLayer = classify(target);
+      if (fromLayer === 'core' && toLayer !== 'core') {
+        coreViolations.add(`${file} -> ${target}`);
+      } else if (fromLayer.startsWith('kit:') && toLayer === 'game-specific') {
+        kitToGameSpecific.push(`${file} -> ${target}`);
+      }
+    }
+  }
+
+  it('never allows src/ (core or kits) to import from examples/', () => {
+    expect(kitToExamples).toEqual([]);
+  });
+
+  it('never allows kits to import game-specific modules', () => {
+    expect(kitToGameSpecific).toEqual([]);
+  });
+
+  it('blocks any NEW core -> kit or core -> game-specific violations (shrinking allow-list)', () => {
+    const unexpected = [...coreViolations].filter((e) => !KNOWN_CORE_VIOLATIONS.has(e)).sort();
+    expect(unexpected, 'New core -> kit/game-specific import violation(s) introduced!').toEqual([]);
+  });
+
+  it('keeps the known allow-list tight (remove fixed violations as they are resolved)', () => {
+    const stale = [...KNOWN_CORE_VIOLATIONS].filter((e) => !coreViolations.has(e)).sort();
+    expect(stale, 'Fixed violation(s) still listed in KNOWN_CORE_VIOLATIONS — remove them!').toEqual([]);
+  });
+});

@@ -178,6 +178,16 @@ An external tester's report (NVIDIA Quadro P1000, Chrome 153, 1280×720, on 6.5.
   - Hoisted 11 per-frame `new THREE.Color()` allocations in `CloudSystem.update()` to pre-allocated palette
     constants to reduce GC pressure and tighten p95/p99 frame pacing.
 
+### 7.0 core / genre kits / games split design (`ext/split-design`)
+- Added **`docs/SPLIT_7_0.md`**: classifies all 185 modules in `src/` into `core`, genre kits (`fresnel-engine/urban`,
+  `/vehicles`, `/characters`, `/combat`, `/stylized`), or `game-specific` (Render Lab exhibits moving to
+  `examples/render-lab/`), maps the import graph and 4 cycles to break, defines target `package.json` `exports` and
+  `tsconfig.json` `paths`, and outlines a 6-step migration order plus user migration guide.
+- Added **`tests/dependencyRules.test.ts`**: enforces that `core` never imports kits/game-specific modules and kits
+  never import `examples/` or game-specific modules, starting with a tight, shrinking allow-list of the 16 existing
+  pre-7.0 edges.
+- Marked genre-specific sections in **`docs/GUIDE.md`** that will move to kits in 7.0.
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
