@@ -31,7 +31,10 @@ const SLOT_ORDER: readonly HumanoidSlot[] = ['skin', 'hair', 'shirt', 'pants', '
 
 function srgbToLinear(c: number): number {
   const v = c / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  const lin = v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  // Rounded to 1e-9 (far below an 8-bit step): `**` differs by an ULP between V8 versions, and the printed factor
+  // would then change the GLB's bytes on another machine (the reproducible-assets test).
+  return Math.round(lin * 1e9) / 1e9;
 }
 
 /** Encode a humanoid body as a GLB (binary glTF). */
