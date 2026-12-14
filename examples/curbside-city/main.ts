@@ -580,6 +580,30 @@ function citySurfaceHeight(x: number, z: number): number {
   return curbsideRamps.length > 0 ? rampSurfaceHeight(x, z, curbsideRamps) : 0;
 }
 
+/**
+ * v6.6.2: instanced landmarks (spray bays, payphones) drawn only within `radius` of the camera: each frame the
+ * instances in range are packed first and the bounds refitted, so the batch is frustum-culled like the separate
+ * meshes it replaced and costs no draw with none near.
+ */
+const nearPacked: { mesh: THREE.InstancedMesh; all: THREE.Matrix4[] }[] = [];
+const nearPackAt = new THREE.Vector3();
+function packNear(x: number, z: number, radius: number): void {
+  const r2 = radius * radius;
+  for (const { mesh, all } of nearPacked) {
+    let n = 0;
+    for (const m of all) {
+      nearPackAt.setFromMatrixPosition(m);
+      if ((nearPackAt.x - x) ** 2 + (nearPackAt.z - z) ** 2 <= r2) mesh.setMatrixAt(n++, m);
+    }
+    if (n !== mesh.count || n > 0) {
+      mesh.count = n;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (n > 0) mesh.computeBoundingSphere();
+    }
+    mesh.visible = n > 0;
+  }
+}
+
 // ---- Exact 4 Pay 'n' Spray Bays from city.json!
 const SPRAY_BAYS = (cityData.places.sprays ?? [{ x: -224, z: -144, heading: Math.PI }]).map((s) => ({ x: s.x, z: s.z, heading: s.heading }));
 const sprayMat = new THREE.MeshStandardMaterial({ color: 0x3ef0a0, emissive: 0x22e88a, emissiveIntensity: 4.5, roughness: 0.25 });
@@ -619,6 +643,7 @@ const sprayCanopyMat = new THREE.MeshStandardMaterial({
     m.count = SPRAY_BAYS.length;
     m.computeBoundingSphere();
     scene.add(m);
+    nearPacked.push({ mesh: m, all: Array.from({ length: SPRAY_BAYS.length }, (_, i) => m.getMatrixAt(i, new THREE.Matrix4())) });
   }
 }
 
@@ -1558,6 +1583,7 @@ const phoneBoothMat = new THREE.MeshStandardMaterial({
     m.count = payphoneDefs.length;
     m.computeBoundingSphere();
     scene.add(m);
+    nearPacked.push({ mesh: m, all: Array.from({ length: payphoneDefs.length }, (_, i) => m.getMatrixAt(i, new THREE.Matrix4())) });
   }
 }
 let phoneCooldown = 0;
@@ -2268,8 +2294,9 @@ const curbsideAssetsReady = Promise.all([
         const tpl = charAssets.clone(kind, { castShadow: false, receiveShadow: false });
         const inst = tpl ? bakeInstancedModel(tpl, 14, `ambient-${kind}s`) : null;
         if (inst) {
-          inst.frustumCulled = false;
+          // Culled on its bounds, refitted each frame round where the birds are (`ambientFlocks`).
           scene.add(inst);
+          ambientFlocks.push(inst);
         }
         birdFlocks.set(kind, inst);
       }
@@ -2508,6 +2535,7 @@ interface AmbientBird { mesh: THREE.Object3D; cx: number; cz: number; radius: nu
 const ambientBirds: AmbientBird[] = [];
 /** Each ambient bird's instance in its kind's baked flock (`bakeInstancedModel`), or null when drawn as its own model. */
 const ambientBirdSlots: ({ flock: THREE.InstancedMesh; slot: number } | null)[] = [];
+const ambientFlocks: THREE.InstancedMesh[] = [];
 
 const contactShadowTex = createContactShadowTexture(64);
 const contactShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
@@ -5712,6 +5740,7 @@ const loop = new EngineLoop({
     // v6.6.2: traffic past the view distance takes no instance (an archetype with none nearer costs no draw); on
     // phone 150 m (a car is a few pixels there on a phone's screen).
     traffic.setDrawRange(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? PHONE_DRAW_DISTANCE : wantFar + 12);
+    packNear(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? PHONE_DRAW_DISTANCE : wantFar + 12);
     const propRadius =
       pipeline.tier === 'phone' ? 105
         : pipeline.tier === 'low' ? 135
@@ -6046,6 +6075,7 @@ const loop = new EngineLoop({
         bs.flock.instanceMatrix.needsUpdate = true;
       }
     }
+    for (const fl of ambientFlocks) fl.computeBoundingSphere();
 
     hudTimer += dt;
     if (hudTimer > 0.14) {
