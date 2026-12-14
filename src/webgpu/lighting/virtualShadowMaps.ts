@@ -140,6 +140,10 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
   const fwd = new THREE.Vector3();
   const focus = new THREE.Vector3();
   const tmpOrigin = new THREE.Vector3();
+  // Per-update scratch (dirty-page queue, hidden objects, saved clear colour): nothing allocated per bake.
+  const queueScratch: PageCache[] = [];
+  const hiddenScratch: THREE.Object3D[] = [];
+  const prevClearScratch = new THREE.Color();
   const baseView = new THREE.Matrix4();
   const tierCenterX = [0, 0, 0, 0];
   const tierCenterY = [0, 0, 0, 0];
@@ -217,7 +221,8 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
       }
 
       // Collect dirty pages (prioritize near Tier 0 first, capped per frame for smooth latency)
-      const queue: PageCache[] = [];
+      const queue = queueScratch;
+      queue.length = 0;
       for (const p of pages) {
         if (p.dirty) {
           queue.push(p);
@@ -228,17 +233,18 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
 
       // Render dirty pages into their 512×512 atlas tiles with shadows held & override material!
       const undoShadows = holdShadows(scene);
-      const hidden: [THREE.Object3D, boolean][] = [];
+      const hidden = hiddenScratch;
+      hidden.length = 0;
       if (opts.hide) {
         for (const o of opts.hide) {
-          if (o.visible) { hidden.push([o, true]); o.visible = false; }
+          if (o.visible) { hidden.push(o); o.visible = false; }
         }
       }
       const prevTarget = renderer.getRenderTarget();
       const prevAuto = renderer.autoClear;
       const prevScissor = renderer.getScissorTest();
       const prevOverride = scene.overrideMaterial;
-      const prevClearCol = new THREE.Color();
+      const prevClearCol = prevClearScratch;
       renderer.getClearColor(prevClearCol);
       const prevClearAlpha = renderer.getClearAlpha();
 
@@ -301,7 +307,8 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
         renderer.setScissorTest(prevScissor);
         renderer.setRenderTarget(prevTarget);
         renderer.autoClear = prevAuto;
-        for (const [o] of hidden) o.visible = true;
+        for (let i = 0; i < hidden.length; i++) hidden[i].visible = true;
+        hidden.length = 0;
         undoShadows();
       }
     },
