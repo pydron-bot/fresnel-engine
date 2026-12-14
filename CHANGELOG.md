@@ -1,5 +1,66 @@
 # Changelog
 
+## 6.6.0
+
+### Curbside Phase 5: knockable poles and props, wall breaches
+- **`src/world/poles.ts`** (1:1 original `systems/poles.ts`): `Poles` — a lamp post (`>= 9 m/s`, the car keeps 75% of
+  its speed) or a signal pole (`>= 11 m/s`, 65%) is solid below its speed and snaps above it: its `POST_HALF` 0.3 m box
+  leaves the collision grid, the car takes `poleDamage` (`impactDamage × 0.3`), and `toppleDir` (75% the car's travel,
+  25% the push off the contact) says which way it falls; `toppleAngle` (quadratic to `TOPPLE_REST` in `TOPPLE_TIME`
+  0.75 s, a 0.09 rad bounce ringing 0.5 s); back `KNOCK_RESPAWN` 60 s later once the view (grown by `LYING_REACH` 7 m)
+  is clear of it. Fresnel addition: `advance` / `stepCar` (each car checked where it steps, before its walls).
+- **`src/world/knockables.ts`** (1:1 `systems/knockables.ts`): `Knockables` — a car above `KNOCK_SPEED` 3 m/s knocks
+  what its body circles touch, losing `KNOCK_DRAG` of its speed per kind (1% cone, flamingo, crate, gnome … 5% hydrant,
+  meter, café table … 12% bench, 10% wishing well; 34 kinds, 4% otherwise); `collidePed` keeps people out of what
+  stands; `nearest`, `knock`, `restore` (60 s, out of view), `reset`.
+- **`src/world/breaches.ts`** (1:1 `systems/breaches.ts`): `Breaches` — a car blast (reach 5 m), a grenade (4 m) or a
+  rocket (3.5 m) breaches the nearest building face in reach (`nearestFace`, strength `sqrt(1 − d / reach)`, under
+  `MIN_STRENGTH` 0.12 shrugged off): radius and depth by kind and strength, capped by the face, kept 0.6 r off the
+  corners, raised over a shopfront awning (`AWNING_CLEAR`); a blast overlapping a crater on the same face grows it (to
+  `BREACH_RADIUS_CAP` 2.4 m / `BREACH_DEPTH_CAP` 1 m); 32 slots, the oldest recycled; the seed a murmur3 hash.
+  `wallToBlow` (the original's BLOW A WALL), `blastKindOf`, `BuildingGrid`.
+- **`src/world/breachScars.ts`** (1:1 `render/breachScars.ts` and `BREACH_FRAGMENT_GLSL`, on TSL): `BreachScars` (the
+  newest `cap` drawn, `restyle`) and `addBreaches(material)`: each crater half an ellipsoid with a ragged rim, the bowl
+  lit from below and shadowed at the back, chipped pale lip, soot up the wall; the rich (desktop) look ray-casts the
+  cavity (its far wall's normal and depth, floor slabs cut through, rebar ends, a faint room light at full night), a
+  rim glowing hot for 3 s and embers flickering along the lip until 7.5 s. Inline TSL, once per fragment, feeding the
+  colour, glow and normal slots; the building's district (core colour, floor height) rides in the slot.
+- **`src/world/worldLight.ts`**: `uOutLamps` (`OUT_LAMP_SLOTS` 8, `setLampsOut`): a knocked-down lamp's head gives no
+  light (1:1 `ubLampOut`).
+- **`src/vfx/knockFx.ts`** (1:1 `render/knockFx.ts`): the prop hidden, a copy flying from it (light kinds keep 95% of
+  the car's speed, others 70%, turned up to ±0.45 rad, up 3 + min(7, 0.25·speed) + 0–2 m/s), tumbling under gravity 22,
+  rebounding 0.3, dragged on the ground, settling on its side, shrinking out over the last 20% of 2.6 s (24 at once);
+  dust, sparks off metal; a sheared hydrant geysers 14 s at 28 puffs / s, tapering over its last 3 s (6 at once).
+- **`src/vfx/poleFx.ts`** (1:1 `render/poleFx.ts`): the pole topples about its foot, sliding 0.5 m, twisting so a
+  lamp's arm lands on its side; sparks and dust at the foot, dust (and a lamp's head popping) where it lands; the 8
+  lying lamps nearest the view go dark; a signal's lens glows off (`setSignalDown`).
+- **`src/vfx/destruction.ts`**, **`src/vfx/rubble.ts`** (1:1 `render/destruction.ts`, `destructionStyle.ts`,
+  `rubblePlan.ts`, `rubbleBatch.ts`): a breach's scar, a 200 s rubble-spill decal (concrete or brick), dust tinted by
+  the wall, and rubble by style: desktop 14 + 26·strength small chunks lingering 120 s (rubble shadows), phone 3 +
+  4·strength big chunks sinking after 7 s, low debris chips; `auto` follows the tier (`phone` → phone, `low` → low,
+  `medium`+ → desktop), `?destruction=off|auto|low|phone|desktop`. Chunks are planned per breach exactly as the
+  original (seeded) and thrown in **`RubbleWorld`**, a built-in stand-in for the original's lazily-loaded Rapier world:
+  oriented boxes under gravity 14 landing on their lowest corner, rolling, bumping each other, stopped by the nearby
+  buildings, pushed one way by the cars round them (12 m/s / 6 m/s caps), sleeping when still; one instanced draw.
+- **`src/vfx/streetEffects.ts`**: the original's `sparks`, `dustRing`, `puff` and debris chips on Fresnel's pools.
+- **Engine**: `PropInstancer` hides knocked props (and their lamp bulbs) and draws this frame's flying / toppled copies
+  in the same batches (`DYNAMIC_SPARE` 48 per kind); `knockable` kinds' colliders are people-only (`PED_ONLY_TAG`; cars
+  collide with `VEHICLE_SOLIDS`, now `collideVehicleStatic`'s default), lamp posts are `POST_HALF` boxes;
+  `MapCityBuilder` puts `addBreaches` on every facade and lists `breachBuildings` / `breachAwnings`; `DecalSystem`
+  gains `spill` / `spillBrick` (fading over the last 40% of their life, darker at night); `DebrisSystem.throwChunk`;
+  `CollisionWorld.readd`; `TrafficSystem` physics `beforeWalls`.
+- **Curbside** (`streetDamage.ts`, `main.ts`): from the moment props.glb is in, the player's car, the police and woken
+  traffic knock 2,549 pieces of City furniture flying (the original's radii; the City's newspaper boxes, meters, café
+  tables, recycling bins, bike racks and carts too) and snap its 3,066 lamp posts (a bike bounces off), hearing it and
+  jolting the body; every car, grenade and rocket blast near a building breaches it (not in the auto demo); respawn
+  stands everything back up. The invented hydrant geyser cylinder in `livingCity.ts` is gone.
+- `tests/knockablesAndBreaches.test.ts` against the original run headlessly
+  (`tests/fixtures/curbsideKnockablesBreaches1to1.json`): pole rules, 60 cars into poles, respawn timing, 120 steps of
+  six cars through 40 props and 80 people pushed out, three props' flights and a geyser frame by frame, 14 toppled
+  poles and the out-lamp slots, 160 blasts' craters and probes, faces, strengths, BLOW A WALL, 40 scar writes, 12 chunk
+  plans, slot recycling, the rubble clock; Fresnel's solver (lands, sleeps, pushed by a car; a pile beside a parked car
+  sleeps), the presenter, people-only colliders, and the crater and out-lamp shaders on WGSL and GLSL.
+
 ## 6.5.1
 
 ### Fixed: crash and long freezes on the high tier

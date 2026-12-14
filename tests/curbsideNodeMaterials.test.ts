@@ -226,8 +226,8 @@ describe('city builders on node materials', () => {
       if ((o as THREE.Sprite).isSprite) sprites++;
       objects.push(o);
     });
-    // v6.5.0: the facades' living windows and dawn mist (worldLight.ts).
-    expect([...ids].sort()).toEqual(['city-ground-ao', 'city-tinted-emissive', 'city-wet-asphalt', 'living-windows', 'morning-mist']);
+    // v6.5.0: the facades' living windows and dawn mist (worldLight.ts); v6.6.0: their wall breaches (breachScars.ts).
+    expect([...ids].sort()).toEqual(['breach-scars', 'city-ground-ao', 'city-tinted-emissive', 'city-wet-asphalt', 'living-windows', 'morning-mist']);
     expect(sprites).toBe(2); // fountain spray + steam vents
     // One of each material kind (the city has ~60 objects; compiling all of them twice takes a while).
     const seen = new Set<THREE.Material>();

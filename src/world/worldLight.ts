@@ -13,8 +13,8 @@
  * - `addLivingWindows(material)`: per-window staggered night lights (each lit window has its own bedtime, `late`
  *   puts them out 20:00–04:00, some flicker like a TV).
  * - `addMorningMist(material, weight)`: the dawn mist (05:00–08:15) lying low in the streets.
- * - CPU side: `useLampField` (the table's texture), `SirenSlots` (the nearest light bars), `BlastFlashes` (the
- *   flashes' slots and fade).
+ * - CPU side: `useLampField` (the table's texture), `setLampsOut` (knocked-down lamps, `uOutLamps`), `SirenSlots`
+ *   (the nearest light bars), `BlastFlashes` (the flashes' slots and fade).
  */
 import * as THREE from 'three/webgpu';
 import {
@@ -31,6 +31,8 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export const SIREN_SLOTS = 4;
 /** Blasts whose flash lights the walls at once (original `effects.ts` BLAST_SLOTS). */
 export const BLAST_SLOTS = 2;
+/** Lamp heads whose posts a car knocked down that the shaders put out at once (original `shaderLib.ts` OUT_LAMP_SLOTS). */
+export const OUT_LAMP_SLOTS = 8;
 /** The shared value-noise texture's side (original `shaderLib.ts` NOISE_SIZE). */
 export const NOISE_SIZE = 256;
 
@@ -64,6 +66,7 @@ function emptyLampGrid(): THREE.DataTexture {
 
 const sirenValues = Array.from({ length: SIREN_SLOTS }, () => new THREE.Vector4());
 const blastValues = Array.from({ length: BLAST_SLOTS }, () => new THREE.Vector4());
+const outLampValues = Array.from({ length: OUT_LAMP_SLOTS / 2 }, () => new THREE.Vector4(LAMP_FAR, LAMP_FAR, LAMP_FAR, LAMP_FAR));
 
 /**
  * The shared world uniforms (original `worldUniforms`). Set `.value`; `sirens` / `blasts` through `SirenSlots` /
@@ -88,6 +91,11 @@ export const worldLight = {
   /** The last two explosions' flashes (x, z, strength fading from 1, unused), lighting walls and road. */
   blasts: uniformArray(blastValues, 'vec4'),
   blastValues,
+  /** Lamp heads whose posts a car knocked down (x, z, x, z; `setLampsOut`): their light is out (`uOutLamps`). */
+  outLamps: uniformArray(outLampValues, 'vec4'),
+  outLampValues,
+  /** How many of `outLamps`' heads are in use (0: every lamp lit, and the check is skipped): `uOutCount`. */
+  outCount: uniform(0, 'int'),
   /** The map's lamp table (`LampField`): per cell, LAMP_FIELD_SLOTS heads as RGBA (x, z, x, z) texels. */
   lampGrid: texture(emptyLampGrid()) as N,
   /** The table's origin (x, z) and size in cells (cols, rows). */
@@ -107,6 +115,27 @@ export function useLampField(field: LampField): THREE.DataTexture {
   worldLight.lampGridInfo.value.set(field.minX, field.minZ, field.cols, field.rows);
   if (old !== tex) old.dispose();
   return tex;
+}
+
+/**
+ * Put out the lamps with these heads (x, z pairs, the first `n` of them, at most OUT_LAMP_SLOTS): their posts were
+ * knocked down (original `setLampsOut`). A uniform, so nothing compiles.
+ */
+export function setLampsOut(heads: ArrayLike<number>, n: number): void {
+  const count = Math.min(n, OUT_LAMP_SLOTS);
+  for (let i = 0; i < OUT_LAMP_SLOTS; i++) {
+    const v = outLampValues[i >> 1];
+    const x = i < count ? heads[i * 2] : LAMP_FAR;
+    const z = i < count ? heads[i * 2 + 1] : LAMP_FAR;
+    if (i & 1) {
+      v.z = x;
+      v.w = z;
+    } else {
+      v.x = x;
+      v.y = z;
+    }
+  }
+  worldLight.outCount.value = count;
 }
 
 // ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
@@ -142,7 +171,29 @@ export function worldMistColour(): N {
 
 const UB_LAMP_H = LAMP_HEIGHT - 0.25;
 
-/** One lamp's light at wp with normal n (`ubLampTerm`; knocked-down lamps — `uOutLamps` — are Phase 5's). */
+/**
+ * Is the lamp with head position `lamp` one whose post a car knocked down (`ubLampOut`)? 1 if so, else 0. Inline
+ * (no `setLayout`): it reads uniforms, and a layout function's code is cached across materials, whose uniforms are
+ * named differently.
+ */
+const lampOut = Fn(([lamp]: [N]) => {
+  const out = float(0).toVar();
+  Loop(OUT_LAMP_SLOTS / 2, ({ i }: { i: N }) => {
+    If(i.mul(2).greaterThanEqual(worldLight.outCount), () => {
+      Break();
+    });
+    const o = (worldLight.outLamps.element(i) as N).toVar();
+    const a = lamp.sub(o.xy);
+    const b = lamp.sub(o.zw);
+    If(dot(a, a).lessThan(0.25).or(dot(b, b).lessThan(0.25)), () => {
+      out.assign(1);
+      Break();
+    });
+  });
+  return out;
+});
+
+/** One lamp's light at wp with normal n (`ubLampTerm`; a knocked-down lamp's is zeroed by the caller). */
 const lampTerm = Fn(([wp, n, lamp]: [N, N, N]) => {
   const L = vec3(lamp.x, UB_LAMP_H, lamp.y).sub(wp).toVar();
   const d2 = dot(L, L).toVar();
@@ -169,9 +220,16 @@ export function streetLight(wpIn: N, nIn: N): N {
           If(h.x.greaterThan(9.0e4), () => {
             Break();
           });
-          sum.addAssign(lampTerm(wp, n, h.xy));
+          // Knocked-down lamps (`uOutLamps`) give none; looked up only while any is out.
+          const out0 = float(0).toVar();
+          const out1 = float(0).toVar();
+          If(worldLight.outCount.greaterThan(0), () => {
+            out0.assign(lampOut(h.xy));
+            out1.assign(lampOut(h.zw));
+          });
+          sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)));
           If(h.z.lessThan(9.0e4), () => {
-            sum.addAssign(lampTerm(wp, n, h.zw));
+            sum.addAssign(lampTerm(wp, n, h.zw).mul(float(1).sub(out1)));
           });
         });
       });

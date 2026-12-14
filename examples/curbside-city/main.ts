@@ -107,6 +107,7 @@ import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { createEngine } from './engineProfiles';
 import { CurbsideRampMesh } from './rampMesh';
+import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
   ENGINE_VERSION,
   AssetLibrary,
@@ -408,7 +409,8 @@ const cityBuildData: CityMapFile = {
   ...cityData,
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
 };
-const city = new MapCityBuilder(scene, cityBuildData, collision, CURBSIDE_MAP_STYLE);
+// v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
+const city = new MapCityBuilder(scene, cityBuildData, collision, { ...CURBSIDE_MAP_STYLE, knockable: (k) => k in KNOCKABLE });
 loadProgress.set('world', 0.35);
 await yieldToPaint();
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
@@ -672,6 +674,13 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
         if (landed > 3) carFx.land(a, landed);
       }
       if (curbsideRamps.length > 0) rideRamps(a.sim, curbsideRamps);
+    },
+    // v6.6.0, 1:1 original `Knockables.step` / `Poles.step`: before its walls, a woken car knocks furniture flying
+    // and snaps lamp posts (a bike bounces off).
+    beforeWalls: (a) => {
+      trafficKnock.agent = a;
+      trafficKnock.canSnap = !isBike(a.archetype as VehicleArchetype);
+      streetDamage.car(a.sim, trafficKnock);
     },
     collideExtra: (a, from) => {
       if (curbsideRamps.length > 0 && !a.sim.airborne && a.sim.y <= 0 && !enteringRamp(a.sim, curbsideRamps)) {
@@ -971,6 +980,8 @@ function vehicleBlast(kind: BlastKind, x: number, z: number, byPlayer: boolean, 
     }
   }
   carDamage.blastCars(kind, x, z, byPlayer, simTime, gatherDamageCars(), source, onBlastShove);
+  // v6.6.0 (1:1 original `BreachSystem`): a wall within reach is breached (never in the attract-style auto demo).
+  if (!autoDemo) streetDamage.blast(kind, x, z);
   // v6.5.0: its flash on the walls and road (1:1 original `Effects.explode` → `uBlasts`).
   blastFlashes.flash(x, z);
   // v6.4.0: nearby bodies hop and tumble (1:1 original fxDirector `onExplosion`: `BLAST_RADIUS` + 3 m, the car that
@@ -1190,6 +1201,63 @@ const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt:
 scene.add(carDebris.mesh);
 /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
 const carDamage = new CurbsideCarDamage({ particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: isPhoneTier ? 0.5 : 1 });
+/**
+ * v6.6.0 Curbside Phase 5 (1:1 original `Knockables` / `KnockFx`, `Poles` / `PoleFx`, `Breaches` / `Destruction`):
+ * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
+ */
+const streetDamage = new CurbsideStreetDamage({
+  scene,
+  city,
+  collision,
+  particles,
+  debris,
+  decals,
+  tier: () => pipeline.tier,
+  time: () => worldLight.time.value,
+  cars: () => rubbleCars(),
+  playerCar: () => (onFoot ? null : playerPhys),
+  onCrash: (x, z, impact, mine) => {
+    if (impact > CRASH_EVENT_MIN) carFx.crash(x, z, impact);
+    const here = onFoot ? player.position : car.position;
+    if (mine || Math.hypot(x - here.x, z - here.z) < 60) audio.playImpact(Math.min(1, impact / 18));
+  },
+});
+/** The cars rubble feels (their sims): the player's, the police, the traffic. Reused. */
+const rubbleCarList: PhysicsCarState[] = [];
+function rubbleCars(): readonly PhysicsCarState[] {
+  rubbleCarList.length = 0;
+  if (!onFoot) rubbleCarList.push(playerPhys);
+  for (const pol of policeUnits) if (pol.active) rubbleCarList.push(pol.phys);
+  for (const a of traffic.agents) if (!a.away) rubbleCarList.push(a.sim as PhysicsCarState);
+  return rubbleCarList;
+}
+/** A knock's say for the player's car, a police car, a woken traffic car (reused; set before each `car`). */
+const playerKnock: CarKnockContext = {
+  canSnap: true,
+  mine: true,
+  hurt: (amount) => {
+    if (autoDemo) return;
+    const hit = amount * PLAYER_CRASH_SHARE;
+    applyCarDamage(ownCar, hit);
+    if (hit > 0) markPlayerHit(ownCar, simTime);
+  },
+};
+const policeKnock: CarKnockContext & { damage: DamageState | null } = {
+  canSnap: true,
+  mine: false,
+  damage: null,
+  hurt(amount) {
+    if (this.damage) applyCarDamage(this.damage, amount);
+  },
+};
+const trafficKnock: CarKnockContext & { agent: TrafficAgent | null } = {
+  canSnap: true,
+  mine: false,
+  agent: null,
+  hurt(amount, closing) {
+    if (this.agent) traffic.damageAgent(this.agent, amount, closing, false);
+  },
+};
 // v6.4.0 Curbside Phase 3 (1:1 original `fxCarBody` / `fxDriving` / `vehicleBatch` lights / `carSound`): every car's
 // body springs, stitched skid ribbons, smoke / dust / spray, headlight cones, tail lights, trails, underglow,
 // indicators, hazards and beacons (two draws for all of them), and the player's engine and tyres.
@@ -1952,6 +2020,8 @@ const curbsideAssetsReady = Promise.all([
     .then(() => {
       // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
       if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
+      // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
+      streetDamage.propsLoaded();
     })
     .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)),
   wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${ENGINE_VERSION}`),
@@ -2952,6 +3022,8 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
     pol.stunTimer = 0;
   }
   weapons.stingers.clear();
+  // v6.6.0: a fresh life: the furniture and lamp posts stand again, the walls are whole.
+  streetDamage.reset();
   for (const ov of officerVisuals) {
     ov.model.root.visible = false;
     ov.model.reset();
@@ -3457,6 +3529,8 @@ const loop = new EngineLoop({
     if (ended || paused) return;
     simTime += dt;
     lifeSeconds += dt;
+    // v6.6.0: the knockables' and poles' clock (each car is checked where it steps, before its walls).
+    streetDamage.advance(dt);
     // v6.2.1 player health (1:1 original `Player.step`): the slow regen.
     playerHealth.step(dt);
     // v6.3.0: the player's car on fire burns down (1:1 original `stepDamage`: 4.44 s from 20%) and goes up.
@@ -3588,6 +3662,9 @@ const loop = new EngineLoop({
       );
       // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
       playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
+      // v6.6.0 (1:1 original): before the walls, street furniture flies and a lamp post snaps (a bike bounces off).
+      playerKnock.canSnap = !isBike(currentCarArch);
+      streetDamage.car(playerPhys, playerKnock);
       let wallImpact = collideCurbsideStatic(playerPhys, collision, fromX, fromZ, crashAt);
       if (wallImpact > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, wallImpact);
       // A ramp's sides and back are solid to a car not riding up it.
@@ -4419,6 +4496,9 @@ const loop = new EngineLoop({
       if (copLanded > 3) carFx.land(slot.phys, copLanded);
       if (curbsideRamps.length > 0) rideRamps(slot.phys, curbsideRamps);
 
+      policeKnock.damage = slot.phys.damage;
+      policeKnock.canSnap = !isBike(slot.archetype);
+      streetDamage.car(slot.phys, policeKnock);
       copBikeCrash = collideCurbsideStatic(slot.phys, collision, copFromX, copFromZ, crashAt);
       if (copBikeCrash > CRASH_EVENT_MIN) carFx.crash(crashAt.x, crashAt.z, copBikeCrash);
       if (curbsideRamps.length > 0 && !slot.phys.airborne && slot.phys.y <= 0 && !enteringRamp(slot.phys, curbsideRamps)) {
@@ -5319,6 +5399,8 @@ const loop = new EngineLoop({
     blastFlashes.step(paused || ended ? 0 : dt);
     weather.update(dt, camera.position, 2.2, 0.8);
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
+    // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
+    streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
     rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
     // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
     updateCarFx(paused || ended ? 0 : dt);
@@ -5645,6 +5727,8 @@ Object.assign(window, {
     controls,
     // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
     carFx,
+    // v6.6.0: knocked furniture, snapped poles, wall breaches.
+    streetDamage,
     // v6.5.0: the clock and the world's analytic night light (lamp table, light bars, blasts, windows, mist).
     clock,
     worldLight,
@@ -5802,6 +5886,10 @@ function prewarmCurbside(): Promise<void> {
       addWorldLightTo(weaponsPrewarm);
       loadProgress.begin('shaders');
       await yieldToPaint();
+      // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.
+      const rubble = streetDamage.destruction.batch;
+      const rubbleShadows = rubble.shadows;
+      rubble.shadows = true;
       const r = await pipeline.prewarm({
         includeHidden: true,
         runtimeEffects: ['ssr', 'motionBlur'],
@@ -5812,6 +5900,7 @@ function prewarmCurbside(): Promise<void> {
           if (phase === 'compile' && done >= total) loadProgress.begin('warm');
         },
       });
+      rubble.shadows = rubbleShadows;
       console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
     } finally {
       firstPrewarm = false;

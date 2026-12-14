@@ -15,6 +15,8 @@ import type { CollisionWorld } from '../physics/collision';
 import type { DistrictId } from './city';
 import { PropInstancer } from './propInstancer';
 import { addLivingWindows, addMorningMist } from './worldLight';
+import { addBreaches } from './breachScars';
+import { BREACH_DISTRICTS, type AwningSpan, type BreachBuilding, type BreachDistrict } from './breaches';
 import {
   addColourTintedEmissive, addGroundAo, addWetAsphalt, createCityShadingUniforms, createPointSprites,
   markPointSpritesDirty, MAP_ROAD_WET,
@@ -172,6 +174,13 @@ export interface MapCityBuilderOptions {
   districtStyles?: Partial<Record<DistrictId, MapDistrictStyle>>;
   /** Palette indexed by `MapLotDef.wall` (defaults to the residential wall palette). */
   lotWallPalette?: readonly number[];
+  /**
+   * v6.6.0: wall breaches (`addBreaches` on the facades: craters from `breachUniforms`; default on). The shader
+   * feature is added at build, before the first compile.
+   */
+  breaches?: boolean;
+  /** v6.6.0: prop kinds a car knocks flying (`PropInstancer`'s `knockable`: people-only colliders). */
+  knockable?: (kind: string) => boolean;
 }
 
 /** Default styling of the five built-in district styles. */
@@ -319,6 +328,13 @@ export class MapCityBuilder {
   readonly sprinklerCount: number;
   readonly steamVentCount: number;
   readonly props: PropInstancer | null = null;
+  /**
+   * v6.6.0: the buildings as the wall breaches see them (`Breaches`): each box lot's axis-aligned box (a rotated
+   * lot's bounding box, as the original's `obbRect`), height, district and wall colour; the lighthouse is left out.
+   */
+  readonly breachBuildings: BreachBuilding[] = [];
+  /** Each `breachBuildings` entry's shopfront awnings (side, span along the face). */
+  readonly breachAwnings: AwningSpan[][] = [];
 
   private readonly shading = createCityShadingUniforms(0.35, 0.6);
   private readonly bldgMat: THREE.MeshStandardNodeMaterial;
@@ -801,6 +817,16 @@ export class MapCityBuilder {
 
       const h = getMapLotHeight(lot);
       let bg: THREE.BufferGeometry;
+      const awnings: AwningSpan[] = [];
+      if (lot.kind !== 'lighthouse') {
+        const c = Math.abs(Math.cos(lot.rot || 0));
+        const sn = Math.abs(Math.sin(lot.rot || 0));
+        const hx = (lot.w * c + lot.d * sn) / 2;
+        const hz = (lot.w * sn + lot.d * c) / 2;
+        const district: BreachDistrict = (BREACH_DISTRICTS as readonly string[]).includes(lot.style ?? '') ? (lot.style as BreachDistrict) : 'residential';
+        this.breachBuildings.push({ minX: lot.x - hx, minZ: lot.z - hz, maxX: lot.x + hx, maxZ: lot.z + hz, height: h, district, wall: wallHex });
+        this.breachAwnings.push(awnings);
+      }
       if (lot.kind === 'lighthouse') {
         // Tapered white-and-red coastal lighthouse cylinder!
         bg = new THREE.CylinderGeometry(lot.w * 0.32, lot.w * 0.48, h, 12);
@@ -873,6 +899,10 @@ export class MapCityBuilder {
           new THREE.Vector3(Math.min(lot.w * 0.72, 9.2), 0.36, 1.3),
         );
         awningItems.push({ mat: awMat, hex: awHex });
+        if (!lot.rot) {
+          const half = Math.min(lot.w * 0.72, 9.2) / 2;
+          awnings.push({ side: sideSign > 0 ? 2 : 0, from: lot.x - half, to: lot.x + half });
+        }
 
         // Saturated vertical street blade sign on styled (urban) lots
         if (!isCottageLot && lot.seed < pal.neonChance) {
@@ -936,6 +966,8 @@ export class MapCityBuilder {
       addGroundAo(m);
       // v6.5.0 (1:1 original `cityMesh.ts`): living windows, and the dawn mist low on the walls.
       addLivingWindows(m);
+      // v6.6.0 (1:1 original `BREACH_FRAGMENT_GLSL`): blast craters on the walls, between the windows and the mist.
+      if (opts.breaches !== false) addBreaches(m);
       addMorningMist(m, mist);
       this.bldgMats.push(m);
       return m;
@@ -998,6 +1030,7 @@ export class MapCityBuilder {
         roughness: 0.82,
         metalness: 0.05,
       });
+      if (opts.breaches !== false) addBreaches(cottageMat);
       addMorningMist(cottageMat, 1);
       mountBuildings(cottageBldgGeos, cottageMat);
     }
@@ -1156,7 +1189,7 @@ export class MapCityBuilder {
 
     // 6. All 7,788+ Placed Street Props, Streetlamps, Trees & Palms via PropInstancer!
     if (map.props && map.props.length > 0) {
-      this.props = new PropInstancer(scene, map.props, collisionWorld);
+      this.props = new PropInstancer(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable });
     }
 
     // 7. 11 Exact Plaza Fountains + 13 Cycling Lawn Sprinklers (stone basins + shimmering animated water arcs!)
