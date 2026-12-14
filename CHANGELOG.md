@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.7.1
 
 ### Fixed: car steering feel
 - **Measured first.** Original Curbside's `stepVehicle` and the port's, driven headless with the same inputs (step
