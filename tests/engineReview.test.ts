@@ -130,3 +130,32 @@ describe('B5 GPU systems build without `navigator` (Node 20 / SSR)', () => {
     expect(typeof navigator).not.toBe('undefined');
   });
 });
+
+describe('B3 EngineLoop: first manual step and timeScale', () => {
+  it('a step before start() with a large clock is a zero-length first frame', async () => {
+    const { EngineLoop } = await import('../src/core/loop');
+    let fixed = 0;
+    let lastDt = -1;
+    const loop = new EngineLoop({ onFixedUpdate: () => { fixed++; }, onRender: (dt) => { lastDt = dt; } });
+    loop.step(123456.7);
+    expect(fixed).toBe(0);
+    expect(lastDt).toBe(0);
+    expect(loop.averageFrameMs).toBeCloseTo(16.67, 2);
+    loop.step(123456.7 + 50);
+    expect(fixed).toBe(3);
+  });
+  it('timeScale 0 pauses the simulation, 0.5 halves it, render still runs', async () => {
+    const { EngineLoop } = await import('../src/core/loop');
+    let fixed = 0;
+    let renders = 0;
+    const loop = new EngineLoop({ onFixedUpdate: () => { fixed++; }, onRender: () => { renders++; } });
+    loop.step(0);
+    loop.timeScale = 0;
+    for (let t = 1; t <= 10; t++) loop.step(t * 50);
+    expect(fixed).toBe(0);
+    expect(renders).toBe(11);
+    loop.timeScale = 0.5;
+    for (let k = 1; k <= 6; k++) loop.step(500 + k * 40); // 240 ms of wall time → 120 ms of game time
+    expect(fixed).toBe(7); // floor(120 / 16.67)
+  });
+});
