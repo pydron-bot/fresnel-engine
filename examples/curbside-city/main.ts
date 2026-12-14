@@ -109,11 +109,14 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { createEngine } from './engineProfiles';
+import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
 import {
   ENGINE_VERSION,
   AssetLibrary,
+  bakeInstancedModel,
+  createHorizonBackdrop,
   AudioBus,
   AutopilotDriver,
   CharacterActor,
@@ -419,6 +422,28 @@ const city = new MapCityBuilder(scene, cityBuildData, collision, { ...CURBSIDE_M
 loadProgress.set('world', 0.35);
 await yieldToPaint();
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
+/**
+ * v6.6.2: past each map's edge, land into the distance for the low views (first person, hood, chase) instead of the
+ * City's ring of box towers floating over the bay: hills beyond the City's bay, a far shoreline round Low Key's and
+ * Test Lake's sea, snowy ridges behind Northridge's mountains. One draw; not on phone (its 240 m far plane never
+ * reaches it) nor in the top-down views (they never see it).
+ */
+const horizonBackdrop = (() => {
+  const b = city.bounds;
+  const cx = (b.minX + b.maxX) / 2;
+  const cz = (b.minZ + b.maxZ) / 2;
+  const span = Math.max(b.maxX - b.minX, b.maxZ - b.minZ) + 80;
+  city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
+  const mesh =
+    currentMapId === 'northridge'
+      ? createHorizonBackdrop({ cx: 0, cz: 0, inner: 1000, outer: 2600, height: 170, base: -2, low: 0x3c5a3e, high: 0x6f6d6a, peak: 0xeef4fa, peakFrom: 95, seed: 3 })
+      : currentMapId === 'city'
+        ? createHorizonBackdrop({ cx, cz, inner: span * 0.56 + 140, outer: span * 0.56 + 1300, height: 80, base: -0.4, low: 0x51684a, high: 0x6f7e5c, seed: 1 })
+        : createHorizonBackdrop({ cx, cz, inner: span * 0.5 + 520, outer: span * 0.5 + 1500, height: 48, base: -0.4, low: 0xc9b48a, high: 0x5d7f4a, seed: currentMapId === 'testlake' ? 7 : 5 });
+  mesh.visible = false;
+  scene.add(mesh);
+  return mesh;
+})();
 // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
 // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
 useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
@@ -567,20 +592,34 @@ const sprayCanopyMat = new THREE.MeshStandardMaterial({
   roughness: 1.0,
   metalness: 0.42,
 });
-for (const sb of SPRAY_BAYS) {
-  const arch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.26, 10, 24, Math.PI), sprayMat);
-  arch.position.set(sb.x, 0.1, sb.z);
-  arch.rotation.y = sb.heading;
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.35, 7.6), sprayCanopyMat);
-  canopy.position.set(sb.x, 4.35, sb.z);
-  canopy.rotation.y = sb.heading;
-  const pad = new THREE.Mesh(
-    new THREE.RingGeometry(2.8, 3.8, 24),
+// v6.6.2: the bays' arches, canopies and pads as one instanced draw each (12 draws for 4 bays, all seen in low views).
+{
+  const n = Math.max(1, SPRAY_BAYS.length);
+  const arches = new THREE.InstancedMesh(new THREE.TorusGeometry(4.2, 0.26, 10, 24, Math.PI), sprayMat, n);
+  const canopies = new THREE.InstancedMesh(new THREE.BoxGeometry(8.6, 0.35, 7.6), sprayCanopyMat, n);
+  const pads = new THREE.InstancedMesh(
+    new THREE.RingGeometry(2.8, 3.8, 24).rotateX(-Math.PI * 0.5),
     new THREE.MeshBasicMaterial({ color: 0x3ef0a0, side: THREE.DoubleSide, transparent: true, opacity: 0.55 }),
+    n,
   );
-  pad.rotation.x = -Math.PI * 0.5;
-  pad.position.set(sb.x, 0.06, sb.z);
-  scene.add(arch, canopy, pad);
+  const d = new THREE.Object3D();
+  SPRAY_BAYS.forEach((sb, i) => {
+    d.rotation.set(0, sb.heading, 0);
+    d.position.set(sb.x, 0.1, sb.z);
+    d.updateMatrix();
+    arches.setMatrixAt(i, d.matrix);
+    d.position.set(sb.x, 4.35, sb.z);
+    d.updateMatrix();
+    canopies.setMatrixAt(i, d.matrix);
+    d.position.set(sb.x, 0.06, sb.z);
+    d.updateMatrix();
+    pads.setMatrixAt(i, d.matrix);
+  });
+  for (const m of [arches, canopies, pads]) {
+    m.count = SPRAY_BAYS.length;
+    m.computeBoundingSphere();
+    scene.add(m);
+  }
 }
 
 // ---- 18 Floating Rotating Pickups & Curbside Weapon Crates (upgraded with `pickups.glb`!)
@@ -639,7 +678,7 @@ for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
   pickups.push({ kind, x: node.x, z: node.z, group: g, fallback: m, respawn: 0 });
 }
 
-const isPhoneTier = pipeline.tier === 'phone';
+let isPhoneTier = pipeline.tier === 'phone';
 /** The paint of a map's own parked vehicles (a spot with an archetype: Northridge's snowmobiles; original `islandWorld.ts` `OWN_PAINT`). */
 const OWN_PAINT: Partial<Record<VehicleArchetype, number>> = { snowmobile: 0xc8342b, atv: 0x3d8f4a, snowplough: 0xe8782a };
 const mapParkingSpots = (cityData as CityMapFile & { parking?: { x: number; z: number; heading: number; archetype?: string }[] }).parking?.map((p) =>
@@ -658,12 +697,26 @@ function groundUnder(s: { x: number; z: number }, archetype: string): { grip: nu
   return vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
 }
 
+/** Props standing in a car parked at (x, z) facing `heading` (the traffic's own kerbside spots skip them). */
+function kerbsideBlocked(x: number, z: number, heading: number): boolean {
+  const sn = Math.sin(heading);
+  const cs = Math.cos(heading);
+  for (const p of cityData.props ?? []) {
+    const dx = p.x - x;
+    const dz = p.z - z;
+    if (dx * dx + dz * dz > 16) continue;
+    if (Math.abs(dx * sn + dz * cs) < 2.6 + 0.45 && Math.abs(dx * cs - dz * sn) < 1.05 + 0.45) return true;
+  }
+  return false;
+}
 loadProgress.set('world', 0.6);
 await yieldToPaint();
-const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfaceHeight, {
+const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
   profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
-  parkedCount: isPhoneTier ? 14 : 26,
+  parkedCount: LOAD_SIZES.full.parked,
   parkingSpots: mapParkingSpots,
+  // v6.6.2: no kerbside spot over the map's props (a parked car's box, 2.6 × 1.05 m half-sizes, plus 0.45 m).
+  parkingBlocked: (x, z, heading) => kerbsideBlocked(x, z, heading),
   seed: cityData.seed || 1337,
   // v5.0.0 hybrid traffic: woken (hit/shoved/PIT-ed) cars run the 1:1 `stepVehicle` with their archetype's own handling.
   physics: {
@@ -702,7 +755,7 @@ const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfa
   },
 });
 if (isPhoneTier) traffic.setCastShadows(false);
-const crowd = new SidewalkCrowdSim(graph, isPhoneTier ? 72 : 120, {
+const crowd = new SidewalkCrowdSim(graph, LOAD_SIZES.full.crowd, {
   seed: cityData.seed || 1337,
   inset: 1.5,
   blocked: (wx, wz) => collision.resolveCircle(wx, wz, 0.36).hit,
@@ -1378,7 +1431,8 @@ const flashes = new DynamicFlashLights();
 const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
 scene.add(carDebris.mesh);
 /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
-const carDamage = new CurbsideCarDamage({ particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: isPhoneTier ? 0.5 : 1 });
+const carDamageDeps = { particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx };
+const carDamage = new CurbsideCarDamage(carDamageDeps);
 /**
  * v6.6.0 Curbside Phase 5 (1:1 original `Knockables` / `KnockFx`, `Poles` / `PoleFx`, `Breaches` / `Destruction`):
  * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
@@ -1452,7 +1506,7 @@ let lastDriveThrottle = 0;
 let lastDriveSteer = 0;
 let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
-const weather = new WeatherSystem(scene, isPhoneTier ? 180 : 560, isPhoneTier ? 100 : 280);
+const weather = new WeatherSystem(scene, 560, 280);
 const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
 weather.setMode(defaultWeather, true);
 
@@ -1481,17 +1535,30 @@ const phoneBoothMat = new THREE.MeshStandardMaterial({
   roughness: 0.85,
   metalness: 0.45,
 });
-for (const ph of payphoneDefs) {
-  const booth = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat);
-  booth.position.set(ph.x, 1.18, ph.z);
-  collision.addBoxCenter(`phone-${ph.id}`, ph.x, ph.z, 1.15, 1.15, 'prop', 2.4);
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.6, 2.2, 18),
+// v6.6.2: the booths and their rings as one instanced draw each (8 draws for 4 payphones).
+{
+  const n = Math.max(1, payphoneDefs.length);
+  const booths = new THREE.InstancedMesh(new THREE.BoxGeometry(1.1, 2.35, 1.1), phoneBoothMat, n);
+  const rings = new THREE.InstancedMesh(
+    new THREE.RingGeometry(1.6, 2.2, 18).rotateX(-Math.PI * 0.5),
     new THREE.MeshBasicMaterial({ color: 0x38e8ff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 }),
+    n,
   );
-  ring.rotation.x = -Math.PI * 0.5;
-  ring.position.set(ph.x, 0.06, ph.z);
-  scene.add(booth, ring);
+  const d = new THREE.Object3D();
+  payphoneDefs.forEach((ph, i) => {
+    d.position.set(ph.x, 1.18, ph.z);
+    d.updateMatrix();
+    booths.setMatrixAt(i, d.matrix);
+    d.position.set(ph.x, 0.06, ph.z);
+    d.updateMatrix();
+    rings.setMatrixAt(i, d.matrix);
+    collision.addBoxCenter(`phone-${ph.id}`, ph.x, ph.z, 1.15, 1.15, 'prop', 2.4);
+  });
+  for (const m of [booths, rings]) {
+    m.count = payphoneDefs.length;
+    m.computeBoundingSphere();
+    scene.add(m);
+  }
 }
 let phoneCooldown = 0;
 
@@ -2101,6 +2168,8 @@ function syncPoliceUnitVisualModel(pol: PoliceUnit, arch: VehicleArchetype, pain
 }
 
 let glbModelsLoaded = false;
+/** The parked civic fleets' batches (their sun shadows follow the tier). */
+const civicFleetMeshes: THREE.InstancedMesh[] = [];
 const curbsideAssetsReady = Promise.all([
   VehicleGlbLibrary.load(
     `${curbsideAssetBase}vehicles.glb?v=${ENGINE_VERSION}`,
@@ -2130,6 +2199,7 @@ const curbsideAssetsReady = Promise.all([
         const inst = new THREE.InstancedMesh(geo, mat, bays.length);
         inst.castShadow = !isPhoneTier;
         inst.receiveShadow = true;
+        civicFleetMeshes.push(inst);
         for (let i = 0; i < bays.length; i++) {
           civicDummy.position.set(bays[i].x, 0, bays[i].z);
           civicDummy.rotation.set(0, bays[i].heading, 0);
@@ -2191,11 +2261,34 @@ const curbsideAssetsReady = Promise.all([
     // Upgrade Player Character (pedestrians, officers & bike riders draw via GPU-skinned CharacterBodies!)
     applyPlayerAvatar(0);
     // Spawn flock of 14 circling city pigeons & crows above Glass Heights & plazas!
+    // v6.6.2: each kind baked into one instanced draw (a bird was 4–5 part draws: up to 25 in a low view).
+    const birdFlocks = new Map<string, THREE.InstancedMesh | null>();
+    const flockOf = (kind: 'crow' | 'pigeon'): THREE.InstancedMesh | null => {
+      if (!birdFlocks.has(kind)) {
+        const tpl = charAssets.clone(kind, { castShadow: false, receiveShadow: false });
+        const inst = tpl ? bakeInstancedModel(tpl, 14, `ambient-${kind}s`) : null;
+        if (inst) {
+          inst.frustumCulled = false;
+          scene.add(inst);
+        }
+        birdFlocks.set(kind, inst);
+      }
+      return birdFlocks.get(kind)!;
+    };
     for (let i = 0; i < 14; i++) {
-      const bird = charAssets.clone(i % 3 === 0 ? 'crow' : 'pigeon', { castShadow: false, receiveShadow: false });
-      if (!bird) continue;
+      const kind = i % 3 === 0 ? 'crow' : 'pigeon';
+      const flock = flockOf(kind);
+      let bird: THREE.Object3D | null = null;
+      if (flock) {
+        bird = new THREE.Object3D();
+        ambientBirdSlots.push({ flock, slot: flock.count++ });
+      } else {
+        bird = charAssets.clone(kind, { castShadow: false, receiveShadow: false });
+        if (!bird) continue;
+        scene.add(bird);
+        ambientBirdSlots.push(null);
+      }
       bird.scale.setScalar(1.35);
-      scene.add(bird);
       ambientBirds.push({
         mesh: bird,
         cx: startNode.x + ((i * 73) % 180) - 90,
@@ -2288,7 +2381,7 @@ traffic.visualHooks = {
     if (!a.tipped) applyBodyPose(o, carFx.pose(a));
   },
   lamps: (a) => {
-    const l = carFx.lamps(a, a.wrecked);
+    const l = carFx.lamps(a, a.wrecked, a.occupied && !a.parked);
     trafficLamps.brake = l.brake;
     trafficLamps.head = l.on;
     return trafficLamps;
@@ -2318,6 +2411,8 @@ function updateCarFx(dt: number): void {
   own.paint = currentCarHex;
   own.ground = citySurfaceHeight(playerPhys.x, playerPhys.z);
   own.driven = false;
+  // v6.6.2: the player at the wheel keeps the lamps on (`lampsOn`).
+  own.atWheel = !onFoot && !ownCar.wrecked;
   for (const pol of policeUnits) {
     if (!pol.group.visible) continue;
     const slot = policeForce.slots[pol.slotIndex];
@@ -2368,7 +2463,7 @@ function updateCarFx(dt: number): void {
   f.wetness = weather.wetness;
   f.rain = weather.rainIntensity;
   f.snow = weather.snowCover;
-  f.scale = isPhoneTier ? 0.5 : 1;
+  f.scale = loadSizesOf(pipeline.tier).fx;
   f.surfaceAt = surfaceUnder;
   f.sirens = sirenSlots;
   f.eye = camera.position;
@@ -2378,7 +2473,7 @@ function updateCarFx(dt: number): void {
   // The bodies' poses onto the cars drawn one by one (traffic takes theirs through its hooks).
   if ((car.group.visible || hoodView) && !playerTipped) applyBodyPose(car.group, carFx.pose(playerPhys));
   else car.group.scale.set(1, 1, 1);
-  const lamps = carFx.lamps(playerPhys, ownCar.wrecked);
+  const lamps = carFx.lamps(playerPhys, ownCar.wrecked, !onFoot);
   // Front wheels: the stick's steer (1:1 original `-steer × 0.5`, the player's car only), brake lights from its motion.
   car.syncLooks(dt, sky.lightDir, sky.sunColor, sky.night, onFoot ? 0 : -lastDriveSteer * 0.5, lamps.brake, lamps.on);
   for (const pol of policeUnits) {
@@ -2411,6 +2506,8 @@ function updateCarFx(dt: number): void {
 // ---- Realism Atmosphere Layer: Grounded Car Contact Shadows, Night Streetlamp Light Pools & Ambient Birds!
 interface AmbientBird { mesh: THREE.Object3D; cx: number; cz: number; radius: number; alt: number; speed: number; phase: number; }
 const ambientBirds: AmbientBird[] = [];
+/** Each ambient bird's instance in its kind's baked flock (`bakeInstancedModel`), or null when drawn as its own model. */
+const ambientBirdSlots: ({ flock: THREE.InstancedMesh; slot: number } | null)[] = [];
 
 const contactShadowTex = createContactShadowTexture(64);
 const contactShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
@@ -3663,9 +3760,36 @@ csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
 const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
+/**
+ * v6.6.2: size the load-sized pools to tier `t` (`LOAD_SIZES`): traffic and parked cars, the crowd, rain and snow,
+ * the blasts' effects, and the phone tier's sun-shadow casters (traffic, people, police, civic fleets). Idempotent.
+ */
+function applyLoadSizes(t: QualityTier): void {
+  const z = loadSizesOf(t);
+  isPhoneTier = t === 'phone';
+  const at = onFoot ? player.position : car.position;
+  traffic.setDensity(z.moving, z.parked, at.x, at.z);
+  crowd.setDensity(z.crowd);
+  weather.setDensity(z.weather);
+  carDamageDeps.fxScale = z.fx;
+  traffic.setCastShadows(!isPhoneTier);
+  characterBodies.setCastShadows(!isPhoneTier);
+  for (const m of civicFleetMeshes) m.castShadow = !isPhoneTier;
+  // A police model's own shadow casters are its model's (`syncPoliceUnitVisualModel`); the phone tier turns them off.
+  if (isPhoneTier) {
+    for (const pol of policeUnits) {
+      pol.glbRoot?.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh) m.castShadow = false;
+      });
+    }
+  }
+}
+
 function applyTier(t: QualityTier): void {
   const changed = t !== pipeline.tier;
   pipeline.setQuality(t, tierLook(t));
+  applyLoadSizes(t);
   sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
   tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
   // A new tier is a new post chain and shadow setup: compile it now (from the menu), not on the next explosion.
@@ -4544,6 +4668,8 @@ const loop = new EngineLoop({
         pk.group.visible = pk.respawn <= 0;
         continue;
       }
+      // v6.6.2: a crate is 5–9 part draws; on phone only those within 60 m are drawn (a low view saw them all).
+      pk.group.visible = pipeline.tier !== 'phone' || Math.hypot(camera.position.x - pk.x, camera.position.z - pk.z) < PHONE_PICKUP_DISTANCE;
       pk.group.rotation.y += dt * 2.2;
       pk.group.position.y = 0.85 + Math.sin(simTime * 3.5 + pk.x) * 0.18;
       if (Math.hypot(activePos.x - pk.x, activePos.z - pk.z) < 2.8) {
@@ -5551,6 +5677,9 @@ const loop = new EngineLoop({
       lastSnap.lookY = 0;
       player.group.visible = false;
       weapons.fpRoot.visible = onFoot && !player.ragdoll && weapons.current.glbName !== null;
+      // v6.6.2: no sun-shadow draws for the view model on phone (as for the on-foot rig below).
+      const fpShadows = pipeline.tier !== 'phone';
+      weapons.fpRoot.traverse((o) => { o.castShadow = fpShadows; });
     } else if (onFoot) {
       player.group.visible = true;
       weapons.fpRoot.visible = false;
@@ -5580,6 +5709,9 @@ const loop = new EngineLoop({
       camera.far = wantFar;
       camera.updateProjectionMatrix();
     }
+    // v6.6.2: traffic past the view distance takes no instance (an archetype with none nearer costs no draw); on
+    // phone 150 m (a car is a few pixels there on a phone's screen).
+    traffic.setDrawRange(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? PHONE_DRAW_DISTANCE : wantFar + 12);
     const propRadius =
       pipeline.tier === 'phone' ? 105
         : pipeline.tier === 'low' ? 135
@@ -5588,6 +5720,7 @@ const loop = new EngineLoop({
     const propShadows = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
     // Phone's 240 m far plane never reaches the skyline / bay rings (~0.6–1.6 km out): don't draw them there either.
     city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow || pipeline.tier === 'phone');
+    horizonBackdrop.visible = !isOverheadNow && pipeline.tier !== 'phone';
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
@@ -5703,6 +5836,9 @@ const loop = new EngineLoop({
       const p = crowd.pedestrians[i];
       const pm = pedModels[i];
       if (!pm) continue;
+      // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
+      pm.root.visible = !p.dormant;
+      if (p.dormant) continue;
       pm.root.position.set(p.x, citySurfaceHeight(p.x, p.z), p.z);
       pm.root.rotation.set(0, p.yaw, 0);
       pm.cowering = p.cower > 0;
@@ -5895,6 +6031,7 @@ const loop = new EngineLoop({
     }
 
     // Animate circling city birds (lamp pools & shadows already synced before pipeline.render()!)
+    let bi = 0;
     for (const b of ambientBirds) {
       const ang = simTime * b.speed + b.phase;
       const bx = b.cx + Math.cos(ang) * b.radius;
@@ -5902,6 +6039,12 @@ const loop = new EngineLoop({
       const by = b.alt + Math.sin(simTime * 2.1 + b.phase) * 1.4;
       b.mesh.position.set(bx, by, bz);
       b.mesh.rotation.set(0, -ang + (b.speed > 0 ? 0 : Math.PI), Math.sin(simTime * 6.5 + b.phase) * 0.18);
+      const bs = ambientBirdSlots[bi++];
+      if (bs) {
+        b.mesh.updateMatrix();
+        bs.flock.setMatrixAt(bs.slot, b.mesh.matrix);
+        bs.flock.instanceMatrix.needsUpdate = true;
+      }
     }
 
     hudTimer += dt;
@@ -5960,6 +6103,8 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
   if (urlParams.get('tier') === 'phone') {
     pipeline.setQuality('phone', tierLook('phone'));
   }
+  // The load-sized pools at the starting tier (the same sizes a later switch to it gives).
+  applyLoadSizes(pipeline.tier);
   const hourParam = urlParams.get('hour');
   if (hourParam !== null && Number.isFinite(Number(hourParam))) {
     clock.set(Number(hourParam));
@@ -6026,6 +6171,46 @@ Object.assign(window, {
     setMenuOpen,
     setAutoDemo,
     setCameraStyle: (style: 'chase' | 'overhead') => { setCameraMode(style); },
+    /** v6.6.2 test hooks (benchmark, probes): any view, and a first-person look direction (rad; yaw as `GameCameraRig`). */
+    setCameraMode,
+    camRig,
+    setLook: (yaw: number, pitch: number) => {
+      camRig.yaw = yaw;
+      camRig.pitch = pitch;
+      fpLookState.idle = 0;
+    },
+    /** v6.6.2 (benchmark): rockets on the `n` nearest cars (they burn, blow up and set off their neighbours). */
+    blastNearestCars: (n: number) => {
+      const at = onFoot ? player.position : car.position;
+      const near = traffic.agents
+        .filter((a) => !a.away && !a.wrecked && Math.hypot(a.x - at.x, a.z - at.z) > 7)
+        .sort((a, b) => Math.hypot(a.x - at.x, a.z - at.z) - Math.hypot(b.x - at.x, b.z - at.z))
+        .slice(0, n);
+      for (const a of near) vehicleBlast('rocket', a.x, a.z, true, null);
+      return near.length;
+    },
+    /** v6.6.2 (benchmark): the outer road node nearest the spawn's closest map edge, looking out over it. */
+    mapEdge: (() => {
+      const b = city.bounds;
+      const sp = cityData.places.spawn ?? { x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 };
+      const sides = [
+        { d: sp.x - b.minX, dx: -1, dz: 0 },
+        { d: b.maxX - sp.x, dx: 1, dz: 0 },
+        { d: sp.z - b.minZ, dx: 0, dz: -1 },
+        { d: b.maxZ - sp.z, dx: 0, dz: 1 },
+      ].sort((p, q) => p.d - q.d)[0];
+      let best = graph.nodes[0];
+      let bestScore = -Infinity;
+      for (const nd of graph.nodes) {
+        const score = nd.x * sides.dx + nd.z * sides.dz - 0.25 * Math.hypot(nd.x - sp.x, nd.z - sp.z);
+        if (score > bestScore) {
+          bestScore = score;
+          best = nd;
+        }
+      }
+      // GameCameraRig looks along (−sin yaw, −cos yaw).
+      return { x: best.x, z: best.z, yaw: Math.atan2(-sides.dx, -sides.dz) };
+    })(),
     teleport: (x: number, z: number, heading?: number) => {
       car.position.set(x, 0, z);
       car.speed = 0;

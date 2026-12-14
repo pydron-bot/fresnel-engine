@@ -330,7 +330,8 @@ export class LivingCityDirector {
     let best: TrafficAgent | null = null;
     let bestScore = -1;
     for (const a of traffic.agents) {
-      if (a.sceneLocked || a.parked || a.wrecked) continue;
+      // v6.6.2: never a car the tier's traffic size put away (`away`, 1e6 m off: always the farthest).
+      if (a.sceneLocked || a.parked || a.wrecked || a.away) continue;
       const d = Math.hypot(a.x - px, a.z - pz);
       if (d < 34) continue;
       const bonus = a.archetype === wantArch ? 500 : 0;

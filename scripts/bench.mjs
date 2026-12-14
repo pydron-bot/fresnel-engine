@@ -14,6 +14,9 @@
  * --ci       exit 1 when a run compiles more than --budget pipelines (or builds more than --node-budget node
  *            materials, default --budget) after warm-up, rebuilds the post chain during play, reports 0 draws, logs a
  *            console error, or does not finish.
+ * --draw-budget=N / --tri-budget=N  (with --ci) also fail when a phone-tier scenario's peak draws / triangles in any
+ *            frame (every pass: shadows, pre-passes, post) go over N (v6.6.2: Curbside's phone budget, 165 / 310k,
+ *            checked in the low views too: first person, hood, chase, explosions).
  *
  * Absolute frame times under SwiftShader mean nothing; pipelines compiled after warm-up, post rebuilds and the hitch
  * attribution do not depend on the GPU — those are what this checks.
@@ -36,6 +39,8 @@ const scenarios = args.scenarios ? args.scenarios.split(',').filter(Boolean) : n
 const port = Number(args.port ?? 4320);
 const budget = Number(args.budget ?? 0);
 const nodeBudget = Number(args['node-budget'] ?? budget);
+const drawBudget = args['draw-budget'] ? Number(args['draw-budget']) : Infinity;
+const triBudget = args['tri-budget'] ? Number(args['tri-budget']) : Infinity;
 const timeoutMs = Number(args.timeout ?? 900) * 1000;
 const ci = args.ci === 'true';
 const out = args.out ?? null;
@@ -153,6 +158,8 @@ for (const [backend, tier, names] of plan) {
         // The renderer's draw counter must reach the report (6.5.0 read 0 on the high tier).
         if (!(s.draws.max > 0)) errors.push(`${s.name}@${s.tier}: 0 draws reported (pipeline.stats)`);
         if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);
+        if (s.tier === 'phone' && s.draws.max > drawBudget) errors.push(`${s.name}@${s.tier}: ${s.draws.max} draws at peak (phone budget ${drawBudget})`);
+        if (s.tier === 'phone' && s.triangles.max > triBudget) errors.push(`${s.name}@${s.tier}: ${Math.round(s.triangles.max / 1000)}k triangles at peak (phone budget ${Math.round(triBudget / 1000)}k)`);
       }
     }
     void totals;
@@ -193,7 +200,7 @@ async function textOf(report) {
     const compiled = s.afterWarmup.compiled.length ? `\n      compiled: ${s.afterWarmup.compiled.slice(0, 10).map((c) => `${c.label}${c.count > 1 ? ` ×${c.count}` : ''}`).join(', ')}` : '';
     const rebuilds = s.afterWarmup.postRebuilds ? `\n      rebuilds: ${s.afterWarmup.rebuildReasons.join(', ')}` : '';
     const paused = s.paused?.count ? ` · paused (tab hidden) ${(s.paused.ms / 1000).toFixed(1)} s — not trustworthy` : '';
-    return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)}${paused} · draws ${Math.round(s.draws.avg)} · pipelines after warm-up ${String(p).padStart(3)} · node builds ${s.afterWarmup.nodeBuilds} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
+    return `  ${s.name.padEnd(8)} ${s.tier.padEnd(7)} frames ${String(s.frames).padStart(4)}${paused} · draws ${Math.round(s.draws.avg)} (peak ${s.draws.max}, ${Math.round(s.triangles.max / 1000)}k tris) · pipelines after warm-up ${String(p).padStart(3)} · node builds ${s.afterWarmup.nodeBuilds} · post rebuilds ${s.afterWarmup.postRebuilds} · hitches >50/250/1k ${s.hitches.over50}/${s.hitches.over250}/${s.hitches.over1000} · warm-up ${s.warmup.pipelines} pipes${worst}${compiled}${rebuilds}${s.errors.length ? `\n      errors: ${s.errors.join(' | ')}` : ''}`;
   });
   return `${report.env.backend} · prewarm ${report.env.prewarm} · ${report.pass ? 'PASS' : 'FAIL'}\n${rows.join('\n')}`;
 }

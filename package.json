@@ -38,7 +38,7 @@
     "test": "vitest run",
     "test:smoke": "node scripts/smoke.mjs",
     "test:hostiles": "node scripts/hostiles.mjs",
-    "bench:ci": "node scripts/bench.mjs --page=curbside-city --backend=both --tiers=phone --scenarios=idle,combat,chase --extra=webgpu:high:idle --quick --ci --budget=0",
+    "bench:ci": "node scripts/bench.mjs --page=curbside-city --backend=both --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --extra=webgpu:high:idle --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000",
     "version:sync": "node scripts/sync-version.mjs",
     "verify": "npm run typecheck && npm test && npm run build && npm run build:demo",
     "prepublishOnly": "npm run verify"

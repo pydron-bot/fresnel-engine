@@ -23,6 +23,13 @@ export interface CurbsideBenchApi {
   /** Extra people around the player (a crowd batch grows mid-play); see main.ts. */
   crowdSurge?(n?: number): number;
   clearCrowdSurge?(): void;
+  /** v6.6.2: the camera (first person: on foot, or the hood view in a vehicle) and a first-person look (rad). */
+  setCameraMode?(mode: 'overhead' | 'chase' | 'firstPerson'): void;
+  setLook?(yaw: number, pitch: number): void;
+  /** v6.6.2: rockets on the `n` nearest cars (a chain of burning and exploding cars round the player). */
+  blastNearestCars?(n: number): number;
+  /** v6.6.2: the map's edge nearest the spawn, looking out (the low views' horizon). */
+  readonly mapEdge?: { x: number; z: number; yaw: number };
 }
 
 /** Weapon slots (`WEAPON_SPECS` order). */
@@ -40,6 +47,65 @@ const reset = (g: CurbsideBenchApi) => {
 };
 /** iOS fires viewport resizes during play (toolbar, safe-area changes): dispatch one with an unchanged size. */
 const viewportResize = () => { window.dispatchEvent(new Event('resize')); window.visualViewport?.dispatchEvent(new Event('resize')); };
+
+/** First-person look directions: round the compass, up at the horizon, down at the street. */
+const lookRound = (start: number, every: number): NonNullable<GameBenchScenario<CurbsideBenchApi>['steps']> =>
+  [[0, 0], [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [Math.PI / 4, 0.25], [-3 * Math.PI / 4, 0.3], [3 * Math.PI / 4, -0.35], [0, 0.1]].map(([yaw, pitch], i) => ({
+    at: start + i * every,
+    label: `look ${yaw.toFixed(1)}/${pitch.toFixed(2)}`,
+    run: (g: CurbsideBenchApi) => g.setLook?.(yaw, pitch),
+  }));
+const lowView = (g: CurbsideBenchApi, mode: 'chase' | 'firstPerson') => g.setCameraMode?.(mode);
+const backToOverhead = (g: CurbsideBenchApi) => { g.setAutoDemo(false); g.setCameraMode?.('overhead'); };
+
+/**
+ * v6.6.2: the low views (first person on foot, the hood view, the chase camera) look along the streets to the
+ * horizon, so they see far more of the map than the top-down camera: the phone tier's draw budget (`bench.mjs
+ * --draw-budget`, `--tri-budget`) is checked in each, looking every way, at the spawn and at the map's edge, and
+ * through a chain of car explosions.
+ */
+export const CURBSIDE_LOW_VIEW_SCENARIOS: GameBenchScenario<CurbsideBenchApi>[] = [
+  {
+    name: 'fpview',
+    label: 'First person on foot: look round, at the spawn and at the map edge',
+    duration: 9,
+    setup: (g) => { reset(g); onFoot(g); lowView(g, 'firstPerson'); },
+    steps: [
+      ...lookRound(0.3, 0.5),
+      { at: 4.4, label: 'map edge', run: (g) => { if (g.mapEdge) g.teleport(g.mapEdge.x, g.mapEdge.z); } },
+      ...lookRound(4.8, 0.5),
+    ],
+    teardown: backToOverhead,
+  },
+  {
+    name: 'hoodview',
+    label: 'Hood view, autopilot: look round',
+    duration: 8,
+    setup: (g) => { reset(g); inCar(g); lowView(g, 'firstPerson'); },
+    steps: [{ at: 0, label: 'autopilot on', run: (g) => g.setAutoDemo(true) }, ...lookRound(0.4, 0.8)],
+    teardown: backToOverhead,
+  },
+  {
+    name: 'chaseview',
+    label: 'Chase camera, autopilot',
+    duration: 8,
+    setup: (g) => { reset(g); inCar(g); lowView(g, 'chase'); },
+    steps: [{ at: 0, label: 'autopilot on', run: (g) => g.setAutoDemo(true) }],
+    teardown: backToOverhead,
+  },
+  {
+    name: 'fpboom',
+    label: 'First person: a chain of car explosions',
+    duration: 9,
+    setup: (g) => { reset(g); onFoot(g); lowView(g, 'firstPerson'); },
+    steps: [
+      { at: 0.4, label: 'rockets on 6 cars', run: (g) => { g.blastNearestCars?.(6); } },
+      { at: 3, label: 'rockets on 6 more', run: (g) => { g.blastNearestCars?.(6); } },
+      ...lookRound(0.8, 0.9),
+    ],
+    teardown: backToOverhead,
+  },
+];
 
 export const CURBSIDE_BENCH_SCENARIOS: GameBenchScenario<CurbsideBenchApi>[] = [
   {
@@ -145,6 +211,6 @@ export function createCurbsideBench(pipeline: GamePipeline, api: CurbsideBenchAp
     applyTier: o.applyTier,
     prewarm: o.prewarm,
   });
-  bench.register(...CURBSIDE_BENCH_SCENARIOS);
+  bench.register(...CURBSIDE_BENCH_SCENARIOS, ...CURBSIDE_LOW_VIEW_SCENARIOS);
   return bench;
 }
