@@ -16,6 +16,7 @@ import { fx } from '../core/shaderfx';
 import { bayer4, buildOctImpostor, coniferFrondAlpha, type OctImpostor } from './impostor';
 import type { WindField } from './wind';
 import type { PbrLibrary } from '../terrain/pbrTextures';
+import { detectDevice } from '../../core/quality';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -452,7 +453,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
   }
 
   const isWebGPU = !(renderer.backend as unknown as { isWebGLBackend?: boolean })?.isWebGLBackend;
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOS = detectDevice().isIOS; // Node / SSR safe (no `navigator` there)
   const gpuImpCull = isWebGPU && !isIOS;
 
   // ---- Build 8×8 Hemi-Octahedral Impostors for both species (B4) using photographic bark & foliage maps

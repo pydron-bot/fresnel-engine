@@ -111,3 +111,22 @@ describe('A6 ClothSimulation.step default wind is a shared constant', () => {
     expect(Array.from(c.pos)).toEqual(Array.from(a.pos));
   });
 });
+
+describe('B5 GPU systems build without `navigator` (Node 20 / SSR)', () => {
+  it('cloth builds with navigator undefined (trees and fluid3d use the same guarded check)', async () => {
+    const { vi } = await import('vitest');
+    const THREE = await import('three/webgpu');
+    const { buildClothSystem } = await import('../src/webgpu/materials/cloth');
+    const { createWorldQuery } = await import('../src/webgpu/core/world');
+    vi.stubGlobal('navigator', undefined);
+    try {
+      expect(typeof navigator).toBe('undefined');
+      const cloth = buildClothSystem(createWorldQuery(), new THREE.Scene(), false);
+      expect(cloth).toBeTruthy();
+      cloth.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(typeof navigator).not.toBe('undefined');
+  });
+});

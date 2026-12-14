@@ -16,6 +16,7 @@ import {
   max, min, mix, normalize, select, sin, smoothstep, storage, uint, uniform, uv as uvNode, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
 import { type WorldQuery } from '../core/world';
+import { detectDevice } from '../../core/quality';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -50,7 +51,7 @@ export interface ClothSystem {
 }
 
 export function buildClothSystem(world: WorldQuery, scene: THREE.Scene, isWebGPU: boolean): ClothSystem {
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isIOS = detectDevice().isIOS; // Node / SSR safe (no `navigator` there)
   const useGpu = isWebGPU && !isIOS;
   const topY = world.plaza.top + 4.72;
 
