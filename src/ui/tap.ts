@@ -1,0 +1,249 @@
+/**
+ * `src/ui/tap.ts` — Multi-touch-safe tap recognizer (`TapTracker` + `onTap`), 1:1 with
+ * Curbside's `ui/tapTracker.ts` & `ui/tap.ts`.
+ *
+ * A touch or pen press on a menu control counts as a tap even while another finger holds a
+ * virtual joystick; scrolling a parent list cancels the tap; trailing browser clicks are
+ * eaten once so a tap never double-fires.
+ */
+
+export interface TapRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/** Travel (CSS px) that makes a press a drag. */
+export const TAP_SLOP = 14;
+/** Release margin (CSS px) outside the control that still counts as a tap. */
+export const TAP_EDGE = 8;
+/** Hold duration (ms) beyond which a touch is treated as a slow hold rather than a tap. */
+export const TAP_MAX_MS = 1500;
+/** Fling-stop gap (ms) between consecutive list scroll events. */
+export const FLING_GAP_MS = 120;
+/** Window (ms) in which the browser's trailing click is eaten. */
+export const CLICK_TRAIL_MS = 800;
+/** Spatial tolerance (CSS px) for eating the browser's trailing click. */
+export const CLICK_TRAIL_PX = 24;
+
+const MAX_PRESSES = 4;
+
+interface Press<T, C> {
+  target: T | null;
+  list: C | null;
+  pointerId: number;
+  x: number;
+  y: number;
+  t: number;
+  rect: TapRect | null;
+  scroll: number;
+  still: boolean;
+  spent: boolean;
+}
+
+function beyond(dx: number, dy: number, r: number): boolean {
+  return dx * dx + dy * dy > r * r;
+}
+
+export class TapTracker<T, C = unknown> {
+  private readonly presses: Press<T, C>[] = [];
+  private scrolledList: C | null = null;
+  private scrolledAt = -Infinity;
+  private scrolledBefore = -Infinity;
+  private endedAt = -Infinity;
+  private endX = 0;
+  private endY = 0;
+  private slowTarget: T | null = null;
+
+  constructor() {
+    for (let i = 0; i < MAX_PRESSES; i++) {
+      this.presses.push({
+        target: null,
+        list: null,
+        pointerId: 0,
+        x: 0,
+        y: 0,
+        t: 0,
+        rect: null,
+        scroll: 0,
+        still: false,
+        spent: false,
+      });
+    }
+  }
+
+  pressing(pointerId: number): T | null {
+    return this.find(pointerId)?.target ?? null;
+  }
+
+  listOf(pointerId: number): C | null {
+    return this.find(pointerId)?.list ?? null;
+  }
+
+  get active(): boolean {
+    for (const p of this.presses) if (p.target !== null) return true;
+    return false;
+  }
+
+  get slow(): T | null {
+    return this.slowTarget;
+  }
+
+  down(target: T, pointerId: number, x: number, y: number, t: number, rect: TapRect, list: C | null = null, scroll = 0): void {
+    const same = this.find(pointerId);
+    if (same) same.target = null;
+    if (
+      list !== null &&
+      list === this.scrolledList &&
+      t - this.scrolledAt < FLING_GAP_MS &&
+      this.scrolledAt - this.scrolledBefore < FLING_GAP_MS
+    ) {
+      return;
+    }
+    let p = this.presses[0];
+    for (const q of this.presses) {
+      if (q.target === null) {
+        p = q;
+        break;
+      }
+      if (q.t < p.t) p = q;
+    }
+    p.target = target;
+    p.list = list;
+    p.pointerId = pointerId;
+    p.x = x;
+    p.y = y;
+    p.t = t;
+    p.rect = rect;
+    p.scroll = scroll;
+    p.still = true;
+    p.spent = false;
+  }
+
+  move(pointerId: number, x: number, y: number): void {
+    const p = this.find(pointerId);
+    if (p && p.still && beyond(x - p.x, y - p.y, TAP_SLOP)) p.still = false;
+  }
+
+  cancel(pointerId: number): void {
+    const p = this.find(pointerId);
+    if (p) p.target = null;
+  }
+
+  scrolled(list: C, t: number): void {
+    if (list === this.scrolledList) this.scrolledBefore = this.scrolledAt;
+    else {
+      this.scrolledList = list;
+      this.scrolledBefore = -Infinity;
+    }
+    this.scrolledAt = t;
+    for (const p of this.presses) if (p.target !== null && p.list === list) p.still = false;
+  }
+
+  up(pointerId: number, x: number, y: number, t: number, scroll = 0): T | null {
+    this.slowTarget = null;
+    const p = this.find(pointerId);
+    if (!p) return null;
+    const target = p.target!;
+    p.target = null;
+    this.endedAt = t;
+    this.endX = x;
+    this.endY = y;
+    if (p.spent || !p.still || beyond(x - p.x, y - p.y, TAP_SLOP)) return null;
+    if (p.list !== null && Math.abs(scroll - p.scroll) > 1) return null;
+    const r = p.rect!;
+    if (x < r.left - TAP_EDGE || x > r.right + TAP_EDGE || y < r.top - TAP_EDGE || y > r.bottom + TAP_EDGE) return null;
+    if (t - p.t > TAP_MAX_MS) {
+      this.slowTarget = target;
+      return null;
+    }
+    for (const q of this.presses) q.spent = q.target !== null;
+    return target;
+  }
+
+  trailingClick(x: number, y: number, t: number): boolean {
+    if (t - this.endedAt > CLICK_TRAIL_MS || beyond(x - this.endX, y - this.endY, CLICK_TRAIL_PX)) return false;
+    this.endedAt = -Infinity;
+    return true;
+  }
+
+  releaseClick(): void {
+    this.endedAt = -Infinity;
+  }
+
+  private find(pointerId: number): Press<T, C> | null {
+    for (const p of this.presses) if (p.target !== null && p.pointerId === pointerId) return p;
+    return null;
+  }
+}
+
+export interface OnTapOptions {
+  clickOnly?: boolean;
+}
+
+const domTracker = new TapTracker<HTMLElement, HTMLElement>();
+let domBound = false;
+
+function ensureDomTapListeners(): void {
+  if (domBound || typeof window === 'undefined') return;
+  domBound = true;
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType !== 'mouse' && domTracker.active) domTracker.move(e.pointerId, e.clientX, e.clientY);
+  }, { passive: true });
+  window.addEventListener('pointercancel', (e) => {
+    if (e.pointerType !== 'mouse') domTracker.cancel(e.pointerId);
+  }, { passive: true });
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') domTracker.releaseClick();
+  }, { passive: true });
+}
+
+function findScrollParent(el: HTMLElement): HTMLElement | null {
+  let cur = el.parentElement;
+  while (cur) {
+    const oy = getComputedStyle(cur).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && cur.scrollHeight > cur.clientHeight + 2) return cur;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+/**
+ * Multi-touch-safe tap/click binder for menu controls.
+ * Fires on mouse click or on touch/pen pointerup validated by `TapTracker`, eating the trailing click.
+ */
+export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOptions = {}): () => void {
+  ensureDomTapListeners();
+  const onClick = (e: MouseEvent) => {
+    if (e.isTrusted && domTracker.trailingClick(e.clientX, e.clientY, performance.now())) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    fn(e);
+  };
+  el.addEventListener('click', onClick);
+  if (opts.clickOnly) {
+    return () => el.removeEventListener('click', onClick);
+  }
+  const onDown = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    const list = findScrollParent(el);
+    domTracker.down(el, e.pointerId, e.clientX, e.clientY, performance.now(), el.getBoundingClientRect(), list, list?.scrollTop ?? 0);
+  };
+  const onUp = (e: PointerEvent) => {
+    if (e.pointerType === 'mouse') return;
+    const list = domTracker.listOf(e.pointerId);
+    const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, performance.now(), list?.scrollTop ?? 0);
+    if (hit === el) fn(e);
+    else if (domTracker.slow === el) domTracker.releaseClick();
+  };
+  el.addEventListener('pointerdown', onDown, { passive: true });
+  window.addEventListener('pointerup', onUp, { passive: true });
+  return () => {
+    el.removeEventListener('click', onClick);
+    el.removeEventListener('pointerdown', onDown);
+    window.removeEventListener('pointerup', onUp);
+  };
+}

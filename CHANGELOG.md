@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Engine UI Kit (Phase 1) & 1:1 Curbside UI Preview (`ext/ui-kit`)
+- **`src/ui/domWrite.ts`, `src/ui/tap.ts`, `src/ui/menuNav.ts`, `src/ui/menuStack.ts`, `src/ui/settingsSheet.ts`, `src/ui/screens.ts`** (all exported from `src/index.ts`): reusable engine-generic UI kit with change-only DOM writers, multi-touch-safe `TapTracker`/`onTap`, spatial keyboard/gamepad `MenuNav` + `selectNearestNavIndex`, `MenuStack` + 2-tap `ConfirmArm` + `RotateOverlay`/`CountdownOverlay`, sanitized `SettingsStore<T>` + declarative 2-column `SettingsSheet`, and `TitleScreenShell`/`PauseOverlayShell`/`ToastBanner`/`SpeechBubbleOverlay`.
+- **`examples/curbside-ui/`**: standalone 1:1 Curbside Title Screen (fresh / post-opening / post-`s2-noise` gating), Options screen (including the `HANDLING` slider group backed by a stub matching `examples/curbside-city/handlingSettings.ts`), Pause overlay (2-tap `RESTART`/`QUIT`), Toast, and world-projected Speech Bubbles.
+- **Tests & Wiring**: Added `tests/uiKit1to1.test.ts` pinned against `tests/fixtures/curbsideUiKit1to1.json` and `docs/WIRING_TASK10_UI_KIT.md`.
+
 ### Curbside 1:1 UI & story port plan (`ext/ui-story-plan`)
 - Added **`docs/UI_STORY_PORT_PLAN.md`**: full read-only inventory of original Curbside's `src/ui/` (100 files,
   23,796 LOC) and story/progression state machine (`Title → Character Pick → Cold Open → Story Jobs → Saves →
