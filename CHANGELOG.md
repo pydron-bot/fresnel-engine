@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+### Explosions, fire and smoke (`EffectsSystem`)
+- **`src/vfx/effects.ts` `EffectsSystem`** with **`explosions.ts`**, **`fire.ts`**, **`smoke.ts`** and
+  **`fxParticles.ts`**: engine effects any game can use, in **one instanced draw** whatever is burning. An explosion
+  is a flash and a light pulse, an expanding fireball of noise-eroded, temperature-ramped billows cooling to soot, a
+  dust shock ring with a hot rim, velocity-stretched sparks and debris scraps that bounce and settle (the big ones
+  trailing smoke), embers, a scorch, and a smoke column that rises and drifts with the wind for ~12 s. Back-to-back
+  blasts share the budget. A fire (`fires.start/move/setIntensity/stop`, pooled handles) has licking flames, embers,
+  black smoke glowing from below, a flickering light and heat haze; in rain it burns lower, steams and drops no
+  embers. Smoke is soft (soft particles against scene depth, no quad edges), lit by the sun / moon and sky
+  (`setLighting(sky.sunDir, sky.sunColor, sky.skyZenith, sky.night)`), and carried by the wind.
+- **The post chain's late layer** (`src/webgpu/post/lateLayer.ts`, `GamePipeline.setLateLayer`): a scene drawn after
+  TAA / TAAU and motion blur and composited premultiplied in HDR before DoF, bloom and tone mapping. It writes no
+  velocity and never enters the TAA history (nothing smears or ghosts), may render at reduced resolution, skips itself
+  when idle, and compiles in `prewarm` (it makes its meshes drawable in the prewarm frames).
+- **Proper blending**: premultiplied "over" through custom blending (One, OneMinusSrcAlpha). Additive light and
+  occluding smoke share one draw, sorted back to front. No dithering, alpha hashing or alpha test.
+- **Per tier** (`EFFECTS_TIERS`): pool 384 → 2400, spawn density, late-pass resolution 0.5 (phone) → 1, a second noise
+  lookup from medium, heat haze on high / ultra. Measured on a P1000 (WebGPU and WebGL 2): **+1 draw while active on
+  every tier, 0 idle**; on high and ultra the haze's scene-colour copy is +1 every frame.
+- Lights and decals go through sinks (`FxLightSink`, `FxDecalSink`): `FxPointLights` (a fixed pool of point lights,
+  so the scene's light count never changes) and `decalSinkFrom(decalSystem)`; Curbside would map them to its analytic
+  flashes.
+- **`examples/vfx-showcase/`** (in the hub and the smoke test): car explosion, chain, burning wreck, fire in rain at
+  night (keys 1–4), `?legacy=1` for Curbside's current explosion. Not wired into Curbside:
+  `docs/VFX_EXPLOSIONS_INTEGRATION.md` lists the calls that would replace its effects, with before / after shots.
+- Tests: `tests/vfxEffects.test.ts` (11).
+- Also: the humanoid GLB writer rounds its colour factors, as on `ext/audit-review` (the people assets rebuild
+  byte-identically on Node 24).
+
 ## 6.7.0
 
 ### Person model: full skeleton, new animations, distance LODs
