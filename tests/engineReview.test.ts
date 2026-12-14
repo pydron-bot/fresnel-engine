@@ -179,3 +179,44 @@ describe('P1 package.json: three is a peer dependency only', () => {
     expect(pkg.devDependencies.three).toMatch(/0\.186/);
   });
 });
+
+describe('P2 / D1 safeArea: no import-time listeners; disposable probe', () => {
+  it('importing the module registers nothing on window, and reads are safe without a DOM', async () => {
+    const { vi } = await import('vitest');
+    const add = vi.fn();
+    vi.stubGlobal('window', { addEventListener: add, innerWidth: 390, innerHeight: 844 });
+    try {
+      vi.resetModules();
+      const m = await import('../src/input/safeArea');
+      expect(add).not.toHaveBeenCalled();
+      expect(m.safeInsets()).toEqual({ top: 0, right: 0, bottom: 0, left: 0 });
+      m.disposeSafeArea();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('D2 Haptics.dispose removes the hidden iOS switch', () => {
+  it('takes the label out of the page and is idempotent', async () => {
+    const { vi } = await import('vitest');
+    const removed: string[] = [];
+    const el = () => {
+      const e = { className: '', style: { cssText: '' }, tabIndex: 0, type: '', children: [] as unknown[],
+        setAttribute() {}, append(c: unknown) { e.children.push(c); }, addEventListener() {},
+        querySelector() { return e.children[0] ?? null; }, click() {}, remove() { removed.push(e.className || 'input'); } };
+      return e;
+    };
+    vi.stubGlobal('navigator', { userAgent: 'iPhone', maxTouchPoints: 5, vibrate: () => true });
+    vi.stubGlobal('document', { createElement: el, body: { append() {} } });
+    try {
+      const { Haptics } = await import('../src/input/haptics');
+      const h = new Haptics({ device: () => 'touch', pad: () => null });
+      h.dispose();
+      h.dispose();
+      expect(removed).toEqual(['haptic-switch']);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
