@@ -17,6 +17,7 @@ import { ALL_VEHICLE_ARCHETYPES, VEHICLE_ARCHETYPE_SPECS } from './vehicles';
 import { CURBSIDE_MAPS, type CitizenProfile, type CurbsideMapId } from './livingCity';
 import { CURBSIDE_TALK_CHOICES, moodOfAttitude } from './citizensAndGangs';
 import type { MapFrenzyDef, MapJobDef } from './missions';
+import { HANDLING_DEFAULTS, HANDLING_SLIDERS, sanitizeHandling, type HandlingSettings } from './handlingSettings';
 
 export interface CurbsideSettings {
   musicVol: number;
@@ -31,6 +32,8 @@ export interface CurbsideSettings {
   /** v6.6.1: first-person look speed (mouse, touch and right stick), 1 = default; and up/down flipped. */
   lookSensitivity?: number;
   invertY?: boolean;
+  /** 6.6.2: Settings → Handling (`handlingSettings.ts`; missing values are the defaults). */
+  handling?: Partial<HandlingSettings>;
 }
 
 export type ParityTab = 'modes' | 'maps' | 'shop' | 'exports' | 'garage' | 'progress' | 'settings' | 'talk';
@@ -475,6 +478,43 @@ export class ParityModalController {
     sensCard.appendChild(sensIn);
     wrap.appendChild(sensCard);
     wrap.appendChild(mkToggle('Invert Look Up/Down', 'First-person view: pushing up looks down (mouse, touch and right stick).', s.invertY === true, () => this.ctx.onUpdateSettings({ invertY: !s.invertY })));
+    // 6.6.2: Handling (the model and its ranges are `handlingSettings.ts`; this is only its panel).
+    const hHead = document.createElement('h3');
+    hHead.style.cssText = 'grid-column:1/-1;margin:10px 0 0;color:#f6c478;font-size:13px';
+    hHead.textContent = 'HANDLING';
+    wrap.appendChild(hHead);
+    const handling = sanitizeHandling(s.handling);
+    for (const def of HANDLING_SLIDERS) {
+      const card = document.createElement('div');
+      card.className = 'pm-card';
+      const title = document.createElement('h3');
+      const label = (v: number) => `${def.label}: ${def.format(v)}`;
+      title.textContent = label(handling[def.key]);
+      const sub = document.createElement('p');
+      sub.textContent = def.sub;
+      const inp = document.createElement('input');
+      inp.type = 'range'; inp.min = String(def.min); inp.max = String(def.max); inp.step = String(def.step); inp.value = String(handling[def.key]);
+      inp.oninput = () => {
+        const v = Number(inp.value);
+        handling[def.key] = v;
+        this.ctx.onUpdateSettings({ handling: { ...handling } });
+        title.textContent = label(v);
+      };
+      card.append(title, sub, inp);
+      wrap.appendChild(card);
+    }
+    const resetCard = document.createElement('div');
+    resetCard.className = 'pm-card';
+    resetCard.innerHTML = `<div><h3>Reset Handling</h3><p>Back to the default steering, grip and camera.</p></div>`;
+    const resetBtn = document.createElement('button');
+    resetBtn.className = 'pm-btn sec';
+    resetBtn.textContent = 'Reset handling';
+    resetBtn.onclick = () => {
+      this.ctx.onUpdateSettings({ handling: { ...HANDLING_DEFAULTS } });
+      this.render();
+    };
+    resetCard.appendChild(resetBtn);
+    wrap.appendChild(resetCard);
     wrap.appendChild(mkToggle('Classic Overhead Camera', 'Toggle Curbside classic angled-overhead view vs Chase cam.', s.cameraStyle === 'overhead', () => this.ctx.onUpdateSettings({ cameraStyle: s.cameraStyle === 'overhead' ? 'chase' : 'overhead' })));
 
     const expCard = document.createElement('div');

@@ -83,8 +83,9 @@ import {
   type MapGangJson,
 } from './citizensAndGangs';
 import { ParityModalController, type CurbsideSettings } from './parityUi';
+import { handlingShaping, handlingTuning, sanitizeHandling } from './handlingSettings';
 import { enhanceCurbsideVisualParity } from './curbsideWorld';
-import { CurbsideCameraRig } from './curbsideCamera';
+import { CurbsideCameraRig, CURBSIDE_FOLLOW_RATE } from './curbsideCamera';
 import {
   CurbsideBustMeter,
   carsTouching,
@@ -481,6 +482,10 @@ const settings: CurbsideSettings = {
   cameraStyle: save.data.settings?.cameraStyle ?? 'overhead',
   touchSteering: save.data.settings?.touchSteering === 'classic' ? 'classic' : 'point',
   leftHanded: save.data.settings?.leftHanded === true,
+  // 6.6.1's look speed and invert were saved but never read back; 6.6.2's handling (Settings → Handling).
+  lookSensitivity: save.data.settings?.lookSensitivity,
+  invertY: save.data.settings?.invertY,
+  handling: sanitizeHandling(save.data.settings?.handling),
 };
 if (settings.crtFilter) document.body.classList.add('crt-on');
 radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
@@ -2572,6 +2577,16 @@ function applyLookSettings(): void {
   fpLook.leftHanded = settings.leftHanded;
 }
 applyLookSettings();
+/** 6.6.2 Settings → Handling, live: the keys' / stick's steer shaping, the player's grip, the cameras' follow. */
+const playerHandling = handlingTuning(sanitizeHandling(settings.handling));
+function applyHandlingSettings(): void {
+  const h = sanitizeHandling(settings.handling);
+  controls.steerShaping = handlingShaping(h, controls.steerShaping ?? undefined);
+  handlingTuning(h, playerHandling);
+  camRig.chaseFollowStiffness = h.cameraFollow;
+  curbsideCam.followRate = CURBSIDE_FOLLOW_RATE * h.cameraFollow;
+}
+applyHandlingSettings();
 const fpLookState: LookState = { yaw: 0, pitch: 0, idle: 0 };
 const fpLookDelta = { x: 0, y: 0 };
 /** The first-person view sits on the player's vehicle (its hood / bars): the vehicle itself is hidden from it. */
@@ -3603,6 +3618,7 @@ const parityModal = new ParityModalController({
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);
     applyLookSettings();
+    applyHandlingSettings();
   },
   onTalkChoice: (cit, idx) => {
     const opt = CURBSIDE_TALK_CHOICES[idx];
@@ -3879,6 +3895,7 @@ const loop = new EngineLoop({
         ownCar,
         // v6.2.0: on the loose ground under it (1:1 `rideGrip`: tyres, quad or sled; wetness, snow cover).
         groundUnder(playerPhys, currentCarArch),
+        playerHandling,
       );
       // Ramps (1:1 `rideRamps`): up the slope from the front, then over the lip: a launch (or a drop at a crawl).
       playerJumped = curbsideRamps.length > 0 && rideRamps(playerPhys, curbsideRamps) === 'launch';
