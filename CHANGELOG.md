@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+### Fixed: crash and long freezes on the high tier
+- **Crash: `RangeError: offset is out of bounds`** (`Float32Array.set` in three's `OnAfterObjectUpdate`, Curbside on
+  `high` / `ultra`). With motion blur on, three r186 keeps a same-size copy of each `InstancedMesh`'s `instanceMatrix`
+  (made when the material builds its velocity path, keyed by the mesh) and copies the live matrices into it after
+  every draw. `CharacterBatch` grew its crowd by swapping in a bigger `instanceMatrix` and rebuilding the material, so
+  the next copy overflowed the old one. The instance matrices are now allocated at `maxCapacity` (192 rows, 12 KB)
+  once and never replaced; only the crowd data texture grows (its texture node rebinds, no material rebuild — growth
+  no longer compiles a pipeline mid-game either). Audit: no other `InstancedMesh` / `BatchedMesh` in `src/` or
+  `examples/` replaces its instance buffers or draws past its allocation (the rest are fixed-capacity, `count`-driven).
+  `tests/curbsideNodeMaterials.test.ts` builds a batch's material with a velocity MRT, grows the crowd, rebuilds and
+  runs the after-update nodes (6.5.0: the same `RangeError`); `tests/fixtures/nodeShaders.ts` `buildNodeMaterial`
+  (velocity option, after-update nodes).
+- **10–25 s freezes after start on `high`** (a 10.3 s long task, then ~11.8 s waiting on the GPU, the game visible
+  but frozen). The game rendered from the first frame with the initial chain (~200 pipelines), then the load-time
+  prewarm latched SSR + motion blur, rebuilt the chain and compiled ~500 more synchronously — while the player
+  already had control. Now:
+  - **`GamePipeline.prewarm` compiles in parallel**: record frames walk the real chain (shadow maps, pre-passes, the
+    scene pass's MRT targets, post quads) preparing every object but drawing nothing, and create the pipelines
+    through `createRenderPipelineAsync` (WebGL 2: `KHR_parallel_shader_compile`) so the GPU process compiles them on
+    its own threads; the objects are spread over `batches` record frames with a yield between them (the main-thread
+    part — node builds, WGSL — is split into tasks); `onProgress(done, total, phase)`; then `frames` normal frames
+    with every pipeline ready, and it waits for the GPU queue (`awaitGpu`). Returns `buildMs` / `compileWaitMs` too.
+    `parallel: false` keeps the old synchronous path.
+  - **Fewer pipelines: 746 → 392 on `high`** (headless; the report's device: 725). A chain rebuild no longer draws the
+    scene once to the canvas (a pipeline per object in the canvas's format, never used again — in `prewarm`, every
+    object; the chain's first pre-pass already primes the shadow maps), and Curbside's first rendered frame is the
+    prewarm's, with SSR and motion blur already latched: one chain build instead of two.
+  - **No compile when the sun first comes into view**: the god-rays pass skipped its draw (and so its compile) with
+    the sun off-screen, so the first look at the sun — Curbside's chase camera — compiled it after warm-up (the
+    report's 14.9 s hitch blamed on `NodeMaterial@Mesh [OrthographicCamera]`). Passes that skip when idle draw
+    during `prewarm` (`setPostPrewarming`).
+  - `bench:ci` adds a WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur, the instancing velocity
+    path); Curbside's `idle` scenario starts with a crowd surge (`curbsideDemo.crowdSurge(48)` /
+    `clearCrowdSurge()`), so a crowd batch grows mid-play. `scripts/bench.mjs --extra=backend:tier:scenario+…`.
+- **Loading screen (Curbside)**: a progress bar and stage label in `index.html` (shown by the HTML before any JS runs:
+  no black screen) that advance through the real stages — map, renderer, building the city, downloading assets
+  (bytes), building shaders (record frame N / M), compiling pipelines (N / M), warming up — with yields between them so
+  the bar repaints. The game loop starts, and the overlay goes away, only once the prewarm is done; it comes back for
+  the re-warm after a quality-tier change. Steps that still run as one task: `GamePipeline.create` (adapter / device),
+  each city-build step (`MapCityBuilder`, the visual-parity pass, traffic + crowd setup) and each prewarm record
+  frame (the first one also builds the post chain). Engine: **`LoadProgress`** (weighted stages, `begin` / `set` /
+  `finish` / `onChange`), **`trackFetchProgress`** (bytes of three's loader fetches), **`yieldToPaint`**
+  (`src/core/loadProgress.ts`, exported from the root entry).
+- **Car wear swam over moving traffic**: rust, grime and dents (`applyCarWear`) were keyed on `positionLocal`, which
+  three r186 sets to the instance-transformed position on an `InstancedMesh` — the pattern stayed fixed in the world
+  and slid across traffic and civic-fleet cars as they drove. They read `positionGeometry` (the car's own space; on the
+  single-draw hero car the same but for the steered wheels, which carry no wear). Audit: the other TSL in `src/` and
+  `examples/` that reads `positionLocal` on instanced meshes only displaces or collapses vertices (correct there);
+  procedural patterns on instanced meshes already used `positionGeometry`; world-space patterns (wet asphalt, living
+  windows, terrain) are world-fixed by design. `tests/carWearSpace.test.ts`.
+
 ## 6.5.0
 
 ### Curbside Phase 4: smooth time of day, shadow fitting and lamp field

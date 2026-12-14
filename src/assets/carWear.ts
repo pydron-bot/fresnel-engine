@@ -29,7 +29,7 @@ import {
   normalize,
   normalView,
   normalWorldGeometry,
-  positionLocal,
+  positionGeometry,
   positionWorld,
   pow,
   select,
@@ -169,7 +169,11 @@ export function applyCarWear(mat: CarWearTarget, wear: N, decals = true): void {
   // How much wear shows (1 paint, 0.5 trim, none elsewhere), none on a burnt shell.
   const how = select(isPart(kind, PART.paint), float(1.0), select(isPart(kind, PART.trim), float(0.5), float(0.0))).mul(live);
   const w = vec4(wear.x, wear.y, wear.z, how);
-  const p = positionLocal;
+  // The car's own (geometry) space: on an InstancedMesh (traffic, civic fleets) three r186 assigns the instance
+  // transform to `positionLocal` (Instance.js `positionLocal.assign(instancePosition)`), so a pattern keyed on it
+  // stays fixed in the world and slides over a moving car. `positionGeometry` is the untransformed vertex (on the
+  // single-draw hero car it differs only on steered wheels, which carry no wear).
+  const p = positionGeometry;
   const base = mat.colorNode;
   const worn = carWearColor(base.rgb, p, w);
   const col = mix(select(how.greaterThan(0.0), worn.color, base.rgb), vec3(...CHARRED_COLOUR), charred);

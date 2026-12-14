@@ -138,6 +138,16 @@ function finite(c: N, cap: number): N {
  */
 const postQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let postState = undefined as unknown as THREE.RendererUtils.RendererState;
+/**
+ * While `GamePipeline.prewarm` renders: passes that skip their draw when idle (god rays with the sun off-screen)
+ * draw anyway, so their pipelines compile behind the loading screen, not the first time the sun comes into view
+ * (6.5.0: a 1-pipeline compile after warm-up when Curbside's chase camera first looked at the sun).
+ */
+let postPrewarming = false;
+/** Set by `GamePipeline.prewarm` around its frames. */
+export function setPostPrewarming(on: boolean): void {
+  postPrewarming = on;
+}
 
 class BilateralAoNode extends THREE.TempNode {
   static get type(): string { return 'BilateralAoNode'; }
@@ -389,7 +399,7 @@ class GodRaysNode extends THREE.TempNode {
   }
 
   render(renderer: THREE.Renderer): void {
-    if (this.uGodStrength.value <= 0.001) return;
+    if (this.uGodStrength.value <= 0.001 && !postPrewarming) return;
     if (!this.built) this.buildMaterial();
     postState = THREE.RendererUtils.resetRendererState(renderer, postState);
     renderer.getDrawingBufferSize(this.size);

@@ -17,7 +17,7 @@ import { CarPartMaterial, carPartColor } from '../src/assets/carShading';
 import { uniform } from 'three/tsl';
 import { CrestOcean, DEFAULT_OCEAN_CASCADES } from '../src/webgpu/water/ocean';
 import { fx } from '../src/webgpu/core/shaderfx';
-import { compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from './fixtures/nodeShaders';
+import { buildNodeMaterial, compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from './fixtures/nodeShaders';
 import { TEST_HELD_WEAPONS, TEST_TRAFFIC_PROFILE } from './fixtures/engineFixtures';
 import { CurbsideRampMesh } from '../examples/curbside-city/rampMesh';
 import { RAMP_SIZES } from '../src/physics/ramps';
@@ -159,6 +159,52 @@ describe('CharacterBatch on TSL', () => {
     bodies.dispose();
     cs.dispose();
     held.dispose();
+  });
+});
+
+describe('CharacterBatch crowd growth on the velocity (motion blur) path', () => {
+  // 6.4.0/6.5.0 crash on the high tier: three caches a clone of `instanceMatrix` per InstancedMesh when it builds the
+  // velocity path and copies the live matrices into it after every object update. Growing the crowd swapped in a
+  // bigger attribute + rebuilt the material, so the copy threw `RangeError: offset is out of bounds`.
+  it('growing the crowd never replaces the instance matrices, rebuilds the material or breaks the previous-matrix copy', () => {
+    const { scene, camera } = litScene();
+    const batch = new CharacterBatch('', 'test', 4, 16, true);
+    scene.add(batch.mesh);
+    const { rig, clips } = syntheticRig();
+    batch.useModel(rig, clips);
+    const matrices = batch.mesh.instanceMatrix;
+    const material = batch.mesh.material as THREE.Material;
+    const version = material.version;
+
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      const built = buildNodeMaterial(batch.mesh, scene, camera, backend, { velocity: true });
+      expect(built.updateAfterNodes.length).toBeGreaterThan(0);
+      for (const n of built.updateAfterNodes) n.updateAfter({ object: batch.mesh });
+    }
+
+    // 4 → 8 → 16 rows: the crowd data texture grows twice.
+    for (let i = 0; i < 12; i++) {
+      const m = batch.create({});
+      m.root.position.set(i * 1.5 - 9, 0, 0);
+      scene.add(m.root);
+      m.update(0.1, 1);
+    }
+    batch.flush();
+    expect(batch.mesh.count).toBe(12);
+    expect((batch as unknown as { capacity: number }).capacity).toBe(16);
+
+    // A rebuild (e.g. the post chain toggling motion blur) must still copy into a same-sized previous buffer.
+    for (const backend of ['wgsl', 'glsl'] as const) {
+      const built = buildNodeMaterial(batch.mesh, scene, camera, backend, { velocity: true });
+      expect(() => {
+        for (const n of built.updateAfterNodes) n.updateAfter({ object: batch.mesh });
+      }).not.toThrow();
+    }
+    // The invariant behind it: the attribute is allocated at max capacity once and never swapped or rebuilt.
+    expect(batch.mesh.instanceMatrix).toBe(matrices);
+    expect(matrices.count).toBe(16);
+    expect(material.version).toBe(version);
+    batch.dispose();
   });
 });
 

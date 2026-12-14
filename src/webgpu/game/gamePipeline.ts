@@ -28,7 +28,7 @@ import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTi
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
-import { buildPost, CHAIN_KEYS, dropRenderObjects, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
+import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
 import type { CloudSystem } from '../sky/clouds';
 
@@ -544,7 +544,7 @@ export class GamePipeline {
 
   /**
    * Compile now what play would otherwise compile mid-game (a pipeline created mid-game is a frame-long freeze on
-   * mobile WebGPU — often seconds on iOS). Renders `frames` frames through the real post chain with:
+   * mobile WebGPU — often seconds on iOS). Renders the real post chain with:
    *  - every mesh's frustum culling off (objects behind the camera or across the map),
    *  - every object registered with {@link registerPrewarm} (and its descendants) visible and in the scene,
    *  - with `includeHidden`, every hidden object in the scene visible too (the whole pool: police cars, the helicopter,
@@ -555,14 +555,38 @@ export class GamePipeline {
    * the price is their GPU cost when idle; see {@link RUNTIME_EFFECT_TIERS}). DoF has no fade (it would show), so it
    * is not prewarmable this way: switch it at a menu (photo mode).
    *
+   * **Parallel compile (default).** First, "record" frames walk the real chain (every pass: shadow maps, pre-passes,
+   * the scene pass's MRT targets, the post quads) building each object's shaders but drawing nothing, and hand the
+   * pipelines to the backend's *async* creation (`createRenderPipelineAsync`; WebGL 2: `KHR_parallel_shader_compile`)
+   * — the GPU process compiles them in parallel while the main thread stays free. The objects are added over
+   * `batches` record frames with a yield between them, so the node builds (the main-thread part) are split into
+   * several tasks and a loading bar repaints. `onProgress(done, total, phase)` reports it. Then `frames` normal
+   * frames render with every pipeline ready (anything missed compiles there, synchronously, still before warm-up).
+   * `parallel: false` is the old path: `frames` synchronous frames, every pipeline compiled on the main thread.
+   *
    * Why not just `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible objects (and frustum-culled
-   * ones), and it compiles for the canvas's render context, while the game draws the scene into the post chain's
-   * targets (other formats / MRT) and the shadow and pre-passes — different pipelines. Rendering the real chain
-   * compiles exactly the pipelines play uses. Pipelines compile synchronously here: call it behind a loading screen.
-   * After it, {@link perf}'s `markWarm()` baseline is set, so the diagnostics count compiles from here on.
+   * ones), compiles for the canvas's render context while the game draws into the post chain's targets (other formats
+   * / MRT), and never reaches the shadow and pre-passes (they render from node `updateBefore`, which it skips) —
+   * different pipelines. Recording the real chain compiles exactly the pipelines play uses. Call it behind a loading
+   * screen and keep your own frames from rendering until it resolves (a frame rendered meanwhile skips objects whose
+   * pipeline is still compiling). After it, {@link perf}'s `markWarm()` baseline is set, so the diagnostics count
+   * compiles from here on.
    */
-  async prewarm(opts: { frames?: number; includeHidden?: boolean; runtimeEffects?: readonly ('ssr' | 'motionBlur')[]; yieldBetweenFrames?: boolean } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number }> {
-    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0 };
+  async prewarm(opts: {
+    frames?: number;
+    includeHidden?: boolean;
+    runtimeEffects?: readonly ('ssr' | 'motionBlur')[];
+    yieldBetweenFrames?: boolean;
+    /** Compile through async pipeline creation over several record frames (default true). */
+    parallel?: boolean;
+    /** Record frames the objects are spread over (default 6). */
+    batches?: number;
+    /** After the frames, wait for the GPU queue to drain (WebGPU; default true). */
+    awaitGpu?: boolean;
+    /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
+    onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
+  } = {}): Promise<{ ms: number; pipelines: number; postRebuilds: number; buildMs: number; compileWaitMs: number }> {
+    if (this.disposed) return { ms: 0, pipelines: 0, postRebuilds: 0, buildMs: 0, compileWaitMs: 0 };
     const t0 = performanceNow();
     const before = this.perf.snapshot();
     // Latch the runtime effects this tier allows, compiled in at strength 0 until the game sets a strength.
@@ -572,27 +596,144 @@ export class GamePipeline {
       else this.motionBlurStrength = 0;
       this.latchRuntimeEffect(key, true, true);
     }
+    const yieldNow = () => new Promise<void>((r) => setTimeout(r, 0));
+    let buildMs = 0;
+    let compileWaitMs = 0;
+    if (opts.parallel !== false) {
+      const batches = Math.max(1, Math.round(opts.batches ?? 6));
+      const promises: Promise<unknown>[] = [];
+      for (let b = 0; b < batches && !this.disposed; b++) {
+        const tb = performanceNow();
+        const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+        setPostPrewarming(true);
+        try {
+          this.recordFrame(promises);
+        } finally {
+          setPostPrewarming(false);
+          restore();
+        }
+        buildMs += performanceNow() - tb;
+        opts.onProgress?.(b + 1, batches, 'build');
+        // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
+        await yieldNow();
+      }
+      const tw = performanceNow();
+      let ready = 0;
+      const total = promises.length;
+      opts.onProgress?.(0, total, 'compile');
+      await Promise.all(promises.map((p) => Promise.resolve(p).catch(() => undefined).then(() => {
+        ready++;
+        // Coalesced by the caller's UI; cheap.
+        opts.onProgress?.(ready, total, 'compile');
+      })));
+      compileWaitMs = performanceNow() - tw;
+    }
     const frames = Math.max(1, opts.frames ?? 2);
     for (let i = 0; i < frames && !this.disposed; i++) {
       // Force, render and restore within one task: the game's own frames may run between prewarm frames.
       const restore = this.forcePrewarmState(!!opts.includeHidden);
+      setPostPrewarming(true);
       try {
-        // The chain's scene pass renders once per node frame, and three only advances the node frame in its own
-        // rAF tick: a prewarm frame in the same tick as the game's frame would draw nothing (and compile nothing).
-        (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
+        this.advanceNodeFrame();
         this.render(0);
       } finally {
+        setPostPrewarming(false);
         restore();
       }
-      if (opts.yieldBetweenFrames !== false && i + 1 < frames) await new Promise((r) => setTimeout(r, 0));
+      if (opts.yieldBetweenFrames !== false && i + 1 < frames) await yieldNow();
+    }
+    // Wait for the GPU to finish the warm-up frames (and any pipeline the driver compiles lazily on first use), so a
+    // loading screen covers that wait too instead of the first game frame.
+    if (opts.awaitGpu !== false) {
+      const tg = performanceNow();
+      await this.gpuIdle();
+      compileWaitMs += performanceNow() - tg;
     }
     this.perf.markWarm();
     const d = this.perf.snapshot();
-    return { ms: performanceNow() - t0, pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines, postRebuilds: d.postRebuilds - before.postRebuilds };
+    return {
+      ms: performanceNow() - t0,
+      pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines,
+      postRebuilds: d.postRebuilds - before.postRebuilds,
+      buildMs,
+      compileWaitMs,
+    };
   }
 
-  /** Apply the prewarm overrides; returns the function that undoes them. */
-  private forcePrewarmState(includeHidden: boolean): () => void {
+  /** Resolves when the GPU has finished the work submitted so far (WebGPU); at once on WebGL 2. */
+  private async gpuIdle(): Promise<void> {
+    const device = (this.renderer.backend as unknown as { device?: { queue?: { onSubmittedWorkDone?(): Promise<void> } } }).device;
+    try {
+      await device?.queue?.onSubmittedWorkDone?.();
+    } catch {
+      // Device lost: nothing to wait for.
+    }
+  }
+
+  /**
+   * The chain's scene pass renders once per node frame, and three only advances the node frame in its own rAF tick: a
+   * prewarm frame in the same tick as the game's frame would draw nothing (and compile nothing).
+   */
+  private advanceNodeFrame(): void {
+    (this.renderer as unknown as { _nodes?: { nodeFrame?: { update?(): void } } })._nodes?.nodeFrame?.update?.();
+  }
+
+  /**
+   * One frame of the real chain in which every object is prepared exactly as for drawing (nodes built, bindings and
+   * geometry set up, `updateBefore` run — so shadow maps and passes nested in it are walked too) but not drawn, its
+   * pipeline created through the backend's async path (promises pushed to `promises`). Uses the renderer's
+   * per-object draw hook (three r186 `_renderObjectDirect`, the seam `compileAsync` swaps; this does its synchronous
+   * preparation with an async pipeline). Falls back to a normal frame on a renderer without it.
+   */
+  private recordFrame(promises: Promise<unknown>[]): void {
+    type Handle = (...a: unknown[]) => void;
+    interface R {
+      _renderObjectDirect?: Handle;
+      _currentRenderContext: unknown;
+      _objects: { get(...a: unknown[]): { drawRange: unknown; group: unknown } };
+      _nodes: { updateBefore(ro: unknown): void; updateForRender(ro: unknown): void; updateAfter(ro: unknown): void };
+      _geometries: { updateForRender(ro: unknown): void };
+      _bindings: { updateForRender(ro: unknown): void };
+      _pipelines: { getForRender(ro: unknown, promises: Promise<unknown>[] | null): unknown };
+    }
+    const r = this.renderer as unknown as R;
+    if (typeof r._renderObjectDirect !== 'function' || !r._objects || !r._pipelines || !r._nodes) {
+      // Not the renderer this was written against: fall back to a normal (synchronous) frame.
+      this.advanceNodeFrame();
+      this.render(0);
+      return;
+    }
+    const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
+      const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
+      ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
+      ro.group = group;
+      this._nodes.updateBefore(ro);
+      this._geometries.updateForRender(ro);
+      this._nodes.updateForRender(ro);
+      this._bindings.updateForRender(ro);
+      this._pipelines.getForRender(ro, promises);
+      this._nodes.updateAfter(ro);
+    };
+    // Every `render()` sets `_handleObjectFunction = this._renderObjectDirect` (r186 `_renderScene`): shadow the
+    // prototype method on the instance for this frame, so nested renders (passes, shadow maps) record too.
+    const own = Object.prototype.hasOwnProperty.call(r, '_renderObjectDirect');
+    const previous = r._renderObjectDirect;
+    r._renderObjectDirect = record;
+    try {
+      this.advanceNodeFrame();
+      this.render(0);
+    } finally {
+      if (own) r._renderObjectDirect = previous;
+      else delete r._renderObjectDirect;
+    }
+  }
+
+  /**
+   * Apply the prewarm overrides; returns the function that undoes them. With `slice`, only the first `batch + 1` of
+   * `batches` shares of the renderable objects are shown (the rest hidden for this frame): record frames add the
+   * scene's objects a share at a time. Lights are never hidden (a different light set is a different shader).
+   */
+  private forcePrewarmState(includeHidden: boolean, slice?: { batch: number; batches: number }): () => void {
     const undo: (() => void)[] = [];
     const scene = this.scene;
     const inScene = (o: THREE.Object3D) => {
@@ -633,6 +774,20 @@ export class GamePipeline {
       for (const c of o.children) visit(c);
     };
     visit(scene);
+    if (slice && slice.batches > 1 && slice.batch + 1 < slice.batches) {
+      const renderables: THREE.Object3D[] = [];
+      scene.traverseVisible((o) => {
+        const m = o as THREE.Mesh;
+        if (m.isMesh || (o as THREE.Points).isPoints || (o as THREE.Line).isLine || (o as THREE.Sprite).isSprite) renderables.push(o);
+      });
+      const show = Math.ceil((renderables.length * (slice.batch + 1)) / slice.batches);
+      for (let i = show; i < renderables.length; i++) {
+        const o = renderables[i];
+        if (!o.visible) continue;
+        o.visible = false;
+        undo.push(() => { o.visible = true; });
+      }
+    }
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
 
@@ -659,11 +814,10 @@ export class GamePipeline {
       const t0 = performanceNow();
       const reasons = this.post ? this.dirtyReasons.slice() : ['initial'];
       this.rebuild();
-      // Draw the scene once directly so live shadow maps render (and create their GPU textures through the
-      // render-target path) before the shadow-holding pre-pass binds them: otherwise the pre-pass caches a bind
-      // group to a depth texture that the first real shadow render then destroys and re-creates (WebGPU
-      // "Destroyed texture [ShadowDepthTexture] used in a submit" on every frame).
-      this.renderer.render(this.scene, this.camera);
+      // (Until 6.5.0 the scene was drawn once directly here, to the canvas, so live shadow maps existed before the
+      // shadow-holding pre-pass bound them. The chain's first pre-pass now draws the shadow maps itself (post.ts
+      // `shadowsPrimed`), and that direct draw compiled a canvas-format pipeline for every visible object — in
+      // `prewarm`, every object — that play never uses: ~40% of the high tier's warm-up pipelines.)
       this.perf.noteRebuild(reasons, performanceNow() - t0);
     }
     this.time += dt;

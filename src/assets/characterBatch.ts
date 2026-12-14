@@ -786,7 +786,12 @@ export class CharacterBatch {
     (material as N).emissiveNode = nodes.emissive;
     material.name = `characters-${kind}`;
 
-    this.mesh = new THREE.InstancedMesh(capsule, material, capacity);
+    // The instance matrices are allocated at `maxCapacity` once and never replaced: three's velocity path (motion
+    // blur) caches a per-mesh clone of `instanceMatrix` at node-build time and copies the live array into it after
+    // every object update, so swapping in a bigger attribute on growth would throw `RangeError: offset is out of
+    // bounds` (and force a material rebuild / pipeline compile mid-game). Only the crowd data texture grows.
+    // 192 rows × 64 B = 12 KB: cheap. `flush()` uploads only the live range.
+    this.mesh = new THREE.InstancedMesh(capsule, material, Math.max(capacity, maxCapacity));
     this.mesh.count = 0;
     this.mesh.visible = false;
     this.mesh.frustumCulled = false;
@@ -994,17 +999,8 @@ export class CharacterBatch {
       texNode.value = this.makeTexture();
       oldTex.dispose();
     }
-    const matrices = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 16), 16);
-    matrices.setUsage(THREE.DynamicDrawUsage);
-    matrices.array.set(
-      this.mesh.instanceMatrix.array.subarray(0, Math.min(this.mesh.instanceMatrix.array.length, capacity * 16)),
-    );
-    // r186 frees an InstancedMesh's instance buffers only on the mesh's 'dispose' event: fire it for the OLD
-    // attribute before swapping so a resize doesn't leak a GPU buffer, and rebuild the material (node renderers
-    // bind the instance matrices at build time).
-    this.mesh.dispatchEvent({ type: 'dispose' });
-    this.mesh.instanceMatrix = matrices;
-    (this.mesh.material as THREE.Material).needsUpdate = true;
+    // The instance matrices are already sized for `maxCapacity` (see the constructor): never swap the attribute.
+    // The texture swap above needs no material rebuild — the texture node rebinds its new value.
   }
 
   /** Free geometry, materials, the crowd data texture and instanced GL buffers; cancels pending loads. Idempotent. */

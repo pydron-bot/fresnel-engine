@@ -40,7 +40,8 @@ jobs:
       - name: GPU environment (headless WebGPU/WebGL backends)
         run: node scripts/gpu-info.mjs
       - run: npm run test:smoke -- --shots=smoke-shots
-      # Curbside benchmark (short, both backends): fails if play compiles a pipeline or rebuilds the post chain.
+      # Curbside benchmark (short, both backends on phone + one WebGPU high-tier pass with SSR / motion blur and a
+      # crowd surge): fails if play compiles a pipeline, rebuilds the post chain or logs an error.
       - run: npm run bench:ci
       - if: always()
         uses: actions/upload-artifact@v4

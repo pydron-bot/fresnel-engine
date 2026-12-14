@@ -20,6 +20,9 @@ export interface CurbsideBenchApi {
   fireOnce(): void;
   readonly onFoot: boolean;
   readonly spawn: { x: number; z: number };
+  /** Extra people around the player (a crowd batch grows mid-play); see main.ts. */
+  crowdSurge?(n?: number): number;
+  clearCrowdSurge?(): void;
 }
 
 /** Weapon slots (`WEAPON_SPECS` order). */
@@ -45,9 +48,13 @@ export const CURBSIDE_BENCH_SCENARIOS: GameBenchScenario<CurbsideBenchApi>[] = [
     duration: 8,
     setup: (g) => { reset(g); onFoot(g); },
     steps: [
+      // A crowd forms around the player: the body's batch grows past its start capacity mid-play (6.4.0 crashed
+      // here on high / ultra, where motion blur builds the instancing's previous-frame path).
+      { at: 0.5, label: 'crowd surge', run: (g) => g.crowdSurge?.(48) },
       { at: 2, label: 'viewport resize', run: viewportResize },
       { at: 5, label: 'viewport resize', run: viewportResize },
     ],
+    teardown: (g) => g.clearCrowdSurge?.(),
   },
   {
     name: 'drive',

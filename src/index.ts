@@ -2,6 +2,7 @@ export { ENGINE_VERSION } from './version';
 
 // Core Runtime
 export { EngineLoop, type EngineLoopOptions, type FrameProbe } from './core/loop';
+export { LoadProgress, trackFetchProgress, yieldToPaint, type LoadProgressState, type LoadStage } from './core/loadProgress';
 export {
   HITCH_THRESHOLDS_MS,
   FRAME_HISTOGRAM_EDGES_MS,

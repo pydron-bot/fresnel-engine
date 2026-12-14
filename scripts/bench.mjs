@@ -6,8 +6,10 @@
  *
  *   node scripts/bench.mjs [--page=curbside-city] [--backend=webgpu|webgl|both] [--tiers=phone,medium,high]
  *     [--scenarios=idle,drive] [--isolate] [--quick] [--no-warm] [--query=map=lowkey] [--out=DIR] [--port=4320]
- *     [--ci] [--budget=0] [--timeout=900] [--dist=DIR]
+ *     [--ci] [--budget=0] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…]
  *
+ * --extra    more page loads after the main matrix, each `backend:tier:scenario+scenario` (e.g. `webgpu:high:idle`:
+ *            the CI's high-tier pass — SSR, motion blur and the instancing velocity path the phone tier never builds).
  * --isolate  one page load per scenario × tier (no scenario inherits another's compiled pipelines; slower).
  * --ci       exit 1 when a run compiles more than --budget pipelines after warm-up, rebuilds the post chain during
  *            play, logs a console error, or does not finish.
@@ -115,34 +117,46 @@ async function runPage(backend, tier, names) {
 
 const all = [];
 let failures = 0;
+/** [backend, tier, scenario names | null] page loads: the main matrix, then `--extra`. */
+const plan = [];
 for (const backend of backends) {
   for (const tier of tiers) {
     const groups = args.isolate === 'true' ? (scenarios ?? (await listScenarios(backend, tier))).map((s) => [s]) : [scenarios];
-    for (const names of groups) {
-      const { report, errors, seconds } = await runPage(backend, tier, names);
-      const label = `[${backend}/${tier}] ${names ? names.join(',') : 'all'}`;
-      if (report) {
-        all.push({ backend, tier, report });
-        const { totals } = report;
-        console.log(`\n${label} (${seconds.toFixed(0)}s)\n${await textOf(report)}`);
-        if (ci) {
-          for (const s of report.scenarios) {
-            const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
-            if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
-            if (s.afterWarmup.postRebuilds > 0) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.postRebuilds} post rebuilds during play (${s.afterWarmup.rebuildReasons.join(', ')})`);
-            if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);
-          }
-        }
-        void totals;
-      } else {
-        errors.push('no report');
-      }
-      if (errors.length) {
-        failures++;
-        console.log(`FAIL ${label}`);
-        for (const e of [...new Set(errors)].slice(0, 10)) console.log(`     ${e}`);
+    for (const names of groups) plan.push([backend, tier, names]);
+  }
+}
+for (const spec of (args.extra ?? '').split(',').filter(Boolean)) {
+  const [backend, tier, names] = spec.split(':');
+  if (!['webgpu', 'webgl'].includes(backend) || !tier) {
+    console.error(`bad --extra entry "${spec}" (backend:tier[:scenario+scenario])`);
+    stopPreview();
+    process.exit(1);
+  }
+  plan.push([backend, tier, names ? names.split('+').filter(Boolean) : scenarios]);
+}
+for (const [backend, tier, names] of plan) {
+  const { report, errors, seconds } = await runPage(backend, tier, names);
+  const label = `[${backend}/${tier}] ${names ? names.join(',') : 'all'}`;
+  if (report) {
+    all.push({ backend, tier, report });
+    const { totals } = report;
+    console.log(`\n${label} (${seconds.toFixed(0)}s)\n${await textOf(report)}`);
+    if (ci) {
+      for (const s of report.scenarios) {
+        const p = s.afterWarmup.pipelines + s.afterWarmup.computePipelines;
+        if (p > budget) errors.push(`${s.name}@${s.tier}: ${p} pipelines compiled after warm-up (budget ${budget}): ${s.afterWarmup.compiled.slice(0, 6).map((c) => c.label).join(', ')}`);
+        if (s.afterWarmup.postRebuilds > 0) errors.push(`${s.name}@${s.tier}: ${s.afterWarmup.postRebuilds} post rebuilds during play (${s.afterWarmup.rebuildReasons.join(', ')})`);
+        if (s.errors.length) errors.push(`${s.name}@${s.tier}: ${s.errors.join(' | ')}`);
       }
     }
+    void totals;
+  } else {
+    errors.push('no report');
+  }
+  if (errors.length) {
+    failures++;
+    console.log(`FAIL ${label}`);
+    for (const e of [...new Set(errors)].slice(0, 10)) console.log(`     ${e}`);
   }
 }
 

@@ -462,7 +462,7 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     expect(scene.children.length).toBe(0);
   });
 
-  it('CharacterBatch.resize releases the old instanceMatrix buffer; disposed batches ignore late models', () => {
+  it('CharacterBatch growth keeps one max-capacity instanceMatrix (nothing to leak); disposed batches ignore late models', () => {
     const scene = new THREE.Scene();
     const batch = new CharacterBatch('', 'body', 2, 16);
     scene.add(batch.mesh);
@@ -471,8 +471,12 @@ describe('dispose() frees instanced GL buffers and cancels async continuations',
     const oldMatrix = batch.mesh.instanceMatrix;
     for (let k = 0; k < 5; k++) scene.add(batch.create().root);
     batch.flush();
-    expect(batch.mesh.instanceMatrix).not.toBe(oldMatrix);
-    expect(disposeEvents).toBeGreaterThanOrEqual(1);
+    // 6.5.1: the crowd texture grows; the instance matrices were allocated at max capacity and are never swapped
+    // (three's motion-blur previous-matrix copy is sized at build time), so no GPU buffer is orphaned either.
+    expect(batch.mesh.count).toBe(5);
+    expect(batch.mesh.instanceMatrix).toBe(oldMatrix);
+    expect(oldMatrix.count).toBe(16);
+    expect(disposeEvents).toBe(0);
 
     batch.dispose();
     batch.dispose();

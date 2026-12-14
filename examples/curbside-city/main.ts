@@ -254,6 +254,16 @@ import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
 import { ICONS } from './controls/icons';
+import { createCurbsideLoader } from './loader';
+import { trackFetchProgress, yieldToPaint } from '../../src/index';
+
+// v6.5.1: the loading overlay (index.html shows it before this module runs) advances through the real load stages and
+// goes away only once every pipeline play needs is compiled (`prewarmCurbside`): never a black screen, never a
+// visible-but-frozen game. Byte progress for the GLBs / textures comes from `fetch` (three's loaders use it).
+const loader = createCurbsideLoader();
+const loadProgress = loader.progress;
+loadProgress.begin('map');
+const untrackDownloads = trackFetchProgress(loadProgress, 'assets', (url) => /\.(glb|gltf|bin|png|jpe?g|webp|ktx2|hdr)(\?|$)/i.test(url));
 
 interface CityEvents {
   delivery: { earned: number; totalCred: number; streak: number };
@@ -308,6 +318,8 @@ const mapContent = (cityData as CityMapFile & { content?: MapContent }).content 
 const mapTitleLbl = document.getElementById('map-title-lbl');
 if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${currentMapMeta.name}`;
 
+loadProgress.begin('renderer');
+await yieldToPaint();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
 scene.add(camera);
@@ -362,6 +374,8 @@ const save = new SaveStore('fresnel-curbside-v5', 5, {
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
 
+loadProgress.begin('world');
+await yieldToPaint();
 const sky = new GameSky(scene, pipeline, {
   hour: currentMapMeta.defaultHour,
   shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
@@ -395,6 +409,8 @@ const cityBuildData: CityMapFile = {
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
 };
 const city = new MapCityBuilder(scene, cityBuildData, collision, CURBSIDE_MAP_STYLE);
+loadProgress.set('world', 0.35);
+await yieldToPaint();
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
 // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
 // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
@@ -635,6 +651,8 @@ function groundUnder(s: { x: number; z: number }, archetype: string): { grip: nu
   return vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
 }
 
+loadProgress.set('world', 0.6);
+await yieldToPaint();
 const traffic = new TrafficSystem(scene, graph, isPhoneTier ? 48 : 96, citySurfaceHeight, {
   profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
   parkedCount: isPhoneTier ? 14 : 26,
@@ -1161,6 +1179,8 @@ function spawnDroppedLoot(x: number, z: number, weapon: 'pistol' | 'smg', cashAm
   scene.add(mesh);
   droppedLootPickups.push({ x, z, weapon, cash: cashAmt, life: 25, mesh });
 }
+loadProgress.set('world', 0.85);
+await yieldToPaint();
 const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
@@ -5572,7 +5592,7 @@ const loop = new EngineLoop({
     }
   },
 });
-loop.start();
+// The loop starts once the load-time prewarm is done (`prewarmCurbside`): no frame, no input, before that.
 // Automation / smoke hook: backend, tier, rendered frames, draws and triangles of the last frame.
 // (merged: the benchmark adds `__fresnel.bench`)
 Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
@@ -5618,6 +5638,7 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
   else if (rainParam === 'snow') weather.setMode('snow', true);
 }
 
+const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
 Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
@@ -5726,6 +5747,27 @@ Object.assign(window, {
     get glbModelsLoaded() { return glbModelsLoaded; },
     get onFoot() { return onFoot; },
     spawn: { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 },
+    /**
+     * v6.5.1 test hook (benchmark): `n` extra people of the first crowd body around the player, so that body's batch
+     * grows past its start capacity mid-play (the 6.4.0 high-tier crash path, with motion blur latched).
+     * Returns how many surge people there are; `clearCrowdSurge()` removes them.
+     */
+    crowdSurge: (n = 48) => {
+      const kind = CURBSIDE_CHARACTER_BODIES.bodies[0];
+      const at = onFoot ? player.position : car.position;
+      for (let i = 0; i < n; i++) {
+        const m = characterBodies.create(kind, randomCrowdOutfit(kind, Math.random));
+        const a = (i / n) * Math.PI * 2;
+        const rad = 2.5 + (i % 4) * 1.2;
+        m.root.position.set(at.x + Math.cos(a) * rad, 0, at.z + Math.sin(a) * rad);
+        scene.add(m.root);
+        crowdSurgeModels.push(m);
+      }
+      return crowdSurgeModels.length;
+    },
+    clearCrowdSurge: () => {
+      for (const m of crowdSurgeModels.splice(0)) m.dispose();
+    },
   },
 });
 
@@ -5737,18 +5779,46 @@ Object.assign(window, {
  */
 let curbsidePrewarmed: Promise<void> | null = null;
 let weaponsPrewarm: THREE.Group | null = null;
+let firstPrewarm = true;
+/** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
+let prewarmInFlight: Promise<void> = Promise.resolve();
 function prewarmCurbside(): Promise<void> {
-  curbsidePrewarmed ??= (async () => {
-    await curbsideAssetsReady;
-    // Combat FX and weapon models are created on first use: register one of each (never shown).
-    if (!weaponsPrewarm) pipeline.registerPrewarm((weaponsPrewarm = weapons.prewarmGroup()));
-    // v6.5.0: the street lamps light the cars, people and props too (1:1 original: every lit material takes
-    // `ubStreetLight`); added once, before the warm-up compiles them.
-    addWorldLightTo(scene);
-    addWorldLightTo(weaponsPrewarm);
-    const r = await pipeline.prewarm({ includeHidden: true, runtimeEffects: ['ssr', 'motionBlur'] });
-    console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms`);
-  })();
+  curbsidePrewarmed ??= prewarmInFlight = prewarmInFlight.catch(() => {}).then(async () => {
+    // Behind the loading overlay, with the game paused: a game frame meanwhile would compile synchronously what
+    // the prewarm compiles in parallel (and the player would see a frozen game). A re-warm (tier change) shows it again.
+    loop.stop();
+    if (!firstPrewarm) loader.show('shaders');
+    try {
+      if (firstPrewarm) {
+        loadProgress.begin('assets');
+        await curbsideAssetsReady;
+        untrackDownloads();
+      }
+      // Combat FX and weapon models are created on first use: register one of each (never shown).
+      if (!weaponsPrewarm) pipeline.registerPrewarm((weaponsPrewarm = weapons.prewarmGroup()));
+      // v6.5.0: the street lamps light the cars, people and props too (1:1 original: every lit material takes
+      // `ubStreetLight`); added once, before the warm-up compiles them.
+      addWorldLightTo(scene);
+      addWorldLightTo(weaponsPrewarm);
+      loadProgress.begin('shaders');
+      await yieldToPaint();
+      const r = await pipeline.prewarm({
+        includeHidden: true,
+        runtimeEffects: ['ssr', 'motionBlur'],
+        batches: 8,
+        onProgress: (done, total, phase) => {
+          if (phase === 'build') loadProgress.set('shaders', done / total, `${done} / ${total}`);
+          else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);
+          if (phase === 'compile' && done >= total) loadProgress.begin('warm');
+        },
+      });
+      console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
+    } finally {
+      firstPrewarm = false;
+      loader.hide();
+      loop.start();
+    }
+  });
   return curbsidePrewarmed;
 }
 void prewarmCurbside();

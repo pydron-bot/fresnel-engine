@@ -5,6 +5,7 @@
  * driver-side validation still need a browser (covered by the smoke test).
  */
 import * as THREE from 'three/webgpu';
+import { mrt, output, velocity } from 'three/tsl';
 
 export interface CompiledShaders {
   vertex: string;
@@ -42,6 +43,12 @@ function getRenderer(backend: 'wgsl' | 'glsl'): THREE.WebGPURenderer {
   return renderer;
 }
 
+/** A built node material: the generated shaders plus the nodes the renderer would run after each object update. */
+export interface BuiltNodeMaterial extends CompiledShaders {
+  /** `OnAfterObjectUpdate` / `updateAfter` nodes (e.g. three's previous-instance-matrix copy on the velocity path). */
+  updateAfterNodes: Array<{ updateAfter(frame: unknown): unknown }>;
+}
+
 /** Build `object`'s material (or `material`) for `backend` the way the renderer would. Throws on node errors. */
 export function compileNodeMaterial(
   object: THREE.Object3D,
@@ -50,7 +57,39 @@ export function compileNodeMaterial(
   backend: 'wgsl' | 'glsl',
   material?: THREE.Material,
 ): CompiledShaders {
+  const { vertex, fragment } = buildNodeMaterial(object, scene, camera, backend, { material });
+  return { vertex, fragment };
+}
+
+/**
+ * As {@link compileNodeMaterial}, optionally with a velocity MRT bound (motion blur / TRAA: `builder.needsPreviousData()`
+ * is true, so instancing and skinning build their previous-frame paths), returning the after-update nodes too.
+ */
+export function buildNodeMaterial(
+  object: THREE.Object3D,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  backend: 'wgsl' | 'glsl',
+  opts: { material?: THREE.Material; velocity?: boolean } = {},
+): BuiltNodeMaterial {
   const r = getRenderer(backend);
+  const prevMrt = r.getMRT();
+  if (opts.velocity) r.setMRT(mrt({ output, velocity }));
+  try {
+    return buildWith(r, object, scene, camera, backend, opts.material);
+  } finally {
+    r.setMRT(prevMrt);
+  }
+}
+
+function buildWith(
+  r: THREE.WebGPURenderer,
+  object: THREE.Object3D,
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  backend: 'wgsl' | 'glsl',
+  material?: THREE.Material,
+): BuiltNodeMaterial {
   const Builder = backend === 'wgsl' ? THREE.WGSLNodeBuilder : THREE.GLSLNodeBuilder;
   const b = new Builder(object, r) as THREE.NodeBuilder & {
     scene: THREE.Scene;
@@ -59,6 +98,7 @@ export function compileNodeMaterial(
     lightsNode: unknown;
     vertexShader: string;
     fragmentShader: string;
+    updateAfterNodes: BuiltNodeMaterial['updateAfterNodes'];
     build(): unknown;
   };
   b.scene = scene;
@@ -66,7 +106,7 @@ export function compileNodeMaterial(
   b.material = material ?? ((object as THREE.Mesh).material as THREE.Material);
   b.lightsNode = (r as unknown as { lighting: { getNode(s: THREE.Scene, c: THREE.Camera): unknown } }).lighting.getNode(scene, camera);
   b.build();
-  return { vertex: b.vertexShader, fragment: b.fragmentShader };
+  return { vertex: b.vertexShader, fragment: b.fragmentShader, updateAfterNodes: b.updateAfterNodes };
 }
 
 /** Number of `@location(n)` vertex inputs of a WGSL vertex shader (WebGPU caps vertex buffers at 8; attributes too). */

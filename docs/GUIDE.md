@@ -1568,16 +1568,38 @@ so a compile stalls the next frame or the one after), with the `material@object`
 is what play compiled. Pass it to `EngineLoop({ probe: pipeline.perf })` to split hitch frames into JS time and
 waiting. `DebugDiagnostics` shows these counts, so a normal diagnostics report already reveals mid-game compiles.
 
-**`pipeline.prewarm()`.** Renders the real post chain once with frustum culling off, objects registered with
+**`pipeline.prewarm()`.** Renders the real post chain with frustum culling off, objects registered with
 `registerPrewarm()` (and with `includeHidden`, every hidden object in the scene) visible and in the scene, and
 empty instanced meshes drawn with one instance — then restores them. `runtimeEffects` latches the runtime effects
-(`setSsr`, `setMotionBlur`) the tier allows, at strength 0 (DoF has no fade: switch it at a menu). Why not
-`renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects and compiles for the canvas's render context,
-while the game draws into the post chain's targets and the shadow / pre-passes — other pipelines. Call it behind a
-loading screen (it compiles synchronously), after your assets load, and again after a tier change. Mark objects that
-must never be forced visible with `userData.noPrewarm = true`. Things it cannot catch: objects or materials created
-after it runs (pool them, share materials), materials changed later (`needsUpdate`, new features), and new light
-setups (adding or removing a light, toggling `castShadow`) — design those out.
+(`setSsr`, `setMotionBlur`) the tier allows, at strength 0 (DoF has no fade: switch it at a menu).
+
+It compiles **in parallel** (since 6.5.1): "record" frames walk the whole chain — shadow maps, pre-passes, the scene
+pass's MRT targets, the post quads — preparing each object exactly as for drawing but drawing nothing, and hand every
+pipeline to the backend's async creation (`createRenderPipelineAsync`; WebGL 2: `KHR_parallel_shader_compile`), so the
+GPU process compiles them on its worker threads while the main thread stays free. The objects are added over
+`batches` record frames (default 6) with a yield between them, which splits the main-thread part (node builds, WGSL)
+into several tasks so a loading bar repaints; `onProgress(done, total, phase)` reports `'build'` then `'compile'`.
+Then `frames` normal frames draw with every pipeline ready, and (`awaitGpu`, default) it waits for the GPU queue to
+drain. It resolves with `{ ms, pipelines, postRebuilds, buildMs, compileWaitMs }`. `parallel: false` is the old
+all-synchronous path.
+
+Why not `renderer.compileAsync(scene, camera)`: in three r186 it skips invisible and frustum-culled objects, compiles
+for the canvas's render context while the game draws into the post chain's targets, and never reaches the shadow and
+pre-passes (they render from node `updateBefore`, which it skips) — other pipelines. Call `prewarm` behind a loading
+screen, after your assets load, and again after a tier change, and **do not render your own frames until it
+resolves**: a frame rendered meanwhile skips the objects whose pipeline is still compiling (and the player would see
+a half-drawn scene). Mark objects that must never be forced visible with `userData.noPrewarm = true`. Things it cannot
+catch: objects or materials created after it runs (pool them, share materials), materials changed later
+(`needsUpdate`, new features), and new light setups (adding or removing a light, toggling `castShadow`) — design
+those out. Also design out instance buffers that change size: an `InstancedMesh` whose `instanceMatrix` is swapped for
+a bigger one rebuilds its material (a compile) and, with motion blur on, crashes three r186's velocity path (it keeps a
+same-size copy of the old buffer); allocate instance buffers at their maximum capacity and vary `count`.
+
+**Loading progress.** `LoadProgress` (core) folds weighted stages into one bar (`begin`, `set(id, fraction, detail)`,
+`finish`, `onChange`); `trackFetchProgress(progress, stage, filter)` counts the bytes three's loaders fetch;
+`yieldToPaint()` lets the page repaint between long synchronous steps. Curbside (`examples/curbside-city/loader.ts`)
+shows its overlay from the HTML before any JS runs, advances it through the map, renderer, city build, downloads,
+shader build and parallel compile, and removes it only when `prewarm` resolves — the game loop starts then.
 
 **`GameBenchmark`, benchmark mode.** A game registers named scenarios — scripted steps on a scenario clock
 (`steps: [{ at, label, run }]`, `update(ctx, t, dt)`, `setup`, `teardown`, `duration`) — and the engine runs them:
@@ -1616,8 +1638,10 @@ Headless: `node scripts/bench.mjs --page=curbside-city --backend=webgpu|webgl|bo
 [--scenarios=idle,drive] [--isolate] [--quick] [--ci --budget=0]` serves `dist-demo/`, runs the page in Chromium on
 SwiftShader and prints the report (`--isolate`: one page load per scenario × tier, so no scenario inherits another's
 compiles). Absolute times under SwiftShader mean nothing, but compiles after warm-up, rebuilds and the attribution
-do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends and fails when play
-compiles a pipeline or rebuilds the chain; CI runs it after the smoke test.
+do not depend on the GPU. `npm run bench:ci` runs a short Curbside benchmark on both backends (phone tier), plus one
+WebGPU `high`-tier pass (`--extra=webgpu:high:idle`: SSR, motion blur and the instancing velocity path, with a crowd
+surge that grows a character batch), and fails when play compiles a pipeline, rebuilds the chain or logs an error;
+CI runs it after the smoke test.
 
 Habits that keep frames fast:
 
