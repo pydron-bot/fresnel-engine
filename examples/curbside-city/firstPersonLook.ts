@@ -5,7 +5,7 @@
  *  - mouse: pointer lock on a click (`requestLock`), its movement looks; without the lock (refused, or before the
  *    first click) dragging with the left button held looks instead;
  *  - touch: a finger dragged on the look half of the screen (the right half; the left half left-handed) over the
- *    game itself or the aim pad (not over the buttons or the pedals);
+ *    game itself, the bare screen between the touch controls, or the aim pad (not over the buttons or the pedals);
  *  - gamepad: the right stick (`stick`, at {@link PAD_LOOK_SPEED} rad/s full over);
  *  - `sensitivity` scales all of it, `invertY` flips up and down.
  *
@@ -73,6 +73,39 @@ export function stepLook(s: LookState, dx: number, dy: number, dt: number, headi
   s.pitch = Math.min(CAR_PITCH_UP, Math.max(-CAR_PITCH_DOWN, pitch));
 }
 
+/**
+ * 6.7.2: the chase / third-person view orbits on the same look input as first person (a drag on the look half or
+ * the aim pad, the pointer-locked mouse, the right stick). Pitch here is the rig's (the camera's height angle: up
+ * the screen lowers it), held within {@link CHASE_PITCH_MIN}..{@link CHASE_PITCH_MAX}. Left alone
+ * {@link ORBIT_EASE_AFTER} s while moving, the view eases back (at {@link ORBIT_EASE_RATE} /s) behind the player
+ * (`behind`: the yaw that sits behind them) and to the home pitch; standing still it stays where it was put. In a
+ * vehicle pass `behind` null: the rig's own chase follow swings it round once {@link orbitHoldsFollow} lets go.
+ */
+export const CHASE_PITCH_MIN = 0.06;
+export const CHASE_PITCH_MAX = 0.9;
+export const CHASE_PITCH_HOME = 0.24;
+export const ORBIT_EASE_AFTER = 1.5;
+export const ORBIT_EASE_RATE = 2.2;
+
+export function stepChaseOrbit(s: LookState, dx: number, dy: number, dt: number, behind: number | null, moving: boolean): void {
+  const moved = Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6;
+  s.idle = moved ? 0 : s.idle + dt;
+  let yaw = s.yaw + dx;
+  let pitch = s.pitch - dy;
+  if (!moved && moving && s.idle > ORBIT_EASE_AFTER) {
+    const k = 1 - Math.exp(-dt * ORBIT_EASE_RATE);
+    if (behind !== null) yaw += wrap(behind - yaw) * k;
+    pitch += (CHASE_PITCH_HOME - pitch) * k;
+  }
+  s.yaw = wrap(yaw);
+  s.pitch = Math.min(CHASE_PITCH_MAX, Math.max(CHASE_PITCH_MIN, pitch));
+}
+
+/** While true the chase rig's own swing-round waits (the player orbited less than {@link ORBIT_EASE_AFTER} s ago). */
+export function orbitHoldsFollow(s: LookState): boolean {
+  return s.idle < ORBIT_EASE_AFTER;
+}
+
 /** A vehicle's first-person eye in its own space (x across, y up, z forward), m. */
 export interface EyeOffset {
   x: number;
@@ -127,7 +160,15 @@ export class FirstPersonLook {
   private ty = 0;
   private readonly cleanups: (() => void)[] = [];
 
-  constructor(private readonly canvas: HTMLElement, private readonly lookZone: () => Element | null = () => null) {}
+  /**
+   * `lookZone`: the aim pad (a drag over it looks too); `openSurface`: the touch layer itself, so a drag on the bare
+   * screen between its controls (in a vehicle, beside the pedals and buttons) looks; its controls never do.
+   */
+  constructor(
+    private readonly canvas: HTMLElement,
+    private readonly lookZone: () => Element | null = () => null,
+    private readonly openSurface: () => Element | null = () => null,
+  ) {}
 
   get locked(): boolean {
     return typeof document !== 'undefined' && document.pointerLockElement === this.canvas;
@@ -161,7 +202,7 @@ export class FirstPersonLook {
     on(window, 'pointerdown', (e) => {
       if (!this.active || e.pointerType !== 'touch' || this.touchId !== null) return;
       const t = e.target as Element | null;
-      if (t !== this.canvas && !(t && this.lookZone()?.contains(t))) return;
+      if (t !== this.canvas && !(t && t === this.openSurface()) && !(t && this.lookZone()?.contains(t))) return;
       const half = window.innerWidth / 2;
       if (this.leftHanded ? e.clientX > half : e.clientX < half) return;
       this.touchId = e.pointerId;

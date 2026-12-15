@@ -61,11 +61,18 @@ export class GameCameraRig {
    */
   chaseFollowRate = 2.8;
   chaseFollowStiffness = 1;
+  /** While true `chase` doesn't swing round behind the vehicle by itself (the player is orbiting the view). */
+  holdFollow = false;
 
   constructor(
     readonly camera: THREE.PerspectiveCamera,
     private readonly groundHeightAt?: (x: number, z: number) => number,
   ) {}
+
+  /** Jump straight to the next framing instead of easing there (a teleport, a respawn). */
+  snap(): void {
+    this.initialized = false;
+  }
 
   addShake(amount: number): void {
     this.trauma = Math.min(1, this.trauma + amount);
@@ -134,7 +141,7 @@ export class GameCameraRig {
     this.distance = THREE.MathUtils.clamp(this.distance + zoomDelta, 3.2, 26.0);
 
     // Gentle auto-align behind moving vehicle when player isn't actively orbiting
-    if (this.mode === 'chase' && Math.abs(lookX) < 1e-4 && Math.abs(target.speed) > 1.2) {
+    if (this.mode === 'chase' && !this.holdFollow && Math.abs(lookX) < 1e-4 && Math.abs(target.speed) > 1.2) {
       const behind = target.yaw + Math.PI;
       let diff = behind - this.yaw;
       while (diff > Math.PI) diff -= Math.PI * 2;

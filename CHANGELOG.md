@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+### Fixed: phone menu scrolling, busted and wasted respawns, third-person camera orbit
+- **The menu didn't scroll on phones.** The page blocks touch panning (`touch-action: none`, and
+  `blockBrowserGestures` cancels every one-finger `touchmove` outside `[data-scroll]`), and the menu's scrolling box
+  (`.pm-box`) wasn't marked `data-scroll`. It is now, with `touch-action: pan-y` (`tests/menuScroll672.test.ts`).
+- **Busted (or wasted) in a car, you came back in the car.** `respawnRun` moved the player's car to the police or
+  hospital steps and then toggled the player back into it. Now 1:1 with the original (`Player.arrest` / `respawn`,
+  `releasePlayer`) over the story logic's `LifeCycleStateMachine` (`examples/curbside-city/lifeRespawn.ts`): BUSTED in
+  a car, the police drag you out by the driver's door (the 6.6.1 road-rager haul) and hold you kneeling cuffed (the
+  `Arrested` clip) for 3.5 s, nothing hurting you and the wanted level cleared; then the end screen; then you're
+  released ON FOOT on the police station's steps. WASTED, you come back ON FOOT on the hospital's steps (the original
+  starts a fresh run at the map's spawn; the port keeps the hospital). The car stays where you left it, as in the
+  original. Every map's police and hospital places (the spawn on a map without them).
+- **No camera orbit in the chase / third-person view on a phone.** It looks on first person's input now (6.6.1's
+  `FirstPersonLook`): on foot a drag on the right half (left half left-handed), over the game or the aim pad, orbits,
+  and you aim where the camera looks (crosshair; FIRE, RT / X or the mouse shoot; throws go along the view); in a
+  vehicle a drag on the bare screen beside the pedals and buttons orbits; the mouse looks under pointer lock (a left
+  drag without it); a pad's right stick orbits. Pitch is held within limits, and left alone 1.5 s while moving the
+  view eases back behind (standing still it stays put). The top-down and tilt views keep the twin-stick aim as before.
+  "First-Person Look Speed" is now "Camera Look Speed".
+
+### Added: police siren screen edge, hurt vignette and edge flashes (1:1 original)
+- Red and blue light at the screen's edges while wanted, faster and stronger with every star, at half strength while
+  the police have lost sight of you in the search circle (original `ui/wanted.css` `.w-edge`; it replaces the port's
+  own `#wanted-glow`). A red vignette flashes with each hit, thicker for a bigger one, with a heartbeat below 30 health
+  (`#hurt`). Edge flashes at combo ×5 / ×10 and for a 3,500-point stunt (`FxOverlay.edgeFlash`). CSS overlays under
+  the HUD and touch controls (`examples/curbside-city/hudEdges.ts`).
+
 ### Story, Progression, Save & WASTED/BUSTED State Machines (`ext/story-logic`)
 - **`src/core/storyState.ts`** (core, exported from `src/index.ts`): pure `LifeCycleStateMachine` (3.0 s WASTED → hospital, 3.5 s BUSTED + vehicle pull-out → police station steps, post-opening safe-house load spawn), `ColdOpenMachine` (`2 s` chase wait, `6 s` crash / `10 s` fallback, `2★` + `openingDone`), and multi-arc `StoryJobDef` queue (`storyArcRings`, `nextStoryJobInArc`, `storyReplayJob`).
 - **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).

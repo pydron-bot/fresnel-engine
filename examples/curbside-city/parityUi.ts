@@ -462,11 +462,12 @@ export class ParityModalController {
     wrap.appendChild(mkToggle('CRT / Neon Filter', 'Subtle broadcast punchy contrast & saturation.', s.crtFilter, () => this.ctx.onUpdateSettings({ crtFilter: !s.crtFilter })));
     wrap.appendChild(mkToggle('Touch Steering: Point', 'On: the stick points where to go, push further for more gas (default). Off: Classic, the stick steers left/right.', s.touchSteering === 'point', () => this.ctx.onUpdateSettings({ touchSteering: s.touchSteering === 'point' ? 'classic' : 'point' })));
     wrap.appendChild(mkToggle('Left-Handed Layout', 'Mirrors the touch controls and the HUD.', s.leftHanded, () => this.ctx.onUpdateSettings({ leftHanded: !s.leftHanded })));
-    // v6.6.1: first-person look (the demo's 1P view: mouse with pointer lock, a drag on the right half, right stick).
+    // v6.6.1: first-person look (the demo's 1P view: mouse with pointer lock, a drag on the right half, right stick);
+    // 6.7.2: the chase view orbits on it too, so it's the camera's look speed.
     const sens = s.lookSensitivity ?? 1;
     const sensCard = document.createElement('div');
     sensCard.className = 'pm-card';
-    const sensLabel = (v: number) => `First-Person Look Speed: ${v.toFixed(1)}×`;
+    const sensLabel = (v: number) => `Camera Look Speed: ${v.toFixed(1)}×`;
     sensCard.innerHTML = `<h3>${sensLabel(sens)}</h3>`;
     const sensIn = document.createElement('input');
     sensIn.type = 'range'; sensIn.min = '0.2'; sensIn.max = '2.5'; sensIn.step = '0.1'; sensIn.value = String(sens);
@@ -477,7 +478,7 @@ export class ParityModalController {
     };
     sensCard.appendChild(sensIn);
     wrap.appendChild(sensCard);
-    wrap.appendChild(mkToggle('Invert Look Up/Down', 'First-person view: pushing up looks down (mouse, touch and right stick).', s.invertY === true, () => this.ctx.onUpdateSettings({ invertY: !s.invertY })));
+    wrap.appendChild(mkToggle('Invert Look Up/Down', 'First-person and chase views: pushing up looks down (mouse, touch and right stick).', s.invertY === true, () => this.ctx.onUpdateSettings({ invertY: !s.invertY })));
     // 6.6.2: Handling (the model and its ranges are `handlingSettings.ts`; this is only its panel).
     const hHead = document.createElement('h3');
     hHead.style.cssText = 'grid-column:1/-1;margin:10px 0 0;color:#f6c478;font-size:13px';

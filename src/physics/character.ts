@@ -103,6 +103,11 @@ export class CharacterActor {
   yaw = 0;
   speed = 0;
   ragdoll = false;
+  /**
+   * A full-body clip held in place of the locomotion clips while upright (e.g. `'Arrested'`: kneeling, hands on the
+   * head), or null. Ignored when the model has no such clip.
+   */
+  poseClip: string | null = null;
 
   private velY = 0;
   private grounded = true;
@@ -900,6 +905,8 @@ export class CharacterActor {
       if (this.mixer && dt > 0) {
         if (this.recoveryT < 0.82 && this.actions['getupfast']) {
           // Let GetUpFast finish cleanly
+        } else if (this.poseClip && this.actions[this.poseClip.toLowerCase()]) {
+          this.playClip(this.poseClip, 0.2, 1.0);
         } else if (!this.grounded) {
           if (this.actions['jump']) {
             this.playClip('jump', 0.08, 1.0);

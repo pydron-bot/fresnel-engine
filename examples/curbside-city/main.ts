@@ -105,7 +105,9 @@ import { CURBSIDE_MAP_STYLE } from './mapStyle';
 import { CURBSIDE_CHARACTER_BODIES, curbsideCharacterLod, pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 import { Centrelines, curbsideRampsFor, isRampProp, rampProps, type RampMapSource } from './ramps';
 import { PlayerKnockdown } from './knockdown';
-import { FirstPersonLook, chaseFraming, hoodEye, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
+import { ARREST_HAUL_SECONDS, CurbsideLife, curbsideLifeSpawns } from './lifeRespawn';
+import { BIG_STUNT_FLASH, BIG_STUNT_POINTS, FxOverlay, HurtVignette, WantedEdge, comboFlash, wantedEdgeState } from './hudEdges';
+import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbit, stepLook, type EyeOffset, type LookState } from './firstPersonLook';
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
@@ -2605,7 +2607,9 @@ let ownWearRolls = 1000;
  * v6.2.1: the player's own health and armour (1:1 original `game/player.ts`: `src/combat/playerHealth.ts`). On
  * foot every hit lands here; in a car only the car blowing up under them does (`explodeOwnCar`). 0 is WASTED.
  */
-const playerHealth = new PlayerHealth({ onDied: () => triggerEndRun('WASTED') });
+const playerHealth = new PlayerHealth({ onDied: () => triggerEndRun('WASTED'), onHurt: (e) => hurtVignette.flash(e.amount) });
+/** 6.7.2: BUSTED's hold (pulled out of the car, cuffed 3.5 s) and where each life ends up (`lifeRespawn.ts`). */
+const life = new CurbsideLife(curbsideLifeSpawns(cityData.places));
 /** Hurt the player (armour first); nothing lands once the run has ended. */
 function hurtPlayer(amount: number): void {
   if (!ended) playerHealth.hurt(amount);
@@ -2682,8 +2686,11 @@ camRig.distance = 10.2;
 car.yaw = Math.PI;
 playerPhys.heading = Math.PI;
 const curbsideCam = new CurbsideCameraRig(camera);
-/** v6.6.1: first-person look input (pointer-locked mouse, touch drags on the look half, the right stick). */
-const fpLook = new FirstPersonLook(pipeline.renderer.domElement, () => document.querySelector('.aim-zone'));
+/**
+ * v6.6.1: first-person look input (pointer-locked mouse, touch drags on the look half, the right stick). 6.7.2: the
+ * chase / third-person view orbits on it too, and a drag on the bare screen between the touch controls counts.
+ */
+const fpLook = new FirstPersonLook(pipeline.renderer.domElement, () => document.querySelector('.aim-zone'), () => pad.layer);
 fpLook.attach();
 function applyLookSettings(): void {
   fpLook.sensitivity = settings.lookSensitivity ?? 1;
@@ -3107,7 +3114,11 @@ function setAutoDemo(on: boolean): void {
 autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
 
 const cashEl = document.getElementById('cash');
-const wantedGlowEl = document.getElementById('wanted-glow');
+/** 6.7.2 (1:1 original): the siren light at the screen's edges, the hurt vignette and the big-moment edge flash. */
+const wantedEdge = new WantedEdge(document.body);
+const hurtVignette = new HurtVignette(document.body);
+const fxOverlay = new FxOverlay(document.body);
+let shownChainMult = 1;
 const scannerBarEl = document.getElementById('scanner-bar');
 const actCardEl = document.getElementById('activity-card');
 const actKindEl = document.getElementById('act-kind');
@@ -3175,6 +3186,7 @@ bus.on('stunt', (st) => {
   // The original's `score.award('stunt', points)` (all bonus, on the combo chain) under the jump's own label.
   const pts = scoreKeeper.add(st.label, st.points);
   chaosRun.addPoints(st.points);
+  if (st.points >= BIG_STUNT_POINTS) fxOverlay.edgeFlash(BIG_STUNT_FLASH, 0.8);
   // The town talks about the big ones (original `townNews`: TALKED_ABOUT_STUNT 2000 points).
   if (st.points >= TALKED_ABOUT_STUNT) townNews.note('stunt', st.x, st.z);
   for (const p of crowd.pedestrians) {
@@ -3303,6 +3315,7 @@ function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', 
 function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
   if (ended) return;
   ended = true;
+  if (kind === 'WASTED') life.died();
   scoreKeeper.dropChain();
   radioAudio.playSting('wasted');
   const lifeCred = credForLife({ points: scoreKeeper.score, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
@@ -3336,6 +3349,42 @@ function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
   endScreen.classList.add('show');
 }
 
+/**
+ * 6.7.2 BUSTED (1:1 original `Heat.arrest` → `Player.arrest`): the police drag the player out of the car (the 6.6.1
+ * road-rager door haul: thrown out by the driver's door) and hold them, kneeling cuffed, for 3.5 s; the wanted level
+ * is cleared and nothing hurts them meanwhile. Then the end screen (`life.step` → `triggerEndRun('BUSTED')`).
+ */
+function startArrest(): void {
+  if (ended || life.inCustody) return;
+  const inCar = !onFoot;
+  const door = driverDoorPosition(playerPhys);
+  if (!life.arrest(inCar, { x: door.x, z: door.z, heading: playerPhys.heading })) return;
+  playerHealth.arrested = true;
+  curbsideBustMeter.reset();
+  bustProgress = 0;
+  heat = 0;
+  wantedDirector.clearHeat();
+  wantedDirector.hideRoadblock();
+  stunts.cancel();
+  if (inCar) {
+    toggleOnFoot();
+    const out = collision.resolveCircle(door.x, door.z, 0.52);
+    player.position.set(out.x, citySurfaceHeight(out.x, out.z), out.z);
+    player.yaw = playerPhys.heading;
+    player.resetInterpolation();
+    const ax = out.x - car.position.x;
+    const az = out.z - car.position.z;
+    const al = Math.hypot(ax, az) || 1;
+    player.triggerRagdoll(new THREE.Vector3(ax / al, 0.45, az / al), DRAG_THROW);
+    knockdown.knock(ARREST_HAUL_SECONDS);
+    camRig.addShake(0.35);
+    audio.playImpact(0.6);
+    showToast('🚔 BUSTED — dragged out of the car!');
+  } else showToast('🚔 BUSTED!');
+  player.speed = 0;
+  player.setAimClip(null);
+}
+
 function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   ended = false;
   endScreen.classList.remove('show');
@@ -3346,22 +3395,28 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   bustProgress = 0;
   lifeSeconds = 0;
   lifeCash = 0;
-  // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's. The car is mended.
+  // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's.
   startPlayerLife();
-  mendOwnCar();
-  // A respawn: the starting tank, nothing burning; any jump in progress is void.
+  // A respawn: the starting tank; any jump in progress is void.
   nitro.reset();
   stunts.cancel();
-  // Respawn on Hospital steps (WASTED) or Police HQ steps (BUSTED)!
-  const spawnPlace = kind === 'BUSTED' ? cityData.places.police : cityData.places.hospital;
-  const rx = spawnPlace ? spawnPlace.x + 8 : startNode.x - 2.6;
-  const rz = spawnPlace ? spawnPlace.z + 8 : startNode.z - 12;
-  car.position.set(rx, 0, rz);
-  car.yaw = 0;
-  car.speed = 0;
-  car.velY = 0;
-  car.resetInterpolation();
-  if (onFoot) toggleOnFoot();
+  // 6.7.2 (1:1 original `Player.respawn`, "always on foot"): out of any car, ON FOOT on the police station's steps
+  // (BUSTED, `releasePlayer`) or the hospital's (WASTED). The car stays where it was left (the original's `exit()`).
+  const pose = life.respawnPose(kind);
+  life.reset();
+  if (!onFoot) toggleOnFoot();
+  player.poseClip = null;
+  player.ragdoll = false;
+  knockdown.clear();
+  const at = collision.resolveCircle(pose.x, pose.z, 0.52);
+  player.position.set(at.x, citySurfaceHeight(at.x, at.z), at.z);
+  player.yaw = pose.heading;
+  player.speed = 0;
+  player.resetInterpolation();
+  camRig.yaw = pose.heading + Math.PI;
+  camRig.snap();
+  fpLookState.idle = 0;
+  curbsideCam.snapTo(at.x, at.z);
   policeForce.resetAll();
   for (const pol of policeUnits) {
     pol.active = false;
@@ -3380,10 +3435,6 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   heliSpotGroup.visible = false;
   gunnerAimGroup.visible = false;
   curbsideBustMeter.reset();
-  resetCarMotion(playerPhys);
-  playerPhys.x = rx;
-  playerPhys.z = rz;
-  playerPhys.heading = 0;
   cityPilot.reset();
   syncScoreHud();
   showToast(kind === 'BUSTED' ? 'Released from Police HQ — keep it clean!' : 'Discharged from Hospital — back on the streets!');
@@ -3920,18 +3971,25 @@ const loop = new EngineLoop({
     else if (ownCar.wrecked) ownWreckAge += dt;
     if (ended) return;
     hitCooldown = Math.max(0, hitCooldown - dt);
+    // 6.7.2 BUSTED (1:1 original `Player.step` custody): held 3.5 s, then the end screen; released at the station.
+    if (life.step(dt)) {
+      triggerEndRun('BUSTED');
+      return;
+    }
+    const custody = life.inCustody;
+    player.poseClip = life.kneeling ? 'Arrested' : null;
 
     // ---- Original Curbside's controls: presses are drained once per sim step (fire, switch, door, detonate).
-    const ctlPressed = controls.consumePunch() && !autoDemo;
+    const ctlPressed = controls.consumePunch() && !autoDemo && !custody;
     const ctlCycle = controls.consumeCycle();
-    const ctlActed = controls.consumeAction() && !autoDemo;
+    const ctlActed = controls.consumeAction() && !autoDemo && !custody;
     // DETONATE (G, D-pad down, BOOM): drained every step, acted on only in play (we are: not paused, not ended).
-    if (controls.consumeDetonate() && !autoDemo && !player.ragdoll) detonateCharges();
-    if (ctlCycle !== 0 && !autoDemo) cycleWeapon(ctlCycle);
+    if (controls.consumeDetonate() && !autoDemo && !player.ragdoll && !custody) detonateCharges();
+    if (ctlCycle !== 0 && !autoDemo && !custody) cycleWeapon(ctlCycle);
     if (ctlActed) doorAction();
     if (lastSnap.interactPressed) {
       lastSnap.interactPressed = false;
-      toggleOnFoot();
+      if (!custody) toggleOnFoot();
     }
     if (lastSnap.ragdollPressed) {
       lastSnap.ragdollPressed = false;
@@ -4130,8 +4188,8 @@ const loop = new EngineLoop({
     // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
     const footYawRef = classicOverhead ? 0 : camRig.yaw;
     // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
-    const mv = autoDemo ? NO_MOVE : controls.readMove();
-    const jumpNow = jumpQueued;
+    const mv = autoDemo || custody ? NO_MOVE : controls.readMove();
+    const jumpNow = jumpQueued && !custody;
     jumpQueued = false;
     player.update(
       dt,
@@ -4171,7 +4229,7 @@ const loop = new EngineLoop({
     }
 
     // ---- Authentic Curbside Weapons, Twin-Stick / Ground-Cursor Aiming, Smart Auto-Lock & Laser Sight!
-    if (onFoot && !player.ragdoll) {
+    if (onFoot && !player.ragdoll && !custody) {
       player.setAimClip(weapons.current.aimClip);
     } else {
       player.setAimClip(null);
@@ -4210,8 +4268,9 @@ const loop = new EngineLoop({
     // twin-stick style past half-way, and a throwable goes when the aim stick is let go (once).
     const throwingW = onFoot && weapons.current.mode === 'throw';
     // v6.6.1: in first person the aim pad / right stick look round instead (fire with the FIRE button, RT / X, the mouse).
-    const stickShot = onFoot && !firstPerson && (throwingW ? aim.release : aim.fire);
-    const isTriggerDown = !autoDemo && !tool && (controls.fireHeld || (onFoot && !firstPerson && !throwingW && aim.fire));
+    // 6.7.2: the chase view too: aim where the camera looks; only the top-down / tilt views keep the twin-stick aim.
+    const stickShot = onFoot && classicOverhead && (throwingW ? aim.release : aim.fire);
+    const isTriggerDown = !autoDemo && !tool && (controls.fireHeld || (onFoot && classicOverhead && !throwingW && aim.fire));
     const justPressedFire = !autoDemo && !tool && (ctlPressed || fireQueued || stickShot);
     fireQueued = false;
     if (tool === 'chime' && ctlPressed) radioAudio.playIceCreamChime();
@@ -4221,7 +4280,7 @@ const loop = new EngineLoop({
       ? undefined
       : mouseAim
         ? Math.min(throwRange, Math.hypot(mouseGround.x - baseActorPos.x, mouseGround.z - baseActorPos.z))
-        : stickAim
+        : stickAim && classicOverhead
           ? 4 + (throwRange - 4) * Math.min(1, Math.hypot(aim.x, aim.y))
           : undefined;
 
@@ -4230,8 +4289,8 @@ const loop = new EngineLoop({
       aimOrigin.copy(camera.position).addScaledVector(liveAimDir, 0.35);
       aimOrigin.y -= 0.1;
       // On foot the body turns with the look (standing, or firing where they look).
-      if (onFoot && !player.ragdoll && (player.speed < 0.5 || isTriggerDown || justPressedFire)) player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
-    } else if (stickAim) {
+      if (onFoot && !player.ragdoll && !custody && (player.speed < 0.5 || isTriggerDown || justPressedFire)) player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
+    } else if (stickAim && classicOverhead) {
       // 1. Twin-stick aim (the touch aim stick, the pad's right stick), screen-relative to the view.
       const sy = Math.sin(footYawRef);
       const cy = Math.cos(footYawRef);
@@ -4295,9 +4354,9 @@ const loop = new EngineLoop({
       }
       aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.28 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
     } else {
-      // 4. Chase 3P camera crosshair aim
+      // 4. Chase 3P camera crosshair aim (6.7.2: as 1P, the body turns with the view standing, or firing where it looks)
       liveAimDir.set(-Math.sin(camRig.yaw), THREE.MathUtils.clamp(-camRig.pitch * 0.35, -0.35, 0.45), -Math.cos(camRig.yaw)).normalize();
-      if (onFoot && !player.ragdoll && (isTriggerDown || justPressedFire)) {
+      if (onFoot && !player.ragdoll && !custody && (player.speed < 0.5 || isTriggerDown || justPressedFire)) {
         player.yaw = Math.atan2(liveAimDir.x, liveAimDir.z);
       }
       aimOrigin.set(baseActorPos.x + liveAimDir.x * (onFoot ? 0.45 : 0.9), baseActorPos.y + (onFoot ? 1.32 : 1.15), baseActorPos.z + liveAimDir.z * (onFoot ? 0.45 : 0.9));
@@ -4326,7 +4385,7 @@ const loop = new EngineLoop({
       aimLockRing.visible = false;
     }
 
-    if (!player.ragdoll && (isTriggerDown || justPressedFire)) {
+    if (!player.ragdoll && !custody && (isTriggerDown || justPressedFire)) {
       if (!onFoot && !weapons.getDriveByWeapon()) {
         if (justPressedFire) honkCarHorn();
       } else {
@@ -5253,7 +5312,7 @@ const loop = new EngineLoop({
         slipperyRank: save.data.perks?.slippery ?? 0,
       });
       bustProgress = curbsideBustMeter.progress;
-      if (bustedNow) triggerEndRun('BUSTED');
+      if (bustedNow) startArrest();
     } else {
       curbsideBustMeter.reset();
       bustProgress = 0;
@@ -5674,7 +5733,9 @@ const loop = new EngineLoop({
       ? { position: player.renderPosition, yaw: player.renderYaw, speed: player.speed, eyeHeight: 1.62 }
       : { position: car.renderPosition, yaw: car.renderYaw, speed: car.speed, eyeHeight: 1.38, cockpitForward: 0.48 };
     // v6.6.1: first-person mouse / touch / pad look, the hood (or bars) view in a vehicle, chase framing by size.
-    fpLook.active = firstPerson && !observeMode && !paused && !ended && !parityModal.isOpen;
+    // 6.7.2: the chase view looks (orbits) on the same input as first person; the top-down / tilt views don't.
+    const lookView = firstPerson || settings.cameraStyle !== 'overhead';
+    fpLook.active = lookView && !observeMode && !paused && !ended && !parityModal.isOpen;
     if (!fpLook.active && fpLook.locked) fpLook.releaseLock();
     hoodView = firstPerson && !onFoot && !observeMode;
     car.group.visible = !hoodView;
@@ -5721,13 +5782,24 @@ const loop = new EngineLoop({
       // v6.6.2: no sun-shadow draws for the view model on phone (as for the on-foot rig below).
       const fpShadows = pipeline.tier !== 'phone';
       weapons.fpRoot.traverse((o) => { o.castShadow = fpShadows; });
-    } else if (onFoot) {
-      player.group.visible = true;
-      weapons.fpRoot.visible = false;
-      camRig.mode = 'thirdPerson';
     } else {
+      player.group.visible = onFoot;
       weapons.fpRoot.visible = false;
-      camRig.mode = 'chase';
+      camRig.mode = onFoot ? 'thirdPerson' : 'chase';
+      if (lookView) {
+        // 6.7.2: chase / third-person orbit (as 1P's look): eases back behind after ORBIT_EASE_AFTER s left alone
+        // while moving (in a vehicle the rig's own swing-round does it); standing still it stays put.
+        const lk = fpLook.consume(dt, controls.gamepad.aimX, controls.gamepad.aimY, fpLookDelta);
+        fpLookState.yaw = camRig.yaw;
+        fpLookState.pitch = camRig.pitch;
+        const moving = Math.abs(onFoot ? player.speed : car.speed) > 1.2;
+        stepChaseOrbit(fpLookState, lk.x, lk.y, dt, onFoot ? player.renderYaw + Math.PI : null, moving);
+        camRig.yaw = fpLookState.yaw;
+        camRig.pitch = fpLookState.pitch;
+        camRig.holdFollow = orbitHoldsFollow(fpLookState);
+        lastSnap.lookX = 0;
+        lastSnap.lookY = 0;
+      }
     }
 
     if (!observeMode) {
@@ -5767,11 +5839,14 @@ const loop = new EngineLoop({
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
 
-    // Update Wanted Red/Blue Edge Glow, Combo Chip & Active Mission/Frenzy/Chaos Card
-    if (wantedGlowEl) {
-      const st = Math.max(wantedDirector.stars, Math.floor(heat));
-      wantedGlowEl.style.opacity = st >= 1 ? String((0.18 + st * 0.09) * (0.65 + 0.35 * Math.sin(simTime * 8))) : '0';
-    }
+    // 6.7.2: the original's siren edge (per star, half while searching), low-health heartbeat and combo flashes.
+    const edge = wantedEdgeState(wantedDirector.stars, wantedDirector.state, !ended && !life.inCustody);
+    wantedEdge.update(edge.level, edge.searching);
+    hurtVignette.setHealth(playerHealth.health);
+    const combo = comboFlash(shownChainMult, scoreKeeper.chainMult);
+    shownChainMult = scoreKeeper.chainMult;
+    if (combo && !ended) fxOverlay.edgeFlash(combo.colour, combo.strength);
+    // Combo Chip & Active Mission/Frenzy/Chaos Card
     if (comboChipEl) {
       if (scoreKeeper.chainTimer > 0 && scoreKeeper.chainPoints > 0) {
         comboChipEl.style.display = 'block';
@@ -6290,6 +6365,11 @@ Object.assign(window, {
     },
     toggleOnFoot,
     triggerEndRun,
+    /** 6.7.2 test hooks: BUSTED as the bust meter does it, a respawn (the perk pick), the life cycle, the car. */
+    startArrest,
+    respawnRun,
+    life,
+    get carPosition() { return { x: car.position.x, z: car.position.z }; },
     /** v6.2.1: the player's health and armour (`PlayerHealth`). */
     playerHealth,
     get carHealth() { return ownCar.health; },
