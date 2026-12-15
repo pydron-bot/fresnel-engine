@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.9.0
 
 ### Curbside: active ragdolls, new explosions, fire and smoke
 The three finished engine pieces below (`ext/active-ragdoll`, `ext/vfx-explosions`, `ext/sfxlab-spike`) are now in
