@@ -1,54 +1,42 @@
-# Wiring Guide — Task 8: Curbside AgX Grade, EnergyBloom & NeonReflect (`ext/look-grade`)
+# Curbside look parity: how the grade, bloom, neon and paint are wired (6.8.0)
 
-None of `examples/curbside-city/main.ts`, `src/webgpu/post/*`, or `src/webgpu/game/gamePipeline.ts` were modified on this branch. When ready to wire into Curbside:
+`ext/look-grade` shipped the pieces standalone; 6.8.0 wires them into Curbside. What is where:
 
-## 1. Replace Output Tone Mapping with `agxGradeNode`
-In `examples/curbside-city/main.ts` (and/or inside `GamePipeline`'s output stage):
-```ts
-import {
-  agxGradeNode,
-  createAgxGradeUniforms,
-  DEFAULT_AGX_GRADE_TUNING,
-  sampleGradeTimePreset,
-} from '../../src/index';
+## 1. The grade is the output pass's tone mapping
+- Engine: `GamePipeline.create(scene, camera, { toneMapNode })` (`src/webgpu/game/gamePipeline.ts`) hands the node to
+  `buildPost` (`PostOutputOptions.toneMap`, `src/webgpu/post/post.ts`), which replaces `renderOutput(color)` with
+  `renderOutput(toneMap(color), NoToneMapping)` in the final view, on every tier (phone included): the node takes the
+  linear HDR image and returns display-linear RGB; the sRGB transfer follows. Games without the option keep the
+  renderer's tone mapping.
+- `agxGradeNode` / `createAgxGradeUniforms` (`src/webgpu/grade/agxGrade.ts`, core): the original's `_cbAgx` +
+  `CustomToneMapping`, its numbers in four vec4 uniforms. The node is built with the chain, so the load-time prewarm
+  compiles it; per frame only `setExposure` moves.
+- Curbside (`examples/curbside-city/curbsideLook.ts`): one grade on every map (the original's `look.json` is empty), the
+  exposure by the hour from the sky keys (`sampleSky(...).exposure`), times the original's `exposureBoost`
+  (`(1 + flash)(1 − 0.1 rain − 0.06 snow)`). `curbsideLookSettings(tier)` turns off every chain stage that would grade
+  over it: Purkinje night look, the display grade, local tone mapping, auto exposure, the lens (vignette, grain,
+  fringes), white balance and the post fog. Fog is three's linear `Fog` in the materials from the sky keys, as the
+  original's; its CSS vignette sits over the view.
 
-const gradeUniforms = createAgxGradeUniforms(DEFAULT_AGX_GRADE_TUNING);
+## 2. Bloom
+- `EnergyBloomNode` gains a `'threshold'` mode (`src/webgpu/post/bloom.ts`): Curbside's `EnergyBloomPass` (soft knee
+  threshold, firefly cap 64, 13-tap downsample on every level with per-box Karis weights, tent upsample spread by
+  `radius` 1.15, additive composite). `GamePipeline` option `bloomThreshold: true`; `setBloomStrength` /
+  `setBloomThreshold` move its uniforms only.
+- On the tiers the original blooms on (its 'high' = the engine's high and ultra); off on medium, low and phone, as the
+  original's phones. Ramp: threshold 2.9 → 0.82, strength 0.28 → 0.62 with the night (`curbsideBloomForNight`).
 
-// Disable stock tone mapping on the pipeline and apply the 1:1 Curbside AgX + Grade stage:
-pipeline.set('toneMap', 'none');
-pipeline.addPostEffect('curbside-agx-grade', (input, ctx) => agxGradeNode(ctx.toLinear(input), gradeUniforms), 10);
+## 3. Neon in the wet road
+- `NeonReflectRenderer` (`src/webgpu/grade/neonReflect.ts`, kit:urban), one additive instanced draw, on every tier,
+  fed with the City's neon (`cityNeon.ts` sources). On high and ultra, where the screen-space reflections run on wet
+  roads, they carry the wet part (the streaks keep the dry 0.13 share), so the two never double up.
 
-// Each frame (after updating `clock.hour` / `sky`):
-const tod = sampleGradeTimePreset(clock.hour);
-gradeUniforms.setExposure(tod.exposure * look.exposure);
-```
-
-## 2. Dynamic Day→Night `CurbsideEnergyBloom`
-```ts
-import { curbsideBloomForNight, CurbsideEnergyBloom } from '../../src/index';
-
-// Option A: Drive existing GamePipeline bloom strength/threshold from the 1:1 night ramp:
-const { threshold, strength } = curbsideBloomForNight(sky.night, look.bloom);
-pipeline.setBloom(strength);
-
-// Option B: Use the standalone 6-mip Karis-weighted `CurbsideEnergyBloom` before `agxGradeNode`:
-const energyBloom = new CurbsideEnergyBloom();
-energyBloom.setNight(sky.night, look.bloom);
-energyBloom.render(pipeline.renderer, hdrSceneTexture, width, height);
-```
-
-## 3. Source-Projected Wet-Road `NeonReflectRenderer`
-```ts
-import { NeonReflectRenderer, packNeonSources } from '../../src/index';
-
-const neonSources = packNeonSources(collectedShopAndRoofNeons);
-const neonReflect = new NeonReflectRenderer(512);
-scene.add(neonReflect.mesh);
-pipeline.registerPrewarm(neonReflect.mesh); // prewarmed (1 draw call)
-
-// Each render frame:
-neonReflect.update(neonSources, camera.position, sky.night, weather.wetness, look.neonReflect);
-```
-
-## 4. Building & Shopfront Neon Trims
-Use `examples/curbside-city/lookData.ts` (`DISTRICT_SHOP_NEON`, `SHOP_NEON_COLOURS`, `ROOF_NEON_BY_DISTRICT`, `NEON_GEOMETRY_CONSTANTS`, `ISLAND_SIGN_NEON_PALETTE`) in `cityMap.ts` / `cityMesh` builders to replace the 5-colour `NEON_TRIM_COLORS` with per-district palettes, street-facing awning/roof/corner tubes, leaning roof signs, and additive halos.
+## 4. Paint, roofs, shopfronts and rooftop neon
+- `examples/curbside-city/cityPlan.ts`: a port of the original's per-building plan (`cityLots.ts`, `buildingPlans.ts`,
+  `districts.ts`, `shopSigns.ts`, `cityMesh.ts` colours), pinned building by building against the original's own output
+  (`tests/curbsideCityLook.test.ts`, fixture `tests/fixtures/curbsideCityLook1to1.json`).
+- `examples/curbside-city/cityNeon.ts` draws it in four draws: roof caps (the roof colour inside the wall-paint rim),
+  neon tubes and signs (`propMaterial`'s glow and animations), awnings (colour, stripes, lettering) and the additive
+  halos. Tubes, awnings and halos are packed to what is near the camera.
+- `MapCityBuilder` options `styledLotDressing: false` (no builder parapets, awnings, blade signs or neon trims on the
+  district lots) and `lotWallColour` (the original's paint, its ±3% lightness and white civic walls).

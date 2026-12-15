@@ -132,31 +132,32 @@ export const CURBSIDE_LOOK_CSS = {
 } as const;
 
 /**
- * Side-by-side comparison of what Fresnel's Curbside draws today (`6.7.0`) vs. original Curbside.
+ * What differed from the original and how 6.8.0 wires it (`docs/WIRING_TASK8_LOOK_GRADE.md`). The per-building data
+ * itself (paint, roofs, shops, neon) is `cityPlan.ts`, pinned to the original's output building by building.
  */
 export const FRESNEL_VS_ORIGINAL_LOOK_DIFF = [
   {
     feature: 'Tone mapping & colour grade',
-    fresnelToday: 'Stock Three.js AgX (`exposure = 1.08 * sky.exposure`); no dark/bright saturation split, violet shadows, rose highlights, or pink mids.',
-    originalCurbside: 'Custom `_cbAgx` + 6-uniform Curbside grade (`darkSat 0.9`, `brightSat 1.24*1.06`, `contrast * 1.08`, violet shadow tint, rose highlight tint, pink mids).',
-    replacement: 'src/webgpu/grade/agxGrade.ts (`agxGradeNode`, `createAgxGradeUniforms`)',
+    before: "Stock three.js AgX at exposure 1.08 × the sky keys', a Purkinje night shift, the lens vignette and grain, the post (froxel) fog.",
+    originalCurbside: 'Custom `_cbAgx` + the Curbside grade (dark 0.9 / bright 1.24 × 1.06 saturation, contrast × 1.08, violet shadows, rose highlights, pink mids); exposure = the sky keys × exposureBoost; linear Fog from the keys.',
+    now: '`agxGradeNode` as the output tone map on every tier (`GamePipeline` `toneMapNode`), `curbsideLook.ts`; the rest off; linear Fog from the keys.',
   },
   {
-    feature: 'Energy bloom & day→night ramp',
-    fresnelToday: 'Static `bloomStrength: 0.46` across day and night; no 2.9 → 0.82 threshold ramp.',
-    originalCurbside: '6-mip 13-tap Karis-weighted `EnergyBloomPass` (`maxLuma=64`, `knee=0.45`, `radius=1.15`) with `threshold = 2.9 → 0.82` and `strength = (0.28 + 0.34*night)*bloom`.',
-    replacement: 'src/webgpu/grade/curbsideBloom.ts (`CurbsideEnergyBloom`, `curbsideBloomForNight`)',
+    feature: 'Bloom',
+    before: 'Threshold-free energy-conserving mix at 0.46 × 0.3 on every tier but low, day and night alike.',
+    originalCurbside: '`EnergyBloomPass` (soft threshold 2.9 → 0.82, strength 0.28 → 0.62 with the night, radius 1.15, knee 0.45, cap 64), only on its high tier.',
+    now: "`EnergyBloomNode` 'threshold' mode on high and ultra, the original's ramp.",
   },
   {
     feature: 'Wet-road neon reflections',
-    fresnelToday: '2-colour sinusoidal puddle tint in `cityShading.ts` (`[0.08,0.28,0.45]` / `[0.38,0.1,0.36]`), unrelated to actual signs.',
-    originalCurbside: 'Mirror-projected `GLOW.beam` streaks from every shopfront/rooftop/signal neon source, masked to roads (`neonReflect.ts`).',
-    replacement: 'src/webgpu/grade/neonReflect.ts (`NeonReflectRenderer`, `packNeonSources`, `glintOf`)',
+    before: 'A 2-colour puddle tint unrelated to the signs; SSR on wet roads (high and up).',
+    originalCurbside: 'Mirror-projected `GLOW.beam` streaks from every shopfront, rooftop and sign neon, on the roads, every tier.',
+    now: '`NeonReflectRenderer` on every tier; SSR carries the wet share where it runs.',
   },
   {
-    feature: 'Building & shop neon trims',
-    fresnelToday: '5-colour `NEON_TRIM_COLORS` (`0x38e8ff`, `0xff4fd8`, `0xffaa2b`, `0x3ef0a0`, `0x8b5cf6`), full-perimeter roof trim & vertical blade signs on arts/downtown/civic only.',
-    originalCurbside: 'Per-district `ROOF_NEON` odds/palettes, street-facing roof/corner/awning tubes, leaning roof signs, flicker/chase/cycle/sweep animations, and additive sidewalk/roof halos.',
-    replacement: 'examples/curbside-city/lookData.ts (`ROOF_NEON_BY_DISTRICT`, `SHOP_NEON_COLOURS`, `NEON_GEOMETRY_CONSTANTS`)',
+    feature: 'Building paint, roofs, shopfronts and neon trims',
+    before: 'Palette paint without the ±3% lightness, a navy police station; grey parapet slabs on every roof; 5-colour full-perimeter roof trims and blade signs; one awning a lot.',
+    originalCurbside: "Per-building plan: roof type and colour in a wall-paint rim, shops 4–7 m wide with district awnings, lettering and neon tubes, rooftop street-edge tubes, corner tubes, leaning signs, halos; white civic walls.",
+    now: '`cityPlan.ts` + `cityNeon.ts` (4 draws).',
   },
 ] as const;
