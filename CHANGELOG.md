@@ -43,7 +43,7 @@ beside it at the same spots, hours and camera (on foot, top-down and tilted), an
   original's `islandDressing.ts` rule pinned to its output: 71 trees), where the port showed the map file's tree kinds
   only; sand is no longer stamped with the sidewalk's concrete tiles on any map; pads sit just over the ground (they
   floated 3 cm up), car parks in asphalt and driveways in the original's pale concrete.
-- Phone budget (`bench:ci`, peak over the seven phone scenarios, WebGPU / WebGL): 118 / 118 draws and 242k / 246k
+- Phone budget (`bench:ci`, peak over the seven phone scenarios, WebGPU / WebGL): 118 / 118 draws and 241k / 254k
   triangles (6.7.1: about 300k in `fpboom`): no bloom passes on phone, as the original's phones, and the builder's
   parapets, trims and awnings on the City's lots replaced by four packed draws.
 - Mean colour (sRGB) and luma, 1280×720, port before → after → original: City night (tilted) (48, 51, 65) 0.20 →
