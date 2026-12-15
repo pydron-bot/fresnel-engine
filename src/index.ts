@@ -884,7 +884,36 @@ export * from './input/index';
 
 // UI & HUD Toolkits
 export { MinimapRadar, projectToRadar, type RadarBlip, type RadarRenderState } from './ui/radar';
-export { TouchControls, computeStickAxes, type TouchActionDef, type TouchControlsState } from './ui/touchControls';
+export {
+  TouchControls,
+  computeStickAxes,
+  computeClassicStick,
+  computePointStick,
+  computeTouchSteeringOutput,
+  computeClassicChord,
+  buildClassicPedalLayout,
+  hitTestClassicPedals,
+  normalizeTouchSteering,
+  CLASSIC_STICK_RADIUS,
+  CLASSIC_STEER_DEADZONE,
+  CLASSIC_STEER_EXPO,
+  POINT_DRIVE_DEADZONE,
+  POINT_DRIVE_EXPO,
+  CLASSIC_PEDAL_REACH,
+  CLASSIC_CHORD_INTO_HAND,
+  CLASSIC_CHORD_INTO_GAS,
+  CLASSIC_PAD_WIDTH,
+  CLASSIC_PAD_HEIGHT,
+  type TouchActionDef,
+  type TouchControlsState,
+  type TouchControlsOptions,
+  type TouchSteeringMode,
+  type TouchSteeringInput,
+  type TouchHapticsSink,
+  type ClassicPedalCircle,
+  type ClassicPedalLayout,
+  type ClassicPedalResult,
+} from './ui/touchControls';
 export { EngineProfiler, type EngineProfilerOptions } from './ui/profiler';
 export {
   DebugDiagnostics,
