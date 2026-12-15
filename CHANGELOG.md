@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 6.10.0
+
+### Test setup
+- `vitest.config.ts` resolves `fresnel-engine` and `fresnel-engine/webgpu` to `src/` (as `tsconfig.examples.json` does), so the docs snippet tests pass on a fresh checkout before any build.
 
 ### Map fidelity, take 2: the original's map builders ported 1:1 (`examples/curbside-city/island/`)
 Side-by-side captures at eight spots showed the first pass hadn't matched: Low Key's houses were dark untextured boxes,
