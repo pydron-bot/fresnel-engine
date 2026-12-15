@@ -880,6 +880,7 @@ export class MapCityBuilder {
       yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
     for (const n of opts.skipPaving ? [] : this.graph.nodes) {
+      if (n.shape) continue;
       const pad = new THREE.PlaneGeometry(16.4, 16.4);
       pad.rotateX(-Math.PI / 2);
       pad.translate(n.x, 0.042, n.z);
@@ -1335,7 +1336,7 @@ export class MapCityBuilder {
     const sigPos: THREE.Vector3[] = [];
     const dummy = new THREE.Object3D();
     for (const n of this.graph.nodes) {
-      if (!n.hasSignal) continue;
+      if (!n.hasSignal || n.shape) continue;
       this.signalHeads.push({ nodeId: n.id, dx: 0, dz: 1, idx: sigPos.length });
       sigPos.push(new THREE.Vector3(n.x + 8.6, 5.2, n.z - 8.6));
       this.signalHeads.push({ nodeId: n.id, dx: 1, dz: 0, idx: sigPos.length });

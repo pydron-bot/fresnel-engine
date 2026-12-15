@@ -665,8 +665,11 @@ export class TrafficSystem {
     }
     for (let ei = 0; ei < graph.edges.length; ei++) {
       const e = graph.edges[ei];
-      if (e.from > e.to || e.length < 32 || e.roadWidth < 11) continue;
-      for (const frac of [0.30, 0.52, 0.72]) {
+      if (e.from > e.to || e.roadWidth < 11 || e.style === 'causeway') continue;
+      const isCurvedPiece = Boolean(graph.nodes[e.from]?.shape || graph.nodes[e.to]?.shape);
+      const fracs = e.length >= 32 ? [0.30, 0.52, 0.72] : (isCurvedPiece && e.length >= 14 ? [0.5] : null);
+      if (!fracs) continue;
+      for (const frac of fracs) {
         for (const side of [1, -1] as const) {
           const pos = graph.lanePosition(e, frac, side * (e.roadWidth * 0.5 - 1.1));
           const heading = Math.atan2(e.dx, e.dz) + (side < 0 ? Math.PI : 0);
@@ -1149,6 +1152,7 @@ export class TrafficSystem {
       const rate = laneShiftRate(sh);
       return Math.abs(sh.target - a.laneOffset) > 0.4 && Math.abs(rate) > 1e-3 ? (rate < 0 ? -1 : 1) : 0;
     }
+    if (this.graph.nodes[a.edge.to]?.shape) return 0;
     const k = turnKind(a.edge, a.nextEdge);
     return k === 'left' ? -1 : k === 'right' ? 1 : 0;
   }
@@ -1223,7 +1227,7 @@ export class TrafficSystem {
 
   /** True if `nodeId` is a junction (>= 3 arms) whose box needs right-of-way arbitration. */
   private isArbitrated(nodeId: number): boolean {
-    return !!this.graph.nodes[nodeId] && this.nodeArms[nodeId] >= 3;
+    return !!this.graph.nodes[nodeId] && !this.graph.nodes[nodeId].shape && this.nodeArms[nodeId] >= 3;
   }
 
   private junctionState(nodeId: number): JunctionState {

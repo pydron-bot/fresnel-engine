@@ -454,13 +454,13 @@ const collision = new CollisionWorld(24);
 // (Northridge's quarry, which the placement includes).
 const curbsideRamps = curbsideRampsFor(cityData as unknown as RampMapSource);
 /**
- * v6.3.0: the roads a stinger squares itself across (the original's road-graph lookup, `SurfaceRoads`), read as
- * Fresnel draws them (straight junction to junction, as the ramps and the loose ground read them).
+ * v6.3.0 / curved-traffic: the roads a stinger squares itself across (the original's road-graph lookup,
+ * `SurfaceRoads`), keeping each edge's `via` curve points so stingers square themselves across curved roads too.
  */
 const stingerRoads: SurfaceRoads | null = (() => {
   const src = cityData as unknown as RampMapSource;
   if (!src.roads?.edges?.length) return null;
-  const lines = new Centrelines({ ...src, roads: { ...src.roads, edges: src.roads.edges.map(({ via: _via, ...e }) => e) } });
+  const lines = new Centrelines(src);
   return new SurfaceRoads(src.roads.nodes, lines.edges.map((e) => ({ a: e.a, b: e.b, kind: e.kind, width: e.width, xs: e.xs, zs: e.zs, deck: e.deck })));
 })();
 const cityBuildData: CityMapFile = {
@@ -765,10 +765,11 @@ const PICKUP_COLORS: Record<PickupKind, number> = {
   molotov: 0xff6b1a, rocket: 0xdc2626, horn: 0x38bdf8, taser: 0x67e8f9,
   stinger: 0xeab308, smoke: 0xcbd5e1,
 };
+const realRoadNodes = graph.realNodes();
 const pickups: PickupItem[] = [];
 const pickupGeo = new THREE.OctahedronGeometry(0.62, 0);
 for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
-  const node = graph.nodes[(i * 3 + 2) % graph.nodes.length];
+  const node = realRoadNodes[(i * 3 + 2) % realRoadNodes.length];
   const kind = PICKUP_KINDS_ROTATION[i];
   const col = PICKUP_COLORS[kind];
   const g = new THREE.Group();
@@ -2832,15 +2833,15 @@ function pickNextObjective(): void {
   const cur = car.position;
   let bestIdx = 0;
   let bestScore = -1;
-  for (let i = 0; i < graph.nodes.length; i++) {
-    const n = graph.nodes[i];
+  for (let i = 0; i < realRoadNodes.length; i++) {
+    const n = realRoadNodes[i];
     const d = Math.hypot(n.x - cur.x, n.z - cur.z);
     if (d > 65 && d < 185) {
       const score = d + ((i * 37 + deliveries * 53) % 75);
       if (score > bestScore) { bestScore = score; bestIdx = i; }
     }
   }
-  const n = graph.nodes[bestIdx];
+  const n = realRoadNodes[bestIdx];
   objectivePos.set(n.x, 0, n.z);
   beaconGroup.position.set(n.x, 0, n.z);
 }
@@ -3877,7 +3878,7 @@ const parityModal = new ParityModalController({
   onStartTaxi: () => {
     applyArchetypeVehicle('taxi');
     if (onFoot) toggleOnFoot();
-    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
     const dist = Math.hypot(n.x - car.position.x, n.z - car.position.z);
     sideJobs.startTaxiFare(n.x, n.z, dist);
     objectivePos.set(n.x, 0, n.z);
@@ -3888,7 +3889,7 @@ const parityModal = new ParityModalController({
     applyArchetypeVehicle(archMap[role]);
     if (onFoot) toggleOnFoot();
     sideJobs.serviceRole = role;
-    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
     sideJobs.serviceTarget = { x: n.x, z: n.z };
     objectivePos.set(n.x, 0, n.z);
     if (role === 'icecream') radioAudio.playIceCreamChime();
@@ -5711,7 +5712,7 @@ const loop = new EngineLoop({
       save.save({ taxiCompleted: (save.data.taxiCompleted ?? 0) + 1 });
       earnCash(txStep.arrived.pay, `TAXI FARE #${txStep.arrived.streak}`);
       radioAudio.playSting('pass');
-      const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+      const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
       sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
       objectivePos.set(n.x, 0, n.z);
     } else if (txStep.bailed) {
@@ -5722,7 +5723,7 @@ const loop = new EngineLoop({
         sideJobs.serviceCount++;
         earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), `BORROWED BLUES (${sideJobs.serviceRole.toUpperCase()})`);
         radioAudio.playSting('pass');
-        const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+        const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
         sideJobs.serviceTarget = { x: n.x, z: n.z };
         objectivePos.set(n.x, 0, n.z);
       }

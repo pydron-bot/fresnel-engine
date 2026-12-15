@@ -36,7 +36,7 @@ export function withCausewayShapeNodes(map: CityMapFile): Roads {
       const p = { x: 0, z: 0, tx: 0, tz: 1 };
       g.centre(i, s, p);
       const id = `${e.id ?? `e${i}`}~${k}`;
-      nodes.push({ id, x: p.x, z: p.z } as Roads['nodes'][number]);
+      nodes.push({ id, x: p.x, z: p.z, shape: true } as Roads['nodes'][number]);
       ids.push(id);
     }
     const chain = [e.a, ...ids, e.b];

@@ -18,6 +18,9 @@ import { curbsideAdapter } from './curbsideAdapter';
  * The map-fidelity fix re-captured `mapCity`, `mapLowkey` and `mapNorthridge`: the builder no longer draws the roads,
  * pads, piers, boats, the graph maps' grounds or the City's zones (the original's paving, ground, island buildings and
  * models do: `examples/curbside-city/island/`, pinned in `tests/mapIslandLook1to1.test.ts`), so their meshes are gone.
+ * Task 29 (`ext/curved-traffic`) re-captured the traffic, crowd, wildlife and dogs snapshots: `RoadGraph.fromNetwork`
+ * now expands curved `via` roads (Low Key, Northridge, and causeway bridges) into `shape: true` nodes, and
+ * `buildSidewalkNetwork` / `TrafficSystem` exclude causeways from sidewalks, crossings and kerbside parking.
  */
 const golden = JSON.parse(
   readFileSync(resolve(__dirname, '__fixtures__/curbside-sim-golden.json'), 'utf8'),

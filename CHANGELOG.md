@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Curved road traffic, sidewalks, causeways & stingers (`ext/curved-traffic`)
+- Updated `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`) to sample each edge's `via` curve points via centripetal Catmull-Rom (`CURVE_SHAPE_STEP = 16 m`, `24 m` for causeways) into intermediate `shape: true` (`hasSignal: false`) nodes and preserve `edge.style`, while leaving The City's straight roads unchanged. Added `RoadGraph.realNodes()`.
+- Marked causeway shape nodes with `shape: true` in `examples/curbside-city/bridges.ts`.
+- Updated `buildSidewalkNetwork` (`src/ai/sidewalks.ts`) to skip `causeway` edges (pedestrians stay off causeways, bridge traffic never stops for phantom crossings), give shape nodes `0` junction radius so curved sidewalks connect seamlessly via `links.round`, and exclude shape nodes from crossings and rounded corners.
+- Updated `TrafficSystem` (`src/ai/traffic.ts`), `MapCityBuilder` (`src/world/cityMap.ts`), `curbsideWorld.ts`, and `examples/curbside-city/main.ts` so shape nodes never become arbitrated junctions, signals, turn-indicator triggers, or pickup/objective/job/flock spawns; kerbside parking follows curved streets and stays off causeways; `stingerRoads` keeps `via` curves; radar and world map follow curved roads automatically.
+- Added unit tests (`tests/curvedTraffic.test.ts`) and original-vs-port curve captures in `docs/curved-traffic/`.
+
 ### Tier-change freeze fix (`ext/tier-freeze-fix`)
 - Fixed `GamePipeline.render()` (`src/webgpu/game/gamePipeline.ts`) letting live game frames slip into synchronous `renderFrame()` during `startAsyncApply()` / `prewarm()` yields by gating internal renders with a synchronous `inInternalRender` flag (never held across `await`) and aborting `recordFrame()` post-`updateBefore` when the slice deadline has already tripped.
 - Added `sliceMs?: number` to `GamePipeline.prewarm()` and exported `LOADING_SLICE_MS = 200` alongside `RECORD_SLICE_MS = 40` so initial loading-screen prewarm avoids 40 ms slice overhead while mid-game tier switches stay sliced.

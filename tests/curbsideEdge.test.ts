@@ -124,7 +124,7 @@ describe("the bridges: the original's buoys, its curve in the engine's road grap
         let lastDir: [number, number] | null = null;
         const hit = { edge: 0, s: 0, lateral: 0, dist: 0, node: -1 };
         while (at !== end) {
-          const outs = (engine.outgoing.get(at) ?? []).filter((e) => e.to !== prev && (roads.nodes[e.to].id.startsWith(`${eid}~`) || e.to === end));
+          const outs = (engine.outgoing.get(at) ?? []).filter((e) => e.to !== prev && (roads.nodes[e.to]?.id.startsWith(`${eid}~`) || e.to === end));
           expect(outs.length, `${eid}: one way on from ${roads.nodes[at].id}`).toBe(1);
           const e = outs[0];
           expect(e.length).toBeLessThan(SHAPE_STEP * 1.5);
@@ -147,7 +147,7 @@ describe("the bridges: the original's buoys, its curve in the engine's road grap
         }
         expect(pieces).toBe(Math.max(1, Math.round(E.length / SHAPE_STEP)));
         // Both ways: the way back is the same chain.
-        expect(engine.edges.filter((e) => roads.nodes[e.from].id.startsWith(`${eid}~`) || roads.nodes[e.to].id.startsWith(`${eid}~`)).length).toBe(pieces * 2);
+        expect(engine.edges.filter((e) => roads.nodes[e.from]?.id.startsWith(`${eid}~`) || roads.nodes[e.to]?.id.startsWith(`${eid}~`)).length).toBe(pieces * 2);
       }
     });
   }
