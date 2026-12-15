@@ -127,7 +127,8 @@ Audited Original Curbside (`/tmp/curbside-orig/src/`) thoroughly:
 - **Steam vents:** `planSteamVents(seed)` places the City's vents on the original's 64 m lattice; they puff into the
   shared soft particles (`ParticleSystem`, as the original's `Effects.emitSteam`) rather than a `SteamVentRenderer`
   draw of their own: no draw by day, none extra at night. The map builder's own road steam (`city-steam-vents`) is
-  removed. Only on the City (the lattice is the City's roads).
+  removed. Correction: the original plans them on every map (`new SteamLook(effects, planSteamVents(city.seed))`
+  whatever the map; on Low Key the lattice falls on a car park at (−61, −38)), so the port does too.
 - **Water disturbers:** the original's bodies on the water are its two rings per swimmer / sinking car / shark / buoy
   (`render/island/ripples.ts`, glow sprites) and its splash events. The port draws those rings (`drawWaterRings`) and
   also runs `WaterDisturbers` for the player, their car and traffic over the island ground's sea and lakes; the

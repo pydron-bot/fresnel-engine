@@ -23,8 +23,10 @@
   ripple rings (`pWet`, via `world/puddles.ts` with the world's hash and fBm), a glossy share of the lamps' and light
   bars' light, and every lamp head's streak in the damp road at night (`pLampGlints`, via `lampGlints` on the world
   lamp table). The island env's wetness is the cycle's (it used to be the rain itself).
-- **Steam vents:** the original's planned City vents (`planSteamVents`, district tints) breathe steam at night through
-  the shared soft particles (no draw of their own, none by day); the map builder's own road steam is gone.
+- **Steam vents:** the original's planned vents (`planSteamVents` on its old 64 m lattice, district tints) breathe
+  steam at night through the shared soft particles (no draw of their own, none by day). As in the original they are
+  planned on every map (on Low Key and Northridge the lattice falls on car parks and lawns). The map builder's own
+  road steam is gone.
 - **See-through:** in the tilt and chase views the City's buildings, roofs and tall props between the eye and the
   player are cut away round them with the original's dithered cylinder (`addSeeThrough`); Northridge's crowns open
   round the player in every view (`addCanopyCut`, 7 m on foot, 10–14 m driving).

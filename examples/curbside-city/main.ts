@@ -6467,6 +6467,8 @@ Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
     controls,
+    // Phase 6: the weather cycle and the world effects (steam, water bodies).
+    curbsideWeather, phase6,
     // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
     carFx,
     // v6.6.0: knocked furniture, snapped poles, wall breaches.

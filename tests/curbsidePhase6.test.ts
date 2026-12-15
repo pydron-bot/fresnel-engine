@@ -242,10 +242,9 @@ describe('See-through: the right occluders', () => {
 describe('Night-only and water-only effects cost nothing otherwise', () => {
   const view = { minX: -200, maxX: 200, minZ: -200, maxZ: 200 };
 
-  it('steam: the City\'s planned vents only, none by day, district tints at night', () => {
-    expect(SteamVents.forMap('lowkey', 1337)).toBeNull();
-    expect(SteamVents.forMap('northridge', 1337)).toBeNull();
-    const steam = SteamVents.forMap('city', 1337)!;
+  it('steam: the original\'s planned vents (on every map, as it plans them), none by day, district tints at night', () => {
+    expect(SteamVents.forMap('lowkey', 4711).vents.length).toBe(planSteamVents(4711).length);
+    const steam = SteamVents.forMap('city', 1337);
     expect(steam.vents.length).toBe(planSteamVents(1337).length);
     const fxs = new CountingFx();
     // By day (night < 0.1): nothing, whatever the dt.

@@ -8,8 +8,9 @@
  *    `WeatherSystem`'s rain and snow meshes; the debug button and `?rain=` hold a mode (`force`) until released.
  *  - {@link rainLight}: what the rain does to the light (`sceneLighting.ts`): the sun ×(1 − 0.55 rain), the sky
  *    fill ×(1 + 0.2 rain), the shadows ×(1 − 0.65 rain); the exposure's dip is `curbsideExposureBoost`.
- *  - {@link SteamVents}: the City's road vents breathe steam at night (`world/steamVents.ts`, `render/steamLook.ts`)
- *    through the shared soft particles (no draw of their own, none by day).
+ *  - {@link SteamVents}: the road vents breathe steam at night (`world/steamVents.ts`, `render/steamLook.ts`; planned
+ *    on the original's 64 m lattice on every map, as it does) through the shared soft particles (no draw of their
+ *    own, none by day).
  *  - {@link WaterBodies}: swimmers, cars and boats on the sea and the lakes: the original's two rings round each
  *    (`render/island/ripples.ts`, glow sprites: no draw of their own), the `WaterDisturbers` field under them
  *    (tier-capped bodies, splash events) and its splashes as spray.
@@ -221,9 +222,13 @@ export class SteamVents {
     vents.forEach((v, i) => this.tints.set(steamPuffColor(v.district, i), i * 3));
   }
 
-  /** The original plans them on every map from the city seed (its 64 m lattice); only the City's roads lie on it. */
-  static forMap(mapId: string, seed: number): SteamVents | null {
-    return mapId === 'city' ? new SteamVents(planSteamVents(seed)) : null;
+  /**
+   * The original plans them on every map from the map's seed on its old 64 m lattice (`main.ts`:
+   * `new SteamLook(effects, planSteamVents(city.seed))`, whatever the map): on the City they lie in its roads, on Low
+   * Key and Northridge wherever the lattice falls (a car park, a lawn). Kept as it is.
+   */
+  static forMap(_mapId: string, seed: number): SteamVents {
+    return new SteamVents(planSteamVents(seed));
   }
 
   /** Puffs emitted this frame (for tests). */
@@ -358,13 +363,13 @@ export interface Phase6Frame {
 export const WAKE_SPAN = 48;
 
 /**
- * Phase 6's per-frame world effects that aren't in a material: the City's night steam, and the bodies on the water
+ * Phase 6's per-frame world effects that aren't in a material: the night steam, and the bodies on the water
  * (their rings in the glow batch, their wake in the ground's water, their splashes as spray). Night-only and
  * water-only work costs nothing elsewhere: the steam and spray go through the shared particles, the rings through
  * the cars' glow batch (no draw of their own).
  */
 export class CurbsidePhase6World {
-  readonly steam: SteamVents | null;
+  readonly steam: SteamVents;
   water: WaterDisturbers | null = null;
   /** This frame's bodies on the water (filled with {@link addBody} before {@link frame}). */
   readonly bodies: WaterBody[] = [];
@@ -375,8 +380,9 @@ export class CurbsidePhase6World {
   private scale = 1;
   private tier: QualityTier;
   private readonly floaters: WaterBody[];
-  /** Splashes so far (tests, the HUD's debug). */
+  /** Splashes and steam puffs so far (tests, debugging). */
   splashes = 0;
+  puffs = 0;
 
   constructor(private readonly o: Phase6Options) {
     this.steam = SteamVents.forMap(o.mapId, o.seed);
@@ -431,7 +437,7 @@ export class CurbsidePhase6World {
     this.time = f.time;
     this.night = f.night;
     this.scale = f.particleScale;
-    this.steam?.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ);
+    this.puffs += this.steam.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ);
     if (!this.o.waterAt) return;
     if (f.tier !== this.tier) {
       this.tier = f.tier;
@@ -497,8 +503,16 @@ export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[])
           continue;
         }
         if (mapId !== 'city' || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
-        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
-        box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+        // An instanced mesh's extent is its instances' (rooftop kit, signs, lamps), not its one model's.
+        const inst = m as THREE.InstancedMesh;
+        if (inst.isInstancedMesh) {
+          if (inst.count === 0) continue;
+          inst.computeBoundingBox();
+          box.copy(inst.boundingBox!).applyMatrix4(m.matrixWorld);
+        } else {
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+        }
         if (box.max.y < CUT_MIN_TOP) continue;
         addSeeThrough(nm, seeThroughUniforms);
         done.add(nm);
