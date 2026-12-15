@@ -145,6 +145,13 @@ white void at the City's edge, no sea round the City (the original's ends at the
 - **Compiled snippets (`tests/docs/release6100.ts`):** added typechecked code samples for all four areas and wired
   `snippetActiveRagdollBudget` into `tests/docsSnippets.test.ts`.
 
+### Curbside front-door UI 1:1 port (`ext/front-door`)
+- Ported Curbside's front-door UI 1:1 as standalone unwired modules under `examples/curbside-city/ui/` on top of `src/ui/` (`MenuStack`, `MenuNav`, `SettingsSheet`, `ConfirmArm`, `onTap`, `textSetter`):
+  - `titleScreen.ts` + `title.css`: `CURBSIDE` neon wordmark with drip stripe, `PLAY`, `LOW KEY` / `NORTHRIDGE` (`titleWorlds`), `MY MAPS`, `SETTINGS`, `CHARACTER`, `HOW TO PLAY` (gated on fresh save), `BEST` score, `MORE AT DEEEK.ORG`, version badge, device-aware hints, and the iOS "Play full screen" Add-to-Home-Screen tip.
+  - `pauseOverlay.ts` + `core.css` + `menu.css`: `PAUSED`, `contextLost` ("Reloading graphics…") and `rotate` states, 3000 ms two-tap `RESTART` / `QUIT TO TITLE` confirmation, `MAP` / `addButton` / corner chips.
+  - `characterPicker.ts`, `howToPlay.ts` (device-aware tabs + `RADAR_LEGEND_LINE`), `versionHistory.ts` (`parseChangelogHeadings` reading `CHANGELOG.md`), `rotateOverlay.ts`, `countdown.ts` (650 ms `3-2-1-GO!`), and `frontDoor.ts`.
+- Added standalone preview page `examples/curbside-front-door/` (registered in `vite.config.ts` and `scripts/smoke.mjs`), 1:1 headless esbuild fixture + tests (`tests/fixtures/curbsideFrontDoor1to1.json`, `tests/frontDoor1to1.test.ts`), 22 desktop (`1280×720`) and iPhone 13 landscape (`844×390`) original-vs-port screenshots in `docs/front-door/`, and `docs/WIRING_TASK25_FRONT_DOOR.md`.
+
 ## 6.10.0
 
 ### Test setup
