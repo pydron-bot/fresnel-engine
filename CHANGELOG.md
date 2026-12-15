@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Story, Progression, Save & WASTED/BUSTED State Machines (`ext/story-logic`)
+- **`src/core/storyState.ts`** (core, exported from `src/index.ts`): pure `LifeCycleStateMachine` (3.0 s WASTED → hospital, 3.5 s BUSTED + vehicle pull-out → police station steps, post-opening safe-house load spawn), `ColdOpenMachine` (`2 s` chase wait, `6 s` crash / `10 s` fallback, `2★` + `openingDone`), and multi-arc `StoryJobDef` queue (`storyArcRings`, `nextStoryJobInArc`, `storyReplayJob`).
+- **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).
+- **Tests & Wiring**: Added `tests/storyLogic1to1.test.ts` pinned against `tests/fixtures/curbsideStory1to1.json` and `docs/WIRING_TASK12_STORY.md`.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium

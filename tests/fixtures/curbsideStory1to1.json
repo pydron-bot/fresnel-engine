@@ -1,0 +1,343 @@
+{
+  "source": "github.com/pydron-bot/curbside",
+  "constants": {
+    "HOSPITAL_BILL": 200,
+    "BUST_FINE_CAP": 1500,
+    "MAXED_LEVEL_CASH": 500,
+    "GRAB_RANGE": 1.3,
+    "GRAB_SECONDS": 1,
+    "STUNNED_GRAB_SECONDS": 0.5,
+    "BOXED_SECONDS": 2
+  },
+  "lifeSamples": [
+    {
+      "input": {
+        "points": 0,
+        "seconds": 10,
+        "peakStars": 0,
+        "cash": 0
+      },
+      "cred": 2
+    },
+    {
+      "input": {
+        "points": 20000,
+        "seconds": 180,
+        "peakStars": 3,
+        "cash": 1000
+      },
+      "cred": 130
+    },
+    {
+      "input": {
+        "points": 50000,
+        "seconds": 300,
+        "peakStars": 5,
+        "cash": 4000
+      },
+      "cred": 330
+    }
+  ],
+  "levelSamples": [
+    {
+      "total": 0,
+      "out": {
+        "level": 0,
+        "into": 0,
+        "need": 100
+      }
+    },
+    {
+      "total": 99,
+      "out": {
+        "level": 0,
+        "into": 99,
+        "need": 100
+      }
+    },
+    {
+      "total": 100,
+      "out": {
+        "level": 1,
+        "into": 0,
+        "need": 150
+      }
+    },
+    {
+      "total": 249,
+      "out": {
+        "level": 1,
+        "into": 149,
+        "need": 150
+      }
+    },
+    {
+      "total": 250,
+      "out": {
+        "level": 2,
+        "into": 0,
+        "need": 200
+      }
+    },
+    {
+      "total": 450,
+      "out": {
+        "level": 3,
+        "into": 0,
+        "need": 250
+      }
+    },
+    {
+      "total": 1200,
+      "out": {
+        "level": 5,
+        "into": 200,
+        "need": 350
+      }
+    }
+  ],
+  "perkSequence": {
+    "offer0": [
+      "ghost",
+      "tough",
+      "banker"
+    ],
+    "offer1": [
+      "banker",
+      "tough",
+      "vest"
+    ],
+    "cState": {
+      "total": 600,
+      "picked": 2,
+      "perks": {
+        "ghost": 1,
+        "tough": 1
+      }
+    },
+    "fx": {
+      "maxHealth": 15,
+      "armour": 0,
+      "carDamage": 1,
+      "nitroFill": 1,
+      "grabTime": 1,
+      "evadeTime": 0.92,
+      "bills": 1,
+      "bank": 1
+    }
+  },
+  "billSamples": [
+    {
+      "cash": 0,
+      "hospital": 0,
+      "bustFine": 0
+    },
+    {
+      "cash": 50,
+      "hospital": 50,
+      "bustFine": 13
+    },
+    {
+      "cash": 200,
+      "hospital": 200,
+      "bustFine": 50
+    },
+    {
+      "cash": 500,
+      "hospital": 200,
+      "bustFine": 125
+    },
+    {
+      "cash": 2000,
+      "hospital": 200,
+      "bustFine": 500
+    },
+    {
+      "cash": 6000,
+      "hospital": 200,
+      "bustFine": 1500
+    },
+    {
+      "cash": 10000,
+      "hospital": 200,
+      "bustFine": 1500
+    }
+  ],
+  "migrateCases": [
+    {
+      "raw": null,
+      "legacyBest": 4200,
+      "out": {
+        "v": 1,
+        "cash": 0,
+        "stats": {
+          "playTime": 0,
+          "chaosPoints": 0,
+          "cashEarned": 0,
+          "cashSpent": 0,
+          "bestChain": 0,
+          "bestCombo": 1,
+          "knockouts": 0,
+          "carsWrecked": 0,
+          "carjacks": 0,
+          "wasted": 0,
+          "busted": 0,
+          "maxStars": 0,
+          "fares": 0,
+          "exportsDelivered": 0,
+          "jobsReplayed": 0
+        },
+        "best": {
+          "free": 4200
+        },
+        "medals": {},
+        "raceTimes": {},
+        "packages": [],
+        "frenzies": [],
+        "exports": {
+          "done": [],
+          "lists": 0
+        },
+        "taxi": {
+          "bestStreak": 0
+        },
+        "missions": [],
+        "unlocks": [],
+        "tutorial": 0,
+        "opening": false,
+        "respect": {},
+        "cred": {
+          "total": 0,
+          "picked": 0,
+          "perks": {}
+        }
+      }
+    },
+    {
+      "raw": {
+        "cash": 1200,
+        "stats": {
+          "playTime": 180,
+          "knockouts": 14
+        },
+        "missions": [
+          "s1-wrongstop",
+          "s1-wrongstop"
+        ],
+        "packages": [
+          3,
+          1,
+          3,
+          -2
+        ],
+        "medals": {
+          "chaosRun": "gold",
+          "bad": "platinum"
+        },
+        "respect": {
+          "saints": 150,
+          "cops": -200
+        },
+        "futureField": "keep"
+      },
+      "legacyBest": 0,
+      "out": {
+        "v": 1,
+        "cash": 1200,
+        "stats": {
+          "playTime": 180,
+          "chaosPoints": 0,
+          "cashEarned": 0,
+          "cashSpent": 0,
+          "bestChain": 0,
+          "bestCombo": 1,
+          "knockouts": 14,
+          "carsWrecked": 0,
+          "carjacks": 0,
+          "wasted": 0,
+          "busted": 0,
+          "maxStars": 0,
+          "fares": 0,
+          "exportsDelivered": 0,
+          "jobsReplayed": 0
+        },
+        "best": {
+          "free": 0
+        },
+        "medals": {
+          "chaosRun": "gold"
+        },
+        "raceTimes": {},
+        "packages": [
+          1,
+          3
+        ],
+        "frenzies": [],
+        "exports": {
+          "done": [],
+          "lists": 0
+        },
+        "taxi": {
+          "bestStreak": 0
+        },
+        "missions": [
+          "s1-wrongstop"
+        ],
+        "unlocks": [
+          "sideModes"
+        ],
+        "tutorial": 3,
+        "opening": true,
+        "respect": {
+          "saints": 100,
+          "cops": -100
+        },
+        "cred": {
+          "total": 0,
+          "picked": 0,
+          "perks": {}
+        },
+        "futureField": "keep"
+      }
+    }
+  ],
+  "sharedMigrated": {
+    "v": 1,
+    "cash": 2500,
+    "unlocks": [
+      "armour",
+      "spraycard",
+      "scanner"
+    ],
+    "cred": {
+      "total": 450,
+      "picked": 2,
+      "perks": {
+        "hustler": 2
+      }
+    }
+  },
+  "bustTrace": [
+    {
+      "step": 0,
+      "progress": 0.275,
+      "busted": false
+    },
+    {
+      "step": 1,
+      "progress": 0.55,
+      "busted": false
+    },
+    {
+      "step": 2,
+      "progress": 0.8250000000000001,
+      "busted": false
+    },
+    {
+      "step": 3,
+      "progress": 0,
+      "busted": true
+    }
+  ],
+  "stunnedBusted": true
+}
