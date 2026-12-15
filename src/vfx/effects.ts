@@ -26,6 +26,7 @@ import { placeholderDepthNode, type LateLayer } from '../webgpu/post/lateLayer';
 import { ExplosionFx } from './explosions';
 import { FireFx } from './fire';
 import { FxParticleBatch } from './fxParticles';
+import { SfxFlipbookLayer, type SfxFlipbookLayerOptions } from './sfxFlipbook';
 import { SmokeFx } from './smoke';
 import type { DecalSystem } from './decals';
 
@@ -86,6 +87,17 @@ export interface EffectsSystemOptions {
   /** Pool sizes (defaults 16 fires, 16 smoke columns). */
   maxFires?: number;
   maxColumns?: number;
+  /** Optional SFX Lab baked flipbook layer (pass `true` or options to attach into this late layer). */
+  flipbooks?: boolean | Omit<SfxFlipbookLayerOptions, 'sceneDepth' | 'tier'>;
+}
+
+export interface LateLayerExtra {
+  readonly active: boolean;
+  readonly drawCalls: number;
+  update(dt: number, camera: THREE.Camera): void;
+  forPrewarm(): () => void;
+  clear(): void;
+  dispose(): void;
 }
 
 export class EffectsSystem implements LateLayer {
@@ -95,14 +107,17 @@ export class EffectsSystem implements LateLayer {
   readonly resolutionScale: number;
   readonly settings: EffectsTierSettings;
   readonly particles: FxParticleBatch;
+  readonly flipbooks: SfxFlipbookLayer | null;
   readonly smoke: SmokeFx;
   readonly fires: FireFx;
   readonly explosions: ExplosionFx;
+  private readonly extras: LateLayerExtra[] = [];
   private readonly lighting = { sunDir: new THREE.Vector3(0.4, 0.8, 0.3).normalize(), sunColor: new THREE.Color(1, 0.95, 0.88), ambient: new THREE.Color(0.32, 0.36, 0.42) };
   private time = 0;
 
   constructor(o: EffectsSystemOptions = {}) {
-    this.settings = { ...EFFECTS_TIERS[o.tier ?? 'high'], ...(o.settings ?? {}) };
+    const tier = o.tier ?? 'high';
+    this.settings = { ...EFFECTS_TIERS[tier], ...(o.settings ?? {}) };
     const st = this.settings;
     this.resolutionScale = st.resolutionScale;
     this.sceneColor = st.haze ? texture(placeholderColorTexture()) : null;
@@ -110,6 +125,13 @@ export class EffectsSystem implements LateLayer {
     this.scene.matrixWorldAutoUpdate = true;
     this.particles = new FxParticleBatch({ capacity: st.capacity, sceneDepth: this.sceneDepth, sceneColor: this.sceneColor, detail: st.detail });
     this.scene.add(this.particles.mesh);
+    if (o.flipbooks) {
+      const fbOpts = o.flipbooks === true ? {} : o.flipbooks;
+      this.flipbooks = new SfxFlipbookLayer({ ...fbOpts, tier, sceneDepth: this.sceneDepth });
+      this.scene.add(this.flipbooks.group);
+    } else {
+      this.flipbooks = null;
+    }
     const lights = o.lights ?? null;
     this.smoke = new SmokeFx(this.particles, o.maxColumns ?? 16);
     this.fires = new FireFx(this.particles, lights, o.maxFires ?? 16);
@@ -118,21 +140,38 @@ export class EffectsSystem implements LateLayer {
     this.fires.haze = st.haze;
   }
 
+  /** Attach an extra late-layer effect (e.g. a volumetric hero proxy) to be updated and prewarmed with this layer. */
+  addExtra(extra: LateLayerExtra, object?: THREE.Object3D): void {
+    this.extras.push(extra);
+    if (object) this.scene.add(object);
+  }
+
   /** Anything to draw this frame (`LateLayer`). */
   get active(): boolean {
-    return this.particles.drawnCount > 0;
+    if (this.particles.drawnCount > 0) return true;
+    if (this.flipbooks && this.flipbooks.activeCount > 0) return true;
+    for (const e of this.extras) if (e.active) return true;
+    return false;
   }
 
   /**
-   * Draw calls this layer adds to a frame while active: the batch, plus the scene-colour copy with haze (that copy is
-   * in the chain, so it also runs while idle; the batch does not).
+   * Draw calls this layer adds to a frame while active: the batch, plus any active flipbook atlases and extras,
+   * plus the scene-colour copy with haze (that copy is in the chain, so it also runs while idle; the batch does not).
    */
   get drawCalls(): number {
-    return 1 + (this.sceneColor ? 1 : 0);
+    let n = 1 + (this.sceneColor ? 1 : 0);
+    if (this.flipbooks) n += this.flipbooks.activeDrawCalls;
+    for (const e of this.extras) if (e.active) n += e.drawCalls;
+    return n;
   }
 
   forPrewarm(): () => void {
-    return this.particles.forPrewarm();
+    const undos: Array<() => void> = [this.particles.forPrewarm()];
+    if (this.flipbooks) undos.push(this.flipbooks.forPrewarm());
+    for (const e of this.extras) undos.push(e.forPrewarm());
+    return () => {
+      for (const u of undos) u();
+    };
   }
 
   /** Wind the smoke drifts with (world m/s). */
@@ -166,6 +205,8 @@ export class EffectsSystem implements LateLayer {
     this.smoke.update(dt);
     this.particles.setLighting(this.lighting, camera);
     this.particles.update(dt, camera, this.time);
+    this.flipbooks?.update(dt, camera);
+    for (const e of this.extras) e.update(dt, camera);
   }
 
   /** Stop every effect now. */
@@ -173,10 +214,14 @@ export class EffectsSystem implements LateLayer {
     this.fires.clear();
     this.smoke.clear();
     this.particles.clear();
+    this.flipbooks?.clear();
+    for (const e of this.extras) e.clear();
   }
 
   dispose(): void {
     this.particles.dispose();
+    this.flipbooks?.dispose();
+    for (const e of this.extras) e.dispose();
   }
 }
 

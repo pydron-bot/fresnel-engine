@@ -38,6 +38,7 @@ export default defineConfig({
         phase6: resolve(__dirname, 'examples/phase6-showcase/index.html'),
         lookGrade: resolve(__dirname, 'examples/look-grade/index.html'),
         vfx: resolve(__dirname, 'examples/vfx-showcase/index.html'),
+        sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
       },
     },
   },

@@ -144,12 +144,34 @@ export {
   type EffectsTierSettings,
   type FxLightSink,
   type FxDecalSink,
+  type LateLayerExtra,
 } from './vfx/effects';
 export { ExplosionFx, type ExplosionOptions } from './vfx/explosions';
 export { FireFx, type FireOptions } from './vfx/fire';
 export { SmokeFx, smokeGrey, type SmokeColumnOptions } from './vfx/smoke';
 export { FxParticleBatch, FxKind, fxEmit, type FxEmit, type FxLighting, type FxParticleBatchOptions } from './vfx/fxParticles';
 export { getFxNoiseTexture, buildFxNoiseData } from './vfx/fxNoise';
+export {
+  SfxFlipbookLayer,
+  SFX_FLIPBOOK_SPECS,
+  SFX_FLIPBOOK_KINDS,
+  computeFlipbookFrame,
+  computeFlipbookCellUv,
+  flipbookCellSizeForTier,
+  type SfxFlipbookKind,
+  type SfxFlipbookSpec,
+  type SfxFlipbookSpawnOptions,
+  type SfxFlipbookLayerOptions,
+  type FlipbookFrameSample,
+} from './vfx/sfxFlipbook';
+export {
+  SfxVolumetricHero,
+  SFXLAB_NOISE_SIZE,
+  SFXLAB_NOISE_SEED,
+  generateSfxLabNoiseBytes,
+  getSfxLabNoise3DTexture,
+  type SfxVolumetricHeroOptions,
+} from './vfx/sfxVolumetric';
 export { LateLayerPassNode, placeholderDepthNode, type LateLayer } from './webgpu/post/lateLayer';
 // v6.4.0 Curbside Phase 3: car bodies, lights, ribbons and driving effects (1:1 original Curbside).
 export {

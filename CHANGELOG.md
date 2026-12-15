@@ -21,6 +21,25 @@
 - Added unit, humanoid-twist, knockdown-compatibility, budget-pool, and per-step timing tests in
   `tests/activeRagdoll.test.ts`.
 
+### SFX Lab trial (`ext/sfxlab-spike`)
+- **Option A — Baked flipbook playback (`src/vfx/sfxFlipbook.ts`)**: `SfxFlipbookLayer` integrates into
+  `EffectsSystem`'s post-TAA `LateLayer` with 1 pooled `InstancedMesh` per atlas kind (0 draws idle, +1–3 draws
+  active), per-instance temporal frame blending, soft-particle depth fade against `LateLayer.sceneDepth`,
+  premultiplied HDR output, and automatic tier atlas selection (`128px` on phone/low/medium, `256px` on high/ultra).
+  Reproducible bake script `scripts/bake-sfx-flipbooks.mjs` packs 6 8×8 WebP atlases (`explosion`/`flashover`,
+  `burning`/`inferno`, `smoke`/`wildfire-wall`, `sparks`/`spiral-flare`, `shockwave`/`airburst`,
+  `muzzle`/`catalyst-flare`) with MIT attribution in `examples/public/assets/vfx/sfxlab/LICENSE` and `ASSETS_CREDITS.md`.
+- **Option B — Bounded TSL volumetric hero (`src/vfx/sfxVolumetric.ts`)**: `SfxVolumetricHero` ports `flashover`'s
+  `plume()` to Three.js TSL on a `BackSide` proxy box occluded against `LateLayer.sceneDepth`, driven by the exact
+  64³ R8 xorshift32 noise `Data3DTexture` (`0x12ce_45d7`). Compiles on both WebGPU and WebGL 2.
+- **3-way comparison page (`examples/vfx-sfxlab/`)** (registered in `vite.config.ts` and `scripts/smoke.mjs`):
+  side-by-side car explosion, burning wreck, and smoke column comparing Legacy Curbside, Procedural `EffectsSystem`,
+  and SFX Lab flipbooks (+ Option B volumetric hero on High/Ultra).
+- **Evaluation report (`docs/SFXLAB_SPIKE.md`)**: 15-candidate survey + contact sheet, licence audit, Quadro P1000
+  uncapped GPU measurements for Option A (1 & 10 simultaneous effects across tiers) and Option B (10%/30%/60% screen
+  coverage + Rust PNG parity comparison), 6.9.0 recommendation, and Curbside integration note.
+- Tests: `tests/sfxLabSpike.test.ts` (6 tests) + `tests/assetCredits.test.ts` + `tests/dependencyRules.test.ts`.
+
 ### Explosions, fire and smoke (`EffectsSystem`)
 - **`src/vfx/effects.ts` `EffectsSystem`** with **`explosions.ts`**, **`fire.ts`**, **`smoke.ts`** and
   **`fxParticles.ts`**: engine effects any game can use, in **one instanced draw** whatever is burning. An explosion

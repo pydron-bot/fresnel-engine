@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Fresnel Engine — SFX Lab 3-Way VFX Comparison</title>
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      html, body { width: 100%; height: 100%; overflow: hidden; background: #0c121c; color: #edf4fc;
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; touch-action: none; user-select: none; }
+      #bar { position: fixed; top: max(10px, env(safe-area-inset-top, 10px)); left: max(10px, env(safe-area-inset-left, 10px));
+        right: 10px; z-index: 10; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+      .pill { background: rgba(10, 15, 24, 0.82); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.16);
+        color: #eef4fc; border-radius: 999px; padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+      .pill.on { background: #2674d8; border-color: #79beff; }
+      button.fx { background: #7c2d12; border-color: #fb923c; }
+      #stats { cursor: default; font-variant-numeric: tabular-nums; }
+      a.pill { text-decoration: none; }
+      #labels { position: fixed; bottom: 14px; left: 0; right: 0; z-index: 9; display: grid;
+        grid-template-columns: 1fr 1fr 1fr; pointer-events: none; padding: 0 24px; gap: 12px; }
+      .bay-label { text-align: center; background: rgba(10, 15, 24, 0.78); border: 1px solid rgba(255,255,255,0.14);
+        border-radius: 10px; padding: 6px 10px; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+      .bay-label span { display: block; font-weight: 400; font-size: 11px; color: #94a3b8; margin-top: 2px; }
+      #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 14px; color: #94a3b8; background: #0c121c; z-index: 20; }
+    </style>
+  </head>
+  <body>
+    <div id="bar">
+      <a class="pill" href="../index.html">← Hub</a>
+      <span class="pill" id="backend">…</span>
+      <span id="tiers"></span>
+      <button class="pill fx" data-fx="explosion" title="1">1 · Car Explosion</button>
+      <button class="pill fx" data-fx="wreck" title="2">2 · Burning Wreck</button>
+      <button class="pill fx" data-fx="smoke" title="3">3 · Smoke Column</button>
+      <button class="pill fx" data-fx="volumetric" title="4">4 · Volumetric Hero</button>
+      <button class="pill fx" data-fx="stress10" title="5">5 · 10× Flipbooks</button>
+      <button class="pill" data-fx="reset" title="0">0 · Reset</button>
+      <span class="pill" id="stats">v%VITE_APP_VERSION%</span>
+    </div>
+    <div id="labels">
+      <div class="bay-label">A · Legacy Curbside<span>ParticleSystem in main pass</span></div>
+      <div class="bay-label">B · EffectsSystem Procedural<span>LateLayer · 1 instanced draw</span></div>
+      <div class="bay-label">C · SFX Lab Flipbooks (+ Vol Hero)<span>8×8 baked WebP + TSL volume on High/Ultra</span></div>
+    </div>
+    <div id="loading">Compiling effects &amp; loading SFX Lab atlases…</div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

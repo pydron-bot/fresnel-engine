@@ -29,6 +29,19 @@ file there has no entry.
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### octopus7 — SFX Lab (`rustlab/sfxlab`)
+
+- Author: octopus7 (<https://github.com/octopus7/rustlab>)
+- Licence: MIT (`Copyright (c) 2026 octopus7`, shipped verbatim in `vfx/sfxlab/LICENSE`)
+- Source: <https://github.com/octopus7/rustlab/tree/main/sfxlab>
+- Used by: SFX Lab flipbook spike (`src/vfx/sfxFlipbook.ts`, `examples/vfx-sfxlab/`), baked reproducibly via
+  `scripts/bake-sfx-flipbooks.mjs` from procedural WGSL shaders (`flashover`, `inferno`, `wildfire-wall`,
+  `spiral-flare`, `airburst`, `catalyst-flare`).
+- Files:
+  - `vfx/sfxlab/LICENSE`
+  - `vfx/sfxlab/manifest.json`
+  - `vfx/sfxlab/*.webp`
+
 ## Generated
 
 ### Curbside (the original game's generators)

@@ -1,0 +1,71 @@
+{
+  "license": "MIT (Copyright (c) 2026 octopus7)",
+  "effects": [
+    {
+      "name": "explosion",
+      "sourceId": "flashover",
+      "grid": 8,
+      "frames": 64,
+      "fps": 42,
+      "lowFile": "explosion-128.webp",
+      "lowBytes": 497364,
+      "highFile": "explosion-256.webp",
+      "highBytes": 1422398
+    },
+    {
+      "name": "burning",
+      "sourceId": "inferno",
+      "grid": 8,
+      "frames": 64,
+      "fps": 32,
+      "lowFile": "burning-128.webp",
+      "lowBytes": 477962,
+      "highFile": "burning-256.webp",
+      "highBytes": 1356436
+    },
+    {
+      "name": "smoke",
+      "sourceId": "wildfire-wall",
+      "grid": 8,
+      "frames": 64,
+      "fps": 32,
+      "lowFile": "smoke-128.webp",
+      "lowBytes": 542814,
+      "highFile": "smoke-256.webp",
+      "highBytes": 1543482
+    },
+    {
+      "name": "sparks",
+      "sourceId": "spiral-flare",
+      "grid": 8,
+      "frames": 64,
+      "fps": 40,
+      "lowFile": "sparks-128.webp",
+      "lowBytes": 495188,
+      "highFile": "sparks-256.webp",
+      "highBytes": 1488078
+    },
+    {
+      "name": "shockwave",
+      "sourceId": "airburst",
+      "grid": 8,
+      "frames": 64,
+      "fps": 40,
+      "lowFile": "shockwave-128.webp",
+      "lowBytes": 380648,
+      "highFile": "shockwave-256.webp",
+      "highBytes": 1137870
+    },
+    {
+      "name": "muzzle",
+      "sourceId": "catalyst-flare",
+      "grid": 8,
+      "frames": 64,
+      "fps": 64,
+      "lowFile": "muzzle-128.webp",
+      "lowBytes": 449992,
+      "highFile": "muzzle-256.webp",
+      "highBytes": 1301292
+    }
+  ]
+}
