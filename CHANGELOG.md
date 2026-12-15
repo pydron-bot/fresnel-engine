@@ -66,6 +66,21 @@ white void at the City's edge, no sea round the City (the original's ends at the
   pale-wedge root cause (`examples/curbside-city/weapons.ts:420, 676–679, 1064`), and High → Phone HUD pill click
   blocking (`3.2–3.7 s` synchronous work in `applyTier` before `setQualityAsync` yields).
 
+### Curbside map leftovers (1:1 standalone island modules, Task 22)
+- **`examples/curbside-city/island/powerLines.ts`:** 1:1 port of Original Curbside's `world/islandPower.ts` +
+  `render/island/powerLines.ts` (`placePowerLines`, `planMapPowerLines`, `createPowerLines`: 1 static catenary ribbon
+  mesh, 1 draw per map, `0` draws on `city`).
+- **`examples/curbside-city/island/islandClutter.ts`:** 1:1 port of Original Curbside's `world/islandClutter.ts`
+  (`clutterIsland`, `planMapClutter`, `filterClutterForTier`: junction stop/street signs, mailboxes, shrubs/hibiscus,
+  yard ornaments, kayaks/surfboards/coolers, roadside verges, and yard junk).
+- **`examples/curbside-city/island/signalGlows.ts`:** 1:1 port of Original Curbside's `world/graphSignals.ts` +
+  `render/island/signalGlows.ts` (`GraphSignals`, `signalHead`, `createSignalGlows`: glowing red/amber/green lenses,
+  overhead discs, and night road pools emitted into `GlowSprites` at `0` extra draws).
+- **1:1 fixtures, preview, screenshots & wiring:** pinned all 3 modules across all 4 shipped maps (`12/12` tests in
+  `tests/mapLeftovers1to1.test.ts` against `tests/fixtures/curbsideMapLeftovers1to1.json`), added standalone preview
+  `examples/map-leftovers/`, side-by-side comparison screenshots in `docs/map-leftovers/`, and exact wiring/budget
+  notes in `docs/WIRING_TASK22_MAP_LEFTOVERS.md`.
+
 ## 6.10.0
 
 ### Test setup

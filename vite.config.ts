@@ -37,6 +37,7 @@ export default defineConfig({
         curbsideUi: resolve(__dirname, 'examples/curbside-ui/index.html'),
         phase6: resolve(__dirname, 'examples/phase6-showcase/index.html'),
         phase6More: resolve(__dirname, 'examples/phase6-more/index.html'),
+        mapLeftovers: resolve(__dirname, 'examples/map-leftovers/index.html'),
         lookGrade: resolve(__dirname, 'examples/look-grade/index.html'),
         vfx: resolve(__dirname, 'examples/vfx-showcase/index.html'),
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
