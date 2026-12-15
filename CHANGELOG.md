@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.12.1
+
+### Sun position control
+- `GameSky.sunOverride = { azimuth, elevation }` (degrees; azimuth clockwise from north, 90 = east) pins the sun
+  anywhere instead of following `hour` ('physical' mode); `null` follows the time of day again.
+  `GameSky.sunAngles()` reads the current position back. Lighting, sky, clouds (and the sun light map), shadows and
+  IBL all follow it.
+- Cloud Lab: a Sun section — follow time of day on/off, time of day and time-lapse speed, azimuth / elevation
+  sliders, **drag the sun** (click or drag on the view, mouse or touch, to put the sun there), look at the sun, and
+  quick placements (sunrise, golden hour, noon, backlit, twilight). The HUD shows the sun's position.
+
 ## 6.12.0
 
 ### Volumetric clouds: 6.12 cost controls (`src/webgpu/sky/clouds.ts`, `CloudQuality`)

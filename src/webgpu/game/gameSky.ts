@@ -91,6 +91,19 @@ export class GameSky implements PipelineSkySource {
    * cirrus amount, base altitude (m), phase model ('Horizon (Nubis)' | 'RDR2' | 'Ghost') and noise
    * ('Alligator (Nubis³)' | 'Perlin-Worley'). Unset fields keep the cloud system's defaults.
    */
+  /**
+   * Pin the sun to a position instead of following `hour` (6.12.1; 'physical' mode only): azimuth in degrees
+   * clockwise from north (−z; 90 = east, +x), elevation in degrees above the horizon (negative = below, night).
+   * `null` (default) follows the time of day. Read the current position back with {@link sunAngles}.
+   */
+  sunOverride: { azimuth: number; elevation: number } | null = null;
+  /** The sun's current azimuth / elevation in degrees (same convention as {@link sunOverride}). */
+  sunAngles(out = { azimuth: 0, elevation: 0 }): { azimuth: number; elevation: number } {
+    const d = this.sunDir;
+    out.elevation = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+    out.azimuth = (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360;
+    return out;
+  }
   cloudLook: { type?: number; density?: number; silver?: number; cirrus?: number; altitude?: number; phase?: string; noise?: string } = {};
   autoExposure: boolean;
   /** Scales of the three light sources (sun/moon key, IBL environment, hemisphere fill). */
@@ -223,6 +236,12 @@ export class GameSky implements PipelineSkySource {
       const angle = ((this.hour - 6) / 24) * Math.PI * 2;
       elev = Math.sin(angle);
       this.sunDir.set(Math.cos(angle) * 0.82, Math.max(-0.4, elev), 0.56).normalize();
+      const o = this.sunOverride;
+      if (o) {
+        const az = THREE.MathUtils.degToRad(o.azimuth), el = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(o.elevation, -24, 90));
+        this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+        elev = this.sunDir.y;
+      }
       this.night = smoothstep(-elev, -0.05, 0.16);
       this.exposure = 1;
     }

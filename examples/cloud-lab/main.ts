@@ -139,8 +139,16 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 const canvas = pipeline.renderer.domElement;
+let sunDragging = false;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!dragSun) return;
+  sunDragging = true;
+  sunToPointer(e.clientX, e.clientY);
+});
+addEventListener('pointermove', (e) => { if (dragSun && sunDragging) sunToPointer(e.clientX, e.clientY); });
+addEventListener('pointerup', () => { sunDragging = false; });
 canvas.addEventListener('click', () => {
-  if (!document.body.classList.contains('touch')) canvas.requestPointerLock?.();
+  if (!dragSun && !document.body.classList.contains('touch')) canvas.requestPointerLock?.();
 });
 addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
@@ -161,6 +169,7 @@ let touchVert = 0;
   const active = new Map<number, { x: number; y: number; side: 'move' | 'look' }>();
   addEventListener('touchstart', () => document.body.classList.add('touch'), { once: true, passive: true });
   pad.addEventListener('pointerdown', (e) => {
+    if (dragSun) { sunDragging = true; sunToPointer(e.clientX, e.clientY); return; }
     active.set(e.pointerId, { x: e.clientX, y: e.clientY, side: e.clientX < innerWidth / 2 ? 'move' : 'look' });
     pad.setPointerCapture(e.pointerId);
   });
@@ -245,6 +254,7 @@ const state = {
   preset: 'Fair-weather cumulus',
   coverage: look0.cloudCoverage, type: look0.cloudType, density: look0.cloudDensity, silver: look0.cloudSilver,
   cirrus: look0.cloudCirrus, altitude: look0.cloudAltitude, wind: 1, hour: sky.hour, rain: 0, haze: 0.5, timeScale: 0,
+  sunFollow: true, sunAz: 0, sunEl: 30,
   phase: 'Horizon (Nubis)', noise: 'Alligator (Nubis³)',
 };
 function applyLook(): void {
@@ -256,6 +266,7 @@ function applyLook(): void {
   sky.wind = state.wind;
   sky.rain = state.rain;
   sky.hour = state.hour;
+  sky.sunOverride = state.sunFollow ? null : { azimuth: state.sunAz, elevation: state.sunEl };
 }
 applyLook();
 
@@ -264,13 +275,13 @@ if (params.get('panel') === '0' || innerWidth < 640) panel.classList.add('hidden
 document.getElementById('togglePanel')!.onclick = () => panel.classList.toggle('hidden');
 const refreshers: (() => void)[] = [];
 function h3(t: string): void { panel.insertAdjacentHTML('beforeend', `<h3>${t}</h3>`); }
-function slider(label: string, key: keyof typeof state, min: number, max: number, step: number, fmt = (v: number) => v.toFixed(2)): void {
+function slider(label: string, key: keyof typeof state, min: number, max: number, step: number, fmt = (v: number) => v.toFixed(2), before?: () => void): void {
   const row = document.createElement('div');
   row.className = 'row';
   row.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
   const input = row.querySelector('input')!, out = row.querySelector('output')!;
   const sync = () => { input.value = String(state[key]); out.textContent = fmt(state[key] as number); };
-  input.oninput = () => { (state[key] as number) = Number(input.value); out.textContent = fmt(Number(input.value)); applyLook(); };
+  input.oninput = () => { before?.(); (state[key] as number) = Number(input.value); out.textContent = fmt(Number(input.value)); applyLook(); refreshAll(); };
   refreshers.push(sync);
   sync();
   panel.appendChild(row);
@@ -309,6 +320,40 @@ function buttons(items: [string, () => void, (() => boolean)?][]): HTMLButtonEle
   return out;
 }
 function refreshAll(): void { for (const r of refreshers) r(); }
+
+let dragSun = false;
+/** Pin the sun where it is now (or release it back to the time of day). */
+function pinSun(pin: boolean): void {
+  if (pin && state.sunFollow) {
+    const a = sky.sunAngles();
+    state.sunAz = a.azimuth;
+    state.sunEl = a.elevation;
+  }
+  state.sunFollow = !pin;
+  state.timeScale = pin ? 0 : state.timeScale;
+  applyLook();
+}
+function setSun(az: number, el: number): void {
+  state.sunFollow = false;
+  state.timeScale = 0;
+  state.sunAz = az;
+  state.sunEl = el;
+  applyLook();
+}
+function lookAtSun(): void {
+  sky.update(camera.position, 0);
+  const d = sky.sunDir;
+  tour = false;
+  look.yaw = Math.atan2(-d.x, -d.z);
+  look.pitch = THREE.MathUtils.clamp(Math.asin(d.y) * 0.6, -0.3, 1.2);
+}
+/** Put the sun in the view direction under client point (x, y). */
+const sunRay = new THREE.Vector3();
+function sunToPointer(x: number, y: number): void {
+  sunRay.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+  setSun((THREE.MathUtils.radToDeg(Math.atan2(sunRay.x, -sunRay.z)) + 360) % 360, THREE.MathUtils.radToDeg(Math.asin(Math.max(-0.33, sunRay.y))));
+  refreshAll();
+}
 
 h3('Fly');
 buttons([
@@ -352,9 +397,26 @@ slider('Rain', 'rain', 0, 1, 0.01);
 select('Lighting', ['Horizon (Nubis)', 'RDR2', 'Ghost'], () => state.phase, (v) => { state.phase = v; applyLook(); });
 select('Noise', ['Alligator (Nubis³)', 'Perlin-Worley'], () => state.noise, (v) => { state.noise = v; applyLook(); });
 
-h3('Time & air');
-slider('Time of day', 'hour', 0, 24, 0.05, (v) => `${Math.floor(v)}:${String(Math.floor((v % 1) * 60)).padStart(2, '0')}`);
-slider('Time speed', 'timeScale', 0, 600, 1, (v) => (v ? `${v.toFixed(0)}×` : 'off'));
+h3('Sun');
+check('Follow time of day', 'off = place it yourself', () => state.sunFollow, (v) => { pinSun(!v); });
+slider('Time of day', 'hour', 0, 24, 0.05, (v) => `${Math.floor(v)}:${String(Math.floor((v % 1) * 60)).padStart(2, '0')}`, () => { state.sunFollow = true; });
+slider('Time speed', 'timeScale', 0, 600, 1, (v) => (v ? `${v.toFixed(0)}×` : 'off'), () => { state.sunFollow = true; });
+slider('Azimuth', 'sunAz', 0, 360, 0.5, (v) => `${v.toFixed(0)}°`, () => pinSun(true));
+slider('Elevation', 'sunEl', -20, 90, 0.25, (v) => `${v.toFixed(1)}°`, () => pinSun(true));
+buttons([
+  ['☀ Drag the sun', () => { dragSun = !dragSun; if (dragSun && document.pointerLockElement) document.exitPointerLock(); }, () => dragSun],
+  ['👀 Look at sun', () => lookAtSun()],
+]);
+buttons([
+  ['Sunrise', () => setSun(95, 2)],
+  ['Golden hour', () => setSun(250, 6)],
+  ['Noon', () => setSun(180, 62)],
+  ['Backlit', () => { setSun(((THREE.MathUtils.radToDeg(-look.yaw) % 360) + 360) % 360, 14); lookAtSun(); }],
+  ['Twilight', () => setSun(270, -4)],
+]);
+panel.insertAdjacentHTML('beforeend', '<p class="hint">Drag the sun: click or drag anywhere on the view to put the sun there. Azimuth is clockwise from north (90° = east).</p>');
+
+h3('Air');
 slider('Haze', 'haze', 0, 1.5, 0.05);
 check('Cloud shadows', 'on the ground', () => !!pipeline.settings.cloudShadows, (v) => pipeline.set('cloudShadows', v));
 
@@ -486,6 +548,8 @@ function frame(now: number): void {
   if (state.timeScale > 0) {
     state.hour = (state.hour + (dt * state.timeScale) / 3600) % 24;
     sky.hour = state.hour;
+    state.sunFollow = true;
+    sky.sunOverride = null;
   }
   fly(dt);
   sky.update(camera.position, dt);
@@ -501,7 +565,9 @@ function frame(now: number): void {
     const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
     const y = camera.position.y;
     const where = y < base ? 'below the deck' : y <= top ? 'inside the deck' : 'above the deck';
-    hudEl.textContent = `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s` +
+    const sa = sky.sunAngles();
+    if (state.sunFollow) { state.sunAz = sa.azimuth; state.sunEl = sa.elevation; if (frames % 30 === 0) refreshAll(); }
+    hudEl.textContent = `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s · sun ${sa.azimuth.toFixed(0)}° / ${sa.elevation.toFixed(1)}°` +
       (node ? ` · rays 1/${node.lastBlock === 4 ? 16 : 4}${node.skippedFrames ? ` · skipped ${node.skippedFrames}` : ''}` : '');
   }
   requestAnimationFrame(frame);
