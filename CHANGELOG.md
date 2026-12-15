@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Map leftovers wired into Curbside (`ext/wire-map-leftovers`)
+- Wired `examples/curbside-city/island/islandClutter.ts`, `powerLines.ts`, and `signalGlows.ts` into `examples/curbside-city/main.ts` following `docs/WIRING_TASK22_MAP_LEFTOVERS.md`:
+  - Built `leftoverGraph` (`graphFromMap`) and `leftoverField` (`bakeMapField`) from `cityData` before `MapCityBuilder` construction.
+  - Planned and spawned overhead power poles and sagging catenary wires (`planMapPowerLines` + `createPowerLines`, 1 batched draw call prewarmed with the scene).
+  - Planned and filtered deterministic yard clutter (`planMapClutter` + `filterClutterForTier(allClutter, pipeline.tier)`) merged into `MapCityBuilder` prop instances so phone stays well under 165 draws / 310k tris.
+  - Added `GraphSignals` + `createSignalGlows` stepped in `stepPhase6(dt)` and emitted via `carFxFrame.extraGlows` alongside Phase 6 lamp glows (0 extra draw calls) so traffic-light lenses glow at night.
+- Captured 9 matched in-game original-vs-port screenshot pairs (3 power-line spots, 3 yard-clutter spots, 3 night traffic-signal spots across Low Key and City) in `docs/wire-map-leftovers/`.
+
 ### Front-door UI & Classic touch steering wired into Curbside (`ext/wire-front-door`)
 - Wired `FrontDoor` (`examples/curbside-city/ui/index.ts`) and `SettingsSheet` (`src/ui/settingsSheet.ts`) into `examples/curbside-city/main.ts` and `examples/curbside-city/index.html`:
   - Boots into the 1:1 `CURBSIDE` neon title screen over live city traffic (`data-scene="title"` hides demo HUD chrome), while `?play`, `?smoke`, `?bench`, `?demo=auto` and `?look` skip straight into play.

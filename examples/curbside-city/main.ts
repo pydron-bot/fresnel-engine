@@ -285,6 +285,11 @@ import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
+import { graphFromMap } from './island/islandMap';
+import { bakeMapField } from './island/islandGround';
+import { createPowerLines, planMapPowerLines } from './island/powerLines';
+import { filterClutterForTier, planMapClutter } from './island/islandClutter';
+import { GraphSignals, createSignalGlows } from './island/signalGlows';
 
 // v6.5.1: the loading overlay (index.html shows it before this module runs) advances through the real load stages and
 // goes away only once every pipeline play needs is compiled (`prewarmCurbside`): never a black screen, never a
@@ -479,6 +484,20 @@ const cityBuildData: CityMapFile = {
 };
 // 6.8.0: Low Key's flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
 if (currentMapId === 'lowkey') cityBuildData.props = withFlameTrees(cityData as unknown as Parameters<typeof withFlameTrees>[0], cityBuildData.props ?? []);
+// Task 32 (map leftovers): 1:1 power lines (poles + catenary wire mesh), yard clutter (tier-filtered for phone budget),
+// and traffic-light lens glows at night (emitted into CarFx's shared GlowSprites batch with 0 extra draws).
+const leftoverGraph = graphFromMap(cityData);
+const leftoverField = bakeMapField(cityData, leftoverGraph);
+const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
+const powerLinesMesh = createPowerLines(mapPower);
+scene.add(powerLinesMesh);
+const allClutter = planMapClutter(cityData, leftoverGraph, leftoverField, mapPower.poles, mapPower.solids);
+const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
+cityBuildData.props = [
+  ...(cityBuildData.props ?? []),
+  ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
+  ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
+];
 /**
  * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
  * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -2565,8 +2584,24 @@ const carFxFrame: CarFxFrame = {
 // (The original's vents replace the map builder's own road steam.)
 city.group.getObjectByName('city-steam-vents')?.removeFromParent();
 const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
-carFxFrame.extraGlows = phase6.glows;
+const islandSignals = new GraphSignals(leftoverGraph);
+const islandSignalGlows = createSignalGlows(leftoverGraph, islandSignals);
+carFxFrame.extraGlows = (g, view) => {
+  phase6.glows(g, view);
+  const vSpan = pipeline.tier === 'phone' ? 95 : 160;
+  islandSignalGlows.emit(
+    g,
+    {
+      minX: camera.position.x - vSpan,
+      maxX: camera.position.x + vSpan,
+      minZ: camera.position.z - vSpan,
+      maxZ: camera.position.z + vSpan,
+    },
+    sky.night,
+  );
+};
 function stepPhase6(dt: number): void {
+  islandSignals.step(dt);
   phase6.beginBodies();
   if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
   phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
