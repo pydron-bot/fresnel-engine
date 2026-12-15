@@ -4019,24 +4019,66 @@ function applyLoadSizes(t: QualityTier): void {
   }
 }
 
-function applyTier(t: QualityTier): void {
+/**
+ * 6.10.1: a tier change shows the "Applying graphics settings…" notice first and only then does the main-thread work
+ * (the effects layer, ragdoll caps, the load-sized pools, the shadow map), one step per painted frame, before the
+ * pipeline's background apply. Done in one go on the click it froze the page for 3.2–3.7 s with no notice (Quadro
+ * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
+ */
+let tierApplyGen = 0;
+const tierStepMs: Record<string, number> = {};
+let tierNoticeEl: HTMLDivElement | null = null;
+function showTierNotice(on: boolean): void {
+  if (on && !tierNoticeEl) {
+    tierNoticeEl = document.createElement('div');
+    tierNoticeEl.dataset.curbsideApplying = '1';
+    tierNoticeEl.textContent = 'Applying graphics settings…';
+    Object.assign(tierNoticeEl.style, {
+      position: 'fixed', top: '16px', left: '50%', transform: 'translateX(-50%)', padding: '8px 16px',
+      borderRadius: '999px', background: 'rgba(10, 14, 22, 0.86)', color: '#e6f0ff',
+      font: '600 13px/1.2 system-ui, -apple-system, sans-serif', letterSpacing: '0.02em',
+      boxShadow: '0 4px 18px rgba(0, 0, 0, 0.4)', border: '1px solid rgba(140, 190, 255, 0.3)', zIndex: '9999',
+      pointerEvents: 'none',
+    });
+    document.body.appendChild(tierNoticeEl);
+  }
+  if (tierNoticeEl) tierNoticeEl.style.display = on ? 'block' : 'none';
+}
+/** Resolves after the browser has painted a frame (two animation frames). */
+const afterPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+async function applyTier(t: QualityTier): Promise<void> {
   const changed = t !== pipeline.tier;
   tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-  swapFxTier(t);
-  pedRagdolls.setTier(t);
-  playerRagdollClaimed = false;
-  applyLoadSizes(t);
-  sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
-  // Task 17 (6.7.1 leftover): route HUD tier pills through the background async apply ("Applying graphics settings…")
-  // so clicking Phone never freezes the main thread for ~3 s.
-  if (changed) {
-    curbsidePrewarmed = null;
-    void pipeline.setQualityAsync(t, tierLook(t)).then(() => prewarmCurbside());
-  } else {
+  const shadowSize = t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024;
+  if (!changed) {
     pipeline.setQuality(t, tierLook(t));
+    return;
   }
+  const gen = ++tierApplyGen;
+  showTierNotice(true);
+  await afterPaint();
+  const steps: [string, () => void][] = [
+    ['fx', () => swapFxTier(t)],
+    ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
+    ['pools', () => applyLoadSizes(t)],
+    ['shadows', () => sky.setShadowMapSize(shadowSize)],
+  ];
+  for (const [name, run] of steps) {
+    if (gen !== tierApplyGen) return; // a newer pill press took over
+    const t0 = performance.now();
+    run();
+    tierStepMs[name] = performance.now() - t0;
+    await afterPaint();
+  }
+  if (gen !== tierApplyGen) return;
+  curbsidePrewarmed = null;
+  // The pipeline's own badge takes over for its background apply.
+  const applying = pipeline.setQualityAsync(t, tierLook(t));
+  showTierNotice(false);
+  await applying;
+  if (gen === tierApplyGen) await prewarmCurbside();
 }
-const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => applyTier(t)));
+const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => void applyTier(t)));
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
 
 // The game controls (move, fire, weapon switch, detonate, enter/exit, pause, menus) are `controls`
@@ -6432,6 +6474,8 @@ Object.assign(window, {
   curbsideDemo: {
     scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
     controls,
+    // 6.10.1: per-step times of the last tier change, and the change itself (await it).
+    tierStepMs, applyTier,
     // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
     carFx,
     // v6.6.0: knocked furniture, snapped poles, wall breaches.

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Curbside fixes
+- First person: a gunshot's tracer starts at the view model's barrel (`CurbsideWeapons.tracerStart`), not at the eye. From the eye the additive tracer ran down the view axis through the near plane and showed as a pale wedge in the middle of the screen (root cause found by the Quadro P1000 re-test of 6.10.0). Test: `tests/fpTracerStart6101.test.ts`.
+- Changing the graphics tier from the HUD pills shows "Applying graphics settings…" at once, then rebuilds the effects layer, ragdoll caps, load-sized pools and shadow map one step per painted frame before the pipeline's background apply (`applyTier` is async; `curbsideDemo.tierStepMs` keeps each step's time). Those four steps measure ~2 ms in total, so the 3.2–3.7 s block the Quadro re-test reports is elsewhere (the pipeline's apply or the first frames after); still to be traced on real hardware.
+
 ## 6.10.0
 
 ### Test setup

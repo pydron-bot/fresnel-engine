@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CurbsideFxSink } from './curbsideFx';
 
 const fpMuzzleAt = new THREE.Vector3();
+const fpTracerAt = new THREE.Vector3();
 import {
   BLASTS,
   DROP_BEHIND,
@@ -904,6 +905,13 @@ export class CurbsideWeapons {
     if (hitAny) this.ctx.onCameraShake(heavy ? 0.32 : 0.16);
   }
 
+  /** Where a gunshot's tracer starts: the first-person view model's barrel tip when it is shown, else the shot's origin. */
+  tracerStart(spec: WeaponSpec, origin: THREE.Vector3): THREE.Vector3 {
+    if (!(this.fpRoot.visible && this.fpMesh)) return origin;
+    this.fpRoot.updateWorldMatrix(true, false);
+    return fpTracerAt.set(0, 0.035, -(spec.muzzleLen * 1.1 + 0.05)).applyMatrix4(this.fpRoot.matrixWorld);
+  }
+
   private doGunShot(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, driving: boolean): void {
     this.ctx.audio.playWeaponSfx(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol');
     this.ctx.flashes.flash(origin.x + dir.x * 0.4, origin.y + dir.y * 0.4, origin.z + dir.z * 0.4, 0xffd27a, spec.id === 'shotgun' ? 2.4 : 1.6, 9, 0.08);
@@ -1061,7 +1069,10 @@ export class CurbsideWeapons {
       const endX = origin.x + rx * hitDist;
       const endY = Math.max(0.05, origin.y + ry * hitDist);
       const endZ = origin.z + rz * hitDist;
-      this.spawnTracer(origin.x, origin.y, origin.z, endX, endY, endZ, spec.tracerColor, 0.075);
+      // In first person the tracer leaves the view model's barrel: from the eye it would run down the view axis
+      // through the near plane and show as a pale wedge in the middle of the screen.
+      const from = this.tracerStart(spec, origin);
+      this.spawnTracer(from.x, from.y, from.z, endX, endY, endZ, spec.tracerColor, 0.075);
 
       if (pel === 0) this.ctx.onAddHeat(0.05, false, 'gunfire');
 
