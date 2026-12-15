@@ -19,6 +19,7 @@ import {
   StampBanner,
   FullMapOverlay,
   MomentCardWidget,
+  TouchControls,
   type SettingsSectionSpec,
 } from '../../src/index';
 import {
@@ -467,7 +468,60 @@ async function main() {
     stampBanner.show('DOMINO EFFECT', 750);
   };
 
-  openTitle();
+  const touchControls = new TouchControls(
+    [
+      { id: 'exit', label: 'EXIT', accent: true },
+      { id: 'nitro', label: 'NOS', hold: true },
+    ],
+    {
+      autoShowOnTouch: false,
+      steering: settingsStore.current.steering,
+      leftHanded: settingsStore.current.leftHanded,
+      haptics: settingsStore.current.haptics,
+    },
+  );
+  const syncTouchFromSettings = () => {
+    touchControls.setSteering(settingsStore.current.steering);
+    touchControls.setLeftHanded(settingsStore.current.leftHanded);
+    touchControls.setHaptics(settingsStore.current.haptics);
+    const handBtn = document.getElementById('btn-touch-hand');
+    if (handBtn) handBtn.textContent = settingsStore.current.leftHanded ? 'Hand: Left' : 'Hand: Right';
+  };
+  settingsStore.subscribe(syncTouchFromSettings);
+
+  const showTouchPreview = (mode: 'directional' | 'classic') => {
+    titleScreen.hide();
+    pauseOverlay.hide();
+    optionsSheet.hide();
+    endRun.hide();
+    momentCard.hide();
+    stack.closeAll();
+    settingsStore.update({ steering: mode });
+    touchControls.setVisible(true);
+    document.getElementById('btn-touch-point')?.classList.toggle('active', mode === 'directional');
+    document.getElementById('btn-touch-classic')?.classList.toggle('active', mode === 'classic');
+  };
+
+  document.getElementById('btn-touch-point')!.onclick = () => showTouchPreview('directional');
+  document.getElementById('btn-touch-classic')!.onclick = () => showTouchPreview('classic');
+  document.getElementById('btn-touch-hand')!.onclick = () => {
+    settingsStore.update({ leftHanded: !settingsStore.current.leftHanded });
+  };
+
+  const urlParams = new URLSearchParams(location.search);
+  if (urlParams.get('ui') === 'clean') {
+    document.getElementById('preview-bar')!.style.display = 'none';
+    statusEl.style.display = 'none';
+  }
+  if (urlParams.get('hand') === 'left') settingsStore.update({ leftHanded: true });
+  else if (urlParams.get('hand') === 'right') settingsStore.update({ leftHanded: false });
+
+  const touchParam = urlParams.get('touch');
+  if (touchParam === 'classic' || touchParam === 'point' || touchParam === 'directional') {
+    showTouchPreview(touchParam === 'classic' ? 'classic' : 'directional');
+  } else {
+    openTitle();
+  }
 
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -499,7 +553,7 @@ async function main() {
       window.innerWidth,
       window.innerHeight,
     );
-    statusEl.textContent = `${backend} · stack ${stack.depth} · steer ${handlingStore.current.steerGain.toFixed(2)}× · qual ${settingsStore.current.quality}`;
+    statusEl.textContent = `${backend} · stack ${stack.depth} · touch ${touchControls.steering}${touchControls.visible ? ` (${touchControls.state.steer.toFixed(2)}/${touchControls.state.throttle.toFixed(2)})` : ''} · steer ${handlingStore.current.steerGain.toFixed(2)}× · qual ${settingsStore.current.quality}`;
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -152,6 +152,14 @@ white void at the City's edge, no sea round the City (the original's ends at the
   - `characterPicker.ts`, `howToPlay.ts` (device-aware tabs + `RADAR_LEGEND_LINE`), `versionHistory.ts` (`parseChangelogHeadings` reading `CHANGELOG.md`), `rotateOverlay.ts`, `countdown.ts` (650 ms `3-2-1-GO!`), and `frontDoor.ts`.
 - Added standalone preview page `examples/curbside-front-door/` (registered in `vite.config.ts` and `scripts/smoke.mjs`), 1:1 headless esbuild fixture + tests (`tests/fixtures/curbsideFrontDoor1to1.json`, `tests/frontDoor1to1.test.ts`), 22 desktop (`1280×720`) and iPhone 13 landscape (`844×390`) original-vs-port screenshots in `docs/front-door/`, and `docs/WIRING_TASK25_FRONT_DOOR.md`.
 
+### Touch "Classic" steering 1:1 (`ext/classic-steering`)
+- Extended `src/ui/touchControls.ts` (`TouchControls`, exported from `src/index.ts`) with Curbside's 1:1 Classic steering option (`steering: 'classic'`, keeping `'point'`/`'directional'` as the unchanged default):
+  - Stick steers left/right only (`0.08` deadzone, `1.5` expo, `58 px` radius) while vertical drag produces `moveY = 0`.
+  - 204×178 on-screen pedal pad (`GAS` 98×98, `BRAKE` 80×80, `HAND` 66×66, `DRIFT` 50×46 chord band pressing GAS+HAND, `1.45×r` reach, `max-height: 360px` compact media query).
+  - Left-handed mirroring (`setLeftHanded(true)`), haptics (`setHaptics`), and live mode switching (`setSteering`).
+- Verified `src/input/actions.ts` (`ActionInput`) keyboard and gamepad trigger (`RT`/`LT`) parity in both `'point'` and `'classic'` modes (`tests/classicSteering.test.ts`).
+- Added Point / Classic / Left-Handed touch preview controls to `examples/curbside-ui/`, captured iPhone 13 landscape side-by-side pairs against the original in `docs/classic-steering/`, and added `docs/WIRING_TASK26_CLASSIC_STEERING.md`.
+
 ## 6.10.0
 
 ### Test setup
