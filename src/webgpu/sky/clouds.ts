@@ -35,7 +35,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
+  abs, acos, asin, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
   normalize, positionLocal, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
   vec2, vec3, vec4,
 } from 'three/tsl';
@@ -617,6 +617,8 @@ let cloudState = undefined as unknown as THREE.RendererUtils.RendererState;
 const CLOUD_TINT = {
   SUN_DAY: new THREE.Color(1.06, 1.03, 0.98),
   SUN_GOLDEN: new THREE.Color(1.45, 0.72, 0.30),
+  /** 6.13.1: the sun just below the horizon, through hundreds of km of air: deep red-pink. */
+  SUN_AFTERGLOW: new THREE.Color(1.35, 0.34, 0.30),
   SUN_NIGHT: new THREE.Color(0.26, 0.34, 0.56),
   TOP_GOLDEN: new THREE.Color(0.32, 0.30, 0.56),
   TOP_NIGHT: new THREE.Color(0.035, 0.055, 0.12),
@@ -1079,7 +1081,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const uvm = c.sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
       // 8 slices band visibly once a slice is thicker than the 1 km window: tall (tower) decks use the cone.
       const inside = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
-        .and(thick.lessThan(4600.0));
+        .and(thick.lessThan(4600.0)).and(u.sunDir.y.greaterThan(0.1));
       If(inside, () => {
         const h = above.div(thick);
         const h2 = above.add(sunY.mul(LM_WINDOW)).div(thick);
@@ -1358,7 +1360,12 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       sunLitCol.copy(sunColor);
       if (day > 0.01) sunLitCol.lerp(CLOUD_TINT.SUN_DAY, day * 0.62);
       if (golden > 0.01) sunLitCol.lerp(CLOUD_TINT.SUN_GOLDEN, golden * 0.72);
-      if (night > 0.3) sunLitCol.lerp(CLOUD_TINT.SUN_NIGHT, night);
+      // Afterglow only while some cloud can still see the sun (down to ~-3.5°).
+      const canSeeSun = Math.max(0, Math.min(1, (el + 0.065) / 0.03));
+      const after = Math.max(0, Math.min(1, (0.05 - el) / 0.07)) * canSeeSun;
+      if (after > 0.01) sunLitCol.lerp(CLOUD_TINT.SUN_AFTERGLOW, after);
+      // Until ~-3.5° some cloud is still sunlit (afterglow): hold off the moonlight tint there.
+      if (night > 0.3) sunLitCol.lerp(CLOUD_TINT.SUN_NIGHT, night * (1 - canSeeSun));
       u.sunCol.value.copy(sunLitCol);
 
       // Zenith skylight (illuminates top-facing shadowed cloud domes)
@@ -1446,7 +1453,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
             const q = positionWorld.xz.add(u.sunDir.xz.div(sunY).mul(u.baseAlt.sub(positionWorld.y)));
             const uvm = q.sub(windDirN.mul(driftNode())).sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
             const inMap = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
-              .and(thick.lessThan(4600.0));
+              .and(thick.lessThan(4600.0)).and(u.sunDir.y.greaterThan(0.1));
             If(inMap, () => {
               const od = lightMapOd(uvm, float(0));
               const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
@@ -1825,7 +1832,23 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   });
 
                   // Calibrated HDR sun irradiance so midday cumulus tops gleam pure creamy white (~2.2 HDR under AgX!)
-                  const direct = u.sunCol.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUp))
+                  // 6.13.1 afterglow: a cloud at altitude a still sees the sun until it is √(2a/R) below the horizon
+                  // (≈1.2° at 1.5 km, 2.3° at 5 km), lit from below through a long, reddening air path; the ground is
+                  // already in shade. The cone samples toward the (sub-horizon) sun, so bases facing it light first.
+                  const dip = sqrt(max(pNow.y, float(0)).mul(2.0 / R_EARTH));
+                  const sunEl = asin(clamp(u.sunDir.y, -1, 1));
+                  const litHere = smoothstep(dip.negate().sub(0.006), dip.negate().add(0.004), sunEl);
+                  const twi = float(1).sub(smoothstep(0.0, 0.09, u.sunDir.y));
+                  const sunUpP = max(sunUp, litHere.mul(twi).mul(0.8));
+                  // Just past their own sunset, thin sun-facing edges keep a faint pink rim (forward scattering of the
+                  // last grazing light); thick cores are already silhouettes.
+                  const rimBand = smoothstep(dip.negate().sub(0.012), dip.negate().sub(0.004), sunEl).mul(float(1).sub(litHere)).mul(twi);
+                  const rim = u.sunCol.mul(hg0.mul(0.12)).mul(exp(sunOD.negate().mul(1.6))).mul(rimBand);
+                  // In the Earth's shadow at twilight there is no direct light at all (the 0.22 floor is the moon's,
+                  // and comes back as night falls): those clouds go to sky-lit silhouettes.
+                  const earthShadow = twi.mul(float(1).sub(litHere)).mul(float(1).sub(smoothstep(0.5, 0.9, u.night)));
+                  const direct = u.sunCol.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUpP))
+                    .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
 
                   // Photorealistic sky-ambient undersides: crisp cool slate-blue at noon, twilight violet-indigo at sunset!
@@ -1844,7 +1867,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   const lDist = length(pNow.sub(u.lightning.xyz));
                   const lFlash = vec3(0.75, 0.85, 1.35).mul(u.lightning.w).mul(exp(lDist.div(1400.0).negate())).mul(4.8);
 
-                  const lum = direct.add(amb).add(lFlash);
+                  const lum = direct.add(amb).add(lFlash).add(rim);
                   const segExt = refinedDens.mul(stepNow);
                   const segTrans = exp(segExt.negate());
                   const contrib = trans.mul(float(1).sub(segTrans));

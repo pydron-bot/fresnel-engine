@@ -1,5 +1,18 @@
 # Changelog
 
+## 6.13.1
+
+### Sunset and twilight on the clouds (`src/webgpu/sky/clouds.ts`)
+- **Afterglow:** each cloud sample checks whether its altitude still sees the sun (the horizon dips √(2h/R): ≈1.2°
+  at 1.5 km, 2.3° at 5 km), so after sunset the decks stay lit **from below**, in a deep red-pink (`SUN_AFTERGLOW`),
+  higher clouds longer than low ones, while the ground is already in shade.
+- **Earth's shadow:** once a cloud's altitude has lost the sun it gets no direct light at all (the old 0.22 light
+  floor, meant for moonlight, now returns only as night falls), so low clouds turn into slate blue-grey, sky-lit
+  silhouettes; thin sun-facing edges keep a faint pink rim for a moment.
+- The moonlight tint waits until no cloud can still be sunlit (~−3.5°); the sun light map is used only with the sun
+  above ~6° (it assumes a high sun), the light cone below.
+- Checked against photos of a pink lit-from-below deck and of dusk silhouettes over an orange horizon.
+
 ## 6.13.0
 
 ### Cloud genera on three layers (`src/webgpu/sky/clouds.ts`)
