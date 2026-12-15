@@ -1375,8 +1375,9 @@ export class CharacterModel {
       return;
     }
     if (this.follow) {
-      // The clips keep their state (a fall runs on underneath, so a hand-back lands in the right one); the pose is the rig's.
-      this.stepDown(lyingDown, downLeft);
+      // The ragdoll did the falling: handed back while still down, the body goes on from lying (then getting up).
+      if (lyingDown && this.has('Down')) this.downPhase = 'down';
+      else this.stepDown(lyingDown, downLeft);
       this.wasDown = lyingDown;
       if (visible) this.copyFollowed();
       return;

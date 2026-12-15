@@ -30,8 +30,8 @@ const DT = 1 / 60;
 
 /** The old shared pools, counting what is drawn on them. */
 function countingParticles() {
-  const calls = { burst: 0, emit: 0 };
-  return { calls, particles: { burst: () => { calls.burst++; }, emit: () => { calls.emit++; } } };
+  const calls = { burst: 0, emit: 0, at: [] as { x: number; z: number }[] };
+  return { calls, particles: { burst: (o: { x: number; z: number }) => { calls.burst++; calls.at.push(o); }, emit: () => { calls.emit++; } } };
 }
 function damageDeps(fx: RecordingFx | null) {
   const { calls, particles } = countingParticles();
@@ -130,7 +130,8 @@ describe('6.9.0 effects: every game event draws on the effects layer', () => {
     shoot('shotgun');
     w.weapons.fireEnemyTracer(0, 1.5, 10, 0, 1.2, 0);
     expect(fx.events.filter((e) => e.kind === 'muzzle').map((e) => e.detail)).toEqual(['pistol', 'shotgun', 'enemy']);
-    expect(w.calls.burst).toBe(0);
+    // No muzzle bursts on the old pools (a stray pellet's impact sparks may still be).
+    expect(w.calls.at.filter((o) => Math.hypot(o.x, o.z - 0.45) < 0.01 || Math.hypot(o.x, o.z - 10) < 0.01)).toEqual([]);
   });
 
   it('the effects layer: a car explosion is three flipbooks and the procedural smoke; a burning car one flame that follows it', () => {
@@ -325,5 +326,37 @@ describe('6.9.0: the 6.7.2 arrest still kneels', () => {
     const p = (n: string) => new THREE.Vector3().setFromMatrixPosition(gltf.scene.getObjectByName(n)!.matrixWorld);
     expect(p('shinL').y).toBeLessThan(0.2);
     expect(p('handR').distanceTo(p('head'))).toBeLessThan(0.35);
+  });
+});
+
+describe('6.9.0: a crowd body follows its ragdoll, then eases back into the clips', () => {
+  it('CharacterModel.followRig: the bones take the ragdoll rig, the hand-back lies down and blends out', async () => {
+    const { CharacterBatch } = await import('../src/index');
+    const buf = readFileSync(resolve(__dirname, '../examples/public/assets/curbside/ped_stocky.glb'));
+    const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
+    const batch = new CharacterBatch('', 'ped_stocky');
+    batch.useModel(gltf.scene, gltf.animations);
+    const m = batch.create({});
+    m.root.position.set(5, 0, 5);
+    m.update(DT, 0);
+    const rig = m.cloneRig()!;
+    expect(rig).toBeTruthy();
+    // The ragdoll lays it flat on its back, 2 m away.
+    rig.position.set(7, 0.2, 5);
+    rig.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    rig.getObjectByName('thighL')!.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.7);
+    m.followRig(rig);
+    expect(m.following).toBe(true);
+    m.update(DT, 0, true, 2);
+    const mine = (n: string) => (m as unknown as { rig: THREE.Object3D }).rig.getObjectByName(n)!;
+    expect(mine('thighL').quaternion.angleTo(rig.getObjectByName('thighL')!.quaternion)).toBeLessThan(1e-6);
+    // Instance space: the rig sits where the ragdoll is, relative to the model's root.
+    expect((m as unknown as { rig: THREE.Object3D }).rig.position.x).toBeCloseTo(2, 5);
+    // Handed back still down: no fresh fall, it lies (then gets up) and the rig eases home.
+    m.followRig(null, 0.3);
+    for (let i = 0; i < 30; i++) m.update(DT, 0, true, 0.6 - i * DT);
+    const r = (m as unknown as { rig: THREE.Object3D }).rig;
+    expect(r.position.length()).toBeLessThan(1e-6);
+    expect(m.following).toBe(false);
   });
 });

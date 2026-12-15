@@ -78,9 +78,9 @@ export const CURBSIDE_FLIPBOOK_LOOK: Readonly<Record<SfxFlipbookKind, number>> =
   explosion: 3.6,
   burning: 2.6,
   smoke: 1,
-  sparks: 3.8,
-  shockwave: 2.2,
-  muzzle: 4.2,
+  sparks: 2.6,
+  shockwave: 1.7,
+  muzzle: 3.4,
 };
 
 /**
@@ -126,6 +126,8 @@ export class CurbsideFx implements CurbsideFxSink {
   private readonly pools = new Map<object, PoolRec>();
   private readonly e = fxEmit();
   private readonly col = new THREE.Color();
+  /** The camera's position at the last frame (sizes the muzzle flash near the eye). */
+  private readonly eye = new THREE.Vector3(0, 1e4, 0);
   private rng = 0x5eed1e;
 
   constructor(tier: QualityTier) {
@@ -255,7 +257,10 @@ export class CurbsideFx implements CurbsideFxSink {
   }
 
   muzzle(kind: FxMuzzleKind, x: number, y: number, z: number, dx: number, dy: number, dz: number): void {
-    const size = kind === 'shotgun' ? 0.95 : kind === 'smg' ? 0.62 : kind === 'rocket' ? 1.3 : kind === 'enemy' ? 0.7 : 0.55;
+    let size = kind === 'shotgun' ? 0.95 : kind === 'smg' ? 0.62 : kind === 'rocket' ? 1.3 : kind === 'enemy' ? 0.7 : 0.55;
+    // Close to the eye (first person's own gun) it is a hand's span, not a metre: it would fill the view.
+    const near = Math.hypot(x - this.eye.x, y - this.eye.y, z - this.eye.z);
+    size *= Math.min(1, Math.max(0.24, near / 5));
     const ahead = size * 0.25;
     this.flip('muzzle', x + dx * ahead, y + dy * ahead, z + dz * ahead, size, 1, this.rand() * 6.28);
   }
@@ -283,6 +288,7 @@ export class CurbsideFx implements CurbsideFxSink {
 
   /** Per frame before `pipeline.render`: the sky's light on the smoke, the wind, the rain on the fires. */
   frame(dt: number, camera: THREE.Camera, sunDir: THREE.Vector3, sunColor: THREE.Color, skyColor: THREE.Color, night: number, windX: number, windZ: number, rain: number): void {
+    camera.getWorldPosition(this.eye);
     this.system.setLighting(sunDir, sunColor, skyColor, night);
     this.system.setWind(windX, windZ);
     this.system.setRain(rain);

@@ -513,7 +513,8 @@ export class SfxFlipbookLayer {
         let env = s.fadeOut;
         if (!s.loop) {
           const progress = s.age * s.fps / s.nf;
-          if (progress < 0.04) env *= progress / 0.04;
+          // A slice that starts mid-bake (a muzzle flash's burst) is already lit: no fade-in.
+          if (progress < 0.04 && s.f0 === 0) env *= progress / 0.04;
           if (progress > 0.88) env *= Math.max(0, (1 - progress) / 0.12);
         }
 

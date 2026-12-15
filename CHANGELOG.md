@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+### Curbside: active ragdolls, new explosions, fire and smoke
+The three finished engine pieces below (`ext/active-ragdoll`, `ext/vfx-explosions`, `ext/sfxlab-spike`) are now in
+the game. Only how things look and fall changed: damage, the 6.3.0 fuse (4.44 s from catching fire to the blast),
+the chain, the knockables and breaches, the scorch decals and the analytic blast and fire lights on the walls are as
+they were.
+- **Effects** (`examples/curbside-city/curbsideFx.ts`): the engine's `EffectsSystem` in the post chain's late layer
+  (`GamePipeline.setLateLayer`: drawn after TAA and motion blur, so nothing smears or ghosts; composited in HDR before
+  bloom and the AgX grade), with the SFX Lab hybrid the spike recommended:
+  - baked flipbooks for the hot parts: a car going up is the `flashover` fireball, a quick `airburst` flash and a
+    `spiral-flare` spark burst; grenades, rockets, charges and the helicopter the same at their blast's size; burning
+    cars, wrecks and molotov pools the looping `inferno` flames (following the car, burning up and down with the
+    original's fire rate, dying with the wreck's 6 s); muzzle flashes the `catalyst-flare` burst in under 80 ms, sized
+    down near the eye (first person: at the view model's barrel). The spark and flash bakes are cyan and green, so they
+    play as brightness tinted hot (`SfxFlipbookSpec.mono`);
+  - the procedural, sky-lit smoke (`smoke.ts`) for everything that rises: the explosion's soot and column, a damaged
+    car's grey smoke from 60 %, the black smoke of a fire at the original's rates (`damageFxRates`), smoke grenades,
+    rocket trails and backblast; plus the procedural sparks, debris scraps, embers and (high, ultra) heat haze;
+  - replaced: `carDamage.ts`'s explosion bursts, smoke / flame / ember emitters and dark chunks, `weapons.ts`'s blast
+    bursts, debris chunks and ring mesh, muzzle and enemy-muzzle bursts, bullet-on-car sparks, molotov flames, smoke
+    grenade puffs and rocket smoke, the helicopter's explosion. Kept: the `debris.glb` car parts, the scorches, the
+    lights. The `ParticleSystem` stays for what isn't fire or smoke (tyre smoke, dust, nitro, hit sparks on people).
+  - brightness through the grade (`CURBSIDE_FLIPBOOK_LOOK`): cores above the day bloom threshold (2.9) on high and
+    ultra, rolled off warm by AgX on every tier.
+  - atlases: 128 px cells on phone, low and medium, 256 px on high and ultra; GPU-compressed KTX2 (Basis ETC1S with
+    mips, transcoded to BC7 / ASTC / ETC2 by three's `KTX2Loader` and the Render Lab's transcoder; WebP fallback),
+    loaded behind the loading screen before the prewarm, which draws them (`SfxFlipbookLayer.loadAtlases`'s `ktx2`
+    option; `scripts/encode-sfx-ktx2.mjs`). Five atlases (Curbside doesn't use the smoke bake): GPU memory
+    about 7 MB on phone / low / medium and 28 MB on high / ultra (1 byte a texel with mips),
+    against 28 / 112 MB as RGBA8 WebP; download 1.5 MB / 4.8 MB.
+  - one effects layer per tier, rebuilt with the tier (its budget and atlases) before the tier change's prewarm.
+- **Ragdolls** (`examples/curbside-city/pedRagdolls.ts`): pedestrians knocked down (by a car, a blast, a KO punch or
+  shot, the horn, the taser) go down on the active ragdoll, posed onto their own GPU-skinned crowd body (new
+  `CharacterModel.followRig` / `cloneRig`), as the player already does: bracing with the hands, the head tucked, a
+  shot whipping the shoulder it struck, weakened by the hit and recovering. The crowd sim keeps their gameplay (how
+  long they're down, where, when they get up); just before they stand, the body is handed back to the clips where the
+  ragdoll left it, blending from its pose into lying and getting up. The budget is the engine's `RagdollBudgetPool`
+  (`RAGDOLL_ACTIVE_LIMIT`: phone 2, low 3, medium 4, high 6, ultra 8) shared with the player, who always comes first;
+  past it the simple ragdoll (as many again), then the clip fall as before; a body at rest stops simulating.
+  The player's knockdowns keep 6.6.1's timing and 4 s watchdog, and the 6.7.2 arrest still kneels.
+  CPU, a grenade among 16 people (this 4-core box, SwiftShader rendering): @@CPU@@.
+- Engine: `SfxFlipbookLayer` `move`, `setAlpha`, `isPlaying`, per-spawn frame ranges, `kinds`, KTX2 atlases, per-kind
+  `nearFade`, `mono` / `defaultTint`; `ExplosionOptions.core` (leave the flash, fireball and ring to flipbooks);
+  `FireOptions.flames` / `smoke`.
+- Phone budget (`bench:ci`, peak over the phone scenarios): @@BENCH@@.
+- Tests: `tests/curbsideFxRagdoll690.test.ts` (effects per game event, the cap per tier, knockdown timing, the arrest).
+
 ### Active ragdolls on the 18-bone humanoid (`ext/active-ragdoll`)
 - Ported **`ActiveRagdollController`** (`src/physics/activeRagdoll.ts`, exported from `src/index.ts`) onto 6.7.0's
   18-bone humanoid skeleton (`src/assets/humanoid/rig.ts` `RAGDOLL_JOINT` / `HUMANOID_RAGDOLL`):

@@ -10,6 +10,8 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { CurbsideFxSink } from './curbsideFx';
+
+const fpMuzzleAt = new THREE.Vector3();
 import {
   BLASTS,
   DROP_BEHIND,
@@ -905,7 +907,15 @@ export class CurbsideWeapons {
   private doGunShot(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, driving: boolean): void {
     this.ctx.audio.playWeaponSfx(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol');
     this.ctx.flashes.flash(origin.x + dir.x * 0.4, origin.y + dir.y * 0.4, origin.z + dir.z * 0.4, 0xffd27a, spec.id === 'shotgun' ? 2.4 : 1.6, 9, 0.08);
-    if (this.ctx.fx) this.ctx.fx.muzzle(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol', origin.x + dir.x * 0.45, origin.y + dir.y * 0.45, origin.z + dir.z * 0.45, dir.x, dir.y, dir.z);
+    if (this.ctx.fx) {
+      // In first person, at the view model's barrel (the camera's child); else ahead of the hand.
+      const kind = spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol';
+      if (this.fpRoot.visible && this.fpMesh) {
+        this.fpRoot.updateWorldMatrix(true, false);
+        const m = fpMuzzleAt.set(0, 0.035, -(spec.muzzleLen * 1.1 + 0.05)).applyMatrix4(this.fpRoot.matrixWorld);
+        this.ctx.fx.muzzle(kind, m.x, m.y, m.z, dir.x, dir.y, dir.z);
+      } else this.ctx.fx.muzzle(kind, origin.x + dir.x * 0.45, origin.y + dir.y * 0.45, origin.z + dir.z * 0.45, dir.x, dir.y, dir.z);
+    }
     else this.ctx.particles.burst({
       x: origin.x + dir.x * 0.45,
       y: origin.y + dir.y * 0.45,
