@@ -1083,6 +1083,102 @@ export {
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export * as gpu from './webgpu';
 
+// Reusable UI Kit (menu stack, spatial nav, multi-touch tap, settings sheet, screen shells)
+export { textSetter, styleSetter, hiddenSetter } from './ui/domWrite';
+export {
+  TapTracker,
+  onTap,
+  TAP_SLOP,
+  TAP_EDGE,
+  TAP_MAX_MS,
+  FLING_GAP_MS,
+  CLICK_TRAIL_MS,
+  CLICK_TRAIL_PX,
+  type TapRect,
+  type OnTapOptions,
+} from './ui/tap';
+export {
+  MenuNav,
+  selectNearestNavIndex,
+  menuButton,
+  overlay,
+  keyToNavCommand,
+  type NavCommand,
+  type NavRect,
+  type NavItem,
+  type MenuButtonOptions,
+  type Panel,
+} from './ui/menuNav';
+export {
+  MenuStack,
+  ConfirmArm,
+  RotateOverlay,
+  CountdownOverlay,
+} from './ui/menuStack';
+export {
+  SettingsStore,
+  SettingsSheet,
+  type SettingsStorageLike,
+  type SettingsStoreOptions,
+  type SettingsControlSpec,
+  type SettingsSectionSpec,
+  type SettingsSheetOptions,
+} from './ui/settingsSheet';
+export {
+  TitleScreenShell,
+  PauseOverlayShell,
+  ToastBanner,
+  SpeechBubbleOverlay,
+  type TitleButtonSpec,
+  type TitleScreenShellOptions,
+  type PauseButtonSpec,
+  type PauseOverlayShellOptions,
+  type ToastOptions,
+  type SpeechBubbleItem,
+} from './ui/screens';
+export {
+  FULL_MAP_SCALE_MAX,
+  OPEN_SPAN,
+  OPEN_SCALE_MIN,
+  RADAR_LEGEND,
+  mapToScreen,
+  mapToWorld,
+  mapScaleLimits,
+  mapOpenView,
+  mapClampView,
+  mapZoomView,
+  mapPanView,
+  mapZoomStep,
+  projectRadarBlip,
+  type MapBounds2D,
+  type MapView2D,
+  type MapScaleLimits,
+  type RadarBlipProjection,
+  type RadarLegendEntry,
+} from './ui/mapProjection';
+export {
+  WANTED_LEVEL_NAMES,
+  WANTED_POP_SECONDS,
+  WantedHudModel,
+  WantedHudWidget,
+  ScoreHudWidget,
+  RadioToastWidget,
+  AreaCardWidget,
+  CharacterPickerScreen,
+  HowToPlaySheet,
+  EndRunOverlay,
+  JobCompleteCard,
+  PerkPickerOverlay,
+  StampBanner,
+  FullMapOverlay,
+  MomentCardWidget,
+  type WantedFrameState,
+  type WantedEventKind,
+  type EndRunSummary,
+  type PerkCardOption,
+  type FullMapBlip,
+} from './ui/hudScreens';
+
 // Story, Cold-Open & Life-Cycle State Machines (core)
 export {
   LifeCycleStateMachine,
