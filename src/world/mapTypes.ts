@@ -10,6 +10,8 @@ export interface MapPropDef {
   x: number;
   z: number;
   heading?: number;
+  /** Uniform scale of the model (map files carry it; 1 if absent). */
+  scale?: number;
 }
 
 export interface MapSlipDef {

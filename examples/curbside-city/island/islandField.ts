@@ -9,7 +9,7 @@
  */
 /** (The original's `world/lowKey.ts` and `world/mapFile.ts` pieces this needs.) */
 export type SurfaceKind = string;
-export interface GroundShape { kind: SurfaceKind; poly: ArrayLike<number> }
+export interface GroundShape { kind: SurfaceKind; poly: ArrayLike<number>; depth?: number }
 export const landKind = (k: SurfaceKind): boolean => k !== 'sand' && k !== 'water';
 const URBAN_GROUNDS = ['paved', 'park', 'plaza', 'carpark', 'waste'];
 export const RURAL_GROUNDS = ['woods', 'meadow', 'gravel', 'dirt'];

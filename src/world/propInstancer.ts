@@ -99,6 +99,11 @@ export interface PropInstancerOptions {
    * so people still bump into them but cars go through (the game's `Knockables` decides what flies).
    */
   knockable?: (kind: string) => boolean;
+  /**
+   * Draw the GLB models in their own paints, matte (no detail maps, no metal) and at each prop's `scale`, as the
+   * Curbside original does (default false: the engine's textured look, unit scale).
+   */
+  modelPaints?: boolean;
 }
 
 interface GlbBatch {
@@ -180,6 +185,7 @@ export class PropInstancer implements KnockProps {
   private lastCullZ = Number.NaN;
   private lastCullR = -1;
   private allowPropShadows = true;
+  private readonly modelPaints: boolean;
 
   constructor(
     scene: THREE.Scene,
@@ -189,6 +195,7 @@ export class PropInstancer implements KnockProps {
     opts: PropInstancerOptions = {},
   ) {
     this.sourceProps = props;
+    this.modelPaints = opts.modelPaints ?? false;
     this.lampBulbIndex = new Int32Array(props.length).fill(-1);
     const knockable = opts.knockable ?? (() => false);
     /** A knockable's collider: solid to people only (cars knock it flying). */
@@ -498,7 +505,7 @@ export class PropInstancer implements KnockProps {
 
     const urbanMetal = createUrbanMetalPbrMaps(128);
     const leafDetail = createFoliagePbrMaps(128);
-    const propMat = new THREE.MeshStandardNodeMaterial({
+    const propMat = this.modelPaints ? new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0 }) : new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: urbanMetal.map,
@@ -508,7 +515,7 @@ export class PropInstancer implements KnockProps {
       roughness: 1.0,
       metalness: 0.22,
     });
-    const foliagePropMat = new THREE.MeshStandardNodeMaterial({
+    const foliagePropMat = this.modelPaints ? propMat : new THREE.MeshStandardNodeMaterial({
       color: 0xffffff,
       vertexColors: true,
       map: leafDetail.map,
@@ -544,9 +551,11 @@ export class PropInstancer implements KnockProps {
       for (let i = 0; i < list.length; i++) {
         const p = this.sourceProps[list[i]];
         const y = this.heightAtFn(p.x, p.z);
-        const sc = child.name.startsWith('tree') || child.name === 'palm'
-          ? 0.88 + ((i * 37) % 28) * 0.01
-          : 1.0;
+        const sc = this.modelPaints
+          ? (p.scale ?? 1)
+          : child.name.startsWith('tree') || child.name === 'palm'
+            ? 0.88 + ((i * 37) % 28) * 0.01
+            : 1.0;
         const rot = p.heading ?? 0;
         packed[i * 5] = p.x;
         packed[i * 5 + 1] = y;

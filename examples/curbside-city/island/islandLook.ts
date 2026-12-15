@@ -4,14 +4,17 @@
  * single draw (or instanced). `update` feeds them the world's sun, rain and snow each frame.
  */
 import * as THREE from 'three/webgpu';
-import { pixelGlyphRows, type CityMapFile, type QualityTier } from '../../../src/index';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { addWorldLight, pixelGlyphRows, type CityMapFile, type QualityTier } from '../../../src/index';
+import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, scatterForest } from './forest';
+import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
 import { buildDecks, buildPavingGeometry, pavingMaterial, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones, cityYardMaterial } from './cityGround';
 import { createIslandBuildings } from './islandBuildings';
-import { createIslandGround } from './islandGround';
-import { loadIslandModels, planIslandLandmarks } from './islandModels';
+import { createIslandGround, islandBounds } from './islandGround';
+import { NearModels, loadIslandModels, planIslandLandmarks, type ScaledPlacement } from './islandModels';
 import { setIslandEnv } from './ubTsl';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
@@ -35,7 +38,7 @@ export interface IslandLook {
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   readonly yardMaterial: THREE.MeshStandardNodeMaterial | null;
-  update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number }): void;
+  update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number; x?: number; z?: number }): void;
   dispose(): void;
 }
 
@@ -99,9 +102,10 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
 
   // The original's dressing models (boats, lighthouse, firehouse, police sign), loaded before the first frame.
   const placements = planIslandLandmarks(map);
-  const ready = placements.length === 0 || !opts.assetBase
-    ? Promise.resolve()
-    : loadIslandModels([`${opts.assetBase}props.glb${opts.assetQuery ?? ''}`, `${opts.assetBase}island.glb${opts.assetQuery ?? ''}`], placements)
+  const q = opts.assetQuery ?? '';
+  const loads: Promise<void>[] = [];
+  if (placements.length > 0 && opts.assetBase) {
+    loads.push(loadIslandModels([`${opts.assetBase}props.glb${q}`, `${opts.assetBase}island.glb${q}`], placements)
       .then((models) => {
         group.add(models);
         models.traverse((o) => {
@@ -109,7 +113,49 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
           if (m.isMesh) disposables.push(m.geometry);
         });
       })
-      .catch((e) => console.warn('[Curbside] island models failed to load:', e));
+      .catch((e) => console.warn('[Curbside] island models failed to load:', e)));
+  }
+
+  // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
+  let near: NearModels | null = null;
+  const focus = { x: map.places.spawn.x, z: map.places.spawn.z };
+  if (ground?.field.rural && opts.assetBase) {
+    const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
+    const decks = graph.edges.filter((E) => E.deck && E.access === 'open');
+    const relief = bakeRelief(shapes, (x, z) => decks.some((E) => {
+      const reach = E.width / 2 + 0.5;
+      for (let i = 0; i < E.xs.length; i++) if (Math.hypot(E.xs[i] - x, E.zs[i] - z) < reach) return true;
+      return false;
+    }));
+    const bounds = islandBounds(map, graph);
+    const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
+    const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
+    const forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    if (forest) {
+      for (let i = 0; i < forest.trees.count; i++) {
+        const t = forest.trees;
+        items.push({ kind: FOREST_KINDS[t.kind[i]], x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
+      }
+      for (let i = 0; i < forest.under.count; i++) {
+        const t = forest.under;
+        items.push({ kind: UNDER_KINDS[t.kind[i]], x: t.x[i], z: t.z[i], y: t.y[i], heading: t.heading[i], sx: t.scale[i], sy: t.height[i], sz: t.scale[i] });
+      }
+    }
+    const phone = opts.tier === 'phone' || opts.tier === 'low';
+    const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+    mat.name = 'curbside-forest';
+    addWorldLight(mat);
+    disposables.push(mat);
+    loads.push(new GLTFLoader().loadAsync(`${opts.assetBase}forest.glb${q}`)
+      .then((gltf) => {
+        near = new NearModels([gltf], items, phone ? 110 : 190, mat, !phone, phone ? 1024 : 2048);
+        near.update(focus.x, focus.z);
+        group.add(near.group);
+        disposables.push(near);
+      })
+      .catch((e) => console.warn('[Curbside] forest.glb failed to load:', e)));
+  }
+  const ready = Promise.all(loads).then(() => undefined);
 
   return {
     group,
@@ -119,6 +165,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     yardMaterial,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0);
+      if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
     },
     dispose() {
       group.removeFromParent();

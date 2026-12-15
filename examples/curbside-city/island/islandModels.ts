@@ -148,3 +148,88 @@ export async function loadIslandModels(urls: readonly string[], placements: read
   }
   return group;
 }
+
+/** A model placed with its own scales (across x, up, along z). */
+export interface ScaledPlacement { kind: string; x: number; z: number; y: number; heading: number; sx: number; sy: number; sz: number }
+
+/** The first model named `kind` in the files, merged in its own paints (null if none has it). */
+export function modelGeometry(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, kind: string): THREE.BufferGeometry | null {
+  for (const g of gltfs) {
+    const root = g?.scene.children.find((c) => c.name === kind);
+    if (root) return mergeModel(root);
+  }
+  return null;
+}
+
+/**
+ * Many models (the forest, the mountains' foot) drawn near a focus only: one instanced mesh per kind, refilled with
+ * the pieces within `radius` of the focus whenever it has moved a few metres. Draws only the kinds in reach.
+ */
+export class NearModels {
+  readonly group = new THREE.Group();
+  private readonly kinds: Array<{ mesh: THREE.InstancedMesh; items: ScaledPlacement[]; cells: Map<number, number[]> }> = [];
+  private lastX = Number.NaN;
+  private lastZ = Number.NaN;
+  private static readonly CELL = 64;
+
+  constructor(gltfs: ReadonlyArray<{ scene: THREE.Object3D } | null>, items: readonly ScaledPlacement[], private readonly radius: number, material: THREE.Material, castShadow: boolean, cap = 2048) {
+    this.group.name = 'island-near-models';
+    const byKind = new Map<string, ScaledPlacement[]>();
+    for (const p of items) {
+      let l = byKind.get(p.kind);
+      if (!l) byKind.set(p.kind, (l = []));
+      l.push(p);
+    }
+    for (const [kind, list] of byKind) {
+      const geo = modelGeometry(gltfs, kind);
+      if (!geo) continue;
+      const cells = new Map<number, number[]>();
+      list.forEach((p, i) => {
+        const k = Math.floor(p.x / NearModels.CELL) * 8192 + Math.floor(p.z / NearModels.CELL);
+        let c = cells.get(k);
+        if (!c) cells.set(k, (c = []));
+        c.push(i);
+      });
+      const mesh = new THREE.InstancedMesh(geo, material, Math.min(cap, list.length));
+      mesh.name = `island-near-${kind}`;
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.count = 0;
+      mesh.frustumCulled = false;
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+      this.kinds.push({ mesh, items: list, cells });
+    }
+  }
+
+  /** Refill around (x, z) if it has moved 8 m or more since the last. */
+  update(x: number, z: number): void {
+    if (Math.abs(x - this.lastX) < 8 && Math.abs(z - this.lastZ) < 8) return;
+    this.lastX = x;
+    this.lastZ = z;
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p3 = new THREE.Vector3(), s3 = new THREE.Vector3();
+    const R = this.radius, R2 = R * R, C = NearModels.CELL;
+    for (const k of this.kinds) {
+      let n = 0;
+      const cap = k.mesh.instanceMatrix.count;
+      for (let cx = Math.floor((x - R) / C); cx <= Math.floor((x + R) / C); cx++) {
+        for (let cz = Math.floor((z - R) / C); cz <= Math.floor((z + R) / C); cz++) {
+          for (const i of k.cells.get(cx * 8192 + cz) ?? []) {
+            const p = k.items[i];
+            if ((p.x - x) ** 2 + (p.z - z) ** 2 > R2 || n >= cap) continue;
+            q.setFromAxisAngle(up, p.heading);
+            m.compose(p3.set(p.x, p.y, p.z), q, s3.set(p.sx, p.sy, p.sz));
+            k.mesh.setMatrixAt(n++, m);
+          }
+        }
+      }
+      k.mesh.count = n;
+      k.mesh.visible = n > 0;
+      k.mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  dispose(): void {
+    for (const k of this.kinds) k.mesh.geometry.dispose();
+  }
+}

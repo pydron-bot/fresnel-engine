@@ -27,4 +27,6 @@ export const CURBSIDE_MAP_STYLE: MapCityBuilderOptions = {
   skipWaterfront: true,
   // The graph maps' ground is the original's (`island/islandGround.ts`); the City keeps its paved plane.
   skipGround: true,
+  // The props as the original draws them: forest.glb's and props.glb's own paints, at the map's scale.
+  propModelPaints: true,
 };

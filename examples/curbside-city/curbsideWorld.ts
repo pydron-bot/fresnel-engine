@@ -289,7 +289,8 @@ export function enhanceCurbsideVisualParity(
       const trunkMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a3525, roughness: 0.95 });
       const crownMat = new THREE.MeshStandardNodeMaterial({ color: 0x264b2c, roughness: 0.88 });
       const treeSpots: [number, number, number][] = [];
-      for (let i = 0; i < 4200 && treeSpots.length < 2400; i++) {
+      // The original's forest (`island/forest.ts`) grows the valley's trees now: none of these.
+      for (let i = 0; i < (islandLook.ground ? 0 : 4200) && treeSpots.length < 2400; i++) {
         const tx = (hash1(i * 19 + 7) - 0.5) * 1400;
         const tz = (hash1(i * 23 + 13) - 0.5) * 1400;
         if (Math.abs(tx) < 130 && Math.abs(tz - 60) < 130) continue;
@@ -316,7 +317,7 @@ export function enhanceCurbsideVisualParity(
       trunks.instanceMatrix.needsUpdate = true;
       crowns.instanceMatrix.needsUpdate = true;
       if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
-      group.add(trunks, crowns);
+      if (treeSpots.length > 0) group.add(trunks, crowns);
       disposables.push(trunkGeo, crownGeo, trunkMat, crownMat);
     }
   }
@@ -676,7 +677,7 @@ export function enhanceCurbsideVisualParity(
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
   ) => {
     if (env) {
-      islandLook.update({ sunDir: env.sunDir, rain: env.rain, snow: env.snow });
+      islandLook.update({ sunDir: env.sunDir, rain: env.rain, snow: env.snow, x: px, z: pz });
       shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);

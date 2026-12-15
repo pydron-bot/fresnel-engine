@@ -201,6 +201,8 @@ export interface MapCityBuilderOptions {
   skipGround?: boolean;
   /** Skip the builder's city zones (park, plaza, carpark surfaces) when the game draws its own. */
   skipCityZones?: boolean;
+  /** The props' GLB models in their own paints and at their map scale (`PropInstancerOptions.modelPaints`). */
+  propModelPaints?: boolean;
   /**
    * 6.8.0: brightness of the asphalt (roads and car parks) against the built-in texture's (a linear gain on its albedo;
    * default 1). Curbside's original draws its roads in a paler asphalt.
@@ -1357,7 +1359,7 @@ export class MapCityBuilder {
 
     // 6. All 7,788+ Placed Street Props, Streetlamps, Trees & Palms via PropInstancer!
     if (map.props && map.props.length > 0) {
-      this.props = new PropInstancer(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable });
+      this.props = new PropInstancer(scene, map.props, collisionWorld, undefined, { knockable: opts.knockable, modelPaints: opts.propModelPaints });
     }
 
     // 7. 11 Exact Plaza Fountains + 13 Cycling Lawn Sprinklers (stone basins + shimmering animated water arcs!)
