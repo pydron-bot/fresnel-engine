@@ -28,6 +28,7 @@ import { holdShadows, NO_SHADOW_HOLD, NO_DEPTH, TRANSMISSIVE, type WorldQuery } 
 import { advanceBlueNoise } from '../core/bluenoise';
 import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
+import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
 import { CLOUD_BASE, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
@@ -512,6 +513,7 @@ export function buildPost(
   world: WorldQuery, renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, s: Settings,
   volHide: THREE.Object3D[] = [], topFallback: TopDownFallback | null = null, clouds: CloudSystem | null = null,
   batchE: BatchEPostDeps | null = null,
+  late: LateLayer | null = null,
 ): Post {
   // Show → shader features is an overlay panel, world occlusion / water cascades / clusters / LOD error / terrain VT & LOD /
   // energy loss / material complexity are drawn by the materials themselves, and history length replaces the finished image at the end.
@@ -1273,6 +1275,22 @@ export function buildPost(
       for (let i = 0; i < 10; i++) sum.addAssign(src.sample(screenUV.sub(v.mul(i / 9 - 0.5))).rgb);
       return vec4(sum.div(10), 1);
     })();
+  }
+
+  // ---- late layer (lateLayer.ts): effects drawn after TAA and motion blur, so they write no velocity and never enter
+  // the TAA history; composited premultiplied-over in HDR, before DoF, bloom and tone mapping.
+  if (late && final) {
+    late.sceneDepth.value = (depthOf() as N).value;
+    if (late.sceneColor) {
+      const src = own(convertToTexture(color)) as N;
+      late.sceneColor.value = src.value;
+      color = src;
+    }
+    const latePass = own(new LateLayerPassNode(late, camera, () => postPrewarming));
+    const lt = latePass.getTextureNode('output') as N;
+    const on = latePass.uOn;
+    const base = color;
+    color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
   }
 
   // ---- I1: Depth of Field (`cinematic bokeh` physical f-stop + polygonal aperture vs three's built-in DoF, plus Show → CoC tiles)
