@@ -4415,16 +4415,36 @@ const loop = new EngineLoop({
       stepLeftCar(dt);
     }
 
-    // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
+    // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + decoupled mouse/stick aim strafing!
     const footYawRef = classicOverhead ? 0 : camRig.yaw;
     // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
     const mv = autoDemo || custody ? NO_MOVE : controls.readMove();
     const jumpNow = jumpQueued && !custody;
     jumpQueued = false;
+    // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
+    // moves screen-relative while the body faces the cursor/aim (1:1 original src/core/input.ts). 1P & chase unchanged.
+    let topDownAimYaw: number | undefined;
+    if (onFoot && classicOverhead && !autoDemo && !custody && !player.ragdoll) {
+      if (controls.mouseAimLive()) {
+        const r = canvasEl.getBoundingClientRect();
+        const mp = controls.mousePosition;
+        const tmpG = { x: 0, z: 0 };
+        if (groundUnderCursor(camera, mp.x - r.left, mp.y - r.top, r.width, r.height, tmpG, player.position.y)) {
+          const tmpD = { x: 0, y: 0 };
+          aimToward(player.position.x, player.position.z, tmpG.x, tmpG.z, tmpD);
+          if (tmpD.x !== 0 || tmpD.y !== 0) topDownAimYaw = Math.atan2(tmpD.x, -tmpD.y);
+        }
+      } else {
+        const preAim = controls.readAim();
+        if (preAim.active && controls.lastDevice !== 'keyboard') {
+          topDownAimYaw = Math.atan2(preAim.x, -preAim.y);
+        }
+      }
+    }
     player.update(
       dt,
       simTime,
-      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow } : null,
+      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow, aimYaw: topDownAimYaw } : null,
       collision,
     );
 

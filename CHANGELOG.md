@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Top-down screen-relative strafing (`ext/topdown-strafe`)
+- Added optional `aimYaw?: number` to `CharacterControlInput` in `src/physics/character.ts`: when provided, movement integrates velocity along the screen/camera-relative `(moveX, moveY)` vector while `yaw` turns independently toward `aimYaw`. When omitted (first-person and chase views), behavior is unchanged.
+- Updated `examples/curbside-city/main.ts` to pass the top-down cursor / twin-stick aim heading as `aimYaw` to `player.update(...)` in overhead view so WASD moves screen-relative while the character faces the cursor (1:1 original `src/core/input.ts`).
+- Added unit tests in `tests/topDownStrafe.test.ts`.
+
 ### Curved road traffic, sidewalks, causeways & stingers (`ext/curved-traffic`)
 - Updated `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`) to sample each edge's `via` curve points via centripetal Catmull-Rom (`CURVE_SHAPE_STEP = 16 m`, `24 m` for causeways) into intermediate `shape: true` (`hasSignal: false`) nodes and preserve `edge.style`, while leaving The City's straight roads unchanged. Added `RoadGraph.realNodes()`.
 - Marked causeway shape nodes with `shape: true` in `examples/curbside-city/bridges.ts`.

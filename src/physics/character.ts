@@ -101,6 +101,11 @@ export interface CharacterControlInput {
   cameraYaw: number;
   sprint: boolean;
   jump: boolean;
+  /**
+   * Optional independent facing/aim yaw (rad). When set (e.g. top-down mouse or twin-stick aim),
+   * movement stays screen/camera-relative along `(moveX, moveY)` while the body turns to `aimYaw`.
+   */
+  aimYaw?: number;
 }
 
 export class CharacterActor {
@@ -117,6 +122,8 @@ export class CharacterActor {
   /** Active ragdoll controller (soft limits, NASA NBP, PD muscles, self-preservation, rotational impacts). */
   readonly activeRagdoll = new ActiveRagdollController();
 
+  private velX = 0;
+  private velZ = 0;
   private velY = 0;
   private grounded = true;
   private gaitPhase = 0;
@@ -471,27 +478,50 @@ export class CharacterActor {
     if (ctrl && this.recoveryT >= 0.99) {
       const len = Math.hypot(ctrl.moveX, ctrl.moveY);
       const maxSpd = ctrl.sprint ? 7.4 : 4.2;
-      if (len > 0.05) {
+      const prevX = this.position.x;
+      const prevZ = this.position.z;
+
+      if (ctrl.aimYaw !== undefined && Number.isFinite(ctrl.aimYaw)) {
+        // Decoupled strafing (top-down mouse / twin-stick): move along screen-relative input while facing aimYaw.
         const fwdX = -Math.sin(ctrl.cameraYaw);
         const fwdZ = -Math.cos(ctrl.cameraYaw);
         const rightX = Math.cos(ctrl.cameraYaw);
         const rightZ = -Math.sin(ctrl.cameraYaw);
-        const wx = (fwdX * ctrl.moveY + rightX * ctrl.moveX) / Math.max(1, len);
-        const wz = (fwdZ * ctrl.moveY + rightZ * ctrl.moveX) / Math.max(1, len);
-        const desiredYaw = Math.atan2(wx, wz);
-        let diff = desiredYaw - this.yaw;
+        const scale = len > 0.05 ? (maxSpd * Math.min(1, len)) / Math.max(1, len) : 0;
+        const targetVx = len > 0.05 ? (fwdX * ctrl.moveY + rightX * ctrl.moveX) * scale : 0;
+        const targetVz = len > 0.05 ? (fwdZ * ctrl.moveY + rightZ * ctrl.moveX) * scale : 0;
+        const blend = Math.min(1, safeDt * (len > 0.05 ? 15 : 16));
+        this.velX += (targetVx - this.velX) * blend;
+        this.velZ += (targetVz - this.velZ) * blend;
+        this.speed = Math.hypot(this.velX, this.velZ);
+        let diff = ctrl.aimYaw - this.yaw;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        this.yaw += diff * Math.min(1, safeDt * 16);
-        this.speed += (maxSpd * Math.min(1, len) - this.speed) * Math.min(1, safeDt * 15);
+        this.yaw += diff * Math.min(1, safeDt * 18);
+        this.position.x += this.velX * safeDt;
+        this.position.z += this.velZ * safeDt;
       } else {
-        this.speed += (0 - this.speed) * Math.min(1, safeDt * 16);
+        if (len > 0.05) {
+          const fwdX = -Math.sin(ctrl.cameraYaw);
+          const fwdZ = -Math.cos(ctrl.cameraYaw);
+          const rightX = Math.cos(ctrl.cameraYaw);
+          const rightZ = -Math.sin(ctrl.cameraYaw);
+          const wx = (fwdX * ctrl.moveY + rightX * ctrl.moveX) / Math.max(1, len);
+          const wz = (fwdZ * ctrl.moveY + rightZ * ctrl.moveX) / Math.max(1, len);
+          const desiredYaw = Math.atan2(wx, wz);
+          let diff = desiredYaw - this.yaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          this.yaw += diff * Math.min(1, safeDt * 16);
+          this.speed += (maxSpd * Math.min(1, len) - this.speed) * Math.min(1, safeDt * 15);
+        } else {
+          this.speed += (0 - this.speed) * Math.min(1, safeDt * 16);
+        }
+        this.velX = Math.sin(this.yaw) * this.speed;
+        this.velZ = Math.cos(this.yaw) * this.speed;
+        this.position.x += this.velX * safeDt;
+        this.position.z += this.velZ * safeDt;
       }
-
-      const prevX = this.position.x;
-      const prevZ = this.position.z;
-      this.position.x += Math.sin(this.yaw) * this.speed * safeDt;
-      this.position.z += Math.cos(this.yaw) * this.speed * safeDt;
       if (collisionWorld) {
         const res = collisionWorld.resolveSweptCircle(prevX, prevZ, this.position.x, this.position.z, 0.45, undefined, this.resolveScratch);
         if (res.hit) {
