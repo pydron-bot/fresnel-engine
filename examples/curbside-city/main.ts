@@ -16,7 +16,8 @@
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
  * draws with node materials. URL: `?map=city|lowkey|northridge|testlake`, `?tier=phone|low|medium|high|ultra`,
- * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|snow`, `?look=x,z`, `?demo=auto`.
+ * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
+ * `?demo=auto`.
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
