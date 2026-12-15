@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Map Quality Audit — All 4 Curbside Maps (`ext/map-audit`)
+- Added **`docs/MAP_AUDIT.md`** and side-by-side Quadro P1000 comparison screenshots under **`docs/map-audit/`** auditing **Low Key** (most thorough), **Northridge**, **Test Lake**, and **The City** against Original Curbside: verified 100% byte-identical map JSONs, pinpointed exact `src/world/cityMap.ts` & `src/world/propInstancer.ts` root causes (tropical conifers, missing Low Key sidewalks/curbs/slips/bunting & boxy cottages, `sidewalkMaps` on sand, 47 unhandled Northridge landmark prop kinds & flat `y=0.01` mountains, dropped `water` surface on Test Lake), ranked by visibility with fix sizes.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
