@@ -21,6 +21,7 @@ import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildIslandShore } from './islandShore';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
+import { buildIslandLook } from './island/islandLook';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -208,6 +209,11 @@ export function enhanceCurbsideVisualParity(
   const legacyCross = city.group.getObjectByName('city-crosswalks');
   if (legacyCross) legacyCross.visible = false;
 
+  // 0. The original's map look, ported 1:1 (`island/`): its paving on every map.
+  const islandLook = buildIslandLook(data, { districtAt: (x, z) => city.areaMap.lookup(x, z).style, tier });
+  group.add(islandLook.group);
+  disposables.push(islandLook);
+
   // 1. Apply lush authentic combed grass + wildflowers / pine-needle forest texture to Low Key / Northridge land polygon!
   let shore: ReturnType<typeof buildIslandShore> = null;
   let lakeWater: ReturnType<typeof buildMapLakeWater> = null;
@@ -352,7 +358,8 @@ export function enhanceCurbsideVisualParity(
 
   const ROAD_WORDS = ['STOP', 'SLOW', 'BUS', 'ONLY', 'XING'] as const;
   let edgeIdx = 0;
-  for (const e of city.graph.edges) {
+  // The original's paving (`island/islandPaving.ts`) paints every map's markings now: none of these.
+  for (const e of islandLook ? [] : city.graph.edges) {
     if (e.from > e.to) continue;
     edgeIdx++;
     if (hasCurvedRoads) continue; // curved road markings handled along `edge.via` by `MapCityBuilder`
@@ -424,7 +431,7 @@ export function enhanceCurbsideVisualParity(
     const isRainbow = mapId === 'city' && areaStyle === 'arts';
 
     // Stop bars + dense 9-bar zebra crosswalks (rainbow bars in Neon Mile!)
-    for (const s of [-1, 1]) {
+    for (const s of islandLook ? [] : [-1, 1]) {
       const sb1 = new THREE.PlaneGeometry(0.42, 6.2);
       sb1.rotateX(-Math.PI / 2);
       sb1.translate(n.x + s * 11.4, 0.064, n.z + s * 2.5);
@@ -657,6 +664,7 @@ export function enhanceCurbsideVisualParity(
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
   ) => {
     if (env) {
+      islandLook.update({ sunDir: env.sunDir, rain: env.rain, snow: env.snow });
       shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);

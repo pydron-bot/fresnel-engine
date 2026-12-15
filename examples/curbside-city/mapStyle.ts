@@ -20,4 +20,6 @@ export const CURBSIDE_MAP_STYLE: MapCityBuilderOptions = {
    * twice the builder's texture's mean (0.035, 0.037, 0.043): its roads read pale lavender-grey, not near black.
    */
   asphaltGain: 2,
+  // The original's paving, ported 1:1, paves every map (`island/islandPaving.ts`).
+  skipPaving: true,
 };

@@ -191,6 +191,15 @@ export interface MapCityBuilderOptions {
   /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
   skipLotBuildings?: boolean;
   /**
+   * Skip the builder's own road surfaces, centrelines, junction pads and crossings, and the map's pads (car parks,
+   * driveways), when the game paves the map itself (Curbside: the original's paving, ported 1:1).
+   */
+  skipPaving?: boolean;
+  /** Skip the builder's piers, slips and boats when the game draws its own waterfront. */
+  skipWaterfront?: boolean;
+  /** Skip the builder's ground surfaces (land, sand, the country's grounds, the sea plane) when the game draws its own ground. */
+  skipGround?: boolean;
+  /**
    * 6.8.0: brightness of the asphalt (roads and car parks) against the built-in texture's (a linear gain on its albedo;
    * default 1). Curbside's original draws its roads in a paler asphalt.
    */
@@ -612,7 +621,7 @@ export class MapCityBuilder {
     addMergedPbrSurf(biomeFlatGeos, grassMaps, 0.06, 'biome-detail-surfaces');
 
     // 2b. Map Pads (driveways & shop carparks on rural/coastal maps), Wooden Piers & Moored Boats!
-    if (map.pads && map.pads.length > 0) {
+    if (!opts.skipPaving && map.pads && map.pads.length > 0) {
       const padGeos: THREE.BufferGeometry[] = [];
       const driveGeos: THREE.BufferGeometry[] = [];
       const bayLineGeos: THREE.BufferGeometry[] = [];
@@ -657,7 +666,7 @@ export class MapCityBuilder {
       }
     }
 
-    if ((map.piers && map.piers.length > 0) || (map.slips && map.slips.length > 0)) {
+    if (!opts.skipWaterfront && ((map.piers && map.piers.length > 0) || (map.slips && map.slips.length > 0))) {
       const woodGeos: THREE.BufferGeometry[] = [];
       const lampGeos: THREE.BufferGeometry[] = [];
       for (const p of map.piers ?? []) {
@@ -732,7 +741,7 @@ export class MapCityBuilder {
       }
     }
 
-    if (map.boats && map.boats.length > 0) {
+    if (!opts.skipWaterfront && map.boats && map.boats.length > 0) {
       const boatGeos: THREE.BufferGeometry[] = [];
       const stripes = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x06b6d4, 0x8b5cf6];
       for (const b of map.boats) {
@@ -834,7 +843,7 @@ export class MapCityBuilder {
       return g;
     };
 
-    for (const e of this.graph.edges) {
+    for (const e of opts.skipPaving ? [] : this.graph.edges) {
       if (e.from > e.to) continue; // draw undirected segment once
       const a = this.graph.nodes[e.from];
       const b = this.graph.nodes[e.to];
@@ -864,7 +873,7 @@ export class MapCityBuilder {
       yg.translate(mx, 0.054, mz);
       yellowGeos.push(prepWorldUv(yg, 2.8, 0xd8a228));
     }
-    for (const n of this.graph.nodes) {
+    for (const n of opts.skipPaving ? [] : this.graph.nodes) {
       const pad = new THREE.PlaneGeometry(16.4, 16.4);
       pad.rotateX(-Math.PI / 2);
       pad.translate(n.x, 0.042, n.z);

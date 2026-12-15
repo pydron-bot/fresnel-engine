@@ -362,7 +362,9 @@ export function buildLowKeyFidelity(map: CityMapFile): LowKeyFidelityBuild {
   const uNight = uniform(0);
 
   // 1. White sidewalks & kerbs (1 draw)
-  const sidewalks = buildLowKeySidewalks(map);
+  // (The sidewalks are the original's paving's now: `island/islandPaving.ts`.)
+  const sidewalks = null as THREE.Mesh | null;
+  void buildLowKeySidewalks;
   if (sidewalks) {
     group.add(sidewalks);
     disposables.push(sidewalks.geometry, sidewalks.material as THREE.Material);

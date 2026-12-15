@@ -1,0 +1,94 @@
+/**
+ * The original's shared shader helpers (`render/shaderLib.ts` UB_COMMON) in TSL, for the island builders ported 1:1
+ * from its `render/island/*` GLSL: the PCG lattice hash, the noise texture's value noise and fBm, the
+ * anti-aliased band and line, the cloud shadows, the sun glint, plus the world uniforms those shaders read that the
+ * engine's `worldLight` doesn't carry (sun direction, wetness, rain, snow cover). One set for every material, set
+ * each frame by `setIslandEnv` (no compiles: uniforms).
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+// TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const {
+  abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
+  smoothstep, uint, uniform, uvec2, vec2, vec3,
+} = TSL as any;
+import { worldFbm, worldLight, worldNoise } from '../../../src/index';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type N = any;
+
+/** The world uniforms the island shaders read beyond `worldLight` (`uSunDir`, `uWetness`, `uRain`, `uSnow`). */
+export const islandEnv = {
+  sunDir: uniform(new THREE.Vector3(0.45, 0.78, 0.42).normalize()),
+  wetness: uniform(0),
+  rain: uniform(0),
+  snow: uniform(0),
+};
+
+/** Each frame: the sun (toward it), rain 0..1 (wetness follows it) and snow cover 0..1. */
+export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number): void {
+  islandEnv.sunDir.value.copy(sunDir).normalize();
+  islandEnv.rain.value = rain;
+  islandEnv.wetness.value = rain;
+  islandEnv.snow.value = snow;
+}
+
+/** An sRGB colour as linear (the original's `srgb(r, g, b)`: `pow(c, 2.2)`), folded at build. */
+export const srgb = (r: number, g: number, b: number): N => vec3(r ** 2.2, g ** 2.2, b ** 2.2);
+
+/** `ubHash`: a floored lattice point through one PCG round, 0..1. */
+export const ubHash = Fn(([p]: [N]) => {
+  const q = uvec2(ivec2(p).add(ivec2(1048576, 1048576))).toVar();
+  const v = q.x.mul(uint(1597334677)).bitXor(q.y.mul(uint(3812015801)));
+  const state = v.mul(uint(747796405)).add(uint(2891336453)).toVar();
+  const word = state.shiftRight(state.shiftRight(uint(28)).add(uint(4))).bitXor(state).mul(uint(277803737)).toVar();
+  return float(word.shiftRight(uint(22)).bitXor(word)).mul(1 / 4294967296);
+}).setLayout({ name: 'islHash', type: 'float', inputs: [{ name: 'p', type: 'vec2' }] });
+
+/** `ubNoise`: smooth value noise, 0..1. */
+export const ubNoise = (p: N): N => worldNoise(p);
+/** `ubFbm`: three octaves. */
+export const ubFbm = (p: N): N => worldFbm(p);
+
+/** `ubBand`: 1 inside [a, b], anti-aliased over width w. */
+export function ubBand(x: N, a: N, b: N, w: N): N {
+  const A = float(a), B = float(b), W = float(w);
+  return smoothstep(A.sub(W), A.add(W), x).sub(smoothstep(B.sub(W), B.add(W), x));
+}
+/** `ubLine`: 1 where |x| < r, anti-aliased. */
+export function ubLine(x: N, r: N, w: N): N {
+  const R = float(r), W = float(w);
+  return float(1).sub(smoothstep(R.sub(W), R.add(W), abs(x)));
+}
+
+/** `ubCloudShade` (no flyer): drifting cloud shadows by day, a multiplier for a surface's base colour. */
+export function ubCloudShade(xz: N): N {
+  const day = float(1).sub(worldLight.night);
+  const t = worldLight.time;
+  const p = xz.add(t.mul(vec2(3.6, 1.3))).mul(0.026);
+  const cover = float(0.6 + 0.2 * 0).add(sin(t.mul(0.013)).mul(0.05));
+  const c = smoothstep(cover, cover.add(0.08), ubFbm(p));
+  const shade = float(1).sub(float(0.28).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
+  return select(day.lessThan(0.02), float(1), shade);
+}
+
+/** `ubGlint`: a tight sun highlight where the reflection points at the eye, by day only. */
+export function ubGlint(wp: N, n: N, sharp: number): N {
+  const v = normalize(cameraPosition.sub(wp));
+  const s = max(dot(reflect(islandEnv.sunDir.negate(), n), v), 0);
+  return pow(s, sharp).mul(float(1).sub(worldLight.night));
+}
+
+/** `ubMist` and its colour, with the valley's weight. */
+export function ubMist(xz: N, y: N, dw: number): N {
+  const q = xz.mul(0.03).add(worldLight.time.mul(vec2(0.021, 0.008)));
+  const n = smoothstep(0.35, 0.7, ubFbm(q));
+  return min(worldLight.mist.mul(dw).mul(n.mul(0.85).add(0.15)), 1).mul(float(1).sub(smoothstep(0, 5, y)));
+}
+export const ubMistColour = (): N => mix(vec3(0.6, 0.62, 0.66), worldLight.skyTint, 0.22);
+
+/** A 2×2 rotation of p by the rows (a, b; c, d) as GLSL's `mat2(a, b, c, d) * p` (column-major). */
+export const mat2mul = (a: number, b: number, c: number, d: number, p: N): N => vec2(p.x.mul(a).add(p.y.mul(c)), p.x.mul(b).add(p.y.mul(d)));
+
+export { abs, cos, fract, sin };
