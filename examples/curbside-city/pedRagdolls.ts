@@ -171,13 +171,13 @@ export class PedRagdolls {
       a.applyImpulseAtJoint(joint, this.tmp2.set(dx / d, 0.05, dz / d), 9);
     } else if (cause === 'blast') {
       dir.y = 0.75;
-      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 1.9, 5, 14));
+      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 2.8, 7, 18));
     } else if (cause === 'car') {
       dir.y = 0.5;
-      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 1.5, 5, 13));
+      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 2.4, 6, 16));
     } else {
       dir.y = 0.35;
-      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 1.4, 3.5, 10));
+      a.triggerRagdoll(dir, THREE.MathUtils.clamp(push * 1.8, 4, 12));
     }
     return true;
   }
