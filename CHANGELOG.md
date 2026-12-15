@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Tier-change freeze fix (`ext/tier-freeze-fix`)
+- Fixed `GamePipeline.render()` (`src/webgpu/game/gamePipeline.ts`) letting live game frames slip into synchronous `renderFrame()` during `startAsyncApply()` / `prewarm()` yields by gating internal renders with a synchronous `inInternalRender` flag (never held across `await`) and aborting `recordFrame()` post-`updateBefore` when the slice deadline has already tripped.
+- Added `sliceMs?: number` to `GamePipeline.prewarm()` and exported `LOADING_SLICE_MS = 200` alongside `RECORD_SLICE_MS = 40` so initial loading-screen prewarm avoids 40 ms slice overhead while mid-game tier switches stay sliced.
+- Paused Curbside simulation, audio, and live rendering (`tierApplying || pipeline.isApplying`) in `examples/curbside-city/main.ts` during `applyTier()`, holding the last clean frame under the notice as original Curbside does while in Settings.
+- Converted `ubBand`/`ubLine` (`examples/curbside-city/island/ubTsl.ts`) to reusable `TSL.Fn` layouts, deduplicated `pWet`/`pDamp` in `islandPaving.ts` and `landOnly` in `islandGround.ts`, and added `.toVar()` to reused temporaries in `worldNoise`/`worldFbm` (`src/world/worldLight.ts`) and `Fsr1Node` (`src/webgpu/post/cameraOptics.ts`).
+- Quadro P1000 High → Phone re-trace (`docs/tier-freeze-fix/REPORT.md`): longest `rAF` gap `9,983 → 1,349.9 ms` WebGPU (`-86.5%`), `12,216 → 1,566.6 ms` WebGL 2 (`-87.2%`); click → done `15,967 → 6,474 ms` WebGPU (`-59.5%`), `18,895 → 7,722 ms` WebGL 2 (`-59.1%`); startup prewarm `20,768 → 19,626 ms` WebGPU (`-5.5%`), `27,639 → 24,792 ms` WebGL 2 (`-10.3%`), with 0 `writeBuffer` stalls and 0 live-rAF stalls.
+
 ## 6.11.1
 
 ### Curbside front-door UI 1:1 port (`ext/front-door`)

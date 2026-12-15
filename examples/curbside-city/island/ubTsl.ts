@@ -83,15 +83,39 @@ export const ubNoise = (p: N): N => worldNoise(p);
 /** `ubFbm`: three octaves. */
 export const ubFbm = (p: N): N => worldFbm(p);
 
+const ubBandFn = Fn(([x, a, b, w]: [N, N, N, N]) => {
+  return smoothstep(a.sub(w), a.add(w), x).sub(smoothstep(b.sub(w), b.add(w), x));
+}).setLayout({
+  name: 'islBand',
+  type: 'float',
+  inputs: [
+    { name: 'x', type: 'float' },
+    { name: 'a', type: 'float' },
+    { name: 'b', type: 'float' },
+    { name: 'w', type: 'float' },
+  ],
+});
+
 /** `ubBand`: 1 inside [a, b], anti-aliased over width w. */
 export function ubBand(x: N, a: N, b: N, w: N): N {
-  const A = float(a), B = float(b), W = float(w);
-  return smoothstep(A.sub(W), A.add(W), x).sub(smoothstep(B.sub(W), B.add(W), x));
+  return ubBandFn(float(x), float(a), float(b), float(w));
 }
+
+const ubLineFn = Fn(([x, r, w]: [N, N, N]) => {
+  return float(1).sub(smoothstep(r.sub(w), r.add(w), abs(x)));
+}).setLayout({
+  name: 'islLine',
+  type: 'float',
+  inputs: [
+    { name: 'x', type: 'float' },
+    { name: 'r', type: 'float' },
+    { name: 'w', type: 'float' },
+  ],
+});
+
 /** `ubLine`: 1 where |x| < r, anti-aliased. */
 export function ubLine(x: N, r: N, w: N): N {
-  const R = float(r), W = float(w);
-  return float(1).sub(smoothstep(R.sub(W), R.add(W), abs(x)));
+  return ubLineFn(float(x), float(r), float(w));
 }
 
 /** `ubCloudShade` (no flyer): drifting cloud shadows by day, a multiplier for a surface's base colour. */

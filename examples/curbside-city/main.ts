@@ -271,7 +271,7 @@ import {
   SirenSlots,
   BlastFlashes,
 } from '../../src/index';
-import { GamePipeline, GameSky } from '../../src/webgpu';
+import { GamePipeline, GameSky, LOADING_SLICE_MS, RECORD_SLICE_MS } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
@@ -4051,6 +4051,8 @@ function applyLoadSizes(t: QualityTier): void {
  * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
  */
 let tierApplyGen = 0;
+let tierApplying = false;
+let tierAudioWasMuted = true;
 const tierStepMs: Record<string, number> = {};
 let tierNoticeEl: HTMLDivElement | null = null;
 function showTierNotice(on: boolean): void {
@@ -4080,28 +4082,41 @@ async function applyTier(t: QualityTier): Promise<void> {
     return;
   }
   const gen = ++tierApplyGen;
-  showTierNotice(true);
-  await afterPaint();
-  const steps: [string, () => void][] = [
-    ['fx', () => swapFxTier(t)],
-    ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
-    ['pools', () => applyLoadSizes(t)],
-    ['shadows', () => sky.setShadowMapSize(shadowSize)],
-  ];
-  for (const [name, run] of steps) {
-    if (gen !== tierApplyGen) return; // a newer pill press took over
-    const t0 = performance.now();
-    run();
-    tierStepMs[name] = performance.now() - t0;
-    await afterPaint();
+  if (!tierApplying) {
+    tierAudioWasMuted = radioAudio.muted;
+    if (!tierAudioWasMuted) radioAudio.setMuted(true);
   }
-  if (gen !== tierApplyGen) return;
-  curbsidePrewarmed = null;
-  // The pipeline's own badge takes over for its background apply.
-  const applying = pipeline.setQualityAsync(t, tierLook(t));
-  showTierNotice(false);
-  await applying;
-  if (gen === tierApplyGen) await prewarmCurbside();
+  tierApplying = true;
+  showTierNotice(true);
+  try {
+    await afterPaint();
+    const steps: [string, () => void][] = [
+      ['fx', () => swapFxTier(t)],
+      ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
+      ['pools', () => applyLoadSizes(t)],
+      ['shadows', () => sky.setShadowMapSize(shadowSize)],
+    ];
+    for (const [name, run] of steps) {
+      if (gen !== tierApplyGen) return; // a newer pill press took over
+      const t0 = performance.now();
+      run();
+      tierStepMs[name] = performance.now() - t0;
+      await afterPaint();
+    }
+    if (gen !== tierApplyGen) return;
+    curbsidePrewarmed = null;
+    // The pipeline's own badge takes over for its background apply.
+    const applying = pipeline.setQualityAsync(t, tierLook(t));
+    showTierNotice(false);
+    await applying;
+    if (gen === tierApplyGen) await prewarmCurbside();
+  } finally {
+    if (gen === tierApplyGen) {
+      tierApplying = false;
+      showTierNotice(false);
+      if (!tierAudioWasMuted) radioAudio.setMuted(false);
+    }
+  }
 }
 const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => void applyTier(t)));
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
@@ -4168,7 +4183,7 @@ const loop = new EngineLoop({
     // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
     car.capturePrevious();
     player.capturePrevious();
-    if (ended || paused) return;
+    if (ended || paused || tierApplying || pipeline.isApplying) return;
     simTime += dt;
     lifeSeconds += dt;
     // v6.6.0: the knockables' and poles' clock (each car is checked where it steps, before its walls).
@@ -5924,6 +5939,9 @@ const loop = new EngineLoop({
     car.commitVisualPose();
   },
   onRender(dt, alpha, emaMs) {
+    // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
+    // (matches original Curbside pausing sim + audio + rendering while in Settings).
+    if (tierApplying || pipeline.isApplying) return;
     car.interpolate(alpha);
     syncCarWear();
     player.interpolate(alpha);
@@ -6840,6 +6858,7 @@ function prewarmCurbside(): Promise<void> {
         includeHidden: true,
         runtimeEffects: ['ssr', 'motionBlur'],
         batches: 8,
+        sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
         onProgress: (done, total, phase) => {
           if (phase === 'build') loadProgress.set('shaders', done / total, `${done} / ${total}`);
           else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);

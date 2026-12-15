@@ -141,16 +141,26 @@ export function setLampsOut(heads: ArrayLike<number>, n: number): void {
 // ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
 
 /** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
-export function worldNoise(p: N): N {
-  const i = floor(p);
-  const f = fract(p);
+const worldNoiseFn = Fn(([p]: [N]) => {
+  const q = p.toVar();
+  const i = floor(q);
+  const f = fract(q).toVar();
   const u = f.mul(f).mul(float(3).sub(f.mul(2)));
   return worldLight.noise.sample(i.add(u).add(0.5).mul(1 / NOISE_SIZE)).r;
+});
+
+export function worldNoise(p: N): N {
+  return worldNoiseFn(p);
 }
+
+const worldFbmFn = Fn(([p]: [N]) => {
+  const q = p.toVar();
+  return worldNoiseFn(q).mul(0.6).add(worldNoiseFn(q.mul(2.13).add(17)).mul(0.28)).add(worldNoiseFn(q.mul(4.37).add(41)).mul(0.12));
+});
 
 /** `ubFbm`: three octaves of `worldNoise`. */
 export function worldFbm(p: N): N {
-  return worldNoise(p).mul(0.6).add(worldNoise(p.mul(2.13).add(17)).mul(0.28)).add(worldNoise(p.mul(4.37).add(41)).mul(0.12));
+  return worldFbmFn(p);
 }
 
 /**
