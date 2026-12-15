@@ -59,6 +59,13 @@ white void at the City's edge, no sea round the City (the original's ends at the
 ### Engine: time-sliced prewarm record frames (the tier-change freeze)
 - A Quadro P1000 trace of High → Phone (`ext/tier-freeze-trace`) found the freeze inside `GamePipeline`'s record frames: each built every object it reached synchronously, so the first one built the whole post chain, the shadow passes and a share of the materials in one 7.1 s (WebGPU) / 8.6 s (WebGL 2) task, with 2.4–4.1 s tasks after it. `recordFrame` now takes a budget (`RECORD_SLICE_MS`, 40 ms): past it, the frame skips its remaining objects and is recorded again after a yield (prepared objects are cache hits, so each slice builds the next ones; at least one object per slice). `prewarm()` and the background apply (`setQualityAsync`, `applySettingsAsync`) record each batch until a slice gets through. The same pipelines are compiled (bench:ci: 0 compiles after warm-up); single native calls inside one object (a 2.7 s `writeBuffer`, WebGL's `getProgramParameter`) are not split.
 
+### Quadro P1000 real-GPU re-test (`6.10.0`)
+- Added `REPORT.md` and `docs/gpu-retest-6100/*.png` measuring `6.9.0` effects (`CurbsideFx` explosions, 3-car chain,
+  burning night wreck, grenade among 16 people, and active ragdoll CPU cost at per-tier caps), `6.10.0` map fidelity
+  across all 4 maps × chase/hood/1P at `phone` tier (all ~60 fps, peak 101 draws / 207k tris), the first-person firing
+  pale-wedge root cause (`examples/curbside-city/weapons.ts:420, 676–679, 1064`), and High → Phone HUD pill click
+  blocking (`3.2–3.7 s` synchronous work in `applyTier` before `setQualityAsync` yields).
+
 ## 6.10.0
 
 ### Test setup

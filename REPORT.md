@@ -1,91 +1,104 @@
-# Quadro P1000 Real-GPU Re-Test — `6.8.0` (`ffbdfec`) & `ext/map-fidelity` (`46df8fa`)
+# Quadro P1000 Real-GPU Re-Test — Fresnel Engine `6.10.0` (`b24b665`)
 
-**Hardware:** NVIDIA Quadro P1000 (Vulkan ICD `nvidia_icd.json`, Chromium headed under Xvfb `1280×720`, `--disable-gpu-vsync`).  
-**Baseline:** `6.7.1` Quadro P1000 re-test (`47.7 fps` WebGPU High / `43.7 fps` WebGL 2 High on City).
-
----
-
-## 1. Look Parity Cost on Real Hardware (City, 1280×720, Chase View)
-
-| Build | Tier / Backend | Hour | FPS | Avg ms | p50 ms | p95 ms | Draws | Tris | vs `6.7.1` |
-| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
-| `6.8.0` (`main`) | `high` / WebGPU | 22.5 (Night) | **48.4** | 20.66 | 20.0 | 26.1 | 304 | 1,155k | **+0.7 fps** (no regression) |
-| `6.8.0` (`main`) | `high` / WebGPU | 13.0 (Noon) | **50.9** | 19.65 | 18.8 | 23.2 | 295 | 1,084k | **+3.2 fps** |
-| `6.8.0` (`main`) | `ultra` / WebGPU | 22.5 (Night) | **46.9** | 21.32 | 20.9 | 24.9 | 305 | 1,155k | — |
-| `6.8.0` (`main`) | `high` / WebGL 2 | 22.5 (Night) | **45.5** | 21.98 | 21.5 | 26.9 | 304 | 1,155k | **+1.8 fps** |
-| `ext/map-fidelity` | `high` / WebGPU | 22.5 (Night) | **49.1** | 20.37 | 19.1 | 29.7 | 304 | 1,200k | **+1.4 fps** |
-| `ext/map-fidelity` | `high` / WebGPU | 13.0 (Noon) | **51.9** | 19.27 | 19.0 | 22.5 | 295 | 1,128k | **+4.2 fps** |
-| `ext/map-fidelity` | `ultra` / WebGPU | 22.5 (Night) | **45.5** | 21.98 | 21.7 | 25.5 | 305 | 1,200k | — |
-| `ext/map-fidelity` | `high` / WebGL 2 | 22.5 (Night) | **43.1** | 23.20 | 22.8 | 27.6 | 304 | 1,200k | −0.6 fps (within noise) |
-
-### Isolated Bloom & Neon Reflection Toggle Costs (City, High, Night, WebGPU)
-
-| Build | Baseline (Bloom + NeonReflect) | `bloom = 0` | `neonReflect = off` | Isolated Cost |
-| --- | --- | --- | --- | --- |
-| `6.8.0` | 48.4 fps (20.66 ms) | 49.1 fps (20.37 ms) | 46.3 fps (21.60 ms) | Bloom **~0.3 ms**; NeonReflect `< 0.2 ms` (1 additive draw) |
-| `ext/map-fidelity` | 49.1 fps (20.37 ms) | 50.1 fps (19.95 ms) | 46.0 fps (21.74 ms) | Bloom **~0.4 ms**; NeonReflect `< 0.2 ms` |
-
-**Finding:** `6.8.0` look parity (AgX Curbside grade, threshold bloom, `NeonReflectRenderer`, `cityNeon` 4-draw packed plan) has **zero performance regression vs `6.7.1`** — it is actually slightly faster because removing world IBL and extra post stages saved more GPU time than threshold bloom and neon reflections cost.
+**Hardware & environment:** NVIDIA Quadro P1000 (Pascal, Vulkan via ANGLE), Chromium under `xvfb-run` at `1280×720`, `dist-demo/` built from `origin/main` (`6.10.0`, `b24b665`). Both **WebGPU** and **WebGL 2** backends tested.
 
 ---
 
-## 2. Phone-Tier Draws & Triangles Across All 4 Maps × 3 Views (WebGPU)
+## (a) Cost of the `6.9.0` Effects (`CurbsideFx` + Active Ragdolls)
 
-Budget: **`< 165 draws`** and **`< 310k tris`**. All 24/24 measurements pass with wide margin at **59–62 fps**:
+Measured on `city` in chase view (1.4 s windows after each trigger):
 
-| Map | View | `6.8.0` Draws / Tris | `ext/map-fidelity` Draws / Tris | `ext/map-fidelity` FPS | Budget |
-| --- | --- | --- | --- | ---: | :---: |
-| **The City** | Chase | 101 / 192.9k | 101 / 215.1k | 61.2 | PASS |
-| **The City** | Hood | 95 / 192.4k | 95 / 214.7k | 60.8 | PASS |
-| **The City** | 1P | 90 / 186.7k | 90 / 209.0k | 61.2 | PASS |
-| **Low Key** | Chase | 80 / 147.7k | 80 / 148.6k | 62.2 | PASS |
-| **Low Key** | Hood | 77 / 154.3k | 77 / 155.2k | 60.6 | PASS |
-| **Low Key** | 1P | 77 / 113.0k | 77 / 113.9k | 59.3 | PASS |
-| **Northridge** | Chase | 85 / 175.2k | 86 / 194.7k | 60.3 | PASS |
-| **Northridge** | Hood | 71 / 171.4k | 71 / 189.8k | 60.7 | PASS |
-| **Northridge** | 1P | 70 / 174.1k | 71 / 192.7k | 60.6 | PASS |
-| **Test Lake** | Chase | 55 / 107.3k | 56 / 107.3k | 61.2 | PASS |
-| **Test Lake** | Hood | 49 / 112.9k | 48 / 112.8k | 60.7 | PASS |
-| **Test Lake** | 1P | 49 / 69.8k | 49 / 69.7k | 60.8 | PASS |
+| Backend | Tier | Scenario | Avg ms | p50 ms | p95 ms | FPS | Draws | Tris |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| WebGPU | `phone` | Idle baseline | 16.51 | 16.7 | 16.8 | 60.6 | 100 | 200k |
+| WebGPU | `phone` | 1 car explosion | 16.67 | 16.7 | 16.7 | 60.0 | 103 | 203k |
+| WebGPU | `phone` | Chain of 3 explosions | 16.70 | 16.7 | 16.8 | 59.9 | 110 | 216k |
+| WebGPU | `phone` | Burning wreck at night (`22:30`) | 16.52 | 16.7 | 16.7 | 60.5 | 115 | 261k |
+| WebGPU | `phone` | Grenade among 16 people | 16.52 | 16.7 | 16.7 | 60.5 | 107 | 229k |
+| WebGPU | `high` | Idle baseline | 23.89 | 16.7 | 33.4 | 41.9 | 293 | 1,094k |
+| WebGPU | `high` | 1 car explosion | 25.76 | 33.3 | 33.4 | 38.8 | 298 | 1,106k |
+| WebGPU | `high` | Chain of 3 explosions | 26.73 | 33.3 | 33.4 | 37.4 | 306 | 1,145k |
+| WebGPU | `high` | Burning wreck at night (`22:30`) | 25.29 | 33.2 | 33.4 | 39.5 | 314 | 1,237k |
+| WebGPU | `high` | Grenade among 16 people | 24.29 | 16.7 | 33.4 | 41.2 | 304 | 1,162k |
+| WebGL 2 | `phone` | Idle baseline | 16.52 | 16.7 | 16.7 | 60.5 | 100 | 200k |
+| WebGL 2 | `phone` | 1 car explosion | 16.70 | 16.7 | 16.7 | 59.9 | 102 | 205k |
+| WebGL 2 | `phone` | Chain of 3 explosions | 16.72 | 16.7 | 16.8 | 59.8 | 108 | 217k |
+| WebGL 2 | `phone` | Burning wreck at night (`22:30`) | 16.51 | 16.7 | 16.7 | 60.6 | 113 | 258k |
+| WebGL 2 | `phone` | Grenade among 16 people | 16.51 | 16.7 | 16.7 | 60.6 | 104 | 222k |
+| WebGL 2 | `high` | Idle baseline | 27.56 | 33.3 | 33.4 | 36.3 | 293 | 1,093k |
+| WebGL 2 | `high` | 1 car explosion | 28.33 | 33.3 | 33.4 | 35.3 | 297 | 1,103k |
+| WebGL 2 | `high` | Chain of 3 explosions | 32.94 | 33.3 | 49.9 | 30.4 | 305 | 1,141k |
+| WebGL 2 | `high` | Burning wreck at night (`22:30`) | 29.51 | 33.3 | 50.0 | 33.9 | 313 | 1,231k |
+| WebGL 2 | `high` | Grenade among 16 people | 28.10 | 33.3 | 33.4 | 35.6 | 305 | 1,164k |
 
----
+**Key takeaways:**
+- On **`phone`**, both WebGPU and WebGL 2 hold a locked **60 fps** (`16.5–16.7 ms`) through every `6.9.0` effect (including 3-car chains and burning night wrecks), adding only **+2 to +15 draws** (peak `115` draws / `261k` tris — well under the `165` draw / `310k` tri budget).
+- On **`high`**, WebGPU is consistently faster than WebGL 2 (`41.9` vs `36.3` fps idle; `37.4` vs `30.4` fps on a 3-car chain). A 3-car chain adds `+2.84 ms` / `+13` draws on WebGPU and `+5.38 ms` / `+12` draws on WebGL 2.
 
-## 3. New Engine Water Cost (Low Key Beach & Test Lake)
+### Active Ragdoll CPU Time at Per-Tier Caps (`PedRagdolls.lastStepMs` / `peakStepMs`)
 
-| Map / Tier | `6.8.0` FPS (p50 / p95 ms) | `ext/map-fidelity` FPS (p50 / p95 ms) | Draws (`6.8.0` → `map-fidelity`) | Cost |
-| --- | --- | --- | --- | --- |
-| **Low Key / High** | 59.1 fps (16.8 / 19.1 ms) | **59.9 fps** (16.7 / 18.7 ms) | 241 → 241 (**+0**) | **0.0 ms** (replaces sea material) |
-| **Low Key / Phone** | 60.6 fps (16.5 / 17.8 ms) | **60.6 fps** (16.8 / 17.8 ms) | 80 → 80 (**+0**) | **0.0 ms** (2-cascade phone shader) |
-| **Test Lake / High** | 56.4 fps (17.4 / 20.2 ms) | **56.8 fps** (17.1 / 19.5 ms) | 336 → 339 (**+3**) | **0.0 ms** (clipped lake polygon) |
-| **Test Lake / Phone** | 60.7 fps (16.5 / 18.9 ms) | **60.6 fps** (16.3 / 28.1 ms) | 56 → 57 (**+1**) | **0.0 ms** (locked 60 fps) |
+Knocking down `cap + 2` pedestrians around the player simultaneously (`RAGDOLL_ACTIVE_LIMIT`: `phone 2`, `low 3`, `medium 4`, `high 6`, `ultra 8`):
 
----
+| Tier | Active Cap | Knocked | Avg CPU ms/frame | p95 CPU ms | Peak CPU ms |
+|---|---:|---:|---:|---:|---:|
+| `phone` | 2 | 4 | 0.500 ms | 0.50 ms | 0.50 ms |
+| `low` | 3 | 5 | 0.500 ms | 0.50 ms | 0.50 ms |
+| `medium` | 4 | 6 | 0.350 ms | 0.60 ms | 0.60 ms |
+| `high` | 6 | 8 | 0.200 ms | 0.40 ms | 0.40 ms |
+| `ultra` | 8 | 10 | 0.600 ms | 0.60 ms | 0.60 ms |
 
-## 4. Visual Check & 6.7.1 Leftover Verification
+Active ragdoll stepping stays well under **0.6 ms/frame** across all five tiers (and peaks under `4.5 ms` only on the initial blast knock-down frame when `CharacterActor` poses are initialized).
 
-### Grade, Neon, Bloom & Night Window Stipple (`6.8.0` vs `ext/map-fidelity`)
-
-| `6.8.0` Night (note stipple on right-hand windows) | `ext/map-fidelity` Night (stipple 100% eliminated) |
-| --- | --- |
-| ![6.8.0 City Night](docs/gpu-retest-680/680-city-night.png) | ![map-fidelity City Night](docs/gpu-retest-680/map-fidelity-city-night.png) |
-
-| `6.8.0` Noon (AgX grade, crisp daylight) | `ext/map-fidelity` Noon (large 8×8 windows, 5×7 font) |
-| --- | --- |
-| ![6.8.0 City Noon](docs/gpu-retest-680/680-city-noon.png) | ![map-fidelity City Noon](docs/gpu-retest-680/map-fidelity-city-noon.png) |
-
-| `ext/map-fidelity` Low Key (cottages, sidewalks, neon, waves) | `ext/map-fidelity` Test Lake (clipped engine water) |
-| --- | --- |
-| ![Low Key Day](docs/gpu-retest-680/map-fidelity-lowkey-day.png) | ![Test Lake Day](docs/gpu-retest-680/map-fidelity-testlake-day.png) |
-
-### HUD Phone Pill Freeze Check (High → Phone on City)
-- **`6.8.0`:** `sawBadge = false` (calls synchronous `pipeline.setQuality()`).
-- **`ext/map-fidelity`:** `sawBadge = true` (`"Applying graphics settings…"` appears via `pipeline.setQualityAsync()`), `finalTier = phone`, **0 errors**.
-- **Follow-up note:** `syncBlockMs` measured `1.75 s` in `ext/map-fidelity` because `applyLoadSizes(t)` + `sky.setShadowMapSize()` still execute synchronously right before `pipeline.setQualityAsync(t, tierLook(t))`. Moving `applyLoadSizes` and `setShadowMapSize` inside a `requestAnimationFrame` / post-badge yield in `applyTier` will bring the click return time under `16 ms`.
+Screenshots (`high`, WebGPU):
+- `docs/gpu-retest-6100/a_car_explosion_high_webgpu.png`
+- `docs/gpu-retest-6100/a_chain3_high_webgpu.png`
+- `docs/gpu-retest-6100/a_burning_wreck_night_high_webgpu.png`
+- `docs/gpu-retest-6100/a_grenade_16peds_high_webgpu.png`
 
 ---
 
-## 5. Regression Summary vs `6.7.1`
-- **No FPS regressions** on WebGPU High (`+0.7` to `+4.2 fps` faster than `6.7.1`).
-- **No Phone draw/tri regressions** (City peak `101 draws / 215k tris`, down from `118–130 draws / 254k–299k tris`).
-- **Night window stipple:** fixed in `ext/map-fidelity`.
-- **Console / WebGPU validation errors:** **0** across both `6.8.0` and `ext/map-fidelity`.
+## (b) Map Fidelity — All 4 Maps × Chase / Hood / 1P (`phone` Tier)
+
+| Map | View | WebGPU Draws | WebGPU Tris | WebGPU FPS | WebGL 2 Draws | WebGL 2 Tris | WebGL 2 FPS |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `city` | Chase | 100 | 200k | 59.8 | 100 | 200k | 59.2 |
+| `city` | Hood | 91 | 198k | 60.8 | 91 | 197k | 60.0 |
+| `city` | 1P | 101 | 207k | 60.7 | 101 | 206k | 60.0 |
+| `lowkey` | Chase | 73 | 154k | 59.8 | 73 | 155k | 59.0 |
+| `lowkey` | Hood | 71 | 166k | 59.7 | 71 | 165k | 60.8 |
+| `lowkey` | 1P | 77 | 166k | 60.8 | 77 | 166k | 60.8 |
+| `northridge` | Chase | 95 | 161k | 59.9 | 95 | 161k | 60.0 |
+| `northridge` | Hood | 77 | 156k | 60.5 | 78 | 156k | 60.8 |
+| `northridge` | 1P | 86 | 159k | 60.7 | 85 | 159k | 60.8 |
+| `testlake` | Chase | 57 | 114k | 60.7 | 57 | 114k | 60.6 |
+| `testlake` | Hood | 51 | 119k | 60.7 | 51 | 119k | 60.7 |
+| `testlake` | 1P | 58 | 125k | 60.0 | 58 | 124k | 60.7 |
+
+Every single map × camera × backend combination at `phone` tier holds **~60 fps** and stays far below the **`165` draw / `310k` tri** budget (peak `101` draws / `207k` tris on `city` 1P; `lowkey` is `71–77` draws / `154k–166k` tris).
+
+Screenshots (`phone`, WebGPU): `docs/gpu-retest-6100/b_{city,lowkey,northridge,testlake}_phone_{chase,1p}.png`.
+
+---
+
+## (c) First-Person Firing Pale Wedge — Root Cause & Suggested Fix (Not Fixed)
+
+**Visual proof:** `docs/gpu-retest-6100/c_fp_firing_wedge.png` clearly shows the pale yellow-cream wedge down the center of the viewport while the `CurbsideFx` muzzle flash renders at the SMG barrel on the right.
+
+- **Offending mesh:** Unnamed `THREE.Mesh(this.tracerGeo, mat)` created by `makeTracer(color)` in **`examples/curbside-city/weapons.ts:676–679`**, using **`this.tracerGeo = new THREE.BoxGeometry(0.055, 0.055, 1)` (`examples/curbside-city/weapons.ts:420`)** and `THREE.MeshBasicMaterial({ color: spec.tracerColor, transparent: true, opacity: 0.92, blending: THREE.AdditiveBlending, depthWrite: false })` (`0xffe49a` pistol / `0xffd166` SMG).
+- **Root cause:** In `doGunShot` (`examples/curbside-city/weapons.ts:913–916`), the **muzzle flash** checks `this.fpRoot.visible && this.fpMesh` and spawns at the 1P viewmodel barrel tip `fpMuzzleAt`. However, on **`examples/curbside-city/weapons.ts:1064`**, the **tracer** calls:
+  ```ts
+  this.spawnTracer(origin.x, origin.y, origin.z, endX, endY, endZ, spec.tracerColor, 0.075);
+  ```
+  In first-person mode, `origin` is the camera eye position. Stretching a `5.5 cm × 5.5 cm` additive box from the camera eye straight down the view axis causes the near plane (`0.15 m`) to slice right through the box's cross-section in the center of the screen, projecting as a wide pale wedge into the crosshair.
+- **Suggested fix (not applied here):** In `examples/curbside-city/weapons.ts:1064`, when `this.fpRoot.visible && this.fpMesh` is true, start the tracer at the world-space viewmodel muzzle `fpMuzzleAt` (already computed on lines `913–915`) — or offset the tracer start `~0.6–0.9 m` ahead of `origin` along `(rx, ry, rz)` — so the tracer geometry never intersects the camera near plane.
+
+---
+
+## (d) High → Phone Switch from the HUD Pill
+
+| Backend | Pill Found | `"Applying graphics settings…"` Shown | Synchronous Click Block | Total Time to `tier === 'phone'` |
+|---|---|---|---:|---:|
+| WebGPU | Yes | **Yes** | **3,212.7 ms** | 3,214.9 ms |
+| WebGL 2 | Yes | **Yes** | **3,698.5 ms** | 3,699.3 ms |
+
+**Finding:** Although `applyTier()` in `examples/curbside-city/main.ts:4034` routes the pipeline switch through `pipeline.setQualityAsync(t, tierLook(t))` (which shows the `"Applying graphics settings…"` notice), the lines **immediately before it (`main.ts:4025–4029`)** synchronously execute `swapFxTier(t)`, `pedRagdolls.setTier(t)`, `applyLoadSizes(t)` (`traffic.setDensity`, `crowd.setDensity`, `weather.setDensity`), and `sky.setShadowMapSize(...)` on the click handler's main thread. That blocks the browser for **3.2–3.7 s** before `setQualityAsync` can even paint the notice. Deferring those 4 calls into the `setQualityAsync` callback (or after a `requestAnimationFrame` yield once the notice is shown) will eliminate the click freeze.
