@@ -213,7 +213,10 @@
       }
       #parity-modal.open { display: flex; }
       .pm-box {
-        width: min(760px, 100%); max-height: min(86vh, 720px); overflow-y: auto;
+        width: min(760px, 100%); max-height: min(86vh, 720px); max-height: min(86dvh, 720px); overflow-y: auto;
+        /* 6.7.2: the page blocks touch panning (touch-action: none) and the gesture guard cancels one-finger drags
+           outside [data-scroll], so this panel must opt back in to vertical panning or it can't scroll on a phone. */
+        touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
         background: rgba(11, 17, 30, 0.96); border: 1px solid rgba(127, 216, 255, 0.35);
         border-radius: 16px; padding: 16px 18px; color: #eef4fc;
         box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
@@ -301,7 +304,7 @@
     <div id="combo-chip"></div>
     <div id="dialogue-bar"></div>
     <div id="parity-modal">
-      <div class="pm-box">
+      <div class="pm-box" data-scroll>
         <div class="pm-head">
           <h2 id="pm-title">CURBSIDE · PAUSE &amp; WORLD HUB</h2>
           <div style="display:flex;gap:6px">
