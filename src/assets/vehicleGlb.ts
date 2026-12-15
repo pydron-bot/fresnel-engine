@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import { materialMetalness, materialRoughness, mix, positionLocal, texture, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from '../world/urbanTextures';
+import { createCarDetailPbrMaps, createUrbanMetalPbrMaps, type PbrTextureSet } from './carPbrMaps';
 import { fx } from '../webgpu/core/shaderfx';
 import { CarPartMaterial, carPartColor, PART, perPart, perPartEmissive, steerWheels } from './carShading';
 import { applyCarWear } from './carWear';

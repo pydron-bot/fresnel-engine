@@ -5,8 +5,7 @@
  * cast (Curbside `ui/mouseAim.ts`): the ground point under a cursor, where a thrown grenade lands.
  */
 import { Vector3, type Camera } from 'three';
-import { len2, wrapAngle } from '../physics/arcadeVehicle';
-import { screenHeading } from './pointSteering';
+import { len2, screenHeading, wrapAngle } from '../core/math2d';
 
 /**
  * A deliberate aim (stick, mouse) snaps onto a target within this half-angle,

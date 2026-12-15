@@ -25,8 +25,17 @@ import {
   abs, clamp, context, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
   normalize, pow, screenUV, select, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { PAVILION } from './interior';
 import { type WorldQuery } from '../core/world';
+
+const PAVILION = {
+  x: 14.65,
+  z: 3.8,
+  widthX: 4.5,
+  depthZ: 2.8,
+  winW: 2.6,
+  winH: 2.3,
+  winYOff: 1.88,
+} as const;
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 

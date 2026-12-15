@@ -29,16 +29,8 @@ export const WAKE_SPAN = 48; // metres covered around the boat (~0.1875 m texels
 
 export type BoatMode = 'auto sail' | 'WASD steer' | 'off';
 
-export interface WakeField {
-  /** Texture node always pointing to the latest ping-pong wake output (`r = height`, `b = foam`). */
-  textureNode: N;
-  /** World XZ centre of the wake grid (snapped to texels). */
-  centerUniform: N;
-  /** 1 when boat & wake are active, 0 when off. */
-  activeUniform: N;
-  /** World-space span of the wake grid (m). */
-  span: number;
-}
+import type { WakeField } from './water';
+export type { WakeField };
 
 export interface Boat {
   group: THREE.Group;

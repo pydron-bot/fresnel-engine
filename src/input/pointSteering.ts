@@ -12,7 +12,8 @@
  * turns, brakes when the target is well behind at speed, and reverses with the wheel flipped (a
  * three-point turn) when it's behind and the car is slow. Pure: no DOM, no three.js.
  */
-import { forwardSpeed, len2, wrapAngle, type VehicleControls, type VehicleState } from '../physics/arcadeVehicle';
+import { len2, screenHeading, wrapAngle, type VehicleControls, type VehicleKinematics } from '../core/math2d';
+export { screenHeading };
 
 export interface DirectionalInput {
   /** Stick, screen-relative, already shaped: x = screen-right, y = screen-up, length 0..1. */
@@ -97,11 +98,6 @@ export function cornerSpeed(err: number): number {
   return d.cornerSpeed + d.cornerSlack * (1 - k);
 }
 
-/** World heading for a screen-relative direction (heading h points the nose along (sin h, cos h)). */
-export function screenHeading(x: number, y: number): number {
-  return Math.atan2(x, -y);
-}
-
 /**
  * Turn a directional stick into VehicleControls for `car`. Writes into `out`
  * (and `state`) and returns `out`. `dt` (s) advances the stuck-against-a-wall
@@ -109,7 +105,7 @@ export function screenHeading(x: number, y: number): number {
  */
 export function directionalControls(
   input: DirectionalInput,
-  car: VehicleState,
+  car: VehicleKinematics,
   state: DirectionalState,
   out: VehicleControls,
   dt = 0,
@@ -118,7 +114,7 @@ export function directionalControls(
   const d = DIRECTIONAL;
   out.handbrake = input.handbrake;
   const mag = Math.min(1, len2(input.x, input.y));
-  const vF = forwardSpeed(car);
+  const vF = car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading);
   if (mag < tuning.dirDeadzone) {
     resetDirectionalState(state);
     out.steer = 0;

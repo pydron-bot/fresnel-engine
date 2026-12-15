@@ -4,7 +4,7 @@
  * lock at the rim), an origin that follows a thumb dragged past the rim, and continuous walk → run.
  * Pure: no DOM, so the feel can be unit-tested and tuned.
  */
-import { len2 } from '../physics/arcadeVehicle';
+import { len2 } from '../core/math2d';
 
 export interface Vec2 {
   x: number;

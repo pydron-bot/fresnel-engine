@@ -29,8 +29,18 @@ import {
 import { fx, fxNoise } from '../core/shaderfx';
 import { tileFbm } from '../core/tex';
 import { rainRippleSlope } from './ripples';
-import type { WakeField } from './boat';
 import { holdShadows, NO_DEPTH, type WorldQuery } from '../core/world';
+
+/** Boat wake height/foam field interface (owned by core water module so `water.ts` does not depend on `boat.ts`). */
+export interface WakeField {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  textureNode: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  centerUniform: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  activeUniform: any;
+  span: number;
+}
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
