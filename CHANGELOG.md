@@ -4,7 +4,10 @@
 
 ### Curbside fixes
 - First person: a gunshot's tracer starts at the view model's barrel (`CurbsideWeapons.tracerStart`), not at the eye. From the eye the additive tracer ran down the view axis through the near plane and showed as a pale wedge in the middle of the screen (root cause found by the Quadro P1000 re-test of 6.10.0). Test: `tests/fpTracerStart6101.test.ts`.
-- Changing the graphics tier from the HUD pills shows "Applying graphics settings…" at once, then rebuilds the effects layer, ragdoll caps, load-sized pools and shadow map one step per painted frame before the pipeline's background apply (`applyTier` is async; `curbsideDemo.tierStepMs` keeps each step's time). Those four steps measure ~2 ms in total, so the 3.2–3.7 s block the Quadro re-test reports is elsewhere (the pipeline's apply or the first frames after); still to be traced on real hardware.
+- Changing the graphics tier from the HUD pills shows "Applying graphics settings…" at once, then rebuilds the effects layer, ragdoll caps, load-sized pools and shadow map one step per painted frame before the pipeline's background apply (`applyTier` is async; `curbsideDemo.tierStepMs` keeps each step's time: 3.5–3.8 ms in total on a Quadro P1000).
+
+### Engine: time-sliced prewarm record frames (the tier-change freeze)
+- A Quadro P1000 trace of High → Phone (`ext/tier-freeze-trace`) found the freeze inside `GamePipeline`'s record frames: each built every object it reached synchronously, so the first one built the whole post chain, the shadow passes and a share of the materials in one 7.1 s (WebGPU) / 8.6 s (WebGL 2) task, with 2.4–4.1 s tasks after it. `recordFrame` now takes a budget (`RECORD_SLICE_MS`, 40 ms): past it, the frame skips its remaining objects and is recorded again after a yield (prepared objects are cache hits, so each slice builds the next ones; at least one object per slice). `prewarm()` and the background apply (`setQualityAsync`, `applySettingsAsync`) record each batch until a slice gets through. The same pipelines are compiled (bench:ci: 0 compiles after warm-up); single native calls inside one object (a 2.7 s `writeBuffer`, WebGL's `getProgramParameter`) are not split.
 
 ## 6.10.0
 
