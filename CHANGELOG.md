@@ -33,8 +33,9 @@
 - **Bodies on the water:** the player, their car and traffic over the sea and the lakes get the original's two rings
   (in the cars' glow batch), disturb a `WaterDisturbers` field (tier-capped: phone 4 … ultra 24) that tilts, shades
   and foams the island ground's water, and throw spray on entry and at speed; no tyre marks in the sea.
-- Phone budget unchanged in draws: everything above is folded into existing materials and batches (0 extra draws by
-  day; at night the steam and rings share the particle and glow draws).
+- Phone budget: everything above is folded into existing materials and batches (no draw of its own; at night the
+  steam and rings share the particle and glow draws). `bench:ci` phone peaks: WebGPU 116 draws / 262k tris, WebGL 2
+  115 draws / 256k tris (budget 165 / 310k); 0 pipelines after warm-up on both.
 
 ### Phase 6 module fixes (found wiring them in)
 - `world/puddles.ts`: the CPU hash / noise / fBm were a sine hash and a 0.5 / 0.25 / 0.125 fBm; they are now the
@@ -48,6 +49,10 @@
 - `render/seeThrough.ts`: `addSeeThrough` / `addCanopyCut` shader features (discard with the 4×4 Bayer threshold, the
   shadow pass untouched), `bayer4x4Node`, `seeThroughKNode`.
 - `vfx/weather.ts`: `drive()` (an outside cycle owns the intensities) and the ground view (`update(…, { ground })`).
+- `vfx/glowSprites.ts`: the ring, chevron and bar shapes drew wrong since the TSL port (the quad position was a value
+  TSL declared inside the first shape's branch, so the later shapes read 0: rings drew nothing, tail-light bars filled
+  their whole quad). Now a var declared before the branches: the cars' tail lights are the original's soft bars.
+- `assets/carWear.ts`: `setCarWetness` (the original's wet cars: 55 % less rough and 12 % darker, not the tyres).
 
 ## 6.10.0
 
