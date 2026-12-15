@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import type { CurbsideFxSink } from './curbsideFx';
 import {
   BLASTS,
   DROP_BEHIND,
@@ -184,6 +185,9 @@ export interface CombatOfficerTarget {
   isSwat: boolean;
 }
 
+/** What hit a pedestrian (`CombatContext.onPedHit`). */
+export type PedHitCause = 'melee' | 'shot' | 'horn' | 'taser' | 'blast' | 'fire';
+
 export interface CombatContext {
   scene: THREE.Scene;
   collision: CollisionWorld;
@@ -191,6 +195,11 @@ export interface CombatContext {
   decals: DecalSystem;
   debris: DebrisSystem;
   flashes: DynamicFlashLights;
+  /**
+   * 6.9.0: the effects layer (`curbsideFx.ts`): blasts, muzzle flashes, sparks, fire pools and smoke clouds drawn
+   * after TAA. Without it, the 6.8.0 look on the shared `ParticleSystem`.
+   */
+  fx?: CurbsideFxSink | null;
   audio: AudioBus;
   traffic: readonly TrafficAgent[];
   peds: readonly PedestrianAgent[];
@@ -211,6 +220,10 @@ export interface CombatContext {
     fromX?: number,
     fromZ?: number,
     isFire?: boolean,
+    /** 6.9.0: what hit them (the ragdoll's reaction: a shot whips the shoulder it hits, a blast throws them). */
+    cause?: PedHitCause,
+    /** 6.9.0: where a shot struck (height above the ground, m), if a shot. */
+    hitY?: number,
   ) => void;
   onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
   onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
@@ -481,6 +494,11 @@ export class CurbsideWeapons {
     isBurst = false,
   ): void {
     this.spawnTracer(ox, oy, oz, tx, ty, tz, color, isBurst ? 0.095 : 0.085);
+    if (this.ctx.fx) {
+      const l = Math.hypot(tx - ox, ty - oy, tz - oz) || 1;
+      this.ctx.fx.muzzle('enemy', ox, oy, oz, (tx - ox) / l, (ty - oy) / l, (tz - oz) / l);
+      return;
+    }
     this.ctx.particles.burst({
       x: ox,
       y: oy,
@@ -840,7 +858,7 @@ export class CurbsideWeapons {
       if (d < range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.35) {
         hitAny = true;
         this.ctx.particles.burst({ x: p.x, y: 1.25, z: p.z, count: heavy ? 16 : 9, speedMax: 6, colorStart: 0xffe49a, colorEnd: 0xff5c5c, additive: true });
-        this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy, dmg, heavy ? 3.4 : 0, origin.x, origin.z);
+        this.ctx.onPedHit?.(p, heavy ? 3.5 : 1.8, heavy, dmg, heavy ? 3.4 : 0, origin.x, origin.z, false, 'melee');
         this.ctx.onAddHeat(0.30, false, 'assault');
       }
     }
@@ -887,7 +905,8 @@ export class CurbsideWeapons {
   private doGunShot(spec: WeaponSpec, origin: THREE.Vector3, dir: THREE.Vector3, driving: boolean): void {
     this.ctx.audio.playWeaponSfx(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol');
     this.ctx.flashes.flash(origin.x + dir.x * 0.4, origin.y + dir.y * 0.4, origin.z + dir.z * 0.4, 0xffd27a, spec.id === 'shotgun' ? 2.4 : 1.6, 9, 0.08);
-    this.ctx.particles.burst({
+    if (this.ctx.fx) this.ctx.fx.muzzle(spec.id === 'shotgun' ? 'shotgun' : spec.id === 'smg' ? 'smg' : 'pistol', origin.x + dir.x * 0.45, origin.y + dir.y * 0.45, origin.z + dir.z * 0.45, dir.x, dir.y, dir.z);
+    else this.ctx.particles.burst({
       x: origin.x + dir.x * 0.45,
       y: origin.y + dir.y * 0.45,
       z: origin.z + dir.z * 0.45,
@@ -1043,7 +1062,7 @@ export class CurbsideWeapons {
         }
       } else if (hitKind === 'ped' && hitPed) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 8, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
-        this.ctx.onPedHit?.(hitPed, 4.0, spec.damage >= 50, spec.damage, spec.id === 'shotgun' ? 3.2 : 0, origin.x, origin.z);
+        this.ctx.onPedHit?.(hitPed, 4.0, spec.damage >= 50, spec.damage, spec.id === 'shotgun' ? 3.2 : 0, origin.x, origin.z, false, 'shot', endY);
         this.ctx.onAddHeat(0.30 / spec.pellets, false, 'assault');
       } else if (hitKind === 'officer' && hitOff) {
         this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 9, speedMax: 6, colorStart: 0xff6b6b, colorEnd: 0xffc857, additive: true });
@@ -1077,6 +1096,12 @@ export class CurbsideWeapons {
     const dx = fromX - x, dz = fromZ - z;
     const d = Math.hypot(dx, dz) || 1;
     const bx = (dx / d) * 0.25, bz = (dz / d) * 0.25;
+    if (this.ctx.fx) {
+      this.ctx.fx.sparks(x + bx, y, z + bz, 1, dx / d, dz / d);
+      this.ctx.fx.puff(x + bx, y, z + bz, 0.6, 0.45, 0.8);
+      this.ctx.flashes.flash(x + bx, y, z + bz, 0xffd27a, 1.4, 5, 0.06);
+      return;
+    }
     this.ctx.particles.burst({ x: x + bx, y, z: z + bz, count: 7, speedMin: 5, speedMax: 13, upBias: 1.5, gravity: -14, lifeMin: 0.12, lifeMax: 0.3, sizeStart: 0.12, sizeEnd: 0.02, colorStart: 0xfff3c4, colorEnd: 0xff7b29, additive: true });
     this.ctx.particles.burst({ x: x + bx, y, z: z + bz, count: 2, speedMin: 0.3, speedMax: 1.2, upBias: 0.6, lifeMin: 0.6, lifeMax: 0.9, sizeStart: 0.35, sizeEnd: 1.2, colorStart: 0x9aa0a8, colorEnd: 0x5b6068 });
     this.ctx.flashes.flash(x + bx, y, z + bz, 0xffd27a, 1.4, 5, 0.06);
@@ -1087,7 +1112,10 @@ export class CurbsideWeapons {
     this.ctx.onCameraShake(0.42);
     this.ctx.flashes.flash(origin.x, origin.y, origin.z, 0xff9f43, 2.6, 12, 0.14);
     // Backblast smoke behind launcher!
-    this.ctx.particles.burst({
+    if (this.ctx.fx) {
+      this.ctx.fx.muzzle('rocket', origin.x, origin.y, origin.z, dir.x, dir.y, dir.z);
+      for (let k = 0; k < 4; k++) this.ctx.fx.puff(origin.x - dir.x * (0.8 + k * 0.5), origin.y - dir.y * 0.4, origin.z - dir.z * (0.8 + k * 0.5), 1.1 + k * 0.3, 0.3, 1.6);
+    } else this.ctx.particles.burst({
       x: origin.x - dir.x * 0.8,
       y: origin.y - dir.y * 0.4,
       z: origin.z - dir.z * 0.8,
@@ -1157,7 +1185,7 @@ export class CurbsideWeapons {
       const dz = p.z - origin.z;
       const d = Math.hypot(dx, dz);
       if (d < spec.range && (dx * dir.x + dz * dir.z) / Math.max(0.01, d) > 0.72) {
-        this.ctx.onPedHit?.(p, 3.2, false, 5, 4.2, origin.x, origin.z);
+        this.ctx.onPedHit?.(p, 3.2, false, 5, 4.2, origin.x, origin.z, false, 'horn');
         affected++;
       }
     }
@@ -1201,7 +1229,7 @@ export class CurbsideWeapons {
     this.ctx.particles.burst({ x: endX, y: endY, z: endZ, count: 16, speedMax: 6, colorStart: 0xe0f2fe, colorEnd: 0x0284c7, additive: true });
 
     if (targetPed) {
-      this.ctx.onPedHit?.(targetPed, 4.0, false, 15, 2.2, origin.x, origin.z);
+      this.ctx.onPedHit?.(targetPed, 4.0, false, 15, 2.2, origin.x, origin.z, false, 'taser');
       this.ctx.onToast('⚡ TASER STUNNED TARGET (4s)!');
       if (!(targetPed as { suspect?: boolean }).suspect) {
         this.ctx.onAddHeat(0.30, false, 'assault');
@@ -1316,11 +1344,16 @@ export class CurbsideWeapons {
     this.ctx.audio.playWeaponSfx('explosion');
     this.ctx.onCameraShake(0.65);
     this.ctx.flashes.flash(center.x, center.y + 1.1, center.z, flashHex, 3.2, 22, 0.35, 'fire');
-    this.ctx.particles.burst({ x: center.x, y: center.y + 0.8, z: center.z, count: 44, speedMax: 15, colorStart: 0xfff0a0, colorEnd: 0xff3b14, additive: true });
-    this.ctx.particles.burst({ x: center.x, y: center.y + 1.0, z: center.z, count: 22, speedMax: 6, colorStart: 0x475569, colorEnd: 0x1e293b, additive: false });
-    this.ctx.debris.spawnExplosion({ x: center.x, y: center.y + 0.6, z: center.z, count: 22, speedMin: 6, speedMax: 18, color: 0xff9f43 });
+    if (this.ctx.fx) {
+      // 6.9.0: fireball, shockwave, sparks, soot, scraps and smoke on the effects layer.
+      this.ctx.fx.blast(kind, center.x, Math.max(0, center.y - 0.14), center.z, radius);
+    } else {
+      this.ctx.particles.burst({ x: center.x, y: center.y + 0.8, z: center.z, count: 44, speedMax: 15, colorStart: 0xfff0a0, colorEnd: 0xff3b14, additive: true });
+      this.ctx.particles.burst({ x: center.x, y: center.y + 1.0, z: center.z, count: 22, speedMax: 6, colorStart: 0x475569, colorEnd: 0x1e293b, additive: false });
+      this.ctx.debris.spawnExplosion({ x: center.x, y: center.y + 0.6, z: center.z, count: 22, speedMin: 6, speedMax: 18, color: 0xff9f43 });
+      this.spawnRingWave(center.x, center.z, 0xff9f43, radius, 0.45);
+    }
     this.ctx.decals.spawn({ kind: 'scorch', x: center.x, y: 0.045, z: center.z, width: radius * 0.7, length: radius * 0.7, life: 45 });
-    this.spawnRingWave(center.x, center.z, 0xff9f43, radius, 0.45);
     this.blastPeople(center.x, center.z, kind, true);
     this.ctx.onBlast?.(kind, center.x, center.z, true);
   }
@@ -1340,7 +1373,7 @@ export class CurbsideWeapons {
       if (d < radius) {
         hitSomething = true;
         const dmg = blastFalloff(d, radius, b.pedDamage);
-        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, x, z);
+        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, x, z, false, 'blast');
       }
     }
     let hitPolice = false;
@@ -1468,7 +1501,9 @@ export class CurbsideWeapons {
         pr.pos.addScaledVector(pr.vel, dt);
         pr.mesh.position.copy(pr.pos);
         // Smoke trail
-        if (Math.random() < 0.7) {
+        if (this.ctx.fx) {
+          if (Math.random() < 0.7) this.ctx.fx.puff(pr.pos.x, pr.pos.y, pr.pos.z, 0.8, 0.3, 0.9);
+        } else if (Math.random() < 0.7) {
           this.ctx.particles.emit({
             x: pr.pos.x, y: pr.pos.y, z: pr.pos.z,
             vx: (Math.random() - 0.5) * 0.8, vy: 0.6, vz: (Math.random() - 0.5) * 0.8,
@@ -1571,6 +1606,7 @@ export class CurbsideWeapons {
         } else if (pr.kind === 'smoke') {
           this.ctx.audio.playWeaponSfx('throw');
           this.smokeClouds.push({ x: pr.pos.x, z: pr.pos.z, life: 10.5, maxLife: 10.5, emitTimer: 0 });
+          this.ctx.fx?.smokeCloud(pr.pos.x, pr.pos.z, 10.5);
           this.ctx.onToast('💨 SMOKE SCREEN DEPLOYED — breaks cop line of sight!');
         } else if (pr.kind === 'charge') {
           this.plantStickyCharge(pr.pos);
@@ -1593,7 +1629,9 @@ export class CurbsideWeapons {
         fp.lightTimer = 0.14;
         this.ctx.flashes.flash(fp.x, 0.9, fp.z, 0xff6b1a, 1.5, 10, 0.18, 'fire');
       }
-      if (Math.random() < 0.75) {
+      if (this.ctx.fx) {
+        this.ctx.fx.firePool(fp, fp.x, fp.z, fireReach(FIRE_RADIUS, fp.age), fp.life);
+      } else if (Math.random() < 0.75) {
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * 2.8;
         this.ctx.particles.emit({
@@ -1617,11 +1655,13 @@ export class CurbsideWeapons {
         const reach = fireReach(FIRE_RADIUS, fp.age);
         for (const p of this.ctx.peds) {
           if (Math.hypot(p.x - fp.x, p.z - fp.z) < reach) {
-            this.ctx.onPedHit?.(p, 3.0, false, 18, 0, fp.x, fp.z, true);
+            this.ctx.onPedHit?.(p, 3.0, false, 18, 0, fp.x, fp.z, true, 'fire');
           }
         }
       }
     }
+
+    this.ctx.fx?.endFirePools();
 
     // 5. Smoke Grenade Clouds (billowy soft Gaussian smoke!)
     for (let i = this.smokeClouds.length - 1; i >= 0; i--) {
@@ -1632,7 +1672,7 @@ export class CurbsideWeapons {
         this.smokeClouds.splice(i, 1);
         continue;
       }
-      if (sc.emitTimer <= 0) {
+      if (sc.emitTimer <= 0 && !this.ctx.fx) {
         sc.emitTimer = 0.08;
         const a = Math.random() * Math.PI * 2;
         const r = Math.random() * 4.2;

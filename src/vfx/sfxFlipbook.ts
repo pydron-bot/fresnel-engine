@@ -13,9 +13,9 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraFar, cameraNear, clamp, cos, float, floor, Fn, mix, mod,
+  attribute, cameraFar, cameraNear, clamp, cos, dot, float, floor, Fn, mix, mod,
   perspectiveDepthToViewZ, positionGeometry, positionView, sin, smoothstep, texture,
-  uv, vec2, vec4,
+  uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import type { QualityTier } from '../core/quality';
 import { billboardCorner } from './particles';
@@ -41,6 +41,15 @@ export interface SfxFlipbookSpec {
   softFactor: number;
   /** Vertical anchor offset in units of billboard size (0 = centered, 0.35 = sits on ground). */
   yAnchor: number;
+  /** Fade in with distance from the camera over these view depths, m (default 0.25 → 1.4; a muzzle flash sits closer). */
+  nearFade?: readonly [number, number];
+  /**
+   * Play the atlas as brightness only, coloured by the instance tint (default `defaultTint`): for bakes whose colour
+   * does not suit (the `spiral-flare` sparks and `airburst` flash bake cyan and green; a car's sparks are orange).
+   */
+  mono?: boolean;
+  /** Tint when a spawn gives none (linear RGB, default white). */
+  defaultTint?: readonly [number, number, number];
 }
 
 export const SFX_FLIPBOOK_SPECS: Record<SfxFlipbookKind, SfxFlipbookSpec> = {
@@ -95,6 +104,8 @@ export const SFX_FLIPBOOK_SPECS: Record<SfxFlipbookKind, SfxFlipbookSpec> = {
     hdrBoost: 3.2,
     softFactor: 0.08,
     yAnchor: 0.15,
+    mono: true,
+    defaultTint: [1, 0.55, 0.2],
   },
   shockwave: {
     kind: 'shockwave',
@@ -108,6 +119,8 @@ export const SFX_FLIPBOOK_SPECS: Record<SfxFlipbookKind, SfxFlipbookSpec> = {
     hdrBoost: 2.4,
     softFactor: 0.12,
     yAnchor: 0.2,
+    mono: true,
+    defaultTint: [1, 0.74, 0.46],
   },
   muzzle: {
     kind: 'muzzle',
@@ -121,6 +134,7 @@ export const SFX_FLIPBOOK_SPECS: Record<SfxFlipbookKind, SfxFlipbookSpec> = {
     hdrBoost: 3.6,
     softFactor: 0.05,
     yAnchor: 0.0,
+    nearFade: [0.03, 0.12],
   },
 };
 
@@ -205,6 +219,15 @@ export interface SfxFlipbookSpawnOptions {
   rotation?: number;
   /** Optional random starting phase (0..1) for looping effects so multiple fires don't sync. */
   phase?: number;
+  /** Play only frames `[frameStart, frameEnd)` of the atlas (default all): e.g. a muzzle flash's burst. */
+  frameStart?: number;
+  frameEnd?: number;
+}
+
+/** Options for {@link SfxFlipbookLayer.loadAtlases}. */
+export interface SfxAtlasLoadOptions {
+  /** three's `KTX2Loader` (transcoder path set, `detectSupport(renderer)` called): load the `.ktx2` atlases. */
+  ktx2?: { loadAsync(url: string): Promise<THREE.Texture> } | null;
 }
 
 export interface SfxFlipbookLayerOptions {
@@ -216,6 +239,8 @@ export interface SfxFlipbookLayerOptions {
   capacityPerKind?: number;
   /** Base URL where `explosion-128.webp` etc. live (default `'./assets/vfx/sfxlab'`). */
   baseUrl?: string;
+  /** The kinds to make pools for (default all six); the others cost no draw, texture or download. */
+  kinds?: readonly SfxFlipbookKind[];
 }
 
 interface FlipbookSlot {
@@ -234,7 +259,11 @@ interface FlipbookSlot {
   g: number;
   b: number;
   alpha: number;
+  baseAlpha: number;
   rot: number;
+  /** First frame and frame count played. */
+  f0: number;
+  nf: number;
 }
 
 interface AtlasPool {
@@ -279,7 +308,7 @@ export class SfxFlipbookLayer {
     this.capacityPerKind = Math.max(4, Math.min(256, o.capacityPerKind ?? (this.tier === 'phone' ? 16 : 32)));
     this.group.name = 'vfx: sfxlab flipbooks';
 
-    for (const kind of SFX_FLIPBOOK_KINDS) {
+    for (const kind of o.kinds ?? SFX_FLIPBOOK_KINDS) {
       const spec = SFX_FLIPBOOK_SPECS[kind];
       const pool = this.createPool(spec, o.sceneDepth);
       this.pools.set(kind, pool);
@@ -291,36 +320,61 @@ export class SfxFlipbookLayer {
     }
   }
 
-  /** Load all 6 WebP flipbook atlases for the current tier (`128` or `256`). */
-  async loadAtlases(baseUrl = './assets/vfx/sfxlab', cellSize: 128 | 256 = this.cellSize): Promise<void> {
+  /**
+   * Load all 6 flipbook atlases for the current tier (`128` or `256` px cells). With a `ktx2` loader (three's
+   * `KTX2Loader`, its transcoder set and `detectSupport` done) the GPU-compressed `<kind>-<cell>.ktx2` copies are tried
+   * first (Basis ETC1S, transcoded to BC7 / ASTC / ETC2: a quarter of the RGBA8 memory; stored flipped, so they sample
+   * like the WebP with `flipY`), falling back to the WebP. Load before the pipeline's prewarm so the prewarm draws them.
+   */
+  async loadAtlases(baseUrl = './assets/vfx/sfxlab', cellSize: 128 | 256 = this.cellSize, o: SfxAtlasLoadOptions = {}): Promise<void> {
     const cleanBase = baseUrl.replace(/\/+$/, '');
+    const formats: string[] = [];
     await Promise.all(
-      SFX_FLIPBOOK_KINDS.map(async (kind) => {
+      [...this.pools.keys()].map(async (kind) => {
         const pool = this.pools.get(kind);
         if (!pool) return;
-        const url = `${cleanBase}/${kind}-${cellSize}.webp`;
-        try {
-          const tex = await this.loader.loadAsync(url);
-          tex.name = `sfxlab: ${kind}-${cellSize}`;
-          tex.colorSpace = THREE.SRGBColorSpace;
-          tex.wrapS = THREE.ClampToEdgeWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          tex.minFilter = THREE.LinearMipmapLinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          tex.generateMipmaps = true;
-          tex.flipY = true;
-          tex.needsUpdate = true;
-          const prev = pool.texture;
-          pool.texture = tex;
-          pool.texNode.value = tex;
-          prev.dispose();
-        } catch (err) {
-          console.warn(`[SfxFlipbookLayer] Failed to load ${url}:`, err);
+        let tex: THREE.Texture | null = null;
+        if (o.ktx2) {
+          try {
+            tex = await o.ktx2.loadAsync(`${cleanBase}/${kind}-${cellSize}.ktx2`);
+            tex.generateMipmaps = false;
+            formats.push('ktx2');
+          } catch (err) {
+            console.warn(`[SfxFlipbookLayer] ${kind}-${cellSize}.ktx2 failed, using the WebP:`, err);
+            tex = null;
+          }
         }
+        const url = `${cleanBase}/${kind}-${cellSize}.webp`;
+        if (!tex) {
+          try {
+            tex = await this.loader.loadAsync(url);
+            tex.generateMipmaps = true;
+            tex.flipY = true;
+            formats.push('webp');
+          } catch (err) {
+            console.warn(`[SfxFlipbookLayer] Failed to load ${url}:`, err);
+            return;
+          }
+        }
+        tex.name = `sfxlab: ${kind}-${cellSize}`;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.needsUpdate = true;
+        const prev = pool.texture;
+        pool.texture = tex;
+        pool.texNode.value = tex;
+        prev.dispose();
       }),
     );
+    this.atlasFormat = formats.length === 0 ? 'none' : formats.every((f) => f === 'ktx2') ? 'ktx2' : formats.every((f) => f === 'webp') ? 'webp' : 'mixed';
     this.atlasesLoaded = true;
   }
+
+  /** What the atlases were loaded as (`'none'` before {@link loadAtlases}). */
+  atlasFormat: 'none' | 'ktx2' | 'webp' | 'mixed' = 'none';
 
   get loaded(): boolean {
     return this.atlasesLoaded;
@@ -358,7 +412,7 @@ export class SfxFlipbookLayer {
     const handle = this.nextHandle++;
     const size = opts.size ?? spec.defaultSize;
     const hdr = opts.hdrBoost ?? spec.hdrBoost;
-    const tint = opts.tint ?? [1, 1, 1];
+    const tint = opts.tint ?? spec.defaultTint ?? [1, 1, 1];
     const fps = opts.fps ?? spec.fps;
     const loop = opts.loop ?? spec.loop;
     const phase = opts.phase ?? 0;
@@ -371,13 +425,15 @@ export class SfxFlipbookLayer {
     slot.y = y + size * spec.yAnchor;
     slot.z = z;
     slot.size = size;
-    slot.age = loop ? (phase * spec.frames) / Math.max(1, fps) : 0;
+    slot.f0 = Math.max(0, Math.min(spec.frames - 1, Math.floor(opts.frameStart ?? 0)));
+    slot.nf = Math.max(1, Math.min(spec.frames, Math.floor(opts.frameEnd ?? spec.frames)) - slot.f0);
+    slot.age = loop ? (phase * slot.nf) / Math.max(1, fps) : 0;
     slot.fps = fps;
     slot.loop = loop;
     slot.r = tint[0] * hdr;
     slot.g = tint[1] * hdr;
     slot.b = tint[2] * hdr;
-    slot.alpha = opts.alpha ?? 1;
+    slot.alpha = slot.baseAlpha = opts.alpha ?? 1;
     slot.rot = opts.rotation ?? 0;
     return handle;
   }
@@ -393,6 +449,38 @@ export class SfxFlipbookLayer {
         }
       }
     }
+  }
+
+  /** Move a playing flipbook (a fire on a rolling car). */
+  move(handle: number, x: number, y: number, z: number): void {
+    const slot = this.find(handle);
+    if (!slot) return;
+    const pool = this.poolOf(slot);
+    slot.x = x;
+    slot.y = y + slot.size * (pool?.spec.yAnchor ?? 0);
+    slot.z = z;
+  }
+
+  /** Fade a playing flipbook (0..1 of its spawn opacity): a fire burning up or dying down. */
+  setAlpha(handle: number, alpha: number): void {
+    const slot = this.find(handle);
+    if (slot) slot.alpha = Math.max(0, Math.min(1, alpha)) * slot.baseAlpha;
+  }
+
+  /** True while the flipbook with this handle is playing (or fading out). */
+  isPlaying(handle: number): boolean {
+    return this.find(handle) !== null;
+  }
+
+  private find(handle: number): FlipbookSlot | null {
+    if (handle <= 0) return null;
+    for (const pool of this.pools.values()) for (const slot of pool.slots) if (slot.alive && slot.handle === handle) return slot;
+    return null;
+  }
+
+  private poolOf(slot: FlipbookSlot): AtlasPool | null {
+    for (const pool of this.pools.values()) if (pool.slots.includes(slot)) return pool;
+    return null;
   }
 
   /** Advance all flipbooks, sort back-to-front per atlas, and upload dirty instance attributes. */
@@ -416,7 +504,7 @@ export class SfxFlipbookLayer {
             continue;
           }
         }
-        const sample = computeFlipbookFrame(s.age, s.fps, spec.frames, s.loop);
+        const sample = computeFlipbookFrame(s.age, s.fps, s.nf, s.loop);
         if (sample.done) {
           s.alive = false;
           continue;
@@ -424,7 +512,7 @@ export class SfxFlipbookLayer {
         // Smooth fade-in on first 2 frames and fade-out on last 4 frames for one-shots.
         let env = s.fadeOut;
         if (!s.loop) {
-          const progress = s.age * s.fps / spec.frames;
+          const progress = s.age * s.fps / s.nf;
           if (progress < 0.04) env *= progress / 0.04;
           if (progress > 0.88) env *= Math.max(0, (1 - progress) / 0.12);
         }
@@ -435,8 +523,8 @@ export class SfxFlipbookLayer {
         pool.aPos[o + 2] = s.z;
         pool.aPos[o + 3] = s.size;
 
-        pool.aFrame[o] = sample.frameA;
-        pool.aFrame[o + 1] = sample.frameB;
+        pool.aFrame[o] = s.f0 + sample.frameA;
+        pool.aFrame[o + 1] = s.f0 + sample.frameB;
         pool.aFrame[o + 2] = sample.blend;
         pool.aFrame[o + 3] = s.rot;
 
@@ -566,7 +654,10 @@ export class SfxFlipbookLayer {
         g: spec.hdrBoost,
         b: spec.hdrBoost,
         alpha: 1,
+        baseAlpha: 1,
         rot: 0,
+        f0: 0,
+        nf: spec.frames,
       });
     }
 
@@ -642,12 +733,13 @@ export class SfxFlipbookLayer {
       const sceneZ = perspectiveDepthToViewZ(sceneDepth.r, cameraNear, cameraFar);
       const soft = clamp(aPos.w.mul(softFactor), float(0.05), float(1.4));
       const fade = clamp(positionView.z.sub(sceneZ).div(soft), 0, 1).mul(
-        smoothstep(0.25, 1.4, positionView.z.negate()),
+        smoothstep(spec.nearFade?.[0] ?? 0.25, spec.nearFade?.[1] ?? 1.4, positionView.z.negate()),
       );
 
       // The baked WebP stores straight RGB + smooth alpha; convert to premultiplied HDR here.
       const alpha = blended.a.mul(aTint.w).mul(fade);
-      const premulRgb = blended.rgb.mul(aTint.rgb).mul(alpha);
+      const src: N = spec.mono ? vec3(dot(blended.rgb, vec3(0.2126, 0.7152, 0.0722)).mul(1.35)) : blended.rgb;
+      const premulRgb = src.mul(aTint.rgb).mul(alpha);
       return vec4(premulRgb, alpha);
     })();
 

@@ -1167,6 +1167,7 @@ const gripQ = new THREE.Quaternion();
 const gripP = new THREE.Vector3();
 const IDENTITY_Q = new THREE.Quaternion();
 const ONE_VEC = new THREE.Vector3(1, 1, 1);
+const fakeScale = new THREE.Vector3();
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -1225,6 +1226,14 @@ export class CharacterModel {
   private wasDown = false;
   private readonly palette = SLOTS.map(() => new THREE.Color());
   private readonly outfit: Outfit = {};
+  /** A rig of the same template posed by someone else (a ragdoll), followed instead of the clips; see {@link followRig}. */
+  private follow: THREE.Object3D | null = null;
+  private followBones: THREE.Object3D[] = [];
+  private followBlend = 0;
+  private followBlendLen = 0.35;
+  private readonly followQ: THREE.Quaternion[] = [];
+  private readonly followRoot = new THREE.Matrix4();
+  private readonly rigRest = new THREE.Matrix4();
   private readonly placeholder = new THREE.Matrix4().makeTranslation(0, 0.85, 0);
 
   constructor(
@@ -1266,6 +1275,31 @@ export class CharacterModel {
     return this.bank?.has(name) ?? false;
   }
 
+  /** A copy of this body's rig at rest (no meshes), for a ragdoll to pose; null before the body's GLB is in. */
+  cloneRig(): THREE.Object3D | null {
+    return this.template ? this.template.rig.clone(true) : null;
+  }
+
+  /**
+   * 6.9.0: follow `rig` (a {@link cloneRig} copy posed by something else, e.g. a `CharacterActor` ragdoll, in world
+   * space) instead of the clips: every bone takes its rotation, the body its root, and the instance follows it
+   * through this model's `root`. `null` hands the body back to the clips, blending out of the last followed pose over
+   * `blendOut` s (into a lying or getting-up clip, say).
+   */
+  followRig(rig: THREE.Object3D | null, blendOut = 0.35): void {
+    if (rig === this.follow) return;
+    if (!rig && this.follow) {
+      this.followBlend = this.followBlendLen = Math.max(0, blendOut);
+    }
+    this.follow = rig;
+    this.followBones = rig && this.template ? this.template.boneNames.map((n) => rig.getObjectByName(n) ?? rig) : [];
+  }
+
+  /** Following a rig (`followRig`) now. */
+  get following(): boolean {
+    return this.follow !== null;
+  }
+
   setOutfit(outfit: Outfit): void {
     Object.assign(this.outfit, outfit);
     SLOTS.forEach((slot, i) => {
@@ -1305,6 +1339,11 @@ export class CharacterModel {
     this.aimPose = false;
     this.actKind = 'none';
     this.setOutfit({});
+    this.rig.updateMatrix();
+    this.rigRest.copy(this.rig.matrix);
+    this.follow = null;
+    this.followBones = [];
+    this.followBlend = 0;
     this.rig.updateMatrixWorld(true);
   }
 
@@ -1333,6 +1372,13 @@ export class CharacterModel {
     const pose = this.pose;
     if (!bank || !pose || !this.rig) {
       this.wasDown = lyingDown;
+      return;
+    }
+    if (this.follow) {
+      // The clips keep their state (a fall runs on underneath, so a hand-back lands in the right one); the pose is the rig's.
+      this.stepDown(lyingDown, downLeft);
+      this.wasDown = lyingDown;
+      if (visible) this.copyFollowed();
       return;
     }
 
@@ -1426,7 +1472,45 @@ export class CharacterModel {
       this.chest.quaternion.multiply(fakeQ);
     }
     this.wasDown = lyingDown;
+    if (this.followBlend > 0) this.blendFromFollowed(dt);
     this.rig.updateMatrixWorld(true);
+  }
+
+  /** The followed rig's pose onto this one (root relative to this model's `root` and `body`), remembered for the blend-out. */
+  private copyFollowed(): void {
+    const src = this.follow!;
+    const rig = this.rig!;
+    src.updateMatrixWorld(true);
+    this.root.updateWorldMatrix(true, false);
+    this.body.updateMatrix();
+    this.followRoot.multiplyMatrices(this.root.matrixWorld, this.body.matrix).invert().multiply(src.matrixWorld);
+    this.followRoot.decompose(rig.position, rig.quaternion, rig.scale);
+    const bones = this.bones;
+    for (let i = 0; i < bones.length; i++) {
+      const b = bones[i];
+      if (b === rig) continue;
+      b.quaternion.copy(this.followBones[i].quaternion);
+      (this.followQ[i] ??= new THREE.Quaternion()).copy(b.quaternion);
+    }
+    rig.updateMatrixWorld(true);
+  }
+
+  /** Easing out of the last followed pose into the clips' (after {@link followRig}(null)). */
+  private blendFromFollowed(dt: number): void {
+    const rig = this.rig!;
+    this.followBlend = Math.max(0, this.followBlend - dt);
+    const w = this.followBlendLen > 0 ? this.followBlend / this.followBlendLen : 0;
+    const k = w * w * (3 - 2 * w);
+    const bones = this.bones;
+    for (let i = 0; i < bones.length; i++) {
+      const q = this.followQ[i];
+      if (q && bones[i] !== rig) bones[i].quaternion.slerp(q, k);
+    }
+    // The rig's root from where the ragdoll left it back to its rest.
+    this.followRoot.decompose(gripP, gripQ, fakeScale);
+    rig.matrix.copy(this.rigRest).decompose(rig.position, rig.quaternion, rig.scale);
+    rig.position.lerp(gripP, k);
+    rig.quaternion.slerp(gripQ, k);
   }
 
   punch(step = 0): void {
@@ -1500,6 +1584,10 @@ export class CharacterModel {
   }
 
   reset(): void {
+    this.follow = null;
+    this.followBones = [];
+    this.followBlend = 0;
+    if (this.rig) this.rigRest.decompose(this.rig.position, this.rig.quaternion, this.rig.scale);
     this.full.clear();
     this.aim.clear();
     this.act.clear();

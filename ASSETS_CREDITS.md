@@ -34,13 +34,16 @@ file there has no entry.
 - Author: octopus7 (<https://github.com/octopus7/rustlab>)
 - Licence: MIT (`Copyright (c) 2026 octopus7`, shipped verbatim in `vfx/sfxlab/LICENSE`)
 - Source: <https://github.com/octopus7/rustlab/tree/main/sfxlab>
-- Used by: SFX Lab flipbook spike (`src/vfx/sfxFlipbook.ts`, `examples/vfx-sfxlab/`), baked reproducibly via
-  `scripts/bake-sfx-flipbooks.mjs` from procedural WGSL shaders (`flashover`, `inferno`, `wildfire-wall`,
-  `spiral-flare`, `airburst`, `catalyst-flare`).
+- Used by: Curbside's explosions, fires, sparks, shockwaves and muzzle flashes (6.9.0, `src/vfx/sfxFlipbook.ts`,
+  `examples/curbside-city/curbsideFx.ts`) and the SFX Lab comparison page (`examples/vfx-sfxlab/`), baked reproducibly
+  via `scripts/bake-sfx-flipbooks.mjs` from procedural WGSL shaders (`flashover`, `inferno`, `wildfire-wall`,
+  `spiral-flare`, `airburst`, `catalyst-flare`); the KTX2 / Basis ETC1S copies (GPU-compressed) are encoded from the
+  WebP atlases by `scripts/encode-sfx-ktx2.mjs`.
 - Files:
   - `vfx/sfxlab/LICENSE`
   - `vfx/sfxlab/manifest.json`
   - `vfx/sfxlab/*.webp`
+  - `vfx/sfxlab/*.ktx2`
 
 ## Generated
 

@@ -111,6 +111,9 @@ import { FirstPersonLook, chaseFraming, hoodEye, orbitHoldsFollow, stepChaseOrbi
 import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_FOR, YANK_AFTER, RoadRageDoor, rageDragOutcome, rageGoesForDoor } from './roadRageDoor';
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
+import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { createCurbsideBackdrop } from './backdrop';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, loadSizesOf } from './tierSizes';
@@ -880,6 +883,17 @@ const pedModels: CharacterModel[] = crowd.pedestrians.map((p) => {
   scene.add(m.root);
   return m;
 });
+/**
+ * 6.9.0: pedestrians knocked down go down on the active ragdoll (`./pedRagdolls.ts`), within the tier's budget shared
+ * with the player (who always comes first); past it the simple ragdoll, then the clip fall as before.
+ */
+const pedRagdolls = new PedRagdolls(pipeline.tier, citySurfaceHeight);
+/** What last hit each pedestrian (`onPedHit`), for their ragdoll's reaction when the crowd sim puts them down. */
+const pedKnockHints = new WeakMap<SidewalkPed, { cause: PedKnockCause; fromX: number; fromZ: number; hitY: number; at: number }>();
+/** Pedestrians seen down (the knock is the edge). */
+const pedSeenDown = new WeakSet<SidewalkPed>();
+/** The player's claim on the ragdoll budget (while their ragdoll is on). */
+let playerRagdollClaimed = false;
 const refreshPedModelAppearance = (p: SidewalkPed): void => {
   const pm = pedModels[p.id];
   if (!pm) return;
@@ -1525,11 +1539,46 @@ const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier
 const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
 const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
 const flashes = new DynamicFlashLights();
+/**
+ * 6.9.0: explosions, fire, smoke, sparks and muzzle flashes on the engine's effects layer (`./curbsideFx.ts`:
+ * `EffectsSystem` + the SFX Lab flipbooks), drawn after TAA and motion blur, before bloom and the grade. One per tier
+ * (its budget, its atlases: 128 px cells on phone, low and medium, 256 px on high and ultra), loaded and compiled
+ * behind the loading screen (`prewarmCurbside`).
+ */
+let curbsideFx = new CurbsideFx(pipeline.tier);
+pipeline.setLateLayer(curbsideFx.system);
+const fxAtlasBase = new URL('../assets/vfx/sfxlab/', window.location.href).href;
+let fxKtx2: KTX2Loader | null = null;
+/** The current effects layer's atlases, loaded (once per layer) before a prewarm draws them. */
+let fxAtlasesFor: CurbsideFx | null = null;
+async function loadFxAtlases(): Promise<void> {
+  if (fxAtlasesFor === curbsideFx) return;
+  const fx = curbsideFx;
+  if (!fxKtx2) {
+    try {
+      fxKtx2 = new KTX2Loader().setTranscoderPath(new URL('../assets/render-lab/basis/', window.location.href).href);
+      fxKtx2.detectSupport(pipeline.renderer);
+    } catch (err) {
+      console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
+      fxKtx2 = null;
+    }
+  }
+  await fx.loadAtlases(fxAtlasBase, fxKtx2);
+  fxAtlasesFor = fx;
+}
+/** A new tier, a new effects layer (its budget and atlases); the tier change's prewarm loads and compiles it. */
+function swapFxTier(t: QualityTier): void {
+  if (curbsideFx.tier === t) return;
+  curbsideFx.dispose();
+  curbsideFx = new CurbsideFx(t);
+  carDamageDeps.fx = curbsideFx;
+  pipeline.setLateLayer(curbsideFx.system);
+}
 /** v6.3.0: blown-up cars' `debris.glb` parts (one instanced draw; the GLB arrives with the other assets). */
 const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
 scene.add(carDebris.mesh);
 /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
-const carDamageDeps = { particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx };
+const carDamageDeps = { particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx, fx: curbsideFx as CurbsideFxSink | null };
 const carDamage = new CurbsideCarDamage(carDamageDeps);
 /**
  * v6.6.0 Curbside Phase 5 (1:1 original `Knockables` / `KnockFx`, `Poles` / `PoleFx`, `Breaches` / `Destruction`):
@@ -1893,6 +1942,7 @@ const weapons = new CurbsideWeapons({
   decals,
   debris,
   flashes,
+  get fx() { return curbsideFx; },
   audio,
   traffic: traffic.agents,
   peds: crowd.pedestrians,
@@ -1910,8 +1960,14 @@ const weapons = new CurbsideWeapons({
   },
   onCameraShake: (amt) => camRig.addShake(amt),
   onToast: (msg) => showToast(msg),
-  onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire) => {
+  onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire, cause, hitY) => {
     const cp = ped as SidewalkPed;
+    // 6.9.0: how their ragdoll reacts if this puts them down.
+    {
+      const at = onFoot ? player.position : car.position;
+      const kc: PedKnockCause = cause === 'shot' ? 'shot' : cause === 'blast' ? 'blast' : cause === 'melee' ? 'melee' : 'other';
+      pedKnockHints.set(cp, { cause: kc, fromX: fromX ?? at.x, fromZ: fromZ ?? at.z, hitY: hitY ?? 1.2, at: simTime });
+    }
     // Knocking down or shooting a 911 witness caller immediately drops the phone call!
     if (wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
       showToast('📵 911 CALL DROPPED — stayed clean!');
@@ -2017,8 +2073,8 @@ const weapons = new CurbsideWeapons({
   onHeliDamaged: (dmg) => {
     policeForce.heli.hp -= dmg;
     if (policeForce.heli.hp <= 0 && policeForce.heli.active) {
-      particles.burst({ x: heliGroup.position.x, y: heliGroup.position.y, z: heliGroup.position.z, count: 55, speedMax: 18, colorStart: 0xffe066, colorEnd: 0xff2200, additive: true });
-      debris.spawnExplosion({ x: heliGroup.position.x, y: heliGroup.position.y, z: heliGroup.position.z, count: 26, speedMin: 8, speedMax: 20, color: 0x334155 });
+      // 6.9.0: the fireball and its smoke on the effects layer.
+      curbsideFx.blast('heli', heliGroup.position.x, heliGroup.position.y, heliGroup.position.z, 10);
       audio.playWeaponSfx('explosion');
       const bonus = Math.round(500 * credMultiplier());
       cred += bonus;
@@ -3956,6 +4012,9 @@ function applyLoadSizes(t: QualityTier): void {
 function applyTier(t: QualityTier): void {
   const changed = t !== pipeline.tier;
   pipeline.setQuality(t, tierLook(t));
+  swapFxTier(t);
+  pedRagdolls.setTier(t);
+  playerRagdollClaimed = false;
   applyLoadSizes(t);
   sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
   tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
@@ -6027,10 +6086,29 @@ const loop = new EngineLoop({
         maxZ: active.position.z + cullSpan,
       };
     }
+    // 6.9.0: the ragdolls this frame (the player's claim on the budget first), then each new knockdown's.
+    if (player.ragdoll !== playerRagdollClaimed) {
+      if (player.ragdoll) pedRagdolls.budget.acquire(player, player.activeRagdoll, PLAYER_RAGDOLL_PRIORITY);
+      else pedRagdolls.budget.release(player);
+      playerRagdollClaimed = player.ragdoll;
+    }
+    pedRagdolls.step(paused || ended ? 0 : dt, simTime, collision);
     for (let i = 0; i < crowd.pedestrians.length; i++) {
       const p = crowd.pedestrians[i];
       const pm = pedModels[i];
       if (!pm) continue;
+      if (p.mode === 'down') {
+        if (!pedSeenDown.has(p)) {
+          pedSeenDown.add(p);
+          const hint = pedKnockHints.get(p);
+          const fresh = hint && simTime - hint.at < 0.6;
+          const push = Math.hypot(p.vx, p.vz);
+          if (!p.dormant) {
+            pedRagdolls.knock(p, pm, fresh ? hint.fromX : p.x - p.vx, fresh ? hint.fromZ : p.z - p.vz, push, fresh ? hint.cause : 'car', fresh ? hint.hitY : 1.2);
+          }
+          pedKnockHints.delete(p);
+        }
+      } else if (pedSeenDown.has(p)) pedSeenDown.delete(p);
       // v6.6.2: a walker the tier's crowd size put away (`setDensity`) is not drawn.
       pm.root.visible = !p.dormant;
       if (p.dormant) continue;
@@ -6144,6 +6222,8 @@ const loop = new EngineLoop({
       fog.near = ks.fogNear;
       fog.far = ks.fogFar;
     }
+    // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
+    curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, 2.2 * 0.5, 0.8 * 0.5, weather.rainIntensity);
     pipeline.render(dt, sky.sunDir);
     renderedFrames++;
     speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
@@ -6487,6 +6567,9 @@ Object.assign(window, {
      */
     loop,
     knockdown,
+    // 6.9.0: the pedestrians' ragdolls (budget, use, CPU time) and the effects layer.
+    pedRagdolls,
+    get curbsideFx() { return curbsideFx; },
     rageDoor,
     get ended() { return ended; },
     fastForward: (seconds: number) => {
@@ -6551,6 +6634,8 @@ function prewarmCurbside(): Promise<void> {
       addWorldLightTo(scene);
       addWorldLightTo(weaponsPrewarm);
       unlightWorldIbl();
+      // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
+      await loadFxAtlases();
       loadProgress.begin('shaders');
       await yieldToPaint();
       // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.

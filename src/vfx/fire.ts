@@ -22,13 +22,20 @@ export interface FireOptions {
   darkness?: number;
   /** Seconds a stopped fire takes to die down (default 2.5). */
   fadeSeconds?: number;
+  /**
+   * Draw the flames (default true). False when something else draws them (e.g. a baked flipbook,
+   * `SfxFlipbookLayer`): the smoke, embers, steam, heat haze and light still come from here.
+   */
+  flames?: boolean;
+  /** Draw the black smoke above the flames (default true). False when the caller puffs its own smoke. */
+  smoke?: boolean;
 }
 
 interface Fire {
   on: boolean;
   dying: number; // seconds left once stopped; -1 while burning
   x: number; y: number; z: number;
-  size: number; intensity: number; dark: number; fade: number;
+  size: number; intensity: number; dark: number; fade: number; drawFlames: boolean; drawSmoke: boolean;
   flames: number; smoke: number; embers: number; haze: number; steam: number;
   phase: number;
 }
@@ -53,7 +60,7 @@ export class FireFx {
     this.batch = batch;
     this.lights = lights;
     this.fires = Array.from({ length: maxFires }, () => ({
-      on: false, dying: -1, x: 0, y: 0, z: 0, size: 1, intensity: 1, dark: 0.9, fade: 2.5,
+      on: false, dying: -1, x: 0, y: 0, z: 0, size: 1, intensity: 1, dark: 0.9, fade: 2.5, drawFlames: true, drawSmoke: true,
       flames: 0, smoke: 0, embers: 0, haze: 0, steam: 0, phase: 0,
     }));
   }
@@ -72,6 +79,8 @@ export class FireFx {
       if (f.on) continue;
       f.on = true; f.dying = -1; f.x = x; f.y = y; f.z = z;
       f.size = o.size ?? 1.6; f.intensity = o.intensity ?? 1; f.dark = o.darkness ?? 0.9; f.fade = o.fadeSeconds ?? 2.5;
+      f.drawFlames = o.flames !== false;
+      f.drawSmoke = o.smoke !== false;
       f.flames = f.smoke = f.embers = f.haze = f.steam = 0;
       f.phase = this.rand() * 100;
       return i;
@@ -118,8 +127,8 @@ export class FireFx {
       const flick = 0.72 + 0.18 * Math.sin(this.time * 17 + f.phase) + 0.1 * Math.sin(this.time * 29.3 + f.phase * 1.7);
       const wet = 1 - rain * 0.55;
       const d = this.density;
-      f.flames += dt * 26 * s * k * wet * d;
-      f.smoke += dt * 7 * Math.sqrt(s) * k * d;
+      if (f.drawFlames) f.flames += dt * 26 * s * k * wet * d;
+      if (f.drawSmoke) f.smoke += dt * 7 * Math.sqrt(s) * k * d;
       f.embers += dt * 5 * s * k * (1 - rain) * d;
       f.steam += dt * 6 * rain * Math.sqrt(s) * k * d;
       if (this.haze) f.haze += dt * 3 * k;

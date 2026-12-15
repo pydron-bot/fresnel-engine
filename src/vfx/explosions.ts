@@ -28,6 +28,12 @@ export interface ExplosionOptions {
   debris?: { r: number; g: number; b: number };
   /** Leave a scorch decal (default true). */
   scorch?: boolean;
+  /**
+   * Draw the flash, the fireball's billows and the shock ring (default true). False when something else draws the
+   * blast's core (e.g. baked flipbooks, `SfxFlipbookLayer`): the light pulse, soot, sparks, debris, embers, scorch
+   * and smoke column still come from here.
+   */
+  core?: boolean;
 }
 
 export class ExplosionFx {
@@ -63,15 +69,18 @@ export class ExplosionFx {
     const e = this.e;
     const R = () => this.rand();
 
+    const core = o.core !== false;
     // 1. Flash and light.
+    if (core) {
     e.kind = FxKind.FLASH; e.x = x; e.y = y + 1.4 * s; e.z = z; e.vx = e.vy = e.vz = 0;
     e.life = 0.16; e.delay = 0; e.size0 = 7 * s; e.size1 = 12 * s; e.r = e.g = e.b = 1; e.alpha = 1;
     e.drag = 0; e.lift = 0; e.wind = 0; e.ground = -Infinity; e.bounce = 0; e.heat = 0; e.spin = 0; e.trail = false;
     this.batch.emit(e);
+    }
     this.lights?.pulse(x, y + 1.6 * s, z, 0xffa040, 9 * s / Math.max(1, this.recent * 0.7), 16 * s, 0.75);
 
     // 2. Fireball: billows thrown out and up, rising and cooling to soot.
-    for (let k = n(16); k > 0; k--) {
+    for (let k = core ? n(16) : 0; k > 0; k--) {
       const a = R() * Math.PI * 2;
       const up = 0.25 + R() * 0.9;
       const sp = (3 + R() * 6) * s;
@@ -99,11 +108,13 @@ export class ExplosionFx {
     }
 
     // 3. Shock ring.
+    if (core) {
     e.kind = FxKind.RING; e.x = x; e.y = ground + 0.12; e.z = z; e.vx = e.vy = e.vz = 0;
     e.life = 0.55; e.delay = 0.02; e.size0 = 1.5 * s; e.size1 = 13 * s;
     e.r = 0.42; e.g = 0.37; e.b = 0.31; e.alpha = 1; e.drag = 0; e.lift = 0; e.wind = 0;
     e.ground = -Infinity; e.bounce = 0; e.heat = 1; e.spin = R() * 6; e.trail = false;
     this.batch.emit(e);
+    }
 
     // 4. Sparks, debris and embers.
     for (let k = n(34); k > 0; k--) {
