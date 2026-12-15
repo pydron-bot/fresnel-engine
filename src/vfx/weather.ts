@@ -54,6 +54,8 @@ export class WeatherSystem {
   private readonly rainPositions: Float32Array;
   /** Streak width (m) and colour; the drops' fall phase seeds (ground view). */
   private readonly uRainWidth = uniform(0.024);
+  /** Ground view: streak width per metre from the eye (a constant ~2 px on screen, near drops or far). */
+  private readonly uRainPx = uniform(0);
   private readonly uRainColor = uniform(new THREE.Color(0.8, 0.88, 1.0));
   private readonly rainPhase: Float32Array;
   private readonly rainAttr: THREE.InstancedBufferAttribute;
@@ -110,7 +112,8 @@ export class WeatherSystem {
       const along = head.xyz.add(streak.mul(float(1).sub(t)));
       // Widened across the streak as seen (seen end-on from above, a streak along the camera's right would vanish).
       const across = normalize(cross(streak, cameraPosition.sub(along)).add(billboardCorner(vec3(0, 0, 0), vec2(1e-3, 0))));
-      const drop = along.add(across.mul(positionGeometry.x.mul(this.uRainWidth)));
+      const width = this.uRainWidth.add(this.uRainPx.mul(length(cameraPosition.sub(along))));
+      const drop = along.add(across.mul(positionGeometry.x.mul(width)));
       // A splash ring: the quad flat on the ground round it.
       const ring = head.xyz.add((vec3 as any)(positionGeometry.x.mul(ringR).mul(2), 0, positionGeometry.y.mul(ringR).mul(-2))); // eslint-disable-line @typescript-eslint/no-explicit-any
       return select(ringR.greaterThan(0), ring, drop);
@@ -202,6 +205,7 @@ export class WeatherSystem {
     } else {
       this.uRainColor.value.setRGB(0.8, 0.88, 1.0);
       this.uRainWidth.value = 0.024;
+      this.uRainPx.value = 0;
       this.snow.size.value = 0.075;
       this.animate(cameraPos, windX, windZ);
     }
@@ -222,7 +226,9 @@ export class WeatherSystem {
     if (this.rainIntensity > 0.01) {
       this.rainMesh.visible = true;
       this.uRainOpacity.value = 0.42 * Math.min(1, this.rainIntensity * 1.4);
-      this.uRainWidth.value = px * 2.2;
+      // ~2.2 px wide whatever the drop's distance (`px` is a pixel at the ground's distance).
+      this.uRainWidth.value = 0;
+      this.uRainPx.value = (px * 2.2) / Math.max(4, cameraPos.y);
       // Fewer drops when light (the original's count follows the intensity).
       const n = Math.max(1, Math.min(this.rainActive, Math.ceil(this.rainActive * Math.min(1, this.rainIntensity))));
       this.rainMesh.count = n;

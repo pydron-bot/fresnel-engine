@@ -19,13 +19,20 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  addCanopyCut,
+  addSeeThrough,
+  canopyCutRadius,
+  createSeeThroughUniforms,
+  GLOW,
   SNOW_SHARE,
   WATER_DISTURBER_CAPS,
+  WaterDisturbers,
   WeatherCycle,
   planSteamVents,
   rainFill,
   rainShadow,
   rainSun,
+  setCarWetness,
   steamPuffColor,
   type QualityTier,
   type SteamVent,
@@ -33,6 +40,8 @@ import {
   type WaterSplashEvent,
   type WeatherState,
 } from '../../src/index';
+import { uniform } from 'three/tsl';
+import { islandWake, useIslandWake } from './island/ubTsl';
 
 /** The debug button's / `?rain=`'s modes; 'auto' hands the weather back to the cycle. */
 export type CurbsideWeatherMode = 'auto' | 'clear' | 'rain' | 'storm' | 'snow';
@@ -123,6 +132,8 @@ export class CurbsideWeather {
   drive(sys: WeatherDriven): void {
     const c = this.cycle;
     sys.drive({ rain: c.rain, snow: c.snow, wetness: c.wetness, cover: c.cover });
+    // The cars wet with the streets (the original's `uWetness` in its car shader).
+    setCarWetness(c.wetness);
     sys.mode = this.mode === 'storm' ? 'storm' : c.snow > c.rain && c.snow > 0.01 ? 'snow' : c.rain > 0.01 ? 'rain' : 'clear';
   }
 
@@ -313,11 +324,213 @@ export function splashSpray(fx: SoftEmit, ev: WaterSplashEvent, scale: number, r
   return n;
 }
 
+// ---- The world effects together ------------------------------------------------------------------------------------
+
+export interface Phase6Options {
+  mapId: string;
+  /** The map's seed (the steam vents' plan). */
+  seed: number;
+  tier: QualityTier;
+  /** The shared soft particles (steam, splashes). */
+  particles: SoftEmit;
+  /** Is (x, z) on the sea or a lake (null: a map without island water)? */
+  waterAt: ((x: number, z: number) => boolean) | null;
+  /** Things floating where they are (Low Key's buoys): a ring round each, always (`swimRipple(…, 0.7)`). */
+  floaters?: ReadonlyArray<{ x: number; z: number }>;
+}
+
+/** What `frame` reads. */
+export interface Phase6Frame {
+  dt: number;
+  time: number;
+  night: number;
+  tier: QualityTier;
+  /** The particle scale (the tier's `fx` share). */
+  particleScale: number;
+  view: ViewRect;
+  focusX: number;
+  focusZ: number;
+  windX: number;
+  windZ: number;
+}
+
+/** The wake field's span, m (`WaterDisturbers` round the player). */
+export const WAKE_SPAN = 48;
+
+/**
+ * Phase 6's per-frame world effects that aren't in a material: the City's night steam, and the bodies on the water
+ * (their rings in the glow batch, their wake in the ground's water, their splashes as spray). Night-only and
+ * water-only work costs nothing elsewhere: the steam and spray go through the shared particles, the rings through
+ * the cars' glow batch (no draw of their own).
+ */
+export class CurbsidePhase6World {
+  readonly steam: SteamVents | null;
+  water: WaterDisturbers | null = null;
+  /** This frame's bodies on the water (filled with {@link addBody} before {@link frame}). */
+  readonly bodies: WaterBody[] = [];
+  private readonly pool: WaterBody[] = [];
+  private count = 0;
+  private time = 0;
+  private night = 0;
+  private scale = 1;
+  private tier: QualityTier;
+  private readonly floaters: WaterBody[];
+  /** Splashes so far (tests, the HUD's debug). */
+  splashes = 0;
+
+  constructor(private readonly o: Phase6Options) {
+    this.steam = SteamVents.forMap(o.mapId, o.seed);
+    this.tier = o.tier;
+    this.floaters = (o.floaters ?? []).map((f, i) => ({ id: `float${i}`, x: f.x, y: 0, z: f.z, radius: 0.35, ring: 0.7 }));
+    if (o.waterAt) this.buildWater(o.tier);
+  }
+
+  /** The meshes to prewarm (none: everything here draws through batches that already exist). */
+  get meshes(): never[] {
+    return [];
+  }
+
+  private buildWater(tier: QualityTier): void {
+    this.water?.dispose();
+    const w = new WaterDisturbers({ tier, span: WAKE_SPAN, waterY: 0 });
+    w.onSplash((ev) => {
+      this.splashes++;
+      splashSpray(this.o.particles, ev, this.scale);
+    });
+    useIslandWake(w.texture, w.span, w.res);
+    this.water = w;
+  }
+
+  /** Start this frame's list of bodies. */
+  beginBodies(): void {
+    this.count = 0;
+    this.bodies.length = 0;
+  }
+
+  /** A body at (x, y, z) (y: its middle), if it's on the water: `radius` its bulk, `ring` its rings' size. */
+  addBody(id: string, x: number, y: number, z: number, radius: number, ring: number): boolean {
+    const at = this.o.waterAt;
+    if (!at || !at(x, z)) return false;
+    let b = this.pool[this.count];
+    if (!b) {
+      b = { id, x, y, z, radius, ring };
+      this.pool.push(b);
+    }
+    b.id = id;
+    b.x = x;
+    b.y = y;
+    b.z = z;
+    b.radius = radius;
+    b.ring = ring;
+    this.count++;
+    this.bodies.push(b);
+    return true;
+  }
+
+  frame(f: Phase6Frame): void {
+    this.time = f.time;
+    this.night = f.night;
+    this.scale = f.particleScale;
+    this.steam?.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ);
+    if (!this.o.waterAt) return;
+    if (f.tier !== this.tier) {
+      this.tier = f.tier;
+      this.buildWater(f.tier);
+    }
+    const w = this.water!;
+    if (f.dt > 0) w.step(f.dt, f.focusX, f.focusZ, this.bodies);
+    const u = w.wake;
+    islandWake.center.value.copy(u.centerUniform.value);
+    islandWake.on.value = u.activeUniform.value;
+  }
+
+  /** The rings round the bodies and floaters (a glow source: `CarFxFrame.extraGlows`). */
+  readonly glows = (g: FlatGlows, view: ViewRect): void => {
+    drawWaterRings(g, GLOW.ring, this.bodies, view, this.time, this.night);
+    if (this.floaters.length) drawWaterRings(g, GLOW.ring, this.floaters, view, this.time, this.night);
+  };
+
+  dispose(): void {
+    this.water?.dispose();
+    this.water = null;
+  }
+}
+
 // ---- See-through ---------------------------------------------------------------------------------------------------
 
 /** Camera views that open the cut: the tilted view (the original's `rig.angled`) and the chase view behind the car. */
 export function seeThroughOn(view: { angled: boolean; chase: boolean; firstPerson: boolean }): boolean {
   return !view.firstPerson && (view.angled || view.chase);
+}
+
+/** The building cut's uniforms (`uSeeThrough`) and the forest crowns' (`uCanopy`: x, z, radius, crown reach). */
+export const seeThroughUniforms = createSeeThroughUniforms();
+export const canopyUniform = uniform(new THREE.Vector4(0, 0, 0, 2.5));
+
+/** A car's reach past the 2 m the cut is sized for (the original's `PlayerView.reach`: about its half length), m. */
+export const CAR_REACH = 2.3;
+
+/** Meshes the cut goes into: opaque node materials, standing at least this tall (m): buildings, roofs, lamps, signs. */
+const CUT_MIN_TOP = 4;
+
+const box = new THREE.Box3();
+
+/**
+ * Build the cuts into the materials before they compile (as the original's `enableSeeThrough`): on the City, every
+ * opaque mesh under `roots` that stands {@link CUT_MIN_TOP} m or more (its buildings, roofs, rooftop kit, signs and
+ * lamps: the original's `cityMesh` buildings and props); on a forest map the crowns (`curbside-forest`). Off, the
+ * uniforms cut nothing. Returns how many materials took a cut.
+ */
+export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[]): number {
+  const done = new Set<THREE.Material>();
+  for (const root of roots) {
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || !m.geometry) return;
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        const nm = mat as THREE.NodeMaterial;
+        if (!nm || !nm.isNodeMaterial || done.has(nm)) continue;
+        if (nm.name === 'curbside-forest') {
+          addCanopyCut(nm, canopyUniform);
+          done.add(nm);
+          continue;
+        }
+        if (mapId !== 'city' || nm.transparent || (m as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) continue;
+        if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+        box.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+        if (box.max.y < CUT_MIN_TOP) continue;
+        addSeeThrough(nm, seeThroughUniforms);
+        done.add(nm);
+      }
+    });
+  }
+  return done.size;
+}
+
+/** What the cuts follow each frame. */
+export interface SeeThroughAim {
+  /** The view cuts buildings (see {@link seeThroughOn}). */
+  on: boolean;
+  alive: boolean;
+  x: number;
+  z: number;
+  driving: boolean;
+  /** m/s (the crowns open wider at speed). */
+  speed: number;
+  eye: THREE.Vector3;
+  /** The map has a forest (its crowns open in every view, as the original's `uCanopy`). */
+  forest: boolean;
+}
+
+const aimAt = new THREE.Vector3();
+
+/** Aim the building cut and the crowns' opening at the player (`Look.aimSeeThrough`, `WorldProps.begin`). */
+export function aimSeeThrough(a: SeeThroughAim): void {
+  aimAt.set(a.x, 0, a.z);
+  seeThroughUniforms.update(a.on && a.alive, aimAt, a.eye, a.driving, a.driving ? CAR_REACH : 0);
+  const c = canopyUniform.value;
+  c.set(a.x, a.z, a.forest && a.alive ? canopyCutRadius(a.driving, a.speed) : 0, c.w);
 }
 
 /** For the tests: the vector type used by the uniforms. */

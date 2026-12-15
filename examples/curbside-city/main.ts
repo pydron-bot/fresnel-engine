@@ -112,7 +112,9 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
-import { CurbsideWeather, rainAfterSky, rainBeforeSky, type CurbsideWeatherMode } from './curbsidePhase6';
+import {
+  CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode,
+} from './curbsidePhase6';
 import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
@@ -2545,8 +2547,29 @@ function syncCarWear(): void {
 /** The cars' effects frame (reused). */
 const carFxFrame: CarFxFrame = {
   dt: 0, time: 0, player: null, throttle: 0, handbrake: false, focusX: 0, focusZ: 0, view: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
-  night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: null,
+  night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: visualParity.waterAt,
 };
+/**
+ * Phase 6 (`curbsidePhase6.ts`): the City's night steam and the bodies on the water (rings with the cars' glows, the
+ * wake in the island water, splashes), through the shared particles and glow batch: no draws of their own.
+ */
+// (The original's vents replace the map builder's own road steam.)
+city.group.getObjectByName('city-steam-vents')?.removeFromParent();
+const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
+carFxFrame.extraGlows = phase6.glows;
+function stepPhase6(dt: number): void {
+  phase6.beginBodies();
+  if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
+  phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
+  for (const a of traffic.agents) if (!a.away) phase6.addBody(`t${a.id}`, a.sim.x, 0.5, a.sim.z, 1.45, 3);
+  const focus = onFoot ? player.position : car.position;
+  // The see-through (tilt and chase views) and Northridge's crowns open round the player.
+  aimSeeThrough({
+    on: seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: firstPerson || hoodView }),
+    alive: !ended, x: focus.x, z: focus.z, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position, forest: currentMapId === 'northridge',
+  });
+  phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: 1.1, windZ: 0.4 });
+}
 const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
 const trafficLamps = { brake: 0, head: 0 };
 // Traffic cars carry the bodies' poses and the render-side lamps (the original draws every car the same way).
@@ -6067,6 +6090,7 @@ const loop = new EngineLoop({
     streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
     rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
     // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
+    stepPhase6(paused || ended ? 0 : dt);
     updateCarFx(paused || ended ? 0 : dt);
     particles.update(dt, 1.2, 0.5);
     decals.update(dt);
@@ -6662,6 +6686,8 @@ function prewarmCurbside(): Promise<void> {
       // `ubStreetLight`); added once, before the warm-up compiles them.
       addWorldLightTo(scene);
       addWorldLightTo(weaponsPrewarm);
+      // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
+      applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]);
       unlightWorldIbl();
       // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
       await loadFxAtlases();

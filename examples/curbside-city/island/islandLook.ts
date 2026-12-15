@@ -14,6 +14,7 @@ import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones, cityYardMaterial } from './cityGround';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
+import type { IslandField } from './islandField';
 import { NearModels, loadIslandModels, planIslandLandmarks, type ScaledPlacement } from './islandModels';
 import { setIslandEnv } from './ubTsl';
 
@@ -35,6 +36,8 @@ export interface IslandLook {
   /** A city map's yards (its paved ground plane's material), or null. */
   /** The graph maps' ground (null on the City). */
   readonly ground: THREE.Mesh | null;
+  /** The graph maps' ground field (its coast distance: where the sea and lakes are), null on the City. */
+  readonly field: IslandField | null;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   readonly yardMaterial: THREE.MeshStandardNodeMaterial | null;
@@ -162,6 +165,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     graph,
     ready,
     ground: ground?.mesh ?? null,
+    field: ground?.field ?? null,
     yardMaterial,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);

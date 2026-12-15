@@ -11,7 +11,7 @@ import * as TSL from 'three/tsl';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
   abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
-  smoothstep, uint, uniform, uvec2, vec2, vec3,
+  smoothstep, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
 import { worldFbm, worldLight, worldNoise } from '../../../src/index';
 
@@ -25,6 +25,35 @@ export const islandEnv = {
   rain: uniform(0),
   snow: uniform(0),
 };
+
+/** A calm 1×1 wake (half float, as `WaterDisturbers`' field) until a map's disturbers are in. */
+function calmWake(): THREE.DataTexture {
+  const tex = new THREE.DataTexture(new Uint16Array(4), 1, 1, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * The bodies' wake on the island's sea and lakes (`WaterDisturbers`, Phase 6): its height / foam field (r: height,
+ * b: foam), the field's centre and span (m), one texel in uv, and whether anything moves in it. Set by
+ * {@link useIslandWake} and each frame by the disturbers; the ground's water reads it (no compiles: uniforms).
+ */
+export const islandWake = {
+  tex: texture(calmWake()) as N,
+  center: uniform(new THREE.Vector2()),
+  span: uniform(48),
+  texel: uniform(1),
+  on: uniform(0),
+};
+
+/** Point the water at a disturbers' field (`WaterDisturbers.texture`, its span in m and resolution). */
+export function useIslandWake(tex: THREE.Texture, span: number, res: number): void {
+  islandWake.tex.value = tex;
+  islandWake.span.value = span;
+  islandWake.texel.value = 1 / res;
+}
 
 /**
  * Each frame: the sun (toward it), rain 0..1, snow cover 0..1 and how wet the ground is (the weather cycle's

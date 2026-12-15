@@ -193,6 +193,8 @@ export interface CarFxFrame {
   lawnAt: ((x: number, z: number) => boolean) | null;
   /** In the sea (no marks). */
   wetAt: ((x: number, z: number) => boolean) | null;
+  /** More glows this frame (Phase 6: the rings on the water round swimmers and cars), drawn with the cars'. */
+  extraGlows?: ((g: GlowSprites, view: CarFxFrame['view']) => void) | null;
   /** v6.5.0: the light bars nearest the view for the wash on walls and road (`uSirens`), or null. */
   sirens?: SirenSlots | null;
   /** v6.6.1: the camera's position (the lights' flares and tail lights turn to face a low camera). */
@@ -358,6 +360,7 @@ export class CurbsideCarFx {
     }
     f.sirens?.end();
     this.updateStreaks(dt);
+    f.extraGlows?.(glows, f.view);
     glows.end();
     this.ribbons.night.value = night;
     this.ribbons.update(dt);

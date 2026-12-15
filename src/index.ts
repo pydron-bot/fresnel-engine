@@ -828,6 +828,7 @@ export {
   carNoiseTexture,
   carLookUniforms,
   setCarLookLight,
+  setCarWetness,
   CAR_NOISE_SIZE,
   CHARRED_COLOUR,
   CHARRED_ROUGHNESS,
@@ -1330,6 +1331,10 @@ export {
   bayerDiscardCpu,
   createSeeThroughUniforms,
   seeThroughAlphaNode,
+  bayer4x4Node,
+  seeThroughKNode,
+  addSeeThrough,
+  addCanopyCut,
   type SeeThroughUniforms,
 } from './render/seeThrough';
 export {

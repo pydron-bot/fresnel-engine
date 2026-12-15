@@ -194,6 +194,8 @@ export function enhanceCurbsideVisualParity(
     pz: number,
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
   ) => void;
+  /** Phase 6: is (x, z) on the island's sea or a lake (null: a map whose ground has none of its own)? */
+  waterAt: ((x: number, z: number) => boolean) | null;
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -738,9 +740,21 @@ export function enhanceCurbsideVisualParity(
     pigMesh.instanceMatrix.needsUpdate = true;
   };
 
+  // Phase 6: where the island's sea and lakes are (the ground's coast field: − offshore), for the bodies' wakes.
+  const field = islandLook.field;
+  const waterAt = field
+    ? (x: number, z: number): boolean => {
+        const c = Math.floor((x - field.minX) / field.cell);
+        const r = Math.floor((z - field.minZ) / field.cell);
+        if (c < 0 || r < 0 || c >= field.cols || r >= field.rows) return false;
+        return field.coast[r * field.cols + c] < -0.5;
+      }
+    : null;
+
   return {
     ready: islandLook.ready,
     update,
+    waterAt,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();

@@ -195,10 +195,14 @@ describe('VFX on node materials', () => {
     weather.update(0.05, cam);
     expect(weather.snowCover).toBeLessThan(cover);
     expect(weather.rainMesh.visible).toBe(true);
-    const heads = (weather.rainMesh.geometry.getAttribute('aRainHead') as THREE.InstancedBufferAttribute).array;
-    for (let i = 0; i < heads.length; i += 3) {
+    // (x, y, z, splash ring radius: 0 for a streak.)
+    const attr = weather.rainMesh.geometry.getAttribute('aRainHead') as THREE.InstancedBufferAttribute;
+    expect(attr.itemSize).toBe(4);
+    const heads = attr.array;
+    for (let i = 0; i < heads.length; i += 4) {
       expect(Math.abs(heads[i] - cam.x)).toBeLessThanOrEqual(22.001);
       expect(Math.abs(heads[i + 2] - cam.z)).toBeLessThanOrEqual(22.001);
+      expect(heads[i + 3]).toBe(0);
     }
     weather.dispose();
   });
