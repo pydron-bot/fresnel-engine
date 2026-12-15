@@ -47,6 +47,8 @@ const KIT_URBAN = new Set([
   'world/propInstancer.ts',
   'world/urbanTextures.ts',
   'world/worldLight.ts',
+  // 6.8.0: neon on wet city roads (the 64 m street lattice's road mask by default).
+  'webgpu/grade/neonReflect.ts',
 ]);
 
 const KIT_VEHICLES = new Set([

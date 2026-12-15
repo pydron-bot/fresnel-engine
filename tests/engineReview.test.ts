@@ -118,6 +118,8 @@ describe('B5 GPU systems build without `navigator` (Node 20 / SSR)', () => {
     const THREE = await import('three/webgpu');
     const { buildClothSystem } = await import('../src/webgpu/materials/cloth');
     const { createWorldQuery } = await import('../src/webgpu/core/world');
+    // Node 21+ has a global `navigator`, Node 20 doesn't: whatever it was, it must be back after the test.
+    const before = typeof navigator;
     vi.stubGlobal('navigator', undefined);
     try {
       expect(typeof navigator).toBe('undefined');
@@ -127,7 +129,7 @@ describe('B5 GPU systems build without `navigator` (Node 20 / SSR)', () => {
     } finally {
       vi.unstubAllGlobals();
     }
-    expect(typeof navigator).not.toBe('undefined');
+    expect(typeof navigator).toBe(before);
   });
 });
 

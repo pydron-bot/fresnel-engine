@@ -1081,6 +1081,28 @@ export {
   FrameOverrides,
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
+export {
+  AGX_GRADE_BASE,
+  DEFAULT_AGX_GRADE_TUNING,
+  AGX_GRADE_PRESETS,
+  packAgxGradeUniforms,
+  evalAgxGradeCpu,
+  createAgxGradeUniforms,
+  agxGradeNode,
+  type AgxGradeTuning,
+  type AgxGradeUniforms,
+} from './webgpu/grade/agxGrade';
+export {
+  NEON_SOURCE_STRIDE,
+  NEON_REFLECT_PIECE,
+  hexToNeonLinear,
+  packNeonSources,
+  glintOf,
+  onGridRoad,
+  NeonReflectRenderer,
+  type NeonGlint,
+  type NeonSourceInput,
+} from './webgpu/grade/neonReflect';
 export * as gpu from './webgpu';
 
 // Reusable UI Kit (menu stack, spatial nav, multi-touch tap, settings sheet, screen shells)

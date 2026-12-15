@@ -87,6 +87,10 @@ export * from './stylized/stylizedShaders';
 export * from './stylized/broadcastPost';
 export * from './stylized/printedConstruction';
 
+// ---- Grade, Bloom & Neon Reflections (standalone TSL/WebGPU modules)
+export * from './grade/agxGrade';
+export * from './grade/neonReflect';
+
 // ---- Tools: diagnostics, benchmark, shader feature panel
 export * from './tools/diagnostics';
 export * from './tools/benchmark';

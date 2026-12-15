@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fresnel Engine — AgX Grade, EnergyBloom & NeonReflect Showcase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #090b12; color: #eaf2ff; font: 13px/1.35 system-ui, -apple-system, sans-serif; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #divider { position: fixed; top: 0; bottom: 0; left: 50%; width: 2px; background: rgba(255, 255, 255, 0.75); pointer-events: none; z-index: 5; }
+    .tag { position: fixed; top: 12px; padding: 5px 12px; border-radius: 999px; background: rgba(8, 12, 22, 0.8); border: 1px solid rgba(150, 195, 255, 0.3); font-weight: 700; letter-spacing: 0.04em; z-index: 6; pointer-events: none; }
+    #tag-left { left: 14px; }
+    #tag-right { right: 14px; border-color: rgba(255, 79, 216, 0.6); color: #ffd4f6; }
+    #controls { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; background: rgba(8, 12, 22, 0.86); border: 1px solid rgba(140, 180, 255, 0.28); z-index: 7; align-items: center; }
+    button { background: #192438; color: #eaf2ff; border: 1px solid rgba(140, 180, 255, 0.35); border-radius: 8px; padding: 5px 10px; font: 600 12px system-ui, sans-serif; cursor: pointer; }
+    button.on { background: #ff2d95; border-color: #ff82c3; color: #fff; }
+    label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #bdd0ee; }
+    input[type="range"] { width: 72px; }
+  </style>
+</head>
+<body>
+  <div id="divider"></div>
+  <div id="tag-left" class="tag">BEFORE · Stock AgX</div>
+  <div id="tag-right" class="tag">AFTER · Curbside AgX Grade + EnergyBloom + NeonReflect</div>
+  <div id="controls">
+    <button id="btn-night" class="on">Night (22:00)</button>
+    <button id="btn-sunset">Sunset (19:00)</button>
+    <button id="btn-day">Day (12:30)</button>
+    <label>Sat <input id="sl-sat" type="range" min="0" max="2" step="0.05" value="1" /></label>
+    <label>Pink <input id="sl-pink" type="range" min="0" max="3" step="0.05" value="1" /></label>
+    <label>Violet <input id="sl-vio" type="range" min="0" max="3" step="0.05" value="1" /></label>
+    <label>Split <input id="sl-split" type="range" min="0" max="1" step="0.01" value="0.5" /></label>
+    <span id="status" style="font-size:11px;color:#8cb8f8;"></span>
+  </div>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

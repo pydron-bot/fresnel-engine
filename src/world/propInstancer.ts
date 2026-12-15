@@ -15,12 +15,12 @@ import { POST_HALF } from './poles';
 import type { KnockProps } from '../vfx/knockFx';
 
 const FOLIAGE_PROP_KINDS = new Set([
-  'tree_tall', 'tree_round', 'palm', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
+  'tree_tall', 'tree_round', 'palm', 'flame_tree', 'shrub', 'shrub_flower', 'hedge', 'potted_plant',
 ]);
 
 // Exclude 3,066 streetlamps (-294k shadow tris!) & tiny street furniture from directional shadow pass!
 const SHADOW_PROP_KINDS = new Set([
-  'tree_tall', 'tree_round', 'palm', 'bus_shelter',
+  'tree_tall', 'tree_round', 'palm', 'flame_tree', 'bus_shelter',
   'food_cart_coffee', 'food_cart_hotdog', 'fruit_stand',
   'vending_machine', 'atm', 'traffic_light',
   // Stunt ramps, kickers and the pier jump (big solid wedges: the original's cast shadows).
@@ -218,7 +218,8 @@ export class PropInstancer implements KnockProps {
       } else if (p.kind === 'tree_tall') {
         tallTrees.push(p);
         collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 7);
-      } else if (p.kind === 'tree_round') {
+      } else if (p.kind === 'tree_round' || p.kind === 'flame_tree') {
+        // 6.8.0: a flame tree (Low Key's poinciana: props.glb `flame_tree`) stands in for a round tree until the models load.
         roundTrees.push(p);
         collisionWorld?.addCircle(`ptree-${i}`, p.x, p.z, 0.48, 'tree', 6);
       } else if (p.kind === 'palm') {

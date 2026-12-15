@@ -15,4 +15,9 @@ export const ISLAND_ROOF_PALETTE: readonly number[] = [
 /** `MapCityBuilder` options for every Curbside map. */
 export const CURBSIDE_MAP_STYLE: MapCityBuilderOptions = {
   lotWallPalette: ISLAND_WALL_PALETTE,
+  /**
+   * 6.8.0: the original's asphalt, `srgb(0.30, 0.31, 0.33)` (linear 0.071, 0.076, 0.087; `roadMarksGlsl.ts` asphalt), is
+   * twice the builder's texture's mean (0.035, 0.037, 0.043): its roads read pale lavender-grey, not near black.
+   */
+  asphaltGain: 2,
 };

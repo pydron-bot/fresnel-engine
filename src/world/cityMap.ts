@@ -183,6 +183,18 @@ export interface MapCityBuilderOptions {
   breaches?: boolean;
   /** v6.6.0: prop kinds a car knocks flying (`PropInstancer`'s `knockable`: people-only colliders). */
   knockable?: (kind: string) => boolean;
+  /**
+   * 6.8.0: the builder's own dressing on district (styled) lots: roof parapets, shopfront awnings, blade signs and
+   * neon roof trims (default on). Off when the game draws its own (Curbside: the original's per-building plan).
+   */
+  styledLotDressing?: boolean;
+  /**
+   * 6.8.0: brightness of the asphalt (roads and car parks) against the built-in texture's (a linear gain on its albedo;
+   * default 1). Curbside's original draws its roads in a paler asphalt.
+   */
+  asphaltGain?: number;
+  /** 6.8.0: a lot's wall colour (sRGB hex) instead of the palette pick (undefined: the palette's). */
+  lotWallColour?: (lot: MapLotDef, index: number) => number | undefined;
 }
 
 /** Default styling of the five built-in district styles. */
@@ -560,12 +572,12 @@ export class MapCityBuilder {
       else if (s.kind === 'mountain') biomeFlatGeos.push(prepWorldUv(g, 18.0, 0x526158));
       else g.dispose();
     }
-    const addMergedPbrSurf = (geos: THREE.BufferGeometry[], maps: PbrTextureSet, bumpScale: number, name?: string) => {
+    const addMergedPbrSurf = (geos: THREE.BufferGeometry[], maps: PbrTextureSet, bumpScale: number, name?: string, gain = 1) => {
       if (geos.length === 0) return;
       const m = new THREE.Mesh(
         mergeGeometries(geos, false)!,
         new THREE.MeshStandardNodeMaterial({
-          color: 0xffffff,
+          color: new THREE.Color().setScalar(gain),
           vertexColors: true,
           map: maps.map,
           roughnessMap: maps.roughnessMap,
@@ -582,21 +594,32 @@ export class MapCityBuilder {
     };
     addMergedPbrSurf(parkGeos, grassMaps, 0.08);
     addMergedPbrSurf(plazaGeos, sidewalkMaps, 0.045);
-    addMergedPbrSurf(carparkGeos, asphaltMaps, 0.05);
+    addMergedPbrSurf(carparkGeos, asphaltMaps, 0.05, undefined, opts.asphaltGain ?? 1);
     addMergedPbrSurf(landGeos, grassMaps, 0.07, 'biome-land-surface');
-    addMergedPbrSurf(sandGeos, sidewalkMaps, 0.03, 'biome-sand-surface');
+    // 6.8.0: sand is sand (it was stamped with the sidewalk's concrete tiles): its tint, no paving texture.
+    if (sandGeos.length > 0) {
+      const sm = new THREE.Mesh(mergeGeometries(sandGeos, false)!, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 1.0, metalness: 0 }));
+      sm.name = 'biome-sand-surface';
+      sm.receiveShadow = true;
+      this.group.add(sm);
+      sandGeos.forEach((g) => g.dispose());
+    }
     addMergedPbrSurf(biomeFlatGeos, grassMaps, 0.06, 'biome-detail-surfaces');
 
     // 2b. Map Pads (driveways & shop carparks on rural/coastal maps), Wooden Piers & Moored Boats!
     if (map.pads && map.pads.length > 0) {
       const padGeos: THREE.BufferGeometry[] = [];
+      const driveGeos: THREE.BufferGeometry[] = [];
       const bayLineGeos: THREE.BufferGeometry[] = [];
       for (const pad of map.pads) {
         const pg = new THREE.PlaneGeometry(pad.w, pad.d);
         pg.rotateX(-Math.PI / 2);
         pg.rotateY(pad.rot || 0);
-        pg.translate(pad.x, 0.032, pad.z);
-        padGeos.push(prepWorldUv(pg, 10.0, 0xb8bec8));
+        // 6.8.0: just over the ground (they floated 3 cm over the grass), and as Curbside paves them: a car park with
+        // bays is asphalt, a driveway pale concrete (`islandPaving.ts`: srgb(0.7, 0.69, 0.65)).
+        pg.translate(pad.x, 0.024, pad.z);
+        if (pad.bays) padGeos.push(prepWorldUv(pg, 10.0, 0xf2f2f2));
+        else driveGeos.push(prepWorldUv(pg, 10.0, 0xb3b0a6));
         if (pad.bays && pad.w >= 6) {
           const count = Math.max(2, Math.floor(pad.w / 3.4));
           for (let b = 1; b < count; b++) {
@@ -605,12 +628,19 @@ export class MapCityBuilder {
             lg.rotateX(-Math.PI / 2);
             lg.translate(ox, 0, 0);
             lg.rotateY(pad.rot || 0);
-            lg.translate(pad.x, 0.044, pad.z);
+            lg.translate(pad.x, 0.03, pad.z);
             bayLineGeos.push(prepColored(lg, 0xe2e8f0));
           }
         }
       }
-      addMergedPbrSurf(padGeos, asphaltMaps, 0.04, 'map-pads');
+      addMergedPbrSurf(padGeos, asphaltMaps, 0.04, 'map-pads', opts.asphaltGain ?? 1);
+      if (driveGeos.length > 0) {
+        const dm = new THREE.Mesh(mergeGeometries(driveGeos, false)!, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 1.0, metalness: 0 }));
+        dm.name = 'map-driveways';
+        dm.receiveShadow = true;
+        this.group.add(dm);
+        driveGeos.forEach((g) => g.dispose());
+      }
       if (bayLineGeos.length > 0) {
         const bm = new THREE.Mesh(
           mergeGeometries(bayLineGeos, false)!,
@@ -759,6 +789,7 @@ export class MapCityBuilder {
       roughness: 1.0,
       metalness: 0.08,
     });
+    roadMat.color.setScalar(opts.asphaltGain ?? 1);
     addWetAsphalt(roadMat, this.shading, MAP_ROAD_WET);
     if (roadGeos.length > 0) {
       const rm = new THREE.Mesh(mergeGeometries(roadGeos, false)!, roadMat);
@@ -805,7 +836,7 @@ export class MapCityBuilder {
       const lot = map.lots[i];
       const isCottageLot = !lot.style;
       const pal = lot.style ? (styles[lot.style] ?? styles.downtown) : styles.residential;
-      const wallHex = lot.kind === 'police'
+      const wallHex = opts.lotWallColour?.(lot, i) ?? (lot.kind === 'police'
         ? 0x2b4c7e
         : lot.kind === 'fire'
           ? 0xa82424
@@ -815,7 +846,7 @@ export class MapCityBuilder {
               ? 0xfafaf9
               : lot.wall !== undefined
                 ? lotWallPalette[Math.abs(lot.wall) % lotWallPalette.length]
-                : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length];
+                : pal.walls[Math.floor((lot.seed || 0) * pal.walls.length) % pal.walls.length]);
 
       const h = getMapLotHeight(lot);
       let bg: THREE.BufferGeometry;
@@ -864,7 +895,8 @@ export class MapCityBuilder {
       }
 
       // Architectural roof parapet cap only on flat-roofed urban city buildings (pitched roofs sit cleanly on cottages/oldtown!)
-      if (!isCottageLot && lot.style !== 'oldtown' && lot.style !== 'residential') {
+      const dress = isCottageLot || opts.styledLotDressing !== false;
+      if (dress && !isCottageLot && lot.style !== 'oldtown' && lot.style !== 'residential') {
         const parapet = new THREE.BoxGeometry(lot.w + 0.34, 0.38, lot.d + 0.34);
         if (lot.rot) parapet.rotateY(lot.rot);
         parapet.translate(lot.x, h + 0.14, lot.z);
@@ -892,7 +924,7 @@ export class MapCityBuilder {
 
       // Street-facing Shopfront Awnings & Protruding Vertical Neon Signs!
       const q = new THREE.Quaternion().setFromAxisAngle(upAxis, lot.rot || 0);
-      if ((lot.kind === 'building' || lot.kind === 'shop' || lot.kind === 'motel') && lot.seed < pal.shopChance && lot.w > 7 && lot.d > 7) {
+      if (dress && (lot.kind === 'building' || lot.kind === 'shop' || lot.kind === 'motel') && lot.seed < pal.shopChance && lot.w > 7 && lot.d > 7) {
         const awHex = pal.awnings[i % pal.awnings.length];
         const sideSign = i % 2 === 0 ? 1 : -1;
         const awMat = new THREE.Matrix4().compose(
@@ -929,7 +961,7 @@ export class MapCityBuilder {
       }
 
       // District neon roofline trim ONLY on arts / downtown lots & civic landmarks (never on pitched cottages!)
-      if ((!isCottageLot && (lot.style === 'arts' || lot.style === 'downtown') && lot.seed < pal.neonChance) || lot.kind === 'police' || lot.kind === 'fire' || lot.kind === 'hospital') {
+      if (dress && ((!isCottageLot && (lot.style === 'arts' || lot.style === 'downtown') && lot.seed < pal.neonChance) || lot.kind === 'police' || lot.kind === 'fire' || lot.kind === 'hospital')) {
         const hex = lot.kind === 'police'
           ? 0x3b82f6
           : lot.kind === 'fire'

@@ -15,6 +15,7 @@ import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getMapLotHeight, type CityMapFile, type CollisionWorld, type MapCityBuilder } from '../../src/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
+import { buildIslandShore } from './islandShore';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -174,6 +175,12 @@ export function enhanceCurbsideVisualParity(
   data: CityMapFile,
   mapId: CurbsideMapId,
   collision?: CollisionWorld,
+  /**
+   * 6.8.0: the roof type of each city lot as the original plans it (by lot index; `cityPlan.ts`). Its lots get a
+   * pitched roof only where that is terracotta, in the original's terracotta, and no awnings here (`cityNeon.ts`
+   * draws the original's shopfronts).
+   */
+  cityRoofs: ReadonlyMap<number, { roof: string; colour: number }> | null = null,
 ): { update: (dt: number, simTime: number, px: number, pz: number) => void; dispose: () => void } {
   const group = new THREE.Group();
   group.name = 'curbside-visual-parity';
@@ -202,6 +209,17 @@ export function enhanceCurbsideVisualParity(
     const landMesh = city.group.getObjectByName('biome-land-surface') as THREE.Mesh | undefined;
     if (landMesh && landMesh.isMesh) {
       landMesh.material = biomeMat;
+    }
+
+    // 6.8.0: the original's beach and sea (`islandShore.ts`): sand only on land, the sea's colour by its depth.
+    const shore = mapId === 'lowkey' ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0]) : null;
+    if (shore) {
+      const builderSand = city.group.getObjectByName('biome-sand-surface');
+      builderSand?.removeFromParent();
+      group.add(shore.sand);
+      const sea = city.group.getObjectByName('island-sea-plane') as THREE.Mesh | undefined;
+      if (sea?.isMesh) sea.material = shore.seaMaterial;
+      disposables.push(shore);
     }
 
     // Northridge 3D Mountain Relief Ring (up to 96m snow-capped peaks!) + 2,400 Valley Pine Trees!
@@ -479,22 +497,27 @@ export function enhanceCurbsideVisualParity(
     const heading = lot.rot || 0;
 
     // Pitched hipped terracotta/tin/cedar roofs on Old Town, Maple Flats, Low Key & Northridge!
+    const planned = cityRoofs?.get(i);
     const wantsPitched =
       lot.kind !== 'trailer' &&
-      (mapId === 'lowkey' || mapId === 'northridge' || lot.style === 'oldtown' || lot.style === 'residential');
+      (planned !== undefined
+        ? planned.roof === 'terracotta'
+        : mapId === 'lowkey' || mapId === 'northridge' || lot.style === 'oldtown' || lot.style === 'residential');
     if (wantsPitched) {
       dm.position.set(lot.x, h - 0.04, lot.z);
       dm.rotation.set(0, heading, 0);
       dm.scale.set(lot.w * 1.05, Math.min(3.6, Math.min(lot.w, lot.d) * 0.22), lot.d * 1.05);
       dm.updateMatrix();
       const roofHex =
-        lot.roof !== undefined
+        planned !== undefined
+          ? planned.colour
+          : lot.roof !== undefined
           ? ISLAND_ROOF_PALETTE[Math.abs(lot.roof) % ISLAND_ROOF_PALETTE.length]
           : lot.style === 'oldtown'
             ? (i % 3 === 0 ? 0xb85838 : i % 3 === 1 ? 0xc46744 : 0x9c4b32)
             : (i % 3 === 0 ? 0x7c5a44 : i % 3 === 1 ? 0x627380 : 0xa65c42);
       pitchedRoofs.push({ mat: dm.matrix.clone(), hex: roofHex });
-    } else if (h >= 6) {
+    } else if (h >= 6 && planned === undefined) {
       // Flat roof HVAC & vent clusters on Downtown, Neon Mile & Industrial roofs!
       dm.position.set(lot.x + (hash1(i * 7) - 0.5) * lot.w * 0.4, h + 0.58, lot.z + (hash1(i * 11) - 0.5) * lot.d * 0.4);
       dm.rotation.set(0, heading, 0);
@@ -504,7 +527,7 @@ export function enhanceCurbsideVisualParity(
     }
 
     // Pixel-font striped shopfront awnings (`CAFE`, `PIZZA`, `BAR`, `DINER`) on street-facing ground floors!
-    if ((style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
+    if (planned === undefined && (style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
       const fx = Math.sin(heading), fz = Math.cos(heading);
       dm.position.set(lot.x + fx * (lot.d * 0.5 + 0.72), Math.min(2.9, h * 0.76), lot.z + fz * (lot.d * 0.5 + 0.72));
       dm.rotation.set(0, heading, 0);

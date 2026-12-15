@@ -270,6 +270,11 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
+import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad } from '../../src/index';
+import { buildCityNeon } from './cityNeon';
+import { withFlameTrees } from './islandFlameTrees';
+import { roofColour, wallColour } from './cityPlan';
+import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 
 // v6.5.1: the loading overlay (index.html shows it before this module runs) advances through the real load stages and
 // goes away only once every pipeline play needs is compiled (`prewarmCurbside`): never a black screen, never a
@@ -337,19 +342,51 @@ await yieldToPaint();
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.15, 950);
 scene.add(camera);
+/**
+ * 6.8.0: the original's tone curve and grade (`post.ts` GRADE: AgX + the Curbside grade) as the output pass's tone
+ * mapping on every tier, its numbers uniforms (exposure by the hour: `curbsideGradeExposure`); the original's energy
+ * bloom (soft threshold, additive) where it blooms (`curbsideLook.ts`). The node is built with the chain, so the
+ * load-time prewarm compiles it; nothing about it changes mid-game but uniforms.
+ */
+const curbsideGrade = createAgxGradeUniforms(CURBSIDE_GRADE_TUNING);
 // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
 const pipeline = await GamePipeline.create(scene, camera, {
-  exposure: 1.08,
-  bloomStrength: 0.46,
+  bloomStrength: curbsideBloomForNight(0).strength,
+  bloomThreshold: true,
+  toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
   onFatal: (m) => {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
   },
 });
-/** Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth). */
-function tierLook(t: QualityTier): Record<string, string> {
-  return t === 'phone' ? { shadows: 'soft (PCF)' } : {};
+/**
+ * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
+ * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
+ */
+function tierLook(t: QualityTier): Record<string, string | boolean | number> {
+  return { ...curbsideLookSettings(t), ...(t === 'phone' ? { shadows: 'soft (PCF)' } : {}) };
 }
-if (pipeline.tier === 'phone') pipeline.set('shadows', 'soft (PCF)');
+for (const [k, v] of Object.entries(tierLook(pipeline.tier))) pipeline.set(k, v);
+{
+  const eb = curbsideBloomForNight(0);
+  pipeline.setBloomThreshold(eb.threshold);
+}
+// The original's soft CSS vignette over the view (`look.css` `.look-vignette`): no GPU pass.
+{
+  const v = document.createElement('div');
+  v.className = 'curbside-vignette';
+  v.style.cssText = `position:fixed;inset:0;pointer-events:none;z-index:1;background:${CURBSIDE_VIGNETTE_CSS}`;
+  document.body.appendChild(v);
+}
+/**
+ * The original's linear fog in the materials (`SceneLighting`: three's `Fog`, its colour, near and far from the sky
+ * keys), in place of the post chain's height / froxel fog (off in `curbsideLookSettings`). Set before anything
+ * compiles; per frame only its uniforms move.
+ */
+scene.fog = new THREE.Fog(0xa8bdd6, 120, 340);
+/** No neon to reflect (a map without city lots). */
+const NO_NEON = new Float32Array(0);
+/** An explosion's flash on the exposure (original fxDirector `flash`: up to +87%, easing back over ~65 ms). */
+let exposureFlash = 0;
 // Mouse-drag / pointer-lock camera look for the demo's extra Chase / 1P cameras only (its keys and wheel are unused):
 const input = new InputManager();
 input.attach(pipeline.renderer.domElement);
@@ -422,11 +459,35 @@ const cityBuildData: CityMapFile = {
   ...cityData,
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
 };
+// 6.8.0: Low Key's flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
+if (currentMapId === 'lowkey') cityBuildData.props = withFlameTrees(cityData as unknown as Parameters<typeof withFlameTrees>[0], cityBuildData.props ?? []);
+/**
+ * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
+ * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
+ */
+const cityNeon = buildCityNeon(cityBuildData);
+const lotWalls = new Map<number, number>();
+cityNeon?.buildings.forEach((b) => lotWalls.set(b.lot, parseInt(wallColour(b).slice(1), 16)));
 // v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
-const city = new MapCityBuilder(scene, cityBuildData, collision, { ...CURBSIDE_MAP_STYLE, knockable: (k) => k in KNOCKABLE });
+const city = new MapCityBuilder(scene, cityBuildData, collision, {
+  ...CURBSIDE_MAP_STYLE,
+  knockable: (k) => k in KNOCKABLE,
+  styledLotDressing: cityNeon === null,
+  lotWallColour: (_lot, i) => lotWalls.get(i),
+});
+if (cityNeon) scene.add(cityNeon.group);
+/**
+ * 6.8.0: neon in the wet road (original `neonReflect.ts`, on every tier): each shop tube, roof tube and roof sign
+ * mirrored under the road as the camera sees it, a streak in its colour; one draw. Where the screen-space reflections
+ * run (high and up, wet roads) they carry the wet part of it, so the two never double up.
+ */
+const neonReflect = new NeonReflectRenderer(512);
+neonReflect.mesh.name = 'curbside-neon-reflect';
+(neonReflect.mesh.material as THREE.Material).userData.keepSceneVelocity = true;
+scene.add(neonReflect.mesh);
 loadProgress.set('world', 0.35);
 await yieldToPaint();
-const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision);
+const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null);
 /**
  * v6.6.2: past each map's edge, land into the distance for the low views (first person, hood, chase) instead of the
  * City's ring of box towers floating over the bay (`backdrop.ts`: hills dressed with Kenney's Nature Kit, one draw).
@@ -441,7 +502,18 @@ scene.add(horizonBackdrop);
 useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
 // Walls and road also take the light bars' red / blue wash and the blasts' orange flash (original `cityMesh.ts`).
 addWorldLightTo(city.group, { sirens: true, blasts: true });
-for (const o of scene.children) if (o.name === 'curbside-visual-parity') addWorldLightTo(o, { sirens: true, blasts: true });
+for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.name === 'curbside-city-look') addWorldLightTo(o, { sirens: true, blasts: true });
+/**
+ * 6.8.0: the world lit as the original lights it: sun, sky fill and its faint ambient, no environment light (only the
+ * cars reflect the sky): `worldWithoutIbl` (again at the prewarm, for what loaded since).
+ */
+scene.add(new THREE.AmbientLight(CURBSIDE_AMBIENT.colour, CURBSIDE_AMBIENT.intensity));
+const unlightWorldIbl = () => {
+  for (const o of [city.group, horizonBackdrop, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
+    worldWithoutIbl(o as unknown as Parameters<typeof worldWithoutIbl>[0], scene.environment);
+  }
+};
+unlightWorldIbl();
 /** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
 const sirenSlots = new SirenSlots();
 const blastFlashes = new BlastFlashes();
@@ -1161,6 +1233,10 @@ function vehicleBlast(kind: BlastKind, x: number, z: number, byPlayer: boolean, 
   if (!autoDemo) streetDamage.blast(kind, x, z);
   // v6.5.0: its flash on the walls and road (1:1 original `Effects.explode` → `uBlasts`).
   blastFlashes.flash(x, z);
+  // 6.8.0: and on the screen (original fxDirector `onExplosion`: a blast out of sight doesn't flash it).
+  const at = onFoot ? player.position : car.position;
+  const close = Math.max(0, 1 - Math.hypot(at.x - x, at.z - z) / 55);
+  if (close > 0) exposureFlash = Math.max(exposureFlash, 0.12 + 0.75 * close);
   // v6.4.0: nearby bodies hop and tumble (1:1 original fxDirector `onExplosion`: `BLAST_RADIUS` + 3 m, the car that
   // blew up hardest).
   carFx.blast(x, z);
@@ -6050,8 +6126,24 @@ const loop = new EngineLoop({
     // keeps the camera-centred box.
     if (isOverheadNow) sky.fitShadowView(pedCullView);
 
-    // v6.5.0: the keys' smooth exposure (1.0 day → 1.14 golden → 1.38 dusk / night) over the game's own.
-    pipeline.renderer.toneMappingExposure = Number(pipeline.settings.exposure ?? 1.08) * sky.exposure;
+    // 6.8.0: the grade's exposure (the keys' 1.0 day → 1.14 golden → 1.38 dusk / night, the rain's and snow's dimming,
+    // a blast's flash), the bloom's day → night ramp and the keys' linear fog: uniforms only (curbsideLook.ts).
+    exposureFlash *= Math.exp(-dt / 0.065);
+    curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }));
+    const bloomNow = curbsideBloomForNight(sky.night);
+    pipeline.setBloomStrength(bloomNow.strength);
+    pipeline.setBloomThreshold(bloomNow.threshold);
+    // The city's neon near the camera (packed per 32 m cell), and its reflections in the road.
+    cityNeon?.update(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 110 : 280);
+    const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
+    neonReflect.update(cityNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : weather.wetness, 1, { isOnRoad: onGridRoad });
+    {
+      const fog = scene.fog as THREE.Fog;
+      const ks = sky.skyState;
+      fog.color.setRGB(ks.fogColor[0], ks.fogColor[1], ks.fogColor[2], THREE.SRGBColorSpace);
+      fog.near = ks.fogNear;
+      fog.far = ks.fogFar;
+    }
     pipeline.render(dt, sky.sunDir);
     renderedFrames++;
     speechOverlay.update(camera, barkSystem, crowd.pedestrians, citySurfaceHeight, !menuOpen && !parityModal.isOpen && !worldMap.open && !ended);
@@ -6458,6 +6550,7 @@ function prewarmCurbside(): Promise<void> {
       // `ubStreetLight`); added once, before the warm-up compiles them.
       addWorldLightTo(scene);
       addWorldLightTo(weaponsPrewarm);
+      unlightWorldIbl();
       loadProgress.begin('shaders');
       await yieldToPaint();
       // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.

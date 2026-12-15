@@ -10,9 +10,14 @@
  *
  * Built as a TSL TempNode like three's BloomNode: the passes are drawn in updateBefore(), and the node's value is
  * the frame lerped toward the bloom.
+ *
+ * `mode: 'threshold'` is the same pyramid as Curbside's `EnergyBloomPass` draws it: every level down with the 13-tap
+ * filter (level 0 Karis-weighted per 4-tap box), the first one through a soft threshold (`threshold`, `knee`) after
+ * capping each tap at `maxLuma`, the tent upsample spread by `radius`, and the bloom ADDED to the frame at `strength`.
+ * Threshold and strength are uniforms (a day → night ramp never recompiles).
  */
 import * as THREE from 'three/webgpu';
-import { context, float, Fn, mix, select, texture, uniform, uv, vec2, vec3, vec4, clamp, dot } from 'three/tsl';
+import { context, float, Fn, max, min, mix, select, texture, uniform, uv, vec2, vec3, vec4, clamp, dot } from 'three/tsl';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -29,6 +34,11 @@ const safe = (c: N): N => {
 export class EnergyBloomNode extends THREE.TempNode {
   static get type(): string { return 'EnergyBloomNode'; }
   readonly strength = uniform(0.06);
+  /** 'threshold' mode: the soft threshold's radiance, its knee, the firefly cap, and the upsample's spread (texels). */
+  readonly threshold = uniform(0.9);
+  readonly knee = uniform(0.45);
+  readonly maxLuma = uniform(64);
+  readonly radius = uniform(1.15);
   private readonly levels: THREE.RenderTarget[] = [];
   private readonly src: THREE.RenderTarget | null;
   private readonly directTex: THREE.TextureNode | null;
@@ -47,7 +57,7 @@ export class EnergyBloomNode extends THREE.TempNode {
   private lastFrameId = -1;
 
   /** RDR2 and CoD:AW use 6–7 levels: 6 levels reach W/64 (soft wide glow across the frame) with lower iGPU bandwidth. */
-  constructor(private readonly input: N, readonly count = 6) {
+  constructor(private readonly input: N, readonly count = 6, readonly mode: 'energy' | 'threshold' = 'energy') {
     super('vec4');
     const rt = () => {
       const r = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
@@ -109,8 +119,9 @@ export class EnergyBloomNode extends THREE.TempNode {
     quad.render(renderer);
 
     for (let i = 1; i < this.levels.length; i++) {
-      // 13-tap Jimenez filter on level 1 (where aliasing matters), fast 4-tap bilinear box on deeper blurred mips.
-      quad.material = i === 1 ? this.downMat : this.downBoxMat;
+      // 13-tap Jimenez filter on level 1 (where aliasing matters), fast 4-tap bilinear box on deeper blurred mips
+      // (threshold mode: 13 taps all the way down, as Curbside's pass does).
+      quad.material = i === 1 || this.mode === 'threshold' ? this.downMat : this.downBoxMat;
       const prev = this.levels[i - 1], rt = this.levels[i];
       (this.downTex as unknown as THREE.TextureNode).value = prev.texture;
       this.texel.value.set(1 / prev.width, 1 / prev.height);
@@ -141,10 +152,20 @@ export class EnergyBloomNode extends THREE.TempNode {
 
     /** 13 taps in 5 overlapping 4-tap boxes (CoD:AW). Level 0 weights each tap once by 1/(1+luma) (Karis average)
      *  and guards NaNs; deeper levels skip both since level 0 is already finite and energy-bounded. */
+    const threshold = this.mode === 'threshold';
+    /** Soft knee threshold (Curbside's `softThreshold`): keeps what is over `threshold`, eased in over `knee`. */
+    const soft = (c: N): N => {
+      const br = max(c.r, max(c.g, c.b));
+      const rq0 = clamp(br.sub(this.threshold).add(this.knee), 0, this.knee.mul(2));
+      const rq = rq0.mul(rq0).div(max(this.knee.mul(4), 1e-4));
+      const w = max(rq, br.sub(this.threshold)).div(max(br, 1e-4));
+      return c.mul(max(w, 0));
+    };
     const makeDown = (karis: boolean) => Fn(() => {
       const src = karis ? this.srcTex : this.downTex;
       const tap = (x: number, y: number) => {
         const raw = src.sample(uv().add(vec2(x, y).mul(this.texel))).rgb;
+        if (karis && threshold) return soft(min(safe(raw), vec3(this.maxLuma))).toVar();
         return (karis ? safe(raw) : raw).toVar();
       };
       const A = tap(-2, 2), B = tap(0, 2), C = tap(2, 2);
@@ -160,8 +181,17 @@ export class EnergyBloomNode extends THREE.TempNode {
         const c4 = G.add(H).add(L).add(M);
         return vec4(c0.add(c1.add(c2).add(c3).add(c4).mul(0.03125)), 1);
       }
+      // Curbside's pass: each 4-tap box averaged, then the boxes Karis-weighted (inner box 0.5, the four 0.125).
+      const kw = (c: N) => float(1).div(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0).add(1)).toVar();
+      if (threshold) {
+        const g0 = A.add(B).add(F).add(G).mul(0.25), g1 = B.add(C).add(G).add(H).mul(0.25);
+        const g2 = F.add(G).add(K).add(L).mul(0.25), g3 = G.add(H).add(L).add(M).mul(0.25);
+        const g4 = D.add(E).add(I).add(J).mul(0.25);
+        const w0 = kw(g0).mul(0.125), w1 = kw(g1).mul(0.125), w2 = kw(g2).mul(0.125), w3 = kw(g3).mul(0.125), w4 = kw(g4).mul(0.5);
+        const sum = g0.mul(w0).add(g1.mul(w1)).add(g2.mul(w2)).add(g3.mul(w3)).add(g4.mul(w4));
+        return vec4(sum.div(max(w0.add(w1).add(w2).add(w3).add(w4), 1e-5)), 1);
+      }
       // Compute each tap's Karis weight once (shared taps B, F, G, H, L are reused across boxes).
-      const kw = (c: N) => float(1).div(dot(c, vec3(0.2126, 0.7152, 0.0722)).add(1)).toVar();
       const wA = kw(A), wB = kw(B), wC = kw(C);
       const wD = kw(D), wE = kw(E);
       const wF = kw(F), wG = kw(G), wH = kw(H);
@@ -190,9 +220,10 @@ export class EnergyBloomNode extends THREE.TempNode {
     this.downBoxMat.fragmentNode = downBox();
     this.downBoxMat.needsUpdate = true;
 
-    /** 3×3 tent, added (by blending) onto the next bigger level. */
+    /** 3×3 tent, added (by blending) onto the next bigger level (threshold mode: its taps `radius` texels apart). */
+    const step = threshold ? this.texel.mul(this.radius) : this.texel;
     const up = Fn(() => {
-      const s = (x: number, y: number) => this.upTex.sample(uv().add(vec2(x, y).mul(this.texel))).rgb;
+      const s = (x: number, y: number) => this.upTex.sample(uv().add(vec2(x, y).mul(step))).rgb;
       const c = s(0, 0).mul(4)
         .add(s(-1, 0).add(s(1, 0)).add(s(0, -1)).add(s(0, 1)).mul(2))
         .add(s(-1, -1)).add(s(1, -1)).add(s(-1, 1)).add(s(1, 1));
@@ -206,6 +237,16 @@ export class EnergyBloomNode extends THREE.TempNode {
     this.upMat.fragmentNode = up();
     this.upMat.needsUpdate = true;
 
+    if (threshold) {
+      // Curbside's composite: the frame plus the bloom at `strength`.
+      return Fn(() => {
+        const c = this.srcTex.sample(uv());
+        const b = texture(this.levels[0].texture).sample(uv()).rgb;
+        const t = b.r.add(b.g).add(b.b);
+        const bb = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), b, vec3(0));
+        return vec4(c.rgb.add(bb.mul(this.strength)), c.a);
+      })();
+    }
     // Lerp the frame toward the bloom: energy is moved, not added. Never let a bad bloom texel replace the image.
     return Fn(() => {
       const c = this.srcTex.sample(uv());

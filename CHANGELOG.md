@@ -1,5 +1,109 @@
 # Changelog
 
+## Unreleased
+
+### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
+Next to the original, the port looked washed out and grey. Each difference was found by running the original (0.74.2)
+beside it at the same spots, hours and camera (on foot, top-down and tilted), and is now the original's.
+- **The grade.** The original tone-maps with its own AgX curve and "Curbside grade" (more saturation in the mids and
+  highlights, less in the darks, violet shadows, rose highlights, a touch of pink), exposure from the sky keys (1.0 by
+  day, 1.14 golden, 1.38 dusk and night) times its boost (rain −10%, snow −6%, a blast's flash). The port used three's
+  stock AgX at 1.08 × the keys, then a Purkinje night shift, a lens vignette with grain, and a froxel/height post fog.
+  Now `agxGradeNode` is the output pass's tone map on every tier, phone included (new `GamePipeline` option
+  `toneMapNode`; other games keep their tone mapping), its numbers uniforms (prewarmed, nothing recompiles); one grade
+  on every map (the original has no per-map look), exposure by the hour. The stages that graded over it are off for
+  Curbside; fog is the original's linear `Fog` from the sky keys; its CSS vignette is back.
+- **Bloom.** The original's energy bloom (soft threshold 2.9 → 0.82 and strength 0.28 → 0.62 from day to night,
+  radius 1.15, knee 0.45, firefly cap 64, additive) on its desktop tier only: new `EnergyBloomNode` 'threshold' mode
+  (`GamePipeline` `bloomThreshold`, `setBloomStrength` / `setBloomThreshold`), on high and ultra; medium, low and phone
+  have none, as the original's phones (their glow is the additive halos). The port bloomed a threshold-free mix on
+  every tier but low.
+- **Light.** The original lights its world with the sun, the sky fill and a faint ambient (Lambert, no environment
+  light; only the cars reflect the sky). The port filled every surface with its sky's environment light, which greyed
+  the shade and the noon look: the world's materials now take none (the cars keep it), and the original's ambient is
+  added. Roads are the original's asphalt (`srgb(0.30, 0.31, 0.33)`, twice the port's texture: new `MapCityBuilder`
+  option `asphaltGain`).
+- **The City's buildings** (`examples/curbside-city/cityPlan.ts`, a port of the original's per-building plan, pinned
+  building by building to its output; drawn by `cityNeon.ts` in four draws, packed near the camera): wall paint with
+  its ±3% lightness and white civic walls (the police station was navy); roofs in their own colours (tar, gravel,
+  metal, garden, membrane, terracotta) inside a rim of the wall's paint, instead of a grey parapet slab; pitched roofs
+  only where the original's are terracotta; shopfronts 4–7 m wide in the district's awning colours, striped and
+  lettered (CAFE, VIDEO, RECORDS, BAKERY…), a neon tube along some with its coloured pool on the pavement; rooftop neon
+  on 247 buildings (street-edge tubes, corner tubes, leaning signs, halos; steady, flickering, chasing, cycling,
+  sweeping) in the districts' palettes. These replace the port's 5-colour full-perimeter trims, blade signs and
+  one-awning-a-lot dressing (new `MapCityBuilder` options `styledLotDressing`, `lotWallColour`).
+- **Neon on the road.** `NeonReflectRenderer` on every tier (one draw): each shop tube, roof tube and sign mirrored in
+  the road as the camera sees it. On high and ultra, where the screen-space reflections run on wet roads, they carry
+  the wet share, so the two never double up.
+- **Low Key by day.** Sand only on land and the sea over the rest of the beach shape (the port drew the whole shape
+  out over the water in paving tiles), dry and wet sand in the original's colours, the sea turquoise to deep blue by
+  depth over a sandy bottom (`islandShore.ts`); with the light fixed, the pastel walls, grass and palm shadows read as
+  the original's and the haze is gone. From the map audit (`ext/map-audit`, `docs/MAP_AUDIT.md`): the island's flame
+  trees are back (a third of the yard trees and every other boulevard-median palm, props.glb's `flame_tree`, the
+  original's `islandDressing.ts` rule pinned to its output: 71 trees), where the port showed the map file's tree kinds
+  only; sand is no longer stamped with the sidewalk's concrete tiles on any map; pads sit just over the ground (they
+  floated 3 cm up), car parks in asphalt and driveways in the original's pale concrete.
+- Phone budget (`bench:ci`, peak over the seven phone scenarios, WebGPU / WebGL): 118 / 118 draws and 241k / 254k
+  triangles (6.7.1: about 300k in `fpboom`): no bloom passes on phone, as the original's phones, and the builder's
+  parapets, trims and awnings on the City's lots replaced by four packed draws.
+- Mean colour (sRGB) and luma, 1280×720, port before → after → original: City night (tilted) (48, 51, 65) 0.20 →
+  (134, 124, 152) 0.50 → (146, 130, 145) 0.53; City dusk (56, 46, 63) 0.19 → (134, 94, 141) 0.42 → (148, 110, 156)
+  0.48; City noon (98, 109, 124) 0.42 → (154, 143, 154) 0.57 → (157, 152, 164) 0.60; Low Key houses (122, 134, 125)
+  0.51 → (182, 174, 148) 0.68 → (189, 185, 157) 0.72; Low Key street (96, 110, 118) 0.42 → (168, 157, 154) 0.63 →
+  (171, 168, 162) 0.66; Low Key sea (125, 129, 129) 0.50 → (148, 204, 195) 0.75 →
+  (158, 207, 202) 0.77.
+- `src/webgpu/grade/agxGrade.ts` keeps the grade and its `default` / `neutral` presets (core); Curbside's per-hour
+  numbers and bloom ramp live in `examples/curbside-city/curbsideLook.ts`; the standalone bloom moved to the look-grade
+  showcase; `neonReflect.ts` is kit:urban. Tests: the grade wired per hour and map against the 1:1 reference, the
+  plan's paint, roofs, shops and trims per building against the original, the bloom per tier.
+
+### Curbside AgX colour grade, EnergyBloom & NeonReflect (`ext/look-grade`)
+- Added **`src/webgpu/grade/agxGrade.ts`** (exported from `src/index.ts` and `fresnel-engine/webgpu`): standalone
+  TSL custom AgX tone curve + 6-uniform colour grade (`exposure`, `darkSat`, `brightSat`, `pinkMids`, `contrast`,
+  `shadowTint`, `highlightTint`), presets (now `default` and `neutral`; the time-of-day table is the sky keys'), and CPU reference evaluator verified `< 1e-9` against original Curbside GLSL.
+- Added **`src/webgpu/grade/curbsideBloom.ts`** (now `examples/look-grade/curbsideBloom.ts`; the game blooms in the chain): standalone 6-mip 13-tap Karis-weighted CoD:AW energy-conserving
+  bloom with `maxLuma = 64` firefly clamp, `knee = 0.45` soft threshold, 9-tap tent upsample, and 1:1 day→night
+  threshold/strength ramp (`curbsideBloomForNight`).
+- Added **`src/webgpu/grade/neonReflect.ts`**: standalone 1:1 mirror-projected wet-road neon reflection streak
+  renderer (`NeonReflectRenderer`, `packNeonSources`, `glintOf`, `onGridRoad`, 1 additive instanced draw call).
+- Added **`examples/curbside-city/lookData.ts`** (complete original district/shop/roof/island neon palette &
+  geometry inventory + diff vs current Fresnel), side-by-side showcase **`examples/look-grade/`**, wiring note
+  **`docs/WIRING_TASK8_LOOK_GRADE.md`**, and 1:1 esbuild fixture tests **`tests/lookGrade1to1.test.ts`**.
+
+### 7.0 Split Step 1 — Break Import Cycles & Shrink `core → kit` Debt (`ext/split-cycles`)
+- **Broke 3 of 4 import cycles** (the 4th, `world/cityMap.ts ↔ world/propInstancer.ts`, is in off-limits `src/world/` city-builder files this round):
+  1. `webgpu/tools/diagnostics.ts ↔ webgpu/tools/benchmark.ts`: extracted shared `BenchReport`/`BenchRow`/`BENCH_TARGETS`/baseline/formatter helpers into core leaf `src/webgpu/tools/benchTypes.ts` (re-exported by `benchmark.ts`).
+  2. `webgpu/water/water.ts ↔ webgpu/water/boat.ts`: moved `WakeField` interface into `water.ts` (re-exported by `boat.ts`).
+  3. `kit:urban ↔ kit:vehicles`: extracted vehicle PBR maps (`PbrTextureSet`, `createUrbanMetalPbrMaps`, `createCarDetailPbrMaps`) into `src/assets/carPbrMaps.ts` (`kit:vehicles`) so `assets/vehicleGlb.ts` no longer imports `world/urbanTextures.ts`.
+- **Eliminated 9 of 16 `core → kit/game-specific` edges** (shrinking `KNOWN_CORE_VIOLATIONS` in `tests/dependencyRules.test.ts` from **16 → 7**):
+  - Extracted `len2`, `wrapAngle`, `screenHeading`, `VehicleControls`, `VehicleKinematics` into `src/core/math2d.ts` (re-exported from `arcadeVehicle.ts` & `pointSteering.ts`), clearing 5 `input/*` edges.
+  - Extracted `metamaterialPaintColor` & `retroreflectEmissive` into `src/webgpu/materials/opticalEffects.ts` (`core`), clearing `surfaceFx.ts → carShowcase.ts`.
+  - Inlined `PAVILION` bounds in `gi.ts`, clearing `gi.ts → interior.ts`.
+- **Public API proof:** Added `tests/publicApiStable.test.ts` verifying `src/index.ts` exports remain unchanged, and added cycle-regression assertions to `tests/dependencyRules.test.ts`.
+
+### UI Kit Phase 2 — HUD & Game Screens (`ext/ui-screens`)
+- **`src/ui/mapProjection.ts`** (core, exported from `src/index.ts`): 1:1 full-map pan/zoom/clamp math (`mapScaleLimits`, `mapOpenView`, `mapClampView`, `mapZoomView`, `mapPanView`, `mapZoomStep`, `mapToScreen`, `mapToWorld`) and circular radar projection (`projectRadarBlip`, `RADAR_LEGEND`).
+- **`src/ui/hudScreens.ts`** (core, exported from `src/index.ts`): 1:1 `WantedHudModel`/`WantedHudWidget`, `ScoreHudWidget`, `RadioToastWidget`, `AreaCardWidget`, `MomentCardWidget`, `CharacterPickerScreen`, `HowToPlaySheet`, `EndRunOverlay` (WASTED/BUSTED), `JobCompleteCard`, `PerkPickerOverlay`, `StampBanner`, and `FullMapOverlay`.
+- **Preview, Tests & Wiring**: Extended `examples/curbside-ui/` with all Phase 2 screens driven by Task 12 story/CRED state, added `tests/uiScreens1to1.test.ts` pinned against `tests/fixtures/curbsideUiScreens1to1.json` (`< 1e-9`), and wrote `docs/WIRING_TASK13_UI_SCREENS.md`.
+
+### Map Quality Audit — All 4 Curbside Maps (`ext/map-audit`)
+- Added **`docs/MAP_AUDIT.md`** and side-by-side Quadro P1000 comparison screenshots under **`docs/map-audit/`** auditing **Low Key** (most thorough), **Northridge**, **Test Lake**, and **The City** against Original Curbside: verified 100% byte-identical map JSONs, pinpointed exact `src/world/cityMap.ts` & `src/world/propInstancer.ts` root causes (tropical conifers, missing Low Key sidewalks/curbs/slips/bunting & boxy cottages, `sidewalkMaps` on sand, 47 unhandled Northridge landmark prop kinds & flat `y=0.01` mountains, dropped `water` surface on Test Lake), ranked by visibility with fix sizes.
+
+### Quadro P1000 Real-GPU Re-Test of `6.7.1` (`ext/gpu-retest-671`)
+- Added **`REPORT.md`** and screenshots under **`docs/gpu-retest-671/`** covering the `6.7.1` (`1f95bc6`) real-GPU re-test on NVIDIA Quadro P1000: full 4-map × 2-backend × 3-view Phone draw/tri matrix (24/24 under `< 165 draws / < 310k tris`), High → Phone tier switch (`122 → 62 cars`, `~242k tris`, 60 fps with zero 1 fps stall), WebGPU vs WebGL 2 High FPS (`47.7` vs `43.7 fps`), headlights at `19:48`/`22:00`, window shimmer/fringing, burning-car smoke, shadow stability, and Kenney Nature Kit edge backdrops.
+
+### Engine UI Kit (Phase 1) & 1:1 Curbside UI Preview (`ext/ui-kit`)
+- **`src/ui/domWrite.ts`, `src/ui/tap.ts`, `src/ui/menuNav.ts`, `src/ui/menuStack.ts`, `src/ui/settingsSheet.ts`, `src/ui/screens.ts`** (all exported from `src/index.ts`): reusable engine-generic UI kit with change-only DOM writers, multi-touch-safe `TapTracker`/`onTap`, spatial keyboard/gamepad `MenuNav` + `selectNearestNavIndex`, `MenuStack` + 2-tap `ConfirmArm` + `RotateOverlay`/`CountdownOverlay`, sanitized `SettingsStore<T>` + declarative 2-column `SettingsSheet`, and `TitleScreenShell`/`PauseOverlayShell`/`ToastBanner`/`SpeechBubbleOverlay`.
+- **`examples/curbside-ui/`**: standalone 1:1 Curbside Title Screen (fresh / post-opening / post-`s2-noise` gating), Options screen (including the `HANDLING` slider group backed by a stub matching `examples/curbside-city/handlingSettings.ts`), Pause overlay (2-tap `RESTART`/`QUIT`), Toast, and world-projected Speech Bubbles.
+- **Tests & Wiring**: Added `tests/uiKit1to1.test.ts` pinned against `tests/fixtures/curbsideUiKit1to1.json` and `docs/WIRING_TASK10_UI_KIT.md`.
+
+### Phase 6 Environment & World Effects (1:1 standalone engine modules)
+- **`src/world/weatherCycle.ts`**: 1:1 port of Curbside's deterministic `WeatherCycle` state machine (`SNOW_SHARE = 0.35`, `firstDry`/`dry`/`wet`/`rampIn`/`rampOut`/`wetTime`/`dryRate`/`coverTime`/`meltRate`, `set`/`step`/`save`/`restore`) plus `rainSun`, `rainShadow`, `rainFill`, and `weatherExposureBoost`.
+- **`src/world/puddles.ts`**: 1:1 wet road & puddle module with CPU reference (`cityGutterMask`, `evalPuddleMaskCpu`, `evalLagardeRippleCpu`, `tyreSprayRate`) and reusable TSL node (`createPuddleUniforms`, `puddleOverlayNode`) for fBm puddle darkening, Lagarde rain ripples, and Fresnel sky/lamp/sun specular.
+- **`src/render/seeThrough.ts`**: 1:1 building & tree-canopy occlusion cutout (`SEE_THROUGH_STUB = 0.9`, `seeThroughRadius`, `canopyCutRadius`, `evalSeeThroughKCpu`, `bayerDiscardCpu`, `createSeeThroughUniforms`, `seeThroughAlphaNode` analytic 4×4 Bayer TSL node).
+- **`src/world/worldEffects.ts`**: 1:1 world effects helpers (`fireworksLevel`, `searchlightHeading`, `sprinklerOn`, `sprinklerAngle`, `flyoverHours`, `FLYOVER_SPECS`, `STREET_MOOD`, `UMBRELLA_COLOURS`, `steamTintForDistrict`, `waterRippleFrame`).
+- **Showcase, Tests & Wiring**: Added `examples/phase6-showcase/`, `tests/phase6Modules1to1.test.ts` pinned against `tests/fixtures/curbsidePhase6_1to1.json` (`< 1e-9` parity), and `docs/WIRING_TASK9_PHASE6.md`.
+
 ## 6.7.2
 
 ### Fixed: phone menu scrolling, busted and wasted respawns, third-person camera orbit
@@ -29,32 +133,11 @@
   (`#hurt`). Edge flashes at combo ×5 / ×10 and for a 3,500-point stunt (`FxOverlay.edgeFlash`). CSS overlays under
   the HUD and touch controls (`examples/curbside-city/hudEdges.ts`).
 
-### 7.0 Split Step 1 — Break Import Cycles & Shrink `core → kit` Debt (`ext/split-cycles`)
-- **Broke 3 of 4 import cycles** (the 4th, `world/cityMap.ts ↔ world/propInstancer.ts`, is in off-limits `src/world/` city-builder files this round):
-  1. `webgpu/tools/diagnostics.ts ↔ webgpu/tools/benchmark.ts`: extracted shared `BenchReport`/`BenchRow`/`BENCH_TARGETS`/baseline/formatter helpers into core leaf `src/webgpu/tools/benchTypes.ts` (re-exported by `benchmark.ts`).
-  2. `webgpu/water/water.ts ↔ webgpu/water/boat.ts`: moved `WakeField` interface into `water.ts` (re-exported by `boat.ts`).
-  3. `kit:urban ↔ kit:vehicles`: extracted vehicle PBR maps (`PbrTextureSet`, `createUrbanMetalPbrMaps`, `createCarDetailPbrMaps`) into `src/assets/carPbrMaps.ts` (`kit:vehicles`) so `assets/vehicleGlb.ts` no longer imports `world/urbanTextures.ts`.
-- **Eliminated 9 of 16 `core → kit/game-specific` edges** (shrinking `KNOWN_CORE_VIOLATIONS` in `tests/dependencyRules.test.ts` from **16 → 7**):
-  - Extracted `len2`, `wrapAngle`, `screenHeading`, `VehicleControls`, `VehicleKinematics` into `src/core/math2d.ts` (re-exported from `arcadeVehicle.ts` & `pointSteering.ts`), clearing 5 `input/*` edges.
-  - Extracted `metamaterialPaintColor` & `retroreflectEmissive` into `src/webgpu/materials/opticalEffects.ts` (`core`), clearing `surfaceFx.ts → carShowcase.ts`.
-  - Inlined `PAVILION` bounds in `gi.ts`, clearing `gi.ts → interior.ts`.
-- **Public API proof:** Added `tests/publicApiStable.test.ts` verifying `src/index.ts` exports remain unchanged, and added cycle-regression assertions to `tests/dependencyRules.test.ts`.
-
-### UI Kit Phase 2 — HUD & Game Screens (`ext/ui-screens`)
-- **`src/ui/mapProjection.ts`** (core, exported from `src/index.ts`): 1:1 full-map pan/zoom/clamp math (`mapScaleLimits`, `mapOpenView`, `mapClampView`, `mapZoomView`, `mapPanView`, `mapZoomStep`, `mapToScreen`, `mapToWorld`) and circular radar projection (`projectRadarBlip`, `RADAR_LEGEND`).
-- **`src/ui/hudScreens.ts`** (core, exported from `src/index.ts`): 1:1 `WantedHudModel`/`WantedHudWidget`, `ScoreHudWidget`, `RadioToastWidget`, `AreaCardWidget`, `MomentCardWidget`, `CharacterPickerScreen`, `HowToPlaySheet`, `EndRunOverlay` (WASTED/BUSTED), `JobCompleteCard`, `PerkPickerOverlay`, `StampBanner`, and `FullMapOverlay`.
-- **Preview, Tests & Wiring**: Extended `examples/curbside-ui/` with all Phase 2 screens driven by Task 12 story/CRED state, added `tests/uiScreens1to1.test.ts` pinned against `tests/fixtures/curbsideUiScreens1to1.json` (`< 1e-9`), and wrote `docs/WIRING_TASK13_UI_SCREENS.md`.
-
 ### Story, Progression, Save & WASTED/BUSTED State Machines (`ext/story-logic`)
 - **`src/core/storyState.ts`** (core, exported from `src/index.ts`): pure `LifeCycleStateMachine` (3.0 s WASTED → hospital, 3.5 s BUSTED + vehicle pull-out → police station steps, post-opening safe-house load spawn), `ColdOpenMachine` (`2 s` chase wait, `6 s` crash / `10 s` fallback, `2★` + `openingDone`), and multi-arc `StoryJobDef` queue (`storyArcRings`, `nextStoryJobInArc`, `storyReplayJob`).
 - **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).
 - **Tests & Wiring**: Added `tests/storyLogic1to1.test.ts` pinned against `tests/fixtures/curbsideStory1to1.json` and `docs/WIRING_TASK12_STORY.md`.
 
-### Map Quality Audit — All 4 Curbside Maps (`ext/map-audit`)
-- Added **`docs/MAP_AUDIT.md`** and side-by-side Quadro P1000 comparison screenshots under **`docs/map-audit/`** auditing **Low Key** (most thorough), **Northridge**, **Test Lake**, and **The City** against Original Curbside: verified 100% byte-identical map JSONs, pinpointed exact `src/world/cityMap.ts` & `src/world/propInstancer.ts` root causes (tropical conifers, missing Low Key sidewalks/curbs/slips/bunting & boxy cottages, `sidewalkMaps` on sand, 47 unhandled Northridge landmark prop kinds & flat `y=0.01` mountains, dropped `water` surface on Test Lake), ranked by visibility with fix sizes.
-
-### Quadro P1000 Real-GPU Re-Test of `6.7.1` (`ext/gpu-retest-671`)
-- Added **`REPORT.md`** and screenshots under **`docs/gpu-retest-671/`** covering the `6.7.1` (`1f95bc6`) real-GPU re-test on NVIDIA Quadro P1000: full 4-map × 2-backend × 3-view Phone draw/tri matrix (24/24 under `< 165 draws / < 310k tris`), High → Phone tier switch (`122 → 62 cars`, `~242k tris`, 60 fps with zero 1 fps stall), WebGPU vs WebGL 2 High FPS (`47.7` vs `43.7 fps`), headlights at `19:48`/`22:00`, window shimmer/fringing, burning-car smoke, shadow stability, and Kenney Nature Kit edge backdrops.
 
 ## 6.7.1
 
@@ -250,24 +333,12 @@ An external tester's report (NVIDIA Quadro P1000, Chrome 153, 1280×720, on 6.5.
   pre-7.0 edges.
 - Marked genre-specific sections in **`docs/GUIDE.md`** that will move to kits in 7.0.
 
-### Engine UI Kit (Phase 1) & 1:1 Curbside UI Preview (`ext/ui-kit`)
-- **`src/ui/domWrite.ts`, `src/ui/tap.ts`, `src/ui/menuNav.ts`, `src/ui/menuStack.ts`, `src/ui/settingsSheet.ts`, `src/ui/screens.ts`** (all exported from `src/index.ts`): reusable engine-generic UI kit with change-only DOM writers, multi-touch-safe `TapTracker`/`onTap`, spatial keyboard/gamepad `MenuNav` + `selectNearestNavIndex`, `MenuStack` + 2-tap `ConfirmArm` + `RotateOverlay`/`CountdownOverlay`, sanitized `SettingsStore<T>` + declarative 2-column `SettingsSheet`, and `TitleScreenShell`/`PauseOverlayShell`/`ToastBanner`/`SpeechBubbleOverlay`.
-- **`examples/curbside-ui/`**: standalone 1:1 Curbside Title Screen (fresh / post-opening / post-`s2-noise` gating), Options screen (including the `HANDLING` slider group backed by a stub matching `examples/curbside-city/handlingSettings.ts`), Pause overlay (2-tap `RESTART`/`QUIT`), Toast, and world-projected Speech Bubbles.
-- **Tests & Wiring**: Added `tests/uiKit1to1.test.ts` pinned against `tests/fixtures/curbsideUiKit1to1.json` and `docs/WIRING_TASK10_UI_KIT.md`.
-
 ### Curbside 1:1 UI & story port plan (`ext/ui-story-plan`)
 - Added **`docs/UI_STORY_PORT_PLAN.md`**: full read-only inventory of original Curbside's `src/ui/` (100 files,
   23,796 LOC) and story/progression state machine (`Title → Character Pick → Cold Open → Story Jobs → Saves →
   BUSTED / WASTED → Post-Opening Safe House`), mapping to existing `examples/curbside-city/` code, engine-generic
   UI kit vs Curbside-only split, `Settings → Handling` integration (`handlingSettings.ts`), and a 5-phase port
   roadmap with 1:1 headless esbuild test fixtures.
-
-### Phase 6 Environment & World Effects (1:1 standalone engine modules)
-- **`src/world/weatherCycle.ts`**: 1:1 port of Curbside's deterministic `WeatherCycle` state machine (`SNOW_SHARE = 0.35`, `firstDry`/`dry`/`wet`/`rampIn`/`rampOut`/`wetTime`/`dryRate`/`coverTime`/`meltRate`, `set`/`step`/`save`/`restore`) plus `rainSun`, `rainShadow`, `rainFill`, and `weatherExposureBoost`.
-- **`src/world/puddles.ts`**: 1:1 wet road & puddle module with CPU reference (`cityGutterMask`, `evalPuddleMaskCpu`, `evalLagardeRippleCpu`, `tyreSprayRate`) and reusable TSL node (`createPuddleUniforms`, `puddleOverlayNode`) for fBm puddle darkening, Lagarde rain ripples, and Fresnel sky/lamp/sun specular.
-- **`src/render/seeThrough.ts`**: 1:1 building & tree-canopy occlusion cutout (`SEE_THROUGH_STUB = 0.9`, `seeThroughRadius`, `canopyCutRadius`, `evalSeeThroughKCpu`, `bayerDiscardCpu`, `createSeeThroughUniforms`, `seeThroughAlphaNode` analytic 4×4 Bayer TSL node).
-- **`src/world/worldEffects.ts`**: 1:1 world effects helpers (`fireworksLevel`, `searchlightHeading`, `sprinklerOn`, `sprinklerAngle`, `flyoverHours`, `FLYOVER_SPECS`, `STREET_MOOD`, `UMBRELLA_COLOURS`, `steamTintForDistrict`, `waterRippleFrame`).
-- **Showcase, Tests & Wiring**: Added `examples/phase6-showcase/`, `tests/phase6Modules1to1.test.ts` pinned against `tests/fixtures/curbsidePhase6_1to1.json` (`< 1e-9` parity), and `docs/WIRING_TASK9_PHASE6.md`.
 
 ## 6.7.0
 
@@ -1050,4 +1121,3 @@ mixed into the engine. All of that is fixed below. This is a breaking release; s
 - **Hybrid traffic**: lane-following cars carry a mirrored `VehicleState`; `traffic.wake(agent)` hands a hit car to the
   integrator until a recovery driver returns it to its lane.
 - All 25 Curbside archetypes with their handling tables (`examples/curbside-city/vehicles.ts`); collision fixes; PIT credit.
-
