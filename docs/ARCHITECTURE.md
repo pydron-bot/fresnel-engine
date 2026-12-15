@@ -29,9 +29,15 @@ flowchart LR
   slots (`position`, `color`, `normal`, `roughness`, `emissive`, `output` …) identified by id, rebuilt from the pristine
   base nodes when a feature is added or removed, and carried over `Material.clone()`. Classic three materials still
   render (three converts them) and can take an `emissiveNode`.
-- **Settings drive the post graph.** `src/webgpu/core/features.ts` defines every rendering setting with its options,
-  cost and per-preset values. Engine tiers map onto presets; `GamePipeline.set(key, value)` rebuilds the graph only for
-  keys in `CHAIN_KEYS`, other settings are uniforms.
+- **Settings drive the post graph, and apply in the background.** `src/webgpu/core/features.ts` defines every rendering
+  setting with its options, cost and per-preset values. Engine tiers map onto presets; `GamePipeline.set(key, value)`
+  rebuilds the graph only for keys in `CHAIN_KEYS`, other settings are uniforms. `GamePipeline.applySettingsAsync()`
+  compiles the new graph in the background so tier/settings changes never drop the live view to 1 fps.
+- **Custom tone mapping, threshold bloom and neon reflections.** `GamePipeline` accepts a custom `toneMapNode` (such as
+  `agxGradeNode` from `webgpu/grade/agxGrade.ts`: custom AgX curve + 7-uniform colour grade) and `bloomThreshold: true`
+  (`EnergyBloomNode` additive threshold mode controlled via `setBloomStrength` / `setBloomThreshold` uniforms).
+  `NeonReflectRenderer` (`webgpu/grade/neonReflect.ts`, `kit:urban`) projects rooftop/sign neon onto wet roads in 1
+  instanced draw at night.
 - **Time of day without swaps.** `GameSky` runs either the physical sun or (`timeOfDay: 'keyframes'`) the 12 C¹
   keyframes of `world/timeOfDay.ts` (Original Curbside's): the key light's colour, strength and direction, the
   hemisphere fill, shadow strength, IBL strength and exposure all change continuously, the light is exactly 0 where
@@ -63,24 +69,36 @@ flowchart LR
 
 | Directory | Responsibility |
 | --- | --- |
-| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras, persistence with migrations, quality tiers + `QualityManager`, `SeededRandom`, procedural SFX bus |
-| `webgpu/game/` | `GamePipeline` and `GameSky`: the game-facing renderer |
+| `core/` | Loop, ECS (`defineComponent`, allocation-free queries), scene lifecycle (atomic, async `transitionTo`), event bus, input (physical key codes), cameras (`chase`, `thirdPerson`, `firstPerson`, `hood`), persistence with migrations, quality tiers + `QualityManager` (tier-sized pool budgets), `BenchScenarioRunner` / `FrameRing`, story state machines (`storyState`: WASTED/BUSTED lifecycle, cold open, job arcs), `SeededRandom`, procedural SFX bus |
+| `webgpu/game/` | `GamePipeline` (with `toneMapNode`, `bloomThreshold`, `applySettingsAsync`) and `GameSky`: the game-facing renderer |
+| `webgpu/grade/` | `agxGrade` (`core`: custom AgX tone curve + 7-uniform colour grade) and `neonReflect` (`kit:urban`: 1-draw wet-road neon reflections) |
 | `webgpu/core/` | Renderer bootstrap, `shaderfx` feature layer, settings/presets schema, `WorldQuery`, GPU timing, leak workarounds, blue noise, procedural textures |
 | `webgpu/post/` | Post chain (`buildPost`), temporal history, energy-conserving bloom, Hi-Z, refined SSR, camera optics (bokeh DoF, local tonemap, FSR 1, TAA/TAAU), volumetric light, top-down occlusion, reflection probes |
 | `webgpu/sky/`, `water/`, `terrain/`, `foliage/`, `lighting/`, `materials/`, `compute/`, `stylized/`, `tools/` | The Render Lab technique library and the engine's own TSL effects (see WEBGPU_MODULES.md) |
 | `world/` | Terrain, foliage, Gerstner water (one wave table for CPU sampling and GPU displacement), wind, procedural and JSON-map cities, city shading features, prop instancing, procedural PBR textures, loose ground (surface under a car from a map's country-ground field and road styles, grip and top speed per surface, ride, wetness and snow cover), time of day (`timeOfDay`: the 12-keyframe sky, clock with glides, mist, lateness), light-space shadow fitting (`sunShadow`), the street-lamp table (`lampField`), the analytic world light (`worldLight`: lamps and knocked-out lamps, light-bar wash, blast flashes, living windows, mist), knockable street furniture (`knockables`) and snappable poles (`poles`), wall breaches (`breaches`: deterministic crater placement and merging) and their facade shader (`breachScars`) |
 | `physics/` | 2.5D spatial-hash collision (circles, AABBs, OBBs, swept circles, 2D/3D raycasts with collider heights), arcade vehicle integrator (`stepVehicle`; long vehicles yaw about their rear axle, `VehicleSpec.pivot`) with multi-circle car contacts (`collideVehiclesFully` parts long bodies in one step; `collidePedVehicle` keeps people out of car bodies), PIT credit and hybrid traffic hand-off, stunt ramps, stunt scoring and style-only nitro, ridden vehicles (lean, rider seat, throw-off, tipped-over slide), vehicle damage (smoke → fire → doom timer → blast, chain ignition, crash / blast / fire damage, wreck smoulder, per-car wear rolls) and stingers (laid across the road, burst tyres), vehicle/boat/IK + Verlet ragdoll actors (a character can ride a vehicle: `CharacterActor.mount`), debris, cloth/smoke/mud, interpolation helpers |
 | `ai/` | Road graph with A* (binary heap) and junction arbitration, traffic with driver profiles (lane cars never step into another vehicle's body: bucketed body checks, length-aware headway; a recovery driver that backs out, gives up, never circles), sidewalk crowds with profiles and separation, steering, autopilot, flow fields, wildlife herds, spatial hash |
-| `assets/` | GLB library (clone-safe rims), GPU-skinned character batches (baked clips in a data texture, one draw per body type), GLB vehicles and car shading (per-part TSL, steered front wheels and their normals, wear / rust / scratches / dents, the charred shell, retroreflective livery) |
+| `assets/` | GLB library (clone-safe rims), 18-bone procedural humanoid rig + near/far LODs + 24 clips + GLB exporter (`assets/humanoid/*`, `kit:characters`), GPU-skinned character batches (baked clips in a data texture, one draw per body type), GLB vehicles and car shading (per-part TSL, steered front wheels and their normals, wear / rust / scratches / dents, the charred shell, retroreflective livery) |
 | `audio/` | Procedural music engine (audio-clock lookahead scheduler), mood director, drums, formant voice, car audio (`carSound`: a five-speed automatic gearbox model with shift dips, kickdowns, clutch slip, starter crank / warm blip and overrun pops driving engine, tyre-squeal, gravel-crunch and backfire voices from a game's engine profiles) |
 | `vfx/`, `combat/`, `animation/`, `ui/` | Particles and point sprites, decals (rubble spills too), the original Curbside's one-shot street effects on the shared pools (`streetEffects`: sparks, dust rings, puffs, debris chips), knocked-over furniture in flight and hydrant geysers (`knockFx`), toppling poles and the lamps they put out (`poleFx`), wall-breach presentation (`destruction`: scars, spill, dust, rubble by style and tier; `rubble`: chunk plans, slots, clock, solver, batch), weather, shield domes, compute swarm, blown-up cars' parts (`debris.glb`, one instanced draw); car body motion (`carBody`: pitch / roll / squash springs, crash jolts, landing slams, blast hops), driving effects logic (`drivingFx`: skid amounts, drift tint, stitched `SkidTrail`s, smoke / dust / spray rates), `GroundRibbons` (every skid, rut and scrape in one ring-buffered draw), `GlowSprites` (faked lights as additive analytic quads, one instanced draw) and `carLights` (render-side brake / lamp tracking, headlight cones and flares, tail lights, trails, wet smears, light bars, underglow, indicators, hazards, alarms, beacons); weapons and swept projectiles, player health and armour; animation state machine; HUD widgets, profiler, diagnostics, benchmark |
+
+## Core vs. Genre Kits (`7.0` Split)
+
+Per [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md), every module in `src/` is classified into `core` (`fresnel-engine`,
+`fresnel-engine/webgpu`) or a genre kit (`kit:urban`, `kit:vehicles`, `kit:characters`, `kit:combat`, `kit:stylized`),
+enforced in CI by `tests/dependencyRules.test.ts` (`core` never imports kits; kits never import `examples/`).
 
 ## Engine vs. game
 
 `src/` holds mechanisms with neutral defaults. Game content — crowd and traffic profiles, wildlife species, map
 styles, music presets, voices, arsenals — lives in `examples/<game>/` and is passed in through options. No engine
 module imports from `examples/`. Seeded golden-snapshot tests (`tests/examples/`) pin the Curbside simulation so
-refactors can't change behaviour silently.
+refactors can't change behaviour silently. Every shipped asset under `examples/public/assets/` must be credited in
+`ASSETS_CREDITS.md` (`tests/assetCredits.test.ts`).
+
+*Upcoming in `6.9.0` (on feature branches):* active ragdoll PD drives (`ext/active-ragdoll`), `EffectsSystem` + late
+post-TAA layer (`ext/vfx-explosions`), SFX Lab flipbook atlases (`ext/sfxlab-spike`), and map water integration
+(`ext/map-fidelity`).
 
 ## Lifecycle
 
@@ -90,6 +108,8 @@ before touching the scene. `GamePipeline.dispose()` releases the post graph, lis
 
 ## Verification
 
-`npm run typecheck` (engine + demos + tests), `npm test`, `npm run build`, `npm run build:demo`, and
-`npm run test:smoke` (every demo driven with scripted input in headless Chromium, on WebGPU and on WebGL 2, failing
-on console errors, WebGPU validation errors and failed requests). CI runs all of them on pushes and pull requests.
+`npm run typecheck` (engine + demos + tests + compiled docs snippets in `tests/docs/*.ts`), `npm test` (including
+`tests/docsSnippets.test.ts`, `tests/dependencyRules.test.ts`, `tests/assetCredits.test.ts`), `npm run build`,
+`npm run build:demo`, `npm run test:smoke` (every demo driven with scripted input in headless Chromium, on WebGPU and
+WebGL 2), and `npm run bench:ci` (phone draw budget `<= 165`, triangle budget `<= 310k`, zero mid-game compiles across
+top-down, combat, chase, first-person, hood and explosion scenarios). CI runs all of them on pushes and pull requests.

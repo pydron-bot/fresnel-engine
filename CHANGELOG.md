@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Documentation refresh (6.1–6.8) and compiled snippet tests
+- **Updated `docs/GUIDE.md` (`v6.8.0`) and `docs/ARCHITECTURE.md`:** documented all 6.1–6.8 systems (18-bone humanoid
+  rig & people LODs, active ragdoll roadmap, `EffectsSystem` & SFX Lab flipbooks roadmap, AgX grade + `toneMapNode` +
+  threshold bloom, neon reflections, water systems & map water, input steer shaping / handling tuning / 1P & chase
+  camera, UI kit & HUD screens, story state machines, `applySettingsAsync`, tier-sized pools, `ASSETS_CREDITS.md`
+  rules, and `bench:ci` budgets / scenario authoring), tagged `core` vs `kit` per `docs/SPLIT_7_0.md`.
+- **Compiled docs snippets (`tests/docs/*.ts` + `tests/docsSnippets.test.ts`):** extracted every new code sample into
+  `tests/docs/{renderingAndLook,humanoidAndInput,uiAndStory,perfAndBench}.ts` and added `tests/docsSnippets.test.ts`
+  to typecheck all snippets against `tsconfig.examples.json` and run the pure-logic samples in CI.
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
