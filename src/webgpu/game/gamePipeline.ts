@@ -59,6 +59,12 @@ export function runtimeEffectStep(o: { want: boolean; enabled: boolean; allowed:
 }
 
 const performanceNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+/**
+ * 6.10.1: the main-thread budget of one prewarm record slice, ms. A record frame past it skips the rest of its objects
+ * and records again after a yield (`recordFrame`), so no single task builds more than about this much: the page keeps
+ * painting (loading bar, the "Applying graphics settings…" notice) and stays responsive during a tier change.
+ */
+export const RECORD_SLICE_MS = 40;
 
 export const TIER_PRESET: Record<QualityTier, string> = {
   phone: 'Phone',
@@ -725,19 +731,22 @@ export class GamePipeline {
         const batches = Math.max(1, Math.round(opts.batches ?? 6));
         const promises: Promise<unknown>[] = [];
         for (let b = 0; b < batches && !this.disposed; b++) {
-          const tb = performanceNow();
-          const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
-          setPostPrewarming(true);
-          try {
-            this.recordFrame(promises);
-          } finally {
-            setPostPrewarming(false);
-            restore();
+          // A batch records until a frame gets through within the slice budget, yielding between slices.
+          for (let done = false; !done && !this.disposed; ) {
+            const tb = performanceNow();
+            const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
+            setPostPrewarming(true);
+            try {
+              done = this.recordFrame(promises, RECORD_SLICE_MS);
+            } finally {
+              setPostPrewarming(false);
+              restore();
+            }
+            buildMs += performanceNow() - tb;
+            // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
+            await yieldNow();
           }
-          buildMs += performanceNow() - tb;
           opts.onProgress?.(b + 1, batches, 'build');
-          // Let the page repaint (loading bar) between the main-thread chunks; the GPU process keeps compiling.
-          await yieldNow();
         }
         const tw = performanceNow();
         let ready = 0;
@@ -806,16 +815,18 @@ export class GamePipeline {
             const batches = 6;
             const promises: Promise<unknown>[] = [];
             for (let b = 0; b < batches && !this.disposed && gen === this.applyGen; b++) {
-              const restore = this.forcePrewarmState(false, { batch: b, batches });
-              setPostPrewarming(true);
-              try {
-                this.recordFrame(promises);
-              } finally {
-                setPostPrewarming(false);
-                restore();
+              for (let done = false; !done && !this.disposed && gen === this.applyGen; ) {
+                const restore = this.forcePrewarmState(false, { batch: b, batches });
+                setPostPrewarming(true);
+                try {
+                  done = this.recordFrame(promises, RECORD_SLICE_MS);
+                } finally {
+                  setPostPrewarming(false);
+                  restore();
+                }
+                await yieldNow();
               }
               this.onApplyingChange?.(true, { done: b + 1, total: batches, phase: 'build' });
-              await yieldNow();
             }
             if (this.disposed || gen !== this.applyGen) break;
             let ready = 0;
@@ -914,7 +925,7 @@ export class GamePipeline {
    * per-object draw hook (three r186 `_renderObjectDirect`, the seam `compileAsync` swaps; this does its synchronous
    * preparation with an async pipeline). Falls back to a normal frame on a renderer without it.
    */
-  private recordFrame(promises: Promise<unknown>[]): void {
+  private recordFrame(promises: Promise<unknown>[], budgetMs = Infinity): boolean {
     type Handle = (...a: unknown[]) => void;
     interface R {
       _renderObjectDirect?: Handle;
@@ -930,9 +941,22 @@ export class GamePipeline {
       // Not the renderer this was written against: fall back to a normal (synchronous) frame.
       this.advanceNodeFrame();
       this.render(0);
-      return;
+      return true;
     }
+    // 6.10.1: a time budget per record frame. Past it, the rest of the frame's objects are skipped (nothing is drawn
+    // anyway) and the caller records again after a yield: objects already prepared are cache hits, so each frame
+    // builds the next ones. At least one object is prepared per frame, so it always makes progress. Unbounded, one
+    // record frame built the whole post chain, the shadow passes and a share of the materials in a single 7–8.6 s task
+    // on a Quadro P1000 (tier change trace, docs/tier-freeze-trace).
+    const deadline = performanceNow() + budgetMs;
+    let prepared = 0;
+    let skipped = false;
     const record: Handle = function (this: R, object, material, scene, camera, lightsNode, group, clippingContext, passId) {
+      if (prepared > 0 && performanceNow() > deadline) {
+        skipped = true;
+        return;
+      }
+      prepared++;
       const ro = this._objects.get(object, material, scene, camera, lightsNode, this._currentRenderContext, clippingContext, passId);
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
@@ -955,6 +979,7 @@ export class GamePipeline {
       if (own) r._renderObjectDirect = previous;
       else delete r._renderObjectDirect;
     }
+    return !skipped;
   }
 
   /**
