@@ -44,6 +44,9 @@ const PAGES = [
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
+  // Explosions, fire and smoke (EffectsSystem in the late layer): the car explosion, the chain, the burning wreck and
+  // the fire in the rain at night, on the high tier (heat haze: the scene-colour copy) — W is a no-op lead key.
+  { name: 'vfx-showcase', path: 'vfx-showcase/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:1500', 'Digit3:900', 'Digit4:1200'], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
