@@ -25,8 +25,8 @@ describe('Fresnel Engine v1.4.0 — Data-Driven 1:1 CityMap Loader & AreaMap', (
     expect(builder.fountainCount).toBe(11);
     expect(builder.sprinklerCount).toBe(13);
     expect(builder.steamVentCount).toBeGreaterThan(40);
-    expect(builder.graph.nodes.length).toBe(290);
-    expect(builder.graph.edges.length).toBe(1090); // 545 bidirectional edges * 2
+    expect(builder.graph.realNodes().length).toBe(290);
+    expect(builder.graph.edges.length).toBeGreaterThanOrEqual(1090); // 545 bidirectional edges * 2 (plus curved causeway pieces)
     expect(cw.size).toBeGreaterThanOrEqual(1405);
 
     // Exact spawn (9.5, 9.5) must be clear of buildings and inside GLASS HEIGHTS (downtown)

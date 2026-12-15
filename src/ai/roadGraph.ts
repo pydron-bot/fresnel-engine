@@ -12,6 +12,8 @@ export interface RoadNode {
   readonly z: number;
   readonly hasSignal: boolean;
   readonly phaseOffset: number;
+  /** True for intermediate curve-sampling nodes (never a junction, signal, crossing, corner or spawn). */
+  readonly shape?: boolean;
 }
 
 export interface RoadEdge {
@@ -23,6 +25,8 @@ export interface RoadEdge {
   readonly dz: number; // unit direction Z
   readonly speedLimit: number;
   readonly roadWidth: number;
+  /** Optional road style tag from the map file (e.g. `'causeway'`, `'highway'`, `'gravel'`, `'dirt'`). */
+  readonly style?: string;
 }
 
 export interface GridRoadOptions {
@@ -38,6 +42,7 @@ export interface NetworkNodeInput {
   x: number;
   z: number;
   control?: string;
+  shape?: boolean;
 }
 
 export interface NetworkEdgeInput {
@@ -45,6 +50,75 @@ export interface NetworkEdgeInput {
   b: string;
   width?: number;
   major?: boolean;
+  style?: string;
+  via?: ReadonlyArray<readonly [number, number] | { readonly x: number; readonly z: number }>;
+}
+
+/** Spacing between inserted shape nodes along curved `via` roads, m. */
+export const CURVE_SHAPE_STEP = 16;
+
+function catmullRom2(
+  p0: { x: number; z: number },
+  p1: { x: number; z: number },
+  p2: { x: number; z: number },
+  p3: { x: number; z: number },
+  t: number,
+): { x: number; z: number } {
+  const d = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+    Math.max(1e-4, Math.sqrt(Math.hypot(b.x - a.x, b.z - a.z)));
+  const t0 = 0;
+  const t1 = t0 + d(p0, p1);
+  const t2 = t1 + d(p1, p2);
+  const t3 = t2 + d(p2, p3);
+  const u = t1 + (t2 - t1) * t;
+  const lerp = (a: { x: number; z: number }, b: { x: number; z: number }, ta: number, tb: number) => {
+    const w = (u - ta) / (tb - ta);
+    return { x: a.x + (b.x - a.x) * w, z: a.z + (b.z - a.z) * w };
+  };
+  const a1 = lerp(p0, p1, t0, t1);
+  const a2 = lerp(p1, p2, t1, t2);
+  const a3 = lerp(p2, p3, t2, t3);
+  const b1 = lerp(a1, a2, t0, t2);
+  const b2 = lerp(a2, a3, t1, t3);
+  return lerp(b1, b2, t1, t2);
+}
+
+/** Sample a centripetal Catmull-Rom curve through `pts` into interior shape points every ~`shapeStep` m. */
+function sampleCurveShapePoints(pts: ReadonlyArray<{ x: number; z: number }>, shapeStep: number): Array<{ x: number; z: number }> {
+  const fineStep = 2;
+  const xs: number[] = [pts[0].x];
+  const zs: number[] = [pts[0].z];
+  const ext = (a: { x: number; z: number }, b: { x: number; z: number }) => ({ x: 2 * a.x - b.x, z: 2 * a.z - b.z });
+  const P = [ext(pts[0], pts[1]), ...pts, ext(pts[pts.length - 1], pts[pts.length - 2])];
+  for (let i = 1; i < P.length - 2; i++) {
+    const p0 = P[i - 1], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2];
+    const l = Math.hypot(p2.x - p1.x, p2.z - p1.z);
+    const n = Math.max(1, Math.ceil(l / fineStep));
+    for (let k = 1; k <= n; k++) {
+      const p = catmullRom2(p0, p1, p2, p3, k / n);
+      xs.push(p.x);
+      zs.push(p.z);
+    }
+  }
+  const cum: number[] = [0];
+  for (let i = 1; i < xs.length; i++) {
+    cum.push(cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], zs[i] - zs[i - 1]));
+  }
+  const total = cum[cum.length - 1];
+  const steps = Math.max(1, Math.round(total / shapeStep));
+  const out: Array<{ x: number; z: number }> = [];
+  let cursor = 0;
+  for (let k = 1; k < steps; k++) {
+    const target = (total * k) / steps;
+    while (cursor + 1 < cum.length - 1 && cum[cursor + 1] < target) cursor++;
+    const segLen = Math.max(1e-6, cum[cursor + 1] - cum[cursor]);
+    const frac = Math.max(0, Math.min(1, (target - cum[cursor]) / segLen));
+    out.push({
+      x: xs[cursor] + (xs[cursor + 1] - xs[cursor]) * frac,
+      z: zs[cursor] + (zs[cursor + 1] - zs[cursor]) * frac,
+    });
+  }
+  return out;
 }
 
 /**
@@ -117,12 +191,19 @@ export class RoadGraph {
   /** Lazily built uniform grid over node positions for `nearestNode` (rebuilt after `addNode`). */
   private nodeGrid: { minX: number; minZ: number; cell: number; w: number; h: number; cells: number[][] } | null = null;
 
-  addNode(x: number, z: number, hasSignal = true, phaseOffset = 0): RoadNode {
-    const node: RoadNode = { id: this.nodes.length, x, z, hasSignal, phaseOffset };
+  addNode(x: number, z: number, hasSignal = true, phaseOffset = 0, shape = false): RoadNode {
+    const node: RoadNode = shape
+      ? { id: this.nodes.length, x, z, hasSignal: false, phaseOffset: 0, shape: true }
+      : { id: this.nodes.length, x, z, hasSignal, phaseOffset };
     this.nodes.push(node);
     this.outgoing.set(node.id, []);
     this.nodeGrid = null;
     return node;
+  }
+
+  /** Non-shape (real junction / endpoint) nodes only. */
+  realNodes(): RoadNode[] {
+    return this.nodes.filter((n) => !n.shape);
   }
 
   /** The opposite-direction twin of `edge` (`to -> from`), if the road is two-way. */
@@ -133,7 +214,7 @@ export class RoadGraph {
     return null;
   }
 
-  addEdge(from: number, to: number, speedLimit = 13.5, roadWidth = 11): RoadEdge {
+  addEdge(from: number, to: number, speedLimit = 13.5, roadWidth = 11, style?: string): RoadEdge {
     const a = this.nodes[from];
     const b = this.nodes[to];
     if (!a || !b) throw new Error(`RoadGraph.addEdge: invalid node ${from} -> ${to}`);
@@ -149,14 +230,15 @@ export class RoadGraph {
       dz: vz / length,
       speedLimit,
       roadWidth,
+      ...(style ? { style } : {}),
     };
     this.edges.push(edge);
     this.outgoing.get(from)!.push(edge);
     return edge;
   }
 
-  addBidirectional(a: number, b: number, speedLimit = 13.5, roadWidth = 11): [RoadEdge, RoadEdge] {
-    return [this.addEdge(a, b, speedLimit, roadWidth), this.addEdge(b, a, speedLimit, roadWidth)];
+  addBidirectional(a: number, b: number, speedLimit = 13.5, roadWidth = 11, style?: string): [RoadEdge, RoadEdge] {
+    return [this.addEdge(a, b, speedLimit, roadWidth, style), this.addEdge(b, a, speedLimit, roadWidth, style)];
   }
 
   /** Build a centered rectangular city avenue grid with staggered traffic signal phases. */
@@ -197,9 +279,10 @@ export class RoadGraph {
     const idMap = new Map<string, number>();
     for (let i = 0; i < nodes.length; i++) {
       const n = nodes[i];
-      const hasSig = n.control === 'signal';
+      const isShape = Boolean(n.shape);
+      const hasSig = !isShape && n.control === 'signal';
       const phase = ((Math.round(n.x / 64) + Math.round(n.z / 64)) & 1) * (g.signalCycleSec * 0.5);
-      const added = g.addNode(n.x, n.z, hasSig, phase);
+      const added = g.addNode(n.x, n.z, hasSig, phase, isShape);
       idMap.set(n.id, added.id);
     }
     for (let i = 0; i < edges.length; i++) {
@@ -209,7 +292,26 @@ export class RoadGraph {
       if (ia === undefined || ib === undefined || ia === ib) continue;
       const spd = e.major ? 16.5 : 13.0;
       const w = e.width ?? 16;
-      g.addBidirectional(ia, ib, spd, w);
+      if (e.via && e.via.length > 0) {
+        const na = g.nodes[ia];
+        const nb = g.nodes[ib];
+        const pts: Array<{ x: number; z: number }> = [
+          { x: na.x, z: na.z },
+          ...e.via.map((p) => ('x' in p ? { x: p.x, z: p.z } : { x: p[0], z: p[1] })),
+          { x: nb.x, z: nb.z },
+        ];
+        const shapePts = sampleCurveShapePoints(pts, e.style === 'causeway' ? 24 : CURVE_SHAPE_STEP);
+        const chain: number[] = [ia];
+        for (const sp of shapePts) {
+          chain.push(g.addNode(sp.x, sp.z, false, 0, true).id);
+        }
+        chain.push(ib);
+        for (let k = 0; k + 1 < chain.length; k++) {
+          g.addBidirectional(chain[k], chain[k + 1], spd, w, e.style);
+        }
+      } else {
+        g.addBidirectional(ia, ib, spd, w, e.style);
+      }
     }
     return g;
   }

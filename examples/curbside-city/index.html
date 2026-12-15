@@ -89,6 +89,15 @@
         bottom: auto;
         top: calc(max(10px, env(safe-area-inset-top, 10px)) + 132px);
       }
+      body[data-scene="title"] #topbar,
+      body[data-scene="title"] #hud,
+      body[data-scene="title"] #speedo,
+      body[data-scene="title"] #radar-wrap,
+      body[data-scene="title"] #weapon-hud,
+      body[data-scene="title"] #cs-hud,
+      body[data-scene="title"] #radio {
+        display: none !important;
+      }
       #weapon-hud {
         position: fixed;
         right: max(10px, env(safe-area-inset-right, 10px));
@@ -388,6 +397,7 @@
         document.body.appendChild(el);
       })();
     </script>
+    <div id="paused" hidden></div>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

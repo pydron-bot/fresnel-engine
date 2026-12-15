@@ -17,7 +17,7 @@ import type { RoadGraph } from './roadGraph';
 import { islandEnv, islandWake, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, max, mix, normalize, pow, positionWorld, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
+const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, max, mix, normalize, pow, positionWorld, property, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
 
 /** The plane's side, m: well past the fog in every view, so the sea meets the sky. */
 const SEA_SIZE = 6000;
@@ -176,12 +176,12 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
 
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
   mat.name = 'curbside-island-ground';
-  const glow = vec3(0).toVar('islGroundGlow');
+  const glow = property('vec3', 'islGroundGlow');
   const night = worldLight.night;
   const time = worldLight.time;
   const skyTint = worldLight.skyTint;
 
-  const landOnly = (w: N, sand: N, wpx: N): N => {
+  const landOnly = TSL.Fn(([w, sand, wpx]: [N, N, N]): N => {
     if (rural) {
       const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
       const m = ubMist(w, float(0), 0.9);
@@ -200,7 +200,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       return c;
     }
     return islandGrass(w, sand);
-  };
+  });
 
   const colour = TSL.Fn(() => {
     const w = positionWorld.xz.toVar();

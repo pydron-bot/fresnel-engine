@@ -65,6 +65,12 @@ const performanceNow = () => (typeof performance !== 'undefined' ? performance.n
  * painting (loading bar, the "Applying graphics settings…" notice) and stays responsive during a tier change.
  */
 export const RECORD_SLICE_MS = 40;
+/**
+ * Larger per-slice budget for initial loading-screen prewarm (`prewarm({ sliceMs: LOADING_SLICE_MS })`), where
+ * gameplay is not running and only a progress bar updates behind the overlay — avoids the 8–20% startup overhead of
+ * 40 ms yields while keeping the loading UI responsive.
+ */
+export const LOADING_SLICE_MS = 200;
 
 export const TIER_PRESET: Record<QualityTier, string> = {
   phone: 'Phone',
@@ -298,6 +304,8 @@ export class GamePipeline {
   private readonly onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   private applying = false;
   private inPrewarm = false;
+  /** True only during synchronous internal prewarm/apply render calls; never held across an `await`. */
+  private inInternalRender = false;
   private applyGen = 0;
   private applyPromise: Promise<void> | null = null;
   private applyOverlayEl: HTMLDivElement | null = null;
@@ -701,6 +709,8 @@ export class GamePipeline {
     awaitGpu?: boolean;
     /** Progress: `phase` 'build' (shaders built: `done` of `total` record frames) then 'compile' (pipelines ready). */
     onProgress?: (done: number, total: number, phase: 'build' | 'compile') => void;
+    /** Main-thread budget per record slice in ms (default {@link RECORD_SLICE_MS}; use {@link LOADING_SLICE_MS} behind a loading screen). */
+    sliceMs?: number;
     /**
      * v6.6.2: the warm-up mark is set again after this many game frames (default 3): the first frames after a
      * loading screen (its fade, the first present, WebGL's deferred uploads: 1–3 s on the tester's WebGL) are
@@ -729,6 +739,7 @@ export class GamePipeline {
       let compileWaitMs = 0;
       if (opts.parallel !== false) {
         const batches = Math.max(1, Math.round(opts.batches ?? 6));
+        const sliceMs = Math.max(1, opts.sliceMs ?? RECORD_SLICE_MS);
         const promises: Promise<unknown>[] = [];
         for (let b = 0; b < batches && !this.disposed; b++) {
           // A batch records until a frame gets through within the slice budget, yielding between slices.
@@ -737,7 +748,7 @@ export class GamePipeline {
             const restore = this.forcePrewarmState(!!opts.includeHidden, { batch: b, batches });
             setPostPrewarming(true);
             try {
-              done = this.recordFrame(promises, RECORD_SLICE_MS);
+              done = this.recordFrame(promises, sliceMs);
             } finally {
               setPostPrewarming(false);
               restore();
@@ -768,7 +779,7 @@ export class GamePipeline {
           this.advanceNodeFrame();
           // The faded runtime effects run at full strength in these (unseen) frames, so whatever the GPU and driver do
           // on a pass's first real workload (SSR's first hits on a wet road …) happens here, not mid-game.
-          this.render(0, undefined, PREWARM_FRAME);
+          this.renderInternal(0, undefined, PREWARM_FRAME);
         } finally {
           setPostPrewarming(false);
           restore();
@@ -842,7 +853,7 @@ export class GamePipeline {
               setPostPrewarming(true);
               try {
                 this.advanceNodeFrame();
-                this.render(0, undefined, PREWARM_FRAME);
+                this.renderInternal(0, undefined, PREWARM_FRAME);
               } finally {
                 setPostPrewarming(false);
                 restore();
@@ -940,7 +951,7 @@ export class GamePipeline {
     if (typeof r._renderObjectDirect !== 'function' || !r._objects || !r._pipelines || !r._nodes) {
       // Not the renderer this was written against: fall back to a normal (synchronous) frame.
       this.advanceNodeFrame();
-      this.render(0);
+      this.renderInternal(0);
       return true;
     }
     // 6.10.1: a time budget per record frame. Past it, the rest of the frame's objects are skipped (nothing is drawn
@@ -961,6 +972,7 @@ export class GamePipeline {
       ro.drawRange = (object as THREE.Mesh).geometry.drawRange;
       ro.group = group;
       this._nodes.updateBefore(ro);
+      if (skipped) return;
       this._geometries.updateForRender(ro);
       this._nodes.updateForRender(ro);
       this._bindings.updateForRender(ro);
@@ -974,7 +986,7 @@ export class GamePipeline {
     r._renderObjectDirect = record;
     try {
       this.advanceNodeFrame();
-      this.render(0);
+      this.renderInternal(0);
     } finally {
       if (own) r._renderObjectDirect = previous;
       else delete r._renderObjectDirect;
@@ -1045,16 +1057,26 @@ export class GamePipeline {
     return () => { for (let i = undo.length - 1; i >= 0; i--) undo[i](); };
   }
 
+  /** Synchronous internal render entry used only by `prewarm` / `startAsyncApply` / `recordFrame`. */
+  private renderInternal(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
+    this.inInternalRender = true;
+    try {
+      this.render(dt, sunDir, extra);
+    } finally {
+      this.inInternalRender = false;
+    }
+  }
+
   /**
    * Render one frame. `sunDir` overrides the attached sky's sun (legacy signature); `extra` overrides any post input
    * (underwater amount, focus distance, weather …).
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
     if (this.disposed) return;
-    // While an async settings-change prewarm is running, hold the last clean frame on screen instead of
-    // synchronously stalling the main thread at ~1 fps on uncompiled pipelines.
-    if (this.applying && !this.inPrewarm) return;
-    if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm) {
+    // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
+    // instead of synchronously stalling the main thread on uncompiled pipelines.
+    if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
+    if (this.dirty && this.post && this.hasPrewarmed && this.asyncApply && !this.inPrewarm && !this.inInternalRender) {
       void this.startAsyncApply();
       return;
     }

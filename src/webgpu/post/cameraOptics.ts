@@ -437,10 +437,10 @@ export class Fsr1Node extends THREE.TempNode {
       const cS = sAt(0, 1).toVar();
       const cW = sAt(-1, 0).toVar();
       const cE = sAt(1, 0).toVar();
-      const cNW = sAt(-1, -1);
-      const cNE = sAt(1, -1);
-      const cSW = sAt(-1, 1);
-      const cSE = sAt(1, 1);
+      const cNW = sAt(-1, -1).toVar();
+      const cNE = sAt(1, -1).toVar();
+      const cSW = sAt(-1, 1).toVar();
+      const cSE = sAt(1, 1).toVar();
 
       const lum = (c: N) => dot(c, vec3(0.299, 0.587, 0.114));
       const lC = lum(cC), lN = lum(cN), lS = lum(cS), lW = lum(cW), lE = lum(cE);
@@ -461,17 +461,17 @@ export class Fsr1Node extends THREE.TempNode {
       }
 
       // Directional rotated Lanczos-style tap along the edge tangent (perpendicular to gradient)
-      const invLen = float(1.0).div(max(gLen, float(1e-4)));
-      const tang = vec2(gy.negate().mul(invLen), gx.mul(invLen));
-      const tStep = vec2(tang.x.mul(tx), tang.y.mul(ty)).mul(0.5);
+      const invLen = float(1.0).div(max(gLen, float(1e-4))).toVar();
+      const tang = vec2(gy.negate().mul(invLen), gx.mul(invLen)).toVar();
+      const tStep = vec2(tang.x.mul(tx), tang.y.mul(ty)).mul(0.5).toVar();
       const cT1 = this.srcColor.sample(clamp(p0.add(tStep), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
       const cT2 = this.srcColor.sample(clamp(p0.sub(tStep), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
 
       const edgeWeight = smoothstep(0.03, 0.18, gLen);
       const dirSample = cC.mul(0.62).add(cT1.add(cT2).mul(0.19));
       // 2×2 min/max deringing neighbourhood clamp (prevents Lanczos overshoot halos)
-      const mn = min(cC, min(min(cN, cS), min(min(cW, cE), min(min(cNW, cNE), min(cSW, cSE)))));
-      const mx = max(cC, max(max(cN, cS), max(max(cW, cE), max(max(cNW, cNE), max(cSW, cSE)))));
+      const mn = min(cC, min(min(cN, cS), min(min(cW, cE), min(min(cNW, cNE), min(cSW, cSE))))).toVar();
+      const mx = max(cC, max(max(cN, cS), max(max(cW, cE), max(max(cNW, cNE), max(cSW, cSE))))).toVar();
       const easuOut: N = clamp(mix(cC, dirSample, edgeWeight.mul(0.65)), mn, mx);
       return vec4(easuOut, 1.0);
     })();
@@ -484,22 +484,22 @@ export class Fsr1Node extends THREE.TempNode {
       const p0 = screenUV.toVar();
       const tx = this.texel.x, ty = this.texel.y;
       const e = texture(this.rtEasu.texture, p0).level(float(0)).rgb.toVar();
-      const b = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty.negate())), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
-      const d = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx.negate(), 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
-      const f = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx, 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
-      const h = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty)), vec2(0.001), vec2(0.999))).level(float(0)).rgb;
+      const b = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty.negate())), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
+      const d = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx.negate(), 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
+      const f = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx, 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
+      const h = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
 
-      const mn = min(min(b, d), min(f, h));
-      const mx = max(max(b, d), max(f, h));
-      const mnAll = min(mn, e);
-      const mxAll = max(mx, e);
+      const mn = min(min(b, d), min(f, h)).toVar();
+      const mx = max(max(b, d), max(f, h)).toVar();
+      const mnAll = min(mn, e).toVar();
+      const mxAll = max(mx, e).toVar();
 
       // FSR 1 RCAS adaptive lobe weight (auto-clamps near black/white & high-contrast edges to avoid halo ringing)
       const hitMin = mnAll.div(max(mx.mul(4.0), float(1e-4)));
       const hitMax = vec3(1.0).sub(mxAll).div(max(vec3(4.0).mul(mn).sub(4.0), vec3(-1e-4)));
-      const lobeRgb = max(hitMin.negate(), hitMax);
+      const lobeRgb = max(hitMin.negate(), hitMax).toVar();
       const peak = mix(float(-0.08), float(-0.22), clamp(this.uSharpness, 0.0, 1.0));
-      const w = clamp(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), peak, float(0.0));
+      const w = clamp(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), peak, float(0.0)).toVar();
       const rcas = e.add(b.add(d).add(f).add(h).mul(w)).div(float(1.0).add(w.mul(4.0)));
       return vec4(clamp(rcas, 0.0, 1.0), 1.0);
     })();

@@ -271,18 +271,25 @@ import {
   SirenSlots,
   BlastFlashes,
 } from '../../src/index';
-import { GamePipeline, GameSky } from '../../src/webgpu';
+import { GamePipeline, GameSky, LOADING_SLICE_MS, RECORD_SLICE_MS } from '../../src/webgpu';
 import { createCurbsideBench } from './bench';
 import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
-import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad } from '../../src/index';
+import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
+import { FrontDoor, type FrontDoorInputSource, type InputDevice, type PauseReason } from './ui/index';
+import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
+import { graphFromMap } from './island/islandMap';
+import { bakeMapField } from './island/islandGround';
+import { createPowerLines, planMapPowerLines } from './island/powerLines';
+import { filterClutterForTier, planMapClutter } from './island/islandClutter';
+import { GraphSignals, createSignalGlows } from './island/signalGlows';
 
 // v6.5.1: the loading overlay (index.html shows it before this module runs) advances through the real load stages and
 // goes away only once every pipeline play needs is compiled (`prewarmCurbside`): never a black screen, never a
@@ -330,6 +337,12 @@ const RADIO_STATIONS = [
 const SPACING = 64;
 const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
 const urlParams = new URLSearchParams(window.location.search);
+const skipFrontDoor =
+  urlParams.has('play') ||
+  urlParams.has('smoke') ||
+  urlParams.has('bench') ||
+  urlParams.get('demo') === 'auto' ||
+  urlParams.has('look');
 const mapParam = (urlParams.get('map') ?? 'city').toLowerCase();
 const currentMapId: CurbsideMapId = (mapParam in CURBSIDE_MAPS ? mapParam : 'city') as CurbsideMapId;
 const currentMapMeta = CURBSIDE_MAPS[currentMapId];
@@ -454,13 +467,13 @@ const collision = new CollisionWorld(24);
 // (Northridge's quarry, which the placement includes).
 const curbsideRamps = curbsideRampsFor(cityData as unknown as RampMapSource);
 /**
- * v6.3.0: the roads a stinger squares itself across (the original's road-graph lookup, `SurfaceRoads`), read as
- * Fresnel draws them (straight junction to junction, as the ramps and the loose ground read them).
+ * v6.3.0 / curved-traffic: the roads a stinger squares itself across (the original's road-graph lookup,
+ * `SurfaceRoads`), keeping each edge's `via` curve points so stingers square themselves across curved roads too.
  */
 const stingerRoads: SurfaceRoads | null = (() => {
   const src = cityData as unknown as RampMapSource;
   if (!src.roads?.edges?.length) return null;
-  const lines = new Centrelines({ ...src, roads: { ...src.roads, edges: src.roads.edges.map(({ via: _via, ...e }) => e) } });
+  const lines = new Centrelines(src);
   return new SurfaceRoads(src.roads.nodes, lines.edges.map((e) => ({ a: e.a, b: e.b, kind: e.kind, width: e.width, xs: e.xs, zs: e.zs, deck: e.deck })));
 })();
 const cityBuildData: CityMapFile = {
@@ -471,6 +484,20 @@ const cityBuildData: CityMapFile = {
 };
 // 6.8.0: Low Key's flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
 if (currentMapId === 'lowkey') cityBuildData.props = withFlameTrees(cityData as unknown as Parameters<typeof withFlameTrees>[0], cityBuildData.props ?? []);
+// Task 32 (map leftovers): 1:1 power lines (poles + catenary wire mesh), yard clutter (tier-filtered for phone budget),
+// and traffic-light lens glows at night (emitted into CarFx's shared GlowSprites batch with 0 extra draws).
+const leftoverGraph = graphFromMap(cityData);
+const leftoverField = bakeMapField(cityData, leftoverGraph);
+const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
+const powerLinesMesh = createPowerLines(mapPower);
+scene.add(powerLinesMesh);
+const allClutter = planMapClutter(cityData, leftoverGraph, leftoverField, mapPower.poles, mapPower.solids);
+const activeClutter = filterClutterForTier(allClutter, pipeline.tier);
+cityBuildData.props = [
+  ...(cityBuildData.props ?? []),
+  ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
+  ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
+];
 /**
  * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
  * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -765,10 +792,11 @@ const PICKUP_COLORS: Record<PickupKind, number> = {
   molotov: 0xff6b1a, rocket: 0xdc2626, horn: 0x38bdf8, taser: 0x67e8f9,
   stinger: 0xeab308, smoke: 0xcbd5e1,
 };
+const realRoadNodes = graph.realNodes();
 const pickups: PickupItem[] = [];
 const pickupGeo = new THREE.OctahedronGeometry(0.62, 0);
 for (let i = 0; i < PICKUP_KINDS_ROTATION.length; i++) {
-  const node = graph.nodes[(i * 3 + 2) % graph.nodes.length];
+  const node = realRoadNodes[(i * 3 + 2) % realRoadNodes.length];
   const kind = PICKUP_KINDS_ROTATION[i];
   const col = PICKUP_COLORS[kind];
   const g = new THREE.Group();
@@ -2556,8 +2584,24 @@ const carFxFrame: CarFxFrame = {
 // (The original's vents replace the map builder's own road steam.)
 city.group.getObjectByName('city-steam-vents')?.removeFromParent();
 const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
-carFxFrame.extraGlows = phase6.glows;
+const islandSignals = new GraphSignals(leftoverGraph);
+const islandSignalGlows = createSignalGlows(leftoverGraph, islandSignals);
+carFxFrame.extraGlows = (g, view) => {
+  phase6.glows(g, view);
+  const vSpan = pipeline.tier === 'phone' ? 95 : 160;
+  islandSignalGlows.emit(
+    g,
+    {
+      minX: camera.position.x - vSpan,
+      maxX: camera.position.x + vSpan,
+      minZ: camera.position.z - vSpan,
+      maxZ: camera.position.z + vSpan,
+    },
+    sky.night,
+  );
+};
 function stepPhase6(dt: number): void {
+  islandSignals.step(dt);
   phase6.beginBodies();
   if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
   phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
@@ -2832,15 +2876,15 @@ function pickNextObjective(): void {
   const cur = car.position;
   let bestIdx = 0;
   let bestScore = -1;
-  for (let i = 0; i < graph.nodes.length; i++) {
-    const n = graph.nodes[i];
+  for (let i = 0; i < realRoadNodes.length; i++) {
+    const n = realRoadNodes[i];
     const d = Math.hypot(n.x - cur.x, n.z - cur.z);
     if (d > 65 && d < 185) {
       const score = d + ((i * 37 + deliveries * 53) % 75);
       if (score > bestScore) { bestScore = score; bestIdx = i; }
     }
   }
-  const n = graph.nodes[bestIdx];
+  const n = realRoadNodes[bestIdx];
   objectivePos.set(n.x, 0, n.z);
   beaconGroup.position.set(n.x, 0, n.z);
 }
@@ -3213,7 +3257,7 @@ function ownsGun(): boolean {
 /** Per frame: the touch layer and HUD follow the game (Original Curbside main.ts: touch.setWeapon / setDetonate / setMode, carButtons.update). */
 function syncTouchHud(): void {
   const body = document.body;
-  const sceneNow = paused || ended || parityModal.isOpen ? 'pause' : 'play';
+  const sceneNow = frontDoor?.inTitle ? 'title' : paused || ended || parityModal.isOpen ? 'pause' : 'play';
   if (body.dataset.scene !== sceneNow) body.dataset.scene = sceneNow;
   const dev = controls.lastDevice;
   if (body.dataset.device !== dev) body.dataset.device = dev;
@@ -3877,7 +3921,7 @@ const parityModal = new ParityModalController({
   onStartTaxi: () => {
     applyArchetypeVehicle('taxi');
     if (onFoot) toggleOnFoot();
-    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
     const dist = Math.hypot(n.x - car.position.x, n.z - car.position.z);
     sideJobs.startTaxiFare(n.x, n.z, dist);
     objectivePos.set(n.x, 0, n.z);
@@ -3888,7 +3932,7 @@ const parityModal = new ParityModalController({
     applyArchetypeVehicle(archMap[role]);
     if (onFoot) toggleOnFoot();
     sideJobs.serviceRole = role;
-    const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+    const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
     sideJobs.serviceTarget = { x: n.x, z: n.z };
     objectivePos.set(n.x, 0, n.z);
     if (role === 'icecream') radioAudio.playIceCreamChime();
@@ -3949,6 +3993,14 @@ const parityModal = new ParityModalController({
     document.body.classList.toggle('crt-on', settings.crtFilter);
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);
+    controls.steering = settings.touchSteering;
+    frontDoorSettingsStore.update({
+      steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+      leftHanded: settings.leftHanded,
+      musicVolume: settings.musicVol,
+      sfxVolume: settings.sfxVol,
+      screenFilter: settings.crtFilter,
+    });
     applyLookSettings();
     applyHandlingSettings();
   },
@@ -4010,10 +4062,220 @@ function openNearestCitizenTalk(): void {
   };
   parityModal.open('talk', profile);
 }
+// ---- Front-Door UI (Task 31: 1:1 Title, Pause, Options with Point/Classic, Character, How-to-Play, Countdown) ----
+const frontDoorSettingsStore = createCurbsideSettingsStore();
+frontDoorSettingsStore.update({
+  steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+  leftHanded: settings.leftHanded,
+  musicVolume: settings.musicVol,
+  sfxVolume: settings.sfxVol,
+  screenFilter: settings.crtFilter,
+});
+let pauseReason: PauseReason = 'paused';
+let pauseAudioWasMuted = true;
+let frontDoor!: FrontDoor;
+
+function setFrontDoorPaused(next: boolean, reason: PauseReason = 'paused'): void {
+  const changed = next !== paused;
+  paused = next;
+  pauseReason = reason;
+  if (next) frontDoor.showPause(reason);
+  else frontDoor.hidePause();
+  if (!changed) return;
+  controls.resetAll();
+  if (next) {
+    pauseAudioWasMuted = radioAudio.muted;
+    if (!pauseAudioWasMuted) radioAudio.setMuted(true);
+  } else if (!pauseAudioWasMuted) {
+    radioAudio.setMuted(false);
+  }
+}
+
+function applyCurbsideSettingsPatch(patch: Partial<CurbsideSettings>): void {
+  Object.assign(settings, patch);
+  save.save({ settings });
+  radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+  document.body.classList.toggle('crt-on', settings.crtFilter);
+  pad.setLeftHanded(settings.leftHanded);
+  pad.setSteering(settings.touchSteering);
+  controls.steering = settings.touchSteering;
+  frontDoorSettingsStore.update({
+    steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+    leftHanded: settings.leftHanded,
+    musicVolume: settings.musicVol,
+    sfxVolume: settings.sfxVol,
+    screenFilter: settings.crtFilter,
+  });
+  applyLookSettings();
+  applyHandlingSettings();
+}
+
+const frontDoorSettingsSections: SettingsSectionSpec[] = [
+  {
+    id: 'audio',
+    title: 'Audio',
+    column: 0,
+    controls: [
+      {
+        kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
+        get: () => settings.musicVol,
+        set: (v) => applyCurbsideSettingsPatch({ musicVol: v }),
+        format: (v) => `${Math.round(v * 100)}%`,
+      },
+      {
+        kind: 'slider', id: 'sfxVol', label: 'SFX', min: 0, max: 1, step: 0.05,
+        get: () => settings.sfxVol,
+        set: (v) => applyCurbsideSettingsPatch({ sfxVol: v }),
+        format: (v) => `${Math.round(v * 100)}%`,
+      },
+    ],
+  },
+  {
+    id: 'controls',
+    title: 'Controls',
+    column: 0,
+    controls: [
+      {
+        kind: 'choice', id: 'steering', label: 'Steering',
+        options: [
+          { value: 'directional' as SteeringMode, label: 'Point' },
+          { value: 'classic' as SteeringMode, label: 'Classic' },
+        ],
+        get: () => (settings.touchSteering === 'classic' ? 'classic' : 'directional'),
+        set: (v: SteeringMode) => applyCurbsideSettingsPatch({ touchSteering: v === 'classic' ? 'classic' : 'point' }),
+      },
+      {
+        kind: 'toggle', id: 'leftHanded', label: 'Left-handed',
+        get: () => settings.leftHanded,
+        set: (v) => applyCurbsideSettingsPatch({ leftHanded: v }),
+      },
+      {
+        kind: 'toggle', id: 'haptics', label: 'Haptics',
+        get: () => frontDoorSettingsStore.current.haptics,
+        set: (v) => frontDoorSettingsStore.update({ haptics: v }),
+      },
+    ],
+  },
+  {
+    id: 'display',
+    title: 'Display',
+    column: 1,
+    controls: [
+      {
+        kind: 'choice', id: 'cameraStyle', label: 'Camera',
+        options: [
+          { value: 'overhead', label: 'Top-Down' },
+          { value: 'chase', label: 'Chase' },
+        ],
+        get: () => settings.cameraStyle,
+        set: (v: string) => applyCurbsideSettingsPatch({ cameraStyle: v === 'chase' ? 'chase' : 'overhead' }),
+      },
+      {
+        kind: 'toggle', id: 'crtFilter', label: 'Neon filter',
+        get: () => settings.crtFilter,
+        set: (v) => applyCurbsideSettingsPatch({ crtFilter: v }),
+      },
+      {
+        kind: 'toggle', id: 'dayCycle', label: 'Day / Night cycle',
+        get: () => settings.dayCycle,
+        set: (v) => applyCurbsideSettingsPatch({ dayCycle: v }),
+      },
+    ],
+  },
+  {
+    id: 'about',
+    title: 'About',
+    column: 1,
+    controls: [
+      {
+        kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${ENGINE_VERSION}`,
+        onAction: () => frontDoor.openVersions(),
+      },
+    ],
+  },
+];
+
+const frontDoorSettingsSheet = new SettingsSheet(document.body, {
+  title: 'SETTINGS',
+  sections: frontDoorSettingsSections,
+  onClose: () => frontDoor.closePanel(frontDoorSettingsSheet),
+});
+
+const frontDoorInput: FrontDoorInputSource = {
+  get lastDevice(): InputDevice {
+    return controls.lastDevice;
+  },
+  consumePause: () => (parityModal.isOpen || ended ? 0 : controls.consumePause()),
+  consumeNav: () => (parityModal.isOpen || ended ? null : controls.consumeNav()),
+};
+
+frontDoor = new FrontDoor(
+  document.body,
+  document.getElementById('paused')!,
+  frontDoorInput,
+  {
+    startGame: () => {
+      document.body.dataset.scene = 'play';
+      setFrontDoorPaused(false);
+    },
+    enterTitle: () => {
+      document.body.dataset.scene = 'title';
+      setFrontDoorPaused(false);
+      frontDoor.showTitle(save.data.bestCred);
+    },
+    restart: () => {
+      respawnRun('WASTED');
+      if (!urlParams.has('bench')) {
+        setFrontDoorPaused(true, 'rotate');
+        frontDoor.countdown.start(() => setFrontDoorPaused(false));
+      }
+    },
+    setPaused: setFrontDoorPaused,
+    isPaused: () => paused,
+    pauseReason: () => pauseReason,
+    applyUpdate: () => location.reload(),
+  },
+  {
+    version: ENGINE_VERSION,
+    buildId: 'web',
+    getCharacter: () => frontDoorSettingsStore.current.character,
+    setCharacter: (c) => frontDoorSettingsStore.update({ character: c }),
+    getTouchSettings: () => ({
+      leftHanded: settings.leftHanded,
+      steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+    }),
+    onSettingsChange: (fn) => frontDoorSettingsStore.subscribe(() => fn()),
+    settingsSheet: frontDoorSettingsSheet,
+  },
+);
+
+frontDoor.title.addStandardEntries({
+  currentWorld: currentMapId,
+  onSwitchWorld: (worldId) => {
+    const u = new URL(location.href);
+    u.searchParams.set('map', worldId);
+    u.searchParams.set('play', '1');
+    location.assign(u.toString());
+  },
+  onMyMaps: () => {
+    frontDoor.title.hide();
+    document.body.dataset.scene = 'play';
+    parityModal.open('modes');
+  },
+});
+frontDoor.pause.setMap(() => {
+  setFrontDoorPaused(false);
+  worldMap.toggle();
+});
+frontDoor.pause.addButton('STORY & MODES', 'play', () => {
+  setFrontDoorPaused(false);
+  parityModal.open('modes');
+});
+
 document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
-// ❚❚ top centre (Original Curbside hud.ts): pauses on a tap.
+// ❚❚ top centre (Original Curbside hud.ts): opens the 1:1 Pause overlay on a tap.
 csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
-  if (!ended) parityModal.toggle('modes');
+  if (!ended && !frontDoor.inTitle) frontDoor.openPause();
 });
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
@@ -4051,6 +4313,8 @@ function applyLoadSizes(t: QualityTier): void {
  * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
  */
 let tierApplyGen = 0;
+let tierApplying = false;
+let tierAudioWasMuted = true;
 const tierStepMs: Record<string, number> = {};
 let tierNoticeEl: HTMLDivElement | null = null;
 function showTierNotice(on: boolean): void {
@@ -4080,28 +4344,41 @@ async function applyTier(t: QualityTier): Promise<void> {
     return;
   }
   const gen = ++tierApplyGen;
-  showTierNotice(true);
-  await afterPaint();
-  const steps: [string, () => void][] = [
-    ['fx', () => swapFxTier(t)],
-    ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
-    ['pools', () => applyLoadSizes(t)],
-    ['shadows', () => sky.setShadowMapSize(shadowSize)],
-  ];
-  for (const [name, run] of steps) {
-    if (gen !== tierApplyGen) return; // a newer pill press took over
-    const t0 = performance.now();
-    run();
-    tierStepMs[name] = performance.now() - t0;
-    await afterPaint();
+  if (!tierApplying) {
+    tierAudioWasMuted = radioAudio.muted;
+    if (!tierAudioWasMuted) radioAudio.setMuted(true);
   }
-  if (gen !== tierApplyGen) return;
-  curbsidePrewarmed = null;
-  // The pipeline's own badge takes over for its background apply.
-  const applying = pipeline.setQualityAsync(t, tierLook(t));
-  showTierNotice(false);
-  await applying;
-  if (gen === tierApplyGen) await prewarmCurbside();
+  tierApplying = true;
+  showTierNotice(true);
+  try {
+    await afterPaint();
+    const steps: [string, () => void][] = [
+      ['fx', () => swapFxTier(t)],
+      ['ragdolls', () => { pedRagdolls.setTier(t); playerRagdollClaimed = false; }],
+      ['pools', () => applyLoadSizes(t)],
+      ['shadows', () => sky.setShadowMapSize(shadowSize)],
+    ];
+    for (const [name, run] of steps) {
+      if (gen !== tierApplyGen) return; // a newer pill press took over
+      const t0 = performance.now();
+      run();
+      tierStepMs[name] = performance.now() - t0;
+      await afterPaint();
+    }
+    if (gen !== tierApplyGen) return;
+    curbsidePrewarmed = null;
+    // The pipeline's own badge takes over for its background apply.
+    const applying = pipeline.setQualityAsync(t, tierLook(t));
+    showTierNotice(false);
+    await applying;
+    if (gen === tierApplyGen) await prewarmCurbside();
+  } finally {
+    if (gen === tierApplyGen) {
+      tierApplying = false;
+      showTierNotice(false);
+      if (!tierAudioWasMuted) radioAudio.setMuted(false);
+    }
+  }
 }
 const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => void applyTier(t)));
 tierBtns[tiers.indexOf(pipeline.tier)]?.classList.add('on');
@@ -4168,7 +4445,7 @@ const loop = new EngineLoop({
     // Render interpolation: start-of-step poses (idempotent if the actors' own update() captures again)
     car.capturePrevious();
     player.capturePrevious();
-    if (ended || paused) return;
+    if (ended || paused || tierApplying || pipeline.isApplying) return;
     simTime += dt;
     lifeSeconds += dt;
     // v6.6.0: the knockables' and poles' clock (each car is checked where it steps, before its walls).
@@ -4399,16 +4676,36 @@ const loop = new EngineLoop({
       stepLeftCar(dt);
     }
 
-    // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + auto-sprint at full touch stick!
+    // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + decoupled mouse/stick aim strafing!
     const footYawRef = classicOverhead ? 0 : camRig.yaw;
     // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
-    const mv = autoDemo || custody ? NO_MOVE : controls.readMove();
+    const mv = autoDemo || custody || frontDoor.inTitle ? NO_MOVE : controls.readMove();
     const jumpNow = jumpQueued && !custody;
     jumpQueued = false;
+    // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
+    // moves screen-relative while the body faces the cursor/aim (1:1 original src/core/input.ts). 1P & chase unchanged.
+    let topDownAimYaw: number | undefined;
+    if (onFoot && classicOverhead && !autoDemo && !custody && !player.ragdoll) {
+      if (controls.mouseAimLive()) {
+        const r = canvasEl.getBoundingClientRect();
+        const mp = controls.mousePosition;
+        const tmpG = { x: 0, z: 0 };
+        if (groundUnderCursor(camera, mp.x - r.left, mp.y - r.top, r.width, r.height, tmpG, player.position.y)) {
+          const tmpD = { x: 0, y: 0 };
+          aimToward(player.position.x, player.position.z, tmpG.x, tmpG.z, tmpD);
+          if (tmpD.x !== 0 || tmpD.y !== 0) topDownAimYaw = Math.atan2(tmpD.x, -tmpD.y);
+        }
+      } else {
+        const preAim = controls.readAim();
+        if (preAim.active && controls.lastDevice !== 'keyboard') {
+          topDownAimYaw = Math.atan2(preAim.x, -preAim.y);
+        }
+      }
+    }
     player.update(
       dt,
       simTime,
-      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow } : null,
+      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow, aimYaw: topDownAimYaw } : null,
       collision,
     );
 
@@ -5696,7 +5993,7 @@ const loop = new EngineLoop({
       save.save({ taxiCompleted: (save.data.taxiCompleted ?? 0) + 1 });
       earnCash(txStep.arrived.pay, `TAXI FARE #${txStep.arrived.streak}`);
       radioAudio.playSting('pass');
-      const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+      const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
       sideJobs.startTaxiFare(n.x, n.z, Math.hypot(n.x - pPos.x, n.z - pPos.z));
       objectivePos.set(n.x, 0, n.z);
     } else if (txStep.bailed) {
@@ -5707,7 +6004,7 @@ const loop = new EngineLoop({
         sideJobs.serviceCount++;
         earnCash(180 + (sideJobs.serviceCount % 3 === 0 ? 120 : 0), `BORROWED BLUES (${sideJobs.serviceRole.toUpperCase()})`);
         radioAudio.playSting('pass');
-        const n = graph.nodes[Math.floor(Math.random() * graph.nodes.length)];
+        const n = realRoadNodes[Math.floor(Math.random() * realRoadNodes.length)];
         sideJobs.serviceTarget = { x: n.x, z: n.z };
         objectivePos.set(n.x, 0, n.z);
       }
@@ -5924,17 +6221,23 @@ const loop = new EngineLoop({
     car.commitVisualPose();
   },
   onRender(dt, alpha, emaMs) {
+    // While applying a tier/settings change, hold the last clean frame on canvas behind the notice
+    // (matches original Curbside pausing sim + audio + rendering while in Settings).
+    if (tierApplying || pipeline.isApplying) return;
     car.interpolate(alpha);
     syncCarWear();
     player.interpolate(alpha);
     // Original Curbside: poll the pad every frame (also while paused, for Start and menu navigation).
     controls.pollGamepad();
+    // Front-door menus (Title, Pause, Settings, Character, How to Play) take P / Esc / Start and nav first.
+    frontDoor.update();
     // The pad's Select / View tunes the radio anywhere, like R or tapping the radio card.
     if (controls.consumeStation()) cycleRadio();
-    // P / Esc / Start (and ❚❚): two toggles in one frame cancel out.
-    if (controls.consumePause() % 2 === 1 && !ended) parityModal.toggle('modes');
     // Menus: arrows / D-pad / left stick move, Enter / A confirm, Backspace / B back (B resumes).
-    for (let nav = controls.consumeNav(); nav; nav = controls.consumeNav()) if (parityModal.isOpen) navigateMenu(nav);
+    if (parityModal.isOpen) {
+      if (controls.consumePause() % 2 === 1 && !ended) parityModal.close();
+      for (let nav = controls.consumeNav(); nav; nav = controls.consumeNav()) navigateMenu(nav);
+    }
     const polled = input.poll(dt);
     const mvNow = controls.readMove();
     const userMoved = Math.abs(mvNow.x) > 0.08 || Math.abs(mvNow.y) > 0.08 || controls.touch.throttle !== 0;
@@ -6655,6 +6958,9 @@ Object.assign(window, {
     vehicleBlast,
     startRace,
     worldMap,
+    frontDoor,
+    frontDoorSettingsSheet,
+    applyCurbsideSettingsPatch,
     weapons,
     cycleWeapon,
     selectWeaponSlot,
@@ -6840,6 +7146,7 @@ function prewarmCurbside(): Promise<void> {
         includeHidden: true,
         runtimeEffects: ['ssr', 'motionBlur'],
         batches: 8,
+        sliceMs: firstPrewarm ? LOADING_SLICE_MS : RECORD_SLICE_MS,
         onProgress: (done, total, phase) => {
           if (phase === 'build') loadProgress.set('shaders', done / total, `${done} / ${total}`);
           else if (total > 0) loadProgress.set('compile', done / total, `${done} / ${total}`);
@@ -6849,8 +7156,17 @@ function prewarmCurbside(): Promise<void> {
       rubble.shadows = rubbleShadows;
       console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
     } finally {
+      const wasFirst = firstPrewarm;
       firstPrewarm = false;
       loader.hide();
+      if (wasFirst) {
+        if (!skipFrontDoor) {
+          document.body.dataset.scene = 'title';
+          frontDoor.showTitle(save.data.bestCred);
+        } else {
+          document.body.dataset.scene = 'play';
+        }
+      }
       loop.start();
     }
   });

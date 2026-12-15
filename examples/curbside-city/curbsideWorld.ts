@@ -367,7 +367,7 @@ export function enhanceCurbsideVisualParity(
   }
 
   for (const n of city.graph.nodes) {
-    if (!n.hasSignal) continue;
+    if (!n.hasSignal || n.shape) continue;
     const areaStyle = city.areaMap.lookup(n.x, n.z).style;
     const isRainbow = mapId === 'city' && areaStyle === 'arts';
 
@@ -577,8 +577,9 @@ export function enhanceCurbsideVisualParity(
   }
   const pigeons: PigeonState[] = [];
   const flockCount = 8;
+  const realNodes = city.graph.realNodes();
   for (let f = 0; f < flockCount; f++) {
-    const node = city.graph.nodes[(f * 19 + 3) % Math.max(1, city.graph.nodes.length)];
+    const node = realNodes[(f * 19 + 3) % Math.max(1, realNodes.length)];
     const hx = (node ? node.x : 0) + (f % 2 === 0 ? 11.5 : -11.5);
     const hz = (node ? node.z : 0) + (f % 3 === 0 ? 11.5 : -11.5);
     for (let b = 0; b < 7; b++) {

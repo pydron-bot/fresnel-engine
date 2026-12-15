@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## 6.14.0
+
+### Tier-change freeze fix (`ext/tier-freeze-fix`)
+- Fixed `GamePipeline.render()` (`src/webgpu/game/gamePipeline.ts`) letting live game frames slip into synchronous `renderFrame()` during `startAsyncApply()` / `prewarm()` yields by gating internal renders with a synchronous `inInternalRender` flag (never held across `await`) and aborting `recordFrame()` post-`updateBefore` when the slice deadline has already tripped.
+- Added `sliceMs?: number` to `GamePipeline.prewarm()` and exported `LOADING_SLICE_MS = 200` alongside `RECORD_SLICE_MS = 40` so initial loading-screen prewarm avoids 40 ms slice overhead while mid-game tier switches stay sliced.
+- Paused Curbside simulation, audio, and live rendering (`tierApplying || pipeline.isApplying`) in `examples/curbside-city/main.ts` during `applyTier()`, holding the last clean frame under the notice as original Curbside does while in Settings.
+- Converted `ubBand`/`ubLine` (`examples/curbside-city/island/ubTsl.ts`) to reusable `TSL.Fn` layouts, deduplicated `pWet`/`pDamp` in `islandPaving.ts` and `landOnly` in `islandGround.ts`, and added `.toVar()` to reused temporaries in `worldNoise`/`worldFbm` (`src/world/worldLight.ts`) and `Fsr1Node` (`src/webgpu/post/cameraOptics.ts`).
+- Quadro P1000 High → Phone re-trace (`docs/tier-freeze-fix/REPORT.md`): longest `rAF` gap `9,983 → 1,349.9 ms` WebGPU (`-86.5%`), `12,216 → 1,566.6 ms` WebGL 2 (`-87.2%`); click → done `15,967 → 6,474 ms` WebGPU (`-59.5%`), `18,895 → 7,722 ms` WebGL 2 (`-59.1%`); startup prewarm `20,768 → 19,626 ms` WebGPU (`-5.5%`), `27,639 → 24,792 ms` WebGL 2 (`-10.3%`), with 0 `writeBuffer` stalls and 0 live-rAF stalls.
+
+### Curved road traffic, sidewalks, causeways & stingers (`ext/curved-traffic`)
+- Updated `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`) to sample each edge's `via` curve points via centripetal Catmull-Rom (`CURVE_SHAPE_STEP = 16 m`, `24 m` for causeways) into intermediate `shape: true` (`hasSignal: false`) nodes and preserve `edge.style`, while leaving The City's straight roads unchanged. Added `RoadGraph.realNodes()`.
+- Marked causeway shape nodes with `shape: true` in `examples/curbside-city/bridges.ts`.
+- Updated `buildSidewalkNetwork` (`src/ai/sidewalks.ts`) to skip `causeway` edges (pedestrians stay off causeways, bridge traffic never stops for phantom crossings), give shape nodes `0` junction radius so curved sidewalks connect seamlessly via `links.round`, and exclude shape nodes from crossings and rounded corners.
+- Updated `TrafficSystem` (`src/ai/traffic.ts`), `MapCityBuilder` (`src/world/cityMap.ts`), `curbsideWorld.ts`, and `examples/curbside-city/main.ts` so shape nodes never become arbitrated junctions, signals, turn-indicator triggers, or pickup/objective/job/flock spawns; kerbside parking follows curved streets and stays off causeways; `stingerRoads` keeps `via` curves; radar and world map follow curved roads automatically.
+- Added unit tests (`tests/curvedTraffic.test.ts`) and original-vs-port curve captures in `docs/curved-traffic/`.
+
+### Top-down screen-relative strafing (`ext/topdown-strafe`)
+- Added optional `aimYaw?: number` to `CharacterControlInput` in `src/physics/character.ts`: when provided, movement integrates velocity along the screen/camera-relative `(moveX, moveY)` vector while `yaw` turns independently toward `aimYaw`. When omitted (first-person and chase views), behavior is unchanged.
+- Updated `examples/curbside-city/main.ts` to pass the top-down cursor / twin-stick aim heading as `aimYaw` to `player.update(...)` in overhead view so WASD moves screen-relative while the character faces the cursor (1:1 original `src/core/input.ts`).
+- Added unit tests in `tests/topDownStrafe.test.ts`.
+
+### Front-door UI & Classic touch steering wired into Curbside (`ext/wire-front-door`)
+- Wired `FrontDoor` (`examples/curbside-city/ui/index.ts`) and `SettingsSheet` (`src/ui/settingsSheet.ts`) into `examples/curbside-city/main.ts` and `examples/curbside-city/index.html`:
+  - Boots into the 1:1 `CURBSIDE` neon title screen over live city traffic (`data-scene="title"` hides demo HUD chrome), while `?play`, `?smoke`, `?bench`, `?demo=auto` and `?look` skip straight into play.
+  - Wired `P` / `Esc` / Start and the HUD `❚❚` button to the 1:1 `PAUSED` overlay (with `RESUME`, `SETTINGS`, `HOW TO PLAY`, `MAP`, `STORY & MODES`, two-tap `RESTART` with 3-2-1 countdown, and `QUIT TO TITLE`).
+  - Wired the `SETTINGS` Options sheet with `CONTROLS → Steering: Point / Classic`, `Left-handed`, `Haptics`, `Audio`, `Display` and `Version History`, and fixed `onUpdateSettings` to sync `controls.steering = settings.touchSteering` live alongside `pad.setSteering(...)`.
+  - Added `.ui-settings-sheet` theme/z-index alignment in `examples/curbside-city/ui/menu.css` and `?smoke=1` to `curbside-city` in `scripts/smoke.mjs`.
+- Captured in-game original-vs-port comparison pairs (Title, Pause, Options with Point/Classic, iPhone 13 landscape Classic driving) in `docs/wire-front-door/`.
+
+### Map leftovers wired into Curbside (`ext/wire-map-leftovers`)
+- Wired `examples/curbside-city/island/islandClutter.ts`, `powerLines.ts`, and `signalGlows.ts` into `examples/curbside-city/main.ts` following `docs/WIRING_TASK22_MAP_LEFTOVERS.md`:
+  - Built `leftoverGraph` (`graphFromMap`) and `leftoverField` (`bakeMapField`) from `cityData` before `MapCityBuilder` construction.
+  - Planned and spawned overhead power poles and sagging catenary wires (`planMapPowerLines` + `createPowerLines`, 1 batched draw call prewarmed with the scene).
+  - Planned and filtered deterministic yard clutter (`planMapClutter` + `filterClutterForTier(allClutter, pipeline.tier)`) merged into `MapCityBuilder` prop instances so phone stays well under 165 draws / 310k tris.
+  - Added `GraphSignals` + `createSignalGlows` stepped in `stepPhase6(dt)` and emitted via `carFxFrame.extraGlows` alongside Phase 6 lamp glows (0 extra draw calls) so traffic-light lenses glow at night.
+- Captured 9 matched in-game original-vs-port screenshot pairs (3 power-line spots, 3 yard-clutter spots, 3 night traffic-signal spots across Low Key and City) in `docs/wire-map-leftovers/`.
 
 ## 6.13.1
 

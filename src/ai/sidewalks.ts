@@ -302,6 +302,8 @@ export function buildSidewalkNetwork(
   const segments: SidewalkSegment[] = [];
 
   for (const e of graph.edges) {
+    // Causeways carry no sidewalks or crosswalks (original Curbside keeps pedestrians off bridges).
+    if (e.style === 'causeway') continue;
     const lo = Math.min(e.from, e.to);
     const hi = Math.max(e.from, e.to);
     const key = `${lo}:${hi}`;
@@ -337,8 +339,9 @@ export function buildSidewalkNetwork(
     nodeSegs[hi].push(segIdx);
   }
 
-  // Node junction disc radius from widest connected road
-  const nodeRadii = graph.nodes.map((_, nid) => {
+  // Node junction disc radius from widest connected road (0 for curve shape nodes so sidewalks stay continuous)
+  const nodeRadii = graph.nodes.map((n, nid) => {
+    if (n.shape) return 0;
     let maxHalf = 4.5;
     for (const si of nodeSegs[nid]) maxHalf = Math.max(maxHalf, segments[si].width * 0.5);
     return maxHalf;
@@ -350,8 +353,8 @@ export function buildSidewalkNetwork(
 
   for (let si = 0; si < segments.length; si++) {
     const seg = segments[si];
-    const s0 = Math.min(seg.length * 0.48, nodeRadii[seg.a] + 1.2);
-    const s1 = Math.max(seg.length * 0.52, seg.length - nodeRadii[seg.b] - 1.2);
+    const s0 = graph.nodes[seg.a]?.shape ? 0 : Math.min(seg.length * 0.48, nodeRadii[seg.a] + 1.2);
+    const s1 = graph.nodes[seg.b]?.shape ? seg.length : Math.max(seg.length * 0.52, seg.length - nodeRadii[seg.b] - 1.2);
     const nPts = Math.max(2, Math.ceil((s1 - s0) / WALK_STEP) + 1);
     for (const side of [1, -1] as const) {
       const xs: number[] = [];
@@ -392,6 +395,8 @@ export function buildSidewalkNetwork(
     const arms = nodeSegs[nid];
     if (arms.length < 2) continue;
     const node = graph.nodes[nid];
+    // Curve shape nodes are never crossings (prevents phantom crossings on curves and bridges).
+    if (node.shape) continue;
     for (let ai = 0; ai < arms.length; ai++) {
       const si = arms[ai];
       if (arms.length === 2 && ai !== 0) continue; // 2-arm bend gets 1 crossing
@@ -468,13 +473,14 @@ export function buildSidewalkNetwork(
       const armPos = arms.indexOf(k.segIdx);
       if (armPos < 0 || k.a === k.b) continue;
       const ptIdx = end === 0 ? 0 : k.xs.length - 1;
-      if (Math.hypot(k.xs[ptIdx] - node.x, k.zs[ptIdx] - node.z) > nodeRadii[nid] + CORNER_REACH) continue;
+      const reach = (node.shape ? Math.max(nodeRadii[nid], segments[k.segIdx].width * 0.5 + inset) : nodeRadii[nid]) + CORNER_REACH;
+      if (Math.hypot(k.xs[ptIdx] - node.x, k.zs[ptIdx] - node.z) > reach) continue;
       const rel = end === 0 ? k.side : -k.side;
       if (rel > 0) corner[armPos * 2] = walk * 2 + end;
       else corner[((armPos - 1 + m) % m) * 2 + 1] = walk * 2 + end;
     }
 
-    if (m > 1) {
+    if (m > 1 && !node.shape) {
       for (let c = 0; c < m; c++) {
         roundOpenCorner(
           walks,

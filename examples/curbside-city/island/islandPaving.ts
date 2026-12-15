@@ -710,7 +710,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     return out;
   };
 
-  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N): N => {
+  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N, pDampKerb: N, pWetGutter: N): N => {
     const av = max(fwidth(v), 0.01);
     const aaA = select(aMarks.x.greaterThanEqual(0), v.sub(aMarks.x).add(8), float(1e4));
     const aaB = select(aMarks.y.greaterThanEqual(0), aMarks.y.sub(v).add(8), float(1e4));
@@ -778,7 +778,9 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     });
     const kerb = hw.sub(abs(u));
     c.mulAssign(smoothstep(0, 0.45, kerb).mul(0.28).add(0.72));
-    return pWet(w, pDamp(w, c, kerb), mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
+    pDampKerb.assign(kerb);
+    pWetGutter.assign(mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
+    return c;
   };
 
   const countryRoad = (w: N, u: N, v: N, hw: N, style: N, wpx: N, aa: N): N => {
@@ -858,6 +860,8 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     const wpx = max(dw.x, dw.y).toVar();
     const out = vec3(0).toVar();
     const done = float(0).toVar();
+    const pDampKerb = float(-1).toVar();
+    const pWetGutter = float(-1).toVar();
     if (opts.country) {
       const cs = floor(floor(aRoad.w.add(0.5)).div(8)).toVar();
       const road = kind.lessThan(0.5);
@@ -894,7 +898,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
         med.assign(select(oneWay.greaterThan(0.5), float(0), med));
         if (opts.city) {
           If(done.lessThan(0.5).and(med.lessThan(0.1)).and(causeway.lessThan(0.5)), () => {
-            out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx));
+            out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx, pDampKerb, pWetGutter));
             done.assign(1);
           });
         }
@@ -961,8 +965,11 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
           done.assign(1);
         });
       }).ElseIf(kind.lessThan(1.5), () => {
-        if (opts.city) out.assign(pWet(w, pDamp(w, asphalt(w, float(0), float(0), false, float(0), float(4), wpx, float(0)), float(4)), float(0.45)));
-        else out.assign(asphaltAt(w));
+        if (opts.city) {
+          out.assign(asphalt(w, float(0), float(0), false, float(0), float(4), wpx, float(0)));
+          pDampKerb.assign(4);
+          pWetGutter.assign(0.45);
+        } else out.assign(asphaltAt(w));
       }).ElseIf(kind.lessThan(2.5), () => {
         const c = vec3(0).toVar();
         const zone = zoneAt(w).toVar();
@@ -977,7 +984,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
         c.assign(mix(c, srgb(0.86, 0.85, 0.8), kerb));
         if (opts.city) {
           c.mulAssign(mix(0.5, 1, pAo(w)));
-          c.assign(pWet(w, c, float(0.2)));
+          pWetGutter.assign(0.2);
         }
         out.assign(c);
       }).ElseIf(kind.greaterThan(4.5), () => {
@@ -999,6 +1006,14 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
         out.assign(c.mul(crack.mul(0.1).add(0.9)));
       });
     });
+    if (opts.city) {
+      If(pDampKerb.greaterThanEqual(0), () => {
+        out.assign(pDamp(w, out, pDampKerb));
+      });
+      If(pWetGutter.greaterThanEqual(0), () => {
+        out.assign(pWet(w, out, pWetGutter));
+      });
+    }
     if (opts.country) {
       // pSnow: snow lying on the paving (the wheels keep two tracks open on a road).
       const snowAmt = islandEnv.snow;

@@ -1161,6 +1161,8 @@ export {
   GAME_SETTING_OVERRIDES,
   TIER_PRESET,
   RUNTIME_EFFECT_TIERS,
+  RECORD_SLICE_MS,
+  LOADING_SLICE_MS,
   runtimeEffectStep,
   backendFromUrl,
   tierFromUrlOrDevice,
