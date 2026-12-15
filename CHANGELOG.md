@@ -2,12 +2,66 @@
 
 ## Unreleased
 
+### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
+Next to the original, the port looked washed out and grey. Each difference was found by running the original (0.74.2)
+beside it at the same spots, hours and camera (on foot, top-down and tilted), and is now the original's.
+- **The grade.** The original tone-maps with its own AgX curve and "Curbside grade" (more saturation in the mids and
+  highlights, less in the darks, violet shadows, rose highlights, a touch of pink), exposure from the sky keys (1.0 by
+  day, 1.14 golden, 1.38 dusk and night) times its boost (rain −10%, snow −6%, a blast's flash). The port used three's
+  stock AgX at 1.08 × the keys, then a Purkinje night shift, a lens vignette with grain, and a froxel/height post fog.
+  Now `agxGradeNode` is the output pass's tone map on every tier, phone included (new `GamePipeline` option
+  `toneMapNode`; other games keep their tone mapping), its numbers uniforms (prewarmed, nothing recompiles); one grade
+  on every map (the original has no per-map look), exposure by the hour. The stages that graded over it are off for
+  Curbside; fog is the original's linear `Fog` from the sky keys; its CSS vignette is back.
+- **Bloom.** The original's energy bloom (soft threshold 2.9 → 0.82 and strength 0.28 → 0.62 from day to night,
+  radius 1.15, knee 0.45, firefly cap 64, additive) on its desktop tier only: new `EnergyBloomNode` 'threshold' mode
+  (`GamePipeline` `bloomThreshold`, `setBloomStrength` / `setBloomThreshold`), on high and ultra; medium, low and phone
+  have none, as the original's phones (their glow is the additive halos). The port bloomed a threshold-free mix on
+  every tier but low.
+- **Light.** The original lights its world with the sun, the sky fill and a faint ambient (Lambert, no environment
+  light; only the cars reflect the sky). The port filled every surface with its sky's environment light, which greyed
+  the shade and the noon look: the world's materials now take none (the cars keep it), and the original's ambient is
+  added. Roads are the original's asphalt (`srgb(0.30, 0.31, 0.33)`, twice the port's texture: new `MapCityBuilder`
+  option `asphaltGain`).
+- **The City's buildings** (`examples/curbside-city/cityPlan.ts`, a port of the original's per-building plan, pinned
+  building by building to its output; drawn by `cityNeon.ts` in four draws, packed near the camera): wall paint with
+  its ±3% lightness and white civic walls (the police station was navy); roofs in their own colours (tar, gravel,
+  metal, garden, membrane, terracotta) inside a rim of the wall's paint, instead of a grey parapet slab; pitched roofs
+  only where the original's are terracotta; shopfronts 4–7 m wide in the district's awning colours, striped and
+  lettered (CAFE, VIDEO, RECORDS, BAKERY…), a neon tube along some with its coloured pool on the pavement; rooftop neon
+  on 247 buildings (street-edge tubes, corner tubes, leaning signs, halos; steady, flickering, chasing, cycling,
+  sweeping) in the districts' palettes. These replace the port's 5-colour full-perimeter trims, blade signs and
+  one-awning-a-lot dressing (new `MapCityBuilder` options `styledLotDressing`, `lotWallColour`).
+- **Neon on the road.** `NeonReflectRenderer` on every tier (one draw): each shop tube, roof tube and sign mirrored in
+  the road as the camera sees it. On high and ultra, where the screen-space reflections run on wet roads, they carry
+  the wet share, so the two never double up.
+- **Low Key by day.** Sand only on land and the sea over the rest of the beach shape (the port drew the whole shape
+  out over the water in paving tiles), dry and wet sand in the original's colours, the sea turquoise to deep blue by
+  depth over a sandy bottom (`islandShore.ts`); with the light fixed, the pastel walls, grass and palm shadows read as
+  the original's and the haze is gone. From the map audit (`ext/map-audit`, `docs/MAP_AUDIT.md`): the island's flame
+  trees are back (a third of the yard trees and every other boulevard-median palm, props.glb's `flame_tree`, the
+  original's `islandDressing.ts` rule pinned to its output: 71 trees), where the port showed the map file's tree kinds
+  only; sand is no longer stamped with the sidewalk's concrete tiles on any map; pads sit just over the ground (they
+  floated 3 cm up), car parks in asphalt and driveways in the original's pale concrete.
+- Phone budget (`bench:ci`, peak over the seven phone scenarios, WebGPU / WebGL): 118 / 118 draws and 242k / 246k
+  triangles (6.7.1: about 300k in `fpboom`): no bloom passes on phone, as the original's phones, and the builder's
+  parapets, trims and awnings on the City's lots replaced by four packed draws.
+- Mean colour (sRGB) and luma, 1280×720, port before → after → original: City night (tilted) (48, 51, 65) 0.20 →
+  (134, 124, 152) 0.50 → (146, 130, 145) 0.53; City dusk (56, 46, 63) 0.19 → (134, 94, 141) 0.42 → (148, 110, 156)
+  0.48; City noon (98, 109, 124) 0.42 → (154, 143, 154) 0.57 → (157, 152, 164) 0.60; Low Key houses (122, 134, 125)
+  0.51 → (182, 174, 148) 0.68 → (189, 185, 157) 0.72; Low Key street (96, 110, 118) 0.42 → (168, 157, 154) 0.63 →
+  (171, 168, 162) 0.66; Low Key sea (125, 129, 129) 0.50 → (148, 204, 195) 0.75 →
+  (158, 207, 202) 0.77.
+- `src/webgpu/grade/agxGrade.ts` keeps the grade and its `default` / `neutral` presets (core); Curbside's per-hour
+  numbers and bloom ramp live in `examples/curbside-city/curbsideLook.ts`; the standalone bloom moved to the look-grade
+  showcase; `neonReflect.ts` is kit:urban. Tests: the grade wired per hour and map against the 1:1 reference, the
+  plan's paint, roofs, shops and trims per building against the original, the bloom per tier.
+
 ### Curbside AgX colour grade, EnergyBloom & NeonReflect (`ext/look-grade`)
 - Added **`src/webgpu/grade/agxGrade.ts`** (exported from `src/index.ts` and `fresnel-engine/webgpu`): standalone
   TSL custom AgX tone curve + 6-uniform colour grade (`exposure`, `darkSat`, `brightSat`, `pinkMids`, `contrast`,
-  `shadowTint`, `highlightTint`), named presets (`curbside`, `neutral`, `neonNight`, `pastelDay`), 12-keyframe
-  time-of-day exposure/night table, and CPU reference evaluator verified `< 1e-9` against original Curbside GLSL.
-- Added **`src/webgpu/grade/curbsideBloom.ts`**: standalone 6-mip 13-tap Karis-weighted CoD:AW energy-conserving
+  `shadowTint`, `highlightTint`), presets (now `default` and `neutral`; the time-of-day table is the sky keys'), and CPU reference evaluator verified `< 1e-9` against original Curbside GLSL.
+- Added **`src/webgpu/grade/curbsideBloom.ts`** (now `examples/look-grade/curbsideBloom.ts`; the game blooms in the chain): standalone 6-mip 13-tap Karis-weighted CoD:AW energy-conserving
   bloom with `maxLuma = 64` firefly clamp, `knee = 0.45` soft threshold, 9-tap tent upsample, and 1:1 day→night
   threshold/strength ramp (`curbsideBloomForNight`).
 - Added **`src/webgpu/grade/neonReflect.ts`**: standalone 1:1 mirror-projected wet-road neon reflection streak
