@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Tier-switch retrace on `6.10.1` (`ext/tier-freeze-retrace`, report only)
+- Re-traced High → Phone HUD pill switch on NVIDIA Quadro P1000 (`6.10.1`, `982c440`, `RECORD_SLICE_MS = 40`) on WebGPU and WebGL 2, plus before-vs-after startup loading-screen prewarm timing (`729ab73` vs `982c440`).
+- Added `REPORT.md` and trimmed trace summaries (< 60 KB each) in `docs/tier-freeze-retrace/summary-{webgpu,webgl}.json`.
+- Key finding: `RECORD_SLICE_MS = 40` slices `startAsyncApply` (`60–106 ms`) and post-done `prewarmCurbside` (`55–87 ms`), but the live `renderFrame()` (`gamePipeline.ts:1087` → `post.render` `post.ts:1623`) still hits uncompiled pipelines while `isApplying === true` and blocks for `9,916.6 ms` (WebGPU) / `12,175.6 ms` (WebGL 2).
+
 ## 6.10.1
 
 ### Curbside: the map's edge, the bridges, the crossing and the sky as the original's
