@@ -23,6 +23,9 @@
 - **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).
 - **Tests & Wiring**: Added `tests/storyLogic1to1.test.ts` pinned against `tests/fixtures/curbsideStory1to1.json` and `docs/WIRING_TASK12_STORY.md`.
 
+### Map Quality Audit — All 4 Curbside Maps (`ext/map-audit`)
+- Added **`docs/MAP_AUDIT.md`** and side-by-side Quadro P1000 comparison screenshots under **`docs/map-audit/`** auditing **Low Key** (most thorough), **Northridge**, **Test Lake**, and **The City** against Original Curbside: verified 100% byte-identical map JSONs, pinpointed exact `src/world/cityMap.ts` & `src/world/propInstancer.ts` root causes (tropical conifers, missing Low Key sidewalks/curbs/slips/bunting & boxy cottages, `sidewalkMaps` on sand, 47 unhandled Northridge landmark prop kinds & flat `y=0.01` mountains, dropped `water` surface on Test Lake), ranked by visibility with fix sizes.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
