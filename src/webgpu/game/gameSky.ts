@@ -53,6 +53,13 @@ export interface GameSkyOptions {
   cloudCoverage?: number;
   /** Re-bake the IBL environment when the sun direction changes by more than this many degrees (default 2). */
   envRefreshDegrees?: number;
+  /**
+   * What the IBL environment (and so every reflection and the ambient fill) is baked from (6.14): 'analytic' (default,
+   * three's Preetham sky, the long-standing look) or 'atmosphere' — the physical sky the player sees (sunset and
+   * twilight colours included) plus the volumetric clouds' reflection dome, so water and glossy surfaces reflect the
+   * real sky and clouds.
+   */
+  envSource?: 'analytic' | 'atmosphere';
   /** Retarget exposure from sky luminance (physical EV auto-exposure). Default false: keep the pipeline exposure. */
   autoExposure?: boolean;
   /**
@@ -155,6 +162,12 @@ export class GameSky implements PipelineSkySource {
   private readonly shadowHalfSpan: number;
   private readonly envScene = new THREE.Scene();
   private readonly envSky = new SkyMesh();
+  /** Aerosol (haze) in the air, × Mie scattering (6.14; default 1): more = bigger orange glow round a low sun. */
+  aerosol = 1;
+  /** 6.14 'atmosphere' env source: the physical sky and the cloud reflection dome, re-used in the env scene. */
+  envSource: 'analytic' | 'atmosphere';
+  private envAtmo: THREE.Mesh | null = null;
+  private envClouds: THREE.Mesh | null = null;
   /** Ground below the horizon in the IBL capture (an analytic sky is bright underneath; real probes see ground). */
   private readonly envGround = new THREE.Mesh(
     new THREE.CircleGeometry(4400, 48).rotateX(-Math.PI / 2),
@@ -234,6 +247,19 @@ export class GameSky implements PipelineSkySource {
     this.envSky.scale.setScalar(4500);
     this.envGround.position.y = -2;
     this.envScene.add(this.envSky, this.envGround);
+    this.envSource = opts.envSource ?? 'analytic';
+    // Same geometry and material as the live sky / cloud dome (both shade from the view direction only), on layer 0.
+    this.envAtmo = new THREE.Mesh(this.atmosphere.skyMesh.geometry, this.atmosphere.skyMesh.material);
+    this.envAtmo.frustumCulled = false;
+    this.envAtmo.visible = false;
+    this.envScene.add(this.envAtmo);
+    if (cs) {
+      this.envClouds = new THREE.Mesh(cs.reflectionDome.geometry, cs.reflectionDome.material);
+      this.envClouds.frustumCulled = false;
+      this.envClouds.renderOrder = 1;
+      this.envClouds.visible = false;
+      this.envScene.add(this.envClouds);
+    }
 
     pipeline.attachSky(this);
     this.update(pipeline.camera.position, 0);
@@ -286,6 +312,7 @@ export class GameSky implements PipelineSkySource {
       manualCloudCov: this.cloudCoverage,
       manualCloudType: 0.62,
       manualSnow: 0,
+      aerosol: this.aerosol,
       underwater: 0,
       autoExposureOn: this.autoExposure,
       manualExposure: Number(s.exposure ?? 1),
@@ -471,7 +498,14 @@ export class GameSky implements PipelineSkySource {
     // Re-bake into the same target: a new environment texture would give `scene.environment` a new texture node, and
     // node materials key their build on it — every lit material in the scene would rebuild its node graph (a
     // main-thread stall of hundreds of ms to seconds on phones) each time the sun moves `envRefreshDegrees`.
+    const fromSky = this.envSource === 'atmosphere';
+    this.envSky.visible = !fromSky;
+    if (this.envAtmo) this.envAtmo.visible = fromSky;
+    if (this.envClouds) this.envClouds.visible = fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5;
+    const disc = this.atmosphere.sunDisc.value;
+    if (fromSky) this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, this.envRT ? { renderTarget: this.envRT } : {});
+    this.atmosphere.sunDisc.value = disc;
     if (this.scene.environment !== this.envRT.texture) this.scene.environment = this.envRT.texture;
     this.envSunDir.copy(this.sunDir);
   }

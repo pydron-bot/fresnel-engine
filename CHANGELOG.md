@@ -1,5 +1,23 @@
 # Changelog
 
+## 6.15.0
+
+### Sunsets like the photos (Derek's seven references, rebuilt in Cloud Lab → Photo match)
+- **Per-altitude sunset light on the clouds** (`clouds.ts`): each sample takes the sun's elevation above its own
+  horizon, an air mass (Kasten-Young) and a Rayleigh+haze optical depth thinning with height, and colours and scales
+  the direct light by the transmittance: pale gold at 10°, golden at 5°, orange at 2°, red at the horizon. Replaces
+  the ground's sun height, which left sunset clouds dim and grey. The high layer (cirrus family) gets the same.
+- **Reflections of the real sky** (`GameSky` option `envSource: 'atmosphere'`): the IBL is baked from the physical sky
+  the player sees plus the clouds' reflection dome, so water and glossy surfaces reflect sunsets and clouds (the
+  default `'analytic'` keeps the long-standing look). `AtmosphereSystem.sunDisc` exposed for it.
+- **Haze:** `GameSky.aerosol` (default 1) scales Mie scattering: bigger, brighter glow round a low sun.
+- **Grade `'vivid'`** (a phone-camera look: saturation 1.4, contrast 1.12) for bright saturated colour that AgX mutes.
+- **Cloud Lab:** Photo match scenes (7 sunsets), a sea (floods the valley), exposure / tone map / grade / aerosol
+  controls; photo scenes use ACES + vivid + manual exposure, and reflections re-bake when the look changes.
+- Where it stands against the photos: the two desert altocumulus skies match closely in colour; the sea now mirrors
+  the sky and clouds; pinks (mackerel sky, cirrus streaks) come out more golden; the large orange glow round a sun
+  behind cloud is still missing; scenery (beach, plants, rocks) is out of scope.
+
 ## 6.14.0
 
 ### Tier-change freeze fix (`ext/tier-freeze-fix`)

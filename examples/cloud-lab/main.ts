@@ -27,7 +27,8 @@ const pipeline = await GamePipeline.create(scene, camera, {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
-const sky = new GameSky(scene, pipeline, { hour: Number(params.get('hour') ?? 15.5) });
+// The IBL (so the sea's and glossy reflections) is baked from the real sky and clouds (6.14 envSource).
+const sky = new GameSky(scene, pipeline, { hour: Number(params.get('hour') ?? 15.5), envSource: params.get('env') === 'analytic' ? 'analytic' : 'atmosphere' });
 const cs = sky.cloudSystem as CloudSystem;
 if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
 if (params.get('quality') === 'classic') Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
@@ -312,7 +313,13 @@ function applyLook(): void {
   sky.rain = state.rain;
   sky.hour = state.hour;
   sky.sunOverride = state.sunFollow ? null : { azimuth: state.sunAz, elevation: state.sunEl };
+  // Re-bake the reflections when the look changes (throttled: a slider drag fires many inputs).
+  if (!envPending) {
+    envPending = true;
+    setTimeout(() => { envPending = false; sky.invalidateEnvironment(); }, 250);
+  }
 }
+var envPending = false; // eslint-disable-line no-var
 applyLook();
 
 const panel = document.getElementById('panel')!;
@@ -405,6 +412,10 @@ interface PhotoScene {
   type: string; look?: Partial<typeof state>; sunAz: number; sunEl: number; sea: boolean;
   /** Camera: metres above the floor at (x, z), heading relative to the sun (deg, 0 = facing it), pitch (rad). */
   x: number; z: number; agl: number; turn: number; pitch: number; fov?: number; haze?: number;
+  /** Camera exposure (photos expose for the bright sky; default 0.55). */
+  exposure?: number;
+  /** Aerosol (haze) × Mie: the glow round a low sun (default 1). */
+  aerosol?: number;
 }
 const PHOTO_SCENES: Record<string, PhotoScene> = {
   'Desert altocumulus on fire': { type: 'Altocumulus', look: { midCoverage: 0.78, midScale: 1700, midDetail: 1.2, midAltitude: 3800, cirrus: 0.2 },
@@ -418,7 +429,7 @@ const PHOTO_SCENES: Record<string, PhotoScene> = {
   'Cove, cirrus streaks at sunset': { type: 'Cirrus', look: { cirrus: 1, coverage: 0.12 },
     sunAz: 250, sunEl: -0.3, sea: true, x: 0, z: 0, agl: 60, turn: 10, pitch: 0.12, fov: 70 },
   'Backlit cloud, silver lining': { type: 'Cumulus congestus', look: { coverage: 0.38, silver: 2.5, cirrus: 0.6 },
-    sunAz: 250, sunEl: 2.5, sea: false, x: 0, z: 0, agl: 250, turn: 0, pitch: 0.06, fov: 45, haze: 1.3 },
+    sunAz: 250, sunEl: 2.5, sea: false, x: 0, z: 0, agl: 250, turn: 0, pitch: 0.06, fov: 45, haze: 1.3, aerosol: 4 },
   'Desert, streaks of fire': { type: 'Altocumulus', look: { midCoverage: 0.62, midScale: 2600, midDetail: 0.7, cirrus: 0.9 },
     sunAz: 260, sunEl: -1.2, sea: false, x: -5200, z: 2400, agl: 5, turn: 20, pitch: 0.5, fov: 70 },
 };
@@ -434,6 +445,11 @@ function photoScene(name: string): void {
   state.sunEl = p.sunEl;
   state.haze = p.haze ?? 0.5;
   applyLook();
+  if (pipeline.settings.grade !== 'vivid') pipeline.set('grade', 'vivid');
+  pipeline.setExposure(p.exposure ?? 0.55);
+  sky.aerosol = p.aerosol ?? 1;
+  // ACES keeps saturated sunset reds (AgX, the default, rolls bright reds off toward yellow-white).
+  if (pipeline.settings.toneMap !== 'ACES') pipeline.set('toneMap', 'ACES');
   sea.visible = p.sea;
   camera.fov = p.fov ?? 62;
   camera.updateProjectionMatrix();
@@ -497,6 +513,18 @@ h3('Look');
 slider('Silver lining', 'silver', 0, 2.5, 0.05);
 slider('Wind', 'wind', 0, 4, 0.05);
 slider('Rain', 'rain', 0, 1, 0.01);
+{
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<label>Exposure</label><input type="range" min="0.15" max="2.5" step="0.01"><output></output>';
+  const input = row.querySelector('input')!, out = row.querySelector('output')!;
+  const sync = () => { const v = Number(pipeline.settings.exposure ?? 1); input.value = String(v); out.textContent = v.toFixed(2); };
+  input.oninput = () => { pipeline.setExposure(Number(input.value)); out.textContent = Number(input.value).toFixed(2); };
+  refreshers.push(sync);
+  panel.appendChild(row);
+}
+select('Tone map', ['AgX', 'ACES', 'Neutral', 'Reinhard'], () => String(pipeline.settings.toneMap ?? 'AgX'), (v) => pipeline.set('toneMap', v));
+select('Colour grade', ['off', 'warm', 'cool', 'cinematic', 'bleach', 'vivid'], () => String(pipeline.settings.grade ?? 'off'), (v) => pipeline.set('grade', v));
 select('Lighting', ['Horizon (Nubis)', 'Dual-lobe HG', 'RDR2', 'Ghost'], () => state.phase, (v) => { state.phase = v; applyLook(); });
 select('Noise', ['Alligator (Nubis³)', 'Perlin-Worley'], () => state.noise, (v) => { state.noise = v; applyLook(); });
 
@@ -526,6 +554,15 @@ panel.insertAdjacentHTML('beforeend', '<p class="hint">Sunset photos rebuilt as 
 h3('Air');
 check('Sea', 'flood the valley', () => sea.visible, (v) => { sea.visible = v; });
 slider('Haze', 'haze', 0, 1.5, 0.05);
+{
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<label>Aerosol</label><input type="range" min="0.2" max="6" step="0.05"><output></output>';
+  const input = row.querySelector('input')!, out = row.querySelector('output')!;
+  input.oninput = () => { sky.aerosol = Number(input.value); out.textContent = sky.aerosol.toFixed(2); };
+  refreshers.push(() => { input.value = String(sky.aerosol); out.textContent = sky.aerosol.toFixed(2); });
+  panel.appendChild(row);
+}
 check('Cloud shadows', 'on the ground', () => !!pipeline.settings.cloudShadows, (v) => pipeline.set('cloudShadows', v));
 
 h3('Cost controls (6.12)');
