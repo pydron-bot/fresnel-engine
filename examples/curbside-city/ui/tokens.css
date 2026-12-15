@@ -1,0 +1,37 @@
+/* Shared UI tokens (1:1 with original Curbside src/ui/tokens.css). */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --edge-t: max(8px, var(--safe-t));
+  --edge-r: max(12px, var(--safe-r));
+  --edge-b: max(10px, var(--safe-b));
+  --edge-l: max(12px, var(--safe-l));
+
+  --ink: #f6f1e4;
+  --ink-dim: rgb(246 241 228 / 0.66);
+  --panel: rgb(12 12 18 / 0.78);
+  --panel-solid: #14141c;
+  --line: rgb(255 255 255 / 0.16);
+  --neon-pink: #ff2e88;
+  --neon-cyan: #2ee6ff;
+  --neon-yellow: #ffd23f;
+  --neon-green: #3ddc84;
+  --danger: #ff3b4f;
+  --amber: #ffb02e;
+  --hud-font: 'Avenir Next', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+  --display-font: 'Arial Black', 'Avenir Next Condensed', 'Helvetica Neue', Impact, system-ui, sans-serif;
+  --hud-shadow: 0 1px 2px rgb(0 0 0 / 0.9), 0 0 10px rgb(0 0 0 / 0.45);
+}
+
+.icon {
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}

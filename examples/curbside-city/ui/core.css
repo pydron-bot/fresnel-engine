@@ -1,0 +1,28 @@
+/* Pause context-lost spinner (1:1 with original Curbside src/ui/core.css). */
+#paused {
+  touch-action: none;
+}
+
+#paused.busy .pause-title::after {
+  content: '';
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-left: 0.4em;
+  border: 3px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -0.05em;
+  animation: pause-spin 0.8s linear infinite;
+}
+
+#paused.busy .pause-title {
+  font-size: 24px;
+  letter-spacing: 0.04em;
+}
+
+@keyframes pause-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
