@@ -41,6 +41,7 @@ import {
   type VehicleState,
 } from '../../src/index';
 import { VEHICLE_SPECS } from './vehicles';
+import type { CurbsideFxSink } from './curbsideFx';
 import type { VehicleArchetype } from './economy';
 
 export { BOOM_SCORE_RANGE };
@@ -72,6 +73,11 @@ export interface CarDamageDeps {
   rand: () => number;
   /** Effects scale (the original's per-tier `scale`): 1, less on phones. */
   fxScale: number;
+  /**
+   * 6.9.0: the effects layer (`curbsideFx.ts`: the engine's `EffectsSystem` and the SFX Lab flipbooks, drawn after
+   * TAA). Without it, the 6.8.0 look on the shared `ParticleSystem` (the comparison pages' "before").
+   */
+  fx?: CurbsideFxSink | null;
 }
 
 /** Effects run only for cars this close to the action, m (original `FX_RANGE`). */
@@ -159,6 +165,16 @@ export class CurbsideCarDamage {
   explosion(x: number, z: number, y: number, paintHex: number): void {
     const { particles, flashes, decals, debris, carDebris, rand } = this.d;
     this.recentBooms += 1;
+    if (this.d.fx) {
+      // 6.9.0: the fireball, shockwave, sparks, soot, scraps, embers and smoke column on the effects layer; the flash
+      // on the walls, the scorch and the `debris.glb` parts as before.
+      this.d.fx.carExplosion(x, y, z, paintHex, this.recentBooms);
+      flashes.flash(x, y + 1.6, z, 0xff7a2a, 3.4 / Math.max(1, this.recentBooms), 22, 0.45, 'fire');
+      decals.spawn({ kind: 'scorch', x, y: y + 0.045, z, width: 4.2 + rand() * 0.8, length: 4.2 + rand() * 0.8, angle: rand() * 6.3, life: 75 });
+      this.col.setHex(paintHex);
+      carDebris.burst(x, z, this.col.r, this.col.g, this.col.b, blastPieces(this.recentBooms));
+      return;
+    }
     const budget = this.d.fxScale / Math.max(1, this.recentBooms * 0.6);
     const n = (k: number) => Math.max(1, Math.round(k * budget));
     particles.burst({ x, y: y + 1.2, z, count: n(40), speedMin: 3, speedMax: 13, upBias: 1.4, colorStart: 0xffe7a0, colorEnd: 0xff3d10, additive: true });
@@ -231,7 +247,19 @@ export class CurbsideCarDamage {
       const sin = Math.sin(s.heading);
       const cos = Math.cos(s.heading);
       const y = v.floor + s.y;
-      if (r.smoke > 0 || r.fire > 0) {
+      const fxSink = this.d.fx;
+      if (fxSink && (r.smoke > 0 || r.fire > 0)) {
+        // 6.9.0: the flames, smoke and embers on the effects layer (at the hood; a wreck's at its middle).
+        const wreck = d.wrecked;
+        fxSink.carFire(d, wreck ? s.x : s.x + sin * 1.4, y, wreck ? s.z : s.z + cos * 1.4, r, wreck, d.burning, dt * scale);
+        if (r.glow > 0 && glows < MAX_FIRE_GLOWS) {
+          glows++;
+          const fx = wreck ? s.x : s.x + sin * 1.4;
+          const fz = wreck ? s.z : s.z + cos * 1.4;
+          const flicker = 0.72 + 0.18 * Math.sin(this.time * 19 + fx) + 0.1 * Math.sin(this.time * 31.7 + fz * 1.3);
+          flashes.addFrameLight(fx, y + 1.3, fz, 0xff7a2a, 2.2 * r.glow * flicker, 9, 'fire', v.index + 3);
+        }
+      } else if (r.smoke > 0 || r.fire > 0) {
         const wreck = d.wrecked;
         // A running car smokes and burns at the hood; a wreck all over.
         const hx = s.x + sin * 1.4;
@@ -273,5 +301,6 @@ export class CurbsideCarDamage {
       }
       // Burst tyres (a stinger): the shredded-rubber streaks and rim sparks are `carFx`'s (v6.4.0, the original's skid path).
     }
+    this.d.fx?.endCarFires();
   }
 }

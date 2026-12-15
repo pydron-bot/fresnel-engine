@@ -24,6 +24,7 @@ export * from './core/perfProbe';
 
 // ---- Post-processing: RenderPipeline chain and its nodes
 export * from './post/post';
+export * from './post/lateLayer';
 export * from './post/history';
 export * from './post/bloom';
 export * from './post/hiz';
@@ -48,6 +49,7 @@ export * from './water/stream';
 export * from './water/ripples';
 export * from './water/mud';
 export * from './water/fluid3d';
+export * from './water/disturbers';
 
 // ---- Terrain: CDLOD quadtree, virtual texturing, layered surfaces, PBR texture library
 export * from './terrain/terrainLod';

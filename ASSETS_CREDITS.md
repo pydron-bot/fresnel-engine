@@ -29,6 +29,22 @@ file there has no entry.
   `render-lab/textures-ktx2/*`, `render-lab/basis/*` (the Lee Perry-Smith head scan, CC BY 3.0, Infinite-Realities;
   Render Lab's own procedural textures; three.js's Basis Universal transcoder, Apache 2.0). See that file.
 
+### octopus7 — SFX Lab (`rustlab/sfxlab`)
+
+- Author: octopus7 (<https://github.com/octopus7/rustlab>)
+- Licence: MIT (`Copyright (c) 2026 octopus7`, shipped verbatim in `vfx/sfxlab/LICENSE`)
+- Source: <https://github.com/octopus7/rustlab/tree/main/sfxlab>
+- Used by: Curbside's explosions, fires, sparks, shockwaves and muzzle flashes (6.9.0, `src/vfx/sfxFlipbook.ts`,
+  `examples/curbside-city/curbsideFx.ts`) and the SFX Lab comparison page (`examples/vfx-sfxlab/`), baked reproducibly
+  via `scripts/bake-sfx-flipbooks.mjs` from procedural WGSL shaders (`flashover`, `inferno`, `wildfire-wall`,
+  `spiral-flare`, `airburst`, `catalyst-flare`); the KTX2 / Basis ETC1S copies (GPU-compressed) are encoded from the
+  WebP atlases by `scripts/encode-sfx-ktx2.mjs`.
+- Files:
+  - `vfx/sfxlab/LICENSE`
+  - `vfx/sfxlab/manifest.json`
+  - `vfx/sfxlab/*.webp`
+  - `vfx/sfxlab/*.ktx2`
+
 ## Generated
 
 ### Curbside (the original game's generators)
@@ -48,3 +64,9 @@ file there has no entry.
 - `tethered/*.glb`: Tethered's procedural Blender models (added in v2.0.0, commit 187f5f2).
 - `signoff/*.glb`, `signoff/*.png`: Sign Off's procedural Blender rooms, characters and baked light maps (added in
   v2.5.0, commit f3e3905).
+
+## Code attributions (non-asset MIT references)
+
+- **webgpu-water** (Copyright (c) 2026 Su, MIT Licence, <https://github.com/jeantimex/webgpu-water>):
+  volume-conserving sphere-to-water column displacement (`volumeInSphere` / `moveSphere` formulation) adapted in
+  `src/webgpu/water/disturbers.ts`.

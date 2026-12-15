@@ -156,6 +156,44 @@ export {
 export { WeatherSystem, type WeatherMode } from './vfx/weather';
 export { ShieldDomes, createShieldMaterial, type ShieldLook, type ShieldUniforms } from './vfx/shieldDome';
 export { DecalSystem, type DecalKind, type DecalSpawnOptions } from './vfx/decals';
+export {
+  EffectsSystem,
+  FxPointLights,
+  EFFECTS_TIERS,
+  decalSinkFrom,
+  type EffectsSystemOptions,
+  type EffectsTierSettings,
+  type FxLightSink,
+  type FxDecalSink,
+  type LateLayerExtra,
+} from './vfx/effects';
+export { ExplosionFx, type ExplosionOptions } from './vfx/explosions';
+export { FireFx, type FireOptions } from './vfx/fire';
+export { SmokeFx, smokeGrey, type SmokeColumnOptions } from './vfx/smoke';
+export { FxParticleBatch, FxKind, fxEmit, type FxEmit, type FxLighting, type FxParticleBatchOptions } from './vfx/fxParticles';
+export { getFxNoiseTexture, buildFxNoiseData } from './vfx/fxNoise';
+export {
+  SfxFlipbookLayer,
+  SFX_FLIPBOOK_SPECS,
+  SFX_FLIPBOOK_KINDS,
+  computeFlipbookFrame,
+  computeFlipbookCellUv,
+  flipbookCellSizeForTier,
+  type SfxFlipbookKind,
+  type SfxFlipbookSpec,
+  type SfxFlipbookSpawnOptions,
+  type SfxFlipbookLayerOptions,
+  type FlipbookFrameSample,
+} from './vfx/sfxFlipbook';
+export {
+  SfxVolumetricHero,
+  SFXLAB_NOISE_SIZE,
+  SFXLAB_NOISE_SEED,
+  generateSfxLabNoiseBytes,
+  getSfxLabNoise3DTexture,
+  type SfxVolumetricHeroOptions,
+} from './vfx/sfxVolumetric';
+export { LateLayerPassNode, placeholderDepthNode, type LateLayer } from './webgpu/post/lateLayer';
 // v6.4.0 Curbside Phase 3: car bodies, lights, ribbons and driving effects (1:1 original Curbside).
 export {
   Spring,
@@ -318,6 +356,17 @@ export {
 
 // Physics, Vehicles & Character Actors
 export { CharacterActor, RAGDOLL_REST_HEIGHT, type CharacterControlInput } from './physics/character';
+export {
+  ActiveRagdollController,
+  RagdollBudgetPool,
+  DEFAULT_ACTIVE_RAGDOLL_CONFIG,
+  RAGDOLL_JOINTS,
+  RAGDOLL_ACTIVE_LIMIT,
+  type ActiveRagdollConfig,
+  type RagdollMode,
+  type RagdollTelemetry,
+  type RagdollJointIndex,
+} from './physics/activeRagdoll';
 export { VehicleActor, type VehicleInput, type VehiclePaintMode } from './physics/vehicle';
 export { BoatActor, type BoatInput } from './physics/boat';
 export { DebrisSystem, type DebrisBurstOptions } from './physics/debris';
@@ -1312,3 +1361,40 @@ export {
   waterRippleFrame,
   type SearchlightSpec,
 } from './world/worldEffects';
+export {
+  UB_LAMP_H,
+  LAMP_COLOR_HEX,
+  evalLampTermCpu,
+  evalLampGlintCpu,
+  evalNightDampCpu,
+  bakeLampField,
+  createLampStreakUniforms,
+  LampStreakOverlay,
+  type LampHead,
+  type LampFieldGrid,
+  type LampStreakUniforms,
+} from './world/lampStreaks';
+export {
+  STEAM_BLOCKS_PER_SIDE,
+  STEAM_BLOCK_SIZE,
+  STEAM_HALF_EXTENT,
+  STEAM_ROAD_WIDTH,
+  STEAM_VENT_ODDS,
+  STEAM_TINT_PINK,
+  STEAM_TINT_CYAN,
+  STEAM_TINT_WARM,
+  defaultCityDistrictOf,
+  planSteamVents,
+  steamPuffColor,
+  steamAlphaRamp,
+  SteamVentRenderer,
+  type SteamVent,
+} from './world/steamVents';
+export {
+  WATER_DISTURBER_CAPS,
+  volumeInSphere,
+  WaterDisturbers,
+  type WaterBodyInput,
+  type WaterSplashEvent,
+  type WaterDisturbersOptions,
+} from './webgpu/water/disturbers';

@@ -61,6 +61,155 @@ to the original run headlessly (`tests/mapIslandLook1to1.test.ts`, `tests/fixtur
 - **Tests & docs:** Added `tests/fixtures/curbsideMapFidelity1to1.json`, `tests/mapFidelity1to1.test.ts` (5 tests),
   re-captured `mapLowkey` golden snapshot, and wrote `docs/MAP_FIDELITY.md` (with building-height audit & screenshots).
 
+## 6.9.0
+
+### Curbside: active ragdolls, new explosions, fire and smoke
+The three finished engine pieces below (`ext/active-ragdoll`, `ext/vfx-explosions`, `ext/sfxlab-spike`) are now in
+the game. Only how things look and fall changed: damage, the 6.3.0 fuse (4.44 s from catching fire to the blast),
+the chain, the knockables and breaches, the scorch decals and the analytic blast and fire lights on the walls are as
+they were.
+- **Effects** (`examples/curbside-city/curbsideFx.ts`): the engine's `EffectsSystem` in the post chain's late layer
+  (`GamePipeline.setLateLayer`: drawn after TAA and motion blur, so nothing smears or ghosts; composited in HDR before
+  bloom and the AgX grade), with the SFX Lab hybrid the spike recommended:
+  - baked flipbooks for the hot parts: a car going up is the `flashover` fireball, a quick `airburst` flash and a
+    `spiral-flare` spark burst; grenades, rockets, charges and the helicopter the same at their blast's size; burning
+    cars, wrecks and molotov pools the looping `inferno` flames (following the car, burning up and down with the
+    original's fire rate, dying with the wreck's 6 s); muzzle flashes the `catalyst-flare` burst in under 80 ms, sized
+    down near the eye (first person: at the view model's barrel). The spark and flash bakes are cyan and green, so they
+    play as brightness tinted hot (`SfxFlipbookSpec.mono`);
+  - the procedural, sky-lit smoke (`smoke.ts`) for everything that rises: the explosion's soot and column, a damaged
+    car's grey smoke from 60 %, the black smoke of a fire at the original's rates (`damageFxRates`), smoke grenades,
+    rocket trails and backblast; plus the procedural sparks, debris scraps, embers and (high, ultra) heat haze;
+  - replaced: `carDamage.ts`'s explosion bursts, smoke / flame / ember emitters and dark chunks, `weapons.ts`'s blast
+    bursts, debris chunks and ring mesh, muzzle and enemy-muzzle bursts, bullet-on-car sparks, molotov flames, smoke
+    grenade puffs and rocket smoke, the helicopter's explosion. Kept: the `debris.glb` car parts, the scorches, the
+    lights. The `ParticleSystem` stays for what isn't fire or smoke (tyre smoke, dust, nitro, hit sparks on people).
+  - brightness through the grade (`CURBSIDE_FLIPBOOK_LOOK`): cores above the day bloom threshold (2.9) on high and
+    ultra, rolled off warm by AgX on every tier.
+  - atlases: 128 px cells on phone, low and medium, 256 px on high and ultra; GPU-compressed KTX2 (Basis ETC1S with
+    mips, transcoded to BC7 / ASTC / ETC2 by three's `KTX2Loader` and the Render Lab's transcoder; WebP fallback),
+    loaded behind the loading screen before the prewarm, which draws them (`SfxFlipbookLayer.loadAtlases`'s `ktx2`
+    option; `scripts/encode-sfx-ktx2.mjs`). Five atlases (Curbside doesn't use the smoke bake): GPU memory
+    about 7 MB on phone / low / medium and 28 MB on high / ultra (1 byte a texel with mips),
+    against 28 / 112 MB as RGBA8 WebP; download 1.5 MB / 4.8 MB.
+  - one effects layer per tier, rebuilt with the tier (its budget and atlases) before the tier change's prewarm.
+- **Ragdolls** (`examples/curbside-city/pedRagdolls.ts`): pedestrians knocked down (by a car, a blast, a KO punch or
+  shot, the horn, the taser) go down on the active ragdoll, posed onto their own GPU-skinned crowd body (new
+  `CharacterModel.followRig` / `cloneRig`), as the player already does: bracing with the hands, the head tucked, a
+  shot whipping the shoulder it struck, weakened by the hit and recovering. The crowd sim keeps their gameplay (how
+  long they're down, where, when they get up); just before they stand, the body is handed back to the clips where the
+  ragdoll left it, blending from its pose into lying and getting up. The budget is the engine's `RagdollBudgetPool`
+  (`RAGDOLL_ACTIVE_LIMIT`: phone 2, low 3, medium 4, high 6, ultra 8) shared with the player, who always comes first;
+  past it the simple ragdoll (as many again), then the clip fall as before; a body at rest stops simulating.
+  The player's knockdowns keep 6.6.1's timing and 4 s watchdog, and the 6.7.2 arrest still kneels.
+  CPU, a grenade among 16 people (this 4-core box, SwiftShader rendering): the ragdoll step alone (node, no rendering) is 0.071 ms per active and 0.048 ms
+  per simple ragdoll per 60 Hz step, so a full phone budget (the player, one active, two simple) is about 0.24 ms a
+  frame and high (6 + 6) about 0.7 ms; in the page under SwiftShader (the renderer competing for the cores), 5.4 ms a
+  frame on phone (4 ragdolls, 16 people down) and 9.2 ms on high (12 ragdolls), the first frame of the blast 28 / 32 ms.
+- Engine: `SfxFlipbookLayer` `move`, `setAlpha`, `isPlaying`, per-spawn frame ranges, `kinds`, KTX2 atlases, per-kind
+  `nearFade`, `mono` / `defaultTint`; `ExplosionOptions.core` (leave the flash, fireball and ring to flipbooks);
+  `FireOptions.flames` / `smoke`.
+- Phone budget (`bench:ci`, peak over the phone scenarios): WebGPU 121 draws (combat) and 247k triangles (fpboom), WebGL 2 121
+  draws and 251k triangles (fpboom; 6.8.0: 118 and about 248k): an explosion adds the late pass and up to four
+  flipbook draws and the 6.8.0 particle pools, debris chunks and ring meshes it replaces no longer draw. No pipeline or
+  node-material builds after warm-up on any scenario, high included (`benchmark clean`).
+- Tests: `tests/curbsideFxRagdoll690.test.ts` (effects per game event, the cap per tier, knockdown timing, the arrest).
+- Before / after (6.8.0 left, 6.9.0 right; high tier, SwiftShader, 1280×720 at device scale 2, the game stepped on a
+  fixed 1/30 s clock): `docs/curbside-690/` (a car explosion, a chain, a burning wreck at night, smoke by day and at
+  dusk, first-person muzzle flashes, a pedestrian hit by a car, the player blown off their feet).
+
+### Active ragdolls on the 18-bone humanoid (`ext/active-ragdoll`)
+- Ported **`ActiveRagdollController`** (`src/physics/activeRagdoll.ts`, exported from `src/index.ts`) onto 6.7.0's
+  18-bone humanoid skeleton (`src/assets/humanoid/rig.ts` `RAGDOLL_JOINT` / `HUMANOID_RAGDOLL`):
+  - Soft spring-damper hinge & cone joint limits with fast cosine early-out (falls back to `applyHinges()` in
+    `'simple'` crowd mode).
+  - NASA Neutral Body Posture (NBP) resting muscle tension, active PD muscle drives (`'active'`, `'bracing'`,
+    `'animated'`, `'limp'`, `'simple'`), rotational impact whip, localized skeleton-graph impulse cascade,
+    impact-based muscle weakening & joint looseness recovery, self-preservation bracing/head-tuck/airborne
+    reactions, and non-adjacent self-collision separation.
+  - Added torso roll (`seg.side`) and terminal-bone twist on `head` (tuck/yaw/roll), `handL`/`handR` (pronation &
+    fall-bracing wrist dorsiflexion), and `footL`/`footR` (ankle splay, plantarflexion & ground relaxation) in
+    `CharacterActor.poseHumanoidFromRagdoll()`, while preserving `RAGDOLL_REST_HEIGHT`, ground clearance lift, and
+    Curbside's knockdown timing / 4 s watchdog.
+  - Added **`RagdollBudgetPool`** and **`RAGDOLL_ACTIVE_LIMIT`** (`phone: 2`, `low: 3`, `medium: 4`, `high: 6`,
+    `ultra: 8`) so crowd ragdolls stay within mobile CPU budgets.
+- Wired live ragdoll mode cycling and localized shoulder-hit showcase controls into `examples/alpine-sandbox/main.ts`.
+- Added unit, humanoid-twist, knockdown-compatibility, budget-pool, and per-step timing tests in
+  `tests/activeRagdoll.test.ts`.
+
+### SFX Lab trial (`ext/sfxlab-spike`)
+- **Option A — Baked flipbook playback (`src/vfx/sfxFlipbook.ts`)**: `SfxFlipbookLayer` integrates into
+  `EffectsSystem`'s post-TAA `LateLayer` with 1 pooled `InstancedMesh` per atlas kind (0 draws idle, +1–3 draws
+  active), per-instance temporal frame blending, soft-particle depth fade against `LateLayer.sceneDepth`,
+  premultiplied HDR output, and automatic tier atlas selection (`128px` on phone/low/medium, `256px` on high/ultra).
+  Reproducible bake script `scripts/bake-sfx-flipbooks.mjs` packs 6 8×8 WebP atlases (`explosion`/`flashover`,
+  `burning`/`inferno`, `smoke`/`wildfire-wall`, `sparks`/`spiral-flare`, `shockwave`/`airburst`,
+  `muzzle`/`catalyst-flare`) with MIT attribution in `examples/public/assets/vfx/sfxlab/LICENSE` and `ASSETS_CREDITS.md`.
+- **Option B — Bounded TSL volumetric hero (`src/vfx/sfxVolumetric.ts`)**: `SfxVolumetricHero` ports `flashover`'s
+  `plume()` to Three.js TSL on a `BackSide` proxy box occluded against `LateLayer.sceneDepth`, driven by the exact
+  64³ R8 xorshift32 noise `Data3DTexture` (`0x12ce_45d7`). Compiles on both WebGPU and WebGL 2.
+- **3-way comparison page (`examples/vfx-sfxlab/`)** (registered in `vite.config.ts` and `scripts/smoke.mjs`):
+  side-by-side car explosion, burning wreck, and smoke column comparing Legacy Curbside, Procedural `EffectsSystem`,
+  and SFX Lab flipbooks (+ Option B volumetric hero on High/Ultra).
+- **Evaluation report (`docs/SFXLAB_SPIKE.md`)**: 15-candidate survey + contact sheet, licence audit, Quadro P1000
+  uncapped GPU measurements for Option A (1 & 10 simultaneous effects across tiers) and Option B (10%/30%/60% screen
+  coverage + Rust PNG parity comparison), 6.9.0 recommendation, and Curbside integration note.
+- Tests: `tests/sfxLabSpike.test.ts` (6 tests) + `tests/assetCredits.test.ts` + `tests/dependencyRules.test.ts`.
+
+### Explosions, fire and smoke (`EffectsSystem`)
+- **`src/vfx/effects.ts` `EffectsSystem`** with **`explosions.ts`**, **`fire.ts`**, **`smoke.ts`** and
+  **`fxParticles.ts`**: engine effects any game can use, in **one instanced draw** whatever is burning. An explosion
+  is a flash and a light pulse, an expanding fireball of noise-eroded, temperature-ramped billows cooling to soot, a
+  dust shock ring with a hot rim, velocity-stretched sparks and debris scraps that bounce and settle (the big ones
+  trailing smoke), embers, a scorch, and a smoke column that rises and drifts with the wind for ~12 s. Back-to-back
+  blasts share the budget. A fire (`fires.start/move/setIntensity/stop`, pooled handles) has licking flames, embers,
+  black smoke glowing from below, a flickering light and heat haze; in rain it burns lower, steams and drops no
+  embers. Smoke is soft (soft particles against scene depth, no quad edges), lit by the sun / moon and sky
+  (`setLighting(sky.sunDir, sky.sunColor, sky.skyZenith, sky.night)`), and carried by the wind.
+- **The post chain's late layer** (`src/webgpu/post/lateLayer.ts`, `GamePipeline.setLateLayer`): a scene drawn after
+  TAA / TAAU and motion blur and composited premultiplied in HDR before DoF, bloom and tone mapping. It writes no
+  velocity and never enters the TAA history (nothing smears or ghosts), may render at reduced resolution, skips itself
+  when idle, and compiles in `prewarm` (it makes its meshes drawable in the prewarm frames).
+- **Proper blending**: premultiplied "over" through custom blending (One, OneMinusSrcAlpha). Additive light and
+  occluding smoke share one draw, sorted back to front. No dithering, alpha hashing or alpha test.
+- **Per tier** (`EFFECTS_TIERS`): pool 384 → 2400, spawn density, late-pass resolution 0.5 (phone) → 1, a second noise
+  lookup from medium, heat haze on high / ultra. Measured on a P1000 (WebGPU and WebGL 2): **+1 draw while active on
+  every tier, 0 idle**; on high and ultra the haze's scene-colour copy is +1 every frame.
+- Lights and decals go through sinks (`FxLightSink`, `FxDecalSink`): `FxPointLights` (a fixed pool of point lights,
+  so the scene's light count never changes) and `decalSinkFrom(decalSystem)`; Curbside would map them to its analytic
+  flashes.
+- **`examples/vfx-showcase/`** (in the hub and the smoke test): car explosion, chain, burning wreck, fire in rain at
+  night (keys 1–4), `?legacy=1` for Curbside's current explosion. Not wired into Curbside:
+  `docs/VFX_EXPLOSIONS_INTEGRATION.md` lists the calls that would replace its effects, with before / after shots.
+- Tests: `tests/vfxEffects.test.ts` (11).
+- Also: the humanoid GLB writer rounds its colour factors, as on `ext/audit-review` (the people assets rebuild
+  byte-identically on Node 24).
+
+### Quadro P1000 Real-GPU Re-Test of `6.8.0` & `ext/map-fidelity` (`ext/gpu-retest-680`)
+- Added **`REPORT.md`** and comparison screenshots under **`docs/gpu-retest-680/`** benchmarking `6.8.0` (`ffbdfec`)
+  and `ext/map-fidelity` (`46df8fa`) on NVIDIA Quadro P1000:
+  - Look parity cost on City High/Ultra (WebGPU & WebGL 2) + isolated bloom (`~0.3–0.4 ms`) and `NeonReflectRenderer`
+    (`< 0.2 ms`) toggle costs — zero FPS regression vs `6.7.1`.
+  - All 4 maps × 3 views (Chase, Hood, 1P) on Phone tier well under `< 165 draws / < 310k tris` at 59–62 fps.
+  - New Low Key & Test Lake engine water at `56.8–60.6 fps` (`+0` to `+3` draws, `0.0 ms` regression).
+  - Verified night ground-floor window stipple eliminated in `ext/map-fidelity` and HUD Phone pill shows `"Applying graphics settings…"` badge (with follow-up note to defer `applyLoadSizes` after the badge paints).
+
+### Phase 6 (more): street-lamp wet-road streaks, ground steam vents, and `WaterDisturbers`
+- **Street-lamp pools & wet-road streaks (`src/world/lampStreaks.ts`, `kit:urban`).** 1:1 port of Original Curbside's
+  `world/lampField.ts`, `ubLampTerm` analytic sodium pool, and `pGlint` asymmetric wet-road streak (`3.6 m` toward
+  camera, `1.3 m` away, `0.4 m` across), plus a prewarmed 1-draw `LampStreakOverlay` (0 draws by day). Pinned to
+  `1e-9` against `tests/fixtures/curbsidePhase6More1to1.json`.
+- **Ground steam vents (`src/world/steamVents.ts`, `kit:urban`).** 1:1 port of Original Curbside's deterministic
+  `planSteamVents` (118 manhole sites on the 16×16 road lattice), night-only emission (`night >= 0.1`, `0.18 s`), and
+  district-tinted wisps in a prewarmed 1-draw `SteamVentRenderer`.
+- **Multi-body `WaterDisturbers` (`src/webgpu/water/disturbers.ts`, `core`).** Volume-conserving sphere displacement
+  (adapted from `github.com/jeantimex/webgpu-water`, MIT, `Copyright (c) 2026 Su`) + 2D wave/foam simulation on
+  `WakeField` (`water.ts`) and `OceanWakeSource` (`ocean.ts`), with tier body caps (`phone: 4` .. `ultra: 24`),
+  `onSplash` entry/wake hooks, and full WebGPU + WebGL 2 support.
+- **Showcase & wiring.** Added standalone `examples/phase6-more/` (registered in `vite.config.ts` and `scripts/smoke.mjs`)
+  and `docs/WIRING_TASK19_PHASE6_MORE.md` (including the audit confirming Original Curbside has no screen/windshield
+  rain pass).
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
