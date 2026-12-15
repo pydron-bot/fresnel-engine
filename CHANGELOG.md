@@ -133,6 +133,22 @@ they were.
   - New Low Key & Test Lake engine water at `56.8–60.6 fps` (`+0` to `+3` draws, `0.0 ms` regression).
   - Verified night ground-floor window stipple eliminated in `ext/map-fidelity` and HUD Phone pill shows `"Applying graphics settings…"` badge (with follow-up note to defer `applyLoadSizes` after the badge paints).
 
+### Phase 6 (more): street-lamp wet-road streaks, ground steam vents, and `WaterDisturbers`
+- **Street-lamp pools & wet-road streaks (`src/world/lampStreaks.ts`, `kit:urban`).** 1:1 port of Original Curbside's
+  `world/lampField.ts`, `ubLampTerm` analytic sodium pool, and `pGlint` asymmetric wet-road streak (`3.6 m` toward
+  camera, `1.3 m` away, `0.4 m` across), plus a prewarmed 1-draw `LampStreakOverlay` (0 draws by day). Pinned to
+  `1e-9` against `tests/fixtures/curbsidePhase6More1to1.json`.
+- **Ground steam vents (`src/world/steamVents.ts`, `kit:urban`).** 1:1 port of Original Curbside's deterministic
+  `planSteamVents` (118 manhole sites on the 16×16 road lattice), night-only emission (`night >= 0.1`, `0.18 s`), and
+  district-tinted wisps in a prewarmed 1-draw `SteamVentRenderer`.
+- **Multi-body `WaterDisturbers` (`src/webgpu/water/disturbers.ts`, `core`).** Volume-conserving sphere displacement
+  (adapted from `github.com/jeantimex/webgpu-water`, MIT, `Copyright (c) 2026 Su`) + 2D wave/foam simulation on
+  `WakeField` (`water.ts`) and `OceanWakeSource` (`ocean.ts`), with tier body caps (`phone: 4` .. `ultra: 24`),
+  `onSplash` entry/wake hooks, and full WebGPU + WebGL 2 support.
+- **Showcase & wiring.** Added standalone `examples/phase6-more/` (registered in `vite.config.ts` and `scripts/smoke.mjs`)
+  and `docs/WIRING_TASK19_PHASE6_MORE.md` (including the audit confirming Original Curbside has no screen/windshield
+  rain pass).
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims

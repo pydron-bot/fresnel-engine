@@ -64,3 +64,9 @@ file there has no entry.
 - `tethered/*.glb`: Tethered's procedural Blender models (added in v2.0.0, commit 187f5f2).
 - `signoff/*.glb`, `signoff/*.png`: Sign Off's procedural Blender rooms, characters and baked light maps (added in
   v2.5.0, commit f3e3905).
+
+## Code attributions (non-asset MIT references)
+
+- **webgpu-water** (Copyright (c) 2026 Su, MIT Licence, <https://github.com/jeantimex/webgpu-water>):
+  volume-conserving sphere-to-water column displacement (`volumeInSphere` / `moveSphere` formulation) adapted in
+  `src/webgpu/water/disturbers.ts`.

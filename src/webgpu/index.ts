@@ -49,6 +49,7 @@ export * from './water/stream';
 export * from './water/ripples';
 export * from './water/mud';
 export * from './water/fluid3d';
+export * from './water/disturbers';
 
 // ---- Terrain: CDLOD quadtree, virtual texturing, layered surfaces, PBR texture library
 export * from './terrain/terrainLod';

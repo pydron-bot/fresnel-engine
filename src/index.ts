@@ -1340,3 +1340,40 @@ export {
   waterRippleFrame,
   type SearchlightSpec,
 } from './world/worldEffects';
+export {
+  UB_LAMP_H,
+  LAMP_COLOR_HEX,
+  evalLampTermCpu,
+  evalLampGlintCpu,
+  evalNightDampCpu,
+  bakeLampField,
+  createLampStreakUniforms,
+  LampStreakOverlay,
+  type LampHead,
+  type LampFieldGrid,
+  type LampStreakUniforms,
+} from './world/lampStreaks';
+export {
+  STEAM_BLOCKS_PER_SIDE,
+  STEAM_BLOCK_SIZE,
+  STEAM_HALF_EXTENT,
+  STEAM_ROAD_WIDTH,
+  STEAM_VENT_ODDS,
+  STEAM_TINT_PINK,
+  STEAM_TINT_CYAN,
+  STEAM_TINT_WARM,
+  defaultCityDistrictOf,
+  planSteamVents,
+  steamPuffColor,
+  steamAlphaRamp,
+  SteamVentRenderer,
+  type SteamVent,
+} from './world/steamVents';
+export {
+  WATER_DISTURBER_CAPS,
+  volumeInSphere,
+  WaterDisturbers,
+  type WaterBodyInput,
+  type WaterSplashEvent,
+  type WaterDisturbersOptions,
+} from './webgpu/water/disturbers';
