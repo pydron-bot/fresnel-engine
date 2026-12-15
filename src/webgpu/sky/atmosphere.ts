@@ -226,9 +226,15 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
           // Analytic isotropic multi-scattering approximation (Hillaire 2020) keeps dusk shadows & horizon luminous
           const msFactor = 0.24 * (0.25 + 0.75 * Math.max(0, sunEl + 0.15));
 
-          const s0 = (sigR0 * phaseR + sigMs * phaseM) * tSun[0] * earthShadow + (sigR0 + sigMs) * msFactor * (0.35 + 0.65 * tSun[0]);
-          const s1 = (sigR1 * phaseR + sigMs * phaseM) * tSun[1] * earthShadow + (sigR1 + sigMs) * msFactor * (0.35 + 0.65 * tSun[1]);
-          const s2 = (sigR2 * phaseR + sigMs * phaseM) * tSun[2] * earthShadow + (sigR2 + sigMs) * msFactor * (0.35 + 0.65 * tSun[2]);
+          // 6.13.2 twilight: with the sun low the multiple scattering follows the reddened sunlight and the Earth's
+          // shadow too (else it fills the sky an even grey-blue and drowns the orange horizon band); unchanged by day.
+          const tw = Math.max(0, Math.min(1, (0.1 - sunEl) / 0.2));
+          const msW0 = (0.35 + 0.65 * tSun[0]) * (1 - tw) + tSun[0] * (0.2 + 0.8 * earthShadow) * tw;
+          const msW1 = (0.35 + 0.65 * tSun[1]) * (1 - tw) + tSun[1] * (0.2 + 0.8 * earthShadow) * tw;
+          const msW2 = (0.35 + 0.65 * tSun[2]) * (1 - tw) + tSun[2] * (0.2 + 0.8 * earthShadow) * tw;
+          const s0 = (sigR0 * phaseR + sigMs * phaseM) * tSun[0] * earthShadow + (sigR0 + sigMs) * msFactor * msW0;
+          const s1 = (sigR1 * phaseR + sigMs * phaseM) * tSun[1] * earthShadow + (sigR1 + sigMs) * msFactor * msW1;
+          const s2 = (sigR2 * phaseR + sigMs * phaseM) * tSun[2] * earthShadow + (sigR2 + sigMs) * msFactor * msW2;
 
           const stepTr0 = Math.exp(-ext0 * ds);
           const stepTr1 = Math.exp(-ext1 * ds);

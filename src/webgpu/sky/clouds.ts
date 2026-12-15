@@ -849,7 +849,10 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const cosT = max(dot(rd, u.sunDir), 0).toVar();
       const sunUp = smoothstep(-0.08, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
       const halo = pow(cosT, 5.0).mul(0.65).add(pow(cosT, 22.0).mul(1.15)).mul(u.silver.mul(0.65));
-      const lit = u.cirrusCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86))).toVar();
+      // 6.13.2: at 7.6 km the sun is gone ~2.8° below the horizon; past that the high layer is only sky-lit.
+      const ciDip = Math.sqrt((2 * CIRRUS_ALT) / R_EARTH);
+      const ciLit = smoothstep(-ciDip - 0.006, -ciDip + 0.004, asin(clamp(u.sunDir.y, -1, 1)));
+      const lit = u.cirrusCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86))).mul(mix(float(0.22), float(1), ciLit)).toVar();
 
       // Cirrus.
       const rawWisp = s1.r.mul(0.60).add(s1.g.mul(0.45)).add(s2.g.mul(0.42));
@@ -1384,6 +1387,15 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       skyHorizCol.setRGB(0.56, 0.74, 0.96).lerp(CLOUD_TINT.HORIZ_GOLDEN, golden * 0.88);
       if (night > 0.3) skyHorizCol.lerp(CLOUD_TINT.HORIZ_NIGHT, night);
       u.skyHoriz.value.copy(skyHorizCol);
+      // 6.13.2: through twilight the real sky (the atmosphere LUT) darkens far faster than this hand-tuned palette,
+      // which left dusk clouds paler than the sky behind them. Dim the sky light from ~+2° down to ~-6°; full night
+      // keeps its own (already dark) palette.
+      const aboveTw = Math.max(0, Math.min(1, (el + 0.1) / 0.14)); // 1 above ~+2.3°, 0 at ~-5.7°
+      const deepNight = Math.max(0, Math.min(1, (-0.12 - el) / 0.06)); // 1 below ~-10°
+      const skyDim = 0.22 + 0.78 * Math.max(aboveTw, deepNight);
+      u.skyTop.value.multiplyScalar(skyDim);
+      u.skyShadow.value.multiplyScalar(skyDim);
+      u.skyHoriz.value.multiplyScalar(Math.sqrt(skyDim));
 
       // High-altitude 7.5 km cirrus tint: pure snowy white at midday, luminous rose-peach/coral alpenglow at sunset!
       cirrusCol.setRGB(1.02, 1.02, 1.05).lerp(CLOUD_TINT.CIRRUS_GOLDEN, golden * 0.88);
@@ -1846,7 +1858,9 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   const rim = u.sunCol.mul(hg0.mul(0.12)).mul(exp(sunOD.negate().mul(1.6))).mul(rimBand);
                   // In the Earth's shadow at twilight there is no direct light at all (the 0.22 floor is the moon's,
                   // and comes back as night falls): those clouds go to sky-lit silhouettes.
-                  const earthShadow = twi.mul(float(1).sub(litHere)).mul(float(1).sub(smoothstep(0.5, 0.9, u.night)));
+                  // The night floor (moonlight) returns only in real night, sun below ~-10° (6.13.2; was tied to
+                  // `night`, which is ~0.65 already at -5°, so late-twilight clouds came out paler than the sky).
+                  const earthShadow = twi.mul(float(1).sub(litHere)).mul(float(1).sub(smoothstep(0.16, 0.22, u.sunDir.y.negate())));
                   const direct = u.sunCol.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUpP))
                     .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
@@ -1855,7 +1869,9 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   // 6.13: deeper floors (0.38 → 0.27, 0.52 → 0.38) for the darker flat bases of real cumulus.
                   const vertAo = mix(float(0.27), float(1.0), smoothstep(0.0, 0.72, hFrac));
                   const selfAo = mix(float(0.38), float(1.0), exp(sunOD.negate().mul(0.26)));
-                  const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42)), smoothstep(0.08, 0.85, hFrac));
+                  // The fixed blue-white top fill is daylight: it fades out with the sun (6.13.2; it lit dusk tops).
+                  const dayFill = smoothstep(-0.06, 0.12, u.sunDir.y);
+                  const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42).mul(dayFill)), smoothstep(0.08, 0.85, hFrac));
                   const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
                   // 6.13 overcast: under a closed (or raining) deck the skylight from above is blocked too, so its
                   // underside goes grey; strongest at the base, scaled by coverage and rain.

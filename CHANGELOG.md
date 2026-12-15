@@ -37,6 +37,16 @@
   - Added `GraphSignals` + `createSignalGlows` stepped in `stepPhase6(dt)` and emitted via `carFxFrame.extraGlows` alongside Phase 6 lamp glows (0 extra draw calls) so traffic-light lenses glow at night.
 - Captured 9 matched in-game original-vs-port screenshot pairs (3 power-line spots, 3 yard-clutter spots, 3 night traffic-signal spots across Low Key and City) in `docs/wire-map-leftovers/`.
 
+## 6.13.2
+
+### Late twilight (sun 3–7° below the horizon), checked against dusk photos
+- **Sky:** with the sun low, the atmosphere's multiple-scattering term now follows the reddened sunlight and the
+  Earth's shadow (it filled the sky an even grey-blue and hid the orange horizon band); daytime skies unchanged.
+- **Clouds:** the moonlight floor of direct light returns only below ~−10° (it came back from ~−4°); the clouds' sky
+  light is dimmed through twilight to track the real sky (the hand-tuned palette stayed bright blue), and the fixed
+  blue-white top fill fades with the sun — dusk clouds are now dark slate shapes against a lighter sky.
+- **High layer:** cirrus at 7.6 km loses the sun ~2.8° below the horizon and goes to sky light only.
+
 ## 6.13.1
 
 ### Sunset and twilight on the clouds (`src/webgpu/sky/clouds.ts`)
