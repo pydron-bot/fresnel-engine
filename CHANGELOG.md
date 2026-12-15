@@ -41,12 +41,21 @@ they were.
   (`RAGDOLL_ACTIVE_LIMIT`: phone 2, low 3, medium 4, high 6, ultra 8) shared with the player, who always comes first;
   past it the simple ragdoll (as many again), then the clip fall as before; a body at rest stops simulating.
   The player's knockdowns keep 6.6.1's timing and 4 s watchdog, and the 6.7.2 arrest still kneels.
-  CPU, a grenade among 16 people (this 4-core box, SwiftShader rendering): @@CPU@@.
+  CPU, a grenade among 16 people (this 4-core box, SwiftShader rendering): the ragdoll step alone (node, no rendering) is 0.071 ms per active and 0.048 ms
+  per simple ragdoll per 60 Hz step, so a full phone budget (the player, one active, two simple) is about 0.24 ms a
+  frame and high (6 + 6) about 0.7 ms; in the page under SwiftShader (the renderer competing for the cores), 5.4 ms a
+  frame on phone (4 ragdolls, 16 people down) and 9.2 ms on high (12 ragdolls), the first frame of the blast 28 / 32 ms.
 - Engine: `SfxFlipbookLayer` `move`, `setAlpha`, `isPlaying`, per-spawn frame ranges, `kinds`, KTX2 atlases, per-kind
   `nearFade`, `mono` / `defaultTint`; `ExplosionOptions.core` (leave the flash, fireball and ring to flipbooks);
   `FireOptions.flames` / `smoke`.
-- Phone budget (`bench:ci`, peak over the phone scenarios): @@BENCH@@.
+- Phone budget (`bench:ci`, peak over the phone scenarios): WebGPU 121 draws (combat) and 247k triangles (fpboom), WebGL 2 121
+  draws and 251k triangles (fpboom; 6.8.0: 118 and about 248k): an explosion adds the late pass and up to four
+  flipbook draws and the 6.8.0 particle pools, debris chunks and ring meshes it replaces no longer draw. No pipeline or
+  node-material builds after warm-up on any scenario, high included (`benchmark clean`).
 - Tests: `tests/curbsideFxRagdoll690.test.ts` (effects per game event, the cap per tier, knockdown timing, the arrest).
+- Before / after (6.8.0 left, 6.9.0 right; high tier, SwiftShader, 1280×720 at device scale 2, the game stepped on a
+  fixed 1/30 s clock): `docs/curbside-690/` (a car explosion, a chain, a burning wreck at night, smoke by day and at
+  dusk, first-person muzzle flashes, a pedestrian hit by a car, the player blown off their feet).
 
 ### Active ragdolls on the 18-bone humanoid (`ext/active-ragdoll`)
 - Ported **`ActiveRagdollController`** (`src/physics/activeRagdoll.ts`, exported from `src/index.ts`) onto 6.7.0's
