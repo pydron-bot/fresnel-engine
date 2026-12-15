@@ -26,6 +26,9 @@
 ### Map Quality Audit — All 4 Curbside Maps (`ext/map-audit`)
 - Added **`docs/MAP_AUDIT.md`** and side-by-side Quadro P1000 comparison screenshots under **`docs/map-audit/`** auditing **Low Key** (most thorough), **Northridge**, **Test Lake**, and **The City** against Original Curbside: verified 100% byte-identical map JSONs, pinpointed exact `src/world/cityMap.ts` & `src/world/propInstancer.ts` root causes (tropical conifers, missing Low Key sidewalks/curbs/slips/bunting & boxy cottages, `sidewalkMaps` on sand, 47 unhandled Northridge landmark prop kinds & flat `y=0.01` mountains, dropped `water` surface on Test Lake), ranked by visibility with fix sizes.
 
+### Quadro P1000 Real-GPU Re-Test of `6.7.1` (`ext/gpu-retest-671`)
+- Added **`REPORT.md`** and screenshots under **`docs/gpu-retest-671/`** covering the `6.7.1` (`1f95bc6`) real-GPU re-test on NVIDIA Quadro P1000: full 4-map × 2-backend × 3-view Phone draw/tri matrix (24/24 under `< 165 draws / < 310k tris`), High → Phone tier switch (`122 → 62 cars`, `~242k tris`, 60 fps with zero 1 fps stall), WebGPU vs WebGL 2 High FPS (`47.7` vs `43.7 fps`), headlights at `19:48`/`22:00`, window shimmer/fringing, burning-car smoke, shadow stability, and Kenney Nature Kit edge backdrops.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
