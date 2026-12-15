@@ -1081,4 +1081,37 @@ export {
   FrameOverrides,
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
+export {
+  AGX_GRADE_BASE,
+  DEFAULT_AGX_GRADE_TUNING,
+  AGX_GRADE_PRESETS,
+  CURBSIDE_GRADE_TIME_KEYS,
+  sampleGradeTimePreset,
+  packAgxGradeUniforms,
+  evalAgxGradeCpu,
+  createAgxGradeUniforms,
+  agxGradeNode,
+  type AgxGradeTuning,
+  type GradeTimeKeyframe,
+  type AgxGradeUniforms,
+} from './webgpu/grade/agxGrade';
+export {
+  CURBSIDE_BLOOM_DEFAULTS,
+  curbsideBloomForNight,
+  evalBloomSoftThresholdCpu,
+  karisWeightCpu,
+  CurbsideEnergyBloom,
+  type CurbsideBloomParams,
+} from './webgpu/grade/curbsideBloom';
+export {
+  NEON_SOURCE_STRIDE,
+  NEON_REFLECT_PIECE,
+  hexToNeonLinear,
+  packNeonSources,
+  glintOf,
+  onGridRoad,
+  NeonReflectRenderer,
+  type NeonGlint,
+  type NeonSourceInput,
+} from './webgpu/grade/neonReflect';
 export * as gpu from './webgpu';
