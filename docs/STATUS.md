@@ -34,6 +34,13 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
+   - **no strafing on foot in top-down view.** With the mouse aiming, WASD walks toward the cursor instead of
+     moving in screen directions. In the original, on-foot movement and aim are separate and both screen-relative
+     (`src/core/input.ts`: `move` is screen-relative with y = screen-up, `aim` is a separate screen-relative vector), so
+     the player can walk one way and aim another. In the port, `examples/curbside-city/main.ts` (~4378) already passes
+     `cameraYaw: 0` in the classic overhead view, so the coupling is probably in `player.update` or the mouse-aim
+     path (the character turning to the cursor and moving along its facing). Fix it so movement stays screen-relative
+     while the body/aim faces the cursor, as in the original, and keep the 1P and chase views as they are;
    - **traffic ignores curved roads.** On Low Key and Northridge, cars drive the straight line between two junctions,
      across a curve's grass and verges. The cause is `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`), which drops each
      edge's `via` curve points, so edges are straight and `lanePosition` interpolates linearly; only the paving follows
