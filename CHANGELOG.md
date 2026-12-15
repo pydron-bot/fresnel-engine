@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.10.1
 
 ### Curbside: the map's edge, the bridges, the crossing and the sky as the original's
 A phone tester's report: a washed-out near-white sky in the chase view, the car on a pink and white checkerboard in a

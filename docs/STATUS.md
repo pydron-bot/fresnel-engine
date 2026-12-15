@@ -16,7 +16,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.8.0 | Look parity: the original's grade, bloom, neon and paint; story logic, UI kit and screens, Phase 6 modules |
 | 6.9.0 | Active ragdolls (player and pedestrians); explosions, fire and smoke on `EffectsSystem` with SFX Lab flipbooks |
 | 6.10.0 | Map fidelity: the original's island builders (paving, buildings, ground, water, models, Northridge forest and relief) |
-| 6.10.1 | See its CHANGELOG section (map edges, sea and bridges, sky; first-person tracer; time-sliced prewarm) |
+| 6.10.1 | Map edges: the City ends at the sea, bridges over open water with crossings to the next map, the original's sky; first-person tracer fix; time-sliced prewarm |
 | 6.11.0 | See its CHANGELOG section (Phase 6 weather wiring), if released |
 
 ## What is left, in suggested order
