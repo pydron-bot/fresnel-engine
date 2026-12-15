@@ -24,17 +24,12 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 
 ## What is left, in suggested order
 
-1. **Map leftovers in the game.** `examples/curbside-city/island/islandClutter.ts`, `powerLines.ts`, `signalGlows.ts`
-   (from `ext/map-leftovers`, data checked 1:1 by `tests/mapLeftovers1to1.test.ts`) are not wired. Wire them with
-   `docs/WIRING_TASK22_MAP_LEFTOVERS.md` if present, then compare in the game against the original: their demo
-   screenshots were not matched views.
-2. **UI and story port** (`docs/UI_STORY_PORT_PLAN.md`, phases 2–5). Ready to wire:
-   - the UI kit (`src/ui/`) and settings model (`examples/curbside-ui/`);
-   - story logic (`examples/curbside-city/story/`, `docs/WIRING_TASK12_STORY.md`);
-   - HUD screens (`docs/WIRING_TASK13_UI_SCREENS.md`).
-   Also ready to wire (6.11.1):
-   - the front-door screens in `examples/curbside-city/ui/` (`docs/WIRING_TASK25_FRONT_DOOR.md`);
-   - Classic touch steering in `src/ui/touchControls.ts` (`docs/WIRING_TASK26_CLASSIC_STEERING.md`).
+1. **UI and story port, phases 3–5** (`docs/UI_STORY_PORT_PLAN.md`). Phase 2 is in the game as of 6.14.0: the title, pause,
+   countdown, and Options with Point/Classic steering. Ready to wire next:
+   - story logic: cold open, jobs, CRED and perks, saves (`examples/curbside-city/story/`, `docs/WIRING_TASK12_STORY.md`);
+   - HUD screens: WASTED/BUSTED, the full HUD, shop and progress sheets (`docs/WIRING_TASK13_UI_SCREENS.md`);
+   - weather in saves (`CurbsideWeather.save()`/`restore()`), once the save is wired.
+2. **Small parity fixes** (see Known gaps below): title gating, police ragdolls, the player knocked down by gunshots.
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
