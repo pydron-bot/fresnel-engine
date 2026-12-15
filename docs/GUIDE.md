@@ -1,14 +1,19 @@
-# Fresnel Engine Developer Guide (`v6.0.0`)
+# Fresnel Engine Developer Guide (`v6.8.0`)
 
-Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 5 renders with
+Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 6 renders with
 three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
 WebGL 2 backend. This guide covers how to build a game on it, from setup to verification.
 
-> **The samples are compiled.** Every non-trivial code block in this guide is a function in
-> [`examples/_docs/guideSamples.ts`](../examples/_docs/guideSamples.ts). `npm run typecheck`, which runs in CI,
-> type-checks that file through `tsconfig.examples.json`. In that config, `fresnel-engine` and
-> `fresnel-engine/webgpu` resolve to `src/`. If you change a sample here, change it there too. The section
-> markers (`§2.6` and so on) match between the two files.
+> **The samples are compiled.** Every non-trivial code block in §1–§12 is a function in
+> [`examples/_docs/guideSamples.ts`](../examples/_docs/guideSamples.ts), and every 6.1–6.8 snippet in §13 is a
+> compiled module in [`tests/docs/`](../tests/docs/) verified by [`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts)
+> and `npm run typecheck` (`tsconfig.examples.json`). In that config, `fresnel-engine` and `fresnel-engine/webgpu`
+> resolve to `src/`. If you change a sample here, change it there too.
+
+> **Core vs. Genre Kits (`7.0` split).** Sections below are tagged **`core`** (`fresnel-engine`,
+> `fresnel-engine/webgpu`) or **`kit:<name>`** (`kit:urban`, `kit:vehicles`, `kit:characters`, `kit:combat`,
+> `kit:stylized`) per [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md) and enforced by
+> [`tests/dependencyRules.test.ts`](../tests/dependencyRules.test.ts).
 
 Related documents:
 
@@ -39,6 +44,7 @@ Related documents:
 10. [Reference games (recipes)](#10-reference-games-recipes)
 11. [Performance and verification](#11-performance-and-verification)
 12. [Migrating from 4.x / 5.0](#12-migrating-from-4x--50)
+13. [6.1–6.8 Systems Reference (Core vs. Kits)](#13-6168-systems-reference-core-vs-kits)
 
 ---
 
@@ -1707,3 +1713,151 @@ The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:
 | `CurbsideCrowdSim` / `CurbsidePed` / `NorthridgeWildlifeSystem` / `OffshoreSharkSystem` | `SidewalkCrowdSim` / `SidewalkPed` / `WildlifeHerdSystem` / `OffshorePredatorSystem`; game tables live in `examples/<game>/` |
 | Key names (`'w'`) | Physical codes (`'KeyW'`); legacy names still accepted |
 | Camera following `actor.position` | `actor.interpolate(alpha)` then `actor.renderPosition` / `renderYaw` |
+
+---
+
+## 13. 6.1–6.8 Systems Reference (Core vs. Kits)
+
+Every code sample in this section is extracted into [`tests/docs/`](../tests/docs/) and typechecked by
+[`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts). Each subsection is tagged with its planned `7.0`
+layer (`core` or `kit:<name>`, see [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md)).
+
+### 13.1 AgX Colour Grade, `toneMapNode` and Threshold Bloom (`core`)
+
+`src/webgpu/grade/agxGrade.ts` implements a custom AgX tone curve followed by a 7-uniform colour grade (exposure,
+dark/bright saturation, pink mids, contrast, shadow tint, highlight tint). Pass it into `GamePipeline` via
+`toneMapNode` and enable `bloomThreshold: true` so `EnergyBloomNode` runs in additive threshold mode (all parameters
+are uniforms — zero shader recompiles across a day/night cycle). Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+
+```ts
+const gradeU = createAgxGradeUniforms(AGX_GRADE_PRESETS.default);
+const pipeline = await GamePipeline.create(scene, camera, {
+  toneMapNode: (hdr) => agxGradeNode(hdr, gradeU),
+  bloomThreshold: true,
+  exposure: 1.0,
+});
+pipeline.setBloomThreshold(0.82);
+pipeline.setBloomStrength(0.62);
+gradeU.setExposure(1.38);
+```
+
+### 13.2 Background Settings Apply (`core`)
+
+Quality-tier and post-chain switches previously blocked rendering for several seconds on WebGPU while pipelines
+recompiled. Wrap any `CHAIN_KEYS` or `setQuality()` mutation in `pipeline.applySettingsAsync(...)`: the old chain
+keeps rendering smoothly behind a short *"Applying graphics settings…"* badge and swaps only after the new pipelines
+are ready. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+
+```ts
+onBadge(true);
+try {
+  await pipeline.applySettingsAsync(() => {
+    pipeline.setQuality(nextTier);
+  });
+} finally {
+  onBadge(false);
+}
+```
+
+### 13.3 Neon Reflections on Wet Roads (`kit:urban`)
+
+`NeonReflectRenderer` (`src/webgpu/grade/neonReflect.ts`) projects packed emissive rooftop/sign sources
+(`packNeonSources`) onto wet road planes in **1 additive instanced draw** at night (`0` draws by day), masked to
+roads by `onGridRoad` (or a custom `isOnRoad` predicate). Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+
+```ts
+const neonReflect = new NeonReflectRenderer(128);
+const packed = packNeonSources(sources);
+scene.add(neonReflect.mesh);
+neonReflect.update(packed, camera.position, 1.0, 0.85);
+```
+
+### 13.4 Water Systems and Map Water (`core`)
+
+The engine ships three complementary water layers:
+- `WaterSurface` (`src/world/water.ts`): single shared Gerstner wave table for CPU buoyancy + GPU displacement.
+- `CrestOcean` (`src/webgpu/water/ocean.ts`): open-sea surface with Snell's window, subsurface scatter, Fresnel sky
+  reflection, CPU `sample(x, z, t)`, and optional `OceanWakeSource` wake input.
+- Multi-resolution lake (`src/webgpu/water/water.ts`): 4 Gerstner cascades (`256²`), CDClipmap mesh, geometric
+  refracted caustics (`addCausticsTo`), rain ripples (`rainRippleSlope`), and `WakeField` wakes.
+- *Map water integration (6.9.0 / `ext/map-fidelity`)* applies these to map `water` polygons (Test Lake basin, Low
+  Key sea/harbour) with tier-scaled cascades and zero mid-game compiles. Compiled snippet: [`tests/docs/renderingAndLook.ts`](../tests/docs/renderingAndLook.ts).
+
+### 13.5 Humanoid Rig and People LODs (`kit:characters`)
+
+`src/assets/humanoid/` provides a standard 18-bone articulated rig (`rig.ts`, `HUMANOID_RAGDOLL` mapping every bone
+to the 17 ragdoll particles), procedural body & clothing geometry with near/far LODs (`body.ts`, `shapes.ts`),
+24 procedural clips (`clips.ts`), IK/FK posing (`pose.ts`), and deterministic GLB export (`humanoidGlb`,
+`scripts/build-people.ts`). Crowds draw in one GPU-skinned instanced batch per body type via `CharacterBatch`
+(`src/assets/characterBatch.ts`). Compiled snippet: [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
+
+### 13.6 Active Ragdoll (`kit:characters`, landing in `6.9.0`)
+
+`CharacterActor` (`src/physics/character.ts`) drives the 18-bone humanoid skeleton with 2-bone leg IK during locomotion
+and a 17-particle Verlet ragdoll on knockdown (`triggerRagdoll`, `RAGDOLL_REST_HEIGHT` so bodies never sink into the
+road). The **Active Ragdoll** layer (`ext/active-ragdoll` → `src/physics/activeRagdoll.ts`, wiring into `6.9.0`)
+extends this with PD posture drives, soft joint limits, impact whip, weakening/recovery, airborne bracing/head-tuck,
+hand/foot/head twist, self-collision, and a phone-tier active-ragdoll cap.
+
+### 13.7 Input Layer: Steer Shaping, Handling Tuning, 1P and Chase Look (`core` + `kit:vehicles`)
+
+- **Input (`core`, `src/input/`):** `ActionInput` binds physical key codes to held/pressed actions; `VirtualController`
+  and `TouchControls` provide floating sticks, steer shaping, pedal zones, and haptics on touch devices.
+- **Handling tuning (`kit:vehicles`, `src/physics/handlingTuning.ts`):** `tuneSpec(baseSpec, tuning)` applies live
+  `HandlingTuning` sliders (grip, etc.) without mutating base vehicle specs.
+- **Camera (`core`, `src/core/camera.ts`):** `GameCameraRig` supports `chase` (vehicle-scaled framing), `thirdPerson`,
+  `firstPerson` (eye-locked to interpolated render pose with cockpit offset), and `hood` views. Compiled snippet:
+  [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
+
+### 13.8 UI Kit and HUD Screens (`core` + `kit:urban`)
+
+`src/ui/` provides an engine-generic, DOM-light UI kit (`core`):
+- Navigation & overlays: `MenuStack`, `MenuNav`, `ConfirmArm`, `RotateOverlay`, `CountdownOverlay`, `TitleScreenShell`,
+  `PauseOverlayShell`, `SettingsSheet`, `ToastBanner`, `SpeechBubbleOverlay`.
+- Game HUD & flow screens (`src/ui/hudScreens.ts`): `WantedHudModel` / `WantedHudWidget`, `ScoreHudWidget`,
+  `RadioToastWidget`, `AreaCardWidget`, `MomentCardWidget`, `CharacterPickerScreen`, `HowToPlaySheet`,
+  `EndRunOverlay` (WASTED / BUSTED), `JobCompleteCard`, `PerkPickerOverlay`, `StampBanner`, `FullMapOverlay`.
+- Urban map widgets (`kit:urban`): `radar.ts`, `worldMap.ts`, `mapProjection.ts`. Compiled snippet:
+  [`tests/docs/uiAndStory.ts`](../tests/docs/uiAndStory.ts).
+
+### 13.9 Story State Machines (`core`)
+
+`src/core/storyState.ts` decouples game-flow state from rendering and DOM:
+- `LifeCycleStateMachine`: WASTED (`3.0 s` → `hospitalSteps`), BUSTED (`3.5 s` pull-out → `policeSteps`), and
+  post-opening save load (`safeHouse`).
+- `ColdOpenMachine`: timed chase/crash/fallback sequencing (`COLD_OPEN_CHASE_WAIT`, `COLD_OPEN_CRASH_BY`,
+  `COLD_OPEN_GIVE_UP`).
+- Arc & job progression helpers: `storyArcOf`, `storyArcRings` (day/night split), `nextStoryJobInArc`,
+  `storyReplayJob`. Compiled snippet: [`tests/docs/uiAndStory.ts`](../tests/docs/uiAndStory.ts).
+
+### 13.10 Tier-Sized Pools (`core` + `kit:urban`)
+
+`QualityManager` (`src/core/qualityManager.ts`) selects and adapts `QualityTier` (`phone` → `ultra`). Games size
+their instanced pools per tier (for example, Curbside scales traffic from `62` cars on `phone` up to `120+` on
+`high`/`ultra`, and scales `PropInstancer`, `CharacterBatch`, and shadow/bloom passes) so every tier stays inside
+its draw and triangle budget without mid-game reallocations. Compiled snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).
+
+### 13.11 `EffectsSystem`, Late Layer and SFX Lab Flipbooks (`core`, landing in `6.9.0`)
+
+- **`EffectsSystem` & late layer (`ext/vfx-explosions`):** unified explosion, fireball, shockwave, fire, smoke and
+  debris emitter rendered in a dedicated late transparent pass *after* TAA with no velocity-buffer writes, eliminating
+  temporal smearing behind burning vehicles.
+- **SFX Lab flipbooks (`ext/sfxlab-spike`):** offline-baked procedural flipbook atlases (MIT, `octopus7/rustlab`,
+  credited in `ASSETS_CREDITS.md`) with per-particle frame blending and soft depth fade for hero fireballs, burning
+  wrecks, smoke columns, sparks, shockwaves and muzzle flashes.
+
+### 13.12 Asset-Credits Rules and `bench:ci` Budgets (`core`)
+
+- **Asset credits (`ASSETS_CREDITS.md` + `tests/assetCredits.test.ts`):** Every file under `examples/public/assets/`
+  must be listed (by exact path or glob in backticks) in [`ASSETS_CREDITS.md`](../ASSETS_CREDITS.md) with author,
+  licence, and source or generator script. `npm test` fails if any asset is undocumented or any backticked asset path
+  does not exist.
+- **`bench:ci` budgets (`scripts/bench.mjs` + `BenchScenarioRunner`):** `npm run bench:ci` runs Curbside across
+  `idle`, `combat`, `chase`, `fpview`, `hoodview`, `chaseview`, and `fpboom` on `phone` (WebGPU + WebGL 2) plus
+  `webgpu:high:idle`, enforcing:
+  - **Phone draw budget:** `<= 165` draws (`--draw-budget=165`).
+  - **Phone triangle budget:** `<= 310,000` tris (`--tri-budget=310000`).
+  - **Zero mid-game compiles:** `0` pipelines, `0` node builds, `0` post rebuilds after warm-up (`--budget=0`).
+- **Adding a scenario:** Define a `BenchScenarioDef<Ctx>` (`name`, `duration`, `setup`, `steps`, `update`, `teardown`),
+  register it with `BenchScenarioRunner`, and include its name in `--scenarios=...` in `package.json`. Compiled
+  snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).

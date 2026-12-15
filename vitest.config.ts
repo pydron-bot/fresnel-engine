@@ -1,6 +1,15 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+// Test imports of the package name resolve to the sources (as tsconfig.examples.json's paths do), not to dist/,
+// so the docs snippet tests pass on a fresh checkout before any build.
 export default defineConfig({
+  resolve: {
+    alias: [
+      { find: /^fresnel-engine\/webgpu$/, replacement: fileURLToPath(new URL('./src/webgpu/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) },
+    ],
+  },
   test: {
     root: '.',
     include: ['tests/**/*.test.ts'],
