@@ -112,6 +112,7 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsideWeather, rainAfterSky, rainBeforeSky, type CurbsideWeatherMode } from './curbsidePhase6';
 import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
@@ -249,7 +250,6 @@ import {
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
-  type WeatherMode,
   type WorldMapMarker,
   CarEngineAudio,
   createCarSound,
@@ -1658,8 +1658,10 @@ let lastDriveSteer = 0;
 let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 560, 280);
-const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
-weather.setMode(defaultWeather, true);
+// Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
+const curbsideWeather = new CurbsideWeather(currentMapId);
+const defaultWeather: CurbsideWeatherMode = 'auto';
+curbsideWeather.drive(weather);
 
 // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
 const packageDefs = cityData.content?.packages ?? [];
@@ -3726,11 +3728,11 @@ const timeBtn = mkBtn('Night Neon', () => {
   timeBtn.textContent = TIMES[timeIdx].label;
 });
 
-const WEATHERS: WeatherMode[] = ['rain', 'storm', 'clear', 'snow'];
+const WEATHERS: CurbsideWeatherMode[] = ['auto', 'rain', 'storm', 'clear', 'snow'];
 let wIdx = Math.max(0, WEATHERS.indexOf(defaultWeather));
 const weatherBtn = mkBtn(defaultWeather[0].toUpperCase() + defaultWeather.slice(1), () => {
   wIdx = (wIdx + 1) % WEATHERS.length;
-  weather.setMode(WEATHERS[wIdx]);
+  curbsideWeather.force(WEATHERS[wIdx]);
   weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
 });
 
@@ -4799,8 +4801,9 @@ const loop = new EngineLoop({
       sunDir: sky.sunDir,
       night: sky.night,
       skyZenith: sky.skyZenith,
-      rain: sky.rain,
-      snow: weather.mode === 'snow' ? 1 : 0,
+      rain: curbsideWeather.rain,
+      wetness: curbsideWeather.wetness,
+      snow: curbsideWeather.cover,
     });
 
     // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
@@ -6045,14 +6048,20 @@ const loop = new EngineLoop({
     clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
     clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
     sky.hour = clock.hour;
+    curbsideWeather.step(dt);
+    curbsideWeather.drive(weather);
+    rainBeforeSky(sky, curbsideWeather.rain);
     sky.update(camera.position);
+    rainAfterSky(sky, curbsideWeather.rain);
     worldLight.time.value = simTime;
     worldLight.night.value = sky.night;
     worldLight.late.value = sky.late;
     worldLight.mist.value = sky.mist;
     worldLight.skyTint.value.copy(sky.skyTint);
     blastFlashes.step(paused || ended ? 0 : dt);
-    weather.update(dt, camera.position, 2.2, 0.8);
+    // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
+    if (isOverheadNow) weather.update(dt, camera.position, 3.5, 2, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
+    else weather.update(dt, camera.position, 2.2, 0.8, { night: sky.night });
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
     streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
@@ -6422,9 +6431,11 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
     settings.dayCycle = false;
   }
   const rainParam = urlParams.get('rain');
-  if (rainParam === '0' || rainParam === 'off') weather.setMode('clear', true);
-  else if (rainParam === '1' || rainParam === 'on') weather.setMode('rain', true);
-  else if (rainParam === 'snow') weather.setMode('snow', true);
+  const rainMode: CurbsideWeatherMode | null = rainParam === '0' || rainParam === 'off' ? 'clear' : rainParam === '1' || rainParam === 'on' ? 'rain' : rainParam === 'snow' || rainParam === 'storm' ? rainParam : null;
+  if (rainMode) {
+    curbsideWeather.force(rainMode, true);
+    weatherBtn.textContent = rainMode[0].toUpperCase() + rainMode.slice(1);
+  }
 }
 
 const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
@@ -6543,8 +6554,8 @@ Object.assign(window, {
       sky.hour = clock.hour;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';
     },
-    setWeather: (m: WeatherMode) => {
-      weather.setMode(m, true);
+    setWeather: (m: CurbsideWeatherMode) => {
+      curbsideWeather.force(m, true);
       weatherBtn.textContent = m[0].toUpperCase() + m.slice(1);
     },
     setHeat: (h: number) => {

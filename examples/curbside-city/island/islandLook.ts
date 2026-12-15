@@ -38,7 +38,7 @@ export interface IslandLook {
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   readonly yardMaterial: THREE.MeshStandardNodeMaterial | null;
-  update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number; x?: number; z?: number }): void;
+  update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number }): void;
   dispose(): void;
 }
 
@@ -164,7 +164,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     ground: ground?.mesh ?? null,
     yardMaterial,
     update(env) {
-      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0);
+      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
     },
     dispose() {

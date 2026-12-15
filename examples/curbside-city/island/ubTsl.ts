@@ -26,11 +26,14 @@ export const islandEnv = {
   snow: uniform(0),
 };
 
-/** Each frame: the sun (toward it), rain 0..1 (wetness follows it) and snow cover 0..1. */
-export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number): void {
+/**
+ * Each frame: the sun (toward it), rain 0..1, snow cover 0..1 and how wet the ground is (the weather cycle's
+ * `wetness`: it lags the rain and dries slowly; `rain` when not given).
+ */
+export function setIslandEnv(sunDir: THREE.Vector3, rain: number, snow: number, wetness = rain): void {
   islandEnv.sunDir.value.copy(sunDir).normalize();
   islandEnv.rain.value = rain;
-  islandEnv.wetness.value = rain;
+  islandEnv.wetness.value = wetness;
   islandEnv.snow.value = snow;
 }
 

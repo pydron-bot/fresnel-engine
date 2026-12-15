@@ -192,7 +192,7 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
   ) => void;
   dispose: () => void;
 } {
@@ -674,10 +674,10 @@ export function enhanceCurbsideVisualParity(
     simTime: number,
     px: number,
     pz: number,
-    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
   ) => {
     if (env) {
-      islandLook.update({ sunDir: env.sunDir, rain: env.rain, snow: env.snow, x: px, z: pz });
+      islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz });
       shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);

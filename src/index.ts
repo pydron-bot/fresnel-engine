@@ -1319,6 +1319,7 @@ export {
   createPuddleUniforms,
   puddleOverlayNode,
   type PuddleUniforms,
+  type PuddleNoise,
 } from './world/puddles';
 export {
   SEE_THROUGH_STUB,
@@ -1370,6 +1371,8 @@ export {
   bakeLampField,
   createLampStreakUniforms,
   LampStreakOverlay,
+  lampGlints,
+  lampGlint,
   type LampHead,
   type LampFieldGrid,
   type LampStreakUniforms,
