@@ -8,6 +8,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addWorldLight, pointInPolygon, type CityMapFile } from '../../../src/index';
+import type { RoadGraph } from './roadGraph';
 
 /** A model placed. */
 export interface LandmarkPlacement { kind: string; x: number; z: number; y: number; heading: number; scale: number }
@@ -53,7 +54,7 @@ function shore(land: ReadonlyArray<readonly [number, number]>, x: number, z: num
 }
 
 /** Where the original puts its boats, lighthouse, firehouse and police sign on this map. */
-export function planIslandLandmarks(map: CityMapFile): LandmarkPlacement[] {
+export function planIslandLandmarks(map: CityMapFile, graph: RoadGraph | null = null): LandmarkPlacement[] {
   const out: LandmarkPlacement[] = [];
   const decks: Obb[] = (map.piers ?? []).map((p) => ({ cx: p.x + (Math.sin(p.rot) * (p.length - 1)) / 2, cz: p.z + (Math.cos(p.rot) * (p.length - 1)) / 2, hx: p.width / 2, hz: (p.length + 1) / 2, rot: p.rot }));
   const hulls: Obb[] = [];
@@ -79,6 +80,20 @@ export function planIslandLandmarks(map: CityMapFile): LandmarkPlacement[] {
   if (fire && fire.frontX !== undefined && fire.frontZ !== undefined) out.push({ kind: 'fire_station', x: fire.frontX, z: fire.frontZ, y: 0, heading: fire.heading, scale: 1 });
   const police = map.lots.find((l) => l.kind === 'police');
   if (police) out.push({ kind: 'police_sign', x: police.x + Math.sin(police.rot) * (police.d / 2), z: police.z + Math.cos(police.rot) * (police.d / 2), y: 0, heading: police.rot, scale: 1 });
+  // A span-wire signal head over every signalled lane (`islandDressing.ts` signalHead, `graphSignals.ts`).
+  if (graph) {
+    const P = { x: 0, z: 0, tx: 0, tz: 1 };
+    for (let n = 0; n < graph.nodes.length; n++) {
+      const N = graph.nodes[n];
+      if (!N.signal || N.edges.length < 3) continue;
+      for (const e of N.edges) {
+        const lane = graph.edges[e].b === n ? e * 2 : e * 2 + 1;
+        if (!graph.drivable(lane)) continue;
+        graph.lanePose(lane, graph.laneEnd(lane) - 1, graph.edges[e].width / 4, P);
+        out.push({ kind: 'traffic_signal_island', x: P.x, z: P.z, y: 0, heading: Math.atan2(-P.tx, -P.tz), scale: 1 });
+      }
+    }
+  }
   return out;
 }
 

@@ -1,5 +1,41 @@
 # Task 17 — Map Fidelity & Engine Water (`ext/map-fidelity`)
 
+> **Take 2 (fix-map-fidelity).** Side-by-side captures against the original at eight spots showed the first pass below
+> had not matched (Low Key's houses were dark untextured boxes: the cottage builder read the lots' `wall` / `roof`
+> palette *indices* as colours; roads were the builder's own approximation, too wide, with no edge lines or kerbs; the
+> City had no road words; Northridge's farm sat on olive grass with a pale block for a barn; its ski slope had no
+> cliffs or trees). The looks are now the original's own builders, ported 1:1 into `examples/curbside-city/island/`
+> (its geometry code copied, its GLSL written in TSL) and pinned to the original run headlessly — see section 0.
+> Sections 1–7 describe the first pass; where they disagree with section 0, section 0 is what ships.
+
+## 0. Take 2: the original's builders, ported 1:1
+
+| Original | Port | What it draws |
+| --- | --- | --- |
+| `world/roadGraph.ts`, `crosswalks.ts`, `junctionShape.ts`, `mapIsland.ts` `graphFromMap` | `island/roadGraph.ts`, `crosswalks.ts`, `junctionShape.ts`, `islandMap.ts` (copies) | the road graph the paving is cut from |
+| `render/island/islandPaving.ts` + `roadMarksGlsl.ts` + `pixelFont.ts` | `island/islandPaving.ts` (1 draw) | roads, markings, junctions, sidewalks and kerbs, car parks, driveways, country roads, City legends, decks (flat) |
+| `render/island/islandBuildings.ts` | `island/islandBuildings.ts` (3 draws) | every unstyled lot's walls and roofs, piers, rooftop units, shop signs |
+| `world/islandField.ts`, `countryGround.ts`, `render/island/islandGround.ts`, `grassGlsl.ts`, `ruralGlsl.ts` | `island/islandField.ts`, `islandGround.ts`, `grassTsl.ts` (1 draw) | land, beach, swash, sea and lakes (caustics, glitter), the country's grounds |
+| `render/island/cityLotGlsl.ts` (via `islandGround.ts`' urban branch) | `island/cityGround.ts` (2 draws) | the City's yards, parks, plazas, car parks |
+| `world/islandDressing.ts` (boats, lighthouse, firehouse, police sign, signal heads) | `island/islandModels.ts` | island.glb / props.glb models, instanced |
+| `world/forest.ts`, `world/mountainFoot.ts`, `world/relief.ts` | `island/forest.ts`, `island/relief.ts` + `NearModels` | Northridge's trees, undergrowth, rocks, cliff faces, talus, crags (forest.glb, near the player) |
+
+Pinned in `tests/mapIslandLook1to1.test.ts` against `tests/fixtures/curbsideIslandLook1to1.json` (the original's
+`mapIsland`, `islandPaving`, `islandBuildings`, `islandField` + `countryGround` and `buildIslandWorld` bundled with
+esbuild and run on the four shipped maps): node discs and edge lengths; the paving's vertex and triangle counts, its
+positions and every attribute's sums (kinds, road widths, medians, lanes, flags, stop lines, crossings, City junction
+boxes and lane legends); every wall, roof and sign box (position, size, kind, seed, hip, solar panels, paints); the
+ground's field (coast, sand and the country's grounds per cell); the boats', lighthouse's, firehouse's and police
+sign's places; the mountain foot's every piece; the forest's counts per kind (within a few per cent: the original also
+keeps clear of clutter it places at load). Plus one assertion per side-by-side spot.
+
+**Still different, and why.** The lake bridge and Test Lake's overpass are drawn flat (the port's cars drive the map at
+ground level; no decks). The yard clutter the original scatters at load (`islandClutter.ts`: shrubs, flamingos,
+bins) and its power lines are not ported. The forest is drawn near the player only (110 m on phone, 190 m above) and
+without the far LODs or crown sway. Signal heads stand on Low Key, Northridge and Test Lake but their lenses don't glow.
+Lighting and the cameras of the two capture paths differ slightly (the port's overhead camera is a little lower).
+
+
 1:1 map-builder fidelity fixes across all 4 Curbside maps (**Low Key**, **Northridge**, **Test Lake**, **The City**)
 plus engine water integration, built on top of `6.8.0` (`ffbdfec`) without undoing any look-parity work.
 

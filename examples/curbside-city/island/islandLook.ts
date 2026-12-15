@@ -101,7 +101,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   }
 
   // The original's dressing models (boats, lighthouse, firehouse, police sign), loaded before the first frame.
-  const placements = planIslandLandmarks(map);
+  const placements = planIslandLandmarks(map, city ? null : graph);
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {

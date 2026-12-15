@@ -512,7 +512,8 @@ for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.nam
  */
 scene.add(new THREE.AmbientLight(CURBSIDE_AMBIENT.colour, CURBSIDE_AMBIENT.intensity));
 const unlightWorldIbl = () => {
-  for (const o of [city.group, horizonBackdrop, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
+  // (The props' group too: the street furniture and forest.glb's farm and lodge lit as the rest of the world.)
+  for (const o of [city.group, horizonBackdrop, ...(city.props ? [city.props.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
     worldWithoutIbl(o as unknown as Parameters<typeof worldWithoutIbl>[0], scene.environment);
   }
 };

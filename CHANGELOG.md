@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+### Map fidelity, take 2: the original's map builders ported 1:1 (`examples/curbside-city/island/`)
+Side-by-side captures at eight spots showed the first pass hadn't matched: Low Key's houses were dark untextured boxes,
+roads were the wrong width with no edge lines, the City had no road words, Northridge's farm was olive and its ski
+slope bare. Each look is now the original's own builder, its geometry code copied and its GLSL written in TSL, pinned
+to the original run headlessly (`tests/mapIslandLook1to1.test.ts`, `tests/fixtures/curbsideIslandLook1to1.json`).
+- **Paving (`island/islandPaving.ts`, every map, one draw):** the original's road graph (`island/roadGraph.ts`,
+  `crosswalks.ts`, `junctionShape.ts`) and its paving: curved road ribbons at their true widths with white edge lines,
+  the double yellow, lane dashes, the boulevard's kerbed grass median, stop lines and zebra crossings where the
+  original puts them, junction discs, 3 m sidewalks with the white kerb lip and rounded corners, car parks with white
+  bays and concrete driveways; Northridge's highway shoulders, gravel and dirt tracks with grass crowns; the City's
+  asphalt (patches, manholes, tar snakes, tyre wear), its lane arrows and pixel-font `STOP`/`BUS`/`SLOW`/`ONLY`/`XING`,
+  district-coloured crossings and district paving on the sidewalks with the buildings' contact shadows. Bridges and
+  overpasses (Test Lake's lake bridge) are drawn flat with their edge lines and concrete parapets.
+- **Island buildings (`island/islandBuildings.ts`, 3 draws):** every unstyled lot as the original paints it: Key West
+  houses (siding, corner boards, lattice, doors, shuttered windows, gable and hip roofs in tin or shingle, solar
+  panels), shops with glass fronts and awnings, the PALM MOTEL's two floors, trailers, the police station and hospital,
+  rooftop units, the piers' decks and posts, the shop signs; Northridge's mountain town look (logs, stone chimneys,
+  porches, false fronts). The old cottages read the lots' wall and roof indices as colours, hence the dark boxes.
+- **Ground (`island/islandGround.ts`, `islandField.ts`, 1 draw):** the original's field-driven ground on Low Key,
+  Northridge and Test Lake: grass, the beach, the swash and foam, the sea and the lake with caustics and sun glitter,
+  and the country's grounds (forest floor, woods, meadow, gravel, packed dirt, lawns round the homes, verges). Replaces
+  the dithered sand mesh, the sea plane's dark wedge and the olive land texture.
+- **The City's grounds (`island/cityGround.ts`):** yards, parks, plazas and car parks (white bays) as `cityLotGlsl.ts`.
+- **Models (`island/islandModels.ts`, `island/forest.ts`):** the moored boats (island.glb), the lighthouse, firehouse,
+  police sign and the signal heads over every signalled lane (props.glb); Northridge's forest (stands, singles,
+  aspens, undergrowth, logs, rocks: the original's scatter) and the mountains' foot (cliff faces, talus, crags) from
+  forest.glb, drawn near the player. The props' GLB models are drawn in their own paints at their map scale and, like
+  the rest of the world, without the sky's environment light (the barn's red and tin roof, the lodge's cedar).
+- **Removed:** the builder's own roads, pads, piers, slip slabs and boats, the invented City markings and Northridge's
+  cone trees (`MapCityBuilder` `skipPaving`, `skipWaterfront`, `skipGround`, `skipCityZones`; `PropInstancer`
+  `modelPaints`). Golden snapshots `mapCity`, `mapLowkey` and `mapNorthridge` re-captured: those meshes are gone.
+
 ### Map fidelity: Low Key, Northridge, Test Lake, The City & engine water (`ext/map-fidelity`)
 - **Engine water integration (`examples/curbside-city/islandShore.ts`, `examples/curbside-city/mapWater.ts`):**
   - Low Key beach & sea upgraded with Crest Gerstner wave cascades (`DEFAULT_OCEAN_CASCADES`, tier-scaled), animated 7.0 s
