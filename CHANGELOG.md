@@ -1,6 +1,26 @@
 # Changelog
 
-## Unreleased
+## 6.11.1
+
+### Curbside front-door UI 1:1 port (`ext/front-door`)
+- Ported Curbside's front-door UI 1:1 as standalone unwired modules under `examples/curbside-city/ui/` on top of `src/ui/` (`MenuStack`, `MenuNav`, `SettingsSheet`, `ConfirmArm`, `onTap`, `textSetter`):
+  - `titleScreen.ts` + `title.css`: `CURBSIDE` neon wordmark with drip stripe, `PLAY`, `LOW KEY` / `NORTHRIDGE` (`titleWorlds`), `MY MAPS`, `SETTINGS`, `CHARACTER`, `HOW TO PLAY` (gated on fresh save), `BEST` score, `MORE AT DEEEK.ORG`, version badge, device-aware hints, and the iOS "Play full screen" Add-to-Home-Screen tip.
+  - `pauseOverlay.ts` + `core.css` + `menu.css`: `PAUSED`, `contextLost` ("Reloading graphics…") and `rotate` states, 3000 ms two-tap `RESTART` / `QUIT TO TITLE` confirmation, `MAP` / `addButton` / corner chips.
+  - `characterPicker.ts`, `howToPlay.ts` (device-aware tabs + `RADAR_LEGEND_LINE`), `versionHistory.ts` (`parseChangelogHeadings` reading `CHANGELOG.md`), `rotateOverlay.ts`, `countdown.ts` (650 ms `3-2-1-GO!`), and `frontDoor.ts`.
+- Added standalone preview page `examples/curbside-front-door/` (registered in `vite.config.ts` and `scripts/smoke.mjs`), 1:1 headless esbuild fixture + tests (`tests/fixtures/curbsideFrontDoor1to1.json`, `tests/frontDoor1to1.test.ts`), 22 desktop (`1280×720`) and iPhone 13 landscape (`844×390`) original-vs-port screenshots in `docs/front-door/`, and `docs/WIRING_TASK25_FRONT_DOOR.md`.
+
+### Touch "Classic" steering 1:1 (`ext/classic-steering`)
+- Extended `src/ui/touchControls.ts` (`TouchControls`, exported from `src/index.ts`) with Curbside's 1:1 Classic steering option (`steering: 'classic'`, keeping `'point'`/`'directional'` as the unchanged default):
+  - Stick steers left/right only (`0.08` deadzone, `1.5` expo, `58 px` radius) while vertical drag produces `moveY = 0`.
+  - 204×178 on-screen pedal pad (`GAS` 98×98, `BRAKE` 80×80, `HAND` 66×66, `DRIFT` 50×46 chord band pressing GAS+HAND, `1.45×r` reach, `max-height: 360px` compact media query).
+  - Left-handed mirroring (`setLeftHanded(true)`), haptics (`setHaptics`), and live mode switching (`setSteering`).
+- Verified `src/input/actions.ts` (`ActionInput`) keyboard and gamepad trigger (`RT`/`LT`) parity in both `'point'` and `'classic'` modes (`tests/classicSteering.test.ts`).
+- Added Point / Classic / Left-Handed touch preview controls to `examples/curbside-ui/`, captured iPhone 13 landscape side-by-side pairs against the original in `docs/classic-steering/`, and added `docs/WIRING_TASK26_CLASSIC_STEERING.md`.
+
+### Tier-switch retrace on `6.10.1` (`ext/tier-freeze-retrace`, report only)
+- Re-traced High → Phone HUD pill switch on NVIDIA Quadro P1000 (`6.10.1`, `982c440`, `RECORD_SLICE_MS = 40`) on WebGPU and WebGL 2, plus before-vs-after startup loading-screen prewarm timing (`729ab73` vs `982c440`).
+- Added `REPORT.md` and trimmed trace summaries (< 60 KB each) in `docs/tier-freeze-retrace/summary-{webgpu,webgl}.json`.
+- Key finding: `RECORD_SLICE_MS = 40` slices `startAsyncApply` (`60–106 ms`) and post-done `prewarmCurbside` (`55–87 ms`), but the live `renderFrame()` (`gamePipeline.ts:1087` → `post.render` `post.ts:1623`) still hits uncompiled pipelines while `isApplying === true` and blocks for `9,916.6 ms` (WebGPU) / `12,175.6 ms` (WebGL 2).
 
 ## 6.11.0
 
@@ -55,11 +75,6 @@
   TSL declared inside the first shape's branch, so the later shapes read 0: rings drew nothing, tail-light bars filled
   their whole quad). Now a var declared before the branches: the cars' tail lights are the original's soft bars.
 - `assets/carWear.ts`: `setCarWetness` (the original's wet cars: 55 % less rough and 12 % darker, not the tyres).
-
-### Tier-switch retrace on `6.10.1` (`ext/tier-freeze-retrace`, report only)
-- Re-traced High → Phone HUD pill switch on NVIDIA Quadro P1000 (`6.10.1`, `982c440`, `RECORD_SLICE_MS = 40`) on WebGPU and WebGL 2, plus before-vs-after startup loading-screen prewarm timing (`729ab73` vs `982c440`).
-- Added `REPORT.md` and trimmed trace summaries (< 60 KB each) in `docs/tier-freeze-retrace/summary-{webgpu,webgl}.json`.
-- Key finding: `RECORD_SLICE_MS = 40` slices `startAsyncApply` (`60–106 ms`) and post-done `prewarmCurbside` (`55–87 ms`), but the live `renderFrame()` (`gamePipeline.ts:1087` → `post.render` `post.ts:1623`) still hits uncompiled pipelines while `isApplying === true` and blocks for `9,916.6 ms` (WebGPU) / `12,175.6 ms` (WebGL 2).
 
 ## 6.10.1
 
@@ -149,21 +164,6 @@ white void at the City's edge, no sea round the City (the original's ends at the
   `relief`), and `MapCityBuilder` skip options + `PropInstancer` `modelPaints`.
 - **Compiled snippets (`tests/docs/release6100.ts`):** added typechecked code samples for all four areas and wired
   `snippetActiveRagdollBudget` into `tests/docsSnippets.test.ts`.
-
-### Curbside front-door UI 1:1 port (`ext/front-door`)
-- Ported Curbside's front-door UI 1:1 as standalone unwired modules under `examples/curbside-city/ui/` on top of `src/ui/` (`MenuStack`, `MenuNav`, `SettingsSheet`, `ConfirmArm`, `onTap`, `textSetter`):
-  - `titleScreen.ts` + `title.css`: `CURBSIDE` neon wordmark with drip stripe, `PLAY`, `LOW KEY` / `NORTHRIDGE` (`titleWorlds`), `MY MAPS`, `SETTINGS`, `CHARACTER`, `HOW TO PLAY` (gated on fresh save), `BEST` score, `MORE AT DEEEK.ORG`, version badge, device-aware hints, and the iOS "Play full screen" Add-to-Home-Screen tip.
-  - `pauseOverlay.ts` + `core.css` + `menu.css`: `PAUSED`, `contextLost` ("Reloading graphics…") and `rotate` states, 3000 ms two-tap `RESTART` / `QUIT TO TITLE` confirmation, `MAP` / `addButton` / corner chips.
-  - `characterPicker.ts`, `howToPlay.ts` (device-aware tabs + `RADAR_LEGEND_LINE`), `versionHistory.ts` (`parseChangelogHeadings` reading `CHANGELOG.md`), `rotateOverlay.ts`, `countdown.ts` (650 ms `3-2-1-GO!`), and `frontDoor.ts`.
-- Added standalone preview page `examples/curbside-front-door/` (registered in `vite.config.ts` and `scripts/smoke.mjs`), 1:1 headless esbuild fixture + tests (`tests/fixtures/curbsideFrontDoor1to1.json`, `tests/frontDoor1to1.test.ts`), 22 desktop (`1280×720`) and iPhone 13 landscape (`844×390`) original-vs-port screenshots in `docs/front-door/`, and `docs/WIRING_TASK25_FRONT_DOOR.md`.
-
-### Touch "Classic" steering 1:1 (`ext/classic-steering`)
-- Extended `src/ui/touchControls.ts` (`TouchControls`, exported from `src/index.ts`) with Curbside's 1:1 Classic steering option (`steering: 'classic'`, keeping `'point'`/`'directional'` as the unchanged default):
-  - Stick steers left/right only (`0.08` deadzone, `1.5` expo, `58 px` radius) while vertical drag produces `moveY = 0`.
-  - 204×178 on-screen pedal pad (`GAS` 98×98, `BRAKE` 80×80, `HAND` 66×66, `DRIFT` 50×46 chord band pressing GAS+HAND, `1.45×r` reach, `max-height: 360px` compact media query).
-  - Left-handed mirroring (`setLeftHanded(true)`), haptics (`setHaptics`), and live mode switching (`setSteering`).
-- Verified `src/input/actions.ts` (`ActionInput`) keyboard and gamepad trigger (`RT`/`LT`) parity in both `'point'` and `'classic'` modes (`tests/classicSteering.test.ts`).
-- Added Point / Classic / Left-Handed touch preview controls to `examples/curbside-ui/`, captured iPhone 13 landscape side-by-side pairs against the original in `docs/classic-steering/`, and added `docs/WIRING_TASK26_CLASSIC_STEERING.md`.
 
 ## 6.10.0
 

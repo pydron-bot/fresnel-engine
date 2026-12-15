@@ -17,6 +17,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.9.0 | Active ragdolls (player and pedestrians); explosions, fire and smoke on `EffectsSystem` with SFX Lab flipbooks |
 | 6.10.0 | Map fidelity: the original's island builders (paving, buildings, ground, water, models, Northridge forest and relief) |
 | 6.10.1 | Map edges: the City ends at the sea, bridges over open water with crossings to the next map, the original's sky; first-person tracer fix; time-sliced prewarm |
+| 6.11.1 | Front-door screens (title, pause, character, how to play, versions, rotate, countdown) and Classic touch steering as standalone modules, unwired; tier-change re-trace |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
@@ -29,8 +30,9 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - the UI kit (`src/ui/`) and settings model (`examples/curbside-ui/`);
    - story logic (`examples/curbside-city/story/`, `docs/WIRING_TASK12_STORY.md`);
    - HUD screens (`docs/WIRING_TASK13_UI_SCREENS.md`).
-   In progress on the other machine: `ext/front-door` (title, pause, front-door screens) and `ext/classic-steering`
-   (the Classic touch layout with GAS/BRAKE pedals), each with its own wiring note.
+   Also ready to wire (6.11.1):
+   - the front-door screens in `examples/curbside-city/ui/` (`docs/WIRING_TASK25_FRONT_DOOR.md`);
+   - Classic touch steering in `src/ui/touchControls.ts` (`docs/WIRING_TASK26_CLASSIC_STEERING.md`).
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
@@ -68,8 +70,13 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - bridges and Test Lake's overpass are drawn flat;
    - forest has no far LODs or sway;
    - the Northridge barn roof is a slightly greyer teal than the original's;
-   - single slow native calls during a tier change (WebGPU `writeBuffer`, WebGL `getProgramParameter`) are not split by the time-sliced prewarm.
-   Re-trace a High → Phone switch on real hardware to confirm (Task 24's method: `ext/tier-freeze-trace` REPORT.md).
+   - **the tier-change freeze is not fixed** (`docs/tier-freeze-retrace/REPORT.md`, Quadro P1000 on 6.10.1):
+     - The 6.10.1 time-slicing (`RECORD_SLICE_MS` in `gamePipeline.ts`) does slice the background apply and the Curbside prewarm into 55–106 ms tasks, and the switch ends 9–12% sooner.
+     - The longest freeze grew to 10.0 s (WebGPU) / 12.2 s (WebGL 2), and the loading-screen prewarm got 8–20% slower.
+     - Cause: the game's own frame (`renderFrame` → `post.render`) still renders while `pipeline.isApplying` is true. It sees the changed scene, shadows and pools and compiles everything synchronously in one task, followed on WebGPU by a 3.3 s `writeBuffer`. The slicing's yields give that frame more chances to slip in.
+     - Suggested fix: don't render live frames while applying (hold the last frame under the notice, as `startAsyncApply`'s doc says).
+     - Then re-check the loading prewarm cost; if it stays slower, raise `RECORD_SLICE_MS` for the loading screen only.
+     - Re-trace on real hardware after the change.
 
 ## How releases are checked
 
