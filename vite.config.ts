@@ -35,6 +35,7 @@ export default defineConfig({
         starter: resolve(__dirname, 'examples/gpu-starter/index.html'),
         renderlab: resolve(__dirname, 'examples/render-lab/index.html'),
         vfx: resolve(__dirname, 'examples/vfx-showcase/index.html'),
+        sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
       },
     },
   },
