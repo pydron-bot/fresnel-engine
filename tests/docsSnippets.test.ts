@@ -11,6 +11,7 @@ import { resolve } from 'node:path';
 import ts from 'typescript';
 import { snippetStoryStateMachine } from './docs/uiAndStory';
 import { snippetTierSizedPools, snippetBenchScenario } from './docs/perfAndBench';
+import { snippetActiveRagdollBudget } from './docs/release6100';
 
 const ROOT = process.cwd();
 const DOCS_DIR = resolve(ROOT, 'tests/docs');
@@ -59,5 +60,11 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
     const bench = snippetBenchScenario();
     expect(bench.ring.count).toBe(1);
     expect(bench.runner).toBeDefined();
+
+    const rag = snippetActiveRagdollBudget('phone');
+    expect(rag.maxActive).toBe(2);
+    expect(rag.playerActive).toBe(true);
+    expect(rag.pedActive).toBe(true);
+    expect(rag.activeCount).toBe(2);
   });
 });

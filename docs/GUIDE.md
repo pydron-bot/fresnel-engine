@@ -1,4 +1,4 @@
-# Fresnel Engine Developer Guide (`v6.8.0`)
+# Fresnel Engine Developer Guide (`v6.10.0`)
 
 Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 6 renders with
 three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
@@ -44,7 +44,7 @@ Related documents:
 10. [Reference games (recipes)](#10-reference-games-recipes)
 11. [Performance and verification](#11-performance-and-verification)
 12. [Migrating from 4.x / 5.0](#12-migrating-from-4x--50)
-13. [6.1–6.8 Systems Reference (Core vs. Kits)](#13-6168-systems-reference-core-vs-kits)
+13. [6.1–6.10 Systems Reference (Core vs. Kits)](#13-61610-systems-reference-core-vs-kits)
 
 ---
 
@@ -1716,7 +1716,7 @@ The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:
 
 ---
 
-## 13. 6.1–6.8 Systems Reference (Core vs. Kits)
+## 13. 6.1–6.10 Systems Reference (Core vs. Kits)
 
 Every code sample in this section is extracted into [`tests/docs/`](../tests/docs/) and typechecked by
 [`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts). Each subsection is tagged with its planned `7.0`
@@ -1791,13 +1791,23 @@ to the 17 ragdoll particles), procedural body & clothing geometry with near/far 
 `scripts/build-people.ts`). Crowds draw in one GPU-skinned instanced batch per body type via `CharacterBatch`
 (`src/assets/characterBatch.ts`). Compiled snippet: [`tests/docs/humanoidAndInput.ts`](../tests/docs/humanoidAndInput.ts).
 
-### 13.6 Active Ragdoll (`kit:characters`, landing in `6.9.0`)
+### 13.6 Active Ragdolls and `RagdollBudgetPool` (`kit:characters`)
 
 `CharacterActor` (`src/physics/character.ts`) drives the 18-bone humanoid skeleton with 2-bone leg IK during locomotion
 and a 17-particle Verlet ragdoll on knockdown (`triggerRagdoll`, `RAGDOLL_REST_HEIGHT` so bodies never sink into the
-road). The **Active Ragdoll** layer (`ext/active-ragdoll` → `src/physics/activeRagdoll.ts`, wiring into `6.9.0`)
-extends this with PD posture drives, soft joint limits, impact whip, weakening/recovery, airborne bracing/head-tuck,
-hand/foot/head twist, self-collision, and a phone-tier active-ragdoll cap.
+road). `ActiveRagdollController` (`src/physics/activeRagdoll.ts`) layers PD posture drives, soft joint limits, impact
+whip, muscle weakening/recovery, airborne bracing/head-tuck, hand/foot/head twist, and self-collision on top.
+
+To keep crowds affordable, share one `RagdollBudgetPool` across the player (highest priority) and pedestrians, capped
+by `RAGDOLL_ACTIVE_LIMIT` (`phone: 2`, `low: 3`, `medium: 4`, `high: 6`, `ultra: 8`). Bodies past the active cap fall
+back to simple Verlet ragdolls (and then fall clips), and resting bodies release their slot automatically. Compiled
+snippet: [`tests/docs/release6100.ts`](../tests/docs/release6100.ts).
+
+```ts
+const pool = new RagdollBudgetPool(tier);
+pool.acquire(playerOwner, playerCtrl, 100);
+pool.acquire(pedOwner, pedCtrl, 1);
+```
 
 ### 13.7 Input Layer: Steer Shaping, Handling Tuning, 1P and Chase Look (`core` + `kit:vehicles`)
 
@@ -1837,14 +1847,17 @@ their instanced pools per tier (for example, Curbside scales traffic from `62` c
 `high`/`ultra`, and scales `PropInstancer`, `CharacterBatch`, and shadow/bloom passes) so every tier stays inside
 its draw and triangle budget without mid-game reallocations. Compiled snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).
 
-### 13.11 `EffectsSystem`, Late Layer and SFX Lab Flipbooks (`core`, landing in `6.9.0`)
+### 13.11 `EffectsSystem`, Late Layer and `CurbsideFx` (`core` + game VFX)
 
-- **`EffectsSystem` & late layer (`ext/vfx-explosions`):** unified explosion, fireball, shockwave, fire, smoke and
-  debris emitter rendered in a dedicated late transparent pass *after* TAA with no velocity-buffer writes, eliminating
-  temporal smearing behind burning vehicles.
-- **SFX Lab flipbooks (`ext/sfxlab-spike`):** offline-baked procedural flipbook atlases (MIT, `octopus7/rustlab`,
-  credited in `ASSETS_CREDITS.md`) with per-particle frame blending and soft depth fade for hero fireballs, burning
-  wrecks, smoke columns, sparks, shockwaves and muzzle flashes.
+- **`EffectsSystem` & late layer (`src/vfx/effects.ts`, `core`):** unified explosion, fireball, shockwave, fire, smoke,
+  sparks, and debris renderer attached to `GamePipeline`'s dedicated late transparent pass (*after* TAA and motion blur,
+  *before* bloom and the AgX grade) with zero velocity-buffer writes — eliminating temporal smearing behind burning
+  vehicles.
+- **`CurbsideFx` & KTX2 SFX Lab flipbooks (`examples/curbside-city/curbsideFx.ts` + `src/vfx/sfxFlipbook.ts`):**
+  combines offline-baked KTX2/Basis flipbook atlases (MIT, `octopus7/rustlab`, credited in `ASSETS_CREDITS.md` —
+  `flashover` fireballs, `inferno` flames, `airburst` shockwaves, `spiral-flare` sparks, `catalyst-flare` muzzle
+  flashes) with procedural sky-lit rising smoke columns. Compiled snippet:
+  [`tests/docs/release6100.ts`](../tests/docs/release6100.ts).
 
 ### 13.12 Asset-Credits Rules and `bench:ci` Budgets (`core`)
 
@@ -1861,3 +1874,29 @@ its draw and triangle budget without mid-game reallocations. Compiled snippet: [
 - **Adding a scenario:** Define a `BenchScenarioDef<Ctx>` (`name`, `duration`, `setup`, `steps`, `update`, `teardown`),
   register it with `BenchScenarioRunner`, and include its name in `--scenarios=...` in `package.json`. Compiled
   snippet: [`tests/docs/perfAndBench.ts`](../tests/docs/perfAndBench.ts).
+
+### 13.13 Island Builders (`examples/curbside-city/island/`)
+
+Curbside's 1:1 map look is assembled from pure, fixture-pinned builders under `examples/curbside-city/island/`
+(composed by `buildIslandLook` in `islandLook.ts`):
+- **`islandPaving.ts`:** `buildPavingGeometry` + `buildDecks` + `pavingMaterial` (roads, curved junctions, sidewalks,
+  car parks, driveways, raised bridges/overpasses, crosswalks and lane markings in a handful of batched draws).
+- **`islandBuildings.ts`:** `planIslandBuildings` + `createIslandBuildings` (Key West pitched-roof cottages, porches,
+  shutters, motels, boathouses, shops, and roof/facade signage).
+- **`islandGround.ts`:** `bakeMapField` + `createIslandGround` (baked signed-distance coast/sand/rural field driving
+  patchy grass, wet shoreline, animated swash/foam, turquoise shallows with caustics, and country lawns/verges).
+- **`forest.ts`:** `forestIsland` + `scatterForest` + `dressMountainFoot` (Northridge conifer/hardwood forest canopy
+  and mountain-foot undergrowth).
+- **`relief.ts`:** `bakeRelief` (3D mountain and gorge relief meshes replacing flat ground polygons).
+Compiled snippet: [`tests/docs/release6100.ts`](../tests/docs/release6100.ts).
+
+### 13.14 `MapCityBuilder` Skip Options and `PropInstancer` `modelPaints` (`kit:urban`)
+
+When a game renders its own specialized geometry (such as Curbside's 1:1 island builders) while keeping `MapCityBuilder`'s
+collision registration, road graph, and breach metadata, pass the granular skip flags in `MapCityBuilderOptions`
+(`src/world/cityMap.ts`):
+- `skipPaving`, `skipLotBuildings`, `skipGround`, `skipWaterfront`, `skipCityZones`, `skipFlatMountains`,
+  `styledLotDressing: false`, and `propModelPaints: true`.
+- `PropInstancer` (`src/world/propInstancer.ts`) accepts `{ modelPaints: true }` so GLB props render in their authored
+  matte vertex/material paints at each prop's exact `scale` (instead of overriding them with unit-scale procedural PBR
+  detail maps). Compiled snippet: [`tests/docs/release6100.ts`](../tests/docs/release6100.ts).
