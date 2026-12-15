@@ -58,7 +58,9 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** The shape's alpha at the quad's uv (the original fragment shader, shape for shape). */
 export function glowShapeAlpha(shape: N, uvNode: N): N {
   return Fn(() => {
-    const p = uvNode.mul(2).sub(1);
+    // A var declared before the branches: built inline, TSL declared it in the first branch that read it (the disc),
+    // so every later shape read it as 0 there (rings drew nothing, bars filled their whole quad).
+    const p = uvNode.mul(2).sub(1).toVar();
     const a = float(0).toVar();
     If(shape.lessThan(0.5), () => {
       const d = max(float(1).sub(length(p)), 0);
