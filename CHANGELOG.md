@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Active ragdolls on the 18-bone humanoid (`ext/active-ragdoll`)
+- Ported **`ActiveRagdollController`** (`src/physics/activeRagdoll.ts`, exported from `src/index.ts`) onto 6.7.0's
+  18-bone humanoid skeleton (`src/assets/humanoid/rig.ts` `RAGDOLL_JOINT` / `HUMANOID_RAGDOLL`):
+  - Soft spring-damper hinge & cone joint limits with fast cosine early-out (falls back to `applyHinges()` in
+    `'simple'` crowd mode).
+  - NASA Neutral Body Posture (NBP) resting muscle tension, active PD muscle drives (`'active'`, `'bracing'`,
+    `'animated'`, `'limp'`, `'simple'`), rotational impact whip, localized skeleton-graph impulse cascade,
+    impact-based muscle weakening & joint looseness recovery, self-preservation bracing/head-tuck/airborne
+    reactions, and non-adjacent self-collision separation.
+  - Added torso roll (`seg.side`) and terminal-bone twist on `head` (tuck/yaw/roll), `handL`/`handR` (pronation &
+    fall-bracing wrist dorsiflexion), and `footL`/`footR` (ankle splay, plantarflexion & ground relaxation) in
+    `CharacterActor.poseHumanoidFromRagdoll()`, while preserving `RAGDOLL_REST_HEIGHT`, ground clearance lift, and
+    Curbside's knockdown timing / 4 s watchdog.
+  - Added **`RagdollBudgetPool`** and **`RAGDOLL_ACTIVE_LIMIT`** (`phone: 2`, `low: 3`, `medium: 4`, `high: 6`,
+    `ultra: 8`) so crowd ragdolls stay within mobile CPU budgets.
+- Wired live ragdoll mode cycling and localized shoulder-hit showcase controls into `examples/alpine-sandbox/main.ts`.
+- Added unit, humanoid-twist, knockdown-compatibility, budget-pool, and per-step timing tests in
+  `tests/activeRagdoll.test.ts`.
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims

@@ -10,6 +10,12 @@ import type { CollisionWorld, ResolveResult } from './collision';
 import { InterpolatedPose } from './interpolation';
 import { HUMANOID_GRIP_R, HUMANOID_RAGDOLL, HUMANOID_UPPER_BONES, isHumanoidRig, type HumanoidBone } from '../assets/humanoid/rig';
 import { aimBone } from '../assets/humanoid/pose';
+import {
+  ActiveRagdollController,
+  type ActiveRagdollConfig,
+  type RagdollMode,
+  type RagdollTelemetry,
+} from './activeRagdoll';
 
 const J_PELVIS = 0, J_SPINE = 1, J_CHEST = 2, J_NECK = 3, J_HEAD = 4;
 const J_L_SH = 5, J_L_EL = 6, J_L_HN = 7, J_R_SH = 8, J_R_EL = 9, J_R_HN = 10;
@@ -108,6 +114,8 @@ export class CharacterActor {
    * head), or null. Ignored when the model has no such clip.
    */
   poseClip: string | null = null;
+  /** Active ragdoll controller (soft limits, NASA NBP, PD muscles, self-preservation, rotational impacts). */
+  readonly activeRagdoll = new ActiveRagdollController();
 
   private velY = 0;
   private grounded = true;
@@ -204,6 +212,9 @@ export class CharacterActor {
   private readonly mtx = new THREE.Matrix4();
   private readonly rotM = new THREE.Matrix4();
   private readonly quat = new THREE.Quaternion();
+  private readonly quat2 = new THREE.Quaternion();
+  private readonly quat3 = new THREE.Quaternion();
+  private readonly euler = new THREE.Euler(0, 0, 0, 'ZYX');
   private readonly scl = new THREE.Vector3();
   private readonly upAxis = new THREE.Vector3(0, 1, 0);
 
@@ -353,11 +364,63 @@ export class CharacterActor {
       this.prevJoints[i].y -= Math.max(0.28, d.y + 0.35) * strength * w * step;
       this.prevJoints[i].z -= d.z * strength * w * step;
     }
+    this.activeRagdoll.recordImpact(J_CHEST, strength);
+  }
+
+  /**
+   * Apply a localized impulse to a specific skeleton joint (e.g. `RAGDOLL_JOINTS.HEAD`, `L_SH`, `L_KN`),
+   * automatically entering ragdoll mode with carried momentum, skeleton-graph cascade, rotational whip,
+   * and impact-induced muscle weakening / temporary joint looseness.
+   */
+  applyImpulseAtJoint(jointIndex: number, impulseDir: THREE.Vector3, strength = 9.0): void {
+    const h = this.lastStepDt / RAGDOLL_SUBSTEPS;
+    if (!this.ragdoll) {
+      this.ragdoll = true;
+      this.evaluateIK(this.joints, 0);
+      const vx = Math.sin(this.yaw) * this.speed;
+      const vz = Math.cos(this.yaw) * this.speed;
+      const vy = this.velY;
+      for (let i = 0; i < J_COUNT; i++) {
+        const j = this.joints[i];
+        this.prevJoints[i].set(j.x - vx * h, j.y - vy * h, j.z - vz * h);
+      }
+    }
+    this.activeRagdoll.applyImpulseAtJoint(
+      this.joints,
+      this.prevJoints,
+      jointIndex,
+      impulseDir,
+      strength,
+      h,
+      this.heightAt,
+    );
+  }
+
+  /** Switch active ragdoll behavior mode (`'active' | 'animated' | 'bracing' | 'limp' | 'simple'`). */
+  setRagdollMode(mode: RagdollMode): void {
+    this.activeRagdoll.configure({ mode });
+  }
+
+  /** Update active ragdoll tuning parameters live. */
+  configureRagdoll(config: Partial<ActiveRagdollConfig>): void {
+    this.activeRagdoll.configure(config);
+  }
+
+  /** Read live active ragdoll telemetry (muscle tone, hand bracing, head tuck, weakened joints, etc.). */
+  getRagdollTelemetry(): RagdollTelemetry {
+    return this.activeRagdoll.getTelemetry();
+  }
+
+  /** Copy the world-space position of any of the 17 skeleton joints. */
+  getJointPosition(jointIndex: number, out = new THREE.Vector3()): THREE.Vector3 {
+    const idx = THREE.MathUtils.clamp(Math.round(jointIndex), 0, J_COUNT - 1);
+    return out.copy(this.joints[idx]);
   }
 
   standUp(): void {
     if (!this.ragdoll) return;
     this.ragdoll = false;
+    this.activeRagdoll.reset();
     this.ragStartPos.copy(this.ragLastPos);
     this.ragStartQuat.copy(this.ragLastQuat);
     this.position.set(this.joints[J_PELVIS].x, this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z), this.joints[J_PELVIS].z);
@@ -395,9 +458,11 @@ export class CharacterActor {
     this.lastStepDt = safeDt;
 
     if (this.ragdoll) {
-      this.stepRagdoll(safeDt, collisionWorld);
-      this.statusMat.color.setHex(0xff6b3d);
-      this.statusMat.emissive.setHex(0xff6b3d);
+      this.stepRagdoll(safeDt, time, collisionWorld);
+      const mode = this.activeRagdoll.config.mode;
+      const ragHex = mode === 'limp' ? 0xff4d4d : mode === 'animated' ? 0xa37dff : 0xff8b3d;
+      this.statusMat.color.setHex(ragHex);
+      this.statusMat.emissive.setHex(ragHex);
       this.syncVisuals(safeDt);
       this.commitVisualPose();
       return;
@@ -536,8 +601,17 @@ export class CharacterActor {
     solveTwoBoneIK(out[J_R_SH], this.vHR, LEN_UARM, LEN_FARM, this.vPR, out[J_R_EL], out[J_R_HN], this.v1, this.v2);
   }
 
-  private stepRagdoll(dt: number, collisionWorld?: CollisionWorld): void {
+  private stepRagdoll(dt: number, time: number, collisionWorld?: CollisionWorld): void {
     const sub = RAGDOLL_SUBSTEPS, h = dt / sub, h2 = h * h;
+    const needsIkTarget =
+      this.activeRagdoll.config.mode !== 'simple' &&
+      (this.activeRagdoll.config.mode === 'animated' || this.activeRagdoll.config.animationBlend > 0.001);
+    if (needsIkTarget) {
+      this.evaluateIK(this.ikJoints, time);
+    }
+    const ikRef = needsIkTarget ? this.ikJoints : undefined;
+    const useSoft = this.activeRagdoll.usesSoftLimits;
+
     for (let s = 0; s < sub; s++) {
       for (let i = 0; i < J_COUNT; i++) {
         const p = this.joints[i], pv = this.prevJoints[i];
@@ -547,6 +621,10 @@ export class CharacterActor {
         p.y += vy - 9.81 * h2;
         p.z += vz;
       }
+
+      // Active ragdoll PD muscle drives (NASA NBP + self-preservation bracing/tuck + optional animation blend)
+      this.activeRagdoll.applyMuscleDrives(this.joints, this.prevJoints, h, this.heightAt, ikRef);
+
       for (let it = 0; it < 8; it++) {
         for (const ln of this.links) {
           const a = this.joints[ln.a], b = this.joints[ln.b];
@@ -556,15 +634,27 @@ export class CharacterActor {
           a.x += dx * f; a.y += dy * f; a.z += dz * f;
           b.x -= dx * f; b.y -= dy * f; b.z -= dz * f;
         }
-        this.applyHinges();
+        if (useSoft) {
+          this.activeRagdoll.solveConstraints(this.joints, this.prevJoints, it === 7);
+        } else {
+          this.applyHinges();
+          if (this.activeRagdoll.config.mode !== 'simple' && this.activeRagdoll.config.selfCollision && it === 7) {
+            this.activeRagdoll.solveConstraints(this.joints, this.prevJoints, true);
+          }
+        }
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
           const gy = this.heightAt(p.x, p.z) + RAGDOLL_REST_HEIGHT[i];
           if (p.y < gy) {
             p.y = gy;
             if (it === 7) {
-              pv.x = p.x - (p.x - pv.x) * 0.65;
-              pv.z = p.z - (p.z - pv.z) * 0.65;
+              const isGripJoint = i === J_L_FT || i === J_R_FT || i === J_L_HN || i === J_R_HN;
+              const slideKeep =
+                isGripJoint && this.activeRagdoll.config.mode !== 'limp' && this.activeRagdoll.config.mode !== 'simple'
+                  ? 0.52
+                  : 0.65;
+              pv.x = p.x - (p.x - pv.x) * slideKeep;
+              pv.z = p.z - (p.z - pv.z) * slideKeep;
             }
           }
           // Collide ragdoll body joints against solid walls, buildings & street props!
@@ -971,7 +1061,97 @@ export class CharacterActor {
       this.v1.subVectors(this.joints[seg.to], this.joints[seg.from]);
       if (this.v1.lengthSq() < 1e-8) continue;
       aimBone(bone, axis, this.v1);
+      // Apply anatomical roll/twist about the bone axis from `seg.side` (left - right) for hips, spine & chest
+      if (seg.side) {
+        this.v2.subVectors(this.joints[seg.side[0]], this.joints[seg.side[1]]);
+        if (this.v2.lengthSq() > 1e-6) {
+          this.v1.normalize(); // world bone axis
+          this.v2.addScaledVector(this.v1, -this.v2.dot(this.v1));
+          if (this.v2.lengthSq() > 1e-6) {
+            this.v2.normalize(); // desired world +X perpendicular to bone axis
+            bone.getWorldQuaternion(this.quat2);
+            this.v3.set(1, 0, 0).applyQuaternion(this.quat2);
+            this.v3.addScaledVector(this.v1, -this.v3.dot(this.v1));
+            if (this.v3.lengthSq() > 1e-6) {
+              this.v3.normalize();
+              const sinT = this.v4.crossVectors(this.v3, this.v2).dot(this.v1);
+              const cosT = THREE.MathUtils.clamp(this.v3.dot(this.v2), -1, 1);
+              const twist = THREE.MathUtils.clamp(Math.atan2(sinT, cosT), -0.65, 0.65);
+              if (Math.abs(twist) > 1e-4) {
+                this.quat3.setFromAxisAngle(this.v1, twist);
+                this.quat2.premultiply(this.quat3);
+                const parentQ = bone.parent ? bone.parent.getWorldQuaternion(this.quat) : this.quat.identity();
+                bone.quaternion.copy(parentQ.invert().multiply(this.quat2));
+                bone.updateMatrixWorld(true);
+              }
+            }
+          }
+        }
+      }
     }
+
+    // Drive anatomical twist & reaction angles on terminal bones: head, handL/R, footL/R
+    const tel = this.activeRagdoll.getTelemetry();
+    const isSimple = tel.mode === 'simple';
+    const vel = this.activeRagdoll.getPelvisVelocity(this.v4);
+    const torsoRight = this.v3.subVectors(this.joints[J_L_SH], this.joints[J_R_SH]);
+    if (torsoRight.lengthSq() > 1e-6) torsoRight.normalize();
+    else torsoRight.set(1, 0, 0);
+
+    const head = map.get('head');
+    if (head && !isSimple) {
+      const latVel = vel.dot(torsoRight);
+      const tuckPitch = tel.headTuckWeight * 0.48 + (tel.mode !== 'limp' ? 0.08 * tel.muscleTone : 0.14);
+      const headYaw = THREE.MathUtils.clamp(-latVel * 0.055, -0.32, 0.32);
+      const headRoll = THREE.MathUtils.clamp(latVel * 0.032, -0.22, 0.22);
+      head.quaternion.setFromEuler(this.euler.set(tuckPitch, headYaw, headRoll, 'ZYX'));
+      head.updateMatrixWorld(true);
+    }
+
+    // Hands: pronation/supination twist from elbow-bend plane + wrist dorsiflexion when bracing a fall
+    const handPairs: readonly [HumanoidBone, number, number, number, 1 | -1][] = [
+      ['handL', J_L_SH, J_L_EL, J_L_HN, 1],
+      ['handR', J_R_SH, J_R_EL, J_R_HN, -1],
+    ];
+    for (const [handName, shIdx, elIdx, hnIdx, sign] of handPairs) {
+      const hand = map.get(handName);
+      if (!hand || isSimple) continue;
+      this.v1.subVectors(this.joints[elIdx], this.joints[shIdx]);
+      this.v2.subVectors(this.joints[hnIdx], this.joints[elIdx]);
+      const bendCross = this.v1.cross(this.v2);
+      const bendMag = THREE.MathUtils.clamp(bendCross.length() * 6.0, 0, 1);
+      // Pronate palms slightly inward/downward when elbow bends or bracing
+      const pronation = sign * (0.26 * bendMag + 0.34 * tel.braceWeight);
+      // Dorsiflex wrists backward (-X) when bracing toward ground, or gentle relaxed droop (+X) otherwise
+      const wristPitch = -0.82 * tel.braceWeight + 0.16 * (1 - tel.braceWeight);
+      const wristDev = sign * (0.12 * tel.braceWeight - 0.06 * tel.airborneWeight);
+      hand.quaternion.setFromEuler(this.euler.set(wristPitch, pronation, wristDev, 'ZYX'));
+      hand.updateMatrixWorld(true);
+    }
+
+    // Feet: ankle plantarflexion in air, slight NBP inward toe-relax, and ground-plane relaxation when near terrain
+    const footPairs: readonly [HumanoidBone, number, number, number, 1 | -1][] = [
+      ['footL', J_L_HP, J_L_KN, J_L_FT, 1],
+      ['footR', J_R_HP, J_R_KN, J_R_FT, -1],
+    ];
+    for (const [footName, hpIdx, knIdx, ftIdx, sign] of footPairs) {
+      const foot = map.get(footName);
+      if (!foot || isSimple) continue;
+      const ftPos = this.joints[ftIdx];
+      const clearance = ftPos.y - this.heightAt(ftPos.x, ftPos.z);
+      const onGround = THREE.MathUtils.clamp(1 - clearance / 0.18, 0, 1);
+      // Knee bend plane indicates natural outward/inward ankle splay
+      this.v1.subVectors(this.joints[knIdx], this.joints[hpIdx]);
+      this.v2.subVectors(ftPos, this.joints[knIdx]);
+      const legSplay = THREE.MathUtils.clamp(this.v1.cross(this.v2).length() * 2.5, 0, 1);
+      // Plantarflex (+X) when airborne/limp; relax flatter when touching ground
+      const anklePitch = (0.38 * tel.airborneWeight + 0.16 * (1 - onGround)) - 0.14 * onGround;
+      const ankleTwist = -sign * (0.14 * tel.muscleTone + 0.12 * legSplay * (1 - onGround));
+      const ankleRoll = sign * (0.12 * onGround + 0.06 * (1 - tel.muscleTone));
+      foot.quaternion.setFromEuler(this.euler.set(anklePitch, ankleTwist, ankleRoll, 'ZYX'));
+      foot.updateMatrixWorld(true);
+    }
+
     let lift = 0;
     for (const [name, bone] of map) {
       const r = HUMANOID_CLEARANCE[name];
@@ -981,7 +1161,6 @@ export class CharacterActor {
       if (under > lift) lift = under;
     }
     // The head's crown and the toes stick out past their joints.
-    const head = map.get('head');
     if (head) {
       this.v1.set(0, 0.1, 0.02).applyMatrix4(head.matrixWorld);
       lift = Math.max(lift, this.heightAt(this.v1.x, this.v1.z) + 0.1 - this.v1.y);
