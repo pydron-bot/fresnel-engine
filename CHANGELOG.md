@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.7.2
 
 ### Fixed: phone menu scrolling, busted and wasted respawns, third-person camera orbit
 - **The menu didn't scroll on phones.** The page blocks touch panning (`touch-action: none`, and
