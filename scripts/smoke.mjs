@@ -44,6 +44,7 @@ const PAGES = [
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },
   { name: 'gpu-starter', path: 'gpu-starter/index.html', query: 'tier=medium', keys: [], vulkan: true, waitFrames: 3 },
+  { name: 'phase6-more', path: 'phase6-more/index.html', keys: [], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
