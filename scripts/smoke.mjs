@@ -40,7 +40,7 @@ const PAGES = [
   // Tethered (WebGPU-native): fire (Space held), ADS (Q held), weapon switches (scatter, arc blade slash, hydra rocket),
   // third-person (V) firing, back to first person (V), ADS fire.
   { name: 'tether-arena', path: 'tether-arena/index.html', query: 'seed=4242', keys: ['Space:900', 'KeyQ:900', 'Digit2', 'Space:900', 'Digit5', 'Space:700', 'Digit3', 'Space:600', 'KeyV', 'Space:900', 'KeyV', 'Digit1', 'KeyQ:500', 'Space:600'], vulkan: true, waitFrames: 2 },
-  { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'], vulkan: true, waitFrames: 2 },
+  { name: 'curbside-city', path: 'curbside-city/index.html', query: 'tier=phone&smoke=1', keys: ['KeyW', 'KeyR', 'KeyR', 'KeyE', 'KeyV', 'KeyM', 'KeyM', 'KeyT', 'Escape'], vulkan: true, waitFrames: 2 },
   { name: 'curbside-front-door', path: 'curbside-front-door/index.html', keys: ['ArrowDown', 'ArrowUp'], vulkan: true, waitFrames: 2 },
   { name: 'alpine-sandbox', path: 'alpine-sandbox/index.html', keys: ['KeyW', 'KeyE', 'KeyF', 'KeyG', 'KeyV'], vulkan: true, waitFrames: 2 },
   { name: 'collision-arena', path: 'collision-arena/index.html', keys: ['KeyW', 'KeyA'], vulkan: true, waitFrames: 2 },

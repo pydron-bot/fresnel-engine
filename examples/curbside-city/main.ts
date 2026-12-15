@@ -278,7 +278,9 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
-import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad } from '../../src/index';
+import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
+import { FrontDoor, type FrontDoorInputSource, type InputDevice, type PauseReason } from './ui/index';
+import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
@@ -330,6 +332,12 @@ const RADIO_STATIONS = [
 const SPACING = 64;
 const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
 const urlParams = new URLSearchParams(window.location.search);
+const skipFrontDoor =
+  urlParams.has('play') ||
+  urlParams.has('smoke') ||
+  urlParams.has('bench') ||
+  urlParams.get('demo') === 'auto' ||
+  urlParams.has('look');
 const mapParam = (urlParams.get('map') ?? 'city').toLowerCase();
 const currentMapId: CurbsideMapId = (mapParam in CURBSIDE_MAPS ? mapParam : 'city') as CurbsideMapId;
 const currentMapMeta = CURBSIDE_MAPS[currentMapId];
@@ -3214,7 +3222,7 @@ function ownsGun(): boolean {
 /** Per frame: the touch layer and HUD follow the game (Original Curbside main.ts: touch.setWeapon / setDetonate / setMode, carButtons.update). */
 function syncTouchHud(): void {
   const body = document.body;
-  const sceneNow = paused || ended || parityModal.isOpen ? 'pause' : 'play';
+  const sceneNow = frontDoor?.inTitle ? 'title' : paused || ended || parityModal.isOpen ? 'pause' : 'play';
   if (body.dataset.scene !== sceneNow) body.dataset.scene = sceneNow;
   const dev = controls.lastDevice;
   if (body.dataset.device !== dev) body.dataset.device = dev;
@@ -3950,6 +3958,14 @@ const parityModal = new ParityModalController({
     document.body.classList.toggle('crt-on', settings.crtFilter);
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);
+    controls.steering = settings.touchSteering;
+    frontDoorSettingsStore.update({
+      steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+      leftHanded: settings.leftHanded,
+      musicVolume: settings.musicVol,
+      sfxVolume: settings.sfxVol,
+      screenFilter: settings.crtFilter,
+    });
     applyLookSettings();
     applyHandlingSettings();
   },
@@ -4011,10 +4027,220 @@ function openNearestCitizenTalk(): void {
   };
   parityModal.open('talk', profile);
 }
+// ---- Front-Door UI (Task 31: 1:1 Title, Pause, Options with Point/Classic, Character, How-to-Play, Countdown) ----
+const frontDoorSettingsStore = createCurbsideSettingsStore();
+frontDoorSettingsStore.update({
+  steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+  leftHanded: settings.leftHanded,
+  musicVolume: settings.musicVol,
+  sfxVolume: settings.sfxVol,
+  screenFilter: settings.crtFilter,
+});
+let pauseReason: PauseReason = 'paused';
+let pauseAudioWasMuted = true;
+let frontDoor!: FrontDoor;
+
+function setFrontDoorPaused(next: boolean, reason: PauseReason = 'paused'): void {
+  const changed = next !== paused;
+  paused = next;
+  pauseReason = reason;
+  if (next) frontDoor.showPause(reason);
+  else frontDoor.hidePause();
+  if (!changed) return;
+  controls.resetAll();
+  if (next) {
+    pauseAudioWasMuted = radioAudio.muted;
+    if (!pauseAudioWasMuted) radioAudio.setMuted(true);
+  } else if (!pauseAudioWasMuted) {
+    radioAudio.setMuted(false);
+  }
+}
+
+function applyCurbsideSettingsPatch(patch: Partial<CurbsideSettings>): void {
+  Object.assign(settings, patch);
+  save.save({ settings });
+  radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+  document.body.classList.toggle('crt-on', settings.crtFilter);
+  pad.setLeftHanded(settings.leftHanded);
+  pad.setSteering(settings.touchSteering);
+  controls.steering = settings.touchSteering;
+  frontDoorSettingsStore.update({
+    steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+    leftHanded: settings.leftHanded,
+    musicVolume: settings.musicVol,
+    sfxVolume: settings.sfxVol,
+    screenFilter: settings.crtFilter,
+  });
+  applyLookSettings();
+  applyHandlingSettings();
+}
+
+const frontDoorSettingsSections: SettingsSectionSpec[] = [
+  {
+    id: 'audio',
+    title: 'Audio',
+    column: 0,
+    controls: [
+      {
+        kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
+        get: () => settings.musicVol,
+        set: (v) => applyCurbsideSettingsPatch({ musicVol: v }),
+        format: (v) => `${Math.round(v * 100)}%`,
+      },
+      {
+        kind: 'slider', id: 'sfxVol', label: 'SFX', min: 0, max: 1, step: 0.05,
+        get: () => settings.sfxVol,
+        set: (v) => applyCurbsideSettingsPatch({ sfxVol: v }),
+        format: (v) => `${Math.round(v * 100)}%`,
+      },
+    ],
+  },
+  {
+    id: 'controls',
+    title: 'Controls',
+    column: 0,
+    controls: [
+      {
+        kind: 'choice', id: 'steering', label: 'Steering',
+        options: [
+          { value: 'directional' as SteeringMode, label: 'Point' },
+          { value: 'classic' as SteeringMode, label: 'Classic' },
+        ],
+        get: () => (settings.touchSteering === 'classic' ? 'classic' : 'directional'),
+        set: (v: SteeringMode) => applyCurbsideSettingsPatch({ touchSteering: v === 'classic' ? 'classic' : 'point' }),
+      },
+      {
+        kind: 'toggle', id: 'leftHanded', label: 'Left-handed',
+        get: () => settings.leftHanded,
+        set: (v) => applyCurbsideSettingsPatch({ leftHanded: v }),
+      },
+      {
+        kind: 'toggle', id: 'haptics', label: 'Haptics',
+        get: () => frontDoorSettingsStore.current.haptics,
+        set: (v) => frontDoorSettingsStore.update({ haptics: v }),
+      },
+    ],
+  },
+  {
+    id: 'display',
+    title: 'Display',
+    column: 1,
+    controls: [
+      {
+        kind: 'choice', id: 'cameraStyle', label: 'Camera',
+        options: [
+          { value: 'overhead', label: 'Top-Down' },
+          { value: 'chase', label: 'Chase' },
+        ],
+        get: () => settings.cameraStyle,
+        set: (v: string) => applyCurbsideSettingsPatch({ cameraStyle: v === 'chase' ? 'chase' : 'overhead' }),
+      },
+      {
+        kind: 'toggle', id: 'crtFilter', label: 'Neon filter',
+        get: () => settings.crtFilter,
+        set: (v) => applyCurbsideSettingsPatch({ crtFilter: v }),
+      },
+      {
+        kind: 'toggle', id: 'dayCycle', label: 'Day / Night cycle',
+        get: () => settings.dayCycle,
+        set: (v) => applyCurbsideSettingsPatch({ dayCycle: v }),
+      },
+    ],
+  },
+  {
+    id: 'about',
+    title: 'About',
+    column: 1,
+    controls: [
+      {
+        kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${ENGINE_VERSION}`,
+        onAction: () => frontDoor.openVersions(),
+      },
+    ],
+  },
+];
+
+const frontDoorSettingsSheet = new SettingsSheet(document.body, {
+  title: 'SETTINGS',
+  sections: frontDoorSettingsSections,
+  onClose: () => frontDoor.closePanel(frontDoorSettingsSheet),
+});
+
+const frontDoorInput: FrontDoorInputSource = {
+  get lastDevice(): InputDevice {
+    return controls.lastDevice;
+  },
+  consumePause: () => (parityModal.isOpen || ended ? 0 : controls.consumePause()),
+  consumeNav: () => (parityModal.isOpen || ended ? null : controls.consumeNav()),
+};
+
+frontDoor = new FrontDoor(
+  document.body,
+  document.getElementById('paused')!,
+  frontDoorInput,
+  {
+    startGame: () => {
+      document.body.dataset.scene = 'play';
+      setFrontDoorPaused(false);
+    },
+    enterTitle: () => {
+      document.body.dataset.scene = 'title';
+      setFrontDoorPaused(false);
+      frontDoor.showTitle(save.data.bestCred);
+    },
+    restart: () => {
+      respawnRun('WASTED');
+      if (!urlParams.has('bench')) {
+        setFrontDoorPaused(true, 'rotate');
+        frontDoor.countdown.start(() => setFrontDoorPaused(false));
+      }
+    },
+    setPaused: setFrontDoorPaused,
+    isPaused: () => paused,
+    pauseReason: () => pauseReason,
+    applyUpdate: () => location.reload(),
+  },
+  {
+    version: ENGINE_VERSION,
+    buildId: 'web',
+    getCharacter: () => frontDoorSettingsStore.current.character,
+    setCharacter: (c) => frontDoorSettingsStore.update({ character: c }),
+    getTouchSettings: () => ({
+      leftHanded: settings.leftHanded,
+      steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
+    }),
+    onSettingsChange: (fn) => frontDoorSettingsStore.subscribe(() => fn()),
+    settingsSheet: frontDoorSettingsSheet,
+  },
+);
+
+frontDoor.title.addStandardEntries({
+  currentWorld: currentMapId,
+  onSwitchWorld: (worldId) => {
+    const u = new URL(location.href);
+    u.searchParams.set('map', worldId);
+    u.searchParams.set('play', '1');
+    location.assign(u.toString());
+  },
+  onMyMaps: () => {
+    frontDoor.title.hide();
+    document.body.dataset.scene = 'play';
+    parityModal.open('modes');
+  },
+});
+frontDoor.pause.setMap(() => {
+  setFrontDoorPaused(false);
+  worldMap.toggle();
+});
+frontDoor.pause.addButton('STORY & MODES', 'play', () => {
+  setFrontDoorPaused(false);
+  parityModal.open('modes');
+});
+
 document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
-// ❚❚ top centre (Original Curbside hud.ts): pauses on a tap.
+// ❚❚ top centre (Original Curbside hud.ts): opens the 1:1 Pause overlay on a tap.
 csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
-  if (!ended) parityModal.toggle('modes');
+  if (!ended && !frontDoor.inTitle) frontDoor.openPause();
 });
 document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
 
@@ -4418,7 +4644,7 @@ const loop = new EngineLoop({
     // Screen-relative snappy on-foot movement in Classic Overhead (`cameraYaw = 0`) + decoupled mouse/stick aim strafing!
     const footYawRef = classicOverhead ? 0 : camRig.yaw;
     // Original Curbside on foot: WASD / left stick / the touch stick (which walks, then ramps to a run), Shift or A sprints.
-    const mv = autoDemo || custody ? NO_MOVE : controls.readMove();
+    const mv = autoDemo || custody || frontDoor.inTitle ? NO_MOVE : controls.readMove();
     const jumpNow = jumpQueued && !custody;
     jumpQueued = false;
     // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
@@ -5968,12 +6194,15 @@ const loop = new EngineLoop({
     player.interpolate(alpha);
     // Original Curbside: poll the pad every frame (also while paused, for Start and menu navigation).
     controls.pollGamepad();
+    // Front-door menus (Title, Pause, Settings, Character, How to Play) take P / Esc / Start and nav first.
+    frontDoor.update();
     // The pad's Select / View tunes the radio anywhere, like R or tapping the radio card.
     if (controls.consumeStation()) cycleRadio();
-    // P / Esc / Start (and ❚❚): two toggles in one frame cancel out.
-    if (controls.consumePause() % 2 === 1 && !ended) parityModal.toggle('modes');
     // Menus: arrows / D-pad / left stick move, Enter / A confirm, Backspace / B back (B resumes).
-    for (let nav = controls.consumeNav(); nav; nav = controls.consumeNav()) if (parityModal.isOpen) navigateMenu(nav);
+    if (parityModal.isOpen) {
+      if (controls.consumePause() % 2 === 1 && !ended) parityModal.close();
+      for (let nav = controls.consumeNav(); nav; nav = controls.consumeNav()) navigateMenu(nav);
+    }
     const polled = input.poll(dt);
     const mvNow = controls.readMove();
     const userMoved = Math.abs(mvNow.x) > 0.08 || Math.abs(mvNow.y) > 0.08 || controls.touch.throttle !== 0;
@@ -6694,6 +6923,9 @@ Object.assign(window, {
     vehicleBlast,
     startRace,
     worldMap,
+    frontDoor,
+    frontDoorSettingsSheet,
+    applyCurbsideSettingsPatch,
     weapons,
     cycleWeapon,
     selectWeaponSlot,
@@ -6889,8 +7121,17 @@ function prewarmCurbside(): Promise<void> {
       rubble.shadows = rubbleShadows;
       console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
     } finally {
+      const wasFirst = firstPrewarm;
       firstPrewarm = false;
       loader.hide();
+      if (wasFirst) {
+        if (!skipFrontDoor) {
+          document.body.dataset.scene = 'title';
+          frontDoor.showTitle(save.data.bestCred);
+        } else {
+          document.body.dataset.scene = 'play';
+        }
+      }
       loop.start();
     }
   });

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Front-door UI & Classic touch steering wired into Curbside (`ext/wire-front-door`)
+- Wired `FrontDoor` (`examples/curbside-city/ui/index.ts`) and `SettingsSheet` (`src/ui/settingsSheet.ts`) into `examples/curbside-city/main.ts` and `examples/curbside-city/index.html`:
+  - Boots into the 1:1 `CURBSIDE` neon title screen over live city traffic (`data-scene="title"` hides demo HUD chrome), while `?play`, `?smoke`, `?bench`, `?demo=auto` and `?look` skip straight into play.
+  - Wired `P` / `Esc` / Start and the HUD `❚❚` button to the 1:1 `PAUSED` overlay (with `RESUME`, `SETTINGS`, `HOW TO PLAY`, `MAP`, `STORY & MODES`, two-tap `RESTART` with 3-2-1 countdown, and `QUIT TO TITLE`).
+  - Wired the `SETTINGS` Options sheet with `CONTROLS → Steering: Point / Classic`, `Left-handed`, `Haptics`, `Audio`, `Display` and `Version History`, and fixed `onUpdateSettings` to sync `controls.steering = settings.touchSteering` live alongside `pad.setSteering(...)`.
+  - Added `.ui-settings-sheet` theme/z-index alignment in `examples/curbside-city/ui/menu.css` and `?smoke=1` to `curbside-city` in `scripts/smoke.mjs`.
+- Captured in-game original-vs-port comparison pairs (Title, Pause, Options with Point/Classic, iPhone 13 landscape Classic driving) in `docs/wire-front-door/`.
+
 ### Top-down screen-relative strafing (`ext/topdown-strafe`)
 - Added optional `aimYaw?: number` to `CharacterControlInput` in `src/physics/character.ts`: when provided, movement integrates velocity along the screen/camera-relative `(moveX, moveY)` vector while `yaw` turns independently toward `aimYaw`. When omitted (first-person and chase views), behavior is unchanged.
 - Updated `examples/curbside-city/main.ts` to pass the top-down cursor / twin-stick aim heading as `aimYaw` to `player.update(...)` in overhead view so WASD moves screen-relative while the character faces the cursor (1:1 original `src/core/input.ts`).
