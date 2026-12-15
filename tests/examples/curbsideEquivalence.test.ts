@@ -12,6 +12,7 @@ import { curbsideAdapter } from './curbsideAdapter';
  * `trafficCityPhysics` (Curbside's bodies and rear axles, cars knocked onto physics). 6.6.2 re-captured the three
  * traffic ones again: lane changes (overtakes, pull-overs for a siren, a distracted driver's wander) are now S-curves
  * over 2–4 s (`src/ai/laneShift.ts`) instead of a 3.8 / s chase, so cars that change lanes are elsewhere mid-change.
+ * 6.8.0 re-captured Low Key's and Northridge's map builds: pads sit lower and driveways are their own concrete mesh.
  */
 const golden = JSON.parse(
   readFileSync(resolve(__dirname, '__fixtures__/curbside-sim-golden.json'), 'utf8'),
