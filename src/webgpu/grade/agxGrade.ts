@@ -3,6 +3,8 @@
  *
  * Ports Curbside's exact `_cbAgx` + `CustomToneMapping` grade (`post.ts`) as a standalone, genre-agnostic
  * WebGPU/TSL node (`agxGradeNode`) and CPU evaluator (`evalAgxGradeCpu`, matching original GLSL to < 1e-9).
+ * Plug it into `GamePipeline` with `toneMapNode: (hdr) => agxGradeNode(hdr, uniforms)`: it then replaces the
+ * renderer's tone mapping in the output pass on every tier.
  *
  * Uniform set (packed into 4 `vec4`s matching `GRADE_UNIFORM`):
  *  - `exposure`       (`u0.x`): linear exposure multiplier (driven by time-of-day × look.exposure)
@@ -44,9 +46,13 @@ export const DEFAULT_AGX_GRADE_TUNING: Readonly<AgxGradeTuning> = {
   contrast: 1,
 };
 
-/** Named grade presets (neutral, curbside default, and stylized variants). */
+/**
+ * Named grade presets: `default` is the grade as shipped (every slider at 1); `neutral` undoes the grade's
+ * saturation split, tints, pink mids and contrast (plain AgX). A game's own looks (and its per-hour exposure) live
+ * with the game: exposure is a uniform ({@link AgxGradeUniforms.setExposure}).
+ */
 export const AGX_GRADE_PRESETS: Readonly<Record<string, Readonly<AgxGradeTuning>>> = {
-  curbside: DEFAULT_AGX_GRADE_TUNING,
+  default: DEFAULT_AGX_GRADE_TUNING,
   neutral: {
     exposure: 1,
     saturation: 1 / 1.24,
@@ -56,72 +62,11 @@ export const AGX_GRADE_PRESETS: Readonly<Record<string, Readonly<AgxGradeTuning>
     pinkMids: 0,
     contrast: 1 / 1.08,
   },
-  neonNight: {
-    exposure: 1.38,
-    saturation: 1.08,
-    darkSaturation: 0.95,
-    violetShadows: 1.25,
-    roseHighlights: 1.15,
-    pinkMids: 1.25,
-    contrast: 1.04,
-  },
-  pastelDay: {
-    exposure: 1.02,
-    saturation: 1.0,
-    darkSaturation: 1.0,
-    violetShadows: 0.85,
-    roseHighlights: 1.05,
-    pinkMids: 0.9,
-    contrast: 1.0,
-  },
 };
-
-/** Per-time-of-day exposure & night-factor keyframes (1:1 with original `timeOfDay.ts` `KEYS`). */
-export interface GradeTimeKeyframe {
-  readonly h: number;
-  readonly band: 'night' | 'dawn' | 'day' | 'golden' | 'sunset' | 'dusk';
-  readonly exposure: number;
-  readonly night: number;
-}
-
-export const CURBSIDE_GRADE_TIME_KEYS: readonly GradeTimeKeyframe[] = [
-  { h: 0, band: 'night', exposure: 1.38, night: 1 },
-  { h: 4.6, band: 'night', exposure: 1.38, night: 1 },
-  { h: 5.6, band: 'dawn', exposure: 1.34, night: 0.55 },
-  { h: 6.4, band: 'dawn', exposure: 1.08, night: 0.1 },
-  { h: 8, band: 'day', exposure: 1, night: 0 },
-  { h: 12.5, band: 'day', exposure: 1, night: 0 },
-  { h: 16.5, band: 'day', exposure: 1.02, night: 0 },
-  { h: 18.2, band: 'golden', exposure: 1.14, night: 0 },
-  { h: 19, band: 'sunset', exposure: 1.22, night: 0.25 },
-  { h: 19.8, band: 'dusk', exposure: 1.38, night: 0.62 },
-  { h: 20.6, band: 'night', exposure: 1.38, night: 0.92 },
-  { h: 22, band: 'night', exposure: 1.38, night: 1 },
-];
 
 function smoothstepCpu(e0: number, e1: number, x: number): number {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
   return t * t * (3 - 2 * t);
-}
-
-/** Sample 1:1 Curbside `exposure` and `night` for any hour `[0..24)` using cubic Hermite interpolation. */
-export function sampleGradeTimePreset(hour: number): { exposure: number; night: number; band: GradeTimeKeyframe['band'] } {
-  const h = ((hour % 24) + 24) % 24;
-  const keys = CURBSIDE_GRADE_TIME_KEYS;
-  let i = keys.length - 1;
-  for (let k = 0; k < keys.length; k++) {
-    if (keys[k].h <= h) i = k;
-  }
-  const a = keys[i];
-  const b = keys[(i + 1) % keys.length];
-  const span = b.h > a.h ? b.h - a.h : b.h + 24 - a.h;
-  const dh = h >= a.h ? h - a.h : h + 24 - a.h;
-  const u = smoothstepCpu(0, 1, dh / span);
-  return {
-    exposure: a.exposure + (b.exposure - a.exposure) * u,
-    night: a.night + (b.night - a.night) * u,
-    band: u < 0.5 ? a.band : b.band,
-  };
 }
 
 /**

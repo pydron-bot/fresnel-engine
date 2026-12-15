@@ -4,15 +4,17 @@ import { resolve } from 'node:path';
 import {
   AGX_GRADE_BASE,
   AGX_GRADE_PRESETS,
-  curbsideBloomForNight,
+  createSkyState,
   evalAgxGradeCpu,
-  evalBloomSoftThresholdCpu,
   glintOf,
-  karisWeightCpu,
   onGridRoad,
   packAgxGradeUniforms,
-  sampleGradeTimePreset,
+  sampleSky,
 } from '../src/index';
+import { curbsideBloomForNight } from '../examples/curbside-city/curbsideLook';
+import { evalBloomSoftThresholdCpu, karisWeightCpu } from '../examples/look-grade/curbsideBloom';
+
+const sampleGradeTimePreset = (h: number) => sampleSky(h, createSkyState());
 
 interface Fixture {
   gradeBase: typeof AGX_GRADE_BASE;

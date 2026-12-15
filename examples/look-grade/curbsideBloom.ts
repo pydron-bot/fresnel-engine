@@ -1,12 +1,13 @@
 /**
- * `curbsideBloom.ts` — Standalone 1:1 port of Curbside's CoD:AW Energy-Conserving Bloom
+ * `curbsideBloom.ts` — the look-grade showcase's standalone copy of Curbside's energy bloom
  * (`energyBloom.ts`: 6-mip half-float pyramid, 13-tap Karis-weighted downsample with soft threshold
- * and `maxLuma` firefly clamp, 9-tap tent upsample, and dynamic day→night threshold/strength curve).
- *
- * Lives in `src/webgpu/grade/` (does not modify `src/webgpu/post/*`).
+ * and `maxLuma` firefly clamp, 9-tap tent upsample). The game itself blooms in the post chain
+ * (`EnergyBloomNode` in its 'threshold' mode, `GamePipeline` option `bloomThreshold`); the day → night
+ * ramp is Curbside's (`examples/curbside-city/curbsideLook.ts`).
  */
 import * as THREE from 'three/webgpu';
 import { clamp, dot, float, Fn, max, min, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { curbsideBloomForNight } from '../curbside-city/curbsideLook';
 
 export const CURBSIDE_BLOOM_DEFAULTS = {
   strength: 0.42,
@@ -23,18 +24,6 @@ export interface CurbsideBloomParams {
   threshold: number;
   knee: number;
   maxLuma: number;
-}
-
-/**
- * 1:1 Curbside day→night bloom ramp (`post.ts:242-246`):
- *  - `threshold = 2.9 + (0.82 - 2.9) * night` (high threshold by day so sunlit roofs stay crisp; low at night so neon pops)
- *  - `strength  = (0.28 + 0.34 * night) * lookBloom`
- */
-export function curbsideBloomForNight(night: number, lookBloom = 1): { threshold: number; strength: number } {
-  return {
-    threshold: 2.9 + (0.82 - 2.9) * night,
-    strength: (0.28 + 0.34 * night) * lookBloom,
-  };
 }
 
 /** CPU reference of `safeColor` + `softThreshold` (matches original `energyBloom.ts` GLSL to < 1e-9). */

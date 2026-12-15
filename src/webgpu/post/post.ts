@@ -98,6 +98,19 @@ export interface Post {
   dispose(): void;
 }
 
+/**
+ * How a game replaces the chain's output stage (`GamePipeline` options `toneMapNode` / `bloomThreshold`).
+ * - `toneMap`: a custom tone curve and grade. It gets the linear HDR image (vec4; the renderer's exposure is NOT applied,
+ *   the node carries its own) and returns display-linear RGB in [0, 1] (vec4); the output colour-space transfer follows.
+ *   It replaces the renderer's `toneMapping` in the output pass on every tier, so materials never tone-map.
+ * - `bloomThreshold`: the energy bloom with a soft threshold, a firefly cap and an additive composite (the
+ *   `EnergyBloomNode` `threshold` mode) instead of the threshold-free energy-conserving mix.
+ */
+export interface PostOutputOptions {
+  toneMap?: ((hdr: any) => any) | null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  bloomThreshold?: boolean;
+}
+
 /** The settings that change which passes are in the chain (anything else is a uniform). */
 export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'view'];
 
@@ -512,6 +525,7 @@ export function buildPost(
   world: WorldQuery, renderer: THREE.WebGPURenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, s: Settings,
   volHide: THREE.Object3D[] = [], topFallback: TopDownFallback | null = null, clouds: CloudSystem | null = null,
   batchE: BatchEPostDeps | null = null,
+  outputOpts: PostOutputOptions = {},
 ): Post {
   // Show → shader features is an overlay panel, world occlusion / water cascades / clusters / LOD error / terrain VT & LOD /
   // energy loss / material complexity are drawn by the materials themselves, and history length replaces the finished image at the end.
@@ -1297,7 +1311,7 @@ export function buildPost(
     thresholdBloom = own(bloom(color, 0.45, 0.35, 1.8).setResolutionScale(0.25));
     color = color.add(thresholdBloom as N);
   } else if (s.bloom === 'energy-conserving' && final) {
-    energyBloomNode = own(new EnergyBloomNode(color));
+    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy'));
     color = energyBloomNode as unknown as N;
   }
 
@@ -1352,7 +1366,8 @@ export function buildPost(
 
   // ---- tone mapping and the output colour space, then display-space grading, AA, and lens touches.
   if (!baseDetailView && !cocTilesView && !upscaleAnalysisView && !taaRejectionView) {
-    color = renderOutput(color);
+    // A game's own tone curve (PostOutputOptions.toneMap) replaces the renderer's; the colour-space transfer stays.
+    color = outputOpts.toneMap && final ? renderOutput(outputOpts.toneMap(color), THREE.NoToneMapping) : renderOutput(color);
   }
   const grade = GRADES[String(s.grade)] ?? GRADES.off;
   // Apply colour grading & scotopic Purkinje shift inline before AA (0 extra RTT copies!).

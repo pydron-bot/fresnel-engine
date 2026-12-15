@@ -28,7 +28,7 @@ import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTi
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
-import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame } from '../post/post';
+import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
@@ -223,6 +223,17 @@ export interface GamePipelineOptions {
   exposure?: number;
   /** Bloom intensity (energy-conserving mix = 0.3 × this); 0 disables bloom (default 0.4). */
   bloomStrength?: number;
+  /**
+   * A custom tone curve and grade for the output pass, replacing the renderer's `toneMapping` (and its exposure) on
+   * every tier: called with the linear HDR image (vec4 node) each time the chain is built, it returns display-linear
+   * RGB in [0, 1] (vec4); the sRGB transfer follows. Drive it with uniforms so nothing recompiles (e.g. `agxGradeNode`).
+   */
+  toneMapNode?: (hdr: PostNode) => PostNode;
+  /**
+   * Energy bloom with a soft threshold and an additive composite (`EnergyBloomNode` 'threshold' mode): `bloomStrength`
+   * is then the composite's gain as is, and {@link GamePipeline.setBloomThreshold} sets the threshold (uniforms).
+   */
+  bloomThreshold?: boolean;
   /** World description for height-aware effects (froxel fog ground, water). Default: a flat, dry world. */
   world?: WorldQuery;
   /** Optional Render Lab scene systems (GI probes, extra lights, VSM pages …) enabling their post features. */
@@ -262,6 +273,8 @@ export class GamePipeline {
   private readonly effects = new PostEffectStack();
   private effectOwned: { dispose(): void }[] = [];
   private bloomStrength: number;
+  private readonly output: PostOutputOptions;
+  private bloomThresholdValue = 0.9;
   private ssrStrength = 1;
   private motionBlurStrength = 1;
   private dofFocus = 12;
@@ -335,6 +348,7 @@ export class GamePipeline {
     this.deps = opts.deps ?? null;
     this._tier = opts.tier ?? tierFromUrlOrDevice();
     this.bloomStrength = opts.bloomStrength ?? 0.4;
+    this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
@@ -446,6 +460,21 @@ export class GamePipeline {
     this.bloomStrength = strength;
     this.applyBloomStrength();
     this.set('bloom', strength > 0 ? 'energy-conserving' : 'off');
+  }
+
+  /**
+   * The bloom's strength only (a uniform: never switches bloom on or off, so the tier decides whether it runs).
+   * Use for per-frame ramps; {@link setBloom} also turns bloom on or off by strength.
+   */
+  setBloomStrength(strength: number): void {
+    this.bloomStrength = Math.max(1e-6, strength);
+    this.applyBloomStrength();
+  }
+
+  /** The bloom's soft threshold (linear radiance), with `bloomThreshold` on; a uniform. */
+  setBloomThreshold(threshold: number): void {
+    this.bloomThresholdValue = threshold;
+    this.applyBloomStrength();
   }
 
   /** Screen-space reflections on when `strength > 0`. */
@@ -1099,7 +1128,7 @@ export class GamePipeline {
     this.disposeEffects();
     this.post?.dispose();
     const hide = [...(this.sky?.volHide ?? []), ...this.volHideExtra];
-    this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps);
+    this.post = buildPost(this.world, this.renderer, this.scene, this.camera, this.settings, hide, null, this.sky?.cloudSystem ?? null, this.deps, this.output);
     this.applyEffects(this.post);
     this.applyBloomStrength();
     this.dirty = false;
@@ -1107,8 +1136,12 @@ export class GamePipeline {
 
   /** Energy-conserving bloom mix = 0.3 × `bloomStrength` (0.4 → 0.12; Render Lab's own default is 0.06). */
   private applyBloomStrength(): void {
-    const eb = (this.post?.nodes as { energyBloom?: { strength: { value: number } } | null } | undefined)?.energyBloom;
-    if (eb) eb.strength.value = 0.3 * Math.max(0, this.bloomStrength);
+    const eb = (this.post?.nodes as { energyBloom?: { strength: { value: number }; threshold: { value: number } } | null } | undefined)?.energyBloom;
+    if (!eb) return;
+    if (this.output.bloomThreshold) {
+      eb.strength.value = Math.max(0, this.bloomStrength);
+      eb.threshold.value = this.bloomThresholdValue;
+    } else eb.strength.value = 0.3 * Math.max(0, this.bloomStrength);
   }
 
   private applyEffects(post: Post): void {

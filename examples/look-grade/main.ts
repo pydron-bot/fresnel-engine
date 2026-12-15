@@ -9,16 +9,21 @@ import {
   agxGradeNode,
   backendFromUrl,
   createAgxGradeUniforms,
-  CurbsideEnergyBloom,
   DEFAULT_AGX_GRADE_TUNING,
   gpu,
   NeonReflectRenderer,
   packNeonSources,
-  sampleGradeTimePreset,
+  createSkyState,
+  sampleSky,
   type AgxGradeTuning,
   type NeonSourceInput,
 } from '../../src/index';
 import { ROOF_NEON_BY_DISTRICT, SHOP_NEON_COLOURS } from '../curbside-city/lookData';
+import { CurbsideEnergyBloom } from './curbsideBloom';
+
+/** Curbside's sky keys at an hour: the grade's exposure and how night it is. */
+const skyAt = createSkyState();
+const sampleGradeTimePreset = (h: number) => sampleSky(h, skyAt);
 
 const statusEl = document.getElementById('status')!;
 const dividerEl = document.getElementById('divider')!;
