@@ -270,6 +270,7 @@ import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
 import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad } from '../../src/index';
 import { buildCityNeon } from './cityNeon';
+import { withFlameTrees } from './islandFlameTrees';
 import { roofColour, wallColour } from './cityPlan';
 import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 
@@ -456,6 +457,8 @@ const cityBuildData: CityMapFile = {
   ...cityData,
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
 };
+// 6.8.0: Low Key's flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
+if (currentMapId === 'lowkey') cityBuildData.props = withFlameTrees(cityData as unknown as Parameters<typeof withFlameTrees>[0], cityBuildData.props ?? []);
 /**
  * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
  * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.

@@ -596,19 +596,30 @@ export class MapCityBuilder {
     addMergedPbrSurf(plazaGeos, sidewalkMaps, 0.045);
     addMergedPbrSurf(carparkGeos, asphaltMaps, 0.05, undefined, opts.asphaltGain ?? 1);
     addMergedPbrSurf(landGeos, grassMaps, 0.07, 'biome-land-surface');
-    addMergedPbrSurf(sandGeos, sidewalkMaps, 0.03, 'biome-sand-surface');
+    // 6.8.0: sand is sand (it was stamped with the sidewalk's concrete tiles): its tint, no paving texture.
+    if (sandGeos.length > 0) {
+      const sm = new THREE.Mesh(mergeGeometries(sandGeos, false)!, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 1.0, metalness: 0 }));
+      sm.name = 'biome-sand-surface';
+      sm.receiveShadow = true;
+      this.group.add(sm);
+      sandGeos.forEach((g) => g.dispose());
+    }
     addMergedPbrSurf(biomeFlatGeos, grassMaps, 0.06, 'biome-detail-surfaces');
 
     // 2b. Map Pads (driveways & shop carparks on rural/coastal maps), Wooden Piers & Moored Boats!
     if (map.pads && map.pads.length > 0) {
       const padGeos: THREE.BufferGeometry[] = [];
+      const driveGeos: THREE.BufferGeometry[] = [];
       const bayLineGeos: THREE.BufferGeometry[] = [];
       for (const pad of map.pads) {
         const pg = new THREE.PlaneGeometry(pad.w, pad.d);
         pg.rotateX(-Math.PI / 2);
         pg.rotateY(pad.rot || 0);
-        pg.translate(pad.x, 0.032, pad.z);
-        padGeos.push(prepWorldUv(pg, 10.0, 0xb8bec8));
+        // 6.8.0: just over the ground (they floated 3 cm over the grass), and as Curbside paves them: a car park with
+        // bays is asphalt, a driveway pale concrete (`islandPaving.ts`: srgb(0.7, 0.69, 0.65)).
+        pg.translate(pad.x, 0.024, pad.z);
+        if (pad.bays) padGeos.push(prepWorldUv(pg, 10.0, 0xf2f2f2));
+        else driveGeos.push(prepWorldUv(pg, 10.0, 0xb3b0a6));
         if (pad.bays && pad.w >= 6) {
           const count = Math.max(2, Math.floor(pad.w / 3.4));
           for (let b = 1; b < count; b++) {
@@ -617,12 +628,19 @@ export class MapCityBuilder {
             lg.rotateX(-Math.PI / 2);
             lg.translate(ox, 0, 0);
             lg.rotateY(pad.rot || 0);
-            lg.translate(pad.x, 0.044, pad.z);
+            lg.translate(pad.x, 0.03, pad.z);
             bayLineGeos.push(prepColored(lg, 0xe2e8f0));
           }
         }
       }
-      addMergedPbrSurf(padGeos, asphaltMaps, 0.04, 'map-pads');
+      addMergedPbrSurf(padGeos, asphaltMaps, 0.04, 'map-pads', opts.asphaltGain ?? 1);
+      if (driveGeos.length > 0) {
+        const dm = new THREE.Mesh(mergeGeometries(driveGeos, false)!, new THREE.MeshStandardNodeMaterial({ color: 0xffffff, vertexColors: true, roughness: 1.0, metalness: 0 }));
+        dm.name = 'map-driveways';
+        dm.receiveShadow = true;
+        this.group.add(dm);
+        driveGeos.forEach((g) => g.dispose());
+      }
       if (bayLineGeos.length > 0) {
         const bm = new THREE.Mesh(
           mergeGeometries(bayLineGeos, false)!,

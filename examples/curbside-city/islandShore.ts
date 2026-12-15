@@ -96,7 +96,7 @@ export function buildIslandShore(surfaces: ReadonlyArray<{ kind: string; poly: r
   const idx: number[] = [];
   const quad = (x0: number, x1: number, z0: number, z1: number) => {
     const k = pos.length / 3;
-    pos.push(x0, 0.03, z0, x1, 0.03, z0, x1, 0.03, z1, x0, 0.03, z1);
+    pos.push(x0, 0.015, z0, x1, 0.015, z0, x1, 0.015, z1, x0, 0.015, z1);
     idx.push(k, k + 2, k + 1, k, k + 3, k + 2);
   };
   for (let z = bz0; z < bz1; z += SAND_CELL) {
