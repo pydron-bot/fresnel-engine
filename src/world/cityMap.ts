@@ -197,8 +197,10 @@ export interface MapCityBuilderOptions {
   skipPaving?: boolean;
   /** Skip the builder's piers, slips and boats when the game draws its own waterfront. */
   skipWaterfront?: boolean;
-  /** Skip the builder's ground surfaces (land, sand, the country's grounds, the sea plane) when the game draws its own ground. */
+  /** Skip the builder's ground surfaces (land, sand, the country's grounds) when the game draws its own ground. */
   skipGround?: boolean;
+  /** Skip the builder's city zones (park, plaza, carpark surfaces) when the game draws its own. */
+  skipCityZones?: boolean;
   /**
    * 6.8.0: brightness of the asphalt (roads and car parks) against the built-in texture's (a linear gain on its albedo;
    * default 1). Curbside's original draws its roads in a paler asphalt.
@@ -559,6 +561,8 @@ export class MapCityBuilder {
     const biomeFlatGeos: THREE.BufferGeometry[] = [];
     for (const s of map.surfaces) {
       if (s.kind === 'paved') continue;
+      if (opts.skipCityZones && (s.kind === 'park' || s.kind === 'plaza' || s.kind === 'carpark')) continue;
+      if (opts.skipGround && s.kind !== 'park' && s.kind !== 'plaza' && s.kind !== 'carpark') continue;
       const y =
         s.kind === 'land' ? 0.0
           : s.kind === 'sand' ? 0.015

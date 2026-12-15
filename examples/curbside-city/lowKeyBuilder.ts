@@ -353,7 +353,9 @@ export interface LowKeyFidelityBuild {
   dispose(): void;
 }
 
-export function buildLowKeyFidelity(map: CityMapFile): LowKeyFidelityBuild {
+export function buildLowKeyFidelity(map: CityMapFile, opts: { buildings?: boolean } = {}): LowKeyFidelityBuild {
+  // The cottages and signs are the original's island buildings now (`island/islandBuildings.ts`) unless asked for.
+  const buildings = opts.buildings ?? false;
   const group = new THREE.Group();
   group.name = 'curbside-lowkey-fidelity';
   const disposables: Array<{ dispose(): void }> = [];
@@ -372,7 +374,7 @@ export function buildLowKeyFidelity(map: CityMapFile): LowKeyFidelityBuild {
 
   // 2. Key West Cottage Walls (1 instanced draw) & Pitched Gable/Hipped Roofs (1 instanced draw)
   const lots = map.lots;
-  if (lots.length > 0) {
+  if (buildings && lots.length > 0) {
     const wallGeo = new THREE.BoxGeometry(1, 1, 1);
     wallGeo.translate(0, 0.5, 0);
     const aSize = new Float32Array(lots.length * 3);
@@ -611,7 +613,7 @@ export function buildLowKeyFidelity(map: CityMapFile): LowKeyFidelityBuild {
 
   // 3. Low Key 23 Neon Signs (1 instanced draw with canvas text atlas)
   const signedLots = lots.filter((l) => Boolean(l.sign));
-  if (signedLots.length > 0 && typeof document !== 'undefined') {
+  if (buildings && signedLots.length > 0 && typeof document !== 'undefined') {
     const uniqueNames = [...new Set(signedLots.map((l) => l.sign!))];
     const rowH = 64;
     const atlasW = 512;

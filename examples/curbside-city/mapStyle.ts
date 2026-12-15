@@ -22,4 +22,9 @@ export const CURBSIDE_MAP_STYLE: MapCityBuilderOptions = {
   asphaltGain: 2,
   // The original's paving, ported 1:1, paves every map (`island/islandPaving.ts`).
   skipPaving: true,
+  skipCityZones: true,
+  // The piers are the original's island buildings' boxes, the boats its models (`island/islandModels.ts`).
+  skipWaterfront: true,
+  // The graph maps' ground is the original's (`island/islandGround.ts`); the City keeps its paved plane.
+  skipGround: true,
 };

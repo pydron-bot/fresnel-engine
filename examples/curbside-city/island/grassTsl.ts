@@ -158,3 +158,46 @@ export function ruralGround(w: N, px: N, kindAt: (cell: N) => N, origin: N, cell
   const s = ubFbm(w.mul(0.09).add(9)).mul(0.9).add(0.55).mul(islandEnv.snow).mul(1.4).sub(0.25).clamp(0, 0.95).mul(under).mul(ubNoise(w.mul(2.9)).mul(0.2).add(0.8));
   return mix(c, srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(1.7)).mul(0.08).add(0.94)), s.mul(step(0.0001, islandEnv.snow)));
 }
+
+/** `cityLawn(w, u, mown)`: the City's park lawns (mown stripes along u) and its verges (mown 0). */
+export function cityLawn(w: N, u: N, mown: number): N {
+  const px = length(fwidth(w)).toVar();
+  const grass = mix(srgb(0.25, 0.49, 0.16), srgb(0.22, 0.47, 0.22), ubNoise(w.mul(0.03).add(7))).toVar();
+  grass.assign(mix(grass, srgb(0.44, 0.56, 0.22), smoothstep(0.55, 0.85, ubFbm(w.mul(0.05).add(2))).mul(0.55)));
+  const worn = smoothstep(0.68, 0.84, ubFbm(w.mul(0.09).add(17))).toVar();
+  grass.assign(mix(grass, srgb(0.52, 0.47, 0.32), worn.mul(0.45)));
+  const tuft = ubNoise(w.mul(2.3).add(5)).mul(0.6).add(ubNoise(w.mul(5.1).add(9)).mul(0.4));
+  grass.mulAssign(tuft.mul(0.26).add(0.84));
+  const weedy = smoothstep(0.55, 0.72, ubFbm(w.mul(0.2).add(13))).toVar();
+  const clover = smoothstep(0.45, 0.6, ubNoise(w.mul(7).add(2))).mul(weedy);
+  grass.assign(mix(grass, srgb(0.16, 0.4, 0.2), clover.mul(0.55)));
+  const band = step(0.5, u.div(5).fract()).toVar();
+  grass.mulAssign(mix(1, mix(0.9, 1.1, band), mown));
+  const coarse = float(1).sub(smoothstep(0.1, 0.3, px)).toVar();
+  const fine = float(1).sub(smoothstep(0.035, 0.12, px)).toVar();
+  const blades = float(0.5).toVar();
+  If(coarse.greaterThan(0), () => {
+    const a = mix(mat2mul(0.82, 0.57, -0.57, 0.82, w), vec2(w.y, w.x).mul(band.mul(2).sub(1)), mown).toVar();
+    const big = ubNoise(a.mul(vec2(1.6, 11)).add(3)).toVar();
+    blades.assign(mix(0.5, big, coarse));
+    If(fine.greaterThan(0), () => {
+      blades.assign(mix(blades, ubNoise(a.mul(vec2(4.5, 32)).add(7)).mul(0.65).add(big.mul(0.35)), fine));
+    });
+  });
+  const night = worldLight.night;
+  const gust = select(night.lessThan(0.99), smoothstep(0.6, 0.88, ubNoise(w.mul(0.07).sub(worldLight.time.mul(vec2(0.5, 0.2))))).mul(float(1).sub(night)), float(0));
+  const tips = mix(grass.mul(1.22), srgb(0.66, 0.78, 0.42), gust.mul(0.3).add(0.18));
+  grass.assign(mix(grass.mul(0.76), tips, mix(0.42, smoothstep(0.25, 0.8, blades), max(coarse.mul(0.55), fine).mul(float(1).sub(worn.mul(0.5))))));
+  If(px.lessThan(0.3), () => {
+    const cell = floor(w.div(0.7)).toVar();
+    const h = ubHash(cell.add(41)).toVar();
+    If(h.lessThan(weedy.mul(0.1).add(0.008 + 0.02 * (1 - mown))), () => {
+      const at = cell.add(0.2).add(vec2(ubHash(cell.add(3)), ubHash(cell.add(5))).mul(0.6)).mul(0.7);
+      const r = max(0.03, px.mul(0.45));
+      const spot = float(1).sub(smoothstep(r, r.add(px.mul(1.5)), length(w.sub(at))));
+      const petal = select(h.mul(97).fract().lessThan(0.7), srgb(0.96, 0.95, 0.9), srgb(0.96, 0.84, 0.2));
+      grass.assign(mix(grass, petal, spot.mul(float(1).sub(smoothstep(0.15, 0.3, px)))));
+    });
+  });
+  return grass;
+}

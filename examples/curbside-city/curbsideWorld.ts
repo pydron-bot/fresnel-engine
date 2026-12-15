@@ -14,7 +14,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  buildMountainReliefMesh, buildPixelWordQuads, drawPixelFontText, getMapLotHeight,
+  ENGINE_VERSION, buildMountainReliefMesh, buildPixelWordQuads, drawPixelFontText, getMapLotHeight,
   type CityMapFile, type CollisionWorld, type MapCityBuilder, type QualityTier,
 } from '../../src/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
@@ -185,6 +185,8 @@ export function enhanceCurbsideVisualParity(
   cityRoofs: ReadonlyMap<number, { roof: string; colour: number }> | null = null,
   tier: QualityTier = 'high',
 ): {
+  /** Resolves once the map's models are in (await before the first frame). */
+  ready: Promise<void>;
   update: (
     dt: number,
     simTime: number,
@@ -210,9 +212,16 @@ export function enhanceCurbsideVisualParity(
   if (legacyCross) legacyCross.visible = false;
 
   // 0. The original's map look, ported 1:1 (`island/`): its paving on every map.
-  const islandLook = buildIslandLook(data, { districtAt: (x, z) => city.areaMap.lookup(x, z).style, tier });
+  const islandLook = buildIslandLook(data, {
+    districtAt: (x, z) => city.areaMap.lookup(x, z).style,
+    tier,
+    assetBase: typeof window === 'undefined' ? undefined : new URL('../assets/curbside/', window.location.href).href,
+    assetQuery: `?v=${ENGINE_VERSION}`,
+  });
   group.add(islandLook.group);
   disposables.push(islandLook);
+  const yards = city.group.getObjectByName('city-sidewalk-base') as THREE.Mesh | undefined;
+  if (yards?.isMesh && islandLook.yardMaterial) yards.material = islandLook.yardMaterial;
 
   // 1. Apply lush authentic combed grass + wildflowers / pine-needle forest texture to Low Key / Northridge land polygon!
   let shore: ReturnType<typeof buildIslandShore> = null;
@@ -235,9 +244,12 @@ export function enhanceCurbsideVisualParity(
     if (landMesh && landMesh.isMesh) {
       landMesh.material = biomeMat;
     }
+    // The original's ground draws the land, the beach, the sea and the lakes now (`island/islandGround.ts`).
+    const ownGround = islandLook.ground !== null;
+    if (ownGround) city.group.getObjectByName('island-sea-plane')?.removeFromParent();
 
     // 6.8.0 + Task 17 water addendum: Low Key beach + animated sea (waves, swash, foam, sun glints, shallows caustics)
-    shore = mapId === 'lowkey' ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0], tier) : null;
+    shore = mapId === 'lowkey' && !ownGround ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0], tier) : null;
     if (shore) {
       const builderSand = city.group.getObjectByName('biome-sand-surface');
       builderSand?.removeFromParent();
@@ -255,7 +267,7 @@ export function enhanceCurbsideVisualParity(
     }
 
     // Task 17 water addendum: Engine lake water for any map `water` polygon (Test Lake central lake, harbours, etc.)
-    lakeWater = buildMapLakeWater(data.surfaces, tier);
+    lakeWater = ownGround ? null : buildMapLakeWater(data.surfaces, tier);
     if (lakeWater) {
       group.add(lakeWater.group);
       disposables.push(lakeWater);
@@ -726,6 +738,7 @@ export function enhanceCurbsideVisualParity(
   };
 
   return {
+    ready: islandLook.ready,
     update,
     dispose: () => {
       group.removeFromParent();

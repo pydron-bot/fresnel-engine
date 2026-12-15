@@ -8,6 +8,10 @@ import { pixelGlyphRows, type CityMapFile, type QualityTier } from '../../../src
 import { graphFromMap } from './islandMap';
 import { buildDecks, buildPavingGeometry, pavingMaterial, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
+import { buildCityZones, cityYardMaterial } from './cityGround';
+import { createIslandBuildings } from './islandBuildings';
+import { createIslandGround } from './islandGround';
+import { loadIslandModels, planIslandLandmarks } from './islandModels';
 import { setIslandEnv } from './ubTsl';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
@@ -17,11 +21,20 @@ export interface IslandLookOptions {
   /** The map's district at (x, z) (the port's `AreaMap`), for a city map's sidewalks and crossings. */
   districtAt?: (x: number, z: number) => string;
   tier?: QualityTier;
+  /** Where the Curbside GLBs are (`…/assets/curbside/`) and the query to fetch them with (`?v=…`). */
+  assetBase?: string;
+  assetQuery?: string;
 }
 
 export interface IslandLook {
   readonly group: THREE.Group;
   readonly graph: RoadGraph;
+  /** A city map's yards (its paved ground plane's material), or null. */
+  /** The graph maps' ground (null on the City). */
+  readonly ground: THREE.Mesh | null;
+  /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
+  readonly ready: Promise<void>;
+  readonly yardMaterial: THREE.MeshStandardNodeMaterial | null;
   update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number }): void;
   dispose(): void;
 }
@@ -36,6 +49,13 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const graph = graphFromMap(map);
   const city = graph.cityStreets;
   const country = graph.edges.some((E) => ruralRoad(E.kind));
+
+  // The ground (`islandGround.ts`) on the graph maps: land, sand, the sea or a lake, the country's grounds.
+  const ground = city ? null : createIslandGround(map, graph, opts.tier ?? 'high');
+  if (ground) {
+    group.add(ground.mesh);
+    disposables.push(ground);
+  }
 
   const zones = city && opts.districtAt ? cityZones(map, graph, opts.districtAt) : null;
   if (zones) {
@@ -54,9 +74,49 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   group.add(paving);
   disposables.push(geo, mat);
 
+  // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
+  const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
+  if (buildings.children.length > 0) {
+    group.add(buildings);
+    buildings.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) disposables.push(m.geometry, m.material as THREE.Material);
+    });
+  }
+
+  // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks, and the yards' look for its paved plane.
+  let yardMaterial: THREE.MeshStandardNodeMaterial | null = null;
+  if (city) {
+    const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
+    const cityZonesMesh = buildCityZones(map, ao);
+    if (cityZonesMesh) {
+      group.add(cityZonesMesh);
+      disposables.push(cityZonesMesh.geometry, cityZonesMesh.material as THREE.Material);
+    }
+    yardMaterial = cityYardMaterial(ao);
+    disposables.push(yardMaterial);
+  }
+
+  // The original's dressing models (boats, lighthouse, firehouse, police sign), loaded before the first frame.
+  const placements = planIslandLandmarks(map);
+  const ready = placements.length === 0 || !opts.assetBase
+    ? Promise.resolve()
+    : loadIslandModels([`${opts.assetBase}props.glb${opts.assetQuery ?? ''}`, `${opts.assetBase}island.glb${opts.assetQuery ?? ''}`], placements)
+      .then((models) => {
+        group.add(models);
+        models.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (m.isMesh) disposables.push(m.geometry);
+        });
+      })
+      .catch((e) => console.warn('[Curbside] island models failed to load:', e));
+
   return {
     group,
     graph,
+    ready,
+    ground: ground?.mesh ?? null,
+    yardMaterial,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0);
     },

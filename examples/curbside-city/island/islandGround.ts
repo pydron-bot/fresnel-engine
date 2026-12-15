@@ -1,0 +1,284 @@
+/**
+ * The original's ground (`render/island/islandGround.ts`), ported 1:1 for the graph maps (Low Key, Northridge, Test
+ * Lake): one big plane painted from the map's baked distance fields (`islandField.ts`): lush patchy grass with a pale
+ * rim at the shore, the beach's sand going dark and wet at the waterline, the swash and its lace of foam, breakers,
+ * the sea (or a lake) from turquoise shallows over a rippled sandy bed with seagrass and dancing caustics to deep
+ * blue, the sky's sheen and the sun's glitter on it; on a country map the grounds of `ruralGlsl.ts` (forest floor,
+ * open woods, meadow, gravel, packed dirt, the lawns round the homes and the verges stamped by `countryGround.ts`).
+ * The paving draws over it (`islandPaving.ts`).
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { addWorldLight, worldLight, type CityMapFile } from '../../../src/index';
+import { islandGrass, ruralGround } from './grassTsl';
+import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
+import type { RoadGraph } from './roadGraph';
+import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubGlint, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, ivec2, max, mix, normalize, pow, positionWorld, select, sin, smoothstep, step, texture, textureLoad, vec2, vec3, vec4 } = TSL as any;
+
+/** The plane's side, m: well past the fog in every view, so the sea meets the sky. */
+const SEA_SIZE = 6000;
+const WAVE_PERIOD = 7.0;
+const WAVE_SPACING = 13.0;
+/** How far a linked road's run-on reaches past its crossing (`game/crossing.ts` LINK_RUN_ON, MIST_FROM). */
+const LINK_RUN_ON = 250;
+const MIST_FROM = 140;
+
+/** The map's extent as the original's `finishIsland` takes it (its land, not the mountains; the roads' ends). */
+export function islandBounds(map: CityMapFile, graph: RoadGraph): { minX: number; minZ: number; maxX: number; maxZ: number } {
+  let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+  const add = (x: number, z: number) => {
+    minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+    minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z);
+  };
+  for (const s of map.surfaces) if (landKind(s.kind) && s.kind !== 'mountain') for (const [x, z] of s.poly) add(x, z);
+  const P = { x: 0, z: 0, tx: 0, tz: 1 };
+  graph.nodes.forEach((n, i) => {
+    if (!n.linked || n.edges.length !== 1) return add(n.x, n.z);
+    const E = graph.edges[n.edges[0]];
+    const runOn = Math.max(0, Math.min(LINK_RUN_ON, E.length - MIST_FROM - 20));
+    graph.centre(n.edges[0], E.b === i ? E.length - runOn : runOn, P);
+    add(P.x, P.z);
+  });
+  return { minX: minX - 60, minZ: minZ - 60, maxX: maxX + 60, maxZ: maxZ + 60 };
+}
+
+/** `stampCountryGround`: a lawn round every lot, a grassy verge along every road (over forest floor and open woods). */
+export function stampCountryGround(field: IslandField, lots: CityMapFile['lots'], graph: RoadGraph): void {
+  const u = field.rural;
+  if (!u) return;
+  const LAWN_SIDE = 7, LAWN_FRONT = 12, VERGE = 4.5;
+  const { cols, rows, cell, minX, minZ } = field;
+  const set = (c: number, r: number, code: number) => {
+    if (c < 0 || r < 0 || c >= cols || r >= rows) return;
+    const i = r * cols + c;
+    if (u[i] === RURAL.forest || u[i] === RURAL.woods || (code === RURAL.lawn && u[i] === RURAL.meadow)) u[i] = code;
+  };
+  for (const l of lots) {
+    const fx = Math.sin(l.rot), fz = Math.cos(l.rot);
+    const tx = fz, tz = -fx;
+    const hw = l.w / 2 + LAWN_SIDE;
+    const back = -l.d / 2 - LAWN_SIDE, front = l.d / 2 + LAWN_FRONT;
+    const reach = Math.hypot(hw, Math.max(-back, front));
+    const c0 = Math.floor((l.x - reach - minX) / cell), c1 = Math.floor((l.x + reach - minX) / cell);
+    const r0 = Math.floor((l.z - reach - minZ) / cell), r1 = Math.floor((l.z + reach - minZ) / cell);
+    for (let r = r0; r <= r1; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const dx = minX + (c + 0.5) * cell - l.x, dz = minZ + (r + 0.5) * cell - l.z;
+        const a = dx * tx + dz * tz, b = dx * fx + dz * fz;
+        if (Math.abs(a) <= hw && b >= back && b <= front) set(c, r, RURAL.lawn);
+      }
+    }
+  }
+  for (const E of graph.edges) {
+    const reach = E.width / 2 + VERGE;
+    const span = Math.ceil(reach / cell);
+    for (let i = 0; i < E.xs.length; i++) {
+      const pc = Math.floor((E.xs[i] - minX) / cell), pr = Math.floor((E.zs[i] - minZ) / cell);
+      for (let r = pr - span; r <= pr + span; r++) {
+        for (let c = pc - span; c <= pc + span; c++) {
+          const dx = minX + (c + 0.5) * cell - E.xs[i], dz = minZ + (r + 0.5) * cell - E.zs[i];
+          if (dx * dx + dz * dz <= reach * reach) set(c, r, RURAL.meadow);
+        }
+      }
+    }
+  }
+}
+
+/** The map's field (`buildIslandWorld`'s): 4 m on a country map, else 2 m; the country's grounds stamped. */
+export function bakeMapField(map: CityMapFile, graph: RoadGraph): IslandField {
+  const shapes = map.surfaces.map((s) => {
+    const poly = new Float32Array(s.poly.length * 2);
+    s.poly.forEach(([x, z], i) => { poly[i * 2] = x; poly[i * 2 + 1] = z; });
+    return { kind: s.kind, poly };
+  });
+  const field = bakeIslandField(shapes, islandBounds(map, graph), shapes.some((s) => isRuralKind(s.kind)) ? RURAL_CELL : 2);
+  stampCountryGround(field, map.lots, graph);
+  return field;
+}
+
+function fieldTexture(f: IslandField): THREE.DataTexture {
+  const data = new Uint16Array(f.cols * f.rows * 4);
+  for (let i = 0; i < f.cols * f.rows; i++) {
+    data[i * 4] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.coast[i])));
+    data[i * 4 + 1] = THREE.DataUtils.toHalfFloat(Math.max(-200, Math.min(200, f.sand.length === 1 ? f.sand[0] : f.sand[i])));
+    data[i * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+  }
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function ruralTexture(f: IslandField): THREE.DataTexture {
+  const data = new Uint8Array(f.cols * f.rows * 4);
+  for (let i = 0; i < f.cols * f.rows; i++) {
+    data[i * 4] = f.rural![i];
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** `foamLace`. */
+function foamLace(w: N): N {
+  const t = worldLight.time;
+  const a = ubNoise(w.mul(1.9).add(vec2(t.mul(0.31), t.mul(-0.17))));
+  const b = ubNoise(w.mul(4.3).sub(vec2(t.mul(0.23), t.mul(0.29))).add(11));
+  return smoothstep(0.32, 0.72, a.mul(0.65).add(b.mul(0.35)));
+}
+
+export interface IslandGround {
+  mesh: THREE.Mesh;
+  field: IslandField;
+  dispose(): void;
+}
+
+/** The ground for a graph map (null for the City, whose ground is its own). */
+export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string): IslandGround {
+  const field = bakeMapField(map, graph);
+  const tex = fieldTexture(field);
+  const rural = field.rural ? ruralTexture(field) : null;
+  const origin = vec2(field.minX, field.minZ);
+  const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
+  const fieldCell = field.cell;
+  const caustics = tier !== 'phone' && tier !== 'low';
+
+  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+  mat.name = 'curbside-island-ground';
+  const glow = vec3(0).toVar('islGroundGlow');
+  const night = worldLight.night;
+  const time = worldLight.time;
+  const skyTint = worldLight.skyTint;
+
+  const landOnly = (w: N, sand: N, wpx: N): N => {
+    if (rural) {
+      const c = ruralGround(w, wpx, (cell: N) => (textureLoad(rural, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r, origin, fieldCell);
+      const m = ubMist(w, float(0), 0.9);
+      glow.addAssign(ubMistColour().mul(m).mul(0.08));
+      return mix(c, ubMistColour(), m.mul(0.55));
+    }
+    return islandGrass(w, sand);
+  };
+
+  const colour = TSL.Fn(() => {
+    const w = positionWorld.xz.toVar();
+    glow.assign(vec3(0));
+    const uv = w.sub(origin).div(fsize);
+    const inField = uv.x.greaterThan(0).and(uv.y.greaterThan(0)).and(uv.x.lessThan(1)).and(uv.y.lessThan(1));
+    const fd = select(inField, texture(tex, uv).rg, vec2(-200, -200)).toVar();
+    const sand = select(fd.y.greaterThan(-20), fd.y.add(ubNoise(w.mul(0.12)).sub(0.5).mul(6)), float(-100)).toVar();
+    const dw = fwidth(w);
+    const wpx = max(dw.x, dw.y).toVar();
+    const out = vec3(0).toVar();
+    const water = float(0).toVar();
+    If(fd.x.greaterThan(12).and(fd.y.lessThan(-12)), () => {
+      out.assign(landOnly(w, sand, wpx));
+    }).Else(() => {
+      const coast = fd.x.add(ubFbm(w.mul(0.09)).sub(0.5).mul(3)).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8)).toVar();
+      const px = clamp(fwidth(coast), 0.02, 1).toVar();
+      const beachK = float(1).sub(smoothstep(3, 20, coast.sub(sand))).toVar();
+      const day = float(1).sub(night);
+      const wave = fract(time.div(WAVE_PERIOD).add(ubNoise(w.mul(0.017)).mul(0.9)).add(ubNoise(w.mul(0.07)).mul(0.08))).toVar();
+      const run = select(wave.lessThan(0.2), sin(wave.div(0.2).mul(1.5708)), float(1).sub(smoothstep(0.2, 0.95, wave)));
+      const reach = mix(0.5, 4, beachK).toVar();
+      const edge = reach.mul(run).sub(0.6).add(ubNoise(w.mul(0.9).add(vec2(0, time.mul(0.15)))).sub(0.5).mul(0.7).mul(beachK)).toVar();
+      const seaK = smoothstep(px.negate(), px, edge.sub(coast)).toVar();
+      water.assign(seaK);
+      const c = vec3(0).toVar();
+      const wetSand = srgb(0.76, 0.66, 0.47);
+      const sheen = float(0).toVar();
+      If(seaK.lessThan(1), () => {
+        c.assign(landOnly(w, sand, wpx));
+        const ripple = sin(dot(w, vec2(0.83, 0.55)).mul(4).add(ubNoise(w.mul(0.35)).mul(6))).mul(0.5).add(0.5);
+        const dry = srgb(0.93, 0.84, 0.6).mul(float(0.93).add(ubNoise(w.mul(1.7).add(vec2(0, ubNoise(w.mul(0.4)).mul(3)))).mul(0.07)).add(ripple.mul(0.03)));
+        const rim = float(1).sub(smoothstep(1.5, 4.5, coast));
+        const beach = max(smoothstep(px.negate(), px, sand), rim).toVar();
+        c.assign(mix(c, dry, beach));
+        const tideLine = reach.add(0.4);
+        const wet = float(1).sub(smoothstep(tideLine.sub(1.2), tideLine.add(0.4), coast)).toVar();
+        const fresh = select(wave.greaterThan(0.2), exp(max(coast.sub(edge), 0).mul(-0.8)).mul(float(1).sub(smoothstep(0.55, 1, wave))), float(0)).toVar();
+        c.assign(mix(c, wetSand, clamp(wet.mul(0.75).add(fresh.mul(0.4)), 0, 1).mul(beach)));
+        c.mulAssign(float(1).sub(fresh.mul(0.18).mul(beach)));
+        const wrack = ubBand(coast, tideLine.sub(0.1), tideLine.add(0.4), 0.3).mul(smoothstep(0.72, 0.85, ubNoise(w.mul(2.3)))).mul(beachK);
+        c.assign(mix(c, srgb(0.55, 0.47, 0.32), wrack.mul(0.3)));
+        sheen.assign(wet.mul(0.3).add(fresh).mul(beach));
+      });
+      const sea = vec3(0).toVar();
+      If(seaK.greaterThan(0), () => {
+        const off = coast.negate().toVar();
+        const d = max(off, 0).mul(0.18).add(smoothstep(30, 65, off).mul(14)).toVar();
+        const c1 = ubNoise(w.mul(1.3).add(vec2(time.mul(0.27), time.mul(0.11)))).toVar();
+        const caustic = float(0).toVar();
+        if (caustics) {
+          If(d.lessThan(6).and(islandEnv.sunDir.y.greaterThan(0.25)), () => {
+            const c2 = ubNoise(w.mul(2.1).add(vec2(time.mul(-0.2), time.mul(0.24))).add(5.3));
+            caustic.assign(pow(float(1).sub(abs(c1.sub(c2))), 14).mul(smoothstep(0.1, 0.6, d)).mul(float(1).sub(smoothstep(1.5, 6, d))).mul(smoothstep(0.25, 0.6, islandEnv.sunDir.y)).mul(ubNoise(w.mul(0.04)).mul(0.8).add(0.6)));
+          });
+        }
+        const bottom = srgb(0.86, 0.78, 0.58).mul(sin(dot(w, vec2(0.4, 0.92)).mul(2.2).add(c1.mul(4))).mul(0.1).add(0.9)).toVar();
+        const grassBed = select(d.greaterThan(1.2).and(d.lessThan(16)), smoothstep(0.55, 0.7, ubFbm(w.mul(0.05).add(3))).mul(smoothstep(1.2, 3, d)).mul(float(1).sub(smoothstep(12, 16, d))), float(0));
+        bottom.assign(mix(bottom, srgb(0.2, 0.3, 0.16), grassBed.mul(0.8)));
+        bottom.mulAssign(caustic.mul(0.35).add(1));
+        const through = exp(d.negate().mul(vec3(1.1, 0.3, 0.22))).toVar();
+        const deepWater = mix(srgb(0.1, 0.6, 0.66), srgb(0.03, 0.22, 0.45), smoothstep(30, 70, off));
+        sea.assign(bottom.mul(through).add(deepWater.mul(float(1).sub(through))));
+        sea.assign(mix(sea, mix(wetSand, srgb(0.45, 0.78, 0.7), 0.3), float(1).sub(smoothstep(0, 1.5, off)).mul(beachK).mul(0.6)));
+        const waves = ubNoise(w.mul(0.3).add(vec2(time.mul(0.22), time.mul(0.08)))).mul(0.6).add(ubNoise(w.mul(0.9).sub(vec2(time.mul(0.35), time.mul(-0.12)))).mul(0.4)).toVar();
+        sea.mulAssign(waves.mul(0.12).add(0.93));
+        const lace = foamLace(w).toVar();
+        const u = fract(off.div(WAVE_SPACING).add(wave));
+        const breakK = smoothstep(-26, -8, coast).mul(float(1).sub(smoothstep(-1, 0.5, coast))).mul(mix(0.25, 1, beachK));
+        const face = smoothstep(0.93, 0.995, u).mul(float(1).sub(smoothstep(0.995, 1, u)));
+        const trail = float(1).sub(smoothstep(0, 0.2, u));
+        const breakers = face.add(trail.mul(0.7).mul(lace)).mul(breakK).mul(smoothstep(0.25, 0.6, ubNoise(w.mul(0.11).add(vec2(time.mul(0.05), 0)))));
+        const lip = float(1).sub(smoothstep(0, beachK.mul(0.6).add(0.5), edge.sub(coast))).mul(mix(0.6, 1, lace));
+        const left = select(wave.greaterThan(0.2), float(1).sub(smoothstep(0, 2.5, edge.sub(coast))).mul(lace).mul(float(1).sub(smoothstep(0.4, 0.9, wave))).mul(beachK), float(0));
+        const surf = float(1).sub(smoothstep(0, 2, off)).mul(lace).mul(float(1).sub(beachK)).mul(0.6);
+        const foam = clamp(max(max(breakers, lip), max(left, surf)), 0, 1).toVar();
+        sea.assign(mix(sea, srgb(0.93, 0.97, 0.96), foam.mul(0.85)));
+        const n = normalize(vec3(waves.sub(0.5).mul(0.3), 1, ubNoise(w.mul(0.5).add(time.mul(0.3))).sub(0.5).mul(0.3))).toVar();
+        const v = normalize(cameraPosition.sub(vec3(w.x, 0, w.y)));
+        const fres = pow(float(1).sub(max(dot(n, v), 0)), 5).mul(0.5).add(0.03);
+        const calm = float(1).sub(foam);
+        glow.addAssign(seaK.mul(calm).mul(skyTint).mul(waves.mul(0.03).add(0.03).add(fres)).mul(float(1).sub(night.mul(0.85))));
+        If(night.lessThan(0.98), () => {
+          const rip = vec2(ubNoise(w.mul(3.1).add(vec2(time.mul(0.9), 0))), ubNoise(w.mul(3.7).sub(vec2(0, time.mul(0.8))).add(7))).sub(0.5);
+          const ns = normalize(n.add(vec3(rip.x, 0, rip.y).mul(0.35)));
+          glow.addAssign(seaK.mul(calm).mul(vec3(1, 0.95, 0.85)).mul(ubGlint(vec3(w.x, 0, w.y), ns, 600)).mul(2.5));
+        });
+      });
+      glow.addAssign(float(1).sub(seaK).mul(sheen).mul(skyTint.mul(0.05).mul(day).add(vec3(1, 0.95, 0.85).mul(ubGlint(vec3(w.x, 0, w.y), vec3(0, 1, 0), 60)).mul(0.5))));
+      out.assign(mix(c, sea, seaK));
+    });
+    out.mulAssign(mix(ubCloudShade(w), 1, water.mul(0.5)));
+    return vec4(out, 1);
+  });
+  mat.colorNode = colour();
+  mat.emissiveNode = glow;
+  addWorldLight(mat, { sirens: true, blasts: true });
+  const geo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((field.minX + field.minX + field.cols * field.cell) / 2, 0, (field.minZ + field.minZ + field.rows * field.cell) / 2);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'island-ground';
+  mesh.receiveShadow = true;
+  void step; void floor;
+  return {
+    mesh,
+    field,
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      tex.dispose();
+      rural?.dispose();
+    },
+  };
+}

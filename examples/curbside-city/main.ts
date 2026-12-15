@@ -475,7 +475,8 @@ const city = new MapCityBuilder(scene, cityBuildData, collision, {
   styledLotDressing: cityNeon === null,
   lotWallColour: (_lot, i) => lotWalls.get(i),
   skipFlatMountains: currentMapId === 'northridge',
-  skipLotBuildings: currentMapId === 'lowkey',
+  // The original's island buildings (`island/islandBuildings.ts`) draw every map's unstyled lots.
+  skipLotBuildings: currentMapId !== 'city',
 });
 if (cityNeon) scene.add(cityNeon.group);
 /**
@@ -2424,6 +2425,8 @@ const curbsideAssetsReady = Promise.all([
   ),
   // v6.6.2: the backdrop's kit pieces baked in before the prewarm (it awaits these).
   backdrop.ready,
+  // The original's dressing models (boats, lighthouse, firehouse: `island/islandModels.ts`).
+  visualParity.ready,
   new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
     const byName = new Map<string, THREE.Object3D>();
     for (const c of gltf.scene.children) byName.set(c.name, c);

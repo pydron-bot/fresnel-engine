@@ -8,6 +8,8 @@ import { RoadGraph, type EdgeSpec, type NodeSpec, type RoadAccess, type RoadKind
 
 /** The original's shipped worlds (`mapChoice.ts` WORLDS): a road linked to one of them runs on out of sight. */
 const WORLDS = new Set(['city', 'lowkey', 'testlake', 'northridge']);
+/** Default ramp length per metre of a deck's height (`mapFile.ts`). */
+const DECK_RAMP_PER_M = 7;
 const liveLink = (id: string | undefined): boolean => !!id && WORLDS.has(id);
 
 /** A map road node as the file has it. */
@@ -23,7 +25,7 @@ interface FileEdge {
   access?: RoadAccess;
   major?: boolean;
   speed?: number;
-  deck?: { height: number; ramp: [number, number] };
+  deck?: { height: number; ramp?: number | [number, number] };
   via?: Array<[number, number]>;
 }
 
@@ -46,9 +48,16 @@ export function graphFromMap(map: CityMapFile): RoadGraph {
     access: e.access,
     major: e.major,
     speed: e.speed,
-    deck: e.deck ? { height: e.deck.height, rampA: e.deck.ramp[0], rampB: e.deck.ramp[1] } : undefined,
+    deck: e.deck ? deckOf(e.deck) : undefined,
   }) as EdgeSpec);
   const g = new RoadGraph(nodes, edges);
   g.cityStreets = map.lots.some((l) => !!l.style);
   return g;
+}
+
+/** A deck as the original reads it (`mapFile.ts` readDeck): ramps one number or [a, b], by default DECK_RAMP_PER_M × height. */
+function deckOf(d: { height: number; ramp?: number | [number, number] }): { height: number; rampA: number; rampB: number } {
+  const r = d.ramp;
+  const [a, b] = r === undefined ? [d.height * DECK_RAMP_PER_M, d.height * DECK_RAMP_PER_M] : typeof r === 'number' ? [r, r] : r;
+  return { height: d.height, rampA: a, rampB: b };
 }
