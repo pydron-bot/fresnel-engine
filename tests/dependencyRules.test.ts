@@ -51,6 +51,7 @@ const KIT_URBAN = new Set([
 
 const KIT_VEHICLES = new Set([
   'ai/autopilot.ts',
+  'assets/carPbrMaps.ts',
   'assets/carShading.ts',
   'assets/carWear.ts',
   'assets/vehicleGlb.ts',
@@ -167,25 +168,16 @@ function resolveRel(fromRel: string, spec: string, allFiles: Set<string>): strin
  * This list MUST ONLY SHRINK — new violations fail the test, and resolved entries must be removed.
  */
 const KNOWN_CORE_VIOLATIONS = new Set([
-  // core -> kit:vehicles (9 edges)
-  'input/actions.ts -> physics/arcadeVehicle.ts',
+  // core -> kit:vehicles (4 remaining edges: pointSteering/pedalZones re-exports & hooks)
   'input/actions.ts -> input/pointSteering.ts',
-  'input/aim.ts -> physics/arcadeVehicle.ts',
-  'input/aim.ts -> input/pointSteering.ts',
   'input/index.ts -> input/pointSteering.ts',
   'input/index.ts -> input/pedalZones.ts',
-  'input/stick.ts -> physics/arcadeVehicle.ts',
   'input/virtualController.ts -> input/pedalZones.ts',
-  'input/virtualController.ts -> physics/arcadeVehicle.ts',
-  // core -> kit:urban (1 edge)
+  // core -> kit:urban (1 remaining edge in off-limits src/vfx/)
   'vfx/decals.ts -> world/worldLight.ts',
-  // core -> game-specific (6 edges)
-  'webgpu/lighting/gi.ts -> webgpu/lighting/interior.ts',
-  'webgpu/materials/surfaceFx.ts -> webgpu/materials/carShowcase.ts',
+  // core -> game-specific (2 remaining edges in off-limits src/webgpu/post/)
   'webgpu/post/post.ts -> webgpu/compute/perfLab.ts',
   'webgpu/post/post.ts -> webgpu/compute/computeGpu.ts',
-  'webgpu/tools/diagnostics.ts -> webgpu/tools/benchmark.ts',
-  'webgpu/water/water.ts -> webgpu/water/boat.ts',
 ]);
 
 describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
@@ -233,5 +225,27 @@ describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
   it('keeps the known allow-list tight (remove fixed violations as they are resolved)', () => {
     const stale = [...KNOWN_CORE_VIOLATIONS].filter((e) => !coreViolations.has(e)).sort();
     expect(stale, 'Fixed violation(s) still listed in KNOWN_CORE_VIOLATIONS — remove them!').toEqual([]);
+  });
+
+  it('keeps the 3 broken 7.0 import cycles resolved (diagnostics<->benchmark, water<->boat, kit:urban<->kit:vehicles)', () => {
+    const edges = new Set<string>();
+    for (const file of files) {
+      if (ROOT_BARRELS.has(file)) continue;
+      const code = readFileSync(resolve(SRC_DIR, file), 'utf8');
+      for (const spec of extractSpecifiers(code)) {
+        const target = resolveRel(file, spec, fileSet);
+        if (target && fileSet.has(target)) edges.add(`${file} -> ${target}`);
+      }
+    }
+    // Cycle 1: diagnostics <-> benchmark
+    expect(edges.has('webgpu/tools/diagnostics.ts -> webgpu/tools/benchmark.ts')).toBe(false);
+    // Cycle 2: water <-> boat
+    expect(edges.has('webgpu/water/water.ts -> webgpu/water/boat.ts')).toBe(false);
+    // Cycle 4: kit:vehicles never imports kit:urban
+    const vehiclesToUrban = [...edges].filter((e) => {
+      const [from, to] = e.split(' -> ');
+      return classify(from) === 'kit:vehicles' && classify(to) === 'kit:urban';
+    });
+    expect(vehiclesToUrban).toEqual([]);
   });
 });

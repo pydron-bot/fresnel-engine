@@ -28,7 +28,7 @@ import { chordBetween, pedalsAt, type PedalCircle, type PedalLayout, type PedalS
 import { safeInsets } from './safeArea';
 import { clampToRect, followThumb, footScale, shapeAxis, shapeStick, type Vec2 } from './stick';
 import type { TouchTuning } from './tuning';
-import { len2 } from '../physics/arcadeVehicle';
+import { len2 } from '../core/math2d';
 
 /** What the move stick does in a mode. */
 export type StickRole = 'walk' | 'drive';

@@ -22,7 +22,7 @@
  *  - Mouse (`attachMouse`): the cursor aims while the mouse is the device in use and was moved or
  *    clicked lately; buttons and the wheel map to actions.
  */
-import { len2, type VehicleControls, type VehicleState } from '../physics/arcadeVehicle';
+import { len2, type VehicleControls, type VehicleKinematics } from '../core/math2d';
 import type { AimState } from './aim';
 import {
   POINT_STEER_DEFAULTS,
@@ -611,7 +611,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
    * steers left/right. `dt` is the sim step this read drives (0 for an extra
    * read, e.g. for rendering). The returned object is reused.
    */
-  readVehicle(car?: VehicleState, dt = 0): VehicleControls {
+  readVehicle(car?: VehicleKinematics, dt = 0): VehicleControls {
     const out = this.vehicleOut;
     const hb = this.bindings.vehicle?.handbrake;
     const boost = this.bindings.vehicle?.boost;

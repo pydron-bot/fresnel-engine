@@ -28,10 +28,8 @@
  * slews round, swapping ends if it's still rolling forward, until they bite.
  */
 
-/** Length of a 2D vector (Math.sqrt of the sum of squares: inlines and allocates nothing, unlike Math.hypot). */
-export function len2(x: number, z: number): number {
-  return Math.sqrt(x * x + z * z);
-}
+import { len2, wrapAngle, type VehicleControls } from '../core/math2d';
+export { len2, wrapAngle, type VehicleControls };
 
 export interface VehicleSpec {
   /** Top forward speed flat out on the level, m/s: the car really reaches it. */
@@ -182,16 +180,6 @@ export function copyVehicleState(dst: VehicleState, src: VehicleState): void {
   dst.signalEdge = src.signalEdge;
   dst.signalNode = src.signalNode;
   dst.body = src.body;
-}
-
-export interface VehicleControls {
-  /** -1 (brake/reverse) .. 1 (full throttle) */
-  throttle: number;
-  /** -1 (left) .. 1 (right), screen-relative when driving up the screen */
-  steer: number;
-  handbrake: boolean;
-  /** Nitro: more power and a higher top speed while held (the caller meters the tank). */
-  boost?: boolean;
 }
 
 /**
@@ -498,14 +486,6 @@ export function driverDoorPosition(s: VehicleState, offset = (s.body ?? CAR_BODY
   const fx = Math.sin(s.heading);
   const fz = Math.cos(s.heading);
   return { x: s.x + lx * offset + fx * 0.3, z: s.z + lz * offset + fz * 0.3 };
-}
-
-export function wrapAngle(a: number): number {
-  const TAU = Math.PI * 2;
-  a %= TAU;
-  if (a > Math.PI) a -= TAU;
-  else if (a <= -Math.PI) a += TAU;
-  return a;
 }
 
 /** Shortest-path angle interpolation, for render smoothing. */

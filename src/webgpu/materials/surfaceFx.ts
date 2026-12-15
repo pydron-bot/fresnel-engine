@@ -23,7 +23,7 @@ import { applySpecularAa } from '../terrain/surface';
 type N = any;
 
 export { hexTileTaps, sampleHexTiled, type HexTileTap } from '../terrain/surface';
-export { metamaterialPaintColor, retroreflectEmissive, type MetamaterialPaintOptions, type RetroreflectOptions } from './carShowcase';
+export { metamaterialPaintColor, retroreflectEmissive, type MetamaterialPaintOptions, type RetroreflectOptions } from './opticalEffects';
 export { rainRippleSlope } from '../water/ripples';
 
 /**

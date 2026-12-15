@@ -18,7 +18,7 @@
 import * as THREE from 'three/webgpu';
 import { GROUPS, type Settings } from '../core/features';
 import type { GpuTimer } from '../core/timing';
-import { BENCH_TARGETS, clearBaseline, formatBenchReport, loadBaseline, saveBaseline, type BenchReport, type BenchTarget } from './benchmark';
+import { BENCH_TARGETS, clearBaseline, formatBenchReport, loadBaseline, saveBaseline, type BenchReport, type BenchTarget } from './benchTypes';
 import { appInfo } from '../core/appInfo';
 
 interface PassRec { uid: string; label: string; t0: number; draws0: number; tris0: number; childCpu: number; childDraws: number; childTris: number }

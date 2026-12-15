@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### 7.0 Split Step 1 — Break Import Cycles & Shrink `core → kit` Debt (`ext/split-cycles`)
+- **Broke 3 of 4 import cycles** (the 4th, `world/cityMap.ts ↔ world/propInstancer.ts`, is in off-limits `src/world/` city-builder files this round):
+  1. `webgpu/tools/diagnostics.ts ↔ webgpu/tools/benchmark.ts`: extracted shared `BenchReport`/`BenchRow`/`BENCH_TARGETS`/baseline/formatter helpers into core leaf `src/webgpu/tools/benchTypes.ts` (re-exported by `benchmark.ts`).
+  2. `webgpu/water/water.ts ↔ webgpu/water/boat.ts`: moved `WakeField` interface into `water.ts` (re-exported by `boat.ts`).
+  3. `kit:urban ↔ kit:vehicles`: extracted vehicle PBR maps (`PbrTextureSet`, `createUrbanMetalPbrMaps`, `createCarDetailPbrMaps`) into `src/assets/carPbrMaps.ts` (`kit:vehicles`) so `assets/vehicleGlb.ts` no longer imports `world/urbanTextures.ts`.
+- **Eliminated 9 of 16 `core → kit/game-specific` edges** (shrinking `KNOWN_CORE_VIOLATIONS` in `tests/dependencyRules.test.ts` from **16 → 7**):
+  - Extracted `len2`, `wrapAngle`, `screenHeading`, `VehicleControls`, `VehicleKinematics` into `src/core/math2d.ts` (re-exported from `arcadeVehicle.ts` & `pointSteering.ts`), clearing 5 `input/*` edges.
+  - Extracted `metamaterialPaintColor` & `retroreflectEmissive` into `src/webgpu/materials/opticalEffects.ts` (`core`), clearing `surfaceFx.ts → carShowcase.ts`.
+  - Inlined `PAVILION` bounds in `gi.ts`, clearing `gi.ts → interior.ts`.
+- **Public API proof:** Added `tests/publicApiStable.test.ts` verifying `src/index.ts` exports remain unchanged, and added cycle-regression assertions to `tests/dependencyRules.test.ts`.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
