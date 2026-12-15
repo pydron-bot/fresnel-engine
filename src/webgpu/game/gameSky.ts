@@ -86,6 +86,12 @@ export class GameSky implements PipelineSkySource {
   rain = 0;
   wind = 1;
   cloudCoverage: number;
+  /**
+   * The volumetric cloud look beyond coverage (6.12): cloud type (0 stratus → 1 cumulonimbus), density, silver lining,
+   * cirrus amount, base altitude (m), phase model ('Horizon (Nubis)' | 'RDR2' | 'Ghost') and noise
+   * ('Alligator (Nubis³)' | 'Perlin-Worley'). Unset fields keep the cloud system's defaults.
+   */
+  cloudLook: { type?: number; density?: number; silver?: number; cirrus?: number; altitude?: number; phase?: string; noise?: string } = {};
   autoExposure: boolean;
   /** Scales of the three light sources (sun/moon key, IBL environment, hemisphere fill). */
   sunIntensity = 1;
@@ -301,9 +307,13 @@ export class GameSky implements PipelineSkySource {
       cs.update(this.pipeline.renderer, cam, this.time, this.wind, this.rain, this.sunDir, this.sun.color, this.night, {
         volumetric: s.clouds === 'volumetric',
         coverage: this.cloudCoverage,
-        type: 0.62,
-        phase: 'Horizon (Nubis)',
-        noise: 'Alligator (Nubis³)',
+        type: this.cloudLook.type ?? 0.62,
+        density: this.cloudLook.density,
+        silver: this.cloudLook.silver,
+        cirrus: this.cloudLook.cirrus,
+        altitude: this.cloudLook.altitude,
+        phase: this.cloudLook.phase ?? 'Horizon (Nubis)',
+        noise: this.cloudLook.noise ?? 'Alligator (Nubis³)',
         shadows: !!s.cloudShadows,
       });
     }

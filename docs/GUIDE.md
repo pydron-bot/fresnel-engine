@@ -338,6 +338,13 @@ pipeline. It consists of:
 - **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
   when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
   `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
+  Their look beyond coverage is `sky.cloudLook` (type, density, silver, cirrus, altitude, phase, noise; 6.12). Their
+  cost is `sky.cloudSystem.quality` (6.12, `CloudQuality`): `block` (`'auto'` = one ray per 4×4 block per frame, 2×2
+  near or inside the deck), `lightMap` (precomputed sun optical depth instead of 6 taps per step), `lod` (detail
+  fades with distance, far steps lengthen) and `skyMask` (covered pixels skip the resolve; frames with no sky in
+  view skip the clouds entirely). The default is all on; `CLOUD_QUALITY_CLASSIC` restores the 6.11 path. Cloud Lab
+  (`examples/cloud-lab`) shows each one and times them. Note: the post chain treats depth ≥ 0.9995 as sky, about
+  2000 × the camera's near plane with a standard depth buffer, so a far view needs a near plane to match.
 
 ```ts
 const sky = new GameSky(scene, pipeline, {

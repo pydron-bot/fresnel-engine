@@ -1,5 +1,40 @@
 # Changelog
 
+## 6.12.0
+
+### Volumetric clouds: 6.12 cost controls (`src/webgpu/sky/clouds.ts`, `CloudQuality`)
+- **4×4 ray amortisation** (`quality.block`, default `'auto'`): one ray per 4×4 block per frame in a Bayer order
+  (Horizon's scheme), refreshed pixels blend 0.5 toward the new ray; `'auto'` keeps 2×2 within 400 m of the deck
+  (fast parallax would smear a 16-frame history).
+- **Sun light map** (`quality.lightMap`): a 512×1024 RGBA16F opacity-shadow map of optical depth to the deck top at 8
+  height slices along the sun, stored in wind-drifted coordinates (the density field only slides with the wind), so it
+  stays valid as the clouds drift and is rebuilt only when the sun, the cloud settings or the camera's drifted
+  position move (~0.6–1.4 ms per rebuild). Replaces the 6 extra density taps per lit step; the cone remains the
+  fallback outside the 32 km map.
+- **Distance LOD** (`quality.lod`): the ~320 m and ~920 m detail erosion fade out over 4–7 km and 10–18 km (replaced
+  by their average effect, so coverage holds), and steps lengthen up to 2.2× past 7 km.
+- **Sky mask** (`quality.skyMask`): the resolve skips scene-covered pixels; frames with no view ray above the horizon
+  (camera under the deck) skip both passes.
+- `CLOUD_QUALITY_DEFAULT` (all on) / `CLOUD_QUALITY_CLASSIC` (the 6.11 path); `CloudSystem.quality`,
+  `sunOpticalDepth`, `invalidateLightMap`, `lightMapTexture`; `VolumetricCloudsNode.lastBlock` / `marchedFrames` /
+  `skippedFrames`. `GameSky.cloudLook` passes type, density, silver, cirrus, altitude, phase and noise through.
+- Measured on a Quadro P1000, WebGPU, 1280×720, cloud passes alone (best of 6 × 40 runs):
+
+  | View | 6.11 | 4×4 only | light map only | LOD only | 6.12 (all) |
+  |---|---|---|---|---|---|
+  | Ground | 2.31 ms | 1.12 | 2.05 | 2.16 | **0.68** |
+  | Below the deck (900 m) | 2.06 | 0.84 | 1.85 | 2.05 | **0.72** |
+  | Inside the deck | 2.60 | 1.16 | 2.29 | 2.48 | **2.20** (2×2 kept) |
+  | Above the deck | 3.39 | 1.67 | 2.82 | 2.75 | **0.85** |
+  | Looking down, under the deck | 0.41 | 0.35 | 0.36 | 0.36 | **0.005** (skipped) |
+
+### Cloud Lab tech demo (`examples/cloud-lab`, on the hub)
+- Free flight over a 32 km mountain valley (mouse look / WASD / Space–Q / Shift, touch move + look + climb), jump
+  points (ground, below, inside, above, look down) and an auto tour up through the deck; live cloud look, time of day,
+  haze and the cost controls; step-cost heat map; a GPU timer that runs the cloud passes back to back for 6.11 vs
+  6.12 at the current view. `scripts/cloud-bench.mjs` drives it on a real GPU (screenshots + timings per view).
+- Header comments in `clouds.ts` corrected (0.75× resolve / 0.375× march, 10-step reflection dome).
+
 ## 6.11.1
 
 ### Curbside front-door UI 1:1 port (`ext/front-door`)
