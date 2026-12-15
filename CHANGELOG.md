@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### UI Kit Phase 2 — HUD & Game Screens (`ext/ui-screens`)
+- **`src/ui/mapProjection.ts`** (core, exported from `src/index.ts`): 1:1 full-map pan/zoom/clamp math (`mapScaleLimits`, `mapOpenView`, `mapClampView`, `mapZoomView`, `mapPanView`, `mapZoomStep`, `mapToScreen`, `mapToWorld`) and circular radar projection (`projectRadarBlip`, `RADAR_LEGEND`).
+- **`src/ui/hudScreens.ts`** (core, exported from `src/index.ts`): 1:1 `WantedHudModel`/`WantedHudWidget`, `ScoreHudWidget`, `RadioToastWidget`, `AreaCardWidget`, `MomentCardWidget`, `CharacterPickerScreen`, `HowToPlaySheet`, `EndRunOverlay` (WASTED/BUSTED), `JobCompleteCard`, `PerkPickerOverlay`, `StampBanner`, and `FullMapOverlay`.
+- **Preview, Tests & Wiring**: Extended `examples/curbside-ui/` with all Phase 2 screens driven by Task 12 story/CRED state, added `tests/uiScreens1to1.test.ts` pinned against `tests/fixtures/curbsideUiScreens1to1.json` (`< 1e-9`), and wrote `docs/WIRING_TASK13_UI_SCREENS.md`.
+
+### Story, Progression, Save & WASTED/BUSTED State Machines (`ext/story-logic`)
+- **`src/core/storyState.ts`** (core, exported from `src/index.ts`): pure `LifeCycleStateMachine` (3.0 s WASTED → hospital, 3.5 s BUSTED + vehicle pull-out → police station steps, post-opening safe-house load spawn), `ColdOpenMachine` (`2 s` chase wait, `6 s` crash / `10 s` fallback, `2★` + `openingDone`), and multi-arc `StoryJobDef` queue (`storyArcRings`, `nextStoryJobInArc`, `storyReplayJob`).
+- **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).
+- **Tests & Wiring**: Added `tests/storyLogic1to1.test.ts` pinned against `tests/fixtures/curbsideStory1to1.json` and `docs/WIRING_TASK12_STORY.md`.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
@@ -193,6 +205,11 @@ An external tester's report (NVIDIA Quadro P1000, Chrome 153, 1280×720, on 6.5.
   never import `examples/` or game-specific modules, starting with a tight, shrinking allow-list of the 16 existing
   pre-7.0 edges.
 - Marked genre-specific sections in **`docs/GUIDE.md`** that will move to kits in 7.0.
+
+### Engine UI Kit (Phase 1) & 1:1 Curbside UI Preview (`ext/ui-kit`)
+- **`src/ui/domWrite.ts`, `src/ui/tap.ts`, `src/ui/menuNav.ts`, `src/ui/menuStack.ts`, `src/ui/settingsSheet.ts`, `src/ui/screens.ts`** (all exported from `src/index.ts`): reusable engine-generic UI kit with change-only DOM writers, multi-touch-safe `TapTracker`/`onTap`, spatial keyboard/gamepad `MenuNav` + `selectNearestNavIndex`, `MenuStack` + 2-tap `ConfirmArm` + `RotateOverlay`/`CountdownOverlay`, sanitized `SettingsStore<T>` + declarative 2-column `SettingsSheet`, and `TitleScreenShell`/`PauseOverlayShell`/`ToastBanner`/`SpeechBubbleOverlay`.
+- **`examples/curbside-ui/`**: standalone 1:1 Curbside Title Screen (fresh / post-opening / post-`s2-noise` gating), Options screen (including the `HANDLING` slider group backed by a stub matching `examples/curbside-city/handlingSettings.ts`), Pause overlay (2-tap `RESTART`/`QUIT`), Toast, and world-projected Speech Bubbles.
+- **Tests & Wiring**: Added `tests/uiKit1to1.test.ts` pinned against `tests/fixtures/curbsideUiKit1to1.json` and `docs/WIRING_TASK10_UI_KIT.md`.
 
 ### Curbside 1:1 UI & story port plan (`ext/ui-story-plan`)
 - Added **`docs/UI_STORY_PORT_PLAN.md`**: full read-only inventory of original Curbside's `src/ui/` (100 files,
