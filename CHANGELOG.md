@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
 Next to the original, the port looked washed out and grey. Each difference was found by running the original (0.74.2)
