@@ -9,14 +9,17 @@
  *   warm sodium colour `#ffb866`.
  * - Asymmetric Gaussian wet-road streak (`pGlint`): elongated `3.6 m` toward the camera, `1.3 m` away,
  *   `0.4 m` across (`σ² = 0.16`), active at night (`0.55` base) and boosted by rain (`+0.6 * wetness`).
- * - Provides both a reusable TSL node (`lampPoolAndStreakNode`) for road shaders and a standalone
- *   1-draw `LampStreakOverlay` instanced mesh for dropping streaks onto any road without modifying its shader.
+ * - Provides both a reusable TSL node (`lampGlints`, reading the world's lamp table as the original's `pLampGlints`
+ *   does) to fold into a road material's emission (Curbside's paving: no draw of its own), and a standalone 1-draw
+ *   `LampStreakOverlay` instanced mesh for dropping streaks onto any road without modifying its shader (streaks
+ *   only: the road's own material takes the lamps' light pool).
  */
 import * as THREE from 'three/webgpu';
 import {
-  cameraPosition, dot, exp, float, Fn, instancedBufferAttribute, length, max,
-  mx_noise_float, positionWorld, select, smoothstep, uniform, vec2, vec3, vec4,
+  Break, cameraPosition, dot, exp, float, floor, Fn, If, instancedBufferAttribute, ivec2, length, Loop, max,
+  positionWorld, select, smoothstep, uniform, vec2, vec4,
 } from 'three/tsl';
+import { worldFbm, worldLight } from './worldLight';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -94,6 +97,52 @@ export function evalNightDampCpu(fbmVal: number, kerbDist: number, night: number
   const damp = smoothstepCpu(0.42, 0.78, fbmVal);
   const gutterBias = 1.0 - 0.5 * smoothstepCpu(0.8, 4.0, kerbDist);
   return night * (0.3 + 0.7 * damp) * gutterBias * lkWet;
+}
+
+/**
+ * One lamp head's streak in the damp road at world `wp` (xz), as the camera sees it (the original's `pGlint`): the
+ * head's reflection point on the road, stretched 3.6 m toward the camera, 1.3 m away and 0.4 m across.
+ */
+export function lampGlint(wp: N, lamp: N): N {
+  const cam = cameraPosition as N;
+  const t = cam.y.div(cam.y.add(UB_LAMP_H));
+  const at = cam.xz.add(lamp.sub(cam.xz).mul(t)).toVar();
+  const toward = cam.xz.sub(at).toVar();
+  const len = length(toward) as N;
+  const u = (select(len.greaterThan(0.01), toward.div(max(len, 0.01)), vec2(0, 1)) as N).toVar();
+  const d = wp.sub(at).toVar();
+  const along = dot(d, u);
+  const across = d.x.mul(u.y).sub(d.y.mul(u.x));
+  const a = select(along.greaterThan(0), along.div(3.6), along.div(1.3));
+  return exp(a.mul(a).negate().sub(across.mul(across).div(0.16)));
+}
+
+/**
+ * The streaks of every lamp head the world's lamp table (`worldLight.lampGrid`, `useLampField`) lists for `wp`'s
+ * 12 m cell (the original's `pLampGlints`): fold into a road material's emission as
+ * `lampColor × lampGlints(wp) × sheen × (0.55 + 0.6 × wetness)` (no draw of its own, 0 by day with the sheen).
+ */
+export function lampGlints(wpIn: N): N {
+  return Fn(() => {
+    const wp = vec2(wpIn).toVar();
+    const info = worldLight.lampGridInfo;
+    const sum = float(0).toVar();
+    const c = (floor(wp.sub(info.xy).mul(1 / LAMP_FIELD_CELL)) as N).toVar();
+    If(c.x.greaterThanEqual(0).and(c.y.greaterThanEqual(0)).and(c.x.lessThan(info.z)).and(c.y.lessThan(info.w)), () => {
+      const ci = (ivec2(c) as N).toVar();
+      Loop(LAMP_FIELD_SLOTS / 2, ({ i }: { i: N }) => {
+        const h = (worldLight.lampGrid as N).load(ivec2(ci.x.mul(LAMP_FIELD_SLOTS / 2).add(i), ci.y)).toVar();
+        If(h.x.greaterThan(9.0e4), () => {
+          Break();
+        });
+        sum.addAssign(lampGlint(wp, h.xy));
+        If(h.z.lessThan(9.0e4), () => {
+          sum.addAssign(lampGlint(wp, h.zw));
+        });
+      });
+    });
+    return sum;
+  })();
 }
 
 /** Bake up to `LAMP_FIELD_SLOTS` (8) nearest reaching lamp heads per 12 m cell into a `FloatType` `DataTexture`. */
@@ -292,14 +341,7 @@ export class LampStreakOverlay {
       const lz = aHead.y;
       const lampXZ = vec2(lx, lz);
 
-      // 1. Analytic lamp pool (`ubLampTerm` on y=0 road surface, normal +Y)
-      const dx = lx.sub(wp.x);
-      const dz = lz.sub(wp.y);
-      const d2 = dx.mul(dx).add(dz.mul(dz)).add(UB_LAMP_H * UB_LAMP_H);
-      const reach = max(float(1.0).sub(d2.div(LAMP_REACH2)), float(0.0));
-      const ndl = float(UB_LAMP_H).div(d2.sqrt());
-      const pool = ndl.mul(reach).mul(reach).mul(float(34.0).div(d2.add(7.0)));
-
+      // (No lamp pool here: the road's own material takes the lamps' light, `addWorldLight` / `streetLight`.)
       // 2. Asymmetric wet-road streak (`pGlint`: 3.6 m toward camera, 1.3 m away, 0.4 m across)
       const camXZ = cameraPosition.xz as N;
       const camY = max(cameraPosition.y, float(1.0));
@@ -314,12 +356,12 @@ export class LampStreakOverlay {
       const a = select(along.greaterThan(0.0), along.div(3.6), along.div(1.3));
       const glint = exp(a.mul(a).negate().sub(across.mul(across).div(0.16)));
 
-      // 3. Night damp sheen (`pDamp`)
-      const nDamp = smoothstep(0.42, 0.78, mx_noise_float(vec3(wp.mul(0.22).add(7.0), 0.5)).mul(0.5).add(0.5));
+      // 3. Night damp sheen (`pDamp`: the original's `ubFbm`)
+      const nDamp = smoothstep(0.42, 0.78, worldFbm(wp.mul(0.22).add(7.0)));
       const pSheen = uNight.mul(float(0.3).add(nDamp.mul(0.7))).mul(uLkWet);
       const streakBoost = float(0.55).add(uWetness.mul(0.6));
 
-      const total = pool.mul(uNight).mul(0.28).add(glint.mul(pSheen).mul(streakBoost));
+      const total = glint.mul(pSheen).mul(streakBoost);
       return vec4(uLampColor.mul(total), 1.0);
     })();
 

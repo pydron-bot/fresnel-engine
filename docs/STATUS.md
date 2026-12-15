@@ -17,7 +17,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.9.0 | Active ragdolls (player and pedestrians); explosions, fire and smoke on `EffectsSystem` with SFX Lab flipbooks |
 | 6.10.0 | Map fidelity: the original's island builders (paving, buildings, ground, water, models, Northridge forest and relief) |
 | 6.10.1 | Map edges: the City ends at the sea, bridges over open water with crossings to the next map, the original's sky; first-person tracer fix; time-sliced prewarm |
-| 6.11.0 | See its CHANGELOG section (Phase 6 weather wiring), if released |
+| 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
 
@@ -34,6 +34,21 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
+   - **map edges (6.10.1):**
+     - there's no sea to swim or sink in: cars and people driven or walked off the shore stay on the water;
+     - people can walk the causeways;
+     - the causeways' shape nodes may make bridge traffic stop for crossings; unchecked;
+     - the buoys don't bob;
+     - no jersey barriers at Northridge's closed north road;
+     - police don't follow a wanted player across a crossing;
+     - phone night lighting is brighter than the original's;
+   - **weather and world effects (6.11.0):**
+     - fireworks, searchlights, sprinklers and flyovers (`src/world/worldEffects.ts`) are not wired;
+     - weather isn't saved, because the story save isn't wired into main.ts (`CurbsideWeather.save()`/`restore()` are ready);
+     - steam puffs are soft discs, not the original's textured wisps;
+     - snowflakes are world-sized, at most 280 against the original's 900;
+     - tyre spray in the rain is wired but not visually confirmed;
+     - on high tiers, rain switches SSR on during real showers (existing behaviour);
    - **no strafing on foot in top-down view.** With the mouse aiming, WASD walks toward the cursor instead of
      moving in screen directions. In the original, on-foot movement and aim are separate and both screen-relative
      (`src/core/input.ts`: `move` is screen-relative with y = screen-up, `aim` is a separate screen-relative vector), so

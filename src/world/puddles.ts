@@ -22,13 +22,30 @@ export function cityGutterMask(kerbDist: number): number {
   return 0.45 + (1.0 - 0.45) * (1.0 - ss(0.6, 3.0, kerbDist));
 }
 
-/** Pure CPU hash matching `ubHash(p)` (`fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453)`). */
-export function puddleHashCpu(px: number, pz: number): number {
-  const s = Math.sin(px * 127.1 + pz * 311.7) * 43758.5453;
-  return s - Math.floor(s);
+/** One PCG round of a lattice point (the original's `ubPcg` over `ivec2(p) + 1048576`), as a 32-bit word. */
+function pcgWord(ix: number, iz: number): number {
+  const v = (Math.imul((ix + 1048576) >>> 0, 1597334677) ^ Math.imul((iz + 1048576) >>> 0, 3812015801)) >>> 0;
+  const state = (Math.imul(v, 747796405) + 2891336453) >>> 0;
+  const word = Math.imul((state >>> ((state >>> 28) + 4)) ^ state, 277803737) >>> 0;
+  return ((word >>> 22) ^ word) >>> 0;
 }
 
-/** Pure CPU value noise matching `ubNoise(p)`. */
+/**
+ * Pure CPU `ubHash(p)` (`shaderLib.ts`): the lattice point `ivec2(p)` through one PCG round, 0..1. (6.10.x: was a
+ * `fract(sin(dot(p, …)))` hash the original doesn't use.)
+ */
+export function puddleHashCpu(px: number, pz: number): number {
+  return pcgWord(Math.trunc(px), Math.trunc(pz)) / 4294967296;
+}
+
+/** The shared 256² noise texture's byte at lattice (x, z), 0..1 (`makeWorldNoiseTexture`, wrapped). */
+function noiseTexel(x: number, z: number): number {
+  const ix = ((x % 256) + 256) % 256;
+  const iz = ((z % 256) + 256) % 256;
+  return ((pcgWord(ix, iz) >>> 24) & 255) / 255;
+}
+
+/** Pure CPU `ubNoise(p)`: the noise texture read bilinearly at the smoothstepped cell position. */
 export function puddleNoiseCpu(px: number, pz: number): number {
   const ix = Math.floor(px);
   const iz = Math.floor(pz);
@@ -36,20 +53,20 @@ export function puddleNoiseCpu(px: number, pz: number): number {
   const fz = pz - iz;
   const ux = fx * fx * (3 - 2 * fx);
   const uz = fz * fz * (3 - 2 * fz);
-  const a = puddleHashCpu(ix, iz);
-  const b = puddleHashCpu(ix + 1, iz);
-  const c = puddleHashCpu(ix, iz + 1);
-  const d = puddleHashCpu(ix + 1, iz + 1);
+  const a = noiseTexel(ix, iz);
+  const b = noiseTexel(ix + 1, iz);
+  const c = noiseTexel(ix, iz + 1);
+  const d = noiseTexel(ix + 1, iz + 1);
   return a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz;
 }
 
-/** 3-octave FBM matching `ubFbm(p)`. */
+/** `ubFbm(p)`: three octaves (0.6, 0.28, 0.12; ×2.13 + 17, ×4.37 + 41). */
 export function puddleFbmCpu(px: number, pz: number): number {
   return (
-    puddleNoiseCpu(px, pz) * 0.5 +
-    puddleNoiseCpu(px * 2.0, pz * 2.0) * 0.25 +
-    puddleNoiseCpu(px * 4.0, pz * 4.0) * 0.125
-  ) / 0.875;
+    puddleNoiseCpu(px, pz) * 0.6 +
+    puddleNoiseCpu(px * 2.13 + 17, pz * 2.13 + 17) * 0.28 +
+    puddleNoiseCpu(px * 4.37 + 41, pz * 4.37 + 41) * 0.12
+  );
 }
 
 /**
@@ -114,14 +131,24 @@ export function createPuddleUniforms(): PuddleUniforms {
   };
 }
 
+/** The lattice hash and fBm the puddles are read with (the original's `ubHash` / `ubFbm`, e.g. `worldFbm`). */
+export interface PuddleNoise {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  hash: (p: any) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  fbm: (p: any) => any;
+}
+
 /**
- * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node.
+ * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node (the original's `pWet`).
  * Returns `{ color, emissive, puddle }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
+ * `noise`: the hash and fBm to read (pass the world's `ubHash` / `worldFbm` for the original's exact puddles; the
+ * default is a self-contained sine-hash value noise of the same shape).
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any, gutterNode: any, u: PuddleUniforms) {
+export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any, gutterNode: any, u: PuddleUniforms, noise?: PuddleNoise) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const hash2 = (p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453));
+  const hash2 = noise?.hash ?? ((p: any) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const noise2 = (p: any) => {
     const i = floor(p);
@@ -134,8 +161,8 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
     return mix(mix(a, b, s.x), mix(c, d, s.x), s.y);
   };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const fbm2 = (p: any) =>
-    noise2(p).mul(0.5).add(noise2(p.mul(2.0)).mul(0.25)).add(noise2(p.mul(4.0)).mul(0.125)).div(0.875);
+  const fbm2 = noise?.fbm ?? ((p: any) =>
+    noise2(p).mul(0.6).add(noise2(p.mul(2.13).add(17.0)).mul(0.28)).add(noise2(p.mul(4.37).add(41.0)).mul(0.12)));
 
   const puddle = smoothstep(
     float(0.74).sub(u.uWetness.mul(0.12)),

@@ -16,7 +16,8 @@
  * Rendering: WebGPU-native — `GamePipeline` (WebGPURenderer + TSL post chain; three's WebGL 2 backend with
  * `?backend=webgl`) and `GameSky` (physical atmosphere, sun/moon shadows, IBL, clouds); every engine module it uses
  * draws with node materials. URL: `?map=city|lowkey|northridge|testlake`, `?tier=phone|low|medium|high|ultra`,
- * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|snow`, `?look=x,z`, `?demo=auto`.
+ * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
+ * `?demo=auto`.
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -112,6 +113,9 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import {
+  CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode,
+} from './curbsidePhase6';
 import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
@@ -251,7 +255,6 @@ import {
   type DynamicObstacle,
   type QualityTier,
   type RadarBlip,
-  type WeatherMode,
   type WorldMapMarker,
   CarEngineAudio,
   createCarSound,
@@ -1659,8 +1662,10 @@ let lastDriveSteer = 0;
 let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
 const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
 const weather = new WeatherSystem(scene, 560, 280);
-const defaultWeather: WeatherMode = currentMapMeta.hasSnow ? 'snow' : 'clear';
-weather.setMode(defaultWeather, true);
+// Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
+const curbsideWeather = new CurbsideWeather(currentMapId);
+const defaultWeather: CurbsideWeatherMode = 'auto';
+curbsideWeather.drive(weather);
 
 // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
 const packageDefs = cityData.content?.packages ?? [];
@@ -2542,8 +2547,29 @@ function syncCarWear(): void {
 /** The cars' effects frame (reused). */
 const carFxFrame: CarFxFrame = {
   dt: 0, time: 0, player: null, throttle: 0, handbrake: false, focusX: 0, focusZ: 0, view: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
-  night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: null,
+  night: 0, wetness: 0, rain: 0, snow: 0, scale: 1, surfaceAt: null, lawnAt: null, wetAt: visualParity.waterAt,
 };
+/**
+ * Phase 6 (`curbsidePhase6.ts`): the City's night steam and the bodies on the water (rings with the cars' glows, the
+ * wake in the island water, splashes), through the shared particles and glow batch: no draws of their own.
+ */
+// (The original's vents replace the map builder's own road steam.)
+city.group.getObjectByName('city-steam-vents')?.removeFromParent();
+const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
+carFxFrame.extraGlows = phase6.glows;
+function stepPhase6(dt: number): void {
+  phase6.beginBodies();
+  if (onFoot) phase6.addBody('player', player.position.x, 0.35, player.position.z, 0.55, 1);
+  phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
+  for (const a of traffic.agents) if (!a.away) phase6.addBody(`t${a.id}`, a.sim.x, 0.5, a.sim.z, 1.45, 3);
+  const focus = onFoot ? player.position : car.position;
+  // The see-through (tilt and chase views) and Northridge's crowns open round the player.
+  aimSeeThrough({
+    on: seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: firstPerson || hoodView }),
+    alive: !ended, x: focus.x, z: focus.z, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position, forest: currentMapId === 'northridge',
+  });
+  phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: 1.1, windZ: 0.4 });
+}
 const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
 const trafficLamps = { brake: 0, head: 0 };
 // Traffic cars carry the bodies' poses and the render-side lamps (the original draws every car the same way).
@@ -3725,11 +3751,11 @@ const timeBtn = mkBtn('Night Neon', () => {
   timeBtn.textContent = TIMES[timeIdx].label;
 });
 
-const WEATHERS: WeatherMode[] = ['rain', 'storm', 'clear', 'snow'];
+const WEATHERS: CurbsideWeatherMode[] = ['auto', 'rain', 'storm', 'clear', 'snow'];
 let wIdx = Math.max(0, WEATHERS.indexOf(defaultWeather));
 const weatherBtn = mkBtn(defaultWeather[0].toUpperCase() + defaultWeather.slice(1), () => {
   wIdx = (wIdx + 1) % WEATHERS.length;
-  weather.setMode(WEATHERS[wIdx]);
+  curbsideWeather.force(WEATHERS[wIdx]);
   weatherBtn.textContent = WEATHERS[wIdx][0].toUpperCase() + WEATHERS[wIdx].slice(1);
 });
 
@@ -4840,8 +4866,9 @@ const loop = new EngineLoop({
       sunDir: sky.sunDir,
       night: sky.night,
       skyZenith: sky.skyZenith,
-      rain: sky.rain,
-      snow: weather.mode === 'snow' ? 1 : 0,
+      rain: curbsideWeather.rain,
+      wetness: curbsideWeather.wetness,
+      snow: curbsideWeather.cover,
     });
 
     // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
@@ -6086,19 +6113,26 @@ const loop = new EngineLoop({
     clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
     clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
     sky.hour = clock.hour;
+    curbsideWeather.step(dt);
+    curbsideWeather.drive(weather);
+    rainBeforeSky(sky, curbsideWeather.rain);
     sky.update(camera.position);
+    rainAfterSky(sky, curbsideWeather.rain);
     worldLight.time.value = simTime;
     worldLight.night.value = sky.night;
     worldLight.late.value = sky.late;
     worldLight.mist.value = sky.mist;
     worldLight.skyTint.value.copy(sky.skyTint);
     blastFlashes.step(paused || ended ? 0 : dt);
-    weather.update(dt, camera.position, 2.2, 0.8);
+    // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
+    if (isOverheadNow) weather.update(dt, camera.position, 3.5, 2, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
+    else weather.update(dt, camera.position, 2.2, 0.8, { night: sky.night });
     city.update(simTime, Math.max(0.25, weather.wetness), sky.night);
     // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
     streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
     rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
     // v6.4.0 Curbside Phase 3: every car's body, marks, smoke, lights and the player's engine this frame.
+    stepPhase6(paused || ended ? 0 : dt);
     updateCarFx(paused || ended ? 0 : dt);
     particles.update(dt, 1.2, 0.5);
     decals.update(dt);
@@ -6465,9 +6499,11 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
     settings.dayCycle = false;
   }
   const rainParam = urlParams.get('rain');
-  if (rainParam === '0' || rainParam === 'off') weather.setMode('clear', true);
-  else if (rainParam === '1' || rainParam === 'on') weather.setMode('rain', true);
-  else if (rainParam === 'snow') weather.setMode('snow', true);
+  const rainMode: CurbsideWeatherMode | null = rainParam === '0' || rainParam === 'off' ? 'clear' : rainParam === '1' || rainParam === 'on' ? 'rain' : rainParam === 'snow' || rainParam === 'storm' ? rainParam : null;
+  if (rainMode) {
+    curbsideWeather.force(rainMode, true);
+    weatherBtn.textContent = rainMode[0].toUpperCase() + rainMode.slice(1);
+  }
 }
 
 const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
@@ -6477,6 +6513,8 @@ Object.assign(window, {
     controls,
     // 6.10.1: per-step times of the last tier change, and the change itself (await it).
     tierStepMs, applyTier,
+    // Phase 6: the weather cycle and the world effects (steam, water bodies).
+    curbsideWeather, phase6,
     // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
     carFx,
     // v6.6.0: knocked furniture, snapped poles, wall breaches.
@@ -6588,8 +6626,8 @@ Object.assign(window, {
       sky.hour = clock.hour;
       timeBtn.textContent = h >= 20 || h < 6 ? 'Night Neon' : h >= 16 ? 'Sunset' : 'Day';
     },
-    setWeather: (m: WeatherMode) => {
-      weather.setMode(m, true);
+    setWeather: (m: CurbsideWeatherMode) => {
+      curbsideWeather.force(m, true);
       weatherBtn.textContent = m[0].toUpperCase() + m.slice(1);
     },
     setHeat: (h: number) => {
@@ -6787,6 +6825,8 @@ function prewarmCurbside(): Promise<void> {
       // `ubStreetLight`); added once, before the warm-up compiles them.
       addWorldLightTo(scene);
       addWorldLightTo(weaponsPrewarm);
+      // Phase 6: the see-through cut in the City's buildings and Northridge's crowns, before they compile.
+      applySeeThrough(currentMapId, [city.group, ...(cityNeon ? [cityNeon.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]);
       unlightWorldIbl();
       // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
       await loadFxAtlases();

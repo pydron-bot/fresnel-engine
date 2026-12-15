@@ -15,6 +15,7 @@ import { buildCityZones } from './cityGround';
 import { planIslandBuoys } from './islandBuoys';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
+import type { IslandField } from './islandField';
 import { NearModels, loadIslandModels, planIslandLandmarks, type ScaledPlacement } from './islandModels';
 import { setIslandEnv } from './ubTsl';
 
@@ -35,9 +36,11 @@ export interface IslandLook {
   readonly graph: RoadGraph;
   /** The map's ground: land, sand, the sea (or a lake) out to the fog; on the City its yards (6.10.1). */
   readonly ground: THREE.Mesh;
+  /** The ground field (its coast distance: where the sea and lakes are). */
+  readonly field: IslandField;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
-  update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number; x?: number; z?: number }): void;
+  update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number }): void;
   dispose(): void;
 }
 
@@ -157,8 +160,9 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     graph,
     ready,
     ground: ground.mesh,
+    field: ground.field,
     update(env) {
-      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0);
+      setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
     },
     dispose() {

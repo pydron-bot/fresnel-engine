@@ -21,10 +21,13 @@ import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const {
-  abs, attribute, clamp, exp, float, floor, Fn, fract, fwidth, If, int, ivec2, length, max, min, mix, mod,
-  positionWorld, select, sign, smoothstep, step, texture, textureLoad, vec2, vec3, vec4,
+  abs, attribute, cameraPosition, clamp, diffuseColor, exp, float, floor, Fn, fract, fwidth, If, int, ivec2, length, max, min, mix, mod,
+  normalWorld, positionWorld, property, select, sign, smoothstep, step, texture, textureLoad, vec2, vec3, vec4,
 } = TSL as any;
-import { addWorldLight, worldLight } from '../../../src/index';
+import {
+  addWorldLight, blastFlash, lampGlints, puddleOverlayNode, sirenWash, streetLight, worldLight, type PuddleUniforms,
+} from '../../../src/index';
+import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
@@ -519,6 +522,9 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
   const aMarks = attribute('aMarks', 'vec4') as N;
   const night = worldLight.night;
   const time = worldLight.time;
+  /** The city streets' gloss at night (`pSheen`) and their puddles' light (`pGlow`), set by the paving, lit after. */
+  const pSheen = property('float', 'curbPaveSheen');
+  const pGlow = property('vec3', 'curbPaveGlow');
 
   // --- roadMarksGlsl.ts ---
   const asphalt = (w: N, a: N, b: N, roadAxis: boolean, incoming: N, laneB: N, px: N, segId: N): N => {
@@ -677,13 +683,31 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     return mix(c, srgb(0.27, 0.27, 0.29), patch.mul(0.4));
   };
 
-  /** Night damp on city streets (the gloss is left out: no lamp streaks here): a darker road. */
-  const pDamp = (c: N): N => c.mul(float(1).sub(night.mul(0.2)));
-  /** Rain: everything darker, more along the gutters. */
+  /**
+   * Night damp: a darker road with glossy patches, most along the gutters (kerb: m in from the kerb). The gloss
+   * (`pSheen`) takes a share of the lamps' light and their heads' streaks in the emission (see the end).
+   */
+  const pDamp = (w: N, c: N, kerb: N): N => {
+    If(night.greaterThan(0.01), () => {
+      const damp = smoothstep(0.42, 0.78, ubFbm(w.mul(0.22).add(7)));
+      const gutterBias = float(1).sub(smoothstep(0.8, 4, kerb).mul(0.5));
+      pSheen.assign(night.mul(damp.mul(0.7).add(0.3)).mul(gutterBias));
+    });
+    return c.mul(float(1).sub(night.mul(0.2)));
+  };
+  /**
+   * Rain (`src/world/puddles.ts` with the world's hash and fBm, the original's `pWet`): everything darker, puddles
+   * most along the gutters (gutter 1), their Fresnel sky / lamp / sun reflection and the rain's Lagarde ripple rings
+   * in them, into `pGlow`.
+   */
   const pWet = (w: N, c: N, gutter: N): N => {
-    const wet = islandEnv.wetness;
-    const puddle = smoothstep(float(0.74).sub(wet.mul(0.12)), float(0.82).sub(wet.mul(0.12)), ubFbm(w.mul(0.35).add(20))).mul(wet).mul(gutter);
-    return c.mul(float(1).sub(wet.mul(0.35)).sub(puddle.mul(0.45)));
+    const out = vec3(c).toVar();
+    If(islandEnv.wetness.greaterThan(0), () => {
+      const o = puddleOverlayNode(w, cameraPosition.sub(positionWorld), out, gutter, PUDDLES, { hash: ubHash, fbm: ubFbm });
+      out.assign(o.color);
+      pGlow.addAssign(o.emissive);
+    });
+    return out;
   };
 
   const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N): N => {
@@ -754,7 +778,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     });
     const kerb = hw.sub(abs(u));
     c.mulAssign(smoothstep(0, 0.45, kerb).mul(0.28).add(0.72));
-    return pWet(w, pDamp(c), mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
+    return pWet(w, pDamp(w, c, kerb), mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
   };
 
   const countryRoad = (w: N, u: N, v: N, hw: N, style: N, wpx: N, aa: N): N => {
@@ -822,6 +846,10 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
   };
 
   const paving = Fn(() => {
+    if (opts.city) {
+      pSheen.assign(0);
+      pGlow.assign(vec3(0));
+    }
     const kind = aSurf.x.toVar();
     const u = aSurf.y.toVar();
     const v = aSurf.z.toVar();
@@ -933,7 +961,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
           done.assign(1);
         });
       }).ElseIf(kind.lessThan(1.5), () => {
-        if (opts.city) out.assign(pWet(w, pDamp(asphalt(w, float(0), float(0), false, float(0), float(4), wpx, float(0))), float(0.45)));
+        if (opts.city) out.assign(pWet(w, pDamp(w, asphalt(w, float(0), float(0), false, float(0), float(4), wpx, float(0)), float(4)), float(0.45)));
         else out.assign(asphaltAt(w));
       }).ElseIf(kind.lessThan(2.5), () => {
         const c = vec3(0).toVar();
@@ -1002,8 +1030,48 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
   });
 
   mat.colorNode = paving();
-  addWorldLight(mat, { sirens: true, blasts: true });
+  if (opts.city) addWetStreetLight(mat, pSheen, pGlow);
+  else addWorldLight(mat, { sirens: true, blasts: true });
   void exp;
   void time;
   return mat;
+}
+
+/** The puddles' uniforms: the island's wetness, rain and sun, the world's night, clock, sky and lamp colour. */
+const PUDDLES = {
+  uWetness: islandEnv.wetness,
+  uRain: islandEnv.rain,
+  uNight: worldLight.night,
+  uTime: worldLight.time,
+  uSunDir: islandEnv.sunDir,
+  uSkyTint: worldLight.skyTint,
+  uLampColor: worldLight.lampColor,
+} as unknown as PuddleUniforms;
+
+/**
+ * The city streets' light (the original's `CITY_STREETS` emission): the lamps, light bars and blasts on the paving
+ * (`addWorldLight`'s `albedo × light`), plus the damp road's share: the puddles' glow, a glossy 0.3 of the lamps'
+ * light and 0.25 of the bars' and blasts', and the lamp heads' streaks (`lampGlints`) where it's glossy, brighter
+ * wet (0.55 + 0.6 × wetness). All 0 by day and dry: no draw of its own.
+ */
+function addWetStreetLight(mat: THREE.MeshStandardNodeMaterial, pSheen: N, pGlow: N): void {
+  mat.userData.worldLight = true;
+  fx(mat).add({
+    id: 'world-light',
+    slots: {
+      emissive: (prev: N) => Fn(() => {
+        const wp = positionWorld;
+        const n = normalWorld;
+        const lamp = streetLight(wp, n).toVar();
+        const flash = sirenWash(wp, n).add(blastFlash(wp, n)).toVar();
+        const sheen = pSheen.toVar();
+        const e = vec3(prev).add(pGlow).add((diffuseColor as N).rgb.mul(lamp)).add(lamp.mul(sheen.mul(0.3)))
+          .add((diffuseColor as N).rgb.add(sheen.mul(0.25)).mul(flash)).toVar();
+        If(sheen.greaterThan(0), () => {
+          e.addAssign(worldLight.lampColor.mul(lampGlints(wp.xz).mul(sheen).mul(islandEnv.wetness.mul(0.6).add(0.55))));
+        });
+        return e;
+      })(),
+    },
+  });
 }

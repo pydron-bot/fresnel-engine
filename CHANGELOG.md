@@ -1,5 +1,59 @@
 # Changelog
 
+## 6.11.0
+
+### Curbside Phase 6 wired in: the original's weather, wet streets and world effects (`examples/curbside-city/curbsidePhase6.ts`)
+- **Weather cycle:** the original's `WeatherCycle` runs by itself (dry 110–210 s at first, then 170–340 s spells and
+  55–115 s showers; rain eases in over 7 s and out over 12 s; the streets wet behind it and dry at 1/70 per second).
+  Snow only on Northridge (35 % of its showers), lying snow that melts into damp roads; a snowy state restored on
+  another map turns to rain. It drives the existing `WeatherSystem` rain / snow meshes (`WeatherSystem.drive`) and
+  everything that reads them (spray, dust, grip, crowd, audio, SSR, neon in the wet road). The Weather button now
+  cycles Auto → Rain → Storm → Clear → Snow (a held mode; Auto hands back to the cycle); `?rain=0|1|storm|snow` and
+  the bench's `setWeather` hold a mode. Northridge no longer snows all the time. `CurbsideWeather.save()/restore()`
+  are there for a save payload (the story save, `story/curbsideSave.ts`, is not wired into the game yet).
+- **Rain light (`sceneLighting.ts`):** the sun ×(1 − 0.55 rain), the sky fill ×(1 + 0.2 rain), the shadows
+  ×(1 − 0.65 rain) through `GameSky.sunIntensity` / `hemiIntensity` and the key light's shadow intensity; the grade's
+  exposure dip (−0.1 rain, −0.06 snow) now follows the cycle.
+- **Rain over the ground:** in the top-down views the drops fall through a box over the visible ground from
+  `clamp(camera − 4, 6, 26)` m at 26 m/s in the original's wind, 1.3 m streaks a couple of pixels wide, a tenth of them
+  splash rings on the road; flakes drift down at 1.8 m/s as dots. The streaks are widened across their screen
+  direction (seen end-on from above they had no width and were never visible) and drawn double-sided.
+- **Wet city streets (`island/islandPaving.ts`, the paving's own draw):** the original's night damp (glossy patches
+  most along the gutters, `pDamp`), the rain's puddles with their Fresnel sky / lamp / sun reflection and Lagarde
+  ripple rings (`pWet`, via `world/puddles.ts` with the world's hash and fBm), a glossy share of the lamps' and light
+  bars' light, and every lamp head's streak in the damp road at night (`pLampGlints`, via `lampGlints` on the world
+  lamp table). The island env's wetness is the cycle's (it used to be the rain itself).
+- **Steam vents:** the original's planned vents (`planSteamVents` on its old 64 m lattice, district tints) breathe
+  steam at night through the shared soft particles (no draw of their own, none by day). As in the original they are
+  planned on every map (on Low Key and Northridge the lattice falls on car parks and lawns). The map builder's own
+  road steam is gone.
+- **See-through:** in the tilt and chase views the City's buildings, roofs and tall props between the eye and the
+  player are cut away round them with the original's dithered cylinder (`addSeeThrough`); Northridge's crowns open
+  round the player in every view (`addCanopyCut`, 7 m on foot, 10–14 m driving).
+- **Bodies on the water:** the player, their car and traffic over the sea and the lakes get the original's two rings
+  (in the cars' glow batch), disturb a `WaterDisturbers` field (tier-capped: phone 4 … ultra 24) that tilts, shades
+  and foams the island ground's water, and throw spray on entry and at speed; no tyre marks in the sea.
+- Phone budget: everything above is folded into existing materials and batches (no draw of its own; at night the
+  steam and rings share the particle and glow draws). `bench:ci` phone peaks: WebGPU 116 draws / 262k tris, WebGL 2
+  115 draws / 256k tris (budget 165 / 310k); 0 pipelines after warm-up on both.
+
+### Phase 6 module fixes (found wiring them in)
+- `world/puddles.ts`: the CPU hash / noise / fBm were a sine hash and a 0.5 / 0.25 / 0.125 fBm; they are now the
+  original's `ubHash` (PCG), `ubNoise` (the 256² noise texture) and `ubFbm` (0.6 / 0.28 / 0.12); `puddleOverlayNode`
+  takes the hash and fBm to read (`PuddleNoise`).
+- `world/lampStreaks.ts`: `lampGlints` / `lampGlint` (TSL on the world lamp table) to fold the streaks into a road
+  material; `LampStreakOverlay` no longer adds a second lamp pool over the road's own lamp light and reads the damp
+  with the original's fBm.
+- `webgpu/water/disturbers.ts`: a half-float field (32-bit float textures don't filter linearly on every WebGPU / WebGL
+  2 device), no work or upload while idle, reused buffers (no per-step allocation) with the rim kept calm.
+- `render/seeThrough.ts`: `addSeeThrough` / `addCanopyCut` shader features (discard with the 4×4 Bayer threshold, the
+  shadow pass untouched), `bayer4x4Node`, `seeThroughKNode`.
+- `vfx/weather.ts`: `drive()` (an outside cycle owns the intensities) and the ground view (`update(…, { ground })`).
+- `vfx/glowSprites.ts`: the ring, chevron and bar shapes drew wrong since the TSL port (the quad position was a value
+  TSL declared inside the first shape's branch, so the later shapes read 0: rings drew nothing, tail-light bars filled
+  their whole quad). Now a var declared before the branches: the cars' tail lights are the original's soft bars.
+- `assets/carWear.ts`: `setCarWetness` (the original's wet cars: 55 % less rough and 12 % darker, not the tyres).
+
 ## 6.10.1
 
 ### Curbside: the map's edge, the bridges, the crossing and the sky as the original's
@@ -449,7 +503,6 @@ beside it at the same spots, hours and camera (on foot, top-down and tilted), an
 - **`src/core/storyState.ts`** (core, exported from `src/index.ts`): pure `LifeCycleStateMachine` (3.0 s WASTED → hospital, 3.5 s BUSTED + vehicle pull-out → police station steps, post-opening safe-house load spawn), `ColdOpenMachine` (`2 s` chase wait, `6 s` crash / `10 s` fallback, `2★` + `openingDone`), and multi-arc `StoryJobDef` queue (`storyArcRings`, `nextStoryJobInArc`, `storyReplayJob`).
 - **`examples/curbside-city/story/`**: 1:1 Curbside 25-job roster (`curbsideJobs.ts`: 12 Main + 13 Night Shift), CRED/perks + `$200` hospital bill + `$1,500` bust fine cap + `StoryBustMeter` (`curbsideProgression.ts`), `curbside.save` + `curbside.player` shared-wallet loader/migrator with corrupt backup (`curbsideSave.ts`), and 4-map spawn coordinates (`curbsideSpawns.ts`).
 - **Tests & Wiring**: Added `tests/storyLogic1to1.test.ts` pinned against `tests/fixtures/curbsideStory1to1.json` and `docs/WIRING_TASK12_STORY.md`.
-
 
 ## 6.7.1
 

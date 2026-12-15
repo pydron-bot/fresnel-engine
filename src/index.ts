@@ -828,6 +828,7 @@ export {
   carNoiseTexture,
   carLookUniforms,
   setCarLookLight,
+  setCarWetness,
   CAR_NOISE_SIZE,
   CHARRED_COLOUR,
   CHARRED_ROUGHNESS,
@@ -1319,6 +1320,7 @@ export {
   createPuddleUniforms,
   puddleOverlayNode,
   type PuddleUniforms,
+  type PuddleNoise,
 } from './world/puddles';
 export {
   SEE_THROUGH_STUB,
@@ -1329,6 +1331,10 @@ export {
   bayerDiscardCpu,
   createSeeThroughUniforms,
   seeThroughAlphaNode,
+  bayer4x4Node,
+  seeThroughKNode,
+  addSeeThrough,
+  addCanopyCut,
   type SeeThroughUniforms,
 } from './render/seeThrough';
 export {
@@ -1370,6 +1376,8 @@ export {
   bakeLampField,
   createLampStreakUniforms,
   LampStreakOverlay,
+  lampGlints,
+  lampGlint,
   type LampHead,
   type LampFieldGrid,
   type LampStreakUniforms,

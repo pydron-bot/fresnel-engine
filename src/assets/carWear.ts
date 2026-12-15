@@ -135,7 +135,17 @@ export function carWearColor(col: N, p: N, w: N): { color: N; dent: N } {
 export const carLookUniforms = {
   sunDir: uniform(new THREE.Vector3(0.35, 0.8, 0.45)),
   night: uniform(0),
+  /** How wet the streets are, 0..1 (a weather cycle's wetness): the cars glossier and a touch darker. */
+  wetness: uniform(0),
 };
+
+/**
+ * Wet cars (Curbside's `vehicleBatch.ts`: `uWetness`): everything but the tyres 55 % less rough and 12 % darker at
+ * full wetness. A uniform: set once a frame, no compiles.
+ */
+export function setCarWetness(wetness: number): void {
+  carLookUniforms.wetness.value = Math.max(0, Math.min(1, wetness));
+}
 
 /** Set the sun and night the car shading reads (once a frame). */
 export function setCarLookLight(sunDir: { x: number; y: number; z: number }, night: number): void {
@@ -176,13 +186,15 @@ export function applyCarWear(mat: CarWearTarget, wear: N, decals = true): void {
   const p = positionGeometry;
   const base = mat.colorNode;
   const worn = carWearColor(base.rgb, p, w);
-  const col = mix(select(how.greaterThan(0.0), worn.color, base.rgb), vec3(...CHARRED_COLOUR), charred);
+  // Wet (not the tyres): a touch darker, and glossier below.
+  const wet = select(isPart(kind, PART.tyre), float(0.0), carLookUniforms.wetness);
+  const col = mix(select(how.greaterThan(0.0), worn.color, base.rgb).mul(float(1).sub(wet.mul(0.12))), vec3(...CHARRED_COLOUR), charred);
   mat.colorNode = vec4(col, 1);
   const dent = select(how.greaterThan(0.0), worn.dent, float(0.0));
   // Dents: the normal crumpled where the damage is (glints and shading break up).
   const crumple = vec3(ubNoise(p.xy.mul(2.6).add(9.0)), ubNoise(p.zy.mul(2.6).add(3.0)), ubNoise(p.xz.mul(2.6))).sub(0.5);
   mat.normalNode = select(dent.greaterThan(0.0), normalize(normalView.add(crumple.mul(dent))), normalView);
-  mat.roughnessNode = mix(mat.roughnessNode ?? materialRoughness, float(CHARRED_ROUGHNESS), charred);
+  mat.roughnessNode = mix((mat.roughnessNode ?? materialRoughness).mul(float(1).sub(wet.mul(0.55))), float(CHARRED_ROUGHNESS), charred);
   mat.metalnessNode = mix(mat.metalnessNode ?? materialMetalness, float(0.0), charred);
   // Optical corner-cube retroreflection on livery decals (pops sharply at dusk and night), gone on a burnt shell.
   let emissive: N = (mat.emissiveNode ?? materialEmissive).mul(live);

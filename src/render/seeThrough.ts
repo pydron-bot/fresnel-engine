@@ -6,7 +6,14 @@
  * (0.9 m) so building footprints stay visible while occluded players/cars remain readable.
  */
 import * as THREE from 'three/webgpu';
-import { cameraPosition, dot, float, floor, Fn, length, mod, normalize, positionWorld, screenCoordinate, smoothstep, uniform } from 'three/tsl';
+import {
+  cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
+  screenCoordinate, smoothstep, uniform,
+} from 'three/tsl';
+import { fx } from '../webgpu/core/shaderfx';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type N = any;
 
 export const SEE_THROUGH_STUB = 0.9;
 export const SEE_THROUGH_RADIUS_PER_METRE = 0.16;
@@ -100,6 +107,75 @@ export function createSeeThroughUniforms(): SeeThroughUniforms {
       uSeeThrough.value.set(playerPos.x, aimY, playerPos.z, seeThroughRadius(dist, driving ? reach : 0));
     },
   };
+}
+
+/** The 4×4 Bayer threshold (0..15) at this fragment's pixel (`BAYER_4X4[(y & 3) * 4 + (x & 3)]`, analytically). */
+export function bayer4x4Node(): N {
+  const qx = mod(floor(screenCoordinate.x), 4.0);
+  const qy = mod(floor(screenCoordinate.y), 4.0);
+  const x0 = mod(qx, 2.0);
+  const x1 = floor(qx.mul(0.5));
+  const y0 = mod(qy, 2.0);
+  const y1 = floor(qy.mul(0.5));
+  return x0.sub(y0).abs().mul(8.0).add(y0.mul(4.0)).add(x1.sub(y1).abs().mul(2.0)).add(y1);
+}
+
+/** How cut this fragment is, 0..1 (`ubSeeThroughK`): inside the cylinder from the target toward the eye, above the stub. */
+export function seeThroughKNode(u: SeeThroughUniforms): N {
+  const s = u.uSeeThrough as N;
+  const r = s.w;
+  const dir = normalize(cameraPosition.sub(s.xyz));
+  const d = positionWorld.sub(s.xyz);
+  const t = dot(d, dir);
+  const perp = length(d.sub(dir.mul(t)));
+  return float(1.0)
+    .sub(smoothstep(r.mul(0.65), r, perp))
+    .mul(smoothstep(0.3, 1.5, t))
+    .mul(smoothstep(SEE_THROUGH_STUB, SEE_THROUGH_STUB + 0.6, positionWorld.y));
+}
+
+/**
+ * Cut `material` with the see-through (`ubSeeThroughCut`, first thing in the fragment shader): the fragment is
+ * discarded where the 4×4 Bayer threshold is under its cut, so the surface stays opaque (no sorting, no blending).
+ * Off (`w <= 0`) nothing is cut. A shader feature (`fx`, id 'see-through'); add before the material compiles.
+ */
+export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniforms): void {
+  const set = fx(material);
+  if (set.has('see-through')) return;
+  set.add({
+    id: 'see-through',
+    slots: {
+      color: (prev) => Fn(() => {
+        If((u.uSeeThrough as N).w.greaterThan(0), () => {
+          Discard(seeThroughKNode(u).mul(16).greaterThan(bayer4x4Node().add(0.5)));
+        });
+        return prev;
+      })() as N,
+    },
+  });
+}
+
+/**
+ * Open a forest's crowns round the player (the original's `uCanopy` / `CANOPY_OPEN`): leaves (model height over
+ * `leafFrom` m) within `uCanopy.z` m of `uCanopy.xy` (+ `uCanopy.w`, the crowns' reach from the trunk) are dithered
+ * away (4×4 Bayer), fading over the last 4 m; `z <= 0`: no cut. The shadow pass keeps them.
+ */
+export function addCanopyCut(material: THREE.NodeMaterial, uCanopy: N, leafFrom = 1.8): void {
+  const set = fx(material);
+  if (set.has('canopy-cut')) return;
+  set.add({
+    id: 'canopy-cut',
+    slots: {
+      color: (prev) => Fn(() => {
+        If(uCanopy.z.greaterThan(0).and(positionGeometry.y.greaterThan(leafFrom)), () => {
+          const d = distance(positionWorld.xz, uCanopy.xy).sub(uCanopy.w);
+          const k = float(1).sub(smoothstep(uCanopy.z, uCanopy.z.add(4), d));
+          Discard(k.mul(16).greaterThan(bayer4x4Node().add(0.5)));
+        });
+        return prev;
+      })() as N,
+    },
+  });
 }
 
 /**

@@ -113,3 +113,25 @@ Audited Original Curbside (`/tmp/curbside-orig/src/`) thoroughly:
 - `src/render/fxWeather.ts`: 3D world-space rain streaks (`MAX_DROPS`) and ground splash rings only.
 - `src/render/post.ts`: AgX tone map, Curbside colour grade, EnergyBloom, and CSS vignette only.
 - **Finding:** Original Curbside has **no screen-space raindrop or windshield-droplet post-processing shader**. Per Task 19 instructions ("if the original has it — check, and port it if so"), none was invented.
+
+---
+
+## Wired into Curbside (after 6.10.0): what the game does, and corrections to the notes above
+
+- **Lamp streaks:** the original draws them in the City paving's own shader (`pLampGlints` × the night damp's
+  `pSheen` × (0.55 + 0.6 × wetness)), not as an overlay, so the port does the same: `lampGlints(wp.xz)` reads the
+  world lamp table (`worldLight.lampGrid`, already filled by `useLampField`) inside `island/islandPaving.ts`' emission.
+  0 draws, 0 by day. `LampStreakOverlay` stays for games without such a road material (it no longer adds a second lamp
+  pool: the road's material already takes the lamps' light). Correction: there is no `uLkWet = 1` special case for
+  Low Key: `LK_WET` is a look slider (default 1) and only the City's streets have the damp.
+- **Steam vents:** `planSteamVents(seed)` places the City's vents on the original's 64 m lattice; they puff into the
+  shared soft particles (`ParticleSystem`, as the original's `Effects.emitSteam`) rather than a `SteamVentRenderer`
+  draw of their own: no draw by day, none extra at night. The map builder's own road steam (`city-steam-vents`) is
+  removed. Correction: the original plans them on every map (`new SteamLook(effects, planSteamVents(city.seed))`
+  whatever the map; on Low Key the lattice falls on a car park at (−61, −38)), so the port does too.
+- **Water disturbers:** the original's bodies on the water are its two rings per swimmer / sinking car / shark / buoy
+  (`render/island/ripples.ts`, glow sprites) and its splash events. The port draws those rings (`drawWaterRings`) and
+  also runs `WaterDisturbers` for the player, their car and traffic over the island ground's sea and lakes; the
+  field's texture is read by `island/islandGround.ts`' water (`islandWake`: slope, shade, foam). Module fixes: the
+  field is half-float (32-bit float textures are not linearly filterable on every device), idle steps do no work and
+  upload nothing, buffers are reused. Splashes become spray (`splashSpray`).

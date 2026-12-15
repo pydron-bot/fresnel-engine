@@ -135,3 +135,31 @@ const ring0 = waterRippleFrame(elapsedSeconds, 0, bodyRadius, nightAmount);
 ## 5. Prewarm & Phone Budget
 - `puddleOverlayNode` and `seeThroughAlphaNode` are pure TSL nodes compiled during `renderer.compileAsync(scene, camera)` — zero extra render passes or draw calls on Phone tier.
 - Showcase page: `examples/phase6-showcase/index.html` (`npm run dev` → `/examples/phase6-showcase/`).
+
+---
+
+## Wired into Curbside (after 6.10.0): what the game does, and corrections to the notes above
+
+The glue is `examples/curbside-city/curbsidePhase6.ts` (tests: `tests/curbsidePhase6.test.ts`). Checked against the
+original's `render/fxWeather.ts`, `render/fxDirector.ts`, `render/sceneLighting.ts`, `render/look.ts`,
+`render/shaderLib.ts`, `render/island/islandPaving.ts`, `render/propBatch.ts` and `world/steamVents.ts`:
+
+- **Weather:** `CurbsideWeather` wraps `WeatherCycle` (stepped on the frame's real dt, as `FxDirector` does), sets
+  `snowShare` from the map (`snowShareFor`: Northridge only) and drives `WeatherSystem.drive()`. Correction: the
+  exposure dip is `weatherExposureBoost(rain, snow /* falling */, flash)`, not `cover` (`FxDirector.update` passes
+  `weather.snow`). Lighting: `GameSky.sunIntensity = rainSun(rain)` and `hemiIntensity = rainFill(rain)` before
+  `sky.update`, then `sun.shadow.intensity = shadowStrength × rainShadow(rain)` after it (`rainBeforeSky` /
+  `rainAfterSky`). The island shaders get the cycle's `wetness` (`setIslandEnv(sun, rain, cover, wetness)`), not the
+  rain. `save()` / `restore()` are exposed; the original only carries the weather across a map crossing.
+- **Puddles:** in the original they are part of the City streets' paving (`pWet`, `CITY_STREETS` only), so the port
+  folds `puddleOverlayNode` into `island/islandPaving.ts`' colour (darkening) and emission (`pGlow`), reading the
+  world's `ubHash` / `worldFbm` (the `noise` argument). No overlay mesh, no draw. `tyreSprayRate` is what
+  `carFx.ts`' `sprayRate` already computes; it now gets the cycle's wetness.
+- **See-through:** `addSeeThrough(material, uniforms)` (a `color`-slot shader feature that discards on the Bayer
+  threshold) instead of `opacityNode` + `alphaTest` (which would also cut the shadow pass, which the original keeps).
+  The original cuts only in the tilted view and only the City's buildings and props (`cityMesh.ts`); the port also
+  cuts in its chase view. The forest's crowns (Northridge) open in every view with `addCanopyCut` (the original's
+  `uCanopy`, `canopyCutRadius`).
+- **World effects:** the steam tints come from `steamPuffColor` (`world/steamVents.ts`); fireworks, searchlights,
+  sprinklers and flyovers are not wired by this pass. The swimmer / car rings are the original's `rippleGlows`
+  (`drawWaterRings`, in the cars' glow batch).

@@ -8,8 +8,10 @@
  *   enters") adapted from `github.com/jeantimex/webgpu-water` (`moveSphere` pass, MIT licence,
  *   Copyright (c) 2026 Su).
  * - 2D wave-equation height + decaying foam simulation snapped to whole texels around the focus
- *   point (reprojected on shift), uploaded into a `DataTexture` (`128²` on high/ultra, `64²` on
- *   phone/low) so it runs identically on WebGPU and WebGL 2 with zero compute-shader stalls.
+ *   point (reprojected on shift), uploaded into a half-float `DataTexture` (`128²` on high/ultra, `64²`
+ *   on phone/low: half floats filter linearly everywhere, 32-bit floats need an optional feature on
+ *   WebGPU and an extension on WebGL 2) so it runs identically on WebGPU and WebGL 2 with zero
+ *   compute-shader stalls. Idle (no bodies, the field settled) it does no work and uploads nothing.
  * - Tier-capped body count (`phone: 4`, `low: 6`, `medium: 10`, `high: 16`, `ultra: 24`).
  * - Splash & wake event hooks (`onSplash`) firing when a body plunges into water (`entry`) or
  *   ploughs through it at speed (`wake`).
@@ -88,6 +90,9 @@ export function volumeInSphere(
   return Math.max(0, top - bot);
 }
 
+/** 1.0 as a half float. */
+const HALF_ONE = THREE.DataUtils.toHalfFloat(1);
+
 export class WaterDisturbers {
   readonly tier: QualityTier;
   readonly maxBodies: number;
@@ -97,10 +102,14 @@ export class WaterDisturbers {
   readonly texture: THREE.DataTexture;
   readonly wake: WakeField;
 
-  private readonly texData: Float32Array;
+  private readonly texData: Uint16Array;
   private hCurr: Float32Array;
   private hPrev: Float32Array;
+  private hNext: Float32Array;
   private foam: Float32Array;
+  /** Shift scratch (reused). */
+  private scratch: Float32Array;
+  private idle = true;
   private readonly damping: number;
   private readonly bodies = new Map<string, TrackedBody>();
   private readonly splashListeners: Array<(ev: WaterSplashEvent) => void> = [];
@@ -120,13 +129,16 @@ export class WaterDisturbers {
     const n = this.res * this.res;
     this.hCurr = new Float32Array(n);
     this.hPrev = new Float32Array(n);
+    this.hNext = new Float32Array(n);
     this.foam = new Float32Array(n);
-    this.texData = new Float32Array(n * 4);
+    this.scratch = new Float32Array(n);
+    this.texData = new Uint16Array(n * 4);
 
-    this.texture = new THREE.DataTexture(this.texData, this.res, this.res, THREE.RGBAFormat, THREE.FloatType);
+    this.texture = new THREE.DataTexture(this.texData, this.res, this.res, THREE.RGBAFormat, THREE.HalfFloatType);
     this.texture.name = `water: disturbers ${this.res}^2`;
     this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
     this.texture.wrapS = this.texture.wrapT = THREE.ClampToEdgeWrapping;
+    this.texture.generateMipmaps = false;
     this.texture.needsUpdate = true;
 
     this.wake = {
@@ -205,6 +217,12 @@ export class WaterDisturbers {
     }
     this.centerUniform.value.set(this.centerX, this.centerZ);
 
+    // Nothing in the water and the field settled: no work, no upload.
+    if (bodies.length === 0 && this.idle) {
+      this.bodies.clear();
+      return;
+    }
+
     // 2. Select up to `maxBodies` nearest bodies
     const selected = bodies.length <= this.maxBodies
       ? bodies
@@ -275,7 +293,7 @@ export class WaterDisturbers {
     }
 
     // 4. Step 2D wave equation + foam decay and pack into RGBA Float32 DataTexture (`r = hCurr, g = hPrev, b = foam`)
-    const next = new Float32Array(res * res);
+    const next = this.hNext;
     const foamDecay = Math.exp(-1.4 * safeDt);
     let maxEnergy = 0;
 
@@ -291,22 +309,34 @@ export class WaterDisturbers {
         maxEnergy = Math.max(maxEnergy, Math.abs(h), f);
 
         const o = i * 4;
-        this.texData[o] = h;
-        this.texData[o + 1] = this.hCurr[i];
-        this.texData[o + 2] = f;
-        this.texData[o + 3] = 1;
+        this.texData[o] = THREE.DataUtils.toHalfFloat(h);
+        this.texData[o + 1] = THREE.DataUtils.toHalfFloat(this.hCurr[i]);
+        this.texData[o + 2] = THREE.DataUtils.toHalfFloat(f);
+        this.texData[o + 3] = HALF_ONE;
       }
     }
 
+    // The rim stays calm (the reused buffer may hold an old step's values there).
+    for (let k = 0; k < res; k++) {
+      next[k] = 0;
+      next[(res - 1) * res + k] = 0;
+      next[k * res] = 0;
+      next[k * res + res - 1] = 0;
+    }
+    // Ping-pong: the old previous buffer becomes the next step's scratch.
+    this.hNext = this.hPrev;
     this.hPrev = this.hCurr;
     this.hCurr = next;
     this.activeUniform.value = maxEnergy > 1e-4 ? 1 : 0;
+    this.idle = selected.length === 0 && maxEnergy <= 1e-4;
     this.texture.needsUpdate = true;
   }
 
   clear(): void {
     this.hCurr.fill(0);
     this.hPrev.fill(0);
+    this.hNext.fill(0);
+    this.idle = true;
     this.foam.fill(0);
     this.texData.fill(0);
     this.bodies.clear();
@@ -323,25 +353,26 @@ export class WaterDisturbers {
   }
 
   private shiftGrid(dx: number, dz: number): void {
+    this.hCurr = this.shifted(this.hCurr, dx, dz);
+    this.hPrev = this.shifted(this.hPrev, dx, dz);
+    this.foam = this.shifted(this.foam, dx, dz);
+  }
+
+  /** `a` moved by (dx, dz) texels (what leaves the grid is dropped, what enters is calm); `a` becomes the scratch. */
+  private shifted(a: Float32Array, dx: number, dz: number): Float32Array {
     const res = this.res;
-    const nCurr = new Float32Array(res * res);
-    const nPrev = new Float32Array(res * res);
-    const nFoam = new Float32Array(res * res);
+    const out = this.scratch;
+    out.fill(0);
     for (let r = 0; r < res; r++) {
       const sr = r + dz;
       if (sr < 0 || sr >= res) continue;
       for (let c = 0; c < res; c++) {
         const sc = c + dx;
         if (sc < 0 || sc >= res) continue;
-        const dst = r * res + c;
-        const src = sr * res + sc;
-        nCurr[dst] = this.hCurr[src];
-        nPrev[dst] = this.hPrev[src];
-        nFoam[dst] = this.foam[src];
+        out[r * res + c] = a[sr * res + sc];
       }
     }
-    this.hCurr = nCurr;
-    this.hPrev = nPrev;
-    this.foam = nFoam;
+    this.scratch = a;
+    return out;
   }
 }
