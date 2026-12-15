@@ -124,6 +124,15 @@ they were.
 - Also: the humanoid GLB writer rounds its colour factors, as on `ext/audit-review` (the people assets rebuild
   byte-identically on Node 24).
 
+### Quadro P1000 Real-GPU Re-Test of `6.8.0` & `ext/map-fidelity` (`ext/gpu-retest-680`)
+- Added **`REPORT.md`** and comparison screenshots under **`docs/gpu-retest-680/`** benchmarking `6.8.0` (`ffbdfec`)
+  and `ext/map-fidelity` (`46df8fa`) on NVIDIA Quadro P1000:
+  - Look parity cost on City High/Ultra (WebGPU & WebGL 2) + isolated bloom (`~0.3–0.4 ms`) and `NeonReflectRenderer`
+    (`< 0.2 ms`) toggle costs — zero FPS regression vs `6.7.1`.
+  - All 4 maps × 3 views (Chase, Hood, 1P) on Phone tier well under `< 165 draws / < 310k tris` at 59–62 fps.
+  - New Low Key & Test Lake engine water at `56.8–60.6 fps` (`+0` to `+3` draws, `0.0 ms` regression).
+  - Verified night ground-floor window stipple eliminated in `ext/map-fidelity` and HUD Phone pill shows `"Applying graphics settings…"` badge (with follow-up note to defer `applyLoadSizes` after the badge paints).
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims
