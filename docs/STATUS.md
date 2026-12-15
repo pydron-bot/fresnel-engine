@@ -34,6 +34,13 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
+   - **traffic ignores curved roads.** On Low Key and Northridge, cars drive the straight line between two junctions,
+     across a curve's grass and verges. The cause is `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`), which drops each
+     edge's `via` curve points, so edges are straight and `lanePosition` interpolates linearly; only the paving follows
+     the curve. Fix it the way the original does (its `world/roadGraph.ts` lanes follow the via polyline); one option is
+     shape nodes along the sampled curve that are never junctions, signals, crosswalks or spawns. Check every consumer of
+     `city.graph`: traffic, parked cars, crowd sidewalks and crossings, radar, stingers, ramps, wildlife. The City has no
+     curves and must stay unchanged;
    - getting shot doesn't knock the player down;
    - police officers still fall with the clip, not the ragdoll;
    - bridges and Test Lake's overpass are drawn flat;
