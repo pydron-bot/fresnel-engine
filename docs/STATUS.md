@@ -18,6 +18,8 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.10.0 | Map fidelity: the original's island builders (paving, buildings, ground, water, models, Northridge forest and relief) |
 | 6.10.1 | Map edges: the City ends at the sea, bridges over open water with crossings to the next map, the original's sky; first-person tracer fix; time-sliced prewarm |
 | 6.11.1 | Front-door screens (title, pause, character, how to play, versions, rotate, countdown) and Classic touch steering as standalone modules, unwired; tier-change re-trace |
+| 6.12–6.13 | Volumetric cloud work (another agent): cost controls, Cloud Lab, sun position control, cloud genera, sunset light on clouds |
+| 6.14.0 | Tier-change freeze fixed (no live frames while applying; longest stall ~1.3–1.6 s on a P1000), traffic on curved roads, top-down strafing, the front door (title, pause, Options with Point/Classic steering) and the map leftovers (power lines, yard clutter, signal glows) wired into the game |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
@@ -36,6 +38,8 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
+   - **tier-change stalls left (6.14.0):** two single-shader builds still take 0.7–1.6 s on a P1000 (`curbside-island-ground`, `curbside-island-paving`; `docs/tier-freeze-fix/REPORT.md`). Splitting those materials would remove them;
+   - **title gating:** the port's title shows CHARACTER and HOW TO PLAY, which the original keeps hidden until they're unlocked;
    - **map edges (6.10.1):**
      - there's no sea to swim or sink in: cars and people driven or walked off the shore stay on the water;
      - people can walk the causeways;
@@ -51,33 +55,6 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
      - snowflakes are world-sized, at most 280 against the original's 900;
      - tyre spray in the rain is wired but not visually confirmed;
      - on high tiers, rain switches SSR on during real showers (existing behaviour);
-   - **no strafing on foot in top-down view.** With the mouse aiming, WASD walks toward the cursor instead of
-     moving in screen directions. In the original, on-foot movement and aim are separate and both screen-relative
-     (`src/core/input.ts`: `move` is screen-relative with y = screen-up, `aim` is a separate screen-relative vector), so
-     the player can walk one way and aim another. In the port, `examples/curbside-city/main.ts` (~4378) already passes
-     `cameraYaw: 0` in the classic overhead view, so the coupling is probably in `player.update` or the mouse-aim
-     path (the character turning to the cursor and moving along its facing). Fix it so movement stays screen-relative
-     while the body/aim faces the cursor, as in the original, and keep the 1P and chase views as they are;
-   - **traffic ignores curved roads.** On Low Key and Northridge, cars drive the straight line between two junctions,
-     across a curve's grass and verges. The cause is `RoadGraph.fromNetwork` (`src/ai/roadGraph.ts`), which drops each
-     edge's `via` curve points, so edges are straight and `lanePosition` interpolates linearly; only the paving follows
-     the curve. Fix it the way the original does (its `world/roadGraph.ts` lanes follow the via polyline); one option is
-     shape nodes along the sampled curve that are never junctions, signals, crosswalks or spawns. Check every consumer of
-     `city.graph`: traffic, parked cars, crowd sidewalks and crossings, radar, stingers, ramps, wildlife. The City has no
-     curves and must stay unchanged;
-   - getting shot doesn't knock the player down;
-   - police officers still fall with the clip, not the ragdoll;
-   - bridges and Test Lake's overpass are drawn flat;
-   - forest has no far LODs or sway;
-   - the Northridge barn roof is a slightly greyer teal than the original's;
-   - **the tier-change freeze is not fixed** (`docs/tier-freeze-retrace/REPORT.md`, Quadro P1000 on 6.10.1):
-     - The 6.10.1 time-slicing (`RECORD_SLICE_MS` in `gamePipeline.ts`) does slice the background apply and the Curbside prewarm into 55–106 ms tasks, and the switch ends 9–12% sooner.
-     - The longest freeze grew to 10.0 s (WebGPU) / 12.2 s (WebGL 2), and the loading-screen prewarm got 8–20% slower.
-     - Cause: the game's own frame (`renderFrame` → `post.render`) still renders while `pipeline.isApplying` is true. It sees the changed scene, shadows and pools and compiles everything synchronously in one task, followed on WebGPU by a 3.3 s `writeBuffer`. The slicing's yields give that frame more chances to slip in.
-     - Suggested fix: don't render live frames while applying (hold the last frame under the notice, as `startAsyncApply`'s doc says).
-     - Then re-check the loading prewarm cost; if it stays slower, raise `RECORD_SLICE_MS` for the loading screen only.
-     - Re-trace on real hardware after the change.
-
 ## How releases are checked
 
 1. `npm version X --no-git-tag-version && npm run version:sync`, and rename `## Unreleased` to `## X` in CHANGELOG.md.
