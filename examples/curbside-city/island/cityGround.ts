@@ -3,7 +3,7 @@
  * per zone by `islandGround.ts`'s urban branch), ported 1:1 in TSL: the yards between the buildings (grubby concrete
  * with joints), the parks (mown lawn, gravel paths, a flower bed, the odd basketball court), the plazas (two-tone
  * slabs, a dark border, the fountain's basin) and the car parks (asphalt, white bays in double rows), each darkened
- * by the buildings' contact shadows. One mesh for the zones, one material for the yards' plane.
+ * by the buildings' contact shadows. One mesh for the zones; the yards are the ground's (`islandGround.ts`).
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
@@ -116,18 +116,9 @@ const aoAt = (ao: CityAo | null, w: N): N => (ao ? texture(ao.tex, w.sub(vec2(ao
 /** Wet: everything darker in the rain. */
 const wetDark = (c: N): N => c.mul(float(1).sub(islandEnv.wetness.mul(0.25)));
 
-/** The yards' material (the City's paved ground between its zones and buildings). */
-export function cityYardMaterial(ao: CityAo | null): THREE.MeshStandardNodeMaterial {
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  mat.name = 'curbside-city-yards';
-  mat.colorNode = TSL.Fn(() => {
-    const w = positionWorld.xz.toVar();
-    const dw = fwidth(w);
-    const px = max(dw.x, dw.y).toVar();
-    return vec4(wetDark(cityLot(w, vec2(0), vec2(1), float(0), float(0), vec3(0), px).mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
-  })();
-  addWorldLight(mat, { sirens: true, blasts: true });
-  return mat;
+/** The yards' ground at w (the City's paved ground between its zones and buildings), darkened round the buildings. */
+export function cityYardColour(w: N, px: N, ao: CityAo | null): N {
+  return wetDark(cityLot(w, vec2(0), vec2(1), float(0), float(0), vec3(0), px).mul(mix(0.5, 1, aoAt(ao, w))));
 }
 
 /** The map's parks, plazas and car parks, one mesh (null on a map with none). */

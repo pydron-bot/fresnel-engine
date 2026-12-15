@@ -1,5 +1,57 @@
 # Changelog
 
+## Unreleased
+
+### Curbside: the map's edge, the bridges, the crossing and the sky as the original's
+A phone tester's report: a washed-out near-white sky in the chase view, the car on a pink and white checkerboard in a
+white void at the City's edge, no sea round the City (the original's ends at the ocean) and no bridges to Low Key.
+- **The City ends at a shore (`island/islandGround.ts`, `island/islandLook.ts`):** the City's ground is the original's
+  field-driven ground now, as on the other maps: its land is its own surfaces (paved, parks, plazas, car parks,
+  ±530 m), all of it the City's yards (`cityGround.ts` `cityYardColour`, darkened round the buildings), with the
+  shore, the swash and the sea all round it out to the fog. The builder's paved plane over the whole map and its bay
+  ring are gone, and so are the district overlays the original never had (the brick, checkerboard and grass squares
+  laid over Cobble Row, Neon Mile and Maple Flats, the checkerboard the tester saw). The parks, plazas, car parks and
+  the district paving on the sidewalks are 6.10.0's, unchanged.
+- **The bridges (`bridges.ts`, `island/islandBuoys.ts`):** the City's bridge to Low Key and Low Key's two (to the City
+  and to Northridge) are the original's causeways over the water: the paving's road with its edge lines and no
+  sidewalk (6.10.0), the sea under and round it, and the original's channel buoys down both sides every 48 m (and off
+  the long piers' ends), island.glb's buoy, pinned to the original's placements. The engine's road graph runs each
+  causeway along its curve (shape nodes every 24 m on the original's centreline), so traffic drives the bridge
+  instead of the straight chord over the sea, and the player drives it end to end. The ground's plane is cut into
+  ~94 m cells: as one 6 km quad it lost its depth in the low views' clipping once they saw past 240 m, and the
+  paving over it (no depth writes, 7 cm up) failed its depth test, so Low Key's bridges vanished into the sea.
+- **The crossing (`crossing.ts`, `crossingRuntime.ts`, `crossingMist.ts`, `index.html`):** the original's crossing
+  between maps, ported 1:1: past a linked road's last 140 m the sea mist thickens (a mountain fog out of Northridge),
+  30 m short of the cut the player is written into the hand-off, LEAVING THE CITY / LOW KEY comes up on a solid mist
+  and the page reloads into the other map (the port's `?map=` switch); the mist and its card stay up over the loading
+  screen and the player comes out on the far map's own bridge 52 m in, in the same car (archetype, paint, damage,
+  speed, heading against the road) or on foot, with their health, armour, nitro, the hour and the weather and the
+  wanted level a star down. Mid-job the mist turns them round instead. City ↔ Low Key ↔ Northridge, as the original.
+- **The sky and the horizon (`island/sky.ts`):** the original's sky dome in place of the engine's physical sky: blue
+  overhead, its horizon the fog's colour so the sea fades into it with no seam, the warm low-sun band at dusk, the
+  sun's (moon's) disc, stars, its drifting clouds (the engine's cloud layer is off for Curbside). The original draws
+  that dome without its tone curve where it renders straight to the screen (its phones and tablets), so there the sky
+  is deep blue overhead and navy at night while the world is graded; the port grades the whole frame, so on its
+  phone, low and medium tiers the dome writes the grade's inverse of its colour (a 16³ table solved at load from the
+  grade itself) and the original's raw sky reaches the screen; on high and ultra it's graded, as the original's
+  desktop. This, not the fog, was the washed-out near-white sky: the engine's physical sky through the AgX grade at
+  the horizon's angle. The low views see to
+  just past the fog's end on every tier (the original: fog done by 340 m, far plane 400 m): the phone's chase view
+  cut the world at 240 m with the fog half done, so the bare background showed white past it (the white void). The
+  Kenney hill rings past each map's edge (6.6.2) are gone: the original shows the open sea there (the City, Low Key,
+  Test Lake) and Northridge's mountains and valley fog.
+- Phone budget (`bench:ci`, phone tier, every scenario's peak): WebGPU 108 draws / 257k triangles, WebGL 2
+  116 draws / 275k (6.10.0: ~115 / 267k; budget 165 / 310k); 0 pipelines compiled after the warm-up.
+- Still different: the port has no sea to swim or sink in (a car driven off the shore or a bridge drives on the
+  water); a closed road's end (Northridge's north road) has no jersey barriers; the buoys don't bob; Low Key's and
+  Northridge's other curved roads still carry traffic on straight chords (only the causeways follow their curve);
+  police don't come in off the bridge behind a wanted arrival; the port's own night scene (road, sea) is brighter than
+  the original's on phone.
+- Tests: `tests/curbsideEdge.test.ts` (the City's land and sea field, the buoys, the bridges' chains on the drawn
+  road, every map's linked roads, the arrival and the cut against the original run headlessly
+  (`tests/fixtures/curbsideEdge1to1.json`), the mist's ramp, a crossing from the City to Low Key end to end through the
+  hand-off, the mist turning a busy player back, bad hand-offs).
+
 ## 6.10.0
 
 ### Test setup

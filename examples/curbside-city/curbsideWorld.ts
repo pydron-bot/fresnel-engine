@@ -1,8 +1,7 @@
 /**
  * Authentic Curbside Per-Map & Per-District Visual Parity Builder (`examples/curbside-city/curbsideWorld.ts`):
  * Brings Fresnel Engine's Curbside port to true visual parity with Original Curbside across all 4 maps:
- *  - THE CITY: Per-district sidewalks (warm terracotta brick Cobble Row, checkerboard Neon Mile,
- *    green grass verges Maple Flats), RAINBOW Neon Mile zebra crosswalks, crisp double-yellow road lines,
+ *  - THE CITY: RAINBOW Neon Mile zebra crosswalks, crisp double-yellow road lines,
  *    dense 9-bar zebra crosswalks + white stop bars + painted lane arrows, suspended overhead wire signals,
  *    pitched terracotta hipped roofs (Old Town & Maple Flats), rooftop HVAC/vents/dishes/murals,
  *    and pixel-font striped shopfront awnings (`CAFE`, `PIZZA`, `BAR`, `DINER`, `CLUB`, `PAWN`)!
@@ -125,48 +124,9 @@ function makeAwningAtlasTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function makeCheckerboardTex(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 128;
-  const ctx = c.getContext('2d')!;
-  for (let y = 0; y < 8; y++) {
-    for (let x = 0; x < 8; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? '#d2d4df' : '#9ba0b4';
-      ctx.fillRect(x * 16, y * 16, 16, 16);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(36, 36);
-  return tex;
-}
-
-function makeBrickPavingTex(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 128;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#8b513e';
-  ctx.fillRect(0, 0, 128, 128);
-  for (let r = 0; r < 16; r++) {
-    const off = (r % 2) * 16;
-    for (let col = -1; col < 5; col++) {
-      const shade = (r * 17 + col * 31) % 3;
-      ctx.fillStyle = shade === 0 ? '#b86c52' : shade === 1 ? '#a65c44' : '#c4795d';
-      ctx.fillRect(col * 32 + off + 1, r * 8 + 1, 30, 6);
-    }
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(42, 42);
-  return tex;
-}
-
 /**
  * Apply authentic Curbside visual parity onto a `MapCityBuilder` scene:
  *  - Replaces concrete ground slab on Low Key / Northridge with true tropical grass or forest/meadow ground
- *  - Adds district-accurate sidewalk overlays (Brick Cobble Row, Checkerboard Neon Mile, Grass Verges Maple Flats)
  *  - Upgrades road markings (double-yellow centerlines, dense 9-bar zebra + rainbow Neon Mile crossings, stop bars, lane arrows)
  *  - Adds suspended cable traffic lights, pitched hipped terracotta/timber roofs, rooftop HVAC/mural kits,
  *    pixel-font shop awnings, and Northridge's 3D snow-capped mountain relief + dense valley pine forest!
@@ -220,8 +180,13 @@ export function enhanceCurbsideVisualParity(
   });
   group.add(islandLook.group);
   disposables.push(islandLook);
-  const yards = city.group.getObjectByName('city-sidewalk-base') as THREE.Mesh | undefined;
-  if (yards?.isMesh && islandLook.yardMaterial) yards.material = islandLook.yardMaterial;
+  // 6.10.1: the City's ground is the original's too (its yards, then the shore and the sea out to the fog): not the
+  // builder's paved plane over the whole map and its bay ring.
+  for (const name of ['city-sidewalk-base', 'city-bay-ring']) {
+    const o = city.group.getObjectByName(name) as THREE.Mesh | undefined;
+    o?.removeFromParent();
+    o?.geometry.dispose();
+  }
 
   // 1. Apply lush authentic combed grass + wildflowers / pine-needle forest texture to Low Key / Northridge land polygon!
   let shore: ReturnType<typeof buildIslandShore> = null;
@@ -319,45 +284,6 @@ export function enhanceCurbsideVisualParity(
       if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
       if (treeSpots.length > 0) group.add(trunks, crowns);
       disposables.push(trunkGeo, crownGeo, trunkMat, crownMat);
-    }
-  }
-
-  // 2. Per-District Authentic Sidewalks on THE CITY (Brick Cobble Row, Checkerboard Neon Mile, Grass Maple Flats!)
-  if (mapId === 'city') {
-    const brickTex = makeBrickPavingTex();
-    const checkTex = makeCheckerboardTex();
-    disposables.push(brickTex, checkTex);
-
-    for (const area of data.areas) {
-      if (area.poly.length < 3) continue;
-      if (area.style !== 'oldtown' && area.style !== 'arts' && area.style !== 'residential') continue;
-      const shape = new THREE.Shape();
-      area.poly.forEach(([x, z], i) => {
-        if (i === 0) shape.moveTo(x, -z);
-        else shape.lineTo(x, -z);
-      });
-      shape.closePath();
-      const geo = new THREE.ShapeGeometry(shape);
-      geo.rotateX(-Math.PI / 2);
-      const pos = geo.attributes.position as THREE.BufferAttribute;
-      const uvs = new Float32Array(pos.count * 2);
-      for (let i = 0; i < pos.count; i++) {
-        uvs[i * 2] = pos.getX(i) * 0.004;
-        uvs[i * 2 + 1] = pos.getZ(i) * 0.004;
-      }
-      geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-
-      const mat =
-        area.style === 'oldtown'
-          ? new THREE.MeshStandardNodeMaterial({ map: brickTex, roughness: 0.88 })
-          : area.style === 'arts'
-            ? new THREE.MeshStandardNodeMaterial({ map: checkTex, roughness: 0.78 })
-            : new THREE.MeshStandardNodeMaterial({ color: 0x76a25e, roughness: 0.92 });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.y = 0.015;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-      disposables.push(geo, mat);
     }
   }
 

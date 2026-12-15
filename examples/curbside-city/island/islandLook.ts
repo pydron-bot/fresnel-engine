@@ -11,7 +11,8 @@ import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
 import { buildDecks, buildPavingGeometry, pavingMaterial, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
-import { buildCityZones, cityYardMaterial } from './cityGround';
+import { buildCityZones } from './cityGround';
+import { planIslandBuoys } from './islandBuoys';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
 import { NearModels, loadIslandModels, planIslandLandmarks, type ScaledPlacement } from './islandModels';
@@ -32,12 +33,10 @@ export interface IslandLookOptions {
 export interface IslandLook {
   readonly group: THREE.Group;
   readonly graph: RoadGraph;
-  /** A city map's yards (its paved ground plane's material), or null. */
-  /** The graph maps' ground (null on the City). */
-  readonly ground: THREE.Mesh | null;
+  /** The map's ground: land, sand, the sea (or a lake) out to the fog; on the City its yards (6.10.1). */
+  readonly ground: THREE.Mesh;
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
-  readonly yardMaterial: THREE.MeshStandardNodeMaterial | null;
   update(env: { sunDir: THREE.Vector3; rain?: number; snow?: number; x?: number; z?: number }): void;
   dispose(): void;
 }
@@ -53,18 +52,17 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const city = graph.cityStreets;
   const country = graph.edges.some((E) => ruralRoad(E.kind));
 
-  // The ground (`islandGround.ts`) on the graph maps: land, sand, the sea or a lake, the country's grounds.
-  const ground = city ? null : createIslandGround(map, graph, opts.tier ?? 'high');
-  if (ground) {
-    group.add(ground.mesh);
-    disposables.push(ground);
-  }
-
   const zones = city && opts.districtAt ? cityZones(map, graph, opts.districtAt) : null;
   if (zones) {
     disposables.push(zones.tex);
     if (zones.ao) disposables.push(zones.ao);
   }
+  const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
+
+  // The ground (`islandGround.ts`) on every map: land (the City's: its yards), sand, the sea or a lake, the country's grounds.
+  const ground = createIslandGround(map, graph, opts.tier ?? 'high', ao);
+  group.add(ground.mesh);
+  disposables.push(ground);
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
   buildDecks(b, graph);
   const geo = b.build();
@@ -87,21 +85,18 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     });
   }
 
-  // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks, and the yards' look for its paved plane.
-  let yardMaterial: THREE.MeshStandardNodeMaterial | null = null;
+  // The City's grounds (`cityLotGlsl.ts`): its parks, plazas and car parks over the ground's yards.
   if (city) {
-    const ao = zones?.ao ? { tex: zones.ao, info: zones.aoInfo } : null;
     const cityZonesMesh = buildCityZones(map, ao);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
       disposables.push(cityZonesMesh.geometry, cityZonesMesh.material as THREE.Material);
     }
-    yardMaterial = cityYardMaterial(ao);
-    disposables.push(yardMaterial);
   }
 
-  // The original's dressing models (boats, lighthouse, firehouse, police sign), loaded before the first frame.
-  const placements = planIslandLandmarks(map, city ? null : graph);
+  // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys), loaded before the first frame.
+  const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
+  const placements = [...planIslandLandmarks(map, city ? null : graph), ...planIslandBuoys(graph, ground.field, piers)];
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
@@ -119,7 +114,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
   let near: NearModels | null = null;
   const focus = { x: map.places.spawn.x, z: map.places.spawn.z };
-  if (ground?.field.rural && opts.assetBase) {
+  if (ground.field.rural && opts.assetBase) {
     const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
     const decks = graph.edges.filter((E) => E.deck && E.access === 'open');
     const relief = bakeRelief(shapes, (x, z) => decks.some((E) => {
@@ -161,8 +156,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     group,
     graph,
     ready,
-    ground: ground?.mesh ?? null,
-    yardMaterial,
+    ground: ground.mesh,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0);
       if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);

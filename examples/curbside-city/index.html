@@ -355,6 +355,39 @@
       <div id="end-sub">Pick a permanent CRED perk for your next run:</div>
       <div id="perk-cards"></div>
     </div>
+    <!-- Over the bridge from the other map (crossing.ts, 1:1 the original's index.html): the mist and its card stay
+         up over the loading screen while this page loads; crossingMist.ts takes it over on the first frame. -->
+    <script>
+      (function () {
+        var t = null;
+        try {
+          t = sessionStorage.getItem('curbside.crossing');
+        } catch (e) {}
+        if (!t) {
+          try {
+            t = localStorage.getItem('curbside.crossing');
+          } catch (e) {}
+        }
+        var h;
+        try {
+          h = t && JSON.parse(t);
+        } catch (e) {}
+        if (!h || typeof h.at !== 'number' || Math.abs(Date.now() - h.at) > 60000) return;
+        var n = Math.max(0, Math.min(1, +h.night || 0));
+        // Mountain fog into Northridge, sea mist elsewhere (crossingMist.ts FOG).
+        var f = h.to === 'northridge' ? [206, 216, 210, 40, 52, 54] : [214, 224, 230, 44, 54, 70];
+        var rgb = [f[0] + (f[3] - f[0]) * n, f[1] + (f[4] - f[1]) * n, f[2] + (f[5] - f[2]) * n].map(Math.round).join(',');
+        var ink = n > 0.5 ? '#e8eef2' : '#26313b';
+        var el = document.createElement('div');
+        el.id = 'crossing-mist';
+        el.className = 'card' + (n > 0.5 ? ' night' : '');
+        el.style.cssText = 'position:fixed;inset:0;z-index:1001;pointer-events:none;background:rgb(' + rgb + ');font-family:system-ui,-apple-system,sans-serif';
+        el.innerHTML = '<div class="cm-card" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) skewX(-6deg);text-align:center;white-space:nowrap;color:' + ink + '"><small class="cm-sub" style="display:block;font-size:13px;font-weight:700;letter-spacing:.32em;opacity:.75"></small><b class="cm-name" style="display:block;font-size:48px;font-weight:900;font-style:italic"></b></div>';
+        el.querySelector('.cm-sub').textContent = 'LEAVING ' + String(h.fromName || '');
+        el.querySelector('.cm-name').textContent = String(h.toName || '');
+        document.body.appendChild(el);
+      })();
+    </script>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

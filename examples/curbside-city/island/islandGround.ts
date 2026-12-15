@@ -10,6 +10,7 @@
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { addWorldLight, worldLight, type CityMapFile } from '../../../src/index';
+import { cityYardColour, type CityAo } from './cityGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';
 import type { RoadGraph } from './roadGraph';
@@ -20,6 +21,8 @@ const { abs, cameraPosition, clamp, dot, exp, float, floor, fract, fwidth, If, i
 
 /** The plane's side, m: well past the fog in every view, so the sea meets the sky. */
 const SEA_SIZE = 6000;
+/** Cells along each side of it (~94 m each). */
+const SEA_CELLS = 64;
 const WAVE_PERIOD = 7.0;
 const WAVE_SPACING = 13.0;
 /** How far a linked road's run-on reaches past its crossing (`game/crossing.ts` LINK_RUN_ON, MIST_FROM). */
@@ -141,11 +144,31 @@ export interface IslandGround {
   dispose(): void;
 }
 
-/** The ground for a graph map (null for the City, whose ground is its own). */
-export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string): IslandGround {
+/** Which field cells are a city ground (`IslandField.urban`), read unfiltered. */
+function urbanTexture(f: IslandField): THREE.DataTexture {
+  const data = new Uint8Array(f.cols * f.rows * 4);
+  for (let i = 0; i < f.cols * f.rows; i++) {
+    data[i * 4] = f.urban![i] > 0 ? 255 : 0;
+    data[i * 4 + 3] = 255;
+  }
+  const tex = new THREE.DataTexture(data, f.cols, f.rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.minFilter = tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * A map's ground, every map's (6.10.1: the City's too, its land its own surfaces, the sea all round it out to the
+ * fog). On a city ground (`IslandField.urban`) the land is the City's yards (`cityGround.ts`, darkened round the
+ * buildings by `cityAo`); its parks, plazas and car parks draw over it (`buildCityZones`), as the original's urban
+ * branch draws them (`URBAN_GROUND_GLSL`).
+ */
+export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: string, cityAo: CityAo | null = null): IslandGround {
   const field = bakeMapField(map, graph);
   const tex = fieldTexture(field);
   const rural = field.rural ? ruralTexture(field) : null;
+  const urban = field.urban ? urbanTexture(field) : null;
   const origin = vec2(field.minX, field.minZ);
   const fsize = vec2(field.cols * field.cell, field.rows * field.cell);
   const fieldCell = field.cell;
@@ -164,6 +187,17 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       const m = ubMist(w, float(0), 0.9);
       glow.addAssign(ubMistColour().mul(m).mul(0.08));
       return mix(c, ubMistColour(), m.mul(0.55));
+    }
+    if (urban) {
+      const cell = floor(w.sub(origin).div(fieldCell));
+      const onCity = (textureLoad(urban, ivec2(clamp(cell, vec2(0), vec2(field.cols - 1, field.rows - 1)))) as N).r.greaterThan(0.5);
+      const c = vec3(0).toVar();
+      If(onCity, () => {
+        c.assign(cityYardColour(w, wpx, cityAo));
+      }).Else(() => {
+        c.assign(islandGrass(w, sand));
+      });
+      return c;
     }
     return islandGrass(w, sand);
   };
@@ -264,13 +298,15 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
   mat.colorNode = colour();
   mat.emissiveNode = glow;
   addWorldLight(mat, { sirens: true, blasts: true });
-  const geo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE);
+  // In cells (6.10.1): one quad 6 km across lost the depth across it in the low views' clipping, so the paving 7 cm
+  // above it (no depth writes, drawn after it) failed its depth test and the bridges vanished into the sea.
+  const geo = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, SEA_CELLS, SEA_CELLS);
   geo.rotateX(-Math.PI / 2);
   geo.translate((field.minX + field.minX + field.cols * field.cell) / 2, 0, (field.minZ + field.minZ + field.rows * field.cell) / 2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'island-ground';
   mesh.receiveShadow = true;
-  void step; void floor;
+  void step;
   return {
     mesh,
     field,
@@ -279,6 +315,7 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
       mat.dispose();
       tex.dispose();
       rural?.dispose();
+      urban?.dispose();
     },
   };
 }

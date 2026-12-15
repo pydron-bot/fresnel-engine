@@ -94,6 +94,9 @@ export function curbsideLookSettings(tier: QualityTier): Record<string, string |
     lens: false,
     fog: false,
     froxelFog: false,
+    // 6.10.1: the original's sky draws its own clouds (`island/sky.ts`): no engine cloud layer over it.
+    clouds: 'off',
+    cloudShadows: false,
   };
 }
 

@@ -1,0 +1,215 @@
+/**
+ * The original's sky (`render/island/sky.ts`), ported 1:1 in TSL: a dome that follows the camera, blue by day, warm
+ * round the sun when it's low (the sunset over the water), purple above that band, the sun's disc (the moon's at
+ * night), stars, soft clouds drifting across. Its horizon is the fog's colour, so the sea (`islandGround.ts`, out to
+ * the fog) fades into it with no seam. One draw, no depth writes, on the no-depth layer (the post chain's pre-pass
+ * skips it, as it skips the engine's own sky dome, which this hides). Not drawn when the view looks down so steeply
+ * that none of it can show (the overhead camera).
+ *
+ * `lowViewFar`: the original draws to 400 m with the fog done by 340 m (its farthest key), so whatever the far plane
+ * cuts is already fog: the camera's far plane here follows the fog's end the same way (just past it), on every tier,
+ * so a low view never shows the dome's below-horizon fog colour next to ground the fog hasn't finished with.
+ *
+ * The tone curve: the original draws its sky with a plain ShaderMaterial and no `tonemapping_fragment`, so where it
+ * renders straight to the canvas with the tone mapping in each material (phones and tablets: its tiers without bloom)
+ * the sky goes out untouched by its AgX grade, deep blue overhead and navy at night, while everything else is graded;
+ * on the desktop's half-float pipeline the output pass grades the sky too. The port grades the whole frame in the
+ * output pass on every tier, so on the tiers that stand for the original's handheld ones (`RAW_SKY_TIERS`) the dome
+ * writes the grade's inverse of its colour (`gradeInverseLut`, a 3D table of the grade inverted at load, divided by
+ * the frame's exposure): what reaches the screen is the original's raw sky.
+ */
+import * as THREE from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { evalAgxGradeCpu, packAgxGradeUniforms, worldLight, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
+import { NO_DEPTH } from '../../../src/webgpu/core/world';
+import { ubFbm, ubHash, type N } from './ubTsl';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const { clamp, dot, exp, float, floor, max, mix, normalize, pow, positionLocal, sin, smoothstep, step, texture3D, uniform, vec2, vec3, vec4 } = TSL as any;
+
+/** The tiers that stand for the original's handheld renderer (no bloom, the grade in each material): a raw sky. */
+export const RAW_SKY_TIERS: Readonly<Record<QualityTier, boolean>> = { phone: true, low: true, medium: true, high: false, ultra: false };
+/** The inverse table's size per axis. */
+const LUT_N = 16;
+
+/** The view's highest ray points down at least this steeply (y of a unit ray): the sky can't show. */
+const HIDDEN_BELOW = -0.1;
+/** The dome sits this share of the far plane out (inside it, so it's never clipped). */
+const DOME_AT = 0.92;
+/** The original's far plane, m (`cameraRig.ts`): the low views see this far, at least. */
+const ORIGINAL_FAR = 400;
+
+export interface IslandSky {
+  readonly mesh: THREE.Mesh;
+  /**
+   * Centre on the camera, take the fog's colour and the key light's direction (toward the sun, or the moon at
+   * night); call once the fog is set for the frame, before rendering.
+   */
+  update(camera: THREE.PerspectiveCamera, fog: THREE.Fog, lightDir: ArrayLike<number>, tier?: QualityTier): void;
+  dispose(): void;
+}
+
+/**
+ * The grade's inverse (exposure 1) as a 3D table: at (u, v, w) the linear colour the grade maps to the display-linear
+ * colour (u, v, w)^2.2 (indexed in a gamma so the dark night sky gets its share of the entries). Solved per entry by
+ * a few dozen multiplicative steps (the grade is monotone per channel, its saturation coupling mild).
+ */
+export function gradeInverseTable(tuning: Partial<AgxGradeTuning>, n = LUT_N): Float32Array {
+  const packed = packAgxGradeUniforms({ ...tuning, exposure: 1 });
+  const out = new Float32Array(n * n * n * 4);
+  const g: [number, number, number] = [0, 0, 0];
+  const y = [0, 0, 0];
+  const x = [0, 0, 0];
+  for (let k = 0; k < n; k++) {
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        y[0] = Math.min(0.985, (i / (n - 1)) ** 2.2);
+        y[1] = Math.min(0.985, (j / (n - 1)) ** 2.2);
+        y[2] = Math.min(0.985, (k / (n - 1)) ** 2.2);
+        for (let c = 0; c < 3; c++) x[c] = Math.max(1e-5, y[c] * 0.5);
+        for (let it = 0; it < 32; it++) {
+          evalAgxGradeCpu(x[0], x[1], x[2], packed, g);
+          for (let c = 0; c < 3; c++) x[c] = Math.min(64, Math.max(1e-6, x[c] * Math.min(2, Math.max(0.5, ((y[c] + 1e-4) / (g[c] + 1e-4)) ** 1.5))));
+        }
+        const o = ((k * n + j) * n + i) * 4;
+        out[o] = x[0];
+        out[o + 1] = x[1];
+        out[o + 2] = x[2];
+        out[o + 3] = 1;
+      }
+    }
+  }
+  return out;
+}
+
+function gradeInverseLut(tuning: Partial<AgxGradeTuning>): THREE.Data3DTexture {
+  const n = LUT_N;
+  const f = gradeInverseTable(tuning, n);
+  const half = new Uint16Array(f.length);
+  for (let i = 0; i < f.length; i++) half[i] = THREE.DataUtils.toHalfFloat(f[i]);
+  const tex = new THREE.Data3DTexture(half, n, n, n);
+  tex.format = THREE.RGBAFormat;
+  tex.type = THREE.HalfFloatType;
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping;
+  tex.unpackAlignment = 1;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** `grade`: the frame's grade (its tuning and the exposure uniform), for the raw sky on the handheld tiers. */
+export function createIslandSky(grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null): IslandSky {
+  const lut = grade ? gradeInverseLut(grade.tuning) : null;
+  const uRaw = uniform(0);
+  const uHorizon = uniform(new THREE.Color(0xaec4dd));
+  const uSun = uniform(new THREE.Vector3(0.4, 0.8, 0.4).normalize());
+  const night = worldLight.night;
+  const time = worldLight.time;
+  const mat = new THREE.MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, fog: false });
+  mat.name = 'curbside-island-sky';
+  mat.lights = false;
+  mat.colorNode = TSL.Fn(() => {
+    const d = normalize(positionLocal).toVar();
+    const up = max(d.y, 0).toVar();
+    const sun = normalize(uSun).toVar();
+    const sunUp = sun.y;
+    // Day: deepening blue overhead. Night: navy.
+    const zenith = mix(vec3(0.07, 0.24, 0.62), vec3(0.004, 0.008, 0.03), night);
+    const c = mix(uHorizon, zenith, pow(up, 0.55)).toVar();
+    // Low sun: an orange band along the horizon, brightest toward the sun, purple above it.
+    const low = float(1).sub(smoothstep(0.05, 0.45, sunUp.abs())).mul(float(1).sub(night.mul(0.85))).toVar();
+    const toward = max(dot(normalize(vec3(d.x, 0, d.z)), normalize(vec3(sun.x, 0, sun.z))), 0).toVar();
+    const band = exp(up.negate().mul(7)).toVar();
+    c.assign(mix(c, vec3(1, 0.42, 0.12), low.mul(band).mul(toward.mul(toward).mul(0.65).add(0.35))));
+    c.assign(mix(c, vec3(0.45, 0.2, 0.42), low.mul(float(1).sub(band)).mul(0.35).mul(float(1).sub(up))));
+    // The sun (the moon at night, smaller and pale).
+    const sd = max(dot(d, sun), 0).toVar();
+    const disc = mix(vec3(1, 0.85, 0.55), vec3(0.8, 0.85, 1), night);
+    c.addAssign(disc.mul(smoothstep(0.9993, 0.9997, sd).mul(3).add(pow(sd, 60).mul(0.5).mul(float(1).sub(night.mul(0.7))))));
+    // Stars.
+    const sp = d.xz.div(d.y.add(0.3)).mul(160).toVar();
+    const star = step(0.9975, ubHash(floor(sp))).mul(smoothstep(0, 0.25, up));
+    c.addAssign(vec3(0.85, 0.9, 1).mul(star).mul(night).mul(sin(time.mul(2).add(ubHash(floor(sp).add(3)).mul(30))).mul(0.5).add(0.5)));
+    // Clouds on a plane overhead, drifting.
+    const cp = d.xz.div(d.y.add(0.08)).mul(2.2).add(vec2(time.mul(0.012), time.mul(0.004)));
+    const cloud = smoothstep(0.55, 0.85, ubFbm(cp)).mul(smoothstep(0, 0.18, d.y)).toVar();
+    const cloudCol = mix(vec3(0.96, 0.95, 0.94), vec3(0.18, 0.18, 0.28), night).toVar();
+    cloudCol.assign(mix(cloudCol, vec3(0.55, 0.3, 0.45), low.mul(0.8)));
+    cloudCol.assign(mix(cloudCol, vec3(1, 0.6, 0.3), low.mul(toward).mul(band).mul(1.2)));
+    c.assign(mix(c, cloudCol, cloud.mul(0.8)));
+    // Below the horizon: the fog colour (the sea's far edge).
+    const sky = mix(uHorizon, c, smoothstep(-0.02, 0.01, d.y)).toVar();
+    if (!lut || !grade) return vec4(sky, 1);
+    // Untouched by the grade on the handheld tiers (see the module comment).
+    const u = pow(clamp(sky, 0, 1), vec3(1 / 2.2));
+    const raw = (texture3D(lut, vec3(u.x, u.y, u.z).mul((LUT_N - 1) / LUT_N).add(0.5 / LUT_N)) as N).rgb.div(max(grade.uniforms.u0.x, 1e-3));
+    return vec4(mix(sky, raw, uRaw), 1);
+  })() as N;
+  const geo = new THREE.SphereGeometry(1, 32, 16);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -10;
+  mesh.layers.set(NO_DEPTH);
+  mesh.name = 'curbside-sky';
+  return {
+    mesh,
+    update(camera, fog, lightDir, tier) {
+      uRaw.value = tier !== undefined && RAW_SKY_TIERS[tier] ? 1 : 0;
+      mesh.visible = topOfView(camera) > HIDDEN_BELOW;
+      mesh.position.copy(camera.position);
+      mesh.scale.setScalar(camera.far * DOME_AT);
+      uHorizon.value.copy(fog.color);
+      uSun.value.set(lightDir[0], lightDir[1], lightDir[2]);
+    },
+    dispose() {
+      mesh.removeFromParent();
+      geo.dispose();
+      mat.dispose();
+      lut?.dispose();
+    },
+  };
+}
+
+/** A layer no camera draws: the engine sky's Hillaire dome goes there (its `update` sets its `visible`, not its layers). */
+const NEVER_DRAWN = 30;
+
+/** The original's sky in `scene`, in place of `engineSkyDome` (the engine `GameSky`'s `atmosphere.skyMesh`). */
+export function createCurbsideSky(scene: THREE.Scene, engineSkyDome: THREE.Object3D, grade: { tuning: Partial<AgxGradeTuning>; uniforms: AgxGradeUniforms } | null = null): IslandSky {
+  engineSkyDome.layers.set(NEVER_DRAWN);
+  const sky = createIslandSky(grade);
+  scene.add(sky.mesh);
+  return sky;
+}
+
+/**
+ * The far plane for a low view (chase, hood, first person, the tilted overhead): just past the fog's end (all fog
+ * there, the sky's horizon colour), and never short of the original's 400 m while the fog reaches that far.
+ */
+export function lowViewFar(fogFar: number): number {
+  return Math.min(ORIGINAL_FAR, Math.max(120, fogFar * 1.03 + 6));
+}
+
+const FWD = new THREE.Vector3();
+const UP = new THREE.Vector3();
+const RIGHT = new THREE.Vector3();
+
+/** The y of the highest of the view's corner rays (unit length). */
+export function topOfView(camera: THREE.PerspectiveCamera): number {
+  camera.updateMatrixWorld();
+  const e = camera.matrixWorld.elements;
+  RIGHT.set(e[0], e[1], e[2]).normalize();
+  UP.set(e[4], e[5], e[6]).normalize();
+  FWD.set(-e[8], -e[9], -e[10]).normalize();
+  const ty = Math.tan(((camera.fov / camera.zoom) * Math.PI) / 360);
+  const tx = ty * camera.aspect;
+  let top = -1;
+  for (const sy of [-1, 1]) {
+    for (const sx of [-1, 1]) {
+      const x = FWD.x + UP.x * ty * sy + RIGHT.x * tx * sx;
+      const y = FWD.y + UP.y * ty * sy + RIGHT.y * tx * sx;
+      const z = FWD.z + UP.z * ty * sy + RIGHT.z * tx * sx;
+      top = Math.max(top, y / Math.hypot(x, y, z));
+    }
+  }
+  return top;
+}

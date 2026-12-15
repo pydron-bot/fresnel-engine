@@ -1,0 +1,92 @@
+/* --- The sea mist at a bridge's end (ui/crossingMist.ts): over the 3D view, under the HUD and the thumbs --- */
+#crossing-mist {
+  --mist: 1;
+  --mist-rgb: 214 224 230;
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: var(--mist);
+  overflow: hidden;
+  /* Thicker toward the edges, a little thinner where the car is. */
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 50%, rgb(var(--mist-rgb) / 0.82) 0%, rgb(var(--mist-rgb) / 0.97) 70%, rgb(var(--mist-rgb)) 100%);
+}
+
+#crossing-mist[hidden] {
+  display: none;
+}
+
+/* Two slow banks of thicker mist drifting across. */
+#crossing-mist::before,
+#crossing-mist::after {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  background:
+    radial-gradient(closest-side at 30% 40%, rgb(var(--mist-rgb) / 0.9), transparent),
+    radial-gradient(closest-side at 70% 65%, rgb(var(--mist-rgb) / 0.75), transparent);
+  animation: cm-drift 9s linear infinite alternate;
+}
+
+#crossing-mist::after {
+  animation-duration: 13s;
+  animation-direction: alternate-reverse;
+  opacity: 0.7;
+}
+
+@keyframes cm-drift {
+  from {
+    transform: translate3d(-8%, -3%, 0);
+  }
+  to {
+    transform: translate3d(8%, 3%, 0);
+  }
+}
+
+.cm-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  color: #26313b;
+  text-align: center;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) skewX(-6deg);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+
+#crossing-mist.night .cm-card {
+  color: #e8eef2;
+}
+
+#crossing-mist.card .cm-card {
+  opacity: 1;
+}
+
+.cm-sub {
+  font-size: clamp(11px, 2.6vmin, 15px);
+  font-weight: 700;
+  letter-spacing: 0.32em;
+  opacity: 0.75;
+}
+
+.cm-name {
+  font-size: clamp(30px, 9vmin, 64px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #crossing-mist::before,
+  #crossing-mist::after {
+    animation: none;
+  }
+}

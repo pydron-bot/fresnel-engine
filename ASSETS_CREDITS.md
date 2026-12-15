@@ -6,23 +6,6 @@ file there has no entry.
 
 ## Third-party packs
 
-### Kenney — Nature Kit (2.1)
-
-- Author: Kenney (<https://www.kenney.nl>)
-- Licence: Creative Commons Zero (CC0 1.0), <http://creativecommons.org/publicdomain/zero/1.0/> (the pack's
-  `License.txt` ships next to the files)
-- Source: <https://opengameart.org/content/nature-kit>
-- Used by: Curbside's landscape past each map's edge in the low views (`examples/curbside-city/backdrop.ts`),
-  recoloured per map and baked into one mesh at load.
-- Files (unchanged from the pack's `Models/GLTF format/`):
-  - `curbside/backdrop/kenney-nature/License.txt`
-  - `curbside/backdrop/kenney-nature/tree_default.glb`, `curbside/backdrop/kenney-nature/tree_fat.glb`,
-    `curbside/backdrop/kenney-nature/tree_oak.glb`
-  - `curbside/backdrop/kenney-nature/tree_pineTallA.glb`, `curbside/backdrop/kenney-nature/tree_pineTallC.glb`,
-    `curbside/backdrop/kenney-nature/tree_pineRoundA.glb`
-  - `curbside/backdrop/kenney-nature/tree_palmTall.glb`, `curbside/backdrop/kenney-nature/tree_palmBend.glb`
-  - `curbside/backdrop/kenney-nature/cliff_large_rock.glb`, `curbside/backdrop/kenney-nature/rock_largeA.glb`
-
 ### Render Lab
 
 - `render-lab/CREDITS.md` and everything it covers: `render-lab/models/*`, `render-lab/textures/*`,

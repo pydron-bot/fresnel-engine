@@ -16,11 +16,15 @@
 | `render/island/islandPaving.ts` + `roadMarksGlsl.ts` + `pixelFont.ts` | `island/islandPaving.ts` (1 draw) | roads, markings, junctions, sidewalks and kerbs, car parks, driveways, country roads, City legends, decks (flat) |
 | `render/island/islandBuildings.ts` | `island/islandBuildings.ts` (3 draws) | every unstyled lot's walls and roofs, piers, rooftop units, shop signs |
 | `world/islandField.ts`, `countryGround.ts`, `render/island/islandGround.ts`, `grassGlsl.ts`, `ruralGlsl.ts` | `island/islandField.ts`, `islandGround.ts`, `grassTsl.ts` (1 draw) | land, beach, swash, sea and lakes (caustics, glitter), the country's grounds |
-| `render/island/cityLotGlsl.ts` (via `islandGround.ts`' urban branch) | `island/cityGround.ts` (2 draws) | the City's yards, parks, plazas, car parks |
+| `render/island/cityLotGlsl.ts` (via `islandGround.ts`' urban branch) | `island/cityGround.ts` (yards in the ground's draw, +1 for the zones) | the City's yards (6.10.1: in the ground, the sea round them), parks, plazas, car parks |
+| `world/islandDressing.ts` (buoys), `world/islandWater.ts` `wet` | `island/islandBuoys.ts` | the channel buoys down the causeways and off the long piers (6.10.1) |
+| `render/island/sky.ts`, `render/sceneLighting.ts` (fog) | `island/sky.ts` (1 draw) | the sky dome over every map, its horizon the fog's colour (6.10.1) |
+| `game/crossing.ts`, `game/crossingRuntime.ts`, `ui/crossingMist.ts`, `index.html` | `crossing.ts`, `crossingRuntime.ts`, `crossingMist.ts`, `index.html` | the crossing between maps over the bridges (6.10.1) |
 | `world/islandDressing.ts` (boats, lighthouse, firehouse, police sign, signal heads) | `island/islandModels.ts` | island.glb / props.glb models, instanced |
 | `world/forest.ts`, `world/mountainFoot.ts`, `world/relief.ts` | `island/forest.ts`, `island/relief.ts` + `NearModels` | Northridge's trees, undergrowth, rocks, cliff faces, talus, crags (forest.glb, near the player) |
 
-Pinned in `tests/mapIslandLook1to1.test.ts` against `tests/fixtures/curbsideIslandLook1to1.json` (the original's
+6.10.1's pieces are pinned in `tests/curbsideEdge.test.ts` against `tests/fixtures/curbsideEdge1to1.json` (the
+original's buoys and linked roads, run the same way). Pinned in `tests/mapIslandLook1to1.test.ts` against `tests/fixtures/curbsideIslandLook1to1.json` (the original's
 `mapIsland`, `islandPaving`, `islandBuildings`, `islandField` + `countryGround` and `buildIslandWorld` bundled with
 esbuild and run on the four shipped maps): node discs and edge lengths; the paving's vertex and triangle counts, its
 positions and every attribute's sums (kinds, road widths, medians, lanes, flags, stop lines, crossings, City junction

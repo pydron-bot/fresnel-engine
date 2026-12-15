@@ -115,7 +115,9 @@ import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
-import { createCurbsideBackdrop } from './backdrop';
+import { createCurbsideSky, lowViewFar } from './island/sky';
+import { withCausewayShapeNodes } from './bridges';
+import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -460,6 +462,8 @@ const stingerRoads: SurfaceRoads | null = (() => {
 })();
 const cityBuildData: CityMapFile = {
   ...cityData,
+  // 6.10.1: the bridges' curves in the engine's road graph (traffic and lanes on the causeways over the water).
+  roads: withCausewayShapeNodes(cityData),
   props: [...(cityData.props ?? []).filter((p) => !isRampProp(p.kind)), ...rampProps(curbsideRamps)],
 };
 // 6.8.0: Low Key's flame trees (original `islandDressing.ts`): a third of the yard trees and every other median palm.
@@ -495,14 +499,11 @@ loadProgress.set('world', 0.35);
 await yieldToPaint();
 const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier);
 /**
- * v6.6.2: past each map's edge, land into the distance for the low views (first person, hood, chase) instead of the
- * City's ring of box towers floating over the bay (`backdrop.ts`: hills dressed with Kenney's Nature Kit, one draw).
- * Not on phone (its 240 m far plane never reaches it) nor in the top-down views (they never see it).
+ * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
+ * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
  */
 city.group.getObjectByName('city-skyline-ring')?.removeFromParent();
-const backdrop = createCurbsideBackdrop(currentMapId, city.bounds, curbsideAssetBase, ENGINE_VERSION);
-const horizonBackdrop = backdrop.mesh;
-scene.add(horizonBackdrop);
+const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade });
 // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
 // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
 useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
@@ -516,7 +517,7 @@ for (const o of scene.children) if (o.name === 'curbside-visual-parity' || o.nam
 scene.add(new THREE.AmbientLight(CURBSIDE_AMBIENT.colour, CURBSIDE_AMBIENT.intensity));
 const unlightWorldIbl = () => {
   // (The props' group too: the street furniture and forest.glb's farm and lodge lit as the rest of the world.)
-  for (const o of [city.group, horizonBackdrop, ...(city.props ? [city.props.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
+  for (const o of [city.group, ...(city.props ? [city.props.group] : []), ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) {
     worldWithoutIbl(o as unknown as Parameters<typeof worldWithoutIbl>[0], scene.environment);
   }
 };
@@ -2480,8 +2481,6 @@ const curbsideAssetsReady = Promise.all([
   weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
     console.warn('[Curbside] weapons.glb load failed:', e),
   ),
-  // v6.6.2: the backdrop's kit pieces baked in before the prewarm (it awaits these).
-  backdrop.ready,
   // The original's dressing models (boats, lighthouse, firehouse: `island/islandModels.ts`).
   visualParity.ready,
   new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
@@ -5970,7 +5969,8 @@ const loop = new EngineLoop({
 
     // Distance-cull 7,788+ GLB props & tune camera far plane per tier for locked 60 fps on iPhone!
     const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
-    const wantFar = pipeline.tier === 'phone' ? 240 : isOverheadNow ? 400 : 950;
+    // 6.10.1: a low view sees to just past the fog's end, as the original's (`island/sky.ts` lowViewFar).
+    const wantFar = isOverheadNow ? (pipeline.tier === 'phone' ? 240 : 400) : lowViewFar((scene.fog as THREE.Fog).far);
     if (camera.far !== wantFar) {
       camera.far = wantFar;
       camera.updateProjectionMatrix();
@@ -5987,7 +5987,6 @@ const loop = new EngineLoop({
     const propShadows = pipeline.tier !== 'phone' && pipeline.tier !== 'low';
     // Phone's 240 m far plane never reaches the skyline / bay rings (~0.6–1.6 km out): don't draw them there either.
     city.updatePerformance(active.position.x, active.position.z, propRadius, propShadows, isOverheadNow || pipeline.tier === 'phone');
-    horizonBackdrop.visible = !isOverheadNow && pipeline.tier !== 'phone';
     lastSnap.lookX = 0;
     lastSnap.lookY = 0;
     lastSnap.zoomDelta = 0;
@@ -6239,7 +6238,9 @@ const loop = new EngineLoop({
       fog.color.setRGB(ks.fogColor[0], ks.fogColor[1], ks.fogColor[2], THREE.SRGBColorSpace);
       fog.near = ks.fogNear;
       fog.far = ks.fogFar;
+      islandSky.update(camera, fog, ks.lightDir, pipeline.tier);
     }
+    crossing.update(paused ? 0 : dt);
     // 6.9.0: the effects layer this frame: the sky's light on its smoke, the wind the rain falls in, the rain on fires.
     curbsideFx.frame(paused || ended ? 0 : dt, camera, sky.sunDir, sky.sunColor, sky.skyZenith, sky.night, 2.2 * 0.5, 0.8 * 0.5, weather.rainIntensity);
     pipeline.render(dt, sky.sunDir);
@@ -6621,6 +6622,97 @@ Object.assign(window, {
     },
   },
 });
+
+/**
+ * 6.10.1: the original's crossing between maps (`crossingRuntime.ts`): to a bridge's (or the pass road's) end, the
+ * sea mist thickens, LEAVING <here> / <there>, and the page reloads into the other map, arriving on its own bridge.
+ */
+const crossingStores = handoffStores();
+const crossing = createCrossing(cityData, currentMapId, {
+  name: (w) => CURBSIDE_MAPS[w as CurbsideMapId]?.name ?? w.toUpperCase(),
+  player: (out) => {
+    out.driving = !onFoot;
+    out.x = onFoot ? player.position.x : playerPhys.x;
+    out.z = onFoot ? player.position.z : playerPhys.z;
+    out.heading = onFoot ? player.yaw : playerPhys.heading;
+    out.speed = onFoot ? player.speed : forwardSpeed(playerPhys);
+    return out;
+  },
+  carry: () => ({
+    car: { archetype: currentCarArch, paint: currentCarHex, health: ownCar.health, maxHealth: ownCar.maxHealth, burning: ownCar.burning, speed: forwardSpeed(playerPhys) },
+    health: playerHealth.health,
+    armour: playerHealth.armour,
+    stars: wantedDirector.stars,
+    nitro: nitro.charge,
+    hour: clock.hour,
+    weather: weather.mode,
+  }),
+  night: () => sky.night,
+  playing: () => !paused && !ended && !observeMode && !parityModal.isOpen && !worldMap.open && playerHealth.alive && !life.inCustody,
+  busy: () => !!missionEngine.getSnapshot() || !!frenzyEngine.active || chaosRun.active || sideJobs.taxiActive || sideJobs.serviceRole !== 'none' || activeRaceIdx >= 0,
+  place: (x, z, heading, speed) => {
+    if (onFoot) {
+      player.position.set(x, 0, z);
+      player.yaw = heading;
+      player.speed = speed;
+      player.resetInterpolation();
+    } else {
+      resetCarMotion(playerPhys);
+      playerPhys.x = x;
+      playerPhys.z = z;
+      playerPhys.heading = heading;
+      playerPhys.vx = Math.sin(heading) * speed;
+      playerPhys.vz = Math.cos(heading) * speed;
+      car.position.set(x, 0, z);
+      car.yaw = heading;
+      car.speed = speed;
+      car.resetInterpolation();
+      player.position.set(x, 0, z);
+      player.resetInterpolation();
+      stunts.cancel();
+    }
+    curbsideCam.snapTo(x, z);
+  },
+  takeCar: (c) => {
+    if (!c) {
+      if (!onFoot) toggleOnFoot();
+      return;
+    }
+    applyArchetypeVehicle(c.archetype as VehicleArchetype, c.paint);
+    ownCar.maxHealth = c.maxHealth;
+    ownCar.health = c.health;
+    ownCar.burning = c.burning;
+  },
+  restore: (h, stars) => {
+    playerHealth.health = Math.min(playerHealth.health, h.health);
+    playerHealth.armour = h.armour;
+    nitro.charge = h.nitro;
+    clock.set(h.hour);
+    sky.hour = clock.hour;
+    weather.setMode(h.weather, true);
+    if (stars > 0) {
+      const at = onFoot ? player.position : car.position;
+      wantedDirector.setHeatDirect(stars, at.x, at.z);
+      heat = wantedDirector.heat;
+      syncScoreHud();
+    }
+  },
+  leave: (to) => {
+    save.save({ cash });
+    const u = new URL(window.location.href);
+    u.searchParams.set('map', to);
+    for (const k of ['look', 'hour', 'rain']) u.searchParams.delete(k);
+    window.location.href = u.toString();
+  },
+  notice: (text) => showToast(text),
+  stores: crossingStores,
+});
+(window as unknown as { curbsideDemo: Record<string, unknown> }).curbsideDemo.crossing = crossing;
+// Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
+{
+  const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
+  if (arrival) void curbsideAssetsReady.then(() => crossing.arrive(arrival));
+}
 
 /**
  * Compile every pipeline play can need before play needs it (a pipeline compiled mid-game is a multi-second freeze
