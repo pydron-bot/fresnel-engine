@@ -95,6 +95,22 @@ function heightAt(x: number, z: number): number {
   lake.position.set(900, 34, -1400);
   lake.receiveShadow = true;
   scene.add(lake);
+}
+
+// ---------------------------------------------------------------- optional sea (floods the valley: the peaks become islands)
+const SEA_LEVEL = 120;
+const seaMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b2230, roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 });
+const sea = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000), seaMat);
+sea.rotation.x = -Math.PI / 2;
+sea.position.y = SEA_LEVEL;
+sea.receiveShadow = true;
+sea.visible = params.get('sea') === '1';
+scene.add(sea);
+/** Ground height for the camera: the terrain, or the sea surface when it is up. */
+function floorAt(x: number, z: number): number {
+  return Math.max(heightAt(x, z), sea.visible ? SEA_LEVEL : -Infinity);
+}
+{
 
   // A few landmarks for scale near the start.
   const towerMat = new THREE.MeshStandardNodeMaterial({ color: 0xd9d4c7, roughness: 0.7 });
@@ -239,11 +255,11 @@ function fly(dt: number): void {
   const lim = SIZE * 0.48;
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, -lim, lim);
   camera.position.z = THREE.MathUtils.clamp(camera.position.z, -lim, lim);
-  camera.position.y = Math.min(Math.max(camera.position.y, heightAt(camera.position.x, camera.position.z) + 3), 14000);
+  camera.position.y = Math.min(Math.max(camera.position.y, floorAt(camera.position.x, camera.position.z) + 2), 14000);
   camera.rotation.set(look.pitch, look.yaw, 0, 'YXZ');
   // The post chain treats depth ≥ 0.9995 as sky (≈ 2000 × near with a standard depth buffer): scale the near plane
   // with height above the ground so the 30 km view's mountains stay "scene", not sky.
-  const agl = camera.position.y - heightAt(camera.position.x, camera.position.z);
+  const agl = camera.position.y - floorAt(camera.position.x, camera.position.z);
   const near = THREE.MathUtils.clamp(agl * 0.25, 2, 40);
   if (Math.abs(near - camera.near) > 0.05 * camera.near) {
     camera.near = near;
@@ -384,6 +400,49 @@ function sunToPointer(x: number, y: number): void {
   refreshAll();
 }
 
+// ---------------------------------------------------------------- photo match: Derek's sunset references as scenes
+interface PhotoScene {
+  type: string; look?: Partial<typeof state>; sunAz: number; sunEl: number; sea: boolean;
+  /** Camera: metres above the floor at (x, z), heading relative to the sun (deg, 0 = facing it), pitch (rad). */
+  x: number; z: number; agl: number; turn: number; pitch: number; fov?: number; haze?: number;
+}
+const PHOTO_SCENES: Record<string, PhotoScene> = {
+  'Desert altocumulus on fire': { type: 'Altocumulus', look: { midCoverage: 0.78, midScale: 1700, midDetail: 1.2, midAltitude: 3800, cirrus: 0.2 },
+    sunAz: 260, sunEl: -0.8, sea: false, x: -5200, z: 2400, agl: 30, turn: 0, pitch: 0.42, fov: 70 },
+  'Beach, sun on the horizon': { type: 'Fair-weather mix', look: { coverage: 0.42, midCoverage: 0.3, cirrus: 0.4, silver: 1.8 },
+    sunAz: 250, sunEl: 1.2, sea: true, x: 0, z: 0, agl: 3, turn: 0, pitch: 0.18, fov: 75 },
+  'Pink overcast over the sea': { type: 'Approaching front', look: { coverage: 0.7, midCoverage: 0.85 },
+    sunAz: 250, sunEl: -1.4, sea: true, x: 0, z: 0, agl: 25, turn: -35, pitch: 0.08, fov: 60 },
+  'Pink mackerel sky, beach': { type: 'Cirrocumulus', look: { cirrocumulus: 0.95, cirrus: 0.5, midOn: true, midCoverage: 0.35, midScale: 1500, midAltitude: 4500, midDensity: 0.6 },
+    sunAz: 250, sunEl: 0.4, sea: true, x: 0, z: 0, agl: 2, turn: 0, pitch: 0.2, fov: 70 },
+  'Cove, cirrus streaks at sunset': { type: 'Cirrus', look: { cirrus: 1, coverage: 0.12 },
+    sunAz: 250, sunEl: -0.3, sea: true, x: 0, z: 0, agl: 60, turn: 10, pitch: 0.12, fov: 70 },
+  'Backlit cloud, silver lining': { type: 'Cumulus congestus', look: { coverage: 0.38, silver: 2.5, cirrus: 0.6 },
+    sunAz: 250, sunEl: 2.5, sea: false, x: 0, z: 0, agl: 250, turn: 0, pitch: 0.06, fov: 45, haze: 1.3 },
+  'Desert, streaks of fire': { type: 'Altocumulus', look: { midCoverage: 0.62, midScale: 2600, midDetail: 0.7, cirrus: 0.9 },
+    sunAz: 260, sunEl: -1.2, sea: false, x: -5200, z: 2400, agl: 5, turn: 20, pitch: 0.5, fov: 70 },
+};
+function photoScene(name: string): void {
+  const p = PHOTO_SCENES[name];
+  if (!p) return;
+  tour = false;
+  loadType(p.type);
+  Object.assign(state, p.look ?? {});
+  state.sunFollow = false;
+  state.timeScale = 0;
+  state.sunAz = p.sunAz;
+  state.sunEl = p.sunEl;
+  state.haze = p.haze ?? 0.5;
+  applyLook();
+  sea.visible = p.sea;
+  camera.fov = p.fov ?? 62;
+  camera.updateProjectionMatrix();
+  camera.position.set(p.x, floorAt(p.x, p.z) + p.agl, p.z);
+  look.yaw = -THREE.MathUtils.degToRad(p.sunAz + p.turn);
+  look.pitch = p.pitch;
+  refreshAll();
+}
+
 h3('Fly');
 buttons([
   ['🌳 Ground', () => { tour = false; goTo('ground'); }],
@@ -460,7 +519,12 @@ buttons([
 ]);
 panel.insertAdjacentHTML('beforeend', '<p class="hint">Drag the sun: click or drag anywhere on the view to put the sun there. Azimuth is clockwise from north (90° = east).</p>');
 
+h3('Photo match');
+select('Scene', ['(none)', ...Object.keys(PHOTO_SCENES)], () => '(none)', (v) => photoScene(v));
+panel.insertAdjacentHTML('beforeend', '<p class="hint">Sunset photos rebuilt as scenes: sky, sun, camera and sea set to match.</p>');
+
 h3('Air');
+check('Sea', 'flood the valley', () => sea.visible, (v) => { sea.visible = v; });
 slider('Haze', 'haze', 0, 1.5, 0.05);
 check('Cloud shadows', 'on the ground', () => !!pipeline.settings.cloudShadows, (v) => pipeline.set('cloudShadows', v));
 
@@ -697,6 +761,8 @@ requestAnimationFrame(frame);
   applyLook,
   loadType: (n: string) => { loadType(n); applyLook(); refreshAll(); },
   goTo,
+  photoScene,
+  sea,
   runBench,
   timeClouds,
   setQuality: (q: Partial<CloudQuality>) => Object.assign(cs.quality, q),
