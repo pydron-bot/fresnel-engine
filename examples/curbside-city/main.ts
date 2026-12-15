@@ -474,6 +474,8 @@ const city = new MapCityBuilder(scene, cityBuildData, collision, {
   knockable: (k) => k in KNOCKABLE,
   styledLotDressing: cityNeon === null,
   lotWallColour: (_lot, i) => lotWalls.get(i),
+  skipFlatMountains: currentMapId === 'northridge',
+  skipLotBuildings: currentMapId === 'lowkey',
 });
 if (cityNeon) scene.add(cityNeon.group);
 /**
@@ -487,7 +489,7 @@ neonReflect.mesh.name = 'curbside-neon-reflect';
 scene.add(neonReflect.mesh);
 loadProgress.set('world', 0.35);
 await yieldToPaint();
-const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null);
+const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier);
 /**
  * v6.6.2: past each map's edge, land into the distance for the low views (first person, hood, chase) instead of the
  * City's ring of box towers floating over the bay (`backdrop.ts`: hills dressed with Kenney's Nature Kit, one draw).
@@ -2404,7 +2406,11 @@ const curbsideAssetsReady = Promise.all([
       });
     }
   }),
-  city.props?.upgradeFromGlb(`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`)
+  city.props?.upgradeFromGlb(
+    currentMapId === 'northridge'
+      ? [`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`, `${curbsideAssetBase}forest.glb?v=${ENGINE_VERSION}`]
+      : `${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`,
+  )
     .then(() => {
       // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
       if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
@@ -3955,14 +3961,16 @@ function applyLoadSizes(t: QualityTier): void {
 
 function applyTier(t: QualityTier): void {
   const changed = t !== pipeline.tier;
-  pipeline.setQuality(t, tierLook(t));
+  tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
   applyLoadSizes(t);
   sky.setShadowMapSize(t === 'low' ? 0 : t === 'high' || t === 'ultra' ? 2048 : 1024);
-  tierBtns.forEach((b, i) => b.classList.toggle('on', tiers[i] === t));
-  // A new tier is a new post chain and shadow setup: compile it now (from the menu), not on the next explosion.
+  // Task 17 (6.7.1 leftover): route HUD tier pills through the background async apply ("Applying graphics settings…")
+  // so clicking Phone never freezes the main thread for ~3 s.
   if (changed) {
     curbsidePrewarmed = null;
-    void prewarmCurbside();
+    void pipeline.setQualityAsync(t, tierLook(t)).then(() => prewarmCurbside());
+  } else {
+    pipeline.setQuality(t, tierLook(t));
   }
 }
 const tierBtns = tiers.map((t) => mkBtn(t[0].toUpperCase() + t.slice(1), () => applyTier(t)));
@@ -4724,7 +4732,13 @@ const loop = new EngineLoop({
       }
     }
 
-    visualParity.update(dt, simTime, activePos.x, activePos.z);
+    visualParity.update(dt, simTime, activePos.x, activePos.z, {
+      sunDir: sky.sunDir,
+      night: sky.night,
+      skyZenith: sky.skyZenith,
+      rain: sky.rain,
+      snow: weather.mode === 'snow' ? 1 : 0,
+    });
 
     // Sync Player Multi-Circle Physics State (playerPhys is already stepped directly by stepCurbsidePlayerVehicle!)
     if (onFoot && !playerPhys.airborne && playerPhys.y <= 0) {

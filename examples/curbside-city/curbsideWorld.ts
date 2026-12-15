@@ -13,9 +13,14 @@
  */
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { getMapLotHeight, type CityMapFile, type CollisionWorld, type MapCityBuilder } from '../../src/index';
+import {
+  buildMountainReliefMesh, buildPixelWordQuads, drawPixelFontText, getMapLotHeight,
+  type CityMapFile, type CollisionWorld, type MapCityBuilder, type QualityTier,
+} from '../../src/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildIslandShore } from './islandShore';
+import { buildLowKeyFidelity } from './lowKeyBuilder';
+import { buildMapLakeWater } from './mapWater';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -110,12 +115,8 @@ function makeAwningAtlasTexture(): THREE.CanvasTexture {
     // Crisp white awning stripes
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     for (let x = 0; x < w; x += 24) ctx.fillRect(x, r * rowH, 10, rowH);
-    // Bold cream trade lettering (`PIZZA`, `BAR`, `CAFE`, `DINER`)
-    ctx.fillStyle = '#fffbeb';
-    ctx.font = '900 28px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(SHOP_WORDS[r], w * 0.5, r * rowH + rowH * 0.54);
+    // Crisp 5×7 pixel-font trade lettering (`CAFE`, `PIZZA`, `BAR`, `DINER`)
+    drawPixelFontText(ctx, SHOP_WORDS[r], w * 0.5, r * rowH + rowH * 0.52, 6, 6, '#fffbeb');
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -181,20 +182,38 @@ export function enhanceCurbsideVisualParity(
    * draws the original's shopfronts).
    */
   cityRoofs: ReadonlyMap<number, { roof: string; colour: number }> | null = null,
-): { update: (dt: number, simTime: number, px: number, pz: number) => void; dispose: () => void } {
+  tier: QualityTier = 'high',
+): {
+  update: (
+    dt: number,
+    simTime: number,
+    px: number,
+    pz: number,
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
+  ) => void;
+  dispose: () => void;
+} {
   const group = new THREE.Group();
   group.name = 'curbside-visual-parity';
   scene.add(group);
   const disposables: { dispose: () => void }[] = [];
 
-  // Hide MapCityBuilder's legacy single-yellow centerline & 4-bar crosswalk meshes so our upgraded
-  // authentic double-yellow + 8-bar/rainbow markings never Z-fight!
-  const legacyYellow = city.group.getObjectByName('city-yellow-lines');
-  if (legacyYellow) legacyYellow.visible = false;
+  // Keep curved yellow centerlines from `MapCityBuilder` on Low Key & Northridge (which have `edge.via` curves);
+  // only replace with straight double-yellow on grid maps (City / Test Lake).
+  const hasCurvedRoads = mapId === 'lowkey' || mapId === 'northridge';
+  if (!hasCurvedRoads) {
+    const legacyYellow = city.group.getObjectByName('city-yellow-lines');
+    if (legacyYellow) legacyYellow.visible = false;
+  }
   const legacyCross = city.group.getObjectByName('city-crosswalks');
   if (legacyCross) legacyCross.visible = false;
 
   // 1. Apply lush authentic combed grass + wildflowers / pine-needle forest texture to Low Key / Northridge land polygon!
+  let shore: ReturnType<typeof buildIslandShore> = null;
+  let lakeWater: ReturnType<typeof buildMapLakeWater> = null;
+  let lowKeyFid: ReturnType<typeof buildLowKeyFidelity> | null = null;
+  let mtnRelief: ReturnType<typeof buildMountainReliefMesh> = null;
+
   if (mapId === 'lowkey' || mapId === 'northridge' || mapId === 'testlake') {
     const biomeTex = makeBiomeGroundTexture(mapId === 'northridge' ? 'northridge' : 'lowkey');
     biomeTex.repeat.set(1, 1); // biome-land-surface already has world-meter UVs (1 tile = 24m)
@@ -211,8 +230,8 @@ export function enhanceCurbsideVisualParity(
       landMesh.material = biomeMat;
     }
 
-    // 6.8.0: the original's beach and sea (`islandShore.ts`): sand only on land, the sea's colour by its depth.
-    const shore = mapId === 'lowkey' ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0]) : null;
+    // 6.8.0 + Task 17 water addendum: Low Key beach + animated sea (waves, swash, foam, sun glints, shallows caustics)
+    shore = mapId === 'lowkey' ? buildIslandShore(data.surfaces as unknown as Parameters<typeof buildIslandShore>[0], tier) : null;
     if (shore) {
       const builderSand = city.group.getObjectByName('biome-sand-surface');
       builderSand?.removeFromParent();
@@ -222,38 +241,27 @@ export function enhanceCurbsideVisualParity(
       disposables.push(shore);
     }
 
-    // Northridge 3D Mountain Relief Ring (up to 96m snow-capped peaks!) + 2,400 Valley Pine Trees!
+    // Task 17 Low Key fidelity: white sidewalks & kerbs, 200 Key West cottages (walls + roofs), 23 neon signs, bunting
+    if (mapId === 'lowkey') {
+      lowKeyFid = buildLowKeyFidelity(data);
+      group.add(lowKeyFid.group);
+      disposables.push(lowKeyFid);
+    }
+
+    // Task 17 water addendum: Engine lake water for any map `water` polygon (Test Lake central lake, harbours, etc.)
+    lakeWater = buildMapLakeWater(data.surfaces, tier);
+    if (lakeWater) {
+      group.add(lakeWater.group);
+      disposables.push(lakeWater);
+    }
+
+    // Task 17 Northridge 1:1 3D Mountain Relief from the 29 `mountain` polygons (1 draw, tier-scaled!)
     if (mapId === 'northridge') {
-      const mtnGeo = new THREE.PlaneGeometry(2400, 2400, 96, 96);
-      mtnGeo.rotateX(-Math.PI / 2);
-      const pos = mtnGeo.attributes.position as THREE.BufferAttribute;
-      const cols = new Float32Array(pos.count * 3);
-      const col = new THREE.Color();
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        const z = pos.getZ(i);
-        const edgeDist = Math.max(Math.abs(x) - 520, Math.abs(z) - 520);
-        let h = -0.15;
-        if (edgeDist > 0) {
-          const ridge =
-            Math.sin(x * 0.0085) * Math.cos(z * 0.0075) * 26 +
-            Math.sin((x + z) * 0.014) * 14 +
-            Math.cos((x - z) * 0.022) * 8;
-          h = Math.min(96, edgeDist * 0.24 + Math.max(0, ridge) * Math.min(1, edgeDist / 160));
-        }
-        pos.setY(i, h);
-        if (h > 54) col.setHex(0xeef4fa);
-        else if (h > 28) col.setHex(0x6b6a68);
-        else col.setHex(0x2f4d31);
-        cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b;
+      mtnRelief = buildMountainReliefMesh(data.surfaces, tier);
+      if (mtnRelief) {
+        group.add(mtnRelief.mesh);
+        disposables.push(mtnRelief);
       }
-      mtnGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-      mtnGeo.computeVertexNormals();
-      const mtnMat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.02 });
-      const mtnMesh = new THREE.Mesh(mtnGeo, mtnMat);
-      mtnMesh.receiveShadow = true;
-      group.add(mtnMesh);
-      disposables.push(mtnGeo, mtnMat);
 
       // 2,400 Instanced Alpine Conifers (1 trunk + 1 crown draw call!) avoiding roads & buildings!
       const trunkGeo = new THREE.CylinderGeometry(0.18, 0.28, 3.2, 5);
@@ -342,8 +350,12 @@ export function enhanceCurbsideVisualParity(
   const cableGeos: THREE.BufferGeometry[] = [];
   const signalBoxPositions: [number, number][] = [];
 
+  const ROAD_WORDS = ['STOP', 'SLOW', 'BUS', 'ONLY', 'XING'] as const;
+  let edgeIdx = 0;
   for (const e of city.graph.edges) {
     if (e.from > e.to) continue;
+    edgeIdx++;
+    if (hasCurvedRoads) continue; // curved road markings handled along `edge.via` by `MapCityBuilder`
     const a = city.graph.nodes[e.from];
     const b = city.graph.nodes[e.to];
     const mx = (a.x + b.x) * 0.5;
@@ -359,14 +371,50 @@ export function enhanceCurbsideVisualParity(
       g.translate(mx, 0.062, mz);
       doubleYellowGeos.push(g);
     }
-    // Painted white lane arrow near intersection approach
-    if (len > 22) {
-      const arr = new THREE.PlaneGeometry(0.45, 2.4);
-      arr.rotateX(-Math.PI / 2);
-      arr.translate(e.roadWidth * 0.24, 0, len * 0.32);
-      arr.rotateY(ang);
-      arr.translate(mx, 0.064, mz);
-      markWhiteGeos.push(arr);
+    // Painted white lane turn arrow + 5×7 pixel-font road legend (`BUS`, `STOP`, `SLOW`, `ONLY`, `XING`)
+    if (mapId === 'city' && len > 24) {
+      const laneOff = e.roadWidth * 0.24;
+      const h = hash1(edgeIdx * 13 + 5);
+      // Turn arrow (72% share matching `ARROW_SHARE = 0.72` in `islandPaving.ts:209`)
+      if (h < 0.72) {
+        const shaft = new THREE.PlaneGeometry(0.30, 3.0);
+        shaft.rotateX(-Math.PI / 2);
+        shaft.translate(laneOff, 0, len * 0.30);
+        shaft.rotateY(ang);
+        shaft.translate(mx, 0.064, mz);
+        markWhiteGeos.push(shaft);
+        const head = new THREE.PlaneGeometry(1.15, 1.05);
+        head.rotateX(-Math.PI / 2);
+        head.translate(laneOff, 0, len * 0.30 + 1.85);
+        head.rotateY(ang);
+        head.translate(mx, 0.064, mz);
+        markWhiteGeos.push(head);
+        // Optional left/right turn arm
+        if (h > 0.38) {
+          const turnSide = h > 0.55 ? 1 : -1;
+          const arm = new THREE.PlaneGeometry(1.05, 0.30);
+          arm.rotateX(-Math.PI / 2);
+          arm.translate(laneOff + turnSide * 0.55, 0, len * 0.30 + 0.45);
+          arm.rotateY(ang);
+          arm.translate(mx, 0.064, mz);
+          markWhiteGeos.push(arm);
+        }
+      }
+      // 5×7 pixel-font road word (`BUS`, `STOP`, `SLOW`, `ONLY`, `XING`) on 50% of city approaches
+      const hw = hash1(edgeIdx * 29 + 7);
+      if (hw < 0.50) {
+        const word = ROAD_WORDS[Math.floor(hash1(edgeIdx * 43 + 11) * ROAD_WORDS.length)];
+        const quads = buildPixelWordQuads(word, 0.17, 0.36);
+        const zWord = len * 0.30 - 5.2;
+        for (const q of quads) {
+          const wg = new THREE.PlaneGeometry(q.w, q.h);
+          wg.rotateX(-Math.PI / 2);
+          wg.translate(laneOff + q.x, 0, zWord + q.z);
+          wg.rotateY(ang);
+          wg.translate(mx, 0.065, mz);
+          markWhiteGeos.push(wg);
+        }
+      }
     }
   }
 
@@ -496,13 +544,14 @@ export function enhanceCurbsideVisualParity(
     const h = getMapLotHeight(lot);
     const heading = lot.rot || 0;
 
-    // Pitched hipped terracotta/tin/cedar roofs on Old Town, Maple Flats, Low Key & Northridge!
+    // Pitched hipped terracotta/tin/cedar roofs on Old Town, Maple Flats & Northridge (Low Key uses `lowKeyBuilder.ts`)!
     const planned = cityRoofs?.get(i);
     const wantsPitched =
+      mapId !== 'lowkey' &&
       lot.kind !== 'trailer' &&
       (planned !== undefined
         ? planned.roof === 'terracotta'
-        : mapId === 'lowkey' || mapId === 'northridge' || lot.style === 'oldtown' || lot.style === 'residential');
+        : mapId === 'northridge' || lot.style === 'oldtown' || lot.style === 'residential');
     if (wantsPitched) {
       dm.position.set(lot.x, h - 0.04, lot.z);
       dm.rotation.set(0, heading, 0);
@@ -527,7 +576,7 @@ export function enhanceCurbsideVisualParity(
     }
 
     // Pixel-font striped shopfront awnings (`CAFE`, `PIZZA`, `BAR`, `DINER`) on street-facing ground floors!
-    if (planned === undefined && (style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
+    if (mapId !== 'lowkey' && planned === undefined && (style === 'oldtown' || style === 'arts' || lot.kind === 'shop' || lot.kind === 'motel') && i % 2 === 0) {
       const fx = Math.sin(heading), fz = Math.cos(heading);
       dm.position.set(lot.x + fx * (lot.d * 0.5 + 0.72), Math.min(2.9, h * 0.76), lot.z + fz * (lot.d * 0.5 + 0.72));
       dm.rotation.set(0, heading, 0);
@@ -600,7 +649,19 @@ export function enhanceCurbsideVisualParity(
   group.add(pigMesh);
   disposables.push(pigGeo, pigMat);
 
-  const update = (dt: number, simTime: number, px: number, pz: number) => {
+  const update = (
+    dt: number,
+    simTime: number,
+    px: number,
+    pz: number,
+    env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; snow?: number },
+  ) => {
+    if (env) {
+      shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
+      lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
+      lowKeyFid?.update(simTime, env.night);
+      if (env.snow !== undefined) mtnRelief?.setSnow(env.snow);
+    }
     const safeDt = Math.min(0.05, Math.max(0.001, dt));
     // Re-home distant pigeon flocks around the player's current neighborhood so every block has street life!
     for (let i = 0; i < pigeons.length; i++) {

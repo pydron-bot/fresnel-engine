@@ -86,10 +86,31 @@ export {
   type MapPadDef,
   type MapPierDef,
   type MapBoatDef,
+  type MapSlipDef,
   type MapPlaceBay,
   type MapPropDef,
   type Pt2,
 } from './world/cityMap';
+export {
+  PIXEL_FONT_ORDER,
+  PIXEL_FONT_CHARS,
+  PIXEL_FONT_TABLE,
+  pixelGlyphRows,
+  drawPixelFontText,
+  buildPixelWordQuads,
+} from './world/pixelFont';
+export {
+  RELIEF_CELL,
+  GORGE_DEPTH,
+  mountainHeight,
+  gorgeHeight,
+  bakeMountainRelief,
+  sampleReliefHeight,
+  sampleReliefInside,
+  buildMountainReliefMesh,
+  type MountainReliefData,
+  type MountainReliefMesh,
+} from './world/mountainRelief';
 export { PropInstancer, DYNAMIC_SPARE, type PropInstancerOptions } from './world/propInstancer';
 export {
   createAsphaltPbrMaps,

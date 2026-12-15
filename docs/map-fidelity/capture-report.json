@@ -1,0 +1,124 @@
+{
+  "maps": [
+    {
+      "map": "lowkey",
+      "tier": "high",
+      "draws": 241,
+      "triangles": 930201
+    },
+    {
+      "map": "northridge",
+      "tier": "high",
+      "draws": 345,
+      "triangles": 1044440
+    },
+    {
+      "map": "testlake",
+      "tier": "high",
+      "draws": 338,
+      "triangles": 660507
+    },
+    {
+      "map": "city",
+      "tier": "high",
+      "draws": 295,
+      "triangles": 1128422
+    },
+    {
+      "map": "city",
+      "tier": "phone",
+      "draws": 90,
+      "triangles": 207440
+    },
+    {
+      "map": "lowkey",
+      "tier": "phone",
+      "draws": 76,
+      "triangles": 110042
+    },
+    {
+      "map": "northridge",
+      "tier": "phone",
+      "draws": 72,
+      "triangles": 195250
+    },
+    {
+      "map": "testlake",
+      "tier": "phone",
+      "draws": 50,
+      "triangles": 75724
+    }
+  ],
+  "shots": [
+    {
+      "map": "lowkey",
+      "hour": 13,
+      "file": "port-lowkey-day.png",
+      "draws": 241,
+      "triangles": 930201,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "lowkey",
+      "hour": 22.5,
+      "file": "port-lowkey-night.png",
+      "draws": 246,
+      "triangles": 947401,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "northridge",
+      "hour": 13,
+      "file": "port-northridge-day.png",
+      "draws": 345,
+      "triangles": 1044440,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "northridge",
+      "hour": 22.5,
+      "file": "port-northridge-night.png",
+      "draws": 350,
+      "triangles": 1047234,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "testlake",
+      "hour": 13,
+      "file": "port-testlake-day.png",
+      "draws": 338,
+      "triangles": 660507,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "testlake",
+      "hour": 22.5,
+      "file": "port-testlake-night.png",
+      "draws": 343,
+      "triangles": 613319,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "city",
+      "hour": 13,
+      "file": "port-city-day.png",
+      "draws": 295,
+      "triangles": 1128422,
+      "backend": "WebGPU"
+    },
+    {
+      "map": "city",
+      "hour": 22.5,
+      "file": "port-city-night.png",
+      "draws": 304,
+      "triangles": 1199712,
+      "backend": "WebGPU"
+    }
+  ],
+  "errors": [
+    "[lowkey/high] console: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "[lowkey/high] console: THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index 10. Make sure all geometries have the same number of attributes.",
+    "[lowkey/high] console: THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index 10. Make sure all geometries have the same number of attributes.",
+    "[lowkey/phone] console: THREE.BufferGeometryUtils: .mergeGeometries() failed with geometry at index 10. Make sure all geometries have the same number of attributes."
+  ]
+}

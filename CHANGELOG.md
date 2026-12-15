@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased
+
+### Map fidelity: Low Key, Northridge, Test Lake, The City & engine water (`ext/map-fidelity`)
+- **Engine water integration (`examples/curbside-city/islandShore.ts`, `examples/curbside-city/mapWater.ts`):**
+  - Low Key beach & sea upgraded with Crest Gerstner wave cascades (`DEFAULT_OCEAN_CASCADES`, tier-scaled), animated 7.0 s
+    shoreline swash, lace foam, 13 m shallow breakers, sun glints, shallows caustics (`high`/`ultra`), and rain ripples
+    (`rainRippleSlope`), preserving Original Curbside's turquoise day / dark night water colours (`0` extra draws).
+  - Test Lake's central `water` polygon (previously skipped) now renders animated engine lake water clipped to the polygon
+    with shore-distance wave damping, sandy-bed Beer-Lambert depth absorption, shallows caustics, shore foam, sun glints,
+    and rain ripples (`1` draw).
+- **Low Key (`examples/curbside-city/lowKeyBuilder.ts`, `src/world/cityMap.ts`):** Curved `edge.via` road tessellation
+  (fixing the `(165, -65)` streetlamp-in-lane and `(81, 83)` ramp-on-node defects), white concrete sidewalks & kerbs,
+  200 Key West cottages (pastel walls, crawl-space lattice, siding, 55% louvred shutters, gable & 45% hipped roofs, 22%
+  solar panels), all 23 Low Key neon sign palettes, 6 marina boat slips (`map.slips`), and `USED CARS` parking-lot
+  bunting (`5` batched draws total).
+- **Northridge (`src/world/mountainRelief.ts`, `src/world/propInstancer.ts`):** Multi-GLB `upgradeFromGlb()` loads
+  `forest.glb` alongside `props.glb` to render all 46 rural/mountain prop kinds (`sawmill`, `barn`, `silo`, `ski_lodge`,
+  `covered_bridge`, `wigwam_burner`, etc.); 1:1 3D mountain relief built from all 29 `mountain` polygons in `1` draw
+  (treeline conifer canopy, 3 m rock contour ledges, scree foot bank, snowline; 16 m cell step on phone).
+- **The City (`src/world/pixelFont.ts`, `examples/curbside-city/cityNeon.ts`, `examples/curbside-city/curbsideWorld.ts`, `src/world/urbanTextures.ts`):**
+  1:1 5×7 pixel font for shop awnings and road-surface `BUS`/`STOP`/`SLOW`/`ONLY`/`XING` legends, multi-direction turn
+  arrows, TSL roof surface detail (tar, gravel, metal+skylights, garden beds, membrane seams+walkways, helipad, civic
+  cross/band, Arts murals, Downtown logos), daytime 4-design painted billboards, and large `8×8` window proportions.
+- **7.0 split & 6.7.1 leftovers:** Broke the 4th and final import cycle (`world/cityMap.ts ↔ world/propInstancer.ts` via
+  `src/world/mapTypes.ts`); routed HUD tier pills through `pipeline.setQualityAsync()` (no 3 s Phone pill stall); fixed
+  night dark ground-floor window stipple (`src/world/worldLight.ts` wall-plane quantization + `cellsPerTile = 8`).
+- **Tests & docs:** Added `tests/fixtures/curbsideMapFidelity1to1.json`, `tests/mapFidelity1to1.test.ts` (5 tests),
+  re-captured `mapLowkey` golden snapshot, and wrote `docs/MAP_FIDELITY.md` (with building-height audit & screenshots).
+
 ## 6.8.0
 
 ### Curbside look parity: the original's colour grade, bloom, neon reflections and neon trims

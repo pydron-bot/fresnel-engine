@@ -260,35 +260,35 @@ export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = fal
   const bmp = new Uint8Array(size * size * 4);
   const emi = new Uint8Array(size * size * 4);
 
-  const cellW = 32; // 16 window columns per 512px tile
-  const cellH = 32; // 16 floors per 512px tile
+  const cellW = 64; // 8 large window bays per 512px tile (~3.25 m bay, 1:1 with Original Curbside)
+  const cellH = 64; // 8 full floors per 512px tile (~3.0 m floor height)
 
   for (let y = 0; y < size; y++) {
     const v = y / size;
     const cy = Math.floor(y / cellH);
-    const ly = y % cellH; // 0..31 within floor
+    const ly = y % cellH; // 0..63 within floor
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const cx = Math.floor(x / cellW);
-      const lx = x % cellW; // 0..31 within bay
+      const lx = x % cellW; // 0..63 within bay
 
       const i = (y * size + x) * 4;
       const wallNoise = fbmTile(u, v, 16, 2, seed * 19 + 5);
       const fine = (hash2(x, y, seed * 31 + 7) - 0.5) * 10;
 
-      // Window bay geometry: recessed glass pane with dark aluminum frame + sill ledge
-      const inFrame = lx >= 4 && lx <= 27 && ly >= 6 && ly <= 25;
-      const inPane = lx >= 6 && lx <= 25 && ly >= 8 && ly <= 23;
-      const isMullion = inPane && (lx === 15 || lx === 16);
-      const isSill = lx >= 3 && lx <= 28 && (ly === 26 || ly === 27);
-      const isLedge = ly <= 2; // Horizontal floor spandrel cornice seam
+      // Large airy window bay (`arts`/`residential` ~0.55×0.60 cell fraction) + stone sill/lintel
+      const inFrame = lx >= 10 && lx <= 53 && ly >= 10 && ly <= 50;
+      const inPane = lx >= 13 && lx <= 50 && ly >= 13 && ly <= 47;
+      const isMullion = inPane && (lx === 31 || lx === 32);
+      const isSill = lx >= 8 && lx <= 55 && (ly >= 51 && ly <= 54);
+      const isLedge = ly <= 3; // Horizontal floor spandrel cornice seam
 
       const roomHash = hash2(cx * 3 + Math.floor(cx / 2), cy * 5, seed * 43);
       const lit = roomHash > 0.52;
       const blindDrop = hash2(cx + 11, cy + 7, seed * 59); // 0..1 Venetian blind height
 
       if (inPane && !isMullion) {
-        const py = (ly - 8) / 15; // 0 top .. 1 bottom of pane
+        const py = (ly - 13) / 34; // 0 top .. 1 bottom of pane
         const hasBlind = py < blindDrop * 0.55;
         const blindSlats = hasBlind ? (ly % 2 === 0 ? 0.78 : 0.62) : 1.0;
 
@@ -327,9 +327,9 @@ export function createFacadePbrMaps(seed = 1, size = 512, allPanesEmissive = fal
             emi[i] = 0; emi[i + 1] = 0; emi[i + 2] = 0;
           }
         }
-        // Glossy glass roughness (~0.09) + recessed bump
-        rgh[i] = rgh[i + 1] = rgh[i + 2] = 24;
-        bmp[i] = bmp[i + 1] = bmp[i + 2] = 42;
+        // Matte-satin glass roughness (~0.44) prevents SSR high-frequency stipple on dark ground-floor panes at night
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 112;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = 64;
       } else if (inFrame || isMullion) {
         // Dark anodized aluminum window frame & center mullion
         const mLum = 44 + fine * 0.4;
@@ -418,8 +418,8 @@ export function createGlassTowerFacadePbrMaps(seed = 2, size = 256, allPanesEmis
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
   const emi = new Uint8Array(size * size * 4);
-  const cellW = 16;
-  const cellH = 16;
+  const cellW = 32; // 8 wide downtown curtain-wall bays per 256px tile (~3.2 m floor, 0.82×0.68 glass)
+  const cellH = 32;
 
   for (let y = 0; y < size; y++) {
     const cy = Math.floor(y / cellH);
@@ -428,13 +428,13 @@ export function createGlassTowerFacadePbrMaps(seed = 2, size = 256, allPanesEmis
       const cx = Math.floor(x / cellW);
       const lx = x % cellW;
       const i = (y * size + x) * 4;
-      const isSpandrel = ly <= 2 || ly >= 14;
-      const isMullion = lx === 0 || lx === 15;
+      const isSpandrel = ly <= 4 || ly >= 27;
+      const isMullion = lx <= 1 || lx >= 30;
       const roomHash = hash2(cx * 3, cy * 7, seed * 29 + 11);
       const lit = roomHash > 0.46;
 
       if (!isSpandrel && !isMullion) {
-        const py = (ly - 2) / 12;
+        const py = (ly - 4) / 23;
         if (lit) {
           const cool = roomHash > 0.68;
           const k = 1.12 - py * 0.36;
@@ -462,8 +462,8 @@ export function createGlassTowerFacadePbrMaps(seed = 2, size = 256, allPanesEmis
             emi[i] = emi[i + 1] = emi[i + 2] = 0;
           }
         }
-        rgh[i] = rgh[i + 1] = rgh[i + 2] = 20;
-        bmp[i] = bmp[i + 1] = bmp[i + 2] = 75;
+        rgh[i] = rgh[i + 1] = rgh[i + 2] = 108;
+        bmp[i] = bmp[i + 1] = bmp[i + 2] = 88;
       } else {
         // Anodized aluminum spandrel / mullion
         const m = isMullion ? 68 : 138 + (hash2(x, y, seed * 13) - 0.5) * 14;
@@ -492,8 +492,8 @@ export function createBrickFacadePbrMaps(seed = 3, size = 256, allPanesEmissive 
   const rgh = new Uint8Array(size * size * 4);
   const bmp = new Uint8Array(size * size * 4);
   const emi = new Uint8Array(size * size * 4);
-  const cellW = 16;
-  const cellH = 16;
+  const cellW = 32; // 8 tall oldtown sash-window bays per 256px tile (~3.0 m floor, 0.42×0.58 + stone sill/lintel)
+  const cellH = 32;
 
   for (let y = 0; y < size; y++) {
     const cy = Math.floor(y / cellH);
@@ -505,22 +505,22 @@ export function createBrickFacadePbrMaps(seed = 3, size = 256, allPanesEmissive 
       const lx = x % cellW;
       const i = (y * size + x) * 4;
 
-      const inPane = lx >= 4 && lx <= 11 && ly >= 3 && ly <= 12;
-      const isFrame = lx >= 3 && lx <= 12 && ly >= 2 && ly <= 13 && !inPane;
-      const isSill = lx >= 2 && lx <= 13 && ly === 14;
-      const isLintel = lx >= 2 && lx <= 13 && ly === 1;
+      const inPane = lx >= 9 && lx <= 22 && ly >= 6 && ly <= 24;
+      const isFrame = lx >= 7 && lx <= 24 && ly >= 4 && ly <= 26 && !inPane;
+      const isSill = lx >= 5 && lx <= 26 && (ly === 27 || ly === 28);
+      const isLintel = lx >= 5 && lx <= 26 && (ly === 2 || ly === 3);
       const roomHash = hash2(cx * 5 + 3, cy * 7, seed * 37);
       const lit = roomHash > 0.48;
 
       if (inPane) {
-        const isBar = lx === 7 || ly === 7;
+        const isBar = lx === 15 || lx === 16 || ly === 15;
         if (isBar) {
           alb[i] = 52; alb[i + 1] = 48; alb[i + 2] = 44;
           rgh[i] = rgh[i + 1] = rgh[i + 2] = 150;
           bmp[i] = bmp[i + 1] = bmp[i + 2] = 115;
           emi[i] = emi[i + 1] = emi[i + 2] = 0;
         } else if (lit) {
-          const py = (ly - 3) / 9;
+          const py = (ly - 6) / 18;
           const k = 1.1 - py * 0.35;
           alb[i] = Math.min(255, Math.round(240 * 0.55 * k + 24));
           alb[i + 1] = Math.min(255, Math.round(192 * 0.52 * k + 20));
@@ -528,20 +528,20 @@ export function createBrickFacadePbrMaps(seed = 3, size = 256, allPanesEmissive 
           emi[i] = Math.min(255, Math.round(248 * k));
           emi[i + 1] = Math.min(255, Math.round(196 * k));
           emi[i + 2] = Math.min(255, Math.round(118 * k));
-          rgh[i] = rgh[i + 1] = rgh[i + 2] = 28;
-          bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
+          rgh[i] = rgh[i + 1] = rgh[i + 2] = 112;
+          bmp[i] = bmp[i + 1] = bmp[i + 2] = 64;
         } else {
-          alb[i] = 24; alb[i + 1] = 28; alb[i + 2] = 36;
+          alb[i] = 28; alb[i + 1] = 34; alb[i + 2] = 44;
           if (allPanesEmissive) {
-            const k = 1.1 - ((ly - 3) / 9) * 0.35;
+            const k = 1.1 - ((ly - 6) / 18) * 0.35;
             emi[i] = Math.min(255, Math.round(248 * k));
             emi[i + 1] = Math.min(255, Math.round(196 * k));
             emi[i + 2] = Math.min(255, Math.round(118 * k));
           } else {
             emi[i] = emi[i + 1] = emi[i + 2] = 0;
           }
-          rgh[i] = rgh[i + 1] = rgh[i + 2] = 28;
-          bmp[i] = bmp[i + 1] = bmp[i + 2] = 45;
+          rgh[i] = rgh[i + 1] = rgh[i + 2] = 112;
+          bmp[i] = bmp[i + 1] = bmp[i + 2] = 64;
         }
       } else if (isSill || isLintel) {
         // Carved sandstone sill & lintel

@@ -43,6 +43,9 @@ const KIT_URBAN = new Set([
   'world/knockables.ts',
   'world/lampField.ts',
   'world/looseGround.ts',
+  'world/mapTypes.ts',
+  'world/mountainRelief.ts',
+  'world/pixelFont.ts',
   'world/poles.ts',
   'world/propInstancer.ts',
   'world/urbanTextures.ts',
@@ -243,6 +246,8 @@ describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
     expect(edges.has('webgpu/tools/diagnostics.ts -> webgpu/tools/benchmark.ts')).toBe(false);
     // Cycle 2: water <-> boat
     expect(edges.has('webgpu/water/water.ts -> webgpu/water/boat.ts')).toBe(false);
+    // Cycle 3: world/cityMap.ts <-> world/propInstancer.ts
+    expect(edges.has('world/propInstancer.ts -> world/cityMap.ts')).toBe(false);
     // Cycle 4: kit:vehicles never imports kit:urban
     const vehiclesToUrban = [...edges].filter((e) => {
       const [from, to] = e.split(' -> ');

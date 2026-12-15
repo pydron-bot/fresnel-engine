@@ -13,6 +13,8 @@ import { curbsideAdapter } from './curbsideAdapter';
  * traffic ones again: lane changes (overtakes, pull-overs for a siren, a distracted driver's wander) are now S-curves
  * over 2–4 s (`src/ai/laneShift.ts`) instead of a 3.8 / s chase, so cars that change lanes are elsewhere mid-change.
  * 6.8.0 re-captured Low Key's and Northridge's map builds: pads sit lower and driveways are their own concrete mesh.
+ * Task 17 (map fidelity) re-captured `mapLowkey`: added Low Key's 6 marina boat slips (`map.slips`) and updated
+ * pier decks/pilings to Original Curbside's `islandBuildings.ts` dimensions, plus curved `edge.via` roads.
  */
 const golden = JSON.parse(
   readFileSync(resolve(__dirname, '__fixtures__/curbside-sim-golden.json'), 'utf8'),

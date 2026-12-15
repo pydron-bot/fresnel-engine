@@ -343,8 +343,10 @@ export function addLivingWindows(material: THREE.NodeMaterial, cellsPerTile = 16
       emissive: (prev) => {
         const cell = floor(uv().mul(cellsPerTile));
         const ng = normalWorldGeometry;
-        const plane = floor(dot(positionWorld.xz, ng.xz).mul(0.5).add(0.25));
-        const face = plane.mul(0.618).add(ng.x.mul(3.1)).add(ng.z.mul(7.7));
+        // Quantize wall plane with a wide 4 m bucket + offset away from integer/half-integer lot coordinates
+        // so interpolated `positionWorld` never chatters across a `floor()` boundary and stipples windows at night!
+        const plane = floor(dot(positionWorld.xz, ng.xz).mul(0.25).add(0.37));
+        const face = plane.mul(0.618).add(floor(ng.x.add(0.5)).mul(3.1)).add(floor(ng.z.add(0.5)).mul(7.7));
         const h = fxHash(vec2(cell.x.add(face.mul(17.0)), cell.y.add(face.mul(5.3)))).toVar();
         const lit = step(h, worldLight.night.mul(0.32).add(0.1)).mul(step(worldLight.late.mul(0.85), fract(h.mul(57))));
         const kind = fract(h.mul(91));

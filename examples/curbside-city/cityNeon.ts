@@ -13,8 +13,8 @@
  * crosses a 32 m cell to those within `range` of it, so a phone pays only for what is near.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, Fn, fract, floor, max, min, mix, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
-import { getMapLotHeight, worldLight, type CityMapFile, type MapLotDef } from '../../src/index';
+import { abs, attribute, float, Fn, fract, floor, max, min, mix, mx_noise_float, positionLocal, positionWorld, select, sin, smoothstep, step, texture, uv, vec2, vec3, vec4, dot, length } from 'three/tsl';
+import { getMapLotHeight, pixelGlyphRows, worldLight, type CityMapFile, type MapLotDef } from '../../src/index';
 import {
   AWNING_DEPTH,
   AWNING_HEIGHT,
@@ -174,21 +174,164 @@ function neonEmissive(): N {
   })();
 }
 
-/** Lit like the rest of the city (sun, sky fill, the street lamps by `addWorldLightTo`), in the item's colour. */
-function litMaterial(name: string, emissive: boolean): THREE.MeshStandardNodeMaterial {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  m.name = name;
-  m.colorNode = vec4(attribute('aTint', 'vec3') as N, 1);
-  if (emissive) m.emissiveNode = neonEmissive();
+/** Lit material for neon tubes & painted rooftop billboards (`BILLBOARD_GLSL`, `cityMesh.ts:569-637`). */
+function tubeAndBillboardMaterial(): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92, metalness: 0 });
+  m.name = 'curbside-neon-tubes';
+  m.colorNode = Fn(() => {
+    const g = attribute('aNeon', 'vec4') as N;
+    const acc = attribute('aTint', 'vec3') as N;
+    const isPainted = g.w.greaterThan(0.5);
+    const night = worldLight.night as N;
+    const day = float(1).sub(smoothstep(0.25, 0.75, night));
+
+    // Procedural 4-design painted billboard advert by day (`cityMesh.ts:569-637`)
+    const st = uv() as N; // 0..1 across sign face
+    const wp = positionWorld as N;
+    const seed = fract(sin(dot(floor(wp.xz.div(16)) as N, vec2(12.9898, 78.233)) as N).mul(43758.5453)) as N;
+    const design = floor(seed.mul(4.0));
+    const paper = vec3(0.82, 0.80, 0.74);
+    const ink = vec3(0.03, 0.03, 0.05);
+    const acc2 = max(acc.gbr, vec3(0.08));
+
+    // Picture on left half (st.x < 0.42), 2 copy word-block rows on right half (st.x > 0.46)
+    const picUv = vec2(st.x.sub(0.24).mul(2.4), st.y.sub(0.5).mul(2.2));
+    const picR = length(picUv);
+    // Design 0: diagonal stripes + paper/accent roundel
+    const d0 = mix(
+      mix(acc, acc2, step(0.5, fract(st.x.mul(5.0).add(st.y.mul(3.0))))),
+      select(picR.lessThan(0.45), acc, paper),
+      step(picR, 0.78),
+    );
+    // Design 1: solid accent + smiling face
+    const eye = length(vec2(abs(picUv.x).sub(0.22), picUv.y.sub(0.16))).lessThan(0.09);
+    const smile = abs(length(vec2(picUv.x, picUv.y.add(0.05))).sub(0.28)).lessThan(0.06).and(picUv.y.lessThan(-0.08));
+    const d1 = select(picR.lessThan(0.75), select(eye.or(smile), ink, vec3(0.86, 0.58, 0.42)), acc);
+    // Design 2: paper ground + concentric brand target
+    const d2 = select(picR.lessThan(0.28), acc2, select(picR.lessThan(0.54), paper, select(picR.lessThan(0.78), acc, paper)));
+    // Design 3: sunset bands + golden sun
+    const bandT = floor(st.y.mul(6.0)).div(5.0);
+    const d3 = select(picR.lessThan(0.56), vec3(1.0, 0.85, 0.30), mix(vec3(0.95, 0.42, 0.10), acc, bandT));
+
+    const bg = select(design.lessThan(0.5), d0, select(design.lessThan(1.5), d1, select(design.lessThan(2.5), d2, d3))).toVar();
+    // 2 rows of procedural copy text blocks on right half
+    const inRow1 = st.x.greaterThan(0.46).and(st.x.lessThan(0.92)).and(st.y.greaterThan(0.56)).and(st.y.lessThan(0.74));
+    const inRow2 = st.x.greaterThan(0.46).and(st.x.lessThan(0.82)).and(st.y.greaterThan(0.26)).and(st.y.lessThan(0.42));
+    const wordGap = step(0.26, fract(st.x.mul(14.0).add(seed.mul(7.0))));
+    const copyInk = select(design.lessThan(0.5).or(abs(design.sub(2)).lessThan(0.5)), ink, paper);
+    bg.assign(select(inRow1.or(inRow2).and(wordGap.greaterThan(0.5)), copyInk, bg));
+    // Crisp dark ink border frame
+    const onBorder = st.x.lessThan(0.04).or(st.x.greaterThan(0.96)).or(st.y.lessThan(0.06)).or(st.y.greaterThan(0.94));
+    bg.assign(select(onBorder, ink, bg));
+
+    const outCol = select(isPainted, mix(acc, bg, day), acc);
+    return vec4(outCol, 1);
+  })();
+  m.emissiveNode = neonEmissive();
+  return m;
+}
+
+/**
+ * Roof surface detail material (`cityMesh.ts:1076-1230`): tar felt seams, gravel speckle, standing-seam metal +
+ * skylights, garden timber deck + planter beds, membrane welded sheets + walkway pads, helipad circle/ring/H +
+ * blinking perimeter lights, plus Hospital red cross, Police blue band, Arts murals and Downtown logos.
+ * `aNeon` = `[roofKindId (0=rim,1=tar,2=gravel,3=metal,4=garden,5=membrane,6=helipad), seed, civicId, minHalfSize]`.
+ */
+function roofDetailMaterial(): THREE.MeshStandardNodeMaterial {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.94, metalness: 0.04 });
+  m.name = 'curbside-city-roofs';
+  m.colorNode = Fn(() => {
+    const base = attribute('aTint', 'vec3') as N;
+    const info = attribute('aNeon', 'vec4') as N;
+    const kind = info.x;
+    const seed = info.y;
+    const civic = info.z;
+    const wp = positionWorld.xz as N;
+    const lp = uv().sub(0.5).mul(2.0) as N; // -1..+1 across roof quad
+    const c = base.toVar();
+
+    // 1: Tar felt seams (0.95 m) + tar patches
+    const tarSeam = float(1.0).sub(step(0.92, fract(wp.x.div(0.95))).mul(0.22));
+    const tarPatch = mx_noise_float(vec3(wp.div(3.2), 1.7)).mul(0.5).add(0.5);
+    const tarC = base.mul(tarSeam).mul(select(tarPatch.greaterThan(0.84), float(0.82), float(1.0)));
+
+    // 2: Gravel speckle
+    const gravN = mx_noise_float(vec3(wp.mul(0.8), 2.3)).mul(0.5).add(0.5);
+    const gravFine = fract(sin(dot(floor(wp.mul(8.0)) as N, vec2(12.9898, 78.233))).mul(43758.5453));
+    const gravC = base.mul(float(0.86).add(gravN.mul(0.18)).add(gravFine.sub(0.5).mul(0.12)));
+
+    // 3: Metal standing-seam ribs (0.55 m) + skylights
+    const rib = float(0.92).add(step(0.14, fract(wp.x.div(0.55))).mul(0.10));
+    const skyCell = vec2(fract(wp.x.div(6.0)), fract(wp.y.div(4.0)));
+    const inSky = skyCell.x.greaterThan(0.28).and(skyCell.x.lessThan(0.72)).and(skyCell.y.greaterThan(0.28)).and(skyCell.y.lessThan(0.72));
+    const metalC = select(inSky, vec3(0.38, 0.48, 0.56), base.mul(rib));
+
+    // 4: Garden — pale gravel base, central timber deck (|lp.x| < 0.22), raised planter beds with flowers
+    const onDeck = abs(lp.x).lessThan(0.22);
+    const plank = float(0.9).add(step(0.15, fract(wp.y.div(0.22))).mul(0.1));
+    const bedU = fract(wp.x.div(4.0));
+    const bedV = fract(wp.y.div(3.0));
+    const inRim = bedU.greaterThan(0.10).and(bedU.lessThan(0.90)).and(bedV.greaterThan(0.14)).and(bedV.lessThan(0.86));
+    const inBed = bedU.greaterThan(0.16).and(bedU.lessThan(0.84)).and(bedV.greaterThan(0.22)).and(bedV.lessThan(0.78));
+    const flower = step(0.84, fract(sin(dot(floor(wp.mul(3.0)) as N, vec2(41.1, 17.7))).mul(9137.3)));
+    const bedCol = mix(base, select(seed.greaterThan(0.5), vec3(0.84, 0.22, 0.34), vec3(0.90, 0.68, 0.14)), flower);
+    const gardenC = select(onDeck, vec3(0.32, 0.19, 0.09).mul(plank), select(inBed, bedCol, select(inRim, vec3(0.24, 0.14, 0.08), vec3(0.42, 0.40, 0.36))));
+
+    // 5: Membrane — 2.0 m single-ply sheets + welded lap seams + spine walkway pads
+    const sheetVar = float(0.95).add(fract(sin(floor(wp.x.div(2.0)).mul(17.3)).mul(4375.5)).mul(0.08));
+    const seam = float(1.0).sub(step(0.93, fract(wp.x.div(2.0))).mul(0.2));
+    const onWalk = abs(lp.x).lessThan(0.12).and(abs(lp.y).lessThan(0.82)).and(fract(wp.y.div(1.5)).lessThan(0.72));
+    const memC = base.mul(sheetVar).mul(seam).mul(select(onWalk, float(0.74), float(1.0)));
+
+    // 6: Helipad — dark landing circle, yellow ring, crisp white H, dashed safety border
+    const r = length(lp);
+    const inCircle = r.lessThan(0.76);
+    const onYellowRing = abs(r.sub(0.68)).lessThan(0.055);
+    const inH = (abs(abs(lp.x).sub(0.22)).lessThan(0.07).and(abs(lp.y).lessThan(0.34)))
+      .or(abs(lp.y).lessThan(0.065).and(abs(lp.x).lessThan(0.22)));
+    const heliC = select(inH, vec3(0.86, 0.86, 0.82), select(onYellowRing, vec3(0.90, 0.56, 0.04), select(inCircle, vec3(0.06, 0.07, 0.08), base)));
+
+    c.assign(select(abs(kind.sub(1)).lessThan(0.5), tarC, c));
+    c.assign(select(abs(kind.sub(2)).lessThan(0.5), gravC, c));
+    c.assign(select(abs(kind.sub(3)).lessThan(0.5), metalC, c));
+    c.assign(select(abs(kind.sub(4)).lessThan(0.5), gardenC, c));
+    c.assign(select(abs(kind.sub(5)).lessThan(0.5), memC, c));
+    c.assign(select(abs(kind.sub(6)).lessThan(0.5), heliC, c));
+
+    // Civic & district markings on flat roofs (kind > 0.5 and kind < 5.5)
+    const isFlat = kind.greaterThan(0.5).and(kind.lessThan(5.5));
+    // Hospital red cross (civic == 2)
+    const inCross = (abs(lp.x).lessThan(0.18).and(abs(lp.y).lessThan(0.56))).or(abs(lp.y).lessThan(0.18).and(abs(lp.x).lessThan(0.56)));
+    c.assign(select(isFlat.and(abs(civic.sub(2)).lessThan(0.5)).and(inCross), vec3(0.52, 0.03, 0.04), c));
+    // Police blue band (civic == 1)
+    const edgeDist = float(1.0).sub(max(abs(lp.x), abs(lp.y)));
+    c.assign(select(isFlat.and(abs(civic.sub(1)).lessThan(0.5)).and(edgeDist.greaterThan(0.08)).and(edgeDist.lessThan(0.20)), vec3(0.04, 0.12, 0.42), c));
+    // Arts rooftop murals (11% of arts flat roofs: civic == 3)
+    const hasMural = isFlat.and(abs(civic.sub(3)).lessThan(0.5)).and(fract(seed.mul(13.7)).lessThan(0.11)).and(edgeDist.greaterThan(0.12));
+    const mBand = floor(fract(lp.x.add(lp.y).mul(1.8)).mul(3.0));
+    const muralC = select(mBand.lessThan(0.5), vec3(0.85, 0.15, 0.42), select(mBand.lessThan(1.5), vec3(0.08, 0.62, 0.72), vec3(0.92, 0.64, 0.10)));
+    c.assign(select(hasMural, mix(c, muralC, 0.45), c));
+    // Downtown ring logos (12% of downtown flat roofs: civic == 4)
+    const hasLogo = isFlat.and(abs(civic.sub(4)).lessThan(0.5)).and(fract(seed.mul(19.3)).lessThan(0.12));
+    const onLogoRing = abs(r.sub(0.52)).lessThan(0.08);
+    c.assign(select(hasLogo.and(onLogoRing), mix(c, select(seed.greaterThan(0.5), vec3(0.12, 0.68, 0.82), vec3(0.45, 0.22, 0.85)), 0.55), c));
+
+    return vec4(c, 1);
+  })();
   return m;
 }
 
 /** Characters a row of the shop-word atlas holds (the longest trade, DRY CLEAN / PHARMACY / HOSPITAL, is 9). */
 const ATLAS_CHARS = 9;
-/** The atlas: one row per SHOP_WORDS entry, each character in its own cell, white on black (a blocky 5×7-ish face). */
+/**
+ * 1:1 5×7 pixel-font shop-word atlas (`src/world/pixelFont.ts`, matching Original Curbside `pixelFont.ts`):
+ * one row per SHOP_WORDS entry, crisp 5×7 pixel glyphs (6 cols per char: 5 ink + 1 gap), white on black.
+ */
 function shopWordAtlas(): THREE.CanvasTexture {
-  const cw = 40;
-  const rh = 56;
+  const pxW = 6;
+  const pxH = 7;
+  const cw = pxW * 6; // 36 px per char cell (5 cols + 1 gap)
+  const rh = pxH * 7; // 49 px per row
   const c = document.createElement('canvas');
   c.width = cw * ATLAS_CHARS;
   c.height = rh * SHOP_WORDS.length;
@@ -196,15 +339,28 @@ function shopWordAtlas(): THREE.CanvasTexture {
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, c.width, c.height);
   ctx.fillStyle = '#fff';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = 'bold 50px monospace';
   SHOP_WORDS.forEach((w, row) => {
-    for (let k = 0; k < w.length; k++) ctx.fillText(w[k], cw * (k + 0.5), rh * (row + 0.55), cw * 0.92);
+    const ry = row * rh;
+    for (let k = 0; k < w.length; k++) {
+      const ch = w[k];
+      if (ch === ' ') continue;
+      const rows = pixelGlyphRows(ch);
+      const gx = k * cw;
+      for (let r = 0; r < 7; r++) {
+        const mask = rows[r];
+        if (!mask) continue;
+        for (let b = 0; b < 5; b++) {
+          if ((mask >> (4 - b)) & 1) {
+            ctx.fillRect(gx + b * pxW, ry + r * pxH, pxW, pxH);
+          }
+        }
+      }
+    }
   });
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = false;
-  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.magFilter = THREE.NearestFilter;
   return t;
 }
 
@@ -310,11 +466,31 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
     const cz = (b.minZ + b.maxZ) / 2;
     const w = b.maxX - b.minX;
     const d = b.maxZ - b.minZ;
-    // The roof: the wall's paint as the rim, the roof's colour inside it. A terracotta roof is the pitched roof
-    // (`curbsideWorld.ts`), so it has no flat cap.
+    // The roof: the wall's paint as the rim (kind=0), the detailed roof surface inside it (kind=1..6).
+    // A terracotta roof is the pitched roof (`curbsideWorld.ts`), so it has no flat cap.
     if (look.roof !== 'terracotta') {
-      roofs.push({ m: flat(cx, h + 0.02, cz, w, d), rgb: lin(wallColour(b), 1.12), cx, cz });
-      roofs.push({ m: flat(cx, h + 0.03, cz, Math.max(0.1, w - 2 * RIM), Math.max(0.1, d - 2 * RIM)), rgb: lin(roofColour(look)), cx, cz });
+      const roofKindId =
+        look.roof === 'tar' ? 1
+          : look.roof === 'gravel' ? 2
+            : look.roof === 'metal' ? 3
+              : look.roof === 'garden' ? 4
+                : look.roof === 'membrane' ? 5
+                  : look.roof === 'helipad' ? 6 : 1;
+      const civicId =
+        lot.kind === 'police' ? 1
+          : lot.kind === 'hospital' ? 2
+            : b.district === 'arts' ? 3
+              : b.district === 'downtown' ? 4
+                : b.district === 'industrial' ? 5 : 0;
+      const minHalf = Math.min(w, d) * 0.5;
+      roofs.push({ m: flat(cx, h + 0.02, cz, w, d), rgb: lin(wallColour(b), 1.12), neon: [0, lot.seed, 0, minHalf], cx, cz });
+      roofs.push({
+        m: flat(cx, h + 0.03, cz, Math.max(0.1, w - 2 * RIM), Math.max(0.1, d - 2 * RIM)),
+        rgb: lin(roofColour(look)),
+        neon: [roofKindId, lot.seed, civicId, minHalf],
+        cx,
+        cz,
+      });
     }
     const face = (side: number) => (side === 0 ? b.minZ : side === 1 ? b.maxX : side === 2 ? b.maxZ : b.minX);
 
@@ -354,8 +530,8 @@ export function buildCityNeon(map: CityMapFile): CityNeon | null {
 
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const quad = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-  const roofMesh = new Packed(quad.clone(), litMaterial('curbside-city-roofs', false), roofs, false, 'curbside-city-roofs');
-  const tubeMesh = new Packed(unit.clone(), litMaterial('curbside-neon-tubes', true), tubes, true, 'curbside-neon-tubes');
+  const roofMesh = new Packed(quad.clone(), roofDetailMaterial(), roofs, true, 'curbside-city-roofs');
+  const tubeMesh = new Packed(unit.clone(), tubeAndBillboardMaterial(), tubes, true, 'curbside-neon-tubes');
   const atlas = shopWordAtlas();
   const awningMesh = new Packed(unit.clone(), awningMaterial(atlas), awnings, true, 'curbside-awnings');
   const haloMesh = new Packed(quad.clone(), haloMaterial(), halos, false, 'curbside-neon-halos');

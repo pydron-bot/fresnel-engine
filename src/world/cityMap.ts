@@ -13,6 +13,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoadGraph, type NetworkEdgeInput, type NetworkNodeInput } from '../ai/roadGraph';
 import type { CollisionWorld } from '../physics/collision';
 import type { DistrictId } from './city';
+import type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
+export type { MapPropDef, MapSlipDef, Pt2 } from './mapTypes';
 import { PropInstancer } from './propInstancer';
 import { addLivingWindows, addMorningMist } from './worldLight';
 import { fx } from '../webgpu/core/shaderfx';
@@ -38,7 +40,7 @@ import {
   type PbrTextureSet,
 } from './urbanTextures';
 
-export type Pt2 = readonly [number, number];
+// Pt2, MapPropDef, MapSlipDef re-exported from './mapTypes' above.
 
 export interface MapAreaDef {
   name: string;
@@ -104,12 +106,7 @@ export interface MapPlaceBay {
   heading: number;
 }
 
-export interface MapPropDef {
-  kind: string;
-  x: number;
-  z: number;
-  heading?: number;
-}
+// MapPropDef re-exported from './mapTypes' above.
 
 export interface MapContentPackage { x: number; z: number; where?: string; }
 export interface MapContentPayphone { id: string; x: number; z: number; }
@@ -142,6 +139,7 @@ export interface CityMapFile {
   pads?: readonly MapPadDef[];
   piers?: readonly MapPierDef[];
   boats?: readonly MapBoatDef[];
+  slips?: readonly MapSlipDef[];
   props?: readonly MapPropDef[];
   fountains?: readonly { x: number; z: number }[];
   sprinklers?: readonly { x: number; z: number; heading?: number }[];
@@ -188,6 +186,10 @@ export interface MapCityBuilderOptions {
    * neon roof trims (default on). Off when the game draws its own (Curbside: the original's per-building plan).
    */
   styledLotDressing?: boolean;
+  /** Skip flat `mountain` polygons at y = 0.01 when a 3D `mountainRelief.ts` mesh is rendered instead. */
+  skipFlatMountains?: boolean;
+  /** Skip default building box meshes (still registers CollisionWorld OBBs & breachBuildings) when a custom cottage/building builder draws them. */
+  skipLotBuildings?: boolean;
   /**
    * 6.8.0: brightness of the asphalt (roads and car parks) against the built-in texture's (a linear gain on its albedo;
    * default 1). Curbside's original draws its roads in a paler asphalt.
@@ -569,7 +571,10 @@ export class MapCityBuilder {
       else if (s.kind === 'gravel') biomeFlatGeos.push(prepWorldUv(g, 10.0, 0x99958c));
       else if (s.kind === 'dirt') biomeFlatGeos.push(prepWorldUv(g, 10.0, 0x7a654a));
       else if (s.kind === 'gorge') biomeFlatGeos.push(prepWorldUv(g, 14.0, 0x2d6d82));
-      else if (s.kind === 'mountain') biomeFlatGeos.push(prepWorldUv(g, 18.0, 0x526158));
+      else if (s.kind === 'mountain') {
+        if (opts.skipFlatMountains) g.dispose();
+        else biomeFlatGeos.push(prepWorldUv(g, 18.0, 0x526158));
+      }
       else g.dispose();
     }
     const addMergedPbrSurf = (geos: THREE.BufferGeometry[], maps: PbrTextureSet, bumpScale: number, name?: string, gain = 1) => {
@@ -652,31 +657,31 @@ export class MapCityBuilder {
       }
     }
 
-    if (map.piers && map.piers.length > 0) {
+    if ((map.piers && map.piers.length > 0) || (map.slips && map.slips.length > 0)) {
       const woodGeos: THREE.BufferGeometry[] = [];
       const lampGeos: THREE.BufferGeometry[] = [];
-      for (const p of map.piers) {
+      for (const p of map.piers ?? []) {
         const sin = Math.sin(p.rot), cos = Math.cos(p.rot);
         const mx = p.x + sin * (p.length * 0.5);
         const mz = p.z + cos * (p.length * 0.5);
-        const deck = new THREE.BoxGeometry(p.width, 0.24, p.length);
+        const deck = new THREE.BoxGeometry(p.width, 0.3, p.length + 1);
         deck.rotateY(p.rot);
-        deck.translate(mx, 0.42, mz);
-        woodGeos.push(prepColored(deck, 0x8f6b47));
-        const steps = Math.max(2, Math.floor(p.length / 4.2));
+        deck.translate(mx, 0.45, mz);
+        woodGeos.push(prepColored(deck, 0x9a7656));
+        const steps = Math.max(2, Math.floor(p.length / 4.0));
         for (let s = 1; s <= steps; s++) {
           const dist = (s / steps) * p.length;
           for (const side of [-1, 1]) {
-            const px = p.x + sin * dist + cos * side * (p.width * 0.45);
-            const pz = p.z + cos * dist - sin * side * (p.width * 0.45);
-            const post = new THREE.CylinderGeometry(0.11, 0.13, 1.5, 6);
-            post.translate(px, 0.0, pz);
-            woodGeos.push(prepColored(post, 0x5c422a));
+            const px = p.x + sin * dist + cos * side * (p.width * 0.5 - 0.1);
+            const pz = p.z + cos * dist - sin * side * (p.width * 0.5 - 0.1);
+            const post = new THREE.BoxGeometry(0.28, 1.7, 0.28);
+            post.translate(px, 0.25, pz);
+            woodGeos.push(prepColored(post, 0x6e5440));
           }
         }
         if (p.lamp) {
-          const lx = p.x + sin * (p.length - 0.6);
-          const lz = p.z + cos * (p.length - 0.6);
+          const lx = p.x + sin * (p.length - 1.0);
+          const lz = p.z + cos * (p.length - 1.0);
           const pole = new THREE.CylinderGeometry(0.06, 0.08, 2.8, 6);
           pole.translate(lx, 1.85, lz);
           woodGeos.push(prepColored(pole, 0x334155));
@@ -684,6 +689,28 @@ export class MapCityBuilder {
           bulb.translate(lx, 3.3, lz);
           lampGeos.push(prepColored(bulb, 0x5eead4));
         }
+      }
+      // 6 marina boat slips (`lowkey.json` `slips`): finger deck + corner pilings batched into the same wood mesh (0 extra draws!)
+      for (const sl of map.slips ?? []) {
+        const sin = Math.sin(sl.rot), cos = Math.cos(sl.rot);
+        const slipW = sl.width || 4.0;
+        const slipL = sl.length || 12.0;
+        const fingerW = 1.1;
+        // Sidewalk finger walk along one edge of the open boat slip + 4 mooring pilings
+        for (const side of [-1, 1]) {
+          const ox = cos * side * (slipW * 0.5 + fingerW * 0.45);
+          const oz = -sin * side * (slipW * 0.5 + fingerW * 0.45);
+          const pFront = new THREE.BoxGeometry(0.26, 1.65, 0.26);
+          pFront.translate(sl.x + ox + sin * (slipL * 0.45), 0.28, sl.z + oz + cos * (slipL * 0.45));
+          woodGeos.push(prepColored(pFront, 0x6e5440));
+          const pBack = new THREE.BoxGeometry(0.26, 1.65, 0.26);
+          pBack.translate(sl.x + ox - sin * (slipL * 0.45), 0.28, sl.z + oz - cos * (slipL * 0.45));
+          woodGeos.push(prepColored(pBack, 0x6e5440));
+        }
+        const finger = new THREE.BoxGeometry(fingerW, 0.26, slipL);
+        finger.rotateY(sl.rot);
+        finger.translate(sl.x + cos * (slipW * 0.5 + fingerW * 0.5), 0.42, sl.z - sin * (slipW * 0.5 + fingerW * 0.5));
+        woodGeos.push(prepColored(finger, 0x9a7656));
       }
       if (woodGeos.length > 0) {
         const pm = new THREE.Mesh(
@@ -732,14 +759,92 @@ export class MapCityBuilder {
       boatGeos.forEach((g) => g.dispose());
     }
 
-    // 3. Exact 545 Road Segments + 290 Intersection Pads + Weathered Lane Markings & Crosswalks
+    // 3. Exact Road Segments (curved Catmull-Rom when `edge.via` is present on Low Key / Northridge; 2-tri quads on City)
     const roadGeos: THREE.BufferGeometry[] = [];
     const yellowGeos: THREE.BufferGeometry[] = [];
     const whiteGeos: THREE.BufferGeometry[] = [];
+    const rawEdgeVia = new Map<string, readonly Pt2[]>();
+    for (const re of map.roads.edges as ReadonlyArray<NetworkEdgeInput & { via?: readonly Pt2[] }>) {
+      if (re.via && re.via.length > 0) {
+        rawEdgeVia.set(`${re.a}|${re.b}`, re.via);
+        rawEdgeVia.set(`${re.b}|${re.a}`, [...re.via].reverse());
+      }
+    }
+    const sampleRoadCurve = (pts: readonly { x: number; z: number }[], step = 6): number[] => {
+      const ext = [
+        { x: 2 * pts[0].x - pts[1].x, z: 2 * pts[0].z - pts[1].z },
+        ...pts,
+        { x: 2 * pts[pts.length - 1].x - pts[pts.length - 2].x, z: 2 * pts[pts.length - 1].z - pts[pts.length - 2].z },
+      ];
+      const out: number[] = [];
+      const cr = (p0: { x: number; z: number }, p1: { x: number; z: number }, p2: { x: number; z: number }, p3: { x: number; z: number }, t: number) => {
+        const d = (u: { x: number; z: number }, v: { x: number; z: number }) => Math.max(1e-4, Math.sqrt(Math.hypot(v.x - u.x, v.z - u.z)));
+        const t0 = 0, t1 = d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
+        const u = t1 + (t2 - t1) * t;
+        const lp = (a: { x: number; z: number }, b: { x: number; z: number }, ta: number, tb: number) => {
+          const w = (u - ta) / (tb - ta);
+          return { x: a.x + (b.x - a.x) * w, z: a.z + (b.z - a.z) * w };
+        };
+        const a1 = lp(p0, p1, t0, t1), a2 = lp(p1, p2, t1, t2), a3 = lp(p2, p3, t2, t3);
+        const b1 = lp(a1, a2, t0, t2), b2 = lp(a2, a3, t1, t3);
+        return lp(b1, b2, t1, t2);
+      };
+      for (let i = 1; i < ext.length - 2; i++) {
+        const len = Math.hypot(ext[i + 1].x - ext[i].x, ext[i + 1].z - ext[i].z);
+        const segs = Math.max(2, Math.ceil(len / step));
+        for (let s = 0; s < segs; s++) {
+          const p = cr(ext[i - 1], ext[i], ext[i + 1], ext[i + 2], s / segs);
+          out.push(p.x, p.z);
+        }
+      }
+      out.push(pts[pts.length - 1].x, pts[pts.length - 1].z);
+      return out;
+    };
+    const buildRibbon = (pts: number[], halfW: number, y: number): THREE.BufferGeometry => {
+      const nPts = pts.length / 2;
+      const pos = new Float32Array(nPts * 2 * 3);
+      const nrm = new Float32Array(nPts * 2 * 3);
+      const uvA = new Float32Array(nPts * 2 * 2);
+      const idx: number[] = [];
+      for (let i = 0; i < nPts; i++) {
+        const x = pts[i * 2], z = pts[i * 2 + 1];
+        const i0 = Math.max(0, i - 1), i1 = Math.min(nPts - 1, i + 1);
+        let tx = pts[i1 * 2] - pts[i0 * 2], tz = pts[i1 * 2 + 1] - pts[i0 * 2 + 1];
+        const inv = 1 / Math.max(1e-5, Math.hypot(tx, tz));
+        tx *= inv; tz *= inv;
+        const rx = -tz, rz = tx;
+        const lx = x - rx * halfW, lz = z - rz * halfW;
+        const gx = x + rx * halfW, gz = z + rz * halfW;
+        const vi = i * 2;
+        pos[vi * 3] = lx; pos[vi * 3 + 1] = y; pos[vi * 3 + 2] = lz;
+        pos[(vi + 1) * 3] = gx; pos[(vi + 1) * 3 + 1] = y; pos[(vi + 1) * 3 + 2] = gz;
+        nrm[vi * 3 + 1] = 1; nrm[(vi + 1) * 3 + 1] = 1;
+        uvA[vi * 2] = lx / 11; uvA[vi * 2 + 1] = lz / 11;
+        uvA[(vi + 1) * 2] = gx / 11; uvA[(vi + 1) * 2 + 1] = gz / 11;
+      }
+      for (let i = 0; i < nPts - 1; i++) {
+        const k = i * 2;
+        idx.push(k, k + 2, k + 3, k, k + 3, k + 1);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uvA, 2));
+      g.setIndex(idx);
+      return g;
+    };
+
     for (const e of this.graph.edges) {
       if (e.from > e.to) continue; // draw undirected segment once
       const a = this.graph.nodes[e.from];
       const b = this.graph.nodes[e.to];
+      const via = rawEdgeVia.get(`${a.id}|${b.id}`);
+      if (via && via.length > 0) {
+        const curve = sampleRoadCurve([a, ...via.map(([x, z]) => ({ x, z })), b], 6);
+        roadGeos.push(prepWorldUv(buildRibbon(curve, e.roadWidth * 0.5, 0.04), 11.0, 0xffffff));
+        yellowGeos.push(prepWorldUv(buildRibbon(curve, 0.11, 0.054), 2.8, 0xd8a228));
+        continue;
+      }
       const mx = (a.x + b.x) * 0.5;
       const mz = (a.z + b.z) * 0.5;
       const ang = Math.atan2(e.dx, e.dz);
@@ -859,6 +964,18 @@ export class MapCityBuilder {
         const district: BreachDistrict = (BREACH_DISTRICTS as readonly string[]).includes(lot.style ?? '') ? (lot.style as BreachDistrict) : 'residential';
         this.breachBuildings.push({ minX: lot.x - hx, minZ: lot.z - hz, maxX: lot.x + hx, maxZ: lot.z + hz, height: h, district, wall: wallHex });
         this.breachAwnings.push(awnings);
+      }
+      if (opts.skipLotBuildings) {
+        // Still register exact building collider in CollisionWorld when custom cottage/building meshes draw the lot
+        if (collisionWorld) {
+          const tag = lot.kind === 'building' || lot.kind === 'house' || lot.kind === 'shop' ? 'building' : lot.kind;
+          if (lot.rot && Math.abs(lot.rot) > 1e-4) {
+            collisionWorld.addOrientedBox(lot.id, lot.x, lot.z, lot.w, lot.d, lot.rot, tag, h);
+          } else {
+            collisionWorld.addBoxCenter(lot.id, lot.x, lot.z, lot.w, lot.d, tag, h);
+          }
+        }
+        continue;
       }
       if (lot.kind === 'lighthouse') {
         // Tapered white-and-red coastal lighthouse cylinder!
@@ -998,8 +1115,8 @@ export class MapCityBuilder {
       });
       m.name = cacheKey;
       addGroundAo(m);
-      // v6.5.0 (1:1 original `cityMesh.ts`): living windows, and the dawn mist low on the walls.
-      addLivingWindows(m);
+      // v6.5.0 + Task 17 (1:1 original `cityMesh.ts`): living windows (8×8 large panes per tile), and dawn mist.
+      addLivingWindows(m, 8);
       // v6.6.0 (1:1 original `BREACH_FRAGMENT_GLSL`): blast craters on the walls, between the windows and the mist.
       if (opts.breaches !== false) addBreaches(m);
       addMorningMist(m, mist);
@@ -1011,9 +1128,10 @@ export class MapCityBuilder {
     };
 
     // The mist's district weight: 1 in the old town (brick) and the residential streets (cottages), 0.2 elsewhere.
-    this.bldgMat = makeFacadeMat(facadeMaps, 0.14, 0.24, 'fe-city-bldg-pbr-ao', 0.2);
-    const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.10, 0.48, 'fe-city-glass-pbr-ao', 0.2);
-    const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.18, 0.10, 'fe-city-brick-pbr-ao', 1);
+    // Task 17: matte-satin metalness & moderated bump prevent SSR high-frequency stipple on dark ground-floor windows at night.
+    this.bldgMat = makeFacadeMat(facadeMaps, 0.06, 0.08, 'fe-city-bldg-pbr-ao', 0.2);
+    const glassBldgMat = makeFacadeMat(glassFacadeMaps, 0.04, 0.16, 'fe-city-glass-pbr-ao', 0.2);
+    const brickBldgMat = makeFacadeMat(brickFacadeMaps, 0.10, 0.04, 'fe-city-brick-pbr-ao', 1);
 
     const mountBuildings = (geos: THREE.BufferGeometry[], mat: THREE.MeshStandardNodeMaterial) => {
       if (geos.length === 0) return;

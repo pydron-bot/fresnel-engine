@@ -9,7 +9,7 @@ import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PED_ONLY_TAG, type CollisionWorld } from '../physics/collision';
-import type { MapPropDef } from './cityMap';
+import type { MapPropDef } from './mapTypes';
 import { createBarkPbrMaps, createFoliagePbrMaps, createUrbanMetalPbrMaps } from './urbanTextures';
 import { POST_HALF } from './poles';
 import type { KnockProps } from '../vfx/knockFx';
@@ -478,11 +478,14 @@ export class PropInstancer implements KnockProps {
   }
 
   /**
-   * Upgrade all 7,788+ street props to real Blender GLB models (`props.glb`, 1 instanced draw call per prop kind!).
+   * Upgrade all placed street & rural/mountain props to real Blender GLB models (`props.glb`, plus optional
+   * biome packs like `forest.glb` / `island.glb`, 1 instanced draw call per active prop kind).
    * Returns number of distinct prop kinds upgraded.
    */
-  async upgradeFromGlb(propsGlbUrl: string): Promise<number> {
-    const gltf = await new GLTFLoader().loadAsync(propsGlbUrl);
+  async upgradeFromGlb(propsGlbUrl: string | readonly string[]): Promise<number> {
+    const urls = Array.isArray(propsGlbUrl) ? propsGlbUrl : [propsGlbUrl];
+    const loader = new GLTFLoader();
+    const gltfs = await Promise.all(urls.map((u) => loader.loadAsync(u)));
     const byKind = new Map<string, number[]>();
     for (let i = 0; i < this.sourceProps.length; i++) {
       const p = this.sourceProps[i];
@@ -517,10 +520,14 @@ export class PropInstancer implements KnockProps {
     });
     const dummy = new THREE.Object3D();
     let loadedKinds = 0;
+    const seenKinds = new Set<string>();
+    const allChildren = gltfs.flatMap((g) => [...g.scene.children]);
 
-    for (const child of [...gltf.scene.children]) {
+    for (const child of allChildren) {
+      if (seenKinds.has(child.name)) continue;
       const list = byKind.get(child.name);
       if (!list || list.length === 0) continue;
+      seenKinds.add(child.name);
       const geo = mergePropRootToVertexColoredGeo(child);
       if (!geo) continue;
 
