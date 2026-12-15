@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Quadro P1000 Real-GPU Re-Test of `6.7.1` (`ext/gpu-retest-671`)
+- Added **`REPORT.md`** and screenshots under **`docs/gpu-retest-671/`** covering the `6.7.1` (`1f95bc6`) real-GPU re-test on NVIDIA Quadro P1000: full 4-map × 2-backend × 3-view Phone draw/tri matrix (24/24 under `< 165 draws / < 310k tris`), High → Phone tier switch (`122 → 62 cars`, `~242k tris`, 60 fps with zero 1 fps stall), WebGPU vs WebGL 2 High FPS (`47.7` vs `43.7 fps`), headlights at `19:48`/`22:00`, window shimmer/fringing, burning-car smoke, shadow stability, and Kenney Nature Kit edge backdrops.
+
 ## 6.7.1
 
 ### Fixed: people's detail level on phone, low and medium
