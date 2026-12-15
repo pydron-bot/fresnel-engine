@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Documentation refresh (`6.10.0`) and compiled snippet tests (Task 23)
+- **Updated `docs/GUIDE.md` (`v6.10.0`) and `docs/ARCHITECTURE.md`:** documented active ragdolls and
+  `RagdollBudgetPool` (`RAGDOLL_ACTIVE_LIMIT`), `EffectsSystem` late layer + `CurbsideFx` (KTX2 SFX Lab flipbooks
+  and procedural sky-lit smoke), the 1:1 island builders (`islandPaving`, `islandBuildings`, `islandGround`, `forest`,
+  `relief`), and `MapCityBuilder` skip options + `PropInstancer` `modelPaints`.
+- **Compiled snippets (`tests/docs/release6100.ts`):** added typechecked code samples for all four areas and wired
+  `snippetActiveRagdollBudget` into `tests/docsSnippets.test.ts`.
+
 ## 6.10.0
 
 ### Test setup
