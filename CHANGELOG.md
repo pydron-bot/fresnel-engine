@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Quadro P1000 High → Phone tier-switch performance trace (Task 24)
+- Added `REPORT.md` and Chrome CDP traces (`docs/tier-freeze-trace/trace-{webgpu,webgl}.json`) profiling the High →
+  Phone HUD pill switch on `origin/fix-wedge` (`729ab73`). Confirmed the click (`0.5–0.7 ms`), `curbsideDemo.tierStepMs`
+  (`3.5–3.8 ms` total), and `"Applying graphics settings…"` paint (`+35–40 ms`, ~37 ms before the first long task) are
+  all fast; isolated the remaining `7.1 s` (WebGPU) / `8.6 s` (WebGL 2) main-thread freezes to synchronous Three.js
+  `Node.build` / `_getChildren` WGSL/GLSL codegen (plus `GPUQueue.writeBuffer` on WebGPU and `gl.getProgramParameter`
+  on WebGL 2) inside `GamePipeline.recordFrame()` (`src/webgpu/game/gamePipeline.ts:917–958`).
+
 ### Curbside fixes
 - First person: a gunshot's tracer starts at the view model's barrel (`CurbsideWeapons.tracerStart`), not at the eye. From the eye the additive tracer ran down the view axis through the near plane and showed as a pale wedge in the middle of the screen (root cause found by the Quadro P1000 re-test of 6.10.0). Test: `tests/fpTracerStart6101.test.ts`.
 - Changing the graphics tier from the HUD pills shows "Applying graphics settings…" at once, then rebuilds the effects layer, ragdoll caps, load-sized pools and shadow map one step per painted frame before the pipeline's background apply (`applyTier` is async; `curbsideDemo.tierStepMs` keeps each step's time). Those four steps measure ~2 ms in total, so the 3.2–3.7 s block the Quadro re-test reports is elsewhere (the pipeline's apply or the first frames after); still to be traced on real hardware.
