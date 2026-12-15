@@ -103,12 +103,14 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   const base = { antialias: opts.antialias ?? false, powerPreference, ...(opts.rendererParams ?? {}) };
 
   let fellBack = false;
+  let initError = '';
   let renderer = new THREE.WebGPURenderer({ ...base, forceWebGL, trackTimestamp: opts.trackTimestamp ?? true, requiredLimits } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
   try {
     await renderer.init();
   } catch (e) {
     if (!forceWebGL) {
       console.warn('WebGPU init failed; retrying automatically with WebGL 2 backend:', e);
+      initError = String((e as Error)?.message ?? e).slice(0, 200);
       try { renderer.dispose(); } catch { /* ignore */ }
       fellBack = true;
       renderer = new THREE.WebGPURenderer({ ...base, forceWebGL: true, trackTimestamp: false } as ConstructorParameters<typeof THREE.WebGPURenderer>[0]);
@@ -141,7 +143,7 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   const backendWhy = isWebGPU
     ? 'Rendering with WebGPU. Add ?backend=webgl to the address to compare three\'s WebGL 2 fallback.'
     : forceWebGL ? 'WebGL 2 forced by ?backend=webgl (WebGPURenderer\'s fallback backend). Remove it to use WebGPU where the browser has it.'
-      : hasGpu ? 'This browser has WebGPU but gave no usable adapter, so WebGPURenderer fell back to its WebGL 2 backend.'
+      : hasGpu ? `This browser has WebGPU but it did not start${initError ? ` (${initError})` : ' (no usable adapter)'}, so WebGPURenderer fell back to its WebGL 2 backend.`
         : 'This browser has no WebGPU, so WebGPURenderer fell back to its WebGL 2 backend.';
   return {
     renderer,

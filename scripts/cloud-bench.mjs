@@ -51,11 +51,11 @@ for (const spot of spots) {
   await page.waitForTimeout(2500);
   if (args['no-shots'] !== 'true') {
     const MODES = {
-      classic: { block: 2, lightMap: false, lod: false, skyMask: false },
+      classic: { block: 2, lightMap: false, lod: false, skyMask: false, skip: false },
       'x4': { block: 4, lightMap: false, lod: false, skyMask: false },
       lightmap: { block: 2, lightMap: true, lod: false, skyMask: false },
       lod: { block: 2, lightMap: false, lod: true, skyMask: false },
-      optimised: { block: 'auto', lightMap: true, lod: true, skyMask: true },
+      optimised: { block: 'auto', lightMap: true, lod: true, skyMask: true, skip: false },
     };
     const modes = (args.modes ?? 'classic,optimised').split(',');
     for (const mode of modes) {

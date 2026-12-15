@@ -12,7 +12,7 @@
 import * as THREE from 'three/webgpu';
 import { ENGINE_VERSION } from '../../src/index';
 import {
-  CLOUD_PRESETS, CLOUD_QUALITY_CLASSIC, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
+  CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
   type CloudQuality, type CloudSystem, type VolumetricCloudsNode,
 } from '../../src/webgpu';
 
@@ -21,6 +21,8 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.5, 60000);
 
 const pipeline = await GamePipeline.create(scene, camera, {
+  // Live GPU pass times for the stats readout (`?gputime=0` turns the timestamp queries off).
+  renderer: { trackTimestamp: params.get('gputime') !== '0' },
   onFatal: (m) => {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
@@ -111,6 +113,7 @@ function heightAt(x: number, z: number): number {
 const look = { yaw: Math.PI * 0.85, pitch: 0.28 };
 let speed = 60;
 let syncSpeed = (): void => {};
+let statsOn = params.get('stats') !== '0';
 const keys = new Set<string>();
 const SPOTS: Record<string, { alt: number; pitch: number }> = {
   ground: { alt: 0, pitch: 0.28 },
@@ -123,7 +126,8 @@ function goTo(name: string): void {
   const s = SPOTS[name] ?? SPOTS.ground;
   const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
   const x = camera.position.x, z = camera.position.z;
-  const alt = s.alt === 0 ? heightAt(x, z) + 30 : s.alt === -1 ? base + (top - base) * 0.35 : s.alt === -2 ? top + 900 : s.alt;
+  const lowT = cs.uniforms.lowT.value as number;
+  const alt = s.alt === 0 ? heightAt(x, z) + 30 : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt;
   camera.position.set(x, alt, z);
   look.pitch = s.pitch;
   speed = name === 'ground' ? 60 : 250;
@@ -249,19 +253,44 @@ function fly(dt: number): void {
 
 // ---------------------------------------------------------------- options panel
 
-const look0 = CLOUD_PRESETS['Fair-weather cumulus'];
 const state = {
-  preset: 'Fair-weather cumulus',
-  coverage: look0.cloudCoverage, type: look0.cloudType, density: look0.cloudDensity, silver: look0.cloudSilver,
-  cirrus: look0.cloudCirrus, altitude: look0.cloudAltitude, wind: 1, hour: sky.hour, rain: 0, haze: 0.5, timeScale: 0,
+  preset: '', coverage: 0.5, type: 0.7, density: 1.15, silver: 1.35, altitude: 1300, scale: 6400, detail: 1,
+  towering: 0, towerTop: 10500,
+  midOn: false, midCoverage: 0.4, midType: 0.3, midDensity: 1, midAltitude: 4300, midScale: 2400, midDetail: 1,
+  cirrus: 0.5, cirrocumulus: 0, cirrostratus: 0,
+  wind: 1, hour: sky.hour, rain: 0, haze: 0.5, timeScale: 0,
   sunFollow: true, sunAz: 0, sunEl: 30,
   phase: 'Horizon (Nubis)', noise: 'Alligator (Nubis³)',
 };
+/** Load a cloud genus into the panel state. */
+function loadType(name: string): void {
+  const t = CLOUD_TYPES[name];
+  if (!t) return;
+  const l = t.low, m = t.mid;
+  Object.assign(state, {
+    preset: name, coverage: l.coverage, type: l.type, density: l.density ?? 1.15, altitude: l.altitude ?? 1300,
+    scale: l.scale ?? 6400, detail: l.detail ?? 1, towering: l.towering ?? 0, towerTop: l.towerTop ?? 10500,
+    midOn: !!m, cirrus: t.cirrus, cirrocumulus: t.cirrocumulus, cirrostratus: t.cirrostratus, silver: t.silver, rain: t.rain,
+  });
+  if (m) {
+    Object.assign(state, {
+      midCoverage: m.coverage, midType: m.type, midDensity: m.density ?? 1, midAltitude: m.altitude ?? 4300,
+      midScale: m.scale ?? 2400, midDetail: m.detail ?? 1,
+    });
+  }
+}
+loadType(params.get('type') ?? 'Fair-weather mix');
 function applyLook(): void {
   sky.cloudCoverage = state.coverage;
   sky.cloudLook = {
     type: state.type, density: state.density, silver: state.silver, cirrus: state.cirrus, altitude: state.altitude,
-    phase: state.phase, noise: state.noise,
+    phase: state.phase, noise: state.noise, scale: state.scale, detail: state.detail,
+    towering: state.towering, towerTop: state.towerTop,
+    mid: state.midOn ? {
+      coverage: state.midCoverage, type: state.midType, density: state.midDensity, altitude: state.midAltitude,
+      scale: state.midScale, detail: state.midDetail,
+    } : null,
+    cirrocumulus: state.cirrocumulus, cirrostratus: state.cirrostratus,
   };
   sky.wind = state.wind;
   sky.rain = state.rain;
@@ -377,24 +406,39 @@ buttons([
 }
 panel.insertAdjacentHTML('beforeend', '<p class="hint">Click the view for mouse look · WASD / arrows · Space/E up · Q/C down · Shift ×5 · wheel = speed (m/s). Touch: left half moves, right half looks.</p>');
 
-h3('Clouds');
-select('Preset', Object.keys(CLOUD_PRESETS), () => state.preset, (v) => {
-  const p = CLOUD_PRESETS[v];
-  Object.assign(state, {
-    preset: v, coverage: p.cloudCoverage, type: p.cloudType, density: p.cloudDensity, silver: p.cloudSilver,
-    cirrus: p.cloudCirrus, altitude: p.cloudAltitude,
-  });
-  applyLook();
-});
-slider('Coverage', 'coverage', 0, 1, 0.01);
-slider('Type', 'type', 0, 1, 0.01);
-slider('Density', 'density', 0.4, 2, 0.05);
+h3('Cloud type');
+select('Type', [...Object.keys(CLOUD_TYPES), '(custom)'], () => state.preset || '(custom)', (v) => { loadType(v); applyLook(); });
+panel.insertAdjacentHTML('beforeend', '<p class="hint" id="typeDesc"></p>');
+const typeDesc = document.getElementById('typeDesc')!;
+refreshers.push(() => { typeDesc.textContent = CLOUD_TYPES[state.preset]?.description ?? 'Your own mix.'; });
+const custom = () => { state.preset = ''; };
+const km = (v: number) => `${(v / 1000).toFixed(1)}km`;
+h3('Low deck (cumulus / strato / Cb)');
+slider('Coverage', 'coverage', 0, 1, 0.01, undefined, custom);
+slider('Type', 'type', 0, 1, 0.01, undefined, custom);
+slider('Density', 'density', 0.3, 2, 0.05, undefined, custom);
+slider('Base altitude', 'altitude', 500, 2400, 10, (v) => `${v.toFixed(0)}m`, custom);
+slider('Shape size', 'scale', 2000, 10000, 100, km, custom);
+slider('Detail', 'detail', 0, 1.5, 0.05, undefined, custom);
+slider('Towers (Cb)', 'towering', 0, 1, 0.01, undefined, custom);
+slider('Tower top', 'towerTop', 4000, 13000, 100, km, custom);
+h3('Mid deck (alto)');
+check('Mid deck on', 'altocumulus / altostratus', () => state.midOn, (v) => { state.midOn = v; custom(); applyLook(); });
+slider('Coverage', 'midCoverage', 0, 1, 0.01, undefined, custom);
+slider('Type', 'midType', 0, 1, 0.01, undefined, custom);
+slider('Density', 'midDensity', 0.2, 2, 0.05, undefined, custom);
+slider('Base altitude', 'midAltitude', 2500, 6500, 50, (v) => `${v.toFixed(0)}m`, custom);
+slider('Shape size', 'midScale', 1000, 8000, 100, km, custom);
+slider('Detail', 'midDetail', 0, 1.5, 0.05, undefined, custom);
+h3('High (7.6 km)');
+slider('Cirrus', 'cirrus', 0, 1, 0.01, undefined, custom);
+slider('Cirrocumulus', 'cirrocumulus', 0, 1, 0.01, undefined, custom);
+slider('Cirrostratus', 'cirrostratus', 0, 1, 0.01, undefined, custom);
+h3('Look');
 slider('Silver lining', 'silver', 0, 2.5, 0.05);
-slider('Cirrus', 'cirrus', 0, 1, 0.01);
-slider('Base altitude', 'altitude', 800, 2400, 10, (v) => `${v.toFixed(0)}m`);
 slider('Wind', 'wind', 0, 4, 0.05);
 slider('Rain', 'rain', 0, 1, 0.01);
-select('Lighting', ['Horizon (Nubis)', 'RDR2', 'Ghost'], () => state.phase, (v) => { state.phase = v; applyLook(); });
+select('Lighting', ['Horizon (Nubis)', 'Dual-lobe HG', 'RDR2', 'Ghost'], () => state.phase, (v) => { state.phase = v; applyLook(); });
 select('Noise', ['Alligator (Nubis³)', 'Perlin-Worley'], () => state.noise, (v) => { state.noise = v; applyLook(); });
 
 h3('Sun');
@@ -422,7 +466,7 @@ check('Cloud shadows', 'on the ground', () => !!pipeline.settings.cloudShadows, 
 
 h3('Cost controls (6.12)');
 buttons([
-  ['6.12 optimised', () => Object.assign(cs.quality, CLOUD_QUALITY_DEFAULT), () => same(cs.quality, CLOUD_QUALITY_DEFAULT)],
+  ['Optimised (6.13)', () => Object.assign(cs.quality, CLOUD_QUALITY_DEFAULT), () => same(cs.quality, CLOUD_QUALITY_DEFAULT)],
   ['6.11 classic', () => Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC), () => same(cs.quality, CLOUD_QUALITY_CLASSIC)],
 ]);
 select('Rays / frame', ['auto', '1 per 2×2', '1 per 4×4'], () => (cs.quality.block === 'auto' ? 'auto' : cs.quality.block === 2 ? '1 per 2×2' : '1 per 4×4'),
@@ -430,6 +474,8 @@ select('Rays / frame', ['auto', '1 per 2×2', '1 per 4×4'], () => (cs.quality.b
 check('Sun light map', 'vs 6 taps per step', () => cs.quality.lightMap, (v) => { cs.quality.lightMap = v; });
 check('Distance LOD', 'detail fade, longer far steps', () => cs.quality.lod, (v) => { cs.quality.lod = v; });
 check('Sky mask', 'skip covered pixels / no-sky frames', () => cs.quality.skyMask, (v) => { cs.quality.skyMask = v; });
+check('Distance-field skip', 'jump clear air (6.13)', () => cs.quality.skip, (v) => { cs.quality.skip = v; });
+check('Show stats', 'frame / GPU / cloud times', () => statsOn, (v) => { statsOn = v; statsBox.style.display = v ? '' : 'none'; });
 check('Show step cost', 'heat map', () => pipeline.settings.view === 'cloud cost', (v) => pipeline.set('view', v ? 'cloud cost' : 'final'));
 const [benchBtn] = buttons([['⏱ Measure cloud GPU time', () => { void runBench(); }]]);
 panel.insertAdjacentHTML('beforeend', '<div id="bench">Times the cloud passes alone (40 runs, GPU-synced) for 6.11 vs 6.12 at the current view.</div>');
@@ -437,7 +483,7 @@ const benchEl = document.getElementById('bench')!;
 refreshAll();
 
 function same(a: CloudQuality, b: Readonly<CloudQuality>): boolean {
-  return a.block === b.block && a.lightMap === b.lightMap && a.lod === b.lod && a.skyMask === b.skyMask;
+  return a.block === b.block && a.lightMap === b.lightMap && a.lod === b.lod && a.skyMask === b.skyMask && a.skip === b.skip;
 }
 
 // ---------------------------------------------------------------- GPU timing of the cloud passes
@@ -485,7 +531,9 @@ const BENCH_ROWS: [string, Partial<CloudQuality>][] = [
   ['+ sun light map', { ...CLOUD_QUALITY_CLASSIC, lightMap: true }],
   ['+ distance LOD', { ...CLOUD_QUALITY_CLASSIC, lod: true }],
   ['+ sky mask', { ...CLOUD_QUALITY_CLASSIC, skyMask: true }],
-  ['6.12 optimised', CLOUD_QUALITY_DEFAULT],
+  ['+ distance skip', { ...CLOUD_QUALITY_CLASSIC, skip: true }],
+  ['optimised + skip', { ...CLOUD_QUALITY_DEFAULT, skip: true }],
+  ['optimised (6.13)', CLOUD_QUALITY_DEFAULT],
 ];
 let benching = false;
 async function runBench(): Promise<{ name: string; ms: number }[]> {
@@ -530,6 +578,12 @@ async function runBench(): Promise<{ name: string; ms: number }[]> {
 
 document.getElementById('backend')!.textContent = pipeline.backendName;
 document.getElementById('backend')!.title = pipeline.info.backendWhy;
+// Touch screens have no hover: a tap shows why this backend was chosen.
+document.getElementById('backend')!.onclick = () => {
+  const el = document.getElementById('why')!;
+  el.textContent = pipeline.info.backendWhy;
+  el.style.display = el.style.display === 'block' ? 'none' : 'block';
+};
 const statsEl = document.getElementById('stats')!;
 const hudEl = document.getElementById('hud')!;
 addEventListener('resize', () => {
@@ -537,6 +591,57 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   pipeline.resize();
 });
+
+// ---------------------------------------------------------------- live stats
+// GPU time per frame (timestamp queries), split into sections: the cloud passes (march + resolve), the cloud maps
+// (ground shadow / sun light map / distance field, rebuilt inside sky.update) and the rest.
+const gpu = new GpuTimer(renderer);
+let wrappedNode: VolumetricCloudsNode | null = null;
+function wrapCloudNode(): void {
+  const node = pipeline.postNodes.clouds as VolumetricCloudsNode | null;
+  if (!node || node === wrappedNode) return;
+  wrappedNode = node;
+  const orig = node.render.bind(node);
+  node.render = (r: THREE.Renderer) => {
+    if (gpu.section) return orig(r); // the bench calls it outside a frame
+    gpu.begin('clouds');
+    try { orig(r); } finally { gpu.end(); }
+  };
+}
+const frameTimes: number[] = [];
+const statsBox = document.getElementById('statsBox')!;
+statsBox.style.display = statsOn ? '' : 'none';
+function fmtMs(v: number | undefined): string { return v === undefined || !isFinite(v) ? '  —  ' : v.toFixed(2).padStart(5); }
+function updateStats(): void {
+  const recent = frameTimes.slice(-60);
+  const avg = recent.reduce((a, b) => a + b, 0) / Math.max(1, recent.length);
+  const worst = Math.max(...recent, 0);
+  const node = pipeline.postNodes.clouds as VolumetricCloudsNode | null;
+  const r = renderer.domElement;
+  const block = node?.lastBlock ?? 2;
+  const rays = node ? Math.ceil(Math.round(r.width * 0.75) / block) * Math.ceil(Math.round(r.height * 0.75) / block) : 0;
+  const u = cs.uniforms;
+  const decks = [(u.coverage.value as number) > 0.005 || (u.towering.value as number) > 0.01 ? 'low' : '', (u.midOn.value as number) > 0.5 ? 'mid' : '',
+    (u.cirrus.value as number) + (u.cirrocumulus.value as number) + (u.cirrostratus.value as number) > 0.01 ? 'high' : ''].filter(Boolean).join('+') || 'none';
+  const st = pipeline.stats;
+  const lines = [
+    `frame   ${fmtMs(avg)} ms avg · ${fmtMs(worst)} worst · ${(1000 / Math.max(avg, 0.01)).toFixed(0)} fps`,
+  ];
+  if (gpu.supported) {
+    const c = gpu.ms.get('clouds'), m = gpu.ms.get('cloud maps');
+    lines.push(`GPU     ${fmtMs(gpu.total)} ms per frame`);
+    lines.push(`  clouds      ${fmtMs(c)} ms (march + resolve)`);
+    lines.push(`  cloud maps  ${fmtMs(m)} ms (shadow / light / SDF)`);
+    lines.push(`  rest        ${fmtMs(gpu.total - (c ?? 0) - (m ?? 0))} ms`);
+  } else {
+    lines.push('GPU     timestamps unavailable here (use ⏱ Measure)');
+  }
+  lines.push(`rays    ${rays.toLocaleString()} / frame (1 per ${block}×${block}) · decks ${decks}`);
+  lines.push(`maps    light ${cs.lightMapBuilds} · SDF ${cs.sdfBuilds} rebuilds · skipped ${node?.skippedFrames ?? 0} frames`);
+  if (!pipeline.isWebGPU) lines.push(`backend WebGL 2 — tap the WebGL 2 badge for why`);
+  lines.push(`scene   ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${r.width}×${r.height} · ${pipeline.backendName} ${pipeline.tier}`);
+  statsBox.textContent = lines.join('\n');
+}
 
 let frames = 0;
 let last = performance.now();
@@ -552,11 +657,18 @@ function frame(now: number): void {
     sky.sunOverride = null;
   }
   fly(dt);
+  frameTimes.push(dt * 1000);
+  if (frameTimes.length > 240) frameTimes.splice(0, 120);
+  wrapCloudNode();
+  gpu.begin('cloud maps');
   sky.update(camera.position, dt);
+  gpu.end();
   // Haze: the sky sets fog for a ground-level game; scale it for a world you can see 30 km across.
   sky.fog.density *= state.haze * 0.08;
   sky.fogMul *= state.haze * 0.08;
   pipeline.render(dt);
+  gpu.poll();
+  if (statsOn && frames % 15 === 0) updateStats();
   frames++;
   if (frames % 15 === 0) {
     const s = pipeline.stats;
@@ -583,6 +695,7 @@ requestAnimationFrame(frame);
   look,
   state,
   applyLook,
+  loadType: (n: string) => { loadType(n); applyLook(); refreshAll(); },
   goTo,
   runBench,
   timeClouds,

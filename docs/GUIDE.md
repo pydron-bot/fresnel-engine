@@ -338,7 +338,11 @@ pipeline. It consists of:
 - **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
   when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
   `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.
-  Their look beyond coverage is `sky.cloudLook` (type, density, silver, cirrus, altitude, phase, noise; 6.12). Their
+  Their look beyond coverage is `sky.cloudLook` (type, density, silver, cirrus, altitude, phase, noise; 6.12; 6.13
+  adds the low deck's depth / shape scale / detail, cumulonimbus `towering` + `towerTop`, a `mid` (alto) deck and the
+  high layer's `cirrocumulus` / `cirrostratus`). `sky.setCloudType('Cumulonimbus')` applies one of `CLOUD_TYPES`
+  (every WMO genus plus mixed skies). Phase `'Dual-lobe HG'` is the textbook energy-normalised two-lobe phase function.
+  `sky.sunOverride = { azimuth, elevation }` pins the sun (degrees); `null` follows `hour`. Their
   cost is `sky.cloudSystem.quality` (6.12, `CloudQuality`): `block` (`'auto'` = one ray per 4×4 block per frame, 2×2
   near or inside the deck), `lightMap` (precomputed sun optical depth instead of 6 taps per step), `lod` (detail
   fades with distance, far steps lengthen) and `skyMask` (covered pixels skip the resolve; frames with no sky in

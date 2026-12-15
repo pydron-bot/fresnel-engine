@@ -1,5 +1,58 @@
 # Changelog
 
+## 6.13.0
+
+### Cloud genera on three layers (`src/webgpu/sky/clouds.ts`)
+- **Low deck** (cumulus family) gains a shape scale, detail strength and depth, and **cumulonimbus**: `towering`
+  (0–1) grows isolated storm cells (from a 2.6× coarser read of the weather map, 5–10 km across) up to `towerTop`
+  (default 10.5 km), narrowing with height, with an anvil band spreading ~2× wider near the top; storms with rain
+  bring lightning.
+- **Mid deck** (new, 2.5–6.5 km): altocumulus (small puffs) / altostratus (an even veil the sun shows through),
+  marched separately (28 steps, 3-tap sun cone) and composited front to back with the low deck; it shades the low
+  deck (one tap along the sun) and the ground (cloud-shadow map).
+- **High layer** (7.6 km, 2D): cirrus plus cirrocumulus (grains in ripples, "mackerel sky") and cirrostratus (a
+  milky veil with the 22° halo: reddish inner edge, bluish outer).
+- `CLOUD_TYPES`: Cumulus, Cumulus congestus, Cumulonimbus, Stratocumulus, Stratus, Nimbostratus, Altocumulus,
+  Altostratus, Cirrus, Cirrocumulus, Cirrostratus, plus 'Fair-weather mix' and 'Approaching front' skies;
+  `GameSky.setCloudType(name)`; `GameSky.cloudLook` takes the new fields (`depth`, `scale`, `detail`, `towering`,
+  `towerTop`, `mid`, `cirrocumulus`, `cirrostratus`).
+- Overcast: closed or raining decks get grey undersides (skylight from above is blocked too).
+- Empty decks (coverage 0, no towers) are not marched at all.
+- P1000, 1280×720, cloud passes, 6.11 path → 6.13 default (measured while another job loaded the machine, so
+  relative only): fair-weather mix (low + mid decks) 5.8 → 1.8 ms on the ground, 5.4 → 1.8 under the decks;
+  cumulonimbus 2.5 → 1.0 on the ground and 3.7 → 1.0 above; cumulus 3.3 → 1.4 on the ground. Near or inside a deck
+  2×2 is kept, so those views save less.
+
+### Lighting and noise
+- Phase `'Dual-lobe HG'`: the textbook energy-normalised two-lobe Henyey-Greenstein, w·HG(0.8) + (1−w)·HG(−0.5)
+  (w from the silver-lining setting, 0.5–0.88), with each multiple-scattering octave's g scaled by 0.5ⁿ.
+- The shape volume's Perlin-Worley now uses true gradient (Perlin) noise with a quintic fade; 6.11–6.12 used value
+  noise, which is blockier and grid-aligned.
+- The sun light map is used only for decks under 4.6 km thick (its 8 slices band on 10 km towers, which use the
+  light cone).
+
+### Closer to RDR2's skies
+- **Cloud shadows to the horizon:** past the sharp ±450 m ground map, `addShadowsTo` reads the 32 km sun light map
+  (the column's optical depth along the sun), so distant terrain is shadowed too.
+- **Cloudbow:** a pale ring ~41° round the antisolar point on sunlit droplet clouds (seen from above the deck with
+  the sun behind); `cloudbow` (default 1, 0 = off).
+- **Darker cloud bases:** deeper ambient floors under clouds (vertical 0.38 → 0.27, self-shadow 0.52 → 0.38).
+
+### Distance-field empty-space skip (`quality.skip`, off by default)
+- A 512² 2D distance field (column occupancy at 16 / 8 heights per deck, then 10 jump-flooding passes) in the light
+  map's wind-drifted space, rebuilt with it; clear-air steps jump to the nearest occupied column. Measured on the P1000
+  it saves nothing in typical skies (clouds are never far and it costs a fetch per clear-air step), so it ships off;
+  Cloud Lab can toggle and time it.
+
+### Cloud Lab
+- **Live stats** (bottom left, toggle in Options): frame time average / worst, GPU time per frame from timestamp
+  queries split into the cloud passes, the cloud maps and the rest, rays per frame, active decks, map rebuilds, draws,
+  triangles, resolution, backend and tier.
+- Tapping the backend badge shows why that backend was chosen; a WebGPU start failure now includes its error
+  (`createGpuRenderer`'s `backendWhy`).
+- Cloud-type picker with descriptions; low / mid / high deck controls; dual-lobe lighting; distance-skip toggle and
+  bench rows; `?type=` URL switch; a Cumulonimbus button on the hub card.
+
 ## 6.12.1
 
 ### Sun position control

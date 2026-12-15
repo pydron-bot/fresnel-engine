@@ -43,6 +43,9 @@
       #touchBtns button { width: 56px; height: 56px; border-radius: 50%; font-size: 20px; background: rgba(10,15,24,0.7);
         color: #eef4fc; border: 1px solid rgba(255,255,255,0.25); }
       body.touch #touch, body.touch #touchBtns { display: flex; }
+      #statsBox { position: fixed; left: max(10px, env(safe-area-inset-left, 10px)); bottom: max(46px, calc(env(safe-area-inset-bottom, 10px) + 36px));
+        z-index: 10; margin: 0; padding: 8px 10px; border-radius: 10px; background: rgba(10, 15, 24, 0.78); backdrop-filter: blur(8px);
+        border: 1px solid rgba(255,255,255,0.14); font: 11px/1.45 ui-monospace, Menlo, Consolas, monospace; color: #dfe9f5; pointer-events: none; }
       #hud { position: fixed; left: max(10px, env(safe-area-inset-left, 10px)); bottom: max(10px, env(safe-area-inset-bottom, 10px)); z-index: 10;
         font-size: 12px; font-variant-numeric: tabular-nums; }
     </style>
@@ -50,14 +53,16 @@
   <body>
     <div id="bar">
       <a class="pill" href="../index.html">← Hub</a>
-      <span class="pill" id="backend">…</span>
+      <button class="pill" id="backend">…</button>
       <span class="pill" id="stats">v%VITE_APP_VERSION%</span>
       <button class="pill" id="togglePanel">☰ Options</button>
     </div>
+    <div id="why" style="display:none;position:fixed;top:max(52px,calc(env(safe-area-inset-top,10px) + 42px));left:10px;right:10px;max-width:520px;z-index:12;background:rgba(60,20,20,0.92);color:#ffe4e4;border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.45"></div>
     <div id="panel"></div>
     <div id="touch"></div>
     <div id="touchBtns"><button id="tUp">▲</button><button id="tDown">▼</button></div>
     <div id="hud" class="pill"></div>
+    <pre id="statsBox"></pre>
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

@@ -35,8 +35,8 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
-  normalize, positionLocal, positionWorld, pow, screenUV, select, smoothstep, sqrt, texture, texture3DLevel, uniform,
+  abs, acos, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
+  normalize, positionLocal, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { blueNoiseNode } from '../core/bluenoise';
@@ -106,11 +106,36 @@ function tileValue3(x: number, y: number, z: number, p: number, seed: number): n
   return c0 + (c1 - c0) * uz;
 }
 
-/** Tileable 3D fBm Perlin-style value noise. */
+/** 12 Perlin gradient directions (cube edge midpoints). */
+const GRAD3 = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]];
+/**
+ * Tileable 3D gradient (true Perlin) noise on integer period `p`, quintic fade, mapped to ~0..1 (6.13; 6.11 used
+ * value noise here, which is blockier and grid-aligned).
+ */
+function tileGrad3(x: number, y: number, z: number, p: number, seed: number): number {
+  const gx = x * p, gy = y * p, gz = z * p;
+  const x0 = Math.floor(gx), y0 = Math.floor(gy), z0 = Math.floor(gz);
+  const fx = gx - x0, fy = gy - y0, fz = gz - z0;
+  const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+  const ux = fade(fx), uy = fade(fy), uz = fade(fz);
+  const corner = (ix: number, iy: number, iz: number, dx: number, dy: number, dz: number) => {
+    const g = GRAD3[Math.floor(hash3(((ix % p) + p) % p, ((iy % p) + p) % p, ((iz % p) + p) % p, seed) * 12) % 12];
+    return g[0] * dx + g[1] * dy + g[2] * dz;
+  };
+  const n000 = corner(x0, y0, z0, fx, fy, fz), n100 = corner(x0 + 1, y0, z0, fx - 1, fy, fz);
+  const n010 = corner(x0, y0 + 1, z0, fx, fy - 1, fz), n110 = corner(x0 + 1, y0 + 1, z0, fx - 1, fy - 1, fz);
+  const n001 = corner(x0, y0, z0 + 1, fx, fy, fz - 1), n101 = corner(x0 + 1, y0, z0 + 1, fx - 1, fy, fz - 1);
+  const n011 = corner(x0, y0 + 1, z0 + 1, fx, fy - 1, fz - 1), n111 = corner(x0 + 1, y0 + 1, z0 + 1, fx - 1, fy - 1, fz - 1);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  const n = l(l(l(n000, n100, ux), l(n010, n110, ux), uy), l(l(n001, n101, ux), l(n011, n111, ux), uy), uz);
+  return Math.min(1, Math.max(0, 0.5 + n * 0.62));
+}
+
+/** Tileable 3D fBm of true Perlin (gradient) noise (6.13; was value noise). */
 function tileFbm3(x: number, y: number, z: number, baseP: number, octaves: number, seed: number): number {
   let sum = 0, amp = 0.5, norm = 0, p = baseP;
   for (let o = 0; o < octaves; o++) {
-    sum += amp * tileValue3(x, y, z, p, seed + o * 17);
+    sum += amp * tileGrad3(x, y, z, p, seed + o * 17);
     norm += amp;
     amp *= 0.5;
     p *= 2;
@@ -377,6 +402,63 @@ export interface CloudUniforms {
   lightMapCenter: N;
   /** 1 = distance LOD (detail fade, longer far steps). */
   lodOn: N;
+  /** 6.13 low deck: height-profile thickness (m), macro shape tile (m), detail strength (1 = 6.11), tower amount. */
+  lowT: N;
+  lowScale: N;
+  lowDetail: N;
+  towering: N;
+  /** 6.13 mid (alto) deck: on, base / top (m), coverage, type, density, profile thickness, shape tile, detail. */
+  midOn: N;
+  midBase: N;
+  midTop: N;
+  midCoverage: N;
+  midType: N;
+  midDensity: N;
+  midT: N;
+  midScale: N;
+  midDetail: N;
+  /** 6.13 high layer extras (cirrus is `cirrus`): cirrocumulus ripples, cirrostratus veil (+ 22° halo). */
+  cirrocumulus: N;
+  cirrostratus: N;
+  /** 6.13: 1 = skip empty space with the 2D cloud distance field. */
+  sdfOn: N;
+  /** 6.13: cloudbow strength (0 = off). */
+  cloudbow: N;
+}
+
+/**
+ * One volumetric deck as the density function sees it (6.13). The low deck (cumulus family, towers) reads the
+ * original uniforms; the mid deck (altocumulus / altostratus) its own.
+ */
+export interface CloudLayer {
+  index: 0 | 1;
+  base: N;
+  top: N;
+  coverage: N;
+  type: N;
+  density: N;
+  /** Height-profile thickness (m): the 6.11 deck depth for this type. */
+  T: N;
+  /** Macro shape tile (m); the detail scales follow it. */
+  scale: N;
+  /** Detail erosion strength (1 = 6.11). */
+  detail: N;
+  /** Tower amount (low deck only). */
+  towering: N | null;
+  /** Weather-map tile (m) and offset (decorrelates the decks). */
+  weatherScale: number;
+  weatherOffset: [number, number];
+}
+
+/** A deck's look (6.13). `depth` overrides the type's thickness; `towerTop` is the towers' top altitude (m). */
+export interface CloudLayerLook {
+  coverage: number;
+  type: number;
+  density?: number;
+  altitude?: number;
+  depth?: number;
+  scale?: number;
+  detail?: number;
 }
 
 /**
@@ -392,9 +474,13 @@ export interface CloudQuality {
   lightMap: boolean;
   lod: boolean;
   skyMask: boolean;
+  /** 6.13: skip clear air with a 2D distance field (jump to the nearest cloud column). */
+  skip: boolean;
 }
-export const CLOUD_QUALITY_DEFAULT: Readonly<CloudQuality> = { block: 'auto', lightMap: true, lod: true, skyMask: true };
-export const CLOUD_QUALITY_CLASSIC: Readonly<CloudQuality> = { block: 2, lightMap: false, lod: false, skyMask: false };
+// `skip` is off by default: on the P1000 it saved nothing in typical skies (the nearest cloud column is never far, and
+// the lookup costs a fetch per clear-air step); it pays only in very sparse skies (isolated storm cells).
+export const CLOUD_QUALITY_DEFAULT: Readonly<CloudQuality> = { block: 'auto', lightMap: true, lod: true, skyMask: true, skip: false };
+export const CLOUD_QUALITY_CLASSIC: Readonly<CloudQuality> = { block: 2, lightMap: false, lod: false, skyMask: false, skip: false };
 
 export interface CloudUpdateOpts {
   volumetric: boolean;
@@ -404,10 +490,69 @@ export interface CloudUpdateOpts {
   silver?: number;
   cirrus?: number;
   altitude?: number;
+  /** 6.13: the low deck's thickness (m); default 1550 + 1950·type. */
+  depth?: number;
   phase: string;
   noise: string;
   shadows: boolean;
+  /** 6.13 low deck: macro shape tile (m, default 6400), detail strength (default 1). */
+  scale?: number;
+  detail?: number;
+  /** 6.13 cumulonimbus: 0–1 share of cells that tower, and their top altitude (m, default 10500). */
+  towering?: number;
+  towerTop?: number;
+  /** 6.13 mid (alto) deck; null / coverage 0 = off. */
+  mid?: CloudLayerLook | null;
+  /** 6.13 high layer extras (0–1). */
+  cirrocumulus?: number;
+  cirrostratus?: number;
+  /** 6.13: cloudbow strength (default 1; 0 = off). */
+  cloudbow?: number;
 }
+
+/**
+ * Cloud genera (6.13): a full sky look per WMO type, for `CloudUpdateOpts` / `GameSky.cloudLook`. Each one sets
+ * every deck (the others off), so a type is shown on its own; mix them by hand for real skies.
+ */
+export interface CloudTypeLook {
+  description: string;
+  low: CloudLayerLook & { towering?: number; towerTop?: number };
+  mid: CloudLayerLook | null;
+  cirrus: number;
+  cirrocumulus: number;
+  cirrostratus: number;
+  silver: number;
+  rain: number;
+}
+export const CLOUD_TYPES: Record<string, CloudTypeLook> = {
+  Cumulus: { description: 'Low, puffy, flat-based fair-weather clouds with cauliflower tops.',
+    low: { coverage: 0.5, type: 0.72, density: 1.15, altitude: 1300 }, mid: null, cirrus: 0.15, cirrocumulus: 0, cirrostratus: 0, silver: 1.35, rain: 0 },
+  'Cumulus congestus': { description: 'Towering cumulus growing tall, before a storm.',
+    low: { coverage: 0.42, type: 0.9, density: 1.35, altitude: 1200, towering: 0.7, towerTop: 6000 }, mid: null, cirrus: 0.2, cirrocumulus: 0, cirrostratus: 0, silver: 1.5, rain: 0.1 },
+  Cumulonimbus: { description: 'Thunderstorm towers to ~11 km with flat anvil tops; dark, rainy bases.',
+    low: { coverage: 0.34, type: 0.85, density: 1.6, altitude: 1100, towering: 1, towerTop: 10500 }, mid: null, cirrus: 0.35, cirrocumulus: 0, cirrostratus: 0, silver: 1.5, rain: 0.75 },
+  Stratocumulus: { description: 'Low lumpy grey-white masses and rolls with gaps.',
+    low: { coverage: 0.74, type: 0.28, density: 1.0, altitude: 1100, scale: 4200, detail: 0.85 }, mid: null, cirrus: 0, cirrocumulus: 0, cirrostratus: 0, silver: 1.0, rain: 0 },
+  Stratus: { description: 'A flat, uniform grey low sheet: overcast, misty.',
+    low: { coverage: 0.98, type: 0.02, density: 0.8, altitude: 700, scale: 9000, detail: 0.25 }, mid: null, cirrus: 0, cirrocumulus: 0, cirrostratus: 0, silver: 0.6, rain: 0.15 },
+  Nimbostratus: { description: 'Thick, dark rain-bearing layer that hides the sun.',
+    low: { coverage: 1, type: 0.35, density: 1.7, altitude: 800, depth: 3600, scale: 8000, detail: 0.4 },
+    mid: { coverage: 0.9, type: 0.3, density: 1.2, altitude: 4200, scale: 7000, detail: 0.3 }, cirrus: 0, cirrocumulus: 0, cirrostratus: 0, silver: 0.5, rain: 0.9 },
+  Altocumulus: { description: 'Mid-level white/grey patches of small puffs in rows or sheets.',
+    low: { coverage: 0, type: 0.5 }, mid: { coverage: 0.62, type: 0.35, density: 1.1, altitude: 4000, scale: 2200, detail: 1.1 }, cirrus: 0.1, cirrocumulus: 0, cirrostratus: 0, silver: 1.3, rain: 0 },
+  Altostratus: { description: 'Grey-blue mid-level sheet; the sun shows as through frosted glass.',
+    low: { coverage: 0, type: 0.5 }, mid: { coverage: 1, type: 0.05, density: 0.11, altitude: 4500, scale: 9000, detail: 0.1 }, cirrus: 0, cirrocumulus: 0, cirrostratus: 0.25, silver: 0.9, rain: 0 },
+  Cirrus: { description: 'High, thin, wispy ice-crystal strands ("mares\' tails").',
+    low: { coverage: 0, type: 0.5 }, mid: null, cirrus: 0.95, cirrocumulus: 0, cirrostratus: 0, silver: 1.25, rain: 0 },
+  Cirrocumulus: { description: 'High, small white grains in ripples ("mackerel sky").',
+    low: { coverage: 0, type: 0.5 }, mid: null, cirrus: 0.15, cirrocumulus: 0.9, cirrostratus: 0, silver: 1.25, rain: 0 },
+  Cirrostratus: { description: 'High, thin milky veil over the sky with a 22° halo round the sun.',
+    low: { coverage: 0, type: 0.5 }, mid: null, cirrus: 0.25, cirrocumulus: 0, cirrostratus: 0.9, silver: 1.0, rain: 0 },
+  'Fair-weather mix': { description: 'Cumulus under a few altocumulus and cirrus streaks.',
+    low: { coverage: 0.46, type: 0.7, density: 1.15, altitude: 1300 }, mid: { coverage: 0.38, type: 0.3, density: 0.9, altitude: 4300, scale: 2400 }, cirrus: 0.5, cirrocumulus: 0.2, cirrostratus: 0, silver: 1.35, rain: 0 },
+  'Approaching front': { description: 'Cirrostratus and altostratus thickening ahead of rain, stratocumulus below.',
+    low: { coverage: 0.6, type: 0.3, density: 1.1, altitude: 1100, scale: 4500, detail: 0.8 }, mid: { coverage: 0.8, type: 0.2, density: 0.6, altitude: 4200, scale: 6000, detail: 0.35 }, cirrus: 0.4, cirrocumulus: 0, cirrostratus: 0.6, silver: 1.0, rain: 0.2 },
+};
 
 export interface CloudSystem {
   uniforms: CloudUniforms;
@@ -422,10 +567,18 @@ export interface CloudSystem {
   quality: CloudQuality;
   /** Light-map rebuilds so far (diagnostics). */
   readonly lightMapBuilds: number;
+  /** Distance-field rebuilds so far (diagnostics). */
+  readonly sdfBuilds: number;
+  /** Empty-space skip distance (m along `rd`) from clear-air point `p` for a deck (6.13, TSL). */
+  emptySkip(p: N, rd: N, layer: CloudLayer): N;
   /** Force a light-map rebuild on the next `update` (e.g. to time one). */
   invalidateLightMap(): void;
   /** Sun optical depth toward the sun from `p` (`pNow`), map or cone per `quality.lightMap` (TSL). */
-  sunOpticalDepth(p: N): N;
+  sunOpticalDepth(p: N, layer?: CloudLayer): N;
+  /** The decks (6.13): [low, mid]. */
+  layers: readonly [CloudLayer, CloudLayer];
+  /** Density of either deck at `p` (6.13). */
+  sampleLayerDensity(p: N, withDetail: boolean, dist: N | undefined, layer: CloudLayer): N;
   /** Lightweight 10-step volumetric cloud dome shown ONLY during water mirror & IBL probe captures. */
   reflectionDome: THREE.Mesh;
   /** Sample cloud density at world position `p` (explicit LOD 0, WGSL-uniform); `dist` (m from the camera) enables
@@ -511,6 +664,31 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     lightMapOn: uniform(0),
     lightMapCenter: uniform(new THREE.Vector2(0, 0)),
     lodOn: uniform(0),
+    lowT: uniform(CLOUD_TOP - CLOUD_BASE),
+    lowScale: uniform(6400),
+    lowDetail: uniform(1),
+    towering: uniform(0),
+    midOn: uniform(0),
+    midBase: uniform(4200),
+    midTop: uniform(5200),
+    midCoverage: uniform(0),
+    midType: uniform(0.3),
+    midDensity: uniform(1),
+    midT: uniform(1000),
+    midScale: uniform(2400),
+    midDetail: uniform(1),
+    cirrocumulus: uniform(0),
+    cirrostratus: uniform(0),
+    sdfOn: uniform(0),
+    cloudbow: uniform(1),
+  };
+  const LOW: CloudLayer = {
+    index: 0, base: u.baseAlt, top: u.topAlt, coverage: u.coverage, type: u.type, density: u.density,
+    T: u.lowT, scale: u.lowScale, detail: u.lowDetail, towering: u.towering, weatherScale: 14500, weatherOffset: [0, 0],
+  };
+  const MID: CloudLayer = {
+    index: 1, base: u.midBase, top: u.midTop, coverage: u.midCoverage, type: u.midType, density: u.midDensity,
+    T: u.midT, scale: u.midScale, detail: u.midDetail, towering: null, weatherScale: 9000, weatherOffset: [0.37, 0.61],
   };
   const quality: CloudQuality = { ...CLOUD_QUALITY_DEFAULT };
 
@@ -519,40 +697,68 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
    * Uses flat condensation base (LCL), tall rounded cauliflower towers, and 2-stage Worley/Alligator detail
    * erosion (`760 m` medium billows + `280 m` micro-cauliflower edges) so sunlit edges look crisp & photographic.
    */
-  const sampleDensity = (p: N, withDetail: boolean, dist?: N): N => Fn(() => {
+  const sampleLayerDensity = (p: N, withDetail: boolean, dist: N | undefined, L: CloudLayer): N => Fn(() => {
     const radial = length(vec3(p.x, p.y.add(R_EARTH), p.z)).sub(R_EARTH);
-    const thickness = max(u.topAlt.sub(u.baseAlt), float(600.0));
-    const h = clamp(radial.sub(u.baseAlt).div(thickness), 0, 1).toVar();
+    const T = max(L.T, float(300.0));
+    const hm = radial.sub(L.base).toVar(); // metres above the deck base
+    const h = clamp(hm.div(T), 0, 1).toVar();
+    const hRaw = clamp(hm.div(T), 0, 4); // past 1 only inside towers
 
     // Wind-driven drift & altitude shear (tall towers lean gracefully downwind).
     const drift = u.time.mul(u.wind.mul(16.0).add(5.0));
     const windDir = vec2(0.82, 0.57);
-    const skew = windDir.mul(h.mul(540.0));
+    const skew = windDir.mul(min(hRaw, float(1.6)).mul(540.0));
     const wPos = p.xz.add(skew).sub(windDir.mul(drift));
-    const wUv = wPos.div(14500.0).add(0.5);
+    const wUv = wPos.div(L.weatherScale).add(vec2(0.5 + L.weatherOffset[0], 0.5 + L.weatherOffset[1]));
     const weather = weatherNode.sample(wUv).level(float(0)).toVar();
 
     // Cohesive cloud banks separated by clear sky lanes + anvil spread near tower tops.
     const covBase = max(weather.r, weather.g.mul(0.62));
-    const covCtrl = clamp(u.coverage.mul(1.36).sub(0.14).add(covBase.sub(0.42).mul(0.95)), 0, 1).toVar();
-    const cType = clamp(mix(weather.b, u.type, 0.80), 0, 1).toVar();
+    const covCtrl = clamp(L.coverage.mul(1.36).sub(0.14).add(covBase.sub(0.42).mul(0.95)), 0, 1).toVar();
+    const cType = clamp(mix(weather.b, L.type, 0.80), 0, 1).toVar();
 
-    // Crisp flat condensation base (LCL: 0.01→0.09) + rounded towering dome by cloud type (stratus → cumulonimbus).
-    const topH = mix(float(0.32), float(0.98), cType);
-    const baseFlat = smoothstep(0.01, 0.09, h);
-    const domeTop = float(1.0).sub(smoothstep(topH.mul(0.58), topH, h));
+    // Crisp flat condensation base (LCL) + rounded dome by cloud type (stratus → cumulonimbus), in metres (6.13).
+    const typeTop = mix(float(0.32), float(0.98), cType).mul(T);
+    let cellTop: N = typeTop;
+    let domeStart: N = float(0.58);
+    let covAdd: N = smoothstep(T.mul(0.64), T.mul(0.90), hm).mul(smoothstep(0.58, 1.0, cType)).mul(0.28);
+    let towerBand: N = null;
+    if (L.towering) {
+      // 6.13 cumulonimbus: where the weather map's upper-layer channel is high, cells tower to the deck top with a
+      // flat anvil spreading wider than the tower near the top.
+      const tw = L.towering;
+      const towerTopM = max(L.top.sub(L.base), T);
+      // Isolated cells: with towering = 1 about 8 % of the area towers; the anvil spreads ~2× wider.
+      // Towers narrow with height and their walls wander (the cumulus coverage channel perturbs the mask), so they
+      // are not cylinders.
+      const hn = clamp(hm.div(towerTopM), 0, 1);
+      // Cells from a 2.6× coarser read of the weather map (storm cells are 5–10 km across, not cumulus-sized).
+      const wCell = float(0).toVar();
+      If(tw.greaterThan(0.01), () => {
+        wCell.assign(weatherNode.sample(wPos.div(L.weatherScale * 2.6).add(vec2(0.21, 0.43))).level(float(0)).g);
+      });
+      const towerField = wCell.add(weather.r.sub(0.5).mul(0.1)).add(weather.g.sub(0.5).mul(0.08)).sub(hn.mul(0.05));
+      const tm = smoothstep(float(0.86).sub(tw.mul(0.17)), float(0.93).sub(tw.mul(0.17)), towerField).mul(select(tw.greaterThan(0.01), float(1), float(0))).toVar();
+      const anvilMask = smoothstep(float(0.70).sub(tw.mul(0.17)), float(0.86).sub(tw.mul(0.17)), wCell.add(weather.g.sub(0.5).mul(0.08))).mul(select(tw.greaterThan(0.01), float(1), float(0)));
+      cellTop = mix(typeTop, towerTopM, tm);
+      domeStart = mix(float(0.58), float(0.9), tm);
+      towerBand = smoothstep(towerTopM.mul(0.80), towerTopM.mul(0.87), hm).mul(float(1).sub(smoothstep(towerTopM.mul(0.94), towerTopM, hm))).mul(anvilMask).toVar();
+      covAdd = covAdd.add(tm.mul(0.45)).add(towerBand.mul(0.6));
+    }
+    const baseFlat = smoothstep(T.mul(0.01), T.mul(0.09), hm);
+    const domeTop = float(1.0).sub(smoothstep(cellTop.mul(domeStart), cellTop, hm));
     const hGrad = baseFlat.mul(domeTop).toVar();
-    const anvil = smoothstep(0.64, 0.90, h).mul(smoothstep(0.58, 1.0, cType)).mul(0.28);
-    const cov = clamp(covCtrl.add(anvil), 0, 1).toVar();
+    if (towerBand) hGrad.assign(max(hGrad, towerBand));
+    const cov = clamp(covCtrl.add(covAdd), 0, 1).toVar();
 
     const out = float(0).toVar();
     const rough = cov.mul(hGrad);
     If(rough.greaterThan(0.010), () => {
       // Broad cohesive macro 3D shape (~6.4 km tile so cumulus towers form massive mountain-like cloud banks, not pebbles!).
       const baseUvw = vec3(
-        p.x.add(skew.x).sub(windDir.x.mul(drift)).div(6400.0),
-        h.mul(0.85),
-        p.z.add(skew.y).sub(windDir.y.mul(drift)).div(6400.0),
+        p.x.add(skew.x).sub(windDir.x.mul(drift)).div(L.scale),
+        hRaw.mul(0.85),
+        p.z.add(skew.y).sub(windDir.y.mul(drift)).div(L.scale),
       );
       const shape = texture3DLevel(shapeTex, baseUvw, float(0)).toVar();
       // Keep macro shape cohesive (Perlin-Worley dominant); let fine Worley/Alligator carve crisp cauliflower billows!
@@ -564,24 +770,26 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const baseCloud = tslRemap(baseFbm, float(1).sub(cov).mul(0.88), float(1), float(0), float(1)).mul(hGrad).toVar();
 
       // Physical cloud extinction (~0.045–0.075 m⁻¹): solid opaque cores WITHOUT saturating the 6-tap sun cone to 0!
-      const densScale = weather.a.mul(u.density).mul(float(0.046).add(u.rain.mul(0.014)));
+      const densScale = weather.a.mul(L.density).mul(float(0.046).add(u.rain.mul(0.014)));
 
       if (withDetail) {
+        const k1 = L.detail.mul(0.38), k2 = L.detail.mul(0.24);
+        const s1 = L.scale.mul(920.0 / 6400.0), s2 = L.scale.mul(320.0 / 6400.0);
         // 6.12 distance LOD: the edge detail is unresolvable (and aliases) far away. The ~320 m tufts fade out over
         // 4–7 km, the ~920 m billows over 10–18 km; past those the fetches are skipped.
         const w1 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(10000.0, 18000.0, dist)), float(1)).toVar() : float(1);
         const w2 = dist ? select(u.lodOn.greaterThan(0.5), float(1).sub(smoothstep(4000.0, 7000.0, dist)), float(1)).toVar() : float(1);
         // Past the fade the erosion is replaced by its average effect (detail ≈ 0.5), so far clouds keep their coverage.
-        const farCloud = tslRemap(tslRemap(baseCloud, float(0.19), float(1), float(0), float(1)), float(0.12), float(1), float(0), float(1));
+        const farCloud = tslRemap(tslRemap(baseCloud, k1.mul(0.5), float(1), float(0), float(1)), k2.mul(0.5), float(1), float(0), float(1));
         If(baseCloud.greaterThan(0.004).and(w1.lessThan(0.01)), () => {
           out.assign(farCloud.mul(densScale));
         });
         If(baseCloud.greaterThan(0.004).and(w1.greaterThanEqual(0.01)), () => {
           // Stage 1 detail erosion (~920 m bold cauliflower billows).
           const detUvw1 = vec3(
-            p.x.sub(windDir.x.mul(drift.mul(1.22))).div(920.0),
-            p.y.sub(u.baseAlt).div(920.0).add(u.time.mul(0.007)),
-            p.z.sub(windDir.y.mul(drift.mul(1.22))).div(920.0),
+            p.x.sub(windDir.x.mul(drift.mul(1.22))).div(s1),
+            p.y.sub(L.base).div(s1).add(u.time.mul(0.007)),
+            p.z.sub(windDir.y.mul(drift.mul(1.22))).div(s1),
           );
           const det1 = texture3DLevel(detailTex, detUvw1, float(0)).toVar();
           const detFbm1 = select(
@@ -590,22 +798,22 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
             det1.r.mul(0.60).add(det1.g.mul(0.26)).add(det1.b.mul(0.14)),
           );
           const detMod1 = mix(detFbm1, float(1).sub(detFbm1), clamp(h.mul(3.2), 0, 1));
-          const eroded1 = mix(tslRemap(baseCloud, float(0.19), float(1), float(0), float(1)), tslRemap(baseCloud, detMod1.mul(0.38), float(1), float(0), float(1)), w1).toVar();
+          const eroded1 = mix(tslRemap(baseCloud, k1.mul(0.5), float(1), float(0), float(1)), tslRemap(baseCloud, detMod1.mul(k1), float(1), float(0), float(1)), w1).toVar();
 
           // Stage 2 micro-cauliflower edge sculpting (~320 m crisp tufts right along sunlit cloud rims!).
           If(w2.lessThan(0.01), () => {
-            eroded1.assign(tslRemap(eroded1, float(0.12), float(1), float(0), float(1)));
+            eroded1.assign(tslRemap(eroded1, k2.mul(0.5), float(1), float(0), float(1)));
           });
           If(eroded1.greaterThan(0.003).and(eroded1.lessThan(0.58)).and(w2.greaterThan(0.01)), () => {
             const detUvw2 = vec3(
-              p.x.sub(windDir.x.mul(drift.mul(1.45))).div(320.0),
-              p.y.sub(u.baseAlt).div(320.0),
-              p.z.sub(windDir.y.mul(drift.mul(1.45))).div(320.0),
+              p.x.sub(windDir.x.mul(drift.mul(1.45))).div(s2),
+              p.y.sub(L.base).div(s2),
+              p.z.sub(windDir.y.mul(drift.mul(1.45))).div(s2),
             );
             const det2 = texture3DLevel(detailTex, detUvw2, float(0));
             const micro = select(u.noiseMode.lessThan(0.5), det2.a, det2.b);
             const microMod = mix(micro, float(1).sub(micro), clamp(h.mul(2.4), 0, 1));
-            eroded1.assign(mix(tslRemap(eroded1, float(0.12), float(1), float(0), float(1)), tslRemap(eroded1, microMod.mul(0.24), float(1), float(0), float(1)), w2));
+            eroded1.assign(mix(tslRemap(eroded1, k2.mul(0.5), float(1), float(0), float(1)), tslRemap(eroded1, microMod.mul(k2), float(1), float(0), float(1)), w2));
           });
 
           out.assign(eroded1.mul(densScale));
@@ -616,27 +824,66 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     });
     return out;
   })();
+  /** The low deck's density (the 6.11 entry point). */
+  const sampleDensity = (p: N, withDetail: boolean, dist?: N): N => sampleLayerDensity(p, withDetail, dist, LOW);
 
-  /** High-altitude 7.5 km feathery ice-crystal cirrus layer: returns `vec4(radianceRgb, alpha)`. */
+  /**
+   * The high layer at 7.6 km, 2D (no march): returns `vec4(radianceRgb, alpha)`. Cirrus (wind-streaked ice
+   * filaments), 6.13 cirrocumulus (small grains in ripples, "mackerel sky") and cirrostratus (a thin milky veil with
+   * the 22° ice-crystal halo round the sun: red inner edge, bluish outer).
+   */
   const sampleCirrus = (ro: N, rd: N): N => Fn(() => {
     const res = vec4(0, 0, 0, 0).toVar();
-    If(u.cirrus.greaterThan(0.01).and(rd.y.greaterThan(0.015)), () => {
+    const anyHigh = u.cirrus.add(u.cirrocumulus).add(u.cirrostratus);
+    If(anyHigh.greaterThan(0.01).and(rd.y.greaterThan(0.015)), () => {
       const tCir = raySphere(ro, rd, float(R_EARTH + CIRRUS_ALT)).y;
       const pCir = ro.add(rd.mul(tCir));
       const drift = u.time.mul(u.wind.mul(12.0).add(4.0));
       const cUv1 = pCir.xz.sub(vec2(0.82, 0.57).mul(drift)).div(20000.0).add(0.5);
       const cUv2 = pCir.xz.sub(vec2(0.74, 0.67).mul(drift.mul(1.3))).div(9200.0).add(vec2(0.31, 0.67));
-      const s1 = cirrusNode.sample(cUv1).level(float(0));
+      const s1 = cirrusNode.sample(cUv1).level(float(0)).toVar();
       const s2 = cirrusNode.sample(cUv2).level(float(0));
+      const horizFade = smoothstep(0.015, 0.16, rd.y).toVar();
+      const cosT = max(dot(rd, u.sunDir), 0).toVar();
+      const sunUp = smoothstep(-0.08, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
+      const halo = pow(cosT, 5.0).mul(0.65).add(pow(cosT, 22.0).mul(1.15)).mul(u.silver.mul(0.65));
+      const lit = u.cirrusCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86))).toVar();
+
+      // Cirrus.
       const rawWisp = s1.r.mul(0.60).add(s1.g.mul(0.45)).add(s2.g.mul(0.42));
       const wisp = smoothstep(float(0.44).sub(u.cirrus.mul(0.26)), float(0.92).sub(u.cirrus.mul(0.18)), rawWisp);
-      const horizFade = smoothstep(0.015, 0.16, rd.y);
-      const alpha = clamp(wisp.mul(u.cirrus).mul(0.82), 0, 0.80).mul(horizFade);
-      const cosT = max(dot(rd, u.sunDir), 0);
-      const halo = pow(cosT, 5.0).mul(0.65).add(pow(cosT, 22.0).mul(1.15)).mul(u.silver.mul(0.65));
-      const sunUp = smoothstep(-0.08, 0.14, u.sunDir.y).mul(float(1).sub(u.night));
-      const lit = u.cirrusCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86)));
-      res.assign(vec4(lit.mul(alpha), alpha));
+      const aCi = clamp(wisp.mul(u.cirrus).mul(0.82), 0, 0.80).mul(horizFade).toVar();
+      const rgb = lit.mul(aCi).toVar();
+      const keep = float(1).sub(aCi).toVar();
+
+      // Cirrocumulus: cellular grains (~120 m) from the detail volume, rippled across the wind, in patches.
+      If(u.cirrocumulus.greaterThan(0.01), () => {
+        const cc = pCir.xz.sub(vec2(0.82, 0.57).mul(drift)).toVar();
+        const warp = s2.r.mul(2.2);
+        const ripple = sin(dot(cc, vec2(-0.57, 0.82)).div(260.0).add(warp)).mul(0.5).add(0.5);
+        const grains = texture3DLevel(detailTex, vec3(cc.div(1900.0), 0.37), float(0)).g;
+        const patchMask = smoothstep(0.25, 0.65, cirrusNode.sample(cc.div(26000.0).add(vec2(0.13, 0.71))).level(float(0)).b);
+        const v = grains.mul(mix(float(1), ripple, 0.55)).mul(mix(float(0.55), float(1), patchMask));
+        const aCc = smoothstep(float(0.56).sub(u.cirrocumulus.mul(0.24)), float(0.72).sub(u.cirrocumulus.mul(0.16)), v)
+          .mul(u.cirrocumulus).mul(0.95).mul(horizFade);
+        rgb.addAssign(lit.mul(0.95).mul(aCc).mul(keep));
+        keep.mulAssign(float(1).sub(aCc));
+      });
+
+      // Cirrostratus: a thin, almost even veil, brighter toward the sun, plus the 22° halo.
+      If(u.cirrostratus.greaterThan(0.01), () => {
+        const veilVar = s1.b.mul(0.35).add(0.65);
+        const aCs = u.cirrostratus.mul(0.42).mul(veilVar).mul(horizFade);
+        const forward = float(1.0).add(pow(cosT, 8.0).mul(2.2).mul(sunUp));
+        rgb.addAssign(lit.mul(forward).mul(aCs).mul(keep));
+        keep.mulAssign(float(1).sub(aCs));
+        const thetaDeg = acos(clamp(dot(rd, u.sunDir), -1, 1)).mul(57.29578);
+        const ring = exp(thetaDeg.sub(22.0).div(1.15).mul(thetaDeg.sub(22.0).div(1.15)).negate());
+        const tint = mix(vec3(1.0, 0.72, 0.5), vec3(0.78, 0.9, 1.12), smoothstep(21.2, 23.6, thetaDeg));
+        rgb.addAssign(u.sunCol.mul(tint).mul(ring).mul(u.cirrostratus).mul(0.55).mul(sunUp).mul(horizFade));
+      });
+
+      res.assign(vec4(rgb, float(1).sub(keep)));
     });
     return res;
   })();
@@ -705,12 +952,121 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     return dot(a, wa).add(dot(b, wb));
   };
 
+  // ---- 6.13: 2D cloud distance field for empty-space skipping. Per texel of a 512² map (same span and drifted
+  // coordinates as the light map), whether any height of the column holds cloud (non-detail density, which detail
+  // only ever erodes), then jump flooding (10 passes) for each texel's nearest occupied texel, per deck (low: RG,
+  // mid: BA). A ray in clear air then jumps the horizontal distance to the nearest occupied column.
+  const SDF_RES = 512;
+  const SDF_FAR = -1.0e4; // "no seed" marker (texel coords)
+  const makeSdfRt = (name: string) => {
+    const rt = new THREE.RenderTarget(SDF_RES, SDF_RES, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    rt.texture.generateMipmaps = false;
+    rt.texture.name = name;
+    return rt;
+  };
+  const sdfRTs = [makeSdfRt('clouds: distance field A'), makeSdfRt('clouds: distance field B')];
+  let sdfCur = 0;
+  const sdfTexNode = texture(sdfRTs[0].texture);
+  const sdfOccMat = new THREE.NodeMaterial();
+  sdfOccMat.name = 'clouds: distance field seeds';
+  sdfOccMat.fragmentNode = Fn(() => {
+    const suv = screenUV.toVar();
+    const c = suv.sub(0.5).mul(LM_SPAN).add(u.lightMapCenter);
+    const xz = c.add(windDirN.mul(driftNode())).toVar();
+    const occupied = (L: CloudLayer, n: number): N => {
+      const occ = float(0).toVar();
+      const span = max(L.top.sub(L.base), float(100.0)).toVar();
+      Loop(n, ({ i }: { i: N }) => {
+        const a = L.base.add(span.mul(float(i).add(0.5).div(n)));
+        const pp = vec3(xz.x, a.sub(dot(xz, xz).div(2.0 * R_EARTH)), xz.y);
+        occ.assign(max(occ, sampleLayerDensity(pp, false, undefined, L)));
+      });
+      return occ.greaterThan(0.0002);
+    };
+    const pix = suv.mul(SDF_RES);
+    const lowSeed = select(occupied(LOW, 16), pix, vec2(SDF_FAR, SDF_FAR)).toVar();
+    const midSeed = vec2(SDF_FAR, SDF_FAR).toVar();
+    If(u.midOn.greaterThan(0.5), () => {
+      midSeed.assign(select(occupied(MID, 8), pix, vec2(SDF_FAR, SDF_FAR)));
+    });
+    return vec4(lowSeed, midSeed);
+  })();
+  const jfaIn = texture(sdfRTs[0].texture);
+  const jfaStep = uniform(1);
+  const sdfJfaMat = new THREE.NodeMaterial();
+  sdfJfaMat.name = 'clouds: distance field flood';
+  sdfJfaMat.fragmentNode = Fn(() => {
+    const suv = screenUV.toVar();
+    const pix = suv.mul(SDF_RES).toVar();
+    const best = jfaIn.sample(suv).toVar();
+    const dLow = length(best.xy.sub(pix)).toVar();
+    const dMid = length(best.zw.sub(pix)).toVar();
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (dx === 0 && dy === 0) continue;
+        const nuv = suv.add(vec2(dx, dy).mul(jfaStep).div(SDF_RES));
+        const ok = nuv.x.greaterThan(0).and(nuv.y.greaterThan(0)).and(nuv.x.lessThan(1)).and(nuv.y.lessThan(1));
+        const cand = jfaIn.sample(clamp(nuv, 0.0005, 0.9995));
+        const cl = length(cand.xy.sub(pix));
+        const cm = length(cand.zw.sub(pix));
+        If(ok.and(cl.lessThan(dLow)), () => { best.assign(vec4(cand.xy, best.zw)); dLow.assign(cl); });
+        If(ok.and(cm.lessThan(dMid)), () => { best.assign(vec4(best.xy, cand.zw)); dMid.assign(cm); });
+      }
+    }
+    return best;
+  })();
+  let sdfBuilds = 0;
+  const buildSdf = (renderer: THREE.Renderer): void => {
+    renderer.autoClear = false;
+    cloudQuad.material = sdfOccMat;
+    renderer.setRenderTarget(sdfRTs[0]);
+    cloudQuad.render(renderer);
+    let src = 0;
+    cloudQuad.material = sdfJfaMat;
+    for (let k = SDF_RES / 2; k >= 1; k >>= 1) {
+      jfaIn.value = sdfRTs[src].texture;
+      jfaStep.value = k;
+      renderer.setRenderTarget(sdfRTs[1 - src]);
+      cloudQuad.render(renderer);
+      src = 1 - src;
+    }
+    jfaIn.value = sdfRTs[src].texture; // JFA+1: one more step-1 pass fixes most of JFA's rare misses
+    jfaStep.value = 1;
+    renderer.setRenderTarget(sdfRTs[1 - src]);
+    cloudQuad.render(renderer);
+    src = 1 - src;
+    sdfCur = src;
+    sdfTexNode.value = sdfRTs[sdfCur].texture;
+    sdfBuilds++;
+  };
+
+  /**
+   * 6.13 empty-space skip (m along the ray) from clear-air point `p`: the horizontal distance to the nearest occupied
+   * column, less a 2-texel margin, over the ray's horizontal speed. 0 when off or outside the map.
+   */
+  const emptySkip = (p: N, rd: N, L: CloudLayer): N => Fn(() => {
+    const skip = float(0).toVar();
+    If(u.sdfOn.greaterThan(0.5), () => {
+      const c = p.xz.sub(windDirN.mul(driftNode()));
+      const uvm = c.sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
+      const inside = uvm.x.greaterThan(0.002).and(uvm.y.greaterThan(0.002)).and(uvm.x.lessThan(0.998)).and(uvm.y.lessThan(0.998));
+      If(inside, () => {
+        const seed = sdfTexNode.sample(uvm);
+        const sp = L.index === 0 ? seed.xy : seed.zw;
+        const dTex = length(sp.sub(uvm.mul(SDF_RES)));
+        const dm = max(dTex.sub(2.0), 0).mul(LM_SPAN / SDF_RES);
+        skip.assign(min(dm.div(max(length(rd.xz), 0.02)), float(30000.0)));
+      });
+    });
+    return skip;
+  })();
+
   /**
    * Sun optical depth from `pNow` (already × the 0.42 effective-scattering scale): the 6-tap light cone (5 rising
    * local taps + a 1.5 km macro tap), or with the light map a `LM_WINDOW` window of the map's column (no density
    * taps). Outside the map, or with the map off, the cone.
    */
-  const sunOpticalDepth = (pNow: N): N => Fn(() => {
+  const sunOpticalDepth = (pNow: N, L: CloudLayer = LOW): N => (L.index === 1 ? sunOpticalDepthMid(pNow) : Fn(() => {
     const sunOD = float(0).toVar();
     const useCone = float(1).toVar();
     If(u.lightMapOn.greaterThan(0.5), () => {
@@ -721,7 +1077,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const q = pNow.xz.sub(u.sunDir.xz.div(sunY).mul(above));
       const c = q.sub(windDirN.mul(driftNode()));
       const uvm = c.sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
-      const inside = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996));
+      // 8 slices band visibly once a slice is thicker than the 1 km window: tall (tower) decks use the cone.
+      const inside = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
+        .and(thick.lessThan(4600.0));
       If(inside, () => {
         const h = above.div(thick);
         const h2 = above.add(sunY.mul(LM_WINDOW)).div(thick);
@@ -740,7 +1098,26 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       sunOD.addAssign(sampleDensity(pNow.add(u.sunDir.mul(1500.0)), false).mul(160.0));
       sunOD.mulAssign(0.42);
     });
+    // 6.13: the mid deck shades the low one (altostratus dims the cumulus under it): one tap where the sun ray
+    // crosses the mid deck's middle, weighted by the slant path through it.
+    If(u.midOn.greaterThan(0.5), () => {
+      const sunY = max(u.sunDir.y, 0.1);
+      const dAlt = u.midBase.add(u.midTop).mul(0.5).sub(pNow.y);
+      If(dAlt.greaterThan(0), () => {
+        const tap = pNow.add(u.sunDir.mul(dAlt.div(sunY)));
+        const path = min(u.midTop.sub(u.midBase).div(sunY), float(3000.0));
+        sunOD.addAssign(sampleLayerDensity(tap, false, undefined, MID).mul(path).mul(0.42 * 0.6));
+      });
+    });
     return sunOD;
+  })());
+  /** Mid deck sunlight: a 3-tap cone (the deck is thin), × the same 0.42 scale. */
+  const sunOpticalDepthMid = (pNow: N): N => Fn(() => {
+    const od = float(0).toVar();
+    od.addAssign(sampleLayerDensity(pNow.add(u.sunDir.mul(45.0)), false, undefined, MID).mul(70.0));
+    od.addAssign(sampleLayerDensity(pNow.add(u.sunDir.mul(150.0)), false, undefined, MID).mul(140.0));
+    od.addAssign(sampleLayerDensity(pNow.add(u.sunDir.mul(420.0)), false, undefined, MID).mul(300.0));
+    return od.mul(0.42);
   })();
 
   // ---- C5: 256² top-down cloud shadow transmittance map (±450 m around plaza/lake)
@@ -766,7 +1143,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const cz = wz.add(u.sunDir.z.mul(projDist));
     const d0 = sampleDensity(vec3(cx, mix(u.baseAlt, u.topAlt, 0.22), cz), false);
     const d1 = sampleDensity(vec3(cx.add(u.sunDir.x.mul(260.0)), mix(u.baseAlt, u.topAlt, 0.52), cz.add(u.sunDir.z.mul(260.0))), false);
-    const optical = d0.add(d1).mul(220.0);
+    const optical = d0.add(d1).mul(220.0).toVar();
+    // 6.13: the mid deck's shadow too (one tap at its middle).
+    If(u.midOn.greaterThan(0.5), () => {
+      const midMid = u.midBase.add(u.midTop).mul(0.5);
+      const pd = midMid.div(sunY);
+      const dm = sampleLayerDensity(vec3(wx.add(u.sunDir.x.mul(pd)), midMid, wz.add(u.sunDir.z.mul(pd))), false, undefined, MID);
+      optical.addAssign(dm.mul(min(u.midTop.sub(u.midBase), float(900.0))).mul(0.5));
+    });
     const trans = mix(float(0.36), float(1.0), exp(optical.negate()));
     const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
     const finalShadow = mix(float(1.0), trans, sunFade);
@@ -845,7 +1229,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
   let lmValid = false;
   let lmLastBuild = -10;
   const lmCenter = new THREE.Vector2();
-  const lmKey = new Float64Array(9);
+  const lmKey = new Float64Array(21);
+  let lmWasMap = false;
+  let lmWasSdf = false;
 
   return {
     uniforms: u,
@@ -857,15 +1243,42 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     lightMapTexture: lightMapRT.texture,
     quality,
     get lightMapBuilds() { return lightMapBuilds; },
+    get sdfBuilds() { return sdfBuilds; },
+    emptySkip,
     invalidateLightMap() { lmValid = false; },
     sunOpticalDepth,
+    layers: [LOW, MID] as const,
+    sampleLayerDensity,
     reflectionDome,
     sampleDensity,
     sampleCirrus,
     update(renderer, camera, time, wind, rain, sunDir, sunColor, night, opts) {
       const baseAlt = opts.altitude ?? CLOUD_BASE;
       // Tall thunderheads grow deeper vertically; flat stratus stays sleek.
-      const layerDepth = 1550 + opts.type * 1950;
+      const layerDepth = opts.depth ?? 1550 + opts.type * 1950;
+      const towering = Math.max(0, Math.min(1, opts.towering ?? 0));
+      const towerDepth = towering > 0.01 ? Math.max(layerDepth, (opts.towerTop ?? 10500) - baseAlt) : layerDepth;
+      u.lowT.value = layerDepth;
+      u.lowScale.value = opts.scale ?? 6400;
+      u.lowDetail.value = opts.detail ?? 1;
+      u.towering.value = towering;
+      const m = opts.mid;
+      const midOn = !!m && m.coverage > 0.01 && opts.volumetric;
+      u.midOn.value = midOn ? 1 : 0;
+      if (m) {
+        const midDepth = m.depth ?? 500 + m.type * 1300;
+        u.midBase.value = m.altitude ?? 4200;
+        u.midTop.value = u.midBase.value + midDepth;
+        u.midT.value = midDepth;
+        u.midCoverage.value = m.coverage;
+        u.midType.value = m.type;
+        u.midDensity.value = m.density ?? 1;
+        u.midScale.value = m.scale ?? 2400;
+        u.midDetail.value = m.detail ?? 1;
+      }
+      u.cirrocumulus.value = opts.cirrocumulus ?? 0;
+      u.cloudbow.value = opts.cloudbow ?? 1;
+      u.cirrostratus.value = opts.cirrostratus ?? 0;
       u.time.value = time;
       u.wind.value = wind;
       u.rain.value = rain;
@@ -878,8 +1291,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       u.silver.value = opts.silver ?? 1.25;
       u.cirrus.value = opts.cirrus ?? 0.45;
       u.baseAlt.value = baseAlt;
-      u.topAlt.value = baseAlt + layerDepth;
-      u.phaseMode.value = opts.phase === 'RDR2' ? 1 : opts.phase === 'Ghost' ? 2 : 0;
+      u.topAlt.value = baseAlt + towerDepth;
+      u.phaseMode.value = opts.phase === 'RDR2' ? 1 : opts.phase === 'Ghost' ? 2 : opts.phase === 'Dual-lobe HG' ? 3 : 0;
       u.noiseMode.value = opts.noise === 'Perlin-Worley' ? 1 : 0;
       u.shadowsOn.value = opts.volumetric && opts.shadows ? 1 : 0;
       u.lodOn.value = quality.lod ? 1 : 0;
@@ -888,7 +1301,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       // camera's drifted position has wandered a quarter span from the map centre. Wind and time need no rebuild (the
       // map lives in drifted coordinates); while a slider is dragged it rebuilds at most every 0.1 s.
       const useMap = opts.volumetric && quality.lightMap;
-      if (useMap) {
+      const useSdf = opts.volumetric && quality.skip;
+      if (useMap !== lmWasMap || useSdf !== lmWasSdf) { lmValid = false; lmWasMap = useMap; lmWasSdf = useSdf; }
+      if (useMap || useSdf) {
         const drift = time * (wind * 16 + 5);
         const cx = camera.position.x - WIND_DIR.x * drift;
         const cz = camera.position.z - WIND_DIR.y * drift;
@@ -899,7 +1314,12 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
           Math.abs(sunDir.x / sunY - key[0]) > 0.01 || Math.abs(sunDir.z / sunY - key[1]) > 0.01 || Math.abs(sunY - key[2]) > 0.002 ||
           Math.abs(opts.coverage - key[3]) > 0.002 || Math.abs(opts.type - key[4]) > 0.002 ||
           Math.abs((opts.density ?? 1.25) - key[5]) > 0.002 || Math.abs(rain - key[6]) > 0.004 ||
-          Math.abs(baseAlt - key[7]) > 1 || u.noiseMode.value !== key[8];
+          Math.abs(baseAlt - key[7]) > 1 || u.noiseMode.value !== key[8] ||
+          Math.abs(layerDepth - key[9]) > 1 || Math.abs(towering - key[10]) > 0.002 || Math.abs(towerDepth - key[11]) > 1 ||
+          u.lowScale.value !== key[12] || u.lowDetail.value !== key[13] ||
+          (useSdf && (u.midOn.value !== key[14] || u.midBase.value !== key[15] || u.midTop.value !== key[16] ||
+            Math.abs(u.midCoverage.value - key[17]) > 0.002 || Math.abs(u.midType.value - key[18]) > 0.002 ||
+            u.midScale.value !== key[19] || Math.abs(u.midDensity.value - key[20]) > 0.002));
         if (changed && (!lmValid || moved || time - lmLastBuild > 0.1 || time < lmLastBuild)) {
           lmValid = true;
           lmLastBuild = time;
@@ -908,16 +1328,23 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
           key[0] = sunDir.x / sunY; key[1] = sunDir.z / sunY; key[2] = sunY;
           key[3] = opts.coverage; key[4] = opts.type; key[5] = opts.density ?? 1.25; key[6] = rain;
           key[7] = baseAlt; key[8] = u.noiseMode.value;
+          key[9] = layerDepth; key[10] = towering; key[11] = towerDepth; key[12] = u.lowScale.value; key[13] = u.lowDetail.value;
+          key[14] = u.midOn.value; key[15] = u.midBase.value; key[16] = u.midTop.value; key[17] = u.midCoverage.value;
+          key[18] = u.midType.value; key[19] = u.midScale.value; key[20] = u.midDensity.value;
           cloudState = THREE.RendererUtils.resetRendererState(renderer as unknown as THREE.Renderer, cloudState);
           renderer.autoClear = false;
-          cloudQuad.material = lightMapMat;
-          renderer.setRenderTarget(lightMapRT);
-          cloudQuad.render(renderer);
+          if (useMap) {
+            cloudQuad.material = lightMapMat;
+            renderer.setRenderTarget(lightMapRT);
+            cloudQuad.render(renderer);
+            lightMapBuilds++;
+          }
+          if (useSdf) buildSdf(renderer as unknown as THREE.Renderer);
           THREE.RendererUtils.restoreRendererState(renderer, cloudState);
-          lightMapBuilds++;
         }
       }
       u.lightMapOn.value = useMap && lmValid ? 1 : 0;
+      u.sdfOn.value = useSdf && lmValid ? 1 : 0;
 
       // Photorealistic atmospheric lighting palette (matched to real alpine cumulus & golden-hour sunset photography):
       // - Midday: blazing creamy-white sunlit tops + crisp cool slate-blue shadowed undersides.
@@ -957,7 +1384,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       u.cirrusCol.value.copy(cirrusCol);
 
       // C7: Subtle occasional distant storm lightning flashes when rain & cloud cover are both stormy.
-      if (opts.volumetric && rain > 0.68 && opts.coverage > 0.62) {
+      if (opts.volumetric && rain > 0.68 && (opts.coverage > 0.62 || towering > 0.5)) {
         lightningTimer -= 1 / 60;
         if (lightningTimer <= 0) {
           const seed = Math.sin(time * 17.3) * 43758.5453;
@@ -1010,7 +1437,23 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
           const inside = suv.x.greaterThanEqual(0).and(suv.y.greaterThanEqual(0)).and(suv.x.lessThanEqual(1)).and(suv.y.lessThanEqual(1));
           const s = select(inside, shadowTexNode.sample(clamp(suv, 0, 1)).level(float(0)).r, float(1));
           const edge = smoothstep(0.0, 0.08, min(min(suv.x, float(1).sub(suv.x)), min(suv.y, float(1).sub(suv.y))));
-          out.assign(mix(float(1), s, edge));
+          // 6.13: past the sharp ±450 m map, shadows to the horizon from the 32 km sun light map: the column's optical
+          // depth from the deck base to its top along the sun, through the point (when the map is live).
+          const far = float(1).toVar();
+          If(u.lightMapOn.greaterThan(0.5).and(edge.lessThan(0.999)), () => {
+            const sunY = sunYN();
+            const thick = max(u.topAlt.sub(u.baseAlt), float(600.0));
+            const q = positionWorld.xz.add(u.sunDir.xz.div(sunY).mul(u.baseAlt.sub(positionWorld.y)));
+            const uvm = q.sub(windDirN.mul(driftNode())).sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
+            const inMap = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
+              .and(thick.lessThan(4600.0));
+            If(inMap, () => {
+              const od = lightMapOd(uvm, float(0));
+              const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
+              far.assign(mix(float(1), mix(float(0.36), float(1.0), exp(od.mul(-0.35))), sunFade));
+            });
+          });
+          out.assign(mix(far, s, edge));
         });
         return out;
       })().toVar('cloudShadow');
@@ -1029,6 +1472,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       shadowRT.dispose();
       lightMapRT.dispose();
       lightMapMat.dispose();
+      for (const rt of sdfRTs) rt.dispose();
+      sdfOccMat.dispose();
+      sdfJfaMat.dispose();
       shadowMat.dispose();
       reflectionDome.geometry.dispose();
       reflMat.dispose();
@@ -1138,7 +1584,8 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     const u = this.clouds.uniforms;
     const camY = (this.pu.camPos.value as THREE.Vector3).y;
     // Near or inside the deck (not far above it): there the history would smear under fast parallax.
-    const nearDeck = camY > u.baseAlt.value - 400 && camY < u.topAlt.value + 400;
+    const nearDeck = (camY > u.baseAlt.value - 400 && camY < u.topAlt.value + 400) ||
+      (u.midOn.value > 0.5 && camY > u.midBase.value - 400 && camY < u.midTop.value + 400);
     // 6.12: one ray per 4×4 block (Horizon) unless 'auto' sees the camera near or inside the deck (fast parallax).
     const block = q.block === 'auto' ? (nearDeck ? 2 : 4) : q.block;
 
@@ -1243,171 +1690,216 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       const rd = normalize(wpFar.sub(this.pu.camPos)).toVar();
       const ro = this.pu.camPos.toVar();
 
-      const camInside = ro.y.greaterThan(u.baseAlt.sub(120.0));
-      const isSky = d0.greaterThanEqual(0.9995);
+      const isSky = d0.greaterThanEqual(0.9995).toVar();
       const maxSceneDist = float(1.0e6).toVar();
       If(isSky.not(), () => {
         const vpObj = getViewPosition(suv, d0, this.pu.projInv);
         maxSceneDist.assign(length(vpObj));
       });
 
-      const scat = vec3(0).toVar();
-      const trans = float(1).toVar();
       const stepCost = float(0).toVar();
-      const weightedDist = float(0).toVar();
-      const weightSum = float(0).toVar();
-
       const jitter = blueNoiseNode().toVar();
+      const [LOW, MID] = this.clouds.layers;
 
-      const canHit = (isSky.or(camInside)).and(rd.y.greaterThan(0.004).or(camInside));
-      If(canHit, () => {
-        const hitInner = raySphere(ro, rd, u.baseAlt.add(R_EARTH)).toVar();
-        const hitOuter = raySphere(ro, rd, u.topAlt.add(R_EARTH)).toVar();
+      // 3-octave multi-scattering phase terms (normalized × 4π so irradiance is in intuitive physical units!)
+      const cosT = dot(rd, u.sunDir).toVar();
+      const hg0 = hgPhase(cosT, float(0.80)).mul(12.56637).toVar();       // sharp forward peak (silver lining)
+      const hgSilver = hgPhase(cosT, float(0.91)).mul(12.56637).toVar();  // razor-bright electric rim
+      const hg1 = hgPhase(cosT, float(0.42)).mul(12.56637).toVar();       // 2nd-bounce creamy wrap
+      const hg2 = hgPhase(cosT, float(0.10)).mul(12.56637).toVar();       // deep isotropic internal bounce
+      const hgBack = hgPhase(cosT, float(-0.28)).mul(12.56637).toVar();   // crisp backlit-opposite highlight
+      const p0Horizon = max(hg0, hgSilver.mul(0.45).mul(u.silver)).mul(0.55).add(hgBack.mul(0.32)).toVar();
+      const p0Rdr2 = mix(hg0, max(hgBack, float(0.55)), float(0.35)).toVar();
+      // 6.13 textbook dual-lobe Henyey-Greenstein, energy-normalised: w·HG(0.8) + (1−w)·HG(−0.5), and per
+      // scattering octave n the lobes' g scaled by 0.5ⁿ (Wrenninge's multiple-scattering approximation).
+      const wF = clamp(u.silver.mul(0.1).add(0.62), 0.5, 0.88).toVar();
+      const dual = (g1: number, g2: number): N => mix(hgPhase(cosT, float(g2)), hgPhase(cosT, float(g1)), wF).mul(12.56637);
+      const pd0 = dual(0.8, -0.5).toVar();
+      const pd1 = dual(0.4, -0.25).toVar();
+      const pd2 = dual(0.2, -0.125).toVar();
+      const sunUp = smoothstep(-0.05, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
+      // 6.13 cloudbow: droplet clouds scatter a faint ring ~41° round the antisolar point (red outside, blue inside);
+      // single scattering, so it rides on the first octave of sunlit cloud. Seen from above the deck, sun behind.
+      const antiDeg = acos(clamp(dot(rd, u.sunDir.negate()), -1, 1)).mul(57.29578).toVar();
+      const bowR = exp(antiDeg.sub(41.8).div(0.9).mul(antiDeg.sub(41.8).div(0.9)).negate());
+      const bowG = exp(antiDeg.sub(40.9).div(0.9).mul(antiDeg.sub(40.9).div(0.9)).negate());
+      const bowB = exp(antiDeg.sub(40.0).div(0.9).mul(antiDeg.sub(40.0).div(0.9)).negate());
+      // Cloud droplets are small, so the bow is broad and pale (mostly white with faint colour fringes).
+      const bowRgb = vec3(bowR, bowG, bowB);
+      const bow = mix(vec3(dot(bowRgb, vec3(0.333))), bowRgb, 0.55).mul(u.cloudbow).mul(sunUp).toVar();
 
-        const tStart = float(0).toVar();
-        const tEnd = float(0).toVar();
-        If(ro.y.lessThan(u.baseAlt), () => {
-          tStart.assign(max(hitInner.y, 0));
-          tEnd.assign(max(hitOuter.y, tStart));
-        }).ElseIf(ro.y.greaterThan(u.topAlt), () => {
-          tStart.assign(max(hitOuter.x, 0));
-          tEnd.assign(select(hitInner.x.greaterThan(0), hitInner.x, hitOuter.y));
-        }).Else(() => {
-          tStart.assign(float(12.0));
-          tEnd.assign(select(hitInner.x.greaterThan(0), hitInner.x, hitOuter.y));
-        });
+      interface Acc { scat: N; trans: N; start: N }
+      const newAcc = (): Acc => ({ scat: vec3(0).toVar(), trans: float(1).toVar(), start: float(1.0e9).toVar() });
 
-        tEnd.assign(min(tEnd, min(tStart.add(26000.0), maxSceneDist)));
-        const marchLen = tEnd.sub(tStart).toVar();
+      /** March one deck between its shells into `acc` (its own transmittance; composited front to back below). */
+      const marchLayer = (L: CloudLayer, STEPS: number, acc: Acc): void => {
+        const camInside = ro.y.greaterThan(L.base.sub(120.0));
+        const canHit = (isSky.or(camInside)).and(rd.y.greaterThan(0.004).or(camInside));
+        If(canHit, () => {
+          const hitInner = raySphere(ro, rd, L.base.add(R_EARTH)).toVar();
+          const hitOuter = raySphere(ro, rd, L.top.add(R_EARTH)).toVar();
 
-        If(marchLen.greaterThan(25.0), () => {
-          const STEPS = 56;
-          const baseStep = clamp(marchLen.div(STEPS), float(20.0), float(340.0)).toVar();
-          const t = tStart.add(baseStep.mul(jitter)).toVar();
-
-          // 3-octave multi-scattering phase terms (normalized × 4π so irradiance is in intuitive physical units!)
-          const cosT = dot(rd, u.sunDir).toVar();
-          const hg0 = hgPhase(cosT, float(0.80)).mul(12.56637).toVar();       // sharp forward peak (silver lining)
-          const hgSilver = hgPhase(cosT, float(0.91)).mul(12.56637).toVar();  // razor-bright electric rim
-          const hg1 = hgPhase(cosT, float(0.42)).mul(12.56637).toVar();       // 2nd-bounce creamy wrap
-          const hg2 = hgPhase(cosT, float(0.10)).mul(12.56637).toVar();       // deep isotropic internal bounce
-          const hgBack = hgPhase(cosT, float(-0.28)).mul(12.56637).toVar();   // crisp backlit-opposite highlight
-
-          const p0Horizon = max(hg0, hgSilver.mul(0.45).mul(u.silver)).mul(0.55).add(hgBack.mul(0.32)).toVar();
-          const p0Rdr2 = mix(hg0, max(hgBack, float(0.55)), float(0.35)).toVar();
-          const sunUp = smoothstep(-0.05, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
-          const thick = max(u.topAlt.sub(u.baseAlt), float(600.0)).toVar();
-
-          const inCloud = float(0).toVar();
-          const emptyRun = float(0).toVar();
-
-          Loop(STEPS, () => {
-            If(t.greaterThan(tEnd).or(trans.lessThan(0.015)), () => { Break(); });
-            const p = ro.add(rd.mul(t)).toVar();
-            // 6.12 distance LOD: steps lengthen past ~7 km (up to 2.2× at 22 km), where the detail is gone anyway.
-            const lodMul = select(u.lodOn.greaterThan(0.5), mix(float(1), float(2.2), smoothstep(7000.0, 22000.0, t)), float(1)).toVar();
-            const dens = float(0).toVar();
-            If(inCloud.greaterThan(0.5), () => {
-              dens.assign(this.clouds.sampleDensity(p, true, t));
-              stepCost.addAssign(1.0);
-            }).Else(() => {
-              dens.assign(this.clouds.sampleDensity(p, false));
-              stepCost.addAssign(0.42);
-            });
-
-            If(dens.greaterThan(0.0006), () => {
-              const refinedDens = dens.toVar();
-              If(inCloud.lessThan(0.5), () => {
-                inCloud.assign(1);
-                t.subAssign(baseStep.mul(0.55));
-                refinedDens.assign(this.clouds.sampleDensity(ro.add(rd.mul(t)), true, t));
-                stepCost.addAssign(0.8);
-              });
-              emptyRun.assign(0);
-
-              If(refinedDens.greaterThan(0.0004), () => {
-                const stepNow = baseStep.mul(select(camInside, float(0.62), float(0.92))).mul(lodMul).toVar();
-                const pNow = ro.add(rd.mul(t));
-
-                // Sun optical depth: the 6-tap light cone, or (6.12) two taps of the precomputed sun light map.
-                const sunOD = this.clouds.sunOpticalDepth(pNow).toVar();
-                stepCost.addAssign(select(u.lightMapOn.greaterThan(0.5), float(0.15), float(0.55)));
-
-                const hFrac = clamp(pNow.y.sub(u.baseAlt).div(thick), 0, 1).toVar();
-
-                // True 3-octave energy-conserving multi-scattering (Hillaire / Wrenninge / Nubis³):
-                const oct0 = exp(sunOD.negate().mul(1.22));
-                const oct1 = exp(sunOD.negate().mul(0.42)).mul(0.56);
-                const oct2 = exp(sunOD.negate().mul(0.16)).mul(0.28);
-                const powder = float(1.0).sub(exp(sunOD.negate().mul(2.2))).mul(0.58).add(0.42);
-
-                const msSum = float(0).toVar();
-                If(u.phaseMode.lessThan(0.5), () => {
-                  // Horizon (Nubis³) 3-octave multi-scatter + powder rim + electric silver lining
-                  const p0 = p0Horizon.mul(mix(float(1), powder, float(0.55).mul(float(1).sub(hFrac.mul(0.5)))));
-                  const silverRim = oct0.mul(hgSilver).mul(0.32).mul(u.silver);
-                  msSum.assign(oct0.mul(p0).add(oct1.mul(hg1)).add(oct2.mul(hg2)).add(silverRim));
-                }).ElseIf(u.phaseMode.lessThan(1.5), () => {
-                  msSum.assign(oct0.mul(p0Rdr2).add(oct1.mul(hg1)).add(oct2.mul(hg2)));
-                }).Else(() => {
-                  const ghostG = mix(float(-0.15), float(0.85), clamp(oct0.mul(trans), 0, 1));
-                  const pGhost = max(hgPhase(cosT, ghostG).mul(12.56637), hgBack.mul(1.45));
-                  msSum.assign(oct0.mul(pGhost).add(oct1.mul(hg1)).add(oct2.mul(hg2)));
-                });
-
-                // Calibrated HDR sun irradiance so midday cumulus tops gleam pure creamy white (~2.2 HDR under AgX!)
-                const direct = u.sunCol.mul(msSum).mul(mix(float(0.22), float(2.35), sunUp));
-
-                // Photorealistic sky-ambient undersides: crisp cool slate-blue at noon, twilight violet-indigo at sunset!
-                const vertAo = mix(float(0.38), float(1.0), smoothstep(0.0, 0.72, hFrac));
-                const selfAo = mix(float(0.52), float(1.0), exp(sunOD.negate().mul(0.26)));
-                const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42)), smoothstep(0.08, 0.85, hFrac));
-                const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
-                const amb = ambCol.mul(vertAo).mul(selfAo).mul(1.15).add(groundBounce);
-
-                // Local lightning flash inside dense storm thunderheads (C7)
-                const lDist = length(pNow.sub(u.lightning.xyz));
-                const lFlash = vec3(0.75, 0.85, 1.35).mul(u.lightning.w).mul(exp(lDist.div(1400.0).negate())).mul(4.8);
-
-                const lum = direct.add(amb).add(lFlash);
-                const segExt = refinedDens.mul(stepNow);
-                const segTrans = exp(segExt.negate());
-                const contrib = trans.mul(float(1).sub(segTrans));
-                scat.addAssign(lum.mul(contrib));
-                weightedDist.addAssign(t.mul(contrib));
-                weightSum.addAssign(contrib);
-                trans.mulAssign(segTrans);
-                t.addAssign(stepNow);
-              }).Else(() => {
-                t.addAssign(baseStep.mul(lodMul));
-              });
-            }).Else(() => {
-              emptyRun.addAssign(1);
-              If(emptyRun.greaterThan(6), () => { inCloud.assign(0); });
-              t.addAssign(baseStep.mul(select(inCloud.greaterThan(0.5), float(1.0), float(1.70))).mul(lodMul));
-            });
+          const tStart = float(0).toVar();
+          const tEnd = float(0).toVar();
+          If(ro.y.lessThan(L.base), () => {
+            tStart.assign(max(hitInner.y, 0));
+            tEnd.assign(max(hitOuter.y, tStart));
+          }).ElseIf(ro.y.greaterThan(L.top), () => {
+            tStart.assign(max(hitOuter.x, 0));
+            tEnd.assign(select(hitInner.x.greaterThan(0), hitInner.x, hitOuter.y));
+          }).Else(() => {
+            tStart.assign(float(12.0));
+            tEnd.assign(select(hitInner.x.greaterThan(0), hitInner.x, hitOuter.y));
           });
+          // A ray from above that misses the outer shell has no segment.
+          If(ro.y.greaterThan(L.top).and(hitOuter.x.lessThan(0)), () => { tEnd.assign(tStart); });
 
-          // Gentle aerial perspective at transmittance-weighted cloud depth so distant clouds blend softly at horizon
-          // while overhead & mid-sky clouds stay vivid and crisp!
-          const avgDist = weightedDist.div(max(weightSum, 1e-4));
-          const aerial = float(1).sub(exp(avgDist.negate().mul(0.000032))).mul(0.76);
-          const horizonTint = mix(u.skyHoriz, u.skyTop, clamp(rd.y.mul(2.8), 0, 1));
-          const opacity = float(1).sub(trans);
-          scat.assign(mix(scat, horizonTint.mul(opacity), clamp(aerial, 0, 0.80)));
+          tEnd.assign(min(tEnd, min(tStart.add(26000.0), maxSceneDist)));
+          const marchLen = tEnd.sub(tStart).toVar();
 
-          // Smooth near-plane fade when flying directly through cloud wisps (C6).
-          const nearFade = select(camInside, smoothstep(14.0, 65.0, avgDist), float(1));
-          scat.mulAssign(nearFade);
-          trans.assign(mix(float(1), trans, nearFade));
+          If(marchLen.greaterThan(25.0), () => {
+            acc.start.assign(tStart);
+            const scat = acc.scat, trans = acc.trans;
+            const weightedDist = float(0).toVar();
+            const weightSum = float(0).toVar();
+            const baseStep = clamp(marchLen.div(STEPS), float(20.0), float(340.0)).toVar();
+            const t = tStart.add(baseStep.mul(jitter)).toVar();
+            const profT = max(L.T, float(300.0)).toVar();
+            const inCloud = float(0).toVar();
+            const emptyRun = float(0).toVar();
+
+            Loop(STEPS, () => {
+              If(t.greaterThan(tEnd).or(trans.lessThan(0.015)), () => { Break(); });
+              const p = ro.add(rd.mul(t)).toVar();
+              // 6.12 distance LOD: steps lengthen past ~7 km (up to 2.2× at 22 km), where the detail is gone anyway.
+              const lodMul = select(u.lodOn.greaterThan(0.5), mix(float(1), float(2.2), smoothstep(7000.0, 22000.0, t)), float(1)).toVar();
+              const dens = float(0).toVar();
+              If(inCloud.greaterThan(0.5), () => {
+                dens.assign(this.clouds.sampleLayerDensity(p, true, t, L));
+                stepCost.addAssign(1.0);
+              }).Else(() => {
+                dens.assign(this.clouds.sampleLayerDensity(p, false, undefined, L));
+                stepCost.addAssign(0.42);
+              });
+
+              If(dens.greaterThan(0.0006), () => {
+                const refinedDens = dens.toVar();
+                If(inCloud.lessThan(0.5), () => {
+                  inCloud.assign(1);
+                  t.subAssign(baseStep.mul(0.55));
+                  refinedDens.assign(this.clouds.sampleLayerDensity(ro.add(rd.mul(t)), true, t, L));
+                  stepCost.addAssign(0.8);
+                });
+                emptyRun.assign(0);
+
+                If(refinedDens.greaterThan(0.0004), () => {
+                  const stepNow = baseStep.mul(select(camInside, float(0.62), float(0.92))).mul(lodMul).toVar();
+                  const pNow = ro.add(rd.mul(t));
+
+                  // Sun optical depth: the light cone, or (6.12, low deck) two taps of the sun light map.
+                  const sunOD = this.clouds.sunOpticalDepth(pNow, L).toVar();
+                  stepCost.addAssign(L.index === 0 ? select(u.lightMapOn.greaterThan(0.5), float(0.15), float(0.55)) : float(0.3));
+
+                  const hFrac = clamp(pNow.y.sub(L.base).div(profT), 0, 1).toVar();
+
+                  // True 3-octave energy-conserving multi-scattering (Hillaire / Wrenninge / Nubis³):
+                  const oct0 = exp(sunOD.negate().mul(1.22));
+                  const oct1 = exp(sunOD.negate().mul(0.42)).mul(0.56);
+                  const oct2 = exp(sunOD.negate().mul(0.16)).mul(0.28);
+                  const powder = float(1.0).sub(exp(sunOD.negate().mul(2.2))).mul(0.58).add(0.42);
+                  const powderMix = mix(float(1), powder, float(0.55).mul(float(1).sub(hFrac.mul(0.5))));
+
+                  const msSum = float(0).toVar();
+                  If(u.phaseMode.lessThan(0.5), () => {
+                    // Horizon (Nubis³) 3-octave multi-scatter + powder rim + electric silver lining
+                    const silverRim = oct0.mul(hgSilver).mul(0.32).mul(u.silver);
+                    msSum.assign(oct0.mul(p0Horizon.mul(powderMix)).add(oct1.mul(hg1)).add(oct2.mul(hg2)).add(silverRim));
+                  }).ElseIf(u.phaseMode.lessThan(1.5), () => {
+                    msSum.assign(oct0.mul(p0Rdr2).add(oct1.mul(hg1)).add(oct2.mul(hg2)));
+                  }).ElseIf(u.phaseMode.lessThan(2.5), () => {
+                    const ghostG = mix(float(-0.15), float(0.85), clamp(oct0.mul(trans), 0, 1));
+                    const pGhost = max(hgPhase(cosT, ghostG).mul(12.56637), hgBack.mul(1.45));
+                    msSum.assign(oct0.mul(pGhost).add(oct1.mul(hg1)).add(oct2.mul(hg2)));
+                  }).Else(() => {
+                    msSum.assign(oct0.mul(pd0.mul(powderMix)).add(oct1.mul(pd1)).add(oct2.mul(pd2)));
+                  });
+
+                  // Calibrated HDR sun irradiance so midday cumulus tops gleam pure creamy white (~2.2 HDR under AgX!)
+                  const direct = u.sunCol.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUp))
+                    .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
+
+                  // Photorealistic sky-ambient undersides: crisp cool slate-blue at noon, twilight violet-indigo at sunset!
+                  // 6.13: deeper floors (0.38 → 0.27, 0.52 → 0.38) for the darker flat bases of real cumulus.
+                  const vertAo = mix(float(0.27), float(1.0), smoothstep(0.0, 0.72, hFrac));
+                  const selfAo = mix(float(0.38), float(1.0), exp(sunOD.negate().mul(0.26)));
+                  const ambCol = mix(u.skyShadow, u.skyTop.mul(0.85).add(vec3(0.32, 0.36, 0.42)), smoothstep(0.08, 0.85, hFrac));
+                  const groundBounce = u.skyHoriz.mul(0.14).mul(float(1.0).sub(smoothstep(0.0, 0.20, hFrac))).mul(sunUp);
+                  // 6.13 overcast: under a closed (or raining) deck the skylight from above is blocked too, so its
+                  // underside goes grey; strongest at the base, scaled by coverage and rain.
+                  const overcast = clamp(smoothstep(0.72, 1.0, L.coverage).add(u.rain.mul(0.45)), 0, 1);
+                  const overcastAo = mix(float(1), mix(float(0.45), float(0.9), smoothstep(0.0, 0.9, hFrac)), overcast);
+                  const amb = ambCol.mul(vertAo).mul(selfAo).mul(1.15).mul(overcastAo).add(groundBounce);
+
+                  // Local lightning flash inside dense storm thunderheads (C7)
+                  const lDist = length(pNow.sub(u.lightning.xyz));
+                  const lFlash = vec3(0.75, 0.85, 1.35).mul(u.lightning.w).mul(exp(lDist.div(1400.0).negate())).mul(4.8);
+
+                  const lum = direct.add(amb).add(lFlash);
+                  const segExt = refinedDens.mul(stepNow);
+                  const segTrans = exp(segExt.negate());
+                  const contrib = trans.mul(float(1).sub(segTrans));
+                  scat.addAssign(lum.mul(contrib));
+                  weightedDist.addAssign(t.mul(contrib));
+                  weightSum.addAssign(contrib);
+                  trans.mulAssign(segTrans);
+                  t.addAssign(stepNow);
+                }).Else(() => {
+                  t.addAssign(baseStep.mul(lodMul));
+                });
+              }).Else(() => {
+                emptyRun.addAssign(1);
+                If(emptyRun.greaterThan(6), () => { inCloud.assign(0); });
+                const step = baseStep.mul(select(inCloud.greaterThan(0.5), float(1.0), float(1.70))).mul(lodMul).toVar();
+                // 6.13 empty-space skip: jump straight to the nearest occupied column (2D distance field).
+                If(inCloud.lessThan(0.5), () => {
+                  step.assign(max(step, this.clouds.emptySkip(p, rd, L)));
+                });
+                t.addAssign(step);
+              });
+            });
+
+            // Gentle aerial perspective at transmittance-weighted cloud depth so distant clouds blend softly at horizon
+            // while overhead & mid-sky clouds stay vivid and crisp!
+            const avgDist = weightedDist.div(max(weightSum, 1e-4));
+            const aerial = float(1).sub(exp(avgDist.negate().mul(0.000032))).mul(0.76);
+            const horizonTint = mix(u.skyHoriz, u.skyTop, clamp(rd.y.mul(2.8), 0, 1));
+            const opacity = float(1).sub(trans);
+            scat.assign(mix(scat, horizonTint.mul(opacity), clamp(aerial, 0, 0.80)));
+
+            // Smooth near-plane fade when flying directly through cloud wisps (C6).
+            const nearFade = select(camInside, smoothstep(14.0, 65.0, avgDist), float(1));
+            scat.mulAssign(nearFade);
+            trans.assign(mix(float(1), trans, nearFade));
+          });
         });
+      };
 
-        // Composite high-altitude 7.5 km feathery ice-crystal cirrus layer behind the 3D volumetric deck!
-        If(isSky.and(trans.greaterThan(0.02)), () => {
-          const cir = this.clouds.sampleCirrus(ro, rd);
-          scat.addAssign(cir.rgb.mul(trans));
-          trans.mulAssign(float(1).sub(cir.a));
-        });
+      const low = newAcc();
+      const mid = newAcc();
+      // An empty deck (coverage 0, no towers: e.g. an alto- or cirro- only sky) is not marched at all.
+      If(u.coverage.greaterThan(0.005).or(u.towering.greaterThan(0.01)), () => { marchLayer(LOW, 56, low); });
+      If(u.midOn.greaterThan(0.5), () => { marchLayer(MID, 28, mid); });
+
+      // The decks never overlap along a ray: composite the nearer one over the farther one.
+      const lowFirst = low.start.lessThanEqual(mid.start);
+      const scat = select(lowFirst, low.scat.add(mid.scat.mul(low.trans)), mid.scat.add(low.scat.mul(mid.trans))).toVar();
+      const trans = low.trans.mul(mid.trans).toVar();
+
+      // Composite the high layer (cirrus family, 7.6 km) behind the volumetric decks.
+      If(isSky.and(trans.greaterThan(0.02)), () => {
+        const cir = this.clouds.sampleCirrus(ro, rd);
+        scat.addAssign(cir.rgb.mul(trans));
+        trans.mulAssign(float(1).sub(cir.a));
       });
 
       const finalOut = vec4(scat, trans).toVar();

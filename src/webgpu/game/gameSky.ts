@@ -29,7 +29,7 @@ import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
 import { NO_DEPTH } from '../core/world';
 import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
-import { buildCloudSystem, type CloudSystem } from '../sky/clouds';
+import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
 import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
@@ -104,7 +104,31 @@ export class GameSky implements PipelineSkySource {
     out.azimuth = (THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) + 360) % 360;
     return out;
   }
-  cloudLook: { type?: number; density?: number; silver?: number; cirrus?: number; altitude?: number; phase?: string; noise?: string } = {};
+  cloudLook: {
+    type?: number; density?: number; silver?: number; cirrus?: number; altitude?: number; phase?: string; noise?: string;
+    /** 6.13: low-deck thickness (m), shape tile (m), detail strength, cumulonimbus towers (0–1) and their top (m). */
+    depth?: number; scale?: number; detail?: number; towering?: number; towerTop?: number;
+    /** 6.13: the mid (alto) deck, and the high layer's cirrocumulus / cirrostratus (0–1). */
+    mid?: CloudLayerLook | null; cirrocumulus?: number; cirrostratus?: number; cloudbow?: number;
+  } = {};
+  /**
+   * Apply a cloud genus (6.13, from `CLOUD_TYPES`, e.g. 'Cumulonimbus'): sets `cloudCoverage`, `cloudLook` and
+   * `rain`. Keeps the phase / noise choices.
+   */
+  setCloudType(name: string): boolean {
+    const t = CLOUD_TYPES[name];
+    if (!t) return false;
+    const l = t.low;
+    this.cloudCoverage = l.coverage;
+    this.cloudLook = {
+      phase: this.cloudLook.phase, noise: this.cloudLook.noise,
+      type: l.type, density: l.density, altitude: l.altitude, depth: l.depth, scale: l.scale, detail: l.detail,
+      towering: l.towering ?? 0, towerTop: l.towerTop, silver: t.silver, cirrus: t.cirrus,
+      mid: t.mid, cirrocumulus: t.cirrocumulus, cirrostratus: t.cirrostratus,
+    };
+    this.rain = t.rain;
+    return true;
+  }
   autoExposure: boolean;
   /** Scales of the three light sources (sun/moon key, IBL environment, hemisphere fill). */
   sunIntensity = 1;
@@ -334,6 +358,15 @@ export class GameSky implements PipelineSkySource {
         phase: this.cloudLook.phase ?? 'Horizon (Nubis)',
         noise: this.cloudLook.noise ?? 'Alligator (Nubis³)',
         shadows: !!s.cloudShadows,
+        depth: this.cloudLook.depth,
+        scale: this.cloudLook.scale,
+        detail: this.cloudLook.detail,
+        towering: this.cloudLook.towering,
+        towerTop: this.cloudLook.towerTop,
+        mid: this.cloudLook.mid,
+        cirrocumulus: this.cloudLook.cirrocumulus,
+        cirrostratus: this.cloudLook.cirrostratus,
+        cloudbow: this.cloudLook.cloudbow,
       });
     }
 
