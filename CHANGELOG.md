@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Quadro P1000 real-GPU re-test (`6.10.0`)
+- Added `REPORT.md` and `docs/gpu-retest-6100/*.png` measuring `6.9.0` effects (`CurbsideFx` explosions, 3-car chain,
+  burning night wreck, grenade among 16 people, and active ragdoll CPU cost at per-tier caps), `6.10.0` map fidelity
+  across all 4 maps × chase/hood/1P at `phone` tier (all ~60 fps, peak 101 draws / 207k tris), the first-person firing
+  pale-wedge root cause (`examples/curbside-city/weapons.ts:420, 676–679, 1064`), and High → Phone HUD pill click
+  blocking (`3.2–3.7 s` synchronous work in `applyTier` before `setQualityAsync` yields).
+
 ## 6.10.0
 
 ### Test setup
