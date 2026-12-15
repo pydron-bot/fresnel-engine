@@ -1,0 +1,289 @@
+/**
+ * `examples/curbside-city/story/curbsideSave.ts` — 1:1 port of Curbside's `progressSave.ts`
+ * (`curbside.save` / `curbside.save.<map>`) and `sharedSave.ts` (`curbside.player` shared wallet).
+ */
+import { defaultCred, sanitiseCred, type CredSave } from './curbsideProgression';
+import { CURBSIDE_SIDE_MODES_UNLOCK } from './curbsideJobs';
+
+export const SAVE_VERSION = 1;
+export const SHARED_KEY = 'curbside.player';
+export const SHARED_VERSION = 1;
+export const LEGACY_BEST_KEY = 'curbside.best';
+export const SHARED_UNLOCKS: readonly string[] = ['armour', 'spraycard', 'scanner'];
+
+export type Medal = 'bronze' | 'silver' | 'gold';
+export const MEDALS: readonly Medal[] = ['bronze', 'silver', 'gold'];
+
+export function worldSaveKey(worldId: string): string {
+  return worldId === 'city' ? 'curbside.save' : `curbside.save.${worldId}`;
+}
+
+export interface LifetimeStats {
+  playTime: number;
+  chaosPoints: number;
+  cashEarned: number;
+  cashSpent: number;
+  bestChain: number;
+  bestCombo: number;
+  knockouts: number;
+  carsWrecked: number;
+  carjacks: number;
+  wasted: number;
+  busted: number;
+  maxStars: number;
+  fares: number;
+  exportsDelivered: number;
+  jobsReplayed: number;
+}
+
+export interface TownSave {
+  sig: string;
+  day: number;
+  people: Record<string, [number, number, number, number]>;
+}
+
+export interface CurbsideSaveData {
+  v: number;
+  cash: number;
+  stats: LifetimeStats;
+  best: Record<string, number>;
+  medals: Record<string, Medal>;
+  raceTimes: Record<string, number>;
+  packages: number[];
+  frenzies: string[];
+  exports: { done: string[]; lists: number };
+  taxi: { bestStreak: number };
+  missions: string[];
+  unlocks: string[];
+  tutorial: number;
+  opening: boolean;
+  respect: Record<string, number>;
+  cred: CredSave;
+  town?: TownSave;
+  sharedWallet?: boolean;
+  [extra: string]: unknown;
+}
+
+export interface SharedSave {
+  v: number;
+  cash: number;
+  unlocks: string[];
+  cred: CredSave;
+  [extra: string]: unknown;
+}
+
+export interface CurbsideSaveStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  readonly length?: number;
+  key?(index: number): string | null;
+}
+
+export function defaultStats(): LifetimeStats {
+  return {
+    playTime: 0, chaosPoints: 0, cashEarned: 0, cashSpent: 0,
+    bestChain: 0, bestCombo: 1, knockouts: 0, carsWrecked: 0,
+    carjacks: 0, wasted: 0, busted: 0, maxStars: 0,
+    fares: 0, exportsDelivered: 0, jobsReplayed: 0,
+  };
+}
+
+export function defaultSave(): CurbsideSaveData {
+  return {
+    v: SAVE_VERSION,
+    cash: 0,
+    stats: defaultStats(),
+    best: { free: 0 },
+    medals: {},
+    raceTimes: {},
+    packages: [],
+    frenzies: [],
+    exports: { done: [], lists: 0 },
+    taxi: { bestStreak: 0 },
+    missions: [],
+    unlocks: [],
+    tutorial: 0,
+    opening: false,
+    respect: {},
+    cred: defaultCred(),
+  };
+}
+
+export function defaultShared(): SharedSave {
+  return { v: SHARED_VERSION, cash: 0, unlocks: [], cred: defaultCred() };
+}
+
+const TUTORIAL_STEPS = 3;
+const TUTORIAL_SKIP_PLAYED = 120;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const num = (v: unknown, fallback = 0, int = true): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return fallback;
+  return int ? Math.floor(v) : v;
+};
+const cashOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? [...new Set(v.filter((s): s is string => typeof s === 'string'))] : []);
+const sharedIds = (v: unknown): string[] => (Array.isArray(v) ? SHARED_UNLOCKS.filter((id) => v.includes(id)) : []);
+function numberMap(v: unknown, int = true): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!isObj(v)) return out;
+  for (const [k, n] of Object.entries(v)) {
+    const x = num(n, -1, int);
+    if (x >= 0) out[k] = x;
+  }
+  return out;
+}
+
+function sanitiseTown(raw: unknown): TownSave | undefined {
+  if (!isObj(raw) || typeof raw.sig !== 'string' || !isObj(raw.people)) return undefined;
+  const people: TownSave['people'] = {};
+  for (const [k, v] of Object.entries(raw.people)) {
+    if (!/^\d+$/.test(k) || !Array.isArray(v) || v.length !== 4 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) continue;
+    people[k] = [Math.max(-100, Math.min(100, v[0])), v[1] & 255, Math.max(0, v[2]), Math.max(0, v[3])];
+  }
+  return { sig: raw.sig, day: Math.max(0, Math.floor(num(raw.day))), people };
+}
+
+export function migrateCurbsideSave(raw: unknown, legacyBest = 0): CurbsideSaveData {
+  const save = defaultSave();
+  if (isObj(raw)) {
+    for (const [k, v] of Object.entries(raw)) if (!(k in save)) save[k] = v;
+    save.cash = num(raw.cash);
+    const stats = isObj(raw.stats) ? raw.stats : {};
+    const s = save.stats as unknown as Record<string, number>;
+    for (const key of Object.keys(s)) s[key] = num(stats[key], s[key], key !== 'playTime');
+    save.best = numberMap(raw.best);
+    if (isObj(raw.medals)) {
+      for (const [k, m] of Object.entries(raw.medals)) if (MEDALS.includes(m as Medal)) save.medals[k] = m as Medal;
+    }
+    save.raceTimes = numberMap(raw.raceTimes, false);
+    if (Array.isArray(raw.packages)) {
+      save.packages = [...new Set(raw.packages.filter((i): i is number => Number.isInteger(i) && i >= 0))].sort((a, b) => a - b);
+    }
+    save.frenzies = strings(raw.frenzies);
+    if (isObj(raw.exports)) save.exports = { done: strings(raw.exports.done), lists: num(raw.exports.lists) };
+    if (isObj(raw.taxi)) save.taxi = { bestStreak: num(raw.taxi.bestStreak) };
+    save.missions = strings(raw.missions);
+    save.unlocks = strings(raw.unlocks);
+    const veteran = save.stats.playTime >= TUTORIAL_SKIP_PLAYED;
+    save.tutorial = Math.min(TUTORIAL_STEPS, num(raw.tutorial, veteran ? TUTORIAL_STEPS : 0));
+    if (typeof raw.opening === 'boolean') save.opening = raw.opening;
+    else if (veteran) {
+      save.opening = true;
+      if (!save.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) save.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
+    }
+    save.cred = sanitiseCred(raw.cred);
+    if (isObj(raw.respect)) {
+      save.respect = {};
+      for (const [k, r] of Object.entries(raw.respect)) {
+        if (typeof r === 'number' && Number.isFinite(r)) save.respect[k] = Math.max(-100, Math.min(100, Math.round(r)));
+      }
+    }
+    const town = sanitiseTown(raw.town);
+    if (town) save.town = town;
+    if (raw.sharedWallet === true) save.sharedWallet = true;
+    else delete save.sharedWallet;
+  }
+  save.best.free = Math.max(save.best.free ?? 0, num(legacyBest));
+  save.v = Math.max(SAVE_VERSION, isObj(raw) ? num(raw.v) : 0);
+  return save;
+}
+
+export function sanitiseShared(raw: unknown): SharedSave | null {
+  if (!isObj(raw) || typeof raw.v !== 'number') return null;
+  return {
+    ...raw,
+    v: Math.max(SHARED_VERSION, Math.floor(raw.v) || 0),
+    cash: cashOf(raw.cash),
+    unlocks: sharedIds(raw.unlocks),
+    cred: sanitiseCred(raw.cred),
+  };
+}
+
+export function migrateShared(saves: readonly unknown[]): SharedSave {
+  const out = defaultShared();
+  let copy = 0;
+  let best = -1;
+  for (const s of saves) {
+    if (!isObj(s)) continue;
+    if (s.sharedWallet === true) copy = Math.max(copy, cashOf(s.cash));
+    else out.cash += cashOf(s.cash);
+    for (const id of sharedIds(s.unlocks)) if (!out.unlocks.includes(id)) out.unlocks.push(id);
+    const cred = sanitiseCred(s.cred);
+    if (cred.total > best) {
+      best = cred.total;
+      out.cred = cred;
+    }
+  }
+  out.cash += copy;
+  out.unlocks.sort((a, b) => SHARED_UNLOCKS.indexOf(a) - SHARED_UNLOCKS.indexOf(b));
+  return out;
+}
+
+export function applyShared(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cred' | 'sharedWallet'>, shared: SharedSave): void {
+  save.cash = shared.cash;
+  save.unlocks = [...save.unlocks.filter((id) => !SHARED_UNLOCKS.includes(id)), ...shared.unlocks];
+  save.cred = { ...shared.cred, perks: { ...shared.cred.perks } };
+  save.sharedWallet = true;
+}
+
+export function sharedFrom(save: Pick<CurbsideSaveData, 'cash' | 'unlocks' | 'cred'>, prev: SharedSave | null = null): SharedSave {
+  return { ...(prev ?? {}), v: Math.max(SHARED_VERSION, prev?.v ?? 0), cash: save.cash, unlocks: sharedIds(save.unlocks), cred: save.cred };
+}
+
+export function loadCurbsideSave(store: CurbsideSaveStorage | null, worldId = 'city'): CurbsideSaveData {
+  if (!store) return defaultSave();
+  const key = worldSaveKey(worldId);
+  const legacy = (): number => {
+    if (worldId !== 'city') return 0;
+    try { return Number(store.getItem(LEGACY_BEST_KEY)) || 0; } catch { return 0; }
+  };
+  let save: CurbsideSaveData;
+  const text = store.getItem(key);
+  if (!text) {
+    save = migrateCurbsideSave(null, legacy());
+  } else {
+    try {
+      save = migrateCurbsideSave(JSON.parse(text));
+    } catch {
+      try { store.setItem(`${key}.corrupt`, text); } catch { /* ignore */ }
+      save = migrateCurbsideSave(null, legacy());
+    }
+  }
+  // Merge shared wallet (`curbside.player`)
+  let shared: SharedSave | null = null;
+  try {
+    const st = store.getItem(SHARED_KEY);
+    if (st) shared = sanitiseShared(JSON.parse(st));
+  } catch { /* ignore */ }
+  if (!shared) {
+    const allKeys = ['curbside.save', 'curbside.save.lowkey', 'curbside.save.northridge', 'curbside.save.testlake'];
+    const rawSaves: unknown[] = [];
+    for (const k of allKeys) {
+      try {
+        const rawText = store.getItem(k);
+        if (rawText) rawSaves.push(JSON.parse(rawText));
+      } catch { /* ignore */ }
+    }
+    shared = migrateShared(rawSaves);
+    try { store.setItem(SHARED_KEY, JSON.stringify(shared)); } catch { /* ignore */ }
+  }
+  applyShared(save, shared);
+  return save;
+}
+
+export function storeCurbsideSave(save: CurbsideSaveData, store: CurbsideSaveStorage | null, worldId = 'city'): boolean {
+  if (!store) return false;
+  try {
+    let prevShared: SharedSave | null = null;
+    try {
+      const st = store.getItem(SHARED_KEY);
+      if (st) prevShared = sanitiseShared(JSON.parse(st));
+    } catch { /* ignore */ }
+    store.setItem(worldSaveKey(worldId), JSON.stringify({ ...save, sharedWallet: true }));
+    store.setItem(SHARED_KEY, JSON.stringify(sharedFrom(save, prevShared)));
+    return true;
+  } catch {
+    return false;
+  }
+}

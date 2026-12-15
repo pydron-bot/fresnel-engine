@@ -1082,3 +1082,26 @@ export {
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export * as gpu from './webgpu';
+
+// Story, Cold-Open & Life-Cycle State Machines (core)
+export {
+  LifeCycleStateMachine,
+  ColdOpenMachine,
+  DEFAULT_WASTED_SECONDS,
+  DEFAULT_BUSTED_SECONDS,
+  COLD_OPEN_CHASE_WAIT,
+  COLD_OPEN_CRASH_BY,
+  COLD_OPEN_GIVE_UP,
+  storyArcOf,
+  storyArcRings,
+  storyReplayJob,
+  nextStoryJobInArc,
+  type SpawnPose,
+  type LifeCycleSpawns,
+  type LifePhase,
+  type LifeTransitionEvent,
+  type ColdOpenPhase,
+  type ColdOpenStepResult,
+  type StoryArc,
+  type StoryJobDef,
+} from './core/storyState';
