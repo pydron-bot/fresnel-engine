@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Cold open & payphone story jobs — UI port phase 4 (`ext/story-jobs`)
+- Ported 1:1 cold-open bus stop picker and geometry (`examples/curbside-city/story/coldOpenPlan.ts`: `pickOpeningStop`, `buildOpeningPlan`, `isSouthSideStop`) and wired `ColdOpenMachine` into `examples/curbside-city/main.ts`: fresh City saves boot at a visible bus shelter, run the staged getaway crash (with 10 s fallback), auto-start `s1-wrongstop` (`WRONG STOP`), grant 2★ heat on entry, persist `storySave.opening = true`, and support `REPLAY OPENING` in Settings.
+- Ported and wired 1:1 `CurbsideDialogueCard` (`examples/curbside-city/ui/dialogueCard.ts`, `dialogueCard.css`) with original speaker badges (`VEX`, `TUNA`, `PIKE`, `CLAMP`, `DOREEN`, `LIONEL`, `LULL`, `MANNY`, `TODD`) for payphone `INCOMING CALL` briefings (`curbsideArcRings` / `curbsideNextJob`) and `MISSION PASSED` debriefs, persisting `storySave.missions` and unlocking side modes after `s2-noise`.
+- Added unit tests in `tests/storyJobs.test.ts` and matched desktop/phone captures in `docs/story-jobs/`.
+
 ### Story wiring — UI port phase 3 (`ext/story-wiring`)
 - Wired 1:1 original Curbside saves (`curbside.save` + `curbside.player` shared wallet via `examples/curbside-city/story/curbsideSave.ts`) into `examples/curbside-city/main.ts`, including `CurbsideWeather.save()` / `restore()` persistence and full backward compatibility with saves created by the original game.
 - Ported and wired 1:1 `CurbsideWastedScreen` (`examples/curbside-city/ui/wastedScreen.ts`, `wasted.css`) and `CurbsidePerkCard` (`examples/curbside-city/ui/perkCard.ts`, `perkCard.css`): red `WASTED` (3.0 s → hospital steps, \$200 bill) and police-blue `BUSTED` (3.5 s → police steps, 25% fine capped at \$1,500, HUSTLER discount), CRED level-up bar, and 3-card perk picker opening at 1.7 s and holding respawn until all pending levels are picked.

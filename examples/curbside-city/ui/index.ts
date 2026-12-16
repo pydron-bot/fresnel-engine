@@ -13,3 +13,4 @@ export * from './countdown';
 export * from './frontDoor';
 export * from './wastedScreen';
 export * from './perkCard';
+export * from './dialogueCard';

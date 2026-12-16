@@ -126,8 +126,14 @@ import {
   type RagdollPed,
 } from './pedRagdolls';
 import {
+  buildOpeningPlan,
   cashInMaxed,
   computeLifeLostBill,
+  curbsideArcRings,
+  curbsideNextJob,
+  CURBSIDE_OPENING_JOB_ID,
+  CITY_SIDE_MODES_AFTER,
+  CURBSIDE_SIDE_MODES_UNLOCK,
   levelFor,
   loadCurbsideSave,
   offerFor,
@@ -135,12 +141,15 @@ import {
   PERK_RANKS,
   perkEffects,
   PERKS as STORY_PERKS,
+  pickOpeningStop,
   pickPerk,
   rankOf,
   storeCurbsideSave,
   titleOffer,
   worldSaveKey,
   type CurbsideSaveData,
+  type OpeningBusStop,
+  type OpeningPlan,
   type PerkDef as StoryPerkDef,
   type PerkId as StoryPerkId,
   type TitleOffer,
@@ -307,8 +316,9 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
-import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
+import { agxGradeNode, ColdOpenMachine, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
 import {
+  CurbsideDialogueCard,
   CurbsidePerkCard,
   CurbsideWastedScreen,
   FrontDoor,
@@ -3645,9 +3655,121 @@ const PERK_PICK_AFTER_SECONDS = 1.7;
 
 const wastedScreen = new CurbsideWastedScreen(document.body);
 const perkCard = new CurbsidePerkCard(document.body);
+const dialogueCard = new CurbsideDialogueCard(document.body);
+const coldOpen = new ColdOpenMachine();
+let coldOpenPlan: OpeningPlan | null = null;
+let coldOpenBusT = 0;
+let coldOpenChaseT = 0;
+let coldOpenCrashed = false;
+let coldOpenEntered = false;
 let endKind: 'WASTED' | 'BUSTED' = 'WASTED';
 let endRespawnLeft = -1;
 let perkPickIn = -1;
+
+// Build bus stops from map props (`bus_stop` / `bus_shelter`) for 1:1 cold-open stop selection.
+const openingBusStops: OpeningBusStop[] = (() => {
+  const stops: OpeningBusStop[] = [];
+  for (const p of cityData.props ?? []) {
+    if (p.kind !== 'bus_stop' && p.kind !== 'bus_shelter') continue;
+    const h = p.heading ?? 0;
+    const fx = Math.sin(h);
+    const fz = Math.cos(h);
+    // Kerb is ~3.2 m to the right of the shelter facing the road.
+    const rx = fz;
+    const rz = -fx;
+    stops.push({
+      waitX: p.x,
+      waitZ: p.z,
+      stopX: p.x + rx * 3.2,
+      stopZ: p.z + rz * 3.2,
+      heading: Math.atan2(rx, rz),
+      stopHeading: h,
+      roomAhead: 36,
+      laneOffset: 3.6,
+    });
+  }
+  return stops;
+})();
+
+function startStoryJobById(jobId: string): boolean {
+  const job = missionEngine.allJobs.find((j) => j.id === jobId);
+  if (!job) return false;
+  const snap = missionEngine.startJob(job);
+  if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+  routeTimer = 0;
+  return true;
+}
+
+function openPayphoneBriefing(jobId?: string): boolean {
+  if (dialogueCard.isOpen) return false;
+  const arc = curbsideArcRings('night', clock.hour) && !curbsideArcRings('main', clock.hour) ? 'night' : 'main';
+  const nextMeta = jobId
+    ? null
+    : curbsideNextJob(arc, storySave.missions, storySave.stats.jobsReplayed, storySave.opening);
+  const targetId = jobId ?? nextMeta?.job.id;
+  const job = (targetId ? missionEngine.allJobs.find((j) => j.id === targetId) : null)
+    ?? missionEngine.allJobs.find((j) => !storySave.missions.includes(j.id) && j.id !== CURBSIDE_OPENING_JOB_ID)
+    ?? missionEngine.allJobs[0];
+  if (!job) return false;
+  const intro = job.intro && job.intro.length > 0
+    ? job.intro
+    : [{ who: 'VEX', text: `${job.title} — get it done and keep your head down.` }];
+  frontDoor.openPanel(dialogueCard);
+  dialogueCard.show(
+    'INCOMING CALL',
+    job.title,
+    intro,
+    `+$${job.reward.toLocaleString()}`,
+    'TAKE THE JOB',
+    controls.lastDevice !== 'touch',
+    () => {
+      frontDoor.closePanel(dialogueCard);
+      const snap = missionEngine.startJob(job);
+      if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+      routeTimer = 0;
+      phoneCooldown = 25;
+      showToast(`☎️ ${job.title.toUpperCase()} — follow the GPS marker!`);
+    },
+  );
+  return true;
+}
+
+function startColdOpenSequence(): void {
+  const sp = cityData.places.spawn ?? { x: 9.5, z: 9.5 };
+  const fallbackStop: OpeningBusStop = {
+    waitX: sp.x,
+    waitZ: sp.z,
+    stopX: sp.x + 3.2,
+    stopZ: sp.z,
+    heading: Math.PI * 0.5,
+    stopHeading: 0,
+    roomAhead: 36,
+    laneOffset: 3.6,
+  };
+  const stop = pickOpeningStop(openingBusStops, sp.x, sp.z) ?? fallbackStop;
+  coldOpenPlan = buildOpeningPlan(stop);
+  coldOpenBusT = 0;
+  coldOpenChaseT = 0;
+  coldOpenCrashed = false;
+  coldOpenEntered = false;
+  coldOpen.start();
+  if (!onFoot) toggleOnFoot();
+  const standAt = collision.resolveCircle(coldOpenPlan.stand.x, coldOpenPlan.stand.z, 0.52);
+  player.position.set(standAt.x, citySurfaceHeight(standAt.x, standAt.z), standAt.z);
+  player.yaw = coldOpenPlan.stand.heading;
+  player.speed = 0;
+  player.resetInterpolation();
+  curbsideCam.snapTo(standAt.x, standAt.z);
+  // Place getaway sedan off-screen at getaway start; it will swerve into crash pose during the chase beat.
+  resetCarMotion(playerPhys);
+  playerPhys.x = coldOpenPlan.getaway.x;
+  playerPhys.z = coldOpenPlan.getaway.z;
+  playerPhys.heading = coldOpenPlan.getaway.heading;
+  car.position.set(coldOpenPlan.getaway.x, citySurfaceHeight(coldOpenPlan.getaway.x, coldOpenPlan.getaway.z), coldOpenPlan.getaway.z);
+  car.yaw = coldOpenPlan.getaway.heading;
+  car.resetInterpolation();
+  showToast('🚌 Bus pulling in — sirens down the block…');
+}
 
 function flushStorySave(): void {
   storySave.cash = Math.max(0, Math.floor(cash));
@@ -4379,6 +4501,15 @@ const frontDoorSettingsSections: SettingsSectionSpec[] = [
     column: 1,
     controls: [
       {
+        kind: 'action', id: 'replayOpening', label: 'Cold open', buttonText: 'REPLAY OPENING',
+        onAction: () => {
+          storySave.opening = false;
+          coldOpen.phase = 'idle';
+          flushStorySave();
+          showToast('Cold open armed for next PLAY');
+        },
+      },
+      {
         kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${ENGINE_VERSION}`,
         onAction: () => frontDoor.openVersions(),
       },
@@ -4396,7 +4527,7 @@ const frontDoorInput: FrontDoorInputSource = {
   get lastDevice(): InputDevice {
     return controls.lastDevice;
   },
-  consumePause: () => (parityModal.isOpen || ended ? 0 : controls.consumePause()),
+  consumePause: () => (parityModal.isOpen || ended || dialogueCard.isOpen ? 0 : controls.consumePause()),
   consumeNav: () => (parityModal.isOpen || (ended && !perkCard.isOpen) ? null : controls.consumeNav()),
 };
 
@@ -4408,6 +4539,9 @@ frontDoor = new FrontDoor(
     startGame: () => {
       document.body.dataset.scene = 'play';
       setFrontDoorPaused(false);
+      if (!storySave.opening && currentMapId === 'city' && !urlParams.has('smoke') && !urlParams.has('bench')) {
+        startColdOpenSequence();
+      }
     },
     enterTitle: () => {
       document.body.dataset.scene = 'title';
@@ -6122,16 +6256,18 @@ const loop = new EngineLoop({
     }
     pkgMesh.instanceMatrix.needsUpdate = true;
 
-    // 4 Ringing Payphones -> express high-value drop job!
+    // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
     phoneCooldown = Math.max(0, phoneCooldown - dt);
-    if (phoneCooldown <= 0 && activeRaceIdx < 0) {
+    if (phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
       for (const ph of payphoneDefs) {
         if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
           phoneCooldown = 25;
-          pickNextObjective();
-          routeTimer = 0;
           audio.playChime(4);
-          showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS! (+400 CRED)`);
+          if (!openPayphoneBriefing()) {
+            pickNextObjective();
+            routeTimer = 0;
+            showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS!`);
+          }
           break;
         }
       }
@@ -6220,14 +6356,79 @@ const loop = new EngineLoop({
       scannerBarEl.style.display = 'none';
     }
 
-    // 3. Story Missions (All 31 Jobs across City, Low Key, Northridge!)
+    // 3. Story Missions (All 25+ Jobs across City, Low Key, Northridge + 1:1 Cold Open!)
+    if (coldOpen.phase !== 'idle' && coldOpen.phase !== 'done' && coldOpenPlan) {
+      coldOpenBusT += dt;
+      if (coldOpen.phase === 'chasing') {
+        coldOpenChaseT += dt;
+        const frac = Math.min(1, coldOpenChaseT / 3.2);
+        const gx = THREE.MathUtils.lerp(coldOpenPlan.getaway.x, coldOpenPlan.crash.x, frac);
+        const gz = THREE.MathUtils.lerp(coldOpenPlan.getaway.z, coldOpenPlan.crash.z, frac);
+        const gh = frac > 0.75 ? coldOpenPlan.crash.heading : coldOpenPlan.getaway.heading;
+        playerPhys.x = gx;
+        playerPhys.z = gz;
+        playerPhys.heading = gh;
+        car.position.set(gx, citySurfaceHeight(gx, gz), gz);
+        car.yaw = gh;
+        if (frac >= 1 && !coldOpenCrashed) {
+          coldOpenCrashed = true;
+          audio.playImpact(0.7);
+          camRig.addShake(0.25);
+        }
+      }
+      const enteredNow = coldOpenEntered || (coldOpen.phase === 'crashed' && !onFoot);
+      const co = coldOpen.step(dt, coldOpenCrashed, enteredNow);
+      if (co.spawnFallbackCrash) {
+        const cr = coldOpenPlan.crash;
+        playerPhys.x = cr.x;
+        playerPhys.z = cr.z;
+        playerPhys.heading = cr.heading;
+        car.position.set(cr.x, citySurfaceHeight(cr.x, cr.z), cr.z);
+        car.yaw = cr.heading;
+        car.resetInterpolation();
+      }
+      if (co.launchOpeningJob) {
+        startStoryJobById(CURBSIDE_OPENING_JOB_ID);
+        showToast('🚗 WRONG STOP — Get in the crashed getaway and lose the heat!');
+      }
+      if (co.grantHeatStars > 0) {
+        wantedDirector.setHeatDirect(co.grantHeatStars, pPos.x, pPos.z);
+        heat = wantedDirector.heat;
+        syncScoreHud();
+      }
+      if (co.markOpeningDone) {
+        storySave.opening = true;
+        flushStorySave();
+      }
+    }
+
     const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
     if (mRes.completed) {
+      const doneJob = mRes.completed.job;
+      if (!storySave.missions.includes(doneJob.id)) storySave.missions.push(doneJob.id);
+      else storySave.stats.jobsReplayed += 1;
+      if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
+        storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
+      }
       save.save({ passedJobs: [...missionEngine.passedIds] });
-      earnCash(mRes.completed.reward, `JOB PASSED: ${mRes.completed.job.title}`);
+      earnCash(mRes.completed.reward, `JOB PASSED: ${doneJob.title}`);
+      flushStorySave();
       radioAudio.playSting('pass');
-      const outro = mRes.completed.job.outro?.[0];
-      if (outro) showDialogue(outro.who, outro.text, 6.0);
+      const outroLines = doneJob.outro && doneJob.outro.length > 0
+        ? doneJob.outro
+        : [{ who: 'VEX', text: 'Clean work. Wire just hit your account.' }];
+      if (!dialogueCard.isOpen) {
+        frontDoor.openPanel(dialogueCard);
+        dialogueCard.show(
+          'MISSION PASSED',
+          doneJob.title,
+          outroLines,
+          `+$${mRes.completed.reward.toLocaleString()}`,
+          'CONTINUE',
+          controls.lastDevice !== 'touch',
+          () => frontDoor.closePanel(dialogueCard),
+        );
+      }
     } else if (mRes.stepAdvanced) {
       const snap = missionEngine.getSnapshot();
       if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
@@ -7258,6 +7459,52 @@ Object.assign(window, {
       return levelFor(storySave.cred.total);
     },
     openPerkOffer: () => openPerkOffer(),
+    startColdOpen: () => { startColdOpenSequence(); return { phase: coldOpen.phase, plan: coldOpenPlan }; },
+    getColdOpenState: () => ({ phase: coldOpen.phase, elapsed: coldOpen.elapsed, crashed: coldOpenCrashed, opening: storySave.opening, activeJob: missionEngine.getSnapshot()?.job.id ?? null }),
+    enterColdOpenGetaway: () => {
+      if (onFoot) toggleOnFoot();
+      coldOpenEntered = true;
+      const co = coldOpen.step(0.05, true, true);
+      if (co.grantHeatStars > 0) {
+        wantedDirector.setHeatDirect(co.grantHeatStars, car.position.x, car.position.z);
+        heat = wantedDirector.heat;
+        syncScoreHud();
+      }
+      if (co.markOpeningDone) {
+        storySave.opening = true;
+        flushStorySave();
+      }
+      return { phase: coldOpen.phase, heat: wantedDirector.stars, opening: storySave.opening };
+    },
+    triggerPayphoneJob: (jobId?: string) => openPayphoneBriefing(jobId),
+    getActiveJob: () => missionEngine.getSnapshot(),
+    completeActiveJob: () => {
+      const snap = missionEngine.getSnapshot();
+      if (!snap) return false;
+      const doneJob = snap.job;
+      missionEngine.activeJob = null;
+      missionEngine.passedIds.add(doneJob.id);
+      if (!storySave.missions.includes(doneJob.id)) storySave.missions.push(doneJob.id);
+      if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
+        storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
+      }
+      earnCash(doneJob.reward, `JOB PASSED: ${doneJob.title}`);
+      flushStorySave();
+      const outroLines = doneJob.outro && doneJob.outro.length > 0
+        ? doneJob.outro
+        : [{ who: 'VEX', text: 'Clean work. Wire just hit your account.' }];
+      frontDoor.openPanel(dialogueCard);
+      dialogueCard.show(
+        'MISSION PASSED',
+        doneJob.title,
+        outroLines,
+        `+$${doneJob.reward.toLocaleString()}`,
+        'CONTINUE',
+        controls.lastDevice !== 'touch',
+        () => frontDoor.closePanel(dialogueCard),
+      );
+      return true;
+    },
     fastForward: (seconds: number) => {
       const fixed = (loop as unknown as { onFixedUpdate: (dt: number) => void }).onFixedUpdate;
       for (let i = 0, n = Math.round(seconds * 60); i < n; i++) fixed(1 / 60);

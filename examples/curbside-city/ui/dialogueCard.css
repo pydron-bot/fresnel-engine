@@ -1,0 +1,84 @@
+/* --- Payphone & Mission Dialogue Card (1:1 original progress.css) --- */
+.dlg-card {
+  width: min(520px, 100%);
+}
+
+.dlg-lines {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.dlg-line {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 10px;
+  animation: ws-in 0.35s ease-out both;
+}
+
+.dlg-line:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.dlg-line:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+.dlg-who {
+  --who: var(--neon-pink);
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--who) 25%, #000);
+  box-shadow: inset 0 0 0 2px var(--who);
+  color: #fff;
+  font: italic 900 13px/1 var(--display-font);
+}
+
+.dlg-line[data-who='tuna'] .dlg-who { --who: var(--neon-yellow); }
+.dlg-line[data-who='pike'] .dlg-who { --who: #a6b4c8; }
+.dlg-line[data-who='clamp'] .dlg-who { --who: #ff8a3d; }
+.dlg-line[data-who='doreen'] .dlg-who { --who: #6fe3c1; }
+.dlg-line[data-who='lionel'] .dlg-who { --who: #b98cff; }
+.dlg-line[data-who='lull'] .dlg-who { --who: #ece6d6; }
+.dlg-line[data-who='manny'] .dlg-who { --who: #ff4f5e; }
+.dlg-line[data-who='todd'] .dlg-who { --who: #4fa3ff; }
+
+.dlg-text {
+  display: grid;
+  gap: 2px;
+  font: 600 clamp(12.5px, 3.8vmin, 15px)/1.35 var(--hud-font);
+  color: var(--ink);
+}
+
+.dlg-text b {
+  font: 900 10px/1 var(--hud-font);
+  letter-spacing: 0.22em;
+  color: var(--neon-cyan);
+}
+
+.dlg-reward {
+  padding-top: 8px;
+  text-align: center;
+  font: italic 900 clamp(18px, 6vmin, 26px)/1 var(--display-font);
+  color: var(--cash, #5dff9a);
+  text-shadow: 0 2px 0 rgb(0 40 16 / 0.6);
+}
+
+.dlg-reward:empty {
+  display: none;
+}
+
+.prog-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.prog-actions .mbtn {
+  flex: 1;
+  justify-content: center;
+  font-size: 13px;
+}
