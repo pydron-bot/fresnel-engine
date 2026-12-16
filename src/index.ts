@@ -539,6 +539,23 @@ export {
   type SkyBand,
 } from './world/timeOfDay';
 export {
+  julianDay,
+  obliquity,
+  sunEcliptic,
+  moonEcliptic,
+  eclipticToEquatorial,
+  greenwichSiderealTime,
+  equatorialToWorld,
+  equatorialDirection,
+  moonBrightness,
+  computeSkyEphemeris,
+  createSkyEphemeris,
+  moonPhaseName,
+  type EclipticPosition,
+  type Equatorial,
+  type SkyEphemeris,
+} from './world/astronomy';
+export {
   LAMP_HEIGHT,
   LAMP_ARM,
   LAMP_REACH2,

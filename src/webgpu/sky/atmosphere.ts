@@ -10,6 +10,8 @@ import * as THREE from 'three/webgpu';
 import {
   abs, atan, clamp, cos, dot, exp, float, Fn, max, mix, normalize, positionLocal, pow, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
+import { buildNightSky, type NightSkySystem, type NightSkyUpdate } from './nightSky';
+import { equatorialToWorld } from '../../world/astronomy';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -80,6 +82,8 @@ export interface AtmosphereSystem {
   autoExposure: number;
   /** Current blended weather state (for UI/cloud/fog/wind integration). */
   weather: WeatherState;
+  /** 6.16: stars, Milky Way and the phased moon (the star mesh is added to the scene with the dome). */
+  nightSky: NightSkySystem;
   /** Update LUTs (when sun/rayleigh/haze moves), weather state machine, snow, rainbow & auto exposure. */
   update(opts: {
     dt: number;
@@ -99,6 +103,11 @@ export interface AtmosphereSystem {
     underwater: number;
     autoExposureOn: boolean;
     manualExposure: number;
+    /**
+     * 6.16: the moon, its phase and the sky's rotation (GameSky computes them from `world/astronomy`). Without it a
+     * full moon stands opposite the sun (at least 20° up) and the stars turn with the sun, as before 6.16.
+     */
+    nightSky?: NightSkyUpdate;
   }): void;
   dispose(): void;
 }
@@ -289,6 +298,14 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const uSnow = uniform(0.0);
   const uRainbow = uniform(0.0);
 
+  const nightSky = buildNightSky(skyViewTex, noDepthLayer);
+  scene.add(nightSky.stars);
+  const fallbackMoon = new THREE.Vector3();
+  const fallbackCelestial: number[] = new Array(9);
+  const fallbackNight: NightSkyUpdate = {
+    sunDir: new THREE.Vector3(), night: 0, time: 0, moonDir: fallbackMoon, phaseAngle: 4, celestial: fallbackCelestial,
+  };
+
   const skyMat = new THREE.MeshBasicNodeMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -320,12 +337,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     const aboveHorizon = smoothstep(-0.02, 0.03, dir.y);
     col.addAssign(sunTint.mul(sunCore.mul(48.0).add(sunHalo)).mul(uSunDisc).mul(aboveHorizon));
 
-    // Soft silver moon disc opposite the sun at night
-    const moonDir = normalize(vec3(uSunDir.x.negate(), max(uSunDir.y.negate(), 0.35), uSunDir.z.negate()));
-    const cosMoon = dot(dir, moonDir);
-    const moonDisc = smoothstep(0.99965, 0.99985, cosMoon);
-    const moonGlow = pow(max(cosMoon, 0.0), 96.0).mul(0.28);
-    col.addAssign(vec3(0.72, 0.84, 1.0).mul(moonDisc.mul(2.8).add(moonGlow)).mul(uNight).mul(aboveHorizon));
+    // 6.16: the phased moon, its aureole and moonlit sky, and the Milky Way (`nightSky.ts`; stars are their own mesh).
+    col.addAssign(nightSky.domeColor(dir));
 
     // E10: Optical double rainbow around anti-solar point (42° primary bow + 51° reversed secondary bow + Alexander's dark band)
     const antiCos = dot(dir, uSunDir.negate());
@@ -381,6 +394,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     zenithColor,
     autoExposure: 1.0,
     weather,
+    nightSky,
     update(opts) {
       const { dt, time, sunDir, night, mode, rayleighSpace, weatherMode } = opts;
 
@@ -457,6 +471,19 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       uNight.value = night;
       uSunDisc.value = sunDir.y > -0.02 ? 1 : 0;
 
+      // ---- 6.16 night sky
+      let ns = opts.nightSky;
+      if (!ns) {
+        fallbackMoon.set(-sunDir.x, Math.max(-sunDir.y, 0.35), -sunDir.z).normalize();
+        equatorialToWorld(40, (Math.atan2(sunDir.z, sunDir.x) * 180) / Math.PI + 180, fallbackCelestial);
+        fallbackNight.sunDir.copy(sunDir);
+        fallbackNight.night = night;
+        fallbackNight.time = time;
+        ns = fallbackNight;
+      }
+      nightSky.update(ns);
+      nightSky.stars.visible &&= skyMesh.visible;
+
       // ---- E8: Physical illuminance Auto Exposure with EV-in → EV-out retargeting & smooth eye adaptation
       if (opts.autoExposureOn) {
         // Estimate scene illuminance (high noon ≈ 1.4, golden dusk ≈ 0.85, overcast ≈ 0.65, night ≈ 0.14)
@@ -476,6 +503,8 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
     dispose() {
       skyGeo.dispose();
       skyMat.dispose();
+      nightSky.stars.removeFromParent();
+      nightSky.dispose();
       skyViewTex.dispose();
     },
   };

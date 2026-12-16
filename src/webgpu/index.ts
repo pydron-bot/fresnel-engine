@@ -42,6 +42,8 @@ export * from './sky/atmosphere';
 export * from './sky/clouds';
 export * from './sky/froxels';
 export * from './sky/skylight';
+export * from './sky/nightSky';
+export { decodeStarCatalog, STAR_COUNT, type StarCatalog } from './sky/starCatalog';
 
 // ---- Water: Crest lake, planar mirror water, boat, stream, ripples, mud, 3D fluid
 export * from './water/water';

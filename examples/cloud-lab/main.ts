@@ -28,7 +28,16 @@ const pipeline = await GamePipeline.create(scene, camera, {
   },
 });
 // The IBL (so the sea's and glossy reflections) is baked from the real sky and clouds (6.14 envSource).
-const sky = new GameSky(scene, pipeline, { hour: Number(params.get('hour') ?? 15.5), envSource: params.get('env') === 'analytic' ? 'analytic' : 'atmosphere' });
+const sky = new GameSky(scene, pipeline, {
+  hour: Number(params.get('hour') ?? 15.5), envSource: params.get('env') === 'analytic' ? 'analytic' : 'atmosphere',
+  // 6.16 night sky: `?date=2026-08-12`, `?lat=-33`, `?sunpath=astro`, `?moonphase=0.5`, `?moonscale=2`.
+  ...(params.get('date') ? { date: params.get('date')! } : {}),
+  latitude: Number(params.get('lat') ?? 40),
+  sunPath: params.get('sunpath') === 'astro' ? 'astronomical' : 'stylized',
+  moonScale: Number(params.get('moonscale') ?? 1),
+  lightPollution: Number(params.get('bortle') ?? 3),
+});
+if (params.has('moonphase')) sky.moonPhase = Number(params.get('moonphase'));
 const cs = sky.cloudSystem as CloudSystem;
 if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
 if (params.get('quality') === 'classic') Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
@@ -362,6 +371,7 @@ function loadType(name: string): void {
   }
 }
 loadType(params.get('type') ?? 'Fair-weather mix');
+if (params.get('clear') === '1') Object.assign(state, { preset: '', coverage: 0, midOn: false, cirrus: 0, cirrocumulus: 0, cirrostratus: 0 });
 function applyLook(): void {
   sky.cloudCoverage = state.coverage;
   sky.cloudLook = {
@@ -524,6 +534,14 @@ function photoScene(name: string): void {
   refreshAll();
 }
 
+let frameNo = 0;
+if (params.get('look') === 'moon') lookAtMoon();
+else if (params.get('look')) {
+  const [yaw, pitch] = params.get('look')!.split(',').map(Number);
+  look.yaw = THREE.MathUtils.degToRad(-yaw); look.pitch = THREE.MathUtils.degToRad(pitch);
+}
+if (params.get('fov')) { camera.fov = Number(params.get('fov')); camera.updateProjectionMatrix(); }
+
 h3('Fly');
 buttons([
   ['🌳 Ground', () => { tour = false; goTo('ground'); }],
@@ -611,6 +629,67 @@ buttons([
   ['Twilight', () => setSun(270, -4)],
 ]);
 panel.insertAdjacentHTML('beforeend', '<p class="hint">Drag the sun: click or drag anywhere on the view to put the sun there. Azimuth is clockwise from north (90° = east).</p>');
+
+h3('Night sky');
+{
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<label>Date</label><input type="date" style="flex:1"><output></output>';
+  const input = row.querySelector('input')!;
+  const sync = () => { input.value = new Date(sky.day).toISOString().slice(0, 10); };
+  input.onchange = () => { if (input.value) { sky.setDate(input.value); refreshAll(); } };
+  refreshers.push(sync);
+  panel.appendChild(row);
+}
+{
+  const row = document.createElement('div');
+  row.className = 'row';
+  row.innerHTML = '<label>Latitude</label><input type="range" min="-80" max="80" step="0.5"><output></output>';
+  const input = row.querySelector('input')!, out = row.querySelector('output')!;
+  const sync = () => { input.value = String(sky.latitude); out.textContent = `${Math.abs(sky.latitude).toFixed(1)}°${sky.latitude >= 0 ? 'N' : 'S'}`; };
+  input.oninput = () => { sky.latitude = Number(input.value); sync(); };
+  refreshers.push(sync);
+  panel.appendChild(row);
+}
+select('Sun path', ['stylized', 'astronomical'], () => sky.sunPath, (v) => { sky.sunPath = v as 'stylized' | 'astronomical'; sky.invalidateEnvironment(); });
+const PHASES: Record<string, number | null> = {
+  'Follow the date': null, 'New moon': 0, 'Waxing crescent': 0.12, 'First quarter': 0.25, 'Waxing gibbous': 0.38,
+  'Full moon': 0.5, 'Waning gibbous': 0.62, 'Last quarter': 0.75, 'Waning crescent': 0.88,
+};
+select('Moon phase', Object.keys(PHASES), () => Object.keys(PHASES).find((k) => PHASES[k] === sky.moonPhase) ?? 'Follow the date', (v) => { sky.moonPhase = PHASES[v]; });
+{
+  const mk = (label: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void, fmt = (v: number) => v.toFixed(2)) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+    const input = row.querySelector('input')!, out = row.querySelector('output')!;
+    const sync = () => { input.value = String(get()); out.textContent = fmt(get()); };
+    input.oninput = () => { set(Number(input.value)); sync(); };
+    refreshers.push(sync);
+    panel.appendChild(row);
+  };
+  mk('Moon size', 1, 4, 0.05, () => sky.moonScale, (v) => { sky.moonScale = v; }, (v) => `${v.toFixed(2)}×`);
+  mk('Stars', 0, 3, 0.05, () => sky.starBrightness, (v) => { sky.starBrightness = v; });
+  mk('Milky Way', 0, 3, 0.05, () => sky.milkyWay, (v) => { sky.milkyWay = v; });
+  mk('Light pollution', 1, 9, 0.1, () => sky.lightPollution, (v) => { sky.lightPollution = v; }, (v) => `Bortle ${v.toFixed(1)}`);
+  mk('City glow from', -1, 360, 1, () => sky.lightDomeAzimuth ?? -1, (v) => { sky.lightDomeAzimuth = v < 0 ? null : v; }, (v) => (v < 0 ? 'all round' : `${v.toFixed(0)}°`));
+  mk('Moonless floor', 0, 1, 0.01, () => sky.nightLightFloor, (v) => { sky.nightLightFloor = v; });
+}
+panel.insertAdjacentHTML('beforeend', '<p class="hint" id="moonInfo"></p>');
+const moonInfo = document.getElementById('moonInfo')!;
+function lookAtMoon(): void {
+  sky.update(camera.position, 0);
+  const d = sky.moonDir;
+  tour = false;
+  look.yaw = Math.atan2(-d.x, -d.z);
+  look.pitch = THREE.MathUtils.clamp(Math.asin(d.y), -0.3, 1.45);
+}
+buttons([
+  ['🌙 Look at moon', () => lookAtMoon()],
+  ['✨ Look up', () => { tour = false; look.pitch = 1.2; }],
+  ['Midnight', () => { state.sunFollow = true; state.timeScale = 0; state.hour = 0; applyLook(); }],
+  ['Dusk', () => { state.sunFollow = true; state.timeScale = 0; state.hour = 18.9; applyLook(); }],
+]);
 
 h3('Photo match');
 select('Scene', ['(none)', ...Object.keys(PHOTO_SCENES)], () => '(none)', (v) => photoScene(v));
@@ -828,6 +907,9 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   ema += ((dt * 1000) - ema) * 0.05;
+  if (frameNo++ % 15 === 0) {
+    moonInfo.textContent = `${sky.dateTime.toISOString().slice(0, 16).replace('T', ' ')} UTC · ${sky.moonPhaseName}, ${(sky.moonIllumination * 100).toFixed(0)}% lit · moon ${(Math.asin(sky.moonDir.y) * 57.3).toFixed(0)}° up`;
+  }
   if (state.timeScale > 0) {
     state.hour = (state.hour + (dt * state.timeScale) / 3600) % 24;
     sky.hour = state.hour;

@@ -1,5 +1,59 @@
 # Changelog
 
+## 6.16.0
+
+### Night sky: real stars, the Milky Way, and a moon with real phases
+- **Astronomy** (`src/world/astronomy.ts`, exported from the root): the sun (Meeus ch. 25) and the moon (ch. 47, the
+  larger periodic terms, plus topocentric parallax) for any instant, sidereal time, horizon coordinates, the phase
+  angle, lit fraction and synodic phase, and Allen's moon-brightness law. Pure maths, allocation-free.
+- **Stars** (`src/webgpu/sky/nightSky.ts`): the Yale Bright Star Catalogue, 9096 stars to V ≈ 8 packed at 6 bytes a
+  star into `starCatalog.ts` (`scripts/build-stars.mjs` regenerates it), drawn as pixel-sized Gaussian points in
+  their own colours (Planckian locus, desaturated as the dark-adapted eye sees them). The field turns with local
+  sidereal time and latitude, so the real constellations rise and set in the right places. A star shows only when it
+  beats the sky behind it: its magnitude is compared with a limiting magnitude taken from the sky-view LUT in its
+  direction. Stars come out one by one through twilight, the brightest first, later near the bright horizon. A bright
+  moon drowns the faint ones. Air-mass extinction dims and reddens them low down, and they twinkle hardest there.
+- **Milky Way**, procedural on the true galactic plane: the bulge in Sagittarius, the Cygnus star clouds, the Great
+  Rift and other dust lanes, the faint anticentre, and the Magellanic Clouds. It shows only under a dark, moonless sky.
+- **Moon**: the old fixed silver disc opposite the sun is gone. The moon is now a sphere lit from the sun at the real
+  phase angle, so the bright limb always faces the sun and the terminator tilts as the moon crosses the sky.
+  - Lommel–Seeliger reflectance with an opposition surge: a full moon is flat-bright to the limb, and a quarter moon
+    gives about 1/11 of a full moon's light.
+  - Earthshine on the dark side, strongest at a thin crescent.
+  - The near side's maria and the rays of Tycho, Copernicus, Kepler and Aristarchus, baked procedurally at their
+    selenographic positions, with lunar north toward the celestial pole.
+  - A rough terminator, reddening near the horizon, an aureole, and a moonlit sky.
+  - By day, a pale disc on the blue.
+- **Light pollution** (`GameSky.lightPollution`, Bortle 1–9, default 3, rural): artificial skyglow brightens the sky,
+  brightest toward the horizon, sodium/LED orange that turns whiter in the brightest classes. The same contrast test
+  then drowns the faint stars. The zenith limiting magnitude runs from 7.6 (Bortle 1) through 6.6 (3) to 3.6 (9).
+  The Milky Way fades out from class 4 and is gone by 6–7. `lightDomeAzimuth` puts a town's light dome on one
+  horizon.
+- **`GameSky`**:
+  - `date` (default 2026-02-27: a waxing gibbous moon up through the afternoon and evening, Orion in the evening sky),
+    `latitude` (default 40°N) and `longitude`; `hour` is local mean solar time. The day moves on when `hour` wraps
+    past midnight, so a running clock goes through the lunar month.
+  - `setDate()`, `dateTime`, `ephemeris`, `moonDir`, `moonIllumination` and `moonPhaseName`.
+  - `moonPhase` pins a phase (0 new … 0.5 full).
+  - `moonScale` (default 1, the real 0.52°), `starBrightness` and `milkyWay`.
+  - `sunPath: 'astronomical'` (opt-in) puts the sun where it really is for the date and latitude: short low winter
+    days, long summer ones, the midnight sun. The default `'stylized'` keeps every game's sun path. On it, the moon
+    rides the sun's own arc, as many hours behind as its elongation (a crescent sets just after the sun, a full moon
+    is high at midnight).
+- **Moonlight** ('physical' mode): the night key light now comes from the moon while it is up, with its strength
+  following the phase and altitude. `nightLightFloor` (default 0.35) is the fraction of full-moon light kept on a
+  moonless night, so a new-moon night is darker but still playable; 0 is fully physical. 'keyframes' lighting
+  (Curbside) is unchanged; its sky dome gets the stars and moon.
+- `buildAtmosphere` owns the night sky (`atmosphere.nightSky`). Callers that don't pass `nightSky` to `update`
+  (Render Lab) get a full moon opposite the sun, as before, plus stars.
+- **Cloud Lab**: a Night sky section with date, latitude, sun path, moon phase, moon size, stars, Milky Way, light
+  pollution, city-glow direction and the moonless floor. There is a live phase readout and Look at moon / Look up /
+  Midnight / Dusk buttons. URL switches: `?date=`, `?lat=`, `?sunpath=astro`, `?moonphase=`, `?moonscale=`,
+  `?bortle=`, `?look=moon|az,el`, `?fov=`, `?clear=1`.
+- Tests: `tests/astronomy.test.ts` checks Meeus' worked examples 25.a, 47.a and 48.a, the January–February 2024
+  full, new and first-quarter moons, Polaris at the observer's latitude, London's midsummer noon sun and the
+  equinox sunrise. It also covers the catalogue decode (Sirius first, at its place) and star colours.
+
 ## 6.15.5
 
 ### Cloud Lab: clouds painted over the mountains from the beach

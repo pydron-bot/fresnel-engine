@@ -33,6 +33,8 @@ import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } 
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
 import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
+import { computeSkyEphemeris, createSkyEphemeris, moonPhaseName, type SkyEphemeris } from '../../world/astronomy';
+import type { NightSkyUpdate } from '../sky/nightSky';
 
 /**
  * v6.6.2: the key light (and its shadows) turns in steps of this, rad (0.2°: a 12 m wall's shadow end moves ~4 cm a
@@ -69,6 +71,26 @@ export interface GameSkyOptions {
   timeOfDay?: 'physical' | 'keyframes';
   /** 'keyframes' only: scene IBL strength at a key's `env` of 1 (day); it scales with the keys (0.25 at night). Default 0.5. */
   envFill?: number;
+  /**
+   * 6.16 — the calendar day (its UTC date is used; `hour` is the local mean solar time): drives the moon's phase and
+   * position and the stars. Advances a day each time `hour` wraps past midnight. Default 2026-02-27 (a waxing gibbous
+   * moon up through the afternoon and evening, Orion in the evening sky).
+   */
+  date?: Date | string | number;
+  /** 6.16 — the observer's latitude, degrees north (default 40): how the stars and the moon wheel across the sky. */
+  latitude?: number;
+  /** 6.16 — longitude, degrees east (default 0): turns local solar time into universal time. */
+  longitude?: number;
+  /**
+   * 6.16 — the sun's path in 'physical' mode: 'stylized' (default, the engine's long-standing arc: up at 6, down at 18,
+   * high in the south) or 'astronomical' — where the real sun is for `date`, `latitude` and `hour` (short low winter
+   * days, long summer ones, the midnight sun past the polar circles), with the moon and stars placed exactly.
+   */
+  sunPath?: 'stylized' | 'astronomical';
+  /** 6.16 — the moon's apparent size × (default 1: its real 0.52°; games often like 2–3). */
+  moonScale?: number;
+  /** 6.16 — light pollution, Bortle scale 1–9 (default 3, rural). See {@link GameSky.lightPollution}. */
+  lightPollution?: number;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -157,6 +179,65 @@ export class GameSky implements PipelineSkySource {
   readonly skyState: SkyState = createSkyState();
   readonly mode: 'physical' | 'keyframes';
 
+  // ---- 6.16 night sky
+  /** The calendar day (UTC midnight, ms); `hour` is the time on it. Advances / goes back when `hour` wraps. */
+  day: number;
+  /** Observer latitude / longitude, degrees (north / east positive). */
+  latitude: number;
+  longitude: number;
+  /** See {@link GameSkyOptions.sunPath}. */
+  sunPath: 'stylized' | 'astronomical';
+  /** Pin the moon's phase, 0..1 of the synodic cycle (0 new, 0.25 first quarter, 0.5 full); `null` follows the date. */
+  moonPhase: number | null = null;
+  /** Night-sky multipliers: star brightness (0 hides them), Milky Way, moon size. */
+  starBrightness = 1;
+  milkyWay = 1;
+  moonScale: number;
+  /**
+   * Moonlight never drops below this fraction of a full moon's (default 0.35): a stand-in for starlight, airglow and
+   * the dark-adapted eye, so a new-moon night is darker but still playable. 0 = physical (black on a moonless night).
+   */
+  nightLightFloor = 0.35;
+  /**
+   * Light pollution where the player stands, Bortle scale 1 (pristine, Milky Way blazing, stars to mag 7.6) … 9 (inner
+   * city: orange-grey sky, a few dozen stars). Default 3 (rural). Fractions blend.
+   */
+  lightPollution = 3;
+  /** Direction (azimuth °, clockwise from north) of the nearest town's light dome; `null` = skyglow all round. */
+  lightDomeAzimuth: number | null = null;
+  /** Sun, moon, phase and sky rotation this frame (`world/astronomy`). */
+  readonly ephemeris: SkyEphemeris = createSkyEphemeris();
+  /** Unit vector toward the moon as drawn (in 'stylized' and 'keyframes' modes it follows the sun's arc, lagging by its phase). */
+  readonly moonDir = new THREE.Vector3(0, 1, 0);
+  /** Lit fraction of the moon's disc, 0..1. */
+  get moonIllumination(): number { return this.ephemeris.illumination; }
+  /** The moon's phase name ('Waxing gibbous', …). */
+  get moonPhaseName(): string { return moonPhaseName(this.ephemeris.phase); }
+  /** The instant `day` + `hour` stands for (UTC). */
+  get dateTime(): Date { return new Date(this.instantMs()); }
+  /** Set the calendar day (and optionally the hour). */
+  setDate(date: Date | string | number, hour?: number): void {
+    const d = new Date(date);
+    this.day = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+    if (hour !== undefined) this.hour = hour;
+    this.lastHour = this.hour;
+  }
+  private lastHour: number;
+  private readonly nightUpdate: NightSkyUpdate;
+  private readonly arr3: [number, number, number] = [0, 0, 0];
+  private instantMs(): number {
+    return this.day + (this.hour - this.longitude / 15) * 3600000;
+  }
+  /** The sun's arc in the current mode, unclamped, at any hour (the moon rides it, lagging by its elongation). */
+  private arcAt(hour: number, out: THREE.Vector3): THREE.Vector3 {
+    if (this.mode === 'keyframes') {
+      skySunDirection(hour, this.arr3);
+      return out.set(this.arr3[0], this.arr3[1], this.arr3[2]);
+    }
+    const angle = ((hour - 6) / 24) * Math.PI * 2;
+    return out.set(Math.cos(angle) * 0.82, Math.sin(angle), 0.56).normalize();
+  }
+
   private readonly pipeline: GamePipeline;
   private readonly scene: THREE.Scene;
   private readonly shadowHalfSpan: number;
@@ -211,6 +292,17 @@ export class GameSky implements PipelineSkySource {
     this.envCos = Math.cos(THREE.MathUtils.degToRad(opts.envRefreshDegrees ?? 2));
     this.mode = opts.timeOfDay ?? 'physical';
     this.envFill = opts.envFill ?? 0.5;
+    this.day = 0;
+    this.latitude = opts.latitude ?? 40;
+    this.longitude = opts.longitude ?? 0;
+    this.sunPath = opts.sunPath ?? 'stylized';
+    this.moonScale = opts.moonScale ?? 1;
+    this.lightPollution = opts.lightPollution ?? 3;
+    this.lastHour = this.hour;
+    this.setDate(opts.date ?? '2026-02-27T00:00:00Z');
+    this.nightUpdate = {
+      sunDir: this.sunDir, night: 0, time: 0, moonDir: this.moonDir, phaseAngle: 0, celestial: this.ephemeris.celestial,
+    };
 
     this.hemi = new THREE.HemisphereLight(0x8fb5ff, 0x3b352c, 0.65);
     this.sun = new THREE.DirectionalLight(0xffe0b2, 2.8);
@@ -270,6 +362,13 @@ export class GameSky implements PipelineSkySource {
     if (this.disposed) return;
     this.time += dt;
     const keyed = this.mode === 'keyframes';
+    // 6.16: a clock that wraps past midnight moves the calendar on (or back) a day.
+    const dh = this.hour - this.lastHour;
+    if (dh < -12) this.day += 86400000;
+    else if (dh > 12) this.day -= 86400000;
+    this.lastHour = this.hour;
+    const eph = computeSkyEphemeris(this.instantMs(), this.latitude, this.longitude, this.ephemeris, this.moonPhase);
+    const astro = !keyed && this.sunPath === 'astronomical';
     let elev: number;
     if (keyed) {
       // The keys light the scene; the dome's sun sets below the horizon (C¹) so the physical sky darkens at night.
@@ -286,6 +385,10 @@ export class GameSky implements PipelineSkySource {
       const angle = ((this.hour - 6) / 24) * Math.PI * 2;
       elev = Math.sin(angle);
       this.sunDir.set(Math.cos(angle) * 0.82, Math.max(-0.4, elev), 0.56).normalize();
+      if (astro) {
+        this.sunDir.set(eph.sunDir[0], eph.sunDir[1], eph.sunDir[2]);
+        elev = this.sunDir.y;
+      }
       const o = this.sunOverride;
       if (o) {
         const az = THREE.MathUtils.degToRad(o.azimuth), el = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(o.elevation, -24, 90));
@@ -297,9 +400,25 @@ export class GameSky implements PipelineSkySource {
     }
     const dusk = Math.max(0, 1 - Math.abs(elev - 0.12) / 0.24) * (1 - this.night * 0.6);
 
+    // 6.16: the moon. Astronomical: where it really is. Otherwise on the sun's own arc, as many hours behind the sun as
+    // its elongation (15° an hour): a thin crescent sets just after the sun, a full moon rides high at midnight.
+    if (astro && !this.sunOverride) this.moonDir.set(eph.moonDir[0], eph.moonDir[1], eph.moonDir[2]);
+    else this.arcAt(this.hour - eph.elongation / 15, this.moonDir);
+    const nu = this.nightUpdate;
+    nu.night = this.night;
+    nu.time = this.time;
+    nu.phaseAngle = eph.phaseAngle;
+    nu.moonDistance = eph.moonDistance;
+    nu.starBrightness = this.starBrightness;
+    nu.milkyWay = this.milkyWay;
+    nu.moonScale = this.moonScale;
+    nu.lightPollution = this.lightPollution;
+    nu.lightDomeAzimuth = this.lightDomeAzimuth;
+
     const s = this.pipeline.settings;
     const atmo = this.atmosphere;
     atmo.update({
+      nightSky: nu,
       dt,
       time: this.time,
       sunDir: this.sunDir,
@@ -338,11 +457,19 @@ export class GameSky implements PipelineSkySource {
     } else {
       this.sunColor.setRGB(1, 0.55 + 0.45 * smoothstep(sunEl, 0.0, 0.5), 0.25 + 0.75 * smoothstep(sunEl, 0.02, 0.6)).lerp(this.cSunDusk, dusk * 0.35);
       const moon = this.night > 0.55;
-      keyDir = moon ? this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize() : this.keyDir.copy(this.sunDir);
       if (moon) {
+        // 6.16: moonlight from the moon itself while it is up (never grazing: ≥ 14° for the shadow map), its
+        // strength following the phase (a quarter moon gives ~1/11 of a full one) down to `nightLightFloor`; with
+        // the moon down the floor's light comes from high opposite the sun, as before 6.16.
+        const lit = atmo.nightSky.moonLight;
+        const upW = smoothstep(this.moonDir.y, 0.0, 0.12);
+        const fallback = this.keyDir.set(-this.sunDir.x, Math.max(0.35, -this.sunDir.y), -this.sunDir.z).normalize();
+        this.snap.set(this.moonDir.x, Math.max(0.25, this.moonDir.y), this.moonDir.z).normalize();
+        keyDir = fallback.lerp(this.snap, upW).normalize();
         this.sun.color.copy(this.cMoon);
-        this.sun.intensity = 0.3 * smoothstep(this.night, 0.55, 1) * this.sunIntensity;
+        this.sun.intensity = 0.3 * Math.max(this.nightLightFloor, lit) * smoothstep(this.night, 0.55, 1) * this.sunIntensity;
       } else {
+        keyDir = this.keyDir.copy(this.sunDir);
         this.sun.color.copy(this.sunColor);
         this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity;
       }
@@ -370,6 +497,7 @@ export class GameSky implements PipelineSkySource {
     const dome = atmo.skyMesh;
     dome.position.copy(cameraPos);
     dome.scale.setScalar(Math.min(1, (cam.far * 0.92) / 4500));
+    atmo.nightSky.place(cameraPos, dome.scale.x * 4500 * 0.97);
 
     // Clouds.
     const cs = this.cloudSystem;
