@@ -29,6 +29,11 @@ export interface GpuRendererOptions {
   maxStageBindings?: number;
   /** Called with a human-readable message on fatal init failure, device loss or WebGL context loss. */
   onFatal?: (message: string) => void;
+  /**
+   * Called once when the GPU device (WebGPU) or the context (WebGL 2) is lost, after `onFatal`: not for a renderer
+   * let go with {@link releaseGpuRenderer}. Everything drawn after this fails; a game stops and recovers (reloads).
+   */
+  onLost?: (message: string) => void;
   /** Apply the three r186 leak workarounds (`installGpuLeakWorkarounds`). Default true. */
   leakWorkarounds?: boolean;
   /** Extra `WebGPURenderer` parameters. */
@@ -90,6 +95,38 @@ export function stageBindingLimitOf(renderer: THREE.WebGPURenderer): number {
   return gl ? Number(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)) || 16 : 16;
 }
 
+/** Renderers let go on purpose ({@link releaseGpuRenderer}): their device's loss is expected, not reported. */
+const released = new WeakSet<object>();
+
+/**
+ * Let go of a renderer's GPU now, before the page navigates (a map switch reloads the page): three's caches, the
+ * WebGPU device destroyed (`WebGPUBackend.dispose` destroys a device it requested), or the WebGL 2 context lost on
+ * purpose. A browser frees a page's GPU memory when it gets round to it, which can be after the next page has
+ * allocated its own (iOS Safari: two maps' worth at once, then a lost device). Idempotent; its loss isn't reported.
+ */
+export async function releaseGpuRenderer(renderer: THREE.WebGPURenderer): Promise<void> {
+  if (released.has(renderer)) return;
+  released.add(renderer);
+  const backend = renderer.backend as unknown as { device?: { destroy?: () => void } | null; gl?: WebGL2RenderingContext | null };
+  const device = backend.device ?? null;
+  const gl = backend.gl ?? null;
+  try {
+    await renderer.dispose();
+  } catch {
+    // A renderer whose device is already gone can throw on the way down: the destroy below still runs.
+  }
+  try {
+    device?.destroy?.();
+  } catch {
+    /* already destroyed */
+  }
+  try {
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch {
+    /* already lost */
+  }
+}
+
 /**
  * Create and initialise a `WebGPURenderer`: negotiated limits, WebGL 2 fallback on init failure, device/context
  * loss reporting. Throws (after calling `onFatal`) only when neither backend starts.
@@ -128,16 +165,25 @@ export async function createGpuRenderer(opts: GpuRendererOptions = {}): Promise<
   const isWebGPU = isWebGpuBackend(renderer);
   // WebGL 2: one GPU timer query at a time (three's render and compute pools each start their own; v6.6.2).
   if (!isWebGPU) guardTimerQueries(renderer.backend);
-  // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen.
+  // Surface GPU device loss or WebGL context loss immediately instead of leaving a silent black screen (not for a
+  // renderer released on purpose: `releaseGpuRenderer`).
+  let lostOnce = false;
+  const lost = (m: string) => {
+    if (lostOnce || released.has(renderer)) return;
+    lostOnce = true;
+    onFatal(m);
+    opts.onLost?.(m);
+  };
   if (isWebGPU) {
     const dev = (renderer.backend as unknown as { device?: { lost?: Promise<{ reason?: string; message?: string }> } }).device;
     dev?.lost?.then((info) => {
-      if (info.reason !== 'destroyed') onFatal(`WebGPU device lost (${info.reason}): ${info.message || 'GPU memory/driver reset'}`);
+      // 'destroyed' is `device.destroy()`: by the page itself (a release), or by a page that broke it (a test).
+      if (info.reason !== 'destroyed' || !released.has(renderer)) lost(`WebGPU device lost (${info.reason}): ${info.message || 'GPU memory/driver reset'}`);
     });
   }
   renderer.domElement.addEventListener('webglcontextlost', (ev) => {
     ev.preventDefault();
-    onFatal('WebGL 2 context lost (browser reclaimed GPU memory).');
+    lost('WebGL 2 context lost (browser reclaimed GPU memory).');
   });
   const hasGpu = typeof navigator !== 'undefined' && 'gpu' in navigator;
   const backendWhy = isWebGPU

@@ -122,6 +122,7 @@ import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
+import { recoverFromGpuLoss, releaseThenGo, showGpuLost } from './gpuRecovery';
 import { LOAD_SIZES, PHONE_DRAW_DISTANCE, PHONE_PICKUP_DISTANCE, PHONE_PROP_DISTANCE, loadSizesOf } from './tierSizes';
 import { CurbsideRampMesh } from './rampMesh';
 import { CurbsideStreetDamage, KNOCKABLE, type CarKnockContext } from './streetDamage';
@@ -370,14 +371,17 @@ scene.add(camera);
  * load-time prewarm compiles it; nothing about it changes mid-game but uniforms.
  */
 const curbsideGrade = createAgxGradeUniforms(CURBSIDE_GRADE_TUNING);
+/** 6.14.1: the GPU lost (or a frame threw): recover once (`gpuRecovery.ts`, wired once the crossing is up). */
+let onGpuLost: (why: string) => void = () => {};
 // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
 const pipeline = await GamePipeline.create(scene, camera, {
   bloomStrength: curbsideBloomForNight(0).strength,
   bloomThreshold: true,
   toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
   onFatal: (m) => {
-    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
+    document.body.insertAdjacentHTML('beforeend', `<pre class="curbside-fatal" style="position:fixed;inset:auto 10px 10px 10px;z-index:99;color:#fca5a5;white-space:pre-wrap;font-size:11px">${m}</pre>`);
   },
+  onLost: (m) => onGpuLost(m),
 });
 /**
  * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
@@ -3947,7 +3951,7 @@ const parityModal = new ParityModalController({
     save.save({ cash });
     const u = new URL(window.location.href);
     u.searchParams.set('map', targetId);
-    window.location.href = u.toString();
+    void releaseThenGo(loop, pipeline, () => (window.location.href = u.toString()));
   },
   onImportCustomMap: (jsonText) => {
     try {
@@ -4255,7 +4259,7 @@ frontDoor.title.addStandardEntries({
     const u = new URL(location.href);
     u.searchParams.set('map', worldId);
     u.searchParams.set('play', '1');
-    location.assign(u.toString());
+    void releaseThenGo(loop, pipeline, () => location.assign(u.toString()));
   },
   onMyMaps: () => {
     frontDoor.title.hide();
@@ -7090,17 +7094,29 @@ const crossing = createCrossing(cityData, currentMapId, {
     const u = new URL(window.location.href);
     u.searchParams.set('map', to);
     for (const k of ['look', 'hour', 'rain']) u.searchParams.delete(k);
-    window.location.href = u.toString();
+    // 6.14.1: the loop stopped and this page's GPU let go before the next map loads (behind the mist's card).
+    void releaseThenGo(loop, pipeline, () => (window.location.href = u.toString()));
   },
   notice: (text) => showToast(text),
   stores: crossingStores,
 });
 (window as unknown as { curbsideDemo: Record<string, unknown> }).curbsideDemo.crossing = crossing;
 // Arriving over the bridge: on the far road once the car models are in (before the warm-up, which compiles the car).
-{
-  const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
-  if (arrival) void curbsideAssetsReady.then(() => crossing.arrive(arrival));
-}
+const arrival = waitingHandoff(currentMapId, crossingStores, (a) => a in VEHICLE_SPECS);
+let arrivalDone = !arrival;
+if (arrival) void curbsideAssetsReady.then(() => ((arrivalDone = true), crossing.arrive(arrival)));
+// 6.14.1: the GPU lost (or a frame threw): stop, and reload once into this map with play kept (`gpuRecovery.ts`).
+onGpuLost = (why) => recoverFromGpuLoss(why, {
+  loop, pipeline, stores: crossingStores,
+  snapshot: () => (arrivalDone ? crossing.snapshot() : arrival),
+  save: () => save.save({ cash }),
+  cover: () => (document.querySelectorAll('.curbside-fatal').forEach((e) => e.remove()), loader.show('renderer')),
+  reload: () => location.reload(),
+  giveUp: (w) => showGpuLost(document, w, () => location.reload()),
+});
+if (pipeline.failed) onGpuLost(pipeline.failed);
+// A page restored from the back/forward cache after it let its GPU go (a crossing, then Back) starts afresh.
+window.addEventListener('pageshow', (e) => e.persisted && !pipeline.renderer.domElement.isConnected && location.reload());
 
 /**
  * Compile every pipeline play can need before play needs it (a pipeline compiled mid-game is a multi-second freeze

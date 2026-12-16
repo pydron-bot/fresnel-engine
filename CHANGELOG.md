@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Curbside: no water rings round cars on bridges (`fix-6141`)
+- `visualParity.waterAt` (`examples/curbside-city/curbsideWorld.ts`), which picks the bodies that get rings, a wake and splashes (`CurbsidePhase6World.addBody`) and where the tyres leave no marks (`CarFx` `wetAt`), only read the coast field, where a causeway is sea: every car on a bridge had rings and a wake under it, and the island ground drew its foam under the deck. It is now the original's `islandWater(...).wet` (`island/islandBuoys.ts` `waterAt`, which takes a floor `y` now as the original's does): past the shore's grace, not on a causeway (or any road over the water) or a pier's deck. Bodies in the sea off the bridge still get their rings and wake; the tyres mark a bridge's road again.
+- Tests: every causeway sample over the sea on the City and Low Key, down the middle and in both lanes, gets no ring; a point 10 m off its side does; a car on the deck leaves no wake or foam in the ground's water field, one in the sea does (`tests/curbsidePhase6.test.ts`).
+
+### Curbside: the iPhone WebGPU crash after crossing back (`fix-6141`)
+- Before a crossing (and the debug map switch and the title's world switch) navigates, the loop stops and the page lets go of its GPU first (`gpuRecovery.ts` `releaseThenGo`: `GamePipeline.release()`, at most 1.5 s), so the next map doesn't load while this one's device still holds its memory.
+- When the GPU goes (the device or WebGL 2 context lost, or a frame that throws, as the iPhone's `createCommandEncoder`), the game stops and recovers once: the same map reloaded behind the loading screen and the mist (`BACK IN <map>`) with play picked up where it was (`Crossing.snapshot()`: the car, health, armour, stars, nitro, hour, weather and the spot; a hand-off with `resume`, read only on its own map). A second loss within 150 s of a recovery isn't retried in a loop: one card says what happened, with a reload. A page restored from the back/forward cache after letting its GPU go reloads.
+- Engine: `GamePipeline` takes `onLost` (called once on a lost device or context, or the first frame that throws), exposes `failed`, and draws nothing once failed (one report, not one per frame); `GamePipeline.release()` disposes and waits for the GPU to be let go; `releaseGpuRenderer()` (`src/webgpu/core/renderer.ts`) disposes a renderer, destroys its device (or loses its WebGL 2 context) and keeps that from being reported as a loss; `createGpuRenderer` takes `onLost`, and a `device.destroy()` the page didn't ask for is now reported as a loss.
+- Traffic (`TrafficSystem`, `src/ai/traffic.ts`): cars far off come back round the player as the original's population upkeep does, at most 4 every 0.25 s (until now every car out past 140 m came back in the same frame: arriving over a bridge put 20–26 of the 62 phone-tier cars on the bridge round the player at once), and never onto a causeway lane heading for its dead end (the original's "not onto a causeway heading for its barrier").
+- Tests: `tests/curbsideGpuRecovery.test.ts`, `tests/curbsideArrivalTraffic.test.ts`, `tests/gamePipelineEffects.test.ts`; the three seeded traffic snapshots (`tests/examples/__fixtures__/curbside-sim-golden.json`) re-captured for the respawn pace. Headless repro logs, captures and the scripts that made them: `docs/fix-6141/`.
+
 ## 6.14.0
 
 ### Tier-change freeze fix (`ext/tier-freeze-fix`)

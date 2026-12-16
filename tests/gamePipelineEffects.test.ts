@@ -67,3 +67,45 @@ describe('GamePipeline.stats', () => {
     expect(stats).toEqual({ draws: 310, triangles: 1_200_000 });
   });
 });
+
+describe('GamePipeline: a lost or broken GPU (6.14.1)', () => {
+  // A user's iPhone (iOS Safari WebGPU) after a crossing: `createCommandEncoder` threw on a lost device, every frame.
+  it('reports the first frame that throws once (onFatal, onLost), then draws nothing more: no error per frame', () => {
+    const fatal: string[] = [];
+    const lost: string[] = [];
+    let frames = 0;
+    const fake = {
+      disposed: false,
+      failedWhy: null as string | null,
+      backendName: 'WebGPU',
+      perf: { renderBegin() {}, renderEnd() {} },
+      renderer: { info: { render: { drawCalls: 0, triangles: 0 } } },
+      onFatal: (m: string) => fatal.push(m),
+      onLost: (m: string) => lost.push(m),
+      fail: (gpu.GamePipeline.prototype as unknown as { fail: unknown }).fail,
+      overrides: { apply() {}, restore() {} },
+      // The real frame (its catch is the one that reports), round a post chain on a dead device.
+      renderFrame: (gpu.GamePipeline.prototype as unknown as { renderFrame: unknown }).renderFrame,
+      resizeRebuildAt: 0,
+      dirty: false,
+      time: 0,
+      frame: {},
+      sky: null,
+      settings: {},
+      post: {
+        update() {},
+        render() {
+          frames++;
+          throw new TypeError('createCommandEncoder');
+        },
+      },
+    };
+    const render = () => gpu.GamePipeline.prototype.render.call(fake as never, 1 / 60);
+    expect(render).toThrow('createCommandEncoder');
+    for (let i = 0; i < 10; i++) expect(render).not.toThrow();
+    expect(frames).toBe(1);
+    expect(fatal.length).toBe(1);
+    expect(lost.length).toBe(1);
+    expect(fake.failedWhy).toMatch(/^Render frame error \(WebGPU\)/);
+  });
+});

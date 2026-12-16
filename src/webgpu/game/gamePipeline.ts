@@ -26,7 +26,7 @@ import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
-import { createGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
+import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
@@ -256,6 +256,12 @@ export interface GamePipelineOptions {
   /** Called with a human-readable message on fatal GPU errors (device lost, context lost, frame errors). */
   onFatal?: (message: string) => void;
   /**
+   * Called once when the GPU is gone or broken: the device (or WebGL 2 context) lost, or the first frame that throws.
+   * From then {@link GamePipeline.render} draws nothing (no error per frame) and {@link GamePipeline.failed} says why;
+   * a game stops its loop and recovers (e.g. reloads with its state kept).
+   */
+  onLost?: (message: string) => void;
+  /**
    * When true (default in browsers), post-chain rebuilds after initial `prewarm()` compile their new pipelines
    * asynchronously behind a short "Applying graphics settings…" state instead of freezing live frames at ~1 fps.
    */
@@ -263,7 +269,7 @@ export interface GamePipelineOptions {
   /** Called when an async settings-change prewarm starts, progresses, or finishes. */
   onApplyingChange?: (applying: boolean, progress?: { done: number; total: number; phase: 'build' | 'compile' }) => void;
   /** Extra renderer construction options. */
-  renderer?: Omit<GpuRendererOptions, 'forceWebGL' | 'onFatal'>;
+  renderer?: Omit<GpuRendererOptions, 'forceWebGL' | 'onFatal' | 'onLost'>;
 }
 
 export class GamePipeline {
@@ -318,6 +324,7 @@ export class GamePipeline {
   readonly perf: PerfProbe;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
+  private readonly onLost: ((m: string) => void) | undefined;
   private readonly overrides = new FrameOverrides<PostFrame>();
   private readonly frame: PostFrame = {
     dt: 0,
@@ -336,6 +343,7 @@ export class GamePipeline {
   /** Create the renderer (async: WebGPU adapter/device negotiation) and the pipeline. */
   static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
+    const holder: { pipeline: GamePipeline | null; early: string | null } = { pipeline: null, early: null };
     const info = await createGpuRenderer({
       // Nothing in a game reads GPU timestamps (Render Lab's GpuTimer does): unread, three's WebGL 2 pools filled up
       // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`.
@@ -343,9 +351,44 @@ export class GamePipeline {
       ...(opts.renderer ?? {}),
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
       onFatal,
+      // Before the pipeline exists (a loss during the first awaits), `fail` is reached through the holder.
+      onLost: (m) => holder.pipeline ? holder.pipeline.fail(m, false) : (holder.early ??= m),
     });
-    return new GamePipeline(info, scene, camera, opts, onFatal);
+    const p = new GamePipeline(info, scene, camera, opts, onFatal);
+    holder.pipeline = p;
+    if (holder.early) p.fail(holder.early, false);
+    return p;
   }
+
+  private failedWhy: string | null = null;
+
+  /** Why the GPU stopped (device or context lost, or a frame threw), or null while it's fine. */
+  get failed(): string | null {
+    return this.failedWhy;
+  }
+
+  /** The GPU is gone or broken: draw nothing more, and tell the game once (`onLost`). */
+  private fail(message: string, report: boolean): void {
+    if (this.failedWhy) return;
+    this.failedWhy = message || 'GPU lost';
+    if (report) this.onFatal(message);
+    try {
+      this.onLost?.(message);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  /**
+   * {@link dispose}, and wait until the GPU memory is let go (the WebGPU device destroyed, the WebGL 2 context lost):
+   * call it before navigating away (a map switch), so the next page doesn't start while this one's memory is held.
+   */
+  release(): Promise<void> {
+    this.dispose();
+    return this.releasing ?? Promise.resolve();
+  }
+
+  private releasing: Promise<void> | null = null;
 
   private constructor(info: GpuRendererInfo, scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions, onFatal: (m: string) => void) {
     this.info = info;
@@ -358,6 +401,7 @@ export class GamePipeline {
     this.scene = scene;
     this.camera = camera;
     this.onFatal = onFatal;
+    this.onLost = opts.onLost;
     this.asyncApply = opts.asyncApply ?? (typeof document !== 'undefined' && typeof setTimeout !== 'undefined');
     this.onApplyingChange = opts.onApplyingChange;
     this.world = opts.world ?? createWorldQuery();
@@ -1072,7 +1116,8 @@ export class GamePipeline {
    * (underwater amount, focus distance, weather …).
    */
   render(dt: number, sunDir?: THREE.Vector3, extra?: Partial<PostFrame>): void {
-    if (this.disposed) return;
+    // Lost or broken: nothing more to draw (one report, not one per frame).
+    if (this.disposed || this.failedWhy) return;
     // While an async settings-change prewarm (or explicit prewarm) is running, hold the last clean frame on screen
     // instead of synchronously stalling the main thread on uncompiled pipelines.
     if ((this.applying || this.inPrewarm) && !this.inInternalRender) return;
@@ -1148,7 +1193,8 @@ export class GamePipeline {
       this.post!.update(f);
       this.post!.render();
     } catch (e) {
-      this.onFatal(`Render frame error (${this.backendName}): ${(e as Error).stack ?? (e as Error).message ?? e}`);
+      this.fail(`Render frame error (${this.backendName}): ${(e as Error).stack ?? (e as Error).message ?? e}`, true);
+      // Thrown as ever (a loop's tick stops on it); from now on `render` draws nothing, so it's the only one.
       throw e;
     } finally {
       this.overrides.restore(f);
@@ -1178,7 +1224,7 @@ export class GamePipeline {
     this.post = null;
     this.renderer.domElement.remove();
     this.perf.detach();
-    this.renderer.dispose();
+    this.releasing = releaseGpuRenderer(this.renderer);
   }
 
   /** Mark the post chain for a rebuild on the next frame, remembering why (reported by {@link perf}). */

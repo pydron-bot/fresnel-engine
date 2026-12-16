@@ -236,11 +236,57 @@ export class Crossing {
   }
 
   /**
+   * Everything a crossing would carry, to pick play up again here on this map where it is now (after the GPU was lost:
+   * `gpuRecovery.ts` reloads the page with it). Null while leaving (the crossing's own hand-off is already waiting).
+   */
+  snapshot(): Handoff | null {
+    const d = this.d;
+    if (this.phase === 'leaving') return null;
+    const c = d.carry();
+    const p = d.player(this.me);
+    const name = d.name(d.world);
+    return {
+      v: HANDOFF_VERSION,
+      at: Date.now(),
+      from: d.world,
+      to: d.world,
+      toName: name,
+      fromName: name,
+      lateral: 0,
+      turn: 0,
+      car: p.driving ? c.car : null,
+      footSpeed: p.driving ? 0 : Math.abs(p.speed),
+      health: c.health,
+      armour: c.armour,
+      stars: c.stars,
+      nitro: c.nitro,
+      hour: c.hour,
+      night: d.night(),
+      weather: c.weather,
+      resume: { x: p.x, z: p.z, heading: p.heading },
+    };
+  }
+
+  /**
    * Come out on this map's road from `h.from`: play goes on from the far road, with everything they brought. False
-   * (boot as usual) when this map has no road back to where they came from.
+   * (boot as usual) when this map has no road back to where they came from. A resume (`h.resume`, the same map after
+   * the GPU was lost) picks play up where it was instead, the stars kept.
    */
   arrive(h: Handoff): boolean {
     const d = this.d;
+    if (h.resume) {
+      if (h.from !== d.world) return false;
+      this.phase = 'holding';
+      this.t = 0;
+      this.frames = 0;
+      d.mist.setNight(h.night);
+      d.mist.set(1);
+      d.mist.card('BACK IN', d.name(d.world));
+      d.takeCar(h.car);
+      d.place(h.resume.x, h.resume.z, h.resume.heading, h.car ? h.car.speed : h.footSpeed);
+      d.restore(h, h.stars);
+      return true;
+    }
     const road = d.roads.find((r) => r.to === h.from);
     if (!road) return false;
     this.phase = 'holding';

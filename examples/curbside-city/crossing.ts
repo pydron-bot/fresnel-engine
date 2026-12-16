@@ -235,6 +235,11 @@ export interface Handoff {
   /** How dark it was, 0..1 (the mist's colour on the far side before the game's up). */
   night: number;
   weather: HandoffWeather;
+  /**
+   * Not a crossing: the same map again after the GPU was lost (`gpuRecovery.ts`), with play picked up where it was
+   * (`from` = `to`), the stars as they were.
+   */
+  resume?: { x: number; z: number; heading: number };
 }
 
 type Obj = Record<string, unknown>;
@@ -290,7 +295,14 @@ export function readHandoff(text: string | null, world: WorldId, now: number, kn
     hour: clamp(raw.hour, 0, 24, 12) % 24,
     night: clamp(raw.night, 0, 1, 0),
     weather: WEATHERS.includes(raw.weather as HandoffWeather) ? (raw.weather as HandoffWeather) : 'clear',
+    ...(readResume(raw.resume, raw.from === world) ?? {}),
   };
+}
+
+/** A resume spot, only on the map it was taken on and within the maps' reach. */
+function readResume(v: unknown, sameWorld: boolean): { resume: NonNullable<Handoff['resume']> } | null {
+  if (!sameWorld || !isObj(v) || !fin(v.x) || !fin(v.z) || Math.abs(v.x) > 5000 || Math.abs(v.z) > 5000) return null;
+  return { resume: { x: v.x, z: v.z, heading: fin(v.heading) ? v.heading : 0 } };
 }
 
 /** Where the record goes: sessionStorage, or localStorage where that's blocked (the age check covers a stale one). */

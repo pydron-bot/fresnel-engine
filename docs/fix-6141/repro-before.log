@@ -1,0 +1,23 @@
+[0.0s] navigated: ?tier=phone&play=1&map=city&hour=22
+[18.6s] console.warning: Calling [RenderPassEncoder (unlabeled)].Draw with a vertex count of 0 is unusual.
+[43.3s] console.info: [Curbside] prewarm (phone): 213 pipelines in 39277 ms (main thread 6645 ms building, 32362 ms parallel compile wait)
+[48.7s] boot city: {"heap":"138 MB","geo":452,"tex":79,"stats":{"backend":"WebGPU","tier":"phone","frames":5,"draws":90,"triangles":236394},"pos":{"x":"-4","z":"-14"},"onBridge":0,"active":62,"rings":0} gpuProc=722 MB peak=844 MB
+[55.1s] crossing to lowkey
+[60.2s] navigated: ?tier=phone&play=1&map=lowkey
+[96.4s] console.info: [Curbside] prewarm (phone): 196 pipelines in 32480 ms (main thread 6803 ms building, 25440 ms parallel compile wait)
+[102.9s] arrived #1: {"heap":"107 MB","geo":449,"tex":56,"stats":{"backend":"WebGPU","tier":"phone","frames":15,"draws":32,"triangles":63266},"pos":{"x":"-707","z":"135"},"onBridge":26,"active":62,"rings":0} gpuProc=664 MB peak=844 MB
+[105.3s] crossing to city
+[109.0s] navigated: ?tier=phone&play=1&map=city
+[130.0s] console.warning: Calling [RenderPassEncoder (unlabeled)].Draw with a vertex count of 0 is unusual.
+[154.0s] console.info: [Curbside] prewarm (phone): 213 pipelines in 40283 ms (main thread 7571 ms building, 32490 ms parallel compile wait)
+[159.3s] arrived #2: {"heap":"142 MB","geo":452,"tex":79,"stats":{"backend":"WebGPU","tier":"phone","frames":11,"draws":37,"triangles":101764},"pos":{"x":"770","z":"3"},"onBridge":22,"active":62,"rings":0} gpuProc=748 MB peak=875 MB
+[162.1s] crossing to lowkey
+[166.2s] navigated: ?tier=phone&play=1&map=lowkey
+[210.5s] console.info: [Curbside] prewarm (phone): 196 pipelines in 37963 ms (main thread 8148 ms building, 29533 ms parallel compile wait)
+[216.8s] arrived #3: {"heap":"105 MB","geo":449,"tex":56,"stats":{"backend":"WebGPU","tier":"phone","frames":7,"draws":30,"triangles":61690},"pos":{"x":"-713","z":"137"},"onBridge":23,"active":62,"rings":0} gpuProc=657 MB peak=875 MB
+[219.8s] crossing to city
+[227.2s] navigated: ?tier=phone&play=1&map=city
+[250.1s] console.warning: Calling [RenderPassEncoder (unlabeled)].Draw with a vertex count of 0 is unusual.
+[281.4s] console.info: [Curbside] prewarm (phone): 213 pipelines in 48028 ms (main thread 7149 ms building, 40686 ms parallel compile wait)
+[286.7s] arrived #4: {"heap":"140 MB","geo":452,"tex":79,"stats":{"backend":"WebGPU","tier":"phone","frames":9,"draws":36,"triangles":101766},"pos":{"x":"772","z":"2"},"onBridge":20,"active":62,"rings":0} gpuProc=750 MB peak=875 MB
+[289.9s] done; GPU process peak 875 MB

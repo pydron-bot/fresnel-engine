@@ -21,6 +21,8 @@ import { curbsideAdapter } from './curbsideAdapter';
  * Task 29 (`ext/curved-traffic`) re-captured the traffic, crowd, wildlife and dogs snapshots: `RoadGraph.fromNetwork`
  * now expands curved `via` roads (Low Key, Northridge, and causeway bridges) into `shape: true` nodes, and
  * `buildSidewalkNetwork` / `TrafficSystem` exclude causeways from sidewalks, crossings and kerbside parking.
+ * 6.14.1 re-captured the three traffic ones: cars far off come back round the player at most 4 every 0.25 s (the
+ * original's population upkeep), not all in one frame, and never onto a causeway lane heading for its dead end.
  */
 const golden = JSON.parse(
   readFileSync(resolve(__dirname, '__fixtures__/curbside-sim-golden.json'), 'utf8'),

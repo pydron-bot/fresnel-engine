@@ -1,0 +1,14 @@
+[0.0s] navigated: ?tier=phone&play=1&map=city&hour=22
+[20.7s] console.warning: Calling [RenderPassEncoder (unlabeled)].Draw with a vertex count of 0 is unusual.
+[45.0s] console.info: [Curbside] prewarm (phone): 213 pipelines in 39470 ms (main thread 7355 ms building, 31919 ms parallel compile wait)
+[52.0s] boot city: {"heap":"140 MB","geo":452,"tex":79,"stats":{"backend":"WebGPU","tier":"phone","frames":10,"draws":90,"triangles":238402},"pos":{"x":"-4","z":"-14"},"onBridge":0,"active":62,"rings":0} gpuProc=721 MB peak=842 MB
+[56.4s] crossing to lowkey
+[62.2s] navigated: ?tier=phone&play=1&map=lowkey
+[97.9s] console.info: [Curbside] prewarm (phone): 196 pipelines in 32013 ms (main thread 5718 ms building, 26085 ms parallel compile wait)
+[103.6s] arrived #1: {"heap":"107 MB","geo":449,"tex":56,"stats":{"backend":"WebGPU","tier":"phone","frames":15,"draws":31,"triangles":59338},"pos":{"x":"-707","z":"135"},"onBridge":18,"active":62,"rings":0} gpuProc=662 MB peak=842 MB
+[105.3s] simulating GPU failure: destroy
+[106.1s] navigated: ?tier=phone&play=1&map=lowkey
+[120.3s] after loss: {"url":"?tier=phone&play=1&map=lowkey","pres":[],"frames":0}
+[138.7s] console.info: [Curbside] prewarm (phone): 196 pipelines in 28524 ms (main thread 5808 ms building, 22507 ms parallel compile wait)
+[144.4s] after-loss: {"heap":"107 MB","geo":449,"tex":56,"stats":{"backend":"WebGPU","tier":"phone","frames":18,"draws":29,"triangles":57716},"pos":{"x":"-693","z":"127"},"onBridge":16,"active":62,"rings":0} gpuProc=665 MB peak=842 MB
+[146.2s] done; GPU process peak 842 MB

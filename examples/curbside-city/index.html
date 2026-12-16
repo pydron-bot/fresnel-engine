@@ -392,7 +392,8 @@
         el.className = 'card' + (n > 0.5 ? ' night' : '');
         el.style.cssText = 'position:fixed;inset:0;z-index:1001;pointer-events:none;background:rgb(' + rgb + ');font-family:system-ui,-apple-system,sans-serif';
         el.innerHTML = '<div class="cm-card" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) skewX(-6deg);text-align:center;white-space:nowrap;color:' + ink + '"><small class="cm-sub" style="display:block;font-size:13px;font-weight:700;letter-spacing:.32em;opacity:.75"></small><b class="cm-name" style="display:block;font-size:48px;font-weight:900;font-style:italic"></b></div>';
-        el.querySelector('.cm-sub').textContent = 'LEAVING ' + String(h.fromName || '');
+        // A resume after a lost GPU (gpuRecovery.ts) comes back to the same map.
+        el.querySelector('.cm-sub').textContent = h.resume ? 'BACK IN' : 'LEAVING ' + String(h.fromName || '');
         el.querySelector('.cm-name').textContent = String(h.toName || '');
         document.body.appendChild(el);
       })();

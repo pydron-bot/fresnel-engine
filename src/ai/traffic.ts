@@ -522,6 +522,11 @@ function movesCompatible(a: JunctionMove, b: JunctionMove): boolean {
   return opposing && turnKind(a.approach, a.exit) !== 'left' && turnKind(b.approach, b.exit) !== 'left';
 }
 
+/** The original's population upkeep: new traffic placed per call (`TRAFFIC_SPAWNS_PER_CALL`)... */
+export const FAR_RESPAWNS_PER_BEAT = 4;
+/** ...every this many seconds (its `maintainTimer`). */
+export const FAR_RESPAWN_BEAT = 0.25;
+
 export class TrafficSystem {
   readonly agents: TrafficAgent[] = [];
   private readonly scene: THREE.Scene;
@@ -538,6 +543,15 @@ export class TrafficSystem {
   private castShadowsEnabled = true;
   private seededAroundPlayer = false;
   private recycleCursor = 0;
+  /**
+   * Cars brought back from far off round the player, as the original's population upkeep: at most
+   * {@link FAR_RESPAWNS_PER_BEAT} every {@link FAR_RESPAWN_BEAT} s (a token bucket topped up by the frame's dt).
+   * Until 6.14.1 every car out past 140 m came back in the same frame: after a crossing (or any long move) the
+   * whole pool landed on the few roads in reach at once (dozens of cars on a bridge round the arrival).
+   */
+  private farRespawnTokens = FAR_RESPAWNS_PER_BEAT;
+  /** Per edge: does it run on (through shape nodes only) into a dead end? (Lazily filled.) */
+  private readonly intoDeadEnd = new Map<RoadEdge, boolean>();
   private parkingCursor = 0;
   private rngState = 20261213;
   /** Archetypes, spawn mix, liveries & driver traits driving this system. */
@@ -1328,6 +1342,26 @@ export class TrafficSystem {
     }
   }
 
+  /** Does `edge` run on, through shape nodes only (a curve's samples, a causeway's pieces), into a dead end? */
+  private runsIntoDeadEnd(edge: RoadEdge): boolean {
+    const known = this.intoDeadEnd.get(edge);
+    if (known !== undefined) return known;
+    let e = edge;
+    let dead = false;
+    for (let guard = 0; guard < 256; guard++) {
+      const outs = this.graph.outgoing.get(e.to) ?? [];
+      const on = outs.filter((o) => o.to !== e.from);
+      if (on.length === 0) {
+        dead = true;
+        break;
+      }
+      if (on.length > 1 || !this.graph.nodes[e.to]?.shape) break;
+      e = on[0];
+    }
+    this.intoDeadEnd.set(edge, dead);
+    return dead;
+  }
+
   /**
    * End of a road with no outgoing edge: U-turn onto the reverse edge if the road is two-way,
    * otherwise despawn & respawn the car elsewhere on the network; if that is impossible it stays
@@ -1362,6 +1396,7 @@ export class TrafficSystem {
       (this.tailLightMesh.material as THREE.MeshStandardNodeMaterial).emissiveIntensity = 1.4 + night * 2.4;
     }
 
+    this.farRespawnTokens = Math.min(FAR_RESPAWNS_PER_BEAT, this.farRespawnTokens + (safeDt * FAR_RESPAWNS_PER_BEAT) / FAR_RESPAWN_BEAT);
     if (playerPos && !this.seededAroundPlayer) {
       this.seededAroundPlayer = true;
       for (let i = 0; i < this.agents.length; i++) {
@@ -1405,8 +1440,8 @@ export class TrafficSystem {
         const d2 = pdx * pdx + pdz * pdz;
         if (a.parked) {
           if (d2 > 148 * 148) this.recycleParkedNear(a, playerPos.x, playerPos.z, 46, 132);
-        } else if (d2 > 140 * 140) {
-          this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126);
+        } else if (d2 > 140 * 140 && this.farRespawnTokens >= 1) {
+          if (this.recycleAgentNear(a, playerPos.x, playerPos.z, 54, 126)) this.farRespawnTokens--;
         }
       }
 
@@ -2539,6 +2574,9 @@ export class TrafficSystem {
     for (let k = 0; k < tries; k++) {
       this.recycleCursor = (this.recycleCursor + 17) % edges.length;
       const edge = edges[this.recycleCursor];
+      // The original's `laneHooks.spawn`: never onto a causeway heading for its barrier (the far end of a crossing's
+      // road): cars spawned there drove out to it, turned and came back, piling up on the bridge.
+      if (edge.style === 'causeway' && this.runsIntoDeadEnd(edge)) continue;
       const t = 0.18 + (((a.id * 31 + k * 13) % 58) / 100);
       const pos = this.graph.lanePosition(edge, t, 2.6);
       const dx = pos.x - cx;
