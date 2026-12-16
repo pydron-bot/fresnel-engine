@@ -24,12 +24,12 @@ describe('bakeOnce', () => {
     expect(bakes).toBe(1);
     expect(a).not.toBe(b);
     expect(a.source).toBe(b.source);
-    expect(b.image.data[0]).toBe(7);
+    expect(b.image.data?.[0]).toBe(7);
     expect(b.wrapS).toBe(THREE.RepeatWrapping);
     expect(b.name).toBe('test');
     // A world freeing its copy leaves the next one's whole.
     a.dispose();
-    expect(bakeOnce('t', bake).image.data.length).toBe(64);
+    expect(bakeOnce('t', bake).image.data?.length).toBe(64);
     expect(bakeOnce('other', bake)).toBeInstanceOf(THREE.DataTexture);
     expect(bakes).toBe(2);
   });

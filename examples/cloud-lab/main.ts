@@ -84,6 +84,13 @@ function heightAt(x: number, z: number): number {
   const rolling = (vnoise(x / 1400, z / 1400) - 0.5) * 60;
   return 40 + rolling + rise * ridge * 2300;
 }
+/** The terrain, lake and towers: hidden for open-sea scenes (the valley's ridges ring every horizon, ≥ 3.7° from any sea spot). */
+const land = new THREE.Group();
+scene.add(land);
+/** Ground height (m) at x, z, or -Infinity with the land hidden. */
+function groundAt(x: number, z: number): number {
+  return land.visible ? heightAt(x, z) : -Infinity;
+}
 /** Heights, normals and slope / height vertex colours for a terrain geometry already laid out in x, z. */
 function shapeTerrain(geo: THREE.BufferGeometry): void {
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -164,34 +171,51 @@ function farRingGeometry(): THREE.BufferGeometry {
   const terrain = new THREE.Mesh(geo, mat);
   terrain.receiveShadow = true;
   terrain.castShadow = true;
-  scene.add(terrain);
+  land.add(terrain);
 
   const farGeo = farRingGeometry();
   shapeTerrain(farGeo);
   const far = new THREE.Mesh(farGeo, mat);
   far.receiveShadow = true;
-  scene.add(far);
+  land.add(far);
 
   const lakeMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x1d3a4a, roughness: 0.06, metalness: 0.0, clearcoat: 1 });
   const lake = new THREE.Mesh(new THREE.CircleGeometry(1500, 96), lakeMat);
   lake.rotation.x = -Math.PI / 2;
   lake.position.set(900, 34, -1400);
   lake.receiveShadow = true;
-  scene.add(lake);
+  land.add(lake);
 }
 
 // ---------------------------------------------------------------- optional sea (floods the valley: the peaks become islands)
 const SEA_LEVEL = 120;
-const seaMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b2230, roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 });
+// Rough enough to blur the IBL's cube texels: a flat mirror at grazing angles showed the reflected clouds as blocks.
+const seaMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b2230, roughness: 0.14, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1 });
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000), seaMat);
 sea.rotation.x = -Math.PI / 2;
 sea.position.y = SEA_LEVEL;
 sea.receiveShadow = true;
 sea.visible = params.get('sea') === '1';
 scene.add(sea);
+/**
+ * How much of the sun clears the ridges as seen from the camera (0 behind them, 1 clear). The shadow map reaches only
+ * a few km, so a low sun behind the peaks 9 km out still lit the sea: a bright glitter streak under a hidden sun.
+ */
+const ridgeRay = new THREE.Vector3();
+function sunOverRidges(): number {
+  ridgeRay.copy(sky.sun.position).sub(sky.sun.target.position).normalize();
+  const sunEl = Math.asin(THREE.MathUtils.clamp(ridgeRay.y, -1, 1));
+  if (sunEl > 0.3) return 1; // above the highest ridge from anywhere in the valley (~14°)
+  const h = Math.hypot(ridgeRay.x, ridgeRay.z);
+  if (h < 1e-4) return 1;
+  const dx = ridgeRay.x / h, dz = ridgeRay.z / h, x0 = camera.position.x, z0 = camera.position.z, y0 = camera.position.y;
+  let ridge = -Math.PI / 2;
+  for (let d = 40; d < 24000; d *= 1.09) ridge = Math.max(ridge, Math.atan2(floorAt(x0 + dx * d, z0 + dz * d) - y0, d));
+  return THREE.MathUtils.smoothstep(sunEl - ridge, -0.004, 0.006);
+}
 /** Ground height for the camera: the terrain, or the sea surface when it is up. */
 function floorAt(x: number, z: number): number {
-  return Math.max(heightAt(x, z), sea.visible ? SEA_LEVEL : -Infinity);
+  return Math.max(groundAt(x, z), sea.visible ? SEA_LEVEL : land.visible ? -Infinity : 0);
 }
 {
 
@@ -203,7 +227,7 @@ function floorAt(x: number, z: number): number {
     const m = new THREE.Mesh(new THREE.BoxGeometry(24, h, 24), towerMat);
     m.position.set(x, heightAt(x, z) + h / 2 - 2, z);
     m.castShadow = m.receiveShadow = true;
-    scene.add(m);
+    land.add(m);
   }
 }
 
@@ -228,7 +252,10 @@ function goTo(name: string): void {
   const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
   const x = camera.position.x, z = camera.position.z;
   const lowT = cs.uniforms.lowT.value as number;
-  const alt = s.alt === 0 ? heightAt(x, z) + 30 : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt;
+  const ground = floorAt(x, z) + 30;
+  // Never under the hills: out over the ridges (up to ~2300 m) a fixed 900 m, or a low deck's base or top, is
+  // inside the mountain, and the floor clamp in fly() then pins the camera 2 m above a steep slope.
+  const alt = Math.max(ground, s.alt === 0 ? ground : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt);
   camera.position.set(x, alt, z);
   look.pitch = s.pitch;
   speed = name === 'ground' ? 60 : 250;
@@ -316,7 +343,7 @@ function fly(dt: number): void {
     const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
     const cycle = 90, k = (tourT % cycle) / cycle;
     const climb = THREE.MathUtils.smoothstep(k, 0.1, 0.45) - THREE.MathUtils.smoothstep(k, 0.7, 0.95);
-    const alt = THREE.MathUtils.lerp(heightAt(camera.position.x, camera.position.z) + 120, top + 700, climb);
+    const alt = THREE.MathUtils.lerp(floorAt(camera.position.x, camera.position.z) + 120, top + 700, climb);
     look.yaw += dt * 0.05;
     look.pitch = THREE.MathUtils.lerp(look.pitch, alt > camera.position.y + 5 ? 0.22 : alt < camera.position.y - 5 ? -0.2 : 0.05, dt);
     fwd.set(-Math.sin(look.yaw), 0, -Math.cos(look.yaw));
@@ -502,6 +529,14 @@ interface PhotoScene {
   exposure?: number;
   /** Aerosol (haze) × Mie: the glow round a low sun (default 1). */
   aerosol?: number;
+  /** Show the terrain (default true); false for an open-sea horizon. */
+  land?: boolean;
+  /** God-ray strength (× the engine's; default 1). */
+  rays?: number;
+  /** God-ray source falloff round the sun (engine default 28; lower lets cloud gaps further out cast shafts). */
+  spread?: number;
+  /** Colour grade (default 'vivid'): 'warm' stands in for smoke, which the sky model doesn't redden. */
+  grade?: string;
 }
 const PHOTO_SCENES: Record<string, PhotoScene> = {
   'Desert altocumulus on fire': { type: 'Altocumulus', look: { midCoverage: 0.78, midScale: 1700, midDetail: 1.2, midAltitude: 3800, cirrus: 0.2 },
@@ -516,6 +551,22 @@ const PHOTO_SCENES: Record<string, PhotoScene> = {
     sunAz: 250, sunEl: -0.3, sea: true, x: 0, z: 0, agl: 60, turn: 10, pitch: 0.12, fov: 70 },
   'Backlit cloud, silver lining': { type: 'Cumulus congestus', look: { coverage: 0.38, silver: 2.5, cirrus: 0.6 },
     sunAz: 250, sunEl: 2.5, sea: false, x: 0, z: 0, agl: 250, turn: 0, pitch: 0.06, fov: 45, haze: 1.3, aerosol: 4 },
+  // 6.23: the next set (rays through the clouds where the photo has them). The land ones stand on a 1760 m peak
+  // (8000, 2400) whose horizon toward the sun (250°) is open; the valley's ridges stand 8.7°+ that way.
+  'Purple undersides at dusk': { type: 'Altocumulus', look: { coverage: 0, cirrus: 0, midCoverage: 0.92, midScale: 1500, midDetail: 1.4, midAltitude: 4300, midDensity: 1.3 },
+    sunAz: 250, sunEl: -2.2, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.55, fov: 80, aerosol: 1.5, exposure: 1.1 },
+  'Clear sunset over the open sea': { type: 'Cumulus', look: { coverage: 0, midOn: false, cirrus: 0, cirrocumulus: 0, cirrostratus: 0 },
+    sunAz: 250, sunEl: 0.5, sea: true, land: false, x: 0, z: 0, agl: 4, turn: 0, pitch: 0.1, fov: 30, haze: 1.4, aerosol: 3.5, exposure: 0.5 },
+  'Popcorn clouds, sun going down': { type: 'Cumulus', look: { coverage: 0.46, scale: 2600, altitude: 3000, cirrus: 0.1, silver: 1.6 },
+    sunAz: 250, sunEl: 1.2, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.45, fov: 85, aerosol: 1.6, rays: 2, spread: 10 },
+  'Lake, rays over the mountain': { type: 'Altocumulus', look: { coverage: 0, midCoverage: 0.6, midDensity: 1.6, midAltitude: 4200, cirrus: 0.3, silver: 1.8 },
+    sunAz: 35, sunEl: 3.4, sea: true, x: 0, z: 1000, agl: 2, turn: 0, pitch: 0.1, fov: 55, aerosol: 2, haze: 1.1, exposure: 0.45, rays: 9, spread: 3 },
+  'Rays through dark clouds over the sea': { type: 'Stratocumulus', look: { coverage: 0.55, scale: 3000, altitude: 1200, density: 1.4, cirrus: 0.2 },
+    sunAz: 250, sunEl: 4, sea: true, land: false, x: 0, z: 0, agl: 4, turn: 0, pitch: 0.12, fov: 60, aerosol: 1.8, rays: 4, spread: 4 },
+  'Golden overcast, shafts of light': { type: 'Stratocumulus', look: { coverage: 0.74, density: 2.2, scale: 3600, altitude: 3000, midOn: true, midCoverage: 0.55, midDensity: 1.6, midAltitude: 5200 },
+    sunAz: 250, sunEl: 4, sea: false, x: 8000, z: 2400, agl: 4, turn: 8, pitch: 0.16, fov: 60, haze: 1.6, aerosol: 4, exposure: 0.5, rays: 9, spread: 3 },
+  'Smoky sun through thin cloud': { type: 'Altocumulus', look: { coverage: 0, cirrus: 0.3, midCoverage: 0.42, midDensity: 0.45, midScale: 2200, midAltitude: 4600 },
+    sunAz: 250, sunEl: 14, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.2, fov: 40, haze: 1.4, aerosol: 4, exposure: 0.3, rays: 1.5, grade: 'warm' },
   'Desert, streaks of fire': { type: 'Altocumulus', look: { midCoverage: 0.62, midScale: 2600, midDetail: 0.7, cirrus: 0.9 },
     sunAz: 260, sunEl: -1.2, sea: false, x: -5200, z: 2400, agl: 5, turn: 20, pitch: 0.5, fov: 70 },
 };
@@ -531,12 +582,16 @@ function photoScene(name: string): void {
   state.sunEl = p.sunEl;
   state.haze = p.haze ?? 0.5;
   applyLook();
-  if (pipeline.settings.grade !== 'vivid') pipeline.set('grade', 'vivid');
+  const grade = p.grade ?? 'vivid';
+  if (pipeline.settings.grade !== grade) pipeline.set('grade', grade);
   pipeline.setExposure(p.exposure ?? 0.55);
   sky.aerosol = p.aerosol ?? 1;
   // ACES keeps saturated sunset reds (AgX, the default, rolls bright reds off toward yellow-white).
   if (pipeline.settings.toneMap !== 'ACES') pipeline.set('toneMap', 'ACES');
   sea.visible = p.sea;
+  land.visible = p.land ?? true;
+  pipeline.godRaysStrength = p.rays ?? 1;
+  pipeline.godRaysSpread = p.spread ?? 28;
   camera.fov = p.fov ?? 62;
   camera.updateProjectionMatrix();
   camera.position.set(p.x, floorAt(p.x, p.z) + p.agl, p.z);
@@ -801,6 +856,7 @@ panel.insertAdjacentHTML('beforeend', '<p class="hint">Sunset photos rebuilt as 
 
 h3('Air');
 check('Sea', 'flood the valley', () => sea.visible, (v) => { sea.visible = v; });
+check('Land', 'terrain (off: open sea to the horizon)', () => land.visible, (v) => { land.visible = v; });
 slider('Haze', 'haze', 0, 1.5, 0.05);
 {
   const row = document.createElement('div');
@@ -1047,6 +1103,9 @@ const observer = createObserver({
     if (pipeline.settings.grade !== lookDefaults.grade) pipeline.set('grade', lookDefaults.grade);
     sky.aerosol = 1;
     sea.visible = false;
+    land.visible = true;
+    pipeline.godRaysStrength = 1;
+    pipeline.godRaysSpread = 28;
     camera.fov = 62;
     camera.updateProjectionMatrix();
   },
@@ -1129,6 +1188,7 @@ function frame(now: number): void {
   gpu.begin('cloud maps');
   sky.update(camera.position, dt);
   gpu.end();
+  sky.sun.intensity *= sunOverRidges();
   // 6.19: rain and snow fall round the camera while it is below the cloud base; the weather's sound follows.
   {
     const base = cs.uniforms.baseAlt.value as number;

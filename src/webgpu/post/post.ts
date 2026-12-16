@@ -21,6 +21,7 @@ import { traa } from 'three/examples/jsm/tsl/display/TRAANode.js';
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
+import { InlineSmaaNode } from './smaaInline';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
 import { EnergyBloomNode } from './bloom';
@@ -85,6 +86,10 @@ export interface PostFrame {
   ssrStrength?: number;
   /** Runtime intensity of motion blur (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
   motionBlurStrength?: number;
+  /** Scale on the god rays (default 1; uniform only, no rebuild). */
+  godRaysStrength?: number;
+  /** Falloff of the god rays' source round the sun (default 28; lower: cloud gaps further from the sun cast shafts). */
+  godRaysSpread?: number;
   /** v1.0.0 Interactive Before/After Split-Screen Wipe (`enabled`, normalized divider `x ∈ [0..1]`). */
   splitWipe?: boolean;
   splitX?: number;
@@ -168,6 +173,36 @@ let postPrewarming = false;
 /** Set by `GamePipeline.prewarm` around its frames. */
 export function setPostPrewarming(on: boolean): void {
   postPrewarming = on;
+}
+
+/** Names a texture copy's target (`convertToTexture`), so profilers (`scripts/post-pass-probe.mjs`) can say which pass is which. */
+function named<T>(node: T, name: string): T {
+  const rt = (node as { renderTarget?: THREE.RenderTarget }).renderTarget;
+  if (rt) rt.texture.name = name;
+  return node;
+}
+
+/**
+ * 6.21.0: an immediate-mode GPU (NVIDIA, AMD, Intel, by the WebGPU adapter's vendor). There a full-screen copy pass need
+ * not clear its target first: its quad writes every pixel, and the clear was ~0.14 ms of a 1280×720 half-float target
+ * on a P1000. On a tile-based GPU (Apple, Arm, Qualcomm, Imagination) a clear is free and loading the old contents is
+ * not, so passes keep clearing there, and wherever the adapter is unknown (WebGL 2).
+ */
+export function immediateModeGpu(renderer: THREE.Renderer): boolean {
+  const info = (renderer.backend as unknown as { device?: { adapterInfo?: { vendor?: string } } | null }).device?.adapterInfo;
+  return /^(nvidia|amd|ati|intel)$/i.test(info?.vendor ?? '');
+}
+
+/** A texture copy (`convertToTexture`) whose pass draws without clearing its target first. */
+function withoutClear<T>(node: T): T {
+  const q = (node as { _quadMesh?: THREE.QuadMesh })._quadMesh;
+  if (!q) return node;
+  q.render = (renderer: THREE.Renderer) => {
+    // three's RTT pass resets the renderer's state (autoClear on) before this and restores it after.
+    renderer.autoClear = false;
+    THREE.QuadMesh.prototype.render.call(q, renderer);
+  };
+  return node;
 }
 
 class BilateralAoNode extends THREE.TempNode {
@@ -402,6 +437,8 @@ class GodRaysNode extends THREE.TempNode {
   private lastW = 0;
   private lastH = 0;
   private built = false;
+  /** One texel of the half-resolution rays target (for the 4-tap smoothing where they're read). */
+  private readonly uTexel = uniform(new THREE.Vector2(1, 1));
 
   constructor(
     private readonly depthTex: N,
@@ -409,6 +446,10 @@ class GodRaysNode extends THREE.TempNode {
     private readonly uAspect: N,
     private readonly uGodStrength: { value: number } & N,
     private readonly depthZero = false,
+    /** The volumetric clouds' output at a uv (a = transmittance): clouds block the sun too, so shafts break through gaps. */
+    private readonly cloudSample: ((uv: N) => N) | null = null,
+    /** Falloff of the source round the sun (exp(-spread · r²), r in screen heights): lower lets gaps further out shine. */
+    private readonly uSpread: N = float(28),
   ) {
     super('vec4');
     this.rt = new THREE.RenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false });
@@ -430,6 +471,7 @@ class GodRaysNode extends THREE.TempNode {
       this.lastW = w;
       this.lastH = h;
       this.rt.setSize(w, h);
+      this.uTexel.value.set(1 / w, 1 / h);
     }
     renderer.autoClear = false;
     postQuad.material = this.mat;
@@ -454,8 +496,10 @@ class GodRaysNode extends THREE.TempNode {
       Loop(steps, () => {
         p.addAssign(delta);
         const off = p.sub(this.uSunUv).mul(vec2(this.uAspect, 1));
-        const disc = exp(dot(off, off).mul(-28));
-        acc.addAssign(step(0.99999, this.depthTex.sample(clamp(p, 0, 1)).r).mul(disc).mul(w));
+        const disc = exp(dot(off, off).mul(this.uSpread.negate()));
+        const q = clamp(p, 0, 1);
+        const open = step(0.99999, this.depthTex.sample(q).r);
+        acc.addAssign((this.cloudSample ? open.mul(this.cloudSample(q).a) : open).mul(disc).mul(w));
         w.mulAssign(0.96);
       });
       const v = clamp(acc.div(steps), 0, 1);
@@ -466,7 +510,11 @@ class GodRaysNode extends THREE.TempNode {
 
   setup(builder: THREE.NodeBuilder): N {
     if (!this.built) this.buildMaterial(context((builder as N).getSharedContext()));
-    return texture(this.rt.texture, screenUV);
+    // 4 bilinear taps a texel off on the diagonals (a 4×4 box at half resolution): smooths the march's per-pixel jitter,
+    // which otherwise shows as grain wherever the rays cross a dark surface.
+    const tx = this.uTexel as N;
+    const at = (x: number, y: number) => texture(this.rt.texture, screenUV.add(tx.mul(vec2(x, y))));
+    return at(-1, -1).add(at(1, -1)).add(at(-1, 1)).add(at(1, 1)).mul(0.25);
   }
 
   dispose(): void {
@@ -565,6 +613,12 @@ export function buildPost(
   const dofMode = s.dof === true ? 'cinematic bokeh' : s.dof === false ? 'off' : String(s.dof ?? 'off');
   const localToneMode = String(s.localTonemap ?? 'off');
   const taauOn = s.upscaler === 'TAAU (temporal)' && final && s.aa !== 'MSAA 4×';
+  /** A full-screen texture copy of `n`, named for profilers; without the needless clear on immediate-mode GPUs. */
+  const noClears = immediateModeGpu(renderer);
+  const copyOf = (n: N, name: string, options?: { type: THREE.TextureDataType }): N => {
+    const c = named(options ? convertToTexture(n, null, null, options) : convertToTexture(n), name);
+    return noClears && c !== n ? withoutClear(c) : c;
+  };
   const fsrOn = (s.upscaler === 'FSR 1 (EASU + RCAS)' && final) || upscaleAnalysisView;
   const taaOn = s.aa === 'TAA' && !taauOn;
   const ssrOn = (!!s.ssr && final) || ssrDebug !== 'off';
@@ -740,7 +794,7 @@ export function buildPost(
     const k: N = uFalloff.mul(dirY);
     return select(abs(k).greaterThan(1e-4), uDensity.mul(e0.sub(e1)).div(k), uDensity.mul(e0).mul(dist));
   };
-  const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1);
+  const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1), uGodSpread = uniform(28);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
   const uSsrStrength = uniform(1);
   const uNear = uniform(camera.near);
@@ -805,7 +859,7 @@ export function buildPost(
     const refl = prePass!.getTextureNode('reflectivity') as N;
     // SSR reads the HDR-clamped frame: on stone that reflects a few percent, scattered hits on the neon ring's raw
     // emissive (24) would otherwise sparkle.
-    const ssrInput = own(convertToTexture(finite(color, 3)));
+    const ssrInput = own(copyOf(finite(color, 3), 'SSR (three.js): source'));
     ssrNode = own(ssr(ssrInput, depthOf(), normal!, { metalnessNode: refl.r, roughnessNode: float(0.08), camera }));
     ssrNode.resolutionScale = 0.5;
     ssrNode.maxDistance.value = 14;
@@ -1160,7 +1214,8 @@ export function buildPost(
   let godRaysNode: GodRaysNode | null = null;
   if (s.godrays && final) {
     const c = color;
-    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth));
+    const cn = cloudsNode;
+    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth, cn ? (uv: N) => cn.sampleOutput(uv) : null, uGodSpread));
     const rays = godRaysNode as N;
     color = Fn(() => {
       const add = select(uGodStrength.greaterThan(0.001), uGodCol.mul(rays.r).mul(uGodStrength), vec3(0));
@@ -1322,7 +1377,8 @@ export function buildPost(
 
   // ---- camera motion blur: 10 taps along each pixel's screen motion since last frame, capped.
   if (motionOn) {
-    const src = own(convertToTexture(color)) as N;
+    // 6.21.0: idle, its 1×1 viewport no longer clears the whole target first (−0.14 ms on High on a P1000).
+    const src = own(copyOf(color, 'motion blur: source')) as N;
     mbSrc = src;
     const upstream = color;
     color = Fn(() => {
@@ -1346,10 +1402,12 @@ export function buildPost(
 
   // ---- late layer (lateLayer.ts): effects drawn after TAA and motion blur, so they write no velocity and never enter
   // the TAA history; composited premultiplied-over in HDR, before DoF, bloom and tone mapping.
+  /** 6.21.0: the late layer's composite read at any UV, when both its parts are textures (for bloom: no copy). */
+  let lateAt: ((at: N) => N) | null = null;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
     if (late.sceneColor) {
-      const src = own(convertToTexture(color)) as N;
+      const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;
       color = src;
     }
@@ -1358,7 +1416,19 @@ export function buildPost(
     const on = latePass.uOn;
     const base = color;
     color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
+    if (late.sceneColor) {
+      // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+      lateAt = (at: N) => {
+        const c = vec4(base.sample(at)).toVar();
+        If(on.greaterThan(0), () => {
+          const l = lt.sample(at);
+          c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+        });
+        return c;
+      };
+    }
   }
+  const lateComposite = color;
 
   // ---- I1: Depth of Field (`cinematic bokeh` physical f-stop + polygonal aperture vs three's built-in DoF, plus Show → CoC tiles)
   let cinDofNode: CinematicDofNode | null = null;
@@ -1382,7 +1452,11 @@ export function buildPost(
     thresholdBloom = own(bloom(color, 0.45, 0.35, 1.8).setResolutionScale(0.25));
     color = color.add(thresholdBloom as N);
   } else if (s.bloom === 'energy-conserving' && final) {
-    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy'));
+    // 6.21.0: straight after the late layer (no DoF between), bloom reads the composite's two textures where it needs
+    // them, not a full-resolution copy of it. Local tone mapping wants that copy (its blur base), so keeps it.
+    const sampleSource = lateAt && color === lateComposite && localToneMode === 'off' && !baseDetailView ? lateAt : undefined;
+    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
+    energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
   }
 
@@ -1463,11 +1537,18 @@ export function buildPost(
   // and so lens can sample SMAA's existing PassTextureNode directly (eliminating 1 full-res RTTNode copy on Medium/High!).
   let smaaTex: N = null;
   if (s.aa === 'SMAA' && final) {
-    const smaaNode = own(smaa(own(convertToTexture(color)))) as N;
-    smaaTex = smaaNode.getTextureNode();
-    color = smaaNode;
+    // 6.21.0: the AA's input is display-referred (tone-mapped, encoded, graded): 8 bits a channel, as the canvas has.
+    const smaaSrc = own(copyOf(color, 'SMAA: source', { type: THREE.UnsignedByteType }));
+    if (!s.lens && !fsrOn) {
+      // 6.21.0: nothing after SMAA reads it at an offset: its blend runs in the output pass (one full-screen pass fewer).
+      color = own(new InlineSmaaNode(smaaSrc, !noClears)) as N;
+    } else {
+      const smaaNode = own(smaa(smaaSrc)) as N;
+      smaaTex = smaaNode.getTextureNode();
+      color = smaaNode;
+    }
   } else if (s.aa === 'FXAA' && final) {
-    color = own(fxaa(own(convertToTexture(color)))) as N;
+    color = own(fxaa(own(copyOf(color, 'FXAA: source', { type: THREE.UnsignedByteType })))) as N;
   }
   if (s.lens && final) {
     // Reuse SMAA's blend PassTextureNode directly (0 extra RTT copies!) when SMAA is active.
@@ -1663,8 +1744,9 @@ export function buildPost(
       const inFront = f.sunDir.dot(camera.getWorldDirection(fwd)) > 0;
       uSunUv.value.set(sunNdc.x * 0.5 + 0.5, 0.5 - sunNdc.y * 0.5);
       const onScreen = smooth(1.6, 1.0, Math.max(Math.abs(sunNdc.x), Math.abs(sunNdc.y)));
-      uGodStrength.value = inFront ? 0.55 * onScreen * smooth(-0.03, 0.06, el) * day * (1 - uw) : 0;
+      uGodStrength.value = inFront ? 0.55 * onScreen * smooth(-0.03, 0.06, el) * day * (1 - uw) * Math.max(0, f.godRaysStrength ?? 1) : 0;
       uGodCol.value.copy(f.sunColor).multiplyScalar(0.9);
+      uGodSpread.value = f.godRaysSpread ?? 28;
       // Motion blur as long as a 60 fps camera's shutter, whatever the frame rate.
       uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240)) * Math.max(0, f.motionBlurStrength ?? 1);
       if (mbSrc) {

@@ -157,6 +157,9 @@ export interface GameSkyOptions {
 
 const smoothstep = THREE.MathUtils.smoothstep;
 
+/** The IBL bake's sky and cloud domes, scaled to ~900 m: inside its far plane on WebGL 2 as well as WebGPU. */
+const ENV_DOME_SCALE = 0.2;
+
 export class GameSky implements PipelineSkySource {
   hour: number;
   readonly sun: THREE.DirectionalLight;
@@ -510,11 +513,16 @@ export class GameSky implements PipelineSkySource {
     this.envSource = opts.envSource ?? 'analytic';
     // Same geometry and material as the live sky / cloud dome (both shade from the view direction only), on layer 0.
     this.envAtmo = new THREE.Mesh(this.atmosphere.skyMesh.geometry, this.atmosphere.skyMesh.material);
+    // Shrunk well inside the bake's far plane (both domes shade by direction only, so size doesn't matter): at their
+    // own 4.5 / 4.2 km radius WebGL 2 clipped them out of the cube capture entirely, and the IBL was only the ground
+    // (the sea, glass and every glossy surface reflected a near-black sky on WebGL; WebGPU was unaffected).
+    this.envAtmo.scale.setScalar(ENV_DOME_SCALE);
     this.envAtmo.frustumCulled = false;
     this.envAtmo.visible = false;
     this.envScene.add(this.envAtmo);
     if (cs) {
       this.envClouds = new THREE.Mesh(cs.reflectionDome.geometry, cs.reflectionDome.material);
+      this.envClouds.scale.setScalar(ENV_DOME_SCALE);
       this.envClouds.frustumCulled = false;
       this.envClouds.renderOrder = 1;
       this.envClouds.visible = false;

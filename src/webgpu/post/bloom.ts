@@ -43,6 +43,8 @@ export class EnergyBloomNode extends THREE.TempNode {
   private readonly src: THREE.RenderTarget | null;
   private readonly directTex: THREE.TextureNode | null;
   private readonly srcTex: N;
+  /** The frame at a UV: the source texture's sample, or (6.21.0) the caller's `sampleSource`. */
+  private readonly sampleSrc: (at: N) => N;
   private readonly downTex: N;
   private readonly upTex: N;
   private readonly texel = uniform(new THREE.Vector2());
@@ -52,15 +54,26 @@ export class EnergyBloomNode extends THREE.TempNode {
   private readonly downBoxMat = new THREE.NodeMaterial();
   private readonly upMat = new THREE.NodeMaterial();
   private readonly size = new THREE.Vector2();
+  /**
+   * 6.21.0: draw the copy and the levels down without clearing their targets first (each quad writes every pixel).
+   * For immediate-mode GPUs (`post.ts` `immediateModeGpu`), where a clear costs a pass over the target.
+   */
+  skipClears = false;
   private lastW = 0;
   private lastH = 0;
   private lastFrameId = -1;
 
-  /** RDR2 and CoD:AW use 6–7 levels: 6 levels reach W/64 (soft wide glow across the frame) with lower iGPU bandwidth. */
-  constructor(private readonly input: N, readonly count = 6, readonly mode: 'energy' | 'threshold' = 'energy') {
+  /**
+   * RDR2 and CoD:AW use 6–7 levels: 6 levels reach W/64 (soft wide glow across the frame) with lower iGPU bandwidth.
+   * `sampleSource` (6.21.0): the input read at any UV, built from textures (the late layer's composite over its
+   * scene-colour copy): the first level down and the composite read it there, and the full-resolution copy of the
+   * input that bloom otherwise draws first (~0.4 ms on High at 1280×720 on a P1000) goes away. `input` is then unused.
+   */
+  constructor(private readonly input: N, readonly count = 6, readonly mode: 'energy' | 'threshold' = 'energy', sampleSource?: (at: N) => N) {
     super('vec4');
-    const rt = () => {
+    const rt = (name: string) => {
       const r = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+      r.texture.name = name;
       r.texture.minFilter = r.texture.magFilter = THREE.LinearFilter;
       r.texture.generateMipmaps = false;
       return r;
@@ -69,11 +82,14 @@ export class EnergyBloomNode extends THREE.TempNode {
     const existing: THREE.TextureNode | null = input?.isTextureNode ? input
       : typeof input?.getTextureNode === 'function' ? input.getTextureNode() : null;
     this.directTex = existing;
-    this.src = existing ? null : rt();
-    this.copyMat = existing ? null : new THREE.NodeMaterial();
-    for (let i = 0; i < count; i++) this.levels.push(rt());
-    this.srcTex = existing ?? texture(this.src!.texture);
-    this.downTex = texture(existing ? existing.value : this.src!.texture);
+    const copy = !existing && !sampleSource;
+    this.src = copy ? rt('bloom: source') : null;
+    this.copyMat = copy ? new THREE.NodeMaterial() : null;
+    for (let i = 0; i < count; i++) this.levels.push(rt(`bloom: level ${i}`));
+    this.srcTex = existing ?? (this.src ? texture(this.src.texture) : null);
+    this.sampleSrc = this.srcTex ? (at: N) => this.srcTex.sample(at) : sampleSource!;
+    // Levels 1… read the level above through this node (its value is swapped per level in updateBefore).
+    this.downTex = texture(existing ? existing.value : this.src ? this.src.texture : this.levels[0].texture);
     this.upTex = texture(this.levels[0].texture);
     this.updateBeforeType = THREE.NodeUpdateType.FRAME;
   }
@@ -90,7 +106,10 @@ export class EnergyBloomNode extends THREE.TempNode {
     }
   }
 
-  /** Expose the existing full-res pre-bloom texture node so downstream passes (e.g. LocalTonemapNode) avoid a duplicate RTT copy. */
+  /**
+   * Expose the existing full-res pre-bloom texture node so downstream passes (e.g. LocalTonemapNode) avoid a duplicate
+   * RTT copy. Null when built with `sampleSource` (there is no such texture).
+   */
   getSourceTextureNode(): N {
     return this.srcTex;
   }
@@ -100,10 +119,11 @@ export class EnergyBloomNode extends THREE.TempNode {
     this.lastFrameId = frame.frameId;
     const renderer = frame.renderer as THREE.Renderer;
     state = THREE.RendererUtils.resetRendererState(renderer, state);
+    renderer.autoClear = !this.skipClears;
     renderer.getDrawingBufferSize(this.size);
     this.setSize(this.size.x, this.size.y);
     let fromW = this.size.x, fromH = this.size.y;
-    if (!this.directTex) {
+    if (this.src) {
       // The frame as it is (the node's input is a chain of nodes, which can't be read at an offset).
       renderer.setRenderTarget(this.src!);
       quad.material = this.copyMat!;
@@ -162,9 +182,9 @@ export class EnergyBloomNode extends THREE.TempNode {
       return c.mul(max(w, 0));
     };
     const makeDown = (karis: boolean) => Fn(() => {
-      const src = karis ? this.srcTex : this.downTex;
       const tap = (x: number, y: number) => {
-        const raw = src.sample(uv().add(vec2(x, y).mul(this.texel))).rgb;
+        const at = uv().add(vec2(x, y).mul(this.texel));
+        const raw = (karis ? this.sampleSrc(at) : this.downTex.sample(at)).rgb;
         if (karis && threshold) return soft(min(safe(raw), vec3(this.maxLuma))).toVar();
         return (karis ? safe(raw) : raw).toVar();
       };
@@ -240,7 +260,7 @@ export class EnergyBloomNode extends THREE.TempNode {
     if (threshold) {
       // Curbside's composite: the frame plus the bloom at `strength`.
       return Fn(() => {
-        const c = this.srcTex.sample(uv());
+        const c = this.sampleSrc(uv());
         const b = texture(this.levels[0].texture).sample(uv()).rgb;
         const t = b.r.add(b.g).add(b.b);
         const bb = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), b, vec3(0));
@@ -249,7 +269,7 @@ export class EnergyBloomNode extends THREE.TempNode {
     }
     // Lerp the frame toward the bloom: energy is moved, not added. Never let a bad bloom texel replace the image.
     return Fn(() => {
-      const c = this.srcTex.sample(uv());
+      const c = this.sampleSrc(uv());
       const b = texture(this.levels[0].texture).sample(uv()).rgb.div(this.count);
       const t = b.r.add(b.g).add(b.b);
       const bb = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), b, c.rgb);

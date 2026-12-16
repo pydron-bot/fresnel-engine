@@ -53,6 +53,13 @@ export {
   type DeviceInfo,
 } from './core/quality';
 export { QualityManager, QUALITY_TIERS, defaultTierFor, type QualityManagerOptions } from './core/qualityManager';
+export {
+  GpuBudgetGovernor,
+  type BudgetSample,
+  type EffectBudget,
+  type GpuBudgetGovernorOptions,
+  type GpuGovernorStats,
+} from './core/gpuGovernor';
 
 // World & Environment Systems
 export { WindField } from './world/wind';
@@ -1470,3 +1477,44 @@ export {
   type WaterSplashEvent,
   type WaterDisturbersOptions,
 } from './webgpu/water/disturbers';
+export {
+  geometryTriangleCount,
+  cameraFocalY,
+  projectedScreenDiameter,
+  selectLodIndex,
+  simplifyGeometry,
+  buildBoxProxyGeometry,
+  encodeAzimuthCell,
+  blockImpostorUv,
+  bakeBlockImpostor,
+  BlockImpostorBatch,
+  type SimplifyOptions,
+  type InstanceLodLevel,
+  type AutoLodLevelSpec,
+  type InstanceLodConfig,
+  type BlockImpostorBakeOptions,
+  type BlockImpostorAtlas,
+  type BlockImpostorInstance,
+} from './webgpu/core/meshLod';
+export {
+  distantShadingUniforms,
+  createDistantMaterial,
+  evalDistantDetailFactor,
+  distantDetailFactor,
+  classifyVrsRateCpu,
+  VariableRateShadingNode,
+  type DistantMaterialOptions,
+  type VrsRate,
+  type VrsReconstructionMode,
+  type VrsClassifyInput,
+  type VariableRateShadingOptions,
+} from './webgpu/core/distantShading';
+export {
+  hashShaderSource,
+  ShaderWarmupCache,
+  attachShaderBuildMonitor,
+  type MaterialBuildTiming,
+  type ShaderWarmupManifest,
+  type DeterminismAuditResult,
+  type ShaderWarmupCacheOptions,
+} from './webgpu/core/shaderCache';

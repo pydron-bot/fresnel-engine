@@ -75,6 +75,11 @@ function camera(o: ObserveContext, plan: Plan, rnd: () => number, pitch?: number
   o.camera.updateProjectionMatrix();
   if (plan === 'tour') { o.goTo('ground'); o.setTour(true); return; }
   o.setTour(false);
+  // Back over the valley: a tour scene leaves the camera kilometres out among the ridges, where the deck
+  // (Stratocumulus at ~1100 m) is below the peaks and 'below' / 'above' would look at a mountainside.
+  const a = rnd() * Math.PI * 2, d = rnd() * 1200;
+  o.camera.position.x = Math.cos(a) * d;
+  o.camera.position.z = Math.sin(a) * d;
   o.goTo(plan === 'gaze' ? 'ground' : plan);
   o.look.yaw = rnd() * Math.PI * 2;
   if (pitch !== undefined) o.look.pitch = pitch;

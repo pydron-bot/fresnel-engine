@@ -7,6 +7,7 @@
  *
  *   node scripts/post-pass-probe.mjs [--port=4396] [--tier=phone|high] [--views=idle,chaseview] [--frames=120]
  *     [--size=1280x720] [--query=…] [--set=aa:off,upscaler:off]   (pipeline settings applied before measuring)
+ *     [--split]   (each render call of a pass on its own row: a pass's nested quad renders share its render context)
  */
 import { spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -51,14 +52,15 @@ try {
         const ctx = ro.context;
         let c = rec.get(ctx);
         if (!c) {
-          let uid = null;
-          try { uid = be.get(ctx).timestampUID ?? null; } catch { /* */ }
           const rt = ctx.renderTarget;
-          c = { uid, ortho: !!ro.camera.isOrthographicCamera, main: ctx.depthTexture === p.post?.scenePass?.renderTarget?.depthTexture,
-            size: `${ctx.width ?? rt?.width ?? '?'}x${ctx.height ?? rt?.height ?? '?'}`, names: new Map(), tris: 0, draws: 0, mrt: !!ctx.mrt };
+          c = { uids: new Map(), ortho: !!ro.camera.isOrthographicCamera, main: ctx.depthTexture === p.post?.scenePass?.renderTarget?.depthTexture,
+            size: `${ctx.width ?? rt?.width ?? '?'}x${ctx.height ?? rt?.height ?? '?'}`, names: new Map(), targets: new Set(), tris: 0, draws: 0, mrt: !!ctx.mrt };
           rec.set(ctx, c);
         }
+        // Every render call into this context has its own timestamp (nested quad renders share the context): keep all.
+        const tn = ctx.renderTarget?.texture?.name || ctx.renderTarget?.textures?.[0]?.name; if (tn) c.targets.add(tn);
         const o = ro.object, m = ro.material;
+        try { const uid = be.get(ctx).timestampUID; if (uid && !c.uids.has(uid)) c.uids.set(uid, `${tn || 'canvas'} ${m?.name || m?.type || ''}`); } catch { /* */ }
         const n = (m?.name || m?.type || '?') + (o.name && o.name !== 'Mesh' ? `/${o.name}` : '');
         c.names.set(n, (c.names.get(n) ?? 0) + 1);
         c.tris += info.triangles - t0; c.draws++;
@@ -66,7 +68,7 @@ try {
       return r;
     };
     globalThis.__pp = {
-      async run(n) {
+      async run(n, split) {
         const pool = () => be.timestampQueryPool?.render;
         const byKey = new Map();
         const keyOf = new Map();
@@ -89,12 +91,17 @@ try {
           let idx = 0;
           for (const c of rec.values()) {
             const kind0 = c.main ? 'SCENE' : c.ortho && c.tris > 100 * c.draws ? 'SHADOW' : c.ortho ? 'quad' : 'pass';
-            if (!c.uid) { const k = `${String(idx).padStart(2, '0')} ${kind0} ${c.size} [${[...c.names.keys()].slice(0, 3).join(' + ')}] (no GPU timer)`; if (!byKey.has(k)) byKey.set(k, { ms: 0 }); idx++; continue; }
+            if (!c.uids.size) { const k = `${String(idx).padStart(2, '0')} ${kind0} ${c.size} [${[...c.names.keys()].slice(0, 3).join(' + ')}] (no GPU timer)`; if (!byKey.has(k)) byKey.set(k, { ms: 0 }); idx++; continue; }
             const kind = c.main ? 'SCENE' : c.ortho && c.tris > 100 * c.draws ? 'SHADOW' : c.ortho ? 'quad' : 'pass';
             const names = [...c.names.keys()].slice(0, 3).join(' + ');
-            const k = `${String(idx).padStart(2, '0')} ${kind} ${c.size}${c.mrt ? ' mrt' : ''} [${names}]`;
+            const k = `${String(idx).padStart(2, '0')} ${kind} ${c.size}${c.mrt ? ' mrt' : ''} [${names}]${c.targets.size ? ` → ${[...c.targets].slice(0, 3).join(' + ')}` : ''}`;
             if (!byKey.has(k)) byKey.set(k, { ms: 0 });
-            keyOf.set(c.uid, k);
+            let j = 0;
+            for (const [uid, what] of c.uids) {
+              const kk = split && c.uids.size > 1 ? `${k}\n           #${j++} ${what}` : k;
+              if (!byKey.has(kk)) byKey.set(kk, { ms: 0 });
+              keyOf.set(uid, kk);
+            }
             idx++;
           }
           rec = null;
@@ -127,7 +134,7 @@ try {
   for (const v of views) {
     await pg.evaluate(V[v]);
     await pg.waitForTimeout(3000);
-    const r = await pg.evaluate((n) => __pp.run(n), frames);
+    const r = await pg.evaluate(([n, split]) => __pp.run(n, split), [frames, !!args.split]);
     console.log(`\n=== ${tier} ${v}: ${r.total} ms over ${r.frames} frames`);
     for (const [k, ms] of r.rows) console.log(`  ${ms.toFixed(3).padStart(7)}  ${k}`);
   }

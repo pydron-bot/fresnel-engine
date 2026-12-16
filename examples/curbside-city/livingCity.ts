@@ -213,6 +213,10 @@ export interface CityLifeStepDeps {
   restorePedLook: (ped: SidewalkPed) => void;
   onPlayChime?: (note: number) => void;
   onSharkBite?: (x: number, z: number) => void;
+  /** The player while swimming and alive, else null (1:1 original `main.ts`: only a swimmer draws the shark). */
+  swimmer?: { x: number; z: number } | null;
+  /** How far out the swimmer is from the coast, m (≤ 0 on land): original `world.water.offshore()`. */
+  offshore?: number;
 }
 
 export class LivingCityDirector {
@@ -414,14 +418,10 @@ export class LivingCityDirector {
       b.mesh.rotation.y = -a + (b.speed > 0 ? 0 : Math.PI);
     }
     if (this.sharkSystem) {
-      const offshore = !deps.playerInCar ? Math.max(0, Math.hypot(playerX, playerZ) - 185) : 0;
-      this.sharkSystem.update(
-        dt,
-        simTime,
-        !deps.playerInCar && offshore > 0 ? { x: playerX, z: playerZ } : null,
-        offshore,
-        deps.onSharkBite,
-      );
+      // Distance from the coast, never from the map's origin: on Low Key the hospital is far enough from (0, 0)
+      // that an origin-radius test bit the player on dry land after every respawn.
+      const swimmer = deps.swimmer ?? null;
+      this.sharkSystem.update(dt, simTime, swimmer, swimmer ? Math.max(0, deps.offshore ?? 0) : 0, deps.onSharkBite);
     }
 
     let started: ActiveCityScene | undefined;

@@ -1,5 +1,130 @@
 # Changelog
 
+## 6.23.1
+
+### Reflections of the real sky on WebGL 2
+- `GameSky`'s `envSource: 'atmosphere'` bake drew the live sky and cloud domes (4.5 / 4.2 km radius) into PMREM's cube
+  capture, and on WebGL 2 they fell outside its depth range: the IBL held only the ground (peak 0.012, now ~10), so the
+  sea and every glossy surface reflected a near-black sky. The bake's copies are scaled down (both shade by direction
+  only). WebGPU was unaffected; only Cloud Lab uses the atmosphere bake.
+
+### God rays
+- 4-tap smoothing where the half-resolution rays are read: the march's per-pixel jitter showed as grain wherever the
+  rays crossed a dark surface.
+
+### Cloud Lab
+- The sea reflects the sunset (see above) and is a little rougher: as a mirror, the reflected clouds were blocks of
+  the IBL's cube texels at grazing angles.
+- Stronger, darker-clouded shafts in *Lake, rays over the mountain* and *Golden overcast, shafts of light*.
+- *Smoky sun through thin cloud*: the sun stands higher (14°) in a broken deck, so its disc shows through the gaps
+  (at 8° the line of sight crosses kilometres of deck and no gap stays open); photo scenes may pick their grade.
+
+## 6.23.0
+
+### God rays through the clouds
+- The god-ray pass took only the scene's depth as the sun's occluder, so volumetric clouds never cast shafts and a
+  solid overcast still glowed round the sun. It now also reads the clouds' transmittance
+  (`VolumetricCloudsNode.sampleOutput()`, which follows the history target as it swaps), so shafts break through gaps.
+- `GamePipeline.godRaysStrength` (× the engine's) and `godRaysSpread` (the source's falloff round the sun, default 28;
+  lower lets gaps further out shine): uniforms, no rebuild.
+
+### Cloud Lab
+- Seven new photo matches: purple undersides at dusk, a clear sunset over the open sea, popcorn clouds as the sun goes
+  down, a lake with rays over the mountain, rays through dark clouds over the sea, golden overcast with shafts of
+  light, a smoky sun through thin cloud. Photo scenes gain `land` (off: open sea to the horizon), `rays` and `spread`.
+- A **Land** toggle hides the terrain: the valley's ridges stand ≥ 3.7° above every sea horizon.
+- No sun glint on the sea from a sun behind the ridges (the shadow map reaches only a few km): the sun light fades by a
+  CPU ray along the terrain toward the sun.
+- Observe mode never puts the camera inside a mountain: each scene starts back over the valley, and no spot (Ground,
+  Below deck, Inside, Above) goes lower than the ground + 30 m.
+- Cumulonimbus is denser: density 1.6 → 2.4, less edge erosion, coverage 0.34 → 0.4.
+
+### Curbside
+- The Low Key shark bit the player on dry land after a respawn: it measured "offshore" from the map's origin and
+  never checked for water, and the hospital is far enough from (0, 0). As in the original, only a swimmer draws it,
+  by distance from the coast.
+
+## 6.22.0
+
+### Performance: Shader-compile stalls & persistent warmup cache (backlog item 4)
+- New core module `src/webgpu/core/shaderCache.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `ShaderWarmupCache`: persists a per-`(version, backend, tier)` warmup manifest in `localStorage` (`StorageLike`), tracks per-material JS `NodeBuilder.build()` timings (`slowest()`, `stallsOver(250)`), and hashes generated vertex+fragment WGSL/GLSL (`hashShaderSource()`, dual-32-bit FNV-1a) to audit cross-visit shader determinism (`auditDeterminism()`).
+  - `attachShaderBuildMonitor()`: hooks three r186's `renderer._nodes.getForRender` automatically during `GamePipeline` construction, commits the manifest at the end of `GamePipeline.prewarm()`, and detaches cleanly in `dispose()`.
+- Measured on Quadro P1000 (WebGPU, Curbside High, persistent Chromium profile across cold vs repeat visit):
+  - **0 single-material stalls > 250 ms** (`curbside-paving-walks` 176.5–182.8 ms, `curbside-island-ground` 120.0–125.1 ms, `RTT` 116.4–204.4 ms).
+  - **121 / 121 materials (100% hitRate, 0 mismatches)** produce byte-identical WGSL across visits, confirming Dawn's native persistent disk pipeline cache hits cleanly.
+  - Cold vs warm prewarm: `21,978 → 21,490 ms` (`−488 ms` / `−2.2%`); WebGPU omits binary pipeline-cache export to JS, and the remaining startup cost is three r186's JS `WGSLNodeBuilder` AST traversal (already time-sliced behind the loading screen).
+- New unit tests: `tests/shaderCache.test.ts` (4 tests).
+
+### Performance: Cheaper shading for distant pixels (backlog item 8)
+- New core module `src/webgpu/core/distantShading.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `createDistantMaterial()` — strips PBR normal/roughness/metalness/bump/AO maps, clearcoat, sheen, and IBL fetches into a lightweight `MeshLambertNodeMaterial` (or matte `MeshStandardNodeMaterial`) preserving base colour, albedo map, vertex colours, emissive, and `alphaTest`.
+  - `distantShadingUniforms.uDistantShadingBias` + `distantDetailFactor()` / `evalDistantDetailFactor()` — shared TSL distance-detail fade automatically tightened by `GpuBudgetGovernor` under GPU pressure with zero compiles.
+  - `VariableRateShadingNode` + `classifyVrsRateCpu()` — generalised Drobot Weber-Fechner + depth-edge Software VRS extracted from Render Lab's `BatchHSystem` into a reusable core node with distance-aware rate coarsening (`uDistantShadingBias`).
+- Extended `AutoLodLevelSpec` (`meshLod.ts`) and `InstanceCuller` (`instanceCuller.ts`) with `distantMaterial: true`, automatically creating and disposing Lambert distant material twins for far LODs (wired on High/Ultra far vehicle proxies in `examples/curbside-city/game.ts`, prewarmed at startup with 0 mid-game compiles).
+- Wired `distantShadingUniforms.uDistantShadingBias` updates into `GamePipeline.render()`.
+- New unit tests: `tests/distantShading.test.ts` (4 tests).
+
+### Performance: GPU budget governor (backlog item 6)
+- New core module `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`, exported from `src/index.ts`):
+  - Holds a target frame budget (`targetMs`) using real GPU timestamp queries (`GpuTimer.total`) when supported, with automatic fallback to wall-clock `frameMs`.
+  - 6-level monotonic, zero-compile escalation ladder scaling drawing-buffer resolution (`renderScale`), SSR strength (`ssrScale`), motion-blur strength (`motionBlurScale`), bloom (`bloomScale`), screen-size LOD bias (`lodBias`), and distant-shading bias (`distantShadingBias`) with hysteresis, cooldown, and >250 ms hitch rejection.
+- Wired `pipeline.governor` and `pipeline.gpuTimer` into `GamePipeline` (`src/webgpu/game/gamePipeline.ts`, opt-in via `opts.governor` or `?governor=1&budgetMs=...`) and `lodBias` into `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`).
+- Measured (Quadro P1000, WebGPU, Curbside High chase, `targetMs=5.5`): escalated cleanly to L3 (`renderScale` 0.80, `ssrScale` 0, `motionBlurScale` 0, `lodBias` 1.40), cutting GPU frame time **13.40 → 8.67 ms (−35.3%)** and triangles **545.8k → 531.7k** with **0 pipeline compiles** and **0 post-chain rebuilds**.
+- New unit tests: `tests/gpuGovernor.test.ts` (4 tests).
+
+### Performance: LOD beyond trees (backlog item 5)
+- New core module `src/webgpu/core/meshLod.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `simplifyGeometry()` — fast deterministic vertex-clustering simplifier preserving normals, UVs, and vertex colours so simplified LODs share the source material with zero extra shader compiles.
+  - `buildBoxProxyGeometry()` — 12-triangle oriented bounding-box proxy with averaged vertex colour for far silhouettes.
+  - `cameraFocalY()`, `projectedScreenDiameter()`, `selectLodIndex()` — projected screen-size pixel-diameter LOD selection with hysteresis to prevent boundary popping.
+  - `bakeBlockImpostor()`, `BlockImpostorBatch`, `encodeAzimuthCell()`, `blockImpostorUv()` — cardinal horizontal impostor atlas baker and instanced billboard renderer for distant city blocks / architectural clusters.
+- Extended `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) with optional per-batch `lod?: InstanceLodConfig` (explicit or auto-generated LOD twins, sub-pixel `cullPx`, `lodEnabled` A/B toggle, `lodSwapped` and `lodTrianglesSaved` stats, full prewarm support).
+- Wired screen-size LOD in Curbside (`examples/curbside-city/game.ts`, `?nolod` to disable) for GLB traffic/civic vehicles and heavy props:
+  - Quadro P1000 (WebGPU, 1280×720): High chase **590.6k → 550.2k tris (−40.4k / −6.8%)** with 213.8 instances swapped at 0.00 ms extra culler CPU (`0.38 ms`); High 1P **583.2k → 549.1k tris (−34.1k / −5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws** (well within 165 draws / 310k tris budget).
+- New unit tests: `tests/meshLod.test.ts` (5 tests).
+
+## 6.21.0
+
+### Post chain: fewer full-screen passes and no needless clears (High 9.83 → 8.22 ms GPU on a P1000)
+OPTIMIZATION_BACKLOG item 0, the rest of High's post chain (Medium and Phone gain too).
+- **SMAA's blend runs in the output pass.** Its third stage (neighbourhood blending) drew a full-screen pass of its
+  own, which the output pass then copied to the canvas. `InlineSmaaNode` (`src/webgpu/post/smaaInline.ts`) draws the
+  edges and weights as three's `SMAANode` does and returns the blend (the same shader) as its value, evaluated where it
+  is sampled. Only where nothing after SMAA reads it at an offset (no lens pass, no FSR); otherwise three's node.
+- **8-bit anti-aliasing buffers.** SMAA's and FXAA's input is display-referred (tone-mapped, encoded, graded), so it
+  is stored in 8 bits a channel, as the canvas is; SMAA's edges and weights too, as the reference implementation
+  stores them (three uses half floats). SMAA on High: 1.88 → 1.11 ms with the blend change.
+- **Bloom reads the late layer's composite in place.** Bloom copied its input (the late layer over its scene-colour
+  copy) to a full-resolution texture first: 0.42 ms. Both parts are textures, so the first level down and the final
+  composite now read them where they need them (`EnergyBloomNode`'s new `sampleSource`), and the layer's texture only
+  while it drew this frame (a uniform's branch). Kept where local tone mapping wants the copy as its blur base.
+- **No clears before full-screen passes on immediate-mode GPUs.** three's texture-copy pass clears its target before
+  its quad overwrites every pixel: ~0.14 ms of a 1280×720 half-float target on a P1000, and nearly all of motion blur's
+  idle 1×1 pass (0.152 → 0.013 ms). The chain's copies, bloom's levels down and SMAA's weights now draw without
+  clearing on NVIDIA, AMD and Intel (`immediateModeGpu`, by the WebGPU adapter's vendor). Tile-based GPUs (Apple,
+  Arm, Qualcomm, Imagination), where a clear is free and loading the old contents is not, keep clearing, as does
+  WebGL 2 (no adapter to ask). SMAA's edges pass always clears: it discards edgeless pixels.
+- **Measured on a Quadro P1000** (`scripts/post-pass-probe.mjs`, Curbside, 1280×720, 150 frames, old and new builds
+  in turn), GPU time a frame, standing / in the chase view:
+  - High: 9.83 → 8.22 ms (−16%) / 11.62 → 9.99 ms (−14%);
+  - Medium: 5.17 → 4.30 ms (−17%) / 6.14 → 5.35 ms (−13%);
+  - Phone: 2.90 → 2.77 ms (−4%) / 3.55 → 3.39 ms (−4%).
+- **Images match** (new `scripts/post-shot-compare.mjs`: frozen frames from two builds, pixels over 48/255 and the
+  mean difference): High idle 0.002% / 0.29, night overhead 0.001% / 0.81; Medium 0.001% / 0.22 and 0% / 0.10;
+  Phone idle 0.036% / 0.84; WebGL 2 High idle 0.003% / 0.19. The rest is the world, which differs between runs
+  (traffic, pedestrians, rain): the difference images show cars, people and drops, not the chain. A car blast (the
+  late layer: fire, smoke) looks the same.
+- **Profiling fixes.** `?gputime` had stopped working in 6.18.0 (the host made the renderer without Curbside's
+  options, so `trackTimestamp` was off and every probe read 0 ms); `main.ts` passes them on again.
+  `scripts/post-pass-probe.mjs` kept one timestamp per render context, but a pass's nested quad renders (bloom's 12
+  levels, SMAA's stages) share one: most of their time went uncounted, so earlier per-pass and total figures (6.17.2,
+  6.17.3, the backlog) were low: High idle was 9.8 ms, not 8.4. It now counts every render call, names the targets a
+  pass draws into (the chain's copies are named: `motion blur: source`, `SMAA: source`, `bloom: level 0` …), and
+  `--split` gives each render call its own row.
+- New tests: `tests/postPasses6210.test.ts` (the inline SMAA draws edges and weights only, in 8 bits, and clears the
+  edges always; bloom without its copy; the clears skipped; which GPUs count as immediate-mode).
+
 ## 6.20.0
 
 ### Cloud Lab: observe mode

@@ -13,7 +13,7 @@ import {
 import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
 import { CURBSIDE_CITY_TRAFFIC } from '../../examples/curbside-city/trafficProfile';
 import { NORTHRIDGE_SPECIES, SHARK_WATERS } from '../../examples/curbside-city/wildlifeProfile';
-import { LivingCityDirector } from '../../examples/curbside-city/livingCity';
+import { CURBSIDE_MAPS, LivingCityDirector } from '../../examples/curbside-city/livingCity';
 
 describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshore Shark & 8-Species Wildlife', () => {
   it('simulates stray dogs chasing sprinting runners, bolting from gunfire, and leashed walkers', () => {
@@ -110,5 +110,34 @@ describe('Phase 5 (v4.9.0): Autonomous NPC City Life Scenes, Stray Dogs, Offshor
       });
     }
     expect(director.activeScenes.some((s) => s.kind === 'medics')).toBe(true);
+  });
+
+  it('Low Key shark bites only a swimmer out from the coast, never the player on land far from the map origin', () => {
+    const scene = new THREE.Scene();
+    const graph = RoadGraph.createGrid({ cols: 4, rows: 4, spacing: 48 });
+    const traffic = new TrafficSystem(scene, graph, 4, () => 0, { seed: 3, profile: CURBSIDE_CITY_TRAFFIC });
+    const crowd = new SidewalkCrowdSim(graph, 4, { seed: 3, profile: CURBSIDE_CROWD_PROFILE });
+    const particles = new ParticleSystem(scene, 16, 16);
+    const flashes = new DynamicFlashLights();
+    const run = (swimmer: { x: number; z: number } | null, offshore: number): number => {
+      const director = new LivingCityDirector(scene);
+      director.setupMapBiome(CURBSIDE_MAPS.lowkey);
+      let bites = 0;
+      for (let k = 0; k < 600; k++) {
+        director.stepCityLife({
+          dt: 0.1, simTime: k * 0.1, hour: 15, night: 0,
+          // 400 m from (0, 0): the old origin-radius test called this "offshore" (the hospital respawn bug).
+          playerX: 400, playerZ: 0, playerInCar: false, playerSpeed: 0, playerCarArch: 'sports',
+          sunDir: new THREE.Vector3(0, 1, 0), graph, traffic, crowd, pedModels: [], particles, flashes,
+          surfaceY: () => 0, restorePedLook: () => {},
+          swimmer, offshore,
+          onSharkBite: () => { bites++; },
+        });
+      }
+      return bites;
+    };
+    expect(run(null, 0)).toBe(0);
+    expect(run({ x: 400, z: 0 }, SHARK_WATERS - 10)).toBe(0);
+    expect(run({ x: 400, z: 0 }, SHARK_WATERS + 40)).toBeGreaterThan(0);
   });
 });

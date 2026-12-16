@@ -51,8 +51,10 @@ let switching = false;
  * they close over nothing of the first session (a closure shares its scope's context with its siblings: one made
  * next to the session's options kept the whole first map alive).
  */
-function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean): Promise<GamePipeline> {
+function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloomStrength: number | undefined, bloomThreshold: boolean | undefined, toneMap: boolean, renderer: CurbsidePipelineOptions['renderer']): Promise<GamePipeline> {
   return GamePipeline.create(scene, camera, {
+    // The renderer's own options (`?gputime`'s `trackTimestamp`): plain data, nothing of the session's.
+    ...(renderer ? { renderer: { ...renderer } } : {}),
     bloomStrength,
     bloomThreshold,
     toneMapNode: toneMap ? (hdr) => (current.toneMapNode ? current.toneMapNode(hdr) : hdr) : undefined,
@@ -75,7 +77,8 @@ function hostFor(skipTitle: boolean, timer?: BootTimer): CurbsideHost {
       // Made once, outside the session's scope: its resize listeners stay with it.
       const { bloomStrength, bloomThreshold } = opts;
       const toneMap = !!opts.toneMapNode;
-      pipeline = await scope.pause(() => createPipeline(scene, camera, bloomStrength, bloomThreshold, toneMap));
+      const renderer = opts.renderer;
+      pipeline = await scope.pause(() => createPipeline(scene, camera, bloomStrength, bloomThreshold, toneMap, renderer));
       gpuUse = logGpuUse(pipeline.renderer);
       return pipeline;
     },
