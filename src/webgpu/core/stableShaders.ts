@@ -1,0 +1,119 @@
+/**
+ * Shader code that comes out the same for the same material, whatever the map, the session or the order things were
+ * built in: so a map switch in the same page (`holdShaderCaches`), and the browser's own on-disk shader cache across
+ * page loads, find the pipelines already compiled instead of compiling them again.
+ *
+ * three r186's WGSL builder makes the same material into different code for reasons that have nothing to do with the
+ * material (measured on Curbside: Low Key, then City, then Low Key again took up 82 of 348 programs; with the three
+ * fixes below, the same comparison of the dumped code matches 177 of 179):
+ *  1. **Buffer names.** A uniform / storage buffer is declared as `NodeBuffer_<id>`, its id from a counter over every
+ *     node uniform the page ever made. Here: `NodeBuffer_<n>`, numbered within the shader.
+ *  2. **Uniform order.** A shared uniform group (`render`: the camera's matrices and every material uniform) lists
+ *     its members in the order the build first reached them, which differs from build to build. Here each group's
+ *     members are sorted by name before the code is written. The group's byte layout is computed from the same
+ *     list (`UniformsGroup.byteLength`), so the struct and the buffer stay in step.
+ *  3. **Instance counts.** An instanced mesh's matrices are a uniform array of exactly `count` matrices
+ *     (`array<mat4x4<f32>, count>`): every instance count is its own shader. Here they are a read-only storage
+ *     buffer (runtime-sized: no count in the code), as three does already for a `StorageInstancedBufferAttribute`.
+ *     The motion vectors' copy of the matrices (`instanceMatrix.clone()`) is made a storage buffer too.
+ *
+ * WebGPU only (the WGSL builder): the WebGL 2 fallback has no storage buffers in vertex shaders. Reaches into three
+ * r186's internals; what it doesn't find, it leaves alone. Install once, before the first build
+ * ({@link GamePipeline.create} does).
+ */
+import * as THREE from 'three/webgpu';
+
+interface NodeUniformLike {
+  name: string;
+  id: number;
+}
+interface UniformsGroupLike {
+  uniforms: { name: string }[];
+}
+interface BuilderLike {
+  object: THREE.Object3D | null;
+  uniformGroups: Record<string, UniformsGroupLike | undefined>;
+  /** Our per-shader buffer numbering. */
+  __stableBuffers?: Map<NodeUniformLike, string>;
+}
+type BuilderProto = {
+  getUniformFromNode(this: BuilderLike, node: unknown, type: string, stage?: string, name?: string | null): NodeUniformLike;
+  buildCode(this: BuilderLike): void;
+  build(this: BuilderLike, ...args: unknown[]): unknown;
+  buildAsync?(this: BuilderLike, ...args: unknown[]): unknown;
+};
+
+let installed = false;
+
+const BUFFER_TYPES = new Set(['buffer', 'storageBuffer', 'indirectStorageBuffer']);
+/** Marks the attributes made storage here (and their clones: the motion vectors' copy). */
+const STABLE = '__stableStorage';
+
+/** Install the patches (idempotent). Returns false where three's internals weren't found (nothing patched). */
+export function installStableShaderCode(): boolean {
+  if (installed) return true;
+  const Builder = (THREE as unknown as { WGSLNodeBuilder?: { prototype: BuilderProto } }).WGSLNodeBuilder;
+  const proto = Builder?.prototype;
+  if (!proto || typeof proto.getUniformFromNode !== 'function' || typeof proto.buildCode !== 'function' || typeof proto.build !== 'function') {
+    console.warn('[stableShaders] three internals not found: shader code left as three makes it');
+    return false;
+  }
+  installed = true;
+
+  // 1. Buffer names, numbered within the shader.
+  const getUniformFromNode = proto.getUniformFromNode;
+  proto.getUniformFromNode = function (node, type, stage, name = null) {
+    const u = getUniformFromNode.call(this, node, type, stage, name);
+    if (BUFFER_TYPES.has(type) && u && u.name === `NodeBuffer_${u.id}`) {
+      const names = (this.__stableBuffers ??= new Map());
+      let n = names.get(u);
+      if (n === undefined) names.set(u, (n = `NodeBuffer_${names.size}`));
+      u.name = n;
+    }
+    return u;
+  };
+
+  // 2. Each shared uniform group's members in name order, before the code (and the layout) is made from them.
+  const buildCode = proto.buildCode;
+  proto.buildCode = function () {
+    for (const key in this.uniformGroups) {
+      const g = this.uniformGroups[key];
+      if (g && Array.isArray(g.uniforms) && g.uniforms.length > 1) g.uniforms.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    }
+    return buildCode.call(this);
+  };
+
+  // 3. An instanced mesh's matrices as a storage buffer (no count in the code), set before its first build.
+  const storageMatrices = (b: BuilderLike): void => {
+    const o = b.object as THREE.InstancedMesh | null;
+    const m = o?.isInstancedMesh ? (o.instanceMatrix as THREE.InstancedBufferAttribute & Record<string, unknown>) : null;
+    if (m && m.isInstancedBufferAttribute && m.isStorageInstancedBufferAttribute !== true) {
+      m.isStorageInstancedBufferAttribute = true;
+      m[STABLE] = true;
+    }
+  };
+  const build = proto.build;
+  proto.build = function (...args) {
+    storageMatrices(this);
+    return build.apply(this, args);
+  };
+  const buildAsync = proto.buildAsync;
+  if (typeof buildAsync === 'function') {
+    proto.buildAsync = function (...args) {
+      storageMatrices(this);
+      return buildAsync.apply(this, args);
+    };
+  }
+  // ...and a copy of one (three's motion vectors keep `instanceMatrix.clone()` as the previous frame's).
+  const attrProto = THREE.InstancedBufferAttribute.prototype as unknown as { copy(this: Record<string, unknown>, src: Record<string, unknown>): unknown };
+  const copy = attrProto.copy;
+  attrProto.copy = function (src) {
+    const r = copy.call(this, src);
+    if (src && src[STABLE] === true) {
+      this.isStorageInstancedBufferAttribute = true;
+      this[STABLE] = true;
+    }
+    return r;
+  };
+  return true;
+}

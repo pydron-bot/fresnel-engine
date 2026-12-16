@@ -34,6 +34,7 @@ import { InstanceCuller } from '../core/instanceCuller';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
+import { installStableShaderCode } from '../core/stableShaders';
 
 /** Render Lab preset name for each engine quality tier. */
 /** Post inputs of `prewarm`'s real frames: the faded runtime effects at full strength. */
@@ -231,6 +232,12 @@ export interface GamePipelineOptions {
   tier?: QualityTier;
   /** 'auto' = WebGPU with WebGL 2 fallback; 'webgl' forces the WebGL 2 backend. Default {@link backendFromUrl}. */
   backend?: 'auto' | 'webgl';
+  /**
+   * Make the same material the same WGSL code every time (`core/stableShaders.ts`: buffer names, uniform order,
+   * instance matrices as storage), so compiled pipelines carry over between worlds and page loads. Default true;
+   * it patches three's WGSL builder for the whole page (`?stableShaders=0` turns it off for a comparison).
+   */
+  stableShaders?: boolean;
   /** Setting overrides applied after the tier preset and {@link GAME_SETTING_OVERRIDES}. */
   settings?: Settings;
   /** Tone-mapping exposure (default 1). */
@@ -351,6 +358,8 @@ export class GamePipeline {
   static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
     const holder: { pipeline: GamePipeline | null; early: string | null } = { pipeline: null, early: null };
+    const stableParam = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('stableShaders') : null;
+    if ((opts.stableShaders ?? true) && stableParam !== '0') installStableShaderCode();
     const info = await createGpuRenderer({
       // Nothing in a game reads GPU timestamps (Render Lab's GpuTimer does): unread, three's WebGL 2 pools filled up
       // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`.

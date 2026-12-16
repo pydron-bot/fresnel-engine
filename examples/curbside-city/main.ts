@@ -23,6 +23,7 @@ import { GamePipeline, freeWorld, holdShaderCaches, logGpuUse, type GpuUseLog } 
 import { bindTapListeners } from '../../src/index';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { PageScope } from './pageScope';
+import { BootTimer } from './bootTimings';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -59,9 +60,10 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   });
 }
 
-function hostFor(skipTitle: boolean): CurbsideHost {
+function hostFor(skipTitle: boolean, timer?: BootTimer): CurbsideHost {
   return {
     skipTitle,
+    timer: timer && (() => timer),
     async pipeline(scene, camera, opts) {
       current = opts;
       if (pipeline) {
@@ -92,11 +94,12 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   if (switching || !old || !p) return;
   switching = true;
   session = null;
-  const t0 = performance.now();
+  const timer = new BootTimer(to, how);
   old.loop.stop();
   const took = scope.close();
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
+  timer.lap('teardown: loop, listeners');
 
   // The page: everything the session put in it goes (but the canvas and, over a crossing, the mist with its card,
   // raised over everything until the far map is warm); the markup comes back as index.html wrote it.
@@ -111,11 +114,13 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   u.searchParams.set('map', to);
   for (const k of PER_MAP_PARAMS) u.searchParams.delete(k);
   history.replaceState(history.state, '', u);
+  timer.lap('teardown: page markup');
 
   // The renderer: the old world freed, its compiled pipelines held for the new one.
   const hold = holdShaderCaches(p.renderer);
   const registered = p.resetWorld(new THREE.Scene(), new THREE.PerspectiveCamera());
   const freed = freeWorld(p.renderer, [old.scene, ...registered], gpuUse?.take());
+  timer.lap('teardown: free old world');
   console.info(
     `[Curbside] to ${to} in this page: ${took.listeners} listeners, ${took.timers} timers, ${took.audio} audio off; ` +
       `${freed.renderObjects} render objects, ${freed.geometries} geometries, ${freed.textures} textures, ` +
@@ -124,7 +129,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
 
   scope.open();
   try {
-    session = await bootCurbside(hostFor(true));
+    session = await bootCurbside(hostFor(true, timer));
     await session.ready;
   } catch (e) {
     // Couldn't come up in this page: the old way (the URL says the new map; a crossing's hand-off is waiting).
@@ -134,12 +139,23 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   } finally {
     const r = hold.reused();
     console.info(`[Curbside] ${to}: ${r.pipelines} pipelines and ${r.programs} programs of the last map's taken up`);
+    timer.note('held', hold.held);
+    timer.note('reused pipelines', r.pipelines);
+    timer.note('reused programs', r.programs);
     hold.release();
   }
   document.getElementById(MIST_ID)?.classList.remove('cover');
-  console.info(`[Curbside] ${to} ready in ${(performance.now() - t0).toFixed(0)} ms`);
+  timer.finish();
   switching = false;
 }
+
+// For probes (`scripts/crossing-probe.mjs`): a map switch as the menu makes one.
+(window as unknown as { curbsidePage: unknown }).curbsidePage = {
+  switchMap: (to: string, how: 'crossing' | 'switch' = 'switch') => switchMap(to, how),
+  get switching() {
+    return switching;
+  },
+};
 
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.

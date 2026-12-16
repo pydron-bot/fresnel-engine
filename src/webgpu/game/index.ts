@@ -30,3 +30,4 @@ export {
   type BenchUrlRequest,
 } from './benchmark';
 export { holdShaderCaches, freeWorld, logGpuUse, type ShaderCacheHold, type FreedWorld, type GpuUse, type GpuUseLog } from './worldSwap';
+export { installStableShaderCode } from '../core/stableShaders';

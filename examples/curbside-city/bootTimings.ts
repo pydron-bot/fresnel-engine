@@ -1,0 +1,87 @@
+/**
+ * Where a map's boot spends its time: one line per step, from the session's start (or, for a map switch, from the
+ * moment the old map was asked to go), logged as one table when the map is playable and kept on
+ * `window.curbsideBootTimings` (the last few boots) for probes (`scripts/crossing-probe.mjs`).
+ *
+ * Steps run one after another (`lap`: the time since the last lap) except the asset downloads, which run alongside
+ * the world build (`span`: its own start and end, not counted in the laps).
+ */
+export interface BootStep {
+  /** The step's name (`world: traffic`, `asset: vehicles.glb`). */
+  step: string;
+  /** How long it took, ms. */
+  ms: number;
+  /** When it ended, ms from the boot's start. */
+  at: number;
+  /** Ran alongside the laps (a download, a parse): not part of their sum. */
+  parallel?: boolean;
+}
+
+export interface BootRecord {
+  map: string;
+  how: 'first' | 'crossing' | 'switch';
+  steps: BootStep[];
+  /** From the start to playable, ms. */
+  total: number;
+  /** Anything else worth keeping (pipelines compiled, taken up from the last map). */
+  notes: Record<string, number | string>;
+}
+
+const KEEP = 8;
+
+export class BootTimer {
+  private readonly t0: number;
+  private last: number;
+  readonly record: BootRecord;
+
+  constructor(map: string, how: BootRecord['how'], start = performance.now()) {
+    this.t0 = start;
+    this.last = start;
+    this.record = { map, how, steps: [], total: 0, notes: {} };
+  }
+
+  /** ms since the boot started. */
+  now(): number {
+    return performance.now() - this.t0;
+  }
+
+  /** The step that just ended: everything since the last lap. */
+  lap(step: string): void {
+    const t = performance.now();
+    this.record.steps.push({ step, ms: t - this.last, at: t - this.t0 });
+    this.last = t;
+  }
+
+  /** Time `p` as a step that runs alongside the laps (from now until it settles). */
+  span<T>(step: string, p: Promise<T>): Promise<T> {
+    const start = performance.now();
+    const done = (): void => {
+      const t = performance.now();
+      this.record.steps.push({ step, ms: t - start, at: t - this.t0, parallel: true });
+    };
+    p.then(done, done);
+    return p;
+  }
+
+  /** A step measured elsewhere (the prewarm's own build / compile split). */
+  add(step: string, ms: number, parallel = true): void {
+    this.record.steps.push({ step, ms, at: this.now(), parallel });
+  }
+
+  note(key: string, value: number | string): void {
+    this.record.notes[key] = value;
+  }
+
+  /** The boot is done: log it and keep it. */
+  finish(): BootRecord {
+    this.record.total = this.now();
+    const r = this.record;
+    const rows = r.steps.map((s) => ({ step: s.step, ms: Math.round(s.ms), at: Math.round(s.at), parallel: s.parallel ? 'yes' : '' }));
+    console.info(`[Curbside] boot ${r.map} (${r.how}): ${r.total.toFixed(0)} ms`, r.notes);
+    console.table?.(rows);
+    const w = window as unknown as { curbsideBootTimings?: BootRecord[] };
+    (w.curbsideBootTimings ??= []).push(r);
+    if (w.curbsideBootTimings.length > KEEP) w.curbsideBootTimings.shift();
+    return r;
+  }
+}

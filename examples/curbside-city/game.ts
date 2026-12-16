@@ -314,6 +314,7 @@ import { CURBSIDE_TUNE_KEY, CurbsideInput } from './controls/curbsideInput';
 import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/curbsidePad';
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
+import { BootTimer } from './bootTimings';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
 import { agxGradeNode, ColdOpenMachine, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
 import {
@@ -350,6 +351,8 @@ export interface CurbsideHost {
    * stored), `switch` under the loading screen.
    */
   switchMap(to: string, how: 'crossing' | 'switch'): void;
+  /** This boot's step timings (a map switch's already holds the old map's teardown); else the session starts one. */
+  readonly timer?: (map: string) => BootTimer;
 }
 
 /** A running session, as the host takes it down. */
@@ -373,6 +376,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const loader = createCurbsideLoader();
   const loadProgress = loader.progress;
   loadProgress.begin('map');
+  const mapParam0 = (new URLSearchParams(window.location.search).get('map') ?? 'city').toLowerCase();
+  const timer = host.timer?.(mapParam0) ?? new BootTimer(mapParam0, 'first', 0);
+  if (!host.timer) timer.lap('page + modules');
   const untrackDownloads = trackFetchProgress(loadProgress, 'assets', (url) => /\.(glb|gltf|bin|png|jpe?g|webp|ktx2|hdr)(\?|$)/i.test(url));
 
   interface CityEvents {
@@ -434,6 +440,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const mapContent = (cityData as CityMapFile & { content?: MapContent }).content ?? {};
   const mapTitleLbl = document.getElementById('map-title-lbl');
   if (mapTitleLbl) mapTitleLbl.textContent = `CURBSIDE · ${currentMapMeta.name}`;
+  timer.lap('map json');
 
   loadProgress.begin('renderer');
   await yieldToPaint();
@@ -462,6 +469,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onLost: (m) => onGpuLost(m),
   });
+  timer.lap('renderer');
   /**
    * Per-tier overrides kept across tier switches: soft-filtered sun shadows on phone too (hard 1024² shadows saw-tooth),
    * and (6.8.0) the original's bloom per quality with every post stage that would grade over its grade off.
@@ -568,8 +576,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     save.data.perks = syncedPerks;
   }
 
+  timer.lap('save + settings');
   loadProgress.begin('world');
   await yieldToPaint();
+  timer.lap('(paint)');
   const sky = new GameSky(scene, pipeline, {
     hour: currentMapMeta.defaultHour,
     shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
@@ -581,6 +591,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * v6.5.0: the original's game clock (`TimeOfDay`: a day in `CYCLE_SECONDS`), advanced on the render frame's dt (not
    * the sim step) and copied into `sky.hour`; the TIME button glides it (`slewTo`) instead of snapping.
    */
+  timer.lap('world: sky');
   const clock = new TimeOfDay(currentMapMeta.defaultHour);
   const collision = new CollisionWorld(24);
   // v6.1.0: the original's stunt ramps and kickers (`ramps.ts`: its placement rules on its own road centrelines,
@@ -608,6 +619,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (currentMapId === 'lowkey') cityBuildData.props = withFlameTrees(cityData as unknown as Parameters<typeof withFlameTrees>[0], cityBuildData.props ?? []);
   // Task 32 (map leftovers): 1:1 power lines (poles + catenary wire mesh), yard clutter (tier-filtered for phone budget),
   // and traffic-light lens glows at night (emitted into CarFx's shared GlowSprites batch with 0 extra draws).
+  timer.lap('world: ramps, roads');
   const leftoverGraph = graphFromMap(cityData);
   const leftoverField = bakeMapField(cityData, leftoverGraph);
   const mapPower = planMapPowerLines(cityData, leftoverGraph, leftoverField);
@@ -624,7 +636,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
    */
+  timer.lap('world: field, power lines, clutter');
   const cityNeon = buildCityNeon(cityBuildData);
+  timer.lap('world: neon');
   const lotWalls = new Map<number, number>();
   cityNeon?.buildings.forEach((b) => lotWalls.set(b.lot, parseInt(wallColour(b).slice(1), 16)));
   // v6.6.0: the street furniture a car knocks flying is solid to people only (cars go through: `streetDamage.ts`).
@@ -643,12 +657,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * mirrored under the road as the camera sees it, a streak in its colour; one draw. Where the screen-space reflections
    * run (high and up, wet roads) they carry the wet part of it, so the two never double up.
    */
+  timer.lap('world: city builder');
   const neonReflect = new NeonReflectRenderer(512);
   neonReflect.mesh.name = 'curbside-neon-reflect';
   (neonReflect.mesh.material as THREE.Material).userData.keepSceneVelocity = true;
   scene.add(neonReflect.mesh);
+  timer.lap('world: neon reflect');
   loadProgress.set('world', 0.35);
   await yieldToPaint();
+  timer.lap('(paint)');
   const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl');
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
@@ -981,8 +998,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     return false;
   }
+  timer.lap('world: look, edges, collision');
   loadProgress.set('world', 0.6);
   await yieldToPaint();
+  timer.lap('(paint)');
   const traffic = new TrafficSystem(scene, graph, LOAD_SIZES.full.moving, citySurfaceHeight, {
     profile: currentMapId === 'northridge' ? CURBSIDE_COUNTRY_TRAFFIC : CURBSIDE_CITY_TRAFFIC,
     parkedCount: LOAD_SIZES.full.parked,
@@ -1709,8 +1728,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     scene.add(mesh);
     droppedLootPickups.push({ x, z, weapon, cash: cashAmt, life: 25, mesh });
   }
+  timer.lap('world: traffic, people, police');
   loadProgress.set('world', 0.85);
   await yieldToPaint();
+  timer.lap('(paint)');
   const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
   const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
   const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
@@ -2524,7 +2545,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** The parked civic fleets' batches (their sun shadows follow the tier). */
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
   const curbsideAssetsReady = Promise.all([
-    VehicleGlbLibrary.load(
+    timer.span('asset: vehicles.glb', VehicleGlbLibrary.load(
       `${curbsideAssetBase}vehicles.glb?v=${ENGINE_VERSION}`,
       `${curbsideAssetBase}vehicle_decals.png?v=${ENGINE_VERSION}`,
       // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
@@ -2584,9 +2605,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         city.civicFleetFallbackMesh.visible = false;
         city.civicFleetFallbackMesh.geometry.dispose();
       }
-    }).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
+    })).catch((e) => console.warn('[Curbside] vehicles.glb load failed, keeping procedural cars:', e)),
 
-    charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
+    timer.span('asset: characters', charAssets.loadManifest(curbsideAssetBase, ['heli', 'player', 'player_f', 'ped_coat', 'ped_slim', 'ped_stocky', 'cop', 'pigeon', 'crow'], '2.2.0').then(() => {
       // Upgrade 5★ Police Helicopter (`heli.glb`) — bind BOTH `heli_rotor_main` (Y spin) & `heli_rotor_tail` (X spin) + strobes!
       const hModel = charAssets.clone('heli', { cloneMaterials: true, castShadow: false, receiveShadow: false });
       if (hModel) {
@@ -2655,8 +2676,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           phase: i * 0.9,
         });
       }
-    }),
-    city.props?.upgradeFromGlb(
+    })),
+    timer.span('asset: props', city.props?.upgradeFromGlb(
       currentMapId === 'northridge'
         ? [`${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`, `${curbsideAssetBase}forest.glb?v=${ENGINE_VERSION}`]
         : `${curbsideAssetBase}props.glb?v=${ENGINE_VERSION}`,
@@ -2667,14 +2688,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
         streetDamage.propsLoaded();
       })
-      .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)),
-    wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${ENGINE_VERSION}`),
-    weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
+      .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
+    timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${ENGINE_VERSION}`)),
+    timer.span('asset: weapons', weapons.loadGlb(`${curbsideAssetBase}weapons.glb?v=${ENGINE_VERSION}`).catch((e) =>
       console.warn('[Curbside] weapons.glb load failed:', e),
-    ),
+    )),
     // The original's dressing models (boats, lighthouse, firehouse: `island/islandModels.ts`).
-    visualParity.ready,
-    new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
+    timer.span('asset: island models', visualParity.ready),
+    timer.span('asset: pickups', new GLTFLoader().loadAsync(`${curbsideAssetBase}pickups.glb?v=${ENGINE_VERSION}`).then((gltf) => {
       const byName = new Map<string, THREE.Object3D>();
       for (const c of gltf.scene.children) byName.set(c.name, c);
       for (const pk of pickups) {
@@ -2701,11 +2722,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pk.fallback.visible = false;
         pk.group.add(clone);
       }
-    }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e)),
+    }).catch((e) => console.warn('[Curbside] pickups.glb load failed:', e))),
     // v6.3.0: blown-up cars shed debris.glb's parts (door, hood, bumper, wheel, panels) in their paint.
-    new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${ENGINE_VERSION}`).then((gltf) => {
+    timer.span('asset: debris', new GLTFLoader().loadAsync(`${curbsideAssetBase}debris.glb?v=${ENGINE_VERSION}`).then((gltf) => {
       if (!carDebris.setParts(gltf.scene)) console.warn('[Curbside] debris.glb is missing car parts: blasts throw chunks only.');
-    }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e)),
+    }).catch((e) => console.warn('[Curbside] debris.glb load failed:', e))),
   ]).then(() => {
     glbModelsLoaded = true;
   });
@@ -7787,6 +7808,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * runtime effects this tier allows (SSR on wet roads, speed motion blur) latched in. Again after a tier change.
    */
   let curbsidePrewarmed: Promise<void> | null = null;
+  /** The first boot's timings are logged here; a map switch's by the host, with what it took up from the last map. */
+  const bootDone = (t: BootTimer): void => void (host.timer ? undefined : t.finish());
   let weaponsPrewarm: THREE.Group | null = null;
   let firstPrewarm = true;
   /** The prewarm in flight: a re-warm (tier change mid-load) waits for it instead of interleaving with it. */
@@ -7799,9 +7822,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (!firstPrewarm) loader.show('shaders');
       try {
         if (firstPrewarm) {
+          timer.lap('world: systems, HUD, wiring');
           loadProgress.begin('assets');
           await curbsideAssetsReady;
           untrackDownloads();
+          timer.lap('wait for assets');
         }
         // Combat FX and weapon models are created on first use: register one of each (never shown).
         if (!weaponsPrewarm) pipeline.registerPrewarm((weaponsPrewarm = weapons.prewarmGroup()));
@@ -7814,6 +7839,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         unlightWorldIbl();
         // 6.9.0: the effects layer's flipbook atlases, so the prewarm draws (and uploads) them.
         await loadFxAtlases();
+        if (firstPrewarm) timer.lap('fx atlases, see-through, lights');
         loadProgress.begin('shaders');
         await yieldToPaint();
         // v6.6.0: the rubble casts sun shadows while a desktop-style pile lies (`Destruction`): its shadow pass too.
@@ -7833,11 +7859,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         });
         rubble.shadows = rubbleShadows;
         console.info(`[Curbside] prewarm (${pipeline.tier}): ${r.pipelines} pipelines in ${r.ms.toFixed(0)} ms (main thread ${r.buildMs.toFixed(0)} ms building, ${r.compileWaitMs.toFixed(0)} ms parallel compile wait)`);
+        if (firstPrewarm) {
+          timer.lap('prewarm');
+          timer.add('  prewarm: main-thread build', r.buildMs);
+          timer.add('  prewarm: compile wait', r.compileWaitMs);
+          timer.note('pipelines', r.pipelines);
+          timer.note('tier', pipeline.tier);
+          timer.note('backend', pipeline.isWebGPU ? 'webgpu' : 'webgl');
+        }
       } finally {
         const wasFirst = firstPrewarm;
         firstPrewarm = false;
         loader.hide();
         if (wasFirst) {
+          bootDone(timer);
           if (!skipFrontDoor) {
             document.body.dataset.scene = 'title';
             frontDoor.showTitle(save.data.bestCred);
