@@ -7,10 +7,9 @@
  *  2. `kit` never imports `examples/` or `game-specific`.
  *  3. No source file in `src/` ever imports `examples/`.
  *
- * Starts in shrinking-allowlist (report-only for existing debt) mode:
- *  - Passes today with the 16 documented pre-7.0 violations explicitly listed below.
+ * Enforces strict zero-debt layer isolation:
+ *  - `KNOWN_CORE_VIOLATIONS` is empty (`0` remaining `core -> kit` or `core -> game-specific` edges).
  *  - Fails immediately if ANY new violation is introduced.
- *  - Also fails if an allow-listed violation has been fixed (forcing the allow-list to shrink).
  */
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -63,8 +62,6 @@ const KIT_VEHICLES = new Set([
   'assets/carWear.ts',
   'assets/vehicleGlb.ts',
   'audio/carSound.ts',
-  'input/pedalZones.ts',
-  'input/pointSteering.ts',
   'physics/arcadeVehicle.ts',
   'physics/boat.ts',
   'physics/nitro.ts',
@@ -172,20 +169,9 @@ function resolveRel(fromRel: string, spec: string, allFiles: Set<string>): strin
 
 /**
  * Known pre-7.0 `core -> kit` and `core -> game-specific` violations (see `docs/SPLIT_7_0.md §3.1`).
- * This list MUST ONLY SHRINK — new violations fail the test, and resolved entries must be removed.
+ * Cleared to 0 (Steps 1–3 of the 7.0 split are complete). Any new violation fails the test immediately.
  */
-const KNOWN_CORE_VIOLATIONS = new Set([
-  // core -> kit:vehicles (4 remaining edges: pointSteering/pedalZones re-exports & hooks)
-  'input/actions.ts -> input/pointSteering.ts',
-  'input/index.ts -> input/pointSteering.ts',
-  'input/index.ts -> input/pedalZones.ts',
-  'input/virtualController.ts -> input/pedalZones.ts',
-  // core -> kit:urban (1 remaining edge in off-limits src/vfx/)
-  'vfx/decals.ts -> world/worldLight.ts',
-  // core -> game-specific (2 remaining edges in off-limits src/webgpu/post/)
-  'webgpu/post/post.ts -> webgpu/compute/perfLab.ts',
-  'webgpu/post/post.ts -> webgpu/compute/computeGpu.ts',
-]);
+const KNOWN_CORE_VIOLATIONS = new Set<string>();
 
 describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
   const files = walkTs(SRC_DIR).sort();

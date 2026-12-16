@@ -1749,7 +1749,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await yieldToPaint();
   timer.lap('(paint)');
   const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
-  const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360);
+  const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360, { nightUniform: worldLight.night });
   const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
   const flashes = new DynamicFlashLights();
   /**
