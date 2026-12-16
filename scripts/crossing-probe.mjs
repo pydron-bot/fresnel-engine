@@ -64,12 +64,18 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   page.on('pageerror', (e) => console.error('[page error]', e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') console.error('[console]', m.text());
+    if (m.type() === 'error' || m.type() === 'warning' || args.verbose) console.error(`[console ${m.type()}]`, m.text().slice(0, 400));
   });
   const q = new URLSearchParams({ map: route[0], play: '1', tier, ...(backend === 'webgl' ? { backend: 'webgl' } : {}) });
   await page.goto(`${base}?${q}`, { waitUntil: 'load', timeout: 120_000 });
   const boots = () => page.evaluate(() => (window.curbsideBootTimings ?? []).length);
-  const waitBoots = (n) => page.waitForFunction((k) => (window.curbsideBootTimings ?? []).length >= k, n, { timeout: BOOT_TIMEOUT, polling: 500 });
+  const waitBoots = (n) =>
+    page.waitForFunction((k) => (window.curbsideBootTimings ?? []).length >= k, n, { timeout: BOOT_TIMEOUT, polling: 500 }).catch(async (e) => {
+      // Where it stuck: the loading screen's stage.
+      const at = await page.evaluate(() => document.getElementById('cs-loader-label')?.textContent ?? '?').catch(() => '?');
+      const steps = await page.evaluate(() => (window.curbsideBootPending?.steps ?? []).map((s) => s.step)).catch(() => []);
+      throw new Error(`boot ${n} not done in ${BOOT_TIMEOUT / 1000} s (loading screen at: ${at}; steps done: ${steps.join(', ')})`, { cause: e });
+    });
   await waitBoots(1);
   if (args.dump) dumps.push(await dumpPrograms(page));
   for (const to of route.slice(1)) {
@@ -81,6 +87,13 @@ try {
     if (args.dump) dumps.push(await dumpPrograms(page));
   }
   records.push(...(await page.evaluate(() => window.curbsideBootTimings)));
+  if (args.resources) {
+    const res = await page.evaluate(() =>
+      performance.getEntriesByType('resource').filter((e) => /\.(glb|png|ktx2|json|webp|wasm)(\?|$)/.test(e.name)).map((e) => ({ name: e.name.split('/').pop().split('?')[0], start: Math.round(e.startTime), ms: Math.round(e.duration), bytes: e.transferSize })),
+    );
+    console.log('\n== resources (start ms since page load, duration, bytes over the wire: 0 = from cache)');
+    for (const r of res) console.log(`  ${r.name.padEnd(28)} @${String(r.start).padStart(7)}  ${String(r.ms).padStart(5)} ms  ${r.bytes}`);
+  }
 } finally {
   await browser.close();
   stopPreview();

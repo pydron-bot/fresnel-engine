@@ -34,6 +34,7 @@
  *    passes drop from ~2.1–3.4 ms to ~0.65–0.85 ms below or above the deck (`examples/cloud-lab`, scripts/cloud-bench.mjs).
  */
 import * as THREE from 'three/webgpu';
+import { bakeOnce } from '../core/bakeOnce';
 import {
   abs, acos, asin, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
   normalize, positionLocal, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
@@ -202,6 +203,10 @@ function remapCpu(v: number, lo: number, hi: number, nlo: number, nhi: number): 
 
 /** Bake 64³ RGBA8 base shape volume (Perlin-Worley, med Worley, fine Worley, Nubis³ Alligator). */
 function bakeShapeVolume(): THREE.Data3DTexture {
+  return bakeOnce('clouds-shape', () => bakeShapeVolumeUncached());
+}
+
+function bakeShapeVolumeUncached(): THREE.Data3DTexture {
   const S = 64;
   const data = new Uint8Array(S * S * S * 4);
   const g4 = makeCellGrid(4, 11);
@@ -250,6 +255,10 @@ function bakeShapeVolume(): THREE.Data3DTexture {
 
 /** Bake 32³ RGBA8 fine erosion detail volume (Worley 3-octave in RGB + Nubis³ Alligator in A). */
 function bakeDetailVolume(): THREE.Data3DTexture {
+  return bakeOnce('clouds-detail', () => bakeDetailVolumeUncached());
+}
+
+function bakeDetailVolumeUncached(): THREE.Data3DTexture {
   const S = 32;
   const data = new Uint8Array(S * S * S * 4);
   const g4 = makeCellGrid(4, 131);
@@ -287,6 +296,10 @@ function bakeDetailVolume(): THREE.Data3DTexture {
 
 /** Bake 256² tileable Horizon weather map: R = cohesive cumulus continents, G = high anvil, B = type, A = density. */
 function bakeWeatherMap(): THREE.DataTexture {
+  return bakeOnce('clouds-weather', () => bakeWeatherMapUncached());
+}
+
+function bakeWeatherMapUncached(): THREE.DataTexture {
   const S = 256;
   const data = new Uint8Array(S * S * 4);
   let idx = 0;
@@ -320,6 +333,10 @@ function bakeWeatherMap(): THREE.DataTexture {
 
 /** Bake 256² tileable wind-streaked feathery ice-crystal cirrus texture (R = sweeping streaks, G = fine mare's tails). */
 function bakeCirrusMap(): THREE.DataTexture {
+  return bakeOnce('clouds-cirrus', () => bakeCirrusMapUncached());
+}
+
+function bakeCirrusMapUncached(): THREE.DataTexture {
   const S = 256;
   const data = new Uint8Array(S * S * 4);
   let idx = 0;

@@ -315,6 +315,7 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { BootTimer } from './bootTimings';
+import { mapKtx2 } from './pageAssets';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
 import { agxGradeNode, ColdOpenMachine, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
 import {
@@ -1753,8 +1754,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const fx = curbsideFx;
     if (!fxKtx2) {
       try {
-        fxKtx2 = new KTX2Loader().setTranscoderPath(new URL('../assets/render-lab/basis/', window.location.href).href);
-        fxKtx2.detectSupport(pipeline.renderer);
+        // Disposed with the map (`pageAssets.ts`): a map's transcoder workers used to stay behind after it.
+        fxKtx2 = mapKtx2(pipeline.renderer, new URL('../assets/render-lab/basis/', window.location.href).href);
       } catch (err) {
         console.warn('[Curbside] KTX2 unavailable, the effects use the WebP atlases:', err);
         fxKtx2 = null;

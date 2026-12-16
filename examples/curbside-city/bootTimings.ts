@@ -38,6 +38,8 @@ export class BootTimer {
     this.t0 = start;
     this.last = start;
     this.record = { map, how, steps: [], total: 0, notes: {} };
+    // The boot in progress, for a probe to see where one stuck.
+    (window as unknown as { curbsideBootPending?: BootRecord }).curbsideBootPending = this.record;
   }
 
   /** ms since the boot started. */

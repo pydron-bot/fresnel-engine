@@ -21,6 +21,7 @@
  * and the clouds composite over it like any other sky pixel. Zero downloads.
  */
 import * as THREE from 'three/webgpu';
+import { bakeOnce } from '../core/bakeOnce';
 import {
   abs, acos, asin, atan, attribute, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, Fn, fwidth, length,
   log2, max, min, mix, modelViewMatrix, modelWorldMatrix, mx_fractal_noise_float, normalize, positionGeometry, pow,
@@ -209,8 +210,12 @@ function arc(lat1: number, lon1: number, lat2: number, lon2: number): [number, n
   return [d, brg];
 }
 
-/** Bake the lunar albedo / relief map (selenographic equirectangular, row 0 = south pole). ~20 ms. */
+/** Bake the lunar albedo / relief map (selenographic equirectangular, row 0 = south pole). Seconds on a slow CPU: baked once a page (`bakeOnce`), each call a texture of its own on those pixels. */
 export function bakeMoonTexture(width = 512, height = 256): THREE.DataTexture {
+  return bakeOnce(`moon:${width}x${height}`, () => bakeMoonTextureUncached(width, height));
+}
+
+function bakeMoonTextureUncached(width = 512, height = 256): THREE.DataTexture {
   const data = new Uint8Array(width * height * 4);
   // Small craters: random over the sphere, denser in the highlands (the maria are younger, smoother).
   const craters: [number, number, number][] = [];

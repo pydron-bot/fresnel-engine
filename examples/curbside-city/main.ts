@@ -24,6 +24,7 @@ import { bindTapListeners } from '../../src/index';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
 import { PageScope } from './pageScope';
 import { BootTimer } from './bootTimings';
+import { endMapAssets, keepVersionedDownloads } from './pageAssets';
 
 const MIST_ID = 'crossing-mist';
 /** URL settings for one map only (a debug look-at, a fixed hour or weather): not carried to the next. */
@@ -97,6 +98,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   const timer = new BootTimer(to, how);
   old.loop.stop();
   const took = scope.close();
+  endMapAssets();
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
   timer.lap('teardown: loop, listeners');
@@ -156,6 +158,9 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
     return switching;
   },
 };
+
+// The GLBs and map JSON every map asks for, kept by the page (`pageAssets.ts`): before any session wraps `fetch`.
+keepVersionedDownloads();
 
 scope.open();
 // Not a top-level await: the module's async frame would keep the first session (its result) for good.
