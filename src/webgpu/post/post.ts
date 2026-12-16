@@ -42,6 +42,7 @@ import {
 import type { ComputeGpuSystem } from '../compute/computeGpu';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
+import type { OcclusionCuller } from '../core/occlusion';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,7 +114,7 @@ export interface PostOutputOptions {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -522,6 +523,8 @@ export interface BatchEPostDeps {
   fluid3d?: Fluid3DSystem;
   vsmPages?: VirtualShadowMap;
   prePassCull?: PrePassCullConfig;
+  /** 6.16: GPU occlusion culling of registered instanced batches around the depth pre-pass (`occlusion` setting). */
+  occlusion?: OcclusionCuller;
 }
 
 export function buildPost(
@@ -533,7 +536,7 @@ export function buildPost(
 ): Post {
   // Show → shader features is an overlay panel, world occlusion / water cascades / clusters / LOD error / terrain VT & LOD /
   // energy loss / material complexity are drawn by the materials themselves, and history length replaces the finished image at the end.
-  const view = ['shader features', 'history length', 'world occlusion', 'GI probes', 'probe variance', 'water cascades', 'clusters', 'LOD error', 'terrain VT pages', 'terrain LOD', 'energy loss', 'material complexity'].includes(String(s.view)) ? 'final' : String(s.view);
+  const view = ['occlusion culling', 'shader features', 'history length', 'world occlusion', 'GI probes', 'probe variance', 'water cascades', 'clusters', 'LOD error', 'terrain VT pages', 'terrain LOD', 'energy loss', 'material complexity'].includes(String(s.view)) ? 'final' : String(s.view);
   // Show → SSR hits / SSR steps: the refined trace's debug output, whatever the SSR settings.
   const ssrDebug: SSRDebug = view === 'SSR hits' ? 'hits' : view === 'SSR steps' ? 'steps' : 'off';
   const cloudCostView = view === 'cloud cost';
@@ -608,10 +611,21 @@ export function buildPost(
   const needDepth = needNormal || final || cloudCostView || froxelSliceView || lightCellView || fluidVelocityView || sssSamplesView || giSourceView || giVolumesView || vrsRateView || tileShaderView || hwSwRasterView || cocTilesView || taaRejectionView || view === 'depth' || view === 'quad utilisation';
   // H2: Mobile / iGPU bandwidth pass — when normals/SSR/GI/MSAA are all off and mobileBandwidth is enabled,
   // drop the redundant depth pre-pass and read `scenePass.getTextureNode('depth')` directly (~35% fewer draws!).
-  const skipPrePass = !!s.mobileBandwidth && !needNormal && s.aa !== 'MSAA 4×' && dofMode !== 'three.js' && view !== 'depth';
+  // 6.16: occlusion culling tests against the pre-pass depth, so it keeps the pre-pass.
+  const occ = batchE?.occlusion?.supported ? batchE.occlusion : null;
+  const occWanted = !!occ && !!s.occlusion && final;
+  const skipPrePass = !!s.mobileBandwidth && !needNormal && s.aa !== 'MSAA 4×' && dofMode !== 'three.js' && view !== 'depth' && !occWanted;
   let prePass: ReturnType<typeof pass> | null = null;
   let runPrePassDepthZero: ((r: THREE.WebGPURenderer) => void) | null = null;
   let frameSeq = 0;
+  /**
+   * 6.17.3: live (non-prewarm) frames this chain has rendered. Effects that idle at strength 0 (SSR, motion blur)
+   * still draw in full during the prewarm and the first {@link WARM_FRAMES} live frames, as they always did, so
+   * their materials are built with the chain's and not when the effect first turns on mid-game.
+   */
+  let liveFrames = 0;
+  const WARM_FRAMES = 8;
+  const warmingUp = () => postPrewarming || liveFrames < WARM_FRAMES;
   let prePassDoneSeq = -1;
   if (needDepth && !skipPrePass) {
     prePass = own(pass(scene, camera));
@@ -647,8 +661,11 @@ export function buildPost(
         }
         if (cull.grassCull) restoreGrass = cull.grassCull(cp, grassPreDist);
       }
+      occ?.beginDepthPass(camera);
       try {
-        return draw(frame);
+        const r = draw(frame);
+        occ?.endDepthPass(prePass!.renderTarget.depthTexture);
+        return r;
       } finally {
         restoreGrass?.();
         if (cull) {
@@ -686,6 +703,10 @@ export function buildPost(
       depthOnly.lights = false;
       prePass.overrideMaterial = depthOnly;
     }
+  }
+  if (occ) {
+    occ.active = occWanted && !!prePass;
+    occ.debug = String(s.view) === 'occlusion culling';
   }
   if (view === 'wireframe') scenePass.overrideMaterial = own(new THREE.MeshBasicNodeMaterial({ color: 0x9fe8ff, wireframe: true }));
 
@@ -756,17 +777,24 @@ export function buildPost(
     ssrRefinedNode = own(new RefinedSSRNode({
       color: sceneColor, depth: depthOf(), normal: normal!, surface: surf, fallback: topFallback,
       camera, projInv: uProjInv, camWorld: uCamWorld, debug: ssrDebug,
+      // 6.17.3: a latched SSR at strength 0 (dry roads) traces nothing: ~0.75 ms on High at 1280×720 on a P1000.
+      active: ssrDebug !== 'off' ? undefined : () => uSsrStrength.value > 0 || warmingUp(),
     }));
     const sr = ssrRefinedNode as N, c = color;
     color = ssrDebug !== 'off' ? vec4(sr.rgb, 1) : Fn(() => {
-      const vp = getViewPosition(screenUV, depthOf().r, uProjInv).toVar();
-      const V = vp.negate().normalize().toVar(), Nn = normal!.rgb.normalize().toVar();
-      const ndotv = max(dot(Nn, V), 0.001).toVar();
-      const sf = surf.rg.toVar();
-      const ab = dfgApprox(clamp(sf.g, 0.02, 1), ndotv);
-      const w = clamp(sf.r.mul(ab.x).add(ab.y.mul(min(sf.r.mul(4), 1))), 0, 1).toVar();
-      const ws = w.mul(uSsrStrength).toVar();
-      return vec4(c.rgb.mul(float(1).sub(ws.mul(sr.a))).add(sr.rgb.mul(ws)), c.a);
+      const out = vec4(c).toVar();
+      // A uniform's branch (uniform control flow: implicit-LOD sampling is allowed inside it).
+      If(uSsrStrength.greaterThan(0), () => {
+        const vp = getViewPosition(screenUV, depthOf().r, uProjInv).toVar();
+        const V = vp.negate().normalize().toVar(), Nn = normal!.rgb.normalize().toVar();
+        const ndotv = max(dot(Nn, V), 0.001).toVar();
+        const sf = surf.rg.toVar();
+        const ab = dfgApprox(clamp(sf.g, 0.02, 1), ndotv);
+        const w = clamp(sf.r.mul(ab.x).add(ab.y.mul(min(sf.r.mul(4), 1))), 0, 1).toVar();
+        const ws = w.mul(uSsrStrength).toVar();
+        out.assign(vec4(out.rgb.mul(float(1).sub(ws.mul(sr.a))).add(sr.rgb.mul(ws)), out.a));
+      });
+      return out;
     })();
   }
 
@@ -1272,6 +1300,8 @@ export function buildPost(
     })();
   }
 
+  /** 6.17.3: motion blur's texture pass (full size only while the blur is on). */
+  let mbSrc: { renderTarget: THREE.RenderTarget } | null = null;
   // ---- temporal anti-aliasing / temporal upsampling (TAAU): Halton jitter + native-resolution velocity history
   let taaNode: ReturnType<typeof traa> | null = null;
   let taauNode: TaauNode | null = null;
@@ -1293,14 +1323,24 @@ export function buildPost(
   // ---- camera motion blur: 10 taps along each pixel's screen motion since last frame, capped.
   if (motionOn) {
     const src = own(convertToTexture(color)) as N;
+    mbSrc = src;
+    const upstream = color;
     color = Fn(() => {
-      // Velocity is in NDC (y up); screen UVs run down, so flip y and halve.
-      const v = vel!.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(uMotion).toVar();
-      const len = length(v);
-      v.assign(select(len.greaterThan(0.08), v.mul(float(0.08).div(len)), v));
-      const sum = vec3(0).toVar();
-      for (let i = 0; i < 10; i++) sum.addAssign(src.sample(screenUV.sub(v.mul(i / 9 - 0.5))).rgb);
-      return vec4(sum.div(10), 1);
+      const out = vec4(0).toVar();
+      // 6.17.3: a latched motion blur at strength 0 (standing, slow) shrinks its texture pass to a pixel (`mbSrc`) and
+      // passes the frame through: ~0.5 ms on High at 1280×720 on a P1000. A uniform's branch: uniform control flow.
+      If(uMotion.greaterThan(0), () => {
+        // Velocity is in NDC (y up); screen UVs run down, so flip y and halve.
+        const v = vel!.sample(screenUV).xy.mul(vec2(0.5, -0.5)).mul(uMotion).toVar();
+        const len = length(v);
+        v.assign(select(len.greaterThan(0.08), v.mul(float(0.08).div(len)), v));
+        const sum = vec3(0).toVar();
+        for (let i = 0; i < 10; i++) sum.addAssign(src.sample(screenUV.sub(v.mul(i / 9 - 0.5))).rgb);
+        out.assign(vec4(sum.div(10), 1));
+      }).Else(() => {
+        out.assign(vec4(upstream.rgb, 1));
+      });
+      return out;
     })();
   }
 
@@ -1457,7 +1497,9 @@ export function buildPost(
   let fsrNode: Fsr1Node | null = null;
   if (fsrOn) {
     const fsrSrc: N = color?.isTextureNode ? color : typeof color?.getTextureNode === 'function' ? color.getTextureNode() : own(convertToTexture(color));
-    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView));
+    // 6.17.2: after FXAA / SMAA, no EASU stage (at 1:1 it only re-smooths their edges): RCAS sharpens their output.
+    const aaRan = (s.aa === 'FXAA' || s.aa === 'SMAA') && final;
+    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView, !aaRan));
     color = fsrNode as N;
   }
 
@@ -1625,6 +1667,13 @@ export function buildPost(
       uGodCol.value.copy(f.sunColor).multiplyScalar(0.9);
       // Motion blur as long as a 60 fps camera's shutter, whatever the frame rate.
       uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240)) * Math.max(0, f.motionBlurStrength ?? 1);
+      if (mbSrc) {
+        // Off: the pass still runs, into a 1×1 viewport (skipping it outright made three rebuild other passes'
+        // materials whenever the blur started or stopped: 45 ms hitches on a P1000).
+        const rt = mbSrc.renderTarget;
+        if (uMotion.value > 0 || warmingUp()) rt.viewport.set(0, 0, rt.width, rt.height);
+        else rt.viewport.set(0, 0, 1, 1);
+      }
       uSsrStrength.value = Math.max(0, Math.min(1, f.ssrStrength ?? 1));
       if (thresholdBloom) {
         // Threshold bloom: by day only the truly hot things bloom (sun glare on wet stone would smear everywhere);
@@ -1637,6 +1686,7 @@ export function buildPost(
       // Execute prePass and depth-only screen-space passes sequentially at nesting depth 0 before RenderPipeline
       // so WebGPU command encoders stay flat (critical for Safari / iPadOS WebGPU stability!).
       frameSeq++;
+      if (!postPrewarming) liveFrames++;
       // When TAAU is active, apply 16-sample Halton(2, 3) sub-pixel projection jitter for scene/prePass, then restore.
       const savedM8 = camera.projectionMatrix.elements[8];
       const savedM9 = camera.projectionMatrix.elements[9];

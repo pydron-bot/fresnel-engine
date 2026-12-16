@@ -392,6 +392,12 @@ export class Fsr1Node extends THREE.TempNode {
     private readonly srcColor: N,
     private readonly uSharpness: N,
     private readonly debugAnalysis: boolean,
+    /**
+     * 6.17.2: run the EASU stage. It renders at the drawing buffer's own size (the canvas is what the browser
+     * scales), so it is an edge-directional smoothing pass, not an upscale; after FXAA / SMAA it repeats their work.
+     * false: RCAS sharpens `srcColor` directly (one full-screen pass fewer). Always on for the analysis view.
+     */
+    private readonly easu = true,
   ) {
     super('vec4');
     this.rtEasu = new THREE.RenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false });
@@ -413,6 +419,10 @@ export class Fsr1Node extends THREE.TempNode {
       this.rtEasu.setSize(w, h);
     }
     this.texel.value.set(1 / w, 1 / h);
+    if (!this.easu && !this.debugAnalysis) {
+      THREE.RendererUtils.restoreRendererState(renderer, camState);
+      return undefined;
+    }
     renderer.autoClear = false;
     camQuad.material = this.matEasu;
     renderer.setRenderTarget(this.rtEasu);
@@ -477,17 +487,19 @@ export class Fsr1Node extends THREE.TempNode {
     })();
     this.matEasu.needsUpdate = true;
 
-    // Stage 2: RCAS (5-tap Robust Contrast-Adaptive Sharpening)
+    // Stage 2: RCAS (5-tap Robust Contrast-Adaptive Sharpening), of EASU's output or (no EASU) of the source.
     const easuTex = texture(this.rtEasu.texture, screenUV);
+    const useEasu = this.easu || this.debugAnalysis;
+    const tap = (p: N): N => (useEasu ? texture(this.rtEasu.texture, p) : this.srcColor.sample(p)).level(float(0)).rgb;
     return Fn(() => {
       if (this.debugAnalysis) return easuTex;
       const p0 = screenUV.toVar();
       const tx = this.texel.x, ty = this.texel.y;
-      const e = texture(this.rtEasu.texture, p0).level(float(0)).rgb.toVar();
-      const b = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty.negate())), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
-      const d = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx.negate(), 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
-      const f = texture(this.rtEasu.texture, clamp(p0.add(vec2(tx, 0.0)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
-      const h = texture(this.rtEasu.texture, clamp(p0.add(vec2(0.0, ty)), vec2(0.001), vec2(0.999))).level(float(0)).rgb.toVar();
+      const e = tap(p0).toVar();
+      const b = tap(clamp(p0.add(vec2(0.0, ty.negate())), vec2(0.001), vec2(0.999))).toVar();
+      const d = tap(clamp(p0.add(vec2(tx.negate(), 0.0)), vec2(0.001), vec2(0.999))).toVar();
+      const f = tap(clamp(p0.add(vec2(tx, 0.0)), vec2(0.001), vec2(0.999))).toVar();
+      const h = tap(clamp(p0.add(vec2(0.0, ty)), vec2(0.001), vec2(0.999))).toVar();
 
       const mn = min(min(b, d), min(f, h)).toVar();
       const mx = max(max(b, d), max(f, h)).toVar();
@@ -501,7 +513,7 @@ export class Fsr1Node extends THREE.TempNode {
       const peak = mix(float(-0.08), float(-0.22), clamp(this.uSharpness, 0.0, 1.0));
       const w = clamp(max(lobeRgb.r, max(lobeRgb.g, lobeRgb.b)), peak, float(0.0)).toVar();
       const rcas = e.add(b.add(d).add(f).add(h).mul(w)).div(float(1.0).add(w.mul(4.0)));
-      return vec4(clamp(rcas, 0.0, 1.0), 1.0);
+      return vec4((clamp as N)(rcas, 0.0, 1.0), 1.0);
     })();
   }
 

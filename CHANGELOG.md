@@ -1,6 +1,17 @@
 # Changelog
 
-## 6.16.1
+## 6.18.1
+
+### Landing page: "What's new", from the changelog
+- The demo hub (`examples/index.html`) ends with every release, newest first, read from `CHANGELOG.md` at build time
+  (`examples/hub/changelog.ts`, Vite's `?raw`), so it is never out of date. The newest release is open; the next
+  four are collapsed to their headlines; "Show all" brings the rest. A release's notes are rendered from the
+  changelog's markdown (headings, nested bullets, `code`, **bold**, everything escaped) when it is first opened.
+- The changelog is its own chunk, loaded after the cards have painted.
+- New tests: `tests/hubChangelog.test.ts` (every release of the real changelog parses and renders; the newest is the
+  package's version).
+
+## 6.18.0
 
 ### Curbside: crossing to another map no longer reloads the page (or lands on the title screen)
 - Going over a bridge (or the pass road), or switching map from the menu or the title, used to reload the page into
@@ -32,8 +43,6 @@
   its (shared) geometry was disposed bound a destroyed buffer ("used in submit while destroyed", City's fountain
   spray on a second visit). `freeWorld` forgets it under the InterleavedBuffer too.
 - `safeInsets()` makes its probe element again if it was taken off the page.
-
-## 6.16.0
 
 ### Night sky: real stars, the Milky Way, and a moon with real phases
 - **Astronomy** (`src/world/astronomy.ts`, exported from the root): the sun (Meeus ch. 25) and the moon (ch. 47, the
@@ -87,8 +96,6 @@
   full, new and first-quarter moons, Polaris at the observer's latitude, London's midsummer noon sun and the
   equinox sunrise. It also covers the catalogue decode (Sirius first, at its place) and star colours.
 
-## 6.15.5
-
 ### Cloud Lab: clouds painted over the mountains from the beach
 - The cloud march, its resolve and the composite counted a pixel as open sky at depth ≥ 0.9995, which with a standard
   depth buffer is only ≈ 2000 × the near plane. Cloud Lab's near plane follows height above the floor (2 m minimum),
@@ -96,6 +103,191 @@
   mountain range, which only appeared once the camera climbed ~25 m. The sky dome writes no depth (sky is the cleared
   1.0), so the clouds now use `CLOUD_SKY_DEPTH = 0.99999` (`clouds.ts`): ≈ 45–60 km for any near plane from 2 to 40 m
   with the 60 km far plane.
+
+### Map edges & night lighting polish (`ext/edge-polish`)
+- Ported 1:1 sea swimming, wading, and vehicle sinking with automatic driver bail-out (`examples/curbside-city/waterPhysics.ts`, wired in `main.ts`: `SWIM` / `WADE` speeds, `standHeight` down to `-1.2 m`, `Sinking` with `WATER_DRAG = 2.2`, `BAIL_AFTER = 0.6 s`, `SINK_SECONDS = 5 s`).
+- Animated channel buoys to bob and rock on the swell (`buoyBobState` & `updateBuoyInstances` in `examples/curbside-city/island/islandModels.ts`, driven from `islandLook.update` / `curbsideWorld.ts`, 0 extra draw calls).
+- Added 1:1 closed-road jersey barriers (`road_barrier_long`), 5 `traffic_barrel`s, and solid collision boxes across Northridge's closed north road (`planClosedRoadBarriers` in `examples/curbside-city/island/islandModels.ts`, `islandLook.ts`, `curbsideWorld.ts`, `main.ts`).
+- Wired pursuing police cruisers to follow a wanted player across a map crossing (`CurbsidePoliceForce.spawnCrossingPursuit` in `examples/curbside-city/police.ts`, called from `crossing.restore` in `main.ts`).
+- Matched phone-tier night lighting brightness to the original by extending `worldWithoutIbl` (`examples/curbside-city/curbsideLook.ts`) to strip scene IBL from both `MeshStandardNodeMaterial` and `MeshStandardMaterial` world meshes and calibrating phone-tier night exposure (`phoneNightScale` in `main.ts`).
+- Added unit tests in `tests/edgePolish.test.ts` and captures in `docs/edge-polish/`.
+
+### Cold open & payphone story jobs — UI port phase 4 (`ext/story-jobs`)
+- Ported 1:1 cold-open bus stop picker and geometry (`examples/curbside-city/story/coldOpenPlan.ts`: `pickOpeningStop`, `buildOpeningPlan`, `isSouthSideStop`) and wired `ColdOpenMachine` into `examples/curbside-city/main.ts`: fresh City saves boot at a visible bus shelter, run the staged getaway crash (with 10 s fallback), auto-start `s1-wrongstop` (`WRONG STOP`), grant 2★ heat on entry, persist `storySave.opening = true`, and support `REPLAY OPENING` in Settings.
+- Ported and wired 1:1 `CurbsideDialogueCard` (`examples/curbside-city/ui/dialogueCard.ts`, `dialogueCard.css`) with original speaker badges (`VEX`, `TUNA`, `PIKE`, `CLAMP`, `DOREEN`, `LIONEL`, `LULL`, `MANNY`, `TODD`) for payphone `INCOMING CALL` briefings (`curbsideArcRings` / `curbsideNextJob`) and `MISSION PASSED` debriefs, persisting `storySave.missions` and unlocking side modes after `s2-noise`.
+- Added unit tests in `tests/storyJobs.test.ts` and matched desktop/phone captures in `docs/story-jobs/`.
+
+### Story wiring — UI port phase 3 (`ext/story-wiring`)
+- Wired 1:1 original Curbside saves (`curbside.save` + `curbside.player` shared wallet via `examples/curbside-city/story/curbsideSave.ts`) into `examples/curbside-city/main.ts`, including `CurbsideWeather.save()` / `restore()` persistence and full backward compatibility with saves created by the original game.
+- Ported and wired 1:1 `CurbsideWastedScreen` (`examples/curbside-city/ui/wastedScreen.ts`, `wasted.css`) and `CurbsidePerkCard` (`examples/curbside-city/ui/perkCard.ts`, `perkCard.css`): red `WASTED` (3.0 s → hospital steps, \$200 bill) and police-blue `BUSTED` (3.5 s → police steps, 25% fine capped at \$1,500, HUSTLER discount), CRED level-up bar, and 3-card perk picker opening at 1.7 s and holding respawn until all pending levels are picked.
+- Added unit tests in `tests/storyWiring.test.ts` (save round-trip, weather persistence, original save compatibility, WASTED/BUSTED timers, bills, and perk persistence) and matched desktop/phone captures in `docs/story-wiring/`.
+
+### Small parity fixes (`ext/parity-small`)
+- Title screen no longer shows `CHARACTER` / `HOW TO PLAY` / `OBSERVE` / `CHAOS RUN` when they should be hidden (added global `[hidden] { display: none !important; }` in `examples/curbside-city/ui/core.css`, matching original `src/ui/style.css:9`, and wired 1:1 `titleOffer` gating via `examples/curbside-city/story/titleGating.ts`, `ui/titleScreen.ts`, and `main.ts`).
+- Wired police officers onto the active ragdoll (`examples/curbside-city/pedRagdolls.ts`, `main.ts`) via a zero-allocation `RagdollPed` proxy so downed officers share `PedRagdolls` and `RagdollBudgetPool` tier caps with pedestrians (player priority `100` first, phone cap `2` active).
+- Verified original Curbside's gunshot rules (`src/game/combat.ts:795-797,823-825`, `src/game/player.ts:167-183,308-314`): non-lethal NPC and helicopter gunshots only call `player.hurt()` and do not knock the player down (only lethal damage downs on death); port already matches 1:1 in `applyIncomingGunDamage`, so non-lethal gunshot knockdowns were skipped and documented.
+- Added unit tests in `tests/paritySmall.test.ts` and matched original-vs-port Title, Pause, and Settings captures in `docs/parity-small/`.
+
+### Shader build stalls fixed (`ext/stall-shaders`)
+- Fixed exponential TSL DAG traversal in `puddleOverlayNode` (`src/world/puddles.ts`) by adding `.toVar()` to reused intermediates and extracting laid-out `puddleRippleFn` / `puddleSpecFn`.
+- Extracted laid-out `worldNoiseUvFn`, `sirenTermFn`, `sirenShadeFn`, `blastTermFn` (`src/world/worldLight.ts`), merged duplicate `lampOut` loops in `streetLight`, and extracted `lampGlintFn` (`src/world/lampStreaks.ts`).
+- Eliminated dead `cityLot` branches in `cityYardColour` (`examples/curbside-city/island/cityGround.ts`), deduplicated `landOnly` in `islandGround.ts`, and split `curbside-city-zones` into `curbside-zones-park` and `curbside-zones-paved`.
+- Split `island-paving` (`examples/curbside-city/island/islandPaving.ts`, `pavingNative.ts`, `islandLook.ts`) into bottom-up multi-material draw groups (`curbside-paving-walks`, `curbside-paving-streets`, `curbside-paving-decks`) with zero-AST native WGSL/GLSL pure-math helpers and `hasMedian` guarding `islandGrass`.
+- Quadro P1000 High → Phone re-trace (`docs/stall-shaders/REPORT.md`): **0 tasks > 250 ms on both backends** (max task `173.7 ms` WebGPU, `234.3 ms` WebGL 2); longest `rAF` gap `1,349.9 → 166.7 ms` WebGPU (`-87.7%`), `1,566.6 → 216.6 ms` WebGL 2 (`-86.2%`); startup prewarm `-3.1 s` WebGPU / `-1.9 s` WebGL 2.
+
+## 6.17.4
+
+### Texture memory: measured, and the vehicle decals shrunk on Phone (backlog item 7)
+- **`perf.textureMemory()`** (`PerfProbe`): the GPU textures alive now, from three's own `info` accounting (mips and
+  formats included): the total, render targets vs loaded images, and the largest textures with name, size, format.
+- **Measured** (Curbside Phone, 1280×720, P1000, WebGPU and WebGL 2 alike): 78 textures, **92.5 MB** (render targets
+  32.5 MB, images 60 MB), plus 23 MB of vertex data; unchanged after 40 s of driving (nothing loads on demand). The
+  largest was `vehicle_decals.png`, 2048×1536 RGBA with mips: **16 MB**, 17% of all textures.
+- **`VehicleGlbLibrary.load(…, { decalMaxSize })`** scales the decal atlas down before upload (`downscaleImage`,
+  through a canvas). Curbside passes 1024 on Phone and Low: **92.5 → 80.5 MB** of textures (−13%). A car seen
+  close in the chase camera looks the same (mean difference 0.09/255): on a phone-tier screen a car is ~140 px wide.
+- Texture streaming itself (mips on demand) isn't built: with ~80 MB of textures, all needed from the start, in a GPU
+  process measured at 650–750 MB, it has little to act on. See `docs/OPTIMIZATION_BACKLOG.md` item 7.
+- New tests: `tests/textureMemory6174.test.ts`.
+
+## 6.17.3
+
+### Latched SSR and motion blur cost nothing at strength 0 (High, Ultra)
+- `setSsr` / `setMotionBlur` keep their effects compiled once enabled (no chain rebuild when a road dries or the car
+  slows), but at strength 0 they still did all their GPU work. Curbside's own comment ("Gate SSR strictly on real road
+  wetness so clear daytime pays zero SSR cost!") wasn't true: on dry roads and on foot, High paid for both.
+- **Refined SSR** (`RefinedSSRNode`, new `active` input) skips its depth pyramid, trace and history passes while the
+  chain's SSR strength is 0, and restarts its history when it resumes. Its composite passes the frame through
+  (a branch on a uniform).
+- **Motion blur** at strength 0 passes the frame through, and its texture pass renders into a 1×1 viewport. (Not
+  skipped outright: skipping three's RTT render made it rebuild other passes' materials whenever the blur started or
+  stopped, 45 ms hitches on a P1000.)
+- Both still run in full during the prewarm and the chain's first 8 live frames, so their materials build with the
+  chain's.
+- **Measured on a Quadro P1000** (`scripts/post-pass-probe.mjs`, Curbside High, 1280×720): standing in dry weather
+  9.14 → 8.39 ms of GPU a frame (−8%); chase view 10.47 → 10.27 ms; rain (SSR on) unchanged. Turning SSR and motion
+  blur on mid-game (rain, fast driving): 0 pipelines and 0 node builds after warm-up, as before. Frozen shots match
+  6.17.2 (0.4% of pixels differ, from animated people and the weapon's sway; two shots of 6.17.2 differ by 1.3%).
+- New tests: `tests/postIdleEffects6173.test.ts`.
+
+## 6.17.2
+
+### Phone post chain: two full-screen passes instead of four
+- FSR 1 (the Phone tier's upscaler) runs at the drawing buffer's own size: the canvas is what `renderScale` shrinks
+  and the browser stretches, so its EASU stage never upscaled. After FXAA or SMAA it only re-smoothed their edges.
+  `Fsr1Node` takes a new `easu` flag, and the chain turns EASU off when an AA pass runs first: RCAS sharpens the AA's
+  output directly. The analysis view (Show → upscale analysis) keeps EASU.
+- **Measured on a Quadro P1000** (`scripts/post-pass-probe.mjs`, Curbside Phone, 1280×720): the chain went from four
+  full-screen passes (look 0.35 ms, FXAA 0.36, EASU 0.14, RCAS + output 0.14) to two (0.36 + 0.16). The whole frame's
+  GPU time: 3.02 → 2.55 ms standing, 3.65 → 3.14 ms in the chase view. Frozen shots match the old chain on WebGPU and
+  WebGL 2 (0.09% of pixels over 48/255, mean difference 0.7/255), and edges are still anti-aliased (against
+  `aa: off`). Medium and High don't use FSR: unchanged.
+- New `scripts/post-pass-probe.mjs`: the GPU time of every render pass of a Curbside frame, named by what it draws,
+  with `--set=key:value` to switch settings first. The High tier's ~4 ms of post passes are broken down in
+  `docs/OPTIMIZATION_BACKLOG.md` item 0 (open). A motion blur early-out was measured and dropped (no gain).
+- New tests: `tests/postPasses6172.test.ts`.
+
+## 6.17.1
+
+### Fewer uniform uploads (both backends)
+- three uploads a uniform buffer's dirty ranges with one `writeBuffer` (WebGL 2: `bufferSubData`) per run of exactly
+  adjacent ranges, so changed uniforms with unchanged ones between them cost a call per gap. `createGpuRenderer` now
+  merges ranges up to 1 KB apart before three uploads them (`src/webgpu/core/uniformUploads.ts`; the bytes in between
+  are the CPU copy's current values). `mergeUniformUploads: false` turns it off; `uniformUploadMerge.enabled` is a
+  live switch.
+- **Measured on a Quadro P1000** (`scripts/uniform-upload-check.mjs`, 320×180 so the GPU isn't the bottleneck,
+  alternating blocks): Render Lab 1,557 → 317 calls a frame, 1.70 → 1.09 ms of main thread in them, median frame
+  14.9 → 14.2 ms; Curbside (phone tier) 359 → 180 calls, 1.00 → 0.91 ms.
+
+### Optimization backlog items 2 and 3 measured (`docs/OPTIMIZATION_BACKLOG.md`)
+- **Shadows:** the "~1.2 ms" counted every orthographic pass, mostly the post chain's full-screen quads. The sun's
+  shadow map is 0.20–0.23 ms on Phone and 0.67–1.07 ms on High. Culling shadow casters to the shadow box (built and
+  A/B-tested) cut High's map from 141k to 43k triangles and saved nothing measurable: the pass is bound by fill,
+  not vertices. Dropped. `scripts/shadow-probe.mjs` splits the GPU time by pass kind.
+- **Render Lab's "26 ms of CPU":** at 1280×720 the main thread was blocked inside `writeBuffer` and
+  `createCommandEncoder` waiting for the GPU (Render Lab is GPU-bound on the P1000: at 320×180 the same calls take
+  ~1.7 ms). Merging draws (`BatchedMesh`) wasn't built: three's draw submission is ~25% of the main thread there, with
+  250–290 draws a frame. The uniform-upload merge above is what the profile did show.
+
+## 6.17.0
+
+### Per-instance view culling (`InstanceCuller`, WebGPU and WebGL 2)
+- **The camera draws only the instances in its view** of the instanced batches a game registers
+  (`src/webgpu/core/instanceCuller.ts`, exported from `fresnel-engine/webgpu`). three culls objects, not instances,
+  so a batch spread over the whole map (traffic, signal orbs, roofs, neon) was drawn whole wherever the camera
+  pointed. Each frame, just before the chain renders, every instance's bounding sphere is tested against the view
+  and the ones inside are copied into a twin batch the camera draws instead.
+- **Only the camera's passes are culled** (its depth pre-pass and scene pass). Shadow maps, reflections, probes and
+  other cameras draw the whole batch, so an instance just outside the view still casts its shadow into it. The split
+  is a render-object function, as 6.16's occlusion culler does it.
+- **On the CPU, on both backends.** The measured win (0.1–0.25 ms on the phone tier) is the size of the GPU culler's
+  per-batch dispatches, WebGL 2 has no compute, and the phone tier has no depth pre-pass. A frame costs one sphere
+  test per instance; the visible instances are copied and uploaded only when the visible set or the game's data
+  changed (plus one frame after, so previous matrices settle).
+- Every per-instance stream is compacted: `instanceMatrix`, `instanceColor`, `InstancedBufferAttribute`s and
+  interleaved per-instance buffers (the traffic's car state). Each visible instance gets its own previous matrix, so
+  motion vectors (TAA, motion blur) stay right when the visible set shifts.
+- **`GamePipeline.instanceCuller`**: made by the pipeline and run every frame (`begin` before the chain, `end`
+  after). `register(mesh, { pad })`, or **`watch(root, filter, { depth })`**, which registers the batches under a
+  subtree as they come and drops the removed ones. `enabled = false` switches it off; `stats` holds the last frame's
+  counters (instances culled, triangles, uploads, CPU ms). The prewarm draws the twins too, so their pipelines
+  compile behind the loading screen.
+- **`GroundRibbons`** (skid marks, ruts, scrapes): a bounding sphere round the live marks (grown as they're written,
+  refitted every second), so three culls the layer when they're all out of view. It was drawn everywhere.
+- **Curbside** registers the city's batches (`city.group`, the visual-parity and city-look groups, the props), the
+  traffic and civic vehicles. `?noviewcull` turns it off. Pedestrians' far batches and the effects are left out
+  (their shaders place them).
+- **Measured on a Quadro P1000**, Curbside phone tier, 1280×720 (`scripts/view-cull-check.mjs`, frames alternating
+  on / off):
+
+  | View | Draws | Triangles | Camera pass GPU ms | All passes GPU ms | Render call CPU ms |
+  |---|---|---|---|---|---|
+  | idle (overhead) | 97 → 57 | 201k → 105k | 2.09 → 1.83 | 3.28 → 3.02 | 7.4 → 5.9 |
+  | chase (overhead) | 84 → 61 | 199k → 113k | 2.12 → 2.01 | 3.37 → 3.25 | 7.1 → 6.3 |
+  | fpview | 102 → 88 | 221k → 158k | 2.50 → 2.40 | 3.72 → 3.62 | 7.8 → 7.4 |
+  | hoodview | 91 → 75 | 210k → 140k | 2.22 → 2.07 | 3.41 → 3.27 | 7.7 → 7.0 |
+  | chaseview | 94 → 77 | 205k → 134k | 2.43 → 2.29 | 3.65 → 3.51 | 7.2 → 6.6 |
+
+  The culler itself: 0.16–0.26 ms of CPU for ~56 batches and ~4,200 instances; the render call still gets cheaper
+  because three issues 14–41 fewer draws. WebGL 2: same draws and triangles, render call 0.7–2.1 ms cheaper. High
+  tier: 0.5–0.7 ms off the camera pass, 0.8–1.1 ms off all passes, ~100 fewer draws overhead. Screenshots with the
+  world frozen, culling on and off, match (0–0.17% of pixels, at the noise floor), on both backends.
+- New: `scripts/view-cull-check.mjs`, `tests/instanceCuller6170.test.ts`, GUIDE §11.5.
+
+## 6.16.0
+
+### GPU occlusion culling (`OcclusionCuller`, WebGPU)
+- **Two-phase Hi-Z occlusion culling** of registered instanced batches and heavy meshes
+  (`src/webgpu/core/occlusion.ts`, exported from `fresnel-engine/webgpu`):
+  1. before the depth pre-pass, a compute pass compacts each batch to its instances that were visible last frame and
+     are inside the view now; the pre-pass draws them;
+  2. a farthest-depth pyramid (`MaxDepthPyramid`, r32float, 8 levels from half resolution) is built from that depth;
+  3. every instance's padded box is tested against it, and the main pass draws only the visible ones (indirect draws).
+
+  The depth is this frame's own geometry from this camera, so nothing pops. Instance matrices, every per-instance
+  attribute and instance colours are compacted, and previous matrices are kept, so motion vectors stay right.
+- **Only the culled camera's passes are culled.** Shadow maps, mirrors, probes, other cameras and orthographic views
+  draw the whole batch. Each batch gets a twin child mesh for the culled view, split by a render-object function.
+- **Setting `occlusion`** (a `CHAIN_KEYS` toggle): on from Medium up, off on Phone and Low (it keeps a depth
+  pre-pass). Show → **`occlusion culling`** draws the culled instances in pink through everything.
+  **`occlusion.stats`** holds live counters: instances culled by frustum and by occlusion, drawn, triangles occluded,
+  and batches drawing nothing.
+- WebGL 2: off (`supported` false; `register` does nothing).
+- Every kernel binds at most 8 storage buffers, WebGPU's guaranteed minimum (phones), and counters reset by upload,
+  with no reset dispatches. Plain meshes count as a batch of one. A batch whose arrays the game replaces is rebuilt.
+- `buildPost` deps take `occlusion`; `GamePipeline.setDeps({ occlusion })` passes it on.
+- **Render Lab:** the forest's tree batches (`Forest.occlusionBatches`), the shoreline flowers and reeds, and heavy
+  static exhibits are registered. The stats line shows trees culled (hidden / off-screen / drawn).
+- **Measured on a Quadro P1000** (`scripts/occlusion-check.mjs`): in the forest, 700–730 instances (~130k triangles)
+  are culled. GPU time drops by 1.3–2.4 ms of ~20 ms in the densest views (Medium and High) and is unchanged in
+  open views. The culler costs ~0.2 ms of compute. Screenshots with culling on and off match (0–0.08% of pixels
+  differ, from particles and cloud noise), standing and one frame after each jump along a camera path through the
+  forest.
+- **Curbside:** not registered. The study (`docs/OCCLUSION_STUDY.md`) found nothing measurable to gain in the City.
+  `?gputime` turns on GPU timestamps for profiling scripts, and `cityNeon` is on the `curbsideDemo` debug hooks.
+- New scripts: `scripts/occlusion-probe.mjs` (how much of a scene is hidden, and what it costs: an oracle) and
+  `scripts/occlusion-check.mjs` (the culler on a real GPU: image on/off, moving path, A/B timing). New tests:
+  `tests/occlusion6160.test.ts`; GUIDE §11.4.
 
 ## 6.15.4
 

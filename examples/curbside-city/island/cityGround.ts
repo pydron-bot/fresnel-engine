@@ -21,50 +21,53 @@ const KINDS: Record<string, number> = { paved: 0, park: 1, plaza: 2, carpark: 3,
 export interface CityAo { tex: THREE.DataTexture; info: [number, number, number] }
 
 /** `cityLot(w, lp, hl, kind, seed, fount, px)`: a zone's ground at w, lp from its middle, hl its half size. */
-function cityLot(w: N, lp0: N, hl: N, kind: N, seed: N, fount: N, px: N): N {
+function cityLotPark(w: N, lp0: N, hl: N, seed: N, px: N): N {
+  const q = abs(lp0);
+  const edge = max(q.x.sub(hl.x), q.y.sub(hl.y)).toVar();
+  const lp = lp0.toVar();
+  const c = cityLawn(w, lp.x, 1).toVar();
+  const ring = ubBand(edge, -3.4, -1.8, px);
+  const diag = ubLine(abs(lp.x).sub(abs(lp.y)), 1.1, px).mul(step(edge, -2));
+  const bed = length(lp).toVar();
+  const path = max(ring, diag).mul(step(5.6, bed));
+  const bedEdge = ubBand(bed, 5, 5.6, px);
+  const gravelMix = max(path, bedEdge).toVar();
+  If(gravelMix.greaterThan(0.001), () => {
+    c.assign(mix(c, srgb(0.66, 0.6, 0.48).mul(ubNoise(w.mul(3)).mul(0.15).add(0.9)), gravelMix));
+  });
+  const bedFill = ubBand(bed, 2.2, 5, px).toVar();
+  If(bedFill.greaterThan(0.001), () => {
+    const bloom0 = mix(srgb(0.85, 0.2, 0.3), srgb(0.95, 0.75, 0.2), step(0.5, ubHash(floor(w.mul(2)))));
+    const bloom = mix(srgb(0.25, 0.36, 0.14), bloom0, step(0.55, ubHash(floor(w.mul(2.6)).add(3))));
+    c.assign(mix(c, bloom, bedFill));
+  });
+  If(fract(seed.mul(7.13)).lessThan(0.22), () => {
+    const cp = vec2(lp.x, lp.y.sub(select(fract(seed.mul(3.31)).lessThan(0.5), float(15), float(-15)))).toVar();
+    const cq = abs(cp).toVar();
+    const apron = ubLine(cq.x, 13, px).mul(ubLine(cq.y, 8, px));
+    const court = ubLine(cq.x, 11.4, px).mul(ubLine(cq.y, 6.6, px)).toVar();
+    const surf = mix(srgb(0.24, 0.34, 0.5), srgb(0.62, 0.38, 0.28), court).toVar();
+    const lw = 0.06;
+    const lines = ubLine(abs(cq.x.sub(11.4)), lw, px).mul(step(cq.y, 6.66))
+      .add(ubLine(abs(cq.y.sub(6.6)), lw, px).mul(step(cq.x, 11.46)))
+      .add(ubLine(cp.x, lw, px).mul(step(cq.y, 6.6)))
+      .add(ubLine(abs(length(cp).sub(1.8)), lw, px))
+      .add(ubLine(abs(cq.y.sub(2.45)), lw, px).mul(step(11.4 - 5.8, cq.x)).mul(step(cq.x, 11.4)))
+      .add(ubLine(abs(cq.x.sub(11.4 - 5.8)), lw, px).mul(step(cq.y, 2.45)))
+      .add(ubLine(abs(length(vec2(cq.x.sub(10.2), cp.y)).sub(6.75)), lw, px).mul(step(cq.x, 10.2)).mul(step(cq.y, 6.6)));
+    surf.assign(mix(surf, srgb(0.86, 0.86, 0.82), min(1, lines).mul(court)));
+    c.assign(mix(c, surf, apron));
+  });
+  return c;
+}
+
+/** Non-park city zones: plaza (2), car park (3), waste (4). */
+function cityLotOther(w: N, lp0: N, hl: N, kind: N, seed: N, fount: N, px: N): N {
   const q = abs(lp0);
   const edge = max(q.x.sub(hl.x), q.y.sub(hl.y)).toVar();
   const c = vec3(0).toVar();
   const lp = lp0.toVar();
-  If(kind.lessThan(0.5), () => {
-    const fr = fract(w.div(4));
-    const slab = ubLine(fr.x.sub(0.5), 0.496, px.div(4)).mul(ubLine(fr.y.sub(0.5), 0.496, px.div(4)));
-    c.assign(srgb(0.46, 0.45, 0.43).mul(ubFbm(w.mul(0.3)).mul(0.2).add(0.85)).mul(float(1).sub(float(1).sub(slab).mul(0.3))));
-  }).ElseIf(kind.lessThan(1.5), () => {
-    c.assign(cityLawn(w, lp.x, 1));
-    const ring = ubBand(edge, -3.4, -1.8, px);
-    const diag = ubLine(abs(lp.x).sub(abs(lp.y)), 1.1, px).mul(step(edge, -2));
-    const bed = length(lp).toVar();
-    const path = max(ring, diag).mul(step(5.6, bed));
-    const bedEdge = ubBand(bed, 5, 5.6, px);
-    const gravelMix = max(path, bedEdge).toVar();
-    If(gravelMix.greaterThan(0.001), () => {
-      c.assign(mix(c, srgb(0.66, 0.6, 0.48).mul(ubNoise(w.mul(3)).mul(0.15).add(0.9)), gravelMix));
-    });
-    const bedFill = ubBand(bed, 2.2, 5, px).toVar();
-    If(bedFill.greaterThan(0.001), () => {
-      const bloom0 = mix(srgb(0.85, 0.2, 0.3), srgb(0.95, 0.75, 0.2), step(0.5, ubHash(floor(w.mul(2)))));
-      const bloom = mix(srgb(0.25, 0.36, 0.14), bloom0, step(0.55, ubHash(floor(w.mul(2.6)).add(3))));
-      c.assign(mix(c, bloom, bedFill));
-    });
-    If(fract(seed.mul(7.13)).lessThan(0.22), () => {
-      const cp = vec2(lp.x, lp.y.sub(select(fract(seed.mul(3.31)).lessThan(0.5), float(15), float(-15)))).toVar();
-      const cq = abs(cp).toVar();
-      const apron = ubLine(cq.x, 13, px).mul(ubLine(cq.y, 8, px));
-      const court = ubLine(cq.x, 11.4, px).mul(ubLine(cq.y, 6.6, px)).toVar();
-      const surf = mix(srgb(0.24, 0.34, 0.5), srgb(0.62, 0.38, 0.28), court).toVar();
-      const lw = 0.06;
-      const lines = ubLine(abs(cq.x.sub(11.4)), lw, px).mul(step(cq.y, 6.66))
-        .add(ubLine(abs(cq.y.sub(6.6)), lw, px).mul(step(cq.x, 11.46)))
-        .add(ubLine(cp.x, lw, px).mul(step(cq.y, 6.6)))
-        .add(ubLine(abs(length(cp).sub(1.8)), lw, px))
-        .add(ubLine(abs(cq.y.sub(2.45)), lw, px).mul(step(11.4 - 5.8, cq.x)).mul(step(cq.x, 11.4)))
-        .add(ubLine(abs(cq.x.sub(11.4 - 5.8)), lw, px).mul(step(cq.y, 2.45)))
-        .add(ubLine(abs(length(vec2(cq.x.sub(10.2), cp.y)).sub(6.75)), lw, px).mul(step(cq.x, 10.2)).mul(step(cq.y, 6.6)));
-      surf.assign(mix(surf, srgb(0.86, 0.86, 0.82), min(1, lines).mul(court)));
-      c.assign(mix(c, surf, apron));
-    });
-  }).ElseIf(kind.lessThan(2.5), () => {
+  If(kind.lessThan(2.5), () => {
     const cell = floor(lp.div(2)).toVar();
     const fr = fract(lp.div(2));
     const slab = ubLine(fr.x.sub(0.5), 0.485, px.div(2)).mul(ubLine(fr.y.sub(0.5), 0.485, px.div(2)));
@@ -92,8 +95,8 @@ function cityLot(w: N, lp0: N, hl: N, kind: N, seed: N, fount: N, px: N): N {
   }).Else(() => {
     // Car park: asphalt with white bays in double rows either side of aisles.
     const base = srgb(0.32, 0.33, 0.35).mul(ubFbm(w.mul(0.2)).mul(0.15).add(0.9)).toVar();
-    const span = hl.sub(1.5);
-    const inside = step(edge, -1.5);
+    const span = hl.sub(1.5).toVar();
+    const inside = step(edge, -1.5).toVar();
     const rowCoord = mod(lp.y.add(span.y), 16).toVar();
     const inBays = ubBand(rowCoord, 0, 5, px).add(ubBand(rowCoord, 11, 16, px)).toVar();
     const sep = ubLine(fract(lp.x.add(span.x).div(2.6)).sub(0.5), 0.48, px.div(2.6));
@@ -118,19 +121,24 @@ const wetDark = (c: N): N => c.mul(float(1).sub(islandEnv.wetness.mul(0.25)));
 
 /** The yards' ground at w (the City's paved ground between its zones and buildings), darkened round the buildings. */
 export function cityYardColour(w: N, px: N, ao: CityAo | null): N {
-  return wetDark(cityLot(w, vec2(0), vec2(1), float(0), float(0), vec3(0), px).mul(mix(0.5, 1, aoAt(ao, w))));
+  // Direct kind=0 (`paved`) expression instead of calling `cityLot` (avoids compiling park/plaza/waste/carpark branches into islandGround).
+  const fr = fract(w.div(4));
+  const slab = ubLine(fr.x.sub(0.5), 0.496, px.div(4)).mul(ubLine(fr.y.sub(0.5), 0.496, px.div(4)));
+  const paved = srgb(0.46, 0.45, 0.43).mul(ubFbm(w.mul(0.3)).mul(0.2).add(0.85)).mul(float(1).sub(float(1).sub(slab).mul(0.3)));
+  return wetDark(paved.mul(mix(0.5, 1, aoAt(ao, w))));
 }
 
-/** The map's parks, plazas and car parks, one mesh (null on a map with none). */
+/** The map's parks, plazas and car parks, one multi-material mesh split by park vs paved zones (null on a map with none). */
 export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): THREE.Mesh | null {
-  const pos: number[] = [];
-  const z0: number[] = [];
-  const z1: number[] = [];
-  const z2: number[] = [];
+  const buckets = [
+    { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 0: park
+    { pos: [] as number[], z0: [] as number[], z1: [] as number[], z2: [] as number[] }, // 1: plaza, carpark, waste
+  ];
   const fountains = (map.fountains ?? []) as ReadonlyArray<{ x: number; z: number }>;
   for (const s of map.surfaces) {
     const kind = KINDS[s.kind];
     if (kind === undefined || kind === 0 || s.poly.length < 3) continue;
+    const b = buckets[kind === 1 ? 0 : 1];
     let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
     for (const [x, z] of s.poly) {
       minX = Math.min(minX, x); maxX = Math.max(maxX, x);
@@ -142,17 +150,23 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): 
     const tris = THREE.ShapeUtils.triangulateShape(contour, []);
     for (const t of tris) {
       // Wound to face up (+y): clockwise in (x, z) seen from above.
-      const [a, b, c] = t.map((i) => contour[i]);
-      const cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-      for (const p of cross > 0 ? [a, c, b] : [a, b, c]) {
-        pos.push(p.x, y, p.y);
-        z0.push(cx, cz, (maxX - minX) / 2, (maxZ - minZ) / 2);
-        z1.push(kind, s.seed ?? 0.5, f ? f.x - cx : 0, f ? f.z - cz : 0);
-        z2.push(f ? 1 : 0, 0, 0, 0);
+      const [a, bPt, c] = t.map((i) => contour[i]);
+      const cross = (bPt.x - a.x) * (c.y - a.y) - (bPt.y - a.y) * (c.x - a.x);
+      for (const p of cross > 0 ? [a, c, bPt] : [a, bPt, c]) {
+        b.pos.push(p.x, y, p.y);
+        b.z0.push(cx, cz, (maxX - minX) / 2, (maxZ - minZ) / 2);
+        b.z1.push(kind, s.seed ?? 0.5, f ? f.x - cx : 0, f ? f.z - cz : 0);
+        b.z2.push(f ? 1 : 0, 0, 0, 0);
       }
     }
   }
-  if (pos.length === 0) return null;
+  const parkVerts = buckets[0].pos.length / 3;
+  const otherVerts = buckets[1].pos.length / 3;
+  if (parkVerts + otherVerts === 0) return null;
+  const pos = [...buckets[0].pos, ...buckets[1].pos];
+  const z0 = [...buckets[0].z0, ...buckets[1].z0];
+  const z1 = [...buckets[0].z1, ...buckets[1].z1];
+  const z2 = [...buckets[0].z2, ...buckets[1].z2];
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
   const n = new Float32Array(pos.length);
@@ -161,20 +175,29 @@ export function buildCityZones(map: CityMapFile, ao: CityAo | null, y = 0.058): 
   geo.setAttribute('aZone', new THREE.BufferAttribute(new Float32Array(z0), 4));
   geo.setAttribute('aZoneKind', new THREE.BufferAttribute(new Float32Array(z1), 4));
   geo.setAttribute('aZoneFount', new THREE.BufferAttribute(new Float32Array(z2), 4));
-  const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  mat.name = 'curbside-city-zones';
-  const aZone = attribute('aZone', 'vec4') as N;
-  const aKind = attribute('aZoneKind', 'vec4') as N;
-  const aFount = attribute('aZoneFount', 'vec4') as N;
-  mat.colorNode = TSL.Fn(() => {
-    const w = positionWorld.xz.toVar();
-    const dw = fwidth(w);
-    const px = max(dw.x, dw.y).toVar();
-    const c = cityLot(w, w.sub(aZone.xy), aZone.zw, floor(aKind.x.add(0.5)), aKind.y, vec3(aKind.z, aKind.w, aFount.x), px);
-    return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
-  })();
-  addWorldLight(mat, { sirens: true, blasts: true });
-  const mesh = new THREE.Mesh(geo, mat);
+  if (parkVerts > 0) geo.addGroup(0, parkVerts, 0);
+  if (otherVerts > 0) geo.addGroup(parkVerts, otherVerts, 1);
+
+  const makeZoneMat = (name: string, park: boolean): THREE.MeshStandardNodeMaterial => {
+    const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
+    mat.name = name;
+    const aZone = attribute('aZone', 'vec4') as N;
+    const aKind = attribute('aZoneKind', 'vec4') as N;
+    const aFount = attribute('aZoneFount', 'vec4') as N;
+    mat.colorNode = TSL.Fn(() => {
+      const w = positionWorld.xz.toVar();
+      const dw = fwidth(w);
+      const px = max(dw.x, dw.y).toVar();
+      const c = park
+        ? cityLotPark(w, w.sub(aZone.xy), aZone.zw, aKind.y, px)
+        : cityLotOther(w, w.sub(aZone.xy), aZone.zw, floor(aKind.x.add(0.5)), aKind.y, vec3(aKind.z, aKind.w, aFount.x), px);
+      return vec4(wetDark(c.mul(mix(0.5, 1, aoAt(ao, w)))).mul(ubCloudShade(w)), 1);
+    })();
+    addWorldLight(mat, { sirens: true, blasts: true });
+    return mat;
+  };
+  const mats = [makeZoneMat('curbside-zones-park', true), makeZoneMat('curbside-zones-paved', false)];
+  const mesh = new THREE.Mesh(geo, mats);
   mesh.name = 'city-zones';
   mesh.receiveShadow = true;
   void dot; void normalize;

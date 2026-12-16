@@ -33,6 +33,7 @@ import { CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';
 import { armOf, junctionArms, kerbIn, outerCorner, roundPoint, walkFrom, type Arm } from './junctionShape';
 import { islandGrass } from './grassTsl';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubMist, ubMistColour, ubNoise, type N } from './ubTsl';
+import { pavingNativeFns } from './pavingNative';
 
 /** The sidewalks' width (original `world/lowKey.ts` SIDEWALK_W), m. */
 export const SIDEWALK_W = 3;
@@ -67,12 +68,14 @@ export const K_CONCRETE = 5;
 /** Height over the ground, m (over the port's flat map surfaces, which sit up to 5 cm up). */
 export const Y_PAVE = 0.07;
 
-/** Draw order, bottom up: the city's sidewalk filler round junctions, sidewalks, car parks and driveways, roads, junctions. */
+/** Draw order, bottom up: the city's sidewalk filler round junctions, sidewalks, car parks and driveways, roads, junctions, decks. */
 const L_FILL = 0;
 const L_WALK = 1;
 const L_PAD = 2;
-const L_ROAD = 3;
-const L_JUNCTION = 4;
+const L_ROAD_OTHER = 3;
+const L_ROAD = 4;
+const L_JUNCTION = 5;
+const L_DECK = 6;
 
 const BEND_STEP = 0.02;
 const ROUND_STEPS = 6;
@@ -92,7 +95,7 @@ export class Builder {
   a2: number[] = [];
   a3: number[] = [];
   marks: readonly number[] = NONE;
-  layers: number[][] = [[], [], [], [], []];
+  layers: number[][] = [[], [], [], [], [], [], []];
   idx: number[] = this.layers[L_WALK];
 
   on(layer: number): void {
@@ -133,6 +136,27 @@ export class Builder {
     g.setIndex(this.pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
     g.computeBoundingSphere();
     return g;
+  }
+
+  /**
+   * Split draw groups into:
+   * - `[0]` walks + pads (layers 0..2),
+   * - `[2]` non-city roads (layer 3, before junctions),
+   * - `[1]` primary roads + junctions (layers 4..5),
+   * - `[2]` decks (layer 6).
+   * Keeps exact bottom-up primitive order.
+   */
+  splitGroups(g: THREE.BufferGeometry): void {
+    const walkCount = this.layers[L_FILL].length + this.layers[L_WALK].length + this.layers[L_PAD].length;
+    const otherCount = this.layers[L_ROAD_OTHER].length;
+    const roadCount = this.layers[L_ROAD].length + this.layers[L_JUNCTION].length;
+    const deckCount = this.layers[L_DECK].length;
+    g.clearGroups();
+    let off = 0;
+    if (walkCount > 0) { g.addGroup(off, walkCount, 0); off += walkCount; }
+    if (otherCount > 0) { g.addGroup(off, otherCount, 2); off += otherCount; }
+    if (roadCount > 0) { g.addGroup(off, roadCount, 1); off += roadCount; }
+    if (deckCount > 0) { g.addGroup(off, deckCount, 2); }
   }
 }
 const NONE = [0, 0, 0, 0] as const;
@@ -229,7 +253,8 @@ export function buildPavingGeometry(g: RoadGraph, pads: readonly PavingPad[], ci
       const legendB = armB ? laneLegend(g, e, E.b, armB.reach) : NO_ARROW;
       b.marks = [armA ? armA.reach : -1, armB ? E.length - armB.reach : -1, legendA + 64 * legendB, e % 4096];
     }
-    b.on(L_ROAD);
+    const isCityStreet = city && E.median < 0.1 && E.kind !== 'causeway' && E.access !== 'pedestrian';
+    b.on(city && !isCityStreet ? L_ROAD_OTHER : L_ROAD);
     let prevL = -1, prevR = -1;
     for (const s of ribbonStations(g, e, s0, s1, stations)) {
       g.centre(e, s, P);
@@ -400,7 +425,7 @@ const SHADE_FASCIA = 0.62;
 /** The decks' roads and parapets into `b` (the original's `createIslandDecks`, at ground level). */
 export function buildDecks(b: Builder, g: RoadGraph): void {
   if (g.raised.length === 0) return;
-  b.on(L_JUNCTION);
+  b.on(g.cityStreets ? L_DECK : L_JUNCTION);
   const P: Pose = { x: 0, z: 0, tx: 0, tz: 1 };
   const none = [0, 0, 0, 0];
   const STEP = 2;
@@ -507,14 +532,207 @@ export interface PavingOptions {
   zones: PavingZones | null;
   /** A glyph's 7 rows of 5 bits (`pixelFont.ts`). */
   glyph: (ch: string) => readonly number[];
+  /** Active renderer backend: enables zero-AST native WGSL/GLSL pure-math helpers for fast shader builds. */
+  backend?: 'webgpu' | 'webgl';
+  /** Whether the map has any road with a planted median (`E.median > 0.1`): skips `islandGrass` in road/deck shaders when false. */
+  hasMedian?: boolean;
 }
 
 /** The paving's material (`pavingMaterial`), painted from each vertex's kind and road coordinates. */
 export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMaterial {
+  return buildPavingMaterial(opts, 'all');
+}
+
+/**
+ * Split paving materials for multi-material rendering (`Builder.splitGroups`):
+ * - `[0]` sidewalks, junction fills, car parks and driveways (`curbside-paving-walks`),
+ * - `[1]` primary roads & junctions (`curbside-paving-streets` on city maps, `curbside-paving-roads` elsewhere),
+ * - `[2]` causeways, boulevards, pedestrian streets & decks (`curbside-paving-decks`, city maps only).
+ * Keeps exact bottom-up layer order while splitting the monolithic shader into small fast-compiling materials.
+ */
+export function pavingMaterials(opts: PavingOptions): THREE.MeshStandardNodeMaterial[] {
+  if (opts.city) {
+    return [
+      buildPavingMaterial(opts, 'walks'),
+      buildPavingMaterial(opts, 'streets'),
+      buildPavingMaterial(opts, 'decks'),
+    ];
+  }
+  return [buildPavingMaterial(opts, 'walks'), buildPavingMaterial(opts, 'roads')];
+}
+
+const gArrowFn = Fn(([u, v, kind, px]: [N, N, N, N]) => {
+  const straight = kind.equal(0).or(kind.greaterThanEqual(3));
+  const s = select(kind.equal(1).or(kind.equal(3)), float(-1), float(1));
+  const shaftTop = select(straight, float(3), float(1.95));
+  const cover = ubBand(u, -0.15, 0.15, px).mul(ubBand(v, 0, shaftTop, px)).toVar();
+  If(straight, () => {
+    cover.assign(max(cover, ubBand(v, 3, 4.5, px).mul(ubBand(abs(u).sub(float(4.5).sub(v).mul(0.45)), -9, 0, px))));
+  });
+  If(kind.notEqual(0), () => {
+    const su = u.mul(s);
+    cover.assign(max(cover, ubBand(su, -0.15, 0.75, px).mul(ubBand(v, 1.65, 1.95, px))));
+    cover.assign(max(cover, ubBand(su, 0.75, 1.75, px).mul(ubBand(abs(v.sub(1.8)).sub(float(1.75).sub(su).mul(0.62)), -9, 0, px))));
+  });
+  return cover;
+}).setLayout({
+  name: 'islArrow',
+  type: 'float',
+  inputs: [
+    { name: 'u', type: 'float' },
+    { name: 'v', type: 'float' },
+    { name: 'kind', type: 'float' },
+    { name: 'px', type: 'float' },
+  ],
+});
+
+/** DISTRICTS: downtown 0, oldtown 1, arts 2, industrial 3, residential 4. */
+const gStyledCrossingFn = Fn(([district, k, zebra, inBox, white, wear]: [N, N, N, N, N, N]) => {
+  const fade = min(wear.mul(0.62), 1);
+  const m6 = mod(k, 6);
+  const m2 = mod(k, 2);
+  const rainbow = select(m6.lessThan(0.5), srgb(0.95, 0.22, 0.45), select(m6.lessThan(1.5), srgb(1, 0.55, 0.15), select(m6.lessThan(2.5), srgb(1, 0.85, 0.2),
+    select(m6.lessThan(3.5), srgb(0.3, 0.8, 0.4), select(m6.lessThan(4.5), srgb(0.2, 0.7, 0.95), srgb(0.6, 0.35, 0.9))))));
+  const col = select(abs(district.sub(2)).lessThan(0.5), rainbow,
+    select(abs(district.sub(3)).lessThan(0.5), select(m2.lessThan(0.5), srgb(0.95, 0.75, 0.1), white),
+      select(abs(district.sub(1)).lessThan(0.5), mix(srgb(0.6, 0.22, 0.16), srgb(0.9, 0.84, 0.7), zebra),
+        select(abs(district).lessThan(0.5), select(m2.lessThan(0.5), white, srgb(0.2, 0.85, 0.95)), select(m2.lessThan(0.5), white, srgb(0.55, 0.75, 0.95))))));
+  const cover = select(abs(district.sub(1)).lessThan(0.5), inBox, zebra);
+  return vec4(mix(col, white, 0.3), cover.mul(fade));
+}).setLayout({
+  name: 'islStyledCrossing',
+  type: 'vec4',
+  inputs: [
+    { name: 'district', type: 'float' },
+    { name: 'k', type: 'float' },
+    { name: 'zebra', type: 'float' },
+    { name: 'inBox', type: 'float' },
+    { name: 'white', type: 'vec3' },
+    { name: 'wear', type: 'float' },
+  ],
+});
+
+/** Laid-out pure-math helper for `asphalt` road patches, wheel tracks, manhole and trench. */
+const asphaltPatchAndManholeFn = Fn(([cIn, absA, absB, b, laneB, px, fineFade, segId, mid]: [N, N, N, N, N, N, N, N, N]) => {
+  const c = vec3(cIn).toVar();
+  const h = ubHash(vec2(segId, 3)).toVar();
+  const lane = sign(ubHash(vec2(segId, 5)).sub(0.5)).mul(laneB);
+  const pa = absA.sub(h.mul(12).add(14));
+  const pd = abs(vec2(pa, b.sub(lane))).sub(vec2(h.mul(2).add(1.8), 1.4));
+  const edge = max(pd.x, pd.y).toVar();
+  const has = step(h, 0.7).toVar();
+  const repair = float(1).sub(smoothstep(px.negate(), px, edge)).mul(has);
+  const seam = float(1).sub(smoothstep(0, px.add(0.03), abs(edge))).mul(has);
+  c.assign(mix(c, c.mul(select(h.greaterThan(0.35), float(0.88), float(1.09))), repair));
+  c.mulAssign(float(1).sub(seam.mul(0.16)));
+  const wheel = ubLine(abs(absB.sub(laneB)).sub(0.82), 0.32, 0.25);
+  c.mulAssign(float(1).sub(wheel.mul(0.07)));
+  const mh = vec2(absA.sub(ubHash(vec2(segId, 11)).mul(10).add(18)), b.add(select(h.greaterThan(0.5), laneB, laneB.negate())));
+  const md = length(mh).toVar();
+  const cover = float(1).sub(smoothstep(float(0.36).sub(px), px.add(0.36), md));
+  const rim = ubLine(md.sub(0.36), 0.04, px);
+  const grooves = ubLine(fract(md.mul(9)).sub(0.5), 0.18, 0.2).mul(fineFade);
+  c.assign(mix(c, srgb(0.27, 0.27, 0.28).mul(float(1).sub(grooves.mul(0.2))), cover));
+  c.mulAssign(float(1).sub(rim.mul(0.35)));
+  const th = ubHash(vec2(segId, 23)).toVar();
+  const across = laneB.mul(2).sub(0.4).toVar();
+  If(th.lessThan(0.4), () => {
+    const ta = absA.sub(th.mul(40).add(13.5)).toVar();
+    const trench = ubBand(ta, -0.45, 0.45, px).mul(step(absB, across));
+    c.assign(mix(c, srgb(0.2, 0.21, 0.22).mul(mid.mul(0.1).add(0.95)), trench));
+    c.mulAssign(float(1).sub(ubLine(abs(ta).sub(0.45), 0.025, px).mul(step(absB, across)).mul(0.2)));
+  });
+  return c;
+}).setLayout({
+  name: 'islAsphaltDetail',
+  type: 'vec3',
+  inputs: [
+    { name: 'cIn', type: 'vec3' },
+    { name: 'absA', type: 'float' },
+    { name: 'absB', type: 'float' },
+    { name: 'b', type: 'float' },
+    { name: 'laneB', type: 'float' },
+    { name: 'px', type: 'float' },
+    { name: 'fineFade', type: 'float' },
+    { name: 'segId', type: 'float' },
+    { name: 'mid', type: 'float' },
+  ],
+});
+
+/** Laid-out pure-math helper for `cityStreet` approach coordinates: returns vec4(a, aa, stopAA, lineFrom). */
+const cityStreetCoordsFn = Fn(([v, aMarks, aStops]: [N, N, N]) => {
+  const aaA = select(aMarks.x.greaterThanEqual(0), v.sub(aMarks.x).add(8), float(1e4)).toVar();
+  const aaB = select(aMarks.y.greaterThanEqual(0), aMarks.y.sub(v).add(8), float(1e4)).toVar();
+  const nearA = aaA.lessThanEqual(aaB).toVar();
+  const aa = min(aaA, aaB).toVar();
+  const a = select(nearA, aa, aa.negate());
+  const hasCrossing = step(0, select(nearA, aStops.z, aStops.w));
+  const stopV = select(nearA, aStops.x, aStops.y).toVar();
+  const stopAA = select(stopV.greaterThan(0), select(nearA, stopV.sub(aMarks.x).add(8), aMarks.y.sub(stopV).add(8)), float(-1)).toVar();
+  const lineFrom = max(select(hasCrossing.greaterThan(0.5), float(12.4), float(8.4)), stopAA.add(0.5));
+  return vec4(a, aa, stopAA, lineFrom);
+}).setLayout({
+  name: 'islCityStreetCoords',
+  type: 'vec4',
+  inputs: [
+    { name: 'v', type: 'float' },
+    { name: 'aMarks', type: 'vec4' },
+    { name: 'aStops', type: 'vec4' },
+  ],
+});
+
+/** Laid-out pure-math helper for `cityStreet` centre lines, dashes, stop bar, and zebra stripes. */
+const cityStreetLinesFn = Fn(([u, v, b, hw, lanes, oneWay, aa, av, px, edgeIn, hasCrossing, stopAA, lineFrom, incoming]: [N, N, N, N, N, N, N, N, N, N, N, N, N, N]) => {
+  const laneW = hw.div(lanes).mul(oneWay.add(1)).toVar();
+  const centre = float(0).toVar();
+  const dashes = float(0).toVar();
+  If(oneWay.greaterThan(0.5), () => {
+    const k = fract(u.add(hw).div(laneW).add(0.5)).sub(0.5).mul(laneW);
+    const acrossL = u.add(hw).div(laneW);
+    dashes.assign(ubLine(k, 0.07, px).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))));
+  }).Else(() => {
+    centre.assign(ubLine(b.sub(0.13), 0.065, px).add(ubLine(b.add(0.13), 0.065, px)).mul(step(lineFrom, aa)));
+    dashes.assign(select(lanes.greaterThan(1.5), ubLine(abs(b).sub(laneW), 0.07, px).mul(step(abs(b), hw.sub(laneW.mul(0.5)))), float(0)));
+  });
+  dashes.mulAssign(step(0.55, fract(v.div(7))).mul(step(lineFrom, aa)));
+  const stop = select(
+    stopAA.greaterThan(0),
+    ubLine(aa.sub(stopAA), 0.2, av).mul(select(oneWay.greaterThan(0.5), ubBand(b, edgeIn.negate(), edgeIn, px), ubBand(abs(b), 0.35, edgeIn, px))).mul(incoming),
+    float(0),
+  );
+  const inBox = hasCrossing.mul(ubBand(aa, 8.8, 11.3, av)).mul(ubBand(abs(b), 0, edgeIn, px));
+  const zebra = inBox.mul(ubLine(fract(b.add(edgeIn).div(1.2)).sub(0.27), 0.27, px.div(1.2)));
+  return vec4(centre, dashes, stop, zebra);
+}).setLayout({
+  name: 'islCityStreetLines',
+  type: 'vec4',
+  inputs: [
+    { name: 'u', type: 'float' },
+    { name: 'v', type: 'float' },
+    { name: 'b', type: 'float' },
+    { name: 'hw', type: 'float' },
+    { name: 'lanes', type: 'float' },
+    { name: 'oneWay', type: 'float' },
+    { name: 'aa', type: 'float' },
+    { name: 'av', type: 'float' },
+    { name: 'px', type: 'float' },
+    { name: 'edgeIn', type: 'float' },
+    { name: 'hasCrossing', type: 'float' },
+    { name: 'stopAA', type: 'float' },
+    { name: 'lineFrom', type: 'float' },
+    { name: 'incoming', type: 'float' },
+  ],
+});
+
+function buildPavingMaterial(opts: PavingOptions, mode: 'all' | 'walks' | 'roads' | 'streets' | 'decks'): THREE.MeshStandardNodeMaterial {
   const mat = new THREE.MeshStandardNodeMaterial({ roughness: 1, metalness: 0 });
-  mat.name = 'curbside-island-paving';
+  mat.name = mode === 'all' ? 'curbside-island-paving' : `curbside-paving-${mode}`;
   mat.depthWrite = false;
-  const ink = wordInkTexture(opts.glyph);
+  const wantCityStreet = opts.city && (mode === 'all' || mode === 'roads' || mode === 'streets');
+  const wantNonCityRoads = mode === 'all' || mode === 'roads' || mode === 'decks';
+  const wantRoads = mode !== 'walks';
+  const ink = wantCityStreet ? wordInkTexture(opts.glyph) : null;
+  const nat = pavingNativeFns(opts.backend);
   const zones = opts.zones;
   const aSurf = attribute('aSurf', 'vec4') as N;
   const aRoad = attribute('aRoad', 'vec4') as N;
@@ -523,8 +741,8 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
   const night = worldLight.night;
   const time = worldLight.time;
   /** The city streets' gloss at night (`pSheen`) and their puddles' light (`pGlow`), set by the paving, lit after. */
-  const pSheen = property('float', 'curbPaveSheen');
-  const pGlow = property('vec3', 'curbPaveGlow');
+  const pSheen = property('float', mode === 'all' ? 'curbPaveSheen' : `curbPaveSheen_${mode}`);
+  const pGlow = property('vec3', mode === 'all' ? 'curbPaveGlow' : `curbPaveGlow_${mode}`);
 
   // --- roadMarksGlsl.ts ---
   const asphalt = (w: N, a: N, b: N, roadAxis: boolean, incoming: N, laneB: N, px: N, segId: N): N => {
@@ -534,38 +752,14 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     const fineFade = float(1).sub(smoothstep(0.03, 0.09, px)).toVar();
     const c = srgb(0.3, 0.31, 0.33).mul(float(0.9).add(big.mul(0.16)).add(mid.mul(0.08)).add(fine.mul(0.09).mul(fineFade))).toVar();
     if (roadAxis) {
-      const h = ubHash(vec2(segId, 3)).toVar();
-      const lane = sign(ubHash(vec2(segId, 5)).sub(0.5)).mul(laneB);
-      const pa = abs(a).sub(h.mul(12).add(14));
-      const pd = abs(vec2(pa, b.sub(lane))).sub(vec2(h.mul(2).add(1.8), 1.4));
-      const edge = max(pd.x, pd.y).toVar();
-      const has = step(h, 0.7);
-      const repair = float(1).sub(smoothstep(px.negate(), px, edge)).mul(has);
-      const seam = float(1).sub(smoothstep(0, px.add(0.03), abs(edge))).mul(has);
-      c.assign(mix(c, c.mul(select(h.greaterThan(0.35), float(0.88), float(1.09))), repair));
-      c.mulAssign(float(1).sub(seam.mul(0.16)));
-      const wheel = ubLine(abs(abs(b).sub(laneB)).sub(0.82), 0.32, 0.25);
-      c.mulAssign(float(1).sub(wheel.mul(0.07)));
-      const wait = smoothstep(24, 13, abs(a)).mul(ubLine(abs(b).sub(laneB), 0.55, 0.4)).mul(incoming);
+      const absA = abs(a).toVar();
+      const absB = abs(b).toVar();
+      c.assign((nat ? nat.asphaltDetail : asphaltPatchAndManholeFn)(c, absA, absB, b, laneB, px, fineFade, segId, mid));
+      const wait = smoothstep(24, 13, absA).mul(ubLine(absB.sub(laneB), 0.55, 0.4)).mul(incoming);
       const drip = smoothstep(0.66, 0.9, ubNoise(vec2(a.mul(0.9), b.mul(2.2)).add(7))).mul(wait);
       c.mulAssign(float(1).sub(drip.mul(0.3)));
-      const mh = vec2(abs(a).sub(ubHash(vec2(segId, 11)).mul(10).add(18)), b.add(select(h.greaterThan(0.5), laneB, laneB.negate())));
-      const md = length(mh).toVar();
-      const cover = float(1).sub(smoothstep(float(0.36).sub(px), px.add(0.36), md));
-      const rim = ubLine(md.sub(0.36), 0.04, px);
-      const grooves = ubLine(fract(md.mul(9)).sub(0.5), 0.18, 0.2).mul(fineFade);
-      c.assign(mix(c, srgb(0.27, 0.27, 0.28).mul(float(1).sub(grooves.mul(0.2))), cover));
-      c.mulAssign(float(1).sub(rim.mul(0.35)));
-      const streak = ubLine(abs(b).sub(laneB), 0.35, 0.3).mul(smoothstep(0.45, 0.75, ubNoise(vec2(a.mul(0.18), b).add(segId))));
+      const streak = ubLine(absB.sub(laneB), 0.35, 0.3).mul(smoothstep(0.45, 0.75, ubNoise(vec2(a.mul(0.18), b).add(segId))));
       c.mulAssign(float(1).sub(streak.mul(0.1)));
-      const th = ubHash(vec2(segId, 23)).toVar();
-      const across = laneB.mul(2).sub(0.4);
-      If(th.lessThan(0.4), () => {
-        const ta = abs(a).sub(th.mul(40).add(13.5)).toVar();
-        const trench = ubBand(ta, -0.45, 0.45, px).mul(step(abs(b), across));
-        c.assign(mix(c, srgb(0.2, 0.21, 0.22).mul(mid.mul(0.1).add(0.95)), trench));
-        c.mulAssign(float(1).sub(ubLine(abs(ta).sub(0.45), 0.025, px).mul(step(abs(b), across)).mul(0.2)));
-      });
       If(ubHash(vec2(segId, 29)).lessThan(0.33), () => {
         const sn = ubNoise(w.mul(0.3).add(segId)).sub(0.5);
         const snake = float(1).sub(smoothstep(0.012, px.mul(0.4).add(0.024), abs(sn))).mul(smoothstep(0.55, 0.75, ubNoise(w.mul(0.12).add(50))));
@@ -592,36 +786,11 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     return select(inside, mix(inked, 0.45, smoothstep(0.05, 0.14, px)), float(0));
   };
 
-  const gArrow = (u: N, v: N, kind: N, px: N): N => {
-    const straight = kind.equal(0).or(kind.greaterThanEqual(3));
-    const s = select(kind.equal(1).or(kind.equal(3)), float(-1), float(1));
-    const shaftTop = select(straight, float(3), float(1.95));
-    const cover = ubBand(u, -0.15, 0.15, px).mul(ubBand(v, 0, shaftTop, px)).toVar();
-    If(straight, () => {
-      cover.assign(max(cover, ubBand(v, 3, 4.5, px).mul(ubBand(abs(u).sub(float(4.5).sub(v).mul(0.45)), -9, 0, px))));
-    });
-    If(kind.notEqual(0), () => {
-      const su = u.mul(s);
-      cover.assign(max(cover, ubBand(su, -0.15, 0.75, px).mul(ubBand(v, 1.65, 1.95, px))));
-      cover.assign(max(cover, ubBand(su, 0.75, 1.75, px).mul(ubBand(abs(v.sub(1.8)).sub(float(1.75).sub(su).mul(0.62)), -9, 0, px))));
-    });
-    return cover;
-  };
+  const gArrow = (u: N, v: N, kind: N, px: N): N => (nat ? nat.arrow : gArrowFn)(float(u), float(v), float(kind), float(px));
 
   /** DISTRICTS: downtown 0, oldtown 1, arts 2, industrial 3, residential 4. */
-  const gStyledCrossing = (district: N, k: N, zebra: N, inBox: N, white: N, wear: N): N => {
-    const fade = min(wear.mul(0.62), 1);
-    const m6 = mod(k, 6);
-    const m2 = mod(k, 2);
-    const rainbow = select(m6.lessThan(0.5), srgb(0.95, 0.22, 0.45), select(m6.lessThan(1.5), srgb(1, 0.55, 0.15), select(m6.lessThan(2.5), srgb(1, 0.85, 0.2),
-      select(m6.lessThan(3.5), srgb(0.3, 0.8, 0.4), select(m6.lessThan(4.5), srgb(0.2, 0.7, 0.95), srgb(0.6, 0.35, 0.9))))));
-    const col = select(abs(district.sub(2)).lessThan(0.5), rainbow,
-      select(abs(district.sub(3)).lessThan(0.5), select(m2.lessThan(0.5), srgb(0.95, 0.75, 0.1), white),
-        select(abs(district.sub(1)).lessThan(0.5), mix(srgb(0.6, 0.22, 0.16), srgb(0.9, 0.84, 0.7), zebra),
-          select(abs(district).lessThan(0.5), select(m2.lessThan(0.5), white, srgb(0.2, 0.85, 0.95)), select(m2.lessThan(0.5), white, srgb(0.55, 0.75, 0.95))))));
-    const cover = select(abs(district.sub(1)).lessThan(0.5), inBox, zebra);
-    return vec4(mix(col, white, 0.3), cover.mul(fade));
-  };
+  const gStyledCrossing = (district: N, k: N, zebra: N, inBox: N, white: N, wear: N): N =>
+    (nat ? nat.styledCrossing : gStyledCrossingFn)(float(district), float(k), float(zebra), float(inBox), vec3(white), float(wear));
 
   // --- zones ---
   const zoneAt = (w: N): N => {
@@ -710,45 +879,49 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     return out;
   };
 
-  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N, pDampKerb: N, pWetGutter: N): N => {
-    const av = max(fwidth(v), 0.01);
-    const aaA = select(aMarks.x.greaterThanEqual(0), v.sub(aMarks.x).add(8), float(1e4));
-    const aaB = select(aMarks.y.greaterThanEqual(0), aMarks.y.sub(v).add(8), float(1e4));
-    const nearA = aaA.lessThanEqual(aaB).toVar();
-    const aa = min(aaA, aaB).toVar();
-    const a = select(nearA, aa, aa.negate()).toVar();
+  const cityStreet = (w: N, u: N, v: N, hw: N, lanes: N, oneWay: N, px: N, pDampKerb: N, pWetGutter: N, baseC?: N, midIn?: N, fineFadeIn?: N): N => {
+    const av = max(fwidth(v), 0.01).toVar();
+    const coords = (nat ? nat.cityStreetCoords : cityStreetCoordsFn)(v, aMarks, aStops).toVar();
+    const a = coords.x;
+    const aa = coords.y;
+    const stopAA = coords.z;
+    const lineFrom = coords.w;
+    const nearA = a.greaterThanEqual(0).toVar();
     const b = u;
     const seg = floor(aMarks.w.add(0.5)).toVar();
     const marks = floor(aMarks.z.add(0.5)).toVar();
     const laneW = hw.div(lanes).mul(oneWay.add(1)).toVar();
-    const laneB = hw.mul(0.5);
+    const laneB = hw.mul(0.5).toVar();
     const incoming = select(oneWay.greaterThan(0.5), float(1), step(a.mul(b), 0)).toVar();
-    const c = asphalt(w, a, b, true, incoming, laneB, px, seg).toVar();
+    let c: N;
+    if (baseC && midIn && fineFadeIn) {
+      c = vec3(baseC).toVar();
+      const absA = abs(a).toVar();
+      const absB = abs(b).toVar();
+      c.assign((nat ? nat.asphaltDetail : asphaltPatchAndManholeFn)(c, absA, absB, b, laneB, px, fineFadeIn, seg, midIn));
+      const wait = smoothstep(24, 13, absA).mul(ubLine(absB.sub(laneB), 0.55, 0.4)).mul(incoming);
+      const drip = smoothstep(0.66, 0.9, ubNoise(vec2(a.mul(0.9), b.mul(2.2)).add(7))).mul(wait);
+      c.mulAssign(float(1).sub(drip.mul(0.3)));
+      const streak = ubLine(absB.sub(laneB), 0.35, 0.3).mul(smoothstep(0.45, 0.75, ubNoise(vec2(a.mul(0.18), b).add(seg))));
+      c.mulAssign(float(1).sub(streak.mul(0.1)));
+      If(ubHash(vec2(seg, 29)).lessThan(0.33), () => {
+        const sn = ubNoise(w.mul(0.3).add(seg)).sub(0.5);
+        const snake = float(1).sub(smoothstep(0.012, px.mul(0.4).add(0.024), abs(sn))).mul(smoothstep(0.55, 0.75, ubNoise(w.mul(0.12).add(50))));
+        c.assign(mix(c, srgb(0.1, 0.1, 0.11), snake.mul(0.8)));
+      });
+    } else {
+      c = asphalt(w, a, b, true, incoming, laneB, px, seg).toVar();
+    }
     const white = srgb(0.86, 0.85, 0.8);
     const yellow = srgb(0.88, 0.66, 0.16);
-    const edgeIn = hw.sub(0.4);
-    const hasCrossing = step(0, select(nearA, aStops.z, aStops.w));
-    const stopV = select(nearA, aStops.x, aStops.y);
-    const stopAA = select(stopV.greaterThan(0), select(nearA, stopV.sub(aMarks.x).add(8), aMarks.y.sub(stopV).add(8)), float(-1)).toVar();
-    const lineFrom = max(select(hasCrossing.greaterThan(0.5), float(12.4), float(8.4)), stopAA.add(0.5));
-    const centre = float(0).toVar();
-    const dashes = float(0).toVar();
-    If(oneWay.greaterThan(0.5), () => {
-      const k = fract(u.add(hw).div(laneW).add(0.5)).sub(0.5).mul(laneW);
-      const acrossL = u.add(hw).div(laneW);
-      dashes.assign(ubLine(k, 0.07, px).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))));
-    }).Else(() => {
-      centre.assign(ubLine(b.sub(0.13), 0.065, px).add(ubLine(b.add(0.13), 0.065, px)).mul(step(lineFrom, aa)));
-      dashes.assign(select(lanes.greaterThan(1.5), ubLine(abs(b).sub(laneW), 0.07, px).mul(step(abs(b), hw.sub(laneW.mul(0.5)))), float(0)));
-    });
-    dashes.mulAssign(step(0.55, fract(v.div(7))).mul(step(lineFrom, aa)));
-    const stop = select(
-      stopAA.greaterThan(0),
-      ubLine(aa.sub(stopAA), 0.2, av).mul(select(oneWay.greaterThan(0.5), ubBand(b, edgeIn.negate(), edgeIn, px), ubBand(abs(b), 0.35, edgeIn, px))).mul(incoming),
-      float(0),
-    ).toVar();
+    const edgeIn = hw.sub(0.4).toVar();
+    const hasCrossing = step(0, select(nearA, aStops.z, aStops.w)).toVar();
+    const lines = (nat ? nat.cityStreetLines : cityStreetLinesFn)(u, v, b, hw, lanes, oneWay, aa, av, px, edgeIn, hasCrossing, stopAA, lineFrom, incoming).toVar();
+    const centre = lines.x;
+    const dashes = lines.y;
+    const stop = lines.z;
+    const zebra = lines.w;
     const inBox = hasCrossing.mul(ubBand(aa, 8.8, 11.3, av)).mul(ubBand(abs(b), 0, edgeIn, px)).toVar();
-    const zebra = inBox.mul(ubLine(fract(b.add(edgeIn).div(1.2)).sub(0.27), 0.27, px.div(1.2))).toVar();
     const legend = float(0).toVar();
     If(incoming.greaterThan(0.5).and(aa.greaterThan(13.5)).and(aa.lessThan(27)).and(abs(b).greaterThan(1)), () => {
       const code = select(nearA, mod(marks, 64), floor(marks.div(64))).toVar();
@@ -765,18 +938,18 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     const rawWhite = max(max(max(stop, zebra), legend.mul(0.9)), dashes).toVar();
     If(rawWhite.greaterThan(0.001).or(centre.greaterThan(0.001)).or(inBox.greaterThan(0)), () => {
       const wear = ubNoise(w.mul(2.3).add(5)).mul(0.28).add(0.72).toVar();
-      const whiteCover = rawWhite.mul(wear);
-      const yellowCover = centre.mul(wear);
+      const whiteCover = rawWhite.mul(wear).toVar();
+      const yellowCover = centre.mul(wear).toVar();
       const paint = vec4(select(whiteCover.greaterThanEqual(yellowCover), white, yellow), max(whiteCover, yellowCover)).toVar();
       If(inBox.greaterThan(0).and(stop.lessThan(0.5)).and(yellowCover.lessThan(0.5)).and(ubHash(vec2(seg, sign(a).mul(3).add(17))).lessThan(0.26)), () => {
-        const district = zoneAt(w).y;
+        const district = zoneAt(w).y.toVar();
         If(district.greaterThanEqual(0), () => {
           paint.assign(gStyledCrossing(district, floor(b.add(edgeIn).div(1.2)), zebra, inBox, white, wear));
         });
       });
       c.assign(mix(c, paint.rgb, paint.a));
     });
-    const kerb = hw.sub(abs(u));
+    const kerb = hw.sub(abs(u)).toVar();
     c.mulAssign(smoothstep(0, 0.45, kerb).mul(0.28).add(0.72));
     pDampKerb.assign(kerb);
     pWetGutter.assign(mix(0.45, 1, float(1).sub(smoothstep(0.6, 3, kerb))));
@@ -849,7 +1022,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
 
   const paving = Fn(() => {
     if (opts.city) {
-      pSheen.assign(0);
+      if (wantRoads) pSheen.assign(0);
       pGlow.assign(vec3(0));
     }
     const kind = aSurf.x.toVar();
@@ -862,7 +1035,7 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
     const done = float(0).toVar();
     const pDampKerb = float(-1).toVar();
     const pWetGutter = float(-1).toVar();
-    if (opts.country) {
+    if (wantRoads && opts.country) {
       const cs = floor(floor(aRoad.w.add(0.5)).div(8)).toVar();
       const road = kind.lessThan(0.5);
       If(road.not().and(kind.greaterThan(1.5).or(cs.lessThan(1.5))), () => {
@@ -875,7 +1048,40 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
         done.assign(1);
       });
     }
-    If(done.lessThan(0.5), () => {
+    const emitWalks = () => {
+      const white = srgb(0.9, 0.9, 0.86);
+      If(kind.lessThan(2.5), () => {
+        const c = vec3(0).toVar();
+        const zone = zoneAt(w).toVar();
+        If(zone.x.greaterThanEqual(0).and(zone.z.greaterThan(0.5)), () => {
+          c.assign(cityPaving(w, vec2(v, u), zone.x, u.negate(), max(fwidth(v), 0.01)));
+        }).Else(() => {
+          c.assign(srgb(0.74, 0.73, 0.69).mul(float(0.92).add(ubNoise(w.mul(0.9)).mul(0.1)).add(ubHash(floor(w.mul(5))).mul(0.04))));
+          const joint = ubLine(fract(v.div(1.5)).sub(0.5), 0.47, max(fwidth(v.div(1.5)), 0.01));
+          c.mulAssign(float(1).sub(float(1).sub(joint).mul(0.12)));
+        });
+        const kerb = float(1).sub(smoothstep(0.18, 0.28, u));
+        c.assign(mix(c, srgb(0.86, 0.85, 0.8), kerb));
+        if (opts.city) {
+          c.mulAssign(mix(0.5, 1, pAo(w)));
+          pWetGutter.assign(0.2);
+        }
+        out.assign(c);
+      }).ElseIf(kind.lessThan(3.5), () => {
+        const hu = aRoad.x;
+        const hv = aRoad.y;
+        const c = asphaltAt(w).mul(1.04);
+        const aa = max(fwidth(u), 0.01);
+        const bay = ubLine(fract(u.add(hu).div(2.7)).mul(2.7).sub(1.35), 0.06, aa).mul(step(hv.negate().add(1), v)).mul(step(v, hv.sub(3.5)));
+        const back = ubLine(v.sub(hv.sub(3.5)), 0.06, aa).mul(step(abs(u), hu.sub(0.3)));
+        out.assign(mix(c, white, max(bay, back).mul(0.85)));
+      }).Else(() => {
+        const c = srgb(0.7, 0.69, 0.65).mul(ubNoise(w.mul(1.1)).mul(0.12).add(0.9));
+        const crack = ubLine(fract(v.div(3)).sub(0.5), 0.48, 0.02);
+        out.assign(c.mul(crack.mul(0.1).add(0.9)));
+      });
+    };
+    const emitRoads = () => {
       const white = srgb(0.9, 0.9, 0.86);
       const yellow = srgb(0.93, 0.72, 0.2);
       If(kind.lessThan(0.5), () => {
@@ -920,31 +1126,46 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
           const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
           const inkC = white.toVar();
           const medianDone = float(0).toVar();
-          If(med.greaterThan(0.1), () => {
-            If(au.lessThan(med.mul(0.5)), () => {
-              const kerb = smoothstep(med.mul(0.5).sub(0.35), med.mul(0.5).sub(0.25), au);
-              If(zebra.greaterThan(0), () => {
-                out.assign(mix(srgb(0.74, 0.73, 0.69).mul(ubNoise(w.mul(0.9)).mul(0.1).add(0.92)), srgb(0.86, 0.85, 0.8), kerb));
-              }).Else(() => {
-                out.assign(mix(islandGrass(w, float(-100)), srgb(0.78, 0.77, 0.72), kerb));
+          if (opts.hasMedian !== false) {
+            If(med.greaterThan(0.1), () => {
+              If(au.lessThan(med.mul(0.5)), () => {
+                const kerb = smoothstep(med.mul(0.5).sub(0.35), med.mul(0.5).sub(0.25), au);
+                If(zebra.greaterThan(0), () => {
+                  out.assign(mix(srgb(0.74, 0.73, 0.69).mul(ubNoise(w.mul(0.9)).mul(0.1).add(0.92)), srgb(0.86, 0.85, 0.8), kerb));
+                }).Else(() => {
+                  out.assign(mix(islandGrass(w, float(-100)), srgb(0.78, 0.77, 0.72), kerb));
+                });
+                medianDone.assign(1);
               });
-              medianDone.assign(1);
+              const y = ubLine(au.sub(med.mul(0.5).add(0.35)), 0.07, aa);
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).ElseIf(oneWay.greaterThan(0.5), () => {
+              const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
+              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+            }).ElseIf(causeway.lessThan(0.5), () => {
+              const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).Else(() => {
+              const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
             });
-            const y = ubLine(au.sub(med.mul(0.5).add(0.35)), 0.07, aa);
-            inkC.assign(mix(inkC, yellow, y));
-            paint.assign(max(paint, y));
-          }).ElseIf(oneWay.greaterThan(0.5), () => {
-            const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
-            paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
-          }).ElseIf(causeway.lessThan(0.5), () => {
-            const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
-            inkC.assign(mix(inkC, yellow, y));
-            paint.assign(max(paint, y));
-          }).Else(() => {
-            const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
-            inkC.assign(mix(inkC, yellow, y));
-            paint.assign(max(paint, y));
-          });
+          } else {
+            If(oneWay.greaterThan(0.5), () => {
+              const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
+              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+            }).ElseIf(causeway.lessThan(0.5), () => {
+              const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).Else(() => {
+              const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            });
+          }
           If(medianDone.lessThan(0.5), () => {
             If(lanes.greaterThan(1.5).and(oneWay.lessThan(0.5)), () => {
               paint.assign(max(paint, ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))))));
@@ -970,46 +1191,166 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
           pDampKerb.assign(4);
           pWetGutter.assign(0.45);
         } else out.assign(asphaltAt(w));
-      }).ElseIf(kind.lessThan(2.5), () => {
-        const c = vec3(0).toVar();
-        const zone = zoneAt(w).toVar();
-        If(zone.x.greaterThanEqual(0).and(zone.z.greaterThan(0.5)), () => {
-          c.assign(cityPaving(w, vec2(v, u), zone.x, u.negate(), max(fwidth(v), 0.01)));
-        }).Else(() => {
-          c.assign(srgb(0.74, 0.73, 0.69).mul(float(0.92).add(ubNoise(w.mul(0.9)).mul(0.1)).add(ubHash(floor(w.mul(5))).mul(0.04))));
-          const joint = ubLine(fract(v.div(1.5)).sub(0.5), 0.47, max(fwidth(v.div(1.5)), 0.01));
-          c.mulAssign(float(1).sub(float(1).sub(joint).mul(0.12)));
-        });
-        const kerb = float(1).sub(smoothstep(0.18, 0.28, u));
-        c.assign(mix(c, srgb(0.86, 0.85, 0.8), kerb));
-        if (opts.city) {
-          c.mulAssign(mix(0.5, 1, pAo(w)));
-          pWetGutter.assign(0.2);
-        }
-        out.assign(c);
-      }).ElseIf(kind.greaterThan(4.5), () => {
+      }).Else(() => {
         const c = srgb(0.67, 0.66, 0.62).mul(float(0.9).add(ubNoise(vec2(v.mul(0.6), u.mul(1.7)).add(w.mul(0.05))).mul(0.08)).add(ubHash(floor(vec2(v, u).mul(6))).mul(0.03)));
         const joint = ubLine(fract(v.div(6)).sub(0.5), 0.49, max(fwidth(v.div(6)), 0.004));
         const shade = select(aSurf.w.greaterThan(0), aSurf.w, float(1));
         out.assign(c.mul(shade).mul(float(1).sub(float(1).sub(joint).mul(0.2))));
-      }).ElseIf(kind.lessThan(3.5), () => {
-        const hu = aRoad.x;
-        const hv = aRoad.y;
-        const c = asphaltAt(w).mul(1.04);
-        const aa = max(fwidth(u), 0.01);
-        const bay = ubLine(fract(u.add(hu).div(2.7)).mul(2.7).sub(1.35), 0.06, aa).mul(step(hv.negate().add(1), v)).mul(step(v, hv.sub(3.5)));
-        const back = ubLine(v.sub(hv.sub(3.5)), 0.06, aa).mul(step(abs(u), hu.sub(0.3)));
-        out.assign(mix(c, white, max(bay, back).mul(0.85)));
+      });
+    };
+    const emitCityStreets = () => {
+      // Single shared base asphalt + crack for both K_ROAD and K_JUNCTION (avoids compiling `asphalt` twice).
+      const big = ubNoise(w.mul(0.09));
+      const mid = ubNoise(w.mul(0.7).add(13)).toVar();
+      const fine = ubHash(floor(w.mul(9))).sub(0.5);
+      const fineFade = float(1).sub(smoothstep(0.03, 0.09, wpx)).toVar();
+      const baseC = srgb(0.3, 0.31, 0.33).mul(float(0.9).add(big.mul(0.16)).add(mid.mul(0.08)).add(fine.mul(0.09).mul(fineFade))).toVar();
+      If(kind.lessThan(0.5), () => {
+        const hw = aRoad.x.toVar();
+        const lanes = aRoad.z.toVar();
+        const flags = floor(aRoad.w.add(0.5)).toVar();
+        const oneWay = mod(floor(flags.mul(0.5)), 2).toVar();
+        out.assign(cityStreet(w, u, v, hw, lanes, oneWay, wpx, pDampKerb, pWetGutter, baseC, mid, fineFade));
       }).Else(() => {
-        const c = srgb(0.7, 0.69, 0.65).mul(ubNoise(w.mul(1.1)).mul(0.12).add(0.9));
-        const crack = ubLine(fract(v.div(3)).sub(0.5), 0.48, 0.02);
-        out.assign(c.mul(crack.mul(0.1).add(0.9)));
+        out.assign(baseC);
+        pDampKerb.assign(4);
+        pWetGutter.assign(0.45);
       });
-    });
-    if (opts.city) {
-      If(pDampKerb.greaterThanEqual(0), () => {
-        out.assign(pDamp(w, out, pDampKerb));
+      const crackMask = smoothstep(0.7, 0.9, ubNoise(w.mul(0.05).add(3))).mul(float(1).sub(smoothstep(0.025, 0.055, wpx)));
+      const cn = ubNoise(w.mul(0.42).add(31)).sub(0.5);
+      const crack = float(1).sub(smoothstep(0, wpx.mul(0.5).add(0.008), abs(cn)));
+      out.mulAssign(float(1).sub(crack.mul(crackMask).mul(0.25)));
+    };
+    const emitDecksAndOtherRoads = () => {
+      const white = srgb(0.9, 0.9, 0.86);
+      const yellow = srgb(0.93, 0.72, 0.2);
+      If(kind.lessThan(0.5), () => {
+        const hw = aRoad.x.toVar();
+        const med = aRoad.y.toVar();
+        const lanes = aRoad.z.toVar();
+        const flags = floor(aRoad.w.add(0.5)).toVar();
+        const causeway = mod(flags, 2).toVar();
+        const oneWay = mod(floor(flags.mul(0.5)), 2).toVar();
+        const au = abs(u).toVar();
+        const aa = max(fwidth(u), 0.01).toVar();
+        const av = max(fwidth(v), 0.01).toVar();
+        If(mod(flags, 8).greaterThan(3.5), () => {
+          const c = srgb(0.76, 0.75, 0.71).mul(float(0.92).add(ubNoise(w.mul(0.9)).mul(0.1)).add(ubHash(floor(w.mul(5))).mul(0.04)));
+          const jv = ubLine(fract(v.div(1.5)).sub(0.5), 0.47, max(fwidth(v.div(1.5)), 0.01));
+          const ju = ubLine(fract(u.div(1.5)).sub(0.5), 0.47, max(fwidth(u.div(1.5)), 0.01));
+          out.assign(c.mul(float(1).sub(float(1).sub(jv.mul(ju)).mul(0.12))));
+          done.assign(1);
+        });
+        med.assign(select(oneWay.greaterThan(0.5), float(0), med));
+        If(done.lessThan(0.5), () => {
+          const zebra = float(0).toVar();
+          If(aStops.z.greaterThan(0), () => {
+            zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.z))))));
+          });
+          If(aStops.w.greaterThan(0), () => {
+            zebra.assign(max(zebra, float(1).sub(smoothstep(float(CROSSWALK_HALF).sub(av), av.add(CROSSWALK_HALF), abs(v.sub(aStops.w))))));
+          });
+          const c = asphaltAt(w).toVar();
+          const laneW = hw.sub(med.mul(0.5)).div(lanes).mul(oneWay.add(1)).toVar();
+          const acrossL = select(oneWay.greaterThan(0.5), u.add(hw).div(laneW), au.sub(med.mul(0.5)).div(laneW)).toVar();
+          const inLane = fract(acrossL);
+          c.mulAssign(float(1)
+            .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.27)))).mul(0.06))
+            .sub(float(1).sub(smoothstep(0.08, 0.16, abs(inLane.sub(0.73)))).mul(0.06)));
+          const paint = ubLine(au.sub(hw.sub(0.45)), 0.08, aa).toVar();
+          const inkC = white.toVar();
+          const medianDone = float(0).toVar();
+          if (opts.hasMedian !== false) {
+            If(med.greaterThan(0.1), () => {
+              If(au.lessThan(med.mul(0.5)), () => {
+                const kerb = smoothstep(med.mul(0.5).sub(0.35), med.mul(0.5).sub(0.25), au);
+                If(zebra.greaterThan(0), () => {
+                  out.assign(mix(srgb(0.74, 0.73, 0.69).mul(ubNoise(w.mul(0.9)).mul(0.1).add(0.92)), srgb(0.86, 0.85, 0.8), kerb));
+                }).Else(() => {
+                  out.assign(mix(islandGrass(w, float(-100)), srgb(0.78, 0.77, 0.72), kerb));
+                });
+                medianDone.assign(1);
+              });
+              const y = ubLine(au.sub(med.mul(0.5).add(0.35)), 0.07, aa);
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).ElseIf(oneWay.greaterThan(0.5), () => {
+              const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
+              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+            }).ElseIf(causeway.lessThan(0.5), () => {
+              const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).Else(() => {
+              const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            });
+          } else {
+            If(oneWay.greaterThan(0.5), () => {
+              const k = fract(acrossL.add(0.5)).sub(0.5).mul(laneW);
+              paint.assign(max(paint, ubLine(k, 0.07, aa).mul(step(0.5, acrossL)).mul(step(acrossL, lanes.sub(0.5))).mul(step(0.55, fract(v.div(7))))));
+            }).ElseIf(causeway.lessThan(0.5), () => {
+              const y = max(ubLine(u.sub(0.17), 0.065, aa), ubLine(u.add(0.17), 0.065, aa));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            }).Else(() => {
+              const y = ubLine(u, 0.08, aa).mul(step(0.5, fract(v.div(6))));
+              inkC.assign(mix(inkC, yellow, y));
+              paint.assign(max(paint, y));
+            });
+          }
+          If(medianDone.lessThan(0.5), () => {
+            If(lanes.greaterThan(1.5).and(oneWay.lessThan(0.5)), () => {
+              paint.assign(max(paint, ubLine(au.sub(med.mul(0.5).add(laneW)), 0.07, aa).mul(step(0.55, fract(v.div(7))))));
+            });
+            If(aStops.x.greaterThan(0).and(u.lessThan(med.mul(-0.5)).or(oneWay.greaterThan(0.5))), () => {
+              paint.assign(max(paint, ubLine(v.sub(aStops.x), 0.22, av)));
+            });
+            If(aStops.y.greaterThan(0).and(u.greaterThan(med.mul(0.5)).or(oneWay.greaterThan(0.5))), () => {
+              paint.assign(max(paint, ubLine(v.sub(aStops.y), 0.22, av)));
+            });
+            If(zebra.greaterThan(0), () => {
+              const bar = ubLine(fract(u.div(1.2)).sub(0.5), 0.25, max(fwidth(u.div(1.2)), 0.01)).mul(step(med.mul(0.5).add(0.3), au)).mul(step(au, hw.sub(0.3)));
+              paint.assign(mix(paint, bar, zebra));
+            });
+            paint.mulAssign(ubNoise(w.mul(1.3)).mul(0.25).add(0.75));
+            out.assign(mix(c, inkC, paint.mul(0.9)));
+          });
+          done.assign(1);
+        });
+      }).Else(() => {
+        const c = srgb(0.67, 0.66, 0.62).mul(float(0.9).add(ubNoise(vec2(v.mul(0.6), u.mul(1.7)).add(w.mul(0.05))).mul(0.08)).add(ubHash(floor(vec2(v, u).mul(6))).mul(0.03)));
+        const joint = ubLine(fract(v.div(6)).sub(0.5), 0.49, max(fwidth(v.div(6)), 0.004));
+        const shade = select(aSurf.w.greaterThan(0), aSurf.w, float(1));
+        out.assign(c.mul(shade).mul(float(1).sub(float(1).sub(joint).mul(0.2))));
       });
+    };
+    if (mode === 'walks') {
+      emitWalks();
+    } else if (mode === 'streets') {
+      emitCityStreets();
+    } else if (mode === 'decks') {
+      emitDecksAndOtherRoads();
+    } else if (mode === 'roads') {
+      If(done.lessThan(0.5), () => {
+        emitRoads();
+      });
+    } else {
+      If(done.lessThan(0.5), () => {
+        If(kind.lessThan(1.5).or(kind.greaterThan(4.5)), () => {
+          emitRoads();
+        }).Else(() => {
+          emitWalks();
+        });
+      });
+    }
+    if (opts.city && mode !== 'decks') {
+      if (wantCityStreet) {
+        If(pDampKerb.greaterThanEqual(0), () => {
+          out.assign(pDamp(w, out, pDampKerb));
+        });
+      }
       If(pWetGutter.greaterThanEqual(0), () => {
         out.assign(pWet(w, out, pWetGutter));
       });
@@ -1020,22 +1361,24 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
       If(snowAmt.greaterThan(0), () => {
         const s = ubFbm(w.mul(0.11).add(9)).mul(0.9).add(0.55).mul(snowAmt).mul(1.4).sub(0.25).clamp(0, 0.95).toVar();
         const snow = srgb(0.8, 0.82, 0.86).mul(ubNoise(w.mul(2.3)).mul(0.08).add(0.94)).toVar();
-        If(kind.lessThan(0.5), () => {
-          const style = floor(floor(aRoad.w.add(0.5)).div(8));
-          const paved = step(style, 1.5);
-          const au = abs(u);
-          const hw = aRoad.x;
-          const lane = hw.mul(0.5);
-          const track = float(1).sub(smoothstep(0.3, 0.85, min(abs(au.sub(lane.sub(0.8))), abs(au.sub(lane.add(0.8)))))).mul(ubNoise(w.mul(0.6)).mul(0.2).add(0.8));
-          const onRoad = float(1).sub(smoothstep(hw.sub(1.4), hw.sub(0.5), au));
-          s.mulAssign(mix(1, mix(mix(1, 0.35, track), mix(0.6, 0.06, track), paved), onRoad));
-          snow.assign(mix(snow, srgb(0.58, 0.59, 0.61), onRoad.mul(mix(0.25, 0.5, paved))));
-        }).ElseIf(kind.lessThan(1.5), () => {
-          s.mulAssign(0.5);
-          snow.assign(mix(snow, srgb(0.58, 0.59, 0.61), 0.45));
-        }).ElseIf(kind.greaterThan(4.5), () => {
-          s.mulAssign(0.3);
-        });
+        if (wantRoads) {
+          If(kind.lessThan(0.5), () => {
+            const style = floor(floor(aRoad.w.add(0.5)).div(8));
+            const paved = step(style, 1.5);
+            const au = abs(u);
+            const hw = aRoad.x;
+            const lane = hw.mul(0.5);
+            const track = float(1).sub(smoothstep(0.3, 0.85, min(abs(au.sub(lane.sub(0.8))), abs(au.sub(lane.add(0.8)))))).mul(ubNoise(w.mul(0.6)).mul(0.2).add(0.8));
+            const onRoad = float(1).sub(smoothstep(hw.sub(1.4), hw.sub(0.5), au));
+            s.mulAssign(mix(1, mix(mix(1, 0.35, track), mix(0.6, 0.06, track), paved), onRoad));
+            snow.assign(mix(snow, srgb(0.58, 0.59, 0.61), onRoad.mul(mix(0.25, 0.5, paved))));
+          }).ElseIf(kind.lessThan(1.5), () => {
+            s.mulAssign(0.5);
+            snow.assign(mix(snow, srgb(0.58, 0.59, 0.61), 0.45));
+          }).ElseIf(kind.greaterThan(4.5), () => {
+            s.mulAssign(0.3);
+          });
+        }
         out.assign(mix(out, snow, s));
       });
       // pFog: the valley's dawn fog.
@@ -1045,11 +1388,30 @@ export function pavingMaterial(opts: PavingOptions): THREE.MeshStandardNodeMater
   });
 
   mat.colorNode = paving();
-  if (opts.city) addWetStreetLight(mat, pSheen, pGlow);
+  if (wantCityStreet) addWetStreetLight(mat, pSheen, pGlow);
+  else if (opts.city && mode === 'walks') addWalkPuddleLight(mat, pGlow);
   else addWorldLight(mat, { sirens: true, blasts: true });
   void exp;
   void time;
+  void ink;
+  void wantNonCityRoads;
   return mat;
+}
+
+/** Sidewalks & pads on city maps: world light plus puddles' `pGlow` (no road sheen or lamp streaks). */
+function addWalkPuddleLight(mat: THREE.MeshStandardNodeMaterial, pGlow: N): void {
+  mat.userData.worldLight = true;
+  fx(mat).add({
+    id: 'world-light',
+    slots: {
+      emissive: (prev: N) => Fn(() => {
+        const wp = positionWorld;
+        const n = normalWorld;
+        const light = streetLight(wp, n).add(sirenWash(wp, n)).add(blastFlash(wp, n));
+        return vec3(prev).add(pGlow).add((diffuseColor as N).rgb.mul(light));
+      })(),
+    },
+  });
 }
 
 /** The puddles' uniforms: the island's wetness, rain and sun, the world's night, clock, sky and lamp colour. */

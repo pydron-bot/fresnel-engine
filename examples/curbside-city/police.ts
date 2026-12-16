@@ -1129,6 +1129,53 @@ export class CurbsidePoliceForce {
   roadblockTimer = 10;
   private rngState = 0x51f2a9c3;
 
+  /**
+   * Task 37 (1:1 original `crossingRuntime.ts` `policeEntry`): when a wanted player crosses
+   * onto a new map, spawn up to 2 pursuing patrol units right behind them on the crossing road
+   * so the chase carries straight off the bridge.
+   */
+  spawnCrossingPursuit(playerX: number, playerZ: number, heading: number, stars: number): number {
+    const want = Math.min(2, Math.max(0, Math.floor(stars)));
+    if (want <= 0) return 0;
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    this.radioTarget.x = playerX;
+    this.radioTarget.z = playerZ;
+    this.radioTarget.heading = heading;
+    this.radioTarget.known = true;
+    this.radioTarget.seen = true;
+    this.seen = true;
+    let spawned = 0;
+    for (let i = 0; i < this.slots.length && spawned < want; i++) {
+      const s = this.slots[i];
+      if (s.inDuty || s.husk) continue;
+      const back = 20 + spawned * 14;
+      const sx = playerX - fx * back;
+      const sz = playerZ - fz * back;
+      s.inDuty = true;
+      s.dismissed = false;
+      s.dismissWait = 0;
+      s.kind = 'patrol';
+      s.role = 'pursuit';
+      s.archetype = 'police';
+      s.paintHex = POLICE_PAINT_HEX;
+      s.aboard = 2;
+      s.maxCrew = 2;
+      s.phys = createPhysicsCar('police', sx, sz, heading);
+      s.phys.vx = fx * 14;
+      s.phys.vz = fz * 14;
+      s.ai.reset();
+      s.direct = true;
+      s.seesPlayer = true;
+      s.carLost = false;
+      s.tipped = false;
+      s.husk = false;
+      spawned++;
+    }
+    this.spawnTimer = 1.5;
+    return spawned;
+  }
+
   constructor(poolSlots = 10, officerPoolSlots = 14) {
     for (let i = 0; i < poolSlots; i++) {
       this.slots.push({

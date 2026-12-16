@@ -4,7 +4,7 @@
  * Low Key, Low Key's to the City and to Northridge, Northridge's pass road back): the mist by how near the end the
  * player is; through it (free roam, alive, on the road) the player is written into the hand-off, the mist closes with
  * LEAVING <here> / <there> and the other map boots under it (`?map=`: the port's map switch, in the same page since
- * 6.16.1). At boot a
+ * 6.18.0). At boot a
  * waiting hand-off for this map starts play on the far road, ARRIVE_AT in from its end, in the same car (archetype,
  * paint, damage, speed and heading against the road) or on foot, with the same health, armour, nitro, hour and
  * weather and the wanted level a star down; the mist holds a moment, then thins as they drive out of it. Mid-job the

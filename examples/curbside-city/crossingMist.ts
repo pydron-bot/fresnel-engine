@@ -3,7 +3,7 @@
  * (`crossingRuntime.ts`):
  * a screen-wide bank that thickens as the player nears the crossing, goes
  * solid with a card ("LEAVING LOW KEY" / "THE CITY") while the other world
- * boots, and thins again as they drive out of it there. Since 6.16.1 that's
+ * boots, and thins again as they drive out of it there. Since 6.18.0 that's
  * in the same page: `main.ts` keeps this element up (class `cover`, over
  * everything) while the far map loads, and the far map's mist takes it on.
  * Under the HUD and the touch controls, over the 3D view. A DOM layer, no

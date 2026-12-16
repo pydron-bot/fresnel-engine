@@ -62,6 +62,11 @@ export interface RefinedSSRInputs {
   /** `uProjInv` and `uCamWorld` of the post chain (set every frame). */
   projInv: N;
   camWorld: N;
+  /**
+   * 6.17.3: whether to trace this frame (e.g. the chain's SSR strength > 0). Off: no pyramid, trace or history pass;
+   * the history restarts when tracing resumes. Default: always.
+   */
+  active?: () => boolean;
   /** Debug output instead of the reflection: hit UVs + source colours, or a heat map of march steps. */
   debug?: SSRDebug;
 }
@@ -108,6 +113,8 @@ export class RefinedSSRNode extends THREE.TempNode {
   private readonly far = uniform(1000);
   private readonly size = new THREE.Vector2();
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
+  /** Skipped last frame (`active` false): the history is stale when tracing resumes. */
+  private idle = false;
 
   constructor(private readonly i: RefinedSSRInputs) {
     super('vec4');
@@ -125,6 +132,14 @@ export class RefinedSSRNode extends THREE.TempNode {
 
   updateBefore(frame: THREE.NodeFrame): undefined {
     const renderer = frame.renderer as THREE.Renderer;
+    if (this.i.active && !this.i.active()) {
+      this.idle = true;
+      return undefined;
+    }
+    if (this.idle) {
+      this.idle = false;
+      this.history?.reset();
+    }
     const cam = this.i.camera;
     this.proj.value.copy(cam.projectionMatrix);
     this.near.value = cam.near;

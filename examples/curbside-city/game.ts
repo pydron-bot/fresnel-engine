@@ -19,6 +19,7 @@
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
+import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
@@ -113,10 +114,45 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
+import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
-  CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode,
-} from './curbsidePhase6';
-import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
+  PLAYER_RAGDOLL_PRIORITY,
+  PedRagdolls,
+  createOfficerRagdollProxy,
+  syncOfficerToRagdollProxy,
+  type PedKnockCause,
+  type RagdollPed,
+} from './pedRagdolls';
+import {
+  buildOpeningPlan,
+  cashInMaxed,
+  computeLifeLostBill,
+  curbsideArcRings,
+  curbsideNextJob,
+  CURBSIDE_OPENING_JOB_ID,
+  CITY_SIDE_MODES_AFTER,
+  CURBSIDE_SIDE_MODES_UNLOCK,
+  levelFor,
+  loadCurbsideSave,
+  offerFor,
+  pendingLevels,
+  PERK_RANKS,
+  perkEffects,
+  PERKS as STORY_PERKS,
+  pickOpeningStop,
+  pickPerk,
+  rankOf,
+  storeCurbsideSave,
+  titleOffer,
+  worldSaveKey,
+  type CurbsideSaveData,
+  type OpeningBusStop,
+  type OpeningPlan,
+  type PerkDef as StoryPerkDef,
+  type PerkId as StoryPerkId,
+  type TitleOffer,
+} from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
@@ -279,8 +315,16 @@ import { mountCurbsidePad, type IconWeapon, type ToolKind } from './controls/cur
 import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
-import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
-import { FrontDoor, type FrontDoorInputSource, type InputDevice, type PauseReason } from './ui/index';
+import { agxGradeNode, ColdOpenMachine, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
+import {
+  CurbsideDialogueCard,
+  CurbsidePerkCard,
+  CurbsideWastedScreen,
+  FrontDoor,
+  type FrontDoorInputSource,
+  type InputDevice,
+  type PauseReason,
+} from './ui/index';
 import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
@@ -406,8 +450,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** 6.14.1: the GPU lost (or a frame threw): recover once (`gpuRecovery.ts`, wired once the crossing is up). */
   let onGpuLost: (why: string) => void = () => {};
   // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
-  // 6.16.1: the host's (`main.ts`): made for the first map, reset for each next one with its compiled pipelines kept.
+  // 6.18.0: the host's (`main.ts`): made for the first map, reset for each next one with its compiled pipelines kept.
   const pipeline = await host.pipeline(scene, camera, {
+    // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
+    ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
     bloomStrength: curbsideBloomForNight(0).strength,
     bloomThreshold: true,
     toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
@@ -482,6 +528,45 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
     perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
   });
+  // Task 35 (UI port phase 3): 1:1 original Curbside save (`curbside.save` + `curbside.player` shared wallet).
+  // Original saves load directly; if only legacy `fresnel-curbside-v5` exists, seed from it so nothing is lost.
+  const hasOriginalSave = (() => {
+    try { return localStorage.getItem(worldSaveKey(currentMapId)) !== null || localStorage.getItem('curbside.player') !== null; }
+    catch { return false; }
+  })();
+  const storySave: CurbsideSaveData = loadCurbsideSave(
+    (() => { try { return localStorage; } catch { return null; } })(),
+    currentMapId,
+  );
+  if (!hasOriginalSave) {
+    storySave.cash = save.data.cash ?? 500;
+    storySave.cred.total = save.data.totalCred ?? 0;
+    storySave.best.free = Math.max(storySave.best.free ?? 0, save.data.bestCred ?? 0);
+    storySave.packages = [...(save.data.foundPackages ?? [])];
+    storySave.missions = [...(save.data.passedJobs ?? [])];
+    storySave.frenzies = [...(save.data.passedFrenzies ?? [])];
+    storySave.exports.done = [...(save.data.exportsDone ?? [])];
+    storySave.unlocks = [...(save.data.ownedUpgrades ?? [])];
+    storySave.respect = { ...(save.data.gangRespect ?? {}) };
+    for (const p of STORY_PERKS) {
+      const r = save.data.perks?.[p.id] ?? 0;
+      if (r > 0) storySave.cred.perks[p.id] = r;
+    }
+  } else {
+    // Mirror original save into legacy SaveStore view so existing HUD/modal readers stay in sync.
+    const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
+    for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
+    save.data.cash = storySave.cash;
+    save.data.totalCred = storySave.cred.total;
+    save.data.bestCred = Math.max(save.data.bestCred ?? 0, storySave.best.free ?? 0);
+    save.data.foundPackages = [...storySave.packages];
+    save.data.passedJobs = [...storySave.missions];
+    save.data.passedFrenzies = [...storySave.frenzies];
+    save.data.exportsDone = [...storySave.exports.done];
+    save.data.ownedUpgrades = [...storySave.unlocks];
+    save.data.gangRespect = { ...storySave.respect };
+    save.data.perks = syncedPerks;
+  }
 
   loadProgress.begin('world');
   await yieldToPaint();
@@ -564,7 +649,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   scene.add(neonReflect.mesh);
   loadProgress.set('world', 0.35);
   await yieldToPaint();
-  const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier);
+  const visualParity = enhanceCurbsideVisualParity(scene, city, cityData, currentMapId, collision, cityNeon ? new Map(cityNeon.buildings.map((b, i) => [b.lot, { roof: cityNeon.looks[i].roof, colour: parseInt(roofColour(cityNeon.looks[i]).slice(1), 16) }])) : null, pipeline.tier, pipeline.isWebGPU ? 'webgpu' : 'webgl');
   /**
    * 6.10.1: past each map's edge what the original shows: the sea out to the fog (`island/islandGround.ts`, the City's
    * too), Northridge's mountains; over it the original's sky dome (`island/sky.ts`) in place of the engine's.
@@ -589,6 +674,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   };
   unlightWorldIbl();
+  // 6.17: the camera draws only the instances in its view of the city-wide batches (traffic, signal orbs, roofs, neon,
+  // street props …); shadows and reflections still draw them whole (docs/OCCLUSION_STUDY.md: 0.2–0.47 ms overhead).
+  // The pedestrians' far batches and the effects are left out: their shaders place them.
+  {
+    const cull = pipeline.instanceCuller;
+    for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
+    if (city.props) cull.watch(city.props.group, () => ({ pad: 0.6 }));
+    // Traffic and civic vehicles: their batches are the scene's own children, rebuilt when the traffic's models change.
+    const vehicleBatch = (m: THREE.InstancedMesh) => {
+      const name = (Array.isArray(m.material) ? m.material[0] : m.material)?.name ?? '';
+      return name.startsWith('fe-glb-traffic') || name.startsWith('fe-civic-batch');
+    };
+    cull.watch(scene, vehicleBatch, { depth: 1 });
+    if (urlParams.has('noviewcull')) cull.enabled = false;
+  }
   /** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
   const sirenSlots = new SirenSlots();
   const blastFlashes = new BlastFlashes();
@@ -602,6 +702,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let observeMode = false;
   let lifeSeconds = 0;
   let lifeCash = 0;
+  let lifeKnockouts = 0;
+  let lifeWrecks = 0;
   let currentDialogue: { speaker: string; text: string; timer: number } | null = null;
   const scoreKeeper = new ScoreKeeper();
   const wantedDirector = new WantedDirector();
@@ -1730,6 +1832,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
+  if (storySave.weather && !urlParams.has('rain')) curbsideWeather.restore(storySave.weather);
   curbsideWeather.drive(weather);
 
   // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
@@ -1874,6 +1977,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     model: CharacterModel;
     boundSwat: boolean | null;
     boundSkin: number;
+    ragdollProxy: RagdollPed;
+    wasDown: boolean;
+    knockHint: { fromX: number; fromZ: number; cause: PedKnockCause; hitY: number; at: number } | null;
   }
 
   function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
@@ -1945,6 +2051,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       model,
       boundSwat: null,
       boundSkin: -1,
+      ragdollProxy: createOfficerRagdollProxy(),
+      wasDown: false,
+      knockHint: null,
     };
   }
 
@@ -2103,6 +2212,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       if (off.hp <= 0 && off.mode !== 'down') {
         off.mode = 'down';
+        if (ov) {
+          const at = onFoot ? player.position : car.position;
+          const wId = weapons.current.id;
+          const cause: PedKnockCause =
+            wId === 'fists' ? 'melee'
+              : wId === 'grenade' || wId === 'rocket' || wId === 'charge' || wId === 'molotov' ? 'blast'
+                : 'shot';
+          ov.knockHint = { fromX: at.x, fromZ: at.z, cause, hitY: 1.25, at: simTime };
+        }
         spawnDroppedLoot(off.x, off.z, off.isSwat ? 'smg' : 'pistol', 40);
         addHeat(1.0, true, 'Officer Down', 'copDown');
         const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
@@ -2408,6 +2526,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     VehicleGlbLibrary.load(
       `${curbsideAssetBase}vehicles.glb?v=${ENGINE_VERSION}`,
       `${curbsideAssetBase}vehicle_decals.png?v=${ENGINE_VERSION}`,
+      // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
+      { decalMaxSize: pipeline.tier === 'phone' || pipeline.tier === 'low' ? 1024 : undefined },
     ).then((lib) => {
       vehLib = lib;
       // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
@@ -2608,6 +2728,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       pol.inst.wear.set(pol.wear, bodyworkDamage(d), wearSeed(wearColour.r, wearColour.b, pol.wear), d.wrecked ? 1 : 0);
     }
   }
+
+  // Task 37: solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road).
+  for (let i = 0; i < visualParity.barrierSolids.length; i++) {
+    const b = visualParity.barrierSolids[i];
+    const s = Math.abs(Math.sin(b.heading));
+    const c = Math.abs(Math.cos(b.heading));
+    const w = 2 * (b.halfWidth * c + b.halfDepth * s);
+    const d = 2 * (b.halfWidth * s + b.halfDepth * c);
+    collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
+  }
+
+  // Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
+  const waterQuery: WaterQuery | null = visualParity.waterAt && visualParity.shoreAt
+    ? {
+        wet: (x, z, y = 0) => visualParity.waterAt!(x, z, y),
+        shore: (x, z) => visualParity.shoreAt!(x, z),
+      }
+    : null;
+  const playerSinkBody = { sim: playerPhys };
+  const playerSinking = waterQuery
+    ? new Sinking<typeof playerSinkBody>({ wet: (x, z, y = 0) => waterQuery.wet(x, z, y) && waterQuery.shore(x, z) < -2 })
+    : null;
+  let playerSwimming = false;
+  let playerWading = false;
+  let wasPlayerSwimming = false;
 
   /** The cars' effects frame (reused). */
   const carFxFrame: CarFxFrame = {
@@ -3560,41 +3705,219 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
 
+  const STORY_PERK_BY_ID = Object.fromEntries(STORY_PERKS.map((p) => [p.id, p])) as Record<StoryPerkId, StoryPerkDef>;
+  const WASTED_RESPAWN_SECONDS = 3.0;
+  const BUSTED_RESPAWN_SECONDS = 3.5;
+  const PERK_PICK_AFTER_SECONDS = 1.7;
+
+  const wastedScreen = new CurbsideWastedScreen(document.body);
+  const perkCard = new CurbsidePerkCard(document.body);
+  const dialogueCard = new CurbsideDialogueCard(document.body);
+  const coldOpen = new ColdOpenMachine();
+  let coldOpenPlan: OpeningPlan | null = null;
+  let coldOpenBusT = 0;
+  let coldOpenChaseT = 0;
+  let coldOpenCrashed = false;
+  let coldOpenEntered = false;
+  let endKind: 'WASTED' | 'BUSTED' = 'WASTED';
+  let endRespawnLeft = -1;
+  let perkPickIn = -1;
+
+  // Build bus stops from map props (`bus_stop` / `bus_shelter`) for 1:1 cold-open stop selection.
+  const openingBusStops: OpeningBusStop[] = (() => {
+    const stops: OpeningBusStop[] = [];
+    for (const p of cityData.props ?? []) {
+      if (p.kind !== 'bus_stop' && p.kind !== 'bus_shelter') continue;
+      const h = p.heading ?? 0;
+      const fx = Math.sin(h);
+      const fz = Math.cos(h);
+      // Kerb is ~3.2 m to the right of the shelter facing the road.
+      const rx = fz;
+      const rz = -fx;
+      stops.push({
+        waitX: p.x,
+        waitZ: p.z,
+        stopX: p.x + rx * 3.2,
+        stopZ: p.z + rz * 3.2,
+        heading: Math.atan2(rx, rz),
+        stopHeading: h,
+        roomAhead: 36,
+        laneOffset: 3.6,
+      });
+    }
+    return stops;
+  })();
+
+  function startStoryJobById(jobId: string): boolean {
+    const job = missionEngine.allJobs.find((j) => j.id === jobId);
+    if (!job) return false;
+    const snap = missionEngine.startJob(job);
+    if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+    routeTimer = 0;
+    return true;
+  }
+
+  function openPayphoneBriefing(jobId?: string): boolean {
+    if (dialogueCard.isOpen) return false;
+    const arc = curbsideArcRings('night', clock.hour) && !curbsideArcRings('main', clock.hour) ? 'night' : 'main';
+    const nextMeta = jobId
+      ? null
+      : curbsideNextJob(arc, storySave.missions, storySave.stats.jobsReplayed, storySave.opening);
+    const targetId = jobId ?? nextMeta?.job.id;
+    const job = (targetId ? missionEngine.allJobs.find((j) => j.id === targetId) : null)
+      ?? missionEngine.allJobs.find((j) => !storySave.missions.includes(j.id) && j.id !== CURBSIDE_OPENING_JOB_ID)
+      ?? missionEngine.allJobs[0];
+    if (!job) return false;
+    const intro = job.intro && job.intro.length > 0
+      ? job.intro
+      : [{ who: 'VEX', text: `${job.title} — get it done and keep your head down.` }];
+    frontDoor.openPanel(dialogueCard);
+    dialogueCard.show(
+      'INCOMING CALL',
+      job.title,
+      intro,
+      `+$${job.reward.toLocaleString()}`,
+      'TAKE THE JOB',
+      controls.lastDevice !== 'touch',
+      () => {
+        frontDoor.closePanel(dialogueCard);
+        const snap = missionEngine.startJob(job);
+        if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
+        routeTimer = 0;
+        phoneCooldown = 25;
+        showToast(`☎️ ${job.title.toUpperCase()} — follow the GPS marker!`);
+      },
+    );
+    return true;
+  }
+
+  function startColdOpenSequence(): void {
+    const sp = cityData.places.spawn ?? { x: 9.5, z: 9.5 };
+    const fallbackStop: OpeningBusStop = {
+      waitX: sp.x,
+      waitZ: sp.z,
+      stopX: sp.x + 3.2,
+      stopZ: sp.z,
+      heading: Math.PI * 0.5,
+      stopHeading: 0,
+      roomAhead: 36,
+      laneOffset: 3.6,
+    };
+    const stop = pickOpeningStop(openingBusStops, sp.x, sp.z) ?? fallbackStop;
+    coldOpenPlan = buildOpeningPlan(stop);
+    coldOpenBusT = 0;
+    coldOpenChaseT = 0;
+    coldOpenCrashed = false;
+    coldOpenEntered = false;
+    coldOpen.start();
+    if (!onFoot) toggleOnFoot();
+    const standAt = collision.resolveCircle(coldOpenPlan.stand.x, coldOpenPlan.stand.z, 0.52);
+    player.position.set(standAt.x, citySurfaceHeight(standAt.x, standAt.z), standAt.z);
+    player.yaw = coldOpenPlan.stand.heading;
+    player.speed = 0;
+    player.resetInterpolation();
+    curbsideCam.snapTo(standAt.x, standAt.z);
+    // Place getaway sedan off-screen at getaway start; it will swerve into crash pose during the chase beat.
+    resetCarMotion(playerPhys);
+    playerPhys.x = coldOpenPlan.getaway.x;
+    playerPhys.z = coldOpenPlan.getaway.z;
+    playerPhys.heading = coldOpenPlan.getaway.heading;
+    car.position.set(coldOpenPlan.getaway.x, citySurfaceHeight(coldOpenPlan.getaway.x, coldOpenPlan.getaway.z), coldOpenPlan.getaway.z);
+    car.yaw = coldOpenPlan.getaway.heading;
+    car.resetInterpolation();
+    showToast('🚌 Bus pulling in — sirens down the block…');
+  }
+
+  function flushStorySave(): void {
+    storySave.cash = Math.max(0, Math.floor(cash));
+    storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
+    storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
+    storySave.unlocks = [...ownedUpgrades];
+    storySave.exports.done = [...exportsDoneSet];
+    storySave.respect = gangDirector.exportRespect();
+    storySave.weather = curbsideWeather.save();
+    const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
+    for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
+    save.save({
+      cash: storySave.cash,
+      totalCred: storySave.cred.total,
+      bestCred: storySave.best.free,
+      foundPackages: storySave.packages,
+      ownedUpgrades: storySave.unlocks,
+      exportsDone: storySave.exports.done,
+      gangRespect: storySave.respect,
+      perks: syncedPerks,
+    });
+    try {
+      storeCurbsideSave(storySave, localStorage, currentMapId);
+    } catch { /* ignore private browsing quota */ }
+  }
+
+  window.addEventListener('pagehide', () => flushStorySave());
+
+  function openPerkOffer(): void {
+    const c = storySave.cred;
+    for (let payout = cashInMaxed(c); payout > 0; payout = cashInMaxed(c)) {
+      cash += payout;
+      showToast(`LEVEL UP MAXED · +$${payout}`);
+    }
+    if (pendingLevels(c) === 0 || !ended) {
+      if (perkCard.isOpen) {
+        frontDoor.closePanel(perkCard);
+        perkCard.hide();
+      }
+      flushStorySave();
+      if (ended && endRespawnLeft <= 0) respawnRun(endKind);
+      return;
+    }
+    if (!perkCard.isOpen) frontDoor.openPanel(perkCard);
+    const choices = offerFor(c).map((id) => ({ def: STORY_PERK_BY_ID[id], rank: rankOf(c, id) }));
+    perkCard.show(c.picked + 1, choices, pendingLevels(c) - 1, controls.lastDevice !== 'touch', (id) => {
+      if (!pickPerk(c, id)) return;
+      showToast(`${STORY_PERK_BY_ID[id].name} ${rankOf(c, id)}/${PERK_RANKS}`);
+      flushStorySave();
+      openPerkOffer();
+    });
+  }
+
   function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
     if (ended) return;
     ended = true;
+    endKind = kind;
     if (kind === 'WASTED') life.died();
     scoreKeeper.dropChain();
     radioAudio.playSting('wasted');
-    const lifeCred = credForLife({ points: scoreKeeper.score, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
-    const nextTotalCred = (save.data.totalCred ?? 0) + lifeCred;
-    const hustlerRank = save.data.perks?.hustler ?? 0;
-    const fineMult = Math.max(0.2, 1 - hustlerRank * 0.2);
-    const fine = kind === 'BUSTED' ? Math.min(1500, Math.round(cash * 0.25 * fineMult)) : Math.round(200 * fineMult);
-    cash = Math.max(0, cash - fine);
-    save.save({
-      cash,
-      totalCred: nextTotalCred,
-      bestCred: Math.max(save.data.bestCred, cred),
+    const fx = perkEffects(storySave.cred);
+    const lifeScore = Math.max(0, Math.floor(scoreKeeper.score));
+    const pointsFine = kind === 'BUSTED' ? Math.round(lifeScore * 0.25) : 0;
+    const prevBest = Math.max(storySave.best.free ?? 0, save.data.bestCred ?? 0);
+    const newBest = lifeScore > prevBest && lifeScore > 0;
+    storySave.best.free = Math.max(prevBest, lifeScore);
+    const bill = computeLifeLostBill(cash, kind === 'BUSTED', fx.bills);
+    cash = Math.max(0, cash - bill);
+    const lifeCred = credForLife({ points: lifeScore, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
+    const beforeLvl = levelFor(storySave.cred.total).level;
+    storySave.cred.total += lifeCred;
+    const nowLvl = levelFor(storySave.cred.total);
+    storySave.stats.playTime += lifeSeconds;
+    if (kind === 'BUSTED') storySave.stats.busted += 1;
+    else storySave.stats.wasted += 1;
+    flushStorySave();
+
+    const respawnIn = kind === 'BUSTED' ? BUSTED_RESPAWN_SECONDS : WASTED_RESPAWN_SECONDS;
+    wastedScreen.show({
+      variant: kind === 'BUSTED' ? 'busted' : 'wasted',
+      fine: pointsFine,
+      score: lifeScore,
+      best: storySave.best.free,
+      newBest,
+      stats: { timeAlive: lifeSeconds, knockouts: lifeKnockouts, carsWrecked: lifeWrecks },
+      respawnIn,
     });
-    endTitle.textContent = kind;
-    endTitle.style.color = kind === 'WASTED' ? '#ff4757' : '#38bdf8';
-    endSub.textContent = `+${lifeCred} CRED · ${kind === 'BUSTED' ? 'Fine' : 'Hospital bill'}: -$${fine} · Choose a permanent perk for next life:`;
-    perkCardsEl.innerHTML = '';
-    const picks = [...ALL_PERKS].sort(() => Math.random() - 0.5).slice(0, 3);
-    for (const p of picks) {
-      const rank = save.data.perks?.[p.id] ?? 0;
-      const card = document.createElement('div');
-      card.className = 'perk-card';
-      card.innerHTML = `<div class="perk-grp">${p.group} · RANK ${rank + 1}/4</div><div class="perk-name">${p.name}</div><div class="perk-desc">${p.says(Math.min(4, rank + 1))}</div>`;
-      card.onclick = () => {
-        const nextPerks = { ...save.data.perks, [p.id]: Math.min(4, rank + 1) };
-        save.save({ perks: nextPerks });
-        respawnRun(kind);
-      };
-      perkCardsEl.appendChild(card);
-    }
-    endScreen.classList.add('show');
+    wastedScreen.bill(kind === 'BUSTED' ? 'CASH FINE' : 'HOSPITAL', bill);
+    wastedScreen.cred(lifeCred, nowLvl.level, nowLvl.into, nowLvl.need, nowLvl.level > beforeLvl);
+    endRespawnLeft = respawnIn;
+    perkPickIn = pendingLevels(storySave.cred) > 0 ? PERK_PICK_AFTER_SECONDS : -1;
   }
 
   /**
@@ -3631,10 +3954,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     } else showToast('🚔 BUSTED!');
     player.speed = 0;
     player.setAimClip(null);
+    triggerEndRun('BUSTED');
   }
 
   function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
     ended = false;
+    endRespawnLeft = -1;
+    perkPickIn = -1;
+    wastedScreen.hide();
+    if (perkCard.isOpen) {
+      frontDoor.closePanel(perkCard);
+      perkCard.hide();
+    }
     endScreen.classList.remove('show');
     cred = Math.round(cred * 0.75);
     heat = 0;
@@ -3643,6 +3974,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     bustProgress = 0;
     lifeSeconds = 0;
     lifeCash = 0;
+    lifeKnockouts = 0;
+    lifeWrecks = 0;
     // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's.
     startPlayerLife();
     // A respawn: the starting tank; any jump in progress is void.
@@ -3982,7 +4315,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onSwitchMap: (targetId) => {
       save.save({ cash });
-      // 6.16.1: in this page (the next map's built while this one's let go), no reload.
+      // 6.18.0: in this page (the next map's built while this one's let go), no reload.
       host.switchMap(targetId, 'switch');
     },
     onImportCustomMap: (jsonText) => {
@@ -4224,6 +4557,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       column: 1,
       controls: [
         {
+          kind: 'action', id: 'replayOpening', label: 'Cold open', buttonText: 'REPLAY OPENING',
+          onAction: () => {
+            storySave.opening = false;
+            coldOpen.phase = 'idle';
+            flushStorySave();
+            showToast('Cold open armed for next PLAY');
+          },
+        },
+        {
           kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${ENGINE_VERSION}`,
           onAction: () => frontDoor.openVersions(),
         },
@@ -4241,8 +4583,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     get lastDevice(): InputDevice {
       return controls.lastDevice;
     },
-    consumePause: () => (parityModal.isOpen || ended ? 0 : controls.consumePause()),
-    consumeNav: () => (parityModal.isOpen || ended ? null : controls.consumeNav()),
+    consumePause: () => (parityModal.isOpen || ended || dialogueCard.isOpen ? 0 : controls.consumePause()),
+    consumeNav: () => (parityModal.isOpen || (ended && !perkCard.isOpen) ? null : controls.consumeNav()),
   };
 
   frontDoor = new FrontDoor(
@@ -4253,6 +4595,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       startGame: () => {
         document.body.dataset.scene = 'play';
         setFrontDoorPaused(false);
+        if (!storySave.opening && currentMapId === 'city' && !urlParams.has('smoke') && !urlParams.has('bench')) {
+          startColdOpenSequence();
+        }
       },
       enterTitle: () => {
         document.body.dataset.scene = 'title';
@@ -4285,10 +4630,29 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   );
 
+  const currentTitleOffer = (): TitleOffer =>
+    titleOffer(
+      { opening: storySave.opening, missions: storySave.missions, unlocks: storySave.unlocks },
+      Boolean(frontDoorSettingsStore.current.testTools),
+      { mapId: currentMapId },
+    );
+
+  frontDoor.title.gateExtras(() => currentTitleOffer().extras);
+  frontDoor.title.addMode({
+    id: 'chaos',
+    label: 'CHAOS RUN',
+    sub: '2 min arcade score',
+    shown: () => currentTitleOffer().sideModes,
+    onSelect: () => {
+      document.body.dataset.scene = 'play';
+      setFrontDoorPaused(false);
+      parityModal.open('modes');
+    },
+  });
   frontDoor.title.addStandardEntries({
     currentWorld: currentMapId,
     onSwitchWorld: (worldId) => {
-      // 6.16.1: in this page, straight into play there.
+      // 6.18.0: in this page, straight into play there.
       host.switchMap(worldId, 'switch');
     },
     onMyMaps: () => {
@@ -4296,7 +4660,20 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       document.body.dataset.scene = 'play';
       parityModal.open('modes');
     },
+    onObserve: {
+      sub: currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
+      activate: () => {
+        document.body.dataset.scene = 'play';
+        setFrontDoorPaused(false);
+        setAutoDemo(true);
+      },
+      shown: () => currentTitleOffer().observe,
+    },
   });
+  frontDoor.pause.addButton('OBSERVE', 'eye', () => {
+    setFrontDoorPaused(false);
+    setAutoDemo(true);
+  }, () => currentTitleOffer().observe);
   frontDoor.pause.setMap(() => {
     setFrontDoorPaused(false);
     worldMap.toggle();
@@ -4486,21 +4863,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       streetDamage.advance(dt);
       // v6.2.1 player health (1:1 original `Player.step`): the slow regen.
       playerHealth.step(dt);
-      // v6.3.0: the player's car on fire burns down (1:1 original `stepDamage`: 4.44 s from 20%) and goes up.
-      ownCar.taken = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * PER_RANK.bodywork);
+      // v6.3.0 / Task 35: apply CRED perk effects every sim step (1:1 original CredKeeper.step).
+      const activePerkFx = perkEffects(storySave.cred);
+      ownCar.taken = activePerkFx.carDamage;
       if (ownCar.burning && !ownBurnWarned && !onFoot) {
         ownBurnWarned = true;
         showToast('🔥 YOUR CAR IS ON FIRE — GET OUT!');
       } else if (!ownCar.burning) ownBurnWarned = false;
       if (stepDamage(ownCar, dt)) explodeOwnCar();
       else if (ownCar.wrecked) ownWreckAge += dt;
-      if (ended) return;
-      hitCooldown = Math.max(0, hitCooldown - dt);
-      // 6.7.2 BUSTED (1:1 original `Player.step` custody): held 3.5 s, then the end screen; released at the station.
-      if (life.step(dt)) {
-        triggerEndRun('BUSTED');
+      if (ended) {
+        if (life.inCustody) {
+          life.step(dt);
+          player.poseClip = life.kneeling ? 'Arrested' : null;
+        }
         return;
       }
+      hitCooldown = Math.max(0, hitCooldown - dt);
       const custody = life.inCustody;
       player.poseClip = life.kneeling ? 'Arrested' : null;
 
@@ -4646,8 +5025,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
 
         // Height from the physics: up a ramp's slope (`rideRamps`) and in flight (`stepVehicle`'s ballistic `stepAir`).
+        if (playerSinking) {
+          playerSinking.step([playerSinkBody], dt, {
+            splash: () => {
+              particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 22, speedMin: 1.5, speedMax: 5.5, upBias: 1.1, gravity: -6, lifeMin: 0.4, lifeMax: 0.9, sizeStart: 0.5, sizeEnd: 1.4, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
+              audio.playImpact(0.75);
+            },
+            bail: () => {
+              if (!onFoot) {
+                toggleOnFoot();
+                showToast('🌊 Car sinking — bailed out into the sea!');
+              }
+            },
+            gone: () => {
+              const sp = cityData.places.spawn ?? { x: 0, z: 0 };
+              resetCarMotion(playerPhys);
+              playerPhys.x = sp.x;
+              playerPhys.z = sp.z;
+              car.position.set(sp.x, citySurfaceHeight(sp.x, sp.z), sp.z);
+              car.resetInterpolation();
+            },
+          });
+        }
+        const sinkDrop = playerSinking ? playerSinking.depth(playerSinkBody) : 0;
         const fwdSpd = forwardSpeed(playerPhys);
-        car.position.y = playerPhys.y;
+        car.position.y = playerPhys.y - sinkDrop;
         car.velY = playerPhys.vy;
         car.grounded = !playerPhys.airborne;
         if (playerJumped) {
@@ -4736,12 +5138,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
       }
+      // Task 37: swimming & wading in the sea (1:1 original `src/systems/water.ts`).
+      playerSwimming = Boolean(onFoot && waterQuery && swimsAt(waterQuery, player.position.x, player.position.z, 0));
+      playerWading = Boolean(onFoot && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
+      if (playerSwimming && !wasPlayerSwimming) {
+        particles.burst({ x: player.position.x, y: 0.2, z: player.position.z, count: 16, speedMin: 1.2, speedMax: 4.0, upBias: 0.9, gravity: -5, lifeMin: 0.35, lifeMax: 0.75, sizeStart: 0.4, sizeEnd: 1.1, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
+        audio.playImpact(0.45);
+      }
+      wasPlayerSwimming = playerSwimming;
+      const waterScale = playerSwimming ? SWIM.runSpeed / 6.8 : playerWading ? WADE.runSpeed / 6.8 : 1;
       player.update(
         dt,
         simTime,
-        onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow, aimYaw: topDownAimYaw } : null,
+        onFoot ? { moveX: mv.x * waterScale, moveY: mv.y * waterScale, cameraYaw: footYawRef, sprint: mv.sprint && !playerSwimming, jump: jumpNow && !playerSwimming, aimYaw: playerSwimming ? undefined : topDownAimYaw } : null,
         collision,
       );
+      if (onFoot && waterQuery && (playerSwimming || playerWading)) {
+        player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0);
+        player.group.position.y = player.position.y;
+      }
 
       // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
       // 6.6.1 (1:1 original `collidePedVehicle`): against every vehicle's real body (its collision circles: a bus's
@@ -5683,6 +6098,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const ov = officerVisuals[i];
         if (!off.active) {
           ov.model.root.visible = false;
+          ov.ragdollProxy.dormant = true;
+          ov.wasDown = false;
           continue;
         }
         ov.model.root.visible = true;
@@ -5707,6 +6124,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (Math.abs(car.speed) > 6.5) {
               off.hp = 0;
               off.mode = 'down';
+              off.vx = Math.sin(car.yaw) * car.speed * 0.7;
+              off.vz = Math.cos(car.yaw) * car.speed * 0.7;
+              ov.knockHint = { fromX: car.position.x, fromZ: car.position.z, cause: 'car', hitY: 0.9, at: simTime };
               ov.model.flash();
               particles.burst({ x: off.x, y: 1.0, z: off.z, count: 14, speedMax: 7, colorStart: 0xffd26a, colorEnd: 0xff4d4d, additive: true });
               audio.playImpact(0.75);
@@ -5716,6 +6136,34 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           }
         }
 
+        const isDown = off.mode === 'down' || off.knocked > 0;
+        const ragMode = pedRagdolls.modeOf(ov.ragdollProxy);
+        if (isDown && !ov.wasDown) {
+          ov.wasDown = true;
+          syncOfficerToRagdollProxy(off, ov.ragdollProxy, false);
+          const hint = ov.knockHint;
+          const fresh = hint !== null && simTime - hint.at < 0.6;
+          const push = Math.hypot(off.vx, off.vz);
+          pedRagdolls.knock(
+            ov.ragdollProxy,
+            ov.model,
+            fresh ? hint.fromX : off.x - off.vx,
+            fresh ? hint.fromZ : off.z - off.vz,
+            push,
+            fresh ? hint.cause : 'car',
+            fresh ? hint.hitY : 1.2,
+          );
+          ov.knockHint = null;
+        } else {
+          if (!isDown) ov.wasDown = false;
+          if (ragMode === null && isDown && ov.wasDown) {
+            // Handed back from active ragdoll: keep final resting pose on the officer state.
+            off.x = ov.ragdollProxy.x;
+            off.z = ov.ragdollProxy.z;
+            off.yaw = ov.ragdollProxy.yaw;
+          }
+          syncOfficerToRagdollProxy(off, ov.ragdollProxy, ragMode !== null);
+        }
         const aiming = off.mode === 'shoot' || off.mode === 'roadblock';
         ov.model.cowering = off.mode === 'cough' || off.stunTimer > 0;
         ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
@@ -5723,7 +6171,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
         ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
         ov.model.root.rotation.set(0, off.yaw, 0);
-        ov.model.update(dt, moveSpd, off.mode === 'down' || off.knocked > 0, Infinity, inView);
+        ov.model.update(dt, moveSpd, isDown, isDown ? ov.ragdollProxy.timer : Infinity, inView);
 
         if (off.mode !== 'down') {
           const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);
@@ -5898,16 +6346,18 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       pkgMesh.instanceMatrix.needsUpdate = true;
 
-      // 4 Ringing Payphones -> express high-value drop job!
+      // 4 Ringing Payphones -> 1:1 story job briefing (`CurbsideDialogueCard`)!
       phoneCooldown = Math.max(0, phoneCooldown - dt);
-      if (phoneCooldown <= 0 && activeRaceIdx < 0) {
+      if (phoneCooldown <= 0 && activeRaceIdx < 0 && !missionEngine.getSnapshot() && !dialogueCard.isOpen && coldOpen.phase !== 'waiting' && coldOpen.phase !== 'chasing') {
         for (const ph of payphoneDefs) {
           if (Math.hypot(activePos.x - ph.x, activePos.z - ph.z) < 4.5) {
             phoneCooldown = 25;
-            pickNextObjective();
-            routeTimer = 0;
             audio.playChime(4);
-            showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS! (+400 CRED)`);
+            if (!openPayphoneBriefing()) {
+              pickNextObjective();
+              routeTimer = 0;
+              showToast(`☎️ PAYPHONE JOB (${ph.id.replace('phone-', '').toUpperCase()}): Express drop marked on GPS!`);
+            }
             break;
           }
         }
@@ -5996,14 +6446,79 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         scannerBarEl.style.display = 'none';
       }
 
-      // 3. Story Missions (All 31 Jobs across City, Low Key, Northridge!)
+      // 3. Story Missions (All 25+ Jobs across City, Low Key, Northridge + 1:1 Cold Open!)
+      if (coldOpen.phase !== 'idle' && coldOpen.phase !== 'done' && coldOpenPlan) {
+        coldOpenBusT += dt;
+        if (coldOpen.phase === 'chasing') {
+          coldOpenChaseT += dt;
+          const frac = Math.min(1, coldOpenChaseT / 3.2);
+          const gx = THREE.MathUtils.lerp(coldOpenPlan.getaway.x, coldOpenPlan.crash.x, frac);
+          const gz = THREE.MathUtils.lerp(coldOpenPlan.getaway.z, coldOpenPlan.crash.z, frac);
+          const gh = frac > 0.75 ? coldOpenPlan.crash.heading : coldOpenPlan.getaway.heading;
+          playerPhys.x = gx;
+          playerPhys.z = gz;
+          playerPhys.heading = gh;
+          car.position.set(gx, citySurfaceHeight(gx, gz), gz);
+          car.yaw = gh;
+          if (frac >= 1 && !coldOpenCrashed) {
+            coldOpenCrashed = true;
+            audio.playImpact(0.7);
+            camRig.addShake(0.25);
+          }
+        }
+        const enteredNow = coldOpenEntered || (coldOpen.phase === 'crashed' && !onFoot);
+        const co = coldOpen.step(dt, coldOpenCrashed, enteredNow);
+        if (co.spawnFallbackCrash) {
+          const cr = coldOpenPlan.crash;
+          playerPhys.x = cr.x;
+          playerPhys.z = cr.z;
+          playerPhys.heading = cr.heading;
+          car.position.set(cr.x, citySurfaceHeight(cr.x, cr.z), cr.z);
+          car.yaw = cr.heading;
+          car.resetInterpolation();
+        }
+        if (co.launchOpeningJob) {
+          startStoryJobById(CURBSIDE_OPENING_JOB_ID);
+          showToast('🚗 WRONG STOP — Get in the crashed getaway and lose the heat!');
+        }
+        if (co.grantHeatStars > 0) {
+          wantedDirector.setHeatDirect(co.grantHeatStars, pPos.x, pPos.z);
+          heat = wantedDirector.heat;
+          syncScoreHud();
+        }
+        if (co.markOpeningDone) {
+          storySave.opening = true;
+          flushStorySave();
+        }
+      }
+
       const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
       if (mRes.completed) {
+        const doneJob = mRes.completed.job;
+        if (!storySave.missions.includes(doneJob.id)) storySave.missions.push(doneJob.id);
+        else storySave.stats.jobsReplayed += 1;
+        if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
+          storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
+        }
         save.save({ passedJobs: [...missionEngine.passedIds] });
-        earnCash(mRes.completed.reward, `JOB PASSED: ${mRes.completed.job.title}`);
+        earnCash(mRes.completed.reward, `JOB PASSED: ${doneJob.title}`);
+        flushStorySave();
         radioAudio.playSting('pass');
-        const outro = mRes.completed.job.outro?.[0];
-        if (outro) showDialogue(outro.who, outro.text, 6.0);
+        const outroLines = doneJob.outro && doneJob.outro.length > 0
+          ? doneJob.outro
+          : [{ who: 'VEX', text: 'Clean work. Wire just hit your account.' }];
+        if (!dialogueCard.isOpen) {
+          frontDoor.openPanel(dialogueCard);
+          dialogueCard.show(
+            'MISSION PASSED',
+            doneJob.title,
+            outroLines,
+            `+$${mRes.completed.reward.toLocaleString()}`,
+            'CONTINUE',
+            controls.lastDevice !== 'touch',
+            () => frontDoor.closePanel(dialogueCard),
+          );
+        }
       } else if (mRes.stepAdvanced) {
         const snap = missionEngine.getSnapshot();
         if (snap?.targetPos) objectivePos.set(snap.targetPos.x, 0, snap.targetPos.z);
@@ -6445,6 +6960,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
+      // Task 35 (UI port phase 3): real-time WASTED / BUSTED countdown & LEVEL UP perk card offer.
+      if (ended) {
+        if (perkPickIn >= 0) {
+          perkPickIn -= dt;
+          if (perkPickIn < 0) openPerkOffer();
+        } else if (!perkCard.isOpen && endRespawnLeft >= 0) {
+          endRespawnLeft -= dt;
+          if (endRespawnLeft <= 0) respawnRun(endKind);
+        }
+      }
       beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
       // v6.5.0: the clock runs on the render frame (a glide runs even behind a menu).
       clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
@@ -6637,7 +7162,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.8.0: the grade's exposure (the keys' 1.0 day → 1.14 golden → 1.38 dusk / night, the rain's and snow's dimming,
       // a blast's flash), the bloom's day → night ramp and the keys' linear fog: uniforms only (curbsideLook.ts).
       exposureFlash *= Math.exp(-dt / 0.065);
-      curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }));
+      const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
+      curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }) * phoneNightScale);
       const bloomNow = curbsideBloomForNight(sky.night);
       pipeline.setBloomStrength(bloomNow.strength);
       pipeline.setBloomThreshold(bloomNow.threshold);
@@ -6798,6 +7324,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // (merged: the benchmark adds `__fresnel.bench`)
   Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
     stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
+    uniformUploadMerge,
   });
 
   // Support Curbside-compatible inspection URL params (`?look=X,Z&view=overhead&hour=15&rain=0|1`)
@@ -6846,7 +7373,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
   Object.assign(window, {
     curbsideDemo: {
-      scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+      scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
@@ -7013,6 +7540,100 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       get curbsideFx() { return curbsideFx; },
       rageDoor,
       get ended() { return ended; },
+      get storySave() { return storySave; },
+      flushStorySave: () => flushStorySave(),
+      triggerWasted: () => playerHealth.hurt(playerHealth.maxHealth + 1000),
+      triggerBusted: () => startArrest(),
+      grantCred: (amount: number) => {
+        storySave.cred.total += Math.max(0, Math.floor(amount));
+        flushStorySave();
+        return levelFor(storySave.cred.total);
+      },
+      openPerkOffer: () => openPerkOffer(),
+      startColdOpen: () => { startColdOpenSequence(); return { phase: coldOpen.phase, plan: coldOpenPlan }; },
+      getColdOpenState: () => ({ phase: coldOpen.phase, elapsed: coldOpen.elapsed, crashed: coldOpenCrashed, opening: storySave.opening, activeJob: missionEngine.getSnapshot()?.job.id ?? null }),
+      enterColdOpenGetaway: () => {
+        if (onFoot) toggleOnFoot();
+        coldOpenEntered = true;
+        const co = coldOpen.step(0.05, true, true);
+        if (co.grantHeatStars > 0) {
+          wantedDirector.setHeatDirect(co.grantHeatStars, car.position.x, car.position.z);
+          heat = wantedDirector.heat;
+          syncScoreHud();
+        }
+        if (co.markOpeningDone) {
+          storySave.opening = true;
+          flushStorySave();
+        }
+        return { phase: coldOpen.phase, heat: wantedDirector.stars, opening: storySave.opening };
+      },
+      triggerPayphoneJob: (jobId?: string) => openPayphoneBriefing(jobId),
+      getActiveJob: () => missionEngine.getSnapshot(),
+      waterState: () => ({
+        swimming: playerSwimming,
+        wading: playerWading,
+        carSinking: Boolean(playerSinking?.sinking(playerSinkBody)),
+        carSinkDepth: playerSinking?.depth(playerSinkBody) ?? 0,
+        playerY: player.position.y,
+        carY: car.position.y,
+        barriers: visualParity.barrierSolids.length,
+      }),
+      warpTo: (x: number, z: number, foot = false) => {
+        if (foot && !onFoot) toggleOnFoot();
+        else if (!foot && onFoot) toggleOnFoot();
+        resetCarMotion(playerPhys);
+        playerPhys.x = x;
+        playerPhys.z = z;
+        car.position.set(x, citySurfaceHeight(x, z), z);
+        car.resetInterpolation();
+        player.position.set(x, citySurfaceHeight(x, z), z);
+        player.resetInterpolation();
+        curbsideCam.snapTo(x, z);
+      },
+      simulateCrossingWanted: (stars = 2) => {
+        const at = onFoot ? player.position : car.position;
+        const hd = onFoot ? player.yaw : playerPhys.heading;
+        wantedDirector.setHeatDirect(stars, at.x, at.z);
+        heat = wantedDirector.heat;
+        const spawned = policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
+        for (let u = 0; u < policeUnits.length; u++) {
+          const sl = policeForce.slots[u];
+          if (!sl.inDuty) continue;
+          policeUnits[u].active = true;
+          policeUnits[u].group.visible = true;
+          policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+          policeUnits[u].group.rotation.y = sl.phys.heading;
+        }
+        syncScoreHud();
+        return { stars, spawned };
+      },
+      completeActiveJob: () => {
+        const snap = missionEngine.getSnapshot();
+        if (!snap) return false;
+        const doneJob = snap.job;
+        missionEngine.activeJob = null;
+        missionEngine.passedIds.add(doneJob.id);
+        if (!storySave.missions.includes(doneJob.id)) storySave.missions.push(doneJob.id);
+        if (doneJob.id === CITY_SIDE_MODES_AFTER && !storySave.unlocks.includes(CURBSIDE_SIDE_MODES_UNLOCK)) {
+          storySave.unlocks.push(CURBSIDE_SIDE_MODES_UNLOCK);
+        }
+        earnCash(doneJob.reward, `JOB PASSED: ${doneJob.title}`);
+        flushStorySave();
+        const outroLines = doneJob.outro && doneJob.outro.length > 0
+          ? doneJob.outro
+          : [{ who: 'VEX', text: 'Clean work. Wire just hit your account.' }];
+        frontDoor.openPanel(dialogueCard);
+        dialogueCard.show(
+          'MISSION PASSED',
+          doneJob.title,
+          outroLines,
+          `+$${doneJob.reward.toLocaleString()}`,
+          'CONTINUE',
+          controls.lastDevice !== 'touch',
+          () => frontDoor.closePanel(dialogueCard),
+        );
+        return true;
+      },
       fastForward: (seconds: number) => {
         const fixed = (loop as unknown as { onFixedUpdate: (dt: number) => void }).onFixedUpdate;
         for (let i = 0, n = Math.round(seconds * 60); i < n; i++) fixed(1 / 60);
@@ -7114,14 +7735,24 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       weather.setMode(h.weather, true);
       if (stars > 0) {
         const at = onFoot ? player.position : car.position;
+        const hd = onFoot ? player.yaw : playerPhys.heading;
         wantedDirector.setHeatDirect(stars, at.x, at.z);
         heat = wantedDirector.heat;
+        policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
+        for (let u = 0; u < policeUnits.length; u++) {
+          const sl = policeForce.slots[u];
+          if (!sl.inDuty) continue;
+          policeUnits[u].active = true;
+          policeUnits[u].group.visible = true;
+          policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+          policeUnits[u].group.rotation.y = sl.phys.heading;
+        }
         syncScoreHud();
       }
     },
     leave: (to) => {
       save.save({ cash });
-      // 6.16.1: the next map boots in this page behind the mist's card (no reload, so no title screen; the renderer,
+      // 6.18.0: the next map boots in this page behind the mist's card (no reload, so no title screen; the renderer,
       // its GPU device and what's compiled carry over).
       host.switchMap(to, 'crossing');
     },

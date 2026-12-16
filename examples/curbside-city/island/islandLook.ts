@@ -9,14 +9,23 @@ import { addWorldLight, pixelGlyphRows, type CityMapFile, type QualityTier } fro
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, scatterForest } from './forest';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
-import { buildDecks, buildPavingGeometry, pavingMaterial, type PavingZones } from './islandPaving';
+import { buildDecks, buildPavingGeometry, pavingMaterials, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { planIslandBuoys } from './islandBuoys';
 import { createIslandBuildings } from './islandBuildings';
 import { createIslandGround, islandBounds } from './islandGround';
 import type { IslandField } from './islandField';
-import { NearModels, loadIslandModels, planIslandLandmarks, type ScaledPlacement } from './islandModels';
+import {
+  NearModels,
+  loadIslandModels,
+  planClosedRoadBarriers,
+  planIslandLandmarks,
+  updateBuoyInstances,
+  type BarrierSolid,
+  type LandmarkPlacement,
+  type ScaledPlacement,
+} from './islandModels';
 import { setIslandEnv } from './ubTsl';
 
 /** The original's DISTRICTS order (and its PAVINGS: one per district, in the same order). */
@@ -29,6 +38,8 @@ export interface IslandLookOptions {
   /** Where the Curbside GLBs are (`…/assets/curbside/`) and the query to fetch them with (`?v=…`). */
   assetBase?: string;
   assetQuery?: string;
+  /** Active renderer backend (`'webgpu' | 'webgl'`) for native paving shader helpers. */
+  backend?: 'webgpu' | 'webgl';
 }
 
 export interface IslandLook {
@@ -38,9 +49,11 @@ export interface IslandLook {
   readonly ground: THREE.Mesh;
   /** The ground field (its coast distance: where the sea and lakes are). */
   readonly field: IslandField;
+  /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's north road). */
+  readonly barrierSolids: readonly BarrierSolid[];
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
-  update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number }): void;
+  update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
   dispose(): void;
 }
 
@@ -69,14 +82,16 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
   buildDecks(b, graph);
   const geo = b.build();
-  const mat = pavingMaterial({ city, country, zones, glyph: pixelGlyphRows });
-  const paving = new THREE.Mesh(geo, mat);
+  b.splitGroups(geo);
+  const hasMedian = graph.edges.some((E) => E.median > 0.1);
+  const mats = pavingMaterials({ city, country, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;
   group.add(paving);
-  disposables.push(geo, mat);
+  disposables.push(geo, ...mats);
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
   const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
@@ -93,13 +108,17 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const cityZonesMesh = buildCityZones(map, ao);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
-      disposables.push(cityZonesMesh.geometry, cityZonesMesh.material as THREE.Material);
+      const zm = cityZonesMesh.material;
+      disposables.push(cityZonesMesh.geometry, ...(Array.isArray(zm) ? zm : [zm]));
     }
   }
 
-  // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys), loaded before the first frame.
+  // The original's dressing models (boats, lighthouse, firehouse, police sign, the channel buoys, closed-road barriers).
   const piers = (map.piers ?? []) as unknown as Parameters<typeof planIslandBuoys>[2];
-  const placements = [...planIslandLandmarks(map, city ? null : graph), ...planIslandBuoys(graph, ground.field, piers)];
+  const buoyPlacements: LandmarkPlacement[] = planIslandBuoys(graph, ground.field, piers);
+  const barrierSolids: BarrierSolid[] = city ? [] : planClosedRoadBarriers(graph).solids;
+  const placements = [...planIslandLandmarks(map, city ? null : graph), ...buoyPlacements];
+  let buoyMesh: THREE.InstancedMesh | null = null;
   const q = opts.assetQuery ?? '';
   const loads: Promise<void>[] = [];
   if (placements.length > 0 && opts.assetBase) {
@@ -108,7 +127,13 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
         group.add(models);
         models.traverse((o) => {
           const m = o as THREE.Mesh;
-          if (m.isMesh) disposables.push(m.geometry);
+          if (m.isMesh) {
+            disposables.push(m.geometry);
+            if (m.name === 'island-model-buoy' && (m as THREE.InstancedMesh).isInstancedMesh) {
+              buoyMesh = m as THREE.InstancedMesh;
+              buoyMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            }
+          }
         });
       })
       .catch((e) => console.warn('[Curbside] island models failed to load:', e)));
@@ -161,9 +186,11 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     ready,
     ground: ground.mesh,
     field: ground.field,
+    barrierSolids,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
+      if (buoyMesh && env.time !== undefined) updateBuoyInstances(buoyMesh, buoyPlacements, env.time);
     },
     dispose() {
       group.removeFromParent();

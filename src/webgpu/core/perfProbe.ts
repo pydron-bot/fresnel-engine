@@ -204,12 +204,50 @@ export class PerfProbe {
     this.autoWarmFrames = opts.autoWarmFrames ?? 120;
     registry.set(renderer, this);
     this.hookBackend();
+    this.hookTextureMemory();
     this.longTasksSupported = this.observeLongTasks();
     if (typeof document !== 'undefined') {
       const onVis = () => { if (document.visibilityState === 'hidden') this.hiddenInWindow = true; };
       document.addEventListener('visibilitychange', onVis);
       this.restore.push(() => document.removeEventListener('visibilitychange', onVis));
     }
+  }
+
+  /** 6.17.3: the GPU textures alive now and their bytes (three's `info.memory` accounting), for {@link textureMemory}. */
+  private readonly liveTextures = new Map<THREE.Texture, number>();
+
+  private hookTextureMemory(): void {
+    type InfoT = { createTexture?(t: THREE.Texture): void; destroyTexture?(t: THREE.Texture): void; memoryMap?: WeakMap<object, number> };
+    const info = this.renderer.info as unknown as InfoT;
+    if (!info || typeof info.createTexture !== 'function' || typeof info.destroyTexture !== 'function') return;
+    const create = info.createTexture, destroy = info.destroyTexture;
+    info.createTexture = (t) => { create.call(info, t); this.liveTextures.set(t, info.memoryMap?.get(t) ?? 0); };
+    info.destroyTexture = (t) => { destroy.call(info, t); this.liveTextures.delete(t); };
+    this.restore.push(() => { info.createTexture = create; info.destroyTexture = destroy; this.liveTextures.clear(); });
+  }
+
+  /**
+   * GPU texture memory now: the total, render targets vs loaded images, and the largest textures (name, size,
+   * bytes). Sizes are three's estimate (mip chains and formats included). For finding what to stream, compress or
+   * shrink (OPTIMIZATION_BACKLOG item 7).
+   */
+  textureMemory(top = 30): { count: number; bytes: number; renderTargetBytes: number; imageBytes: number; largest: { name: string; size: string; bytes: number; renderTarget: boolean; format: string }[] } {
+    let bytes = 0, rt = 0;
+    const rows: { name: string; size: string; bytes: number; renderTarget: boolean; format: string }[] = [];
+    for (const [t, b] of this.liveTextures) {
+      bytes += b;
+      const isRt = !!(t as unknown as { isRenderTargetTexture?: boolean }).isRenderTargetTexture;
+      if (isRt) rt += b;
+      const img = (t.image ?? {}) as { width?: number; height?: number; depth?: number; src?: string; currentSrc?: string };
+      const src = img.currentSrc || img.src || '';
+      rows.push({
+        name: t.name || (src ? src.split('/').pop()!.split('?')[0] : '') || (isRt ? 'render target' : t.constructor.name),
+        size: `${img.width ?? '?'}×${img.height ?? '?'}${img.depth && img.depth > 1 ? `×${img.depth}` : ''}${t.mipmaps?.length ? ` mips ${t.mipmaps.length}` : t.generateMipmaps ? ' +mips' : ''}`,
+        bytes: b, renderTarget: isRt, format: `${t.format}/${t.type}${(t as unknown as { isCompressedTexture?: boolean }).isCompressedTexture ? ' compressed' : ''}`,
+      });
+    }
+    rows.sort((a, b) => b.bytes - a.bytes);
+    return { count: this.liveTextures.size, bytes, renderTargetBytes: rt, imageBytes: bytes - rt, largest: rows.slice(0, top) };
   }
 
   /** Counters since warm-up ({@link markWarm}, or the automatic one), or since start before that. */

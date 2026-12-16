@@ -15,6 +15,8 @@ export interface TitleMode {
   label: string;
   sub?: string;
   onSelect(): void;
+  /** Optional visibility predicate checked by `refresh()` (e.g. CHAOS RUN gated by `titleOffer().sideModes`). */
+  shown?: () => boolean;
 }
 
 export interface TitleWorldOffer {
@@ -296,6 +298,10 @@ export class TitleScreen implements Panel {
     this.modes.append(el);
     const item = this.nav.add({ el, activate: () => this.select(() => this.opts.onMode?.(mode)) });
     this.modeItems.set(mode.id, { el, item });
+    if (mode.shown) {
+      this.gates.push({ el, shown: mode.shown });
+      el.hidden = !mode.shown();
+    }
     this.pairModes();
   }
 

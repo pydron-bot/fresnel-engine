@@ -1,5 +1,5 @@
 /**
- * 6.16.1: going to another map (a crossing, a map switch) boots it in the same page instead of reloading: no title
+ * 6.18.0: going to another map (a crossing, a map switch) boots it in the same page instead of reloading: no title
  * screen on the far side, and the renderer's compiled pipelines are kept for the far map (only its own shaders
  * compile). The pieces: the shader-cache hold, the world free, and the page scope that takes a session off the page.
  */
@@ -45,7 +45,7 @@ function fakeRenderer() {
   return { renderer, add, drop, use, caches, programs };
 }
 
-describe('6.16.1 holdShaderCaches: the old map\'s compiled pipelines outlive its disposal', () => {
+describe('6.18.0 holdShaderCaches: the old map\'s compiled pipelines outlive its disposal', () => {
   it('keeps every pipeline through the old world\'s free, and lets go only of what the new world did not take up', () => {
     const r = fakeRenderer();
     r.add('car');
@@ -77,7 +77,7 @@ describe('6.16.1 holdShaderCaches: the old map\'s compiled pipelines outlive its
   });
 });
 
-describe('6.16.1 freeWorld', () => {
+describe('6.18.0 freeWorld', () => {
   it('disposes every render object and geometry the renderer holds, the old scene\'s textures and shadows, and the render contexts', () => {
     const disposed: string[] = [];
     const ro = (n: string) => ({ dispose: () => disposed.push(n) });
@@ -120,7 +120,7 @@ describe('6.16.1 freeWorld', () => {
   });
 });
 
-describe('6.16.1 logGpuUse: what a world uploaded, freed with it (not left to the garbage collector)', () => {
+describe('6.18.0 logGpuUse: what a world uploaded, freed with it (not left to the garbage collector)', () => {
   it('records each texture and render target the renderer touches, once, and starts afresh on take()', () => {
     const calls: string[] = [];
     const textures = {
@@ -147,7 +147,7 @@ describe('6.16.1 logGpuUse: what a world uploaded, freed with it (not left to th
   });
 });
 
-describe('6.16.1 PageScope: a session comes off the page', () => {
+describe('6.18.0 PageScope: a session comes off the page', () => {
   function fakeWindow() {
     class Target {
       readonly on = new Map<string, Set<unknown>>();
@@ -204,7 +204,7 @@ describe('6.16.1 PageScope: a session comes off the page', () => {
   });
 });
 
-describe('6.16.1 the game goes on to another map in the page', () => {
+describe('6.18.0 the game goes on to another map in the page', () => {
   const game = readFileSync(resolve(__dirname, '../examples/curbside-city/game.ts'), 'utf8');
   it('the crossing, the menu and the title switch through the host, not a navigation', () => {
     expect(game).toMatch(/leave: \(to\) => \{[\s\S]{0,400}host\.switchMap\(to, 'crossing'\)/);
@@ -217,7 +217,7 @@ describe('6.16.1 the game goes on to another map in the page', () => {
   });
 });
 
-describe('6.16.1 shaderfx registry: weak, still listed for the debug view', () => {
+describe('6.18.0 shaderfx registry: weak, still listed for the debug view', () => {
   it('lists the live materials with features', async () => {
     const THREE_ = await import('three/webgpu');
     const { fx, registry } = await import('../src/webgpu/core/shaderfx');

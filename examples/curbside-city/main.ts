@@ -1,5 +1,5 @@
 /**
- * Curbside City's page: boots the map `?map=` names (`game.ts`, one session per map) and, since 6.16.1, every next
+ * Curbside City's page: boots the map `?map=` names (`game.ts`, one session per map) and, since 6.18.0, every next
  * map in the same page: a crossing over a bridge, a map switch from the menu or the title. Until then each went
  * through a page reload, so the far map started from nothing: a new GPU device, every shader compiled again, and the
  * title screen again at the end of it.

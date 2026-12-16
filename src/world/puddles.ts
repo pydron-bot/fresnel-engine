@@ -139,6 +139,61 @@ export interface PuddleNoise {
   fbm: (p: any) => any;
 }
 
+const puddleRippleFn = Fn(([w, cell, h0, h7, h3, h11, time, rain]: [any, any, any, any, any, any, any, any]) => {
+  const at = cell.add(0.25).add(vec2(h0, h7).mul(0.5)).mul(0.9).toVar();
+  const t = fract(time.mul(0.9).add(h3)).toVar();
+  const dVec = w.sub(at).toVar();
+  const dLen = length(dVec).add(1e-4).toVar();
+  const waveArg = dLen.sub(t.mul(0.42)).toVar();
+  const ring = float(1.0).sub(smoothstep(0.0, 0.04, waveArg.abs()));
+  const rainOn = step(0.02, rain);
+  const rippleRing = ring.mul(float(1.0).sub(t)).mul(step(h11, rain)).mul(rainOn).toVar();
+  const ripSlope = dVec.div(dLen).mul(sin(waveArg.mul(38.0))).mul(rippleRing).mul(0.24);
+  return vec3(ripSlope.x, ripSlope.y, rippleRing);
+}).setLayout({
+  name: 'fePuddleRipple',
+  type: 'vec3',
+  inputs: [
+    { name: 'w', type: 'vec2' },
+    { name: 'cell', type: 'vec2' },
+    { name: 'h0', type: 'float' },
+    { name: 'h7', type: 'float' },
+    { name: 'h3', type: 'float' },
+    { name: 'h11', type: 'float' },
+    { name: 'time', type: 'float' },
+    { name: 'rain', type: 'float' },
+  ],
+});
+
+const puddleSpecFn = Fn(([ripSlope, viewDir, sunDir, skyTint, lampColor, night, rippleRing, puddle]: [any, any, any, any, any, any, any, any]) => {
+  const pN = normalize(vec3(ripSlope.x, 1.0, ripSlope.y)).toVar();
+  const pv = normalize(viewDir).toVar();
+  const pFres = float(0.04).add(pow(float(1.0).sub(clamp(dot(pN, pv), 0.0, 1.0)), 4.0).mul(0.96)).toVar();
+  const pHalf = normalize(pv.add(normalize(sunDir)));
+  const pSunSpec = pow(max(dot(pN, pHalf), 0.0), 72.0).mul(float(1.0).sub(night)).mul(max(sunDir.y, 0.0));
+  const dayTerm = skyTint.mul(float(0.04).add(pFres.mul(0.22))).mul(float(1.0).sub(night));
+  const nightTerm = vec3(0.10, 0.13, 0.20).mul(float(0.08).add(pFres.mul(0.28))).add(lampColor.mul(pFres.mul(0.05))).mul(night);
+  const sunTerm = vec3(1.0, 0.95, 0.85).mul(pSunSpec.mul(0.45));
+  const rippleGlow = rippleRing.mul(
+    skyTint.mul(0.08).mul(float(1.0).sub(night))
+      .add(vec3(0.28, 0.34, 0.46).mul(0.22).add(lampColor.mul(0.10)).mul(night)),
+  );
+  return puddle.mul(dayTerm.add(nightTerm).add(sunTerm).add(rippleGlow));
+}).setLayout({
+  name: 'fePuddleSpec',
+  type: 'vec3',
+  inputs: [
+    { name: 'ripSlope', type: 'vec2' },
+    { name: 'viewDir', type: 'vec3' },
+    { name: 'sunDir', type: 'vec3' },
+    { name: 'skyTint', type: 'vec3' },
+    { name: 'lampColor', type: 'vec3' },
+    { name: 'night', type: 'float' },
+    { name: 'rippleRing', type: 'float' },
+    { name: 'puddle', type: 'float' },
+  ],
+});
+
 /**
  * Reusable TSL puddle darkening + Lagarde rain ripples + Fresnel sky/lamp/sun specular node (the original's `pWet`).
  * Returns `{ color, emissive, puddle }` for composing into any road/sidewalk `MeshStandardNodeMaterial`.
@@ -168,36 +223,15 @@ export function puddleOverlayNode(worldPosXZ: any, viewDir: any, baseColor: any,
     float(0.74).sub(u.uWetness.mul(0.12)),
     float(0.82).sub(u.uWetness.mul(0.12)),
     fbm2(vec2(worldPosXZ).mul(0.35).add(20.0)),
-  ).mul(u.uWetness).mul(gutterNode);
+  ).mul(u.uWetness).mul(gutterNode).toVar();
 
   const darkened = vec3(baseColor).mul(float(1.0).sub(u.uWetness.mul(0.35)).sub(puddle.mul(0.45)));
 
   const emissive = Fn(() => {
-    const w = vec2(worldPosXZ);
-    const cell = floor(w.div(0.9));
-    const at = cell.add(0.25).add(vec2(hash2(cell), hash2(cell.add(7.0))).mul(0.5)).mul(0.9);
-    const t = fract(u.uTime.mul(0.9).add(hash2(cell.add(3.0))));
-    const dVec = w.sub(at);
-    const dLen = length(dVec).add(1e-4);
-    const ring = float(1.0).sub(smoothstep(0.0, 0.04, dLen.sub(t.mul(0.42)).abs()));
-    const rainOn = step(0.02, u.uRain);
-    const rippleRing = ring.mul(float(1.0).sub(t)).mul(step(hash2(cell.add(11.0)), u.uRain)).mul(rainOn);
-    const ripSlope = dVec.div(dLen).mul(sin(dLen.sub(t.mul(0.42)).mul(38.0))).mul(rippleRing).mul(0.24);
-
-    const pN = normalize(vec3(ripSlope.x, 1.0, ripSlope.y));
-    const pv = normalize(vec3(viewDir));
-    const pFres = float(0.04).add(pow(float(1.0).sub(clamp(dot(pN, pv), 0.0, 1.0)), 4.0).mul(0.96));
-    const pHalf = normalize(pv.add(normalize(u.uSunDir)));
-    const pSunSpec = pow(max(dot(pN, pHalf), 0.0), 72.0).mul(float(1.0).sub(u.uNight)).mul(max(u.uSunDir.y, 0.0));
-
-    const dayTerm = u.uSkyTint.mul(float(0.04).add(pFres.mul(0.22))).mul(float(1.0).sub(u.uNight));
-    const nightTerm = vec3(0.10, 0.13, 0.20).mul(float(0.08).add(pFres.mul(0.28))).add(u.uLampColor.mul(pFres.mul(0.05))).mul(u.uNight);
-    const sunTerm = vec3(1.0, 0.95, 0.85).mul(pSunSpec.mul(0.45));
-    const rippleGlow = rippleRing.mul(
-      u.uSkyTint.mul(0.08).mul(float(1.0).sub(u.uNight))
-        .add(vec3(0.28, 0.34, 0.46).mul(0.22).add(u.uLampColor.mul(0.10)).mul(u.uNight)),
-    );
-    return puddle.mul(dayTerm.add(nightTerm).add(sunTerm).add(rippleGlow));
+    const w = vec2(worldPosXZ).toVar();
+    const cell = floor(w.div(0.9)).toVar();
+    const rip = puddleRippleFn(w, cell, hash2(cell), hash2(cell.add(7.0)), hash2(cell.add(3.0)), hash2(cell.add(11.0)), u.uTime, u.uRain).toVar();
+    return puddleSpecFn(rip.xy, vec3(viewDir), vec3(u.uSunDir), vec3(u.uSkyTint), vec3(u.uLampColor), float(u.uNight), rip.z, puddle);
   })();
 
   return { color: darkened, emissive, puddle };

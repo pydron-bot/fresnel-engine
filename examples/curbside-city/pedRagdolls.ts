@@ -29,7 +29,7 @@ import {
 /** What knocked a pedestrian down (the ragdoll's push). */
 export type PedKnockCause = 'car' | 'blast' | 'shot' | 'melee' | 'other';
 
-/** The pedestrian state the ragdolls read (a `SidewalkPed`). */
+/** The pedestrian state the ragdolls read (a `SidewalkPed` or an officer adapter). */
 export interface RagdollPed {
   x: number;
   z: number;
@@ -40,6 +40,39 @@ export interface RagdollPed {
   mode: string;
   timer: number;
   dormant?: boolean;
+}
+
+/** Minimal officer state fields synced into a reusable `RagdollPed` proxy. */
+export interface OfficerRagdollSource {
+  active: boolean;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  mode: string;
+  knocked: number;
+}
+
+/** Create a reusable `RagdollPed` proxy for a police officer so officers share `PedRagdolls` and `RagdollBudgetPool`. */
+export function createOfficerRagdollProxy(): RagdollPed {
+  return { x: 0, z: 0, yaw: 0, speed: 0, vx: 0, vz: 0, mode: 'chase', timer: 0, dormant: true };
+}
+
+/** Sync a police officer's current sim state into its `RagdollPed` proxy (before `pedRagdolls.step`). */
+export function syncOfficerToRagdollProxy(off: OfficerRagdollSource, proxy: RagdollPed, ragdolled: boolean): void {
+  const down = off.mode === 'down' || off.knocked > 0;
+  if (!ragdolled) {
+    proxy.x = off.x;
+    proxy.z = off.z;
+    proxy.yaw = off.yaw;
+  }
+  proxy.vx = off.vx;
+  proxy.vz = off.vz;
+  proxy.speed = Math.hypot(off.vx, off.vz);
+  proxy.mode = down ? 'down' : off.mode;
+  proxy.timer = off.mode === 'down' ? 99 : off.knocked;
+  proxy.dormant = !off.active;
 }
 
 /** Ragdolls past the active cap that run the simple ragdoll, per tier (then the clip fall). */

@@ -79,6 +79,7 @@ describe('GamePipeline: a lost or broken GPU (6.14.1)', () => {
       failedWhy: null as string | null,
       backendName: 'WebGPU',
       perf: { renderBegin() {}, renderEnd() {} },
+      instanceCuller: { begin() {}, end() {} },
       renderer: { info: { render: { drawCalls: 0, triangles: 0 } } },
       onFatal: (m: string) => fatal.push(m),
       onLost: (m: string) => lost.push(m),
