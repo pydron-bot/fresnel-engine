@@ -33,6 +33,12 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 4. **Known gaps:**
+   - **iPhone WebGPU crash after crossing back to a map** (user report, 6.14.0): after a bridge crossing (City → Low Key → City), the render loop fails with `Render frame error (WebGPU): createCommandEncoder` (beginRender ← post.render ← renderFrame), shown over the game while a bust was in progress. That usually means the GPU device was lost, probably from memory pressure across the crossing's page reloads, or a resource used after its device was gone. To do:
+     - reproduce with repeated crossings, ideally on iOS Safari WebGPU, and watch `device.lost` (`src/webgpu/core/renderer.ts` onFatal) and memory;
+     - make sure the crossing's reload frees GPU resources before navigating (dispose the pipeline and renderer, or `device.destroy()`);
+     - on device loss, recover (rebuild the renderer, or reload with the hand-off kept) instead of spamming the error;
+     - check whether the arrival's traffic pile-up on the bridge (dozens of cars spawned there) adds to it;
+   - **water rings around cars on bridges** (user report, 6.14.0): `CurbsidePhase6World.addBody` (`examples/curbside-city/curbsidePhase6.ts`) only tests the coast field (`waterAt`), and a causeway is sea in that field. Every car on a bridge gets rings and wakes. Skip bodies on a road deck (near a causeway edge of the road graph, or above the water's height);
    - **tier-change stalls left (6.14.0):** two single-shader builds still take 0.7–1.6 s on a P1000 (`curbside-island-ground`, `curbside-island-paving`; `docs/tier-freeze-fix/REPORT.md`). Splitting those materials would remove them;
    - **title gating:** the port's title shows CHARACTER and HOW TO PLAY, which the original keeps hidden until they're unlocked;
    - **map edges (6.10.1):**
