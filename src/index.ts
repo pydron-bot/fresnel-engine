@@ -1518,3 +1518,22 @@ export {
   type DeterminismAuditResult,
   type ShaderWarmupCacheOptions,
 } from './webgpu/core/shaderCache';
+export {
+  CLUSTERED_MAX_LIGHTS,
+  CLUSTERED_MAX_PER_CLUSTER,
+  CLUSTERED_TIER_BUDGETS,
+  CLUSTERED_LIGHTING_ID,
+  computeSpotBoundingSphere,
+  computeClusterZSlice,
+  projectViewSphereToUV,
+  ClusteredLightManager,
+  addClusteredLighting,
+  removeClusteredLighting,
+  type ClusteredLightKind,
+  type ClusteredLightDesc,
+  type ClusteredLightHandle,
+  type ClusteredTierBudget,
+  type ClusteredLightingOptions,
+  type ClusteredLightingStats,
+  type ClusteredLightingFeatureOptions,
+} from './webgpu/lighting/clusteredLights';
