@@ -121,6 +121,8 @@ const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; 
   cool: { lift: [0.0, 0.01, 0.03], gamma: [0.97, 1.0, 1.04], gain: [0.94, 1.0, 1.06], sat: 0.95, contrast: 1.06 },
   cinematic: { lift: [0.0, 0.02, 0.04], gamma: [1.0, 1.0, 0.98], gain: [1.06, 1.0, 0.9], sat: 1.12, contrast: 1.12 },
   bleach: { lift: [0.02, 0.02, 0.02], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 0.45, contrast: 1.25 },
+  // 6.14: a phone-camera look: AgX mutes bright saturated colour (sunsets), this puts it back.
+  vivid: { lift: [0.0, 0.0, 0.01], gamma: [1.0, 1.0, 1.0], gain: [1.03, 1.0, 0.98], sat: 1.4, contrast: 1.12 },
 };
 
 function smooth(a: number, b: number, x: number): number {

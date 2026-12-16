@@ -71,6 +71,8 @@ export interface AtmosphereSystem {
   uSnow: N & { value: number };
   /** Optical double rainbow strength (0..1) evaluated in post when sun & rain coincide. */
   uRainbow: N & { value: number };
+  /** Sun disc on/off (1/0) in `skyMesh`; GameSky turns it off while baking the IBL from the sky (6.14). */
+  sunDisc: N & { value: number };
   /** Atmosphere-derived zenith/horizon sky colours for fog & IBL harmony. */
   horizonColor: THREE.Color;
   zenithColor: THREE.Color;
@@ -92,6 +94,8 @@ export interface AtmosphereSystem {
     manualCloudCov: number;
     manualCloudType: number;
     manualSnow: number;
+    /** 6.14 aerosol (haze) multiplier on Mie scattering: bigger, brighter glow round a low sun (default 1). */
+    aerosol?: number;
     underwater: number;
     autoExposureOn: boolean;
     manualExposure: number;
@@ -364,6 +368,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
 
   const sys: AtmosphereSystem = {
     skyMesh,
+    sunDisc: uSunDisc,
     skyViewTex,
     uSnow,
     uRainbow,
@@ -428,7 +433,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       uRainbow.value = weather.rainbow * (1 - night) * (1 - opts.underwater);
 
       // ---- E1: Re-bake Hillaire Transmittance & Sky-View LUTs only when parameters move
-      const mieScale = 1.0 + weather.rain * 1.45 + weather.snow * 0.85;
+      const mieScale = (1.0 + weather.rain * 1.45 + weather.snow * 0.85) * Math.max(0.2, opts.aerosol ?? 1);
       const needTrans = rayleighSpace !== lastSpace || Math.abs(mieScale - lastMieScale) > 0.08;
       if (needTrans) {
         lastSpace = rayleighSpace;

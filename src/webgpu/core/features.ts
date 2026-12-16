@@ -475,7 +475,7 @@ export const GROUPS: Group[] = [
       { key: 'motionBlur', label: 'Motion blur', kind: 'toggle',
         what: 'Velocity-buffer motion blur: each pixel\'s screen movement since last frame is read from the renderer\'s velocity buffer (so moving objects blur too, not only the camera) and the image is smeared along it. Orbit fast to see it.',
         seen: 'Racing games, GTA V, RDR2.', cost: 'medium' },
-      { key: 'grade', label: 'Colour grading', kind: 'select', options: ['off', 'warm', 'cool', 'cinematic', 'bleach'],
+      { key: 'grade', label: 'Colour grading', kind: 'select', options: ['off', 'warm', 'cool', 'cinematic', 'bleach', 'vivid'],
         what: 'A final colour pass (lift, gamma, gain, saturation, contrast) to give the image a mood, like grading a film.',
         seen: 'Every game has a "look"; RDR2\'s warm painterly tone.', cost: 'free' },
       { key: 'lens', label: 'Vignette, aberration & grain', kind: 'toggle',

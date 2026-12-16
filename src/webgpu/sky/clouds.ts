@@ -852,7 +852,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       // 6.13.2: at 7.6 km the sun is gone ~2.8° below the horizon; past that the high layer is only sky-lit.
       const ciDip = Math.sqrt((2 * CIRRUS_ALT) / R_EARTH);
       const ciLit = smoothstep(-ciDip - 0.006, -ciDip + 0.004, asin(clamp(u.sunDir.y, -1, 1)));
-      const lit = u.cirrusCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86))).mul(mix(float(0.22), float(1), ciLit)).toVar();
+      // 6.14: the same per-altitude low-sun light as the volumetric decks (7.6 km sees the sun ~2.8° past sunset).
+      const elCi = asin(clamp(u.sunDir.y, -1, 1)).add(ciDip);
+      const elCiC = max(elCi, 0.0035);
+      const amCi = float(1).div(sin(elCiC).add(pow(elCiC.mul(57.29578).add(6.07995), -1.6364).mul(0.50572)));
+      const tCi = exp(vec3(0.06, 0.14, 0.27).mul(Math.exp(-CIRRUS_ALT / 8000)).mul(amCi).negate());
+      const lowCi = float(1).sub(smoothstep(0.03, 0.2, elCi)).mul(float(1).sub(u.night.mul(0.5))).mul(ciLit);
+      const ciCol = mix(u.cirrusCol, tCi.div(max(tCi.x, 1e-4)).mul(pow(tCi.x, 0.3)).mul(1.35), lowCi);
+      const lit: N = ciCol.mul(float(1.45).add(halo.mul(sunUp))).mul(float(1).sub(u.night.mul(0.86))).mul(mix(float(0.22), float(1), ciLit)).toVar();
 
       // Cirrus.
       const rawWisp = s1.r.mul(0.60).add(s1.g.mul(0.45)).add(s2.g.mul(0.42));
@@ -1851,17 +1858,29 @@ export class VolumetricCloudsNode extends THREE.TempNode {
                   const sunEl = asin(clamp(u.sunDir.y, -1, 1));
                   const litHere = smoothstep(dip.negate().sub(0.006), dip.negate().add(0.004), sunEl);
                   const twi = float(1).sub(smoothstep(0.0, 0.09, u.sunDir.y));
-                  const sunUpP = max(sunUp, litHere.mul(twi).mul(0.8));
+                  // 6.14 low sun, per altitude: the sun's elevation above this sample's own horizon sets both how strong
+                  // the direct light is and its colour, from the air mass it crossed (Kasten-Young) and a Rayleigh+haze
+                  // optical depth thinning with height: pale gold at 10°, golden at 5°, orange at 2°, red at 0°.
+                  const elLocal = sunEl.add(dip).toVar();
+                  const elC = max(elLocal, 0.0035);
+                  const airmass = float(1).div(sin(elC).add(pow(elC.mul(57.29578).add(6.07995), -1.6364).mul(0.50572)));
+                  const tauSun = vec3(0.06, 0.14, 0.27).mul(exp(pNow.y.div(-8000.0)));
+                  const tSunL = exp(tauSun.mul(airmass).negate()).toVar();
+                  const sunHue = tSunL.div(max(tSunL.x, 1e-4));
+                  const lowW = float(1).sub(smoothstep(0.03, 0.2, elLocal)).mul(float(1).sub(u.night.mul(0.5)));
+                  const sunColL = mix(u.sunCol, sunHue.mul(pow(tSunL.x, 0.3)).mul(1.45), lowW).toVar();
+                  const sunUpLocal = smoothstep(-0.004, 0.06, elLocal).mul(float(1).sub(smoothstep(0.85, 1.0, u.night)));
+                  const sunUpP = max(max(sunUp, sunUpLocal), litHere.mul(twi).mul(0.8));
                   // Just past their own sunset, thin sun-facing edges keep a faint pink rim (forward scattering of the
                   // last grazing light); thick cores are already silhouettes.
                   const rimBand = smoothstep(dip.negate().sub(0.012), dip.negate().sub(0.004), sunEl).mul(float(1).sub(litHere)).mul(twi);
-                  const rim = u.sunCol.mul(hg0.mul(0.12)).mul(exp(sunOD.negate().mul(1.6))).mul(rimBand);
+                  const rim = sunColL.mul(hg0.mul(0.12)).mul(exp(sunOD.negate().mul(1.6))).mul(rimBand);
                   // In the Earth's shadow at twilight there is no direct light at all (the 0.22 floor is the moon's,
                   // and comes back as night falls): those clouds go to sky-lit silhouettes.
                   // The night floor (moonlight) returns only in real night, sun below ~-10° (6.13.2; was tied to
                   // `night`, which is ~0.65 already at -5°, so late-twilight clouds came out paler than the sky).
                   const earthShadow = twi.mul(float(1).sub(litHere)).mul(float(1).sub(smoothstep(0.16, 0.22, u.sunDir.y.negate())));
-                  const direct = u.sunCol.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUpP))
+                  const direct = sunColL.mul(vec3(msSum).add(bow.mul(exp(sunOD.negate().mul(0.35))).mul(0.7))).mul(mix(float(0.22), float(2.35), sunUpP))
                     .mul(float(1).sub(earthShadow))
                     .mul(mix(float(1), float(0.55), smoothstep(0.85, 1.0, L.coverage).mul(float(1).sub(hFrac))));
 
