@@ -1,27 +1,5 @@
 # Changelog
 
-## Unreleased
-
-### Curbside: map switches about 2–3× faster
-Measured headless (SwiftShader, phone tier, `scripts/crossing-probe.mjs`; real GPUs are much faster, the split is
-what carries over): Low Key first boot 48 → 24 s, a switch to the City 55 → 19 s, back to Low Key 46 → 13 s; a cold
-City boot 82 → 52 s.
-- **Shader code that comes out the same** (`src/webgpu/core/stableShaders.ts`, installed by `GamePipeline.create`;
-  `?stableShaders=0` to compare). three r186 wrote the same material as different WGSL from build to build, so a
-  switch took up only ~30–46 of ~250 kept pipelines, even back to the same map. Buffers are now named within the
-  shader (not by a page-wide node id), each shared uniform group's members sorted by name (its layout follows), and
-  instance matrices read from a storage buffer (no instance count in the code). A first boot compiles fewer too
-  (Low Key 262 → 112 pipelines): instanced meshes that differed only in count share one.
-- **Sky textures baked once a page** (`src/webgpu/core/bakeOnce.ts`): the moon map (~3 s on a slow CPU, not the
-  ~20 ms its comment claimed) and the clouds' noise volumes; each world gets its own texture on the same pixels.
-  "World: sky" on a switch 4.2 s → 0.16 s.
-- **Versioned downloads kept by the page** (`examples/curbside-city/pageAssets.ts`): the GLBs and map JSON (`?v=`)
-  without a revalidation per file; each map gets its own copy of the bytes.
-- **Fixed:** every map switch left a KTX2 transcoder worker pool behind; the map's loader is now disposed with it.
-- **Boot timings:** every boot logs its steps (console table, `window.curbsideBootTimings`), a switch its teardown
-  and how many pipelines it took up from the last map; `window.curbsidePage.switchMap(map)` for probes;
-  `node scripts/crossing-probe.mjs [--route=lowkey,city,lowkey] [--dump=DIR] [--resources]`.
-
 ## 6.20.0
 
 ### Cloud Lab: observe mode
