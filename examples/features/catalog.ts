@@ -209,6 +209,48 @@ steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9, wind
     keywords: ['lamp', 'streaks', 'steam', 'manhole', 'night', 'wet road'],
   },
   {
+    slug: 'sky-day-night',
+    title: 'Sky, day & night',
+    summary: 'A physical sky from dawn to midnight, set by one value: sunsets, volumetric clouds, 9,096 real stars, a phased moon, meteors, lightning and contrails.',
+    area: 'Weather & World',
+    layer: 'core',
+    icon: '🌌',
+    tint: 'linear-gradient(135deg,#1b2a5c,#d0753a)',
+    about: [
+      '<code>GameSky</code> is one object. Set its <code>hour</code> and it moves the sun, colours the sky, lights the scene and fills the night. The sky is the Hillaire 2020 physical atmosphere (Rayleigh, Mie and ozone, with multiple scattering), so sunset and twilight colours come out of the physics, not a gradient. The sun is a shadow-casting key light. After dark a dim blue moonlight takes over, following the moon\'s real phase. The ambient fill and reflections are re-baked from that same sky whenever the sun moves 2°.',
+      'The night sky is real. It has the Yale Bright Star Catalogue (9,096 stars to magnitude 8) turning with sidereal time, a procedural Milky Way on the true galactic plane, the planets, and a moon lit at its true phase angle with earthshine. Stars come out one by one in twilight, as each beats the brightness of the sky behind it. Light pollution (Bortle 1–9) and a bright moon drown the faint ones. Meteors fall at the real shower rates for the date, times a multiplier.',
+      'Weather goes on the same object. Volumetric clouds come from any WMO genus (<code>setCloudType</code>). Cloud-to-ground lightning has a stepped leader, a return stroke and restrikes, and it lights the clouds and the scene. Airliners at 9–12 km lay contrails that spread and drift with the wind; humidity sets how long they last.',
+      'Drag <b>Hour</b>, or turn on the <b>Time-lapse</b>. Press <b>L</b> for lightning, <b>P</b> for a plane and <b>F</b> for a fireball.',
+    ],
+    cost: [
+      ['Sky dome', '1 draw, written before the scene with no depth. Its sky-view LUT (128×64, half float) is re-baked on the CPU and uploaded only when the sun moves (atmosphere.ts: TRANS_W/SKY_W)'],
+      ['Night sky', 'stars, planets, comets and meteors: one draw each, drawn just after the dome (nightSky.ts). The moon is part of the dome shader'],
+      ['Clouds', 'ray-marched in the post chain on Medium and above (one ray per 4×4 block per frame, 2×2 near the deck). 64³ shape and 32³ detail RGBA8 3D noise textures. Phone tier: flat clouds; Low: none (GUIDE §2.4)'],
+      ['Ambient light', 'a PMREM cube bake each time the sun moves more than 2° (<code>envRefreshDegrees</code>), so a fast time-lapse re-bakes often (GUIDE §2.4)'],
+      ['Shadows', 'one camera-centred sun/moon shadow map, 2048² (1024² on Phone and Low)'],
+      ['Contrails', '3 draws (trails, heads, aircraft), at most 32 trails. Trail bodies age on the GPU; the CPU builds only the heads, 0.15 ms a frame for a full sky (GUIDE, 6.19)'],
+      ['Lightning', '1 draw; up to 3 bolts at once, 12 polylines each (lightning.ts)'],
+      ['Downloads', 'none: the star catalogue is 6 bytes a star in code, the moon and noise are baked procedurally'],
+    ],
+    snippet: `const sky = new GameSky(scene, pipeline, {
+  hour: 17.75, envSource: 'atmosphere',
+  meteorRate: 10, contrails: { traffic: 30, humidity: 0.7 },
+});
+sky.setCloudType('Fair-weather mix');
+sky.lightPollution = 3;       // Bortle 1–9
+sky.moonPhase = 0.5;          // or null: follow the date
+sky.lightning.strike(camera.position, { azimuth: 200, distance: 4000 });
+// every frame, before pipeline.render(dt):
+sky.hour = (sky.hour + dt / 60) % 24;
+sky.update(camera.position, dt);`,
+    docs: [
+      { label: 'GUIDE §2.4: GameSky', href: GH + 'docs/GUIDE.md#24-gamesky' },
+      { label: 'CHANGELOG 6.16 / 6.19 / 6.20 (night sky, lightning, contrails)', href: GH + 'CHANGELOG.md' },
+      { label: 'Cloud Lab (every control)', href: '../../cloud-lab/index.html' },
+    ],
+    keywords: ['sky', 'atmosphere', 'time of day', 'sunset', 'sunrise', 'night', 'stars', 'moon', 'milky way', 'clouds', 'lightning', 'contrails', 'meteors', 'hillaire'],
+  },
+  {
     slug: 'foliage-wind',
     title: 'Grass, trees & wind',
     summary: 'A meadow of instanced grass blades and a 3,800-tree forest that turns into flat impostors in the distance, with one wind field moving both.',
@@ -295,48 +337,6 @@ vt.update(renderer, camera, true, false);`,
     keywords: ['terrain', 'lod', 'cdlod', 'quadtree', 'virtual texture', 'clipmap', 'biome', 'pbr', 'heightmap', 'landscape'],
   },
   {
-    slug: 'sky-day-night',
-    title: 'Sky, day & night',
-    summary: 'A physical sky from dawn to midnight, set by one value: sunsets, volumetric clouds, 9,096 real stars, a phased moon, meteors, lightning and contrails.',
-    area: 'Weather & World',
-    layer: 'core',
-    icon: '🌌',
-    tint: 'linear-gradient(135deg,#1b2a5c,#d0753a)',
-    about: [
-      '<code>GameSky</code> is one object. Set its <code>hour</code> and it moves the sun, colours the sky, lights the scene and fills the night. The sky is the Hillaire 2020 physical atmosphere (Rayleigh, Mie and ozone, with multiple scattering), so sunset and twilight colours come out of the physics, not a gradient. The sun is a shadow-casting key light. After dark a dim blue moonlight takes over, following the moon\'s real phase. The ambient fill and reflections are re-baked from that same sky whenever the sun moves 2°.',
-      'The night sky is real. It has the Yale Bright Star Catalogue (9,096 stars to magnitude 8) turning with sidereal time, a procedural Milky Way on the true galactic plane, the planets, and a moon lit at its true phase angle with earthshine. Stars come out one by one in twilight, as each beats the brightness of the sky behind it. Light pollution (Bortle 1–9) and a bright moon drown the faint ones. Meteors fall at the real shower rates for the date, times a multiplier.',
-      'Weather goes on the same object. Volumetric clouds come from any WMO genus (<code>setCloudType</code>). Cloud-to-ground lightning has a stepped leader, a return stroke and restrikes, and it lights the clouds and the scene. Airliners at 9–12 km lay contrails that spread and drift with the wind; humidity sets how long they last.',
-      'Drag <b>Hour</b>, or turn on the <b>Time-lapse</b>. Press <b>L</b> for lightning, <b>P</b> for a plane and <b>F</b> for a fireball.',
-    ],
-    cost: [
-      ['Sky dome', '1 draw, written before the scene with no depth. Its sky-view LUT (128×64, half float) is re-baked on the CPU and uploaded only when the sun moves (atmosphere.ts: TRANS_W/SKY_W)'],
-      ['Night sky', 'stars, planets, comets and meteors: one draw each, drawn just after the dome (nightSky.ts). The moon is part of the dome shader'],
-      ['Clouds', 'ray-marched in the post chain on Medium and above (one ray per 4×4 block per frame, 2×2 near the deck). 64³ shape and 32³ detail RGBA8 3D noise textures. Phone tier: flat clouds; Low: none (GUIDE §2.4)'],
-      ['Ambient light', 'a PMREM cube bake each time the sun moves more than 2° (<code>envRefreshDegrees</code>), so a fast time-lapse re-bakes often (GUIDE §2.4)'],
-      ['Shadows', 'one camera-centred sun/moon shadow map, 2048² (1024² on Phone and Low)'],
-      ['Contrails', '3 draws (trails, heads, aircraft), at most 32 trails. Trail bodies age on the GPU; the CPU builds only the heads, 0.15 ms a frame for a full sky (GUIDE, 6.19)'],
-      ['Lightning', '1 draw; up to 3 bolts at once, 12 polylines each (lightning.ts)'],
-      ['Downloads', 'none: the star catalogue is 6 bytes a star in code, the moon and noise are baked procedurally'],
-    ],
-    snippet: `const sky = new GameSky(scene, pipeline, {
-  hour: 17.75, envSource: 'atmosphere',
-  meteorRate: 10, contrails: { traffic: 30, humidity: 0.7 },
-});
-sky.setCloudType('Fair-weather mix');
-sky.lightPollution = 3;       // Bortle 1–9
-sky.moonPhase = 0.5;          // or null: follow the date
-sky.lightning.strike(camera.position, { azimuth: 200, distance: 4000 });
-// every frame, before pipeline.render(dt):
-sky.hour = (sky.hour + dt / 60) % 24;
-sky.update(camera.position, dt);`,
-    docs: [
-      { label: 'GUIDE §2.4: GameSky', href: GH + 'docs/GUIDE.md#24-gamesky' },
-      { label: 'CHANGELOG 6.16 / 6.19 / 6.20 (night sky, lightning, contrails)', href: GH + 'CHANGELOG.md' },
-      { label: 'Cloud Lab (every control)', href: '../../cloud-lab/index.html' },
-    ],
-    keywords: ['sky', 'atmosphere', 'time of day', 'sunset', 'sunrise', 'night', 'stars', 'moon', 'milky way', 'clouds', 'lightning', 'contrails', 'meteors', 'hillaire'],
-  },
-  {
     slug: 'shadows-gi',
     title: 'Shadows & bounced light',
     summary: 'Paged virtual shadow maps that stay sharp from your feet to 440 m out, and probe + screen-space GI that lifts the shade with light bounced off sunlit surfaces.',
@@ -376,6 +376,58 @@ gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith
       { label: 'gi.ts', href: GH + 'src/webgpu/lighting/gi.ts' },
     ],
     keywords: ['shadows', 'vsm', 'virtual shadow maps', 'clipmap', 'gi', 'global illumination', 'ssgi', 'probes', 'sdf', 'bounce'],
+  },
+  {
+    slug: 'post-optics',
+    title: 'Reflections, god rays & lens',
+    summary: 'Hi-Z screen-space reflections, god rays, shadowed volumetric light and a physical bokeh lens, all in the pipeline\'s post chain.',
+    area: 'Post & Grade',
+    layer: 'core',
+    icon: '📷',
+    tint: 'linear-gradient(135deg,#3a1f4a,#1f3a5c)',
+    about: [
+      'A roofed hall with a polished floor, lit only through a lattice gate that faces a low sun. Every effect here is part of <code>GamePipeline</code>\'s post chain (<code>buildPost</code>). You switch them with <code>set()</code> and the runtime setters.',
+      '<b>Screen-space reflections</b> trace the depth buffer at half resolution. They walk a 5-level min-depth pyramid (Hi-Z), refine each hit, and blend the result over 8 frames. A surface takes part through <code>material.userData.reflectivity</code>, a TSL node from 0 to 1. Only what is on screen can be reflected, so the reflections fade at the screen edges. <b>Trace</b> compares the refined trace with three.js\'s <code>SSRNode</code>.',
+      '<b>God rays</b> march 24 steps from each pixel toward the sun on screen at half resolution, looking for open sky in the depth buffer. They cost nothing while the sun is off screen. <b>Volumetric light</b> marches the first 60 m of air against a depth map drawn from the sun, so the gate\'s bars cast real shadows through the haze, even with the sun off screen. <b>Haze density</b> is the frame\'s <code>fogMul</code>.',
+      '<b>Depth of field</b> works out a physical circle of confusion from the focus distance and f-stop. It blurs the near and far layers apart and shapes highlights with 5 to 8 aperture blades. The <b>lens</b> pass adds a vignette, chromatic aberration toward the edges and film grain. <b>Split</b> is the chain\'s own before/after wipe: on the left the raw scene pass (Reinhard), on the right the full chain.',
+      'The strength sliders, focus, aperture, blades and haze are uniforms: changing them never rebuilds anything. The volumetric, DoF, lens and trace-quality switches rebuild the chain once, behind a short "Applying graphics settings…" notice. AgX grading, the bloom\'s day/night energy and neon road reflections are on the <a href="../colour-grade/index.html">Colour grade &amp; neon</a> page.',
+    ],
+    cost: [
+      ['SSR', '~0.75 ms at 1280×720 on High (Quadro P1000, Curbside; docs/OPTIMIZATION_BACKLOG.md item 0). At strength 0 it skips its pyramid, trace and history passes (CHANGELOG 6.17.3). Also needs the normals and reflectivity pre-pass, which is a second draw of the scene.'],
+      ['SSR passes', '5 Hi-Z depth levels from half resolution, a half-res trace (1 ray, or 2 on new glossy pixels), an 8-frame history, then a full-res composite (ssr.ts, hiz.ts)'],
+      ['God rays', '1 half-res pass, 24 depth taps a pixel, drawn only while the sun is on screen (post.ts GodRaysNode). Not timed on its own.'],
+      ['Volumetric light', 'a 1024² depth map from the sun, redrawn only when the sun or camera moves. Then either half res with 16 steps, history and a depth-aware upsample, or full res with 40 steps every frame (volumetric.ts). Rated "high" in features.ts. Not timed on its own.'],
+      ['Depth of field', '1 half-res gather pass (24 golden-angle taps) and a full-res composite (cameraOptics.ts CinematicDofNode)'],
+      ['Lens', '1 full-screen pass. With SMAA on, it also keeps SMAA\'s blend out of the output pass, which adds one more pass (CHANGELOG 6.21.0).'],
+      ['Bloom', '0.43 ms at 1280×720 on High (P1000; OPTIMIZATION_BACKLOG item 0). 7 half-size levels down and back up (bloom.ts).'],
+      ['Default tiers', 'SSR and volumetric light: Ultra · god rays and lens: Medium and up · DoF: off on every tier (features.ts PRESETS)'],
+    ],
+    snippet: `const pipeline = await GamePipeline.create(scene, camera, {
+  settings: { volumetric: true, lens: true },
+});
+const sky = new GameSky(scene, pipeline, { hour: 17.6 });
+floorMat.userData.reflectivity = float(0.8); // what SSR traces (0 = skip)
+
+pipeline.set('ssr', true);        // compile it in (setSsr alone: High/Ultra)
+pipeline.setSsr(1);               // strength; 0 idles it, no rebuild
+pipeline.godRaysStrength = 1.4;   // uniform
+pipeline.set('dof', 'cinematic bokeh');
+pipeline.setDof(1, 6.5);          // focus at 6.5 m
+pipeline.set('dofFstop', 1.8);    // uniform
+pipeline.setBloomStrength(0.9);
+
+// every frame
+sky.update(camera.position, dt);
+pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
+    docs: [
+      { label: 'Guide: GamePipeline settings and setters', href: GH + 'docs/GUIDE.md' },
+      { label: 'ssr.ts (refined SSR)', href: GH + 'src/webgpu/post/ssr.ts' },
+      { label: 'volumetric.ts', href: GH + 'src/webgpu/post/volumetric.ts' },
+      { label: 'cameraOptics.ts (bokeh DoF)', href: GH + 'src/webgpu/post/cameraOptics.ts' },
+      { label: 'Optimization backlog item 0 (post-pass timings)', href: GH + 'docs/OPTIMIZATION_BACKLOG.md' },
+      { label: 'Colour grade & neon (AgX, bloom energy)', href: '../colour-grade/index.html' },
+    ],
+    keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z'],
   },
 ];
 
