@@ -437,6 +437,8 @@ class GodRaysNode extends THREE.TempNode {
   private lastW = 0;
   private lastH = 0;
   private built = false;
+  /** One texel of the half-resolution rays target (for the 4-tap smoothing where they're read). */
+  private readonly uTexel = uniform(new THREE.Vector2(1, 1));
 
   constructor(
     private readonly depthTex: N,
@@ -469,6 +471,7 @@ class GodRaysNode extends THREE.TempNode {
       this.lastW = w;
       this.lastH = h;
       this.rt.setSize(w, h);
+      this.uTexel.value.set(1 / w, 1 / h);
     }
     renderer.autoClear = false;
     postQuad.material = this.mat;
@@ -507,7 +510,11 @@ class GodRaysNode extends THREE.TempNode {
 
   setup(builder: THREE.NodeBuilder): N {
     if (!this.built) this.buildMaterial(context((builder as N).getSharedContext()));
-    return texture(this.rt.texture, screenUV);
+    // 4 bilinear taps a texel off on the diagonals (a 4×4 box at half resolution): smooths the march's per-pixel jitter,
+    // which otherwise shows as grain wherever the rays cross a dark surface.
+    const tx = this.uTexel as N;
+    const at = (x: number, y: number) => texture(this.rt.texture, screenUV.add(tx.mul(vec2(x, y))));
+    return at(-1, -1).add(at(1, -1)).add(at(-1, 1)).add(at(1, 1)).mul(0.25);
   }
 
   dispose(): void {
