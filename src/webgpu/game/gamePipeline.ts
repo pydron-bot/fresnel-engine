@@ -304,6 +304,10 @@ export class GamePipeline {
   private bloomThresholdValue = 0.9;
   private ssrStrength = 1;
   private motionBlurStrength = 1;
+  /** Scale on the god rays (1 = the engine's default); a uniform, never a rebuild. */
+  godRaysStrength = 1;
+  /** Falloff of the god rays' source round the sun (28 = the engine's default; lower reaches further out). */
+  godRaysSpread = 28;
   private dofFocus = 12;
   private time = 0;
   private dirty = true;
@@ -1269,6 +1273,8 @@ export class GamePipeline {
     const govOn = !!this.governor?.enabled && !this.inInternalRender;
     f.ssrStrength = govOn ? this.ssrStrength * this.governor.budget.ssrScale : this.ssrStrength;
     f.motionBlurStrength = govOn ? this.motionBlurStrength * this.governor.budget.motionBlurScale : this.motionBlurStrength;
+    f.godRaysStrength = this.godRaysStrength;
+    f.godRaysSpread = this.godRaysSpread;
     f.nightLook = String(this.settings.nightLook ?? 'Purkinje');
     // `extra` holds for this frame only: written onto the persistent frame and put back after (until 6.7.0 it was
     // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).

@@ -86,6 +86,10 @@ export interface PostFrame {
   ssrStrength?: number;
   /** Runtime intensity of motion blur (0..1; default 1). Fades the compiled effect without rebuilding the chain. */
   motionBlurStrength?: number;
+  /** Scale on the god rays (default 1; uniform only, no rebuild). */
+  godRaysStrength?: number;
+  /** Falloff of the god rays' source round the sun (default 28; lower: cloud gaps further from the sun cast shafts). */
+  godRaysSpread?: number;
   /** v1.0.0 Interactive Before/After Split-Screen Wipe (`enabled`, normalized divider `x ∈ [0..1]`). */
   splitWipe?: boolean;
   splitX?: number;
@@ -440,6 +444,10 @@ class GodRaysNode extends THREE.TempNode {
     private readonly uAspect: N,
     private readonly uGodStrength: { value: number } & N,
     private readonly depthZero = false,
+    /** The volumetric clouds' output at a uv (a = transmittance): clouds block the sun too, so shafts break through gaps. */
+    private readonly cloudSample: ((uv: N) => N) | null = null,
+    /** Falloff of the source round the sun (exp(-spread · r²), r in screen heights): lower lets gaps further out shine. */
+    private readonly uSpread: N = float(28),
   ) {
     super('vec4');
     this.rt = new THREE.RenderTarget(1, 1, { type: THREE.UnsignedByteType, depthBuffer: false });
@@ -485,8 +493,10 @@ class GodRaysNode extends THREE.TempNode {
       Loop(steps, () => {
         p.addAssign(delta);
         const off = p.sub(this.uSunUv).mul(vec2(this.uAspect, 1));
-        const disc = exp(dot(off, off).mul(-28));
-        acc.addAssign(step(0.99999, this.depthTex.sample(clamp(p, 0, 1)).r).mul(disc).mul(w));
+        const disc = exp(dot(off, off).mul(this.uSpread.negate()));
+        const q = clamp(p, 0, 1);
+        const open = step(0.99999, this.depthTex.sample(q).r);
+        acc.addAssign((this.cloudSample ? open.mul(this.cloudSample(q).a) : open).mul(disc).mul(w));
         w.mulAssign(0.96);
       });
       const v = clamp(acc.div(steps), 0, 1);
@@ -777,7 +787,7 @@ export function buildPost(
     const k: N = uFalloff.mul(dirY);
     return select(abs(k).greaterThan(1e-4), uDensity.mul(e0.sub(e1)).div(k), uDensity.mul(e0).mul(dist));
   };
-  const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1);
+  const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1), uGodSpread = uniform(28);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
   const uSsrStrength = uniform(1);
   const uNear = uniform(camera.near);
@@ -1197,7 +1207,8 @@ export function buildPost(
   let godRaysNode: GodRaysNode | null = null;
   if (s.godrays && final) {
     const c = color;
-    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth));
+    const cn = cloudsNode;
+    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth, cn ? (uv: N) => cn.sampleOutput(uv) : null, uGodSpread));
     const rays = godRaysNode as N;
     color = Fn(() => {
       const add = select(uGodStrength.greaterThan(0.001), uGodCol.mul(rays.r).mul(uGodStrength), vec3(0));
@@ -1726,8 +1737,9 @@ export function buildPost(
       const inFront = f.sunDir.dot(camera.getWorldDirection(fwd)) > 0;
       uSunUv.value.set(sunNdc.x * 0.5 + 0.5, 0.5 - sunNdc.y * 0.5);
       const onScreen = smooth(1.6, 1.0, Math.max(Math.abs(sunNdc.x), Math.abs(sunNdc.y)));
-      uGodStrength.value = inFront ? 0.55 * onScreen * smooth(-0.03, 0.06, el) * day * (1 - uw) : 0;
+      uGodStrength.value = inFront ? 0.55 * onScreen * smooth(-0.03, 0.06, el) * day * (1 - uw) * Math.max(0, f.godRaysStrength ?? 1) : 0;
       uGodCol.value.copy(f.sunColor).multiplyScalar(0.9);
+      uGodSpread.value = f.godRaysSpread ?? 28;
       // Motion blur as long as a 60 fps camera's shutter, whatever the frame rate.
       uMotion.value = Math.min(1.5, 0.75 / 60 / Math.max(f.dt, 1 / 240)) * Math.max(0, f.motionBlurStrength ?? 1);
       if (mbSrc) {

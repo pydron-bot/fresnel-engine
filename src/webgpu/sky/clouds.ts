@@ -1546,6 +1546,8 @@ export class VolumetricCloudsNode extends THREE.TempNode {
   private readonly marchTex: N;
   private readonly histTex: N;
   private readonly outTex: N;
+  /** Outside samplers of the resolved clouds (`sampleOutput`), kept on the current history target. */
+  private readonly outSamplers: N[] = [];
   private readonly uSubOffset = uniform(new THREE.Vector2(0, 0));
   private readonly uValid = uniform(0);
   private readonly uHalfRes = uniform(new THREE.Vector2(1, 1));
@@ -1697,6 +1699,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     cloudQuad.render(renderer);
     this.cur = next;
     this.outTex.value = this.histRTs[next].texture;
+    for (const t of this.outSamplers) t.value = this.histRTs[next].texture;
     this.uValid.value = 1;
 
     THREE.RendererUtils.restoreRendererState(renderer, cloudState);
@@ -1710,6 +1713,16 @@ export class VolumetricCloudsNode extends THREE.TempNode {
   setup(): N {
     if (!this.built) this.buildMaterials();
     return this.outTex;
+  }
+
+  /**
+   * The resolved clouds at `uv` (rgb in-scattered light, a = transmittance), for other passes such as god rays.
+   * Unlike `.sample()` on the node, it follows the history target as it swaps each frame.
+   */
+  sampleOutput(uv: N): N {
+    const t = texture(this.histRTs[this.cur].texture, uv);
+    this.outSamplers.push(t);
+    return t;
   }
 
   private buildMaterials(): void {
