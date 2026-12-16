@@ -294,6 +294,48 @@ vt.update(renderer, camera, true, false);`,
     ],
     keywords: ['terrain', 'lod', 'cdlod', 'quadtree', 'virtual texture', 'clipmap', 'biome', 'pbr', 'heightmap', 'landscape'],
   },
+  {
+    slug: 'sky-day-night',
+    title: 'Sky, day & night',
+    summary: 'A physical sky from dawn to midnight, set by one value: sunsets, volumetric clouds, 9,096 real stars, a phased moon, meteors, lightning and contrails.',
+    area: 'Weather & World',
+    layer: 'core',
+    icon: '🌌',
+    tint: 'linear-gradient(135deg,#1b2a5c,#d0753a)',
+    about: [
+      '<code>GameSky</code> is one object. Set its <code>hour</code> and it moves the sun, colours the sky, lights the scene and fills the night. The sky is the Hillaire 2020 physical atmosphere (Rayleigh, Mie and ozone, with multiple scattering), so sunset and twilight colours come out of the physics, not a gradient. The sun is a shadow-casting key light. After dark a dim blue moonlight takes over, following the moon\'s real phase. The ambient fill and reflections are re-baked from that same sky whenever the sun moves 2°.',
+      'The night sky is real. It has the Yale Bright Star Catalogue (9,096 stars to magnitude 8) turning with sidereal time, a procedural Milky Way on the true galactic plane, the planets, and a moon lit at its true phase angle with earthshine. Stars come out one by one in twilight, as each beats the brightness of the sky behind it. Light pollution (Bortle 1–9) and a bright moon drown the faint ones. Meteors fall at the real shower rates for the date, times a multiplier.',
+      'Weather goes on the same object. Volumetric clouds come from any WMO genus (<code>setCloudType</code>). Cloud-to-ground lightning has a stepped leader, a return stroke and restrikes, and it lights the clouds and the scene. Airliners at 9–12 km lay contrails that spread and drift with the wind; humidity sets how long they last.',
+      'Drag <b>Hour</b>, or turn on the <b>Time-lapse</b>. Press <b>L</b> for lightning, <b>P</b> for a plane and <b>F</b> for a fireball.',
+    ],
+    cost: [
+      ['Sky dome', '1 draw, written before the scene with no depth. Its sky-view LUT (128×64, half float) is re-baked on the CPU and uploaded only when the sun moves (atmosphere.ts: TRANS_W/SKY_W)'],
+      ['Night sky', 'stars, planets, comets and meteors: one draw each, drawn just after the dome (nightSky.ts). The moon is part of the dome shader'],
+      ['Clouds', 'ray-marched in the post chain on Medium and above (one ray per 4×4 block per frame, 2×2 near the deck). 64³ shape and 32³ detail RGBA8 3D noise textures. Phone tier: flat clouds; Low: none (GUIDE §2.4)'],
+      ['Ambient light', 'a PMREM cube bake each time the sun moves more than 2° (<code>envRefreshDegrees</code>), so a fast time-lapse re-bakes often (GUIDE §2.4)'],
+      ['Shadows', 'one camera-centred sun/moon shadow map, 2048² (1024² on Phone and Low)'],
+      ['Contrails', '3 draws (trails, heads, aircraft), at most 32 trails. Trail bodies age on the GPU; the CPU builds only the heads, 0.15 ms a frame for a full sky (GUIDE, 6.19)'],
+      ['Lightning', '1 draw; up to 3 bolts at once, 12 polylines each (lightning.ts)'],
+      ['Downloads', 'none: the star catalogue is 6 bytes a star in code, the moon and noise are baked procedurally'],
+    ],
+    snippet: `const sky = new GameSky(scene, pipeline, {
+  hour: 17.75, envSource: 'atmosphere',
+  meteorRate: 10, contrails: { traffic: 30, humidity: 0.7 },
+});
+sky.setCloudType('Fair-weather mix');
+sky.lightPollution = 3;       // Bortle 1–9
+sky.moonPhase = 0.5;          // or null: follow the date
+sky.lightning.strike(camera.position, { azimuth: 200, distance: 4000 });
+// every frame, before pipeline.render(dt):
+sky.hour = (sky.hour + dt / 60) % 24;
+sky.update(camera.position, dt);`,
+    docs: [
+      { label: 'GUIDE §2.4: GameSky', href: GH + 'docs/GUIDE.md#24-gamesky' },
+      { label: 'CHANGELOG 6.16 / 6.19 / 6.20 (night sky, lightning, contrails)', href: GH + 'CHANGELOG.md' },
+      { label: 'Cloud Lab (every control)', href: '../../cloud-lab/index.html' },
+    ],
+    keywords: ['sky', 'atmosphere', 'time of day', 'sunset', 'sunrise', 'night', 'stars', 'moon', 'milky way', 'clouds', 'lightning', 'contrails', 'meteors', 'hillaire'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {

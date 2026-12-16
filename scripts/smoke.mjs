@@ -59,6 +59,8 @@ const PAGES = [
   { name: 'feature-clustered-lighting', path: 'features/clustered-lighting/index.html', query: 'tier=high&lights=128', keys: ['KeyH', 'KeyS', 'KeyS', 'KeyH'], vulkan: true, waitFrames: 2 },
   { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
+  // Sky, day & night: night (stars, moon), a lightning strike, a plane, a fireball, the time-lapse, then noon.
+  { name: 'feature-sky-day-night', path: 'features/sky-day-night/index.html', keys: ['Digit4', 'KeyL:600', 'KeyP', 'KeyF', 'Space', 'Digit2'], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
