@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Shader build stalls fixed (`ext/stall-shaders`)
+- Fixed exponential TSL DAG traversal in `puddleOverlayNode` (`src/world/puddles.ts`) by adding `.toVar()` to reused intermediates and extracting laid-out `puddleRippleFn` / `puddleSpecFn`.
+- Extracted laid-out `worldNoiseUvFn`, `sirenTermFn`, `sirenShadeFn`, `blastTermFn` (`src/world/worldLight.ts`), merged duplicate `lampOut` loops in `streetLight`, and extracted `lampGlintFn` (`src/world/lampStreaks.ts`).
+- Eliminated dead `cityLot` branches in `cityYardColour` (`examples/curbside-city/island/cityGround.ts`), deduplicated `landOnly` in `islandGround.ts`, and split `curbside-city-zones` into `curbside-zones-park` and `curbside-zones-paved`.
+- Split `island-paving` (`examples/curbside-city/island/islandPaving.ts`, `pavingNative.ts`, `islandLook.ts`) into bottom-up multi-material draw groups (`curbside-paving-walks`, `curbside-paving-streets`, `curbside-paving-decks`) with zero-AST native WGSL/GLSL pure-math helpers and `hasMedian` guarding `islandGrass`.
+- Quadro P1000 High → Phone re-trace (`docs/stall-shaders/REPORT.md`): **0 tasks > 250 ms on both backends** (max task `173.7 ms` WebGPU, `234.3 ms` WebGL 2); longest `rAF` gap `1,349.9 → 166.7 ms` WebGPU (`-87.7%`), `1,566.6 → 216.6 ms` WebGL 2 (`-86.2%`); startup prewarm `-3.1 s` WebGPU / `-1.9 s` WebGL 2.
+
 ## 6.14.0
 
 ### Tier-change freeze fix (`ext/tier-freeze-fix`)

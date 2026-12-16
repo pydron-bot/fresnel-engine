@@ -9,7 +9,7 @@ import { addWorldLight, pixelGlyphRows, type CityMapFile, type QualityTier } fro
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, scatterForest } from './forest';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
-import { buildDecks, buildPavingGeometry, pavingMaterial, type PavingZones } from './islandPaving';
+import { buildDecks, buildPavingGeometry, pavingMaterials, type PavingZones } from './islandPaving';
 import { ruralRoad, type RoadGraph } from './roadGraph';
 import { buildCityZones } from './cityGround';
 import { planIslandBuoys } from './islandBuoys';
@@ -29,6 +29,8 @@ export interface IslandLookOptions {
   /** Where the Curbside GLBs are (`…/assets/curbside/`) and the query to fetch them with (`?v=…`). */
   assetBase?: string;
   assetQuery?: string;
+  /** Active renderer backend (`'webgpu' | 'webgl'`) for native paving shader helpers. */
+  backend?: 'webgpu' | 'webgl';
 }
 
 export interface IslandLook {
@@ -69,14 +71,16 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
   const b = buildPavingGeometry(graph, map.pads ?? [], city);
   buildDecks(b, graph);
   const geo = b.build();
-  const mat = pavingMaterial({ city, country, zones, glyph: pixelGlyphRows });
-  const paving = new THREE.Mesh(geo, mat);
+  b.splitGroups(geo);
+  const hasMedian = graph.edges.some((E) => E.median > 0.1);
+  const mats = pavingMaterials({ city, country, zones, glyph: pixelGlyphRows, backend: opts.backend, hasMedian });
+  const paving = new THREE.Mesh(geo, mats);
   paving.name = 'island-paving';
   paving.receiveShadow = true;
   // After the ground (it writes no depth: each layer paints over the last, all over the ground).
   paving.renderOrder = 1;
   group.add(paving);
-  disposables.push(geo, mat);
+  disposables.push(geo, ...mats);
 
   // The island buildings (`islandBuildings.ts`): every unstyled lot's walls and roofs, the piers, the shop signs.
   const buildings = createIslandBuildings(map, country || map.surfaces.some((s) => ['woods', 'meadow', 'gravel', 'dirt', 'mountain', 'gorge'].includes(s.kind)));
@@ -93,7 +97,8 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const cityZonesMesh = buildCityZones(map, ao);
     if (cityZonesMesh) {
       group.add(cityZonesMesh);
-      disposables.push(cityZonesMesh.geometry, cityZonesMesh.material as THREE.Material);
+      const zm = cityZonesMesh.material;
+      disposables.push(cityZonesMesh.geometry, ...(Array.isArray(zm) ? zm : [zm]));
     }
   }
 
