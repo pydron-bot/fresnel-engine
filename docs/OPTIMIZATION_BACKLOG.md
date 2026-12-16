@@ -100,21 +100,23 @@ within each item (old against new, same probe) hold.
 
 ## Standard techniques, measure first
 
-### 4. Shader-compile stalls
-- In progress elsewhere (2026-12-15): branch `ext/stall-shaders` splits the island ground and paving materials
-  (`docs/stall-shaders/REPORT.md` there). Check it before starting this item.
-- Two materials still take 0.7–1.6 s to compile on a tier change on a P1000: `curbside-island-ground` and
-  `curbside-island-paving` (`docs/tier-freeze-fix/REPORT.md`, `docs/STATUS.md` known gaps).
-- Split those materials. Look at a persistent pipeline cache across visits.
+### 4. Shader-compile stalls: done (`ext/stall-shaders` merged in 6.18.0; persistent cache & determinism audit in 6.22.0)
+- Material splits (`curbside-island-ground`, `curbside-island-paving`) shipped in 6.18.0 (`docs/stall-shaders/REPORT.md`): 0 tasks > 250 ms on High → Phone tier change.
+- `src/webgpu/core/shaderCache.ts` (`ShaderWarmupCache`, `attachShaderBuildMonitor`, wired into `GamePipeline.shaderCache`): persists a per-`(version, backend, tier)` warmup manifest in `localStorage`, monitors single-material JS node-build stalls (`stallsOver(250)`), and audits cross-visit WGSL determinism (`hashShaderSource`, `auditDeterminism`).
+- **Persistent pipeline cache across visits (measured on Quadro P1000, WebGPU, Curbside High, persistent Chromium profile):**
+  - **0 stalls > 250 ms** across all 121 tracked materials (`curbside-paving-walks` 176.5–182.8 ms, `curbside-island-ground` 120.0–125.1 ms, `RTT` 116.4–204.4 ms).
+  - **121 / 121 materials (100% hitRate, 0 mismatches)** generate byte-identical WGSL across visits, so Dawn's native disk pipeline cache hits cleanly.
+  - Cold vs warm prewarm: `21,978 → 21,490 ms` (`−488 ms` / `−2.2%`). WebGPU intentionally does not expose binary `VkPipelineCache` blobs to JS; the remaining ~21 s is three r186's JS-side `WGSLNodeBuilder.build()` AST traversal across ~695 pipelines (time-sliced behind the loading screen).
 
-### 5. LOD beyond trees
-- Automatic simplified meshes for props, buildings and cars, chosen by screen size (as the forest's projected-area
-  LOD does).
-- Impostors for far city blocks, the way the forest has octahedral impostors.
+### 5. LOD beyond trees: done in 6.22.0
+- `src/webgpu/core/meshLod.ts`: automatic deterministic vertex-clustering simplification (`simplifyGeometry`), 12-triangle oriented box proxies (`buildBoxProxyGeometry`), projected pixel-diameter selection with hysteresis (`projectedScreenDiameter`, `selectLodIndex`), and cardinal horizontal impostors for far city blocks (`bakeBlockImpostor`, `BlockImpostorBatch`).
+- `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) now accepts `lod?: InstanceLodConfig` per batch, routing distant instances to simplified/proxy twins sharing the source material (0 extra compiles) and culling sub-pixel instances (`cullPx`).
+- Measured (Quadro P1000, WebGPU, 1280×720, Curbside City): High chase **590.6k → 550.2k tris (−6.8%, 213.8 instances swapped, 0.38 ms CPU)**; High 1P **583.2k → 549.1k tris (−5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws**.
 
-### 6. GPU budget governor
-- Scale resolution and effect quality to hold a target frame time, using the engine's GPU timers.
-- Dynamic resolution exists (`dynRes`); this would extend it to effects.
+### 6. GPU budget governor: done in 6.22.0
+- `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`): 6-level zero-compile escalation ladder driven by `GpuTimer` (with wall-clock fallback), scaling `renderScale`, `ssrScale`, `motionBlurScale`, `bloomScale`, `lodBias`, and `distantShadingBias` with hysteresis and cooldown.
+- Wired into `GamePipeline` (`pipeline.governor`, opt-in via `opts.governor` or `?governor=1&budgetMs=...`) and `InstanceCuller.lodBias`.
+- Measured (Quadro P1000, WebGPU, Curbside High chase, `targetMs=5.5`): **13.40 → 8.67 ms GPU (−35.3%)**, 1280×720 → 1024×576, **0 pipeline compiles**, **0 post rebuilds**.
 
 ### 7. Texture streaming: measured 2026-12-16, decals shrunk on Phone (6.17.4), streaming not built
 - **Measured** with `perf.textureMemory()` (6.17.4), Curbside Phone, 1280×720, WebGPU and WebGL 2 alike: 78 textures,
@@ -130,9 +132,11 @@ within each item (old against new, same probe) hold.
 - **Next, if memory matters:** name the generated textures (the 1531² is the biggest left: half-float or R8 formats
   where it holds masks), check whether both PMREM targets are needed, and Basis/KTX2 for the remaining loaded images.
 
-### 8. Cheaper shading for distant pixels
-- Cheaper material variants at distance.
-- Variable-rate shading, generalised from Render Lab's software VRS (`softwareVrs`).
+### 8. Cheaper shading for distant pixels: done in 6.22.0
+- `src/webgpu/core/distantShading.ts`:
+  - `createDistantMaterial()`: strips PBR maps/IBL into lightweight `MeshLambertNodeMaterial` (or matte standard) variants; integrated into `InstanceCuller` via `AutoLodLevelSpec.distantMaterial: true` (wired on Curbside High/Ultra far vehicle proxies, prewarmed at startup with 0 mid-game compiles).
+  - `distantShadingUniforms.uDistantShadingBias` & `distantDetailFactor()`: TSL distance-detail fade automatically tightened by `GpuBudgetGovernor` in `GamePipeline.render()`.
+  - `VariableRateShadingNode` & `classifyVrsRateCpu()`: generalised Drobot Weber-Fechner + depth-edge Software VRS decoupled from Render Lab's `BatchHSystem`, with distance-aware rate coarsening (`uDistantShadingBias`). Note: post-space software VRS remains opt-in (it adds a quarter-res classifier pass after shading rather than reducing fragment shader invocations in WebGPU/WebGL 2, which lack hardware VRS attachments).
 
 ## Making 6.16's occlusion culler cheaper and broader
 

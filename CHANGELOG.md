@@ -1,5 +1,45 @@
 # Changelog
 
+## 6.22.0
+
+### Performance: Shader-compile stalls & persistent warmup cache (backlog item 4)
+- New core module `src/webgpu/core/shaderCache.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `ShaderWarmupCache`: persists a per-`(version, backend, tier)` warmup manifest in `localStorage` (`StorageLike`), tracks per-material JS `NodeBuilder.build()` timings (`slowest()`, `stallsOver(250)`), and hashes generated vertex+fragment WGSL/GLSL (`hashShaderSource()`, dual-32-bit FNV-1a) to audit cross-visit shader determinism (`auditDeterminism()`).
+  - `attachShaderBuildMonitor()`: hooks three r186's `renderer._nodes.getForRender` automatically during `GamePipeline` construction, commits the manifest at the end of `GamePipeline.prewarm()`, and detaches cleanly in `dispose()`.
+- Measured on Quadro P1000 (WebGPU, Curbside High, persistent Chromium profile across cold vs repeat visit):
+  - **0 single-material stalls > 250 ms** (`curbside-paving-walks` 176.5–182.8 ms, `curbside-island-ground` 120.0–125.1 ms, `RTT` 116.4–204.4 ms).
+  - **121 / 121 materials (100% hitRate, 0 mismatches)** produce byte-identical WGSL across visits, confirming Dawn's native persistent disk pipeline cache hits cleanly.
+  - Cold vs warm prewarm: `21,978 → 21,490 ms` (`−488 ms` / `−2.2%`); WebGPU omits binary pipeline-cache export to JS, and the remaining startup cost is three r186's JS `WGSLNodeBuilder` AST traversal (already time-sliced behind the loading screen).
+- New unit tests: `tests/shaderCache.test.ts` (4 tests).
+
+### Performance: Cheaper shading for distant pixels (backlog item 8)
+- New core module `src/webgpu/core/distantShading.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `createDistantMaterial()` — strips PBR normal/roughness/metalness/bump/AO maps, clearcoat, sheen, and IBL fetches into a lightweight `MeshLambertNodeMaterial` (or matte `MeshStandardNodeMaterial`) preserving base colour, albedo map, vertex colours, emissive, and `alphaTest`.
+  - `distantShadingUniforms.uDistantShadingBias` + `distantDetailFactor()` / `evalDistantDetailFactor()` — shared TSL distance-detail fade automatically tightened by `GpuBudgetGovernor` under GPU pressure with zero compiles.
+  - `VariableRateShadingNode` + `classifyVrsRateCpu()` — generalised Drobot Weber-Fechner + depth-edge Software VRS extracted from Render Lab's `BatchHSystem` into a reusable core node with distance-aware rate coarsening (`uDistantShadingBias`).
+- Extended `AutoLodLevelSpec` (`meshLod.ts`) and `InstanceCuller` (`instanceCuller.ts`) with `distantMaterial: true`, automatically creating and disposing Lambert distant material twins for far LODs (wired on High/Ultra far vehicle proxies in `examples/curbside-city/game.ts`, prewarmed at startup with 0 mid-game compiles).
+- Wired `distantShadingUniforms.uDistantShadingBias` updates into `GamePipeline.render()`.
+- New unit tests: `tests/distantShading.test.ts` (4 tests).
+
+### Performance: GPU budget governor (backlog item 6)
+- New core module `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`, exported from `src/index.ts`):
+  - Holds a target frame budget (`targetMs`) using real GPU timestamp queries (`GpuTimer.total`) when supported, with automatic fallback to wall-clock `frameMs`.
+  - 6-level monotonic, zero-compile escalation ladder scaling drawing-buffer resolution (`renderScale`), SSR strength (`ssrScale`), motion-blur strength (`motionBlurScale`), bloom (`bloomScale`), screen-size LOD bias (`lodBias`), and distant-shading bias (`distantShadingBias`) with hysteresis, cooldown, and >250 ms hitch rejection.
+- Wired `pipeline.governor` and `pipeline.gpuTimer` into `GamePipeline` (`src/webgpu/game/gamePipeline.ts`, opt-in via `opts.governor` or `?governor=1&budgetMs=...`) and `lodBias` into `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`).
+- Measured (Quadro P1000, WebGPU, Curbside High chase, `targetMs=5.5`): escalated cleanly to L3 (`renderScale` 0.80, `ssrScale` 0, `motionBlurScale` 0, `lodBias` 1.40), cutting GPU frame time **13.40 → 8.67 ms (−35.3%)** and triangles **545.8k → 531.7k** with **0 pipeline compiles** and **0 post-chain rebuilds**.
+- New unit tests: `tests/gpuGovernor.test.ts` (4 tests).
+
+### Performance: LOD beyond trees (backlog item 5)
+- New core module `src/webgpu/core/meshLod.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `simplifyGeometry()` — fast deterministic vertex-clustering simplifier preserving normals, UVs, and vertex colours so simplified LODs share the source material with zero extra shader compiles.
+  - `buildBoxProxyGeometry()` — 12-triangle oriented bounding-box proxy with averaged vertex colour for far silhouettes.
+  - `cameraFocalY()`, `projectedScreenDiameter()`, `selectLodIndex()` — projected screen-size pixel-diameter LOD selection with hysteresis to prevent boundary popping.
+  - `bakeBlockImpostor()`, `BlockImpostorBatch`, `encodeAzimuthCell()`, `blockImpostorUv()` — cardinal horizontal impostor atlas baker and instanced billboard renderer for distant city blocks / architectural clusters.
+- Extended `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) with optional per-batch `lod?: InstanceLodConfig` (explicit or auto-generated LOD twins, sub-pixel `cullPx`, `lodEnabled` A/B toggle, `lodSwapped` and `lodTrianglesSaved` stats, full prewarm support).
+- Wired screen-size LOD in Curbside (`examples/curbside-city/game.ts`, `?nolod` to disable) for GLB traffic/civic vehicles and heavy props:
+  - Quadro P1000 (WebGPU, 1280×720): High chase **590.6k → 550.2k tris (−40.4k / −6.8%)** with 213.8 instances swapped at 0.00 ms extra culler CPU (`0.38 ms`); High 1P **583.2k → 549.1k tris (−34.1k / −5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws** (well within 165 draws / 310k tris budget).
+- New unit tests: `tests/meshLod.test.ts` (5 tests).
+
 ## 6.21.0
 
 ### Post chain: fewer full-screen passes and no needless clears (High 9.83 → 8.22 ms GPU on a P1000)

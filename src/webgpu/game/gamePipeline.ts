@@ -25,12 +25,16 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
+import { GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
+import { GpuTimer } from '../core/timing';
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
 import { InstanceCuller } from '../core/instanceCuller';
+import { distantShadingUniforms } from '../core/distantShading';
+import { attachShaderBuildMonitor, ShaderWarmupCache } from '../core/shaderCache';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
@@ -233,6 +237,8 @@ export interface GamePipelineOptions {
   backend?: 'auto' | 'webgl';
   /** Setting overrides applied after the tier preset and {@link GAME_SETTING_OVERRIDES}. */
   settings?: Settings;
+  /** Optional zero-compile GPU budget governor configuration (Item 6). Disabled by default unless `enabled: true` or `?governor=1`. */
+  governor?: GpuBudgetGovernorOptions;
   /** Tone-mapping exposure (default 1). */
   exposure?: number;
   /** Bloom intensity (energy-conserving mix = 0.3 × this); 0 disables bloom (default 0.4). */
@@ -329,6 +335,17 @@ export class GamePipeline {
    * render (shadow maps, reflections) the whole batch. `instanceCuller.enabled = false` turns it off.
    */
   readonly instanceCuller: InstanceCuller;
+  /**
+   * 6.19 (backlog item 6): zero-compile GPU budget governor scaling resolution, idle-capable effects
+   * (SSR, motion blur, bloom), LOD bias and distant shading to hold a target frame time using `GpuTimer`.
+   */
+  readonly governor: GpuBudgetGovernor;
+  /** GPU timestamp query reader (active when `renderer.trackTimestamp` is true). */
+  readonly gpuTimer: GpuTimer | null;
+  /** Persistent shader warmup manifest & WGSL determinism / compile-stall monitor (Item 4). */
+  readonly shaderCache: ShaderWarmupCache;
+  private readonly detachShaderMonitor: () => void;
+  private lastRenderTs = 0;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
   private readonly onLost: ((m: string) => void) | undefined;
@@ -351,10 +368,14 @@ export class GamePipeline {
   static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
     const holder: { pipeline: GamePipeline | null; early: string | null } = { pipeline: null, early: null };
+    const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const urlGovOn = urlParams?.get('governor') === '1' || urlParams?.get('governor') === 'true';
+    const wantTimestamps = opts.renderer?.trackTimestamp ?? (urlGovOn || opts.governor?.enabled === true ? true : false);
     const info = await createGpuRenderer({
       // Nothing in a game reads GPU timestamps (Render Lab's GpuTimer does): unread, three's WebGL 2 pools filled up
-      // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`.
-      trackTimestamp: false,
+      // and reset mid-pass (v6.6.2: "beginQuery: a query is already active"). Opt in with `renderer.trackTimestamp`
+      // or enable the GPU budget governor (`?governor=1`).
+      trackTimestamp: wantTimestamps,
       ...(opts.renderer ?? {}),
       forceWebGL: (opts.backend ?? backendFromUrl()) === 'webgl',
       onFatal,
@@ -402,6 +423,22 @@ export class GamePipeline {
     this.renderer = info.renderer;
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
+    this.gpuTimer = new GpuTimer(info.renderer);
+    this._tier = opts.tier ?? tierFromUrlOrDevice();
+    this.shaderCache = new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
+    this.detachShaderMonitor = attachShaderBuildMonitor(info.renderer, this.shaderCache);
+    const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
+    const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
+    const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
+    this.governor = new GpuBudgetGovernor({
+      ...opts.governor,
+      enabled: opts.governor?.enabled ?? urlGov,
+      targetMs: Number.isFinite(urlBudget) && urlBudget >= 4 ? urlBudget : opts.governor?.targetMs,
+      onChange: (budget, level, reason) => {
+        this.resize();
+        opts.governor?.onChange?.(budget, level, reason);
+      },
+    });
     // `?fresneldev`: expose the pipeline to automation (profiling scripts toggle settings and read GPU pass times).
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
@@ -414,13 +451,13 @@ export class GamePipeline {
     this.onApplyingChange = opts.onApplyingChange;
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
-    this._tier = opts.tier ?? tierFromUrlOrDevice();
     this.bloomStrength = opts.bloomStrength ?? 0.4;
     this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true };
     Object.assign(this.userOverrides, opts.settings ?? {});
     this.settings = { ...DEFAULTS, ...PRESETS[TIER_PRESET[this._tier]], ...GAME_SETTING_OVERRIDES, ...this.userOverrides };
     if (opts.exposure !== undefined) this.settings.exposure = opts.exposure;
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
 
     // The sky dome and water surfaces live on NO_DEPTH, transmissive glass on TRANSMISSIVE: the camera must see them.
     camera.layers.enable(NO_DEPTH);
@@ -493,6 +530,9 @@ export class GamePipeline {
     Object.assign(this.userOverrides, keep);
     Object.assign(this.settings, PRESETS[TIER_PRESET[tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    this.governor.reset();
+    this.shaderCache.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty(`tier:${tier}`);
@@ -503,6 +543,7 @@ export class GamePipeline {
     this.userOverrides[key] = value;
     if (this.settings[key] === value) return;
     this.settings[key] = value;
+    if (key === 'renderScale') this.governor.setBaseRenderScale(Number(value));
     if (key === 'renderScale' || key === 'upscaler' || key === 'aa') this.resize();
     if (key === 'shadows' || key === 'toneMap' || key === 'exposure') this.applyRendererSettings();
     if ((CHAIN_KEYS as readonly string[]).includes(key)) this.markDirty(key);
@@ -514,6 +555,9 @@ export class GamePipeline {
     for (const k of ks) delete this.userOverrides[k];
     Object.assign(this.settings, PRESETS[TIER_PRESET[this._tier]], GAME_SETTING_OVERRIDES, this.userOverrides);
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
+    this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
+    this.governor.reset();
+    this.shaderCache.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty('clearOverrides');
@@ -719,7 +763,9 @@ export class GamePipeline {
     const s = this.settings;
     const taau = s.upscaler === 'TAAU (temporal)' && s.aa !== 'MSAA 4×';
     const device = detectDevice();
-    const pr = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, Number(s.renderScale ?? 1));
+    const baseScale = Number(s.renderScale ?? 1);
+    const effScale = this.governor?.enabled ? this.governor.budget.renderScale : baseScale;
+    const pr = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, effScale);
     if (vw === this.sizeW && vh === this.sizeH && pr === this.renderer.getPixelRatio()) return;
     this.sizeW = vw;
     this.sizeH = vh;
@@ -876,8 +922,10 @@ export class GamePipeline {
       this.perf.markWarm();
       this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
       const d = this.perf.snapshot();
+      const totalMs = performanceNow() - t0;
+      this.shaderCache.commit(totalMs);
       return {
-        ms: performanceNow() - t0,
+        ms: totalMs,
         pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines,
         postRebuilds: d.postRebuilds - before.postRebuilds,
         buildMs,
@@ -1218,14 +1266,19 @@ export class GamePipeline {
     }
     if (sunDir) f.sunDir.copy(sunDir);
     f.focus = this.dofFocus;
-    f.ssrStrength = this.ssrStrength;
-    f.motionBlurStrength = this.motionBlurStrength;
+    const govOn = !!this.governor?.enabled && !this.inInternalRender;
+    f.ssrStrength = govOn ? this.ssrStrength * this.governor.budget.ssrScale : this.ssrStrength;
+    f.motionBlurStrength = govOn ? this.motionBlurStrength * this.governor.budget.motionBlurScale : this.motionBlurStrength;
     f.nightLook = String(this.settings.nightLook ?? 'Purkinje');
     // `extra` holds for this frame only: written onto the persistent frame and put back after (until 6.7.0 it was
     // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).
     this.overrides.apply(f, extra);
     // The prewarm and settings-apply frames draw every batch whole (their twins compile from `forcePrewarmState`).
-    if (!this.inInternalRender) this.instanceCuller.begin(this.camera);
+    if (!this.inInternalRender) {
+      this.instanceCuller.lodBias = govOn ? this.governor.budget.lodBias : 1;
+      distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
+      this.instanceCuller.begin(this.camera);
+    }
     try {
       this.post!.update(f);
       this.post!.render();
@@ -1236,6 +1289,16 @@ export class GamePipeline {
     } finally {
       this.instanceCuller.end();
       this.overrides.restore(f);
+      if (!this.inInternalRender) {
+        const now = performanceNow();
+        const frameMs = this.lastRenderTs > 0 ? now - this.lastRenderTs : dt * 1000;
+        this.lastRenderTs = now;
+        if (this.gpuTimer?.supported) this.gpuTimer.poll();
+        if (this.governor?.enabled) {
+          const gpuMs = this.gpuTimer?.supported && this.gpuTimer.total > 0 ? this.gpuTimer.total : null;
+          this.governor.sample({ gpuMs, frameMs });
+        }
+      }
     }
   }
 
@@ -1257,6 +1320,7 @@ export class GamePipeline {
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();
+    this.detachShaderMonitor();
     this.disposeEffects();
     this.post?.dispose();
     this.post = null;

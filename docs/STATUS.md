@@ -29,6 +29,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.19.0 | Night sky: planets, comets, meteor showers, solar and lunar eclipses (`world/solarSystem`, `meteors`, `eclipses`); contrails (`world/contrails`, GPU-aged trails); cloud shape repetition broken; audio fixes from `docs/AUDIO_REVIEW.md` (hidden-tab suspend, `AudioBus.setVolume`, voice disposal) |
 | 6.20.0 | Cloud Lab observe mode (a showcase of every cloud type, photo match and special sky); visible lightning (`LightningSystem`, `GameSky.lightning`); `WeatherSound` (rain, wind, thunder by distance); `GameSky.snow`; rain and snow falling in Cloud Lab |
 | 6.21.0 | Post chain (backlog item 0 finished): SMAA's blend in the output pass (`InlineSmaaNode`), 8-bit AA buffers, bloom without its source copy, no clears before full-screen passes on immediate-mode GPUs; High 9.83 → 8.22 ms, Medium −17%, Phone −4% (P1000). `?gputime` fixed (lost in 6.18.0's in-page host); `post-pass-probe.mjs` counts every render call; `post-shot-compare.mjs` |
+| 6.22.0 | Performance backlog items 4, 5, 6, 8: screen-size LOD beyond trees (auto-simplifier, box proxies, block impostors); `GpuBudgetGovernor` (opt-in, zero-compile; High chase 13.40 → 8.67 ms at a 5.5 ms target on a P1000); distant Lambert material LODs and a reusable Software VRS node; `ShaderWarmupCache` (0 stalls > 250 ms, WGSL identical across visits) |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
@@ -39,7 +40,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - HUD screens: WASTED/BUSTED, the full HUD, shop and progress sheets (`docs/WIRING_TASK13_UI_SCREENS.md`);
    - weather in saves (`CurbsideWeather.save()`/`restore()`), once the save is wired.
 2. **Small parity fixes** (see Known gaps below): title gating, police ragdolls, the player knocked down by gunshots.
-3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); item 4 is on `ext/stall-shaders`, then 5 (LOD beyond trees).
+3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0.
 4. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 5. **Known gaps:**
