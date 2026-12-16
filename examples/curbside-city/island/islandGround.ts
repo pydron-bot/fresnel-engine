@@ -213,24 +213,38 @@ export function createIslandGround(map: CityMapFile, graph: RoadGraph, tier: str
     const wpx = max(dw.x, dw.y).toVar();
     const out = vec3(0).toVar();
     const water = float(0).toVar();
-    If(fd.x.greaterThan(12).and(fd.y.lessThan(-12)), () => {
-      out.assign(landOnly(w, sand, wpx));
-    }).Else(() => {
-      const coast = fd.x.add(ubFbm(w.mul(0.09)).sub(0.5).mul(3)).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8)).toVar();
-      const px = clamp(fwidth(coast), 0.02, 1).toVar();
-      const beachK = float(1).sub(smoothstep(3, 20, coast.sub(sand))).toVar();
-      const day = float(1).sub(night);
-      const wave = fract(time.div(WAVE_PERIOD).add(ubNoise(w.mul(0.017)).mul(0.9)).add(ubNoise(w.mul(0.07)).mul(0.08))).toVar();
+    const isInland = fd.x.greaterThan(12).and(fd.y.lessThan(-12)).toVar();
+    const coast = float(0).toVar();
+    const px = float(0.02).toVar();
+    const beachK = float(0).toVar();
+    const wave = float(0).toVar();
+    const reach = float(0.5).toVar();
+    const edge = float(0).toVar();
+    const seaK = float(0).toVar();
+    If(isInland.not(), () => {
+      coast.assign(fd.x.add(ubFbm(w.mul(0.09)).sub(0.5).mul(3)).add(ubNoise(w.mul(0.6)).sub(0.5).mul(0.8)));
+      px.assign(clamp(fwidth(coast), 0.02, 1));
+      beachK.assign(float(1).sub(smoothstep(3, 20, coast.sub(sand))));
+      wave.assign(fract(time.div(WAVE_PERIOD).add(ubNoise(w.mul(0.017)).mul(0.9)).add(ubNoise(w.mul(0.07)).mul(0.08))));
       const run = select(wave.lessThan(0.2), sin(wave.div(0.2).mul(1.5708)), float(1).sub(smoothstep(0.2, 0.95, wave)));
-      const reach = mix(0.5, 4, beachK).toVar();
-      const edge = reach.mul(run).sub(0.6).add(ubNoise(w.mul(0.9).add(vec2(0, time.mul(0.15)))).sub(0.5).mul(0.7).mul(beachK)).toVar();
-      const seaK = smoothstep(px.negate(), px, edge.sub(coast)).toVar();
+      reach.assign(mix(0.5, 4, beachK));
+      edge.assign(reach.mul(run).sub(0.6).add(ubNoise(w.mul(0.9).add(vec2(0, time.mul(0.15)))).sub(0.5).mul(0.7).mul(beachK)));
+      seaK.assign(smoothstep(px.negate(), px, edge.sub(coast)));
       water.assign(seaK);
-      const c = vec3(0).toVar();
+    });
+    const landC = vec3(0).toVar();
+    // Single `landOnly` instantiation (previously inlined twice — once inland, once on the shore).
+    If(isInland.or(seaK.lessThan(1)), () => {
+      landC.assign(landOnly(w, sand, wpx));
+    });
+    If(isInland, () => {
+      out.assign(landC);
+    }).Else(() => {
+      const day = float(1).sub(night);
+      const c = vec3(landC).toVar();
       const wetSand = srgb(0.76, 0.66, 0.47);
       const sheen = float(0).toVar();
       If(seaK.lessThan(1), () => {
-        c.assign(landOnly(w, sand, wpx));
         const ripple = sin(dot(w, vec2(0.83, 0.55)).mul(4).add(ubNoise(w.mul(0.35)).mul(6))).mul(0.5).add(0.5);
         const dry = srgb(0.93, 0.84, 0.6).mul(float(0.93).add(ubNoise(w.mul(1.7).add(vec2(0, ubNoise(w.mul(0.4)).mul(3)))).mul(0.07)).add(ripple.mul(0.03)));
         const rim = float(1).sub(smoothstep(1.5, 4.5, coast));

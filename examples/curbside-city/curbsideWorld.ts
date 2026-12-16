@@ -145,6 +145,7 @@ export function enhanceCurbsideVisualParity(
    */
   cityRoofs: ReadonlyMap<number, { roof: string; colour: number }> | null = null,
   tier: QualityTier = 'high',
+  backend?: 'webgpu' | 'webgl',
 ): {
   /** Resolves once the map's models are in (await before the first frame). */
   ready: Promise<void>;
@@ -180,6 +181,7 @@ export function enhanceCurbsideVisualParity(
     tier,
     assetBase: typeof window === 'undefined' ? undefined : new URL('../assets/curbside/', window.location.href).href,
     assetQuery: `?v=${ENGINE_VERSION}`,
+    backend,
   });
   group.add(islandLook.group);
   disposables.push(islandLook);

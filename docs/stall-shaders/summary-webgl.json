@@ -1,0 +1,5914 @@
+{
+  "version": "6.10.1",
+  "backend": "WebGL 2",
+  "startupPrewarmMs": 22869.8,
+  "clickSyncMs": 0.6,
+  "noticeInsertMs": 0.7,
+  "noticePaintsBeforeFirstLongTask": [
+    {
+      "name": "Layout",
+      "startMs": 1.28,
+      "endMs": 2.27,
+      "durMs": 0.99
+    },
+    {
+      "name": "Paint",
+      "startMs": 2.39,
+      "endMs": 2.45,
+      "durMs": 0.06
+    },
+    {
+      "name": "Paint",
+      "startMs": 2.42,
+      "endMs": 2.45,
+      "durMs": 0.03
+    }
+  ],
+  "firstLongTaskStartMs": 141.8,
+  "tierStepMs": {
+    "fx": 3.600000023841858,
+    "ragdolls": 0.19999998807907104,
+    "pools": 0.6000000238418579,
+    "shadows": 0.800000011920929
+  },
+  "clickToDoneMs": 6215.8,
+  "longestRafGapMs": 216.6,
+  "longestRafGapAtMs": 2923.9,
+  "rafGapsOver50Ms": [
+    {
+      "atMs": 140.7,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 224,
+      "gapMs": 83.4
+    },
+    {
+      "atMs": 407.3,
+      "gapMs": 150.1
+    },
+    {
+      "atMs": 557.4,
+      "gapMs": 66.6
+    },
+    {
+      "atMs": 624,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 724,
+      "gapMs": 66.6
+    },
+    {
+      "atMs": 1057.3,
+      "gapMs": 50.1
+    },
+    {
+      "atMs": 1140.6,
+      "gapMs": 50.1
+    },
+    {
+      "atMs": 1274,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 1723.9,
+      "gapMs": 66.7
+    },
+    {
+      "atMs": 1873.9,
+      "gapMs": 66.7
+    },
+    {
+      "atMs": 2040.6,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 2140.6,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 2257.2,
+      "gapMs": 66.8
+    },
+    {
+      "atMs": 2340.6,
+      "gapMs": 66.6
+    },
+    {
+      "atMs": 2590.6,
+      "gapMs": 66.6
+    },
+    {
+      "atMs": 2757.3,
+      "gapMs": 83.3
+    },
+    {
+      "atMs": 2923.9,
+      "gapMs": 216.6
+    },
+    {
+      "atMs": 3157.3,
+      "gapMs": 66.6
+    },
+    {
+      "atMs": 3257.2,
+      "gapMs": 83.4
+    },
+    {
+      "atMs": 3673.8,
+      "gapMs": 66.7
+    },
+    {
+      "atMs": 3890.5,
+      "gapMs": 66.7
+    },
+    {
+      "atMs": 4007.2,
+      "gapMs": 100
+    },
+    {
+      "atMs": 4190.5,
+      "gapMs": 50.1
+    },
+    {
+      "atMs": 5207.1,
+      "gapMs": 50.1
+    },
+    {
+      "atMs": 5607.1,
+      "gapMs": 50.1
+    },
+    {
+      "atMs": 5973.8,
+      "gapMs": 66.6
+    }
+  ],
+  "tasksOver50MsCount": 86,
+  "tasksDuringSwitchCount": 69,
+  "tasksAfterDoneCount": 17,
+  "tasksOver50Ms": [
+    {
+      "index": 1,
+      "startMs": 141.8,
+      "durationMs": 85.9,
+      "afterDone": false,
+      "phase": "FireAnimationFrame",
+      "topEngineCallers": [
+        {
+          "fn": "setQualityAsync src/webgpu/game/gamePipeline.ts:412",
+          "ms": 82
+        },
+        {
+          "fn": "G0 examples/curbside-city/main.ts:4338",
+          "ms": 82
+        },
+        {
+          "fn": "startAsyncApply src/webgpu/game/gamePipeline.ts:816",
+          "ms": 75.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 75.5
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 75.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 74.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 19.1
+        },
+        {
+          "fn": "setSize three.webgpu.js:61546",
+          "ms": 5.6
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 3.5
+        },
+        {
+          "fn": "(program)",
+          "ms": 3.1
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.9
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "startMs": 227.8,
+      "durationMs": 79.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 79.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 79.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 79.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 79.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 79.1
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 79.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 46.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.2
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.8
+        },
+        {
+          "fn": "n three.webgpu.js:4357",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "set three.webgpu.js:69555",
+          "ms": 1.6
+        },
+        {
+          "fn": "getInputType three.webgpu.js:7436",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "startMs": 308.3,
+      "durationMs": 50.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.5
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 16.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.7
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.2
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.8
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.3
+        },
+        {
+          "fn": "getUniformFromNode three.webgpu.js:54780",
+          "ms": 1.2
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.2
+        },
+        {
+          "fn": "ia three.webgpu.js:9159",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "startMs": 359.8,
+      "durationMs": 50.9,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 42.5
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 42.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 42.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 42.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 42.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 42.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 12.9
+        },
+        {
+          "fn": "(garbage collector)",
+          "ms": 7
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 5.2
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "getOutputNode three.webgpu.js:4568",
+          "ms": 3.3
+        },
+        {
+          "fn": "setup three.webgpu.js:36294",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.2
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "startMs": 411.5,
+      "durationMs": 148.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 146.6
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 146.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 146.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 146.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 146.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 146.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 36.1
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 29.4
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 10.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 8.8
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 5.9
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 4.1
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.4
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "startMs": 560.5,
+      "durationMs": 65.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 16.5
+        },
+        {
+          "fn": "(garbage collector)",
+          "ms": 13.3
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.1
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.8
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.2
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "startMs": 626.3,
+      "durationMs": 87.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 86
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 85.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 85.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 85.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 85.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 85.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 26.4
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 16.4
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 3
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.4
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.4
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "startMs": 717.5,
+      "durationMs": 73.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 58.1
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 57.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 57.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 57.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 57.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 57.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "(garbage collector)",
+          "ms": 13.9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 7.6
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 6.5
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.1
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 2
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "startMs": 893.5,
+      "durationMs": 67.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 65
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 64.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.2
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 5.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.5
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "startMs": 979.2,
+      "durationMs": 70.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 67.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 67.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 67.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 67.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 67.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 67.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 16.1
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.8
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.8
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.4
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 2.8
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "startMs": 1054.3,
+      "durationMs": 65.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 63.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 63.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 63.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 63.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 63.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 63.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.9
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 4.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.3
+        },
+        {
+          "fn": "setup three.webgpu.js:8938",
+          "ms": 1.7
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 1.3
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "startMs": 1134,
+      "durationMs": 64.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 64.4
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 64.4
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 64.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.6
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "setupVarying three.webgpu.js:9703",
+          "ms": 2.4
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.2
+        }
+      ]
+    },
+    {
+      "index": 13,
+      "startMs": 1202.8,
+      "durationMs": 62.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 60.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 60.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 60.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 60.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 60.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 60.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 6.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.2
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 14,
+      "startMs": 1269,
+      "durationMs": 89.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 63.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 63.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 63.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 63.4
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 63.4
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 63.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "(garbage collector)",
+          "ms": 26.1
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 16.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 6.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.2
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 15,
+      "startMs": 1362.8,
+      "durationMs": 64,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 63.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 63.7
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 63.7
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 63.7
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 63.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 63.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.8
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.4
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 16,
+      "startMs": 1430.8,
+      "durationMs": 63.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 62.2
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 62.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 62.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 62.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 62.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 62.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 17
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.4
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.1
+        }
+      ]
+    },
+    {
+      "index": 17,
+      "startMs": 1509.3,
+      "durationMs": 62,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 59.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 59.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 59.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 59.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 59.7
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 59.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.1
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.8
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 18,
+      "startMs": 1575.4,
+      "durationMs": 80.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 76.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 76.2
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 76.2
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 76.2
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 76.2
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 76.2
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 18.1
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 17.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.3
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 19,
+      "startMs": 1669,
+      "durationMs": 50.9,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.6
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 49.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 16.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.6
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.3
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 20,
+      "startMs": 1724,
+      "durationMs": 69.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 67.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 67.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 67.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 67.7
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 67.7
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 67.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.9
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 8.2
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.1
+        }
+      ]
+    },
+    {
+      "index": 21,
+      "startMs": 1797.4,
+      "durationMs": 67.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 65.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 65.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 65.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 65.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 65.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 65.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 16.8
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.8
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 4.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.8
+        },
+        {
+          "fn": "format three.webgpu.js:56052",
+          "ms": 3.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.8
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.5
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 22,
+      "startMs": 1880.6,
+      "durationMs": 62.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 61.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 61.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 61.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 61.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 61.5
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 61.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 13.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 5.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.1
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.3
+        },
+        {
+          "fn": "getVarFromNode three.webgpu.js:54815",
+          "ms": 1.8
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 23,
+      "startMs": 1947.5,
+      "durationMs": 68.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 68.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 68.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 68.3
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 68.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 67.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 67.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.7
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 7.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.4
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.3
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 2.2
+        }
+      ]
+    },
+    {
+      "index": 24,
+      "startMs": 2054.3,
+      "durationMs": 71.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 70.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 70
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 70
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 70
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 70
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 70
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 15.7
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 9.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.6
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.5
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.3
+        },
+        {
+          "fn": "generateNodeType three.webgpu.js:6702",
+          "ms": 2.3
+        },
+        {
+          "fn": "bufferData",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 25,
+      "startMs": 2130,
+      "durationMs": 107.7,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 106.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 106.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 106.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 106.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 106.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 106.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 28.3
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 16.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 7.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 5.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 5.2
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 3.8
+        },
+        {
+          "fn": "getOutputNode three.webgpu.js:4568",
+          "ms": 2.7
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 26,
+      "startMs": 2258.1,
+      "durationMs": 77.9,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 77.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 77.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 77.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 77.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 77.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 77.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 28
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 13
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.6
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 2.4
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.3
+        },
+        {
+          "fn": "setup three.webgpu.js:36294",
+          "ms": 1.7
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 27,
+      "startMs": 2340.1,
+      "durationMs": 66,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 64.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 64.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 23.8
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:11586",
+          "ms": 1.7
+        },
+        {
+          "fn": "updateMatrixWorld three.core.js:13067",
+          "ms": 1.3
+        }
+      ]
+    },
+    {
+      "index": 28,
+      "startMs": 2410.8,
+      "durationMs": 54.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 52
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 52
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 52
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 52
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 52
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 52
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 18.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 2.6
+        },
+        {
+          "fn": "update three.webgpu.js:13712",
+          "ms": 2.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.7
+        },
+        {
+          "fn": "get three.webgpu.js:69567",
+          "ms": 1.6
+        }
+      ]
+    },
+    {
+      "index": 29,
+      "startMs": 2469.1,
+      "durationMs": 51.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 49.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 16.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.4
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 3.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.6
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.3
+        }
+      ]
+    },
+    {
+      "index": 30,
+      "startMs": 2590.5,
+      "durationMs": 65.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 64.6
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 64.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 64.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 64.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.6
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 5.4
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 4.6
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.4
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 2.4
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 31,
+      "startMs": 2659.9,
+      "durationMs": 78.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 77.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 77.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 77.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 77.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 77.5
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 77.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 17.1
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 13.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 3.1
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 2.3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 32,
+      "startMs": 2753.8,
+      "durationMs": 86.7,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 84.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 84.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 84.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 84.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 84.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 84.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 25.8
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.4
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 5.2
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "A three.webgpu.js:7367",
+          "ms": 2.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.2
+        }
+      ]
+    },
+    {
+      "index": 33,
+      "startMs": 2844.6,
+      "durationMs": 58.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 57.5
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 57
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 57
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 57
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 57
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 57
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 10.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 5.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.4
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.4
+        },
+        {
+          "fn": "(program)",
+          "ms": 2
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "n three.webgpu.js:4357",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 34,
+      "startMs": 2918.1,
+      "durationMs": 234.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 218.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 218.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 218.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 218.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 218.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 218.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 60.3
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 30
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 15.3
+        },
+        {
+          "fn": "(garbage collector)",
+          "ms": 11.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 10
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 9.3
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 8.5
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 7
+        }
+      ]
+    },
+    {
+      "index": 35,
+      "startMs": 3156.5,
+      "durationMs": 78.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 77.7
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 77.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 77.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 77.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 77.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 77.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 20.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.1
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 5.2
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 36,
+      "startMs": 3252.2,
+      "durationMs": 93.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 92.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 92.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 92.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 92.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 92.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 92.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 29.7
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.2
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 3
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 37,
+      "startMs": 3349.7,
+      "durationMs": 52.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 51.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 51.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 51.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 51.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 51.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 51.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 8.9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 5.4
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 4.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.7
+        },
+        {
+          "fn": "(anonymous) three.webgpu.js:4836",
+          "ms": 1.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 38,
+      "startMs": 3405.9,
+      "durationMs": 61.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 44.6
+        },
+        {
+          "fn": "(anonymous) src/webgpu/core/perfProbe.ts:476",
+          "ms": 40.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 39.8
+        },
+        {
+          "fn": "updateBefore src/webgpu/post/cameraOptics.ts:404",
+          "ms": 39.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 39.3
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 38.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "(garbage collector)",
+          "ms": 11.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 7.6
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.1
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.1
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.9
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 39,
+      "startMs": 3668.2,
+      "durationMs": 85.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 84
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 83.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 83.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 83.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 83.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 83.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 19.4
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 4.7
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 2.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.3
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 40,
+      "startMs": 3823.1,
+      "durationMs": 52.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.7
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.7
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 15.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 1.2
+        },
+        {
+          "fn": "n three.webgpu.js:4357",
+          "ms": 1.2
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.2
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 1.2
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 41,
+      "startMs": 3879.6,
+      "durationMs": 80.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 79.2
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 78.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 78.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 78.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 78.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 78.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 23.8
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.2
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.1
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 42,
+      "startMs": 4006.4,
+      "durationMs": 102.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 102
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 102
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 102
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 102
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 102
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 102
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 35.8
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.7
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 4.1
+        },
+        {
+          "fn": "eS three.webgpu.js:4002",
+          "ms": 3.3
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 43,
+      "startMs": 4113.2,
+      "durationMs": 72.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 71.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 71.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 71.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 71.1
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 71.1
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 71.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 25.3
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.7
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.2
+        },
+        {
+          "fn": "Ue three.webgpu.js:6630",
+          "ms": 1.2
+        },
+        {
+          "fn": "_projectObject three.webgpu.js:64903",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 44,
+      "startMs": 4189.4,
+      "durationMs": 50.9,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.9
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.8
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.1
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 45,
+      "startMs": 4253.5,
+      "durationMs": 50.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 48.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 48.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 48.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 48.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 48.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 48.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.2
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.3
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "generateNodeType three.webgpu.js:6702",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 46,
+      "startMs": 4308.2,
+      "durationMs": 50.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 48
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 47.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 47.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 47.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 47.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 47.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.4
+        },
+        {
+          "fn": "generateNodeType three.webgpu.js:6702",
+          "ms": 1.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.4
+        }
+      ]
+    },
+    {
+      "index": 47,
+      "startMs": 4362.3,
+      "durationMs": 51.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.7
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 49.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.8
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "n three.webgpu.js:4357",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.4
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.8
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 48,
+      "startMs": 4429.2,
+      "durationMs": 50.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 48.2
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 48.2
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 48.2
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 48.2
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 48.2
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 48.2
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 2.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 1.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.2
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 49,
+      "startMs": 4483.7,
+      "durationMs": 51.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.9
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.6
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.4
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.6
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 1.8
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 50,
+      "startMs": 4539.3,
+      "durationMs": 52.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 51.1
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 5.8
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.7
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 51,
+      "startMs": 4603.7,
+      "durationMs": 51.7,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.6
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 18.1
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "updateNode three.webgpu.js:56419",
+          "ms": 1.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.2
+        },
+        {
+          "fn": "updateMatrixWorld three.core.js:13067",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 52,
+      "startMs": 4659.4,
+      "durationMs": 52,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 47.9
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 47.9
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 47.9
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 47.9
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 47.9
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 47.9
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 5.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.8
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 2.3
+        },
+        {
+          "fn": "update three.webgpu.js:13712",
+          "ms": 1.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.7
+        },
+        {
+          "fn": "getVarFromNode three.webgpu.js:54815",
+          "ms": 1.2
+        },
+        {
+          "fn": "ia three.webgpu.js:9159",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 53,
+      "startMs": 4715.5,
+      "durationMs": 51.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 49.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.2
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.2
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.2
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.2
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.2
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.4
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.6
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3
+        },
+        {
+          "fn": "generate three.webgpu.js:6790",
+          "ms": 2.4
+        },
+        {
+          "fn": "update three.webgpu.js:13712",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.2
+        },
+        {
+          "fn": "generate three.webgpu.js:7550",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 54,
+      "startMs": 4826.2,
+      "durationMs": 67.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 66.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 66.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 66.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 66.5
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 66.5
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 66.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 15.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        },
+        {
+          "fn": "format three.webgpu.js:56052",
+          "ms": 1.8
+        },
+        {
+          "fn": "_projectObject three.webgpu.js:64903",
+          "ms": 1.2
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 55,
+      "startMs": 4897.3,
+      "durationMs": 65.5,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 64
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 63.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 63.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 63.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 63.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 63.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14.8
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "update three.webgpu.js:13712",
+          "ms": 2.4
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 56,
+      "startMs": 5070.3,
+      "durationMs": 52.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 52
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 51.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 51.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 51.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 51.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 51.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.4
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.8
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.8
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 1.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 57,
+      "startMs": 5126.5,
+      "durationMs": 72.6,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 71.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 70.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 70.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 70.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 70.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 70.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 15.9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4.7
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 4.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.1
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.3
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 58,
+      "startMs": 5203.2,
+      "durationMs": 64,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 63.8
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 63.8
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 63.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 63.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 63.8
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 63.8
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 10.6
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 2.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 59,
+      "startMs": 5280.6,
+      "durationMs": 63.2,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 61.1
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 61.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 61.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 61.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 61.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 61.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14.1
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.3
+        },
+        {
+          "fn": "updateNode three.webgpu.js:56419",
+          "ms": 4.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.4
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.3
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 60,
+      "startMs": 5478.4,
+      "durationMs": 50.9,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 48.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 48.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 48.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 48.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 48.5
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 48.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.9
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.5
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.8
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 61,
+      "startMs": 5544.5,
+      "durationMs": 50,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.3
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.3
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.3
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 62,
+      "startMs": 5598.6,
+      "durationMs": 65.7,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 65.6
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 65.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 65.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 65.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 65.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 65.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14.7
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 2.3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.8
+        }
+      ]
+    },
+    {
+      "index": 63,
+      "startMs": 5668.3,
+      "durationMs": 58.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 56.5
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 56
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 56
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 56
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 56
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 56
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.7
+        },
+        {
+          "fn": "y src/webgpu/game/gamePipeline.ts:61",
+          "ms": 2.4
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 2.3
+        },
+        {
+          "fn": "getInputType three.webgpu.js:7436",
+          "ms": 1.7
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 64,
+      "startMs": 5739.7,
+      "durationMs": 50.3,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 49.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11.1
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 4
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.2
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.8
+        },
+        {
+          "fn": "generate three.webgpu.js:6790",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 1.7
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 65,
+      "startMs": 5794.1,
+      "durationMs": 52.4,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 51.3
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.5
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 2.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.2
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 2.2
+        }
+      ]
+    },
+    {
+      "index": 66,
+      "startMs": 5850.6,
+      "durationMs": 51.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 50.4
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.4
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 10
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 2.3
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 1.8
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 67,
+      "startMs": 5916.8,
+      "durationMs": 51.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 50.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 50.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 50.6
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 50.6
+        },
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 50.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 10
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.6
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 3.5
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.4
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.8
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 2.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 68,
+      "startMs": 5971.9,
+      "durationMs": 81.8,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 81.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 81.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 81.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 81.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 81.3
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 81.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 14.7
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 6.6
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 5.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 5.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.6
+        },
+        {
+          "fn": "setup three.webgpu.js:8938",
+          "ms": 2.4
+        },
+        {
+          "fn": "ia three.webgpu.js:9159",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 69,
+      "startMs": 6057.8,
+      "durationMs": 59.1,
+      "afterDone": false,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "t src/webgpu/game/gamePipeline.ts:820",
+          "ms": 59.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 58.8
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 58.8
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 58.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 58.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 58.8
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 12.9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 11
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.3
+        },
+        {
+          "fn": "generate three.webgpu.js:6790",
+          "ms": 1.8
+        },
+        {
+          "fn": "ia three.webgpu.js:9159",
+          "ms": 1.2
+        },
+        {
+          "fn": "getOutputNode three.webgpu.js:4568",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 70,
+      "startMs": 6374.2,
+      "durationMs": 149.2,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 149.2
+        },
+        {
+          "fn": "(anonymous) examples/curbside-city/main.ts:7117",
+          "ms": 149.2
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 148.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 148.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 148.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 148.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 111.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.1
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.7
+        },
+        {
+          "fn": "getVarFromNode three.webgpu.js:54815",
+          "ms": 1.2
+        },
+        {
+          "fn": "updateMatrixWorld three.core.js:13067",
+          "ms": 1.2
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 71,
+      "startMs": 6524.4,
+      "durationMs": 91.6,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 91.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 91.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 91.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 91.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 91.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 91.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 19.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 13.8
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 7.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.8
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.5
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 2.4
+        }
+      ]
+    },
+    {
+      "index": 72,
+      "startMs": 6616.8,
+      "durationMs": 53.6,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 53.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 53.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 53.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 53.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 53.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 53.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 15.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.4
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 5.3
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "y src/webgpu/game/gamePipeline.ts:61",
+          "ms": 1.2
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 73,
+      "startMs": 6671.3,
+      "durationMs": 64.9,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 52.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 52.3
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 52.3
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 52.3
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 52.3
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 52.3
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 16.1
+        },
+        {
+          "fn": "(garbage collector)",
+          "ms": 11.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.7
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 2.6
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.3
+        }
+      ]
+    },
+    {
+      "index": 74,
+      "startMs": 6736.9,
+      "durationMs": 53.7,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 51.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 51.4
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 51.4
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 51.4
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 51.4
+        },
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 51.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 10.1
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.3
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.7
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 75,
+      "startMs": 6806.1,
+      "durationMs": 72.4,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 72.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 71.8
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 71.8
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 71.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 71.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 71.8
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14.5
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.4
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 4.6
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 3.6
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.6
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 3.5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.4
+        },
+        {
+          "fn": "getVarFromNode three.webgpu.js:54815",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 76,
+      "startMs": 6961.6,
+      "durationMs": 88.1,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 84.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 84.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 84.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 84.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 84.1
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 84.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 19.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 13
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 5.8
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 5
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 3.5
+        },
+        {
+          "fn": "bufferSubData",
+          "ms": 3.4
+        },
+        {
+          "fn": "(program)",
+          "ms": 3.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.7
+        }
+      ]
+    },
+    {
+      "index": 77,
+      "startMs": 7053.7,
+      "durationMs": 50.6,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 49.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 49.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 49.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 49.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 49.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 49.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 12.6
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.3
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.9
+        },
+        {
+          "fn": "n three.webgpu.js:4339",
+          "ms": 2.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.6
+        },
+        {
+          "fn": "build three.webgpu.js:36322",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 78,
+      "startMs": 7317.1,
+      "durationMs": 63.8,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 59.8
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 59.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 59.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 59.8
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 59.8
+        },
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 59.8
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 24.2
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 6.2
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 5.7
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.3
+        },
+        {
+          "fn": "generate three.webgpu.js:8683",
+          "ms": 1.7
+        },
+        {
+          "fn": "getNodeType three.webgpu.js:2237",
+          "ms": 1.7
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.3
+        },
+        {
+          "fn": "updateNode three.webgpu.js:56419",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 79,
+      "startMs": 7384.9,
+      "durationMs": 72.2,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 71.4
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 70.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 70.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 70.8
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 70.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 70.4
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "bindBuffer",
+          "ms": 19.5
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 8.1
+        },
+        {
+          "fn": "update three.webgpu.js:13712",
+          "ms": 3.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.6
+        },
+        {
+          "fn": "get value three.webgpu.js:13009",
+          "ms": 2.1
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 2
+        }
+      ]
+    },
+    {
+      "index": 80,
+      "startMs": 7529.2,
+      "durationMs": 70.8,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 69.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 68.7
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 68.7
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 68.7
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 68.7
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 68.7
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 19.4
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 6.6
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 4
+        },
+        {
+          "fn": "updateReference three.webgpu.js:13074",
+          "ms": 3.9
+        },
+        {
+          "fn": "updateNode three.webgpu.js:56419",
+          "ms": 2
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.7
+        },
+        {
+          "fn": "n three.webgpu.js:4357",
+          "ms": 1.3
+        }
+      ]
+    },
+    {
+      "index": 81,
+      "startMs": 7743.1,
+      "durationMs": 65,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 53.2
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 52.6
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 52.6
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 52.6
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 52.6
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 52.6
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "(garbage collector)",
+          "ms": 11.6
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 9.9
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.1
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.3
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 82,
+      "startMs": 7812.2,
+      "durationMs": 89.4,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 88
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 88
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 88
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 88
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 88
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 88
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 19.3
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 5.3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 4.6
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 3.5
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.3
+        }
+      ]
+    },
+    {
+      "index": 83,
+      "startMs": 7905.6,
+      "durationMs": 57.6,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 55
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 55
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 55
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 55
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 55
+        },
+        {
+          "fn": "recordFrame src/webgpu/game/gamePipeline.ts:939",
+          "ms": 55
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 14
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 12.9
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 1.8
+        },
+        {
+          "fn": "getDataFromNode three.webgpu.js:54613",
+          "ms": 1.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.7
+        },
+        {
+          "fn": "(program)",
+          "ms": 1.7
+        }
+      ]
+    },
+    {
+      "index": 84,
+      "startMs": 7975.2,
+      "durationMs": 57.5,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 56.8
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 56.5
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 56.5
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 56.5
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 56.5
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 56.5
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 15.9
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 7.8
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.1
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 2.4
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 2
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 1.8
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 1.8
+        },
+        {
+          "fn": "build three.webgpu.js:4580",
+          "ms": 1.2
+        }
+      ]
+    },
+    {
+      "index": 85,
+      "startMs": 8036.9,
+      "durationMs": 104.1,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 88.2
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 88.1
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 88.1
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 88.1
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 88.1
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 88.1
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "getProgramParameter",
+          "ms": 25.6
+        },
+        {
+          "fn": "(garbage collector)",
+          "ms": 15.3
+        },
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 15.2
+        },
+        {
+          "fn": "getHash three.webgpu.js:2158",
+          "ms": 8.5
+        },
+        {
+          "fn": "build three.webgpu.js:9303",
+          "ms": 3.5
+        },
+        {
+          "fn": "getUniformBlockIndex",
+          "ms": 3.1
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.9
+        },
+        {
+          "fn": "get three.webgpu.js:69567",
+          "ms": 2.9
+        }
+      ]
+    },
+    {
+      "index": 86,
+      "startMs": 8146.7,
+      "durationMs": 75.9,
+      "afterDone": true,
+      "phase": "TimerFire",
+      "topEngineCallers": [
+        {
+          "fn": "prewarm src/webgpu/game/gamePipeline.ts:699",
+          "ms": 74.4
+        },
+        {
+          "fn": "l src/webgpu/game/gamePipeline.ts:965",
+          "ms": 73.8
+        },
+        {
+          "fn": "render src/webgpu/post/post.ts:1623",
+          "ms": 73.8
+        },
+        {
+          "fn": "renderFrame src/webgpu/game/gamePipeline.ts:1109",
+          "ms": 73.8
+        },
+        {
+          "fn": "render src/webgpu/game/gamePipeline.ts:1074",
+          "ms": 73.8
+        },
+        {
+          "fn": "renderInternal src/webgpu/game/gamePipeline.ts:1061",
+          "ms": 73.8
+        }
+      ],
+      "topSelf": [
+        {
+          "fn": "build three.webgpu.js:2511",
+          "ms": 15.3
+        },
+        {
+          "fn": "getProgramParameter",
+          "ms": 14.7
+        },
+        {
+          "fn": "_getChildren three.webgpu.js:2033",
+          "ms": 2.9
+        },
+        {
+          "fn": "getNodeProperties three.webgpu.js:54663",
+          "ms": 2.9
+        },
+        {
+          "fn": "getChildren three.webgpu.js:1982",
+          "ms": 2.9
+        },
+        {
+          "fn": "build three.webgpu.js:3115",
+          "ms": 2.8
+        },
+        {
+          "fn": "analyze three.webgpu.js:2396",
+          "ms": 2.4
+        },
+        {
+          "fn": "setup three.webgpu.js:2371",
+          "ms": 1.8
+        }
+      ]
+    }
+  ]
+}
