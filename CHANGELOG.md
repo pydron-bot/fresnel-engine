@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.17.4
+
+### Texture memory: measured, and the vehicle decals shrunk on Phone (backlog item 7)
+- **`perf.textureMemory()`** (`PerfProbe`): the GPU textures alive now, from three's own `info` accounting (mips and
+  formats included): the total, render targets vs loaded images, and the largest textures with name, size, format.
+- **Measured** (Curbside Phone, 1280×720, P1000, WebGPU and WebGL 2 alike): 78 textures, **92.5 MB** (render targets
+  32.5 MB, images 60 MB), plus 23 MB of vertex data; unchanged after 40 s of driving (nothing loads on demand). The
+  largest was `vehicle_decals.png`, 2048×1536 RGBA with mips: **16 MB**, 17% of all textures.
+- **`VehicleGlbLibrary.load(…, { decalMaxSize })`** scales the decal atlas down before upload (`downscaleImage`,
+  through a canvas). Curbside passes 1024 on Phone and Low: **92.5 → 80.5 MB** of textures (−13%). A car seen
+  close in the chase camera looks the same (mean difference 0.09/255): on a phone-tier screen a car is ~140 px wide.
+- Texture streaming itself (mips on demand) isn't built: with ~80 MB of textures, all needed from the start, in a GPU
+  process measured at 650–750 MB, it has little to act on. See `docs/OPTIMIZATION_BACKLOG.md` item 7.
+- New tests: `tests/textureMemory6174.test.ts`.
+
 ## 6.17.3
 
 ### Latched SSR and motion blur cost nothing at strength 0 (High, Ultra)

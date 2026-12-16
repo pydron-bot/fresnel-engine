@@ -1,6 +1,6 @@
 # Optimization backlog (written 2026-12-15, after 6.16.0)
 
-Performance work to do later, in suggested order. Updated 2026-12-16 after 6.17.3: items 1–3 and most of the post chain
+Performance work to do later, in suggested order. Updated 2026-12-16 after 6.17.4: items 1–3, 7 and most of the post chain
 (item 0) are done or measured; item 4 is on another branch; the rest are open. Items 1–3 rest on measurements from the 6.16 occlusion study
 (`docs/OCCLUSION_STUDY.md`, Quadro P1000, Curbside on the `phone` tier at 1280×720). Items 4–10 are standard
 techniques the engine doesn't have yet, unmeasured: measure the cost first, with `scripts/occlusion-probe.mjs`, the
@@ -97,10 +97,19 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
 - Scale resolution and effect quality to hold a target frame time, using the engine's GPU timers.
 - Dynamic resolution exists (`dynRes`); this would extend it to effects.
 
-### 7. Texture streaming
-- Load the lower mip levels first and the full-resolution ones on demand: less memory and a faster load on phones.
-- May help the iPhone WebGPU crash after a map crossing, which looked like memory pressure (`docs/STATUS.md` known
-  gaps).
+### 7. Texture streaming: measured 2026-12-16, decals shrunk on Phone (6.17.4), streaming not built
+- **Measured** with `perf.textureMemory()` (6.17.4), Curbside Phone, 1280×720, WebGPU and WebGL 2 alike: 78 textures,
+  92.5 MB (render targets 32.5 MB, images 60 MB) plus 23 MB of vertex data, unchanged after 40 s of driving: every
+  texture is loaded at start and stays in use. The largest: the vehicle decal atlas (2048×1536 with mips, 16 MB), a
+  1531×1531 RGBA texture (8.9 MB, generated from the map; not named yet), two 768×1024 PMREM targets (6 MB each),
+  the 998×561 chain targets (4.3 MB each), the 1024² shadow map and its depth (4 MB each), a 738×590 (3.3 MB), a
+  1024×512 (2.7 MB) and a 324×2058 (2.5 MB).
+- **Done (6.17.4):** the decal atlas at 1024 px on Phone and Low (`decalMaxSize`): 92.5 → 80.5 MB, no visible change.
+- **Mip streaming: not built.** Nothing loads mid-game and ~80 MB of textures is small next to the 650–750 MB the GPU
+  process was measured at over map crossings (`docs/STATUS.md` known gaps), so it can't be what an iPhone runs out of.
+  For that crash, measure the GPU process on a real iPhone first (buffers, pipelines, the swap chain).
+- **Next, if memory matters:** name the generated textures (the 1531² is the biggest left: half-float or R8 formats
+  where it holds masks), check whether both PMREM targets are needed, and Basis/KTX2 for the remaining loaded images.
 
 ### 8. Cheaper shading for distant pixels
 - Cheaper material variants at distance.

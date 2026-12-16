@@ -105,6 +105,29 @@ export interface VehicleInstanceHandle {
   dispose(): void;
 }
 
+/**
+ * Scale a loaded texture's image down (in place) so neither side exceeds `maxSize`, keeping its aspect, through a
+ * canvas with high-quality smoothing. Does nothing where there is no canvas (tests, workers without OffscreenCanvas)
+ * or when the image already fits. Returns whether it scaled.
+ */
+export function downscaleImage(t: THREE.Texture, maxSize: number): boolean {
+  const img = t.image as { width?: number; height?: number } | null;
+  const w = img?.width ?? 0, h = img?.height ?? 0;
+  if (!img || w <= maxSize && h <= maxSize || w === 0 || h === 0) return false;
+  const k = maxSize / Math.max(w, h);
+  const cw = Math.max(1, Math.round(w * k)), ch = Math.max(1, Math.round(h * k));
+  const canvas: (HTMLCanvasElement | OffscreenCanvas) | null = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(cw, ch)
+    : typeof document !== 'undefined' ? Object.assign(document.createElement('canvas'), { width: cw, height: ch }) : null;
+  const ctx = canvas?.getContext('2d') as (CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) | null | undefined;
+  if (!canvas || !ctx) return false;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img as CanvasImageSource, 0, 0, cw, ch);
+  t.image = canvas;
+  t.needsUpdate = true;
+  return true;
+}
+
 /** Thrown by `VehicleGlbLibrary.load(..., { strict: true })` when the vehicle pack cannot be loaded. */
 export class VehicleGlbLoadError extends Error {
   readonly url: string;
@@ -254,8 +277,10 @@ export class VehicleGlbLibrary {
    * it logs a clear warning and resolves to an EMPTY library (`isEmpty`, `loadError` set) so callers keep
    * their procedural fallback (`TrafficSystem`'s built-in cars; `createInstance` returns `null`).
    * Pass `{ strict: true }` to reject with a typed `VehicleGlbLoadError` instead.
+   * `decalMaxSize` (6.17.4): scale the decal atlas down to at most this many pixels a side before upload (the
+   * 2048×1536 atlas is 16 MB of GPU memory with its mips; 1024 is 4 MB, plenty at a phone's resolution).
    */
-  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean } = {}): Promise<VehicleGlbLibrary> {
+  static async load(vehiclesGlbUrl: string, decalsUrl?: string, opts: { strict?: boolean; decalMaxSize?: number } = {}): Promise<VehicleGlbLibrary> {
     const lib = new VehicleGlbLibrary();
     const gltfLoader = new GLTFLoader();
     const texLoader = new THREE.TextureLoader();
@@ -271,6 +296,7 @@ export class VehicleGlbLibrary {
       decalsUrl
         ? texLoader.loadAsync(decalsUrl).then(
             (t) => {
+              if (opts.decalMaxSize) downscaleImage(t, opts.decalMaxSize);
               t.colorSpace = THREE.SRGBColorSpace;
               t.flipY = false;
               t.anisotropy = 4;

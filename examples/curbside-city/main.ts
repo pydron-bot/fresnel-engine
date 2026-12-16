@@ -2393,6 +2393,8 @@ const curbsideAssetsReady = Promise.all([
   VehicleGlbLibrary.load(
     `${curbsideAssetBase}vehicles.glb?v=${ENGINE_VERSION}`,
     `${curbsideAssetBase}vehicle_decals.png?v=${ENGINE_VERSION}`,
+    // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
+    { decalMaxSize: pipeline.tier === 'phone' || pipeline.tier === 'low' ? 1024 : undefined },
   ).then((lib) => {
     vehLib = lib;
     // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!

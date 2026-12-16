@@ -25,6 +25,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.17.1 | Uniform uploads merged (1,557 → 317 `writeBuffer` calls a frame in Render Lab); backlog items 2 (shadows: 0.2 ms on Phone, caster culling saves nothing) and 3 (Render Lab is GPU-bound, not CPU-bound) measured |
 | 6.17.2 | Phone post chain: FSR skips its 1:1 EASU stage after FXAA, four full-screen passes become two (frame GPU 3.02 → 2.55 ms on a P1000); `scripts/post-pass-probe.mjs` |
 | 6.17.3 | Latched SSR and motion blur idle at strength 0 (High: dry and on foot 9.14 → 8.39 ms GPU on a P1000), no compile when they turn on |
+| 6.17.4 | `perf.textureMemory()`; vehicle decal atlas at 1024 px on Phone/Low (textures 92.5 → 80.5 MB); texture streaming measured, not needed |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
@@ -35,7 +36,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - HUD screens: WASTED/BUSTED, the full HUD, shop and progress sheets (`docs/WIRING_TASK13_UI_SCREENS.md`);
    - weather in saves (`CurbsideWeather.save()`/`restore()`), once the save is wired.
 2. **Small parity fixes** (see Known gaps below): title gating, police ragdolls, the player knocked down by gunshots.
-3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the rest of High's post passes, item 0, still open); item 7 (texture streaming) next; item 4 is on `ext/stall-shaders`, then 5 (LOD beyond trees).
+3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the rest of High's post passes, item 0, still open); item 7 measured (6.17.4); item 4 is on `ext/stall-shaders`, then 5 (LOD beyond trees).
 4. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 5. **Known gaps:**
