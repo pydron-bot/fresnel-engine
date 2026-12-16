@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Feature catalog: five more pages
+- **Sky, day & night**, **Grass, trees & wind**, **Terrain**, **Shadows & bounced light** and **Reflections, god rays & lens** (`examples/features/`), plus a Nature filter. Each has live controls, an About tab with costs taken from the code and docs, and a smoke-test entry.
+- The catalog page scrolls again on phones and desktop (`<html>` stayed locked by the lab pages' `overflow: hidden`).
+
+### 7.0 split, Step 4: Render Lab exhibits moved out of the engine
+- **Breaking:** `buildPavilionInterior`/`PAVILION`, `buildBatchG` and the rest of `advancedMaterials`, `buildCarShowcase`, `buildCharacterSystem`/`plazaObstacles`, `buildClothSystem`, Render Lab's `BenchmarkRunner`/`BENCH_SCENARIOS`, and `buildBoat` are no longer exported from `fresnel-engine/webgpu` (or `gpu.*`). They now live in `examples/render-lab/exhibits/`; copy them into your project if you used them.
+- Still exported: `BENCH_TARGETS`, `formatBenchReport`, `loadBaseline`/`saveBaseline`/`clearBaseline` (`tools/benchTypes`), `metamaterialPaintColor`, `retroreflectEmissive` (`materials/opticalEffects`) and `WakeField` (`water/water`). The car showcase now uses the engine's copy of the paint and retroreflector nodes instead of its own duplicate.
+- `compute/perfLab.ts` and `compute/computeGpu.ts` follow once `post/post.ts` no longer imports them.
+
 ## 6.24.0
 
 ### Feature catalog: one page per feature, with a live demo and controls
@@ -13,11 +24,6 @@
   the new pages with their query string. `phase6-more` redirects to the catalog: its lamp streaks and steam vents are on
   Night streets and its water is on Water that reacts. `vfx-sfxlab` is unchanged and linked from Explosions.
 - The smoke test covers every feature page and the catalog on both backends.
-
-### 7.0 split, Step 4: Render Lab exhibits moved out of the engine
-- **Breaking:** `buildPavilionInterior`/`PAVILION`, `buildBatchG` and the rest of `advancedMaterials`, `buildCarShowcase`, `buildCharacterSystem`/`plazaObstacles`, `buildClothSystem`, Render Lab's `BenchmarkRunner`/`BENCH_SCENARIOS`, and `buildBoat` are no longer exported from `fresnel-engine/webgpu` (or `gpu.*`). They now live in `examples/render-lab/exhibits/`; copy them into your project if you used them.
-- Still exported: `BENCH_TARGETS`, `formatBenchReport`, `loadBaseline`/`saveBaseline`/`clearBaseline` (`tools/benchTypes`), `metamaterialPaintColor`, `retroreflectEmissive` (`materials/opticalEffects`) and `WakeField` (`water/water`). The car showcase now uses the engine's copy of the paint and retroreflector nodes instead of its own duplicate.
-- `compute/perfLab.ts` and `compute/computeGpu.ts` follow once `post/post.ts` no longer imports them.
 
 ### Clustered Forward Local Lighting
 - Added `src/webgpu/lighting/clusteredLights.ts` (`ClusteredLightManager`, `addClusteredLighting`, `removeClusteredLighting`, `CLUSTERED_TIER_BUDGETS`, `computeSpotBoundingSphere`, `computeClusterZSlice`, `projectViewSphereToUV`) exported from `fresnel-engine/webgpu` and `fresnel-engine`:
