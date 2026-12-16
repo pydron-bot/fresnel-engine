@@ -1470,7 +1470,9 @@ export function buildPost(
   let fsrNode: Fsr1Node | null = null;
   if (fsrOn) {
     const fsrSrc: N = color?.isTextureNode ? color : typeof color?.getTextureNode === 'function' ? color.getTextureNode() : own(convertToTexture(color));
-    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView));
+    // 6.17.2: after FXAA / SMAA, no EASU stage (at 1:1 it only re-smooths their edges): RCAS sharpens their output.
+    const aaRan = (s.aa === 'FXAA' || s.aa === 'SMAA') && final;
+    fsrNode = own(new Fsr1Node(fsrSrc, uFsrSharp, upscaleAnalysisView, !aaRan));
     color = fsrNode as N;
   }
 

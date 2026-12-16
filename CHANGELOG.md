@@ -1,5 +1,22 @@
 # Changelog
 
+## 6.17.2
+
+### Phone post chain: two full-screen passes instead of four
+- FSR 1 (the Phone tier's upscaler) runs at the drawing buffer's own size: the canvas is what `renderScale` shrinks
+  and the browser stretches, so its EASU stage never upscaled. After FXAA or SMAA it only re-smoothed their edges.
+  `Fsr1Node` takes a new `easu` flag, and the chain turns EASU off when an AA pass runs first: RCAS sharpens the AA's
+  output directly. The analysis view (Show → upscale analysis) keeps EASU.
+- **Measured on a Quadro P1000** (`scripts/post-pass-probe.mjs`, Curbside Phone, 1280×720): the chain went from four
+  full-screen passes (look 0.35 ms, FXAA 0.36, EASU 0.14, RCAS + output 0.14) to two (0.36 + 0.16). The whole frame's
+  GPU time: 3.02 → 2.55 ms standing, 3.65 → 3.14 ms in the chase view. Frozen shots match the old chain on WebGPU and
+  WebGL 2 (0.09% of pixels over 48/255, mean difference 0.7/255), and edges are still anti-aliased (against
+  `aa: off`). Medium and High don't use FSR: unchanged.
+- New `scripts/post-pass-probe.mjs`: the GPU time of every render pass of a Curbside frame, named by what it draws,
+  with `--set=key:value` to switch settings first. The High tier's ~4 ms of post passes are broken down in
+  `docs/OPTIMIZATION_BACKLOG.md` item 0 (open). A motion blur early-out was measured and dropped (no gain).
+- New tests: `tests/postPasses6172.test.ts`.
+
 ## 6.17.1
 
 ### Fewer uniform uploads (both backends)

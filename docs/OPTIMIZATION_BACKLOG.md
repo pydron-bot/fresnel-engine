@@ -1,6 +1,7 @@
 # Optimization backlog (written 2026-12-15, after 6.16.0)
 
-Performance work to do later, in suggested order. Items 1–3 rest on measurements from the 6.16 occlusion study
+Performance work to do later, in suggested order. Updated 2026-12-15 after 6.17.2: items 1–3 and the post chain
+(item 0) are done or measured; item 4 is on another branch; the rest are open. Items 1–3 rest on measurements from the 6.16 occlusion study
 (`docs/OCCLUSION_STUDY.md`, Quadro P1000, Curbside on the `phone` tier at 1280×720). Items 4–10 are standard
 techniques the engine doesn't have yet, unmeasured: measure the cost first, with `scripts/occlusion-probe.mjs`, the
 GPU timers (`GpuTimer`, `?gputime` in Curbside) or `bench:ci`.
@@ -9,6 +10,28 @@ Each item that ships is a phase: version bump, CHANGELOG, tests, `npm run verify
 real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How releases are checked").
 
 ## Backed by measurements
+
+### 0. The post chain's full-screen passes: Phone done in 6.17.2, High open
+Found while measuring item 2: after the camera pass, the post chain is the biggest GPU cost. `scripts/post-pass-probe.mjs`
+gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Curbside idle view).
+- **Phone (done, 6.17.2).** The chain was four full-screen passes at the canvas size (998×561, `renderScale` 0.78
+  shrinks the canvas, the browser stretches it): the look and tone map 0.35 ms, FXAA 0.36, FSR's EASU 0.14, RCAS and
+  output 0.14, about 1.0 ms of a 3.0 ms frame. FSR here never upscales (it runs at the drawing buffer's size), so its
+  EASU stage only re-smoothed FXAA's edges. With FXAA or SMAA before it, FSR now skips EASU and RCAS sharpens the AA's
+  output: **two passes, 0.51 ms; the whole frame 3.02 → 2.55 ms idle, 3.65 → 3.14 ms in the chase view (−15%)**.
+  Images match the old chain on WebGPU and WebGL 2 (frozen shots: 0.09% of pixels over 48/255, mean 0.7/255; edges
+  still anti-aliased, compared against `aa: off`). One full-screen texture pass more went away than EASU itself; the
+  pass list (timed or not) shows two passes, and the images confirm FXAA still runs.
+- **Medium:** SMAA without FSR (look 0.61 ms, SMAA 0.24, output 0.24). Unchanged.
+- **High (open):** ~4 ms of full-screen work at 1280×720: GTAO 0.79 ms (half res) and its denoise, an SSR-composite
+  texture pass 0.84, motion blur's texture pass 0.54, energy bloom 0.42, another texture pass 0.48, SMAA 0.24, output
+  0.24. Turning effects off (`--set=`): motion blur −1.14 ms in all (its texture boundary, the velocity target, the
+  taps), SSR −0.75, bloom −0.34.
+  - Tried: motion blur taking 1 tap instead of 10 where a pixel moves less than half a pixel. No change standing still
+    (9.14 vs 9.13 ms): the cost is the texture pass before the blur and the velocity target, not the taps. Dropped.
+  - Next ideas: fold motion blur into a pass that already reads the colour (no extra texture boundary); run the blur
+    and SMAA at the same boundary; half-resolution SSR composite; check which texture pass is the 0.48 ms one.
+
 
 ### 1. Per-instance frustum culling for big batches: done in 6.17.0
 - `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`, GUIDE §11.5): CPU, WebGPU and WebGL 2, run by `GamePipeline`
