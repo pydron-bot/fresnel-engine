@@ -21,6 +21,7 @@ import { buildIslandShore } from './islandShore';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
 import { buildIslandLook } from './island/islandLook';
+import { waterAt as islandWaterAt } from './island/islandBuoys';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -667,16 +668,11 @@ export function enhanceCurbsideVisualParity(
     pigMesh.instanceMatrix.needsUpdate = true;
   };
 
-  // Phase 6: where the island's sea and lakes are (the ground's coast field: − offshore), for the bodies' wakes.
+  // Phase 6: where the island's sea and lakes are, for the bodies' rings and wakes (and the tyres' marks): the
+  // original's `islandWater(...).wet` (past the shore's grace, but not on a causeway or a pier's deck: a car driving
+  // a bridge over the sea is on the road, not in the water).
   const field = islandLook.field;
-  const waterAt = field
-    ? (x: number, z: number): boolean => {
-        const c = Math.floor((x - field.minX) / field.cell);
-        const r = Math.floor((z - field.minZ) / field.cell);
-        if (c < 0 || r < 0 || c >= field.cols || r >= field.rows) return false;
-        return field.coast[r * field.cols + c] < -0.5;
-      }
-    : null;
+  const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]) : null;
 
   return {
     ready: islandLook.ready,

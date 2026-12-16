@@ -17,8 +17,11 @@ const SHORE_GRACE = 0.8;
 
 interface Pier { x: number; z: number; rot: number; length: number; width: number }
 
-/** `islandWater(...).wet` at the water's surface: open water (not the shore's lip, a pier's deck or a road over the sea). */
-export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pier[]): (x: number, z: number) => boolean {
+/**
+ * `islandWater(...).wet`: open water (not the shore's lip, a pier's deck or a road over the sea), for something on
+ * floor `y` (0, the water's surface, unless given: under a raised deck it's still water, up on it it's dry).
+ */
+export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pier[]): (x: number, z: number, y?: number) => boolean {
   const overWater = graph.edges.map((E) => {
     for (let i = 0; i < E.xs.length; i++) if (coastDistance(field, E.xs[i], E.zs[i]) < 0) return true;
     return false;
@@ -33,14 +36,14 @@ export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pi
     const dx = x - d.cx, dz = z - d.cz;
     return Math.abs(dx * d.c - dz * d.s) <= d.hx && Math.abs(dx * d.s + dz * d.c) <= d.hz;
   });
-  const onCauseway = (x: number, z: number) => {
+  const onCauseway = (x: number, z: number, y: number) => {
     if (!anyOver) return false;
-    const h = graph.nearest(x, z, 20, hit);
+    const h = graph.nearest(x, z, 20, hit, y);
     if (!h) return false;
     if (h.node >= 0) return true;
     return overWater[h.edge] && h.dist <= graph.edges[h.edge].width / 2 + 0.6;
   };
-  return (x, z) => coastDistance(field, x, z) < -SHORE_GRACE && !onDeck(x, z) && !onCauseway(x, z);
+  return (x, z, y = 0) => coastDistance(field, x, z) < -SHORE_GRACE && !onDeck(x, z) && !onCauseway(x, z, y);
 }
 
 /** Where the original floats its buoys on this map (headings from a hash: a buoy is round). */

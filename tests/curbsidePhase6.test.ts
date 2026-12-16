@@ -27,6 +27,13 @@ import {
 } from '../examples/curbside-city/curbsidePhase6';
 import { SNOW_SHARE, WATER_DISTURBER_CAPS, WeatherSystem, planSteamVents } from '../src/index';
 import { fx } from '../src/webgpu/core/shaderfx';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { CityMapFile } from '../src/index';
+import { graphFromMap } from '../examples/curbside-city/island/islandMap';
+import { bakeMapField } from '../examples/curbside-city/island/islandGround';
+import { coastDistance } from '../examples/curbside-city/island/islandField';
+import { waterAt as islandWaterAt } from '../examples/curbside-city/island/islandBuoys';
 
 /** A seeded stream (mulberry32). */
 function seeded(seed: number): () => number {
@@ -330,5 +337,87 @@ describe('Bodies on the water', () => {
     expect(fxs.n).toBeGreaterThan(0);
     expect(world.water!.sampleFoam(20, 0) + world.water!.sampleFoam(18, 0)).toBeGreaterThan(0);
     world.dispose();
+  });
+});
+
+describe('Bodies on a bridge are on the road, not in the water (6.14.1)', () => {
+  const load = (id: string): CityMapFile =>
+    JSON.parse(readFileSync(resolve(__dirname, '..', `examples/public/assets/curbside/maps/${id}.json`), 'utf8'));
+  for (const id of ['city', 'lowkey'] as const) {
+    it(`${id}: every car on a causeway over the sea gets no rings or wake; one beside it in the sea does`, () => {
+      const map = load(id);
+      const g = graphFromMap(map);
+      const f = bakeMapField(map, g);
+      const wet = islandWaterAt(g, f, (map.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]);
+      const world = new CurbsidePhase6World({ mapId: id, seed: 1, tier: 'ultra', particles: new CountingFx(), waterAt: wet });
+      const P = { x: 0, z: 0, tx: 0, tz: 1 };
+      let overSea = 0;
+      let beside = 0;
+      for (let e = 0; e < g.edges.length; e++) {
+        const E = g.edges[e];
+        if (E.kind !== 'causeway') continue;
+        for (let s = 0; s <= E.length; s += 4) {
+          g.centre(e, s, P);
+          if (coastDistance(f, P.x, P.z) > -2) continue;
+          overSea++;
+          world.beginBodies();
+          // Down the middle and in either lane (the cars' 1.45 m bulk to the kerb).
+          for (const lat of [0, E.width / 2 - 1.45, -(E.width / 2 - 1.45)]) {
+            expect(world.addBody('car', P.x - P.tz * lat, 0.5, P.z + P.tx * lat, 1.45, 3), `${id} edge ${e} s=${s} lateral ${lat}`).toBe(false);
+          }
+          expect(world.bodies.length).toBe(0);
+          // Off the side, out in the sea: in the water.
+          const off = E.width / 2 + 10;
+          const x = P.x - P.tz * off, z = P.z + P.tx * off;
+          if (coastDistance(f, x, z) < -2 && wet(x, z)) {
+            beside++;
+            expect(world.addBody('swimmer', x, 0.35, z, 0.55, 1)).toBe(true);
+          }
+        }
+      }
+      expect(overSea).toBeGreaterThan(20);
+      expect(beside).toBeGreaterThan(10);
+      world.dispose();
+    });
+  }
+
+  it('a car on the deck leaves no wake or foam in the ground\'s water; one in the sea does', () => {
+    const map = load('city');
+    const g = graphFromMap(map);
+    const f = bakeMapField(map, g);
+    const wet = islandWaterAt(g, f, []);
+    const e = g.edges.findIndex((E) => E.kind === 'causeway');
+    const P = { x: 0, z: 0, tx: 0, tz: 1 };
+    const E = g.edges[e];
+    let s = E.length / 2;
+    g.centre(e, s, P);
+    const view = { minX: P.x - 60, maxX: P.x + 60, minZ: P.z - 60, maxZ: P.z + 60 };
+    const run = (lat: number) => {
+      const world = new CurbsidePhase6World({ mapId: 'city', seed: 1, tier: 'high', particles: new CountingFx(), waterAt: wet });
+      const flat: number[][] = [];
+      let x = 0, z = 0;
+      for (let i = 0; i < 40; i++) {
+        g.centre(e, s + i * 0.3, P);
+        x = P.x - P.tz * lat;
+        z = P.z + P.tx * lat;
+        world.beginBodies();
+        world.addBody('car', x, 0.5, z, 1.45, 3);
+        world.frame({ dt: 1 / 60, time: i / 60, night: 1, tier: 'high', particleScale: 1, view, focusX: x, focusZ: z, windX: 0, windZ: 0 });
+      }
+      world.glows({ addFlat: (...a: number[]) => flat.push(a) }, view);
+      let foam = 0;
+      for (let d = -6; d <= 6; d += 1) foam += world.water!.sampleFoam(x - P.tx * d, z - P.tz * d);
+      const out = { rings: flat.length, splashes: world.splashes, foam, active: world.water!.activeBodyCount };
+      world.dispose();
+      return out;
+    };
+    s = E.length / 2;
+    const deck = run(0);
+    expect(deck).toEqual({ rings: 0, splashes: 0, foam: 0, active: 0 });
+    s = E.length / 2;
+    const sea = run(E.width / 2 + 12);
+    expect(sea.rings).toBe(2);
+    expect(sea.active).toBe(1);
+    expect(sea.foam + sea.splashes).toBeGreaterThan(0);
   });
 });
