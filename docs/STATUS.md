@@ -32,6 +32,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.22.0 | Performance backlog items 4, 5, 6, 8: screen-size LOD beyond trees (auto-simplifier, box proxies, block impostors); `GpuBudgetGovernor` (opt-in, zero-compile; High chase 13.40 → 8.67 ms at a 5.5 ms target on a P1000); distant Lambert material LODs and a reusable Software VRS node; `ShaderWarmupCache` (0 stalls > 250 ms, WGSL identical across visits) |
 | 6.23.0 | God rays through cloud gaps (cloud transmittance in the shaft mask; `godRaysStrength` / `godRaysSpread`); seven Cloud Lab photo matches, open-sea Land toggle, no glint under a hidden sun, observe never inside a mountain; denser Cumulonimbus; Curbside's Low Key shark bites only swimmers |
 | 6.23.1 | Atmosphere IBL baked on WebGL 2 too (the domes were clipped out: glossy surfaces reflected a black sky); god rays smoothed; Cloud Lab sea reflects the sunset, stronger shafts, smoky sun's disc visible |
+| 6.23.2 | Curbside map switches 2–3× faster: the same material makes the same WGSL (stable buffer names, sorted uniforms, storage instance matrices), sky textures baked once a page, versioned downloads kept, KTX2 workers freed with their map; per-step boot timings and `scripts/crossing-probe.mjs` |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
