@@ -21,7 +21,9 @@ import { buildIslandShore } from './islandShore';
 import { buildLowKeyFidelity } from './lowKeyBuilder';
 import { buildMapLakeWater } from './mapWater';
 import { buildIslandLook } from './island/islandLook';
+import { coastDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
+import type { BarrierSolid } from './island/islandModels';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -157,7 +159,11 @@ export function enhanceCurbsideVisualParity(
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
   ) => void;
   /** Phase 6: is (x, z) on the island's sea or a lake (null: a map whose ground has none of its own)? */
-  waterAt: ((x: number, z: number) => boolean) | null;
+  waterAt: ((x: number, z: number, y?: number) => boolean) | null;
+  /** Signed distance to the coast (+ on land, - at sea; null if map has no field). */
+  shoreAt: ((x: number, z: number) => number) | null;
+  /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
+  barrierSolids: readonly BarrierSolid[];
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -609,7 +615,7 @@ export function enhanceCurbsideVisualParity(
     env?: { sunDir: THREE.Vector3; night: number; skyZenith?: THREE.Color; rain?: number; wetness?: number; snow?: number },
   ) => {
     if (env) {
-      islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz });
+      islandLook.update({ sunDir: env.sunDir, rain: env.rain, wetness: env.wetness, snow: env.snow, x: px, z: pz, time: simTime });
       shore?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lakeWater?.update(simTime, env.sunDir, env.night, env.skyZenith, env.rain ?? 0);
       lowKeyFid?.update(simTime, env.night);
@@ -675,11 +681,14 @@ export function enhanceCurbsideVisualParity(
   // a bridge over the sea is on the road, not in the water).
   const field = islandLook.field;
   const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]) : null;
+  const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {
     ready: islandLook.ready,
     update,
     waterAt,
+    shoreAt,
+    barrierSolids: islandLook.barrierSolids,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();

@@ -114,9 +114,8 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
-import {
-  CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode,
-} from './curbsidePhase6';
+import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
+import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
   PedRagdolls,
@@ -2697,6 +2696,31 @@ function syncCarWear(): void {
   }
 }
 
+// Task 37: solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road).
+for (let i = 0; i < visualParity.barrierSolids.length; i++) {
+  const b = visualParity.barrierSolids[i];
+  const s = Math.abs(Math.sin(b.heading));
+  const c = Math.abs(Math.cos(b.heading));
+  const w = 2 * (b.halfWidth * c + b.halfDepth * s);
+  const d = 2 * (b.halfWidth * s + b.halfDepth * c);
+  collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
+}
+
+// Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
+const waterQuery: WaterQuery | null = visualParity.waterAt && visualParity.shoreAt
+  ? {
+      wet: (x, z, y = 0) => visualParity.waterAt!(x, z, y),
+      shore: (x, z) => visualParity.shoreAt!(x, z),
+    }
+  : null;
+const playerSinkBody = { sim: playerPhys };
+const playerSinking = waterQuery
+  ? new Sinking<typeof playerSinkBody>({ wet: (x, z, y = 0) => waterQuery.wet(x, z, y) && waterQuery.shore(x, z) < -2 })
+  : null;
+let playerSwimming = false;
+let playerWading = false;
+let wasPlayerSwimming = false;
+
 /** The cars' effects frame (reused). */
 const carFxFrame: CarFxFrame = {
   dt: 0, time: 0, player: null, throttle: 0, handbrake: false, focusX: 0, focusZ: 0, view: { minX: 0, maxX: 0, minZ: 0, maxZ: 0 },
@@ -4971,8 +4995,31 @@ const loop = new EngineLoop({
       }
 
       // Height from the physics: up a ramp's slope (`rideRamps`) and in flight (`stepVehicle`'s ballistic `stepAir`).
+      if (playerSinking) {
+        playerSinking.step([playerSinkBody], dt, {
+          splash: () => {
+            particles.burst({ x: playerPhys.x, y: 0.3, z: playerPhys.z, count: 22, speedMin: 1.5, speedMax: 5.5, upBias: 1.1, gravity: -6, lifeMin: 0.4, lifeMax: 0.9, sizeStart: 0.5, sizeEnd: 1.4, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
+            audio.playImpact(0.75);
+          },
+          bail: () => {
+            if (!onFoot) {
+              toggleOnFoot();
+              showToast('🌊 Car sinking — bailed out into the sea!');
+            }
+          },
+          gone: () => {
+            const sp = cityData.places.spawn ?? { x: 0, z: 0 };
+            resetCarMotion(playerPhys);
+            playerPhys.x = sp.x;
+            playerPhys.z = sp.z;
+            car.position.set(sp.x, citySurfaceHeight(sp.x, sp.z), sp.z);
+            car.resetInterpolation();
+          },
+        });
+      }
+      const sinkDrop = playerSinking ? playerSinking.depth(playerSinkBody) : 0;
       const fwdSpd = forwardSpeed(playerPhys);
-      car.position.y = playerPhys.y;
+      car.position.y = playerPhys.y - sinkDrop;
       car.velY = playerPhys.vy;
       car.grounded = !playerPhys.airborne;
       if (playerJumped) {
@@ -5061,12 +5108,25 @@ const loop = new EngineLoop({
         }
       }
     }
+    // Task 37: swimming & wading in the sea (1:1 original `src/systems/water.ts`).
+    playerSwimming = Boolean(onFoot && waterQuery && swimsAt(waterQuery, player.position.x, player.position.z, 0));
+    playerWading = Boolean(onFoot && waterQuery && wadesAt(waterQuery, player.position.x, player.position.z, 0));
+    if (playerSwimming && !wasPlayerSwimming) {
+      particles.burst({ x: player.position.x, y: 0.2, z: player.position.z, count: 16, speedMin: 1.2, speedMax: 4.0, upBias: 0.9, gravity: -5, lifeMin: 0.35, lifeMax: 0.75, sizeStart: 0.4, sizeEnd: 1.1, colorStart: 0xe0f7ff, colorEnd: 0x38bdf8 });
+      audio.playImpact(0.45);
+    }
+    wasPlayerSwimming = playerSwimming;
+    const waterScale = playerSwimming ? SWIM.runSpeed / 6.8 : playerWading ? WADE.runSpeed / 6.8 : 1;
     player.update(
       dt,
       simTime,
-      onFoot ? { moveX: mv.x, moveY: mv.y, cameraYaw: footYawRef, sprint: mv.sprint, jump: jumpNow, aimYaw: topDownAimYaw } : null,
+      onFoot ? { moveX: mv.x * waterScale, moveY: mv.y * waterScale, cameraYaw: footYawRef, sprint: mv.sprint && !playerSwimming, jump: jumpNow && !playerSwimming, aimYaw: playerSwimming ? undefined : topDownAimYaw } : null,
       collision,
     );
+    if (onFoot && waterQuery && (playerSwimming || playerWading)) {
+      player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0);
+      player.group.position.y = player.position.y;
+    }
 
     // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
     // 6.6.1 (1:1 original `collidePedVehicle`): against every vehicle's real body (its collision circles: a bus's
@@ -7072,7 +7132,8 @@ const loop = new EngineLoop({
     // 6.8.0: the grade's exposure (the keys' 1.0 day → 1.14 golden → 1.38 dusk / night, the rain's and snow's dimming,
     // a blast's flash), the bloom's day → night ramp and the keys' linear fog: uniforms only (curbsideLook.ts).
     exposureFlash *= Math.exp(-dt / 0.065);
-    curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }));
+    const phoneNightScale = pipeline.tier === 'phone' ? 1 - 0.18 * sky.night : 1;
+    curbsideGrade.setExposure(curbsideGradeExposure(clock.hour, { flash: exposureFlash, rain: weather.rainIntensity, snow: weather.snowIntensity }) * phoneNightScale);
     const bloomNow = curbsideBloomForNight(sky.night);
     pipeline.setBloomStrength(bloomNow.strength);
     pipeline.setBloomThreshold(bloomNow.threshold);
@@ -7478,6 +7539,44 @@ Object.assign(window, {
     },
     triggerPayphoneJob: (jobId?: string) => openPayphoneBriefing(jobId),
     getActiveJob: () => missionEngine.getSnapshot(),
+    waterState: () => ({
+      swimming: playerSwimming,
+      wading: playerWading,
+      carSinking: Boolean(playerSinking?.sinking(playerSinkBody)),
+      carSinkDepth: playerSinking?.depth(playerSinkBody) ?? 0,
+      playerY: player.position.y,
+      carY: car.position.y,
+      barriers: visualParity.barrierSolids.length,
+    }),
+    warpTo: (x: number, z: number, foot = false) => {
+      if (foot && !onFoot) toggleOnFoot();
+      else if (!foot && onFoot) toggleOnFoot();
+      resetCarMotion(playerPhys);
+      playerPhys.x = x;
+      playerPhys.z = z;
+      car.position.set(x, citySurfaceHeight(x, z), z);
+      car.resetInterpolation();
+      player.position.set(x, citySurfaceHeight(x, z), z);
+      player.resetInterpolation();
+      curbsideCam.snapTo(x, z);
+    },
+    simulateCrossingWanted: (stars = 2) => {
+      const at = onFoot ? player.position : car.position;
+      const hd = onFoot ? player.yaw : playerPhys.heading;
+      wantedDirector.setHeatDirect(stars, at.x, at.z);
+      heat = wantedDirector.heat;
+      const spawned = policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
+      for (let u = 0; u < policeUnits.length; u++) {
+        const sl = policeForce.slots[u];
+        if (!sl.inDuty) continue;
+        policeUnits[u].active = true;
+        policeUnits[u].group.visible = true;
+        policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+        policeUnits[u].group.rotation.y = sl.phys.heading;
+      }
+      syncScoreHud();
+      return { stars, spawned };
+    },
     completeActiveJob: () => {
       const snap = missionEngine.getSnapshot();
       if (!snap) return false;
@@ -7606,8 +7705,18 @@ const crossing = createCrossing(cityData, currentMapId, {
     weather.setMode(h.weather, true);
     if (stars > 0) {
       const at = onFoot ? player.position : car.position;
+      const hd = onFoot ? player.yaw : playerPhys.heading;
       wantedDirector.setHeatDirect(stars, at.x, at.z);
       heat = wantedDirector.heat;
+      policeForce.spawnCrossingPursuit(at.x, at.z, hd, stars);
+      for (let u = 0; u < policeUnits.length; u++) {
+        const sl = policeForce.slots[u];
+        if (!sl.inDuty) continue;
+        policeUnits[u].active = true;
+        policeUnits[u].group.visible = true;
+        policeUnits[u].group.position.set(sl.phys.x, sl.phys.y, sl.phys.z);
+        policeUnits[u].group.rotation.y = sl.phys.heading;
+      }
       syncScoreHud();
     }
   },
