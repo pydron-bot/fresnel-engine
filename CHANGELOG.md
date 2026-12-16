@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Performance: Cheaper shading for distant pixels (backlog item 8)
+- New core module `src/webgpu/core/distantShading.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `createDistantMaterial()` — strips PBR normal/roughness/metalness/bump/AO maps, clearcoat, sheen, and IBL fetches into a lightweight `MeshLambertNodeMaterial` (or matte `MeshStandardNodeMaterial`) preserving base colour, albedo map, vertex colours, emissive, and `alphaTest`.
+  - `distantShadingUniforms.uDistantShadingBias` + `distantDetailFactor()` / `evalDistantDetailFactor()` — shared TSL distance-detail fade automatically tightened by `GpuBudgetGovernor` under GPU pressure with zero compiles.
+  - `VariableRateShadingNode` + `classifyVrsRateCpu()` — generalised Drobot Weber-Fechner + depth-edge Software VRS extracted from Render Lab's `BatchHSystem` into a reusable core node with distance-aware rate coarsening (`uDistantShadingBias`).
+- Extended `AutoLodLevelSpec` (`meshLod.ts`) and `InstanceCuller` (`instanceCuller.ts`) with `distantMaterial: true`, automatically creating and disposing Lambert distant material twins for far LODs (wired on High/Ultra far vehicle proxies in `examples/curbside-city/game.ts`, prewarmed at startup with 0 mid-game compiles).
+- Wired `distantShadingUniforms.uDistantShadingBias` updates into `GamePipeline.render()`.
+- New unit tests: `tests/distantShading.test.ts` (4 tests).
+
 ### Performance: GPU budget governor (backlog item 6)
 - New core module `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`, exported from `src/index.ts`):
   - Holds a target frame budget (`targetMs`) using real GPU timestamp queries (`GpuTimer.total`) when supported, with automatic fallback to wall-clock `frameMs`.

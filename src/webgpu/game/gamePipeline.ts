@@ -33,6 +33,7 @@ import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../co
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
 import { InstanceCuller } from '../core/instanceCuller';
+import { distantShadingUniforms } from '../core/distantShading';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
@@ -1265,6 +1266,7 @@ export class GamePipeline {
     // The prewarm and settings-apply frames draw every batch whole (their twins compile from `forcePrewarmState`).
     if (!this.inInternalRender) {
       this.instanceCuller.lodBias = govOn ? this.governor.budget.lodBias : 1;
+      distantShadingUniforms.uDistantShadingBias.value = govOn ? this.governor.budget.distantShadingBias : 0;
       this.instanceCuller.begin(this.camera);
     }
     try {

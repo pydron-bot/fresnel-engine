@@ -1488,3 +1488,16 @@ export {
   type BlockImpostorAtlas,
   type BlockImpostorInstance,
 } from './webgpu/core/meshLod';
+export {
+  distantShadingUniforms,
+  createDistantMaterial,
+  evalDistantDetailFactor,
+  distantDetailFactor,
+  classifyVrsRateCpu,
+  VariableRateShadingNode,
+  type DistantMaterialOptions,
+  type VrsRate,
+  type VrsReconstructionMode,
+  type VrsClassifyInput,
+  type VariableRateShadingOptions,
+} from './webgpu/core/distantShading';

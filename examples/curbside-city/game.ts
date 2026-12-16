@@ -697,7 +697,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pad: 0.35,
         lod: isPhoneTier
           ? { autoLevels: [{ maxPx: 28, ratio: 0.28 }], cullPx: 3.0, hysteresis: 1.15 }
-          : { autoLevels: [{ maxPx: 36, ratio: 0.32 }, { maxPx: 14, proxy: true }], cullPx: 2.5, hysteresis: 1.15 },
+          : { autoLevels: [{ maxPx: 36, ratio: 0.32 }, { maxPx: 14, proxy: true, distantMaterial: true }], cullPx: 2.5, hysteresis: 1.15 },
       };
     };
     cull.watch(scene, vehicleBatch, { depth: 1 });

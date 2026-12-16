@@ -44,6 +44,8 @@ export interface AutoLodLevelSpec {
   proxy?: boolean;
   /** Optional cheaper material for this LOD level. */
   material?: THREE.Material | THREE.Material[];
+  /** Auto-build a cheap Lambert distant material from the source mesh's material (Item 8). */
+  distantMaterial?: boolean;
 }
 
 export interface InstanceLodConfig {

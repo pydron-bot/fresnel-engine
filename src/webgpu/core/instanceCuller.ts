@@ -39,6 +39,7 @@ import {
   simplifyGeometry,
   type InstanceLodConfig,
 } from './meshLod';
+import { createDistantMaterial } from './distantShading';
 
 /** TypedArray constructors three's attributes use. */
 type Arr = Float32Array | Uint32Array | Int32Array | Uint16Array | Int16Array | Uint8Array | Int8Array;
@@ -243,6 +244,7 @@ class CullBatch {
   private readonly hysteresis: number;
   private readonly prevLod: Int8Array | null;
   private readonly ownedGeos: THREE.BufferGeometry[] = [];
+  private readonly ownedMats: THREE.Material[] = [];
   /** Whether the twin's data matches this frame (drawn instead of the original only then). */
   ready = false;
 
@@ -287,7 +289,13 @@ class CullBatch {
             ? buildBoxProxyGeometry(g)
             : simplifyGeometry(g, spec.ratio ?? 0.35);
           this.ownedGeos.push(autoGeo);
-          const built = buildTwinSlot(mesh, autoGeo, cap, im, this.colorSrc, `view culled LOD${l + 1}`, spec.material);
+          let lodMat = spec.material;
+          if (!lodMat && spec.distantMaterial) {
+            lodMat = createDistantMaterial(mesh.material);
+            if (Array.isArray(lodMat)) this.ownedMats.push(...lodMat);
+            else this.ownedMats.push(lodMat);
+          }
+          const built = buildTwinSlot(mesh, autoGeo, cap, im, this.colorSrc, `view culled LOD${l + 1}`, lodMat);
           if (!built.ok) { this.ok = false; break; }
           this.slots.push(built.slot);
           this.lodThresholds.push(spec.maxPx);
@@ -509,6 +517,8 @@ class CullBatch {
     }
     for (const g of this.ownedGeos) g.dispose();
     this.ownedGeos.length = 0;
+    for (const mat of this.ownedMats) mat.dispose();
+    this.ownedMats.length = 0;
   }
 }
 

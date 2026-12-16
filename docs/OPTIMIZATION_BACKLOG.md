@@ -112,9 +112,11 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
 - **Next, if memory matters:** name the generated textures (the 1531² is the biggest left: half-float or R8 formats
   where it holds masks), check whether both PMREM targets are needed, and Basis/KTX2 for the remaining loaded images.
 
-### 8. Cheaper shading for distant pixels
-- Cheaper material variants at distance.
-- Variable-rate shading, generalised from Render Lab's software VRS (`softwareVrs`).
+### 8. Cheaper shading for distant pixels: done on `ext/perf-distant-shading`
+- `src/webgpu/core/distantShading.ts`:
+  - `createDistantMaterial()`: strips PBR maps/IBL into lightweight `MeshLambertNodeMaterial` (or matte standard) variants; integrated into `InstanceCuller` via `AutoLodLevelSpec.distantMaterial: true` (wired on Curbside High/Ultra far vehicle proxies, prewarmed at startup with 0 mid-game compiles).
+  - `distantShadingUniforms.uDistantShadingBias` & `distantDetailFactor()`: TSL distance-detail fade automatically tightened by `GpuBudgetGovernor` in `GamePipeline.render()`.
+  - `VariableRateShadingNode` & `classifyVrsRateCpu()`: generalised Drobot Weber-Fechner + depth-edge Software VRS decoupled from Render Lab's `BatchHSystem`, with distance-aware rate coarsening (`uDistantShadingBias`). Note: post-space software VRS remains opt-in (it adds a quarter-res classifier pass after shading rather than reducing fragment shader invocations in WebGPU/WebGL 2, which lack hardware VRS attachments).
 
 ## Making 6.16's occlusion culler cheaper and broader
 
