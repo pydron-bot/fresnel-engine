@@ -1,5 +1,22 @@
 # Changelog
 
+## 6.15.3
+
+### Cloud Lab: black ground from high up
+- The height fog (`post.ts`) integrated `D·e^(−f·y_cam) · (1 − e^(−f·dir.y·dist)) / (f·dir.y)`. Above ~1 km the
+  first factor underflows to 0 and, looking down, the second overflows to ∞: 0 · ∞ = NaN, drawn black (the
+  mountains as a black silhouette, the ground under the deck black through its holes). It is now
+  `D·(e^(−f·y0) − e^(−f·y1)) / (f·dir.y)` with each exponential taken at a real height (`heightFogAmount`), the same
+  value where both forms are finite.
+
+### Mountains vanishing as the camera turns
+- The sky dome (`atmosphere.ts`) follows the camera at ≤ 4.5 km and writes no depth, so it must be drawn before the
+  scene; it was left to three's front-to-back sort. A big mesh whose origin is behind the camera (Cloud Lab's terrain
+  seen from near its edge, facing out) sorted first, and the dome painted over all of it past 4.5 km. The dome now
+  has `renderOrder = -1000`. Not a frustum-culling bug: turning culling off didn't bring the terrain back.
+- Cloud Lab: a coarse (500 m) ring of the same mountains from the 32 km square out to the 60 km far plane, with a
+  skirt on the square's border, so the range carries on to the horizon instead of ending in haze.
+
 ## 6.15.2
 
 ### Curbside: no water rings round cars on bridges (`fix-6141`)

@@ -65,9 +65,8 @@ function heightAt(x: number, z: number): number {
   const rolling = (vnoise(x / 1400, z / 1400) - 0.5) * 60;
   return 40 + rolling + rise * ridge * 2300;
 }
-{
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  geo.rotateX(-Math.PI / 2);
+/** Heights, normals and slope / height vertex colours for a terrain geometry already laid out in x, z. */
+function shapeTerrain(geo: THREE.BufferGeometry): void {
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
   geo.computeVertexNormals();
@@ -83,12 +82,76 @@ function heightAt(x: number, z: number): number {
     col.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+}
+/**
+ * The far ring: the same mountains on a coarse 500 m grid from the fine square's edge out to the far plane, so the range
+ * carries on to the horizon instead of ending in a cliff of haze (from high up the 32 km square's edge is in view and
+ * reads as the mountains being culled). Cells inside the fine square are left out; a short skirt hides the seam.
+ */
+const FAR_HALF = 60000, FAR_CELL = 500;
+function farRingGeometry(): THREE.BufferGeometry {
+  const n = (FAR_HALF * 2) / FAR_CELL, inner = SIZE / 2;
+  const verts: number[] = [];
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) verts.push(-FAR_HALF + i * FAR_CELL, 0, -FAR_HALF + j * FAR_CELL);
+  const idx: number[] = [];
+  for (let j = 0; j < n; j++) {
+    for (let i = 0; i < n; i++) {
+      const x0 = -FAR_HALF + i * FAR_CELL, z0 = -FAR_HALF + j * FAR_CELL;
+      if (x0 >= -inner && x0 + FAR_CELL <= inner && z0 >= -inner && z0 + FAR_CELL <= inner) continue;
+      const a = j * (n + 1) + i, b = a + 1, c = a + n + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setIndex(idx);
+  return geo;
+}
+{
+  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
+  geo.rotateX(-Math.PI / 2);
+  shapeTerrain(geo);
+  // Skirt: the fine square's border triangles pulled down 300 m, so no sky shows through the seam with the far ring.
+  {
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const skirt: number[] = [], edge: number[] = [];
+    const at = (i: number, j: number) => j * (SEG + 1) + i;
+    for (let i = 0; i < SEG; i++) edge.push(at(i, 0));
+    for (let j = 0; j < SEG; j++) edge.push(at(SEG, j));
+    for (let i = SEG; i > 0; i--) edge.push(at(i, SEG));
+    for (let j = SEG; j > 0; j--) edge.push(at(0, j));
+    const base = pos.count;
+    const p = Array.from(pos.array as Float32Array), nr = Array.from((geo.attributes.normal as THREE.BufferAttribute).array as Float32Array);
+    const cl = Array.from((geo.attributes.color as THREE.BufferAttribute).array as Float32Array);
+    for (const v of edge) {
+      p.push(pos.getX(v), pos.getY(v) - 300, pos.getZ(v));
+      nr.push(0, 1, 0);
+      cl.push(cl[v * 3], cl[v * 3 + 1], cl[v * 3 + 2]);
+    }
+    const idx = Array.from(geo.index!.array);
+    for (let k = 0; k < edge.length; k++) {
+      const a = edge[k], b = edge[(k + 1) % edge.length], a2 = base + k, b2 = base + ((k + 1) % edge.length);
+      idx.push(a, b, a2, b, b2, a2, a, a2, b, b, a2, b2);
+    }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nr, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    geo.deleteAttribute('uv');
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+  }
   const mat = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.95 });
   sky.clouds?.injectCloudShadows(mat);
   const terrain = new THREE.Mesh(geo, mat);
   terrain.receiveShadow = true;
   terrain.castShadow = true;
   scene.add(terrain);
+
+  const farGeo = farRingGeometry();
+  shapeTerrain(farGeo);
+  const far = new THREE.Mesh(farGeo, mat);
+  far.receiveShadow = true;
+  scene.add(far);
 
   const lakeMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x1d3a4a, roughness: 0.06, metalness: 0.0, clearcoat: 1 });
   const lake = new THREE.Mesh(new THREE.CircleGeometry(1500, 96), lakeMat);

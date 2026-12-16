@@ -358,6 +358,11 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   skyMesh.layers.set(noDepthLayer);
   skyMesh.frustumCulled = false;
+  // Drawn before every opaque mesh. The dome follows the camera at ≤ 4.5 km and writes no depth, so it only stays
+  // behind the scene if the scene is drawn after it. Left to three's front-to-back sort, a big mesh whose origin is
+  // behind the camera (a 32 km terrain seen from near its edge, facing out) sorted first, and the dome then painted
+  // over everything of it past 4.5 km: mountain ranges vanished or came back as the camera turned.
+  skyMesh.renderOrder = -1000;
   skyMesh.name = 'Hillaire sky dome';
   scene.add(skyMesh);
 

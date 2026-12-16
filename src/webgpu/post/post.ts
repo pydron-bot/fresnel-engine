@@ -704,6 +704,21 @@ export function buildPost(
   const uSunDir = uniform(new THREE.Vector3()), uFogCol = uniform(new THREE.Color()), uSunCol = uniform(new THREE.Color());
   const uSkyCol = uniform(new THREE.Color(0.35, 0.45, 0.65));
   const uDensity = uniform(0.012), uFalloff = uniform(0.09);
+  /**
+   * Optical depth of the exponential height fog (density `uDensity·e^(−falloff·y)`) along a ray of length `dist` and
+   * direction height `dirY` from the camera: `D·(e^(−f·y0) − e^(−f·y1)) / (f·dirY)`, with y0 / y1 the ray's start /
+   * end heights. Written with each exponential evaluated at a real height (exponent clamped) instead of the old
+   * `D·e^(−f·y0) · (1 − e^(−f·dirY·dist)) / (f·dirY)`: from high up the first factor underflows to 0 and, looking
+   * down, the second overflows to ∞, and 0 · ∞ = NaN painted the ground black (Cloud Lab above ~1 km).
+   */
+  const heightFogAmount = (dist: N, dirY: N): N => {
+    const y0: N = max((uCamPos as N).y, 0);
+    const y1 = y0.add(dirY.mul(dist));
+    const e0 = exp(min(uFalloff.negate().mul(y0), 80.0));
+    const e1 = exp(min(uFalloff.negate().mul(y1), 80.0));
+    const k: N = uFalloff.mul(dirY);
+    return select(abs(k).greaterThan(1e-4), uDensity.mul(e0.sub(e1)).div(k), uDensity.mul(e0).mul(dist));
+  };
   const uSunUv = uniform(new THREE.Vector2()), uGodCol = uniform(new THREE.Color()), uGodStrength = uniform(0), uAspect = uniform(1);
   const uMotion = uniform(1), uTime = uniform(0), uFocus = uniform(20);
   const uSsrStrength = uniform(1);
@@ -1070,9 +1085,7 @@ export function buildPost(
       const lit = c.rgb.mul(mix(1, l.a, uVolStrength.mul(shaftScale))).toVar();
       if (!baseFog) return vec4(lit.add(l.rgb.mul(shaftScale)), c.a);
       // Height fog as below, but the sun's share of it now comes from the shafts (with shadows): no flat glow.
-      const k = uFalloff.mul(dir.y).toVar();
-      const base = uDensity.mul(exp(uFalloff.negate().mul(max(uCamPos.y, 0)))).toVar();
-      const amount = select(abs(k).greaterThan(1e-4), base.mul(float(1).sub(exp(k.negate().mul(dist)))).div(k), base.mul(dist));
+      const amount = heightFogAmount(dist, dir.y);
       const f = float(1).sub(exp(amount.negate()));
       return vec4(select(d.greaterThanEqual(1), lit, mix(lit, uFogCol, f)).add(l.rgb), c.a);
     })();
@@ -1105,9 +1118,7 @@ export function buildPost(
       const ray = wp.sub(uCamPos);
       const dist = length(ray).toVar();
       const dir = ray.div(dist).toVar();
-      const k = uFalloff.mul(dir.y).toVar();
-      const base = uDensity.mul(exp(uFalloff.negate().mul(max(uCamPos.y, 0)))).toVar();
-      const amount = select(abs(k).greaterThan(1e-4), base.mul(float(1).sub(exp(k.negate().mul(dist)))).div(k), base.mul(dist));
+      const amount = heightFogAmount(dist, dir.y);
       const f = float(1).sub(exp(amount.negate()));
       const mu: N = max(dot(dir, uSunDir), 0);
       const fc = (uFogCol as N).add((uSunCol as N).mul(pow(mu, 8).mul(0.25).add(pow(mu, 48).mul(0.9))));
