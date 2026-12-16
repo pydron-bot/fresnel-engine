@@ -45,6 +45,7 @@ import {
 } from '../../world/eclipses';
 import { ContrailSim, type ContrailOptions } from '../../world/contrails';
 import { buildContrailRenderer, type ContrailRenderer } from '../sky/contrails';
+import { LightningSystem } from '../sky/lightning';
 import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
 
 /**
@@ -145,6 +146,13 @@ export interface GameSkyOptions {
    * persistent, spreading). See {@link GameSky.contrails}.
    */
   contrails?: ContrailOptions;
+  /**
+   * 6.19 — cloud-to-ground lightning: `rate` strikes a minute, or 'auto' (default: from how stormy the sky is: heavy
+   * rain under towering or near-overcast cloud), and the ground height for where bolts land (default 0).
+   */
+  lightning?: { rate?: number | 'auto'; groundAt?: (x: number, z: number) => number; seed?: number };
+  /** 6.19 — snow in the air, 0..1 (hazier, whiter light; the falling flakes are `WeatherSystem`'s). */
+  snow?: number;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -316,6 +324,16 @@ export class GameSky implements PipelineSkySource {
    * They drift with the clouds' wind (`wind`).
    */
   readonly contrails: ContrailSim;
+  /**
+   * 6.19 — visible lightning: bolts with branches and flickering return strokes, lighting the clouds and the scene.
+   * `lightning.strike(camera.position, { azimuth, distance })` for a scripted one; `lightning.onStrike = (s) =>
+   * weatherSound.thunder(s.distance)` for thunder. Set `lightning.auto = false` and `lightning.rate` to drive it.
+   */
+  readonly lightning: LightningSystem;
+  /** 6.19 — how much lightning lights the scene this frame, 0..1 (flash your own lights with it). */
+  lightningFlash = 0;
+  /** 6.19 — snow in the air, 0..1. */
+  snow = 0;
   private readonly contrailRenderer: ContrailRenderer;
   private readonly contrailState = {
     cameraPos: new THREE.Vector3(), sunDir: new THREE.Vector3(), sunColor: new THREE.Color(), skyZenith: new THREE.Color(),
@@ -434,6 +452,11 @@ export class GameSky implements PipelineSkySource {
     this.eclipses = opts.eclipses ?? true;
     this.meteorSpawner = new MeteorSpawner({ rate: opts.meteorRate ?? 1, seed: opts.meteorSeed });
     this.contrails = new ContrailSim(opts.contrails);
+    this.lightning = new LightningSystem(NO_DEPTH, opts.lightning?.seed);
+    if (typeof opts.lightning?.rate === 'number') { this.lightning.auto = false; this.lightning.rate = opts.lightning.rate; }
+    if (opts.lightning?.groundAt) this.lightning.groundAt = opts.lightning.groundAt;
+    this.snow = opts.snow ?? 0;
+    scene.add(this.lightning.mesh);
     this.contrailRenderer = buildContrailRenderer(NO_DEPTH);
     scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
     const pp = new Map<PlanetName, BodyPosition>();
@@ -599,7 +622,7 @@ export class GameSky implements PipelineSkySource {
       manualWind: this.wind,
       manualCloudCov: this.cloudCoverage,
       manualCloudType: 0.62,
-      manualSnow: 0,
+      manualSnow: THREE.MathUtils.clamp(this.snow, 0, 1),
       aerosol: this.aerosol,
       underwater: 0,
       autoExposureOn: this.autoExposure,
@@ -726,6 +749,28 @@ export class GameSky implements PipelineSkySource {
         cirrostratus: this.cloudLook.cirrostratus,
         cloudbow: this.cloudLook.cloudbow,
       });
+    }
+
+    // 6.19 lightning: strikes when it storms; the flash lights the scene, the sky and (from the bolt's top) the clouds.
+    {
+      const L = this.lightning;
+      const storm = smoothstep(this.rain, 0.55, 0.9) * Math.max(smoothstep(this.cloudCoverage, 0.5, 0.8), this.cloudLook.towering ?? 0);
+      if (L.auto) L.rate = storm * 5;
+      if (cs) L.cloudBase = cs.uniforms.baseAlt.value as number;
+      const fov = (cam as THREE.PerspectiveCamera).fov ?? 55;
+      L.update(dt, cameraPos, THREE.MathUtils.degToRad(fov) / (this.pipeline.renderer.domElement?.height || 1080));
+      L.place(cameraPos, dome.scale.x * 4500 * 0.95);
+      L.mesh.visible &&= dome.visible;
+      this.lightningFlash = L.flash;
+      if (L.flash > 0.001) {
+        const a = L.active;
+        if (cs && a.intensity > 0) {
+          const lv = cs.uniforms.lightning.value as THREE.Vector4;
+          if (lv.w < a.intensity * 1.5) lv.set(a.top.x, a.top.y + 250, a.top.z, Math.min(1.5, a.intensity * 1.5));
+        }
+        this.hemi.intensity += L.flash * 1.4 * this.hemiIntensity;
+        (atmo.nightSky.skyDim as { value: number }).value *= 1 + L.flash * 2;
+      }
     }
 
     // IBL environment, re-baked when the sun has moved enough.
@@ -924,6 +969,8 @@ export class GameSky implements PipelineSkySource {
     this.contrailRenderer.heads.removeFromParent();
     this.contrailRenderer.aircraft.removeFromParent();
     this.contrailRenderer.dispose();
+    this.lightning.mesh.removeFromParent();
+    this.lightning.dispose();
     this.cloudSystem?.reflectionDome.removeFromParent();
     this.cloudSystem?.dispose();
     this.envRT?.dispose();

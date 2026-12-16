@@ -414,6 +414,22 @@ if (e) sky.setInstant(e.maxMs);
 
 Cloud Lab (`examples/cloud-lab`) has a control for each (`?meteors=`, `?contrails=`, `?humidity=`, `?eclipse=solar`).
 
+**Weather (6.20).** Rain (`sky.rain`) darkens and thickens the clouds and the haze and, under a low sun, makes a
+double rainbow; `sky.snow` hazes and whitens the light. The falling drops and flakes, splashes and the wet / snowy
+ground scalars are `WeatherSystem` (`src/vfx/weather.ts`; drive it from the same values). Storms flash inside the
+clouds (C7) and, since 6.20, strike the ground: `sky.lightning` draws bolts with branches and restrikes, lights the
+scene (`sky.lightningFlash`), and calls `sky.lightning.onStrike` for thunder. `WeatherSound` (`src/audio/weatherSound.ts`)
+plays rain, wind and thunder:
+
+```ts
+const weatherSound = new WeatherSound(audio.context!, audio.output!); // after a user gesture
+sky.lightning.onStrike = (s) => weatherSound.thunder(s.distance);       // heard distance / 343 s later
+// per frame
+weatherSound.rain = sky.rain; weatherSound.wind = sky.wind; weatherSound.update(dt);
+```
+
+Cloud Lab's 🎬 Observe cycles through all of it (`?observe=1`).
+
 ### 2.5 Node materials vs classic materials
 
 `WebGPURenderer` draws node materials (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`,

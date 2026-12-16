@@ -10,7 +10,8 @@
  * `?tour=1` (scripted flight up through the deck), `?panel=0`.
  */
 import * as THREE from 'three/webgpu';
-import { ENGINE_VERSION, GREAT_COMETS } from '../../src/index';
+import { ENGINE_VERSION, GREAT_COMETS, suspendWhenHidden, WeatherSound, WeatherSystem } from '../../src/index';
+import { createObserver } from './observe';
 import {
   CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
   type CloudQuality, type CloudSystem, type VolumetricCloudsNode,
@@ -358,7 +359,7 @@ const state = {
   towering: 0, towerTop: 10500,
   midOn: false, midCoverage: 0.4, midType: 0.3, midDensity: 1, midAltitude: 4300, midScale: 2400, midDetail: 1,
   cirrus: 0.5, cirrocumulus: 0, cirrostratus: 0,
-  wind: 1, hour: sky.hour, rain: 0, haze: 0.5, timeScale: 0,
+  wind: 1, hour: sky.hour, rain: 0, snow: 0, haze: 0.5, timeScale: 0,
   sunFollow: true, sunAz: 0, sunEl: 30,
   phase: 'Horizon (Nubis)', noise: 'Alligator (Nubis³)',
 };
@@ -395,6 +396,7 @@ function applyLook(): void {
   };
   sky.wind = state.wind;
   sky.rain = state.rain;
+  sky.snow = state.snow;
   sky.hour = state.hour;
   sky.sunOverride = state.sunFollow ? null : { azimuth: state.sunAz, elevation: state.sunEl };
   // Re-bake the reflections when the look changes (throttled: a slider drag fires many inputs).
@@ -605,6 +607,7 @@ h3('Look');
 slider('Silver lining', 'silver', 0, 2.5, 0.05);
 slider('Wind', 'wind', 0, 4, 0.05);
 slider('Rain', 'rain', 0, 1, 0.01);
+slider('Snow', 'snow', 0, 1, 0.01);
 {
   const row = document.createElement('div');
   row.className = 'row';
@@ -741,6 +744,15 @@ buttons([
   ['Clear', () => sky.contrails.clear()],
 ]);
 panel.insertAdjacentHTML('beforeend', '<p class="hint">Trails form a few hundred metres behind the engines, spread and drift with the wind; humidity decides whether they vanish in seconds or spread into cirrus.</p>');
+
+h3('Weather (6.19)');
+check('Auto lightning', 'strikes when it storms (rain > 0.6 under towers or overcast)', () => sky.lightning.auto, (v) => { sky.lightning.auto = v; if (!v) sky.lightning.rate = 0; });
+buttons([
+  ['⚡ Strike', () => { sky.lightning.strike(camera.position, { azimuth: -THREE.MathUtils.radToDeg(look.yaw) + (Math.random() - 0.5) * 40, distance: 1500 + Math.random() * 6000 }); }],
+  ['⛈ Thunderstorm', () => { loadType('Cumulonimbus'); Object.assign(state, { rain: 0.95, wind: 2.4 }); applyLook(); refreshAll(); }],
+  ['🔊 Sound', () => toggleSound()],
+]);
+panel.insertAdjacentHTML('beforeend', '<p class="hint">Rain and snow fall round the camera below the cloud base. Thunder arrives distance ÷ 343 m/s after the flash (count the seconds, divide by 3: kilometres).</p>');
 
 h3('Eclipses (6.19)');
 let eclipsePlay: { kind: 'solar' | 'lunar'; t: number; secs: number } | null = null;
@@ -992,6 +1004,81 @@ function updateStats(): void {
   statsBox.textContent = lines.join('\n');
 }
 
+// ---------------------------------------------------------------- 6.19: weather effects, sound, observe mode
+
+const weatherFx = new WeatherSystem(scene, 1400, 1000);
+sky.lightning.groundAt = floorAt;
+let audioCtx: AudioContext | null = null;
+let weatherSound: WeatherSound | null = null;
+const soundBtn = document.createElement('button');
+soundBtn.className = 'pill';
+soundBtn.textContent = '🔇';
+soundBtn.title = 'Rain, wind and thunder';
+soundBtn.onclick = () => toggleSound();
+/** Sound on / off (the first time inside this click: browsers only start audio in a gesture). */
+function toggleSound(): void {
+  if (!audioCtx) {
+    audioCtx = new AudioContext();
+    suspendWhenHidden(audioCtx, () => !!weatherSound);
+    weatherSound = new WeatherSound(audioCtx, audioCtx.destination, 0.9);
+  } else if (weatherSound) {
+    void audioCtx.suspend();
+    weatherSound = null;
+  } else {
+    void audioCtx.resume();
+    weatherSound = new WeatherSound(audioCtx, audioCtx.destination, 0.9);
+  }
+  soundBtn.textContent = weatherSound ? '🔊' : '🔇';
+}
+sky.lightning.onStrike = (s) => { weatherSound?.thunder(s.distance); };
+
+const lookDefaults = {
+  exposure: Number(pipeline.settings.exposure ?? 1), toneMap: String(pipeline.settings.toneMap ?? 'AgX'),
+  grade: String(pipeline.settings.grade ?? 'off'),
+};
+const panelEl = document.getElementById('panel')!;
+let panelWasHidden = false;
+const observer = createObserver({
+  sky, camera, look, state: state as never, applyLook, loadType, photoScene, photoNames: Object.keys(PHOTO_SCENES),
+  goTo: (spot) => goTo(spot), setTour: (on) => { tour = on; tourT = 0; }, lookAtSun, lookAtMoon, refreshAll,
+  resetLook: () => {
+    pipeline.setExposure(lookDefaults.exposure);
+    if (pipeline.settings.toneMap !== lookDefaults.toneMap) pipeline.set('toneMap', lookDefaults.toneMap);
+    if (pipeline.settings.grade !== lookDefaults.grade) pipeline.set('grade', lookDefaults.grade);
+    sky.aerosol = 1;
+    sea.visible = false;
+    camera.fov = 62;
+    camera.updateProjectionMatrix();
+  },
+  setChrome: (visible) => {
+    if (!visible) panelWasHidden = panelEl.classList.contains('hidden');
+    panelEl.classList.toggle('hidden', !visible || panelWasHidden);
+    hudEl.style.display = visible ? '' : 'none';
+    statsBox.style.visibility = visible ? '' : 'hidden';
+    nextBtn.style.display = visible ? 'none' : '';
+    observeBtn.textContent = visible ? '🎬 Observe' : '■ Stop';
+  },
+}, { secs: Number(params.get('secs') ?? 32), ...(params.get('seed') ? { seed: Number(params.get('seed')) } : {}) });
+const observeBtn = document.createElement('button');
+observeBtn.className = 'pill';
+observeBtn.textContent = '🎬 Observe';
+observeBtn.title = 'A showcase: every cloud type, the photo matches and the special skies, in random order';
+observeBtn.onclick = () => { if (observer.active) observer.stop(); else observer.start(); };
+const nextBtn = document.createElement('button');
+nextBtn.className = 'pill';
+nextBtn.textContent = '⏭';
+nextBtn.title = 'Next scene';
+nextBtn.style.display = 'none';
+nextBtn.onclick = () => observer.next();
+document.getElementById('bar')!.append(observeBtn, nextBtn, soundBtn);
+addEventListener('keydown', (e) => {
+  if (!observer.active) return;
+  if (e.code === 'Escape') observer.stop();
+  else if (e.code === 'KeyN' || e.code === 'ArrowRight') observer.next();
+});
+if (params.get('scene')) observer.play(params.get('scene')!);
+else if (params.get('observe') === '1') observer.start();
+
 let frames = 0;
 let last = performance.now();
 let ema = 16.7;
@@ -1028,6 +1115,7 @@ function frame(now: number): void {
     sky.eclipseOverride = progress > 1.1 ? null : { kind: eclipsePlay.kind, progress };
     if (progress > 1.1) eclipsePlay = null;
   }
+  observer.update(dt);
   if (state.timeScale > 0) {
     state.hour = (state.hour + (dt * state.timeScale) / 3600) % 24;
     sky.hour = state.hour;
@@ -1041,6 +1129,15 @@ function frame(now: number): void {
   gpu.begin('cloud maps');
   sky.update(camera.position, dt);
   gpu.end();
+  // 6.19: rain and snow fall round the camera while it is below the cloud base; the weather's sound follows.
+  {
+    const base = cs.uniforms.baseAlt.value as number;
+    const under = 1 - THREE.MathUtils.smoothstep(camera.position.y, base - 150, base + 50);
+    const rainNow = state.rain * under, snowNow = state.snow * under;
+    weatherFx.drive({ rain: rainNow, snow: snowNow, wetness: rainNow, cover: snowNow });
+    weatherFx.update(dt, camera.position, 0.82 * state.wind * 3, 0.57 * state.wind * 3, { night: sky.night });
+    if (weatherSound) { weatherSound.rain = rainNow; weatherSound.wind = state.wind * (0.4 + 0.6 * under); weatherSound.update(dt); }
+  }
   // Haze: the sky sets fog for a ground-level game; scale it for a world you can see 30 km across.
   sky.fog.density *= state.haze * 0.08;
   sky.fogMul *= state.haze * 0.08;
@@ -1080,6 +1177,7 @@ requestAnimationFrame(frame);
   runBench,
   timeClouds,
   setQuality: (q: Partial<CloudQuality>) => Object.assign(cs.quality, q),
+  observer,
   /** Point the view along a world direction (6.19: for screenshots of sky objects). */
   lookDir: (x: number, y: number, z: number) => {
     tour = false;

@@ -1,5 +1,33 @@
 # Changelog
 
+## 6.20.0
+
+### Cloud Lab: observe mode
+- 🎬 **Observe** (top bar, or `?observe=1`, `&secs=` per scene, `&seed=`): a showcase that cycles in random order
+  through every cloud genus (from the ground, below or above the deck, or flying through), the seven photo matches
+  and the special skies: a thunderstorm with lightning, a rainbow after a shower, snowfall, a Perseid night, comet
+  Hale–Bopp, a sky of contrails, total solar and lunar eclipses and a sunset time-lapse. Each has a caption, a fade
+  between them and a slowly moving camera; the panel hides while it runs. ⏭ / N / → next, Esc or ■ Stop to end;
+  `?scene=Thunderstorm` opens one.
+- A Weather section: snow, auto lightning, ⚡ Strike, ⛈ Thunderstorm, 🔊 Sound. Rain and snow now fall round the
+  camera (`WeatherSystem`) below the cloud base.
+
+### Lightning you can see
+- `LightningSystem` (`src/webgpu/sky/lightning.ts`): cloud-to-ground strikes, a jagged channel (midpoint
+  displacement) with branches, a stepped leader creeping down, the return stroke and 1–4 restrikes down the main
+  channel (the flicker). Drawn on the sky dome like the other sky objects (terrain occludes it, any far plane).
+- `GameSky.lightning`: strikes on their own when it storms (heavy rain under towers or near-overcast), lighting the
+  clouds from the bolt, the sky and the scene (`lightningFlash`); `strike()` for scripted ones; `onStrike` for
+  thunder. Options `lightning: { rate, groundAt, seed }`.
+- The clouds' in-cloud flashes (C7) stay: most lightning never leaves the cloud.
+
+### Weather sound and snow
+- `WeatherSound` (`src/audio/weatherSound.ts`): rain (a hiss and, in a downpour, a low roar), gusting wind, and
+  `thunder(distance)` arriving distance ÷ 343 m/s later, a crack and a thump when near, a long rolling rumble when
+  far. Synthesized, self-cleaning, four rolls at most.
+- `GameSky.snow` (0..1, option `snow`): snow in the air (whiter, hazier light); it was fixed at 0.
+- New tests: `tests/weather619.test.ts`.
+
 ## 6.19.0
 
 ### Night sky: planets, comets, meteor showers, solar and lunar eclipses

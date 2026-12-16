@@ -43,6 +43,8 @@ export * from './sky/clouds';
 export * from './sky/froxels';
 export * from './sky/skylight';
 export * from './sky/nightSky';
+export * from './sky/lightning';
+export { buildContrailRenderer, type ContrailRenderer, type ContrailDrawState } from './sky/contrails';
 export { decodeStarCatalog, STAR_COUNT, type StarCatalog } from './sky/starCatalog';
 
 // ---- Water: Crest lake, planar mirror water, boat, stream, ripples, mud, 3D fluid

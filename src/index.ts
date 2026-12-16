@@ -1091,6 +1091,9 @@ export {
 // Procedural Music, Percussion & Formant Voice
 export { noteMidi, parseNotes, midiHz } from './audio/notes';
 export { getNoiseBuffer } from './audio/noise';
+export { suspendWhenHidden, holdParamAt } from './audio/lifecycle';
+export { WeatherSound } from './audio/weatherSound';
+export * from './world/contrails';
 export {
   EngineModel,
   CarEngineAudio,

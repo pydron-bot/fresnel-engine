@@ -27,6 +27,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.17.3 | Latched SSR and motion blur idle at strength 0 (High: dry and on foot 9.14 → 8.39 ms GPU on a P1000), no compile when they turn on |
 | 6.17.4 | `perf.textureMemory()`; vehicle decal atlas at 1024 px on Phone/Low (textures 92.5 → 80.5 MB); texture streaming measured, not needed |
 | 6.19.0 | Night sky: planets, comets, meteor showers, solar and lunar eclipses (`world/solarSystem`, `meteors`, `eclipses`); contrails (`world/contrails`, GPU-aged trails); cloud shape repetition broken; audio fixes from `docs/AUDIO_REVIEW.md` (hidden-tab suspend, `AudioBus.setVolume`, voice disposal) |
+| 6.20.0 | Cloud Lab observe mode (a showcase of every cloud type, photo match and special sky); visible lightning (`LightningSystem`, `GameSky.lightning`); `WeatherSound` (rain, wind, thunder by distance); `GameSky.snow`; rain and snow falling in Cloud Lab |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
