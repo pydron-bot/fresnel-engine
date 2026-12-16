@@ -6620,6 +6620,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         surfaceY: citySurfaceHeight,
         restorePedLook: refreshPedModelAppearance,
         onPlayChime: (n) => { if (settings.sfxVol > 0.05) audio.playChime(n); },
+        swimmer: playerSwimming && playerHealth.alive ? { x: pPos.x, z: pPos.z } : null,
+        offshore: playerSwimming && waterQuery ? -waterQuery.shore(pPos.x, pPos.z) : 0,
         onSharkBite: (sx, sz) => {
           townNews.note('shark', sx, sz);
           particles.burst({ x: sx, y: 0.2, z: sz, count: 28, speedMax: 7, colorStart: 0xef4444, colorEnd: 0x38bdf8, additive: true });
