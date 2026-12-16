@@ -17,6 +17,7 @@ export * from './core/shaderfx';
 export * from './core/gpuLeaks';
 export * from './core/timing';
 export * from './core/occlusion';
+export * from './core/instanceCuller';
 export * from './core/bluenoise';
 export * from './core/tex';
 export * from './core/assets';

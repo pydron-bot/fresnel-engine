@@ -1,5 +1,50 @@
 # Changelog
 
+## 6.17.0
+
+### Per-instance view culling (`InstanceCuller`, WebGPU and WebGL 2)
+- **The camera draws only the instances in its view** of the instanced batches a game registers
+  (`src/webgpu/core/instanceCuller.ts`, exported from `fresnel-engine/webgpu`). three culls objects, not instances,
+  so a batch spread over the whole map (traffic, signal orbs, roofs, neon) was drawn whole wherever the camera
+  pointed. Each frame, just before the chain renders, every instance's bounding sphere is tested against the view
+  and the ones inside are copied into a twin batch the camera draws instead.
+- **Only the camera's passes are culled** (its depth pre-pass and scene pass). Shadow maps, reflections, probes and
+  other cameras draw the whole batch, so an instance just outside the view still casts its shadow into it. The split
+  is a render-object function, as 6.16's occlusion culler does it.
+- **On the CPU, on both backends.** The measured win (0.1–0.25 ms on the phone tier) is the size of the GPU culler's
+  per-batch dispatches, WebGL 2 has no compute, and the phone tier has no depth pre-pass. A frame costs one sphere
+  test per instance; the visible instances are copied and uploaded only when the visible set or the game's data
+  changed (plus one frame after, so previous matrices settle).
+- Every per-instance stream is compacted: `instanceMatrix`, `instanceColor`, `InstancedBufferAttribute`s and
+  interleaved per-instance buffers (the traffic's car state). Each visible instance gets its own previous matrix, so
+  motion vectors (TAA, motion blur) stay right when the visible set shifts.
+- **`GamePipeline.instanceCuller`**: made by the pipeline and run every frame (`begin` before the chain, `end`
+  after). `register(mesh, { pad })`, or **`watch(root, filter, { depth })`**, which registers the batches under a
+  subtree as they come and drops the removed ones. `enabled = false` switches it off; `stats` holds the last frame's
+  counters (instances culled, triangles, uploads, CPU ms). The prewarm draws the twins too, so their pipelines
+  compile behind the loading screen.
+- **`GroundRibbons`** (skid marks, ruts, scrapes): a bounding sphere round the live marks (grown as they're written,
+  refitted every second), so three culls the layer when they're all out of view. It was drawn everywhere.
+- **Curbside** registers the city's batches (`city.group`, the visual-parity and city-look groups, the props), the
+  traffic and civic vehicles. `?noviewcull` turns it off. Pedestrians' far batches and the effects are left out
+  (their shaders place them).
+- **Measured on a Quadro P1000**, Curbside phone tier, 1280×720 (`scripts/view-cull-check.mjs`, frames alternating
+  on / off):
+
+  | View | Draws | Triangles | Camera pass GPU ms | All passes GPU ms | Render call CPU ms |
+  |---|---|---|---|---|---|
+  | idle (overhead) | 97 → 57 | 201k → 105k | 2.09 → 1.83 | 3.28 → 3.02 | 7.4 → 5.9 |
+  | chase (overhead) | 84 → 61 | 199k → 113k | 2.12 → 2.01 | 3.37 → 3.25 | 7.1 → 6.3 |
+  | fpview | 102 → 88 | 221k → 158k | 2.50 → 2.40 | 3.72 → 3.62 | 7.8 → 7.4 |
+  | hoodview | 91 → 75 | 210k → 140k | 2.22 → 2.07 | 3.41 → 3.27 | 7.7 → 7.0 |
+  | chaseview | 94 → 77 | 205k → 134k | 2.43 → 2.29 | 3.65 → 3.51 | 7.2 → 6.6 |
+
+  The culler itself: 0.16–0.26 ms of CPU for ~56 batches and ~4,200 instances; the render call still gets cheaper
+  because three issues 14–41 fewer draws. WebGL 2: same draws and triangles, render call 0.7–2.1 ms cheaper. High
+  tier: 0.5–0.7 ms off the camera pass, 0.8–1.1 ms off all passes, ~100 fewer draws overhead. Screenshots with the
+  world frozen, culling on and off, match (0–0.17% of pixels, at the noise floor), on both backends.
+- New: `scripts/view-cull-check.mjs`, `tests/instanceCuller6170.test.ts`, GUIDE §11.5.
+
 ## 6.16.0
 
 ### GPU occlusion culling (`OcclusionCuller`, WebGPU)

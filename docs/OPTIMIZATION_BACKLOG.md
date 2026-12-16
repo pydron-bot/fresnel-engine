@@ -10,21 +10,16 @@ real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How rel
 
 ## Backed by measurements
 
-### 1. Per-instance frustum culling for big batches (start here)
-- **Problem:** several city-wide instanced batches are drawn whole wherever the camera points:
-  - the traffic car batches (`fe-glb-traffic-dec`, `frustumCulled = false`, ~800 triangles a car);
-  - an unnamed 80-triangle, 302-instance batch whose bounding sphere (814 m) covers the whole City;
-  - an unnamed 96-triangle batch (3114 capacity);
-  - `groundRibbons` (5k triangles, all off-screen from overhead);
-  - `curbside-city-roofs`.
-- **Measured:** removing the off-screen instances saves 0.2–0.47 ms of a ~2 ms camera pass (10–23%) and 30–95k
-  triangles in the overhead and chase views. At street level the saving is 0.02–0.05 ms.
-- **How:**
-  - a frustum-only mode of `OcclusionCuller` (`src/webgpu/core/occlusion.ts`): its step-1 kernel already does the
-    frustum test, and it needs no depth pre-pass, so it works on the phone tier;
-  - for WebGL 2, a CPU path: spatial cells, as the forest's 32 m cells do, or compacting the visible instances on the
-    CPU;
-  - register the batches above in `examples/curbside-city`, then re-run `occlusion-probe.mjs` and `bench:ci`.
+### 1. Per-instance frustum culling for big batches: done in 6.17.0
+- `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`, GUIDE §11.5): CPU, WebGPU and WebGL 2, run by `GamePipeline`
+  every frame. The camera draws the instances in its view; shadows and reflections still draw whole batches.
+  Curbside registers its city batches, props, traffic and civic vehicles; `GroundRibbons` fits a sphere round its
+  live marks.
+- Chosen over a frustum-only mode of `OcclusionCuller`: the GPU path's per-batch dispatches would eat the win (item 9),
+  it can't run on WebGL 2, and the phone tier has no pre-pass.
+- Measured (P1000, phone): 14–41 fewer draws, 63–96k fewer triangles, camera pass −0.10 to −0.26 ms, render call
+  CPU −0.4 to −1.5 ms; high tier −0.8 to −1.1 ms GPU over all passes. Details in CHANGELOG 6.17.0;
+  `scripts/view-cull-check.mjs` re-measures.
 
 ### 2. Cheaper shadows
 - **Measured:** shadows are about 1.2 ms of Curbside's ~3.3 ms phone frame, and every caster is drawn whole into
@@ -45,6 +40,8 @@ real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How rel
 ## Standard techniques, measure first
 
 ### 4. Shader-compile stalls
+- In progress elsewhere (2026-12-15): branch `ext/stall-shaders` splits the island ground and paving materials
+  (`docs/stall-shaders/REPORT.md` there). Check it before starting this item.
 - Two materials still take 0.7–1.6 s to compile on a tier change on a P1000: `curbside-island-ground` and
   `curbside-island-paving` (`docs/tier-freeze-fix/REPORT.md`, `docs/STATUS.md` known gaps).
 - Split those materials. Look at a persistent pipeline cache across visits.

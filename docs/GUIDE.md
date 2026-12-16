@@ -1754,6 +1754,39 @@ What to know:
 - **Check it** with `scripts/occlusion-check.mjs` (real GPU). It compares screenshots with culling on and off,
   standing and along a moving path, and times both. To measure a new scene first, use `scripts/occlusion-probe.mjs`.
 
+### 11.5 View culling of instanced batches (6.17)
+
+three culls whole objects against the view, not the instances of an `InstancedMesh`. A batch spread across the map
+(traffic, street-light orbs, roofs, props) is drawn whole wherever the camera looks. `InstanceCuller`
+(`src/webgpu/core/instanceCuller.ts`) fixes that on the CPU, on WebGPU and WebGL 2. `GamePipeline` makes one and runs
+it every frame:
+
+```ts
+const cull = pipeline.instanceCuller;
+cull.register(signalOrbs);                          // an InstancedMesh: write instanceMatrix / count as usual
+cull.watch(city.group);                             // every batch under a subtree, as they come and go
+cull.watch(scene, (m) => m.name.startsWith('traffic'), { depth: 1 });
+cull.watch(props.group, () => ({ pad: 0.6 }));      // a filter can return options
+cull.enabled = false;                               // A/B
+```
+
+- **Only the camera's own passes are culled** (its pre-pass and scene pass). Shadow maps, reflections, probes and
+  other cameras draw the whole batch. Each batch gets a twin child mesh with the visible instances, and a
+  render-object function decides which of the two a render draws.
+- **Bounds:** each instance's sphere is the geometry's bounding sphere through its matrix, plus `pad` (default
+  0.25 m). Leave out batches whose vertices a shader moves further (GPU-placed particles, wind on tall trees without
+  a pad), skinned and morphing batches, and batches registered with the `OcclusionCuller`.
+- **Cost:** one sphere test per instance per frame. The visible instances are copied and uploaded only when the
+  visible set or the game's data changed. In Curbside it is ~0.2 ms of CPU for ~56 batches and ~4,200 instances,
+  less than three saves by issuing fewer draws.
+- **Without `GamePipeline`:** call `cull.begin(camera)` right before the frame renders (after the game has written
+  its batches and placed the camera) and `cull.end()` after it. Outside that window every camera draws the originals.
+- **Prewarm:** `GamePipeline.prewarm` draws the twins as well, so their pipelines compile behind the loading screen.
+- `cull.stats` holds the last frame's counters: batches, instances, drawn, culled, triangles culled, uploads and CPU
+  ms. `scripts/view-cull-check.mjs` checks Curbside on a real GPU: GPU and CPU time on and off, and frozen screenshots.
+- A plain mesh doesn't need this: give it a bounding sphere that fits and leave `frustumCulled` on. `GroundRibbons`
+  now does that for its live marks.
+
 ## 12. Migrating from 4.x / 5.0
 
 The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:

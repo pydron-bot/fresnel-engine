@@ -30,6 +30,7 @@ import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRe
 import { createWorldQuery, NO_DEPTH, TRANSMISSIVE, type WorldQuery } from '../core/world';
 import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type BatchEPostDeps, type Post, type PostFrame, type PostOutputOptions } from '../post/post';
 import { PerfProbe } from '../core/perfProbe';
+import { InstanceCuller } from '../core/instanceCuller';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
@@ -322,6 +323,12 @@ export class GamePipeline {
    * and `perf.beginFrame()` / `endFrame()` around a frame (`EngineLoop({ probe })` does).
    */
   readonly perf: PerfProbe;
+  /**
+   * 6.17: per-instance frustum culling of the instanced batches a game registers (`instanceCuller.register(mesh)`),
+   * run every frame just before the chain renders; the camera draws only the instances in its view, every other
+   * render (shadow maps, reflections) the whole batch. `instanceCuller.enabled = false` turns it off.
+   */
+  readonly instanceCuller: InstanceCuller;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
   private readonly onLost: ((m: string) => void) | undefined;
@@ -394,6 +401,7 @@ export class GamePipeline {
     this.info = info;
     this.renderer = info.renderer;
     this.perf = PerfProbe.attach(info.renderer);
+    this.instanceCuller = new InstanceCuller(info.renderer);
     // `?fresneldev`: expose the pipeline to automation (profiling scripts toggle settings and read GPU pass times).
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('fresneldev')) {
       (globalThis as { __fresnelPipeline?: GamePipeline }).__fresnelPipeline = this;
@@ -1044,7 +1052,7 @@ export class GamePipeline {
    * scene's objects a share at a time. Lights are never hidden (a different light set is a different shader).
    */
   private forcePrewarmState(includeHidden: boolean, slice?: { batch: number; batches: number }): () => void {
-    const undo: (() => void)[] = [];
+    const undo: (() => void)[] = [this.instanceCuller.prewarm()];
     const scene = this.scene;
     const inScene = (o: THREE.Object3D) => {
       for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === scene) return true;
@@ -1189,6 +1197,8 @@ export class GamePipeline {
     // `extra` holds for this frame only: written onto the persistent frame and put back after (until 6.7.0 it was
     // `Object.assign`ed and stuck — an `underwater` or `fireIntensity` passed once stayed on every later frame).
     this.overrides.apply(f, extra);
+    // The prewarm and settings-apply frames draw every batch whole (their twins compile from `forcePrewarmState`).
+    if (!this.inInternalRender) this.instanceCuller.begin(this.camera);
     try {
       this.post!.update(f);
       this.post!.render();
@@ -1197,6 +1207,7 @@ export class GamePipeline {
       // Thrown as ever (a loop's tick stops on it); from now on `render` draws nothing, so it's the only one.
       throw e;
     } finally {
+      this.instanceCuller.end();
       this.overrides.restore(f);
     }
   }
@@ -1224,6 +1235,7 @@ export class GamePipeline {
     this.post = null;
     this.renderer.domElement.remove();
     this.perf.detach();
+    this.instanceCuller.dispose();
     this.releasing = releaseGpuRenderer(this.renderer);
   }
 

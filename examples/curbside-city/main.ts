@@ -558,6 +558,21 @@ const unlightWorldIbl = () => {
   }
 };
 unlightWorldIbl();
+// 6.17: the camera draws only the instances in its view of the city-wide batches (traffic, signal orbs, roofs, neon,
+// street props …); shadows and reflections still draw them whole (docs/OCCLUSION_STUDY.md: 0.2–0.47 ms overhead).
+// The pedestrians' far batches and the effects are left out: their shaders place them.
+{
+  const cull = pipeline.instanceCuller;
+  for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
+  if (city.props) cull.watch(city.props.group, () => ({ pad: 0.6 }));
+  // Traffic and civic vehicles: their batches are the scene's own children, rebuilt when the traffic's models change.
+  const vehicleBatch = (m: THREE.InstancedMesh) => {
+    const name = (Array.isArray(m.material) ? m.material[0] : m.material)?.name ?? '';
+    return name.startsWith('fe-glb-traffic') || name.startsWith('fe-civic-batch');
+  };
+  cull.watch(scene, vehicleBatch, { depth: 1 });
+  if (urlParams.has('noviewcull')) cull.enabled = false;
+}
 /** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
 const sirenSlots = new SirenSlots();
 const blastFlashes = new BlastFlashes();

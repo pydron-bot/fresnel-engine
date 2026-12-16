@@ -98,3 +98,11 @@ and orbit frozen; GPU ms from alternating 1.5 s windows, culling on and off, no 
   safely from CPU bounds (the shader-displaced terrain, GPU-placed swarm particles, grass blades, the mud mesh),
   and the frame's other passes (shadows of every tree, AO, GI, clouds) are unchanged.
 - Curbside: unchanged. `bench:ci` budgets are unaffected because nothing is registered.
+
+## Follow-up: view culling (6.17.0)
+
+The study's recommendation, per-instance frustum culling of the city-wide batches, shipped as `InstanceCuller`
+(CPU, both backends; GUIDE §11.5). On the phone tier it removes 14–41 draws and 63–96k triangles a frame. Camera
+pass, culling off → on (`scripts/view-cull-check.mjs`): idle 2.09 → 1.83 ms (the study's off-screen bound: 2.00 →
+1.80), chase 2.12 → 2.01 (study: 2.07 → 1.60; a moving view, a different moment of the auto-demo), fpview 2.50 →
+2.40, hoodview 2.22 → 2.07, chaseview 2.43 → 2.29 (study at street level: 0.02–0.05 ms). See CHANGELOG 6.17.0.

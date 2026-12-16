@@ -38,6 +38,10 @@ const imin = min as N, imax = max as N, iclamp = clamp as N;
 
 type Role = 'orig' | 'twin' | 'ghost';
 const roles = new WeakMap<THREE.Object3D, Role>();
+/** Whether `o` is a batch the occlusion culler manages, or one of its twins (6.17: the view culler leaves those alone). */
+export function occlusionRole(o: THREE.Object3D): Role | undefined {
+  return roles.get(o);
+}
 
 /** Farthest-depth pyramid levels (mip 0 = half resolution). 8 levels: a box up to ~256 px across is tested. */
 const MAX_LEVELS = 8;

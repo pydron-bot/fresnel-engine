@@ -67,6 +67,11 @@ export class GroundRibbons implements RibbonSink {
   private dirtyMax = -1;
   private clock = 0;
   private until = 0;
+  /** 6.17: the live marks' bounds (grown as they're written, refitted to the live ones every second). */
+  private readonly bMin = new THREE.Vector3(Infinity, Infinity, Infinity);
+  private readonly bMax = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  private boundsDirty = false;
+  private refitAt = 0;
   /** Ground height under a ribbon (set by the game; flat 0 by default). */
   heightAt: (x: number, z: number) => number = () => 0;
 
@@ -89,7 +94,9 @@ export class GroundRibbons implements RibbonSink {
     geo.setAttribute('uv', this.uvAttr);
     geo.setAttribute('aRibbon', this.dataAttr);
     geo.setIndex(new THREE.BufferAttribute(index, 1));
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
+    // 6.17: a sphere round the live marks, so the layer is culled when they're all out of view (the original drew it
+    // wherever the camera looked: 5k triangles from overhead, none on screen).
+    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 0);
 
     const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
     // v6.6.2: one pass, not three's two for a transparent double-sided material (marks lying flat on the ground).
@@ -130,7 +137,6 @@ export class GroundRibbons implements RibbonSink {
     mat.opacityNode = float(1);
     this.material = mat;
     this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.frustumCulled = false;
     this.mesh.renderOrder = -1;
     this.mesh.visible = false;
     this.mesh.castShadow = false;
@@ -154,6 +160,8 @@ export class GroundRibbons implements RibbonSink {
     this.clock += dt;
     this.time.value = this.clock;
     this.mesh.visible = this.clock < this.until || this.dirtyMax >= 0;
+    if (this.mesh.visible && this.clock >= this.refitAt) this.refit();
+    if (this.boundsDirty) this.fitSphere();
     if (this.dirtyMax < 0) return;
     for (const attr of [this.posAttr, this.uvAttr, this.dataAttr]) {
       attr.clearUpdateRanges();
@@ -192,12 +200,47 @@ export class GroundRibbons implements RibbonSink {
     this.dirtyMin = Math.min(this.dirtyMin, b);
     this.dirtyMax = Math.max(this.dirtyMax, b + 3);
     this.until = Math.max(this.until, this.clock + life);
+    for (let k = 0; k < 12; k += 3) this.grow(p[o + k], p[o + k + 1], p[o + k + 2]);
+  }
+
+  private grow(x: number, y: number, z: number): void {
+    const a = this.bMin, b = this.bMax;
+    if (x < a.x) a.x = x; if (y < a.y) a.y = y; if (z < a.z) a.z = z;
+    if (x > b.x) b.x = x; if (y > b.y) b.y = y; if (z > b.z) b.z = z;
+    this.boundsDirty = true;
+  }
+
+  /** Bounds of the live marks only (expired ones stop stretching the sphere): once a second, ~2400 quads. */
+  private refit(): void {
+    this.refitAt = this.clock + 1;
+    this.bMin.set(Infinity, Infinity, Infinity);
+    this.bMax.set(-Infinity, -Infinity, -Infinity);
+    const d = this.data, p = this.pos;
+    for (let q = 0; q < this.quads; q++) {
+      const i = q * 16;
+      const age = this.clock - d[i];
+      if (age < 0 || age > d[i + 1]) continue;
+      const o = q * 12;
+      for (let k = 0; k < 12; k += 3) this.grow(p[o + k], p[o + k + 1], p[o + k + 2]);
+    }
+    this.boundsDirty = true;
+  }
+
+  private fitSphere(): void {
+    this.boundsDirty = false;
+    const s = this.mesh.geometry.boundingSphere!;
+    if (this.bMin.x > this.bMax.x) { s.center.set(0, 0, 0); s.radius = 0; return; }
+    s.center.addVectors(this.bMin, this.bMax).multiplyScalar(0.5);
+    s.radius = this.bMin.distanceTo(this.bMax) * 0.5 + 0.5;
   }
 
   /** Remove every mark (a fresh run). */
   clear(): void {
     for (let i = 0; i < this.quads * 4; i++) this.data[i * 4] = -1e6;
     this.until = 0;
+    this.bMin.set(Infinity, Infinity, Infinity);
+    this.bMax.set(-Infinity, -Infinity, -Infinity);
+    this.boundsDirty = true;
     this.dirtyMin = 0;
     this.dirtyMax = this.quads * 4 - 1;
   }
