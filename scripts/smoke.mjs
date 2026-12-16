@@ -57,6 +57,8 @@ const PAGES = [
   { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'features-catalog', path: 'features/index.html', keys: [] },
   { name: 'feature-clustered-lighting', path: 'features/clustered-lighting/index.html', query: 'tier=high&lights=128', keys: ['KeyH', 'KeyS', 'KeyS', 'KeyH'], vulkan: true, waitFrames: 2 },
+  { name: 'feature-foliage-wind', path: 'features/foliage-wind/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-terrain', path: 'features/terrain/index.html', keys: ['Digit3', 'KeyF', 'KeyV', 'Digit2'], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.

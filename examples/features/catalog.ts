@@ -5,7 +5,7 @@
  * (docs/VFX_EXPLOSIONS_INTEGRATION.md, docs/WIRING_TASK19_PHASE6_MORE.md, the clustered-lighting benchmark in
  * CHANGELOG.md); nothing here is a guess.
  */
-export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water';
+export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature';
 
 export interface FeatureInfo {
   slug: string;
@@ -207,6 +207,92 @@ streaks.update(camera, night, wetness, 115);
 steam.update(dt, camera.position.x, camera.position.z, night, { windX: 0.9, windZ: 0.3 });`,
     docs: [{ label: 'Phase 6 (more) wiring notes', href: GH + 'docs/WIRING_TASK19_PHASE6_MORE.md' }],
     keywords: ['lamp', 'streaks', 'steam', 'manhole', 'night', 'wet road'],
+  },
+  {
+    slug: 'foliage-wind',
+    title: 'Grass, trees & wind',
+    summary: 'A meadow of instanced grass blades and a 3,800-tree forest that turns into flat impostors in the distance, with one wind field moving both.',
+    area: 'Nature',
+    layer: 'core',
+    icon: '🌲',
+    tint: 'linear-gradient(135deg,#1f4a2a,#3d6b2f)',
+    about: [
+      '<code>buildGrass</code> plants curved three-segment blades in 24 m chunks around the origin, one instanced draw per chunk. Each chunk is shuffled once, so lowering the <b>Grass density</b> drops blades evenly. Far chunks keep fewer blades and draw them wider, and past 30 m each blade becomes a single triangle.',
+      '<code>buildForest</code> places conifers and broadleaf trees on the ground you describe with a <code>WorldQuery</code>. Each tree is drawn at full detail when close, as a lower-detail mesh further out, and past about 118 m as an <i>octahedral impostor</i>: a flat card that shows one of 64 pictures of the tree, baked from above and around it at start-up. Turn on <b>Tint LODs</b> to see the bands (green full, yellow low, red impostor, cyan while two levels cross-fade). <b>LOD distance</b> moves both switch points.',
+      '<code>buildWind</code> is one wind field that the grass, the trees and the impostors all read, so a gust moves through the meadow and into the forest together. It combines a scrolling noise texture with local pushes: the camera parts the grass when it flies low, <b>Gust</b> (G) sends out a ring of wind, and a small eddy drifts around the meadow. <b>Season</b> recolours the grass and leaves, and broadleaf trees lose their leaves in winter.',
+      'The engine field blows along a fixed heading, so this page wraps it in a small adapter that rotates the whole field. The <b>Light</b> set swaps in <code>FoliageSystem</code> with its own <code>WindField</code>, which has a direction setting: simple conifers and grass tufts in 3 draws, the version the alpine and guide samples use.',
+    ],
+    cost: [
+      ['Grass', '1 instanced draw per visible 24 m chunk, up to 14,400 blades a chunk within 64 m (grass.ts: CHUNK, PER_CHUNK, REACH). 5 triangles a blade, 1 past 30 m'],
+      ['Forest', 'up to 3,800 trees (trees.ts: placement loop) in 6 draws: full, low and impostor batches for each of the 2 species. Switches at ~68 m and ~118 m for a 5 m tree (trees.ts: t01/t12, deviceFactor 1; this page uses 0.65 on the Phone tier)'],
+      ['Impostors', 'per species, 8×8 views of 128² baked once into a 1024² albedo and a 1024² normal target (impostor.ts: ATLAS), 4 RGBA8 1024² targets in all. Culled by a compute pass on WebGPU (not iOS), on the CPU on WebGL (trees.ts: gpuImpCull)'],
+      ['Impostor saving, observed', 'from the high camera: 0.27M triangles with impostors, 0.66M with them off (far trees drawn as low-detail meshes), both 36 draws (renderer.info)'],
+      ['Whole page, observed', 'low flight, density 0.8: 17 draws, 0.36M triangles, ~122k blades. Phone tier (density 0.3, LOD distance 0.65): 15 draws, 0.18M triangles, ~46k blades (renderer.info, WebGPU)'],
+      ['Wind', 'no draws: a 128² RGBA8 noise texture baked once on the CPU plus 4 local pushes (wind.ts)'],
+      ['Light set', '<code>FoliageSystem</code>: 3 draws (foliage.ts). 520 trees and 16,000 tufts here (defaults 260 / 3,600)'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+    ],
+    snippet: `const world = gpu.createWorldQuery({ heightAt });
+const { pbr } = await gpu.buildPbrLibraryAsync(renderer);
+const wind = gpu.buildWind();
+const grass = gpu.buildGrass(world, wind, pbr);
+const forest = gpu.buildForest(world, renderer, wind, pbr);
+scene.add(grass.group, forest.group);
+camera.layers.enable(gpu.NO_DEPTH); // impostors draw on this layer
+// every frame
+wind.update(dt, time, strength, camera, noBoat);
+forest.update(camera, { instancing: true, lod: true, smoothLod: true,
+  impostors: true, lodColours: false, culling: true, windAnim: true,
+  season: 'Autumn', sunDir, sunColor, night: 0, deviceFactor: 1 });
+grass.update(camera, { density: 0.8, distanceLod: true, culling: true,
+  wind: true, windStrength: strength, time, season: 'Autumn', sunDir, sunColor, night: 0 });
+// on G
+wind.triggerGust(x, z);`,
+    docs: [{ label: 'WebGPU modules (foliage)', href: GH + 'docs/WEBGPU_MODULES.md' }],
+    keywords: ['grass', 'trees', 'forest', 'impostor', 'octahedral', 'wind', 'gust', 'lod', 'season', 'instancing', 'foliage'],
+  },
+  {
+    slug: 'terrain',
+    title: 'Terrain',
+    summary: 'A 1.4 km landscape in one instanced draw: quadtree level of detail, a streamed virtual texture and layered PBR ground blended by biome.',
+    area: 'Nature',
+    layer: 'core',
+    icon: '⛰️',
+    tint: 'linear-gradient(135deg,#4a3b26,#2c4a3a)',
+    about: [
+      'The ground is a quadtree (CDLOD): the 1400 m square splits into four, then again, down to 21.9 m patches close to the camera (1.37 m between vertices). Every patch is the same 16×16-cell tile, so the whole landscape is <b>one instanced draw</b>. Vertices slide towards their parent grid as a patch nears the next level, so detail changes without popping, and skirts hide cracks between levels. Patches outside the view are skipped on the CPU.',
+      'The height, normal and biome (meadow, dry alpine earth, sand, rock, mud) are baked once into two 512² maps from your <code>heightAt(x, z)</code>. The surface blends four PBR layers by those weights with height-aware edges, triplanar rock on cliffs, hex-tiling to hide repeats, detail normals and micro-AO.',
+      'The <b>virtual texture</b> bakes that blend into pages of one 2048×1024 atlas: 96 near pages of 16 m (13 cm per texel) streamed ahead of the camera, a 320 m window that follows it and one page for the whole map. With it on, a pixel reads the atlas instead of blending every layer.',
+      'Use <b>Show → LOD levels</b> or <b>Wireframe</b> to see patch size grow with distance (blue = coarse, orange = fine, white = patch borders), <b>Virtual-texture pages</b> for the page grid (green/teal = near pages, blue = the 320 m window, amber = the whole-map page), and <b>Freeze LOD selection</b>, then fly on, to see the chosen patches and the culled ones.',
+    ],
+    cost: [
+      ['Draws', '1 instanced draw for the whole landscape (terrainLod.ts); this page shows 4 in all, with its sky dome and lake'],
+      ['Triangles', '640 per patch (16×16 cells + 4 skirts), at most 320 patches = 204,800 (terrainLod.ts). Observed on this page: about 90 patches (58k triangles) on the valley floor (265 with frustum culling off), about 50 (31k) from high altitude'],
+      ['Startup bake (CPU)', '512² height+normal (RGBA16F, 2 MB) and biome (RGBA8, 1 MB) maps, "~6 ms" per the comment in terrainLod.ts; 5 heightAt calls per texel'],
+      ['Virtual texture', '2048×1024 RGBA8 atlas (8 MB): 96 near pages of 128² px, a 512² window rebaked when the camera moves 32 m, a 512² whole-map page baked once; at most 8 page bakes per frame, none once settled (terrainVt.ts)'],
+      ['Surface textures', '3 four-layer 512² array textures (albedo, normal, height/AO/roughness); KTX2 BC7 / ASTC / ETC2 where supported (4.2 MB of files for the 4 terrain layers), else 0.43 MB of WebP with the maps derived on the CPU (pbrTextures.ts)'],
+      ['Limits', 'fixed 1400 m extent (TERRAIN_SIZE); near VT pages only within ±256 m of the origin; split distance fixed at 2.05× patch size'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+    ],
+    snippet: `const world = createWorldQuery({ heightAt, waterY: -0.6 });
+const { pbr } = await buildPbrLibraryAsync(renderer);
+const surface = createSurfaceUniforms();
+const maps = buildTerrainMaps(world);          // 512² height/normal + biome
+const vt = buildTerrainVT(world, pbr, maps);   // 2048×1024 page atlas
+const qt = buildQuadtreeTerrain(world, maps);  // one InstancedMesh
+attachTerrainSurface(qt.material, pbr, surface,
+  { biomeNode: qt.vBiome, geomNormalNode: qt.vWorldNormal, vt });
+scene.add(qt.mesh);
+// every frame, before rendering:
+qt.update(camera, { enabled: true, culling: true, lodDebug: false });
+vt.update(renderer, camera, true, false);`,
+    docs: [
+      { label: 'WebGPU module map (terrain)', href: GH + 'docs/WEBGPU_MODULES.md' },
+      { label: 'terrainLod.ts', href: GH + 'src/webgpu/terrain/terrainLod.ts' },
+      { label: 'terrainVt.ts', href: GH + 'src/webgpu/terrain/terrainVt.ts' },
+      { label: 'Render Lab (terrain in a full scene)', href: '../../render-lab/index.html' },
+    ],
+    keywords: ['terrain', 'lod', 'cdlod', 'quadtree', 'virtual texture', 'clipmap', 'biome', 'pbr', 'heightmap', 'landscape'],
   },
 ];
 

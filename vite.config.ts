@@ -51,6 +51,8 @@ export default defineConfig({
         featWeather: resolve(__dirname, 'examples/features/weather-wet-streets/index.html'),
         featWater: resolve(__dirname, 'examples/features/water-interaction/index.html'),
         featNight: resolve(__dirname, 'examples/features/night-streets/index.html'),
+        featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
+        featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
       },
     },
   },
