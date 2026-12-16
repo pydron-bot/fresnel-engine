@@ -764,10 +764,17 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const rough = cov.mul(hGrad);
     If(rough.greaterThan(0.010), () => {
       // Broad cohesive macro 3D shape (~6.4 km tile so cumulus towers form massive mountain-like cloud banks, not pebbles!).
+      // 6.19: the shape volume repeats every `scale` metres, and a deck seen from below spans tens of tiles (the
+      // same cells marching across the sky, plainest once distance LOD has faded the detail). Warp its lookup by a
+      // second, rotated read of the weather map at a scale incommensurate with the tile (3.7 tiles, 37° turned): the
+      // pattern no longer repeats, at the cost of one 2D fetch where there is cloud.
+      const wx = wPos.x.mul(0.7986).sub(wPos.y.mul(0.6018)), wz = wPos.x.mul(0.6018).add(wPos.y.mul(0.7986));
+      const warpS = weatherNode.sample(vec2(wx, wz).div(L.scale.mul(3.7)).add(vec2(0.71, 0.29))).level(float(0));
+      const warp = vec2(warpS.r.sub(0.5), warpS.b.sub(0.5)).mul(0.4);
       const baseUvw = vec3(
-        p.x.add(skew.x).sub(windDir.x.mul(drift)).div(L.scale),
+        p.x.add(skew.x).sub(windDir.x.mul(drift)).div(L.scale).add(warp.x),
         hRaw.mul(0.85),
-        p.z.add(skew.y).sub(windDir.y.mul(drift)).div(L.scale),
+        p.z.add(skew.y).sub(windDir.y.mul(drift)).div(L.scale).add(warp.y),
       );
       const shape = texture3DLevel(shapeTex, baseUvw, float(0)).toVar();
       // Keep macro shape cohesive (Perlin-Worley dominant); let fine Worley/Alligator carve crisp cauliflower billows!
