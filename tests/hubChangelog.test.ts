@@ -13,7 +13,8 @@ describe('hub changelog', () => {
     const pkg = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as { version: string };
     const releases = parseChangelog(md);
     expect(releases.length).toBe((md.match(/^## /gm) ?? []).length);
-    expect(releases[0].version).toBe(pkg.version);
+    const top = releases[0].version === 'Unreleased' ? releases[1] : releases[0];
+    expect(top?.version).toBe(pkg.version);
     expect(releases[0].headlines.length).toBeGreaterThan(0);
     // Every release renders, with no markdown markers left over in its headings or bullets.
     for (const r of releases) {

@@ -680,14 +680,29 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   {
     const cull = pipeline.instanceCuller;
     for (const root of [city.group, ...scene.children.filter((c) => c.name === 'curbside-visual-parity' || c.name === 'curbside-city-look')]) cull.watch(root);
-    if (city.props) cull.watch(city.props.group, () => ({ pad: 0.6 }));
+    if (city.props) {
+      cull.watch(city.props.group, (m) => {
+        const tris = m.geometry.index ? m.geometry.index.count / 3 : (m.geometry.attributes.position?.count ?? 0) / 3;
+        return tris >= 80
+          ? { pad: 0.6, lod: { autoLevels: [{ maxPx: 22, ratio: 0.35 }], cullPx: 3.0, hysteresis: 1.15 } }
+          : { pad: 0.6, lod: { cullPx: 3.0, hysteresis: 1.15 } };
+      });
+    }
     // Traffic and civic vehicles: their batches are the scene's own children, rebuilt when the traffic's models change.
     const vehicleBatch = (m: THREE.InstancedMesh) => {
       const name = (Array.isArray(m.material) ? m.material[0] : m.material)?.name ?? '';
-      return name.startsWith('fe-glb-traffic') || name.startsWith('fe-civic-batch');
+      if (!name.startsWith('fe-glb-traffic') && !name.startsWith('fe-civic-batch')) return false;
+      const isPhoneTier = pipeline.tier === 'phone' || pipeline.tier === 'low';
+      return {
+        pad: 0.35,
+        lod: isPhoneTier
+          ? { autoLevels: [{ maxPx: 28, ratio: 0.28 }], cullPx: 3.0, hysteresis: 1.15 }
+          : { autoLevels: [{ maxPx: 36, ratio: 0.32 }, { maxPx: 14, proxy: true }], cullPx: 2.5, hysteresis: 1.15 },
+      };
     };
     cull.watch(scene, vehicleBatch, { depth: 1 });
     if (urlParams.has('noviewcull')) cull.enabled = false;
+    if (urlParams.has('nolod')) cull.lodEnabled = false;
   }
   /** The light bars nearest the view (`uSirens`) and the last blasts' flashes (`uBlasts`). */
   const sirenSlots = new SirenSlots();

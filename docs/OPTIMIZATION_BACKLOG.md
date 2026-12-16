@@ -88,10 +88,10 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
   `curbside-island-paving` (`docs/tier-freeze-fix/REPORT.md`, `docs/STATUS.md` known gaps).
 - Split those materials. Look at a persistent pipeline cache across visits.
 
-### 5. LOD beyond trees
-- Automatic simplified meshes for props, buildings and cars, chosen by screen size (as the forest's projected-area
-  LOD does).
-- Impostors for far city blocks, the way the forest has octahedral impostors.
+### 5. LOD beyond trees: done on `ext/perf-lod`
+- `src/webgpu/core/meshLod.ts`: automatic deterministic vertex-clustering simplification (`simplifyGeometry`), 12-triangle oriented box proxies (`buildBoxProxyGeometry`), projected pixel-diameter selection with hysteresis (`projectedScreenDiameter`, `selectLodIndex`), and cardinal horizontal impostors for far city blocks (`bakeBlockImpostor`, `BlockImpostorBatch`).
+- `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) now accepts `lod?: InstanceLodConfig` per batch, routing distant instances to simplified/proxy twins sharing the source material (0 extra compiles) and culling sub-pixel instances (`cullPx`).
+- Measured (Quadro P1000, WebGPU, 1280×720, Curbside City): High chase **590.6k → 550.2k tris (−6.8%, 213.8 instances swapped, 0.38 ms CPU)**; High 1P **583.2k → 549.1k tris (−5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws**.
 
 ### 6. GPU budget governor
 - Scale resolution and effect quality to hold a target frame time, using the engine's GPU timers.

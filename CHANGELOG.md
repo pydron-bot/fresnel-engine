@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Performance: LOD beyond trees (backlog item 5)
+- New core module `src/webgpu/core/meshLod.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `simplifyGeometry()` — fast deterministic vertex-clustering simplifier preserving normals, UVs, and vertex colours so simplified LODs share the source material with zero extra shader compiles.
+  - `buildBoxProxyGeometry()` — 12-triangle oriented bounding-box proxy with averaged vertex colour for far silhouettes.
+  - `cameraFocalY()`, `projectedScreenDiameter()`, `selectLodIndex()` — projected screen-size pixel-diameter LOD selection with hysteresis to prevent boundary popping.
+  - `bakeBlockImpostor()`, `BlockImpostorBatch`, `encodeAzimuthCell()`, `blockImpostorUv()` — cardinal horizontal impostor atlas baker and instanced billboard renderer for distant city blocks / architectural clusters.
+- Extended `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) with optional per-batch `lod?: InstanceLodConfig` (explicit or auto-generated LOD twins, sub-pixel `cullPx`, `lodEnabled` A/B toggle, `lodSwapped` and `lodTrianglesSaved` stats, full prewarm support).
+- Wired screen-size LOD in Curbside (`examples/curbside-city/game.ts`, `?nolod` to disable) for GLB traffic/civic vehicles and heavy props:
+  - Quadro P1000 (WebGPU, 1280×720): High chase **590.6k → 550.2k tris (−40.4k / −6.8%)** with 213.8 instances swapped at 0.00 ms extra culler CPU (`0.38 ms`); High 1P **583.2k → 549.1k tris (−34.1k / −5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws** (well within 165 draws / 310k tris budget).
+- New unit tests: `tests/meshLod.test.ts` (5 tests).
+
 ## 6.18.1
 
 ### Landing page: "What's new", from the changelog

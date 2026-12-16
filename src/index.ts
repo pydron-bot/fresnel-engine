@@ -1462,3 +1462,22 @@ export {
   type WaterSplashEvent,
   type WaterDisturbersOptions,
 } from './webgpu/water/disturbers';
+export {
+  geometryTriangleCount,
+  cameraFocalY,
+  projectedScreenDiameter,
+  selectLodIndex,
+  simplifyGeometry,
+  buildBoxProxyGeometry,
+  encodeAzimuthCell,
+  blockImpostorUv,
+  bakeBlockImpostor,
+  BlockImpostorBatch,
+  type SimplifyOptions,
+  type InstanceLodLevel,
+  type AutoLodLevelSpec,
+  type InstanceLodConfig,
+  type BlockImpostorBakeOptions,
+  type BlockImpostorAtlas,
+  type BlockImpostorInstance,
+} from './webgpu/core/meshLod';
