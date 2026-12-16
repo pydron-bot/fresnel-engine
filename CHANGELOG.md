@@ -1,5 +1,17 @@
 # Changelog
 
+## 6.15.4
+
+### Curbside: title (and every menu) button dead on touch screens
+- `onTap` (`src/ui/tap.ts`) gave each control its own window `pointerup` listener over one shared `TapTracker`. The
+  first listener to run took the press out of the tracker and, the hit not being its own control, dropped it; the
+  others then found no press, and the browser's trailing click was eaten as a duplicate. On touch only the first
+  control bound anywhere on the page fired: in Curbside that is a Settings-sheet choice (the sheet is built before the
+  title), so PLAY, the world entries, SETTINGS, CHARACTER, HOW TO PLAY and the pause menu did nothing on phones. Mouse
+  clicks were unaffected. Now one shared `pointerup` listener resolves the tap and calls the hit control's handlers.
+- Test: `tests/onTapMany.test.ts` (three controls tapped in turn each fire; two handlers on one control both fire; a
+  drag fires none). Fails on 6.15.3.
+
 ## 6.15.3
 
 ### Cloud Lab: black ground from high up

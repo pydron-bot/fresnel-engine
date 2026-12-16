@@ -184,6 +184,8 @@ export interface OnTapOptions {
 
 const domTracker = new TapTracker<HTMLElement, HTMLElement>();
 let domBound = false;
+/** Touch / pen tap handlers by control. One shared `pointerup` listener resolves the press and calls its control's. */
+const domTapHandlers = new Map<HTMLElement, Set<(e: Event) => void>>();
 
 function ensureDomTapListeners(): void {
   if (domBound || typeof window === 'undefined') return;
@@ -196,6 +198,17 @@ function ensureDomTapListeners(): void {
   }, { passive: true });
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse') domTracker.releaseClick();
+  }, { passive: true });
+  // One listener for every control. With one per control, the first to run took the press out of the shared tracker
+  // and, the hit not being its own control, dropped it: every control but the first bound never fired on touch, and
+  // the trailing click was then eaten (Curbside's title buttons dead on phones, 6.14.0–6.15.3).
+  window.addEventListener('pointerup', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const list = domTracker.listOf(e.pointerId);
+    const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, performance.now(), list?.scrollTop ?? 0);
+    if (hit) {
+      for (const fn of [...(domTapHandlers.get(hit) ?? [])]) fn(e);
+    } else if (domTracker.slow) domTracker.releaseClick();
   }, { passive: true });
 }
 
@@ -232,18 +245,14 @@ export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOption
     const list = findScrollParent(el);
     domTracker.down(el, e.pointerId, e.clientX, e.clientY, performance.now(), el.getBoundingClientRect(), list, list?.scrollTop ?? 0);
   };
-  const onUp = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') return;
-    const list = domTracker.listOf(e.pointerId);
-    const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, performance.now(), list?.scrollTop ?? 0);
-    if (hit === el) fn(e);
-    else if (domTracker.slow === el) domTracker.releaseClick();
-  };
   el.addEventListener('pointerdown', onDown, { passive: true });
-  window.addEventListener('pointerup', onUp, { passive: true });
+  let fns = domTapHandlers.get(el);
+  if (!fns) domTapHandlers.set(el, (fns = new Set()));
+  fns.add(fn);
   return () => {
     el.removeEventListener('click', onClick);
     el.removeEventListener('pointerdown', onDown);
-    window.removeEventListener('pointerup', onUp);
+    fns.delete(fn);
+    if (fns.size === 0 && domTapHandlers.get(el) === fns) domTapHandlers.delete(el);
   };
 }
