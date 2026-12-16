@@ -117,7 +117,15 @@ import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import {
   CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode,
 } from './curbsidePhase6';
-import { PLAYER_RAGDOLL_PRIORITY, PedRagdolls, type PedKnockCause } from './pedRagdolls';
+import {
+  PLAYER_RAGDOLL_PRIORITY,
+  PedRagdolls,
+  createOfficerRagdollProxy,
+  syncOfficerToRagdollProxy,
+  type PedKnockCause,
+  type RagdollPed,
+} from './pedRagdolls';
+import { titleOffer, type TitleOffer } from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
@@ -1859,6 +1867,9 @@ interface OfficerVisual {
   model: CharacterModel;
   boundSwat: boolean | null;
   boundSkin: number;
+  ragdollProxy: RagdollPed;
+  wasDown: boolean;
+  knockHint: { fromX: number; fromZ: number; cause: PedKnockCause; hitY: number; at: number } | null;
 }
 
 function createPoliceVisualSlot(slotIndex: number): PoliceUnit {
@@ -1930,6 +1941,9 @@ function createOfficerVisualSlot(): OfficerVisual {
     model,
     boundSwat: null,
     boundSkin: -1,
+    ragdollProxy: createOfficerRagdollProxy(),
+    wasDown: false,
+    knockHint: null,
   };
 }
 
@@ -2088,6 +2102,15 @@ const weapons = new CurbsideWeapons({
     }
     if (off.hp <= 0 && off.mode !== 'down') {
       off.mode = 'down';
+      if (ov) {
+        const at = onFoot ? player.position : car.position;
+        const wId = weapons.current.id;
+        const cause: PedKnockCause =
+          wId === 'fists' ? 'melee'
+            : wId === 'grenade' || wId === 'rocket' || wId === 'charge' || wId === 'molotov' ? 'blast'
+              : 'shot';
+        ov.knockHint = { fromX: at.x, fromZ: at.z, cause, hitY: 1.25, at: simTime };
+      }
       spawnDroppedLoot(off.x, off.z, off.isSwat ? 'smg' : 'pistol', 40);
       addHeat(1.0, true, 'Officer Down', 'copDown');
       const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
@@ -4273,6 +4296,27 @@ frontDoor = new FrontDoor(
   },
 );
 
+const currentTitleOffer = (): TitleOffer => {
+  const s = save.data as unknown as { opening?: boolean; missions?: readonly string[]; unlocks?: readonly string[] };
+  return titleOffer(
+    { opening: s.opening, missions: s.missions, unlocks: s.unlocks },
+    Boolean(frontDoorSettingsStore.current.testTools),
+    { mapId: currentMapId },
+  );
+};
+
+frontDoor.title.gateExtras(() => currentTitleOffer().extras);
+frontDoor.title.addMode({
+  id: 'chaos',
+  label: 'CHAOS RUN',
+  sub: '2 min arcade score',
+  shown: () => currentTitleOffer().sideModes,
+  onSelect: () => {
+    document.body.dataset.scene = 'play';
+    setFrontDoorPaused(false);
+    parityModal.open('modes');
+  },
+});
 frontDoor.title.addStandardEntries({
   currentWorld: currentMapId,
   onSwitchWorld: (worldId) => {
@@ -4286,7 +4330,20 @@ frontDoor.title.addStandardEntries({
     document.body.dataset.scene = 'play';
     parityModal.open('modes');
   },
+  onObserve: {
+    sub: currentMapId === 'lowkey' ? 'Watch the island' : currentMapId === 'northridge' ? 'Watch the valley' : 'Watch the city',
+    activate: () => {
+      document.body.dataset.scene = 'play';
+      setFrontDoorPaused(false);
+      setAutoDemo(true);
+    },
+    shown: () => currentTitleOffer().observe,
+  },
 });
+frontDoor.pause.addButton('OBSERVE', 'eye', () => {
+  setFrontDoorPaused(false);
+  setAutoDemo(true);
+}, () => currentTitleOffer().observe);
 frontDoor.pause.setMap(() => {
   setFrontDoorPaused(false);
   worldMap.toggle();
@@ -5673,6 +5730,8 @@ const loop = new EngineLoop({
       const ov = officerVisuals[i];
       if (!off.active) {
         ov.model.root.visible = false;
+        ov.ragdollProxy.dormant = true;
+        ov.wasDown = false;
         continue;
       }
       ov.model.root.visible = true;
@@ -5697,6 +5756,9 @@ const loop = new EngineLoop({
           if (Math.abs(car.speed) > 6.5) {
             off.hp = 0;
             off.mode = 'down';
+            off.vx = Math.sin(car.yaw) * car.speed * 0.7;
+            off.vz = Math.cos(car.yaw) * car.speed * 0.7;
+            ov.knockHint = { fromX: car.position.x, fromZ: car.position.z, cause: 'car', hitY: 0.9, at: simTime };
             ov.model.flash();
             particles.burst({ x: off.x, y: 1.0, z: off.z, count: 14, speedMax: 7, colorStart: 0xffd26a, colorEnd: 0xff4d4d, additive: true });
             audio.playImpact(0.75);
@@ -5706,6 +5768,34 @@ const loop = new EngineLoop({
         }
       }
 
+      const isDown = off.mode === 'down' || off.knocked > 0;
+      const ragMode = pedRagdolls.modeOf(ov.ragdollProxy);
+      if (isDown && !ov.wasDown) {
+        ov.wasDown = true;
+        syncOfficerToRagdollProxy(off, ov.ragdollProxy, false);
+        const hint = ov.knockHint;
+        const fresh = hint !== null && simTime - hint.at < 0.6;
+        const push = Math.hypot(off.vx, off.vz);
+        pedRagdolls.knock(
+          ov.ragdollProxy,
+          ov.model,
+          fresh ? hint.fromX : off.x - off.vx,
+          fresh ? hint.fromZ : off.z - off.vz,
+          push,
+          fresh ? hint.cause : 'car',
+          fresh ? hint.hitY : 1.2,
+        );
+        ov.knockHint = null;
+      } else {
+        if (!isDown) ov.wasDown = false;
+        if (ragMode === null && isDown && ov.wasDown) {
+          // Handed back from active ragdoll: keep final resting pose on the officer state.
+          off.x = ov.ragdollProxy.x;
+          off.z = ov.ragdollProxy.z;
+          off.yaw = ov.ragdollProxy.yaw;
+        }
+        syncOfficerToRagdollProxy(off, ov.ragdollProxy, ragMode !== null);
+      }
       const aiming = off.mode === 'shoot' || off.mode === 'roadblock';
       ov.model.cowering = off.mode === 'cough' || off.stunTimer > 0;
       ov.model.hold(off.isSwat ? 'smg' : 'pistol', aiming);
@@ -5713,7 +5803,7 @@ const loop = new EngineLoop({
       const inView = Math.hypot(off.x - camera.position.x, off.z - camera.position.z) < 110;
       ov.model.root.position.set(off.x, citySurfaceHeight(off.x, off.z), off.z);
       ov.model.root.rotation.set(0, off.yaw, 0);
-      ov.model.update(dt, moveSpd, off.mode === 'down' || off.knocked > 0, Infinity, inView);
+      ov.model.update(dt, moveSpd, isDown, isDown ? ov.ragdollProxy.timer : Infinity, inView);
 
       if (off.mode !== 'down') {
         const od = Math.hypot(activePos.x - off.x, activePos.z - off.z);

@@ -1,3 +1,8 @@
+/* Global [hidden] rule (1:1 original src/ui/style.css:9) so [hidden] beats .mbtn { display: flex }. */
+[hidden] {
+  display: none !important;
+}
+
 /* Pause context-lost spinner (1:1 with original Curbside src/ui/core.css). */
 #paused {
   touch-action: none;

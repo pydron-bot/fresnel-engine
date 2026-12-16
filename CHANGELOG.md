@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Small parity fixes (`ext/parity-small`)
+- Title screen no longer shows `CHARACTER` / `HOW TO PLAY` / `OBSERVE` / `CHAOS RUN` when they should be hidden (added global `[hidden] { display: none !important; }` in `examples/curbside-city/ui/core.css`, matching original `src/ui/style.css:9`, and wired 1:1 `titleOffer` gating via `examples/curbside-city/story/titleGating.ts`, `ui/titleScreen.ts`, and `main.ts`).
+- Wired police officers onto the active ragdoll (`examples/curbside-city/pedRagdolls.ts`, `main.ts`) via a zero-allocation `RagdollPed` proxy so downed officers share `PedRagdolls` and `RagdollBudgetPool` tier caps with pedestrians (player priority `100` first, phone cap `2` active).
+- Verified original Curbside's gunshot rules (`src/game/combat.ts:795-797,823-825`, `src/game/player.ts:167-183,308-314`): non-lethal NPC and helicopter gunshots only call `player.hurt()` and do not knock the player down (only lethal damage downs on death); port already matches 1:1 in `applyIncomingGunDamage`, so non-lethal gunshot knockdowns were skipped and documented.
+- Added unit tests in `tests/paritySmall.test.ts` and matched original-vs-port Title, Pause, and Settings captures in `docs/parity-small/`.
+
 ### Shader build stalls fixed (`ext/stall-shaders`)
 - Fixed exponential TSL DAG traversal in `puddleOverlayNode` (`src/world/puddles.ts`) by adding `.toVar()` to reused intermediates and extracting laid-out `puddleRippleFn` / `puddleSpecFn`.
 - Extracted laid-out `worldNoiseUvFn`, `sirenTermFn`, `sirenShadeFn`, `blastTermFn` (`src/world/worldLight.ts`), merged duplicate `lampOut` loops in `streetLight`, and extracted `lampGlintFn` (`src/world/lampStreaks.ts`).
