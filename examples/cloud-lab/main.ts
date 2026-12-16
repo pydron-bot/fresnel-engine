@@ -189,7 +189,8 @@ function farRingGeometry(): THREE.BufferGeometry {
 
 // ---------------------------------------------------------------- optional sea (floods the valley: the peaks become islands)
 const SEA_LEVEL = 120;
-const seaMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b2230, roughness: 0.035, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02 });
+// Rough enough to blur the IBL's cube texels: a flat mirror at grazing angles showed the reflected clouds as blocks.
+const seaMat = new THREE.MeshPhysicalNodeMaterial({ color: 0x0b2230, roughness: 0.14, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.1 });
 const sea = new THREE.Mesh(new THREE.PlaneGeometry(90000, 90000), seaMat);
 sea.rotation.x = -Math.PI / 2;
 sea.position.y = SEA_LEVEL;
@@ -534,6 +535,8 @@ interface PhotoScene {
   rays?: number;
   /** God-ray source falloff round the sun (engine default 28; lower lets cloud gaps further out cast shafts). */
   spread?: number;
+  /** Colour grade (default 'vivid'): 'warm' stands in for smoke, which the sky model doesn't redden. */
+  grade?: string;
 }
 const PHOTO_SCENES: Record<string, PhotoScene> = {
   'Desert altocumulus on fire': { type: 'Altocumulus', look: { midCoverage: 0.78, midScale: 1700, midDetail: 1.2, midAltitude: 3800, cirrus: 0.2 },
@@ -556,14 +559,14 @@ const PHOTO_SCENES: Record<string, PhotoScene> = {
     sunAz: 250, sunEl: 0.5, sea: true, land: false, x: 0, z: 0, agl: 4, turn: 0, pitch: 0.1, fov: 30, haze: 1.4, aerosol: 3.5, exposure: 0.5 },
   'Popcorn clouds, sun going down': { type: 'Cumulus', look: { coverage: 0.46, scale: 2600, altitude: 3000, cirrus: 0.1, silver: 1.6 },
     sunAz: 250, sunEl: 1.2, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.45, fov: 85, aerosol: 1.6, rays: 2, spread: 10 },
-  'Lake, rays over the mountain': { type: 'Altocumulus', look: { coverage: 0, midCoverage: 0.45, midAltitude: 4200, cirrus: 0.3, silver: 1.8 },
-    sunAz: 35, sunEl: 3.4, sea: true, x: 0, z: 1000, agl: 2, turn: 0, pitch: 0.1, fov: 55, aerosol: 2, haze: 1.1, rays: 5, spread: 6 },
+  'Lake, rays over the mountain': { type: 'Altocumulus', look: { coverage: 0, midCoverage: 0.6, midDensity: 1.6, midAltitude: 4200, cirrus: 0.3, silver: 1.8 },
+    sunAz: 35, sunEl: 3.4, sea: true, x: 0, z: 1000, agl: 2, turn: 0, pitch: 0.1, fov: 55, aerosol: 2, haze: 1.1, exposure: 0.45, rays: 9, spread: 3 },
   'Rays through dark clouds over the sea': { type: 'Stratocumulus', look: { coverage: 0.55, scale: 3000, altitude: 1200, density: 1.4, cirrus: 0.2 },
     sunAz: 250, sunEl: 4, sea: true, land: false, x: 0, z: 0, agl: 4, turn: 0, pitch: 0.12, fov: 60, aerosol: 1.8, rays: 4, spread: 4 },
-  'Golden overcast, shafts of light': { type: 'Stratocumulus', look: { coverage: 0.7, scale: 3600, altitude: 3000, midOn: true, midCoverage: 0.55, midAltitude: 5200 },
-    sunAz: 250, sunEl: 4, sea: false, x: 8000, z: 2400, agl: 4, turn: 8, pitch: 0.16, fov: 60, haze: 1.6, aerosol: 4, exposure: 0.65, rays: 6, spread: 4 },
-  'Smoky sun through thin cloud': { type: 'Altocumulus', look: { coverage: 0, cirrus: 0.3, midCoverage: 0.6, midDensity: 0.8, midScale: 2200, midAltitude: 4600 },
-    sunAz: 250, sunEl: 3, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.08, fov: 40, haze: 1, aerosol: 5, exposure: 0.3, rays: 1 },
+  'Golden overcast, shafts of light': { type: 'Stratocumulus', look: { coverage: 0.74, density: 2.2, scale: 3600, altitude: 3000, midOn: true, midCoverage: 0.55, midDensity: 1.6, midAltitude: 5200 },
+    sunAz: 250, sunEl: 4, sea: false, x: 8000, z: 2400, agl: 4, turn: 8, pitch: 0.16, fov: 60, haze: 1.6, aerosol: 4, exposure: 0.5, rays: 9, spread: 3 },
+  'Smoky sun through thin cloud': { type: 'Altocumulus', look: { coverage: 0, cirrus: 0.3, midCoverage: 0.42, midDensity: 0.45, midScale: 2200, midAltitude: 4600 },
+    sunAz: 250, sunEl: 14, sea: false, x: 8000, z: 2400, agl: 3, turn: 0, pitch: 0.2, fov: 40, haze: 1.4, aerosol: 4, exposure: 0.3, rays: 1.5, grade: 'warm' },
   'Desert, streaks of fire': { type: 'Altocumulus', look: { midCoverage: 0.62, midScale: 2600, midDetail: 0.7, cirrus: 0.9 },
     sunAz: 260, sunEl: -1.2, sea: false, x: -5200, z: 2400, agl: 5, turn: 20, pitch: 0.5, fov: 70 },
 };
@@ -579,7 +582,8 @@ function photoScene(name: string): void {
   state.sunEl = p.sunEl;
   state.haze = p.haze ?? 0.5;
   applyLook();
-  if (pipeline.settings.grade !== 'vivid') pipeline.set('grade', 'vivid');
+  const grade = p.grade ?? 'vivid';
+  if (pipeline.settings.grade !== grade) pipeline.set('grade', grade);
   pipeline.setExposure(p.exposure ?? 0.55);
   sky.aerosol = p.aerosol ?? 1;
   // ACES keeps saturated sunset reds (AgX, the default, rolls bright reds off toward yellow-white).
