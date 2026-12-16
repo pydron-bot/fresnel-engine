@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Clustered Forward Local Lighting
+- Added `src/webgpu/lighting/clusteredLights.ts` (`ClusteredLightManager`, `addClusteredLighting`, `removeClusteredLighting`, `CLUSTERED_TIER_BUDGETS`, `computeSpotBoundingSphere`, `computeClusterZSlice`, `projectViewSphereToUV`) exported from `fresnel-engine/webgpu` and `fresnel-engine`:
+  - 3D frustum-clustered point and spot lights (`16×9×16` logarithmic depth slices by default) streamed through 2 fixed-size `DataTexture`s (`lightDataTex` RGBA32F + `clusterGridTex` RGBA8, 2 samplers total).
+  - Zero mid-game shader compiles when lights spawn, move, change colour, or when quality tiers change (`phone`: 32 lights / 4 per cluster … `ultra`: 254 lights / 16 per cluster).
+  - Analytic PBR diffuse + GGX specular evaluation (plus optional `diffuseOnly` mode and lights-per-cluster heatmap debug overlay) compiling to both WebGPU (WGSL) and WebGL 2 (GLSL).
+- Added interactive showcase page `examples/clustered-lighting/` (registered in `vite.config.ts` and `scripts/smoke.mjs`) and unit + dual-backend shader compilation tests in `tests/clusteredLights.test.ts`.
+
 ## 6.23.1
 
 ### Reflections of the real sky on WebGL 2

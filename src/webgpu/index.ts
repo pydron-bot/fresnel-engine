@@ -74,9 +74,10 @@ export * from './foliage/impostor';
 export * from './foliage/wind';
 export * from './foliage/clusters';
 
-// ---- Lighting: probe GI, area/festoon lights, virtual shadow maps, interior mapping
+// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps, interior mapping
 export * from './lighting/gi';
 export * from './lighting/advancedLights';
+export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
 export * from './lighting/interior';
 

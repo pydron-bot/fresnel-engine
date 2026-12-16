@@ -43,6 +43,7 @@ export default defineConfig({
         lookGrade: resolve(__dirname, 'examples/look-grade/index.html'),
         vfx: resolve(__dirname, 'examples/vfx-showcase/index.html'),
         sfxlab: resolve(__dirname, 'examples/vfx-sfxlab/index.html'),
+        clusteredLighting: resolve(__dirname, 'examples/clustered-lighting/index.html'),
       },
     },
   },
