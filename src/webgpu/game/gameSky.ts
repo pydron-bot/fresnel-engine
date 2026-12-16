@@ -43,6 +43,8 @@ import {
   createLunarEclipseState, createSolarEclipseState, discOverlap, findNextEclipse, lunarEclipse, solarEclipse,
   type EclipseEvent, type FindEclipseOptions, type LunarEclipseState, type SolarEclipseState,
 } from '../../world/eclipses';
+import { ContrailSim, type ContrailOptions } from '../../world/contrails';
+import { buildContrailRenderer, type ContrailRenderer } from '../sky/contrails';
 import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
 
 /**
@@ -138,6 +140,11 @@ export interface GameSkyOptions {
   meteorSeed?: number;
   /** 6.19 — solar and lunar eclipses when the date brings them (default true). */
   eclipses?: boolean;
+  /**
+   * 6.19 — contrails: `traffic` (aircraft an hour, default 0: none until set) and `humidity` (0 short-lived … 1
+   * persistent, spreading). See {@link GameSky.contrails}.
+   */
+  contrails?: ContrailOptions;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -303,6 +310,17 @@ export class GameSky implements PipelineSkySource {
     this.day = day;
     this.lastHour = this.hour;
   }
+  /**
+   * 6.19 — contrails: set `contrails.traffic` (aircraft an hour) and `contrails.humidity` (0..1: how long trails
+   * last and how far they spread), or send one over with `contrails.addAircraft(camera.position, { heading, offset })`.
+   * They drift with the clouds' wind (`wind`).
+   */
+  readonly contrails: ContrailSim;
+  private readonly contrailRenderer: ContrailRenderer;
+  private readonly contrailState = {
+    cameraPos: new THREE.Vector3(), sunDir: new THREE.Vector3(), sunColor: new THREE.Color(), skyZenith: new THREE.Color(),
+    skyHorizon: new THREE.Color(), night: 0, pixelAngle: 0.001, time: 0,
+  };
   private readonly meteorSpawner: MeteorSpawner;
   private readonly planetList: NightSkyPlanet[] = [];
   private readonly cometList: NightSkyComet[] = [];
@@ -415,6 +433,9 @@ export class GameSky implements PipelineSkySource {
     this.comets = opts.comets ?? GREAT_COMETS;
     this.eclipses = opts.eclipses ?? true;
     this.meteorSpawner = new MeteorSpawner({ rate: opts.meteorRate ?? 1, seed: opts.meteorSeed });
+    this.contrails = new ContrailSim(opts.contrails);
+    this.contrailRenderer = buildContrailRenderer(NO_DEPTH);
+    scene.add(this.contrailRenderer.mesh, this.contrailRenderer.heads, this.contrailRenderer.aircraft);
     const pp = new Map<PlanetName, BodyPosition>();
     for (const name of PLANETS) {
       const pos = createBodyPosition();
@@ -653,6 +674,34 @@ export class GameSky implements PipelineSkySource {
     dome.scale.setScalar(Math.min(1, (cam.far * 0.92) / 4500));
     atmo.nightSky.place(cameraPos, dome.scale.x * 4500 * 0.97);
 
+    // 6.19 contrails: drift with the high clouds' wind (the cirrus deck's direction and speed).
+    {
+      const ws = this.wind * 12 + 4;
+      this.contrails.wind[0] = 0.82 * ws;
+      this.contrails.wind[1] = 0.57 * ws;
+      this.contrails.update(dt, cameraPos);
+      const cr = this.contrailRenderer;
+      if (this.contrails.trails.length > 0 || cr.mesh.visible) {
+        const st = this.contrailState;
+        st.cameraPos.copy(cameraPos);
+        st.sunDir.copy(this.sunDir);
+        // Sunlight at 10 km: the key light's colour by day; at night none (the moon's is too faint to matter).
+        st.sunColor.copy(this.sunColor).multiplyScalar(1 - this.eclipse.solar.obscuration);
+        st.skyZenith.copy(this.skyZenith);
+        st.skyHorizon.copy(this.skyHorizon);
+        st.night = this.night;
+        st.time = this.time;
+        const fov = (cam as THREE.PerspectiveCamera).fov ?? 55;
+        const h = this.pipeline.renderer.domElement?.height || 1080;
+        st.pixelAngle = THREE.MathUtils.degToRad(fov) / h;
+        cr.update(this.contrails, st);
+      }
+      cr.place(cameraPos, dome.scale.x * 4500 * 0.96);
+      cr.mesh.visible &&= dome.visible;
+      cr.heads.visible &&= dome.visible;
+      cr.aircraft.visible &&= dome.visible;
+    }
+
     // Clouds.
     const cs = this.cloudSystem;
     if (cs) {
@@ -871,6 +920,10 @@ export class GameSky implements PipelineSkySource {
     if (this.envRT && this.scene.environment === this.envRT.texture) this.scene.environment = null;
     this.atmosphere.skyMesh.removeFromParent();
     this.atmosphere.dispose();
+    this.contrailRenderer.mesh.removeFromParent();
+    this.contrailRenderer.heads.removeFromParent();
+    this.contrailRenderer.aircraft.removeFromParent();
+    this.contrailRenderer.dispose();
     this.cloudSystem?.reflectionDome.removeFromParent();
     this.cloudSystem?.dispose();
     this.envRT?.dispose();

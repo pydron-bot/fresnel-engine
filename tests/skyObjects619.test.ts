@@ -186,3 +186,46 @@ describe('6.19 meteors', () => {
     for (let i = 0; i < 1000; i++) expect(day.update(1, { ...sky, darkness: 0 }).length).toBe(0);
   });
 });
+
+describe('6.19 contrails', async () => {
+  const { ContrailSim, contrailOpacity, contrailWidth, contrailLifetime, MAX_CONTRAILS } = await import('../src/world/contrails');
+
+  it('form behind the engines, spread, and last as long as the air is humid', () => {
+    expect(contrailOpacity(0, 0.5)).toBe(0);
+    expect(contrailOpacity(3, 0.5)).toBeGreaterThan(0.5);
+    expect(contrailWidth(600, 0.9)).toBeGreaterThan(contrailWidth(600, 0.1) * 4);
+    expect(contrailWidth(600, 0.9)).toBeGreaterThan(contrailWidth(10, 0.9));
+    // Dry air: gone within a minute; supersaturated: still there after half an hour.
+    expect(contrailOpacity(60, 0)).toBeLessThan(0.01);
+    expect(contrailOpacity(1800, 1)).toBeGreaterThan(0.1);
+    expect(contrailLifetime(1)).toBeGreaterThan(contrailLifetime(0.3) * 5);
+  });
+
+  it('traffic arrives at the set rate, aircraft cross and leave, trails drift with the wind and retire', () => {
+    const sim = new ContrailSim({ traffic: 60, humidity: 0, seed: 9, wind: [20, 0] });
+    const cam = { x: 0, z: 0 };
+    let seen = 0;
+    const ids = new Set<object>();
+    for (let i = 0; i < 3600; i++) {
+      sim.update(1, cam);
+      for (const t of sim.trails) if (!ids.has(t)) { ids.add(t); seen++; }
+      expect(sim.trails.length).toBeLessThanOrEqual(MAX_CONTRAILS);
+    }
+    expect(seen).toBeGreaterThan(35);
+    expect(seen).toBeLessThan(90);
+    // A trail point moves downwind by wind × age.
+    const one = new ContrailSim({ traffic: 0, humidity: 1, seed: 1, wind: [20, 0] });
+    const t = one.addAircraft(cam, { offset: 5000, heading: 0, along: -0.5 })!;
+    one.update(5, cam);
+    const p: [number, number, number] = [0, 0, 0];
+    const x0 = (one.pointAt(t, 0, p), p[0]);
+    one.update(100, cam);
+    const age = one.pointAt(t, 0, p);
+    expect(age).toBeCloseTo(100, 6);
+    expect(p[0] - x0).toBeCloseTo(2000, 3);
+    // With no traffic and dry air everything is retired once the aircraft are gone.
+    sim.traffic = 0;
+    for (let i = 0; i < 2000; i++) sim.update(1, cam);
+    expect(sim.trails.length).toBe(0);
+  });
+});

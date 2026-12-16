@@ -39,6 +39,8 @@ const sky = new GameSky(scene, pipeline, {
   // 6.19: `?meteors=30` (× the real rates; the lab defaults to 20 so a dark night shows some), `?eclipse=solar|lunar`
   // with `&progress=0` (−1 … 1) to hold a made-up eclipse.
   meteorRate: Number(params.get('meteors') ?? 20),
+  // 6.19: `?contrails=30` (aircraft an hour) and `?humidity=0.8` (0 short-lived … 1 persistent, spreading).
+  contrails: { traffic: Number(params.get('contrails') ?? 12), humidity: Number(params.get('humidity') ?? 0.55) },
   ...(params.get('seed') ? { meteorSeed: Number(params.get('seed')) } : {}),
 });
 if (params.has('moonphase')) sky.moonPhase = Number(params.get('moonphase'));
@@ -716,6 +718,29 @@ select('Meteor shower', ['(date)', ...Object.keys(SHOWER_PEAKS)], () => '(date)'
   tour = false;
   look.pitch = 0.9;
 });
+
+h3('Contrails (6.19)');
+{
+  const row = (label: string, min: number, max: number, step: number, get: () => number, set: (v: number) => void, fmt: (v: number) => string) => {
+    const el = document.createElement('div');
+    el.className = 'row';
+    el.innerHTML = `<label>${label}</label><input type="range" min="${min}" max="${max}" step="${step}"><output></output>`;
+    const input = el.querySelector('input')!, out = el.querySelector('output')!;
+    const sync = () => { input.value = String(get()); out.textContent = fmt(get()); };
+    input.oninput = () => { set(Number(input.value)); sync(); };
+    refreshers.push(sync);
+    panel.appendChild(el);
+  };
+  row('Air traffic', 0, 120, 1, () => sky.contrails.traffic, (v) => { sky.contrails.traffic = v; }, (v) => (v === 0 ? 'none' : `${v.toFixed(0)} / h`));
+  row('Humidity', 0, 1, 0.01, () => sky.contrails.humidity, (v) => { sky.contrails.humidity = v; },
+    (v) => (v < 0.25 ? `${v.toFixed(2)} short` : v < 0.6 ? `${v.toFixed(2)} lingering` : `${v.toFixed(2)} persistent`));
+}
+buttons([
+  ['✈️ Fly over', () => { sky.contrails.addAircraft(camera.position, { offset: 4000 + Math.random() * 12000, along: -0.25, heading: THREE.MathUtils.radToDeg(-look.yaw) + 60 }); }],
+  ['⏩ Age 10 min', () => { for (let i = 0; i < 600; i++) sky.contrails.update(1, camera.position); }],
+  ['Clear', () => sky.contrails.clear()],
+]);
+panel.insertAdjacentHTML('beforeend', '<p class="hint">Trails form a few hundred metres behind the engines, spread and drift with the wind; humidity decides whether they vanish in seconds or spread into cirrus.</p>');
 
 h3('Eclipses (6.19)');
 let eclipsePlay: { kind: 'solar' | 'lunar'; t: number; secs: number } | null = null;
