@@ -1,5 +1,14 @@
 # Changelog
 
+## 6.15.1
+
+### Cloud Lab on phones
+- **📊 Stats** button in the top bar shows / hides the stats readout; it starts hidden on phones (touch screens under
+  700 px), shown on desktop (`?stats=1|0` overrides). The Options panel now draws above the stats and HUD, so its
+  last rows ("Show stats", the GPU timer) are reachable.
+- Stats: "cloud maps" is the cost of one map update (they are not redrawn every frame) and is no longer subtracted
+  from the frame, which could show a negative "rest".
+
 ## 6.15.0
 
 ### Sunsets like the photos (Derek's seven references, rebuilt in Cloud Lab → Photo match)

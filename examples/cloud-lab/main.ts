@@ -130,7 +130,9 @@ function floorAt(x: number, z: number): number {
 const look = { yaw: Math.PI * 0.85, pitch: 0.28 };
 let speed = 60;
 let syncSpeed = (): void => {};
-let statsOn = params.get('stats') !== '0';
+// Stats: `?stats=1|0`; otherwise shown on desktop, hidden on phones (they cover too much of a small screen).
+const smallTouch = matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 700;
+let statsOn = params.has('stats') ? params.get('stats') !== '0' : !smallTouch;
 const keys = new Set<string>();
 const SPOTS: Record<string, { alt: number; pitch: number }> = {
   ground: { alt: 0, pitch: 0.28 },
@@ -576,7 +578,7 @@ check('Sun light map', 'vs 6 taps per step', () => cs.quality.lightMap, (v) => {
 check('Distance LOD', 'detail fade, longer far steps', () => cs.quality.lod, (v) => { cs.quality.lod = v; });
 check('Sky mask', 'skip covered pixels / no-sky frames', () => cs.quality.skyMask, (v) => { cs.quality.skyMask = v; });
 check('Distance-field skip', 'jump clear air (6.13)', () => cs.quality.skip, (v) => { cs.quality.skip = v; });
-check('Show stats', 'frame / GPU / cloud times', () => statsOn, (v) => { statsOn = v; statsBox.style.display = v ? '' : 'none'; });
+check('Show stats', 'frame / GPU / cloud times (also 📊)', () => statsOn, (v) => setStats(v));
 check('Show step cost', 'heat map', () => pipeline.settings.view === 'cloud cost', (v) => pipeline.set('view', v ? 'cloud cost' : 'final'));
 const [benchBtn] = buttons([['⏱ Measure cloud GPU time', () => { void runBench(); }]]);
 panel.insertAdjacentHTML('beforeend', '<div id="bench">Times the cloud passes alone (40 runs, GPU-synced) for 6.11 vs 6.12 at the current view.</div>');
@@ -712,6 +714,16 @@ function wrapCloudNode(): void {
 const frameTimes: number[] = [];
 const statsBox = document.getElementById('statsBox')!;
 statsBox.style.display = statsOn ? '' : 'none';
+const statsBtn = document.getElementById('statsBtn')!;
+function setStats(v: boolean): void {
+  statsOn = v;
+  statsBox.style.display = v ? '' : 'none';
+  statsBtn.classList.toggle('on', v);
+  if (v) updateStats();
+  refreshAll();
+}
+statsBtn.classList.toggle('on', statsOn);
+statsBtn.onclick = () => setStats(!statsOn);
 function fmtMs(v: number | undefined): string { return v === undefined || !isFinite(v) ? '  —  ' : v.toFixed(2).padStart(5); }
 function updateStats(): void {
   const recent = frameTimes.slice(-60);
@@ -732,8 +744,10 @@ function updateStats(): void {
     const c = gpu.ms.get('clouds'), m = gpu.ms.get('cloud maps');
     lines.push(`GPU     ${fmtMs(gpu.total)} ms per frame`);
     lines.push(`  clouds      ${fmtMs(c)} ms (march + resolve)`);
-    lines.push(`  cloud maps  ${fmtMs(m)} ms (shadow / light / SDF)`);
-    lines.push(`  rest        ${fmtMs(gpu.total - (c ?? 0) - (m ?? 0))} ms`);
+    // The maps are redrawn only now and then (ground shadow ~15×/s, the rest on changes): their figure is the cost of
+    // one update, not a per-frame share, so it is not subtracted from the frame.
+    lines.push(`  rest        ${fmtMs(Math.max(0, gpu.total - (c ?? 0)))} ms (scene, sky, post)`);
+    lines.push(`  cloud maps  ${fmtMs(m)} ms per update (shadow / light / SDF, not every frame)`);
   } else {
     lines.push('GPU     timestamps unavailable here (use ⏱ Measure)');
   }
