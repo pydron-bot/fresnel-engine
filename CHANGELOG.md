@@ -1,5 +1,40 @@
 # Changelog
 
+## 6.16.0
+
+### GPU occlusion culling (`OcclusionCuller`, WebGPU)
+- **Two-phase Hi-Z occlusion culling** of registered instanced batches and heavy meshes
+  (`src/webgpu/core/occlusion.ts`, exported from `fresnel-engine/webgpu`):
+  1. before the depth pre-pass, a compute pass compacts each batch to its instances that were visible last frame and
+     are inside the view now; the pre-pass draws them;
+  2. a farthest-depth pyramid (`MaxDepthPyramid`, r32float, 8 levels from half resolution) is built from that depth;
+  3. every instance's padded box is tested against it, and the main pass draws only the visible ones (indirect draws).
+
+  The depth is this frame's own geometry from this camera, so nothing pops. Instance matrices, every per-instance
+  attribute and instance colours are compacted, and previous matrices are kept, so motion vectors stay right.
+- **Only the culled camera's passes are culled.** Shadow maps, mirrors, probes, other cameras and orthographic views
+  draw the whole batch. Each batch gets a twin child mesh for the culled view, split by a render-object function.
+- **Setting `occlusion`** (a `CHAIN_KEYS` toggle): on from Medium up, off on Phone and Low (it keeps a depth
+  pre-pass). Show → **`occlusion culling`** draws the culled instances in pink through everything.
+  **`occlusion.stats`** holds live counters: instances culled by frustum and by occlusion, drawn, triangles occluded,
+  and batches drawing nothing.
+- WebGL 2: off (`supported` false; `register` does nothing).
+- Every kernel binds at most 8 storage buffers, WebGPU's guaranteed minimum (phones), and counters reset by upload,
+  with no reset dispatches. Plain meshes count as a batch of one. A batch whose arrays the game replaces is rebuilt.
+- `buildPost` deps take `occlusion`; `GamePipeline.setDeps({ occlusion })` passes it on.
+- **Render Lab:** the forest's tree batches (`Forest.occlusionBatches`), the shoreline flowers and reeds, and heavy
+  static exhibits are registered. The stats line shows trees culled (hidden / off-screen / drawn).
+- **Measured on a Quadro P1000** (`scripts/occlusion-check.mjs`): in the forest, 700–730 instances (~130k triangles)
+  are culled. GPU time drops by 1.3–2.4 ms of ~20 ms in the densest views (Medium and High) and is unchanged in
+  open views. The culler costs ~0.2 ms of compute. Screenshots with culling on and off match (0–0.08% of pixels
+  differ, from particles and cloud noise), standing and one frame after each jump along a camera path through the
+  forest.
+- **Curbside:** not registered. The study (`docs/OCCLUSION_STUDY.md`) found nothing measurable to gain in the City.
+  `?gputime` turns on GPU timestamps for profiling scripts, and `cityNeon` is on the `curbsideDemo` debug hooks.
+- New scripts: `scripts/occlusion-probe.mjs` (how much of a scene is hidden, and what it costs: an oracle) and
+  `scripts/occlusion-check.mjs` (the culler on a real GPU: image on/off, moving path, A/B timing). New tests:
+  `tests/occlusion6160.test.ts`; GUIDE §11.4.
+
 ## 6.15.4
 
 ### Curbside: title (and every menu) button dead on touch screens

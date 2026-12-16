@@ -51,7 +51,7 @@ Does GPU (Hi-Z) occlusion culling pay for Curbside? Measured before building any
 | Render Lab overview | 552k | 6% | 14.8 → 14.7 |
 | Cloud Lab (ground, below, looking down) | 206k (2 draws) | 0% | no change |
 
-## Verdict: no-go for Curbside, for now
+## Verdict (study): no-go for Curbside, for now
 
 - With a perfect, free culler, Curbside City at street level would save 0.00–0.04 ms of a ~2 ms camera pass, below
   the noise floor. A real two-phase Hi-Z culler costs more than that: a pyramid build on the phone tier (which
@@ -74,3 +74,27 @@ Does GPU (Hi-Z) occlusion culling pay for Curbside? Measured before building any
 
 Caveat: a desktop GPU at 1280×720. A phone's absolute times differ, but the hidden share is a property of the scene
 and holds on any GPU.
+
+## Built anyway, as an engine feature (6.16.0)
+
+Derek's call: build it for the engine's other games, whether or not Curbside gains. See GUIDE §11.4 for how it
+works and how to use it. Results on the P1000 (`scripts/occlusion-check.mjs`, Render Lab at 1280×720, wind, clock
+and orbit frozen; GPU ms from alternating 1.5 s windows, culling on and off, no chain rebuild):
+
+| View (Render Lab) | Instances culled by occlusion | Triangles occluded | GPU render ms on / off (Medium) | on / off (High) |
+|---|---|---|---|---|
+| forest clearing 1 | 730 | 129k | 18.2 / 20.6 | 21.7 / 23.8 |
+| forest clearing 2 | 706 | 126k | 18.7 / 18.3 | 21.2 / 20.9 |
+| forest clearing 3 | 732 | 131k | 22.1 / 22.0 | 25.6 / 25.6 |
+| meadow | 259 | 70k | 19.5 / 20.8 | 23.1 / 24.2 |
+| overview (from above) | 2 | 0.3k | 20.6 / 20.8 | 24.8 / 24.4 |
+
+- The culler's compute: ~0.22 ms a frame (6 batches: 4 tree LODs, flowers, reeds; plus the pyramid).
+- Draw calls are unchanged: indirect draws are issued even when empty.
+- Images match with culling on and off: 0.00–0.08% of pixels differ by more than 48/255 in the forest views (the
+  overview's 0.6% is the sailing boat). Along a 13-step camera path, shot one frame after each jump, the differences
+  are the clouds' temporal blocks catching up; no tree is missing.
+- Why the gains are below the study's oracle (2.6–3.3 ms): about half the hidden work in the forest can't be culled
+  safely from CPU bounds (the shader-displaced terrain, GPU-placed swarm particles, grass blades, the mud mesh),
+  and the frame's other passes (shadows of every tree, AO, GI, clouds) are unchanged.
+- Curbside: unchanged. `bench:ci` budgets are unaffected because nothing is registered.

@@ -20,6 +20,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.11.1 | Front-door screens (title, pause, character, how to play, versions, rotate, countdown) and Classic touch steering as standalone modules, unwired; tier-change re-trace |
 | 6.12–6.13 | Volumetric cloud work (another agent): cost controls, Cloud Lab, sun position control, cloud genera, sunset light on clouds |
 | 6.14.0 | Tier-change freeze fixed (no live frames while applying; longest stall ~1.3–1.6 s on a P1000), traffic on curved roads, top-down strafing, the front door (title, pause, Options with Point/Classic steering) and the map leftovers (power lines, yard clutter, signal glows) wired into the game |
+| 6.16.0 | GPU occlusion culling (`OcclusionCuller`, two-phase Hi-Z, WebGPU) for any game's instanced batches; used by Render Lab's forest; Curbside left out (`docs/OCCLUSION_STUDY.md`: nothing to gain in the City) |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
