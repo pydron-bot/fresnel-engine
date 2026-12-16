@@ -70,6 +70,9 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
 }
 
 /* ---- catalog (features/index.html) */
+/* The lab pages lock html and body to the screen; the catalog scrolls, and the page's scrolling follows <html>,
+   so both have to be unlocked here (unlocking only body left the catalog stuck on phones and desktop). */
+html.catalog { height: auto; overflow: auto; }
 body.catalog { overflow: auto; height: auto; min-height: 100%;
   background: radial-gradient(circle at 20% 8%, #17253a, #090e17 65%); padding: 32px 20px 60px; }
 .cat-wrap { max-width: 1080px; margin: 0 auto; }
