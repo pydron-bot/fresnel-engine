@@ -22,18 +22,53 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, acos, asin, atan, attribute, cameraProjectionMatrix, clamp, cos, dot, exp, float, Fn, fwidth, log2, max, min,
-  mix, modelViewMatrix, modelWorldMatrix, mx_fractal_noise_float, normalize, positionGeometry, pow, screenSize, sin,
-  smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
+  abs, acos, asin, atan, attribute, cameraProjectionMatrix, clamp, cos, cross, dot, exp, float, Fn, fwidth, length,
+  log2, max, min, mix, modelViewMatrix, modelWorldMatrix, mx_fractal_noise_float, normalize, positionGeometry, pow,
+  screenSize, If, select, sin, smoothstep, sqrt, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { keepSceneVelocity } from '../post/velocity';
 import { decodeStarCatalog } from './starCatalog';
 import { moonBrightness } from '../../world/astronomy';
+import { discOverlap, type LunarEclipseState } from '../../world/eclipses';
+import type { Meteor } from '../../world/meteors';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 /** Mean semi-diameter of the moon at 384 400 km, radians (0.259°). */
 const MOON_SEMI_DIAMETER = Math.asin(1737.4 / 384400);
+
+/**
+ * Radius of the sun's disc as the dome draws it, radians (~0.98°, the middle of its soft edge: games draw the sun
+ * ~3.7× its real 0.27°). In an eclipse the moon is drawn to the same scale over it, so the discs keep their real ratio.
+ */
+export const SUN_DRAWN_RADIUS = Math.acos(0.999855);
+
+/** A planet for the night sky (J2000 equatorial direction, visual magnitude, colour temperature). */
+export interface NightSkyPlanet {
+  dir: ArrayLike<number>;
+  mag: number;
+  kelvin: number;
+}
+
+/** A comet for the night sky: head and tail tips as J2000 equatorial directions (see `world/solarSystem`). */
+export interface NightSkyComet {
+  dir: ArrayLike<number>;
+  ionTip: ArrayLike<number>;
+  dustTip: ArrayLike<number>;
+  mag: number;
+  /** 0 gas … 1 dust (default 0.6). */
+  dust?: number;
+}
+
+/** What the dome needs of a solar eclipse (GameSky fills it; the moon's drawn place and size come in `moonDir`, `moonScale`). */
+export interface NightSkySolarEclipse {
+  /** Fraction of the sun's area covered, 0..1: dims the sky and the sun's halo. */
+  obscuration: number;
+  /** 0 … 1 as the moon nears the sun: the sun's soft disc becomes a crisp, limb-darkened one the moon can cover. */
+  near: number;
+  /** 0 … 1 through totality: the corona, prominences and the 360° sunset round the horizon. */
+  totality: number;
+}
 
 /** What the night sky needs each frame (GameSky fills it from `world/astronomy`). */
 export interface NightSkyUpdate {
@@ -62,18 +97,52 @@ export interface NightSkyUpdate {
   lightPollution?: number;
   /** Azimuth (° clockwise from north) of a town's light dome on the horizon; `null` / omitted = glow all round. */
   lightDomeAzimuth?: number | null;
+  /** 6.19 — planets to draw (empty / omitted: none). */
+  planets?: readonly NightSkyPlanet[];
+  /** Planet brightness multiplier (0 hides them). Default 1. */
+  planetBrightness?: number;
+  /** 6.19 — comets to draw (up to {@link MAX_COMETS}). */
+  comets?: readonly NightSkyComet[];
+  /** 6.19 — a solar eclipse in progress (omit or null: none). */
+  solarEclipse?: NightSkySolarEclipse | null;
+  /** 6.19 — a lunar eclipse in progress (`world/eclipses`; omit, null or type 'none': none). */
+  lunarEclipse?: LunarEclipseState | null;
 }
+
+/** Most comets drawn at once. */
+export const MAX_COMETS = 4;
+/** Meteors in flight at once (the oldest is replaced). */
+export const MAX_METEORS = 24;
 
 export interface NightSkySystem {
   /** The star field (NO_DEPTH layer, drawn after the dome). Follows the camera like the dome. */
   stars: THREE.Mesh;
+  /** 6.19 — the planets (the stars' material, a handful of quads moved every update). */
+  planets: THREE.Mesh;
+  /** 6.19 — meteors in flight (a pool of {@link MAX_METEORS} streaks, drawn after the stars). */
+  meteors: THREE.Mesh;
+  /** 6.19 — comets: coma, ion tail and dust tail strips. */
+  comets: THREE.Mesh;
+  /** 6.19 — launch a meteor (world directions; its clock starts now). */
+  addMeteor(m: Meteor): void;
+  /** 6.19 — meteors still in flight or leaving a train. */
+  readonly meteorsInFlight: number;
+  /** 6.19 — multiplier for the sky behind everything (the sky-view LUT, the sun's halo): < 1 in a solar eclipse. */
+  skyDim: N;
+  /**
+   * 6.19 — the sun's core for direction `dir`: the dome's soft disc `soft`, turned crisp and limb-darkened as the
+   * moon nears, and covered by the moon's disc.
+   */
+  sunCore(dir: N, sunDir: N, soft: N): N;
   /** The moon's lunar albedo map (selenographic equirectangular; R albedo, G relief). */
   moonTexture: THREE.DataTexture;
   /** Moon disc, aureole and moonlit sky, and the Milky Way, for direction `dir` (add to the dome's colour). */
   domeColor(dir: N): N;
-  /** Moon brightness 0..1 this frame (Allen's law × above-horizon fade), for the scene's moonlight. */
+  /** Moon brightness 0..1 this frame (Allen's law × above-horizon fade, × a lunar eclipse), for the scene's moonlight. */
   readonly moonLight: number;
   update(p: NightSkyUpdate): void;
+  /** 6.19 — advance the meteors' clock by `dt` wall-clock seconds (every frame, even when the sky's clock is paused). */
+  tickMeteors(dt: number): void;
   /** Centre the star field on the camera at radius `radius` (the dome's radius). */
   place(cameraPos: THREE.Vector3, radius: number): void;
   dispose(): void;
@@ -274,6 +343,7 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   const uMoonGlow = uniform(0);
   const uMilkyWay = uniform(0);
   const uStarBright = uniform(1);
+  const uPlanetBright = uniform(1);
   const uStarsOn = uniform(0);
   const uTime = uniform(0);
   const uSkyglow = uniform(0); // zenith luminance of artificial skyglow
@@ -281,6 +351,14 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   const uDomeDir = uniform(new THREE.Vector3(0, 0, -1));
   const uDomeOn = uniform(0);
   const uGlowColor = uniform(new THREE.Color(1.0, 0.68, 0.42));
+  // 6.19 eclipses
+  const uSkyDim = uniform(1);
+  const uSunNear = uniform(0);
+  const uSunDirN = uniform(new THREE.Vector3(0, 1, 0));
+  const uTotality = uniform(0);
+  const uShadowCenter = uniform(new THREE.Vector2(0, 0)); // shadow axis on the moon's disc, moon radii (right, up)
+  const uUmbra = uniform(-10); // umbra / penumbra radii, moon radii; inactive: far inside out
+  const uPenumbra = uniform(-9);
 
   /** Artificial skyglow: brightest at the horizon (and toward the town's light dome), lit lamps' sodium / LED orange. */
   const skyglow = Fn(([dir]: [N]) => {
@@ -301,6 +379,41 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
     return vec3(0.42, 0.58, 1.0).mul(aureole.add(sky)).mul(uMoonGlow).mul(smoothstep(-0.03, 0.02, dir.y));
   });
 
+  /** The moon's drawn disc at `dir`: coverage 0..1 (anti-aliased) and the disc coordinates p (moon radii). */
+  const moonDisc = (dir: N): { disc: N; p: N } => {
+    const cosM = dot(dir, uMoonDir);
+    const p = vec2(dot(dir, uMoonRight), dot(dir, uMoonUp)).div(uMoonSize);
+    const rr = p.length();
+    const aa = max(fwidth(rr), 0.002);
+    const disc = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), rr)).mul(cosM.greaterThan(0).toFloat());
+    return { disc, p };
+  };
+
+  /**
+   * Naked-eye limiting magnitude toward `dir`: the sky-view LUT's luminance there (dimmed in an eclipse), moonlight
+   * and light pollution, against the full-night zenith (~0.014).
+   * Moonlight counts 6× here: a display can't show a full-moon sky 40× brighter than a dark one, as it really is,
+   * but the stars should drown as if it were (limiting magnitude ~4.5 under a high full moon).
+   */
+  const limitingMag = Fn(([dir]: [N]) => {
+    const sky = texture(skyViewTex, skyViewUv(dir)).rgb.mul(uSkyDim);
+    const bg = dot(sky.add(moonSkyGlow(dir).mul(6.0)).add(skyglow(dir)), vec3(0.2126, 0.7152, 0.0722));
+    const lg = log2(max(bg.div(0.016), 1.0)).mul(0.30103);
+    return uLimitBase.sub(lg.mul(3.5)).sub(max(lg.sub(1.0), 0.0).mul(4.0));
+  });
+
+  /** The sun's core (see the interface). */
+  function sunCore(dir: N, sunDir: N, soft: N): N {
+    // Angle from the sun's centre in drawn sun radii, from |dir × sun| (precise at these sub-degree angles).
+    const r = length(cross(dir, sunDir)).div(Math.sin(SUN_DRAWN_RADIUS)).toVar();
+    const aa = max(fwidth(r), 0.01);
+    const limb = sqrt(max(float(1).sub(r.mul(r)), 0.0));
+    const crisp = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), r)).mul(float(0.4).add(limb.mul(0.6)))
+      .mul(dot(dir, sunDir).greaterThan(0).toFloat());
+    const core = mix(soft, crisp, uSunNear);
+    return core.mul(float(1).sub(moonDisc(dir).disc.mul(uSunNear)));
+  }
+
   // ---------------------------------------------------------------------------------------------- dome term
   function domeColor(dir: N): N {
     const col = vec3(0).toVar();
@@ -308,11 +421,7 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
     const trans = airTransmittance(dir.y);
 
     // Moon disc.
-    const cosM = dot(dir, uMoonDir);
-    const p = vec2(dot(dir, uMoonRight), dot(dir, uMoonUp)).div(uMoonSize);
-    const rr = p.length();
-    const aa = max(fwidth(rr), 0.002);
-    const disc = float(1).sub(smoothstep(float(1).sub(aa), float(1).add(aa), rr)).mul(cosM.greaterThan(0).toFloat());
+    const { disc, p } = moonDisc(dir);
     const z = sqrt(max(float(1).sub(dot(p, p)), 0.0));
     const lon = atan(p.x, z);
     const lat = asin(clamp(p.y, -1, 1));
@@ -328,8 +437,39 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
     const ls = mu0.mul(2.0).div(mu0.add(mu)); // Lommel–Seeliger, 1 at the full moon's centre
     const lit = albedo.mul(ls).mul(uMoonRadiance);
     const shine = albedo.mul(uEarthshine);
-    const moonCol = vec3(1.0, 0.96, 0.9).mul(lit).add(vec3(0.62, 0.74, 1.0).mul(shine));
+    // 6.19 lunar eclipse: distance of this point of the disc from the shadow's axis, in moon radii. The penumbra
+    // dims toward the umbra (more of the sun hidden by the Earth); inside the umbra only sunlight bent through the
+    // Earth's atmosphere arrives: every sunset at once, deep copper, lighter toward the edge, where a turquoise band
+    // (light through the ozone layer) can show.
+    const ds = p.sub(uShadowCenter).length();
+    const pen = clamp(ds.sub(uUmbra).div(max(uPenumbra.sub(uUmbra), 1e-3)), 0.0, 1.0).pow(1.4);
+    const inU = float(1).sub(smoothstep(uUmbra.sub(0.03), uUmbra.add(0.03), ds));
+    const edge = smoothstep(uUmbra.sub(0.9), uUmbra, ds);
+    const copper = vec3(1.0, 0.27, 0.06).mul(mix(0.035, 0.09, edge))
+      .add(vec3(0.15, 0.45, 0.55).mul(exp(ds.sub(uUmbra).add(0.06).div(0.07).pow(2).negate())).mul(0.02));
+    const shade = mix(vec3(pen), copper, inU);
+    const moonCol = vec3(1.0, 0.96, 0.9).mul(lit).mul(shade).add(vec3(0.62, 0.74, 1.0).mul(shine));
     col.addAssign(moonCol.mul(disc).mul(trans).mul(above));
+
+    // 6.19 total solar eclipse: the corona (pearly streamers, brightest at the limb, falling off as r⁻³), the pink
+    // prominences at the limb, both hidden behind the moon, and the 360° sunset round the horizon (the sky out there
+    // is outside the moon's shadow).
+    // Only evaluated in totality (its noise would cost every sky pixel every frame).
+    If(uTotality.greaterThan(0.0), () => {
+      const rs = length(cross(dir, uSunDirN)).div(Math.sin(SUN_DRAWN_RADIUS)).max(1e-3);
+      const sunSide = dot(dir, uSunDirN).greaterThan(0).toFloat();
+      const pa = atan(dot(dir, uMoonUp), dot(dir, uMoonRight));
+      const streak = mx_fractal_noise_float(vec3(cos(pa).mul(3.0), sin(pa).mul(3.0), rs.mul(0.35)), 3, 2.0, 0.5).mul(0.5).add(0.5);
+      const outside = smoothstep(0.98, 1.03, rs);
+      const coronaI = pow(rs, -2.4).mul(mix(0.25, 1.9, streak.pow(2.0))).add(pow(rs, -7.0).mul(1.5)).mul(outside);
+      const prom = smoothstep(0.6, 0.85, mx_fractal_noise_float(vec3(cos(pa).mul(14.0), sin(pa).mul(14.0), 2.0), 2, 2.0, 0.5).mul(0.5).add(0.5))
+        .mul(smoothstep(1.0, 1.01, rs)).mul(float(1).sub(smoothstep(1.02, 1.06, rs)));
+      const hidden = float(1).sub(disc);
+      col.addAssign(vec3(1.0, 0.97, 0.92).mul(coronaI.mul(1.4)).add(vec3(1.0, 0.25, 0.4).mul(prom.mul(3.0)))
+        .mul(hidden).mul(sunSide).mul(uTotality).mul(above));
+      const ring = exp(max(dir.y, 0.0).mul(-9.0)).mul(smoothstep(-0.03, 0.01, dir.y));
+      col.addAssign(vec3(1.0, 0.55, 0.25).mul(ring.mul(0.06)).mul(uTotality));
+    });
 
     // Aureole and the moonlit sky.
     col.addAssign(moonSkyGlow(dir).mul(mix(vec3(1.0), trans, 0.5)));
@@ -392,6 +532,8 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   geo.setAttribute('starColor', new THREE.BufferAttribute(color, 3));
   geo.setAttribute('starMag', new THREE.BufferAttribute(mag, 1));
   geo.setAttribute('starSeed', new THREE.BufferAttribute(seed, 1));
+  geo.setAttribute('starTwinkle', new THREE.BufferAttribute(new Float32Array(n * 4).fill(1), 1));
+  geo.setAttribute('starKind', new THREE.BufferAttribute(new Float32Array(n * 4), 1)); // 0 star, 1 planet
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
 
@@ -424,18 +566,17 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
     // How bright the sky is behind the star, against the full-night zenith (~0.014): the limiting magnitude.
     // Moonlight counts 6× here: a display can't show a full-moon sky 40× brighter than a dark one, as it really is,
     // but the stars should drown as if it were (limiting magnitude ~4.5 under a high full moon).
-    const bg = dot(texture(skyViewTex, skyViewUv(dir)).rgb.add(moonSkyGlow(dir).mul(6.0)).add(skyglow(dir)), vec3(0.2126, 0.7152, 0.0722));
-    const lg = log2(max(bg.div(0.016), 1.0)).mul(0.30103);
-    const mLim = uLimitBase.sub(lg.mul(3.5)).sub(max(lg.sub(1.0), 0.0).mul(4.0));
+    const mLim = limitingMag(dir);
     const vis = clamp(mLim.sub(m).div(1.2).add(0.15), 0.0, 1.0);
     // Flux, gently compressed (the eye and the display): mag 0 → 1.
     const flux = pow(float(10.0), m.mul(-0.4 * 0.62));
     // Scintillation: stronger and faster toward the horizon.
     const low = float(1).sub(clamp(dir.y, 0.0, 1.0));
     const tw = sin(uTime.mul(mix(9.0, 17.0, sd)).add(sd.mul(61.0))).mul(sin(uTime.mul(mix(5.0, 11.0, sd.mul(7.3).fract())).add(sd.mul(17.0))));
-    const twinkle = float(1).add(tw.mul(mix(0.12, 0.6, low.pow(3.0))));
+    // Planets (6.19) are discs, not points: they hardly twinkle (`starTwinkle` 0.2).
+    const twinkle = float(1).add(tw.mul(mix(0.12, 0.6, low.pow(3.0))).mul(attribute('starTwinkle', 'float')));
     const above = smoothstep(-0.01, 0.03, dir.y);
-    const k = flux.mul(vis).mul(twinkle).mul(psf).mul(above).mul(uStarBright).mul(uStarsOn).mul(2.2);
+    const k = flux.mul(vis).mul(twinkle).mul(psf).mul(above).mul(mix(uStarBright, uPlanetBright, attribute('starKind', 'float'))).mul(uStarsOn).mul(2.2);
     return attribute('starColor', 'vec3').mul(airTransmittance(dir.y)).mul(k);
   })();
 
@@ -446,6 +587,252 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
   stars.renderOrder = -999;
   stars.matrixAutoUpdate = false;
 
+  // ---------------------------------------------------------------------------------------------- planets (6.19)
+  // A few more quads through the stars' own material; position (J2000), magnitude and colour written each update.
+  const NP = 8;
+  const pGeo = new THREE.BufferGeometry();
+  const pPos = new THREE.BufferAttribute(new Float32Array(NP * 12), 3);
+  const pMag = new THREE.BufferAttribute(new Float32Array(NP * 4).fill(99), 1);
+  const pCol = new THREE.BufferAttribute(new Float32Array(NP * 12).fill(1), 3);
+  for (const a of [pPos, pMag, pCol]) a.setUsage(THREE.DynamicDrawUsage);
+  const pCorner = new Float32Array(NP * 8), pIdx = new Uint32Array(NP * 6), pSeed = new Float32Array(NP * 4);
+  for (let i = 0; i < NP; i++) {
+    for (let k = 0; k < 4; k++) {
+      pCorner[(i * 4 + k) * 2] = CORNERS[k * 2]; pCorner[(i * 4 + k) * 2 + 1] = CORNERS[k * 2 + 1];
+      pSeed[i * 4 + k] = hash(i * 9.1 + 3);
+    }
+    pIdx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  }
+  pGeo.setAttribute('position', pPos);
+  pGeo.setAttribute('corner', new THREE.BufferAttribute(pCorner, 2));
+  pGeo.setAttribute('starColor', pCol);
+  pGeo.setAttribute('starMag', pMag);
+  pGeo.setAttribute('starSeed', new THREE.BufferAttribute(pSeed, 1));
+  pGeo.setAttribute('starTwinkle', new THREE.BufferAttribute(new Float32Array(NP * 4).fill(0.2), 1));
+  pGeo.setAttribute('starKind', new THREE.BufferAttribute(new Float32Array(NP * 4).fill(1), 1));
+  pGeo.setIndex(new THREE.BufferAttribute(pIdx, 1));
+  pGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+  const planets = new THREE.Mesh(pGeo, mat);
+  planets.name = 'Planets';
+  planets.layers.set(noDepthLayer);
+  planets.frustumCulled = false;
+  planets.renderOrder = -998;
+  planets.matrixAutoUpdate = false;
+  planets.visible = false;
+  let planetKey = '';
+
+  // ---------------------------------------------------------------------------------------------- meteors (6.19)
+  // A pool of streaks. Each is one quad spanning its whole path (start → end on the sky), built in screen space a few
+  // pixels wide; the fragment shader moves the head along it, a fading trail behind, and leaves a train after.
+  const MM = MAX_METEORS;
+  const mGeo = new THREE.BufferGeometry();
+  const mStart = new THREE.BufferAttribute(new Float32Array(MM * 12), 3);
+  const mEnd = new THREE.BufferAttribute(new Float32Array(MM * 12), 3);
+  const mTime = new THREE.BufferAttribute(new Float32Array(MM * 16).fill(-1e6), 4); // t0, duration, magnitude, train s
+  for (const a of [mStart, mEnd, mTime]) a.setUsage(THREE.DynamicDrawUsage);
+  const mCorner = new Float32Array(MM * 8), mIdx = new Uint32Array(MM * 6);
+  const ALONG = [0, -1, 1, -1, 1, 1, 0, 1];
+  for (let i = 0; i < MM; i++) {
+    for (let k = 0; k < 8; k++) mCorner[i * 8 + k] = ALONG[k];
+    mIdx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  }
+  mGeo.setAttribute('position', mStart);
+  mGeo.setAttribute('mEnd', mEnd);
+  mGeo.setAttribute('mTime', mTime);
+  mGeo.setAttribute('corner', new THREE.BufferAttribute(mCorner, 2));
+  mGeo.setIndex(new THREE.BufferAttribute(mIdx, 1));
+  mGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+  const uMeteorTime = uniform(0);
+  const mMat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, fog: false });
+  mMat.blending = THREE.AdditiveBlending;
+  mMat.transparent = false;
+  mMat.lights = false;
+  mMat.name = 'Meteors';
+  keepSceneVelocity(mMat);
+  /** Half-width of a streak in pixels: brighter meteors are wider (and bloom). */
+  const meteorHalf = (mag: N) => float(1.1).add(clamp(float(1.0).sub(mag), 0.0, 8.0).mul(0.35));
+  mMat.vertexNode = Fn(() => {
+    const tm = attribute('mTime', 'vec4');
+    const c = attribute('corner', 'vec2');
+    const a = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(positionGeometry, 1.0)));
+    const b = cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(attribute('mEnd', 'vec3'), 1.0)));
+    const clip = mix(a, b, c.x).toVar();
+    const na = a.xy.div(a.w).mul(screenSize), nb = b.xy.div(b.w).mul(screenSize);
+    const along = normalize(nb.sub(na).add(vec2(1e-4, 0)));
+    const across = vec2(along.y.negate(), along.x);
+    const half = meteorHalf(tm.z).mul(3.5);
+    const off = across.mul(c.y).mul(half).add(along.mul(c.x.mul(2).sub(1)).mul(half));
+    const age = uMeteorTime.sub(tm.x);
+    const alive = age.greaterThanEqual(0).and(age.lessThan(tm.y.add(tm.w))).and(a.w.greaterThan(0)).and(b.w.greaterThan(0));
+    const out = vec4(clip.xy.add(off.mul(2.0).div(screenSize).mul(clip.w)), clip.z, clip.w);
+    return select(alive, out, vec4(2, 2, 2, 1)); // dead: outside the frustum
+  })();
+  mMat.colorNode = Fn(() => {
+    const tm = attribute('mTime', 'vec4');
+    const c = attribute('corner', 'vec2');
+    const u = c.x, v = c.y;
+    const age = uMeteorTime.sub(tm.x);
+    const p = clamp(age.div(tm.y), 0.0, 1.0);
+    const flying = age.lessThan(tm.y).toFloat();
+    // Light curve: a quick rise, a broad maximum, gone by the end; fireballs flare once.
+    const curve = smoothstep(0.0, 0.18, p).mul(float(1).sub(smoothstep(0.7, 1.0, p)));
+    const flare = exp(p.sub(0.62).div(0.06).pow(2).negate()).mul(smoothstep(-1.0, -4.0, tm.z)).mul(1.5);
+    const headW = float(0.012).add(float(0.25).div(max(tm.y.mul(60), 6.0)));
+    const head = exp(u.sub(p).div(headW).pow(2).negate());
+    const behind = p.sub(u);
+    const trail = exp(behind.div(0.16).negate()).mul(behind.greaterThan(0).toFloat()).mul(0.45);
+    const across = exp(v.mul(v).mul(-9.0));
+    // Flux as the stars', but soft-capped: a −6 fireball blooms, it doesn't paint a slab.
+    const flux0 = pow(float(10.0), tm.z.mul(-0.4 * 0.62));
+    const flux = flux0.div(float(1).add(flux0.div(8.0)));
+    const hot = vec3(0.75, 1.0, 0.82).mul(head).add(vec3(1.0, 0.78, 0.5).mul(trail));
+    const streak = hot.mul(curve.add(flare)).mul(flying);
+    // Persistent train of the brightest: a faint glow along the path, fading over `tm.w` seconds.
+    const q = age.sub(tm.y).div(max(tm.w, 1e-3));
+    const train = vec3(0.6, 0.9, 0.7).mul(exp(q.mul(-3.0)).mul(0.08)).mul(q.greaterThanEqual(0).toFloat())
+      .mul(float(1).sub(smoothstep(0.9, 1.0, q))).mul(u.lessThanEqual(1).toFloat())
+      .mul(mx_fractal_noise_float(vec3(u.mul(6.0), q, tm.x), 2, 2.0, 0.5).mul(0.5).add(0.6));
+    const dir = normalize(mix(positionGeometry, attribute('mEnd', 'vec3'), clamp(u, 0, 1)));
+    const vis = clamp(limitingMag(dir).sub(tm.z).div(1.2).add(0.15), 0.0, 1.0);
+    const above = smoothstep(-0.01, 0.03, dir.y);
+    return streak.add(train).mul(flux).mul(across).mul(vis).mul(above).mul(airTransmittance(dir.y)).mul(2.2);
+  })();
+  const meteors = new THREE.Mesh(mGeo, mMat);
+  meteors.name = 'Meteors';
+  meteors.layers.set(noDepthLayer);
+  meteors.frustumCulled = false;
+  meteors.renderOrder = -997;
+  meteors.matrixAutoUpdate = false;
+  meteors.visible = false;
+  const meteorEnds = new Float64Array(MM); // clock time each slot is free again
+  let meteorClock = 0;
+  let meteorBase = 0;
+
+  // ---------------------------------------------------------------------------------------------- comets (6.19)
+  // Per comet: an ion tail strip, a dust tail strip (curved, a quadratic Bézier from the head along the anti-sun
+  // line toward the dust tip) and a coma quad. Positions on the sky are built on the CPU each update (~100 vertices).
+  const SEG = 24;
+  const STRIP = (SEG + 1) * 2;
+  const PER = STRIP * 2 + 4;
+  const NC = MAX_COMETS;
+  const cGeo = new THREE.BufferGeometry();
+  const cPos = new THREE.BufferAttribute(new Float32Array(NC * PER * 3), 3);
+  const cInfo = new THREE.BufferAttribute(new Float32Array(NC * PER * 4), 4); // magnitude, dust fraction, gain, -
+  for (const a of [cPos, cInfo]) a.setUsage(THREE.DynamicDrawUsage);
+  const cUv = new Float32Array(NC * PER * 3); // s along, v across, part (0 ion, 1 dust, 2 coma)
+  const cIdx: number[] = [];
+  for (let c = 0; c < NC; c++) {
+    const base = c * PER;
+    for (let part = 0; part < 2; part++) {
+      const o = base + part * STRIP;
+      for (let i = 0; i <= SEG; i++) {
+        for (let k = 0; k < 2; k++) {
+          const vtx = o + i * 2 + k;
+          cUv[vtx * 3] = i / SEG; cUv[vtx * 3 + 1] = k * 2 - 1; cUv[vtx * 3 + 2] = part;
+        }
+        if (i < SEG) { const a = o + i * 2; cIdx.push(a, a + 1, a + 3, a, a + 3, a + 2); }
+      }
+    }
+    const q = base + STRIP * 2;
+    for (let k = 0; k < 4; k++) { cUv[(q + k) * 3] = CORNERS[k * 2]; cUv[(q + k) * 3 + 1] = CORNERS[k * 2 + 1]; cUv[(q + k) * 3 + 2] = 2; }
+    cIdx.push(q, q + 1, q + 2, q, q + 2, q + 3);
+  }
+  cGeo.setAttribute('position', cPos);
+  cGeo.setAttribute('cInfo', cInfo);
+  cGeo.setAttribute('cUv', new THREE.BufferAttribute(cUv, 3));
+  cGeo.setIndex(cIdx);
+  cGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
+  const cMat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, fog: false });
+  cMat.blending = THREE.AdditiveBlending;
+  cMat.transparent = false;
+  cMat.lights = false;
+  cMat.name = 'Comets';
+  keepSceneVelocity(cMat);
+  cMat.colorNode = Fn(() => {
+    const info = attribute('cInfo', 'vec4');
+    const uvp = attribute('cUv', 'vec3');
+    const sAl = uvp.x, v = uvp.y, part = uvp.z;
+    const dir = normalize(modelWorldMatrix.mul(vec4(positionGeometry, 0.0)).xyz);
+    const flux = pow(float(10.0), info.x.mul(-0.4 * 0.62));
+    // Coma: a soft glow with a star-like nucleus, gas-green.
+    const r2 = sAl.mul(sAl).add(v.mul(v));
+    const coma = vec3(0.78, 1.0, 0.85).mul(exp(r2.mul(-5.0)).mul(0.35).add(exp(r2.mul(-90.0)).mul(1.4)));
+    // Ion tail: narrow, straight, blue, streaky; dust tail: broad, yellow-white, smooth, brightest near the head.
+    const ionStreak = mx_fractal_noise_float(vec3(v.mul(3.0), sAl.mul(9.0), 1.0), 2, 2.0, 0.5).mul(0.5).add(0.7);
+    const ion = vec3(0.45, 0.65, 1.0).mul(exp(v.mul(v).mul(-7.0)).mul(pow(float(1).sub(sAl), 1.6)).mul(ionStreak))
+      .mul(float(1).sub(info.y)).mul(0.5);
+    const dust = vec3(1.0, 0.93, 0.8).mul(exp(v.mul(v).mul(-2.5)).mul(pow(float(1).sub(sAl), 1.3)))
+      .mul(info.y).mul(0.42);
+    const tails = select(part.lessThan(0.5), ion, dust).mul(smoothstep(0.0, 0.04, sAl));
+    const col = select(part.greaterThan(1.5), coma, tails);
+    // A diffuse comet needs a darker sky than a star of the same total magnitude.
+    const vis = clamp(limitingMag(dir).sub(info.x).sub(1.0).div(1.5).add(0.15), 0.0, 1.0);
+    const above = smoothstep(-0.01, 0.03, dir.y);
+    return col.mul(min(flux, 6.0)).mul(vis).mul(above).mul(info.z).mul(airTransmittance(dir.y)).mul(uStarsOn).mul(1.6);
+  })();
+  const comets = new THREE.Mesh(cGeo, cMat);
+  comets.name = 'Comets';
+  comets.layers.set(noDepthLayer);
+  comets.frustumCulled = false;
+  comets.renderOrder = -998;
+  comets.matrixAutoUpdate = false;
+  comets.visible = false;
+  const cv = { h: new THREE.Vector3(), i: new THREE.Vector3(), d: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3(), t: new THREE.Vector3(), s: new THREE.Vector3() };
+
+  /** Write comet `c`'s strips and coma, world directions (unit sphere). */
+  function writeComet(slot: number, head: THREE.Vector3, ionTip: THREE.Vector3, dustTip: THREE.Vector3, mag: number, dustFrac: number): void {
+    const base = slot * PER;
+    const P = cPos.array as Float32Array, I = cInfo.array as Float32Array;
+    // Keep the tail under 70° on the sky (it would leave the sphere's chord maths).
+    const clampTip = (tip: THREE.Vector3) => {
+      const ang = head.angleTo(tip);
+      if (ang > 1.22) tip.copy(head).lerp(tip, 1.22 / ang).normalize();
+      return tip;
+    };
+    clampTip(ionTip); clampTip(dustTip);
+    const len = head.angleTo(ionTip);
+    for (let part = 0; part < 2; part++) {
+      const o = base + part * STRIP;
+      for (let i = 0; i <= SEG; i++) {
+        const t = i / SEG;
+        // Centre line: ion straight (slerp-ish), dust a Bézier bending from the anti-sun line to its tip.
+        if (part === 0) cv.a.copy(head).lerp(ionTip, t).normalize();
+        else {
+          cv.b.copy(head).lerp(ionTip, 0.5);
+          cv.a.copy(head).multiplyScalar((1 - t) * (1 - t)).addScaledVector(cv.b, 2 * t * (1 - t)).addScaledVector(dustTip, t * t).normalize();
+        }
+        // Tangent and the across vector.
+        const t2 = Math.min(1, t + 0.02), t1 = t2 - 0.02;
+        if (part === 0) { cv.t.copy(head).lerp(ionTip, t2).normalize().sub(cv.s.copy(head).lerp(ionTip, t1).normalize()); }
+        else {
+          const bez = (u: number, out: THREE.Vector3) => out.copy(head).multiplyScalar((1 - u) * (1 - u)).addScaledVector(cv.b, 2 * u * (1 - u)).addScaledVector(dustTip, u * u).normalize();
+          bez(t2, cv.t); cv.t.sub(bez(t1, cv.s));
+        }
+        cv.s.crossVectors(cv.a, cv.t).normalize();
+        const w = part === 0 ? 0.0012 + len * 0.035 * t : 0.0025 + len * 0.16 * t;
+        for (let k = 0; k < 2; k++) {
+          const vtx = o + i * 2 + k;
+          cv.t.copy(cv.a).addScaledVector(cv.s, (k * 2 - 1) * w).normalize();
+          P[vtx * 3] = cv.t.x; P[vtx * 3 + 1] = cv.t.y; P[vtx * 3 + 2] = cv.t.z;
+        }
+      }
+    }
+    // Coma: a square on the sky round the head, 0.15–0.8° across by brightness.
+    const q = base + STRIP * 2;
+    const rad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(0.15 + 0.1 * (6 - mag), 0.15, 0.8));
+    cv.s.set(0, 1, 0).addScaledVector(head, -head.y);
+    if (cv.s.lengthSq() < 1e-6) cv.s.set(1, 0, 0);
+    cv.s.normalize();
+    cv.t.crossVectors(head, cv.s).normalize();
+    for (let k = 0; k < 4; k++) {
+      cv.a.copy(head).addScaledVector(cv.t, CORNERS[k * 2] * rad).addScaledVector(cv.s, CORNERS[k * 2 + 1] * rad).normalize();
+      P[(q + k) * 3] = cv.a.x; P[(q + k) * 3 + 1] = cv.a.y; P[(q + k) * 3 + 2] = cv.a.z;
+    }
+    for (let vtx = base; vtx < base + PER; vtx++) {
+      I[vtx * 4] = mag; I[vtx * 4 + 1] = dustFrac; I[vtx * 4 + 2] = 1; I[vtx * 4 + 3] = 0;
+    }
+  }
+
   const m4 = new THREE.Matrix4();
   const m3 = new THREE.Matrix3();
   const tmp = new THREE.Vector3();
@@ -455,9 +842,33 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
 
   const sys: NightSkySystem = {
     stars,
+    planets,
+    meteors,
+    comets,
     moonTexture,
     domeColor,
+    skyDim: uSkyDim,
+    sunCore,
     moonLight: 0,
+    meteorsInFlight: 0,
+    addMeteor(m) {
+      // Rebase the shader's clock when the pool is empty (float32 seconds stay precise).
+      if (sys.meteorsInFlight === 0) { meteorBase += meteorClock; meteorClock = 0; meteorEnds.fill(0); }
+      let slot = 0;
+      for (let i = 1; i < MM; i++) if (meteorEnds[i] < meteorEnds[slot]) slot = i;
+      const train = m.mag < -2 && m.speed > 40 ? 1.5 + Math.min(6, -m.mag - 1) : 0;
+      meteorEnds[slot] = meteorClock + m.duration + train;
+      const S = mStart.array as Float32Array, E = mEnd.array as Float32Array, T = mTime.array as Float32Array;
+      for (let k = 0; k < 4; k++) {
+        const v = slot * 4 + k;
+        S[v * 3] = m.start[0]; S[v * 3 + 1] = m.start[1]; S[v * 3 + 2] = m.start[2];
+        E[v * 3] = m.end[0]; E[v * 3 + 1] = m.end[1]; E[v * 3 + 2] = m.end[2];
+        T[v * 4] = meteorClock; T[v * 4 + 1] = m.duration; T[v * 4 + 2] = m.mag; T[v * 4 + 3] = train;
+      }
+      mStart.needsUpdate = true; mEnd.needsUpdate = true; mTime.needsUpdate = true;
+      (sys as { meteorsInFlight: number }).meteorsInFlight = meteorEnds.reduce((n, e) => n + (e > meteorClock ? 1 : 0), 0);
+      meteors.visible = true;
+    },
     update(p) {
       const c = p.celestial;
       m3.set(c[0], c[3], c[6], c[1], c[4], c[7], c[2], c[5], c[8]); // eq → world
@@ -515,17 +926,117 @@ export function buildNightSky(skyViewTex: THREE.Texture, noDepthLayer: number): 
       uStarsOn.value = night > 0.02 || p.sunDir.y < 0.05 ? 1 : 0;
       stars.visible = uStarsOn.value > 0 && (p.starBrightness ?? 1) > 0;
       uTime.value = p.time;
+
+      // ---- 6.19 eclipses
+      const se = p.solarEclipse;
+      uSunDirN.value.copy(p.sunDir);
+      uSunNear.value = se ? THREE.MathUtils.clamp(se.near, 0, 1) : 0;
+      uTotality.value = se ? THREE.MathUtils.clamp(se.totality, 0, 1) : 0;
+      // The sky is lit by the uncovered sun; in totality what's left is light from beyond the shadow (~1/1000).
+      uSkyDim.value = se ? Math.max(0.004, 1 - se.obscuration) : 1;
+      if (se && se.obscuration > 0.9) {
+        uStarsOn.value = 1;
+        stars.visible = (p.starBrightness ?? 1) > 0;
+      }
+      const le = p.lunarEclipse;
+      let lunarLight = 1;
+      if (le && le.type !== 'none') {
+        const rm = le.moonRadius;
+        const sep = le.separation / rm;
+        // The shadow's direction on the disc, in the moon's (right, up) frame, scaled to moon radii.
+        const tx = le.shadowToward[0], ty = le.shadowToward[1], tz = le.shadowToward[2];
+        const R = uMoonRight.value, U = uMoonUp.value;
+        uShadowCenter.value.set((tx * R.x + ty * R.y + tz * R.z) * sep, (tx * U.x + ty * U.y + tz * U.z) * sep);
+        uUmbra.value = le.umbraRadius / rm;
+        uPenumbra.value = le.penumbraRadius / rm;
+        // Moonlight on the scene: the penumbra takes up to half, the umbra nearly all of it.
+        const inU = discOverlap(rm, le.umbraRadius, le.separation), inP = discOverlap(rm, le.penumbraRadius, le.separation);
+        lunarLight = Math.max(0.004, 1 - 0.5 * (inP - inU) - 0.996 * inU);
+      } else {
+        uUmbra.value = -10;
+        uPenumbra.value = -9;
+      }
+      if (lunarLight < 1) {
+        uMoonGlow.value *= lunarLight;
+        (sys as { moonLight: number }).moonLight *= lunarLight;
+        uMilkyWay.value *= 1 + (1 - lunarLight) * 1.5 * Math.min(1, bright * up01 * 1.3);
+      }
+
+      // ---- 6.19 planets: J2000 directions on the stars' rotation, re-uploaded only when something moved.
+      const pl = p.planets ?? [];
+      uPlanetBright.value = p.planetBrightness ?? 1;
+      planets.visible = stars.visible && pl.length > 0 && uPlanetBright.value > 0;
+      if (planets.visible) {
+        let key = '';
+        for (const b of pl) key += `${b.dir[0].toFixed(5)},${b.dir[1].toFixed(5)},${b.mag.toFixed(2)};`;
+        if (key !== planetKey) {
+          planetKey = key;
+          const P = pPos.array as Float32Array, M = pMag.array as Float32Array, C = pCol.array as Float32Array;
+          for (let i = 0; i < NP; i++) {
+            const b = pl[i];
+            if (b) blackbodyRgb(b.kelvin, rgb);
+            const sat = 0.6;
+            for (let k = 0; k < 4; k++) {
+              const v = i * 4 + k;
+              P[v * 3] = b ? b.dir[0] : 0; P[v * 3 + 1] = b ? b.dir[1] : 0; P[v * 3 + 2] = b ? b.dir[2] : 1;
+              M[v] = b ? b.mag : 99;
+              C[v * 3] = 1 + (rgb[0] - 1) * sat; C[v * 3 + 1] = 1 + (rgb[1] - 1) * sat; C[v * 3 + 2] = 1 + (rgb[2] - 1) * sat;
+            }
+          }
+          pPos.needsUpdate = true; pMag.needsUpdate = true; pCol.needsUpdate = true;
+        }
+      }
+
+      // ---- 6.19 comets: J2000 → world on the CPU, strips rebuilt (cheap: ~100 vertices each).
+      const cs = (p.comets ?? []).filter((c) => c.mag < 8).slice(0, NC);
+      comets.visible = uStarsOn.value > 0 && cs.length > 0;
+      if (comets.visible) {
+        const I = cInfo.array as Float32Array;
+        for (let i = 0; i < NC; i++) {
+          const c = cs[i];
+          if (!c) {
+            for (let v = i * PER; v < (i + 1) * PER; v++) I[v * 4 + 2] = 0;
+            continue;
+          }
+          cv.h.set(c.dir[0], c.dir[1], c.dir[2]).applyMatrix3(m3).normalize();
+          cv.i.set(c.ionTip[0], c.ionTip[1], c.ionTip[2]).applyMatrix3(m3).normalize();
+          cv.d.set(c.dustTip[0], c.dustTip[1], c.dustTip[2]).applyMatrix3(m3).normalize();
+          writeComet(i, cv.h, cv.i, cv.d, c.mag, c.dust ?? 0.6);
+        }
+        cPos.needsUpdate = true; cInfo.needsUpdate = true;
+      }
       sys.place(camPos, radius);
+    },
+    /** Advance the meteors' clock (seconds, wall time). */
+    tickMeteors(dt: number) {
+      meteorClock += dt;
+      uMeteorTime.value = meteorClock;
+      let alive = 0;
+      for (let i = 0; i < MM; i++) if (meteorEnds[i] > meteorClock) alive++;
+      (sys as { meteorsInFlight: number }).meteorsInFlight = alive;
+      meteors.visible = alive > 0;
     },
     place(cameraPos, r) {
       camPos.copy(cameraPos);
       radius = r;
       stars.matrix.copy(m4).scale(tmp.set(r, r, r)).setPosition(cameraPos);
       stars.matrixWorldNeedsUpdate = true;
+      planets.matrix.copy(stars.matrix);
+      planets.matrixWorldNeedsUpdate = true;
+      // Meteors and comets are already in world directions: no sky rotation.
+      meteors.matrix.makeScale(r, r, r).setPosition(cameraPos);
+      meteors.matrixWorldNeedsUpdate = true;
+      comets.matrix.copy(meteors.matrix);
+      comets.matrixWorldNeedsUpdate = true;
     },
     dispose() {
       geo.dispose();
       mat.dispose();
+      pGeo.dispose();
+      mGeo.dispose();
+      mMat.dispose();
+      cGeo.dispose();
+      cMat.dispose();
       moonTexture.dispose();
     },
   };

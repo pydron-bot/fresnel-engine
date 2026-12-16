@@ -551,10 +551,15 @@ export {
   computeSkyEphemeris,
   createSkyEphemeris,
   moonPhaseName,
+  deltaT,
+  ephemerisDay,
   type EclipticPosition,
   type Equatorial,
   type SkyEphemeris,
 } from './world/astronomy';
+export * from './world/solarSystem';
+export * from './world/eclipses';
+export * from './world/meteors';
 export {
   LAMP_HEIGHT,
   LAMP_ARM,

@@ -33,8 +33,42 @@ import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } 
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
 import { applyShadowBox, createShadowBox, fitShadowBox, type GroundRect } from '../../world/sunShadow';
-import { computeSkyEphemeris, createSkyEphemeris, moonPhaseName, type SkyEphemeris } from '../../world/astronomy';
-import type { NightSkyUpdate } from '../sky/nightSky';
+import { computeSkyEphemeris, createSkyEphemeris, ephemerisDay, moonPhaseName, type SkyEphemeris } from '../../world/astronomy';
+import { SUN_DRAWN_RADIUS, type NightSkyComet, type NightSkyPlanet, type NightSkySolarEclipse, type NightSkyUpdate } from '../sky/nightSky';
+import {
+  cometInWindow, cometPosition, createBodyPosition, createCometPosition, GREAT_COMETS, PLANET_COLOR_K, PLANETS, planetPosition,
+  type BodyPosition, type CometElements, type CometPosition, type PlanetName,
+} from '../../world/solarSystem';
+import {
+  createLunarEclipseState, createSolarEclipseState, discOverlap, findNextEclipse, lunarEclipse, solarEclipse,
+  type EclipseEvent, type FindEclipseOptions, type LunarEclipseState, type SolarEclipseState,
+} from '../../world/eclipses';
+import { activeShowers, limitingMagnitude, MeteorSpawner, type Meteor, type MeteorShower } from '../../world/meteors';
+
+/**
+ * 6.19 — an eclipse played on demand, whatever the date (`GameSky.eclipseOverride`). `progress` runs −1 (first
+ * contact) … 0 (greatest eclipse) … 1 (last contact); drive it from a timer.
+ */
+export interface EclipseOverride {
+  kind: 'solar' | 'lunar';
+  progress: number;
+  /** Solar: the moon's size over the sun's (default 1.04: total; below 1: annular). */
+  size?: number;
+  /** How far the moon passes from the centre at greatest eclipse: in sun radii (solar) or moon radii (lunar). Default 0. */
+  miss?: number;
+}
+
+/** 6.19 — what an eclipse is doing this frame (`GameSky.eclipse`). */
+export interface EclipseInfo {
+  /** The eclipse under way ('none' most of the time). */
+  kind: 'none' | 'solar' | 'lunar';
+  /** Solar: as the observer sees it (topocentric). */
+  solar: SolarEclipseState;
+  /** Lunar: the moon in the Earth's shadow (geocentric). */
+  lunar: LunarEclipseState;
+  /** 0 … 1: how dark a solar eclipse has made the day (it also raises `night`, so lamps come on in totality). */
+  darkness: number;
+}
 
 /**
  * v6.6.2: the key light (and its shadows) turns in steps of this, rad (0.2°: a 12 m wall's shadow end moves ~4 cm a
@@ -91,6 +125,19 @@ export interface GameSkyOptions {
   moonScale?: number;
   /** 6.16 — light pollution, Bortle scale 1–9 (default 3, rural). See {@link GameSky.lightPollution}. */
   lightPollution?: number;
+  /** 6.19 — draw the naked-eye planets, Mercury to Uranus (default true). */
+  planets?: boolean;
+  /** 6.19 — comets to show near their perihelia (default {@link GREAT_COMETS}; `[]` for none). */
+  comets?: readonly CometElements[];
+  /**
+   * 6.19 — meteors: a multiplier on the real rates of the showers and sporadics (default 1, real: ~10 an hour on an
+   * ordinary dark night, ~60–100 on a Perseid or Geminid peak). 0 turns them off; games like 10–60.
+   */
+  meteorRate?: number;
+  /** 6.19 — seed for the meteors' timing and paths (default random). */
+  meteorSeed?: number;
+  /** 6.19 — solar and lunar eclipses when the date brings them (default true). */
+  eclipses?: boolean;
 }
 
 const smoothstep = THREE.MathUtils.smoothstep;
@@ -207,6 +254,72 @@ export class GameSky implements PipelineSkySource {
   lightDomeAzimuth: number | null = null;
   /** Sun, moon, phase and sky rotation this frame (`world/astronomy`). */
   readonly ephemeris: SkyEphemeris = createSkyEphemeris();
+
+  // ---- 6.19 planets, comets, meteors, eclipses
+  /** Draw the planets. */
+  showPlanets: boolean;
+  /** Planet brightness multiplier (default 1). */
+  planetBrightness = 1;
+  /** The planets this frame: geocentric J2000 direction, distances, magnitude (`world/solarSystem`). */
+  readonly planetPositions: ReadonlyMap<PlanetName, BodyPosition>;
+  /** Comets to show (each only within its apparition window). Assign a new array to change them. */
+  comets: readonly CometElements[];
+  /** The comets in their windows this frame. */
+  readonly visibleComets: { comet: CometElements; position: CometPosition }[] = [];
+  /** Solar and lunar eclipses follow the date (with `moonPhase` pinned they never do). */
+  eclipses: boolean;
+  /** Play an eclipse whatever the date: see {@link EclipseOverride}. `null` (default): only the real ones. */
+  eclipseOverride: EclipseOverride | null = null;
+  /** The eclipse under way this frame, if any. */
+  readonly eclipse: EclipseInfo = {
+    kind: 'none', solar: createSolarEclipseState(), lunar: createLunarEclipseState(), darkness: 0,
+  };
+  /** Meteor rate multiplier (0 off, 1 real). */
+  get meteorRate(): number { return this.meteorSpawner.rate; }
+  set meteorRate(v: number) { this.meteorSpawner.rate = Math.max(0, v); }
+  /** Meteors seen per hour this frame by source ('PER', 'GEM', …, 'SPO'), × `meteorRate`. */
+  get meteorRates(): ReadonlyMap<string, number> { return this.meteorSpawner.rates; }
+  /** The meteor showers active on the current date, strongest first. */
+  get activeMeteorShowers(): { shower: MeteorShower; zhr: number }[] { return activeShowers(this.ephemeris.sunLon); }
+  /** Launch one meteor now (from a shower's radiant, by its code, or sporadic; `mag` −4 or brighter is a fireball). */
+  spawnMeteor(opts: { shower?: string; mag?: number } = {}): Meteor | null {
+    const m = this.meteorSpawner.spawn(this.meteorSky(), opts);
+    if (m) this.atmosphere.nightSky.addMeteor(m);
+    return m;
+  }
+  /**
+   * The next eclipse seen from here after the current date and time (or `fromMs`): solar ones partly covering the
+   * sun here, lunar ones anywhere (`visibleOnly` for those with the moon up). `setDate(new Date(e.maxMs))` and
+   * `hour` take you there (with `sunPath: 'astronomical'` to see it where it really happens in the sky).
+   */
+  findNextEclipse(opts: FindEclipseOptions & { fromMs?: number } = {}): EclipseEvent | null {
+    return findNextEclipse(opts.fromMs ?? this.instantMs() + 60000, this.latitude, this.longitude, opts);
+  }
+  /** Jump the sky to an instant (UTC ms): sets `day` and `hour` for this longitude. */
+  setInstant(ms: number): void {
+    const solarHours = ms / 3600000 + this.longitude / 15;
+    const day = Math.floor(solarHours / 24) * 86400000;
+    this.hour = solarHours - (day / 3600000);
+    this.day = day;
+    this.lastHour = this.hour;
+  }
+  private readonly meteorSpawner: MeteorSpawner;
+  private readonly planetList: NightSkyPlanet[] = [];
+  private readonly cometList: NightSkyComet[] = [];
+  private readonly cometPool: CometPosition[] = [];
+  private readonly solarDraw: NightSkySolarEclipse = { obscuration: 0, near: 0, totality: 0 };
+  private readonly lunarDraw: LunarEclipseState = createLunarEclipseState();
+  private readonly eq = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion() };
+  /** Sky multiplier left by a solar eclipse this frame (1 = none). */
+  private solarDim = 1;
+  private meteorSky() {
+    const e = this.ephemeris;
+    return {
+      sunLon: e.sunLon, latitude: this.latitude, lst: e.lst,
+      limitingMag: limitingMagnitude(this.lightPollution, this.atmosphere.nightSky.moonLight),
+      darkness: smoothstep(this.night, 0.55, 0.95),
+    };
+  }
   /** Unit vector toward the moon as drawn (in 'stylized' and 'keyframes' modes it follows the sun's arc, lagging by its phase). */
   readonly moonDir = new THREE.Vector3(0, 1, 0);
   /** Lit fraction of the moon's disc, 0..1. */
@@ -298,6 +411,17 @@ export class GameSky implements PipelineSkySource {
     this.sunPath = opts.sunPath ?? 'stylized';
     this.moonScale = opts.moonScale ?? 1;
     this.lightPollution = opts.lightPollution ?? 3;
+    this.showPlanets = opts.planets ?? true;
+    this.comets = opts.comets ?? GREAT_COMETS;
+    this.eclipses = opts.eclipses ?? true;
+    this.meteorSpawner = new MeteorSpawner({ rate: opts.meteorRate ?? 1, seed: opts.meteorSeed });
+    const pp = new Map<PlanetName, BodyPosition>();
+    for (const name of PLANETS) {
+      const pos = createBodyPosition();
+      pp.set(name, pos);
+      this.planetList.push({ dir: pos.dir, mag: 99, kelvin: PLANET_COLOR_K[name] });
+    }
+    this.planetPositions = pp;
     this.lastHour = this.hour;
     this.setDate(opts.date ?? '2026-02-27T00:00:00Z');
     this.nightUpdate = {
@@ -405,15 +529,39 @@ export class GameSky implements PipelineSkySource {
     if (astro && !this.sunOverride) this.moonDir.set(eph.moonDir[0], eph.moonDir[1], eph.moonDir[2]);
     else this.arcAt(this.hour - eph.elongation / 15, this.moonDir);
     const nu = this.nightUpdate;
-    nu.night = this.night;
-    nu.time = this.time;
     nu.phaseAngle = eph.phaseAngle;
     nu.moonDistance = eph.moonDistance;
+    nu.moonScale = this.moonScale;
+    // 6.19: eclipses (they move the drawn moon, and a total solar eclipse brings the night in at midday).
+    this.updateEclipse(eph, nu);
+    this.night = Math.max(this.night, this.eclipse.darkness * 0.92);
+    nu.night = this.night;
+    nu.time = this.time;
     nu.starBrightness = this.starBrightness;
     nu.milkyWay = this.milkyWay;
-    nu.moonScale = this.moonScale;
     nu.lightPollution = this.lightPollution;
     nu.lightDomeAzimuth = this.lightDomeAzimuth;
+    // 6.19: planets and comets.
+    const jde = ephemerisDay(eph.jd);
+    if (this.showPlanets) {
+      for (let i = 0; i < PLANETS.length; i++) {
+        const pos = planetPosition(PLANETS[i], jde, this.planetPositions.get(PLANETS[i]) as BodyPosition);
+        this.planetList[i].mag = pos.mag;
+      }
+    }
+    nu.planets = this.showPlanets ? this.planetList : undefined;
+    nu.planetBrightness = this.planetBrightness;
+    const ms = this.instantMs();
+    this.visibleComets.length = 0;
+    this.cometList.length = 0;
+    for (const c of this.comets) {
+      if (!cometInWindow(c, ms)) continue;
+      const k = this.visibleComets.length;
+      const pos = cometPosition(c, ms, this.cometPool[k] ??= createCometPosition());
+      this.visibleComets.push({ comet: c, position: pos });
+      this.cometList.push({ dir: pos.dir, ionTip: pos.ionTip, dustTip: pos.dustTip, mag: pos.mag, dust: c.dust });
+    }
+    nu.comets = this.cometList;
 
     const s = this.pipeline.settings;
     const atmo = this.atmosphere;
@@ -437,8 +585,12 @@ export class GameSky implements PipelineSkySource {
       manualExposure: Number(s.exposure ?? 1),
     });
     if (this.autoExposure) this.pipeline.renderer.toneMappingExposure = atmo.autoExposure;
-    this.skyHorizon.copy(atmo.horizonColor);
-    this.skyZenith.copy(atmo.zenithColor);
+    this.skyHorizon.copy(atmo.horizonColor).multiplyScalar(this.solarDim);
+    this.skyZenith.copy(atmo.zenithColor).multiplyScalar(this.solarDim);
+    // 6.19: meteors, on the wall clock (they keep falling while the sky's clock is paused).
+    if (this.meteorSpawner.rate > 0 && dt > 0) {
+      for (const m of this.meteorSpawner.update(dt, this.meteorSky())) atmo.nightSky.addMeteor(m);
+    }
 
     // Sun / moon key light.
     const sunEl = this.sunDir.y;
@@ -451,7 +603,8 @@ export class GameSky implements PipelineSkySource {
       this.sun.intensity = s.lightIntensity * this.sunIntensity;
       this.hemi.color.setRGB(s.skyColor[0], s.skyColor[1], s.skyColor[2], THREE.SRGBColorSpace);
       this.hemi.groundColor.setRGB(s.groundColor[0], s.groundColor[1], s.groundColor[2], THREE.SRGBColorSpace);
-      this.hemi.intensity = s.hemiIntensity * this.hemiIntensity;
+      this.hemi.intensity = s.hemiIntensity * this.hemiIntensity * Math.max(0.05, this.solarDim);
+      if (this.night < 0.55) this.sun.intensity *= 1 - this.eclipse.solar.obscuration;
       this.skyTint.copy(this.hemi.color);
       this.shadowStrength = Math.min(1, s.shadowStrength);
     } else {
@@ -471,7 +624,8 @@ export class GameSky implements PipelineSkySource {
       } else {
         keyDir = this.keyDir.copy(this.sunDir);
         this.sun.color.copy(this.sunColor);
-        this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity;
+        // 6.19: × the uncovered fraction of the sun in a solar eclipse.
+        this.sun.intensity = 4.0 * smoothstep(sunEl, -0.04, 0.12) * this.sunIntensity * (1 - this.eclipse.solar.obscuration);
       }
       this.hemi.color.copy(this.skyHorizon).lerp(this.skyZenith, 0.5);
       this.hemi.groundColor.copy(this.cGroundDay).lerp(this.cGroundNight, this.night);
@@ -531,10 +685,10 @@ export class GameSky implements PipelineSkySource {
     // dimmer sky fill or the shadowed side washes out; low sun / dusk keeps the fuller fill.
     if (keyed) {
       // Continuous IBL strength from the keys (0.25 night → 1.0 day), never a texture swap.
-      this.scene.environmentIntensity = this.skyState.envIntensity * this.envFill * this.envIntensity;
+      this.scene.environmentIntensity = this.skyState.envIntensity * this.envFill * this.envIntensity * Math.max(0.03, this.solarDim);
     } else {
       const dayFill = THREE.MathUtils.lerp(0.85, 0.35, smoothstep(sunEl, 0.15, 0.6));
-      this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity;
+      this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity * Math.max(0.03, this.solarDim);
     }
 
     // Camera-centred shadow frustum, snapped to shadow-map texels in LIGHT space (stable under camera motion).
@@ -589,6 +743,124 @@ export class GameSky implements PipelineSkySource {
   /** Force the IBL environment to re-bake on the next update (reuses `envRT` so lit materials never rebuild). */
   invalidateEnvironment(): void {
     this.envSunDir.set(0, -1, 0);
+  }
+
+  /**
+   * 6.19: this frame's eclipse. Real ones come from the ephemeris (solar: topocentric; lunar: geocentric); an
+   * `eclipseOverride` makes one up. A solar eclipse draws the moon over the sun at the sun's drawn scale (the dome's
+   * sun is ~3.7× real), so the two discs keep their true ratio and the moon really covers it.
+   */
+  private updateEclipse(eph: SkyEphemeris, nu: NightSkyUpdate): void {
+    const info = this.eclipse;
+    const sol = info.solar, lun = info.lunar;
+    const o = this.eclipseOverride;
+    const { a, b, c, q } = this.eq;
+    info.kind = 'none';
+    info.darkness = 0;
+    this.solarDim = 1;
+    nu.solarEclipse = null;
+    nu.lunarEclipse = null;
+    const natural = this.eclipses && this.moonPhase === null && !o;
+
+    // ---- solar
+    let solarOn = false;
+    let w = 0; // 0 … 1: the drawn moon blends from its own place to its place over the sun
+    if (o?.kind === 'solar') {
+      const rs = 0.2666, rm = rs * (o.size ?? 1.04);
+      const x = THREE.MathUtils.clamp(o.progress, -1.2, 1.2) * (rs + rm) * 1.02, y = (o.miss ?? 0) * rs;
+      sol.sunRadius = rs; sol.moonRadius = rm;
+      sol.separation = Math.hypot(x, y);
+      // The moon's offset in the drawn sun's tangent plane: west to east along the horizon's direction.
+      b.set(0, 1, 0).addScaledVector(this.sunDir, -this.sunDir.y);
+      if (b.lengthSq() < 1e-6) b.set(0, 0, -1);
+      b.normalize();
+      c.crossVectors(this.sunDir, b).normalize();
+      a.copy(c).multiplyScalar(x).addScaledVector(b, y);
+      if (a.lengthSq() < 1e-12) a.copy(c); else a.normalize();
+      w = 1;
+      solarOn = true;
+      nu.phaseAngle = 179;
+    } else if (natural) {
+      solarEclipse(eph, sol);
+      if (sol.separation < 4) {
+        // Offset of the real moon from the real sun, carried to the drawn sun.
+        b.set(eph.sunDir[0], eph.sunDir[1], eph.sunDir[2]);
+        a.set(eph.trueMoonDir[0], eph.trueMoonDir[1], eph.trueMoonDir[2]);
+        a.addScaledVector(b, -b.dot(a));
+        if (a.lengthSq() < 1e-14) a.set(0, 1, 0).addScaledVector(b, -b.y);
+        a.normalize().applyQuaternion(q.setFromUnitVectors(b, this.sunDir));
+        w = 1 - smoothstep(sol.separation, 1.2, 3.5);
+        solarOn = true;
+      }
+    }
+    if (solarOn) {
+      if (o) {
+        // Made-up eclipse: work out its geometry (a real one's is already in `sol`).
+        const rs = sol.sunRadius, rm = sol.moonRadius, sep = sol.separation;
+        sol.obscuration = discOverlap(rs, rm, sep);
+        sol.magnitude = sep < rs + rm ? (rs + rm - sep) / (2 * rs) : 0;
+        sol.type = sep >= rs + rm ? 'none' : sep <= rm - rs ? 'total' : sep <= rs - rm ? 'annular' : 'partial';
+      }
+      const k = THREE.MathUtils.radToDeg(SUN_DRAWN_RADIUS) / sol.sunRadius;
+      const drawnSep = THREE.MathUtils.degToRad(sol.separation * THREE.MathUtils.lerp(1, k, w));
+      c.copy(this.sunDir).multiplyScalar(Math.cos(drawnSep)).addScaledVector(a, Math.sin(drawnSep));
+      this.moonDir.lerp(c, w).normalize();
+      // Its size to the same scale: the moon's real radius × k (in place of `moonScale` × real) as it closes in.
+      const own = THREE.MathUtils.radToDeg(Math.asin(1737.4 / eph.moonDistance));
+      const want = THREE.MathUtils.lerp(sol.moonRadius * this.moonScale, sol.moonRadius * k, w);
+      nu.moonScale = want / own;
+      const up = smoothstep(this.sunDir.y, -0.03, 0.03);
+      const d = this.solarDraw;
+      d.obscuration = sol.obscuration * up;
+      d.near = w;
+      d.totality = smoothstep(sol.obscuration, 0.992, 1.0) * up;
+      nu.solarEclipse = d;
+      this.solarDim = Math.max(0.004, 1 - d.obscuration);
+      info.darkness = smoothstep(sol.obscuration, 0.8, 1.0) * up;
+      if (sol.type !== 'none') info.kind = 'solar';
+    } else {
+      sol.type = 'none'; sol.obscuration = 0; sol.magnitude = 0;
+    }
+
+    // ---- lunar
+    if (o?.kind === 'lunar') {
+      const rm = 0.259, umbra = 0.71, pen = 1.27;
+      const x = THREE.MathUtils.clamp(o.progress, -1.2, 1.2) * (pen + rm) * 1.02, y = (o.miss ?? 0) * rm;
+      lun.moonRadius = rm; lun.umbraRadius = umbra; lun.penumbraRadius = pen;
+      lun.separation = Math.hypot(x, y);
+      lun.umbralMagnitude = (umbra + rm - lun.separation) / (2 * rm);
+      lun.penumbralMagnitude = (pen + rm - lun.separation) / (2 * rm);
+      lun.type = lun.umbralMagnitude >= 1 ? 'total' : lun.umbralMagnitude > 0 ? 'partial' : lun.penumbralMagnitude > 0 ? 'penumbral' : 'none';
+      // Toward the shadow: the moon moves east through it (its offset from the axis is −x east, −y north).
+      b.set(eph.celestial[6], eph.celestial[7], eph.celestial[8]); // the celestial pole
+      b.addScaledVector(this.moonDir, -this.moonDir.dot(b));
+      if (b.lengthSq() < 1e-8) b.set(0, 1, 0);
+      b.normalize();
+      c.crossVectors(this.moonDir, b).normalize();
+      a.copy(c).multiplyScalar(-x).addScaledVector(b, -y);
+      if (a.lengthSq() < 1e-12) a.copy(b); else a.normalize();
+      lun.shadowToward[0] = a.x; lun.shadowToward[1] = a.y; lun.shadowToward[2] = a.z;
+      nu.phaseAngle = 1;
+    } else if (natural) {
+      lunarEclipse(eph, this.latitude, lun);
+    } else {
+      lun.type = 'none';
+    }
+    if (lun.type !== 'none') {
+      const d = this.lunarDraw;
+      const toward = d.shadowToward;
+      Object.assign(d, lun);
+      d.shadowToward = toward;
+      // The shadow's direction was worked out at the real moon: carry it to the drawn one.
+      a.set(lun.shadowToward[0], lun.shadowToward[1], lun.shadowToward[2]);
+      if (!o) {
+        b.set(eph.trueMoonDir[0], eph.trueMoonDir[1], eph.trueMoonDir[2]);
+        a.applyQuaternion(q.setFromUnitVectors(b, this.moonDir));
+      }
+      toward[0] = a.x; toward[1] = a.y; toward[2] = a.z;
+      nu.lunarEclipse = d;
+      if (info.kind === 'none') info.kind = 'lunar';
+    }
   }
 
   dispose(): void {

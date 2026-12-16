@@ -18,6 +18,30 @@ export function julianDay(ms: number): number {
   return ms / 86400000 + 2440587.5;
 }
 
+/**
+ * ΔT = TT − UT, seconds. The sun and the moon move on Terrestrial Time; the sky turns on Universal Time. 69 s is
+ * 0.01° of the moon's motion: it matters for eclipses. 1986–2000: Espenak & Meeus; 2000–2030: a line through the
+ * measured values (63.8 s in 2000, 69.2 s in 2024: the Earth's spin sped up again after 2016, so Espenak's 2005–2050
+ * polynomial, ~74 s for 2024, runs ahead); later, a slow rise to Espenak's long-term parabola.
+ */
+export function deltaT(jd: number): number {
+  const y = 2000 + (jd - 2451544.5) / 365.25;
+  if (y >= 2000 && y < 2030) return 63.8 + 0.23 * (y - 2000);
+  if (y >= 2030 && y < 2050) { const t = y - 2030; return 70.7 + 0.3 * t + 0.005 * t * t; }
+  if (y >= 1986 && y < 2000) {
+    const t = y - 2000;
+    return 63.86 + 0.3345 * t - 0.060374 * t * t + 0.0017275 * t ** 3 + 0.000651814 * t ** 4 + 0.00002373599 * t ** 5;
+  }
+  const u = (y - 1820) / 100;
+  if (y >= 2050 && y < 2150) return -20 + 32 * u * u - 0.5628 * (2150 - y) + (78.7 - 93.03) * Math.max(0, 2150 - y) / 100;
+  return -20 + 32 * u * u;
+}
+
+/** Julian Ephemeris Day (TT) of a Julian Day (UT). */
+export function ephemerisDay(jd: number): number {
+  return jd + deltaT(jd) / 86400;
+}
+
 /** Julian centuries since J2000.0. */
 function centuries(jd: number): number {
   return (jd - 2451545.0) / 36525;
@@ -243,12 +267,21 @@ export interface SkyEphemeris {
   moonDistance: number;
   /** Column-major 3×3 from J2000 equatorial unit vectors to world (the star field's rotation). */
   celestial: number[];
+  /** Geocentric apparent ecliptic longitude / latitude (°) of the sun and the moon (for eclipses), and the sun's distance (km). */
+  sunLon: number;
+  moonLon: number;
+  moonLat: number;
+  sunDistance: number;
+  /** The real (topocentric) moon's world direction and distance, km, whatever `phaseOverride` says. */
+  trueMoonDir: [number, number, number];
+  trueMoonDistance: number;
 }
 
 export function createSkyEphemeris(): SkyEphemeris {
   return {
     jd: 0, lst: 0, sunDir: [0, 1, 0], moonDir: [0, 1, 0], elongation: 0, phaseAngle: 0, illumination: 0, phase: 0,
     moonDistance: 384400, celestial: new Array(9).fill(0),
+    sunLon: 0, moonLon: 0, moonLat: 0, sunDistance: 149597870.7, trueMoonDir: [0, 1, 0], trueMoonDistance: 384400,
   };
 }
 
@@ -270,23 +303,45 @@ export function computeSkyEphemeris(
   out.lst = lst;
   equatorialToWorld(latitude, lst, out.celestial);
 
-  sunEcliptic(jd, SUN_E);
-  moonEcliptic(jd, MOON_E);
-  if (phaseOverride !== null) {
-    MOON_E.lon = wrap360(SUN_E.lon + wrap360(phaseOverride * 360));
-  }
-  eclipticToEquatorial(SUN_E.lon, 0, jd, EQ);
+  const jde = ephemerisDay(jd);
+  sunEcliptic(jde, SUN_E);
+  moonEcliptic(jde, MOON_E);
+  // The sun's longitude is apparent (nutation and aberration); give the moon the same nutation in longitude so the
+  // two agree to the arcsecond at an eclipse.
+  MOON_E.lon = wrap360(MOON_E.lon - 0.00478 * Math.sin((125.04 - 1934.136 * centuries(jde)) * DEG));
+  out.sunLon = SUN_E.lon;
+  out.sunDistance = SUN_E.dist;
+  out.moonLon = MOON_E.lon;
+  out.moonLat = MOON_E.lat;
+  eclipticToEquatorial(SUN_E.lon, 0, jde, EQ);
   equatorialDirection(EQ.ra, EQ.dec, latitude, lst, out.sunDir);
-  eclipticToEquatorial(MOON_E.lon, MOON_E.lat, jd, EQ);
-  equatorialDirection(EQ.ra, EQ.dec, latitude, lst, out.moonDir);
-  // Topocentric parallax: the moon sits lower by asin(R/Δ · cos alt) (up to ~0.95° at the horizon).
+  eclipticToEquatorial(MOON_E.lon, MOON_E.lat, jde, EQ);
+  equatorialDirection(EQ.ra, EQ.dec, latitude, lst, out.trueMoonDir);
+  // Topocentric parallax: the moon sits lower by asin(R/Δ · cos alt) (up to ~0.95° at the horizon), and is nearer by
+  // up to an Earth radius when high (its disc ~1.7 % bigger: it decides total against annular).
   {
+    const d = out.trueMoonDir;
+    const alt = Math.asin(Math.max(-1, Math.min(1, d[1])));
+    const alt2 = alt - Math.asin((EARTH_RADIUS_KM / MOON_E.dist) * Math.cos(alt));
+    const h = Math.hypot(d[0], d[2]) || 1;
+    const c = Math.cos(alt2) / h;
+    d[0] *= c; d[2] *= c; d[1] = Math.sin(alt2);
+    out.trueMoonDistance = Math.sqrt(MOON_E.dist ** 2 + EARTH_RADIUS_KM ** 2 - 2 * MOON_E.dist * EARTH_RADIUS_KM * Math.sin(alt));
+  }
+  if (phaseOverride !== null) {
+    // Move the moon along the ecliptic to that elongation (no latitude: a pinned phase never eclipses by itself).
+    const lon = wrap360(SUN_E.lon + wrap360(phaseOverride * 360));
+    eclipticToEquatorial(lon, MOON_E.lat, jde, EQ);
+    equatorialDirection(EQ.ra, EQ.dec, latitude, lst, out.moonDir);
     const d = out.moonDir;
     const alt = Math.asin(Math.max(-1, Math.min(1, d[1])));
     const alt2 = alt - Math.asin((EARTH_RADIUS_KM / MOON_E.dist) * Math.cos(alt));
     const h = Math.hypot(d[0], d[2]) || 1;
     const c = Math.cos(alt2) / h;
     d[0] *= c; d[2] *= c; d[1] = Math.sin(alt2);
+    MOON_E.lon = lon;
+  } else {
+    out.moonDir[0] = out.trueMoonDir[0]; out.moonDir[1] = out.trueMoonDir[1]; out.moonDir[2] = out.trueMoonDir[2];
   }
 
   // Phase (Meeus 48.2 / 48.3).

@@ -299,7 +299,7 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
   const uRainbow = uniform(0.0);
 
   const nightSky = buildNightSky(skyViewTex, noDepthLayer);
-  scene.add(nightSky.stars);
+  scene.add(nightSky.stars, nightSky.planets, nightSky.comets, nightSky.meteors);
   const fallbackMoon = new THREE.Vector3();
   const fallbackCelestial: number[] = new Array(9);
   const fallbackNight: NightSkyUpdate = {
@@ -327,12 +327,14 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       normEl.greaterThanEqual(0.0).toFloat(),
     ).clamp(0.005, 0.995);
 
-    const col = texture(skyViewTex, vec2(u, v)).rgb.toVar();
+    // 6.19: × skyDim, the sky darkening in a solar eclipse (1 otherwise).
+    const col = texture(skyViewTex, vec2(u, v)).rgb.mul(nightSky.skyDim).toVar();
 
     // Crisp limb-darkened physical solar disc + soft Mie corona (suppressed when capturing IBL env if uSunDisc == 0)
     const cosSun = dot(dir, uSunDir);
-    const sunCore = smoothstep(0.99978, 0.99993, cosSun);
-    const sunHalo = pow(max(cosSun, 0.0), 420.0).mul(1.8);
+    // 6.19: crisp and limb-darkened as the moon nears it, covered by the moon (`nightSky.sunCore`).
+    const sunCore = nightSky.sunCore(dir, uSunDir, smoothstep(0.99978, 0.99993, cosSun));
+    const sunHalo = pow(max(cosSun, 0.0), 420.0).mul(1.8).mul(nightSky.skyDim);
     const sunTint = mix(vec3(1.0, 0.42, 0.14), vec3(1.0, 0.95, 0.86), smoothstep(0.0, 0.28, uSunDir.y));
     const aboveHorizon = smoothstep(-0.02, 0.03, dir.y);
     col.addAssign(sunTint.mul(sunCore.mul(48.0).add(sunHalo)).mul(uSunDisc).mul(aboveHorizon));
@@ -482,7 +484,11 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
         ns = fallbackNight;
       }
       nightSky.update(ns);
+      nightSky.tickMeteors(dt);
       nightSky.stars.visible &&= skyMesh.visible;
+      nightSky.planets.visible &&= skyMesh.visible;
+      nightSky.comets.visible &&= skyMesh.visible;
+      nightSky.meteors.visible &&= skyMesh.visible;
 
       // ---- E8: Physical illuminance Auto Exposure with EV-in → EV-out retargeting & smooth eye adaptation
       if (opts.autoExposureOn) {
@@ -504,6 +510,9 @@ export function buildAtmosphere(scene: THREE.Scene, noDepthLayer: number): Atmos
       skyGeo.dispose();
       skyMat.dispose();
       nightSky.stars.removeFromParent();
+      nightSky.planets.removeFromParent();
+      nightSky.comets.removeFromParent();
+      nightSky.meteors.removeFromParent();
       nightSky.dispose();
       skyViewTex.dispose();
     },

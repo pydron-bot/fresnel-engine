@@ -10,7 +10,7 @@
  * `?tour=1` (scripted flight up through the deck), `?panel=0`.
  */
 import * as THREE from 'three/webgpu';
-import { ENGINE_VERSION } from '../../src/index';
+import { ENGINE_VERSION, GREAT_COMETS } from '../../src/index';
 import {
   CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
   type CloudQuality, type CloudSystem, type VolumetricCloudsNode,
@@ -36,8 +36,15 @@ const sky = new GameSky(scene, pipeline, {
   sunPath: params.get('sunpath') === 'astro' ? 'astronomical' : 'stylized',
   moonScale: Number(params.get('moonscale') ?? 1),
   lightPollution: Number(params.get('bortle') ?? 3),
+  // 6.19: `?meteors=30` (× the real rates; the lab defaults to 20 so a dark night shows some), `?eclipse=solar|lunar`
+  // with `&progress=0` (−1 … 1) to hold a made-up eclipse.
+  meteorRate: Number(params.get('meteors') ?? 20),
+  ...(params.get('seed') ? { meteorSeed: Number(params.get('seed')) } : {}),
 });
 if (params.has('moonphase')) sky.moonPhase = Number(params.get('moonphase'));
+if (params.get('eclipse') === 'solar' || params.get('eclipse') === 'lunar') {
+  sky.eclipseOverride = { kind: params.get('eclipse') as 'solar' | 'lunar', progress: Number(params.get('progress') ?? 0) };
+}
 const cs = sky.cloudSystem as CloudSystem;
 if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
 if (params.get('quality') === 'classic') Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
@@ -674,7 +681,67 @@ select('Moon phase', Object.keys(PHASES), () => Object.keys(PHASES).find((k) => 
   mk('Light pollution', 1, 9, 0.1, () => sky.lightPollution, (v) => { sky.lightPollution = v; }, (v) => `Bortle ${v.toFixed(1)}`);
   mk('City glow from', -1, 360, 1, () => sky.lightDomeAzimuth ?? -1, (v) => { sky.lightDomeAzimuth = v < 0 ? null : v; }, (v) => (v < 0 ? 'all round' : `${v.toFixed(0)}°`));
   mk('Moonless floor', 0, 1, 0.01, () => sky.nightLightFloor, (v) => { sky.nightLightFloor = v; });
+  // 6.19
+  mk('Planets', 0, 3, 0.05, () => sky.planetBrightness, (v) => { sky.planetBrightness = v; });
+  mk('Meteors', 0, 200, 1, () => sky.meteorRate, (v) => { sky.meteorRate = v; }, (v) => (v === 0 ? 'off' : `${v.toFixed(0)}× real`));
 }
+check('Comets', 'great comets near perihelion', () => sky.comets.length > 0, (v) => { sky.comets = v ? GREAT_COMETS : []; });
+buttons([
+  ['☄️ Meteor', () => { sky.spawnMeteor(); }],
+  ['🔥 Fireball', () => { sky.spawnMeteor({ mag: -6 }); }],
+]);
+
+/** Jump the sky (astronomical sun path) to an instant and look where the event is. */
+function jumpTo(ms: number, at: 'sun' | 'moon'): void {
+  sky.sunPath = 'astronomical';
+  sky.setInstant(ms);
+  Object.assign(state, { hour: sky.hour, timeScale: 0, sunFollow: true });
+  sky.eclipseOverride = null;
+  eclipsePlay = null;
+  applyLook();
+  sky.invalidateEnvironment();
+  if (at === 'sun') lookAtSun(); else lookAtMoon();
+}
+const SHOWER_PEAKS: Record<string, string> = {
+  Quadrantids: '01-04', Lyrids: '04-22', 'Eta Aquariids': '05-06', Perseids: '08-13', Orionids: '10-21',
+  Leonids: '11-17', Geminids: '12-14',
+};
+select('Meteor shower', ['(date)', ...Object.keys(SHOWER_PEAKS)], () => '(date)', (v) => {
+  if (!SHOWER_PEAKS[v]) return;
+  const y = new Date(sky.day).getUTCFullYear();
+  // 02:00 local: the radiants are up and the observer faces the apex.
+  sky.setDate(`${y}-${SHOWER_PEAKS[v]}T00:00:00Z`, 2);
+  Object.assign(state, { hour: 2, timeScale: 0, sunFollow: true });
+  applyLook();
+  tour = false;
+  look.pitch = 0.9;
+});
+
+h3('Eclipses (6.19)');
+let eclipsePlay: { kind: 'solar' | 'lunar'; t: number; secs: number } | null = null;
+buttons([
+  ['🌑 Next solar eclipse here', () => {
+    const e = sky.findNextEclipse({ kind: 'solar' });
+    if (e) jumpTo(e.maxMs, 'sun'); else eclipseInfo.textContent = 'No solar eclipse here in the next 30 years.';
+  }],
+  ['🌕 Next lunar eclipse', () => {
+    const e = sky.findNextEclipse({ kind: 'lunar', visibleOnly: true });
+    if (e) jumpTo(e.maxMs, 'moon'); else eclipseInfo.textContent = 'No lunar eclipse in the next 30 years.';
+  }],
+]);
+buttons([
+  ['▶ Play a total solar eclipse', () => { eclipsePlay = { kind: 'solar', t: 0, secs: 50 }; Object.assign(state, { sunFollow: false, sunAz: 180, sunEl: 35 }); applyLook(); lookAtSun(); }],
+  ['▶ Play a total lunar eclipse', () => {
+    eclipsePlay = { kind: 'lunar', t: 0, secs: 50 };
+    Object.assign(state, { hour: 0, timeScale: 0, sunFollow: true });
+    sky.moonPhase = null;
+    applyLook();
+    lookAtMoon();
+  }],
+  ['■ Stop', () => { eclipsePlay = null; sky.eclipseOverride = null; }],
+]);
+panel.insertAdjacentHTML('beforeend', '<p class="hint" id="eclipseInfo"></p>');
+const eclipseInfo = document.getElementById('eclipseInfo')!;
 panel.insertAdjacentHTML('beforeend', '<p class="hint" id="moonInfo"></p>');
 const moonInfo = document.getElementById('moonInfo')!;
 function lookAtMoon(): void {
@@ -909,6 +976,32 @@ function frame(now: number): void {
   ema += ((dt * 1000) - ema) * 0.05;
   if (frameNo++ % 15 === 0) {
     moonInfo.textContent = `${sky.dateTime.toISOString().slice(0, 16).replace('T', ' ')} UTC · ${sky.moonPhaseName}, ${(sky.moonIllumination * 100).toFixed(0)}% lit · moon ${(Math.asin(sky.moonDir.y) * 57.3).toFixed(0)}° up`;
+    // 6.19: planets above the horizon, comets, showers, eclipse.
+    const up: string[] = [];
+    const cel = sky.ephemeris.celestial;
+    for (const [name, p] of sky.planetPositions) {
+      const y = cel[1] * p.dir[0] + cel[4] * p.dir[1] + cel[7] * p.dir[2];
+      if (y > 0 && p.mag < 6) up.push(`${name[0].toUpperCase()}${name.slice(1)} ${p.mag.toFixed(1)}`);
+    }
+    const showers = sky.activeMeteorShowers.slice(0, 2).map((a) => `${a.shower.name} (ZHR ${a.zhr.toFixed(0)})`);
+    const perHour = [...sky.meteorRates.values()].reduce((a, b) => a + b, 0);
+    const comets = sky.visibleComets.map((c) => `${c.comet.name} ${c.position.mag.toFixed(1)}`);
+    const ec = sky.eclipse;
+    const ecl = ec.kind === 'solar'
+      ? `Solar eclipse: ${ec.solar.type}, ${(ec.solar.obscuration * 100).toFixed(1)}% of the sun covered`
+      : ec.kind === 'lunar' ? `Lunar eclipse: ${ec.lunar.type}, umbral magnitude ${ec.lunar.umbralMagnitude.toFixed(2)}` : '';
+    eclipseInfo.textContent = [
+      up.length ? `Planets up: ${up.join(', ')}` : 'No planets up',
+      comets.length ? `Comets: ${comets.join(', ')}` : '',
+      `Meteors: ${perHour.toFixed(0)}/h${showers.length ? ` · ${showers.join(', ')}` : ''}`,
+      ecl,
+    ].filter(Boolean).join(' · ');
+  }
+  if (eclipsePlay) {
+    eclipsePlay.t += dt;
+    const progress = -1.1 + (2.2 * eclipsePlay.t) / eclipsePlay.secs;
+    sky.eclipseOverride = progress > 1.1 ? null : { kind: eclipsePlay.kind, progress };
+    if (progress > 1.1) eclipsePlay = null;
   }
   if (state.timeScale > 0) {
     state.hour = (state.hour + (dt * state.timeScale) / 3600) % 24;
@@ -962,4 +1055,16 @@ requestAnimationFrame(frame);
   runBench,
   timeClouds,
   setQuality: (q: Partial<CloudQuality>) => Object.assign(cs.quality, q),
+  /** Point the view along a world direction (6.19: for screenshots of sky objects). */
+  lookDir: (x: number, y: number, z: number) => {
+    tour = false;
+    const l = Math.hypot(x, y, z) || 1;
+    look.yaw = Math.atan2(-x, -z);
+    look.pitch = THREE.MathUtils.clamp(Math.asin(y / l), -0.3, 1.45);
+  },
+  /** World direction of a J2000 equatorial unit vector on the current sky. */
+  skyDir: (v: ArrayLike<number>) => {
+    const c = sky.ephemeris.celestial;
+    return [0, 1, 2].map((r) => c[r] * v[0] + c[3 + r] * v[1] + c[6 + r] * v[2]);
+  },
 };

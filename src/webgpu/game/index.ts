@@ -14,7 +14,7 @@ export {
   type PostEffectContext,
   type PipelineSkySource,
 } from './gamePipeline';
-export { GameSky, type GameSkyOptions } from './gameSky';
+export { GameSky, type GameSkyOptions, type EclipseOverride, type EclipseInfo } from './gameSky';
 export { FrameOverrides } from './frameOverrides';
 export {
   GameBenchmark,
