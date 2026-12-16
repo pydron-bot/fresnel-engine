@@ -1,5 +1,24 @@
 # Changelog
 
+## 6.23.1
+
+### Reflections of the real sky on WebGL 2
+- `GameSky`'s `envSource: 'atmosphere'` bake drew the live sky and cloud domes (4.5 / 4.2 km radius) into PMREM's cube
+  capture, and on WebGL 2 they fell outside its depth range: the IBL held only the ground (peak 0.012, now ~10), so the
+  sea and every glossy surface reflected a near-black sky. The bake's copies are scaled down (both shade by direction
+  only). WebGPU was unaffected; only Cloud Lab uses the atmosphere bake.
+
+### God rays
+- 4-tap smoothing where the half-resolution rays are read: the march's per-pixel jitter showed as grain wherever the
+  rays crossed a dark surface.
+
+### Cloud Lab
+- The sea reflects the sunset (see above) and is a little rougher: as a mirror, the reflected clouds were blocks of
+  the IBL's cube texels at grazing angles.
+- Stronger, darker-clouded shafts in *Lake, rays over the mountain* and *Golden overcast, shafts of light*.
+- *Smoky sun through thin cloud*: the sun stands higher (14°) in a broken deck, so its disc shows through the gaps
+  (at 8° the line of sight crosses kilometres of deck and no gap stays open); photo scenes may pick their grade.
+
 ## 6.23.0
 
 ### God rays through the clouds
