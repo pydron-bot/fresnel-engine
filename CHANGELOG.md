@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Map edges & night lighting polish (`ext/edge-polish`)
+- Ported 1:1 sea swimming, wading, and vehicle sinking with automatic driver bail-out (`examples/curbside-city/waterPhysics.ts`, wired in `main.ts`: `SWIM` / `WADE` speeds, `standHeight` down to `-1.2 m`, `Sinking` with `WATER_DRAG = 2.2`, `BAIL_AFTER = 0.6 s`, `SINK_SECONDS = 5 s`).
+- Animated channel buoys to bob and rock on the swell (`buoyBobState` & `updateBuoyInstances` in `examples/curbside-city/island/islandModels.ts`, driven from `islandLook.update` / `curbsideWorld.ts`, 0 extra draw calls).
+- Added 1:1 closed-road jersey barriers (`road_barrier_long`), 5 `traffic_barrel`s, and solid collision boxes across Northridge's closed north road (`planClosedRoadBarriers` in `examples/curbside-city/island/islandModels.ts`, `islandLook.ts`, `curbsideWorld.ts`, `main.ts`).
+- Wired pursuing police cruisers to follow a wanted player across a map crossing (`CurbsidePoliceForce.spawnCrossingPursuit` in `examples/curbside-city/police.ts`, called from `crossing.restore` in `main.ts`).
+- Matched phone-tier night lighting brightness to the original by extending `worldWithoutIbl` (`examples/curbside-city/curbsideLook.ts`) to strip scene IBL from both `MeshStandardNodeMaterial` and `MeshStandardMaterial` world meshes and calibrating phone-tier night exposure (`phoneNightScale` in `main.ts`).
+- Added unit tests in `tests/edgePolish.test.ts` and captures in `docs/edge-polish/`.
+
 ### Cold open & payphone story jobs — UI port phase 4 (`ext/story-jobs`)
 - Ported 1:1 cold-open bus stop picker and geometry (`examples/curbside-city/story/coldOpenPlan.ts`: `pickOpeningStop`, `buildOpeningPlan`, `isSouthSideStop`) and wired `ColdOpenMachine` into `examples/curbside-city/main.ts`: fresh City saves boot at a visible bus shelter, run the staged getaway crash (with 10 s fallback), auto-start `s1-wrongstop` (`WRONG STOP`), grant 2★ heat on entry, persist `storySave.opening = true`, and support `REPLAY OPENING` in Settings.
 - Ported and wired 1:1 `CurbsideDialogueCard` (`examples/curbside-city/ui/dialogueCard.ts`, `dialogueCard.css`) with original speaker badges (`VEX`, `TUNA`, `PIKE`, `CLAMP`, `DOREEN`, `LIONEL`, `LULL`, `MANNY`, `TODD`) for payphone `INCOMING CALL` briefings (`curbsideArcRings` / `curbsideNextJob`) and `MISSION PASSED` debriefs, persisting `storySave.missions` and unlocking side modes after `s2-noise`.

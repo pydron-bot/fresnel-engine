@@ -108,6 +108,7 @@ interface EnvLit {
   envMap: unknown;
   envMapIntensity: number;
   isMeshStandardNodeMaterial?: boolean;
+  isMeshStandardMaterial?: boolean;
   userData: Record<string, unknown>;
 }
 
@@ -124,7 +125,7 @@ export function worldWithoutIbl(root: { traverse(fn: (o: { material?: unknown })
   root.traverse((o) => {
     const mats = o.material === undefined ? [] : Array.isArray(o.material) ? o.material : [o.material];
     for (const m of mats as EnvLit[]) {
-      if (!m || !m.isMeshStandardNodeMaterial || m.userData.keepIbl || m.userData.noWorldIbl) continue;
+      if (!m || (!m.isMeshStandardNodeMaterial && !m.isMeshStandardMaterial) || m.userData.keepIbl || m.userData.noWorldIbl) continue;
       m.envMap = env;
       m.envMapIntensity = 0;
       m.userData.noWorldIbl = true;

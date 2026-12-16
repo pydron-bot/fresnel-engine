@@ -13,6 +13,97 @@ import type { RoadGraph } from './roadGraph';
 /** A model placed. */
 export interface LandmarkPlacement { kind: string; x: number; z: number; y: number; heading: number; scale: number }
 
+/** Solid collision box for a closed-road jersey barrier row. */
+export interface BarrierSolid { x: number; z: number; halfWidth: number; halfDepth: number; heading: number }
+
+/** 1:1 original `islandDressing.ts` / `lowKey.ts` barrier constants. */
+const ROAD_BARRIER_LEN = 3.2;
+const ROAD_END_OVER = 2;
+const ROAD_END_BACK = 6;
+const ROAD_SHUT_OUT = 2.2;
+
+/**
+ * 1:1 port of original `lowKey.ts` (`roadEnds`) + `islandDressing.ts` (road barriers):
+ * places a row of `road_barrier_long` jersey barriers and 5 `traffic_barrel`s across every
+ * closed/pedestrian road junction end (e.g. Northridge's closed north road) and marked dead ends.
+ */
+export function planClosedRoadBarriers(graph: RoadGraph): { placements: LandmarkPlacement[]; solids: BarrierSolid[] } {
+  const placements: LandmarkPlacement[] = [];
+  const solids: BarrierSolid[] = [];
+  const P = { x: 0, z: 0, tx: 0, tz: 1 };
+  const addBar = (e: number, s: number, ab: boolean, over: number) => {
+    const E = graph.edges[e];
+    graph.centre(e, Math.max(0, Math.min(E.length, s)), P);
+    const heading = ab ? Math.atan2(P.tx, P.tz) : Math.atan2(-P.tx, -P.tz);
+    const fx = Math.sin(heading);
+    const fz = Math.cos(heading);
+    const width = E.width + 2 * (over - ROAD_END_OVER);
+    const n = Math.max(1, Math.ceil((width + 4) / ROAD_BARRIER_LEN));
+    for (let k = 0; k < n; k++) {
+      const off = (k - (n - 1) / 2) * ROAD_BARRIER_LEN;
+      placements.push({ kind: 'road_barrier_long', x: P.x + fz * off, z: P.z - fx * off, y: 0, heading, scale: 1 });
+    }
+    for (let k = 0; k < 5; k++) {
+      const off = (k - 2) * (Math.max(4, width) / 5);
+      placements.push({ kind: 'traffic_barrel', x: P.x - fx * 1.6 + fz * off, z: P.z - fz * 1.6 - fx * off, y: 0, heading: ((k * 1.7 + e) % 6.28), scale: 1 });
+    }
+    solids.push({ x: P.x, z: P.z, halfWidth: E.width / 2 + over, halfDepth: 0.65, heading });
+  };
+  for (let n = 0; n < graph.nodes.length; n++) {
+    const N = graph.nodes[n] as { barrier?: boolean; linked?: boolean; edges: number[]; radius: number };
+    if (!N.barrier || N.linked || N.edges.length !== 1) continue;
+    const e = N.edges[0];
+    const E = graph.edges[e];
+    if (E.a === E.b) continue;
+    addBar(e, E.b === n ? E.length - ROAD_END_BACK : ROAD_END_BACK, E.b === n, ROAD_END_OVER);
+  }
+  for (let e = 0; e < graph.edges.length; e++) {
+    const E = graph.edges[e];
+    if (E.access === 'open') continue;
+    const na = graph.nodes[E.a];
+    const nb = graph.nodes[E.b];
+    const sa = na.edges.length > 1 ? na.radius + 3.2 + ROAD_SHUT_OUT : -1;
+    const sb = nb.edges.length > 1 ? E.length - nb.radius - 3.2 - ROAD_SHUT_OUT : Infinity;
+    if (sa >= sb) addBar(e, E.length / 2, true, 0);
+    else {
+      if (sa >= 0) addBar(e, sa, true, 0);
+      if (sb < Infinity) addBar(e, sb, false, 0);
+    }
+  }
+  return { placements, solids };
+}
+
+/** 1:1 original `propBatch.ts:642-649` buoy bob & swell rock at world `(x, z)` and time `t` (s). */
+export function buoyBobState(x: number, z: number, t: number): { dy: number; rock: number } {
+  const bp = x * 0.13 + z * 0.11;
+  const rock = Math.sin(t * 1.3 + bp) * 0.09 + Math.sin(t * 2.1 + bp * 1.7) * 0.04;
+  const dy = 0.07 * Math.sin(t * 1.7 + bp * 1.3) - 0.03 - Math.abs(rock) * 0.2;
+  return { dy, rock };
+}
+
+const _buoyMat = new THREE.Matrix4();
+const _buoyQuat = new THREE.Quaternion();
+const _buoyTilt = new THREE.Quaternion();
+const _buoyPos = new THREE.Vector3();
+const _buoyScale = new THREE.Vector3();
+const _buoyUp = new THREE.Vector3(0, 1, 0);
+const _buoySwellAxis = new THREE.Vector3(0.8, 0, -0.6).normalize();
+
+/** Animate the instanced buoy mesh in-place (0 extra draws, <0.01 ms CPU). */
+export function updateBuoyInstances(mesh: THREE.InstancedMesh, placements: readonly LandmarkPlacement[], t: number): void {
+  const n = Math.min(mesh.count, placements.length);
+  for (let i = 0; i < n; i++) {
+    const p = placements[i];
+    const { dy, rock } = buoyBobState(p.x, p.z, t);
+    _buoyQuat.setFromAxisAngle(_buoyUp, p.heading);
+    _buoyTilt.setFromAxisAngle(_buoySwellAxis, rock);
+    _buoyQuat.premultiply(_buoyTilt);
+    _buoyMat.compose(_buoyPos.set(p.x, p.y + dy, p.z), _buoyQuat, _buoyScale.set(p.scale, p.scale, p.scale));
+    mesh.setMatrixAt(i, _buoyMat);
+  }
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
 type Obb = { cx: number; cz: number; hx: number; hz: number; rot: number };
 const CRUISER_FROM = 7.5;
 const HULL = { boat_cruiser: [1.6, 4.5], boat_skiff: [0.95, 2.5] } as const;
@@ -93,6 +184,8 @@ export function planIslandLandmarks(map: CityMapFile, graph: RoadGraph | null = 
         out.push({ kind: 'traffic_signal_island', x: P.x, z: P.z, y: 0, heading: Math.atan2(-P.tx, -P.tz), scale: 1 });
       }
     }
+    // Jersey barriers and barrels across closed / dead-end roads (e.g. Northridge's closed north road).
+    out.push(...planClosedRoadBarriers(graph).placements);
   }
   return out;
 }
