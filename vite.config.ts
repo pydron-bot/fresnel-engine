@@ -54,6 +54,7 @@ export default defineConfig({
         featFoliage: resolve(__dirname, 'examples/features/foliage-wind/index.html'),
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
         featSky: resolve(__dirname, 'examples/features/sky-day-night/index.html'),
+        featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
       },
     },
   },

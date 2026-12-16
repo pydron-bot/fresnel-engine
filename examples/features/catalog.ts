@@ -336,6 +336,47 @@ sky.update(camera.position, dt);`,
     ],
     keywords: ['sky', 'atmosphere', 'time of day', 'sunset', 'sunrise', 'night', 'stars', 'moon', 'milky way', 'clouds', 'lightning', 'contrails', 'meteors', 'hillaire'],
   },
+  {
+    slug: 'shadows-gi',
+    title: 'Shadows & bounced light',
+    summary: 'Paged virtual shadow maps that stay sharp from your feet to 440 m out, and probe + screen-space GI that lifts the shade with light bounced off sunlit surfaces.',
+    area: 'Lighting',
+    layer: 'core',
+    icon: '🌗',
+    tint: 'linear-gradient(135deg,#2b2b40,#6b5a3a)',
+    about: [
+      '<b>Virtual shadow maps</b> (<code>buildVirtualShadowMap</code>) cut the sun\'s view into 4 nested clipmap tiers of 2×2 pages each, 36 m, 84 m, 196 m and 440 m across (3.5 to 43 cm a texel), all in one 2048² atlas. Pages snap to their own size, so they are cached: a page is redrawn only when the camera crosses a page boundary or the sun turns more than about 0.15°. With a still camera and sun the shadow pass draws nothing. Sweep the sun and watch the stats count baked pages; switch to the plain shadow map and the obelisks past its 58 m box lose their shadows.',
+      '<b>Global illumination</b> (<code>buildGiSystem</code>) relights a grid of 8×3×8 = 192 irradiance probes on the CPU against an analytic signed-distance description of the scene (<code>GlobalSdf</code>), which you write for your level. <b>SSGI + probes</b> adds one half-resolution screen-space bounce ray per pixel, falling back to the SDF and then the probes when the ray leaves the screen. <b>Sky visibility</b> is the cheap mode: it uses an imagined sunlit bounce instead of tracing the sun.',
+      'Press <b>G</b> to flip GI on and off: the pergola\'s shadow stripes on the paving, the low wall\'s shaded side and the underside of the ball fill in with light bounced off the sunlit paving and walls. <b>Sky fill light</b> turns down the sky\'s own ambient so the bounce is easier to see. <b>Probe bounce energy</b> scales the light fed to the probes (screen-space hits use the scene\'s own colour). The <b>wipe</b> shows the raw lit scene pass on the left: no virtual shadows, GI or AO. <b>Debug view</b> colours the VSM tiers, shows where each pixel\'s GI came from (green screen, gold SDF, cyan probe, blue sky), or draws the 192 probes.',
+      'Both plug into <code>GamePipeline</code> through <code>deps</code> and are switched with the <code>shadows</code> and <code>giMode</code> settings. The probe grid\'s placement is still fixed (x −21…21, y 0.95…6.25, z −18…24 m), so build the GI area inside it. Cached VSM pages also keep the depth origin they were baked with, so call <code>vsm.invalidateAll()</code> when the camera jumps.',
+    ],
+    cost: [
+      ['VSM atlas', '2048² half-float colour + depth buffer: 16 pages of 512², 4 tiers (virtualShadowMaps.ts)'],
+      ['VSM draws', '0 on still frames; up to 4 dirty pages a frame while the camera or sun moves, each a clear quad + a scene draw (MAX_BAKES_PER_FRAME in virtualShadowMaps.ts)'],
+      ['VSM shading', '5-tap rotated PCF in a full-screen post pass; needs the normals pre-pass'],
+      ['Plain shadow map (compare)', 'GameSky sun: 2048² (1024² on phone / low), a 58 m half-span box round the camera (gameSky.ts)'],
+      ['GI probes', '192 probes × 16 rays, one 64×12 RGBA16F texture; all 192 relit on the first frame, then 48 a frame while the sun moves, 24 while settling, 2 when still (gi.ts update)'],
+      ['GI on the GPU', '2 half-res passes: the trace (8 screen steps + 4 SDF steps) and a 5-tap bilateral denoise, then a composite in the post chain (gi.ts ScreenSpaceGiNode)'],
+      ['GI on the CPU', '"192 probes priority-relit on CPU (<0.15 ms)" (core/features.ts, giMode)'],
+      ['Backends', 'WebGPU and WebGL 2 from the same code'],
+    ],
+    snippet: `const sdf: GlobalSdf = { evalCpu, evalTsl, interiorTsl }; // your level, as boxes & spheres
+const gi = buildGiSystem(pipeline.world, scene, sdf);
+const vsm = buildVirtualShadowMap();
+pipeline.setDeps({ gi, vsmPages: vsm });
+pipeline.set('shadows', 'virtual (paged)');
+pipeline.set('giMode', 'SSGI + probes');
+// every frame, after sky.update(), before pipeline.render(dt):
+vsm.update(pipeline.renderer, scene, camera, sky.sunDir, { enabled: true, night: sky.night });
+gi.update({ sunDir: sky.sunDir, sunColor: sky.sunColor, skyZenith: sky.skyZenith,
+  skyHorizon: sky.skyHorizon, night: sky.night, lampsOn: false, fireIntensity: 0,
+  mode: 'SSGI + probes', frozen: false, debugView: 'final' });`,
+    docs: [
+      { label: 'virtualShadowMaps.ts', href: GH + 'src/webgpu/lighting/virtualShadowMaps.ts' },
+      { label: 'gi.ts', href: GH + 'src/webgpu/lighting/gi.ts' },
+    ],
+    keywords: ['shadows', 'vsm', 'virtual shadow maps', 'clipmap', 'gi', 'global illumination', 'ssgi', 'probes', 'sdf', 'bounce'],
+  },
 ];
 
 export function featureBySlug(slug: string): FeatureInfo {
