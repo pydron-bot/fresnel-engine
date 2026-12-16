@@ -125,7 +125,26 @@ import {
   type PedKnockCause,
   type RagdollPed,
 } from './pedRagdolls';
-import { titleOffer, type TitleOffer } from './story/index';
+import {
+  cashInMaxed,
+  computeLifeLostBill,
+  levelFor,
+  loadCurbsideSave,
+  offerFor,
+  pendingLevels,
+  PERK_RANKS,
+  perkEffects,
+  PERKS as STORY_PERKS,
+  pickPerk,
+  rankOf,
+  storeCurbsideSave,
+  titleOffer,
+  worldSaveKey,
+  type CurbsideSaveData,
+  type PerkDef as StoryPerkDef,
+  type PerkId as StoryPerkId,
+  type TitleOffer,
+} from './story/index';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
@@ -289,7 +308,14 @@ import { ICONS } from './controls/icons';
 import { createCurbsideLoader } from './loader';
 import { trackFetchProgress, yieldToPaint } from '../../src/index';
 import { agxGradeNode, createAgxGradeUniforms, NeonReflectRenderer, onGridRoad, SettingsSheet, type SettingsSectionSpec } from '../../src/index';
-import { FrontDoor, type FrontDoorInputSource, type InputDevice, type PauseReason } from './ui/index';
+import {
+  CurbsidePerkCard,
+  CurbsideWastedScreen,
+  FrontDoor,
+  type FrontDoorInputSource,
+  type InputDevice,
+  type PauseReason,
+} from './ui/index';
 import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
@@ -460,6 +486,45 @@ const save = new SaveStore('fresnel-curbside-v5', 5, {
   settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
   perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
 });
+// Task 35 (UI port phase 3): 1:1 original Curbside save (`curbside.save` + `curbside.player` shared wallet).
+// Original saves load directly; if only legacy `fresnel-curbside-v5` exists, seed from it so nothing is lost.
+const hasOriginalSave = (() => {
+  try { return localStorage.getItem(worldSaveKey(currentMapId)) !== null || localStorage.getItem('curbside.player') !== null; }
+  catch { return false; }
+})();
+const storySave: CurbsideSaveData = loadCurbsideSave(
+  (() => { try { return localStorage; } catch { return null; } })(),
+  currentMapId,
+);
+if (!hasOriginalSave) {
+  storySave.cash = save.data.cash ?? 500;
+  storySave.cred.total = save.data.totalCred ?? 0;
+  storySave.best.free = Math.max(storySave.best.free ?? 0, save.data.bestCred ?? 0);
+  storySave.packages = [...(save.data.foundPackages ?? [])];
+  storySave.missions = [...(save.data.passedJobs ?? [])];
+  storySave.frenzies = [...(save.data.passedFrenzies ?? [])];
+  storySave.exports.done = [...(save.data.exportsDone ?? [])];
+  storySave.unlocks = [...(save.data.ownedUpgrades ?? [])];
+  storySave.respect = { ...(save.data.gangRespect ?? {}) };
+  for (const p of STORY_PERKS) {
+    const r = save.data.perks?.[p.id] ?? 0;
+    if (r > 0) storySave.cred.perks[p.id] = r;
+  }
+} else {
+  // Mirror original save into legacy SaveStore view so existing HUD/modal readers stay in sync.
+  const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
+  for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
+  save.data.cash = storySave.cash;
+  save.data.totalCred = storySave.cred.total;
+  save.data.bestCred = Math.max(save.data.bestCred ?? 0, storySave.best.free ?? 0);
+  save.data.foundPackages = [...storySave.packages];
+  save.data.passedJobs = [...storySave.missions];
+  save.data.passedFrenzies = [...storySave.frenzies];
+  save.data.exportsDone = [...storySave.exports.done];
+  save.data.ownedUpgrades = [...storySave.unlocks];
+  save.data.gangRespect = { ...storySave.respect };
+  save.data.perks = syncedPerks;
+}
 
 loadProgress.begin('world');
 await yieldToPaint();
@@ -595,6 +660,8 @@ let paused = false;
 let observeMode = false;
 let lifeSeconds = 0;
 let lifeCash = 0;
+let lifeKnockouts = 0;
+let lifeWrecks = 0;
 let currentDialogue: { speaker: string; text: string; timer: number } | null = null;
 const scoreKeeper = new ScoreKeeper();
 const wantedDirector = new WantedDirector();
@@ -1723,6 +1790,7 @@ const weather = new WeatherSystem(scene, 560, 280);
 // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
 const curbsideWeather = new CurbsideWeather(currentMapId);
 const defaultWeather: CurbsideWeatherMode = 'auto';
+if (storySave.weather && !urlParams.has('rain')) curbsideWeather.restore(storySave.weather);
 curbsideWeather.drive(weather);
 
 // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
@@ -3570,41 +3638,107 @@ function addHeat(amount: number, againstPolice = false, reason = 'Disturbance', 
   }
 }
 
+const STORY_PERK_BY_ID = Object.fromEntries(STORY_PERKS.map((p) => [p.id, p])) as Record<StoryPerkId, StoryPerkDef>;
+const WASTED_RESPAWN_SECONDS = 3.0;
+const BUSTED_RESPAWN_SECONDS = 3.5;
+const PERK_PICK_AFTER_SECONDS = 1.7;
+
+const wastedScreen = new CurbsideWastedScreen(document.body);
+const perkCard = new CurbsidePerkCard(document.body);
+let endKind: 'WASTED' | 'BUSTED' = 'WASTED';
+let endRespawnLeft = -1;
+let perkPickIn = -1;
+
+function flushStorySave(): void {
+  storySave.cash = Math.max(0, Math.floor(cash));
+  storySave.best.free = Math.max(storySave.best.free ?? 0, Math.floor(save.data.bestCred ?? 0), Math.floor(cred));
+  storySave.packages = [...foundPkgSet].sort((a, b) => a - b);
+  storySave.unlocks = [...ownedUpgrades];
+  storySave.exports.done = [...exportsDoneSet];
+  storySave.respect = gangDirector.exportRespect();
+  storySave.weather = curbsideWeather.save();
+  const syncedPerks = { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>;
+  for (const p of STORY_PERKS) syncedPerks[p.id] = rankOf(storySave.cred, p.id);
+  save.save({
+    cash: storySave.cash,
+    totalCred: storySave.cred.total,
+    bestCred: storySave.best.free,
+    foundPackages: storySave.packages,
+    ownedUpgrades: storySave.unlocks,
+    exportsDone: storySave.exports.done,
+    gangRespect: storySave.respect,
+    perks: syncedPerks,
+  });
+  try {
+    storeCurbsideSave(storySave, localStorage, currentMapId);
+  } catch { /* ignore private browsing quota */ }
+}
+
+window.addEventListener('pagehide', () => flushStorySave());
+
+function openPerkOffer(): void {
+  const c = storySave.cred;
+  for (let payout = cashInMaxed(c); payout > 0; payout = cashInMaxed(c)) {
+    cash += payout;
+    showToast(`LEVEL UP MAXED · +$${payout}`);
+  }
+  if (pendingLevels(c) === 0 || !ended) {
+    if (perkCard.isOpen) {
+      frontDoor.closePanel(perkCard);
+      perkCard.hide();
+    }
+    flushStorySave();
+    if (ended && endRespawnLeft <= 0) respawnRun(endKind);
+    return;
+  }
+  if (!perkCard.isOpen) frontDoor.openPanel(perkCard);
+  const choices = offerFor(c).map((id) => ({ def: STORY_PERK_BY_ID[id], rank: rankOf(c, id) }));
+  perkCard.show(c.picked + 1, choices, pendingLevels(c) - 1, controls.lastDevice !== 'touch', (id) => {
+    if (!pickPerk(c, id)) return;
+    showToast(`${STORY_PERK_BY_ID[id].name} ${rankOf(c, id)}/${PERK_RANKS}`);
+    flushStorySave();
+    openPerkOffer();
+  });
+}
+
 function triggerEndRun(kind: 'WASTED' | 'BUSTED'): void {
   if (ended) return;
   ended = true;
+  endKind = kind;
   if (kind === 'WASTED') life.died();
   scoreKeeper.dropChain();
   radioAudio.playSting('wasted');
-  const lifeCred = credForLife({ points: scoreKeeper.score, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
-  const nextTotalCred = (save.data.totalCred ?? 0) + lifeCred;
-  const hustlerRank = save.data.perks?.hustler ?? 0;
-  const fineMult = Math.max(0.2, 1 - hustlerRank * 0.2);
-  const fine = kind === 'BUSTED' ? Math.min(1500, Math.round(cash * 0.25 * fineMult)) : Math.round(200 * fineMult);
-  cash = Math.max(0, cash - fine);
-  save.save({
-    cash,
-    totalCred: nextTotalCred,
-    bestCred: Math.max(save.data.bestCred, cred),
+  const fx = perkEffects(storySave.cred);
+  const lifeScore = Math.max(0, Math.floor(scoreKeeper.score));
+  const pointsFine = kind === 'BUSTED' ? Math.round(lifeScore * 0.25) : 0;
+  const prevBest = Math.max(storySave.best.free ?? 0, save.data.bestCred ?? 0);
+  const newBest = lifeScore > prevBest && lifeScore > 0;
+  storySave.best.free = Math.max(prevBest, lifeScore);
+  const bill = computeLifeLostBill(cash, kind === 'BUSTED', fx.bills);
+  cash = Math.max(0, cash - bill);
+  const lifeCred = credForLife({ points: lifeScore, seconds: lifeSeconds, peakStars: wantedDirector.peakStars, cash: lifeCash });
+  const beforeLvl = levelFor(storySave.cred.total).level;
+  storySave.cred.total += lifeCred;
+  const nowLvl = levelFor(storySave.cred.total);
+  storySave.stats.playTime += lifeSeconds;
+  if (kind === 'BUSTED') storySave.stats.busted += 1;
+  else storySave.stats.wasted += 1;
+  flushStorySave();
+
+  const respawnIn = kind === 'BUSTED' ? BUSTED_RESPAWN_SECONDS : WASTED_RESPAWN_SECONDS;
+  wastedScreen.show({
+    variant: kind === 'BUSTED' ? 'busted' : 'wasted',
+    fine: pointsFine,
+    score: lifeScore,
+    best: storySave.best.free,
+    newBest,
+    stats: { timeAlive: lifeSeconds, knockouts: lifeKnockouts, carsWrecked: lifeWrecks },
+    respawnIn,
   });
-  endTitle.textContent = kind;
-  endTitle.style.color = kind === 'WASTED' ? '#ff4757' : '#38bdf8';
-  endSub.textContent = `+${lifeCred} CRED · ${kind === 'BUSTED' ? 'Fine' : 'Hospital bill'}: -$${fine} · Choose a permanent perk for next life:`;
-  perkCardsEl.innerHTML = '';
-  const picks = [...ALL_PERKS].sort(() => Math.random() - 0.5).slice(0, 3);
-  for (const p of picks) {
-    const rank = save.data.perks?.[p.id] ?? 0;
-    const card = document.createElement('div');
-    card.className = 'perk-card';
-    card.innerHTML = `<div class="perk-grp">${p.group} · RANK ${rank + 1}/4</div><div class="perk-name">${p.name}</div><div class="perk-desc">${p.says(Math.min(4, rank + 1))}</div>`;
-    card.onclick = () => {
-      const nextPerks = { ...save.data.perks, [p.id]: Math.min(4, rank + 1) };
-      save.save({ perks: nextPerks });
-      respawnRun(kind);
-    };
-    perkCardsEl.appendChild(card);
-  }
-  endScreen.classList.add('show');
+  wastedScreen.bill(kind === 'BUSTED' ? 'CASH FINE' : 'HOSPITAL', bill);
+  wastedScreen.cred(lifeCred, nowLvl.level, nowLvl.into, nowLvl.need, nowLvl.level > beforeLvl);
+  endRespawnLeft = respawnIn;
+  perkPickIn = pendingLevels(storySave.cred) > 0 ? PERK_PICK_AFTER_SECONDS : -1;
 }
 
 /**
@@ -3641,10 +3775,18 @@ function startArrest(): void {
   } else showToast('🚔 BUSTED!');
   player.speed = 0;
   player.setAimClip(null);
+  triggerEndRun('BUSTED');
 }
 
 function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   ended = false;
+  endRespawnLeft = -1;
+  perkPickIn = -1;
+  wastedScreen.hide();
+  if (perkCard.isOpen) {
+    frontDoor.closePanel(perkCard);
+    perkCard.hide();
+  }
   endScreen.classList.remove('show');
   cred = Math.round(cred * 0.75);
   heat = 0;
@@ -3653,6 +3795,8 @@ function respawnRun(kind: 'WASTED' | 'BUSTED' = 'WASTED'): void {
   bustProgress = 0;
   lifeSeconds = 0;
   lifeCash = 0;
+  lifeKnockouts = 0;
+  lifeWrecks = 0;
   // 1:1 original `Player.respawn`: full max health (TOUGH SKIN, TOUGH), no armour but KEVLAR's.
   startPlayerLife();
   // A respawn: the starting tank; any jump in progress is void.
@@ -4253,7 +4397,7 @@ const frontDoorInput: FrontDoorInputSource = {
     return controls.lastDevice;
   },
   consumePause: () => (parityModal.isOpen || ended ? 0 : controls.consumePause()),
-  consumeNav: () => (parityModal.isOpen || ended ? null : controls.consumeNav()),
+  consumeNav: () => (parityModal.isOpen || (ended && !perkCard.isOpen) ? null : controls.consumeNav()),
 };
 
 frontDoor = new FrontDoor(
@@ -4296,14 +4440,12 @@ frontDoor = new FrontDoor(
   },
 );
 
-const currentTitleOffer = (): TitleOffer => {
-  const s = save.data as unknown as { opening?: boolean; missions?: readonly string[]; unlocks?: readonly string[] };
-  return titleOffer(
-    { opening: s.opening, missions: s.missions, unlocks: s.unlocks },
+const currentTitleOffer = (): TitleOffer =>
+  titleOffer(
+    { opening: storySave.opening, missions: storySave.missions, unlocks: storySave.unlocks },
     Boolean(frontDoorSettingsStore.current.testTools),
     { mapId: currentMapId },
   );
-};
 
 frontDoor.title.gateExtras(() => currentTitleOffer().extras);
 frontDoor.title.addMode({
@@ -4533,21 +4675,23 @@ const loop = new EngineLoop({
     streetDamage.advance(dt);
     // v6.2.1 player health (1:1 original `Player.step`): the slow regen.
     playerHealth.step(dt);
-    // v6.3.0: the player's car on fire burns down (1:1 original `stepDamage`: 4.44 s from 20%) and goes up.
-    ownCar.taken = Math.max(0.2, 1 - (save.data.perks?.bodywork ?? 0) * PER_RANK.bodywork);
+    // v6.3.0 / Task 35: apply CRED perk effects every sim step (1:1 original CredKeeper.step).
+    const activePerkFx = perkEffects(storySave.cred);
+    ownCar.taken = activePerkFx.carDamage;
     if (ownCar.burning && !ownBurnWarned && !onFoot) {
       ownBurnWarned = true;
       showToast('🔥 YOUR CAR IS ON FIRE — GET OUT!');
     } else if (!ownCar.burning) ownBurnWarned = false;
     if (stepDamage(ownCar, dt)) explodeOwnCar();
     else if (ownCar.wrecked) ownWreckAge += dt;
-    if (ended) return;
-    hitCooldown = Math.max(0, hitCooldown - dt);
-    // 6.7.2 BUSTED (1:1 original `Player.step` custody): held 3.5 s, then the end screen; released at the station.
-    if (life.step(dt)) {
-      triggerEndRun('BUSTED');
+    if (ended) {
+      if (life.inCustody) {
+        life.step(dt);
+        player.poseClip = life.kneeling ? 'Arrested' : null;
+      }
       return;
     }
+    hitCooldown = Math.max(0, hitCooldown - dt);
     const custody = life.inCustody;
     player.poseClip = life.kneeling ? 'Arrested' : null;
 
@@ -6525,6 +6669,16 @@ const loop = new EngineLoop({
       }
     }
 
+    // Task 35 (UI port phase 3): real-time WASTED / BUSTED countdown & LEVEL UP perk card offer.
+    if (ended) {
+      if (perkPickIn >= 0) {
+        perkPickIn -= dt;
+        if (perkPickIn < 0) openPerkOffer();
+      } else if (!perkCard.isOpen && endRespawnLeft >= 0) {
+        endRespawnLeft -= dt;
+        if (endRespawnLeft <= 0) respawnRun(endKind);
+      }
+    }
     beaconRing.scale.setScalar(1 + Math.sin(simTime * 5) * 0.12);
     // v6.5.0: the clock runs on the render frame (a glide runs even behind a menu).
     clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
@@ -7094,6 +7248,16 @@ Object.assign(window, {
     get curbsideFx() { return curbsideFx; },
     rageDoor,
     get ended() { return ended; },
+    get storySave() { return storySave; },
+    flushStorySave: () => flushStorySave(),
+    triggerWasted: () => playerHealth.hurt(playerHealth.maxHealth + 1000),
+    triggerBusted: () => startArrest(),
+    grantCred: (amount: number) => {
+      storySave.cred.total += Math.max(0, Math.floor(amount));
+      flushStorySave();
+      return levelFor(storySave.cred.total);
+    },
+    openPerkOffer: () => openPerkOffer(),
     fastForward: (seconds: number) => {
       const fixed = (loop as unknown as { onFixedUpdate: (dt: number) => void }).onFixedUpdate;
       for (let i = 0, n = Math.round(seconds * 60); i < n; i++) fixed(1 / 60);

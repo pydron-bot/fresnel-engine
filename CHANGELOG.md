@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Story wiring — UI port phase 3 (`ext/story-wiring`)
+- Wired 1:1 original Curbside saves (`curbside.save` + `curbside.player` shared wallet via `examples/curbside-city/story/curbsideSave.ts`) into `examples/curbside-city/main.ts`, including `CurbsideWeather.save()` / `restore()` persistence and full backward compatibility with saves created by the original game.
+- Ported and wired 1:1 `CurbsideWastedScreen` (`examples/curbside-city/ui/wastedScreen.ts`, `wasted.css`) and `CurbsidePerkCard` (`examples/curbside-city/ui/perkCard.ts`, `perkCard.css`): red `WASTED` (3.0 s → hospital steps, \$200 bill) and police-blue `BUSTED` (3.5 s → police steps, 25% fine capped at \$1,500, HUSTLER discount), CRED level-up bar, and 3-card perk picker opening at 1.7 s and holding respawn until all pending levels are picked.
+- Added unit tests in `tests/storyWiring.test.ts` (save round-trip, weather persistence, original save compatibility, WASTED/BUSTED timers, bills, and perk persistence) and matched desktop/phone captures in `docs/story-wiring/`.
+
 ### Small parity fixes (`ext/parity-small`)
 - Title screen no longer shows `CHARACTER` / `HOW TO PLAY` / `OBSERVE` / `CHAOS RUN` when they should be hidden (added global `[hidden] { display: none !important; }` in `examples/curbside-city/ui/core.css`, matching original `src/ui/style.css:9`, and wired 1:1 `titleOffer` gating via `examples/curbside-city/story/titleGating.ts`, `ui/titleScreen.ts`, and `main.ts`).
 - Wired police officers onto the active ragdoll (`examples/curbside-city/pedRagdolls.ts`, `main.ts`) via a zero-allocation `RagdollPed` proxy so downed officers share `PedRagdolls` and `RagdollBudgetPool` tier caps with pedestrians (player priority `100` first, phone cap `2` active).
