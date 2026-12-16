@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Performance: GPU budget governor (backlog item 6)
+- New core module `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`, exported from `src/index.ts`):
+  - Holds a target frame budget (`targetMs`) using real GPU timestamp queries (`GpuTimer.total`) when supported, with automatic fallback to wall-clock `frameMs`.
+  - 6-level monotonic, zero-compile escalation ladder scaling drawing-buffer resolution (`renderScale`), SSR strength (`ssrScale`), motion-blur strength (`motionBlurScale`), bloom (`bloomScale`), screen-size LOD bias (`lodBias`), and distant-shading bias (`distantShadingBias`) with hysteresis, cooldown, and >250 ms hitch rejection.
+- Wired `pipeline.governor` and `pipeline.gpuTimer` into `GamePipeline` (`src/webgpu/game/gamePipeline.ts`, opt-in via `opts.governor` or `?governor=1&budgetMs=...`) and `lodBias` into `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`).
+- Measured (Quadro P1000, WebGPU, Curbside High chase, `targetMs=5.5`): escalated cleanly to L3 (`renderScale` 0.80, `ssrScale` 0, `motionBlurScale` 0, `lodBias` 1.40), cutting GPU frame time **13.40 → 8.67 ms (−35.3%)** and triangles **545.8k → 531.7k** with **0 pipeline compiles** and **0 post-chain rebuilds**.
+- New unit tests: `tests/gpuGovernor.test.ts` (4 tests).
+
 ### Performance: LOD beyond trees (backlog item 5)
 - New core module `src/webgpu/core/meshLod.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
   - `simplifyGeometry()` — fast deterministic vertex-clustering simplifier preserving normals, UVs, and vertex colours so simplified LODs share the source material with zero extra shader compiles.

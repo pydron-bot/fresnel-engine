@@ -93,9 +93,10 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
 - `InstanceCuller` (`src/webgpu/core/instanceCuller.ts`) now accepts `lod?: InstanceLodConfig` per batch, routing distant instances to simplified/proxy twins sharing the source material (0 extra compiles) and culling sub-pixel instances (`cullPx`).
 - Measured (Quadro P1000, WebGPU, 1280×720, Curbside City): High chase **590.6k → 550.2k tris (−6.8%, 213.8 instances swapped, 0.38 ms CPU)**; High 1P **583.2k → 549.1k tris (−5.9%)**; Phone chase **146.9k → 142.1k tris** at **84.5 draws**.
 
-### 6. GPU budget governor
-- Scale resolution and effect quality to hold a target frame time, using the engine's GPU timers.
-- Dynamic resolution exists (`dynRes`); this would extend it to effects.
+### 6. GPU budget governor: done on `ext/perf-governor`
+- `src/core/gpuGovernor.ts` (`GpuBudgetGovernor`): 6-level zero-compile escalation ladder driven by `GpuTimer` (with wall-clock fallback), scaling `renderScale`, `ssrScale`, `motionBlurScale`, `bloomScale`, `lodBias`, and `distantShadingBias` with hysteresis and cooldown.
+- Wired into `GamePipeline` (`pipeline.governor`, opt-in via `opts.governor` or `?governor=1&budgetMs=...`) and `InstanceCuller.lodBias`.
+- Measured (Quadro P1000, WebGPU, Curbside High chase, `targetMs=5.5`): **13.40 → 8.67 ms GPU (−35.3%)**, 1280×720 → 1024×576, **0 pipeline compiles**, **0 post rebuilds**.
 
 ### 7. Texture streaming: measured 2026-12-16, decals shrunk on Phone (6.17.4), streaming not built
 - **Measured** with `perf.textureMemory()` (6.17.4), Curbside Phone, 1280×720, WebGPU and WebGL 2 alike: 78 textures,

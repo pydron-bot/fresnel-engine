@@ -53,6 +53,13 @@ export {
   type DeviceInfo,
 } from './core/quality';
 export { QualityManager, QUALITY_TIERS, defaultTierFor, type QualityManagerOptions } from './core/qualityManager';
+export {
+  GpuBudgetGovernor,
+  type BudgetSample,
+  type EffectBudget,
+  type GpuBudgetGovernorOptions,
+  type GpuGovernorStats,
+} from './core/gpuGovernor';
 
 // World & Environment Systems
 export { WindField } from './world/wind';

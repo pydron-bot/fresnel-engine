@@ -517,6 +517,8 @@ export class InstanceCuller {
   enabled = true;
   /** Off: screen-size LOD & sub-pixel culling disabled (frustum culling still runs; A/B switch). */
   lodEnabled = true;
+  /** Multiplier >= 1 applied to screen-size LOD thresholds (driven by GpuBudgetGovernor; >1 swaps sooner). */
+  lodBias = 1;
   readonly stats: InstanceCullStats = {
     batches: 0, instances: 0, drawn: 0, culled: 0, trianglesCulled: 0,
     lodSwapped: 0, lodTrianglesSaved: 0, uploads: 0, cpuMs: 0,
@@ -650,7 +652,7 @@ export class InstanceCuller {
       this.renderer.getDrawingBufferSize(_drawSize);
       if (_drawSize.y > 0) vpH = _drawSize.y;
     }
-    const focalY = cameraFocalY(camera, vpH);
+    const focalY = cameraFocalY(camera, vpH) / Math.max(0.5, this.lodBias);
     const s = this.stats;
     s.batches = s.instances = s.drawn = s.culled = s.trianglesCulled = s.lodSwapped = s.lodTrianglesSaved = s.uploads = 0;
     for (const [mesh, e] of this.batches) {
