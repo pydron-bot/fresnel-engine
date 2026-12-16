@@ -375,6 +375,8 @@ const curbsideGrade = createAgxGradeUniforms(CURBSIDE_GRADE_TUNING);
 let onGpuLost: (why: string) => void = () => {};
 // WebGPU-native renderer + TSL post chain (three's WebGL 2 backend with `?backend=webgl`); `?tier=` picks the tier.
 const pipeline = await GamePipeline.create(scene, camera, {
+  // `?gputime`: GPU timestamp queries for profiling scripts (scripts/occlusion-probe.mjs); off in play.
+  ...(urlParams.has('gputime') ? { renderer: { trackTimestamp: true } } : {}),
   bloomStrength: curbsideBloomForNight(0).strength,
   bloomThreshold: true,
   toneMapNode: (hdr) => agxGradeNode(hdr, curbsideGrade),
@@ -6816,7 +6818,7 @@ Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel
 const crowdSurgeModels: ReturnType<typeof characterBodies.create>[] = [];
 Object.assign(window, {
   curbsideDemo: {
-    scene, camera, pipeline, sky, city, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
+    scene, camera, pipeline, sky, city, cityNeon, graph, collision, traffic, crowd, particles, weather, car, player, radar, debugDiag,
     controls,
     // 6.10.1: per-step times of the last tier change, and the change itself (await it).
     tierStepMs, applyTier,
