@@ -49,6 +49,13 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const R_EARTH = 6371000.0;
 export const CLOUD_BASE = 1350.0;
 export const CLOUD_TOP = 4000.0;
+/**
+ * Scene depth at or above which a pixel counts as open sky for the clouds (the sky dome writes no depth, so sky is the
+ * cleared 1.0). Was 0.9995, which with a standard depth buffer is only ≈ 2000 × the near plane: a camera 2 m above
+ * the sea (near = 2 m) saw clouds painted over every mountain past 4 km. 1 − 1e-5 reaches ≈ 45–60 km for any near
+ * plane from 2 to 40 m with a 60 km far plane, and is still ~160 steps of a 24-bit depth buffer away from 1.
+ */
+export const CLOUD_SKY_DEPTH = 0.99999;
 const CIRRUS_ALT = 7600.0;
 const SHADOW_SPAN = 900.0; // ±450 m around plaza/lake
 /** Wind direction (xz) shared by the density field, the light map and the drift (must match everywhere). */
@@ -1716,7 +1723,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       const rd = normalize(wpFar.sub(this.pu.camPos)).toVar();
       const ro = this.pu.camPos.toVar();
 
-      const isSky = d0.greaterThanEqual(0.9995).toVar();
+      const isSky = d0.greaterThanEqual(CLOUD_SKY_DEPTH).toVar();
       const maxSceneDist = float(1.0e6).toVar();
       If(isSky.not(), () => {
         const vpObj = getViewPosition(suv, d0, this.pu.projInv);
@@ -1982,7 +1989,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       // 6.12 sky mask: a pixel covered by scene geometry never shows a cloud (the composite only draws them over sky
       // pixels unless the camera is in the deck): skip its 10 fetches.
       const covered = this.uSkyMask.greaterThan(0.5)
-        .and(this.depthTex.sample(puv).r.lessThan(0.9995))
+        .and(this.depthTex.sample(puv).r.lessThan(CLOUD_SKY_DEPTH))
         .and(this.pu.camPos.y.lessThan(u.baseAlt.sub(120.0)));
       If(covered.not(), () => {
         const pix = floor(puv.mul(this.uHalfRes));

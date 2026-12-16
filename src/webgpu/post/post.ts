@@ -30,7 +30,7 @@ import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
 import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
-import { CLOUD_BASE, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
+import { CLOUD_BASE, CLOUD_SKY_DEPTH, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
 import { TERRAIN_HALF, TERRAIN_SIZE } from '../terrain/terrainLod';
 import { RestirDiNode, type ExtraLights } from '../lighting/advancedLights';
@@ -1076,7 +1076,7 @@ export function buildPost(
     color = cloudCostView ? vec4(cl.rgb, 1) : Fn(() => {
       const d = depthOf().r;
       const dScene = sceneDepthTex ? sceneDepthTex.r : d;
-      const isSkyAll = d.greaterThanEqual(0.9995).and(dScene.greaterThanEqual(0.9995));
+      const isSkyAll = d.greaterThanEqual(CLOUD_SKY_DEPTH).and(dScene.greaterThanEqual(CLOUD_SKY_DEPTH));
       const showCloud = isSkyAll.or(uCamPos.y.greaterThan(clouds!.uniforms.baseAlt.sub(120.0)));
       const cv = cl.toVar();
       // When underwater, volumetric clouds are ONLY visible inside Snell's refraction window (dir.y > 0.60),
