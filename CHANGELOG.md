@@ -1,5 +1,30 @@
 # Changelog
 
+## 6.23.0
+
+### God rays through the clouds
+- The god-ray pass took only the scene's depth as the sun's occluder, so volumetric clouds never cast shafts and a
+  solid overcast still glowed round the sun. It now also reads the clouds' transmittance
+  (`VolumetricCloudsNode.sampleOutput()`, which follows the history target as it swaps), so shafts break through gaps.
+- `GamePipeline.godRaysStrength` (× the engine's) and `godRaysSpread` (the source's falloff round the sun, default 28;
+  lower lets gaps further out shine): uniforms, no rebuild.
+
+### Cloud Lab
+- Seven new photo matches: purple undersides at dusk, a clear sunset over the open sea, popcorn clouds as the sun goes
+  down, a lake with rays over the mountain, rays through dark clouds over the sea, golden overcast with shafts of
+  light, a smoky sun through thin cloud. Photo scenes gain `land` (off: open sea to the horizon), `rays` and `spread`.
+- A **Land** toggle hides the terrain: the valley's ridges stand ≥ 3.7° above every sea horizon.
+- No sun glint on the sea from a sun behind the ridges (the shadow map reaches only a few km): the sun light fades by a
+  CPU ray along the terrain toward the sun.
+- Observe mode never puts the camera inside a mountain: each scene starts back over the valley, and no spot (Ground,
+  Below deck, Inside, Above) goes lower than the ground + 30 m.
+- Cumulonimbus is denser: density 1.6 → 2.4, less edge erosion, coverage 0.34 → 0.4.
+
+### Curbside
+- The Low Key shark bit the player on dry land after a respawn: it measured "offshore" from the map's origin and
+  never checked for water, and the hospital is far enough from (0, 0). As in the original, only a swimmer draws it,
+  by distance from the coast.
+
 ## 6.22.0
 
 ### Performance: Shader-compile stalls & persistent warmup cache (backlog item 4)
