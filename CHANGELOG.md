@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Feature catalog: one page per feature, with a live demo and controls
+- New `examples/features/`: a catalog page (filter by area, search) and six feature pages, each in a shared lab shell
+  (`shell.ts`): a live demo, a Controls tab built from a small schema (sliders, toggles, selects, buttons with hotkeys), and an
+  About tab with what the feature does, its measured cost, a code sample and links. Every control's value is saved in the URL.
+  Pages: clustered local lighting, explosions / fire / smoke, colour grade and neon (split-screen against stock AgX),
+  weather and wet streets, water that reacts (`WaterDisturbers` on `CrestOcean`, with the per-tier body cap), night streets.
+- The hub has a "Features" card, and Cloud Lab, Render Lab and the Starter are tagged as deep-dive labs, also listed on the catalog.
+- The old showcase URLs (`vfx-showcase`, `phase6-showcase`, `phase6-more`, `look-grade`, `clustered-lighting`) redirect to
+  the new pages with their query string. `phase6-more` redirects to the catalog: its lamp streaks and steam vents are on
+  Night streets and its water is on Water that reacts. `vfx-sfxlab` is unchanged and linked from Explosions.
+- The smoke test covers every feature page and the catalog on both backends.
+
 ### Clustered Forward Local Lighting
 - Added `src/webgpu/lighting/clusteredLights.ts` (`ClusteredLightManager`, `addClusteredLighting`, `removeClusteredLighting`, `CLUSTERED_TIER_BUDGETS`, `computeSpotBoundingSphere`, `computeClusterZSlice`, `projectViewSphereToUV`) exported from `fresnel-engine/webgpu` and `fresnel-engine`:
   - 3D frustum-clustered point and spot lights (`16×9×16` logarithmic depth slices by default) streamed through 2 fixed-size `DataTexture`s (`lightDataTex` RGBA32F + `clusterGridTex` RGBA8, 2 samplers total).

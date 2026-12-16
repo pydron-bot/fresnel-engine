@@ -1,7 +1,7 @@
 # Explosions, fire and smoke: integrating `EffectsSystem` into Curbside
 
 `src/vfx/effects.ts` (`EffectsSystem`), `explosions.ts`, `fire.ts`, `smoke.ts` and `fxParticles.ts`, drawn in the post
-chain's late layer (`src/webgpu/post/lateLayer.ts`). The demo is `examples/vfx-showcase/`.
+chain's late layer (`src/webgpu/post/lateLayer.ts`). The demo is `examples/features/explosions/`.
 
 > **6.9.0:** wired into Curbside, with the SFX Lab flipbooks (`docs/SFXLAB_SPIKE.md`'s hybrid):
 > `examples/curbside-city/curbsideFx.ts` (see the 6.9.0 changelog). The note below is the plan it followed.
@@ -60,7 +60,7 @@ until those move as well.
 
 ## Budget (measured)
 
-Measured in `examples/vfx-showcase/` on a Quadro P1000 (Chrome 153, headed on Xvfb, 1280×720), from `pipeline.stats`
+Measured in `examples/features/explosions/` on a Quadro P1000 (Chrome 153, headed on Xvfb, 1280×720), from `pipeline.stats`
 (all passes), idle against the burning wreck:
 
 | Tier | Effects draws while active | Idle | Particle pool | Late-pass resolution |

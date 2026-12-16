@@ -134,7 +134,7 @@ const ring0 = waterRippleFrame(elapsedSeconds, 0, bodyRadius, nightAmount);
 
 ## 5. Prewarm & Phone Budget
 - `puddleOverlayNode` and `seeThroughAlphaNode` are pure TSL nodes compiled during `renderer.compileAsync(scene, camera)` — zero extra render passes or draw calls on Phone tier.
-- Showcase page: `examples/phase6-showcase/index.html` (`npm run dev` → `/examples/phase6-showcase/`).
+- Showcase page: `examples/features/weather-wet-streets/index.html` (`npm run dev` → `/examples/phase6-showcase/`).
 
 ---
 
