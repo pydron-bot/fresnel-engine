@@ -189,6 +189,22 @@ sea.position.y = SEA_LEVEL;
 sea.receiveShadow = true;
 sea.visible = params.get('sea') === '1';
 scene.add(sea);
+/**
+ * How much of the sun clears the ridges as seen from the camera (0 behind them, 1 clear). The shadow map reaches only
+ * a few km, so a low sun behind the peaks 9 km out still lit the sea: a bright glitter streak under a hidden sun.
+ */
+const ridgeRay = new THREE.Vector3();
+function sunOverRidges(): number {
+  ridgeRay.copy(sky.sun.position).sub(sky.sun.target.position).normalize();
+  const sunEl = Math.asin(THREE.MathUtils.clamp(ridgeRay.y, -1, 1));
+  if (sunEl > 0.3) return 1; // above the highest ridge from anywhere in the valley (~14°)
+  const h = Math.hypot(ridgeRay.x, ridgeRay.z);
+  if (h < 1e-4) return 1;
+  const dx = ridgeRay.x / h, dz = ridgeRay.z / h, x0 = camera.position.x, z0 = camera.position.z, y0 = camera.position.y;
+  let ridge = -Math.PI / 2;
+  for (let d = 40; d < 24000; d *= 1.09) ridge = Math.max(ridge, Math.atan2(floorAt(x0 + dx * d, z0 + dz * d) - y0, d));
+  return THREE.MathUtils.smoothstep(sunEl - ridge, -0.004, 0.006);
+}
 /** Ground height for the camera: the terrain, or the sea surface when it is up. */
 function floorAt(x: number, z: number): number {
   return Math.max(heightAt(x, z), sea.visible ? SEA_LEVEL : -Infinity);
@@ -228,7 +244,10 @@ function goTo(name: string): void {
   const base = cs.uniforms.baseAlt.value as number, top = cs.uniforms.topAlt.value as number;
   const x = camera.position.x, z = camera.position.z;
   const lowT = cs.uniforms.lowT.value as number;
-  const alt = s.alt === 0 ? heightAt(x, z) + 30 : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt;
+  const ground = heightAt(x, z) + 30;
+  // Never under the hills: out over the ridges (up to ~2300 m) a fixed 900 m, or a low deck's base or top, is
+  // inside the mountain, and the floor clamp in fly() then pins the camera 2 m above a steep slope.
+  const alt = Math.max(ground, s.alt === 0 ? ground : s.alt === -1 ? base + lowT * 0.4 : s.alt === -2 ? top + 900 : s.alt);
   camera.position.set(x, alt, z);
   look.pitch = s.pitch;
   speed = name === 'ground' ? 60 : 250;
@@ -1129,6 +1148,7 @@ function frame(now: number): void {
   gpu.begin('cloud maps');
   sky.update(camera.position, dt);
   gpu.end();
+  sky.sun.intensity *= sunOverRidges();
   // 6.19: rain and snow fall round the camera while it is below the cloud base; the weather's sound follows.
   {
     const base = cs.uniforms.baseAlt.value as number;
