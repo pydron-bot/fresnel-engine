@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.15.2
 
 ### Curbside: no water rings round cars on bridges (`fix-6141`)
 - `visualParity.waterAt` (`examples/curbside-city/curbsideWorld.ts`), which picks the bodies that get rings, a wake and splashes (`CurbsidePhase6World.addBody`) and where the tyres leave no marks (`CarFx` `wetAt`), only read the coast field, where a causeway is sea: every car on a bridge had rings and a wake under it, and the island ground drew its foam under the deck. It is now the original's `islandWater(...).wet` (`island/islandBuoys.ts` `waterAt`, which takes a floor `y` now as the original's does): past the shore's grace, not on a causeway (or any road over the water) or a pier's deck. Bodies in the sea off the bridge still get their rings and wake; the tyres mark a bridge's road again.
