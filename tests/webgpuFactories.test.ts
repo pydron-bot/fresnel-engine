@@ -70,7 +70,8 @@ describe('module factories build without a GPU', () => {
     expect(w.mesh.position.z).toBe(world.lake.z);
   });
   it('mountain stream', () => { const s = keep(buildStream(world, scene, tex(), { map: tex(), normal: tex() }, [], csm)); expect(s.mesh).toBeTruthy(); });
-  it('physical atmosphere', () => { const a = keep(buildAtmosphere(scene, NO_DEPTH)); expect(a).toBeTruthy(); });
+  // ~4 s on its own (LUT bakes, star catalogue, moon map): over vitest's 5 s default under a full parallel run.
+  it('physical atmosphere', () => { const a = keep(buildAtmosphere(scene, NO_DEPTH)); expect(a).toBeTruthy(); }, 20000);
   it('volumetric clouds', () => { const c = keep(buildCloudSystem(scene)); expect(c.reflectionDome).toBeTruthy(); });
   it('campfire on the injected ground + terrain horizon shadows', () => {
     const fire = keep(buildCampfire(createWorldQuery({ heightAt: () => 3 }), scene));

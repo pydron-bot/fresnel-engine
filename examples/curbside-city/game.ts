@@ -752,6 +752,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   };
   if (settings.crtFilter) document.body.classList.add('crt-on');
   radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+  audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
 
   // ---- Original Curbside's touch controls (layout, look, buttons) on the engine's VirtualController
   const pad = mountCurbsidePad({
@@ -4359,6 +4360,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       Object.assign(settings, patch);
       save.save({ settings });
       radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+      audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
       document.body.classList.toggle('crt-on', settings.crtFilter);
       pad.setLeftHanded(settings.leftHanded);
       pad.setSteering(settings.touchSteering);
@@ -4464,6 +4466,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     Object.assign(settings, patch);
     save.save({ settings });
     radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
+    audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
     document.body.classList.toggle('crt-on', settings.crtFilter);
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);

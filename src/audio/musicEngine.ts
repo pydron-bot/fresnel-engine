@@ -10,6 +10,7 @@
  */
 import { DRUM_HITS, parseSteps } from './drums';
 import type { MusicChord, MusicDef } from './musicTypes';
+import { holdParamAt } from './lifecycle';
 import { getNoiseBuffer } from './noise';
 import { midiHz, noteMidi, parseNotes } from './notes';
 
@@ -379,7 +380,8 @@ export class ProceduralMusicEngine {
 
   setVolume(volume: number, fadeSec = 0.4): void {
     const t = this.c.currentTime;
-    this.out.gain.cancelScheduledValues(t);
+    // 6.19: hold the value in flight (a plain cancel during the fade-in dropped back to its 0 start: a dropout).
+    holdParamAt(this.out.gain, t);
     this.out.gain.setTargetAtTime(Math.max(0, volume), t, Math.max(0.02, fadeSec / 3));
   }
 

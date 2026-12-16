@@ -1,5 +1,51 @@
 # Changelog
 
+## 6.19.0
+
+### Night sky: planets, comets, meteor showers, solar and lunar eclipses
+- **Planets** (`world/solarSystem.ts`): Mercury to Uranus from JPL's Keplerian elements (Standish), magnitudes from
+  Meeus ch. 41 (Saturn's rings included), drawn through the stars' shader so they appear by the same sky-brightness
+  test; they barely twinkle. Checked against the 2020 great conjunction (0.1°), Venus's greatest elongation and
+  Mars's opposition magnitude.
+- **Comets**: conic orbits (ellipse, parabola, hyperbola), `H + 5 log Δ + 2.5 n log r` magnitudes, a straight blue
+  ion tail and a curved dust tail away from the sun. Built in: Halley (1986 and 2061), Hale–Bopp, NEOWISE and
+  Tsuchinshan–ATLAS, each near its own apparition; add any `CometElements`.
+- **Meteors** (`world/meteors.ts`): the ten major annual showers by solar longitude (IMO values) and sporadics
+  toward the apex, at observed rates (radiant altitude, limiting magnitude from light pollution and moonlight),
+  magnitudes from each shower's population index, paths away from the radiant. Drawn as GPU streaks with a head,
+  a trail and, for fast fireballs, a lingering train. `meteorRate` multiplies the real rates; `spawnMeteor()`.
+- **Eclipses** (`world/eclipses.ts`): topocentric solar and geocentric lunar geometry, `findNextEclipse()` (checked
+  against 2023–2027 eclipses: times within minutes, umbral magnitudes within 0.01). In the sky: the moon covers a
+  crisp limb-darkened sun at the sun's drawn scale, the sky and the light dim, totality brings the corona,
+  prominences, the 360° sunset, stars and lamps (`night` rises); the moon goes coppery in the umbra with a
+  turquoise edge. `eclipseOverride` plays one at any time.
+- `astronomy.ts`: ΔT (sun and moon on Terrestrial Time), nutation on the moon, the true moon kept apart from a
+  pinned phase (a pinned phase never eclipses).
+
+### Contrails
+- Aircraft at 9–12 km lay trails that form behind the engines, spread (~√age), drift with the cloud wind and fade
+  by `humidity` (seconds in dry air, half an hour and a kilometre wide when supersaturated). Forward-scattering ice
+  shading (they blaze near the sun, turn pink at sunset), haze with distance, Earth curvature, engine lines when
+  young, ragged when old; a glint by day, strobes by night. `GameSky.contrails` (`traffic`, `humidity`,
+  `addAircraft`). Trail bodies are aged on the GPU: 0.15 ms of CPU a frame for a full sky.
+
+### Clouds: no more repeating cells under a deck
+- The shape volume tiles every `scale` metres and a deck seen from below spans tens of tiles: the same cells marched
+  across the sky (Cloud Lab's "Desert, streaks of fire"). Its lookup is warped by a rotated, incommensurate read of
+  the weather map (one 2D fetch where there is cloud).
+
+### Audio fixes (from a review of the sound stack, `docs/AUDIO_REVIEW.md`)
+- `AudioBus` and `MusicDirector` suspend their context while the tab is hidden (`suspendWhenHidden`).
+- `AudioBus.dispose()` no longer leaves the bus "on" (sound needed two clicks to come back); new `setVolume()`,
+  which Curbside's SFX slider now drives (it only reached the radio).
+- `CarEngineAudio`: disposed voices stop their looping sources; the tyre voice follows a new context.
+- `ProceduralMusicEngine.setVolume` holds the value in flight instead of dropping to the fade-in's start.
+
+### Cloud Lab
+- Controls for planets, meteors (shower dates, meteor and fireball buttons), comets, contrails (traffic, humidity,
+  fly-over, age), eclipses (jump to the next solar / lunar eclipse here, play a total one).
+- New tests: `tests/skyObjects619.test.ts`, `tests/audioLifecycle619.test.ts`.
+
 ## 6.18.1
 
 ### Landing page: "What's new", from the changelog

@@ -1,4 +1,5 @@
 import { getNoiseBuffer } from '../audio/noise';
+import { suspendWhenHidden } from '../audio/lifecycle';
 
 /**
  * Procedural Zero-Asset Spatial Web Audio Bus (`AudioBus`).
@@ -12,6 +13,9 @@ export class AudioBus {
   private engineOsc: OscillatorNode | null = null;
   private engineGain: GainNode | null = null;
   private enabled = false;
+  /** 6.19: master level 0 … 2 (× the bus's own 0.32), e.g. a game's SFX volume setting. */
+  private volume = 1;
+  private unwatch: (() => void) | null = null;
 
   get isEnabled(): boolean {
     return this.enabled;
@@ -36,8 +40,17 @@ export class AudioBus {
     this.ensureInit();
     this.enabled = true;
     if (this.ctx?.state === 'suspended') void this.ctx.resume();
-    if (this.master && this.ctx) this.master.gain.setTargetAtTime(0.32, this.ctx.currentTime, 0.12);
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(0.32 * this.volume, this.ctx.currentTime, 0.12);
     return true;
+  }
+
+  /**
+   * 6.19: the bus's master level, 0 … 2 (1 = as before; everything played through it, a game's own voices on
+   * `output` included).
+   */
+  setVolume(v: number): void {
+    this.volume = Math.max(0, Math.min(2, Number.isFinite(v) ? v : 1));
+    if (this.enabled && this.master && this.ctx) this.master.gain.setTargetAtTime(0.32 * this.volume, this.ctx.currentTime, 0.05);
   }
 
   private ensureInit(): void {
@@ -86,6 +99,8 @@ export class AudioBus {
 
     this.ctx = ctx;
     this.master = master;
+    // 6.19: silence a hidden tab (the loops would otherwise hang at their last level).
+    this.unwatch = suspendWhenHidden(ctx, () => this.enabled);
     this.windGain = windGain;
     this.engineOsc = osc;
     this.engineGain = engGain;
@@ -205,8 +220,15 @@ export class AudioBus {
   }
 
   dispose(): void {
+    this.unwatch?.();
+    this.unwatch = null;
     if (this.ctx) void this.ctx.close();
     this.ctx = null;
     this.master = null;
+    this.windGain = null;
+    this.engineOsc = null;
+    this.engineGain = null;
+    // 6.19: a fresh start, not "on" (the next toggle used to take the "turn off" branch and do nothing audible).
+    this.enabled = false;
   }
 }

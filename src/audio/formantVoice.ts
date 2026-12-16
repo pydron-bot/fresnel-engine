@@ -49,21 +49,10 @@ const SHAPES: Readonly<Record<VocalKind, VocalShape>> = {
 const Q = [7, 9, 10] as const;
 const FORMANT_GAIN = [1, 0.55, 0.28] as const;
 
-/**
- * Cut an `AudioParam` automation at `t` without a step discontinuity: `cancelAndHoldAtTime` freezes the
- * in-flight ramp at its current value (plain `cancelScheduledValues` mid-ramp snaps back to the last
- * set point -> audible click). Falls back to cancel + explicit hold of the present value.
- */
-export function holdParamAt(param: AudioParam, t: number): void {
-  const p = param as AudioParam & { cancelAndHoldAtTime?: (time: number) => AudioParam };
-  if (typeof p.cancelAndHoldAtTime === 'function') {
-    p.cancelAndHoldAtTime(t);
-    return;
-  }
-  const v = param.value;
-  param.cancelScheduledValues(t);
-  param.setValueAtTime(v, t);
-}
+// `holdParamAt` lives in core (`lifecycle.ts`, 6.19: the music engine uses it too); re-exported here as before.
+import { holdParamAt } from './lifecycle';
+
+export { holdParamAt };
 
 export class FormantVoice {
   private readonly current = new Map<number, GainNode>();

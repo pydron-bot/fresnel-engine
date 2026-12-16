@@ -103,7 +103,8 @@ export class ContrailSim {
   }
 
   /**
-   * Send an aircraft across. `offset`: how far from the camera its track passes (m, default random 3–113 km, nearer more often);
+   * Send an aircraft across. `offset`: how far from the camera its track passes (m, default random 3–113 km, nearer more often; its sign
+   * picks the side: positive to the right of the direction of flight, negative to the left);
    * `heading`: degrees clockwise from north (default random); `altitude` m (default 9–12 km); `along`: where it
    * starts on its track (−1 entering the sky … 0 overhead-ish, default −1). Returns null when the sky is full.
    */
@@ -117,12 +118,12 @@ export class ContrailSim {
     const rnd = this.rnd;
     // Tracks pass 3–113 km away, more of them near: evenly spread traffic would put most trails a few degrees above
     // the horizon (behind any scenery); a game's sky wants some overhead.
-    const b = opts.offset ?? 3000 + Math.pow(rnd(), 1.8) * 110000;
+    const b = Math.abs(opts.offset ?? 3000 + Math.pow(rnd(), 1.8) * 110000);
     const hd = ((opts.heading ?? rnd() * 360) * Math.PI) / 180;
     const dx = Math.sin(hd), dz = -Math.cos(hd); // heading → world (+x east, −z north)
     const half = Math.sqrt(Math.max(0, SKY_RANGE * SKY_RANGE - b * b));
     const s = (opts.along ?? -1) * half;
-    const side = rnd() < 0.5 ? 1 : -1;
+    const side = opts.offset !== undefined ? (opts.offset < 0 ? -1 : 1) : rnd() < 0.5 ? 1 : -1;
     const speed = opts.speed ?? 220 + rnd() * 40;
     const t: Contrail = {
       x: cameraPos.x + dx * s - dz * b * side,

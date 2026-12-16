@@ -6,11 +6,13 @@
  *    and 20 s cooldown hold, plus manual `selectMood(id)` / `toggleMute()` / per-layer mute controls
  *  - Built-in Web Audio unlock & master bus compressor + optional muffle LPF (e.g. "Watch on TV" mode!)
  */
+import { suspendWhenHidden } from './lifecycle';
 import { ProceduralMusicEngine } from './musicEngine';
 import type { MusicDef, MusicUse } from './musicTypes';
 
 export class MusicDirector {
   private ctx: AudioContext | null = null;
+  private unwatch: (() => void) | null = null;
   private masterGain: GainNode | null = null;
   private muffleFilter: BiquadFilterNode | null = null;
   private engine: ProceduralMusicEngine | null = null;
@@ -79,6 +81,8 @@ export class MusicDirector {
       const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AC) return false;
       this.ctx = new AC();
+      // 6.19: silence a hidden tab (the scheduler runs on setInterval and would keep the music going).
+      this.unwatch = suspendWhenHidden(this.ctx);
       const comp = this.ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.knee.value = 10;
@@ -239,6 +243,8 @@ export class MusicDirector {
       this.engine = null;
     }
     this.disable(0.1);
+    this.unwatch?.();
+    this.unwatch = null;
     if (this.ctx) {
       void this.ctx.close();
       this.ctx = null;

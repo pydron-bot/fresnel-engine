@@ -375,6 +375,45 @@ The fields you read and write:
 
 The field names match the removed `SkyAtmosphere`.
 
+#### Night sky objects, eclipses and contrails (6.19)
+
+On top of 6.16's stars, Milky Way and phased moon (`date`, `latitude`, `sunPath`, `moonPhase`, `lightPollution`),
+`GameSky` draws the rest of what's up there. The maths lives in `src/world/` (pure, tested, no three.js); the
+drawing in `src/webgpu/sky/nightSky.ts` and `contrails.ts`.
+
+- **Planets** (`planets: true`): Mercury to Uranus from JPL's Keplerian elements, at their real magnitudes and
+  colours, through the stars' own shader (so they come out in twilight by the same sky-brightness test). Venus is
+  often up by day. `sky.planetBrightness` scales them; `sky.planetPositions` has each one's direction and magnitude.
+- **Comets** (`comets`, default `GREAT_COMETS`): coma, a straight blue ion tail and a curved dust tail, both pointing
+  away from the sun, from conic orbits. Each shows only within `window` days of its perihelion. Add your own: any
+  `CometElements` (a made-up comet for a story is just numbers).
+- **Meteors** (`meteorRate`, default 1 = real): the ten major showers by date (Perseids, Geminids, …) and sporadics,
+  at the rates a real observer sees (radiant altitude, light pollution, moonlight). Real rates are low (a Perseid
+  night is about one a minute), so games use 10–60. `sky.spawnMeteor({ shower: 'PER' })` or `{ mag: -6 }` (a
+  fireball, with a glowing train) for scripted ones; `sky.activeMeteorShowers` and `sky.meteorRates` for HUDs.
+- **Eclipses** (`eclipses: true`): solar eclipses where the date and place really have one (the moon covers the
+  sun, the sky darkens, the corona and prominences show in totality, `night` rises so lamps come on), and lunar
+  eclipses (penumbral shading, the copper umbra with its turquoise edge, moonlight dimmed). The dome's sun is drawn
+  ~3.7× its real size, so near an eclipse the moon is drawn to the same scale: the discs keep their real ratio.
+  `sky.findNextEclipse({ kind: 'solar' })` and `sky.setInstant(e.maxMs)` jump to one; `sky.eclipseOverride =
+  { kind: 'solar', progress }` (−1 … 1) plays one at any time. `sky.eclipse` says what is happening.
+- **Contrails** (`contrails: { traffic, humidity }`, off until `traffic` > 0): aircraft at 9–12 km crossing the sky,
+  each trail forming a few hundred metres behind the engines, spreading with age, drifting with the cloud wind and
+  fading. `humidity` 0 gives trails gone in seconds; 1 persistent ones that spread a kilometre wide over half an
+  hour. `sky.contrails.addAircraft(camera.position, { heading, offset })` sends one over. Trail bodies are aged on
+  the GPU; the CPU builds only each aircraft's head (0.15 ms a frame for a full sky of 32).
+
+```ts
+const sky = new GameSky(scene, pipeline, {
+  sunPath: 'astronomical', latitude: 42.34, longitude: -3.7, date: '2026-08-12', // Burgos
+  meteorRate: 30, contrails: { traffic: 20, humidity: 0.7 },
+});
+const e = sky.findNextEclipse({ kind: 'solar' }); // 2026-08-12 18:29 UTC, total
+if (e) sky.setInstant(e.maxMs);
+```
+
+Cloud Lab (`examples/cloud-lab`) has a control for each (`?meteors=`, `?contrails=`, `?humidity=`, `?eclipse=solar`).
+
 ### 2.5 Node materials vs classic materials
 
 `WebGPURenderer` draws node materials (`MeshStandardNodeMaterial`, `MeshPhysicalNodeMaterial`,
@@ -1408,6 +1447,10 @@ if (ctx && out) {
 
 **`AudioBus`** synthesizes ambient wind, an engine hum (`update(wind, speed, driving)`), impacts, chimes and weapon
 sounds (`playWeaponSfx(kind)`). It uses no audio files.
+`setVolume(v)` (6.19, 0–2, 1 as before) sets its master level, voices a game mixes into `output` included. Both
+`AudioBus` and `MusicDirector` suspend their context while the page is hidden (`suspendWhenHidden`, 6.19) and resume
+it when it's shown, if sound is on. [`docs/AUDIO_REVIEW.md`](./AUDIO_REVIEW.md) reviews the whole audio stack and
+lists what's next (a mixer with categories and ducking, spatial audio, voice limits, sample playback).
 
 **`MusicDirector`** plays moods (`MusicDef`) through `ProceduralMusicEngine`:
 

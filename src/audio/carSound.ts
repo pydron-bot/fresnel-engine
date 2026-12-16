@@ -459,6 +459,15 @@ class CarVoice {
   }
 
   dispose(): void {
+    // 6.19: stop the sources first: looping noise and oscillators keep running (and are kept alive) after a
+    // disconnect.
+    for (const s of this.sources) {
+      try {
+        s.stop();
+      } catch {
+        // Already stopped (or never started).
+      }
+    }
     for (const n of this.nodes) n.disconnect();
     this.nodes.length = 0;
     this.sources.length = 0;
@@ -698,7 +707,11 @@ export class CarEngineAudio {
         else model.start();
         this.model = model;
       }
-      this.tyres ??= new TyreVoice(ctx, this.bank, dest, now);
+      // 6.19: rebuilt with the engine when the context changes (it used to stay bound to the closed one, silent).
+      if (!this.tyres || this.tyres.v.ctx !== ctx) {
+        this.tyres?.v.dispose();
+        this.tyres = new TyreVoice(ctx, this.bank, dest, now);
+      }
       const m = this.engine.model;
       m.step(dt, car.forwardSpeed, car.throttle, car.slip);
       const chance = backfireChance(m);
