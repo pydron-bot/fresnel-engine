@@ -99,12 +99,7 @@ export function evalNightDampCpu(fbmVal: number, kerbDist: number, night: number
   return night * (0.3 + 0.7 * damp) * gutterBias * lkWet;
 }
 
-/**
- * One lamp head's streak in the damp road at world `wp` (xz), as the camera sees it (the original's `pGlint`): the
- * head's reflection point on the road, stretched 3.6 m toward the camera, 1.3 m away and 0.4 m across.
- */
-export function lampGlint(wp: N, lamp: N): N {
-  const cam = cameraPosition as N;
+const lampGlintFn = Fn(([wp, lamp, cam]: [N, N, N]) => {
   const t = cam.y.div(cam.y.add(UB_LAMP_H));
   const at = cam.xz.add(lamp.sub(cam.xz).mul(t)).toVar();
   const toward = cam.xz.sub(at).toVar();
@@ -115,6 +110,22 @@ export function lampGlint(wp: N, lamp: N): N {
   const across = d.x.mul(u.y).sub(d.y.mul(u.x));
   const a = select(along.greaterThan(0), along.div(3.6), along.div(1.3));
   return exp(a.mul(a).negate().sub(across.mul(across).div(0.16)));
+}).setLayout({
+  name: 'feLampGlint',
+  type: 'float',
+  inputs: [
+    { name: 'wp', type: 'vec2' },
+    { name: 'lamp', type: 'vec2' },
+    { name: 'cam', type: 'vec3' },
+  ],
+});
+
+/**
+ * One lamp head's streak in the damp road at world `wp` (xz), as the camera sees it (the original's `pGlint`): the
+ * head's reflection point on the road, stretched 3.6 m toward the camera, 1.3 m away and 0.4 m across.
+ */
+export function lampGlint(wp: N, lamp: N): N {
+  return lampGlintFn(vec2(wp), vec2(lamp), cameraPosition as N);
 }
 
 /**

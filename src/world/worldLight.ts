@@ -140,22 +140,22 @@ export function setLampsOut(heads: ArrayLike<number>, n: number): void {
 
 // ---- Shared TSL (original UB_COMMON / UB_STREET_LIGHT) ----
 
-/** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
-const worldNoiseFn = Fn(([p]: [N]) => {
-  const q = p.toVar();
-  const i = floor(q);
-  const f = fract(q).toVar();
+/** Smoothstepped tileable UV for `worldNoise` (laid-out function so every `ubNoise` call adds 3 nodes instead of 16). */
+const worldNoiseUvFn = Fn(([p]: [N]) => {
+  const i = floor(p);
+  const f = fract(p).toVar();
   const u = f.mul(f).mul(float(3).sub(f.mul(2)));
-  return worldLight.noise.sample(i.add(u).add(0.5).mul(1 / NOISE_SIZE)).r;
-});
+  return i.add(u).add(0.5).mul(1 / NOISE_SIZE);
+}).setLayout({ name: 'feWorldNoiseUv', type: 'vec2', inputs: [{ name: 'p', type: 'vec2' }] });
 
+/** Smooth value noise, 0..1 (tileable 256×256 bilinear fetch with cubic smoothstep): `ubNoise`. */
 export function worldNoise(p: N): N {
-  return worldNoiseFn(p);
+  return worldLight.noise.sample(worldNoiseUvFn(vec2(p))).r;
 }
 
 const worldFbmFn = Fn(([p]: [N]) => {
   const q = p.toVar();
-  return worldNoiseFn(q).mul(0.6).add(worldNoiseFn(q.mul(2.13).add(17)).mul(0.28)).add(worldNoiseFn(q.mul(4.37).add(41)).mul(0.12));
+  return worldNoise(q).mul(0.6).add(worldNoise(q.mul(2.13).add(17)).mul(0.28)).add(worldNoise(q.mul(4.37).add(41)).mul(0.12));
 });
 
 /** `ubFbm`: three octaves of `worldNoise`. */
@@ -230,12 +230,26 @@ export function streetLight(wpIn: N, nIn: N): N {
           If(h.x.greaterThan(9.0e4), () => {
             Break();
           });
-          // Knocked-down lamps (`uOutLamps`) give none; looked up only while any is out.
+          // Knocked-down lamps (`uOutLamps`) give none; looked up in a single loop while any is out.
           const out0 = float(0).toVar();
           const out1 = float(0).toVar();
           If(worldLight.outCount.greaterThan(0), () => {
-            out0.assign(lampOut(h.xy));
-            out1.assign(lampOut(h.zw));
+            Loop(OUT_LAMP_SLOTS / 2, ({ i: oi }: { i: N }) => {
+              If(oi.mul(2).greaterThanEqual(worldLight.outCount), () => {
+                Break();
+              });
+              const o = (worldLight.outLamps.element(oi) as N).toVar();
+              const a0 = h.xy.sub(o.xy);
+              const b0 = h.xy.sub(o.zw);
+              If(dot(a0, a0).lessThan(0.25).or(dot(b0, b0).lessThan(0.25)), () => {
+                out0.assign(1);
+              });
+              const a1 = h.zw.sub(o.xy);
+              const b1 = h.zw.sub(o.zw);
+              If(dot(a1, a1).lessThan(0.25).or(dot(b1, b1).lessThan(0.25)), () => {
+                out1.assign(1);
+              });
+            });
           });
           sum.addAssign(lampTerm(wp, n, h.xy).mul(float(1).sub(out0)));
           If(h.z.lessThan(9.0e4), () => {
@@ -247,6 +261,40 @@ export function streetLight(wpIn: N, nIn: N): N {
     return worldLight.lampColor.mul(sum.mul(worldLight.night));
   })();
 }
+
+/** One siren light bar's contribution at wp with normal n (`ubSirenWash` inner term). */
+const sirenTermFn = Fn(([wp, n, s]: [N, N, N]) => {
+  const L = vec3(s.x, 1.8, s.y).sub(wp).toVar();
+  const d2 = dot(L, L).toVar();
+  const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
+  const reach = max(float(1).sub(d2.div(420)), 0);
+  return ndl.mul(reach).mul(reach).mul(s.z).mul(float(14).div(d2.add(10)));
+}).setLayout({
+  name: 'feSirenTerm',
+  type: 'float',
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'n', type: 'vec3' },
+    { name: 's', type: 'vec4' },
+  ],
+});
+
+/** Strobe colour and intensity for `sirenWash`. */
+const sirenShadeFn = Fn(([sum, time, night]: [N, N, N]) => {
+  const phase = fract(time.mul(2.5)).toVar();
+  const half = fract(phase.mul(2)).toVar();
+  const strobe = smoothstep(0, 0.06, half).mul(float(1).sub(smoothstep(0.55, 0.85, half)));
+  const col = select(phase.lessThan(0.5), vec3(0.12, 0.28, 1.0), vec3(1.0, 0.07, 0.05));
+  return col.mul(sum).mul(strobe).mul(night.mul(0.7).add(0.3));
+}).setLayout({
+  name: 'feSirenShade',
+  type: 'vec3',
+  inputs: [
+    { name: 'sum', type: 'float' },
+    { name: 'time', type: 'float' },
+    { name: 'night', type: 'float' },
+  ],
+});
 
 /**
  * Police light bars washing what's round them red and blue (`ubSirenWash`), on the cars' own strobe (blue the first
@@ -264,21 +312,30 @@ export function sirenWash(wpIn: N, nIn: N): N {
       Loop(SIREN_SLOTS, ({ i }: { i: N }) => {
         const s = (worldLight.sirens.element(i) as N).toVar();
         If(s.z.greaterThan(0), () => {
-          const L = vec3(s.x, 1.8, s.y).sub(wp).toVar();
-          const d2 = dot(L, L).toVar();
-          const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
-          const reach = max(float(1).sub(d2.div(420)), 0);
-          sum.addAssign(ndl.mul(reach).mul(reach).mul(s.z).mul(float(14).div(d2.add(10))));
+          sum.addAssign(sirenTermFn(wp, n, s));
         });
       });
     });
-    const phase = fract(worldLight.time.mul(2.5));
-    const half = fract(phase.mul(2));
-    const strobe = smoothstep(0, 0.06, half).mul(float(1).sub(smoothstep(0.55, 0.85, half)));
-    const col = select(phase.lessThan(0.5), vec3(0.12, 0.28, 1.0), vec3(1.0, 0.07, 0.05));
-    return col.mul(sum).mul(strobe).mul(worldLight.night.mul(0.7).add(0.3));
+    return sirenShadeFn(sum, worldLight.time, worldLight.night);
   })();
 }
+
+/** One explosion flash's contribution at wp with normal n (`ubBlastFlash` inner term). */
+const blastTermFn = Fn(([wp, n, b]: [N, N, N]) => {
+  const L = vec3(b.x, 2.2, b.y).sub(wp).toVar();
+  const d2 = dot(L, L).toVar();
+  const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
+  const reach = max(float(1).sub(d2.div(900)), 0);
+  return ndl.mul(reach).mul(b.z).mul(float(40).div(d2.add(12)));
+}).setLayout({
+  name: 'feBlastTerm',
+  type: 'float',
+  inputs: [
+    { name: 'wp', type: 'vec3' },
+    { name: 'n', type: 'vec3' },
+    { name: 'b', type: 'vec4' },
+  ],
+});
 
 /** An explosion's flash on what's round it (`ubBlastFlash`): hot orange-white, out to about 30 m. */
 export function blastFlash(wpIn: N, nIn: N): N {
@@ -292,11 +349,7 @@ export function blastFlash(wpIn: N, nIn: N): N {
       Loop(BLAST_SLOTS, ({ i }: { i: N }) => {
         const b = (worldLight.blasts.element(i) as N).toVar();
         If(b.z.greaterThan(0), () => {
-          const L = vec3(b.x, 2.2, b.y).sub(wp).toVar();
-          const d2 = dot(L, L).toVar();
-          const ndl = max(dot(n, L).mul(inverseSqrt(d2.add(1e-4))), 0);
-          const reach = max(float(1).sub(d2.div(900)), 0);
-          sum.addAssign(ndl.mul(reach).mul(b.z).mul(float(40).div(d2.add(12))));
+          sum.addAssign(blastTermFn(wp, n, b));
         });
       });
     });
