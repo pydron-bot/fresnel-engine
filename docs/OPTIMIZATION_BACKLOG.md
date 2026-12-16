@@ -21,14 +21,21 @@ real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How rel
   CPU −0.4 to −1.5 ms; high tier −0.8 to −1.1 ms GPU over all passes. Details in CHANGELOG 6.17.0;
   `scripts/view-cull-check.mjs` re-measures.
 
-### 2. Cheaper shadows
-- **Measured:** shadows are about 1.2 ms of Curbside's ~3.3 ms phone frame, and every caster is drawn whole into
-  each shadow map.
-- **Options, measure each first:**
-  - cull casters to each cascade's own view (per instance, with the culler's kernels against the shadow camera);
-  - skip small or distant casters (a projected-size threshold per cascade);
-  - cache static casters' shadows and redraw only moving objects into them.
-- Likely the biggest remaining GPU item on phones.
+### 2. Cheaper shadows: measured 2026-12-15, no-go for now
+- **The premise was wrong.** The "~1.2 ms of shadows" counted every orthographic pass, and most of those are the post
+  chain's full-screen quads. Measured on their own (`scripts/shadow-probe.mjs`, P1000, 1280×720):
+  - Phone: the sun's shadow map is **0.20–0.23 ms** (8–10 draws, 33k triangles; traffic casts no shadows on Phone).
+    The full-screen quads are ~1.0 ms; the camera pass 1.8–2.3 ms.
+  - High: 0.67–1.07 ms (26–47 draws, up to 152k triangles; the traffic was ~85k of them, drawn whole).
+- **Caster culling was built and measured, then dropped.** A shadow twin per casting batch, culled to the sun's shadow
+  box (an `InstanceCuller` extension wrapping three's `ShadowBaseNode.getShadowRenderObjectFunction`), cut the High
+  shadow map from 141k to 43k triangles. Frames alternating on / off: 0.67 vs 0.69 ms, 0.92 vs 0.93, 1.07 vs 1.00:
+  no change. The pass is bound by fill and fixed cost (a 2048² map, the merged building meshes covering it), not by
+  vertices. Not worth a three.js prototype patch.
+- Left to try if shadows matter later: a smaller map or a cheaper filter on High (a quality call), or caching the
+  static casters' map between light steps (the light only turns every ~0.4 s, `SHADOW_DIR_STEP`, but the box follows
+  the camera, so the cache would need a bigger, rarely moved box). The post chain's full-screen quads (~1.0 ms on Phone,
+  ~4 ms on High) are the bigger target.
 
 ### 3. Fewer CPU draw calls
 - **Measured:** Render Lab on the P1000 is CPU-bound (~26 ms of CPU a frame). Indirect draws (6.16) don't reduce
