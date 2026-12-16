@@ -37,6 +37,47 @@
       a.btn.primary { background: #2674d8; border-color: #6ab5ff; }
       a.btn.auto { background: rgba(15, 157, 120, 0.28); border-color: rgba(94, 242, 200, 0.5); color: #bfffe9; }
       a.btn:hover { filter: brightness(1.15); }
+      /* What's new: CHANGELOG.md (hub/changelog.ts). */
+      .news { margin-top: 44px; }
+      .news h2.sec { font-size: 21px; color: #7fd8ff; margin-bottom: 6px; }
+      .news .sec-sub { color: #a7bad0; font-size: 13.5px; margin-bottom: 16px; }
+      .news .sec-sub a { color: #bfeaff; }
+      .rels { display: flex; flex-direction: column; gap: 10px; }
+      .rel { background: rgba(16, 24, 38, 0.84); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; }
+      .rel[open] { border-color: rgba(127,216,255,0.4); }
+      .rel summary {
+        list-style: none; cursor: pointer; padding: 13px 16px; display: flex; gap: 14px; align-items: baseline;
+      }
+      .rel summary::-webkit-details-marker { display: none; }
+      .rel summary::before { content: '▸'; color: #7fd8ff; font-size: 12px; transition: transform 0.15s; }
+      .rel[open] summary::before { transform: rotate(90deg); }
+      .rel-ver {
+        flex: none; font-weight: 700; font-size: 13px; padding: 2px 9px; border-radius: 999px;
+        background: rgba(127,216,255,0.16); color: #bfeaff; font-variant-numeric: tabular-nums;
+      }
+      .rel-heads { display: flex; flex-direction: column; gap: 3px; font-size: 14px; color: #e3edf8; line-height: 1.4; }
+      /* Open, the body's own headings say the same. */
+      .rel[open] .rel-heads { display: none; }
+      .rel-body { padding: 0 20px 16px 44px; font-size: 13px; color: #b7c6d8; line-height: 1.55; }
+      .rel-body h4 { color: #eef4fc; font-size: 14px; margin: 16px 0 6px; }
+      .rel-body h4:first-child { margin-top: 2px; }
+      .rel-body ul { padding-left: 18px; margin: 4px 0; }
+      .rel-body li { margin: 3px 0; }
+      .rel-body p { margin: 6px 0; }
+      .rel-body code, .rel-heads code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em;
+        background: rgba(255,255,255,0.07); padding: 1px 4px; border-radius: 4px; color: #d6ecff;
+      }
+      .rel-body b { color: #eef4fc; }
+      .news .more { margin-top: 12px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+        padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.16); color: #eef4fc; background: rgba(255,255,255,0.08); }
+      .news .more:hover { filter: brightness(1.15); }
+      .rel-err, .rel-loading { color: #a7bad0; font-size: 13px; }
+      @media (max-width: 600px) {
+        .rel summary { flex-wrap: wrap; gap: 6px 10px; }
+        .rel-heads { flex-basis: 100%; }
+        .rel-body { padding: 0 14px 14px 22px; }
+      }
     </style>
   </head>
   <body>
@@ -169,6 +210,12 @@
           </div>
         </div>
       </div>
+      <section class="news" aria-labelledby="news-title">
+        <h2 class="sec" id="news-title">What's new</h2>
+        <p class="sec-sub">Every release, newest first, from the engine's <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG.md</a>.</p>
+        <div id="changelog"><p class="rel-loading">Loading the changelog…</p></div>
+      </section>
     </div>
+    <script type="module" src="./hub/changelog.ts"></script>
   </body>
 </html>

@@ -1,5 +1,16 @@
 # Changelog
 
+## 6.18.1
+
+### Landing page: "What's new", from the changelog
+- The demo hub (`examples/index.html`) ends with every release, newest first, read from `CHANGELOG.md` at build time
+  (`examples/hub/changelog.ts`, Vite's `?raw`), so it is never out of date. The newest release is open; the next
+  four are collapsed to their headlines; "Show all" brings the rest. A release's notes are rendered from the
+  changelog's markdown (headings, nested bullets, `code`, **bold**, everything escaped) when it is first opened.
+- The changelog is its own chunk, loaded after the cards have painted.
+- New tests: `tests/hubChangelog.test.ts` (every release of the real changelog parses and renders; the newest is the
+  package's version).
+
 ## 6.18.0
 
 ### Curbside: crossing to another map no longer reloads the page (or lands on the title screen)
