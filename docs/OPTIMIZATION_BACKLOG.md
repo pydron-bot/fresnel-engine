@@ -1,6 +1,6 @@
 # Optimization backlog (written 2026-12-15, after 6.16.0)
 
-Performance work to do later, in suggested order. Updated 2026-12-15 after 6.17.2: items 1–3 and the post chain
+Performance work to do later, in suggested order. Updated 2026-12-16 after 6.17.3: items 1–3 and most of the post chain
 (item 0) are done or measured; item 4 is on another branch; the rest are open. Items 1–3 rest on measurements from the 6.16 occlusion study
 (`docs/OCCLUSION_STUDY.md`, Quadro P1000, Curbside on the `phone` tier at 1280×720). Items 4–10 are standard
 techniques the engine doesn't have yet, unmeasured: measure the cost first, with `scripts/occlusion-probe.mjs`, the
@@ -11,7 +11,7 @@ real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How rel
 
 ## Backed by measurements
 
-### 0. The post chain's full-screen passes: Phone done in 6.17.2, High open
+### 0. The post chain's full-screen passes: Phone done in 6.17.2, High's idle effects in 6.17.3, rest open
 Found while measuring item 2: after the camera pass, the post chain is the biggest GPU cost. `scripts/post-pass-probe.mjs`
 gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Curbside idle view).
 - **Phone (done, 6.17.2).** The chain was four full-screen passes at the canvas size (998×561, `renderScale` 0.78
@@ -29,8 +29,16 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
   taps), SSR −0.75, bloom −0.34.
   - Tried: motion blur taking 1 tap instead of 10 where a pixel moves less than half a pixel. No change standing still
     (9.14 vs 9.13 ms): the cost is the texture pass before the blur and the velocity target, not the taps. Dropped.
-  - Next ideas: fold motion blur into a pass that already reads the colour (no extra texture boundary); run the blur
-    and SMAA at the same boundary; half-resolution SSR composite; check which texture pass is the 0.48 ms one.
+  - **Done (6.17.3):** SSR and motion blur are latched for the session on High (so a wet road or a fast drive never
+    rebuilds the chain) but did all their work at strength 0. Now SSR skips its passes and motion blur's texture pass
+    shrinks to 1×1 while their strength is 0: standing in dry weather 9.14 → 8.39 ms, chase view 10.47 → 10.27 ms,
+    no compile or node build when they turn on mid-game.
+  - What's left of the gap to "effects off" (~1.1 ms): the velocity target of the scene pass and the reflectivity
+    target of the pre-pass are still written while the effects idle. Dropping them needs a chain rebuild, which the
+    latching exists to avoid.
+  - Next ideas: fold motion blur into a pass that already reads the colour (no extra texture boundary while it's on);
+    half-resolution SSR composite; the bloom's full-resolution source copy (0.42 ms: its input is the late layer's
+    composite, not a texture); SMAA's input texture pass (0.48 ms).
 
 
 ### 1. Per-instance frustum culling for big batches: done in 6.17.0

@@ -727,8 +727,8 @@ export class GamePipeline {
    *    FX meshes …; objects with `userData.noPrewarm` stay as they are),
    *  - empty instanced meshes drawn with one instance,
    * then restores everything. `runtimeEffects` latches the faded runtime effects (`setSsr` / `setMotionBlur`) this
-   * tier allows, so the first wet road or fast drive does not rebuild the post chain (they stay compiled at strength 0:
-   * the price is their GPU cost when idle; see {@link RUNTIME_EFFECT_TIERS}). DoF has no fade (it would show), so it
+   * tier allows, so the first wet road or fast drive does not rebuild the post chain (they stay compiled at strength 0;
+   * since 6.17.3 they idle there: SSR skips its passes, motion blur's shrinks to a pixel; see {@link RUNTIME_EFFECT_TIERS}). DoF has no fade (it would show), so it
    * is not prewarmable this way: switch it at a menu (photo mode).
    *
    * **Parallel compile (default).** First, "record" frames walk the real chain (every pass: shadow maps, pre-passes,

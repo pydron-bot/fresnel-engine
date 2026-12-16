@@ -1,5 +1,25 @@
 # Changelog
 
+## 6.17.3
+
+### Latched SSR and motion blur cost nothing at strength 0 (High, Ultra)
+- `setSsr` / `setMotionBlur` keep their effects compiled once enabled (no chain rebuild when a road dries or the car
+  slows), but at strength 0 they still did all their GPU work. Curbside's own comment ("Gate SSR strictly on real road
+  wetness so clear daytime pays zero SSR cost!") wasn't true: on dry roads and on foot, High paid for both.
+- **Refined SSR** (`RefinedSSRNode`, new `active` input) skips its depth pyramid, trace and history passes while the
+  chain's SSR strength is 0, and restarts its history when it resumes. Its composite passes the frame through
+  (a branch on a uniform).
+- **Motion blur** at strength 0 passes the frame through, and its texture pass renders into a 1×1 viewport. (Not
+  skipped outright: skipping three's RTT render made it rebuild other passes' materials whenever the blur started or
+  stopped, 45 ms hitches on a P1000.)
+- Both still run in full during the prewarm and the chain's first 8 live frames, so their materials build with the
+  chain's.
+- **Measured on a Quadro P1000** (`scripts/post-pass-probe.mjs`, Curbside High, 1280×720): standing in dry weather
+  9.14 → 8.39 ms of GPU a frame (−8%); chase view 10.47 → 10.27 ms; rain (SSR on) unchanged. Turning SSR and motion
+  blur on mid-game (rain, fast driving): 0 pipelines and 0 node builds after warm-up, as before. Frozen shots match
+  6.17.2 (0.4% of pixels differ, from animated people and the weapon's sway; two shots of 6.17.2 differ by 1.3%).
+- New tests: `tests/postIdleEffects6173.test.ts`.
+
 ## 6.17.2
 
 ### Phone post chain: two full-screen passes instead of four
