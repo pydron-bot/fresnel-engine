@@ -1708,6 +1708,52 @@ Habits that keep frames fast:
 
 ---
 
+### 11.4 Occlusion culling (WebGPU, 6.16)
+
+`OcclusionCuller` (`src/webgpu/core/occlusion.ts`) skips instances hidden behind nearer geometry, on the GPU:
+
+```ts
+const occlusion = new OcclusionCuller(pipeline.renderer);
+occlusion.register(trees, { pad: 1.2 });   // an InstancedMesh: write instanceMatrix / count as usual
+occlusion.register(bigBlock);              // a plain mesh counts as a batch of one
+pipeline.setDeps({ ...deps, occlusion });  // buildPost(…, { …deps, occlusion }) without GamePipeline
+pipeline.set('occlusion', true);           // on by default from Medium up; Phone and Low default off
+```
+
+Each frame it works in two steps, around the depth pre-pass:
+
+1. A compute pass picks the instances visible last frame that are inside the view now. The pre-pass draws them.
+2. A farthest-depth pyramid is built from that depth. Every instance's box is tested against it, and only the
+   visible ones reach the main pass (compacted on the GPU, indirect draws).
+
+Nothing pops: the depth is this frame's real geometry from this camera. A newly visible instance is drawn the frame
+it appears; it is missing only from that frame's pre-pass depth (AO / SSR, one frame).
+
+What to know:
+
+- **Only the culled camera's passes skip instances.** Shadow maps, mirrors, probes, other cameras and orthographic
+  (top-down) views draw the whole batch. Each batch gets a twin child mesh for the culled view
+  (`setRenderObjectFunction`).
+- **Bounds must hold the mesh.** The test uses the geometry's bounding box per instance, grown by `pad` (default
+  5 cm, 55 cm when the material moves vertices). Don't register terrain displaced in a shader, GPU-placed particles,
+  skinned or morphing meshes. Multi-material meshes are skipped.
+- **Cost:** about 0.2 ms of compute on a Quadro P1000 for 6 batches (a pyramid plus a few tiny dispatches per batch).
+  Register instanced batches and heavy meshes, not every prop.
+- **Draws don't go down:** each batch still issues its indirect draw (empty when everything is culled). Triangles
+  and vertex/shading work do.
+- **A depth pre-pass is required.** With `occlusion` on, the chain keeps the pre-pass even where `mobileBandwidth`
+  would drop it. That's why Phone and Low default off.
+- **WebGL 2:** off. There are no compute shaders, storage buffers or indirect draws there.
+- **Debug:** Show → `occlusion culling` draws the culled instances in pink through everything. `occlusion.stats`
+  holds the live counters (instances culled by frustum vs occlusion, drawn, triangles occluded), read back every 30
+  frames. Render Lab prints them in its stats line.
+- **Where it pays:** dense, layered scenes. In Render Lab's forest it removes 700+ hidden trees and flowers (~130k
+  triangles) and 1.3–2.4 ms of ~20 ms in the densest views. Curbside's City is open streets with props in front of
+  façades: occlusion saves nothing measurable there (`docs/OCCLUSION_STUDY.md`), so Curbside doesn't register its
+  batches.
+- **Check it** with `scripts/occlusion-check.mjs` (real GPU). It compares screenshots with culling on and off,
+  standing and along a moving path, and times both. To measure a new scene first, use `scripts/occlusion-probe.mjs`.
+
 ## 12. Migrating from 4.x / 5.0
 
 The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:

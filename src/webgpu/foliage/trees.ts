@@ -334,6 +334,8 @@ export interface Forest {
   update(camera: THREE.Camera, opts: ForestOptions): void;
   /** Swap forest to 2 low-poly solid LOD1 draws during planar water mirror rendering; returns restore callback. */
   enterMirrorLowLod(): () => void;
+  /** 6.16: the instanced tree batches (LOD0/LOD1 per species) to register with an `OcclusionCuller` (wind sway: pad 1.2 m). */
+  readonly occlusionBatches: THREE.InstancedMesh[];
   dispose(): void;
 }
 
@@ -730,6 +732,7 @@ export function buildForest(world: WorldQuery, renderer: THREE.WebGPURenderer, w
 
   return {
     group,
+    occlusionBatches: [lod0Meshes[0].mesh, lod0Meshes[1].mesh, lod1Meshes[0].mesh, lod1Meshes[1].mesh],
     enterMirrorLowLod() {
       savedTreeVis[0] = lod0Meshes[0].mesh.visible;
       savedTreeVis[1] = lod0Meshes[1].mesh.visible;

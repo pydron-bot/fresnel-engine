@@ -2,6 +2,7 @@ import * as THREE from 'three/webgpu';
 import { createGpuRenderer } from '../../src/webgpu/core/renderer';
 import { setGpuAssetBase } from '../../src/webgpu/core/assets';
 import { GpuTimer } from '../../src/webgpu/core/timing';
+import { OcclusionCuller } from '../../src/webgpu/core/occlusion';
 import { Diagnostics } from '../../src/webgpu/tools/diagnostics';
 import { BENCH_TARGETS, BenchmarkRunner, type BenchTarget } from '../../src/webgpu/tools/benchmark';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -123,6 +124,17 @@ const carShowcase = buildCarShowcase(WORLD, scene);
 world.notInMirror.push(computeGpu.swarmMesh, carShowcase.galleryGroup, carShowcase.carGroup);
 const forest = buildForest(WORLD, renderer, world.wind, world.pbr);
 scene.add(forest.group);
+// 6.16: GPU occlusion culling of the trees (WebGPU; the `occlusion` setting, Show → occlusion culling).
+const occlusion = new OcclusionCuller(renderer);
+for (const m of forest.occlusionBatches) occlusion.register(m, { pad: 1.2 });
+// The shoreline flowers and reeds (instanced, wind-swayed) and the heavy static exhibits (plain meshes ≥ 4k triangles).
+world.polish.floraGroup.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) occlusion.register(o as THREE.Mesh, { pad: 0.6 }); });
+world.batchG.group.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+  const g = m.geometry;
+  if ((g.index ? g.index.count : g.attributes.position?.count ?? 0) / 3 >= 4000) occlusion.register(m);
+});
 const grass = buildGrass(WORLD, world.wind, world.pbr);
 scene.add(grass.group);
 // Skip instanced grass in the water's planar reflection (saves ~15–80 draws per frame in the mirror pass).
@@ -387,6 +399,7 @@ function rebuildPost(): void {
     fluid3d,
     vsmPages,
     prePassCull: prePassCullConfig,
+    occlusion,
   });
 }
 
@@ -1366,7 +1379,7 @@ function frame(): void {
       : `<span title="No GPU timestamp queries here (${isWebGPU ? 'WebGPU\'s timestamp-query feature' : 'EXT_disjoint_timer_query_webgl2'}).">gpu n/a</span>`;
     // On phones the part in .td-more shows only once the stats are tapped; .td-tap (the GPU time per section)
     // shows on a tap anywhere.
-    ui.setStats(`${fps.toFixed(0)} fps · ${ms.toFixed(1)} ms · cpu ${cpuMs.toFixed(1)} · ${gpuText}<span class="td-more"> · ${info.drawCalls} draws · ${(info.triangles / 1e6).toFixed(2)}M tris · ${size.x}×${size.y}${s.dynRes ? ` (×${scale.toFixed(2)})` : ''} · grass ${(grass.total() / 1000).toFixed(0)}k</span>${gpu.supported ? `<span class="td-tap"> · gpu: ${gpu.breakdown()}</span>` : ''}`);
+    ui.setStats(`${fps.toFixed(0)} fps · ${ms.toFixed(1)} ms · cpu ${cpuMs.toFixed(1)} · ${gpuText}<span class="td-more"> · ${info.drawCalls} draws · ${(info.triangles / 1e6).toFixed(2)}M tris · ${size.x}×${size.y}${s.dynRes ? ` (×${scale.toFixed(2)})` : ''} · grass ${(grass.total() / 1000).toFixed(0)}k${occlusion.active ? ` · trees culled: ${occlusion.stats.occlusionCulled} hidden, ${occlusion.stats.frustumCulled} off-screen, ${occlusion.stats.drawn} drawn` : ''}</span>${gpu.supported ? `<span class="td-tap"> · gpu: ${gpu.breakdown()}</span>` : ''}`);
   }
   // Dynamic resolution: every 1.5 s, step the scale toward ~60 fps.
   dynTimer += dt;
@@ -1415,4 +1428,4 @@ try {
 renderer.setAnimationLoop(frame);
 
 // A handle for poking from the console.
-Object.assign(window, { td: { s, world, camera, controls, renderer, apply, probe, gpu, wao, mud, forest, grass, tour, soundscape, computeGpu, character, carShowcase, backend: backendName, bench: runBenchmark, get post() { return post; }, get csm() { return csm; }, get diag() { return diag; } } });
+Object.assign(window, { td: { s, world, camera, controls, renderer, apply, probe, gpu, wao, mud, forest, occlusion, grass, tour, soundscape, computeGpu, character, carShowcase, backend: backendName, bench: runBenchmark, get post() { return post; }, get csm() { return csm; }, get diag() { return diag; } } });

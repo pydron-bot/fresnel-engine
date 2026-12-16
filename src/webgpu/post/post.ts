@@ -42,6 +42,7 @@ import {
 import type { ComputeGpuSystem } from '../compute/computeGpu';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
+import type { OcclusionCuller } from '../core/occlusion';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -113,7 +114,7 @@ export interface PostOutputOptions {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -522,6 +523,8 @@ export interface BatchEPostDeps {
   fluid3d?: Fluid3DSystem;
   vsmPages?: VirtualShadowMap;
   prePassCull?: PrePassCullConfig;
+  /** 6.16: GPU occlusion culling of registered instanced batches around the depth pre-pass (`occlusion` setting). */
+  occlusion?: OcclusionCuller;
 }
 
 export function buildPost(
@@ -533,7 +536,7 @@ export function buildPost(
 ): Post {
   // Show → shader features is an overlay panel, world occlusion / water cascades / clusters / LOD error / terrain VT & LOD /
   // energy loss / material complexity are drawn by the materials themselves, and history length replaces the finished image at the end.
-  const view = ['shader features', 'history length', 'world occlusion', 'GI probes', 'probe variance', 'water cascades', 'clusters', 'LOD error', 'terrain VT pages', 'terrain LOD', 'energy loss', 'material complexity'].includes(String(s.view)) ? 'final' : String(s.view);
+  const view = ['occlusion culling', 'shader features', 'history length', 'world occlusion', 'GI probes', 'probe variance', 'water cascades', 'clusters', 'LOD error', 'terrain VT pages', 'terrain LOD', 'energy loss', 'material complexity'].includes(String(s.view)) ? 'final' : String(s.view);
   // Show → SSR hits / SSR steps: the refined trace's debug output, whatever the SSR settings.
   const ssrDebug: SSRDebug = view === 'SSR hits' ? 'hits' : view === 'SSR steps' ? 'steps' : 'off';
   const cloudCostView = view === 'cloud cost';
@@ -608,7 +611,10 @@ export function buildPost(
   const needDepth = needNormal || final || cloudCostView || froxelSliceView || lightCellView || fluidVelocityView || sssSamplesView || giSourceView || giVolumesView || vrsRateView || tileShaderView || hwSwRasterView || cocTilesView || taaRejectionView || view === 'depth' || view === 'quad utilisation';
   // H2: Mobile / iGPU bandwidth pass — when normals/SSR/GI/MSAA are all off and mobileBandwidth is enabled,
   // drop the redundant depth pre-pass and read `scenePass.getTextureNode('depth')` directly (~35% fewer draws!).
-  const skipPrePass = !!s.mobileBandwidth && !needNormal && s.aa !== 'MSAA 4×' && dofMode !== 'three.js' && view !== 'depth';
+  // 6.16: occlusion culling tests against the pre-pass depth, so it keeps the pre-pass.
+  const occ = batchE?.occlusion?.supported ? batchE.occlusion : null;
+  const occWanted = !!occ && !!s.occlusion && final;
+  const skipPrePass = !!s.mobileBandwidth && !needNormal && s.aa !== 'MSAA 4×' && dofMode !== 'three.js' && view !== 'depth' && !occWanted;
   let prePass: ReturnType<typeof pass> | null = null;
   let runPrePassDepthZero: ((r: THREE.WebGPURenderer) => void) | null = null;
   let frameSeq = 0;
@@ -647,8 +653,11 @@ export function buildPost(
         }
         if (cull.grassCull) restoreGrass = cull.grassCull(cp, grassPreDist);
       }
+      occ?.beginDepthPass(camera);
       try {
-        return draw(frame);
+        const r = draw(frame);
+        occ?.endDepthPass(prePass!.renderTarget.depthTexture);
+        return r;
       } finally {
         restoreGrass?.();
         if (cull) {
@@ -686,6 +695,10 @@ export function buildPost(
       depthOnly.lights = false;
       prePass.overrideMaterial = depthOnly;
     }
+  }
+  if (occ) {
+    occ.active = occWanted && !!prePass;
+    occ.debug = String(s.view) === 'occlusion culling';
   }
   if (view === 'wireframe') scenePass.overrideMaterial = own(new THREE.MeshBasicNodeMaterial({ color: 0x9fe8ff, wireframe: true }));
 
