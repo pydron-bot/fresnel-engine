@@ -53,3 +53,12 @@ file there has no entry.
 - **webgpu-water** (Copyright (c) 2026 Su, MIT Licence, <https://github.com/jeantimex/webgpu-water>):
   volume-conserving sphere-to-water column displacement (`volumeInSphere` / `moveSphere` formulation) adapted in
   `src/webgpu/water/disturbers.ts`.
+
+## Data built into the engine
+
+### Yale Bright Star Catalogue (6.16 night sky)
+
+- The star field's catalogue: *The Bright Star Catalogue*, 5th revised ed., D. Hoffleit & W. H. Warren Jr. (1991),
+  distributed freely by the Harvard–Smithsonian Center for Astrophysics, via Bretton Wade's JSON conversion
+  (<https://github.com/brettonw/YaleBrightStarCatalog>, MIT, © 2016 Bretton Wade). It is packed into the engine
+  source by scripts/build-stars.mjs; no file under examples/public/assets.
