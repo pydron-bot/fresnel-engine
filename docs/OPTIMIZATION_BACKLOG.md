@@ -81,12 +81,13 @@ gives each render pass's GPU time, named by what it draws (P1000, 1280×720, Cur
 
 ## Standard techniques, measure first
 
-### 4. Shader-compile stalls
-- In progress elsewhere (2026-12-15): branch `ext/stall-shaders` splits the island ground and paving materials
-  (`docs/stall-shaders/REPORT.md` there). Check it before starting this item.
-- Two materials still take 0.7–1.6 s to compile on a tier change on a P1000: `curbside-island-ground` and
-  `curbside-island-paving` (`docs/tier-freeze-fix/REPORT.md`, `docs/STATUS.md` known gaps).
-- Split those materials. Look at a persistent pipeline cache across visits.
+### 4. Shader-compile stalls: done (`ext/stall-shaders` merged in 6.18.0; persistent cache & determinism audit on `ext/perf-shader-cache`)
+- Material splits (`curbside-island-ground`, `curbside-island-paving`) shipped in 6.18.0 (`docs/stall-shaders/REPORT.md`): 0 tasks > 250 ms on High → Phone tier change.
+- `src/webgpu/core/shaderCache.ts` (`ShaderWarmupCache`, `attachShaderBuildMonitor`, wired into `GamePipeline.shaderCache`): persists a per-`(version, backend, tier)` warmup manifest in `localStorage`, monitors single-material JS node-build stalls (`stallsOver(250)`), and audits cross-visit WGSL determinism (`hashShaderSource`, `auditDeterminism`).
+- **Persistent pipeline cache across visits (measured on Quadro P1000, WebGPU, Curbside High, persistent Chromium profile):**
+  - **0 stalls > 250 ms** across all 121 tracked materials (`curbside-paving-walks` 176.5–182.8 ms, `curbside-island-ground` 120.0–125.1 ms, `RTT` 116.4–204.4 ms).
+  - **121 / 121 materials (100% hitRate, 0 mismatches)** generate byte-identical WGSL across visits, so Dawn's native disk pipeline cache hits cleanly.
+  - Cold vs warm prewarm: `21,978 → 21,490 ms` (`−488 ms` / `−2.2%`). WebGPU intentionally does not expose binary `VkPipelineCache` blobs to JS; the remaining ~21 s is three r186's JS-side `WGSLNodeBuilder.build()` AST traversal across ~695 pipelines (time-sliced behind the loading screen).
 
 ### 5. LOD beyond trees: done on `ext/perf-lod`
 - `src/webgpu/core/meshLod.ts`: automatic deterministic vertex-clustering simplification (`simplifyGeometry`), 12-triangle oriented box proxies (`buildBoxProxyGeometry`), projected pixel-diameter selection with hysteresis (`projectedScreenDiameter`, `selectLodIndex`), and cardinal horizontal impostors for far city blocks (`bakeBlockImpostor`, `BlockImpostorBatch`).

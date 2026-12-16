@@ -34,6 +34,7 @@ import { buildPost, CHAIN_KEYS, dropRenderObjects, setPostPrewarming, type Batch
 import { PerfProbe } from '../core/perfProbe';
 import { InstanceCuller } from '../core/instanceCuller';
 import { distantShadingUniforms } from '../core/distantShading';
+import { attachShaderBuildMonitor, ShaderWarmupCache } from '../core/shaderCache';
 import type { LateLayer } from '../post/lateLayer';
 import type { CloudSystem } from '../sky/clouds';
 import { FrameOverrides } from './frameOverrides';
@@ -341,6 +342,9 @@ export class GamePipeline {
   readonly governor: GpuBudgetGovernor;
   /** GPU timestamp query reader (active when `renderer.trackTimestamp` is true). */
   readonly gpuTimer: GpuTimer | null;
+  /** Persistent shader warmup manifest & WGSL determinism / compile-stall monitor (Item 4). */
+  readonly shaderCache: ShaderWarmupCache;
+  private readonly detachShaderMonitor: () => void;
   private lastRenderTs = 0;
   private readonly unbindResize: () => void;
   private readonly onFatal: (m: string) => void;
@@ -420,6 +424,9 @@ export class GamePipeline {
     this.perf = PerfProbe.attach(info.renderer);
     this.instanceCuller = new InstanceCuller(info.renderer);
     this.gpuTimer = new GpuTimer(info.renderer);
+    this._tier = opts.tier ?? tierFromUrlOrDevice();
+    this.shaderCache = new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
+    this.detachShaderMonitor = attachShaderBuildMonitor(info.renderer, this.shaderCache);
     const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const urlGov = urlP?.get('governor') === '1' || urlP?.get('governor') === 'true';
     const urlBudget = Number(urlP?.get('budgetMs') ?? NaN);
@@ -444,7 +451,6 @@ export class GamePipeline {
     this.onApplyingChange = opts.onApplyingChange;
     this.world = opts.world ?? createWorldQuery();
     this.deps = opts.deps ?? null;
-    this._tier = opts.tier ?? tierFromUrlOrDevice();
     this.bloomStrength = opts.bloomStrength ?? 0.4;
     this.output = { toneMap: opts.toneMapNode ?? null, bloomThreshold: opts.bloomThreshold === true };
     Object.assign(this.userOverrides, opts.settings ?? {});
@@ -526,6 +532,7 @@ export class GamePipeline {
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
+    this.shaderCache.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty(`tier:${tier}`);
@@ -550,6 +557,7 @@ export class GamePipeline {
     if (this.bloomStrength <= 0) this.settings.bloom = 'off';
     this.governor.setBaseRenderScale(Number(this.settings.renderScale ?? 1));
     this.governor.reset();
+    this.shaderCache.setTier(this._tier);
     this.applyRendererSettings();
     this.resize();
     this.markDirty('clearOverrides');
@@ -914,8 +922,10 @@ export class GamePipeline {
       this.perf.markWarm();
       this.warmSettleFrames = Math.max(0, Math.round(opts.settleFrames ?? 3));
       const d = this.perf.snapshot();
+      const totalMs = performanceNow() - t0;
+      this.shaderCache.commit(totalMs);
       return {
-        ms: performanceNow() - t0,
+        ms: totalMs,
         pipelines: d.pipelines + d.computePipelines - before.pipelines - before.computePipelines,
         postRebuilds: d.postRebuilds - before.postRebuilds,
         buildMs,
@@ -1310,6 +1320,7 @@ export class GamePipeline {
     this.applyOverlayEl?.remove();
     this.applyOverlayEl = null;
     this.unbindResize();
+    this.detachShaderMonitor();
     this.disposeEffects();
     this.post?.dispose();
     this.post = null;

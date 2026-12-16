@@ -1501,3 +1501,12 @@ export {
   type VrsClassifyInput,
   type VariableRateShadingOptions,
 } from './webgpu/core/distantShading';
+export {
+  hashShaderSource,
+  ShaderWarmupCache,
+  attachShaderBuildMonitor,
+  type MaterialBuildTiming,
+  type ShaderWarmupManifest,
+  type DeterminismAuditResult,
+  type ShaderWarmupCacheOptions,
+} from './webgpu/core/shaderCache';

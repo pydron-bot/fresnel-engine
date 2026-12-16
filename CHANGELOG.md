@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Performance: Shader-compile stalls & persistent warmup cache (backlog item 4)
+- New core module `src/webgpu/core/shaderCache.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
+  - `ShaderWarmupCache`: persists a per-`(version, backend, tier)` warmup manifest in `localStorage` (`StorageLike`), tracks per-material JS `NodeBuilder.build()` timings (`slowest()`, `stallsOver(250)`), and hashes generated vertex+fragment WGSL/GLSL (`hashShaderSource()`, dual-32-bit FNV-1a) to audit cross-visit shader determinism (`auditDeterminism()`).
+  - `attachShaderBuildMonitor()`: hooks three r186's `renderer._nodes.getForRender` automatically during `GamePipeline` construction, commits the manifest at the end of `GamePipeline.prewarm()`, and detaches cleanly in `dispose()`.
+- Measured on Quadro P1000 (WebGPU, Curbside High, persistent Chromium profile across cold vs repeat visit):
+  - **0 single-material stalls > 250 ms** (`curbside-paving-walks` 176.5–182.8 ms, `curbside-island-ground` 120.0–125.1 ms, `RTT` 116.4–204.4 ms).
+  - **121 / 121 materials (100% hitRate, 0 mismatches)** produce byte-identical WGSL across visits, confirming Dawn's native persistent disk pipeline cache hits cleanly.
+  - Cold vs warm prewarm: `21,978 → 21,490 ms` (`−488 ms` / `−2.2%`); WebGPU omits binary pipeline-cache export to JS, and the remaining startup cost is three r186's JS `WGSLNodeBuilder` AST traversal (already time-sliced behind the loading screen).
+- New unit tests: `tests/shaderCache.test.ts` (4 tests).
+
 ### Performance: Cheaper shading for distant pixels (backlog item 8)
 - New core module `src/webgpu/core/distantShading.ts` (exported from `src/webgpu/index.ts` and `src/index.ts`):
   - `createDistantMaterial()` — strips PBR normal/roughness/metalness/bump/AO maps, clearcoat, sheen, and IBL fetches into a lightweight `MeshLambertNodeMaterial` (or matte `MeshStandardNodeMaterial`) preserving base colour, albedo map, vertex colours, emissive, and `alphaTest`.

@@ -20,6 +20,7 @@ export * from './core/occlusion';
 export * from './core/instanceCuller';
 export * from './core/meshLod';
 export * from './core/distantShading';
+export * from './core/shaderCache';
 export * from './core/uniformUploads';
 export * from './core/bluenoise';
 export * from './core/tex';
