@@ -48,11 +48,15 @@ const PAGES = [
   { name: 'cloud-lab', path: 'cloud-lab/index.html', query: 'tier=medium&at=below', keys: ['KeyW', 'Space'], vulkan: true, waitFrames: 3 },
   // Explosions, fire and smoke (EffectsSystem in the late layer): the car explosion, the chain, the burning wreck and
   // the fire in the rain at night, on the high tier (heat haze: the scene-colour copy) — W is a no-op lead key.
-  { name: 'vfx-showcase', path: 'vfx-showcase/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:1500', 'Digit3:900', 'Digit4:1200'], vulkan: true, waitFrames: 2 },
+  { name: 'feature-explosions', path: 'features/explosions/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:1500', 'Digit3:900', 'Digit4:1200'], vulkan: true, waitFrames: 2 },
   // SFX Lab 3-way VFX comparison (legacy vs procedural EffectsSystem vs SFX Lab flipbooks + volumetric hero).
   { name: 'vfx-sfxlab', path: 'vfx-sfxlab/index.html', query: 'tier=high', keys: ['Digit1:900', 'Digit2:900', 'Digit3:900', 'Digit4:900'], vulkan: true, waitFrames: 2 },
-  { name: 'phase6-more', path: 'phase6-more/index.html', keys: [], vulkan: true, waitFrames: 2 },
-  { name: 'clustered-lighting', path: 'clustered-lighting/index.html', query: 'tier=high&lights=128', keys: ['KeyH', 'KeyS', 'KeyS', 'KeyH'], vulkan: true, waitFrames: 2 },
+  { name: 'feature-water', path: 'features/water-interaction/index.html', keys: ['Space', 'Space'], vulkan: true, waitFrames: 2 },
+  { name: 'feature-night-streets', path: 'features/night-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-weather', path: 'features/weather-wet-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'features-catalog', path: 'features/index.html', keys: [] },
+  { name: 'feature-clustered-lighting', path: 'features/clustered-lighting/index.html', query: 'tier=high&lights=128', keys: ['KeyH', 'KeyS', 'KeyS', 'KeyH'], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.

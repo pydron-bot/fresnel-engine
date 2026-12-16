@@ -91,9 +91,22 @@
         WebGPU-native Three.js game engine (WebGPURenderer + TSL, automatic WebGL 2 fallback on every page — add <code>?backend=webgl</code> to compare). Play interactively (First-Person or Third-Person via <b>V</b>, keyboard/mouse, gamepad, or virtual stick) or watch any demo in hands-free <b>Auto Demo</b> mode:
       </p>
       <div class="grid">
+        <div class="card" style="border-color:rgba(127,216,255,0.4)">
+          <div>
+            <div class="tag">Feature catalog · live demos with controls</div>
+            <h2>Engine Features</h2>
+            <p>One page per engine feature, each with a small live demo, controls to try the options, and a short explanation with its cost and a code sample: clustered local lighting, explosions and fire, colour grade and neon, weather and wet streets, water that reacts, night streets. Every setting is saved in the URL, so you can share a setup.</p>
+          </div>
+          <div class="actions">
+            <a class="btn primary" href="./features/index.html">Browse features</a>
+            <a class="btn" href="./features/clustered-lighting/index.html">💡 Clustered lights</a>
+            <a class="btn" href="./features/colour-grade/index.html">🎨 Colour grade</a>
+            <a class="btn" href="./features/water-interaction/index.html">🌊 Water</a>
+          </div>
+        </div>
         <div class="card">
           <div>
-            <div class="tag">WebGPU / TSL · Engine modules · 1:1 port</div>
+            <div class="tag">Deep-dive lab · WebGPU / TSL · Engine modules · 1:1 port</div>
             <h2>Render Lab (WebGPU-native)</h2>
             <p>Render Lab rebuilt on the engine's <code>fresnel-engine/webgpu</code> modules: WebGPURenderer + TSL with automatic WebGL 2 fallback. Hillaire atmosphere, volumetric clouds &amp; froxel fog, Crest lake + stream + boat wake, CDLOD terrain + virtual texturing, forest with octahedral impostors, SH probe GI, LTC/ReSTIR lights, VSM, SSR, TRAA/FSR and more — every technique toggleable with presets Phone → Ultra.</p>
           </div>
@@ -105,7 +118,7 @@
         </div>
         <div class="card">
           <div>
-            <div class="tag">WebGPU / TSL · Tech demo · Volumetric clouds</div>
+            <div class="tag">Deep-dive lab · WebGPU / TSL · Volumetric clouds</div>
             <h2>Cloud Lab</h2>
             <p>Fly anywhere: from the ground up under the clouds, straight through them, and out above them over a 32 km mountain valley. Every cloud genus — cumulus, congestus, cumulonimbus towers with anvils, stratocumulus, stratus, nimbostratus, altocumulus, altostratus, cirrus, cirrocumulus and cirrostratus with its 22° halo — on three layers (low, mid, high), tuned live. Place the sun anywhere (drag it across the sky), switch lighting models (incl. dual-lobe Henyey-Greenstein), and toggle the cost controls (4×4 rays, sun light map, distance LOD, sky mask, distance-field skipping) with a step-cost heat map and a GPU timer.</p>
           </div>
@@ -136,9 +149,9 @@
             <p><code>EffectsSystem</code>: flash and light pulse, noise fireball, shock ring, bouncing sparks and debris, scorch, a lingering smoke column; licking flames, embers and heat haze; soft, sky-lit smoke. One instanced draw, after TAA and motion blur.</p>
           </div>
           <div class="actions">
-            <a class="btn primary" href="./vfx-showcase/index.html">Launch Effects</a>
-            <a class="btn" href="./vfx-showcase/index.html?backend=webgl">WebGL 2 fallback</a>
-            <a class="btn auto" href="./vfx-showcase/index.html?auto=rain">Fire in rain</a>
+            <a class="btn primary" href="./features/explosions/index.html">Launch Effects</a>
+            <a class="btn" href="./features/explosions/index.html?backend=webgl">WebGL 2 fallback</a>
+            <a class="btn auto" href="./features/explosions/index.html?auto=rain">Fire in rain</a>
           </div>
         </div>
         <div class="card">

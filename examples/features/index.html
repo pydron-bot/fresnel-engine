@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Fresnel Engine — Features</title>
+  </head>
+  <body class="catalog">
+    <div class="cat-wrap">
+      <div class="cat-head">
+        <h1>Engine features</h1>
+        <a href="../index.html">← All demos</a>
+        <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/GUIDE.md" target="_blank" rel="noopener">📖 Developer Guide</a>
+      </div>
+      <p class="cat-sub">
+        One page per feature: a small live demo, controls to try the options, and a short explanation with its cost and a
+        code sample. Every page runs on WebGPU with an automatic WebGL 2 fallback (add <code>?backend=webgl</code> to
+        compare), and every setting is saved in the URL so you can share it.
+      </p>
+      <div class="cat-filters" id="filters"></div>
+      <div id="list"></div>
+      <h2 class="cat-area">Deep-dive labs</h2>
+      <p class="cat-sub" style="margin-bottom:12px">Bigger standalone labs with many more controls.</p>
+      <div class="cat-grid" id="deep"></div>
+    </div>
+    <script type="module" src="./catalog-page.ts"></script>
+  </body>
+</html>

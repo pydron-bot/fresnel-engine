@@ -1,22 +1,23 @@
 /**
- * Fresnel Engine — explosions, fire and smoke showcase (`EffectsSystem`).
+ * Feature page: explosions, fire and smoke (`EffectsSystem`).
  *
  * A street corner with three cars. Buttons (or keys 1–4, 0): a car explosion, a chain of three, a burning wreck, and
  * a fire in the rain at night. Everything the effects draw is one instanced draw (+1 scene-colour copy for heat haze
  * on high / ultra), drawn in the pipeline's late layer after TAA and motion blur.
- * URL switches: `?backend=webgl`, `?tier=phone|low|medium|high|ultra`, `?hour=17.5`, `?auto=car|chain|wreck|rain`, `?haze=0`,
- * `?legacy=1` (the car explosion as Curbside draws it today, `CurbsideCarDamage.explosion` on the shared particle
- * pools: the "before" for comparisons).
+ * URL switches: `?backend=webgl`, `?tier=phone|low|medium|high|ultra`, `?hour=17.5`, `?wind=1`, `?auto=car|chain|wreck|rain`,
+ * `?haze=0`, `?legacy=1` (the car explosion as Curbside draws it today, `CurbsideCarDamage.explosion` on the shared
+ * particle pools: the "before" for comparisons).
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  DecalSystem, EffectsSystem, EngineLoop, ENGINE_VERSION, FxPointLights, WeatherSystem, decalSinkFrom, type QualityTier,
-} from '../../src/index';
-import { GamePipeline, GameSky } from '../../src/webgpu';
-import { CarPartDebris, DebrisSystem, ParticleSystem } from '../../src/index';
-import { DynamicFlashLights } from '../../src/webgpu/stylized/flashLights';
-import { CurbsideCarDamage } from '../curbside-city/carDamage';
+  DecalSystem, EffectsSystem, EngineLoop, FxPointLights, WeatherSystem, decalSinkFrom,
+} from '../../../src/index';
+import { GamePipeline, GameSky } from '../../../src/webgpu';
+import { CarPartDebris, DebrisSystem, ParticleSystem } from '../../../src/index';
+import { DynamicFlashLights } from '../../../src/webgpu/stylized/flashLights';
+import { createLab } from '../shell';
+import { CurbsideCarDamage } from '../../curbside-city/carDamage';
 
 const params = new URLSearchParams(location.search);
 const scene = new THREE.Scene();
@@ -29,7 +30,7 @@ const pipeline = await GamePipeline.create(scene, camera, {
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
-const dayHour = Number(params.get('hour') ?? 17.2);
+let dayHour = Number(params.get('hour') ?? 17.2);
 const sky = new GameSky(scene, pipeline, { hour: dayHour });
 
 // ---- the street corner
@@ -64,7 +65,7 @@ const CAR_SPOTS: [number, number, number][] = [[-6, 0, 0.5], [0.5, 0, 2], [7, 0,
 const charred = new THREE.MeshStandardNodeMaterial({ color: 0x15120f, roughness: 0.95, metalness: 0.1 });
 const cars: { live: THREE.Object3D; wreck: THREE.Object3D; x: number; z: number; paint: THREE.Color }[] = [];
 try {
-  const gltf = await new GLTFLoader().loadAsync('../assets/curbside/vehicles.glb');
+  const gltf = await new GLTFLoader().loadAsync('../../assets/curbside/vehicles.glb');
   const kids = gltf.scene.children.filter((c) => c.type !== 'Light');
   CAR_SPOTS.forEach(([x, y, z], i) => {
     const src = kids[(i * 3) % Math.max(1, kids.length)];
@@ -178,31 +179,36 @@ function trigger(name: string): void {
   }
 }
 
-// ---- UI
-document.getElementById('backend')!.textContent = pipeline.backendName;
-const tiersEl = document.getElementById('tiers')!;
-for (const t of ['phone', 'low', 'medium', 'high', 'ultra'] as QualityTier[]) {
-  const a = document.createElement('a');
-  a.className = `pill${t === pipeline.tier ? ' on' : ''}`;
-  const q = new URLSearchParams(location.search);
-  q.set('tier', t);
-  a.href = `?${q}`;
-  a.textContent = t;
-  tiersEl.appendChild(a);
-}
-document.querySelectorAll<HTMLButtonElement>('button[data-fx]').forEach((b) => { b.onclick = () => trigger(b.dataset.fx!); });
-addEventListener('keydown', (e) => {
-  const k = { Digit1: 'car', Digit2: 'chain', Digit3: 'wreck', Digit4: 'rain', Digit0: 'reset' }[e.code];
-  if (k) trigger(k);
-});
-const statsEl = document.getElementById('stats')!;
+// ---- the lab
+const wind = new THREE.Vector2(1.6, 0.7);
+const lab = createLab('explosions', [
+  {
+    kind: 'buttons', label: 'Scenarios',
+    buttons: [
+      { id: 'car', label: 'Car explosion', hotkey: 'Digit1', onClick: () => trigger('car') },
+      { id: 'chain', label: 'Chain of three', hotkey: 'Digit2', onClick: () => trigger('chain') },
+      { id: 'wreck', label: 'Burning wreck', hotkey: 'Digit3', onClick: () => trigger('wreck') },
+      { id: 'rain', label: 'Fire in rain at night', hotkey: 'Digit4', onClick: () => trigger('rain') },
+      { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: () => trigger('reset') },
+    ],
+  },
+  { kind: 'section', label: 'Scene' },
+  {
+    kind: 'slider', id: 'hour', label: 'Time of day', min: 0, max: 24, step: 0.1, value: 17.2, unit: ' h',
+    onInput: (v) => { dayHour = v; if (!night) sky.hour = v; },
+  },
+  { kind: 'slider', id: 'wind', label: 'Wind', min: 0, max: 4, step: 0.1, value: 1, unit: '×', onInput: (v) => wind.set(1.6 * v, 0.7 * v) },
+  { kind: 'section', label: 'Compare (reloads the page)' },
+  { kind: 'toggle', id: 'haze', label: 'Heat haze (high and ultra tiers)', value: true, reload: true },
+  { kind: 'toggle', id: 'legacy', label: "Curbside's legacy car explosion", value: false, reload: true },
+], { tier: pipeline.tier });
+lab.setBackend(pipeline.backendName);
 
 // ---- compile everything before the first frame (the wrecks, the lights, the effects' late pass)
 await pipeline.prewarm({ includeHidden: true });
-document.getElementById('loading')?.remove();
+lab.apply();
 
 let frames = 0;
-const wind = new THREE.Vector2(1.6, 0.7);
 const loop = new EngineLoop({
   probe: pipeline.perf,
   onFixedUpdate(dt) {
@@ -224,7 +230,7 @@ const loop = new EngineLoop({
     frames++;
     if (frames % 15 === 0) {
       const s = pipeline.stats;
-      statsEl.textContent = `v${ENGINE_VERSION} · ${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${fx.particles.drawnCount} particles${night ? ' · rain' : ''}`;
+      lab.setStats(`${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${(s.triangles / 1000).toFixed(0)}k tris · ${fx.particles.drawnCount} particles${night ? ' · rain' : ''}`);
     }
   },
 });

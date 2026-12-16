@@ -1,6 +1,18 @@
 # Changelog
 
-## Unreleased
+## 6.24.0
+
+### Feature catalog: one page per feature, with a live demo and controls
+- New `examples/features/`: a catalog page (filter by area, search) and six feature pages, each in a shared lab shell
+  (`shell.ts`): a live demo, a Controls tab built from a small schema (sliders, toggles, selects, buttons with hotkeys), and an
+  About tab with what the feature does, its measured cost, a code sample and links. Every control's value is saved in the URL.
+  Pages: clustered local lighting, explosions / fire / smoke, colour grade and neon (split-screen against stock AgX),
+  weather and wet streets, water that reacts (`WaterDisturbers` on `CrestOcean`, with the per-tier body cap), night streets.
+- The hub has a "Features" card, and Cloud Lab, Render Lab and the Starter are tagged as deep-dive labs, also listed on the catalog.
+- The old showcase URLs (`vfx-showcase`, `phase6-showcase`, `phase6-more`, `look-grade`, `clustered-lighting`) redirect to
+  the new pages with their query string. `phase6-more` redirects to the catalog: its lamp streaks and steam vents are on
+  Night streets and its water is on Water that reacts. `vfx-sfxlab` is unchanged and linked from Explosions.
+- The smoke test covers every feature page and the catalog on both backends.
 
 ### 7.0 split, Step 4: Render Lab exhibits moved out of the engine
 - **Breaking:** `buildPavilionInterior`/`PAVILION`, `buildBatchG` and the rest of `advancedMaterials`, `buildCarShowcase`, `buildCharacterSystem`/`plazaObstacles`, `buildClothSystem`, Render Lab's `BenchmarkRunner`/`BENCH_SCENARIOS`, and `buildBoat` are no longer exported from `fresnel-engine/webgpu` (or `gpu.*`). They now live in `examples/render-lab/exhibits/`; copy them into your project if you used them.

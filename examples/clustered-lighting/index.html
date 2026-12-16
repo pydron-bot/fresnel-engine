@@ -1,45 +1,12 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Fresnel Engine — Clustered Forward Local Lighting</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; overflow: hidden; background: #07090f; color: #e2e8f0; font: 12px/1.4 system-ui, sans-serif; }
-    canvas { display: block; width: 100%; height: 100%; }
-    #hud {
-      position: fixed; top: 12px; left: 12px; z-index: 10;
-      background: rgba(8, 12, 22, 0.82); backdrop-filter: blur(8px);
-      border: 1px solid rgba(148, 163, 184, 0.25); border-radius: 10px;
-      padding: 10px 12px; max-width: 440px; display: flex; flex-direction: column; gap: 7px;
-    }
-    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .title { font-weight: 700; font-size: 13px; color: #f8fafc; }
-    .badge { padding: 2px 7px; border-radius: 999px; background: #1e293b; color: #38bdf8; font-weight: 600; font-size: 11px; }
-    .pill {
-      padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(148, 163, 184, 0.3);
-      background: rgba(15, 23, 42, 0.7); color: #cbd5e1; cursor: pointer; font: inherit;
-    }
-    .pill.on { background: #2563eb; border-color: #60a5fa; color: #fff; }
-    #stats { color: #94a3b8; font-variant-numeric: tabular-nums; }
-  </style>
-</head>
-<body>
-  <div id="hud">
-    <div class="row">
-      <span class="title">Clustered Forward Local Lighting</span>
-      <span id="backend" class="badge">…</span>
-    </div>
-    <div id="stats">initializing…</div>
-    <div class="row" id="counts"><span>Lights:</span></div>
-    <div class="row" id="tiers"><span>Tier:</span></div>
-    <div class="row">
-      <button id="heatmapBtn" class="pill">Heatmap (H)</button>
-      <button id="spotsBtn" class="pill">Spots Only (S)</button>
-      <button id="pauseBtn" class="pill">Pause Motion (Space)</button>
-    </div>
-  </div>
-  <script type="module" src="./main.ts"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Moved — Fresnel Engine</title>
+    <meta http-equiv="refresh" content="0; url=../features/clustered-lighting/index.html" />
+    <script>location.replace('../features/clustered-lighting/index.html' + location.search);</script>
+  </head>
+  <body style="background:#0c121c;color:#cfe0f4;font-family:system-ui,sans-serif;padding:24px">
+    <p>This page moved to <a style="color:#9bd7ff" href="../features/clustered-lighting/index.html">../features/clustered-lighting/index.html</a>.</p>
+  </body>
 </html>
