@@ -487,6 +487,8 @@ const OPPOSING_LANE_OFFSET = -2.4;
 // --- Junction box arbitration -----------------------------------------------------------------------
 /** Lead cars within this distance of a junction (>= 3 arms) request its reservation. */
 const JUNCTION_CLAIM_DIST = 28;
+/** The least a car the player took is respawned from them when no spot is free in the asked range (`takeAgent`). */
+const TAKEN_MIN_R = 40;
 /** Safety valve: a reservation held this long (stuck holder) is force-released. */
 const JUNCTION_MAX_HOLD_SEC = 15;
 
@@ -630,6 +632,11 @@ export class TrafficSystem {
   readonly parkedCapacity: number;
   /** 1 for a car {@link setDensity} put away (it comes back when the density rises again). */
   private readonly dormant: Uint8Array;
+  /**
+   * Cars the player took ({@link takeAgent}) that had nowhere free to go: put away off the world until a spot
+   * clears, so the car the player now drives is never left standing at the kerb as well.
+   */
+  private readonly awaitingSpot = new Set<TrafficAgent>();
   private activeMoving: number;
   private activeParked: number;
 
@@ -1118,6 +1125,11 @@ export class TrafficSystem {
         // Even spread: slot k is on when the running share steps up there.
         const on = Math.floor(((k + 1) * want) / total) > Math.floor((k * want) / total);
         if (!on && !this.dormant[i]) {
+          // A taken car still waiting for a spot is simply left put away.
+          if (this.awaitingSpot.delete(a)) {
+            this.dormant[i] = 1;
+            continue;
+          }
           if (a.sceneLocked || a.away) continue;
           this.resetAgentClaims(a);
           if (a.loose) this.settle(a);
@@ -1409,6 +1421,7 @@ export class TrafficSystem {
 
     this.playerX = playerPos ? playerPos.x : Number.NaN;
     this.playerZ = playerPos ? playerPos.z : Number.NaN;
+    if (playerPos && this.awaitingSpot.size > 0 && this.frame % 30 === 0) this.returnTakenCars(playerPos.x, playerPos.z);
     this.bucketAgents();
 
     const activeSirens: SirenSource[] = [...this.sirenSources];
@@ -2262,20 +2275,54 @@ export class TrafficSystem {
   }
 
   /**
-   * The player took a parked car. A map-owned one (`home`) leaves the world (the player now has it); any other is
-   * recycled to a free spot `[minR, maxR]` m from (`cx`, `cz`), as `recycleParkedNear`.
+   * The player took a parked car. A map-owned one (`home`) leaves the world (the player now has it); any other goes
+   * as {@link takeAgent}.
    */
   takeParked(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
     if (!a.home) {
-      this.recycleParkedNear(a, cx, cz, minR, maxR);
+      this.takeAgent(a, cx, cz, minR, maxR);
       return;
     }
+    this.putAway(a);
+  }
+
+  /**
+   * The player took car `a` (carjacked, or stolen from the kerb): the player now drives it, so it must leave where it
+   * stands. It is respawned (parked or on a lane, as it was) on a free spot `[minR, maxR]` m from (`cx`, `cz`), or
+   * failing that anywhere at least {@link TAKEN_MIN_R} m away; with nowhere free (a small map, a crowded one) it is put
+   * away off the world and comes back once a spot clears. It is never left where it stood: that was a second copy of
+   * the stolen car.
+   */
+  takeAgent(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+    this.awaitingSpot.delete(a);
+    if (this.respawnTaken(a, cx, cz, minR, maxR)) return;
+    this.putAway(a);
+    this.awaitingSpot.add(a);
+  }
+
+  /** Respawn taken car `a` in `[minR, maxR]` m of (`cx`, `cz`), else anywhere {@link TAKEN_MIN_R} m off. */
+  private respawnTaken(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): boolean {
+    const place = (lo: number, hi: number) => (a.parked ? this.recycleParkedNear(a, cx, cz, lo, hi) : this.recycleAgentNear(a, cx, cz, lo, hi));
+    return place(minR, maxR) || place(Math.min(minR, TAKEN_MIN_R), 1e9);
+  }
+
+  /** Off the world: not simulated, drawn or hit. */
+  private putAway(a: TrafficAgent): void {
     this.resetAgentClaims(a);
     if (a.loose) this.settle(a);
     a.away = true;
     a.x = a.z = 1e6;
     a.speed = 0;
     this.mirrorSim(a);
+  }
+
+  /** Bring back taken cars that were put away for want of a spot, out of the player's way. */
+  private returnTakenCars(px: number, pz: number): void {
+    for (const a of this.awaitingSpot) {
+      if (!this.respawnTaken(a, px, pz, 70, 260)) continue;
+      a.away = false;
+      this.awaitingSpot.delete(a);
+    }
   }
 
   /**
@@ -2515,10 +2562,11 @@ export class TrafficSystem {
     a.laneOffset = 2.6;
   }
 
-  recycleParkedNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): void {
+  /** Respawn parked car `a` on a free parking spot `[minR, maxR]` m from (`cx`, `cz`). Returns false if none was found. */
+  recycleParkedNear(a: TrafficAgent, cx: number, cz: number, minR: number, maxR: number): boolean {
     // The map's own vehicles stay where the map parked them (or wherever they were shoved).
-    if (a.home) return;
-    if (this.parkingSpots.length === 0) return;
+    if (a.home) return false;
+    if (this.parkingSpots.length === 0) return false;
     const minR2 = minR * minR;
     const maxR2 = maxR * maxR;
     const tries = Math.min(this.parkingSpots.length, 48);
@@ -2560,8 +2608,9 @@ export class TrafficSystem {
       if (wasWreck) this.updateAgentPaint(a, trafficPaintHex(a.archetype, () => this.rand(), this.profile));
       a.alarmTimer = 0;
       a.hazards = false;
-      return;
+      return true;
     }
+    return false;
   }
 
   /** Respawn moving car `a` on a free lane spot `[minR, maxR]` m from `(cx, cz)`. Returns false if none was found. */
@@ -2739,6 +2788,7 @@ export class TrafficSystem {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.awaitingSpot.clear();
     for (const m of [this.bodyMesh, this.cabinMesh, this.headLightMesh, this.tailLightMesh]) {
       m.removeFromParent();
       m.geometry.dispose();

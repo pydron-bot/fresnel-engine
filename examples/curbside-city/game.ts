@@ -4136,7 +4136,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         // A map's own (Northridge's snowmobiles) leaves the world: the player has it now.
         traffic.takeParked(ag, player.position.x, player.position.z, 62, 138);
       } else {
-        traffic.recycleAgentNear(ag, player.position.x, player.position.z, 64, 132);
+        traffic.takeAgent(ag, player.position.x, player.position.z, 64, 132);
       }
       stolenLabel = VEHICLE_ARCHETYPE_SPECS[stolenArch].label.toUpperCase();
     } else {
