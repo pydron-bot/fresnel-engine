@@ -15,8 +15,8 @@ import {
   abs, attribute, cameraViewMatrix, clamp, cos, cross, dot, faceDirection, float, floor, Fn, If, instanceIndex, int, length,
   max, min, mix, normalize, select, sin, smoothstep, storage, uint, uniform, uv as uvNode, vec2, vec3, vec4, vertexIndex,
 } from 'three/tsl';
-import { type WorldQuery } from '../core/world';
-import { detectDevice } from '../../core/quality';
+import { type WorldQuery } from '../../../src/webgpu/core/world';
+import { detectDevice } from '../../../src/core/quality';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 

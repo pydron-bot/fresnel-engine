@@ -9,10 +9,10 @@
  * Triggered from Diagnostics → "Run benchmark", Settings → Benchmark, `?bench` in the URL, or `td.bench()`.
  */
 import * as THREE from 'three/webgpu';
-import { DEFAULTS, PRESETS, type Settings } from '../core/features';
-import type { Diagnostics, PassRow } from './diagnostics';
-import { appInfo } from '../core/appInfo';
-import { percentile } from '../../core/frameStats';
+import { DEFAULTS, PRESETS, type Settings } from '../../../src/webgpu/core/features';
+import type { Diagnostics, PassRow } from '../../../src/webgpu/tools/diagnostics';
+import { appInfo } from '../../../src/webgpu/core/appInfo';
+import { percentile } from '../../../src/core/frameStats';
 import {
   BENCH_TARGETS,
   clearBaseline,
@@ -22,7 +22,7 @@ import {
   type BenchReport,
   type BenchRow,
   type BenchTarget,
-} from './benchTypes';
+} from '../../../src/webgpu/tools/benchTypes';
 export {
   BENCH_TARGETS,
   clearBaseline,

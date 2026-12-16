@@ -50,11 +50,10 @@ export * from './sky/lightning';
 export { buildContrailRenderer, type ContrailRenderer, type ContrailDrawState } from './sky/contrails';
 export { decodeStarCatalog, STAR_COUNT, type StarCatalog } from './sky/starCatalog';
 
-// ---- Water: Crest lake, planar mirror water, boat, stream, ripples, mud, 3D fluid
+// ---- Water: Crest lake, planar mirror water, stream, ripples, mud, 3D fluid
 export * from './water/water';
 export * from './water/ocean';
 export * from './water/waterMesh';
-export * from './water/boat';
 export * from './water/stream';
 export * from './water/ripples';
 export * from './water/mud';
@@ -74,18 +73,14 @@ export * from './foliage/impostor';
 export * from './foliage/wind';
 export * from './foliage/clusters';
 
-// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps, interior mapping
+// ---- Lighting: probe GI, area/festoon lights, clustered forward lights, virtual shadow maps
 export * from './lighting/gi';
 export * from './lighting/advancedLights';
 export * from './lighting/clusteredLights';
 export * from './lighting/virtualShadowMaps';
-export * from './lighting/interior';
 
-// ---- Materials & characters: advanced BRDFs, car showcase, cloth, IK character
-export * from './materials/advancedMaterials';
-export * from './materials/carShowcase';
-export * from './materials/cloth';
-export * from './materials/characterIk';
+// ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
+export * from './materials/opticalEffects';
 export { specularAaRoughness, silhouetteRimFeature, SILHOUETTE_RIM_ID, type SilhouetteRim } from './materials/surfaceFx';
 export { toNodeMaterial, hasNodeTwin } from './materials/toNodeMaterial';
 
@@ -104,8 +99,8 @@ export * from './stylized/printedConstruction';
 export * from './grade/agxGrade';
 export * from './grade/neonReflect';
 
-// ---- Tools: diagnostics, benchmark, shader feature panel
+// ---- Tools: diagnostics, benchmark types/baselines, shader feature panel
 export * from './tools/diagnostics';
-export * from './tools/benchmark';
+export * from './tools/benchTypes';
 export * from './tools/fxPanel';
 export * from './game';

@@ -24,12 +24,12 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
-import { fx, fxNoise } from '../core/shaderfx';
-import { bayer4 } from '../foliage/impostor';
-import { type WorldQuery } from '../core/world';
-import { applySpecularAa } from '../terrain/surface';
-import { gpuAssetUrl } from '../core/assets';
-import type { WindField } from '../foliage/wind';
+import { fx, fxNoise } from '../../../src/webgpu/core/shaderfx';
+import { bayer4 } from '../../../src/webgpu/foliage/impostor';
+import { type WorldQuery } from '../../../src/webgpu/core/world';
+import { applySpecularAa } from '../../../src/webgpu/terrain/surface';
+import { gpuAssetUrl } from '../../../src/webgpu/core/assets';
+import type { WindField } from '../../../src/webgpu/foliage/wind';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 

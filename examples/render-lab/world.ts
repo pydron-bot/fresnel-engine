@@ -13,7 +13,7 @@ import { rainRippleSlope } from '../../src/webgpu/water/ripples';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
 import { WaterMesh } from '../../src/webgpu/water/waterMesh';
 import { buildCrestWater, type CrestWater } from '../../src/webgpu/water/water';
-import { buildBoat, type Boat } from '../../src/webgpu/water/boat';
+import { buildBoat, type Boat } from './exhibits/boat';
 import { buildStream, type Stream } from '../../src/webgpu/water/stream';
 import { buildWind, type WindField } from '../../src/webgpu/foliage/wind';
 import { buildHeroClusters, type HeroClusters } from '../../src/webgpu/foliage/clusters';
@@ -25,7 +25,7 @@ import { buildTerrainVT, type TerrainVT } from '../../src/webgpu/terrain/terrain
 import { buildAtmosphere, type AtmosphereSystem } from '../../src/webgpu/sky/atmosphere';
 import { buildCampfire, buildTerrainShadowMap, type Campfire, type TerrainShadowMap } from '../../src/webgpu/sky/froxels';
 import { buildExtraLights, type ExtraLights } from '../../src/webgpu/lighting/advancedLights';
-import { addBatchGStonework, buildBatchG, type BatchGSystem } from '../../src/webgpu/materials/advancedMaterials';
+import { addBatchGStonework, buildBatchG, type BatchGSystem } from './exhibits/advancedMaterials';
 import { buildGiSystem, type GiSystem } from '../../src/webgpu/lighting/gi';
 import { buildBatchH, type BatchHSystem } from '../../src/webgpu/compute/perfLab';
 import { buildWorldPolish, type WorldPolish } from './worldPolish';
@@ -33,7 +33,7 @@ import {
   attachPlazaDetails, attachRockSurface, attachTerrainSurface, attachTravertineSurface,
   createSurfaceUniforms, type SurfaceUniforms,
 } from '../../src/webgpu/terrain/surface';
-import { addPavilionStonework, buildPavilionInterior, type PavilionInterior } from '../../src/webgpu/lighting/interior';
+import { addPavilionStonework, buildPavilionInterior, type PavilionInterior } from './exhibits/interior';
 import { LensflareElement, LensflareMesh } from 'three/examples/jsm/objects/LensflareMesh.js';
 import { makeDetail, makeGlow, makeRing, makeWaterNormals, tileFbm } from '../../src/webgpu/core/tex';
 

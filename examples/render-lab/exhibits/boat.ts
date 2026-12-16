@@ -18,8 +18,8 @@ import {
   abs, clamp, dot, exp, float, Fn, length, max, min, select, smoothstep, texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { evalWaterHeight } from './water';
-import { NO_DEPTH, type WorldQuery } from '../core/world';
+import { evalWaterHeight } from '../../../src/webgpu/water/water';
+import { NO_DEPTH, type WorldQuery } from '../../../src/webgpu/core/world';
 
 /** TSL node graphs here mix many node types; typed loosely, checked by building them (both backends). */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -29,7 +29,7 @@ export const WAKE_SPAN = 48; // metres covered around the boat (~0.1875 m texels
 
 export type BoatMode = 'auto sail' | 'WASD steer' | 'off';
 
-import type { WakeField } from './water';
+import type { WakeField } from '../../../src/webgpu/water/water';
 export type { WakeField };
 
 export interface Boat {

@@ -11,7 +11,7 @@ import { skyLit } from '../src/webgpu/sky/skylight';
 import { rainRippleSlope } from '../src/webgpu/water/ripples';
 import { buildWind } from '../src/webgpu/foliage/wind';
 import { buildHeroClusters } from '../src/webgpu/foliage/clusters';
-import { buildBoat } from '../src/webgpu/water/boat';
+import { buildBoat } from '../examples/render-lab/exhibits/boat';
 import { buildCrestWater } from '../src/webgpu/water/water';
 import { buildStream } from '../src/webgpu/water/stream';
 import { buildAtmosphere } from '../src/webgpu/sky/atmosphere';
@@ -19,10 +19,10 @@ import { buildCloudSystem } from '../src/webgpu/sky/clouds';
 import { buildCampfire, buildTerrainShadowMap } from '../src/webgpu/sky/froxels';
 import { buildTerrainMaps } from '../src/webgpu/terrain/terrainLod';
 import { buildBatchH } from '../src/webgpu/compute/perfLab';
-import { buildCharacterSystem } from '../src/webgpu/materials/characterIk';
-import { buildCarShowcase } from '../src/webgpu/materials/carShowcase';
+import { buildCharacterSystem } from '../examples/render-lab/exhibits/characterIk';
+import { buildCarShowcase } from '../examples/render-lab/exhibits/carShowcase';
 import { buildWorldOcclusion } from '../src/webgpu/post/topdown';
-import { buildPavilionInterior } from '../src/webgpu/lighting/interior';
+import { buildPavilionInterior } from '../examples/render-lab/exhibits/interior';
 import { createSurfaceUniforms } from '../src/webgpu/terrain/surface';
 
 const world: WorldQuery = createWorldQuery({

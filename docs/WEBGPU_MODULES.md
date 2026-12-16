@@ -116,7 +116,7 @@ so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
 | `skylight.ts` | `sky/skylight.ts` | `skyLit` |
 | `water.ts` | `water/water.ts` | `buildCrestWater`, `evalWaterHeight` |
 | `water-mesh.ts` | `water/waterMesh.ts` | `WaterMesh` |
-| `boat.ts` | `water/boat.ts` | `buildBoat` |
+| `boat.ts` | `examples/render-lab/exhibits/boat.ts` (moved out of `src/` in the 7.0 split) | `buildBoat` |
 | `stream.ts` | `water/stream.ts` | `buildStream` |
 | `ripples.ts` | `water/ripples.ts` | `rainRippleSlope` |
 | `mud.ts` | `water/mud.ts` | `buildMud` |
@@ -133,16 +133,16 @@ so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
 | `gi.ts` | `lighting/gi.ts` | `buildGiSystem`, `createPlazaGlobalSdf`, `ScreenSpaceGiNode` |
 | `lights-e.ts` | `lighting/advancedLights.ts` | `buildExtraLights`, `RestirDiNode` |
 | `vsm-pages.ts` | `lighting/virtualShadowMaps.ts` | `buildVirtualShadowMap` |
-| `interior.ts` | `lighting/interior.ts` | `buildPavilionInterior`, `PAVILION` |
-| `materials-g.ts` | `materials/advancedMaterials.ts` | `buildBatchG` |
-| `car-showcase.ts` | `materials/carShowcase.ts` | `buildCarShowcase` |
-| `cloth.ts` | `materials/cloth.ts` | `buildClothSystem` |
-| `character-ik.ts` | `materials/characterIk.ts` | `buildCharacterSystem`, `plazaObstacles` |
+| `interior.ts` | `examples/render-lab/exhibits/interior.ts` (moved out of `src/` in the 7.0 split) | `buildPavilionInterior`, `PAVILION` |
+| `materials-g.ts` | `examples/render-lab/exhibits/advancedMaterials.ts` (moved out of `src/` in the 7.0 split) | `buildBatchG` |
+| `car-showcase.ts` | `examples/render-lab/exhibits/carShowcase.ts` (moved out of `src/` in the 7.0 split) | `buildCarShowcase` |
+| `cloth.ts` | `examples/render-lab/exhibits/cloth.ts` (moved out of `src/` in the 7.0 split) | `buildClothSystem` |
+| `character-ik.ts` | `examples/render-lab/exhibits/characterIk.ts` (moved out of `src/` in the 7.0 split) | `buildCharacterSystem`, `plazaObstacles` |
 | `compute-gpu.ts` | `compute/computeGpu.ts` | `buildComputeGpu` |
 | `bvh-rt.ts` | `compute/bvhRt.ts` | `buildTriangleBvh`, `traceBvhCpu`, `buildPlazaTriangleBvh` |
 | `perf-h.ts` | `compute/perfLab.ts` | `buildBatchH`, `SoftwareVrsNode` |
 | `diagnostics.ts` | `tools/diagnostics.ts` | `Diagnostics` |
-| `benchmark.ts` | `tools/benchmark.ts` | `BenchmarkRunner`, `BENCH_TARGETS` |
+| `benchmark.ts` | `examples/render-lab/exhibits/benchmark.ts` (moved out of `src/` in the 7.0 split) | `BenchmarkRunner`, `BENCH_TARGETS` |
 | `fxpanel.ts` | `tools/fxPanel.ts` | `buildFxPanel` |
 | — (engine) | `game/gamePipeline.ts`, `game/gameSky.ts` | `GamePipeline` (+ `addPostEffect` / `removePostEffect` / `setView`), `PostEffectStack`, `GameSky` |
 | Sign Off `setFlash.ts` | `stylized/flashLights.ts` | `DynamicFlashLights` (shaderfx `flash-lights`; GLSL path for classic materials) |

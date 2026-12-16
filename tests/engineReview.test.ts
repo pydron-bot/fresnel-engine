@@ -118,7 +118,7 @@ describe('B5 GPU systems build without `navigator` (Node 20 / SSR)', () => {
   it('cloth builds with navigator undefined (trees and fluid3d use the same guarded check)', async () => {
     const { vi } = await import('vitest');
     const THREE = await import('three/webgpu');
-    const { buildClothSystem } = await import('../src/webgpu/materials/cloth');
+    const { buildClothSystem } = await import('../examples/render-lab/exhibits/cloth');
     const { createWorldQuery } = await import('../src/webgpu/core/world');
     // Node 21+ has a global `navigator`, Node 20 doesn't: whatever it was, it must be back after the test.
     const before = typeof navigator;

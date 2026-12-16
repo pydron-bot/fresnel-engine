@@ -111,9 +111,17 @@ const KIT_STYLIZED = new Set([
   'webgpu/stylized/stylizedShaders.ts',
 ]);
 
+/**
+ * Render Lab files still in `src/`. Step 4 moves them to `examples/render-lab/exhibits/`; these two wait on
+ * `webgpu/post/post.ts` dropping its imports of them (Step 2).
+ */
 const GAME_SPECIFIC = new Set([
   'webgpu/compute/computeGpu.ts',
   'webgpu/compute/perfLab.ts',
+]);
+
+/** Render Lab files already moved to `examples/render-lab/exhibits/` (Step 4); they must not come back into `src/`. */
+const MOVED_TO_RENDER_LAB = [
   'webgpu/lighting/interior.ts',
   'webgpu/materials/advancedMaterials.ts',
   'webgpu/materials/carShowcase.ts',
@@ -121,7 +129,7 @@ const GAME_SPECIFIC = new Set([
   'webgpu/materials/cloth.ts',
   'webgpu/tools/benchmark.ts',
   'webgpu/water/boat.ts',
-]);
+];
 
 function classify(relPath: string): Layer {
   if (KIT_URBAN.has(relPath)) return 'kit:urban';
@@ -218,6 +226,10 @@ describe('7.0 Split Dependency Rules (core / kits / examples)', () => {
 
   it('never allows src/ (core or kits) to import from examples/', () => {
     expect(kitToExamples).toEqual([]);
+  });
+
+  it('keeps moved Render Lab exhibits out of src/ (Step 4)', () => {
+    expect(MOVED_TO_RENDER_LAB.filter((f) => fileSet.has(f))).toEqual([]);
   });
 
   it('never allows kits to import game-specific modules', () => {

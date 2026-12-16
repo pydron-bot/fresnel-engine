@@ -6,8 +6,8 @@
  * | ------------------------ | ------------------------------------------------------------------------------ |
  * | `HEX_TILING_GLSL`        | {@link sampleHexTiled} (Heitz & Neyret 3-tap hex-tiling, from `terrain/surface`) |
  * | `SPECULAR_AA_GLSL`       | {@link specularAaRoughness} (Kaplanyan curvature widening, `applySpecularAa`)   |
- * | `METAMATERIAL_CAR_GLSL`  | {@link metamaterialPaintColor} (from `materials/carShowcase`)                    |
- * | `RETROREFLECT_GLSL`      | {@link retroreflectEmissive} (from `materials/carShowcase`)                      |
+ * | `METAMATERIAL_CAR_GLSL`  | {@link metamaterialPaintColor} (from Render Lab's `carShowcase`)                  |
+ * | `RETROREFLECT_GLSL`      | {@link retroreflectEmissive} (from Render Lab's `carShowcase`)                    |
  * | `WET_PUDDLE_GLSL`        | {@link rainRippleSlope} (Lagarde rain ripples, from `water/ripples`)             |
  * | `SILHOUETTE_RIM_GLSL`    | {@link silhouetteRimFeature} (a `shaderfx` emissive feature)                     |
  *

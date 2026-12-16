@@ -13,7 +13,7 @@
  *    impulse; switching back to reactive IK (or pressing Stand up) smoothly blends up from the fallen pose.
  */
 import * as THREE from 'three/webgpu';
-import { type WorldQuery } from '../core/world';
+import { type WorldQuery } from '../../../src/webgpu/core/world';
 
 export type CharacterMode = 'reactive IK' | 'idle reactive' | 'ragdoll' | 'off';
 

@@ -186,6 +186,8 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 3. **Step 3 — Break the `vehicles -> urban` reverse edge & `cityMap ↔ propInstancer` cycle**:
    - Extract `PbrTextureSet` to `core`, move `createCarDetailPbrMaps` to `kit:vehicles`, extract `MapPropDef` to `cityMapTypes.ts`.
 4. **Step 4 — Move the 9 Render Lab exhibit files** from `src/webgpu/` into `examples/render-lab/exhibits/`.
+   - **Done (7 of 9):** `interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts` and `boat.ts` now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu` (the barrel exports `tools/benchTypes` and `materials/opticalEffects` directly, so `BENCH_TARGETS`, the baseline helpers, `metamaterialPaintColor` and `retroreflectEmissive` stay public). `tests/dependencyRules.test.ts` fails if any of them comes back into `src/`.
+   - **Waiting on Step 2:** `compute/perfLab.ts` and `compute/computeGpu.ts` move once `webgpu/post/post.ts` stops importing them.
 5. **Step 5 — Create kit barrels & subpath exports** (`src/kits/{urban,vehicles,characters,combat,stylized}/index.ts` + `vite.lib.config.ts` multi-entry + `package.json` `exports`), keeping temporary deprecated re-exports in `src/index.ts` for one minor release (`6.x`) before removing them in `7.0.0`.
 6. **Step 6 — Migrate `examples/*` and `tests/*`** to import from `fresnel-engine/<kit>`, then drop deprecated kit re-exports from `src/index.ts` and tag `7.0.0`.
 

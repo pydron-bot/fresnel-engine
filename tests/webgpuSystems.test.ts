@@ -10,11 +10,11 @@ import { addBvhGeometry, buildPlazaTriangleBvh, buildTriangleBvh, traceBvhCpu, t
 import { buildQuadtreeTerrain, buildTerrainMaps, evalTerrainBiome, TERRAIN_SIZE } from '../src/webgpu/terrain/terrainLod';
 import { buildVirtualShadowMap } from '../src/webgpu/lighting/virtualShadowMaps';
 import { buildExtraLights } from '../src/webgpu/lighting/advancedLights';
-import { buildClothSystem } from '../src/webgpu/materials/cloth';
+import { buildClothSystem } from '../examples/render-lab/exhibits/cloth';
 import { buildFluid3D } from '../src/webgpu/water/fluid3d';
 import { buildGiSystem, createPlazaGlobalSdf } from '../src/webgpu/lighting/gi';
 import { evalWaterHeight } from '../src/webgpu/water/water';
-import { characterGroundHeight, plazaObstacles } from '../src/webgpu/materials/characterIk';
+import { characterGroundHeight, plazaObstacles } from '../examples/render-lab/exhibits/characterIk';
 import { plazaChartSpheres } from '../src/webgpu/compute/computeGpu';
 
 /** A small deterministic PRNG so the tests are reproducible. */

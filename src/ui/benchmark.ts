@@ -7,7 +7,7 @@
  *  - **`GameBenchmark`** (`fresnel-engine/webgpu`, `src/webgpu/game/benchmark.ts`): scripted *game* scenarios on a
  *    `GamePipeline` — warm-up/prewarm, hitch counts and attribution, pipelines compiled after warm-up, post rebuilds,
  *    overlay + report, `?bench`. Use this to find stutters.
- *  - **Render Lab suite** (`src/webgpu/tools/benchmark.ts`): sweeps renderer settings presets over Render Lab's
+ *  - **Render Lab suite** (`examples/render-lab/exhibits/benchmark.ts`): sweeps renderer settings presets over Render Lab's
  *    own scene with GPU pass timings — a renderer regression tool, specific to that demo.
  *  - **`BenchmarkRunner`** (this file): legacy frame-count runner.
  */
