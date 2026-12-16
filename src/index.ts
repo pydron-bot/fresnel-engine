@@ -1198,6 +1198,13 @@ export {
   type GameBenchReport,
   type GameBenchScenarioResult,
   FrameOverrides,
+  holdShaderCaches,
+  freeWorld,
+  logGpuUse,
+  type ShaderCacheHold,
+  type FreedWorld,
+  type GpuUse,
+  type GpuUseLog,
 } from './webgpu/game';
 export { PerfProbe, diffPerfCounters, type PerfCounters, type PerfProbeOptions, type CompileEvent } from './webgpu/core/perfProbe';
 export {
@@ -1229,6 +1236,7 @@ export { textSetter, styleSetter, hiddenSetter } from './ui/domWrite';
 export {
   TapTracker,
   onTap,
+  bindTapListeners,
   TAP_SLOP,
   TAP_EDGE,
   TAP_MAX_MS,

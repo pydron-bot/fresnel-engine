@@ -208,8 +208,8 @@ describe('player health 1:1 original (`src/combat/playerHealth.ts`)', () => {
     expect(Math.ceil(25 / (8 * 1.35))).toBe(3);
   });
 
-  it('Curbside main.ts: WASTED only through player health; no 1.35 multiplier, no armour soaking car crashes', () => {
-    const src = readFileSync(resolve(__dirname, '../examples/curbside-city/main.ts'), 'utf8');
+  it('Curbside game.ts: WASTED only through player health; no 1.35 multiplier, no armour soaking car crashes', () => {
+    const src = readFileSync(resolve(__dirname, '../examples/curbside-city/game.ts'), 'utf8');
     expect(src.match(/triggerEndRun\('WASTED'\)/g)).toHaveLength(1);
     expect(src).toContain("new PlayerHealth({ onDied: () => triggerEndRun('WASTED'), onHurt: (e) => hurtVignette.flash(e.amount) })");
     expect(src).not.toMatch(/dmg \* 1\.35/);

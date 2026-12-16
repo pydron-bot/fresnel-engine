@@ -26,7 +26,7 @@ let measuredH = -1;
  */
 export function safeInsets(): Readonly<Insets> {
   if (typeof document === 'undefined' || !document.body) return insets;
-  if (!probe) {
+  if (!probe || !probe.isConnected) {
     probe = document.createElement('div');
     probe.className = 'safe-probe';
     probe.style.cssText =

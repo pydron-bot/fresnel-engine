@@ -1,5 +1,38 @@
 # Changelog
 
+## 6.16.1
+
+### Curbside: crossing to another map no longer reloads the page (or lands on the title screen)
+- Going over a bridge (or the pass road), or switching map from the menu or the title, used to reload the page into
+  the other map: a new GPU device, every shader compiled again behind the loading screen, and then the title screen,
+  as if the game had just been opened. Now the next map boots in the same page (`examples/curbside-city/main.ts`):
+  the crossing's mist and its LEAVING card stay up over everything while the far map is built and warmed, then lift
+  as you drive out of it on the far side, in play (no title). The URL still says the map (`history.replaceState`), so
+  a reload or the GPU-loss recovery lands there.
+- The game is now one re-runnable session per map (`game.ts`, `bootCurbside`, the old `main.ts`); the page
+  (`main.ts`) keeps the renderer and its post chain and takes a session down before booting the next:
+  - `PageScope` (`pageScope.ts`) records what a session attaches to the page (event listeners, pending timers,
+    audio contexts, console wrappers) and takes it off; its DOM goes and index.html's markup comes back from a
+    pristine copy.
+  - `GamePipeline.resetWorld(scene, camera)` (engine) forgets the old world's sky, late layer, post effects and
+    prewarm objects. `freeWorld(renderer, roots)` (engine) frees it in the renderer: render objects, geometries,
+    textures, shadow maps, and the renderer's render contexts and lists.
+  - `holdShaderCaches(renderer)` (engine) keeps the compiled pipelines and shader programs through that, so the far
+    map's prewarm finds the ones whose code is the same on both maps. Fewer than hoped in three r186 (an instanced
+    mesh's matrices are a uniform buffer named after a node id and sized by its count; uniforms are numbered in build
+    order): City from Low Key takes up ~25 of ~190 pipelines and ~65 programs; the far map's own still compile.
+- Leaks found and fixed on the way (each kept a whole map alive after a switch, ~100 MB each time):
+  - three r186's `NodeBuilder` caches shared bind groups per render context in a module-level map it never prunes,
+    and the canvas's context lives as long as the renderer: the old map's light uniforms kept its lights and so its
+    whole scene. `freeWorld` gives the next map fresh render contexts.
+  - `shaderfx`'s debug `registry` was a strong Set of every feature material ever made; now weak.
+  - `src/ui/tap.ts` kept its handlers by element in a strong Map (now a WeakMap); its shared window listeners can be
+    bound up front with the new `bindTapListeners()` (the page does, so a switch never takes them away).
+- three r186's WebGPU backend forgot a destroyed interleaved buffer only under its attribute, so a Sprite drawn after
+  its (shared) geometry was disposed bound a destroyed buffer ("used in submit while destroyed", City's fountain
+  spray on a second visit). `freeWorld` forgets it under the InterleavedBuffer too.
+- `safeInsets()` makes its probe element again if it was taken off the page.
+
 ## 6.16.0
 
 ### Night sky: real stars, the Milky Way, and a moon with real phases
