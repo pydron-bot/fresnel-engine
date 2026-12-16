@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.24.0
 
 ### Feature catalog: one page per feature, with a live demo and controls
 - New `examples/features/`: a catalog page (filter by area, search) and six feature pages, each in a shared lab shell
