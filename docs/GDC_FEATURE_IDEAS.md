@@ -28,6 +28,21 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
 | 13 | Wave-Variance Roughness Filtering | *'World of Warships': High-Quality Sea 'Till Horizon* | `core` | **S** | Kills far-water specular sparkle/aliasing on Phone |
 | 14 | 2D Shore & Obstacle SDF Water Field | *Distance Fields and Shader Simulation Tricks* | `core` | **M** | Automatic foam collars, shallow damping & river flow |
 | 15 | Boundary-Aware Shallow-Water `WakeField` | *Fast Water Simulation Using Height Fields* (Müller-Fischer) | `core` | **M** | Wakes bounce off seawalls/docks & slow in shallows |
+| 16 | Contact Shadows (screen-space ray march) | *Gears of War 4 / Frostbite* contact-shadow talks | `core` | **S** | Grounds props, car wheels and feet under sun shadows |
+| 17 | Quad-Efficiency-Driven LOD & Diagnostics | SimonDev, *When Optimisations Work, But for the Wrong Reasons* | `core` | **S–M** | LOD by projected triangle size; "tiny-triangle" debug view |
+| 18 | Bandwidth & Data-Layout Pass (quantised attributes, SoA hot loops) | SimonDev, *Most Optimization Advice Misses the REAL Problem* | `core` | **M** | Smaller vertex/instance streams, fewer cache misses in crowds/traffic |
+| 19 | Bottleneck Classifier (debug mode) | same | `core` (tools) | **S** | Tells you CPU vs vertex vs fragment vs bandwidth in one click |
+| 20 | Ghost-of-Tsushima Grass Upgrades | *Procedural Grass in Ghost of Tsushima* (Sucker Punch), via SimonDev | `core` (foliage) | **M** | Bézier blades, view-dependent thickening, ground-matched far LOD |
+| 21 | Dual-Kawase Bloom (phone path) + Convolution Bloom (ultra) | SimonDev, *Bloom is More Complicated Than You Think*; Kawase (GDC 2003) | `core` (post) | **S** / **L** | Cheaper phone bloom; cinematic star/ghost kernels on ultra |
+| 22 | Hit-Stop & Time Scaling | *Overwatch* / *Dark Souls* game-feel talks | `core` | **S** | Impacts and explosions feel heavy |
+| 23 | Priority Audio Ducking & Mix Buses | Bungie / DICE mixing talks | `core` (audio) | **S** | Explosions and sirens duck music and ambience |
+| 24 | Vehicle Damage Deformation (vertex dents) | *Wreckfest* / *BeamNG*-style talks | `kit:vehicles` | **M** | Car crashes visibly crumple panels |
+| 25 | Pre-Fractured Props (glass, fences, poles) | *Rainbow Six Siege* destruction talks | `kit:combat` | **M** | Breakable glass and fences with a fixed chunk budget |
+| 26 | Rule-Based Barks / Dynamic Dialogue | *Left 4 Dead* / *Firewatch* dialogue talks | `kit:urban` | **M** | Pedestrian and cop chatter that reacts to the world |
+| 27 | Temporal Upscaling / Checkerboard Reconstruction | *Rainbow Six Siege* checkerboard talk | `core` (post) | **M–L** | Phone renders at ~0.7× and reconstructs |
+| 28 | Async Chunk Streaming | *Marvel's Spider-Man* world streaming | `core` | **M–L** | Load map regions while moving; shorter prewarm and tier stalls |
+| 29 | Per-System Frame Budget Scheduler | *Destiny* job-system talks | `core` | **M** | Extends the GPU governor to CPU systems (AI, ragdolls, FX) |
+| 30 | Debug-Draw Overlays (AI, nav, physics, light clusters) | *Frostbite* / *Naughty Dog* tooling talks | `core` (tools) | **S–M** | Extends debug mode for faster diagnosis |
 
 ---
 
@@ -278,7 +293,139 @@ Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi
 
 ---
 
-## 6. Evaluated & Deferred (Not Recommended Yet)
+## 6. Rendering II: Shadows, Reflections, Upscaling, Bloom & Foliage
+
+> Several of these refine systems that already exist. Each entry names what is already in the engine so the work is an upgrade, not a rewrite. Where an entry describes a talk from memory (not read in full), it says so.
+
+### 6.1 Screen-Space Contact Shadows
+- **GDC Reference:** Contact-shadow techniques in *Gears of War 4* and *Frostbite* (from memory; verify titles in the Vault).
+- **Summary:** After the cascaded sun shadows, march a short ray (8–16 steps, ~0.3–0.5 m) from each pixel toward the sun through the depth buffer, with per-pixel jitter resolved by TAA. It adds crisp shadows at contact points that shadow-map resolution loses (wheels, feet, kerbs, small props).
+- **Why it fits Fresnel:** The post chain already has a depth buffer, Hi-Z (`src/webgpu/post/hiz.ts`) and TAA history, so no new geometry passes are needed.
+- **Layer:** `core` (`src/webgpu/post/contactShadows.ts`).
+- **Implementation Plan:**
+  1. A TSL `Fn` that takes depth, sun direction in view space and thickness, returning an occlusion factor multiplied into the sun term (or into a half-res mask).
+  2. Step counts per tier: phone off or 6 steps, high 12, ultra 16. Use Hi-Z to skip empty space on ultra.
+  3. Thickness heuristic so thin occluders (poles) don't leave halos.
+  4. Catalog page `contact-shadows`: toggle, steps, length, thickness, with a debug view.
+  5. **Verification:** WGSL/GLSL compile tests, a pixel-diff against a high-resolution shadow-map reference, and P1000 ms per step count.
+
+### 6.2 Quad-Efficiency-Driven LOD & Diagnostics
+- **Reference:** SimonDev, *When Optimisations Work, But for the Wrong Reasons* (the video explains that GPUs shade pixels in 2×2 quads, so small and thin triangles waste work; this is why LOD and impostors help even when vertex counts are not the bottleneck).
+- **Summary:** Choose LOD by projected edge or triangle size in pixels instead of by distance alone, and expose a diagnostic that shows where triangles are smaller than ~8 px.
+- **Why it fits Fresnel:** `InstanceCuller` and the LOD system choose levels by distance, and `docs/PERFORMANCE_AUDIT.md` shows Curbside at ~1.1M tris on some views. Phone cost is dominated by fragment work on dense props.
+- **Layer:** `core` (`src/webgpu/core/instanceCuller.ts`, `src/webgpu/tools/diagnostics.ts`).
+- **Implementation Plan:**
+  1. Add a `screenSizeLod(boundingRadius, triCount, distance, fov, height)` helper returning an LOD index from average pixels per triangle, with per-tier thresholds.
+  2. Diagnostics: a "quad efficiency" debug view (colour by triangle area) and a CPU-side estimate (average tri pixel area per draw) in the debug report.
+  3. Use it to retune impostor switch distances for trees, props and people.
+  4. **Verification:** Unit tests for the helper; before/after tris and GPU ms on the phone scenarios in `bench:ci`.
+
+### 6.3 Ghost-of-Tsushima Grass Upgrades
+- **Reference:** Sucker Punch's *Procedural Grass in Ghost of Tsushima* talk, as implemented in SimonDev's *How do Major Video Games Render Grass?* (blades as Bézier curves, wind, LOD, ambient occlusion).
+- **Already in the engine:** `src/webgpu/foliage/grass.ts` has curved 3-segment blades, a 1-segment far mesh, width-compensated strand LOD, terrain root colour and the unified wind field.
+- **Gaps to close:**
+  - Evaluate blades as a true quadratic Bézier (root, control, tip) with per-blade lean and facing, so bending is smooth and wind moves the control point.
+  - View-dependent thickening: rotate normals and widen blades toward the camera at grazing angles so grass doesn't vanish edge-on.
+  - Root-to-tip AO gradient, and far-LOD tint matched to the terrain colour so the LOD transition doesn't pop.
+  - Hierarchical (tile then blade) culling, so fewer blades reach the vertex stage.
+- **Layer:** `core` (`src/webgpu/foliage/grass.ts`; Curbside's Northridge and Low Key edges use it).
+- **Implementation Plan:**
+  1. Add the Bézier evaluation and lean/facing attributes behind an `advancedBlades` option. It stays a uniform change, so no mid-game recompile.
+  2. Add the view-dependent widening and AO gradient.
+  3. A/B on the existing grass catalog entry.
+  4. **Verification:** A tris/ms comparison on the P1000 at the phone density, and pixel-stable far LOD (no popping).
+
+### 6.4 Dual-Kawase Bloom & Convolution Bloom
+- **Reference:** SimonDev, *Bloom is More Complicated Than You Think* (Kawase and box and Gaussian blurs, then FFT/convolution bloom); Masaki Kawase's GDC 2003 talk on frame-buffer post effects.
+- **Already in the engine:** `src/webgpu/post/bloom.ts` is the Jimenez energy-conserving pyramid (13-tap down, tent up) with a `threshold` mode that matches Curbside.
+- **Gaps / options:**
+  - **Phone:** a dual-Kawase down/up chain (4-5 taps per level) is cheaper per level than the 13-tap filter. Measure it against the current pyramid and keep it only if the look matches.
+  - **Ultra (WebGPU only):** convolution bloom with a kernel texture (star, ghost or aperture shape) via an FFT compute pass, as Unreal does. The cost needs measuring (an estimate for a 512² FFT is about 1 ms on mid-range GPUs, not measured on the P1000).
+- **Layer:** `core` (post). Extend `bloom.ts` with `mode: 'kawase'`; the FFT path is a separate `convolutionBloom.ts` using `src/webgpu/compute`.
+- **Implementation Plan:** (1) add the Kawase mode and compare it against the pyramid on the catalog colour-grade page; (2) prototype the FFT pass as a standalone page; (3) ship only what survives the phone and ultra budgets.
+- **Verification:** Pixel-diff vs the pyramid, taps and ms per tier.
+
+### 6.5 Temporal Upscaling / Checkerboard Reconstruction
+- **GDC Reference:** *Rainbow Six Siege*'s checkerboard-rendering talk and temporal upsampling talks (from memory).
+- **Summary:** Render at a reduced internal resolution with jitter, then reconstruct to the output size using the existing TAA history, velocity and a sharpening pass.
+- **Why it fits Fresnel:** There is already a velocity buffer and TAA history (`velocity.ts`, `history.ts`), and the phone tier is fragment-bound.
+- **Layer:** `core` (post). Risky: it touches the post chain, so prototype in a standalone page first.
+- **Implementation Plan:** (1) prototype a jittered render at 0.5–0.75× with history resolve; (2) tune disocclusion handling for fast cars; (3) compare to the current render-scale option on the P1000 and an iPhone; (4) keep it only if it beats plain render-scale at equal cost.
+
+### 6.6 Extended Rendering Upgrades (evaluate against the existing code first)
+- **Roughness-aware Hi-Z SSR:** `ssr.ts` and `hiz.ts` already exist. Audit whether cone-traced roughness blur and stochastic sampling would improve wet roads and glass.
+- **GTAO with bent normals:** an AO path exists in `post.ts`. Evaluate switching to GTAO and feeding the bent normal into specular occlusion.
+- **Froxel volumetric fog:** `volumetric.ts` exists. Evaluate a froxel grid that shares the clustered-light binning (see §2.2), so lamps and headlights light the fog. High and ultra only.
+
+---
+
+## 7. Game Feel, Audio, Destruction & Dialogue
+
+### 7.1 Hit-Stop & Time Scaling
+- **GDC Reference:** Game-feel talks around *Overwatch* and *Dark Souls* (from memory).
+- **Summary:** A `TimeScale` service: `hitStop(ms)` freezes or slows the simulation clock for 40–120 ms on a big impact, `slowMo(scale, duration, ease)` for set pieces. The camera and UI keep their own clock.
+- **Why it fits Fresnel:** The loop already separates sim time from real time (pause freezes sim). Pair it with the trauma camera (§3.1).
+- **Layer:** `core` (`src/core/timeScale.ts`).
+- **Implementation Plan:** (1) clock service with stacked requests and a cap on total stop time; (2) an accessibility toggle; (3) tests for stacking, easing and determinism with replay (§4.1).
+
+### 7.2 Priority Audio Ducking & Mix Buses
+- **GDC Reference:** Mixing talks from DICE and Bungie (from memory).
+- **Summary:** Named buses (music, ambience, sfx, voice, ui) with priority-based ducking: when an explosion or siren plays, it lowers lower-priority buses by N dB with attack/release.
+- **Why it fits Fresnel:** `src/audio/` has the music engine, car sound and weather sound, but no shared bus or ducker.
+- **Layer:** `core` (`src/audio/mixer.ts`).
+- **Implementation Plan:** (1) a Web Audio bus graph with `duck(bus, amountDb, attack, release)`; (2) wire the music engine and weather sound through the buses; (3) combine with raycast occlusion (§3.4); (4) tests on the gain automation.
+
+### 7.3 Vehicle Damage Deformation
+- **GDC Reference:** Soft-body and crash-deformation talks (*Wreckfest*, *BeamNG*-style; from memory).
+- **Summary:** Per-vertex dents driven by impact points: store up to 8 impact `{position, direction, depth}` entries per car in a small uniform or texture, and displace body vertices with a smooth falloff in the vertex shader. Optionally swap in a damaged texture or darken the paint.
+- **Already in the engine:** `src/vfx/carBody.ts` has spring-based body motion only (no shape change), and `carDebris.ts` throws parts.
+- **Layer:** `kit:vehicles`.
+- **Implementation Plan:** (1) a uniform-based dent array on the car material, so no recompile; (2) feed it from the existing collision-damage events; (3) cap it per tier (phone: nearest N cars); (4) a catalog page.
+
+### 7.4 Pre-Fractured Props (glass, fences, poles)
+- **GDC Reference:** *Rainbow Six Siege* destruction talks (from memory).
+- **Summary:** Authors a small set of pre-fractured chunk layouts per prop kind, spawned from a fixed pool on a hit.
+- **Already in the engine:** `src/vfx/destruction.ts` handles wall breaches and `rubble.ts` has a rubble world.
+- **Layer:** `kit:combat`.
+- **Implementation Plan:** (1) a chunk pool shared with `RubbleWorld`; (2) glass shards with a fade; (3) a per-tier chunk cap.
+
+### 7.5 Rule-Based Barks / Dynamic Dialogue
+- **GDC Reference:** *Left 4 Dead*'s dynamic dialogue and *Firewatch* dialogue talks (from memory).
+- **Summary:** A rule database matches the world state (a query of facts like `event: explosion`, `distance`, `weather`, `wanted`) to the most specific rule, then plays a bark with cool-downs so lines don't repeat.
+- **Why it fits Fresnel:** `src/audio/formantVoice.ts` already makes synthetic voices, and crowd and police AI generate events.
+- **Layer:** `kit:urban`.
+- **Implementation Plan:** (1) a `BarkSystem` with rule specificity scoring and per-line and per-speaker cooldowns; (2) hook formant voices as the output; (3) tests for rule selection and cooldowns.
+
+---
+
+## 8. Performance Methodology (from the optimisation videos)
+
+### 8.1 Bandwidth & Data-Layout Pass
+- **Reference:** SimonDev, *Most Optimization Advice Misses the REAL Problem* (measure first; memory layout and cache misses; bandwidth and compression; culling and impostors).
+- **Summary:** Audit where bytes move, not only where instructions run.
+- **Plan:**
+  1. **Quantise vertex and instance attributes:** octahedral-encoded normals, snorm16 or half-float UVs and positions where precision allows, packed per-instance colour. This applies to the shared prop, car and building geometry and to instance buffers (`InstanceCuller`).
+  2. **Structure-of-arrays for hot CPU loops** (crowd, traffic, particle updates, ragdoll budgets). Prefer typed arrays over object-per-entity, and measure with a CPU profile before and after.
+  3. **Texture bandwidth:** audit formats (KTX2/Basis sizes, mip use, RGBA16F render targets) per tier.
+  4. **Verification:** Report bytes per frame (attribute, texture, render-target) in the debug report, and compare before/after on the phone scenarios.
+
+### 8.2 Bottleneck Classifier (debug mode)
+- **Summary:** One button in the debug overlay runs a short automatic experiment: drop render scale to 50% (fragment-bound if fps jumps), hide all instanced props (vertex/draw-bound), skip the post chain (post-bound), freeze the sim (CPU-bound), and reports which dominated.
+- **Layer:** `core` (`src/webgpu/tools/diagnostics.ts`).
+- **Implementation Plan:** (1) a scripted sequence using existing toggles, a few seconds of samples each; (2) a verdict string in the report; (3) tests with synthetic frame-time inputs.
+
+### 8.3 Per-System Frame Budget Scheduler & Async Chunk Streaming
+- **Reference:** *Destiny*'s job-system talks and *Marvel's Spider-Man*'s streaming talk (from memory).
+- **Summary:** Extend `src/core/gpuGovernor.ts` ideas to CPU systems: each of AI, ragdolls, FX and traffic gets a ms budget per frame and a priority, and sheds work (update rate, LOD) when over. For streaming, load and build map regions in time-sliced chunks as the player moves, as the prewarm already time-slices record frames.
+- **Layer:** `core`. Streaming is L; scope it after the scheduler.
+
+### 8.4 Debug-Draw Overlays
+- **Summary:** Toggleable overlays for AI paths, nav graph, collision shapes, ragdoll joints and light clusters, drawn with one line-segment buffer, added to the debug report.
+- **Layer:** `core` (tools). S–M.
+
+---
+
+## 9. Evaluated & Deferred (Not Recommended Yet)
 
 | GDC Technique | Why Deferred for Fresnel |
 | :--- | :--- |
@@ -286,6 +433,7 @@ Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi
 | **Hardware Ray-Traced GI & Audio** | No WebGPU ray-tracing extension in browsers; probe volumes (§2.3) and 2.5D raycast audio (§3.4) deliver 80% of the visual/aural benefit on all hardware. |
 | **RL / Neural Active Ragdolls** (*Ragdoll Motion Matching*, Ubisoft) | Model weights and per-agent inference overhead don't fit browser downloads or Phone CPU budgets; Fresnel's PD-driven `ActiveRagdollController` already delivers strong physical reactions. |
 | **Full Motion Matching Databases** (*TLOU2* / EA) | Requires large multi-megabyte mocap pose databases; Inertialization (§1.1) + Procedural Pose Layering (§1.2) fit Fresnel's lightweight procedural rig much better. |
+| **Variable-Rate Shading emulation** | No VRS in WebGPU 1.0 or WebGL 2; the closest equivalents are render-scale and the temporal upscaler (§6.5). |
 | **SPH / Particle Fluid Simulation** (*Fluids for Games*, *PixelJunk Shooter*) | Too expensive for open-world 3D water on mobile browsers; 2D height-field shallow water (§5.4) + Gerstner/SDF shores (§5.1–5.3) cover open-world needs at a fraction of the cost. |
 
 ---
@@ -308,3 +456,9 @@ Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi
 4. **Phase D — Next-Gen Engine Lighting:**
    - §2.2 Clustered Forward Local Lighting
    - §2.3 Incremental Irradiance Probe Volumes
+5. **Phase E — Cheap Wins From the Second Pass (1–2 branches):**
+   - §6.1 Contact Shadows, §7.1 Hit-Stop, §7.2 Audio Ducking, §8.2 Bottleneck Classifier, §8.4 Debug Overlays
+6. **Phase F — Measured Performance Work:**
+   - §6.2 Quad-Efficiency LOD, §8.1 Bandwidth & Data-Layout Pass, §6.4 Kawase bloom (phone), §6.3 Grass upgrades
+7. **Phase G — Larger Bets (prototype standalone first):**
+   - §6.5 Temporal Upscaling, §6.4 Convolution Bloom (ultra), §7.3 Vehicle Deformation, §7.4 Pre-Fractured Props, §7.5 Barks, §8.3 Scheduler and Streaming, §6.6 SSR/GTAO/froxel audits
