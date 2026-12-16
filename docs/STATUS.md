@@ -31,9 +31,10 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - HUD screens: WASTED/BUSTED, the full HUD, shop and progress sheets (`docs/WIRING_TASK13_UI_SCREENS.md`);
    - weather in saves (`CurbsideWeather.save()`/`restore()`), once the save is wired.
 2. **Small parity fixes** (see Known gaps below): title gating, police ragdolls, the player knocked down by gunshots.
-3. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
+3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): per-instance frustum culling of Curbside's big batches first.
+4. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
-4. **Known gaps:**
+5. **Known gaps:**
    - **iPhone WebGPU crash after crossing back to a map** (user report, 6.14.0; defended in Unreleased, not confirmed on an iPhone): after City → Low Key → City by bridge, every frame threw `Render frame error (WebGPU): createCommandEncoder`. Not reproduced headless: 4 crossings in Chromium (SwiftShader WebGPU, phone tier) kept the device, JS heap 105–142 MB, the GPU process 650–750 MB (peak 875 MB), no errors; WebKit isn't installable here. What changed:
      - before a crossing (or a map switch) navigates, the loop stops and the page lets go of its GPU (`gpuRecovery.ts` `releaseThenGo` → `GamePipeline.release()`: three disposed, the device destroyed);
      - a lost device or context, or a frame that throws, stops drawing (`GamePipeline.failed`, one report) and reloads once into the same map behind the loading screen and mist, play kept (`Crossing.snapshot()`: car, health, stars, hour, weather, the spot); a second loss within 150 s shows one card with a reload. Simulated headless (`device.destroy()`, and `createCommandEncoder` made to throw): recovered into the same map at the same spot in ~1 s plus the load; before, a throw froze the game under the error text and a `destroy()` went unreported (logs, captures and scripts in `docs/fix-6141/`);
