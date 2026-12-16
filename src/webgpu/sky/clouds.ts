@@ -537,7 +537,7 @@ export const CLOUD_TYPES: Record<string, CloudTypeLook> = {
   'Cumulus congestus': { description: 'Towering cumulus growing tall, before a storm.',
     low: { coverage: 0.42, type: 0.9, density: 1.35, altitude: 1200, towering: 0.7, towerTop: 6000 }, mid: null, cirrus: 0.2, cirrocumulus: 0, cirrostratus: 0, silver: 1.5, rain: 0.1 },
   Cumulonimbus: { description: 'Thunderstorm towers to ~11 km with flat anvil tops; dark, rainy bases.',
-    low: { coverage: 0.34, type: 0.85, density: 1.6, altitude: 1100, towering: 1, towerTop: 10500 }, mid: null, cirrus: 0.35, cirrocumulus: 0, cirrostratus: 0, silver: 1.5, rain: 0.75 },
+    low: { coverage: 0.4, type: 0.88, density: 2.4, altitude: 1100, towering: 1, towerTop: 10500, detail: 0.55 }, mid: null, cirrus: 0.35, cirrocumulus: 0, cirrostratus: 0, silver: 1.5, rain: 0.75 },
   Stratocumulus: { description: 'Low lumpy grey-white masses and rolls with gaps.',
     low: { coverage: 0.74, type: 0.28, density: 1.0, altitude: 1100, scale: 4200, detail: 0.85 }, mid: null, cirrus: 0, cirrocumulus: 0, cirrostratus: 0, silver: 1.0, rain: 0 },
   Stratus: { description: 'A flat, uniform grey low sheet: overcast, misty.',
