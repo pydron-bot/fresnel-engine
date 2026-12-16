@@ -19,6 +19,7 @@
  * `?view=tilt|overhead|chase`, `?hour=`, `?rain=0|1|storm|snow` (holds a weather mode; the cycle runs otherwise), `?look=x,z`,
  * `?demo=auto`.
  */
+import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
@@ -6785,6 +6786,7 @@ const loop = new EngineLoop({
 // (merged: the benchmark adds `__fresnel.bench`)
 Object.assign(((globalThis as { __fresnel?: Record<string, unknown> }).__fresnel ??= {}), {
   stats: () => ({ backend: pipeline.backendName, tier: pipeline.tier, frames: renderedFrames, ...pipeline.stats }),
+  uniformUploadMerge,
 });
 
 // Support Curbside-compatible inspection URL params (`?look=X,Z&view=overhead&hour=15&rain=0|1`)

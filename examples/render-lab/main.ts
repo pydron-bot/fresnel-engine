@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { createGpuRenderer } from '../../src/webgpu/core/renderer';
+import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import { setGpuAssetBase } from '../../src/webgpu/core/assets';
 import { GpuTimer } from '../../src/webgpu/core/timing';
 import { OcclusionCuller } from '../../src/webgpu/core/occlusion';
@@ -974,6 +975,7 @@ let lastDraws = 0, lastTris = 0, framesRendered = 0;
   stats: () => ({ backend: backendName, fps, draws: lastDraws, triangles: lastTris, frames: framesRendered, preset: params.get('preset') }),
   renderer,
   settings: s,
+  uniformUploadMerge,
 };
 const gpu = new GpuTimer(renderer);
 const autoBench = params.has('bench') || params.has('benchmark');

@@ -1787,6 +1787,15 @@ cull.enabled = false;                               // A/B
 - A plain mesh doesn't need this: give it a bounding sphere that fits and leave `frustumCulled` on. `GroundRibbons`
   now does that for its live marks.
 
+### 11.6 Uniform uploads (6.17.1)
+
+`createGpuRenderer` merges each uniform buffer's dirty ranges that lie up to 1 KB apart into one upload, on both
+backends (`src/webgpu/core/uniformUploads.ts`). three would otherwise make one `writeBuffer` / `bufferSubData` call
+per gap between changed uniforms: ~1,500 calls a frame in Render Lab, ~300 after. `mergeUniformUploads: false` in
+the renderer options turns it off; `uniformUploadMerge.enabled` switches it live. `scripts/uniform-upload-check.mjs`
+measures it. Measure at a canvas size the GPU keeps up with: when the GPU is the bottleneck, the main thread waits
+inside these calls and their time is the GPU's.
+
 ## 12. Migrating from 4.x / 5.0
 
 The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:

@@ -1,5 +1,27 @@
 # Changelog
 
+## 6.17.1
+
+### Fewer uniform uploads (both backends)
+- three uploads a uniform buffer's dirty ranges with one `writeBuffer` (WebGL 2: `bufferSubData`) per run of exactly
+  adjacent ranges, so changed uniforms with unchanged ones between them cost a call per gap. `createGpuRenderer` now
+  merges ranges up to 1 KB apart before three uploads them (`src/webgpu/core/uniformUploads.ts`; the bytes in between
+  are the CPU copy's current values). `mergeUniformUploads: false` turns it off; `uniformUploadMerge.enabled` is a
+  live switch.
+- **Measured on a Quadro P1000** (`scripts/uniform-upload-check.mjs`, 320×180 so the GPU isn't the bottleneck,
+  alternating blocks): Render Lab 1,557 → 317 calls a frame, 1.70 → 1.09 ms of main thread in them, median frame
+  14.9 → 14.2 ms; Curbside (phone tier) 359 → 180 calls, 1.00 → 0.91 ms.
+
+### Optimization backlog items 2 and 3 measured (`docs/OPTIMIZATION_BACKLOG.md`)
+- **Shadows:** the "~1.2 ms" counted every orthographic pass, mostly the post chain's full-screen quads. The sun's
+  shadow map is 0.20–0.23 ms on Phone and 0.67–1.07 ms on High. Culling shadow casters to the shadow box (built and
+  A/B-tested) cut High's map from 141k to 43k triangles and saved nothing measurable: the pass is bound by fill,
+  not vertices. Dropped. `scripts/shadow-probe.mjs` splits the GPU time by pass kind.
+- **Render Lab's "26 ms of CPU":** at 1280×720 the main thread was blocked inside `writeBuffer` and
+  `createCommandEncoder` waiting for the GPU (Render Lab is GPU-bound on the P1000: at 320×180 the same calls take
+  ~1.7 ms). Merging draws (`BatchedMesh`) wasn't built: three's draw submission is ~25% of the main thread there, with
+  250–290 draws a frame. The uniform-upload merge above is what the profile did show.
+
 ## 6.17.0
 
 ### Per-instance view culling (`InstanceCuller`, WebGPU and WebGL 2)

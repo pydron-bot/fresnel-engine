@@ -22,6 +22,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.14.0 | Tier-change freeze fixed (no live frames while applying; longest stall ~1.3–1.6 s on a P1000), traffic on curved roads, top-down strafing, the front door (title, pause, Options with Point/Classic steering) and the map leftovers (power lines, yard clutter, signal glows) wired into the game |
 | 6.16.0 | GPU occlusion culling (`OcclusionCuller`, two-phase Hi-Z, WebGPU) for any game's instanced batches; used by Render Lab's forest; Curbside left out (`docs/OCCLUSION_STUDY.md`: nothing to gain in the City) |
 | 6.17.0 | Per-instance view culling (`InstanceCuller`, CPU, both backends) of Curbside's city-wide batches, traffic and props; skid marks culled when out of view. Phone: 14–41 fewer draws, 0.1–0.26 ms GPU and up to 1.5 ms CPU saved |
+| 6.17.1 | Uniform uploads merged (1,557 → 317 `writeBuffer` calls a frame in Render Lab); backlog items 2 (shadows: 0.2 ms on Phone, caster culling saves nothing) and 3 (Render Lab is GPU-bound, not CPU-bound) measured |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
@@ -32,7 +33,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    - HUD screens: WASTED/BUSTED, the full HUD, shop and progress sheets (`docs/WIRING_TASK13_UI_SCREENS.md`);
    - weather in saves (`CurbsideWeather.save()`/`restore()`), once the save is wired.
 2. **Small parity fixes** (see Known gaps below): title gating, police ragdolls, the player knocked down by gunshots.
-3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): item 1 (view culling) done in 6.17.0; shadows next.
+3. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 1–3 done or measured (6.17.0, 6.17.1); item 4 is on `ext/stall-shaders`, then 5 (LOD beyond trees).
 4. **7.0 split, step 2** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`), then revisit building heights
    (currently downtown ×1.55, arts ×1.15, others ×1.05).
 5. **Known gaps:**

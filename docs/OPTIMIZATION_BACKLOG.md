@@ -37,12 +37,16 @@ real-GPU check (`docs/PORTING_1TO1_GUIDELINES.md` §4, `docs/STATUS.md` "How rel
   the camera, so the cache would need a bigger, rarely moved box). The post chain's full-screen quads (~1.0 ms on Phone,
   ~4 ms on High) are the bigger target.
 
-### 3. Fewer CPU draw calls
-- **Measured:** Render Lab on the P1000 is CPU-bound (~26 ms of CPU a frame). Indirect draws (6.16) don't reduce
-  the draw count.
-- **How:** merge into fewer draws with three's `BatchedMesh` and multi-draw indirect, where one call draws many
-  different meshes. This helps phones too, where draw calls are expensive. Watch the phone budget (< 165 draws,
-  < 310k triangles across all passes).
+### 3. Fewer CPU draw calls: measured 2026-12-15; uniform uploads merged in 6.17.1, draw merging not built
+- **The premise was wrong.** Render Lab's "~26 ms of CPU" at 1280×720 is the main thread blocked inside native
+  `writeBuffer` (39% of samples) and `createCommandEncoder` (17%) waiting for the GPU process: Render Lab is
+  GPU-bound on the P1000. At 320×180 the same calls take ~1.7 ms. three's draw submission JS is ~25% of the main
+  thread, at 250–290 draws a frame.
+- **What the profile did show:** ~1,550 `writeBuffer` calls a frame, ~1,400 of them ~12-byte uniform updates (one per
+  gap between dirty uniforms). 6.17.1 merges ranges up to 1 KB apart (`src/webgpu/core/uniformUploads.ts`):
+  1,557 → 317 calls, −0.6 ms main thread, −0.7 ms median frame at 320×180 (`scripts/uniform-upload-check.mjs`).
+- **Still open:** merging draws with `BatchedMesh` / multi-draw indirect. Worth it on a device that is CPU-bound with
+  many unique meshes; measure there first (the phone budget is < 165 draws, < 310k triangles across all passes).
 
 ## Standard techniques, measure first
 
