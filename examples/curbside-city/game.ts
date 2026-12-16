@@ -337,7 +337,7 @@ import { filterClutterForTier, planMapClutter } from './island/islandClutter';
 import { GraphSignals, createSignalGlows } from './island/signalGlows';
 
 /** The renderer options a session asks for (the rest are the host's). */
-export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'onFatal' | 'onLost'>;
+export type CurbsidePipelineOptions = Pick<GamePipelineOptions, 'renderer' | 'bloomStrength' | 'bloomThreshold' | 'toneMapNode' | 'onFatal' | 'onLost'>;
 
 /** What a session needs from the page that outlives it (`main.ts`). */
 export interface CurbsideHost {

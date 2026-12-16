@@ -21,6 +21,7 @@ import { traa } from 'three/examples/jsm/tsl/display/TRAANode.js';
 import { dof } from 'three/examples/jsm/tsl/display/DepthOfFieldNode.js';
 import { bloom } from 'three/examples/jsm/tsl/display/BloomNode.js';
 import { smaa } from 'three/examples/jsm/tsl/display/SMAANode.js';
+import { InlineSmaaNode } from './smaaInline';
 import { fxaa } from 'three/examples/jsm/tsl/display/FXAANode.js';
 import type { Settings } from '../core/features';
 import { EnergyBloomNode } from './bloom';
@@ -168,6 +169,36 @@ let postPrewarming = false;
 /** Set by `GamePipeline.prewarm` around its frames. */
 export function setPostPrewarming(on: boolean): void {
   postPrewarming = on;
+}
+
+/** Names a texture copy's target (`convertToTexture`), so profilers (`scripts/post-pass-probe.mjs`) can say which pass is which. */
+function named<T>(node: T, name: string): T {
+  const rt = (node as { renderTarget?: THREE.RenderTarget }).renderTarget;
+  if (rt) rt.texture.name = name;
+  return node;
+}
+
+/**
+ * 6.21.0: an immediate-mode GPU (NVIDIA, AMD, Intel, by the WebGPU adapter's vendor). There a full-screen copy pass need
+ * not clear its target first: its quad writes every pixel, and the clear was ~0.14 ms of a 1280×720 half-float target
+ * on a P1000. On a tile-based GPU (Apple, Arm, Qualcomm, Imagination) a clear is free and loading the old contents is
+ * not, so passes keep clearing there, and wherever the adapter is unknown (WebGL 2).
+ */
+export function immediateModeGpu(renderer: THREE.Renderer): boolean {
+  const info = (renderer.backend as unknown as { device?: { adapterInfo?: { vendor?: string } } | null }).device?.adapterInfo;
+  return /^(nvidia|amd|ati|intel)$/i.test(info?.vendor ?? '');
+}
+
+/** A texture copy (`convertToTexture`) whose pass draws without clearing its target first. */
+function withoutClear<T>(node: T): T {
+  const q = (node as { _quadMesh?: THREE.QuadMesh })._quadMesh;
+  if (!q) return node;
+  q.render = (renderer: THREE.Renderer) => {
+    // three's RTT pass resets the renderer's state (autoClear on) before this and restores it after.
+    renderer.autoClear = false;
+    THREE.QuadMesh.prototype.render.call(q, renderer);
+  };
+  return node;
 }
 
 class BilateralAoNode extends THREE.TempNode {
@@ -565,6 +596,12 @@ export function buildPost(
   const dofMode = s.dof === true ? 'cinematic bokeh' : s.dof === false ? 'off' : String(s.dof ?? 'off');
   const localToneMode = String(s.localTonemap ?? 'off');
   const taauOn = s.upscaler === 'TAAU (temporal)' && final && s.aa !== 'MSAA 4×';
+  /** A full-screen texture copy of `n`, named for profilers; without the needless clear on immediate-mode GPUs. */
+  const noClears = immediateModeGpu(renderer);
+  const copyOf = (n: N, name: string, options?: { type: THREE.TextureDataType }): N => {
+    const c = named(options ? convertToTexture(n, null, null, options) : convertToTexture(n), name);
+    return noClears && c !== n ? withoutClear(c) : c;
+  };
   const fsrOn = (s.upscaler === 'FSR 1 (EASU + RCAS)' && final) || upscaleAnalysisView;
   const taaOn = s.aa === 'TAA' && !taauOn;
   const ssrOn = (!!s.ssr && final) || ssrDebug !== 'off';
@@ -805,7 +842,7 @@ export function buildPost(
     const refl = prePass!.getTextureNode('reflectivity') as N;
     // SSR reads the HDR-clamped frame: on stone that reflects a few percent, scattered hits on the neon ring's raw
     // emissive (24) would otherwise sparkle.
-    const ssrInput = own(convertToTexture(finite(color, 3)));
+    const ssrInput = own(copyOf(finite(color, 3), 'SSR (three.js): source'));
     ssrNode = own(ssr(ssrInput, depthOf(), normal!, { metalnessNode: refl.r, roughnessNode: float(0.08), camera }));
     ssrNode.resolutionScale = 0.5;
     ssrNode.maxDistance.value = 14;
@@ -1322,7 +1359,8 @@ export function buildPost(
 
   // ---- camera motion blur: 10 taps along each pixel's screen motion since last frame, capped.
   if (motionOn) {
-    const src = own(convertToTexture(color)) as N;
+    // 6.21.0: idle, its 1×1 viewport no longer clears the whole target first (−0.14 ms on High on a P1000).
+    const src = own(copyOf(color, 'motion blur: source')) as N;
     mbSrc = src;
     const upstream = color;
     color = Fn(() => {
@@ -1346,10 +1384,12 @@ export function buildPost(
 
   // ---- late layer (lateLayer.ts): effects drawn after TAA and motion blur, so they write no velocity and never enter
   // the TAA history; composited premultiplied-over in HDR, before DoF, bloom and tone mapping.
+  /** 6.21.0: the late layer's composite read at any UV, when both its parts are textures (for bloom: no copy). */
+  let lateAt: ((at: N) => N) | null = null;
   if (late && final) {
     late.sceneDepth.value = (depthOf() as N).value;
     if (late.sceneColor) {
-      const src = own(convertToTexture(color)) as N;
+      const src = own(copyOf(color, 'late layer: scene colour')) as N;
       late.sceneColor.value = src.value;
       color = src;
     }
@@ -1358,7 +1398,19 @@ export function buildPost(
     const on = latePass.uOn;
     const base = color;
     color = vec4(base.rgb.mul(float(1).sub(lt.a.mul(on))).add(lt.rgb.mul(on)), base.a);
+    if (late.sceneColor) {
+      // The layer's texture is read only while it drew this frame (a uniform's branch: uniform control flow).
+      lateAt = (at: N) => {
+        const c = vec4(base.sample(at)).toVar();
+        If(on.greaterThan(0), () => {
+          const l = lt.sample(at);
+          c.assign(vec4(c.rgb.mul(float(1).sub(l.a.mul(on))).add(l.rgb.mul(on)), c.a));
+        });
+        return c;
+      };
+    }
   }
+  const lateComposite = color;
 
   // ---- I1: Depth of Field (`cinematic bokeh` physical f-stop + polygonal aperture vs three's built-in DoF, plus Show → CoC tiles)
   let cinDofNode: CinematicDofNode | null = null;
@@ -1382,7 +1434,11 @@ export function buildPost(
     thresholdBloom = own(bloom(color, 0.45, 0.35, 1.8).setResolutionScale(0.25));
     color = color.add(thresholdBloom as N);
   } else if (s.bloom === 'energy-conserving' && final) {
-    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy'));
+    // 6.21.0: straight after the late layer (no DoF between), bloom reads the composite's two textures where it needs
+    // them, not a full-resolution copy of it. Local tone mapping wants that copy (its blur base), so keeps it.
+    const sampleSource = lateAt && color === lateComposite && localToneMode === 'off' && !baseDetailView ? lateAt : undefined;
+    energyBloomNode = own(new EnergyBloomNode(color, 6, outputOpts.bloomThreshold ? 'threshold' : 'energy', sampleSource));
+    energyBloomNode.skipClears = noClears;
     color = energyBloomNode as unknown as N;
   }
 
@@ -1463,11 +1519,18 @@ export function buildPost(
   // and so lens can sample SMAA's existing PassTextureNode directly (eliminating 1 full-res RTTNode copy on Medium/High!).
   let smaaTex: N = null;
   if (s.aa === 'SMAA' && final) {
-    const smaaNode = own(smaa(own(convertToTexture(color)))) as N;
-    smaaTex = smaaNode.getTextureNode();
-    color = smaaNode;
+    // 6.21.0: the AA's input is display-referred (tone-mapped, encoded, graded): 8 bits a channel, as the canvas has.
+    const smaaSrc = own(copyOf(color, 'SMAA: source', { type: THREE.UnsignedByteType }));
+    if (!s.lens && !fsrOn) {
+      // 6.21.0: nothing after SMAA reads it at an offset: its blend runs in the output pass (one full-screen pass fewer).
+      color = own(new InlineSmaaNode(smaaSrc, !noClears)) as N;
+    } else {
+      const smaaNode = own(smaa(smaaSrc)) as N;
+      smaaTex = smaaNode.getTextureNode();
+      color = smaaNode;
+    }
   } else if (s.aa === 'FXAA' && final) {
-    color = own(fxaa(own(convertToTexture(color)))) as N;
+    color = own(fxaa(own(copyOf(color, 'FXAA: source', { type: THREE.UnsignedByteType })))) as N;
   }
   if (s.lens && final) {
     // Reuse SMAA's blend PassTextureNode directly (0 extra RTT copies!) when SMAA is active.
