@@ -24,6 +24,10 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
 | 9 | CPU Software Occlusion Culling | *Software Occlusion on Mobile ('Life After')* / Intel | `core` | **M–L** | Occlusion culling on Phone & WebGL 2 (no pre-pass) |
 | 10 | Clustered Forward Local Lighting | *Advancements in Tiled-Based Compute Rendering* | `core` | **L** | Dozens of dynamic point/spot lights for any game |
 | 11 | Incremental Irradiance Probe Volumes | *Scalable Real-Time GI ('Enlisted')* / *Far Cry 3* | `core` | **L** | Dynamic sky/sun/neon bounce GI without ray tracing |
+| 12 | Fixed-Point Gerstner Height Lookup | *Fixed Point Iteration – A Simple, Efficient Solver* | `core` | **S** | Exact CPU buoyancy on steep displaced waves |
+| 13 | Wave-Variance Roughness Filtering | *'World of Warships': High-Quality Sea 'Till Horizon* | `core` | **S** | Kills far-water specular sparkle/aliasing on Phone |
+| 14 | 2D Shore & Obstacle SDF Water Field | *Distance Fields and Shader Simulation Tricks* | `core` | **M** | Automatic foam collars, shallow damping & river flow |
+| 15 | Boundary-Aware Shallow-Water `WakeField` | *Fast Water Simulation Using Height Fields* (Müller-Fischer) | `core` | **M** | Wakes bounce off seawalls/docks & slow in shallows |
 
 ---
 
@@ -210,7 +214,71 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
 
 ---
 
-## 5. Evaluated & Deferred (Not Recommended Yet)
+## 5. Water Rendering & Simulation
+
+Fresnel already has a strong water foundation (`src/webgpu/water/water.ts` multi-resolution Gerstner lake + geometric refracted caustics, `ocean.ts` `CrestOcean` with CPU `sample(x, z, t)`, `ripples.ts`, `boat.ts` 256² `WakeField`, and `WaterDisturbers`). The GDC Vault talks below target the highest-leverage gaps in accuracy, anti-aliasing, shoreline realism, and interactive boundaries.
+
+### 5.1 Fixed-Point Gerstner Height Lookup
+- **GDC Reference:** *Fixed Point Iteration – A Simple, Efficient and Useful Solver* ([gdcvault.com/play/1023011](https://www.gdcvault.com/play/1023011/Fixed-Point-Iteration-A-Simple)).
+- **Summary:** Gerstner and spectral ocean waves displace vertices horizontally $(x + \Delta x, z + \Delta z)$ as well as vertically. Evaluating the wave function directly at a floating object's world $(x, z)$ samples the wrong phase on steep waves. Running 2–3 fixed-point iterations ($p_{k+1} = p_{\text{target}} - \Delta_{\text{horiz}}(p_k, t)$) converges to the true displaced surface height and normal in microseconds on CPU.
+- **Why it fits Fresnel:** Direct drop-in accuracy upgrade for `CrestOcean.sample(x, z, t)` (`src/webgpu/water/ocean.ts`) and `src/world/water.ts` so boats, buoys, and swimming characters sit accurately on steep crests without GPU readbacks.
+- **Layer:** `core` (`src/webgpu/water/ocean.ts`, `src/world/water.ts`).
+- **Implementation Plan:**
+  1. Add an optional `iterations = 2` parameter to `CrestOcean.sample(x, z, t)` (and the shared CPU Gerstner sampler) that performs fixed-point horizontal inversion before computing final height and surface normal.
+  2. Keep 0 allocations (inline scalar math).
+  3. **Verification:** Unit test verifying that evaluating the forward Gerstner displacement at the inverted $(x', z')$ lands within $10^{-3}$ m of the target $(x, z)$ across steep chop presets.
+
+---
+
+### 5.2 Wave-Variance Specular Roughness Filtering & Horizon Stabilization
+- **GDC Reference:** *'World of Warships': Technical Aspects of Rendering High-Quality Sea 'Till Horizon* ([gdcvault.com/play/1024346](https://www.gdcvault.com/play/1024346/-World-of-Warships-Technical)) & *Water Technology of Uncharted* (Carlos Gonzalez-Ochoa, Naughty Dog).
+- **Summary:** At grazing angles and far distances, sub-pixel wave normals cause harsh specular shimmering, especially without TAA (e.g., Phone tier with FXAA). Folding unresolved high-frequency wave normal variance into the surface BRDF roughness (Toksvig / LEAN-style analytical roughness increase with distance and `fwidth`) turns aliasing sparkle into a smooth, physically plausible sun glint path. Snapping ocean mesh rings to coarse grid increments eliminates vertex swimming as the camera moves.
+- **Why it fits Fresnel:** A few TSL instructions in `ocean.ts` and `water.ts` — zero extra draws, zero extra textures, and a big visual win on Low Key's sea and Test Lake at Phone resolution.
+- **Layer:** `core` (`src/webgpu/water/ocean.ts`, `src/webgpu/water/water.ts`).
+- **Implementation Plan:**
+  1. Add a shared TSL helper `waterFilteredRoughness(baseRoughness, normal, camDist)` that computes normal-derivative variance (`dFdx`/`dFdy`) plus distance-based cascade attenuation and raises effective roughness smoothly toward the horizon.
+  2. Add subtle view-dependent wave-crest subsurface scattering (sun backlit turquoise glow on steep crests, inspired by *Two Worlds 2* / *Arden's Wake*) gated to High/Ultra.
+  3. Snap `CrestOcean` / lake follow-grid translation to integer vertex spacing so distant silhouettes never crawl.
+  4. **Verification:** Side-by-side P1000 captures of Low Key sea & Test Lake on Phone (FXAA) and High, confirming reduced specular flicker and identical draw/tri counts.
+
+---
+
+### 5.3 2D Shore & Obstacle SDF Water Field
+- **GDC Reference:** *Technical Artist Bootcamp: Distance Fields and Shader Simulation Tricks*, *Open-World Water Rendering and Real-Time Simulation* (Lightspeed Studios), & *Water Rendering in 'Far Cry 5'* (Branislav Grujic, Ubisoft).
+- **Summary:** Bake a lightweight 2D world-space texture around each water body storing signed distance to shore/obstacles (R), water depth (G), and optional river flow vector (BA) in a single `RG8` or `RGBA8` texture. In the water fragment/vertex shader, one texture fetch drives:
+  - Shallow-water wave amplitude damping (waves flatten smoothly at the beach instead of clipping through sand);
+  - Automatic white-water foam collars around piers, boat slips, buoys, rocks, and bridge pylons;
+  - Animated shoreline swash bands that follow curved coastlines accurately;
+  - Flow-map deflection around obstacles for rivers and streams.
+- **Why it fits Fresnel:** Replaces per-map ad-hoc shoreline masks with a single reusable engine primitive that works identically on WebGPU and WebGL 2, uses only **1 sampler**, and costs **0 extra draw calls**. Directly upgrades Low Key's beach/slips, Test Lake, Northridge water, and Alpine Sandbox.
+- **Layer:** `core` (`src/webgpu/water/shoreField.ts`).
+- **Implementation Plan:**
+  1. Add `src/webgpu/water/shoreField.ts`:
+     - `buildShoreSdfTexture({ bounds, resolution, isSolid, depthAt, flowAt })`: fast Jump Flooding / Chamfer 2D SDF generator on CPU (runs once at map build, e.g., 256² or 512² `RGBA8` = 256 KB–1 MB).
+     - `sampleShoreField(uv)` TSL helper returning `{ shoreDist, depth, flow, foamMask, swashMask }`.
+  2. Integrate optional `shoreField` input into `water.ts` and `ocean.ts` (falling back gracefully when omitted).
+  3. Scale resolution per tier (`phone: 128²–256²`, `high/ultra: 512²`).
+  4. **Verification:** Unit tests for SDF distance accuracy and gradient direction around box/circle obstacles + visual comparison on Low Key boat slips and Test Lake shoreline.
+
+---
+
+### 5.4 Boundary-Aware Shallow-Water `WakeField`
+- **GDC Reference:** *Fast Water Simulation for Games Using Height Fields* — Matthias Müller-Fischer (NVIDIA / AGEIA) & *Making Waves for 'Skull and Bones'* (Ubisoft Singapore).
+- **Summary:** Extend a 2D wave-equation height field with:
+  - Per-cell solid boundary masks (seawalls, piers, hulls) so wakes reflect off docks and shorelines instead of passing through or vanishing abruptly;
+  - Depth-dependent wave speed ($c \propto \sqrt{\text{clamp}(h, h_{\min}, h_{\max})}$) with CFL stability clamping so wakes slow down and refract in shallow water;
+  - Two-way impulse coupling (boat hulls, cars plunging into water, swimming characters) with automatic foam/spray emission where wave curvature exceeds a threshold.
+- **Why it fits Fresnel:** Builds directly on `WakeField` (`src/webgpu/water/boat.ts`) and `WaterDisturbers`, feeding from the same `ShoreSdfTexture` (§5.3) so wakes reflect naturally off Low Key's seawalls and boat slips.
+- **Layer:** `core` (`src/webgpu/water/boat.ts`).
+- **Implementation Plan:**
+  1. Feed an optional `boundaryMask` / `depth` channel into `WakeField`'s ping-pong step shader (both WebGPU compute/render-target and WebGL 2 fragment path).
+  2. Apply Neumann reflective boundary conditions (`h_neighbor = h_center` when neighbor is solid) and clamp local wave speed to the CFL stability bound ($c \cdot \Delta t / \Delta x \le 0.45$).
+  3. Export high-curvature wake crests into the water surface's foam channel so boat wakes leave persistent trailing white-water.
+  4. **Verification:** Stability unit test (10,000 steps with impulses against solid walls never produces `NaN` or energy blow-up) + visual wake reflection test in Alpine Sandbox / Curbside harbour.
+
+---
+
+## 6. Evaluated & Deferred (Not Recommended Yet)
 
 | GDC Technique | Why Deferred for Fresnel |
 | :--- | :--- |
@@ -218,6 +286,7 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
 | **Hardware Ray-Traced GI & Audio** | No WebGPU ray-tracing extension in browsers; probe volumes (§2.3) and 2.5D raycast audio (§3.4) deliver 80% of the visual/aural benefit on all hardware. |
 | **RL / Neural Active Ragdolls** (*Ragdoll Motion Matching*, Ubisoft) | Model weights and per-agent inference overhead don't fit browser downloads or Phone CPU budgets; Fresnel's PD-driven `ActiveRagdollController` already delivers strong physical reactions. |
 | **Full Motion Matching Databases** (*TLOU2* / EA) | Requires large multi-megabyte mocap pose databases; Inertialization (§1.1) + Procedural Pose Layering (§1.2) fit Fresnel's lightweight procedural rig much better. |
+| **SPH / Particle Fluid Simulation** (*Fluids for Games*, *PixelJunk Shooter*) | Too expensive for open-world 3D water on mobile browsers; 2D height-field shallow water (§5.4) + Gerstner/SDF shores (§5.1–5.3) cover open-world needs at a fraction of the cost. |
 
 ---
 
@@ -227,8 +296,10 @@ A curated backlog of proven game-engine techniques from the [GDC Vault](https://
    - §3.1 Trauma Camera & Boom Collision (`src/core/camera.ts`)
    - §1.1 Inertialization Transitions (`src/animation/inertialize.ts`)
    - §3.4 Raycast Audio Occlusion & Bar-Quantized Music
-2. **Phase B — Mobile Performance & Dev Velocity:**
+   - §5.1 Fixed-Point Gerstner Height Lookup + §5.2 Wave-Variance Roughness Filtering
+2. **Phase B — Mobile Performance, Water & Dev Velocity:**
    - §2.1 CPU Software Occlusion Culling for Phone & WebGL 2
+   - §5.3 2D Shore & Obstacle SDF Water Field + §5.4 Boundary-Aware Shallow-Water `WakeField`
    - §4.1 Deterministic Input Replay & Temporal Rewind
 3. **Phase C — Richer Worlds & AI Kits:**
    - §1.2 Procedural Pose Layering
