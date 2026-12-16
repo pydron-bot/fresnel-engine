@@ -11,3 +11,5 @@ export * from './versionHistory';
 export * from './rotateOverlay';
 export * from './countdown';
 export * from './frontDoor';
+export * from './wastedScreen';
+export * from './perkCard';

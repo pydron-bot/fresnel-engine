@@ -2,6 +2,7 @@
  * `examples/curbside-city/story/curbsideSave.ts` — 1:1 port of Curbside's `progressSave.ts`
  * (`curbside.save` / `curbside.save.<map>`) and `sharedSave.ts` (`curbside.player` shared wallet).
  */
+import type { WeatherState } from '../../../src/index';
 import { defaultCred, sanitiseCred, type CredSave } from './curbsideProgression';
 import { CURBSIDE_SIDE_MODES_UNLOCK } from './curbsideJobs';
 
@@ -60,6 +61,7 @@ export interface CurbsideSaveData {
   respect: Record<string, number>;
   cred: CredSave;
   town?: TownSave;
+  weather?: WeatherState;
   sharedWallet?: boolean;
   [extra: string]: unknown;
 }
@@ -144,6 +146,26 @@ function sanitiseTown(raw: unknown): TownSave | undefined {
   return { sig: raw.sig, day: Math.max(0, Math.floor(num(raw.day))), people };
 }
 
+function sanitiseWeather(raw: unknown): WeatherState | undefined {
+  if (!isObj(raw)) return undefined;
+  const clamp01 = (v: unknown): number | null =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null;
+  const rain = clamp01(raw.rain);
+  const wetness = clamp01(raw.wetness);
+  const target = clamp01(raw.target);
+  const timer = typeof raw.timer === 'number' && Number.isFinite(raw.timer) && raw.timer >= 0 ? raw.timer : null;
+  if (typeof raw.raining !== 'boolean' || rain === null || wetness === null || target === null || timer === null) {
+    return undefined;
+  }
+  const out: WeatherState = { raining: raw.raining, rain, wetness, target, timer };
+  if (typeof raw.snowing === 'boolean') out.snowing = raw.snowing;
+  const snow = clamp01(raw.snow);
+  if (snow !== null) out.snow = snow;
+  const cover = clamp01(raw.cover);
+  if (cover !== null) out.cover = cover;
+  return out;
+}
+
 export function migrateCurbsideSave(raw: unknown, legacyBest = 0): CurbsideSaveData {
   const save = defaultSave();
   if (isObj(raw)) {
@@ -181,6 +203,9 @@ export function migrateCurbsideSave(raw: unknown, legacyBest = 0): CurbsideSaveD
     }
     const town = sanitiseTown(raw.town);
     if (town) save.town = town;
+    const weather = sanitiseWeather(raw.weather);
+    if (weather) save.weather = weather;
+    else delete save.weather;
     if (raw.sharedWallet === true) save.sharedWallet = true;
     else delete save.sharedWallet;
   }
