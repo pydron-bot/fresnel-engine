@@ -1,5 +1,15 @@
 # Changelog
 
+## 6.15.5
+
+### Cloud Lab: clouds painted over the mountains from the beach
+- The cloud march, its resolve and the composite counted a pixel as open sky at depth ≥ 0.9995, which with a standard
+  depth buffer is only ≈ 2000 × the near plane. Cloud Lab's near plane follows height above the floor (2 m minimum),
+  so on the beach scenes (2–3 m above the sea) everything past ~4 km was "sky": the clouds were drawn over the whole
+  mountain range, which only appeared once the camera climbed ~25 m. The sky dome writes no depth (sky is the cleared
+  1.0), so the clouds now use `CLOUD_SKY_DEPTH = 0.99999` (`clouds.ts`): ≈ 45–60 km for any near plane from 2 to 40 m
+  with the 60 km far plane.
+
 ## 6.15.4
 
 ### Curbside: title (and every menu) button dead on touch screens
