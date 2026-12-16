@@ -17,6 +17,11 @@
   display: none;
 }
 
+/* 6.18.0: over everything (the HUD, the loading screen) while the far map boots in the same page (main.ts). */
+#crossing-mist.cover {
+  z-index: 1001;
+}
+
 /* Two slow banks of thicker mist drifting across. */
 #crossing-mist::before,
 #crossing-mist::after {

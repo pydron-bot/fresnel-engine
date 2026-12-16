@@ -184,10 +184,18 @@ export interface OnTapOptions {
 
 const domTracker = new TapTracker<HTMLElement, HTMLElement>();
 let domBound = false;
-/** Touch / pen tap handlers by control. One shared `pointerup` listener resolves the press and calls its control's. */
-const domTapHandlers = new Map<HTMLElement, Set<(e: Event) => void>>();
+/**
+ * Touch / pen tap handlers by control. One shared `pointerup` listener resolves the press and calls its control's.
+ * Weak: a control dropped from the page without its unbind goes with its handlers (and whatever they close over).
+ */
+const domTapHandlers = new WeakMap<HTMLElement, Set<(e: Event) => void>>();
 
-function ensureDomTapListeners(): void {
+/**
+ * Add the shared window listeners every {@link onTap} control relies on (once per page; `onTap` does it on first
+ * use). Call it up front where a page takes off whatever a part of it added (Curbside's in-page map switch,
+ * `PageScope`): bound inside that part, they'd go with it and leave every later control dead on touch.
+ */
+export function bindTapListeners(): void {
   if (domBound || typeof window === 'undefined') return;
   domBound = true;
   window.addEventListener('pointermove', (e) => {
@@ -227,7 +235,7 @@ function findScrollParent(el: HTMLElement): HTMLElement | null {
  * Fires on mouse click or on touch/pen pointerup validated by `TapTracker`, eating the trailing click.
  */
 export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOptions = {}): () => void {
-  ensureDomTapListeners();
+  bindTapListeners();
   const onClick = (e: MouseEvent) => {
     if (e.isTrusted && domTracker.trailingClick(e.clientX, e.clientY, performance.now())) {
       e.preventDefault();

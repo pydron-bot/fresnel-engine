@@ -121,8 +121,26 @@ export interface FeatureSet {
 type Slotted = Record<string, N | null>;
 
 const sets = new WeakMap<THREE.Material, FeatureSet>();
-/** Every material with features, for the debug view. */
-export const registry = new Set<FeatureSet>();
+/** Every material with features ever made, weakly (a material that's gone is left out; see {@link registry}). */
+const registered = new Set<WeakRef<THREE.Material>>();
+let pruneAt = 256;
+function prune(): void {
+  for (const r of registered) if (!r.deref()) registered.delete(r);
+  pruneAt = Math.max(256, registered.size * 2);
+}
+/**
+ * Every live material with features, for the debug view. Weak: it used to be a Set of them, which kept every feature
+ * material ever made (and its textures) for good, a whole world's worth after an in-page map switch.
+ */
+export const registry: Iterable<FeatureSet> = {
+  *[Symbol.iterator]() {
+    prune();
+    for (const r of registered) {
+      const set = sets.get(r.deref() as THREE.Material);
+      if (set) yield set;
+    }
+  },
+};
 
 /** The feature set of a node material, created on first use. */
 export function fx(material: THREE.NodeMaterial): FeatureSet {
@@ -165,7 +183,8 @@ export function fx(material: THREE.NodeMaterial): FeatureSet {
     own: (slot) => own[slot],
   };
   sets.set(material, set);
-  registry.add(set);
+  registered.add(new WeakRef(material));
+  if (registered.size > pruneAt) prune();
   return set;
 }
 

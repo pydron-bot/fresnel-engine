@@ -2,8 +2,9 @@
  * The crossing between maps, ported 1:1 from the original's `game/crossing.ts` (its docs/systems/crossing.md): a
  * road's barrier dead end marked `link` in the map file goes on to another world. The road runs on out of sight past
  * its crossing point (the cut, LINK_RUN_ON in from the end); toward the cut a sea-mist bank thickens; through it the
- * page reloads into the other world (`?map=`) with the player handed across (a small record in sessionStorage), and
- * they come out of the same mist on the far map's linked road, driving in. Here: the roads, where someone is on one,
+ * other world boots (`?map=`; in the same page since 6.18.0, `main.ts`, a reload before) with the player handed
+ * across (a small record in sessionStorage), and they come out of the same mist on the far map's linked road,
+ * driving in. Here: the roads, where someone is on one,
  * the mist, the star rule and the hand-off record. Pure (no three.js, no DOM). The runtime is `crossingRuntime.ts`.
  *
  * The hand-off carries what the port has of the original's: the car (archetype, paint, damage, speed), on foot their

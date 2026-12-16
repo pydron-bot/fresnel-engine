@@ -6,8 +6,8 @@
  * hand-off, `Crossing.snapshot`: the car, health, stars, hour, weather and the spot). A second loss soon after isn't
  * retried in a loop: the page says what happened and offers a reload.
  *
- * Also here: letting go of the GPU before the page navigates (a crossing, a map switch), so the next page doesn't
- * start while this one's device still holds its memory.
+ * Also here: letting go of the GPU before the page navigates, so the next page doesn't start while this one's device
+ * still holds its memory (`releaseThenGo`; a crossing or a map switch did, until 6.18.0 moved them into the page).
  */
 import { storeHandoff, type Handoff, type HandoffStores } from './crossing';
 

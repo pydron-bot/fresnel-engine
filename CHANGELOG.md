@@ -1,6 +1,37 @@
 # Changelog
 
-## 6.16.0
+## 6.18.0
+
+### Curbside: crossing to another map no longer reloads the page (or lands on the title screen)
+- Going over a bridge (or the pass road), or switching map from the menu or the title, used to reload the page into
+  the other map: a new GPU device, every shader compiled again behind the loading screen, and then the title screen,
+  as if the game had just been opened. Now the next map boots in the same page (`examples/curbside-city/main.ts`):
+  the crossing's mist and its LEAVING card stay up over everything while the far map is built and warmed, then lift
+  as you drive out of it on the far side, in play (no title). The URL still says the map (`history.replaceState`), so
+  a reload or the GPU-loss recovery lands there.
+- The game is now one re-runnable session per map (`game.ts`, `bootCurbside`, the old `main.ts`); the page
+  (`main.ts`) keeps the renderer and its post chain and takes a session down before booting the next:
+  - `PageScope` (`pageScope.ts`) records what a session attaches to the page (event listeners, pending timers,
+    audio contexts, console wrappers) and takes it off; its DOM goes and index.html's markup comes back from a
+    pristine copy.
+  - `GamePipeline.resetWorld(scene, camera)` (engine) forgets the old world's sky, late layer, post effects and
+    prewarm objects. `freeWorld(renderer, roots)` (engine) frees it in the renderer: render objects, geometries,
+    textures, shadow maps, and the renderer's render contexts and lists.
+  - `holdShaderCaches(renderer)` (engine) keeps the compiled pipelines and shader programs through that, so the far
+    map's prewarm finds the ones whose code is the same on both maps. Fewer than hoped in three r186 (an instanced
+    mesh's matrices are a uniform buffer named after a node id and sized by its count; uniforms are numbered in build
+    order): City from Low Key takes up ~25 of ~190 pipelines and ~65 programs; the far map's own still compile.
+- Leaks found and fixed on the way (each kept a whole map alive after a switch, ~100 MB each time):
+  - three r186's `NodeBuilder` caches shared bind groups per render context in a module-level map it never prunes,
+    and the canvas's context lives as long as the renderer: the old map's light uniforms kept its lights and so its
+    whole scene. `freeWorld` gives the next map fresh render contexts.
+  - `shaderfx`'s debug `registry` was a strong Set of every feature material ever made; now weak.
+  - `src/ui/tap.ts` kept its handlers by element in a strong Map (now a WeakMap); its shared window listeners can be
+    bound up front with the new `bindTapListeners()` (the page does, so a switch never takes them away).
+- three r186's WebGPU backend forgot a destroyed interleaved buffer only under its attribute, so a Sprite drawn after
+  its (shared) geometry was disposed bound a destroyed buffer ("used in submit while destroyed", City's fountain
+  spray on a second visit). `freeWorld` forgets it under the InterleavedBuffer too.
+- `safeInsets()` makes its probe element again if it was taken off the page.
 
 ### Night sky: real stars, the Milky Way, and a moon with real phases
 - **Astronomy** (`src/world/astronomy.ts`, exported from the root): the sun (Meeus ch. 25) and the moon (ch. 47, the
@@ -54,8 +85,6 @@
   full, new and first-quarter moons, Polaris at the observer's latitude, London's midsummer noon sun and the
   equinox sunrise. It also covers the catalogue decode (Sirius first, at its place) and star colours.
 
-## 6.15.5
-
 ### Cloud Lab: clouds painted over the mountains from the beach
 - The cloud march, its resolve and the composite counted a pixel as open sky at depth ≥ 0.9995, which with a standard
   depth buffer is only ≈ 2000 × the near plane. Cloud Lab's near plane follows height above the floor (2 m minimum),
@@ -63,8 +92,6 @@
   mountain range, which only appeared once the camera climbed ~25 m. The sky dome writes no depth (sky is the cleared
   1.0), so the clouds now use `CLOUD_SKY_DEPTH = 0.99999` (`clouds.ts`): ≈ 45–60 km for any near plane from 2 to 40 m
   with the 60 km far plane.
-
-## Unreleased
 
 ### Map edges & night lighting polish (`ext/edge-polish`)
 - Ported 1:1 sea swimming, wading, and vehicle sinking with automatic driver bail-out (`examples/curbside-city/waterPhysics.ts`, wired in `main.ts`: `SWIM` / `WADE` speeds, `standHeight` down to `-1.2 m`, `Sinking` with `WATER_DRAG = 2.2`, `BAIL_AFTER = 0.6 s`, `SINK_SECONDS = 5 s`).

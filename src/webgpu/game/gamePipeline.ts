@@ -670,6 +670,33 @@ export class GamePipeline {
     this.markDirty('view');
   }
 
+  /**
+   * Start another world in this renderer (an in-page level or map switch): forget everything the last world attached
+   * (its sky, late layer, deps, post effects, pre-pass hides, instance-culled batches and prewarm objects), render `scene` / `camera` from the
+   * next frame, and let the next {@link prewarm} warm the new world as a first one. The renderer, its compiled
+   * pipelines and the settings stay. Returns the objects the last world registered for the prewarm (not necessarily in
+   * its scene), so the caller can free them with that scene; see `holdShaderCaches` to keep the old world's compiled
+   * pipelines while it is freed.
+   */
+  resetWorld(scene: THREE.Scene, camera: THREE.PerspectiveCamera): THREE.Object3D[] {
+    const registered = [...this.prewarmObjects];
+    this.prewarmObjects.clear();
+    this.sky = null;
+    this.deps = null;
+    this.lateLayer = null;
+    this.volHideExtra.length = 0;
+    // The batches and roots the last world registered for culling (it stays usable: the next world registers its own).
+    this.instanceCuller.dispose();
+    for (const id of this.effects.ids()) this.effects.remove(id);
+    this.disposeEffects();
+    this.post?.dispose();
+    this.post = null;
+    this.hasPrewarmed = false;
+    this.setView(scene, camera);
+    this.markDirty('world');
+    return registered;
+  }
+
   /** Force the post chain to rebuild on the next frame (e.g. after swapping many materials). */
   invalidate(reason = 'invalidate'): void {
     this.markDirty(reason);

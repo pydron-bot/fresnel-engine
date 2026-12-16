@@ -155,7 +155,7 @@ describe('Task 34: small parity fixes', () => {
       // - src/game/combat.ts:795-797 (npcShoot): calls `p.hurt(far ? NPC_FAR_DAMAGE : NPC_SHOT_DAMAGE)` only.
       // - src/game/combat.ts:823-825 (heliShoot): calls `p.hurt(HELI_FOOT_DAMAGE)` only.
       // - src/game/player.ts:167-183,308-314: non-lethal hits only reduce armour/health; only `health <= 0` calls `die()`.
-      // Port matches 1:1 in examples/curbside-city/main.ts `applyIncomingGunDamage` -> `hurtPlayer(foot)`.
+      // Port matches 1:1 in examples/curbside-city/game.ts `applyIncomingGunDamage` -> `hurtPlayer(foot)`.
       expect(true).toBe(true);
     });
   });
