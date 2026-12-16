@@ -24,6 +24,7 @@ import { buildIslandLook } from './island/islandLook';
 import { coastDistance } from './island/islandField';
 import { waterAt as islandWaterAt } from './island/islandBuoys';
 import type { BarrierSolid } from './island/islandModels';
+import type { ForestSolid } from './island/forest';
 import type { CurbsideMapId } from './livingCity';
 
 const SHOP_WORDS = ['CAFE', 'PIZZA', 'BAR', 'DINER', 'CLUB', 'PAWN', 'DELI', 'BOOKS', 'MUSIC', 'HOTEL'];
@@ -164,6 +165,8 @@ export function enhanceCurbsideVisualParity(
   shoreAt: ((x: number, z: number) => number) | null;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's closed north road). */
   barrierSolids: readonly BarrierSolid[];
+  /** A country map's trees, rocks and country props (`island/forest.ts` `forestSolids`). */
+  forestSolids: readonly ForestSolid[];
   dispose: () => void;
 } {
   const group = new THREE.Group();
@@ -689,6 +692,7 @@ export function enhanceCurbsideVisualParity(
     waterAt,
     shoreAt,
     barrierSolids: islandLook.barrierSolids,
+    forestSolids: islandLook.forestSolids,
     dispose: () => {
       group.removeFromParent();
       for (const d of disposables) d.dispose();

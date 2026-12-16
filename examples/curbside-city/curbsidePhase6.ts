@@ -472,6 +472,8 @@ export function seeThroughOn(view: { angled: boolean; chase: boolean; firstPerso
 /** The building cut's uniforms (`uSeeThrough`) and the forest crowns' (`uCanopy`: x, z, radius, crown reach). */
 export const seeThroughUniforms = createSeeThroughUniforms();
 export const canopyUniform = uniform(new THREE.Vector4(0, 0, 0, 2.5));
+/** The crowns' line of sight: the camera (xyz) and the player's height (w): only the crowns in the way open. */
+export const canopyEyeUniform = uniform(new THREE.Vector4(0, 40, 0, 1));
 
 /** A car's reach past the 2 m the cut is sized for (the original's `PlayerView.reach`: about its half length), m. */
 export const CAR_REACH = 2.3;
@@ -498,7 +500,7 @@ export function applySeeThrough(mapId: string, roots: readonly THREE.Object3D[])
         const nm = mat as THREE.NodeMaterial;
         if (!nm || !nm.isNodeMaterial || done.has(nm)) continue;
         if (nm.name === 'curbside-forest') {
-          addCanopyCut(nm, canopyUniform);
+          addCanopyCut(nm, canopyUniform, 1.8, canopyEyeUniform);
           done.add(nm);
           continue;
         }
@@ -533,8 +535,13 @@ export interface SeeThroughAim {
   /** m/s (the crowns open wider at speed). */
   speed: number;
   eye: THREE.Vector3;
-  /** The map has a forest (its crowns open in every view, as the original's `uCanopy`). */
+  /**
+   * The crowns open: a forest map seen from above (the overhead view). In the chase, hood and first-person views the
+   * camera is under the canopy, which then hides nothing: opening it only made nearby treetops vanish.
+   */
   forest: boolean;
+  /** The player's height (m; the crowns' line of sight starts a metre over it). */
+  y?: number;
 }
 
 const aimAt = new THREE.Vector3();
@@ -545,6 +552,7 @@ export function aimSeeThrough(a: SeeThroughAim): void {
   seeThroughUniforms.update(a.on && a.alive, aimAt, a.eye, a.driving, a.driving ? CAR_REACH : 0);
   const c = canopyUniform.value;
   c.set(a.x, a.z, a.forest && a.alive ? canopyCutRadius(a.driving, a.speed) : 0, c.w);
+  canopyEyeUniform.value.set(a.eye.x, a.eye.y, a.eye.z, (a.y ?? 0) + 1);
 }
 
 /** For the tests: the vector type used by the uniforms. */

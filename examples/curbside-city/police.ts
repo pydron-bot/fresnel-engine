@@ -160,6 +160,7 @@ export function hasPoliceLineOfSight(
 export type CrimeKind =
   | 'assault'
   | 'carjack'
+  | 'carTheft'
   | 'gunfire'
   | 'nuisance'
   | 'explosion'
@@ -180,8 +181,11 @@ interface CrimeSpec {
 }
 
 const CRIME_SPECS: Readonly<Record<CrimeKind, CrimeSpec>> = {
-  assault:       { add: 0.30, againstPolice: false, witnessable: true, label: 'Assault' },
+  // A run through a crowd counts as one assault per 5 s window, not one per body.
+  assault:       { add: 0.30, againstPolice: false, witnessable: true, windowCap: 0.45, label: 'Assault' },
   carjack:       { add: 0.35, againstPolice: false, witnessable: true, label: 'Grand Theft Auto' },
+  // An empty car off the kerb (nobody dragged out).
+  carTheft:      { add: 0.18, againstPolice: false, witnessable: true, windowCap: 0.18, label: 'Grand Theft Auto' },
   gunfire:       { add: 0.05, againstPolice: false, windowCap: 0.50, label: 'Shots Fired' },
   nuisance:      { add: 0.10, againstPolice: false, windowCap: 0.20, label: 'Reckless Disturbance' },
   explosion:     { add: 0.60, againstPolice: false, label: 'Explosion' },
@@ -197,6 +201,11 @@ const CIVILIAN_CAP = 3.999;
 const ALLOWANCE_WINDOW = 5.0;
 const COOL_AFTER = 10.0;
 const COOL_RATE = 0.03;
+/**
+ * At 1★ and up, heat gathered toward the next star (over the current star's floor) bleeds off at this rate (/s) once
+ * the police haven't seen the player for `COOL_AFTER` s: small crimes spread out don't stack into the next star.
+ */
+const PARTIAL_COOL_RATE = 0.04;
 const RESPONSE_GRACE = 8.0;
 const SEARCH_AFTER = 1.5;
 const EVADE_BASE = 6.0;
@@ -575,6 +584,7 @@ export class WantedDirector {
       this.updateSearchCircle(playerX, playerZ);
     } else {
       this.unseenTimer += dt;
+      if (this.unseenTimer >= COOL_AFTER && this.heat > this.stars) this.heat = Math.max(this.stars, this.heat - PARTIAL_COOL_RATE * dt);
       if (this.unseenTimer >= SEARCH_AFTER) {
         this.state = 'searching';
         this.blinkPhase += dt * 6.5;

@@ -60,6 +60,64 @@ function countryFootprint(kind: string): readonly [number, number] {
   return [hx, hz];
 }
 
+/** A collider for the collision grid: a circle (`r`) or an oriented box (`hx`, `hz`, `heading`), `h` m tall. */
+export type ForestSolid =
+  | { shape: 'circle'; x: number; z: number; r: number; h: number }
+  | { shape: 'box'; x: number; z: number; hx: number; hz: number; heading: number; h: number };
+
+/**
+ * What of each forest.glb tree or rock stops a car, in the model's own frame (x, z, radius): the trunks (a stand's
+ * every tree, measured from forest.glb's trunk bases) and the rocks, logs and stumps. Ferns, salal, grass and
+ * flowers are driven through.
+ */
+const TREE_TRUNKS: Readonly<Partial<Record<ForestKind | UnderKind, ReadonlyArray<readonly [number, number, number]>>>> = {
+  fir: [[0, 0, 0.35]], spruce: [[0, 0, 0.3]], pine: [[0, 0, 0.35]], fir_young: [[0, 0, 0.25]], aspen: [[0, 0, 0.25]],
+  cedar: [[0, 0, 0.55]], fir_tall: [[0, 0, 0.4]], snag: [[0, 0, 0.35]],
+  fir_stand: [[0, 0, 0.38], [3.6, -1.8, 0.32], [-3.4, -2.4, 0.31], [-2.6, 3, 0.36], [2.8, 3.2, 0.3], [4.8, 0.4, 0.3]],
+  pine_stand: [[0, 0, 0.3], [4.2, -1.6, 0.3], [-4, -1.2, 0.3], [-1, 3.6, 0.3], [3, 3.19, 0.45], [-5.59, 2, 0.45], [1.6, -4, 0.45]],
+  spruce_stand: [[0, 0, 0.3], [2.8, -1.6, 0.3], [-2.7, -1.4, 0.3], [1.4, 2.8, 0.3], [-2, 2.6, 0.3]],
+  stump: [[0, 0, 0.42]], stump_cut: [[0, 0, 0.48]], boulder_s: [[0, 0, 0.4]], boulder_m: [[0, 0, 0.8]],
+  boulder_l: [[0, 0, 1.55]], rock_cluster: [[0, 0, 1.7]],
+};
+/** Logs and slabs as boxes (half x, half z, height). */
+const UNDER_BOXES: Readonly<Partial<Record<UnderKind, readonly [number, number, number]>>> = {
+  log_fallen: [0.55, 3.9, 1.2], log_short: [0.25, 2, 0.45], rock_slab: [2.5, 1.6, 0.75],
+};
+
+/**
+ * The colliders of a country map: its forest's trunks and rocks (`scatterForest`) and its props' COUNTRY_SOLIDS
+ * (the barn, silo, fences, guard rails, car stacks …), each turned by its heading and scaled as drawn.
+ */
+export function forestSolids(forest: Forest | null, props: ReadonlyArray<{ kind: string; x: number; z: number; heading?: number; scale?: number }>): ForestSolid[] {
+  const out: ForestSolid[] = [];
+  const place = (s: Scatter, names: readonly string[]) => {
+    for (let i = 0; i < s.count; i++) {
+      const kind = names[s.kind[i]];
+      const sc = s.scale[i], h = names === FOREST_KINDS ? 8 : 1.2 * s.height[i];
+      const c = Math.cos(s.heading[i]), sn = Math.sin(s.heading[i]);
+      for (const [lx, lz, r] of TREE_TRUNKS[kind as ForestKind] ?? []) {
+        // three.js Y rotation: (x, z) → (x cos + z sin, −x sin + z cos).
+        out.push({ shape: 'circle', x: s.x[i] + (lx * c + lz * sn) * sc, z: s.z[i] + (-lx * sn + lz * c) * sc, r: r * sc, h });
+      }
+      const box = UNDER_BOXES[kind as UnderKind];
+      if (box) out.push({ shape: 'box', x: s.x[i], z: s.z[i], hx: box[0] * sc, hz: box[1] * sc, heading: s.heading[i], h: box[2] * sc });
+    }
+  };
+  if (forest) {
+    place(forest.trees, FOREST_KINDS);
+    place(forest.under, UNDER_KINDS);
+  }
+  for (const p of props) {
+    const boxes = COUNTRY_SOLIDS[p.kind];
+    if (!boxes) continue;
+    const sc = p.scale ?? 1, yaw = p.heading ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
+    for (const [lx, lz, hx, hz] of boxes) {
+      out.push({ shape: 'box', x: p.x + (lx * c + lz * sn) * sc, z: p.z + (-lx * sn + lz * c) * sc, hx: hx * sc, hz: hz * sc, heading: yaw, h: 3 });
+    }
+  }
+  return out;
+}
+
 /** The original's `keyedStream` (world/random.ts). */
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;

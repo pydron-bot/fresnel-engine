@@ -2104,6 +2104,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const pitSpun: object[] = [];
   const pitSims = new Map<object, PhysicsCarState | TrafficAgent['sim']>();
   const pitContact: CarContact = { x: 0, z: 0, nx: 0, nz: 0, closingA: 0, closingB: 0 };
+  /**
+   * The player (contact's car A) drove into the other car: they brought most of the closing speed, and real speed.
+   * A cop ramming or PIT-ing the player is not the player ramming police.
+   */
+  const playerRammed = (c: CarContact) => c.closingA > 2.5 && c.closingA >= c.closingB;
 
   // ---- 5★ Police Searchlight Helicopter (`HELI_FROM = 5`, spinning `heli_rotor_main` & `heli_rotor_tail`, spotlight & gunner ring!)
   const heliGroup = new THREE.Group();
@@ -2777,6 +2782,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     collision.addBoxCenter(`road-barrier-${i}`, b.x, b.z, Math.max(1, w), Math.max(1, d), 'prop', 1.4);
   }
 
+  // A country map's forest (trunks, rocks, logs) and its farm / mill / junkyard props stop cars and people.
+  for (let i = 0; i < visualParity.forestSolids.length; i++) {
+    const f = visualParity.forestSolids[i];
+    if (f.shape === 'circle') collision.addCircle(`forest-${i}`, f.x, f.z, f.r, 'tree', f.h);
+    else collision.addOrientedBox(`forest-${i}`, f.x, f.z, f.hx * 2, f.hz * 2, f.heading, 'prop', f.h);
+  }
+
   // Task 37: 1:1 swimming in the sea & car sinking (`waterPhysics.ts`: original `src/systems/water.ts`).
   const waterQuery: WaterQuery | null = visualParity.waterAt && visualParity.shoreAt
     ? {
@@ -2827,10 +2839,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     phase6.addBody('car', playerPhys.x, 0.5, playerPhys.z, 1.45, 3);
     for (const a of traffic.agents) if (!a.away) phase6.addBody(`t${a.id}`, a.sim.x, 0.5, a.sim.z, 1.45, 3);
     const focus = onFoot ? player.position : car.position;
-    // The see-through (tilt and chase views) and Northridge's crowns open round the player.
+    // The see-through (tilt and chase views), and Northridge's crowns between the overhead camera and the player.
+    const lowView = firstPerson || hoodView;
     aimSeeThrough({
-      on: seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: firstPerson || hoodView }),
-      alive: !ended, x: focus.x, z: focus.z, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position, forest: currentMapId === 'northridge',
+      on: seeThroughOn({ angled: settings.cameraStyle === 'overhead' && curbsideCam.angled !== null, chase: settings.cameraStyle === 'chase', firstPerson: lowView }),
+      alive: !ended, x: focus.x, z: focus.z, y: focus.y, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position,
+      forest: currentMapId === 'northridge' && settings.cameraStyle === 'overhead' && !lowView,
     });
     phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: 1.1, windZ: 0.4 });
   }
@@ -3705,7 +3719,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       gunfireBarkTimer = 4.0;
       dogPack.scareFromGunshot(pos.x, pos.z);
       townNews.note('blast', pos.x, pos.z);
-    } else if (crime === 'carjack' || crime === 'copCarStolen') {
+    } else if (crime === 'carjack' || crime === 'carTheft' || crime === 'copCarStolen') {
       townNews.note('carjack', pos.x, pos.z);
       for (const p of crowd.pedestrians) {
         if (p.mode !== 'down' && p.citizenId >= 0 && Math.hypot(p.x - pos.x, p.z - pos.z) < 22) {
@@ -4130,7 +4144,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
       } else {
         audio.playWeaponSfx('carHorn');
-        addHeat(0.18, false, 'Grand Theft Auto', 'carjack');
+        addHeat(0.18, false, 'Grand Theft Auto', 'carTheft');
       }
       if (wasParked) {
         // A map's own (Northridge's snowmobiles) leaves the world: the player has it now.
@@ -5710,7 +5724,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             camRig.addShake(0.5);
             audio.playImpact(0.85);
             particles.burst({ x: (car.position.x + a.x) * 0.5, y: 0.7, z: (car.position.z + a.z) * 0.5, count: 18, colorStart: 0xffd26a, colorEnd: 0xff4518, additive: true });
-            if (a.isPolice) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
+            // Ramming police is on the player only when they drove into it (not a cop ramming or PIT-ing them).
+            if (a.isPolice) {
+              if (playerRammed(pitContact)) addHeat(0.6, true, 'Ramming Patrol Car', 'ramCop');
+            }
             else if (impactSpd > 7.5) addHeat(0.1, false, 'Hit & Run', 'nuisance');
           }
         }
@@ -6013,7 +6030,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               camRig.addShake(Math.min(0.65, col.impact * 0.04));
               audio.playImpact(Math.min(1, col.impact / 18));
               particles.burst({ x: (playerPhys.x + slot.phys.x) * 0.5, y: 0.9, z: (playerPhys.z + slot.phys.z) * 0.5, count: 16, speedMax: 10, colorStart: 0xffd26a, colorEnd: 0xff6b35, additive: true });
-              addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
+              if (playerRammed(pitContact)) addHeat(0.6, true, 'Ramming Police Cruiser', 'ramCop');
             }
             // A police PIT that spun the player (original: the 'pitted' street event).
             if ((pitContact.spinA ?? 0) >= PIT_MIN_SPIN && playerSpinBefore < PIT_MIN_SPIN && slot.ai.mode === 'pit') {

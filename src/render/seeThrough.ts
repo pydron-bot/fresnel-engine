@@ -8,7 +8,7 @@
 import * as THREE from 'three/webgpu';
 import {
   cameraPosition, Discard, distance, dot, float, floor, Fn, If, length, mod, normalize, positionGeometry, positionWorld,
-  screenCoordinate, smoothstep, uniform,
+  screenCoordinate, smoothstep, uniform, vec3,
 } from 'three/tsl';
 import { fx } from '../webgpu/core/shaderfx';
 
@@ -159,8 +159,12 @@ export function addSeeThrough(material: THREE.NodeMaterial, u: SeeThroughUniform
  * Open a forest's crowns round the player (the original's `uCanopy` / `CANOPY_OPEN`): leaves (model height over
  * `leafFrom` m) within `uCanopy.z` m of `uCanopy.xy` (+ `uCanopy.w`, the crowns' reach from the trunk) are dithered
  * away (4×4 Bayer), fading over the last 4 m; `z <= 0`: no cut. The shadow pass keeps them.
+ *
+ * With `uCanopyEye` (xyz: the camera, w: the player's height), only the crowns in the way are opened: those within
+ * that reach of the line from the player to the camera, on the camera's side, so the trees beyond and beside the
+ * player keep their tops.
  */
-export function addCanopyCut(material: THREE.NodeMaterial, uCanopy: N, leafFrom = 1.8): void {
+export function addCanopyCut(material: THREE.NodeMaterial, uCanopy: N, leafFrom = 1.8, uCanopyEye?: N): void {
   const set = fx(material);
   if (set.has('canopy-cut')) return;
   set.add({
@@ -168,8 +172,20 @@ export function addCanopyCut(material: THREE.NodeMaterial, uCanopy: N, leafFrom 
     slots: {
       color: (prev) => Fn(() => {
         If(uCanopy.z.greaterThan(0).and(positionGeometry.y.greaterThan(leafFrom)), () => {
-          const d = distance(positionWorld.xz, uCanopy.xy).sub(uCanopy.w);
-          const k = float(1).sub(smoothstep(uCanopy.z, uCanopy.z.add(4), d));
+          let d: N;
+          let along: N = float(1);
+          if (uCanopyEye) {
+            const from = vec3(uCanopy.x, uCanopyEye.w, uCanopy.y);
+            const dir = normalize(uCanopyEye.xyz.sub(from));
+            const rel = positionWorld.sub(from);
+            const t = dot(rel, dir);
+            d = length(rel.sub(dir.mul(t))).sub(uCanopy.w);
+            // Only on the camera's side (a crown just behind the player's head still counts).
+            along = smoothstep(-3, 0, t);
+          } else {
+            d = distance(positionWorld.xz, uCanopy.xy).sub(uCanopy.w);
+          }
+          const k = float(1).sub(smoothstep(uCanopy.z, uCanopy.z.add(4), d)).mul(along);
           Discard(k.mul(16).greaterThan(bayer4x4Node().add(0.5)));
         });
         return prev;

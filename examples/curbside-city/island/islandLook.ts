@@ -6,7 +6,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { addWorldLight, pixelGlyphRows, type CityMapFile, type QualityTier } from '../../../src/index';
-import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, scatterForest } from './forest';
+import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';
 import { buildDecks, buildPavingGeometry, pavingMaterials, type PavingZones } from './islandPaving';
@@ -51,6 +51,8 @@ export interface IslandLook {
   readonly field: IslandField;
   /** Solid collision boxes for closed-road jersey barriers (e.g. Northridge's north road). */
   readonly barrierSolids: readonly BarrierSolid[];
+  /** A country map's trees' trunks, rocks and logs, and its farm / mill / junkyard props, solid to cars and people. */
+  readonly forestSolids: readonly ForestSolid[];
   /** Resolves once the dressing models are in (await before the first frame: no compiles mid-game). */
   readonly ready: Promise<void>;
   update(env: { sunDir: THREE.Vector3; rain?: number; wetness?: number; snow?: number; x?: number; z?: number; time?: number }): void;
@@ -141,6 +143,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
 
   // A country map's forest and the mountains' foot (`forest.ts`), from forest.glb, drawn near the player.
   let near: NearModels | null = null;
+  let solids: ForestSolid[] = [];
   const focus = { x: map.places.spawn.x, z: map.places.spawn.z };
   if (ground.field.rural && opts.assetBase) {
     const shapes = map.surfaces.map((s) => ({ kind: s.kind, poly: Float32Array.from(s.poly.flat()), ...(s as { depth?: number }).depth !== undefined ? { depth: (s as { depth?: number }).depth } : {} }));
@@ -154,6 +157,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     const cut = (map.props ?? []).filter((p) => p.kind === 'tunnel_portal' || p.kind === 'mine_entrance');
     const items: ScaledPlacement[] = relief ? dressMountainFoot(relief, bounds, cut) : [];
     const forest = scatterForest(forestIsland(map, graph, bounds), ground.field, relief, map.seed);
+    solids = forestSolids(forest, map.props ?? []);
     if (forest) {
       for (let i = 0; i < forest.trees.count; i++) {
         const t = forest.trees;
@@ -187,6 +191,7 @@ export function buildIslandLook(map: CityMapFile, opts: IslandLookOptions = {}):
     ground: ground.mesh,
     field: ground.field,
     barrierSolids,
+    forestSolids: solids,
     update(env) {
       setIslandEnv(env.sunDir, env.rain ?? 0, env.snow ?? 0, env.wetness);
       if (env.x !== undefined && env.z !== undefined) near?.update(env.x, env.z);
