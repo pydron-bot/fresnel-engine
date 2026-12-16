@@ -3469,7 +3469,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function doorTarget(): 'car' | 'talk' | 'none' {
     const px = player.position.x;
     const pz = player.position.z;
-    if (!ownCar.wrecked && Math.hypot(px - car.position.x, pz - car.position.z) < 5.5) return 'car';
+    if (!ownCar.wrecked && Math.hypot(px - car.position.x, pz - car.position.z) < OWN_CAR_REACH) return 'car';
     for (const ag of traffic.agents) if (!ag.wrecked && Math.abs(ag.x - px) < 5.8 && Math.abs(ag.z - pz) < 5.8 && Math.hypot(ag.x - px, ag.z - pz) < 5.8) return 'car';
     for (const pol of policeUnits) if (pol.active && Math.hypot(pol.pos.x - px, pol.pos.z - pz) < 5.8) return 'car';
     for (const p of crowd.pedestrians) if (p.mode !== 'down' && Math.abs(p.x - px) < 2.2 && Math.abs(p.z - pz) < 2.2 && Math.hypot(p.x - px, p.z - pz) < 2.2) return 'talk';
@@ -3479,7 +3479,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** Enter / exit (E / F / Enter, Y, the door button); on foot beside only a person, TALK to them. */
   function doorAction(): void {
     if (onFoot && !player.ragdoll && doorTarget() === 'talk') openNearestCitizenTalk();
-    else toggleOnFoot();
+    else toggleOnFoot(true);
   }
 
   /** Any gun (not fists) with ammo: ⇄ shows. */
@@ -4081,8 +4081,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     return b;
   }
 
-  const modeBtn = mkBtn('🚗 Driving (E)', () => toggleOnFoot());
-  function toggleOnFoot(): void {
+  const modeBtn = mkBtn('🚗 Driving (E)', () => toggleOnFoot(true));
+  /** Own car's reach for getting in (the door prompt's, `doorTarget`), m. */
+  const OWN_CAR_REACH = 5.5;
+  /**
+   * Get out, or in: a car within reach (traffic, police, the player's own). `byPlayer` (the door key / button): with
+   * none in reach nothing happens; game code (a job start, the shop, the demo) puts the player in their car anywhere.
+   */
+  function toggleOnFoot(byPlayer = false): void {
     if (!onFoot) {
       // Exit vehicle onto street — resolve against CollisionWorld so exiting beside a wall never clips inside!
       onFoot = true;
@@ -4183,6 +4189,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('🔥 That ride is a wreck — find another!');
       return;
     }
+    // Never back into the own car from across the map (after a bust, from the police station's steps).
+    if (!stolenLabel && byPlayer && distOwnCar > OWN_CAR_REACH) return;
 
     onFoot = false;
     player.group.visible = false;
@@ -4947,7 +4955,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (ctlActed) doorAction();
       if (lastSnap.interactPressed) {
         lastSnap.interactPressed = false;
-        if (!custody) toggleOnFoot();
+        if (!custody) toggleOnFoot(true);
       }
       if (lastSnap.ragdollPressed) {
         lastSnap.ragdollPressed = false;
@@ -7700,6 +7708,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
       get glbModelsLoaded() { return glbModelsLoaded; },
       get onFoot() { return onFoot; },
+      /** Test hook: where the player and their car are, and the player's state. */
+      get pose() {
+        return {
+          onFoot, ended, ragdoll: player.ragdoll, visible: player.group.visible,
+          player: { x: player.position.x, z: player.position.z }, car: { x: car.position.x, z: car.position.z }, phys: { x: playerPhys.x, z: playerPhys.z },
+        };
+      },
       spawn: { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 },
       /**
        * v6.5.1 test hook (benchmark): `n` extra people of the first crowd body around the player, so that body's batch
