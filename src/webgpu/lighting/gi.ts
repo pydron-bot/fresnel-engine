@@ -22,7 +22,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  abs, clamp, context, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
+  abs, clamp, context, cos, diffuseColor, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, metalness, min, mix,
   normalize, pow, screenUV, select, sin, smoothstep, sqrt, step, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
 import { type WorldQuery } from '../core/world';
@@ -308,6 +308,64 @@ function sdfSunShadowCpu(sdf: GlobalSdf, px: number, py: number, pz: number, sx:
 
 // ---------------------------------------------------------------- TSL Helpers (F1 / F2 / F8)
 
+// ---------------------------------------------------------------- Albedo for the bounce (post-chain pre-pass MRT)
+
+/**
+ * Gain on the indirect light the post chain adds (irradiance × albedo × this × `uniforms.uStrength`). 0.46 with the
+ * lit-colour albedo estimate it replaced; see the GI composite in post.ts.
+ */
+export const GI_BOUNCE_GAIN = 0.46;
+
+/**
+ * A material's diffuse albedo (`.rgb`, linear, 0..1), for the pre-pass MRT: the base colour (`diffuseColor`, after
+ * its colour node, map and vertex colours), less the metallic part on PBR materials. The GI composite tints bounced
+ * light by it.
+ */
+export class SurfaceAlbedoNode extends THREE.Node {
+  static get type(): string { return 'SurfaceAlbedoNode'; }
+  constructor() { super('vec4'); }
+  setup(builder: THREE.NodeBuilder): N {
+    const mat = builder.material as (THREE.Material & { isMeshStandardNodeMaterial?: boolean }) | null;
+    const rgb: N = mat?.isMeshStandardNodeMaterial ? diffuseColor.rgb.mul(float(1).sub(metalness)) : diffuseColor.rgb;
+    return vec4(clamp(rgb, vec3(0), vec3(1)), 1);
+  }
+}
+
+// ---------------------------------------------------------------- Probe relight trigger
+
+/** Length of the key {@link giLightingKey} writes. */
+export const GI_LIGHTING_KEY_SIZE = 16;
+
+/**
+ * Everything {@link GiSystem.update} lights the probes with, as numbers: sun direction, sun colour, sky zenith and
+ * horizon colours, night, lamps, fire, and whether the mode is sky-visibility. Written into `out`.
+ */
+export function giLightingKey(opts: Parameters<GiSystem['update']>[0], out: Float64Array): Float64Array {
+  const { sunDir: d, sunColor: s, skyZenith: z, skyHorizon: h } = opts;
+  out[0] = d.x; out[1] = d.y; out[2] = d.z;
+  out[3] = s.r; out[4] = s.g; out[5] = s.b;
+  out[6] = z.r; out[7] = z.g; out[8] = z.b;
+  out[9] = h.r; out[10] = h.g; out[11] = h.b;
+  out[12] = opts.night;
+  out[13] = opts.lampsOn ? 1 : 0;
+  out[14] = opts.fireIntensity;
+  out[15] = opts.mode === 'sky visibility' ? 1 : 0;
+  return out;
+}
+
+/**
+ * Whether the lighting moved enough between two {@link giLightingKey}s to relight the probes quickly: the sun
+ * turned more than ~0.1° (0.002 per component), or any colour / level changed by more than 1% (relative, with
+ * 0.002 absolute floor so near-black night colours don't trigger on noise).
+ */
+export function giLightingMoved(prev: ArrayLike<number>, next: ArrayLike<number>): boolean {
+  for (let i = 0; i < next.length; i++) {
+    const a = prev[i], b = next[i];
+    if (!(Math.abs(a - b) <= (i < 3 ? 0.002 : Math.max(0.002, 0.01 * Math.max(Math.abs(a), Math.abs(b)))))) return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------- Public GI System
 
 export interface GiSystem {
@@ -324,6 +382,11 @@ export interface GiSystem {
     uAoModel: N & { value: number };    // 0=classic, 1=interreflection
     uSpecOcc: N & { value: number };    // 0=scalar, 1=cone intersection
     uPlazaIrr: N & { value: number };   // F6 reference plaza probe luminance for reflection re-fit
+    /**
+     * Bounce strength (default 1): scales the indirect light the post chain adds (screen-space hits, SDF and probes
+     * alike), live and without relighting the probes. 0 leaves only the GI's occlusion.
+     */
+    uStrength: N & { value: number };
   };
   /** Update priority-budgeted probes on CPU (<0.15 ms/frame). */
   update(opts: {
@@ -419,6 +482,7 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
   const uAoModel = uniform(1);
   const uSpecOcc = uniform(1);
   const uPlazaIrr = uniform(0.45);
+  const uStrength = uniform(1);
 
   const LAMP_POS: [number, number, number][] = [
     [-11, world.plaza.top + 3.85, -11], [11, world.plaza.top + 3.85, -11],
@@ -448,7 +512,8 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
   }
 
   let cursor = 0;
-  let lastSunHash = -999;
+  const lightingKey = new Float64Array(GI_LIGHTING_KEY_SIZE);
+  const lastLightingKey = new Float64Array(GI_LIGHTING_KEY_SIZE).fill(NaN);
   let settleRemaining = 0;
   let initialized = false;
 
@@ -687,7 +752,7 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
     sdf,
     gridTex,
     probeVis,
-    uniforms: { uGiMode, uGiEncoding, uGiLeak, uAoModel, uSpecOcc, uPlazaIrr },
+    uniforms: { uGiMode, uGiEncoding, uGiLeak, uAoModel, uSpecOcc, uPlazaIrr, uStrength },
     update(opts) {
       const showProbes = opts.debugView === 'GI probes' || opts.debugView === 'probe variance';
       probeVis.visible = showProbes;
@@ -702,9 +767,13 @@ export function buildGiSystem(world: WorldQuery, scene: THREE.Scene, sdf: Global
       const skyVisOnly = opts.mode === 'sky visibility';
 
       const sunDirHash = Math.round(sx * 200) * 10007 + Math.round(sy * 200) * 97 + Math.round(sz * 200);
-      const sunHash = Math.round((sx * 100 + sy * 1000 + sz * 10 + opts.night * 50 + (opts.lampsOn ? 13 : 0) + (skyVisOnly ? 77 : 0)) * 10);
-      const lightingMoved = Math.abs(sunHash - lastSunHash) > 1;
-      lastSunHash = sunHash;
+      // Everything the probes are lit by (sun direction AND colour, sky colours, night, lamps, fire, mode): a change
+      // in any of them relights at 48 probes a frame. Colours used to be left out, so a sky or strength change
+      // crept in at the 2-a-frame steady-state rate.
+      giLightingKey(opts, lightingKey);
+      // (Compared with the lighting at the last trigger, not last frame, so a slow drift still adds up.)
+      const lightingMoved = giLightingMoved(lastLightingKey, lightingKey);
+      if (lightingMoved) lastLightingKey.set(lightingKey);
       if (lightingMoved) settleRemaining = PROBE_COUNT * 2;
 
       if (!opts.frozen || !initialized) {

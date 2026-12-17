@@ -176,7 +176,6 @@ function poseCamera(): void {
 // ---- controls
 let giMode: GiMode = initGi;
 let lastOnMode: GiMode = initGi === 'off' ? defaultGi : initGi;
-let giStrength = 1;
 let skyFill = 0.4;
 let debugView = initView;
 let split = false;
@@ -219,7 +218,7 @@ const lab = createLab('shadows-gi', [
       onClick: () => lab.set('gi', giMode === 'off' ? lastOnMode : 'off'),
     }],
   },
-  { kind: 'slider', id: 'strength', label: 'Probe bounce energy', min: 0, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { giStrength = v; } },
+  { kind: 'slider', id: 'strength', label: 'Bounce strength', min: 0, max: 2, step: 0.05, value: 1, unit: '×', onInput: (v) => { gi.uniforms.uStrength.value = v; } },
   { kind: 'toggle', id: 'split', label: 'Before / after wipe (B)', value: false, hotkey: 'KeyB', onChange: (v) => { split = v; } },
   { kind: 'slider', id: 'splitx', label: 'Wipe position', min: 0.05, max: 0.95, step: 0.01, value: 0.5, onInput: (v) => { splitX = v; } },
   { kind: 'section', label: 'View' },
@@ -252,7 +251,6 @@ gi.uniforms.uGiMode.value = GI_UNIFORM[giMode];
 await pipeline.prewarm({ includeHidden: true });
 lab.apply();
 
-const sunCol = new THREE.Color();
 const zen = new THREE.Color();
 const hor = new THREE.Color();
 let frames = 0;
@@ -273,9 +271,9 @@ const loop = new EngineLoop({
     });
     gi.update({
       sunDir: sky.sunDir,
-      sunColor: sunCol.copy(sky.sunColor).multiplyScalar(giStrength),
-      skyZenith: zen.copy(sky.skyZenith).multiplyScalar(giStrength * skyFill),
-      skyHorizon: hor.copy(sky.skyHorizon).multiplyScalar(giStrength * skyFill),
+      sunColor: sky.sunColor,
+      skyZenith: zen.copy(sky.skyZenith).multiplyScalar(skyFill),
+      skyHorizon: hor.copy(sky.skyHorizon).multiplyScalar(skyFill),
       night: sky.night,
       lampsOn: false,
       fireIntensity: 0,

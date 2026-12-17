@@ -34,6 +34,7 @@
  *    passes drop from ~2.1–3.4 ms to ~0.65–0.85 ms below or above the deck (`examples/cloud-lab`, scripts/cloud-bench.mjs).
  */
 import * as THREE from 'three/webgpu';
+import type { LateLayer } from '../post/lateLayer';
 import { bakeOnce } from '../core/bakeOnce';
 import {
   abs, acos, asin, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
@@ -605,6 +606,11 @@ export interface CloudSystem {
   sampleLayerDensity(p: N, withDetail: boolean, dist: N | undefined, layer: CloudLayer): N;
   /** Lightweight 10-step volumetric cloud dome shown ONLY during water mirror & IBL probe captures. */
   reflectionDome: THREE.Mesh;
+  /**
+   * Lightning bolts' part in front of the clouds (`LightningSystem.front`, set by `GameSky`), or null. The post
+   * chain's cloud composite draws it and adds it back over the clouds it would otherwise hide it behind.
+   */
+  boltsFront?: LateLayer | null;
   /** Sample cloud density at world position `p` (explicit LOD 0, WGSL-uniform); `dist` (m from the camera) enables
    * the 6.12 distance LOD of the detail erosion when `quality.lod` is on. */
   sampleDensity(p: N, withDetail: boolean, dist?: N): N;

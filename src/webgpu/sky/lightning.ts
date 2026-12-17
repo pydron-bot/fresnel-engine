@@ -8,13 +8,21 @@
  *   each fading in ~50 ms, with a little continuing current. That is the flicker.
  * - Drawn like the other sky objects: ribbons of directions on the sky dome, a few pixels wide (never thinner than
  *   ~1 px), a white-violet core with a blue glow, before the scene, so terrain and buildings occlude it and it works
- *   whatever the camera's far plane; the clouds composite over the part inside them.
+ *   whatever the camera's far plane.
+ * - Clouds: the volumetric cloud composite (post.ts) multiplies each sky pixel by the deck's transmittance along the
+ *   whole ray, so on its own it painted the far clouds over a bolt that is nearer than them (under a Cumulonimbus
+ *   deck the bolt vanished). So the part of the bolt below the cloud base — in front of every cloud while the camera
+ *   is under the deck — is also drawn into {@link LightningSystem.front}, a small layer of its own that the composite
+ *   adds back unattenuated (`front × (1 − transmittance)`). The part inside the cloud (fading in over the bottom
+ *   {@link IN_CLOUD_RAMP} m) is left to the composite, which hides it behind the cloud in front of it. From above the
+ *   cloud base all of the bolt is behind the deck and the composite covers all of it.
  * - `flash` (0..1 this frame, less with distance) lights the scene; `onStrike` fires at the return stroke with the
  *   distance, for thunder (`audio/weatherSound.ts`; sound takes distance / 343 s to arrive).
  */
 import * as THREE from 'three/webgpu';
-import { attribute, exp, Fn, modelWorldMatrix, normalize, positionGeometry, smoothstep, vec3, vec4 } from 'three/tsl';
+import { attribute, exp, float, Fn, modelWorldMatrix, normalize, positionGeometry, smoothstep, vec3, vec4 } from 'three/tsl';
 import { keepSceneVelocity } from '../post/velocity';
+import { placeholderDepthNode, type LateLayer } from '../post/lateLayer';
 import { mulberry32 } from '../../world/meteors';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -53,6 +61,20 @@ interface Bolt {
 }
 
 const LEADER = 0.11;
+/** Metres above the cloud base over which a bolt goes from in front of the clouds to inside them. */
+export const IN_CLOUD_RAMP = 200;
+/** The camera counts as under the deck below the cloud base minus this (the cloud composite's own margin). */
+const UNDER_DECK_MARGIN = 120;
+
+/**
+ * How much of a bolt point at altitude `y` is inside / behind the cloud deck (0 = in front of every cloud, 1 = in or
+ * behind the deck) for a camera at altitude `camY`, cloud base `base` (m).
+ */
+export function boltInCloud(y: number, camY: number, base: number): number {
+  if (camY >= base - UNDER_DECK_MARGIN) return 1;
+  const t = Math.min(1, Math.max(0, (y - base) / IN_CLOUD_RAMP));
+  return t * t * (3 - 2 * t);
+}
 
 export class LightningSystem {
   /** Strikes a minute (GameSky sets it from how stormy the sky is when `auto`). */
@@ -71,6 +93,15 @@ export class LightningSystem {
     top: new THREE.Vector3(), ground: new THREE.Vector3(), intensity: 0,
   };
   readonly mesh: THREE.Mesh;
+  /**
+   * The bolts' part in front of the clouds (below the cloud base), as a late-layer-shaped scene the post chain draws
+   * into a texture of its own when it composites volumetric clouds (see the file comment). `active` only while some
+   * of a bolt is in front of the clouds.
+   */
+  readonly front: LateLayer;
+  private readonly frontMesh: THREE.Mesh;
+  private readonly frontMat: THREE.MeshBasicNodeMaterial;
+  private frontLit = false;
 
   private readonly bolts: Bolt[] = [];
   private readonly rnd: () => number;
@@ -90,7 +121,7 @@ export class LightningSystem {
     const verts = MAX_BOLTS * MAX_LINES * MAX_PTS * 2;
     this.geo = new THREE.BufferGeometry();
     this.pos = new THREE.BufferAttribute(new Float32Array(verts * 3), 3);
-    this.info = new THREE.BufferAttribute(new Float32Array(verts * 2), 2); // intensity, across ±1
+    this.info = new THREE.BufferAttribute(new Float32Array(verts * 3), 3); // intensity, across ±1, in-cloud 0..1
     this.pos.setUsage(THREE.DynamicDrawUsage);
     this.info.setUsage(THREE.DynamicDrawUsage);
     const idx: number[] = [];
@@ -105,23 +136,28 @@ export class LightningSystem {
     this.geo.setIndex(idx);
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 2);
 
-    const mat = (this.mat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, fog: false }));
-    mat.blending = THREE.AdditiveBlending;
-    mat.transparent = false;
-    mat.lights = false;
-    mat.side = THREE.DoubleSide;
-    mat.name = 'Lightning';
+    const makeMat = (name: string, frontOnly: boolean): THREE.MeshBasicNodeMaterial => {
+      const mat = new THREE.MeshBasicNodeMaterial({ depthWrite: false, depthTest: false, fog: false });
+      mat.blending = THREE.AdditiveBlending;
+      mat.transparent = false;
+      mat.lights = false;
+      mat.side = THREE.DoubleSide;
+      mat.name = name;
+      mat.colorNode = Fn(() => {
+        const a = attribute('lInfo', 'vec3');
+        const v = a.y;
+        // The ribbon is the glow's width; the channel itself is the middle ~sixth.
+        const core = exp(v.mul(v).mul(-40.0));
+        const glow = exp(v.mul(v).mul(-4.0));
+        const dir = normalize(modelWorldMatrix.mul(vec4(positionGeometry, 0.0)).xyz);
+        const col: N = vec3(0.92, 0.93, 1.0).mul(core.mul(28.0)).add(vec3(0.55, 0.62, 1.0).mul(glow.mul(1.6)));
+        const lit: N = col.mul(a.x).mul(smoothstep(-0.02, 0.01, dir.y));
+        return frontOnly ? lit.mul(float(1).sub(a.z)) : lit;
+      })();
+      return mat;
+    };
+    const mat = (this.mat = makeMat('Lightning', false));
     keepSceneVelocity(mat);
-    mat.colorNode = Fn(() => {
-      const a = attribute('lInfo', 'vec2');
-      const v = a.y;
-      // The ribbon is the glow's width; the channel itself is the middle ~sixth.
-      const core = exp(v.mul(v).mul(-40.0));
-      const glow = exp(v.mul(v).mul(-4.0));
-      const dir = normalize(modelWorldMatrix.mul(vec4(positionGeometry, 0.0)).xyz);
-      const col: N = vec3(0.92, 0.93, 1.0).mul(core.mul(28.0)).add(vec3(0.55, 0.62, 1.0).mul(glow.mul(1.6)));
-      return col.mul(a.x).mul(smoothstep(-0.02, 0.01, dir.y));
-    })();
     this.mesh = new THREE.Mesh(this.geo, mat);
     this.mesh.name = 'Lightning';
     this.mesh.layers.set(noDepthLayer);
@@ -129,6 +165,31 @@ export class LightningSystem {
     this.mesh.renderOrder = -994;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.visible = false;
+
+    // The in-front part: same ribbons, own material, own scene (drawn only by the post chain's cloud composite).
+    this.frontMat = makeMat('Lightning (in front of clouds)', true);
+    this.frontMesh = new THREE.Mesh(this.geo, this.frontMat);
+    this.frontMesh.name = 'Lightning (in front of clouds)';
+    this.frontMesh.layers.set(noDepthLayer);
+    this.frontMesh.frustumCulled = false;
+    this.frontMesh.matrixAutoUpdate = false;
+    const frontScene = new THREE.Scene();
+    frontScene.name = 'Lightning: in front of clouds';
+    frontScene.add(this.frontMesh);
+    const self = this;
+    this.front = {
+      scene: frontScene,
+      sceneDepth: placeholderDepthNode(),
+      sceneColor: null,
+      resolutionScale: 1,
+      get active() { return self.mesh.visible && self.frontLit; },
+      forPrewarm: () => {
+        // Something to draw, so the pass and its material compile with the chain (zero intensity: draws black).
+        const saved = this.geo.drawRange.count;
+        if (saved === 0) this.geo.setDrawRange(0, 6);
+        return () => { this.geo.setDrawRange(0, saved); };
+      },
+    };
   }
 
   /** Strike now, `opts.distance` / `azimuth` from `cameraPos` (default random). */
@@ -201,6 +262,7 @@ export class LightningSystem {
     this.active.intensity = 0;
     const P = this.pos.array as Float32Array, I = this.info.array as Float32Array;
     I.fill(0);
+    this.frontLit = false;
     let used = 0;
     for (let bi = this.bolts.length - 1; bi >= 0; bi--) {
       const b = this.bolts[bi];
@@ -254,10 +316,17 @@ export class LightningSystem {
     for (let i = 0; i < MAX_PTS; i++) {
       const v0 = (slot * MAX_PTS + i) * 2;
       if (i >= n) {
-        for (let k = 0; k < 2; k++) { const v = v0 + k; P[v * 3] = 0; P[v * 3 + 1] = -1; P[v * 3 + 2] = 0; I[v * 2] = 0; }
+        // Collapse onto the line's last point: a ribbon segment from it to anywhere else (the nadir, as it was) drew a
+        // fading streak straight down from every branch tip that ends in the air.
+        const last = (slot * MAX_PTS + n - 1) * 2;
+        for (let k = 0; k < 2; k++) {
+          const v = v0 + k, u = last + k;
+          P[v * 3] = P[u * 3]; P[v * 3 + 1] = P[u * 3 + 1]; P[v * 3 + 2] = P[u * 3 + 2]; I[v * 3] = 0;
+        }
         continue;
       }
       const d = this.d.set(this.dirs[i * 3], this.dirs[i * 3 + 1], this.dirs[i * 3 + 2]);
+      const inCloud = boltInCloud(L.pts[i * 3 + 1], cam.y, this.cloudBase);
       const ip = Math.max(0, i - 1), inx = Math.min(n - 1, i + 1);
       this.tan.set(this.dirs[inx * 3] - this.dirs[ip * 3], this.dirs[inx * 3 + 1] - this.dirs[ip * 3 + 1], this.dirs[inx * 3 + 2] - this.dirs[ip * 3 + 2]);
       this.side.crossVectors(d, this.tan);
@@ -271,12 +340,15 @@ export class LightningSystem {
       const reach = L.branch ? (leader - L.start) / Math.max(0.05, 1 - L.start) : leader;
       const shown = f <= reach ? 1 : 0;
       const tip = L.branch ? 1 - 0.75 * f : 1;
+      const lit = gain * shown * tip;
+      if (lit > 0 && inCloud < 1) this.frontLit = true;
       for (let k = 0; k < 2; k++) {
         const v = v0 + k;
         this.tmp.copy(d).addScaledVector(this.side, (k === 0 ? 1 : -1) * half).normalize();
         P[v * 3] = this.tmp.x; P[v * 3 + 1] = this.tmp.y; P[v * 3 + 2] = this.tmp.z;
-        I[v * 2] = gain * shown * tip;
-        I[v * 2 + 1] = k === 0 ? 1 : -1;
+        I[v * 3] = lit;
+        I[v * 3 + 1] = k === 0 ? 1 : -1;
+        I[v * 3 + 2] = inCloud;
       }
     }
   }
@@ -285,10 +357,14 @@ export class LightningSystem {
   place(cameraPos: THREE.Vector3, radius: number): void {
     this.mesh.matrix.makeScale(radius, radius, radius).setPosition(cameraPos);
     this.mesh.matrixWorldNeedsUpdate = true;
+    this.frontMesh.matrix.copy(this.mesh.matrix);
+    this.frontMesh.matrixWorldNeedsUpdate = true;
   }
 
   dispose(): void {
     this.geo.dispose();
     this.mat.dispose();
+    this.frontMat.dispose();
+    (this.front.sceneDepth as N).value?.dispose?.();
   }
 }
