@@ -71,6 +71,11 @@ export interface BalanceConfig {
    * COM restoring/braking). `1` = tuned game feel, `0` = joint motors only. Default `1`.
    */
   assist: number;
+  /**
+   * Seconds of continuous stepping/stumbling without settling after which balance gives up and falls
+   * (rather than shuffling indefinitely, e.g. when too weak to recover). Default `6`.
+   */
+  maxUnsettledTime: number;
 }
 
 export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
@@ -90,6 +95,7 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   maxStumbleSteps: 8,
   armWindmill: true,
   assist: 1,
+  maxUnsettledTime: 6,
 };
 
 export interface BalanceTelemetry {
@@ -150,6 +156,8 @@ export class BalanceController {
   private phaseTime = 0;
   private stepCount = 0;
   private stableTime = 0;
+  /** Seconds since balance last stood quietly (for `maxUnsettledTime`). */
+  private unsettledTime = 0;
   /** Seconds stepping has been quiet on both feet (see QUIET_SETTLE_TIME). */
   private quietTime = 0;
   /** Seconds since entering `'standing'` (step-trigger hysteresis). */
@@ -207,6 +215,7 @@ export class BalanceController {
     this.stepCount = 0;
     this.stableTime = 0;
     this.standingTime = 0;
+    this.unsettledTime = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -318,7 +327,9 @@ export class BalanceController {
       const tooLow = s.pelvisHeight < this.config.fallPelvisHeight;
       const tipped = uprightDot < this.config.fallUprightDot;
       const runaway = this.stepCount >= this.config.maxStumbleSteps && comSpeedXZ > 2.4;
-      if (tooLow || tipped || runaway) {
+      this.unsettledTime = this.state === 'standing' ? 0 : this.unsettledTime + safeDt;
+      const exhausted = this.unsettledTime > this.config.maxUnsettledTime;
+      if (tooLow || tipped || runaway || exhausted) {
         this.enterFallen(rig);
         return this.state;
       }

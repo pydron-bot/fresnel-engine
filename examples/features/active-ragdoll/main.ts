@@ -187,6 +187,15 @@ vaultMesh.castShadow = true;
 vaultMesh.receiveShadow = true;
 scene.add(vaultMesh);
 
+// Water surface for the `underwater` DMS preset (hidden otherwise).
+const waterMesh = new THREE.Mesh(
+  new THREE.PlaneGeometry(14, 14),
+  new THREE.MeshStandardNodeMaterial({ color: 0x2f7fb8, roughness: 0.15, transparent: true, opacity: 0.45, depthWrite: false }),
+);
+waterMesh.rotation.x = -Math.PI / 2;
+waterMesh.visible = false;
+scene.add(waterMesh);
+
 // Low hurdle block (~0.56 m) for automatic low-obstacle hopping while walking
 const HURDLE_BOX: BoxCollider3D = { cx: -1.8, cy: 0.28, cz: 1.8, hx: 0.85, hy: 0.28, hz: 0.16, friction: 0.65 };
 xpbdBoxes.push(HURDLE_BOX);
@@ -421,6 +430,7 @@ function resetAll(): void {
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
+  waterMesh.visible = false;
   controls.target.set(0, 1.1, 0);
 }
 
@@ -456,6 +466,8 @@ function triggerXpbdShove(heavy = false): void {
   xpbdLearnedEnabled = false;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
   xpbdDms.reset(0);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
   xpbdPushFrames = heavy ? 14 : 12;
@@ -471,6 +483,8 @@ function triggerDmsShot(): void {
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
   xpbdDms.reset(0);
   xpbdDms.send('shot', {
     bodyIndex: ARTICULATED_BODY.UPPER_ARM_L,
@@ -490,6 +504,8 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
   xpbdDms.reset(0);
   xpbdDms.send(kind, { duration: kind === 'electrocute' ? 1.6 : 2.6, intensity: 1.0 });
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
@@ -505,6 +521,8 @@ function triggerDmsGrab(): void {
   // Place beside the 2.6 m platform's +X edge so hands reach up and latch on
   const edgeX = PLAT_X + PLAT_HALF_X;
   xpbdSim.resetStanding(edgeX + 0.35, PLAT_H - 1.35, PLAT_Z, -Math.PI / 2);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
   xpbdDms.reset(-Math.PI / 2);
   xpbdDms.send('grab', { targetPoint: new THREE.Vector3(edgeX, PLAT_H, PLAT_Z), maxForce: 950, duration: 2.2 }, xpbdEnv);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
@@ -664,7 +682,14 @@ function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
     grabEdge: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z),
     vaultAnchor: new THREE.Vector3(VAULT_BOX.cx, VAULT_BOX.cy + VAULT_BOX.hy, VAULT_BOX.cz),
     dropOrigin: new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 0.2, PLAT_Z + 0.6),
+    ledge: { point: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z), outward: new THREE.Vector3(1, 0, 0) },
   });
+  // Show the water the `underwater` preset puts the character in (at its spawn point + 2.2 m).
+  waterMesh.visible = id === 'underwater';
+  if (waterMesh.visible) {
+    const p = xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos;
+    waterMesh.position.set(p.x, heightAt(p.x, p.z) + 2.2, p.z);
+  }
   xpbdActive = true;
   xpbdDmsEnabled = res.engine === 'dms';
   xpbdHybridEnabled = res.engine === 'hybrid';
@@ -689,7 +714,7 @@ const lab = createLab('active-ragdoll', [
   {
     kind: 'select',
     id: 'dmsPreset',
-    label: 'Behavior preset (23)',
+    label: `Behavior preset (${DMS_PRESETS.length})`,
     value: 'shot',
     options: DMS_PRESETS.map((p) => ({ value: p.id, label: p.label })),
     onChange: (v) => {
@@ -944,6 +969,7 @@ const loop = new EngineLoop({
       if (xpbdActive && (Math.abs(mx) > 0.1 || Math.abs(my) > 0.1)) {
         xpbdActive = false;
         xpbdVisual.root.visible = false;
+        waterMesh.visible = false;
       }
     }
     if (envReactionsEnabled) {

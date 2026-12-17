@@ -12,7 +12,7 @@ import {
   humanoidDims,
 } from '../src/kits/characters/index';
 
-describe('DMS Behavior Preset Library (23 GTA-style presets)', () => {
+describe('DMS Behavior Preset Library', () => {
   it('executes every preset in DMS_PRESETS cleanly over 30 frames with zero NaNs', () => {
     const rig = new ArticulatedHumanoid();
     const dms = new DmsSupervisor(rig);

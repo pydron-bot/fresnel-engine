@@ -1257,6 +1257,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
 /** Joint indices of the upper body (spine … elbows) and the legs, for the `shotRelax` envelope. */
 const UPPER_JOINT_END = J.ELBOW_R; // joints 0..7
+/**
+ * Below this `setCharacterHealth` value the character can't stand: it collapses and stays down. (Balance
+ * can't hold the body up on the weakened muscles, and without this it shuffled indefinitely.)
+ */
+const MIN_STAND_HEALTH = 0.35;
 /** Pin slots for restraints (see `ArticulatedHumanoid.pins`). */
 const PIN_HAND_L = 2;
 const PIN_HAND_R = 3;
@@ -1416,6 +1421,29 @@ export class DmsSupervisor {
     this.bBalance.onEnter(this.ctx);
   }
 
+  /**
+   * Clear character state set by messages — health, water, restraints, held weapons, attached objects, falling
+   * reaction, bullet / shot-arm configuration — back to defaults (`reset()` deliberately keeps them). Leaves
+   * behaviors running; call `reset()` too for a fresh standing start.
+   */
+  resetCharacterState(): void {
+    this.health = 1;
+    this.balance.config.assist = this.baseAssist;
+    this.relaxTime = -1;
+    this.water = null;
+    this.underwaterMode = false;
+    Object.assign(this.constraints, DEFAULT_CONSTRAINTS);
+    this.rig.clearAllPins();
+    this.weapons.setMode('none');
+    this.attachments.length = 0;
+    this.refreshAttachments();
+    this.config.fallingReaction = DEFAULT_DMS_CONFIG.fallingReaction;
+    Object.assign(this.bShot.bullets, DEFAULT_BULLET_CONFIG);
+    Object.assign(this.bShot.bulletsExtra, DEFAULT_BULLET_EXTRA);
+    Object.assign(this.bShot.arms, DEFAULT_SHOT_ARMS);
+    Object.assign(this.bShot.injuredArm, DEFAULT_INJURED_ARM);
+  }
+
   /** Stop all active behaviors (`stopAllBehaviours`). Also ends `shotRelax`. */
   stopAll(): void {
     for (const b of this.all) {
@@ -1460,7 +1488,7 @@ export class DmsSupervisor {
 
   /** May the character try to get up now? */
   private canGetUp(): boolean {
-    return this.config.autoGetUp && !this.gaveUpGettingUp && this.health > 0 && this.relaxTime < 0 &&
+    return this.config.autoGetUp && !this.gaveUpGettingUp && this.health >= MIN_STAND_HEALTH && this.relaxTime < 0 &&
       !this.bCarried.active && !this.bUnderwater.active;
   }
 
@@ -1687,7 +1715,8 @@ export class DmsSupervisor {
         if (h === undefined || !Number.isFinite(h)) return false;
         this.health = THREE.MathUtils.clamp(h, 0, 1);
         this.balance.config.assist = this.baseAssist * (0.4 + 0.6 * this.health);
-        if (this.health <= 0) this.enterFall();
+        // Too hurt to stay on their feet: collapse (and don't try to get up) rather than shuffle.
+        if (this.health < MIN_STAND_HEALTH) this.enterFall();
         return true;
       }
       case 'setFallingReaction': {
@@ -1814,7 +1843,7 @@ export class DmsSupervisor {
       this.bBalance.active || this.fallReactionActive() || this.bGetUp.active || this.bFallOverWall.active ||
       this.bCarried.active || this.bUnderwater.active || this.bElectrocute.active || this.bWrithe.active;
     if (!hasBase) {
-      if (this.health > 0 && this.relaxTime < 0 && this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
+      if (this.health >= MIN_STAND_HEALTH && this.relaxTime < 0 && this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
       else if (this.bCatchFall.canHandle(this.ctx) > 0) this.enterFall();
       else if (this.canGetUp() && this.bGetUp.canHandle(this.ctx) > 0) this.bGetUp.onEnter(this.ctx);
       else this.enterFall();

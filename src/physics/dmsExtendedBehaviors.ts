@@ -43,8 +43,15 @@ const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _v3 = new THREE.Vector3();
 const _v4 = new THREE.Vector3();
+const _v4b = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
+/** Largest forward/back arm swing (rad from hanging) of the adaptive windmill. */
+const WINDMILL_SWING = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
+
+const ARM_BODIES = [B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R] as const;
+/** Torso lean back (rad) per metre of forward centre-of-mass shift from arms held out. */
+const ARM_COUNTERBALANCE = 3;
 
 /** Seconds over which pointing / aiming arms ease up to full tone. */
 const AIM_EASE_IN = 0.7;
@@ -92,6 +99,7 @@ function reachArm(
   straight = false,
   minBend = 0.08,
   ease = 1,
+  frameBody: number = B.CHEST,
 ): void {
   const a = rig.dims.upperArm;
   const b = rig.dims.lowerArm * 1.05;
@@ -113,8 +121,10 @@ function reachArm(
   }
   // Raising an arm from hanging: swing the direction there progressively (`ease` 0 → 1) rather than snapping.
   if (ease < 1) dir.multiplyScalar(ease).addScaledVector(DOWN, 1 - ease).normalize();
-  // Upper-arm direction in the chest frame → shoulder target (rest arm hangs along -Y).
-  _qInv.copy(rig.bodies[B.CHEST].quat).invert();
+  // Upper-arm direction in the chest frame → shoulder target (rest arm hangs along -Y). Aiming passes the
+  // pelvis as `frameBody`: converting a world target through the chest's *current* (wobbling) orientation
+  // fed chest twist back into the arms and grew a twisting oscillation with arms held out.
+  _qInv.copy(rig.bodies[frameBody].quat).invert();
   const dLocal = dir.applyQuaternion(_qInv);
   const ms = rig.motors[side === 0 ? J.SHOULDER_L : J.SHOULDER_R];
   ms.worldSpace = false;
@@ -125,6 +135,26 @@ function reachArm(
   driveLocal(rig.motors[side === 0 ? J.ELBOW_L : J.ELBOW_R], -bend, 0, 0, strength * 0.9, 0.3);
 }
 
+/**
+ * Counterbalance arms held out in front: lean the torso back in proportion to how far the arms' mass sits ahead
+ * of the pelvis. Without it, two arms raised to aim moved the centre of mass forward enough for balance to keep
+ * stepping (walking off) instead of standing.
+ */
+function counterbalanceArms(ctx: DmsContext, weight: number): void {
+  const rig = ctx.rig;
+  const pel = rig.bodies[B.PELVIS].pos;
+  const yaw = ctx.balance.currentFacingYaw;
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  let moment = 0;
+  for (const bi of ARM_BODIES) {
+    const b = rig.bodies[bi];
+    moment += b.mass * ((b.pos.x - pel.x) * fx + (b.pos.z - pel.z) * fz);
+  }
+  const shift = moment / rig.totalMass; // forward COM shift due to the arms (m)
+  if (shift > 0) ctx.balance.addLean(-THREE.MathUtils.clamp(shift * ARM_COUNTERBALANCE, 0, 0.2) * weight, 0);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Adaptive arm windmilling (shared by armsWindmillAdaptive, teeter, smartFall, shot arms)
 // ---------------------------------------------------------------------------------------------------------------
@@ -132,6 +162,9 @@ function reachArm(
 /** Phase state for `adaptiveWindmill`. */
 export interface WindmillState {
   phase: number;
+  /** Smoothed circling direction (horizontal, unit); 0,0 = not yet set. */
+  fx?: number;
+  fz?: number;
 }
 
 /**
@@ -140,7 +173,14 @@ export interface WindmillState {
  * velocity when that is small) and the arms turn the same way as the fall, which by conservation of angular
  * momentum slows the torso's rotation. Speed grows with the tipping rate; `intensity` scales speed & tone.
  */
-export function adaptiveWindmill(ctx: DmsContext, st: WindmillState, dt: number, intensity: number, which = 0): void {
+export function adaptiveWindmill(
+  ctx: DmsContext,
+  st: WindmillState,
+  dt: number,
+  intensity: number,
+  which = 0,
+  scaleWithTipping = false,
+): void {
   const rig = ctx.rig;
   const L = ctx.sensors.angularMomentum;
   // Falling direction: (L_horizontal × up); fall back to COM velocity, then to facing.
@@ -151,20 +191,56 @@ export function adaptiveWindmill(ctx: DmsContext, st: WindmillState, dt: number,
   }
   f.y = 0;
   f.normalize();
+  // Smooth the direction (~0.3 s): when the body is nearly upright the measured tipping direction flips back
+  // and forth, and reversing the arms each time pumped the sway instead of damping it.
+  if (st.fx === undefined || st.fz === undefined || (st.fx === 0 && st.fz === 0)) {
+    st.fx = f.x;
+    st.fz = f.z;
+  } else {
+    const k = Math.min(1, dt / 0.3);
+    st.fx += (f.x - st.fx) * k;
+    st.fz += (f.z - st.fz) * k;
+    const l = Math.hypot(st.fx, st.fz);
+    if (l > 1e-4) f.set(st.fx / l, 0, st.fz / l);
+  }
   const tipRate = Math.hypot(L.x, L.z) / Math.max(1, ctx.rig.totalMass);
-  const omega = THREE.MathUtils.clamp(5 + tipRate * 20, 5, 13) * THREE.MathUtils.clamp(intensity, 0.2, 1.5);
+  const omega = scaleWithTipping
+    ? THREE.MathUtils.clamp(2.5 + tipRate * 40, 2.5, 13) * THREE.MathUtils.clamp(intensity, 0.2, 1.5)
+    : THREE.MathUtils.clamp(5 + tipRate * 20, 5, 13) * THREE.MathUtils.clamp(intensity, 0.2, 1.5);
   st.phase = (st.phase + omega * dt) % (Math.PI * 2);
-  const strength = 0.35 + 0.4 * THREE.MathUtils.clamp(intensity, 0, 1);
+  // With `scaleWithTipping` (standalone windmilling) circles grow with how fast the body is actually tipping:
+  // full circles while standing still are a large self-inflicted disturbance. Reflexive callers (teeter,
+  // falls) need the full circles.
+  const urgency = scaleWithTipping
+    ? THREE.MathUtils.clamp(0.15 + tipRate * 12, 0.15, 1) * THREE.MathUtils.clamp(intensity, 0, 1)
+    : 1;
+  const strength = scaleWithTipping ? 0.3 + 0.45 * urgency : 0.35 + 0.4 * THREE.MathUtils.clamp(intensity, 0, 1);
   for (let side = 0; side < 2; side++) {
     if (which === 1 && side === 1) continue;
     if (which === 2 && side === 0) continue;
     const region = side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM;
     if (ctx.claimedRegions & region) continue;
     // d(φ) = cos φ·down − sin φ·f : down → back → up → forward, the same sense as the fall.
-    const ph = st.phase + side * 0.35;
+    // Arms circle together (in phase) to shed angular momentum when tipping. Standalone and calm, they circle
+    // in opposite phase so their momentum and weight shift cancel instead of rocking the character.
+    const together = scaleWithTipping ? THREE.MathUtils.clamp(tipRate * 12, 0, 1) : 1;
+    const ph = st.phase + side * (0.35 + (1 - together) * (Math.PI - 0.35));
     const sh = shoulderPos(rig, side, _v1);
-    const tgt = _v2.copy(DOWN).multiplyScalar(Math.cos(ph)).addScaledVector(f, -Math.sin(ph));
-    tgt.multiplyScalar(0.6).add(sh);
+    // Elliptical sweep that stays inside the shoulder's range (~83° from hanging): a full overhead circle
+    // drove the arm into its joint limit every cycle, and that torque rocked the torso. The arm swings
+    // back/forward by up to ψ_max along the fall direction, out to the side on the upswing.
+    const psi = WINDMILL_SWING * Math.sin(ph) * urgency;
+    facing(ctx, _v3, _v4b);
+    const outward = side === 0 ? -1 : 1; // right vector points to the character's right
+    const lift = 0.5 - 0.5 * Math.cos(ph);
+    const tgt = _v2
+      .copy(DOWN)
+      .multiplyScalar(Math.cos(psi))
+      .addScaledVector(f, -Math.sin(psi))
+      .addScaledVector(_v4b, outward * 0.45 * lift * urgency)
+      .normalize()
+      .multiplyScalar(0.6)
+      .add(sh);
     reachArm(rig, side, tgt, strength, true, 0.25);
   }
 }
@@ -428,8 +504,9 @@ export class PointArmBehavior implements DmsBehavior {
     for (let side = 0; side < 2; side++) {
       const t = side === 0 ? this.left : this.right;
       if (!t || ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) continue;
-      reachArm(ctx.rig, side, resolveDmsTarget(t, _v4), this.stiffness * (0.4 + 0.6 * e), true, 0.08, e);
+      reachArm(ctx.rig, side, resolveDmsTarget(t, _v4), this.stiffness * (0.4 + 0.6 * e), true, 0.08, e, B.PELVIS);
     }
+    counterbalanceArms(ctx, 1);
   }
 
   onExit(): void {
@@ -592,15 +669,16 @@ export class PointGunBehavior implements DmsBehavior {
     const k = this.extra.stiffness * (0.4 + 0.6 * e);
     const free = (side: number) => !(ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM));
     const primary = w.primaryHand === 'left' ? 0 : 1;
+    counterbalanceArms(ctx, 1);
     if (w.mode === 'dual') {
-      for (let side = 0; side < 2; side++) if (free(side)) reachArm(rig, side, tgt, k, true, 0.08, e);
+      for (let side = 0; side < 2; side++) if (free(side)) reachArm(rig, side, tgt, k, true, 0.08, e, B.PELVIS);
     } else if (w.mode === 'pistol') {
-      if (free(primary)) reachArm(rig, primary, tgt, k, true, 0.08, e);
+      if (free(primary)) reachArm(rig, primary, tgt, k, true, 0.08, e, B.PELVIS);
       const other = 1 - primary;
       if (this.extra.supportHand && free(other)) {
         // Cup the gun hand: reach for a point just behind the primary hand.
         const grip = handPos(rig, primary, this.grip).addScaledVector(aim, -0.05);
-        reachArm(rig, other, grip, k * 0.85, false, 0.08, e);
+        reachArm(rig, other, grip, k * 0.85, false, 0.08, e, B.PELVIS);
       }
     } else {
       // Rifle: trigger hand near the shoulder (stock), support hand out along the barrel.
@@ -609,8 +687,8 @@ export class PointGunBehavior implements DmsBehavior {
       const len = w.weapons.get(id)?.length ?? 0.45;
       const triggerPt = this.grip.copy(sh).addScaledVector(aim, 0.28).addScaledVector(DOWN, 0.04);
       const barrel = _v4.copy(triggerPt).addScaledVector(aim, Math.min(0.6, len));
-      if (free(primary)) reachArm(rig, primary, triggerPt, k, false, 0.08, e);
-      if (free(1 - primary)) reachArm(rig, 1 - primary, barrel, k, false, 0.08, e);
+      if (free(primary)) reachArm(rig, primary, triggerPt, k, false, 0.08, e, B.PELVIS);
+      if (free(1 - primary)) reachArm(rig, 1 - primary, barrel, k, false, 0.08, e, B.PELVIS);
     }
   }
 
@@ -667,7 +745,9 @@ export class ArmsWindmillAdaptiveBehavior implements DmsBehavior {
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
-    adaptiveWindmill(ctx, this.st, dt, this.intensity, this.which);
+    // Ease out over the last 0.4 s so the arms don't snap back and unbalance the character.
+    const fade = THREE.MathUtils.clamp((this.duration - this.elapsed) / 0.4, 0, 1);
+    adaptiveWindmill(ctx, this.st, dt, this.intensity * fade, this.which, true);
   }
 
   onExit(): void {
@@ -711,6 +791,7 @@ export class TeeterBehavior implements DmsBehavior {
   private edgeDist = 0;
   private calm = 0;
   private gaveUp = false;
+  private urgency = 0;
   private readonly st: WindmillState = { phase: 0 };
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
@@ -746,6 +827,7 @@ export class TeeterBehavior implements DmsBehavior {
     this.elapsed = 0;
     this.calm = 0;
     this.gaveUp = false;
+    this.urgency = 0.5;
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -755,12 +837,16 @@ export class TeeterBehavior implements DmsBehavior {
     const oz = s.capturePoint.z - s.supportCenter.z;
     const toward = ox * this.edgeDir.x + oz * this.edgeDir.z;
     // Recovered once the capture point stays back from the edge.
-    this.calm = toward < this.edgeDist * 0.3 ? this.calm + dt : 0;
+    this.calm = toward < this.edgeDist * 0.5 ? this.calm + dt : 0;
     if (toward > this.edgeDist + 0.12) {
       this.gaveUp = true;
       return;
     }
-    const urgency = THREE.MathUtils.clamp(toward / Math.max(0.05, this.edgeDist), 0, 1.2);
+    // Smoothed (~0.25 s): reacting instantly to the capture point made lean and hips chase it into a rocking
+    // oscillation at the edge.
+    const target = THREE.MathUtils.clamp(toward / Math.max(0.05, this.edgeDist), 0, 1.2);
+    this.urgency += (target - this.urgency) * Math.min(1, dt / 0.25);
+    const urgency = this.urgency;
     const b = ctx.balance;
     b.blockStepsToward(this.edgeDir.x, this.edgeDir.z);
     facing(ctx, this.fwd, this.right);
@@ -791,6 +877,9 @@ export interface FallOverWallConfig {
   assist: number;
 }
 
+/** Roll rate (rad/s) of the fall-over-wall assist about the wall's top edge. */
+const WALL_ROLL_RATE = 3.0;
+
 export const DEFAULT_FALL_OVER_WALL: FallOverWallConfig = {
   minHeight: 0.55,
   maxHeight: 1.3,
@@ -815,6 +904,7 @@ export class FallOverWallBehavior implements DmsBehavior {
   readonly edge = new THREE.Vector3();
   readonly across = new THREE.Vector3();
   private thickness = 0.2;
+  private readonly pivot = new THREE.Vector3();
   /** Set once the COM has crossed the far side. */
   over = false;
 
@@ -884,7 +974,7 @@ export class FallOverWallBehavior implements DmsBehavior {
 
   expectedPerformance(): ControllerPerformance {
     if (this.over) return 'succeeded';
-    return this.elapsed > 2.0 ? 'failed' : 'ok';
+    return this.elapsed > 3.5 ? 'failed' : 'ok';
   }
 
   onEnter(ctx: DmsContext): void {
@@ -899,30 +989,36 @@ export class FallOverWallBehavior implements DmsBehavior {
     this.elapsed += dt;
     const rig = ctx.rig;
     const m = rig.motors;
-    // Jack-knife: bend forward at the waist, slight hip flex, soft knees; arms reach over and down.
+    // Jack-knife over the top: bend forward at the waist and swing the legs up behind (hip extension) so the
+    // body seesaws about the wall edge; arms reach over and down the far side.
     for (const idx of [J.SPINE, J.CHEST]) driveLocal(m[idx], 0.55, 0, 0, 0.7);
     driveLocal(m[J.NECK], -0.2, 0, 0, 0.5);
     driveLocal(m[J.HEAD], -0.1, 0, 0, 0.5);
     for (let side = 0; side < 2; side++) {
-      driveLocal(m[side === 0 ? J.HIP_L : J.HIP_R], -0.35, 0, 0, 0.45);
+      driveLocal(m[side === 0 ? J.HIP_L : J.HIP_R], 0.45, 0, 0, 0.5);
       driveLocal(m[side === 0 ? J.KNEE_L : J.KNEE_R], 0.45, 0, 0, 0.4);
       const reach = _v3.copy(this.edge).addScaledVector(this.across, this.thickness + 0.25).addScaledVector(DOWN, 0.6);
       reachArm(rig, side, reach, 0.7, true);
     }
-    // External roll-over assist: tip about the wall edge and carry the COM across.
+    // External roll-over assist: steer the whole body toward a rigid rotation about the wall's top edge (a
+    // seesaw: torso down the far side, legs up behind), so planted feet are lifted rather than left anchoring
+    // the hips below the top. Blended in, and only until the centre of mass is across.
     const a = THREE.MathUtils.clamp(this.config.assist, 0, 1);
-    if (a > 0) {
+    if (a > 0 && !this.over) {
       const axis = _v1.copy(UP).cross(this.across).normalize();
-      for (const bi of [B.PELVIS, B.CHEST]) {
-        const body = rig.bodies[bi];
-        const spin = body.angVel.dot(axis);
-        if (spin < 3.2) body.angVel.addScaledVector(axis, (3.2 - spin) * Math.min(1, 6 * dt) * a);
+      const omega = _v2.copy(axis).multiplyScalar(WALL_ROLL_RATE);
+      const blend = Math.min(1, 6 * dt) * a;
+      // Pivot over the middle of the wall top (slightly above it), so the body rolls over rather than
+      // parking its chest on the near edge.
+      const pivot = this.pivot.copy(this.edge).addScaledVector(this.across, this.thickness * 0.5);
+      pivot.y += 0.12;
+      for (const body of rig.bodies) {
+        // v_target = ω × (p − pivot), plus some drift across so the body clears the far side
+        const r = _v3.subVectors(body.pos, pivot);
+        const vt = _v4.crossVectors(omega, r).addScaledVector(this.across, 0.7);
+        body.vel.lerp(vt, blend);
+        body.angVel.lerp(omega, blend);
       }
-      const pel = rig.bodies[B.PELVIS];
-      const vAcross = pel.vel.dot(this.across);
-      if (vAcross < 1.2) pel.vel.addScaledVector(this.across, (1.2 - vAcross) * Math.min(1, 4 * dt) * a);
-      // Lift the hips over the edge while they are still below it.
-      if (pel.pos.y < this.edge.y + 0.1 && pel.vel.y < 1.5) pel.vel.y += 9 * a * dt;
     }
     const com = ctx.sensors.com;
     const across = (com.x - this.edge.x) * this.across.x + (com.z - this.edge.z) * this.across.z;
@@ -1359,10 +1455,11 @@ export class CarriedBehavior implements DmsBehavior {
     this.elapsed += dt;
     const rig = ctx.rig;
     if (this.pelvis) {
-      rig.setPin(CARRIED_PIN_PELVIS, B.PELVIS, _v1.set(0, 0, 0), resolveDmsTarget(this.pelvis, _v2), 4000, 0.0015, false);
+      // Stiff enough that the body's own weight (~750 N) stretches the hold only a few centimetres.
+      rig.setPin(CARRIED_PIN_PELVIS, B.PELVIS, _v1.set(0, 0, 0), resolveDmsTarget(this.pelvis, _v2), 6000, 0.00008, false);
     }
     if (this.chest) {
-      rig.setPin(CARRIED_PIN_CHEST, B.CHEST, _v1.set(0, 0, 0), resolveDmsTarget(this.chest, _v2), 3000, 0.002, false);
+      rig.setPin(CARRIED_PIN_CHEST, B.CHEST, _v1.set(0, 0, 0), resolveDmsTarget(this.chest, _v2), 4000, 0.00015, false);
     } else {
       rig.clearPin(CARRIED_PIN_CHEST);
     }

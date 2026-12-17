@@ -64,7 +64,7 @@ describe('DMS long-run stability (no frame-rate feedback buzz, no thrash loops)'
     });
   }
 
-  it('every DMS and learned preset comes to rest within 25 s instead of thrashing', () => {
+  it('every DMS and learned preset reaches its expected end state within 25 s instead of thrashing', () => {
     const env = { heightAt: () => 0 };
     const failures: string[] = [];
     for (const def of DMS_PRESETS) {
@@ -102,11 +102,17 @@ describe('DMS long-run stability (no frame-rate feedback buzz, no thrash loops)'
       const tel = dms.getTelemetry();
       const standing = tel.activeBehaviors.includes('balance') && tel.balanceState === 'standing';
       const restingDown = tel.gaveUpGettingUp;
+      const outcome = def.outcome ?? 'standing';
+      const finite = rig.bodies.every((b) => Number.isFinite(b.pos.x + b.pos.y + b.pos.z));
       // Thrashing measured 3–6 on this scale before the fix; settled characters are well under 0.5.
-      if (!(standing || restingDown) || jitter.mean > 1.0) {
+      const ok =
+        outcome === 'standing' ? (standing || restingDown) && jitter.mean <= 1.0
+          : outcome === 'down' ? !standing && jitter.mean <= 1.0
+            : finite;
+      if (!ok) {
         failures.push(`${def.id} (${tel.activeBehaviors.join('+')}, ${tel.balanceState}, jitter ${jitter.mean.toFixed(2)})`);
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 60_000);
 });
