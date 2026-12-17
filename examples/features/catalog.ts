@@ -5,7 +5,7 @@
  * (docs/VFX_EXPLOSIONS_INTEGRATION.md, docs/WIRING_TASK19_PHASE6_MORE.md, the clustered-lighting benchmark in
  * CHANGELOG.md); nothing here is a guess.
  */
-export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature';
+export type FeatureArea = 'Lighting' | 'Post & Grade' | 'VFX' | 'Weather & World' | 'Water' | 'Nature' | 'Physics & Characters';
 
 export interface FeatureInfo {
   slug: string;
@@ -430,6 +430,46 @@ pipeline.render(dt, undefined, { fogMul: 1.2, splitWipe: false });`,
       { label: 'Colour grade & neon (AgX, bloom energy)', href: '../colour-grade/index.html' },
     ],
     keywords: ['ssr', 'reflections', 'god rays', 'light shafts', 'volumetric', 'depth of field', 'bokeh', 'dof', 'lens', 'vignette', 'chromatic aberration', 'grain', 'bloom', 'hi-z'],
+  },
+  {
+    slug: 'active-ragdoll',
+    title: 'Active ragdolls',
+    summary: '17-particle Verlet skeletons with soft joint limits, NASA neutral posture, PD muscles, self-preservation bracing, rotational impact whip and tier-capped crowd pools.',
+    area: 'Physics & Characters',
+    layer: 'kit:characters',
+    icon: '🤸',
+    tint: 'linear-gradient(135deg,#6b2c1a,#1f2b4a)',
+    about: [
+      '<code>CharacterActor</code> simulates a 17-particle Velocity-Verlet skeleton (2 substeps × 8 distance-constraint iterations per frame) and poses an 18-bone humanoid rig (<code>HUMANOID_RAGDOLL</code>) directly from those particles, with per-joint ground clearance (<code>RAGDOLL_REST_HEIGHT</code>) so bodies rest on the road instead of sinking into it.',
+      '<code>ActiveRagdollController</code> layers living muscle behavior on top with zero per-frame heap allocations: progressive spring-damper <b>soft joint limits</b> (knees, elbows, spine, neck, head), <b>NASA Neutral Body Posture</b> resting tension, <b>PD muscle drives</b> (including physics-animation blending in <code>animated</code> mode), <b>self-preservation</b> (reaching hands toward the ground to brace a fall, tucking the chin during tumbles, airborne flail), <b>rotational impact whip</b> with localized BFS impulse cascade and temporary muscle/joint weakening, and 13-pair <b>self-collision</b> separation.',
+      'For crowds, <code>RagdollBudgetPool</code> caps simultaneous full active ragdolls per quality tier (2 on Phone up to 8 on Ultra), prioritizing high-priority actors like the player and cleanly downgrading overflow bodies to lightweight <code>simple</code> Verlet + hinge physics.',
+      'Use keys <b>1–5</b> to test a car hit, fall from height, shoulder shot, crowd blast and stand-up recovery. Try <b>Slow motion</b> to inspect hand bracing, chin tuck and terminal-bone twist on the head, hands and feet, or switch <b>Body</b> to the 17-joint mannequin.',
+    ],
+    cost: [
+      ['Solver', '17 Verlet particles, 2 substeps × 8 constraint iterations, zero per-frame allocations (activeRagdoll.ts)'],
+      ['Tier caps', 'phone 2 · low 3 · medium 4 · high 6 · ultra 8 simultaneous active ragdolls; overflow drops to simple mode (RAGDOLL_ACTIVE_LIMIT)'],
+      ['CPU, per ragdoll', '<0.08 ms per frame for a full active ragdoll (tests/activeRagdoll.test.ts); simple mode skips PD muscles, soft trig limits, self-collision and terminal twist'],
+      ['Draws', '4 draws per procedural mannequin, or 1 skinned draw per material slot on the 18-bone humanoid (6 slots merged via mergeRigidParts)'],
+      ['Backends', 'CPU solver; works identically on WebGPU and WebGL 2'],
+    ],
+    snippet: `const pool = new RagdollBudgetPool(pipeline.tier);
+const actor = new CharacterActor(scene, heightAt);
+actor.attachSkinnedModel(rig.root, clips);
+pool.acquire(actor, actor.activeRagdoll, 100, 'active');
+
+// Localized shoulder shot with BFS cascade, rotational whip & joint weakening:
+actor.applyImpulseAtJoint(RAGDOLL_JOINTS.R_SH, new THREE.Vector3(-1, 0.1, 0), 11);
+
+// Every frame:
+actor.update(dt, time, null, collisionWorld);
+const tel = actor.getRagdollTelemetry(); // muscleTone, braceWeight, headTuckWeight`,
+    docs: [
+      { label: 'activeRagdoll.ts', href: GH + 'src/physics/activeRagdoll.ts' },
+      { label: 'character.ts', href: GH + 'src/physics/character.ts' },
+      { label: 'GUIDE: Active ragdolls & RagdollBudgetPool', href: GH + 'docs/GUIDE.md' },
+      { label: 'Alpine Sandbox (interactive F-key ragdoll)', href: '../../alpine-sandbox/index.html' },
+    ],
+    keywords: ['ragdoll', 'active ragdoll', 'verlet', 'pbd', 'physics', 'humanoid', 'skeleton', 'muscles', 'pd', 'bracing', 'nbp', 'crowd', 'budget'],
   },
 ];
 

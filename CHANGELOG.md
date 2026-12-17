@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.3.0
+
+### Feature showcase: Active ragdolls (`examples/features/active-ragdoll/`)
+- Added an **Active ragdolls** feature section under the new **Physics & Characters** area in the Features catalog (`examples/features/catalog.ts`), with an interactive showcase lab (`examples/features/active-ragdoll/index.html`, `main.ts`) registered in `vite.config.ts` and `scripts/smoke.mjs`.
+- Demonstrates `CharacterActor`, `ActiveRagdollController` and `RagdollBudgetPool` (`fresnel-engine/characters`) on an in-memory 18-bone skinned humanoid (plus a 17-joint procedural mannequin toggle) with live scenarios (`1` car hit, `2` fall from height, `3` shoulder shot, `4` crowd blast, `5` stand up, `0` reset), slow-motion inspection, mode switching (`active`, `animated`, `bracing`, `limp`, `simple`), live tuning sliders (PD muscle strength, NASA NBP tension, soft-limit stiffness, self-preservation, impact weakening, self-collision) and a pooled crowd dummy slider showing per-tier `RAGDOLL_ACTIVE_LIMIT` caps and live telemetry.
+
 ## 7.2.0
 
 ### Occlusion culling: pooled, and terrain and grass culled too (backlog items 9 and 10)

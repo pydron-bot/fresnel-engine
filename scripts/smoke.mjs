@@ -66,6 +66,7 @@ const PAGES = [
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
   { name: 'feature-post-optics', path: 'features/post-optics/index.html', keys: [], vulkan: true, waitFrames: 2 },
+  { name: 'feature-active-ragdoll', path: 'features/active-ragdoll/index.html', query: 'tier=medium', keys: ['Digit1:700', 'Digit2:900', 'Digit3:700', 'Digit5:600'], vulkan: true, waitFrames: 2 },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.

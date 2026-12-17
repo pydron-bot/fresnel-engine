@@ -1,0 +1,506 @@
+/**
+ * Feature page: Active ragdolls (`CharacterActor`, `ActiveRagdollController`, `RagdollBudgetPool`).
+ *
+ * An outdoor test pad with a raised drop platform and collision pillars. Demonstrates the 17-particle
+ * Velocity-Verlet solver, 18-bone humanoid posing with terminal-bone twist, NASA Neutral Body Posture,
+ * soft joint limits, PD muscle drives, self-preservation bracing/head-tuck, rotational impact whip with
+ * localized joint weakening, and tier-capped crowd budgets (`RagdollBudgetPool`).
+ *
+ * Hotkeys: 1 = Car hit, 2 = Fall from height, 3 = Shoulder shot, 4 = Blast / crowd, 5 = Stand up, 0 = Reset.
+ */
+import * as THREE from 'three/webgpu';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { CollisionWorld, EngineLoop } from '../../../src/index';
+import { GamePipeline, GameSky } from '../../../src/webgpu';
+import {
+  CharacterActor,
+  RAGDOLL_ACTIVE_LIMIT,
+  RAGDOLL_JOINTS,
+  RagdollBudgetPool,
+  buildHumanoid,
+  buildHumanoidRig,
+  mergeRigidParts,
+  type HumanoidAsset,
+  type HumanoidSlot,
+  type RagdollMode,
+} from '../../../src/kits/characters/index';
+import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 400);
+camera.position.set(0, 3.6, 8.8);
+
+const pipeline = await GamePipeline.create(scene, camera, {
+  onFatal: (m) => {
+    load.fail(m);
+    document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
+  },
+});
+await load.step('scene');
+
+const sky = new GameSky(scene, pipeline, { hour: 15.8 });
+const controls = new OrbitControls(camera, pipeline.renderer.domElement);
+controls.enableDamping = true;
+controls.target.set(0, 1.1, 0);
+controls.minDistance = 2.4;
+controls.maxDistance = 26;
+controls.maxPolarAngle = Math.PI * 0.49;
+
+// ---- Test arena terrain + raised drop platform + collision pillars
+const PLAT_X = -4.2;
+const PLAT_Z = -2.2;
+const PLAT_HALF_X = 2.0;
+const PLAT_HALF_Z = 2.0;
+const PLAT_H = 2.6;
+
+function heightAt(x: number, z: number): number {
+  if (Math.abs(x - PLAT_X) <= PLAT_HALF_X && Math.abs(z - PLAT_Z) <= PLAT_HALF_Z) {
+    return PLAT_H;
+  }
+  return 0;
+}
+
+const groundMat = new THREE.MeshStandardNodeMaterial({ color: 0x3b4048, roughness: 0.88 });
+sky.clouds?.injectCloudShadows(groundMat);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Subtle grid lines on the test pad
+const grid = new THREE.GridHelper(32, 32, 0x64748b, 0x475569);
+grid.position.y = 0.01;
+scene.add(grid);
+
+// Drop platform
+const platMat = new THREE.MeshStandardNodeMaterial({ color: 0x64748b, roughness: 0.78 });
+const platform = new THREE.Mesh(new THREE.BoxGeometry(PLAT_HALF_X * 2, PLAT_H, PLAT_HALF_Z * 2), platMat);
+platform.position.set(PLAT_X, PLAT_H * 0.5, PLAT_Z);
+platform.castShadow = true;
+platform.receiveShadow = true;
+scene.add(platform);
+
+// Collision pillars for wall-impact testing
+const collisionWorld = new CollisionWorld();
+const pillarMat = new THREE.MeshStandardNodeMaterial({ color: 0xd97706, roughness: 0.55 });
+const PILLARS: [number, number, number][] = [
+  [3.8, -1.6, 0.55],
+  [3.8, 2.2, 0.55],
+  [-3.8, 3.0, 0.55],
+];
+PILLARS.forEach(([px, pz, pr], i) => {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, 2.6, 18), pillarMat);
+  m.position.set(px, 1.3, pz);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  scene.add(m);
+  collisionWorld.addCircle(`pillar-${i}`, px, pz, pr);
+});
+
+// ---- Build an in-memory 18-bone procedural humanoid template (zero network fetch)
+const HERO_PALETTE: Record<HumanoidSlot, readonly [number, number, number]> = {
+  skin: [232, 186, 152],
+  hair: [44, 34, 28],
+  shirt: [48, 122, 212],
+  pants: [38, 46, 62],
+  shoes: [228, 232, 238],
+  badge: [235, 190, 56],
+  accent: [220, 68, 55],
+  lens: [24, 30, 42],
+};
+const CROWD_SHIRTS: readonly (readonly [number, number, number])[] = [
+  [208, 72, 62],
+  [54, 158, 114],
+  [186, 118, 46],
+  [124, 82, 188],
+  [64, 148, 178],
+];
+
+const baseHumanoid: HumanoidAsset = buildHumanoid('ragdoll_demo', {
+  palette: HERO_PALETTE,
+  hair: 'default',
+});
+
+// Share materials across all actors so prewarm compiles only one shader set per slot.
+const sharedSlotMats = new Map<string, THREE.MeshStandardNodeMaterial>();
+function slotMaterial(slot: HumanoidSlot, shirtRgb: readonly [number, number, number]): THREE.MeshStandardNodeMaterial {
+  const rgb = slot === 'shirt' ? shirtRgb : HERO_PALETTE[slot];
+  const key = slot === 'shirt' ? `shirt_${rgb.join('_')}` : slot;
+  let mat = sharedSlotMats.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardNodeMaterial({
+      name: key,
+      color: new THREE.Color(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255),
+      roughness: slot === 'shoes' ? 0.55 : 0.78,
+    });
+    sharedSlotMats.set(key, mat);
+  }
+  return mat;
+}
+
+function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number]): {
+  root: THREE.Object3D;
+  clips: THREE.AnimationClip[];
+} {
+  const rig = buildHumanoidRig(baseHumanoid.dims);
+  for (const part of baseHumanoid.parts) {
+    if (part.lod !== 0 || part.variant !== undefined) continue;
+    const mesh = new THREE.Mesh(part.geometry, slotMaterial(part.slot, shirtRgb));
+    mesh.name = part.name;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    rig.bones[part.bone].add(mesh);
+  }
+  mergeRigidParts(rig.root);
+  return { root: rig.root, clips: baseHumanoid.clips };
+}
+
+// ---- Actors: 1 hero + up to 10 pooled crowd dummies, all built upfront for zero mid-game compiles
+const MAX_CROWD = 10;
+const budget = new RagdollBudgetPool(pipeline.tier);
+
+interface DemoActor {
+  actor: CharacterActor;
+  skinned: { root: THREE.Object3D; clips: THREE.AnimationClip[] };
+  home: THREE.Vector3;
+  yaw: number;
+  isHero: boolean;
+}
+
+const actors: DemoActor[] = [];
+
+function createDemoActor(home: THREE.Vector3, yaw: number, isHero: boolean, shirtIdx: number): DemoActor {
+  const actor = new CharacterActor(scene, heightAt);
+  actor.position.copy(home);
+  actor.yaw = yaw;
+  actor.resetInterpolation();
+  const shirt = isHero ? HERO_PALETTE.shirt : CROWD_SHIRTS[shirtIdx % CROWD_SHIRTS.length];
+  const skinned = instantiateSkinnedHumanoid(shirt);
+  actor.attachSkinnedModel(skinned.root, skinned.clips);
+  return { actor, skinned, home, yaw, isHero };
+}
+
+const hero = createDemoActor(new THREE.Vector3(0, 0, 0), 0, true, 0);
+actors.push(hero);
+
+for (let i = 0; i < MAX_CROWD; i++) {
+  const angle = (i / MAX_CROWD) * Math.PI * 2 + 0.35;
+  const dist = 2.6 + (i % 2) * 1.1;
+  const hx = Math.cos(angle) * dist;
+  const hz = Math.sin(angle) * dist;
+  const d = createDemoActor(new THREE.Vector3(hx, 0, hz), angle + Math.PI, false, i);
+  actors.push(d);
+}
+
+// ---- Control state
+let preferredMode: RagdollMode = 'active';
+let bodyVisual: 'humanoid' | 'mannequin' = 'humanoid';
+let crowdCount = 2;
+let timeScale = 1.0;
+
+function visibleActors(): DemoActor[] {
+  return actors.slice(0, 1 + crowdCount);
+}
+
+function syncActorVisibility(): void {
+  for (let i = 0; i < actors.length; i++) {
+    const show = i <= crowdCount;
+    const d = actors[i];
+    d.actor.group.visible = show;
+    if (!show) {
+      budget.release(d.actor);
+      if (d.actor.ragdoll) d.actor.standUp();
+    }
+  }
+}
+
+function syncBodyVisual(): void {
+  for (const d of actors) {
+    if (bodyVisual === 'humanoid') {
+      d.actor.attachSkinnedModel(d.skinned.root, d.skinned.clips);
+    } else {
+      d.actor.attachSkinnedModel(null);
+    }
+  }
+}
+
+function applyConfigToAll(): void {
+  for (const d of actors) {
+    const currentMode = d.actor.activeRagdoll.config.mode;
+    const keepSimple = !d.isHero && currentMode === 'simple' && d.actor.ragdoll;
+    d.actor.configureRagdoll({
+      mode: keepSimple ? 'simple' : preferredMode,
+      muscleStrength: Number(lab.get('muscleStrength')),
+      neutralPostureStrength: Number(lab.get('nbpStrength')),
+      softLimitStiffness: Number(lab.get('softStiff')),
+      selfPreservation: Boolean(lab.get('selfPres')),
+      impactWeakening: Boolean(lab.get('impactWeak')),
+      selfCollision: Boolean(lab.get('selfCol')),
+    });
+  }
+}
+
+function resetActor(d: DemoActor, pos = d.home, yOverride?: number): void {
+  budget.release(d.actor);
+  if (d.actor.ragdoll) d.actor.standUp();
+  d.actor.activeRagdoll.reset();
+  d.actor.position.set(pos.x, yOverride ?? heightAt(pos.x, pos.z), pos.z);
+  d.actor.yaw = d.yaw;
+  d.actor.speed = 0;
+  d.actor.resetInterpolation();
+  d.actor.update(0.016, 0, null, collisionWorld);
+}
+
+function resetAll(): void {
+  budget.clear();
+  for (const d of visibleActors()) resetActor(d);
+  applyConfigToAll();
+  controls.target.set(0, 1.1, 0);
+}
+
+function acquireFor(d: DemoActor): void {
+  budget.acquire(d.actor, d.actor.activeRagdoll, d.isHero ? 100 : 0, preferredMode);
+}
+
+function triggerCarHit(): void {
+  resetActor(hero, new THREE.Vector3(-0.8, 0, 0));
+  acquireFor(hero);
+  hero.actor.applyImpulseAtJoint(RAGDOLL_JOINTS.PELVIS, new THREE.Vector3(1.0, 0.34, 0.12), 11.5);
+}
+
+function triggerFall(): void {
+  resetActor(hero, new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 1.9, PLAT_Z + 0.6), PLAT_H + 1.9);
+  acquireFor(hero);
+  hero.actor.triggerRagdoll(new THREE.Vector3(0.55, 0.12, 0.35), 4.2);
+}
+
+function triggerShoulderShot(): void {
+  resetActor(hero, new THREE.Vector3(0, 0, 0));
+  acquireFor(hero);
+  hero.actor.applyImpulseAtJoint(RAGDOLL_JOINTS.R_SH, new THREE.Vector3(-0.75, 0.12, -0.65), 11.0);
+}
+
+function triggerBlast(): void {
+  resetAll();
+  const center = new THREE.Vector3(0, 0.2, 0.8);
+  for (const d of visibleActors()) {
+    acquireFor(d);
+    const dir = d.actor.position.clone().sub(center);
+    if (dir.lengthSq() < 0.04) dir.set(0.15, 0.8, -0.9);
+    else {
+      dir.normalize();
+      dir.y = 0.68;
+    }
+    d.actor.triggerRagdoll(dir, d.isHero ? 10.5 : 8.5 + Math.random() * 3.5);
+  }
+}
+
+function triggerStandUp(): void {
+  for (const d of visibleActors()) {
+    if (d.actor.ragdoll) {
+      d.actor.standUp();
+      budget.release(d.actor);
+    }
+  }
+}
+
+// ---- Lab controls
+const lab = createLab('active-ragdoll', [
+  {
+    kind: 'buttons',
+    label: 'Scenarios',
+    buttons: [
+      { id: 'carHit', label: 'Car hit', hotkey: 'Digit1', onClick: triggerCarHit },
+      { id: 'fall', label: 'Fall from height', hotkey: 'Digit2', onClick: triggerFall },
+      { id: 'shot', label: 'Shoulder shot', hotkey: 'Digit3', onClick: triggerShoulderShot },
+      { id: 'blast', label: 'Blast / crowd', hotkey: 'Digit4', onClick: triggerBlast },
+      { id: 'stand', label: 'Stand up', hotkey: 'Digit5', onClick: triggerStandUp },
+      { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
+    ],
+  },
+  { kind: 'section', label: 'Solver & Body' },
+  {
+    kind: 'select',
+    id: 'mode',
+    label: 'Ragdoll mode',
+    value: 'active',
+    options: [
+      { value: 'active', label: 'Active (NBP + brace + soft limits)' },
+      { value: 'animated', label: 'Animated (PD tracks live IK)' },
+      { value: 'bracing', label: 'Bracing (defensive tension)' },
+      { value: 'limp', label: 'Limp (zero muscles)' },
+      { value: 'simple', label: 'Simple (crowd fallback)' },
+    ],
+    onChange: (v) => {
+      preferredMode = v as RagdollMode;
+      applyConfigToAll();
+    },
+  },
+  {
+    kind: 'select',
+    id: 'body',
+    label: 'Body visual',
+    value: 'humanoid',
+    options: [
+      { value: 'humanoid', label: '18-bone skinned humanoid' },
+      { value: 'mannequin', label: '17-joint procedural mannequin' },
+    ],
+    onChange: (v) => {
+      bodyVisual = v as 'humanoid' | 'mannequin';
+      syncBodyVisual();
+    },
+  },
+  {
+    kind: 'slider',
+    id: 'crowd',
+    label: 'Crowd dummies (budget pool)',
+    min: 0,
+    max: MAX_CROWD,
+    step: 1,
+    value: 2,
+    onInput: (v) => {
+      crowdCount = Math.round(v);
+      syncActorVisibility();
+    },
+  },
+  {
+    kind: 'slider',
+    id: 'slowmo',
+    label: 'Time scale',
+    min: 0.1,
+    max: 1.0,
+    step: 0.05,
+    value: 1.0,
+    unit: '×',
+    onInput: (v) => {
+      timeScale = v;
+    },
+  },
+  { kind: 'section', label: 'Muscle & Limit Tuning' },
+  {
+    kind: 'slider',
+    id: 'muscleStrength',
+    label: 'Muscle strength (PD)',
+    min: 0,
+    max: 2,
+    step: 0.05,
+    value: 1.0,
+    onInput: applyConfigToAll,
+  },
+  {
+    kind: 'slider',
+    id: 'nbpStrength',
+    label: 'Neutral posture (NBP)',
+    min: 0,
+    max: 1,
+    step: 0.02,
+    value: 0.38,
+    onInput: applyConfigToAll,
+  },
+  {
+    kind: 'slider',
+    id: 'softStiff',
+    label: 'Soft limit stiffness',
+    min: 0.05,
+    max: 1.0,
+    step: 0.05,
+    value: 0.55,
+    onInput: applyConfigToAll,
+  },
+  { kind: 'toggle', id: 'selfPres', label: 'Self-preservation (brace & tuck)', value: true, onChange: applyConfigToAll },
+  { kind: 'toggle', id: 'impactWeak', label: 'Impact muscle weakening', value: true, onChange: applyConfigToAll },
+  { kind: 'toggle', id: 'selfCol', label: 'Self-collision separation', value: true, onChange: applyConfigToAll },
+], { tier: pipeline.tier });
+lab.setBackend(pipeline.backendName);
+
+// Prewarm every mesh/material before the first frame
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
+lab.apply();
+syncActorVisibility();
+syncBodyVisual();
+resetAll();
+
+// Start with a gentle showcase hit so the scene is alive on arrival
+const params = new URLSearchParams(location.search);
+const auto = params.get('auto');
+if (auto === 'fall') triggerFall();
+else if (auto === 'shot') triggerShoulderShot();
+else if (auto === 'blast') triggerBlast();
+
+let simTime = 0;
+let frames = 0;
+let lastCpuMs = 0;
+const followTarget = new THREE.Vector3(0, 1.1, 0);
+
+const loop = new EngineLoop({
+  probe: pipeline.perf,
+  onFixedUpdate(dt) {
+    const scaledDt = dt * timeScale;
+    simTime += scaledDt;
+    const t0 = performance.now();
+    for (const d of visibleActors()) {
+      d.actor.update(scaledDt, simTime, null, collisionWorld);
+    }
+    lastCpuMs = performance.now() - t0;
+  },
+  onRender(dt, _alpha, emaMs) {
+    // Gently keep the orbit target near the hero pelvis
+    const hp = hero.actor.getJointPosition(RAGDOLL_JOINTS.PELVIS, followTarget);
+    controls.target.lerp(hp, Math.min(1, dt * 4));
+    controls.update();
+
+    sky.update(camera.position, dt);
+    pipeline.render(dt);
+    frames++;
+    if (frames % 12 === 0) {
+      const s = pipeline.stats;
+      const tel = hero.actor.getRagdollTelemetry();
+      const cap = RAGDOLL_ACTIVE_LIMIT[pipeline.tier];
+      let ragCount = 0;
+      let simpleCount = 0;
+      for (const d of visibleActors()) {
+        if (!d.actor.ragdoll) continue;
+        ragCount++;
+        if (d.actor.activeRagdoll.config.mode === 'simple') simpleCount++;
+      }
+      const activeCount = ragCount - simpleCount;
+      lab.setStats(
+        `${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${activeCount}/${cap} active` +
+        (simpleCount ? ` + ${simpleCount} simple` : '') +
+        ` · ${lastCpuMs.toFixed(2)} ms CPU · tone ${(tel.muscleTone * 100).toFixed(0)}%` +
+        (tel.braceWeight > 0.1 ? ` · brace ${(tel.braceWeight * 100).toFixed(0)}%` : '') +
+        (tel.headTuckWeight > 0.1 ? ` · tuck ${(tel.headTuckWeight * 100).toFixed(0)}%` : ''),
+      );
+    }
+  },
+});
+
+loop.start();
+await load.done();
+
+(globalThis as { __fresnel?: unknown }).__fresnel = {
+  stats: () => ({
+    backend: pipeline.backendName,
+    frames,
+    tier: pipeline.tier,
+    heroRagdoll: hero.actor.ragdoll,
+    activeBudget: budget.activeCount,
+    maxActive: budget.maxActive,
+    cpuMs: Number(lastCpuMs.toFixed(2)),
+    ...pipeline.stats,
+  }),
+  triggerCarHit,
+  triggerFall,
+  triggerShoulderShot,
+  triggerBlast,
+  triggerStandUp,
+  resetAll,
+  pipeline,
+  hero,
+  budget,
+};

@@ -67,6 +67,7 @@ export default defineConfig({
         featTerrain: resolve(__dirname, 'examples/features/terrain/index.html'),
         featShadowsGi: resolve(__dirname, 'examples/features/shadows-gi/index.html'),
         featPostOptics: resolve(__dirname, 'examples/features/post-optics/index.html'),
+        featActiveRagdoll: resolve(__dirname, 'examples/features/active-ragdoll/index.html'),
       },
     },
   },
