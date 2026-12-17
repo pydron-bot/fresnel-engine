@@ -1,6 +1,6 @@
 # Fresnel Engine 7.0 — Core, Genre Kits & Games Split Design
 
-**Status:** Steps 1–4 complete (`0` core violations, `0` cycles, all `9/9` Render Lab exhibits moved; Steps 5–6 subpath exports & example migration remaining)  
+**Status:** All 6 steps complete in `7.0.0` (`0` core violations, `0` cycles, all `9/9` Render Lab exhibits moved, 5 kit subpaths, examples and tests on the kits, no kit names left in `fresnel-engine` or `fresnel-engine/webgpu`). Upgrading: [`MIGRATION_7_0.md`](MIGRATION_7_0.md).  
 **Scope:** All **185 TypeScript modules** (`72,094` LOC) in `src/`
 
 ---
@@ -164,7 +164,9 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
    - All 9 exhibits (`interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts`, `boat.ts`, `computeGpu.ts`, `perfLab.ts`) now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu`.
    - Core reusable helpers (`tools/benchTypes`, `materials/opticalEffects`, `water/water` `WakeField`, `post/vrs` `SoftwareVrsNode`/`buildBatchHDebugNode`) remain exported directly from `fresnel-engine/webgpu`. `tests/dependencyRules.test.ts` fails if any of the 9 files come back into `src/`.
 5. **Step 5 — Create kit barrels & subpath exports** (`src/kits/{urban,vehicles,characters,combat,stylized}/index.ts` + `vite.lib.config.ts` multi-entry + `package.json` `exports` + `tsconfig.examples.json` / `vite.config.ts` / `vitest.config.ts` aliases) ✅ *Done* (`5/5` kits). Temporary deprecated re-exports remain in `src/index.ts` until `7.0.0`, and `tests/kitSubpaths.test.ts` + `tests/dependencyRules.test.ts` verify subpath exports and layer boundaries.
-6. **Step 6 — Migrate `examples/*` and `tests/*`** to import from `fresnel-engine/<kit>`, then drop deprecated kit re-exports from `src/index.ts` and tag `7.0.0`.
+6. **Step 6 — Migrate `examples/*` and `tests/*`** to import from `fresnel-engine/<kit>`, then drop deprecated kit re-exports from `src/index.ts` and tag `7.0.0`. ✅ *Done* (`7.0.0`).
+   - `node scripts/codemod-7.0/cli.mjs --src=src --write examples tests` rewrote 122 imports in 113 files (to `../src/kits/<kit>/index`); 59 kit re-export statements left `src/index.ts` and 5 left `src/webgpu/index.ts`. `wrapVehicleAngle` and `VehicleControls` are now re-exported from `core/math2d`.
+   - `tests/kitSubpaths.test.ts` fails if a kit name comes back into a core entry point; `tests/codemod70.test.ts` checks that every moved name is exported by its kit.
 
 ---
 

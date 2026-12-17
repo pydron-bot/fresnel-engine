@@ -7,8 +7,9 @@ most of those imports for you.
 The design, the reasons for it and the file-by-file classification are in [`SPLIT_7_0.md`](SPLIT_7_0.md). This page
 covers what you need to do.
 
-> **Status (6.28):** Steps 1–5 of the split are done. Since 6.28.0 the kit import paths below work, and the old
-> imports still work too, so you can migrate now. 7.0.0 (Step 6) removes the old kit names from `fresnel-engine`.
+> **Status (7.0.0):** the split is complete. `fresnel-engine` and `fresnel-engine/webgpu` no longer export kit names.
+> If you are still on 6.x, move to 6.28 first: there both old and new paths work, so you can migrate and test before
+> upgrading.
 
 ---
 
@@ -18,7 +19,7 @@ covers what you need to do.
 |---|---|
 | **6.25 – 6.27** | The Render Lab exhibits leave the engine (see [§5](#5-render-lab-exhibits-removed-in-625627)). This is the only breaking change shipped so far. |
 | **6.28** | The new paths `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/stylized` work. Every name is **also** still exported from `fresnel-engine` (and `fresnel-engine/webgpu`), so your code keeps working and you can migrate one file at a time. The old exports are not marked `@deprecated`. |
-| **7.0.0** | Step 6 removes the deprecated kit re-exports. `fresnel-engine` exports core only. |
+| **7.0.0** | Step 6 removed the kit re-exports. `fresnel-engine` and `fresnel-engine/webgpu` export core only, and the `gpu` namespace loses the stylized and neon names with them. |
 
 Migrate during the window between them: both paths work there, so you can run the codemod, build and test in one
 go.
@@ -93,18 +94,18 @@ import { BroadcastPost } from 'fresnel-engine/stylized';
 `as` renames, line endings and single- or multi-line layout. Lines without a moved name are left exactly as they were.
 It is plain Node (18+) with no dependencies.
 
-The package doesn't ship `scripts/`. Copy the folder from the repository: `cli.mjs`, `transform.mjs`,
-`layers.mjs` and `symbol-map.json` are all you need.
+From 7.0.0 the package ships it in `scripts/codemod-7.0/`. On 6.28 or earlier, copy that folder from the
+repository instead: `cli.mjs`, `transform.mjs`, `layers.mjs` and `symbol-map.json` are all you need.
 
 ```bash
-node path/to/codemod-7.0/cli.mjs src
+node node_modules/fresnel-engine/scripts/codemod-7.0/cli.mjs src
 ```
 
 This is a **dry run**. It prints each change as `file:line  old path → new path: names` and finishes with a count.
 Add `--write` to apply the changes:
 
 ```bash
-node path/to/codemod-7.0/cli.mjs --write src
+node node_modules/fresnel-engine/scripts/codemod-7.0/cli.mjs --write src
 ```
 
 Options:
@@ -173,13 +174,13 @@ The codemod doesn't handle these, because they have no new path. Its warning for
 |---|---|---|
 | `DecalSystem` | Takes an optional `options.nightUniform` (a TSL uniform, 0 = day … 1 = night) instead of reading the urban kit's `worldLight` (6.25). Without it, decals light as day (`uniform(0)`). | Only if your decals should darken at night. Pass your own night uniform, for example `worldLight.night` from the urban kit. |
 | `VirtualController` | No change. The plan considered a separate driving plugin, but the pedals and steering shapers stayed in core (Step 1). | No. |
-| `GiSystem` | No change yet. Its interior volumes are still the Render Lab colonnade and pavilion boxes (`src/webgpu/lighting/gi.ts`). The plan is to make them an option before 7.0. | Not yet. This page will say what to pass once it changes. |
+| `GiSystem` | No change in 7.0. Its interior volumes are still the Render Lab colonnade and pavilion boxes (`src/webgpu/lighting/gi.ts`); making them an option is left for a later release. | No. |
 
 ---
 
 ## 7. Quick checklist
 
-- [ ] On 6.28 or later (any 6.x from 6.28), run `node codemod-7.0/cli.mjs src` and read the report and warnings.
+- [ ] On 6.28 or later (any 6.x from 6.28), run `node codemod-7.0/cli.mjs src` (the copy from the repository; see §4) and read the report and warnings.
 - [ ] Run it with `--write`. Fix the warnings (namespace, `gpu.*` and dynamic imports) by hand.
 - [ ] Replace any Render Lab exhibit you used with a copy from `examples/render-lab/exhibits/`.
 - [ ] Check `moduleResolution` is `bundler`, `node16` or `nodenext`.
@@ -192,7 +193,6 @@ The codemod doesn't handle these, because they have no new path. Its warning for
   it from `fresnel-engine`.
 - `scripts/codemod-7.0/layers.mjs` must list the same kit files as `tests/dependencyRules.test.ts`.
   `tests/codemod70.test.ts` enforces this and checks that the map is current.
-- Step 6 in this repository: `node scripts/codemod-7.0/cli.mjs --src=src --write examples tests`. As of 6.28, it rewrites
-  122 imports in 113 files, and typecheck and the whole test suite pass afterwards against the real kit barrels.
-  Every name it moves is exported by its kit barrel. `tests/kitSubpaths.test.ts` imports the root as a namespace on
-  purpose (it checks the transitional re-exports), so the codemod warns about it; Step 6 changes that test by hand.
+- Step 6 in this repository (7.0.0): `node scripts/codemod-7.0/cli.mjs --src=src --write examples tests` rewrote 122
+  imports in 113 files; `tests/curbsideFxRagdoll690.test.ts`'s dynamic import and `tests/kitSubpaths.test.ts`'s root
+  namespace were changed by hand.

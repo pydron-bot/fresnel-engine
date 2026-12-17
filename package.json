@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "6.28.0",
+  "version": "7.0.0",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -79,7 +79,9 @@
   "files": [
     "dist",
     "README.md",
-    "docs"
+    "docs",
+    "scripts/codemod-7.0/*.mjs",
+    "scripts/codemod-7.0/symbol-map.json"
   ],
   "sideEffects": false,
   "module": "./dist/index.js"

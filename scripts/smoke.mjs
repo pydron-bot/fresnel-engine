@@ -55,7 +55,9 @@ const PAGES = [
   { name: 'feature-night-streets', path: 'features/night-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-weather', path: 'features/weather-wet-streets/index.html', keys: [], vulkan: true, waitFrames: 2 },
   { name: 'feature-colour-grade', path: 'features/colour-grade/index.html', keys: [], vulkan: true, waitFrames: 2 },
-  { name: 'features-catalog', path: 'features/index.html', keys: [] },
+  // No click: the catalog's cards are links, and the click would open a feature page here under SwiftShader (the
+  // feature pages' own entries run them on Vulkan), which fails with "Instance dropped in popErrorScope".
+  { name: 'features-catalog', path: 'features/index.html', keys: [], click: false },
   { name: 'feature-clustered-lighting', path: 'features/clustered-lighting/index.html', query: 'tier=high&lights=128', keys: ['KeyH', 'KeyS', 'KeyS', 'KeyH'], vulkan: true, waitFrames: 2 },
   // Sky, day & night: night (stars, moon), a lightning strike, a plane, a fireball, the time-lapse, then noon.
   { name: 'feature-sky-day-night', path: 'features/sky-day-night/index.html', keys: ['Digit4', 'KeyL:600', 'KeyP', 'KeyF', 'Space', 'Digit2'], vulkan: true, waitFrames: 2 },
@@ -128,7 +130,7 @@ for (const backend of backends) {
       if (pg.waitFrames) {
         await page.waitForFunction((n) => (globalThis.__fresnel?.stats?.().frames ?? 0) >= n, pg.waitFrames, { timeout: 240_000, polling: 1000 });
       }
-      await page.mouse.click(pg.vulkan ? 480 : 640, pg.vulkan ? 300 : 400);
+      if (pg.click !== false) await page.mouse.click(pg.vulkan ? 480 : 640, pg.vulkan ? 300 : 400);
       const per = Math.max(250, ((seconds - 3) * 1000) / Math.max(1, pg.keys.length + 1));
       const lead = pg.lead ?? 'KeyW';
       await page.keyboard.down(lead);

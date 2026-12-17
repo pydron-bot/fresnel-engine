@@ -1,5 +1,30 @@
 # Changelog
 
+## 7.0.0
+
+### 7.0 split complete: the kits leave the core entry points (Step 6)
+- **Breaking:** `fresnel-engine` and `fresnel-engine/webgpu` no longer export the genre-kit names (941 of the 2,119
+  names 6.x exported). Import them from `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/stylized`,
+  which 6.28 added alongside the old paths. The `gpu` namespace loses the stylized and wet-road neon names with
+  `fresnel-engine/webgpu`. Nothing else changed: same classes, same behaviour.
+- **Upgrading:** `docs/MIGRATION_7_0.md`. The codemod (`scripts/codemod-7.0/`, now shipped in the package) rewrites
+  named imports and `export … from` re-exports and warns on what it can't rewrite (namespace imports, `gpu.*`, dynamic
+  imports):
+
+  ```bash
+  node node_modules/fresnel-engine/scripts/codemod-7.0/cli.mjs --write src
+  ```
+- `wrapVehicleAngle` and `VehicleControls` stay in `fresnel-engine`: they are core (`core/math2d`), now re-exported
+  from there instead of through the vehicle module.
+- In this repository, examples and tests import the kits (`../src/kits/<kit>/index`): 122 imports in 113 files,
+  rewritten by the codemod. `tests/kitSubpaths.test.ts` fails if a kit name comes back into a core entry point;
+  `tests/codemod70.test.ts` checks the codemod's map against `src/` and that every moved name is exported by its kit.
+- Smoke test: the feature catalog no longer clicks into a card (it opened the explosions page under SwiftShader, which
+  failed with "Instance dropped in popErrorScope" on both backends; already failing on 6.28.0).
+- Docs: `docs/README.md` indexes `docs/`; the guide, architecture notes, WebGPU module map and README describe the seven
+  entry points; `docs/STATUS.md` is brought up to date. The npm package leaves out the evidence folders under `docs/`
+  (`docs/.npmignore`): 135.7 MB → 3.3 MB.
+
 ## 6.28.0
 
 ### 7.0 split, Step 5: genre-kit barrels & subpath exports (`fresnel-engine/<kit>`)

@@ -20,7 +20,10 @@ import { gpu } from 'fresnel-engine';
 const { renderer, isWebGPU } = await gpu.createGpuRenderer();
 ```
 
-`package.json` exports `"./webgpu"` → `dist/webgpu/index.js`; `vite.lib.config.ts` builds both entries.
+`package.json` exports `"./webgpu"` → `dist/webgpu/index.js`; `vite.lib.config.ts` builds it alongside the main entry
+and the kits. Since 7.0 the Sign Off stylized modules (`stylized/*`) are imported from `fresnel-engine/stylized`
+and the wet-road neon (`grade/neonReflect`) from `fresnel-engine/urban`; they are no longer in
+`fresnel-engine/webgpu` or `gpu.*` ([MIGRATION_7_0.md](MIGRATION_7_0.md)).
 Every module imports `three/webgpu` and `three/tsl` explicitly (no `three` → `three/webgpu` alias is needed or
 allowed: the WebGL demos in the same build still use `WebGLRenderer`). three addons that import `'three'`
 (`GLTFLoader`, `KTX2Loader`, `BufferGeometryUtils`, …) interoperate because `three` and `three/webgpu` share

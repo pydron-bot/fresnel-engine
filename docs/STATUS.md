@@ -4,7 +4,7 @@ Where the Curbside 1:1 port stands, what is left, and how the work has been chec
 the work up in a new session. The original game (`pydron-bot/curbside`) is the reference and is never modified
 (`docs/PORTING_1TO1_GUIDELINES.md`).
 
-## Releases so far (6.x)
+## Releases so far (6.x–7.0)
 
 | Release | What it brought |
 |---|---|
@@ -42,6 +42,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.26.1 | Feature pages: loading screens with each page's start-up steps and progress (errors shown instead of a black screen); pages that drive the renderer directly size their canvas with `bindViewportResize`, so iPhone Safari no longer shows them blank until the first tap |
 | 6.27.0 | 7.0 split Step 4 complete (9/9 Render Lab exhibits moved out of `src/` into `examples/render-lab/exhibits/`; `computeGpu.ts` and `perfLab.ts` removed from `fresnel-engine/webgpu`, while `SoftwareVrsNode` and `buildBatchHDebugNode` stay exported via `post/vrs`) |
 | 6.28.0 | 7.0 split Step 5 complete (5 additive genre-kit subpath exports: `fresnel-engine/{urban,vehicles,characters,combat,stylized}` in `src/kits/`, `vite.lib.config.ts`, `package.json` `exports`, and in-repo aliases; transitional root re-exports kept until `7.0.0`); mobile panel scroll/width fixes |
+| 7.0.0 | 7.0 split Step 6: examples and tests import the five kits; `fresnel-engine` and `fresnel-engine/webgpu` export core only (breaking; `docs/MIGRATION_7_0.md`, codemod in `scripts/codemod-7.0/`, shipped in the package) |
 
 ## What is left, in suggested order
 
@@ -50,9 +51,8 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
    Options with Point/Classic steering (6.14.0); saves (weather included), WASTED/BUSTED, the perk card, the cold open
    and payphone jobs (6.18.0).
 2. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0.
-3. **7.0 split, step 6** (`docs/SPLIT_7_0.md`, `tests/dependencyRules.test.ts`; Steps 1–5 are done as of 6.28.0;
-   migration guide and codemod in `docs/MIGRATION_7_0.md`), then revisit building heights
-   (currently downtown ×1.55, arts ×1.15, others ×1.05).
+3. **Building heights:** revisit them (currently downtown ×1.55, arts ×1.15, others ×1.05). The 7.0 split is done
+   (`docs/SPLIT_7_0.md`).
 4. **Known gaps:**
    - **iPhone WebGPU crash after crossing back to a map** (user report, 6.14.0; defended in 6.15.2, not confirmed on an iPhone): after City → Low Key → City by bridge, every frame threw `Render frame error (WebGPU): createCommandEncoder`. Not reproduced headless: 4 crossings in Chromium (SwiftShader WebGPU, phone tier) kept the device, JS heap 105–142 MB, the GPU process 650–750 MB (peak 875 MB), no errors; WebKit isn't installable here. What changed:
      - before a crossing (or a map switch) navigates, the loop stops and the page lets go of its GPU (`gpuRecovery.ts` `releaseThenGo` → `GamePipeline.release()`: three disposed, the device destroyed);

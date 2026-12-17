@@ -15,7 +15,7 @@ npm install
 npm run dev          # demo hub at http://localhost:5181
 npm run typecheck    # engine + demos + tests
 npm test             # unit tests (Vitest)
-npm run build        # npm library -> dist/ (ESM, fresnel-engine and fresnel-engine/webgpu)
+npm run build        # npm library -> dist/ (ESM: fresnel-engine, /webgpu and the five kits)
 npm run build:demo   # all demos -> dist-demo/
 npm run test:smoke   # after build:demo: drives every demo headlessly on WebGPU and WebGL 2
 npm run bench:ci     # after build:demo: short Curbside benchmark; fails if play compiles pipelines
@@ -44,6 +44,10 @@ new EngineLoop({
   },
 }).start();
 ```
+
+The core is `fresnel-engine` (with the TSL library also at `fresnel-engine/webgpu`). Genre features are opt-in
+kits: `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/stylized` (7.0; coming from 6.x, see
+[docs/MIGRATION_7_0.md](docs/MIGRATION_7_0.md), which has a codemod).
 
 `examples/gpu-starter/` is this setup as a runnable page. Materials that should pick up engine effects (cloud shadows,
 flash lights, wetness) are node materials (`MeshStandardNodeMaterial`, …); classic materials still render because three

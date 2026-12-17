@@ -14,8 +14,8 @@ WebGL 2 backend. This guide covers how to build a game on it, from setup to veri
 > resolve to `src/`. If you change a sample here, change it there too.
 
 > **Core vs. Genre Kits (`7.0` split).** Sections below are tagged **`core`** (`fresnel-engine`,
-> `fresnel-engine/webgpu`) or **`kit:<name>`** (`kit:urban`, `kit:vehicles`, `kit:characters`, `kit:combat`,
-> `kit:stylized`) per [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md) and enforced by
+> `fresnel-engine/webgpu`) or **`kit:<name>`**: imported from `fresnel-engine/<name>` (`urban`, `vehicles`,
+> `characters`, `combat`, `stylized`; §1.1) per [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md) and enforced by
 > [`tests/dependencyRules.test.ts`](../tests/dependencyRules.test.ts).
 
 Related documents:
@@ -59,13 +59,18 @@ Related documents:
 npm install fresnel-engine three
 ```
 
-`three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. It has
-two entry points:
+`three >= 0.186.0` is a peer dependency. The package is ESM-only and ships `dist/` with type declarations. Since 7.0
+it has a core and five opt-in genre kits, each its own entry point (6.x code: [MIGRATION_7_0.md](MIGRATION_7_0.md)):
 
 | Import | Contains |
 | --- | --- |
-| `fresnel-engine` | Runtime (loop, ECS, input, scenes, saves, quality), world systems, physics, AI, assets, audio, UI, the Sign Off / Exo Genesis toolkits. The TSL library is also available here as the `gpu` namespace. |
+| `fresnel-engine` | Runtime (loop, ECS, input, scenes, saves, quality), world systems (terrain, water, wind, foliage, weather, time of day), generic physics and AI, assets, audio and music, UI. The TSL library is also available here as the `gpu` namespace. |
 | `fresnel-engine/webgpu` | The TSL library: `GamePipeline`, `GameSky`, `createGpuRenderer`, `shaderfx` (`fx`), quality presets (`PRESETS`, `GROUPS`), `WorldQuery`, and the Render Lab modules (atmosphere, clouds, water, terrain, foliage, GI, post nodes …). |
+| `fresnel-engine/urban` | Cities and map builders, road graphs, sidewalks, traffic and crowds, props, knockables, poles, breaches, rubble, radar and world map, wildlife, neon on wet roads. |
+| `fresnel-engine/vehicles` | Arcade and suspension vehicles, damage and wear, two-wheelers, ramps, stunts, nitro, stingers, boats, vehicle GLBs and shading, car VFX and engine audio, the autopilot. |
+| `fresnel-engine/characters` | The 18-bone humanoid rig and body, poses and clips, `CharacterActor`, the active ragdoll, `CharacterBatch`. |
+| `fresnel-engine/combat` | Hitscan and ballistic weapons, player health, shield domes. |
+| `fresnel-engine/stylized` | The Sign Off / Exo Genesis toolkits: banded rim and outline shaders, planar reflections, flash lights, broadcast post, printed construction, formant voice. |
 
 Import three from `three/webgpu`, and TSL from `three/tsl`. Addons that import `'three'`, such as `GLTFLoader`, still
 work, because `three` and `three/webgpu` share `three.core.js`. Do not alias `three` to `three/webgpu`.
@@ -78,8 +83,7 @@ import { GamePipeline, GameSky, fx } from 'fresnel-engine/webgpu';
 ```
 
 Some names exist in both entry points with different meanings. Main `WindField` is the world wind used by foliage;
-the TSL `WindField` is a type returned by `buildWind`. Main `BenchmarkRunner` is the generic frame-time runner;
-the TSL `BenchmarkRunner` is Render Lab's preset benchmark. Because of these clashes, the main entry exposes the TSL
+the TSL `WindField` is a type returned by `buildWind`. Because of these clashes, the main entry exposes the TSL
 library only as the `gpu` namespace.
 
 ### 1.2 Working in this repository
@@ -667,7 +671,7 @@ and by options. `docs/WEBGPU_MODULES.md` has the module map. The groups:
 - **Materials:** `buildBatchG`, `buildCarShowcase`, `buildClothSystem`, `buildCharacterSystem`, `toNodeMaterial`.
 - **Compute:** `buildComputeGpu`, `buildTriangleBvh` / `traceBvhCpu`, `buildBatchH` / `SoftwareVrsNode`.
 - **Stylized:** see below.
-- **Tools:** `Diagnostics`, `BenchmarkRunner`, `buildFxPanel`.
+- **Tools:** `Diagnostics`, benchmark types and baselines (`BENCH_TARGETS`, `formatBenchReport`), `buildFxPanel`.
 - **Game:** `GamePipeline`, `PostEffectStack`, `GameSky`.
 
 `examples/render-lab/` assembles all of them into Render Lab. It drives `buildPost` directly instead of going through
@@ -1115,7 +1119,7 @@ For an open sea, use `CrestOcean` (§2.9). For the Render Lab lake with wake sim
 
 ### 4.2 Cities
 
-> **7.0 Split Note:** Urban city builders (`CityBuilder`, `MapCityBuilder`, `PropInstancer`, `urbanTextures`, `worldLight`, `lampField`, `poles`, `knockables`, `breaches`) will move to the **`fresnel-engine/urban`** kit in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** Urban city builders (`CityBuilder`, `MapCityBuilder`, `PropInstancer`, `urbanTextures`, `worldLight`, `lampField`, `poles`, `knockables`, `breaches`) moved to the **`fresnel-engine/urban`** kit in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 **`CityBuilder(scene, graph, { cols, rows, spacing, collisionWorld })`** builds a procedural grid city with 5
 districts, signals, lamps and neon. **`MapCityBuilder(scene, mapJson, collision, { districtStyles, lotWallPalette })`**
@@ -1131,7 +1135,7 @@ traffic and crowd profiles.
 
 ### 4.3 Wildlife
 
-> **7.0 Split Note:** Urban/coastal fauna (`DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`) will move to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** Urban/coastal fauna (`DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem`, `WildlifeHerdSystem`) moved to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `DogPackSystem`, `SeagullFlockSystem`, `OffshorePredatorSystem` and `WildlifeHerdSystem` are instanced ambient
 fauna. The species data comes from your game: `WildlifeHerdSystem(scene, graph, enabled, { species })` takes
@@ -1192,7 +1196,7 @@ A ray that starts inside a collider hits at `dist = 0`.
 
 ### 5.2 Actors
 
-> **7.0 Split Note:** `CharacterActor` (and humanoid rigs) will move to **`fresnel-engine/characters`**; `VehicleActor` and `BoatActor` will move to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** `CharacterActor` (and humanoid rigs) moved to **`fresnel-engine/characters`**; `VehicleActor` and `BoatActor` moved to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 ```ts
 const car = new VehicleActor(scene, heightAt, new THREE.Vector3(0, 0, 0), /* waterLevel */ 0);
@@ -1239,7 +1243,7 @@ are **CPU** simulations. Their cost grows with grid or mesh size; keep grids sma
 
 ### 5.3 Arcade vehicle physics and hybrid traffic
 
-> **7.0 Split Note:** Arcade vehicle physics (`arcadeVehicle`, `vehicleContacts`, `vehicleDamage`, `twoWheelers`, `ramps`, `stunts`, `nitro`, `stinger`) will move to **`fresnel-engine/vehicles`**; urban traffic/crowd modules will move to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** Arcade vehicle physics (`arcadeVehicle`, `vehicleContacts`, `vehicleDamage`, `twoWheelers`, `ramps`, `stunts`, `nitro`, `stinger`) moved to **`fresnel-engine/vehicles`**; urban traffic/crowd modules moved to **`fresnel-engine/urban`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `src/physics/arcadeVehicle.ts` is one vehicle integrator for the player, police, scene cars and woken traffic, ported
 from Curbside's `stepVehicle`: speed-sensitive steering capped by the cornering limit (`latAccel / speed`) with
@@ -1279,7 +1283,7 @@ traffic.wake(agent);
 
 ### 5.4 Combat
 
-> **7.0 Split Note:** Combat helpers (`weapons`, `playerHealth`, `shieldDome`) will move to **`fresnel-engine/combat`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** Combat helpers (`weapons`, `playerHealth`, `shieldDome`) moved to **`fresnel-engine/combat`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `src/combat/weapons.ts` provides the data shapes `WeaponSpec` and `RoleSpec`, and the two resolvers. Weapon tables
 belong to your game: Tethered's 8 weapons and 4 roles are in
@@ -1308,7 +1312,7 @@ tunnel through walls.
 
 ### 6.1 Roads, traffic and crowds
 
-> **7.0 Split Note:** `RoadGraph`, `TrafficSystem`, `CrowdSystem`, and `SidewalkCrowdSim` (sidewalks, crosswalks, kerbs) are urban-genre systems and will move to **`fresnel-engine/urban`** in 7.0. Generic AI primitives (`FlowFieldGrid`, `SpatialHash2D`, steering) stay in core. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** `RoadGraph`, `TrafficSystem`, `CrowdSystem`, and `SidewalkCrowdSim` (sidewalks, crosswalks, kerbs) are urban-genre systems and moved to **`fresnel-engine/urban`** in 7.0. Generic AI primitives (`FlowFieldGrid`, `SpatialHash2D`, steering) stay in core. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 ```ts
 const graph = RoadGraph.createGrid({ cols: 6, rows: 6, spacing: 48 });
@@ -1351,7 +1355,7 @@ roads:
 
 ### 6.2 Autopilot, flow fields, steering
 
-> **7.0 Split Note:** `FlowFieldGrid`, `SpatialHash2D`, and steering stay in core; `AutopilotDriver` will move to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** `FlowFieldGrid`, `SpatialHash2D`, and steering stay in core; `AutopilotDriver` moved to **`fresnel-engine/vehicles`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `AutopilotDriver` steers a vehicle toward a target using 11 context-steering rays, holds its chosen direction to
 avoid dithering, and reverses out when stuck. It returns a `VehicleInput`:
@@ -1429,7 +1433,7 @@ Notes:
 
 ### 7.2 Vehicle GLBs and character batches
 
-> **7.0 Split Note:** `VehicleGlbLibrary` / `carWear` / `carShading` will move to **`fresnel-engine/vehicles`**; `CharacterBatch` and `humanoid/*` will move to **`fresnel-engine/characters`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** `VehicleGlbLibrary` / `carWear` / `carShading` moved to **`fresnel-engine/vehicles`**; `CharacterBatch` and `humanoid/*` moved to **`fresnel-engine/characters`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 `VehicleGlbLibrary.load(url, decalsUrl?)` loads a pack of several vehicles. If the file is missing it resolves to an
 empty library (`isEmpty`, `loadError`) instead of rejecting, so the game keeps its procedural cars. The library
@@ -1462,7 +1466,7 @@ distance LOD):
 
 ## 8. Audio
 
-> **7.0 Split Note:** `AudioBus`, `ProceduralMusicEngine`, and `MusicDirector` stay in core; `CarEngineAudio` moves to **`fresnel-engine/vehicles`** and `FormantVoice` moves to **`fresnel-engine/stylized`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
+> **7.0 Split Note:** `AudioBus`, `ProceduralMusicEngine`, and `MusicDirector` stay in core; `CarEngineAudio` moved to **`fresnel-engine/vehicles`** and `FormantVoice` moved to **`fresnel-engine/stylized`** in 7.0. See [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md).
 
 Browsers start Web Audio only inside a user gesture. Create or resume the audio context in a click or key handler.
 
@@ -1902,7 +1906,7 @@ The full list is in `CHANGELOG.md` under *Migrating from 4.x*. The main changes:
 ## 13. 6.1–6.10 Systems Reference (Core vs. Kits)
 
 Every code sample in this section is extracted into [`tests/docs/`](../tests/docs/) and typechecked by
-[`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts). Each subsection is tagged with its planned `7.0`
+[`tests/docsSnippets.test.ts`](../tests/docsSnippets.test.ts). Each subsection is tagged with its `7.0`
 layer (`core` or `kit:<name>`, see [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md)).
 
 ### 13.1 AgX Colour Grade, `toneMapNode` and Threshold Bloom (`core`)
@@ -1942,7 +1946,7 @@ try {
 }
 ```
 
-### 13.3 Neon Reflections on Wet Roads (`kit:urban`)
+### 13.3 Neon Reflections on Wet Roads (`fresnel-engine/urban`)
 
 `NeonReflectRenderer` (`src/webgpu/grade/neonReflect.ts`) projects packed emissive rooftop/sign sources
 (`packNeonSources`) onto wet road planes in **1 additive instanced draw** at night (`0` draws by day), masked to

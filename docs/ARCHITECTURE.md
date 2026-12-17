@@ -87,6 +87,8 @@ flowchart LR
 Per [`docs/SPLIT_7_0.md`](./SPLIT_7_0.md), every module in `src/` is classified into `core` (`fresnel-engine`,
 `fresnel-engine/webgpu`) or a genre kit (`kit:urban`, `kit:vehicles`, `kit:characters`, `kit:combat`, `kit:stylized`),
 enforced in CI by `tests/dependencyRules.test.ts` (`core` never imports kits; kits never import `examples/`).
+Since 7.0 each kit is its own entry point, `fresnel-engine/<kit>` (`src/kits/<kit>/index.ts`), and the core entry points
+export no kit names (`tests/kitSubpaths.test.ts`).
 
 ## Engine vs. game
 
