@@ -97,6 +97,7 @@ const KIT_CHARACTERS = new Set([
   'physics/activeRagdoll.ts',
   'physics/articulatedBody.ts',
   'physics/balanceController.ts',
+  'physics/dmsSupervisor.ts',
 ]);
 
 const KIT_COMBAT = new Set([

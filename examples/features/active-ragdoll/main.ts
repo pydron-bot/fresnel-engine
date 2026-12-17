@@ -15,8 +15,8 @@ import { GamePipeline, GameSky } from '../../../src/webgpu';
 import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
-  BalanceController,
   CharacterActor,
+  DmsSupervisor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
   RagdollBudgetPool,
@@ -189,13 +189,13 @@ function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number])
   return { root: rig.root, rig, clips: baseHumanoid.clips };
 }
 
-// Phase 0/1 XPBD 15-body articulated rigid-body + SIMBICON BalanceController (amber shirt)
+// Phase 0/1/2 XPBD 15-body articulated rigid-body + Composable DmsSupervisor (amber shirt)
 const xpbdSim = new ArticulatedHumanoid();
-const xpbdBalance = new BalanceController(xpbdSim);
+const xpbdDms = new DmsSupervisor(xpbdSim);
 const xpbdVisual = instantiateSkinnedHumanoid([235, 168, 38]);
 scene.add(xpbdVisual.root);
 let xpbdActive = false;
-let xpbdBalanceEnabled = false;
+let xpbdDmsEnabled = false;
 let xpbdPushFrames = 0;
 const xpbdPushImpulse = new THREE.Vector3();
 xpbdVisual.root.visible = false;
@@ -302,16 +302,18 @@ function resetAll(): void {
   for (const d of visibleActors()) resetActor(d);
   applyConfigToAll();
   xpbdActive = false;
-  xpbdBalanceEnabled = false;
+  xpbdDmsEnabled = false;
   xpbdPushFrames = 0;
+  xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
   controls.target.set(0, 1.1, 0);
 }
 
 function triggerXpbdStairs(): void {
   xpbdActive = true;
-  xpbdBalanceEnabled = false;
+  xpbdDmsEnabled = false;
   xpbdPushFrames = 0;
+  xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
   const topY = STAIR_STEPS * 0.22 + 0.08;
   xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 - 0.05, 0);
@@ -327,14 +329,55 @@ function triggerXpbdStairs(): void {
 
 function triggerXpbdShove(heavy = false): void {
   xpbdActive = true;
-  xpbdBalanceEnabled = true;
+  xpbdDmsEnabled = true;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
-  xpbdBalance.reset(0);
+  xpbdDms.reset(0);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
   xpbdPushFrames = heavy ? 14 : 12;
   if (heavy) xpbdPushImpulse.set(140 / 60, 0, 420 / 60);
   else xpbdPushImpulse.set(110 / 60, 0, 210 / 60);
+}
+
+function triggerDmsShot(): void {
+  xpbdActive = true;
+  xpbdDmsEnabled = true;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = true;
+  xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.reset(0);
+  xpbdDms.send('shot', {
+    bodyIndex: ARTICULATED_BODY.UPPER_ARM_L,
+    dir: new THREE.Vector3(-0.55, 0.06, -0.82),
+    impulse: 32,
+    reachForWound: true,
+    duration: 1.5,
+  });
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
+  xpbdActive = true;
+  xpbdDmsEnabled = true;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = true;
+  xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.reset(0);
+  xpbdDms.send(kind, { duration: kind === 'electrocute' ? 1.6 : 2.6, intensity: 1.0 });
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+function triggerDmsGrab(): void {
+  xpbdActive = true;
+  xpbdDmsEnabled = true;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = true;
+  // Place beside the 2.6 m platform's +X edge so hands reach up and latch on
+  const edgeX = PLAT_X + PLAT_HALF_X;
+  xpbdSim.resetStanding(edgeX + 0.35, PLAT_H - 1.35, PLAT_Z, -Math.PI / 2);
+  xpbdDms.reset(-Math.PI / 2);
+  xpbdDms.send('grab', { targetPoint: new THREE.Vector3(edgeX, PLAT_H, PLAT_Z), maxForce: 950, duration: 2.2 }, xpbdEnv);
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
 }
 
 function acquireFor(d: DemoActor): void {
@@ -397,6 +440,10 @@ const lab = createLab('active-ragdoll', [
       { id: 'xpbdStairs', label: 'Stairs tumble (XPBD)', hotkey: 'Digit6', onClick: triggerXpbdStairs },
       { id: 'xpbdShove', label: 'Shove & balance (SIMBICON)', hotkey: 'Digit7', onClick: () => triggerXpbdShove(false) },
       { id: 'xpbdStumble', label: 'Heavy stumble (SIMBICON)', hotkey: 'Digit8', onClick: () => triggerXpbdShove(true) },
+      { id: 'dmsShot', label: 'DMS Shot + wound reach', hotkey: 'Digit9', onClick: triggerDmsShot },
+      { id: 'dmsTaser', label: 'DMS Taser (electrocute)', onClick: () => triggerDmsStatus('electrocute') },
+      { id: 'dmsFire', label: 'DMS On fire (flail)', onClick: () => triggerDmsStatus('onFire') },
+      { id: 'dmsGrab', label: 'DMS Ledge grab (pin)', onClick: triggerDmsGrab },
       { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
     ],
   },
@@ -531,10 +578,11 @@ const loop = new EngineLoop({
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
       }
-      if (xpbdBalanceEnabled) {
-        xpbdBalance.update(xpbdSim, scaledDt, heightAt);
+      if (xpbdDmsEnabled) {
+        xpbdDms.step(scaledDt, xpbdEnv);
+      } else {
+        xpbdSim.step(scaledDt, xpbdEnv);
       }
-      xpbdSim.step(scaledDt, xpbdEnv);
       xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
     }
     lastCpuMs = performance.now() - t0;
@@ -564,12 +612,13 @@ const loop = new EngineLoop({
       const activeCount = ragCount - simpleCount;
       if (xpbdActive) {
         xpbdSim.computeSensors(xpbdSensors, heightAt);
-        const bt = xpbdBalanceEnabled ? xpbdBalance.getTelemetry() : null;
+        const dtel = xpbdDmsEnabled ? xpbdDms.getTelemetry() : null;
         lab.setStats(
           `${(1000 / emaMs).toFixed(0)} fps · XPBD 15-body` +
-          (bt ? ` · ${bt.state.toUpperCase()} (steps ${bt.stepCount}, ICP ${bt.icpOffset.toFixed(2)}m)` : '') +
-          ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}` +
-          ` · feet ${xpbdSensors.leftFootContact ? 'L' : '-'}${xpbdSensors.rightFootContact ? 'R' : '-'}`,
+          (dtel ? ` · DMS [${dtel.activeBehaviors.join('+') || 'idle'}]` : '') +
+          (dtel && dtel.grabbing ? ` · GRAB ${Math.round(Math.max(dtel.leftPinForce, dtel.rightPinForce))}N` : '') +
+          (dtel && dtel.getUpStage !== 'none' ? ` · ${dtel.getUpStage}` : '') +
+          ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}`,
         );
       } else {
         lab.setStats(

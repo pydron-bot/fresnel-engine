@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.6.0
+
+### Dynamic Motion Synthesis — Phase 2: Composable Behavior Supervisor & Euphoria-Style Reflexes
+- Added `DmsSupervisor` (`src/physics/dmsSupervisor.ts`, exported from `fresnel-engine/characters`) implementing a Faloutsos-style composable behavior supervisor with priority arbitration, per-region body masks (`DMS_REGION`), `expectedPerformance` failure/completion handoffs, and a typed behavior message bus (`dms.send(...)`):
+  - `balance` (SIMBICON 3D balance & stepping), `shot` (localized impulse + wound-reach arm drive + gut curl + leg buckle), `catchFall` (airborne `armsWindmill` + `pedalLegs`, near-ground `braceForImpact` & chin tuck), `grab` (3D ledge/box edge scan + force-limited XPBD hand pins that break cleanly when overloaded), `electrocute` (18 Hz taser tetanic spasm), `onFire` (frantic arm flail), `writhe` (downed curl), and `getUp` (physical `rollOver` → `pushUp` → `rise` recovery back into `balance`).
+- Added force-limited world-space pin constraints (`setPin`, `clearPin`, `clearAllPins`, `pins`) to `ArticulatedHumanoid`.
+- Added `tests/dmsSupervisor.test.ts` (5 tests: composed shot + balance, full Faloutsos knockdown → catchFall → getUp → balance chain, force-limited ledge grab & pin break, electrocute/onFire/writhe stability, and `< 0.35 ms/frame` CPU budget).
+- Wired `Digit9` (DMS shot + wound reach), Taser, On Fire, and Ledge Grab scenarios into `examples/features/active-ragdoll/`.
+
 ## 7.5.0
 
 ### Dynamic Motion Synthesis — Phase 1: SIMBICON 3D Balance, Capture-Point Stepping & Stumbling

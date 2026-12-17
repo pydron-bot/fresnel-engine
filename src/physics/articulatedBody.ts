@@ -197,6 +197,22 @@ export interface ArticulatedConfig {
   gravity: number;
 }
 
+/** Force-limited world-space pin constraint (used by `Grab` / `Dangle` / `Yanked` DMS behaviors). */
+export interface ArticulatedPin {
+  active: boolean;
+  bodyIndex: number;
+  readonly localAnchor: THREE.Vector3;
+  readonly worldTarget: THREE.Vector3;
+  /** XPBD positional compliance (m/N). Lower = stiffer grip. Default `0.0004`. */
+  compliance: number;
+  /** Maximum grip force (N) before the pin slips or breaks. Default `650`. */
+  maxForce: number;
+  /** If true, pin automatically deactivates when required force exceeds `maxForce`. Default `true`. */
+  breakOnOverload: boolean;
+  /** Last measured constraint force (N). */
+  lastForce: number;
+}
+
 export const DEFAULT_ARTICULATED_CONFIG: ArticulatedConfig = {
   substeps: 4,
   motorScale: 1.0,
@@ -247,6 +263,8 @@ export class ArticulatedHumanoid {
   readonly bodies: readonly ArticulatedBodyLink[];
   readonly joints: readonly ArticulatedJointSpec[];
   readonly motors: readonly ArticulatedJointMotor[];
+  /** Up to 4 reusable force-limited world-space pins (slot 0 = left hand, slot 1 = right hand, 2..3 = custom). */
+  readonly pins: readonly ArticulatedPin[];
   readonly totalMass: number;
 
   // Scratch math objects (zero per-step allocations)
@@ -509,6 +527,17 @@ export class ArticulatedHumanoid {
       damping: 0.25,
     }));
 
+    this.pins = Array.from({ length: 4 }, () => ({
+      active: false,
+      bodyIndex: B.LOWER_ARM_L,
+      localAnchor: new THREE.Vector3(),
+      worldTarget: new THREE.Vector3(),
+      compliance: 0.0004,
+      maxForce: 650,
+      breakOnOverload: true,
+      lastForce: 0,
+    }));
+
     // Store rest poses relative to pelvis for fast reset
     for (let i = 0; i < B.COUNT; i++) {
       this.restLocalQuats[i].copy(bodies[i].quat);
@@ -638,6 +667,45 @@ export class ArticulatedHumanoid {
     return true;
   }
 
+  /** Activate a force-limited world pin (e.g. hand grabbing a railing or car hood edge). */
+  setPin(
+    slot: number,
+    bodyIndex: number,
+    localAnchor: THREE.Vector3,
+    worldTarget: THREE.Vector3,
+    maxForce = 650,
+    compliance = 0.0004,
+    breakOnOverload = true,
+  ): void {
+    const p = this.pins[slot];
+    if (!p) return;
+    p.active = true;
+    p.bodyIndex = THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1);
+    p.localAnchor.copy(localAnchor);
+    p.worldTarget.copy(worldTarget);
+    p.maxForce = Math.max(10, maxForce);
+    p.compliance = Math.max(1e-6, compliance);
+    p.breakOnOverload = breakOnOverload;
+    p.lastForce = 0;
+  }
+
+  /** Release a specific world pin slot. */
+  clearPin(slot: number): void {
+    const p = this.pins[slot];
+    if (p) {
+      p.active = false;
+      p.lastForce = 0;
+    }
+  }
+
+  /** Release all world pin constraints. */
+  clearAllPins(): void {
+    for (const p of this.pins) {
+      p.active = false;
+      p.lastForce = 0;
+    }
+  }
+
   /** Advance the articulated rigid-body simulation by `dt` seconds. */
   step(dt: number, env: ArticulatedEnvironment = {}): void {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
@@ -678,7 +746,13 @@ export class ArticulatedHumanoid {
         }
       }
 
-      // 3. Solve 3D environment contacts (heightfield, boxes/stairs, cylinders) with Coulomb friction
+      // 3. Solve active force-limited world pin constraints (grab / dangle)
+      for (let pi = 0; pi < this.pins.length; pi++) {
+        const pin = this.pins[pi];
+        if (pin.active) this.solvePinConstraint(pin, h);
+      }
+
+      // 4. Solve 3D environment contacts (heightfield, boxes/stairs, cylinders) with Coulomb friction
       for (const b of this.bodies) {
         this.solveBodyContacts(b, heightAt, boxes, cylinders, groundFriction);
       }
@@ -1217,6 +1291,41 @@ export class ArticulatedHumanoid {
     const rxPt = this.v6.crossVectors(r, pT);
     this.applyWorldInvInertia(b, rxPt, this.v7);
     this.applyAngularDelta(b.quat, this.v7);
+  }
+
+  private solvePinConstraint(pin: ArticulatedPin, h: number): void {
+    const b = this.bodies[pin.bodyIndex];
+    const r = this.v1.copy(pin.localAnchor).applyQuaternion(b.quat);
+    const pWorld = this.v2.copy(b.pos).add(r);
+    const dx = this.v3.subVectors(pin.worldTarget, pWorld);
+    const dist = dx.length();
+    if (dist < 1e-6) {
+      pin.lastForce = 0;
+      return;
+    }
+    const n = dx.multiplyScalar(1 / dist);
+    const w = this.positionalInvMass(b, r, n);
+    const h2 = h * h;
+    const denom = w + pin.compliance / h2;
+    if (denom < 1e-10) return;
+
+    let dLambda = dist / denom;
+    const reqForce = dLambda / h2;
+    pin.lastForce = reqForce;
+
+    if (reqForce > pin.maxForce) {
+      if (pin.breakOnOverload) {
+        pin.active = false;
+        return;
+      }
+      dLambda = pin.maxForce * h2;
+    }
+
+    const p = this.v4.copy(n).multiplyScalar(dLambda);
+    b.pos.addScaledVector(p, b.invMass);
+    const rxP = this.v5.crossVectors(r, p);
+    this.applyWorldInvInertia(b, rxP, this.v6);
+    this.applyAngularDelta(b.quat, this.v6);
   }
 
   private solveSelfCollisions(): void {

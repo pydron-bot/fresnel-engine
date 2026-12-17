@@ -57,6 +57,7 @@ export {
   type ArticulatedEnvironment,
   type ArticulatedJointMotor,
   type ArticulatedJointSpec,
+  type ArticulatedPin,
   type ArticulatedSensors,
   type BoxCollider3D,
   type CylinderCollider3D,
@@ -69,4 +70,17 @@ export {
   type BalanceTelemetry,
   type ControllerPerformance,
 } from '../../physics/balanceController';
+export {
+  DmsSupervisor,
+  DMS_REGION,
+  DEFAULT_DMS_CONFIG,
+  type DmsBehavior,
+  type DmsBehaviorName,
+  type DmsContext,
+  type DmsSupervisorConfig,
+  type DmsTelemetry,
+  type GrabMessage,
+  type ShotMessage,
+  type StatusMessage,
+} from '../../physics/dmsSupervisor';
 export * from '../../assets/humanoid/index';
