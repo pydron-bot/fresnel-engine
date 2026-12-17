@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Curbside UI & story port, Phase 5: full HUD, shop & progress sheets, talk panel, threats
+- Ported 1:1 from Original Curbside into `examples/curbside-city/ui/`:
+  - `CurbsideProgressHud` (`progressHud.ts` + `progress.css`): rolling `$` cash counter (`ROLL_RATE = 5`, `$1/frame` floor, `$0.5` snap) + `+$`/`−$` chip, top-centre `#activity` card with `clock()` / tenths timer and `.urgent` pulse, slam-in `#act-banner` with `holdBanners` / `releaseBanner()` across WASTED/BUSTED, and `#act-prompt`.
+  - `CurbsideShopSheet` (`SAFEHOUSE`), `CurbsideStatsSheet` (`PROGRESS` completion SVG ring + export chips + `ScrollNav`), and `CurbsideResultsCard` (Chaos Run score/medal breakdown + `RETRY`/`FREE ROAM`/`TITLE`) in `progressScreens.ts`.
+  - `CurbsideTalkPanel` (`talkPanel.ts` + `talk.css`): live-world compact bottom-centre citizen conversation panel with 1–7 number keys and gamepad D-pad/stick nav.
+  - `CurbsideThreatIndicators` (`threats.ts`): off-screen red/orange edge chevrons pointing at hostile peds and pursuing officers.
+- Wired all Phase 5 UI components plus the engine UI kit Phase 2 widgets (`WantedHudWidget`, `ScoreHudWidget`, `AreaCardWidget`, `StampBanner`) into `examples/curbside-city/game.ts`, with `PROGRESS` and `SHOP` accessible directly from `PauseOverlay`.
+- Added 1:1 tests in `tests/progressHud1to1.test.ts` and `tests/townNewsAndShop1to1.test.ts`.
+
 ## 7.0.0
 
 ### 7.0 split complete: the kits leave the core entry points (Step 6)
