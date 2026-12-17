@@ -90,14 +90,6 @@ const vt = gpu.buildTerrainVT(world, pbr, maps);
 const qt = gpu.buildQuadtreeTerrain(world, maps);
 gpu.attachTerrainSurface(qt.material, pbr, surface, { biomeNode: qt.vBiome, geomNormalNode: qt.vWorldNormal, vt });
 scene.add(qt.mesh);
-// Workaround: the patch tile's vertex normals are computed with its skirts included (terrainLod.ts buildTileGeometry),
-// which bends the normals along every patch edge, and the lighting still reads them: dark lines trace the patch
-// borders. Every placement happens in the vertex shader, so the geometric normal is simply up.
-{
-  const na = qt.mesh.geometry.getAttribute('normal') as THREE.BufferAttribute;
-  for (let i = 0; i < na.count; i++) na.setXYZ(i, 0, 1, 0);
-  na.needsUpdate = true;
-}
 // WebP fallback: the textures arrive after the first bake, so bake the pages again once they are in.
 void pbr.ready.then(() => vt.invalidateAll());
 

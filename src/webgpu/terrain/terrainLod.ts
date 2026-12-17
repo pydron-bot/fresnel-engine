@@ -182,7 +182,14 @@ function buildTileGeometry(): THREE.BufferGeometry {
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   g.setIndex(indices);
-  g.computeVertexNormals();
+  // Every vertex's normal is straight up, skirts included. The tile is placed and displaced entirely in the vertex
+  // shader, and the shading normal comes from the height+normal map (`vWorldNormal`), but three.js still reads this
+  // attribute for the vertex-stage normal (shadow normal bias, `normalWorldGeometry`). `computeVertexNormals()` here
+  // averaged the vertical skirt faces into the shared edge vertices, bending the normals along every patch border and
+  // tracing dark lines along the tile edges. A constant up-vector is identical for every tile, so neighbours agree.
+  const normals = new Float32Array(positions.length);
+  for (let i = 1; i < normals.length; i += 3) normals[i] = 1;
+  g.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
   return g;
 }
 
