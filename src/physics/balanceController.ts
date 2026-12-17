@@ -140,6 +140,13 @@ const HIPS_OFFSET_MAX = 0.12;
 const RECOVER_HOLD_TIME = 0.12;
 /** Seconds after settling during which a step needs a 1.6× larger capture-point offset to trigger. */
 const STANDING_SETTLE_TIME = 0.35;
+/**
+ * Seconds a newly commanded `desiredYaw` is held before quiet standing may ease the facing back toward the
+ * planted feet (released early once the feet point within `COMMAND_YAW_ALIGNED` of it, or by a step).
+ */
+const COMMAND_YAW_HOLD = 1.5;
+/** Feet heading error (rad) at which a commanded yaw counts as reached. */
+const COMMAND_YAW_ALIGNED = 0.15;
 
 /**
  * Stateful 3D SIMBICON + Capture-Point balance & stumble controller operating on an
@@ -174,6 +181,8 @@ export class BalanceController {
   private facingYaw = 0;
   /** `config.desiredYaw` as last seen, to detect a new command from the game. */
   private lastCommandedYaw = 0;
+  /** Seconds left during which a new yaw command is not overridden by the planted feet's heading. */
+  private commandYawHold = 0;
   private readonly vFoot = new THREE.Vector3();
   private hipsX = 0;
   private hipsZ = 0;
@@ -216,6 +225,11 @@ export class BalanceController {
     this.stableTime = 0;
     this.standingTime = 0;
     this.unsettledTime = 0;
+    this.quietTime = 0;
+    this.commandYawHold = 0;
+    // Drop modifiers in effect and requests queued since the last update (they belong to the old pose).
+    this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = 0;
+    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -286,9 +300,14 @@ export class BalanceController {
     this.lastPelvisHeight = s.pelvisHeight;
 
     // Facing: adopt a newly commanded yaw; otherwise, while standing on both feet, follow the feet.
+    // A new command is held for a while (the feet still point the old way on the next frames, and following
+    // them at once would undo the command); a step, or the feet turning to it, releases the hold early.
     if (this.config.desiredYaw !== this.lastCommandedYaw) {
       this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
-    } else if (this.state === 'standing' && s.leftFootContact && s.rightFootContact) {
+      this.commandYawHold = COMMAND_YAW_HOLD;
+    } else if (this.state !== 'standing') {
+      this.commandYawHold = 0;
+    } else if (s.leftFootContact && s.rightFootContact) {
       let fx = 0;
       let fz = 0;
       for (const fi of FEET) {
@@ -299,7 +318,11 @@ export class BalanceController {
       if (fx * fx + fz * fz > 1e-6) {
         let err = Math.atan2(fx, fz) - this.facingYaw;
         err = Math.atan2(Math.sin(err), Math.cos(err));
-        this.facingYaw += err * Math.min(1, safeDt / 0.25);
+        if (this.commandYawHold > 0) {
+          this.commandYawHold = Math.abs(err) < COMMAND_YAW_ALIGNED ? 0 : this.commandYawHold - safeDt;
+        } else {
+          this.facingYaw += err * Math.min(1, safeDt / 0.25);
+        }
       }
     }
 
@@ -415,7 +438,8 @@ export class BalanceController {
           this.phaseTime = 0;
           this.stepCount = 0;
         }
-      } else if (this.state !== 'standing') {
+      } else if (!stableCounted && this.state !== 'standing') {
+        // Don't undo the plant-phase recovery check's progress from this same frame.
         this.stableTime = 0;
       }
 
@@ -704,6 +728,8 @@ export class BalanceController {
     mShL.targetQuat.setFromEuler(this.euler.set(armPitchL, 0, armAbduct - latShift, 'YXZ'));
     mShL.strength = 0.45 + wm * 0.35;
     mShL.damping = 0.3;
+    // Restore the arm torque caps: behaviors (grab, point, carry, ...) may have left them changed.
+    mShL.maxTorque = rig.joints[J.SHOULDER_L].defaultMaxTorque;
 
     const mShR = motors[J.SHOULDER_R];
     mShR.worldSpace = false;
@@ -711,6 +737,7 @@ export class BalanceController {
     mShR.targetQuat.setFromEuler(this.euler.set(armPitchR, 0, -(armAbduct + latShift), 'YXZ'));
     mShR.strength = 0.45 + wm * 0.35;
     mShR.damping = 0.3;
+    mShR.maxTorque = rig.joints[J.SHOULDER_R].defaultMaxTorque;
 
     // Slight natural elbow bend (NASA NBP-like relaxed bend, deeper during stumble)
     const elbowBend = -(0.28 + wm * 0.45);
@@ -721,6 +748,7 @@ export class BalanceController {
       m.targetQuat.setFromEuler(this.euler.set(elbowBend, 0, 0, 'YXZ'));
       m.strength = 0.4 + wm * 0.25;
       m.damping = 0.25;
+      m.maxTorque = rig.joints[eIdx].defaultMaxTorque;
     }
   }
 

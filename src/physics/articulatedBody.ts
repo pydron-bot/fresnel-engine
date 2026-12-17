@@ -661,6 +661,13 @@ export class ArticulatedHumanoid {
       b.frameAngVel.set(0, 0, 0);
       b.inContact = false;
     }
+
+    // Teleported bodies must not be pulled back toward pre-reset static-friction anchors, and a pending
+    // grounded assist or the last water sample describe the old pose.
+    this.anchorStamp.fill(0);
+    this.groundLambda.fill(0);
+    this.groundAssist.active = false;
+    this.lastSubmersion = 0;
   }
 
   /** Mass-weighted fraction of the body that was under water during the last `step()` (0 = dry, 1 = fully under). */
@@ -806,14 +813,15 @@ export class ArticulatedHumanoid {
    */
   applyImpulseAtBody(bodyIndex: number, impulse: THREE.Vector3, worldPoint?: THREE.Vector3): void {
     const b = this.bodies[THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1)];
+    if (b.kinematic) return;
     b.vel.addScaledVector(impulse, b.invMass);
     if (worldPoint) {
       const r = this.v1.subVectors(worldPoint, b.pos);
       const tau = this.v2.crossVectors(r, impulse);
       this.applyWorldInvInertia(b, tau, this.v3);
       b.angVel.add(this.v3);
-      this.clampVelocities(b);
     }
+    this.clampVelocities(b);
   }
 
   /** Apply an external velocity delta uniformly across the whole body (e.g. blast wave). */
@@ -822,7 +830,9 @@ export class ArticulatedHumanoid {
     if (d.lengthSq() < 1e-8) return;
     d.normalize();
     for (const b of this.bodies) {
+      if (b.kinematic) continue;
       b.vel.addScaledVector(d, speedDelta);
+      this.clampVelocities(b);
     }
   }
 
@@ -891,6 +901,7 @@ export class ArticulatedHumanoid {
     const a = this.groundAssist;
     const supportScale = a.supportScale;
     const pelvis = this.bodies[B.PELVIS];
+    if (pelvis.kinematic) return;
 
     // 1. World-frame upright orientation PD torque on pelvis (bounded by realistic hip/ankle capacity)
     const qErr = this.q1.copy(pelvis.quat).invert().premultiply(a.targetQuat);
@@ -1385,10 +1396,22 @@ export class ArticulatedHumanoid {
 
     if (j.kind === 'hinge') {
       // 1. Align hinge axis on child with hinge axis on parent
-      const axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
+      let axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
       const axB = this.v2.copy(j.axis).applyQuaternion(b.quat);
       const alignCorr = this.v3.crossVectors(axB, axA);
+      const alignSin = alignCorr.length();
+      const alignCos = axB.dot(axA);
+      if (alignSin > 1e-6) {
+        // Rotate by the true misalignment angle (the bare cross product is only sin(angle)).
+        alignCorr.multiplyScalar(Math.atan2(alignSin, alignCos) / alignSin);
+      } else if (alignCos < 0) {
+        // Antiparallel (180°): the cross product vanishes; flip about any axis perpendicular to axA.
+        alignCorr.crossVectors(axA, Math.abs(axA.y) < 0.9 ? this.v4.set(0, 1, 0) : this.v4.set(1, 0, 0));
+        alignCorr.normalize().multiplyScalar(Math.PI);
+      }
       this.applyAngularConstraint(a, b, alignCorr, j.limitCompliance * 0.25, h);
+      // The alignment pass may have rotated the parent: measure the hinge angle about its current axis.
+      axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
 
       // 2. Measure hinge angle around axA using perpendicular reference (0, -1, 0)
       const refA = this.v3.set(0, -1, 0).applyQuaternion(a.quat);
@@ -1434,13 +1457,15 @@ export class ArticulatedHumanoid {
       this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
     }
 
-    // Enforce twist angle limit
-    const twistAngle = 2 * Math.atan2(dot, qTwist.w);
+    // Enforce twist angle limit. `dot` and `qRel.w` share qRel's scale (qTwist is normalized), so the
+    // twist angle comes from them; qTwist.w alone would underestimate it once the joint swings far.
+    // The twist axis in world space is the child's axis: qB = qA * qSwing * qTwist leaves it at qB * axis.
+    const twistAngle = 2 * Math.atan2(dot, qRel.w);
     if (twistAngle < j.minAngle) {
-      const corr = this.v1.copy(j.axis).applyQuaternion(a.quat).multiplyScalar(j.minAngle - twistAngle);
+      const corr = this.v1.copy(j.axis).applyQuaternion(b.quat).multiplyScalar(j.minAngle - twistAngle);
       this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
     } else if (twistAngle > j.maxAngle) {
-      const corr = this.v1.copy(j.axis).applyQuaternion(a.quat).multiplyScalar(j.maxAngle - twistAngle);
+      const corr = this.v1.copy(j.axis).applyQuaternion(b.quat).multiplyScalar(j.maxAngle - twistAngle);
       this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
     }
   }
@@ -1526,8 +1551,10 @@ export class ArticulatedHumanoid {
           let relZ = pWorld.z - box.cz;
           let cosY = 1, sinY = 0;
           if (yaw !== 0) {
-            cosY = Math.cos(-yaw);
-            sinY = Math.sin(-yaw);
+            // Three.js +yaw about +Y maps local (x, z) to world (x c + z s, -x s + z c); world → local is the
+            // transpose below, and the normal goes back with the forward rotation further down.
+            cosY = Math.cos(yaw);
+            sinY = Math.sin(yaw);
             const rx = relX * cosY - relZ * sinY;
             const rz = relX * sinY + relZ * cosY;
             relX = rx;
@@ -1589,14 +1616,43 @@ export class ArticulatedHumanoid {
           pWorld.copy(b.pos).add(rCur);
           if (cyl.minY !== undefined && pWorld.y + radius < cyl.minY) continue;
           if (cyl.maxY !== undefined && pWorld.y - radius > cyl.maxY) continue;
-          const dx = pWorld.x - cyl.x;
-          const dz = pWorld.z - cyl.z;
+          let dx = pWorld.x - cyl.x;
+          let dz = pWorld.z - cyl.z;
           const minR = cyl.radius + radius;
-          const dSq = dx * dx + dz * dz;
-          if (dSq >= minR * minR || dSq < 1e-8) continue;
+          let dSq = dx * dx + dz * dz;
+          if (dSq >= minR * minR) continue;
+          if (dSq < 1e-8) {
+            // On the centerline: push out away from the body centre, or along +X if that is centred too.
+            dx = b.pos.x - cyl.x;
+            dz = b.pos.z - cyl.z;
+            dSq = dx * dx + dz * dz;
+            if (dSq < 1e-8) {
+              dx = 1;
+              dz = 0;
+              dSq = 1;
+            }
+            const inv = 1 / Math.sqrt(dSq);
+            dx *= inv;
+            dz *= inv;
+            dSq = 0;
+          }
           const d = Math.sqrt(dSq);
-          this.v3.set(dx / d, 0, dz / d);
-          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, minR - d, cyl.friction ?? groundFriction, -1);
+          const radialPen = minR - d;
+          // Finite cylinders: resolve through the top / bottom cap when that is the shallower way out.
+          const topPen = cyl.maxY !== undefined ? cyl.maxY + radius - pWorld.y : Infinity;
+          const botPen = cyl.minY !== undefined ? pWorld.y + radius - cyl.minY : Infinity;
+          const friction = cyl.friction ?? groundFriction;
+          if (topPen <= radialPen && topPen <= botPen) {
+            this.v3.set(0, 1, 0);
+            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, topPen), friction, pi);
+          } else if (botPen < radialPen) {
+            this.v3.set(0, -1, 0);
+            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, botPen), friction, -1);
+          } else {
+            if (d > 1e-8) this.v3.set(dx / d, 0, dz / d);
+            else this.v3.set(dx, 0, dz);
+            this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, radialPen, friction, -1);
+          }
         }
       }
     }
@@ -1657,6 +1713,9 @@ export class ArticulatedHumanoid {
     const rxP = this.v6.crossVectors(r, pN);
     this.applyWorldInvInertia(b, rxP, this.v7);
     this.applyAngularDelta(b.quat, this.v7);
+    // Friction and the static-friction anchor work from where the probe is after the normal correction.
+    r.set(lx, ly, lz).applyQuaternion(b.quat);
+    pWorld.copy(b.pos).add(r);
 
     // Tangential Coulomb friction. On ground-facing contacts, static friction holds the probe at the anchor
     // where it touched down (so tiny per-substep residuals can't accumulate into a creep); a slip re-anchors.
@@ -1706,6 +1765,10 @@ export class ArticulatedHumanoid {
 
   private solvePinConstraint(pin: ArticulatedPin, h: number): void {
     const b = this.bodies[pin.bodyIndex];
+    if (b.kinematic) {
+      pin.lastForce = 0;
+      return;
+    }
     const r = this.v1.copy(pin.localAnchor).applyQuaternion(b.quat);
     const pWorld = this.v2.copy(b.pos).add(r);
     const dx = this.v3.subVectors(pin.worldTarget, pWorld);
@@ -1749,15 +1812,18 @@ export class ArticulatedHumanoid {
       const dz = b.pos.z - a.pos.z;
       const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq >= minDist * minDist || dSq < 1e-8) continue;
+      const wa = a.kinematic ? 0 : a.invMass;
+      const wb = b.kinematic ? 0 : b.invMass;
+      const wSum = wa + wb;
+      if (wSum < 1e-10) continue;
       const d = Math.sqrt(dSq);
-      const wSum = a.invMass + b.invMass;
       const corr = ((minDist - d) * 0.45) / (d * wSum);
-      a.pos.x -= dx * corr * a.invMass;
-      a.pos.y -= dy * corr * a.invMass;
-      a.pos.z -= dz * corr * a.invMass;
-      b.pos.x += dx * corr * b.invMass;
-      b.pos.y += dy * corr * b.invMass;
-      b.pos.z += dz * corr * b.invMass;
+      a.pos.x -= dx * corr * wa;
+      a.pos.y -= dy * corr * wa;
+      a.pos.z -= dz * corr * wa;
+      b.pos.x += dx * corr * wb;
+      b.pos.y += dy * corr * wb;
+      b.pos.z += dz * corr * wb;
     }
   }
 
@@ -1771,10 +1837,28 @@ export class ArticulatedHumanoid {
       if (damp <= 1e-5) continue;
       const a = this.bodies[j.parent];
       const b = this.bodies[j.child];
-      // Relative angular velocity damped equally and oppositely
-      this.v1.subVectors(b.angVel, a.angVel).multiplyScalar(damp);
-      b.angVel.addScaledVector(this.v1, -0.5);
-      a.angVel.addScaledVector(this.v1, 0.5);
+      // Relative angular velocity damped by equal and opposite angular impulses: each body's share of the
+      // velocity change follows its inverse inertia, so angular momentum is conserved (the light neck takes
+      // most of the change, the heavy chest little; equal ±half splits created spin from nothing). Kinematic bodies
+      // have zero inverse inertia and keep their velocity.
+      const rel = this.v1.subVectors(b.angVel, a.angVel);
+      const relLen = rel.length();
+      if (relLen < 1e-9) continue;
+      const n = this.v2.copy(rel).multiplyScalar(1 / relLen);
+      const wA = this.angularInvMass(a, n);
+      const wB = this.angularInvMass(b, n);
+      const wSum = wA + wB;
+      if (wSum < 1e-12) continue;
+      // Angular impulse p along n that removes `damp` of the relative spin: (wA + wB) * |p| = damp * |rel|.
+      const p = n.multiplyScalar((damp * relLen) / wSum);
+      if (!b.kinematic) {
+        this.applyWorldInvInertia(b, p, this.v3);
+        b.angVel.sub(this.v3);
+      }
+      if (!a.kinematic) {
+        this.applyWorldInvInertia(a, p, this.v3);
+        a.angVel.add(this.v3);
+      }
     }
   }
 }

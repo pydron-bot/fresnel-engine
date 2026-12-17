@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   ARTICULATED_BODY,
+  ARTICULATED_JOINT,
   ArticulatedHumanoid,
   buildHumanoidRig,
+  dmsGroundHeightAt,
   type BoxCollider3D,
 } from '../src/kits/characters/index';
 
@@ -150,5 +152,184 @@ describe('ArticulatedHumanoid (Phase 0 XPBD Rigid-Body Solver)', () => {
 
     // Phase 0 exit gate: < 0.5 ms per active 15-body articulated character (at 240 Hz internal)
     expect(msPerFrame).toBeLessThan(0.5);
+  });
+});
+
+/** Private solver internals the regression tests below reach into. */
+type RigInternals = {
+  anchorStamp: Float64Array;
+  groundAssist: { active: boolean };
+  solveJointLimits(j: unknown, h: number): void;
+  applyJointVelocityDamping(h: number): void;
+};
+const internals = (rig: ArticulatedHumanoid) => rig as unknown as RigInternals;
+
+/** Swing & twist angles of `qRel` about twist `axis` (exact decomposition qRel = qSwing * qTwist). */
+function swingTwist(qRel: THREE.Quaternion, axis: THREE.Vector3): { swing: number; twist: number } {
+  const q = qRel.clone();
+  if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
+  const dot = q.x * axis.x + q.y * axis.y + q.z * axis.z;
+  const twist = 2 * Math.atan2(dot, q.w);
+  const qTwist = new THREE.Quaternion().setFromAxisAngle(axis, twist);
+  const qSwing = q.clone().multiply(qTwist.invert());
+  return { swing: 2 * Math.acos(Math.min(1, Math.abs(qSwing.w))), twist };
+}
+
+function spinMomentum(rig: ArticulatedHumanoid): THREE.Vector3 {
+  const L = new THREE.Vector3();
+  for (const b of rig.bodies) {
+    const qInv = b.quat.clone().invert();
+    const w = b.angVel.clone().applyQuaternion(qInv);
+    w.set(w.x * b.inertiaLocal.x, w.y * b.inertiaLocal.y, w.z * b.inertiaLocal.z).applyQuaternion(b.quat);
+    L.add(w);
+  }
+  return L;
+}
+
+const feetMinY = (rig: ArticulatedHumanoid) =>
+  Math.min(rig.bodies[ARTICULATED_BODY.FOOT_L].pos.y, rig.bodies[ARTICULATED_BODY.FOOT_R].pos.y);
+
+describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
+  // A long, thin platform yawed +45°: in Three.js its local +X runs along world (cos, 0, -sin) = (1, 0, -1)/√2.
+  const plank: BoxCollider3D = { cx: 0, cy: 0.25, cz: 0, hx: 2.2, hy: 0.25, hz: 0.35, yaw: Math.PI / 4 };
+
+  it('rotated box colliders follow the Three.js +yaw convention', () => {
+    // Along the plank's long axis the character stands on it...
+    const on = new ArticulatedHumanoid();
+    on.resetStanding(1.2, 0.5, -1.2, 0);
+    for (let i = 0; i < 60; i++) on.step(1 / 60, { boxes: [plank] });
+    expect(feetMinY(on)).toBeGreaterThan(0.5);
+
+    // ...while the mirrored point (where a -yaw box would be) is open floor.
+    const off = new ArticulatedHumanoid();
+    off.resetStanding(1.2, 0.5, 1.2, 0);
+    for (let i = 0; i < 60; i++) off.step(1 / 60, { boxes: [plank] });
+    expect(feetMinY(off)).toBeLessThan(0.2);
+  });
+
+  it('dmsGroundHeightAt samples yawed boxes in their rotated footprint', () => {
+    const env = { boxes: [plank] };
+    expect(dmsGroundHeightAt(env, 1.2, -1.2)).toBeCloseTo(0.5, 6);
+    expect(dmsGroundHeightAt(env, 1.2, 1.2)).toBe(0);
+    // An unrotated box still uses its plain footprint.
+    expect(dmsGroundHeightAt({ boxes: [{ ...plank, yaw: 0 }] }, 2.0, 0.3)).toBeCloseTo(0.5, 6);
+    // maxY still excludes tops overhead.
+    expect(dmsGroundHeightAt(env, 1.2, -1.2, 0.3)).toBe(0);
+  });
+
+  it('swing-twist limit measures and corrects twist correctly at 90° swing', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const jIdx = ARTICULATED_JOINT.SHOULDER_L;
+    const j = rig.joints[jIdx];
+    // Widen the cone past 90° so only the twist limit is in play.
+    rig.setJointConstants(jIdx, { limitCompliance: 1e-6, swingMax: 1.8 });
+    const a = rig.bodies[j.parent];
+    const b = rig.bodies[j.child];
+    a.kinematic = true;
+
+    // qRel = swing(90° about local Z) * twist(1.3 rad about the twist axis): inside the cone, but past the
+    // 1.1 rad twist limit. (The old estimate read ~0.99 rad here and left it uncorrected.)
+    const swing = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);
+    const twist = new THREE.Quaternion().setFromAxisAngle(j.axis, 1.3);
+    b.quat.copy(a.quat).multiply(swing).multiply(twist);
+
+    for (let i = 0; i < 4; i++) internals(rig).solveJointLimits(j, 1 / 240);
+
+    const qRel = a.quat.clone().invert().multiply(b.quat);
+    const st = swingTwist(qRel, j.axis);
+    expect(st.twist).toBeLessThan(j.maxAngle + 0.03);
+    expect(st.twist).toBeGreaterThan(j.maxAngle - 0.1);
+    // Correcting the twist about the child's own axis leaves the swing alone.
+    expect(Math.abs(st.swing - Math.PI / 2)).toBeLessThan(0.03);
+  });
+
+  it('finite cylinders resolve a landing on their top cap upward, not radially', () => {
+    const rig = new ArticulatedHumanoid();
+    const pillar = { x: 0, z: 0, radius: 0.45, minY: 0, maxY: 0.6 };
+    rig.resetStanding(0, 0.6, 0, 0);
+    const foot = rig.bodies[ARTICULATED_BODY.FOOT_L].pos;
+    for (let i = 0; i < 20; i++) rig.step(1 / 60, { cylinders: [pillar] });
+    expect(feetMinY(rig)).toBeGreaterThan(0.5);
+    expect(Math.hypot(foot.x, foot.z)).toBeLessThan(pillar.radius);
+  });
+
+  it('a probe exactly on a cylinder centerline is still pushed out', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const foot = rig.bodies[ARTICULATED_BODY.FOOT_L];
+    const [lx, ly, lz] = foot.probes[0];
+    const probe = () => new THREE.Vector3(lx, ly, lz).applyQuaternion(foot.quat).add(foot.pos);
+    // A pole thin enough that only this probe touches it, centred exactly on the probe; ground far below.
+    const p0 = probe();
+    const pole = { x: p0.x, z: p0.z, radius: 0.002 };
+    (rig as unknown as { solveBodyContacts(...args: unknown[]): void }).solveBodyContacts(foot, () => -10, undefined, [pole], 0);
+    const p1 = probe();
+    expect(Math.hypot(p1.x - pole.x, p1.z - pole.z)).toBeGreaterThan(1e-3);
+  });
+
+  it('never moves kinematic bodies (impulses, pins, assist, self-collision, damping)', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    for (let i = 0; i < 10; i++) rig.step(1 / 60);
+    const pelvis = rig.bodies[ARTICULATED_BODY.PELVIS];
+    const chest = rig.bodies[ARTICULATED_BODY.CHEST];
+    pelvis.kinematic = true;
+    chest.kinematic = true;
+    pelvis.vel.set(0, 0, 0);
+    pelvis.angVel.set(0, 0, 0);
+    chest.vel.set(0, 0, 0);
+    chest.angVel.set(0, 0, 0);
+    const snap = [pelvis, chest].map((b) => ({ pos: b.pos.clone(), quat: b.quat.clone() }));
+
+    rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(40, 0, 0), chest.pos.clone().add(new THREE.Vector3(0, 0.2, 0)));
+    rig.applyImpulseAtBody(ARTICULATED_BODY.PELVIS, new THREE.Vector3(0, 0, 40));
+    rig.applyWholeBodyImpulse(new THREE.Vector3(1, 0, 0), 3);
+    expect(chest.vel.lengthSq() + chest.angVel.lengthSq() + pelvis.vel.lengthSq()).toBe(0);
+
+    rig.setPin(2, ARTICULATED_BODY.CHEST, new THREE.Vector3(), chest.pos.clone().add(new THREE.Vector3(0.5, 0, 0)), 5000, 1e-6, false);
+    for (let i = 0; i < 30; i++) {
+      rig.applyGroundedBalanceAssist(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), 0.6), 1 / 60, 1600, 44, 1.5);
+      rig.setGroundedHorizontalAssist(2, 2, 240, 65, 180);
+      rig.step(1 / 60);
+    }
+    [pelvis, chest].forEach((b, i) => {
+      expect(b.pos.distanceTo(snap[i].pos)).toBe(0);
+      expect(b.quat.angleTo(snap[i].quat)).toBe(0);
+      expect(b.vel.lengthSq() + b.angVel.lengthSq()).toBe(0);
+    });
+  });
+
+  it('joint velocity damping conserves spin angular momentum', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0.4);
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    for (const b of rig.bodies) b.angVel.set(rnd() * 6, rnd() * 6, rnd() * 6);
+    const before = spinMomentum(rig);
+    // The head joint is the last one touching the neck and head, so their relative spin must drop.
+    const relBefore = rig.bodies[ARTICULATED_BODY.HEAD].angVel.clone().sub(rig.bodies[ARTICULATED_BODY.NECK].angVel).length();
+    internals(rig).applyJointVelocityDamping(1 / 240);
+    const after = spinMomentum(rig);
+    const relAfter = rig.bodies[ARTICULATED_BODY.HEAD].angVel.clone().sub(rig.bodies[ARTICULATED_BODY.NECK].angVel).length();
+    expect(after.distanceTo(before)).toBeLessThan(1e-9 * Math.max(1, before.length()));
+    // ...and still damps relative spin.
+    expect(relAfter).toBeLessThan(relBefore);
+  });
+
+  it('resetStanding clears static-friction anchors, pending assist and submersion', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const water = { level: 0.5 };
+    for (let i = 0; i < 20; i++) rig.step(1 / 60, { water });
+    expect(internals(rig).anchorStamp.some((v) => v > 0)).toBe(true);
+    expect(rig.submersion).toBeGreaterThan(0);
+    rig.applyGroundedBalanceAssist(new THREE.Quaternion(), 1 / 60);
+    expect(internals(rig).groundAssist.active).toBe(true);
+
+    rig.resetStanding(3, 0, 3, 1);
+    expect(internals(rig).anchorStamp.every((v) => v === 0)).toBe(true);
+    expect(internals(rig).groundAssist.active).toBe(false);
+    expect(rig.submersion).toBe(0);
   });
 });

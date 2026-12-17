@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   ARTICULATED_BODY,
+  ARTICULATED_JOINT,
   ArticulatedHumanoid,
   BalanceController,
 } from '../src/kits/characters/index';
@@ -126,5 +127,89 @@ describe('BalanceController (Phase 1 SIMBICON + Capture-Point)', () => {
     }
     const msPerFrame = (performance.now() - t0) / N;
     expect(msPerFrame).toBeLessThan(0.35);
+  });
+});
+
+/** Private controller state the regression tests below read and seed. */
+type BalanceInternals = Record<string, number | string>;
+const internals = (bal: BalanceController) => bal as unknown as BalanceInternals;
+const MODIFIER_FIELDS = [
+  'hipsX', 'hipsZ', 'blockX', 'blockZ', 'extraPitch', 'extraRoll',
+  'reqHipsX', 'reqHipsZ', 'reqBlockX', 'reqBlockZ', 'reqLeanPitch', 'reqLeanRoll',
+] as const;
+
+function settled(frames = 90): { rig: ArticulatedHumanoid; bal: BalanceController } {
+  const rig = new ArticulatedHumanoid();
+  rig.resetStanding(0, 0, 0, 0);
+  const bal = new BalanceController(rig);
+  for (let i = 0; i < frames; i++) {
+    bal.update(rig, 1 / 60);
+    rig.step(1 / 60);
+  }
+  return { rig, bal };
+}
+
+describe('BalanceController — Phase 1 state hygiene regressions', () => {
+  it('plant-phase recovery inside [0.85, 1) × recoverDist settles instead of stalling', () => {
+    const { rig, bal } = settled();
+    bal.update(rig, 1 / 60);
+    const icp = bal.getTelemetry().icpOffset;
+    expect(icp).toBeGreaterThan(1e-5);
+    // Put the (frozen) capture-point offset inside the band the second recovery check rejects.
+    bal.config.recoverDist = icp / 0.92;
+    bal.config.stepTriggerDist = Math.max(bal.config.stepTriggerDist, icp * 4);
+    const st = internals(bal);
+    st.state = 'stepping';
+    st.gaitPhase = 1;
+    st.phaseTime = 0.1;
+    st.stableTime = 0;
+    st.quietTime = 0;
+
+    bal.update(rig, 1 / 60);
+    expect(st.stableTime).toBeCloseTo(1 / 60, 9);
+    // Without a rig step the sensors stay the same; the plant-phase hold (0.12 s) completes.
+    for (let i = 0; i < 8 && bal.state !== 'standing'; i++) bal.update(rig, 1 / 60);
+    expect(bal.state).toBe('standing');
+    expect(bal.performance).toBe('succeeded');
+  });
+
+  it('reset() clears quiet time and every lean / hips / step-block modifier and request', () => {
+    const { rig, bal } = settled(10);
+    bal.addLean(0.2, -0.1);
+    bal.addHipsOffset(0.05, 0.03);
+    bal.blockStepsToward(1, 0);
+    bal.update(rig, 1 / 60); // moves the requests into effect
+    bal.addLean(0.1, 0.1);
+    bal.addHipsOffset(0.02, -0.02);
+    bal.blockStepsToward(0, 1);
+    const st = internals(bal);
+    st.quietTime = 0.2;
+    expect(MODIFIER_FIELDS.some((f) => st[f] !== 0)).toBe(true);
+
+    bal.reset();
+    expect(st.quietTime).toBe(0);
+    for (const f of MODIFIER_FIELDS) expect(st[f], f).toBe(0);
+    expect(bal.hipsOffsetX).toBe(0);
+    expect(bal.hipsOffsetZ).toBe(0);
+  });
+
+  it('restores shoulder and elbow torque caps another behavior left changed', () => {
+    const { rig, bal } = settled(10);
+    const arms = [ARTICULATED_JOINT.SHOULDER_L, ARTICULATED_JOINT.SHOULDER_R, ARTICULATED_JOINT.ELBOW_L, ARTICULATED_JOINT.ELBOW_R];
+    for (const j of arms) rig.motors[j].maxTorque = 3;
+    bal.update(rig, 1 / 60);
+    for (const j of arms) expect(rig.motors[j].maxTorque).toBe(rig.joints[j].defaultMaxTorque);
+  });
+
+  it('a newly commanded yaw is not eased straight back to the planted feet', () => {
+    const { rig, bal } = settled();
+    expect(bal.state).toBe('standing');
+    bal.config.desiredYaw = 0.8;
+    for (let i = 0; i < 12; i++) bal.update(rig, 1 / 60);
+    expect(bal.currentFacingYaw).toBeCloseTo(0.8, 9);
+
+    // Once the hold runs out with the feet still pointing the old way, standing follows the feet again.
+    for (let i = 0; i < 150; i++) bal.update(rig, 1 / 60);
+    expect(Math.abs(bal.currentFacingYaw)).toBeLessThan(0.4);
   });
 });
