@@ -14,6 +14,11 @@
  *      4. `grab`       — 3D ledge/railing/car-hood edge detection + force-limited XPBD hand pins (`dangle`/`yanked`).
  *      5. `status`     — `electrocute` (taser tetanic spasm), `onFire` (frantic flail), `writhe` (downed curl).
  *      6. `getUp`      — Physical `rollOver` → `pushUp` → `rise` recovery back into `balance`.
+ *
+ * Composition: every frame, active behaviors run from lowest to highest priority and write motor
+ * targets directly, so for any joint the highest-priority behavior that writes it wins. Each
+ * behavior's `mask` declares the regions it drives; `DmsContext.claimedRegions` tells a behavior
+ * which regions higher-priority active behaviors own this frame, so it can yield them.
  */
 import * as THREE from 'three';
 import {
@@ -32,6 +37,14 @@ import {
 
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
+
+// Joint index groups hoisted to module scope so per-frame motor loops allocate nothing.
+const SPINE_CHEST = [J.SPINE, J.CHEST] as const;
+const SPINE_TO_HEAD = [J.SPINE, J.CHEST, J.NECK, J.HEAD] as const;
+const ELBOWS = [J.ELBOW_L, J.ELBOW_R] as const;
+const HIPS = [J.HIP_L, J.HIP_R] as const;
+const KNEES = [J.KNEE_L, J.KNEE_R] as const;
+const ANKLES = [J.ANKLE_L, J.ANKLE_R] as const;
 
 /** Bitmask of anatomical regions a behavior can claim (allows simultaneous upper/lower composition). */
 export const DMS_REGION = {
@@ -81,13 +94,25 @@ export interface DmsSupervisorConfig {
   autoGetUp: boolean;
   /** Automatically attempt `grab` when falling near a 3D box/railing edge. Default `true`. */
   autoGrab: boolean;
-  /** Optional `BalanceController` config overrides. */
+  /** Optional `BalanceController` config overrides (including `assist`). */
   balance?: Partial<BalanceConfig>;
+  /**
+   * Failed `getUp` attempts allowed before the character gives up and stays down (in `catchFall`)
+   * until `reset()`, `send('getUp')` or `send('balance')`. Default `3`.
+   */
+  maxGetUpAttempts: number;
+  /**
+   * Scale [0..1] on the external forces `getUp` uses (pelvis/chest lift, roll torque, orientation
+   * drive). At `0` getting up relies on joint motors alone and will usually fail. Default `1`.
+   */
+  getUpAssist: number;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   autoGetUp: true,
   autoGrab: true,
+  maxGetUpAttempts: 3,
+  getUpAssist: 1,
 };
 
 export interface DmsContext {
@@ -96,7 +121,11 @@ export interface DmsContext {
   readonly env: ArticulatedEnvironment;
   readonly balance: BalanceController;
   readonly time: number;
-  /** Bitmask of regions already claimed by higher-priority active behaviors this frame. */
+  /**
+   * Bitmask of regions owned this frame by active behaviors of higher priority than the one
+   * currently stepping. Higher-priority behaviors run later and overwrite those joints anyway;
+   * checking this lets a behavior skip (yield) them.
+   */
   claimedRegions: number;
 }
 
@@ -122,6 +151,10 @@ export interface DmsTelemetry {
   leftPinForce: number;
   rightPinForce: number;
   getUpStage: 'none' | 'rollOver' | 'pushUp' | 'rise';
+  /** Consecutive failed `getUp` attempts since the character last stood or was reset. */
+  getUpAttempts: number;
+  /** `true` once `maxGetUpAttempts` failed in a row; the character stays down until told otherwise. */
+  gaveUpGettingUp: boolean;
 }
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
@@ -214,7 +247,7 @@ class ShotReactionBehavior implements DmsBehavior {
     // Torso recoil / gut curl (`shotInGuts` / `shotShockSpin`)
     const gutCurl = this.hitBody === B.PELVIS || this.hitBody === B.SPINE ? 0.55 : 0.32;
     const twist = this.hitOnLeft ? -0.35 : 0.35;
-    for (const idx of [J.SPINE, J.CHEST]) {
+    for (const idx of SPINE_CHEST) {
       const m = motors[idx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -309,24 +342,27 @@ class CatchFallBehavior implements DmsBehavior {
     const airborne = ctx.sensors.pelvisHeight > 1.05 && !ctx.sensors.leftFootContact && !ctx.sensors.rightFootContact;
     const t = ctx.time;
 
-    // 1. Head tuck (`headTuck` / `braceForImpact`)
-    const mNeck = motors[J.NECK];
-    const mHead = motors[J.HEAD];
-    mNeck.worldSpace = false;
-    mHead.worldSpace = false;
-    mNeck.targetQuat.setFromEuler(this.euler.set(0.32, 0, 0, 'YXZ'));
-    mHead.targetQuat.setFromEuler(this.euler.set(0.45, 0, 0, 'YXZ'));
-    mNeck.strength = 0.65;
-    mHead.strength = 0.72;
+    // Head/torso and legs yield to higher-priority owners (e.g. a `shot` reaction owns the torso).
+    if (!(ctx.claimedRegions & DMS_REGION.TORSO)) {
+      // 1. Head tuck (`headTuck` / `braceForImpact`)
+      const mNeck = motors[J.NECK];
+      const mHead = motors[J.HEAD];
+      mNeck.worldSpace = false;
+      mHead.worldSpace = false;
+      mNeck.targetQuat.setFromEuler(this.euler.set(0.32, 0, 0, 'YXZ'));
+      mHead.targetQuat.setFromEuler(this.euler.set(0.45, 0, 0, 'YXZ'));
+      mNeck.strength = 0.65;
+      mHead.strength = 0.72;
 
-    // 2. Torso slight protective curl (`bodyFoetal` / `braceForImpact`)
-    for (const idx of [J.SPINE, J.CHEST]) {
-      const m = motors[idx];
-      m.worldSpace = false;
-      m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(airborne ? 0.15 : 0.32, 0, 0, 'YXZ'));
-      m.strength = 0.42;
-      m.damping = 0.32;
+      // 2. Torso slight protective curl (`bodyFoetal` / `braceForImpact`)
+      for (const idx of SPINE_CHEST) {
+        const m = motors[idx];
+        m.worldSpace = false;
+        m.driveParentWorld = false;
+        m.targetQuat.setFromEuler(this.euler.set(airborne ? 0.15 : 0.32, 0, 0, 'YXZ'));
+        m.strength = 0.42;
+        m.damping = 0.32;
+      }
     }
 
     // 3. Arms: `armsWindmill` when high in the air, directional `braceForImpact` near ground
@@ -350,39 +386,41 @@ class CatchFallBehavior implements DmsBehavior {
       mShR.damping = 0.25;
 
       const elAngle = airborne ? -0.55 : -0.85;
-      for (const eIdx of [J.ELBOW_L, J.ELBOW_R]) {
+      for (const eIdx of ELBOWS) {
         motors[eIdx].worldSpace = false;
         motors[eIdx].targetQuat.setFromEuler(this.euler.set(elAngle, 0, 0, 'YXZ'));
         motors[eIdx].strength = 0.48;
       }
     }
 
-    // 4. Legs: `pedalLegs` in mid-air, relaxed bent knees on ground impact
-    const pedL = airborne ? -0.45 + Math.sin(t * 10.5) * 0.55 : -0.22;
-    const pedR = airborne ? -0.45 - Math.sin(t * 10.5) * 0.55 : -0.22;
-    for (const [hIdx, kIdx, hipA] of [
-      [J.HIP_L, J.KNEE_L, pedL],
-      [J.HIP_R, J.KNEE_R, pedR],
-    ] as const) {
-      const mH = motors[hIdx];
-      mH.worldSpace = false;
-      mH.driveParentWorld = false;
-      mH.targetQuat.setFromEuler(this.euler.set(hipA, 0, 0, 'YXZ'));
-      mH.strength = 0.32;
-      mH.damping = 0.28;
+    if (!(ctx.claimedRegions & DMS_REGION.LOWER)) {
+      // 4. Legs: `pedalLegs` in mid-air, relaxed bent knees on ground impact
+      const pedL = airborne ? -0.45 + Math.sin(t * 10.5) * 0.55 : -0.22;
+      const pedR = airborne ? -0.45 - Math.sin(t * 10.5) * 0.55 : -0.22;
+      for (let side = 0; side < 2; side++) {
+        const hIdx = HIPS[side];
+        const kIdx = KNEES[side];
+        const hipA = side === 0 ? pedL : pedR;
+        const mH = motors[hIdx];
+        mH.worldSpace = false;
+        mH.driveParentWorld = false;
+        mH.targetQuat.setFromEuler(this.euler.set(hipA, 0, 0, 'YXZ'));
+        mH.strength = 0.32;
+        mH.damping = 0.28;
 
-      const mK = motors[kIdx];
-      mK.worldSpace = false;
-      mK.driveParentWorld = false;
-      mK.targetQuat.setFromEuler(this.euler.set(airborne ? 0.85 : 0.45, 0, 0, 'YXZ'));
-      mK.strength = 0.30;
-      mK.damping = 0.28;
-    }
+        const mK = motors[kIdx];
+        mK.worldSpace = false;
+        mK.driveParentWorld = false;
+        mK.targetQuat.setFromEuler(this.euler.set(airborne ? 0.85 : 0.45, 0, 0, 'YXZ'));
+        mK.strength = 0.30;
+        mK.damping = 0.28;
+      }
 
-    for (const aIdx of [J.ANKLE_L, J.ANKLE_R]) {
-      motors[aIdx].worldSpace = false;
-      motors[aIdx].targetQuat.identity();
-      motors[aIdx].strength = 0.22;
+      for (const aIdx of ANKLES) {
+        motors[aIdx].worldSpace = false;
+        motors[aIdx].targetQuat.identity();
+        motors[aIdx].strength = 0.22;
+      }
     }
   }
 
@@ -398,14 +436,21 @@ class GrabBehavior implements DmsBehavior {
   active = false;
   elapsed = 0;
 
+  /** Half the spacing between the two hands along the grabbed edge (m). */
+  private static readonly HAND_HALF_SPACING = 0.16;
+  /** Hand-to-target distance (m) at which a hand latches its pin. */
+  private static readonly LATCH_REACH = 0.55;
+
   private duration = 2.2;
   private maxForce = 650;
   private hasTarget = false;
-  private latchedOnce = false;
-  private readonly targetL = new THREE.Vector3();
-  private readonly targetR = new THREE.Vector3();
+  /** Per-hand latch history (slot 0 = left, slot 1 = right): a hand whose grip broke never re-latches. */
+  private readonly latched: [boolean, boolean] = [false, false];
+  private readonly targets: readonly [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+  private readonly handBodies: readonly [number, number] = [B.LOWER_ARM_L, B.LOWER_ARM_R];
   private readonly handAnchor = new THREE.Vector3();
   private readonly v1 = new THREE.Vector3();
+  private readonly v2 = new THREE.Vector3();
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   trigger(rig: ArticulatedHumanoid, msg: GrabMessage, env: ArticulatedEnvironment): boolean {
@@ -414,8 +459,12 @@ class GrabBehavior implements DmsBehavior {
     this.handAnchor.set(0, -rig.dims.lowerArm * 0.55, 0);
 
     if (msg.targetPoint) {
-      this.targetL.copy(msg.targetPoint).add(new THREE.Vector3(0.16, 0, 0));
-      this.targetR.copy(msg.targetPoint).add(new THREE.Vector3(-0.16, 0, 0));
+      // Spread the hands along the character's horizontal left axis (pelvis local +X) around the point.
+      const left = this.v2.set(1, 0, 0).applyQuaternion(rig.bodies[B.PELVIS].quat);
+      left.y = 0;
+      if (left.lengthSq() < 1e-6) left.set(1, 0, 0);
+      left.normalize();
+      this.setHandTargets(msg.targetPoint, left);
       this.hasTarget = true;
     } else {
       this.hasTarget = this.findNearestBoxEdge(rig, env);
@@ -424,15 +473,32 @@ class GrabBehavior implements DmsBehavior {
     if (!this.hasTarget) return false;
     this.active = true;
     this.elapsed = 0;
-    this.latchedOnce = false;
+    this.latched[0] = false;
+    this.latched[1] = false;
     return true;
   }
 
-  /** Scan 3D BoxCollider3D top edges within 0.95 m of chest for an automatic ledge/railing grab. */
+  /**
+   * Place the left/right hand targets `HAND_HALF_SPACING` either side of `center` along `leftDir`,
+   * a horizontal unit vector pointing to the character's left.
+   */
+  private setHandTargets(center: THREE.Vector3, leftDir: THREE.Vector3): void {
+    const s = GrabBehavior.HAND_HALF_SPACING;
+    this.targets[0].copy(center).addScaledVector(leftDir, s);
+    this.targets[1].copy(center).addScaledVector(leftDir, -s);
+  }
+
+  /**
+   * Scan 3D BoxCollider3D top-face edges within 0.95 m of the chest for an automatic ledge/railing grab.
+   * The grab point is the nearest point on the perimeter of each box's top face, and the hands spread
+   * along that edge.
+   */
   findNearestBoxEdge(rig: ArticulatedHumanoid, env: ArticulatedEnvironment): boolean {
     const boxes = env.boxes;
     if (!boxes || boxes.length === 0) return false;
     const chestPos = rig.bodies[B.CHEST].pos;
+    // Pelvis local +X is the character's left in this rig.
+    const left = this.v2.set(1, 0, 0).applyQuaternion(rig.bodies[B.PELVIS].quat);
     let bestDistSq = 0.95 * 0.95;
     let found = false;
 
@@ -440,16 +506,35 @@ class GrabBehavior implements DmsBehavior {
       const box = boxes[i];
       const topY = box.cy + box.hy;
       if (topY < 0.35) continue; // ignore low curb
-      const cx = THREE.MathUtils.clamp(chestPos.x, box.cx - box.hx, box.cx + box.hx);
-      const cz = THREE.MathUtils.clamp(chestPos.z, box.cz - box.hz, box.cz + box.hz);
-      const dx = cx - chestPos.x;
+      let ex = THREE.MathUtils.clamp(chestPos.x, box.cx - box.hx, box.cx + box.hx);
+      let ez = THREE.MathUtils.clamp(chestPos.z, box.cz - box.hz, box.cz + box.hz);
+      // If the chest projects inside the top face, snap to the nearest perimeter edge.
+      const toMinX = ex - (box.cx - box.hx);
+      const toMaxX = box.cx + box.hx - ex;
+      const toMinZ = ez - (box.cz - box.hz);
+      const toMaxZ = box.cz + box.hz - ez;
+      const edgeGap = Math.min(toMinX, toMaxX, toMinZ, toMaxZ);
+      // Edge runs along Z when the nearest perimeter side is an X face, and along X otherwise.
+      let edgeAlongZ: boolean;
+      if (edgeGap === toMinX) { ex = box.cx - box.hx; edgeAlongZ = true; }
+      else if (edgeGap === toMaxX) { ex = box.cx + box.hx; edgeAlongZ = true; }
+      else if (edgeGap === toMinZ) { ez = box.cz - box.hz; edgeAlongZ = false; }
+      else { ez = box.cz + box.hz; edgeAlongZ = false; }
+
+      const dx = ex - chestPos.x;
       const dy = topY - chestPos.y;
-      const dz = cz - chestPos.z;
+      const dz = ez - chestPos.z;
       const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq < bestDistSq) {
         bestDistSq = dSq;
-        this.targetL.set(cx + 0.16, topY, cz);
-        this.targetR.set(cx - 0.16, topY, cz);
+        // Orient the edge direction so the left hand (slot 0) ends up on the character's left.
+        const edgeX = edgeAlongZ ? 0 : 1;
+        const edgeZ = edgeAlongZ ? 1 : 0;
+        const sign = edgeX * left.x + edgeZ * left.z >= 0 ? 1 : -1;
+        const halfLen = edgeAlongZ ? box.hz : box.hx;
+        const spread = Math.min(GrabBehavior.HAND_HALF_SPACING, halfLen);
+        this.targets[0].set(ex + edgeX * sign * spread, topY, ez + edgeZ * sign * spread);
+        this.targets[1].set(ex - edgeX * sign * spread, topY, ez - edgeZ * sign * spread);
         found = true;
       }
     }
@@ -468,8 +553,8 @@ class GrabBehavior implements DmsBehavior {
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     if (!this.hasTarget || this.elapsed >= this.duration) return 'succeeded';
-    // If both pins were latched and subsequently broke from overload (`yanked`), report failure
-    if (this.latchedOnce && !ctx.rig.pins[0].active && !ctx.rig.pins[1].active) {
+    // If a grip latched and every latched grip has since broken from overload (`yanked`), report failure
+    if ((this.latched[0] || this.latched[1]) && !ctx.rig.pins[0].active && !ctx.rig.pins[1].active) {
       return 'failed';
     }
     return 'ok';
@@ -478,7 +563,8 @@ class GrabBehavior implements DmsBehavior {
   onEnter(ctx: DmsContext): void {
     this.active = true;
     this.elapsed = 0;
-    this.latchedOnce = false;
+    this.latched[0] = false;
+    this.latched[1] = false;
     this.handAnchor.set(0, -ctx.rig.dims.lowerArm * 0.55, 0);
   }
 
@@ -488,10 +574,10 @@ class GrabBehavior implements DmsBehavior {
     const motors = rig.motors;
 
     // Raise both arms overhead / forward toward grab edge
-    for (const [shIdx, elIdx, sign] of [
-      [J.SHOULDER_L, J.ELBOW_L, 1],
-      [J.SHOULDER_R, J.ELBOW_R, -1],
-    ] as const) {
+    for (let side = 0; side < 2; side++) {
+      const shIdx = side === 0 ? J.SHOULDER_L : J.SHOULDER_R;
+      const elIdx = side === 0 ? J.ELBOW_L : J.ELBOW_R;
+      const sign = side === 0 ? 1 : -1;
       motors[shIdx].worldSpace = false;
       motors[shIdx].driveParentWorld = false;
       motors[shIdx].targetQuat.setFromEuler(this.euler.set(-2.1, 0, 0.18 * sign, 'YXZ'));
@@ -503,19 +589,16 @@ class GrabBehavior implements DmsBehavior {
       motors[elIdx].strength = 0.65;
     }
 
-    // Latch force-limited pins when each hand comes within reach (0.45 m)
-    const pairs: readonly [number, number, THREE.Vector3][] = [
-      [0, B.LOWER_ARM_L, this.targetL],
-      [1, B.LOWER_ARM_R, this.targetR],
-    ];
-    for (const [slot, bodyIdx, target] of pairs) {
-      if (rig.pins[slot].active) continue;
-      if (this.latchedOnce) continue; // don't immediately re-latch a broken grip
-      const b = rig.bodies[bodyIdx];
+    // Latch each hand's force-limited pin independently when it comes within reach.
+    // A hand that has latched once is never re-latched, so a grip broken by overload stays broken.
+    for (let slot = 0; slot < 2; slot++) {
+      if (this.latched[slot] || rig.pins[slot].active) continue;
+      const b = rig.bodies[this.handBodies[slot]];
       const handPos = this.v1.copy(this.handAnchor).applyQuaternion(b.quat).add(b.pos);
-      if (handPos.distanceTo(target) < 0.55) {
-        rig.setPin(slot, bodyIdx, this.handAnchor, target, this.maxForce, 0.0004, true);
-        this.latchedOnce = true;
+      const target = this.targets[slot];
+      if (handPos.distanceTo(target) < GrabBehavior.LATCH_REACH) {
+        rig.setPin(slot, this.handBodies[slot], this.handAnchor, target, this.maxForce, 0.0004, true);
+        this.latched[slot] = true;
       }
     }
   }
@@ -572,13 +655,16 @@ class StatusBehavior implements DmsBehavior {
       // High-frequency rigid tetanic taser spasm (~18 Hz) across whole body
       const buzz = Math.sin(t * 113) * 0.22 * k;
       const buzz2 = Math.cos(t * 97) * 0.18 * k;
-      for (const idx of [J.SPINE, J.CHEST]) {
+      for (const idx of SPINE_CHEST) {
         motors[idx].worldSpace = false;
         motors[idx].targetQuat.setFromEuler(this.euler.set(-0.22 * k + buzz, buzz2, buzz, 'YXZ'));
         motors[idx].strength = 0.95;
         motors[idx].damping = 0.2;
       }
-      for (const [shIdx, elIdx, sign] of [[J.SHOULDER_L, J.ELBOW_L, 1], [J.SHOULDER_R, J.ELBOW_R, -1]] as const) {
+      for (let side = 0; side < 2; side++) {
+        const shIdx = side === 0 ? J.SHOULDER_L : J.SHOULDER_R;
+        const elIdx = ELBOWS[side];
+        const sign = side === 0 ? 1 : -1;
         motors[shIdx].worldSpace = false;
         motors[shIdx].targetQuat.setFromEuler(this.euler.set(-0.65 * k + buzz, 0, (0.55 * k + buzz2) * sign, 'YXZ'));
         motors[shIdx].strength = 0.92;
@@ -586,7 +672,9 @@ class StatusBehavior implements DmsBehavior {
         motors[elIdx].targetQuat.setFromEuler(this.euler.set(-1.35 * k + buzz, 0, 0, 'YXZ'));
         motors[elIdx].strength = 0.92;
       }
-      for (const [hIdx, kIdx] of [[J.HIP_L, J.KNEE_L], [J.HIP_R, J.KNEE_R]] as const) {
+      for (let side = 0; side < 2; side++) {
+        const hIdx = HIPS[side];
+        const kIdx = KNEES[side];
         motors[hIdx].worldSpace = false;
         motors[hIdx].driveParentWorld = false;
         motors[hIdx].targetQuat.setFromEuler(this.euler.set(0.15 + buzz, 0, buzz2, 'YXZ'));
@@ -655,12 +743,19 @@ class PhysicalGetUpBehavior implements DmsBehavior {
   elapsed = 0;
 
   stage: 'none' | 'rollOver' | 'pushUp' | 'rise' = 'none';
+  /** Seconds before an attempt that hasn't reached a stable upright pose is reported as `'failed'`. */
+  timeout = 3.2;
+  /** Scale [0..1] on the external lift force, roll torque and orientation drive. */
+  assist = 1;
   private stageTime = 0;
   private targetYaw = 0;
+  private stoodUp = false;
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly qTarget = new THREE.Quaternion();
+  private readonly qErr = new THREE.Quaternion();
   private readonly vFwd = new THREE.Vector3();
   private readonly vUp = new THREE.Vector3();
+  private readonly vAxis = new THREE.Vector3();
 
   canHandle(ctx: DmsContext): number {
     if (this.active) return 15;
@@ -671,9 +766,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     this.vUp.set(0, 1, 0).applyQuaternion(ctx.rig.bodies[B.CHEST].quat);
     if (this.stage === 'rise' && ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78) {
+      this.stoodUp = true;
       return 'succeeded';
     }
-    if (this.elapsed > 3.2) return 'succeeded';
+    // Timed out without standing: report failure so the supervisor can retry or give up.
+    if (this.elapsed > this.timeout) return 'failed';
     return 'ok';
   }
 
@@ -681,6 +778,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     this.active = true;
     this.elapsed = 0;
     this.stageTime = 0;
+    this.stoodUp = false;
     const pelvis = ctx.rig.bodies[B.PELVIS];
     this.vFwd.set(0, 0, 1).applyQuaternion(pelvis.quat);
     this.targetYaw = Math.atan2(this.vFwd.x, this.vFwd.z);
@@ -697,10 +795,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     const gY = ctx.env.heightAt ? ctx.env.heightAt(pelvis.pos.x, pelvis.pos.z) : 0;
 
     if (this.stage === 'rollOver') {
-      // Roll supine → prone by tucking one arm and applying internal roll torque
-      this.qTarget.setFromEuler(this.euler.set(1.35, this.targetYaw, 0, 'YXZ'));
-      pelvis.angVel.z += (pelvis.angVel.z < 3.5 ? 12 : 0) * dt;
-      for (const idx of [J.SPINE, J.CHEST]) {
+      // Roll supine → prone about the body's long axis (pelvis local +Y, horizontal while lying),
+      // whichever way the character lies. The roll torque is an external assist.
+      const axis = this.vAxis.set(0, 1, 0).applyQuaternion(pelvis.quat);
+      if (pelvis.angVel.dot(axis) < 3.5) pelvis.angVel.addScaledVector(axis, 12 * this.assist * dt);
+      for (const idx of SPINE_CHEST) {
         motors[idx].worldSpace = false;
         motors[idx].targetQuat.setFromEuler(this.euler.set(0.15, 0.35, 0.25, 'YXZ'));
         motors[idx].strength = 0.65;
@@ -719,12 +818,14 @@ class PhysicalGetUpBehavior implements DmsBehavior {
       this.qTarget.setFromEuler(this.euler.set(0.35, this.targetYaw, 0, 'YXZ'));
       this.applyGetUpLift(rig, this.qTarget, targetY, dt, 0.75);
 
-      for (const idx of [J.SPINE, J.CHEST]) {
+      for (const idx of SPINE_CHEST) {
         motors[idx].worldSpace = false;
         motors[idx].targetQuat.setFromEuler(this.euler.set(0.25, 0, 0, 'YXZ'));
         motors[idx].strength = 0.85;
       }
-      for (const [hIdx, kIdx] of [[J.HIP_L, J.KNEE_L], [J.HIP_R, J.KNEE_R]] as const) {
+      for (let side = 0; side < 2; side++) {
+        const hIdx = HIPS[side];
+        const kIdx = KNEES[side];
         motors[hIdx].worldSpace = false;
         motors[hIdx].driveParentWorld = false;
         motors[hIdx].targetQuat.setFromEuler(this.euler.set(-1.1, 0, 0, 'YXZ'));
@@ -745,15 +846,15 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     this.qTarget.setFromEuler(this.euler.set(0.04, this.targetYaw, 0, 'YXZ'));
     this.applyGetUpLift(rig, this.qTarget, standY, dt, 1.0);
 
-    for (const idx of [J.SPINE, J.CHEST, J.NECK, J.HEAD]) {
+    for (const idx of SPINE_TO_HEAD) {
       motors[idx].worldSpace = false;
       motors[idx].targetQuat.identity();
       motors[idx].strength = 0.9;
     }
-    for (const [hIdx, kIdx, aIdx] of [
-      [J.HIP_L, J.KNEE_L, J.ANKLE_L],
-      [J.HIP_R, J.KNEE_R, J.ANKLE_R],
-    ] as const) {
+    for (let side = 0; side < 2; side++) {
+      const hIdx = HIPS[side];
+      const kIdx = KNEES[side];
+      const aIdx = ANKLES[side];
       motors[hIdx].worldSpace = false;
       motors[hIdx].driveParentWorld = false;
       motors[hIdx].targetQuat.setFromEuler(this.euler.set(-0.05, 0, 0, 'YXZ'));
@@ -774,6 +875,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     dt: number,
     scale: number,
   ): void {
+    // External "invisible crane" assist: a gravity-compensated lift on the pelvis & chest plus a
+    // direct orientation drive. Scaled by `assist`; at `0` only the joint motors act.
+    const assist = THREE.MathUtils.clamp(this.assist, 0, 1);
+    if (assist <= 0) return;
+    scale *= assist;
     const pelvis = rig.bodies[B.PELVIS];
     const chest = rig.bodies[B.CHEST];
     // Gravity-compensated push-off lift across pelvis & chest (75 kg body weight ≈ 736 N)
@@ -786,7 +892,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     pelvis.vel.z *= Math.max(0, 1 - 5 * dt);
 
     // Orient pelvis and chest upright
-    const qErr = new THREE.Quaternion().copy(pelvis.quat).invert().premultiply(targetQuat);
+    const qErr = this.qErr.copy(pelvis.quat).invert().premultiply(targetQuat);
     if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
     const s = Math.hypot(qErr.x, qErr.y, qErr.z);
     if (s > 1e-5) {
@@ -797,10 +903,16 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     }
   }
 
+  /** `true` if the last attempt ended standing (as opposed to timing out or being interrupted). */
+  get lastAttemptStoodUp(): boolean {
+    return this.stoodUp;
+  }
+
   onExit(ctx: DmsContext): void {
     this.active = false;
     this.stage = 'none';
-    ctx.balance.reset(this.targetYaw);
+    // Only hand back to quiet-standing balance if we actually stood up; a failed attempt stays `'fallen'`.
+    if (this.stoodUp) ctx.balance.reset(this.targetYaw);
   }
 }
 
@@ -825,8 +937,12 @@ export class DmsSupervisor {
   private readonly all: readonly DmsBehavior[];
 
   private time = 0;
+  private getUpAttempts = 0;
+  private gaveUpGettingUp = false;
   private readonly sensors: ArticulatedSensors;
   private readonly ctx: DmsContext;
+  /** Per-behavior scratch: union of masks of active higher-priority behaviors (index-aligned with `all`). */
+  private readonly higherClaims: Int32Array;
 
   constructor(readonly rig: ArticulatedHumanoid, config?: Partial<DmsSupervisorConfig>) {
     this.config = { ...DEFAULT_DMS_CONFIG, ...config };
@@ -841,8 +957,9 @@ export class DmsSupervisor {
     this.bElectrocute = new StatusBehavior('electrocute');
     this.bOnFire = new StatusBehavior('onFire');
     this.bGetUp = new PhysicalGetUpBehavior();
+    this.bGetUp.assist = this.config.getUpAssist;
 
-    // Sorted highest priority first for mask arbitration
+    // Sorted highest priority first for mask arbitration (stable sort keeps declaration order on ties)
     this.all = [
       this.bElectrocute,
       this.bOnFire,
@@ -852,7 +969,8 @@ export class DmsSupervisor {
       this.bCatchFall,
       this.bGetUp,
       this.bBalance,
-    ];
+    ].sort((a, b) => b.priority - a.priority);
+    this.higherClaims = new Int32Array(this.all.length);
 
     this.ctx = {
       rig,
@@ -868,6 +986,8 @@ export class DmsSupervisor {
   reset(desiredYaw = 0): void {
     this.stopAll();
     this.rig.clearAllPins();
+    this.getUpAttempts = 0;
+    this.gaveUpGettingUp = false;
     this.balance.reset(desiredYaw);
     this.bBalance.onEnter(this.ctx);
   }
@@ -916,6 +1036,9 @@ export class DmsSupervisor {
       return true;
     }
     if (type === 'getUp') {
+      // An explicit request always gets a fresh set of attempts.
+      this.getUpAttempts = 0;
+      this.gaveUpGettingUp = false;
       if (this.bCatchFall.active) this.bCatchFall.onExit();
       this.bGetUp.onEnter(this.ctx);
       return true;
@@ -944,14 +1067,24 @@ export class DmsSupervisor {
       const perf = b.expectedPerformance(this.ctx);
       if (perf === 'failed') {
         b.onExit(this.ctx);
-        if (b === this.bBalance && !this.bCatchFall.active) {
+        if (b === this.bGetUp) {
+          // Couldn't stand: count the attempt, drop back to the floor, and retry or give up.
+          this.getUpAttempts++;
+          if (this.getUpAttempts >= Math.max(1, this.config.maxGetUpAttempts)) this.gaveUpGettingUp = true;
+          if (!this.bCatchFall.active) this.bCatchFall.onEnter();
+        } else if (b === this.bBalance && !this.bCatchFall.active) {
           this.bCatchFall.onEnter();
         }
       } else if (perf === 'succeeded') {
+        if (b === this.bCatchFall && this.gaveUpGettingUp) {
+          // Lying still after giving up: keep `catchFall` as the base behavior rather than cycling it.
+          continue;
+        }
         b.onExit(this.ctx);
         if (b === this.bCatchFall && this.config.autoGetUp && !this.bWrithe.active) {
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
+          this.getUpAttempts = 0;
           this.bBalance.onEnter(this.ctx);
         }
       }
@@ -969,17 +1102,26 @@ export class DmsSupervisor {
     if (!hasBase) {
       if (this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
       else if (this.bCatchFall.canHandle(this.ctx) > 0) this.bCatchFall.onEnter();
-      else if (this.config.autoGetUp && this.bGetUp.canHandle(this.ctx) > 0) this.bGetUp.onEnter(this.ctx);
+      else if (this.config.autoGetUp && !this.gaveUpGettingUp && this.bGetUp.canHandle(this.ctx) > 0) {
+        this.bGetUp.onEnter(this.ctx);
+      }
     }
 
-    // 4. Execute active behaviors from lowest to highest priority so higher-priority masks cleanly
-    //    overlay their owned regions (e.g. `balance` drives legs + `shot` overlays upper body + `grab` overlays arms).
+    // 4. Execute active behaviors from lowest to highest priority so higher-priority behaviors overwrite
+    //    the joints they drive (e.g. `balance` drives legs + `shot` overlays upper body + `grab` overlays arms).
+    //    Each behavior sees, in `claimedRegions`, the regions owned by active higher-priority behaviors.
+    let claims = 0;
+    for (let i = 0; i < this.all.length; i++) {
+      this.higherClaims[i] = claims;
+      if (this.all[i].active) claims |= this.all[i].mask;
+    }
     for (let i = this.all.length - 1; i >= 0; i--) {
       const b = this.all[i];
       if (!b.active) continue;
+      this.ctx.claimedRegions = this.higherClaims[i];
       b.step(this.ctx, safeDt);
-      this.ctx.claimedRegions |= b.mask;
     }
+    this.ctx.claimedRegions = 0;
 
     // 5. Advance XPBD rigid-body physics
     this.rig.step(safeDt, env);
@@ -998,6 +1140,8 @@ export class DmsSupervisor {
       leftPinForce: this.rig.pins[0].lastForce,
       rightPinForce: this.rig.pins[1].lastForce,
       getUpStage: this.bGetUp.active ? this.bGetUp.stage : 'none',
+      getUpAttempts: this.getUpAttempts,
+      gaveUpGettingUp: this.gaveUpGettingUp,
     };
   }
 }

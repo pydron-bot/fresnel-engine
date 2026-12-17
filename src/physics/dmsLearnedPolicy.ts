@@ -9,10 +9,15 @@
  *     with `tanh` / `relu` activations, input normalization, deterministic inference (`< 0.05 ms`),
  *     and compact binary weight serialization (`< 100 KB`).
  *  2. **`distillMlpPolicy`**: Zero-dependency deterministic offline teacher-to-student distillation
- *     (mini-batch Adam / SGD) so policies can be trained or distilled right inside TypeScript / Vitest.
- *  3. **`LatentMotionManifold`** (Ye & Liu, Eurographics 2010): Low-dimensional phase + style basis
- *     `q(phi, z) = q_mean(phi) + sum_k z_k * u_k(phi)` parameterized by artist-tunable style weights
- *     (`athleticism`, `tuck`, `speed`).
+ *     (full-batch gradient descent with momentum) so policies can be trained or distilled right inside
+ *     TypeScript / Vitest.
+ *  3. **`LatentMotionManifold`**: hand-authored, phase-parameterized pose curves with artist-tunable
+ *     style weights (`athleticism`, `tuck`, `speed`), shaped after the Ye & Liu (Eurographics 2010)
+ *     `q(phi, z) = q_mean(phi) + sum_k z_k * u_k(phi)` form. The basis is not learned from data.
+ *
+ * Note on the built-in policy: `buildDefaultResidualPolicy` distills a small hand-written analytic
+ * stabilizer into the MLP, so by itself it adds no capability beyond that formula. Its value is as a
+ * working runtime, file format and training path for policies distilled from richer teachers.
  *  4. **`DmsLearnedTracker`**: Combines `LatentMotionManifold` nominal trajectories with a `TinyMlpPolicy`
  *     residual feedback controller on top of `ArticulatedHumanoid` (15-body XPBD), including automatic
  *     hand-plant pin latching during `vault` and clean completion handoff back to `BalanceController`.
@@ -370,9 +375,9 @@ export const DEFAULT_LEARNED_STYLE: LearnedStyleParams = {
 };
 
 /**
- * Ye & Liu (2010)-style low-dimensional latent motion manifold:
+ * Ye & Liu (2010)-style motion manifold with a hand-authored basis:
  * evaluates nominal 14-joint Euler pose targets `q(phi, style)` for acrobatic maneuvers
- * (`diveRoll`, `vault`, `spinRecovery`) with smooth C1 phase interpolation.
+ * (`diveRoll`, `vault`, `spinRecovery`) with smooth phase interpolation.
  */
 export class LatentMotionManifold {
   /** Write 14 joint Euler triplets `[rx, ry, rz]` into `outAngles` (length 42). */
@@ -489,7 +494,8 @@ export function buildDefaultResidualPolicy(seed = 770): TinyMlpPolicy {
     obs[6] = rand() * 3.0; // vy
     obs[7] = rand() * 3.0; // vz
     obs[8] = rand() * 4.0; // wx
-    obs[9] = rand() * 4.0; // wy
+    // wy covers the spinRecovery launch (5.5–8 rad/s yaw) so the network sees those inputs in training
+    obs[9] = rand() * 9.0; // wy
     obs[10] = rand() * 4.0; // wz
     obs[11] = 0.5 + rand() * 0.5; // athleticism
 
@@ -520,6 +526,22 @@ export function buildDefaultResidualPolicy(seed = 770): TinyMlpPolicy {
     learningRate: 0.045,
     seed,
   }).policy;
+}
+
+const defaultPolicyCache = new Map<number, TinyMlpPolicy>();
+
+/**
+ * Shared, lazily built `buildDefaultResidualPolicy(seed)` instance. Distillation runs once per seed
+ * instead of once per tracker. Safe to share: `forward()` is synchronous and only reuses its own
+ * scratch buffers within a call.
+ */
+export function getDefaultResidualPolicy(seed = 770): TinyMlpPolicy {
+  let policy = defaultPolicyCache.get(seed);
+  if (!policy) {
+    policy = buildDefaultResidualPolicy(seed);
+    defaultPolicyCache.set(seed, policy);
+  }
+  return policy;
 }
 
 export interface LearnedTrackerTelemetry {
@@ -555,10 +577,12 @@ export class DmsLearnedTracker {
   private readonly qInv = new THREE.Quaternion();
   private readonly pinTarget = new THREE.Vector3();
   private hasVaultPin = false;
+  /** The vault hand-plant latches at most once per maneuver, so a grip broken by overload stays broken. */
+  private vaultPinLatched = false;
   private sensors?: ArticulatedSensors;
 
   constructor(policy?: TinyMlpPolicy, style?: Partial<LearnedStyleParams>) {
-    this.policy = policy ?? buildDefaultResidualPolicy();
+    this.policy = policy ?? getDefaultResidualPolicy();
     this.style = { ...DEFAULT_LEARNED_STYLE, ...style };
   }
 
@@ -577,6 +601,7 @@ export class DmsLearnedTracker {
     this.maneuver = maneuver;
     this.phase = 0;
     this.hasVaultPin = false;
+    this.vaultPinLatched = false;
     rig.clearAllPins();
 
     const fx = Math.sin(headingYaw);
@@ -666,8 +691,11 @@ export class DmsLearnedTracker {
     // 4. Vault hand-plant pin during contact window [0.14..0.52]
     if (this.maneuver === 'vault' && this.hasVaultPin) {
       if (this.phase >= 0.14 && this.phase <= 0.52) {
-        rig.setPin(0, B.LOWER_ARM_R, this.v1.set(0, -0.15, 0), this.pinTarget, 850, 0.0005, true);
-      } else {
+        if (!this.vaultPinLatched) {
+          rig.setPin(0, B.LOWER_ARM_R, this.v1.set(0, -0.15, 0), this.pinTarget, 850, 0.0005, true);
+          this.vaultPinLatched = true;
+        }
+      } else if (this.vaultPinLatched) {
         rig.clearPin(0);
       }
     }

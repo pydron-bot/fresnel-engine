@@ -13,6 +13,12 @@
  *    windmilling (Liu & Popović 2002).
  *  - Faloutsos-style Expected Performance monitoring (`'ok' | 'succeeded' | 'failed'`) with
  *    clean transition into `'fallen'` when balance is unrecoverable.
+ *
+ * Root assist: besides joint motors, the controller applies external "hand of god" forces to the
+ * pelvis while a foot is grounded (an uprighting torque, anti-sag height support and a horizontal
+ * COM restoring/braking force). These are not produced by the feet and do not respect friction.
+ * `BalanceConfig.assist` scales all of them: `1` (default) is the tuned game feel, `0` leaves
+ * balance to the joint motors alone (more honest physics, much easier to knock over).
  */
 import * as THREE from 'three';
 import {
@@ -36,17 +42,17 @@ export interface BalanceConfig {
   stepTriggerDist: number;
   /** Capture-point offset (m) below which a stepping character settles back to `'standing'`. Default `0.09`. */
   recoverDist: number;
-  /** SIMBICON sagittal COM position feedback gain `c_d` (rad/m). Default `1.15`. */
+  /** SIMBICON sagittal COM position feedback gain `c_d` (rad/m). Default `0.55`. */
   cdSagittal: number;
-  /** SIMBICON sagittal COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.42`. */
+  /** SIMBICON sagittal COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.24`. */
   cvSagittal: number;
-  /** SIMBICON coronal (lateral) COM position feedback gain `c_d` (rad/m). Default `1.05`. */
+  /** SIMBICON coronal (lateral) COM position feedback gain `c_d` (rad/m). Default `0.50`. */
   cdCoronal: number;
-  /** SIMBICON coronal (lateral) COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.38`. */
+  /** SIMBICON coronal (lateral) COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.22`. */
   cvCoronal: number;
-  /** Swing-leg lift dwell duration (s) before extending to plant. Default `0.18`. */
+  /** Swing-leg lift dwell duration (s) before extending to plant. Default `0.13`. */
   liftDuration: number;
-  /** Max plant dwell duration (s) before forcing step switch if foot hasn't hit. Default `0.34`. */
+  /** Max plant dwell duration (s) before forcing step switch if foot hasn't hit. Default `0.28`. */
   maxPlantDuration: number;
   /** Pelvis height (m) below which balance declares failure (`'fallen'`). Default `0.48`. */
   fallPelvisHeight: number;
@@ -56,6 +62,11 @@ export interface BalanceConfig {
   maxStumbleSteps: number;
   /** Enable arm counter-momentum windmilling during stumbles. Default `true`. */
   armWindmill: boolean;
+  /**
+   * Scale [0..1] on the external pelvis forces (uprighting torque, height support, horizontal
+   * COM restoring/braking). `1` = tuned game feel, `0` = joint motors only. Default `1`.
+   */
+  assist: number;
 }
 
 export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
@@ -74,6 +85,7 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   fallUprightDot: 0.35,
   maxStumbleSteps: 8,
   armWindmill: true,
+  assist: 1,
 };
 
 export interface BalanceTelemetry {
@@ -93,6 +105,14 @@ export interface BalanceTelemetry {
 
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
+
+// Joint index groups hoisted to module scope so per-frame motor loops allocate nothing.
+const SPINE_CHEST = [J.SPINE, J.CHEST] as const;
+const NECK_HEAD = [J.NECK, J.HEAD] as const;
+const ELBOWS = [J.ELBOW_L, J.ELBOW_R] as const;
+const HIPS = [J.HIP_L, J.HIP_R] as const;
+const KNEES = [J.KNEE_L, J.KNEE_R] as const;
+const ANKLES = [J.ANKLE_L, J.ANKLE_R] as const;
 
 /**
  * Stateful 3D SIMBICON + Capture-Point balance & stumble controller operating on an
@@ -139,6 +159,7 @@ export class BalanceController {
     this.stableTime = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
+    this.lastPelvisHeight = 0.92;
   }
 
   /** Apply a temporary directional lean bias (`leanInDirection` behavior primitive). */
@@ -154,7 +175,6 @@ export class BalanceController {
   update(rig: ArticulatedHumanoid, dt: number, heightAt?: (x: number, z: number) => number): BalanceState {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     const s = rig.computeSensors(this.sensors, heightAt);
-    const pelvis = rig.bodies[B.PELVIS];
     const chest = rig.bodies[B.CHEST];
 
     // Torso upright check
@@ -213,6 +233,8 @@ export class BalanceController {
       }
     } else {
       this.phaseTime += safeDt;
+      // The settle timer may be advanced by either recovery check below, but only once per frame.
+      let stableCounted = false;
       const isLeftSwing = this.gaitPhase === 0 || this.gaitPhase === 1;
       const swingContact = isLeftSwing ? s.leftFootContact : s.rightFootContact;
 
@@ -228,6 +250,7 @@ export class BalanceController {
           // Check if we can settle back into quiet standing
           if (icpOffset < this.config.recoverDist && comSpeedXZ < 0.42 && s.leftFootContact && s.rightFootContact) {
             this.stableTime += safeDt;
+            stableCounted = true;
             if (this.stableTime >= 0.04) {
               this.state = 'standing';
               this.performance = 'succeeded';
@@ -247,7 +270,7 @@ export class BalanceController {
 
       // Also allow recovery if both feet are firmly down and velocity has settled
       if (this.state !== 'standing' && s.leftFootContact && s.rightFootContact && icpOffset < this.config.recoverDist * 0.85 && comSpeedXZ < 0.3) {
-        this.stableTime += safeDt;
+        if (!stableCounted) this.stableTime += safeDt;
         if (this.stableTime > 0.16) {
           this.state = 'standing';
           this.performance = 'succeeded';
@@ -268,6 +291,12 @@ export class BalanceController {
     }
 
     return this.state;
+  }
+
+  /** `config.assist` clamped to [0..1]. */
+  private assistScale(): number {
+    const a = this.config.assist;
+    return Number.isFinite(a) ? THREE.MathUtils.clamp(a, 0, 1) : 1;
   }
 
   private enterFallen(rig: ArticulatedHumanoid): void {
@@ -304,19 +333,23 @@ export class BalanceController {
     const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(pelvisPitch, this.config.desiredYaw, pelvisRoll, 'YXZ'));
     const gY = heightAt ? heightAt(s.com.x, s.com.z) : 0;
     const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.015;
-    rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 160, 22, targetPelvisY, 260, 32);
+    const assist = this.assistScale();
+    if (assist > 0) {
+      rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 160 * assist, 22 * assist, targetPelvisY, 260 * assist, 32 * assist);
+    }
 
-    // Gentle horizontal COM restoring force through planted feet (friction-cone bounded ankle torque)
-    if (s.leftFootContact || s.rightFootContact) {
+    // Root assist: horizontal COM restoring force applied directly to the pelvis while a foot is
+    // grounded (external, clamped to ±180 N; not routed through foot friction).
+    if (assist > 0 && (s.leftFootContact || s.rightFootContact)) {
       const pelvis = rig.bodies[B.PELVIS];
-      const fFwd = THREE.MathUtils.clamp(-dFwd * 240 - vFwd * 65, -180, 180);
-      const fLeft = THREE.MathUtils.clamp(-dLeft * 240 - vLeft * 65, -180, 180);
+      const fFwd = THREE.MathUtils.clamp(-dFwd * 240 - vFwd * 65, -180, 180) * assist;
+      const fLeft = THREE.MathUtils.clamp(-dLeft * 240 - vLeft * 65, -180, 180) * assist;
       pelvis.vel.x += (this.vFwd.x * fFwd + this.vLeft.x * fLeft) * pelvis.invMass * dt;
       pelvis.vel.z += (this.vFwd.z * fFwd + this.vLeft.z * fLeft) * pelvis.invMass * dt;
     }
 
     // Hips hold neutral straight legs locally under the upright pelvis
-    for (const hipIdx of [J.HIP_L, J.HIP_R]) {
+    for (const hipIdx of HIPS) {
       const m = motors[hipIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -327,7 +360,7 @@ export class BalanceController {
     }
 
     // Slight natural knee flexion
-    for (const kneeIdx of [J.KNEE_L, J.KNEE_R]) {
+    for (const kneeIdx of KNEES) {
       const m = motors[kneeIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -338,7 +371,7 @@ export class BalanceController {
     }
 
     // Ankles act as damped torsional springs (EP 1 392 556 B1) keeping feet flat on floor
-    for (const ankleIdx of [J.ANKLE_L, J.ANKLE_R]) {
+    for (const ankleIdx of ANKLES) {
       const m = motors[ankleIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -384,13 +417,17 @@ export class BalanceController {
     const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(torsoPitch, this.config.desiredYaw, torsoRoll, 'YXZ'));
     const gY = heightAt ? heightAt(s.com.x, s.com.z) : 0;
     const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.035;
-    rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 150, 20, targetPelvisY, 240, 28);
+    const assist = this.assistScale();
+    if (assist > 0) {
+      rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 150 * assist, 20 * assist, targetPelvisY, 240 * assist, 28 * assist);
+    }
 
-    // Braking impulse when the newly planted foot lands ahead of COM (captures forward/lateral momentum)
-    if (s.leftFootContact || s.rightFootContact) {
+    // Root assist: horizontal braking force applied directly to the pelvis while a foot is grounded
+    // (external, clamped to ±160 N; captures forward/lateral momentum after a protective step).
+    if (assist > 0 && (s.leftFootContact || s.rightFootContact)) {
       const pelvis = rig.bodies[B.PELVIS];
-      const brakeFwd = THREE.MathUtils.clamp(-vFwd * 52, -160, 160);
-      const brakeLeft = THREE.MathUtils.clamp(-vLeft * 52, -160, 160);
+      const brakeFwd = THREE.MathUtils.clamp(-vFwd * 52, -160, 160) * assist;
+      const brakeLeft = THREE.MathUtils.clamp(-vLeft * 52, -160, 160) * assist;
       pelvis.vel.x += (this.vFwd.x * brakeFwd + this.vLeft.x * brakeLeft) * pelvis.invMass * dt;
       pelvis.vel.z += (this.vFwd.z * brakeFwd + this.vLeft.z * brakeLeft) * pelvis.invMass * dt;
     }
@@ -470,7 +507,7 @@ export class BalanceController {
     const motors = rig.motors;
 
     // Spine & chest hold upright posture relative to pelvis
-    for (const idx of [J.SPINE, J.CHEST]) {
+    for (const idx of SPINE_CHEST) {
       const m = motors[idx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -481,7 +518,7 @@ export class BalanceController {
     }
 
     // Neck & head stay level looking forward
-    for (const idx of [J.NECK, J.HEAD]) {
+    for (const idx of NECK_HEAD) {
       const m = motors[idx];
       m.worldSpace = false;
       m.driveParentWorld = false;
@@ -517,7 +554,7 @@ export class BalanceController {
 
     // Slight natural elbow bend (NASA NBP-like relaxed bend, deeper during stumble)
     const elbowBend = -(0.28 + wm * 0.45);
-    for (const eIdx of [J.ELBOW_L, J.ELBOW_R]) {
+    for (const eIdx of ELBOWS) {
       const m = motors[eIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;

@@ -99,6 +99,7 @@ export {
   DmsLearnedTracker,
   distillMlpPolicy,
   buildDefaultResidualPolicy,
+  getDefaultResidualPolicy,
   DEFAULT_LEARNED_STYLE,
   LEARNED_OBS_DIM,
   LEARNED_ACTION_DIM,
