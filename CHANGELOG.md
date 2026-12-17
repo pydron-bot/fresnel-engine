@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 6.28.0
 
 ### 7.0 split, Step 5: genre-kit barrels & subpath exports (`fresnel-engine/<kit>`)
 - Added five additive genre-kit entrypoints: `fresnel-engine/urban`, `fresnel-engine/vehicles`, `fresnel-engine/characters`, `fresnel-engine/combat`, and `fresnel-engine/stylized` (`src/kits/<kit>/index.ts`), wired into `vite.lib.config.ts`, `package.json` `exports`, `tsconfig.examples.json` `paths`, `vite.config.ts`, and `vitest.config.ts`.

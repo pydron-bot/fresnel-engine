@@ -38,6 +38,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.26.0 | Fixes found while building the feature pages: terrain patch-border lines, virtual shadow map pages after a camera move, SSR reflectivity on shared shaders, volumetric light with a still camera, GI bounce tinted by albedo (new `gi.uniforms.uStrength`), lightning under volumetric clouds |
 | 6.26.1 | Feature pages: loading screens with each page's start-up steps and progress (errors shown instead of a black screen); pages that drive the renderer directly size their canvas with `bindViewportResize`, so iPhone Safari no longer shows them blank until the first tap |
 | 6.27.0 | 7.0 split Step 4 complete (9/9 Render Lab exhibits moved out of `src/` into `examples/render-lab/exhibits/`; `computeGpu.ts` and `perfLab.ts` removed from `fresnel-engine/webgpu`, while `SoftwareVrsNode` and `buildBatchHDebugNode` stay exported via `post/vrs`) |
+| 6.28.0 | 7.0 split Step 5 complete (5 additive genre-kit subpath exports: `fresnel-engine/{urban,vehicles,characters,combat,stylized}` in `src/kits/`, `vite.lib.config.ts`, `package.json` `exports`, and in-repo aliases; transitional root re-exports kept until `7.0.0`); mobile panel scroll/width fixes |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
