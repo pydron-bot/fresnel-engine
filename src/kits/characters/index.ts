@@ -122,4 +122,13 @@ export {
   type DmsPresetContext,
   type DmsPresetResult,
 } from '../../physics/dmsPresets';
+export {
+  EnvironmentReactionController,
+  DEFAULT_ENVIRONMENT_REACTION_CONFIG,
+  sampleWalkableHeight,
+  type EnvironmentReactionConfig,
+  type EnvironmentReactionGeometry,
+  type EnvironmentReactionState,
+  type EnvironmentReactionTelemetry,
+} from '../../physics/environmentReaction';
 export * from '../../assets/humanoid/index';

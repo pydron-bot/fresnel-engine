@@ -101,6 +101,7 @@ const KIT_CHARACTERS = new Set([
   'physics/dmsHybridTracking.ts',
   'physics/dmsLearnedPolicy.ts',
   'physics/dmsPresets.ts',
+  'physics/environmentReaction.ts',
 ]);
 
 const KIT_COMBAT = new Set([

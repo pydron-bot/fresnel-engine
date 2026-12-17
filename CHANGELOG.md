@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Environment-Aware Humanoid Locomotion Reactions
+- Added `EnvironmentReactionController` and `sampleWalkableHeight` (`src/physics/environmentReaction.ts`, exported from `fresnel-engine/characters`) for real-time humanoid awareness of 3D geometry while walking/running:
+  - **Stairs:** detects climbable steps (`<= 0.38 m`) ahead so the character smoothly ascends and descends staircases with slope-matched torso lean and gait-synced high knee lift.
+  - **Wall / Pillar Hand-Brace:** probes ahead for tall walls and pillars (`BoxCollider3D` / `CylinderCollider3D`) and raises both arms forward with dorsiflexed palms and progressive elbow compression as distance closes.
+  - **Low-Obstacle Automatic Hop:** detects low barriers (`0.38–1.12 m`) while moving forward and automatically triggers an athletic hop with tucked hurdle knees to clear them cleanly.
+- Added `tests/environmentReaction.test.ts` (3 tests verifying 8-step stair climbing, wall/pillar hand-brace + turn-away release, and automatic low-barrier hopping).
+- Wired `EnvironmentReactionController`, a solid test wall (`2.2 m`), a low hurdle (`0.56 m`), and live reaction telemetry into `examples/features/active-ragdoll/`.
+
 ## 7.9.2
 
 ### Dynamic Motion Synthesis — Long-Run Stability: No More Thrashing Presets

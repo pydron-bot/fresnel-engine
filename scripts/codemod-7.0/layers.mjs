@@ -83,6 +83,7 @@ export const KIT_FILES = {
     'physics/dmsHybridTracking.ts',
     'physics/dmsLearnedPolicy.ts',
     'physics/dmsPresets.ts',
+    'physics/environmentReaction.ts',
   ],
   combat: ['kits/combat/index.ts', 'combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
   stylized: [
