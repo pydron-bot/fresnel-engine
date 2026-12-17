@@ -25,8 +25,17 @@ const {
   normalWorld, positionWorld, property, select, sign, smoothstep, step, texture, textureLoad, vec2, vec3, vec4,
 } = TSL as any;
 import {
-  addWorldLight, blastFlash, lampGlints, puddleOverlayNode, sirenWash, streetLight, worldLight, type PuddleUniforms,
+  puddleOverlayNode,
+  type PuddleUniforms,
 } from '../../../src/index';
+import {
+  addWorldLight,
+  blastFlash,
+  lampGlints,
+  sirenWash,
+  streetLight,
+  worldLight,
+} from '../../../src/kits/urban/index';
 import { fx } from '../../../src/webgpu/core/shaderfx';
 import { laneOf, ruralRoad, type Pose, type RoadGraph, type RoadKind } from './roadGraph';
 import { CROSSWALK_HALF, crosswalkS, stopLineBack } from './crosswalks';

@@ -14,11 +14,6 @@
 import * as THREE from 'three/webgpu';
 import {
   AudioBus,
-  AutopilotDriver,
-  BoatActor,
-  CharacterActor,
-  RAGDOLL_JOINTS,
-  type RagdollMode,
   CollisionWorld,
   DecalSystem,
   EngineLoop,
@@ -31,13 +26,22 @@ import {
   PointSpriteCloud,
   TerrainSystem,
   TouchControls,
-  VehicleActor,
   WaterSurface,
   WeatherSystem,
   WindField,
   type QualityTier,
   type WeatherMode,
 } from '../../src/index';
+import {
+  AutopilotDriver,
+  BoatActor,
+  VehicleActor,
+} from '../../src/kits/vehicles/index';
+import {
+  CharacterActor,
+  RAGDOLL_JOINTS,
+  type RagdollMode,
+} from '../../src/kits/characters/index';
 import { CAMPFIRE_POS, createWorldQuery, GamePipeline, GameSky } from '../../src/webgpu';
 
 const WATER_Y = 0.0;

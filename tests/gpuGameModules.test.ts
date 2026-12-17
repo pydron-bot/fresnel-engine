@@ -14,12 +14,14 @@ import {
   PointSpriteCloud,
   ParticleSystem,
   TerrainSystem,
-  VehicleActor,
   WaterSurface,
   WeatherSystem,
   WindField,
   type WaveMath,
 } from '../src/index';
+import {
+  VehicleActor,
+} from '../src/kits/vehicles/index';
 import { cloneFeatures, fx, fxOf } from '../src/webgpu/core/shaderfx';
 import { SILHOUETTE_RIM_ID } from '../src/webgpu/materials/surfaceFx';
 

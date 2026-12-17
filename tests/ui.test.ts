@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   SaveStore,
-  projectToRadar,
   computeStickAxes,
+  DebugDiagnostics,
+} from '../src/index';
+import {
+  projectToRadar,
   worldToMapPixel,
   mapPixelToWorld,
-  DebugDiagnostics,
   createGlassTowerFacadePbrMaps,
   createBrickFacadePbrMaps,
   createRooftopPbrMaps,
@@ -18,7 +20,7 @@ import {
   createCarDetailPbrMaps,
   createHazardConcretePbrMaps,
   createOceanRipplePbrMaps,
-} from '../src/index';
+} from '../src/kits/urban/index';
 import type { DiagnosticsPipeline } from '../src/ui/debugDiagnostics';
 
 describe('Fresnel Engine v0.8.0 — SaveStore & MinimapRadar projection', () => {

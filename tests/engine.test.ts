@@ -6,10 +6,12 @@ import {
   WindField,
   WaterSurface,
   TerrainSystem,
-  BoatActor,
-  VehicleActor,
   computeSafePixelRatio,
 } from '../src/index';
+import {
+  BoatActor,
+  VehicleActor,
+} from '../src/kits/vehicles/index';
 import { holdShadows } from '../src/webgpu';
 
 describe('Fresnel Engine (fresnel-engine) v0.3.1', () => {

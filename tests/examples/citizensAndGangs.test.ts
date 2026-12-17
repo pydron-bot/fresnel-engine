@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { RoadGraph, SidewalkCrowdSim } from '../../src';
+import { RoadGraph, SidewalkCrowdSim } from '../../src/kits/urban';
 import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
 import {
   BARK_CUES,

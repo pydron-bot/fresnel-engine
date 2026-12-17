@@ -36,7 +36,7 @@ import {
 import { CrossingMist } from './crossingMist';
 import { crossingRoads } from './crossing';
 import { graphFromMap } from './island/islandMap';
-import type { CityMapFile } from '../../src/index';
+import type { CityMapFile } from '../../src/kits/urban/index';
 
 /** The mist closes this fast before the reload, s. */
 const CLOSE_TIME = 0.35;

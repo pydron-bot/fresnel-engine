@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import { abs, attribute, float, fract, max, mix, sin, smoothstep, step, uniform, uv, vec3 } from 'three/tsl';
-import type { Ramp } from '../../src/index';
+import type { Ramp } from '../../src/kits/vehicles/index';
 
 /** A unit wedge: footprint 1×1 centred on the origin, rising from 0 at z = -0.5 to 1 at z = +0.5 (`aFace`: 0 slope, 1 sides, 2 back). */
 function wedge(): THREE.BufferGeometry {

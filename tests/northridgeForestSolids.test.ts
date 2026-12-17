@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CollisionWorld, type CityMapFile } from '../src/index';
+import { CollisionWorld } from '../src/index';
+import { type CityMapFile } from '../src/kits/urban/index';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField, islandBounds } from '../examples/curbside-city/island/islandGround';
 import { FOREST_KINDS, UNDER_KINDS, forestIsland, forestSolids, scatterForest } from '../examples/curbside-city/island/forest';

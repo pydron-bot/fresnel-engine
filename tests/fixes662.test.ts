@@ -3,9 +3,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import {
-  RoadGraph,
-  SidewalkCrowdSim,
-  TrafficSystem,
   WeatherSystem,
   PerfProbe,
   bakeInstancedModel,
@@ -17,16 +14,23 @@ import {
   fitShadowBox,
   SHADOW_SIZE_STEP,
   GLOW,
+  createSkyState,
+  sampleSky,
+  type GlowSprites,
+} from '../src/index';
+import {
+  RoadGraph,
+  SidewalkCrowdSim,
+  TrafficSystem,
+  type CityMapFile,
+} from '../src/kits/urban/index';
+import {
   LIGHTS_LINGER,
   createCarLightTrack,
-  createSkyState,
   drawCarLights,
   lampsOn,
-  sampleSky,
   trackCarLights,
-  type GlowSprites,
-  type CityMapFile,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import { guardTimerQueries, timerQueryMayBegin } from '../src/webgpu/core/timing';
 import { SHADOW_DIR_STEP } from '../src/webgpu/game/gameSky';
 import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';

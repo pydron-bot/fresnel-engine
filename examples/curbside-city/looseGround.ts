@@ -28,8 +28,10 @@ import {
   type GroundRide,
   type Surface,
   type SurfaceSampler,
+} from '../../src/kits/urban/index';
+import {
   type VehicleState,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
 import { Centrelines, type RampMapSource } from './ramps';
 
 /** What the ground lookup reads of a Curbside map file (`maps/*.json`, the original's format). */

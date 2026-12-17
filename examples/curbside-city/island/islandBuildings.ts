@@ -12,7 +12,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { addWorldLight, worldLight, type CityMapFile } from '../../../src/index';
+import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { islandEnv, srgb, ubCloudShade, ubHash, ubNoise, type N } from './ubTsl';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

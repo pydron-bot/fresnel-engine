@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
-  BoatActor,
-  CharacterActor,
   ClothSimulation,
   CollisionWorld,
   DebrisSystem,
@@ -10,13 +8,21 @@ import {
   FluidSmokeSim,
   InputManager,
   SeededRandom,
+  type ResolveResult,
+} from '../src/index';
+import {
+  BoatActor,
   VehicleActor,
+} from '../src/kits/vehicles/index';
+import {
+  CharacterActor,
+} from '../src/kits/characters/index';
+import {
   resolveHitscan,
   stepProjectile,
   type BallisticProjectile,
   type HitTarget,
-  type ResolveResult,
-} from '../src/index';
+} from '../src/kits/combat/index';
 import { TEST_ROCKET } from './fixtures/engineFixtures';
 import { radialDeadzone } from '../src/core/input';
 

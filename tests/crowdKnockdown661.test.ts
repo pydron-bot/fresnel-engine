@@ -5,15 +5,17 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
-  CharacterActor,
   PED_BODY_GAP,
   PED_PLAYER_GAP,
-  RAGDOLL_REST_HEIGHT,
   RoadGraph,
   SidewalkCrowdSim,
   crossingPoint,
   type CrossingVehicleView,
-} from '../src/index';
+} from '../src/kits/urban/index';
+import {
+  CharacterActor,
+  RAGDOLL_REST_HEIGHT,
+} from '../src/kits/characters/index';
 import { KNOCK_DEFAULT, KNOCK_WATCHDOG, PlayerKnockdown } from '../examples/curbside-city/knockdown';
 
 const DT = 1 / 60;

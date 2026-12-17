@@ -14,6 +14,18 @@ import type { CurbsideFxSink } from './curbsideFx';
 const fpMuzzleAt = new THREE.Vector3();
 const fpTracerAt = new THREE.Vector3();
 import {
+  type AudioBus,
+  type CollisionWorld,
+  type DebrisSystem,
+  type DecalSystem,
+  type ParticleSystem,
+} from '../../src/index';
+import {
+  createUrbanMetalPbrMaps,
+  type SidewalkPed as PedestrianAgent,
+  type TrafficAgent,
+} from '../../src/kits/urban/index';
+import {
   BLASTS,
   DROP_BEHIND,
   FIRE_LIFE,
@@ -23,24 +35,18 @@ import {
   Stingers,
   blastFalloff,
   bodyDistance,
-  createUrbanMetalPbrMaps,
   fireReach,
   stingerAcross,
-  type AudioBus,
   type BlastKind,
   type StingerPlace,
   type StingerRoads,
-  type CollisionWorld,
-  type DebrisSystem,
-  type DecalSystem,
-  type DynamicFlashLights,
-  type ParticleSystem,
-  type SidewalkPed as PedestrianAgent,
-  type TrafficAgent,
   type CarBody,
   type DamageState,
   type VehicleState,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
+import {
+  type DynamicFlashLights,
+} from '../../src/kits/stylized/index';
 
 export type WeaponId =
   | 'fists'

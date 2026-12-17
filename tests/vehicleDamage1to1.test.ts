@@ -4,6 +4,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
+  RoadGraph,
+  SurfaceRoads,
+  TrafficSystem,
+} from '../src/kits/urban/index';
+import {
   ATTRIBUTION_SECONDS,
   BLASTS,
   BURN_RATE,
@@ -15,7 +20,6 @@ import {
   PLAYER_CAR_FUSE,
   PLAYER_CRASH_SHARE,
   RIM_STREAK,
-  RoadGraph,
   SMOKE_AT,
   STINGER_BITES,
   STINGER_LENGTH,
@@ -30,8 +34,6 @@ import {
   STINGER_PULL,
   STUNG_STALL,
   Stingers,
-  SurfaceRoads,
-  TrafficSystem,
   WRECK_SMOULDER,
   applyDamage,
   blamesPlayer,
@@ -66,7 +68,7 @@ import {
   type DamageState,
   type Stinger,
   type VehicleState,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import { CarPartMaterial } from '../src/assets/carShading';
 import { buildTaggedArchetypeGeometry, VehicleGlbLibrary } from '../src/assets/vehicleGlb';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';

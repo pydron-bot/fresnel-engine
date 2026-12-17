@@ -6,7 +6,7 @@
  * own centreline (`island/roadGraph.ts`, the curve the paving draws): one lane each way, no junctions on it (a node
  * with two roads is passed straight through), its kind, width, lanes and limit kept. Pure: no three.js.
  */
-import type { CityMapFile } from '../../src/index';
+import type { CityMapFile } from '../../src/kits/urban/index';
 import { graphFromMap } from './island/islandMap';
 
 /** A shape node every this many metres along a causeway's centreline (bends of a few degrees between them). */

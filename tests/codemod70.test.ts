@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
+import ts from 'typescript';
 import { resolve } from 'node:path';
 import { KIT_FILES, KIT_ORDER } from '../scripts/codemod-7.0/layers.mjs';
 import {
@@ -46,6 +47,32 @@ describe('7.0 codemod: layer table and symbol map', () => {
     expect(committed).not.toBeNull();
     const updated = serializeSymbolMap(mergeSymbolMaps(committed, buildSymbolMap(ROOT)));
     expect(readFileSync(MAP_PATH, 'utf8')).toBe(updated);
+  }, 60_000);
+
+  it('has every name it moves exported by that kit barrel (types included)', () => {
+    const map = JSON.parse(readFileSync(MAP_PATH, 'utf8')) as SymbolMap;
+    const files = KIT_ORDER.map((k) => resolve(ROOT, 'src/kits', k, 'index.ts'));
+    const program = ts.createProgram(files, {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+      skipLibCheck: true,
+      noEmit: true,
+      types: [],
+    });
+    const checker = program.getTypeChecker();
+    const exported = new Map<string, Set<string>>();
+    for (const [i, kit] of KIT_ORDER.entries()) {
+      const sym = checker.getSymbolAtLocation(program.getSourceFile(files[i])!)!;
+      exported.set(`fresnel-engine/${kit}`, new Set(checker.getExportsOfModule(sym).map((s) => s.getName())));
+    }
+    const missing: string[] = [];
+    for (const [source, names] of Object.entries(map.entries)) {
+      for (const [name, target] of Object.entries(names)) {
+        if (target !== source && !exported.get(target)?.has(name)) missing.push(`${name} → ${target}`);
+      }
+    }
+    expect(missing).toEqual([]);
   }, 60_000);
 
   it('keeps names the entry points stop exporting (the map is a record of 6.x)', () => {

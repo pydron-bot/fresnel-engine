@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { RoadGraph, TrafficSystem } from '../src';
+import { RoadGraph, TrafficSystem } from '../src/kits/urban';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
 import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';

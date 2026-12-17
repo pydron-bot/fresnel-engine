@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { CharacterActor, CollisionWorld, CrowdSystem, MapCityBuilder, TrafficSystem, type CityMapFile } from '../src/index';
+import { CollisionWorld } from '../src/index';
+import { CrowdSystem, MapCityBuilder, TrafficSystem, type CityMapFile } from '../src/kits/urban/index';
+import { CharacterActor } from '../src/kits/characters/index';
 import {
   ALL_PERKS,
   SHOP_ITEMS,
@@ -41,9 +43,9 @@ import {
   stepCurbsideCar,
   type PhysicsCarState,
 } from '../examples/curbside-city/curbsidePhysics';
-import type { CarContact } from '../src/index';
+import type { CarContact } from '../src/kits/vehicles/index';
 import { CurbsideCameraRig } from '../examples/curbside-city/curbsideCamera';
-import { RoadGraph } from '../src/index';
+import { RoadGraph } from '../src/kits/urban/index';
 
 describe('Fresnel Engine v4.0.0 — Full 1:1 Curbside Parity (All 4 Maps, 25 Vehicles, 31 Jobs, Audio & Police)', () => {
   it('loads all 4 Curbside maps (city, lowkey, northridge, testlake) into MapCityBuilder cleanly', () => {

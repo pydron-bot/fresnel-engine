@@ -1,4 +1,4 @@
-import { carCircles, type VehicleState } from '../../src/index';
+import { carCircles, type VehicleState } from '../../src/kits/vehicles/index';
 
 const ca: { x: number; z: number }[] = [];
 const cb: { x: number; z: number }[] = [];

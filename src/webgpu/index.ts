@@ -89,15 +89,8 @@ export { toNodeMaterial, hasNodeTwin } from './materials/toNodeMaterial';
 // ---- Compute: triangle BVH (Render Lab's computeGpu/perfLab exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './compute/bvhRt';
 
-// ---- Stylized (Sign Off): banded toon + rim + outlines + planar reflections, flash lights, broadcast VHS/CRT post
-export * from './stylized/flashLights';
-export * from './stylized/stylizedShaders';
-export * from './stylized/broadcastPost';
-export * from './stylized/printedConstruction';
-
-// ---- Grade, Bloom & Neon Reflections (standalone TSL/WebGPU modules)
+// ---- Grade & Bloom (standalone TSL/WebGPU modules; neon reflections are in `fresnel-engine/urban`)
 export * from './grade/agxGrade';
-export * from './grade/neonReflect';
 
 // ---- Tools: diagnostics, benchmark types/baselines, shader feature panel
 export * from './tools/diagnostics';

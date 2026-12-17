@@ -10,7 +10,8 @@
  * 30 m/s, and a 1.5 stick curve (Original Curbside hands keys and sticks to the car as they are; that's every slider at
  * its "original" end).
  */
-import { RAW_STEER, type HandlingTuning, type SteerShaping } from '../../src/index';
+import { RAW_STEER, type SteerShaping } from '../../src/index';
+import { type HandlingTuning } from '../../src/kits/vehicles/index';
 
 export interface HandlingSettings {
   /** Seconds for a held steering key to turn the wheel fully (0: at once, the original). */

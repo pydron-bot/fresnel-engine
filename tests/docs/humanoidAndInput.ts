@@ -4,16 +4,20 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  buildHumanoid,
-  CharacterActor,
   ActionInput,
   GameCameraRig,
+} from 'fresnel-engine';
+import {
   tuneSpec,
   NEUTRAL_HANDLING,
   type HandlingTuning,
   type VehicleSpec,
+} from 'fresnel-engine/vehicles';
+import {
+  buildHumanoid,
+  CharacterActor,
   type HumanoidAssetSpec,
-} from 'fresnel-engine';
+} from 'fresnel-engine/characters';
 
 /** §13.5 — 18-bone procedural humanoid rig & GLB-ready asset (`kit:characters`). */
 export function snippetHumanoidRig(spec: HumanoidAssetSpec) {

@@ -13,12 +13,16 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  CharacterActor,
   CollisionWorld,
-  RAGDOLL_ACTIVE_LIMIT,
-  createDamage,
   type QualityTier,
 } from '../src/index';
+import {
+  createDamage,
+} from '../src/kits/vehicles/index';
+import {
+  CharacterActor,
+  RAGDOLL_ACTIVE_LIMIT,
+} from '../src/kits/characters/index';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/rig';
 import { CurbsideCarDamage, type DamageCar } from '../examples/curbside-city/carDamage';
 import { CURBSIDE_FLIPBOOK_KINDS, CurbsideFx, RecordingFx } from '../examples/curbside-city/curbsideFx';
@@ -331,7 +335,7 @@ describe('6.9.0: the 6.7.2 arrest still kneels', () => {
 
 describe('6.9.0: a crowd body follows its ragdoll, then eases back into the clips', () => {
   it('CharacterModel.followRig: the bones take the ragdoll rig, the hand-back lies down and blends out', async () => {
-    const { CharacterBatch } = await import('../src/index');
+    const { CharacterBatch } = await import('../src/kits/characters/index');
     const buf = readFileSync(resolve(__dirname, '../examples/public/assets/curbside/ped_stocky.glb'));
     const gltf = await new GLTFLoader().parseAsync(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '');
     const batch = new CharacterBatch('', 'ped_stocky');

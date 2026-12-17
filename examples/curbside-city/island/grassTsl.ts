@@ -7,7 +7,7 @@ import * as TSL from 'three/tsl';
 // TSL's typings fight a shader this size (int/float/bool unions): checked by building it on both backends.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const { dot, float, floor, fwidth, If, length, max, mix, select, smoothstep, step, vec2, vec3 } = TSL as any;
-import { worldLight } from '../../../src/index';
+import { worldLight } from '../../../src/kits/urban/index';
 import { islandEnv, mat2mul, srgb, ubFbm, ubHash, ubNoise, type N } from './ubTsl';
 
 /** `islandGrass(w, sand)`: sand is the signed distance into the beach's sand (−100 well inland). */

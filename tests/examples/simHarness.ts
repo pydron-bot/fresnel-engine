@@ -9,7 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
-import { AreaMap, RoadGraph, SeededRandom, type CityMapFile, type CrowdCombatEvent, type WildlifeMode } from '../../src/index';
+import { SeededRandom } from '../../src/index';
+import { AreaMap, RoadGraph, type CityMapFile, type CrowdCombatEvent, type WildlifeMode } from '../../src/kits/urban/index';
 import type { CurbsideSimAdapter } from './curbsideAdapter';
 
 export function loadCurbsideMap(id: string): CityMapFile {

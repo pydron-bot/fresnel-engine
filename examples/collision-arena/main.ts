@@ -5,7 +5,6 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  AutopilotDriver,
   CollisionWorld,
   EngineLoop,
   EventBus,
@@ -13,9 +12,12 @@ import {
   InputManager,
   SceneManager,
   TouchControls,
-  VehicleActor,
   type GameScene,
 } from '../../src/index';
+import {
+  AutopilotDriver,
+  VehicleActor,
+} from '../../src/kits/vehicles/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
 
 interface ArenaEvents {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CharacterBodies } from '../../src/index';
+import { CharacterBodies } from '../../src/kits/characters/index';
 import {
   BODY_KINDS,
   CURBSIDE_CHARACTER_BODIES,

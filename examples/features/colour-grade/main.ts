@@ -6,9 +6,20 @@
 import * as THREE from 'three/webgpu';
 import { Fn, mix, screenUV, texture, uniform, uv, vec4 } from 'three/tsl';
 import {
-  agxGradeNode, backendFromUrl, createAgxGradeUniforms, DEFAULT_AGX_GRADE_TUNING, gpu, NeonReflectRenderer, packNeonSources,
-  createSkyState, sampleSky, type AgxGradeTuning, type NeonSourceInput,
+  agxGradeNode,
+  backendFromUrl,
+  createAgxGradeUniforms,
+  DEFAULT_AGX_GRADE_TUNING,
+  gpu,
+  createSkyState,
+  sampleSky,
+  type AgxGradeTuning,
 } from '../../../src/index';
+import {
+  NeonReflectRenderer,
+  packNeonSources,
+  type NeonSourceInput,
+} from '../../../src/kits/urban/index';
 import { ROOF_NEON_BY_DISTRICT, SHOP_NEON_COLOURS } from '../../curbside-city/lookData';
 import { CurbsideEnergyBloom } from '../../look-grade/curbsideBloom';
 import { bindViewportResize } from '../../../src/index';

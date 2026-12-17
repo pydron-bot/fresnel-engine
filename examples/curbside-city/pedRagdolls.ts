@@ -17,14 +17,16 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  type CollisionWorld,
+  type QualityTier,
+} from '../../src/index';
+import {
   CharacterActor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
   RagdollBudgetPool,
   type CharacterModel,
-  type CollisionWorld,
-  type QualityTier,
-} from '../../src/index';
+} from '../../src/kits/characters/index';
 
 /** What knocked a pedestrian down (the ragdoll's push). */
 export type PedKnockCause = 'car' | 'blast' | 'shot' | 'melee' | 'other';

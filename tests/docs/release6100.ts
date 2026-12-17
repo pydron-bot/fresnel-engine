@@ -4,15 +4,19 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  ActiveRagdollController,
-  RagdollBudgetPool,
   EffectsSystem,
+  type QualityTier,
+} from 'fresnel-engine';
+import {
   MapCityBuilder,
   PropInstancer,
   type CityMapFile,
   type MapPropDef,
-  type QualityTier,
-} from 'fresnel-engine';
+} from 'fresnel-engine/urban';
+import {
+  ActiveRagdollController,
+  RagdollBudgetPool,
+} from 'fresnel-engine/characters';
 import { CurbsideFx } from '../../examples/curbside-city/curbsideFx';
 import { graphFromMap } from '../../examples/curbside-city/island/islandMap';
 import { buildPavingGeometry, buildDecks } from '../../examples/curbside-city/island/islandPaving';

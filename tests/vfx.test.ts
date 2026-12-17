@@ -4,9 +4,13 @@ import * as GPU from 'three/webgpu';
 import {
   ParticleSystem,
   WeatherSystem,
-  PrintedConstruction,
-  ShieldDomes,
   DecalSystem,
+} from '../src/index';
+import {
+  ShieldDomes,
+} from '../src/kits/combat/index';
+import {
+  PrintedConstruction,
   DynamicFlashLights,
   FLASH_SLOTS,
   createStylizedRimController,
@@ -15,7 +19,7 @@ import {
   setStylizedOutlineSize,
   createReflectionPlane,
   addPlanarReflection,
-} from '../src/index';
+} from '../src/kits/stylized/index';
 
 describe('Fresnel Engine v0.5.0 — ParticleSystem & WeatherSystem', () => {
   it('pools, updates, and expires soft & additive particles cleanly', () => {

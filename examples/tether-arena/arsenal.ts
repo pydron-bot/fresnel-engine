@@ -4,7 +4,7 @@
  * Engineer/Sentry, Infiltrator/Cloak, Support/Nanite Pulse), consumed through the engine's generic
  * `WeaponSpec` / `RoleSpec` shapes, `resolveHitscan` and `stepProjectile`.
  */
-import type { RoleSpec, WeaponSpec } from '../../src/index';
+import type { RoleSpec, WeaponSpec } from '../../src/kits/combat/index';
 
 export type TetherWeaponId = 'carbine' | 'scatter' | 'hydra' | 'pistol' | 'blade' | 'smg' | 'rail' | 'mortar';
 export type TetherRoleId = 'assault' | 'engineer' | 'infiltrator' | 'support';

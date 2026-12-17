@@ -2,7 +2,7 @@
  * Curbside map styling data: the Low Key / Northridge cottage wall & roof palettes (`lowKey.ts`) indexed
  * by a lot's `wall` / `roof` fields, passed to the engine's `MapCityBuilder` and the visual-parity builder.
  */
-import type { MapCityBuilderOptions } from '../../src/index';
+import type { MapCityBuilderOptions } from '../../src/kits/urban/index';
 
 export const ISLAND_WALL_PALETTE: readonly number[] = [
   0xf4c7b8, 0xf7e3a1, 0xb9e4d0, 0xa9d2ef, 0xf2b5c9, 0xefe9dc,

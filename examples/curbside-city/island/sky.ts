@@ -20,7 +20,8 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { evalAgxGradeCpu, packAgxGradeUniforms, worldLight, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
+import { evalAgxGradeCpu, packAgxGradeUniforms, type AgxGradeTuning, type AgxGradeUniforms, type QualityTier } from '../../../src/index';
+import { worldLight } from '../../../src/kits/urban/index';
 import { NO_DEPTH } from '../../../src/webgpu/core/world';
 import { ubFbm, ubHash, type N } from './ubTsl';
 

@@ -4,7 +4,7 @@
  * dropped by armed civilians & gang members, and the district-name classifier used for crowd mood and
  * gang turf. Fed into the engine's generic `SidewalkCrowdSim` / `CityMood`.
  */
-import type { CrowdProfile } from '../../src/index';
+import type { CrowdProfile } from '../../src/kits/urban/index';
 
 export type CurbsideDistrictKind = 'downtown' | 'oldtown' | 'arts' | 'industrial' | 'residential';
 

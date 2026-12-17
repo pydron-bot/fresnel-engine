@@ -4,7 +4,8 @@
  * (`examples/curbside-city/citizensAndGangs.ts` — Phase 4 `v4.8.0`).
  */
 import * as THREE from 'three/webgpu';
-import type { BodyKind, Outfit as CharacterOutfit, SidewalkCrowdSim, SidewalkPed } from '../../src/index';
+import type { SidewalkCrowdSim, SidewalkPed } from '../../src/kits/urban/index';
+import type { BodyKind, Outfit as CharacterOutfit } from '../../src/kits/characters/index';
 import type { CurbsideDistrictKind as DistrictKind } from './crowdProfile';
 import { pickCrowdBody, randomCrowdOutfit } from './characterProfile';
 

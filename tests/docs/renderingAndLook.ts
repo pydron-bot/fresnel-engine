@@ -13,10 +13,12 @@ import {
   createAgxGradeUniforms,
   agxGradeNode,
   AGX_GRADE_PRESETS,
+} from 'fresnel-engine/webgpu';
+import {
   NeonReflectRenderer,
   packNeonSources,
   type NeonSourceInput,
-} from 'fresnel-engine/webgpu';
+} from 'fresnel-engine/urban';
 
 /** §13.1 — Custom AgX colour grade (`toneMapNode`) + threshold bloom (`core`). */
 export async function snippetAgxGradeAndBloom(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {

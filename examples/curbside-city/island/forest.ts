@@ -9,7 +9,7 @@
  *
  * Drawn from forest.glb's own models (`forestModels.ts`'s `ForestRenderer`), near the player only.
  */
-import type { CityMapFile } from '../../../src/index';
+import type { CityMapFile } from '../../../src/kits/urban/index';
 import { RURAL, ruralAt, type IslandField } from './islandField';
 import { reliefEdges, reliefHeight, reliefInside, type Relief } from './relief';
 import type { RoadGraph } from './roadGraph';

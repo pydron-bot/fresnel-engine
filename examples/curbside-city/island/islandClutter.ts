@@ -15,7 +15,8 @@
  * Pure data: feed the returned `ClutterProp[]` into `PropInstancer` (`addStatic`), optionally
  * filtered for `phone` tier via `filterClutterForTier` to stay well inside the 165-draw / 310k-tri budget.
  */
-import type { CityMapFile, MapLotDef, MapPadDef, MapPierDef, MapPropDef, QualityTier } from '../../../src/index';
+import type { QualityTier } from '../../../src/index';
+import type { CityMapFile, MapLotDef, MapPadDef, MapPierDef, MapPropDef } from '../../../src/kits/urban/index';
 import { coastDistance, type IslandField } from './islandField';
 import { createMapWetCheck, isUrbanCell, lotObstacleRects, type PowerSolidRect } from './powerLines';
 import type { Pose, RoadGraph } from './roadGraph';

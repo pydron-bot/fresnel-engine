@@ -30,7 +30,6 @@ import {
   DebugDiagnostics,
   DecalSystem,
   DebrisSystem,
-  DynamicFlashLights,
   EngineLoop,
   EngineProfiler,
   FirstPersonViewModelRig,
@@ -39,20 +38,25 @@ import {
   InputManager,
   lerpAngle,
   ParticleSystem,
-  resolveHitscan,
   SeededRandom,
-  stepProjectile,
   TerrainSystem,
   TouchControls,
   WaterSurface,
   WeatherSystem,
-  type BallisticProjectile,
-  type HitTarget,
   type QualityTier,
-  type RoleSpec,
   type ViewModelSlot,
   type WeatherMode,
 } from '../../src/index';
+import {
+  resolveHitscan,
+  stepProjectile,
+  type BallisticProjectile,
+  type HitTarget,
+  type RoleSpec,
+} from '../../src/kits/combat/index';
+import {
+  DynamicFlashLights,
+} from '../../src/kits/stylized/index';
 import { createWorldQuery, GamePipeline, GameSky } from '../../src/webgpu';
 import { ARSENAL, ROLES } from './arsenal';
 import { FloodlightRig } from './floodlights';

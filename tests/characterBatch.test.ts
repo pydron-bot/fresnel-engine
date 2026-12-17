@@ -7,7 +7,7 @@ import {
   ContactShadows,
   HeldWeapons,
   poseForWeapon,
-} from '../src/index';
+} from '../src/kits/characters/index';
 import { TEST_HELD_WEAPONS } from './fixtures/engineFixtures';
 
 function buildSyntheticRigAndClips(): { rig: THREE.Group; clips: THREE.AnimationClip[] } {

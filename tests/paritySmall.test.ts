@@ -16,7 +16,7 @@ import {
   syncOfficerToRagdollProxy,
   type OfficerRagdollSource,
 } from '../examples/curbside-city/pedRagdolls';
-import { CharacterActor, RAGDOLL_ACTIVE_LIMIT, type CharacterModel } from '../src/index';
+import { CharacterActor, RAGDOLL_ACTIVE_LIMIT, type CharacterModel } from '../src/kits/characters/index';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/rig';
 
 function makeStubCopModel(): CharacterModel {

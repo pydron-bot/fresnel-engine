@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   CollisionWorld,
+} from '../src/index';
+import {
   resolveHitscan,
   stepProjectile,
   type BallisticProjectile,
   type HitTarget,
-} from '../src/index';
+} from '../src/kits/combat/index';
 import { TEST_MORTAR } from './fixtures/engineFixtures';
 
 describe('Combat: cover-aware hitscan & ballistics', () => {

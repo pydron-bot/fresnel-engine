@@ -26,7 +26,7 @@ import {
   texture, uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { CityMapFile, MapLotDef } from '../../src/index';
+import type { CityMapFile, MapLotDef } from '../../src/kits/urban/index';
 import { sampleCurve } from './ramps';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any

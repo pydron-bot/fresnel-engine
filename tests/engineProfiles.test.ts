@@ -4,12 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  MusicDirector,
+  SeededRandom,
+} from '../src/index';
+import {
   CityMood,
   DEFAULT_CROWD_PROFILE,
   DEFAULT_TRAFFIC_PROFILE,
-  MusicDirector,
   RoadGraph,
-  SeededRandom,
   SidewalkCrowdSim,
   TrafficSystem,
   WildlifeHerdSystem,
@@ -20,7 +22,7 @@ import {
   trafficPaintHex,
   type CrowdCombatEvent,
   type CrowdProfile,
-} from '../src/index';
+} from '../src/kits/urban/index';
 import { TEST_DENSITY_PROFILE, TEST_SPECIES, TEST_TRAFFIC_PROFILE } from './fixtures/engineFixtures';
 
 describe('TrafficProfile injection', () => {

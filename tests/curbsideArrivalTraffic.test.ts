@@ -10,7 +10,7 @@ import * as THREE from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { RoadGraph } from '../src/ai/roadGraph';
 import { FAR_RESPAWNS_PER_BEAT, TrafficSystem } from '../src/ai/traffic';
-import type { CityMapFile } from '../src/index';
+import type { CityMapFile } from '../src/kits/urban/index';
 import { withCausewayShapeNodes } from '../examples/curbside-city/bridges';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { ARRIVE_AT, crossingRoads, pointIn } from '../examples/curbside-city/crossing';

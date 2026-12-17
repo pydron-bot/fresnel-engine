@@ -13,9 +13,18 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
-  ENGINE_VERSION, buildMountainReliefMesh, buildPixelWordQuads, drawPixelFontText, getMapLotHeight,
-  type CityMapFile, type CollisionWorld, type MapCityBuilder, type QualityTier,
+  ENGINE_VERSION,
+  type CollisionWorld,
+  type QualityTier,
 } from '../../src/index';
+import {
+  buildMountainReliefMesh,
+  buildPixelWordQuads,
+  drawPixelFontText,
+  getMapLotHeight,
+  type CityMapFile,
+  type MapCityBuilder,
+} from '../../src/kits/urban/index';
 import { ISLAND_ROOF_PALETTE } from './mapStyle';
 import { buildIslandShore } from './islandShore';
 import { buildLowKeyFidelity } from './lowKeyBuilder';

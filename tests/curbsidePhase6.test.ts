@@ -25,11 +25,12 @@ import {
   waterBodyCap,
   type SoftEmit,
 } from '../examples/curbside-city/curbsidePhase6';
-import { SNOW_SHARE, WATER_DISTURBER_CAPS, WeatherSystem, planSteamVents } from '../src/index';
+import { SNOW_SHARE, WATER_DISTURBER_CAPS, WeatherSystem } from '../src/index';
+import { planSteamVents } from '../src/kits/urban/index';
 import { fx } from '../src/webgpu/core/shaderfx';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { CityMapFile } from '../src/index';
+import type { CityMapFile } from '../src/kits/urban/index';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { coastDistance } from '../examples/curbside-city/island/islandField';

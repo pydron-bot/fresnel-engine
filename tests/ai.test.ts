@@ -1,19 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  AutopilotDriver,
   CollisionWorld,
   FlowFieldGrid,
-  RoadGraph,
-  TrafficSystem,
-  CrowdSystem,
-  VehicleActor,
   steerSeek,
   steerArrive,
   steerFlee,
   steerPursuit,
   steerSeparation,
 } from '../src/index';
+import {
+  RoadGraph,
+  TrafficSystem,
+  CrowdSystem,
+} from '../src/kits/urban/index';
+import {
+  AutopilotDriver,
+  VehicleActor,
+} from '../src/kits/vehicles/index';
 
 describe('Fresnel Engine v0.6.0 — RoadGraph, Steering & Traffic/Crowd AI', () => {
   it('builds a grid RoadGraph, cycles orthogonal traffic signals, and solves A* shortest paths', () => {

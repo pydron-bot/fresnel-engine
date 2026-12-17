@@ -16,7 +16,7 @@
  * `hoodEye` puts a vehicle's first-person eye at its nose (the hood / bumper view: the vehicle itself is hidden
  * from the camera, so nothing of its unmodelled inside shows), or over the bars of a bike, quad or snowmobile.
  */
-import type { CarDims } from '../../src/index';
+import type { CarDims } from '../../src/kits/vehicles/index';
 
 /** Mouse look, rad per pixel at sensitivity 1. */
 export const MOUSE_LOOK = 0.0022;

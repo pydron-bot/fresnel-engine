@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  ARCADE_GRAVITY,
   CollisionWorld,
-  PitCredit,
+} from '../src/index';
+import {
   RoadGraph,
   TrafficSystem,
+} from '../src/kits/urban/index';
+import {
+  ARCADE_GRAVITY,
+  PitCredit,
   collideVehicleStatic,
   collideVehicles,
   createVehicleState,
@@ -15,7 +19,7 @@ import {
   stepVehicle,
   type CarContact,
   type VehicleState,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import {
   ALL_VEHICLE_ARCHETYPES,
   VEHICLE_ARCHETYPE_SPECS,

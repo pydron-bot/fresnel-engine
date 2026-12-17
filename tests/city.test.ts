@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CityBuilder, CollisionWorld, RoadGraph } from '../src/index';
+import { CollisionWorld } from '../src/index';
+import { CityBuilder, RoadGraph } from '../src/kits/urban/index';
 
 describe('Fresnel Engine v0.7.0 — Procedural CityBuilder', () => {
   it('generates deterministic city blocks, colliders, and synced traffic signals', () => {

@@ -4,10 +4,14 @@
  * collides through the engine's 1:1 `collideVehicleStatic` / `collideVehicles`. Also the 4-mode police
  * pursuit controller (`route | chase | ram | pit | box`), scaling force (`UNITS_BY_STARS`) & `BustMeter`.
  */
-import type { CollisionWorld, RoadEdge, RoadGraph } from '../../src/index';
+import type { CollisionWorld } from '../../src/index';
+import type { RoadEdge, RoadGraph } from '../../src/kits/urban/index';
 import type { VehicleArchetype } from './economy';
-import { createDamage, type DamageState } from '../../src/index';
+import { createDamage, type DamageState } from '../../src/kits/vehicles/index';
 
+import {
+  type VehicleControls,
+} from '../../src/index';
 import {
   collideVehiclesFully,
   collideVehicleStatic,
@@ -16,10 +20,9 @@ import {
   tuneSpec,
   type CarContact,
   type HandlingTuning,
-  type VehicleControls,
   type VehicleState,
   type Tyres,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from './vehicles';
 
 /**

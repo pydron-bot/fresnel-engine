@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CityMapFile } from '../src/index';
+import type { CityMapFile } from '../src/kits/urban/index';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { HANDOFF_KEY, crossingRoads, pointIn, readHandoff, storeHandoff, type CrossingRoad, type HandoffStores } from '../examples/curbside-city/crossing';
 import { Crossing, waitingHandoff, type CrossingDeps, type CrossingPlayer } from '../examples/curbside-city/crossingRuntime';

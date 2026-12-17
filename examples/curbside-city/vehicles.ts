@@ -7,7 +7,7 @@
  * `VEHICLE_ARCHETYPE_SPECS` is the display view (label, top speed, HP, service role) derived from them:
  * nothing there is tuned independently.
  */
-import { ARCADE_SEDAN as SEDAN, makeBody, CAR_BODY, type CarBody, type VehicleSpec } from '../../src/index';
+import { ARCADE_SEDAN as SEDAN, makeBody, CAR_BODY, type CarBody, type VehicleSpec } from '../../src/kits/vehicles/index';
 import type { VehicleArchetype } from './economy';
 
 /** Driven only on a country map (main.ts leaves their models out elsewhere). */

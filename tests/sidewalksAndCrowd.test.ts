@@ -8,7 +8,7 @@ import {
   RoadGraph,
   walkSignalSecondsLeft,
   type CrowdCombatEvent,
-} from '../src/index';
+} from '../src/kits/urban/index';
 import { TEST_DENSITY_PROFILE } from './fixtures/engineFixtures';
 
 describe('Sidewalk/Crosswalk Graph, CityMood & Pedestrian Combat AI', () => {

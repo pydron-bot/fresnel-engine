@@ -3,6 +3,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
   CollisionWorld,
+} from '../src/index';
+import {
+  RoadGraph,
+  TrafficSystem,
+} from '../src/kits/urban/index';
+import {
   LAUNCH_SPEED,
   LANDING_THRESHOLD,
   MIN_AIRTIME,
@@ -16,9 +22,7 @@ import {
   Nitro,
   RAMP_PITCH,
   RAMP_SIZES,
-  RoadGraph,
   StuntTracker,
-  TrafficSystem,
   addRampSolids,
   collideVehicleStatic,
   createVehicleState,
@@ -36,7 +40,7 @@ import {
   stuntPoints,
   type Ramp,
   type RampKind,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
 import { curbsideRampsFor, drawnRoadsOf, isRampProp, placeCurbsideRamps, placedRampCount, rampProps, type RampMapSource } from '../examples/curbside-city/ramps';

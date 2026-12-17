@@ -15,7 +15,6 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  CarPartDebris,
   DebrisSystem,
   DecalSystem,
   EffectsSystem,
@@ -27,6 +26,9 @@ import {
   decalSinkFrom,
   type QualityTier,
 } from '../../src/index';
+import {
+  CarPartDebris,
+} from '../../src/kits/vehicles/index';
 import { GamePipeline, GameSky } from '../../src/webgpu';
 import { DynamicFlashLights } from '../../src/webgpu/stylized/flashLights';
 import { CurbsideCarDamage } from '../curbside-city/carDamage';

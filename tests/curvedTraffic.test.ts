@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { RoadGraph } from '../src/ai/roadGraph';
 import { buildSidewalkNetwork } from '../src/ai/sidewalks';
 import { stingerAcross } from '../src/physics/stinger';
-import { SurfaceRoads } from '../src/index';
+import { SurfaceRoads } from '../src/kits/urban/index';
 import { Centrelines } from '../examples/curbside-city/ramps';
 import { withCausewayShapeNodes } from '../examples/curbside-city/bridges';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';

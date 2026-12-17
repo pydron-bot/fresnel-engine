@@ -26,7 +26,7 @@ import {
   blastDamage,
   npcShotDamage,
   type PlayerHurtEvent,
-} from '../src/index';
+} from '../src/kits/combat/index';
 import { PER_RANK, TOUGH_SKIN_HEALTH } from '../examples/curbside-city/economy';
 
 /**

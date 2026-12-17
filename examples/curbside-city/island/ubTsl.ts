@@ -13,7 +13,7 @@ const {
   abs, cameraPosition, cos, dot, float, Fn, fract, ivec2, max, min, mix, normalize, pow, reflect, select, sin,
   smoothstep, texture, uint, uniform, uvec2, vec2, vec3,
 } = TSL as any;
-import { worldFbm, worldLight, worldNoise } from '../../../src/index';
+import { worldFbm, worldLight, worldNoise } from '../../../src/kits/urban/index';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any;

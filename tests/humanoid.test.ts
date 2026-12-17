@@ -23,7 +23,7 @@ import {
   mergeRigidParts,
   UPPER_BONES,
   type HumanoidBone,
-} from '../src/index';
+} from '../src/kits/characters/index';
 import { CURBSIDE_PEOPLE, PEOPLE_RIDE_HIP, PEOPLE_RUN_SPEED, PEOPLE_WALK_SPEED } from '../examples/curbside-city/peopleSpec';
 import { BODY_KINDS } from '../examples/curbside-city/characterProfile';
 

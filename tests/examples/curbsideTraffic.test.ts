@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { RoadGraph, TrafficSystem, rollDriverTrait, trafficPaintHex } from '../../src';
+import { RoadGraph, TrafficSystem, rollDriverTrait, trafficPaintHex } from '../../src/kits/urban';
 import {
   CITY_TRAFFIC_MIX,
   COUNTRY_TRAFFIC_MIX,

@@ -5,7 +5,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three/webgpu';
-import { ComputeSwarmField, DynamicFlashLights, PrintedConstruction, ShieldDomes } from '../src/index';
+import { ComputeSwarmField } from '../src/index';
+import { ShieldDomes } from '../src/kits/combat/index';
+import { DynamicFlashLights, PrintedConstruction } from '../src/kits/stylized/index';
 import { PRINT_CUT_FEATURE_ID } from '../src/webgpu/stylized/printedConstruction';
 import { FLASH_FEATURE_ID } from '../src/webgpu/stylized/flashLights';
 import { hasNodeTwin, toNodeMaterial } from '../src/webgpu/materials/toNodeMaterial';

@@ -5,8 +5,17 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  backendFromUrl, gpu, LampStreakOverlay, SteamVentRenderer, LAMP_HEIGHT, LAMP_COLOR_HEX, type LampHead, type SteamVent,
+  backendFromUrl,
+  gpu,
 } from '../../../src/index';
+import {
+  LampStreakOverlay,
+  SteamVentRenderer,
+  LAMP_HEIGHT,
+  LAMP_COLOR_HEX,
+  type LampHead,
+  type SteamVent,
+} from '../../../src/kits/urban/index';
 import { bindViewportResize } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';

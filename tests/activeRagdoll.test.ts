@@ -8,7 +8,7 @@ import {
   RAGDOLL_JOINTS,
   RAGDOLL_REST_HEIGHT,
   RagdollBudgetPool,
-} from '../src/index';
+} from '../src/kits/characters/index';
 import { buildHumanoidRig, humanoidDims } from '../src/assets/humanoid/rig';
 import { PlayerKnockdown, KNOCK_WATCHDOG } from '../examples/curbside-city/knockdown';
 

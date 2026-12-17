@@ -17,6 +17,11 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  type DebrisSystem,
+  type DecalSystem,
+  type ParticleSystem,
+} from '../../src/index';
+import {
   BLASTS,
   BOOM_SCORE_RANGE,
   FIRE_CAR_DPS,
@@ -32,14 +37,13 @@ import {
   type CarPartDebris,
   type DamageFxRates,
   type DamageState,
-  type DebrisSystem,
-  type DecalSystem,
-  type DynamicFlashLights,
-  type ParticleSystem,
   type Stinger,
   type Stingers,
   type VehicleState,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
+import {
+  type DynamicFlashLights,
+} from '../../src/kits/stylized/index';
 import { VEHICLE_SPECS } from './vehicles';
 import type { CurbsideFxSink } from './curbsideFx';
 import type { VehicleArchetype } from './economy';

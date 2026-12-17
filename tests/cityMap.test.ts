@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AreaMap, CollisionWorld, MapCityBuilder, type CityMapFile } from '../src/index';
+import { CollisionWorld } from '../src/index';
+import { AreaMap, MapCityBuilder, type CityMapFile } from '../src/kits/urban/index';
 
 describe('Fresnel Engine v1.4.0 — Data-Driven 1:1 CityMap Loader & AreaMap', () => {
   it('loads the full 1:1 Curbside city.json (290 road nodes, 545 roads, 1405 buildings, 5 districts)', () => {

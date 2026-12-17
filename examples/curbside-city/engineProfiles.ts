@@ -3,7 +3,7 @@
  * sports high and raspy, van low and chuggy, police a V8 burble, the diesels slow to rev, the two-strokes buzzy — for
  * the engine's `EngineModel` / `CarEngineAudio` (`src/audio/carSound.ts`).
  */
-import { EngineModel, type EngineProfile } from '../../src/index';
+import { EngineModel, type EngineProfile } from '../../src/kits/vehicles/index';
 import type { VehicleArchetype } from './economy';
 import { VEHICLE_SPECS } from './vehicles';
 

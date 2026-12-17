@@ -4,7 +4,8 @@
  * hairstyle weights and the look/outfit roller, plus the 11 held weapons of `weapons.glb`. Fed into the
  * engine's generic `CharacterBodies` / `CharacterBatch` / `HeldWeapons`.
  */
-import type { CharacterBodiesOptions, CharacterLodOptions, CrowdLook, HeldWeaponDef, Outfit, QualityTier } from '../../src/index';
+import type { QualityTier } from '../../src/index';
+import type { CharacterBodiesOptions, CharacterLodOptions, CrowdLook, HeldWeaponDef, Outfit } from '../../src/kits/characters/index';
 
 export type CurbsideBody =
   | 'player'

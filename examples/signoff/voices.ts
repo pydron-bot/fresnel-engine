@@ -1,7 +1,7 @@
 /**
  * Sign Off: Channel 0 cast voices for the engine's `FormantVoice` synthesizer (fighters, hosts & crew).
  */
-import type { VoiceProfile } from '../../src/index';
+import type { VoiceProfile } from '../../src/kits/stylized/index';
 
 export const VOICE_PROFILES: Readonly<Record<string, VoiceProfile>> = {
   dale: { pitch: 118, tract: 1.0, breath: 0.25, grit: 0.15 },

@@ -18,7 +18,8 @@
  *     `45 s / 30 s` refuel shifts, and `3.0 s` laser warning + lagging burst door gunner).
  */
 import * as THREE from 'three/webgpu';
-import type { CollisionWorld, SidewalkPed as PedestrianAgent, RoadEdge, RoadGraph } from '../../src/index';
+import type { CollisionWorld } from '../../src/index';
+import type { SidewalkPed as PedestrianAgent, RoadEdge, RoadGraph } from '../../src/kits/urban/index';
 import { PER_RANK, type VehicleArchetype } from './economy';
 import {
   CRUISE_BY_STARS,
@@ -32,7 +33,7 @@ import {
   type PursuitInput,
 } from './curbsidePhysics';
 import { VEHICLE_HEALTH } from './vehicles';
-import { driverDoorPosition, resetDamage } from '../../src/index';
+import { driverDoorPosition, resetDamage } from '../../src/kits/vehicles/index';
 
 /** An officer thrown off a police bike lies on the road this long (the original's `knockDown(…, 2.5)`), s. */
 const BIKE_OFFICER_DOWN = 2.5;

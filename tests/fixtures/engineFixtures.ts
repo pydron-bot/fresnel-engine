@@ -4,11 +4,15 @@
 import {
   DEFAULT_TRAFFIC_PROFILE,
   type CrowdDensityProfile,
-  type HeldWeaponDef,
   type TrafficProfile,
-  type WeaponSpec,
   type WildlifeSpeciesDef,
-} from '../../src/index';
+} from '../../src/kits/urban/index';
+import {
+  type HeldWeaponDef,
+} from '../../src/kits/characters/index';
+import {
+  type WeaponSpec,
+} from '../../src/kits/combat/index';
 
 const normal = DEFAULT_TRAFFIC_PROFILE.driverTraits.normal;
 

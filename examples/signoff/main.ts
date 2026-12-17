@@ -26,6 +26,9 @@ import { FormantVoice, type VocalKind } from '../../src/audio/formantVoice';
 import { TouchControls } from '../../src/ui/touchControls';
 import {
   GamePipeline,
+  type Settings,
+} from '../../src/webgpu';
+import {
   DynamicFlashLights,
   createStylizedRimController,
   applyBandedRimShader,
@@ -35,8 +38,7 @@ import {
   addPlanarReflection,
   BroadcastPost,
   type BroadcastGrade,
-  type Settings,
-} from '../../src/webgpu';
+} from '../../src/kits/stylized';
 import { CHANNEL0_MUSIC_PRESETS } from './musicPresets';
 import { VOICE_PROFILES } from './voices';
 

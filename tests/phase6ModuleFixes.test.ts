@@ -11,12 +11,14 @@ import * as THREE from 'three/webgpu';
 import {
   BAYER_4X4,
   WaterDisturbers,
-  makeWorldNoiseTexture,
   puddleFbmCpu,
   puddleHashCpu,
   puddleNoiseCpu,
   evalPuddleMaskCpu,
 } from '../src/index';
+import {
+  makeWorldNoiseTexture,
+} from '../src/kits/urban/index';
 
 /** The original's `ubHash` (shaderLib.ts), written out. */
 function ubHash(x: number, z: number): number {

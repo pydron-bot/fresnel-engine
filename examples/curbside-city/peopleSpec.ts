@@ -14,7 +14,7 @@
  *   tuna        short and wide, hoodie with the hood down, big headphones (story)
  *   pike        tall, ankle-length coat over a suit, raised collar, slicked hair (story)
  */
-import type { HumanoidAssetSpec } from '../../src/index';
+import type { HumanoidAssetSpec } from '../../src/kits/characters/index';
 
 /** Ground speeds the Walk / Run cycles are authored for (m/s), and the Ride hip height (vehicles' `<arch>_seat`). */
 export const PEOPLE_WALK_SPEED = 1.6;

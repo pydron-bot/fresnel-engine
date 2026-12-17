@@ -4,7 +4,7 @@
  * set, and the 5 driver personalities (`normal 55%, speeder 12%, cautious 12%, hothead 10%,
  * distracted 11%`) with their tunings and road-rage odds. Fed into the engine's generic `TrafficSystem`.
  */
-import type { DriverTraitTune, TrafficArchetypeDef, TrafficProfile } from '../../src/index';
+import type { DriverTraitTune, TrafficArchetypeDef, TrafficProfile } from '../../src/kits/urban/index';
 import { leanShare } from './vehicles';
 
 export type CurbsideTrafficArchetype =

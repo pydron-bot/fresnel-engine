@@ -7,7 +7,7 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { addWorldLight, pointInPolygon, type CityMapFile } from '../../../src/index';
+import { addWorldLight, pointInPolygon, type CityMapFile } from '../../../src/kits/urban/index';
 import type { RoadGraph } from './roadGraph';
 
 /** A model placed. */

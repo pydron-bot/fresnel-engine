@@ -9,7 +9,7 @@
 import * as THREE from 'three/webgpu';
 import { stopLineBack } from './crosswalks';
 import { coastDistance, type IslandField } from './islandField';
-import type { CityMapFile, MapPropDef } from '../../../src/index';
+import type { CityMapFile, MapPropDef } from '../../../src/kits/urban/index';
 import type { RoadGraph } from './roadGraph';
 
 /** Pole spacing along a street, m. */

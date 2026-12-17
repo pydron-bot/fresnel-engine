@@ -10,7 +10,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GlowSprites, type CityMapFile } from '../src/index';
+import { GlowSprites } from '../src/index';
+import { type CityMapFile } from '../src/kits/urban/index';
 import { graphFromMap } from '../examples/curbside-city/island/islandMap';
 import { bakeMapField } from '../examples/curbside-city/island/islandGround';
 import { createPowerLines, planMapPowerLines } from '../examples/curbside-city/island/powerLines';

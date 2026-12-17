@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { addWorldLight, worldLight, type CityMapFile } from '../../../src/index';
+import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { cityLawn } from './grassTsl';
 import { islandEnv, srgb, ubBand, ubCloudShade, ubFbm, ubHash, ubLine, ubNoise, type N } from './ubTsl';
 

@@ -9,26 +9,34 @@ import {
   AnimationStateMachine,
   AssetLibrary,
   AudioBus,
-  CharacterBatch,
-  CharacterBodies,
+  ProceduralMusicEngine,
+  SeededRandom,
+  SpatialHash2D,
+  type MusicDef,
+} from '../src';
+import {
   CrowdSystem,
   DogPackSystem,
-  FormantVoice,
   OffshorePredatorSystem,
-  ProceduralMusicEngine,
   RoadGraph,
   SeagullFlockSystem,
-  SeededRandom,
   SidewalkCrowdSim,
-  SpatialHash2D,
   TrafficSystem,
-  VehicleGlbLibrary,
-  VehicleGlbLoadError,
   WildlifeHerdSystem,
-  type MusicDef,
   type RoadEdge,
   type TrafficAgent,
-} from '../src';
+} from '../src/kits/urban';
+import {
+  VehicleGlbLibrary,
+  VehicleGlbLoadError,
+} from '../src/kits/vehicles';
+import {
+  CharacterBatch,
+  CharacterBodies,
+} from '../src/kits/characters';
+import {
+  FormantVoice,
+} from '../src/kits/stylized';
 import { holdParamAt } from '../src/audio/formantVoice';
 import { EXO_MUSIC_PRESETS } from '../examples/exogenesis/musicPresets';
 import { TEST_SPECIES, TEST_TRAFFIC_PROFILE } from './fixtures/engineFixtures';

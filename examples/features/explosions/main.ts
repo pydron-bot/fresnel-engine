@@ -14,7 +14,8 @@ import {
   DecalSystem, EffectsSystem, EngineLoop, FxPointLights, WeatherSystem, decalSinkFrom,
 } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
-import { CarPartDebris, DebrisSystem, ParticleSystem } from '../../../src/index';
+import { DebrisSystem, ParticleSystem } from '../../../src/index';
+import { CarPartDebris } from '../../../src/kits/vehicles/index';
 import { DynamicFlashLights } from '../../../src/webgpu/stylized/flashLights';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';

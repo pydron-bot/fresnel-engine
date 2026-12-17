@@ -3,7 +3,7 @@
  * `RoadGraph` (this folder's copy of the original's `world/roadGraph.ts`), so the paving, decks and markings built
  * from it (`islandPaving.ts`) sit exactly where the original's do. Pure: no three.js.
  */
-import type { CityMapFile } from '../../../src/index';
+import type { CityMapFile } from '../../../src/kits/urban/index';
 import { RoadGraph, type EdgeSpec, type NodeSpec, type RoadAccess, type RoadKind } from './roadGraph';
 
 /** The original's shipped worlds (`mapChoice.ts` WORLDS): a road linked to one of them runs on out of sight. */

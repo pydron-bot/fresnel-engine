@@ -4,11 +4,10 @@ import { len2, wrapAngle } from '../src/physics/arcadeVehicle';
 import { screenHeading } from '../src/input/pointSteering';
 
 describe('7.0 Split Step 1 — Public API stability (src/index.ts)', () => {
+  // stepVehicle and createVehicleState moved to `fresnel-engine/vehicles` in 7.0 (tests/kitSubpaths.test.ts).
   it('preserves all refactored vehicle, input, optical, water, and benchmark exports', () => {
     const requiredExports = [
       'wrapVehicleAngle',
-      'stepVehicle',
-      'createVehicleState',
       'ActionInput',
       'VirtualController',
       'directionalControls',

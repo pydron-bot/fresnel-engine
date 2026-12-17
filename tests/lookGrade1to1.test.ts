@@ -6,11 +6,13 @@ import {
   AGX_GRADE_PRESETS,
   createSkyState,
   evalAgxGradeCpu,
-  glintOf,
-  onGridRoad,
   packAgxGradeUniforms,
   sampleSky,
 } from '../src/index';
+import {
+  glintOf,
+  onGridRoad,
+} from '../src/kits/urban/index';
 import { curbsideBloomForNight } from '../examples/curbside-city/curbsideLook';
 import { evalBloomSoftThresholdCpu, karisWeightCpu } from '../examples/look-grade/curbsideBloom';
 

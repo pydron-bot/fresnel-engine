@@ -13,7 +13,8 @@
  *
  * Pure (no three.js): the same ramps every game. The physics is the engine's (`src/physics/ramps.ts`).
  */
-import { RAMP_SIZES, type MapPropDef, type Ramp, type RampKind } from '../../src/index';
+import { type MapPropDef } from '../../src/kits/urban/index';
+import { RAMP_SIZES, type Ramp, type RampKind } from '../../src/kits/vehicles/index';
 
 /** What the placement reads of a Curbside map file (`maps/*.json`, the original's format). */
 export interface RampMapSource {

@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { addWorldLight, pixelGlyphRows, type CityMapFile, type QualityTier } from '../../../src/index';
+import { type QualityTier } from '../../../src/index';
+import { addWorldLight, pixelGlyphRows, type CityMapFile } from '../../../src/kits/urban/index';
 import { FOREST_KINDS, UNDER_KINDS, dressMountainFoot, forestIsland, forestSolids, scatterForest, type ForestSolid } from './forest';
 import { bakeRelief } from './relief';
 import { graphFromMap } from './islandMap';

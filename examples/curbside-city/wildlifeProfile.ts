@@ -4,7 +4,7 @@
  * pose node names, plus the Low Key offshore shark (`island.glb` node `shark`). Fed into the engine's
  * generic `WildlifeHerdSystem` / `OffshorePredatorSystem`.
  */
-import type { WildlifeSpeciesDef } from '../../src/index';
+import type { WildlifeSpeciesDef } from '../../src/kits/urban/index';
 
 /** Northridge's 8 species in herd order (one herd per species, 22 animals in total). */
 export const NORTHRIDGE_SPECIES: readonly WildlifeSpeciesDef[] = [

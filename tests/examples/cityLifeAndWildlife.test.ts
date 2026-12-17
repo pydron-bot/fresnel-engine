@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  DogPackSystem,
-  DynamicFlashLights,
-  OffshorePredatorSystem,
   ParticleSystem,
+} from '../../src';
+import {
+  DogPackSystem,
+  OffshorePredatorSystem,
   RoadGraph,
   SidewalkCrowdSim,
   TrafficSystem,
   WildlifeHerdSystem,
-} from '../../src';
+} from '../../src/kits/urban';
+import {
+  DynamicFlashLights,
+} from '../../src/kits/stylized';
 import { CURBSIDE_CROWD_PROFILE } from '../../examples/curbside-city/crowdProfile';
 import { CURBSIDE_CITY_TRAFFIC } from '../../examples/curbside-city/trafficProfile';
 import { NORTHRIDGE_SPECIES, SHARK_WATERS } from '../../examples/curbside-city/wildlifeProfile';

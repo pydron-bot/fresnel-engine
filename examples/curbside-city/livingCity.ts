@@ -16,17 +16,23 @@
 import * as THREE from 'three/webgpu';
 import {
   ENGINE_VERSION,
+  type ParticleSystem,
+} from '../../src/index';
+import {
   OffshorePredatorSystem,
-  type CharacterModel,
-  type Outfit as CharacterOutfit,
   type SidewalkCrowdSim,
   type SidewalkPed,
-  type DynamicFlashLights,
-  type ParticleSystem,
   type RoadGraph,
   type TrafficAgent,
   type TrafficSystem,
-} from '../../src/index';
+} from '../../src/kits/urban/index';
+import {
+  type CharacterModel,
+  type Outfit as CharacterOutfit,
+} from '../../src/kits/characters/index';
+import {
+  type DynamicFlashLights,
+} from '../../src/kits/stylized/index';
 import { CrestOcean, type OceanUniforms } from '../../src/webgpu/water/ocean';
 import { SHARK_GLB, SHARK_NODE, SHARK_WATERS } from './wildlifeProfile';
 

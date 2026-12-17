@@ -22,11 +22,8 @@ import {
   WeatherSystem,
   AssetLibrary,
   ComputeSwarmField,
-  PrintedConstruction,
-  ShieldDomes,
   DecalSystem,
   DebrisSystem,
-  DynamicFlashLights,
   FlowFieldGrid,
   createAlienRegolithPbr,
   MusicDirector,
@@ -34,9 +31,16 @@ import {
   TouchControls,
   detectDevice,
   type QualityTier,
-  type ShieldLook,
   type WeatherMode,
 } from '../../src/index';
+import {
+  ShieldDomes,
+  type ShieldLook,
+} from '../../src/kits/combat/index';
+import {
+  PrintedConstruction,
+  DynamicFlashLights,
+} from '../../src/kits/stylized/index';
 import { createWorldQuery, GamePipeline, GameSky, tierFromUrlOrDevice, toNodeMaterial } from '../../src/webgpu';
 import { EXO_MUSIC_PRESETS } from './musicPresets';
 

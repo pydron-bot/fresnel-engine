@@ -9,7 +9,7 @@
  */
 import * as THREE from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { addWorldLight, worldLight, type CityMapFile } from '../../../src/index';
+import { addWorldLight, worldLight, type CityMapFile } from '../../../src/kits/urban/index';
 import { cityYardColour, type CityAo } from './cityGround';
 import { islandGrass, ruralGround } from './grassTsl';
 import { bakeIslandField, RURAL, RURAL_CELL, isRuralKind, landKind, type IslandField } from './islandField';

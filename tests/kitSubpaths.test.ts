@@ -2,16 +2,24 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as root from 'fresnel-engine';
+import * as webgpu from 'fresnel-engine/webgpu';
 import * as urban from 'fresnel-engine/urban';
 import * as vehicles from 'fresnel-engine/vehicles';
 import * as characters from 'fresnel-engine/characters';
 import * as combat from 'fresnel-engine/combat';
 import * as stylized from 'fresnel-engine/stylized';
 
-describe('7.0 Split Kit Subpath Exports (Step 5)', () => {
+const KITS = { urban, vehicles, characters, combat, stylized } as const;
+
+/** 6.x name → 7.0 subpath, per 6.x entry point (scripts/codemod-7.0/symbol-map.json). */
+const MAP = JSON.parse(readFileSync(resolve(process.cwd(), 'scripts/codemod-7.0/symbol-map.json'), 'utf8')) as {
+  entries: Record<string, Record<string, string>>;
+};
+
+describe('7.0 split: kit subpath exports (Steps 5–6)', () => {
   it('declares all 5 kit subpaths in package.json exports', () => {
     const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8'));
-    for (const kit of ['urban', 'vehicles', 'characters', 'combat', 'stylized'] as const) {
+    for (const kit of Object.keys(KITS)) {
       expect(pkg.exports[`./${kit}`]).toEqual({
         types: `./dist/kits/${kit}/index.d.ts`,
         import: `./dist/kits/${kit}/index.js`,
@@ -19,52 +27,28 @@ describe('7.0 Split Kit Subpath Exports (Step 5)', () => {
     }
   });
 
-  it('exports urban kit symbols matching the transitional root re-exports', () => {
-    expect(urban.CityBuilder).toBe(root.CityBuilder);
-    expect(urban.MapCityBuilder).toBe(root.MapCityBuilder);
-    expect(urban.RoadGraph).toBe(root.RoadGraph);
-    expect(urban.TrafficSystem).toBe(root.TrafficSystem);
-    expect(urban.SidewalkCrowdSim).toBe(root.SidewalkCrowdSim);
-    expect(urban.MinimapRadar).toBe(root.MinimapRadar);
-    expect(urban.WorldMapOverlay).toBe(root.WorldMapOverlay);
-    expect(urban.NeonReflectRenderer).toBe(root.NeonReflectRenderer);
-    expect(urban.Destruction).toBe(root.Destruction);
-    expect(typeof urban.createCityShadingUniforms).toBe('function');
+  it('keeps kit names out of the core entry points (7.0: no transitional re-exports)', () => {
+    for (const [source, names] of Object.entries(MAP.entries)) {
+      const entry = (source === 'fresnel-engine' ? root : webgpu) as Record<string, unknown>;
+      const leaked = Object.entries(names)
+        .filter(([name, target]) => target !== source && name in entry)
+        .map(([name, target]) => `${name} (${target})`);
+      expect(leaked, `${source} still exports kit names`).toEqual([]);
+    }
   });
 
-  it('exports vehicles kit symbols matching the transitional root re-exports', () => {
-    expect(vehicles.VehicleActor).toBe(root.VehicleActor);
-    expect(vehicles.BoatActor).toBe(root.BoatActor);
-    expect(vehicles.stepVehicle).toBe(root.stepVehicle);
-    expect(vehicles.tuneSpec).toBe(root.tuneSpec);
-    expect(vehicles.AutopilotDriver).toBe(root.AutopilotDriver);
-    expect(vehicles.StuntTracker).toBe(root.StuntTracker);
-    expect(vehicles.Nitro).toBe(root.Nitro);
-    expect(vehicles.Stingers).toBe(root.Stingers);
-    expect(vehicles.CarEngineAudio).toBe(root.CarEngineAudio);
-    expect(typeof vehicles.CarPartMaterial).toBe('function');
+  it('serves the same objects from a kit and its source module', async () => {
+    expect(urban.RoadGraph).toBe((await import('../src/ai/roadGraph')).RoadGraph);
+    expect(urban.NeonReflectRenderer).toBe((await import('../src/webgpu/grade/neonReflect')).NeonReflectRenderer);
+    expect(vehicles.VehicleActor).toBe((await import('../src/physics/vehicle')).VehicleActor);
+    expect(characters.CharacterActor).toBe((await import('../src/physics/character')).CharacterActor);
+    expect(combat.PlayerHealth).toBe((await import('../src/combat/playerHealth')).PlayerHealth);
+    expect(stylized.BroadcastPost).toBe((await import('../src/webgpu/stylized/broadcastPost')).BroadcastPost);
   });
 
-  it('exports characters kit symbols matching the transitional root re-exports', () => {
-    expect(characters.CharacterActor).toBe(root.CharacterActor);
-    expect(characters.ActiveRagdollController).toBe(root.ActiveRagdollController);
-    expect(characters.RagdollBudgetPool).toBe(root.RagdollBudgetPool);
-    expect(characters.CharacterBatch).toBe(root.CharacterBatch);
-    expect(characters.HUMANOID_BONES).toBe(root.HUMANOID_BONES);
-  });
-
-  it('exports combat kit symbols matching the transitional root re-exports', () => {
-    expect(combat.resolveHitscan).toBe(root.resolveHitscan);
-    expect(combat.stepProjectile).toBe(root.stepProjectile);
-    expect(combat.PlayerHealth).toBe(root.PlayerHealth);
-    expect(combat.ShieldDomes).toBe(root.ShieldDomes);
-  });
-
-  it('exports stylized kit symbols matching the transitional root re-exports', () => {
-    expect(stylized.BroadcastPost).toBe(root.BroadcastPost);
-    expect(stylized.DynamicFlashLights).toBe(root.DynamicFlashLights);
-    expect(stylized.PrintedConstruction).toBe(root.PrintedConstruction);
-    expect(stylized.applyBandedRimShader).toBe(root.applyBandedRimShader);
-    expect(stylized.FormantVoice).toBe(root.FormantVoice);
+  it('keeps the core names that used to come through kit modules', () => {
+    expect(typeof root.wrapVehicleAngle).toBe('function');
+    expect(typeof root.gpu.createGpuRenderer).toBe('function');
+    expect('BroadcastPost' in root.gpu).toBe(false);
   });
 });

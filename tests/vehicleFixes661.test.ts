@@ -4,10 +4,15 @@ import { resolve } from 'node:path';
 import * as THREE from 'three/webgpu';
 import {
   CollisionWorld,
-  PED_RADIUS,
+} from '../src/index';
+import {
   RoadGraph,
   SidewalkCrowdSim,
   TrafficSystem,
+  type TrafficAgent,
+} from '../src/kits/urban/index';
+import {
+  PED_RADIUS,
   applyDamage,
   bodyDistance,
   collidePedVehicle,
@@ -18,10 +23,9 @@ import {
   damageStage,
   stepVehicle,
   type DamageState,
-  type TrafficAgent,
   type VehicleSpec,
   type VehicleState,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import { LONG_PIVOT_REACH, REAR_AXLES, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
 import { CURBSIDE_CITY_TRAFFIC } from '../examples/curbside-city/trafficProfile';

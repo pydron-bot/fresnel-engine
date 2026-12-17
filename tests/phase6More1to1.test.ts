@@ -7,6 +7,12 @@
 import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/curbsidePhase6More1to1.json';
 import {
+  WATER_DISTURBER_CAPS,
+  volumeInSphere,
+  WaterDisturbers,
+  type WaterSplashEvent,
+} from '../src/index';
+import {
   LAMP_HEIGHT,
   LAMP_ARM,
   UB_LAMP_H,
@@ -21,11 +27,7 @@ import {
   planSteamVents,
   steamPuffColor,
   steamAlphaRamp,
-  WATER_DISTURBER_CAPS,
-  volumeInSphere,
-  WaterDisturbers,
-  type WaterSplashEvent,
-} from '../src/index';
+} from '../src/kits/urban/index';
 
 describe('Phase 6 (more) — Street-lamp pools & wet-road streaks (1:1)', () => {
   it('matches Original Curbside lamp constants exactly', () => {

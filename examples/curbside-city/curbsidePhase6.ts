@@ -29,18 +29,22 @@ import {
   WATER_DISTURBER_CAPS,
   WaterDisturbers,
   WeatherCycle,
-  planSteamVents,
   rainFill,
   rainShadow,
   rainSun,
-  setCarWetness,
-  steamPuffColor,
   type QualityTier,
-  type SteamVent,
   type WaterBodyInput,
   type WaterSplashEvent,
   type WeatherState,
 } from '../../src/index';
+import {
+  planSteamVents,
+  steamPuffColor,
+  type SteamVent,
+} from '../../src/kits/urban/index';
+import {
+  setCarWetness,
+} from '../../src/kits/vehicles/index';
 import { uniform } from 'three/tsl';
 import { islandWake, useIslandWake } from './island/ubTsl';
 

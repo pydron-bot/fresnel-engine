@@ -14,7 +14,7 @@ import {
   type RoadGraph,
   type SidewalkNetwork,
   type WildlifeAnimal,
-} from '../../src/index';
+} from '../../src/kits/urban/index';
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from '../../examples/curbside-city/crowdProfile';
 import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from '../../examples/curbside-city/trafficProfile';
 import { NORTHRIDGE_SPECIES, SHARK_WATERS } from '../../examples/curbside-city/wildlifeProfile';

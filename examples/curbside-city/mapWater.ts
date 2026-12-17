@@ -18,7 +18,8 @@ import {
   cameraPosition, clamp, cos, dot, exp, float, Fn, max, mix, mx_noise_float, normalize,
   positionWorld, pow, reflect, sin, smoothstep, texture, uniform, vec2, vec3, vec4,
 } from 'three/tsl';
-import { pointInPolygon, type Pt2, type QualityTier } from '../../src/index';
+import { type QualityTier } from '../../src/index';
+import { pointInPolygon, type Pt2 } from '../../src/kits/urban/index';
 import { DEFAULT_OCEAN_CASCADES } from '../../src/webgpu/water/ocean';
 import { rainRippleSlope } from '../../src/webgpu/water/ripples';
 

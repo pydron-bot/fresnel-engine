@@ -14,10 +14,7 @@ import {
   AnimationStateMachine,
   AssetLibrary,
   AudioBus,
-  AutopilotDriver,
   BenchmarkRunner,
-  BoatActor,
-  CharacterActor,
   CollisionWorld,
   DebrisSystem,
   DebugDiagnostics,
@@ -30,31 +27,22 @@ import {
   FirstPersonViewModelRig,
   FlowFieldGrid,
   FoliageSystem,
-  FormantVoice,
   GameCameraRig,
   GameWorld,
   InputManager,
-  MinimapRadar,
   MusicDirector,
   ParticleSystem,
   PointSpriteCloud,
   QualityManager,
-  RoadGraph,
   SaveStore,
   SceneManager,
   SeededRandom,
-  ShieldDomes,
-  SidewalkCrowdSim,
   SpatialHash2D,
   TerrainSystem,
   TouchControls,
-  TrafficSystem,
-  VehicleActor,
   WaterSurface,
   WeatherSystem,
   WindField,
-  resolveHitscan,
-  stepProjectile,
   steerSeparation,
   ActionInput,
   PAD,
@@ -65,35 +53,59 @@ import {
   createTouchTuning,
   installControllerSkin,
   type ActionBindings,
-  type BallisticProjectile,
   type GameScene,
   type GameSystem,
-  type HitTarget,
   type MusicDef,
   type QualityTier,
-  type WeaponSpec,
 } from 'fresnel-engine';
 import {
-  addPlanarReflection,
-  addStylizedOutline,
-  applyBandedRimShader,
-  BroadcastPost,
+  MinimapRadar,
+  RoadGraph,
+  SidewalkCrowdSim,
+  TrafficSystem,
+} from 'fresnel-engine/urban';
+import {
+  AutopilotDriver,
+  BoatActor,
+  VehicleActor,
+} from 'fresnel-engine/vehicles';
+import {
+  CharacterActor,
+} from 'fresnel-engine/characters';
+import {
+  ShieldDomes,
+  resolveHitscan,
+  stepProjectile,
+  type BallisticProjectile,
+  type HitTarget,
+  type WeaponSpec,
+} from 'fresnel-engine/combat';
+import {
+  FormantVoice,
+} from 'fresnel-engine/stylized';
+import {
   cloneFeatures,
-  createReflectionPlane,
-  createStylizedRimController,
   createWorldQuery,
   CrestOcean,
-  DynamicFlashLights,
   fx,
   fxNoise,
   GamePipeline,
   GameBenchmark,
   GameSky,
-  PrintedConstruction,
-  setStylizedOutlineSize,
   toNodeMaterial,
   type PostEffect,
 } from 'fresnel-engine/webgpu';
+import {
+  addPlanarReflection,
+  addStylizedOutline,
+  applyBandedRimShader,
+  BroadcastPost,
+  createReflectionPlane,
+  createStylizedRimController,
+  DynamicFlashLights,
+  PrintedConstruction,
+  setStylizedOutlineSize,
+} from 'fresnel-engine/stylized';
 import { compileNodeMaterial, wgslTextureBindings, wgslVertexInputs } from '../../tests/fixtures/nodeShaders';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -924,6 +936,13 @@ export async function hitchTooling(
 
 // §5.3 Arcade vehicle physics -------------------------------------------------------------------------------
 import {
+  type CollisionWorld as VehicleCollisionWorld,
+} from 'fresnel-engine';
+import {
+  type TrafficAgent,
+  type TrafficSystem as GuideTrafficSystem,
+} from 'fresnel-engine/urban';
+import {
   ARCADE_SEDAN,
   collideVehicleStatic,
   collideVehicles,
@@ -931,11 +950,8 @@ import {
   makeBody,
   stepVehicle,
   type CarContact,
-  type CollisionWorld as VehicleCollisionWorld,
-  type TrafficAgent,
-  type TrafficSystem as GuideTrafficSystem,
   type VehicleState,
-} from 'fresnel-engine';
+} from 'fresnel-engine/vehicles';
 
 export function arcadeTruckStep(
   collision: VehicleCollisionWorld,

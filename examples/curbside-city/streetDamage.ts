@@ -15,6 +15,14 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  type Collider,
+  type CollisionWorld,
+  type DebrisSystem,
+  type DecalSystem,
+  type GroundRect,
+  type ParticleSystem,
+} from '../../src/index';
+import {
   Breaches,
   Destruction,
   KnockFx,
@@ -26,18 +34,14 @@ import {
   destructionFromUrl,
   poleDamage,
   type BreachKind,
-  type Collider,
-  type CollisionWorld,
-  type DebrisSystem,
-  type DecalSystem,
-  type GroundRect,
   type KnockableItem,
   type MapCityBuilder,
-  type ParticleSystem,
   type PoleItem,
   type RubbleProxyCar,
+} from '../../src/kits/urban/index';
+import {
   type VehicleState,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
 
 /**
  * What a car knocks flying and how far each reaches (m): the original's `world/islandWorld.ts` KNOCKABLE (with

@@ -10,7 +10,7 @@ import {
   sampleReliefHeight,
   sampleReliefInside,
   type CityMapFile,
-} from '../src/index';
+} from '../src/kits/urban/index';
 import {
   LOWKEY_ROOFS,
   LOWKEY_SIGN_NEON,

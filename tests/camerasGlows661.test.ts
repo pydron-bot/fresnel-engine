@@ -4,7 +4,8 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { GameCameraRig, GLOW, GlowSprites, drawCarLights, type CarDims, type LitCar } from '../src/index';
+import { GameCameraRig, GLOW, GlowSprites } from '../src/index';
+import { drawCarLights, type CarDims, type LitCar } from '../src/kits/vehicles/index';
 import {
   CAR_PITCH_DOWN,
   CAR_PITCH_UP,

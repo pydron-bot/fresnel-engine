@@ -15,6 +15,17 @@
  */
 import * as THREE from 'three/webgpu';
 import {
+  GlowSprites,
+  GLOW,
+  type ParticleSystem,
+} from '../../src/index';
+import {
+  isLoose,
+  SURFACE,
+  type Surface,
+  type SirenSlots,
+} from '../../src/kits/urban/index';
+import {
   CarBodyMotion,
   carBodyPose,
   createCarBodyPose,
@@ -34,8 +45,6 @@ import {
   DUST_DRY,
   DUST_PER_FRAME,
   FX_RANGE,
-  GlowSprites,
-  GLOW,
   GroundRibbons,
   hazardsLit,
   indicatorLit,
@@ -55,17 +64,12 @@ import {
   tyreSmokeRate,
   untrackCarLights,
   carDimsOf,
-  isLoose,
-  SURFACE,
-  type Surface,
   type CarBodyPose,
   type CarDims,
   type CarLightTrack,
-  type ParticleSystem,
   type SkidInput,
   type VehicleState,
-  type SirenSlots,
-} from '../../src/index';
+} from '../../src/kits/vehicles/index';
 import type { VehicleArchetype } from './economy';
 import { VEHICLE_SPECS } from './vehicles';
 

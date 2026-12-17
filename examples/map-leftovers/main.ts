@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
-import { GlowSprites, PropInstancer, worldLight, type CityMapFile, type MapPropDef } from '../../src/index';
+import { GlowSprites } from '../../src/index';
+import { PropInstancer, worldLight, type CityMapFile, type MapPropDef } from '../../src/kits/urban/index';
 import { buildIslandLook } from '../curbside-city/island/islandLook';
 import { bakeMapField } from '../curbside-city/island/islandGround';
 import { createPowerLines, planMapPowerLines } from '../curbside-city/island/powerLines';

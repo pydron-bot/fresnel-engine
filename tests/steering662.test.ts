@@ -18,22 +18,26 @@ import {
   EngineLoop,
   GameCameraRig,
   KeySteer,
-  NEUTRAL_HANDLING,
   RAW_STEER,
-  RoadGraph,
-  TrafficSystem,
-  createVehicleState,
-  forwardSpeed,
   keySteerLimit,
   padSteerCurve,
-  stepVehicle,
-  tuneSpec,
+  type SteerShaping,
+} from '../src/index';
+import {
+  RoadGraph,
+  TrafficSystem,
   type CityMapFile,
   type RoadEdge,
-  type SteerShaping,
   type TrafficAgent,
+} from '../src/kits/urban/index';
+import {
+  NEUTRAL_HANDLING,
+  createVehicleState,
+  forwardSpeed,
+  stepVehicle,
+  tuneSpec,
   type VehicleState,
-} from '../src/index';
+} from '../src/kits/vehicles/index';
 import { createLaneShift, laneShiftOffset, stepLaneShift } from '../src/ai/laneShift';
 import { VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS } from '../examples/curbside-city/vehicles';
 import type { VehicleArchetype } from '../examples/curbside-city/economy';
