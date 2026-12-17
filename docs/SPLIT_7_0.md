@@ -1,6 +1,6 @@
 # Fresnel Engine 7.0 — Core, Genre Kits & Games Split Design
 
-**Status:** Groundwork & dependency rules (`6.7.0` → `7.0.0`, no code moves yet)  
+**Status:** Steps 1–3 complete (`0` core violations, `0` cycles; Steps 4–6 file moves & subpath exports remaining)  
 **Scope:** All **185 TypeScript modules** (`72,094` LOC) in `src/`
 
 ---
@@ -56,7 +56,7 @@ In **7.0**, the engine splits cleanly into three strict dependency layers:
 - **Generic AI (`src/ai/`):** `flowField.ts`, `spatialHash.ts`, `steering.ts` — domain-neutral spatial queries and steering behaviors.
 - **Animation & Assets (`src/animation/`, `src/assets/`):** `animation/stateMachine.ts`, `assets/gltfLibrary.ts` — generic GLTF/GLB loader and clip state machine.
 - **Audio & Procedural Music (`src/audio/`):** `drums.ts`, `musicDirector.ts`, `musicEngine.ts`, `musicTypes.ts`, `noise.ts`, `notes.ts` — reusable WebAudio procedural soundtrack engine.
-- **Input (`src/input/`):** `actions.ts`, `aim.ts`, `gestures.ts`, `haptics.ts`, `index.ts`, `safeArea.ts`, `skin.ts`, `stick.ts`, `tuning.ts`, `tuningPanel.ts`, `virtualController.ts` — cross-device virtual controller, floating sticks, haptics, and action mapping (note: `pedalZones.ts` and `pointSteering.ts` move to `kit:vehicles` once `len2`/`wrapAngle`/`screenHeading` are extracted to `core`).
+- **Input (`src/input/`):** `actions.ts`, `aim.ts`, `gestures.ts`, `haptics.ts`, `index.ts`, `pedalZones.ts`, `pointSteering.ts`, `safeArea.ts`, `skin.ts`, `steerShaping.ts`, `stick.ts`, `tuning.ts`, `tuningPanel.ts`, `virtualController.ts` — cross-device virtual controller, floating sticks, touch pedal/chord hit-testing, directional stick steering, steer shaping, haptics, and action mapping (all pure 2D input helpers depending only on `src/core/math2d.ts`).
 - **Generic Physics (`src/physics/`):** `collision.ts`, `debris.ts`, `interpolation.ts`, `simulations.ts` — 2D/2.5D spatial collision, debris bursts, fixed-step pose interpolation, cloth/fluid/mud CPU sims.
 - **Generic UI & Tools (`src/ui/`):** `benchmark.ts`, `debugDiagnostics.ts`, `profiler.ts`, `shareText.ts`, `touchControls.ts`, `viewmodel.ts` — diagnostics, profiler, benchmark runner, touch controls, FPS viewmodel rig.
 - **Generic VFX & Environment (`src/vfx/`, `src/world/`):** `vfx/{decals,glowSprites,particles,swarmField,weather}.ts`, `world/{biomeTextures,foliage,sunShadow,terrain,timeOfDay,water,wind}.ts` — general-purpose weather, particles, decals, terrain, water, wind, and time-of-day primitives.
@@ -72,7 +72,7 @@ In **7.0**, the engine splits cleanly into three strict dependency layers:
 ### 2.3 `kit:vehicles` (`fresnel-engine/vehicles`, 22 files)
 - **Physics:** `physics/arcadeVehicle.ts`, `physics/vehicle.ts`, `physics/vehicleContacts.ts`, `physics/vehicleDamage.ts`, `physics/twoWheelers.ts`, `physics/handlingTuning.ts`, `physics/ramps.ts`, `physics/stunts.ts`, `physics/nitro.ts`, `physics/stinger.ts`, `physics/boat.ts` — arcade & 4-wheel suspension driving, PIT/spin contacts, damage/wear, bikes, ramps, stunts, nitro, police stingers, boats.
 - **Assets & VFX:** `assets/vehicleGlb.ts`, `assets/carShading.ts`, `assets/carWear.ts`, `vfx/carBody.ts`, `vfx/carDebris.ts`, `vfx/carLights.ts`, `vfx/drivingFx.ts`, `vfx/groundRibbons.ts` — vehicle GLB loader, wear/crumple shader, headlights/underglow/sirens, skid/drift ribbons, car part debris.
-- **AI, Audio & Input:** `ai/autopilot.ts` (raycast vehicle driver), `audio/carSound.ts` (procedural engine + tyre audio), `input/pedalZones.ts`, `input/pointSteering.ts` (top-down driving touch controls).
+- **AI & Audio:** `ai/autopilot.ts` (raycast vehicle driver), `audio/carSound.ts` (procedural engine + tyre audio).
 
 ### 2.4 `kit:characters` (`fresnel-engine/characters`, 10 files)
 - `assets/humanoid/{avatar,body,clips,glb,index,pose,rig,shapes}.ts` — standard 18-bone humanoid rig, procedural low-poly body, IK poser, 24 clips, GLB exporter, LOD/merge utilities.
@@ -104,35 +104,17 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 
 ## 3. Import Graph, Current Violations & Cycles to Break
 
-### 3.1 Current Violations (16 Total — Pinned in `tests/dependencyRules.test.ts`)
-- **`core -> kit` (10 edges across 6 files):**
-  1. `input/actions.ts` → `physics/arcadeVehicle.ts` (`len2`, `VehicleControls`, `VehicleState`)
-  2. `input/actions.ts` → `input/pointSteering.ts`
-  3. `input/aim.ts` → `physics/arcadeVehicle.ts` (`len2`, `wrapAngle`)
-  4. `input/aim.ts` → `input/pointSteering.ts` (`screenHeading`)
-  5. `input/index.ts` → `input/pointSteering.ts` (re-export)
-  6. `input/index.ts` → `input/pedalZones.ts` (re-export)
-  7. `input/stick.ts` → `physics/arcadeVehicle.ts` (`len2`)
-  8. `input/virtualController.ts` → `input/pedalZones.ts`
-  9. `input/virtualController.ts` → `physics/arcadeVehicle.ts` (`len2`)
-  10. `vfx/decals.ts` → `world/worldLight.ts` (`worldLight`)
-- **`core -> game-specific` (6 edges across 5 files):**
-  11. `webgpu/lighting/gi.ts` → `webgpu/lighting/interior.ts` (`PAVILION`)
-  12. `webgpu/materials/surfaceFx.ts` → `webgpu/materials/carShowcase.ts` (`metamaterialPaintColor`, `retroreflectEmissive`)
-  13. `webgpu/post/post.ts` → `webgpu/compute/perfLab.ts` (`SoftwareVrsNode`, `buildBatchHDebugNode`, `BatchHSystem`)
-  14. `webgpu/post/post.ts` → `webgpu/compute/computeGpu.ts` (`type ComputeGpuSystem`)
-  15. `webgpu/tools/diagnostics.ts` → `webgpu/tools/benchmark.ts` (`BENCH_TARGETS`, baseline/report helpers)
-  16. `webgpu/water/water.ts` → `webgpu/water/boat.ts` (`type WakeField`)
+### 3.1 Current Violations (**0 Total** — Enforced in `tests/dependencyRules.test.ts`)
+- **`core -> kit`:** **0 violations** (was 10; `src/core/math2d.ts` extracted, `DecalSystem` takes optional `nightUniform`, and `input/pedalZones.ts` + `input/pointSteering.ts` stay in `core` alongside `input/steerShaping.ts`).
+- **`core -> game-specific`:** **0 violations** (was 6; `SoftwareVrsNode` & `buildBatchHDebugNode` extracted to `src/webgpu/post/vrs.ts`, `post.ts` uses structural `VrsPostInputs`/`PathTracePostInputs` interfaces).
 - **`kit -> examples`:** **0 violations.**
 - **`kit -> game-specific`:** **0 violations.**
 
-### 3.2 Cycles That Must Be Broken (4 Total)
-1. **`webgpu/tools/diagnostics.ts` ↔ `webgpu/tools/benchmark.ts`** (`core` ↔ `game-specific`) — invert dependency so Render Lab's benchmark registers its UI/formatter into `diagnostics` via an optional callback.
-2. **`webgpu/water/water.ts` ↔ `webgpu/water/boat.ts`** (`core` ↔ `game-specific`) — move `type WakeField` into `webgpu/water/water.ts`.
-3. **`world/cityMap.ts` ↔ `world/propInstancer.ts`** (intra-`kit:urban`) — move `MapPropDef` type to a leaf `cityMapTypes.ts` file.
-4. **`kit:urban` ↔ `kit:vehicles`** (kit-level cycle caused by **1 single reverse edge**):
-   - `assets/vehicleGlb.ts` (`kit:vehicles`) imports `createCarDetailPbrMaps`, `createUrbanMetalPbrMaps`, `type PbrTextureSet` from `world/urbanTextures.ts` (`kit:urban`).
-   - **Fix:** Move `PbrTextureSet` + generic metal PBR to `core` (`src/world/pbrTypes.ts` or `biomeTextures.ts`) and move `createCarDetailPbrMaps` into `kit:vehicles`. The kit graph then becomes a strict DAG: `urban → vehicles`, `urban → characters`.
+### 3.2 Cycles Broken (4 / 4 Complete)
+1. ~~**`webgpu/tools/diagnostics.ts` ↔ `webgpu/tools/benchmark.ts`**~~ — broken.
+2. ~~**`webgpu/water/water.ts` ↔ `webgpu/water/boat.ts`**~~ — broken (`WakeField` extracted).
+3. ~~**`world/cityMap.ts` ↔ `world/propInstancer.ts`**~~ — broken (`world/mapTypes.ts` extracted).
+4. ~~**`kit:urban` ↔ `kit:vehicles`**~~ — broken (`assets/carPbrMaps.ts` extracted; strict DAG `urban → vehicles`, `urban → characters`).
 
 ---
 
@@ -175,16 +157,9 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 
 ## 5. Phased Migration Order (Small, Reversible Steps)
 
-1. **Step 1 — Break the 10 `core -> kit` edges** (no file moves):
-   - Move `len2` and `wrapAngle` from `physics/arcadeVehicle.ts` into `src/core/math.ts` (re-exported from `arcadeVehicle.ts` for compat).
-   - Move `screenHeading` into `src/input/aim.ts` and make `VirtualController` accept pedal/point-steering plugins via options.
-   - Make `DecalSystem` accept an optional `nightLightUniform` hook instead of hard-importing `worldLight`.
-   - Shrink `ALLOW_CORE_TO_KIT` in `tests/dependencyRules.test.ts` to `0`.
-2. **Step 2 — Break the 6 `core -> game-specific` edges & 2 WebGPU cycles**:
-   - Move `WakeField` → `water.ts`, `SoftwareVrsNode` → `post/vrs.ts`, `metamaterialPaintColor`/`retroreflectEmissive` → `surfaceFx.ts`, parameterize `PAVILION` in `gi.ts`, invert `diagnostics.ts ↔ benchmark.ts`.
-   - Shrink `ALLOW_CORE_TO_GAME` in `tests/dependencyRules.test.ts` to `0`.
-3. **Step 3 — Break the `vehicles -> urban` reverse edge & `cityMap ↔ propInstancer` cycle**:
-   - Extract `PbrTextureSet` to `core`, move `createCarDetailPbrMaps` to `kit:vehicles`, extract `MapPropDef` to `cityMapTypes.ts`.
+1. **Step 1 — Break the 10 `core -> kit` edges** ✅ *Done* (`0` remaining).
+2. **Step 2 — Break the 6 `core -> game-specific` edges & 2 WebGPU cycles** ✅ *Done* (`0` remaining).
+3. **Step 3 — Break the `vehicles -> urban` reverse edge & `cityMap ↔ propInstancer` cycle** ✅ *Done* (`0` cycles).
 4. **Step 4 — Move the 9 Render Lab exhibit files** from `src/webgpu/` into `examples/render-lab/exhibits/`.
    - **Done (7 of 9):** `interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts` and `boat.ts` now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu` (the barrel exports `tools/benchTypes` and `materials/opticalEffects` directly, so `BENCH_TARGETS`, the baseline helpers, `metamaterialPaintColor` and `retroreflectEmissive` stay public). `tests/dependencyRules.test.ts` fails if any of them comes back into `src/`.
    - **Waiting on Step 2:** `compute/perfLab.ts` and `compute/computeGpu.ts` move once `webgpu/post/post.ts` stops importing them.

@@ -4,7 +4,7 @@
  * each move, which pedal is under each one: a thumb can roll from GAS onto BRAKE without lifting, and
  * the band between GAS and HAND (the DRIFT chord) presses both. Pure geometry, no DOM.
  */
-import { len2 } from '../physics/arcadeVehicle';
+import { len2 } from '../core/math2d';
 
 export interface PedalCircle {
   x: number;

@@ -36,11 +36,10 @@ import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainSha
 import { TERRAIN_HALF, TERRAIN_SIZE } from '../terrain/terrainLod';
 import { RestirDiNode, type ExtraLights } from '../lighting/advancedLights';
 import { ScreenSpaceGiNode, type GiSystem } from '../lighting/gi';
-import { buildBatchHDebugNode, SoftwareVrsNode, type BatchHSystem } from '../compute/perfLab';
+import { buildBatchHDebugNode, SoftwareVrsNode, type PathTracePostInputs, type VrsPostInputs } from './vrs';
 import {
   applyColourSpaceAndWb, buildTaaRejectionView, CinematicDofNode, Fsr1Node, kelvinWhiteBalanceGain, LocalTonemapNode, TaauNode,
 } from './cameraOptics';
-import type { ComputeGpuSystem } from '../compute/computeGpu';
 import type { Fluid3DSystem } from '../water/fluid3d';
 import type { VirtualShadowMap } from '../lighting/virtualShadowMaps';
 import type { OcclusionCuller } from '../core/occlusion';
@@ -566,8 +565,8 @@ export interface BatchEPostDeps {
   terrainShadow?: TerrainShadowMap;
   extraLights?: ExtraLights;
   gi?: GiSystem;
-  batchH?: BatchHSystem;
-  computeGpu?: ComputeGpuSystem;
+  batchH?: VrsPostInputs;
+  computeGpu?: PathTracePostInputs;
   fluid3d?: Fluid3DSystem;
   vsmPages?: VirtualShadowMap;
   prePassCull?: PrePassCullConfig;

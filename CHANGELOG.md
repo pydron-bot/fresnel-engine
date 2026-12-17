@@ -11,6 +11,15 @@
 - Still exported: `BENCH_TARGETS`, `formatBenchReport`, `loadBaseline`/`saveBaseline`/`clearBaseline` (`tools/benchTypes`), `metamaterialPaintColor`, `retroreflectEmissive` (`materials/opticalEffects`) and `WakeField` (`water/water`). The car showcase now uses the engine's copy of the paint and retroreflector nodes instead of its own duplicate.
 - `compute/perfLab.ts` and `compute/computeGpu.ts` follow once `post/post.ts` no longer imports them.
 
+### Docs: sky, clouds and fog todo
+- New `docs/SKY_CLOUDS_TODO.md`: 15 open items from comparing the cloud, atmosphere and fog code with Hillaire's Frostbite 2016 course notes and Bauer's RDR2 SIGGRAPH 2019 talk (cloud-aware sky irradiance probes, far fog tier, clouds affecting aerial perspective, energy-conserving octave fix, and more), with what is already done and a suggested order.
+
+### 7.0 Split Steps 1–2 complete (zero `core` layer violations)
+- Decoupled `DecalSystem` (`src/vfx/decals.ts`) from `world/worldLight.ts` via an optional `options.nightUniform` parameter (defaulting to `uniform(0)`; Curbside passes `worldLight.night`).
+- Extracted `SoftwareVrsNode` and `buildBatchHDebugNode` from `src/webgpu/compute/perfLab.ts` into core `src/webgpu/post/vrs.ts` (re-exported from `perfLab.ts` for compatibility) and replaced `BatchHSystem`/`ComputeGpuSystem` imports in `src/webgpu/post/post.ts` with minimal structural interfaces (`VrsPostInputs`, `PathTracePostInputs`).
+- Updated `src/input/pedalZones.ts` to import `len2` from `src/core/math2d.ts` and kept all of `src/input/` in `core`.
+- Emptied `KNOWN_CORE_VIOLATIONS` in `tests/dependencyRules.test.ts` (7 → 0); Steps 1–3 of `docs/SPLIT_7_0.md` are now complete with zero core violations and zero import cycles.
+
 ## 6.24.0
 
 ### Feature catalog: one page per feature, with a live demo and controls

@@ -8,14 +8,14 @@
  *    (`aDecalAlpha`) attributes directly (so per-frame `needsUpdate` re-uploads), tinted by the instance colour.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, Discard, float, Fn, select, texture, uv, vec2, vec4 } from 'three/tsl';
-import { worldLight } from '../world/worldLight';
+import { attribute, Discard, float, Fn, select, texture, uniform, uv, vec2, vec4 } from 'three/tsl';
 
 /**
  * `spill` / `spillBrick` (v6.6.0, original Curbside `fxDecals.ts` DECAL.spill): rubble at the foot of a breached wall,
  * dust and gravel densest at the wall and thinning outward, grey concrete or red-brown brick. The quad's centre is on
  * the wall and its +v runs out from it (`angle = atan2(-nx, -nz)` for a face normal (nx, nz)); the half behind the
- * wall is empty. They fade over the last 40% of their life and darken at night (`worldLight.night`).
+ * wall is empty. They fade over the last 40% of their life and darken at night (via `options.nightUniform`,
+ * e.g. `worldLight.night`).
  */
 export type DecalKind = 'skid' | 'bullet' | 'scorch' | 'plasma' | 'spill' | 'spillBrick';
 
@@ -201,8 +201,14 @@ interface Slot {
   fade: number;
 }
 
+export interface DecalSystemOptions {
+  /** Optional scalar TSL uniform in `[0, 1]` controlling night darkening of lit decals (e.g. `worldLight.night`). */
+  nightUniform?: ReturnType<typeof uniform<'float'>>;
+}
+
 export class DecalSystem {
   readonly mesh: THREE.InstancedMesh;
+  readonly nightUniform: ReturnType<typeof uniform<'float'>>;
   private readonly maxDecals: number;
   private readonly slots: Slot[];
   private readonly atlasOff: Float32Array;
@@ -221,8 +227,9 @@ export class DecalSystem {
   private readonly tmpCol = new THREE.Color();
   private readonly up = new THREE.Vector3(0, 1, 0);
 
-  constructor(scene: THREE.Scene, maxDecals = 384) {
+  constructor(scene: THREE.Scene, maxDecals = 384, options?: DecalSystemOptions) {
     this.maxDecals = Math.max(16, maxDecals);
+    this.nightUniform = options?.nightUniform ?? uniform(0);
     this.slots = Array.from({ length: this.maxDecals }, () => ({ alive: false, age: 0, life: 1, baseAlpha: 1, fade: 3 }));
 
     const geo = new THREE.PlaneGeometry(1, 1);
@@ -254,7 +261,7 @@ export class DecalSystem {
       const a = c.a.mul(decalAlpha);
       Discard(a.lessThan(0.01));
       // The rubble spills (the atlas's third column) are lit stone: darker at night.
-      const night = select(atlasOff.x.greaterThan(0.4), float(1).sub(worldLight.night.mul(0.7)), float(1));
+      const night = select(atlasOff.x.greaterThan(0.4), float(1).sub(this.nightUniform.mul(0.7)), float(1));
       return vec4(c.rgb.mul(night), a);
     })();
     mat.opacityNode = float(1);
