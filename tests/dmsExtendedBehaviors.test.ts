@@ -8,6 +8,8 @@ import {
   type BoxCollider3D,
   type DmsSupervisorConfig,
 } from '../src/kits/characters/index';
+import { BalanceController } from '../src/physics/balanceController';
+import { FallOverWallBehavior } from '../src/physics/dmsExtendedBehaviors';
 
 const DT = 1 / 60;
 const FLAT = { heightAt: () => 0 };
@@ -375,3 +377,113 @@ describe('DMS extended behaviors — character state', () => {
     expect(hand(b.rig, 1).distanceTo(post)).toBeLessThan(0.2);
   });
 });
+
+describe('DMS extended behaviors — review fixes (Phase 2)', () => {
+  const headAimError = (rig: ArticulatedHumanoid, target: THREE.Vector3) => {
+    const f = new THREE.Vector3(0, 0, 1).applyQuaternion(rig.bodies[B.HEAD].quat);
+    return THREE.MathUtils.radToDeg(f.angleTo(target.clone().sub(rig.bodies[B.HEAD].pos)));
+  };
+  const armed = (mode: 'pistol' | 'dual' | 'rifle') => {
+    const a = standing();
+    a.dms.send('registerWeapon', { id: 'p', hand: 'right', mass: 1.0 });
+    a.dms.send('registerWeapon', { id: 'q', hand: 'left', mass: 1.0 });
+    a.dms.send('setWeaponMode', { mode });
+    return a;
+  };
+
+  it('pointGun looks down the aim (lookAtTarget), and not when that is switched off', () => {
+    const target = new THREE.Vector3(1.6, 1.0, 3);
+    const look = armed('pistol');
+    look.dms.send('pointGun', { target });
+    run(look.dms, 120);
+    const noLook = armed('pistol');
+    noLook.dms.send('pointGunExtra', { lookAtTarget: false });
+    noLook.dms.send('pointGun', { target });
+    run(noLook.dms, 120);
+    expect(headAimError(look.rig, target)).toBeLessThan(12);
+    expect(headAimError(noLook.rig, target)).toBeGreaterThan(headAimError(look.rig, target) + 8);
+  });
+
+  it('pointGun yields the arms it is not using: off target, and the off hand without supportHand', () => {
+    const point = new THREE.Vector3(-2, 1.4, 2);
+    // Pistol without the support hand: the free left arm is left to pointArm.
+    const a = armed('pistol');
+    a.dms.send('pointGunExtra', { supportHand: false });
+    a.dms.send('pointGun', { target: new THREE.Vector3(0.5, 1.4, 4) });
+    a.dms.send('pointArm', { left: point });
+    run(a.dms, 90);
+    expect(a.dms.getTelemetry().aiming).toBe(true);
+    expect(armError(a.rig, 0, point)).toBeLessThan(12);
+    // Target behind (off the aiming arc): both arms are free for pointArm.
+    const b = armed('dual');
+    b.dms.send('pointGun', { target: new THREE.Vector3(0, 1.4, -3) });
+    b.dms.send('pointArm', { right: new THREE.Vector3(2, 1.4, 2) });
+    run(b.dms, 90);
+    expect(b.dms.getTelemetry().aiming).toBe(false);
+    expect(armError(b.rig, 1, new THREE.Vector3(2, 1.4, 2))).toBeLessThan(12);
+  });
+
+  it('smartFall settles (and gets up) when the fall comes to rest without the pelvis touching down', () => {
+    const { rig, dms } = standing({ fallingReaction: 'smartFall' }, 30);
+    // Hold the pelvis off the floor (as if hung up on an obstacle) while the limbs reach the ground.
+    const pel = rig.bodies[B.PELVIS];
+    pel.pos.y = 0.45;
+    pel.vel.set(0, 0, 0);
+    pel.kinematic = true;
+    dms.send('smartFall');
+    const seen = run(dms, 240);
+    expect(pel.inContact).toBe(false);
+    expect(seen.has('smartFall')).toBe(true);
+    // It reached `settle` and handed over instead of bracing forever.
+    expect(dms.getTelemetry().activeBehaviors).not.toContain('smartFall');
+    expect(seen.has('getUp')).toBe(true);
+  });
+
+  it('fallOverWall picks the face the pelvis is actually outside of (off the end of a thin wall)', () => {
+    // Long thin wall along X; the pelvis is 0.35 m past its +X end and only 0.05 m out from its long face.
+    const wall: BoxCollider3D = { cx: 0, cy: 0.5, cz: 0, hx: 1.5, hy: 0.5, hz: 0.12 };
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(1.85, 0, 0.17, -Math.PI / 2);
+    const ctx = {
+      rig,
+      env: { heightAt: () => 0, boxes: [wall] },
+      sensors: rig.computeSensors(),
+      balance: new BalanceController(rig),
+      time: 0,
+      claimedRegions: 0,
+    };
+    const fow = new FallOverWallBehavior();
+    expect(fow.findWall(ctx, -1, 0)).toBe(true);
+    // The end face (across −X), not the long face: dividing by the half extents picked the long face.
+    expect(fow.across.x).toBeCloseTo(-1, 6);
+    expect(fow.across.z).toBeCloseTo(0, 6);
+  });
+
+  it('falls over a long thin wall when driven into it off-centre', () => {
+    const wall: BoxCollider3D = { cx: 0, cy: 0.48, cz: 0.7, hx: 4, hy: 0.48, hz: 0.06 };
+    const env = { heightAt: () => 0, boxes: [wall] };
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(2.5, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    for (let f = 0; f < 30; f++) dms.step(DT, env);
+    const seen = run(dms, 300, env, (f) => {
+      if (f < 14) rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 6));
+    });
+    expect(seen.has('fallOverWall')).toBe(true);
+    expect(rig.bodies[B.PELVIS].pos.z).toBeGreaterThan(wall.cz + wall.hz + 0.2);
+    expect(Math.abs(rig.bodies[B.PELVIS].pos.x - 2.5)).toBeLessThan(0.6); // went straight over, not along it
+  });
+
+  it('cuffed hands behind the back yield to a full-body status reaction', () => {
+    const { rig, dms } = standing();
+    dms.send('configureConstraints', { handCuffs: true, handCuffsBehindBack: true });
+    run(dms, 30);
+    dms.send('electrocute', { duration: 1 });
+    run(dms, 2);
+    // The taser's arm spasm (shoulders forward, -0.65 rad pitch) owns the arms, not the behind-the-back pose (+0.55).
+    const q = rig.motors[J.SHOULDER_L].targetQuat;
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ');
+    expect(e.x).toBeLessThan(0);
+  });
+});
+

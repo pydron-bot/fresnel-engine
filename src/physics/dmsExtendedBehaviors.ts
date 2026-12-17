@@ -11,8 +11,11 @@
  *
  * Conventions: a joint's local Euler target is (pitch, yaw, roll) in 'YXZ' order relative to its parent body;
  * negative hip/shoulder pitch swings the limb forward, negative elbow pitch bends the elbow. Behaviors that
- * modify balance (lean, teeter, collision reaction) issue per-frame requests (`BalanceController.addLean` …)
- * so they compose and need no clean-up when they stop.
+ * modify balance (lean, teeter, collision reaction, pointArm / pointGun counterbalance) issue per-frame requests
+ * (`BalanceController.addLean` …) so they compose and need no clean-up when they stop. They issue them from
+ * `prepare(ctx, dt)`, which the supervisor calls for every active behavior *before* `balance` steps, so a request
+ * takes effect the same frame (balance runs first in the priority-ordered motor pass, which used to delay every
+ * request by one frame); `step` then writes only motor targets.
  */
 import * as THREE from 'three';
 import {
@@ -91,7 +94,7 @@ function handPos(rig: ArticulatedHumanoid, side: number, out: THREE.Vector3): TH
  * (law of cosines) when the point is inside arm's reach and straightens when it's beyond. `straight` forces a
  * straight arm pointing along the shoulder→target line (pointing / aiming).
  */
-function reachArm(
+export function reachArm(
   rig: ArticulatedHumanoid,
   side: number,
   target: THREE.Vector3,
@@ -165,6 +168,12 @@ export interface WindmillState {
   /** Smoothed circling direction (horizontal, unit); 0,0 = not yet set. */
   fx?: number;
   fz?: number;
+}
+
+/** Forget a windmill's smoothed circling direction (on behavior entry, so it doesn't start from a stale fall). */
+export function resetWindmillState(st: WindmillState): void {
+  st.fx = 0;
+  st.fz = 0;
 }
 
 /**
@@ -331,7 +340,8 @@ export class LeanBehavior implements DmsBehavior {
     this.elapsed = 0;
   }
 
-  step(ctx: DmsContext, dt: number): void {
+  /** Balance pre-pass: issue this frame's lean / hips request (or force push) before balance steps. */
+  prepare(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
     const pelvis = ctx.rig.bodies[B.PELVIS];
     let w = 1;
@@ -367,6 +377,9 @@ export class LeanBehavior implements DmsBehavior {
       ctx.rig.applyImpulseAtBody(B.PELVIS, _v1.copy(u).multiplyScalar(k * 0.4 * dt));
     }
   }
+
+  /** Leaning drives no motors: all of it happens in {@link prepare}. */
+  step(): void {}
 
   onExit(): void {
     this.active = false;
@@ -506,6 +519,10 @@ export class PointArmBehavior implements DmsBehavior {
       if (!t || ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) continue;
       reachArm(ctx.rig, side, resolveDmsTarget(t, _v4), this.stiffness * (0.4 + 0.6 * e), true, 0.08, e, B.PELVIS);
     }
+  }
+
+  /** Balance pre-pass: lean back against the outstretched arms' weight this frame. */
+  prepare(ctx: DmsContext): void {
     counterbalanceArms(ctx, 1);
   }
 
@@ -615,6 +632,8 @@ export class PointGunBehavior implements DmsBehavior {
   onTarget = false;
   private readonly tgt = new THREE.Vector3();
   private readonly grip = new THREE.Vector3();
+  /** Last commanded head (yaw, pitch) relative to the chest from `lookAtTarget`, for telemetry / tests. */
+  readonly lookAngles = new THREE.Vector2();
 
   constructor(private readonly weapons: WeaponState) {}
 
@@ -643,33 +662,51 @@ export class PointGunBehavior implements DmsBehavior {
     this.elapsed = 0;
   }
 
-  step(ctx: DmsContext, dt: number): void {
-    this.elapsed += dt;
+  /**
+   * Balance pre-pass (before the motor pass): find the aim and whether the target is inside the arc, claim
+   * only the arms that will actually aim (none off target; no support arm when `supportHand` is off, so the
+   * free arm stays with lower-priority behaviors), and counterbalance the raised arms.
+   */
+  prepare(ctx: DmsContext): void {
     const w = this.weapons;
+    this.mask = DMS_REGION.NONE;
     if (!this.target || w.mode === 'none') {
       this.onTarget = false;
       return;
     }
-    const rig = ctx.rig;
-    const chest = rig.bodies[B.CHEST];
+    const chest = ctx.rig.bodies[B.CHEST];
     const tgt = resolveDmsTarget(this.target, this.tgt);
     const fwd = _v3.set(0, 0, 1).applyQuaternion(chest.quat);
     fwd.y = 0;
-    const aim = this.aimDir.subVectors(tgt, chest.pos);
-    if (aim.lengthSq() < 1e-6) return;
-    aim.normalize();
+    const aim = _v1.subVectors(tgt, chest.pos);
+    if (aim.lengthSq() < 1e-6) {
+      this.onTarget = false;
+      return;
+    }
+    this.aimDir.copy(aim.normalize());
     const horiz = Math.hypot(aim.x, aim.z);
     const off = fwd.lengthSq() > 1e-6 && horiz > 1e-6
       ? Math.acos(THREE.MathUtils.clamp((aim.x * fwd.x + aim.z * fwd.z) / (horiz * fwd.length()), -1, 1))
       : 0;
     this.onTarget = off <= this.extra.clampAngle;
     if (!this.onTarget) return; // out of the aiming arc: arms left to the base behavior
+    const primaryArm = w.primaryHand === 'left' ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM;
+    this.mask = w.mode === 'pistol' && !this.extra.supportHand ? primaryArm : DMS_REGION.ARMS;
+    counterbalanceArms(ctx, 1);
+  }
+
+  step(ctx: DmsContext, dt: number): void {
+    this.elapsed += dt;
+    const w = this.weapons;
+    if (!this.onTarget || !this.target || w.mode === 'none') return;
+    const rig = ctx.rig;
+    const tgt = this.tgt;
+    const aim = this.aimDir;
     // Raise the arms over AIM_EASE_IN: snapping them up throws the balance forward.
     const e = THREE.MathUtils.smoothstep(this.elapsed, 0, AIM_EASE_IN);
     const k = this.extra.stiffness * (0.4 + 0.6 * e);
     const free = (side: number) => !(ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM));
     const primary = w.primaryHand === 'left' ? 0 : 1;
-    counterbalanceArms(ctx, 1);
     if (w.mode === 'dual') {
       for (let side = 0; side < 2; side++) if (free(side)) reachArm(rig, side, tgt, k, true, 0.08, e, B.PELVIS);
     } else if (w.mode === 'pistol') {
@@ -690,11 +727,24 @@ export class PointGunBehavior implements DmsBehavior {
       if (free(primary)) reachArm(rig, primary, triggerPt, k, false, 0.08, e, B.PELVIS);
       if (free(1 - primary)) reachArm(rig, 1 - primary, barrel, k, false, 0.08, e, B.PELVIS);
     }
+    // Look down the aim (`lookAtTarget`), unless a higher-priority behavior owns the torso / head.
+    if (this.extra.lookAtTarget && !(ctx.claimedRegions & DMS_REGION.TORSO)) {
+      const d = _v3.copy(tgt).sub(rig.bodies[B.HEAD].pos);
+      if (d.lengthSq() > 1e-6) {
+        d.applyQuaternion(_qInv.copy(rig.bodies[B.CHEST].quat).invert());
+        const yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -1.15, 1.15);
+        const pitch = THREE.MathUtils.clamp(Math.atan2(-d.y, Math.hypot(d.x, d.z)), -0.7, 0.75);
+        this.lookAngles.set(yaw, pitch);
+        driveLocal(rig.motors[J.NECK], pitch * 0.4, yaw * 0.45, 0, 0.6 * (0.4 + 0.6 * e));
+        driveLocal(rig.motors[J.HEAD], pitch * 0.6, yaw * 0.55, 0, 0.7 * (0.4 + 0.6 * e));
+      }
+    }
   }
 
   onExit(): void {
     this.active = false;
     this.onTarget = false;
+    this.mask = DMS_REGION.ARMS;
   }
 }
 
@@ -728,6 +778,7 @@ export class ArmsWindmillAdaptiveBehavior implements DmsBehavior {
     this.mask = this.which === 1 ? DMS_REGION.LEFT_ARM : this.which === 2 ? DMS_REGION.RIGHT_ARM : DMS_REGION.ARMS;
     this.active = true;
     this.elapsed = 0;
+    resetWindmillState(this.st);
   }
 
   canHandle(): number {
@@ -741,6 +792,12 @@ export class ArmsWindmillAdaptiveBehavior implements DmsBehavior {
   onEnter(): void {
     this.active = true;
     this.elapsed = 0;
+    resetWindmillState(this.st);
+  }
+
+  /** Forget the smoothed circling direction (`resetCharacterState`). */
+  resetWindmill(): void {
+    resetWindmillState(this.st);
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -828,11 +885,24 @@ export class TeeterBehavior implements DmsBehavior {
     this.calm = 0;
     this.gaveUp = false;
     this.urgency = 0.5;
+    resetWindmillState(this.st);
   }
 
-  step(ctx: DmsContext, dt: number): void {
-    this.elapsed += dt;
+  /** Forget the smoothed circling direction (`resetCharacterState`). */
+  resetWindmill(): void {
+    resetWindmillState(this.st);
+  }
+
+  /**
+   * Balance pre-pass: re-probe the ledge (the character shuffles and turns while teetering, so the edge found
+   * on entry goes stale), then block steps over it and lean / shift the hips away, this frame.
+   */
+  prepare(ctx: DmsContext, dt: number): void {
+    if (this.gaveUp) return;
     const s = ctx.sensors;
+    // `detect` refreshes `edgeDir` / `edgeDist` while the capture point still heads for a drop; when it
+    // doesn't (recovering), keep the last edge.
+    this.detect(ctx);
     const ox = s.capturePoint.x - s.supportCenter.x;
     const oz = s.capturePoint.z - s.supportCenter.z;
     const toward = ox * this.edgeDir.x + oz * this.edgeDir.z;
@@ -853,7 +923,12 @@ export class TeeterBehavior implements DmsBehavior {
     const away = -0.3 * urgency;
     b.addLean(away * this.edgeDir.dot(this.fwd), away * this.edgeDir.dot(this.right));
     b.addHipsOffset(-this.edgeDir.x * 0.08 * urgency, -this.edgeDir.z * 0.08 * urgency);
-    adaptiveWindmill(ctx, this.st, dt, 0.5 + urgency * 0.7);
+  }
+
+  step(ctx: DmsContext, dt: number): void {
+    this.elapsed += dt;
+    if (this.gaveUp) return;
+    adaptiveWindmill(ctx, this.st, dt, 0.5 + this.urgency * 0.7);
   }
 
   onExit(): void {
@@ -879,6 +954,10 @@ export interface FallOverWallConfig {
 
 /** Roll rate (rad/s) of the fall-over-wall assist about the wall's top edge. */
 const WALL_ROLL_RATE = 3.0;
+/** Largest linear acceleration (m/s²) the fall-over-wall assist adds to any body (at `assist` = 1). */
+const WALL_ASSIST_ACCEL = 28;
+/** Largest angular acceleration (rad/s²) the fall-over-wall assist adds to any body (at `assist` = 1). */
+const WALL_ASSIST_ANG_ACCEL = 40;
 
 export const DEFAULT_FALL_OVER_WALL: FallOverWallConfig = {
   minHeight: 0.55,
@@ -932,8 +1011,10 @@ export class FallOverWallBehavior implements DmsBehavior {
       best = dist;
       found = true;
       this.edge.set(cx, top, cz);
-      // Across = outward face normal reversed (axis-aligned boxes).
-      if (Math.abs(ex) / bx.hx > Math.abs(ez) / bx.hz) {
+      // Across = outward face normal reversed (axis-aligned boxes): the face the pelvis is outside of by the
+      // most. Compare the exterior distances themselves; dividing them by the half extents picked the long
+      // face of a long thin wall even when the pelvis was off its end.
+      if (Math.abs(ex) > Math.abs(ez)) {
         this.across.set(Math.sign(ex), 0, 0);
         this.thickness = bx.hx * 2;
       } else {
@@ -1002,12 +1083,16 @@ export class FallOverWallBehavior implements DmsBehavior {
     }
     // External roll-over assist: steer the whole body toward a rigid rotation about the wall's top edge (a
     // seesaw: torso down the far side, legs up behind), so planted feet are lifted rather than left anchoring
-    // the hips below the top. Blended in, and only until the centre of mass is across.
+    // the hips below the top, and only until the centre of mass is across. It is a bounded push (at most
+    // WALL_ASSIST_ACCEL / WALL_ASSIST_ANG_ACCEL per body), not a velocity overwrite, so gravity, contacts and the
+    // joint motors still act; and a body resting against the wall's near face is never pushed into it (it slides
+    // up instead), so the assist doesn't fight the wall contact.
     const a = THREE.MathUtils.clamp(this.config.assist, 0, 1);
     if (a > 0 && !this.over) {
       const axis = _v1.copy(UP).cross(this.across).normalize();
       const omega = _v2.copy(axis).multiplyScalar(WALL_ROLL_RATE);
-      const blend = Math.min(1, 6 * dt) * a;
+      const maxDv = WALL_ASSIST_ACCEL * a * dt;
+      const maxDw = WALL_ASSIST_ANG_ACCEL * a * dt;
       // Pivot over the middle of the wall top (slightly above it), so the body rolls over rather than
       // parking its chest on the near edge.
       const pivot = this.pivot.copy(this.edge).addScaledVector(this.across, this.thickness * 0.5);
@@ -1015,14 +1100,29 @@ export class FallOverWallBehavior implements DmsBehavior {
       for (const body of rig.bodies) {
         // v_target = ω × (p − pivot), plus some drift across so the body clears the far side
         const r = _v3.subVectors(body.pos, pivot);
-        const vt = _v4.crossVectors(omega, r).addScaledVector(this.across, 0.7);
-        body.vel.lerp(vt, blend);
-        body.angVel.lerp(omega, blend);
+        const dv = _v4.crossVectors(omega, r).addScaledVector(this.across, 0.7).sub(body.vel);
+        if (body.inContact && this.onNearFace(body.lastContactPoint)) {
+          const into = dv.dot(this.across);
+          if (into > 0) dv.addScaledVector(this.across, -into);
+        }
+        const l = dv.length();
+        if (l > maxDv) dv.multiplyScalar(maxDv / l);
+        body.vel.add(dv);
+        const dw = _v4b.subVectors(omega, body.angVel);
+        const lw = dw.length();
+        if (lw > maxDw) dw.multiplyScalar(maxDw / lw);
+        body.angVel.add(dw);
       }
     }
     const com = ctx.sensors.com;
     const across = (com.x - this.edge.x) * this.across.x + (com.z - this.edge.z) * this.across.z;
     if (across > this.thickness + 0.1) this.over = true;
+  }
+
+  /** Is world point `p` on the near (character-side) face of the wall, below its top? */
+  private onNearFace(p: THREE.Vector3): boolean {
+    const d = (p.x - this.edge.x) * this.across.x + (p.z - this.edge.z) * this.across.z;
+    return Math.abs(d) < 0.06 && p.y < this.edge.y - 0.03;
   }
 
   onExit(): void {
@@ -1033,6 +1133,9 @@ export class FallOverWallBehavior implements DmsBehavior {
 // ---------------------------------------------------------------------------------------------------------------
 // bodyRollUp / bodyRelax / smartFall
 // ---------------------------------------------------------------------------------------------------------------
+
+/** Seconds past a timed `bodyRollUp` / `bodyRelax` to wait for the body to settle before handing over anyway. */
+const SETTLE_GRACE = 3;
 
 /** Shared "settled on the ground" test used by the falling reactions. */
 function settledOnGround(ctx: DmsContext): boolean {
@@ -1083,7 +1186,8 @@ export class BodyRollUpBehavior implements DmsBehavior {
   }
 
   expectedPerformance(): ControllerPerformance {
-    if (this.elapsed >= this.duration) return 'succeeded';
+    // A timed roll-up hands over (to get-up) only once the body has come to rest, or after a grace period.
+    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + SETTLE_GRACE ? 'succeeded' : 'ok';
     return this.duration === Infinity && this.elapsed > 0.6 && this.quiet > 0.4 ? 'succeeded' : 'ok';
   }
 
@@ -1134,7 +1238,8 @@ export class BodyRelaxBehavior implements DmsBehavior {
   }
 
   expectedPerformance(): ControllerPerformance {
-    if (this.elapsed >= this.duration) return 'succeeded';
+    // A timed relax hands over (to get-up) only once the body has come to rest, or after a grace period.
+    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + SETTLE_GRACE ? 'succeeded' : 'ok';
     return this.duration === Infinity && this.elapsed > 0.6 && this.quiet > 0.5 ? 'succeeded' : 'ok';
   }
 
@@ -1177,11 +1282,20 @@ export class SmartFallBehavior implements DmsBehavior {
   /** Horizontal speed (m/s) at impact above which the character rolls. Default 2.2. */
   rollSpeed = 2.2;
   phase: 'airborne' | 'brace' | 'roll' | 'settle' = 'airborne';
+  /** Brace → settle once braced this long, even if the pelvis never touched down (s). Default 1.2. */
+  braceTimeout = 1.2;
   private rollTime = 0;
+  private braceTime = 0;
+  private restTime = 0;
   private quiet = 0;
   private readonly st: WindmillState = { phase: 0 };
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
+
+  /** Forget the smoothed circling direction (`resetCharacterState`). */
+  resetWindmill(): void {
+    resetWindmillState(this.st);
+  }
 
   canHandle(ctx: DmsContext): number {
     if (this.active) return 25;
@@ -1196,12 +1310,20 @@ export class SmartFallBehavior implements DmsBehavior {
     return this.phase === 'settle' && this.quiet >= 0.42 && this.elapsed > 0.55 ? 'succeeded' : 'ok';
   }
 
+  /** Brace time so far (s), for tests / telemetry. */
+  get bracedFor(): number {
+    return this.braceTime;
+  }
+
   onEnter(): void {
     this.active = true;
     this.elapsed = 0;
     this.phase = 'airborne';
     this.rollTime = 0;
+    this.braceTime = 0;
+    this.restTime = 0;
     this.quiet = 0;
+    resetWindmillState(this.st);
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -1217,14 +1339,25 @@ export class SmartFallBehavior implements DmsBehavior {
     const tti = vy < -0.1 ? Math.max(0, s.pelvisHeight - 0.3) / -vy : Infinity;
 
     if (this.phase === 'airborne' && (tti < 0.28 || (grounded && s.pelvisHeight < 0.8))) this.phase = 'brace';
-    if (this.phase === 'brace' && rig.bodies[B.PELVIS].inContact) {
-      this.phase = horizSpeed > this.rollSpeed ? 'roll' : 'settle';
+    if (this.phase === 'brace') {
+      this.braceTime += dt;
+      // Landed: the pelvis is down, or the body rests on something else (an arm, the torso, a knee on a box,
+      // propped on a wall) and has stopped moving. Waiting for pelvis contact alone left a body propped on
+      // its hands or a ledge braced forever, so it never settled or got up.
+      let bodyDown = false;
+      for (const bi of LANDING_BODIES) if (rig.bodies[bi].inContact) bodyDown = true;
+      this.restTime = bodyDown && s.comVel.length() < 0.4 ? this.restTime + dt : 0;
+      if (rig.bodies[B.PELVIS].inContact) {
+        this.phase = horizSpeed > this.rollSpeed ? 'roll' : 'settle';
+      } else if (this.restTime > 0.25 || this.braceTime > this.braceTimeout) {
+        this.phase = 'settle';
+      }
     }
     if (this.phase === 'roll') {
       this.rollTime += dt;
       if (this.rollTime > 0.8 || horizSpeed < 0.8) this.phase = 'settle';
     }
-    this.quiet = this.phase === 'settle' && settledOnGround(ctx) ? this.quiet + dt : 0;
+    this.quiet = this.phase === 'settle' && this.restingQuietly(ctx) ? this.quiet + dt : 0;
 
     if (this.phase === 'roll') {
       applyRollUpPose(rig, 0.7);
@@ -1300,14 +1433,34 @@ export class SmartFallBehavior implements DmsBehavior {
     }
   }
 
+  /**
+   * Settled for hand-over: the usual low-and-still test, or still while resting on a non-foot body (lying
+   * across a box or propped up, where the pelvis is too high above the floor for `settledOnGround`).
+   */
+  private restingQuietly(ctx: DmsContext): boolean {
+    if (settledOnGround(ctx)) return true;
+    if (ctx.sensors.comVel.length() >= 0.34) return false;
+    for (const bi of LANDING_BODIES) if (ctx.rig.bodies[bi].inContact) return true;
+    return false;
+  }
+
   onExit(): void {
     this.active = false;
   }
 }
 
+/** Non-foot bodies a fall can come to rest on (for `smartFall`'s brace → settle). */
+const LANDING_BODIES = [
+  B.PELVIS, B.SPINE, B.CHEST, B.HEAD, B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R,
+  B.THIGH_L, B.THIGH_R, B.SHIN_L, B.SHIN_R,
+] as const;
+
 // ---------------------------------------------------------------------------------------------------------------
 // balancerCollisionsReaction
 // ---------------------------------------------------------------------------------------------------------------
+
+/** Default `BalancerCollisionsReactionBehavior.holdTime` (s). */
+export const DEFAULT_COLLISION_HOLD = 0.8;
 
 const COLLISION_BODIES = [
   B.PELVIS, B.SPINE, B.CHEST, B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R, B.THIGH_L, B.THIGH_R,
@@ -1324,10 +1477,12 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
   mask: number = DMS_REGION.NONE;
   active = false;
   elapsed = 0;
-  /** Seconds the reaction lasts after the latest contact. Default 0.8. */
-  holdTime = 0.8;
+  /** Seconds the reaction lasts after the latest contact. Default {@link DEFAULT_COLLISION_HOLD}. */
+  holdTime = DEFAULT_COLLISION_HOLD;
   readonly contact = new THREE.Vector3();
   private sinceContact = 0;
+  /** Reaction weight this frame (1 at contact, fading over `holdTime`), set by `prepare`. */
+  private fade = 0;
   private side = 0;
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
@@ -1360,27 +1515,34 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
     this.active = true;
     this.elapsed = 0;
     this.sinceContact = 0;
+    this.fade = 0;
   }
 
-  step(ctx: DmsContext, dt: number): void {
-    this.elapsed += dt;
+  /** Balance pre-pass: track the contact and lean / shift the hips away from it this frame. */
+  prepare(ctx: DmsContext, dt: number): void {
     if (this.detect(ctx)) this.sinceContact = 0;
     else this.sinceContact += dt;
-    const rig = ctx.rig;
-    const pel = rig.bodies[B.PELVIS].pos;
+    this.fade = 0;
+    const pel = ctx.rig.bodies[B.PELVIS].pos;
     const away = _v1.set(pel.x - this.contact.x, 0, pel.z - this.contact.z);
     if (away.lengthSq() < 1e-6) return;
     away.normalize();
     const fade = THREE.MathUtils.clamp(1 - this.sinceContact / this.holdTime, 0, 1);
+    this.fade = fade;
     facing(ctx, this.fwd, this.right);
     ctx.balance.addLean(0.18 * fade * away.dot(this.fwd), 0.18 * fade * away.dot(this.right));
     ctx.balance.addHipsOffset(away.x * 0.05 * fade, away.z * 0.05 * fade);
+  }
+
+  step(ctx: DmsContext, dt: number): void {
+    this.elapsed += dt;
+    const rig = ctx.rig;
     // Nearest hand braces against the contact point.
     const dl = shoulderPos(rig, 0, _v2).distanceToSquared(this.contact);
     const dr = shoulderPos(rig, 1, _v2).distanceToSquared(this.contact);
     this.side = dl <= dr ? 0 : 1;
-    if (!(ctx.claimedRegions & (this.side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) && fade > 0.05) {
-      reachArm(rig, this.side, this.contact, 0.75 * fade + 0.1, false, 0.3);
+    if (!(ctx.claimedRegions & (this.side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) && this.fade > 0.05) {
+      reachArm(rig, this.side, this.contact, 0.75 * this.fade + 0.1, false, 0.3);
     }
   }
 

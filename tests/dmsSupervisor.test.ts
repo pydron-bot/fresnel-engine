@@ -123,3 +123,119 @@ describe('DmsSupervisor (Phase 2 Composable Behavior Supervisor & Reflexes)', ()
     expect(msPerFrame).toBeLessThan(0.35);
   });
 });
+
+describe('DmsSupervisor review fixes (Phase 2)', () => {
+  const DT = 1 / 60;
+  const FLAT = { heightAt: () => 0 };
+  const B = ARTICULATED_BODY;
+  function standing(env: object = FLAT, groundY = 0, settle = 60) {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, groundY, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    for (let f = 0; f < settle; f++) dms.step(DT, env);
+    return { rig, dms };
+  }
+
+  it('balance modifiers act on the same frame they are issued (no one-frame lag)', () => {
+    const { dms } = standing();
+    expect(dms.balance.hipsOffsetX).toBe(0);
+    dms.send('hipsLeanInDirection', { dir: new THREE.Vector3(1, 0, 0), amount: 0.1 });
+    dms.step(DT, FLAT);
+    // The hips lean eases in, but its first request is already in effect after this one step.
+    expect(dms.balance.hipsOffsetX).toBeGreaterThan(0);
+    dms.send('stopLean');
+    dms.step(DT, FLAT);
+    expect(dms.balance.hipsOffsetX).toBe(0);
+  });
+
+  it('electrocute and writhe take balance (and its upright assist) out of the loop', () => {
+    for (const kind of ['electrocute', 'writhe'] as const) {
+      const { dms } = standing();
+      expect(dms.getTelemetry().activeBehaviors).toContain('balance');
+      dms.send(kind, { duration: 0.5 });
+      expect(dms.getTelemetry().activeBehaviors).not.toContain('balance');
+      dms.step(DT, FLAT);
+      const active = dms.getTelemetry().activeBehaviors;
+      expect(active).toContain(kind);
+      expect(active).not.toContain('balance');
+    }
+  });
+
+  it('catchFall and getUp end carried / fallOverWall / teeter instead of running alongside them', () => {
+    const { dms } = standing();
+    dms.send('carried', { pelvis: new THREE.Vector3(0, 1.4, 0.3) });
+    dms.step(DT, FLAT);
+    expect(dms.getTelemetry().activeBehaviors).toContain('carried');
+    dms.send('catchFall');
+    expect(dms.getTelemetry().activeBehaviors).not.toContain('carried');
+    expect(dms.getTelemetry().activeBehaviors).toContain('catchFall');
+    dms.send('getUp');
+    const active = dms.getTelemetry().activeBehaviors;
+    expect(active).toContain('getUp');
+    expect(active).not.toContain('catchFall');
+  });
+
+  it('clearSupervisorPins / stopAll / reset release only supervisor slots (inspector 3 and vault 2 stay)', () => {
+    const { rig, dms } = standing();
+    const t = new THREE.Vector3(0, 1.2, 0.3);
+    for (const slot of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) rig.setPin(slot, B.PELVIS, new THREE.Vector3(), t, 500);
+    dms.clearSupervisorPins();
+    rig.pins.forEach((p, i) => expect(p.active).toBe(i === 2 || i === 3));
+    rig.setPin(0, B.LOWER_ARM_L, new THREE.Vector3(), t, 500);
+    dms.stopAll();
+    dms.reset(0);
+    dms.resetCharacterState();
+    expect(rig.pins[0].active).toBe(false);
+    expect(rig.pins[2].active).toBe(true);
+    expect(rig.pins[3].active).toBe(true);
+  });
+
+  it('grabbing telemetry reports only the grab behavior, not someone else using slots 0/1', () => {
+    const { rig, dms } = standing();
+    rig.setPin(0, B.LOWER_ARM_L, new THREE.Vector3(), new THREE.Vector3(0, 1.5, 0.3), 500);
+    expect(dms.getTelemetry().grabbing).toBe(false);
+  });
+
+  it('overlapping impulsePeriod bullets each deliver their full impulse (shot burst)', () => {
+    const delivered = (burst: boolean) => {
+      const { rig, dms } = standing();
+      dms.send('configureBullets', { impulsePeriod: 0.5 });
+      let sum = 0;
+      const orig = rig.applyImpulseAtBody.bind(rig);
+      rig.applyImpulseAtBody = (i: number, imp: THREE.Vector3, p?: THREE.Vector3) => {
+        if (i === B.CHEST) sum += imp.length();
+        return orig(i, imp, p);
+      };
+      const shot = { bodyIndex: B.CHEST, dir: new THREE.Vector3(0, 0, -1), impulse: 30, duration: 1.2 };
+      dms.send('shot', shot);
+      for (let f = 0; f < 90; f++) {
+        if (burst && (f === 4 || f === 8 || f === 12)) dms.send('shotNewBullet', shot);
+        dms.step(DT, FLAT);
+      }
+      return sum;
+    };
+    expect(delivered(false)).toBeCloseTo(30, 1);
+    expect(delivered(true)).toBeCloseTo(120, 1);
+  });
+
+  it('gets up on top of a raised platform instead of being driven down into it', () => {
+    const plat: BoxCollider3D = { cx: 0, cy: 0.5, cz: 0, hx: 3, hy: 0.5, hz: 3 };
+    const env = { heightAt: () => 0, boxes: [plat] };
+    const { rig, dms } = standing(env, 1.0, 40);
+    // Knock it down onto the platform top.
+    rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 90));
+    rig.applyImpulseAtBody(B.SHIN_L, new THREE.Vector3(0, 0, -45));
+    rig.applyImpulseAtBody(B.SHIN_R, new THREE.Vector3(0, 0, -45));
+    for (let f = 0; f < 150; f++) dms.step(DT, env);
+    expect(rig.bodies[B.PELVIS].pos.y).toBeLessThan(1.6); // down on the platform
+    dms.send('getUp');
+    let stood = false;
+    for (let f = 0; f < 420 && !stood; f++) {
+      dms.step(DT, env);
+      stood = dms.getTelemetry().activeBehaviors.includes('balance');
+    }
+    expect(stood).toBe(true);
+    expect(rig.bodies[B.PELVIS].pos.y).toBeGreaterThan(1.0 + 0.7);
+  });
+});
+
