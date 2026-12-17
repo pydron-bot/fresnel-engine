@@ -49,6 +49,8 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
   padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .btns button:hover { filter: brightness(1.2); }
 .btns button.on { background: #2674d8; border-color: #79beff; }
+.lab-reset { margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+.lab-reset + .ctl-sec { margin-top: 0; }
 .btns kbd { margin-left: 5px; font: 10.5px ui-monospace, monospace; color: #93a6bd; }
 
 .about h3 { font-size: 12px; color: #eef4fc; margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 0.5px; }

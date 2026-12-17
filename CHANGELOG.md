@@ -1,6 +1,17 @@
 # Changelog
 
-## Unreleased
+## 7.9.2
+
+### Dynamic Motion Synthesis — Long-Run Stability: No More Thrashing Presets
+- Fixed DMS characters vibrating, sliding and eventually "spazzing out" when left alone. The pelvis balance assist was applied as one velocity kick per frame; the solver swung the pelvis back within the frame and the assist's damping read that swing as motion, sustaining a 60 Hz buzz. `ArticulatedHumanoid.applyGroundedBalanceAssist` now records a request that the rig applies inside every substep with implicit (step-size-independent) damping, and gained a horizontal centre-of-mass term (`setGroundedHorizontalAssist`) so balance's restoring/braking forces are no longer per-frame kicks either. Balance gains were re-tuned for the new integrator.
+- Fixed standing characters sliding ~0.1 m/s across the floor until they hit something and fell: balance kept twisting the pelvis toward the commanded yaw while the planted feet faced slightly elsewhere. Facing now follows the planted feet while standing quietly (`BalanceController.currentFacingYaw`); setting a new `desiredYaw` still turns the character.
+- Fixed the fall → get up → fall loop: the get-up lift was underdamped (ζ ≈ 0.27) and aimed 5 cm above rest height, throwing the feet off the ground. It now rises critically damped, and hands back to balance once the body is at rest upright on both feet with its capture point near the stance (or upright at its timeout).
+- Added time hysteresis to the balance FSM so residual sway can't flip standing ↔ stepping every few frames, and auto-grab no longer grabs the edge of a box the character is lying on top of.
+- Added `frameVel` / `frameAngVel` (velocities averaged over the last `step()`) to articulated bodies.
+- Added `tests/dmsStability.test.ts`: quiet standing at 4 and 8 substeps must not slide or buzz, and every DMS/learned preset must come to rest within 25 s. In the active-ragdoll arena all 20 DMS/learned presets now end standing, settling in ~4–17 s.
+
+### Feature Labs
+- Added a **Reset settings to defaults** button to the top of every feature page's Controls panel (`lab.resetDefaults()`). Settings are kept in the page URL so they can be shared, which is why they survive a refresh; the button restores every control and clears them from the URL.
 
 ### Active Ragdolls & DMS Lab Fixes
 - Fixed manual hero locomotion walking in place / teleporting in `examples/features/active-ragdoll/`: wrapped `rig.root` in a `THREE.Group` container (matching `GLTFLoader` scenes) so `AnimationMixer` tracks on `root.position` no longer overwrite `skinnedRoot`'s world position, added `actor.interpolate(alpha)` in `onRender`, and added smooth orbit-camera follow.

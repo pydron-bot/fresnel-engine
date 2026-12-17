@@ -8,6 +8,8 @@
  *   reloads the page with the new value instead of calling a handler.
  * - Call `lab.apply()` after the scene has been built and prewarmed: it applies the URL's values and calls every
  *   handler once. Doing it after prewarm means nothing starts hidden and then compiles when switched on.
+ * - Because values live in the URL, a refresh keeps them. The panel's "Reset settings to defaults" button
+ *   (`lab.resetDefaults()`) puts every control back to its default and clears them from the URL.
  */
 import './shell.css';
 import { ENGINE_VERSION } from '../../src/version';
@@ -36,6 +38,11 @@ export interface Lab {
   set(id: string, value: number | boolean | string): void;
   /** Mark the button with this id as the active one (for mode-style buttons). */
   setActiveButton(id: string | null): void;
+  /**
+   * Put every control back to its default value, calling its handler, and drop them from the URL. If a
+   * `reload: true` control is off its default, the page reloads with a clean URL instead.
+   */
+  resetDefaults(): void;
 }
 
 const TIERS: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
@@ -241,6 +248,38 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
     }
   }
 
+  const resetDefaults = () => {
+    const needsReload = [...entries.values()].some((e) => {
+      const c = e.spec;
+      return (c.kind === 'toggle' || c.kind === 'select') && c.reload && e.read() !== c.value;
+    });
+    if (needsReload) {
+      // Keep only the quality tier and the open tab; every control goes back to its default.
+      const q = new URLSearchParams();
+      const keep = new URLSearchParams(location.search);
+      for (const k of ['tier', TAB_KEY]) {
+        const v = keep.get(k);
+        if (v !== null) q.set(k, v);
+      }
+      location.search = q.toString();
+      return;
+    }
+    for (const e of entries.values()) {
+      const c = e.spec;
+      if (c.kind === 'slider' || c.kind === 'toggle' || c.kind === 'select') e.write(c.value, true);
+    }
+  };
+  if (entries.size > 0) {
+    const wrap = el('div', 'ctl lab-reset');
+    const row = el('div', 'btns');
+    const btn = el('button', undefined, 'Reset settings to defaults');
+    btn.title = 'Settings are kept in the page URL, so they survive a refresh. This puts them all back.';
+    btn.onclick = resetDefaults;
+    row.append(btn);
+    wrap.append(row);
+    bodyControls.prepend(wrap);
+  }
+
   addEventListener('keydown', (e) => {
     const t = e.target as HTMLElement | null;
     if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) && (t as HTMLInputElement).type !== 'checkbox') return;
@@ -275,5 +314,6 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
     setActiveButton: (id) => {
       for (const [k, b] of buttons) b.classList.toggle('on', k === id);
     },
+    resetDefaults,
   };
 }
