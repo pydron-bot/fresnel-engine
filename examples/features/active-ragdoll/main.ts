@@ -16,6 +16,7 @@ import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
   CharacterActor,
+  DmsHybridTracker,
   DmsSupervisor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
@@ -120,7 +121,7 @@ const STAIR_STEPS = 8;
 for (let i = 0; i < STAIR_STEPS; i++) {
   const stepH = (STAIR_STEPS - i) * 0.22;
   const cz = STAIR_Z0 + i * 0.34;
-  const box: BoxCollider3D = { cx: STAIR_X, cy: stepH * 0.5, cz, hx: 1.4, hy: stepH * 0.5, hz: 0.17 };
+  const box: BoxCollider3D = { cx: STAIR_X, cy: stepH * 0.5, cz, hx: 1.4, hy: stepH * 0.5, hz: 0.17, friction: 0.22 };
   xpbdBoxes.push(box);
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.hx * 2, box.hy * 2, box.hz * 2), stairMat);
   mesh.position.set(box.cx, box.cy, box.cz);
@@ -196,10 +197,20 @@ const xpbdVisual = instantiateSkinnedHumanoid([235, 168, 38]);
 scene.add(xpbdVisual.root);
 let xpbdActive = false;
 let xpbdDmsEnabled = false;
+let xpbdHybridEnabled = false;
 let xpbdPushFrames = 0;
 const xpbdPushImpulse = new THREE.Vector3();
 xpbdVisual.root.visible = false;
 const xpbdSensors = xpbdSim.computeSensors();
+
+// Phase 3: hidden animation-driver rig + Feedback Error Learning hybrid tracker
+const hybridAnimRig = buildHumanoidRig(baseHumanoid.dims);
+const hybridWalkClip = baseHumanoid.clips.find((c) => c.name === 'Walk') ?? baseHumanoid.clips[0];
+const hybridMixer = new THREE.AnimationMixer(hybridAnimRig.root);
+hybridMixer.clipAction(hybridWalkClip).play();
+const hybridWalkDuration = Math.max(0.1, hybridWalkClip.duration);
+let hybridPhase = 0;
+const hybridTracker = new DmsHybridTracker({ mode: 'partialUpper', enableFel: true });
 
 // ---- Actors: 1 hero + up to 10 pooled crowd dummies, all built upfront for zero mid-game compiles
 const MAX_CROWD = 10;
@@ -288,21 +299,20 @@ function applyConfigToAll(): void {
 
 function resetActor(d: DemoActor, pos = d.home, yOverride?: number): void {
   budget.release(d.actor);
-  if (d.actor.ragdoll) d.actor.standUp();
-  d.actor.activeRagdoll.reset();
   d.actor.position.set(pos.x, yOverride ?? heightAt(pos.x, pos.z), pos.z);
   d.actor.yaw = d.yaw;
-  d.actor.speed = 0;
+  d.actor.resetPose();
   d.actor.resetInterpolation();
   d.actor.update(0.016, 0, null, collisionWorld);
 }
 
 function resetAll(): void {
   budget.clear();
-  for (const d of visibleActors()) resetActor(d);
+  for (const d of actors) resetActor(d);
   applyConfigToAll();
   xpbdActive = false;
   xpbdDmsEnabled = false;
+  xpbdHybridEnabled = false;
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
@@ -312,17 +322,23 @@ function resetAll(): void {
 function triggerXpbdStairs(): void {
   xpbdActive = true;
   xpbdDmsEnabled = false;
+  xpbdHybridEnabled = false;
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
   const topY = STAIR_STEPS * 0.22 + 0.08;
-  xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 - 0.05, 0);
-  const strength = THREE.MathUtils.clamp(Number(lab.get('muscleStrength')) * 0.35, 0, 1);
-  xpbdSim.setAllMotorStrength(strength, 0.3);
+  xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 + 0.04, 0);
+  const strength = THREE.MathUtils.clamp(Number(lab.get('muscleStrength')) * 0.12, 0, 0.25);
+  xpbdSim.setAllMotorStrength(strength, 0.18);
+  // Realistic forward stumble + slight twist so the body tumbles all 8 steps onto the bottom floor
   xpbdSim.applyImpulseAtBody(
     ARTICULATED_BODY.CHEST,
-    new THREE.Vector3(8, -5, 58),
-    xpbdSim.bodies[ARTICULATED_BODY.CHEST].pos.clone().add(new THREE.Vector3(0.1, 0.08, 0)),
+    new THREE.Vector3(14, -10, 150),
+    xpbdSim.bodies[ARTICULATED_BODY.CHEST].pos.clone().add(new THREE.Vector3(0.12, 0.10, 0)),
+  );
+  xpbdSim.applyImpulseAtBody(
+    ARTICULATED_BODY.PELVIS,
+    new THREE.Vector3(-4, 16, 68),
   );
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
 }
@@ -330,6 +346,7 @@ function triggerXpbdStairs(): void {
 function triggerXpbdShove(heavy = false): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
   xpbdDms.reset(0);
@@ -342,6 +359,7 @@ function triggerXpbdShove(heavy = false): void {
 function triggerDmsShot(): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
@@ -359,6 +377,7 @@ function triggerDmsShot(): void {
 function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
@@ -370,6 +389,7 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
 function triggerDmsGrab(): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   // Place beside the 2.6 m platform's +X edge so hands reach up and latch on
@@ -378,6 +398,28 @@ function triggerDmsGrab(): void {
   xpbdDms.reset(-Math.PI / 2);
   xpbdDms.send('grab', { targetPoint: new THREE.Vector3(edgeX, PLAT_H, PLAT_Z), maxForce: 950, duration: 2.2 }, xpbdEnv);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+function triggerHybridWalk(withFlinch = true): void {
+  const alreadyHybrid = xpbdActive && xpbdHybridEnabled;
+  xpbdActive = true;
+  xpbdDmsEnabled = false;
+  xpbdHybridEnabled = true;
+  xpbdPushFrames = 0;
+  xpbdSim.clearAllPins();
+  xpbdVisual.root.visible = true;
+  if (!alreadyHybrid) {
+    xpbdSim.resetStanding(0, 0, 0, 0);
+    hybridTracker.fel.reset();
+    hybridPhase = 0;
+    hybridMixer.update(0.01);
+    hybridAnimRig.root.updateMatrixWorld(true);
+    hybridTracker.step(xpbdSim, 1 / 60, hybridPhase, hybridAnimRig.bones, xpbdEnv);
+  }
+  if (withFlinch) {
+    hybridTracker.triggerUpperBodyFlinch(xpbdSim, new THREE.Vector3(-0.35, 0.08, -0.92), 24);
+  }
+  hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
 }
 
 function acquireFor(d: DemoActor): void {
@@ -444,6 +486,7 @@ const lab = createLab('active-ragdoll', [
       { id: 'dmsTaser', label: 'DMS Taser (electrocute)', onClick: () => triggerDmsStatus('electrocute') },
       { id: 'dmsFire', label: 'DMS On fire (flail)', onClick: () => triggerDmsStatus('onFire') },
       { id: 'dmsGrab', label: 'DMS Ledge grab (pin)', onClick: triggerDmsGrab },
+      { id: 'dmsHybrid', label: 'Hybrid walk + flinch (FEL)', onClick: () => triggerHybridWalk(true) },
       { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
     ],
   },
@@ -539,6 +582,11 @@ const lab = createLab('active-ragdoll', [
   { kind: 'toggle', id: 'selfPres', label: 'Self-preservation (brace & tuck)', value: true, onChange: applyConfigToAll },
   { kind: 'toggle', id: 'impactWeak', label: 'Impact muscle weakening', value: true, onChange: applyConfigToAll },
   { kind: 'toggle', id: 'selfCol', label: 'Self-collision separation', value: true, onChange: applyConfigToAll },
+  { kind: 'section', label: 'Phase 3: Hybrid & Modifiers' },
+  { kind: 'toggle', id: 'hybridFel', label: 'Feedback Error Learning (FEL)', value: true, onChange: () => {} },
+  { kind: 'slider', id: 'modInjury', label: 'Injury limp', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
+  { kind: 'slider', id: 'modFatigue', label: 'Fatigue / hunch', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
+  { kind: 'slider', id: 'modDrag', label: 'Surface drag (mud)', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
 
@@ -578,12 +626,23 @@ const loop = new EngineLoop({
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
       }
-      if (xpbdDmsEnabled) {
+      if (xpbdHybridEnabled) {
+        hybridMixer.update(scaledDt);
+        hybridAnimRig.root.updateMatrixWorld(true);
+        hybridPhase = (hybridPhase + scaledDt / hybridWalkDuration) % 1;
+        hybridTracker.config.enableFel = Boolean(lab.get('hybridFel'));
+        hybridTracker.modifiers.injury = Number(lab.get('modInjury'));
+        hybridTracker.modifiers.fatigue = Number(lab.get('modFatigue'));
+        hybridTracker.modifiers.surfaceDrag = Number(lab.get('modDrag'));
+        hybridTracker.step(xpbdSim, scaledDt, hybridPhase, hybridAnimRig.bones, xpbdEnv);
+        hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
+      } else if (xpbdDmsEnabled) {
         xpbdDms.step(scaledDt, xpbdEnv);
+        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
       } else {
         xpbdSim.step(scaledDt, xpbdEnv);
+        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
       }
-      xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
     }
     lastCpuMs = performance.now() - t0;
   },
@@ -610,7 +669,15 @@ const loop = new EngineLoop({
         if (d.actor.activeRagdoll.config.mode === 'simple') simpleCount++;
       }
       const activeCount = ragCount - simpleCount;
-      if (xpbdActive) {
+      if (xpbdActive && xpbdHybridEnabled) {
+        const htel = hybridTracker.getTelemetry();
+        lab.setStats(
+          `${(1000 / emaMs).toFixed(0)} fps · Hybrid (${htel.mode})` +
+          ` · err ${(htel.meanTrackingErrorRad * 57.3).toFixed(1)}°` +
+          ` · FEL ${(htel.felRmsRad * 57.3).toFixed(1)}°` +
+          ` · ${lastCpuMs.toFixed(2)} ms CPU`,
+        );
+      } else if (xpbdActive) {
         xpbdSim.computeSensors(xpbdSensors, heightAt);
         const dtel = xpbdDmsEnabled ? xpbdDms.getTelemetry() : null;
         lab.setStats(

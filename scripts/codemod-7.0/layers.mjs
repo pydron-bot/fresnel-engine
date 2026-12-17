@@ -80,6 +80,7 @@ export const KIT_FILES = {
     'physics/articulatedBody.ts',
     'physics/balanceController.ts',
     'physics/dmsSupervisor.ts',
+    'physics/dmsHybridTracking.ts',
   ],
   combat: ['kits/combat/index.ts', 'combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
   stylized: [

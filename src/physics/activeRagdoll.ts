@@ -476,14 +476,15 @@ export class ActiveRagdollController {
     const bracingBias = this.config.mode === 'bracing' ? 1.35 : 1.0;
 
     if (this.config.selfPreservation && this.config.mode !== 'limp') {
+      const settledOnGround = this.heightAboveGround < 0.34 && speed < 0.45;
       const fallUrgency = fallingFast ? THREE.MathUtils.clamp((-this.comVel.y - 1.0) / 4.5, 0, 1) : 0;
-      const tipUrgency = this.heightAboveGround < 1.35 && uprightDot < 0.72
+      const tipUrgency = !settledOnGround && this.heightAboveGround < 1.35 && uprightDot < 0.72
         ? THREE.MathUtils.clamp((0.72 - uprightDot) * 1.4, 0, 1)
         : 0;
       const targetBrace = THREE.MathUtils.clamp(Math.max(fallUrgency, tipUrgency) * bracingBias, 0, 1);
       this.braceWeight += (targetBrace - this.braceWeight) * Math.min(1, substepDt * 14);
 
-      const tumbleUrgency = speed > 2.4 || uprightDot < 0.35
+      const tumbleUrgency = !settledOnGround && (speed > 2.4 || uprightDot < 0.35)
         ? THREE.MathUtils.clamp((speed - 2.0) / 6.0 + Math.max(0, 0.35 - uprightDot), 0, 1)
         : 0;
       const targetTuck = THREE.MathUtils.clamp(tumbleUrgency * bracingBias, 0, 1);
@@ -581,9 +582,14 @@ export class ActiveRagdollController {
         * (this.config.neutralPosture ? Math.max(0.25, this.config.neutralPostureStrength + 0.45) : 0.65);
 
     const effectiveTone = isLimp ? 0.35 : this.muscleTone;
+    const settledScale = this.heightAboveGround < 0.34 && this.comVel.lengthSq() < 0.25 ? 0.22 : 1.0;
     const h2 = substepDt * substepDt;
-    const kpBase = 42.0 * baseGain * effectiveTone;
+    const kpBase = 42.0 * baseGain * effectiveTone * settledScale;
     const kdBase = THREE.MathUtils.clamp(this.config.muscleDamping * (0.4 + 0.6 * effectiveTone), 0, 0.65);
+
+    let sumDx = 0;
+    let sumDy = 0;
+    let sumDz = 0;
 
     for (let i = 1; i < RAGDOLL_JOINTS.COUNT; i++) {
       const integrity = this.jointIntegrity[i];
@@ -600,14 +606,31 @@ export class ActiveRagdollController {
       const scale = errLenSq > 0.4225 ? 0.65 / Math.sqrt(errLenSq) : 1.0;
 
       const k = Math.min(0.32, kpBase * w * h2);
-      p.x += errX * scale * k;
-      p.y += errY * scale * k;
-      p.z += errZ * scale * k;
+      const dx = errX * scale * k;
+      const dy = errY * scale * k;
+      const dz = errZ * scale * k;
+      p.x += dx;
+      p.y += dy;
+      p.z += dz;
+      sumDx += dx;
+      sumDy += dy;
+      sumDz += dz;
 
       const damp = kdBase * w * 0.08;
       pv.x += (p.x - pv.x) * damp;
       pv.y += (p.y - pv.y) * damp;
       pv.z += (p.z - pv.z) * damp;
+    }
+
+    // Internal muscles cannot create net linear momentum: subtract mean shift so a grounded ragdoll never creeps.
+    const invCount = 1 / RAGDOLL_JOINTS.COUNT;
+    const meanDx = sumDx * invCount;
+    const meanDy = sumDy * invCount;
+    const meanDz = sumDz * invCount;
+    for (let i = 0; i < RAGDOLL_JOINTS.COUNT; i++) {
+      joints[i].x -= meanDx;
+      joints[i].y -= meanDy;
+      joints[i].z -= meanDz;
     }
   }
 

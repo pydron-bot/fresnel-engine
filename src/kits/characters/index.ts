@@ -83,4 +83,14 @@ export {
   type ShotMessage,
   type StatusMessage,
 } from '../../physics/dmsSupervisor';
+export {
+  DmsHybridTracker,
+  FeedbackErrorLearner,
+  DEFAULT_HYBRID_TRACKER_CONFIG,
+  DEFAULT_LOCOMOTION_MODIFIERS,
+  type HybridTrackingMode,
+  type HybridTrackerConfig,
+  type HybridTrackingTelemetry,
+  type LocomotionModifiers,
+} from '../../physics/dmsHybridTracking';
 export * from '../../assets/humanoid/index';

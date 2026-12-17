@@ -160,6 +160,8 @@ export interface ArticulatedBodyLink {
   inContact: boolean;
   /** Most recent world-space contact point on this body (valid when `inContact` is true). */
   readonly lastContactPoint: THREE.Vector3;
+  /** When true, body acts as an infinite-mass kinematic anchor (e.g. lower body during partial-body physics). */
+  kinematic: boolean;
 }
 
 export interface ArticulatedSensors {
@@ -462,6 +464,7 @@ export class ArticulatedHumanoid {
         angVel: new THREE.Vector3(),
         inContact: false,
         lastContactPoint: new THREE.Vector3(),
+        kinematic: false,
       });
     }
     this.bodies = bodies;
@@ -722,6 +725,7 @@ export class ArticulatedHumanoid {
     for (let s = 0; s < substeps; s++) {
       // 1. Semi-implicit integration of positions & orientations
       for (const b of this.bodies) {
+        if (b.kinematic) continue;
         b.prevPos.copy(b.pos);
         b.prevQuat.copy(b.quat);
 
@@ -754,6 +758,7 @@ export class ArticulatedHumanoid {
 
       // 4. Solve 3D environment contacts (heightfield, boxes/stairs, cylinders) with Coulomb friction
       for (const b of this.bodies) {
+        if (b.kinematic) continue;
         this.solveBodyContacts(b, heightAt, boxes, cylinders, groundFriction);
       }
 
@@ -770,6 +775,7 @@ export class ArticulatedHumanoid {
       // 6. Derive velocities from XPBD position/orientation deltas + joint velocity damping
       const invH = 1 / h;
       for (const b of this.bodies) {
+        if (b.kinematic) continue;
         b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
         this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
         this.clampVelocities(b);
@@ -953,6 +959,7 @@ export class ArticulatedHumanoid {
 
   /** Generalized inverse mass for an angular constraint along world unit axis `n`. */
   private angularInvMass(b: ArticulatedBodyLink, n: THREE.Vector3): number {
+    if (b.kinematic) return 0;
     this.q4.copy(b.quat).invert();
     const localN = this.v7.copy(n).applyQuaternion(this.q4);
     return (
@@ -964,6 +971,7 @@ export class ArticulatedHumanoid {
 
   /** Generalized inverse mass for a positional constraint at world offset `r` along unit normal `n`. */
   private positionalInvMass(b: ArticulatedBodyLink, r: THREE.Vector3, n: THREE.Vector3): number {
+    if (b.kinematic) return 0;
     const rxn = this.v6.crossVectors(r, n);
     return b.invMass + this.angularInvMass(b, rxn);
   }
@@ -981,22 +989,24 @@ export class ArticulatedHumanoid {
 
     const wA = this.positionalInvMass(a, rA, n);
     const wB = this.positionalInvMass(b, rB, n);
+    if (wA + wB < 1e-10) return;
     const denom = wA + wB + 1e-6 / (h * h);
     const lambda = -c / denom;
 
     // p = lambda * n (impulse applied to B; -p applied to A)
     const p = this.v4.copy(n).multiplyScalar(lambda);
-    b.pos.addScaledVector(p, b.invMass);
-    a.pos.addScaledVector(p, -a.invMass);
-
-    // Angular updates
-    const rAxP = this.v5.crossVectors(rA, p).negate();
-    this.applyWorldInvInertia(a, rAxP, this.v6);
-    this.applyAngularDelta(a.quat, this.v6);
-
-    const rBxP = this.v5.crossVectors(rB, p);
-    this.applyWorldInvInertia(b, rBxP, this.v6);
-    this.applyAngularDelta(b.quat, this.v6);
+    if (!b.kinematic) {
+      b.pos.addScaledVector(p, b.invMass);
+      const rBxP = this.v5.crossVectors(rB, p);
+      this.applyWorldInvInertia(b, rBxP, this.v6);
+      this.applyAngularDelta(b.quat, this.v6);
+    }
+    if (!a.kinematic) {
+      a.pos.addScaledVector(p, -a.invMass);
+      const rAxP = this.v5.crossVectors(rA, p).negate();
+      this.applyWorldInvInertia(a, rAxP, this.v6);
+      this.applyAngularDelta(a.quat, this.v6);
+    }
   }
 
   /** Apply an XPBD angular correction `corr` (world-space axis * angle) between A and B. */
@@ -1021,12 +1031,15 @@ export class ArticulatedHumanoid {
 
     const p = this.v6.copy(n).multiplyScalar(dLambda);
     // Apply +p to B and -p to A (equal and opposite internal torque)
-    this.applyWorldInvInertia(b, p, this.v7);
-    this.applyAngularDelta(b.quat, this.v7);
-
-    p.negate();
-    this.applyWorldInvInertia(a, p, this.v7);
-    this.applyAngularDelta(a.quat, this.v7);
+    if (!b.kinematic) {
+      this.applyWorldInvInertia(b, p, this.v7);
+      this.applyAngularDelta(b.quat, this.v7);
+    }
+    if (!a.kinematic) {
+      p.negate();
+      this.applyWorldInvInertia(a, p, this.v7);
+      this.applyAngularDelta(a.quat, this.v7);
+    }
   }
 
   private solveJointLimits(j: ArticulatedJointSpec, h: number): void {

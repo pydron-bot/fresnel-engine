@@ -98,6 +98,7 @@ const KIT_CHARACTERS = new Set([
   'physics/articulatedBody.ts',
   'physics/balanceController.ts',
   'physics/dmsSupervisor.ts',
+  'physics/dmsHybridTracking.ts',
 ]);
 
 const KIT_COMBAT = new Set([

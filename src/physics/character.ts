@@ -424,6 +424,36 @@ export class CharacterActor {
     return out.copy(this.joints[idx]);
   }
 
+  /** Immediately exit ragdoll / get-up recovery and snap cleanly to an upright idle pose at `position` & `yaw`. */
+  resetPose(): void {
+    this.ragdoll = false;
+    this.activeRagdoll.reset();
+    this.recoveryT = 1;
+    this.speed = 0;
+    this.velX = 0;
+    this.velY = 0;
+    this.velZ = 0;
+    this.gaitPhase = 0;
+    this.grounded = true;
+    this.ragdollLocal.clear();
+    if (this.mixer) {
+      if (this.actions['getupfast']) this.actions['getupfast'].stop();
+      if (this.actions['idle']) {
+        this.activeClip = '';
+        this.playClip('idle', 0, 1);
+      }
+      this.mixer.update(0.016);
+    }
+    this.evaluateIK(this.joints, 0);
+    for (let i = 0; i < J_COUNT; i++) {
+      this.prevJoints[i].copy(this.joints[i]);
+      this.blendFrom[i].copy(this.joints[i]);
+    }
+    this.syncVisuals(0);
+    this.snapNext = true;
+    this.commitVisualPose();
+  }
+
   standUp(): void {
     if (!this.ragdoll) return;
     this.ragdoll = false;
@@ -672,19 +702,29 @@ export class CharacterActor {
             this.activeRagdoll.solveConstraints(this.joints, this.prevJoints, true);
           }
         }
+        let groundedCount = 0;
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
           const gy = this.heightAt(p.x, p.z) + RAGDOLL_REST_HEIGHT[i];
           if (p.y < gy) {
             p.y = gy;
             if (it === 7) {
+              groundedCount++;
               const isGripJoint = i === J_L_FT || i === J_R_FT || i === J_L_HN || i === J_R_HN;
               const slideKeep =
                 isGripJoint && this.activeRagdoll.config.mode !== 'limp' && this.activeRagdoll.config.mode !== 'simple'
                   ? 0.52
                   : 0.65;
-              pv.x = p.x - (p.x - pv.x) * slideKeep;
-              pv.z = p.z - (p.z - pv.z) * slideKeep;
+              const dx = p.x - pv.x;
+              const dz = p.z - pv.z;
+              // Static friction deadzone: stick to zero horizontal velocity below 0.38 m/s so grounded bodies come to full rest.
+              if (dx * dx + dz * dz < (0.38 * h) * (0.38 * h)) {
+                pv.x = p.x;
+                pv.z = p.z;
+              } else {
+                pv.x = p.x - dx * slideKeep;
+                pv.z = p.z - dz * slideKeep;
+              }
             }
           }
           // Collide ragdoll body joints against solid walls, buildings & street props!
@@ -696,6 +736,24 @@ export class CharacterActor {
               pv.x = p.x - (p.x - pv.x) * 0.45;
               pv.z = p.z - (p.z - pv.z) * 0.45;
             }
+          }
+        }
+        // Whole-body grounded sleep: once resting on the ground at low speed, damp residual micro-creep to zero.
+        if (it === 7 && groundedCount >= 3) {
+          let maxSpdSq = 0;
+          for (let i = 0; i < J_COUNT; i++) {
+            const dx = this.joints[i].x - this.prevJoints[i].x;
+            const dy = this.joints[i].y - this.prevJoints[i].y;
+            const dz = this.joints[i].z - this.prevJoints[i].z;
+            const s2 = dx * dx + dy * dy + dz * dz;
+            if (s2 > maxSpdSq) maxSpdSq = s2;
+          }
+          const sleepThr = (0.32 * h) * (0.32 * h);
+          const hardStopThr = (0.12 * h) * (0.12 * h);
+          if (maxSpdSq < hardStopThr) {
+            for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].copy(this.joints[i]);
+          } else if (maxSpdSq < sleepThr) {
+            for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].lerp(this.joints[i], 0.35);
           }
         }
       }

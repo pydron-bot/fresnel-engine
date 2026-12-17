@@ -1,5 +1,20 @@
 # Changelog
 
+## 7.7.0
+
+### Dynamic Motion Synthesis — Phase 3: Partial-Body Physics, Feedback Error Learning & Modular Locomotion Modifiers
+- Added `DmsHybridTracker`, `FeedbackErrorLearner`, and `LocomotionModifiers` (`src/physics/dmsHybridTracking.ts`, exported from `fresnel-engine/characters`):
+  - **Feedback Error Learning (`FeedbackErrorLearner`, SIMBICON §6):** cyclic phase-binned feed-forward offsets with linear interpolation, 1-bin anticipatory phase lead, and a zero-phase ILC Q-filter so low-gain motors track periodic clips smoothly without limb resonance (zero per-frame allocations).
+  - **Partial-Body Active Physics (`partialUpper` / `fullActive`):** added infinite-mass `kinematic` body anchoring to `ArticulatedHumanoid` so legs stay locked to kinematic walk/run clips while the spine, chest, neck, head, and arms run live XPBD physics (`triggerUpperBodyFlinch`) with zero pelvis-drop jitter.
+  - **Modular Locomotion Modifiers (`LocomotionModifiers`):** composable injury limp, surface drag (mud/sand knee lift & lean), terrain slope pitch, fatigue hunch, and lateral turn banking layered onto motor targets.
+  - **Zero-Pop Pose Blending (`poseBlendedHumanoidRig`):** per-region quaternion slerp between animated clip bones and XPBD rigid-body poses.
+- Added `tests/dmsHybridTracking.test.ts` (5 tests: FEL periodic error reduction & bounds, `partialUpper` leg lock + upper-body flinch & recovery, locomotion modifiers, `poseBlendedHumanoidRig` slerp continuity, and `< 0.40 ms/frame` CPU budget).
+- Wired **Hybrid walk + flinch (FEL)** and live Injury / Fatigue / Surface Drag / FEL controls into `examples/features/active-ragdoll/`.
+- Fixed three ragdoll polish bugs:
+  - Conserved net linear momentum in `ActiveRagdollController.applyMuscleDrives`, relaxed self-preservation bracing once settled on the ground, and added a static-friction deadzone + grounded sleep settle in `CharacterActor.stepRagdoll` so downed ragdolls no longer slowly creep across the floor.
+  - Added `CharacterActor.resetPose()` and wired it into `examples/features/active-ragdoll/` so **Reset** snaps every doll cleanly back to an upright idle pose instead of leaving actors mid-stand-up blend.
+  - Tuned the XPBD staircase friction (`0.22`), tumble muscle compliance, and stumble impulse so **Stairs tumble (XPBD)** tumbles all 8 steps onto the bottom floor.
+
 ## 7.6.0
 
 ### Dynamic Motion Synthesis — Phase 2: Composable Behavior Supervisor & Euphoria-Style Reflexes
