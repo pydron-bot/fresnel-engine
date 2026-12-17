@@ -103,6 +103,7 @@ const KIT_CHARACTERS = new Set([
   'physics/dmsPresets.ts',
   'physics/dmsCore.ts',
   'physics/dmsExtendedBehaviors.ts',
+  'physics/environmentReaction.ts',
 ]);
 
 const KIT_COMBAT = new Set([

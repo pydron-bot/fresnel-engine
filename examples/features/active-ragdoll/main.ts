@@ -20,7 +20,9 @@ import {
   DmsHybridTracker,
   DmsLearnedTracker,
   DmsSupervisor,
+  EnvironmentReactionController,
   applyDmsPreset,
+  sampleWalkableHeight,
   type AcrobaticManeuver,
   type CharacterControlInput,
   type DmsPresetId,
@@ -39,6 +41,7 @@ import {
 } from '../../../src/kits/characters/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
+import { FineMotorInspector } from './fineMotorInspector';
 
 const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -183,6 +186,32 @@ vaultMesh.position.set(VAULT_BOX.cx, VAULT_BOX.cy, VAULT_BOX.cz);
 vaultMesh.castShadow = true;
 vaultMesh.receiveShadow = true;
 scene.add(vaultMesh);
+
+// Low hurdle block (~0.56 m) for automatic low-obstacle hopping while walking
+const HURDLE_BOX: BoxCollider3D = { cx: -1.8, cy: 0.28, cz: 1.8, hx: 0.85, hy: 0.28, hz: 0.16, friction: 0.65 };
+xpbdBoxes.push(HURDLE_BOX);
+const hurdleMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(HURDLE_BOX.hx * 2, HURDLE_BOX.hy * 2, HURDLE_BOX.hz * 2),
+  new THREE.MeshStandardNodeMaterial({ color: 0x10b981, roughness: 0.58 }),
+);
+hurdleMesh.position.set(HURDLE_BOX.cx, HURDLE_BOX.cy, HURDLE_BOX.cz);
+hurdleMesh.castShadow = true;
+hurdleMesh.receiveShadow = true;
+scene.add(hurdleMesh);
+
+// Solid test wall (2.2 m tall) for wall hand-brace reaction testing
+const WALL_BOX: BoxCollider3D = { cx: -0.2, cy: 1.1, cz: 4.3, hx: 1.8, hy: 1.1, hz: 0.18, friction: 0.75 };
+xpbdBoxes.push(WALL_BOX);
+collisionWorld.addBox('test-wall', WALL_BOX.cx, WALL_BOX.cz, WALL_BOX.hx, WALL_BOX.hz);
+const wallMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(WALL_BOX.hx * 2, WALL_BOX.hy * 2, WALL_BOX.hz * 2),
+  new THREE.MeshStandardNodeMaterial({ color: 0x94a3b8, roughness: 0.72 }),
+);
+wallMesh.position.set(WALL_BOX.cx, WALL_BOX.cy, WALL_BOX.cz);
+wallMesh.castShadow = true;
+wallMesh.receiveShadow = true;
+scene.add(wallMesh);
+
 const xpbdEnv = { heightAt, boxes: xpbdBoxes, cylinders: xpbdCylinders };
 
 // ---- Build an in-memory 18-bone procedural humanoid template (zero network fetch)
@@ -281,16 +310,24 @@ const budget = new RagdollBudgetPool(pipeline.tier);
 
 interface DemoActor {
   actor: CharacterActor;
-  skinned: { root: THREE.Object3D; clips: THREE.AnimationClip[] };
+  skinned: { root: THREE.Object3D; rig: HumanoidRig; clips: THREE.AnimationClip[] };
   home: THREE.Vector3;
   yaw: number;
   isHero: boolean;
 }
 
 const actors: DemoActor[] = [];
+const envReactions = new EnvironmentReactionController();
+let envReactionsEnabled = true;
 
 function createDemoActor(home: THREE.Vector3, yaw: number, isHero: boolean, shirtIdx: number): DemoActor {
-  const actor = new CharacterActor(scene, heightAt);
+  let actorRef: CharacterActor | null = null;
+  const actorHeightAt = isHero
+    ? (x: number, z: number) =>
+        envReactionsEnabled ? sampleWalkableHeight(x, z, actorRef ? actorRef.position.y : 0, xpbdEnv) : heightAt(x, z)
+    : heightAt;
+  const actor = new CharacterActor(scene, actorHeightAt);
+  actorRef = actor;
   actor.position.copy(home);
   actor.yaw = yaw;
   actor.resetInterpolation();
@@ -345,6 +382,8 @@ function syncBodyVisual(): void {
 }
 
 function applyConfigToAll(): void {
+  xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
+  xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
   for (const d of actors) {
     const currentMode = d.actor.activeRagdoll.config.mode;
     const keepSimple = !d.isHero && currentMode === 'simple' && d.actor.ragdoll;
@@ -378,6 +417,7 @@ function resetAll(): void {
   xpbdHybridEnabled = false;
   xpbdLearnedEnabled = false;
   learnedTracker.stop(xpbdSim);
+  envReactions.reset();
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
@@ -676,6 +716,16 @@ const lab = createLab('active-ragdoll', [
   },
   {
     kind: 'toggle',
+    id: 'envReact',
+    label: 'Environment reactions (stairs / wall / hop)',
+    value: true,
+    onChange: (v) => {
+      envReactionsEnabled = v;
+      if (!v) envReactions.reset();
+    },
+  },
+  {
+    kind: 'toggle',
     id: 'showTouch',
     label: 'Show on-screen touch pad',
     value: false,
@@ -823,6 +873,47 @@ if (auto === 'fall') triggerFall();
 else if (auto === 'shot') triggerShoulderShot();
 else if (auto === 'blast') triggerBlast();
 
+const inspector = new FineMotorInspector({
+  scene,
+  camera,
+  domElement: pipeline.renderer.domElement,
+  controls,
+  xpbdSim,
+  getActors: () =>
+    visibleActors().map((d, i) => ({
+      id: d.isHero ? 'hero' : `crowd-${i}`,
+      label: d.isHero ? 'Hero (Blue)' : `Crowd #${i}`,
+      actor: d.actor,
+    })),
+  isXpbdActive: () => xpbdActive,
+  onEnterXpbdPuppet: (suspendPelvis) => {
+    const alreadyPuppet = xpbdActive && !xpbdDmsEnabled && !xpbdHybridEnabled && !xpbdLearnedEnabled;
+    xpbdActive = true;
+    xpbdDmsEnabled = false;
+    xpbdHybridEnabled = false;
+    xpbdLearnedEnabled = false;
+    xpbdPushFrames = 0;
+    xpbdVisual.root.visible = true;
+    if (!alreadyPuppet) {
+      xpbdSim.resetStanding(0, suspendPelvis ? 0.45 : 0, 0.2, 0);
+      xpbdSim.setAllMotorStrength(0.55, 0.35);
+    }
+    xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = suspendPelvis;
+    if (suspendPelvis && xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos.y < 1.15) {
+      xpbdSim.resetStanding(0, 0.45, 0.2, 0);
+      xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
+    }
+    xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+  },
+  onEnsureVerletRagdoll: (actor) => {
+    const d = actors.find((a) => a.actor === actor);
+    if (d && !actor.ragdoll) {
+      acquireFor(d);
+      actor.triggerRagdoll(new THREE.Vector3(0, 0.05, 0.05), 0.5);
+    }
+  },
+});
+
 let simTime = 0;
 let frames = 0;
 let lastCpuMs = 0;
@@ -855,12 +946,17 @@ const loop = new EngineLoop({
         xpbdVisual.root.visible = false;
       }
     }
+    if (envReactionsEnabled) {
+      envReactions.preUpdate(hero.actor, heroInput, xpbdEnv, scaledDt);
+    }
     for (const d of visibleActors()) {
       d.actor.update(scaledDt, simTime, d.isHero ? heroInput : null, collisionWorld);
     }
+    if (envReactionsEnabled && bodyVisual === 'humanoid') {
+      envReactions.applyBoneOverlays(hero.skinned.rig.bones, hero.actor);
+    }
+    inspector.stepFixed();
     if (xpbdActive) {
-      xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
-      xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
       if (xpbdPushFrames > 0) {
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
@@ -911,6 +1007,7 @@ const loop = new EngineLoop({
     camera.position.y += controls.target.y - prevTargetY;
     camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
+    inspector.updateVisuals();
 
     pipeline.render(dt);
     frames++;
@@ -952,12 +1049,24 @@ const loop = new EngineLoop({
           ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}`,
         );
       } else {
+        const er = envReactionsEnabled ? envReactions.getTelemetry() : null;
+        const reactTag =
+          er && er.state !== 'none'
+            ? er.state === 'wallBrace'
+              ? ` · WALL BRACE ${(er.wallBraceWeight * 100).toFixed(0)}%`
+              : er.state === 'lowHop'
+                ? ` · LOW HOP`
+                : er.state === 'stairsUp'
+                  ? ` · STAIRS UP`
+                  : ` · STAIRS DOWN`
+            : '';
         lab.setStats(
           `${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${activeCount}/${cap} active` +
           (simpleCount ? ` + ${simpleCount} simple` : '') +
           ` · ${lastCpuMs.toFixed(2)} ms CPU · tone ${(tel.muscleTone * 100).toFixed(0)}%` +
           (tel.braceWeight > 0.1 ? ` · brace ${(tel.braceWeight * 100).toFixed(0)}%` : '') +
-          (tel.headTuckWeight > 0.1 ? ` · tuck ${(tel.headTuckWeight * 100).toFixed(0)}%` : ''),
+          (tel.headTuckWeight > 0.1 ? ` · tuck ${(tel.headTuckWeight * 100).toFixed(0)}%` : '') +
+          reactTag,
         );
       }
     }
@@ -978,6 +1087,7 @@ function buildDebugSnapshot() {
     simTime: r3(simTime),
     frames,
     cpuMs: r3(lastCpuMs),
+    envReactions: envReactions.getTelemetry(),
     xpbd: {
       active: xpbdActive,
       dmsEnabled: xpbdDmsEnabled,
@@ -1057,6 +1167,8 @@ function downloadDebugSnapshot(): void {
     ...pipeline.stats,
   }),
   exportDebug: buildDebugSnapshot,
+  exportTuning: () => inspector.exportTuningJson(),
+  inspector,
   triggerCarHit,
   triggerFall,
   triggerShoulderShot,

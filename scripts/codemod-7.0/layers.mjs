@@ -85,6 +85,7 @@ export const KIT_FILES = {
     'physics/dmsPresets.ts',
     'physics/dmsCore.ts',
     'physics/dmsExtendedBehaviors.ts',
+    'physics/environmentReaction.ts',
   ],
   combat: ['kits/combat/index.ts', 'combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
   stylized: [

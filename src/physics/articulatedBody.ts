@@ -139,24 +139,24 @@ export interface ArticulatedJointSpec {
   /** Primary hinge axis (for `'hinge'`) or twist axis (for `'swingTwist'`) in parent local space. */
   readonly axis: THREE.Vector3;
   /** For `'hinge'`: min/max angle (rad). For `'swingTwist'`: min/max twist (rad). */
-  readonly minAngle: number;
-  readonly maxAngle: number;
+  minAngle: number;
+  maxAngle: number;
   /** For `'swingTwist'`: max swing cone half-angle (rad). */
-  readonly swingMax: number;
+  swingMax: number;
   /** Soft limit compliance (m^2 / N or rad / N·m). Higher = softer tendon cushion. */
-  readonly limitCompliance: number;
+  limitCompliance: number;
   /** Default motor compliance when strength = 1. */
-  readonly motorCompliance: number;
+  motorCompliance: number;
   /** Default max internal torque (N·m). */
-  readonly defaultMaxTorque: number;
+  defaultMaxTorque: number;
 }
 
 export interface ArticulatedBodyLink {
   readonly index: number;
   readonly bone: HumanoidBone;
   readonly parent: number;
-  readonly mass: number;
-  readonly invMass: number;
+  mass: number;
+  invMass: number;
   readonly inertiaLocal: THREE.Vector3;
   readonly invInertiaLocal: THREE.Vector3;
   /** Capsule/box half-extents (hx, hy, hz) in body-local space. */
@@ -301,7 +301,7 @@ export class ArticulatedHumanoid {
    * 2..3 = hand constraints, 4..5 = ankle constraints, 6..7 = being carried (pelvis, chest).
    */
   readonly pins: readonly ArticulatedPin[];
-  readonly totalMass: number;
+  totalMass: number;
 
   // Scratch math objects (zero per-step allocations)
   private readonly v1 = new THREE.Vector3();
@@ -688,7 +688,7 @@ export class ArticulatedHumanoid {
   attachObject(bodyIndex: number, mass: number, localOffset?: THREE.Vector3): void {
     const i = THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1);
     if (!(mass > 0)) return;
-    const b = this.bodies[i] as { mass: number; invMass: number } & ArticulatedBodyLink;
+    const b = this.bodies[i];
     const o = localOffset ?? this.v6.set(0, 0, 0);
     const newMass = b.mass + mass;
     // Point mass at offset o: I += m * (|o|² - o_i²) per principal axis
@@ -699,21 +699,55 @@ export class ArticulatedHumanoid {
     b.invInertiaLocal.set(1 / b.inertiaLocal.x, 1 / b.inertiaLocal.y, 1 / b.inertiaLocal.z);
     b.mass = newMass;
     b.invMass = 1 / newMass;
-    (this as { totalMass: number }).totalMass += mass;
+    this.totalMass += mass;
   }
 
   /** Remove every attached object, restoring each body's original mass and inertia. */
   detachObjects(): void {
     let total = 0;
     for (let i = 0; i < this.bodies.length; i++) {
-      const b = this.bodies[i] as { mass: number; invMass: number } & ArticulatedBodyLink;
+      const b = this.bodies[i];
       b.mass = this.baseMass[i];
       b.invMass = 1 / b.mass;
       b.inertiaLocal.copy(this.baseInertia[i]);
       b.invInertiaLocal.set(1 / b.inertiaLocal.x, 1 / b.inertiaLocal.y, 1 / b.inertiaLocal.z);
       total += b.mass;
     }
-    (this as { totalMass: number }).totalMass = total;
+    this.totalMass = total;
+  }
+
+  /** Update a single rigid body's mass (kg) at runtime, recomputing inertia and `totalMass`. */
+  setBodyMass(bodyIndex: number, mass: number): void {
+    const b = this.bodies[bodyIndex];
+    if (!b) return;
+    const m = THREE.MathUtils.clamp(mass, 0.1, 80);
+    b.mass = m;
+    b.invMass = 1 / m;
+    const inertia = boxInertia(m, b.halfSize.x, b.halfSize.y, b.halfSize.z);
+    b.inertiaLocal.copy(inertia);
+    b.invInertiaLocal.set(1 / inertia.x, 1 / inertia.y, 1 / inertia.z);
+    // This becomes the body's own mass: `detachObjects()` restores to it (objects attached to this body
+    // before the call are dropped from it; re-attach them if needed).
+    this.baseMass[bodyIndex] = m;
+    this.baseInertia[bodyIndex].copy(inertia);
+    let sum = 0;
+    for (let i = 0; i < this.bodies.length; i++) sum += this.bodies[i].mass;
+    this.totalMass = sum;
+  }
+
+  /** Update a single joint's anatomical limit & compliance constants at runtime. */
+  setJointConstants(
+    jointIndex: number,
+    patch: Partial<Pick<ArticulatedJointSpec, 'minAngle' | 'maxAngle' | 'swingMax' | 'limitCompliance' | 'motorCompliance' | 'defaultMaxTorque'>>,
+  ): void {
+    const j = this.joints[jointIndex];
+    if (!j) return;
+    if (patch.minAngle !== undefined) j.minAngle = patch.minAngle;
+    if (patch.maxAngle !== undefined) j.maxAngle = patch.maxAngle;
+    if (patch.swingMax !== undefined) j.swingMax = Math.max(0, patch.swingMax);
+    if (patch.limitCompliance !== undefined) j.limitCompliance = Math.max(1e-6, patch.limitCompliance);
+    if (patch.motorCompliance !== undefined) j.motorCompliance = Math.max(1e-6, patch.motorCompliance);
+    if (patch.defaultMaxTorque !== undefined) j.defaultMaxTorque = Math.max(0, patch.defaultMaxTorque);
   }
 
   /** Set uniform motor strength [0..1] across all 14 joints (0 = completely limp, 1 = stiff hold). */
