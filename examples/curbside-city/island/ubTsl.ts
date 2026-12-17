@@ -119,7 +119,7 @@ export function ubLine(x: N, r: N, w: N): N {
 }
 
 /**
- * 7.3: what's flying over by day (`worldFx.ts` Flyovers, the original's `uFlyer`): x, z, heading (0 = +Z) and kind
+ * 7.4: what's flying over by day (`worldFx.ts` Flyovers, the original's `uFlyer`): x, z, heading (0 = +Z) and kind
  * (0 nothing, 1 plane, 2 blimp, 3 water-bomber).
  */
 export const islandFlyer = uniform(new THREE.Vector4(0, 0, 0, 0));
@@ -152,7 +152,7 @@ function flyerShadow(xz: N): N {
   return select(f.w.greaterThan(0.5), m, float(0));
 }
 
-/** `ubCloudShade`: drifting cloud shadows by day, and a flyover's (7.3), a multiplier for a surface's base colour. */
+/** `ubCloudShade`: drifting cloud shadows by day, and a flyover's (7.4), a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
   const day = float(1).sub(worldLight.night);
   const t = worldLight.time;

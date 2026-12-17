@@ -1,5 +1,5 @@
 /**
- * 7.3: the original's world effects Phase 6 left unwired (`examples/curbside-city/worldFx.ts`): downtown's searchlights
+ * 7.4: the original's world effects Phase 6 left unwired (`examples/curbside-city/worldFx.ts`): downtown's searchlights
  * (pinned against the original's `planSearchlights` / `searchlightHeading` on the City, `tests/fixtures/
  * curbsideSearchlights1to1.json`), their beams, the midnight fireworks, and the park water (`mapParkWater`,
  * `tests/fixtures/curbsideParkWater1to1.json`; `WaterLook`), and the daytime flyovers (`Flyovers`).

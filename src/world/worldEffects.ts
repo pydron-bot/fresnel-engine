@@ -16,7 +16,7 @@ export const FIREWORKS_EVERY = 0.7;
 export const FIREWORKS_FLASH = 0.9;
 export const FIREWORKS_MAX_BURSTS = 8;
 export const FIREWORKS_COLOURS: readonly (readonly [number, number, number])[] = [
-  // The original's (`render/fireworks.ts`): the logo's pink and cyan, gold, violet, green, white. (7.3: five were off.)
+  // The original's (`render/fireworks.ts`): the logo's pink and cyan, gold, violet, green, white. (7.4: five were off.)
   [1.0, 0.18, 0.55],
   [0.2, 0.85, 1.0],
   [1.0, 0.72, 0.2],
