@@ -16,7 +16,7 @@ README is [`../README.md`](../README.md) and release notes are in [`../CHANGELOG
 
 | Doc | What it covers |
 |---|---|
-| [SPLIT_7_0.md](SPLIT_7_0.md) | The 7.0 core / kits split: module classification, dependency rules, migration steps (Steps 1–4 done). |
+| [SPLIT_7_0.md](SPLIT_7_0.md) | The 7.0 core / kits split: module classification, dependency rules, migration steps (Steps 1–5 done). |
 | [OPTIMIZATION_BACKLOG.md](OPTIMIZATION_BACKLOG.md) | Performance work in suggested order, with what is done and measured. |
 | [SKY_CLOUDS_TODO.md](SKY_CLOUDS_TODO.md) | Sky, cloud and fog gaps compared with Frostbite 2016 and RDR2 2019. |
 | [GDC_FEATURE_IDEAS.md](GDC_FEATURE_IDEAS.md) | A backlog of GDC techniques that fit the engine's constraints. |

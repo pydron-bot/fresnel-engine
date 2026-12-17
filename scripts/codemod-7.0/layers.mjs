@@ -8,6 +8,7 @@
 /** @type {Record<string, readonly string[]>} */
 export const KIT_FILES = {
   urban: [
+    'kits/urban/index.ts',
     'ai/roadGraph.ts',
     'ai/sidewalks.ts',
     'ai/traffic.ts',
@@ -39,6 +40,7 @@ export const KIT_FILES = {
     'webgpu/grade/neonReflect.ts',
   ],
   vehicles: [
+    'kits/vehicles/index.ts',
     'ai/autopilot.ts',
     'assets/carPbrMaps.ts',
     'assets/carShading.ts',
@@ -63,6 +65,7 @@ export const KIT_FILES = {
     'vfx/groundRibbons.ts',
   ],
   characters: [
+    'kits/characters/index.ts',
     'assets/characterBatch.ts',
     'assets/humanoid/avatar.ts',
     'assets/humanoid/body.ts',
@@ -75,8 +78,9 @@ export const KIT_FILES = {
     'physics/character.ts',
     'physics/activeRagdoll.ts',
   ],
-  combat: ['combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
+  combat: ['kits/combat/index.ts', 'combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
   stylized: [
+    'kits/stylized/index.ts',
     'audio/formantVoice.ts',
     'webgpu/stylized/broadcastPost.ts',
     'webgpu/stylized/flashLights.ts',

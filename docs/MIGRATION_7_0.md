@@ -7,9 +7,8 @@ most of those imports for you.
 The design, the reasons for it and the file-by-file classification are in [`SPLIT_7_0.md`](SPLIT_7_0.md). This page
 covers what you need to do.
 
-> **Status (6.27):** Steps 1–4 of the split are done. The kit import paths arrive with Step 5. Until that ships,
-> the `fresnel-engine/<kit>` paths below don't resolve yet, so don't run the codemod with `--write` on your own
-> project before then. A dry run works today.
+> **Status (6.28):** Steps 1–5 of the split are done. Since 6.28.0 the kit import paths below work, and the old
+> imports still work too, so you can migrate now. 7.0.0 (Step 6) removes the old kit names from `fresnel-engine`.
 
 ---
 
@@ -18,7 +17,7 @@ covers what you need to do.
 | Release | What you see |
 |---|---|
 | **6.25 – 6.27** | The Render Lab exhibits leave the engine (see [§5](#5-render-lab-exhibits-removed-in-625627)). This is the only breaking change shipped so far. |
-| **The 6.x release with Step 5** | The new paths `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/stylized` start working. Every name is **also** still exported from `fresnel-engine` (and `fresnel-engine/webgpu`), marked deprecated. Your code keeps working, and you can migrate one file at a time. |
+| **6.28** | The new paths `fresnel-engine/urban`, `/vehicles`, `/characters`, `/combat` and `/stylized` work. Every name is **also** still exported from `fresnel-engine` (and `fresnel-engine/webgpu`), so your code keeps working and you can migrate one file at a time. The old exports are not marked `@deprecated`. |
 | **7.0.0** | Step 6 removes the deprecated kit re-exports. `fresnel-engine` exports core only. |
 
 Migrate during the window between them: both paths work there, so you can run the codemod, build and test in one
@@ -136,10 +135,9 @@ anything generated or unusual by hand.
 
 ### After running it
 
-1. Build and run your tests. With the Step 5 release, both old and new paths resolve, so a mistake shows up as a
-   type error, not a missing module.
-2. If the Step 5 release marks the old re-exports `@deprecated`, your editor strikes through any name still imported
-   the old way. Clear those.
+1. Build and run your tests. On 6.28, both old and new paths resolve, so a mistake shows up as a type error, not a
+   missing module.
+2. Re-run the codemod without `--write`: it should report nothing left to rewrite.
 3. Upgrade to 7.0.0.
 
 ---
@@ -181,7 +179,7 @@ The codemod doesn't handle these, because they have no new path. Its warning for
 
 ## 7. Quick checklist
 
-- [ ] On the 6.x release with Step 5, run `node codemod-7.0/cli.mjs src` and read the report and warnings.
+- [ ] On 6.28 or later (any 6.x from 6.28), run `node codemod-7.0/cli.mjs src` and read the report and warnings.
 - [ ] Run it with `--write`. Fix the warnings (namespace, `gpu.*` and dynamic imports) by hand.
 - [ ] Replace any Render Lab exhibit you used with a copy from `examples/render-lab/exhibits/`.
 - [ ] Check `moduleResolution` is `bundler`, `node16` or `nodenext`.
@@ -194,6 +192,7 @@ The codemod doesn't handle these, because they have no new path. Its warning for
   it from `fresnel-engine`.
 - `scripts/codemod-7.0/layers.mjs` must list the same kit files as `tests/dependencyRules.test.ts`.
   `tests/codemod70.test.ts` enforces this and checks that the map is current.
-- Step 6 in this repository: `node scripts/codemod-7.0/cli.mjs --src=src --write examples tests`. As of 6.27, it rewrites
-  122 imports in 113 files. Checked against stand-in kit barrels, typecheck and the whole test suite pass
-  afterwards.
+- Step 6 in this repository: `node scripts/codemod-7.0/cli.mjs --src=src --write examples tests`. As of 6.28, it rewrites
+  122 imports in 113 files, and typecheck and the whole test suite pass afterwards against the real kit barrels.
+  Every name it moves is exported by its kit barrel. `tests/kitSubpaths.test.ts` imports the root as a namespace on
+  purpose (it checks the transitional re-exports), so the codemod warns about it; Step 6 changes that test by hand.
