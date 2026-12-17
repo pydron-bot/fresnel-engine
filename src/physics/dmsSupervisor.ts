@@ -27,7 +27,40 @@ import {
   type ArticulatedEnvironment,
   type ArticulatedHumanoid,
   type ArticulatedSensors,
+  type ArticulatedWater,
 } from './articulatedBody';
+import { DMS_REGION, resolveDmsTarget, type DmsBehavior, type DmsBehaviorName, type DmsContext, type DmsTarget } from './dmsCore';
+import {
+  adaptiveWindmill,
+  ArmsWindmillAdaptiveBehavior,
+  BalancerCollisionsReactionBehavior,
+  BodyRelaxBehavior,
+  BodyRollUpBehavior,
+  CarriedBehavior,
+  FallOverWallBehavior,
+  HeadLookBehavior,
+  LeanBehavior,
+  PointArmBehavior,
+  PointGunBehavior,
+  SmartFallBehavior,
+  TeeterBehavior,
+  UnderwaterBehavior,
+  WeaponState,
+  type CarriedMessage,
+  type FallOverWallConfig,
+  type HeadLookMessage,
+  type LeanMessage,
+  type PointArmMessage,
+  type PointGunExtraConfig,
+  type PointGunMessage,
+  type RelaxMessage,
+  type TimedMessage,
+  type WeaponDef,
+  type WeaponHand,
+  type WeaponMode,
+  type WindmillMessage,
+  type WindmillState,
+} from './dmsExtendedBehaviors';
 import {
   BalanceController,
   type BalanceConfig,
@@ -35,30 +68,21 @@ import {
   type ControllerPerformance,
 } from './balanceController';
 
+export { DMS_REGION, type DmsBehavior, type DmsBehaviorName, type DmsContext } from './dmsCore';
+
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
 
 // Joint index groups hoisted to module scope so per-frame motor loops allocate nothing.
 const SPINE_CHEST = [J.SPINE, J.CHEST] as const;
+const ARM_L_JOINTS = [J.SHOULDER_L, J.ELBOW_L] as const;
+const ARM_R_JOINTS = [J.SHOULDER_R, J.ELBOW_R] as const;
 const SPINE_TO_HEAD = [J.SPINE, J.CHEST, J.NECK, J.HEAD] as const;
 const ELBOWS = [J.ELBOW_L, J.ELBOW_R] as const;
 const HIPS = [J.HIP_L, J.HIP_R] as const;
 const KNEES = [J.KNEE_L, J.KNEE_R] as const;
 const ANKLES = [J.ANKLE_L, J.ANKLE_R] as const;
 
-/** Bitmask of anatomical regions a behavior can claim (allows simultaneous upper/lower composition). */
-export const DMS_REGION = {
-  NONE: 0,
-  LOWER: 1 << 0,
-  TORSO: 1 << 1,
-  LEFT_ARM: 1 << 2,
-  RIGHT_ARM: 1 << 3,
-  UPPER: (1 << 1) | (1 << 2) | (1 << 3),
-  ARMS: (1 << 2) | (1 << 3),
-  FULL: (1 << 0) | (1 << 1) | (1 << 2) | (1 << 3),
-} as const;
-
-export type DmsBehaviorName = 'balance' | 'shot' | 'catchFall' | 'grab' | 'writhe' | 'electrocute' | 'onFire' | 'getUp';
 
 export interface ShotMessage {
   bodyIndex: number;
@@ -89,15 +113,18 @@ export interface StatusMessage {
   intensity?: number;
 }
 
+/** Which behavior takes over when balance is lost (`setFallingReaction`). */
+export type FallingReaction = 'catchFall' | 'smartFall' | 'rollUp' | 'relax';
+
 export interface DmsSupervisorConfig {
-  /** Automatically attempt physical `getUp` after settling from `catchFall`. Default `true`. */
+  /** Automatically attempt physical `getUp` after settling from a fall. Default `true`. */
   autoGetUp: boolean;
   /** Automatically attempt `grab` when falling near a 3D box/railing edge. Default `true`. */
   autoGrab: boolean;
   /** Optional `BalanceController` config overrides (including `assist`). */
   balance?: Partial<BalanceConfig>;
   /**
-   * Failed `getUp` attempts allowed before the character gives up and stays down (in `catchFall`)
+   * Failed `getUp` attempts allowed before the character gives up and stays down
    * until `reset()`, `send('getUp')` or `send('balance')`. Default `3`.
    */
   maxGetUpAttempts: number;
@@ -106,6 +133,14 @@ export interface DmsSupervisorConfig {
    * drive). At `0` getting up relies on joint motors alone and will usually fail. Default `1`.
    */
   getUpAssist: number;
+  /** Behavior that takes over when balance is lost. Default `'catchFall'`. */
+  fallingReaction: FallingReaction;
+  /** Teeter (lean back, windmill, don't step off) when balance carries the character toward a ledge. Default `true`. */
+  autoTeeter: boolean;
+  /** Tip over a waist-high wall/railing when driven into it. Default `true`. */
+  autoFallOverWall: boolean;
+  /** React to bumping into obstacles while balancing (`balancerCollisionsReaction`). Default `true`. */
+  autoCollisionReaction: boolean;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
@@ -113,34 +148,106 @@ export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   autoGrab: true,
   maxGetUpAttempts: 3,
   getUpAssist: 1,
+  fallingReaction: 'catchFall',
+  autoTeeter: true,
+  autoFallOverWall: true,
+  autoCollisionReaction: true,
 };
 
-export interface DmsContext {
-  readonly rig: ArticulatedHumanoid;
-  readonly sensors: ArticulatedSensors;
-  readonly env: ArticulatedEnvironment;
-  readonly balance: BalanceController;
-  readonly time: number;
-  /**
-   * Bitmask of regions owned this frame by active behaviors of higher priority than the one
-   * currently stepping. Higher-priority behaviors run later and overwrite those joints anyway;
-   * checking this lets a behavior skip (yield) them.
-   */
-  claimedRegions: number;
+/** `shotRelax`: muscles give out after being shot (lower body faster), until reset. */
+export interface ShotRelaxMessage {
+  /** Seconds for the upper body to relax. Default `2`. */
+  relaxPeriodUpper?: number;
+  /** Seconds for the legs to relax. Default `1.2`. */
+  relaxPeriodLower?: number;
+  /** Tone left at the end [0..1]. Default `0.04`. */
+  finalStrength?: number;
 }
 
-export interface DmsBehavior {
-  readonly name: DmsBehaviorName;
-  readonly priority: number;
-  mask: number;
-  active: boolean;
-  elapsed: number;
-  canHandle(ctx: DmsContext): number;
-  expectedPerformance(ctx: DmsContext): ControllerPerformance;
-  onEnter(ctx: DmsContext): void;
-  step(ctx: DmsContext, dt: number): void;
-  onExit(ctx: DmsContext): void;
+/** `configureConstraints`: restraints applied every frame through force-limited pins. */
+export interface ConstraintsConfig {
+  /** Wrists tied together (with `slack`). */
+  handCuffs: boolean;
+  /** …and posed behind the back. */
+  handCuffsBehindBack: boolean;
+  /** Ankles tied together (with `slack * 2`). */
+  legCuffs: boolean;
+  /** Free play (m) before a restraint pulls. Default `0.12`. */
+  slack: number;
+  /** Hold both hands at a point or object (e.g. tied to a post); overrides `handCuffs`. */
+  handsToPoint: DmsTarget | null;
 }
+
+export const DEFAULT_CONSTRAINTS: ConstraintsConfig = {
+  handCuffs: false,
+  handCuffsBehindBack: false,
+  legCuffs: false,
+  slack: 0.12,
+  handsToPoint: null,
+};
+
+/** Message payloads for `DmsSupervisor.send(type, params)`, keyed by message type. */
+export interface DmsMessageMap {
+  shot: ShotMessage;
+  shotNewBullet: ShotMessage;
+  grab: GrabMessage;
+  electrocute: StatusMessage | undefined;
+  onFire: StatusMessage | undefined;
+  writhe: StatusMessage | undefined;
+  balance: undefined;
+  catchFall: undefined;
+  getUp: undefined;
+  stopAll: undefined;
+  // Leaning
+  leanInDirection: LeanMessage;
+  leanToPosition: LeanMessage;
+  leanTowardsObject: LeanMessage;
+  leanRandom: LeanMessage | undefined;
+  hipsLeanInDirection: LeanMessage;
+  hipsLeanToPosition: LeanMessage;
+  hipsLeanTowardsObject: LeanMessage;
+  hipsLeanRandom: LeanMessage | undefined;
+  forceLeanInDirection: LeanMessage;
+  forceLeanToPosition: LeanMessage;
+  forceLeanTowardsObject: LeanMessage;
+  forceLeanRandom: LeanMessage | undefined;
+  stopLean: undefined;
+  // Looking & aiming
+  headLook: HeadLookMessage;
+  pointArm: PointArmMessage;
+  pointGun: PointGunMessage;
+  pointGunExtra: Partial<PointGunExtraConfig>;
+  registerWeapon: WeaponDef & { id: string };
+  setWeaponMode: { mode: WeaponMode; weaponId?: string };
+  fireWeapon: { hand?: WeaponHand } | undefined;
+  // Shot configuration
+  configureBullets: Partial<BulletConfig>;
+  configureBulletsExtra: Partial<BulletExtraConfig>;
+  shotRelax: ShotRelaxMessage | undefined;
+  shotConfigureArms: Partial<ShotArmsConfig>;
+  configureShotInjuredArm: Partial<InjuredArmConfig>;
+  // Falls & surroundings
+  armsWindmillAdaptive: WindmillMessage | undefined;
+  teeter: { enabled?: boolean } | undefined;
+  fallOverWall: Partial<FallOverWallConfig> | undefined;
+  smartFall: undefined;
+  bodyRollUp: TimedMessage | undefined;
+  bodyRelax: RelaxMessage | undefined;
+  balancerCollisionsReaction: { enabled?: boolean; holdTime?: number } | undefined;
+  // Character state
+  setCharacterHealth: { health: number };
+  setFallingReaction: { reaction: FallingReaction };
+  setCharacterUnderwater: { underwater: boolean; water?: ArticulatedWater };
+  buoyancy: ArticulatedWater | { enabled: false };
+  carried: CarriedMessage;
+  defineAttachedObject: { bodyIndex: number; mass: number; offset?: THREE.Vector3 } | { clear: true };
+  configureConstraints: Partial<ConstraintsConfig>;
+}
+
+export type DmsMessageType = keyof DmsMessageMap;
+
+
+
 
 export interface DmsTelemetry {
   activeBehaviors: DmsBehaviorName[];
@@ -155,6 +262,22 @@ export interface DmsTelemetry {
   getUpAttempts: number;
   /** `true` once `maxGetUpAttempts` failed in a row; the character stays down until told otherwise. */
   gaveUpGettingUp: boolean;
+  /** `setCharacterHealth` value [0..1]. */
+  health: number;
+  /** Current `setWeaponMode`. */
+  weaponMode: WeaponMode;
+  /** `pointGun` is active and the target is inside its aiming arc. */
+  aiming: boolean;
+  /** Weapon shots fired since construction. */
+  shotsFired: number;
+  /** Fraction of the body under water [0..1]. */
+  submersion: number;
+  /** `setCharacterUnderwater(true)` is in effect. */
+  underwater: boolean;
+  /** `shotRelax` progress [0..1] (0 = not relaxing, 1 = fully relaxed). */
+  relax: number;
+  /** A restraint (`configureConstraints`) is pulling this frame. */
+  restrained: boolean;
 }
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
@@ -191,6 +314,82 @@ class BalanceBehavior implements DmsBehavior {
   }
 }
 
+/** `configureBullets`: how a bullet's impulse is delivered. */
+export interface BulletConfig {
+  /** Multiplier on every shot's impulse. Default `1`. */
+  impulseScale: number;
+  /** Spread the impulse over this many seconds instead of one instant (0 = instant). Default `0`. */
+  impulsePeriod: number;
+  /** Fraction [0..1] of the impulse passed to the struck body's parent (softens limb whip). Default `0`. */
+  spreadToParent: number;
+  /** Scale on the hit point's lever arm about the body's centre (twist from off-centre hits). Default `1`. */
+  torqueScale: number;
+  /** Scale on the vertical part of the impulse. Default `1`. */
+  liftScale: number;
+}
+
+export const DEFAULT_BULLET_CONFIG: BulletConfig = {
+  impulseScale: 1,
+  impulsePeriod: 0,
+  spreadToParent: 0,
+  torqueScale: 1,
+  liftScale: 1,
+};
+
+/** `configureBulletsExtra`: per-region multipliers and a safety cap. */
+export interface BulletExtraConfig {
+  headMultiplier: number;
+  torsoMultiplier: number;
+  limbMultiplier: number;
+  /** Largest impulse (N·s) a single bullet may deliver. Default `140`. */
+  maxImpulse: number;
+}
+
+export const DEFAULT_BULLET_EXTRA: BulletExtraConfig = {
+  headMultiplier: 1,
+  torsoMultiplier: 1,
+  limbMultiplier: 1,
+  maxImpulse: 140,
+};
+
+/** `shotConfigureArms`: what the arms do while hit. */
+export interface ShotArmsConfig {
+  /** Default for `ShotMessage.reachForWound`. Default `true`. */
+  reachForWound: boolean;
+  /** Which hand reaches: 'auto' (the one opposite the wound), 'left' or 'right'. Default 'auto'. */
+  woundArm: 'auto' | 'left' | 'right';
+  /** Seconds after the hit before the hand reaches. Default `0`. */
+  reachDelay: number;
+  /** Windmill the free arm(s) while the hit makes the character step or stumble. Default `false`. */
+  armsWindmill: boolean;
+}
+
+export const DEFAULT_SHOT_ARMS: ShotArmsConfig = {
+  reachForWound: true,
+  woundArm: 'auto',
+  reachDelay: 0,
+  armsWindmill: false,
+};
+
+/** `configureShotInjuredArm`: a hit arm goes limp. */
+export interface InjuredArmConfig {
+  enabled: boolean;
+  /** Seconds the hit arm stays limp. Default `1.0`. */
+  duration: number;
+  /** Tone left in the injured arm [0..1]. Default `0.08`. */
+  limpness: number;
+}
+
+export const DEFAULT_INJURED_ARM: InjuredArmConfig = {
+  enabled: true,
+  duration: 1.0,
+  limpness: 0.08,
+};
+
+const isArmBody = (b: number) =>
+  b === B.UPPER_ARM_L || b === B.LOWER_ARM_L || b === B.UPPER_ARM_R || b === B.LOWER_ARM_R;
+const isLegBody = (b: number) => b === B.THIGH_L || b === B.SHIN_L || b === B.THIGH_R || b === B.SHIN_R;
+
 class ShotReactionBehavior implements DmsBehavior {
   readonly name: DmsBehaviorName = 'shot';
   readonly priority = 30;
@@ -198,32 +397,104 @@ class ShotReactionBehavior implements DmsBehavior {
   active = false;
   elapsed = 0;
 
+  readonly bullets: BulletConfig = { ...DEFAULT_BULLET_CONFIG };
+  readonly bulletsExtra: BulletExtraConfig = { ...DEFAULT_BULLET_EXTRA };
+  readonly arms: ShotArmsConfig = { ...DEFAULT_SHOT_ARMS };
+  readonly injuredArm: InjuredArmConfig = { ...DEFAULT_INJURED_ARM };
+
   private duration = 1.3;
   private hitBody: number = B.CHEST;
   private reachForWound = true;
   private isLegHit = false;
   private hitOnLeft = false;
+  /** Bullets delivered over time (`impulsePeriod`): rate (N·s per s), seconds left, body and lever. */
+  private readonly pendingRate = new THREE.Vector3();
+  private readonly pendingLever = new THREE.Vector3();
+  private pendingLeft = 0;
+  private pendingBody: number = B.CHEST;
+  /** Limp-arm timer and side (0 = left, 1 = right). */
+  private injuredTime = 0;
+  private injuredSide = 0;
+  private readonly windmill: WindmillState = { phase: 0 };
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly vImp = new THREE.Vector3();
+  private readonly vHit = new THREE.Vector3();
+  private readonly vTmp = new THREE.Vector3();
 
+  /** Start a new shot reaction (`shot`). */
   trigger(rig: ArticulatedHumanoid, msg: ShotMessage): void {
     this.active = true;
     this.elapsed = 0;
     this.duration = msg.duration ?? 1.3;
-    this.hitBody = THREE.MathUtils.clamp(Math.round(msg.bodyIndex), 0, B.COUNT - 1);
-    this.reachForWound = msg.reachForWound ?? true;
-    this.isLegHit =
-      this.hitBody === B.THIGH_L || this.hitBody === B.SHIN_L ||
-      this.hitBody === B.THIGH_R || this.hitBody === B.SHIN_R;
+    this.reachForWound = msg.reachForWound ?? this.arms.reachForWound;
+    this.setHit(msg.bodyIndex);
+    this.deliver(rig, msg);
+  }
+
+  /** Another bullet during a reaction (`shotNewBullet`): adds its impulse and prolongs, without restarting. */
+  addBullet(rig: ArticulatedHumanoid, msg: ShotMessage): void {
+    if (!this.active) {
+      this.trigger(rig, msg);
+      return;
+    }
+    this.elapsed = Math.min(this.elapsed, this.duration * 0.35);
+    if (msg.duration !== undefined) this.duration = Math.max(this.duration, msg.duration);
+    if (msg.reachForWound !== undefined) this.reachForWound = msg.reachForWound;
+    this.setHit(msg.bodyIndex);
+    this.deliver(rig, msg);
+  }
+
+  private setHit(bodyIndex: number): void {
+    this.hitBody = THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1);
+    this.isLegHit = isLegBody(this.hitBody);
     this.hitOnLeft =
       this.hitBody === B.UPPER_ARM_L || this.hitBody === B.LOWER_ARM_L ||
       this.hitBody === B.THIGH_L || this.hitBody === B.SHIN_L;
     this.mask = this.isLegHit ? DMS_REGION.FULL : DMS_REGION.UPPER;
+    if (this.injuredArm.enabled && isArmBody(this.hitBody)) {
+      this.injuredSide = this.hitOnLeft ? 0 : 1;
+      this.injuredTime = this.injuredArm.duration;
+    }
+  }
 
-    // Apply physical localized impulse
-    const imp = msg.dir.clone().normalize().multiplyScalar(msg.impulse);
-    const body = rig.bodies[this.hitBody];
-    const hitPt = msg.worldPoint ?? body.pos.clone().add(new THREE.Vector3(this.hitOnLeft ? 0.08 : -0.08, 0.04, 0));
-    rig.applyImpulseAtBody(this.hitBody, imp, hitPt);
+  /** Apply a bullet's impulse per `configureBullets` / `configureBulletsExtra`. */
+  private deliver(rig: ArticulatedHumanoid, msg: ShotMessage): void {
+    const hb = this.hitBody;
+    const bc = this.bullets;
+    const ex = this.bulletsExtra;
+    const regionMul =
+      hb === B.HEAD || hb === B.NECK ? ex.headMultiplier
+        : isArmBody(hb) || isLegBody(hb) ? ex.limbMultiplier
+          : ex.torsoMultiplier;
+    const imp = this.vImp.copy(msg.dir);
+    if (imp.lengthSq() < 1e-12) return;
+    imp.normalize().multiplyScalar(msg.impulse * bc.impulseScale * regionMul);
+    imp.y *= bc.liftScale;
+    const len = imp.length();
+    if (len > ex.maxImpulse) imp.multiplyScalar(ex.maxImpulse / len);
+
+    const body = rig.bodies[hb];
+    const hit = msg.worldPoint
+      ? this.vHit.copy(msg.worldPoint)
+      : this.vHit.copy(body.pos).add(this.vTmp.set(this.hitOnLeft ? 0.08 : -0.08, 0.04, 0));
+    // Scale the lever arm about the body's centre.
+    hit.sub(body.pos).multiplyScalar(bc.torqueScale).add(body.pos);
+
+    const share = THREE.MathUtils.clamp(bc.spreadToParent, 0, 1);
+    const parent = body.parent;
+    if (share > 0 && parent >= 0) {
+      rig.applyImpulseAtBody(parent, this.vTmp.copy(imp).multiplyScalar(share));
+      imp.multiplyScalar(1 - share);
+    }
+    if (bc.impulsePeriod > 1e-3) {
+      // Deliver over time: a constant force (not velocity-dependent), so per-frame kicks are exact.
+      this.pendingRate.copy(imp).multiplyScalar(1 / bc.impulsePeriod);
+      this.pendingLeft = bc.impulsePeriod;
+      this.pendingBody = hb;
+      this.pendingLever.copy(hit).sub(body.pos);
+    } else {
+      rig.applyImpulseAtBody(hb, imp, hit);
+    }
   }
 
   canHandle(): number {
@@ -231,7 +502,7 @@ class ShotReactionBehavior implements DmsBehavior {
   }
 
   expectedPerformance(): ControllerPerformance {
-    return this.elapsed >= this.duration ? 'succeeded' : 'ok';
+    return this.elapsed >= this.duration && this.pendingLeft <= 0 ? 'succeeded' : 'ok';
   }
 
   onEnter(): void {
@@ -241,8 +512,19 @@ class ShotReactionBehavior implements DmsBehavior {
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
+    const rig = ctx.rig;
+    if (this.pendingLeft > 0) {
+      const d = Math.min(dt, this.pendingLeft);
+      this.pendingLeft -= d;
+      const body = rig.bodies[this.pendingBody];
+      rig.applyImpulseAtBody(
+        this.pendingBody,
+        this.vImp.copy(this.pendingRate).multiplyScalar(d),
+        this.vHit.copy(body.pos).add(this.pendingLever),
+      );
+    }
     const t = THREE.MathUtils.clamp(1 - this.elapsed / Math.max(0.1, this.duration), 0, 1);
-    const motors = ctx.rig.motors;
+    const motors = rig.motors;
 
     // Torso recoil / gut curl (`shotInGuts` / `shotShockSpin`)
     const gutCurl = this.hitBody === B.PELVIS || this.hitBody === B.SPINE ? 0.55 : 0.32;
@@ -262,9 +544,14 @@ class ShotReactionBehavior implements DmsBehavior {
     mHead.targetQuat.setFromEuler(this.euler.set(0.38 * t, -twist * 0.6 * t, 0, 'YXZ'));
     mHead.strength = 0.65;
 
-    // Reach-for-wound: drive free arm across chest/shoulder toward the struck zone
-    if (this.reachForWound) {
-      const useRightArm = this.hitOnLeft || this.hitBody === B.CHEST || this.hitBody === B.SPINE;
+    // Reach-for-wound: drive the chosen free arm across chest/shoulder toward the struck zone
+    let reachSide = -1;
+    if (this.reachForWound && this.elapsed >= this.arms.reachDelay) {
+      const auto = this.hitOnLeft || this.hitBody === B.CHEST || this.hitBody === B.SPINE;
+      let useRightArm = this.arms.woundArm === 'auto' ? auto : this.arms.woundArm === 'right';
+      // Never reach with the injured (limp) arm.
+      if (this.injuredTime > 0 && (useRightArm ? 1 : 0) === this.injuredSide) useRightArm = !useRightArm;
+      reachSide = useRightArm ? 1 : 0;
       const shIdx = useRightArm ? J.SHOULDER_R : J.SHOULDER_L;
       const elIdx = useRightArm ? J.ELBOW_R : J.ELBOW_L;
       const sign = useRightArm ? 1 : -1;
@@ -285,6 +572,25 @@ class ShotReactionBehavior implements DmsBehavior {
       mEl.damping = 0.3;
     }
 
+    // Free arm(s) windmill while the hit has the character stepping or stumbling
+    if (this.arms.armsWindmill && (ctx.balance.state === 'stepping' || ctx.balance.state === 'stumbling')) {
+      const which = reachSide === 1 ? 1 : reachSide === 0 ? 2 : 0;
+      adaptiveWindmill(ctx, this.windmill, dt, 0.8, which);
+    }
+
+    // Injured arm hangs limp (`configureShotInjuredArm`)
+    if (this.injuredTime > 0) {
+      this.injuredTime -= dt;
+      for (const idx of this.injuredSide === 0 ? ARM_L_JOINTS : ARM_R_JOINTS) {
+        const m = motors[idx];
+        m.worldSpace = false;
+        m.driveParentWorld = false;
+        m.targetQuat.identity();
+        m.strength = this.injuredArm.limpness;
+        m.damping = 0.2;
+      }
+    }
+
     // Leg buckle (`shotFallToKnees` / `configureShotInjuredLeg`): drop struck leg knee/hip tone
     if (this.isLegHit) {
       const kneeIdx = this.hitOnLeft ? J.KNEE_L : J.KNEE_R;
@@ -297,6 +603,8 @@ class ShotReactionBehavior implements DmsBehavior {
 
   onExit(): void {
     this.active = false;
+    this.pendingLeft = 0;
+    this.injuredTime = 0;
   }
 }
 
@@ -947,6 +1255,14 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
 // ---- Composable Supervisor ---------------------------------------------------------------------
 
+/** Joint indices of the upper body (spine … elbows) and the legs, for the `shotRelax` envelope. */
+const UPPER_JOINT_END = J.ELBOW_R; // joints 0..7
+/** Pin slots for restraints (see `ArticulatedHumanoid.pins`). */
+const PIN_HAND_L = 2;
+const PIN_HAND_R = 3;
+const PIN_ANKLE_L = 4;
+const PIN_ANKLE_R = 5;
+
 /**
  * Faloutsos-style Composable Behavior Supervisor with typed Euphoria-like message bus.
  * Orchestrates multiple concurrent behaviors across disjoint or prioritized body-region masks.
@@ -954,6 +1270,10 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 export class DmsSupervisor {
   readonly config: DmsSupervisorConfig;
   readonly balance: BalanceController;
+  /** Registered weapons and carry mode (`registerWeapon` / `setWeaponMode`). */
+  readonly weapons = new WeaponState();
+  /** Current restraints (`configureConstraints`). */
+  readonly constraints: ConstraintsConfig = { ...DEFAULT_CONSTRAINTS };
 
   private readonly bBalance: BalanceBehavior;
   private readonly bShot: ShotReactionBehavior;
@@ -963,19 +1283,62 @@ export class DmsSupervisor {
   private readonly bElectrocute: StatusBehavior;
   private readonly bOnFire: StatusBehavior;
   private readonly bGetUp: PhysicalGetUpBehavior;
+  private readonly bLean: LeanBehavior;
+  private readonly bHipsLean: LeanBehavior;
+  private readonly bForceLean: LeanBehavior;
+  private readonly bHeadLook: HeadLookBehavior;
+  private readonly bPointArm: PointArmBehavior;
+  private readonly bPointGun: PointGunBehavior;
+  private readonly bWindmill: ArmsWindmillAdaptiveBehavior;
+  private readonly bTeeter: TeeterBehavior;
+  private readonly bFallOverWall: FallOverWallBehavior;
+  private readonly bSmartFall: SmartFallBehavior;
+  private readonly bRollUp: BodyRollUpBehavior;
+  private readonly bRelax: BodyRelaxBehavior;
+  private readonly bCollision: BalancerCollisionsReactionBehavior;
+  private readonly bCarried: CarriedBehavior;
+  private readonly bUnderwater: UnderwaterBehavior;
   private readonly all: readonly DmsBehavior[];
+  /** Behaviors that take over when balance is lost; one of them is the configured `fallingReaction`. */
+  private readonly fallReactions: readonly DmsBehavior[];
 
   private time = 0;
   private getUpAttempts = 0;
   private gaveUpGettingUp = false;
+  private health = 1;
+  private readonly baseAssist: number;
+  /** `shotRelax` envelope: elapsed seconds (−1 = off) and settings. */
+  private relaxTime = -1;
+  private relaxUpper = 2;
+  private relaxLower = 1.2;
+  private relaxFinal = 0.04;
+  private restrained = false;
+  private underwaterMode = false;
+  private water: ArticulatedWater | null = null;
+  /** User-defined attached objects (`defineAttachedObject`). */
+  private readonly attachments: { body: number; mass: number; offset: THREE.Vector3 }[] = [];
+  /** Env passed to behaviors and the rig: the caller's, plus `water` from `buoyancy` if it has none. */
+  private readonly mergedEnv: {
+    heightAt?: (x: number, z: number) => number;
+    boxes?: ArticulatedEnvironment['boxes'];
+    cylinders?: ArticulatedEnvironment['cylinders'];
+    gravity?: number;
+    groundFriction?: number;
+    water?: ArticulatedWater;
+  } = {};
   private readonly sensors: ArticulatedSensors;
   private readonly ctx: DmsContext;
   /** Per-behavior scratch: union of masks of active higher-priority behaviors (index-aligned with `all`). */
   private readonly higherClaims: Int32Array;
+  private readonly v1 = new THREE.Vector3();
+  private readonly v2 = new THREE.Vector3();
+  private readonly v3 = new THREE.Vector3();
+  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
   constructor(readonly rig: ArticulatedHumanoid, config?: Partial<DmsSupervisorConfig>) {
     this.config = { ...DEFAULT_DMS_CONFIG, ...config };
     this.balance = new BalanceController(rig, this.config.balance);
+    this.baseAssist = this.balance.config.assist;
     this.sensors = rig.computeSensors();
 
     this.bBalance = new BalanceBehavior();
@@ -987,6 +1350,21 @@ export class DmsSupervisor {
     this.bOnFire = new StatusBehavior('onFire');
     this.bGetUp = new PhysicalGetUpBehavior();
     this.bGetUp.assist = this.config.getUpAssist;
+    this.bLean = new LeanBehavior('torso');
+    this.bHipsLean = new LeanBehavior('hips');
+    this.bForceLean = new LeanBehavior('force');
+    this.bHeadLook = new HeadLookBehavior();
+    this.bPointArm = new PointArmBehavior();
+    this.bPointGun = new PointGunBehavior(this.weapons);
+    this.bWindmill = new ArmsWindmillAdaptiveBehavior();
+    this.bTeeter = new TeeterBehavior();
+    this.bFallOverWall = new FallOverWallBehavior();
+    this.bSmartFall = new SmartFallBehavior();
+    this.bRollUp = new BodyRollUpBehavior();
+    this.bRelax = new BodyRelaxBehavior();
+    this.bCollision = new BalancerCollisionsReactionBehavior();
+    this.bCarried = new CarriedBehavior();
+    this.bUnderwater = new UnderwaterBehavior();
 
     // Sorted highest priority first for mask arbitration (stable sort keeps declaration order on ties)
     this.all = [
@@ -994,11 +1372,27 @@ export class DmsSupervisor {
       this.bOnFire,
       this.bWrithe,
       this.bGrab,
+      this.bCarried,
+      this.bFallOverWall,
       this.bShot,
+      this.bPointGun,
+      this.bPointArm,
+      this.bWindmill,
       this.bCatchFall,
+      this.bSmartFall,
+      this.bRollUp,
+      this.bRelax,
+      this.bHeadLook,
       this.bGetUp,
+      this.bCollision,
+      this.bTeeter,
+      this.bLean,
+      this.bHipsLean,
+      this.bForceLean,
       this.bBalance,
+      this.bUnderwater,
     ].sort((a, b) => b.priority - a.priority);
+    this.fallReactions = [this.bCatchFall, this.bSmartFall, this.bRollUp, this.bRelax];
     this.higherClaims = new Int32Array(this.all.length);
 
     this.ctx = {
@@ -1011,84 +1405,350 @@ export class DmsSupervisor {
     };
   }
 
-  /** Reset supervisor and all behaviors to quiet standing `balance`. */
+  /** Reset supervisor and all behaviors to quiet standing `balance` (keeps weapons, restraints, health). */
   reset(desiredYaw = 0): void {
     this.stopAll();
     this.rig.clearAllPins();
     this.getUpAttempts = 0;
     this.gaveUpGettingUp = false;
+    this.relaxTime = -1;
     this.balance.reset(desiredYaw);
     this.bBalance.onEnter(this.ctx);
   }
 
-  /** Stop all active behaviors (`stopAllBehaviours`). */
+  /** Stop all active behaviors (`stopAllBehaviours`). Also ends `shotRelax`. */
   stopAll(): void {
     for (const b of this.all) {
       if (b.active) b.onExit(this.ctx);
     }
     this.rig.clearAllPins();
+    this.relaxTime = -1;
   }
 
-  /** Typed Behavior Message Bus (`dms.send('shot', ...)`, `dms.send('electrocute', ...)`, etc.). */
-  send(type: 'shot', params: ShotMessage): boolean;
+  /** The behavior for `config.fallingReaction`. */
+  private fallReaction(): DmsBehavior {
+    switch (this.config.fallingReaction) {
+      case 'smartFall':
+        return this.bSmartFall;
+      case 'rollUp':
+        return this.bRollUp;
+      case 'relax':
+        return this.bRelax;
+      default:
+        return this.bCatchFall;
+    }
+  }
+
+  private fallReactionActive(): boolean {
+    for (const b of this.fallReactions) if (b.active) return true;
+    return false;
+  }
+
+  private isFallReaction(b: DmsBehavior): boolean {
+    return this.fallReactions.includes(b);
+  }
+
+  /** Lose balance into the configured falling reaction (dead or relaxing characters just go limp). */
+  private enterFall(): void {
+    this.balance.state = 'fallen';
+    this.balance.performance = 'failed';
+    if (this.bBalance.active) this.bBalance.onExit();
+    if (this.fallReactionActive()) return;
+    const r = this.health <= 0 || this.relaxTime >= 0 ? this.bRelax : this.fallReaction();
+    r.onEnter(this.ctx);
+  }
+
+  /** May the character try to get up now? */
+  private canGetUp(): boolean {
+    return this.config.autoGetUp && !this.gaveUpGettingUp && this.health > 0 && this.relaxTime < 0 &&
+      !this.bCarried.active && !this.bUnderwater.active;
+  }
+
+  /** Stop whatever is keeping the character on its feet or on the floor (for carried / underwater). */
+  private exitBaseBehaviors(): void {
+    for (const b of [this.bBalance, this.bGetUp, this.bTeeter, this.bCollision, ...this.fallReactions]) {
+      if (b.active) b.onExit(this.ctx);
+    }
+  }
+
+  private refreshAttachments(): void {
+    this.rig.detachObjects();
+    for (const a of this.attachments) this.rig.attachObject(a.body, a.mass, a.offset);
+    const handOffset = this.v1.set(0, -this.rig.dims.lowerArm * 0.55, 0);
+    for (const hand of ['left', 'right'] as const) {
+      const id = this.weapons.held[hand];
+      if (!id) continue;
+      const w = this.weapons.weapons.get(id);
+      if (w && w.mass > 0) this.rig.attachObject(hand === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R, w.mass, handOffset);
+    }
+  }
+
+  /** Recoil for one shot from the held weapon(s). */
+  private fireWeapon(hand?: WeaponHand): boolean {
+    const w = this.weapons;
+    if (w.mode === 'none') return false;
+    const hands: WeaponHand[] = hand ? [hand] : w.mode === 'dual' ? ['left', 'right'] : [w.primaryHand ?? 'right'];
+    let fired = false;
+    for (const hd of hands) {
+      const id = w.held[hd];
+      const def = id ? w.weapons.get(id) : undefined;
+      if (!def) continue;
+      const body = this.rig.bodies[hd === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R];
+      const handPt = this.v1.set(0, -this.rig.dims.lowerArm * 0.55, 0).applyQuaternion(body.quat).add(body.pos);
+      const aim = this.bPointGun.active && this.bPointGun.onTarget
+        ? this.v2.copy(this.bPointGun.aimDir)
+        : this.v2.set(0, 0, 1).applyQuaternion(this.rig.bodies[B.CHEST].quat);
+      // Kick back along the aim and up (muzzle climb), applied at the hand.
+      const imp = this.v3.copy(aim).multiplyScalar(-def.recoil).addScaledVector(this.v2.set(0, 1, 0), def.recoil * 0.35);
+      this.rig.applyImpulseAtBody(hd === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R, imp, handPt);
+      w.shotsFired++;
+      fired = true;
+    }
+    return fired;
+  }
+
+  private triggerLean(b: LeanBehavior, type: string, params: LeanMessage | undefined): boolean {
+    const msg: LeanMessage = { ...(params ?? {}) };
+    if (type.endsWith('Random')) msg.random = true;
+    if (!msg.stop && !msg.random && !msg.dir && !msg.target) return false;
+    b.trigger(msg);
+    return true;
+  }
+
+  /**
+   * Typed Behavior Message Bus, named after Euphoria's messages: `dms.send('shot', …)`,
+   * `dms.send('leanTowardsObject', { target })`, `dms.send('setCharacterHealth', { health: 0.3 })`, etc.
+   * Returns `false` when the message couldn't be applied (missing target, no weapon registered, …).
+   */
+  send(type: 'shot' | 'shotNewBullet', params: ShotMessage): boolean;
   send(type: 'grab', params?: GrabMessage, env?: ArticulatedEnvironment): boolean;
-  send(type: 'electrocute' | 'onFire' | 'writhe', params?: StatusMessage): boolean;
-  send(type: 'balance' | 'catchFall' | 'getUp' | 'stopAll'): boolean;
-  send(type: string, params?: unknown, env?: ArticulatedEnvironment): boolean {
-    if (type === 'stopAll') {
-      this.stopAll();
-      return true;
-    }
-    if (type === 'shot') {
-      this.bShot.trigger(this.rig, params as ShotMessage);
-      return true;
-    }
-    if (type === 'grab') {
-      return this.bGrab.trigger(this.rig, (params as GrabMessage) ?? {}, env ?? this.ctx.env);
-    }
-    if (type === 'electrocute') {
-      this.bElectrocute.trigger(params as StatusMessage | undefined);
-      return true;
-    }
-    if (type === 'onFire') {
-      this.bOnFire.trigger(params as StatusMessage | undefined);
-      return true;
-    }
-    if (type === 'writhe') {
-      this.bWrithe.trigger(params as StatusMessage | undefined);
-      return true;
-    }
-    if (type === 'catchFall') {
-      this.balance.state = 'fallen';
-      this.balance.performance = 'failed';
-      if (!this.bCatchFall.active) this.bCatchFall.onEnter();
-      return true;
-    }
-    if (type === 'getUp') {
-      // An explicit request always gets a fresh set of attempts.
-      this.getUpAttempts = 0;
-      this.gaveUpGettingUp = false;
-      if (this.bCatchFall.active) this.bCatchFall.onExit();
-      this.bGetUp.onEnter(this.ctx);
-      return true;
-    }
-    if (type === 'balance') {
-      this.reset(this.balance.config.desiredYaw);
-      return true;
+  send<K extends Exclude<DmsMessageType, 'shot' | 'shotNewBullet' | 'grab'>>(type: K, params?: DmsMessageMap[K]): boolean;
+  send(type: DmsMessageType, params?: unknown, env?: ArticulatedEnvironment): boolean {
+    const ctx = this.ctx;
+    switch (type) {
+      case 'stopAll':
+        this.stopAll();
+        return true;
+      case 'shot':
+        this.bShot.trigger(this.rig, params as ShotMessage);
+        return true;
+      case 'shotNewBullet':
+        this.bShot.addBullet(this.rig, params as ShotMessage);
+        return true;
+      case 'grab':
+        return this.bGrab.trigger(this.rig, (params as GrabMessage) ?? {}, env ?? ctx.env);
+      case 'electrocute':
+        this.bElectrocute.trigger(params as StatusMessage | undefined);
+        return true;
+      case 'onFire':
+        this.bOnFire.trigger(params as StatusMessage | undefined);
+        return true;
+      case 'writhe':
+        this.bWrithe.trigger(params as StatusMessage | undefined);
+        return true;
+      case 'catchFall':
+        this.balance.state = 'fallen';
+        this.balance.performance = 'failed';
+        if (!this.bCatchFall.active) this.bCatchFall.onEnter();
+        return true;
+      case 'getUp':
+        // An explicit request always gets a fresh set of attempts.
+        this.getUpAttempts = 0;
+        this.gaveUpGettingUp = false;
+        for (const r of this.fallReactions) if (r.active) r.onExit(ctx);
+        this.bGetUp.onEnter(ctx);
+        return true;
+      case 'balance':
+        this.reset(this.balance.config.desiredYaw);
+        return true;
+
+      // ---- leaning
+      case 'leanInDirection':
+      case 'leanToPosition':
+      case 'leanTowardsObject':
+      case 'leanRandom':
+        return this.triggerLean(this.bLean, type, params as LeanMessage | undefined);
+      case 'hipsLeanInDirection':
+      case 'hipsLeanToPosition':
+      case 'hipsLeanTowardsObject':
+      case 'hipsLeanRandom':
+        return this.triggerLean(this.bHipsLean, type, params as LeanMessage | undefined);
+      case 'forceLeanInDirection':
+      case 'forceLeanToPosition':
+      case 'forceLeanTowardsObject':
+      case 'forceLeanRandom':
+        return this.triggerLean(this.bForceLean, type, params as LeanMessage | undefined);
+      case 'stopLean':
+        for (const b of [this.bLean, this.bHipsLean, this.bForceLean]) if (b.active) b.onExit();
+        return true;
+
+      // ---- looking & aiming
+      case 'headLook': {
+        const m = params as HeadLookMessage | undefined;
+        if (!m || (!m.target && !m.stop)) return false;
+        this.bHeadLook.trigger(m);
+        return true;
+      }
+      case 'pointArm': {
+        const m = params as PointArmMessage | undefined;
+        if (!m) return false;
+        this.bPointArm.trigger(m);
+        return m.stop === true || this.bPointArm.active;
+      }
+      case 'pointGun': {
+        const m = params as PointGunMessage | undefined;
+        if (!m || (!m.target && !m.stop)) return false;
+        return this.bPointGun.trigger(m);
+      }
+      case 'pointGunExtra':
+        Object.assign(this.bPointGun.extra, params as Partial<PointGunExtraConfig>);
+        return true;
+      case 'registerWeapon': {
+        const m = params as (WeaponDef & { id: string }) | undefined;
+        if (!m?.id) return false;
+        this.weapons.register(m.id, m);
+        this.refreshAttachments();
+        return true;
+      }
+      case 'setWeaponMode': {
+        const m = params as { mode: WeaponMode; weaponId?: string } | undefined;
+        if (!m) return false;
+        const ok = this.weapons.setMode(m.mode, m.weaponId);
+        this.refreshAttachments();
+        return ok;
+      }
+      case 'fireWeapon':
+        return this.fireWeapon((params as { hand?: WeaponHand } | undefined)?.hand);
+
+      // ---- shot configuration
+      case 'configureBullets':
+        Object.assign(this.bShot.bullets, params as Partial<BulletConfig>);
+        return true;
+      case 'configureBulletsExtra':
+        Object.assign(this.bShot.bulletsExtra, params as Partial<BulletExtraConfig>);
+        return true;
+      case 'shotConfigureArms':
+        Object.assign(this.bShot.arms, params as Partial<ShotArmsConfig>);
+        return true;
+      case 'configureShotInjuredArm':
+        Object.assign(this.bShot.injuredArm, params as Partial<InjuredArmConfig>);
+        return true;
+      case 'shotRelax': {
+        const m = (params as ShotRelaxMessage | undefined) ?? {};
+        this.relaxUpper = Math.max(0.05, m.relaxPeriodUpper ?? 2);
+        this.relaxLower = Math.max(0.05, m.relaxPeriodLower ?? 1.2);
+        this.relaxFinal = THREE.MathUtils.clamp(m.finalStrength ?? 0.04, 0, 1);
+        this.relaxTime = 0;
+        return true;
+      }
+
+      // ---- falls & surroundings
+      case 'armsWindmillAdaptive':
+        this.bWindmill.trigger(params as WindmillMessage | undefined);
+        return true;
+      case 'teeter':
+        this.config.autoTeeter = (params as { enabled?: boolean } | undefined)?.enabled ?? true;
+        if (!this.config.autoTeeter && this.bTeeter.active) this.bTeeter.onExit();
+        return true;
+      case 'fallOverWall': {
+        const cfg = params as Partial<FallOverWallConfig> | undefined;
+        if (cfg) Object.assign(this.bFallOverWall.config, cfg);
+        if (this.bFallOverWall.active) return true;
+        if (!this.bFallOverWall.trigger(ctx)) return false;
+        if (this.bBalance.active) this.bBalance.onExit();
+        return true;
+      }
+      case 'smartFall':
+        for (const r of this.fallReactions) if (r.active && r !== this.bSmartFall) r.onExit(ctx);
+        this.balance.state = 'fallen';
+        this.balance.performance = 'failed';
+        if (this.bBalance.active) this.bBalance.onExit();
+        if (!this.bSmartFall.active) this.bSmartFall.onEnter();
+        return true;
+      case 'bodyRollUp':
+      case 'bodyRelax':
+        for (const r of this.fallReactions) if (r.active) r.onExit(ctx);
+        this.balance.state = 'fallen';
+        this.balance.performance = 'failed';
+        if (this.bBalance.active) this.bBalance.onExit();
+        if (type === 'bodyRollUp') this.bRollUp.trigger(params as TimedMessage | undefined);
+        else this.bRelax.trigger(params as RelaxMessage | undefined);
+        return true;
+      case 'balancerCollisionsReaction': {
+        const m = params as { enabled?: boolean; holdTime?: number } | undefined;
+        this.config.autoCollisionReaction = m?.enabled ?? true;
+        if (m?.holdTime !== undefined) this.bCollision.holdTime = Math.max(0.1, m.holdTime);
+        return true;
+      }
+
+      // ---- character state
+      case 'setCharacterHealth': {
+        const h = (params as { health: number } | undefined)?.health;
+        if (h === undefined || !Number.isFinite(h)) return false;
+        this.health = THREE.MathUtils.clamp(h, 0, 1);
+        this.balance.config.assist = this.baseAssist * (0.4 + 0.6 * this.health);
+        if (this.health <= 0) this.enterFall();
+        return true;
+      }
+      case 'setFallingReaction': {
+        const r = (params as { reaction: FallingReaction } | undefined)?.reaction;
+        if (!r) return false;
+        this.config.fallingReaction = r;
+        return true;
+      }
+      case 'setCharacterUnderwater': {
+        const m = params as { underwater: boolean; water?: ArticulatedWater } | undefined;
+        if (!m) return false;
+        if (m.water) this.water = m.water;
+        this.underwaterMode = m.underwater;
+        return true;
+      }
+      case 'buoyancy': {
+        const m = params as ArticulatedWater | { enabled: false } | undefined;
+        if (!m) return false;
+        this.water = 'level' in m ? m : null;
+        return true;
+      }
+      case 'carried': {
+        const m = params as CarriedMessage | undefined;
+        if (!m || (!m.pelvis && !m.stop)) return false;
+        if (m.stop) {
+          if (this.bCarried.active) this.bCarried.trigger(m);
+          return true;
+        }
+        this.exitBaseBehaviors();
+        this.bCarried.trigger(m);
+        this.bCarried.onEnter(ctx);
+        return true;
+      }
+      case 'defineAttachedObject': {
+        const m = params as { bodyIndex: number; mass: number; offset?: THREE.Vector3 } | { clear: true } | undefined;
+        if (!m) return false;
+        if ('clear' in m) this.attachments.length = 0;
+        else if (m.mass > 0) this.attachments.push({ body: m.bodyIndex, mass: m.mass, offset: (m.offset ?? new THREE.Vector3()).clone() });
+        else return false;
+        this.refreshAttachments();
+        return true;
+      }
+      case 'configureConstraints':
+        Object.assign(this.constraints, params as Partial<ConstraintsConfig>);
+        return true;
     }
     return false;
   }
 
   /** Advance behavior arbitration, update motor targets, and step the XPBD articulated rig. */
-  step(dt: number, env: ArticulatedEnvironment = {}): void {
+  step(dt: number, envIn: ArticulatedEnvironment = {}): void {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     this.time += safeDt;
+    const env = this.mergeEnv(envIn);
     this.rig.computeSensors(this.sensors, env.heightAt);
 
     // Update shared context in-place (zero allocation)
     (this.ctx as { env: ArticulatedEnvironment }).env = env;
     (this.ctx as { time: number }).time = this.time;
     this.ctx.claimedRegions = 0;
+    if (this.relaxTime >= 0) this.relaxTime += safeDt;
 
     // 1. Check Expected Performance of active behaviors; deactivate succeeded/failed ones
     for (const b of this.all) {
@@ -1100,43 +1760,67 @@ export class DmsSupervisor {
           // Couldn't stand: count the attempt, drop back to the floor, and retry or give up.
           this.getUpAttempts++;
           if (this.getUpAttempts >= Math.max(1, this.config.maxGetUpAttempts)) this.gaveUpGettingUp = true;
-          if (!this.bCatchFall.active) this.bCatchFall.onEnter();
-        } else if (b === this.bBalance && !this.bCatchFall.active) {
-          this.bCatchFall.onEnter();
+          this.enterFall();
+        } else if (b === this.bBalance || b === this.bFallOverWall) {
+          this.enterFall();
         }
       } else if (perf === 'succeeded') {
-        if (b === this.bCatchFall && this.gaveUpGettingUp) {
-          // Lying still after giving up: keep `catchFall` as the base behavior rather than cycling it.
+        if (this.isFallReaction(b) && !this.canGetUp()) {
+          // Lying still (gave up, dead, relaxed): keep the reaction as the base behavior rather than cycling it.
           continue;
         }
         b.onExit(this.ctx);
-        if (b === this.bCatchFall && this.config.autoGetUp && !this.bWrithe.active) {
+        if (this.isFallReaction(b) && !this.bWrithe.active) {
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
           this.getUpAttempts = 0;
           this.bBalance.onEnter(this.ctx);
+        } else if (b === this.bFallOverWall || b === this.bCarried) {
+          this.enterFall();
         }
       }
     }
 
-    // 2. Opportunistic auto-grab when falling near a 3D box/ledge
-    if (this.config.autoGrab && this.bCatchFall.active && !this.bGrab.active && this.bGrab.canHandle(this.ctx) > 0) {
+    // 2. Underwater: tread water while submerged, hand back once out of the water
+    const sub = this.rig.submersion;
+    if (this.underwaterMode && sub > 0.55 && !this.bUnderwater.active && !this.bCarried.active) {
+      this.exitBaseBehaviors();
+      this.bUnderwater.onEnter(this.ctx);
+    } else if (this.bUnderwater.active && (!this.underwaterMode || sub < 0.35)) {
+      this.bUnderwater.onExit();
+    }
+
+    // 3. Automatic reactions while balancing
+    if (this.bBalance.active) {
+      if (this.config.autoFallOverWall && !this.bFallOverWall.active && this.bFallOverWall.canHandle(this.ctx) > 0) {
+        this.bBalance.onExit();
+        this.bFallOverWall.onEnter(this.ctx);
+      } else {
+        if (this.config.autoTeeter && !this.bTeeter.active && this.bTeeter.canHandle(this.ctx) > 0) {
+          this.bTeeter.onEnter();
+        }
+        if (this.config.autoCollisionReaction && !this.bCollision.active && this.bCollision.canHandle(this.ctx) > 0) {
+          this.bCollision.onEnter();
+        }
+      }
+    }
+    // Opportunistic auto-grab when falling near a 3D box/ledge
+    if (this.config.autoGrab && this.fallReactionActive() && !this.bGrab.active && this.bGrab.canHandle(this.ctx) > 0) {
       this.bGrab.onEnter(this.ctx);
     }
 
-    // 3. Ensure at least one base locomotion/fall behavior is running
+    // 4. Ensure at least one base locomotion/fall behavior is running
     const hasBase =
-      this.bBalance.active || this.bCatchFall.active || this.bGetUp.active ||
-      this.bElectrocute.active || this.bWrithe.active;
+      this.bBalance.active || this.fallReactionActive() || this.bGetUp.active || this.bFallOverWall.active ||
+      this.bCarried.active || this.bUnderwater.active || this.bElectrocute.active || this.bWrithe.active;
     if (!hasBase) {
-      if (this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
-      else if (this.bCatchFall.canHandle(this.ctx) > 0) this.bCatchFall.onEnter();
-      else if (this.config.autoGetUp && !this.gaveUpGettingUp && this.bGetUp.canHandle(this.ctx) > 0) {
-        this.bGetUp.onEnter(this.ctx);
-      }
+      if (this.health > 0 && this.relaxTime < 0 && this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
+      else if (this.bCatchFall.canHandle(this.ctx) > 0) this.enterFall();
+      else if (this.canGetUp() && this.bGetUp.canHandle(this.ctx) > 0) this.bGetUp.onEnter(this.ctx);
+      else this.enterFall();
     }
 
-    // 4. Execute active behaviors from lowest to highest priority so higher-priority behaviors overwrite
+    // 5. Execute active behaviors from lowest to highest priority so higher-priority behaviors overwrite
     //    the joints they drive (e.g. `balance` drives legs + `shot` overlays upper body + `grab` overlays arms).
     //    Each behavior sees, in `claimedRegions`, the regions owned by active higher-priority behaviors.
     let claims = 0;
@@ -1152,14 +1836,115 @@ export class DmsSupervisor {
     }
     this.ctx.claimedRegions = 0;
 
-    // 5. Advance XPBD rigid-body physics
+    // 6. Whole-body modifiers: restraints, then health / shotRelax tone
+    this.applyConstraints();
+    this.applyToneScale();
+
+    // 7. Advance XPBD rigid-body physics
     this.rig.step(safeDt, env);
+  }
+
+  /** The caller's env, plus this supervisor's water (from `buoyancy` / `setCharacterUnderwater`) if it has none. */
+  private mergeEnv(env: ArticulatedEnvironment): ArticulatedEnvironment {
+    if (!this.water || env.water) return env;
+    const m = this.mergedEnv;
+    m.heightAt = env.heightAt;
+    m.boxes = env.boxes;
+    m.cylinders = env.cylinders;
+    m.gravity = env.gravity;
+    m.groundFriction = env.groundFriction;
+    m.water = this.water;
+    return m;
+  }
+
+  /** Scale every motor's strength for health and the `shotRelax` envelope (after behaviors set them). */
+  private applyToneScale(): void {
+    const healthScale = this.health <= 0 ? 0.03 : 0.3 + 0.7 * this.health;
+    let upper = healthScale;
+    let lower = healthScale;
+    if (this.relaxTime >= 0) {
+      const f = this.relaxFinal;
+      upper *= THREE.MathUtils.lerp(1, f, Math.min(1, this.relaxTime / this.relaxUpper));
+      lower *= THREE.MathUtils.lerp(1, f, Math.min(1, this.relaxTime / this.relaxLower));
+    }
+    if (upper === 1 && lower === 1) return;
+    const motors = this.rig.motors;
+    for (let i = 0; i < motors.length; i++) motors[i].strength *= i <= UPPER_JOINT_END ? upper : lower;
+  }
+
+  /** Apply `configureConstraints` through pins 2..5 (re-targeted every frame). */
+  private applyConstraints(): void {
+    const c = this.constraints;
+    const rig = this.rig;
+    this.restrained = false;
+    const handAnchor = this.v3.set(0, -rig.dims.lowerArm * 0.55, 0);
+    if (c.handsToPoint) {
+      const p = resolveDmsTarget(c.handsToPoint, this.v2);
+      rig.setPin(PIN_HAND_L, B.LOWER_ARM_L, handAnchor, p, 2500, 0.0008, false);
+      rig.setPin(PIN_HAND_R, B.LOWER_ARM_R, handAnchor, p, 2500, 0.0008, false);
+      this.restrained = true;
+    } else if (c.handCuffs) {
+      this.restrained = this.tiePair(B.LOWER_ARM_L, B.LOWER_ARM_R, handAnchor, PIN_HAND_L, PIN_HAND_R, c.slack) || this.restrained;
+    } else {
+      rig.clearPin(PIN_HAND_L);
+      rig.clearPin(PIN_HAND_R);
+    }
+    if (c.legCuffs) {
+      this.restrained = this.tiePair(B.FOOT_L, B.FOOT_R, this.v3.set(0, 0, 0), PIN_ANKLE_L, PIN_ANKLE_R, c.slack * 2) || this.restrained;
+    } else {
+      rig.clearPin(PIN_ANKLE_L);
+      rig.clearPin(PIN_ANKLE_R);
+    }
+    // Hands cuffed behind the back: pose the arms back (unless something more important owns them).
+    if (c.handCuffs && c.handCuffsBehindBack && !c.handsToPoint && !this.bGrab.active && !this.bCarried.active) {
+      for (let side = 0; side < 2; side++) {
+        const sign = side === 0 ? 1 : -1;
+        const sh = rig.motors[side === 0 ? J.SHOULDER_L : J.SHOULDER_R];
+        sh.worldSpace = false;
+        sh.driveParentWorld = false;
+        sh.targetQuat.setFromEuler(this.euler.set(0.55, 0, -0.25 * sign, 'YXZ'));
+        sh.strength = 0.6;
+        const el = rig.motors[side === 0 ? J.ELBOW_L : J.ELBOW_R];
+        el.worldSpace = false;
+        el.targetQuat.setFromEuler(this.euler.set(-1.0, 0, 0, 'YXZ'));
+        el.strength = 0.5;
+      }
+    }
+  }
+
+  /** Pull two bodies' anchors together once they are more than `slack` apart. Returns true if pulling. */
+  private tiePair(a: number, b: number, anchor: THREE.Vector3, slotA: number, slotB: number, slack: number): boolean {
+    const rig = this.rig;
+    const ba = rig.bodies[a];
+    const bb = rig.bodies[b];
+    const pa = this.v1.copy(anchor).applyQuaternion(ba.quat).add(ba.pos);
+    const pb = this.v2.copy(anchor).applyQuaternion(bb.quat).add(bb.pos);
+    const d = pa.distanceTo(pb);
+    if (d <= slack) {
+      rig.clearPin(slotA);
+      rig.clearPin(slotB);
+      return false;
+    }
+    // Each end is pulled toward the point `slack / 2` from the midpoint on its own side.
+    const mx = (pa.x + pb.x) / 2;
+    const my = (pa.y + pb.y) / 2;
+    const mz = (pa.z + pb.z) / 2;
+    const ux = (pa.x - pb.x) / d;
+    const uy = (pa.y - pb.y) / d;
+    const uz = (pa.z - pb.z) / d;
+    const h = slack / 2;
+    pa.set(mx + ux * h, my + uy * h, mz + uz * h);
+    pb.set(mx - ux * h, my - uy * h, mz - uz * h);
+    rig.setPin(slotA, a, anchor, pa, 2500, 0.0008, false);
+    rig.setPin(slotB, b, anchor, pb, 2500, 0.0008, false);
+    return true;
   }
 
   getTelemetry(): DmsTelemetry {
     const activeBehaviors: DmsBehaviorName[] = [];
     for (const b of this.all) if (b.active) activeBehaviors.push(b.name);
     const bt = this.balance.getTelemetry();
+    const relax = this.relaxTime < 0 ? 0 : Math.min(1, this.relaxTime / Math.max(this.relaxUpper, this.relaxLower));
     return {
       activeBehaviors,
       balanceState: bt.state,
@@ -1171,6 +1956,14 @@ export class DmsSupervisor {
       getUpStage: this.bGetUp.active ? this.bGetUp.stage : 'none',
       getUpAttempts: this.getUpAttempts,
       gaveUpGettingUp: this.gaveUpGettingUp,
+      health: this.health,
+      weaponMode: this.weapons.mode,
+      aiming: this.bPointGun.active && this.bPointGun.onTarget,
+      shotsFired: this.weapons.shotsFired,
+      submersion: this.rig.submersion,
+      underwater: this.underwaterMode,
+      relax,
+      restrained: this.restrained,
     };
   }
 }

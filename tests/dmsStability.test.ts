@@ -39,15 +39,27 @@ describe('DMS long-run stability (no frame-rate feedback buzz, no thrash loops)'
       const env = { heightAt: () => 0 };
       const jitter = makeJitterMeter(rig);
       const start = new THREE.Vector3();
+      const fwd = new THREE.Vector3();
+      const yaw = () => {
+        fwd.set(0, 0, 1).applyQuaternion(rig.bodies[ARTICULATED_BODY.PELVIS].quat);
+        return Math.atan2(fwd.x, fwd.z);
+      };
+      // Unwrapped heading change, so a full turn in place can't hide as ~0.
+      let turned = 0;
+      let lastYaw = yaw();
       for (let f = 1; f <= 20 * 60; f++) {
         dms.step(DT, env);
         if (f === 5 * 60) start.copy(rig.bodies[ARTICULATED_BODY.PELVIS].pos);
         jitter.sample(f > 5 * 60);
+        const y = yaw();
+        if (f > 5 * 60) turned += Math.atan2(Math.sin(y - lastYaw), Math.cos(y - lastYaw));
+        lastYaw = y;
       }
       const p = rig.bodies[ARTICULATED_BODY.PELVIS].pos;
-      // Before the fix it slid ~1.6 m over these 15 s and buzzed at ~0.3.
-      expect(Math.hypot(p.x - start.x, p.z - start.z)).toBeLessThan(0.2);
-      expect(jitter.mean).toBeLessThan(0.2);
+      // 7.9.1 slid ~1.6 m over these 15 s; 7.9.2 instead turned in place at ~0.7 rad/s (≈ 10 rad here).
+      expect(Math.hypot(p.x - start.x, p.z - start.z)).toBeLessThan(0.05);
+      expect(Math.abs(turned)).toBeLessThan(0.05);
+      expect(jitter.mean).toBeLessThan(0.05);
       expect(dms.balance.state).toBe('standing');
     });
   }

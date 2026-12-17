@@ -84,12 +84,28 @@ export interface CylinderCollider3D {
   friction?: number;
 }
 
+/** A body of water the rig floats in (see `ArticulatedEnvironment.water`). */
+export interface ArticulatedWater {
+  /** Water surface height (m): a constant, or a function of world (x, z) for waves. */
+  level: number | ((x: number, z: number) => number);
+  /** Water density (kg/m³). Default `1000`. */
+  density?: number;
+  /** Average body density (kg/m³); below the water density the body floats. Default `985` (lungs half full). */
+  bodyDensity?: number;
+  /** Linear drag per second on fully submerged bodies (applied implicitly, stable at any step). Default `2.2`. */
+  linearDrag?: number;
+  /** Angular drag per second on fully submerged bodies. Default `3`. */
+  angularDrag?: number;
+}
+
 export interface ArticulatedEnvironment {
   heightAt?: (x: number, z: number) => number;
   boxes?: readonly BoxCollider3D[];
   cylinders?: readonly CylinderCollider3D[];
   gravity?: number;
   groundFriction?: number;
+  /** Optional water: each body gets buoyancy for the fraction of it below the surface, plus drag. */
+  water?: ArticulatedWater;
 }
 
 export interface ArticulatedJointMotor {
@@ -233,7 +249,14 @@ export const DEFAULT_ARTICULATED_CONFIG: ArticulatedConfig = {
 };
 
 const B = ARTICULATED_BODY;
+/** Number of world pin slots (see `ArticulatedHumanoid.pins`). */
+export const ARTICULATED_PIN_SLOTS = 8;
+const PIN_SLOTS = ARTICULATED_PIN_SLOTS;
 const MAX_ANG_VEL = 32;
+/** Contact margin (m): probes this close to a surface keep friction even at zero penetration. */
+const CONTACT_SLOP = 0.002;
+/** Static-friction anchor slots per body (one per contact probe; bodies have at most 3 probes). */
+const ANCHOR_SLOTS = 4;
 const MAX_LIN_VEL = 40;
 
 /** Non-adjacent body pairs [bodyA, bodyB, minDist] for lightweight self-collision. */
@@ -273,7 +296,10 @@ export class ArticulatedHumanoid {
   readonly bodies: readonly ArticulatedBodyLink[];
   readonly joints: readonly ArticulatedJointSpec[];
   readonly motors: readonly ArticulatedJointMotor[];
-  /** Up to 4 reusable force-limited world-space pins (slot 0 = left hand, slot 1 = right hand, 2..3 = custom). */
+  /**
+   * Reusable force-limited world-space pins. Slots used by DMS: 0 = left hand / 1 = right hand (grab, vault),
+   * 2..3 = hand constraints, 4..5 = ankle constraints, 6..7 = being carried (pelvis, chest).
+   */
   readonly pins: readonly ArticulatedPin[];
   readonly totalMass: number;
 
@@ -293,6 +319,21 @@ export class ArticulatedHumanoid {
   private readonly restLocalQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
   private readonly frameStartPos: THREE.Vector3[] = Array.from({ length: B.COUNT }, () => new THREE.Vector3());
   private readonly frameStartQuat: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+  /** Sum of ground normal positional impulses on the body whose contacts are being solved. */
+  private contactLambdaN = 0;
+  /** Static-friction anchors per (body, probe): world xyz, and the substep they were last held. */
+  private readonly anchors = new Float64Array(B.COUNT * ANCHOR_SLOTS * 3);
+  private readonly anchorStamp = new Float64Array(B.COUNT * ANCHOR_SLOTS);
+  private substepCount = 0;
+  /** Per-probe share of half the body weight as a positional impulse for this substep (m·g·h² / 2 / 3). */
+  private footWeightImpulse = 0;
+  /** Ground normal impulse per body from this substep's contact pass (for the end-of-substep torsion pass). */
+  private readonly groundLambda = new Float64Array(B.COUNT);
+  /** Mass-weighted fraction of the body under water after the last `step()` (0 = dry, 1 = fully submerged). */
+  private lastSubmersion = 0;
+  /** Base (unloaded) mass and local inertia per body, for `attachObject` / `detachObjects`. */
+  private readonly baseMass: number[] = [];
+  private readonly baseInertia: THREE.Vector3[] = [];
   /** Pending grounded balance assist for the next `step()` (see `applyGroundedBalanceAssist`). */
   private readonly groundAssist = {
     active: false,
@@ -501,6 +542,10 @@ export class ArticulatedHumanoid {
     }
     this.bodies = bodies;
     this.totalMass = sumMass;
+    for (const b of this.bodies) {
+      this.baseMass.push(b.mass);
+      this.baseInertia.push(b.inertiaLocal.clone());
+    }
 
     // 14 anatomical joints connecting the 15 bodies
     const mkJoint = (
@@ -562,7 +607,7 @@ export class ArticulatedHumanoid {
       damping: 0.25,
     }));
 
-    this.pins = Array.from({ length: 4 }, () => ({
+    this.pins = Array.from({ length: PIN_SLOTS }, () => ({
       active: false,
       bodyIndex: B.LOWER_ARM_L,
       localAnchor: new THREE.Vector3(),
@@ -615,6 +660,60 @@ export class ArticulatedHumanoid {
       b.frameAngVel.set(0, 0, 0);
       b.inContact = false;
     }
+  }
+
+  /** Mass-weighted fraction of the body that was under water during the last `step()` (0 = dry, 1 = fully under). */
+  get submersion(): number {
+    return this.lastSubmersion;
+  }
+
+  /** Fraction [0..1] of a body below the water surface, from the vertical extent of its oriented box. */
+  submergedFraction(b: ArticulatedBodyLink, water: ArticulatedWater): number {
+    const level = typeof water.level === 'number' ? water.level : water.level(b.pos.x, b.pos.z);
+    const q = b.quat;
+    const hs = b.halfSize;
+    // World-Y extent of the oriented box: sum_i |(R e_i).y| * halfSize_i
+    const ext =
+      Math.abs(2 * (q.x * q.y + q.w * q.z)) * hs.x +
+      Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)) * hs.y +
+      Math.abs(2 * (q.y * q.z - q.w * q.x)) * hs.z;
+    const e = Math.max(0.02, ext);
+    return THREE.MathUtils.clamp((level - (b.pos.y - e)) / (2 * e), 0, 1);
+  }
+
+  /**
+   * Attach a carried object (weapon, bag, …) of `mass` kg to a body, at `localOffset` from its centre of mass
+   * (body-local, metres). Adds the mass and its inertia (parallel-axis) to that body; calls accumulate.
+   */
+  attachObject(bodyIndex: number, mass: number, localOffset?: THREE.Vector3): void {
+    const i = THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1);
+    if (!(mass > 0)) return;
+    const b = this.bodies[i] as { mass: number; invMass: number } & ArticulatedBodyLink;
+    const o = localOffset ?? this.v6.set(0, 0, 0);
+    const newMass = b.mass + mass;
+    // Point mass at offset o: I += m * (|o|² - o_i²) per principal axis
+    const o2 = o.lengthSq();
+    b.inertiaLocal.x += mass * (o2 - o.x * o.x) + mass * 0.002;
+    b.inertiaLocal.y += mass * (o2 - o.y * o.y) + mass * 0.002;
+    b.inertiaLocal.z += mass * (o2 - o.z * o.z) + mass * 0.002;
+    b.invInertiaLocal.set(1 / b.inertiaLocal.x, 1 / b.inertiaLocal.y, 1 / b.inertiaLocal.z);
+    b.mass = newMass;
+    b.invMass = 1 / newMass;
+    (this as { totalMass: number }).totalMass += mass;
+  }
+
+  /** Remove every attached object, restoring each body's original mass and inertia. */
+  detachObjects(): void {
+    let total = 0;
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i] as { mass: number; invMass: number } & ArticulatedBodyLink;
+      b.mass = this.baseMass[i];
+      b.invMass = 1 / b.mass;
+      b.inertiaLocal.copy(this.baseInertia[i]);
+      b.invInertiaLocal.set(1 / b.inertiaLocal.x, 1 / b.inertiaLocal.y, 1 / b.inertiaLocal.z);
+      total += b.mass;
+    }
+    (this as { totalMass: number }).totalMass = total;
   }
 
   /** Set uniform motor strength [0..1] across all 14 joints (0 = completely limp, 1 = stiff hold). */
@@ -832,6 +931,8 @@ export class ArticulatedHumanoid {
     const heightAt = env.heightAt;
     const boxes = env.boxes;
     const cylinders = env.cylinders;
+    const water = env.water;
+    let submergedMass = 0;
 
     for (let i = 0; i < this.bodies.length; i++) {
       const b = this.bodies[i];
@@ -840,7 +941,10 @@ export class ArticulatedHumanoid {
       this.frameStartQuat[i].copy(b.quat);
     }
 
+    this.footWeightImpulse = (this.totalMass * Math.abs(gravity) * h * h) / 6;
+
     for (let s = 0; s < substeps; s++) {
+      this.substepCount++;
       // 0. Pending grounded balance assist, applied per substep with current velocities
       if (this.groundAssist.active) this.applyGroundAssistSubstep(h);
 
@@ -855,6 +959,18 @@ export class ArticulatedHumanoid {
         const drag = Math.max(0, 1 - 0.12 * h);
         b.vel.multiplyScalar(drag);
         b.angVel.multiplyScalar(Math.max(0, 1 - 0.25 * h));
+        if (water) {
+          const f = this.submergedFraction(b, water);
+          if (f > 0) {
+            // Buoyancy: displaced water weight for the submerged fraction (volume = mass / body density).
+            const rhoRatio = (water.density ?? 1000) / (water.bodyDensity ?? 985);
+            b.vel.y += -gravity * rhoRatio * f * h;
+            // Implicit drag (stable for any coefficient and step).
+            b.vel.multiplyScalar(1 / (1 + (water.linearDrag ?? 2.2) * f * h));
+            b.angVel.multiplyScalar(1 / (1 + (water.angularDrag ?? 3) * f * h));
+            if (s === substeps - 1) submergedMass += f * b.mass;
+          }
+        }
 
         b.pos.addScaledVector(b.vel, h);
         this.integrateQuat(b.quat, b.angVel, h);
@@ -877,6 +993,7 @@ export class ArticulatedHumanoid {
         if (pin.active) this.solvePinConstraint(pin, h);
       }
 
+      this.groundLambda.fill(0);
       // 4. Solve 3D environment contacts (heightfield, boxes/stairs, cylinders) with Coulomb friction
       for (const b of this.bodies) {
         if (b.kinematic) continue;
@@ -893,6 +1010,17 @@ export class ArticulatedHumanoid {
         this.solveJointPosition(j, h);
       }
 
+      // 5b. The joint pass above drags planted bodies (mostly the feet) a little each substep; with nothing
+      //     opposing it that became a steady slide (and, through twist, a slow spin in place). Re-solve contacts
+      //     for bodies resting on the ground so static friction and torsional friction get the last word.
+      if (groundFriction > 0) {
+        for (const b of this.bodies) {
+          if (this.groundLambda[b.index] > 0 && !b.kinematic) {
+            this.solveBodyContacts(b, heightAt, boxes, cylinders, groundFriction);
+          }
+        }
+      }
+
       // 6. Derive velocities from XPBD position/orientation deltas + joint velocity damping
       const invH = 1 / h;
       for (const b of this.bodies) {
@@ -904,6 +1032,8 @@ export class ArticulatedHumanoid {
 
       this.applyJointVelocityDamping(h);
     }
+
+    this.lastSubmersion = water ? submergedMass / this.totalMass : 0;
 
     // The assist request covers one step() call; controllers re-issue it every frame.
     this.groundAssist.active = false;
@@ -1290,6 +1420,7 @@ export class ArticulatedHumanoid {
     cylinders: readonly CylinderCollider3D[] | undefined,
     groundFriction: number,
   ): void {
+    this.contactLambdaN = 0;
     for (let pi = 0; pi < b.probes.length; pi++) {
       const [lx, ly, lz, radius] = b.probes[pi];
       // Current world probe position & previous world probe position (for static friction)
@@ -1299,9 +1430,11 @@ export class ArticulatedHumanoid {
       // 1. Heightfield ground contact
       const gy = heightAt ? heightAt(pWorld.x, pWorld.z) : 0;
       const penG = gy + radius - pWorld.y;
-      if (penG > 0) {
+      // Within CONTACT_SLOP of the surface still counts for friction (resting contact sits at ~0 penetration
+      // and would otherwise lose its grip on alternate substeps).
+      if (penG > -CONTACT_SLOP) {
         this.v3.set(0, 1, 0);
-        this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, penG, groundFriction);
+        this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, Math.max(0, penG), groundFriction, pi);
       }
 
       // 2. 3D Box colliders (stairs, platforms, walls, car hoods)
@@ -1334,7 +1467,8 @@ export class ArticulatedHumanoid {
           const dy = relY - cy;
           const dz = relZ - cz;
           const dSq = dx * dx + dy * dy + dz * dz;
-          if (dSq >= radius * radius) continue;
+          const rs = radius + CONTACT_SLOP;
+          if (dSq >= rs * rs) continue;
 
           let nx = 0, ny = 1, nz = 0, pen = 0;
           if (dSq > 1e-8) {
@@ -1342,7 +1476,7 @@ export class ArticulatedHumanoid {
             nx = dx / d;
             ny = dy / d;
             nz = dz / d;
-            pen = radius - d;
+            pen = Math.max(0, radius - d);
           } else {
             // Inside box: push out along shallowest face
             const px = box.hx - Math.abs(relX);
@@ -1368,7 +1502,7 @@ export class ArticulatedHumanoid {
           }
 
           this.v3.set(nx, ny, nz);
-          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, pen, box.friction ?? groundFriction);
+          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, pen, box.friction ?? groundFriction, pi);
         }
       }
 
@@ -1387,10 +1521,33 @@ export class ArticulatedHumanoid {
           if (dSq >= minR * minR || dSq < 1e-8) continue;
           const d = Math.sqrt(dSq);
           this.v3.set(dx / d, 0, dz / d);
-          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, minR - d, cyl.friction ?? groundFriction);
+          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, minR - d, cyl.friction ?? groundFriction, -1);
         }
       }
     }
+
+    // Torsional friction: a body resting on the ground (normal mostly up) resists twisting about the vertical,
+    // up to what friction over its contact patch can hold. Without it, small heel/toe rocking of a planted
+    // foot ratcheted into a steady yaw spin (the whole standing character slowly turned in place).
+    this.groundLambda[b.index] = this.contactLambdaN;
+    if (this.contactLambdaN > 0 && groundFriction > 0) this.solveTorsionalFriction(b, groundFriction);
+  }
+
+  /** Cancel a body's twist about world-up since the substep began, limited by torsional friction. */
+  private solveTorsionalFriction(b: ArticulatedBodyLink, friction: number): void {
+    // Twist about +Y: yaw part of qCur * inv(qPrev)
+    const dq = this.q3.copy(b.prevQuat).invert().premultiply(b.quat);
+    if (dq.w < 0) dq.set(-dq.x, -dq.y, -dq.z, -dq.w);
+    const twist = 2 * Math.atan2(dq.y, dq.w);
+    if (Math.abs(twist) < 1e-7) return;
+    // Positional-level torsional impulse limit: mu * lambdaN * patch radius (contact patch ~ probe spread).
+    const patch = Math.max(0.03, b.halfSize.z * 0.6);
+    const maxImpulse = friction * this.contactLambdaN * patch;
+    const invI = this.angularInvMass(b, this.v6.set(0, 1, 0));
+    if (invI < 1e-9) return;
+    const need = Math.abs(twist) / invI;
+    const corr = (Math.min(need, maxImpulse) * invI) * -Math.sign(twist);
+    this.applyAngularDelta(b.quat, this.v6.set(0, corr, 0));
   }
 
   private resolvePointContact(
@@ -1402,6 +1559,7 @@ export class ArticulatedHumanoid {
     normal: THREE.Vector3,
     pen: number,
     friction: number,
+    probeIndex: number,
   ): void {
     b.inContact = true;
     b.lastContactPoint.copy(pWorld);
@@ -1411,6 +1569,13 @@ export class ArticulatedHumanoid {
     if (w < 1e-9) return;
 
     const lambdaN = pen / w;
+    // Friction limit: a foot carries the body's weight through the leg, but its contact correction only sees
+    // the foot's own mass, so its static grip would be ~70x too weak and a planted foot creeps under any
+    // steady sideways load. On ground-facing contacts of the feet, use at least a share of the weight impulse.
+    const lambdaF = normal.y > 0.7 && (b.index === B.FOOT_L || b.index === B.FOOT_R)
+      ? Math.max(lambdaN, this.footWeightImpulse)
+      : lambdaN;
+    if (normal.y > 0.7) this.contactLambdaN += lambdaF;
     // Normal positional correction
     const pN = this.v5.copy(normal).multiplyScalar(lambdaN);
     b.pos.addScaledVector(pN, b.invMass);
@@ -1418,24 +1583,50 @@ export class ArticulatedHumanoid {
     this.applyWorldInvInertia(b, rxP, this.v7);
     this.applyAngularDelta(b.quat, this.v7);
 
-    // Tangential Coulomb friction from displacement since prev step
+    // Tangential Coulomb friction. On ground-facing contacts, static friction holds the probe at the anchor
+    // where it touched down (so tiny per-substep residuals can't accumulate into a creep); a slip re-anchors.
+    // Elsewhere it cancels the displacement since the substep began.
     if (friction <= 0) return;
-    const pPrev = this.v6.set(lx, ly, lz).applyQuaternion(b.prevQuat).add(b.prevPos);
+    const slot = probeIndex >= 0 && probeIndex < ANCHOR_SLOTS && normal.y > 0.7 ? b.index * ANCHOR_SLOTS + probeIndex : -1;
+    const anchored = slot >= 0 && this.anchorStamp[slot] >= this.substepCount - 1 && this.anchorStamp[slot] > 0;
+    const pPrev = anchored
+      ? this.v6.set(this.anchors[slot * 3], this.anchors[slot * 3 + 1], this.anchors[slot * 3 + 2])
+      : this.v6.set(lx, ly, lz).applyQuaternion(b.prevQuat).add(b.prevPos);
     const disp = this.v5.subVectors(pWorld, pPrev);
     // Remove normal component
     disp.addScaledVector(normal, -disp.dot(normal));
     const tLen = disp.length();
-    if (tLen < 1e-6) return;
+    if (tLen < 1e-6) {
+      if (slot >= 0) this.setAnchor(slot, pWorld);
+      return;
+    }
 
     const tDir = disp.multiplyScalar(1 / tLen);
     const wT = this.positionalInvMass(b, r, tDir);
     if (wT < 1e-9) return;
-    const lambdaT = Math.min(tLen / wT, friction * lambdaN);
+    const cap = friction * lambdaF;
+    const slipping = tLen / wT > cap;
+    const lambdaT = slipping ? cap : tLen / wT;
     const pT = this.v5.copy(tDir).multiplyScalar(-lambdaT);
     b.pos.addScaledVector(pT, b.invMass);
     const rxPt = this.v6.crossVectors(r, pT);
     this.applyWorldInvInertia(b, rxPt, this.v7);
     this.applyAngularDelta(b.quat, this.v7);
+    if (slot >= 0) {
+      if (slipping || !anchored) {
+        // (Re-)anchor at where the probe is now.
+        this.setAnchor(slot, this.v6.set(lx, ly, lz).applyQuaternion(b.quat).add(b.pos));
+      } else {
+        this.anchorStamp[slot] = this.substepCount;
+      }
+    }
+  }
+
+  private setAnchor(slot: number, p: THREE.Vector3): void {
+    this.anchors[slot * 3] = p.x;
+    this.anchors[slot * 3 + 1] = p.y;
+    this.anchors[slot * 3 + 2] = p.z;
+    this.anchorStamp[slot] = this.substepCount;
   }
 
   private solvePinConstraint(pin: ArticulatedPin, h: number): void {

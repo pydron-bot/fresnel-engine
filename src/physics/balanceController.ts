@@ -126,6 +126,10 @@ const FEET = [B.FOOT_L, B.FOOT_R] as const;
  * running every DMS preset for 25–35 s at several facings until all of them settle standing.
  */
 const ASSIST_MAX_TORQUE = 520;
+/** Seconds of quiet double support (capture point inside the trigger) after which stepping counts as standing. */
+const QUIET_SETTLE_TIME = 0.3;
+/** Largest hips shift (m) `addHipsOffset` allows. */
+const HIPS_OFFSET_MAX = 0.12;
 /** Seconds the COM must stay captured over planted feet before a stepping character counts as standing. */
 const RECOVER_HOLD_TIME = 0.12;
 /** Seconds after settling during which a step needs a 1.6× larger capture-point offset to trigger. */
@@ -146,6 +150,8 @@ export class BalanceController {
   private phaseTime = 0;
   private stepCount = 0;
   private stableTime = 0;
+  /** Seconds stepping has been quiet on both feet (see QUIET_SETTLE_TIME). */
+  private quietTime = 0;
   /** Seconds since entering `'standing'` (step-trigger hysteresis). */
   private standingTime = 0;
   private lastIcpOffset = 0;
@@ -161,6 +167,18 @@ export class BalanceController {
   /** `config.desiredYaw` as last seen, to detect a new command from the game. */
   private lastCommandedYaw = 0;
   private readonly vFoot = new THREE.Vector3();
+  private hipsX = 0;
+  private hipsZ = 0;
+  private blockX = 0;
+  private blockZ = 0;
+  private extraPitch = 0;
+  private extraRoll = 0;
+  private reqHipsX = 0;
+  private reqHipsZ = 0;
+  private reqBlockX = 0;
+  private reqBlockZ = 0;
+  private reqLeanPitch = 0;
+  private reqLeanRoll = 0;
 
   // Scratch objects (zero GC)
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -195,6 +213,48 @@ export class BalanceController {
   }
 
   /** Apply a temporary directional lean bias (`leanInDirection` behavior primitive). */
+  /**
+   * Per-frame modifiers from other behaviors (lean, teeter, collision reactions). Each request is added to the
+   * ones issued since the last `update()`, applied by that update, then cleared, so several behaviors compose
+   * and nothing needs undoing when a behavior stops. Re-issue every frame for as long as it should hold.
+   *
+   * `addLean`: extra torso lean (radians; + pitch = forward, + roll = right), on top of `config.leanPitch/Roll`.
+   */
+  addLean(pitchRad: number, rollRad: number): void {
+    this.reqLeanPitch += pitchRad;
+    this.reqLeanRoll += rollRad;
+  }
+
+  /**
+   * Per-frame request (see `addLean`): hold the hips shifted by a world-space horizontal offset (m) from the
+   * centre of the feet. The total is clamped to 0.12 m. Quiet-standing balance treats the shifted point as
+   * balanced, so the shift doesn't trigger protective steps.
+   */
+  addHipsOffset(x: number, z: number): void {
+    this.reqHipsX += x;
+    this.reqHipsZ += z;
+  }
+
+  /**
+   * Per-frame request (see `addLean`): suppress protective steps toward a world-space horizontal direction
+   * (e.g. over a ledge while teetering). A capture-point excursion that way is left to leaning and arm
+   * windmilling unless it exceeds 2.5× the step trigger, when the character steps anyway (or falls).
+   */
+  blockStepsToward(dirX: number, dirZ: number): void {
+    const l = Math.hypot(dirX, dirZ);
+    if (l < 1e-6) return;
+    this.reqBlockX = dirX / l;
+    this.reqBlockZ = dirZ / l;
+  }
+
+  /** Hips offset (world x, z) in effect this frame. */
+  get hipsOffsetX(): number {
+    return this.hipsX;
+  }
+  get hipsOffsetZ(): number {
+    return this.hipsZ;
+  }
+
   setLean(pitchRad: number, rollRad: number): void {
     this.config.leanPitch = THREE.MathUtils.clamp(pitchRad, -0.45, 0.45);
     this.config.leanRoll = THREE.MathUtils.clamp(rollRad, -0.45, 0.45);
@@ -207,6 +267,7 @@ export class BalanceController {
   update(rig: ArticulatedHumanoid, dt: number, heightAt?: (x: number, z: number) => number): BalanceState {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     const s = rig.computeSensors(this.sensors, heightAt);
+    this.consumeRequests();
     const chest = rig.bodies[B.CHEST];
 
     // Torso upright check
@@ -243,6 +304,8 @@ export class BalanceController {
 
     // Measure COM & Capture Point relative to support center
     this.vRel.subVectors(s.capturePoint, s.supportCenter);
+    this.vRel.x -= this.hipsX;
+    this.vRel.z -= this.hipsZ;
     const icpFwd = this.vRel.x * this.vFwd.x + this.vRel.z * this.vFwd.z;
     const icpLeft = this.vRel.x * this.vLeft.x + this.vRel.z * this.vLeft.z;
     const icpOffset = Math.hypot(icpFwd, icpLeft);
@@ -274,7 +337,12 @@ export class BalanceController {
       const settling = this.standingTime < STANDING_SETTLE_TIME;
       const trigger = settling ? this.config.stepTriggerDist * 1.6 : this.config.stepTriggerDist;
       const speedTrigger = settling ? 0.95 : 0.65;
-      if (icpOffset > trigger || comSpeedXZ > speedTrigger) {
+      // A step toward a blocked direction (e.g. off a ledge) is held back unless the excursion is large.
+      const blocked =
+        (this.blockX !== 0 || this.blockZ !== 0) && icpOffset > 1e-6 &&
+        (this.vRel.x * this.blockX + this.vRel.z * this.blockZ) / icpOffset > 0.3 &&
+        icpOffset < this.config.stepTriggerDist * 2.5;
+      if (!blocked && (icpOffset > trigger || comSpeedXZ > speedTrigger)) {
         // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground)
         let liftLeft: boolean;
         if (!s.leftFootContact && s.rightFootContact) liftLeft = true;
@@ -339,6 +407,24 @@ export class BalanceController {
       } else if (this.state !== 'standing') {
         this.stableTime = 0;
       }
+
+      // ...or if the character is simply standing still on both feet with the capture point inside the step
+      // trigger. A load held off-centre (arms out aiming, a carried weight) can park the capture point just
+      // above `recoverDist`; without this it kept taking pointless steps instead of settling.
+      if (this.state !== 'standing' && s.leftFootContact && s.rightFootContact &&
+        icpOffset < this.config.stepTriggerDist * 0.9 && comSpeedXZ < 0.15) {
+        this.quietTime += safeDt;
+        if (this.quietTime > QUIET_SETTLE_TIME) {
+          this.state = 'standing';
+          this.standingTime = 0;
+          this.performance = 'succeeded';
+          this.gaitPhase = -1;
+          this.phaseTime = 0;
+          this.stepCount = 0;
+        }
+      } else {
+        this.quietTime = 0;
+      }
     }
 
     // ---- Apply motor targets based on current state ----
@@ -349,6 +435,19 @@ export class BalanceController {
     }
 
     return this.state;
+  }
+
+  /** Move this frame's `addLean` / `addHipsOffset` / `blockStepsToward` requests into effect, then clear them. */
+  private consumeRequests(): void {
+    const l = Math.hypot(this.reqHipsX, this.reqHipsZ);
+    const k = l > HIPS_OFFSET_MAX ? HIPS_OFFSET_MAX / l : 1;
+    this.hipsX = this.reqHipsX * k;
+    this.hipsZ = this.reqHipsZ * k;
+    this.blockX = this.reqBlockX;
+    this.blockZ = this.reqBlockZ;
+    this.extraPitch = THREE.MathUtils.clamp(this.reqLeanPitch, -0.45, 0.45);
+    this.extraRoll = THREE.MathUtils.clamp(this.reqLeanRoll, -0.45, 0.45);
+    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = 0;
   }
 
   /** `config.assist` clamped to [0..1]. */
@@ -380,6 +479,8 @@ export class BalanceController {
   ): void {
     const motors = rig.motors;
     const dRel = this.vRel.subVectors(s.com, s.supportCenter);
+    dRel.x -= this.hipsX;
+    dRel.z -= this.hipsZ;
     const dFwd = dRel.x * this.vFwd.x + dRel.z * this.vFwd.z;
     const dLeft = dRel.x * this.vLeft.x + dRel.z * this.vLeft.z;
     const vFwd = s.comVel.x * this.vFwd.x + s.comVel.z * this.vFwd.z;
@@ -396,7 +497,7 @@ export class BalanceController {
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
     if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, ASSIST_MAX_TORQUE)) {
-      rig.setGroundedHorizontalAssist(s.supportCenter.x, s.supportCenter.z, 240 * assist, 65 * assist, 180 * assist);
+      rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX, s.supportCenter.z + this.hipsZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
     // Hips hold neutral straight legs locally under the upright pelvis
@@ -427,7 +528,10 @@ export class BalanceController {
       m.worldSpace = false;
       m.driveParentWorld = false;
       m.targetQuat.setFromEuler(this.euler.set(-0.04, 0, 0, 'YXZ'));
-      m.strength = 0.55;
+      // Soft while standing quietly: with planted feet anchored by static friction, a stiffer ankle fought the
+      // anchor and kept a faint foot tremor going. 0.45 was the best balance of calm standing and recovery in
+      // preset sweeps (0.3 was calmer standing still but recovered worse).
+      m.strength = 0.45;
       m.damping = 0.35;
       m.maxTorque = 65;
     }
@@ -554,7 +658,9 @@ export class BalanceController {
       const m = motors[idx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(this.config.leanPitch * 0.35, 0, this.config.leanRoll * 0.35, 'YXZ'));
+      // Extra (requested) lean bends at the waist, half at the spine and half at the chest. Tilting the pelvis
+      // instead tips the legs with it (the hips hold them square to the pelvis) and walks the character off.
+      m.targetQuat.setFromEuler(this.euler.set(this.config.leanPitch * 0.35 + this.extraPitch * 0.5, 0, this.config.leanRoll * 0.35 + this.extraRoll * 0.5, 'YXZ'));
       m.strength = 0.95;
       m.damping = 0.48;
       m.maxTorque = 240;
