@@ -97,17 +97,17 @@ export const DEFAULT_LOCOMOTION_MODIFIERS: LocomotionModifiers = {
 
 export interface HybridTrackerConfig {
   mode: HybridTrackingMode;
-  /** Base motor strength [0..1] when tracking incoming clips (lower = softer/more compliant). Default `0.55`. */
+  /** Base motor strength [0..1] when tracking incoming clips (lower = softer/more compliant). Default `0.45`. */
   trackingStrength: number;
-  /** Base motor damping [0..1]. Default `0.38`. */
+  /** Base motor damping [0..1]. Default `0.48`. */
   trackingDamping: number;
   /** Enable SIMBICON Feedback Error Learning (anticipatory phase-binned feed-forward offsets). Default `true`. */
   enableFel: boolean;
-  /** Number of phase bins for FEL (`20..64`). Default `32`. */
+  /** Number of phase bins for FEL (`8..64`). Default `16`. */
   felBins: number;
-  /** FEL learning rate `alpha` (`0.05..0.2`). Default `0.10`. */
+  /** FEL learning rate `alpha` (`0.005..0.3`). Default `0.05`. */
   felLearningRate: number;
-  /** Max learned feed-forward angle magnitude (rad; SIMBICON §7.2 uses ~0.2–0.25 rad). Default `0.25`. */
+  /** Max learned feed-forward angle magnitude (rad; SIMBICON §7.2 uses ~0.2–0.25 rad). Default `0.22`. */
   felMaxRad: number;
 }
 
@@ -168,6 +168,10 @@ export class FeedbackErrorLearner {
     );
   }
 
+  /** Scratch vectors for simultaneous two-bin Q-filter updates (no in-place bias). */
+  private readonly tmp0 = new THREE.Vector3();
+  private readonly tmp1 = new THREE.Vector3();
+
   /**
    * Update the cyclic phase bins with the observed tracking error `fbErr` (desired - actual rotation vector),
    * using a zero-phase ILC Q-filter and leak:
@@ -178,13 +182,34 @@ export class FeedbackErrorLearner {
     const b0 = Math.floor(p) % this.bins;
     const b1 = (b0 + 1) % this.bins;
     const frac = p - Math.floor(p);
-    this.updateBin(b0, jointIndex, fbErr, 1 - frac);
-    this.updateBin(b1, jointIndex, fbErr, frac);
+    const w0 = 1 - frac;
+    const w1 = frac;
+    // Compute both bin updates from the pre-update table so updating b0 doesn't bias b1's prevBin read.
+    const has0 = this.computeBinUpdate(b0, jointIndex, fbErr, w0, this.tmp0);
+    const has1 = this.computeBinUpdate(b1, jointIndex, fbErr, w1, this.tmp1);
+    if (has0) {
+      const i0 = (b0 * J.COUNT + jointIndex) * 3;
+      this.table[i0] = this.tmp0.x;
+      this.table[i0 + 1] = this.tmp0.y;
+      this.table[i0 + 2] = this.tmp0.z;
+    }
+    if (has1) {
+      const i1 = (b1 * J.COUNT + jointIndex) * 3;
+      this.table[i1] = this.tmp1.x;
+      this.table[i1 + 1] = this.tmp1.y;
+      this.table[i1 + 2] = this.tmp1.z;
+    }
     this.updates++;
   }
 
-  private updateBin(bin: number, jointIndex: number, fbErr: THREE.Vector3, weight: number): void {
-    if (weight < 1e-4) return;
+  private computeBinUpdate(
+    bin: number,
+    jointIndex: number,
+    fbErr: THREE.Vector3,
+    weight: number,
+    out: THREE.Vector3,
+  ): boolean {
+    if (weight < 1e-4) return false;
     const prevBin = (bin + this.bins - 1) % this.bins;
     const nextBin = (bin + 1) % this.bins;
     const idx = (bin * J.COUNT + jointIndex) * 3;
@@ -207,9 +232,8 @@ export class FeedbackErrorLearner {
       y *= s;
       z *= s;
     }
-    this.table[idx] = x;
-    this.table[idx + 1] = y;
-    this.table[idx + 2] = z;
+    out.set(x, y, z);
+    return true;
   }
 
   /** RMS magnitude (rad) of all learned feed-forward entries (diagnostic metric). */
@@ -242,6 +266,7 @@ export class DmsHybridTracker {
   readonly fel: FeedbackErrorLearner;
 
   private meanErrRad = 0;
+  private hasSyncedLower = false;
   private readonly targetQuats: THREE.Quaternion[] = Array.from({ length: J.COUNT }, () => new THREE.Quaternion());
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
   private readonly qTmp = new THREE.Quaternion();
@@ -287,7 +312,10 @@ export class DmsHybridTracker {
     env: ArticulatedEnvironment = {},
   ): void {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
-    const physicsMask = this.config.mode === 'partialUpper' ? DMS_REGION.UPPER : DMS_REGION.FULL;
+    // Only use partialUpper masking when animBones are actually provided; otherwise fall back to fullActive
+    // so legs aren't left unpinned with zero motor strength.
+    const isPartialUpper = this.config.mode === 'partialUpper' && !!animBones;
+    const physicsMask = isPartialUpper ? DMS_REGION.UPPER : DMS_REGION.FULL;
 
     // 1. Capture incoming clip local quaternions (or identity rest)
     for (let i = 0; i < J.COUNT; i++) {
@@ -303,9 +331,10 @@ export class DmsHybridTracker {
     this.applyLocomotionModifiers(rig, phase);
 
     // 3. If `'partialUpper'`, lock lower-body links as kinematic anchors to the animated skeleton
-    const isPartialUpper = this.config.mode === 'partialUpper' && !!animBones;
     if (isPartialUpper && animBones) {
       this.syncLowerBodyFromAnim(rig, animBones, safeDt, true);
+    } else {
+      this.hasSyncedLower = false;
     }
 
     // 4. Write FEL-augmented low-gain motor targets for all joints in `physicsMask`
@@ -412,12 +441,15 @@ export class DmsHybridTracker {
     // Cache rigid body world quaternions
     for (let i = 0; i < B.COUNT; i++) this.worldQuats[i].copy(rig.bodies[i].quat);
 
-    // If fullActive, also blend hips world position & rotation
+    // If fullActive, blend hips in root-local space so non-identity `animBones.root` is not applied twice
     if (physicsMask & DMS_REGION.LOWER) {
       const pelvis = rig.bodies[B.PELVIS];
       this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvis.quat).add(pelvis.pos);
+      this.qTmp.copy(outBones.root.quaternion).invert();
+      this.v1.sub(outBones.root.position).applyQuaternion(this.qTmp);
+      this.qPhys.copy(this.qTmp).multiply(pelvis.quat);
       outBones.hips.position.lerp(this.v1, w);
-      outBones.hips.quaternion.slerp(pelvis.quat, w);
+      outBones.hips.quaternion.slerp(this.qPhys, w);
     }
 
     // Slerp each joint's child bone in `physicsMask` from clip → XPBD local rotation
@@ -521,12 +553,29 @@ export class DmsHybridTracker {
       this.v2.copy(b.boneOriginLocal).applyQuaternion(this.qTmp);
       this.v1.sub(this.v2);
 
-      b.vel.subVectors(this.v1, b.pos).multiplyScalar(invDt);
+      // Guard frame-0 / teleport jumps (> 0.5 m) so kinematic sync doesn't inject a huge velocity spike
+      const jumpSq = this.v1.distanceToSquared(b.pos);
+      if (!this.hasSyncedLower || jumpSq > 0.25) {
+        b.vel.set(0, 0, 0);
+        b.angVel.set(0, 0, 0);
+      } else {
+        b.vel.subVectors(this.v1, b.pos).multiplyScalar(invDt);
+        // World-space finite-difference angular velocity: qDelta = qTmp * inv(b.quat)
+        this.qErr.copy(b.quat).invert().premultiply(this.qTmp);
+        if (this.qErr.w < 0) this.qErr.set(-this.qErr.x, -this.qErr.y, -this.qErr.z, -this.qErr.w);
+        const s = Math.hypot(this.qErr.x, this.qErr.y, this.qErr.z);
+        if (s > 1e-6) {
+          const ang = 2 * Math.atan2(s, this.qErr.w) * invDt;
+          b.angVel.set((this.qErr.x / s) * ang, (this.qErr.y / s) * ang, (this.qErr.z / s) * ang);
+        } else {
+          b.angVel.set(0, 0, 0);
+        }
+      }
       b.pos.copy(this.v1);
       b.prevPos.copy(this.v1);
       b.quat.copy(this.qTmp);
       b.prevQuat.copy(this.qTmp);
-      b.angVel.set(0, 0, 0);
     }
+    this.hasSyncedLower = true;
   }
 }

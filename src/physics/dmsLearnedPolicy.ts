@@ -92,6 +92,10 @@ export class TinyMlpPolicy {
 
   /** Deterministic, zero-allocation forward pass: `obs -> outAction`. */
   forward(obs: Float32Array, outAction: Float32Array): Float32Array {
+    if (this.layers.length === 0) {
+      outAction.fill(0, 0, Math.min(this.actionDim, outAction.length));
+      return outAction;
+    }
     let cur = this.bufA;
     let nxt = this.bufB;
     const nObs = this.obsDim;
@@ -167,22 +171,56 @@ export class TinyMlpPolicy {
 
   /** Deserialize a policy produced by `serialize()`. */
   static deserialize(bytes: Uint8Array): TinyMlpPolicy {
+    if (bytes.byteLength < 20) {
+      throw new Error('TinyMlpPolicy.deserialize: buffer too small for header');
+    }
     const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     if (bytes[0] !== 70 || bytes[1] !== 77 || bytes[2] !== 76 || bytes[3] !== 80) {
       throw new Error('TinyMlpPolicy.deserialize: invalid magic header');
     }
+    const version = dv.getUint32(4, true);
+    if (version !== 1) {
+      throw new Error(`TinyMlpPolicy.deserialize: unsupported version ${version}`);
+    }
     const obsDim = dv.getUint32(8, true);
     const actionDim = dv.getUint32(12, true);
     const numLayers = dv.getUint32(16, true);
+    const headerBytes = 20 + numLayers * 12;
+    if (bytes.byteLength < headerBytes) {
+      throw new Error('TinyMlpPolicy.deserialize: buffer truncated in layer metadata');
+    }
     let off = 20;
     const meta: { inDim: number; outDim: number; activation: MlpActivation | 'linear' }[] = [];
+    let weightFloats = obsDim * 2;
     for (let i = 0; i < numLayers; i++) {
       const inDim = dv.getUint32(off, true);
       const outDim = dv.getUint32(off + 4, true);
       const code = dv.getUint32(off + 8, true);
+      if (inDim === 0 || outDim === 0) {
+        throw new Error(`TinyMlpPolicy.deserialize: layer ${i} has zero dimension`);
+      }
+      if (code > 2) {
+        throw new Error(`TinyMlpPolicy.deserialize: layer ${i} has unknown activation code ${code}`);
+      }
+      const expectedIn = i === 0 ? obsDim : meta[i - 1].outDim;
+      if (inDim !== expectedIn) {
+        throw new Error(`TinyMlpPolicy.deserialize: layer ${i} inDim (${inDim}) does not match expected (${expectedIn})`);
+      }
       const activation: MlpActivation | 'linear' = code === 1 ? 'tanh' : code === 2 ? 'relu' : 'linear';
       meta.push({ inDim, outDim, activation });
+      weightFloats += outDim * inDim + outDim;
       off += 12;
+    }
+    if (numLayers > 0 && meta[numLayers - 1].outDim !== actionDim) {
+      throw new Error(
+        `TinyMlpPolicy.deserialize: final layer outDim (${meta[numLayers - 1].outDim}) does not match actionDim (${actionDim})`,
+      );
+    }
+    const expectedBytes = headerBytes + weightFloats * 4;
+    if (bytes.byteLength < expectedBytes) {
+      throw new Error(
+        `TinyMlpPolicy.deserialize: buffer truncated (${bytes.byteLength} < ${expectedBytes} bytes)`,
+      );
     }
     const readF32 = (len: number) => {
       const out = new Float32Array(len);
@@ -488,7 +526,8 @@ export function buildDefaultResidualPolicy(seed = 770): TinyMlpPolicy {
     obs[0] = Math.sin(phi);
     obs[1] = Math.cos(phi);
     obs[2] = rand() * 0.6; // local up X (lean)
-    obs[3] = 0.5 + rand() * 0.5; // local up Y
+    // Cover inverted poses too (diveRoll takes localUp.y down to -1)
+    obs[3] = rand(); // local up Y in [-1, 1]
     obs[4] = rand() * 0.6; // local up Z (pitch)
     obs[5] = rand() * 3.0; // vx
     obs[6] = rand() * 3.0; // vy
@@ -553,6 +592,13 @@ export interface LearnedTrackerTelemetry {
   done: boolean;
 }
 
+/** Dedicated XPBD pin slot for vault hand-plant (leaves 0–1 for grab and 3 for the inspector). */
+const VAULT_PIN_SLOT = 2;
+/** Max distance from the right hand to `pinTarget` before the vault pin can latch (m). */
+const VAULT_LATCH_REACH = 0.65;
+/** Hard clamp on MLP residual Euler corrections (rad) to prevent OOD blowups. */
+const MAX_RESIDUAL_RAD = 0.45;
+
 /**
  * Phase 4 controller: executes acrobatic transitions (`diveRoll`, `vault`, `spinRecovery`)
  * on `ArticulatedHumanoid` by fusing a Ye & Liu `LatentMotionManifold` with a `TinyMlpPolicy`
@@ -602,7 +648,7 @@ export class DmsLearnedTracker {
     this.phase = 0;
     this.hasVaultPin = false;
     this.vaultPinLatched = false;
-    rig.clearAllPins();
+    rig.clearPin(VAULT_PIN_SLOT);
 
     const fx = Math.sin(headingYaw);
     const fz = Math.cos(headingYaw);
@@ -637,7 +683,8 @@ export class DmsLearnedTracker {
   stop(rig: ArticulatedHumanoid): void {
     this.active = false;
     this.hasVaultPin = false;
-    rig.clearAllPins();
+    this.vaultPinLatched = false;
+    rig.clearPin(VAULT_PIN_SLOT);
   }
 
   /** Step one frame of manifold + MLP residual control + XPBD physics. Returns `true` when complete. */
@@ -663,9 +710,10 @@ export class DmsLearnedTracker {
     this.obs[5] = localVel.x;
     this.obs[6] = localVel.y;
     this.obs[7] = localVel.z;
-    this.obs[8] = pelvis.angVel.x;
-    this.obs[9] = pelvis.angVel.y;
-    this.obs[10] = pelvis.angVel.z;
+    const localAngVel = this.v1.copy(pelvis.angVel).applyQuaternion(this.qInv);
+    this.obs[8] = localAngVel.x;
+    this.obs[9] = localAngVel.y;
+    this.obs[10] = localAngVel.z;
     this.obs[11] = this.style.athleticism;
 
     // 2. Evaluate low-D manifold + TinyMlpPolicy residual stabilization (timed)
@@ -674,13 +722,13 @@ export class DmsLearnedTracker {
     this.policy.forward(this.obs, this.residualAngles);
     this.lastInferMs = performance.now() - t0;
 
-    // 3. Apply combined motor targets to all 14 joints
+    // 3. Apply combined motor targets to all 14 joints (clamping residual for OOD safety)
     for (let i = 0; i < J.COUNT; i++) {
       const m = rig.motors[i];
       const o = i * 3;
-      const rx = this.manifoldAngles[o] + this.residualAngles[o];
-      const ry = this.manifoldAngles[o + 1] + this.residualAngles[o + 1];
-      const rz = this.manifoldAngles[o + 2] + this.residualAngles[o + 2];
+      const rx = this.manifoldAngles[o] + THREE.MathUtils.clamp(this.residualAngles[o], -MAX_RESIDUAL_RAD, MAX_RESIDUAL_RAD);
+      const ry = this.manifoldAngles[o + 1] + THREE.MathUtils.clamp(this.residualAngles[o + 1], -MAX_RESIDUAL_RAD, MAX_RESIDUAL_RAD);
+      const rz = this.manifoldAngles[o + 2] + THREE.MathUtils.clamp(this.residualAngles[o + 2], -MAX_RESIDUAL_RAD, MAX_RESIDUAL_RAD);
       m.worldSpace = false;
       m.driveParentWorld = false;
       m.targetQuat.setFromEuler(this.euler.set(rx, ry, rz, 'YXZ'));
@@ -688,15 +736,20 @@ export class DmsLearnedTracker {
       m.damping = 0.42;
     }
 
-    // 4. Vault hand-plant pin during contact window [0.14..0.52]
+    // 4. Vault hand-plant pin during contact window [0.14..0.52] (only latches within reach)
     if (this.maneuver === 'vault' && this.hasVaultPin) {
       if (this.phase >= 0.14 && this.phase <= 0.52) {
         if (!this.vaultPinLatched) {
-          rig.setPin(0, B.LOWER_ARM_R, this.v1.set(0, -0.15, 0), this.pinTarget, 850, 0.0005, true);
-          this.vaultPinLatched = true;
+          const armR = rig.bodies[B.LOWER_ARM_R];
+          const handAnchorY = -rig.dims.lowerArm * 0.55;
+          const handWorld = this.v2.set(0, handAnchorY, 0).applyQuaternion(armR.quat).add(armR.pos);
+          if (handWorld.distanceTo(this.pinTarget) <= VAULT_LATCH_REACH) {
+            rig.setPin(VAULT_PIN_SLOT, B.LOWER_ARM_R, this.v1.set(0, handAnchorY, 0), this.pinTarget, 850, 0.0005, true);
+            this.vaultPinLatched = true;
+          }
         }
       } else if (this.vaultPinLatched) {
-        rig.clearPin(0);
+        rig.clearPin(VAULT_PIN_SLOT);
       }
     }
 
@@ -705,7 +758,7 @@ export class DmsLearnedTracker {
 
     const done = this.phase >= 1;
     if (done) {
-      rig.clearPin(0);
+      rig.clearPin(VAULT_PIN_SLOT);
       this.active = false;
     }
     return done;

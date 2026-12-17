@@ -232,4 +232,48 @@ describe('DMS Phase 3 — DmsHybridTracker, FeedbackErrorLearner & LocomotionMod
     const msPerFrame = (performance.now() - t0) / frames;
     expect(msPerFrame).toBeLessThan(0.45);
   });
+
+  it('fullActive poseBlendedHumanoidRig does not double-apply non-identity animBones.root transform', () => {
+    const driver = makeWalkDriver();
+    const rig = new ArticulatedHumanoid();
+    const tracker = new DmsHybridTracker({ mode: 'fullActive', enableFel: false });
+
+    // Place animRig.root at a non-origin position and rotated yaw
+    driver.animRig.root.position.set(3.5, 0, -2.0);
+    driver.animRig.root.rotation.set(0, Math.PI / 3, 0);
+    driver.advance(0.05);
+    rig.resetStanding(3.5, 0, -2.0, Math.PI / 3);
+    tracker.step(rig, DT, 0.1, driver.animRig.bones);
+
+    tracker.poseBlendedHumanoidRig(rig, driver.animRig.bones, driver.outRig.bones, 1.0);
+    const hipsWorld = new THREE.Vector3();
+    driver.outRig.bones.hips.getWorldPosition(hipsWorld);
+
+    const pelvis = rig.bodies[ARTICULATED_BODY.PELVIS];
+    const expectedHipsWorld = pelvis.boneOriginLocal.clone().applyQuaternion(pelvis.quat).add(pelvis.pos);
+    expect(hipsWorld.distanceTo(expectedHipsWorld)).toBeLessThan(1e-3);
+  });
+
+  it('partialUpper falls back to fullActive when animBones is omitted and computes finite-diff angVel without frame-0 spike', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(5, 0, 5, 0);
+    const tracker = new DmsHybridTracker({ mode: 'partialUpper', enableFel: false });
+
+    // Omitting animBones should NOT zero leg motor strengths
+    tracker.step(rig, DT, 0.25, undefined);
+    expect(rig.motors[8].strength).toBeGreaterThan(0); // HIP_L
+    expect(rig.motors[11].strength).toBeGreaterThan(0); // HIP_R
+
+    // First synced frame across a large teleport (> 5 m) must NOT inject a huge velocity spike
+    const driver = makeWalkDriver();
+    driver.advance(0.01);
+    tracker.step(rig, DT, 0.25, driver.animRig.bones);
+    expect(rig.bodies[ARTICULATED_BODY.PELVIS].vel.length()).toBeLessThan(5);
+
+    // Subsequent yaw rotation of animRig should produce non-zero pelvis angVel.y
+    driver.animRig.root.rotation.y += 0.05;
+    driver.advance(DT);
+    tracker.step(rig, DT, 0.27, driver.animRig.bones);
+    expect(Math.abs(rig.bodies[ARTICULATED_BODY.PELVIS].angVel.y)).toBeGreaterThan(0.5);
+  });
 });
