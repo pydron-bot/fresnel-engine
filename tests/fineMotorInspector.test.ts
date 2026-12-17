@@ -17,6 +17,13 @@ import {
   type BoxCollider3D,
   type CharacterControlInput,
 } from '../src/kits/characters/index';
+import {
+  applyGizmoVisibility,
+  INSPECTOR_PIN_SLOT,
+  motorTargetLocalQuat,
+  motorTargetWorldQuat,
+  releaseControllerPins,
+} from '../examples/features/active-ragdoll/fineMotorInspector';
 
 const DT = 1 / 60;
 
@@ -222,5 +229,63 @@ describe('EnvironmentReactionController review fixes', () => {
     expect(reactions.getTelemetry().wallDistance).toBeLessThan(0.45);
     expect(ctrl.moveY).toBeLessThan(1);
     expect(ctrl.sprint).toBe(false);
+  });
+});
+
+describe('Fine Motor Inspector review fixes (Phase 4.3)', () => {
+  it('taking over the rig releases the pins a DMS behavior left (grab / carried / cuffs), not the inspector slot', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const target = new THREE.Vector3(0, 2, 0);
+    // grab hands (0/1), cuffs (4/5), carried pelvis/chest (6/7), ankle cuffs (8/9) and the inspector's sticky pin
+    for (const slot of [0, 1, 4, 5, 6, 7, 8, 9, INSPECTOR_PIN_SLOT]) {
+      rig.setPin(slot, ARTICULATED_BODY.PELVIS, new THREE.Vector3(), target, 500);
+    }
+    releaseControllerPins(rig);
+    rig.pins.forEach((p, i) => expect(p.active).toBe(i === INSPECTOR_PIN_SLOT));
+  });
+
+  it('hiding the rotate gizmo mid-drag hands the camera back', () => {
+    const helper = { visible: true };
+    const gizmo = { enabled: true, getHelper: () => helper };
+    const controls = { enabled: false }; // disabled by the gizmo's dragging-changed: true
+    const dragging = applyGizmoVisibility(gizmo, controls, false, true);
+    expect(dragging).toBe(false);
+    expect(controls.enabled).toBe(true);
+    expect(gizmo.enabled).toBe(false);
+    expect(helper.visible).toBe(false);
+
+    // Showing it (or hiding it when not dragging) leaves the camera alone.
+    const c2 = { enabled: false };
+    expect(applyGizmoVisibility(gizmo, c2, true, true)).toBe(true);
+    expect(c2.enabled).toBe(false);
+    expect(gizmo.enabled).toBe(true);
+    expect(helper.visible).toBe(true);
+  });
+
+  it('reads a world-space motor target directly, and as parent-relative for the sliders', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 1.1); // parent bodies yawed 1.1 rad
+    const ji = 3;
+    const m = rig.motors[ji];
+    const parentQ = rig.bodies[rig.joints[ji].parent].quat;
+    const world = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.4, -0.3, 0.2, 'YXZ'));
+
+    m.worldSpace = true;
+    m.targetQuat.copy(world);
+    const outW = new THREE.Quaternion();
+    expect(Math.abs(motorTargetWorldQuat(rig, ji, outW).dot(world))).toBeGreaterThan(0.99999);
+    // Parent-relative readout composes back to the world target.
+    const local = motorTargetLocalQuat(rig, ji, new THREE.Quaternion());
+    const recomposed = parentQ.clone().multiply(local);
+    expect(Math.abs(recomposed.dot(world))).toBeGreaterThan(0.99999);
+    // …and is not the raw world quaternion (the old readout).
+    expect(Math.abs(local.dot(world))).toBeLessThan(0.999);
+
+    m.worldSpace = false;
+    m.targetQuat.copy(world);
+    expect(Math.abs(motorTargetLocalQuat(rig, ji, new THREE.Quaternion()).dot(world))).toBeGreaterThan(0.99999);
+    const expectedW = parentQ.clone().multiply(world);
+    expect(Math.abs(motorTargetWorldQuat(rig, ji, outW).dot(expectedW))).toBeGreaterThan(0.99999);
   });
 });

@@ -16,6 +16,7 @@ import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
   CharacterActor,
+  dmsGroundHeightAt,
   DMS_PRESETS,
   DmsHybridTracker,
   DmsLearnedTracker,
@@ -137,8 +138,10 @@ platform.castShadow = true;
 platform.receiveShadow = true;
 scene.add(platform);
 
-// Collision pillars for wall-impact testing
+// Collision pillars for wall-impact testing. Crowd actors use `collisionWorld`; the hero walks the
+// whole arena, so `heroCollisionWorld` also holds the platform / staircase blockers (see `syncHeroBlockers`).
 const collisionWorld = new CollisionWorld();
+const heroCollisionWorld = new CollisionWorld();
 const pillarMat = new THREE.MeshStandardNodeMaterial({ color: 0xd97706, roughness: 0.55 });
 const PILLARS: [number, number, number][] = [
   [3.8, -1.6, 0.55],
@@ -153,6 +156,7 @@ PILLARS.forEach(([px, pz, pr], i) => {
   m.receiveShadow = true;
   scene.add(m);
   collisionWorld.addCircle(`pillar-${i}`, px, pz, pr);
+  heroCollisionWorld.addCircle(`pillar-${i}`, px, pz, pr);
   xpbdCylinders.push({ x: px, z: pz, radius: pr, minY: 0, maxY: 2.6 });
 });
 
@@ -210,7 +214,8 @@ scene.add(hurdleMesh);
 // Solid test wall (2.2 m tall) for wall hand-brace reaction testing
 const WALL_BOX: BoxCollider3D = { cx: -0.2, cy: 1.1, cz: 4.3, hx: 1.8, hy: 1.1, hz: 0.18, friction: 0.75 };
 xpbdBoxes.push(WALL_BOX);
-collisionWorld.addBox('test-wall', WALL_BOX.cx, WALL_BOX.cz, WALL_BOX.hx, WALL_BOX.hz);
+collisionWorld.addBoxCenter('test-wall', WALL_BOX.cx, WALL_BOX.cz, WALL_BOX.hx * 2, WALL_BOX.hz * 2);
+heroCollisionWorld.addBoxCenter('test-wall', WALL_BOX.cx, WALL_BOX.cz, WALL_BOX.hx * 2, WALL_BOX.hz * 2);
 const wallMesh = new THREE.Mesh(
   new THREE.BoxGeometry(WALL_BOX.hx * 2, WALL_BOX.hy * 2, WALL_BOX.hz * 2),
   new THREE.MeshStandardNodeMaterial({ color: 0x94a3b8, roughness: 0.72 }),
@@ -221,6 +226,43 @@ wallMesh.receiveShadow = true;
 scene.add(wallMesh);
 
 const xpbdEnv = { heightAt, boxes: xpbdBoxes, cylinders: xpbdCylinders };
+
+// ---- Hero blockers: the 2.6 m platform and the staircase are solid from the ground, but the hero must
+// still stand on the roof (after "Fall from height") and climb the stairs from the front. `CollisionWorld`
+// is 2D, so each blocker is in the hero's world only while the hero is outside the region it guards.
+const STAIR_HALF_X = 1.4;
+const STAIR_BACK_Z = STAIR_Z0 - 0.17;
+const STAIR_FRONT_Z = STAIR_Z0 + (STAIR_STEPS - 1) * 0.34 + 0.17;
+/** Room in front of the bottom step where the hero lines up to climb (more than its 0.45 m collision radius). */
+const STAIR_APRON = 0.6;
+const platformBlocker = heroCollisionWorld.addBox(
+  'platform', PLAT_X - PLAT_HALF_X, PLAT_Z - PLAT_HALF_Z, PLAT_X + PLAT_HALF_X, PLAT_Z + PLAT_HALF_Z,
+);
+const stairBlocker = heroCollisionWorld.addBox(
+  'stairs', STAIR_X - STAIR_HALF_X, STAIR_BACK_Z, STAIR_X + STAIR_HALF_X, STAIR_FRONT_Z,
+);
+let platformBlocking = true;
+let stairBlocking = true;
+
+/**
+ * Platform: solid unless the hero is over its roof (dropped onto it). Stairs: solid on the sides and
+ * back unless the hero is on them or on the front apron, so the front approach climbs normally.
+ */
+function syncHeroBlockers(x: number, z: number): void {
+  const onRoof = Math.abs(x - PLAT_X) <= PLAT_HALF_X + 0.05 && Math.abs(z - PLAT_Z) <= PLAT_HALF_Z + 0.05;
+  if (onRoof === platformBlocking) {
+    platformBlocking = !onRoof;
+    if (platformBlocking) heroCollisionWorld.readd(platformBlocker);
+    else heroCollisionWorld.remove(platformBlocker.id);
+  }
+  const onStairs =
+    Math.abs(x - STAIR_X) <= STAIR_HALF_X + 0.05 && z >= STAIR_BACK_Z - 0.05 && z <= STAIR_FRONT_Z + STAIR_APRON;
+  if (onStairs === stairBlocking) {
+    stairBlocking = !onStairs;
+    if (stairBlocking) heroCollisionWorld.readd(stairBlocker);
+    else heroCollisionWorld.remove(stairBlocker.id);
+  }
+}
 
 // ---- Build an in-memory 18-bone procedural humanoid template (zero network fetch)
 const HERO_PALETTE: Record<HumanoidSlot, readonly [number, number, number]> = {
@@ -416,13 +458,43 @@ function applyConfigToAll(): void {
   inspector?.reapplyOverrides();
 }
 
-function resetActor(d: DemoActor, pos = d.home, yOverride?: number): void {
+function collisionFor(d: DemoActor): CollisionWorld {
+  if (!d.isHero) return collisionWorld;
+  syncHeroBlockers(d.actor.position.x, d.actor.position.z);
+  return heroCollisionWorld;
+}
+
+interface ResetActorOptions {
+  /** Feet height to place the actor at (default: the ground under `pos`). */
+  y?: number;
+  /**
+   * Skip the settling update that snaps the actor onto the ground (for spawning it in mid-air, e.g.
+   * "Fall from height" dropping from 4.5 m rather than from the 2.6 m roof it would otherwise snap to).
+   */
+  skipGroundSnap?: boolean;
+}
+
+function resetActor(d: DemoActor, pos = d.home, opts: ResetActorOptions = {}): void {
   budget.release(d.actor);
-  d.actor.position.set(pos.x, yOverride ?? heightAt(pos.x, pos.z), pos.z);
+  d.actor.position.set(pos.x, opts.y ?? heightAt(pos.x, pos.z), pos.z);
   d.actor.yaw = d.yaw;
   d.actor.resetPose();
   d.actor.resetInterpolation();
-  d.actor.update(0.016, 0, null, collisionWorld);
+  if (!opts.skipGroundSnap) d.actor.update(0.016, 0, null, collisionFor(d));
+}
+
+/** Put the XPBD dummy away and clear hero reaction state before a Verlet-only quick scenario. */
+function enterVerletScenario(): void {
+  inspector?.onScenarioStart();
+  xpbdActive = false;
+  xpbdDmsEnabled = false;
+  xpbdHybridEnabled = false;
+  if (xpbdLearnedEnabled) learnedTracker.stop(xpbdSim);
+  xpbdLearnedEnabled = false;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = false;
+  waterMesh.visible = false;
+  envReactions.reset();
 }
 
 function resetAll(): void {
@@ -438,6 +510,9 @@ function resetAll(): void {
   learnedTracker.stop(xpbdSim);
   envReactions.reset();
   xpbdPushFrames = 0;
+  // Water, restraints, weapons, health… set by presets must not leak into the next scenario.
+  xpbdDms.resetCharacterState();
+  xpbdDms.stopAll();
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
   waterMesh.visible = false;
@@ -453,6 +528,7 @@ function triggerXpbdStairs(): void {
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
+  waterMesh.visible = false;
   const topY = STAIR_STEPS * 0.22 + 0.08;
   xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 + 0.04, 0);
   const strength = THREE.MathUtils.clamp(Number(lab.get('muscleStrength')) * 0.12, 0, 0.25);
@@ -553,6 +629,7 @@ function triggerHybridWalk(withFlinch = true): void {
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
+  waterMesh.visible = false;
   if (!alreadyHybrid) {
     xpbdSim.resetStanding(0, 0, 0, 0);
     hybridTracker.fel.reset();
@@ -574,8 +651,12 @@ function triggerLearnedManeuver(maneuver: AcrobaticManeuver): void {
   xpbdHybridEnabled = false;
   xpbdLearnedEnabled = true;
   xpbdPushFrames = 0;
+  // The learned policy hands off to the DMS supervisor on landing: start it from clean character state.
+  xpbdDms.resetCharacterState();
+  xpbdDms.stopAll();
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
+  waterMesh.visible = false;
   learnedTracker.style.athleticism = Number(lab.get('styleAth'));
   learnedTracker.style.tuck = Number(lab.get('styleTuck'));
   if (maneuver === 'vault') {
@@ -593,18 +674,22 @@ function acquireFor(d: DemoActor): void {
 }
 
 function triggerCarHit(): void {
+  enterVerletScenario();
   resetActor(hero, new THREE.Vector3(-0.8, 0, 0));
   acquireFor(hero);
   hero.actor.applyImpulseAtJoint(RAGDOLL_JOINTS.PELVIS, new THREE.Vector3(1.0, 0.34, 0.12), 11.5);
 }
 
 function triggerFall(): void {
-  resetActor(hero, new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 1.9, PLAT_Z + 0.6), PLAT_H + 1.9);
+  enterVerletScenario();
+  // 4.5 m up, over the platform's roof: keep it there (no ground snap) so it really falls 1.9 m first.
+  resetActor(hero, new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 1.9, PLAT_Z + 0.6), { y: PLAT_H + 1.9, skipGroundSnap: true });
   acquireFor(hero);
   hero.actor.triggerRagdoll(new THREE.Vector3(0.55, 0.12, 0.35), 4.2);
 }
 
 function triggerShoulderShot(): void {
+  enterVerletScenario();
   resetActor(hero, new THREE.Vector3(0, 0, 0));
   acquireFor(hero);
   hero.actor.applyImpulseAtJoint(RAGDOLL_JOINTS.R_SH, new THREE.Vector3(-0.75, 0.12, -0.65), 11.0);
@@ -651,8 +736,10 @@ window.addEventListener('keydown', (e) => {
   const tag = (e.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
   keysDown.add(e.code);
+  // Browser / OS shortcuts (Ctrl+R, Cmd+P, Alt+…) are not lab hotkeys. `KeyP` (trigger preset) is the
+  // `runPreset` button's hotkey in `createLab`; handling it here too fired the preset twice.
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.code === 'Space') jumpQueued = true;
-  if (e.code === 'KeyP') triggerSelectedPreset();
   if (e.code === 'KeyR' && hero.actor.ragdoll) triggerStandUp();
 });
 window.addEventListener('keyup', (e) => {
@@ -694,7 +781,12 @@ function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
     env: xpbdEnv,
     hybrid: hybridTracker,
     learned: learnedTracker,
-    origin: new THREE.Vector3(hero.actor.position.x, heightAt(hero.actor.position.x, hero.actor.position.z), hero.actor.position.z),
+    // Ground under the hero, stair steps included (not inside them at y = 0); boxes well above its feet don't count.
+    origin: new THREE.Vector3(
+      hero.actor.position.x,
+      dmsGroundHeightAt(xpbdEnv, hero.actor.position.x, hero.actor.position.z, hero.actor.position.y + 0.45),
+      hero.actor.position.z,
+    ),
     yaw: hero.actor.yaw,
     stairTop: new THREE.Vector3(STAIR_X, STAIR_STEPS * 0.22 + 0.08, STAIR_Z0 + 0.04),
     grabEdge: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z),
@@ -901,6 +993,13 @@ const lab = createLab('active-ragdoll', [
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
 
+/** Heading (rad) of the XPBD pelvis, in `resetStanding`'s yaw convention (0 faces +Z). */
+const pelvisFwd = new THREE.Vector3();
+function xpbdPelvisYaw(): number {
+  pelvisFwd.set(0, 0, 1).applyQuaternion(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].quat);
+  return Math.hypot(pelvisFwd.x, pelvisFwd.z) > 1e-3 ? Math.atan2(pelvisFwd.x, pelvisFwd.z) : 0;
+}
+
 function xpbdRigOwner(): XpbdRigOwner {
   if (!xpbdActive) return 'off';
   if (xpbdLearnedEnabled) return 'learned';
@@ -920,6 +1019,9 @@ inspector = new FineMotorInspector({
   takeOverXpbd: ({ keepPose, suspendPelvis }) => {
     const wasActive = xpbdActive;
     if (xpbdLearnedEnabled) learnedTracker.stop(xpbdSim);
+    // Stop the DMS behaviors (grab / carried / handcuffed…) and release their pins, or the puppet stays
+    // frozen to the old pin targets. Taking over never happens mid limb-drag, so slot 3 is free here.
+    if (xpbdDmsEnabled) xpbdDms.stopAll();
     xpbdActive = true;
     xpbdDmsEnabled = false;
     xpbdHybridEnabled = false;
@@ -941,6 +1043,7 @@ inspector = new FineMotorInspector({
     }
     xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
   },
+  releaseVerletRagdoll: (actor) => budget.release(actor),
   ensureVerletRagdoll: (actor) => {
     const d = actors.find((a) => a.actor === actor);
     if (d && !actor.ragdoll) {
@@ -1011,7 +1114,7 @@ const loop = new EngineLoop({
       envReactions.preUpdate(hero.actor, heroInput, xpbdEnv, scaledDt);
     }
     for (const d of visibleActors()) {
-      d.actor.update(scaledDt, simTime, d.isHero ? heroInput : null, collisionWorld);
+      d.actor.update(scaledDt, simTime, d.isHero ? heroInput : null, collisionFor(d));
     }
     if (envReactionsEnabled && bodyVisual === 'humanoid') {
       envReactions.applyBoneOverlays(hero.skinned.rig.bones, hero.actor);
@@ -1030,7 +1133,7 @@ const loop = new EngineLoop({
           // Seamless handoff into DMS Supervisor balance / physical get-up after landing
           xpbdLearnedEnabled = false;
           xpbdDmsEnabled = true;
-          xpbdDms.reset(0);
+          xpbdDms.reset(xpbdPelvisYaw());
         }
         xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
       } else if (xpbdHybridEnabled) {

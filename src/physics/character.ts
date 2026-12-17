@@ -500,12 +500,18 @@ export class CharacterActor {
 
   standUp(): void {
     if (!this.ragdoll) return;
+    // Query ground while still flagged ragdolled: environment-aware `heightAt` callbacks (e.g.
+    // `EnvironmentReactionController.walkableHeightAt`) measure step-up reach from the last support
+    // height while ragdolled, but from `position.y` (still the ragdolled pelvis) once upright.
+    const px = this.joints[J_PELVIS].x;
+    const pz = this.joints[J_PELVIS].z;
+    const groundY = this.heightAt(px, pz);
     this.ragdoll = false;
     this.pinJoint = -1;
     this.activeRagdoll.reset();
     this.ragStartPos.copy(this.ragLastPos);
     this.ragStartQuat.copy(this.ragLastQuat);
-    this.position.set(this.joints[J_PELVIS].x, this.heightAt(this.joints[J_PELVIS].x, this.joints[J_PELVIS].z), this.joints[J_PELVIS].z);
+    this.position.set(px, groundY, pz);
     for (let i = 0; i < J_COUNT; i++) this.blendFrom[i].copy(this.joints[i]);
     this.recoveryT = 0;
     this.speed = 0;
