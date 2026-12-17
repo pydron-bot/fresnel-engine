@@ -118,7 +118,7 @@ export const DMS_PRESETS: readonly DmsPresetDef[] = [
   { id: 'diveRoll', label: 'Acrobatic — Combat dive roll (diveRoll)', category: 'acrobatic', engine: 'learned', description: 'Latent manifold + distilled MLP residual dive into tucked shoulder roll.' },
   { id: 'vault', label: 'Acrobatic — Barrier vault (vault)', category: 'acrobatic', engine: 'learned', description: 'Distilled MLP vault with automatic right-hand plant pin on the barrier.' },
   { id: 'spinRecovery', label: 'Acrobatic — Spin recovery (spinRecovery)', category: 'acrobatic', engine: 'learned', description: 'High-angular-momentum aerial spin unwinding into a wide landing.' },
-  { id: 'bodyRelax', label: 'Relax — Limp collapse (bodyRelax)', category: 'balance', engine: 'xpbd', description: 'Zero-muscle limp collapse under gravity.', outcome: 'down' },
+  { id: 'bodyRelax', label: 'Relax — Limp collapse (bodyRelax)', category: 'balance', engine: 'dms', description: 'Zero-muscle limp collapse under gravity.', outcome: 'down' },
   { id: 'leanTowardsObject', label: 'Lean — Toward a point (leanTowardsObject)', category: 'lean', engine: 'dms', description: 'Leans the torso toward a point beside the character for 4 s, feet planted.' },
   { id: 'leanRandom', label: 'Lean — Drunk sway (leanRandom + hipsLeanRandom)', category: 'lean', engine: 'dms', description: 'Slow wandering torso and hip sway for 6 s.' },
   { id: 'forceLean', label: 'Lean — Wind gust (forceLeanInDirection)', category: 'lean', engine: 'dms', description: 'A 1.5 s sideways push the character leans and staggers with.' },
@@ -194,6 +194,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
 
   rig.clearAllPins();
   learned?.stop(rig);
+  dms.stopAll();
   // Each preset starts from default character state (no water, restraints, weapons, injuries…).
   dms.resetCharacterState();
 
@@ -336,7 +337,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
       rig.resetStanding(ox, oy + 0.45, oz, yaw);
       dms.reset(yaw);
       rig.applyImpulseAtBody(B.CHEST, _dir.set(35, -45, 35));
-      dms.send('writhe', { duration: 3.0, intensity: 1.0 });
+      dms.send('bodyRollUp', { duration: 3.0 });
       break;
 
     case 'electrocute':
@@ -383,7 +384,9 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
       const vx = ctx.vaultAnchor?.x ?? ox;
       const vy = ctx.vaultAnchor?.y ?? oy + 0.92;
       const vz = ctx.vaultAnchor?.z ?? oz + 0.8;
-      rig.resetStanding(vx, oy, vz - 0.72, 0);
+      const spawnZ = vz - 0.72;
+      const groundY = ctx.vaultAnchor ? (env.heightAt ? env.heightAt(vx, spawnZ) : 0) : oy;
+      rig.resetStanding(vx, groundY, spawnZ, 0);
       learned?.start(rig, 'vault', 0, new THREE.Vector3(vx - 0.18, vy, vz));
       break;
     }
@@ -395,7 +398,9 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
 
     case 'bodyRelax':
       rig.resetStanding(ox, oy, oz, yaw);
-      rig.setAllMotorStrength(0, 0.08);
+      dms.reset(yaw);
+      // Use a very large finite duration so BodyRelaxBehavior stays limp instead of auto-getting-up on settle
+      dms.send('bodyRelax', { duration: 1e9, relaxation: 0 });
       rig.applyImpulseAtBody(B.CHEST, _dir.set(12, -5, 18));
       break;
 
@@ -441,9 +446,19 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
       dms.send('registerWeapon', { id: 'pistolR', hand: 'right', mass: 1.1, recoil: 6 });
       dms.send('registerWeapon', { id: 'pistolL', hand: 'left', mass: 1.1, recoil: 6 });
       dms.send('setWeaponMode', { mode: id === 'pointGunDual' ? 'dual' : 'pistol' });
-      dms.send('pointGun', { target });
+      // Defer the first shot until the arms have raised onto the target (~0.4 s at 60 Hz)
+      let aimSteps = 0;
+      let fired = false;
+      dms.send('pointGun', {
+        target: () => {
+          if (!fired && ++aimSteps >= 24) {
+            fired = true;
+            dms.send('fireWeapon');
+          }
+          return target;
+        },
+      });
       dms.send('headLook', { target });
-      dms.send('fireWeapon');
       break;
     }
 
@@ -466,7 +481,9 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
       // Run-up toward the vault barrier (a waist-high box) and get shoved into it.
       const vx = ctx.vaultAnchor?.x ?? ox;
       const vz = ctx.vaultAnchor?.z ?? oz + 0.8;
-      rig.resetStanding(vx, oy, vz - 0.75, 0);
+      const spawnZ = vz - 0.75;
+      const groundY = ctx.vaultAnchor ? (env.heightAt ? env.heightAt(vx, spawnZ) : 0) : oy;
+      rig.resetStanding(vx, groundY, spawnZ, 0);
       dms.reset(0);
       pushFrames = 14;
       pushImpulse.set(0, 0, 6);

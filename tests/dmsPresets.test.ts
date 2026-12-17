@@ -54,4 +54,43 @@ describe('DMS Behavior Preset Library', () => {
       }
     }
   });
+
+  it('stops prior DMS behaviors on non-dms presets, uses ground height for vault/fallOverWall, and routes bodyRelax through DMS', () => {
+    const rig = new ArticulatedHumanoid();
+    const dms = new DmsSupervisor(rig);
+    const learned = new DmsLearnedTracker();
+    const env = { heightAt: () => 0 };
+
+    // Activate a DMS preset first, then switch to a non-dms preset (rollDownStairs)
+    applyDmsPreset('onFire', { rig, dms, env, learned });
+    expect(dms.getTelemetry().activeBehaviors.length).toBeGreaterThan(0);
+    applyDmsPreset('rollDownStairs', { rig, dms, env, learned });
+    expect(dms.getTelemetry().activeBehaviors.length).toBe(0);
+
+    // vault and fallOverWall spawn at ground height at vaultAnchor even if hero origin is on a 2.6 m platform
+    applyDmsPreset('vault', {
+      rig,
+      dms,
+      env,
+      learned,
+      origin: new THREE.Vector3(-4, 2.6, -4),
+      vaultAnchor: new THREE.Vector3(1.8, 0.92, 1.4),
+    });
+    expect(rig.bodies[ARTICULATED_BODY.PELVIS].pos.y).toBeLessThan(1.5);
+
+    applyDmsPreset('fallOverWall', {
+      rig,
+      dms,
+      env,
+      learned,
+      origin: new THREE.Vector3(-4, 2.6, -4),
+      vaultAnchor: new THREE.Vector3(1.8, 0.92, 1.4),
+    });
+    expect(rig.bodies[ARTICULATED_BODY.PELVIS].pos.y).toBeLessThan(1.5);
+
+    // bodyRelax runs through DmsSupervisor
+    const relaxRes = applyDmsPreset('bodyRelax', { rig, dms, env, learned });
+    expect(relaxRes.engine).toBe('dms');
+    expect(dms.getTelemetry().activeBehaviors).toContain('bodyRelax');
+  });
 });

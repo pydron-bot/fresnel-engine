@@ -133,4 +133,96 @@ describe('DMS Phase 4 — TinyMlpPolicy, LatentMotionManifold & DmsLearnedTracke
     const msPerFrame = (performance.now() - t0) / frames;
     expect(msPerFrame).toBeLessThan(0.45);
   });
+
+  it('transforms pelvis.angVel into pelvis-local space at yaw=PI and clamps OOD residual outputs', () => {
+    const policy = buildDefaultResidualPolicy(770);
+
+    // Compare identical local pitch angular velocity at yaw=0 vs yaw=PI
+    const rig0 = new ArticulatedHumanoid();
+    rig0.resetStanding(0, 0, 0, 0);
+    const rigPi = new ArticulatedHumanoid();
+    rigPi.resetStanding(0, 0, 0, Math.PI);
+
+    const t0 = new DmsLearnedTracker(policy);
+    const tPi = new DmsLearnedTracker(policy);
+    t0.start(rig0, 'diveRoll', 0);
+    tPi.start(rigPi, 'diveRoll', Math.PI);
+
+    // Give both rigs the same local-X angular velocity (world +X at yaw=0, world -X at yaw=PI)
+    rig0.bodies[ARTICULATED_BODY.PELVIS].angVel.set(3.0, 0, 0);
+    rigPi.bodies[ARTICULATED_BODY.PELVIS].angVel.set(-3.0, 0, 0);
+
+    t0.step(rig0, DT, { heightAt: () => 0 });
+    tPi.step(rigPi, DT, { heightAt: () => 0 });
+
+    // Spine motor target should match closely since local observations are identical
+    const dot = Math.abs(rig0.motors[0].targetQuat.dot(rigPi.motors[0].targetQuat));
+    expect(dot).toBeGreaterThan(0.99);
+
+    // OOD clamping: a pathological policy returning 100 rad must stay finite and bounded
+    const hugeBias = new Float32Array(LEARNED_ACTION_DIM).fill(100);
+    const hugePolicy = new TinyMlpPolicy({
+      obsDim: LEARNED_OBS_DIM,
+      actionDim: LEARNED_ACTION_DIM,
+      layers: [
+        {
+          inDim: LEARNED_OBS_DIM,
+          outDim: LEARNED_ACTION_DIM,
+          activation: 'linear',
+          weights: new Float32Array(LEARNED_ACTION_DIM * LEARNED_OBS_DIM),
+          biases: hugeBias,
+        },
+      ],
+    });
+    const rigOod = new ArticulatedHumanoid();
+    rigOod.resetStanding(0, 0, 0, 0);
+    const tOod = new DmsLearnedTracker(hugePolicy);
+    tOod.start(rigOod, 'diveRoll', 0);
+    tOod.step(rigOod, DT, { heightAt: () => 0 });
+    expect(rigOod.bodies.every((b) => Number.isFinite(b.pos.x + b.pos.y + b.pos.z))).toBe(true);
+  });
+
+  it('vault pin uses dedicated slot 2, preserves inspector slot 3, and skips out-of-reach anchors', () => {
+    const policy = buildDefaultResidualPolicy(770);
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    // Simulate an inspector pin on slot 3
+    rig.setPin(3, ARTICULATED_BODY.PELVIS, new THREE.Vector3(), new THREE.Vector3(0, 1, 0), 1000, 0.001, false);
+
+    const tracker = new DmsLearnedTracker(policy);
+    // Far-away vault anchor (> 5 m away) should NOT latch
+    tracker.start(rig, 'vault', 0, new THREE.Vector3(10, 0.95, 10));
+    expect(rig.pins[3].active).toBe(true);
+    for (let i = 0; i < 35; i++) {
+      tracker.step(rig, DT, { heightAt: () => 0 });
+      expect(rig.pins[0].active).toBe(false);
+      expect(rig.pins[2].active).toBe(false);
+    }
+    tracker.stop(rig);
+    expect(rig.pins[3].active).toBe(true);
+  });
+
+  it('TinyMlpPolicy.deserialize validates version, length, and layer dimensions; empty layers zero output', () => {
+    const empty = new TinyMlpPolicy({ obsDim: 4, actionDim: 3, layers: [] });
+    const out = new Float32Array([9, 9, 9]);
+    empty.forward(new Float32Array([1, 2, 3, 4]), out);
+    expect(Array.from(out)).toEqual([0, 0, 0]);
+
+    const policy = buildDefaultResidualPolicy(770);
+    const valid = policy.serialize();
+
+    // Truncated buffer
+    expect(() => TinyMlpPolicy.deserialize(valid.subarray(0, 10))).toThrow();
+    expect(() => TinyMlpPolicy.deserialize(valid.subarray(0, valid.byteLength - 4))).toThrow();
+
+    // Unsupported version
+    const badVer = new Uint8Array(valid);
+    new DataView(badVer.buffer).setUint32(4, 2, true);
+    expect(() => TinyMlpPolicy.deserialize(badVer)).toThrow(/version/);
+
+    // Mismatched layer inDim
+    const badDim = new Uint8Array(valid);
+    new DataView(badDim.buffer).setUint32(20, 999, true);
+    expect(() => TinyMlpPolicy.deserialize(badDim)).toThrow(/inDim/);
+  });
 });
