@@ -199,6 +199,125 @@ waterMesh.rotation.x = -Math.PI / 2;
 waterMesh.visible = false;
 scene.add(waterMesh);
 
+// Prewarmed visual props for DMS presets (`pointGun`, `backpack`, `handcuffed`, `carried`, look/point targets).
+// Added before `pipeline.prewarm({ includeHidden: true })` so toggling them triggers zero mid-game shader compiles.
+const presetPropMatDark = new THREE.MeshStandardNodeMaterial({ color: 0x2a2f3a, roughness: 0.42, metalness: 0.55 });
+const presetPropMatPack = new THREE.MeshStandardNodeMaterial({ color: 0x4b5c43, roughness: 0.82 });
+const presetPropMatCuff = new THREE.MeshStandardNodeMaterial({ color: 0xcbd5e1, roughness: 0.25, metalness: 0.85 });
+const presetPropMatTarget = new THREE.MeshStandardNodeMaterial({
+  color: 0xf59e0b,
+  emissive: 0xd97706,
+  emissiveIntensity: 0.65,
+  roughness: 0.35,
+});
+const presetPropMatCarry = new THREE.MeshStandardNodeMaterial({
+  color: 0x38bdf8,
+  emissive: 0x0284c7,
+  emissiveIntensity: 0.5,
+  roughness: 0.3,
+  transparent: true,
+  opacity: 0.7,
+});
+
+function makePistolProp(): THREE.Group {
+  const g = new THREE.Group();
+  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.045, 0.20), presetPropMatDark);
+  barrel.position.set(0, 0.02, 0.08);
+  barrel.castShadow = true;
+  const grip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.10, 0.042), presetPropMatDark);
+  grip.position.set(0, -0.04, 0);
+  grip.rotation.x = 0.2;
+  grip.castShadow = true;
+  g.add(barrel, grip);
+  g.visible = false;
+  scene.add(g);
+  return g;
+}
+
+const propGunR = makePistolProp();
+const propGunL = makePistolProp();
+const propBackpack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 0.16), presetPropMatPack);
+propBackpack.castShadow = true;
+propBackpack.visible = false;
+scene.add(propBackpack);
+
+const propCuffs = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 8), presetPropMatCuff);
+propCuffs.visible = false;
+scene.add(propCuffs);
+
+const propTargetMarker = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), presetPropMatTarget);
+propTargetMarker.visible = false;
+scene.add(propTargetMarker);
+
+const propCarryRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.02, 8, 24), presetPropMatCarry);
+propCarryRing.rotation.x = Math.PI / 2;
+propCarryRing.visible = false;
+scene.add(propCarryRing);
+
+let activePresetPropMode: DmsPresetId | null = null;
+const _propV1 = new THREE.Vector3();
+const _propV2 = new THREE.Vector3();
+const _propUp = new THREE.Vector3(0, 1, 0);
+
+function hidePresetProps(): void {
+  activePresetPropMode = null;
+  propGunR.visible = false;
+  propGunL.visible = false;
+  propBackpack.visible = false;
+  propCuffs.visible = false;
+  propTargetMarker.visible = false;
+  propCarryRing.visible = false;
+}
+
+function updatePresetProps(): void {
+  if (!xpbdActive || !activePresetPropMode) {
+    if (propGunR.visible || propGunL.visible || propBackpack.visible || propCuffs.visible || propTargetMarker.visible || propCarryRing.visible) {
+      hidePresetProps();
+    }
+    return;
+  }
+  const mode = activePresetPropMode;
+  if (mode === 'backpack') {
+    const chest = xpbdSim.bodies[ARTICULATED_BODY.CHEST];
+    propBackpack.position.set(0, 0.05, -0.2).applyQuaternion(chest.quat).add(chest.pos);
+    propBackpack.quaternion.copy(chest.quat);
+    propBackpack.visible = true;
+  } else if (mode === 'pointGun' || mode === 'pointGunDual') {
+    const handY = -xpbdSim.dims.lowerArm * 0.55;
+    const armR = xpbdSim.bodies[ARTICULATED_BODY.LOWER_ARM_R];
+    propGunR.position.set(0, handY, 0).applyQuaternion(armR.quat).add(armR.pos);
+    propGunR.quaternion.copy(armR.quat);
+    propGunR.visible = true;
+    if (mode === 'pointGunDual') {
+      const armL = xpbdSim.bodies[ARTICULATED_BODY.LOWER_ARM_L];
+      propGunL.position.set(0, handY, 0).applyQuaternion(armL.quat).add(armL.pos);
+      propGunL.quaternion.copy(armL.quat);
+      propGunL.visible = true;
+    }
+  } else if (mode === 'handcuffed') {
+    const handY = -xpbdSim.dims.lowerArm * 0.55;
+    const armL = xpbdSim.bodies[ARTICULATED_BODY.LOWER_ARM_L];
+    const armR = xpbdSim.bodies[ARTICULATED_BODY.LOWER_ARM_R];
+    _propV1.set(0, handY, 0).applyQuaternion(armL.quat).add(armL.pos);
+    _propV2.set(0, handY, 0).applyQuaternion(armR.quat).add(armR.pos);
+    const dist = _propV1.distanceTo(_propV2);
+    if (dist > 1e-3) {
+      propCuffs.position.copy(_propV1).addScaledVector(_propV2.sub(_propV1), 0.5);
+      propCuffs.scale.set(1, dist, 1);
+      propCuffs.quaternion.setFromUnitVectors(_propUp, _propV2.normalize());
+      propCuffs.visible = true;
+    }
+  } else if (mode === 'carried') {
+    const pin = xpbdSim.pins[6];
+    if (pin.active) {
+      propCarryRing.position.copy(pin.worldTarget);
+      propCarryRing.visible = true;
+    } else {
+      propCarryRing.visible = false;
+    }
+  }
+}
+
 // Low hurdle block (~0.56 m) for automatic low-obstacle hopping while walking
 const HURDLE_BOX: BoxCollider3D = { cx: -1.8, cy: 0.28, cz: 1.8, hx: 0.85, hy: 0.28, hz: 0.16, friction: 0.65 };
 xpbdBoxes.push(HURDLE_BOX);
@@ -494,6 +613,7 @@ function enterVerletScenario(): void {
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = false;
   waterMesh.visible = false;
+  hidePresetProps();
   envReactions.reset();
 }
 
@@ -516,6 +636,7 @@ function resetAll(): void {
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
   waterMesh.visible = false;
+  hidePresetProps();
   controls.target.set(0, 1.1, 0);
 }
 
@@ -529,6 +650,7 @@ function triggerXpbdStairs(): void {
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
   waterMesh.visible = false;
+  hidePresetProps();
   const topY = STAIR_STEPS * 0.22 + 0.08;
   xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 + 0.04, 0);
   const strength = THREE.MathUtils.clamp(Number(lab.get('muscleStrength')) * 0.12, 0, 0.25);
@@ -556,6 +678,7 @@ function triggerXpbdShove(heavy = false): void {
   xpbdSim.resetStanding(0, 0, 0.4, 0);
   xpbdDms.resetCharacterState();
   waterMesh.visible = false;
+  hidePresetProps();
   xpbdDms.reset(0);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
   xpbdPushFrames = heavy ? 14 : 12;
@@ -574,6 +697,7 @@ function triggerDmsShot(): void {
   xpbdSim.resetStanding(0, 0, 0.4, 0);
   xpbdDms.resetCharacterState();
   waterMesh.visible = false;
+  hidePresetProps();
   xpbdDms.reset(0);
   xpbdDms.send('shot', {
     bodyIndex: ARTICULATED_BODY.UPPER_ARM_L,
@@ -596,6 +720,7 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
   xpbdSim.resetStanding(0, 0, 0.4, 0);
   xpbdDms.resetCharacterState();
   waterMesh.visible = false;
+  hidePresetProps();
   xpbdDms.reset(0);
   xpbdDms.send(kind, { duration: kind === 'electrocute' ? 1.6 : 2.6, intensity: 1.0 });
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
@@ -614,6 +739,7 @@ function triggerDmsGrab(): void {
   xpbdSim.resetStanding(edgeX + 0.35, PLAT_H - 1.35, PLAT_Z, -Math.PI / 2);
   xpbdDms.resetCharacterState();
   waterMesh.visible = false;
+  hidePresetProps();
   xpbdDms.reset(-Math.PI / 2);
   xpbdDms.send('grab', { targetPoint: new THREE.Vector3(edgeX, PLAT_H, PLAT_Z), maxForce: 950, duration: 2.2 }, xpbdEnv);
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
@@ -630,6 +756,7 @@ function triggerHybridWalk(withFlinch = true): void {
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
   waterMesh.visible = false;
+  hidePresetProps();
   if (!alreadyHybrid) {
     xpbdSim.resetStanding(0, 0, 0, 0);
     hybridTracker.fel.reset();
@@ -657,6 +784,7 @@ function triggerLearnedManeuver(maneuver: AcrobaticManeuver): void {
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
   waterMesh.visible = false;
+  hidePresetProps();
   learnedTracker.style.athleticism = Number(lab.get('styleAth'));
   learnedTracker.style.tuck = Number(lab.get('styleTuck'));
   if (maneuver === 'vault') {
@@ -775,6 +903,11 @@ const touch = new TouchControls(
 
 function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
   inspector?.onScenarioStart();
+  const presetOrigin = new THREE.Vector3(
+    hero.actor.position.x,
+    dmsGroundHeightAt(xpbdEnv, hero.actor.position.x, hero.actor.position.z, hero.actor.position.y + 0.45),
+    hero.actor.position.z,
+  );
   const res = applyDmsPreset(id, {
     rig: xpbdSim,
     dms: xpbdDms,
@@ -782,11 +915,7 @@ function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
     hybrid: hybridTracker,
     learned: learnedTracker,
     // Ground under the hero, stair steps included (not inside them at y = 0); boxes well above its feet don't count.
-    origin: new THREE.Vector3(
-      hero.actor.position.x,
-      dmsGroundHeightAt(xpbdEnv, hero.actor.position.x, hero.actor.position.z, hero.actor.position.y + 0.45),
-      hero.actor.position.z,
-    ),
+    origin: presetOrigin,
     yaw: hero.actor.yaw,
     stairTop: new THREE.Vector3(STAIR_X, STAIR_STEPS * 0.22 + 0.08, STAIR_Z0 + 0.04),
     grabEdge: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z),
@@ -794,6 +923,22 @@ function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
     dropOrigin: new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 0.2, PLAT_Z + 0.6),
     ledge: { point: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z), outward: new THREE.Vector3(1, 0, 0) },
   });
+  // Show visual props / target markers matching the triggered preset
+  hidePresetProps();
+  activePresetPropMode = id;
+  if (id === 'pointGun' || id === 'pointGunDual') {
+    propTargetMarker.position.set(presetOrigin.x + 0.6, presetOrigin.y + 1.4, presetOrigin.z + 4);
+    propTargetMarker.visible = true;
+  } else if (id === 'headLook') {
+    propTargetMarker.position.set(presetOrigin.x + 2.5, presetOrigin.y + 2.2, presetOrigin.z + 1.5);
+    propTargetMarker.visible = true;
+  } else if (id === 'pointArm') {
+    propTargetMarker.position.set(presetOrigin.x + 2, presetOrigin.y + 1.2, presetOrigin.z + 3);
+    propTargetMarker.visible = true;
+  } else if (id === 'leanTowardsObject') {
+    propTargetMarker.position.set(presetOrigin.x + 2, presetOrigin.y + 1, presetOrigin.z + 1);
+    propTargetMarker.visible = true;
+  }
   // Show the water the `underwater` preset puts the character in (at its spawn point + 2.2 m).
   waterMesh.visible = id === 'underwater';
   if (waterMesh.visible) {
@@ -1107,6 +1252,7 @@ const loop = new EngineLoop({
           xpbdActive = false;
           xpbdVisual.root.visible = false;
           waterMesh.visible = false;
+          hidePresetProps();
         }
       }
     }
@@ -1173,6 +1319,7 @@ const loop = new EngineLoop({
     camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
     inspector?.updateVisuals();
+    updatePresetProps();
 
     pipeline.render(dt);
     frames++;
