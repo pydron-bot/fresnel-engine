@@ -1,5 +1,16 @@
 # Changelog
 
+## 7.9.1
+
+### Dynamic Motion Synthesis — Review Fixes: Two-Handed Grabs, Honest Get-Up & Root-Assist Control
+- Fixed `grab` only ever latching one hand: latching is now tracked per hand, so both hands hold a ledge, and a grip broken by overload still never re-latches. Hand targets now spread along the character's own left/right axis (explicit `targetPoint`) or along the grabbed edge (auto-grab now snaps to the nearest top-face perimeter edge) instead of along world X.
+- `getUp` no longer reports success after its 3.2 s timeout when the character is still on the floor: a timed-out attempt is `'failed'`, leaves balance `'fallen'`, and the supervisor retries up to the new `DmsSupervisorConfig.maxGetUpAttempts` (default `3`) before giving up and staying down. `send('getUp')`, `send('balance')` and `reset()` start fresh attempts. New `getUpAttempts` / `gaveUpGettingUp` telemetry. Roll-over now spins about the body's long axis, so it works whichever way the character is lying.
+- Added `BalanceConfig.assist` and `DmsSupervisorConfig.getUpAssist` (`0..1`, default `1`) scaling the external pelvis/chest forces balance and get-up apply; `0` leaves them to the joint motors alone. Defaults keep the existing feel.
+- `DmsContext.claimedRegions` now reports the regions owned by *higher*-priority active behaviors (it was inverted); `catchFall` yields torso and legs as well as arms. Behaviors are sorted by `priority`.
+- Phase 4: added `getDefaultResidualPolicy()` so `DmsLearnedTracker` reuses one distilled policy instead of retraining per instance; the teacher now covers `spinRecovery` yaw rates (up to 9 rad/s); the vault hand-plant latches once per maneuver; docs now state that the manifold basis is hand-authored and the training is full-batch momentum descent.
+- Removed per-frame allocations from DMS motor loops and get-up, fixed `BalanceConfig` doc defaults, and fixed a settle timer that could advance twice per frame.
+- Added `tests/dmsRobustness.test.ts` (6 tests).
+
 ## 7.9.0
 
 ### Active Ragdolls & DMS Lab: GTA-Style Behavior Presets, Manual Control & Lightweight Skybox
