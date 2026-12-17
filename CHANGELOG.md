@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Occlusion culling: pooled, and terrain and grass culled too (backlog items 9 and 10)
+- **One pool for every batch** (`OcclusionCuller`): shared source, visibility and indirect-argument buffers. The
+  decision runs once a frame for all batches, the copies once per per-instance layout, the previous-matrix copy and
+  the counter read-back once. Twins draw their slice through the indirect draw's `firstInstance`, which needs
+  `indirect-first-instance` (most desktop GPUs; `occlusion.merged`). Without it every batch is a pool of its own, as in
+  6.16. Render Lab: 32 batches in 19 dispatches a frame, 8 of them the pyramid (6.16 took 5 per batch).
+- **New bounds:** `register(mesh, { whole: true })` culls a batch as one unit, with one box round all its instances
+  and no per-instance work (a whole batch may swap its index buffer without a rebuild); `register(mesh,
+  { instanceBounds })` takes boxes the game writes per instance, for geometry a shader places. A plain mesh is now
+  culled whole (its own buffers, no copies).
+- **Terrain:** `QuadtreeTerrain.occlusionBounds` holds each drawn leaf's box, with the exact height range of the baked
+  map its vertex shader samples (skirts and the plaza tuck included). **Grass:** `Grass.occlusionBatches`, one per 24 m
+  chunk, culled whole. Render Lab registers both. From the forest floor: 14.8k of 20.8k instances hidden.
+- **Fix:** rebuilding the culler (a `register` after the first frame, `unregister`, a batch whose arrays the game
+  replaced) disposed the twins' geometries, and three then destroyed the original's index, position and instance
+  buffers, which the original keeps drawing ("used in submit while destroyed"). A rebuild now only detaches the twins.
+  The bug was there since 6.16.
+- `occlusion.stats` adds `dispatches` and `pools`; the counters of all pools are read back in one wait.
+- New `scripts/occlusion-headless-check.mjs`: culling on vs off on SwiftShader (any box), counters, WebGPU errors.
+  Checked: same image on and off at four spots, the same counters pooled and per batch, no errors. Not yet measured:
+  the GPU time on a real GPU (`scripts/occlusion-check.mjs`).
 ## 7.1.0
 
 ### Curbside UI & story port, Phase 5: full HUD, shop & progress sheets, talk panel, threats

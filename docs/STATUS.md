@@ -47,7 +47,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 
 ## What is left, in suggested order
 
-1. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0; items 9–10 remain.
+1. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0; items 9 and 10 (a pooled occlusion culler, terrain and grass occlusion) built on `main` after 7.0.0, their GPU time still to measure on the P1000.
 2. **Building heights:** revisit them (currently downtown ×1.55, arts ×1.15, others ×1.05). The 7.0 split is done (`docs/SPLIT_7_0.md`) and UI & story port Phases 1–5 are in the game (`6.14.0`–`7.1.0`).
 3. **Known gaps:**
    - **iPhone WebGPU crash after crossing back to a map** (user report, 6.14.0; defended in 6.15.2, not confirmed on an iPhone): after City → Low Key → City by bridge, every frame threw `Render frame error (WebGPU): createCommandEncoder`. Not reproduced headless: 4 crossings in Chromium (SwiftShader WebGPU, phone tier) kept the device, JS heap 105–142 MB, the GPU process 650–750 MB (peak 875 MB), no errors; WebKit isn't installable here. What changed:

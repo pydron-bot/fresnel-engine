@@ -102,6 +102,11 @@ export interface Grass {
   /** Temporarily hide far grass chunks (> maxDist from camera) during normals/depth pre-pass; returns restore callback. */
   prePassCull(camPos: THREE.Vector3, maxDist: number): () => void;
   total(): number;
+  /**
+   * 7.1: the chunks (one instanced batch per 24 m chunk), for `OcclusionCuller.register(m, { whole: true, pad: 1 })`:
+   * a chunk is drawn whole or not at all, bounded by one box round all its blades.
+   */
+  occlusionBatches: THREE.InstancedMesh[];
   /** Free the blade geometries and the shared material; removes the group from its parent. Idempotent. */
   dispose(): void;
 }
@@ -280,6 +285,7 @@ export function buildGrass(world: WorldQuery, wind: WindField, pbr: PbrLibrary):
   return {
     group,
     material,
+    occlusionBatches: chunks.map((c) => c.mesh),
     dispose() {
       if (disposed) return;
       disposed = true;

@@ -140,13 +140,21 @@ within each item (old against new, same probe) hold.
 
 ## Making 6.16's occlusion culler cheaper and broader
 
-### 9. Merge the culler's dispatches
+### 9. Merge the culler's dispatches: built (7.1), GPU time not yet measured
 - Its ~0.2 ms of compute (6 batches) is mostly per-dispatch overhead: ~5 tiny dispatches per batch a frame.
-- Concatenate all batches' sources into shared buffers and run one dispatch per step for every batch. Then a game can
-  register hundreds of buildings cheaply.
+- Built: batches share one pool (source, visibility and indirect-argument buffers). The decision runs once for every
+  batch, the copies once per per-instance layout, and twins read their slice through the indirect draw's
+  `firstInstance` (`indirect-first-instance`; without it, one pool per batch as before). Render Lab's 6 original
+  batches: 30 culler dispatches a frame → 9 (plus the pyramid's 8); with item 10's 26 more batches, 11.
+- Checked on SwiftShader (`scripts/occlusion-headless-check.mjs`): same image with culling on and off, the same
+  counters in pooled and per-batch modes, no WebGPU errors. Still to do: the GPU time on the P1000
+  (`scripts/occlusion-check.mjs`).
 
-### 10. Occlusion for terrain and grass
+### 10. Occlusion for terrain and grass: built (7.1), GPU time not yet measured
 - About half the hidden work in Render Lab's forest is terrain, grass, the GPU swarm and the mud mesh, which 6.16
   can't cull: their shapes are computed in shaders, so CPU bounds can't be trusted.
-- Needs shader-aware bounds: per-chunk height ranges for the CDLOD terrain (`src/webgpu/terrain/terrainLod.ts`), and
-  per-chunk boxes for grass (`src/webgpu/foliage/grass.ts`, 24 m chunks).
+- Built: the culler takes per-instance boxes from the game (`instanceBounds`) and whole batches (`whole`). The CDLOD
+  terrain writes each drawn leaf's box with the exact height range of the baked map its vertex shader samples, skirts
+  and the plaza tuck included (`occlusionBounds`; the quadtree's own LOD boxes come from sparse samples and can miss a
+  peak). Each 24 m grass chunk is culled whole. From Render Lab's forest floor (SwiftShader, Medium): 14.8k of 20.8k
+  submitted instances hidden, 160–175k triangles. The GPU swarm and the mud mesh are still not culled.

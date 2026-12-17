@@ -138,6 +138,10 @@ world.batchG.group.traverse((o) => {
 });
 const grass = buildGrass(WORLD, world.wind, world.pbr);
 scene.add(grass.group);
+// 7.1 (backlog item 10): the quadtree terrain by its leaves' exact boxes, and each grass chunk whole (all its blades
+// or none; the pad covers the wind's sway and the far blades' widening).
+occlusion.register(world.quadtreeTerrain.mesh, { instanceBounds: world.quadtreeTerrain.occlusionBounds });
+for (const m of grass.occlusionBatches) occlusion.register(m, { whole: true, pad: 1 });
 // Skip instanced grass in the water's planar reflection (saves ~15–80 draws per frame in the mirror pass).
 world.notInMirror.push(grass.group);
 world.textures.push(...forest.textures);

@@ -202,6 +202,9 @@ interface QNode {
   maxY: number;
   box: THREE.Box3;
   children: QNode[] | null;
+  /** 7.1: exact height range the vertex shader can produce over this node (from the baked map), skirts included. */
+  occMinY: number;
+  occMaxY: number;
 }
 
 function buildQuadtreeHierarchy(world: WorldQuery, x0: number, z0: number, size: number, depth: number): QNode {
@@ -221,6 +224,8 @@ function buildQuadtreeHierarchy(world: WorldQuery, x0: number, z0: number, size:
     x0, z0, size, depth, minY, maxY,
     box: new THREE.Box3(new THREE.Vector3(x0, minY, z0), new THREE.Vector3(x0 + size, maxY, z0 + size)),
     children: null,
+    occMinY: minY,
+    occMaxY: maxY,
   };
   if (depth < MAX_DEPTH) {
     const hs = size * 0.5;
@@ -234,6 +239,47 @@ function buildQuadtreeHierarchy(world: WorldQuery, x0: number, z0: number, size:
   return node;
 }
 
+/**
+ * Exact vertical bounds for every node, bottom-up: a leaf scans the baked height texels its vertices can sample
+ * (bilinear, one texel of margin), a parent takes its children's union. Skirts drop below by `max(1.2, size × 0.035)`
+ * and the plaza tucks the surface to -0.08 (see `morphPos`). ~0.3 M texel reads once at startup.
+ */
+function fitOcclusionHeights(root: QNode, maps: TerrainMaps, world: WorldQuery): void {
+  const raw = maps.heightNormalTex.image.data as Uint16Array;
+  const heights = new Float32Array(MAP_RES * MAP_RES);
+  for (let i = 0; i < heights.length; i++) heights[i] = THREE.DataUtils.fromHalfFloat(raw[i * 4]);
+  // Texel coordinate of world x under linear filtering of a texture sampled at uv = (x + half) / size.
+  const tex = (x: number) => ((x + TERRAIN_HALF) / TERRAIN_SIZE) * MAP_RES - 0.5;
+  const clampT = (t: number) => Math.max(0, Math.min(MAP_RES - 1, t));
+  const ph = world.plaza.half;
+  const visit = (n: QNode): void => {
+    let lo = Infinity, hi = -Infinity;
+    if (n.children) {
+      for (const c of n.children) { visit(c); lo = Math.min(lo, c.occMinY); hi = Math.max(hi, c.occMaxY); }
+    } else {
+      const i0 = clampT(Math.floor(tex(n.x0)) - 1), i1 = clampT(Math.ceil(tex(n.x0 + n.size)) + 1);
+      const j0 = clampT(Math.floor(tex(n.z0)) - 1), j1 = clampT(Math.ceil(tex(n.z0 + n.size)) + 1);
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const h = heights[j * MAP_RES + i];
+          if (h < lo) lo = h;
+          if (h > hi) hi = h;
+        }
+      }
+      if (n.x0 < ph && n.x0 + n.size > -ph && n.z0 < ph && n.z0 + n.size > -ph) lo = Math.min(lo, -0.08);
+      lo -= Math.max(1.2, n.size * 0.035) + 0.05;
+      hi += 0.05;
+    }
+    if (n.children) {
+      // A parent drawn as a leaf has its own (larger) skirts.
+      lo = Math.min(lo, n.children.reduce((m, c) => Math.min(m, c.occMinY), Infinity) - Math.max(1.2, n.size * 0.035));
+    }
+    n.occMinY = lo;
+    n.occMaxY = hi;
+  };
+  visit(root);
+}
+
 export interface QuadtreeTerrain {
   mesh: THREE.InstancedMesh;
   material: THREE.MeshStandardNodeMaterial;
@@ -245,6 +291,12 @@ export interface QuadtreeTerrain {
   uLodDebug: N & { value: number };
   /** Active leaf count drawn this frame (for diagnostics). */
   leafCount: number;
+  /**
+   * 7.1: each drawn leaf's box (min x, y, z, max x, y, z; world space), rewritten with the leaves every `update`, for
+   * `OcclusionCuller.register(mesh, { instanceBounds })`. The heights are exact: the range of the baked height map the
+   * vertex shader samples over the leaf, skirts and the plaza tuck included.
+   */
+  occlusionBounds: THREE.BufferAttribute;
   update(camera: THREE.Camera, opts: { enabled: boolean; culling: boolean; lodDebug: boolean }): void;
   dispose(): void;
 }
@@ -256,6 +308,9 @@ export interface QuadtreeTerrain {
  */
 export function buildQuadtreeTerrain(world: WorldQuery, maps: TerrainMaps): QuadtreeTerrain {
   const root = buildQuadtreeHierarchy(world, -TERRAIN_HALF, -TERRAIN_HALF, TERRAIN_SIZE, 0);
+  fitOcclusionHeights(root, maps, world);
+  const occArr = new Float32Array(MAX_LEAVES * 6);
+  const occlusionBounds = new THREE.BufferAttribute(occArr, 6);
   const tileGeo = buildTileGeometry();
   // Dynamic per-leaf attribute: (originX, originZ, tileSize, depth + morph * 0.99)
   const nodeArr = new Float32Array(MAX_LEAVES * 4);
@@ -366,6 +421,9 @@ export function buildQuadtreeTerrain(world: WorldQuery, maps: TerrainMaps): Quad
     const morphStart = parentSplit * 0.62;
     const morph = node.depth > 0 ? Math.max(0, Math.min(1, (dist - morphStart) / Math.max(1, parentSplit - morphStart))) : 0;
 
+    const b = leafCount * 6;
+    occArr[b] = node.x0; occArr[b + 1] = node.occMinY; occArr[b + 2] = node.z0;
+    occArr[b + 3] = node.x0 + node.size; occArr[b + 4] = node.occMaxY; occArr[b + 5] = node.z0 + node.size;
     const o = leafCount * 4;
     nodeArr[o] = node.x0;
     nodeArr[o + 1] = node.z0;
@@ -381,6 +439,7 @@ export function buildQuadtreeTerrain(world: WorldQuery, maps: TerrainMaps): Quad
     vWorldNormal,
     uLodDebug,
     leafCount: 0,
+    occlusionBounds,
     update(camera, opts) {
       mesh.visible = opts.enabled;
       uLodDebug.value = opts.lodDebug ? 1 : 0;
@@ -393,6 +452,7 @@ export function buildQuadtreeTerrain(world: WorldQuery, maps: TerrainMaps): Quad
       qt.leafCount = leafCount;
       mesh.count = leafCount;
       nodeAttr.needsUpdate = true;
+      occlusionBounds.needsUpdate = true;
     },
     dispose() {
       tileGeo.dispose();

@@ -1796,14 +1796,16 @@ Habits that keep frames fast:
 
 ---
 
-### 11.4 Occlusion culling (WebGPU, 6.16)
+### 11.4 Occlusion culling (WebGPU, 6.16; pooled, terrain and grass in 7.1)
 
 `OcclusionCuller` (`src/webgpu/core/occlusion.ts`) skips instances hidden behind nearer geometry, on the GPU:
 
 ```ts
 const occlusion = new OcclusionCuller(pipeline.renderer);
 occlusion.register(trees, { pad: 1.2 });   // an InstancedMesh: write instanceMatrix / count as usual
-occlusion.register(bigBlock);              // a plain mesh counts as a batch of one
+occlusion.register(bigBlock);              // a plain mesh: drawn or not, as a whole
+occlusion.register(grassChunk, { whole: true, pad: 1 });   // one box round every instance: all of them or none
+occlusion.register(terrain.mesh, { instanceBounds: terrain.occlusionBounds });   // boxes the game writes per instance
 pipeline.setDeps({ ...deps, occlusion });  // buildPost(…, { …deps, occlusion }) without GamePipeline
 pipeline.set('occlusion', true);           // on by default from Medium up; Phone and Low default off
 ```
@@ -1822,11 +1824,22 @@ What to know:
 - **Only the culled camera's passes skip instances.** Shadow maps, mirrors, probes, other cameras and orthographic
   (top-down) views draw the whole batch. Each batch gets a twin child mesh for the culled view
   (`setRenderObjectFunction`).
-- **Bounds must hold the mesh.** The test uses the geometry's bounding box per instance, grown by `pad` (default
-  5 cm, 55 cm when the material moves vertices). Don't register terrain displaced in a shader, GPU-placed particles,
-  skinned or morphing meshes. Multi-material meshes are skipped.
-- **Cost:** about 0.2 ms of compute on a Quadro P1000 for 6 batches (a pyramid plus a few tiny dispatches per batch).
-  Register instanced batches and heavy meshes, not every prop.
+- **Bounds must hold the mesh**, after the vertex shader. Three kinds:
+  - default: the geometry's bounding box per instance, grown by `pad` (5 cm, 55 cm when the material moves vertices);
+  - `whole: true`: one box round all the instances (recomputed when `instanceMatrix` changes), and the batch is drawn
+    whole or not at all. No per-instance work: for dense batches of small things, such as Render Lab's 24 m grass
+    chunks (`grass.occlusionBatches`). A plain mesh is always whole. The batch may swap its index buffer (near / far
+    blades) without a rebuild;
+  - `instanceBounds`: a `BufferAttribute` of 6 floats an instance (min xyz, max xyz, mesh-local) that the game writes
+    with the instances, for geometry a shader places. The quadtree terrain provides one (`occlusionBounds`): each
+    leaf's box with the exact height range of the baked map its vertex shader samples, skirts included.
+  GPU-placed particles, skinned and morphing meshes can't be registered; multi-material meshes are skipped.
+- **Cost (7.1):** batches share one pool: one decision dispatch for all of them, one copy pass per per-instance
+  layout, one previous-matrix copy and one counter read-back, plus the pyramid. Render Lab's 32 batches (trees,
+  flowers, reeds, the terrain, 25 grass chunks) take 19 dispatches a frame (8 of them the pyramid at 640×360); 6.16
+  took 5 per batch. This needs `indirect-first-instance` (most desktop GPUs; check `occlusion.merged`): without it every
+  batch is a pool of its own: 2 dispatches a frame for a whole batch, 5 for the others (93 for Render Lab). Register or unregister at
+  load time: either rebuilds the culler's kernels.
 - **Draws don't go down:** each batch still issues its indirect draw (empty when everything is culled). Triangles
   and vertex/shading work do.
 - **A depth pre-pass is required.** With `occlusion` on, the chain keeps the pre-pass even where `mobileBandwidth`
@@ -1840,7 +1853,9 @@ What to know:
   façades: occlusion saves nothing measurable there (`docs/OCCLUSION_STUDY.md`), so Curbside doesn't register its
   batches.
 - **Check it** with `scripts/occlusion-check.mjs` (real GPU). It compares screenshots with culling on and off,
-  standing and along a moving path, and times both. To measure a new scene first, use `scripts/occlusion-probe.mjs`.
+  standing and along a moving path, and times both. `scripts/occlusion-headless-check.mjs` runs the same comparison
+  and the counters on SwiftShader, on any box (no timings). To measure a new scene first, use
+  `scripts/occlusion-probe.mjs`.
 
 ### 11.5 View culling of instanced batches (6.17)
 

@@ -106,3 +106,24 @@ The study's recommendation, per-instance frustum culling of the city-wide batche
 pass, culling off → on (`scripts/view-cull-check.mjs`): idle 2.09 → 1.83 ms (the study's off-screen bound: 2.00 →
 1.80), chase 2.12 → 2.01 (study: 2.07 → 1.60; a moving view, a different moment of the auto-demo), fpview 2.50 →
 2.40, hoodview 2.22 → 2.07, chaseview 2.43 → 2.29 (study at street level: 0.02–0.05 ms). See CHANGELOG 6.17.0.
+
+## Follow-up: pooled culler, terrain and grass (7.1)
+
+Backlog items 9 and 10 (`docs/OPTIMIZATION_BACKLOG.md`). Checked on SwiftShader WebGPU
+(`scripts/occlusion-headless-check.mjs`, Render Lab Medium at 640×360, orbit, wind and clock frozen; culling switched
+with the culler's `active` flag, so the chain is the same). No real GPU was available, so there are no timings yet.
+
+| Spot | Submitted | Off-screen | Hidden | Drawn | Triangles occluded | Pixels > 48/255 apart, on vs off |
+|---|---|---|---|---|---|---|
+| forest clearing 3 | 20,777 | 335 | 14,817 | 5,625 | 159–174k | 0.12–0.14% |
+| meadow | 67,265 | 45,101 | 270 | 21,894 | 79k | 0.12% |
+| hillside | 25,291 | 25,039 | 0 | 252 | 0 | 0.21% |
+| overview | 20,626 | 126 | 1 | 20,499 | 0.2k | 0.12% |
+
+- The pixel differences are the stats line (frame time) and frame-to-frame grain; the scene matches.
+- 32 batches (4 tree LODs, reeds, flowers, the terrain, 25 grass chunks) in one pool: 19 dispatches a frame, 8 of
+  them the pyramid. Forcing one pool per batch (a device without `indirect-first-instance`): 93 dispatches, the same
+  counters.
+- Still to do: the GPU time on the P1000 with `scripts/occlusion-check.mjs`, to see how much of the study's oracle
+  (2.6–3.3 ms in the forest) the terrain and grass recover.
+
