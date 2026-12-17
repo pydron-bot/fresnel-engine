@@ -1,6 +1,6 @@
 /**
  * GPU occlusion culling for instanced batches (two-phase Hi-Z, WebGPU only). 6.16.0; pooled, whole-batch and
- * per-instance bounds in 7.1.0.
+ * per-instance bounds in 7.2.0.
  *
  *   const occlusion = new OcclusionCuller(renderer);
  *   occlusion.register(treesLod0, { pad: 1.2 });                       // any THREE.InstancedMesh, written as usual
@@ -19,7 +19,7 @@
  * so a box behind it is hidden this frame: nothing pops. A newly visible instance is drawn by the main pass in the
  * same frame; it is only missing from that frame's pre-pass depth (AO / SSR there, for one frame).
  *
- * Batches are culled in pools (7.1, backlog item 9): one set of source, visibility and indirect-argument buffers for
+ * Batches are culled in pools (7.2, backlog item 9): one set of source, visibility and indirect-argument buffers for
  * all of them, so the decision kernel, the previous-matrix copy and the counter read-back run once a frame for the
  * pool, and the gather kernels once per per-instance layout, not once per batch. Each twin draws its slice of its
  * layout's output buffers through the indirect draw's `firstInstance`, which needs `indirect-first-instance`; on a
@@ -187,7 +187,7 @@ export interface OcclusionStats {
   /** Triangles of the instances drawn by the culled camera, and those removed by occlusion. */
   trianglesDrawn: number;
   trianglesOccluded: number;
-  /** 7.1: compute dispatches the culler issued last frame (pyramid levels included), and its pools. */
+  /** 7.2: compute dispatches the culler issued last frame (pyramid levels included), and its pools. */
   dispatches: number;
   pools: number;
 }
@@ -340,7 +340,7 @@ class Group {
 
 /**
  * Batches culled together: shared source, visibility and argument buffers, so the decision, the previous-matrix copy
- * and the counter read-back run once for the pool, and the gathers once per per-instance layout (7.1, backlog item 9).
+ * and the counter read-back run once for the pool, and the gathers once per per-instance layout (7.2, backlog item 9).
  * A twin draws its part of its group's output with an indirect `firstInstance` offset (`indirect-first-instance`);
  * without that feature every batch gets a pool of its own, which is 6.16's layout.
  */

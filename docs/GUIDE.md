@@ -1796,7 +1796,7 @@ Habits that keep frames fast:
 
 ---
 
-### 11.4 Occlusion culling (WebGPU, 6.16; pooled, terrain and grass in 7.1)
+### 11.4 Occlusion culling (WebGPU, 6.16; pooled, terrain and grass in 7.2)
 
 `OcclusionCuller` (`src/webgpu/core/occlusion.ts`) skips instances hidden behind nearer geometry, on the GPU:
 
@@ -1834,7 +1834,7 @@ What to know:
     with the instances, for geometry a shader places. The quadtree terrain provides one (`occlusionBounds`): each
     leaf's box with the exact height range of the baked map its vertex shader samples, skirts included.
   GPU-placed particles, skinned and morphing meshes can't be registered; multi-material meshes are skipped.
-- **Cost (7.1):** batches share one pool: one decision dispatch for all of them, one copy pass per per-instance
+- **Cost (7.2):** batches share one pool: one decision dispatch for all of them, one copy pass per per-instance
   layout, one previous-matrix copy and one counter read-back, plus the pyramid. Render Lab's 32 batches (trees,
   flowers, reeds, the terrain, 25 grass chunks) take 19 dispatches a frame (8 of them the pyramid at 640×360); 6.16
   took 5 per batch. This needs `indirect-first-instance` (most desktop GPUs; check `occlusion.merged`): without it every

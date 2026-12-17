@@ -1,5 +1,5 @@
 /**
- * 7.1 (backlog item 10): occlusion bounds for shader-placed geometry. The quadtree terrain's per-leaf boxes must hold
+ * 7.2 (backlog item 10): occlusion bounds for shader-placed geometry. The quadtree terrain's per-leaf boxes must hold
  * every height its vertex shader can sample (bilinear from the baked 512² map, skirts, the plaza tuck); grass chunks
  * expose one batch each for whole-chunk culling.
  */

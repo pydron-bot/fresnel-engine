@@ -202,7 +202,7 @@ interface QNode {
   maxY: number;
   box: THREE.Box3;
   children: QNode[] | null;
-  /** 7.1: exact height range the vertex shader can produce over this node (from the baked map), skirts included. */
+  /** 7.2: exact height range the vertex shader can produce over this node (from the baked map), skirts included. */
   occMinY: number;
   occMaxY: number;
 }
@@ -292,7 +292,7 @@ export interface QuadtreeTerrain {
   /** Active leaf count drawn this frame (for diagnostics). */
   leafCount: number;
   /**
-   * 7.1: each drawn leaf's box (min x, y, z, max x, y, z; world space), rewritten with the leaves every `update`, for
+   * 7.2: each drawn leaf's box (min x, y, z, max x, y, z; world space), rewritten with the leaves every `update`, for
    * `OcclusionCuller.register(mesh, { instanceBounds })`. The heights are exact: the range of the baked height map the
    * vertex shader samples over the leaf, skirts and the plaza tuck included.
    */

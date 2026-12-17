@@ -140,7 +140,7 @@ within each item (old against new, same probe) hold.
 
 ## Making 6.16's occlusion culler cheaper and broader
 
-### 9. Merge the culler's dispatches: done (measured on the P1000)
+### 9. Merge the culler's dispatches: done in 7.2.0 (measured on the P1000)
 - Its ~0.2 ms of compute (6 batches) is mostly per-dispatch overhead: ~5 tiny dispatches per batch a frame.
 - Built: batches share one pool (source, visibility and indirect-argument buffers). The decision runs once for every
   batch, the copies once per per-instance layout, and twins read their slice through the indirect draw's
@@ -152,7 +152,7 @@ within each item (old against new, same probe) hold.
   +0.19–0.20 ms a frame for 32 batches in one pool, against +0.22–0.23 ms for 6 batches before. Cheaper with 5×
   the batches: hundreds of batches are now affordable.
 
-### 10. Occlusion for terrain and grass: done (measured on the P1000; no measurable frame-time gain on High)
+### 10. Occlusion for terrain and grass: done in 7.2.0 (measured on the P1000; no measurable frame-time gain on High)
 - About half the hidden work in Render Lab's forest is terrain, grass, the GPU swarm and the mud mesh, which 6.16
   can't cull: their shapes are computed in shaders, so CPU bounds can't be trusted.
 - Built: the culler takes per-instance boxes from the game (`instanceBounds`) and whole batches (`whole`). The CDLOD

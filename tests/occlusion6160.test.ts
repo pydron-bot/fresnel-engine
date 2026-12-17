@@ -153,7 +153,7 @@ describe('OcclusionCuller', () => {
   });
 });
 
-describe('OcclusionCuller pools (7.1, backlog item 9)', () => {
+describe('OcclusionCuller pools (7.2, backlog item 9)', () => {
   const cam = () => new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 500);
   const frame = (occ: OcclusionCuller) => { occ.beginDepthPass(cam()); occ.endDepthPass(new THREE.DepthTexture(320, 180)); };
 
@@ -257,7 +257,7 @@ describe('OcclusionCuller pools (7.1, backlog item 9)', () => {
   });
 });
 
-describe('OcclusionCuller bounds (7.1, backlog item 10)', () => {
+describe('OcclusionCuller bounds (7.2, backlog item 10)', () => {
   it('whole: the twin draws the batch\'s own instance data, all of it or none; an index swap needs no rebuild', () => {
     const f = fakeRenderer(true, true);
     const occ = new OcclusionCuller(f.r);

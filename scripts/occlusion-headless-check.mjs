@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Occlusion culling check on any box (7.1): Render Lab on SwiftShader WebGPU, orbit / wind / clock frozen, the camera
+ * Occlusion culling check on any box (7.2): Render Lab on SwiftShader WebGPU, orbit / wind / clock frozen, the camera
  * pinned at fixed spots. Per spot: the culler's counters, and a screenshot with culling on and one with it off (the
  * culler's `active` flag: same chain), compared pixel by pixel. Waits are counted in frames (SwiftShader draws a frame
  * every few seconds). WebGPU errors are listed. GPU times need a real GPU: `scripts/occlusion-check.mjs`.

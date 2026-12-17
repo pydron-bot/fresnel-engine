@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.2.0
 
 ### Occlusion culling: pooled, and terrain and grass culled too (backlog items 9 and 10)
 - **One pool for every batch** (`OcclusionCuller`): shared source, visibility and indirect-argument buffers. The

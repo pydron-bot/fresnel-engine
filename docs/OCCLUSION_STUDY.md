@@ -107,7 +107,7 @@ pass, culling off → on (`scripts/view-cull-check.mjs`): idle 2.09 → 1.83 ms 
 1.80), chase 2.12 → 2.01 (study: 2.07 → 1.60; a moving view, a different moment of the auto-demo), fpview 2.50 →
 2.40, hoodview 2.22 → 2.07, chaseview 2.43 → 2.29 (study at street level: 0.02–0.05 ms). See CHANGELOG 6.17.0.
 
-## Follow-up: pooled culler, terrain and grass (7.1)
+## Follow-up: pooled culler, terrain and grass (7.2)
 
 Backlog items 9 and 10 (`docs/OPTIMIZATION_BACKLOG.md`). Checked on SwiftShader WebGPU
 (`scripts/occlusion-headless-check.mjs`, Render Lab Medium at 640×360, orbit, wind and clock frozen; culling switched

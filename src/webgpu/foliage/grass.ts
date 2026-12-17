@@ -103,7 +103,7 @@ export interface Grass {
   prePassCull(camPos: THREE.Vector3, maxDist: number): () => void;
   total(): number;
   /**
-   * 7.1: the chunks (one instanced batch per 24 m chunk), for `OcclusionCuller.register(m, { whole: true, pad: 1 })`:
+   * 7.2: the chunks (one instanced batch per 24 m chunk), for `OcclusionCuller.register(m, { whole: true, pad: 1 })`:
    * a chunk is drawn whole or not at all, bounded by one box round all its blades.
    */
   occlusionBatches: THREE.InstancedMesh[];
