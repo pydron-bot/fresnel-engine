@@ -93,4 +93,21 @@ export {
   type HybridTrackingTelemetry,
   type LocomotionModifiers,
 } from '../../physics/dmsHybridTracking';
+export {
+  TinyMlpPolicy,
+  LatentMotionManifold,
+  DmsLearnedTracker,
+  distillMlpPolicy,
+  buildDefaultResidualPolicy,
+  DEFAULT_LEARNED_STYLE,
+  LEARNED_OBS_DIM,
+  LEARNED_ACTION_DIM,
+  type MlpActivation,
+  type TinyMlpLayerSpec,
+  type TinyMlpSpec,
+  type DistillOptions,
+  type AcrobaticManeuver,
+  type LearnedStyleParams,
+  type LearnedTrackerTelemetry,
+} from '../../physics/dmsLearnedPolicy';
 export * from '../../assets/humanoid/index';

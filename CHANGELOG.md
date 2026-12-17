@@ -1,5 +1,16 @@
 # Changelog
 
+## 7.8.0
+
+### Dynamic Motion Synthesis — Phase 4: Lightweight Learned Policy & Latent Motion Manifolds
+- Added `TinyMlpPolicy`, `LatentMotionManifold`, `DmsLearnedTracker`, `distillMlpPolicy`, and `buildDefaultResidualPolicy` (`src/physics/dmsLearnedPolicy.ts`, exported from `fresnel-engine/characters`):
+  - **Zero-Allocation MLP Policy Runtime (`TinyMlpPolicy`):** deterministic `Float32Array` neural inference (`< 0.05 ms` per call) with input normalization and compact binary serialization (`~5.6 KB` for the `12 → 24 → 42` residual stabilizer, well under the `100 KB` budget).
+  - **Deterministic Offline Distillation (`distillMlpPolicy`):** zero-dependency TypeScript teacher-to-student backprop trainer with reproducible seeding.
+  - **Ye & Liu Latent Motion Manifolds (`LatentMotionManifold`) + `DmsLearnedTracker`:** style-parameterized (`athleticism`, `tuck`, `speed`) acrobatic transitions (**Dive roll**, **Vault barrier** with automatic hand-plant pin, and **Spin recovery**) with seamless handoff into `DmsSupervisor` balance/get-up on completion.
+- Added `tests/dmsLearnedPolicy.test.ts` (5 tests: `< 100 KB` weight size & `< 0.10 ms` inference & binary round-trip, deterministic distillation MSE reduction, style modulation, full XPBD execution of all 3 maneuvers with zero NaNs, and `< 0.40 ms/frame` CPU budget).
+- Added a low vault barrier, **Dive roll / Vault barrier / Spin recovery (Learned MLP)** scenarios, **Phase 4: Learned Policy Style** sliders, and a one-click **Export debug JSON** snapshot button (`window.__fresnel.exportDebug()`) into `examples/features/active-ragdoll/`.
+- Fixed `CharacterActor.resetPose()` leaving un-keyframed humanoid bones (`thighL/R`, `shinL/R`, `upperArmL/R`, etc.) in their last ragdoll rotations by snapshotting every bone's rest `position` and `quaternion` in `attachSkinnedModel()` and restoring them before restarting `idle`.
+
 ## 7.7.0
 
 ### Dynamic Motion Synthesis — Phase 3: Partial-Body Physics, Feedback Error Learning & Modular Locomotion Modifiers

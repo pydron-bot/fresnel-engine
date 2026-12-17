@@ -17,7 +17,9 @@ import {
   ArticulatedHumanoid,
   CharacterActor,
   DmsHybridTracker,
+  DmsLearnedTracker,
   DmsSupervisor,
+  type AcrobaticManeuver,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
   RagdollBudgetPool,
@@ -129,6 +131,16 @@ for (let i = 0; i < STAIR_STEPS; i++) {
   mesh.receiveShadow = true;
   scene.add(mesh);
 }
+const VAULT_BOX: BoxCollider3D = { cx: 1.8, cy: 0.46, cz: 1.4, hx: 0.75, hy: 0.46, hz: 0.14, friction: 0.65 };
+xpbdBoxes.push(VAULT_BOX);
+const vaultMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(VAULT_BOX.hx * 2, VAULT_BOX.hy * 2, VAULT_BOX.hz * 2),
+  new THREE.MeshStandardNodeMaterial({ color: 0x0ea5e9, roughness: 0.55 }),
+);
+vaultMesh.position.set(VAULT_BOX.cx, VAULT_BOX.cy, VAULT_BOX.cz);
+vaultMesh.castShadow = true;
+vaultMesh.receiveShadow = true;
+scene.add(vaultMesh);
 const xpbdEnv = { heightAt, boxes: xpbdBoxes, cylinders: xpbdCylinders };
 
 // ---- Build an in-memory 18-bone procedural humanoid template (zero network fetch)
@@ -198,6 +210,7 @@ scene.add(xpbdVisual.root);
 let xpbdActive = false;
 let xpbdDmsEnabled = false;
 let xpbdHybridEnabled = false;
+let xpbdLearnedEnabled = false;
 let xpbdPushFrames = 0;
 const xpbdPushImpulse = new THREE.Vector3();
 xpbdVisual.root.visible = false;
@@ -211,6 +224,9 @@ hybridMixer.clipAction(hybridWalkClip).play();
 const hybridWalkDuration = Math.max(0.1, hybridWalkClip.duration);
 let hybridPhase = 0;
 const hybridTracker = new DmsHybridTracker({ mode: 'partialUpper', enableFel: true });
+
+// Phase 4: lightweight distilled MLP + latent manifold acrobatic tracker (~5.6 KB weights)
+const learnedTracker = new DmsLearnedTracker();
 
 // ---- Actors: 1 hero + up to 10 pooled crowd dummies, all built upfront for zero mid-game compiles
 const MAX_CROWD = 10;
@@ -313,6 +329,8 @@ function resetAll(): void {
   xpbdActive = false;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
+  learnedTracker.stop(xpbdSim);
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = false;
@@ -323,6 +341,7 @@ function triggerXpbdStairs(): void {
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
@@ -347,6 +366,7 @@ function triggerXpbdShove(heavy = false): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
   xpbdDms.reset(0);
@@ -360,6 +380,7 @@ function triggerDmsShot(): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
@@ -378,6 +399,7 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   xpbdSim.resetStanding(0, 0, 0.4, 0);
@@ -390,6 +412,7 @@ function triggerDmsGrab(): void {
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
   xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   // Place beside the 2.6 m platform's +X edge so hands reach up and latch on
@@ -405,6 +428,7 @@ function triggerHybridWalk(withFlinch = true): void {
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = true;
+  xpbdLearnedEnabled = false;
   xpbdPushFrames = 0;
   xpbdSim.clearAllPins();
   xpbdVisual.root.visible = true;
@@ -420,6 +444,26 @@ function triggerHybridWalk(withFlinch = true): void {
     hybridTracker.triggerUpperBodyFlinch(xpbdSim, new THREE.Vector3(-0.35, 0.08, -0.92), 24);
   }
   hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
+}
+
+function triggerLearnedManeuver(maneuver: AcrobaticManeuver): void {
+  xpbdActive = true;
+  xpbdDmsEnabled = false;
+  xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = true;
+  xpbdPushFrames = 0;
+  xpbdSim.clearAllPins();
+  xpbdVisual.root.visible = true;
+  learnedTracker.style.athleticism = Number(lab.get('styleAth'));
+  learnedTracker.style.tuck = Number(lab.get('styleTuck'));
+  if (maneuver === 'vault') {
+    xpbdSim.resetStanding(VAULT_BOX.cx, 0, VAULT_BOX.cz - 0.72, 0);
+    learnedTracker.start(xpbdSim, 'vault', 0, new THREE.Vector3(VAULT_BOX.cx - 0.18, VAULT_BOX.cy + VAULT_BOX.hy, VAULT_BOX.cz));
+  } else {
+    xpbdSim.resetStanding(0, 0, -0.4, 0);
+    learnedTracker.start(xpbdSim, maneuver, 0);
+  }
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
 }
 
 function acquireFor(d: DemoActor): void {
@@ -487,7 +531,11 @@ const lab = createLab('active-ragdoll', [
       { id: 'dmsFire', label: 'DMS On fire (flail)', onClick: () => triggerDmsStatus('onFire') },
       { id: 'dmsGrab', label: 'DMS Ledge grab (pin)', onClick: triggerDmsGrab },
       { id: 'dmsHybrid', label: 'Hybrid walk + flinch (FEL)', onClick: () => triggerHybridWalk(true) },
+      { id: 'dmsDiveRoll', label: 'Dive roll (Learned MLP)', onClick: () => triggerLearnedManeuver('diveRoll') },
+      { id: 'dmsVault', label: 'Vault barrier (Learned MLP)', onClick: () => triggerLearnedManeuver('vault') },
+      { id: 'dmsSpin', label: 'Spin recovery (Learned MLP)', onClick: () => triggerLearnedManeuver('spinRecovery') },
       { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
+      { id: 'exportDebug', label: 'Export debug JSON', onClick: downloadDebugSnapshot },
     ],
   },
   { kind: 'section', label: 'Solver & Body' },
@@ -587,6 +635,9 @@ const lab = createLab('active-ragdoll', [
   { kind: 'slider', id: 'modInjury', label: 'Injury limp', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
   { kind: 'slider', id: 'modFatigue', label: 'Fatigue / hunch', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
   { kind: 'slider', id: 'modDrag', label: 'Surface drag (mud)', min: 0, max: 1, step: 0.05, value: 0, onInput: () => {} },
+  { kind: 'section', label: 'Phase 4: Learned Policy Style' },
+  { kind: 'slider', id: 'styleAth', label: 'Athleticism', min: 0, max: 1, step: 0.05, value: 0.75, onInput: () => {} },
+  { kind: 'slider', id: 'styleTuck', label: 'Tuck tightness', min: 0, max: 1, step: 0.05, value: 0.8, onInput: () => {} },
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
 
@@ -626,7 +677,18 @@ const loop = new EngineLoop({
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
       }
-      if (xpbdHybridEnabled) {
+      if (xpbdLearnedEnabled) {
+        learnedTracker.style.athleticism = Number(lab.get('styleAth'));
+        learnedTracker.style.tuck = Number(lab.get('styleTuck'));
+        const done = learnedTracker.step(xpbdSim, scaledDt, xpbdEnv);
+        if (done) {
+          // Seamless handoff into DMS Supervisor balance / physical get-up after landing
+          xpbdLearnedEnabled = false;
+          xpbdDmsEnabled = true;
+          xpbdDms.reset(0);
+        }
+        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+      } else if (xpbdHybridEnabled) {
         hybridMixer.update(scaledDt);
         hybridAnimRig.root.updateMatrixWorld(true);
         hybridPhase = (hybridPhase + scaledDt / hybridWalkDuration) % 1;
@@ -669,7 +731,14 @@ const loop = new EngineLoop({
         if (d.actor.activeRagdoll.config.mode === 'simple') simpleCount++;
       }
       const activeCount = ragCount - simpleCount;
-      if (xpbdActive && xpbdHybridEnabled) {
+      if (xpbdActive && xpbdLearnedEnabled) {
+        const ltel = learnedTracker.getTelemetry();
+        lab.setStats(
+          `${(1000 / emaMs).toFixed(0)} fps · Learned MLP (${ltel.maneuver} ${(ltel.phase * 100).toFixed(0)}%)` +
+          ` · infer ${ltel.inferenceMs.toFixed(3)} ms · ${(ltel.weightBytes / 1024).toFixed(1)} KB` +
+          ` · ${lastCpuMs.toFixed(2)} ms CPU`,
+        );
+      } else if (xpbdActive && xpbdHybridEnabled) {
         const htel = hybridTracker.getTelemetry();
         lab.setStats(
           `${(1000 / emaMs).toFixed(0)} fps · Hybrid (${htel.mode})` +
@@ -703,6 +772,84 @@ const loop = new EngineLoop({
 loop.start();
 await load.done();
 
+function buildDebugSnapshot() {
+  const r3 = (n: number) => Number(n.toFixed(4));
+  const v3 = (v: THREE.Vector3) => [r3(v.x), r3(v.y), r3(v.z)];
+  const q4 = (q: THREE.Quaternion) => [r3(q.x), r3(q.y), r3(q.z), r3(q.w)];
+  return {
+    timestamp: new Date().toISOString(),
+    backend: pipeline.backendName,
+    tier: pipeline.tier,
+    simTime: r3(simTime),
+    frames,
+    cpuMs: r3(lastCpuMs),
+    xpbd: {
+      active: xpbdActive,
+      dmsEnabled: xpbdDmsEnabled,
+      hybridEnabled: xpbdHybridEnabled,
+      learnedEnabled: xpbdLearnedEnabled,
+      dmsTelemetry: xpbdDmsEnabled ? xpbdDms.getTelemetry() : null,
+      hybridTelemetry: xpbdHybridEnabled ? hybridTracker.getTelemetry() : null,
+      learnedTelemetry: xpbdLearnedEnabled ? learnedTracker.getTelemetry() : null,
+      pins: xpbdSim.pins.map((p, i) => ({
+        slot: i,
+        active: p.active,
+        bodyIndex: p.bodyIndex,
+        lastForce: r3(p.lastForce),
+        worldTarget: v3(p.worldTarget),
+      })),
+      bodies: xpbdSim.bodies.map((b) => ({
+        bone: b.bone,
+        pos: v3(b.pos),
+        vel: v3(b.vel),
+        quat: q4(b.quat),
+        angVel: v3(b.angVel),
+        inContact: b.inContact,
+        kinematic: b.kinematic,
+      })),
+    },
+    actors: actors.map((d, idx) => {
+      const bones: Record<string, { pos: number[]; quat: number[] }> = {};
+      d.skinned.root.traverse((o) => {
+        if ((o as THREE.Bone).isBone || o.name === 'root' || o.name === 'hips') {
+          bones[o.name] = { pos: v3(o.position), quat: q4(o.quaternion) };
+        }
+      });
+      const joints: number[][] = [];
+      const jTmp = new THREE.Vector3();
+      for (let ji = 0; ji < RAGDOLL_JOINTS.COUNT; ji++) {
+        joints.push(v3(d.actor.getJointPosition(ji, jTmp)));
+      }
+      return {
+        index: idx,
+        isHero: d.isHero,
+        visible: d.actor.group.visible,
+        position: v3(d.actor.position),
+        yaw: r3(d.actor.yaw),
+        speed: r3(d.actor.speed),
+        ragdoll: d.actor.ragdoll,
+        telemetry: d.actor.getRagdollTelemetry(),
+        skinnedRootPos: v3(d.skinned.root.position),
+        skinnedRootQuat: q4(d.skinned.root.quaternion),
+        joints,
+        bones,
+      };
+    }),
+  };
+}
+
+function downloadDebugSnapshot(): void {
+  const snap = buildDebugSnapshot();
+  const json = JSON.stringify(snap, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `active-ragdoll-debug-${Date.now()}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({
     backend: pipeline.backendName,
@@ -714,6 +861,7 @@ await load.done();
     cpuMs: Number(lastCpuMs.toFixed(2)),
     ...pipeline.stats,
   }),
+  exportDebug: buildDebugSnapshot,
   triggerCarHit,
   triggerFall,
   triggerShoulderShot,

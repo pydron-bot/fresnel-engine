@@ -185,6 +185,9 @@ export class CharacterActor {
   private humanoidHipY = 0.9;
   /** Bone rotations when the ragdoll ended: the stand-up blends from these to the clip. */
   private readonly ragdollLocal = new Map<HumanoidBone, THREE.Quaternion>();
+  /** Initial rest-pose local position & quaternion per bone (captured on attach for clean `resetPose()`). */
+  private readonly humanoidRestPos = new Map<HumanoidBone, THREE.Vector3>();
+  private readonly humanoidRestQuat = new Map<HumanoidBone, THREE.Quaternion>();
   /** Riding (`mount`): what the skinned model sits on, and its meshes' own shadow flags to give back. */
   private mountParent: THREE.Object3D | null = null;
   private readonly mountShadows = new Map<THREE.Object3D, boolean>();
@@ -436,13 +439,26 @@ export class CharacterActor {
     this.gaitPhase = 0;
     this.grounded = true;
     this.ragdollLocal.clear();
+    if (this.humanoid) {
+      for (const [name, bone] of this.humanoid) {
+        const rp = this.humanoidRestPos.get(name);
+        const rq = this.humanoidRestQuat.get(name);
+        if (rp) bone.position.copy(rp);
+        if (rq) bone.quaternion.copy(rq);
+      }
+    }
     if (this.mixer) {
-      if (this.actions['getupfast']) this.actions['getupfast'].stop();
+      this.mixer.stopAllAction();
       if (this.actions['idle']) {
         this.activeClip = '';
         this.playClip('idle', 0, 1);
       }
       this.mixer.update(0.016);
+    }
+    if (this.skinnedRoot) {
+      this.skinnedRoot.position.set(0, 0, 0);
+      this.skinnedRoot.quaternion.identity();
+      this.skinnedRoot.updateMatrixWorld(true);
     }
     this.evaluateIK(this.joints, 0);
     for (let i = 0; i < J_COUNT; i++) {
@@ -818,10 +834,17 @@ export class CharacterActor {
     this.humanoid = null;
     this.humanoidAxis.clear();
     this.ragdollLocal.clear();
+    this.humanoidRestPos.clear();
+    this.humanoidRestQuat.clear();
     if (root && isHumanoidRig(root)) {
       const map = new Map<HumanoidBone, THREE.Object3D>();
       root.traverse((o) => {
-        if (o.name in HUMANOID_CLEARANCE || o.name === 'root') map.set(o.name as HumanoidBone, o);
+        if (o.name in HUMANOID_CLEARANCE || o.name === 'root') {
+          const bn = o.name as HumanoidBone;
+          map.set(bn, o);
+          this.humanoidRestPos.set(bn, o.position.clone());
+          this.humanoidRestQuat.set(bn, o.quaternion.clone());
+        }
       });
       this.humanoid = map;
       for (const seg of HUMANOID_RAGDOLL) {
