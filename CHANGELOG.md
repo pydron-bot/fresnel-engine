@@ -1,5 +1,22 @@
 # Changelog
 
+## 7.4.1
+
+### Curbside: controls and HUD layout fixes (`examples/curbside-city/`)
+- **Space no longer fires in the car on first load.** The session starts in the car, but `CurbsideInput` started in
+  the `'foot'` context, so until the first exit and re-entry Space was both the handbrake and fire/punch. The
+  context now follows the starting `onFoot` state.
+- **The HUD stacks from measured edges, not fixed offsets** (`game.ts` writes `--topbar-bottom`, `--speedo-bottom`,
+  `--hud-right-bottom`, `--hud-score-bottom` from a `ResizeObserver`):
+  - top right: speedo, then the weapon pill, then the score HUD (score, BEST, cash counter), which was pinned at a
+    fixed top and drew over the speedo; on a narrow screen the radar goes under them;
+  - top left: the info panel goes under the pill bar however many rows it wraps to (it was covered by the second
+    row on a narrow screen), and scrolls inside itself on a short landscape phone instead of running off the bottom.
+- **The pill bar keeps to the left half on every device**, not only on touch: the ❚❚ pause button owns the top
+  centre and drew over the Talk / Debug pills on a desktop.
+- Checked headless at 1955×1080, 1280×720 and 844×390: no HUD element overlaps another. Not covered: portrait
+  (touch shows the rotate overlay) and the info panel opened over the touch-mode radar (closed by default on touch).
+
 ## 7.4.0
 
 ### Dynamic Motion Synthesis — Phase 0: 15-body XPBD Articulated Rigid-Body Solver

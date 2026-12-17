@@ -3814,26 +3814,39 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Phase 5 (UI port): 1:1 ProgressHud, ShopSheet, StatsSheet, ResultsCard, TalkPanel, ThreatIndicators,
   // and Engine UI Kit Phase 2 HUD widgets (Wanted, Score, Area, Stamp).
   scoreHud = new ScoreHudWidget(document.body);
-  // The top-right corner stacks the speedo, the weapon pill and the score HUD: each goes under the one above it,
-  // whatever their heights (the armour meter appears and goes, weapon names vary) and the safe-area inset.
+  // The HUD stacks from measured edges, not fixed offsets, whatever the heights (the pill bar wraps to more rows on a
+  // narrow screen, the armour meter appears and goes, weapon names vary) and the safe-area insets:
+  //  - left: the #hud panel goes under the pill bar (--topbar-bottom);
+  //  - right: the speedo, then the weapon pill (--speedo-bottom), then the score HUD (--hud-right-bottom), then on a
+  //    narrow screen the radar (--hud-score-bottom).
+  // Each property is set before the next element is measured: reading a rect after setProperty lays out afresh.
   {
+    const topbarEl = document.getElementById('topbar');
     const speedoEl = document.getElementById('speedo');
     const weaponEl = document.getElementById('weapon-hud');
+    const scoreEl = scoreHud.root;
     const rootStyle = document.documentElement.style;
-    const stackRight = (): void => {
-      const s = speedoEl?.getBoundingClientRect();
-      if (s && s.height > 0) rootStyle.setProperty('--speedo-bottom', `${Math.ceil(s.bottom)}px`);
-      const w = weaponEl?.getBoundingClientRect();
-      const bottom = Math.max(s && s.height > 0 ? s.bottom : 0, w && w.height > 0 ? w.bottom : 0);
-      if (bottom > 0) rootStyle.setProperty('--hud-right-bottom', `${Math.ceil(bottom)}px`);
+    const bottomOf = (el: HTMLElement | null): number => {
+      const r = el?.getBoundingClientRect();
+      return r && r.height > 0 ? Math.ceil(r.bottom) : 0;
+    };
+    const setPx = (name: string, v: number): void => {
+      if (v > 0) rootStyle.setProperty(name, `${v}px`);
+    };
+    const stackHud = (): void => {
+      setPx('--topbar-bottom', bottomOf(topbarEl));
+      const s = bottomOf(speedoEl);
+      setPx('--speedo-bottom', s);
+      const right = Math.max(s, bottomOf(weaponEl));
+      setPx('--hud-right-bottom', right);
+      setPx('--hud-score-bottom', Math.max(right, bottomOf(scoreEl)));
     };
     if (typeof ResizeObserver !== 'undefined') {
-      const ro = new ResizeObserver(() => requestAnimationFrame(stackRight));
-      if (speedoEl) ro.observe(speedoEl);
-      if (weaponEl) ro.observe(weaponEl);
+      const ro = new ResizeObserver(() => requestAnimationFrame(stackHud));
+      for (const el of [topbarEl, speedoEl, weaponEl, scoreEl]) if (el) ro.observe(el);
     }
-    window.addEventListener('resize', stackRight);
-    stackRight();
+    window.addEventListener('resize', stackHud);
+    stackHud();
   }
   const wantedHud = new WantedHudWidget(document.body);
   areaCard = new AreaCardWidget(document.body);

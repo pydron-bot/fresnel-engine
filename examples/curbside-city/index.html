@@ -16,7 +16,8 @@
         top: max(10px, env(safe-area-inset-top, 10px));
         left: max(10px, env(safe-area-inset-left, 10px));
         z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-        max-width: calc(100vw - 135px);
+        /* The left half only: the ❚❚ pause button (#cs-hud .hud-pause, 44px) owns the top centre on every device. */
+        max-width: calc(50vw - 34px - max(10px, env(safe-area-inset-left, 10px)));
       }
       .pill {
         background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
@@ -32,9 +33,14 @@
       #mini-heat { color: #ff5c7c; font-variant-numeric: tabular-nums; cursor: default; letter-spacing: 1px; }
       #hud {
         position: fixed;
-        top: calc(max(10px, env(safe-area-inset-top, 10px)) + 38px);
+        /* Under the pill bar, however many rows it wraps to (game.ts measures it into --topbar-bottom). */
+        top: calc(var(--topbar-bottom, calc(max(10px, env(safe-area-inset-top, 10px)) + 30px)) + 8px);
         left: max(10px, env(safe-area-inset-left, 10px));
         z-index: 18; max-width: min(450px, calc(100vw - 20px));
+        /* A short landscape phone: scroll inside the panel rather than run off the bottom (pan-y + data-scroll opt
+           back in to touch scrolling, as .pm-box does). */
+        max-height: calc(100dvh - var(--topbar-bottom, 48px) - 18px); overflow-y: auto;
+        touch-action: pan-y; overscroll-behavior: contain;
         background: rgba(9, 13, 24, 0.86); backdrop-filter: blur(10px);
         border: 1px solid rgba(56, 232, 255, 0.24); border-radius: 12px; padding: 12px 14px;
         transition: opacity 0.18s, transform 0.18s;
@@ -130,15 +136,13 @@
       #crosshair::before { width: 16px; height: 2px; }
       #crosshair::after { width: 2px; height: 16px; }
       @media (max-width: 760px) {
-        #hud {
-          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 106px);
-        }
         #weapon-hud {
           padding: 4px 8px;
         }
         #radar-wrap {
           bottom: auto;
-          top: calc(max(10px, env(safe-area-inset-top, 10px)) + 124px);
+          /* Under the right-hand stack (speedo, weapon pill, score HUD), measured by game.ts. */
+          top: calc(var(--hud-score-bottom, calc(max(10px, env(safe-area-inset-top, 10px)) + 196px)) + 8px);
         }
       }
       #district-banner {
@@ -318,7 +322,7 @@
         <div id="pm-body"></div>
       </div>
     </div>
-    <div id="hud">
+    <div id="hud" data-scroll>
       <h1><span id="map-title-lbl">CURBSIDE · 1:1 Parity</span><span class="badge">v%VITE_APP_VERSION%</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">

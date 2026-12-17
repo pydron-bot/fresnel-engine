@@ -934,13 +934,8 @@ body[data-scene='play'][data-pad='on'] .touch-layer {
 }
 
 /* While the touch layer shows, the demo's HUD keeps clear of the controls like the original's hud.css: the
-   pill bar stays in its half (❚❚ owns the top centre), the radar sits under it (Original Curbside: radar top
-   left), and left-handed play mirrors it all. */
-body[data-scene='play'][data-device='touch'] #topbar,
-body[data-scene='play'][data-pad='on'] #topbar {
-  max-width: calc(50vw - 34px - max(10px, env(safe-area-inset-left, 10px)));
-}
-
+   radar sits under the pill bar (Original Curbside: radar top left; the pill bar keeps to its half on every
+   device, index.html #topbar), and left-handed play mirrors it all. */
 body[data-scene='play'][data-device='touch'] #radar-wrap,
 body[data-scene='play'][data-pad='on'] #radar-wrap {
   right: auto;
