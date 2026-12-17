@@ -1,0 +1,112 @@
+/**
+ * 7.0 split layers: which `src/` files belong to which kit, and the package subpath each kit is published at.
+ *
+ * Mirrors the sets in `tests/dependencyRules.test.ts` (the enforced source of truth); `tests/codemod70.test.ts`
+ * fails if the two drift apart. Paths are relative to `src/`, with forward slashes.
+ */
+
+/** @type {Record<string, readonly string[]>} */
+export const KIT_FILES = {
+  urban: [
+    'ai/roadGraph.ts',
+    'ai/sidewalks.ts',
+    'ai/traffic.ts',
+    'ai/wildlifeAndDogs.ts',
+    'ui/radar.ts',
+    'ui/worldMap.ts',
+    'vfx/destruction.ts',
+    'vfx/knockFx.ts',
+    'vfx/poleFx.ts',
+    'vfx/rubble.ts',
+    'vfx/streetEffects.ts',
+    'world/breachScars.ts',
+    'world/breaches.ts',
+    'world/city.ts',
+    'world/cityMap.ts',
+    'world/cityShading.ts',
+    'world/knockables.ts',
+    'world/lampField.ts',
+    'world/lampStreaks.ts',
+    'world/looseGround.ts',
+    'world/mapTypes.ts',
+    'world/mountainRelief.ts',
+    'world/pixelFont.ts',
+    'world/poles.ts',
+    'world/propInstancer.ts',
+    'world/steamVents.ts',
+    'world/urbanTextures.ts',
+    'world/worldLight.ts',
+    'webgpu/grade/neonReflect.ts',
+  ],
+  vehicles: [
+    'ai/autopilot.ts',
+    'assets/carPbrMaps.ts',
+    'assets/carShading.ts',
+    'assets/carWear.ts',
+    'assets/vehicleGlb.ts',
+    'audio/carSound.ts',
+    'physics/arcadeVehicle.ts',
+    'physics/boat.ts',
+    'physics/nitro.ts',
+    'physics/ramps.ts',
+    'physics/stinger.ts',
+    'physics/stunts.ts',
+    'physics/twoWheelers.ts',
+    'physics/handlingTuning.ts',
+    'physics/vehicle.ts',
+    'physics/vehicleContacts.ts',
+    'physics/vehicleDamage.ts',
+    'vfx/carBody.ts',
+    'vfx/carDebris.ts',
+    'vfx/carLights.ts',
+    'vfx/drivingFx.ts',
+    'vfx/groundRibbons.ts',
+  ],
+  characters: [
+    'assets/characterBatch.ts',
+    'assets/humanoid/avatar.ts',
+    'assets/humanoid/body.ts',
+    'assets/humanoid/clips.ts',
+    'assets/humanoid/glb.ts',
+    'assets/humanoid/index.ts',
+    'assets/humanoid/pose.ts',
+    'assets/humanoid/rig.ts',
+    'assets/humanoid/shapes.ts',
+    'physics/character.ts',
+    'physics/activeRagdoll.ts',
+  ],
+  combat: ['combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
+  stylized: [
+    'audio/formantVoice.ts',
+    'webgpu/stylized/broadcastPost.ts',
+    'webgpu/stylized/flashLights.ts',
+    'webgpu/stylized/printedConstruction.ts',
+    'webgpu/stylized/stylizedShaders.ts',
+  ],
+};
+
+/** Kits in the order the codemod writes their imports. */
+export const KIT_ORDER = ['urban', 'vehicles', 'characters', 'combat', 'stylized'];
+
+/** The 6.x entry points whose imports the codemod rewrites. */
+export const SOURCE_SPECIFIERS = ['fresnel-engine', 'fresnel-engine/webgpu'];
+
+const FILE_TO_KIT = new Map();
+for (const kit of KIT_ORDER) for (const f of KIT_FILES[kit]) FILE_TO_KIT.set(f, kit);
+
+/**
+ * The kit a `src/`-relative file belongs to, or `null` for core.
+ * @param {string} srcRelPath
+ * @returns {string | null}
+ */
+export function kitOf(srcRelPath) {
+  return FILE_TO_KIT.get(srcRelPath) ?? null;
+}
+
+/**
+ * @param {string} kit
+ * @returns {string}
+ */
+export function kitSubpath(kit) {
+  return `fresnel-engine/${kit}`;
+}
