@@ -65,6 +65,8 @@ export interface CurbsideFxSink {
   muzzle(kind: FxMuzzleKind, x: number, y: number, z: number, dx: number, dy: number, dz: number): void;
   /** Sparks where something struck metal (`scale` 1: a bullet on a car), thrown towards (bx, bz). */
   sparks(x: number, y: number, z: number, scale: number, bx?: number, bz?: number): void;
+  /** A firework shell bursting at (x, y, z) in a colour (linear): `worldFx.ts` Fireworks. */
+  firework(x: number, y: number, z: number, r: number, g: number, b: number): void;
   /** A puff of smoke (a rocket's backblast or trail). */
   puff(x: number, y: number, z: number, size: number, darkness: number, life: number): void;
 }
@@ -282,6 +284,33 @@ export class CurbsideFx implements CurbsideFxSink {
     if (scale >= 1.5) this.flip('sparks', x, y - 0.3, z, 1.2 * scale, 0.8, this.rand() * 6.28);
   }
 
+  /**
+   * A firework shell (original `Effects.firework`): 46 streaks (× the effects density) out on a sphere at 9–13 m/s,
+   * 1.1–1.7 s, 0.22 → 0.12 m, sagging (gravity 5) and slowing (drag 1.4), every ninth a white crackle. The original's
+   * hot pool colours are white × 2.6 (× 3.2 for the crackles) through its spark ramp; the engine's sparks are about
+   * (1, 0.8, 0.3) with the shader's glow, so the colours here are scaled by 1 / 2.7 to match.
+   */
+  firework(x: number, y: number, z: number, r: number, g: number, b: number): void {
+    const n = Math.max(1, Math.round(46 * this.system.settings.density));
+    const e = this.e;
+    for (let k = 0; k < n; k++) {
+      const u = this.rand() * 2 - 1;
+      const a = this.rand() * Math.PI * 2;
+      const s = Math.sqrt(1 - u * u);
+      const sp = 9 + this.rand() * 4;
+      const white = k % 9 === 0;
+      const k2 = (white ? 3.2 : 2.6) / 2.7;
+      e.kind = FxKind.SPARK;
+      e.x = x; e.y = y; e.z = z;
+      e.vx = Math.cos(a) * s * sp; e.vy = u * sp; e.vz = Math.sin(a) * s * sp;
+      e.life = 1.1 + this.rand() * 0.6; e.delay = 0; e.size0 = 0.22; e.size1 = 0.12;
+      e.r = (white ? 1 : r) * k2; e.g = (white ? 1 : g) * k2; e.b = (white ? 1 : b) * k2;
+      e.alpha = 1; e.drag = 1.4; e.lift = -5; e.wind = 0;
+      e.ground = -Infinity; e.bounce = 0; e.heat = 0; e.spin = 0; e.trail = false;
+      this.system.particles.emit(e);
+    }
+  }
+
   puff(x: number, y: number, z: number, size: number, darkness: number, life: number): void {
     this.system.smoke.puff(x, y, z, size, darkness, life, 0.6);
   }
@@ -336,7 +365,7 @@ export class CurbsideFx implements CurbsideFxSink {
 
 /** One recorded effect call (tests). */
 export interface FxEvent {
-  kind: 'carExplosion' | 'blast' | 'carFire' | 'firePool' | 'smokeCloud' | 'muzzle' | 'sparks' | 'puff';
+  kind: 'carExplosion' | 'blast' | 'carFire' | 'firePool' | 'smokeCloud' | 'muzzle' | 'sparks' | 'firework' | 'puff';
   detail?: string;
   x: number;
   z: number;
@@ -359,6 +388,7 @@ export class RecordingFx implements CurbsideFxSink {
   smokeCloud(x: number, z: number): void { this.events.push({ kind: 'smokeCloud', x, z }); }
   muzzle(kind: FxMuzzleKind, x: number, _y: number, z: number): void { this.events.push({ kind: 'muzzle', detail: kind, x, z }); }
   sparks(x: number, _y: number, z: number): void { this.events.push({ kind: 'sparks', x, z }); }
+  firework(x: number, _y: number, z: number): void { this.events.push({ kind: 'firework', x, z }); }
   puff(x: number, _y: number, z: number): void { this.events.push({ kind: 'puff', x, z }); }
   count(kind: FxEvent['kind']): number { return this.events.filter((e) => e.kind === kind).length; }
 }

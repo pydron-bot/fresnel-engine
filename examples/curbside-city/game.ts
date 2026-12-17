@@ -340,7 +340,8 @@ import {
   WantedHudWidget,
   type SettingsSectionSpec,
 } from '../../src/index';
-import { NeonReflectRenderer, onGridRoad } from '../../src/kits/urban/index';
+import { NeonReflectRenderer, getMapLotHeight, onGridRoad, type MapLotDef } from '../../src/kits/urban/index';
+import { GLOW } from '../../src/index';
 import {
   CurbsideDialogueCard,
   CurbsidePerkCard,
@@ -364,7 +365,9 @@ import {
 import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
-import { roofColour, wallColour } from './cityPlan';
+import { planCity, roofColour, wallColour, type PlanMap } from './cityPlan';
+import { islandFlyer } from './island/ubTsl';
+import { Fireworks, Flyovers, ParkSpray, buildSearchlightHousings, drawSearchlights, planParkWater, planSearchlights, type ParkWaterMap } from './worldFx';
 import { CURBSIDE_AMBIENT, worldWithoutIbl, CURBSIDE_GRADE_TUNING, CURBSIDE_VIGNETTE_CSS, curbsideBloomForNight, curbsideGradeExposure, curbsideLookSettings } from './curbsideLook';
 import { graphFromMap } from './island/islandMap';
 import { bakeMapField } from './island/islandGround';
@@ -687,6 +690,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     skipLotBuildings: currentMapId !== 'city',
   });
   if (cityNeon) scene.add(cityNeon.group);
+  // 7.3: downtown's searchlights (`worldFx.ts`), on the roofs the port draws: the beams sweep in the glow batch at night.
+  const searchlights = cityNeon
+    ? planSearchlights(...((p) => [p.buildings, p.looks] as const)(planCity(cityBuildData as unknown as PlanMap)), (b) => getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef))
+    : [];
+  const searchlightHousings = buildSearchlightHousings(searchlights);
+  if (searchlightHousings) scene.add(searchlightHousings);
   /**
    * 6.8.0: neon in the wet road (original `neonReflect.ts`, on every tier): each shop tube, roof tube and roof sign
    * mirrored under the road as the camera sees it, a streak in its colour; one draw. Where the screen-space reflections
@@ -1783,6 +1792,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   await yieldToPaint();
   timer.lap('(paint)');
   const particles = new ParticleSystem(scene, isPhoneTier ? 220 : 512, isPhoneTier ? 220 : 512);
+  // 7.3: the park water (fountains, sprinklers; `worldFx.ts`), only where the map has some (the City): a pool of its
+  // own, as the shared one is sized for smoke and steam (a fountain in view keeps ~170 drops in the air).
+  const parkWaterPlan = planParkWater(cityBuildData as unknown as ParkWaterMap);
+  const sprayParticles = parkWaterPlan.fountains.length || parkWaterPlan.sprinklers.length
+    ? new ParticleSystem(scene, isPhoneTier ? 256 : 768, isPhoneTier ? 128 : 384)
+    : null;
+  const parkSpray = sprayParticles ? new ParkSpray(parkWaterPlan.fountains, parkWaterPlan.sprinklers, sprayParticles) : null;
   const decals = new DecalSystem(scene, isPhoneTier ? 160 : 360, { nightUniform: worldLight.night });
   const debris = new DebrisSystem(scene, { maxChunks: isPhoneTier ? 60 : 140, heightAt: citySurfaceHeight });
   const flashes = new DynamicFlashLights();
@@ -2852,8 +2868,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
   const islandSignals = new GraphSignals(leftoverGraph);
   const islandSignalGlows = createSignalGlows(leftoverGraph, islandSignals);
+  // 7.3: the midnight fireworks over downtown (`worldFx.ts`): streaks in the effects particles, flashes in the glows.
+  const fireworks = new Fireworks({ firework: (x, y, z, r, gr, b) => curbsideFx.firework(x, y, z, r, gr, b) });
+  // 7.3: planes and blimps passing over by day, as shadows on the island's ground and buildings (`ubCloudShade`);
+  // Northridge's water-bomber is 40% of them there (the original's WATER_BOMBERS; its engine drone isn't ported).
+  const flyovers = new Flyovers(islandFlyer.value);
+  if (currentMapId === 'northridge') flyovers.bombers = 0.4;
   carFxFrame.extraGlows = (g, view) => {
     phase6.glows(g, view);
+    drawSearchlights(g, GLOW, searchlights, simTime, sky.night);
+    fireworks.glows(g, GLOW, weather.wetness);
     const vSpan = pipeline.tier === 'phone' ? 95 : 160;
     islandSignalGlows.emit(
       g,
@@ -2880,6 +2904,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       alive: !ended, x: focus.x, z: focus.z, y: focus.y, driving: !onFoot, speed: Math.abs(car.speed), eye: camera.position,
       forest: currentMapId === 'northridge' && settings.cameraStyle === 'overhead' && !lowView,
     });
+    fireworks.update(dt, sky.hour, carFxView);
+    flyovers.update(dt, sky.hour, focus.x, focus.z);
     phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: 1.1, windZ: 0.4 });
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
@@ -3045,6 +3071,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weather.rainMesh,
     weather.snowMesh,
     ...particles.meshes,
+    ...(sprayParticles?.meshes ?? []),
   );
 
   // Glowing Delivery / Drop-Off Beacon Column
@@ -7387,6 +7414,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       stepPhase6(paused || ended ? 0 : dt);
       updateCarFx(paused || ended ? 0 : dt);
       particles.update(dt, 1.2, 0.5);
+      if (parkSpray && sprayParticles) {
+        parkSpray.update({ dt: paused || ended ? 0 : dt, view: carFxView, time: simTime, night: sky.night, rain: weather.rainIntensity, scale: loadSizesOf(pipeline.tier).fx });
+        sprayParticles.update(dt, 1.2, 0.5);
+      }
       decals.update(dt);
       // The wind bed only: the engine is the car's own (`carAudio`, 1:1 original `carSound`).
       audio.update(0.6 + weather.rainIntensity, 0, false);
@@ -7791,6 +7822,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       tierStepMs, applyTier,
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
+      // 7.3: downtown's searchlights and the midnight fireworks (`worldFx.ts`).
+      searchlights, fireworks, parkSpray, flyovers,
       // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
       carFx,
       // v6.6.0: knocked furniture, snapped poles, wall breaches.

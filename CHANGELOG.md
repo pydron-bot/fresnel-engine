@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Curbside: the original's world effects (the rest of Phase 6)
+Ports of original Curbside's `world/searchlights.ts`, `render/look.ts` (the beams), `world/cityMesh.ts` (the lamp
+housings), `render/fireworks.ts`, `world/parkWater.ts`, `render/waterLook.ts` and `render/flyovers.ts`, in
+`examples/curbside-city/worldFx.ts`, pinned against the original's own output where it is data
+(`tests/curbsideWorldFx1to1.test.ts`, with fixtures from the original's code on the City map).
+- **Searchlights:** the original's six, on downtown's tallest roofs (at least 9.5 m, 110 m apart), on the roofs the
+  port draws. At night each sweeps a 16 × 60 m beam ±63° about its heading, with the lamp's glare, in the cars' glow
+  batch. The housings are two instanced draws, City only.
+- **Midnight fireworks:** from 23:30 to 00:45, shells burst 14–22 m up over the part of the show (150 m round the City
+  centre) in view, every 0.7 s at full strength: 46 coloured streaks each (× the effects density) in the effects
+  particles, a flash in the air and its colour on the road below, stronger on a wet road.
+- **Fountains and sprinklers:** the City's 11 plaza fountains throw a plume and 8 rim arcs, with mist, day and night
+  (cyan and glowing at night); its 13 sprinklers sweep their fans by day while it's dry, 45 s on in 75. Drops fly
+  ballistic in a particle pool of their own (City only). Differences: the drops are round, not streaks; at night they
+  are fully additive where the original's are partly.
+- **Flyovers:** planes and blimps pass over by day every 70–140 s, as shadows (and a plane's faint contrail) in
+  `ubCloudShade`, on the island's ground, paving and buildings; on Northridge 40% are the water-bomber. Differences: the
+  shadow doesn't fall on cars and people; the water-bomber's engine drone isn't ported.
+- **Fix:** five of the six firework colours in `src/world/worldEffects.ts` (`FIREWORKS_COLOURS`) weren't the original's.
+- Not yet compared side by side with the original (the release checks' visual step).
 ## 7.4.1
 
 ### Curbside: controls and HUD layout fixes (`examples/curbside-city/`)

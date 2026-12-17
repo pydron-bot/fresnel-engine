@@ -118,7 +118,41 @@ export function ubLine(x: N, r: N, w: N): N {
   return ubLineFn(float(x), float(r), float(w));
 }
 
-/** `ubCloudShade` (no flyer): drifting cloud shadows by day, a multiplier for a surface's base colour. */
+/**
+ * 7.3: what's flying over by day (`worldFx.ts` Flyovers, the original's `uFlyer`): x, z, heading (0 = +Z) and kind
+ * (0 nothing, 1 plane, 2 blimp, 3 water-bomber).
+ */
+export const islandFlyer = uniform(new THREE.Vector4(0, 0, 0, 0));
+
+/**
+ * The flyer's shadow at xz, 0..1 (`ubCloudShade`'s flyer branch): a plane or water-bomber is a fuselage, swept wings
+ * and a tail, and a plane trails a faint widening contrail shadow; a blimp is an ellipse with its gondola.
+ */
+// Inline, not a laid-out `Fn` (`setLayout`): as a laid-out function reading `islandFlyer`, the island shaders failed
+// to compile on both backends (WGSL: "cannot index into expression of type 'mat4x4<f32>'").
+function flyerShadow(xz: N): N {
+  const f = islandFlyer;
+  const d = xz.sub(f.xy);
+  const sh = sin(f.z), ch = cos(f.z);
+  const along = d.x.mul(sh).add(d.y.mul(ch));
+  const across = d.x.mul(ch).sub(d.y.mul(sh));
+  const ax = abs(across);
+  const fuselage = float(1).sub(smoothstep(0.9, 1.4, ax)).mul(float(1).sub(smoothstep(11.0, 12.0, abs(along))));
+  const wing = float(1).sub(smoothstep(12.5, 13.5, ax)).mul(float(1).sub(smoothstep(1.2, 1.8, abs(along.sub(1.0).add(ax.mul(0.22))))));
+  const tail = float(1).sub(smoothstep(4.0, 4.6, ax)).mul(float(1).sub(smoothstep(0.6, 1.1, abs(along.add(10.0).sub(ax.mul(0.15))))));
+  const trail = float(1).sub(smoothstep(float(0.4).sub(along.mul(0.012)), float(0.9).sub(along.mul(0.012)), ax))
+    .mul(select(along.lessThanEqual(-12.0), float(1), float(0)))
+    .mul(float(1).sub(smoothstep(40.0, 260.0, along.negate())))
+    .mul(0.3)
+    .mul(select(f.w.lessThanEqual(1.5), float(1), float(0)));
+  const plane = max(max(fuselage, wing), max(tail, trail));
+  const body = TSL.length(vec2(across.div(4.6), along.div(17.0)));
+  const blimp = max(float(1).sub(smoothstep(0.92, 1.05, body)), float(1).sub(smoothstep(0.9, 1.2, ax)).mul(float(1).sub(smoothstep(2.5, 3.0, abs(along)))));
+  const m = select(f.w.lessThan(1.5).or(f.w.greaterThan(2.5)), plane, blimp);
+  return select(f.w.greaterThan(0.5), m, float(0));
+}
+
+/** `ubCloudShade`: drifting cloud shadows by day, and a flyover's (7.3), a multiplier for a surface's base colour. */
 export function ubCloudShade(xz: N): N {
   const day = float(1).sub(worldLight.night);
   const t = worldLight.time;
@@ -126,7 +160,8 @@ export function ubCloudShade(xz: N): N {
   const cover = float(0.6 + 0.2 * 0).add(sin(t.mul(0.013)).mul(0.05));
   const c = smoothstep(cover, cover.add(0.08), ubFbm(p));
   const shade = float(1).sub(float(0.28).mul(c).mul(day).mul(float(1).sub(islandEnv.wetness.mul(0.8))));
-  return select(day.lessThan(0.02), float(1), shade);
+  const flyer = float(1).sub(float(0.46).mul(flyerShadow(xz)).mul(day));
+  return select(day.lessThan(0.02), float(1), shade.mul(flyer));
 }
 
 /** `ubGlint`: a tight sun highlight where the reflection points at the eye, by day only. */

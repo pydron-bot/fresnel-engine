@@ -60,7 +60,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
      - people can walk the causeways;
      - the causeways' shape nodes may make bridge traffic stop for crossings; unchecked;
    - **weather and world effects (6.11.0):**
-     - fireworks, searchlights, sprinklers and flyovers (`src/world/worldEffects.ts`) are not wired;
+     - the world effects are wired (Unreleased, `examples/curbside-city/worldFx.ts`) but not yet compared side by side with the original; known differences: the park water's drops are round dots, not streaks; a flyover's shadow falls on the island's ground, paving and buildings, not on cars and people; Northridge's water-bomber has no engine drone;
      - steam puffs are soft discs, not the original's textured wisps;
      - snowflakes are world-sized, at most 280 against the original's 900;
      - tyre spray in the rain is wired but not visually confirmed;
