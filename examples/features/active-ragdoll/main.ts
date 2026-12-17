@@ -10,16 +10,20 @@
  */
 import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { CollisionWorld, EngineLoop } from '../../../src/index';
-import { GamePipeline, GameSky } from '../../../src/webgpu';
+import { CollisionWorld, EngineLoop, TouchControls } from '../../../src/index';
+import { GamePipeline } from '../../../src/webgpu';
 import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
   CharacterActor,
+  DMS_PRESETS,
   DmsHybridTracker,
   DmsLearnedTracker,
   DmsSupervisor,
+  applyDmsPreset,
   type AcrobaticManeuver,
+  type CharacterControlInput,
+  type DmsPresetId,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
   RagdollBudgetPool,
@@ -51,7 +55,46 @@ const pipeline = await GamePipeline.create(scene, camera, {
 });
 await load.step('scene');
 
-const sky = new GameSky(scene, pipeline, { hour: 15.8 });
+// ---- Lightweight gradient skybox + clean studio sun & hemisphere fill (no heavy volumetric sky)
+scene.background = new THREE.Color(0x9ec5e6);
+scene.fog = new THREE.Fog(0xb6d3eb, 48, 185);
+{
+  const skyGeo = new THREE.SphereGeometry(175, 24, 16);
+  const posAttr = skyGeo.getAttribute('position');
+  const cols = new Float32Array(posAttr.count * 3);
+  const cTop = new THREE.Color(0x4b86c8);
+  const cMid = new THREE.Color(0xc8e1f5);
+  const cBot = new THREE.Color(0x55606e);
+  const cTmp = new THREE.Color();
+  for (let i = 0; i < posAttr.count; i++) {
+    const ny = THREE.MathUtils.clamp(posAttr.getY(i) / 175, -1, 1);
+    if (ny >= 0) cTmp.copy(cMid).lerp(cTop, Math.pow(ny, 0.55));
+    else cTmp.copy(cMid).lerp(cBot, Math.pow(-ny, 0.45));
+    cols[i * 3] = cTmp.r;
+    cols[i * 3 + 1] = cTmp.g;
+    cols[i * 3 + 2] = cTmp.b;
+  }
+  skyGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  const skyMat = new THREE.MeshBasicNodeMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  skyDome.frustumCulled = false;
+  scene.add(skyDome);
+
+  const hemi = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.95);
+  scene.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff7e6, 2.2);
+  sun.position.set(16, 28, 18);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.camera.near = 2;
+  sun.shadow.camera.far = 80;
+  sun.shadow.camera.left = -16;
+  sun.shadow.camera.right = 16;
+  sun.shadow.camera.top = 16;
+  sun.shadow.camera.bottom = -16;
+  sun.shadow.bias = -0.0004;
+  scene.add(sun);
+}
 const controls = new OrbitControls(camera, pipeline.renderer.domElement);
 controls.enableDamping = true;
 controls.target.set(0, 1.1, 0);
@@ -74,7 +117,6 @@ function heightAt(x: number, z: number): number {
 }
 
 const groundMat = new THREE.MeshStandardNodeMaterial({ color: 0x3b4048, roughness: 0.88 });
-sky.clouds?.injectCloudShadows(groundMat);
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
@@ -512,11 +554,119 @@ function triggerStandUp(): void {
   }
 }
 
+// ---- Manual hero control: keyboard (WASD / Arrows / Shift / Space) + mouse orbit + TouchControls
+let manualControl = true;
+let selectedPreset: DmsPresetId = 'shot';
+const keysDown = new Set<string>();
+let jumpQueued = false;
+const heroCtrl: CharacterControlInput = {
+  moveX: 0,
+  moveY: 0,
+  sprint: false,
+  jump: false,
+  cameraYaw: 0,
+};
+
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target as HTMLElement | null)?.tagName;
+  if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  keysDown.add(e.code);
+  if (e.code === 'Space') jumpQueued = true;
+  if (e.code === 'KeyP') triggerSelectedPreset();
+  if (e.code === 'KeyR' && hero.actor.ragdoll) triggerStandUp();
+});
+window.addEventListener('keyup', (e) => {
+  keysDown.delete(e.code);
+});
+window.addEventListener('blur', () => {
+  keysDown.clear();
+});
+
+const touch = new TouchControls(
+  [
+    { id: 'sprint', label: 'SPRINT', hold: true },
+    { id: 'jump', label: 'JUMP', hold: false, accent: true, onPress: () => { jumpQueued = true; } },
+    { id: 'preset', label: 'PRESET', hold: false, onPress: () => triggerSelectedPreset() },
+    { id: 'reset', label: 'RESET', hold: false, danger: true, onPress: () => resetAll() },
+  ],
+  { autoShowOnTouch: true, bottomOffsetPx: 14 },
+);
+
+function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
+  const res = applyDmsPreset(id, {
+    rig: xpbdSim,
+    dms: xpbdDms,
+    env: xpbdEnv,
+    hybrid: hybridTracker,
+    learned: learnedTracker,
+    origin: new THREE.Vector3(hero.actor.position.x, heightAt(hero.actor.position.x, hero.actor.position.z), hero.actor.position.z),
+    yaw: hero.actor.yaw,
+    stairTop: new THREE.Vector3(STAIR_X, STAIR_STEPS * 0.22 + 0.08, STAIR_Z0 + 0.04),
+    grabEdge: new THREE.Vector3(PLAT_X + PLAT_HALF_X, PLAT_H, PLAT_Z),
+    vaultAnchor: new THREE.Vector3(VAULT_BOX.cx, VAULT_BOX.cy + VAULT_BOX.hy, VAULT_BOX.cz),
+    dropOrigin: new THREE.Vector3(PLAT_X + 1.4, PLAT_H + 0.2, PLAT_Z + 0.6),
+  });
+  xpbdActive = true;
+  xpbdDmsEnabled = res.engine === 'dms';
+  xpbdHybridEnabled = res.engine === 'hybrid';
+  xpbdLearnedEnabled = res.engine === 'learned';
+  xpbdPushFrames = res.pushFrames;
+  xpbdPushImpulse.copy(res.pushImpulse);
+  xpbdVisual.root.visible = true;
+  if (xpbdHybridEnabled) {
+    hybridPhase = 0;
+    hybridMixer.update(0.01);
+    hybridAnimRig.root.updateMatrixWorld(true);
+    hybridTracker.step(xpbdSim, 1 / 60, hybridPhase, hybridAnimRig.bones, xpbdEnv);
+    hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
+  } else {
+    xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+  }
+}
+
 // ---- Lab controls
 const lab = createLab('active-ragdoll', [
+  { kind: 'section', label: 'GTA / DMS Animation Presets' },
+  {
+    kind: 'select',
+    id: 'dmsPreset',
+    label: 'Behavior preset (23)',
+    value: 'shot',
+    options: DMS_PRESETS.map((p) => ({ value: p.id, label: p.label })),
+    onChange: (v) => {
+      selectedPreset = v as DmsPresetId;
+    },
+  },
   {
     kind: 'buttons',
-    label: 'Scenarios',
+    label: 'Preset & Control Actions',
+    buttons: [
+      { id: 'runPreset', label: 'Trigger preset', hotkey: 'KeyP', onClick: () => triggerSelectedPreset() },
+      { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
+      { id: 'exportDebug', label: 'Export debug JSON', onClick: downloadDebugSnapshot },
+    ],
+  },
+  {
+    kind: 'toggle',
+    id: 'manualCtrl',
+    label: 'Control hero (WASD / Mouse / Touch)',
+    value: true,
+    onChange: (v) => {
+      manualControl = v;
+    },
+  },
+  {
+    kind: 'toggle',
+    id: 'showTouch',
+    label: 'Show on-screen touch pad',
+    value: false,
+    onChange: (v) => {
+      touch.setVisible(v);
+    },
+  },
+  {
+    kind: 'buttons',
+    label: 'Quick Scenarios',
     buttons: [
       { id: 'carHit', label: 'Car hit', hotkey: 'Digit1', onClick: triggerCarHit },
       { id: 'fall', label: 'Fall from height', hotkey: 'Digit2', onClick: triggerFall },
@@ -534,8 +684,6 @@ const lab = createLab('active-ragdoll', [
       { id: 'dmsDiveRoll', label: 'Dive roll (Learned MLP)', onClick: () => triggerLearnedManeuver('diveRoll') },
       { id: 'dmsVault', label: 'Vault barrier (Learned MLP)', onClick: () => triggerLearnedManeuver('vault') },
       { id: 'dmsSpin', label: 'Spin recovery (Learned MLP)', onClick: () => triggerLearnedManeuver('spinRecovery') },
-      { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
-      { id: 'exportDebug', label: 'Export debug JSON', onClick: downloadDebugSnapshot },
     ],
   },
   { kind: 'section', label: 'Solver & Body' },
@@ -667,8 +815,29 @@ const loop = new EngineLoop({
     const scaledDt = dt * timeScale;
     simTime += scaledDt;
     const t0 = performance.now();
+    // Build live manual hero input (keyboard + TouchControls + OrbitControls camera heading)
+    let heroInput: CharacterControlInput | null = null;
+    if (manualControl) {
+      const kx = (keysDown.has('KeyD') || keysDown.has('ArrowRight') ? 1 : 0) - (keysDown.has('KeyA') || keysDown.has('ArrowLeft') ? 1 : 0);
+      const ky = (keysDown.has('KeyW') || keysDown.has('ArrowUp') ? 1 : 0) - (keysDown.has('KeyS') || keysDown.has('ArrowDown') ? 1 : 0);
+      const mx = THREE.MathUtils.clamp(kx + touch.state.moveX, -1, 1);
+      const my = THREE.MathUtils.clamp(ky + touch.state.moveY, -1, 1);
+      const camDx = controls.target.x - camera.position.x;
+      const camDz = controls.target.z - camera.position.z;
+      heroCtrl.moveX = mx;
+      heroCtrl.moveY = my;
+      heroCtrl.sprint = keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || Boolean(touch.state.holds.sprint);
+      heroCtrl.jump = jumpQueued;
+      heroCtrl.cameraYaw = Math.atan2(-camDx, -camDz);
+      jumpQueued = false;
+      heroInput = heroCtrl;
+      if (xpbdActive && (Math.abs(mx) > 0.1 || Math.abs(my) > 0.1)) {
+        xpbdActive = false;
+        xpbdVisual.root.visible = false;
+      }
+    }
     for (const d of visibleActors()) {
-      d.actor.update(scaledDt, simTime, null, collisionWorld);
+      d.actor.update(scaledDt, simTime, d.isHero ? heroInput : null, collisionWorld);
     }
     if (xpbdActive) {
       xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
@@ -716,7 +885,6 @@ const loop = new EngineLoop({
     controls.target.lerp(hp, Math.min(1, dt * 4));
     controls.update();
 
-    sky.update(camera.position, dt);
     pipeline.render(dt);
     frames++;
     if (frames % 12 === 0) {

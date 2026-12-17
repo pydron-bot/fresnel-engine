@@ -110,4 +110,15 @@ export {
   type LearnedStyleParams,
   type LearnedTrackerTelemetry,
 } from '../../physics/dmsLearnedPolicy';
+export {
+  DMS_PRESETS,
+  getDmsPreset,
+  applyDmsPreset,
+  type DmsPresetId,
+  type DmsPresetCategory,
+  type DmsPresetEngine,
+  type DmsPresetDef,
+  type DmsPresetContext,
+  type DmsPresetResult,
+} from '../../physics/dmsPresets';
 export * from '../../assets/humanoid/index';
