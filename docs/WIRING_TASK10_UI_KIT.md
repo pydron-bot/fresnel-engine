@@ -1,5 +1,7 @@
 # Wiring Guide — Task 10: Engine UI Kit (Phase 1) & Curbside Options / Title / Pause
 
+> **Historical: done.** The UI kit was wired into Curbside through the front door in 6.14.0 (`WIRING_TASK25_FRONT_DOOR.md`). Kept for the module notes.
+
 Standalone engine-generic UI kit (`src/ui/`) and 1:1 Curbside UI preview (`examples/curbside-ui/`) added on branch `ext/ui-kit`. None of these touch `examples/curbside-city/main.ts` yet; wire them into Curbside with the steps below.
 
 ---

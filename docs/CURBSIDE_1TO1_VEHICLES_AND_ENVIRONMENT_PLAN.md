@@ -1,8 +1,10 @@
 # Curbside 1:1 Vehicles & Environment Adaptation Plan (`v5.0.0` → `v6.7.0`)
 
+> **Historical.** The plan for the 5.0 → 6.7 vehicle and environment port. That work has shipped; `STATUS.md` has the current state of the port and what is left.
+
 **Baseline:** Fresnel Engine `v4.9.0` (`806d68b` — all 5 NPC/Traffic/Citizens/Gangs/City Life/Wildlife phases shipped)  
-**Reference Repo (Strictly Read-Only — NEVER modify):** `/home/dmw/dev/curbside`  
-**Target Repo:** `/home/dmw/dev/fresnel-engine` (`examples/curbside-city/` + reusable engine modules in `src/`)  
+**Reference Repo (Strictly Read-Only — NEVER modify):** `pydron-bot/curbside`  
+**Target Repo:** this repository (`examples/curbside-city/` + reusable engine modules in `src/`)  
 **Performance Gate (Every Milestone):** Unit tests passing (`vitest run`), production build (`npm run build:demo`), and Quadro P1000 GPU verification on `?tier=phone` (`< 165 draws`, `< 310k tris`, `0` console/WebGL errors).
 
 ---

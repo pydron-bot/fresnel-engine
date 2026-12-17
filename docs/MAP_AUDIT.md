@@ -1,8 +1,10 @@
 # Curbside 1:1 Map Quality Audit (`6.7.1`)
 
+> **Historical: a snapshot of 6.7.1.** Work on the gaps it lists followed in 6.8.0–6.10.1: `MAP_FIDELITY.md` describes what was done and what is still open.
+
 **Scope:** Read-only comparison of Fresnel Engine `6.7.1` (`1f95bc6`) vs. Original Curbside (`github.com/pydron-bot/curbside`) across all 4 maps: **Low Key**, **Northridge**, **Test Lake**, and **The City**.  
 **Methodology:**
-1. Byte-level JSON parity check between `/home/dmw/dev/curbside/src/world/maps/*.json` and Fresnel's map JSONs (`examples/curbside-city/maps/city.json`, `examples/public/assets/curbside/maps/{lowkey,northridge,testlake}.json`).
+1. Byte-level JSON parity check between the original's `src/world/maps/*.json` and Fresnel's map JSONs (`examples/curbside-city/maps/city.json`, `examples/public/assets/curbside/maps/{lowkey,northridge,testlake}.json`).
 2. Static audit of `src/world/cityMap.ts` and `src/world/propInstancer.ts` against every map surface, lot style, pier/boat/slip/pad, and prop kind.
 3. Side-by-side Quadro P1000 WebGPU screenshots (`docs/map-audit/`). *(Colour & tone grading intentionally excluded — covered by `6.8.0`.)*
 

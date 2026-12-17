@@ -1,5 +1,7 @@
 # Wiring Guide — Task 12: Story, Progression, Save & WASTED/BUSTED State Machines
 
+> **Historical: wired into Curbside in 6.18.0** (`ext/story-wiring`, `ext/story-jobs`: saves, WASTED/BUSTED, perks, the cold open and payphone jobs).
+
 Standalone 1:1 modules added on branch `ext/story-logic`. Engine-generic state machines live in `src/core/storyState.ts` (exported from `src/index.ts`); Curbside 1:1 data, CRED/perks, save migration, and per-map spawns live in `examples/curbside-city/story/`.
 
 ---

@@ -1,5 +1,7 @@
 # Task 16 — SFX Lab Spike (`ext/sfxlab-spike`)
 
+> **Historical: done.** The hybrid this spike recommended shipped in 6.9.0 (KTX2 SFX Lab flipbooks in `CurbsideFx`; see `VFX_EXPLOSIONS_INTEGRATION.md`).
+
 Evaluation of [`octopus7/rustlab/sfxlab`](https://github.com/octopus7/rustlab/tree/main/sfxlab) (717 procedural WGSL
 ray-marched effects, MIT licence) as a source of explosion, fire, smoke, spark, shockwave, and muzzle-flash visuals
 for Fresnel Engine `6.9.0`.

@@ -1,5 +1,7 @@
 # Wiring Note — Task 25: Front-Door UI (`examples/curbside-city/ui/*`)
 
+> **Historical: wired into Curbside in 6.14.0** (`ext/wire-front-door`).
+
 This note lists the exact additions to wire the unwired 1:1 front-door UI (`TitleScreen`, `PauseOverlay`, `CharacterPicker`, `HowToPlay`, `VersionHistory`, `RotateOverlay`, `Countdown`, `FrontDoor`) into `examples/curbside-city/main.ts` without breaking `?play`, `?smoke`, or `?bench`.
 
 ## 1. HTML container (`examples/curbside-city/index.html`)

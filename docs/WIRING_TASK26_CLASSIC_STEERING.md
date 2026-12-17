@@ -1,5 +1,7 @@
 # Wiring Note — Task 26: Touch Classic Steering (`src/ui/touchControls.ts`)
 
+> **Historical: wired into Curbside in 6.14.0** (`ext/wire-front-door`, with the front door).
+
 `src/ui/touchControls.ts` now supports 1:1 Curbside Classic steering (`steering: 'classic'`, with Point staying the default `'point'` / `'directional'`), left-handed mirroring (`leftHanded`), and haptics (`haptics`).
 
 `src/input/actions.ts` (`ActionInput`) already matches the original Curbside on keyboard (`WASD` / arrows) and gamepad (`RT` gas / `LT` brake, left stick steer) in both `'point'` and `'classic'` modes — no `src/input/` changes were needed.

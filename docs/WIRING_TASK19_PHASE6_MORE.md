@@ -1,5 +1,7 @@
 # Wiring Guide — Task 19: Phase 6 Remaining Modules (`ext/phase6-more`)
 
+> **Historical: wired into Curbside in 6.11.0** (see "Wired into Curbside" at the end). The `examples/phase6-more/` preview page was retired in 6.24.0: its lamp streaks and steam vents are on the Night streets feature page, and its water is on Water that reacts.
+
 This branch adds three standalone, prewarmed engine modules with 1:1 fixtures against Original Curbside (`tests/fixtures/curbsidePhase6More1to1.json`, verified in `tests/phase6More1to1.test.ts`), plus the live showcase at `examples/phase6-more/`. No existing Curbside files were modified.
 
 ---

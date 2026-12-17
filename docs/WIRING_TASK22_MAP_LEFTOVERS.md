@@ -1,5 +1,7 @@
 # Wiring Guide — Task 22: Map Leftovers (`ext/map-leftovers`)
 
+> **Historical: wired into Curbside in 6.14.0** (`ext/wire-map-leftovers`).
+
 Three standalone 1:1 modules ported from Original Curbside under `examples/curbside-city/island/` and pinned bit-for-bit across all 4 shipped maps in `tests/mapLeftovers1to1.test.ts` (`tests/fixtures/curbsideMapLeftovers1to1.json`). No existing `examples/curbside-city/main.ts` lines were edited.
 
 ---

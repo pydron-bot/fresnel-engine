@@ -1,6 +1,6 @@
 # Fresnel Engine — 1:1 Game Porting & Translation Guidelines
 
-Standing engineering workflow for porting original games (e.g., Curbside, Tethered, Exo Genesis, Sign Off) onto **Fresnel Engine** (`/home/dmw/dev/fresnel-engine`).
+Standing engineering workflow for porting original games (e.g., Curbside, Tethered, Exo Genesis, Sign Off) onto **Fresnel Engine** (this repository).
 
 ---
 
@@ -16,8 +16,8 @@ Whenever starting a new 1:1 porting domain (police, NPCs, vehicle physics, envir
 ---
 
 ## 2. Strict Repository & Asset Boundaries
-- **Reference repositories are strictly read-only:** NEVER modify `/home/dmw/dev/curbside`, `/home/dmw/dev/tethered`, `/home/dmw/dev/exogenesis`, `/home/dmw/dev/signoff`, or `/home/dmw/dev/render-lab`.
-- All engine code, demo code, tests, copied GLB/PNG/JSON assets, and documentation live strictly inside `/home/dmw/dev/fresnel-engine`.
+- **Reference repositories are strictly read-only:** NEVER modify your local clones of the original games (Curbside — `pydron-bot/curbside`, Tethered, Exo Genesis, Sign Off) or of Render Lab.
+- All engine code, demo code, tests, copied GLB/PNG/JSON assets, and documentation live strictly inside this repository.
 - **Engine vs. Game split:**
   - Reusable rendering, physics, AI, audio, and asset systems belong in `src/` and must be exported from `src/index.ts`.
   - Game-specific content, maps, dialogue, HUD, and orchestration belong in `examples/<game>/`.

@@ -1,7 +1,7 @@
 # Curbside City — 1:1 UI & Story Port Plan
 
-**Status:** Port plan (`6.7.0`, docs-only groundwork — no code changes yet)  
-**Source Audited (read-only):** `github.com/pydron-bot/curbside` (`/home/dmw/dev/curbside/src/`)  
+**Status:** Port plan written for `6.7.0`. Phases 1–2 are in the game as of 6.14.0 (title, pause, countdown, Options with Point/Classic steering), phases 3–4 as of 6.18.0 (saves, WASTED/BUSTED, perk card, cold open, payphone jobs). Phase 5 is open: the full HUD, shop and progress sheets (`WIRING_TASK13_UI_SCREENS.md`). See `STATUS.md`.  
+**Source Audited (read-only):** `github.com/pydron-bot/curbside` (`src/`)  
 **Target:** Fresnel Engine reusable UI kit (`src/ui/`) + Curbside port (`examples/curbside-city/`)
 
 ---
