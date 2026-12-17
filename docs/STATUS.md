@@ -43,17 +43,13 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.27.0 | 7.0 split Step 4 complete (9/9 Render Lab exhibits moved out of `src/` into `examples/render-lab/exhibits/`; `computeGpu.ts` and `perfLab.ts` removed from `fresnel-engine/webgpu`, while `SoftwareVrsNode` and `buildBatchHDebugNode` stay exported via `post/vrs`) |
 | 6.28.0 | 7.0 split Step 5 complete (5 additive genre-kit subpath exports: `fresnel-engine/{urban,vehicles,characters,combat,stylized}` in `src/kits/`, `vite.lib.config.ts`, `package.json` `exports`, and in-repo aliases; transitional root re-exports kept until `7.0.0`); mobile panel scroll/width fixes |
 | 7.0.0 | 7.0 split Step 6: examples and tests import the five kits; `fresnel-engine` and `fresnel-engine/webgpu` export core only (breaking; `docs/MIGRATION_7_0.md`, codemod in `scripts/codemod-7.0/`, shipped in the package) |
+| 7.1.0 | Curbside UI & story port Phase 5: 1:1 `CurbsideProgressHud` (rolling cash, activity card, held banners), `CurbsideShopSheet`, `CurbsideStatsSheet`, `CurbsideResultsCard`, live-world `CurbsideTalkPanel`, `CurbsideThreatIndicators`, plus `WantedHudWidget`/`ScoreHudWidget`/`AreaCardWidget`/`StampBanner` wired into `game.ts` |
 
 ## What is left, in suggested order
 
-1. **UI and story port, phase 5** (`docs/UI_STORY_PORT_PLAN.md`): the full Curbside HUD, the shop and progress sheets,
-   talk and polish (`docs/WIRING_TASK13_UI_SCREENS.md`). Phases 1–4 are in the game: the title, pause, countdown and
-   Options with Point/Classic steering (6.14.0); saves (weather included), WASTED/BUSTED, the perk card, the cold open
-   and payphone jobs (6.18.0).
-2. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0.
-3. **Building heights:** revisit them (currently downtown ×1.55, arts ×1.15, others ×1.05). The 7.0 split is done
-   (`docs/SPLIT_7_0.md`).
-4. **Known gaps:**
+1. **Performance backlog** (`docs/OPTIMIZATION_BACKLOG.md`): items 0–3 done or measured (6.17.0–6.17.3; the post chain, item 0, finished in 6.21.0: High −16%, Medium −17%); item 7 measured (6.17.4); items 4, 5, 6 and 8 done in 6.22.0; items 9–10 remain.
+2. **Building heights:** revisit them (currently downtown ×1.55, arts ×1.15, others ×1.05). The 7.0 split is done (`docs/SPLIT_7_0.md`) and UI & story port Phases 1–5 are in the game (`6.14.0`–`7.1.0`).
+3. **Known gaps:**
    - **iPhone WebGPU crash after crossing back to a map** (user report, 6.14.0; defended in 6.15.2, not confirmed on an iPhone): after City → Low Key → City by bridge, every frame threw `Render frame error (WebGPU): createCommandEncoder`. Not reproduced headless: 4 crossings in Chromium (SwiftShader WebGPU, phone tier) kept the device, JS heap 105–142 MB, the GPU process 650–750 MB (peak 875 MB), no errors; WebKit isn't installable here. What changed:
      - before a crossing (or a map switch) navigates, the loop stops and the page lets go of its GPU (`gpuRecovery.ts` `releaseThenGo` → `GamePipeline.release()`: three disposed, the device destroyed);
      - a lost device or context, or a frame that throws, stops drawing (`GamePipeline.failed`, one report) and reloads once into the same map behind the loading screen and mist, play kept (`Crossing.snapshot()`: car, health, stars, hour, weather, the spot); a second loss within 150 s shows one card with a reload. Simulated headless (`device.destroy()`, and `createCommandEncoder` made to throw): recovered into the same map at the same spot in ~1 s plus the load; before, a throw froze the game under the error text and a `destroy()` went unreported (logs, captures and scripts in `docs/fix-6141/`);

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.1.0
 
 ### Curbside UI & story port, Phase 5: full HUD, shop & progress sheets, talk panel, threats
 - Ported 1:1 from Original Curbside into `examples/curbside-city/ui/`:
