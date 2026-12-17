@@ -32,7 +32,11 @@ export type BalanceState = 'standing' | 'stepping' | 'stumbling' | 'fallen';
 export type ControllerPerformance = 'ok' | 'succeeded' | 'failed';
 
 export interface BalanceConfig {
-  /** Desired facing yaw (radians, 0 = +Z). Default `0`. */
+  /**
+   * Desired facing yaw (radians, 0 = +Z). Default `0`. Setting a new value (or `reset(yaw)`) turns the
+   * controller's facing to it. While standing quietly on both feet the facing then follows the
+   * planted feet instead of twisting the pelvis against them (see `facingYaw`).
+   */
   desiredYaw: number;
   /** Desired torso forward lean (radians, + = lean forward). Default `0.03`. */
   leanPitch: number;
@@ -113,6 +117,19 @@ const ELBOWS = [J.ELBOW_L, J.ELBOW_R] as const;
 const HIPS = [J.HIP_L, J.HIP_R] as const;
 const KNEES = [J.KNEE_L, J.KNEE_R] as const;
 const ANKLES = [J.ANKLE_L, J.ANKLE_R] as const;
+const FEET = [B.FOOT_L, B.FOOT_R] as const;
+
+/**
+ * Pelvis uprighting assist torque cap (N·m). The rig applies the assist as a force inside each substep with
+ * implicit damping. The previous once-per-frame velocity kick behaved as a much stiffer controller than its
+ * nominal gains, so the orientation gains (1600/44 standing, 1500/40 stepping) and this cap were re-tuned by
+ * running every DMS preset for 25–35 s at several facings until all of them settle standing.
+ */
+const ASSIST_MAX_TORQUE = 520;
+/** Seconds the COM must stay captured over planted feet before a stepping character counts as standing. */
+const RECOVER_HOLD_TIME = 0.12;
+/** Seconds after settling during which a step needs a 1.6× larger capture-point offset to trigger. */
+const STANDING_SETTLE_TIME = 0.35;
 
 /**
  * Stateful 3D SIMBICON + Capture-Point balance & stumble controller operating on an
@@ -129,9 +146,21 @@ export class BalanceController {
   private phaseTime = 0;
   private stepCount = 0;
   private stableTime = 0;
+  /** Seconds since entering `'standing'` (step-trigger hysteresis). */
+  private standingTime = 0;
   private lastIcpOffset = 0;
   private lastUprightDot = 1;
   private lastPelvisHeight = 0.92;
+  /**
+   * Facing the controller actually balances toward. Starts at `config.desiredYaw`; while standing on
+   * both feet it eases toward the feet's heading. Without this, a protective step that lands the feet
+   * a little turned left the pelvis assist permanently twisting against the planted legs: the twist
+   * kept the feet scraping, so a "standing" character slid across the floor and buzzed at 60 Hz.
+   */
+  private facingYaw = 0;
+  /** `config.desiredYaw` as last seen, to detect a new command from the game. */
+  private lastCommandedYaw = 0;
+  private readonly vFoot = new THREE.Vector3();
 
   // Scratch objects (zero GC)
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -145,18 +174,21 @@ export class BalanceController {
 
   constructor(rig: ArticulatedHumanoid, config?: Partial<BalanceConfig>) {
     this.config = { ...DEFAULT_BALANCE_CONFIG, ...config };
+    this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
     this.sensors = rig.computeSensors();
   }
 
   /** Reset controller state to quiet `'standing'` balance. */
   reset(desiredYaw?: number): void {
     if (desiredYaw !== undefined) this.config.desiredYaw = desiredYaw;
+    this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
     this.state = 'standing';
     this.performance = 'ok';
     this.gaitPhase = -1;
     this.phaseTime = 0;
     this.stepCount = 0;
     this.stableTime = 0;
+    this.standingTime = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -183,8 +215,26 @@ export class BalanceController {
     this.lastUprightDot = uprightDot;
     this.lastPelvisHeight = s.pelvisHeight;
 
-    // Facing frame on XZ plane from desiredYaw
-    const yaw = this.config.desiredYaw;
+    // Facing: adopt a newly commanded yaw; otherwise, while standing on both feet, follow the feet.
+    if (this.config.desiredYaw !== this.lastCommandedYaw) {
+      this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
+    } else if (this.state === 'standing' && s.leftFootContact && s.rightFootContact) {
+      let fx = 0;
+      let fz = 0;
+      for (const fi of FEET) {
+        this.vFoot.set(0, 0, 1).applyQuaternion(rig.bodies[fi].quat);
+        fx += this.vFoot.x;
+        fz += this.vFoot.z;
+      }
+      if (fx * fx + fz * fz > 1e-6) {
+        let err = Math.atan2(fx, fz) - this.facingYaw;
+        err = Math.atan2(Math.sin(err), Math.cos(err));
+        this.facingYaw += err * Math.min(1, safeDt / 0.25);
+      }
+    }
+
+    // Facing frame on XZ plane
+    const yaw = this.facingYaw;
     const sinY = Math.sin(yaw);
     const cosY = Math.cos(yaw);
     this.vFwd.set(sinY, 0, cosY); // +Z rotated by yaw
@@ -218,7 +268,13 @@ export class BalanceController {
 
     // ---- FSM transitions between standing, stepping, and stumbling ----
     if (this.state === 'standing') {
-      if (icpOffset > this.config.stepTriggerDist || comSpeedXZ > 0.65) {
+      // Hysteresis in time: right after settling, only a clearly larger disturbance re-triggers a step,
+      // so residual sway from the last step can't flip straight back into stepping (standing <-> stepping chatter).
+      this.standingTime += safeDt;
+      const settling = this.standingTime < STANDING_SETTLE_TIME;
+      const trigger = settling ? this.config.stepTriggerDist * 1.6 : this.config.stepTriggerDist;
+      const speedTrigger = settling ? 0.95 : 0.65;
+      if (icpOffset > trigger || comSpeedXZ > speedTrigger) {
         // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground)
         let liftLeft: boolean;
         if (!s.leftFootContact && s.rightFootContact) liftLeft = true;
@@ -251,8 +307,9 @@ export class BalanceController {
           if (icpOffset < this.config.recoverDist && comSpeedXZ < 0.42 && s.leftFootContact && s.rightFootContact) {
             this.stableTime += safeDt;
             stableCounted = true;
-            if (this.stableTime >= 0.04) {
+            if (this.stableTime >= RECOVER_HOLD_TIME) {
               this.state = 'standing';
+              this.standingTime = 0;
               this.performance = 'succeeded';
               this.gaitPhase = -1;
               this.phaseTime = 0;
@@ -273,6 +330,7 @@ export class BalanceController {
         if (!stableCounted) this.stableTime += safeDt;
         if (this.stableTime > 0.16) {
           this.state = 'standing';
+          this.standingTime = 0;
           this.performance = 'succeeded';
           this.gaitPhase = -1;
           this.phaseTime = 0;
@@ -330,22 +388,15 @@ export class BalanceController {
     // Grounded pelvis upright + height support (only active while feet touch the floor)
     const pelvisPitch = THREE.MathUtils.clamp(this.config.leanPitch - dFwd * 0.35 - vFwd * 0.14, -0.30, 0.30);
     const pelvisRoll = THREE.MathUtils.clamp(this.config.leanRoll + dLeft * 0.35 + vLeft * 0.14, -0.30, 0.30);
-    const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(pelvisPitch, this.config.desiredYaw, pelvisRoll, 'YXZ'));
+    const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(pelvisPitch, this.facingYaw, pelvisRoll, 'YXZ'));
     const gY = heightAt ? heightAt(s.com.x, s.com.z) : 0;
     const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.015;
+    // Root assist (external, scaled by `config.assist`): pelvis uprighting torque + height support, and a
+    // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
+    // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
-    if (assist > 0) {
-      rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 160 * assist, 22 * assist, targetPelvisY, 260 * assist, 32 * assist);
-    }
-
-    // Root assist: horizontal COM restoring force applied directly to the pelvis while a foot is
-    // grounded (external, clamped to ±180 N; not routed through foot friction).
-    if (assist > 0 && (s.leftFootContact || s.rightFootContact)) {
-      const pelvis = rig.bodies[B.PELVIS];
-      const fFwd = THREE.MathUtils.clamp(-dFwd * 240 - vFwd * 65, -180, 180) * assist;
-      const fLeft = THREE.MathUtils.clamp(-dLeft * 240 - vLeft * 65, -180, 180) * assist;
-      pelvis.vel.x += (this.vFwd.x * fFwd + this.vLeft.x * fLeft) * pelvis.invMass * dt;
-      pelvis.vel.z += (this.vFwd.z * fFwd + this.vLeft.z * fLeft) * pelvis.invMass * dt;
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, ASSIST_MAX_TORQUE)) {
+      rig.setGroundedHorizontalAssist(s.supportCenter.x, s.supportCenter.z, 240 * assist, 65 * assist, 180 * assist);
     }
 
     // Hips hold neutral straight legs locally under the upright pelvis
@@ -414,22 +465,14 @@ export class BalanceController {
     // 1. Grounded torso upright & stance-leg support (zero force when airborne)
     const torsoPitch = THREE.MathUtils.clamp(this.config.leanPitch + vFwd * 0.08, -0.35, 0.35);
     const torsoRoll = THREE.MathUtils.clamp(this.config.leanRoll - vLeft * 0.06, -0.3, 0.3);
-    const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(torsoPitch, this.config.desiredYaw, torsoRoll, 'YXZ'));
+    const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(torsoPitch, this.facingYaw, torsoRoll, 'YXZ'));
     const gY = heightAt ? heightAt(s.com.x, s.com.z) : 0;
     const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.035;
+    // Root assist (external, scaled by `config.assist`): uprighting torque + height support, plus horizontal
+    // braking of COM velocity (clamped to 160 N) to capture momentum after a protective step.
     const assist = this.assistScale();
-    if (assist > 0) {
-      rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 150 * assist, 20 * assist, targetPelvisY, 240 * assist, 28 * assist);
-    }
-
-    // Root assist: horizontal braking force applied directly to the pelvis while a foot is grounded
-    // (external, clamped to ±160 N; captures forward/lateral momentum after a protective step).
-    if (assist > 0 && (s.leftFootContact || s.rightFootContact)) {
-      const pelvis = rig.bodies[B.PELVIS];
-      const brakeFwd = THREE.MathUtils.clamp(-vFwd * 52, -160, 160) * assist;
-      const brakeLeft = THREE.MathUtils.clamp(-vLeft * 52, -160, 160) * assist;
-      pelvis.vel.x += (this.vFwd.x * brakeFwd + this.vLeft.x * brakeLeft) * pelvis.invMass * dt;
-      pelvis.vel.z += (this.vFwd.z * brakeFwd + this.vLeft.z * brakeLeft) * pelvis.invMass * dt;
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1500 * assist, 40 * assist, targetPelvisY, 240 * assist, 28 * assist, ASSIST_MAX_TORQUE)) {
+      rig.setGroundedHorizontalAssist(0, 0, 0, 52 * assist, 160 * assist);
     }
 
     // Stance hip & knee hold firm support leg
@@ -475,7 +518,7 @@ export class BalanceController {
     const mSwingHip = motors[swingHipIdx];
     mSwingHip.worldSpace = true;
     mSwingHip.driveParentWorld = false;
-    mSwingHip.targetQuat.setFromEuler(this.euler.set(-targetForwardAngle, this.config.desiredYaw, targetLeftAngle, 'YXZ'));
+    mSwingHip.targetQuat.setFromEuler(this.euler.set(-targetForwardAngle, this.facingYaw, targetLeftAngle, 'YXZ'));
     mSwingHip.strength = 0.92;
     mSwingHip.damping = 0.32;
     mSwingHip.maxTorque = 220;
@@ -493,7 +536,7 @@ export class BalanceController {
     const mSwingAnkle = motors[swingAnkleIdx];
     mSwingAnkle.worldSpace = true;
     mSwingAnkle.driveParentWorld = false;
-    mSwingAnkle.targetQuat.setFromEuler(this.euler.set(0, this.config.desiredYaw, 0, 'YXZ'));
+    mSwingAnkle.targetQuat.setFromEuler(this.euler.set(0, this.facingYaw, 0, 'YXZ'));
     mSwingAnkle.strength = 0.45;
     mSwingAnkle.damping = 0.30;
     mSwingAnkle.maxTorque = 55;
@@ -562,6 +605,11 @@ export class BalanceController {
       m.strength = 0.4 + wm * 0.25;
       m.damping = 0.25;
     }
+  }
+
+  /** The yaw (radians) the controller is currently balancing toward. */
+  get currentFacingYaw(): number {
+    return this.facingYaw;
   }
 
   getTelemetry(): BalanceTelemetry {

@@ -156,6 +156,14 @@ export interface ArticulatedBodyLink {
   readonly quat: THREE.Quaternion;
   readonly prevQuat: THREE.Quaternion;
   readonly angVel: THREE.Vector3;
+  /**
+   * Linear velocity averaged over the whole last `step(dt)` call (position change / dt). Unlike `vel`,
+   * which is the last substep's velocity, it is free of intra-frame solver swing, which makes it the
+   * better signal for measuring how much a body is really moving (e.g. settle / jitter checks).
+   */
+  readonly frameVel: THREE.Vector3;
+  /** Angular velocity averaged over the whole last `step(dt)` call (orientation change / dt). See `frameVel`. */
+  readonly frameAngVel: THREE.Vector3;
   /** True if any contact probe touched the environment on the last step. */
   inContact: boolean;
   /** Most recent world-space contact point on this body (valid when `inContact` is true). */
@@ -283,6 +291,28 @@ export class ArticulatedHumanoid {
   private readonly q4 = new THREE.Quaternion();
   private readonly worldQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
   private readonly restLocalQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+  private readonly frameStartPos: THREE.Vector3[] = Array.from({ length: B.COUNT }, () => new THREE.Vector3());
+  private readonly frameStartQuat: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+  /** Pending grounded balance assist for the next `step()` (see `applyGroundedBalanceAssist`). */
+  private readonly groundAssist = {
+    active: false,
+    supportScale: 1,
+    targetQuat: new THREE.Quaternion(),
+    kpOrient: 0,
+    kdOrient: 0,
+    hasHeight: false,
+    targetY: 0,
+    kpHeight: 0,
+    kdHeight: 0,
+    maxTorque: 260,
+    /** Horizontal COM PD (see `setGroundedHorizontalAssist`). */
+    hasHorizontal: false,
+    anchorX: 0,
+    anchorZ: 0,
+    kpHoriz: 0,
+    kdHoriz: 0,
+    maxHoriz: 0,
+  };
 
   constructor(proportions?: HumanoidProportions, config?: Partial<ArticulatedConfig>) {
     this.dims = humanoidDims(proportions);
@@ -462,6 +492,8 @@ export class ArticulatedHumanoid {
         quat: new THREE.Quaternion(),
         prevQuat: new THREE.Quaternion(),
         angVel: new THREE.Vector3(),
+        frameVel: new THREE.Vector3(),
+        frameAngVel: new THREE.Vector3(),
         inContact: false,
         lastContactPoint: new THREE.Vector3(),
         kinematic: false,
@@ -563,6 +595,8 @@ export class ArticulatedHumanoid {
     p0.vel.set(0, 0, 0);
     if (initialVel) p0.vel.copy(initialVel);
     p0.angVel.set(0, 0, 0);
+    p0.frameVel.copy(p0.vel);
+    p0.frameAngVel.set(0, 0, 0);
     p0.inContact = false;
 
     for (const j of this.joints) {
@@ -577,6 +611,8 @@ export class ArticulatedHumanoid {
       b.prevPos.copy(b.pos);
       b.vel.copy(p0.vel);
       b.angVel.set(0, 0, 0);
+      b.frameVel.copy(p0.vel);
+      b.frameAngVel.set(0, 0, 0);
       b.inContact = false;
     }
   }
@@ -617,57 +653,134 @@ export class ArticulatedHumanoid {
   }
 
   /**
-   * Apply a grounded stance-leg upright & anti-sag balance correction to the pelvis,
-   * active **only** while at least one foot is in contact with the ground (zero force in mid-air).
-   * Models the closed-chain ground reaction force that simultaneous LCP solvers produce between
-   * a planted foot and the pelvis without flipping the lightweight 1.1 kg foot in sequential XPBD.
+   * Request a grounded stance-leg upright & anti-sag balance correction on the pelvis for the next
+   * `step(dt)`, active **only** while at least one foot is in contact with the ground (zero force in
+   * mid-air). Models the closed-chain ground reaction force that simultaneous LCP solvers produce
+   * between a planted foot and the pelvis without flipping the lightweight 1.1 kg foot in sequential XPBD.
+   *
+   * The PD correction is applied inside every substep of the next `step()`, using that substep's
+   * velocities. (Applying the whole frame's impulse at once, before the step, let the solver swing the
+   * pelvis back within the frame; the damping term then read that swing as motion and kicked again
+   * next frame, sustaining a 60 Hz buzz that made standing characters vibrate and slide.)
+   * Returns `true` if a foot is in contact, i.e. the correction will be applied.
    */
   applyGroundedBalanceAssist(
     targetPelvisQuat: THREE.Quaternion,
-    dt: number,
+    _dt: number,
     kpOrient = 140,
     kdOrient = 18,
     targetPelvisY?: number,
     kpHeight = 220,
     kdHeight = 28,
+    maxTorque = 260,
   ): boolean {
     const lIn = this.bodies[B.FOOT_L].inContact;
     const rIn = this.bodies[B.FOOT_R].inContact;
-    if (!lIn && !rIn) return false;
+    const a = this.groundAssist;
+    if (!lIn && !rIn) {
+      a.active = false;
+      return false;
+    }
+    a.active = true;
+    a.supportScale = lIn && rIn ? 1.0 : 0.72;
+    a.targetQuat.copy(targetPelvisQuat);
+    a.kpOrient = kpOrient;
+    a.kdOrient = kdOrient;
+    a.hasHeight = targetPelvisY !== undefined;
+    a.targetY = targetPelvisY ?? 0;
+    a.kpHeight = kpHeight;
+    a.kdHeight = kdHeight;
+    a.maxTorque = maxTorque;
+    a.hasHorizontal = false;
+    return true;
+  }
 
-    const supportScale = lIn && rIn ? 1.0 : 0.72;
+  /**
+   * Add a horizontal centre-of-mass PD force to the pending grounded assist (call after
+   * `applyGroundedBalanceAssist` returned `true`): `F = -kp * (com_xz - anchor) - kd * comVel_xz`,
+   * clamped to `maxForce` newtons and applied to the pelvis inside each substep of the next `step()`.
+   * Use `kp = 0` for pure braking.
+   */
+  setGroundedHorizontalAssist(anchorX: number, anchorZ: number, kp: number, kd: number, maxForce: number): void {
+    const a = this.groundAssist;
+    if (!a.active) return;
+    a.hasHorizontal = maxForce > 0 && (kp > 0 || kd > 0);
+    a.anchorX = anchorX;
+    a.anchorZ = anchorZ;
+    a.kpHoriz = kp;
+    a.kdHoriz = kd;
+    a.maxHoriz = maxForce;
+  }
+
+  /** Apply the pending grounded balance assist for one substep of length `h`. */
+  private applyGroundAssistSubstep(h: number): void {
+    const a = this.groundAssist;
+    const supportScale = a.supportScale;
     const pelvis = this.bodies[B.PELVIS];
-    const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
 
     // 1. World-frame upright orientation PD torque on pelvis (bounded by realistic hip/ankle capacity)
-    const qErr = this.q1.copy(pelvis.quat).invert().premultiply(targetPelvisQuat);
+    const qErr = this.q1.copy(pelvis.quat).invert().premultiply(a.targetQuat);
     if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
     const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
     if (sinHalf > 1e-6) {
       const angle = 2 * Math.atan2(sinHalf, qErr.w);
-      this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle * kpOrient * supportScale);
+      this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle * a.kpOrient * supportScale);
     } else {
       this.v1.set(0, 0, 0);
     }
-    this.v1.addScaledVector(pelvis.angVel, -kdOrient * supportScale);
     const tauLen = this.v1.length();
-    const maxTau = 260 * supportScale;
+    const maxTau = a.maxTorque * supportScale;
     if (tauLen > maxTau) this.v1.multiplyScalar(maxTau / tauLen);
 
-    this.applyWorldInvInertia(pelvis, this.v1, this.v2);
-    pelvis.angVel.addScaledVector(this.v2, safeDt);
+    // Integrate in the pelvis frame with *implicit* damping, per principal axis:
+    //   w' = (w + invI * tauP * h) / (1 + invI * kd * h)
+    // Explicit damping (w -= invI * kd * w * h) overshoots once invI*kd*h > 1 and diverges past 2; for
+    // the 11 kg pelvis at 240 Hz that limit sits near the gains balance needs, and it shifts with substep
+    // size. The implicit form is stable for any gain and step.
+    const kdh = a.kdOrient * supportScale * h;
+    const qInv = this.q4.copy(pelvis.quat).invert();
+    const w = this.v2.copy(pelvis.angVel).applyQuaternion(qInv);
+    const tau = this.v1.applyQuaternion(qInv);
+    const iI = pelvis.invInertiaLocal;
+    w.x = (w.x + iI.x * tau.x * h) / (1 + iI.x * kdh);
+    w.y = (w.y + iI.y * tau.y * h) / (1 + iI.y * kdh);
+    w.z = (w.z + iI.z * tau.z * h) / (1 + iI.z * kdh);
+    pelvis.angVel.copy(w.applyQuaternion(pelvis.quat));
 
     // 2. Optional anti-sag vertical stance-leg support (prevents knee collapse under 75 kg weight)
-    if (targetPelvisY !== undefined) {
-      const hErr = targetPelvisY - pelvis.pos.y;
+    if (a.hasHeight) {
+      const hErr = a.targetY - pelvis.pos.y;
       if (hErr > -0.05) {
-        const fy = THREE.MathUtils.clamp((hErr * kpHeight - pelvis.vel.y * kdHeight) * supportScale, -180, 950 * supportScale);
-        pelvis.vel.y += fy * pelvis.invMass * safeDt;
+        const fy = THREE.MathUtils.clamp((hErr * a.kpHeight - pelvis.vel.y * a.kdHeight) * supportScale, -180, 950 * supportScale);
+        pelvis.vel.y += fy * pelvis.invMass * h;
       }
     }
 
+    // 3. Optional horizontal COM restoring / braking force on the pelvis
+    if (a.hasHorizontal) {
+      let mx = 0;
+      let mz = 0;
+      let vx = 0;
+      let vz = 0;
+      for (const b of this.bodies) {
+        mx += b.pos.x * b.mass;
+        mz += b.pos.z * b.mass;
+        vx += b.vel.x * b.mass;
+        vz += b.vel.z * b.mass;
+      }
+      const invM = 1 / this.totalMass;
+      let fx = -a.kpHoriz * (mx * invM - a.anchorX) - a.kdHoriz * vx * invM;
+      let fz = -a.kpHoriz * (mz * invM - a.anchorZ) - a.kdHoriz * vz * invM;
+      const fl = Math.hypot(fx, fz);
+      if (fl > a.maxHoriz) {
+        fx *= a.maxHoriz / fl;
+        fz *= a.maxHoriz / fl;
+      }
+      pelvis.vel.x += fx * pelvis.invMass * h;
+      pelvis.vel.z += fz * pelvis.invMass * h;
+    }
+
     this.clampVelocities(pelvis);
-    return true;
   }
 
   /** Activate a force-limited world pin (e.g. hand grabbing a railing or car hood edge). */
@@ -720,9 +833,17 @@ export class ArticulatedHumanoid {
     const boxes = env.boxes;
     const cylinders = env.cylinders;
 
-    for (const b of this.bodies) b.inContact = false;
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i];
+      b.inContact = false;
+      this.frameStartPos[i].copy(b.pos);
+      this.frameStartQuat[i].copy(b.quat);
+    }
 
     for (let s = 0; s < substeps; s++) {
+      // 0. Pending grounded balance assist, applied per substep with current velocities
+      if (this.groundAssist.active) this.applyGroundAssistSubstep(h);
+
       // 1. Semi-implicit integration of positions & orientations
       for (const b of this.bodies) {
         if (b.kinematic) continue;
@@ -782,6 +903,17 @@ export class ArticulatedHumanoid {
       }
 
       this.applyJointVelocityDamping(h);
+    }
+
+    // The assist request covers one step() call; controllers re-issue it every frame.
+    this.groundAssist.active = false;
+
+    // Frame-averaged velocities (see `ArticulatedBodyLink.frameVel`)
+    const invDt = 1 / safeDt;
+    for (let i = 0; i < this.bodies.length; i++) {
+      const b = this.bodies[i];
+      b.frameVel.subVectors(b.pos, this.frameStartPos[i]).multiplyScalar(invDt);
+      this.deriveAngVel(this.frameStartQuat[i], b.quat, invDt, b.frameAngVel);
     }
   }
 

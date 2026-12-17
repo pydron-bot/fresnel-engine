@@ -506,6 +506,10 @@ class GrabBehavior implements DmsBehavior {
       const box = boxes[i];
       const topY = box.cy + box.hy;
       if (topY < 0.35) continue; // ignore low curb
+      // Skip a box the character is on top of: its edge is a ledge to grab only from beside or below it.
+      const insideX = Math.abs(chestPos.x - box.cx) < box.hx - 0.05;
+      const insideZ = Math.abs(chestPos.z - box.cz) < box.hz - 0.05;
+      if (insideX && insideZ && chestPos.y > topY) continue;
       let ex = THREE.MathUtils.clamp(chestPos.x, box.cx - box.hx, box.cx + box.hx);
       let ez = THREE.MathUtils.clamp(chestPos.z, box.cz - box.hz, box.cz + box.hz);
       // If the chest projects inside the top face, snap to the nearest perimeter edge.
@@ -765,12 +769,31 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     this.vUp.set(0, 1, 0).applyQuaternion(ctx.rig.bodies[B.CHEST].quat);
-    if (this.stage === 'rise' && ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78) {
+    // Hand back to balance only once the body has actually come to rest upright: handing over while the
+    // lift is still carrying it up at 1–1.5 m/s left balance unable to catch it (fall → get up → fall loop).
+    if (
+      this.stage === 'rise' && ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78 &&
+      ctx.rig.bodies[B.PELVIS].frameVel.length() < 0.45 &&
+      ctx.sensors.leftFootContact && ctx.sensors.rightFootContact &&
+      // ...and with the capture point near the stance (within the margin balance tolerates just after
+      // settling), so balance doesn't have to step straight away.
+      Math.hypot(
+        ctx.sensors.capturePoint.x - ctx.sensors.supportCenter.x,
+        ctx.sensors.capturePoint.z - ctx.sensors.supportCenter.z,
+      ) < ctx.balance.config.stepTriggerDist * 1.6
+    ) {
       this.stoodUp = true;
       return 'succeeded';
     }
-    // Timed out without standing: report failure so the supervisor can retry or give up.
-    if (this.elapsed > this.timeout) return 'failed';
+    if (this.elapsed > this.timeout) {
+      // Upright but not perfectly settled: hand over anyway, balance can step to catch it.
+      if (ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78) {
+        this.stoodUp = true;
+        return 'succeeded';
+      }
+      // Still on the floor: report failure so the supervisor can retry or give up.
+      return 'failed';
+    }
     return 'ok';
   }
 
@@ -842,7 +865,9 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     }
 
     // Stage `'rise'`: extend legs & drive pelvis smoothly to standing height and upright orientation
-    const standY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.01;
+    // Aim a little below the rest pelvis height so the feet are loaded: at the full rest height the lift
+    // hovered the body with the feet just off the ground, and it dropped into a stumble on hand-over.
+    const standY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.05;
     this.qTarget.setFromEuler(this.euler.set(0.04, this.targetYaw, 0, 'YXZ'));
     this.applyGetUpLift(rig, this.qTarget, standY, dt, 1.0);
 
@@ -885,7 +910,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     // Gravity-compensated push-off lift across pelvis & chest (75 kg body weight ≈ 736 N)
     const weight = rig.totalMass * Math.abs(rig.config.gravity);
     const hErr = targetY - pelvis.pos.y;
-    const totalFy = THREE.MathUtils.clamp((weight + hErr * 950 - pelvis.vel.y * 140) * scale, -120, 2100 * scale);
+    // PD on pelvis height, close to critically damped for a ~75 kg body (zeta ≈ 1: 2·sqrt(950·75) ≈ 530).
+    // The old 140 N·s/m gave zeta ≈ 0.27, so the rise overshot standing height and threw the feet off
+    // the ground, and the character fell again as soon as balance took over.
+    const kdLift = 2 * Math.sqrt(950 * rig.totalMass);
+    const totalFy = THREE.MathUtils.clamp((weight + hErr * 950 - pelvis.vel.y * kdLift) * scale, -120, 2100 * scale);
     pelvis.vel.y += (totalFy * 0.65) * pelvis.invMass * dt;
     chest.vel.y += (totalFy * 0.35) * chest.invMass * dt;
     pelvis.vel.x *= Math.max(0, 1 - 5 * dt);
