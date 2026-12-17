@@ -10,6 +10,7 @@ import * as THREE from 'three/webgpu';
 import { clamp, Fn, mix, modelViewProjection, normalize, positionLocal, pow, uniform } from 'three/tsl';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { backendFromUrl, gpu, tierFromUrlOrDevice } from '../../../src/index';
+import { bindViewportResize } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -24,7 +25,6 @@ const info = await gpu.createGpuRenderer({
 const renderer = info.renderer;
 const DPR_CAP = { phone: 1, low: 1.25, medium: 1.5, high: 2, ultra: 2 }[tier];
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, DPR_CAP));
-renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.info.autoReset = false;
@@ -279,10 +279,12 @@ await renderer.compileAsync(scene, camera);
 qt.material.wireframe = false;
 lab.apply();
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+// Canvas sized by CSS; the drawing buffer follows window, visualViewport and orientation changes (iOS Safari can
+// report the final size only through those, and showed a blank page until the first tap resized it).
+bindViewportResize(renderer.domElement, (w, h) => {
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(w, h, false);
 });
 
 let frames = 0;

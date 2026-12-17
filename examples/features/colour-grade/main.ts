@@ -11,6 +11,7 @@ import {
 } from '../../../src/index';
 import { ROOF_NEON_BY_DISTRICT, SHOP_NEON_COLOURS } from '../../curbside-city/lookData';
 import { CurbsideEnergyBloom } from '../../look-grade/curbsideBloom';
+import { bindViewportResize } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -167,17 +168,15 @@ const lab = createLab('colour-grade', [
 ]);
 lab.setBackend(info.backendName);
 
-function resize(): void {
-  const w = Math.max(1, innerWidth);
-  const h = Math.max(1, innerHeight);
+function resize(w: number, h: number): void {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   sceneRT.setSize(w, h);
 }
-addEventListener('resize', resize);
-resize();
+// Canvas sized by CSS; follows window, visualViewport and orientation changes (iOS Safari).
+bindViewportResize(renderer.domElement, resize);
 
 let frames = 0;
 let lastT = performance.now();

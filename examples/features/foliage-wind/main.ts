@@ -8,6 +8,7 @@
 import * as THREE from 'three/webgpu';
 import { Fn, positionWorld, texture, uniform, vec2, vec3, vertexColor } from 'three/tsl';
 import { backendFromUrl, gpu, tierFromUrlOrDevice, FoliageSystem, WindField } from '../../../src/index';
+import { bindViewportResize } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -28,7 +29,6 @@ const info = await gpu.createGpuRenderer({
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
-renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
@@ -257,10 +257,12 @@ await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+// Canvas sized by CSS; the drawing buffer follows window, visualViewport and orientation changes (iOS Safari can
+// report the final size only through those, and showed a blank page until the first tap resized it).
+bindViewportResize(renderer.domElement, (w, h) => {
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(w, h, false);
 });
 
 /** Instances submitted per forest bucket (LOD0 / LOD1 meshes; impostors are culled on the GPU on WebGPU). */

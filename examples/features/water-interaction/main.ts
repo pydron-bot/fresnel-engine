@@ -7,6 +7,7 @@ import * as THREE from 'three/webgpu';
 import {
   backendFromUrl, gpu, tierFromUrlOrDevice, WaterDisturbers, WATER_DISTURBER_CAPS, type WaterBodyInput,
 } from '../../../src/index';
+import { bindViewportResize } from '../../../src/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 
@@ -19,7 +20,6 @@ const info = await gpu.createGpuRenderer({
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 const tier = tierFromUrlOrDevice();
@@ -91,10 +91,12 @@ await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight;
+// Canvas sized by CSS; the drawing buffer follows window, visualViewport and orientation changes (iOS Safari can
+// report the final size only through those, and showed a blank page until the first tap resized it).
+bindViewportResize(renderer.domElement, (w, h) => {
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(w, h, false);
 });
 
 let frames = 0;
