@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased
+## 7.5.0
+
+### Dynamic Motion Synthesis — Phase 1: SIMBICON 3D Balance, Capture-Point Stepping & Stumbling
+- Added `BalanceController` (`src/physics/balanceController.ts`, exported from `fresnel-engine/characters`) on top of `ArticulatedHumanoid`:
+  - Quiet 3D standing balance (ankle/hip inverted-pendulum sway compensation + grounded stance-leg upright assist).
+  - Automatic 4-state SIMBICON protective stepping & stumbling (`liftLeft → plantLeft → liftRight → plantRight`) triggered when the Instantaneous Capture Point leaves the support polygon, with continuous sagittal & coronal COM $(d, v)$ swing-hip feedback ($\theta_d = \theta_{d0} + c_d d + c_v v$), passive lower-leg swing, and arm counter-momentum windmilling.
+  - Faloutsos-style `expectedPerformance` (`'ok' | 'succeeded' | 'failed'`) that cleanly yields to `'fallen'` on unrecoverable blasts/tips.
+- Upgraded `ArticulatedHumanoid` with 3-point tripod sole probes (anatomical heel + inner/outer forefoot), `ARTICULATED_JOINT` named indices, `driveParentWorld` motor support, and `applyGroundedBalanceAssist`.
+- Added `tests/balanceController.test.ts` (5 tests: 3 s quiet standing, 220 N diagonal shove recovery, 4-direction 180 N push gauntlet, 700 N blast fall detection, and `< 0.35 ms/frame` combined CPU budget).
+- Wired **Shove & balance (SIMBICON)** (`Digit7`) and **Heavy stumble (SIMBICON)** (`Digit8`) into `examples/features/active-ragdoll/` with live state/step/ICP telemetry.
 
 ### Curbside: the original's world effects (the rest of Phase 6)
 Ports of original Curbside's `world/searchlights.ts`, `render/look.ts` (the beams), `world/cityMesh.ts` (the lamp
@@ -22,6 +31,7 @@ housings), `render/fireworks.ts`, `world/parkWater.ts`, `render/waterLook.ts` an
   shadow doesn't fall on cars and people; the water-bomber's engine drone isn't ported.
 - **Fix:** five of the six firework colours in `src/world/worldEffects.ts` (`FIREWORKS_COLOURS`) weren't the original's.
 - Not yet compared side by side with the original (the release checks' visual step).
+
 ## 7.4.1
 
 ### Curbside: controls and HUD layout fixes (`examples/curbside-city/`)

@@ -41,6 +41,25 @@ export const ARTICULATED_BODY = {
 
 export type ArticulatedBodyIndex = Exclude<(typeof ARTICULATED_BODY)[keyof typeof ARTICULATED_BODY], 15>;
 
+/** Named indices into `ArticulatedHumanoid.joints` and `ArticulatedHumanoid.motors`. */
+export const ARTICULATED_JOINT = {
+  SPINE: 0,
+  CHEST: 1,
+  NECK: 2,
+  HEAD: 3,
+  SHOULDER_L: 4,
+  ELBOW_L: 5,
+  SHOULDER_R: 6,
+  ELBOW_R: 7,
+  HIP_L: 8,
+  KNEE_L: 9,
+  ANKLE_L: 10,
+  HIP_R: 11,
+  KNEE_R: 12,
+  ANKLE_R: 13,
+  COUNT: 14,
+} as const;
+
 export interface BoxCollider3D {
   /** Center position in world space. */
   cx: number;
@@ -76,8 +95,14 @@ export interface ArticulatedEnvironment {
 export interface ArticulatedJointMotor {
   /** Target relative orientation (child relative to parent, or world-space when `worldSpace` is true). */
   readonly targetQuat: THREE.Quaternion;
-  /** Use `targetQuat` in world frame (e.g. SIMBICON torso & swing-hip control). Default `false`. */
+  /** Use `targetQuat` in world frame (e.g. SIMBICON swing-hip & stance-hip control). Default `false`. */
   worldSpace: boolean;
+  /**
+   * When `worldSpace` is true, drive the *parent* body toward `targetQuat` (reacting internally
+   * against the child body, e.g. stance hip driving pelvis upright against the planted stance leg).
+   * Default `false`.
+   */
+  driveParentWorld: boolean;
   /** Motor stiffness scale [0..1] (0 = limp/off, 1 = full configured compliance). */
   strength: number;
   /** Maximum internal torque (N·m) this actuator can exert (force-limited actuator). */
@@ -361,9 +386,13 @@ export class ArticulatedHumanoid {
       {
         index: B.FOOT_L, bone: 'footL', parent: B.SHIN_L, mass: 1.1,
         comWorld: footLJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
-        halfSize: new THREE.Vector3(0.048, d.ankle * 0.46, 0.115),
-        // Heel + toe spheres (wide base of support for standing balance)
-        probes: [[0, -d.ankle * 0.08, -0.055, 0.036], [0, -d.ankle * 0.08, 0.095, 0.036]],
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.115),
+        // Tripod sole (anatomical heel 6 cm behind ankle + inner/outer forefoot) for 3D single-stance support
+        probes: [
+          [0, -d.ankle * 0.08, -0.105, 0.036],
+          [0.045, -d.ankle * 0.08, 0.105, 0.036],
+          [-0.045, -d.ankle * 0.08, 0.105, 0.036],
+        ],
       },
       {
         index: B.THIGH_R, bone: 'thighR', parent: B.PELVIS, mass: 7.5,
@@ -380,8 +409,13 @@ export class ArticulatedHumanoid {
       {
         index: B.FOOT_R, bone: 'footR', parent: B.SHIN_R, mass: 1.1,
         comWorld: footRJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
-        halfSize: new THREE.Vector3(0.048, d.ankle * 0.46, 0.115),
-        probes: [[0, -d.ankle * 0.08, -0.055, 0.036], [0, -d.ankle * 0.08, 0.095, 0.036]],
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.115),
+        // Tripod sole (anatomical heel 6 cm behind ankle + inner/outer forefoot) for 3D single-stance support
+        probes: [
+          [0, -d.ankle * 0.08, -0.105, 0.036],
+          [0.045, -d.ankle * 0.08, 0.105, 0.036],
+          [-0.045, -d.ankle * 0.08, 0.105, 0.036],
+        ],
       },
     ];
 
@@ -449,26 +483,27 @@ export class ArticulatedHumanoid {
     };
 
     const joints: ArticulatedJointSpec[] = [
-      mkJoint('spine', B.PELVIS, B.SPINE, 'spine', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 220, 0.0025),
-      mkJoint('chest', B.SPINE, B.CHEST, 'chest', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 220, 0.0025),
-      mkJoint('neck', B.CHEST, B.NECK, 'neck', 'swingTwist', [0, 1, 0], -0.55, 0.55, 0.60, 75, 0.006),
-      mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.006),
-      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.005),
-      mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.006),
-      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.005),
-      mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.006),
-      mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 260, 0.002),
-      mkJoint('kneeL', B.THIGH_L, B.SHIN_L, 'shinL', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 180, 0.003),
-      mkJoint('ankleL', B.SHIN_L, B.FOOT_L, 'footL', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 120, 0.004),
-      mkJoint('hipR', B.PELVIS, B.THIGH_R, 'thighR', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 260, 0.002),
-      mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 180, 0.003),
-      mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 120, 0.004),
+      mkJoint('spine', B.PELVIS, B.SPINE, 'spine', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008),
+      mkJoint('chest', B.SPINE, B.CHEST, 'chest', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008),
+      mkJoint('neck', B.CHEST, B.NECK, 'neck', 'swingTwist', [0, 1, 0], -0.55, 0.55, 0.60, 75, 0.003),
+      mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.003),
+      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.0025),
+      mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003),
+      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.0025),
+      mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003),
+      mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 300, 0.0007),
+      mkJoint('kneeL', B.THIGH_L, B.SHIN_L, 'shinL', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010),
+      mkJoint('ankleL', B.SHIN_L, B.FOOT_L, 'footL', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 160, 0.0012),
+      mkJoint('hipR', B.PELVIS, B.THIGH_R, 'thighR', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 300, 0.0007),
+      mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010),
+      mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 160, 0.0012),
     ];
     this.joints = joints;
 
     this.motors = joints.map((j) => ({
       targetQuat: new THREE.Quaternion(),
       worldSpace: false,
+      driveParentWorld: false,
       strength: 0.45,
       maxTorque: j.defaultMaxTorque,
       damping: 0.25,
@@ -547,6 +582,60 @@ export class ArticulatedHumanoid {
     for (const b of this.bodies) {
       b.vel.addScaledVector(d, speedDelta);
     }
+  }
+
+  /**
+   * Apply a grounded stance-leg upright & anti-sag balance correction to the pelvis,
+   * active **only** while at least one foot is in contact with the ground (zero force in mid-air).
+   * Models the closed-chain ground reaction force that simultaneous LCP solvers produce between
+   * a planted foot and the pelvis without flipping the lightweight 1.1 kg foot in sequential XPBD.
+   */
+  applyGroundedBalanceAssist(
+    targetPelvisQuat: THREE.Quaternion,
+    dt: number,
+    kpOrient = 140,
+    kdOrient = 18,
+    targetPelvisY?: number,
+    kpHeight = 220,
+    kdHeight = 28,
+  ): boolean {
+    const lIn = this.bodies[B.FOOT_L].inContact;
+    const rIn = this.bodies[B.FOOT_R].inContact;
+    if (!lIn && !rIn) return false;
+
+    const supportScale = lIn && rIn ? 1.0 : 0.72;
+    const pelvis = this.bodies[B.PELVIS];
+    const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
+
+    // 1. World-frame upright orientation PD torque on pelvis (bounded by realistic hip/ankle capacity)
+    const qErr = this.q1.copy(pelvis.quat).invert().premultiply(targetPelvisQuat);
+    if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
+    const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+    if (sinHalf > 1e-6) {
+      const angle = 2 * Math.atan2(sinHalf, qErr.w);
+      this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle * kpOrient * supportScale);
+    } else {
+      this.v1.set(0, 0, 0);
+    }
+    this.v1.addScaledVector(pelvis.angVel, -kdOrient * supportScale);
+    const tauLen = this.v1.length();
+    const maxTau = 260 * supportScale;
+    if (tauLen > maxTau) this.v1.multiplyScalar(maxTau / tauLen);
+
+    this.applyWorldInvInertia(pelvis, this.v1, this.v2);
+    pelvis.angVel.addScaledVector(this.v2, safeDt);
+
+    // 2. Optional anti-sag vertical stance-leg support (prevents knee collapse under 75 kg weight)
+    if (targetPelvisY !== undefined) {
+      const hErr = targetPelvisY - pelvis.pos.y;
+      if (hErr > -0.05) {
+        const fy = THREE.MathUtils.clamp((hErr * kpHeight - pelvis.vel.y * kdHeight) * supportScale, -180, 950 * supportScale);
+        pelvis.vel.y += fy * pelvis.invMass * safeDt;
+      }
+    }
+
+    this.clampVelocities(pelvis);
+    return true;
   }
 
   /** Advance the articulated rigid-body simulation by `dt` seconds. */
@@ -663,11 +752,11 @@ export class ArticulatedHumanoid {
     res.rightFootContact = rFoot.inContact;
 
     if (lFoot.inContact && rFoot.inContact) {
-      res.supportCenter.addVectors(lFoot.lastContactPoint, rFoot.lastContactPoint).multiplyScalar(0.5);
+      res.supportCenter.addVectors(lFoot.pos, rFoot.pos).multiplyScalar(0.5);
     } else if (lFoot.inContact) {
-      res.supportCenter.copy(lFoot.lastContactPoint);
+      res.supportCenter.copy(lFoot.pos);
     } else if (rFoot.inContact) {
-      res.supportCenter.copy(rFoot.lastContactPoint);
+      res.supportCenter.copy(rFoot.pos);
     } else {
       res.supportCenter.addVectors(lFoot.pos, rFoot.pos).multiplyScalar(0.5);
     }
@@ -936,6 +1025,23 @@ export class ArticulatedHumanoid {
   private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): void {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
+
+    if (m.worldSpace && m.driveParentWorld) {
+      // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`
+      // (SIMBICON stance-hip internal torso stabilization: tau_A = -tau_torso).
+      const qErr = this.q2.copy(a.quat).invert().premultiply(m.targetQuat);
+      if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
+      const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+      if (sinHalf < 1e-6) return;
+      const angle = 2 * Math.atan2(sinHalf, qErr.w);
+      const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+      const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
+      const compliance = j.motorCompliance / effStrength;
+      const maxImpulse = m.maxTorque * h * h;
+      // Swap (b, a) so +corr applies to parent `a` and -corr to child `b`
+      this.applyAngularConstraint(b, a, corr, compliance, h, maxImpulse);
+      return;
+    }
 
     // Desired world orientation for child B
     const qDes = m.worldSpace

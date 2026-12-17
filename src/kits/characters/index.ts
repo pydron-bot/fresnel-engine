@@ -49,6 +49,7 @@ export {
 export {
   ArticulatedHumanoid,
   ARTICULATED_BODY,
+  ARTICULATED_JOINT,
   DEFAULT_ARTICULATED_CONFIG,
   type ArticulatedBodyIndex,
   type ArticulatedBodyLink,
@@ -60,4 +61,12 @@ export {
   type BoxCollider3D,
   type CylinderCollider3D,
 } from '../../physics/articulatedBody';
+export {
+  BalanceController,
+  DEFAULT_BALANCE_CONFIG,
+  type BalanceConfig,
+  type BalanceState,
+  type BalanceTelemetry,
+  type ControllerPerformance,
+} from '../../physics/balanceController';
 export * from '../../assets/humanoid/index';

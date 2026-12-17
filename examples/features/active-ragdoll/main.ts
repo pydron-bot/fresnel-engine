@@ -15,6 +15,7 @@ import { GamePipeline, GameSky } from '../../../src/webgpu';
 import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
+  BalanceController,
   CharacterActor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
@@ -188,11 +189,15 @@ function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number])
   return { root: rig.root, rig, clips: baseHumanoid.clips };
 }
 
-// Phase 0 XPBD 15-body articulated rigid-body prototype (gold/amber shirt to distinguish from Verlet hero)
+// Phase 0/1 XPBD 15-body articulated rigid-body + SIMBICON BalanceController (amber shirt)
 const xpbdSim = new ArticulatedHumanoid();
+const xpbdBalance = new BalanceController(xpbdSim);
 const xpbdVisual = instantiateSkinnedHumanoid([235, 168, 38]);
 scene.add(xpbdVisual.root);
 let xpbdActive = false;
+let xpbdBalanceEnabled = false;
+let xpbdPushFrames = 0;
+const xpbdPushImpulse = new THREE.Vector3();
 xpbdVisual.root.visible = false;
 const xpbdSensors = xpbdSim.computeSensors();
 
@@ -297,12 +302,16 @@ function resetAll(): void {
   for (const d of visibleActors()) resetActor(d);
   applyConfigToAll();
   xpbdActive = false;
+  xpbdBalanceEnabled = false;
+  xpbdPushFrames = 0;
   xpbdVisual.root.visible = false;
   controls.target.set(0, 1.1, 0);
 }
 
 function triggerXpbdStairs(): void {
   xpbdActive = true;
+  xpbdBalanceEnabled = false;
+  xpbdPushFrames = 0;
   xpbdVisual.root.visible = true;
   const topY = STAIR_STEPS * 0.22 + 0.08;
   xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 - 0.05, 0);
@@ -314,6 +323,18 @@ function triggerXpbdStairs(): void {
     xpbdSim.bodies[ARTICULATED_BODY.CHEST].pos.clone().add(new THREE.Vector3(0.1, 0.08, 0)),
   );
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+function triggerXpbdShove(heavy = false): void {
+  xpbdActive = true;
+  xpbdBalanceEnabled = true;
+  xpbdVisual.root.visible = true;
+  xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdBalance.reset(0);
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+  xpbdPushFrames = heavy ? 14 : 12;
+  if (heavy) xpbdPushImpulse.set(140 / 60, 0, 420 / 60);
+  else xpbdPushImpulse.set(110 / 60, 0, 210 / 60);
 }
 
 function acquireFor(d: DemoActor): void {
@@ -374,6 +395,8 @@ const lab = createLab('active-ragdoll', [
       { id: 'blast', label: 'Blast / crowd', hotkey: 'Digit4', onClick: triggerBlast },
       { id: 'stand', label: 'Stand up', hotkey: 'Digit5', onClick: triggerStandUp },
       { id: 'xpbdStairs', label: 'Stairs tumble (XPBD)', hotkey: 'Digit6', onClick: triggerXpbdStairs },
+      { id: 'xpbdShove', label: 'Shove & balance (SIMBICON)', hotkey: 'Digit7', onClick: () => triggerXpbdShove(false) },
+      { id: 'xpbdStumble', label: 'Heavy stumble (SIMBICON)', hotkey: 'Digit8', onClick: () => triggerXpbdShove(true) },
       { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
     ],
   },
@@ -504,6 +527,13 @@ const loop = new EngineLoop({
     if (xpbdActive) {
       xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
       xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
+      if (xpbdPushFrames > 0) {
+        xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
+        xpbdPushFrames--;
+      }
+      if (xpbdBalanceEnabled) {
+        xpbdBalance.update(xpbdSim, scaledDt, heightAt);
+      }
       xpbdSim.step(scaledDt, xpbdEnv);
       xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
     }
@@ -534,10 +564,12 @@ const loop = new EngineLoop({
       const activeCount = ragCount - simpleCount;
       if (xpbdActive) {
         xpbdSim.computeSensors(xpbdSensors, heightAt);
+        const bt = xpbdBalanceEnabled ? xpbdBalance.getTelemetry() : null;
         lab.setStats(
-          `${(1000 / emaMs).toFixed(0)} fps · XPBD 15-body · ${lastCpuMs.toFixed(2)} ms CPU · ` +
-          `|L| ${xpbdSensors.angularMomentum.length().toFixed(1)} · ` +
-          `feet ${xpbdSensors.leftFootContact ? 'L' : '-'}${xpbdSensors.rightFootContact ? 'R' : '-'}`,
+          `${(1000 / emaMs).toFixed(0)} fps · XPBD 15-body` +
+          (bt ? ` · ${bt.state.toUpperCase()} (steps ${bt.stepCount}, ICP ${bt.icpOffset.toFixed(2)}m)` : '') +
+          ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}` +
+          ` · feet ${xpbdSensors.leftFootContact ? 'L' : '-'}${xpbdSensors.rightFootContact ? 'R' : '-'}`,
         );
       } else {
         lab.setStats(

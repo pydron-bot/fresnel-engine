@@ -78,6 +78,7 @@ export const KIT_FILES = {
     'physics/character.ts',
     'physics/activeRagdoll.ts',
     'physics/articulatedBody.ts',
+    'physics/balanceController.ts',
   ],
   combat: ['kits/combat/index.ts', 'combat/playerHealth.ts', 'combat/weapons.ts', 'vfx/shieldDome.ts'],
   stylized: [
