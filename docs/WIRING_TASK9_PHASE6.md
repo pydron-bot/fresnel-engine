@@ -1,6 +1,6 @@
 # Wiring Guide — Task 9: Phase 6 Environment & World Effects
 
-> **Historical: wired into Curbside in 6.11.0** (see "Wired into Curbside" at the end). The rest (fireworks, searchlights, sprinklers and fountains, flyovers) was wired after 7.4.0 (`examples/curbside-city/worldFx.ts`, CHANGELOG Unreleased).
+> **Historical: wired into Curbside in 6.11.0** (see "Wired into Curbside" at the end). The rest (fireworks, searchlights, sprinklers and fountains, flyovers) was wired after 7.4.1 (`examples/curbside-city/worldFx.ts`, CHANGELOG Unreleased).
 
 Standalone 1:1 engine modules added on branch `ext/phase6-modules` (all exported from `src/index.ts`). None of these touch `examples/curbside-city/main.ts` or existing `src/vfx/*` files yet; wire them into Curbside with the exact calls below.
 
