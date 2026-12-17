@@ -56,6 +56,61 @@ const VERLET_HINGE_OF: Readonly<Record<number, number>> = { [RJ.L_KN]: 0, [RJ.R_
 /** Cone-limit index for a Verlet pivot joint (order of `ActiveRagdollController.coneLimits`). */
 const VERLET_CONE_OF: Readonly<Record<number, number>> = { [RJ.SPINE]: 0, [RJ.CHEST]: 1, [RJ.NECK]: 2 };
 
+/** XPBD pin slot the inspector's limb drag / sticky pin uses (the other slots belong to DMS behaviors). */
+export const INSPECTOR_PIN_SLOT = 3;
+
+/**
+ * Release every XPBD pin a controller left behind (grab hands, carried pelvis/chest, handcuff /
+ * ankle restraints…) except the inspector's own drag slot, so a puppet taken over from a pinned DMS
+ * behavior isn't frozen to the old pin targets.
+ */
+export function releaseControllerPins(sim: ArticulatedHumanoid, keepSlot = INSPECTOR_PIN_SLOT): void {
+  for (let i = 0; i < sim.pins.length; i++) {
+    if (i !== keepSlot) sim.clearPin(i);
+  }
+}
+
+/**
+ * Commanded world orientation of the child of XPBD joint `ji`: the target itself for a world-space
+ * motor (`worldSpace === true`), else `parent.quat × target`.
+ */
+export function motorTargetWorldQuat(sim: ArticulatedHumanoid, ji: number, out: THREE.Quaternion): THREE.Quaternion {
+  const m = sim.motors[ji];
+  if (m.worldSpace) return out.copy(m.targetQuat);
+  return out.multiplyQuaternions(sim.bodies[sim.joints[ji].parent].quat, m.targetQuat);
+}
+
+/**
+ * Commanded orientation of joint `ji` relative to its parent body, the frame the inspector's
+ * Pitch/Yaw/Roll sliders write (`setTargetDeg` stores parent-relative targets): a world-space target
+ * is converted with `parent⁻¹ × target`.
+ */
+export function motorTargetLocalQuat(sim: ArticulatedHumanoid, ji: number, out: THREE.Quaternion): THREE.Quaternion {
+  const m = sim.motors[ji];
+  if (!m.worldSpace) return out.copy(m.targetQuat);
+  return out.copy(sim.bodies[sim.joints[ji].parent].quat).invert().multiply(m.targetQuat).normalize();
+}
+
+/** Minimal views of `TransformControls` / `OrbitControls` used by {@link applyGizmoVisibility}. */
+export interface GizmoLike {
+  enabled: boolean;
+  getHelper(): { visible: boolean };
+}
+
+/**
+ * Show or hide/disable the rotate gizmo. Hiding it mid-drag never delivers the gizmo's own
+ * `dragging-changed: false`, so hand the camera back here. Returns the new dragging state.
+ */
+export function applyGizmoVisibility(gizmo: GizmoLike, controls: { enabled: boolean }, show: boolean, dragging: boolean): boolean {
+  gizmo.enabled = show;
+  gizmo.getHelper().visible = show;
+  if (!show && dragging) {
+    controls.enabled = true;
+    return false;
+  }
+  return dragging;
+}
+
 /** Who currently drives the XPBD dummy's motors (reported by the host page). */
 export type XpbdRigOwner = 'off' | 'free' | 'dms' | 'hybrid' | 'learned';
 
@@ -82,6 +137,8 @@ export interface FineMotorInspectorOptions {
   readonly takeOverXpbd: (opts: { keepPose: boolean; suspendPelvis: boolean }) => void;
   /** Ensure a Verlet actor is ragdolled (and has a budget slot) before it is dragged or nudged. */
   readonly ensureVerletRagdoll: (actor: CharacterActor) => void;
+  /** Give back the budget slot of a Verlet actor the inspector stood up (pair of {@link ensureVerletRagdoll}). */
+  readonly releaseVerletRagdoll?: (actor: CharacterActor) => void;
   /** Re-apply the main panel's ragdoll settings (used after clearing an actor's overrides). */
   readonly reapplyMainConfig: () => void;
   /** The lab's top bar: the toggle pill goes in it (so it never covers the stats pill). */
@@ -668,6 +725,8 @@ export class FineMotorInspector {
       this.opts.takeOverXpbd({ keepPose: false, suspendPelvis: this.pelvisPinned });
     } else if (owner !== 'free') {
       this.opts.takeOverXpbd({ keepPose: true, suspendPelvis: this.pelvisPinned });
+      // Pins a controller left (grab, carried, handcuffed…) would freeze the puppet to old targets.
+      releaseControllerPins(this.opts.xpbdSim);
       this.opts.xpbdSim.holdCurrentPose();
       this.targetCache.clear();
     }
@@ -732,8 +791,9 @@ export class FineMotorInspector {
   private targetDeg(ji: number): [number, number, number] {
     const m = this.opts.xpbdSim.motors[ji];
     const c = this.targetCache.get(ji);
-    if (c && Math.abs(c.q.dot(m.targetQuat)) > 0.99999) return c.deg;
-    this.euler.setFromQuaternion(m.targetQuat, 'YXZ');
+    if (c && !m.worldSpace && Math.abs(c.q.dot(m.targetQuat)) > 0.99999) return c.deg;
+    // Parent-relative, the frame `setTargetDeg` writes, even when a controller left a world-space target.
+    this.euler.setFromQuaternion(motorTargetLocalQuat(this.opts.xpbdSim, ji, this.qTmp), 'YXZ');
     return [this.euler.x * RAD2DEG, this.euler.y * RAD2DEG, this.euler.z * RAD2DEG];
   }
 
@@ -787,8 +847,9 @@ export class FineMotorInspector {
   private syncGizmo(): void {
     const show =
       this.isOpen && this.gizmoOn && this.selectedTarget === 'xpbd' && this.selectedXpbdJoint >= 0 && this.opts.rigOwner() !== 'off';
-    this.rotateGizmo.enabled = show;
-    this.rotateGizmo.getHelper().visible = show;
+    this.gizmoDragging = applyGizmoVisibility(this.rotateGizmo, this.opts.controls, show, this.gizmoDragging);
+    // A limb drag still owns the camera.
+    if (this.dragging) this.opts.controls.enabled = false;
     if (show) this.updateGizmoPose(true);
   }
 
@@ -800,10 +861,10 @@ export class FineMotorInspector {
       return;
     }
     const sim = this.opts.xpbdSim;
-    const j = sim.joints[this.selectedXpbdJoint];
     this.jointWorldAnchor(this.gizmoProxy.position);
-    // Show the commanded orientation (parent × target), so the gizmo rotates the target directly.
-    this.gizmoProxy.quaternion.multiplyQuaternions(sim.bodies[j.parent].quat, sim.motors[this.selectedXpbdJoint].targetQuat);
+    // Show the commanded world orientation (parent × target, or the target itself for a world-space
+    // motor), so the gizmo rotates the target directly.
+    motorTargetWorldQuat(sim, this.selectedXpbdJoint, this.gizmoProxy.quaternion);
     this.gizmoProxy.updateMatrixWorld(true);
   }
 
@@ -1248,7 +1309,14 @@ export class FineMotorInspector {
           actor.applyImpulseAtJoint(ji, new THREE.Vector3(0, 1, 0), 8.5);
         },
       },
-      { label: 'Stand up', onClick: () => { this.endDrag(); actor.standUp(); } },
+      {
+        label: 'Stand up',
+        onClick: () => {
+          this.endDrag();
+          actor.standUp();
+          this.opts.releaseVerletRagdoll?.(actor);
+        },
+      },
     ]);
 
     this.addSection(`Per-Joint Constants (${VERLET_JOINT_NAMES[ji]})`);

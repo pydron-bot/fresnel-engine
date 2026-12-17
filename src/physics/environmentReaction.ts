@@ -174,6 +174,44 @@ function rayBoxXZ(ox: number, oz: number, dx: number, dz: number, b: BoxCollider
   return tMin;
 }
 
+/**
+ * Outward XZ normal of the box face nearest the world point `(x, z)` (a point on/near the box
+ * surface, e.g. a ray hit), written into `out` as `(x, z)`.
+ */
+function boxFaceNormalXZ(x: number, z: number, b: BoxCollider3D, out: THREE.Vector2): THREE.Vector2 {
+  let lx = x - b.cx;
+  let lz = z - b.cz;
+  const yaw = b.yaw ?? 0;
+  if (yaw) {
+    const c = Math.cos(-yaw);
+    const s = Math.sin(-yaw);
+    const rx = lx * c - lz * s;
+    const rz = lx * s + lz * c;
+    lx = rx;
+    lz = rz;
+  }
+  // Face whose plane the point is closest to (relative to the half extent).
+  const ex = Math.abs(Math.abs(lx) - b.hx);
+  const ez = Math.abs(Math.abs(lz) - b.hz);
+  let nx = 0;
+  let nz = 0;
+  if (ex < ez) nx = lx >= 0 ? 1 : -1;
+  else nz = lz >= 0 ? 1 : -1;
+  if (yaw) {
+    // Back to world: inverse of the rotation by -yaw above.
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    const wx = nx * c - nz * s;
+    const wz = nx * s + nz * c;
+    nx = wx;
+    nz = wz;
+  }
+  return out.set(nx, nz);
+}
+
+/** Spacing (m) of the chained-height samples along the forward probe ray. */
+const CHAIN_STEP = 0.1;
+
 /** 2D ray-vs-circle distance in XZ from `(ox, oz)` along unit `(dx, dz)` up to `maxDist`. */
 function rayCylinderXZ(ox: number, oz: number, dx: number, dz: number, c: CylinderCollider3D, maxDist: number): number {
   const fx = ox - c.x;
@@ -213,6 +251,10 @@ export class EnvironmentReactionController {
   // Scratch objects (zero per-frame allocations)
   private readonly qDelta = new THREE.Quaternion();
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
+  private readonly normalOut = new THREE.Vector2();
+  /** Chained walkable heights along the forward probe ray, one sample per {@link CHAIN_STEP}. */
+  private chainProfile = new Float32Array(32);
+  private chainCount = 0;
 
   constructor(config?: Partial<EnvironmentReactionConfig>) {
     this.config = { ...DEFAULT_ENVIRONMENT_REACTION_CONFIG, ...config };
@@ -290,13 +332,14 @@ export class EnvironmentReactionController {
     const hBack = sampleWalkableHeight(px - fx * 0.32, pz - fz * 0.32, py, env, this.config.maxStepUp);
     const dh = hAhead - hHere;
     const dhBack = hHere - hBack;
-    const onStairs =
-      isGrounded &&
-      speed > 0.25 &&
-      (Math.abs(dh) > 0.06 || Math.abs(dhBack) > 0.06) &&
-      Math.abs(dh) <= this.config.maxStepUp + 0.05;
+    // A step counts only within a climbable rise; a flat platform's edge (a 2.6 m drop behind or
+    // ahead) must not read as a staircase.
+    const stepLimit = this.config.maxStepUp + 0.05;
+    const stepAhead = Math.abs(dh) > 0.06 && Math.abs(dh) <= stepLimit;
+    const stepBehind = Math.abs(dhBack) > 0.06 && Math.abs(dhBack) <= stepLimit;
+    const onStairs = isGrounded && speed > 0.25 && (stepAhead || stepBehind);
 
-    const targetSlope = onStairs ? Math.atan2(Math.abs(dh) > 0.04 ? dh : dhBack, 0.38) : 0;
+    const targetSlope = onStairs ? Math.atan2(stepAhead ? dh : dhBack, 0.38) : 0;
     const targetStairW = onStairs ? THREE.MathUtils.clamp(speed / 2.4, 0.35, 1) : 0;
     this.stairSlopeRad += (targetSlope - this.stairSlopeRad) * Math.min(1, safeDt * 10);
     this.stairWeight += (targetStairW - this.stairWeight) * Math.min(1, safeDt * 9);
@@ -304,11 +347,14 @@ export class EnvironmentReactionController {
     // 2. Forward raycast against boxes (walls vs low hoppable barriers) and cylinders (pillars)
     const maxProbe = Math.max(this.config.wallProbeDist, this.config.hopProbeDist) + this.config.bodyRadius;
     let nearestWall = Infinity;
+    let wallNx = -fx;
+    let wallNz = -fz;
     let nearestLow = Infinity;
     let nearestLowH = 0;
 
     const boxes = env.boxes;
     if (boxes) {
+      let profileReady = false;
       for (let i = 0; i < boxes.length; i++) {
         const b = boxes[i];
         const topY = b.cy + b.hy;
@@ -320,6 +366,13 @@ export class EnvironmentReactionController {
 
         const dist = rayBoxXZ(px, pz, fx, fz, b, maxProbe);
         if (!Number.isFinite(dist)) continue;
+        // A higher step of the staircase being climbed (reachable through the steps in front of
+        // it, each within `maxStepUp`) is neither a hurdle to hop nor a wall to brace against.
+        if (!profileReady) {
+          this.buildChainProfile(px, py, pz, fx, fz, maxProbe, env);
+          profileReady = true;
+        }
+        if (this.chainHeightBefore(dist) >= topY - this.config.maxStepUp - 1e-3) continue;
         const surfDist = Math.max(0, dist - this.config.bodyRadius);
 
         if (relH >= this.config.minHopHeight && relH <= this.config.maxHopHeight) {
@@ -328,7 +381,12 @@ export class EnvironmentReactionController {
             nearestLowH = relH;
           }
         } else if (relH > this.config.maxHopHeight) {
-          if (surfDist < nearestWall) nearestWall = surfDist;
+          if (surfDist < nearestWall) {
+            nearestWall = surfDist;
+            boxFaceNormalXZ(px + fx * dist, pz + fz * dist, b, this.normalOut);
+            wallNx = this.normalOut.x;
+            wallNz = this.normalOut.y;
+          }
         }
       }
     }
@@ -343,17 +401,47 @@ export class EnvironmentReactionController {
         const dist = rayCylinderXZ(px, pz, fx, fz, c, maxProbe);
         if (!Number.isFinite(dist)) continue;
         const surfDist = Math.max(0, dist - this.config.bodyRadius);
-        if (surfDist < nearestWall) nearestWall = surfDist;
+        if (surfDist < nearestWall) {
+          nearestWall = surfDist;
+          const nx = px + fx * dist - c.x;
+          const nz = pz + fz * dist - c.z;
+          const nl = Math.hypot(nx, nz);
+          if (nl > 1e-6) {
+            wallNx = nx / nl;
+            wallNz = nz / nl;
+          } else {
+            wallNx = -fx;
+            wallNz = -fz;
+          }
+        }
       }
     }
 
     this.wallDistance = nearestWall;
     this.hopObstacleHeight = nearestLow < this.config.hopProbeDist ? nearestLowH : 0;
 
-    // 3. Automatic low-obstacle hop (only when there is somewhere to land on the far side)
-    const movingForward = ctrl ? Math.hypot(ctrl.moveX, ctrl.moveY) > 0.15 : speed > this.config.minHopSpeed;
+    // 3. Automatic low-obstacle hop (only when there is somewhere to land on the far side; never
+    //    mid-staircase, where the next-but-one riser can look like a hurdle)
+    // World-space input direction (same camera basis as `CharacterActor.update`).
+    let inX = 0;
+    let inZ = 0;
+    let inMag = 0;
+    if (ctrl) {
+      const cy = ctrl.cameraYaw;
+      inX = -Math.sin(cy) * ctrl.moveY + Math.cos(cy) * ctrl.moveX;
+      inZ = -Math.cos(cy) * ctrl.moveY - Math.sin(cy) * ctrl.moveX;
+      inMag = Math.hypot(inX, inZ);
+    }
+    const movingForward = ctrl
+      ? inMag > 0.15 && (inX * fx + inZ * fz) / inMag > 0.3
+      : speed > this.config.minHopSpeed;
+    // Pushing into the wall: input against the wall's outward normal (backing away never brakes).
+    const pushingIntoWall = ctrl
+      ? inMag > 0.15 && -(inX * wallNx + inZ * wallNz) / inMag > 0.2
+      : speed > 0.35;
     if (
       isGrounded &&
+      !onStairs &&
       this.hopCooldown <= 0 &&
       movingForward &&
       speed >= this.config.minHopSpeed &&
@@ -371,7 +459,7 @@ export class EnvironmentReactionController {
     // 4. Wall / pillar hand-brace weight
     const approachingWall =
       nearestWall <= this.config.wallProbeDist &&
-      (speed > 0.35 || (movingForward && nearestWall <= 0.65));
+      (speed > 0.35 || (pushingIntoWall && nearestWall <= 0.65));
     const proximity = approachingWall
       ? THREE.MathUtils.clamp(1 - nearestWall / this.config.wallProbeDist, 0, 1)
       : 0;
@@ -380,7 +468,7 @@ export class EnvironmentReactionController {
     this.wallBraceWeight += (targetBrace - this.wallBraceWeight) * Math.min(1, safeDt * (targetBrace > this.wallBraceWeight ? 16 : 9));
 
     // 5. Cushion forward input in the last stretch before a wall so the hands, not the face, take it
-    if (ctrl && approachingWall && nearestWall < this.config.cushionDist) {
+    if (ctrl && approachingWall && pushingIntoWall && nearestWall < this.config.cushionDist) {
       const k = THREE.MathUtils.clamp(nearestWall / this.config.cushionDist, this.config.cushionMinInput, 1);
       ctrl.moveX *= k;
       ctrl.moveY *= k;
@@ -473,6 +561,38 @@ export class EnvironmentReactionController {
     }
 
     bones.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Walk the forward probe ray in {@link CHAIN_STEP} increments, letting the support height climb
+   * step-by-step (each rise within `maxStepUp`). The result is the height a walker following the
+   * ray would stand at, so a riser further up a staircase is recognised as reachable.
+   */
+  private buildChainProfile(
+    px: number,
+    py: number,
+    pz: number,
+    fx: number,
+    fz: number,
+    maxDist: number,
+    env: EnvironmentReactionGeometry,
+  ): void {
+    const n = Math.ceil(maxDist / CHAIN_STEP) + 1;
+    if (this.chainProfile.length < n) this.chainProfile = new Float32Array(n);
+    let y = py;
+    for (let k = 0; k < n; k++) {
+      const d = k * CHAIN_STEP;
+      // Only ever climb: dips between steps must not lower the reach for the next riser.
+      y = Math.max(y, sampleWalkableHeight(px + fx * d, pz + fz * d, y, env, this.config.maxStepUp));
+      this.chainProfile[k] = y;
+    }
+    this.chainCount = n;
+  }
+
+  /** Chained support height just in front of a face hit at ray distance `dist`. */
+  private chainHeightBefore(dist: number): number {
+    const k = Math.floor(Math.max(0, dist - 0.03) / CHAIN_STEP);
+    return this.chainProfile[Math.min(k, this.chainCount - 1)];
   }
 
   /**
