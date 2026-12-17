@@ -1,6 +1,47 @@
 # Changelog
 
-## Unreleased
+## 6.25.0
+
+### Sky irradiance probes: the clouds now shape the ambient light (RDR2, SIGGRAPH 2019)
+- `CloudSystem` keeps a camera-following 32×32 grid of sky irradiance probes, 256 m apart (8.2 km across). About 10 times a
+  second each probe casts 16 cosine-weighted rays up through the clouds (8 steps through the low deck, 3 through the
+  mid deck, no detail erosion), lit with the main march's sun optical depth, and averages what it sees: cloud
+  in-scattering plus the sky behind × the clouds' transmittance. The rays turn by an irrational angle each update and a
+  quarter of the history is replaced (reprojected when the grid recentres), so each probe sees ~60 directions a second.
+- `clouds.skyAmbientAt(p)` (TSL) is the sky light at `p` relative to the probe under the camera, clamped 0.3–2.2 and
+  faded to 1 at the map edge. The engine's ambient light is already the sky seen from the camera, so this is what
+  varies it across the ground. `clouds.sunVisibilityAt(p)` is the cloud shadow lookup `addShadowsTo` always used, now callable.
+- `addShadowsTo` / `GameSky.clouds.injectCloudShadows` also put the probe factor on the material's `ao` slot (indirect
+  light only), so every ground that takes cloud shadows takes the local sky light too. The froxel fog's ambient term
+  uses it per froxel.
+- `CloudQuality.skyProbes` (default on; off in `CLOUD_QUALITY_CLASSIC`); `skyProbeTexture`, `skyProbeTarget` and
+  `skyProbeBuilds` for diagnostics. Cost on a Quadro P1000 at 1280×720: ~0.2 ms a frame (Cloud Lab, High).
+- The reflection dome (water mirror and IBL captures) now marches the clouds over the capturing camera instead of over
+  the world origin, so the IBL sees the sky the probes call the camera's.
+
+### Far fog: the froxels' medium continues past 180 m (RDR2's second tier)
+- New `FarFogNode` (`src/webgpu/sky/farFog.ts`), setting `farFog` (on wherever `froxelFog` is: Medium, High, Ultra and
+  Render Lab). Until now nothing fogged the scene past the froxel volume's 180 m whenever the froxels were on: the
+  height fog only runs without them. The far fog ray-marches the same medium (`fogGlobalDensity`, shared with the
+  froxels so the two tiers meet without a seam) from the froxels' far edge to the surface at half resolution: 16
+  geometrically spaced steps, each segment's optical depth integrated exactly for the exponential height profile and
+  its in-scattering energy-conserving. Lighting is the froxels': sun × phase (`fogPhase`, shared) × cloud and terrain
+  shadow visibility, plus the ambient fog colour × the sky probes' local sky light, so cloud shadows lie across distant
+  haze. A depth-aware 4-tap upsample keeps silhouettes clean. Sky pixels are left to the sky, as before. Pixels count as
+  sky from depth `CLOUD_SKY_DEPTH` (1 − 1e-5), not the chain's 0.9995, which is only ~2000 × the near plane.
+- The global medium (`fogGlobalDensity`, shared) gains a haze layer: ~2.5e-5 m⁻¹ at sea level, e-folding every 1.2 km,
+  ×3 in rain (the ground mist alone e-folds every 18 m above y = −1, so it never reached a hill or a valley above
+  sea level). It adds < 0.5 % opacity inside the froxels' 180 m, so near fog is unchanged; over kilometres it is the
+  aerial haze that fades far ridges.
+- The froxels' global medium now follows `PostFrame.fogMul` (GameSky's dusk, night and weather fog) as the height fog
+  always did, through the new `FroxelUniforms.uFogMul`. Near fog in GameSky scenes is denser at dusk and in rain than in
+  6.24.
+- Cost on a Quadro P1000 at 1280×720: ~0.65 ms a frame (Cloud Lab, High). On a clear afternoon the change is a soft
+  extra fade on the far ridges; it grows with rain, dusk and `fogMul`.
+- Cloud Lab: a "Sky light & far fog" section (sky probes, froxel fog, far fog), the far fog's GPU time and the probe
+  updates in the stats, `?probes=0` / `?farfog=0`. Its Haze slider now reaches the froxel and far fog (×2 at its 0.5
+  default; the analytic height fog keeps its ×0.08).
+- `docs/SKY_CLOUDS_TODO.md`: S4 and S8 done.
 
 ### Fixes: terrain patch borders, virtual shadow maps after a camera move
 - **Terrain:** dark lines traced every quadtree patch border. `buildTileGeometry` computed vertex normals after adding the skirts, which bent the edge normals that the vertex stage still reads (shadow normal bias). Tile normals are now all up (`terrainLod.ts`); the Terrain feature page drops its workaround.

@@ -33,6 +33,7 @@ import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
 import { CLOUD_BASE, CLOUD_SKY_DEPTH, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
+import { FarFogNode } from '../sky/farFog';
 import { TERRAIN_HALF, TERRAIN_SIZE } from '../terrain/terrainLod';
 import { RestirDiNode, type ExtraLights } from '../lighting/advancedLights';
 import { GI_BOUNCE_GAIN, ScreenSpaceGiNode, SurfaceAlbedoNode, type GiSystem } from '../lighting/gi';
@@ -118,7 +119,7 @@ export interface PostOutputOptions {
 }
 
 /** The settings that change which passes are in the chain (anything else is a uniform). */
-export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
+export const CHAIN_KEYS = ['shadows', 'aa', 'ao', 'giMode', 'ssr', 'ssrQuality', 'dof', 'localTonemap', 'upscaler', 'pathTraceRef', 'bloom', 'clouds', 'fog', 'froxelFog', 'farFog', 'volumetric', 'volQuality', 'godrays', 'contactShadows', 'festoonLights', 'areaLights', 'sssMode', 'nightLook', 'motionBlur', 'grade', 'lens', 'mobileBandwidth', 'softwareVrs', 'occlusion', 'view'];
 
 const GRADES: Record<string, { lift: number[]; gamma: number[]; gain: number[]; sat: number; contrast: number }> = {
   off: { lift: [0, 0, 0], gamma: [1, 1, 1], gain: [1, 1, 1], sat: 1, contrast: 1 },
@@ -860,7 +861,7 @@ export function buildPost(
   const uUnderWater = uniform(0), uUnderDepth = uniform(0), uUnderNight = uniform(0);
   const uRain = uniform(0.35), uSnow = uniform(0), uWind = uniform(1), uFireIntensity = uniform(1);
   const uSmokeOn = uniform(1), uSmokeMoment = uniform(1), uTerrainShOn = uniform(1), uPurkinje = uniform(0);
-  const uFroxelLog = uniform(0.78), uFroxelPhase = uniform(1);
+  const uFroxelLog = uniform(0.78), uFroxelPhase = uniform(1), uFogMul = uniform(1);
   const uSssMfp = uniform(0.65), uBustPos = uniform(new THREE.Vector3(-0.42, 1.72, -6.4));
   const uProbeRefit = uniform(s.probeRefit === false ? 0 : 1);
   // Batch I uniforms (I1 DoF, I2 Local Tonemap, I3 Colour Space + Bradford White Balance, I4 FSR 1 RCAS sharpness)
@@ -875,7 +876,7 @@ export function buildPost(
   const vu: VolUniforms = { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos, sunDir: uSunDir, sunCol: uSunCol, density: uDensity, volMat: uVolMat, strength: uVolStrength };
   const fu: FroxelUniforms = {
     uProjInv, uCamWorld, uCamPos, uSunDir, uSunCol, uFogCol, uTime, uRain, uNight: uUnderNight, uSnow,
-    uLogBlend: uFroxelLog, uPhaseMode: uFroxelPhase, uFireIntensity, uVolMat, uVolStrength,
+    uLogBlend: uFroxelLog, uPhaseMode: uFroxelPhase, uFireIntensity, uVolMat, uVolStrength, uFogMul,
   };
 
   // ---- screen-space reflections, refined (ssr.ts): Hi-Z closest-depth trace at half res, roughness-driven ray
@@ -1238,6 +1239,18 @@ export function buildPost(
       const amount = heightFogAmount(dist, dir.y);
       const f = float(1).sub(exp(amount.negate()));
       return vec4(select(d.greaterThanEqual(1), lit, mix(lit, uFogCol, f)).add(l.rgb), c.a);
+    })();
+  }
+
+  // ---- 6.25: far fog, the froxels' medium ray-marched past their 180 m (applied first: it lies behind them).
+  let farFogNode: FarFogNode | null = null;
+  if (froxelOn && final && s.farFog !== false) {
+    farFogNode = own(new FarFogNode(fu, flatPreDepth ?? depthOf(), clouds, batchE?.terrainShadow?.texture ?? null, !!flatPreDepth));
+    const c = color, ff = farFogNode as N;
+    color = Fn(() => {
+      const fv = ff.toVar();
+      const dry = float(1.0).sub(uUnderWater);
+      return vec4(c.rgb.mul(mix(float(1.0), fv.a, dry)).add(fv.rgb.mul(dry)), c.a);
     })();
   }
 
@@ -1729,7 +1742,7 @@ export function buildPost(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, froxel: froxelNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);
@@ -1769,6 +1782,7 @@ export function buildPost(
       uSmokeMoment.value = f.smokeMoment === false ? 0 : 1;
       uTerrainShOn.value = f.terrainShadowsOn === false ? 0 : 1;
       uFroxelPhase.value = f.froxelPhase === 'dual-lobe HG' ? 0 : 1;
+      uFogMul.value = f.fogMul ?? 1;
       uPurkinje.value = f.nightLook === 'Purkinje' ? 1 : 0;
       if (f.sssMfp !== undefined) uSssMfp.value = f.sssMfp;
       if (f.bustWorldPos) uBustPos.value.copy(f.bustWorldPos);
@@ -1860,6 +1874,7 @@ export function buildPost(
           runPrePassDepthZero(renderer);
           contactNode?.render(renderer);
           cloudsNode?.render(renderer);
+          farFogNode?.render(renderer);
           godRaysNode?.render(renderer);
           restirNode?.render(renderer);
         }
