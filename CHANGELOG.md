@@ -1,5 +1,20 @@
 # Changelog
 
+## 6.26.0
+
+### Fixes: terrain patch borders, virtual shadow maps after a camera move
+- **Terrain:** dark lines traced every quadtree patch border. `buildTileGeometry` computed vertex normals after adding the skirts, which bent the edge normals that the vertex stage still reads (shadow normal bias). Tile normals are now all up (`terrainLod.ts`); the Terrain feature page drops its workaround.
+- **Virtual shadow maps:** cached pages were read with a depth origin that had moved on since they were baked, showing large wrong dark blocks after the camera moved. The light-space depth origin now snaps (30 m) and is part of each tier's page key, and a tier's matrix only changes when its pages are re-baked (`virtualShadowMaps.ts`). The Shadows page drops `invalidateAll()` on camera jumps and gains a camera drift. The per-frame bake cap is documented as it is: 4 pages (one tier).
+
+### Fixes: GI bounce colour, lightning under volumetric clouds
+- **GI:** the bounce was tinted by each surface's lit colour, so sky-lit shade got a bluish lift and colour bleeding was weak. With GI on, the normals pre-pass now writes an RGBA8 `albedo` attachment (`SurfaceAlbedoNode` in `gi.ts`) and the composite multiplies the bounce by it. New `gi.uniforms.uStrength` (live), and the probes relight quickly when the sun or sky colours change, not only when the sun moves.
+- **Lightning:** under a volumetric cloud deck the bolt vanished, because the cloud composite dimmed it by the whole ray's transmittance. The part of the bolt below the cloud base is now drawn in a front layer the composite adds after the clouds (one extra draw while a bolt is lit). Also fixes a faint streak drawn straight down from every branch tip.
+
+### Fixes: SSR reflectivity on shared shaders, volumetric light with a still camera
+- **SSR:** the pre-pass baked each material's `userData.reflectivity` and roughness into its shader, but three keys a program by node properties only, so plain materials with the same settings shared one program and got the first one's values (a reflective floor could read reflectivity 0). Constant reflectivity (a number or `float(…)`) and the roughness now reach the pre-pass as per-object uniforms (one program, no rebuild to change them); a reflectivity node graph is still compiled in and is now part of the material's program key. `userData.reflectivity` and `userData.ssrRoughness` are documented in `docs/GUIDE.md`, which also no longer says `setSsr` has no strength (it fades through `uSsrStrength`).
+- **Volumetric light:** `VolShadow` remembered the view of the prewarm's record frames, which draw nothing, so with a still camera and sun its sun depth map was never drawn: uniform haze, no shafts. Prewarm frames now leave the map to be drawn again on the first live frame (`VolShadow.invalidate()`).
+- Feature page **Reflections, god rays & lens** drops its workarounds for both (the extra `metalnessNode` and the one-frame sun nudge).
+
 ## 6.25.0
 
 ### Sky irradiance probes: the clouds now shape the ambient light (RDR2, SIGGRAPH 2019)
@@ -42,19 +57,6 @@
   updates in the stats, `?probes=0` / `?farfog=0`. Its Haze slider now reaches the froxel and far fog (×2 at its 0.5
   default; the analytic height fog keeps its ×0.08).
 - `docs/SKY_CLOUDS_TODO.md`: S4 and S8 done.
-
-### Fixes: terrain patch borders, virtual shadow maps after a camera move
-- **Terrain:** dark lines traced every quadtree patch border. `buildTileGeometry` computed vertex normals after adding the skirts, which bent the edge normals that the vertex stage still reads (shadow normal bias). Tile normals are now all up (`terrainLod.ts`); the Terrain feature page drops its workaround.
-- **Virtual shadow maps:** cached pages were read with a depth origin that had moved on since they were baked, showing large wrong dark blocks after the camera moved. The light-space depth origin now snaps (30 m) and is part of each tier's page key, and a tier's matrix only changes when its pages are re-baked (`virtualShadowMaps.ts`). The Shadows page drops `invalidateAll()` on camera jumps and gains a camera drift. The per-frame bake cap is documented as it is: 4 pages (one tier).
-
-### Fixes: GI bounce colour, lightning under volumetric clouds
-- **GI:** the bounce was tinted by each surface's lit colour, so sky-lit shade got a bluish lift and colour bleeding was weak. With GI on, the normals pre-pass now writes an RGBA8 `albedo` attachment (`SurfaceAlbedoNode` in `gi.ts`) and the composite multiplies the bounce by it. New `gi.uniforms.uStrength` (live), and the probes relight quickly when the sun or sky colours change, not only when the sun moves.
-- **Lightning:** under a volumetric cloud deck the bolt vanished, because the cloud composite dimmed it by the whole ray's transmittance. The part of the bolt below the cloud base is now drawn in a front layer the composite adds after the clouds (one extra draw while a bolt is lit). Also fixes a faint streak drawn straight down from every branch tip.
-
-### Fixes: SSR reflectivity on shared shaders, volumetric light with a still camera
-- **SSR:** the pre-pass baked each material's `userData.reflectivity` and roughness into its shader, but three keys a program by node properties only, so plain materials with the same settings shared one program and got the first one's values (a reflective floor could read reflectivity 0). Constant reflectivity (a number or `float(…)`) and the roughness now reach the pre-pass as per-object uniforms (one program, no rebuild to change them); a reflectivity node graph is still compiled in and is now part of the material's program key. `userData.reflectivity` and `userData.ssrRoughness` are documented in `docs/GUIDE.md`, which also no longer says `setSsr` has no strength (it fades through `uSsrStrength`).
-- **Volumetric light:** `VolShadow` remembered the view of the prewarm's record frames, which draw nothing, so with a still camera and sun its sun depth map was never drawn: uniform haze, no shafts. Prewarm frames now leave the map to be drawn again on the first live frame (`VolShadow.invalidate()`).
-- Feature page **Reflections, god rays & lens** drops its workarounds for both (the extra `metalnessNode` and the one-frame sun nudge).
 
 ### Feature catalog: five more pages
 - **Sky, day & night**, **Grass, trees & wind**, **Terrain**, **Shadows & bounced light** and **Reflections, god rays & lens** (`examples/features/`), plus a Nature filter. Each has live controls, an About tab with costs taken from the code and docs, and a smoke-test entry.
