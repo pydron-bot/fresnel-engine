@@ -241,7 +241,12 @@ function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number])
     rig.bones[part.bone].add(mesh);
   }
   mergeRigidParts(rig.root);
-  return { root: rig.root, rig, clips: baseHumanoid.clips };
+  // Wrap the skeleton's `root` bone in a container Group (matching GLTFLoader scenes) so
+  // AnimationMixer tracks on `root.position` / `root.quaternion` never overwrite `skinnedRoot`'s world transform!
+  const wrapper = new THREE.Group();
+  wrapper.name = 'humanoid_wrapper';
+  wrapper.add(rig.root);
+  return { root: wrapper, rig, clips: baseHumanoid.clips };
 }
 
 // Phase 0/1/2 XPBD 15-body articulated rigid-body + Composable DmsSupervisor (amber shirt)
@@ -591,6 +596,20 @@ const touch = new TouchControls(
   ],
   { autoShowOnTouch: true, bottomOffsetPx: 14 },
 );
+{
+  // Keep touch controls above the lab chrome and shift the stick clear of the 330px side panel when open.
+  const touchStyle = document.createElement('style');
+  touchStyle.textContent = `
+    .fe-touch-root { z-index: 25 !important; }
+    @media (min-width: 721px) {
+      body:has(.lab-panel:not(.collapsed)) .fe-touch-root .fe-stick-base {
+        left: 356px;
+        transition: left 0.16s ease;
+      }
+    }
+  `;
+  document.head.appendChild(touchStyle);
+}
 
 function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
   const res = applyDmsPreset(id, {
@@ -877,12 +896,20 @@ const loop = new EngineLoop({
     }
     lastCpuMs = performance.now() - t0;
   },
-  onRender(dt, _alpha, emaMs) {
-    // Gently keep the orbit target near the active hero (XPBD stairs dummy when active, else Verlet hero)
+  onRender(dt, alpha, emaMs) {
+    for (const d of visibleActors()) d.actor.interpolate(alpha);
+    // Gently keep the orbit camera following the active hero (XPBD dummy when active, else Verlet hero)
+    const prevTargetX = controls.target.x;
+    const prevTargetY = controls.target.y;
+    const prevTargetZ = controls.target.z;
     const hp = xpbdActive
       ? followTarget.copy(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos)
-      : hero.actor.getJointPosition(RAGDOLL_JOINTS.PELVIS, followTarget);
-    controls.target.lerp(hp, Math.min(1, dt * 4));
+      : followTarget.set(hero.actor.renderPosition.x, hero.actor.renderPosition.y + 1.0, hero.actor.renderPosition.z);
+    controls.target.lerp(hp, Math.min(1, dt * 8));
+    // Translate camera by the same delta so OrbitControls tracks a walking hero without drifting behind
+    camera.position.x += controls.target.x - prevTargetX;
+    camera.position.y += controls.target.y - prevTargetY;
+    camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
 
     pipeline.render(dt);
