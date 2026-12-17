@@ -21,8 +21,12 @@
   The bug was there since 6.16.
 - `occlusion.stats` adds `dispatches` and `pools`; the counters of all pools are read back in one wait.
 - New `scripts/occlusion-headless-check.mjs`: culling on vs off on SwiftShader (any box), counters, WebGPU errors.
-  Checked: same image on and off at four spots, the same counters pooled and per batch, no errors. Not yet measured:
-  the GPU time on a real GPU (`scripts/occlusion-check.mjs`).
+  Checked: same image on and off at four spots, the same counters pooled and per batch, no errors.
+- **Measured on a Quadro P1000** (`scripts/occlusion-check.mjs`, Render Lab High, 1280×720; `docs/OCCLUSION_STUDY.md`):
+  the culler's compute is +0.19–0.20 ms a frame for 32 batches, against +0.22–0.23 ms for 6.16's 6. The terrain and
+  grass add 13–42% occluded triangles in the forest (up to 187k) and 16–24 culled draws, with the same images
+  (moving path ≤ 0.64% of pixels apart, as before). Frame time on High doesn't measurably change: Render Lab's
+  ~30 ms frame there is post-processing and pixel work.
 ## 7.1.0
 
 ### Curbside UI & story port, Phase 5: full HUD, shop & progress sheets, talk panel, threats

@@ -124,6 +124,29 @@ with the culler's `active` flag, so the chain is the same). No real GPU was avai
 - 32 batches (4 tree LODs, reeds, flowers, the terrain, 25 grass chunks) in one pool: 19 dispatches a frame, 8 of
   them the pyramid. Forcing one pool per batch (a device without `indirect-first-instance`): 93 dispatches, the same
   counters.
-- Still to do: the GPU time on the P1000 with `scripts/occlusion-check.mjs`, to see how much of the study's oracle
-  (2.6–3.3 ms in the forest) the terrain and grass recover.
+
+### On the P1000
+
+`scripts/occlusion-check.mjs`, Render Lab High at 1280×720, driver 580.196.07. Before: 7.1.0 (6.16's culler, the 6
+tree and flower batches). After: the pooled culler with the terrain and grass (32 batches, one pool, 19 dispatches).
+Render and compute GPU ms with culling on minus off, alternating windows.
+
+| Spot | Culler compute before → after | Triangles occluded before → after | Draws occluded before → after | Render on − off, before → after | Pixels > 48/255 apart, before → after |
+|---|---|---|---|---|---|
+| forest clearing 1 | +0.227 → +0.196 ms | 128,748 → 145,303 | 0 → 17 | −0.83 → −0.09 ms | 0.038% → 0.010% |
+| forest clearing 2 | +0.218 → +0.193 ms | 125,604 → 153,302 | 1 → 16 | +0.43 → +0.45 ms | 0.131% → 0.133% |
+| forest clearing 3 | +0.220 → +0.192 ms | 131,200 → 186,914 | 1 → 24 | +0.14 → −0.20 ms | 0.000% → 0.000% |
+| meadow | +0.226 → +0.194 ms | 70,104 → 84,184 | 0 → 0 | −0.59 → −0.51 ms | 0.001% → 0.000% |
+| overview | +0.231 → +0.198 ms | 312 → 312 | 0 → 0 | −0.03 → −0.00 ms | 0.180% → 0.219% |
+
+- The 13-step moving path: at most 0.63% of pixels apart before, 0.64% after; no terrain or grass popping. No
+  errors in either run.
+- **Pooling pays:** the culler costs less for 32 batches than 6.16's did for 6.
+- **Terrain and grass cull more, but the frame doesn't get faster here.** The render deltas, before and after, sit
+  in the same −0.8 to +0.5 ms band, which is this check's noise: on High, Render Lab's ~30 ms frame is post-processing
+  and pixel work, and the occluded triangles were never its cost. (6.16 measured −1.3 to −2.4 ms on Medium in the
+  densest views; this High run doesn't reproduce that either, before or after.) The study's 2.6–3.3 ms oracle
+  assumed that hidden work was costly; on this tier it isn't.
+- The device lost at startup in the first attempts on that machine went away with a reboot (the same failure on
+  7.1.0 without these changes): the machine's state, not the code.
 

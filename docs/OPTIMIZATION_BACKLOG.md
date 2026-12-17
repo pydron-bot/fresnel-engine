@@ -140,17 +140,19 @@ within each item (old against new, same probe) hold.
 
 ## Making 6.16's occlusion culler cheaper and broader
 
-### 9. Merge the culler's dispatches: built (7.1), GPU time not yet measured
+### 9. Merge the culler's dispatches: done (measured on the P1000)
 - Its ~0.2 ms of compute (6 batches) is mostly per-dispatch overhead: ~5 tiny dispatches per batch a frame.
 - Built: batches share one pool (source, visibility and indirect-argument buffers). The decision runs once for every
   batch, the copies once per per-instance layout, and twins read their slice through the indirect draw's
   `firstInstance` (`indirect-first-instance`; without it, one pool per batch as before). Render Lab's 6 original
   batches: 30 culler dispatches a frame → 9 (plus the pyramid's 8); with item 10's 26 more batches, 11.
 - Checked on SwiftShader (`scripts/occlusion-headless-check.mjs`): same image with culling on and off, the same
-  counters in pooled and per-batch modes, no WebGPU errors. Still to do: the GPU time on the P1000
-  (`scripts/occlusion-check.mjs`).
+  counters in pooled and per-batch modes, no WebGPU errors.
+- Measured on the P1000 (`scripts/occlusion-check.mjs`, High, 1280×720): the culler's compute (on − off) is
+  +0.19–0.20 ms a frame for 32 batches in one pool, against +0.22–0.23 ms for 6 batches before. Cheaper with 5×
+  the batches: hundreds of batches are now affordable.
 
-### 10. Occlusion for terrain and grass: built (7.1), GPU time not yet measured
+### 10. Occlusion for terrain and grass: done (measured on the P1000; no measurable frame-time gain on High)
 - About half the hidden work in Render Lab's forest is terrain, grass, the GPU swarm and the mud mesh, which 6.16
   can't cull: their shapes are computed in shaders, so CPU bounds can't be trusted.
 - Built: the culler takes per-instance boxes from the game (`instanceBounds`) and whole batches (`whole`). The CDLOD
@@ -158,3 +160,9 @@ within each item (old against new, same probe) hold.
   and the plaza tuck included (`occlusionBounds`; the quadtree's own LOD boxes come from sparse samples and can miss a
   peak). Each 24 m grass chunk is culled whole. From Render Lab's forest floor (SwiftShader, Medium): 14.8k of 20.8k
   submitted instances hidden, 160–175k triangles. The GPU swarm and the mud mesh are still not culled.
+- Measured on the P1000 (High, 1280×720): 13–42% more triangles occluded in the forest (145–187k, against
+  126–131k with trees only) and 16–24 whole draws culled, with the same images (on vs off ≤ 0.22% of pixels apart at
+  a spot, ≤ 0.64% along the moving path, as before). Render time on − off: −0.51 to +0.45 ms, the same spread as
+  the trees-only run, which is within this check's noise. Render Lab on High is ~28–31 ms a frame of mostly
+  post-processing and pixel work, so fewer triangles don't show. A vertex-bound scene or tier is where it would
+  pay; not measured.
