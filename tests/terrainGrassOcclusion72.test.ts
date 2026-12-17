@@ -56,7 +56,7 @@ describe('quadtree terrain occlusion bounds', () => {
     }
     expect(leaves).toBeGreaterThan(50);
     qt.dispose();
-  });
+  }, 30_000); // ~3 s alone; more under the full parallel suite
 
   it('the spike leaf\'s box is taller than the LOD box built from sparse samples', () => {
     const qt = buildQuadtreeTerrain(world, maps);

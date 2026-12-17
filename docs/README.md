@@ -54,7 +54,7 @@ Each note lists how to wire a set of standalone modules into the game.
 | Note | State |
 |---|---|
 | [WIRING_TASK13_UI_SCREENS.md](WIRING_TASK13_UI_SCREENS.md) | **Open:** UI port phase 5 (the full HUD, shop and progress sheets). |
-| [WIRING_TASK9_PHASE6.md](WIRING_TASK9_PHASE6.md) | *Historical:* wired in 6.11.0; its world effects after 7.3.0. |
+| [WIRING_TASK9_PHASE6.md](WIRING_TASK9_PHASE6.md) | *Historical:* wired in 6.11.0; its world effects after 7.4.0. |
 | [WIRING_TASK12_STORY.md](WIRING_TASK12_STORY.md) | *Historical:* wired in 6.18.0. |
 | [WIRING_TASK19_PHASE6_MORE.md](WIRING_TASK19_PHASE6_MORE.md) | *Historical:* wired in 6.11.0. |
 | [WIRING_TASK10_UI_KIT.md](WIRING_TASK10_UI_KIT.md) | *Historical:* wired through the front door in 6.14.0. |
