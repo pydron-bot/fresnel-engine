@@ -37,6 +37,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.25.0 | Sky irradiance probes (clouds shape the ambient light) and far fog past the froxels, Cloud Lab controls; five more feature pages and the catalog scrolling on phones; 7.0 split Steps 1–2 done and 7 of 9 Render Lab files out of the engine (breaking: their exports leave `fresnel-engine/webgpu`) |
 | 6.26.0 | Fixes found while building the feature pages: terrain patch-border lines, virtual shadow map pages after a camera move, SSR reflectivity on shared shaders, volumetric light with a still camera, GI bounce tinted by albedo (new `gi.uniforms.uStrength`), lightning under volumetric clouds |
 | 6.26.1 | Feature pages: loading screens with each page's start-up steps and progress (errors shown instead of a black screen); pages that drive the renderer directly size their canvas with `bindViewportResize`, so iPhone Safari no longer shows them blank until the first tap |
+| 6.27.0 | 7.0 split Step 4 complete (9/9 Render Lab exhibits moved out of `src/` into `examples/render-lab/exhibits/`; `computeGpu.ts` and `perfLab.ts` removed from `fresnel-engine/webgpu`, while `SoftwareVrsNode` and `buildBatchHDebugNode` stay exported via `post/vrs`) |
 | 6.11.0 | Phase 6: the original's weather cycle (rain, storms, Northridge snow), rain light, wet City streets with puddles, ripples and lamp streaks, night steam, see-through roofs, water rings and wakes |
 
 ## What is left, in suggested order
