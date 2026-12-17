@@ -3,7 +3,7 @@
  * (`buildGiSystem` with a scene-specific `GlobalSdf`), wired through `GamePipeline`'s `deps`.
  * A courtyard of coloured walls under a slatted pergola, with an avenue of obelisks running 180 m north so the paged
  * shadow tiers have something to cover. URL: `?az=`, `?el=`, `?fill=`, `?shadows=`, `?gi=`, `?strength=`, `?view=`,
- * `?split=1`, `?cam=`, `?tier=`, `?backend=webgl`.
+ * `?split=1`, `?cam=`, `?drift=0`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
 import { abs, float, Fn, length, max, min, vec3 } from 'three/tsl';
@@ -148,6 +148,11 @@ const CAMS: Record<string, { pos: [number, number, number]; look: [number, numbe
   top: { pos: [CX, 70, CZ - 34], look: [CX, 0, CZ - 35] },
 };
 let camKey = 'courtyard';
+/** Camera drift: a slow orbit around the view's look point, so the shadow pages are exercised by a moving camera. */
+let drift = true;
+let driftT = 0;
+const driftLook = new THREE.Vector3();
+const driftOff = new THREE.Vector3();
 /** Portrait screens get a wider vertical field of view, so the courtyard still fits side to side. */
 function fitFov(): void {
   camera.fov = innerWidth < innerHeight ? 72 : 52;
@@ -156,11 +161,16 @@ function fitFov(): void {
 function placeCamera(): void {
   fitFov();
   const c = CAMS[camKey];
-  camera.position.set(...c.pos);
-  camera.lookAt(...c.look);
-  // The VSM's cached pages keep the light-space depth origin they were baked with, and that origin follows the
-  // camera along the sun's direction without dirtying the pages (virtualShadowMaps.ts): after a jump, rebake.
-  vsm.invalidateAll();
+  driftLook.set(...c.look);
+  driftOff.set(...c.pos).sub(driftLook);
+  driftT = 0;
+  poseCamera();
+}
+/** Swing the camera ±25° around its look point (a pendulum, 40 s a period); `driftT = 0` is the preset pose. */
+function poseCamera(): void {
+  const a = Math.sin((driftT / 40) * Math.PI * 2) * THREE.MathUtils.degToRad(25);
+  camera.position.copy(driftOff).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a).add(driftLook);
+  camera.lookAt(driftLook);
 }
 
 // ---- controls
@@ -233,6 +243,7 @@ const lab = createLab('shadows-gi', [
     ],
     onChange: (v) => { if (v !== camKey) { camKey = v; placeCamera(); } },
   },
+  { kind: 'toggle', id: 'drift', label: 'Camera drift (D)', value: true, hotkey: 'KeyD', onChange: (v) => { drift = v; } },
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
 
@@ -249,6 +260,10 @@ const loop = new EngineLoop({
   probe: pipeline.perf,
   onFixedUpdate() {},
   onRender(dt, _alpha, emaMs) {
+    if (drift) {
+      driftT += dt;
+      poseCamera();
+    }
     sky.update(camera.position, dt);
     const s = pipeline.settings;
     vsm.update(pipeline.renderer, scene, camera, sky.sunDir, {

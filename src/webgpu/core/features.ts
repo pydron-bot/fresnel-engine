@@ -74,7 +74,7 @@ export const GROUPS: Group[] = [
       { key: 'shadows', label: 'Shadow maps', kind: 'select', options: ['off', 'hard', 'soft (PCF)', 'VSM', 'virtual (paged)'],
         what: 'The scene is drawn from the sun into a depth texture; a pixel is in shadow if something nearer the sun is recorded there. "Hard" takes one sample, PCF averages several (soft edges), VSM stores depth variance, and **virtual (paged)** runs UE5-style Virtual Shadow Maps: 4 concentric clipmap tiers (3.5 cm → 43 cm/texel) packed into a 2048² cached page atlas costing **0 shadow draws on steady frames** (try Show → VSM shadow pages).',
         seen: 'UE5 Virtual Shadow Maps (VSM), GTA V, RDR2.', cost: 'medium',
-        costWhy: 'Virtual (paged) caches clean shadow pages (0 draws when static, ≤3 pages/frame when moving).' },
+        costWhy: 'Virtual (paged) caches clean shadow pages (0 draws when static, ≤4 pages (one tier) per frame when moving).' },
       { key: 'csm', label: 'Cascaded shadows', kind: 'toggle',
         what: 'Cascaded shadow maps: several shadow maps, each covering a bigger slice of the view, so nearby shadows stay sharp while distant ones still exist. Watch the far hills\' trees get shadows when on.',
         seen: 'GTA V (four cascades) and nearly every open world.', cost: 'high',
