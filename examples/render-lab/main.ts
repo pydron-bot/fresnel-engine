@@ -21,8 +21,8 @@ import type { AtmosphereMode, RayleighSpace, WeatherMode } from '../../src/webgp
 import type { FestoonMode } from '../../src/webgpu/lighting/advancedLights';
 import type { ClothBrdfMode, MultiScatterMode, SpecAaMode, SssMode } from './exhibits/advancedMaterials';
 import type { GiMode } from '../../src/webgpu/lighting/gi';
-import type { DrawStressMode, OitMode } from '../../src/webgpu/compute/perfLab';
-import { buildComputeGpu, type PathTraceMode } from '../../src/webgpu/compute/computeGpu';
+import type { DrawStressMode, OitMode } from './exhibits/perfLab';
+import { buildComputeGpu, type PathTraceMode } from './exhibits/computeGpu';
 import { buildFluid3D } from '../../src/webgpu/water/fluid3d';
 import { buildVirtualShadowMap } from '../../src/webgpu/lighting/virtualShadowMaps';
 import { buildClothSystem } from './exhibits/cloth';

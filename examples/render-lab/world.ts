@@ -27,7 +27,7 @@ import { buildCampfire, buildTerrainShadowMap, type Campfire, type TerrainShadow
 import { buildExtraLights, type ExtraLights } from '../../src/webgpu/lighting/advancedLights';
 import { addBatchGStonework, buildBatchG, type BatchGSystem } from './exhibits/advancedMaterials';
 import { buildGiSystem, type GiSystem } from '../../src/webgpu/lighting/gi';
-import { buildBatchH, type BatchHSystem } from '../../src/webgpu/compute/perfLab';
+import { buildBatchH, type BatchHSystem } from './exhibits/perfLab';
 import { buildWorldPolish, type WorldPolish } from './worldPolish';
 import {
   attachPlazaDetails, attachRockSurface, attachTerrainSurface, attachTravertineSurface,

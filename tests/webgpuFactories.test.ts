@@ -18,7 +18,7 @@ import { buildAtmosphere } from '../src/webgpu/sky/atmosphere';
 import { buildCloudSystem } from '../src/webgpu/sky/clouds';
 import { buildCampfire, buildTerrainShadowMap } from '../src/webgpu/sky/froxels';
 import { buildTerrainMaps } from '../src/webgpu/terrain/terrainLod';
-import { buildBatchH } from '../src/webgpu/compute/perfLab';
+import { buildBatchH } from '../examples/render-lab/exhibits/perfLab';
 import { buildCharacterSystem } from '../examples/render-lab/exhibits/characterIk';
 import { buildCarShowcase } from '../examples/render-lab/exhibits/carShowcase';
 import { buildWorldOcclusion } from '../src/webgpu/post/topdown';

@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.27.0
+
+### 7.0 split, Step 4 complete: remaining Render Lab exhibits moved out of the engine (9 / 9)
+- **Breaking:** `buildComputeGpu`/`plazaChartSpheres` (`compute/computeGpu.ts`) and `buildBatchH` (`compute/perfLab.ts`) are no longer exported from `fresnel-engine/webgpu` (or `gpu.*`). All 9 Render Lab exhibit files now live in `examples/render-lab/exhibits/`; copy them into your project if you used them.
+- Still exported: `SoftwareVrsNode` and `buildBatchHDebugNode` (`post/vrs`) remain exported directly from `fresnel-engine/webgpu`. `tests/dependencyRules.test.ts` now has 0 `GAME_SPECIFIC` files in `src/` and blocks all 9 moved files from returning.
+
 ## 6.26.1
 
 ### Feature pages: loading screens, and no blank page on iPhone

@@ -39,6 +39,7 @@ export * from './post/cameraOptics';
 export * from './post/volumetric';
 export * from './post/topdown';
 export * from './post/probe';
+export * from './post/vrs';
 
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
@@ -85,10 +86,8 @@ export * from './materials/opticalEffects';
 export { specularAaRoughness, silhouetteRimFeature, SILHOUETTE_RIM_ID, type SilhouetteRim } from './materials/surfaceFx';
 export { toNodeMaterial, hasNodeTwin } from './materials/toNodeMaterial';
 
-// ---- Compute: WebGPU compute passes, triangle BVH, performance lab
-export * from './compute/computeGpu';
+// ---- Compute: triangle BVH (Render Lab's computeGpu/perfLab exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './compute/bvhRt';
-export * from './compute/perfLab';
 
 // ---- Stylized (Sign Off): banded toon + rim + outlines + planar reflections, flash lights, broadcast VHS/CRT post
 export * from './stylized/flashLights';

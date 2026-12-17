@@ -108,17 +108,13 @@ const KIT_STYLIZED = new Set([
   'webgpu/stylized/stylizedShaders.ts',
 ]);
 
-/**
- * Render Lab files still in `src/`. Step 4 moves them to `examples/render-lab/exhibits/`; these two wait on
- * `webgpu/post/post.ts` dropping its imports of them (Step 2).
- */
-const GAME_SPECIFIC = new Set([
-  'webgpu/compute/computeGpu.ts',
-  'webgpu/compute/perfLab.ts',
-]);
+/** Render Lab files still in `src/` (empty — all 9 moved to `examples/render-lab/exhibits/` in Step 4). */
+const GAME_SPECIFIC = new Set<string>([]);
 
 /** Render Lab files already moved to `examples/render-lab/exhibits/` (Step 4); they must not come back into `src/`. */
 const MOVED_TO_RENDER_LAB = [
+  'webgpu/compute/computeGpu.ts',
+  'webgpu/compute/perfLab.ts',
   'webgpu/lighting/interior.ts',
   'webgpu/materials/advancedMaterials.ts',
   'webgpu/materials/carShowcase.ts',

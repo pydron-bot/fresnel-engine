@@ -138,9 +138,9 @@ so UI, URL switches (`?preset=`), diagnostics and benchmarks never drift apart.
 | `car-showcase.ts` | `examples/render-lab/exhibits/carShowcase.ts` (moved out of `src/` in the 7.0 split) | `buildCarShowcase` |
 | `cloth.ts` | `examples/render-lab/exhibits/cloth.ts` (moved out of `src/` in the 7.0 split) | `buildClothSystem` |
 | `character-ik.ts` | `examples/render-lab/exhibits/characterIk.ts` (moved out of `src/` in the 7.0 split) | `buildCharacterSystem`, `plazaObstacles` |
-| `compute-gpu.ts` | `compute/computeGpu.ts` | `buildComputeGpu` |
+| `compute-gpu.ts` | `examples/render-lab/exhibits/computeGpu.ts` (moved out of `src/` in the 7.0 split) | `buildComputeGpu` |
 | `bvh-rt.ts` | `compute/bvhRt.ts` | `buildTriangleBvh`, `traceBvhCpu`, `buildPlazaTriangleBvh` |
-| `perf-h.ts` | `compute/perfLab.ts` | `buildBatchH`, `SoftwareVrsNode` |
+| `perf-h.ts` | `examples/render-lab/exhibits/perfLab.ts` (moved out of `src/` in the 7.0 split; `SoftwareVrsNode` in `post/vrs.ts`) | `buildBatchH`, `SoftwareVrsNode` |
 | `diagnostics.ts` | `tools/diagnostics.ts` | `Diagnostics` |
 | `benchmark.ts` | `examples/render-lab/exhibits/benchmark.ts` (moved out of `src/` in the 7.0 split) | `BenchmarkRunner`, `BENCH_TARGETS` |
 | `fxpanel.ts` | `tools/fxPanel.ts` | `buildFxPanel` |

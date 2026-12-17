@@ -1,6 +1,6 @@
 # Fresnel Engine 7.0 — Core, Genre Kits & Games Split Design
 
-**Status:** Steps 1–3 complete (`0` core violations, `0` cycles); Step 4 at 7 of 9 files; Steps 5–6 (subpath exports) remaining  
+**Status:** Steps 1–4 complete (`0` core violations, `0` cycles, all `9/9` Render Lab exhibits moved; Steps 5–6 subpath exports & example migration remaining)  
 **Scope:** All **185 TypeScript modules** (`72,094` LOC) in `src/`
 
 ---
@@ -160,9 +160,9 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 1. **Step 1 — Break the 10 `core -> kit` edges** ✅ *Done* (`0` remaining).
 2. **Step 2 — Break the 6 `core -> game-specific` edges & 2 WebGPU cycles** ✅ *Done* (`0` remaining).
 3. **Step 3 — Break the `vehicles -> urban` reverse edge & `cityMap ↔ propInstancer` cycle** ✅ *Done* (`0` cycles).
-4. **Step 4 — Move the 9 Render Lab exhibit files** from `src/webgpu/` into `examples/render-lab/exhibits/`.
-   - **Done (7 of 9):** `interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts` and `boat.ts` now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu` (the barrel exports `tools/benchTypes` and `materials/opticalEffects` directly, so `BENCH_TARGETS`, the baseline helpers, `metamaterialPaintColor` and `retroreflectEmissive` stay public). `tests/dependencyRules.test.ts` fails if any of them comes back into `src/`.
-   - **Remaining:** `compute/perfLab.ts` and `compute/computeGpu.ts`. Step 2 is done and nothing in the engine imports them any more, so they can move next.
+4. **Step 4 — Move the 9 Render Lab exhibit files** from `src/webgpu/` into `examples/render-lab/exhibits/` ✅ *Done* (`9/9` moved).
+   - All 9 exhibits (`interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts`, `boat.ts`, `computeGpu.ts`, `perfLab.ts`) now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu`.
+   - Core reusable helpers (`tools/benchTypes`, `materials/opticalEffects`, `water/water` `WakeField`, `post/vrs` `SoftwareVrsNode`/`buildBatchHDebugNode`) remain exported directly from `fresnel-engine/webgpu`. `tests/dependencyRules.test.ts` fails if any of the 9 files come back into `src/`.
 5. **Step 5 — Create kit barrels & subpath exports** (`src/kits/{urban,vehicles,characters,combat,stylized}/index.ts` + `vite.lib.config.ts` multi-entry + `package.json` `exports`), keeping temporary deprecated re-exports in `src/index.ts` for one minor release (`6.x`) before removing them in `7.0.0`.
 6. **Step 6 — Migrate `examples/*` and `tests/*`** to import from `fresnel-engine/<kit>`, then drop deprecated kit re-exports from `src/index.ts` and tag `7.0.0`.
 

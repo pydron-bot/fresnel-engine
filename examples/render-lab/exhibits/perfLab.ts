@@ -18,7 +18,7 @@ import {
   abs, clamp, dot, float, floor, Fn, length, max, min, normalView, normalize, select, uniform, vec3,
 } from 'three/tsl';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { type WorldQuery } from '../core/world';
+import { type WorldQuery } from '../../../src/webgpu/core/world';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -389,4 +389,4 @@ export function buildBatchH(world: WorldQuery, scene: THREE.Scene): BatchHSystem
 
 // ---------------------------------------------------------------- H3 Software VRS Node + H4 Tile / HW-vs-SW Raster Debug
 
-export { SoftwareVrsNode, buildBatchHDebugNode } from '../post/vrs';
+export { SoftwareVrsNode, buildBatchHDebugNode } from '../../../src/webgpu/post/vrs';

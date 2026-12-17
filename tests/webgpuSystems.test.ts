@@ -15,7 +15,7 @@ import { buildFluid3D } from '../src/webgpu/water/fluid3d';
 import { buildGiSystem, createPlazaGlobalSdf } from '../src/webgpu/lighting/gi';
 import { evalWaterHeight } from '../src/webgpu/water/water';
 import { characterGroundHeight, plazaObstacles } from '../examples/render-lab/exhibits/characterIk';
-import { plazaChartSpheres } from '../src/webgpu/compute/computeGpu';
+import { plazaChartSpheres } from '../examples/render-lab/exhibits/computeGpu';
 
 /** A small deterministic PRNG so the tests are reproducible. */
 function rng(seed: number): () => number {

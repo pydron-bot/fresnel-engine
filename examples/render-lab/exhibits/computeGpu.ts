@@ -21,8 +21,8 @@ import {
   normalize, pow, screenUV, select, sin, smoothstep, sqrt, storage, texture, textureStore, uniform,
   uvec2, vec2, vec3, vec4, attribute,
 } from 'three/tsl';
-import { type WorldQuery } from '../core/world';
-import { buildPlazaTriangleBvh, type SceneBvhData } from './bvhRt';
+import { type WorldQuery } from '../../../src/webgpu/core/world';
+import { buildPlazaTriangleBvh, type SceneBvhData } from '../../../src/webgpu/compute/bvhRt';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
