@@ -27,6 +27,26 @@
       "types": "./dist/webgpu/index.d.ts",
       "import": "./dist/webgpu/index.js"
     },
+    "./urban": {
+      "types": "./dist/kits/urban/index.d.ts",
+      "import": "./dist/kits/urban/index.js"
+    },
+    "./vehicles": {
+      "types": "./dist/kits/vehicles/index.d.ts",
+      "import": "./dist/kits/vehicles/index.js"
+    },
+    "./characters": {
+      "types": "./dist/kits/characters/index.d.ts",
+      "import": "./dist/kits/characters/index.js"
+    },
+    "./combat": {
+      "types": "./dist/kits/combat/index.d.ts",
+      "import": "./dist/kits/combat/index.js"
+    },
+    "./stylized": {
+      "types": "./dist/kits/stylized/index.d.ts",
+      "import": "./dist/kits/stylized/index.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {

@@ -8,6 +8,17 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
+  resolve: {
+    alias: [
+      { find: /^fresnel-engine\/webgpu$/, replacement: resolve(__dirname, 'src/webgpu/index.ts') },
+      { find: /^fresnel-engine\/urban$/, replacement: resolve(__dirname, 'src/kits/urban/index.ts') },
+      { find: /^fresnel-engine\/vehicles$/, replacement: resolve(__dirname, 'src/kits/vehicles/index.ts') },
+      { find: /^fresnel-engine\/characters$/, replacement: resolve(__dirname, 'src/kits/characters/index.ts') },
+      { find: /^fresnel-engine\/combat$/, replacement: resolve(__dirname, 'src/kits/combat/index.ts') },
+      { find: /^fresnel-engine\/stylized$/, replacement: resolve(__dirname, 'src/kits/stylized/index.ts') },
+      { find: /^fresnel-engine$/, replacement: resolve(__dirname, 'src/index.ts') },
+    ],
+  },
   server: { port: 5181, host: true },
   build: {
     target: 'es2022',

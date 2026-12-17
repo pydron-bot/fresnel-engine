@@ -7,6 +7,11 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^fresnel-engine\/webgpu$/, replacement: fileURLToPath(new URL('./src/webgpu/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/urban$/, replacement: fileURLToPath(new URL('./src/kits/urban/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/vehicles$/, replacement: fileURLToPath(new URL('./src/kits/vehicles/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/characters$/, replacement: fileURLToPath(new URL('./src/kits/characters/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/combat$/, replacement: fileURLToPath(new URL('./src/kits/combat/index.ts', import.meta.url)) },
+      { find: /^fresnel-engine\/stylized$/, replacement: fileURLToPath(new URL('./src/kits/stylized/index.ts', import.meta.url)) },
       { find: /^fresnel-engine$/, replacement: fileURLToPath(new URL('./src/index.ts', import.meta.url)) },
     ],
   },

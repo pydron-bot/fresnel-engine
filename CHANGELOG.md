@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 7.0 split, Step 5: genre-kit barrels & subpath exports (`fresnel-engine/<kit>`)
+- Added five additive genre-kit entrypoints: `fresnel-engine/urban`, `fresnel-engine/vehicles`, `fresnel-engine/characters`, `fresnel-engine/combat`, and `fresnel-engine/stylized` (`src/kits/<kit>/index.ts`), wired into `vite.lib.config.ts`, `package.json` `exports`, `tsconfig.examples.json` `paths`, `vite.config.ts`, and `vitest.config.ts`.
+- All existing root `fresnel-engine` re-exports remain intact and backwards-compatible during `6.x` (they will be dropped in `7.0.0`, Step 6). Added `tests/kitSubpaths.test.ts` and classified the new kit barrels in `tests/dependencyRules.test.ts`.
+
 ### Demo panels no longer scroll sideways on phones
 - Cloud Lab's options panel, Render Lab's panel and the feature pages' control panel scroll vertically only
   (`overflow-x: hidden`, `touch-action: pan-y`, `overscroll-behavior: contain`) and fit narrow screens: Cloud Lab's panel is

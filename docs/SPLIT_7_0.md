@@ -163,7 +163,7 @@ These modules contain hardcoded Render Lab plaza/lake coordinates, exhibit plint
 4. **Step 4 — Move the 9 Render Lab exhibit files** from `src/webgpu/` into `examples/render-lab/exhibits/` ✅ *Done* (`9/9` moved).
    - All 9 exhibits (`interior.ts`, `advancedMaterials.ts`, `carShowcase.ts`, `characterIk.ts`, `cloth.ts`, `benchmark.ts`, `boat.ts`, `computeGpu.ts`, `perfLab.ts`) now live in `examples/render-lab/exhibits/` and are no longer exported from `fresnel-engine/webgpu`.
    - Core reusable helpers (`tools/benchTypes`, `materials/opticalEffects`, `water/water` `WakeField`, `post/vrs` `SoftwareVrsNode`/`buildBatchHDebugNode`) remain exported directly from `fresnel-engine/webgpu`. `tests/dependencyRules.test.ts` fails if any of the 9 files come back into `src/`.
-5. **Step 5 — Create kit barrels & subpath exports** (`src/kits/{urban,vehicles,characters,combat,stylized}/index.ts` + `vite.lib.config.ts` multi-entry + `package.json` `exports`), keeping temporary deprecated re-exports in `src/index.ts` for one minor release (`6.x`) before removing them in `7.0.0`.
+5. **Step 5 — Create kit barrels & subpath exports** (`src/kits/{urban,vehicles,characters,combat,stylized}/index.ts` + `vite.lib.config.ts` multi-entry + `package.json` `exports` + `tsconfig.examples.json` / `vite.config.ts` / `vitest.config.ts` aliases) ✅ *Done* (`5/5` kits). Temporary deprecated re-exports remain in `src/index.ts` until `7.0.0`, and `tests/kitSubpaths.test.ts` + `tests/dependencyRules.test.ts` verify subpath exports and layer boundaries.
 6. **Step 6 — Migrate `examples/*` and `tests/*`** to import from `fresnel-engine/<kit>`, then drop deprecated kit re-exports from `src/index.ts` and tag `7.0.0`.
 
 ---

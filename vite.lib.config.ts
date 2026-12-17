@@ -16,8 +16,16 @@ export default defineConfig({
     sourcemap: true,
     minify: false,
     lib: {
-      // Two entries: the main barrel and the `fresnel-engine/webgpu` subpath (WebGPU/TSL modules).
-      entry: { index: resolve(__dirname, 'src/index.ts'), 'webgpu/index': resolve(__dirname, 'src/webgpu/index.ts') },
+      // Main barrel, `fresnel-engine/webgpu`, and the five 7.0 genre-kit subpaths.
+      entry: {
+        index: resolve(__dirname, 'src/index.ts'),
+        'webgpu/index': resolve(__dirname, 'src/webgpu/index.ts'),
+        'kits/urban/index': resolve(__dirname, 'src/kits/urban/index.ts'),
+        'kits/vehicles/index': resolve(__dirname, 'src/kits/vehicles/index.ts'),
+        'kits/characters/index': resolve(__dirname, 'src/kits/characters/index.ts'),
+        'kits/combat/index': resolve(__dirname, 'src/kits/combat/index.ts'),
+        'kits/stylized/index': resolve(__dirname, 'src/kits/stylized/index.ts'),
+      },
       formats: ['es'],
     },
     rollupOptions: {

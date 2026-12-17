@@ -23,6 +23,7 @@ const SRC_DIR = resolve(process.cwd(), 'src');
 const ROOT_BARRELS = new Set(['index.ts', 'webgpu/index.ts']);
 
 const KIT_URBAN = new Set([
+  'kits/urban/index.ts',
   'ai/roadGraph.ts',
   'ai/sidewalks.ts',
   'ai/traffic.ts',
@@ -56,6 +57,7 @@ const KIT_URBAN = new Set([
 ]);
 
 const KIT_VEHICLES = new Set([
+  'kits/vehicles/index.ts',
   'ai/autopilot.ts',
   'assets/carPbrMaps.ts',
   'assets/carShading.ts',
@@ -81,6 +83,7 @@ const KIT_VEHICLES = new Set([
 ]);
 
 const KIT_CHARACTERS = new Set([
+  'kits/characters/index.ts',
   'assets/characterBatch.ts',
   'assets/humanoid/avatar.ts',
   'assets/humanoid/body.ts',
@@ -95,12 +98,14 @@ const KIT_CHARACTERS = new Set([
 ]);
 
 const KIT_COMBAT = new Set([
+  'kits/combat/index.ts',
   'combat/playerHealth.ts',
   'combat/weapons.ts',
   'vfx/shieldDome.ts',
 ]);
 
 const KIT_STYLIZED = new Set([
+  'kits/stylized/index.ts',
   'audio/formantVoice.ts',
   'webgpu/stylized/broadcastPost.ts',
   'webgpu/stylized/flashLights.ts',
