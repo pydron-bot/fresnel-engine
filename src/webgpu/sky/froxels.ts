@@ -32,7 +32,8 @@ const ATLAS_ROWS = 4; // 8 × 4 = 32 slices
 const ATLAS_W = FROXEL_X * ATLAS_COLS; // 512
 const ATLAS_H = FROXEL_Y * ATLAS_ROWS; // 144
 const FROXEL_NEAR = 0.5;
-const FROXEL_FAR = 180.0;
+/** Far edge of the froxel volume (view-space depth, m); the far fog (farFog.ts, 6.25) takes over from here. */
+export const FROXEL_FAR = 180.0;
 
 const froxelQuad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let froxelState = undefined as unknown as THREE.RendererUtils.RendererState;
@@ -79,7 +80,44 @@ export interface FroxelUniforms {
   /** Optional sun-shaft depth matrix & strength for unified froxel light shafts (eliminating redundant VolumetricLightNode on Ultra). */
   uVolMat?: N & { value: THREE.Matrix4 };
   uVolStrength?: N & { value: number };
+  /** 6.25: the game's fog multiplier (`PostFrame.fogMul`, 1 = clear day) on the global fog medium. */
+  uFogMul?: N & { value: number };
 }
+
+/**
+ * The global fog medium (6.25), shared by the froxels and the far fog so the two tiers are one medium. Two layers, each
+ * `σ0 · e^(−k · max(y − floor, 0))`:
+ *  - ground mist: thin, thickening with rain and snow, e-folding every ~18 m above y = −1 (the froxels' pre-6.25 medium);
+ *  - haze (6.25): the aerial haze that fades far hills, ~2.5e-5 m⁻¹ at sea level (a clear day's ~150 km visual range),
+ *    e-folding every 1.2 km, ×3 in rain. Over the froxels' 180 m it adds < 0.5 % opacity; over 20 km it is ~40 %.
+ * Both scale with the game's `fogMul`.
+ */
+export const FOG_FALLOFF = 0.055;
+export const FOG_FLOOR = -1.0;
+export const HAZE_FALLOFF = 1 / 1200;
+export const HAZE_FLOOR = 0.0;
+/** The ground mist's extinction at its floor (m⁻¹). */
+export const fogGroundSigma = (u: FroxelUniforms): N =>
+  float(0.00055).add(u.uRain.mul(0.0014)).add(u.uSnow.mul(0.0012)).mul(u.uFogMul ?? float(1));
+/** The haze layer's extinction at its floor (m⁻¹). */
+export const fogHazeSigma = (u: FroxelUniforms): N =>
+  float(2.5e-5).mul(float(1).add(u.uRain.mul(2.0)).add(u.uSnow.mul(1.0))).mul(u.uFogMul ?? float(1));
+/** The global medium's extinction (m⁻¹) at height `y`: ground mist + haze. */
+export const fogGlobalDensity = (y: N, u: FroxelUniforms): N =>
+  fogGroundSigma(u).mul(exp(max(y.sub(FOG_FLOOR), 0.0).negate().mul(FOG_FALLOFF)))
+    .add(fogHazeSigma(u).mul(exp(max(y.sub(HAZE_FLOOR), 0.0).negate().mul(HAZE_FALLOFF))));
+
+/** The fog's sun phase function: dual-lobe HG (`mode` 0) or Cornette-Shanks (1), as the froxels have always used. */
+export const fogPhase = (cosT: N, mode: N): N => {
+  const g = float(0.62);
+  const g2 = g.mul(g);
+  const hgFwd = float(1.0).sub(g2).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(cosT)), 0.04), 1.5)).mul(0.08);
+  const hgBack = float(0.84).div(pow(max(float(1.16).add(cosT.mul(0.8)), 0.08), 1.5)).mul(0.04);
+  const dualHg = mix(hgBack, hgFwd, 0.72);
+  const cs = float(3.0).mul(float(1.0).sub(g2)).div(float(2.0).mul(float(2.0).add(g2)))
+    .mul(float(1.0).add(cosT.mul(cosT))).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(cosT)), 0.04), 1.5)).mul(0.09);
+  return mix(dualHg, cs, mode);
+};
 
 /**
  * E2: Two-pass 3D Froxel Volumetric Fog node (`inject` + `integrate` in `512×144` RGBA16F packed tile atlases).
@@ -148,9 +186,7 @@ export class FroxelFogNode extends THREE.TempNode {
 
       // Terrain-aware fog map: keep foreground plaza (0-18 m) crystal crisp; let cool golden mist pool over the lake & valley
       const nearRamp = smoothstep(7.0, 26.0, zDist);
-      const hAbove = max(wp.y.add(1.0), 0.0);
-      const baseDens = float(0.00055).add(this.u.uRain.mul(0.0014)).add(this.u.uSnow.mul(0.0012))
-        .mul(exp(hAbove.negate().mul(0.055))).mul(nearRamp);
+      const baseDens = fogGlobalDensity(wp.y, this.u).mul(nearRamp);
       // Lake basin mist pool centred over LAKE (x=0, z=48)
       const lakeD = length(vec2(wp.x.sub(world.lake.x), wp.z.sub(world.lake.z).mul(0.85)));
       // No lake in this world (r = 0): no mist pool. (WGSL rejects smoothstep with equal constant edges.)
@@ -165,14 +201,7 @@ export class FroxelFogNode extends THREE.TempNode {
 
       // Sun phase function: dual-lobe HG vs Cornette-Shanks
       const cosT = dot(dir, this.u.uSunDir).toVar();
-      const g = float(0.62);
-      const g2 = g.mul(g);
-      const hgFwd = float(1.0).sub(g2).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(cosT)), 0.04), 1.5)).mul(0.08);
-      const hgBack = float(0.84).div(pow(max(float(1.16).add(cosT.mul(0.8)), 0.08), 1.5)).mul(0.04);
-      const dualHg = mix(hgBack, hgFwd, 0.72);
-      const cs = float(3.0).mul(float(1.0).sub(g2)).div(float(2.0).mul(float(2.0).add(g2)))
-        .mul(float(1.0).add(cosT.mul(cosT))).div(pow(max(float(1.0).add(g2).sub(g.mul(2.0).mul(cosT)), 0.04), 1.5)).mul(0.09);
-      const phase = mix(dualHg, cs, this.u.uPhaseMode).toVar();
+      const phase = fogPhase(cosT, this.u.uPhaseMode).toVar();
 
       // Sun visibility from cloud shadow map + terrain horizon shadow map
       const sunVis = float(1.0).toVar();
@@ -205,7 +234,9 @@ export class FroxelFogNode extends THREE.TempNode {
       }
 
       const sunUp = smoothstep(-0.04, 0.14, this.u.uSunDir.y).mul(float(1.0).sub(this.u.uNight));
-      const inscatter = (this.u.uFogCol as N).mul(0.55)
+      // 6.25: the sky light here relative to the camera's (sky probes): darker under thick cloud.
+      const skyAmb: N = this.clouds ? this.clouds.skyAmbientAt(wp) : float(1);
+      const inscatter = (this.u.uFogCol as N).mul(0.55).mul(skyAmb)
         .add((this.u.uSunCol as N).mul(phase.mul(1.65).mul(shaftBoost)).mul(sunUp).mul(sunVis)).toVar();
 
       // Warm plaza lamps + lakeside campfire equiangular-style scattering in the mist

@@ -44,6 +44,7 @@ export * from './post/probe';
 export * from './sky/atmosphere';
 export * from './sky/clouds';
 export * from './sky/froxels';
+export * from './sky/farFog';
 export * from './sky/skylight';
 export * from './sky/nightSky';
 export * from './sky/lightning';

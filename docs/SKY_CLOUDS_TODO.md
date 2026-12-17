@@ -34,7 +34,7 @@ Hillaire 2020 transmittance / sky-view LUTs with ozone, limb-darkened sun, moon 
 
 ## Clouds ↔ atmosphere ↔ scene lighting (the big ones)
 
-- [ ] **S4. Sky irradiance probes that see clouds.** [R19 s66–68] 32×32 grid, 256 m per probe, 3rd-order SH; position and
+- [x] **S4. Sky irradiance probes that see clouds.** *Done in 6.25.0 (`CloudSystem.skyAmbientAt`), as a ratio to the probe under the camera on the `ao` slot and the froxel/far fog ambient; one irradiance per probe (no SH), no terrain occlusion or bent normals.* [R19 s66–68] 32×32 grid, 256 m per probe, 3rd-order SH; position and
   bent normal from a height map; each probe casts 32 rays if on screen, 16 if not (Hammersley hemisphere, one ray per thread,
   shared-memory reduction) with a simplified march (no erosion, big steps, no refinement) and applies the in-scattering /
   transmittance to the sky's Rayleigh/Mie term. 0.22 ms on PS4. Gives grey ambient under overcast, bright patches where sun breaks
@@ -52,7 +52,7 @@ Hillaire 2020 transmittance / sky-view LUTs with ozone, limb-darkened sun, moon 
 
 ## Fog
 
-- [ ] **S8. Far fog tier marched beyond the froxels.** [R19 s27, s49–51] the far ray march starts where the froxel volume
+- [x] **S8. Far fog tier marched beyond the froxels.** *Done in 6.25.0 (`FarFogNode`): fog only, the clouds are still their own march; no fog volumes / local lights in the far tier, as in RDR2.* [R19 s27, s49–51] the far ray march starts where the froxel volume
   ends (blue-noise offset) and integrates fog and clouds with the same material/lighting model; drops fog volumes, probes and
   local lights for cost. Ours: froxels end at 180 m, beyond that only analytic height fog, clouds marched separately.
 - [ ] **S9. Data-driven fog.** [R19 s19–23, s44–46]
@@ -84,4 +84,4 @@ Hillaire 2020 transmittance / sky-view LUTs with ozone, limb-darkened sun, moon 
 
 ## Suggested order
 
-S4 + S8 (the core of the RDR2 look) → S7 (nearly free after S8) → S5 + S6 → S1 (+ retune) → S9 → the rest.
+~~S4 + S8~~ (6.25.0) → S7 (nearly free after S8) → S5 + S6 → S1 (+ retune) → S9 → the rest.

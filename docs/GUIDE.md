@@ -334,7 +334,15 @@ pipeline. It consists of:
   `envRefreshDegrees`** (default 2°). Each re-bake renders a cube and prefilters it, so a fast time-lapse re-bakes
   often.
 - **Fog.** The post chain draws the fog. `sky.fog` (a `FogExp2`) is only the control: its density drives `fogMul`.
-  It is deliberately not set as `scene.fog`, which would fog the scene twice.
+  It is deliberately not set as `scene.fog`, which would fog the scene twice. With `froxelFog` on (Medium and up) the
+  froxel volume covers the first 180 m and, since 6.25, `farFog` ray-marches the same medium past it at half
+  resolution (lit through the cloud and terrain shadows). The medium is a ground mist plus a haze layer e-folding
+  every 1.2 km, both × `fogMul`; without froxels the analytic height fog runs instead.
+- **Sky irradiance probes** (6.25, with volumetric clouds). A 32×32 grid of probes 256 m apart follows the camera, each
+  the sky light at the ground through the clouds. Materials passed to `sky.clouds?.injectCloudShadows(material)` get
+  the local sky light relative to the camera's on their `ao` slot (indirect light only), and the fog's ambient term
+  uses it, so ground under a thick cloud is greyer and sunlit gaps brighter. `sky.cloudSystem.quality.skyProbes =
+  false` turns them off; `sky.cloudSystem.skyAmbientAt(positionWorld)` gives the factor to custom node materials.
 - **Clouds** (optional, `clouds: true` by default). Nubis-style volumetric clouds are ray-marched by the post chain
   when the `clouds` setting is `'volumetric'`. The Medium and higher presets use that; Phone uses `'flat'` and Low
   `'off'`. Drifting cloud shadows reach any node material that you pass to `sky.clouds?.injectCloudShadows(material)`.

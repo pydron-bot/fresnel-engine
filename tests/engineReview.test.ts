@@ -35,6 +35,7 @@ describe('A1 clouds.update: palette tints are module constants (no per-frame Col
     const c = buildCloudSystem(new THREE.Scene());
     c.quality.lightMap = false; // 6.12/6.13: the light map and distance field render; this test passes no renderer
     c.quality.skip = false;
+    c.quality.skyProbes = false; // 6.25: so do the sky probes
     const cam = new THREE.PerspectiveCamera();
     const opts = { volumetric: true, coverage: 0.5, type: 0.5, phase: 'HG', noise: 'Perlin', shadows: false };
     const run = (el: number, night: number) => {

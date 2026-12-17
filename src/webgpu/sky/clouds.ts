@@ -36,7 +36,7 @@
 import * as THREE from 'three/webgpu';
 import { bakeOnce } from '../core/bakeOnce';
 import {
-  abs, acos, asin, Break, clamp, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
+  abs, acos, asin, Break, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
   normalize, positionLocal, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
   vec2, vec3, vec4,
 } from 'three/tsl';
@@ -68,6 +68,19 @@ const LM_MIN_SUN_Y = 0.12;
 /** The light map's sunward window (m) and its weight, calibrated against the 6-tap cone's look (see sunOpticalDepth). */
 const LM_WINDOW = 1000.0;
 const LM_GAIN = 0.72;
+/**
+ * Sky irradiance probes (6.25, after RDR2, Bauer SIGGRAPH 2019): a camera-following top-down grid of probes, each the
+ * cosine-weighted sky irradiance seen from the ground through the clouds. Texels per side, metres per texel, rays per
+ * probe per update, march steps through the low deck.
+ */
+export const SKY_PROBE_RES = 32;
+export const SKY_PROBE_SPACING = 256.0;
+const SKY_PROBE_SPAN = SKY_PROBE_RES * SKY_PROBE_SPACING;
+const SKY_PROBE_RAYS = 16;
+const SKY_PROBE_STEPS = 8;
+/** Seconds between probe updates, and how much of the history each update replaces. */
+const SKY_PROBE_PERIOD = 0.1;
+const SKY_PROBE_BLEND = 0.25;
 
 export interface CloudPresetConfig {
   cloudCoverage: number;
@@ -500,11 +513,16 @@ export interface CloudQuality {
   skyMask: boolean;
   /** 6.13: skip clear air with a 2D distance field (jump to the nearest cloud column). */
   skip: boolean;
+  /**
+   * 6.25: sky irradiance probes (see {@link CloudSystem.skyAmbientAt}): ground under thick cloud gets less sky light,
+   * clear gaps more. Off: every lookup is 1.
+   */
+  skyProbes?: boolean;
 }
 // `skip` is off by default: on the P1000 it saved nothing in typical skies (the nearest cloud column is never far, and
 // the lookup costs a fetch per clear-air step); it pays only in very sparse skies (isolated storm cells).
-export const CLOUD_QUALITY_DEFAULT: Readonly<CloudQuality> = { block: 'auto', lightMap: true, lod: true, skyMask: true, skip: false };
-export const CLOUD_QUALITY_CLASSIC: Readonly<CloudQuality> = { block: 2, lightMap: false, lod: false, skyMask: false, skip: false };
+export const CLOUD_QUALITY_DEFAULT: Readonly<CloudQuality> = { block: 'auto', lightMap: true, lod: true, skyMask: true, skip: false, skyProbes: true };
+export const CLOUD_QUALITY_CLASSIC: Readonly<CloudQuality> = { block: 2, lightMap: false, lod: false, skyMask: false, skip: false, skyProbes: false };
 
 export interface CloudUpdateOpts {
   volumetric: boolean;
@@ -622,8 +640,26 @@ export interface CloudSystem {
     night: number,
     opts: CloudUpdateOpts,
   ): void;
-  /** Attach drifting cloud shadows to terrain, plaza, or grass via shaderfx. */
+  /**
+   * Attach drifting cloud shadows to terrain, plaza, or grass via shaderfx. 6.25: also the sky irradiance probes'
+   * local sky-light factor on the material's ambient occlusion (`ao` slot: indirect light only).
+   */
   addShadowsTo(material: THREE.NodeMaterial): void;
+  /** Sky irradiance probe map (6.25): `SKY_PROBE_RES²` RGBA16F, rgb = sky irradiance at the probe (relative units). */
+  readonly skyProbeTexture: THREE.Texture;
+  /** Probe map updates so far (diagnostics). */
+  readonly skyProbeBuilds: number;
+  /** The live probe map's render target (diagnostics: read it back with `renderer.readRenderTargetPixelsAsync`). */
+  readonly skyProbeTarget: THREE.RenderTarget;
+  /**
+   * The sky light at world position `p` relative to the sky light at the camera, per channel (TSL `vec3`; 1 when the
+   * probes are off, the clouds are off, or `p` is outside the map). The engine's ambient light (IBL, hemisphere light,
+   * fog colour) is the sky seen from the camera; multiply it by this for the sky seen from `p`: under a thick cloud
+   * < 1, in a sunlit gap while the camera is in shade > 1. Clamped to 0.3–2.2.
+   */
+  skyAmbientAt(p: N): N;
+  /** Sun transmittance through the clouds at world position `p` (TSL float, 1 = clear; the same map as {@link addShadowsTo}). */
+  sunVisibilityAt(p: N): N;
   dispose(): void;
 }
 
@@ -1200,6 +1236,151 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     return vec4(finalShadow, finalShadow, finalShadow, 1);
   })();
 
+  // ---- 6.25: sky irradiance probes (RDR2, Bauer SIGGRAPH 2019 slides 66–68). Each texel of a camera-following
+  // 32² grid (256 m apart, 8.2 km across) is a probe on the ground: it casts 16 cosine-distributed rays up through the
+  // clouds (8 steps through the low deck, 3 through the mid deck, no detail erosion, the reflection dome's lighting)
+  // and averages what they see, cloud in-scattering plus the sky behind it × the clouds' transmittance: the probe's
+  // sky irradiance (relative units; cosine-weighted rays make the mean radiance the irradiance up to π). The rays
+  // turn by an irrational angle each update and each update replaces a quarter of the history (reprojected when
+  // the grid recentres), so over a second each probe has seen ~60 directions. Consumers use the ratio to the probe
+  // under the camera (`skyAmbientAt`): the engine's ambient light is already the sky seen from the camera.
+  const makeProbeRt = (name: string) => {
+    const rt = new THREE.RenderTarget(SKY_PROBE_RES, SKY_PROBE_RES, {
+      type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
+    });
+    rt.texture.generateMipmaps = false;
+    rt.texture.wrapS = rt.texture.wrapT = THREE.ClampToEdgeWrapping;
+    rt.texture.name = name;
+    return rt;
+  };
+  const probeRTs = [makeProbeRt('clouds: sky probes A'), makeProbeRt('clouds: sky probes B')];
+  let probeCur = 0;
+  let probeBuilds = 0;
+  let probeValid = false;
+  let probeLast = -10;
+  let probeRotV = 0;
+  const probeCenterV = new THREE.Vector2(Number.NaN, Number.NaN);
+  const probeTexNode = texture(probeRTs[0].texture);
+  const probeHistNode = texture(probeRTs[1].texture);
+  const probeCenter = uniform(new THREE.Vector2());
+  const probeHistShift = uniform(new THREE.Vector2());
+  const probeHistW = uniform(0);
+  const probeRot = uniform(0);
+  const probeY = uniform(0);
+  const probeOn = uniform(0);
+  const probeCamUv = uniform(new THREE.Vector2(0.5, 0.5));
+
+  /**
+   * Light one cloud sample: the main march's sun optical depth (the light map's whole column when it is live, else the
+   * cone; a single sunward tap, as the reflection dome uses, leaves thick bases far too bright seen from below), the
+   * reflection dome's three scattering octaves and its height-graded ambient.
+   */
+  const probeSampleLum = (p: N, L: CloudLayer, p0: N, p1: N, sunUp: N): N => {
+    const sunD = sunOpticalDepth(p, L).toVar();
+    const ms = exp(sunD.negate().mul(1.2)).mul(p0.mul(0.85))
+      .add(exp(sunD.negate().mul(0.36)).mul(p1.mul(0.62)))
+      .add(exp(sunD.negate().mul(0.12)).mul(0.34));
+    const hFrac = clamp(p.y.sub(L.base).div(max(L.top.sub(L.base), float(300.0))), 0, 1);
+    const amb = mix(u.skyShadow, u.skyTop.mul(0.82).add(u.skyHoriz.mul(0.28)), smoothstep(0.0, 0.78, hFrac));
+    return u.sunCol.mul(ms).mul(mix(float(0.15), float(1.45), sunUp)).add(amb.mul(0.72));
+  };
+  /** March one deck along `(ro, rd)` with `n` steps, front to back into `scat` / `trans`. */
+  const probeMarch = (ro: N, rd: N, L: CloudLayer, n: number, scat: N, trans: N, p0: N, p1: N, sunUp: N): void => {
+    const t0 = max(raySphere(ro, rd, L.base.add(R_EARTH)).y, float(0)).toVar();
+    const t1 = raySphere(ro, rd, L.top.add(R_EARTH)).y;
+    const stepL = clamp(t1.sub(t0), float(0), float(12000.0)).div(n).toVar();
+    Loop(n, ({ i }: { i: N }) => {
+      If(trans.greaterThan(0.02), () => {
+        const p = ro.add(rd.mul(t0.add(float(i).add(0.5).mul(stepL)))).toVar();
+        const d = sampleLayerDensity(p, false, undefined, L).toVar();
+        If(d.greaterThan(0.0005), () => {
+          const segT = exp(d.mul(stepL).negate());
+          scat.addAssign(trans.mul(probeSampleLum(p, L, p0, p1, sunUp)).mul(float(1).sub(segT)));
+          trans.mulAssign(segT);
+        });
+      });
+    });
+  };
+  const probeMat = new THREE.NodeMaterial();
+  probeMat.name = 'clouds: sky probes build';
+  probeMat.fragmentNode = Fn(() => {
+    const suv = screenUV.toVar();
+    const xz = suv.sub(0.5).mul(SKY_PROBE_SPAN).add(probeCenter);
+    const ro = vec3(xz.x, probeY, xz.y).toVar();
+    const sunUp = smoothstep(-0.04, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
+    const acc = vec3(0).toVar();
+    Loop(SKY_PROBE_RAYS, ({ i }: { i: N }) => {
+      // Cosine-weighted Fibonacci hemisphere (golden-angle spiral), turned by `probeRot` each update.
+      const u1 = float(i).add(0.5).div(SKY_PROBE_RAYS);
+      const r = sqrt(u1);
+      const phi = float(i).mul(2.39996323).add(probeRot);
+      const rd = normalize(vec3(r.mul(cos(phi)), max(sqrt(float(1).sub(u1)), float(0.04)), r.mul(sin(phi)))).toVar();
+      const cosT = dot(rd, u.sunDir);
+      const p0 = hgPhase(cosT, float(0.76)).mul(12.56637).toVar();
+      const p1 = hgPhase(cosT, float(0.38)).mul(12.56637).toVar();
+      const scat = vec3(0).toVar();
+      const trans = float(1).toVar();
+      probeMarch(ro, rd, LOW, SKY_PROBE_STEPS, scat, trans, p0, p1, sunUp);
+      If(u.midOn.greaterThan(0.5), () => {
+        probeMarch(ro, rd, MID, 3, scat, trans, p0, p1, sunUp);
+      });
+      const sky = mix(u.skyHoriz, u.skyTop, smoothstep(0.0, 0.55, rd.y));
+      acc.addAssign(scat.add(sky.mul(trans)));
+    });
+    const cur = acc.div(SKY_PROBE_RAYS).toVar();
+    const hUv = suv.add(probeHistShift).toVar();
+    const hIn = hUv.x.greaterThan(0).and(hUv.y.greaterThan(0)).and(hUv.x.lessThan(1)).and(hUv.y.lessThan(1)).and(probeHistW.greaterThan(0.5));
+    const hist = probeHistNode.sample(clamp(hUv, 0, 1)).level(float(0)).rgb;
+    return vec4(select(hIn, mix(hist, cur, SKY_PROBE_BLEND), cur), 1);
+  })();
+
+  const skyAmbientAt = (p: N): N => Fn(() => {
+    const out = vec3(1).toVar();
+    If(probeOn.greaterThan(0.5), () => {
+      const uv = p.xz.sub(probeCenter).div(SKY_PROBE_SPAN).add(0.5).toVar();
+      const half = 0.5 / SKY_PROBE_RES;
+      const e = probeTexNode.sample(clamp(uv, half, 1 - half)).level(float(0)).rgb;
+      const ec = probeTexNode.sample(probeCamUv).level(float(0)).rgb;
+      const ratio = clamp(e.div(max(ec, vec3(1e-3))), vec3(0.3), vec3(2.2));
+      // Fade to 1 over the outer 12 % of the map (and outside it).
+      const edge = smoothstep(0.0, 0.12, min(min(uv.x, float(1).sub(uv.x)), min(uv.y, float(1).sub(uv.y))));
+      out.assign(mix(vec3(1), ratio, edge));
+    });
+    return out;
+  })();
+
+  /** Sun transmittance through the clouds at `p` (the 256² map near the camera, the 32 km light map beyond). */
+  const sunVisibilityAt = (p: N): N => Fn(() => {
+    const out = float(1).toVar();
+    If(u.shadowsOn.greaterThan(0.5), () => {
+      const suv = vec2(
+        p.x.sub(u.shadowCenter.x).div(SHADOW_SPAN).add(0.5),
+        p.z.sub(u.shadowCenter.y).div(SHADOW_SPAN).add(0.5),
+      ).toVar();
+      const inside = suv.x.greaterThanEqual(0).and(suv.y.greaterThanEqual(0)).and(suv.x.lessThanEqual(1)).and(suv.y.lessThanEqual(1));
+      const s = select(inside, shadowTexNode.sample(clamp(suv, 0, 1)).level(float(0)).r, float(1));
+      const edge = smoothstep(0.0, 0.08, min(min(suv.x, float(1).sub(suv.x)), min(suv.y, float(1).sub(suv.y))));
+      // 6.13: past the sharp ±450 m map, shadows to the horizon from the 32 km sun light map: the column's optical
+      // depth from the deck base to its top along the sun, through the point (when the map is live).
+      const far = float(1).toVar();
+      If(u.lightMapOn.greaterThan(0.5).and(edge.lessThan(0.999)), () => {
+        const sunY = sunYN();
+        const thick = max(u.topAlt.sub(u.baseAlt), float(600.0));
+        const q = p.xz.add(u.sunDir.xz.div(sunY).mul(u.baseAlt.sub(p.y)));
+        const uvm = q.sub(windDirN.mul(driftNode())).sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
+        const inMap = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
+          .and(thick.lessThan(4600.0)).and(u.sunDir.y.greaterThan(0.1));
+        If(inMap, () => {
+          const od = lightMapOd(uvm, float(0));
+          const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
+          far.assign(mix(float(1), mix(float(0.36), float(1.0), exp(od.mul(-0.35))), sunFade));
+        });
+      });
+      out.assign(mix(far, s, edge));
+    });
+    return out;
+  })();
+
   // ---- C5: Lightweight 10-step reflection dome for water mirror & IBL probe captures (hidden from main camera)
   const reflMat = new THREE.NodeMaterial();
   reflMat.side = THREE.BackSide;
@@ -1211,7 +1392,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const rd = normalize(positionLocal).toVar();
     const out = vec4(0, 0, 0, 0).toVar();
     If(rd.y.greaterThan(0.015).and(u.enabled.greaterThan(0.5)), () => {
-      const ro = vec3(0, 20, 0);
+      // 6.25: the clouds over the capturing camera (was over the world origin): the IBL then sees the same sky the
+      // sky probes call the camera's (`skyAmbientAt` is relative to it).
+      const ro = vec3(cameraPosition.x, 20, cameraPosition.z);
       const t0 = raySphere(ro, rd, u.baseAlt.add(R_EARTH)).y;
       const t1 = raySphere(ro, rd, u.topAlt.add(R_EARTH)).y;
       const dist = min(t1.sub(t0), float(18000.0)).toVar();
@@ -1287,6 +1470,11 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     quality,
     get lightMapBuilds() { return lightMapBuilds; },
     get sdfBuilds() { return sdfBuilds; },
+    get skyProbeTexture() { return probeRTs[probeCur].texture; },
+    get skyProbeBuilds() { return probeBuilds; },
+    get skyProbeTarget() { return probeRTs[probeCur]; },
+    skyAmbientAt,
+    sunVisibilityAt,
     emptySkip,
     invalidateLightMap() { lmValid = false; },
     sunOpticalDepth,
@@ -1482,42 +1670,59 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
         cloudQuad.render(renderer);
         THREE.RendererUtils.restoreRendererState(renderer, cloudState);
       }
+
+      // 6.25 sky irradiance probes: ~10 Hz, grid snapped to whole probes round the camera (history reprojected).
+      const probesOn = opts.volumetric && quality.skyProbes !== false;
+      if (!probesOn) probeValid = false;
+      const cam = camera.position;
+      if (probesOn && (!probeValid || time - probeLast > SKY_PROBE_PERIOD || time < probeLast)) {
+        probeLast = time;
+        const cx = Math.round(cam.x / SKY_PROBE_SPACING) * SKY_PROBE_SPACING;
+        const cz = Math.round(cam.z / SKY_PROBE_SPACING) * SKY_PROBE_SPACING;
+        if (probeValid) probeHistShift.value.set((cx - probeCenterV.x) / SKY_PROBE_SPAN, (cz - probeCenterV.y) / SKY_PROBE_SPAN);
+        else probeHistShift.value.set(0, 0);
+        probeHistW.value = probeValid ? 1 : 0;
+        probeCenterV.set(cx, cz);
+        probeCenter.value.set(cx, cz);
+        // An irrational turn (in units of the rays' 2π/16 spacing) so successive updates fill in between the rays.
+        probeRotV = (probeRotV + 0.6180339887 * (2 * Math.PI / SKY_PROBE_RAYS)) % (2 * Math.PI);
+        probeRot.value = probeRotV;
+        probeY.value = Math.max(0, Math.min(cam.y - 2, baseAlt * 0.5));
+        probeHistNode.value = probeRTs[probeCur].texture;
+        cloudState = THREE.RendererUtils.resetRendererState(renderer as unknown as THREE.Renderer, cloudState);
+        renderer.autoClear = false;
+        cloudQuad.material = probeMat;
+        renderer.setRenderTarget(probeRTs[1 - probeCur]);
+        cloudQuad.render(renderer);
+        THREE.RendererUtils.restoreRendererState(renderer, cloudState);
+        probeCur = 1 - probeCur;
+        probeTexNode.value = probeRTs[probeCur].texture;
+        probeValid = true;
+        probeBuilds++;
+      }
+      probeOn.value = probesOn && probeValid ? 1 : 0;
+      if (probeValid) {
+        probeCamUv.value.set(
+          Math.max(0, Math.min(1, (cam.x - probeCenterV.x) / SKY_PROBE_SPAN + 0.5)),
+          Math.max(0, Math.min(1, (cam.z - probeCenterV.y) / SKY_PROBE_SPAN + 0.5)),
+        );
+      }
     },
     addShadowsTo(material) {
-      const cShadow = Fn(() => {
-        const out = float(1).toVar();
-        If(u.shadowsOn.greaterThan(0.5), () => {
-          const suv = vec2(
-            positionWorld.x.sub(u.shadowCenter.x).div(SHADOW_SPAN).add(0.5),
-            positionWorld.z.sub(u.shadowCenter.y).div(SHADOW_SPAN).add(0.5),
-          ).toVar();
-          const inside = suv.x.greaterThanEqual(0).and(suv.y.greaterThanEqual(0)).and(suv.x.lessThanEqual(1)).and(suv.y.lessThanEqual(1));
-          const s = select(inside, shadowTexNode.sample(clamp(suv, 0, 1)).level(float(0)).r, float(1));
-          const edge = smoothstep(0.0, 0.08, min(min(suv.x, float(1).sub(suv.x)), min(suv.y, float(1).sub(suv.y))));
-          // 6.13: past the sharp ±450 m map, shadows to the horizon from the 32 km sun light map: the column's optical
-          // depth from the deck base to its top along the sun, through the point (when the map is live).
-          const far = float(1).toVar();
-          If(u.lightMapOn.greaterThan(0.5).and(edge.lessThan(0.999)), () => {
-            const sunY = sunYN();
-            const thick = max(u.topAlt.sub(u.baseAlt), float(600.0));
-            const q = positionWorld.xz.add(u.sunDir.xz.div(sunY).mul(u.baseAlt.sub(positionWorld.y)));
-            const uvm = q.sub(windDirN.mul(driftNode())).sub(u.lightMapCenter).div(LM_SPAN).add(0.5).toVar();
-            const inMap = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
-              .and(thick.lessThan(4600.0)).and(u.sunDir.y.greaterThan(0.1));
-            If(inMap, () => {
-              const od = lightMapOd(uvm, float(0));
-              const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
-              far.assign(mix(float(1), mix(float(0.36), float(1.0), exp(od.mul(-0.35))), sunFade));
-            });
-          });
-          out.assign(mix(far, s, edge));
-        });
-        return out;
-      })().toVar('cloudShadow');
+      const cShadow = sunVisibilityAt(positionWorld).toVar('cloudShadow');
       fx(material).add({
         id: 'cloud-shadow',
         slots: {
           color: (prev) => prev.mul(cShadow),
+        },
+      });
+      // 6.25: the sky probes' local sky light on the indirect light only (three's aoNode scales indirect diffuse and
+      // specular). A scalar slot, so the luminance of the per-channel ratio.
+      const skyAo = dot(skyAmbientAt(positionWorld), vec3(0.2126, 0.7152, 0.0722)).toVar('skyProbeAo');
+      fx(material).add({
+        id: 'sky-probe-ambient',
+        slots: {
+          ao: (prev) => prev.mul(skyAo),
         },
       });
     },
@@ -1533,6 +1738,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       sdfOccMat.dispose();
       sdfJfaMat.dispose();
       shadowMat.dispose();
+      for (const rt of probeRTs) rt.dispose();
+      probeMat.dispose();
       reflectionDome.geometry.dispose();
       reflMat.dispose();
     },

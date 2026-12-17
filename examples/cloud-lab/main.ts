@@ -7,14 +7,15 @@
  * Controls: click the view for mouse look (Esc releases), WASD / arrows move, Space / E up, Q / C down, Shift ×5,
  * wheel = speed. Touch: drag on the left half to move, right half to look, ▲▼ to climb / descend.
  * URL switches: `?backend=webgl`, `?tier=…`, `?hour=7.5`, `?at=ground|below|inside|above`, `?quality=classic`,
- * `?tour=1` (scripted flight up through the deck), `?panel=0`.
+ * `?tour=1` (scripted flight up through the deck), `?panel=0`, 6.25: `?probes=0` (sky irradiance probes off),
+ * `?farfog=0` (far fog off).
  */
 import * as THREE from 'three/webgpu';
 import { ENGINE_VERSION, GREAT_COMETS, suspendWhenHidden, WeatherSound, WeatherSystem } from '../../src/index';
 import { createObserver } from './observe';
 import {
   CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
-  type CloudQuality, type CloudSystem, type VolumetricCloudsNode,
+  type CloudQuality, type CloudSystem, type FarFogNode, type VolumetricCloudsNode,
 } from '../../src/webgpu';
 
 const params = new URLSearchParams(location.search);
@@ -51,6 +52,8 @@ if (params.get('eclipse') === 'solar' || params.get('eclipse') === 'lunar') {
 const cs = sky.cloudSystem as CloudSystem;
 if (pipeline.settings.clouds !== 'volumetric') pipeline.set('clouds', 'volumetric');
 if (params.get('quality') === 'classic') Object.assign(cs.quality, CLOUD_QUALITY_CLASSIC);
+if (params.get('probes') === '0') cs.quality.skyProbes = false;
+if (params.get('farfog') === '0') pipeline.set('farFog', false);
 
 // ---------------------------------------------------------------- terrain: a valley ringed by mountains (32 km)
 
@@ -869,6 +872,13 @@ slider('Haze', 'haze', 0, 1.5, 0.05);
 }
 check('Cloud shadows', 'on the ground', () => !!pipeline.settings.cloudShadows, (v) => pipeline.set('cloudShadows', v));
 
+h3('Sky light & far fog (6.25)');
+check('Sky probes', 'ground under cloud gets less sky light', () => cs.quality.skyProbes !== false, (v) => { cs.quality.skyProbes = v; });
+check('Froxel fog', 'the first 180 m', () => !!pipeline.settings.froxelFog, (v) => pipeline.set('froxelFog', v));
+check('Far fog', 'past 180 m: haze, cloud shadows in it', () => pipeline.settings.farFog !== false, (v) => pipeline.set('farFog', v));
+panel.insertAdjacentHTML('beforeend', '<p class="hint">Sky probes: a 32×32 grid (256 m apart) of the sky light at the ground through the clouds; '
+  + 'the terrain\'s ambient follows it. Far fog needs Froxel fog (it continues the same medium past it). Haze scales both.</p>');
+
 h3('Cost controls (6.12)');
 buttons([
   ['Optimised (6.13)', () => Object.assign(cs.quality, CLOUD_QUALITY_DEFAULT), () => same(cs.quality, CLOUD_QUALITY_DEFAULT)],
@@ -1013,6 +1023,18 @@ function wrapCloudNode(): void {
     try { orig(r); } finally { gpu.end(); }
   };
 }
+let wrappedFar: FarFogNode | null = null;
+function wrapFarFogNode(): void {
+  const node = pipeline.postNodes.farFog as FarFogNode | null;
+  if (!node || node === wrappedFar) return;
+  wrappedFar = node;
+  const orig = node.render.bind(node);
+  node.render = (r: THREE.Renderer) => {
+    if (gpu.section) return orig(r);
+    gpu.begin('far fog');
+    try { orig(r); } finally { gpu.end(); }
+  };
+}
 const frameTimes: number[] = [];
 const statsBox = document.getElementById('statsBox')!;
 statsBox.style.display = statsOn ? '' : 'none';
@@ -1043,18 +1065,19 @@ function updateStats(): void {
     `frame   ${fmtMs(avg)} ms avg · ${fmtMs(worst)} worst · ${(1000 / Math.max(avg, 0.01)).toFixed(0)} fps`,
   ];
   if (gpu.supported) {
-    const c = gpu.ms.get('clouds'), m = gpu.ms.get('cloud maps');
+    const c = gpu.ms.get('clouds'), m = gpu.ms.get('cloud maps'), ff = pipeline.postNodes.farFog ? gpu.ms.get('far fog') : 0;
     lines.push(`GPU     ${fmtMs(gpu.total)} ms per frame`);
     lines.push(`  clouds      ${fmtMs(c)} ms (march + resolve)`);
+    if (pipeline.postNodes.farFog) lines.push(`  far fog     ${fmtMs(ff)} ms (half res, 16 steps)`);
     // The maps are redrawn only now and then (ground shadow ~15×/s, the rest on changes): their figure is the cost of
     // one update, not a per-frame share, so it is not subtracted from the frame.
-    lines.push(`  rest        ${fmtMs(Math.max(0, gpu.total - (c ?? 0)))} ms (scene, sky, post)`);
-    lines.push(`  cloud maps  ${fmtMs(m)} ms per update (shadow / light / SDF, not every frame)`);
+    lines.push(`  rest        ${fmtMs(Math.max(0, gpu.total - (c ?? 0) - (ff ?? 0)))} ms (scene, sky, post)`);
+    lines.push(`  cloud maps  ${fmtMs(m)} ms per update (shadow / light / SDF / sky probes, not every frame)`);
   } else {
     lines.push('GPU     timestamps unavailable here (use ⏱ Measure)');
   }
   lines.push(`rays    ${rays.toLocaleString()} / frame (1 per ${block}×${block}) · decks ${decks}`);
-  lines.push(`maps    light ${cs.lightMapBuilds} · SDF ${cs.sdfBuilds} rebuilds · skipped ${node?.skippedFrames ?? 0} frames`);
+  lines.push(`maps    light ${cs.lightMapBuilds} · SDF ${cs.sdfBuilds} rebuilds · sky probes ${cs.skyProbeBuilds} updates · skipped ${node?.skippedFrames ?? 0} frames`);
   if (!pipeline.isWebGPU) lines.push(`backend WebGL 2 — tap the WebGL 2 badge for why`);
   lines.push(`scene   ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${r.width}×${r.height} · ${pipeline.backendName} ${pipeline.tier}`);
   statsBox.textContent = lines.join('\n');
@@ -1185,6 +1208,7 @@ function frame(now: number): void {
   frameTimes.push(dt * 1000);
   if (frameTimes.length > 240) frameTimes.splice(0, 120);
   wrapCloudNode();
+  wrapFarFogNode();
   gpu.begin('cloud maps');
   sky.update(camera.position, dt);
   gpu.end();
@@ -1198,9 +1222,11 @@ function frame(now: number): void {
     weatherFx.update(dt, camera.position, 0.82 * state.wind * 3, 0.57 * state.wind * 3, { night: sky.night });
     if (weatherSound) { weatherSound.rain = rainNow; weatherSound.wind = state.wind * (0.4 + 0.6 * under); weatherSound.update(dt); }
   }
-  // Haze: the sky sets fog for a ground-level game; scale it for a world you can see 30 km across.
+  // Haze: the sky sets fog for a ground-level game; scale it for a world you can see 30 km across. The analytic height
+  // fog (no froxels) needs it cut hard; the froxel + far fog medium (6.25: ground mist + a 1.2 km haze layer) is
+  // already scaled for distance, so there the slider is a plain ×2 at its 0.5 default.
   sky.fog.density *= state.haze * 0.08;
-  sky.fogMul *= state.haze * 0.08;
+  sky.fogMul *= pipeline.settings.froxelFog ? state.haze * 2 : state.haze * 0.08;
   pipeline.render(dt);
   gpu.poll();
   if (statsOn && frames % 15 === 0) updateStats();
