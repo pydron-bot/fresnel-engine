@@ -151,6 +151,10 @@ export class CharacterActor {
   private readonly renderJoints = Array.from({ length: J_COUNT }, () => new THREE.Vector3());
   private snapNext = false;
   private lastStepDt = 1 / 60;
+  /** {@link setJointPin} state: held joint (`-1` = none), its world target and pull per iteration. */
+  private pinJoint = -1;
+  private readonly pinTarget = new THREE.Vector3();
+  private pinStiffness = 0.35;
   private readonly resolveScratch: ResolveResult = {
     x: 0, z: 0, hit: false, normalX: 0, normalZ: 0, penetration: 0, hitId: null, hitTag: null,
   };
@@ -427,9 +431,33 @@ export class CharacterActor {
     return out.copy(this.joints[idx]);
   }
 
+  /**
+   * Hold one ragdoll joint at a world position (mouse/touch puppeteering). While set, every solver
+   * iteration pulls the joint `stiffness` (0..1) of the way to `target`, after the bone-length and
+   * limit constraints, so the rest of the body hangs off it; the pinned joint's velocity is damped
+   * each sub-step so it does not overshoot or fling on release. Unlike {@link applyImpulseAtJoint}
+   * it records no impact (no muscle stun / joint weakening). Pass `null` to release. Only acts
+   * while the actor is ragdolled; cleared by {@link resetPose} and {@link standUp}.
+   */
+  setJointPin(jointIndex: number, target: THREE.Vector3 | null, stiffness = 0.35): void {
+    if (!target) {
+      this.pinJoint = -1;
+      return;
+    }
+    this.pinJoint = THREE.MathUtils.clamp(Math.round(jointIndex), 0, J_COUNT - 1);
+    this.pinTarget.copy(target);
+    this.pinStiffness = THREE.MathUtils.clamp(stiffness, 0, 1);
+  }
+
+  /** Index of the joint held by {@link setJointPin}, or `-1`. */
+  get pinnedJoint(): number {
+    return this.pinJoint;
+  }
+
   /** Immediately exit ragdoll / get-up recovery and snap cleanly to an upright idle pose at `position` & `yaw`. */
   resetPose(): void {
     this.ragdoll = false;
+    this.pinJoint = -1;
     this.activeRagdoll.reset();
     this.recoveryT = 1;
     this.speed = 0;
@@ -473,6 +501,7 @@ export class CharacterActor {
   standUp(): void {
     if (!this.ragdoll) return;
     this.ragdoll = false;
+    this.pinJoint = -1;
     this.activeRagdoll.reset();
     this.ragStartPos.copy(this.ragLastPos);
     this.ragStartQuat.copy(this.ragLastQuat);
@@ -718,6 +747,18 @@ export class CharacterActor {
             this.activeRagdoll.solveConstraints(this.joints, this.prevJoints, true);
           }
         }
+        if (this.pinJoint >= 0) {
+          // Puppeteer pin: positional pull toward the target, capped per iteration so a far target drags instead of teleporting.
+          const p = this.joints[this.pinJoint];
+          const dx = this.pinTarget.x - p.x, dy = this.pinTarget.y - p.y, dz = this.pinTarget.z - p.z;
+          const d = Math.hypot(dx, dy, dz);
+          if (d > 1e-5) {
+            const move = Math.min(d * this.pinStiffness, 0.06);
+            p.x += (dx / d) * move;
+            p.y += (dy / d) * move;
+            p.z += (dz / d) * move;
+          }
+        }
         let groundedCount = 0;
         for (let i = 0; i < J_COUNT; i++) {
           const p = this.joints[i], pv = this.prevJoints[i];
@@ -772,6 +813,10 @@ export class CharacterActor {
             for (let i = 0; i < J_COUNT; i++) this.prevJoints[i].lerp(this.joints[i], 0.35);
           }
         }
+      }
+      if (this.pinJoint >= 0) {
+        // Damp the held joint's velocity so it settles on the target instead of oscillating around it.
+        this.prevJoints[this.pinJoint].lerp(this.joints[this.pinJoint], 0.6);
       }
     }
     this.position.copy(this.joints[J_PELVIS]);

@@ -1263,10 +1263,10 @@ const UPPER_JOINT_END = J.ELBOW_R; // joints 0..7
  */
 const MIN_STAND_HEALTH = 0.35;
 /** Pin slots for restraints (see `ArticulatedHumanoid.pins`). */
-const PIN_HAND_L = 2;
-const PIN_HAND_R = 3;
-const PIN_ANKLE_L = 4;
-const PIN_ANKLE_R = 5;
+const PIN_HAND_L = 4;
+const PIN_HAND_R = 5;
+const PIN_ANKLE_L = 8;
+const PIN_ANKLE_R = 9;
 
 /**
  * Faloutsos-style Composable Behavior Supervisor with typed Euphoria-like message bus.
@@ -1318,6 +1318,8 @@ export class DmsSupervisor {
   private relaxLower = 1.2;
   private relaxFinal = 0.04;
   private restrained = false;
+  /** Bitmask of pin slots currently set by restraints. */
+  private restraintPins = 0;
   private underwaterMode = false;
   private water: ArticulatedWater | null = null;
   /** User-defined attached objects (`defineAttachedObject`). */
@@ -1414,6 +1416,7 @@ export class DmsSupervisor {
   reset(desiredYaw = 0): void {
     this.stopAll();
     this.rig.clearAllPins();
+    this.restraintPins = 0;
     this.getUpAttempts = 0;
     this.gaveUpGettingUp = false;
     this.relaxTime = -1;
@@ -1434,6 +1437,7 @@ export class DmsSupervisor {
     this.underwaterMode = false;
     Object.assign(this.constraints, DEFAULT_CONSTRAINTS);
     this.rig.clearAllPins();
+    this.restraintPins = 0;
     this.weapons.setMode('none');
     this.attachments.length = 0;
     this.refreshAttachments();
@@ -1450,6 +1454,7 @@ export class DmsSupervisor {
       if (b.active) b.onExit(this.ctx);
     }
     this.rig.clearAllPins();
+    this.restraintPins = 0;
     this.relaxTime = -1;
   }
 
@@ -1901,7 +1906,20 @@ export class DmsSupervisor {
     for (let i = 0; i < motors.length; i++) motors[i].strength *= i <= UPPER_JOINT_END ? upper : lower;
   }
 
-  /** Apply `configureConstraints` through pins 2..5 (re-targeted every frame). */
+  /** Release a restraint pin, but only if this supervisor set it (other code may use the slot). */
+  private releaseRestraintPin(slot: number): void {
+    if (this.restraintPins & (1 << slot)) {
+      this.rig.clearPin(slot);
+      this.restraintPins &= ~(1 << slot);
+    }
+  }
+
+  private setRestraintPin(slot: number, body: number, anchor: THREE.Vector3, target: THREE.Vector3): void {
+    this.rig.setPin(slot, body, anchor, target, 2500, 0.0008, false);
+    this.restraintPins |= 1 << slot;
+  }
+
+  /** Apply `configureConstraints` through the restraint pins (re-targeted every frame). */
   private applyConstraints(): void {
     const c = this.constraints;
     const rig = this.rig;
@@ -1909,20 +1927,20 @@ export class DmsSupervisor {
     const handAnchor = this.v3.set(0, -rig.dims.lowerArm * 0.55, 0);
     if (c.handsToPoint) {
       const p = resolveDmsTarget(c.handsToPoint, this.v2);
-      rig.setPin(PIN_HAND_L, B.LOWER_ARM_L, handAnchor, p, 2500, 0.0008, false);
-      rig.setPin(PIN_HAND_R, B.LOWER_ARM_R, handAnchor, p, 2500, 0.0008, false);
+      this.setRestraintPin(PIN_HAND_L, B.LOWER_ARM_L, handAnchor, p);
+      this.setRestraintPin(PIN_HAND_R, B.LOWER_ARM_R, handAnchor, p);
       this.restrained = true;
     } else if (c.handCuffs) {
       this.restrained = this.tiePair(B.LOWER_ARM_L, B.LOWER_ARM_R, handAnchor, PIN_HAND_L, PIN_HAND_R, c.slack) || this.restrained;
     } else {
-      rig.clearPin(PIN_HAND_L);
-      rig.clearPin(PIN_HAND_R);
+      this.releaseRestraintPin(PIN_HAND_L);
+      this.releaseRestraintPin(PIN_HAND_R);
     }
     if (c.legCuffs) {
       this.restrained = this.tiePair(B.FOOT_L, B.FOOT_R, this.v3.set(0, 0, 0), PIN_ANKLE_L, PIN_ANKLE_R, c.slack * 2) || this.restrained;
     } else {
-      rig.clearPin(PIN_ANKLE_L);
-      rig.clearPin(PIN_ANKLE_R);
+      this.releaseRestraintPin(PIN_ANKLE_L);
+      this.releaseRestraintPin(PIN_ANKLE_R);
     }
     // Hands cuffed behind the back: pose the arms back (unless something more important owns them).
     if (c.handCuffs && c.handCuffsBehindBack && !c.handsToPoint && !this.bGrab.active && !this.bCarried.active) {
@@ -1950,8 +1968,8 @@ export class DmsSupervisor {
     const pb = this.v2.copy(anchor).applyQuaternion(bb.quat).add(bb.pos);
     const d = pa.distanceTo(pb);
     if (d <= slack) {
-      rig.clearPin(slotA);
-      rig.clearPin(slotB);
+      this.releaseRestraintPin(slotA);
+      this.releaseRestraintPin(slotB);
       return false;
     }
     // Each end is pulled toward the point `slack / 2` from the midpoint on its own side.
@@ -1964,8 +1982,8 @@ export class DmsSupervisor {
     const h = slack / 2;
     pa.set(mx + ux * h, my + uy * h, mz + uz * h);
     pb.set(mx - ux * h, my - uy * h, mz - uz * h);
-    rig.setPin(slotA, a, anchor, pa, 2500, 0.0008, false);
-    rig.setPin(slotB, b, anchor, pb, 2500, 0.0008, false);
+    this.setRestraintPin(slotA, a, anchor, pa);
+    this.setRestraintPin(slotB, b, anchor, pb);
     return true;
   }
 

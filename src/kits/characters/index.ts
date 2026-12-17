@@ -16,6 +16,8 @@ export {
   type RagdollMode,
   type RagdollTelemetry,
   type RagdollJointIndex,
+  type RagdollHingeLimit,
+  type RagdollConeLimit,
 } from '../../physics/activeRagdoll';
 export {
   UPPER_BONES,

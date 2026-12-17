@@ -18,6 +18,7 @@ All new behaviors run through `DmsSupervisor.send(type, params)`, named after th
 ### Physics fixes
 - **Fixed standing characters slowly spinning in place (7.9.2 regression):** a balanced character turned at ~0.7 rad/s (a full turn about every 9 s). Planted feet had almost no grip against twisting, so a small heel/toe rocking ratcheted into a spin, and since 7.9.2 nothing held the heading. Ground contacts now have **torsional friction**, and resting contacts use **static-friction anchors** (a contact point is held where it touched down until friction is exceeded) with a weight-based friction limit for the feet and a 2 mm contact margin; contacts are re-solved after the final joint pass of each substep. Quiet standing now has no spin, no creep and almost no tremor (jitter 0.06 → 0.001), and the stability test checks heading as well as position.
 - Quiet-standing ankle tone lowered (0.55 → 0.45) for calmer planted feet with anchored contacts.
+- Pin slots: the rig now has 10 (`ARTICULATED_PIN_SLOTS`). DMS restraints use 4–5 (hands) and 8–9 (ankles), carrying uses 6–7, and slots 2–3 stay free for custom use (the Fine Motor Inspector's drag tether uses 3). The supervisor only ever releases pins it set itself.
 - The Fine Motor Inspector's `setBodyMass` and the new attached objects interoperate: a mass set with `setBodyMass` becomes the body's own mass that `detachObjects()` restores.
 
 ### Environment-Aware Humanoid Locomotion Reactions
@@ -31,6 +32,20 @@ All new behaviors run through `DmsSupervisor.send(type, params)`, named after th
   - Select any ragdoll (XPBD 15-body articulated dummy or any Verlet actor) via dropdown or `Alt+Click` in 3D, with a live 3D marker sphere and actual-angle / velocity / pin-force readout.
   - Adjust every per-joint and per-body constant live: target Pitch/Yaw/Roll (`-180°..+180°`), motor strength, max torque (`N·m`), damping, motor compliance, min/max angle & swing-cone limits, limit compliance, body mass (`kg`), kinematic lock, and global gravity / friction / substeps / scales (plus per-joint Verlet constants and impulse nudges).
   - Drag any limb directly in 3D (`Shift+Drag` or **Drag limbs (3D)** mode) via a force-limited XPBD pin tether, with optional **Sticky pin**, **Pin pelvis (air)** marionette mode, **Zero-G**, and **Download tuning JSON**.
+
+### Fine Motor Inspector — review fixes
+- **Edits stick while a preset runs.** DMS, hybrid and learned controllers rewrite every XPBD motor's strength, torque, damping and target each step, so any inspector motor edit (or drag, rotate, kinematic lock) now *takes the rig over*: the controller pauses and the body keeps its current pose (new `ArticulatedHumanoid.holdCurrentPose()`). A banner shows who owns the rig; triggering a preset hands it back.
+- **Main panel no longer wipes inspector values.** Inspector overrides (XPBD global motor scale, per-actor Verlet constants, marked •) are re-applied after the main panel's sliders / Reset-to-defaults rewrite the config.
+- **Reset clears inspector state.** The lab Reset drops kinematic locks, pelvis pin, Zero-G, edited masses/limits, pins and overrides; starting any preset/scenario drops the puppet-only state (locks, pins, Zero-G) so a locked limb never stays frozen in the next scenario.
+- **WASD no longer despawns a held puppet** (the camera follows the hero while it walks, then returns).
+- **Verlet dragging is a positional pull**, not an impulse every step: new `CharacterActor.setJointPin(joint, target | null, stiffness)` holds a joint inside the solver iterations with velocity damping, so no muscle stun / joint weakening and no overshoot; the grab keeps the offset from the clicked point.
+- **Sliders don't jump.** Target Euler angles are cached per joint (no re-derivation past ±90° pitch); min/max limits stay ordered (`setJointConstants` pushes the other bound along), Verlet hinge limits likewise.
+- **`setJointConstants({ defaultMaxTorque })` now also sets the live motor cap** (nothing read the default after construction).
+- **Picking hits what you clicked:** XPBD bodies are ray-tested against their boxes and Verlet bones against capsules, nearest the camera wins, and the XPBD pin anchors at the clicked point (grab a forearm near the wrist and the wrist moves).
+- **No mid-session compiles:** the inspector (marker, tether, rotate gizmo incl. its drag-only axis line) is built before `prewarm`; the smoke test now opens the inspector and fails on any compile.
+- **Env-reactions fix:** the hero's step-up ground height is measured from its feet, not its ragdolled pelvis (new `EnvironmentReactionController.walkableHeightAt()`), so ragdoll particles no longer snap onto the 0.56 m hurdle or 0.92 m vault box. Automatic hops check the flight path and landing (no hop into a wall or off a > `maxHopDrop` drop), and the documented wall cushion is implemented (forward input eases off inside `cushionDist`).
+- **New capabilities:** per-actor Verlet muscle weights and hinge/cone limits (`ActiveRagdollController.setMuscleWeight / setHingeLimit / setConeLimit / resetTuning`, `hingeLimits`, `coneLimits`) with inspector controls, plus mode, self-preservation, impact-weakening, self-collision, soft-limit, NBP and rotational-impact switches; rotate gizmo and **Hold current pose** for direct XPBD posing, **Hold pose after drag**; live-refreshing sliders; **Load tuning JSON** (v2 export includes Verlet actors) and per-joint / per-actor reset; Orbit / Select / Drag tools for touch; on phones the inspector shares the bottom sheet with the lab panel, hides the touch pad, and its toggle lives in the top bar instead of over the stats; crowd selections use stable ids.
+- Added `tests/fineMotorInspector.test.ts` (10 tests).
 
 ## 7.9.2
 

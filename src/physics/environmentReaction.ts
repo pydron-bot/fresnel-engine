@@ -45,6 +45,12 @@ export interface EnvironmentReactionConfig {
   hopCooldownSec: number;
   /** Character torso radius (m) for wall distance offset. Default `0.26`. */
   bodyRadius: number;
+  /** Largest drop (m) below the feet an automatic hop may land on. Default `1.2`. */
+  maxHopDrop: number;
+  /** Distance (m) from a wall inside which forward input is scaled down while bracing. Default `0.45`. */
+  cushionDist: number;
+  /** Lowest input scale the wall cushion applies (right at the wall). Default `0.3`. */
+  cushionMinInput: number;
 }
 
 export const DEFAULT_ENVIRONMENT_REACTION_CONFIG: EnvironmentReactionConfig = {
@@ -56,6 +62,9 @@ export const DEFAULT_ENVIRONMENT_REACTION_CONFIG: EnvironmentReactionConfig = {
   minHopSpeed: 0.95,
   hopCooldownSec: 0.75,
   bodyRadius: 0.26,
+  maxHopDrop: 1.2,
+  cushionDist: 0.45,
+  cushionMinInput: 0.3,
 };
 
 export type EnvironmentReactionState = 'none' | 'stairsUp' | 'stairsDown' | 'wallBrace' | 'lowHop';
@@ -197,6 +206,9 @@ export class EnvironmentReactionController {
   private hopCooldown = 0;
   private gaitPhase = 0;
   private state: EnvironmentReactionState = 'none';
+  /** Feet height the actor last stood at; while ragdolled it only ratchets down (see {@link walkableHeightAt}). */
+  private supportY = 0;
+  private supportValid = false;
 
   // Scratch objects (zero per-frame allocations)
   private readonly qDelta = new THREE.Quaternion();
@@ -217,6 +229,20 @@ export class EnvironmentReactionController {
     this.hopCooldown = 0;
     this.gaitPhase = 0;
     this.state = 'none';
+    this.supportValid = false;
+  }
+
+  /**
+   * Ground height for `actor` at `(x, z)` including step-up boxes: pass this as the actor's
+   * `heightAt` so stairs work while walking. The step-up reach is measured from the actor's
+   * **feet**, never from its ragdolled pelvis: while upright that is `actor.position.y`; while
+   * ragdolled it is the last height it stood at, lowered as the body falls down steps (updated
+   * in {@link preUpdate}). Without this, ragdoll particles snap up onto hurdles/boxes up to
+   * `maxStepUp` above the pelvis (≈0.2–0.9 m up), i.e. onto a 0.56 m hurdle or 0.92 m vault.
+   */
+  walkableHeightAt(x: number, z: number, actor: CharacterActor, env: EnvironmentReactionGeometry): number {
+    const feetY = actor.ragdoll && this.supportValid ? this.supportY : actor.ragdoll ? (env.heightAt ? env.heightAt(x, z) : 0) : actor.position.y;
+    return sampleWalkableHeight(x, z, feetY, env, this.config.maxStepUp);
   }
 
   /**
@@ -235,6 +261,11 @@ export class EnvironmentReactionController {
     if (this.hopTimer > 0) this.hopTimer = Math.max(0, this.hopTimer - safeDt);
 
     if (actor.ragdoll) {
+      // Lower the support height as the body tumbles down steps, so it can't climb back up them.
+      if (this.supportValid) {
+        const under = sampleWalkableHeight(actor.position.x, actor.position.z, this.supportY, env, this.config.maxStepUp);
+        if (under < this.supportY) this.supportY = under;
+      }
       this.wallBraceWeight *= Math.max(0, 1 - safeDt * 10);
       this.stairWeight *= Math.max(0, 1 - safeDt * 10);
       this.hopWeight *= Math.max(0, 1 - safeDt * 10);
@@ -245,6 +276,8 @@ export class EnvironmentReactionController {
     const px = actor.position.x;
     const py = actor.position.y;
     const pz = actor.position.z;
+    this.supportY = py;
+    this.supportValid = true;
     const fx = Math.sin(actor.yaw);
     const fz = Math.cos(actor.yaw);
     const speed = actor.speed;
@@ -317,14 +350,15 @@ export class EnvironmentReactionController {
     this.wallDistance = nearestWall;
     this.hopObstacleHeight = nearestLow < this.config.hopProbeDist ? nearestLowH : 0;
 
-    // 3. Automatic low-obstacle hop
+    // 3. Automatic low-obstacle hop (only when there is somewhere to land on the far side)
     const movingForward = ctrl ? Math.hypot(ctrl.moveX, ctrl.moveY) > 0.15 : speed > this.config.minHopSpeed;
     if (
       isGrounded &&
       this.hopCooldown <= 0 &&
       movingForward &&
       speed >= this.config.minHopSpeed &&
-      nearestLow <= this.config.hopProbeDist
+      nearestLow <= this.config.hopProbeDist &&
+      this.hopLandingClear(px, py, pz, fx, fz, speed, nearestLow, env)
     ) {
       if (ctrl) ctrl.jump = true;
       this.hopTimer = 0.56;
@@ -344,6 +378,14 @@ export class EnvironmentReactionController {
     const speedBoost = THREE.MathUtils.clamp(speed / 2.2, 0.35, 1.0);
     const targetBrace = approachingWall ? THREE.MathUtils.clamp(proximity * 1.35 * speedBoost, 0, 1) : 0;
     this.wallBraceWeight += (targetBrace - this.wallBraceWeight) * Math.min(1, safeDt * (targetBrace > this.wallBraceWeight ? 16 : 9));
+
+    // 5. Cushion forward input in the last stretch before a wall so the hands, not the face, take it
+    if (ctrl && approachingWall && nearestWall < this.config.cushionDist) {
+      const k = THREE.MathUtils.clamp(nearestWall / this.config.cushionDist, this.config.cushionMinInput, 1);
+      ctrl.moveX *= k;
+      ctrl.moveY *= k;
+      ctrl.sprint = false;
+    }
 
     // Derive primary telemetry state
     if (this.hopWeight > 0.12) this.state = 'lowHop';
@@ -431,6 +473,54 @@ export class EnvironmentReactionController {
     }
 
     bones.root.updateMatrixWorld(true);
+  }
+
+  /**
+   * Predict where an automatic hop lands (the actor's jump: 6.2 m/s up, 17.5 m/s² gravity, so
+   * ≈0.71 s airborne at the current speed, but at least past the obstacle's near face plus a
+   * stride) and refuse the hop when a wall/pillar taller than `maxHopHeight` lies on the flight
+   * path past the obstacle, or the landing is more than `maxHopDrop` below the feet.
+   */
+  private hopLandingClear(
+    px: number,
+    py: number,
+    pz: number,
+    fx: number,
+    fz: number,
+    speed: number,
+    obstacleDist: number,
+    env: EnvironmentReactionGeometry,
+  ): boolean {
+    const air = (2 * 6.2) / 17.5;
+    const r = this.config.bodyRadius;
+    const dist = Math.max(speed * air, obstacleDist + r + 0.6);
+    // Sweep the flight path past the obstacle: anything taller than a hop (wall, pillar) blocks it.
+    const wallTop = py + this.config.maxHopHeight;
+    for (let d = obstacleDist + r; ; d = Math.min(dist, d + 0.2)) {
+      const sx = px + fx * d;
+      const sz = pz + fz * d;
+      const boxes = env.boxes;
+      if (boxes) {
+        for (let i = 0; i < boxes.length; i++) {
+          const b = boxes[i];
+          if (b.cy + b.hy <= wallTop || b.cy - b.hy > py + 1.65) continue;
+          if (pointInBoxXZ(sx, sz, b, r)) return false;
+        }
+      }
+      const cyls = env.cylinders;
+      if (cyls) {
+        for (let i = 0; i < cyls.length; i++) {
+          const c = cyls[i];
+          if ((c.maxY ?? 100) <= wallTop || (c.minY ?? -100) > py + 1.65) continue;
+          if (Math.hypot(sx - c.x, sz - c.z) < c.radius + r) return false;
+        }
+      }
+      if (d >= dist) break;
+    }
+    const lx = px + fx * dist;
+    const lz = pz + fz * dist;
+    const land = sampleWalkableHeight(lx, lz, py, env, this.config.maxStepUp);
+    return land >= py - this.config.maxHopDrop;
   }
 
   getTelemetry(): EnvironmentReactionTelemetry {

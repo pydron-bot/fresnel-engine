@@ -346,6 +346,18 @@ describe('DMS extended behaviors — character state', () => {
     expect(rig.totalMass).toBeCloseTo(m0, 5);
   });
 
+  it('leaves custom pin slots alone (e.g. the Fine Motor Inspector drag tether in slot 3)', () => {
+    const { rig, dms } = standing();
+    rig.setPin(3, B.LOWER_ARM_L, new THREE.Vector3(), new THREE.Vector3(0.6, 1.2, 0.2), 1400, 0.0005, false);
+    run(dms, 30);
+    expect(rig.pins[3].active).toBe(true);
+    dms.send('configureConstraints', { handCuffs: true });
+    run(dms, 30);
+    dms.send('configureConstraints', { handCuffs: false });
+    run(dms, 30);
+    expect(rig.pins[3].active).toBe(true);
+  });
+
   it('configureConstraints cuffs hands (behind the back), ankles, or ties hands to a point', () => {
     const a = standing();
     a.dms.send('configureConstraints', { handCuffs: true, handCuffsBehindBack: true });
