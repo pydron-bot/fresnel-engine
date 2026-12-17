@@ -63,6 +63,17 @@ export class VolShadow {
     this.bias.set(0.5, 0, 0, 0.5, 0, -0.5, 0, 0.5, 0, 0, z, 1 - z, 0, 0, 0, 1);
   }
 
+  /**
+   * Forget the last drawn view, so the next {@link render} draws the map whatever moved. For frames that may not have
+   * really drawn it: the prewarm's "record" frames walk every render without drawing (GamePipeline `recordFrame`),
+   * and its warm-up frames show hidden objects. Without this a still camera and sun keep the map such a frame left
+   * (empty: all the air reads as sunlit, no shafts) until something moves.
+   */
+  invalidate(): void {
+    this.lastFocus.set(1e9, 1e9, 1e9);
+    this.lastSun.set(1e9, 1e9, 1e9);
+  }
+
   /** Draw the depth map around `focus` and update `volMat`, skipping redundant redraws when sun & focus are steady. */
   render(renderer: THREE.Renderer, scene: THREE.Scene, focus: THREE.Vector3, sunDir: THREE.Vector3, volMat: THREE.Matrix4, hide: THREE.Object3D[] = []): void {
     // Snap the focus to the map's texels (on the ground plane) so the shafts don't shimmer as the camera moves.

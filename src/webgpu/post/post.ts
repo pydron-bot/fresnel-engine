@@ -523,27 +523,82 @@ class GodRaysNode extends THREE.TempNode {
   }
 }
 
-/** A material's SSR surface properties (`.r` = reflectivity, `.g` = effective roughness), for the pre-pass MRT. */
-class SurfaceSsrNode extends THREE.Node {
+/** A material's SSR inputs as the pre-pass reads them: `userData.reflectivity` / `userData.ssrRoughness` and its roughness. */
+type SsrSurfaceMaterial = THREE.Material & {
+  roughness?: number; roughnessNode?: N; clearcoat?: number; clearcoatRoughness?: number;
+};
+
+/** True for a reflectivity that is a plain value (a number, or a `float(…)` constant): sent as a per-object uniform. */
+function constReflectivity(r: unknown): number | null {
+  if (typeof r === 'number') return r;
+  type Maybe = { isConstNode?: boolean; isVarNode?: boolean; node?: Maybe; value?: unknown } | null | undefined;
+  let n = r as Maybe;
+  // `float(0.8)` is a VarNode (an "intent" variable) around the ConstNode.
+  for (let i = 0; i < 4 && n && n.isVarNode === true; i++) n = n.node;
+  return n && n.isConstNode === true && typeof n.value === 'number' ? n.value : null;
+}
+
+/**
+ * The per-object SSR values of `m` into `out`: x = constant reflectivity (0 when it is a node graph), y = roughness,
+ * z = 1 to take the roughness from `roughnessNode` instead. Read on every draw, not when the shader is built.
+ */
+export function ssrSurfaceValues(m: SsrSurfaceMaterial, out: THREE.Vector3): THREE.Vector3 {
+  const ud = m.userData ?? {};
+  const refl = constReflectivity(ud.reflectivity) ?? 0;
+  if (typeof ud.ssrRoughness === 'number') return out.set(refl, ud.ssrRoughness, 0);
+  if (typeof m.clearcoat === 'number' && m.clearcoat > 0.5) return out.set(refl, m.clearcoatRoughness ?? 0.04, 0);
+  if (m.roughnessNode) return out.set(refl, 1, 1);
+  return out.set(refl, typeof m.roughness === 'number' ? m.roughness : 1, 0);
+}
+
+/**
+ * The program-key part of `m`'s SSR inputs: '' unless `userData.reflectivity` is a node graph (not a constant), which
+ * is compiled into the pre-pass shader and so must split the program. Constants and roughness are per-object uniforms.
+ */
+export function ssrProgramCacheKey(m: THREE.Material): string {
+  const r = m.userData?.reflectivity as { isNode?: boolean; getCacheKey?(): number } | undefined;
+  if (!r || r.isNode !== true || constReflectivity(r) !== null || typeof r.getCacheKey !== 'function') return '';
+  return `|ssr${r.getCacheKey()}`;
+}
+
+let ssrCacheKeyInstalled = false;
+/**
+ * three keys a node material's program by its node properties and a coarse summary of its other properties (numbers
+ * as on/off; `userData` skipped: NodeMaterial.customProgramCacheKey, RenderObject.getMaterialCacheKey), so materials
+ * differing only in `userData.reflectivity` would share one pre-pass program built from the first one's value. Add the
+ * reflectivity graph's key to the program key (once, for every node material; a no-op for the rest).
+ */
+export function installSsrProgramCacheKey(): void {
+  if (ssrCacheKeyInstalled) return;
+  ssrCacheKeyInstalled = true;
+  const proto = THREE.NodeMaterial.prototype as THREE.NodeMaterial & { customProgramCacheKey(): string };
+  const base = proto.customProgramCacheKey;
+  proto.customProgramCacheKey = function (this: THREE.NodeMaterial): string {
+    return base.call(this) + ssrProgramCacheKey(this);
+  };
+}
+
+/**
+ * A material's SSR surface properties (`.r` = reflectivity, `.g` = effective roughness), for the pre-pass MRT.
+ *
+ * Materials with the same node properties share one pre-pass program (see {@link installSsrProgramCacheKey}), so
+ * nothing material-specific may be baked in as a constant: constant reflectivity and the roughness numbers come in a
+ * per-object uniform read from the material being drawn; only a reflectivity node graph is compiled in (and keyed).
+ */
+export class SurfaceSsrNode extends THREE.Node {
   static get type(): string { return 'SurfaceSsrNode'; }
-  constructor() { super('vec4'); }
+  constructor() {
+    super('vec4');
+    installSsrProgramCacheKey();
+  }
   setup(builder: THREE.NodeBuilder): N {
-    const mat = builder.material as (THREE.Material & {
-      roughness?: number; roughnessNode?: N; clearcoat?: number; clearcoatRoughness?: number;
-    }) | null;
-    const refl = (mat?.userData?.reflectivity as N | undefined) ?? float(0);
-    let rough: N;
-    if (typeof mat?.userData?.ssrRoughness === 'number') {
-      rough = float(mat.userData.ssrRoughness);
-    } else if (mat && typeof mat.clearcoat === 'number' && mat.clearcoat > 0.5) {
-      rough = float(mat.clearcoatRoughness ?? 0.04);
-    } else if (mat?.roughnessNode) {
-      rough = float(mat.roughnessNode);
-    } else if (mat && typeof mat.roughness === 'number') {
-      rough = float(mat.roughness);
-    } else {
-      rough = float(1);
-    }
+    const mat = builder.material as SsrSurfaceMaterial | null;
+    const v: N = uniform(new THREE.Vector3(0, 1, 0)).onObjectUpdate(({ material }) => {
+      if (material) ssrSurfaceValues(material as SsrSurfaceMaterial, v.value as THREE.Vector3);
+    });
+    const r = mat?.userData?.reflectivity as N | undefined;
+    const refl = r != null && constReflectivity(r) === null ? float(r) : v.x;
+    const rough = mat?.roughnessNode ? mix(v.y, float(mat.roughnessNode), v.z) : v.y;
     return vec4(refl, clamp(rough, 0.02, 1), 0, 1);
   }
 }
@@ -1722,6 +1777,8 @@ export function buildPost(
         ahead.y = 0;
         const sunUp = f.sunDir.y > -0.02 && f.night < 0.5;
         if (sunUp) volShadow.render(renderer, scene, ahead, f.sunDir, uVolMat.value, volHide);
+        // A prewarm frame may not really draw the map (record frames draw nothing): draw it again on the first live frame.
+        if (postPrewarming) volShadow.invalidate();
         uVolStrength.value = sunUp ? 1 : 0;
       }
       if (froxelNode) froxelNode.render(renderer);

@@ -215,11 +215,25 @@ pipeline.setDof(1, /* focus distance, m */ 14);
 // Transparent/additive things must not write the depth/normal pre-pass (AO, SSR, fog read it).
 pipeline.hideFromPrePass(...particles.meshes);
 
+// What SSR reflects: a material takes part through `userData.reflectivity` (0..1; 0 or unset skips the trace).
+floorMat.userData.reflectivity = 0.8;          // a number or `float(0.8)`: a per-material uniform
+puddleMat.userData.reflectivity = wetMask.mul(0.9); // a TSL node graph: compiled into the pre-pass shader
+waterMat.userData.ssrRoughness = 0.08;         // optional: the roughness SSR blurs by (default: see below)
+
 // `extra` overrides post inputs for this frame (fog multiplier, underwater amount, focus …).
 pipeline.render(dt, undefined, { fogMul: 0.6 });
 
 const { draws, triangles } = pipeline.stats;
 ```
+
+SSR reads two values per material in the pre-pass. **Reflectivity** is `userData.reflectivity`: a number or a
+`float(…)` constant reaches the shader as a per-material uniform, so materials that differ only in it share one
+program, and changing it needs no rebuild. A node graph (a puddle mask, a Fresnel term) is compiled into the
+pre-pass shader instead: the engine adds the graph to the material's program key, so each graph gets its own
+program, and changing it needs `material.needsUpdate = true`. **Roughness** is `userData.ssrRoughness` if set,
+else `clearcoatRoughness` when `clearcoat > 0.5`, else `roughnessNode`, else `roughness`; per material too.
+(Up to 6.24 both were baked in when a shader was built, so plain materials with the same settings could get the
+first one's reflectivity and roughness.)
 
 The convenience setters map onto `set()`:
 
@@ -227,7 +241,7 @@ The convenience setters map onto `set()`:
 | --- | --- |
 | `setExposure(v)` | Sets `exposure`. |
 | `setBloom(strength)` | Sets the strength, and `bloom` to `'energy-conserving'` or `'off'`. |
-| `setSsr(s)` | Turns `ssr` on or off. Strength is only a threshold; the shader has no strength parameter. |
+| `setSsr(s)` | Turns `ssr` on when `s > 0` (on tiers that allow it), then fades the reflections by `s` (0..1) through the `uSsrStrength` uniform. Once on, SSR stays compiled: later values, 0 included, only change the uniform, with no rebuild. |
 | `setDof(s, focusM)` | Turns `dof` on or off and sets the focus distance. |
 | `setMotionBlur(s)` | Turns `motionBlur` on or off. |
 | `setAntiAliasing(on)` | Picks AA for the current tier: FXAA, SMAA or TAA. |

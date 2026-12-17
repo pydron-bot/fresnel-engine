@@ -44,9 +44,8 @@ sky.sunOverride = { azimuth: 7, elevation: 4.5 };
 sky.envIntensity = 0.3;
 sky.hemiIntensity = 0.35;
 
-// ---- materials. `userData.reflectivity` (a TSL node, 0..1) is what the SSR pre-pass reads: 0 skips the trace.
-// The floor gets its own colour node (a tile grid), which also gives it its own shader: the pre-pass reads
-// `userData.reflectivity` when it builds a material's shader, and plain materials with identical settings share one.
+// ---- materials. `userData.reflectivity` (0..1: a number, `float(…)` or a TSL node) is what the SSR pre-pass reads:
+// 0 skips the trace.
 const floorMat = new THREE.MeshStandardNodeMaterial({ roughness: 0.1, metalness: 0.0 });
 const tile = positionWorld.xz.div(2.4);
 const grout = max(abs(fract(tile.x).sub(0.5)), abs(fract(tile.y).sub(0.5))).greaterThan(0.48);
@@ -55,7 +54,6 @@ floorMat.userData.reflectivity = float(0.8);
 const stoneMat = new THREE.MeshStandardNodeMaterial({ color: 0xb9ad98, roughness: 0.75 });
 const darkStoneMat = new THREE.MeshStandardNodeMaterial({ color: 0x4a4640, roughness: 0.8 });
 const chromeMat = new THREE.MeshPhysicalNodeMaterial({ color: 0xe6e9ef, roughness: 0.12, metalness: 1, clearcoat: 0.6 });
-chromeMat.metalnessNode = float(1); // a node of its own: its own shader (see the floor), apart from ceramicMat's
 chromeMat.userData.reflectivity = float(0.6);
 const ceramicMat = new THREE.MeshPhysicalNodeMaterial({ color: 0xc0392b, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 });
 const glow = (hex: number, k: number) => new THREE.MeshBasicNodeMaterial({ color: new THREE.Color(hex).multiplyScalar(k) });
@@ -224,11 +222,6 @@ await pipeline.prewarm({ runtimeEffects: ['ssr'] });
 lab.apply();
 
 let frames = 0;
-// Workaround (engine): the volumetric light's sun depth map (`VolShadow`) is redrawn only when the sun or the camera
-// moves, and it remembers the position from the prewarm's record frames, which draw nothing. With a still camera
-// and sun the map would stay empty and all the air would read as sunlit. So nudge the sun for one frame after the
-// prewarm and after each chain rebuild: the map is drawn for the nudged sun, then again for the real one.
-let kickSun = 1;
 let wasApplying = false;
 let simTime = 0;
 const frameExtra = { fogMul: 0.8, splitWipe: false, splitX: 0.5 };
@@ -245,13 +238,8 @@ const loop = new EngineLoop({
     camera.lookAt(LOOK_AT);
     const applying = pipeline.isApplying;
     const applyChanged = applying !== wasApplying;
-    if (wasApplying && !applying) kickSun = 1;
     wasApplying = applying;
-    const sun = sky.sunOverride!;
-    const kicked = kickSun > 0 && !applying;
-    if (kicked) { sun.elevation += 1; kickSun--; }
     sky.update(camera.position, dt);
-    if (kicked) sun.elevation -= 1;
     frameExtra.fogMul = state.haze;
     frameExtra.splitWipe = state.split;
     frameExtra.splitX = state.splitX;

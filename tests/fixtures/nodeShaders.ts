@@ -62,7 +62,7 @@ export function compileNodeMaterial(
 }
 
 /**
- * As {@link compileNodeMaterial}, optionally with a velocity MRT bound (motion blur / TRAA: `builder.needsPreviousData()`
+ * As {@link compileNodeMaterial}, optionally with an MRT bound (`mrt`: e.g. a pre-pass's) or a velocity MRT (motion blur / TRAA: `builder.needsPreviousData()`
  * is true, so instancing and skinning build their previous-frame paths), returning the after-update nodes too.
  */
 export function buildNodeMaterial(
@@ -70,11 +70,12 @@ export function buildNodeMaterial(
   scene: THREE.Scene,
   camera: THREE.Camera,
   backend: 'wgsl' | 'glsl',
-  opts: { material?: THREE.Material; velocity?: boolean } = {},
+  opts: { material?: THREE.Material; velocity?: boolean; mrt?: THREE.MRTNode } = {},
 ): BuiltNodeMaterial {
   const r = getRenderer(backend);
   const prevMrt = r.getMRT();
-  if (opts.velocity) r.setMRT(mrt({ output, velocity }));
+  if (opts.mrt) r.setMRT(opts.mrt);
+  else if (opts.velocity) r.setMRT(mrt({ output, velocity }));
   try {
     return buildWith(r, object, scene, camera, backend, opts.material);
   } finally {

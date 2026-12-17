@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixes: SSR reflectivity on shared shaders, volumetric light with a still camera
+- **SSR:** the pre-pass baked each material's `userData.reflectivity` and roughness into its shader, but three keys a program by node properties only, so plain materials with the same settings shared one program and got the first one's values (a reflective floor could read reflectivity 0). Constant reflectivity (a number or `float(…)`) and the roughness now reach the pre-pass as per-object uniforms (one program, no rebuild to change them); a reflectivity node graph is still compiled in and is now part of the material's program key. `userData.reflectivity` and `userData.ssrRoughness` are documented in `docs/GUIDE.md`, which also no longer says `setSsr` has no strength (it fades through `uSsrStrength`).
+- **Volumetric light:** `VolShadow` remembered the view of the prewarm's record frames, which draw nothing, so with a still camera and sun its sun depth map was never drawn: uniform haze, no shafts. Prewarm frames now leave the map to be drawn again on the first live frame (`VolShadow.invalidate()`).
+- Feature page **Reflections, god rays & lens** drops its workarounds for both (the extra `metalnessNode` and the one-frame sun nudge).
+
 ### Feature catalog: five more pages
 - **Sky, day & night**, **Grass, trees & wind**, **Terrain**, **Shadows & bounced light** and **Reflections, god rays & lens** (`examples/features/`), plus a Nature filter. Each has live controls, an About tab with costs taken from the code and docs, and a smoke-test entry.
 - The catalog page scrolls again on phones and desktop (`<html>` stayed locked by the lab pages' `overflow: hidden`).
