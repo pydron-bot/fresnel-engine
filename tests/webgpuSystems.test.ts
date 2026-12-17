@@ -163,6 +163,20 @@ describe('CDLOD quadtree terrain', () => {
     expect(qt.leafCount).toBeGreaterThan(0);
   });
 
+  it('tile normals point straight up everywhere, skirts and patch edges included', () => {
+    // Normals computed with the skirts bent the edge vertices sideways: dark lines along every patch border.
+    const geo = qt.mesh.geometry;
+    const n = geo.getAttribute('normal') as THREE.BufferAttribute;
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    expect(n.count).toBe(pos.count);
+    let skirtVerts = 0;
+    for (let i = 0; i < n.count; i++) {
+      expect([n.getX(i), n.getY(i), n.getZ(i)]).toEqual([0, 1, 0]);
+      if (pos.getY(i) === 1) skirtVerts++;
+    }
+    expect(skirtVerts).toBe(4 * 17);
+  });
+
   it('bakes its height map from the injected heightAt', () => {
     const flat = buildTerrainMaps(createWorldQuery({ heightAt: () => 7 }));
     const data = flat.heightNormalTex.image.data as Uint16Array;
@@ -241,6 +255,110 @@ describe('virtual shadow map page budgeting', () => {
     cam.updateMatrixWorld();
     vsm.update(r, scene, cam, new THREE.Vector3(0.5, 0.6, 0.3).normalize(), { enabled: true, night: 0 });
     expect(vsm.pagesBakedThisFrame).toBe(0);
+  });
+
+  it('a tier\'s lookup matrix always matches the depth origin and placement its pages were baked with', () => {
+    // Regression: the depth origin followed the camera every frame while the page keys only tracked X/Y, so after
+    // a camera move cached pages were read with a different depth origin (dark blocks, missing shadows).
+    const SPANS = [36, 84, 196, 440];
+    const RANGE = 240;
+    const views: (THREE.Matrix4 | null)[][] = SPANS.map(() => [null, null, null, null]);
+    const queue: { span: number; view: THREE.Matrix4 }[] = [];
+    const r = {
+      autoClear: true,
+      getRenderTarget: () => null,
+      setRenderTarget: () => {},
+      getScissorTest: () => false,
+      setScissorTest: () => {},
+      getClearColor: (c: THREE.Color) => c.set(0),
+      getClearAlpha: () => 1,
+      setClearColor: () => {},
+      render: (_s: THREE.Scene, c: THREE.Camera) => {
+        // The VSM reuses one light camera: copy its pose at draw time (the clear quad's camera has far = 2).
+        if (c instanceof THREE.OrthographicCamera && c.far > 2) queue.push({ span: c.right - c.left, view: c.matrixWorldInverse.clone() });
+      },
+    } as unknown as THREE.WebGPURenderer;
+    const vsm = buildVirtualShadowMap();
+    const c = new THREE.PerspectiveCamera(55, 1.6, 0.25, 6000);
+    const sunDir = new THREE.Vector3(0.45, 0.62, -0.35).normalize();
+    const p = new THREE.Vector3();
+    const lp = new THREE.Vector3();
+    const vp = new THREE.Vector3();
+    let checked = 0;
+    let zChanges = 0;
+    let lastZ = NaN;
+
+    const frame = (x: number, y: number, z: number) => {
+      c.position.set(x, y, z);
+      c.lookAt(x + 10, 0, z - 20);
+      c.updateMatrixWorld();
+      queue.length = 0;
+      vsm.update(r, scene, c, sunDir, { enabled: true, night: 0 });
+      // Pages are baked tier by tier in (qz, qx) order; a tier's page size is half its span.
+      let i = 0;
+      while (i < queue.length) {
+        const t = SPANS.findIndex((s) => Math.abs(queue[i].span - s / 2) < 1e-6);
+        for (let k = 0; k < 4; k++) views[t][k] = queue[i + k].view;
+        i += 4;
+      }
+      const m0 = vsm.uTierMats[0].value.elements[14];
+      if (m0 !== lastZ) { zChanges++; lastZ = m0; }
+      // Probe the ground around the camera: wherever a tier would be sampled, its page must hold the same depth.
+      for (let gx = -60; gx <= 60; gx += 15) {
+        for (let gz = -60; gz <= 60; gz += 15) {
+          p.set(x + gx, 0.5, z + gz);
+          for (let t = 0; t < 4; t++) {
+            lp.copy(p).applyMatrix4(vsm.uTierMats[t].value);
+            if (views[t][0] === null) { expect(lp.z).toBe(-1); continue; }
+            if (lp.x <= 0 || lp.x >= 1 || lp.y <= 0 || lp.y >= 1 || lp.z <= 0 || lp.z >= 1) continue;
+            const qx = Math.floor(lp.x * 2), qy = Math.floor(lp.y * 2);
+            vp.copy(p).applyMatrix4(views[t][qy * 2 + qx]!);
+            expect(-vp.z / RANGE).toBeCloseTo(lp.z, 5);
+            expect(vp.x).toBeCloseTo((lp.x * 2 - qx - 0.5) * SPANS[t] / 2, 3);
+            expect(vp.y).toBeCloseTo((lp.y * 2 - qy - 0.5) * SPANS[t] / 2, 3);
+            checked++;
+          }
+        }
+      }
+    };
+
+    // Walk 300 m (rebaking as pages fall behind), jump like the feature page's camera presets, and come back.
+    for (let f = 0; f < 60; f++) frame(f * 3, 4 + f * 0.25, -f * 4);
+    for (let f = 0; f < 3; f++) frame(-22, 20, 18);
+    for (let f = 0; f < 3; f++) frame(7, 4, 5);
+    for (let f = 0; f < 6; f++) frame(-22, 20, 18);
+    expect(zChanges).toBeGreaterThan(3);
+    expect(checked).toBeGreaterThan(1000);
+    // Settled: nothing left to bake.
+    frame(-22, 20, 18);
+    expect(vsm.pagesBakedThisFrame).toBe(0);
+    vsm.dispose();
+  });
+
+  it('a camera move along the sun that only shifts the depth origin dirties the pages', () => {
+    const vsm = buildVirtualShadowMap();
+    const { r } = mockRenderer();
+    const c = new THREE.PerspectiveCamera(55, 1.6, 0.25, 6000);
+    const sunDir = new THREE.Vector3(0.45, 0.62, -0.35).normalize();
+    // The focus point is camera + 12 m forward with its height scaled by 0.35: move the camera so the focus moves
+    // straight along the sun direction (light-space X/Y unchanged, depth changed by 60 m).
+    const place = (k: number) => {
+      c.position.set(sunDir.x * k, 20 + (sunDir.y * k) / 0.35, sunDir.z * k);
+      c.lookAt(c.position.x, c.position.y - 100, c.position.z - 0.001);
+      c.updateMatrixWorld();
+    };
+    place(0);
+    for (let f = 0; f < 5; f++) vsm.update(r, scene, c, sunDir, { enabled: true, night: 0 });
+    expect(vsm.pagesBakedThisFrame).toBe(0);
+    const z0 = vsm.uTierMats[3].value.elements[14];
+    place(-60);
+    vsm.update(r, scene, c, sunDir, { enabled: true, night: 0 });
+    expect(vsm.pagesBakedThisFrame).toBe(4);
+    let total = 4;
+    for (let f = 0; f < 5; f++) { vsm.update(r, scene, c, sunDir, { enabled: true, night: 0 }); total += vsm.pagesBakedThisFrame; }
+    expect(total).toBe(16);
+    expect(vsm.uTierMats[3].value.elements[14]).not.toBeCloseTo(z0, 3);
+    vsm.dispose();
   });
 
   it('does nothing at night or when disabled', () => {

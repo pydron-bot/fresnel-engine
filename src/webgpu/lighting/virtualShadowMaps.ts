@@ -8,9 +8,12 @@
  *  - Tier 2: 196 m span (19 cm/texel) — lake basin & forest ring
  *  - Tier 3: 440 m span (43 cm/texel) — distant valley hills
  *
- * Each page snaps to light-space page multiples (zero shadow-texel crawl!) and caches until the camera shifts
- * across a page boundary or the sun moves > 0.15° — costing **0 shadow draws on steady frames** (capped at 2 dirty
- * pages/frame while moving). Supports rotated 5-tap PCF + `Show → VSM shadow pages` diagnostic overlay.
+ * Each tier snaps to light-space page multiples across the sun (zero shadow-texel crawl!) and to `Z_SNAP` steps
+ * along it (the light-space depth origin), and caches until the camera shifts across a page or depth step or the
+ * sun moves > 0.15° — costing **0 shadow draws on steady frames** (at most `MAX_BAKES_PER_FRAME` = 4 pages, i.e.
+ * one whole tier, per frame while moving). A tier's lookup matrix only changes when its pages are re-baked, so a
+ * tier still waiting in the queue keeps sampling the (older) region its pages actually hold instead of reading them
+ * through the new mapping. Supports rotated 5-tap PCF + `Show → VSM shadow pages` diagnostic overlay.
  */
 import * as THREE from 'three/webgpu';
 import {
@@ -28,6 +31,9 @@ const PAGES_PER_TIER = 4; // 2×2 pages per clipmap tier
 const TOTAL_PAGES = TIERS * PAGES_PER_TIER; // 16 pages in a 4×4 atlas
 const TIER_SPANS = [36, 84, 196, 440] as const; // full width (m) of each 2×2 tier
 const LIGHT_RANGE = 240; // light-space near..far depth range (m)
+/** Step (m) the light-space depth origin snaps to along the sun direction; leaves ≥ 105 m of range either side. */
+const Z_SNAP = LIGHT_RANGE / 8;
+/** Pages re-baked per frame at most: one whole tier (its 4 pages are always dirtied together). */
 const MAX_BAKES_PER_FRAME = 4;
 
 export interface VirtualShadowMap {
@@ -69,7 +75,9 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
   const uEnabled = uniform(0);
   const uLightView = uniform(new THREE.Matrix4());
   const uLightOriginZ = uniform(0);
-  const uTierMats = Array.from({ length: TIERS }, () => uniform(new THREE.Matrix4()));
+  // Until a tier is first baked its matrix sends every point to depth -1, outside the `inT` test: never sampled.
+  const unbakedMat = () => new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1, 0, 0, 0, 1);
+  const uTierMats = Array.from({ length: TIERS }, () => uniform(unbakedMat()));
 
   // Scissor-respecting sub-tile clear quad: in WebGPU, `autoClear = true` (`loadOp: 'clear'`) ignores scissor rects
   // and wipes the entire 2048² atlas! Drawing a far-plane quad clears ONLY the 512² color+depth sub-tile!
@@ -108,10 +116,10 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
     qz: number; // 0 or 1
     tileX: number; // 0..3 in atlas
     tileY: number; // 0..3 in atlas
-    keyX: number;
-    keyZ: number;
     dirty: boolean;
   }
+  /** Per-tier page key: snapped light-space X/Y page index and depth-origin step the tier's pages were placed at. */
+  interface TierKey { x: number; y: number; z: number }
 
   // Atlas layout: Tier 0 = (0..1, 0..1), Tier 1 = (2..3, 0..1), Tier 2 = (0..1, 2..3), Tier 3 = (2..3, 2..3)
   const pages: PageCache[] = [];
@@ -124,7 +132,6 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
           tier, qx, qz,
           tileX: baseTx + qx,
           tileY: baseTy + qz,
-          keyX: 1e9, keyZ: 1e9,
           dirty: true,
         });
       }
@@ -147,6 +154,23 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
   const baseView = new THREE.Matrix4();
   const tierCenterX = [0, 0, 0, 0];
   const tierCenterY = [0, 0, 0, 0];
+  const tierKeys: TierKey[] = Array.from({ length: TIERS }, () => ({ x: 1e9, y: 1e9, z: 1e9 }));
+  let baseZ = 0;
+  /** Write tier `t`'s world → (u, v, depth) lookup matrix for the current sun basis, tier centre and `baseZ`. */
+  function commitTierMatrix(t: number): void {
+    // Matrix rows: x -> (dot(p, lightX) - (snapX - halfSpan)) / TIER_SPANS[t]
+    //              y -> (dot(p, lightY) - (snapY - halfSpan)) / TIER_SPANS[t]
+    //              z -> (baseZ - dot(p, lightZ)) / LIGHT_RANGE   (the same depth the bake writes)
+    const halfSpan = TIER_SPANS[t] * 0.5;
+    const invS = 1 / TIER_SPANS[t];
+    const invR = 1 / LIGHT_RANGE;
+    uTierMats[t].value.set(
+      lightX.x * invS, lightX.y * invS, lightX.z * invS, -(tierCenterX[t] - halfSpan) * invS,
+      lightY.x * invS, lightY.y * invS, lightY.z * invS, -(tierCenterY[t] - halfSpan) * invS,
+      -lightZ.x * invR, -lightZ.y * invR, -lightZ.z * invR, baseZ * invR,
+      0, 0, 0, 1,
+    );
+  }
 
   const vsm: VirtualShadowMap = {
     atlasTex: rt.texture,
@@ -180,54 +204,41 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
       const fLx = focus.dot(lightX);
       const fLy = focus.dot(lightY);
 
-      // Update each tier's snapped center (snapped to half-tier page size so pages stay 100% cacheable!)
+      // Light-space depth origin: the focus depth snapped to `Z_SNAP` steps, placed LIGHT_RANGE/2 toward the sun so
+      // depth 0..LIGHT_RANGE covers the valley. Baked pages store depth relative to it, so it is part of the page key.
+      const fLz = focus.dot(lightZ);
+      const kz = Math.round(fLz / Z_SNAP);
+      baseZ = kz * Z_SNAP + LIGHT_RANGE * 0.5;
+
+      // Each tier's centre snaps to half-tier page multiples so pages stay 100% cacheable; a tier whose key moved is
+      // dirtied whole (all 4 pages shift together). Its matrix is only rewritten when it is re-baked, below.
       for (let t = 0; t < TIERS; t++) {
-        const halfSpan = TIER_SPANS[t] * 0.5;
-        const pageWorld = halfSpan; // each quadrant page is halfSpan × halfSpan
-        const snapX = Math.round(fLx / pageWorld) * pageWorld;
-        const snapY = Math.round(fLy / pageWorld) * pageWorld;
-        tierCenterX[t] = snapX;
-        tierCenterY[t] = snapY;
-
-        // Build tier matrix mapping world pos → (u ∈ [0..1], v ∈ [0..1], zNorm ∈ [0..1])
-        // Center of tier in world space (placed LIGHT_RANGE*0.5 toward sun so near=0..LIGHT_RANGE covers valley)
-        const baseZ = focus.dot(lightZ) + LIGHT_RANGE * 0.5;
-        // Matrix rows: x -> (dot(p, lightX) - (snapX - halfSpan)) / TIER_SPANS[t]
-        //              y -> (dot(p, lightY) - (snapY - halfSpan)) / TIER_SPANS[t]
-        //              z -> (baseZ - dot(p, lightZ)) / LIGHT_RANGE
-        const invS = 1 / TIER_SPANS[t];
-        const invR = 1 / LIGHT_RANGE;
-        const ox = -(snapX - halfSpan) * invS;
-        const oy = -(snapY - halfSpan) * invS;
-        const oz = baseZ * invR;
-        uTierMats[t].value.set(
-          lightX.x * invS, lightX.y * invS, lightX.z * invS, ox,
-          lightY.x * invS, lightY.y * invS, lightY.z * invS, oy,
-          -lightZ.x * invR, -lightZ.y * invR, -lightZ.z * invR, oz,
-          0, 0, 0, 1,
-        );
-
-        // Mark any quadrant whose snapped page coordinate shifted as dirty
-        for (let i = 0; i < PAGES_PER_TIER; i++) {
-          const p = pages[t * PAGES_PER_TIER + i];
-          const kx = Math.round(snapX / pageWorld) + p.qx;
-          const ky = Math.round(snapY / pageWorld) + p.qz;
-          if (p.keyX !== kx || p.keyZ !== ky) {
-            p.keyX = kx;
-            p.keyZ = ky;
-            p.dirty = true;
-          }
+        const pageWorld = TIER_SPANS[t] * 0.5; // each quadrant page is halfSpan × halfSpan
+        const kx = Math.round(fLx / pageWorld);
+        const ky = Math.round(fLy / pageWorld);
+        const key = tierKeys[t];
+        if (key.x !== kx || key.y !== ky || key.z !== kz) {
+          key.x = kx;
+          key.y = ky;
+          key.z = kz;
+          for (let i = 0; i < PAGES_PER_TIER; i++) pages[t * PAGES_PER_TIER + i].dirty = true;
         }
       }
 
-      // Collect dirty pages (prioritize near Tier 0 first, capped per frame for smooth latency)
+      // Collect dirty tiers whole (nearest Tier 0 first), up to MAX_BAKES_PER_FRAME pages, so every tier's pages
+      // and matrix always agree. A tier that does not fit waits with its previous pages and matrix.
       const queue = queueScratch;
       queue.length = 0;
-      for (const p of pages) {
-        if (p.dirty) {
-          queue.push(p);
-          if (queue.length >= MAX_BAKES_PER_FRAME) break;
-        }
+      for (let t = 0; t < TIERS && queue.length + PAGES_PER_TIER <= MAX_BAKES_PER_FRAME; t++) {
+        const first = t * PAGES_PER_TIER;
+        let dirty = false;
+        for (let i = 0; i < PAGES_PER_TIER; i++) dirty ||= pages[first + i].dirty;
+        if (!dirty) continue;
+        const pageWorld = TIER_SPANS[t] * 0.5;
+        tierCenterX[t] = tierKeys[t].x * pageWorld;
+        tierCenterY[t] = tierKeys[t].y * pageWorld;
+        commitTierMatrix(t);
+        for (let i = 0; i < PAGES_PER_TIER; i++) queue.push(pages[first + i]);
       }
       if (queue.length === 0) return;
 
@@ -252,8 +263,6 @@ export function buildVirtualShadowMap(): VirtualShadowMap {
       renderer.setRenderTarget(rt);
       renderer.autoClear = false;
 
-      // Base view matrix aligned to sun basis
-      const baseZ = focus.dot(lightZ) + LIGHT_RANGE * 0.5;
       try {
         for (const p of queue) {
           const halfSpan = TIER_SPANS[p.tier] * 0.5;
