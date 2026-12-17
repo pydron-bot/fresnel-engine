@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Active Ragdolls & DMS Lab Fixes
+- Fixed manual hero locomotion walking in place / teleporting in `examples/features/active-ragdoll/`: wrapped `rig.root` in a `THREE.Group` container (matching `GLTFLoader` scenes) so `AnimationMixer` tracks on `root.position` no longer overwrite `skinnedRoot`'s world position, added `actor.interpolate(alpha)` in `onRender`, and added smooth orbit-camera follow.
+- Fixed the on-screen touch movement stick overlapping under the left lab panel by raising `.fe-touch-root` above the lab chrome and shifting `.fe-stick-base` clear to `left: 356px` whenever the side panel is open.
+
 ## 7.9.1
 
 ### Dynamic Motion Synthesis — Review Fixes: Two-Handed Grabs, Honest Get-Up & Root-Assist Control
