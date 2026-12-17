@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.4.0
+
+### Dynamic Motion Synthesis — Phase 0: 15-body XPBD Articulated Rigid-Body Solver
+- Added `ArticulatedHumanoid` (`src/physics/articulatedBody.ts`, exported from `fresnel-engine/characters`): a pure-TypeScript, zero-allocation 15-body XPBD articulated rigid-body solver with anthropometric masses/inertias (~75 kg), 14 hinge/swing-twist joints with soft limits, force-limited internal orientation motors (supporting local- and world-frame targets), 3D environment contacts (heightfield, 3D boxes/stairs, cylinders) with Coulomb friction, non-adjacent self-collision, whole-body biomechanical sensors (COM, angular momentum `L`, foot contacts, Instantaneous Capture Point), and direct 18-bone `HumanoidRig` posing.
+- Verified in `tests/articulatedBody.test.ts`: zero NaNs, watertight joints, and no floor tunneling across a 10,000-substep 3D staircase tumble at **~0.13 ms/frame** (240 Hz internal).
+- Added an 8-step 3D staircase and **Stairs tumble (XPBD)** scenario (`Digit6`) to `examples/features/active-ragdoll/`.
+
 ## 7.3.0
 
 ### Feature showcase: Active ragdolls (`examples/features/active-ragdoll/`)

@@ -95,6 +95,7 @@ const KIT_CHARACTERS = new Set([
   'assets/humanoid/shapes.ts',
   'physics/character.ts',
   'physics/activeRagdoll.ts',
+  'physics/articulatedBody.ts',
 ]);
 
 const KIT_COMBAT = new Set([

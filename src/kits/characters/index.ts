@@ -46,4 +46,18 @@ export {
   type CharacterTemplateInput,
   type CharacterLodOptions,
 } from '../../assets/characterBatch';
+export {
+  ArticulatedHumanoid,
+  ARTICULATED_BODY,
+  DEFAULT_ARTICULATED_CONFIG,
+  type ArticulatedBodyIndex,
+  type ArticulatedBodyLink,
+  type ArticulatedConfig,
+  type ArticulatedEnvironment,
+  type ArticulatedJointMotor,
+  type ArticulatedJointSpec,
+  type ArticulatedSensors,
+  type BoxCollider3D,
+  type CylinderCollider3D,
+} from '../../physics/articulatedBody';
 export * from '../../assets/humanoid/index';

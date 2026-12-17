@@ -13,6 +13,8 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CollisionWorld, EngineLoop } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import {
+  ARTICULATED_BODY,
+  ArticulatedHumanoid,
   CharacterActor,
   RAGDOLL_ACTIVE_LIMIT,
   RAGDOLL_JOINTS,
@@ -20,7 +22,10 @@ import {
   buildHumanoid,
   buildHumanoidRig,
   mergeRigidParts,
+  type BoxCollider3D,
+  type CylinderCollider3D,
   type HumanoidAsset,
+  type HumanoidRig,
   type HumanoidSlot,
   type RagdollMode,
 } from '../../../src/kits/characters/index';
@@ -92,6 +97,7 @@ const PILLARS: [number, number, number][] = [
   [3.8, 2.2, 0.55],
   [-3.8, 3.0, 0.55],
 ];
+const xpbdCylinders: CylinderCollider3D[] = [];
 PILLARS.forEach(([px, pz, pr], i) => {
   const m = new THREE.Mesh(new THREE.CylinderGeometry(pr, pr, 2.6, 18), pillarMat);
   m.position.set(px, 1.3, pz);
@@ -99,7 +105,29 @@ PILLARS.forEach(([px, pz, pr], i) => {
   m.receiveShadow = true;
   scene.add(m);
   collisionWorld.addCircle(`pillar-${i}`, px, pz, pr);
+  xpbdCylinders.push({ x: px, z: pz, radius: pr, minY: 0, maxY: 2.6 });
 });
+
+// 8-step 3D staircase for Phase 0 XPBD articulated rigid-body tumble testing
+const STAIR_X = 0.0;
+const STAIR_Z0 = -4.2;
+const xpbdBoxes: BoxCollider3D[] = [
+  { cx: PLAT_X, cy: PLAT_H * 0.5, cz: PLAT_Z, hx: PLAT_HALF_X, hy: PLAT_H * 0.5, hz: PLAT_HALF_Z },
+];
+const stairMat = new THREE.MeshStandardNodeMaterial({ color: 0x788292, roughness: 0.76 });
+const STAIR_STEPS = 8;
+for (let i = 0; i < STAIR_STEPS; i++) {
+  const stepH = (STAIR_STEPS - i) * 0.22;
+  const cz = STAIR_Z0 + i * 0.34;
+  const box: BoxCollider3D = { cx: STAIR_X, cy: stepH * 0.5, cz, hx: 1.4, hy: stepH * 0.5, hz: 0.17 };
+  xpbdBoxes.push(box);
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(box.hx * 2, box.hy * 2, box.hz * 2), stairMat);
+  mesh.position.set(box.cx, box.cy, box.cz);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+const xpbdEnv = { heightAt, boxes: xpbdBoxes, cylinders: xpbdCylinders };
 
 // ---- Build an in-memory 18-bone procedural humanoid template (zero network fetch)
 const HERO_PALETTE: Record<HumanoidSlot, readonly [number, number, number]> = {
@@ -144,6 +172,7 @@ function slotMaterial(slot: HumanoidSlot, shirtRgb: readonly [number, number, nu
 
 function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number]): {
   root: THREE.Object3D;
+  rig: HumanoidRig;
   clips: THREE.AnimationClip[];
 } {
   const rig = buildHumanoidRig(baseHumanoid.dims);
@@ -156,8 +185,16 @@ function instantiateSkinnedHumanoid(shirtRgb: readonly [number, number, number])
     rig.bones[part.bone].add(mesh);
   }
   mergeRigidParts(rig.root);
-  return { root: rig.root, clips: baseHumanoid.clips };
+  return { root: rig.root, rig, clips: baseHumanoid.clips };
 }
+
+// Phase 0 XPBD 15-body articulated rigid-body prototype (gold/amber shirt to distinguish from Verlet hero)
+const xpbdSim = new ArticulatedHumanoid();
+const xpbdVisual = instantiateSkinnedHumanoid([235, 168, 38]);
+scene.add(xpbdVisual.root);
+let xpbdActive = false;
+xpbdVisual.root.visible = false;
+const xpbdSensors = xpbdSim.computeSensors();
 
 // ---- Actors: 1 hero + up to 10 pooled crowd dummies, all built upfront for zero mid-game compiles
 const MAX_CROWD = 10;
@@ -259,7 +296,24 @@ function resetAll(): void {
   budget.clear();
   for (const d of visibleActors()) resetActor(d);
   applyConfigToAll();
+  xpbdActive = false;
+  xpbdVisual.root.visible = false;
   controls.target.set(0, 1.1, 0);
+}
+
+function triggerXpbdStairs(): void {
+  xpbdActive = true;
+  xpbdVisual.root.visible = true;
+  const topY = STAIR_STEPS * 0.22 + 0.08;
+  xpbdSim.resetStanding(STAIR_X, topY, STAIR_Z0 - 0.05, 0);
+  const strength = THREE.MathUtils.clamp(Number(lab.get('muscleStrength')) * 0.35, 0, 1);
+  xpbdSim.setAllMotorStrength(strength, 0.3);
+  xpbdSim.applyImpulseAtBody(
+    ARTICULATED_BODY.CHEST,
+    new THREE.Vector3(8, -5, 58),
+    xpbdSim.bodies[ARTICULATED_BODY.CHEST].pos.clone().add(new THREE.Vector3(0.1, 0.08, 0)),
+  );
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
 }
 
 function acquireFor(d: DemoActor): void {
@@ -319,6 +373,7 @@ const lab = createLab('active-ragdoll', [
       { id: 'shot', label: 'Shoulder shot', hotkey: 'Digit3', onClick: triggerShoulderShot },
       { id: 'blast', label: 'Blast / crowd', hotkey: 'Digit4', onClick: triggerBlast },
       { id: 'stand', label: 'Stand up', hotkey: 'Digit5', onClick: triggerStandUp },
+      { id: 'xpbdStairs', label: 'Stairs tumble (XPBD)', hotkey: 'Digit6', onClick: triggerXpbdStairs },
       { id: 'reset', label: 'Reset', hotkey: 'Digit0', onClick: resetAll },
     ],
   },
@@ -446,11 +501,19 @@ const loop = new EngineLoop({
     for (const d of visibleActors()) {
       d.actor.update(scaledDt, simTime, null, collisionWorld);
     }
+    if (xpbdActive) {
+      xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
+      xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
+      xpbdSim.step(scaledDt, xpbdEnv);
+      xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+    }
     lastCpuMs = performance.now() - t0;
   },
   onRender(dt, _alpha, emaMs) {
-    // Gently keep the orbit target near the hero pelvis
-    const hp = hero.actor.getJointPosition(RAGDOLL_JOINTS.PELVIS, followTarget);
+    // Gently keep the orbit target near the active hero (XPBD stairs dummy when active, else Verlet hero)
+    const hp = xpbdActive
+      ? followTarget.copy(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos)
+      : hero.actor.getJointPosition(RAGDOLL_JOINTS.PELVIS, followTarget);
     controls.target.lerp(hp, Math.min(1, dt * 4));
     controls.update();
 
@@ -469,13 +532,22 @@ const loop = new EngineLoop({
         if (d.actor.activeRagdoll.config.mode === 'simple') simpleCount++;
       }
       const activeCount = ragCount - simpleCount;
-      lab.setStats(
-        `${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${activeCount}/${cap} active` +
-        (simpleCount ? ` + ${simpleCount} simple` : '') +
-        ` · ${lastCpuMs.toFixed(2)} ms CPU · tone ${(tel.muscleTone * 100).toFixed(0)}%` +
-        (tel.braceWeight > 0.1 ? ` · brace ${(tel.braceWeight * 100).toFixed(0)}%` : '') +
-        (tel.headTuckWeight > 0.1 ? ` · tuck ${(tel.headTuckWeight * 100).toFixed(0)}%` : ''),
-      );
+      if (xpbdActive) {
+        xpbdSim.computeSensors(xpbdSensors, heightAt);
+        lab.setStats(
+          `${(1000 / emaMs).toFixed(0)} fps · XPBD 15-body · ${lastCpuMs.toFixed(2)} ms CPU · ` +
+          `|L| ${xpbdSensors.angularMomentum.length().toFixed(1)} · ` +
+          `feet ${xpbdSensors.leftFootContact ? 'L' : '-'}${xpbdSensors.rightFootContact ? 'R' : '-'}`,
+        );
+      } else {
+        lab.setStats(
+          `${(1000 / emaMs).toFixed(0)} fps · ${s.draws} draws · ${activeCount}/${cap} active` +
+          (simpleCount ? ` + ${simpleCount} simple` : '') +
+          ` · ${lastCpuMs.toFixed(2)} ms CPU · tone ${(tel.muscleTone * 100).toFixed(0)}%` +
+          (tel.braceWeight > 0.1 ? ` · brace ${(tel.braceWeight * 100).toFixed(0)}%` : '') +
+          (tel.headTuckWeight > 0.1 ? ` · tuck ${(tel.headTuckWeight * 100).toFixed(0)}%` : ''),
+        );
+      }
     }
   },
 });

@@ -1,0 +1,1154 @@
+/**
+ * Articulated Rigid-Body XPBD Solver (`src/physics/articulatedBody.ts`):
+ *
+ * Phase 0 foundation for Dynamic Motion Synthesis (DMS) in `fresnel-engine/characters`.
+ * Implements Extended Position Based Dynamics (Müller et al., 2020) for an articulated
+ * 15-body humanoid skeleton with:
+ *  - True 3D rigid-body inertia tensors (anthropometric mass distribution, de Leva 1996, ~75 kg).
+ *  - Ball-socket positional joints + 1-DOF hinge (knees/elbows) and 3-DOF swing-twist
+ *    (spine, chest, neck, head, shoulders, hips, ankles) soft angular limits.
+ *  - Force-limited angular orientation motors (torque-capped internal equal-and-opposite
+ *    actuators, supporting both local-frame and world-frame targets for Phase 1 SIMBICON).
+ *  - 3D environment contacts (heightfield, 3D AABB/OBB stairs/platforms/walls, cylinders)
+ *    with static & dynamic Coulomb friction and non-adjacent self-collision.
+ *  - Whole-body biomechanical sensors: COM position/velocity, whole-body angular momentum L
+ *    (Liu & Popović 2002), foot contact state, and Instantaneous Capture Point (ICP).
+ *  - Direct 18-bone `HumanoidRig` posing (including true limb twist) with zero per-frame
+ *    heap allocations.
+ */
+import * as THREE from 'three';
+import { humanoidDims, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../assets/humanoid/rig';
+
+/** 15 rigid-body links matching the engine's standard 18-bone humanoid hierarchy. */
+export const ARTICULATED_BODY = {
+  PELVIS: 0,
+  SPINE: 1,
+  CHEST: 2,
+  NECK: 3,
+  HEAD: 4,
+  UPPER_ARM_L: 5,
+  LOWER_ARM_L: 6,
+  UPPER_ARM_R: 7,
+  LOWER_ARM_R: 8,
+  THIGH_L: 9,
+  SHIN_L: 10,
+  FOOT_L: 11,
+  THIGH_R: 12,
+  SHIN_R: 13,
+  FOOT_R: 14,
+  COUNT: 15,
+} as const;
+
+export type ArticulatedBodyIndex = Exclude<(typeof ARTICULATED_BODY)[keyof typeof ARTICULATED_BODY], 15>;
+
+export interface BoxCollider3D {
+  /** Center position in world space. */
+  cx: number;
+  cy: number;
+  cz: number;
+  /** Half-extents along local X, Y, Z. */
+  hx: number;
+  hy: number;
+  hz: number;
+  /** Optional yaw rotation around +Y (radians, default 0 for fast AABB). */
+  yaw?: number;
+  /** Surface friction override (default 0.85). */
+  friction?: number;
+}
+
+export interface CylinderCollider3D {
+  x: number;
+  z: number;
+  radius: number;
+  minY?: number;
+  maxY?: number;
+  friction?: number;
+}
+
+export interface ArticulatedEnvironment {
+  heightAt?: (x: number, z: number) => number;
+  boxes?: readonly BoxCollider3D[];
+  cylinders?: readonly CylinderCollider3D[];
+  gravity?: number;
+  groundFriction?: number;
+}
+
+export interface ArticulatedJointMotor {
+  /** Target relative orientation (child relative to parent, or world-space when `worldSpace` is true). */
+  readonly targetQuat: THREE.Quaternion;
+  /** Use `targetQuat` in world frame (e.g. SIMBICON torso & swing-hip control). Default `false`. */
+  worldSpace: boolean;
+  /** Motor stiffness scale [0..1] (0 = limp/off, 1 = full configured compliance). */
+  strength: number;
+  /** Maximum internal torque (N·m) this actuator can exert (force-limited actuator). */
+  maxTorque: number;
+  /** Relative angular velocity damping [0..1] between parent and child. */
+  damping: number;
+}
+
+export interface ArticulatedJointSpec {
+  readonly name: string;
+  readonly parent: number;
+  readonly child: number;
+  readonly kind: 'hinge' | 'swingTwist';
+  /** Joint anchor in parent COM-local space. */
+  readonly localAnchorA: THREE.Vector3;
+  /** Joint anchor in child COM-local space. */
+  readonly localAnchorB: THREE.Vector3;
+  /** Primary hinge axis (for `'hinge'`) or twist axis (for `'swingTwist'`) in parent local space. */
+  readonly axis: THREE.Vector3;
+  /** For `'hinge'`: min/max angle (rad). For `'swingTwist'`: min/max twist (rad). */
+  readonly minAngle: number;
+  readonly maxAngle: number;
+  /** For `'swingTwist'`: max swing cone half-angle (rad). */
+  readonly swingMax: number;
+  /** Soft limit compliance (m^2 / N or rad / N·m). Higher = softer tendon cushion. */
+  readonly limitCompliance: number;
+  /** Default motor compliance when strength = 1. */
+  readonly motorCompliance: number;
+  /** Default max internal torque (N·m). */
+  readonly defaultMaxTorque: number;
+}
+
+export interface ArticulatedBodyLink {
+  readonly index: number;
+  readonly bone: HumanoidBone;
+  readonly parent: number;
+  readonly mass: number;
+  readonly invMass: number;
+  readonly inertiaLocal: THREE.Vector3;
+  readonly invInertiaLocal: THREE.Vector3;
+  /** Capsule/box half-extents (hx, hy, hz) in body-local space. */
+  readonly halfSize: THREE.Vector3;
+  /** Offset from this body's COM to its humanoid bone joint origin (local space). */
+  readonly boneOriginLocal: THREE.Vector3;
+  /** Local contact probe points [lx, ly, lz, radius] for 3D collision. */
+  readonly probes: readonly (readonly [number, number, number, number])[];
+  /** Live simulation state. */
+  readonly pos: THREE.Vector3;
+  readonly prevPos: THREE.Vector3;
+  readonly vel: THREE.Vector3;
+  readonly quat: THREE.Quaternion;
+  readonly prevQuat: THREE.Quaternion;
+  readonly angVel: THREE.Vector3;
+  /** True if any contact probe touched the environment on the last step. */
+  inContact: boolean;
+  /** Most recent world-space contact point on this body (valid when `inContact` is true). */
+  readonly lastContactPoint: THREE.Vector3;
+}
+
+export interface ArticulatedSensors {
+  /** Whole-body center of mass (world space, m). */
+  readonly com: THREE.Vector3;
+  /** Whole-body COM linear velocity (m/s). */
+  readonly comVel: THREE.Vector3;
+  /** Whole-body angular momentum about COM (kg·m^2/s; Liu & Popović Eq. 14). */
+  readonly angularMomentum: THREE.Vector3;
+  /** Instantaneous Capture Point on the XZ plane (m): com_xz + comVel_xz * sqrt(h / g). */
+  readonly capturePoint: THREE.Vector3;
+  /** Pelvis height above ground (m). */
+  pelvisHeight: number;
+  /** Left / right foot ground contact flags. */
+  leftFootContact: boolean;
+  rightFootContact: boolean;
+  /** Midpoint of grounded foot contacts (or feet midpoint when airborne). */
+  readonly supportCenter: THREE.Vector3;
+  /** Total mass (kg). */
+  totalMass: number;
+}
+
+export interface ArticulatedConfig {
+  /** XPBD substeps per `step(dt)` call. Default `4` (240 Hz at 60 fps). */
+  substeps: number;
+  /** Global motor strength multiplier [0..2]. Default `1.0`. */
+  motorScale: number;
+  /** Global joint angular damping multiplier [0..2]. Default `1.0`. */
+  dampingScale: number;
+  /** Global ground/obstacle friction coefficient. Default `0.85`. */
+  friction: number;
+  /** Enable non-adjacent body self-collision. Default `true`. */
+  selfCollision: boolean;
+  /** Gravity acceleration (m/s^2, negative = down). Default `-9.81`. */
+  gravity: number;
+}
+
+export const DEFAULT_ARTICULATED_CONFIG: ArticulatedConfig = {
+  substeps: 4,
+  motorScale: 1.0,
+  dampingScale: 1.0,
+  friction: 0.85,
+  selfCollision: true,
+  gravity: -9.81,
+};
+
+const B = ARTICULATED_BODY;
+const MAX_ANG_VEL = 32;
+const MAX_LIN_VEL = 40;
+
+/** Non-adjacent body pairs [bodyA, bodyB, minDist] for lightweight self-collision. */
+const SELF_COLLISION_PAIRS: readonly (readonly [number, number, number])[] = [
+  [B.LOWER_ARM_L, B.CHEST, 0.21],
+  [B.LOWER_ARM_R, B.CHEST, 0.21],
+  [B.LOWER_ARM_L, B.PELVIS, 0.20],
+  [B.LOWER_ARM_R, B.PELVIS, 0.20],
+  [B.LOWER_ARM_L, B.HEAD, 0.19],
+  [B.LOWER_ARM_R, B.HEAD, 0.19],
+  [B.SHIN_L, B.SHIN_R, 0.14],
+  [B.FOOT_L, B.FOOT_R, 0.14],
+  [B.THIGH_L, B.THIGH_R, 0.15],
+  [B.HEAD, B.PELVIS, 0.42],
+];
+
+/** Principal inertia of a solid box (mass m, half-extents hx, hy, hz). */
+function boxInertia(m: number, hx: number, hy: number, hz: number): THREE.Vector3 {
+  const sx = hx * 2, sy = hy * 2, sz = hz * 2;
+  const f = m / 12;
+  return new THREE.Vector3(
+    Math.max(1e-4, f * (sy * sy + sz * sz)),
+    Math.max(1e-4, f * (sx * sx + sz * sz)),
+    Math.max(1e-4, f * (sx * sx + sy * sy)),
+  );
+}
+
+/**
+ * Pure-TypeScript, zero-allocation 15-body XPBD Articulated Humanoid Ragdoll.
+ * Provides rigid-body inertia, soft swing-twist & hinge limits, force-limited internal
+ * joint motors, 3D contact friction (heightfield + boxes/stairs + cylinders), and
+ * whole-body biomechanical sensors.
+ */
+export class ArticulatedHumanoid {
+  readonly dims: HumanoidDims;
+  readonly config: ArticulatedConfig;
+  readonly bodies: readonly ArticulatedBodyLink[];
+  readonly joints: readonly ArticulatedJointSpec[];
+  readonly motors: readonly ArticulatedJointMotor[];
+  readonly totalMass: number;
+
+  // Scratch math objects (zero per-step allocations)
+  private readonly v1 = new THREE.Vector3();
+  private readonly v2 = new THREE.Vector3();
+  private readonly v3 = new THREE.Vector3();
+  private readonly v4 = new THREE.Vector3();
+  private readonly v5 = new THREE.Vector3();
+  private readonly v6 = new THREE.Vector3();
+  private readonly v7 = new THREE.Vector3();
+  private readonly q1 = new THREE.Quaternion();
+  private readonly q2 = new THREE.Quaternion();
+  private readonly q3 = new THREE.Quaternion();
+  private readonly q4 = new THREE.Quaternion();
+  private readonly worldQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+  private readonly restLocalQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+
+  constructor(proportions?: HumanoidProportions, config?: Partial<ArticulatedConfig>) {
+    this.dims = humanoidDims(proportions);
+    this.config = { ...DEFAULT_ARTICULATED_CONFIG, ...config };
+
+    const d = this.dims;
+    const h = d.h;
+    const sw = d.sw;
+
+    // Rest world positions of each humanoid bone joint (matching rig.ts offsets at identity rotation)
+    const restJoint = new Map<HumanoidBone, THREE.Vector3>();
+    const setBone = (name: HumanoidBone, parent?: HumanoidBone) => {
+      const p = d.offsets[name].clone();
+      if (parent) p.add(restJoint.get(parent)!);
+      restJoint.set(name, p);
+    };
+    setBone('root');
+    setBone('hips', 'root');
+    setBone('spine', 'hips');
+    setBone('chest', 'spine');
+    setBone('neck', 'chest');
+    setBone('head', 'neck');
+    setBone('upperArmL', 'chest');
+    setBone('lowerArmL', 'upperArmL');
+    setBone('handL', 'lowerArmL');
+    setBone('upperArmR', 'chest');
+    setBone('lowerArmR', 'upperArmR');
+    setBone('handR', 'lowerArmR');
+    setBone('thighL', 'hips');
+    setBone('shinL', 'thighL');
+    setBone('footL', 'shinL');
+    setBone('thighR', 'hips');
+    setBone('shinR', 'thighR');
+    setBone('footR', 'shinR');
+
+    // Anthropometric segment definitions (de Leva 1996, ~75 kg adult)
+    type BodyDef = {
+      index: number;
+      bone: HumanoidBone;
+      parent: number;
+      mass: number;
+      comWorld: THREE.Vector3;
+      halfSize: THREE.Vector3;
+      probes: readonly (readonly [number, number, number, number])[];
+    };
+
+    const mid = (a: HumanoidBone, b: HumanoidBone, t = 0.5) =>
+      restJoint.get(a)!.clone().lerp(restJoint.get(b)!, t);
+
+    const headJ = restJoint.get('head')!;
+    const footLJ = restJoint.get('footL')!;
+    const footRJ = restJoint.get('footR')!;
+
+    const defs: BodyDef[] = [
+      {
+        index: B.PELVIS, bone: 'hips', parent: -1, mass: 11.2,
+        comWorld: mid('hips', 'spine', 0.45),
+        halfSize: new THREE.Vector3(0.145 * sw, 0.085 * h, 0.11),
+        probes: [[0, 0, 0, 0.11], [0.10 * sw, 0, 0, 0.09], [-0.10 * sw, 0, 0, 0.09]],
+      },
+      {
+        index: B.SPINE, bone: 'spine', parent: B.PELVIS, mass: 10.5,
+        comWorld: mid('spine', 'chest', 0.5),
+        halfSize: new THREE.Vector3(0.135 * sw, 0.10 * h, 0.105),
+        probes: [[0, 0, 0, 0.11]],
+      },
+      {
+        index: B.CHEST, bone: 'chest', parent: B.SPINE, mass: 16.5,
+        comWorld: mid('chest', 'neck', 0.52),
+        halfSize: new THREE.Vector3(0.175 * sw, 0.125 * h, 0.115),
+        probes: [[0, 0, 0, 0.12], [0.14 * sw, 0.05 * h, 0, 0.085], [-0.14 * sw, 0.05 * h, 0, 0.085]],
+      },
+      {
+        index: B.NECK, bone: 'neck', parent: B.CHEST, mass: 1.4,
+        comWorld: mid('neck', 'head', 0.5),
+        halfSize: new THREE.Vector3(0.055, 0.045 * h, 0.055),
+        probes: [[0, 0, 0, 0.055]],
+      },
+      {
+        index: B.HEAD, bone: 'head', parent: B.NECK, mass: 4.9,
+        comWorld: headJ.clone().add(new THREE.Vector3(0, 0.095 * h, 0.01)),
+        halfSize: new THREE.Vector3(0.085, 0.105 * h, 0.095),
+        probes: [[0, 0.01, 0, 0.095], [0, 0.06, 0, 0.08]],
+      },
+      {
+        index: B.UPPER_ARM_L, bone: 'upperArmL', parent: B.CHEST, mass: 2.1,
+        comWorld: mid('upperArmL', 'lowerArmL', 0.5),
+        halfSize: new THREE.Vector3(0.048, d.upperArm * 0.48, 0.048),
+        probes: [[0, d.upperArm * 0.35, 0, 0.05], [0, -d.upperArm * 0.35, 0, 0.045]],
+      },
+      {
+        index: B.LOWER_ARM_L, bone: 'lowerArmL', parent: B.UPPER_ARM_L, mass: 1.7,
+        comWorld: mid('lowerArmL', 'handL', 0.58),
+        halfSize: new THREE.Vector3(0.042, (d.lowerArm + d.hand * 0.45) * 0.48, 0.042),
+        probes: [[0, d.lowerArm * 0.3, 0, 0.042], [0, -d.lowerArm * 0.58, 0, 0.04]],
+      },
+      {
+        index: B.UPPER_ARM_R, bone: 'upperArmR', parent: B.CHEST, mass: 2.1,
+        comWorld: mid('upperArmR', 'lowerArmR', 0.5),
+        halfSize: new THREE.Vector3(0.048, d.upperArm * 0.48, 0.048),
+        probes: [[0, d.upperArm * 0.35, 0, 0.05], [0, -d.upperArm * 0.35, 0, 0.045]],
+      },
+      {
+        index: B.LOWER_ARM_R, bone: 'lowerArmR', parent: B.UPPER_ARM_R, mass: 1.7,
+        comWorld: mid('lowerArmR', 'handR', 0.58),
+        halfSize: new THREE.Vector3(0.042, (d.lowerArm + d.hand * 0.45) * 0.48, 0.042),
+        probes: [[0, d.lowerArm * 0.3, 0, 0.042], [0, -d.lowerArm * 0.58, 0, 0.04]],
+      },
+      {
+        index: B.THIGH_L, bone: 'thighL', parent: B.PELVIS, mass: 7.5,
+        comWorld: mid('thighL', 'shinL', 0.46),
+        halfSize: new THREE.Vector3(0.072, d.thigh * 0.48, 0.072),
+        probes: [[0, d.thigh * 0.32, 0, 0.072], [0, -d.thigh * 0.38, 0, 0.062]],
+      },
+      {
+        index: B.SHIN_L, bone: 'shinL', parent: B.THIGH_L, mass: 3.4,
+        comWorld: mid('shinL', 'footL', 0.48),
+        halfSize: new THREE.Vector3(0.054, d.shin * 0.48, 0.054),
+        probes: [[0, d.shin * 0.35, 0, 0.055], [0, -d.shin * 0.38, 0, 0.048]],
+      },
+      {
+        index: B.FOOT_L, bone: 'footL', parent: B.SHIN_L, mass: 1.1,
+        comWorld: footLJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
+        halfSize: new THREE.Vector3(0.048, d.ankle * 0.46, 0.115),
+        // Heel + toe spheres (wide base of support for standing balance)
+        probes: [[0, -d.ankle * 0.08, -0.055, 0.036], [0, -d.ankle * 0.08, 0.095, 0.036]],
+      },
+      {
+        index: B.THIGH_R, bone: 'thighR', parent: B.PELVIS, mass: 7.5,
+        comWorld: mid('thighR', 'shinR', 0.46),
+        halfSize: new THREE.Vector3(0.072, d.thigh * 0.48, 0.072),
+        probes: [[0, d.thigh * 0.32, 0, 0.072], [0, -d.thigh * 0.38, 0, 0.062]],
+      },
+      {
+        index: B.SHIN_R, bone: 'shinR', parent: B.THIGH_R, mass: 3.4,
+        comWorld: mid('shinR', 'footR', 0.48),
+        halfSize: new THREE.Vector3(0.054, d.shin * 0.48, 0.054),
+        probes: [[0, d.shin * 0.35, 0, 0.055], [0, -d.shin * 0.38, 0, 0.048]],
+      },
+      {
+        index: B.FOOT_R, bone: 'footR', parent: B.SHIN_R, mass: 1.1,
+        comWorld: footRJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
+        halfSize: new THREE.Vector3(0.048, d.ankle * 0.46, 0.115),
+        probes: [[0, -d.ankle * 0.08, -0.055, 0.036], [0, -d.ankle * 0.08, 0.095, 0.036]],
+      },
+    ];
+
+    let sumMass = 0;
+    const bodies: ArticulatedBodyLink[] = [];
+    for (const def of defs) {
+      sumMass += def.mass;
+      const inertia = boxInertia(def.mass, def.halfSize.x, def.halfSize.y, def.halfSize.z);
+      const boneWorld = restJoint.get(def.bone)!;
+      bodies.push({
+        index: def.index,
+        bone: def.bone,
+        parent: def.parent,
+        mass: def.mass,
+        invMass: 1 / def.mass,
+        inertiaLocal: inertia,
+        invInertiaLocal: new THREE.Vector3(1 / inertia.x, 1 / inertia.y, 1 / inertia.z),
+        halfSize: def.halfSize,
+        boneOriginLocal: boneWorld.clone().sub(def.comWorld),
+        probes: def.probes,
+        pos: def.comWorld.clone(),
+        prevPos: def.comWorld.clone(),
+        vel: new THREE.Vector3(),
+        quat: new THREE.Quaternion(),
+        prevQuat: new THREE.Quaternion(),
+        angVel: new THREE.Vector3(),
+        inContact: false,
+        lastContactPoint: new THREE.Vector3(),
+      });
+    }
+    this.bodies = bodies;
+    this.totalMass = sumMass;
+
+    // 14 anatomical joints connecting the 15 bodies
+    const mkJoint = (
+      name: string,
+      parent: number,
+      child: number,
+      bone: HumanoidBone,
+      kind: 'hinge' | 'swingTwist',
+      axis: [number, number, number],
+      minAngle: number,
+      maxAngle: number,
+      swingMax: number,
+      defaultMaxTorque: number,
+      motorCompliance = 0.004,
+      limitCompliance = 0.0008,
+    ): ArticulatedJointSpec => {
+      const anchorWorld = restJoint.get(bone)!;
+      return {
+        name,
+        parent,
+        child,
+        kind,
+        localAnchorA: anchorWorld.clone().sub(bodies[parent].pos),
+        localAnchorB: anchorWorld.clone().sub(bodies[child].pos),
+        axis: new THREE.Vector3(axis[0], axis[1], axis[2]).normalize(),
+        minAngle,
+        maxAngle,
+        swingMax,
+        limitCompliance,
+        motorCompliance,
+        defaultMaxTorque,
+      };
+    };
+
+    const joints: ArticulatedJointSpec[] = [
+      mkJoint('spine', B.PELVIS, B.SPINE, 'spine', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 220, 0.0025),
+      mkJoint('chest', B.SPINE, B.CHEST, 'chest', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 220, 0.0025),
+      mkJoint('neck', B.CHEST, B.NECK, 'neck', 'swingTwist', [0, 1, 0], -0.55, 0.55, 0.60, 75, 0.006),
+      mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.006),
+      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.005),
+      mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.006),
+      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.005),
+      mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.006),
+      mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 260, 0.002),
+      mkJoint('kneeL', B.THIGH_L, B.SHIN_L, 'shinL', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 180, 0.003),
+      mkJoint('ankleL', B.SHIN_L, B.FOOT_L, 'footL', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 120, 0.004),
+      mkJoint('hipR', B.PELVIS, B.THIGH_R, 'thighR', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 260, 0.002),
+      mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 180, 0.003),
+      mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 120, 0.004),
+    ];
+    this.joints = joints;
+
+    this.motors = joints.map((j) => ({
+      targetQuat: new THREE.Quaternion(),
+      worldSpace: false,
+      strength: 0.45,
+      maxTorque: j.defaultMaxTorque,
+      damping: 0.25,
+    }));
+
+    // Store rest poses relative to pelvis for fast reset
+    for (let i = 0; i < B.COUNT; i++) {
+      this.restLocalQuats[i].copy(bodies[i].quat);
+    }
+  }
+
+  /** Reset all 15 rigid bodies to an upright standing pose at `(x, groundY, z)` facing `yaw`. */
+  resetStanding(x = 0, groundY = 0, z = 0, yaw = 0, initialVel?: THREE.Vector3): void {
+    const qYaw = this.q1.setFromAxisAngle(this.v1.set(0, 1, 0), yaw);
+    const d = this.dims;
+
+    // Reconstruct rest COM positions from humanoid dims
+    const pelvisRestY = d.hipY + d.offsets.spine.y * 0.45;
+    // Place pelvis first, then traverse parent-child via exact joint anchors
+    const p0 = this.bodies[B.PELVIS];
+    p0.pos.set(x, groundY + pelvisRestY, z);
+    p0.prevPos.copy(p0.pos);
+    p0.quat.copy(qYaw);
+    p0.prevQuat.copy(qYaw);
+    p0.vel.set(0, 0, 0);
+    if (initialVel) p0.vel.copy(initialVel);
+    p0.angVel.set(0, 0, 0);
+    p0.inContact = false;
+
+    for (const j of this.joints) {
+      const a = this.bodies[j.parent];
+      const b = this.bodies[j.child];
+      b.quat.copy(qYaw);
+      b.prevQuat.copy(qYaw);
+      // anchorWorld = a.pos + qYaw * localAnchorA = b.pos + qYaw * localAnchorB
+      this.v2.copy(j.localAnchorA).applyQuaternion(qYaw).add(a.pos);
+      this.v3.copy(j.localAnchorB).applyQuaternion(qYaw);
+      b.pos.copy(this.v2).sub(this.v3);
+      b.prevPos.copy(b.pos);
+      b.vel.copy(p0.vel);
+      b.angVel.set(0, 0, 0);
+      b.inContact = false;
+    }
+  }
+
+  /** Set uniform motor strength [0..1] across all 14 joints (0 = completely limp, 1 = stiff hold). */
+  setAllMotorStrength(strength: number, damping?: number): void {
+    const s = THREE.MathUtils.clamp(strength, 0, 1);
+    for (const m of this.motors) {
+      m.strength = s;
+      if (damping !== undefined) m.damping = THREE.MathUtils.clamp(damping, 0, 1);
+    }
+  }
+
+  /**
+   * Apply a physical linear + angular impulse (N·s) to a specific rigid body.
+   * If `worldPoint` is provided, generates exact torque impulse `r × J` via the body's world inertia tensor.
+   */
+  applyImpulseAtBody(bodyIndex: number, impulse: THREE.Vector3, worldPoint?: THREE.Vector3): void {
+    const b = this.bodies[THREE.MathUtils.clamp(Math.round(bodyIndex), 0, B.COUNT - 1)];
+    b.vel.addScaledVector(impulse, b.invMass);
+    if (worldPoint) {
+      const r = this.v1.subVectors(worldPoint, b.pos);
+      const tau = this.v2.crossVectors(r, impulse);
+      this.applyWorldInvInertia(b, tau, this.v3);
+      b.angVel.add(this.v3);
+      this.clampVelocities(b);
+    }
+  }
+
+  /** Apply an external velocity delta uniformly across the whole body (e.g. blast wave). */
+  applyWholeBodyImpulse(dir: THREE.Vector3, speedDelta: number): void {
+    const d = this.v1.copy(dir);
+    if (d.lengthSq() < 1e-8) return;
+    d.normalize();
+    for (const b of this.bodies) {
+      b.vel.addScaledVector(d, speedDelta);
+    }
+  }
+
+  /** Advance the articulated rigid-body simulation by `dt` seconds. */
+  step(dt: number, env: ArticulatedEnvironment = {}): void {
+    const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
+    const substeps = Math.max(1, Math.round(this.config.substeps));
+    const h = safeDt / substeps;
+    const gravity = env.gravity ?? this.config.gravity;
+    const groundFriction = env.groundFriction ?? this.config.friction;
+    const heightAt = env.heightAt;
+    const boxes = env.boxes;
+    const cylinders = env.cylinders;
+
+    for (const b of this.bodies) b.inContact = false;
+
+    for (let s = 0; s < substeps; s++) {
+      // 1. Semi-implicit integration of positions & orientations
+      for (const b of this.bodies) {
+        b.prevPos.copy(b.pos);
+        b.prevQuat.copy(b.quat);
+
+        b.vel.y += gravity * h;
+        // Mild air drag
+        const drag = Math.max(0, 1 - 0.12 * h);
+        b.vel.multiplyScalar(drag);
+        b.angVel.multiplyScalar(Math.max(0, 1 - 0.25 * h));
+
+        b.pos.addScaledVector(b.vel, h);
+        this.integrateQuat(b.quat, b.angVel, h);
+      }
+
+      // 2. Solve joint positional constraints + angular limits + force-limited motors
+      for (let i = 0; i < this.joints.length; i++) {
+        const j = this.joints[i];
+        const m = this.motors[i];
+        this.solveJointPosition(j, h);
+        this.solveJointLimits(j, h);
+        if (m.strength > 1e-4 && this.config.motorScale > 1e-4) {
+          this.solveJointMotor(j, m, h);
+        }
+      }
+
+      // 3. Solve 3D environment contacts (heightfield, boxes/stairs, cylinders) with Coulomb friction
+      for (const b of this.bodies) {
+        this.solveBodyContacts(b, heightAt, boxes, cylinders, groundFriction);
+      }
+
+      // 4. Non-adjacent self-collision separation
+      if (this.config.selfCollision) {
+        this.solveSelfCollisions();
+      }
+
+      // 5. Re-enforce joint positions lightly after contacts to keep skeleton watertight
+      for (const j of this.joints) {
+        this.solveJointPosition(j, h);
+      }
+
+      // 6. Derive velocities from XPBD position/orientation deltas + joint velocity damping
+      const invH = 1 / h;
+      for (const b of this.bodies) {
+        b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
+        this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
+        this.clampVelocities(b);
+      }
+
+      this.applyJointVelocityDamping(h);
+    }
+  }
+
+  /** Compute whole-body biomechanical sensors (COM, momentum L, Capture Point, foot contacts). */
+  computeSensors(out?: ArticulatedSensors, heightAt?: (x: number, z: number) => number): ArticulatedSensors {
+    const res: ArticulatedSensors = out ?? {
+      com: new THREE.Vector3(),
+      comVel: new THREE.Vector3(),
+      angularMomentum: new THREE.Vector3(),
+      capturePoint: new THREE.Vector3(),
+      pelvisHeight: 0,
+      leftFootContact: false,
+      rightFootContact: false,
+      supportCenter: new THREE.Vector3(),
+      totalMass: this.totalMass,
+    };
+
+    res.com.set(0, 0, 0);
+    res.comVel.set(0, 0, 0);
+    for (const b of this.bodies) {
+      res.com.addScaledVector(b.pos, b.mass);
+      res.comVel.addScaledVector(b.vel, b.mass);
+    }
+    const invM = 1 / this.totalMass;
+    res.com.multiplyScalar(invM);
+    res.comVel.multiplyScalar(invM);
+    res.totalMass = this.totalMass;
+
+    // Whole-body angular momentum about COM: L = sum_i (I_i * w_i + m_i * (x_i - c) x (v_i - c_dot))
+    res.angularMomentum.set(0, 0, 0);
+    for (const b of this.bodies) {
+      this.applyWorldInertia(b, b.angVel, this.v1);
+      res.angularMomentum.add(this.v1);
+
+      this.v2.subVectors(b.pos, res.com);
+      this.v3.subVectors(b.vel, res.comVel);
+      this.v4.crossVectors(this.v2, this.v3).multiplyScalar(b.mass);
+      res.angularMomentum.add(this.v4);
+    }
+
+    const pelvis = this.bodies[B.PELVIS];
+    const gY = heightAt ? heightAt(pelvis.pos.x, pelvis.pos.z) : 0;
+    res.pelvisHeight = Math.max(0, pelvis.pos.y - gY);
+
+    const lFoot = this.bodies[B.FOOT_L];
+    const rFoot = this.bodies[B.FOOT_R];
+    res.leftFootContact = lFoot.inContact;
+    res.rightFootContact = rFoot.inContact;
+
+    if (lFoot.inContact && rFoot.inContact) {
+      res.supportCenter.addVectors(lFoot.lastContactPoint, rFoot.lastContactPoint).multiplyScalar(0.5);
+    } else if (lFoot.inContact) {
+      res.supportCenter.copy(lFoot.lastContactPoint);
+    } else if (rFoot.inContact) {
+      res.supportCenter.copy(rFoot.lastContactPoint);
+    } else {
+      res.supportCenter.addVectors(lFoot.pos, rFoot.pos).multiplyScalar(0.5);
+    }
+
+    // Instantaneous Capture Point (inverted pendulum): r_icp = com_xz + comVel_xz * sqrt(h_com / g)
+    const hCom = Math.max(0.25, res.com.y - gY);
+    const gAbs = Math.max(1, Math.abs(this.config.gravity));
+    const omegaInv = Math.sqrt(hCom / gAbs);
+    res.capturePoint.set(
+      res.com.x + res.comVel.x * omegaInv,
+      gY,
+      res.com.z + res.comVel.z * omegaInv,
+    );
+
+    return res;
+  }
+
+  /**
+   * Pose a standard 18-bone `HumanoidRig` directly from the 15 rigid bodies,
+   * preserving exact 3D rotations (including twist) on every limb and torso bone.
+   */
+  poseHumanoidRig(bones: Readonly<Record<HumanoidBone, THREE.Object3D>>): void {
+    const root = bones.root;
+    const hips = bones.hips;
+    if (!root || !hips) return;
+
+    const pelvis = this.bodies[B.PELVIS];
+    // Place root at origin with identity rotation so hips carries world position & orientation
+    root.position.set(0, 0, 0);
+    root.quaternion.identity();
+
+    // Hips world position = pelvis.pos + pelvis.quat * pelvis.boneOriginLocal
+    this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvis.quat).add(pelvis.pos);
+    hips.position.copy(this.v1);
+    hips.quaternion.copy(pelvis.quat);
+    this.worldQuats[B.PELVIS].copy(pelvis.quat);
+
+    for (let i = 1; i < B.COUNT; i++) {
+      const b = this.bodies[i];
+      const bone = bones[b.bone];
+      if (!bone) continue;
+      this.worldQuats[i].copy(b.quat);
+      // Local quaternion = inv(parentWorldQuat) * bodyWorldQuat
+      this.q1.copy(this.worldQuats[b.parent]).invert().multiply(b.quat);
+      bone.quaternion.copy(this.q1);
+    }
+
+    // Hands inherit forearm orientation cleanly
+    if (bones.handL) bones.handL.quaternion.identity();
+    if (bones.handR) bones.handR.quaternion.identity();
+    root.updateMatrixWorld(true);
+  }
+
+  // ---- Internal XPBD helpers ------------------------------------------------------------------
+
+  private integrateQuat(q: THREE.Quaternion, w: THREE.Vector3, h: number): void {
+    const wx = w.x * 0.5 * h;
+    const wy = w.y * 0.5 * h;
+    const wz = w.z * 0.5 * h;
+    const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+    q.set(
+      qx + (wx * qw + wy * qz - wz * qy),
+      qy + (wy * qw + wz * qx - wx * qz),
+      qz + (wz * qw + wx * qy - wy * qx),
+      qw + (-wx * qx - wy * qy - wz * qz),
+    );
+    q.normalize();
+  }
+
+  private applyAngularDelta(q: THREE.Quaternion, dTheta: THREE.Vector3): void {
+    const dx = dTheta.x * 0.5;
+    const dy = dTheta.y * 0.5;
+    const dz = dTheta.z * 0.5;
+    const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+    q.set(
+      qx + (dx * qw + dy * qz - dz * qy),
+      qy + (dy * qw + dz * qx - dx * qz),
+      qz + (dz * qw + dx * qy - dy * qx),
+      qw + (-dx * qx - dy * qy - dz * qz),
+    );
+    q.normalize();
+  }
+
+  private deriveAngVel(qPrev: THREE.Quaternion, qCur: THREE.Quaternion, invH: number, out: THREE.Vector3): void {
+    // dq = qCur * inv(qPrev)
+    this.q1.copy(qPrev).invert();
+    this.q2.multiplyQuaternions(qCur, this.q1);
+    const sign = this.q2.w < 0 ? -2 * invH : 2 * invH;
+    out.set(this.q2.x * sign, this.q2.y * sign, this.q2.z * sign);
+  }
+
+  private clampVelocities(b: ArticulatedBodyLink): void {
+    const l2 = b.vel.lengthSq();
+    if (l2 > MAX_LIN_VEL * MAX_LIN_VEL) b.vel.multiplyScalar(MAX_LIN_VEL / Math.sqrt(l2));
+    const a2 = b.angVel.lengthSq();
+    if (a2 > MAX_ANG_VEL * MAX_ANG_VEL) b.angVel.multiplyScalar(MAX_ANG_VEL / Math.sqrt(a2));
+  }
+
+  /** out = R * diag(invInertiaLocal) * R^T * v */
+  private applyWorldInvInertia(b: ArticulatedBodyLink, v: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    this.q4.copy(b.quat).invert();
+    out.copy(v).applyQuaternion(this.q4);
+    out.x *= b.invInertiaLocal.x;
+    out.y *= b.invInertiaLocal.y;
+    out.z *= b.invInertiaLocal.z;
+    out.applyQuaternion(b.quat);
+    return out;
+  }
+
+  /** out = R * diag(inertiaLocal) * R^T * v */
+  private applyWorldInertia(b: ArticulatedBodyLink, v: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+    this.q4.copy(b.quat).invert();
+    out.copy(v).applyQuaternion(this.q4);
+    out.x *= b.inertiaLocal.x;
+    out.y *= b.inertiaLocal.y;
+    out.z *= b.inertiaLocal.z;
+    out.applyQuaternion(b.quat);
+    return out;
+  }
+
+  /** Generalized inverse mass for an angular constraint along world unit axis `n`. */
+  private angularInvMass(b: ArticulatedBodyLink, n: THREE.Vector3): number {
+    this.q4.copy(b.quat).invert();
+    const localN = this.v7.copy(n).applyQuaternion(this.q4);
+    return (
+      localN.x * localN.x * b.invInertiaLocal.x +
+      localN.y * localN.y * b.invInertiaLocal.y +
+      localN.z * localN.z * b.invInertiaLocal.z
+    );
+  }
+
+  /** Generalized inverse mass for a positional constraint at world offset `r` along unit normal `n`. */
+  private positionalInvMass(b: ArticulatedBodyLink, r: THREE.Vector3, n: THREE.Vector3): number {
+    const rxn = this.v6.crossVectors(r, n);
+    return b.invMass + this.angularInvMass(b, rxn);
+  }
+
+  private solveJointPosition(j: ArticulatedJointSpec, h: number): void {
+    const a = this.bodies[j.parent];
+    const b = this.bodies[j.child];
+    const rA = this.v1.copy(j.localAnchorA).applyQuaternion(a.quat);
+    const rB = this.v2.copy(j.localAnchorB).applyQuaternion(b.quat);
+    // Error dx = (b.pos + rB) - (a.pos + rA)
+    const dx = this.v3.copy(b.pos).add(rB).sub(a.pos).sub(rA);
+    const c = dx.length();
+    if (c < 1e-6) return;
+    const n = dx.multiplyScalar(1 / c);
+
+    const wA = this.positionalInvMass(a, rA, n);
+    const wB = this.positionalInvMass(b, rB, n);
+    const denom = wA + wB + 1e-6 / (h * h);
+    const lambda = -c / denom;
+
+    // p = lambda * n (impulse applied to B; -p applied to A)
+    const p = this.v4.copy(n).multiplyScalar(lambda);
+    b.pos.addScaledVector(p, b.invMass);
+    a.pos.addScaledVector(p, -a.invMass);
+
+    // Angular updates
+    const rAxP = this.v5.crossVectors(rA, p).negate();
+    this.applyWorldInvInertia(a, rAxP, this.v6);
+    this.applyAngularDelta(a.quat, this.v6);
+
+    const rBxP = this.v5.crossVectors(rB, p);
+    this.applyWorldInvInertia(b, rBxP, this.v6);
+    this.applyAngularDelta(b.quat, this.v6);
+  }
+
+  /** Apply an XPBD angular correction `corr` (world-space axis * angle) between A and B. */
+  private applyAngularConstraint(
+    a: ArticulatedBodyLink,
+    b: ArticulatedBodyLink,
+    corr: THREE.Vector3,
+    compliance: number,
+    h: number,
+    maxImpulse = Infinity,
+  ): void {
+    const theta = corr.length();
+    if (theta < 1e-6) return;
+    const n = this.v5.copy(corr).multiplyScalar(1 / theta);
+    const wA = this.angularInvMass(a, n);
+    const wB = this.angularInvMass(b, n);
+    const denom = wA + wB + compliance / (h * h);
+    if (denom < 1e-10) return;
+
+    let dLambda = theta / denom;
+    if (dLambda > maxImpulse) dLambda = maxImpulse;
+
+    const p = this.v6.copy(n).multiplyScalar(dLambda);
+    // Apply +p to B and -p to A (equal and opposite internal torque)
+    this.applyWorldInvInertia(b, p, this.v7);
+    this.applyAngularDelta(b.quat, this.v7);
+
+    p.negate();
+    this.applyWorldInvInertia(a, p, this.v7);
+    this.applyAngularDelta(a.quat, this.v7);
+  }
+
+  private solveJointLimits(j: ArticulatedJointSpec, h: number): void {
+    const a = this.bodies[j.parent];
+    const b = this.bodies[j.child];
+
+    if (j.kind === 'hinge') {
+      // 1. Align hinge axis on child with hinge axis on parent
+      const axA = this.v1.copy(j.axis).applyQuaternion(a.quat);
+      const axB = this.v2.copy(j.axis).applyQuaternion(b.quat);
+      const alignCorr = this.v3.crossVectors(axB, axA);
+      this.applyAngularConstraint(a, b, alignCorr, j.limitCompliance * 0.25, h);
+
+      // 2. Measure hinge angle around axA using perpendicular reference (0, -1, 0)
+      const refA = this.v3.set(0, -1, 0).applyQuaternion(a.quat);
+      const refB = this.v4.set(0, -1, 0).applyQuaternion(b.quat);
+      const sinA = this.v5.crossVectors(refA, refB).dot(axA);
+      const cosA = THREE.MathUtils.clamp(refA.dot(refB), -1, 1);
+      const angle = Math.atan2(sinA, cosA);
+
+      if (angle < j.minAngle) {
+        const corr = this.v4.copy(axA).multiplyScalar(j.minAngle - angle);
+        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+      } else if (angle > j.maxAngle) {
+        const corr = this.v4.copy(axA).multiplyScalar(j.maxAngle - angle);
+        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+      }
+      return;
+    }
+
+    // 3-DOF Swing-Twist decomposition in parent local frame: qRel = inv(qA) * qB
+    const qRel = this.q1.copy(a.quat).invert().multiply(b.quat);
+    if (qRel.w < 0) qRel.set(-qRel.x, -qRel.y, -qRel.z, -qRel.w);
+
+    // Project vector part onto twist axis to extract twist quaternion
+    const dot = qRel.x * j.axis.x + qRel.y * j.axis.y + qRel.z * j.axis.z;
+    const qTwist = this.q2.set(j.axis.x * dot, j.axis.y * dot, j.axis.z * dot, qRel.w);
+    if (qTwist.lengthSq() > 1e-12) qTwist.normalize();
+    else qTwist.identity();
+
+    // Swing = qRel * inv(qTwist)
+    const qSwing = this.q3.copy(qTwist).invert().premultiply(qRel);
+    if (qSwing.w < 0) qSwing.set(-qSwing.x, -qSwing.y, -qSwing.z, -qSwing.w);
+
+    // Enforce swing cone limit
+    const swingSin = Math.hypot(qSwing.x, qSwing.y, qSwing.z);
+    const swingAngle = 2 * Math.atan2(swingSin, qSwing.w);
+    if (swingAngle > j.swingMax && swingSin > 1e-6) {
+      const excess = swingAngle - j.swingMax;
+      // Correction axis in world space (pull B back toward cone boundary)
+      const corr = this.v1
+        .set(qSwing.x / swingSin, qSwing.y / swingSin, qSwing.z / swingSin)
+        .applyQuaternion(a.quat)
+        .multiplyScalar(-excess);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+    }
+
+    // Enforce twist angle limit
+    const twistAngle = 2 * Math.atan2(dot, qTwist.w);
+    if (twistAngle < j.minAngle) {
+      const corr = this.v1.copy(j.axis).applyQuaternion(a.quat).multiplyScalar(j.minAngle - twistAngle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+    } else if (twistAngle > j.maxAngle) {
+      const corr = this.v1.copy(j.axis).applyQuaternion(a.quat).multiplyScalar(j.maxAngle - twistAngle);
+      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+    }
+  }
+
+  /** Force-limited internal orientation motor (XPBD angular constraint capped at `maxTorque * h^2`). */
+  private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): void {
+    const a = this.bodies[j.parent];
+    const b = this.bodies[j.child];
+
+    // Desired world orientation for child B
+    const qDes = m.worldSpace
+      ? this.q1.copy(m.targetQuat)
+      : this.q1.multiplyQuaternions(a.quat, m.targetQuat);
+
+    // Shortest-arc error quaternion: qErr = qDes * inv(b.quat)
+    const qErr = this.q2.copy(b.quat).invert().premultiply(qDes);
+    if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
+
+    const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
+    if (sinHalf < 1e-6) return;
+    const angle = 2 * Math.atan2(sinHalf, qErr.w);
+    const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+
+    const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
+    const compliance = j.motorCompliance / effStrength;
+    // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
+    const maxImpulse = m.maxTorque * h * h;
+    this.applyAngularConstraint(a, b, corr, compliance, h, maxImpulse);
+  }
+
+  private solveBodyContacts(
+    b: ArticulatedBodyLink,
+    heightAt: ((x: number, z: number) => number) | undefined,
+    boxes: readonly BoxCollider3D[] | undefined,
+    cylinders: readonly CylinderCollider3D[] | undefined,
+    groundFriction: number,
+  ): void {
+    for (let pi = 0; pi < b.probes.length; pi++) {
+      const [lx, ly, lz, radius] = b.probes[pi];
+      // Current world probe position & previous world probe position (for static friction)
+      const rCur = this.v1.set(lx, ly, lz).applyQuaternion(b.quat);
+      const pWorld = this.v2.copy(b.pos).add(rCur);
+
+      // 1. Heightfield ground contact
+      const gy = heightAt ? heightAt(pWorld.x, pWorld.z) : 0;
+      const penG = gy + radius - pWorld.y;
+      if (penG > 0) {
+        this.v3.set(0, 1, 0);
+        this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, penG, groundFriction);
+      }
+
+      // 2. 3D Box colliders (stairs, platforms, walls, car hoods)
+      if (boxes) {
+        for (let bi = 0; bi < boxes.length; bi++) {
+          const box = boxes[bi];
+          const yaw = box.yaw ?? 0;
+          // Refresh probe world pos after prior contact
+          rCur.set(lx, ly, lz).applyQuaternion(b.quat);
+          pWorld.copy(b.pos).add(rCur);
+
+          let relX = pWorld.x - box.cx;
+          const relY = pWorld.y - box.cy;
+          let relZ = pWorld.z - box.cz;
+          let cosY = 1, sinY = 0;
+          if (yaw !== 0) {
+            cosY = Math.cos(-yaw);
+            sinY = Math.sin(-yaw);
+            const rx = relX * cosY - relZ * sinY;
+            const rz = relX * sinY + relZ * cosY;
+            relX = rx;
+            relZ = rz;
+          }
+
+          // Closest point on box to probe
+          const cx = THREE.MathUtils.clamp(relX, -box.hx, box.hx);
+          const cy = THREE.MathUtils.clamp(relY, -box.hy, box.hy);
+          const cz = THREE.MathUtils.clamp(relZ, -box.hz, box.hz);
+          const dx = relX - cx;
+          const dy = relY - cy;
+          const dz = relZ - cz;
+          const dSq = dx * dx + dy * dy + dz * dz;
+          if (dSq >= radius * radius) continue;
+
+          let nx = 0, ny = 1, nz = 0, pen = 0;
+          if (dSq > 1e-8) {
+            const d = Math.sqrt(dSq);
+            nx = dx / d;
+            ny = dy / d;
+            nz = dz / d;
+            pen = radius - d;
+          } else {
+            // Inside box: push out along shallowest face
+            const px = box.hx - Math.abs(relX);
+            const py = box.hy - Math.abs(relY);
+            const pz = box.hz - Math.abs(relZ);
+            if (py <= px && py <= pz) {
+              ny = relY >= 0 ? 1 : -1;
+              pen = py + radius;
+            } else if (px <= pz) {
+              nx = relX >= 0 ? 1 : -1;
+              pen = px + radius;
+            } else {
+              nz = relZ >= 0 ? 1 : -1;
+              pen = pz + radius;
+            }
+          }
+
+          if (yaw !== 0) {
+            const wx = nx * cosY + nz * sinY;
+            const wz = -nx * sinY + nz * cosY;
+            nx = wx;
+            nz = wz;
+          }
+
+          this.v3.set(nx, ny, nz);
+          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, pen, box.friction ?? groundFriction);
+        }
+      }
+
+      // 3. Cylinder colliders (pillars, poles)
+      if (cylinders) {
+        for (let ci = 0; ci < cylinders.length; ci++) {
+          const cyl = cylinders[ci];
+          rCur.set(lx, ly, lz).applyQuaternion(b.quat);
+          pWorld.copy(b.pos).add(rCur);
+          if (cyl.minY !== undefined && pWorld.y + radius < cyl.minY) continue;
+          if (cyl.maxY !== undefined && pWorld.y - radius > cyl.maxY) continue;
+          const dx = pWorld.x - cyl.x;
+          const dz = pWorld.z - cyl.z;
+          const minR = cyl.radius + radius;
+          const dSq = dx * dx + dz * dz;
+          if (dSq >= minR * minR || dSq < 1e-8) continue;
+          const d = Math.sqrt(dSq);
+          this.v3.set(dx / d, 0, dz / d);
+          this.resolvePointContact(b, lx, ly, lz, pWorld, this.v3, minR - d, cyl.friction ?? groundFriction);
+        }
+      }
+    }
+  }
+
+  private resolvePointContact(
+    b: ArticulatedBodyLink,
+    lx: number,
+    ly: number,
+    lz: number,
+    pWorld: THREE.Vector3,
+    normal: THREE.Vector3,
+    pen: number,
+    friction: number,
+  ): void {
+    b.inContact = true;
+    b.lastContactPoint.copy(pWorld);
+
+    const r = this.v4.set(lx, ly, lz).applyQuaternion(b.quat);
+    const w = this.positionalInvMass(b, r, normal);
+    if (w < 1e-9) return;
+
+    const lambdaN = pen / w;
+    // Normal positional correction
+    const pN = this.v5.copy(normal).multiplyScalar(lambdaN);
+    b.pos.addScaledVector(pN, b.invMass);
+    const rxP = this.v6.crossVectors(r, pN);
+    this.applyWorldInvInertia(b, rxP, this.v7);
+    this.applyAngularDelta(b.quat, this.v7);
+
+    // Tangential Coulomb friction from displacement since prev step
+    if (friction <= 0) return;
+    const pPrev = this.v6.set(lx, ly, lz).applyQuaternion(b.prevQuat).add(b.prevPos);
+    const disp = this.v5.subVectors(pWorld, pPrev);
+    // Remove normal component
+    disp.addScaledVector(normal, -disp.dot(normal));
+    const tLen = disp.length();
+    if (tLen < 1e-6) return;
+
+    const tDir = disp.multiplyScalar(1 / tLen);
+    const wT = this.positionalInvMass(b, r, tDir);
+    if (wT < 1e-9) return;
+    const lambdaT = Math.min(tLen / wT, friction * lambdaN);
+    const pT = this.v5.copy(tDir).multiplyScalar(-lambdaT);
+    b.pos.addScaledVector(pT, b.invMass);
+    const rxPt = this.v6.crossVectors(r, pT);
+    this.applyWorldInvInertia(b, rxPt, this.v7);
+    this.applyAngularDelta(b.quat, this.v7);
+  }
+
+  private solveSelfCollisions(): void {
+    for (let i = 0; i < SELF_COLLISION_PAIRS.length; i++) {
+      const [ia, ib, minDist] = SELF_COLLISION_PAIRS[i];
+      const a = this.bodies[ia];
+      const b = this.bodies[ib];
+      const dx = b.pos.x - a.pos.x;
+      const dy = b.pos.y - a.pos.y;
+      const dz = b.pos.z - a.pos.z;
+      const dSq = dx * dx + dy * dy + dz * dz;
+      if (dSq >= minDist * minDist || dSq < 1e-8) continue;
+      const d = Math.sqrt(dSq);
+      const wSum = a.invMass + b.invMass;
+      const corr = ((minDist - d) * 0.45) / (d * wSum);
+      a.pos.x -= dx * corr * a.invMass;
+      a.pos.y -= dy * corr * a.invMass;
+      a.pos.z -= dz * corr * a.invMass;
+      b.pos.x += dx * corr * b.invMass;
+      b.pos.y += dy * corr * b.invMass;
+      b.pos.z += dz * corr * b.invMass;
+    }
+  }
+
+  private applyJointVelocityDamping(h: number): void {
+    const dScale = this.config.dampingScale;
+    if (dScale <= 0) return;
+    for (let i = 0; i < this.joints.length; i++) {
+      const j = this.joints[i];
+      const m = this.motors[i];
+      const damp = Math.min(0.85, m.damping * dScale * 6 * h);
+      if (damp <= 1e-5) continue;
+      const a = this.bodies[j.parent];
+      const b = this.bodies[j.child];
+      // Relative angular velocity damped equally and oppositely
+      this.v1.subVectors(b.angVel, a.angVel).multiplyScalar(damp);
+      b.angVel.addScaledVector(this.v1, -0.5);
+      a.angVel.addScaledVector(this.v1, 0.5);
+    }
+  }
+}
