@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixes: terrain patch borders, virtual shadow maps after a camera move
+- **Terrain:** dark lines traced every quadtree patch border. `buildTileGeometry` computed vertex normals after adding the skirts, which bent the edge normals that the vertex stage still reads (shadow normal bias). Tile normals are now all up (`terrainLod.ts`); the Terrain feature page drops its workaround.
+- **Virtual shadow maps:** cached pages were read with a depth origin that had moved on since they were baked, showing large wrong dark blocks after the camera moved. The light-space depth origin now snaps (30 m) and is part of each tier's page key, and a tier's matrix only changes when its pages are re-baked (`virtualShadowMaps.ts`). The Shadows page drops `invalidateAll()` on camera jumps and gains a camera drift. The per-frame bake cap is documented as it is: 4 pages (one tier).
+
+### Fixes: GI bounce colour, lightning under volumetric clouds
+- **GI:** the bounce was tinted by each surface's lit colour, so sky-lit shade got a bluish lift and colour bleeding was weak. With GI on, the normals pre-pass now writes an RGBA8 `albedo` attachment (`SurfaceAlbedoNode` in `gi.ts`) and the composite multiplies the bounce by it. New `gi.uniforms.uStrength` (live), and the probes relight quickly when the sun or sky colours change, not only when the sun moves.
+- **Lightning:** under a volumetric cloud deck the bolt vanished, because the cloud composite dimmed it by the whole ray's transmittance. The part of the bolt below the cloud base is now drawn in a front layer the composite adds after the clouds (one extra draw while a bolt is lit). Also fixes a faint streak drawn straight down from every branch tip.
+
 ### Fixes: SSR reflectivity on shared shaders, volumetric light with a still camera
 - **SSR:** the pre-pass baked each material's `userData.reflectivity` and roughness into its shader, but three keys a program by node properties only, so plain materials with the same settings shared one program and got the first one's values (a reflective floor could read reflectivity 0). Constant reflectivity (a number or `float(…)`) and the roughness now reach the pre-pass as per-object uniforms (one program, no rebuild to change them); a reflectivity node graph is still compiled in and is now part of the material's program key. `userData.reflectivity` and `userData.ssrRoughness` are documented in `docs/GUIDE.md`, which also no longer says `setSsr` has no strength (it fades through `uSsrStrength`).
 - **Volumetric light:** `VolShadow` remembered the view of the prewarm's record frames, which draw nothing, so with a still camera and sun its sun depth map was never drawn: uniform haze, no shafts. Prewarm frames now leave the map to be drawn again on the first live frame (`VolShadow.invalidate()`).
@@ -14,7 +22,7 @@
 ### 7.0 split, Step 4: Render Lab exhibits moved out of the engine
 - **Breaking:** `buildPavilionInterior`/`PAVILION`, `buildBatchG` and the rest of `advancedMaterials`, `buildCarShowcase`, `buildCharacterSystem`/`plazaObstacles`, `buildClothSystem`, Render Lab's `BenchmarkRunner`/`BENCH_SCENARIOS`, and `buildBoat` are no longer exported from `fresnel-engine/webgpu` (or `gpu.*`). They now live in `examples/render-lab/exhibits/`; copy them into your project if you used them.
 - Still exported: `BENCH_TARGETS`, `formatBenchReport`, `loadBaseline`/`saveBaseline`/`clearBaseline` (`tools/benchTypes`), `metamaterialPaintColor`, `retroreflectEmissive` (`materials/opticalEffects`) and `WakeField` (`water/water`). The car showcase now uses the engine's copy of the paint and retroreflector nodes instead of its own duplicate.
-- `compute/perfLab.ts` and `compute/computeGpu.ts` follow once `post/post.ts` no longer imports them.
+- `compute/perfLab.ts` and `compute/computeGpu.ts` stay in `src/` for now; with Steps 1–2 done nothing in the engine imports them, so they can follow.
 
 ### Docs: sky, clouds and fog todo
 - New `docs/SKY_CLOUDS_TODO.md`: 15 open items from comparing the cloud, atmosphere and fog code with Hillaire's Frostbite 2016 course notes and Bauer's RDR2 SIGGRAPH 2019 talk (cloud-aware sky irradiance probes, far fog tier, clouds affecting aerial perspective, energy-conserving octave fix, and more), with what is already done and a suggested order.
