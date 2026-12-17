@@ -12,6 +12,10 @@ import {
 import { ROOF_NEON_BY_DISTRICT, SHOP_NEON_COLOURS } from '../../curbside-city/lookData';
 import { CurbsideEnergyBloom } from '../../look-grade/curbsideBloom';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('colour-grade', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 /** Curbside's sky keys at an hour: the grade's exposure and how night it is. */
 const skyAt = createSkyState();
@@ -19,13 +23,14 @@ const sampleGradeTimePreset = (h: number) => sampleSky(h, skyAt);
 
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NoToneMapping;
 document.body.appendChild(renderer.domElement);
 
+await load.step('scene');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.5, 220);
 camera.position.set(0, 10.5, 26);
@@ -194,6 +199,7 @@ function drawFrame(now: number): void {
 
 // Compile the whole chain (scene, bloom passes, composite) before the first shown frame, then apply the URL's values.
 drawFrame(performance.now());
+await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 
@@ -210,6 +216,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, hour }),

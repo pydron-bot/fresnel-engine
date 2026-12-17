@@ -9,6 +9,10 @@ import {
   addClusteredLighting, ClusteredLightManager, GamePipeline, GameSky, type ClusteredLightHandle,
 } from '../../../src/webgpu';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('clustered-lighting', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05070e);
@@ -18,9 +22,11 @@ camera.lookAt(0, 2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: (m) => {
+    load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
+await load.step('scene');
 const sky = new GameSky(scene, pipeline, { hour: 23.0 });
 const clustered = new ClusteredLightManager({ gridX: 16, gridY: 9, gridZ: 16, zNear: 0.5, zFar: 140, tier: pipeline.tier });
 
@@ -134,7 +140,8 @@ const lab = createLab('clustered-lighting', [
 lab.setBackend(pipeline.backendName);
 
 setLightCount(254); // build the largest fleet first so every material and marker is compiled before the first frame
-await pipeline.prewarm({ includeHidden: true });
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
 lab.apply();
 
 let frames = 0;
@@ -173,6 +180,7 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   pipeline, clustered, lab,

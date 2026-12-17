@@ -12,6 +12,10 @@ import { abs, color, float, floor, fract, max, mix, positionWorld } from 'three/
 import { EngineLoop } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('post-optics', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.2, 600);
@@ -25,9 +29,11 @@ const pipeline = await GamePipeline.create(scene, camera, {
   settings: { froxelFog: false, clouds: 'off', bloom: 'energy-conserving' },
   bloomStrength: 0.6,
   onFatal: (m) => {
+    load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
+await load.step('scene');
 // Portrait screens: widen the vertical field of view so the hall's width (about 48° across) still fits.
 const fitFov = () => {
   const aspect = innerWidth / Math.max(1, innerHeight);
@@ -218,7 +224,8 @@ lab.setBackend(pipeline.backendName);
 // apply again after it (idempotent) as every page does.
 lab.apply();
 sky.update(camera.position, 0);
-await pipeline.prewarm({ runtimeEffects: ['ssr'] });
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, runtimeEffects: ['ssr'] });
 lab.apply();
 
 let frames = 0;
@@ -256,6 +263,7 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   state,

@@ -1,0 +1,31 @@
+/* The feature pages' loading screen (#lab-loader). Linked from each page's index.html so it is styled before any
+   JavaScript loads; loading.ts fills in the steps and fades it out. */
+html, body { background: #070a12; }
+#lab-loader { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
+  padding: max(20px, env(safe-area-inset-top, 20px)) 20px max(20px, env(safe-area-inset-bottom, 20px));
+  background: radial-gradient(circle at 30% 20%, #17253a, #070a12 70%); color: #e8eef8;
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; opacity: 1; transition: opacity 0.35s ease; }
+#lab-loader.ll-hide { opacity: 0; pointer-events: none; }
+#lab-loader .ll-card { width: min(380px, 100%); }
+#lab-loader .ll-kicker { font-size: 11px; letter-spacing: 0.8px; text-transform: uppercase; color: #7f92a9; }
+#lab-loader .ll-title { font-size: 22px; font-weight: 700; color: #7fd8ff; margin: 2px 0 14px; }
+#lab-loader .ll-step { color: #cfe0f4; min-height: 1.45em; font-variant-numeric: tabular-nums; }
+#lab-loader .ll-bar { height: 6px; margin: 8px 0 14px; border-radius: 999px; background: rgba(255,255,255,0.1); overflow: hidden; }
+#lab-loader .ll-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: #2674d8;
+  transition: width 0.25s ease; }
+#lab-loader .ll-steps { list-style: none; margin: 0; padding: 0; font-size: 12.5px; color: #627389; }
+#lab-loader .ll-steps li { padding: 2px 0 2px 20px; position: relative; }
+#lab-loader .ll-steps li::before { content: '○'; position: absolute; left: 0; }
+#lab-loader .ll-steps li.on { color: #e8eef8; }
+#lab-loader .ll-steps li.on::before { content: '◉'; color: #79beff; animation: ll-pulse 1s ease-in-out infinite alternate; }
+#lab-loader .ll-steps li.ok { color: #93a6bd; }
+#lab-loader .ll-steps li.ok::before { content: '✓'; color: #6fd49a; }
+#lab-loader.ll-failed .ll-step { color: #fca5a5; }
+#lab-loader.ll-failed .ll-bar > i { background: #ef4444; }
+#lab-loader .ll-error { margin-top: 12px; padding: 10px; border-radius: 8px; background: rgba(239,68,68,0.12);
+  color: #fecaca; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+@keyframes ll-pulse { from { opacity: 0.45; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  #lab-loader, #lab-loader .ll-bar > i { transition: none; }
+  #lab-loader .ll-steps li.on::before { animation: none; }
+}

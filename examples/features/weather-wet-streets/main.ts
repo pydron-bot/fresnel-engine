@@ -11,10 +11,14 @@ import {
   createSeeThroughUniforms, seeThroughAlphaNode, fireworksLevel, FIREWORKS_COLOURS, searchlightHeading, sprinklerOn, sprinklerAngle,
 } from '../../../src/index';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('weather-wet-streets', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -22,6 +26,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
+await load.step('scene');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0b1020);
 const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.5, 250);
@@ -151,6 +156,7 @@ lab.setBackend(info.backendName);
 setMode('rain');
 
 // Every mesh is visible here, so every material compiles before the first frame; the toggles only hide them afterwards.
+await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 applying = false;
@@ -208,6 +214,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, mode, hour, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),

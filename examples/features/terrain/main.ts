@@ -11,11 +11,15 @@ import { clamp, Fn, mix, modelViewProjection, normalize, positionLocal, pow, uni
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { backendFromUrl, gpu, tierFromUrlOrDevice } from '../../../src/index';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('terrain', [STAGE.renderer, STAGE.assets, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 const tier = tierFromUrlOrDevice();
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 const DPR_CAP = { phone: 1, low: 1.25, medium: 1.5, high: 2, ultra: 2 }[tier];
@@ -81,8 +85,12 @@ const hemi = new THREE.HemisphereLight(0xbcd4ff, 0x4a4030, 0.75);
 scene.add(hemi);
 
 // ---- the engine's terrain stack
+await load.step('assets');
+const stopDownloads = load.trackDownloads();
 gpu.setGpuAssetBase('../../assets/render-lab/');
 const { pbr } = await gpu.buildPbrLibraryAsync(renderer);
+stopDownloads();
+await load.step('scene');
 const surface = gpu.createSurfaceUniforms();
 surface.uDecals.value = 0; // the built-in moss decals sit at Render Lab's coordinates
 const maps = gpu.buildTerrainMaps(world);
@@ -264,6 +272,7 @@ placeOnPath(0);
 camera.updateMatrixWorld();
 qt.update(camera, { enabled: true, culling: true, lodDebug: false });
 vt.update(renderer, camera, true, false);
+await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 qt.material.wireframe = true;
 await renderer.compileAsync(scene, camera);
@@ -306,6 +315,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({

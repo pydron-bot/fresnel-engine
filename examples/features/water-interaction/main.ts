@@ -8,10 +8,14 @@ import {
   backendFromUrl, gpu, tierFromUrlOrDevice, WaterDisturbers, WATER_DISTURBER_CAPS, type WaterBodyInput,
 } from '../../../src/index';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('water-interaction', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -22,6 +26,7 @@ const tier = tierFromUrlOrDevice();
 
 const CX = 12;
 const CZ = -2;
+await load.step('scene');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a1220);
 const camera = new THREE.PerspectiveCamera(48, innerWidth / innerHeight, 0.4, 240);
@@ -82,6 +87,7 @@ const lab = createLab('water-interaction', [
 ], { tier });
 lab.setBackend(info.backendName);
 
+await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 
@@ -147,6 +153,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({

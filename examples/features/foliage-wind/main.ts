@@ -9,6 +9,10 @@ import * as THREE from 'three/webgpu';
 import { Fn, positionWorld, texture, uniform, vec2, vec3, vertexColor } from 'three/tsl';
 import { backendFromUrl, gpu, tierFromUrlOrDevice, FoliageSystem, WindField } from '../../../src/index';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('foliage-wind', [STAGE.renderer, STAGE.assets, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 /** TSL node graphs mix many node types; typed loosely like the engine's own foliage modules. */
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,7 +24,7 @@ const SET: 'full' | 'light' = params.get('set') === 'light' ? 'light' : 'full';
 
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, phone ? 1.5 : 2));
@@ -54,8 +58,12 @@ const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x4a5a30, 1.5);
 scene.add(sun, hemi);
 
 // The engine's foliage textures (bark, needles, leaf cards, grass blades) live with Render Lab's assets.
+await load.step('assets');
+const stopDownloads = load.trackDownloads();
 gpu.setGpuAssetBase('../../assets/render-lab/');
 const { pbr } = await gpu.buildPbrLibraryAsync(renderer);
+stopDownloads();
+await load.step('scene');
 
 // Ground: tiled grass albedo × a meadow/forest-floor vertex tint × a season tint.
 const groundGeo = new THREE.PlaneGeometry(640, 640, 160, 160);
@@ -245,6 +253,7 @@ gpuWind?.update(0, 0, windStrength, camera, NO_BOAT);
 forest?.update(camera, forestOpts());
 grass?.update(camera, grassOpts(0));
 light?.setLighting(sunDir, sunColor, 0);
+await load.step('shaders');
 await renderer.compileAsync(scene, camera);
 lab.apply();
 
@@ -299,6 +308,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({

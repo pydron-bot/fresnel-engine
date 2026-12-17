@@ -9,6 +9,10 @@ import * as THREE from 'three/webgpu';
 import { EngineLoop } from '../../../src/index';
 import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('sky-day-night', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
 
 const scene = new THREE.Scene();
 // Eye height on a valley floor; the near plane keeps the post chain's sky test (depth ≥ 0.9995 ≈ 2000 × near) past
@@ -18,9 +22,11 @@ camera.position.set(0, 1.7, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: (m) => {
+    load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
+await load.step('scene');
 const sky = new GameSky(scene, pipeline, {
   hour: 17.75,
   // Reflections and the ambient fill come from the sky the viewer sees (sunset colours included).
@@ -224,7 +230,8 @@ for (let i = 0; i < 4; i++) {
 for (let i = 0; i < 90; i++) sky.contrails.update(1, camera.position);
 aimCamera();
 sky.update(camera.position, 0);
-await pipeline.prewarm({ includeHidden: true });
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
 lab.apply();
 sky.update(camera.position, 0); // the URL's hour: start already facing its sun
 centre = targetAzimuth();
@@ -258,6 +265,7 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   pipeline, sky, lab,

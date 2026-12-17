@@ -17,6 +17,10 @@ import { GamePipeline, GameSky } from '../../../src/webgpu';
 import { CarPartDebris, DebrisSystem, ParticleSystem } from '../../../src/index';
 import { DynamicFlashLights } from '../../../src/webgpu/stylized/flashLights';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('explosions', [STAGE.renderer, STAGE.scene, STAGE.assets, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
 import { CurbsideCarDamage } from '../../curbside-city/carDamage';
 
 const params = new URLSearchParams(location.search);
@@ -27,9 +31,11 @@ camera.lookAt(0, 2.2, 0);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: (m) => {
+    load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
+await load.step('scene');
 let dayHour = Number(params.get('hour') ?? 17.2);
 const sky = new GameSky(scene, pipeline, { hour: dayHour });
 
@@ -64,6 +70,8 @@ for (const x of [-10, 4, 18]) {
 const CAR_SPOTS: [number, number, number][] = [[-6, 0, 0.5], [0.5, 0, 2], [7, 0, -0.5]];
 const charred = new THREE.MeshStandardNodeMaterial({ color: 0x15120f, roughness: 0.95, metalness: 0.1 });
 const cars: { live: THREE.Object3D; wreck: THREE.Object3D; x: number; z: number; paint: THREE.Color }[] = [];
+await load.step('assets');
+const stopDownloads = load.trackDownloads();
 try {
   const gltf = await new GLTFLoader().loadAsync('../../assets/curbside/vehicles.glb');
   const kids = gltf.scene.children.filter((c) => c.type !== 'Light');
@@ -205,7 +213,9 @@ const lab = createLab('explosions', [
 lab.setBackend(pipeline.backendName);
 
 // ---- compile everything before the first frame (the wrecks, the lights, the effects' late pass)
-await pipeline.prewarm({ includeHidden: true });
+stopDownloads();
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
 lab.apply();
 
 let frames = 0;
@@ -235,6 +245,7 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+await load.done();
 
 const auto = params.get('auto');
 if (auto) trigger(auto);

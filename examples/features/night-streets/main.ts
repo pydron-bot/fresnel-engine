@@ -8,10 +8,14 @@ import {
   backendFromUrl, gpu, LampStreakOverlay, SteamVentRenderer, LAMP_HEIGHT, LAMP_COLOR_HEX, type LampHead, type SteamVent,
 } from '../../../src/index';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('night-streets', [STAGE.renderer, STAGE.scene, STAGE.shaders]);
+await load.step('renderer');
 
 const info = await gpu.createGpuRenderer({
   forceWebGL: backendFromUrl() === 'webgl',
-  onFatal: (m) => { document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;left:12px;bottom:12px;color:#fca5a5">${m}</pre>`); },
+  onFatal: load.fail,
 });
 const renderer = info.renderer;
 renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -19,6 +23,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.appendChild(renderer.domElement);
 
+await load.step('scene');
 const scene = new THREE.Scene();
 const NIGHT_SKY = new THREE.Color(0x070a14);
 const DAY_SKY = new THREE.Color(0x6ba7e0);
@@ -99,6 +104,7 @@ lab.setBackend(info.backendName);
 lab.setActiveButton('wet');
 
 // The overlays hide themselves by day; compile them in their drawn state, then restore.
+await load.step('shaders');
 const restoreStreaks = lampStreaks.forPrewarm();
 const restoreSteam = steam.forPrewarm();
 await renderer.compileAsync(scene, camera);
@@ -134,6 +140,7 @@ function frame(now: number): void {
   }
 }
 requestAnimationFrame(frame);
+await load.done();
 
 (globalThis as { __fresnel?: unknown }).__fresnel = {
   stats: () => ({ backend: info.backendName, frames, draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles, streaks: lampStreaks.mesh.count }),

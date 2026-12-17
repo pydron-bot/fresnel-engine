@@ -13,6 +13,10 @@ import {
   type GiMode, type GlobalSdf, type SdfSample,
 } from '../../../src/webgpu';
 import { createLab } from '../shell';
+import { STAGE, startLoading } from '../loading';
+
+const load = startLoading('shadows-gi', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
+await load.step('renderer');
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -38,9 +42,11 @@ const pipeline = await GamePipeline.create(scene, camera, {
   tier,
   settings: { giMode: initGi, shadows: initShadows, view: initView === 'GI probes' ? 'final' : initView },
   onFatal: (m) => {
+    load.fail(m);
     document.body.insertAdjacentHTML('beforeend', `<pre style="position:fixed;inset:auto 10px 10px 10px;color:#fca5a5;white-space:pre-wrap">${m}</pre>`);
   },
 });
+await load.step('scene');
 const sky = new GameSky(scene, pipeline, { clouds: false });
 sky.sunOverride = { azimuth: 140, elevation: 55 };
 
@@ -248,7 +254,8 @@ lab.setBackend(pipeline.backendName);
 
 placeCamera();
 gi.uniforms.uGiMode.value = GI_UNIFORM[giMode];
-await pipeline.prewarm({ includeHidden: true });
+await load.step('shaders');
+await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
 lab.apply();
 
 const zen = new THREE.Color();
@@ -291,6 +298,7 @@ const loop = new EngineLoop({
   },
 });
 loop.start();
+await load.done();
 
 addEventListener('resize', () => {
   pipeline.resize();
