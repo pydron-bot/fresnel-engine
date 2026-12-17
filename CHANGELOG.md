@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.9.0
+
+### Active Ragdolls & DMS Lab: GTA-Style Behavior Presets, Manual Control & Lightweight Skybox
+- Added `DMS_PRESETS` / `applyDmsPreset()` (`src/physics/dmsPresets.ts`, exported from `fresnel-engine/characters`) with 23 GTA IV/V-style Euphoria behavior presets (`bodyBalance`, `staggerFall`, `yanked`, `shot`, `shotSnap`, `shotShockSpin`, `shotFallToKnees`, `shotInGuts`, `shotFromBehind`, `catchFall`, `highFall`, `rollDownStairs`, `braceForImpact`, `bodyFoetal`, `electrocute`, `onFire`, `bodyWrithe`, `grab`, `upperBodyFlinch`, `diveRoll`, `vault`, `spinRecovery`, `bodyRelax`) + `tests/dmsPresets.test.ts`.
+- Wired the 23-preset selector (`KeyP` to trigger), manual hero control via keyboard (`WASD`/Arrows + `Shift` sprint + `Space` jump), mouse orbit follow camera, and `TouchControls` (auto-shown on touch devices + toggleable on desktop) into `examples/features/active-ragdoll/`.
+- Replaced `GameSky` in `examples/features/active-ragdoll/` with a lightweight gradient skybox + directional sun & hemisphere fill for faster startup and cleaner physics inspection.
+
 ## 7.8.0
 
 ### Dynamic Motion Synthesis — Phase 4: Lightweight Learned Policy & Latent Motion Manifolds
