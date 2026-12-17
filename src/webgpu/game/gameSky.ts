@@ -496,6 +496,8 @@ export class GameSky implements PipelineSkySource {
     this.atmosphere = buildAtmosphere(scene, NO_DEPTH);
     this.cloudSystem = opts.clouds === false ? null : buildCloudSystem(scene);
     const cs = this.cloudSystem;
+    // The part of a bolt in front of the clouds, which the post chain's cloud composite adds back over them.
+    if (cs) cs.boltsFront = this.lightning.front;
     this.clouds = cs
       ? {
           injectCloudShadows: (material: THREE.Material) => {

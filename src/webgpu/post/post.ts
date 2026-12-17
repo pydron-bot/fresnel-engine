@@ -35,7 +35,7 @@ import { CLOUD_BASE, CLOUD_SKY_DEPTH, VolumetricCloudsNode, type CloudSystem } f
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
 import { TERRAIN_HALF, TERRAIN_SIZE } from '../terrain/terrainLod';
 import { RestirDiNode, type ExtraLights } from '../lighting/advancedLights';
-import { ScreenSpaceGiNode, type GiSystem } from '../lighting/gi';
+import { GI_BOUNCE_GAIN, ScreenSpaceGiNode, SurfaceAlbedoNode, type GiSystem } from '../lighting/gi';
 import { buildBatchHDebugNode, SoftwareVrsNode, type PathTracePostInputs, type VrsPostInputs } from './vrs';
 import {
   applyColourSpaceAndWb, buildTaaRejectionView, CinematicDofNode, Fsr1Node, kelvinWhiteBalanceGain, LocalTonemapNode, TaauNode,
@@ -748,8 +748,11 @@ export function buildPost(
     prePass.transparent = false;
     if (needNormal || ssrOn || roughView) {
       const pre: Record<string, N> = { output: vec4(normalView, 1) };
+      // GI tints its bounce by the surface's albedo: one 8-bit RGBA attachment (4 B a pixel) on the opaque pre-pass.
+      if (giOn) pre.albedo = new SurfaceAlbedoNode();
       if (ssrOn || roughView) pre.reflectivity = new SurfaceSsrNode();
       prePass.setMRT(mrt(pre));
+      if (giOn) prePass.getTexture('albedo').type = THREE.UnsignedByteType;
     } else {
       // When neither GTAO, SSR nor normals view is active, skip normal shading (POM, mud slopes) in the pre-pass.
       const depthOnly = own(new THREE.MeshBasicNodeMaterial({ colorWrite: false }));
@@ -768,6 +771,7 @@ export function buildPost(
   const flatPreDepth: N = prePass ? texture(prePass.renderTarget.depthTexture!) : null;
   const flatPreNormal: N = prePass && needNormal ? texture(prePass.renderTarget.texture) : null;
   const normal = needNormal ? prePass!.getTextureNode('output') as N : null;
+  const albedoTex = giOn ? prePass!.getTextureNode('albedo') as N : null;
   const vel = needVelocity ? scenePass.getTextureNode('velocity') as N : null;
   const sceneColor: N = scenePass.getTextureNode('output');
   let color: N = sceneColor;
@@ -1034,13 +1038,14 @@ export function buildPost(
       const wp0 = uCamWorld.mul(vec4(vp0, 1.0)).xyz.toVar();
       const g = giOut.toVar();
       const dry = float(1.0).sub(uUnderWater);
-      // Approximate local diffuse albedo for energy-balanced multi-bounce injection (warm cobbles, red knot, travertine)
       const c0 = c.rgb.toVar();
-      const l0 = max(max(c0.r, max(c0.g, c0.b)), float(0.18));
-      const estAlb = clamp(c0.div(l0).mul(0.58), vec3(0.12), vec3(0.75));
+      // Diffuse reflection of the indirect light: irradiance × the surface's own albedo (pre-pass MRT). It used to be
+      // × the lit colour's hue, so a shaded surface under a blue sky took its bounce blue and red only bled as red
+      // as the receiver already was.
+      const alb = albedoTex!.rgb;
       // Fade GI gracefully past 85 m where far hills transition to atmospheric aerial perspective
       const distFade = float(1.0).sub(smoothstep(55.0, 95.0, vp0.z.negate()));
-      const bounce = g.rgb.mul(estAlb).mul(0.46).mul(distFade).mul(dry);
+      const bounce = g.rgb.mul(alb).mul(GI_BOUNCE_GAIN).mul(giSys.uniforms.uStrength).mul(distFade).mul(dry);
       // F6: Reflection probe irradiance re-fit under the colonnade / pavilion interior volumes (localIrr / plazaProbeIrr)
       const localLuma = dot(g.rgb, vec3(0.2126, 0.7152, 0.0722));
       const irrRatio = clamp(localLuma.div(max(giSys.uniforms.uPlazaIrr, float(0.08))), 0.42, 1.15);
@@ -1125,6 +1130,13 @@ export function buildPost(
   if (cloudsOn) {
     cloudsNode = own(new VolumetricCloudsNode(clouds!, flatPreDepth ?? depthOf(), { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos }, cloudCostView, !!flatPreDepth));
     const sceneDepthTex = s.aa !== 'MSAA 4×' ? scenePass.getTextureNode('depth') as N : null;
+    // Lightning: the scene pass drew the whole bolt on the sky, and `c · T` below dims it by the WHOLE ray's cloud,
+    // including the deck far behind it. Its part in front of the clouds (below their base) is drawn again into its own
+    // texture (sky/lightning.ts `front`; only while a bolt is lit) and added back as `front · (1 − T)`, which makes it
+    // `front` in full; the in-cloud part stays dimmed by the cloud.
+    const boltPass = final && clouds!.boltsFront ? own(new LateLayerPassNode(clouds!.boltsFront, camera, () => postPrewarming)) : null;
+    if (boltPass) (boltPass as N).diagName = 'lightning in front of clouds';
+    const boltTex = boltPass ? boltPass.getTextureNode('output') as N : null;
     const c = color, cl = cloudsNode as N;
     color = cloudCostView ? vec4(cl.rgb, 1) : Fn(() => {
       const d = depthOf().r;
@@ -1138,7 +1150,9 @@ export function buildPost(
       const dirSky = normalize(uCamWorld.mul(vec4(vpSky, 1.0)).xyz.sub(uCamPos));
       const snellMask = smoothstep(0.60, 0.80, dirSky.y);
       const uwCloudW = mix(float(1.0), snellMask.mul(0.55), uUnderWater);
-      const comp = mix(c.rgb, c.rgb.mul(cv.a).add(cv.rgb), uwCloudW);
+      const overClouds: N = c.rgb.mul(cv.a).add(cv.rgb);
+      const withBolt: N = boltTex ? overClouds.add(boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(cv.a))) : overClouds;
+      const comp = mix(c.rgb, withBolt, uwCloudW);
       return select(showCloud, vec4(comp, c.a), c);
     })();
   }

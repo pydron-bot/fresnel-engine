@@ -70,15 +70,29 @@ export function buildNodeMaterial(
   scene: THREE.Scene,
   camera: THREE.Camera,
   backend: 'wgsl' | 'glsl',
-  opts: { material?: THREE.Material; velocity?: boolean } = {},
+  opts: { material?: THREE.Material; velocity?: boolean; mrt?: Record<string, THREE.Node> } = {},
 ): BuiltNodeMaterial {
   const r = getRenderer(backend);
   const prevMrt = r.getMRT();
+  const prevTarget = r.getRenderTarget();
+  let target: THREE.RenderTarget | null = null;
   if (opts.velocity) r.setMRT(mrt({ output, velocity }));
+  if (opts.mrt) {
+    // A pass's MRT (e.g. the post chain's pre-pass): the outputs are only built into a render target with those textures.
+    const names = Object.keys(opts.mrt);
+    target = new THREE.RenderTarget(1, 1, { count: names.length });
+    names.forEach((n, i) => { target!.textures[i].name = n; });
+    r.setMRT(mrt(opts.mrt));
+    r.setRenderTarget(target);
+  }
   try {
     return buildWith(r, object, scene, camera, backend, opts.material);
   } finally {
     r.setMRT(prevMrt);
+    if (target) {
+      r.setRenderTarget(prevTarget);
+      target.dispose();
+    }
   }
 }
 
