@@ -6,7 +6,7 @@
  *
  *   node scripts/bench.mjs [--page=curbside-city] [--backend=webgpu|webgl|both] [--tiers=phone,medium,high]
  *     [--scenarios=idle,drive] [--isolate] [--quick] [--no-warm] [--query=map=lowkey] [--out=DIR] [--port=4320]
- *     [--ci] [--budget=0] [--node-budget=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…]
+ *     [--ci] [--budget=0] [--node-budget=N] [--timeout=900] [--dist=DIR] [--extra=webgpu:high:idle,…] [--viewport=640x360]
  *
  * --extra    more page loads after the main matrix, each `backend:tier:scenario+scenario` (e.g. `webgpu:high:idle`:
  *            the CI's high-tier pass — SSR, motion blur and the instancing velocity path the phone tier never builds).
@@ -45,6 +45,16 @@ const timeoutMs = Number(args.timeout ?? 900) * 1000;
 const ci = args.ci === 'true';
 const out = args.out ?? null;
 if (out) mkdirSync(out, { recursive: true });
+const viewport = args.viewport
+  ? (() => {
+      const [w, h] = args.viewport.toLowerCase().split('x').map(Number);
+      if (!w || !h) {
+        console.error(`Invalid --viewport=${args.viewport} (expected WxH, e.g. 640x360)`);
+        process.exit(2);
+      }
+      return { width: w, height: h };
+    })()
+  : { width: 960, height: 540 };
 
 const IGNORE = [
   /Failed to load resource: the server responded with a status of/i,
@@ -74,7 +84,7 @@ if (!ready) {
 /** One page load: returns { report, errors }. */
 async function runPage(backend, tier, names) {
   const b = await launchGpuBrowser('vulkan');
-  const ctx = await b.newContext({ viewport: { width: 960, height: 540 } });
+  const ctx = await b.newContext({ viewport });
   const pg = await ctx.newPage();
   const errors = [];
   pg.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));

@@ -1,8 +1,9 @@
-# Verifies Fresnel Engine on every push and pull request: typechecks engine + demos + tests,
-# runs the Vitest suite, builds the npm library and all demos, and drives every demo headlessly
-# (Chromium, WebGPU and WebGL 2 backends via SwiftShader) failing on any console/runtime error, and runs a short
-# Curbside benchmark that fails when gameplay compiles pipelines or rebuilds the post chain after warm-up.
-# Pushes to main then publish dist-demo/ to GitHub Pages (vite base './' keeps paths relative).
+# Verifies Fresnel Engine on every push and pull request:
+#  1. `build`: typechecks engine + demos + tests, runs the Vitest suite, builds the npm library & demos,
+#     and uploads `dist-demo/` once for downstream jobs and GitHub Pages.
+#  2. `smoke` (4 parallel shards: 2× WebGPU + 2× WebGL 2) and `bench` (3 parallel runs: webgpu:phone,
+#     webgl:phone, webgpu:high) run simultaneously against the built `dist-demo/` under SwiftShader at 640×360.
+#  3. `deploy`: publishes `dist-demo/` to GitHub Pages on pushes to `main` once every check passes.
 name: Build, Test & Deploy to GitHub Pages
 
 on:
@@ -23,8 +24,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    # The smoke test renders every demo on WebGPU and WebGL 2 under SwiftShader (CPU): allow for it, but never hang.
-    timeout-minutes: 75
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,19 +36,11 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run build:demo
-      - run: npx playwright install --with-deps chromium
-      - name: GPU environment (headless WebGPU/WebGL backends)
-        run: node scripts/gpu-info.mjs
-      - run: npm run test:smoke -- --shots=smoke-shots
-      # Curbside benchmark (short, both backends on phone + one WebGPU high-tier pass with SSR / motion blur and a
-      # crowd surge): fails if play compiles a pipeline, rebuilds the post chain or logs an error.
-      - run: npm run bench:ci
-      - if: always()
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: smoke-screenshots
-          path: smoke-shots
-          if-no-files-found: ignore
+          name: dist-demo
+          path: dist-demo
+          retention-days: 1
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
       - if: github.event_name != 'pull_request'
@@ -56,9 +48,79 @@ jobs:
         with:
           path: dist-demo
 
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [webgpu, webgl]
+        shard_idx: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-demo
+          path: dist-demo
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - name: GPU environment (headless WebGPU/WebGL backends)
+        run: node scripts/gpu-info.mjs
+      - run: npm run test:smoke -- --backend=${{ matrix.backend }} --shard=${{ matrix.shard_idx }}/2 --seconds=6 --viewport=640x360 --shots=smoke-shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-screenshots-${{ matrix.backend }}-shard${{ matrix.shard_idx }}
+          path: smoke-shots
+          if-no-files-found: ignore
+
+  bench:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: webgpu-phone
+            args: --backend=webgpu --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
+          - name: webgl-phone
+            args: --backend=webgl --tiers=phone --scenarios=idle,combat,chase,fpview,hoodview,chaseview,fpboom --quick --ci --budget=0 --draw-budget=165 --tri-budget=310000 --viewport=640x360
+          - name: webgpu-high
+            args: --backend=webgpu --tiers=high --scenarios=idle --quick --ci --budget=0 --viewport=640x360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-demo
+          path: dist-demo
+      - name: Cache Playwright Chromium
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: npx playwright install --with-deps chromium
+      - name: Curbside benchmark (${{ matrix.name }})
+        run: node scripts/bench.mjs --page=curbside-city ${{ matrix.args }}
+
   deploy:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: build
+    needs: [build, smoke, bench]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

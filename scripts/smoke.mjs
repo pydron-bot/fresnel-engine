@@ -2,7 +2,7 @@
 /**
  * Headless smoke test for every demo page (run after `npm run build:demo`).
  *
- *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--port=4199]
+ *   node scripts/smoke.mjs [--backend=webgpu|webgl|both] [--seconds=10] [--shots=DIR] [--only=curbside] [--shard=1/2] [--viewport=640x360] [--port=4199]
  *
  * Serves dist-demo/ with `vite preview`, opens each page in Chromium (WebGPU via SwiftShader when no
  * hardware adapter exists), drives a short scripted input sequence, and fails on any console error,
@@ -24,6 +24,21 @@ const backends = backendArg === 'both' ? ['webgpu', 'webgl'] : [backendArg];
 const seconds = Number(args.seconds ?? 10);
 const shots = args.shots;
 const port = Number(args.port ?? 4199);
+const shardArg = args.shard ? args.shard.split('/').map(Number) : null;
+if (shardArg && (shardArg.length !== 2 || !Number.isInteger(shardArg[0]) || !Number.isInteger(shardArg[1]) || shardArg[0] < 1 || shardArg[0] > shardArg[1])) {
+  console.error(`Invalid --shard=${args.shard} (expected 1-based i/n, e.g. 1/2)`);
+  process.exit(2);
+}
+const viewportOverride = args.viewport
+  ? (() => {
+      const [w, h] = args.viewport.toLowerCase().split('x').map(Number);
+      if (!w || !h) {
+        console.error(`Invalid --viewport=${args.viewport} (expected WxH, e.g. 640x360)`);
+        process.exit(2);
+      }
+      return { width: w, height: h };
+    })()
+  : null;
 
 /**
  * Page path, extra query, and a scripted input sequence that exercises gameplay code paths (`lead`: the key held
@@ -71,7 +86,9 @@ const PAGES = [
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
   { name: 'render-lab', path: 'render-lab/index.html', query: 'preset=Low', keys: ['KeyG', 'KeyD'], vulkan: true, waitFrames: 2 },
-].filter((p) => !args.only || p.name.includes(args.only));
+]
+  .filter((p) => !args.only || p.name.includes(args.only))
+  .filter((_, idx) => !shardArg || (idx % shardArg[1]) === (shardArg[0] - 1));
 
 const IGNORE = [
   /Failed to load resource: the server responded with a status of/i, // reported by URL via page.on('response')
@@ -107,7 +124,8 @@ let failures = 0;
 for (const backend of backends) {
   for (const pg of PAGES) {
     const b = await launch(pg.vulkan ? 'vulkan' : 'swiftshader');
-    const ctx = await b.newContext({ viewport: pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 } });
+    const vp = viewportOverride ?? (pg.vulkan ? { width: 960, height: 540 } : { width: 1280, height: 720 });
+    const ctx = await b.newContext({ viewport: vp });
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message.split('\n')[0]}`));
@@ -131,7 +149,7 @@ for (const backend of backends) {
       if (pg.waitFrames) {
         await page.waitForFunction((n) => (globalThis.__fresnel?.stats?.().frames ?? 0) >= n, pg.waitFrames, { timeout: 240_000, polling: 1000 });
       }
-      if (pg.click !== false) await page.mouse.click(pg.vulkan ? 480 : 640, pg.vulkan ? 300 : 400);
+      if (pg.click !== false) await page.mouse.click(Math.round(vp.width * 0.5), Math.round(vp.height * 0.56));
       const per = Math.max(250, ((seconds - 3) * 1000) / Math.max(1, pg.keys.length + 1));
       const lead = pg.lead ?? 'KeyW';
       await page.keyboard.down(lead);
