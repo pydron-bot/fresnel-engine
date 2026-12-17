@@ -1,5 +1,42 @@
 # Changelog
 
+## 7.2.0
+
+### Curbside polish: the world effects wired, the causeways checked
+- **World effects (`examples/curbside-city/curbsideWorldFx.ts`, new):** the four 6.11.0 left unwired, ported 1:1 on
+  the engine's helpers:
+  - midnight fireworks (`render/fireworks.ts`): 23:30–00:45 over downtown (150 m round the middle), set off only over
+    the visible ground, every 0.7 s at full show; 46 × fx-scale streaks per shell on the effects batch (one in nine
+    white), a 9 m flash in the air and a 22 m wash on the road (glow batch, stronger when wet). A top-down camera has
+    them burst at least 5 m under it: the port's on-foot camera (18–25 m) sits lower than the original's (27–31 m);
+  - rooftop searchlights (`world/searchlights.ts`, `look.ts`, `cityMesh.ts`): up to six on downtown's tallest roofs
+    (≥ 9.5 m, 110 m apart, picked on the map's heights, lamps on the drawn roofs), sweeping 60 m beams at night (glow
+    batch) and their housings (one merged mesh, the only new draw);
+  - plaza fountains and lawn sprinklers (`world/parkWater.ts`, `render/waterLook.ts`): one fountain per plaza (plume
+    46/s, eight rim jets 11/s), white by day and lit cyan at night; 13 sprinklers on a 45-of-75 s cycle sweeping ±65°,
+    by day and dry only, phases seeded from the map. They replace the map builder's own spray points;
+  - flyovers (`render/flyovers.ts`): by day a plane, blimp or (Northridge, 40 %) water-bomber passes over every
+    70–140 s, its shadow (fuselage, wings, tail, contrail; the blimp's ellipse and gondola) in the island shaders'
+    cloud shade (`islandEnv.flyer`, `ubFlyerMask`).
+- **Engine (`src/world/worldEffects.ts`):** `planSearchlights` (optional drawn `roof` height), `mapSprinklers`,
+  `flyoverPath`, `flyoverAt`, `Flyovers`. Fixed against the original: `FIREWORKS_COLOURS` (four of six were off) and
+  `steamTintForDistrict` (odd arts vents are pink, not even).
+- **Effects batch (`src/vfx/fxParticles.ts`):** two kinds. `FxKind.STEAM` draws smoke's billowing noise with its tint
+  as the colour it shows (the original's unlit puffs); `FxKind.DROP` is a water streak, lit, `heat` the share of it
+  that adds light. Curbside's vent steam now uses `STEAM` (`CurbsideFx.steam`): wisps, not soft discs.
+- **Snow (`src/vfx/weather.ts`):** over a top-down view's ground each flake is the original's dot, 1.6–3.8 px in
+  radius at 720 p at any distance, fading in and out of its fall, grey-white dimming at night; Curbside's pool is 900
+  flakes (was 280, world-sized).
+- **Map edges:** `tests/causewayEdges.test.ts` runs traffic and walkers together round each bridge (City, Low Key) for
+  90 s on the game's roads: no walker on a deck, no crossing busy on a causeway, no car braking to a stop at a shape
+  node with nothing ahead. In the game (`scripts/world-fx-probe.mjs --views=edges`) two leaks showed on Low Key and
+  are fixed:
+  - city scenes (muggings, buskers, chases…) were staged on causeway pieces (`livingCity.ts`: never a causeway now);
+  - a walker calming down with no sidewalk within 180 m kept the walk they had, however far (`SidewalkCrowdSim
+    .resumeWalking`: the original's 240 m, else no walk, and they stand).
+- **`scripts/world-fx-probe.mjs` (new):** each effect's counters and a shot in the running game, and the bridge check.
+  On hive1's P1000, WebGPU (and late in the session WebGL) lost its device every few minutes in play on builds from
+  before this release too, with the box's swap full; the probe defaults to the phone tier and takes `--query=backend=webgl`.
 ## 7.1.0
 
 ### Curbside UI & story port, Phase 5: full HUD, shop & progress sheets, talk panel, threats

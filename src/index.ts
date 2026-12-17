@@ -574,7 +574,16 @@ export {
   flyoverHours,
   steamTintForDistrict,
   waterRippleFrame,
+  planSearchlights,
+  mapSprinklers,
+  flyoverPath,
+  flyoverAt,
+  Flyovers,
   type SearchlightSpec,
+  type SearchlightBuilding,
+  type SprinklerSpec,
+  type FlyerKind,
+  type FlyoverPath,
 } from './world/worldEffects';
 export {
   WATER_DISTURBER_CAPS,

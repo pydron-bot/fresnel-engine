@@ -134,8 +134,9 @@ describe('Phase 6 standalone engine modules — 1:1 parity with original Curbsid
     expect(evalLagardeRippleCpu(1.2, 3.4, 0.5, 0).ring).toBe(0);
     expect(tyreSprayRate(2, 1)).toBe(0);
     expect(tyreSprayRate(18, 0.8)).toBeGreaterThan(0);
-    expect(steamTintForDistrict('arts', 0)).toEqual([1.0, 0.28, 0.6]);
-    expect(steamTintForDistrict('arts', 1)).toEqual([0.3, 0.85, 1.0]);
+    // `steamLook.ts` ventTints: `i % 2 ? PINK : CYAN` (odd vents pink).
+    expect(steamTintForDistrict('arts', 0)).toEqual([0.3, 0.85, 1.0]);
+    expect(steamTintForDistrict('arts', 1)).toEqual([1.0, 0.28, 0.6]);
     const wf = waterRippleFrame(0.25, 0, 1.0, 1.0);
     expect(wf.diameter).toBeGreaterThan(1.2);
     expect(wf.alpha).toBeGreaterThan(0);

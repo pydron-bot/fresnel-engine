@@ -203,6 +203,14 @@ export interface SoftEmit {
   }): unknown;
 }
 
+/**
+ * Where the steam goes as wisps (7.2.0: `CurbsideFx.steam`, the effects batch's billowing noise), in place of the
+ * shared soft particles' round puffs.
+ */
+export interface SteamSink {
+  steam(x: number, z: number, r: number, g: number, b: number, windX: number, windZ: number): void;
+}
+
 export interface ViewRect {
   minX: number;
   maxX: number;
@@ -235,8 +243,8 @@ export class SteamVents {
     return new SteamVents(planSteamVents(seed));
   }
 
-  /** Puffs emitted this frame (for tests). */
-  update(dt: number, view: ViewRect, night: number, particleScale: number, fx: SoftEmit, windX: number, windZ: number, rand: () => number = Math.random): number {
+  /** Puffs emitted this frame (for tests). `wisps`: the steam's own sink (else round puffs into `fx`). */
+  update(dt: number, view: ViewRect, night: number, particleScale: number, fx: SoftEmit, windX: number, windZ: number, rand: () => number = Math.random, wisps: SteamSink | null = null): number {
     if (night < 0.1 || dt <= 0) return 0;
     const chance = (dt / STEAM_EVERY) * particleScale * night;
     let n = 0;
@@ -245,6 +253,11 @@ export class SteamVents {
       if (v.x < view.minX - 6 || v.x > view.maxX + 6 || v.z < view.minZ - 6 || v.z > view.maxZ + 6) continue;
       if (rand() >= chance) continue;
       const o = i * 3;
+      if (wisps) {
+        wisps.steam(v.x, v.z, this.tints[o], this.tints[o + 1], this.tints[o + 2], windX, windZ);
+        n++;
+        continue;
+      }
       this.rgb.r = this.tints[o];
       this.rgb.g = this.tints[o + 1];
       this.rgb.b = this.tints[o + 2];
@@ -344,6 +357,8 @@ export interface Phase6Options {
   particles: SoftEmit;
   /** Is (x, z) on the sea or a lake (null: a map without island water)? */
   waterAt: ((x: number, z: number) => boolean) | null;
+  /** The steam's wisps (the current `CurbsideFx`; null: round puffs into `particles`). */
+  wisps?: () => SteamSink | null;
   /** Things floating where they are (Low Key's buoys): a ring round each, always (`swimRipple(…, 0.7)`). */
   floaters?: ReadonlyArray<{ x: number; z: number }>;
 }
@@ -441,7 +456,7 @@ export class CurbsidePhase6World {
     this.time = f.time;
     this.night = f.night;
     this.scale = f.particleScale;
-    this.puffs += this.steam.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ);
+    this.puffs += this.steam.update(f.dt, f.view, f.night, f.particleScale, this.o.particles, f.windX, f.windZ, Math.random, this.o.wisps?.() ?? null);
     if (!this.o.waterAt) return;
     if (f.tier !== this.tier) {
       this.tier = f.tier;

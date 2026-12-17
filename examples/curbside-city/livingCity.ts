@@ -887,7 +887,8 @@ export class LivingCityDirector {
   private pickNearbyEdgeSpot(graph: RoadGraph, px: number, pz: number, minR: number, maxR: number) {
     for (let t = 0; t < 28; t++) {
       const e = graph.edges[Math.floor(this.rand() * graph.edges.length)];
-      if (!e || e.length < 24) continue;
+      // Never a causeway (7.2.0): it has no kerb or sidewalk, and the original's scenes happen on the sidewalks.
+      if (!e || e.length < 24 || e.style === 'causeway') continue;
       const pos = graph.lanePosition(e, 0.5, 2.6);
       const d = Math.hypot(pos.x - px, pos.z - pz);
       if (d >= minR && d <= maxR) return { edge: e, x: pos.x, z: pos.z, yaw: Math.atan2(e.dx, e.dz) };

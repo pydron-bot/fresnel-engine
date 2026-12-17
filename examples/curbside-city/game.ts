@@ -116,6 +116,8 @@ import { AT_DOOR, DOOR_STILL, DRAG_STUN, DRAG_THROW, RAGE_REACH, RAGER_RUN, RUN_
 import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { CurbsideFireworks, CurbsideFlyovers, CurbsideParkWater, CurbsideSearchlights, type ParkSurface } from './curbsideWorldFx';
+import { islandEnv } from './island/ubTsl';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
 import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
@@ -222,6 +224,7 @@ import {
   addWorldLightTo,
   SirenSlots,
   BlastFlashes,
+  getMapLotHeight,
 } from '../../src/kits/urban/index';
 import {
   AutopilotDriver,
@@ -1900,7 +1903,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let lastDriveSteer = 0;
   let carFxView = { minX: -60, maxX: 60, minZ: -60, maxZ: 60 };
   const profiler = new EngineProfiler({ pipeline, sky, open: new URLSearchParams(window.location.search).get('profiler') === '1' });
-  const weather = new WeatherSystem(scene, 560, 280);
+  // 7.2.0: the original's 900 flakes at full snow (its `Rain` draws up to 900 instances either way).
+  const weather = new WeatherSystem(scene, 560, 900);
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
@@ -2849,11 +2853,37 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    */
   // (The original's vents replace the map builder's own road steam.)
   city.group.getObjectByName('city-steam-vents')?.removeFromParent();
-  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt });
+  const phase6 = new CurbsidePhase6World({ mapId: currentMapId, seed: cityData.seed || 1337, tier: pipeline.tier, particles, waterAt: visualParity.waterAt, wisps: () => curbsideFx });
+  /**
+   * 7.2.0 (`curbsideWorldFx.ts`): the world effects 6.11.0 left unwired: midnight fireworks over downtown, the
+   * searchlights on its tallest roofs, the plaza fountains and lawn sprinklers (replacing the map builder's own spray),
+   * and the flyovers' shadows by day. Their particles go into the effects batch, their light into the glow batch.
+   */
+  city.group.getObjectByName('city-fountain-spray')?.removeFromParent();
+  const worldFireworks = new CurbsideFireworks();
+  const fireworksLook = new THREE.Vector3();
+  const worldSearchlights = new CurbsideSearchlights(
+    cityNeon
+      ? cityNeon.buildings.map((b, i) => ({
+          minX: b.minX, maxX: b.maxX, minZ: b.minZ, maxZ: b.maxZ, height: b.height, district: b.district,
+          seed: cityNeon.looks[i].seed, roof: getMapLotHeight(cityData.lots![b.lot] as Parameters<typeof getMapLotHeight>[0]),
+        }))
+      : [],
+  );
+  if (worldSearchlights.mesh) scene.add(worldSearchlights.mesh);
+  const worldParkWater = new CurbsideParkWater({
+    seed: cityData.seed || 1337,
+    surfaces: (cityData as { surfaces?: readonly ParkSurface[] }).surfaces,
+    fountains: cityData.fountains,
+    sprinklers: cityData.sprinklers,
+  });
+  const worldFlyovers = new CurbsideFlyovers(currentMapId, islandEnv.flyer);
   const islandSignals = new GraphSignals(leftoverGraph);
   const islandSignalGlows = createSignalGlows(leftoverGraph, islandSignals);
   carFxFrame.extraGlows = (g, view) => {
     phase6.glows(g, view);
+    worldFireworks.glows(g, curbsideWeather.wetness);
+    worldSearchlights.glows(g, sky.night, simTime);
     const vSpan = pipeline.tier === 'phone' ? 95 : 160;
     islandSignalGlows.emit(
       g,
@@ -2881,6 +2911,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       forest: currentMapId === 'northridge' && settings.cameraStyle === 'overhead' && !lowView,
     });
     phase6.frame({ dt, time: simTime, night: sky.night, tier: pipeline.tier, particleScale: loadSizesOf(pipeline.tier).fx, view: carFxView, focusX: focus.x, focusZ: focus.z, windX: 1.1, windZ: 0.4 });
+    const fxScale = loadSizesOf(pipeline.tier).fx;
+    // Looking down (the top-down views): below the camera, as the original's; the low views look up at them.
+    camera.getWorldDirection(fireworksLook);
+    worldFireworks.update(dt, sky.hour, carFxView, curbsideFx, fxScale, fireworksLook.y < -0.6 ? camera.position.y : Infinity);
+    worldParkWater.update({ dt, time: simTime, night: sky.night, rain: curbsideWeather.rain, view: carFxView, scale: fxScale }, curbsideFx);
+    worldFlyovers.update(dt, sky.hour, focus.x, focus.z);
   }
   const surfaceUnder = curbsideGround ? (x: number, z: number) => curbsideGround.sampler(x, z, 0) : null;
   const trafficLamps = { brake: 0, head: 0 };
@@ -7753,7 +7789,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
-      curbsideWeather, phase6,
+      curbsideWeather, phase6, worldFireworks, worldSearchlights, worldParkWater, worldFlyovers,
       // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
       carFx,
       // v6.6.0: knocked furniture, snapped poles, wall breaches.
@@ -8023,6 +8059,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       triggerRagdoll: () => { lastSnap.ragdollPressed = true; },
       get glbModelsLoaded() { return glbModelsLoaded; },
       get onFoot() { return onFoot; },
+      /** The visible ground the effects are aimed into (`carFxView`). */
+      get fxView() { return carFxView; },
       /** Test hook: where the player and their car are, and the player's state. */
       get pose() {
         return {

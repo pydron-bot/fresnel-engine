@@ -246,6 +246,8 @@ export interface SidewalkNetwork {
 }
 
 const WALK_STEP = 6.0;
+/** How far a calmed pedestrian looks for a sidewalk to go back to (the original's `WALK_REACH × 4`), m. */
+const RESUME_WALK_REACH = 240;
 const SIDEWALK_INSET_DEFAULT = 1.5;
 const CROSSWALK_BAND = 1.35;
 const MIN_CLEAR_BOTH = 20;
@@ -1771,8 +1773,13 @@ export class SidewalkCrowdSim {
     p.crossing = false;
     p.pauseTimer = 0;
     p.walk.cross = -1;
-    if (nearestWalkPlace(this.network, p.x, p.z, 180, () => 0.5, p.walk)) {
+    // 1:1 original `resumeWalking`: the nearest sidewalk within `WALK_REACH × 4` (240 m), else nowhere to walk: they
+    // stand (a driver who got out in the middle of a causeway, which has no sidewalk). Until 7.2.0 the search reached
+    // 180 m and, finding nothing, kept the walk they had, so they set off for it across the sea.
+    if (nearestWalkPlace(this.network, p.x, p.z, RESUME_WALK_REACH, () => 0.5, p.walk)) {
       faceWalkAlong(this.network, p.walk, p.yaw);
+    } else {
+      p.walk.walk = -1;
     }
   }
 

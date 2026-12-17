@@ -104,6 +104,9 @@ export const MAX_CAR_FIRES = 12;
 
 const MAX_FIRE_RATE = 42;
 
+/** Firework streak brightness per unit of the original's colour gain (the spark shader's own ×7, tuned by eye). */
+const FIREWORK_GAIN = 0.22;
+
 interface CarFireRec {
   seen: boolean;
   flame: number;
@@ -303,6 +306,63 @@ export class CurbsideFx implements CurbsideFxSink {
 
   dispose(): void {
     this.system.dispose();
+  }
+
+  /**
+   * A firework shell bursting at (x, y, z) (`Effects.firework`): `46 × scale` streaks flung out on a sphere at
+   * 9–13 m/s in its colour, one in nine white, sagging (5 m/s²) and dragged (1.4/s) for 1.1–1.7 s.
+   */
+  firework(x: number, y: number, z: number, r: number, g: number, b: number, scale: number): void {
+    const n = Math.round(46 * scale);
+    const e = this.e;
+    for (let k = 0; k < n; k++) {
+      const u = this.rand() * 2 - 1;
+      const a = this.rand() * Math.PI * 2;
+      const s = Math.sqrt(1 - u * u);
+      const sp = 9 + this.rand() * 4;
+      const white = k % 9 === 0;
+      e.kind = FxKind.SPARK;
+      e.x = x; e.y = y; e.z = z;
+      e.vx = Math.cos(a) * s * sp; e.vy = u * sp; e.vz = Math.sin(a) * s * sp;
+      e.life = 1.1 + this.rand() * 0.6; e.delay = 0; e.size0 = 0.22; e.size1 = 0.12;
+      // The original's colour × 2.6 (white × 3.2) on its additive dot; the streak shader multiplies by 7.
+      const k2 = (white ? 3.2 : 2.6) * FIREWORK_GAIN;
+      e.r = white ? 1 : r; e.g = white ? 1 : g; e.b = white ? 1 : b; e.alpha = k2;
+      e.drag = 1.4; e.lift = -5; e.wind = 0; e.ground = -Infinity; e.bounce = 0; e.heat = 0; e.spin = 0; e.trail = false;
+      this.system.particles.emit(e);
+    }
+  }
+
+  /**
+   * A wisp of steam from a road vent (`Effects.emitSteam`): pale, rising 0.7–1.2 m/s, drifting with half the wind,
+   * 2.2–3.4 s, growing 0.9–1.3 → 4.2–5.8 m, in the colour (linear) of the light round it; the effects batch's
+   * billowing noise makes it a wisp, not a disc.
+   */
+  steam(x: number, z: number, r: number, g: number, b: number, windX: number, windZ: number, y = 0.15): void {
+    const e = this.e;
+    e.kind = FxKind.STEAM;
+    e.x = x + (this.rand() - 0.5) * 0.5; e.y = y; e.z = z + (this.rand() - 0.5) * 0.5;
+    e.vx = windX * 0.5 + (this.rand() - 0.5) * 0.3; e.vy = 0.7 + this.rand() * 0.5; e.vz = windZ * 0.5 + (this.rand() - 0.5) * 0.3;
+    e.life = 2.2 + this.rand() * 1.2; e.delay = 0; e.size0 = 0.9 + this.rand() * 0.4; e.size1 = 4.2 + this.rand() * 1.6;
+    e.r = r; e.g = g; e.b = b; e.alpha = 0.5;
+    // The vent's own velocity carries it (the wind is in it already).
+    e.drag = 0.5; e.lift = 0; e.wind = 0; e.ground = -Infinity; e.bounce = 0; e.heat = 0;
+    e.spin = (this.rand() - 0.5) * 0.5; e.trail = false;
+    this.system.particles.emit(e);
+  }
+
+  /**
+   * One drop of fountain or sprinkler water on a ballistic flight (`WaterLook.drop`): a short streak, white by day;
+   * at night lit cyan from the basin, `add` of it added light.
+   */
+  drop(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, r: number, g: number, b: number, add: number, gravity: number): void {
+    const e = this.e;
+    e.kind = FxKind.DROP;
+    e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz;
+    e.life = life; e.delay = 0; e.size0 = 0.07; e.size1 = 0.12;
+    e.r = r; e.g = g; e.b = b; e.alpha = 0.75;
+    e.drag = 0; e.lift = -gravity; e.wind = 0; e.ground = -Infinity; e.bounce = 0; e.heat = add; e.spin = 0; e.trail = false;
+    this.system.particles.emit(e);
   }
 
   private carsBurning(): number {

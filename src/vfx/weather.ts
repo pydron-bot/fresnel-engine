@@ -4,11 +4,13 @@
  *  - Camera-wrapped toroidal rain streaks and snow flurries (1 instanced draw call each)
  *  - Procedural storm lightning flash timer & shared `wetness` / `snowCover` scalars for wet / snowy ground shaders
  *  - WebGPU/TSL: rain streaks are camera-facing instanced quads stretched along the wind-slanted fall direction
- *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is a `PointSpriteCloud` with world-space flake size.
+ *    (`MeshBasicNodeMaterial`, fading towards the tail); snow is one instanced batch of soft dots: over a top-down
+ *    view's ground the original's screen-sized flakes (1.6–3.8 px radius at 720 p, fading in and out of their fall),
+ *    else world-sized (7.5 cm) round the camera.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, cameraPosition, cross, exp, float, Fn, length, mix, normalize, positionGeometry, select, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
-import { billboardCorner, PointSpriteCloud } from './particles';
+import { abs, attribute, cameraPosition, cross, Discard, exp, float, Fn, length, mix, normalize, positionGeometry, select, smoothstep, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { billboardCorner } from './particles';
 import { keepSceneVelocity } from '../webgpu/post/velocity';
 
 export type WeatherMode = 'clear' | 'rain' | 'storm' | 'snow';
@@ -70,7 +72,7 @@ export class WeatherSystem {
   private readonly snowCount: number;
   private readonly snowSeeds: Float32Array;
   private readonly snowPositions: Float32Array;
-  private readonly snow: PointSpriteCloud;
+  private readonly snow: SnowFlakes;
   /** Instanced camera-facing snow-flake sprites. */
   readonly snowMesh: THREE.InstancedMesh;
 
@@ -140,7 +142,7 @@ export class WeatherSystem {
       this.snowSeeds[i * 3 + 1] = Math.random() * this.rainHeight;
       this.snowSeeds[i * 3 + 2] = (Math.random() - 0.5) * this.rainBox;
     }
-    this.snow = new PointSpriteCloud(Math.max(1, snowFlakes), { color: 0xeff6ff, size: 0.075, opacity: 0 });
+    this.snow = new SnowFlakes(Math.max(1, snowFlakes));
     this.snowPositions = this.snow.positions;
     this.snowMesh = this.snow.mesh;
     this.snowMesh.name = 'snow';
@@ -207,6 +209,8 @@ export class WeatherSystem {
       this.uRainWidth.value = 0.024;
       this.uRainPx.value = 0;
       this.snow.size.value = 0.075;
+      this.snow.pixel.value = 0;
+      this.snow.color.value.setRGB(0.94, 0.96, 1);
       this.animate(cameraPos, windX, windZ);
     }
   }
@@ -265,8 +269,13 @@ export class WeatherSystem {
     }
     if (this.snowIntensity > 0.01) {
       this.snowMesh.visible = true;
-      this.snow.opacity.value = 0.85 * Math.min(1, this.snowIntensity * 1.2);
-      this.snow.size.value = px * 5.5;
+      // The original's flakes: a dot 1.6–3.8 px in radius at 720 p (scaled with the buffer, not under 620 p), grey-white
+      // dimming at night, fading in at the top of its fall and out at the bottom; the intensity sets how many fall.
+      this.snow.opacity.value = 0.85;
+      const h = Math.max(240, view.heightPx ?? 720);
+      this.snow.pixel.value = ((2 * Math.tan(((view.fovDeg ?? 40) * Math.PI) / 360)) / h) * (Math.max(h, 620) / 720);
+      const kc = 0.95 - 0.35 * (view.night ?? 0);
+      this.snow.color.value.setRGB(kc, kc * 1.02, Math.min(1, kc * 1.06));
       const n = Math.max(1, Math.min(this.snowActive, Math.ceil(this.snowActive * Math.min(1, this.snowIntensity))));
       this.snow.count = n;
       for (let i = 0; i < n; i++) {
@@ -277,9 +286,11 @@ export class WeatherSystem {
         const phase = (t / fall + sz * 9.7) % 1;
         const air = phase * fall;
         const sway = Math.sin(t * (0.9 + sy) + sx * 40) * 0.7;
-        this.snowPositions[i * 3] = wrap(sx * bw + windX * 0.35 * air + sway, bx, bw);
-        this.snowPositions[i * 3 + 1] = top * (1 - phase);
-        this.snowPositions[i * 3 + 2] = wrap(sy * bd + windZ * 0.35 * air + sway * 0.5, bz, bd);
+        const f = i * 4;
+        this.snowPositions[f] = wrap(sx * bw + windX * 0.35 * air + sway, bx, bw);
+        this.snowPositions[f + 1] = top * (1 - phase);
+        this.snowPositions[f + 2] = wrap(sy * bd + windZ * 0.35 * air + sway * 0.5, bz, bd);
+        this.snowPositions[f + 3] = smoothstep01(0, 0.06, phase) * (1 - smoothstep01(0.94, 1, phase)) * (0.6 + 0.4 * sx);
       }
       this.snow.commit();
     } else {
@@ -345,6 +356,7 @@ export class WeatherSystem {
       this.snowMesh.visible = true;
       this.snow.count = this.snowActive;
       this.snow.opacity.value = 0.85 * this.snowIntensity;
+      this.snow.pixel.value = 0;
       const yMin = cameraPos.y - 6;
       for (let i = 0; i < this.snowActive; i++) {
         const sx = this.snowSeeds[i * 3] + this.simTime * (windX * 0.65) + Math.sin(this.simTime * 1.5 + i) * 0.8;
@@ -356,9 +368,10 @@ export class WeatherSystem {
         if (y < 0) y += this.rainHeight;
         y += yMin;
 
-        this.snowPositions[i * 3] = x;
-        this.snowPositions[i * 3 + 1] = y;
-        this.snowPositions[i * 3 + 2] = z;
+        this.snowPositions[i * 4] = x;
+        this.snowPositions[i * 4 + 1] = y;
+        this.snowPositions[i * 4 + 2] = z;
+        this.snowPositions[i * 4 + 3] = 1;
       }
       this.snow.commit();
     } else {
@@ -371,6 +384,77 @@ export class WeatherSystem {
     this.rainGeo.dispose();
     this.rainMat.dispose();
     this.snow.dispose();
+  }
+}
+
+function smoothstep01(a: number, b: number, x: number): number {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The snow batch: camera-facing soft dots, one instanced draw. Each flake carries its place and its fade (xyz, w) and
+ * a fixed radius in pixels (`1.6 + 2.2 × seed`, the original's); with `pixel` > 0 (a pixel's size at 1 m) a flake is
+ * that many pixels across at any distance, else `size` m.
+ */
+class SnowFlakes {
+  readonly mesh: THREE.InstancedMesh;
+  readonly positions: Float32Array;
+  readonly opacity = uniform(0);
+  readonly color = uniform(new THREE.Color(0xeff6ff));
+  readonly size = uniform(0.075);
+  readonly pixel = uniform(0);
+  private readonly attr: THREE.InstancedBufferAttribute;
+  private readonly material: THREE.MeshBasicNodeMaterial;
+
+  constructor(maxCount: number) {
+    const geo = new THREE.PlaneGeometry(1, 1);
+    this.positions = new Float32Array(maxCount * 4);
+    this.attr = new THREE.InstancedBufferAttribute(this.positions, 4).setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aFlake', this.attr);
+    const radii = new Float32Array(maxCount);
+    for (let i = 0; i < maxCount; i++) radii[i] = 1.6 + 2.2 * Math.random();
+    geo.setAttribute('aFlakePx', new THREE.InstancedBufferAttribute(radii, 1));
+    const mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+    keepSceneVelocity(mat);
+    mat.name = 'snow flakes';
+    mat.lights = false;
+    mat.fog = false;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const flake = attribute<'vec4'>('aFlake', 'vec4') as any;
+    const px = attribute<'float'>('aFlakePx', 'float');
+    const d = length(cameraPosition.sub(flake.xyz));
+    const size = select(this.pixel.greaterThan(0), px.mul(2).mul(this.pixel).mul(d), this.size);
+    mat.positionNode = billboardCorner(flake.xyz, positionGeometry.xy.mul(size));
+    mat.colorNode = Fn(() => {
+      const r = length(uv().mul(2).sub(1));
+      const a = float(1).sub(smoothstep(0.35, 1.0, r)).mul(flake.w).mul(this.opacity);
+      Discard(a.lessThan(0.004));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      return vec4(this.color as any, a);
+    })();
+    this.material = mat;
+    this.mesh = new THREE.InstancedMesh(geo, mat, maxCount);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = maxCount;
+  }
+
+  get count(): number {
+    return this.mesh.count;
+  }
+
+  set count(n: number) {
+    this.mesh.count = Math.max(0, Math.min(n, this.positions.length / 4));
+  }
+
+  commit(): void {
+    this.attr.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    this.material.dispose();
   }
 }
 

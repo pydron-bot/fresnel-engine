@@ -44,6 +44,7 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
 | 6.28.0 | 7.0 split Step 5 complete (5 additive genre-kit subpath exports: `fresnel-engine/{urban,vehicles,characters,combat,stylized}` in `src/kits/`, `vite.lib.config.ts`, `package.json` `exports`, and in-repo aliases; transitional root re-exports kept until `7.0.0`); mobile panel scroll/width fixes |
 | 7.0.0 | 7.0 split Step 6: examples and tests import the five kits; `fresnel-engine` and `fresnel-engine/webgpu` export core only (breaking; `docs/MIGRATION_7_0.md`, codemod in `scripts/codemod-7.0/`, shipped in the package) |
 | 7.1.0 | Curbside UI & story port Phase 5: 1:1 `CurbsideProgressHud` (rolling cash, activity card, held banners), `CurbsideShopSheet`, `CurbsideStatsSheet`, `CurbsideResultsCard`, live-world `CurbsideTalkPanel`, `CurbsideThreatIndicators`, plus `WantedHudWidget`/`ScoreHudWidget`/`AreaCardWidget`/`StampBanner` wired into `game.ts` |
+| 7.2.0 | Curbside polish: midnight fireworks, rooftop searchlights, plaza fountains and lawn sprinklers, flyover shadows wired 1:1; steam as noise wisps (effects batch `STEAM`), water drops (`DROP`); the original's 900 screen-sized snowflakes; causeways checked (no walkers, no phantom stops) and two leaks onto them fixed |
 
 ## What is left, in suggested order
 
@@ -55,14 +56,16 @@ the work up in a new session. The original game (`pydron-bot/curbside`) is the r
      - a lost device or context, or a frame that throws, stops drawing (`GamePipeline.failed`, one report) and reloads once into the same map behind the loading screen and mist, play kept (`Crossing.snapshot()`: car, health, stars, hour, weather, the spot); a second loss within 150 s shows one card with a reload. Simulated headless (`device.destroy()`, and `createCommandEncoder` made to throw): recovered into the same map at the same spot in ~1 s plus the load; before, a throw froze the game under the error text and a `destroy()` went unreported (logs, captures and scripts in `docs/fix-6141/`);
      - traffic comes back round the player at most 4 per 0.25 s and never onto a causeway lane into its dead end (arriving put 20–26 of 62 cars on the bridge at once).
      Still to confirm on an iPhone: that the release before navigating ends the losses, and that the recovery reload itself fits in iOS's memory. Since 6.18.0 a crossing boots the far map in the same page instead of navigating, so the check on an iPhone should cover that path too;
-   - **map edges (6.10.1; the rest fixed in 6.18.0):**
-     - people can walk the causeways;
-     - the causeways' shape nodes may make bridge traffic stop for crossings; unchecked;
-   - **weather and world effects (6.11.0):**
-     - fireworks, searchlights, sprinklers and flyovers (`src/world/worldEffects.ts`) are not wired;
-     - steam puffs are soft discs, not the original's textured wisps;
-     - snowflakes are world-sized, at most 280 against the original's 900;
-     - tyre spray in the rain is wired but not visually confirmed;
+   - **map edges:** done in 7.2.0 (`tests/causewayEdges.test.ts`, `scripts/world-fx-probe.mjs --views=edges`): no
+     walks, crossings or signals on a causeway; 90 s of traffic and walkers round each bridge (City, Low Key; Northridge
+     has none) put no walker on a deck and no car braking to a stop at a shape node. Two leaks fixed: city scenes were
+     staged on causeway pieces, and a walker calming down with no sidewalk in reach kept its old walk (the original's
+     reach is 240 m, then they stand);
+   - **weather and world effects:** wired in 7.2.0 (`examples/curbside-city/curbsideWorldFx.ts`). Still open:
+     - rain tyre spray: still not seen in a shot (the probe's storm view, wetness 1, had no car driving past);
+     - the port's overhead camera on foot is 18–25 m (the original's 27–31 m on a desktop, 20–24 m handheld) and
+       downtown is drawn ×1.55 tall, so on foot the searchlight lamps (roof + 1.2 m) sit about at the eye; in a car
+       (26 m and up) they're below it. Fireworks are kept 5 m under a top-down camera. Belongs with item 3;
      - on high tiers, rain switches SSR on during real showers (existing behaviour).
 
 ## How releases are checked

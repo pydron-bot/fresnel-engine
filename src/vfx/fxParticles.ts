@@ -15,7 +15,7 @@
  */
 import * as THREE from 'three/webgpu';
 import {
-  attribute, cameraFar, cameraNear, cameraPosition, clamp, cos, cross, dot, exp, float, Fn, If, length, max, mix,
+  abs, attribute, cameraFar, cameraNear, cameraPosition, clamp, cos, cross, dot, exp, float, Fn, If, length, max, mix,
   normalize, perspectiveDepthToViewZ, positionGeometry, positionView, pow, screenUV, select, sin, smoothstep, sqrt, texture,
   uniform, uv, vec2, vec3, vec4,
 } from 'three/tsl';
@@ -36,6 +36,16 @@ export const FxKind = {
   CHUNK: 6,
   FLAME: 7,
   HAZE: 8,
+  /**
+   * A drop of water (7.2.0: fountains, sprinklers): a short streak along its flight like a spark's, but lit and
+   * occluding; its `heat` is the share of it that adds light instead (night spray lit from below), 0..1.
+   */
+  DROP: 9,
+  /**
+   * Steam (7.2.0: road vents): smoke's billowing noise and motion, but its tint is the colour it shows (the light round
+   * it already in it, as the original's unlit soft puffs), not an albedo lit by the sun and sky.
+   */
+  STEAM: 10,
 } as const;
 export type FxKind = (typeof FxKind)[keyof typeof FxKind];
 
@@ -105,7 +115,7 @@ export interface FxLighting {
 }
 
 /** Soft-fade distance per kind, × the sprite's size (capped at `SOFT_MAX` m): wide for smoke, tight for hot cores. */
-const SOFT_BY_KIND = [0.3, 0.12, 0.08, 0.04, 0.05, 0.05, 0.05, 0.12, 0.2];
+const SOFT_BY_KIND = [0.3, 0.12, 0.08, 0.04, 0.05, 0.05, 0.05, 0.12, 0.2, 0.04, 0.3];
 const SOFT_MAX = 1.2;
 
 export class FxParticleBatch {
@@ -248,7 +258,7 @@ export class FxParticleBatch {
       const ax = wx * wk, az = wz * wk;
       this.vx[i] = ax + (this.vx[i] - ax) * damp;
       this.vz[i] = az + (this.vz[i] - az) * damp;
-      this.vy[i] = (this.vy[i] + this.lift[i] * dt) * (k === FxKind.SMOKE || k === FxKind.FIRE || k === FxKind.FLAME ? damp : Math.exp(-this.drag[i] * 0.25 * dt));
+      this.vy[i] = (this.vy[i] + this.lift[i] * dt) * (k === FxKind.SMOKE || k === FxKind.STEAM || k === FxKind.FIRE || k === FxKind.FLAME ? damp : Math.exp(-this.drag[i] * 0.25 * dt));
       this.px[i] += this.vx[i] * dt;
       this.py[i] += this.vy[i] * dt;
       this.pz[i] += this.vz[i] * dt;
@@ -283,7 +293,7 @@ export class FxParticleBatch {
       let size: number;
       let a: number;
       let heat = this.heat[i];
-      if (k === FxKind.SMOKE || k === FxKind.HAZE) {
+      if (k === FxKind.SMOKE || k === FxKind.STEAM || k === FxKind.HAZE) {
         const g = 1 - (1 - t) * (1 - t);
         size = this.s0[i] + (this.s1[i] - this.s0[i]) * g;
         a = Math.min(1, t / 0.1) * (1 - t) * (1 - t * 0.4);
@@ -301,6 +311,9 @@ export class FxParticleBatch {
         size = this.s0[i] + (this.s1[i] - this.s0[i]) * g;
         a = (1 - t) * Math.min(1, t / 0.05);
         heat *= Math.max(0, 1 - t * 3);
+      } else if (k === FxKind.DROP) {
+        size = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
+        a = Math.min(1, (1 - t) / 0.15);
       } else if (k === FxKind.CHUNK) {
         size = this.s0[i];
         a = Math.min(1, (1 - t) / 0.15);
@@ -421,7 +434,7 @@ export class FxParticleBatch {
       // Shock ring: flat on the ground plane.
       const ring = center.add(vec3(corner.x.mul(c).sub(corner.y.mul(s)), 0, corner.x.mul(s).add(corner.y.mul(c))).mul(size));
       const p = bill.toVar();
-      If(kind.greaterThan(2.5).and(kind.lessThan(3.5)), () => { p.assign(streak); });
+      If(kind.greaterThan(2.5).and(kind.lessThan(3.5)).or(kind.greaterThan(8.5).and(kind.lessThan(9.5))), () => { p.assign(streak); });
       If(kind.greaterThan(3.5).and(kind.lessThan(4.5)), () => { p.assign(ring); });
       If(kind.greaterThan(6.5).and(kind.lessThan(7.5)), () => { p.assign(flame); });
       return p;
@@ -447,15 +460,15 @@ export class FxParticleBatch {
       const nn = n1.mul(0.62).add(n2.mul(0.38)).toVar();
       const edge = fallOff(0.72, 1.0, r).toVar(); // every kind is 0 at the quad's edge: no hard borders
 
-      If(kind.lessThan(0.5), () => {
-        // SMOKE: billowing density, lit like a sphere by the sun / moon and the sky, glowing from the fire below.
+      If(kind.lessThan(0.5).or(kind.greaterThan(9.5)), () => {
+        // SMOKE (and STEAM, unlit): billowing density, lit like a sphere by the sun / moon and the sky, glowing from the fire below.
         const dens = fallOff(0.18, 1.0, r.add(nn.sub(0.5).mul(1.1))).mul(edge);
         const cR = cos(aPar.w), sR = sin(aPar.w);
         const qv = vec2(q.x.mul(cR).sub(q.y.mul(sR)), q.x.mul(sR).add(q.y.mul(cR)));
         const nz = sqrt(max(float(0), float(1).sub(r.mul(r)))).add(0.25);
         const nrm = normalize(vec3(qv.mul(1.1), nz).add(vec3(n1.sub(0.5), n2.sub(0.5), 0).mul(0.8)));
         const wrap = clamp(dot(nrm, uSunView).mul(0.6).add(0.4), 0, 1);
-        const lit = uAmbient.add(uSunColor.mul(pow(wrap, float(1.4))));
+        const lit = select(kind.greaterThan(9.5), vec3(1), uAmbient.add(uSunColor.mul(pow(wrap, float(1.4)))));
         const glow = vec3(1.0, 0.38, 0.08).mul(heat.mul(1.8)).mul(clamp(float(0.65).sub(qv.y.mul(0.55)), 0, 1.2));
         const a = dens.mul(a0);
         out.assign(v4(tint.mul(lit).add(glow).mul(a), a));
@@ -510,8 +523,17 @@ export class FxParticleBatch {
         const a = shape.mul(a0);
         out.assign(v4(tint.mul(lit).add(glow).mul(a), a));
       });
+      If(kind.greaterThan(8.5).and(kind.lessThan(9.5)), () => {
+        // DROP: a water streak, lit by the sky and the sun, part of it light added (`heat`) where it is lit from below.
+        const across = exp(q.x.mul(q.x).mul(-5));
+        const along = fallOff(0.55, 1.0, abs(q.y));
+        const a = across.mul(along).mul(a0);
+        const lit = uAmbient.add(uSunColor.mul(0.5));
+        const add = clamp(heat, 0, 1);
+        out.assign(v4(tint.mul(mix(lit, vec3(1.6), add)).mul(a), a.mul(float(1).sub(add))));
+      });
       if (sceneColor) {
-        If(kind.greaterThan(7.5), () => {
+        If(kind.greaterThan(7.5).and(kind.lessThan(8.5)), () => {
           // HAZE: the scene behind, displaced by the noise (replaces what is under it, weighted by its mask).
           const m = fallOff(0.1, 1.0, r).mul(a0).mul(edge);
           const offs = vec2(n1.sub(0.5), n2.sub(0.5)).mul(0.022).mul(m);
