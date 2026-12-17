@@ -119,6 +119,25 @@ export interface RagdollTelemetry {
   weakenedJointCount: number;
 }
 
+/** One knee/elbow hinge limit of a Verlet active ragdoll (angles in rad; see `ActiveRagdollController.hingeLimits`). */
+export interface RagdollHingeLimit {
+  readonly parent: number;
+  readonly mid: number;
+  readonly child: number;
+  readonly minAngle: number;
+  readonly maxAngle: number;
+  readonly softMargin: number;
+}
+
+/** One spine/chest/neck cone limit of a Verlet active ragdoll (half-angle in rad; see `ActiveRagdollController.coneLimits`). */
+export interface RagdollConeLimit {
+  readonly base: number;
+  readonly pivot: number;
+  readonly tip: number;
+  readonly maxAngle: number;
+  readonly softMargin: number;
+}
+
 interface HingeSpec {
   parent: number;
   mid: number;
@@ -292,8 +311,70 @@ export class ActiveRagdollController {
   private readonly hopDist = new Int8Array(RAGDOLL_JOINTS.COUNT);
   private readonly bfsQueue = new Int8Array(RAGDOLL_JOINTS.COUNT);
 
+  /**
+   * Per-joint muscle authority for this ragdoll (17 entries, copied from the shared defaults).
+   * Edit with {@link setMuscleWeight}; {@link resetTuning} restores the defaults.
+   */
+  readonly muscleWeights = Float32Array.from(JOINT_MUSCLE_WEIGHT);
+  /** Per-instance knee/elbow hinge limits (order: L knee, R knee, L elbow, R elbow). */
+  private readonly hinges: HingeSpec[] = HINGE_LIMITS.map((h) => ({ ...h }));
+  /** Per-instance spine/chest/neck cone limits (order: spine, chest, neck). */
+  private readonly cones: ConeSpec[] = CONE_LIMITS.map((c) => ({ ...c }));
+
   constructor(config?: Partial<ActiveRagdollConfig>) {
     this.config = { ...DEFAULT_ACTIVE_RAGDOLL_CONFIG, ...config };
+  }
+
+  /** Read-only view of this ragdoll's hinge limits (rad). */
+  get hingeLimits(): readonly RagdollHingeLimit[] {
+    return this.hinges;
+  }
+
+  /** Read-only view of this ragdoll's cone limits (rad). */
+  get coneLimits(): readonly RagdollConeLimit[] {
+    return this.cones;
+  }
+
+  /** Set one joint's muscle authority (`0..2`; defaults are `0.15..1.15`). */
+  setMuscleWeight(jointIndex: number, weight: number): void {
+    if (jointIndex < 0 || jointIndex >= RAGDOLL_JOINTS.COUNT) return;
+    this.muscleWeights[jointIndex] = THREE.MathUtils.clamp(weight, 0, 2);
+  }
+
+  /**
+   * Change one hinge limit (see {@link hingeLimits} for the order). Angles in rad, kept ordered
+   * (`minAngle <= maxAngle`) and inside `0..π`; the soft margin is capped to half the range.
+   */
+  setHingeLimit(index: number, patch: { minAngle?: number; maxAngle?: number; softMargin?: number }): void {
+    const h = this.hinges[index];
+    if (!h) return;
+    let lo = THREE.MathUtils.clamp(patch.minAngle ?? h.minAngle, 0, Math.PI);
+    let hi = THREE.MathUtils.clamp(patch.maxAngle ?? h.maxAngle, 0, Math.PI);
+    if (lo > hi) {
+      if (patch.minAngle !== undefined && patch.maxAngle === undefined) hi = lo;
+      else lo = hi;
+    }
+    h.minAngle = lo;
+    h.maxAngle = hi;
+    h.softMargin = THREE.MathUtils.clamp(patch.softMargin ?? h.softMargin, 0, (hi - lo) * 0.5);
+    h.cosSoftMin = Math.cos(lo + h.softMargin);
+    h.cosSoftMax = Math.cos(hi - h.softMargin);
+  }
+
+  /** Change one cone limit's half-angle (rad, `0.05..π`) and soft margin (capped below the half-angle). */
+  setConeLimit(index: number, patch: { maxAngle?: number; softMargin?: number }): void {
+    const c = this.cones[index];
+    if (!c) return;
+    c.maxAngle = THREE.MathUtils.clamp(patch.maxAngle ?? c.maxAngle, 0.05, Math.PI);
+    c.softMargin = THREE.MathUtils.clamp(patch.softMargin ?? c.softMargin, 0, c.maxAngle * 0.9);
+    c.cosSoftStart = Math.cos(c.maxAngle - c.softMargin);
+  }
+
+  /** Restore this ragdoll's per-joint muscle weights and hinge/cone limits to the shared defaults. */
+  resetTuning(): void {
+    this.muscleWeights.set(JOINT_MUSCLE_WEIGHT);
+    for (let i = 0; i < this.hinges.length; i++) Object.assign(this.hinges[i], HINGE_LIMITS[i]);
+    for (let i = 0; i < this.cones.length; i++) Object.assign(this.cones[i], CONE_LIMITS[i]);
   }
 
   /** Update partial configuration live (e.g. from HUD controls or crowd budget pool). */
@@ -593,7 +674,7 @@ export class ActiveRagdollController {
 
     for (let i = 1; i < RAGDOLL_JOINTS.COUNT; i++) {
       const integrity = this.jointIntegrity[i];
-      const w = JOINT_MUSCLE_WEIGHT[i] * integrity;
+      const w = this.muscleWeights[i] * integrity;
       const p = joints[i];
       const pv = prevJoints[i];
       const tgt = this.targetPose[i];
@@ -659,7 +740,7 @@ export class ActiveRagdollController {
     const stiffBase = THREE.MathUtils.clamp(this.config.softLimitStiffness, 0.05, 1.0);
     const dampBase = THREE.MathUtils.clamp(this.config.softLimitDamping, 0, 0.85);
 
-    for (const h of HINGE_LIMITS) {
+    for (const h of this.hinges) {
       const pA = joints[h.parent];
       const pM = joints[h.mid];
       const pC = joints[h.child];
@@ -743,7 +824,7 @@ export class ActiveRagdollController {
     const stiffBase = THREE.MathUtils.clamp(this.config.softLimitStiffness, 0.05, 1.0);
     const dampBase = THREE.MathUtils.clamp(this.config.softLimitDamping, 0, 0.85);
 
-    for (const c of CONE_LIMITS) {
+    for (const c of this.cones) {
       const pBase = joints[c.base];
       const pPivot = joints[c.pivot];
       const pTip = joints[c.tip];

@@ -41,6 +41,70 @@ const viewportOverride = args.viewport
   : null;
 
 /**
+ * Active-ragdoll lab: open the Fine Motor Inspector, take the XPBD rig over from a running DMS preset,
+ * drag a limb with the Drag tool, show the rotate gizmo, drag a Verlet actor, then Reset. Fails if the
+ * inspector compiled any shader/pipeline mid-session (its gizmos must be prewarmed) or if its state is wrong.
+ */
+async function fineMotorInspectorSmoke(page, vp, errors) {
+  const seq = await page.evaluate(() => globalThis.__fresnel.pipeline.perf.compileSequence);
+  await page.click('.fm-toggle-btn');
+  await page.keyboard.press('KeyP'); // DMS preset on the XPBD dummy
+  await sleep(600);
+  // Edit a motor value through the inspector: must take the rig over from DMS
+  await page.evaluate(() => {
+    const inp = document.querySelector('.fm-panel .fm-row input[type=range]');
+    inp.value = '25';
+    inp.dispatchEvent(new Event('input'));
+  });
+  await sleep(300);
+  const held = await page.evaluate(() => globalThis.__fresnel.inspector.holdsRig);
+  if (!held) errors.push('inspector: editing a motor target did not take the XPBD rig over');
+  // Drag tool + rotate gizmo, then drag across the dummy's pelvis on screen
+  await page.evaluate(() => {
+    for (const b of document.querySelectorAll('.fm-panel button')) {
+      if (b.textContent === 'Drag' || b.textContent === 'Rotate gizmo') b.click();
+    }
+  });
+  await sleep(300);
+  const pt = await page.evaluate(() => {
+    const f = globalThis.__fresnel;
+    const cam = f.pipeline.camera ?? null;
+    const sim = f.inspector.opts.xpbdSim;
+    const p = sim.bodies[0].pos.clone();
+    const c = cam ?? f.inspector.opts.camera;
+    p.project(c);
+    return { x: (p.x * 0.5 + 0.5) * innerWidth, y: (-p.y * 0.5 + 0.5) * innerHeight };
+  });
+  await page.mouse.move(pt.x, pt.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(pt.x + i * 6, pt.y - i * 8);
+    await sleep(50);
+  }
+  await page.mouse.up();
+  // Verlet: select the hero and nudge-drag it through the API path the Drag tool uses
+  await page.evaluate(() => {
+    const sel = document.querySelector('.fm-panel select');
+    sel.value = 'hero';
+    sel.dispatchEvent(new Event('change'));
+  });
+  await sleep(400);
+  await page.keyboard.press('Digit0'); // lab Reset: must clear inspector state
+  await sleep(400);
+  const after = await page.evaluate((s) => {
+    const f = globalThis.__fresnel;
+    const sim = f.inspector.opts.xpbdSim;
+    return {
+      compiles: f.pipeline.perf.compileEventsSince(s).map((e) => `${e.kind}:${e.label}`),
+      kinematic: sim.bodies.some((b) => b.kinematic),
+      held: f.inspector.holdsRig,
+    };
+  }, seq);
+  if (after.kinematic || after.held) errors.push(`inspector: Reset left puppet state (${JSON.stringify(after)})`);
+  if (after.compiles.length) errors.push(`inspector: ${after.compiles.length} mid-session compiles: ${after.compiles.slice(0, 4).join(', ')}`);
+}
+
+/**
  * Page path, extra query, and a scripted input sequence that exercises gameplay code paths (`lead`: the key held
  * first, default W; `keys`: `Code` taps, `Code:ms` holds).
  */
@@ -81,7 +145,7 @@ const PAGES = [
   // Shadows & GI: the before/after wipe on and off, then GI flipped off (a post-chain rebuild).
   { name: 'feature-shadows-gi', path: 'features/shadows-gi/index.html', query: 'tier=medium', keys: ['KeyB', 'KeyB', 'KeyG'], vulkan: true, waitFrames: 2 },
   { name: 'feature-post-optics', path: 'features/post-optics/index.html', keys: [], vulkan: true, waitFrames: 2 },
-  { name: 'feature-active-ragdoll', path: 'features/active-ragdoll/index.html', query: 'tier=medium', keys: ['Digit1:700', 'Digit2:900', 'Digit3:700', 'Digit5:600', 'Digit6:800', 'Digit7:800', 'Digit9:800'], vulkan: true, waitFrames: 2 },
+  { name: 'feature-active-ragdoll', path: 'features/active-ragdoll/index.html', query: 'tier=medium', keys: ['Digit1:700', 'Digit2:900', 'Digit3:700', 'Digit5:600', 'Digit6:800', 'Digit7:800', 'Digit9:800'], vulkan: true, waitFrames: 2, after: fineMotorInspectorSmoke },
   // WebGPU-native Render Lab port. `vulkan`: SwiftShader WebGPU only presents to a canvas with ANGLE on Vulkan
   // (with --use-angle=swiftshader the device is destroyed after the first frame). `waitFrames`: the scene takes
   // ~1 min to build and compile under SwiftShader, so wait for rendered frames before driving input.
@@ -167,6 +231,7 @@ for (const backend of backends) {
         }
         await sleep(per);
       }
+      if (pg.after) await pg.after(page, vp, errors);
       const info = await page.evaluate(() => (globalThis.__fresnel ? globalThis.__fresnel.stats?.() : null)).catch(() => null);
       if (shots) await page.screenshot({ path: `${shots}/${pg.name}-${backend}.png`, timeout: 240_000 });
       const status = errors.length ? 'FAIL' : 'ok  ';

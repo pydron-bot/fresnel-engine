@@ -22,7 +22,6 @@ import {
   DmsSupervisor,
   EnvironmentReactionController,
   applyDmsPreset,
-  sampleWalkableHeight,
   type AcrobaticManeuver,
   type CharacterControlInput,
   type DmsPresetId,
@@ -41,7 +40,7 @@ import {
 } from '../../../src/kits/characters/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
-import { FineMotorInspector } from './fineMotorInspector';
+import { FineMotorInspector, type XpbdRigOwner } from './fineMotorInspector';
 
 const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -309,6 +308,8 @@ const MAX_CROWD = 10;
 const budget = new RagdollBudgetPool(pipeline.tier);
 
 interface DemoActor {
+  /** Stable id for the inspector ('hero', 'crowd-1'…); never derived from the visible-list position. */
+  id: string;
   actor: CharacterActor;
   skinned: { root: THREE.Object3D; rig: HumanoidRig; clips: THREE.AnimationClip[] };
   home: THREE.Vector3;
@@ -317,14 +318,19 @@ interface DemoActor {
 }
 
 const actors: DemoActor[] = [];
+/** Built after the lab panel (it docks into the lab bar) and before prewarm (its gizmos must compile up front). */
+let inspector: FineMotorInspector | null = null;
+let heroMovedAt = -1e9;
 const envReactions = new EnvironmentReactionController();
 let envReactionsEnabled = true;
 
-function createDemoActor(home: THREE.Vector3, yaw: number, isHero: boolean, shirtIdx: number): DemoActor {
+function createDemoActor(id: string, home: THREE.Vector3, yaw: number, isHero: boolean, shirtIdx: number): DemoActor {
   let actorRef: CharacterActor | null = null;
+  // Hero: step-up boxes (stairs) count as ground. The reach is measured from the hero's feet, not its
+  // ragdolled pelvis, so ragdoll particles can't snap up onto the hurdle / vault box.
   const actorHeightAt = isHero
     ? (x: number, z: number) =>
-        envReactionsEnabled ? sampleWalkableHeight(x, z, actorRef ? actorRef.position.y : 0, xpbdEnv) : heightAt(x, z)
+        envReactionsEnabled && actorRef ? envReactions.walkableHeightAt(x, z, actorRef, xpbdEnv) : heightAt(x, z)
     : heightAt;
   const actor = new CharacterActor(scene, actorHeightAt);
   actorRef = actor;
@@ -334,10 +340,10 @@ function createDemoActor(home: THREE.Vector3, yaw: number, isHero: boolean, shir
   const shirt = isHero ? HERO_PALETTE.shirt : CROWD_SHIRTS[shirtIdx % CROWD_SHIRTS.length];
   const skinned = instantiateSkinnedHumanoid(shirt);
   actor.attachSkinnedModel(skinned.root, skinned.clips);
-  return { actor, skinned, home, yaw, isHero };
+  return { id, actor, skinned, home, yaw, isHero };
 }
 
-const hero = createDemoActor(new THREE.Vector3(0, 0, 0), 0, true, 0);
+const hero = createDemoActor('hero', new THREE.Vector3(0, 0, 0), 0, true, 0);
 actors.push(hero);
 
 for (let i = 0; i < MAX_CROWD; i++) {
@@ -345,7 +351,7 @@ for (let i = 0; i < MAX_CROWD; i++) {
   const dist = 2.6 + (i % 2) * 1.1;
   const hx = Math.cos(angle) * dist;
   const hz = Math.sin(angle) * dist;
-  const d = createDemoActor(new THREE.Vector3(hx, 0, hz), angle + Math.PI, false, i);
+  const d = createDemoActor(`crowd-${i + 1}`, new THREE.Vector3(hx, 0, hz), angle + Math.PI, false, i);
   actors.push(d);
 }
 
@@ -397,6 +403,8 @@ function applyConfigToAll(): void {
       selfCollision: Boolean(lab.get('selfCol')),
     });
   }
+  // Inspector edits are more specific than the main panel: keep them.
+  inspector?.reapplyOverrides();
 }
 
 function resetActor(d: DemoActor, pos = d.home, yOverride?: number): void {
@@ -411,6 +419,8 @@ function resetActor(d: DemoActor, pos = d.home, yOverride?: number): void {
 function resetAll(): void {
   budget.clear();
   for (const d of actors) resetActor(d);
+  inspector?.resetAll();
+  for (const d of actors) d.actor.activeRagdoll.resetTuning();
   applyConfigToAll();
   xpbdActive = false;
   xpbdDmsEnabled = false;
@@ -425,6 +435,7 @@ function resetAll(): void {
 }
 
 function triggerXpbdStairs(): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -450,6 +461,7 @@ function triggerXpbdStairs(): void {
 }
 
 function triggerXpbdShove(heavy = false): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -464,6 +476,7 @@ function triggerXpbdShove(heavy = false): void {
 }
 
 function triggerDmsShot(): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -483,6 +496,7 @@ function triggerDmsShot(): void {
 }
 
 function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -496,6 +510,7 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
 }
 
 function triggerDmsGrab(): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -511,6 +526,7 @@ function triggerDmsGrab(): void {
 }
 
 function triggerHybridWalk(withFlinch = true): void {
+  inspector?.onScenarioStart();
   const alreadyHybrid = xpbdActive && xpbdHybridEnabled;
   xpbdActive = true;
   xpbdDmsEnabled = false;
@@ -534,6 +550,7 @@ function triggerHybridWalk(withFlinch = true): void {
 }
 
 function triggerLearnedManeuver(maneuver: AcrobaticManeuver): void {
+  inspector?.onScenarioStart();
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -652,6 +669,7 @@ const touch = new TouchControls(
 }
 
 function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
+  inspector?.onScenarioStart();
   const res = applyDmsPreset(id, {
     rig: xpbdSim,
     dms: xpbdDms,
@@ -858,9 +876,62 @@ const lab = createLab('active-ragdoll', [
 ], { tier: pipeline.tier });
 lab.setBackend(pipeline.backendName);
 
-// Prewarm every mesh/material before the first frame
+function xpbdRigOwner(): XpbdRigOwner {
+  if (!xpbdActive) return 'off';
+  if (xpbdLearnedEnabled) return 'learned';
+  if (xpbdHybridEnabled) return 'hybrid';
+  if (xpbdDmsEnabled) return 'dms';
+  return 'free';
+}
+
+inspector = new FineMotorInspector({
+  scene,
+  camera,
+  domElement: pipeline.renderer.domElement,
+  controls,
+  xpbdSim,
+  getActors: () => visibleActors().map((d) => ({ id: d.id, label: d.isHero ? 'Hero (Blue)' : `Crowd #${d.id.slice(6)}`, actor: d.actor })),
+  rigOwner: xpbdRigOwner,
+  takeOverXpbd: ({ keepPose, suspendPelvis }) => {
+    const wasActive = xpbdActive;
+    if (xpbdLearnedEnabled) learnedTracker.stop(xpbdSim);
+    xpbdActive = true;
+    xpbdDmsEnabled = false;
+    xpbdHybridEnabled = false;
+    xpbdLearnedEnabled = false;
+    xpbdPushFrames = 0;
+    xpbdVisual.root.visible = true;
+    if (!keepPose || !wasActive) {
+      xpbdSim.clearAllPins();
+      xpbdSim.resetStanding(0, suspendPelvis ? 0.45 : 0, 0.2, 0);
+      xpbdSim.setAllMotorStrength(0.55, 0.35);
+    }
+    const pelvis = xpbdSim.bodies[ARTICULATED_BODY.PELVIS];
+    if (suspendPelvis) {
+      if (pelvis.pos.y < 1.15) {
+        xpbdSim.resetStanding(pelvis.pos.x, 0.45, pelvis.pos.z, 0);
+        xpbdSim.holdCurrentPose();
+      }
+      pelvis.kinematic = true;
+    }
+    xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+  },
+  ensureVerletRagdoll: (actor) => {
+    const d = actors.find((a) => a.actor === actor);
+    if (d && !actor.ragdoll) {
+      acquireFor(d);
+      actor.triggerRagdoll(new THREE.Vector3(0, 0.05, 0.05), 0.5);
+    }
+  },
+  reapplyMainConfig: applyConfigToAll,
+  labBar: document.querySelector<HTMLElement>('.lab-bar'),
+  labPanel: document.querySelector<HTMLElement>('.lab-panel'),
+});
+
+// Prewarm every mesh/material before the first frame (inspector marker, tether and rotate gizmo included)
 await load.step('shaders');
 await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
+inspector.finishPrewarm();
 lab.apply();
 syncActorVisibility();
 syncBodyVisual();
@@ -873,46 +944,6 @@ if (auto === 'fall') triggerFall();
 else if (auto === 'shot') triggerShoulderShot();
 else if (auto === 'blast') triggerBlast();
 
-const inspector = new FineMotorInspector({
-  scene,
-  camera,
-  domElement: pipeline.renderer.domElement,
-  controls,
-  xpbdSim,
-  getActors: () =>
-    visibleActors().map((d, i) => ({
-      id: d.isHero ? 'hero' : `crowd-${i}`,
-      label: d.isHero ? 'Hero (Blue)' : `Crowd #${i}`,
-      actor: d.actor,
-    })),
-  isXpbdActive: () => xpbdActive,
-  onEnterXpbdPuppet: (suspendPelvis) => {
-    const alreadyPuppet = xpbdActive && !xpbdDmsEnabled && !xpbdHybridEnabled && !xpbdLearnedEnabled;
-    xpbdActive = true;
-    xpbdDmsEnabled = false;
-    xpbdHybridEnabled = false;
-    xpbdLearnedEnabled = false;
-    xpbdPushFrames = 0;
-    xpbdVisual.root.visible = true;
-    if (!alreadyPuppet) {
-      xpbdSim.resetStanding(0, suspendPelvis ? 0.45 : 0, 0.2, 0);
-      xpbdSim.setAllMotorStrength(0.55, 0.35);
-    }
-    xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = suspendPelvis;
-    if (suspendPelvis && xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos.y < 1.15) {
-      xpbdSim.resetStanding(0, 0.45, 0.2, 0);
-      xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
-    }
-    xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
-  },
-  onEnsureVerletRagdoll: (actor) => {
-    const d = actors.find((a) => a.actor === actor);
-    if (d && !actor.ragdoll) {
-      acquireFor(d);
-      actor.triggerRagdoll(new THREE.Vector3(0, 0.05, 0.05), 0.5);
-    }
-  },
-});
 
 let simTime = 0;
 let frames = 0;
@@ -941,9 +972,13 @@ const loop = new EngineLoop({
       heroCtrl.cameraYaw = Math.atan2(-camDx, -camDz);
       jumpQueued = false;
       heroInput = heroCtrl;
-      if (xpbdActive && (Math.abs(mx) > 0.1 || Math.abs(my) > 0.1)) {
-        xpbdActive = false;
-        xpbdVisual.root.visible = false;
+      if (Math.abs(mx) > 0.1 || Math.abs(my) > 0.1) {
+        heroMovedAt = simTime;
+        // Walking the hero dismisses the XPBD dummy, unless the inspector is holding it as a puppet.
+        if (xpbdActive && !inspector?.holdsRig) {
+          xpbdActive = false;
+          xpbdVisual.root.visible = false;
+        }
       }
     }
     if (envReactionsEnabled) {
@@ -955,7 +990,7 @@ const loop = new EngineLoop({
     if (envReactionsEnabled && bodyVisual === 'humanoid') {
       envReactions.applyBoneOverlays(hero.skinned.rig.bones, hero.actor);
     }
-    inspector.stepFixed();
+    inspector?.stepFixed();
     if (xpbdActive) {
       if (xpbdPushFrames > 0) {
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
@@ -998,7 +1033,8 @@ const loop = new EngineLoop({
     const prevTargetX = controls.target.x;
     const prevTargetY = controls.target.y;
     const prevTargetZ = controls.target.z;
-    const hp = xpbdActive
+    const followXpbd = xpbdActive && !(inspector?.holdsRig && simTime - heroMovedAt < 1.5);
+    const hp = followXpbd
       ? followTarget.copy(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos)
       : followTarget.set(hero.actor.renderPosition.x, hero.actor.renderPosition.y + 1.0, hero.actor.renderPosition.z);
     controls.target.lerp(hp, Math.min(1, dt * 8));
@@ -1007,7 +1043,7 @@ const loop = new EngineLoop({
     camera.position.y += controls.target.y - prevTargetY;
     camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
-    inspector.updateVisuals();
+    inspector?.updateVisuals();
 
     pipeline.render(dt);
     frames++;
@@ -1167,7 +1203,8 @@ function downloadDebugSnapshot(): void {
     ...pipeline.stats,
   }),
   exportDebug: buildDebugSnapshot,
-  exportTuning: () => inspector.exportTuningJson(),
+  exportTuning: () => inspector?.exportTuningJson(),
+  importTuning: (json: string) => inspector?.importTuningJson(json),
   inspector,
   triggerCarHit,
   triggerFall,

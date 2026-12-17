@@ -632,19 +632,59 @@ export class ArticulatedHumanoid {
     this.totalMass = sum;
   }
 
-  /** Update a single joint's anatomical limit & compliance constants at runtime. */
+  /**
+   * Update a single joint's anatomical limit & compliance constants at runtime.
+   *
+   * Limits stay ordered: a patch that would leave `minAngle > maxAngle` moves the *other* bound
+   * to meet it (when both are given and reversed, they are swapped). `defaultMaxTorque` is the
+   * joint's torque cap: setting it also applies it to the live motor (`motors[i].maxTorque`), since
+   * nothing else reads the default after construction. Controllers (DMS, balance, hybrid) still
+   * rewrite `motors[i].maxTorque` every step while they run.
+   */
   setJointConstants(
     jointIndex: number,
     patch: Partial<Pick<ArticulatedJointSpec, 'minAngle' | 'maxAngle' | 'swingMax' | 'limitCompliance' | 'motorCompliance' | 'defaultMaxTorque'>>,
   ): void {
     const j = this.joints[jointIndex];
     if (!j) return;
-    if (patch.minAngle !== undefined) j.minAngle = patch.minAngle;
-    if (patch.maxAngle !== undefined) j.maxAngle = patch.maxAngle;
+    let lo = patch.minAngle ?? j.minAngle;
+    let hi = patch.maxAngle ?? j.maxAngle;
+    if (lo > hi) {
+      if (patch.minAngle !== undefined && patch.maxAngle !== undefined) {
+        const t = lo;
+        lo = hi;
+        hi = t;
+      } else if (patch.minAngle !== undefined) {
+        hi = lo;
+      } else {
+        lo = hi;
+      }
+    }
+    j.minAngle = lo;
+    j.maxAngle = hi;
     if (patch.swingMax !== undefined) j.swingMax = Math.max(0, patch.swingMax);
     if (patch.limitCompliance !== undefined) j.limitCompliance = Math.max(1e-6, patch.limitCompliance);
     if (patch.motorCompliance !== undefined) j.motorCompliance = Math.max(1e-6, patch.motorCompliance);
-    if (patch.defaultMaxTorque !== undefined) j.defaultMaxTorque = Math.max(0, patch.defaultMaxTorque);
+    if (patch.defaultMaxTorque !== undefined) {
+      j.defaultMaxTorque = Math.max(0, patch.defaultMaxTorque);
+      this.motors[jointIndex].maxTorque = j.defaultMaxTorque;
+    }
+  }
+
+  /**
+   * Set every motor's target to the rig's current relative pose (parent-local), so the motors
+   * hold the body exactly as it is now instead of pulling back toward the rest pose. Switches
+   * motors out of world-space drive. Optionally sets a uniform strength/damping.
+   */
+  holdCurrentPose(strength?: number, damping?: number): void {
+    for (let i = 0; i < this.joints.length; i++) {
+      const j = this.joints[i];
+      const m = this.motors[i];
+      m.worldSpace = false;
+      m.driveParentWorld = false;
+      m.targetQuat.copy(this.bodies[j.parent].quat).invert().multiply(this.bodies[j.child].quat).normalize();
+    }
+    if (strength !== undefined) this.setAllMotorStrength(strength, damping);
   }
 
   /** Set uniform motor strength [0..1] across all 14 joints (0 = completely limp, 1 = stiff hold). */
