@@ -41,6 +41,7 @@ import {
 } from '../../../src/kits/characters/index';
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
+import { FineMotorInspector } from './fineMotorInspector';
 
 const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -381,6 +382,8 @@ function syncBodyVisual(): void {
 }
 
 function applyConfigToAll(): void {
+  xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
+  xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
   for (const d of actors) {
     const currentMode = d.actor.activeRagdoll.config.mode;
     const keepSimple = !d.isHero && currentMode === 'simple' && d.actor.ragdoll;
@@ -870,6 +873,47 @@ if (auto === 'fall') triggerFall();
 else if (auto === 'shot') triggerShoulderShot();
 else if (auto === 'blast') triggerBlast();
 
+const inspector = new FineMotorInspector({
+  scene,
+  camera,
+  domElement: pipeline.renderer.domElement,
+  controls,
+  xpbdSim,
+  getActors: () =>
+    visibleActors().map((d, i) => ({
+      id: d.isHero ? 'hero' : `crowd-${i}`,
+      label: d.isHero ? 'Hero (Blue)' : `Crowd #${i}`,
+      actor: d.actor,
+    })),
+  isXpbdActive: () => xpbdActive,
+  onEnterXpbdPuppet: (suspendPelvis) => {
+    const alreadyPuppet = xpbdActive && !xpbdDmsEnabled && !xpbdHybridEnabled && !xpbdLearnedEnabled;
+    xpbdActive = true;
+    xpbdDmsEnabled = false;
+    xpbdHybridEnabled = false;
+    xpbdLearnedEnabled = false;
+    xpbdPushFrames = 0;
+    xpbdVisual.root.visible = true;
+    if (!alreadyPuppet) {
+      xpbdSim.resetStanding(0, suspendPelvis ? 0.45 : 0, 0.2, 0);
+      xpbdSim.setAllMotorStrength(0.55, 0.35);
+    }
+    xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = suspendPelvis;
+    if (suspendPelvis && xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos.y < 1.15) {
+      xpbdSim.resetStanding(0, 0.45, 0.2, 0);
+      xpbdSim.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
+    }
+    xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+  },
+  onEnsureVerletRagdoll: (actor) => {
+    const d = actors.find((a) => a.actor === actor);
+    if (d && !actor.ragdoll) {
+      acquireFor(d);
+      actor.triggerRagdoll(new THREE.Vector3(0, 0.05, 0.05), 0.5);
+    }
+  },
+});
+
 let simTime = 0;
 let frames = 0;
 let lastCpuMs = 0;
@@ -911,9 +955,8 @@ const loop = new EngineLoop({
     if (envReactionsEnabled && bodyVisual === 'humanoid') {
       envReactions.applyBoneOverlays(hero.skinned.rig.bones, hero.actor);
     }
+    inspector.stepFixed();
     if (xpbdActive) {
-      xpbdSim.config.motorScale = Number(lab.get('muscleStrength'));
-      xpbdSim.config.selfCollision = Boolean(lab.get('selfCol'));
       if (xpbdPushFrames > 0) {
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
@@ -964,6 +1007,7 @@ const loop = new EngineLoop({
     camera.position.y += controls.target.y - prevTargetY;
     camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
+    inspector.updateVisuals();
 
     pipeline.render(dt);
     frames++;
@@ -1123,6 +1167,8 @@ function downloadDebugSnapshot(): void {
     ...pipeline.stats,
   }),
   exportDebug: buildDebugSnapshot,
+  exportTuning: () => inspector.exportTuningJson(),
+  inspector,
   triggerCarHit,
   triggerFall,
   triggerShoulderShot,

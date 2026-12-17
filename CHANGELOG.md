@@ -9,6 +9,10 @@
   - **Low-Obstacle Automatic Hop:** detects low barriers (`0.38–1.12 m`) while moving forward and automatically triggers an athletic hop with tucked hurdle knees to clear them cleanly.
 - Added `tests/environmentReaction.test.ts` (3 tests verifying 8-step stair climbing, wall/pillar hand-brace + turn-away release, and automatic low-barrier hopping).
 - Wired `EnvironmentReactionController`, a solid test wall (`2.2 m`), a low hurdle (`0.56 m`), and live reaction telemetry into `examples/features/active-ragdoll/`.
+- Added a **Fine Motor & Limb Inspector** (`examples/features/active-ragdoll/fineMotorInspector.ts`) plus `ArticulatedHumanoid.setBodyMass()` and `setJointConstants()` (`src/physics/articulatedBody.ts`):
+  - Select any ragdoll (XPBD 15-body articulated dummy or any Verlet actor) via dropdown or `Alt+Click` in 3D, with a live 3D marker sphere and actual-angle / velocity / pin-force readout.
+  - Adjust every per-joint and per-body constant live: target Pitch/Yaw/Roll (`-180°..+180°`), motor strength, max torque (`N·m`), damping, motor compliance, min/max angle & swing-cone limits, limit compliance, body mass (`kg`), kinematic lock, and global gravity / friction / substeps / scales (plus per-joint Verlet constants and impulse nudges).
+  - Drag any limb directly in 3D (`Shift+Drag` or **Drag limbs (3D)** mode) via a force-limited XPBD pin tether, with optional **Sticky pin**, **Pin pelvis (air)** marionette mode, **Zero-G**, and **Download tuning JSON**.
 
 ## 7.9.2
 
