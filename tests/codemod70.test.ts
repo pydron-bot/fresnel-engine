@@ -76,6 +76,7 @@ const MAP: SymbolMap = {
     'fresnel-engine': {
       EngineLoop: 'fresnel-engine',
       DecalSystem: 'fresnel-engine',
+      gpu: 'fresnel-engine',
       RoadGraph: 'fresnel-engine/urban',
       TrafficSystem: 'fresnel-engine/urban',
       VehicleActor: 'fresnel-engine/vehicles',
@@ -176,6 +177,18 @@ describe('7.0 codemod: transformSource', () => {
       `a.ts:5: comments inside the split 'fresnel-engine' list were dropped`,
       `a.ts:2: namespace import 'FE' from 'fresnel-engine' uses names that moved: TrafficSystem → fresnel-engine/urban`,
       `a.ts:4: dynamic import('fresnel-engine'): check which names it uses`,
+    ]);
+  });
+
+  it("warns when the root 'gpu' namespace reaches a WebGPU name that moved", () => {
+    const r = transformSource(
+      `import { EngineLoop, gpu as G } from 'fresnel-engine';\nnew G.BroadcastPost(); G.createWebGpuRenderer();`,
+      MAP,
+      { file: 'b.ts' },
+    );
+    expect(r.changed).toBe(false);
+    expect(r.warnings).toEqual([
+      `b.ts:1: namespace import 'gpu' from 'fresnel-engine' uses names that moved: BroadcastPost → fresnel-engine/stylized`,
     ]);
   });
 

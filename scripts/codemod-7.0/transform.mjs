@@ -9,11 +9,12 @@
  */
 import { KIT_ORDER, SOURCE_SPECIFIERS, kitSubpath } from './layers.mjs';
 
-const SOURCES = SOURCE_SPECIFIERS.map((s) => s.replace('/', '\\/')).join('|');
 // Named, namespace and default imports match any specifier; `resolveSource` decides which ones are the engine's.
 const NAMED_RE = /^([ \t]*)(import|export)(\s+type)?\s*\{([^}]*)\}\s*from\s*(['"])([^'"\n]+)\5([ \t]*;)?/gm;
 const NAMESPACE_RE = /^[ \t]*import\s+(?:type\s+)?\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s*['"]([^'"\n]+)['"]/gm;
 const DEFAULT_RE = /^[ \t]*import\s+(?!type\s*\{)[A-Za-z_$][\w$]*\s*,\s*\{[^}]*\}\s*from\s*['"]([^'"\n]+)['"]/gm;
+const GPU_NAMED_RE = /^[ \t]*import\s*\{([^}]*)\}\s*from\s*['"]([^'"\n]+)['"]/gm;
+const SOURCES = SOURCE_SPECIFIERS.map((s) => s.replace('/', '\\/')).join('|');
 const DYNAMIC_RE = new RegExp(String.raw`\bimport\(\s*['"](${SOURCES})['"]\s*\)`, 'g');
 
 /** Order for the statements a split writes: the original entry point first, then the kits. */
@@ -107,21 +108,33 @@ export function transformSource(code, map, opts = {}) {
     return statements.join(eol);
   });
 
+  /**
+   * @param {string} ns local namespace name
+   * @param {string} source the entry point the namespace stands for
+   * @param {number} line
+   * @param {string} what how to describe the import in the warning
+   */
+  const warnNamespace = (ns, source, line, what) => {
+    const names = map.entries[source] ?? {};
+    const used = new Set();
+    for (const u of code.matchAll(new RegExp(String.raw`(?<![\w$.])${ns.replace(/\$/g, '\\$')}\.([A-Za-z_$][\w$]*)`, 'g'))) {
+      const target = names[u[1]];
+      if (target && target !== source) used.add(`${u[1]} → ${target}`);
+    }
+    if (used.size) warnings.push(`${file}:${line}: namespace import ${what} uses names that moved: ${[...used].sort().join(', ')}`);
+  };
   for (const m of code.matchAll(NAMESPACE_RE)) {
     const [, ns, spec] = m;
     const source = resolveSource(spec);
     if (!source) continue;
-    const names = map.entries[source] ?? {};
-    const used = new Set();
-    for (const u of code.matchAll(new RegExp(String.raw`\b${ns.replace(/\$/g, '\\$')}\.([A-Za-z_$][\w$]*)`, 'g'))) {
-      const target = names[u[1]];
-      if (target && target !== source) used.add(`${u[1]} → ${target}`);
-    }
-    if (used.size) {
-      warnings.push(
-        `${file}:${lineOf(code, m.index)}: namespace import '${ns}' from '${source}' uses names that moved: ${[...used].sort().join(', ')}`,
-      );
-    }
+    warnNamespace(ns, source, lineOf(code, m.index), `'${ns}' from '${source}'`);
+  }
+  // `import { gpu } from 'fresnel-engine'` is the whole `fresnel-engine/webgpu` barrel as a namespace.
+  for (const m of code.matchAll(GPU_NAMED_RE)) {
+    if (resolveSource(m[2]) !== 'fresnel-engine') continue;
+    const local = /(?:^|,)\s*gpu(?:\s+as\s+([A-Za-z_$][\w$]*))?\s*(?:,|$)/.exec(m[1].replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, ''));
+    if (!local) continue;
+    warnNamespace(local[1] ?? 'gpu', 'fresnel-engine/webgpu', lineOf(code, m.index), `'gpu' from '${m[2]}'`);
   }
   for (const m of code.matchAll(DEFAULT_RE)) {
     if (!resolveSource(m[1])) continue;
