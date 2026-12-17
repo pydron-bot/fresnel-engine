@@ -1,5 +1,11 @@
 # Changelog
 
+## 6.26.1
+
+### Feature pages: loading screens, and no blank page on iPhone
+- Every feature page shows a loading screen from the first paint instead of a black screen: the page's title, its start-up steps (starting the renderer, downloading textures and models with MB counts, building the scene, compiling shaders with an "n of m" count, drawing the first frames), a progress bar, and a fade once the first frames are on screen. If a page cannot start (no WebGPU or WebGL 2, an exception) the screen stays and shows the error. The overlay is plain HTML and CSS in each page (`features/loader.css`), driven by the engine's `LoadProgress` (`features/loading.ts`).
+- Six pages that drive the renderer directly (colour grade, foliage, night streets, terrain, water, weather) sized their canvas once at load and listened only to window resizes, so on iPhone Safari they could stay blank until the first tap resized the page. They now use the engine's `bindViewportResize`, like the `GamePipeline` pages: the canvas is sized by CSS and follows window, `visualViewport` and orientation changes.
+
 ## 6.26.0
 
 ### Fixes: terrain patch borders, virtual shadow maps after a camera move
