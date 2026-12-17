@@ -1117,7 +1117,8 @@ body:not([data-scene="play"]) .ui-wanted-hud { display: none; }
 .ui-wanted-bar:has(i[style*="width: "]:not([style*="width: 0%"])) { opacity: 1; }
 .ui-wanted-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #ff2e88, #ff6b6b); }
 .ui-score-hud {
-  position: fixed; z-index: 21; top: calc(max(8px, var(--safe-t, 0px)) + 44px); right: max(12px, var(--safe-r, 0px));
+  /* Under the demo's #speedo box and weapon pill (same corner): game.ts measures their bottom into --hud-right-bottom. */
+  position: fixed; z-index: 21; top: calc(var(--hud-right-bottom, calc(max(8px, var(--safe-t, 0px)) + 120px)) + 8px); right: max(12px, var(--safe-r, 0px));
   display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
   pointer-events: none; user-select: none; font-family: var(--hud-font); text-shadow: var(--hud-shadow);
 }

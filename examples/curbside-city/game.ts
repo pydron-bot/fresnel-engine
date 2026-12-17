@@ -3130,6 +3130,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let sprayTimer = 0;
   let paintIdx = 3;
   let onFoot = false;
+  // The session starts in the car, but `CurbsideInput` starts in the 'foot' context: without this, Space was both the
+  // handbrake and fire/punch until the first exit and re-entry.
+  controls.setDriving(!onFoot);
   let simTime = 0;
   let hitCooldown = 0;
   let ended = false;
@@ -3811,6 +3814,27 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Phase 5 (UI port): 1:1 ProgressHud, ShopSheet, StatsSheet, ResultsCard, TalkPanel, ThreatIndicators,
   // and Engine UI Kit Phase 2 HUD widgets (Wanted, Score, Area, Stamp).
   scoreHud = new ScoreHudWidget(document.body);
+  // The top-right corner stacks the speedo, the weapon pill and the score HUD: each goes under the one above it,
+  // whatever their heights (the armour meter appears and goes, weapon names vary) and the safe-area inset.
+  {
+    const speedoEl = document.getElementById('speedo');
+    const weaponEl = document.getElementById('weapon-hud');
+    const rootStyle = document.documentElement.style;
+    const stackRight = (): void => {
+      const s = speedoEl?.getBoundingClientRect();
+      if (s && s.height > 0) rootStyle.setProperty('--speedo-bottom', `${Math.ceil(s.bottom)}px`);
+      const w = weaponEl?.getBoundingClientRect();
+      const bottom = Math.max(s && s.height > 0 ? s.bottom : 0, w && w.height > 0 ? w.bottom : 0);
+      if (bottom > 0) rootStyle.setProperty('--hud-right-bottom', `${Math.ceil(bottom)}px`);
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(() => requestAnimationFrame(stackRight));
+      if (speedoEl) ro.observe(speedoEl);
+      if (weaponEl) ro.observe(weaponEl);
+    }
+    window.addEventListener('resize', stackRight);
+    stackRight();
+  }
   const wantedHud = new WantedHudWidget(document.body);
   areaCard = new AreaCardWidget(document.body);
   stampBanner = new StampBanner(document.body);
