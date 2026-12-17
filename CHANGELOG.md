@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Demo panels no longer scroll sideways on phones
+- Cloud Lab's options panel, Render Lab's panel and the feature pages' control panel scroll vertically only
+  (`overflow-x: hidden`, `touch-action: pan-y`, `overscroll-behavior: contain`) and fit narrow screens: Cloud Lab's panel is
+  `min(326px, 100vw − 20px)` wide and its rows shrink (`minmax(0, 1fr)`, wrapping hints and bench text) instead of
+  pushing labels off its left edge on an iPhone.
+
 ## 6.27.0
 
 ### 7.0 split, Step 4 complete: remaining Render Lab exhibits moved out of the engine (9 / 9)

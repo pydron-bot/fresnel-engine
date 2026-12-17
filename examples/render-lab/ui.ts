@@ -56,7 +56,8 @@ export function buildUi(
     #td-reset, #td-diag-open, #td-bench-open { display: block; width: 100%; margin: 12px 0 4px; padding: 10px; }
     #td-presets { display: flex; gap: 4px; flex-wrap: nowrap; }
     #td-presets .td-btn { flex: none; }
-    #td-panel { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; overflow-y: auto; z-index: 2;
+    #td-panel { position: fixed; right: 0; top: 0; bottom: 0; width: 360px; max-width: calc(100vw - 20px); overflow-x: hidden; overflow-y: auto;
+      overscroll-behavior: contain; touch-action: pan-y; z-index: 2;
       padding: 56px max(10px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 10px;
       background: #0e141bdd; backdrop-filter: blur(6px); color: #dfe6ee; font: 13px/1.35 system-ui, sans-serif; box-sizing: border-box; }
     #td-panel.hidden { display: none; }
