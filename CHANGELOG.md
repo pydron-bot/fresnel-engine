@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### DMS Audit Hardening (Phases 1–4) & Active Ragdoll Lab Polish
+- **Core XPBD Solver & Balance (`articulatedBody.ts`, `balanceController.ts`, `dmsCore.ts`):**
+  - Fixed rotated `BoxCollider3D` yaw sign inversion, added yaw support to `dmsGroundHeightAt()`, and fixed `dmsGroundUnderFeet()` per-foot step height queries on stairs.
+  - Fixed swing-twist limit angle measurement & child-frame twist axis, hinge 180°/refresh edge cases, finite cylinder top/bottom cap resolution & centerline fallback, and contact-point refresh before Coulomb friction & static-friction anchoring.
+  - Made joint velocity damping conserve angular momentum via exact equal-and-opposite inertia-weighted impulses, respected `kinematic` across all solver/impulse/assist paths, clamped linear impulses, and cleared friction anchors/assist/submersion in `resetStanding()`.
+  - Fixed `BalanceController` plant-phase `stableTime` zeroing bug, `reset()` modifier/request cleanup, shoulder/elbow `maxTorque` restoration, and commanded `desiredYaw` hold.
+- **DMS Supervisor & 36 Behaviors (`dmsSupervisor.ts`, `dmsExtendedBehaviors.ts`):**
+  - Added a `prepare()` pre-pass so balance modifiers (`lean`, `teeter`, `collisionReaction`, `pointArm`, `pointGun`) take effect on the same frame with zero lag; reset motor `worldSpace`/`driveParentWorld` each step.
+  - Cleaned up message transitions (`electrocute`/`writhe`/`catchFall`/`getUp`), handcuff yielding, upright underwater exit, `PhysicalGetUp` ground height on boxes/stairs, `SmartFall` non-pelvis settle fallback, `PointGun` `lookAtTarget` + dynamic arm yielding, `FallOverWall` face selection & bounded assist, `Grab` arm aiming + pure `canHandle()`, and 4-slot overlapping `ShotReaction` impulse queue.
+  - Scoped supervisor pin clearing (`clearSupervisorPins()`, preserving vault slot `2` and inspector slot `3`), gated `grabbing` telemetry on `bGrab.active`, and completed `resetCharacterState()`.
+- **Learned Policy, Hybrid Tracking & Presets (`dmsLearnedPolicy.ts`, `dmsHybridTracking.ts`, `dmsPresets.ts`):**
+  - Transformed `pelvis.angVel` into pelvis-local space in `DmsLearnedTracker`, widened `localUp.y` training coverage to `[-1, 1]`, clamped MLP residual outputs, moved vault pin to dedicated slot `2` with hand-proximity gating, and hardened `TinyMlpPolicy.deserialize()`.
+  - Fixed `DmsHybridTracker.poseBlendedHumanoidRig()` double-root transform in `fullActive`, computed finite-difference `angVel` with frame-0 teleport guard, added `partialUpper` fallback without `animBones`, and removed FEL in-place Q-filter bias.
+  - Stopped prior DMS behaviors on non-DMS presets, deferred `pointGun` firing until aimed, routed `bodyFoetal` → `bodyRollUp` and `bodyRelax` → DMS `bodyRelax`, and fixed `vault`/`fallOverWall` spawn height.
+- **Active Ragdoll Lab, Environment Reactions & Fine Motor Inspector (`environmentReaction.ts`, `character.ts`, `examples/features/active-ragdoll/*`):**
+  - Prevented mid-staircase `lowHop`, flat-edge false `stairsUp`, and wall-cushion braking when backing away; fixed `CharacterActor.standUp()` height query ordering and `test-wall` collider bounds; added platform & staircase side/back blockers for the hero.
+  - Fixed `Fall from height` 4.5 m drop height, `KeyP` double-fire, `resetCharacterState()` + yaw preservation on learned handoff, Verlet/non-DMS mode cleanup, preset stair spawn height, inspector DMS pin release on takeover, Verlet budget release on Stand up, gizmo mid-drag hide safety, and `worldSpace` motor display.
+  - Added prewarmed arena visual props (`pointGun`/`pointGunDual` pistols + target, `backpack`, `handcuffed` cuff link, `carried` ring, and `headLook`/`pointArm`/`leanTowardsObject` target marker).
+- Added `docs/DMS_REVIEW_AND_FIX_PLAN.md` and 39 new regression tests across all DMS suites (107/107 passing).
+
 ## 7.10.0
 
 ### Dynamic Motion Synthesis — the rest of the Euphoria behavior set (36 behaviors)
