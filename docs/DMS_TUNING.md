@@ -38,6 +38,26 @@ Groups: the behavior settings (`general`, `windmill`, `arms`, `lean`, `headLook`
 
 The same log is on the supervisor in code: `dms.events.all()`, `formatDmsEvent(e)`, `dms.events.onEvent(fn)`.
 
+## 2b. Studio modes (the mode pill in the lab bar, or `?mode=`)
+
+Each clears the arena and puts the DMS character on an empty stage, close up:
+
+- **Character view** (`?mode=character`) — trigger a preset (auto-repeat, speed), joint markers coloured by torque
+  load (green → red = maxed out) or target error, and the settings of whatever is running listed right there.
+  *Snapshot pose* copies the body's current pose into the Pose studio.
+- **Pose studio** (`?mode=pose`) — the character is held by the hips; set each joint's pitch / yaw / roll, mirror
+  left ↔ right, and save named poses (kept in the browser; Export / Import JSON).
+- **Recipe builder** (`?mode=recipe`) — a reaction as data: phases of poses with tone, blend, duration and "until
+  grounded / airborne / settled", plus an optional start push, played on the balancing character. *Copy code* gives
+  the `dms.send('playRecipe', { recipe, poses })` line to use in a game — no supervisor code needed for a new flinch or
+  stagger. Engine side: `src/physics/dmsRecipe.ts` (`DmsPose`, `DmsRecipe`, `RecipeBehavior`, built-in poses and
+  recipes).
+- **A/B compare** (`?mode=compare`) — two characters run the same preset at the same moment: A with pinned settings,
+  B with the current ones (the Tuner edits B). Runs are deterministic, so any difference is the settings; the panel
+  lists what differs and how each run ended.
+
+Two-finger drag (right-drag on desktop) pans the view and stops the camera following; **◎ Recentre** resumes.
+
 ## 3. Prove it at scale
 
 One run proves nothing: these characters are chaotic, and a tweak that fixes the run you watched breaks another.

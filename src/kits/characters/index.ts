@@ -105,6 +105,7 @@ export {
   resolveDmsTarget,
   dmsGroundHeightAt,
   DMS_BEHAVIOR_RULES,
+  FixedStepClock,
   type DmsTarget,
   type DmsBehaviorRole,
   type DmsBehaviorRule,

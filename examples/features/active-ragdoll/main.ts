@@ -43,6 +43,7 @@ import { createLab, isCompactLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { FineMotorInspector, type XpbdRigOwner } from './fineMotorInspector';
 import { DmsTuner } from './dmsTuner';
+import { DmsStudio, type StudioMode } from './studio';
 
 const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -495,6 +496,10 @@ interface DemoActor {
 const actors: DemoActor[] = [];
 /** Built after the lab panel (it docks into the lab bar) and before prewarm (its gizmos must compile up front). */
 let inspector: FineMotorInspector | null = null;
+let studio: DmsStudio | null = null;
+/** The user panned the view (two-finger drag / right-drag): stop following until a scenario starts or Recentre. */
+let followPaused = false;
+let userCamActive = false;
 let heroMovedAt = -1e9;
 const envReactions = new EnvironmentReactionController();
 let envReactionsEnabled = true;
@@ -609,7 +614,7 @@ function resetActor(d: DemoActor, pos = d.home, opts: ResetActorOptions = {}): v
 
 /** Put the XPBD dummy away and clear hero reaction state before a Verlet-only quick scenario. */
 function enterVerletScenario(): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = false;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -622,7 +627,15 @@ function enterVerletScenario(): void {
   envReactions.reset();
 }
 
+/** A sandbox scenario starts: back to the sandbox if a studio mode was on, and the camera follows again. */
+function scenarioStarted(): void {
+  if (studio?.active) studio.setMode('sandbox');
+  inspector?.onScenarioStart();
+  followPaused = false;
+}
+
 function resetAll(): void {
+  followPaused = false;
   budget.clear();
   for (const d of actors) resetActor(d);
   inspector?.resetAll();
@@ -646,7 +659,7 @@ function resetAll(): void {
 }
 
 function triggerXpbdStairs(): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -674,7 +687,7 @@ function triggerXpbdStairs(): void {
 }
 
 function triggerXpbdShove(heavy = false): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -692,7 +705,7 @@ function triggerXpbdShove(heavy = false): void {
 }
 
 function triggerDmsShot(): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -715,7 +728,7 @@ function triggerDmsShot(): void {
 }
 
 function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -732,7 +745,7 @@ function triggerDmsStatus(kind: 'electrocute' | 'onFire'): void {
 }
 
 function triggerDmsGrab(): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = true;
   xpbdHybridEnabled = false;
@@ -751,7 +764,7 @@ function triggerDmsGrab(): void {
 }
 
 function triggerHybridWalk(withFlinch = true): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   const alreadyHybrid = xpbdActive && xpbdHybridEnabled;
   xpbdActive = true;
   xpbdDmsEnabled = false;
@@ -777,7 +790,7 @@ function triggerHybridWalk(withFlinch = true): void {
 }
 
 function triggerLearnedManeuver(maneuver: AcrobaticManeuver): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   xpbdActive = true;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -907,7 +920,7 @@ const touch = new TouchControls(
 }
 
 function triggerSelectedPreset(id: DmsPresetId = selectedPreset): void {
-  inspector?.onScenarioStart();
+  scenarioStarted();
   const presetOrigin = new THREE.Vector3(
     hero.actor.position.x,
     dmsGroundHeightAt(xpbdEnv, hero.actor.position.x, hero.actor.position.z, hero.actor.position.y + 0.45),
@@ -1246,6 +1259,43 @@ document.head.append(quickCss);
 document.body.append(quickBar);
 lab.addOverlay(quickBar);
 
+// DMS Studio: Character view, Pose studio, Recipe builder, A/B compare (the mode pill in the bar).
+const xpbdVisualA = instantiateSkinnedHumanoid([96, 156, 232]);
+scene.add(xpbdVisualA.root);
+studio = new DmsStudio({
+  scene,
+  camera,
+  controls,
+  lab,
+  labBar: document.querySelector<HTMLElement>('.lab-bar'),
+  rig: xpbdSim,
+  dms: xpbdDms,
+  visual: xpbdVisual,
+  visualA: xpbdVisualA,
+  keep: [ground],
+  onEnter: () => {
+    resetAll();
+    if (document.body.classList.contains('fm-open')) inspector?.setOpen(false);
+    lab.panel.classList.add('collapsed');
+  },
+  onExit: () => resetAll(),
+});
+lab.addOverlay(studio.element);
+controls.addEventListener('start', () => (userCamActive = true));
+controls.addEventListener('end', () => (userCamActive = false));
+const panProbe = new THREE.Vector3();
+// Shown while the view is panned away: follow the character again.
+const recentreBtn = document.createElement('button');
+recentreBtn.className = 'pill';
+recentreBtn.textContent = '◎ Recentre';
+recentreBtn.title = 'Follow the character again';
+recentreBtn.hidden = true;
+recentreBtn.onclick = () => (followPaused = false);
+{
+  const bar = document.querySelector<HTMLElement>('.lab-bar');
+  bar?.insertBefore(recentreBtn, bar.querySelector('.lab-stats'));
+}
+
 // Prewarm every mesh/material before the first frame (inspector marker, tether and rotate gizmo included)
 await load.step('shaders');
 await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
@@ -1257,6 +1307,8 @@ resetAll();
 
 // Start with a gentle showcase hit so the scene is alive on arrival
 const params = new URLSearchParams(location.search);
+const startMode = params.get('mode');
+if (startMode && ['character', 'pose', 'recipe', 'compare'].includes(startMode)) studio.setMode(startMode as StudioMode);
 const auto = params.get('auto');
 if (auto === 'fall') triggerFall();
 else if (auto === 'shot') triggerShoulderShot();
@@ -1332,7 +1384,9 @@ const loop = new EngineLoop({
       envReactions.applyBoneOverlays(hero.skinned.rig.bones, hero.actor);
     }
     inspector?.stepFixed();
-    if (xpbdActive) {
+    if (studio?.active) {
+      studio.fixedUpdate(scaledDt);
+    } else if (xpbdActive) {
       if (xpbdPushFrames > 0) {
         xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, xpbdPushImpulse);
         xpbdPushFrames--;
@@ -1372,24 +1426,32 @@ const loop = new EngineLoop({
   onRender(dt, alpha, emaMs) {
     for (const d of visibleActors()) d.actor.interpolate(alpha);
     // Phones: quick bar when no sheet is open; keep its preset in step with the panel's.
-    const showQuick = isCompactLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
+    const showQuick = !studio?.active && isCompactLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
     if (showQuick !== quickBar.classList.contains('show')) quickBar.classList.toggle('show', showQuick);
     if (quickSelect.value !== selectedPreset && document.activeElement !== quickSelect) quickSelect.value = selectedPreset;
     frameSubject();
-    // Gently keep the orbit camera following the active hero (XPBD dummy when active, else Verlet hero)
-    const prevTargetX = controls.target.x;
-    const prevTargetY = controls.target.y;
-    const prevTargetZ = controls.target.z;
-    const followXpbd = xpbdActive && !(inspector?.holdsRig && simTime - heroMovedAt < 1.5);
-    const hp = followXpbd
-      ? followTarget.copy(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos)
-      : followTarget.set(hero.actor.renderPosition.x, hero.actor.renderPosition.y + 1.0, hero.actor.renderPosition.z);
-    controls.target.lerp(hp, Math.min(1, dt * 8));
-    // Translate camera by the same delta so OrbitControls tracks a walking hero without drifting behind
-    camera.position.x += controls.target.x - prevTargetX;
-    camera.position.y += controls.target.y - prevTargetY;
-    camera.position.z += controls.target.z - prevTargetZ;
+    if (studio?.active) {
+      studio.render(dt, !followPaused);
+    } else if (!followPaused) {
+      // Gently keep the orbit camera following the active hero (XPBD dummy when active, else Verlet hero)
+      const prevTargetX = controls.target.x;
+      const prevTargetY = controls.target.y;
+      const prevTargetZ = controls.target.z;
+      const followXpbd = xpbdActive && !(inspector?.holdsRig && simTime - heroMovedAt < 1.5);
+      const hp = followXpbd
+        ? followTarget.copy(xpbdSim.bodies[ARTICULATED_BODY.PELVIS].pos)
+        : followTarget.set(hero.actor.renderPosition.x, hero.actor.renderPosition.y + 1.0, hero.actor.renderPosition.z);
+      controls.target.lerp(hp, Math.min(1, dt * 8));
+      // Translate camera by the same delta so OrbitControls tracks a walking hero without drifting behind
+      camera.position.x += controls.target.x - prevTargetX;
+      camera.position.y += controls.target.y - prevTargetY;
+      camera.position.z += controls.target.z - prevTargetZ;
+    }
+    // A pan by the user (two fingers / right-drag) moves the target: stop following so the view stays put.
+    panProbe.copy(controls.target);
     controls.update();
+    if (userCamActive && panProbe.distanceToSquared(controls.target) > 1e-8) followPaused = true;
+    if (recentreBtn.hidden === followPaused) recentreBtn.hidden = !followPaused;
     inspector?.updateVisuals();
     tuner.update();
     updatePresetProps();
