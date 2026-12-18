@@ -93,6 +93,7 @@ export const KIT_FILES = {
     'physics/dmsBatch.ts',
     'physics/dmsRealism.ts',
     'physics/dmsRecipe.ts',
+    'physics/dmsCondition.ts',
     'physics/bvhRetarget.ts',
     'physics/dmsExtendedBehaviors.ts',
     'physics/environmentReaction.ts',
