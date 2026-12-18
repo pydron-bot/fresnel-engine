@@ -19,7 +19,7 @@ import {
   type DmsSeries,
   type DmsSupervisor,
 } from '../../../src/kits/characters/index';
-import { claimBottomSheet, isNarrowLab, onBottomSheetClaimed } from '../shell';
+import { claimBottomSheet, isCompactLab, onBottomSheetClaimed } from '../shell';
 
 export interface DmsTunerOptions {
   readonly dms: DmsSupervisor;
@@ -134,6 +134,19 @@ function injectStyles(): void {
       .dt-tools .dt-wide { display: none; }
       .dt-events { font-size: 10.5px; padding: 4px 6px; }
       .dt-tip { font-size: 10px; max-width: 280px; white-space: pre-wrap; }
+    }
+    /* Phones held sideways: a full-height drawer on the right (a bottom sheet would be ~200 px tall). */
+    @media (max-height: 500px) and (min-width: 721px) {
+      .dt-panel { left: auto; right: max(6px, env(safe-area-inset-right, 6px)) !important; top: 44px; bottom: 6px; height: auto;
+        width: min(62vw, 660px); border-radius: 12px; }
+      .dt-head { padding: 4px 6px; gap: 6px; }
+      .dt-head h2 { display: none; }
+      .dt-tabs button { padding: 4px 10px; }
+      .dt-groups { width: 120px; padding: 4px; }
+      .dt-rows { grid-template-columns: 1fr 1fr; padding: 2px 8px 8px; }
+      .dt-tools { padding: 4px 6px; gap: 4px; }
+      .dt-tools select, .dt-tools input[type=search] { font-size: 11.5px; padding: 3px 6px; }
+      .dt-tools button { padding: 3px 7px; font-size: 11px; }
     }
   `;
   document.head.appendChild(st);
@@ -361,7 +374,7 @@ export class DmsTuner {
     this.setTab('tune');
 
     onBottomSheetClaimed('tuner', () => {
-      if (this.open && isNarrowLab()) this.setOpen(false);
+      if (this.open && isCompactLab()) this.setOpen(false);
     });
 
     window.addEventListener('keydown', (e) => {

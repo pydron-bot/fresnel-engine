@@ -88,6 +88,22 @@ body > canvas { position: fixed; inset: 0; display: block; width: 100%; height: 
   .lab-body { padding: 8px 14px 14px; }
 }
 
+@media (max-height: 500px) and (min-width: 721px) {
+  /* Phones held sideways: the same compact one-row bar (stats stay inline: height is what's short) and the panel
+     as a narrower left drawer without the title block. */
+  .lab-bar { gap: 5px; top: max(6px, env(safe-area-inset-top, 6px)); left: max(6px, env(safe-area-inset-left, 6px)); right: 6px; }
+  .lab-bar .pill { padding: 5px 9px; font-size: 12.5px; }
+  .lab-long { display: none; }
+  .lab-tiers { display: none; }
+  .lab-tier-select { display: inline-block; }
+  .lab-stats { font-size: 11px !important; font-weight: 500; }
+  .lab-panel { top: 44px; bottom: max(6px, env(safe-area-inset-bottom, 6px)); left: max(6px, env(safe-area-inset-left, 6px)); width: 290px; }
+  .lab-badges, .lab-summary { display: none; }
+  .lab-head { padding: 8px 14px 2px; }
+  .lab-head h1 { font-size: 14px; }
+  .lab-body { padding: 8px 14px 12px; }
+}
+
 /* ---- catalog (features/index.html) */
 /* The lab pages lock html and body to the screen; the catalog scrolls, and the page's scrolling follows <html>,
    so both have to be unlocked here (unlocking only body left the catalog stuck on phones and desktop). */

@@ -23,15 +23,21 @@ export type ControlSpec =
   | { kind: 'select'; id: string; label: string; value: string; options: { value: string; label: string }[]; reload?: boolean; onChange?: (v: string) => void }
   | { kind: 'buttons'; label?: string; buttons: { id: string; label: string; hotkey?: string; onClick: () => void }[] };
 
-/** Narrow screens (phones): the panel and other drawers become bottom sheets, one at a time. */
+/** Narrow screens (phones held upright): the panel and other drawers become bottom sheets. */
 export const isNarrowLab = (): boolean => innerWidth <= 720;
 
 /**
- * Phones have room for one bottom sheet (the lab panel, the Inspector, the Tuner …): the one that opens claims
- * it, and the others close. `owner` identifies the sheet; listeners close themselves when another one claims it.
+ * Compact screens: narrow, or short (phones held sideways, ≤ 500 px tall). The bar is one compact row, the panel
+ * starts closed, and only one panel / drawer is open at a time. Keep in step with the shell.css media queries.
+ */
+export const isCompactLab = (): boolean => innerWidth <= 720 || innerHeight <= 500;
+
+/**
+ * Compact screens have room for one sheet or drawer (the lab panel, the Inspector, the Tuner …): the one that
+ * opens claims it, and the others close. `owner` identifies it; listeners close themselves when another claims it.
  */
 export function claimBottomSheet(owner: string): void {
-  if (isNarrowLab()) window.dispatchEvent(new CustomEvent('lab-sheet', { detail: owner }));
+  if (isCompactLab()) window.dispatchEvent(new CustomEvent('lab-sheet', { detail: owner }));
 }
 
 /** Call `close` whenever another sheet claims the bottom of a phone screen. Returns an unsubscribe function. */
@@ -167,7 +173,7 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
     if (!panel.classList.contains('collapsed')) claimBottomSheet('panel');
   };
   onBottomSheetClaimed('panel', () => panel.classList.add('collapsed'));
-  if (isNarrowLab()) panel.classList.add('collapsed');
+  if (isCompactLab()) panel.classList.add('collapsed');
   const syncPanelBtn = () => panelBtn.classList.toggle('on', !panel.classList.contains('collapsed'));
   new MutationObserver(syncPanelBtn).observe(panel, { attributes: true, attributeFilter: ['class'] });
   syncPanelBtn();
@@ -364,11 +370,13 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
         if (r.height > 0) out.top = Math.max(out.top, r.bottom);
       }
       for (const o of [panel, ...overlays]) {
-        if (!o.isConnected || o.offsetParent === null) continue;
+        // (Not `offsetParent`: it is null for every position: fixed element. Hidden ones measure 0 × 0.)
+        if (!o.isConnected) continue;
         const r = o.getBoundingClientRect();
         if (r.width < 1 || r.height < 1) continue;
-        if (r.width > W * 0.6 && r.bottom > H - 40) out.bottom = Math.max(out.bottom, H - r.top);
-        else if (r.left < W * 0.4) out.left = Math.max(out.left, r.right);
+        // Sitting in the lower half (a bottom sheet, a floating bar): covers the bottom. Taller: a side drawer.
+        if (r.top >= H * 0.45) out.bottom = Math.max(out.bottom, H - r.top);
+        else if (r.left + r.width / 2 < W / 2) out.left = Math.max(out.left, r.right);
         else out.right = Math.max(out.right, W - r.left);
       }
       return out;

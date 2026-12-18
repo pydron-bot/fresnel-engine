@@ -24,7 +24,7 @@
 import * as THREE from 'three/webgpu';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { claimBottomSheet, onBottomSheetClaimed } from '../shell';
+import { claimBottomSheet, isCompactLab, onBottomSheetClaimed } from '../shell';
 import {
   ARTICULATED_BODY,
   RAGDOLL_JOINTS,
@@ -236,6 +236,10 @@ function injectStyles(): void {
       border-radius: 7px; padding: 6px 8px; margin: 6px 0; white-space: pre-wrap;
     }
     .fm-note { font-size: 11px; color: #93a6bd; margin: 4px 0; }
+    @media (max-height: 500px) and (min-width: 721px) {
+      .fm-panel { top: 44px; bottom: 6px; right: max(6px, env(safe-area-inset-right, 6px)); width: 300px; }
+      .fm-hint { display: none; }
+    }
     @media (max-width: 720px) {
       .fm-panel { top: auto; left: 8px; right: 8px; width: auto; bottom: max(8px, env(safe-area-inset-bottom, 8px)); height: 46vh; }
       body.fm-open .fe-touch-root { display: none !important; }
@@ -427,7 +431,7 @@ export class FineMotorInspector {
 
     // Phones: one bottom sheet at a time (the lab panel, this, the DMS Tuner).
     onBottomSheetClaimed('inspector', () => {
-      if (this.isOpen && this.isNarrow()) this.setOpen(false);
+      if (this.isOpen && isCompactLab()) this.setOpen(false);
     });
 
     this.rebuildBody();

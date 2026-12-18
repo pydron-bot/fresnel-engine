@@ -39,7 +39,7 @@ import {
   type HumanoidSlot,
   type RagdollMode,
 } from '../../../src/kits/characters/index';
-import { createLab, isNarrowLab } from '../shell';
+import { createLab, isCompactLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { FineMotorInspector, type XpbdRigOwner } from './fineMotorInspector';
 import { DmsTuner } from './dmsTuner';
@@ -52,7 +52,7 @@ const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 40
 // High enough to look over the 2.2 m fall-over wall at z = 4.3 (straight on from (0, 3.6, 8.8) it hid the DMS
 // character from the chest down, and still did from the side once a stumble carried it behind the wall's line),
 // slightly right of centre. Phones start closer.
-if (isNarrowLab()) camera.position.set(1.8, 4.3, 5.8);
+if (isCompactLab()) camera.position.set(1.8, 4.3, 5.8);
 else camera.position.set(2.2, 5.4, 7.8);
 
 const pipeline = await GamePipeline.create(scene, camera, {
@@ -1237,6 +1237,10 @@ quickCss.textContent = `
   .ar-quick select { flex: 1; min-width: 0; }
   .ar-quick button { width: 46px; }
   .ar-quick button:first-of-type { background: #2674d8; border-color: #79beff; }
+  @media (max-height: 500px) and (min-width: 721px) {
+    .ar-quick { left: auto; right: max(8px, env(safe-area-inset-right, 8px)); width: min(440px, 55vw); bottom: 8px; }
+    .ar-quick select, .ar-quick button { padding: 7px 11px; }
+  }
 `;
 document.head.append(quickCss);
 document.body.append(quickBar);
@@ -1368,7 +1372,7 @@ const loop = new EngineLoop({
   onRender(dt, alpha, emaMs) {
     for (const d of visibleActors()) d.actor.interpolate(alpha);
     // Phones: quick bar when no sheet is open; keep its preset in step with the panel's.
-    const showQuick = isNarrowLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
+    const showQuick = isCompactLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
     if (showQuick !== quickBar.classList.contains('show')) quickBar.classList.toggle('show', showQuick);
     if (quickSelect.value !== selectedPreset && document.activeElement !== quickSelect) quickSelect.value = selectedPreset;
     frameSubject();
@@ -1553,6 +1557,8 @@ function downloadDebugSnapshot(): void {
   importTuning: (json: string) => inspector?.importTuningJson(json),
   inspector,
   tuner,
+  lab,
+  camera,
   triggerCarHit,
   triggerFall,
   triggerShoulderShot,
