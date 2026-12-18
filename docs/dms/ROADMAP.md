@@ -12,7 +12,7 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | G4 | ~~Zero-latency feedback~~ — **closed in R1** (voluntary delay still below human range) | |
 | G5 | ~~Coarse rig~~ — **closed in R4 (`7.19.0`)** (21 bodies / 20 joints: hands, toes, clavicles) | |
 | G6 | ~~No persistent damage or fatigue~~ — **first cut in R5 (`7.22.0`)** (`DmsCondition` per-region health/fatigue scales motor strength; reaction changes next) | |
-| G7 | **No anticipation** | car hits and ledge approaches look like surprises |
+| G7 | ~~No anticipation~~ — **first cut in R6 (`7.25.0`)** (`threat` message, TTI ramp, co-contraction, lean/hips shift, arm guard; no crouch / edge stepping yet) | |
 | G8 | **Hand-authored poses** as the motion source | plausible but stylised |
 | G9 | ~~No realism metric~~ — **closed in R0** (ranges still approximate) | |
 
@@ -36,7 +36,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 | **R3** Remove the hand of god (learned balance + get-up) | G1 | **first cut done (`7.18–7.22.0`: R3.1–R3.3 landed; flat-floor get-up follow-up)** |
 | **R4** Rig fidelity | G5 | **done (`7.19.0`, 21 bodies / 20 joints)** |
 | **R5** Damage and fatigue | G6 | **first cut done (`7.22.0`: `DmsCondition` + supervisor wiring)** |
-| **R6** Anticipation | G7 | open (needs R2 co-contraction) |
+| **R6** Anticipation | G7 | **first cut done (`7.25.0`: `threat` message, TTI ramp, co-contraction, lean, arm guard; no crouch / edge stepping yet)** |
 | **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | **tooling done (`7.24.0`: `dms:train --bvh` + `dms:optimize`); real clip training open** |
 
 ```

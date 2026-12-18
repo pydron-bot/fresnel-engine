@@ -25,6 +25,7 @@ flowchart TD
 | Balance | `src/physics/balanceController.ts` | SIMBICON 4-state stepping, capture point, lean / hips / block requests, sensorimotor delay |
 | Supervisor | `src/physics/dmsSupervisor.ts`, `dmsCore.ts` | behavior arbitration, transition table (`DMS_BEHAVIOR_RULES`), fixed timestep, joint blending (`dmsMotorBlend.ts`), pin ownership |
 | Behaviors | `src/physics/dmsExtendedBehaviors.ts` | lean, headLook, pointArm/Gun, teeter, collision reaction, windmill, fallOverWall, smartFall, rollUp, relax, grab, carried, underwater, status effects |
+| Anticipation | `src/physics/dmsAnticipation.ts` | `threat` message → time to impact → co-contraction, defensive lean, arm guard (R6); `DmsSupervisor.anticipation` |
 | Condition | `src/physics/dmsCondition.ts` | per-region health and fatigue (R5); `DmsSupervisor.condition` scales motor strength; feeds `LocomotionModifiers` |
 | Data | `dmsRecipe.ts`, `dmsPresets.ts` | poses and recipes (`playRecipe`); the preset library |
 | Tracking | `dmsHybridTracking.ts`, `dmsLearnedPolicy.ts` | clip tracking + FEL + locomotion modifiers; tiny MLP residual policy |

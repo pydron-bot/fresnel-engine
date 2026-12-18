@@ -48,3 +48,4 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.22.0 | R3.3 hybrid zero-assist learned balance wired into `DmsSupervisor` (`useLearnedBalance` + Active Ragdoll Lab toggle) + R5 persistent per-region damage & fatigue (`dmsCondition.ts`, `DmsSupervisor.condition`) |
 | 7.23.0 | Active Ragdoll / DMS Lab simplified phone view (`?view=simple`, auto on phones, 2-row bottom dock with R3 0-Assist and Stick toggles) |
 | 7.24.0 | Step 5 / R7 tooling: BVH mocap imitation/style rewards (`computeBvhPoseReward`, `dms:train --bvh`) + multi-core procedural auto-tuner (`npm run dms:optimize`) |
+| 7.25.0 | R6 anticipation & bracing first cut (`dmsAnticipation.ts`: `threat` message, TTI ramp, co-contraction, lean/hips shift, arm head-guard, unseen-threat contrast) |

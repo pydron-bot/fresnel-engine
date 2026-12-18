@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.25.0
+
+### DMS anticipation and bracing (realism plan R6, first cut)
+- **`src/physics/dmsAnticipation.ts`:** `dms.send('threat', { pos, vel, kind, radius?, seen?, id?, ttl?, stop? })` adds a threat (up to 4, keyed by `id`). The new `anticipate` behavior (a `request`, priority 13) computes time to impact from the threat's motion relative to the centre of mass, and ramps a response over TTI 1 s → 0: `motor.coContraction` on torso, neck and legs, a lean and hips shift away from the threat (`balance.addLean` / `addHipsOffset` in the pre-pass), and, for `impact` / `projectile` / `vehicle` under 0.45 s, both arms up to guard the head (arms owned by a higher-priority behavior are left alone). **Unseen threats (behind the character, or `seen: false`) drive nothing.** Threats are extrapolated along `vel`, are forgotten when they land, pass or miss, or after `ttl`, and the behavior ends itself and zeroes the co-contraction it set. `dms.anticipation` exposes `level`, `shield`, `tti`, `config`. Inactive by default: the stability baseline is unchanged. Tests: `tests/dmsAnticipation.test.ts`.
+
 ## 7.24.0
 
 ### DMS BVH imitation/style rewards & multi-core procedural auto-tuner (Step 5 / R7)
