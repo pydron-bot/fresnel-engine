@@ -1736,6 +1736,7 @@ export class DmsSupervisor {
       reach: spec('Reach', 0.1, 1.2, 'm', 'Pelvis-to-wall distance that triggers it.'),
       minSpeed: spec('Min speed', 0, 4, 'm/s', 'COM speed toward the wall needed to trigger automatically.'),
       assist: spec('Assist', 0, 1, '', 'Scale on the roll-over assist.'),
+      maxAbovePelvis: spec('Max above pelvis', 0, 1, 'm', 'Highest a wall top may be above the pelvis to tip over it.'),
     });
     t.register('collisionReaction', this.bCollision, { holdTime: spec('Hold time', 0.1, 4, 's', 'Seconds the reaction lasts after the last contact.') });
     for (const b of this.all) {

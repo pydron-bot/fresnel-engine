@@ -7,6 +7,8 @@ import {
   DmsSupervisor,
   type BoxCollider3D,
   type DmsSupervisorConfig,
+  getDmsScenario,
+  seededRandom,
 } from '../src/kits/characters/index';
 import { BalanceController } from '../src/physics/balanceController';
 import { FallOverWallBehavior } from '../src/physics/dmsExtendedBehaviors';
@@ -460,6 +462,22 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
     // The end face (across −X), not the long face: dividing by the half extents picked the long face.
     expect(fow.across.x).toBeCloseTo(-1, 6);
     expect(fow.across.z).toBeCloseTo(0, 6);
+  });
+
+  it('does not take a ledge it slipped off for a waist-high wall and climb back over it', () => {
+    // Ledge scenario run 1080: the character went off the 1 m platform, landed with the pelvis low and slid back
+    // against the platform face; the face (1 m above the floor) passed as a waist-high wall and it rolled up onto it.
+    const sc = getDmsScenario('ledge');
+    const env = sc.env!();
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig, sc.config);
+    const each = sc.setup({ rig, dms, env, rand: seededRandom(1080 * 2654435761) });
+    for (let f = 0; f < 360; f++) {
+      each?.(f);
+      dms.step(DT, env);
+      expect(dms.isActive('fallOverWall')).toBe(false);
+    }
   });
 
   it('falls over a long thin wall when driven into it off-centre', () => {

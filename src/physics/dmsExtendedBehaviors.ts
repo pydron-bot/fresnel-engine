@@ -971,6 +971,12 @@ export interface FallOverWallConfig {
   minSpeed: number;
   /** [0..1] scale on the external roll-over assist. Default 1. */
   assist: number;
+  /**
+   * Highest the wall top may be above the pelvis (m). A wall above the hips can't be tipped over: without this, a
+   * character that slipped off a ledge and slid back against its face (feet on the floor below, pelvis low) took
+   * the ledge for a waist-high wall and rolled back up onto it. Default 0.35 (≈ 1.3 m wall, standing pelvis).
+   */
+  maxAbovePelvis: number;
 }
 
 
@@ -980,6 +986,7 @@ export const DEFAULT_FALL_OVER_WALL: FallOverWallConfig = {
   reach: 0.45,
   minSpeed: 0.8,
   assist: 1,
+  maxAbovePelvis: 0.35,
 };
 
 /**
@@ -1015,6 +1022,7 @@ export class FallOverWallBehavior implements DmsBehavior {
       const top = bx.cy + bx.hy;
       const h = top - g0;
       if (h < this.config.minHeight || h > this.config.maxHeight) continue;
+      if (top > p.y + this.config.maxAbovePelvis) continue;
       // Closest point of the footprint, and the direction to it.
       const cx = THREE.MathUtils.clamp(p.x, bx.cx - bx.hx, bx.cx + bx.hx);
       const cz = THREE.MathUtils.clamp(p.z, bx.cz - bx.hz, bx.cz + bx.hz);
