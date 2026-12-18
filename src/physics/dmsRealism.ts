@@ -1,5 +1,5 @@
 /**
- * DMS realism score (`src/physics/dmsRealism.ts`), Phase 0.3 of `docs/DMS.md`: measure how human-like
+ * DMS realism score (`src/physics/dmsRealism.ts`), Phase 0.3 of `docs/dms/REALISM_PHASES.md`: measure how human-like
  * the characters move, not just whether they succeed. A few seeded headless probes (quiet standing, a push of
  * random size and direction, a knockdown) record raw measurements; each metric is compared with a reference range
  * from human data, and the score is the share of metrics in range.

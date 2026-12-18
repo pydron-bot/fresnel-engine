@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Docs
-- **`docs/DMS.md`:** the three DMS documents (tuning guide, review and fix plan, realism plan) and the original research plan are merged into one: architecture, what has been built, tools, current measured state, what is left. Old files removed; references repointed.
+- **`docs/DMS.md` + `docs/dms/`:** the three DMS documents (tuning guide, review and fix plan, realism plan) and the original research plan are merged and split into a short index (`docs/DMS.md`) and nine topic pages (`docs/dms/`: architecture, tools, status, roadmap, realism phases, history, data sources, conventions, reference) so an agent reads only the page it needs. Old files removed; references repointed.
 
 ## 7.16.0
 

@@ -1,0 +1,81 @@
+# Realism phases R0–R7 in detail
+
+Scope, work items and "done when" for each realism phase. Status table and dependency graph: [ROADMAP.md](ROADMAP.md). [← index](../DMS.md)
+
+## R0 — Measure realism first *(remaining)*
+
+- **R0.3 follow-ups.** The score lacks the *phases used* in a get-up and does not split supine from prone. Replace the
+  approximate reference ranges with figures from the cited sources (Moore 2015, Santos & Duarte 2016, reactive-stepping
+  and floor-rise studies).
+- **R0.4 Reference clips.** Load BVH (three.js `BVHLoader`), retarget onto the 18-bone humanoid, and add a compare view to
+  the Studio A/B mode: simulation vs clip with per-joint angle error over time. Start with fall-and-get-up and
+  push-recovery clips.
+
+## R1 — Delay and noise *(remaining)*
+
+Done: `sense.stepDelay` 0.15 s, `voluntaryDelay` 0.05 s, `noise` 0.001 m, `shotArms.reachDelay` 0.2 s; step onset
+0.05 → 0.21 s, score 50 → 80 %. Pooled over seeds 1 / 1001 / 2001, shove + ledge are ≈ 0.8 run per suite below no-delay
+(seed 1001: shove 83 %).
+
+Not done: `voluntaryDelay` in the human 0.10–0.15 s range (waits for R3: the assist and foot placement need fresh state)
+and `reflexDelay` (no reflex stiffening until R2's co-contraction). A forward model that extrapolates the delayed state
+was tried and made shove success worse.
+
+## R2 — Muscle model
+
+In `solveJointMotor` and the joint table:
+
+- **Per-axis, per-direction torque caps** (adult male peak isometric, approximate): ankle plantarflexion 150–200 /
+  dorsiflexion 40–50 N·m; knee extension ≈ 250 / flexion ≈ 120; hip extension ≈ 250 / flexion ≈ 180; shoulder and elbow
+  similarly split. Replace with Anderson et al. 2007 fits.
+- **Torque-angle and torque-velocity scaling** (Hill-type): torque falls toward zero at high shortening speed and rises
+  ≈ 1.3–1.5× when lengthening. Cheap closed form per joint direction.
+- **Co-contraction:** separate activation (net torque) from co-contraction (stiffness), so anticipation and fear stiffen
+  without moving the joint. Unlocks `reflexDelay` and R6.
+- **Asymmetric joint limits:** elliptical swing cones (hip flexion ≈ 2.1 rad, extension ≈ 0.35, abduction ≈ 0.8) from
+  normative ROM (Soucie 2011) and OpenSim. The Pose Studio already reads each joint's limits, so it will follow.
+- `motorLoad` keeps meaning "share of the cap available in that direction at that speed".
+
+**Done when:** the realism push thresholds show the forward / backward asymmetry; no regression in stability suites.
+
+## R3 — Remove the hand of god
+
+Uses the R0.2 results above.
+
+1. **Standing strategies from joint torques only:** ankle strategy (small sway), hip strategy (larger), stepping (existing
+   capture-point stepping), then arm windmill / grab / brace. Ankle torque must respect R2's weak dorsiflexion, which
+   naturally triggers earlier backward steps.
+2. **Contact-driven get-up** as a phase machine chosen by body orientation: prone (push-up → hands and knees → kneel →
+   half-kneel → stand), supine (roll to side, or sit-up → hand plant → squat → stand), side (elbow / hand push → kneel →
+   stand). Each phase is a recipe with hand and knee contacts carrying load. R4's hands make this far easier.
+3. **Assist becomes a capped residual:** `balance.assist` ≤ 0.2 and get-up assist ≤ 0.2, kept as a tunable for arcade
+   feel. Report assist work in every run (already done).
+
+**Done when:** default assist work is ≥ 80 % lower than the R0 baseline; time to stand ≈ 2–3 s; success within one run of
+baseline.
+
+## R4 — Rig fidelity
+
+Toes (2 hinge bodies: heel-off, push-off, tiptoe teeter), hands (2 bodies, wrist swing-twist: palm bracing, push-ups,
+grab targets), clavicles (2 bodies: shrug, overhead reach). Update `HumanoidRig` posing, presets, recipes, pin slots,
+the learned-policy observation size (retrain / distil) and the inspector. **Done when:** the 21-body rig passes all DMS
+suites at ≤ 1.4× today's per-character frame cost.
+
+## R5 — Persistent damage and fatigue
+
+Per-region condition (head, torso, each arm, each leg) with health and fatigue in [0..1], owned by the supervisor and
+surviving behavior changes. Damage lowers that region's torque caps and changes reactions (a leg hit buckles the knee and
+biases steps to the good leg; an arm hit drops the arm and guards the wound). Fatigue accumulates from `motorLoad`
+saturation and recovers at rest. Feed the same state into the hybrid tracker's `injury` / `fatigue` modifiers.
+
+## R6 — Anticipation and bracing
+
+A `threat` input (position, velocity, kind). Responses scale with time to impact: co-contraction, wider stance, lower COM,
+turn away, protect the head, step back from edges early (hooks: `blockStepsToward`, `addLean`, `addHipsOffset`). Unseen
+hits get no bracing; the contrast is the point.
+
+## R7 — Mocap as the motion source
+
+Hybrid tracking of captured animation becomes the default for idle and locomotion; physics reactions deviate from it and
+blend back. Recipes and get-up phases come from key poses extracted from clips. Only shippable-licence data goes into the
+game ([DATA_SOURCES.md](DATA_SOURCES.md)).

@@ -1,0 +1,42 @@
+# DMS history: what has been built
+
+Build stages B0–B4, audit hardening A1–A4 and the releases since. [← index](../DMS.md)
+
+## Build stages (B0–B4)
+
+| Stage | Release | What it delivered |
+|---|---|---|
+| **B0** Solver | 7.4.0 | 15-body XPBD rigid-body humanoid: anthropometric masses (de Leva), 3-DOF swing-twist and hinge joints, force-limited motors, friction contacts, 8-step staircase tumble. Under the 0.35 ms/character budget. |
+| **B1** Balance | 7.5.0 | SIMBICON 3D balance, capture-point protective stepping, stumbling; fails over to `catchFall` through `expectedPerformance`. |
+| **B2** Supervisor | 7.6.0 | Composable behavior supervisor with per-region masks: shot + wound reach, catchFall + windmill, grab / pin latch, physical get-up, taser, fire, writhe. |
+| **B3** Hybrid | 7.7.0 | `DmsHybridTracker`: low-gain clip tracking with Feedback Error Learning, partial-body physics (legs kinematic, upper body live), locomotion modifiers (injury, fatigue, surface, slope), zero-pop pose blending. |
+| **B4** Learned | 7.8.0 | Tiny MLP residual policy and latent motion manifolds for vault, dive roll and similar maneuvers; deterministic, under 100 KB. |
+
+Then: 7.9.x lab presets, manual control, two-handed grabs and long-run stability; 7.10.0 the rest of the Euphoria set
+(**36 behaviors**), environment reactions, Fine Motor Inspector.
+
+## Audit hardening (A1–A4, 7.11.0)
+
+Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were fixed with 39 regression tests.
+
+- **A1 Solver and balance:** rotated-box yaw sign, per-foot stair height, swing-twist limit angle, hinge 180° case,
+  cylinder caps, contact-point refresh before friction, angular-momentum-conserving damping, kinematic-body guards,
+  `resetStanding()` leaks, plant-phase stall, commanded-yaw hold.
+- **A2 Supervisor and behaviors:** same-frame balance modifiers, clean message transitions, get-up on boxes and stairs,
+  `SmartFall` settle, `PointGun` look-at, bounded `FallOverWall` assist (replacing a velocity overwrite), grab aiming,
+  4-slot shot queue, scoped pin clearing, complete `resetCharacterState()`.
+- **A3 Tracking and presets:** pelvis-local learned-policy observations, clamped residuals, hardened deserialization,
+  hybrid root / hips sync, finite-difference angular velocity, FEL filter bias, preset lifecycle fixes, prop visuals.
+- **A4 Lab and inspector:** staircase no-hop, platform collision, 4.5 m fall height, `KeyP` double fire, mode cleanup,
+  inspector pin release and gizmo safety.
+
+## After the audit (7.12–7.16)
+
+| Release | What |
+|---|---|
+| 7.12.0 | Declarative transition table, joint hand-over blending, get-up rise centring, fixed timestep |
+| 7.13.0 | Tuning tools: ~120 named tunables, event log, history recorder, batch runner, live Tuner |
+| 7.14.0 | Batch-validated balance / teeter tuning, wall-climb and auto-grab fixes, fixed-step trackers, aim correction; **poses and recipes**; **Studio** (Character view, Pose studio, Recipe builder, A/B compare); phone layouts |
+| 7.14.1 | Implicit XPBD PD motor damping: no more bounce or resonance on fast target changes (hip step residual energy 4.0 J → 0.03 J) |
+| 7.15.0 | Assist work and impulse telemetry (R0.1); Pose Studio limit-aware sliders and smoothing; smoke-test port guard |
+| 7.16.0 | Realism score (R0.3, R0.5); sensorimotor delay and noise (R1); assist-off baseline (R0.2) |
