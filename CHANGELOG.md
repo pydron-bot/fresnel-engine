@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.17.0
 
 ### DMS muscle model (realism plan R2)
 - **Directional torque caps, Hill-type torque-velocity scaling, co-contraction, and asymmetric elliptical swing limits (`articulatedBody.ts`, `studio.ts`):** Added `AsymmetricSwingLimits` (`swingLimits`), `torquePosScale` / `torqueNegScale` (e.g. ankle dorsiflexion `0.28×` plantarflexion), closed-form concentric/eccentric torque-velocity scaling inside `solveJointMotor()`, `motor.coContraction` (stiffness/damping without moving target), and `ArticulatedConfig.muscleModel` (default `true`). `motorLoad` continues to report the share of the available cap in that direction at that speed. Pose Studio slider bounds automatically follow `swingLimits`.
