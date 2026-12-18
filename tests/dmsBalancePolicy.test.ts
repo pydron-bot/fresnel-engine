@@ -1,9 +1,12 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  ARTICULATED_BODY,
   ArticulatedHumanoid,
   BALANCE_POLICY_ACT_DIM,
   BALANCE_POLICY_OBS_DIM,
   DmsLearnedBalanceController,
+  DmsSupervisor,
   buildBalanceTrainingSuite,
   countPolicyParams,
   createBalancePolicyTemplate,
@@ -80,5 +83,96 @@ describe('Zero-assist learned balance policy (R3.1)', () => {
     }
     expect(totalAssist).toBe(0);
     expect(survived).toBeGreaterThanOrEqual(11);
+  });
+});
+
+describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
+  it('stays standing and survives shoves with strictly zero external assist work', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    rig.resetAssistStats();
+    const dms = new DmsSupervisor(rig, { useLearnedBalance: true, autoGetUp: false });
+    dms.reset(0);
+
+    expect(dms.useLearnedBalance).toBe(true);
+    expect(dms.getTelemetry().learnedBalance).toBe(true);
+
+    const dt = 1 / 60;
+    for (let i = 0; i < 180; i++) {
+      if (i === 40) {
+        rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(22, 0, 0));
+      }
+      dms.step(dt);
+    }
+
+    const tel = dms.getTelemetry();
+    expect(rig.assistStats.work).toBe(0);
+    expect(tel.activeBehaviors).toContain('balance');
+    expect(tel.balanceState).not.toBe('fallen');
+    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.7);
+  });
+
+  it('composes procedural overlays (headLook + shot) on top of learned balance at assist=0', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    rig.resetAssistStats();
+    const dms = new DmsSupervisor(rig, { useLearnedBalance: true, autoGetUp: false });
+    dms.reset(0);
+
+    dms.send('headLook', { target: new THREE.Vector3(2, 1.6, 2) });
+    dms.send('shot', {
+      bodyIndex: ARTICULATED_BODY.CHEST,
+      dir: new THREE.Vector3(1, 0, 0),
+      impulse: 12,
+      reachForWound: true,
+    });
+
+    const dt = 1 / 60;
+    let sawOverlayWithBalance = false;
+    for (let i = 0; i < 120; i++) {
+      dms.step(dt);
+      const active = dms.getTelemetry().activeBehaviors;
+      if (active.includes('balance') && active.includes('shot') && active.includes('headLook')) {
+        sawOverlayWithBalance = true;
+      }
+    }
+
+    expect(sawOverlayWithBalance).toBe(true);
+    expect(rig.assistStats.work).toBe(0);
+    expect(dms.getTelemetry().balanceState).not.toBe('fallen');
+    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.5);
+  });
+
+  it('hands off cleanly to catchFall when knocked down under learned balance', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig, { useLearnedBalance: true, autoGetUp: false });
+    dms.reset(0);
+
+    rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(0, 0, 65));
+    for (let i = 0; i < 120; i++) dms.step(1 / 60);
+
+    const tel = dms.getTelemetry();
+    expect(tel.balanceState).toBe('fallen');
+    expect(tel.activeBehaviors).toContain('catchFall');
+  });
+
+  it('toggles cleanly between learned balance and procedural SIMBICON at runtime', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    expect(dms.useLearnedBalance).toBe(false);
+
+    dms.setLearnedBalance(true);
+    expect(dms.useLearnedBalance).toBe(true);
+    expect(dms.getTelemetry().learnedBalance).toBe(true);
+    rig.resetAssistStats();
+    for (let i = 0; i < 60; i++) dms.step(1 / 60);
+    expect(rig.assistStats.work).toBe(0);
+
+    dms.setLearnedBalance(false);
+    expect(dms.useLearnedBalance).toBe(false);
+    for (let i = 0; i < 60; i++) dms.step(1 / 60);
+    expect(dms.getTelemetry().activeBehaviors).toContain('balance');
   });
 });

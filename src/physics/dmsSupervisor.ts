@@ -50,6 +50,7 @@ import {
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { DmsCondition } from './dmsCondition';
+import { DmsLearnedBalanceController } from './dmsBalancePolicy';
 import { DmsEventLog } from './dmsEvents';
 import { RecipeBehavior, type PlayRecipeMessage } from './dmsRecipe';
 import {
@@ -199,6 +200,13 @@ export interface DmsSupervisorConfig {
    * instead of the frame spiralling after a hitch). Default `4`.
    */
   maxStepsPerFrame: number;
+  /**
+   * Use the zero-assist learned neural balance controller (`DmsLearnedBalanceController`, R3) instead of
+   * the procedural SIMBICON `BalanceController` as the base `balance` behavior. Procedural overlays (`shot`,
+   * `pointGun`, `headLook`, `grab`, `onFire`, `playRecipe`) still compose on top via body-region masks.
+   * Default `false`.
+   */
+  useLearnedBalance: boolean;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
@@ -213,6 +221,7 @@ export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   motorBlend: 1,
   fixedStep: 1 / 60,
   maxStepsPerFrame: 4,
+  useLearnedBalance: false,
 };
 
 /** `shotRelax`: muscles give out after being shot (lower body faster), until reset. */
@@ -344,6 +353,8 @@ export interface DmsTelemetry {
   restrained: boolean;
   /** Joints whose target is still blending over from a previous behavior (`motorBlend`). */
   blendingJoints: number;
+  /** `true` when the zero-assist learned neural balance policy (R3) is driving `balance`. */
+  learnedBalance: boolean;
 }
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
@@ -354,6 +365,12 @@ class BalanceBehavior implements DmsBehavior {
   mask: number = DMS_REGION.FULL;
   active = true;
   elapsed = 0;
+  private readonly vUp = new THREE.Vector3();
+
+  constructor(
+    private readonly config: DmsSupervisorConfig,
+    private readonly learned: DmsLearnedBalanceController,
+  ) {}
 
   canHandle(ctx: DmsContext): number {
     if (ctx.balance.state === 'fallen') return 0;
@@ -371,16 +388,40 @@ class BalanceBehavior implements DmsBehavior {
   onEnter(ctx: DmsContext): void {
     this.active = true;
     this.elapsed = 0;
+    this.learned.reset();
     if (ctx.balance.state === 'fallen') ctx.balance.reset();
   }
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
+    if (this.config.useLearnedBalance) {
+      // Zero-assist learned motor core (R3.3): strictly internal joint torques, no external wrench.
+      this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, ctx.env.heightAt);
+      const pelvis = ctx.rig.bodies[B.PELVIS];
+      const chest = ctx.rig.bodies[B.CHEST];
+      const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
+      const chestUp = this.vUp.set(0, 1, 0).applyQuaternion(chest.quat).y;
+      const pelvisH = ctx.sensors.pelvisHeight;
+      if (pelvisH < 0.50 || pelvisUp < 0.35 || chestUp < 0.25 || !Number.isFinite(pelvis.pos.y)) {
+        ctx.balance.state = 'fallen';
+        ctx.balance.performance = 'failed';
+        ctx.balance.lastReason =
+          pelvisH < 0.50
+            ? `learned balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
+            : `learned balance fell: upright ${Math.min(pelvisUp, chestUp).toFixed(2)}`;
+        ctx.balance.reasonStamp++;
+      } else {
+        ctx.balance.state = pelvisUp < 0.90 || pelvis.frameVel.lengthSq() > 0.25 ? 'stumbling' : 'standing';
+        ctx.balance.performance = 'ok';
+      }
+      return;
+    }
     ctx.balance.update(ctx.rig, dt, ctx.env.heightAt);
   }
 
   onExit(): void {
     this.active = false;
+    this.learned.reset();
   }
 }
 
@@ -1567,6 +1608,8 @@ export class DmsSupervisor {
   /** Behavior names in arbitration order (highest priority first): bit `i` of {@link activeMask} is `behaviorNames[i]`. */
   readonly behaviorNames: readonly DmsBehaviorName[];
   readonly balance: BalanceController;
+  /** Zero-assist learned neural balance controller (R3), active when `config.useLearnedBalance` is `true`. */
+  readonly learnedBalance: DmsLearnedBalanceController;
   /** Registered weapons and carry mode (`registerWeapon` / `setWeaponMode`). */
   readonly weapons = new WeaponState();
   /** Current restraints (`configureConstraints`). */
@@ -1661,6 +1704,7 @@ export class DmsSupervisor {
   constructor(readonly rig: ArticulatedHumanoid, config?: Partial<DmsSupervisorConfig>) {
     this.config = { ...DEFAULT_DMS_CONFIG, ...config };
     this.balance = new BalanceController(rig, this.config.balance, this.config.sense);
+    this.learnedBalance = new DmsLearnedBalanceController();
     this.baseAssist = this.balance.config.assist;
     this.baseConfig = {
       fallingReaction: this.config.fallingReaction,
@@ -1669,7 +1713,7 @@ export class DmsSupervisor {
     };
     this.sensors = rig.computeSensors();
 
-    this.bBalance = new BalanceBehavior();
+    this.bBalance = new BalanceBehavior(this.config, this.learnedBalance);
     this.bShot = new ShotReactionBehavior();
     this.bCatchFall = new CatchFallBehavior();
     this.bGrab = new GrabBehavior();
@@ -1802,6 +1846,7 @@ export class DmsSupervisor {
     this.gaveUpGettingUp = false;
     this.relaxTime = -1;
     this.balance.reset(desiredYaw);
+    this.learnedBalance.reset();
     this.bBalance.onEnter(this.ctx);
     this.blend.reset();
     this.clock.reset();
@@ -1849,6 +1894,21 @@ export class DmsSupervisor {
     // Settings changed in `tunables` survive: re-apply them over the defaults just restored.
     this.tunables.reapply();
     this.syncEvents('resetCharacterState');
+  }
+
+  /** Whether the zero-assist learned neural balance controller (R3) is driving `balance`. */
+  get useLearnedBalance(): boolean {
+    return this.config.useLearnedBalance;
+  }
+
+  /** Toggle the zero-assist learned neural balance core (`true`) vs procedural SIMBICON (`false`). */
+  setLearnedBalance(enabled: boolean): void {
+    if (this.config.useLearnedBalance === enabled) return;
+    this.config.useLearnedBalance = enabled;
+    this.learnedBalance.reset();
+    if (!enabled && this.bBalance.active) {
+      this.balance.reset(this.pelvisYaw());
+    }
   }
 
   /** Fixed steps simulated since construction (the `step` of {@link events}). */
@@ -2691,6 +2751,7 @@ export class DmsSupervisor {
       relax,
       restrained: this.restrained,
       blendingJoints: this.blend.activeCount(),
+      learnedBalance: this.config.useLearnedBalance,
     };
   }
 }

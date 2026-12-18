@@ -1005,6 +1005,15 @@ const lab = createLab('active-ragdoll', [
   },
   {
     kind: 'toggle',
+    id: 'learnedBalance',
+    label: 'Zero-assist learned balance (R3)',
+    value: false,
+    onChange: (v) => {
+      xpbdDms.setLearnedBalance(v);
+    },
+  },
+  {
+    kind: 'toggle',
     id: 'manualCtrl',
     label: 'Control hero (WASD / Mouse / Touch)',
     value: true,
@@ -1489,8 +1498,9 @@ const loop = new EngineLoop({
         xpbdSim.computeSensors(xpbdSensors, heightAt);
         const dtel = xpbdDmsEnabled ? xpbdDms.getTelemetry() : null;
         lab.setStats(
-          `${(1000 / emaMs).toFixed(0)} fps · XPBD 15-body` +
+          `${(1000 / emaMs).toFixed(0)} fps · XPBD 21-body` +
           (dtel ? ` · DMS [${dtel.activeBehaviors.join('+') || 'idle'}]` : '') +
+          (dtel && dtel.learnedBalance ? ` · R3 zero-assist` : '') +
           (dtel && dtel.grabbing ? ` · GRAB ${Math.round(Math.max(dtel.leftPinForce, dtel.rightPinForce))}N` : '') +
           (dtel && dtel.getUpStage !== 'none' ? ` · ${dtel.getUpStage}` : '') +
           ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}`,

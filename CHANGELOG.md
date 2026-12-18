@@ -1,19 +1,21 @@
 # Changelog
 
-<<<<<<< HEAD
+## 7.22.0
+
+### DMS hybrid zero-assist learned balance in `DmsSupervisor` & Lab toggle (realism plan R3.3)
+- **Opt-in zero-assist learned balance core (`src/physics/dmsSupervisor.ts`, `src/physics/dmsBalancePolicy.ts`):** Added `DmsSupervisorConfig.useLearnedBalance` (default `false` to preserve existing baselines), `DmsSupervisor.learnedBalance`, `DmsSupervisor.setLearnedBalance(enabled)`, and `DmsTelemetry.learnedBalance`. When enabled, `BalanceBehavior` delegates directly to `DmsLearnedBalanceController.update(rig, desiredYaw, heightAt)` with strictly `0.00 J` external assist while all procedural overlays (`shot`, `headLook`, `pointGun`, `pointArm`, `grab`, `onFire`, `playRecipe`, etc.) continue to compose on top via body-region masks and fall detection hands off cleanly to `catchFall` / `smartFall`.
+- **Active Ragdoll Lab toggle (`examples/features/active-ragdoll/main.ts`):** Added a live **"Zero-assist learned balance (R3)"** toggle in the DMS controls panel and updated the XPBD HUD readout (`XPBD 21-body`, `R3 zero-assist` badge). Added 4 hybrid supervisor tests in `tests/dmsBalancePolicy.test.ts` (zero-assist shove survival, `headLook + shot` overlay composition at `assist = 0`, knockdown handoff to `catchFall`, and runtime toggling).
+
+### DMS persistent damage and fatigue (realism plan R5, first cut)
+- **`src/physics/dmsCondition.ts`:** `DmsCondition` keeps `health` and `fatigue` in [0..1] for six regions (`head`, `torso`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`; all 20 joints mapped). `applyDamage` persists until `heal` / `reset`; `step(rig, dt)` builds fatigue while a region's `motorLoad` is above 0.7 and recovers it at rest; `torqueScaleForJoint(j)` returns the combined multiplier in [0.25..1]; `toLocomotionModifiers()` gives `DmsHybridTracker` its `injury` (worse leg's damage, plus which leg limps) and overall `fatigue`. Exported from the characters kit; tests in `tests/dmsCondition.test.ts`.
+- **`DmsSupervisor.condition`:** stepped every fixed step and applied to motor strength next to the whole-body health tone (a no-op while pristine, so the stability and realism baselines are unchanged); `resetCharacterState()` restores it.
+
 ## 7.21.0
 
 ### DMS zero-assist learned get-up policy & ARS trainer (realism plan R3.2)
 - **Zero-assist learned get-up controller (`src/physics/dmsGetUpPolicy.ts`):** Added `DmsLearnedGetUpController`, a compact deterministic `TinyMlpPolicy` (`40 -> 22` `tanh`, 902 params, **3.9 KB**, `< 0.01 ms`/step) combining a contact-driven multi-stage nominal pose guide (supine roll, prone hands-and-knees, squat-to-stand) with learned closed-loop residual corrections and clean handoff to `DmsLearnedBalanceController` at strictly `assist = 0`.
 - **Multi-core ARS get-up trainer (`scripts/dms-train-getup.mjs`, `scripts/dms-train-getup-worker.mjs`, `npm run dms:train:getup`):** Added reverse-curriculum + harness-decay training across all CPU cores.
 - **Status (honest finding):** Achieves **100 % zero-assist (`0.00 J`) squat-to-stand** on unseen seeds (`1001+`), while full flat-floor prone/supine-to-stand at strictly `0.00 J` remains a hard exploration problem for a 1-layer ARS policy and will use either a small capped residual assist (`≤ 0.2`) or a deeper PPO/AMP policy in a follow-up. Unit tests in `tests/dmsGetUpPolicy.test.ts`.
-=======
-## Unreleased
-
-### DMS persistent damage and fatigue (realism plan R5, first cut)
-- **`src/physics/dmsCondition.ts`:** `DmsCondition` keeps `health` and `fatigue` in [0..1] for six regions (`head`, `torso`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`; all 20 joints mapped). `applyDamage` persists until `heal` / `reset`; `step(rig, dt)` builds fatigue while a region's `motorLoad` is above 0.7 and recovers it at rest; `torqueScaleForJoint(j)` returns the combined multiplier in [0.25..1]; `toLocomotionModifiers()` gives `DmsHybridTracker` its `injury` (worse leg's damage, plus which leg limps) and overall `fatigue`. Exported from the characters kit; tests in `tests/dmsCondition.test.ts`.
-- **`DmsSupervisor.condition`:** stepped every fixed step and applied to motor strength next to the whole-body health tone (a no-op while pristine, so the stability and realism baselines are unchanged); `resetCharacterState()` restores it.
->>>>>>> origin/feat/dms-damage-fatigue
 
 ## 7.20.0
 

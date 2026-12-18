@@ -406,8 +406,8 @@ export class DmsLearnedBalanceController {
   }
 
   /** Compute policy action and write internal motor targets to `rig` (does not step `rig`). */
-  update(rig: ArticulatedHumanoid, desiredYaw = 0): void {
-    extractBalanceObservation(rig, desiredYaw, this.obs, this.scratch);
+  update(rig: ArticulatedHumanoid, desiredYaw = 0, heightAt?: (x: number, z: number) => number): void {
+    extractBalanceObservation(rig, desiredYaw, this.obs, this.scratch, heightAt);
     this.policy.forward(this.obs, this.rawAction);
     applyBalanceAction(rig, this.rawAction, this.smoothAction, this.smoothAlpha, this.scratch);
   }

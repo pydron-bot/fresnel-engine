@@ -55,13 +55,8 @@ Uses the R0.2 results above and replaces manual zero-assist gain-tuning with dir
    + `src/physics/dmsBalancePolicy.ts` (`DmsLearnedBalanceController`, `36 -> 18` `tanh`, 2.95 KB, `< 0.01 ms`). Trained at
    `assist = 0` with R2 muscle caps; achieves **81.3 % survival** on unseen seeds `1001` and `2001` (`≤ 40 N·s` pushes,
    `0.00 J` assist vs 0 % for SIMBICON at `assist = 0`).
-2. **R3.2 — Zero-assist contact-driven get-up policy** *(after R4 rig-fidelity decision)*: Train a second compact
-   `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0` so hand, knee and
-   foot contacts carry load into a balanced stand, handing off to the balance policy.
-3. **R3.3 — Hybrid `DmsSupervisor` integration & residual assist:** Wire both learned policies as the base balance /
-   get-up core while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`,
-   `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`). `balance.assist` and `supervisor.getUpAssist`
-   default to `0` (kept as an optional capped arcade toggle ≤ 0.2).
+2. **R3.2 — Zero-assist contact-driven get-up policy** *(first cut, 7.21.0)*: `DmsLearnedGetUpController` (`3.9 KB`, `npm run dms:train:getup`) achieves 100 % squat-to-stand at `0.00 J` assist; full flat-floor prone/supine-to-stand at `0.00 J` needs a deeper PPO/AMP policy or capped residual assist (`≤ 0.2`).
+3. **R3.3 — Hybrid `DmsSupervisor` integration** *(done, 7.22.0)*: `DmsSupervisorConfig.useLearnedBalance` / `setLearnedBalance()` wires `DmsLearnedBalanceController` as an opt-in zero-assist balance core (`0.00 J` assist) while procedural overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`) compose on top via body-region masks, with a live toggle in Active Ragdoll Lab.
 
 **Done when:** default assist work is ≥ 80 % lower than the R0 baseline (target ≈ 0 J); time to stand ≈ 2–4 s; success
 within one run of baseline on unseen seeds (`1001`, `2001`).
@@ -81,7 +76,7 @@ surviving behavior changes. Damage lowers that region's torque caps and changes 
 biases steps to the good leg; an arm hit drops the arm and guards the wound). Fatigue accumulates from `motorLoad`
 saturation and recovers at rest. Feed the same state into the hybrid tracker's `injury` / `fatigue` modifiers.
 
-*Done (first cut, `feat/dms-damage-fatigue`):* `src/physics/dmsCondition.ts` (six regions, persistent damage, fatigue from
+*Done (first cut, 7.22.0):* `src/physics/dmsCondition.ts` (six regions, persistent damage, fatigue from
 `motorLoad` > 0.7 with slow recovery, per-joint torque scale 0.25–1, `toLocomotionModifiers()`), owned by
 `DmsSupervisor.condition` and applied to motor strength. Not yet: reactions that change with damage (knee buckle,
 stepping onto the good leg, dropping a hit arm), damage from impacts / shots (call `applyDamage` yourself), the hybrid

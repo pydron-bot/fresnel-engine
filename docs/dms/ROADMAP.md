@@ -11,7 +11,7 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | G3 | ~~Symmetric joint limits~~ — **closed in R2** (elliptical 4-direction swing cones; Soucie 2011 refinement next) | |
 | G4 | ~~Zero-latency feedback~~ — **closed in R1** (voluntary delay still below human range) | |
 | G5 | ~~Coarse rig~~ — **closed in R4 (`7.19.0`)** (21 bodies / 20 joints: hands, toes, clavicles) | |
-| G6 | **No persistent damage or fatigue** in reactions | a leg shot leaves no weak leg; exertion never tires |
+| G6 | ~~No persistent damage or fatigue~~ — **first cut in R5 (`7.22.0`)** (`DmsCondition` per-region health/fatigue scales motor strength; reaction changes next) | |
 | G7 | **No anticipation** | car hits and ledge approaches look like surprises |
 | G8 | **Hand-authored poses** as the motion source | plausible but stylised |
 | G9 | ~~No realism metric~~ — **closed in R0** (ranges still approximate) | |
@@ -23,8 +23,8 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 1. **Step 1 — ES trainer & zero-assist balance PoC (`R3.1`) — DONE (`7.18.0`):** Multi-core Node.js ARS trainer (`scripts/dms-train.mjs`, `npm run dms:train`) + `DmsLearnedBalanceController` (`src/physics/dmsBalancePolicy.ts`, 2.95 KB) achieving **81.3 % survival** on unseen seeds (`1001`, `2001`, `≤ 40 N·s` pushes) at `0.00 J` assist.
 2. **Step 2 — Lock rig fidelity (`R4`) — DONE (`7.19.0`):** Upgraded to 21 bodies / 20 joints (+hands, +toes, +clavicles) and retrained the zero-assist balance policy on the 21-body rig (**81.3 % survival** on unseen `1001` at `0.00 J` assist).
 3. **Step 3 — Zero-assist contact-driven get-up (`R3.2`) — FIRST CUT (`7.21.0`):** `DmsLearnedGetUpController` (`src/physics/dmsGetUpPolicy.ts`, 3.9 KB) + `npm run dms:train:getup` achieves 100 % squat-to-stand at `0.00 J` assist; full prone/supine floor-to-stand at `0.00 J` needs a deeper PPO/AMP trainer or capped residual assist.
-4. **Step 4 — Hybrid `DmsSupervisor` integration (`R3.3`) — NEXT:** Wire the learned balance and get-up policies as the base motor core while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`), with an optional arcade-assist toggle.
-5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`):** Add BVH loading/retargeting so training can include imitation/style rewards from real human clips, and reuse the optimizer (`dms:optimize`) to auto-tune remaining procedural behaviors (`teeter`, `fallOverWall`, `smartFall`).
+4. **Step 4 — Hybrid `DmsSupervisor` integration (`R3.3`) — DONE (`7.22.0`):** Wired `DmsLearnedBalanceController` as an opt-in zero-assist balance core (`useLearnedBalance` / `setLearnedBalance`) inside `DmsSupervisor` + live toggle in Active Ragdoll Lab, while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`).
+5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`) — NEXT:** Combine `bvhRetarget.ts` with the ARS trainer for imitation/style rewards from real human clips, and reuse the optimizer (`dms:optimize`) to auto-tune remaining procedural behaviors (`teeter`, `fallOverWall`, `smartFall`).
 
 ## Realism phases
 
@@ -33,9 +33,9 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 | **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **done (`7.20.0` — all 10 ranges sourced + BVH Studio compare)** |
 | **R1** Delay and noise | G4 | **done (first cut)** |
 | **R2** Muscle model | G2, G3 | **done (first cut)** |
-| **R3** Remove the hand of god (learned balance + get-up) | G1 | **next (Steps 1, 3, 4)** |
+| **R3** Remove the hand of god (learned balance + get-up) | G1 | **first cut done (`7.18–7.22.0`: R3.1–R3.3 landed; flat-floor get-up follow-up)** |
 | **R4** Rig fidelity | G5 | **done (`7.19.0`, 21 bodies / 20 joints)** |
-| **R5** Damage and fatigue | G6 | open (needs R2; feeds conditioning inputs to learned core) |
+| **R5** Damage and fatigue | G6 | **first cut done (`7.22.0`: `DmsCondition` + supervisor wiring)** |
 | **R6** Anticipation | G7 | open (needs R2 co-contraction) |
 | **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | open (Step 5; needs R0.4 + R3) |
 
