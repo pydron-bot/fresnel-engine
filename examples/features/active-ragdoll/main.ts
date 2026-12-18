@@ -42,6 +42,7 @@ import {
 import { createLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { FineMotorInspector, type XpbdRigOwner } from './fineMotorInspector';
+import { DmsTuner } from './dmsTuner';
 
 const load = startLoading('active-ragdoll', [STAGE.renderer, STAGE.scene, STAGE.shaders, STAGE.warm]);
 await load.step('renderer');
@@ -1201,6 +1202,9 @@ inspector = new FineMotorInspector({
   labPanel: document.querySelector<HTMLElement>('.lab-panel'),
 });
 
+// DMS Tuner: live settings, timeline graphs and the event log for the XPBD DMS character (T).
+const tuner = new DmsTuner({ dms: xpbdDms, labBar: document.querySelector<HTMLElement>('.lab-bar') });
+
 // Prewarm every mesh/material before the first frame (inspector marker, tether and rotate gizmo included)
 await load.step('shaders');
 await pipeline.prewarm({ onProgress: load.prewarmProgress, includeHidden: true });
@@ -1320,6 +1324,7 @@ const loop = new EngineLoop({
     camera.position.z += controls.target.z - prevTargetZ;
     controls.update();
     inspector?.updateVisuals();
+    tuner.update();
     updatePresetProps();
 
     pipeline.render(dt);
@@ -1407,6 +1412,7 @@ function buildDebugSnapshot() {
       hybridEnabled: xpbdHybridEnabled,
       learnedEnabled: xpbdLearnedEnabled,
       dmsTelemetry: xpbdDmsEnabled ? xpbdDms.getTelemetry() : null,
+      dmsTuning: tuner.snapshot(),
       hybridTelemetry: xpbdHybridEnabled ? hybridTracker.getTelemetry() : null,
       learnedTelemetry: xpbdLearnedEnabled ? learnedTracker.getTelemetry() : null,
       pins: xpbdSim.pins.map((p, i) => ({
@@ -1483,6 +1489,7 @@ function downloadDebugSnapshot(): void {
   exportTuning: () => inspector?.exportTuningJson(),
   importTuning: (json: string) => inspector?.importTuningJson(json),
   inspector,
+  tuner,
   triggerCarHit,
   triggerFall,
   triggerShoulderShot,
