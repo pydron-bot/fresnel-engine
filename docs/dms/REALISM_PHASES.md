@@ -5,8 +5,9 @@ Scope, work items and "done when" for each realism phase. Status table and depen
 ## R0 — Measure realism first *(remaining)*
 
 - **R0.3 follow-ups.** The score lacks the *phases used* in a get-up and does not split supine from prone. Replace the
-  approximate reference ranges with figures from the cited sources (Moore 2015, Santos & Duarte 2016, reactive-stepping
-  and floor-rise studies).
+  remaining approximate reference ranges with figures from the cited sources (Moore 2015, reactive-stepping and
+  floor-rise studies). **Quiet sway is done:** ranges now come from Santos & Duarte 2016 (see
+  [STATUS.md](STATUS.md)).
 - **R0.4 Reference clips.** Load BVH (three.js `BVHLoader`), retarget onto the 18-bone humanoid, and add a compare view to
   the Studio A/B mode: simulation vs clip with per-joint angle error over time. Start with fall-and-get-up and
   push-recovery clips.
@@ -14,7 +15,7 @@ Scope, work items and "done when" for each realism phase. Status table and depen
 ## R1 — Delay and noise *(remaining)*
 
 Done: `sense.stepDelay` 0.15 s, `voluntaryDelay` 0.05 s, `noise` 0.001 m, `shotArms.reachDelay` 0.2 s; step onset
-0.05 → 0.21 s, score 50 → 80 %. Pooled over seeds 1 / 1001 / 2001, shove + ledge are ≈ 0.8 run per suite below no-delay
+0.05 → 0.21 s, score 50 → 80 % (60 % since the sway ranges were replaced with real data). Pooled over seeds 1 / 1001 / 2001, shove + ledge are ≈ 0.8 run per suite below no-delay
 (seed 1001: shove 83 %).
 
 Not done: `voluntaryDelay` in the human 0.10–0.15 s range (waits for R3: the assist and foot placement need fresh state)

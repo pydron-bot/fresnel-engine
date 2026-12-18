@@ -55,8 +55,8 @@ export interface DmsRealismReference {
  * ranges it tunes against with figures taken from the cited source first.
  */
 export const DMS_REALISM_REFERENCES: Readonly<Record<DmsRealismMetricId, DmsRealismReference>> = {
-  swayRms: { label: 'quiet sway RMS', unit: 'mm', range: [1.5, 6], source: 'COM sway, eyes open, firm surface. Verify: Santos & Duarte 2016 data set.' },
-  swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2, 8], source: 'Mean horizontal COM speed, quiet standing. Verify: Santos & Duarte 2016.' },
+  swayRms: { label: 'quiet sway RMS', unit: 'mm', range: [1.9, 4.2], source: 'Santos & Duarte 2016 (PhysioNet hbedb, ODC-By): COM sway estimated from the force plate, eyes open, firm surface, adults 18-59 (n = 87), p10-p90 of per-subject means over a 10 s window. scripts/dms-reference/santos-duarte-sway.mjs.' },
+  swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2.3, 5.1], source: 'Santos & Duarte 2016: mean horizontal COM speed, same selection and window as swayRms.' },
   stepOnset: { label: 'step onset', unit: 's', range: [0.2, 0.4], source: 'Push start to first foot-off, reactive stepping. Verify: Moore et al. 2015; reactive-stepping studies.' },
   firstStepLength: { label: 'first step length', unit: 'm', range: [0.2, 0.7], source: 'Liftoff to touchdown of the first step. Verify: Moore et al. 2015.' },
   stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.2, 0.5], source: 'Push Δv (impulse / mass) above which most pushes cause a step. Verify: reactive-stepping threshold studies.' },

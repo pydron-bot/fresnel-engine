@@ -3,8 +3,8 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.16.0. Stable, tunable and measurable. Realism score **80 %** (8 of 10 metrics in range: head
-impact speed and assist power are out). Not yet realistic: every scenario collapses with the external "assist" forces
+**Status:** `main` @ v7.16.0. Stable, tunable and measurable. Realism score **60 %** (6 of 10 metrics in range: quiet
+sway too still, head impact speed too high, assist power too high). Not yet realistic: every scenario collapses with the external "assist" forces
 off, so realism phases R2–R7 are open.
 
 **What it is:** a 15-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint

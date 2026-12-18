@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### DMS quiet-sway reference from real data (realism plan R0.3)
+- **`DMS_REALISM_REFERENCES` sway ranges now come from the Santos & Duarte 2016 Human Balance Evaluation Database** (PhysioNet, Open Data Commons Attribution v1.0): 163 people on a force plate, 60 s at 100 Hz. COM sway estimated from the force plate with a complementary filter (low-passed COP + high-passed double-integrated horizontal force), adults 18–59 (n = 87), eyes open, firm surface, 10 s window after 2 s, p10–p90 of per-subject means: **RMS 1.9–4.2 mm** (was 1.5–6) and **speed 2.3–5.1 mm/s** (was 2–8). `scripts/dms-reference/santos-duarte-sway.mjs <dir>` reproduces the numbers (the 376 MB data set is not in the repo).
+- **Realism score 80 % → 60 %, honestly:** the character sways 1.5 mm / 2.2 mm/s, a little *under* the human range (median 2.8 mm / 3.4 mm/s), so it stands slightly too still. `docs/dms-realism-baseline.json` rewritten.
+
 ### Docs
 - **`docs/DMS.md` + `docs/dms/`:** the three DMS documents (tuning guide, review and fix plan, realism plan) and the original research plan are merged and split into a short index (`docs/DMS.md`) and nine topic pages (`docs/dms/`: architecture, tools, status, roadmap, realism phases, history, data sources, conventions, reference) so an agent reads only the page it needs. Old files removed; references repointed.
 

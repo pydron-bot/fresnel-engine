@@ -7,20 +7,20 @@
       "value": 1.5142343065827286,
       "samples": 24,
       "range": [
-        1.5,
-        6
+        1.9,
+        4.2
       ],
-      "inRange": true
+      "inRange": false
     },
     {
       "id": "swaySpeed",
       "value": 2.218361139204343,
       "samples": 24,
       "range": [
-        2,
-        8
+        2.3,
+        5.1
       ],
-      "inRange": true
+      "inRange": false
     },
     {
       "id": "stepOnset",
@@ -117,7 +117,7 @@
       "inRange": false
     }
   ],
-  "score": 0.8,
+  "score": 0.6,
   "scored": 10,
   "tune": {}
 }
