@@ -24,7 +24,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 2. **Step 2 — Lock rig fidelity (`R4`) — DONE (`7.19.0`):** Upgraded to 21 bodies / 20 joints (+hands, +toes, +clavicles) and retrained the zero-assist balance policy on the 21-body rig (**81.3 % survival** on unseen `1001` at `0.00 J` assist).
 3. **Step 3 — Zero-assist contact-driven get-up (`R3.2`) — FIRST CUT (`7.21.0`):** `DmsLearnedGetUpController` (`src/physics/dmsGetUpPolicy.ts`, 3.9 KB) + `npm run dms:train:getup` achieves 100 % squat-to-stand at `0.00 J` assist; full prone/supine floor-to-stand at `0.00 J` needs a deeper PPO/AMP trainer or capped residual assist.
 4. **Step 4 — Hybrid `DmsSupervisor` integration (`R3.3`) — DONE (`7.22.0`):** Wired `DmsLearnedBalanceController` as an opt-in zero-assist balance core (`useLearnedBalance` / `setLearnedBalance`) inside `DmsSupervisor` + live toggle in Active Ragdoll Lab, while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`).
-5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`) — NEXT:** Combine `bvhRetarget.ts` with the ARS trainer for imitation/style rewards from real human clips, and reuse the optimizer (`dms:optimize`) to auto-tune remaining procedural behaviors (`teeter`, `fallOverWall`, `smartFall`).
+5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`) — DONE (`7.24.0`):** Wired `computeBvhPoseReward()` + `--bvh <clip.bvh>` DeepMimic-style imitation rewards into `dms:train`, and added `npm run dms:optimize` (`scripts/dms-optimize.mjs`) to auto-tune any subset of the ~120 `DmsSupervisor.tunables` across all CPU cores against `dms:batch` and `dms:realism`.
 
 ## Realism phases
 
@@ -37,7 +37,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 | **R4** Rig fidelity | G5 | **done (`7.19.0`, 21 bodies / 20 joints)** |
 | **R5** Damage and fatigue | G6 | **first cut done (`7.22.0`: `DmsCondition` + supervisor wiring)** |
 | **R6** Anticipation | G7 | open (needs R2 co-contraction) |
-| **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | open (Step 5; needs R0.4 + R3) |
+| **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | **tooling done (`7.24.0`: `dms:train --bvh` + `dms:optimize`); real clip training open** |
 
 ```
 R0 ─┬─> R1

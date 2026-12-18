@@ -8,12 +8,14 @@ import {
   DmsLearnedBalanceController,
   DmsSupervisor,
   buildBalanceTrainingSuite,
+  computeBvhPoseReward,
   countPolicyParams,
   createBalancePolicyTemplate,
   createDefaultBalancePolicy,
   decodePolicyBase64,
   encodePolicyBase64,
   flattenPolicyParams,
+  parseBvhClip,
   runBalanceEpisode,
   unflattenPolicyParams,
 } from '../src/kits/characters/index';
@@ -174,5 +176,79 @@ describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
     expect(dms.useLearnedBalance).toBe(false);
     for (let i = 0; i < 60; i++) dms.step(1 / 60);
     expect(dms.getTelemetry().activeBehaviors).toContain('balance');
+  });
+});
+
+const STANDING_BVH = `HIERARCHY
+ROOT Hips
+{
+  OFFSET 0 0.93 0
+  CHANNELS 6 Xposition Yposition Zposition Zrotation Xrotation Yrotation
+  JOINT Spine
+  {
+    OFFSET 0 0.12 0
+    CHANNELS 3 Zrotation Xrotation Yrotation
+    JOINT Chest
+    {
+      OFFSET 0 0.22 0
+      CHANNELS 3 Zrotation Xrotation Yrotation
+      End Site
+      {
+        OFFSET 0 0.20 0
+      }
+    }
+  }
+}
+MOTION
+Frames: 2
+Frame Time: 0.5
+0 0.93 0 0 0 0 0 0 0 0 0 0
+0 0.93 0 0 0 0 0 0 0 0 0 0
+`;
+
+describe('BVH mocap imitation/style rewards (Step 5 / R7)', () => {
+  it('scores a matching standing pose higher than a tilted pose and integrates into runBalanceEpisode', () => {
+    const clip = parseBvhClip(STANDING_BVH);
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+
+    const exact = computeBvhPoseReward(rig, clip, 0);
+    expect(exact.rms).toBeCloseTo(0, 4);
+    expect(exact.reward).toBeCloseTo(1, 4);
+
+    // Tilt the chest noticeably away from rest
+    rig.bodies[ARTICULATED_BODY.CHEST].quat.setFromEuler(new THREE.Euler(0.9, 0, 0.4));
+    const tilted = computeBvhPoseReward(rig, clip, 0);
+    expect(tilted.rms).toBeGreaterThan(0.1);
+    expect(tilted.reward).toBeLessThan(exact.reward);
+
+    // Run a zero-assist episode with BVH style reward enabled
+    const ctrl = new DmsLearnedBalanceController(createDefaultBalancePolicy());
+    const baseRes = runBalanceEpisode(rig, ctrl, {
+      seed: 1001,
+      seconds: 2.0,
+      pushImpulse: 0,
+      pushAngle: 0,
+      pushTime: 1.0,
+    });
+    const styleRes = runBalanceEpisode(
+      rig,
+      ctrl,
+      {
+        seed: 1001,
+        seconds: 2.0,
+        pushImpulse: 0,
+        pushAngle: 0,
+        pushTime: 1.0,
+      },
+      { clip, weight: 0.8 },
+    );
+
+    expect(styleRes.assistWork).toBe(0);
+    expect(styleRes.survived).toBe(true);
+    expect(styleRes.meanStyleRms).toBeDefined();
+    expect(styleRes.meanStyleRms!).toBeGreaterThanOrEqual(0);
+    expect(styleRes.meanStyleRms!).toBeLessThan(1.0);
+    expect(styleRes.reward).toBeGreaterThan(baseRes.reward);
   });
 });

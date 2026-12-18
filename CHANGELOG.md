@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.24.0
+
+### DMS BVH imitation/style rewards & multi-core procedural auto-tuner (Step 5 / R7)
+- **BVH mocap pose imitation rewards (`src/physics/dmsBalancePolicy.ts`, `scripts/dms-train.mjs`, `scripts/dms-train-worker.mjs`):** Added `computeBvhPoseReward()` and optional `BvhImitationConfig` to `runBalanceEpisode()`, combining zero-allocation geodesic joint-angle comparison (`BvhClip.compare()`) with a DeepMimic-style exponential style reward (`weight * exp(-sharpness * rms^2)`) and `meanStyleRms` reporting. `npm run dms:train` now accepts `--bvh <clip.bvh> --style-weight <w> --bvh-facing-yaw <rad>`. Unit test added in `tests/dmsBalancePolicy.test.ts`.
+- **Multi-core procedural auto-tuner (`scripts/dms-optimize.mjs`, `scripts/dms-optimize-worker.mjs`, `npm run dms:optimize`):** Added a standalone zero-dependency Node.js `worker_threads` ARS optimizer over any subset of the ~120 named `DmsSupervisor.tunables` (`--group <prefix>` or `--keys k1,k2,…`), optimizing in normalized `[0..1]` bounds against `runDmsBatch` stability (`--scenarios`), `runDmsRealism` (`--realism`), and optional assist-work minimization (`--min-assist`), with unseen-seed validation (`1001`) and JSON export (`--out`) compatible with `dms:batch --tune`.
+
 ## 7.23.0
 
 ### Active Ragdoll / DMS Lab: Simplified phone view

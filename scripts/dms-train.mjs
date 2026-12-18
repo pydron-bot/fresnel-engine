@@ -18,6 +18,9 @@
  *   --seed S           Master PRNG seed (default: 42)
  *   --out FILE         Write JSON checkpoint with base64 policy weights
  *   --write-default    Update DEFAULT_BALANCE_POLICY_B64 in src/physics/dmsBalancePolicy.ts
+ *   --bvh FILE         Optional BVH mocap reference clip for DeepMimic-style pose imitation reward
+ *   --style-weight F   Imitation reward weight per second (default: 0.6 when --bvh is set)
+ *   --bvh-facing-yaw F Facing yaw rotation (rad) applied to the BVH clip (default: 0)
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus } from 'node:os';
@@ -80,6 +83,12 @@ const outPath = typeof args.out === 'string' ? resolve(rootDir, args.out) : null
 const writeDefault = args['write-default'] === true;
 const resume = args.resume === true;
 const startImpulse = num('start-impulse', 0);
+const bvhPath = typeof args.bvh === 'string' ? resolve(rootDir, args.bvh) : null;
+const styleWeight = num('style-weight', 0.6);
+const bvhFacingYaw = num('bvh-facing-yaw', 0);
+const imitation = bvhPath
+  ? { bvhText: readFileSync(bvhPath, 'utf8'), weight: styleWeight, facingYaw: bvhFacingYaw }
+  : undefined;
 
 const template = createBalancePolicyTemplate(hiddenDim);
 const paramCount = countPolicyParams(template);
@@ -139,7 +148,7 @@ function evalCandidates(candidates, episodes) {
       };
       worker.on('message', onMsg);
       worker.on('error', onErr);
-      worker.postMessage({ type: 'eval', hiddenDim, candidates: chunks[w], episodes });
+      worker.postMessage({ type: 'eval', hiddenDim, candidates: chunks[w], episodes, imitation });
     }
   });
 }
@@ -150,7 +159,8 @@ const archStr = hiddenDim > 0 ? `36 -> ${hiddenDim} -> 18` : '36 -> 18';
 console.log(
   `DMS ARS Trainer: ${paramCount} params (${archStr}), ${gens} gens, ` +
     `${pairs} pairs (top ${elite}) × ${episodesPerCand} eps on ${numWorkers} workers, ` +
-    `target maxImpulse=${targetMaxImpulse} N·s, assist=0`,
+    `target maxImpulse=${targetMaxImpulse} N·s, assist=0` +
+    (bvhPath ? `, bvh=${bvhPath} (w=${styleWeight})` : ''),
 );
 
 // Start curriculum at startImpulse (default 0 N·s), then ramp up as survival >= 75%
@@ -246,6 +256,7 @@ for (let gen = 1; gen <= gens; gen++) {
     valStr =
       ` | val(1001, ${targetMaxImpulse}N·s): surv=${(valRes.survivalRate * 100).toFixed(0)}% ` +
       `rew=${valRes.meanReward.toFixed(2)} tilt=${((valRes.meanTiltRad * 180) / Math.PI).toFixed(1)}° ` +
+      (valRes.meanStyleRms !== undefined ? `styleRms=${valRes.meanStyleRms.toFixed(2)}rad ` : '') +
       `assist=${valRes.assistWork.toFixed(1)}J${isBest ? ' *BEST*' : ''}`;
   }
 

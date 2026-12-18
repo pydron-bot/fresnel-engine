@@ -21,6 +21,7 @@ import {
   TinyMlpPolicy,
   type TinyMlpSpec,
 } from './dmsLearnedPolicy';
+import type { BvhClip, BvhJointError } from './bvhRetarget';
 
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
@@ -448,6 +449,43 @@ export interface BalanceEpisodeResult {
   readonly meanTiltRad: number;
   readonly meanJitter: number;
   readonly finalPelvisY: number;
+  /** Mean per-joint geodesic RMS error (rad) against a BVH reference clip, when `imitation` is supplied. */
+  readonly meanStyleRms?: number;
+}
+
+/** Optional BVH mocap imitation/style reward configuration for `runBalanceEpisode` (Step 5 / R7). */
+export interface BvhImitationConfig {
+  /** Parsed retargeted BVH clip (`parseBvhClip`). */
+  readonly clip: BvhClip;
+  /** Reward weight added per second (`weight * exp(-sharpness * rms^2)`). Default `0.6`. */
+  readonly weight?: number;
+  /** Gaussian sharpness on geodesic RMS error (rad^-2). Default `2.0`. */
+  readonly sharpness?: number;
+  /** Loop clip past its end. Default `true`. */
+  readonly loop?: boolean;
+  /** Starting time offset inside the clip (s). Default `0`. */
+  readonly timeOffset?: number;
+}
+
+/**
+ * Compute DeepMimic-style pose imitation reward `[0..1]` and geodesic RMS error (rad) between a live
+ * `ArticulatedHumanoid` and a retargeted `BvhClip` at time `t`. Zero allocations when `errScratch` is provided.
+ */
+export function computeBvhPoseReward(
+  rig: ArticulatedHumanoid,
+  clip: BvhClip,
+  t: number,
+  sharpness = 2.0,
+  loop = true,
+  errScratch?: BvhJointError,
+  quatScratch?: THREE.Quaternion[],
+): { readonly reward: number; readonly rms: number } {
+  const ref = quatScratch
+    ? clip.sampleJointQuats(t, quatScratch, loop)
+    : clip.sampleJointQuats(t, Array.from({ length: J.COUNT }, () => new THREE.Quaternion()), loop);
+  const err = clip.compare(rig, ref, errScratch);
+  const reward = Math.exp(-sharpness * err.rms * err.rms);
+  return { reward, rms: err.rms };
 }
 
 const FLAT_ENV: ArticulatedEnvironment = {
@@ -458,12 +496,14 @@ const FLAT_ENV: ArticulatedEnvironment = {
 
 /**
  * Run a single deterministic, zero-assist (`assist = 0`) balance/push-recovery episode.
- * Used by both `scripts/dms-train.ts` and unit/benchmark verification.
+ * Optionally includes a BVH mocap imitation/style reward (`imitation`) so learned policies
+ * prefer human-like posture and arm/torso style alongside physical survival.
  */
 export function runBalanceEpisode(
   rig: ArticulatedHumanoid,
   controller: DmsLearnedBalanceController,
   spec: BalanceEpisodeSpec,
+  imitation?: BvhImitationConfig,
 ): BalanceEpisodeResult {
   const dt = 1 / 60;
   const totalSec = spec.seconds ?? 4.0;
@@ -490,8 +530,20 @@ export function runBalanceEpisode(
   let reward = 0;
   let tiltSum = 0;
   let jitterSum = 0;
+  let styleRmsSum = 0;
   let survivedSteps = 0;
   let fell = false;
+
+  const styleWeight = imitation ? (imitation.weight ?? 0.6) : 0;
+  const styleSharpness = imitation ? (imitation.sharpness ?? 2.0) : 2.0;
+  const styleLoop = imitation ? (imitation.loop ?? true) : true;
+  const styleOffset = imitation ? (imitation.timeOffset ?? 0) : 0;
+  const styleErrScratch: BvhJointError | undefined = imitation
+    ? { perJoint: new Float32Array(J.COUNT), rms: 0, worstJoint: 0, worst: 0 }
+    : undefined;
+  const styleQuatScratch: THREE.Quaternion[] | undefined = imitation
+    ? Array.from({ length: J.COUNT }, () => new THREE.Quaternion())
+    : undefined;
 
   for (let step = 0; step < steps; step++) {
     if (step === pushStep1 && spec.pushImpulse > 0) {
@@ -566,11 +618,27 @@ export function runBalanceEpisode(
     const driftPen = Math.max(0, drift - 0.6) * 0.35;
     const footBonus = (s.leftFootContact ? 0.15 : 0) + (s.rightFootContact ? 0.15 : 0);
 
+    let styleBonus = 0;
+    if (imitation && styleWeight > 0) {
+      const style = computeBvhPoseReward(
+        rig,
+        imitation.clip,
+        step * dt + styleOffset,
+        styleSharpness,
+        styleLoop,
+        styleErrScratch,
+        styleQuatScratch,
+      );
+      styleRmsSum += style.rms;
+      styleBonus = styleWeight * style.reward;
+    }
+
     const stepReward =
       1.0 +
       0.8 * pelvisUp +
       0.5 * chestUp +
-      footBonus -
+      footBonus +
+      styleBonus -
       1.2 * tiltRad * tiltRad -
       3.5 * hErr * hErr -
       driftPen -
@@ -592,6 +660,7 @@ export function runBalanceEpisode(
     meanTiltRad: survivedSteps > 0 ? tiltSum / survivedSteps : Math.PI / 2,
     meanJitter: survivedSteps > 0 ? jitterSum / survivedSteps : 0,
     finalPelvisY: rig.computeSensors(controller.scratch.sensors, FLAT_ENV.heightAt).pelvisHeight,
+    ...(imitation ? { meanStyleRms: survivedSteps > 0 ? styleRmsSum / survivedSteps : Math.PI } : {}),
   };
 }
 

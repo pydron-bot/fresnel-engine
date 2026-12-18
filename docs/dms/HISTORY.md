@@ -46,3 +46,5 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.20.0 | R0.3 & R0.4 closed: BVH reference clips & Studio A/B compare (`bvhRetarget.ts`, 21-body / 20-joint); all 10 realism ranges sourced from published literature + supine/prone rise-time split |
 | 7.21.0 | R3.2 zero-assist learned get-up controller & ARS trainer (`dmsGetUpPolicy.ts`, 3.9 KB, 100 % squat-to-stand at `0.00 J` assist; full flat-floor prone/supine-to-stand needs residual assist or PPO) |
 | 7.22.0 | R3.3 hybrid zero-assist learned balance wired into `DmsSupervisor` (`useLearnedBalance` + Active Ragdoll Lab toggle) + R5 persistent per-region damage & fatigue (`dmsCondition.ts`, `DmsSupervisor.condition`) |
+| 7.23.0 | Active Ragdoll / DMS Lab simplified phone view (`?view=simple`, auto on phones, 2-row bottom dock with R3 0-Assist and Stick toggles) |
+| 7.24.0 | Step 5 / R7 tooling: BVH mocap imitation/style rewards (`computeBvhPoseReward`, `dms:train --bvh`) + multi-core procedural auto-tuner (`npm run dms:optimize`) |

@@ -276,11 +276,13 @@ export {
   extractBalanceObservation,
   applyBalanceAction,
   createSeededRng,
+  computeBvhPoseReward,
   runBalanceEpisode,
   buildBalanceTrainingSuite,
   type BalancePolicyScratch,
   type BalanceEpisodeSpec,
   type BalanceEpisodeResult,
+  type BvhImitationConfig,
 } from '../../physics/dmsBalancePolicy';
 export {
   GETUP_POLICY_OBS_DIM,
