@@ -10,6 +10,7 @@
  */
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { launchGpuBrowser } from './headless-gpu.mjs';
 
@@ -23,7 +24,40 @@ const backendArg = args.backend ?? 'both';
 const backends = backendArg === 'both' ? ['webgpu', 'webgl'] : [backendArg];
 const seconds = Number(args.seconds ?? 10);
 const shots = args.shots;
-const port = Number(args.port ?? 4199);
+const explicitPort = args.port !== undefined;
+const requestedPort = Number(args.port ?? 4199);
+if (!Number.isInteger(requestedPort) || requestedPort < 1 || requestedPort > 65535) {
+  console.error(`Invalid --port=${args.port} (expected an integer 1..65535)`);
+  process.exit(2);
+}
+
+/** Probe whether a TCP port is free on localhost (IPv4 + IPv6). Returns the bound port or null if busy. */
+function probePort(p) {
+  return new Promise((resolve) => {
+    const srv = createServer();
+    srv.unref();
+    srv.once('error', () => resolve(null));
+    srv.listen(p, () => {
+      const addr = srv.address();
+      const bound = typeof addr === 'object' && addr ? addr.port : p;
+      srv.close(() => resolve(bound));
+    });
+  });
+}
+
+let port = await probePort(requestedPort);
+if (port === null) {
+  if (explicitPort) {
+    console.error(`Port ${requestedPort} is already in use by another process. Stop that process or pass a different --port.`);
+    process.exit(1);
+  }
+  port = await probePort(0);
+  if (port === null) {
+    console.error('Could not allocate a free port for vite preview.');
+    process.exit(1);
+  }
+  console.log(`note: default port ${requestedPort} is in use; using free port ${port}`);
+}
 const shardArg = args.shard ? args.shard.split('/').map(Number) : null;
 if (shardArg && (shardArg.length !== 2 || !Number.isInteger(shardArg[0]) || !Number.isInteger(shardArg[1]) || shardArg[0] < 1 || shardArg[0] > shardArg[1])) {
   console.error(`Invalid --shard=${args.shard} (expected 1-based i/n, e.g. 1/2)`);
@@ -161,11 +195,37 @@ const IGNORE = [
   /Automatic fallback to software WebGL has been deprecated/i,
 ];
 
-const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], { stdio: 'ignore', detached: true });
+let previewStderr = '';
+let previewExit = null;
+const preview = spawn('npx', ['vite', 'preview', '--port', String(port), '--strictPort'], {
+  stdio: ['ignore', 'ignore', 'pipe'],
+  detached: true,
+});
+preview.stderr?.on('data', (chunk) => {
+  if (previewStderr.length < 4000) previewStderr += chunk.toString();
+});
+preview.once('exit', (code, signal) => {
+  previewExit = { code, signal };
+});
 // Kill the whole process group (npx → vite): killing npx alone leaves vite serving the port.
-const stopPreview = () => { try { process.kill(-preview.pid); } catch { preview.kill(); } };
+const stopPreview = () => {
+  try { process.kill(-preview.pid); } catch { preview.kill(); }
+};
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    stopPreview();
+    process.exit(130);
+  });
+}
+process.on('exit', stopPreview);
+
 let ready = false;
 for (let i = 0; i < 150 && !ready; i++) {
+  if (previewExit) {
+    console.error(`vite preview exited early (code=${previewExit.code}, signal=${previewExit.signal}) on port ${port}`);
+    if (previewStderr.trim()) console.error(previewStderr.trim());
+    process.exit(1);
+  }
   try {
     ready = (await fetch(`http://localhost:${port}/index.html`)).ok;
   } catch {
@@ -174,6 +234,7 @@ for (let i = 0; i < 150 && !ready; i++) {
 }
 if (!ready) {
   console.error('vite preview did not start (run `npm run build:demo` first)');
+  if (previewStderr.trim()) console.error(previewStderr.trim());
   stopPreview();
   process.exit(1);
 }
