@@ -63,13 +63,14 @@ describe('bvhRetarget', () => {
     expect(clip.frameTime).toBeCloseTo(0.5);
     expect(clip.duration).toBeCloseTo(1);
     expect(clip.boneNames).toContain('LeftForeArm');
-    expect(clip.missing).toEqual([]);
+    // The minimal T-pose fixture omits optional toes and clavicles, which default to rest pose.
+    expect(clip.missing).toEqual(['toeL', 'toeR', 'clavicleL', 'clavicleR']);
   });
 
   it('retargets a T-pose clip: arms out at ±90° shoulder roll, every other joint at rest', () => {
     const clip = parseBvhClip(fixture());
     const q = clip.sampleJointQuats(0, []);
-    expect(q).toHaveLength(14);
+    expect(q).toHaveLength(ARTICULATED_JOINT.COUNT);
     const rest = new THREE.Quaternion();
     for (const n of DMS_JOINT_NAMES) {
       const angle = quatAngle(q[J(n)], rest);
@@ -107,7 +108,7 @@ describe('bvhRetarget', () => {
     const clip = parseBvhClip(fixture());
     const pose = clip.samplePose(0.5, 'bent');
     expect(pose.name).toBe('bent');
-    expect(Object.keys(pose.joints)).toHaveLength(14);
+    expect(Object.keys(pose.joints)).toHaveLength(ARTICULATED_JOINT.COUNT);
     for (const jn of DMS_JOINT_NAMES) expect(pose.joints[jn]).toHaveLength(3);
     const q = new THREE.Quaternion();
     const p = new THREE.Vector3();
@@ -124,14 +125,14 @@ describe('bvhRetarget', () => {
     const diff = jointAngleErrors(a, b);
     expect(diff.perJoint[J('ELBOW_L')]).toBeCloseTo(Math.PI / 2, 3);
     expect(diff.worstJoint).toBe(J('ELBOW_L'));
-    expect(diff.rms).toBeCloseTo(Math.sqrt((Math.PI / 2) ** 2 / 14), 3);
+    expect(diff.rms).toBeCloseTo(Math.sqrt((Math.PI / 2) ** 2 / ARTICULATED_JOINT.COUNT), 3);
   });
 
   it('compares a live rig against reference frames', () => {
     const clip = parseBvhClip(fixture());
     const rig = new ArticulatedHumanoid();
     rig.resetStanding();
-    const identity = Array.from({ length: 14 }, () => new THREE.Quaternion());
+    const identity = Array.from({ length: ARTICULATED_JOINT.COUNT }, () => new THREE.Quaternion());
     const live = clip.compare(rig, identity);
     expect(live.rms).toBeLessThan(0.02); // a freshly reset rig is at its rest pose
     const bentRef = identity.map((q) => q.clone());
@@ -151,6 +152,6 @@ describe('bvhRetarget', () => {
       'MOTION\nFrames: 1\nFrame Time: 0.1\n0 1 0 0 0 0 0 0 0\n';
     const clip = parseBvhClip(text);
     expect(clip.missing.length).toBeGreaterThan(5);
-    expect(clip.sampleJointQuats(0, [])).toHaveLength(14);
+    expect(clip.sampleJointQuats(0, [])).toHaveLength(ARTICULATED_JOINT.COUNT);
   });
 });

@@ -30,7 +30,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 
 | Phase | Gap | Status |
 |---|---|---|
-| **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **0.1, 0.2, 0.3 (first cut), 0.5 done · 0.4 open (parallelizable)** |
+| **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **done (`7.20.0` — all 10 ranges sourced + BVH Studio compare)** |
 | **R1** Delay and noise | G4 | **done (first cut)** |
 | **R2** Muscle model | G2, G3 | **done (first cut)** |
 | **R3** Remove the hand of god (learned balance + get-up) | G1 | **next (Steps 1, 3, 4)** |

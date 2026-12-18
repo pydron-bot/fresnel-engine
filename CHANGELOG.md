@@ -3,8 +3,12 @@
 ## 7.20.0
 
 ### DMS BVH reference clips (realism plan R0.4)
-- **`src/physics/bvhRetarget.ts`:** `parseBvhClip(text)` parses BVH with three's `BVHLoader` (no DOM), maps CMU / Mixamo / Biovision / OpenSim bone names onto the DMS bodies, and samples joint-local quaternions, a `DmsPose` (`samplePose`) or a visual rig (`poseBones`) at any time `t`. Limbs get a rest alignment so T-pose and A-pose clips retarget onto our hanging rest. `clip.compare(rig, reference)` returns per-joint geodesic angle error (rad) and the RMS; `jointAngleErrors` compares two clip frames. Exported from the characters kit. Tests: `tests/bvhRetarget.test.ts`.
+- **`src/physics/bvhRetarget.ts`:** `parseBvhClip(text)` parses BVH with three's `BVHLoader` (no DOM), maps CMU / Mixamo / Biovision / OpenSim bone names onto all 21 DMS bodies (20 joints), and samples joint-local quaternions, a `DmsPose` (`samplePose`) or a visual rig (`poseBones`) at any time `t`. Limbs get a rest alignment so T-pose and A-pose clips retarget onto our hanging rest. `clip.compare(rig, reference)` returns per-joint geodesic angle error (rad) and the RMS; `jointAngleErrors` compares two clip frames. Exported from the characters kit. Tests: `tests/bvhRetarget.test.ts`.
 - **Studio A/B compare:** drop or pick a `.bvh` under "Reference clip (BVH)": the clip plays as A (or hidden, with A still simulated), B is compared against it every step, and the panel lists per-joint error, RMS and the worst joint. Facing yaw selector for clips that face the wrong way.
+
+### DMS realism references completed & supine/prone split (realism plan R0.3)
+- **All 10 scored ranges in `DMS_REALISM_REFERENCES` now have published citations (`src/physics/dmsRealism.ts`, `docs/dms/DATA_SOURCES.md`):** replaced the remaining 3 placeholder ranges (`stepThreshold` `0.25–0.41 m/s` from Robinovitch 2002 / Pai & Patton 1997; `fallThreshold` `1.3–1.65 m/s` from Thelen 1997 / Wojcik 1999 / Carbonneau & Smeesters 2014 / Cyr & Smeesters 2009; `fallDuration` `0.55–0.88 s` from Hsiao & Robinovitch 1998, measured from perturbation onset).
+- **Supine / prone rise-time split:** `runDmsRealism` now reports `riseTimeSupine` and `riseTimeProne` separately alongside `riseTime`. Refreshed `docs/dms-realism-baseline.json` on the 21-body rig (**40 %**, 4/10 in range; `fallThreshold` 1.29 m/s, `riseTime` 2.68 s).
 
 ## 7.19.0
 

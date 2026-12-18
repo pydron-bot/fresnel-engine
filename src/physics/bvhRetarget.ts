@@ -25,10 +25,20 @@ import { DMS_JOINT_NAMES, type DmsJointName, type DmsPose } from './dmsRecipe';
 const B = ARTICULATED_BODY;
 const N_JOINTS = ARTICULATED_JOINT.COUNT;
 
-/** Our body segments in joint order's parent/child sense. `parent` is -1 for the pelvis. */
+/** Our 21 body segments' parents (`-1` for pelvis). */
 const BODY_PARENT: readonly number[] = [
-  -1, B.PELVIS, B.SPINE, B.CHEST, B.NECK, B.CHEST, B.UPPER_ARM_L, B.CHEST, B.UPPER_ARM_R,
+  -1, B.PELVIS, B.SPINE, B.CHEST, B.NECK, B.CLAVICLE_L, B.UPPER_ARM_L, B.CLAVICLE_R, B.UPPER_ARM_R,
   B.PELVIS, B.THIGH_L, B.SHIN_L, B.PELVIS, B.THIGH_R, B.SHIN_R,
+  B.LOWER_ARM_L, B.LOWER_ARM_R, B.FOOT_L, B.FOOT_R, B.CHEST, B.CHEST,
+];
+
+/** Topological body order (parent-before-child) so missing bones inherit their parent cleanly. */
+const BODY_TOPO_ORDER: readonly number[] = [
+  B.PELVIS, B.SPINE, B.CHEST, B.NECK, B.HEAD,
+  B.CLAVICLE_L, B.UPPER_ARM_L, B.LOWER_ARM_L, B.HAND_L,
+  B.CLAVICLE_R, B.UPPER_ARM_R, B.LOWER_ARM_R, B.HAND_R,
+  B.THIGH_L, B.SHIN_L, B.FOOT_L, B.TOE_L,
+  B.THIGH_R, B.SHIN_R, B.FOOT_R, B.TOE_R,
 ];
 
 /** The body each joint rotates (its child), by joint name. */
@@ -47,19 +57,29 @@ const JOINT_BODY: Readonly<Record<DmsJointName, number>> = {
   HIP_R: B.THIGH_R,
   KNEE_R: B.SHIN_R,
   ANKLE_R: B.FOOT_R,
+  WRIST_L: B.HAND_L,
+  WRIST_R: B.HAND_R,
+  TOE_L: B.TOE_L,
+  TOE_R: B.TOE_R,
+  CLAVICLE_L: B.CLAVICLE_L,
+  CLAVICLE_R: B.CLAVICLE_R,
 };
 
-/** Humanoid bone driven by each body (for posing a visual rig straight from a clip). */
-const BODY_BONE: readonly HumanoidBone[] = [
+/** Humanoid bone driven by each body (null for physics-only R4 links: toes, clavicles). */
+const BODY_BONE: readonly (HumanoidBone | null)[] = [
   'hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'upperArmR', 'lowerArmR',
   'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR',
+  'handL', 'handR', null, null, null, null,
+];
+
+/** Human-readable name per body (for `missing`). */
+const BODY_LABEL: readonly string[] = [
+  'hips', 'spine', 'chest', 'neck', 'head', 'upperArmL', 'lowerArmL', 'upperArmR', 'lowerArmR',
+  'thighL', 'shinL', 'footL', 'thighR', 'shinR', 'footR',
+  'handL', 'handR', 'toeL', 'toeR', 'clavicleL', 'clavicleR',
 ];
 
 /** Limb bodies get a rest alignment (their rest direction is straight down); everything else stays identity. */
-/** Extra lookup slots after the bodies: the BVH hand bones. */
-const HAND_L = B.COUNT;
-const HAND_R = B.COUNT + 1;
-
 const LIMB_BODIES: ReadonlySet<number> = new Set([
   B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R, B.THIGH_L, B.SHIN_L, B.THIGH_R, B.SHIN_R,
 ]);
@@ -81,6 +101,7 @@ const ALIASES: Readonly<Record<string, readonly string[]>> = {
   shin: ['leg', 'lowerleg', 'shin', 'calf', 'tibia', 'knee'],
   foot: ['foot', 'ankle', 'talus', 'calcn'],
   toe: ['toe', 'toebase', 'toes', 'toe0'],
+  clavicle: ['clavicle', 'collar', 'shoulderblade'],
 };
 const HIPS_NAMES = ['hips', 'pelvis', 'root', 'hip'];
 const NECK_NAMES = ['neck', 'neck1'];
@@ -200,7 +221,7 @@ export class BvhClip {
     for (let body = 0; body < B.COUNT; body++) {
       const bone = lookup[body];
       const align = new THREE.Quaternion();
-      if (bone < 0) missing.push(BODY_BONE[body]);
+      if (bone < 0) missing.push(BODY_LABEL[body]);
       else if (LIMB_BODIES.has(body)) {
         const tip = lookup[tipBody(body)];
         if (tip >= 0) {
@@ -210,6 +231,9 @@ export class BvhClip {
       }
       this.mapped.push({ bone, align });
     }
+    // Hands without finger tips inherit their forearm's rest alignment so T-pose wrists read as rest (0)
+    if (this.mapped[B.HAND_L].bone >= 0) this.mapped[B.HAND_L].align.copy(this.mapped[B.LOWER_ARM_L].align);
+    if (this.mapped[B.HAND_R].bone >= 0) this.mapped[B.HAND_R].align.copy(this.mapped[B.LOWER_ARM_R].align);
     this.missing = missing;
   }
 
@@ -230,7 +254,7 @@ export class BvhClip {
       }
       return -1;
     };
-    const out: number[] = new Array<number>(B.COUNT + 2).fill(-1);
+    const out: number[] = new Array<number>(B.COUNT).fill(-1);
     let hips = find(HIPS_NAMES);
     if (hips < 0) hips = this.rootIndex;
     out[B.PELVIS] = hips;
@@ -256,13 +280,16 @@ export class BvhClip {
     out[B.THIGH_R] = sidedFind('thigh', 'r');
     out[B.SHIN_R] = sidedFind('shin', 'r');
     out[B.FOOT_R] = sidedFind('foot', 'r');
+    out[B.HAND_L] = sidedFind('hand', 'l');
+    out[B.HAND_R] = sidedFind('hand', 'r');
+    out[B.TOE_L] = sidedFind('toe', 'l');
+    out[B.TOE_R] = sidedFind('toe', 'r');
+    out[B.CLAVICLE_L] = sidedFind('clavicle', 'l');
+    out[B.CLAVICLE_R] = sidedFind('clavicle', 'r');
     for (const [k, name] of Object.entries(overrides)) {
       const i = this.boneNames.indexOf(name as string);
       if (i >= 0) out[+k] = i;
     }
-    // Hands are not bodies; keep them after the bodies so a lower arm can take its rest direction from them.
-    out[HAND_L] = sidedFind('hand', 'l');
-    out[HAND_R] = sidedFind('hand', 'r');
     return out;
   }
 
@@ -321,12 +348,13 @@ export class BvhClip {
     this.samplePelvis(t, hips.quaternion, hips.position, loop);
     if (origin) hips.position.add(origin);
     for (let body = 1; body < B.COUNT; body++) {
-      const bone = bones[BODY_BONE[body]];
+      const bn = BODY_BONE[body];
+      if (!bn) continue;
+      const bone = bones[bn];
       if (!bone) continue;
-      bone.quaternion.copy(this.qa.copy(this.ourWorld[BODY_PARENT[body]]).invert().multiply(this.ourWorld[body]));
+      const visParent = body === B.UPPER_ARM_L || body === B.UPPER_ARM_R ? B.CHEST : BODY_PARENT[body];
+      bone.quaternion.copy(this.qa.copy(this.ourWorld[visParent]).invert().multiply(this.ourWorld[body]));
     }
-    if (bones.handL) bones.handL.quaternion.identity();
-    if (bones.handR) bones.handR.quaternion.identity();
     root.updateMatrixWorld(true);
   }
 
@@ -358,15 +386,17 @@ export class BvhClip {
       const p = this.parents[i];
       if (p >= 0) q.premultiply(this.world[p]);
     }
-    for (let body = 0; body < B.COUNT; body++) {
+    for (let k = 0; k < BODY_TOPO_ORDER.length; k++) {
+      const body = BODY_TOPO_ORDER[k];
       const m = this.mapped[body];
       const o = this.ourWorld[body];
       if (m.bone < 0) {
-        // Missing bone: follow the parent so the joint reads as the rest pose.
+        // Missing bone: follow the parent (already facing-rotated) so the joint reads as the rest pose.
         if (BODY_PARENT[body] >= 0) o.copy(this.ourWorld[BODY_PARENT[body]]);
-        else o.identity();
-      } else o.copy(this.world[m.bone]).multiply(m.align);
-      o.premultiply(this.facing);
+        else o.copy(this.facing);
+      } else {
+        o.copy(this.world[m.bone]).multiply(m.align).premultiply(this.facing);
+      }
     }
   }
 
@@ -433,8 +463,8 @@ function tipBody(body: number): number {
     case B.UPPER_ARM_R: return B.LOWER_ARM_R;
     case B.THIGH_L: return B.SHIN_L;
     case B.THIGH_R: return B.SHIN_R;
-    case B.LOWER_ARM_L: return HAND_L;
-    case B.LOWER_ARM_R: return HAND_R;
+    case B.LOWER_ARM_L: return B.HAND_L;
+    case B.LOWER_ARM_R: return B.HAND_R;
     case B.SHIN_L: return B.FOOT_L;
     default: return B.FOOT_R;
   }
