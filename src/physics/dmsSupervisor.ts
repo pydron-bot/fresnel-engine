@@ -50,6 +50,7 @@ import {
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { DmsEventLog } from './dmsEvents';
+import { RecipeBehavior, type PlayRecipeMessage } from './dmsRecipe';
 import {
   createDmsTune,
   DEFAULT_DMS_TUNE,
@@ -297,6 +298,9 @@ export interface DmsMessageMap {
   carried: CarriedMessage;
   defineAttachedObject: { bodyIndex: number; mass: number; offset?: THREE.Vector3 } | { clear: true };
   configureConstraints: Partial<ConstraintsConfig>;
+  // Data-driven reactions (dmsRecipe.ts)
+  playRecipe: PlayRecipeMessage;
+  stopRecipe: undefined;
 }
 
 export type DmsMessageType = keyof DmsMessageMap;
@@ -1565,6 +1569,9 @@ export class DmsSupervisor {
   private readonly bCollision: BalancerCollisionsReactionBehavior;
   private readonly bCarried: CarriedBehavior;
   private readonly bUnderwater: UnderwaterBehavior;
+  private readonly bRecipe: RecipeBehavior;
+  /** Why the last `playRecipe` was refused (empty when it started). */
+  lastRecipeProblems: string[] = [];
   private readonly all: readonly DmsBehavior[];
   /** Behaviors with a balance pre-pass (`prepare`), run before the motor pass. */
   private readonly balanceModifiers: readonly { readonly active: boolean; prepare(ctx: DmsContext, dt: number): void }[];
@@ -1658,9 +1665,11 @@ export class DmsSupervisor {
     this.bCollision = new BalancerCollisionsReactionBehavior();
     this.bCarried = new CarriedBehavior();
     this.bUnderwater = new UnderwaterBehavior();
+    this.bRecipe = new RecipeBehavior();
 
     // Sorted highest priority first for mask arbitration (stable sort keeps declaration order on ties)
     this.all = [
+      this.bRecipe,
       this.bElectrocute,
       this.bOnFire,
       this.bWrithe,
@@ -1832,6 +1841,12 @@ export class DmsSupervisor {
     let m = 0;
     for (let i = 0; i < this.all.length; i++) if (this.all[i].active) m |= 1 << i;
     return m;
+  }
+
+  /** The recipe playing (`playRecipe`): name, phase index and seconds into it; null when none. */
+  get recipeProgress(): { name: string; phase: number; phaseTime: number } | null {
+    const r = this.bRecipe;
+    return r.active ? { name: r.recipeName, phase: r.phase, phaseTime: r.phaseTime } : null;
   }
 
   /** Is behavior `name` running? (No allocation, unlike `getTelemetry().activeBehaviors`.) */
@@ -2292,6 +2307,17 @@ export class DmsSupervisor {
       }
       case 'configureConstraints':
         Object.assign(this.constraints, params as Partial<ConstraintsConfig>);
+        return true;
+      case 'playRecipe': {
+        const m = params as PlayRecipeMessage | undefined;
+        if (!m?.recipe) return false;
+        this.lastRecipeProblems = this.bRecipe.trigger(this.rig, m);
+        if (this.lastRecipeProblems.length) return false;
+        this.note(this.bRecipe, `recipe "${m.recipe.name}"`);
+        return true;
+      }
+      case 'stopRecipe':
+        if (this.bRecipe.active) this.bRecipe.onExit();
         return true;
     }
     return false;

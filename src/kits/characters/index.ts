@@ -147,6 +147,26 @@ export {
   type DmsScenarioRun,
 } from '../../physics/dmsBatch';
 export {
+  BUILTIN_DMS_POSES,
+  BUILTIN_DMS_RECIPES,
+  captureDmsPose,
+  DMS_JOINT_NAMES,
+  DMS_JOINT_REGION,
+  DMS_RECIPE_REGION_MASK,
+  driveDmsPose,
+  mirrorDmsPose,
+  RecipeBehavior,
+  validateDmsRecipe,
+  type DmsBodyName,
+  type DmsJointName,
+  type DmsPhaseUntil,
+  type DmsPose,
+  type DmsRecipe,
+  type DmsRecipePhase,
+  type DmsRecipeRegion,
+  type PlayRecipeMessage,
+} from '../../physics/dmsRecipe';
+export {
   adaptiveWindmill,
   findLedge,
   WeaponState,

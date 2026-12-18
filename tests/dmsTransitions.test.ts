@@ -15,6 +15,7 @@ import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
   DmsSupervisor,
+  BUILTIN_DMS_RECIPES,
   DMS_BEHAVIOR_RULES,
   type ArticulatedEnvironment,
   type DmsBehaviorName,
@@ -61,6 +62,7 @@ const MESSAGES: Msg[] = [
   { label: 'lowHealth', send: (d) => d.send('setCharacterHealth', { health: 0.2 }) },
   { label: 'shotRelax', send: (d) => d.send('shotRelax', { relaxPeriodUpper: 0.5, relaxPeriodLower: 0.4 }) },
   { label: 'handcuffs', send: (d) => d.send('configureConstraints', { handCuffs: true, handCuffsBehindBack: true }) },
+  { label: 'recipe', send: (d) => d.send('playRecipe', { recipe: BUILTIN_DMS_RECIPES[1] }) },
   { label: 'balance', send: (d) => d.send('balance') },
   { label: 'stopAll', send: (d) => d.send('stopAll') },
 ];

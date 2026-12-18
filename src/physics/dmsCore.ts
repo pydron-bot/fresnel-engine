@@ -50,7 +50,8 @@ export type DmsBehaviorName =
   | 'bodyRelax'
   | 'balancerCollisionsReaction'
   | 'carried'
-  | 'underwater';
+  | 'underwater'
+  | 'recipe';
 
 /**
  * How a behavior relates to the others, which is what the supervisor's transitions are derived from:
@@ -109,6 +110,7 @@ export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRul
   headLook: { role: 'overlay', pausedBy: ['getUp'], blendIn: 0.15, blendOut: 0.2 },
   teeter: { role: 'balanceModifier', blendIn: 0.03, blendOut: 0.2 },
   balancerCollisionsReaction: { role: 'balanceModifier', blendIn: 0.04, blendOut: 0.05 },
+  recipe: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.2 },
   lean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   hipsLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   forceLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
