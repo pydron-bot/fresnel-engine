@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.13.0
 
 ### DMS tuning tools: settings registry, event log, live tuner & graphs, batch runner
 - **Settings registry (`dmsTune.ts`, `dms.tune`, `dms.tunables`).** ~120 hard-coded behavior constants (shot curl and tone, catchFall tuck / windmill / settle, get-up timeout / lift / roll / centring, taser / fire / writhe, teeter, collision, smartFall, grab, windmill, lean, head-look, wall roll-over, carried, underwater) are now named settings with range, unit and description, per character and read every step. `DmsTunables` puts them under one key space together with supervisor config, `BalanceConfig` (now also `assistMaxTorque`, `quietSettleTime`, `hipsOffsetMax`, `recoverHoldTime`), bullets, shot arms, injured arm, pointGun, fallOverWall and per-behavior blend times: `get` / `set` (clamped) / `reset(key|group)` / `changed()` / `toJSON()` / `load()` / `onChange()`. Changed values survive `resetCharacterState()`. Defaults are the old values exactly.
