@@ -50,11 +50,10 @@ remove the external pelvis uprighting assist, and exact Anderson 2007 / Soucie 2
 
 Uses the R0.2 results above and replaces manual zero-assist gain-tuning with direct optimization on our XPBD rig:
 
-1. **R3.1 — Multi-core ES trainer & zero-assist balance policy:** Build `scripts/dms-train.ts` (Node.js `worker_threads`
-   Evolution Strategies) stepping `ArticulatedHumanoid` directly at `assist = 0` with R1 sensorimotor delay and R2
-   muscle caps. Train a compact deterministic `TinyMlpPolicy` (`< 100 KB`, `< 0.05 ms`) that outputs joint target offsets
-   for standing and push recovery (ankle, hip and stepping strategies emerge naturally, including earlier backward steps
-   from R2's weak ankle dorsiflexion).
+1. **R3.1 — Multi-core ARS trainer & zero-assist balance policy *(done, 7.18.0)*:** `scripts/dms-train.mjs` (`npm run dms:train`)
+   + `src/physics/dmsBalancePolicy.ts` (`DmsLearnedBalanceController`, `36 -> 18` `tanh`, 2.95 KB, `< 0.01 ms`). Trained at
+   `assist = 0` with R2 muscle caps; achieves **81.3 % survival** on unseen seeds `1001` and `2001` (`≤ 40 N·s` pushes,
+   `0.00 J` assist vs 0 % for SIMBICON at `assist = 0`).
 2. **R3.2 — Zero-assist contact-driven get-up policy** *(after R4 rig-fidelity decision)*: Train a second compact
    `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0` so hand, knee and
    foot contacts carry load into a balanced stand, handing off to the balance policy.

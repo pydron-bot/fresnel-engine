@@ -1,5 +1,13 @@
 # Changelog
 
+## 7.18.0
+
+### DMS zero-assist learned balance policy & multi-core ARS trainer (realism plan R3.1)
+- **Zero-assist learned balance & push-recovery policy (`src/physics/dmsBalancePolicy.ts`):** Added `DmsLearnedBalanceController`, a compact deterministic `TinyMlpPolicy` (`36 -> 18` `tanh`, 666 params, **2.95 KB**, `< 0.01 ms`/step, zero allocations) driving internal joint motors only (`worldSpace = false`, `driveParentWorld = false`, strictly `0.00 J` external assist) with R2 muscle caps enabled.
+- **Multi-core ARS trainer (`scripts/dms-train.mjs`, `scripts/dms-train-worker.mjs`, `npm run dms:train`):** Added a zero-dependency Node.js `worker_threads` Augmented Random Search (ARS) trainer with antithetic sampling, top-k elite filtering, push-impulse curriculum (`0 -> 40 N·s`), `--resume`, and `--write-default`.
+- **Results (assist = `0.00 J`):** On unseen seeds (`1001` and `2001`, 16 multi-directional push episodes up to `40 N·s` each), the embedded default policy achieves **81.3 % survival on both seed sets** (up from 0 % for SIMBICON at `assist = 0` in `docs/dms-assist0-baseline.json`). Unit tests in `tests/dmsBalancePolicy.test.ts`.
+- **Docs:** Updated `docs/DMS.md` and `docs/dms/` (`ROADMAP.md`, `REALISM_PHASES.md`, `STATUS.md`, `HISTORY.md`) with the learned motor core + automated training execution plan for R3+.
+
 ## 7.17.0
 
 ### DMS muscle model (realism plan R2)

@@ -3,9 +3,9 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.17.0. Stable, tunable and measurable. Realism score **60 %** (6 of 10 metrics in range; R2 muscle
-model landed — head impact now in range, assist power down 15 %, fwd/bwd asymmetry awaits R3). Not yet realistic: every scenario collapses with the external "assist" forces
-off, so realism phases R3–R7 are open.
+**Status:** `main` @ v7.18.0. Stable, tunable and measurable. Realism score **60 %** (6 of 10 metrics in range; R2 muscle
+model landed). **R3.1 PoC landed:** zero-assist learned balance policy (`TinyMlpPolicy`, 2.95 KB) achieves **81.3 % survival**
+on unseen `≤ 40 N·s` multi-directional pushes at strictly `0.00 J` assist (vs 0 % for SIMBICON at `assist = 0`). Remaining: R4 rig decision, R3.2 get-up policy, R3.3 supervisor integration, R5–R7.
 
 **Strategy for R3+:** Instead of hand-tuning brittle zero-assist state machines, low-level motor skills (zero-assist standing/push-recovery and contact-driven get-up) will be trained directly on our XPBD rig via multi-core Evolution Strategies into small deterministic `TinyMlpPolicy` networks (`< 100 KB`, `< 0.05 ms`), while `DmsSupervisor` remains the procedural director for high-level behaviors and upper-body overlays. See [ROADMAP.md](dms/ROADMAP.md) and [REALISM_PHASES.md](dms/REALISM_PHASES.md).
 

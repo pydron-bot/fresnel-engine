@@ -1,6 +1,6 @@
 # DMS status: where it stands today
 
-Measured numbers at v7.17.0, the hand-of-god finding, and parked items. [← index](../DMS.md)
+Measured numbers at v7.18.0, the hand-of-god finding, R3.1 zero-assist PoC, and parked items. [← index](../DMS.md)
 
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (shove / knockdown /
 shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s; 29–38 % of get-ups hand over by timeout.
