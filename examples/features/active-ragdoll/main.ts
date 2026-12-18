@@ -1233,10 +1233,23 @@ const tuner = new DmsTuner({ dms: xpbdDms, labBar: document.querySelector<HTMLEl
 lab.addOverlay(inspector.element);
 lab.addOverlay(tuner.element);
 
-// Phones: with every sheet closed, a small floating bar to pick and trigger presets while watching them.
+// Phones / Simplified view (`?view=simple` or auto on compact screens): compact bottom dock with preset picker,
+// one-tap physics actions, R3 zero-assist toggle, and movement-stick toggle, hiding desktop lab clutter.
 const quickBar = document.createElement('div');
 quickBar.className = 'ar-quick';
-quickBar.innerHTML = `<select title="Preset"></select><button title="Trigger preset">▶</button><button title="Reset">↺</button>`;
+quickBar.innerHTML =
+  `<div class="ar-quick-row">` +
+  `<select title="Preset"></select>` +
+  `<button data-act="run" title="Trigger preset">▶</button>` +
+  `<button data-act="reset" title="Reset">↺</button>` +
+  `</div>` +
+  `<div class="ar-quick-row ar-quick-actions">` +
+  `<button data-act="shove" title="Shove & balance">Shove</button>` +
+  `<button data-act="shot" title="DMS Shot + wound reach">Shot</button>` +
+  `<button data-act="stairs" title="Stairs tumble">Stairs</button>` +
+  `<button data-act="r3" title="Zero-assist learned balance (R3)">R3 0-Assist</button>` +
+  `<button data-act="stick" title="On-screen movement stick">Stick</button>` +
+  `</div>`;
 const quickSelect = quickBar.querySelector('select')!;
 for (const p of DMS_PRESETS) {
   const o = document.createElement('option');
@@ -1246,22 +1259,81 @@ for (const p of DMS_PRESETS) {
 }
 quickSelect.value = selectedPreset;
 quickSelect.onchange = () => lab.set('dmsPreset', quickSelect.value);
-const [quickRun, quickReset] = quickBar.querySelectorAll('button');
-quickRun.onclick = () => triggerSelectedPreset();
-quickReset.onclick = () => resetAll();
+const quickBtn = (act: string) => quickBar.querySelector<HTMLButtonElement>(`button[data-act="${act}"]`)!;
+quickBtn('run').onclick = () => triggerSelectedPreset();
+quickBtn('reset').onclick = () => resetAll();
+quickBtn('shove').onclick = () => triggerXpbdShove(false);
+quickBtn('shot').onclick = () => triggerDmsShot();
+quickBtn('stairs').onclick = () => triggerXpbdStairs();
+const quickR3Btn = quickBtn('r3');
+const quickStickBtn = quickBtn('stick');
+quickR3Btn.onclick = () => {
+  const next = !Boolean(lab.get('learnedBalance'));
+  lab.set('learnedBalance', next);
+  quickR3Btn.classList.toggle('on', next);
+};
+quickStickBtn.onclick = () => {
+  const next = !Boolean(lab.get('showTouch'));
+  lab.set('showTouch', next);
+  quickStickBtn.classList.toggle('on', next);
+};
+
+// Simplified / Full view toggle pill in `.lab-bar` (auto-enabled on phones, overrideable via `?view=simple|full`).
+const viewParam = new URLSearchParams(location.search).get('view');
+let simpleView = viewParam === 'simple' ? true : viewParam === 'full' ? false : isCompactLab();
+const simpleBtn = document.createElement('button');
+simpleBtn.className = 'pill ar-simple-toggle';
+simpleBtn.title = 'Switch between Simplified phone view and Full lab controls';
+function setSimpleView(on: boolean, syncUrl = true): void {
+  simpleView = on;
+  document.body.classList.toggle('ar-simple', on);
+  simpleBtn.textContent = on ? '⚙ Full' : '📱 Simple';
+  simpleBtn.classList.toggle('on', on);
+  if (on) {
+    lab.panel.classList.add('collapsed');
+    if (document.body.classList.contains('fm-open')) inspector?.setOpen(false);
+    if (tuner.isOpen) tuner.setOpen(false);
+  }
+  if (syncUrl) {
+    const q = new URLSearchParams(location.search);
+    if (on === isCompactLab()) q.delete('view');
+    else q.set('view', on ? 'simple' : 'full');
+    history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}`);
+  }
+}
+simpleBtn.onclick = () => {
+  const next = !simpleView;
+  setSimpleView(next);
+  if (!next) lab.panel.classList.remove('collapsed');
+};
+
 const quickCss = document.createElement('style');
 quickCss.textContent = `
   .ar-quick { position: fixed; z-index: 14; left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom, 10px));
-    display: none; gap: 6px; }
+    display: none; flex-direction: column; gap: 6px; }
   .ar-quick.show { display: flex; }
-  .ar-quick select, .ar-quick button { background: rgba(10, 15, 24, 0.85); backdrop-filter: blur(10px); color: #eef4fc;
-    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; font: 600 13px system-ui, sans-serif; padding: 9px 12px; }
+  .ar-quick-row { display: flex; gap: 6px; align-items: center; }
+  .ar-quick select, .ar-quick button { background: rgba(10, 15, 24, 0.86); backdrop-filter: blur(10px); color: #eef4fc;
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; font: 600 12.5px system-ui, sans-serif; padding: 8px 11px;
+    cursor: pointer; white-space: nowrap; }
   .ar-quick select { flex: 1; min-width: 0; }
-  .ar-quick button { width: 46px; }
-  .ar-quick button:first-of-type { background: #2674d8; border-color: #79beff; }
+  .ar-quick button[data-act="run"] { width: 44px; background: #2674d8; border-color: #79beff; }
+  .ar-quick button[data-act="reset"] { width: 44px; }
+  .ar-quick-actions { justify-content: space-between; overflow-x: auto; scrollbar-width: none; }
+  .ar-quick-actions::-webkit-scrollbar { display: none; }
+  .ar-quick-actions button { flex: 1 0 auto; padding: 7px 10px; font-size: 12px; }
+  .ar-quick button.on { background: #2674d8; border-color: #79beff; }
+  body.ar-simple .lab-bar > button:not(.ar-simple-toggle):not([title="Follow the character again"]),
+  body.ar-simple .lab-bar > .lab-tiers,
+  body.ar-simple .lab-bar > .lab-tier-select,
+  body.ar-simple .lab-bar > select { display: none !important; }
+  body.ar-simple .touch-controls, body.ar-simple .tc-root { bottom: 108px !important; }
+  @media (min-width: 721px) {
+    .ar-quick { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); }
+  }
   @media (max-height: 500px) and (min-width: 721px) {
-    .ar-quick { left: auto; right: max(8px, env(safe-area-inset-right, 8px)); width: min(440px, 55vw); bottom: 8px; }
-    .ar-quick select, .ar-quick button { padding: 7px 11px; }
+    .ar-quick { left: auto; right: max(8px, env(safe-area-inset-right, 8px)); transform: none; width: min(460px, 58vw); bottom: 8px; }
+    .ar-quick select, .ar-quick button { padding: 6px 10px; font-size: 12px; }
   }
 `;
 document.head.append(quickCss);
@@ -1284,6 +1356,7 @@ studio = new DmsStudio({
   keep: [ground],
   onEnter: () => {
     resetAll();
+    if (simpleView) setSimpleView(false, false);
     if (document.body.classList.contains('fm-open')) inspector?.setOpen(false);
     lab.panel.classList.add('collapsed');
   },
@@ -1302,8 +1375,10 @@ recentreBtn.hidden = true;
 recentreBtn.onclick = () => (followPaused = false);
 {
   const bar = document.querySelector<HTMLElement>('.lab-bar');
+  bar?.insertBefore(simpleBtn, bar.querySelector('.lab-stats'));
   bar?.insertBefore(recentreBtn, bar.querySelector('.lab-stats'));
 }
+setSimpleView(simpleView, false);
 
 // Prewarm every mesh/material before the first frame (inspector marker, tether and rotate gizmo included)
 await load.step('shaders');
@@ -1317,7 +1392,10 @@ resetAll();
 // Start with a gentle showcase hit so the scene is alive on arrival
 const params = new URLSearchParams(location.search);
 const startMode = params.get('mode');
-if (startMode && ['character', 'pose', 'recipe', 'compare'].includes(startMode)) studio.setMode(startMode as StudioMode);
+if (startMode && ['character', 'pose', 'recipe', 'compare'].includes(startMode)) {
+  if (simpleView) setSimpleView(false, false);
+  studio.setMode(startMode as StudioMode);
+}
 const auto = params.get('auto');
 if (auto === 'fall') triggerFall();
 else if (auto === 'shot') triggerShoulderShot();
@@ -1434,10 +1512,17 @@ const loop = new EngineLoop({
   },
   onRender(dt, alpha, emaMs) {
     for (const d of visibleActors()) d.actor.interpolate(alpha);
-    // Phones: quick bar when no sheet is open; keep its preset in step with the panel's.
-    const showQuick = !studio?.active && isCompactLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
+    // Simplified / Phone dock: shown in Simple view (or on compact screens with all sheets closed).
+    const showQuick =
+      !studio?.active &&
+      (simpleView || isCompactLab()) &&
+      lab.panel.classList.contains('collapsed') &&
+      !tuner.isOpen &&
+      !document.body.classList.contains('fm-open');
     if (showQuick !== quickBar.classList.contains('show')) quickBar.classList.toggle('show', showQuick);
     if (quickSelect.value !== selectedPreset && document.activeElement !== quickSelect) quickSelect.value = selectedPreset;
+    quickR3Btn.classList.toggle('on', xpbdDms.useLearnedBalance);
+    quickStickBtn.classList.toggle('on', Boolean(lab.get('showTouch')));
     frameSubject();
     if (studio?.active) {
       studio.render(dt, !followPaused);

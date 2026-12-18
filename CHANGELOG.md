@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.23.0
+
+### Active Ragdoll / DMS Lab: Simplified phone view
+- **Simplified / Phone view (`examples/features/active-ragdoll/main.ts`):** Added a clean, thumb-friendly simplified view that auto-activates on phone/compact viewports and can be toggled anytime via the `📱 Simple` / `⚙ Full` top-bar pill or `?view=simple` / `?view=full`.
+- **Compact bottom dock:** Hides desktop engineering controls (Inspector, Tuner, Studio, tier selector, and the ~40-control drawer) and replaces them with a two-row bottom dock containing the preset picker, **▶ Run**, **↺ Reset**, and one-tap **Shove**, **Shot**, **Stairs**, **R3 0-Assist** (zero-assist learned balance toggle), and **Stick** (on-screen touch pad, lifted cleanly above the dock) buttons. Entering Studio (`?mode=`) automatically exits Simple view.
+
 ## 7.22.0
 
 ### DMS hybrid zero-assist learned balance in `DmsSupervisor` & Lab toggle (realism plan R3.3)
