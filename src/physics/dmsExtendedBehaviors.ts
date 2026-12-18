@@ -893,6 +893,12 @@ export class TeeterBehavior implements DmsBehavior {
     return this.calm > this.tune.teeter.calmTime ? 'succeeded' : 'ok';
   }
 
+  explain(ctx: DmsContext): string {
+    if (this.gaveUp) return 'capture point went past the edge';
+    if (ctx.balance.state === 'fallen') return 'balance lost';
+    return `back from the edge for ${this.tune.teeter.calmTime} s`;
+  }
+
   onEnter(): void {
     this.active = true;
     this.elapsed = 0;
@@ -1065,6 +1071,10 @@ export class FallOverWallBehavior implements DmsBehavior {
   expectedPerformance(): ControllerPerformance {
     if (this.over) return 'succeeded';
     return this.elapsed > 3.5 ? 'failed' : 'ok';
+  }
+
+  explain(): string {
+    return this.over ? 'centre of mass is across the wall' : 'did not get over within 3.5 s';
   }
 
   onEnter(ctx: DmsContext): void {

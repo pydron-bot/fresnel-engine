@@ -158,6 +158,10 @@ const COMMAND_YAW_ALIGNED = 0.15;
  */
 export class BalanceController {
   readonly config: BalanceConfig;
+  /** Why the state last changed (for the DMS event log), e.g. `capture point 0.18 m > step trigger 0.13 m`. */
+  lastReason = 'reset';
+  /** Incremented whenever {@link lastReason} is set, so a reader can tell a new reason from a stale one. */
+  reasonStamp = 0;
 
   state: BalanceState = 'standing';
   performance: ControllerPerformance = 'ok';
@@ -357,6 +361,12 @@ export class BalanceController {
       this.unsettledTime = this.state === 'standing' ? 0 : this.unsettledTime + safeDt;
       const exhausted = this.unsettledTime > this.config.maxUnsettledTime;
       if (tooLow || tipped || runaway || exhausted) {
+        this.because(
+          tooLow ? `pelvis ${s.pelvisHeight.toFixed(2)} m < ${this.config.fallPelvisHeight} m`
+            : tipped ? `torso tipped (up ${uprightDot.toFixed(2)} < ${this.config.fallUprightDot})`
+              : runaway ? `${this.stepCount} stumble steps still at ${comSpeedXZ.toFixed(2)} m/s`
+                : `still unsettled after ${this.config.maxUnsettledTime} s`,
+        );
         this.enterFallen(rig);
         return this.state;
       }
@@ -392,6 +402,10 @@ export class BalanceController {
         this.stepCount = 1;
         this.stableTime = 0;
         this.state = icpOffset > this.config.stepTriggerDist * 2.1 || comSpeedXZ > 1.5 ? 'stumbling' : 'stepping';
+        this.because(
+          icpOffset > trigger ? `capture point ${icpOffset.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
+            : `COM speed ${comSpeedXZ.toFixed(2)} m/s > ${speedTrigger} m/s`,
+        );
       }
     } else {
       this.phaseTime += safeDt;
@@ -414,6 +428,7 @@ export class BalanceController {
             this.stableTime += safeDt;
             stableCounted = true;
             if (this.stableTime >= this.config.recoverHoldTime) {
+              this.because(`captured after ${this.stepCount} step(s) (capture point ${icpOffset.toFixed(2)} m)`);
               this.state = 'standing';
               this.standingTime = 0;
               this.performance = 'succeeded';
@@ -426,7 +441,11 @@ export class BalanceController {
             this.gaitPhase = this.gaitPhase === 1 ? 2 : 0;
             this.phaseTime = 0;
             this.stepCount++;
-            this.state = this.stepCount >= 2 || comSpeedXZ > 1.25 ? 'stumbling' : 'stepping';
+            const next = this.stepCount >= 2 || comSpeedXZ > 1.25 ? 'stumbling' : 'stepping';
+            if (next !== this.state) {
+              this.because(`step ${this.stepCount} not captured (capture point ${icpOffset.toFixed(2)} m, ${comSpeedXZ.toFixed(2)} m/s)`);
+            }
+            this.state = next;
           }
         }
       }
@@ -435,6 +454,7 @@ export class BalanceController {
       if (this.state !== 'standing' && s.leftFootContact && s.rightFootContact && icpOffset < this.config.recoverDist * 0.85 && comSpeedXZ < 0.3) {
         if (!stableCounted) this.stableTime += safeDt;
         if (this.stableTime > 0.16) {
+          this.because('both feet down and slow');
           this.state = 'standing';
           this.standingTime = 0;
           this.performance = 'succeeded';
@@ -454,6 +474,7 @@ export class BalanceController {
         icpOffset < this.config.stepTriggerDist * 0.9 && comSpeedXZ < 0.15) {
         this.quietTime += safeDt;
         if (this.quietTime > this.config.quietSettleTime) {
+          this.because('standing still, capture point inside the step trigger');
           this.state = 'standing';
           this.standingTime = 0;
           this.performance = 'succeeded';
@@ -474,6 +495,11 @@ export class BalanceController {
     }
 
     return this.state;
+  }
+
+  private because(reason: string): void {
+    this.lastReason = reason;
+    this.reasonStamp++;
   }
 
   /** Move this frame's `addLean` / `addHipsOffset` / `blockStepsToward` requests into effect, then clear them. */

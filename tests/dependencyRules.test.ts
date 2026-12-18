@@ -104,6 +104,7 @@ const KIT_CHARACTERS = new Set([
   'physics/dmsCore.ts',
   'physics/dmsMotorBlend.ts',
   'physics/dmsTune.ts',
+  'physics/dmsEvents.ts',
   'physics/dmsExtendedBehaviors.ts',
   'physics/environmentReaction.ts',
 ]);

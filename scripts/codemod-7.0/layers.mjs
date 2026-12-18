@@ -86,6 +86,7 @@ export const KIT_FILES = {
     'physics/dmsCore.ts',
     'physics/dmsMotorBlend.ts',
     'physics/dmsTune.ts',
+    'physics/dmsEvents.ts',
     'physics/dmsExtendedBehaviors.ts',
     'physics/environmentReaction.ts',
   ],

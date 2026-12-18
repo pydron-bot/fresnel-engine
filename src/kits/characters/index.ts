@@ -119,6 +119,7 @@ export {
   type DmsTune,
   type DmsTuneGroup,
 } from '../../physics/dmsTune';
+export { DmsEventLog, formatDmsEvent, type DmsEvent, type DmsEventKind } from '../../physics/dmsEvents';
 export {
   adaptiveWindmill,
   findLedge,

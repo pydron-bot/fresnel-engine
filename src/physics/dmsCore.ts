@@ -141,6 +141,8 @@ export interface DmsBehavior {
   onEnter(ctx: DmsContext): void;
   step(ctx: DmsContext, dt: number): void;
   onExit(ctx: DmsContext): void;
+  /** Why `expectedPerformance` last reported `'succeeded'` / `'failed'` (for the event log). Optional. */
+  explain?(ctx: DmsContext): string;
 }
 
 /**
