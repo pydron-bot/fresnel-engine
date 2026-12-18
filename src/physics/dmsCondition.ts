@@ -14,13 +14,45 @@
  *
  * Pure data and arithmetic: no allocation in `step`, no DOM, deterministic.
  */
-import { ARTICULATED_JOINT, type ArticulatedHumanoid } from './articulatedBody';
+import { ARTICULATED_BODY, ARTICULATED_JOINT, type ArticulatedHumanoid } from './articulatedBody';
 import type { LocomotionModifiers } from './dmsHybridTracking';
 
 export const CONDITION_REGIONS = ['head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'] as const;
 export type ConditionRegion = (typeof CONDITION_REGIONS)[number];
 
+const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
+
+/** Map an `ARTICULATED_BODY` index (0..20) to its `ConditionRegion`. */
+export function conditionRegionForBody(bodyIndex: number): ConditionRegion {
+  switch (bodyIndex) {
+    case B.HEAD:
+    case B.NECK:
+      return 'head';
+    case B.CLAVICLE_L:
+    case B.UPPER_ARM_L:
+    case B.LOWER_ARM_L:
+    case B.HAND_L:
+      return 'leftArm';
+    case B.CLAVICLE_R:
+    case B.UPPER_ARM_R:
+    case B.LOWER_ARM_R:
+    case B.HAND_R:
+      return 'rightArm';
+    case B.THIGH_L:
+    case B.SHIN_L:
+    case B.FOOT_L:
+    case B.TOE_L:
+      return 'leftLeg';
+    case B.THIGH_R:
+    case B.SHIN_R:
+    case B.FOOT_R:
+    case B.TOE_R:
+      return 'rightLeg';
+    default:
+      return 'torso';
+  }
+}
 
 /** Region of each joint, indexed by `ARTICULATED_JOINT` (all 20 joints). */
 export const CONDITION_JOINT_REGION: readonly ConditionRegion[] = (() => {

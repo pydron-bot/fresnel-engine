@@ -163,8 +163,10 @@ describe('anticipation: ending cleanly', () => {
     for (let i = 0; i < 40; i++) dms.step(DT, FLAT);
     expect(dms.isActive('anticipate')).toBe(true);
     expect(coMax(rig)).toBeGreaterThan(0);
+    expect(dms.balance.crouchDepth).toBeGreaterThan(0.02);
     dms.send('threat', { stop: true });
     for (let i = 0; i < 90; i++) dms.step(DT, FLAT);
+    expect(dms.balance.crouchDepth).toBe(0);
     settled(dms, rig);
   });
 

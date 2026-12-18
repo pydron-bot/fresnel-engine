@@ -65,6 +65,8 @@ export interface AnticipationConfig {
   lean: number;
   /** Hips shift (m) away from the threat at full intensity. Default 0.05. */
   hipsShift: number;
+  /** Defensive crouch depth (m) lowering the COM at full intensity. Default 0.10. */
+  crouch: number;
   /** Arm tone while guarding [0..1]. Default 0.85. */
   armStrength: number;
   /** Half-width (m) added to a threat's radius when deciding whether it will hit. Default 0.35. */
@@ -82,6 +84,7 @@ export const DEFAULT_ANTICIPATION_CONFIG: Readonly<AnticipationConfig> = {
   coLegs: 0.5,
   lean: 0.12,
   hipsShift: 0.05,
+  crouch: 0.10,
   armStrength: 0.85,
   bodyHalfWidth: 0.35,
   riseRate: 10,
@@ -251,6 +254,7 @@ export class AnticipationBehavior implements DmsBehavior {
       const L = cfg.lean * this.level;
       ctx.balance.addLean(L * (_h.x * fx + _h.z * fz), L * (_h.x * rx + _h.z * rz));
       ctx.balance.addHipsOffset(_h.x * cfg.hipsShift * this.level, _h.z * cfg.hipsShift * this.level);
+      ctx.balance.addCrouch(cfg.crouch * this.level);
     }
 
     // Nothing left to track and fully relaxed: end (releases the co-contraction).

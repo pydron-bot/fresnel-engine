@@ -50,7 +50,7 @@ import {
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
-import { DmsCondition } from './dmsCondition';
+import { DmsCondition, conditionRegionForBody } from './dmsCondition';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
 import { DmsLearnedGetUpController } from './dmsGetUpPolicy';
 import { DmsEventLog } from './dmsEvents';
@@ -136,6 +136,8 @@ export interface ShotMessage {
   reachForWound?: boolean;
   /** Duration of reaction before recovering (s). Default `1.3`. */
   duration?: number;
+  /** Optional persistent R5 damage [0..1] applied to the struck body's region in `DmsSupervisor.condition`. */
+  damage?: number;
 }
 
 export interface GrabMessage {
@@ -2260,12 +2262,18 @@ export class DmsSupervisor {
       case 'stopAll':
         this.stopAll();
         return true;
-      case 'shot':
-        this.bShot.trigger(this.rig, params as ShotMessage);
+      case 'shot': {
+        const m = params as ShotMessage;
+        if (m.damage && m.damage > 0) this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        this.bShot.trigger(this.rig, m);
         return true;
-      case 'shotNewBullet':
-        this.bShot.addBullet(this.rig, params as ShotMessage);
+      }
+      case 'shotNewBullet': {
+        const m = params as ShotMessage;
+        if (m.damage && m.damage > 0) this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        this.bShot.addBullet(this.rig, m);
         return true;
+      }
       case 'grab':
         return this.bGrab.trigger(this.rig, (params as GrabMessage) ?? {}, env ?? ctx.env);
       case 'electrocute':

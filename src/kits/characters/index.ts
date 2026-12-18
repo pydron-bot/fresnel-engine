@@ -213,6 +213,7 @@ export {
   CONDITION_REGIONS,
   DEFAULT_CONDITION_CONFIG,
   DmsCondition,
+  conditionRegionForBody,
   type ConditionConfig,
   type ConditionLocomotion,
   type ConditionRegion,

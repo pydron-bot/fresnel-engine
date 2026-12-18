@@ -180,4 +180,20 @@ describe('DmsSupervisor condition wiring', () => {
     dms.resetCharacterState();
     expect(dms.condition.pristine).toBe(true);
   });
+
+  it('shot messages with optional damage apply persistent damage to the struck body region', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding();
+    const dms = new DmsSupervisor(rig);
+    dms.send('shot', {
+      bodyIndex: 10, // SHIN_L -> leftLeg
+      dir: new (rig.bodies[0].pos.constructor as typeof import('three').Vector3)(0, 0, -1),
+      impulse: 15,
+      damage: 0.55,
+    });
+    expect(dms.condition.healthOf('leftLeg')).toBeCloseTo(0.45);
+    expect(dms.condition.healthOf('rightLeg')).toBe(1);
+    expect(dms.condition.toLocomotionModifiers().injuredLeg).toBe('left');
+    expect(dms.condition.toLocomotionModifiers().injury).toBeCloseTo(0.55);
+  });
 });

@@ -339,6 +339,7 @@ export class BalanceController {
   private blockZ = 0;
   private extraPitch = 0;
   private extraRoll = 0;
+  private crouch = 0;
   /** Postural sway offset of the standing COM target (world x / z, m) and its random stream. */
   private swayX = 0;
   private swayZ = 0;
@@ -349,6 +350,7 @@ export class BalanceController {
   private reqBlockZ = 0;
   private reqLeanPitch = 0;
   private reqLeanRoll = 0;
+  private reqCrouch = 0;
 
   // Scratch objects (zero GC)
   private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -410,8 +412,8 @@ export class BalanceController {
     this.quietTime = 0;
     this.commandYawHold = 0;
     // Drop modifiers in effect and requests queued since the last update (they belong to the old pose).
-    this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = 0;
-    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = 0;
+    this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = this.crouch = 0;
+    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = this.reqCrouch = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -471,6 +473,19 @@ export class BalanceController {
   addHipsOffset(x: number, z: number): void {
     this.reqHipsX += x;
     this.reqHipsZ += z;
+  }
+
+  /**
+   * Per-frame request (see `addLean`): lower the pelvis target by `meters` (clamped to `[0, 0.22] m`)
+   * and flex knees/hips/ankles to match, for defensive anticipation crouching (R6).
+   */
+  addCrouch(meters: number): void {
+    if (meters > 0) this.reqCrouch += meters;
+  }
+
+  /** Crouch depth (m) in effect this frame. */
+  get crouchDepth(): number {
+    return this.crouch;
   }
 
   /**
@@ -749,7 +764,8 @@ export class BalanceController {
     this.blockZ = this.reqBlockZ;
     this.extraPitch = THREE.MathUtils.clamp(this.reqLeanPitch, -0.45, 0.45);
     this.extraRoll = THREE.MathUtils.clamp(this.reqLeanRoll, -0.45, 0.45);
-    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = 0;
+    this.crouch = THREE.MathUtils.clamp(this.reqCrouch, 0, 0.22);
+    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = this.reqCrouch = 0;
   }
 
   /** `config.assist` clamped to [0..1]. */
@@ -794,7 +810,7 @@ export class BalanceController {
     const pelvisRoll = THREE.MathUtils.clamp(this.config.leanRoll + dLeft * 0.35 + vLeft * 0.14, -0.30, 0.30);
     const qPelvisWorld = this.qTmp.setFromEuler(this.euler.set(pelvisPitch, this.facingYaw, pelvisRoll, 'YXZ'));
     const gY = heightAt ? heightAt(s.com.x, s.com.z) : 0;
-    const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.015;
+    const targetPelvisY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.015 - this.crouch;
     // Root assist (external, scaled by `config.assist`): pelvis uprighting torque + height support, and a
     // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
@@ -803,12 +819,15 @@ export class BalanceController {
       rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX + this.swayX, s.supportCenter.z + this.hipsZ + this.swayZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
-    // Hips hold neutral straight legs locally under the upright pelvis
+    // Hips hold neutral straight legs locally under the upright pelvis (plus crouch flexion when requested)
+    const crouchHip = -0.04 - this.crouch * 1.4;
+    const crouchKnee = 0.08 + this.crouch * 2.8;
+    const crouchAnkle = -0.04 - this.crouch * 1.2;
     for (const hipIdx of HIPS) {
       const m = motors[hipIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(-0.04, 0, 0, 'YXZ'));
+      m.targetQuat.setFromEuler(this.euler.set(crouchHip, 0, 0, 'YXZ'));
       m.strength = 0.85;
       m.damping = 0.45;
       m.maxTorque = 240;
@@ -819,7 +838,7 @@ export class BalanceController {
       const m = motors[kneeIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(0.08, 0, 0, 'YXZ'));
+      m.targetQuat.setFromEuler(this.euler.set(crouchKnee, 0, 0, 'YXZ'));
       m.strength = 0.85;
       m.damping = 0.42;
       m.maxTorque = 200;
@@ -830,7 +849,7 @@ export class BalanceController {
       const m = motors[ankleIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(-0.04, 0, 0, 'YXZ'));
+      m.targetQuat.setFromEuler(this.euler.set(crouchAnkle, 0, 0, 'YXZ'));
       // Soft while standing quietly: with planted feet anchored by static friction, a stiffer ankle fought the
       // anchor and kept a faint foot tremor going. 0.45 was the best balance of calm standing and recovery in
       // preset sweeps (0.3 was calmer standing still but recovered worse).

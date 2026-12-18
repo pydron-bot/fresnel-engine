@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.30.0
+
+### DMS R6 defensive crouch & R5 shot-damage wiring
+- **R6 Anticipation crouch (`src/physics/balanceController.ts`, `src/physics/dmsAnticipation.ts`):** Added `BalanceController.addCrouch(meters)` (and `crouchDepth`), which lowers the pelvis target and adds matching hip/knee/ankle flexion during standing balance. `AnticipationBehavior` now requests a defensive crouch (`config.crouch`, default `0.10 m`) scaled by anticipation intensity, clearing automatically once the threat passes or stops.
+- **R5 Shot-to-region damage (`src/physics/dmsCondition.ts`, `src/physics/dmsSupervisor.ts`):** Exported `conditionRegionForBody(bodyIndex)` and added optional `ShotMessage.damage` so `dms.send('shot', { …, damage })` and `shotNewBullet` automatically apply persistent per-region damage to `DmsSupervisor.condition`.
+
 ## 7.29.0
 
 ### DMS & Active Ragdoll damping polish (less springy landings & shoves)
