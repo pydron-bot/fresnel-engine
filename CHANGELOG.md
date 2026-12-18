@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### DMS postural sway (`sense.sway`)
+- **Quiet standing now sways like a person.** The standing COM target wanders by a seeded Ornstein-Uhlenbeck offset (`sense.sway` 3 mm RMS, `sense.swayTime` 2 s; `BalanceController.seedSway(seed)`, the realism quiet probe seeds it with the run seed). Quiet sway 1.5 mm / 2.2 mm/s → **2.7 mm / 4.2 mm/s**, inside the Santos & Duarte range (1.9–4.2 / 2.3–5.1; human median 2.8 / 3.4). Realism score back to 80 %. `sense.sway = 0` restores perfectly still standing.
+- Stability on three seed sets (shove / ledge): seed 1 92 % / 100 %, seed 1001 96 % / 100 % (was 83 % shove before), seed 2001 100 % / 92 %; shove end jitter 0.12 → 0.34 (it keeps swaying). `docs/dms-baseline.json` and `docs/dms-realism-baseline.json` rewritten.
+
 ### DMS quiet-sway reference from real data (realism plan R0.3)
 - **`DMS_REALISM_REFERENCES` sway ranges now come from the Santos & Duarte 2016 Human Balance Evaluation Database** (PhysioNet, Open Data Commons Attribution v1.0): 163 people on a force plate, 60 s at 100 Hz. COM sway estimated from the force plate with a complementary filter (low-passed COP + high-passed double-integrated horizontal force), adults 18–59 (n = 87), eyes open, firm surface, 10 s window after 2 s, p10–p90 of per-subject means: **RMS 1.9–4.2 mm** (was 1.5–6) and **speed 2.3–5.1 mm/s** (was 2–8). `scripts/dms-reference/santos-duarte-sway.mjs <dir>` reproduces the numbers (the 376 MB data set is not in the repo).
 - **Realism score 80 % → 60 %, honestly:** the character sways 1.5 mm / 2.2 mm/s, a little *under* the human range (median 2.8 mm / 3.4 mm/s), so it stands slightly too still. `docs/dms-realism-baseline.json` rewritten.

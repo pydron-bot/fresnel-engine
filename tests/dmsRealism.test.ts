@@ -29,6 +29,19 @@ describe('DMS realism score', () => {
     expect(q.swayRms).toBeLessThan(50);
   });
 
+  it('postural sway keeps quiet standing in the human range and different per seed; sense.sway=0 stands still', () => {
+    const [lo, hi] = DMS_REALISM_REFERENCES.swayRms.range!;
+    const swayed = [1, 2, 3, 4, 5, 6].map((seed) => runDmsQuietProbe(seed));
+    const med = [...swayed].map((q) => q.swayRms).sort((x, y) => x - y)[3];
+    expect(med).toBeGreaterThan(lo);
+    expect(med).toBeLessThan(hi);
+    expect(new Set(swayed.map((q) => q.swayRms.toFixed(3))).size).toBeGreaterThan(3);
+    for (const seed of [1, 2, 3]) {
+      const still = runDmsQuietProbe(seed, { tune: { 'sense.sway': 0 } });
+      expect(still.swayRms).toBeLessThan(lo);
+    }
+  });
+
   it('a large push makes the character step', () => {
     let big = 0;
     for (let seed = 1; seed <= 8; seed++) {

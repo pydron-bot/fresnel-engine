@@ -167,6 +167,13 @@ export interface BalanceSenseConfig {
   voluntaryDelay: number;
   /** Sensory noise: standard deviation (m) added to the sensed COM; COM velocity gets 4× it per second. */
   noise: number;
+  /**
+   * Postural sway (m, RMS): the standing COM target wanders by a seeded, slowly varying random offset, like the
+   * motor noise that keeps a person swaying a few millimetres even when "standing still". `0` = perfectly still.
+   */
+  sway: number;
+  /** Correlation time (s) of the postural sway (human COM sway is dominated by ≈ 0.1–0.5 Hz). */
+  swayTime: number;
 }
 
 export const DEFAULT_BALANCE_SENSE: BalanceSenseConfig = {
@@ -175,6 +182,8 @@ export const DEFAULT_BALANCE_SENSE: BalanceSenseConfig = {
   stepDelay: 0.15,
   voluntaryDelay: 0.05,
   noise: 0.001,
+  sway: 0.003,
+  swayTime: 2,
 };
 
 interface IcpMeasure {
@@ -330,6 +339,10 @@ export class BalanceController {
   private blockZ = 0;
   private extraPitch = 0;
   private extraRoll = 0;
+  /** Postural sway offset of the standing COM target (world x / z, m) and its random stream. */
+  private swayX = 0;
+  private swayZ = 0;
+  private swayRng = 0x2545f491;
   private reqHipsX = 0;
   private reqHipsZ = 0;
   private reqBlockX = 0;
@@ -403,7 +416,38 @@ export class BalanceController {
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
     this.plantContactTime = 0;
+    this.swayX = this.swayZ = 0;
     this.history.reset();
+  }
+
+  /** Reseed the postural-sway stream (batch probes pass the run seed so runs differ but replay identically). */
+  seedSway(seed: number): void {
+    this.swayRng = (Math.imul(seed | 0, 2654435761) ^ 0x2545f491) >>> 0;
+    this.swayX = this.swayZ = 0;
+  }
+
+  private swayGauss(): number {
+    const u = () => {
+      this.swayRng = (this.swayRng + 0x6d2b79f5) >>> 0;
+      let t = this.swayRng;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    return Math.sqrt(-2 * Math.log(Math.max(1e-12, u()))) * Math.cos(2 * Math.PI * u());
+  }
+
+  /** Ornstein-Uhlenbeck step of the sway offset: stationary RMS `sense.sway`, correlation time `sense.swayTime`. */
+  private advanceSway(dt: number): void {
+    const sigma = Math.max(0, this.sense.sway);
+    if (sigma <= 0) {
+      this.swayX = this.swayZ = 0;
+      return;
+    }
+    const a = Math.exp(-dt / Math.max(0.05, this.sense.swayTime));
+    const k = Math.sqrt(1 - a * a) * sigma;
+    this.swayX = a * this.swayX + k * this.swayGauss();
+    this.swayZ = a * this.swayZ + k * this.swayGauss();
   }
 
   /** Apply a temporary directional lean bias (`leanInDirection` behavior primitive). */
@@ -736,9 +780,10 @@ export class BalanceController {
     heightAt?: (x: number, z: number) => number,
   ): void {
     const motors = rig.motors;
+    this.advanceSway(dt);
     const dRel = this.vRel.subVectors(s.com, s.supportCenter);
-    dRel.x -= this.hipsX;
-    dRel.z -= this.hipsZ;
+    dRel.x -= this.hipsX + this.swayX;
+    dRel.z -= this.hipsZ + this.swayZ;
     const dFwd = dRel.x * this.vFwd.x + dRel.z * this.vFwd.z;
     const dLeft = dRel.x * this.vLeft.x + dRel.z * this.vLeft.z;
     const vFwd = s.comVel.x * this.vFwd.x + s.comVel.z * this.vFwd.z;
@@ -755,7 +800,7 @@ export class BalanceController {
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
     if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, this.config.assistMaxTorque)) {
-      rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX, s.supportCenter.z + this.hipsZ, 240 * assist, 65 * assist, 180 * assist);
+      rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX + this.swayX, s.supportCenter.z + this.hipsZ + this.swayZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
     // Hips hold neutral straight legs locally under the upright pelvis

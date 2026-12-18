@@ -94,6 +94,8 @@ step decision and corrective control a delayed, seeded-noisy view. Foot contacts
 | `sense.stepDelay` | 0.15 s | the protective-step decision (human ≈ 0.2–0.3 s to foot-off) |
 | `sense.voluntaryDelay` | 0.05 s | stepping decisions, foot placement, standing correction (human ≈ 0.1–0.15 s) |
 | `sense.noise` | 0.001 m | sensed COM (velocity 4× per second); deterministic |
+| `sense.sway` | 0.003 m | not a delay: RMS of a seeded random wander of the standing COM target, so quiet standing sways like a person (2.7 mm RMS vs human median 2.8 mm); `0` = perfectly still |
+| `sense.swayTime` | 2 s | how slowly that wander drifts (correlation time) |
 | `shotArms.reachDelay` | 0.2 s | the hand reaching for a wound |
 
 All `sense.*` at `0` is bit-identical to the old instant sensing. `voluntaryDelay` of 0.1 s costs too many shoves (88 %),

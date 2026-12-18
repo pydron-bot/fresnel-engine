@@ -4,23 +4,23 @@
   "metrics": [
     {
       "id": "swayRms",
-      "value": 1.5142343065827286,
+      "value": 2.698432032217111,
       "samples": 24,
       "range": [
         1.9,
         4.2
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "swaySpeed",
-      "value": 2.218361139204343,
+      "value": 4.243771347442877,
       "samples": 24,
       "range": [
         2.3,
         5.1
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "stepOnset",
@@ -34,7 +34,7 @@
     },
     {
       "id": "firstStepLength",
-      "value": 0.35530481104029377,
+      "value": 0.3538990893864072,
       "samples": 34,
       "range": [
         0.2,
@@ -78,8 +78,8 @@
     },
     {
       "id": "fallDuration",
-      "value": 0.7416666666666667,
-      "samples": 12,
+      "value": 0.8583333333333334,
+      "samples": 14,
       "range": [
         0.6,
         1.2
@@ -88,8 +88,8 @@
     },
     {
       "id": "headImpactSpeed",
-      "value": 4.195710217353511,
-      "samples": 13,
+      "value": 4.545714812513955,
+      "samples": 15,
       "range": [
         0,
         3
@@ -108,7 +108,7 @@
     },
     {
       "id": "assistPower",
-      "value": 66.93088842056504,
+      "value": 68.33138417509393,
       "samples": 96,
       "range": [
         0,
@@ -117,7 +117,7 @@
       "inRange": false
     }
   ],
-  "score": 0.6,
+  "score": 0.8,
   "scored": 10,
   "tune": {}
 }

@@ -245,7 +245,7 @@ describe('BalanceController — sensorimotor delay (realism plan Phase 1)', () =
     expect(DEFAULT_BALANCE_SENSE.stepDelay).toBeGreaterThan(0);
     const rig = new ArticulatedHumanoid();
     rig.resetStanding(0, 0, 0, 0);
-    const bal = new BalanceController(rig, {}, { stepDelay: 0, voluntaryDelay: 0, noise: 0 });
-    expect(bal.sense).toEqual({ stepDelay: 0, voluntaryDelay: 0, noise: 0 });
+    const bal = new BalanceController(rig, {}, { stepDelay: 0, voluntaryDelay: 0, noise: 0, sway: 0 });
+    expect(bal.sense).toEqual({ stepDelay: 0, voluntaryDelay: 0, noise: 0, sway: 0, swayTime: DEFAULT_BALANCE_SENSE.swayTime });
   });
 });

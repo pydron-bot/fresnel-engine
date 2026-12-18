@@ -5,13 +5,13 @@ Measured numbers at v7.16.0, the hand-of-god finding, and parked items. [← ind
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): shove 96 %, knockdown / shot / dropped / ledge 100 %,
 no re-falls. Median time to stand 4–5 s; 17–42 % of get-ups hand over by timeout rather than settling.
 
-**Realism score 60 %, 6 of 10 in range** (`dms:batch --realism`, seed 1). It was 80 % until the quiet-sway ranges were
-replaced with real data from Santos & Duarte 2016: the old ranges were too wide, and the character turns out to stand
-too still, not too much:
+**Realism score 80 %, 8 of 10 in range** (`dms:batch --realism`, seed 1). Quiet-sway ranges come from real data
+(Santos & Duarte 2016); with those the character scored 60 % because it stood too still, so a seeded postural-sway term
+(`sense.sway`) was added and brings it back into range:
 
 | Metric | Value | Human range | |
 |---|---|---|---|
-| **quiet sway RMS / speed** | **1.5 mm / 2.2 mm/s** | 1.9–4.2 / 2.3–5.1 | **out** (too still; human median 2.8 mm / 3.4 mm/s) |
+| quiet sway RMS / speed | 2.7 mm / 4.2 mm/s | 1.9–4.2 / 2.3–5.1 | in (human median 2.8 / 3.4) |
 | step onset | 0.21 s | 0.2–0.4 | in |
 | first step length | 0.36 m | 0.2–0.7 | in |
 | step / fall threshold | 0.38 / 1.37 m/s | 0.2–0.5 / 1–2 | in |

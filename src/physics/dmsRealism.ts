@@ -242,6 +242,7 @@ export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { 
   const yaw = rand() * Math.PI * 2;
   rig.resetStanding(0, 0, 0, yaw);
   dms.reset(yaw);
+  dms.balance.seedSway(seed);
   rig.resetAssistStats();
   const seconds = 12;
   const steps = Math.round(seconds / DT);

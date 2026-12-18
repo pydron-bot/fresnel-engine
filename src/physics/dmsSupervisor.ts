@@ -1489,6 +1489,8 @@ const SENSE_SPECS: { readonly [K in keyof BalanceSenseConfig]?: DmsTunableSpec }
   stepDelay: spec('Step delay', 0, BALANCE_SENSE_MAX_DELAY, 's', 'How late the protective-step decision sees the body (human step initiation ≈ 0.2–0.3 s).', 1 / 60),
   voluntaryDelay: spec('Correction delay', 0, BALANCE_SENSE_MAX_DELAY, 's', 'How late corrective balance (stepping decisions, foot placement, standing correction) sees the body (human ≈ 0.1–0.15 s).', 1 / 60),
   noise: spec('Sensory noise', 0, 0.01, 'm', 'Standard deviation of the noise on the sensed centre of mass (its velocity gets 4× per second).', 0.0005),
+  sway: spec('Postural sway', 0, 0.01, 'm', 'Random wander (RMS) of the standing centre-of-mass target, so quiet standing sways a few millimetres like a person (0 = perfectly still).', 0.0005),
+  swayTime: spec('Sway correlation time', 0.1, 5, 's', 'How slowly the postural sway wanders (human COM sway is mostly 0.1-0.5 Hz).', 0.1),
 };
 
 const BALANCE_SPECS: { readonly [K in keyof BalanceConfig]?: DmsTunableSpec } = {
