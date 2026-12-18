@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.26.0
+
+### Active Ragdoll / DMS Lab: R5 damage & R6 anticipation visual showcase
+- **R6 Anticipation showcase (`examples/features/active-ragdoll/main.ts`):** Added a prewarmed incoming bumper/projectile prop and two quick scenarios — **R6 Threat (seen → brace)** (approaches from the front so the character stiffens via `coContraction`, leans back, and raises both arms to guard its head before impact) and **R6 Threat (behind → blind)** (same approach from behind with zero bracing). Added a one-tap **Threat** button to the Simplified phone dock (alternates seen vs blindsided).
+- **R5 Persistent damage showcase:** Added **R5 Leg injury (damage)** (weakens `leftLeg` via `xpbdDms.condition.applyDamage` and delivers a thigh shot) and wired `triggerDmsShot()` / threat impacts to apply per-region damage. Added live `BRACE` / `SHIELD` and `DMG` badges to the XPBD HUD stats line.
+
 ## 7.25.0
 
 ### DMS anticipation and bracing (realism plan R6, first cut)

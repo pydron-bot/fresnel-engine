@@ -260,6 +260,31 @@ propCarryRing.rotation.x = Math.PI / 2;
 propCarryRing.visible = false;
 scene.add(propCarryRing);
 
+// R6 Anticipation showcase prop: incoming bumper/projectile mesh (prewarmed upfront for zero mid-game compiles)
+const propThreat = new THREE.Mesh(
+  new THREE.BoxGeometry(0.75, 0.48, 0.9),
+  new THREE.MeshStandardNodeMaterial({ color: 0xef4444, roughness: 0.35, metalness: 0.25 }),
+);
+propThreat.castShadow = true;
+propThreat.receiveShadow = true;
+propThreat.visible = false;
+scene.add(propThreat);
+
+interface ActiveThreatDemo {
+  active: boolean;
+  pos: THREE.Vector3;
+  vel: THREE.Vector3;
+  impacted: boolean;
+  elapsed: number;
+}
+const threatDemo: ActiveThreatDemo = {
+  active: false,
+  pos: new THREE.Vector3(),
+  vel: new THREE.Vector3(),
+  impacted: false,
+  elapsed: 0,
+};
+
 let activePresetPropMode: DmsPresetId | null = null;
 const _propV1 = new THREE.Vector3();
 const _propV2 = new THREE.Vector3();
@@ -273,6 +298,8 @@ function hidePresetProps(): void {
   propCuffs.visible = false;
   propTargetMarker.visible = false;
   propCarryRing.visible = false;
+  propThreat.visible = false;
+  threatDemo.active = false;
 }
 
 function updatePresetProps(): void {
@@ -717,12 +744,71 @@ function triggerDmsShot(): void {
   waterMesh.visible = false;
   hidePresetProps();
   xpbdDms.reset(0);
+  xpbdDms.condition.applyDamage('leftArm', 0.7);
   xpbdDms.send('shot', {
     bodyIndex: ARTICULATED_BODY.UPPER_ARM_L,
     dir: new THREE.Vector3(-0.55, 0.06, -0.82),
     impulse: 32,
     reachForWound: true,
     duration: 1.5,
+  });
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+/** R6 Anticipation showcase: launch a visible incoming bumper from the front (seen → brace + arm guard) or behind (unseen → blindsided). */
+function triggerDmsThreat(seen: boolean): void {
+  scenarioStarted();
+  xpbdActive = true;
+  xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = true;
+  xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
+  hidePresetProps();
+  xpbdDms.reset(0);
+  const startZ = seen ? 6.9 : -6.1;
+  const vz = seen ? -6.5 : 6.5;
+  threatDemo.active = true;
+  threatDemo.impacted = false;
+  threatDemo.elapsed = 0;
+  threatDemo.pos.set(0, 1.0, startZ);
+  threatDemo.vel.set(0, 0, vz);
+  propThreat.position.copy(threatDemo.pos);
+  propThreat.visible = true;
+  xpbdDms.send('threat', {
+    id: 'demo-bumper',
+    pos: threatDemo.pos.clone(),
+    vel: threatDemo.vel.clone(),
+    kind: 'vehicle',
+    radius: 0.45,
+  });
+  xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+}
+
+/** R5 Persistent damage showcase: injure the left leg so its torque capacity drops and follow with a light push. */
+function triggerDmsLegInjury(): void {
+  scenarioStarted();
+  xpbdActive = true;
+  xpbdDmsEnabled = true;
+  xpbdHybridEnabled = false;
+  xpbdLearnedEnabled = false;
+  xpbdPushFrames = 0;
+  xpbdVisual.root.visible = true;
+  xpbdSim.resetStanding(0, 0, 0.4, 0);
+  xpbdDms.resetCharacterState();
+  waterMesh.visible = false;
+  hidePresetProps();
+  xpbdDms.reset(0);
+  xpbdDms.condition.applyDamage('leftLeg', 0.85);
+  xpbdDms.send('shot', {
+    bodyIndex: ARTICULATED_BODY.THIGH_L,
+    dir: new THREE.Vector3(0.25, 0.04, -0.96),
+    impulse: 24,
+    reachForWound: true,
+    duration: 1.4,
   });
   xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
 }
@@ -1053,6 +1139,9 @@ const lab = createLab('active-ragdoll', [
       { id: 'xpbdShove', label: 'Shove & balance (SIMBICON)', hotkey: 'Digit7', onClick: () => triggerXpbdShove(false) },
       { id: 'xpbdStumble', label: 'Heavy stumble (SIMBICON)', hotkey: 'Digit8', onClick: () => triggerXpbdShove(true) },
       { id: 'dmsShot', label: 'DMS Shot + wound reach', hotkey: 'Digit9', onClick: triggerDmsShot },
+      { id: 'dmsThreatSeen', label: 'R6 Threat (seen → brace)', onClick: () => triggerDmsThreat(true) },
+      { id: 'dmsThreatBlind', label: 'R6 Threat (behind → blind)', onClick: () => triggerDmsThreat(false) },
+      { id: 'dmsLegDmg', label: 'R5 Leg injury (damage)', onClick: triggerDmsLegInjury },
       { id: 'dmsTaser', label: 'DMS Taser (electrocute)', onClick: () => triggerDmsStatus('electrocute') },
       { id: 'dmsFire', label: 'DMS On fire (flail)', onClick: () => triggerDmsStatus('onFire') },
       { id: 'dmsGrab', label: 'DMS Ledge grab (pin)', onClick: triggerDmsGrab },
@@ -1246,6 +1335,7 @@ quickBar.innerHTML =
   `<div class="ar-quick-row ar-quick-actions">` +
   `<button data-act="shove" title="Shove & balance">Shove</button>` +
   `<button data-act="shot" title="DMS Shot + wound reach">Shot</button>` +
+  `<button data-act="threat" title="R6 Seen threat → brace + arm guard">Threat</button>` +
   `<button data-act="stairs" title="Stairs tumble">Stairs</button>` +
   `<button data-act="r3" title="Zero-assist learned balance (R3)">R3 0-Assist</button>` +
   `<button data-act="stick" title="On-screen movement stick">Stick</button>` +
@@ -1264,6 +1354,11 @@ quickBtn('run').onclick = () => triggerSelectedPreset();
 quickBtn('reset').onclick = () => resetAll();
 quickBtn('shove').onclick = () => triggerXpbdShove(false);
 quickBtn('shot').onclick = () => triggerDmsShot();
+let nextThreatSeen = true;
+quickBtn('threat').onclick = () => {
+  triggerDmsThreat(nextThreatSeen);
+  nextThreatSeen = !nextThreatSeen;
+};
 quickBtn('stairs').onclick = () => triggerXpbdStairs();
 const quickR3Btn = quickBtn('r3');
 const quickStickBtn = quickBtn('stick');
@@ -1500,6 +1595,26 @@ const loop = new EngineLoop({
         hybridTracker.step(xpbdSim, scaledDt, hybridPhase, hybridAnimRig.bones, xpbdEnv);
         hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0, hybridTracker.clock.alpha);
       } else if (xpbdDmsEnabled) {
+        if (threatDemo.active) {
+          threatDemo.elapsed += scaledDt;
+          threatDemo.pos.addScaledVector(threatDemo.vel, scaledDt);
+          propThreat.position.copy(threatDemo.pos);
+          if (!threatDemo.impacted) {
+            const chest = xpbdSim.bodies[ARTICULATED_BODY.CHEST];
+            const dz = threatDemo.pos.z - chest.pos.z;
+            const passed = threatDemo.vel.z < 0 ? dz <= 0.45 : dz >= -0.45;
+            if (passed) {
+              threatDemo.impacted = true;
+              const impDir = threatDemo.vel.z < 0 ? -1 : 1;
+              xpbdSim.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(0, 6, impDir * 44));
+              xpbdDms.condition.applyDamage('torso', 0.35);
+            }
+          }
+          if (threatDemo.elapsed > 1.8) {
+            threatDemo.active = false;
+            propThreat.visible = false;
+          }
+        }
         // Fixed-step supervisor: slow motion runs fewer 1/60 s steps, so pose between them.
         xpbdDms.step(scaledDt, xpbdEnv);
         xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones, xpbdDms.interpolationAlpha);
@@ -1586,6 +1701,10 @@ const loop = new EngineLoop({
           `${(1000 / emaMs).toFixed(0)} fps · XPBD 21-body` +
           (dtel ? ` · DMS [${dtel.activeBehaviors.join('+') || 'idle'}]` : '') +
           (dtel && dtel.learnedBalance ? ` · R3 zero-assist` : '') +
+          (xpbdDmsEnabled && xpbdDms.anticipation.level > 0.05
+            ? ` · ${xpbdDms.anticipation.shield > 0.1 ? 'SHIELD' : 'BRACE'} ${Math.round(xpbdDms.anticipation.level * 100)}%`
+            : '') +
+          (xpbdDmsEnabled && !xpbdDms.condition.pristine ? ` · DMG` : '') +
           (dtel && dtel.grabbing ? ` · GRAB ${Math.round(Math.max(dtel.leftPinForce, dtel.rightPinForce))}N` : '') +
           (dtel && dtel.getUpStage !== 'none' ? ` · ${dtel.getUpStage}` : '') +
           ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}`,
