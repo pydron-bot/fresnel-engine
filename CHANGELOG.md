@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.12.0
 
 ### DMS: declarative transitions, joint blending, fixed timestep
 - **Transition table (`DMS_BEHAVIOR_RULES`, `dmsCore.ts`).** Every behavior has a role (`base`, `overlay`, `balanceModifier`, `request`), and the supervisor derives all transitions from it instead of per-message exit lists. Exactly one base behavior runs at a time, so a get-up's lift or a falling reaction no longer runs underneath `electrocute` / `writhe`; `smartFall`, `bodyRollUp`, `bodyRelax`, `fallOverWall`, `carried` and underwater now end whatever base was running; teeter and collision reaction end with balance. New `tests/dmsTransitions.test.ts` sends every ordered pair of 24 messages and checks the invariants each frame (57 of the 576 pairs broke them before).
