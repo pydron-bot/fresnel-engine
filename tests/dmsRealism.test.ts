@@ -75,7 +75,7 @@ describe('DMS realism score', () => {
       scored: 2,
       tune: {},
       metrics: [
-        { id: 'riseTime', value: 3, samples: 24, range: [1.5, 3.5], inRange: true },
+        { id: 'riseTime', value: 3, samples: 24, range: [3, 4.5], inRange: true },
         { id: 'stepOnset', value: 0.05, samples: 30, range: [0.2, 0.4], inRange: false },
       ],
     };

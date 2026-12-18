@@ -63,9 +63,9 @@ export const DMS_REALISM_REFERENCES: Readonly<Record<DmsRealismMetricId, DmsReal
   fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.0, 2.0], source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed). Verify: lean-and-release / waist-pull limits.' },
   stepThresholdForward: { label: 'step threshold, push forward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward (weak dorsiflexion).' },
   stepThresholdBackward: { label: 'step threshold, push backward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward.' },
-  fallDuration: { label: 'fall duration', unit: 's', range: [0.6, 1.2], source: 'Fall reaction start to first trunk impact. Verify: Robinovitch et al. video-captured falls; fall-duration studies.' },
-  headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [0, 3], source: 'Head speed at first ground contact; healthy adults usually protect the head. Verify: head-impact studies.' },
-  riseTime: { label: 'rise time', unit: 's', range: [1.5, 3.5], source: 'Get-up start to standing, healthy adults ≈ 2–3 s. Verify: floor-rise studies.' },
+  fallDuration: { label: 'fall duration', unit: 's', range: [0.6, 1.2], source: 'Fall reaction start to first trunk impact. UNVERIFIED placeholder: no figure confirmed from a source yet (Robinovitch et al. video-captured falls; Khorami et al. 2023 PMC10685694 has per-fall durations in its tables).' },
+  headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [0, 3], source: 'Head speed at first ground contact; healthy adults usually protect the head. UNVERIFIED placeholder: Inoue 2005 (PMID 16079583) measured head impact velocities of sideways falls in 80 volunteers, but its abstract has no figures.' },
+  riseTime: { label: 'rise time', unit: 's', range: [3.0, 4.5], source: 'Lie-to-stand time. Schwickert et al. 2016, Aging Clin Exp Res 28:277 (PMID 26130427): median 3.7 s in 14 adults aged 20-50 (5.7 s in 10 adults 60+). The abstract gives no spread, so the range is the median ±20 %. Ulbrich et al. 2000 (JAGS 48:1626): young adults rise fastest, no figures in the abstract.' },
   assistPower: { label: 'assist power', unit: 'J/s', range: [0, 10], source: 'External assist work per simulated second. Plan target (Phase 3), not human data.' },
 };
 

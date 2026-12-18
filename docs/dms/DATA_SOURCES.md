@@ -23,6 +23,20 @@ Licences must be re-read before use; entries marked *verify* are from memory.
 | Fukuchi et al. 2018 (PeerJ): overground and treadmill walking | normal gait reference | CC BY 4.0 (*verify*) |
 | Published reactive-stepping and floor-rise studies | push thresholds, latencies, time to stand, fall duration, head impact speed | facts usable with citation |
 
+**Figures taken from papers so far** (read from the PubMed abstracts):
+
+| Paper | Figure | Used for |
+|---|---|---|
+| Schwickert et al. 2016, *Aging Clin Exp Res* 28:277, PMID 26130427 | lie-to-stand median **3.7 s** (14 adults 20–50), **5.7 s** (10 adults 60+) | `riseTime` range 3.0–4.5 s (median ±20 %; the abstract has no spread) |
+| Ulbrich et al. 2000, *JAGS* 48:1626, PMID 11129753 | young adults (n = 22, mean 23) rise fastest and use the fewest intermediate body positions; "Sit and Crouch" is their preferred strategy. No figures in the abstract | strategy for the R3 get-up |
+| Klima et al. 2016, *J Aging Phys Act* 24:207, PMID 26291641 | older adults: 90 % use an initial roll then an asymmetrical squat | strategy for the R3 get-up |
+
+**Still unverified placeholders** (the range in `DMS_REALISM_REFERENCES` is from memory, not a source): fall duration (0.6–1.2 s),
+head impact speed (0–3 m/s), first step length, step and fall thresholds, step onset. Candidates to read in full:
+Khorami et al. 2023 (PMC10685694, per-fall durations of five video-captured backward falls), Inoue 2005 (PMID 16079583,
+head impact velocities of sideways falls in 80 volunteers). Web-search summaries of these topics were vague and are not
+a source.
+
 ## Muscle and joint parameters
 
 | Source | Use | Licence |

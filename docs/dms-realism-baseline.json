@@ -101,8 +101,8 @@
       "value": 3.2,
       "samples": 24,
       "range": [
-        1.5,
-        3.5
+        3,
+        4.5
       ],
       "inRange": true
     },

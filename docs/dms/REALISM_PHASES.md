@@ -6,8 +6,9 @@ Scope, work items and "done when" for each realism phase. Status table and depen
 
 - **R0.3 follow-ups.** The score lacks the *phases used* in a get-up and does not split supine from prone. Replace the
   remaining approximate reference ranges with figures from the cited sources (Moore 2015, reactive-stepping and
-  floor-rise studies). **Quiet sway is done:** ranges now come from Santos & Duarte 2016 (see
-  [STATUS.md](STATUS.md)).
+  floor-rise studies). **Quiet sway and rise time are done:** sway from Santos & Duarte 2016, rise time from Schwickert 2016 (see
+  [DATA_SOURCES.md](DATA_SOURCES.md)). Fall duration, head impact speed, step onset, step length and the push thresholds
+  are still unverified.
 - **R0.4 Reference clips.** Load BVH (three.js `BVHLoader`), retarget onto the 18-bone humanoid, and add a compare view to
   the Studio A/B mode: simulation vs clip with per-joint angle error over time. Start with fall-and-get-up and
   push-recovery clips.

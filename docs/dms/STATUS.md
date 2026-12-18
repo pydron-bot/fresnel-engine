@@ -16,7 +16,7 @@ no re-falls. Median time to stand 4–5 s; 17–42 % of get-ups hand over by tim
 | first step length | 0.36 m | 0.2–0.7 | in |
 | step / fall threshold | 0.38 / 1.37 m/s | 0.2–0.5 / 1–2 | in |
 | fall duration | 0.74 s | 0.6–1.2 | in |
-| rise time | 3.20 s | 1.5–3.5 | in |
+| rise time | 3.20 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
 | **head impact speed (p90)** | **4.20 m/s** | 0–3 | **out** (no head protection) |
 | **assist power** | **66.9 J/s** | 0–10 | **out** (the hand of god) |
 
