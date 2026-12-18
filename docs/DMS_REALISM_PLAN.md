@@ -35,8 +35,31 @@ Nothing else is provable without this.
 1. **Assist work column.** Have `ArticulatedHumanoid` accumulate the work (J) and impulse (N·s) done by external
    assists (`applyGroundAssistSubstep`, get-up lift, direct velocity writes) per run; report it in `dms:batch`.
    Target for later phases: near zero.
+   *Done in 7.15.0: `assist (J)` / `assist (N·s)` columns, `ArticulatedHumanoid.assistStats`.*
 2. **`assist=0` baseline.** Run `--all --runs 48` with `balance.assist=0` and get-up assist 0; record which
    scenarios collapse. This sizes Phase 3.
+   *Done (7.15.0 @ `1e02234`, seeds 1-48; same pattern on 1001-1048). Numbers in
+   [`dms-assist0-baseline.json`](dms-assist0-baseline.json) (`--set balance.assist=0 --set supervisor.getUpAssist=0`).
+   **Every scenario collapses (0 % success, 100 % fell).***
+
+   | Scenario | Default: success / stand (med) / assist | `assist=0` | `balance.assist=0` only | `getUpAssist=0` only |
+   |----------|------------------------------------------|------------|-------------------------|----------------------|
+   | shove     | 98 % / — / 649 J, 117 N·s     | 0 %, fell 100 % | 0 %, re-fell 44 % | 98 % |
+   | knockdown | 100 % / 5.00 s / 1650 J, 1871 N·s | 0 %, gave up 100 % | 0 %, re-fell 100 % | 0 %, gave up 100 % |
+   | shot      | 100 % / 4.12 s / 1150 J, 696 N·s  | 0 %, gave up 100 % | 0 %, re-fell 100 % | 56 % (the 44 % knocked down never rise) |
+   | dropped   | 100 % / 4.73 s / 1565 J, 1741 N·s | 0 %, gave up 100 % | 0 %, re-fell 100 % | 0 %, gave up 100 % |
+   | ledge     | 100 % / — / 153 J, 42 N·s     | 0 %, fell 100 % | 0 %, fell 100 % | 100 % |
+
+   What collapses, and why:
+   - **Quiet standing.** With `balance.assist=0` the character cannot stand still: with no push at all it leaves
+     balance after a median 2.7 s (min 2.3 s, 12/12 seeds). Pushes of 10-20 N·s change nothing (median 2.3-2.9 s).
+     So shove and ledge failures are not push failures, and Phase 3 item 1 starts from zero, not from "weak pushes".
+   - **Get-up.** With `supervisor.getUpAssist=0` no get-up ever finishes: every attempt times out in the `rise`
+     stage after 3.2 s and the supervisor gives up after 3 attempts. Joint torques alone never lift the pelvis.
+   - With balance assist off but get-up assist on, the lift does stand the character (median 4.8-24.7 s), but it
+     falls again (re-fell 100 % after knockdown, shot, dropped), and assist work rises 2-4× (e.g. knockdown
+     1650 → 5843 J) from repeated get-ups.
+   - `fallOverWallConfig.assist=0` on top changes nothing: no built-in scenario uses fall-over-wall.
 3. **Realism score** (`dms:batch --realism`), each metric compared with a reference range from the data below:
    - push magnitude (N·s, by direction) at which a person steps, and at which they fall;
    - step onset latency after a push; first-step length vs push size;

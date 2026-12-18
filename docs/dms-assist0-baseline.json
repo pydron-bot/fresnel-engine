@@ -1,0 +1,116 @@
+{
+  "runs": 48,
+  "seed": 1,
+  "summaries": [
+    {
+      "scenario": "shove",
+      "runs": 48,
+      "seed": 1,
+      "successRate": 0,
+      "fellRate": 1,
+      "refallRate": 0,
+      "timeToStandMedian": null,
+      "timeToStandP90": null,
+      "getUpTimeoutRate": 0,
+      "gaveUpRate": 0,
+      "maxIcpMean": 0.7623543044328285,
+      "endJitterMean": 0.8456317514151473,
+      "legSaturationMean": 0.1096354166666667,
+      "assistWorkMean": 0,
+      "assistImpulseMean": 0,
+      "assistAngularImpulseMean": 0,
+      "tune": {
+        "balance.assist": 0,
+        "supervisor.getUpAssist": 0
+      }
+    },
+    {
+      "scenario": "knockdown",
+      "runs": 48,
+      "seed": 1,
+      "successRate": 0,
+      "fellRate": 1,
+      "refallRate": 0,
+      "timeToStandMedian": null,
+      "timeToStandP90": null,
+      "getUpTimeoutRate": 0,
+      "gaveUpRate": 1,
+      "maxIcpMean": 0,
+      "endJitterMean": 0.000044151426188116026,
+      "legSaturationMean": 0.011277777777777777,
+      "assistWorkMean": 0,
+      "assistImpulseMean": 0,
+      "assistAngularImpulseMean": 0,
+      "tune": {
+        "balance.assist": 0,
+        "supervisor.getUpAssist": 0
+      }
+    },
+    {
+      "scenario": "shot",
+      "runs": 48,
+      "seed": 1,
+      "successRate": 0,
+      "fellRate": 1,
+      "refallRate": 0,
+      "timeToStandMedian": null,
+      "timeToStandP90": null,
+      "getUpTimeoutRate": 0,
+      "gaveUpRate": 1,
+      "maxIcpMean": 0.654011786162722,
+      "endJitterMean": 0.011891370993528766,
+      "legSaturationMean": 0.04713541666666667,
+      "assistWorkMean": 0,
+      "assistImpulseMean": 0,
+      "assistAngularImpulseMean": 0,
+      "tune": {
+        "balance.assist": 0,
+        "supervisor.getUpAssist": 0
+      }
+    },
+    {
+      "scenario": "dropped",
+      "runs": 48,
+      "seed": 1,
+      "successRate": 0,
+      "fellRate": 1,
+      "refallRate": 0,
+      "timeToStandMedian": null,
+      "timeToStandP90": null,
+      "getUpTimeoutRate": 0,
+      "gaveUpRate": 1,
+      "maxIcpMean": 0,
+      "endJitterMean": 0.004040214891610532,
+      "legSaturationMean": 0.004527777777777781,
+      "assistWorkMean": 0,
+      "assistImpulseMean": 0,
+      "assistAngularImpulseMean": 0,
+      "tune": {
+        "balance.assist": 0,
+        "supervisor.getUpAssist": 0
+      }
+    },
+    {
+      "scenario": "ledge",
+      "runs": 48,
+      "seed": 1,
+      "successRate": 0,
+      "fellRate": 1,
+      "refallRate": 0,
+      "timeToStandMedian": null,
+      "timeToStandP90": null,
+      "getUpTimeoutRate": 0,
+      "gaveUpRate": 0,
+      "maxIcpMean": 1.203086194082532,
+      "endJitterMean": 1.481549753787352,
+      "legSaturationMean": 0.16226851851851853,
+      "assistWorkMean": 0,
+      "assistImpulseMean": 0,
+      "assistAngularImpulseMean": 0,
+      "tune": {
+        "balance.assist": 0,
+        "supervisor.getUpAssist": 0
+      }
+    }
+  ]
+}
