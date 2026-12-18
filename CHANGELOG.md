@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.14.0
 
 ### DMS: fixes found with the tuning tools
 - **No more falling again after getting up.** Slow drift after a get-up reached the 0.13 m step trigger, and "not captured" steps at 0.09–0.11 m escalated into stumbles that tipped the torso. Batch sweeps picked `balance.stepTriggerDist` 0.15 and `recoverDist` 0.12; on unseen seeds: shove 69 → 92 %, ledge 75 → 98 %, knockdown 96 → 100 %, dropped 94 → 96 %, shot 100 %.
