@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### DMS rise-time reference from a published study
-- **`riseTime` range 1.5–3.5 s → 3.0–4.5 s** (Schwickert et al. 2016: lie-to-stand median 3.7 s in adults 20–50, 5.7 s in adults 60+; the abstract has no spread, so ±20 %). The character's 3.2 s stays in range, score 80 %. The sources of the other ranges are marked verified or **unverified placeholder** in `DMS_REALISM_REFERENCES`; figures taken so far are listed in `docs/dms/DATA_SOURCES.md`. `docs/dms-realism-baseline.json` rewritten.
+- **`riseTime` range 1.5–3.5 s → 3.0–4.5 s** (Schwickert et al. 2016: lie-to-stand median 3.7 s in adults 20–50, 5.7 s in adults 60+; the abstract has no spread, so ±20 %). **`headImpactSpeed` range 0–3 → 2.0–4.5 m/s** (29 video-captured falls: normal 1.76 ± 1.02 and tangential 1.27 ± 0.95 m/s, so p90 ≈ 4; young adults falling backward: 2.3 m/s protecting the head, 4.2 m/s not). The character's 4.55 m/s is just above it, because it never protects its head. The character's 3.2 s stays in range, score 80 %. The sources of the other ranges are marked verified or **unverified placeholder** in `DMS_REALISM_REFERENCES`; figures taken so far are listed in `docs/dms/DATA_SOURCES.md`. `docs/dms-realism-baseline.json` rewritten.
 
 ### DMS postural sway (`sense.sway`)
 - **Quiet standing now sways like a person.** The standing COM target wanders by a seeded Ornstein-Uhlenbeck offset (`sense.sway` 3 mm RMS, `sense.swayTime` 2 s; `BalanceController.seedSway(seed)`, the realism quiet probe seeds it with the run seed). Quiet sway 1.5 mm / 2.2 mm/s → **2.7 mm / 4.2 mm/s**, inside the Santos & Duarte range (1.9–4.2 / 2.3–5.1; human median 2.8 / 3.4). Realism score back to 80 %. `sense.sway = 0` restores perfectly still standing.

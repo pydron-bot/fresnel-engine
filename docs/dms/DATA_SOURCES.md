@@ -29,13 +29,18 @@ Licences must be re-read before use; entries marked *verify* are from memory.
 |---|---|---|
 | Schwickert et al. 2016, *Aging Clin Exp Res* 28:277, PMID 26130427 | lie-to-stand median **3.7 s** (14 adults 20–50), **5.7 s** (10 adults 60+) | `riseTime` range 3.0–4.5 s (median ±20 %; the abstract has no spread) |
 | Ulbrich et al. 2000, *JAGS* 48:1626, PMID 11129753 | young adults (n = 22, mean 23) rise fastest and use the fewest intermediate body positions; "Sit and Crouch" is their preferred strategy. No figures in the abstract | strategy for the R3 get-up |
+| Choi et al. 2017, *Clin Biomech* 49:28, PMID 28843128 | 8 young adults falling backward onto a mat: head impact 1.73 vertical / 1.50 horizontal m/s (≈ 2.3 resultant) when protecting the head, 3.23 / 2.74 (≈ 4.2) when not trying to | `headImpactSpeed` upper end |
+| Kinematic Insights Into Older Adult Fall-Related Head Impact, *JAMDA* 2025, PMID 40088941 | 29 video-captured real falls with head impact: normal 1.76 ± 1.02, tangential 1.27 ± 0.95 m/s | `headImpactSpeed` range 2.0–4.5 m/s (p90 estimated ≈ 4) |
+| Thelen et al. 1997, *J Gerontol A* 52:M8, PMID 9008663 | max forward lean recoverable with one step: 32.5° young men, 23.9° old | consistency check of `fallThreshold` (≈ 1.7 m/s equivalent push by inverted pendulum; not used as the range) |
+| Simulation, *J Biomech Eng* 142:101007, 2020, PMID 32346720 | passive backward fall from standing: 0.27–0.63 s to impact, head 2.65–7.88 m/s depending on leg stiffness | context only: shorter than our 0.6–1.2 s fall duration, which starts earlier (at the reaction start) |
 | Klima et al. 2016, *J Aging Phys Act* 24:207, PMID 26291641 | older adults: 90 % use an initial roll then an asymmetrical squat | strategy for the R3 get-up |
 
-**Still unverified placeholders** (the range in `DMS_REALISM_REFERENCES` is from memory, not a source): fall duration (0.6–1.2 s),
-head impact speed (0–3 m/s), first step length, step and fall thresholds, step onset. Candidates to read in full:
-Khorami et al. 2023 (PMC10685694, per-fall durations of five video-captured backward falls), Inoue 2005 (PMID 16079583,
-head impact velocities of sideways falls in 80 volunteers). Web-search summaries of these topics were vague and are not
-a source.
+**Still unverified placeholders** (the range in `DMS_REALISM_REFERENCES` is from memory, not a source): fall duration
+(0.6–1.2 s), step onset, first step length, step threshold, fall threshold. Khorami et al. 2023 (PMC10685694) was read in
+full: its tables have no durations (five falls of 68–88-year-olds; pelvis impact 0.2–2.5 m/s). Lean-and-release studies
+(Saumur 2021 PMID 33385871, Thelen 1997) report foot-off and step times, but their abstracts have no figures and the
+full texts are not open; reading those is the next step for step onset and length. Web-search summaries of these topics
+were vague and are not a source.
 
 ## Muscle and joint parameters
 

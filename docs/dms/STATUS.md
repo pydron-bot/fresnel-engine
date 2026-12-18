@@ -17,7 +17,7 @@ no re-falls. Median time to stand 4–5 s; 17–42 % of get-ups hand over by tim
 | step / fall threshold | 0.38 / 1.37 m/s | 0.2–0.5 / 1–2 | in |
 | fall duration | 0.74 s | 0.6–1.2 | in |
 | rise time | 3.20 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
-| **head impact speed (p90)** | **4.20 m/s** | 0–3 | **out** (no head protection) |
+| **head impact speed (p90)** | **4.55 m/s** | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | **out**, just: the character never protects its head |
 | **assist power** | **66.9 J/s** | 0–10 | **out** (the hand of god) |
 
 The forward / backward step thresholds (0.44 / 0.43 m/s) show no asymmetry yet; a person is far more sensitive to
