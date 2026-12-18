@@ -10,6 +10,8 @@ import {
 } from '../src/kits/characters/index';
 
 const DT = 1 / 60;
+/** Of the 48 get-ups in the knock-down / drop test below: 5 fail now, 9 failed before the rise centring + blending. */
+const MAX_GET_UP_FAILURES = 6;
 
 /** Mean per-frame change of each body's frame-averaged angular velocity (rad/s): ~0 at rest, 3–6 when thrashing. */
 function makeJitterMeter(rig: ArticulatedHumanoid) {
@@ -114,5 +116,35 @@ describe('DMS long-run stability (no frame-rate feedback buzz, no thrash loops)'
       }
     }
     expect(failures).toEqual([]);
+  }, 60_000);
+
+  it('gets back up and stays up after knock-downs and drops (get-up rise centring + joint blending)', () => {
+    // Before the rise pulled the pelvis over the feet, most get-ups timed out hovering with the feet off the
+    // floor and fell again ~1 s after handing over: 7 of these knock-downs and 2 of the drops failed (now 5 / 0).
+    const env = { heightAt: () => 0 };
+    let failed = 0;
+    for (let k = 0; k < 24; k++) {
+      for (const scenario of ['knockdown', 'dropped'] as const) {
+        const rig = new ArticulatedHumanoid();
+        rig.resetStanding(0, 0, 0, scenario === 'knockdown' ? k * 0.26 : 0);
+        const dms = new DmsSupervisor(rig);
+        if (scenario === 'knockdown') {
+          rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(Math.sin(k), 4, Math.cos(k)).multiplyScalar(60));
+          dms.send('catchFall');
+        } else {
+          dms.send('carried', { pelvis: new THREE.Vector3(0, 1.3, -0.3), duration: 2 + k * 0.125 });
+        }
+        let stood = false;
+        let refell = false;
+        for (let f = 0; f < 1500; f++) {
+          dms.step(DT, env);
+          const a = dms.getTelemetry().activeBehaviors;
+          if (a.includes('balance')) stood = true;
+          else if (stood && a.includes('catchFall')) refell = true;
+        }
+        if (!stood || refell) failed++;
+      }
+    }
+    expect(failed).toBeLessThanOrEqual(MAX_GET_UP_FAILURES);
   }, 60_000);
 });

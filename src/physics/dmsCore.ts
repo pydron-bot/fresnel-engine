@@ -86,7 +86,8 @@ export interface DmsBehaviorRule {
  * derived from these entries, rather than from per-message lists of what to stop.
  */
 export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRule>> = {
-  balance: { role: 'base', blendIn: 0.15, blendOut: 0.08 },
+  // Balance takes joints back fast: it needs its arms and legs to recover, so only the one-frame pop is smoothed.
+  balance: { role: 'base', blendIn: 0.06, blendOut: 0.08 },
   getUp: { role: 'base', blendIn: 0.12, blendOut: 0.15 },
   catchFall: { role: 'base', fallReaction: true, blendIn: 0.06, blendOut: 0.15 },
   smartFall: { role: 'base', fallReaction: true, blendIn: 0.06, blendOut: 0.15 },
@@ -102,10 +103,11 @@ export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRul
   onFire: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.2 },
   pointGun: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
   pointArm: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
-  armsWindmillAdaptive: { role: 'overlay', blendIn: 0.1, blendOut: 0.2 },
+  // Windmill and collision reaction fade their own arm drive out, so they need little blend-out.
+  armsWindmillAdaptive: { role: 'overlay', blendIn: 0.04, blendOut: 0.05 },
   headLook: { role: 'overlay', pausedBy: ['getUp'], blendIn: 0.15, blendOut: 0.2 },
-  teeter: { role: 'balanceModifier', blendIn: 0.1, blendOut: 0.2 },
-  balancerCollisionsReaction: { role: 'balanceModifier', blendIn: 0.08, blendOut: 0.2 },
+  teeter: { role: 'balanceModifier', blendIn: 0.03, blendOut: 0.2 },
+  balancerCollisionsReaction: { role: 'balanceModifier', blendIn: 0.04, blendOut: 0.05 },
   lean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   hipsLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   forceLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },

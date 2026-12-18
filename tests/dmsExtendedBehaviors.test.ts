@@ -466,12 +466,18 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
     rig.resetStanding(2.5, 0, 0, 0);
     const dms = new DmsSupervisor(rig);
     for (let f = 0; f < 30; f++) dms.step(DT, env);
+    // Sideways drift while going over and landing (fallOverWall → catchFall), not while getting up after.
+    let overDrift = 0;
     const seen = run(dms, 300, env, (f) => {
       if (f < 14) rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 6));
+      const a = dms.getTelemetry().activeBehaviors;
+      if (a.includes('fallOverWall') || a.includes('catchFall')) {
+        overDrift = Math.max(overDrift, Math.abs(rig.bodies[B.PELVIS].pos.x - 2.5));
+      }
     });
     expect(seen.has('fallOverWall')).toBe(true);
     expect(rig.bodies[B.PELVIS].pos.z).toBeGreaterThan(wall.cz + wall.hz + 0.2);
-    expect(Math.abs(rig.bodies[B.PELVIS].pos.x - 2.5)).toBeLessThan(0.6); // went straight over, not along it
+    expect(overDrift).toBeLessThan(0.3); // went straight over, not along it
   });
 
   it('cuffed hands behind the back yield to a full-body status reaction', () => {

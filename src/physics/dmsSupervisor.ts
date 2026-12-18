@@ -39,6 +39,7 @@ import {
   type DmsContext,
   type DmsTarget,
 } from './dmsCore';
+import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import {
   adaptiveWindmill,
   ArmsWindmillAdaptiveBehavior,
@@ -155,6 +156,12 @@ export interface DmsSupervisorConfig {
   autoFallOverWall: boolean;
   /** React to bumping into obstacles while balancing (`balancerCollisionsReaction`). Default `true`. */
   autoCollisionReaction: boolean;
+  /**
+   * Scale on the joint hand-over blend times ({@link DMS_BEHAVIOR_RULES} `blendIn` / `blendOut`). When a
+   * different behavior starts driving a joint, its target eases over from the previous one instead of
+   * snapping. `0` turns blending off. Default `1`.
+   */
+  motorBlend: number;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
@@ -166,6 +173,7 @@ export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   autoTeeter: true,
   autoFallOverWall: true,
   autoCollisionReaction: true,
+  motorBlend: 1,
 };
 
 /** `shotRelax`: muscles give out after being shot (lower body faster), until reset. */
@@ -292,6 +300,8 @@ export interface DmsTelemetry {
   relax: number;
   /** A restraint (`configureConstraints`) is pulling this frame. */
   restrained: boolean;
+  /** Joints whose target is still blending over from a previous behavior (`motorBlend`). */
+  blendingJoints: number;
 }
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
@@ -1120,6 +1130,8 @@ class PhysicalGetUpBehavior implements DmsBehavior {
   timeout = 3.2;
   /** Scale [0..1] on the external lift force, roll torque and orientation drive. */
   assist = 1;
+  /** Stiffness (s⁻²) of the rise's pull of the pelvis over the feet (`centerOverFeet`). */
+  centerGain = 30;
   private stageTime = 0;
   private targetYaw = 0;
   private stoodUp = false;
@@ -1241,6 +1253,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     const standY = gY + rig.dims.hipY + rig.dims.offsets.spine.y * 0.45 - 0.05;
     this.qTarget.setFromEuler(this.euler.set(0.04, this.targetYaw, 0, 'YXZ'));
     this.applyGetUpLift(rig, this.qTarget, standY, dt, 1.0);
+    this.centerOverFeet(rig, dt);
 
     for (const idx of SPINE_TO_HEAD) {
       motors[idx].worldSpace = false;
@@ -1303,6 +1316,36 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     }
   }
 
+  /**
+   * Rise assist: steer the pelvis over the midpoint of the feet. The lift alone only damps horizontal motion,
+   * so a body that came up leaning (common after being dropped) hovered with the pelvis ~0.25 m past its
+   * feet, the feet a few centimetres off the floor and the capture point outside the stance; the attempt
+   * then timed out into balance, which stumbled and fell again about a second later.
+   */
+  private centerOverFeet(rig: ArticulatedHumanoid, dt: number): void {
+    if (this.centerGain <= 0) return;
+    const assist = THREE.MathUtils.clamp(this.assist, 0, 1);
+    if (assist <= 0) return;
+    const pelvis = rig.bodies[B.PELVIS];
+    const fl = rig.bodies[B.FOOT_L].pos;
+    const fr = rig.bodies[B.FOOT_R].pos;
+    const ex = 0.5 * (fl.x + fr.x) - pelvis.pos.x;
+    const ez = 0.5 * (fl.z + fr.z) - pelvis.pos.z;
+    // Critically damped (c = 2·√k); acceleration capped.
+    const k = this.centerGain;
+    const c = 2 * Math.sqrt(k);
+    let ax = (k * ex - c * pelvis.vel.x) * assist;
+    let az = (k * ez - c * pelvis.vel.z) * assist;
+    const cap = 0.2 * k;
+    const a = Math.hypot(ax, az);
+    if (a > cap) {
+      ax *= cap / a;
+      az *= cap / a;
+    }
+    pelvis.vel.x += ax * dt;
+    pelvis.vel.z += az * dt;
+  }
+
   /** `true` if the last attempt ended standing (as opposed to timing out or being interrupted). */
   get lastAttemptStoodUp(): boolean {
     return this.stoodUp;
@@ -1335,6 +1378,8 @@ const PIN_HAND_L = 4;
 const PIN_HAND_R = 5;
 const PIN_ANKLE_L = 8;
 const PIN_ANKLE_R = 9;
+/** Blend time (s) for joints the restraint pose takes over or lets go. */
+const CONSTRAINTS_BLEND = 0.15;
 
 /**
  * Faloutsos-style Composable Behavior Supervisor with typed Euphoria-like message bus.
@@ -1384,6 +1429,9 @@ export class DmsSupervisor {
   private readonly restraintOverriders: readonly DmsBehavior[];
   /** Per behavior (index-aligned with `all`): the behaviors that pause it while active (`pausedBy`). */
   private readonly pausers: readonly (readonly DmsBehavior[])[];
+  /** Joint hand-over blending (`motorBlend`). Owner ids: index into `all`, or {@link CONSTRAINTS_OWNER}. */
+  private readonly blend: DmsMotorBlender;
+  private readonly blendTime = (from: number, to: number): number => this.handOverTime(from, to);
 
   private time = 0;
   private getUpAttempts = 0;
@@ -1442,6 +1490,10 @@ export class DmsSupervisor {
     this.bOnFire = new StatusBehavior('onFire');
     this.bGetUp = new PhysicalGetUpBehavior();
     this.bGetUp.assist = this.config.getUpAssist;
+    // The rise's pull over the feet only helps together with joint blending, which also smooths the get-up's
+    // own stage changes: measured over 96 knock-down / dropped get-ups, failures went 15 → 7 with both, but
+    // 15 → 38 with the pull alone (the stage snaps fight it). So it follows `motorBlend`.
+    if (this.config.motorBlend <= 0) this.bGetUp.centerGain = 0;
     this.bLean = new LeanBehavior('torso');
     this.bHipsLean = new LeanBehavior('hips');
     this.bForceLean = new LeanBehavior('force');
@@ -1495,6 +1547,7 @@ export class DmsSupervisor {
       this.bLean, this.bHipsLean, this.bForceLean, this.bTeeter, this.bCollision, this.bPointArm, this.bPointGun,
     ];
     this.higherClaims = new Int32Array(this.all.length);
+    this.blend = new DmsMotorBlender(rig);
 
     this.ctx = {
       rig,
@@ -1515,6 +1568,7 @@ export class DmsSupervisor {
     this.relaxTime = -1;
     this.balance.reset(desiredYaw);
     this.bBalance.onEnter(this.ctx);
+    this.blend.reset();
   }
 
   /**
@@ -2054,16 +2108,34 @@ export class DmsSupervisor {
       // `pausedBy` (e.g. head-look would turn the head against the get-up's whole-body drive).
       if (this.isPaused(i)) continue;
       this.ctx.claimedRegions = this.higherClaims[i];
+      this.blend.capture();
       b.step(this.ctx, safeDt);
+      this.blend.claimChanged(i);
     }
     this.ctx.claimedRegions = 0;
 
-    // 8. Whole-body modifiers: restraints, then health / shotRelax tone
+    // 8. Whole-body modifiers: restraints, then joint hand-over blending, then health / shotRelax tone
+    this.blend.capture();
     this.applyConstraints();
+    this.blend.claimChanged(this.all.length);
+    if (this.config.motorBlend > 0) this.blend.apply(safeDt, this.blendTime);
     this.applyToneScale();
 
     // 9. Advance XPBD rigid-body physics
     this.rig.step(safeDt, env);
+  }
+
+  /**
+   * Seconds for joint ownership to pass from owner `from` to owner `to` (ids from the motor blender): the
+   * shorter of the new owner's `blendIn` and the old owner's `blendOut`, so a reflex that must read as
+   * instant (a taser hit) is never slowed by what it replaces. Scaled by `motorBlend`.
+   */
+  private handOverTime(from: number, to: number): number {
+    if (from === NO_OWNER || to === NO_OWNER) return 0;
+    const n = this.all.length;
+    const blendOut = from < n ? DMS_BEHAVIOR_RULES[this.all[from].name].blendOut : CONSTRAINTS_BLEND;
+    const blendIn = to < n ? DMS_BEHAVIOR_RULES[this.all[to].name].blendIn : CONSTRAINTS_BLEND;
+    return Math.min(blendIn, blendOut) * this.config.motorBlend;
   }
 
   /** The caller's env, plus this supervisor's water (from `buoyancy` / `setCharacterUnderwater`) if it has none. */
@@ -2203,6 +2275,7 @@ export class DmsSupervisor {
       underwater: this.underwaterMode,
       relax,
       restrained: this.restrained,
+      blendingJoints: this.blend.activeCount(),
     };
   }
 }
