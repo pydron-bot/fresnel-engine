@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 7.16.0
+
+### DMS assist-off baseline (realism plan Phase 0.2)
+- **`docs/dms-assist0-baseline.json`** (`dms:batch --all --runs 48 --set balance.assist=0 --set supervisor.getUpAssist=0`, with this release's sensorimotor delay): **every scenario collapses**, 0 % success and 100 % fell, on seeds 1-48 and 1001-1048. Without balance assist the character cannot stand still (leaves balance after a median 3.2 s with no push at all); without get-up assist no get-up ever gets through the `rise` stage, and the supervisor gives up after 3 attempts. Balance assist off with get-up assist on stands the character up again and again, for 2.5-5.5× the assist work. Per-assist split and causes in `docs/DMS_REALISM_PLAN.md`; this sizes Phase 3.
 
 ### DMS sensorimotor delay (realism plan Phase 1)
 - **Balance reacts late, like a person** (`BalanceSenseConfig`, tunables `sense.stepDelay` 0.15 s, `sense.voluntaryDelay` 0.05 s, `sense.noise` 0.001 m): a ring buffer of sensed COM / velocity / capture point / support centre feeds the step decision and the corrective control a delayed, seeded-noisy view. Foot contacts and fall detection stay instant. A step is judged only once the delayed view includes its landing. `shotArms.reachDelay` 0 → 0.2 s. All `sense.*` = 0 is bit-identical to before.
@@ -13,7 +16,7 @@
 
 ## 7.15.0
 
-### DMS Realism Plan (Phase 0.1–0.2), Pose Studio & Tooling
+### DMS Realism Plan (Phase 0.1), Pose Studio & Tooling
 - **External assist work & impulse telemetry (`articulatedBody.ts`, `dmsSupervisor.ts`, `dmsExtendedBehaviors.ts`, `dmsBatch.ts`):** Added `ArticulatedAssistStats` (`work` in J, `linearImpulse` in N·s, `angularImpulse` in N·m·s), `resetAssistStats()`, and zero-allocation `recordAssistVelocityChange()`, instrumented on `applyGroundAssistSubstep()`, `PhysicalGetUpBehavior` (roll, lift/orient, `centerOverFeet`), and `FallOverWallBehavior`. Registered `balance.assist` in `DmsTunables` and added `assist (J)` / `assist (N·s)` columns to `dms:batch`.
 - **Pose Studio polish (`studio.ts`, `dmsRecipe.ts`):** Added an optional clamped `damping` parameter to `driveDmsPose()` (default `0.35`, Pose Studio uses `0.7`), smoothed Pose Studio target transitions (~60 ms) so fast slider drags / Rest / Mirror / Load never whip limbs, matched Pitch/Yaw/Roll sliders to each joint's actual anatomical limits, and disabled locked Yaw/Roll axes on 1-DOF hinges (elbows, knees).
 - **Smoke-test port guard (`scripts/smoke.mjs`):** Probes the preview port before spawning `vite preview` (failing fast if an explicit `--port` is occupied or auto-picking a free ephemeral port when the default `4199` is busy), aborts immediately with `stderr` if `vite preview` exits early, and cleans up the preview process group on `SIGINT`/`SIGTERM`/`exit`.
