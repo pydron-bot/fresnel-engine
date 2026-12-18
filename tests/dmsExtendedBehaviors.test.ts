@@ -233,7 +233,8 @@ describe('DMS extended behaviors — falls & surroundings', () => {
     const env = { heightAt: () => 0, boxes: [plat] };
     const stayed = (autoTeeter: boolean) => {
       let n = 0;
-      for (const push of [8, 10, 12, 14]) {
+      // Pushes that send it over without teeter (since 7.14's balance settings, 8–14 N·s no longer do).
+      for (const push of [14, 17, 20, 23]) {
         for (const z0 of [-0.05, 0, 0.05]) {
           const { rig, dms } = standing({ autoTeeter, autoGrab: false }, 40, z0, 1.0, env);
           run(dms, 300, env, (f) => {

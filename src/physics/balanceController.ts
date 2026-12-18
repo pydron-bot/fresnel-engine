@@ -42,9 +42,12 @@ export interface BalanceConfig {
   leanPitch: number;
   /** Desired torso lateral lean (radians, + = lean right). Default `0`. */
   leanRoll: number;
-  /** Capture-point offset from support center (m) that triggers a protective step. Default `0.13`. */
+  /**
+   * Capture-point offset from support center (m) that triggers a protective step. Default `0.15` (was 0.13 before
+   * 7.14: at 0.13, slow drift after a get-up started steps that escalated into stumbles and re-falls).
+   */
   stepTriggerDist: number;
-  /** Capture-point offset (m) below which a stepping character settles back to `'standing'`. Default `0.09`. */
+  /** Capture-point offset (m) below which a stepping character settles back to `'standing'`. Default `0.12` (was 0.09). */
   recoverDist: number;
   /** SIMBICON sagittal COM position feedback gain `c_d` (rad/m). Default `0.55`. */
   cdSagittal: number;
@@ -93,8 +96,8 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   desiredYaw: 0,
   leanPitch: 0.03,
   leanRoll: 0,
-  stepTriggerDist: 0.13,
-  recoverDist: 0.09,
+  stepTriggerDist: 0.15,
+  recoverDist: 0.12,
   cdSagittal: 0.55,
   cvSagittal: 0.24,
   cdCoronal: 0.50,

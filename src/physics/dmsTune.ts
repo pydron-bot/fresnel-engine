@@ -19,7 +19,10 @@ export interface DmsTunableSpec {
   readonly description: string;
 }
 
-/** Feel constants of the DMS behaviors, grouped by behavior. Defaults are the values tuned in 7.12.0. */
+/**
+ * Feel constants of the DMS behaviors, grouped by behavior. Defaults are the values tuned in 7.12.0, except
+ * where a batch sweep found better ones (7.14: `teeter.leanAway` 0.3 → 0.2, `teeter.hipsAway` 0.08 → 0.12).
+ */
 export const DEFAULT_DMS_TUNE = {
   general: {
     minStandHealth: 0.35,
@@ -126,8 +129,8 @@ export const DEFAULT_DMS_TUNE = {
     probeRange: 0.6,
     minDrop: 0.35,
     trigger: 0.45,
-    leanAway: 0.3,
-    hipsAway: 0.08,
+    leanAway: 0.2,
+    hipsAway: 0.12,
     giveUpPast: 0.12,
     urgencySmoothing: 0.25,
     calmTime: 0.6,

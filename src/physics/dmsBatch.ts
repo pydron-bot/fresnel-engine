@@ -131,7 +131,7 @@ export const DMS_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
   },
   ledge: {
     id: 'ledge',
-    description: 'Standing near a 1 m drop and pushed toward it (8–14 N·s). Succeeds when it stays on the ledge without falling.',
+    description: 'Standing near a 1 m drop and pushed toward it (8–28 N·s). Succeeds when it stays on the ledge without falling.',
     seconds: 6,
     expected: 'standing',
     judge: ({ rig, fell }) => (fell ? 'fell' : rig.bodies[B.PELVIS].pos.y < 1.5 ? 'went over the edge' : null),
@@ -140,7 +140,7 @@ export const DMS_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
     setup({ rig, dms, rand }) {
       rig.resetStanding(0, 1, lerp(-0.08, 0.05, rand()), 0);
       dms.reset(0);
-      const per = lerp(8, 14, rand()) / 8;
+      const per = lerp(8, 28, rand()) / 8;
       return (f) => {
         if (f >= 40 && f < 48) rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, per));
       };
