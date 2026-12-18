@@ -1534,6 +1534,10 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
     return this.sinceContact > this.holdTime ? 'succeeded' : 'ok';
   }
 
+  explain(ctx: DmsContext): string {
+    return ctx.balance.state === 'fallen' ? 'balance lost' : `no contact for ${this.holdTime.toFixed(1)} s`;
+  }
+
   onEnter(): void {
     this.active = true;
     this.elapsed = 0;

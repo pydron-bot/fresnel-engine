@@ -1526,6 +1526,10 @@ export class DmsSupervisor {
   private indexOf!: Map<DmsBehavior, number>;
   private lastBalanceState: BalanceState = 'standing';
   private lastBalanceStamp = 0;
+  /** Called after every fixed step (`onStep`). */
+  private readonly stepListeners = new Set<(dms: DmsSupervisor) => void>();
+  /** Behavior names in arbitration order (highest priority first): bit `i` of {@link activeMask} is `behaviorNames[i]`. */
+  readonly behaviorNames: readonly DmsBehaviorName[];
   readonly balance: BalanceController;
   /** Registered weapons and carry mode (`registerWeapon` / `setWeaponMode`). */
   readonly weapons = new WeaponState();
@@ -1692,6 +1696,7 @@ export class DmsSupervisor {
     }
     this.registerTunables();
     this.indexOf = new Map(this.all.map((b, i) => [b, i]));
+    this.behaviorNames = this.all.map((b) => b.name);
     this.wasActive = Uint8Array.from(this.all, (b) => (b.active ? 1 : 0));
     this.reasons = this.all.map(() => null);
     this.lastBalanceState = this.balance.state;
@@ -1801,6 +1806,40 @@ export class DmsSupervisor {
   /** Fixed steps simulated since construction (the `step` of {@link events}). */
   get steps(): number {
     return this.stepIndex;
+  }
+
+  /** The sensors computed at the start of the last step (read-only view, no copy). */
+  get sensorsView(): Readonly<ArticulatedSensors> {
+    return this.sensors;
+  }
+
+  /** Simulated time (s). */
+  get simTime(): number {
+    return this.time;
+  }
+
+  /** Active behaviors as a bitmask over {@link behaviorNames} (no allocation). */
+  get activeMask(): number {
+    let m = 0;
+    for (let i = 0; i < this.all.length; i++) if (this.all[i].active) m |= 1 << i;
+    return m;
+  }
+
+  /** Is behavior `name` running? (No allocation, unlike `getTelemetry().activeBehaviors`.) */
+  isActive(name: DmsBehaviorName): boolean {
+    for (const b of this.all) if (b.name === name) return b.active;
+    return false;
+  }
+
+  /** Joints still blending over from a previous behavior (`motorBlend`). */
+  get blendingJoints(): number {
+    return this.blend.activeCount();
+  }
+
+  /** Call `listener` after every fixed step (recorders, graphs, batch metrics). Returns an unsubscribe function. */
+  onStep(listener: (dms: DmsSupervisor) => void): () => void {
+    this.stepListeners.add(listener);
+    return () => this.stepListeners.delete(listener);
   }
 
   /** Stop all active behaviors (`stopAllBehaviours`). Also ends `shotRelax`. */
@@ -2296,8 +2335,8 @@ export class DmsSupervisor {
       if (!b.active) continue;
       const perf = b.expectedPerformance(this.ctx);
       if (perf === 'failed') {
-        const why = b.explain?.(this.ctx) || 'failed';
-        this.note(b, `failed: ${why}`);
+        const why = b.explain?.(this.ctx) || '';
+        this.note(b, why ? `failed: ${why}` : 'failed');
         b.onExit(this.ctx);
         if (b === this.bGetUp) {
           // Couldn't stand: count the attempt, drop back to the floor, and retry or give up.
@@ -2305,7 +2344,7 @@ export class DmsSupervisor {
           if (this.getUpAttempts >= Math.max(1, this.config.maxGetUpAttempts)) this.gaveUpGettingUp = true;
           this.enterFall(`get-up attempt ${this.getUpAttempts} failed${this.gaveUpGettingUp ? ', giving up' : ''}`);
         } else if (b === this.bBalance || b === this.bFallOverWall) {
-          this.enterFall(`${b.name} failed: ${why}`);
+          this.enterFall(`${b.name} failed${why ? `: ${why}` : ''}`);
         }
       } else if (perf === 'succeeded') {
         if (this.isFallReaction(b) && !this.canGetUp()) {
@@ -2432,6 +2471,7 @@ export class DmsSupervisor {
     // Anything a behavior ended itself during its step, and balance state changes.
     this.syncEvents('ended itself');
     this.stepIndex++;
+    for (const l of this.stepListeners) l(this);
   }
 
   /**

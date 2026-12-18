@@ -1,0 +1,134 @@
+/**
+ * DMS batch runner CLI: run DMS scenarios many times with seeded variations and print success rates and
+ * recovery metrics; sweep one tunable; compare with / write a baseline.
+ *
+ *   npm run dms:batch -- --scenario knockdown --runs 48
+ *   npm run dms:batch -- --scenario knockdown,dropped,shove --runs 24 --tune my-tune.json
+ *   npm run dms:batch -- --scenario knockdown --sweep getUp.centerGain=0,15,30,45
+ *   npm run dms:batch -- --all --baseline docs/dms-baseline.json            # exit 1 on regressions
+ *   npm run dms:batch -- --all --write-baseline docs/dms-baseline.json
+ *   npm run dms:batch -- --scenario shot --failures      # list failed seeds with their last events
+ *   npm run dms:batch -- --list                          # scenarios and tunable keys
+ *
+ * Options: --runs N (24), --seed S (1), --seconds T, --tune file.json (overrides from the lab's tuner export or
+ * `DmsTunables.toJSON()`), --set key=value (repeatable), --json out.json (full results).
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import {
+  ArticulatedHumanoid,
+  compareDmsBaseline,
+  DMS_SCENARIOS,
+  DmsSupervisor,
+  formatDmsSummaries,
+  runDmsBatch,
+  sweepDmsTunable,
+  type DmsBatchSummary,
+} from '../src/kits/characters/index';
+
+type Args = Record<string, string | true | string[]>;
+
+function parseArgs(argv: string[]): Args {
+  const out: Args = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (!a.startsWith('--')) continue;
+    const eq = a.indexOf('=');
+    const [k, inline] = eq > 0 ? [a.slice(2, eq), a.slice(eq + 1)] : [a.slice(2), undefined];
+    const next = argv[i + 1];
+    const v = inline ?? (next !== undefined && !next.startsWith('--') ? (i++, next) : true);
+    if (k === 'set') {
+      const list = (out.set as string[] | undefined) ?? [];
+      list.push(String(v));
+      out.set = list;
+    } else out[k] = v;
+  }
+  return out;
+}
+
+const args = parseArgs(process.argv.slice(2));
+const str = (k: string): string | undefined => (typeof args[k] === 'string' ? (args[k] as string) : undefined);
+
+if (args.list) {
+  console.log('Scenarios:');
+  for (const s of Object.values(DMS_SCENARIOS)) console.log(`  ${s.id.padEnd(10)} ${s.seconds}s  expect ${s.expected.padEnd(8)}  ${s.description}`);
+  console.log('  preset:<id>  any DMS preset from DMS_PRESETS');
+  const dms = new DmsSupervisor(new ArticulatedHumanoid());
+  console.log('\nTunables (key  default  [min..max] unit — description):');
+  for (const key of dms.tunables.keys()) {
+    const sp = dms.tunables.spec(key);
+    console.log(`  ${key.padEnd(34)} ${String(+dms.tunables.get(key).toFixed(4)).padStart(8)}  [${sp.min}..${sp.max}] ${sp.unit ?? ''} — ${sp.description}`);
+  }
+  process.exit(0);
+}
+
+const tune: Record<string, number> = {};
+const tuneFile = str('tune');
+if (tuneFile) {
+  const raw = JSON.parse(readFileSync(tuneFile, 'utf8')) as Record<string, unknown>;
+  // Accept a bare { key: value } map or the lab export's { tunables: { … } }.
+  const map = (raw.tunables && typeof raw.tunables === 'object' ? raw.tunables : raw) as Record<string, unknown>;
+  for (const [k, v] of Object.entries(map)) if (typeof v === 'number') tune[k] = v;
+}
+for (const kv of (args.set as string[] | undefined) ?? []) {
+  const [k, v] = kv.split('=');
+  tune[k] = Number(v);
+}
+
+const scenarios = args.all ? Object.keys(DMS_SCENARIOS) : (str('scenario') ?? 'knockdown').split(',');
+const runs = Number(str('runs') ?? 24);
+const seed = Number(str('seed') ?? 1);
+const seconds = str('seconds') ? Number(str('seconds')) : undefined;
+const t0 = performance.now();
+
+const sweep = str('sweep');
+if (sweep) {
+  const [key, list] = sweep.split('=');
+  const values = list.split(',').map(Number);
+  for (const scenario of scenarios) {
+    const rows = sweepDmsTunable({ scenario, runs, seed, seconds, tune }, key, values);
+    console.log(`\n${scenario} — sweep ${key}`);
+    console.log(formatDmsSummaries(rows.map((r) => ({ ...r.summary, label: `${key}=${r.value}` }))));
+  }
+  console.log(`\n${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  process.exit(0);
+}
+
+const summaries: DmsBatchSummary[] = [];
+const full: unknown[] = [];
+for (const scenario of scenarios) {
+  const res = runDmsBatch({ scenario, runs, seed, seconds, tune });
+  summaries.push(res.summary);
+  full.push(res);
+  if (args.failures) {
+    const failed = res.results.filter((r) => !r.success);
+    if (failed.length) {
+      console.log(`\n${scenario}: ${failed.length} failed`);
+      for (const r of failed) console.log(`  seed ${r.seed}: ${r.failure}`);
+    }
+  }
+}
+if (Object.keys(tune).length) console.log(`Tunables: ${JSON.stringify(tune)}`);
+console.log(formatDmsSummaries(summaries));
+console.log(`\n${scenarios.length} scenario(s) × ${runs} runs in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+
+const jsonOut = str('json');
+if (jsonOut) writeFileSync(jsonOut, JSON.stringify(full, null, 1));
+
+const writeBase = str('write-baseline');
+if (writeBase) {
+  writeFileSync(writeBase, `${JSON.stringify({ runs, seed, summaries }, null, 2)}\n`);
+  console.log(`Baseline written to ${writeBase}`);
+}
+
+const base = str('baseline');
+if (base) {
+  const b = JSON.parse(readFileSync(base, 'utf8')) as { runs: number; seed: number; summaries: DmsBatchSummary[] };
+  if (b.runs !== runs || b.seed !== seed) console.warn(`Baseline was ${b.runs} runs from seed ${b.seed}; comparing anyway.`);
+  const regressions = compareDmsBaseline(summaries, b.summaries);
+  if (regressions.length) {
+    console.log('\nRegressions vs baseline:');
+    for (const r of regressions) console.log(`  ${r.scenario} ${String(r.metric)}: ${r.baseline} → ${r.current}`);
+    process.exit(1);
+  }
+  console.log('\nNo regressions vs baseline.');
+}

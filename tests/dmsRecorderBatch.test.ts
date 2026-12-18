@@ -1,0 +1,126 @@
+/** DMS history recorder and batch runner (`dmsRecorder.ts`, `dmsBatch.ts`). */
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import {
+  ARTICULATED_JOINT as J,
+  ArticulatedHumanoid,
+  compareDmsBaseline,
+  DMS_SCENARIOS,
+  DmsRecorder,
+  DmsSupervisor,
+  formatDmsSummaries,
+  runDmsBatch,
+  runDmsScenario,
+  sweepDmsTunable,
+  type DmsBatchSummary,
+} from '../src/kits/characters/index';
+
+const DT = 1 / 60;
+
+describe('DmsRecorder', () => {
+  it('records one sample per fixed step, behavior spans, joint error and load', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    const rec = new DmsRecorder(600).attach(dms);
+    for (let f = 0; f < 30; f++) dms.step(DT);
+    dms.send('pointArm', { right: new THREE.Vector3(-0.4, 1.4, 2), duration: 1 });
+    dms.step(DT * 3); // three fixed steps in one call: three samples
+    for (let f = 0; f < 90; f++) dms.step(DT);
+    expect(rec.length).toBe(30 + 3 + 90);
+    expect(rec.value('time', 1) - rec.value('time', 0)).toBeCloseTo(DT, 5);
+
+    const spans = rec.spans();
+    const point = spans.find((s) => s.behavior === 'pointArm');
+    expect(point).toBeDefined();
+    expect((point!.end - point!.start) * DT).toBeCloseTo(1, 1);
+    expect(spans.find((s) => s.behavior === 'balance')).toMatchObject({ start: 0, end: rec.length });
+
+    // Hanging at rest the shoulder is close to its target; pointing, it lags (and sags under gravity).
+    let peak = 0;
+    for (let k = point!.start; k < point!.end; k++) peak = Math.max(peak, rec.jointError(k, J.SHOULDER_R));
+    expect(peak).toBeGreaterThan(0.1);
+    expect(rec.jointError(point!.start - 1, J.SHOULDER_R)).toBeLessThan(peak * 0.5);
+    for (let k = 0; k < rec.length; k++) {
+      for (let j = 0; j < rec.joints; j++) expect(rec.jointLoad(k, j)).toBeGreaterThanOrEqual(0);
+    }
+    expect(rec.value('balanceState', rec.length - 1)).toBe(0);
+    expect(rec.isActive('balance', 0)).toBe(true);
+    rec.detach();
+    dms.step(DT);
+    expect(rec.length).toBe(123);
+  });
+
+  it('wraps around and exports', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    const rec = new DmsRecorder(50).attach(dms);
+    for (let f = 0; f < 80; f++) dms.step(DT);
+    expect(rec.length).toBe(50);
+    expect(rec.value('time', 0)).toBeCloseTo(31 * DT, 5);
+    const json = rec.toJSON();
+    expect(json.series.time).toHaveLength(50);
+    expect(json.jointError[0]).toHaveLength(rig.motors.length);
+    const csv = rec.toCSV().split('\n');
+    expect(csv).toHaveLength(51);
+    expect(csv[0].startsWith('time,balanceState,')).toBe(true);
+    expect(csv[1]).toContain('balance');
+  });
+
+  it('the rig reports torque saturation when a motor is asked for more than its cap', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    for (let f = 0; f < 20; f++) dms.step(DT);
+    rig.motors[J.ELBOW_R].maxTorque = 0.5;
+    dms.send('pointArm', { right: new THREE.Vector3(0, 3, 1), duration: 1 });
+    let peak = 0;
+    for (let f = 0; f < 30; f++) {
+      dms.step(DT);
+      peak = Math.max(peak, rig.motorLoad[J.SHOULDER_R], rig.motorLoad[J.ELBOW_R]);
+    }
+    expect(peak).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('DMS batch runner', () => {
+  it('is deterministic per seed and varies across seeds', () => {
+    const a = runDmsScenario('shove', 3);
+    const b = runDmsScenario('shove', 3);
+    expect(a).toEqual(b);
+    const many = runDmsBatch({ scenario: 'shove', runs: 6, seed: 1 }).results;
+    expect(new Set(many.map((r) => r.maxIcp.toFixed(4))).size).toBeGreaterThan(3);
+  });
+
+  it('scores every built-in scenario and a preset', () => {
+    for (const id of [...Object.keys(DMS_SCENARIOS), 'preset:bodyBalance']) {
+      const { summary, results } = runDmsBatch({ scenario: id, runs: 2, seed: 5 });
+      expect(summary.runs).toBe(2);
+      expect(summary.successRate).toBeGreaterThanOrEqual(0);
+      for (const r of results) {
+        expect(Number.isFinite(r.endJitter)).toBe(true);
+        if (!r.success) expect(r.failure).toBeTruthy();
+      }
+    }
+    expect(() => runDmsBatch({ scenario: 'nope', runs: 1 })).toThrow(/Unknown DMS scenario/);
+    expect(() => runDmsBatch({ scenario: 'shove', runs: 1, tune: { 'not.a.key': 1 } })).toThrow(/Unknown tunable/);
+  });
+
+  it('sweeps a tunable and applies it', () => {
+    const rows = sweepDmsTunable({ scenario: 'knockdown', runs: 2, seed: 1, seconds: 8 }, 'getUp.timeout', [1, 4]);
+    expect(rows.map((r) => r.value)).toEqual([1, 4]);
+    expect(rows[0].summary.tune).toEqual({ 'getUp.timeout': 1 });
+    // The setting reaches the runs: a 1 s get-up plays out differently from a 4 s one.
+    expect(JSON.stringify({ ...rows[0].summary, tune: 0 })).not.toBe(JSON.stringify({ ...rows[1].summary, tune: 0 }));
+    expect(formatDmsSummaries(rows.map((r) => ({ ...r.summary, label: `t=${r.value}` })))).toContain('t=1');
+  });
+
+  it('flags regressions against a baseline', () => {
+    const base = { scenario: 'x', runs: 24, successRate: 0.9, refallRate: 0.05, gaveUpRate: 0, timeToStandMedian: 5, endJitterMean: 0.1 } as DmsBatchSummary;
+    const same = compareDmsBaseline([{ ...base, successRate: 0.9 - 1 / 24 }], [base]);
+    expect(same).toEqual([]);
+    const worse = compareDmsBaseline([{ ...base, successRate: 0.75, timeToStandMedian: 6.5 }], [base]);
+    expect(worse.map((r) => r.metric).sort()).toEqual(['successRate', 'timeToStandMedian']);
+  });
+});

@@ -87,6 +87,8 @@ export const KIT_FILES = {
     'physics/dmsMotorBlend.ts',
     'physics/dmsTune.ts',
     'physics/dmsEvents.ts',
+    'physics/dmsRecorder.ts',
+    'physics/dmsBatch.ts',
     'physics/dmsExtendedBehaviors.ts',
     'physics/environmentReaction.ts',
   ],

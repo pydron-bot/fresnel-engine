@@ -297,6 +297,12 @@ export class ArticulatedHumanoid {
   readonly joints: readonly ArticulatedJointSpec[];
   readonly motors: readonly ArticulatedJointMotor[];
   /**
+   * Per joint (index-aligned with `motors`): the largest fraction of the motor's torque cap (`maxTorque`) it
+   * needed during the last `step()`'s substeps. ≥ 1 means the motor was saturated (asked for more torque than
+   * it can give); 0 when it was off or already on target.
+   */
+  readonly motorLoad: Float32Array;
+  /**
    * Reusable force-limited world-space pins. Slots used by DMS: 0 = left hand / 1 = right hand (grab, vault),
    * 4..5 = hand restraints, 6..7 = being carried (pelvis, chest), 8..9 = ankle restraints. Slots 2..3 are left
    * for custom use (e.g. the Fine Motor Inspector's limb-drag tether uses 3).
@@ -599,6 +605,7 @@ export class ArticulatedHumanoid {
     ];
     this.joints = joints;
 
+    this.motorLoad = new Float32Array(joints.length);
     this.motors = joints.map((j) => ({
       targetQuat: new THREE.Quaternion(),
       worldSpace: false,
@@ -1049,6 +1056,7 @@ export class ArticulatedHumanoid {
     }
 
     this.footWeightImpulse = (this.totalMass * Math.abs(gravity) * h * h) / 6;
+    this.motorLoad.fill(0);
 
     for (let s = 0; s < substeps; s++) {
       this.substepCount++;
@@ -1090,7 +1098,8 @@ export class ArticulatedHumanoid {
         this.solveJointPosition(j, h);
         this.solveJointLimits(j, h);
         if (m.strength > 1e-4 && this.config.motorScale > 1e-4) {
-          this.solveJointMotor(j, m, h);
+          const load = this.solveJointMotor(j, m, h);
+          if (load > this.motorLoad[i]) this.motorLoad[i] = load;
         }
       }
 
@@ -1389,16 +1398,18 @@ export class ArticulatedHumanoid {
     compliance: number,
     h: number,
     maxImpulse = Infinity,
-  ): void {
+  ): number {
     const theta = corr.length();
-    if (theta < 1e-6) return;
+    if (theta < 1e-6) return 0;
     const n = this.v5.copy(corr).multiplyScalar(1 / theta);
     const wA = this.angularInvMass(a, n);
     const wB = this.angularInvMass(b, n);
     const denom = wA + wB + compliance / (h * h);
-    if (denom < 1e-10) return;
+    if (denom < 1e-10) return 0;
 
     let dLambda = theta / denom;
+    // Fraction of the cap this correction asked for (≥ 1 = clamped), for `motorLoad`.
+    const load = maxImpulse < Infinity && maxImpulse > 0 ? dLambda / maxImpulse : 0;
     if (dLambda > maxImpulse) dLambda = maxImpulse;
 
     const p = this.v6.copy(n).multiplyScalar(dLambda);
@@ -1412,6 +1423,7 @@ export class ArticulatedHumanoid {
       this.applyWorldInvInertia(a, p, this.v7);
       this.applyAngularDelta(a.quat, this.v7);
     }
+    return load;
   }
 
   private solveJointLimits(j: ArticulatedJointSpec, h: number): void {
@@ -1495,7 +1507,8 @@ export class ArticulatedHumanoid {
   }
 
   /** Force-limited internal orientation motor (XPBD angular constraint capped at `maxTorque * h^2`). */
-  private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): void {
+  /** Returns the fraction of the torque cap used (see `motorLoad`). */
+  private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): number {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
 
@@ -1505,15 +1518,14 @@ export class ArticulatedHumanoid {
       const qErr = this.q2.copy(a.quat).invert().premultiply(m.targetQuat);
       if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
       const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
-      if (sinHalf < 1e-6) return;
+      if (sinHalf < 1e-6) return 0;
       const angle = 2 * Math.atan2(sinHalf, qErr.w);
       const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
       const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
       const compliance = j.motorCompliance / effStrength;
       const maxImpulse = m.maxTorque * h * h;
       // Swap (b, a) so +corr applies to parent `a` and -corr to child `b`
-      this.applyAngularConstraint(b, a, corr, compliance, h, maxImpulse);
-      return;
+      return this.applyAngularConstraint(b, a, corr, compliance, h, maxImpulse);
     }
 
     // Desired world orientation for child B
@@ -1526,7 +1538,7 @@ export class ArticulatedHumanoid {
     if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
 
     const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
-    if (sinHalf < 1e-6) return;
+    if (sinHalf < 1e-6) return 0;
     const angle = 2 * Math.atan2(sinHalf, qErr.w);
     const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
 
@@ -1534,7 +1546,7 @@ export class ArticulatedHumanoid {
     const compliance = j.motorCompliance / effStrength;
     // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
     const maxImpulse = m.maxTorque * h * h;
-    this.applyAngularConstraint(a, b, corr, compliance, h, maxImpulse);
+    return this.applyAngularConstraint(a, b, corr, compliance, h, maxImpulse);
   }
 
   private solveBodyContacts(

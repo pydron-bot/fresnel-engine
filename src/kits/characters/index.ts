@@ -121,6 +121,32 @@ export {
 } from '../../physics/dmsTune';
 export { DmsEventLog, formatDmsEvent, type DmsEvent, type DmsEventKind } from '../../physics/dmsEvents';
 export {
+  BALANCE_STATE_CODE,
+  DMS_SERIES,
+  DmsRecorder,
+  motorError,
+  type DmsActiveSpan,
+  type DmsSeries,
+} from '../../physics/dmsRecorder';
+export {
+  compareDmsBaseline,
+  DMS_SCENARIOS,
+  formatDmsSummaries,
+  getDmsScenario,
+  runDmsBatch,
+  runDmsScenario,
+  seededRandom,
+  sweepDmsTunable,
+  type DmsBatchOptions,
+  type DmsBatchResult,
+  type DmsBatchSummary,
+  type DmsExpectedOutcome,
+  type DmsRegression,
+  type DmsRunResult,
+  type DmsScenario,
+  type DmsScenarioRun,
+} from '../../physics/dmsBatch';
+export {
   adaptiveWindmill,
   findLedge,
   WeaponState,

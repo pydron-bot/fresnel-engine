@@ -180,6 +180,16 @@ export class BalanceController {
   private lastIcpOffset = 0;
   private lastUprightDot = 1;
   private lastPelvisHeight = 0.92;
+
+  /** Capture-point distance from the support centre (m) at the last update. */
+  get icpOffset(): number {
+    return this.lastIcpOffset;
+  }
+
+  /** Torso uprightness (chest up · world up) at the last update. */
+  get uprightDot(): number {
+    return this.lastUprightDot;
+  }
   /**
    * Facing the controller actually balances toward. Starts at `config.desiredYaw`; while standing on
    * both feet it eases toward the feet's heading. Without this, a protective step that lands the feet
@@ -225,6 +235,7 @@ export class BalanceController {
   reset(desiredYaw?: number): void {
     if (desiredYaw !== undefined) this.config.desiredYaw = desiredYaw;
     this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
+    if (this.state !== 'standing') this.because('reset');
     this.state = 'standing';
     this.performance = 'ok';
     this.gaitPhase = -1;
