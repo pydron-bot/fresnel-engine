@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### DMS reactive-stepping references from open full text
+- **`stepOnset` range 0.2–0.4 s → 0.47–0.61 s** and **`firstStepLength` range 0.2–0.7 m → 0.29–0.37 m** from PMC5466798 (*J Neuroeng Rehabil* 2017, PMID 28601095, Table 1, compiling Rogers 2003, Mansfield & Maki 2009 and Maki & McIlroy 1999). `firstStepLength` (0.35 m) stays in range; `stepOnset` (0.21 s) is now marked out because the controller skips the ~200 ms unloading/APA phase (and uses a short impulse rather than a ramped pull). Realism score **80 % → 70 % (7/10)**. `stepThreshold` explicitly marked unverified. `docs/dms-realism-baseline.json` rewritten.
+
 ### DMS rise-time reference from a published study
 - **`riseTime` range 1.5–3.5 s → 3.0–4.5 s** (Schwickert et al. 2016: lie-to-stand median 3.7 s in adults 20–50, 5.7 s in adults 60+; the abstract has no spread, so ±20 %). **`headImpactSpeed` range 0–3 → 2.0–4.5 m/s** (29 video-captured falls: normal 1.76 ± 1.02 and tangential 1.27 ± 0.95 m/s, so p90 ≈ 4; young adults falling backward: 2.3 m/s protecting the head, 4.2 m/s not). The character's 4.55 m/s is just above it, because it never protects its head. The character's 3.2 s stays in range, score 80 %. The sources of the other ranges are marked verified or **unverified placeholder** in `DMS_REALISM_REFERENCES`; figures taken so far are listed in `docs/dms/DATA_SOURCES.md`. `docs/dms-realism-baseline.json` rewritten.
 

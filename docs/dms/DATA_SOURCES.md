@@ -33,14 +33,14 @@ Licences must be re-read before use; entries marked *verify* are from memory.
 | Kinematic Insights Into Older Adult Fall-Related Head Impact, *JAMDA* 2025, PMID 40088941 | 29 video-captured real falls with head impact: normal 1.76 ± 1.02, tangential 1.27 ± 0.95 m/s | `headImpactSpeed` range 2.0–4.5 m/s (p90 estimated ≈ 4) |
 | Thelen et al. 1997, *J Gerontol A* 52:M8, PMID 9008663 | max forward lean recoverable with one step: 32.5° young men, 23.9° old | consistency check of `fallThreshold` (≈ 1.7 m/s equivalent push by inverted pendulum; not used as the range) |
 | Simulation, *J Biomech Eng* 142:101007, 2020, PMID 32346720 | passive backward fall from standing: 0.27–0.63 s to impact, head 2.65–7.88 m/s depending on leg stiffness | context only: shorter than our 0.6–1.2 s fall duration, which starts earlier (at the reaction start) |
+| PMC5466798 (*J Neuroeng Rehabil* 2017, PMID 28601095, Table 1; compiling Rogers 2003, Mansfield & Maki 2009, Maki & McIlroy 1999) | able-bodied reactive stepping: first reaction 137–280 ms, unloading +200 ms, foot-off **473–610 ms**, swing 140–170 ms, foot-on 614–780 ms; step length **290–371 mm** | `stepOnset` range 0.47–0.61 s, `firstStepLength` range 0.29–0.37 m |
 | Klima et al. 2016, *J Aging Phys Act* 24:207, PMID 26291641 | older adults: 90 % use an initial roll then an asymmetrical squat | strategy for the R3 get-up |
 
 **Still unverified placeholders** (the range in `DMS_REALISM_REFERENCES` is from memory, not a source): fall duration
-(0.6–1.2 s), step onset, first step length, step threshold, fall threshold. Khorami et al. 2023 (PMC10685694) was read in
-full: its tables have no durations (five falls of 68–88-year-olds; pelvis impact 0.2–2.5 m/s). Lean-and-release studies
-(Saumur 2021 PMID 33385871, Thelen 1997) report foot-off and step times, but their abstracts have no figures and the
-full texts are not open; reading those is the next step for step onset and length. Web-search summaries of these topics
-were vague and are not a source.
+(0.6–1.2 s), step threshold (0.2–0.5 m/s), fall threshold (1.0–2.0 m/s). Khorami et al. 2023 (PMC10685694) was read in
+full: its tables have no durations (five falls of 68–88-year-olds; pelvis impact 0.2–2.5 m/s). Open-access stepping
+studies report step thresholds in platform acceleration or waist-pull %BW rather than Δv (m/s). Web-search summaries of
+these topics were vague and are not a source.
 
 ## Muscle and joint parameters
 
