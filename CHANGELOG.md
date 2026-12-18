@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.29.0
+
+### DMS & Active Ragdoll damping polish (less springy landings & shoves)
+- **Vertical pelvis damping (`src/physics/balanceController.ts`):** Doubled implicit vertical `kdHeight` (`32 -> 64` standing, `28 -> 56` stepping) so landings, shoves, and steps settle with grounded weight instead of pogo-sticking (all `dmsStability`, `dmsRealism`, and `dmsExtendedBehaviors` suites green).
+- **Verlet Active Ragdoll damping (`src/physics/activeRagdoll.ts`):** Increased default `muscleDamping` (`0.32 -> 0.35`) and `softLimitDamping` (`0.42 -> 0.60`) so Sandbox Verlet ragdolls feel heavier and less springy on Car hit / Fall / Blast.
+
 ## 7.28.1
 
 ### DMS XPBD ground-rebound threshold fix

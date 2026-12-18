@@ -799,7 +799,7 @@ export class BalanceController {
     // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
-    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, this.config.assistMaxTorque)) {
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 64 * assist, this.config.assistMaxTorque)) {
       rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX + this.swayX, s.supportCenter.z + this.hipsZ + this.swayZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
@@ -878,7 +878,7 @@ export class BalanceController {
     // Root assist (external, scaled by `config.assist`): uprighting torque + height support, plus horizontal
     // braking of COM velocity (clamped to 160 N) to capture momentum after a protective step.
     const assist = this.assistScale();
-    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1500 * assist, 40 * assist, targetPelvisY, 240 * assist, 28 * assist, this.config.assistMaxTorque)) {
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1500 * assist, 40 * assist, targetPelvisY, 240 * assist, 56 * assist, this.config.assistMaxTorque)) {
       rig.setGroundedHorizontalAssist(0, 0, 0, 52 * assist, 160 * assist);
     }
 
