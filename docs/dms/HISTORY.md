@@ -49,3 +49,5 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.23.0 | Active Ragdoll / DMS Lab simplified phone view (`?view=simple`, auto on phones, 2-row bottom dock with R3 0-Assist and Stick toggles) |
 | 7.24.0 | Step 5 / R7 tooling: BVH mocap imitation/style rewards (`computeBvhPoseReward`, `dms:train --bvh`) + multi-core procedural auto-tuner (`npm run dms:optimize`) |
 | 7.25.0 | R6 anticipation & bracing first cut (`dmsAnticipation.ts`: `threat` message, TTI ramp, co-contraction, lean/hips shift, arm head-guard, unseen-threat contrast) |
+| 7.26.0 | Active Ragdoll / DMS Lab R5 damage & R6 anticipation visual showcase (prewarmed incoming bumper prop, seen vs blind threats, leg injury, phone dock Threat button) |
+| 7.27.0 | Clean-room 21-bone reference clip (`docs/dms/references/athletic-stand.bvh`) + BVH-style-guided retrain of `DEFAULT_BALANCE_POLICY_B64` (`styleRms` 0.50→0.47 rad, 75 % on both unseen seeds `1001` & `2001` at `0.00 J`) |

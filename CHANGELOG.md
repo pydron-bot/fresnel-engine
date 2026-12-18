@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.27.0
+
+### DMS BVH-style-guided zero-assist balance policy (R7 / R3.1)
+- **Clean-room 21-bone athletic standing reference clip (`docs/dms/references/athletic-stand.bvh`):** Added a 4 s, 30 Hz MIT/clean-room `.bvh` clip (relaxed athletic knee/hip flex, neutral spine/head, relaxed arm bend, subtle Santos & Duarte-scale postural sway) that can be dropped straight into Studio A/B compare or passed to `npm run dms:train -- --bvh`.
+- **Style-guided retrain (`src/physics/dmsBalancePolicy.ts`):** Retrained `DEFAULT_BALANCE_POLICY_B64` (2.95 KB, strictly `0.00 J` assist) for 50 generations with `--bvh docs/dms/references/athletic-stand.bvh --style-weight 0.8`: improved pose style RMS (`0.50 -> 0.47 rad`), reduced mean tilt (`27.3° -> 26.1°`), and balanced unseen-seed survival (**75.0 % on both seed `1001` and seed `2001`** at `≤ 40 N·s` pushes, up from `68.8 %` on `2001`).
+
 ## 7.26.0
 
 ### Active Ragdoll / DMS Lab: R5 damage & R6 anticipation visual showcase

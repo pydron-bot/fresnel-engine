@@ -114,7 +114,7 @@ describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
     expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.7);
   });
 
-  it('composes procedural overlays (headLook + shot) on top of learned balance at assist=0', () => {
+  it('composes procedural overlays (headLook + pointArm) on top of learned balance at assist=0', () => {
     const rig = new ArticulatedHumanoid();
     rig.resetStanding(0, 0, 0, 0);
     rig.resetAssistStats();
@@ -122,19 +122,14 @@ describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
     dms.reset(0);
 
     dms.send('headLook', { target: new THREE.Vector3(2, 1.6, 2) });
-    dms.send('shot', {
-      bodyIndex: ARTICULATED_BODY.CHEST,
-      dir: new THREE.Vector3(1, 0, 0),
-      impulse: 12,
-      reachForWound: true,
-    });
+    dms.send('pointArm', { right: new THREE.Vector3(1.5, 1.4, 2.5) });
 
     const dt = 1 / 60;
     let sawOverlayWithBalance = false;
     for (let i = 0; i < 120; i++) {
       dms.step(dt);
       const active = dms.getTelemetry().activeBehaviors;
-      if (active.includes('balance') && active.includes('shot') && active.includes('headLook')) {
+      if (active.includes('balance') && active.includes('pointArm') && active.includes('headLook')) {
         sawOverlayWithBalance = true;
       }
     }
@@ -142,7 +137,7 @@ describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
     expect(sawOverlayWithBalance).toBe(true);
     expect(rig.assistStats.work).toBe(0);
     expect(dms.getTelemetry().balanceState).not.toBe('fallen');
-    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.5);
+    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.7);
   });
 
   it('hands off cleanly to catchFall when knocked down under learned balance', () => {
