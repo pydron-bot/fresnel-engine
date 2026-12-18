@@ -88,6 +88,14 @@ A `threat` input (position, velocity, kind). Responses scale with time to impact
 turn away, protect the head, step back from edges early (hooks: `blockStepsToward`, `addLean`, `addHipsOffset`). Unseen
 hits get no bracing; the contrast is the point.
 
+*Done (first cut, `feat/dms-anticipation`):* `src/physics/dmsAnticipation.ts`. `send('threat', { pos, vel, kind, radius?, seen?, id?, ttl?, stop? })`;
+TTI from the closest-approach solution against the body (radius + 0.35 m, vertical halved); seen = `seen` flag, else front
+hemisphere of `balance.currentFacingYaw`; intensity `1 − smoothstep(TTI, 0, 1 s)`, smoothed. Drives co-contraction (torso
+0.6, neck 0.8, legs 0.5 at full), lean 0.12 rad and hips shift 0.05 m away from the threat, and the arm guard
+(TTI < 0.45 s, impact / projectile / vehicle). Not yet: lowering the centre of mass (balance has no vertical request),
+turning away, early steps back from edges (`blockStepsToward`), `reflexDelay` stiffening, tunables in the Tuner, a lab
+control, and tuning against human data (the constants are first guesses).
+
 ## R7 — Mocap as the motion source
 
 Hybrid tracking of captured animation becomes the default for idle and locomotion; physics reactions deviate from it and

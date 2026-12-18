@@ -201,6 +201,14 @@ export {
   type BvhRetargetOptions,
 } from '../../physics/bvhRetarget';
 export {
+  AnticipationBehavior,
+  DEFAULT_ANTICIPATION_CONFIG,
+  MAX_THREATS,
+  type AnticipationConfig,
+  type ThreatKind,
+  type ThreatMessage,
+} from '../../physics/dmsAnticipation';
+export {
   CONDITION_JOINT_REGION,
   CONDITION_REGIONS,
   DEFAULT_CONDITION_CONFIG,

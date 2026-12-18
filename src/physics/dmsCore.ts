@@ -51,7 +51,8 @@ export type DmsBehaviorName =
   | 'balancerCollisionsReaction'
   | 'carried'
   | 'underwater'
-  | 'recipe';
+  | 'recipe'
+  | 'anticipate';
 
 /**
  * How a behavior relates to the others, which is what the supervisor's transitions are derived from:
@@ -114,6 +115,7 @@ export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRul
   lean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   hipsLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
   forceLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
+  anticipate: { role: 'request', blendIn: 0.1, blendOut: 0.15 },
 };
 
 export interface DmsContext {

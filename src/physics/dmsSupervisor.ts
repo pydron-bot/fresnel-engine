@@ -49,6 +49,7 @@ import {
   type DmsTarget,
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
+import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
 import { DmsCondition } from './dmsCondition';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
 import { DmsEventLog } from './dmsEvents';
@@ -284,6 +285,8 @@ export interface DmsMessageMap {
   stopLean: undefined;
   // Looking & aiming
   headLook: HeadLookMessage;
+  // Anticipation (R6)
+  threat: ThreatMessage;
   pointArm: PointArmMessage;
   pointGun: PointGunMessage;
   pointGunExtra: Partial<PointGunExtraConfig>;
@@ -1627,6 +1630,7 @@ export class DmsSupervisor {
   private readonly bHipsLean: LeanBehavior;
   private readonly bForceLean: LeanBehavior;
   private readonly bHeadLook: HeadLookBehavior;
+  private readonly bAnticipate: AnticipationBehavior;
   private readonly bPointArm: PointArmBehavior;
   private readonly bPointGun: PointGunBehavior;
   private readonly bWindmill: ArmsWindmillAdaptiveBehavior;
@@ -1668,6 +1672,10 @@ export class DmsSupervisor {
   private health = 1;
   /** Persistent per-region damage and fatigue (R5); scales motor strength every step. */
   readonly condition = new DmsCondition();
+  /** Threat anticipation and bracing (R6): `level`, `shield`, `tti`, `config`. Driven by `send('threat', …)`. */
+  get anticipation(): AnticipationBehavior {
+    return this.bAnticipate;
+  }
   private readonly baseAssist: number;
   /** Construction-time values of the config fields messages change, restored by `resetCharacterState`. */
   private readonly baseConfig: Pick<DmsSupervisorConfig, 'fallingReaction' | 'autoTeeter' | 'autoCollisionReaction'>;
@@ -1726,6 +1734,7 @@ export class DmsSupervisor {
     this.bHipsLean = new LeanBehavior('hips');
     this.bForceLean = new LeanBehavior('force');
     this.bHeadLook = new HeadLookBehavior();
+    this.bAnticipate = new AnticipationBehavior();
     this.bPointArm = new PointArmBehavior();
     this.bPointGun = new PointGunBehavior(this.weapons);
     this.bWindmill = new ArmsWindmillAdaptiveBehavior();
@@ -1757,6 +1766,7 @@ export class DmsSupervisor {
       this.bRollUp,
       this.bRelax,
       this.bHeadLook,
+      this.bAnticipate,
       this.bGetUp,
       this.bCollision,
       this.bTeeter,
@@ -1775,6 +1785,7 @@ export class DmsSupervisor {
     this.pausers = this.all.map((b) => this.all.filter((o) => rule(b).pausedBy?.includes(o.name) ?? false));
     this.balanceModifiers = [
       this.bLean, this.bHipsLean, this.bForceLean, this.bTeeter, this.bCollision, this.bPointArm, this.bPointGun,
+      this.bAnticipate,
     ];
     this.higherClaims = new Int32Array(this.all.length);
     this.blend = new DmsMotorBlender(rig);
@@ -1887,6 +1898,8 @@ export class DmsSupervisor {
     Object.assign(this.bPointGun.extra, DEFAULT_POINT_GUN_EXTRA);
     Object.assign(this.bFallOverWall.config, DEFAULT_FALL_OVER_WALL);
     this.bCollision.holdTime = DEFAULT_COLLISION_HOLD;
+    Object.assign(this.bAnticipate.config, DEFAULT_ANTICIPATION_CONFIG);
+    if (this.bAnticipate.active) this.bAnticipate.onExit(this.ctx);
     this.bShot.resetWindmill();
     this.bWindmill.resetWindmill();
     this.bTeeter.resetWindmill();
@@ -2242,6 +2255,11 @@ export class DmsSupervisor {
         return true;
 
       // ---- looking & aiming
+      case 'threat': {
+        const m = params as ThreatMessage | undefined;
+        if (!m) return false;
+        return this.bAnticipate.trigger(m);
+      }
       case 'headLook': {
         const m = params as HeadLookMessage | undefined;
         if (!m || (!m.target && !m.stop)) return false;

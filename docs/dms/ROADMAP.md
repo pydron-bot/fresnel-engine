@@ -36,7 +36,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 | **R3** Remove the hand of god (learned balance + get-up) | G1 | **first cut done (`7.18–7.22.0`: R3.1–R3.3 landed; flat-floor get-up follow-up)** |
 | **R4** Rig fidelity | G5 | **done (`7.19.0`, 21 bodies / 20 joints)** |
 | **R5** Damage and fatigue | G6 | **first cut done (`7.22.0`: `DmsCondition` + supervisor wiring)** |
-| **R6** Anticipation | G7 | open (needs R2 co-contraction) |
+| **R6** Anticipation | G7 | **first cut done** (threat message, TTI ramp, co-contraction, lean, arm guard; no crouch / edge stepping yet) |
 | **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | open (Step 5; needs R0.4 + R3) |
 
 ```
