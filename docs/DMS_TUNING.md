@@ -1,0 +1,78 @@
+# Tuning DMS
+
+How to change how DMS characters move and prove the change is better. Everything here works on one
+`DmsSupervisor` (one character); settings are per character.
+
+## 1. Find the setting
+
+Every feel constant is a named setting with a range, unit and description:
+
+```ts
+dms.tunables.keys();                 // 'getUp.timeout', 'shot.torsoCurl', 'balance.stepTriggerDist', 'blend.shot.in', …
+dms.tunables.spec('getUp.timeout');  // { label, min, max, unit, description }
+dms.tunables.set('getUp.timeout', 4); // clamped to the range, applies on the next step
+dms.tunables.reset('getUp');          // a key, a group, or everything
+dms.tunables.toJSON();                // only what you changed
+```
+
+`npm run dms:batch -- --list` prints every key with its default, range and description.
+
+Groups: the behavior settings (`general`, `windmill`, `arms`, `lean`, `headLook`, `shot`, `catchFall`, `electrocute`,
+`onFire`, `writhe`, `getUp`, `rollUp`, `relax`, `smartFall`, `teeter`, `collision`, `fallOverWall`, `grab`, `carried`,
+`underwater`), plus `supervisor`, `balance`, `bullets`, `bulletsExtra`, `shotArms`, `injuredArm`, `pointGun`,
+`fallOverWallConfig`, `collisionReaction` and `blend.<behavior>` (joint hand-over times). Changed settings survive
+`resetCharacterState()`.
+
+## 2. Try it live in the lab
+
+`examples/features/active-ragdoll` → **Tuner** (or `T`):
+
+- **Tune** — sliders for every setting; hover a name for what it does, double-click to reset; `•` = changed.
+  Export / Import saves the changed settings as JSON.
+- **Graphs** — the last seconds of the run: which behaviors were active, balance state, two plots (capture-point
+  offset against the step trigger, pelvis height against the fall height, …) and a joint heatmap of how far each joint
+  is from its target or how much of its torque it needs (red = saturated). Hover for values and the events at that
+  moment; Freeze to hold still.
+- **Events** — what started and ended and why, e.g.
+  `end getUp — timed out upright after 3.2 s, handed over unsettled (capture point 0.31 m, 1 foot/feet down)`.
+
+The same log is on the supervisor in code: `dms.events.all()`, `formatDmsEvent(e)`, `dms.events.onEvent(fn)`.
+
+## 3. Prove it at scale
+
+One run proves nothing: these characters are chaotic, and a tweak that fixes the run you watched breaks another.
+The batch runner plays a scenario many times with seeded variation and scores every run:
+
+```sh
+npm run dms:batch -- --scenario knockdown --runs 48
+npm run dms:batch -- --all --runs 24 --tune dms-tune.json          # the lab's Export
+npm run dms:batch -- --all --runs 24 --set getUp.timeout=4         # or individual settings
+npm run dms:batch -- --scenario knockdown --sweep getUp.timeout=2.4,3.2,4.5
+npm run dms:batch -- --scenario dropped --failures                 # each failed seed and why
+```
+
+Scenarios: `shove` (10–60 N·s push, should stay up), `knockdown` (should get up and stay up), `shot`, `dropped`
+(carried, then dropped), `ledge` (pushed toward a 1 m drop, should stay on it), and `preset:<id>` for any DMS preset.
+Columns: success, fell, re-fell (fell again after standing up), time to stand (median / p90), get-up timeouts (share of
+get-ups handed over by the timeout instead of settling), gave up, max capture-point offset, end jitter (≈ 0 at rest,
+thrashing ≫ 1), leg torque saturation.
+
+The Tuner's **Copy batch command** gives you this command with your current changes.
+
+### Baseline
+
+`docs/dms-baseline.json` holds the current numbers (24 runs per scenario, seed 1). Check a change against it — exit
+code 1 and a list of what got worse if success, re-fall or give-up rates moved by more than one run, the median time to
+stand grew by more than 15 %, or end jitter by more than 50 %:
+
+```sh
+npm run dms:batch -- --all --runs 24 --baseline docs/dms-baseline.json
+```
+
+When a change is an improvement, rewrite it with `--write-baseline docs/dms-baseline.json` and commit it with the
+change.
+
+## Recording a run yourself
+
+`new DmsRecorder(seconds * 60).attach(dms)` records every step (no allocation): `value(series, k)`, `mask(k)`,
+`jointError(k, j)`, `jointLoad(k, j)`, `spans()`, `toCSV()`. `rig.motorLoad[j]` is the torque-cap load of the last step.

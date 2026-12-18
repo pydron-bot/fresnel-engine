@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### DMS tuning tools: settings registry, event log, live tuner & graphs, batch runner
+- **Settings registry (`dmsTune.ts`, `dms.tune`, `dms.tunables`).** ~120 hard-coded behavior constants (shot curl and tone, catchFall tuck / windmill / settle, get-up timeout / lift / roll / centring, taser / fire / writhe, teeter, collision, smartFall, grab, windmill, lean, head-look, wall roll-over, carried, underwater) are now named settings with range, unit and description, per character and read every step. `DmsTunables` puts them under one key space together with supervisor config, `BalanceConfig` (now also `assistMaxTorque`, `quietSettleTime`, `hipsOffsetMax`, `recoverHoldTime`), bullets, shot arms, injured arm, pointGun, fallOverWall and per-behavior blend times: `get` / `set` (clamped) / `reset(key|group)` / `changed()` / `toJSON()` / `load()` / `onChange()`. Changed values survive `resetCharacterState()`. Defaults are the old values exactly.
+- **Event log (`dmsEvents.ts`, `dms.events`).** Behaviors starting and ending with the reason, messages (including ignored ones) and balance state changes, e.g. `end getUp — timed out upright after 3.2 s, handed over unsettled (capture point 0.31 m, 1 foot/feet down)` or `balance → stepping — capture point 0.15 m > step trigger 0.13 m`. Optional `DmsBehavior.explain()`; `BalanceController.lastReason`.
+- **History recorder (`dmsRecorder.ts`).** Per-step ring buffers (no allocation): active behaviors, balance state, capture-point offset, pelvis height, COM speed, uprightness, blending joints, grab forces, and per joint the target error and torque-cap load (new `ArticulatedHumanoid.motorLoad`). Supervisor gains `onStep()`, `activeMask`, `behaviorNames`, `isActive()`, `sensorsView`, `simTime`, `steps`.
+- **Batch runner (`dmsBatch.ts`, `npm run dms:batch`).** Seeded scenarios (`shove`, `knockdown`, `shot`, `dropped`, `ledge`, `preset:<id>`) scored per run (success, fell, re-fell, time to stand, get-up timeouts, gave up, max ICP, end jitter, leg saturation) with failure explanations from the event log; `--sweep key=a,b,c`; `--tune` / `--set`; baselines with regression checks (`docs/dms-baseline.json`). All five scenarios × 24 runs take ~12 s.
+- **DMS Tuner in the active-ragdoll lab (Tuner pill / `T`).** Live sliders for every setting (search, changed-only, reset, JSON export / import, "copy batch command"), timeline graphs from the recorder with hover readouts, and the event log. See `docs/DMS_TUNING.md`.
+
 ## 7.12.0
 
 ### DMS: declarative transitions, joint blending, fixed timestep
