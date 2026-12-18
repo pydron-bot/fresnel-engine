@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.15.0
+
+### DMS Realism Plan (Phase 0.1–0.2), Pose Studio & Tooling
+- **External assist work & impulse telemetry (`articulatedBody.ts`, `dmsSupervisor.ts`, `dmsExtendedBehaviors.ts`, `dmsBatch.ts`):** Added `ArticulatedAssistStats` (`work` in J, `linearImpulse` in N·s, `angularImpulse` in N·m·s), `resetAssistStats()`, and zero-allocation `recordAssistVelocityChange()`, instrumented on `applyGroundAssistSubstep()`, `PhysicalGetUpBehavior` (roll, lift/orient, `centerOverFeet`), and `FallOverWallBehavior`. Registered `balance.assist` in `DmsTunables` and added `assist (J)` / `assist (N·s)` columns to `dms:batch`.
+- **Pose Studio polish (`studio.ts`, `dmsRecipe.ts`):** Added an optional clamped `damping` parameter to `driveDmsPose()` (default `0.35`, Pose Studio uses `0.7`), smoothed Pose Studio target transitions (~60 ms) so fast slider drags / Rest / Mirror / Load never whip limbs, matched Pitch/Yaw/Roll sliders to each joint's actual anatomical limits, and disabled locked Yaw/Roll axes on 1-DOF hinges (elbows, knees).
+- **Smoke-test port guard (`scripts/smoke.mjs`):** Probes the preview port before spawning `vite preview` (failing fast if an explicit `--port` is occupied or auto-picking a free ephemeral port when the default `4199` is busy), aborts immediately with `stderr` if `vite preview` exits early, and cleans up the preview process group on `SIGINT`/`SIGTERM`/`exit`.
+
 ## 7.14.1
 
 ### Physics & DMS
