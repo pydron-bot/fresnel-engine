@@ -1,9 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+- **`docs/DMS.md`:** the three DMS documents (tuning guide, review and fix plan, realism plan) and the original research plan are merged into one: architecture, what has been built, tools, current measured state, what is left. Old files removed; references repointed.
+
 ## 7.16.0
 
 ### DMS assist-off baseline (realism plan Phase 0.2)
-- **`docs/dms-assist0-baseline.json`** (`dms:batch --all --runs 48 --set balance.assist=0 --set supervisor.getUpAssist=0`, with this release's sensorimotor delay): **every scenario collapses**, 0 % success and 100 % fell, on seeds 1-48 and 1001-1048. Without balance assist the character cannot stand still (leaves balance after a median 3.2 s with no push at all); without get-up assist no get-up ever gets through the `rise` stage, and the supervisor gives up after 3 attempts. Balance assist off with get-up assist on stands the character up again and again, for 2.5-5.5× the assist work. Per-assist split and causes in `docs/DMS_REALISM_PLAN.md`; this sizes Phase 3.
+- **`docs/dms-assist0-baseline.json`** (`dms:batch --all --runs 48 --set balance.assist=0 --set supervisor.getUpAssist=0`, with this release's sensorimotor delay): **every scenario collapses**, 0 % success and 100 % fell, on seeds 1-48 and 1001-1048. Without balance assist the character cannot stand still (leaves balance after a median 3.2 s with no push at all); without get-up assist no get-up ever gets through the `rise` stage, and the supervisor gives up after 3 attempts. Balance assist off with get-up assist on stands the character up again and again, for 2.5-5.5× the assist work. Per-assist split and causes in `docs/DMS.md`; this sizes Phase 3.
 
 ### DMS sensorimotor delay (realism plan Phase 1)
 - **Balance reacts late, like a person** (`BalanceSenseConfig`, tunables `sense.stepDelay` 0.15 s, `sense.voluntaryDelay` 0.05 s, `sense.noise` 0.001 m): a ring buffer of sensed COM / velocity / capture point / support centre feeds the step decision and the corrective control a delayed, seeded-noisy view. Foot contacts and fall detection stay instant. A step is judged only once the delayed view includes its landing. `shotArms.reachDelay` 0 → 0.2 s. All `sense.*` = 0 is bit-identical to before.
@@ -25,7 +30,7 @@
 
 ### Physics & DMS
 - **Implicit XPBD PD motor damping (`articulatedBody.ts`):** `solveJointMotor()` now applies force-limited implicit derivative braking (`applyPdAngularConstraint`, `MOTOR_DAMPING_TAU = 0.06`) before `solveJointPosition()`, eliminating the prolonged limb bounce and violent resonance seen on rapid target changes (e.g. Pose Studio sliders). Uses separate implicit denominators for P and D terms so light limbs (ankles, forearms, neck) keep full proportional stiffness, caps single-substep velocity removal at 50% on light bodies, and projects D-term damping onto the free hinge axis for 1-DOF hinges.
-- **DMS realism plan (`docs/DMS_REALISM_PLAN.md`):** Added roadmap covering realism gaps, phased improvements, and open motion-data sources.
+- **DMS realism plan (`docs/DMS.md`):** Added roadmap covering realism gaps, phased improvements, and open motion-data sources.
 
 ## 7.14.0
 
@@ -40,7 +45,7 @@
 
 ### DMS Studio: making behaviors easier to develop
 - **Poses and recipes (engine, `dmsRecipe.ts`):** reactions as data. `DmsPose` (joint angles, any subset; `captureDmsPose`, `mirrorDmsPose`, `driveDmsPose`) and `DmsRecipe` (region + phases of pose / duration / tone / blend / until grounded·airborne·settled + optional start push) played by the new `recipe` overlay behavior via `dms.send('playRecipe', { recipe, poses })` / `'stopRecipe'`. Built-in poses (rest, guard, armsOut, reachForward, flinchLeft/Right, curl, archBack, crouch) and recipes (flinch & guard, stagger back).
-- **Studio modes in the active-ragdoll lab** (mode pill, `?mode=`): **Character view** (the character alone, close up: presets with auto-repeat and speed, joint markers by torque load or target error, the running behaviors' settings as sliders, pose snapshot), **Pose studio** (pose joint by joint, mirror, named pose library with JSON export / import), **Recipe builder** (edit phases, play / loop on the character, save, copy code), **A/B compare** (two characters, pinned vs current settings, same preset at the same moment, with the differences listed). See `docs/DMS_TUNING.md`.
+- **Studio modes in the active-ragdoll lab** (mode pill, `?mode=`): **Character view** (the character alone, close up: presets with auto-repeat and speed, joint markers by torque load or target error, the running behaviors' settings as sliders, pose snapshot), **Pose studio** (pose joint by joint, mirror, named pose library with JSON export / import), **Recipe builder** (edit phases, play / loop on the character, save, copy code), **A/B compare** (two characters, pinned vs current settings, same preset at the same moment, with the differences listed). See `docs/DMS.md`.
 - Panning the view (two fingers / right-drag) stops the camera following until a scenario starts or **◎ Recentre**.
 
 ### Feature pages on phones
@@ -54,7 +59,7 @@
 - **Event log (`dmsEvents.ts`, `dms.events`).** Behaviors starting and ending with the reason, messages (including ignored ones) and balance state changes, e.g. `end getUp — timed out upright after 3.2 s, handed over unsettled (capture point 0.31 m, 1 foot/feet down)` or `balance → stepping — capture point 0.15 m > step trigger 0.13 m`. Optional `DmsBehavior.explain()`; `BalanceController.lastReason`.
 - **History recorder (`dmsRecorder.ts`).** Per-step ring buffers (no allocation): active behaviors, balance state, capture-point offset, pelvis height, COM speed, uprightness, blending joints, grab forces, and per joint the target error and torque-cap load (new `ArticulatedHumanoid.motorLoad`). Supervisor gains `onStep()`, `activeMask`, `behaviorNames`, `isActive()`, `sensorsView`, `simTime`, `steps`.
 - **Batch runner (`dmsBatch.ts`, `npm run dms:batch`).** Seeded scenarios (`shove`, `knockdown`, `shot`, `dropped`, `ledge`, `preset:<id>`) scored per run (success, fell, re-fell, time to stand, get-up timeouts, gave up, max ICP, end jitter, leg saturation) with failure explanations from the event log; `--sweep key=a,b,c`; `--tune` / `--set`; baselines with regression checks (`docs/dms-baseline.json`). All five scenarios × 24 runs take ~12 s.
-- **DMS Tuner in the active-ragdoll lab (Tuner pill / `T`).** Live sliders for every setting (search, changed-only, reset, JSON export / import, "copy batch command"), timeline graphs from the recorder with hover readouts, and the event log. See `docs/DMS_TUNING.md`.
+- **DMS Tuner in the active-ragdoll lab (Tuner pill / `T`).** Live sliders for every setting (search, changed-only, reset, JSON export / import, "copy batch command"), timeline graphs from the recorder with hover readouts, and the event log. See `docs/DMS.md`.
 
 ## 7.12.0
 
@@ -85,7 +90,7 @@
   - Prevented mid-staircase `lowHop`, flat-edge false `stairsUp`, and wall-cushion braking when backing away; fixed `CharacterActor.standUp()` height query ordering and `test-wall` collider bounds; added platform & staircase side/back blockers for the hero.
   - Fixed `Fall from height` 4.5 m drop height, `KeyP` double-fire, `resetCharacterState()` + yaw preservation on learned handoff, Verlet/non-DMS mode cleanup, preset stair spawn height, inspector DMS pin release on takeover, Verlet budget release on Stand up, gizmo mid-drag hide safety, and `worldSpace` motor display.
   - Added prewarmed arena visual props (`pointGun`/`pointGunDual` pistols + target, `backpack`, `handcuffed` cuff link, `carried` ring, and `headLook`/`pointArm`/`leanTowardsObject` target marker).
-- Added `docs/DMS_REVIEW_AND_FIX_PLAN.md` and 39 new regression tests across all DMS suites (107/107 passing).
+- Added `docs/DMS.md` and 39 new regression tests across all DMS suites (107/107 passing).
 
 ## 7.10.0
 
