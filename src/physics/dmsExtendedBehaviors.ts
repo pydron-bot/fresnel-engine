@@ -35,6 +35,7 @@ import {
   type DmsContext,
   type DmsTarget,
 } from './dmsCore';
+import { DEFAULT_DMS_TUNE, type DmsTune } from './dmsTune';
 
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
@@ -48,16 +49,12 @@ const _v3 = new THREE.Vector3();
 const _v4 = new THREE.Vector3();
 const _v4b = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
-/** Largest forward/back arm swing (rad from hanging) of the adaptive windmill. */
-const WINDMILL_SWING = 1.2;
 const UP = new THREE.Vector3(0, 1, 0);
 
 const ARM_BODIES = [B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R] as const;
 /** Torso lean back (rad) per metre of forward centre-of-mass shift from arms held out. */
-const ARM_COUNTERBALANCE = 3;
 
 /** Seconds over which pointing / aiming arms ease up to full tone. */
-const AIM_EASE_IN = 0.7;
 
 /** Set a joint motor to a local (parent-relative) Euler target. */
 function driveLocal(m: ArticulatedJointMotor, pitch: number, yaw: number, roll: number, strength: number, damping = 0.35): void {
@@ -155,7 +152,7 @@ function counterbalanceArms(ctx: DmsContext, weight: number): void {
     moment += b.mass * ((b.pos.x - pel.x) * fx + (b.pos.z - pel.z) * fz);
   }
   const shift = moment / rig.totalMass; // forward COM shift due to the arms (m)
-  if (shift > 0) ctx.balance.addLean(-THREE.MathUtils.clamp(shift * ARM_COUNTERBALANCE, 0, 0.2) * weight, 0);
+  if (shift > 0) ctx.balance.addLean(-THREE.MathUtils.clamp(shift * ctx.tune.arms.counterbalance, 0, 0.2) * weight, 0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -191,6 +188,7 @@ export function adaptiveWindmill(
   scaleWithTipping = false,
 ): void {
   const rig = ctx.rig;
+  const wt = ctx.tune.windmill;
   const L = ctx.sensors.angularMomentum;
   // Falling direction: (L_horizontal × up); fall back to COM velocity, then to facing.
   const f = _v4.set(L.x, 0, L.z).cross(UP);
@@ -206,7 +204,7 @@ export function adaptiveWindmill(
     st.fx = f.x;
     st.fz = f.z;
   } else {
-    const k = Math.min(1, dt / 0.3);
+    const k = Math.min(1, dt / wt.dirSmoothing);
     st.fx += (f.x - st.fx) * k;
     st.fz += (f.z - st.fz) * k;
     const l = Math.hypot(st.fx, st.fz);
@@ -215,7 +213,7 @@ export function adaptiveWindmill(
   const tipRate = Math.hypot(L.x, L.z) / Math.max(1, ctx.rig.totalMass);
   const omega = scaleWithTipping
     ? THREE.MathUtils.clamp(2.5 + tipRate * 40, 2.5, 13) * THREE.MathUtils.clamp(intensity, 0.2, 1.5)
-    : THREE.MathUtils.clamp(5 + tipRate * 20, 5, 13) * THREE.MathUtils.clamp(intensity, 0.2, 1.5);
+    : THREE.MathUtils.clamp(wt.minSpeed + tipRate * wt.tipSpeedGain, wt.minSpeed, wt.maxSpeed) * THREE.MathUtils.clamp(intensity, 0.2, 1.5);
   st.phase = (st.phase + omega * dt) % (Math.PI * 2);
   // With `scaleWithTipping` (standalone windmilling) circles grow with how fast the body is actually tipping:
   // full circles while standing still are a large self-inflicted disturbance. Reflexive callers (teeter,
@@ -223,7 +221,7 @@ export function adaptiveWindmill(
   const urgency = scaleWithTipping
     ? THREE.MathUtils.clamp(0.15 + tipRate * 12, 0.15, 1) * THREE.MathUtils.clamp(intensity, 0, 1)
     : 1;
-  const strength = scaleWithTipping ? 0.3 + 0.45 * urgency : 0.35 + 0.4 * THREE.MathUtils.clamp(intensity, 0, 1);
+  const strength = scaleWithTipping ? 0.3 + 0.45 * urgency : wt.baseTone + wt.toneGain * THREE.MathUtils.clamp(intensity, 0, 1);
   for (let side = 0; side < 2; side++) {
     if (which === 1 && side === 1) continue;
     if (which === 2 && side === 0) continue;
@@ -238,7 +236,7 @@ export function adaptiveWindmill(
     // Elliptical sweep that stays inside the shoulder's range (~83° from hanging): a full overhead circle
     // drove the arm into its joint limit every cycle, and that torque rocked the torso. The arm swings
     // back/forward by up to ψ_max along the fall direction, out to the side on the upswing.
-    const psi = WINDMILL_SWING * Math.sin(ph) * urgency;
+    const psi = wt.swing * Math.sin(ph) * urgency;
     facing(ctx, _v3, _v4b);
     const outward = side === 0 ? -1 : 1; // right vector points to the character's right
     const lift = 0.5 - 0.5 * Math.cos(ph);
@@ -261,7 +259,6 @@ export function adaptiveWindmill(
 export type LeanKind = 'torso' | 'hips' | 'force';
 
 /** Seconds over which a lean eases in (an instant full lean flings the upper body and trips a step). */
-const LEAN_EASE_IN = 0.35;
 
 export interface LeanMessage {
   /** `InDirection`: world-space direction to lean in (horizontal part is used). */
@@ -300,6 +297,9 @@ export class LeanBehavior implements DmsBehavior {
   private readonly right = new THREE.Vector3();
   private readonly u = new THREE.Vector3();
 
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
+
   constructor(readonly kind: LeanKind) {
     this.name = kind === 'torso' ? 'lean' : kind === 'hips' ? 'hipsLean' : 'forceLean';
   }
@@ -309,7 +309,8 @@ export class LeanBehavior implements DmsBehavior {
       this.active = false;
       return;
     }
-    const def = this.kind === 'torso' ? 0.2 : this.kind === 'hips' ? 0.08 : 60;
+    const lt = this.tune.lean;
+    const def = this.kind === 'torso' ? lt.torsoAmount : this.kind === 'hips' ? lt.hipsAmount : lt.forceAmount;
     const max = this.kind === 'torso' ? 0.3 : this.kind === 'hips' ? 0.12 : 600;
     this.amount = THREE.MathUtils.clamp(msg.amount ?? def, -max, max);
     this.duration = msg.duration ?? Infinity;
@@ -363,7 +364,7 @@ export class LeanBehavior implements DmsBehavior {
     if (u.lengthSq() < 1e-8) return;
     u.normalize();
     // Ease in (smoothstep over LEAN_EASE_IN).
-    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, LEAN_EASE_IN);
+    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, ctx.tune.lean.easeIn);
     const k = this.amount * w * e;
     if (this.kind === 'torso') {
       facing(ctx, this.fwd, this.right);
@@ -410,6 +411,8 @@ export class HeadLookBehavior implements DmsBehavior {
   private target: DmsTarget | null = null;
   private duration = Infinity;
   private stiffness = 0.7;
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
   /** Last commanded (yaw, pitch) relative to the chest, for telemetry / tests. */
   readonly lastAngles = new THREE.Vector2();
 
@@ -420,7 +423,7 @@ export class HeadLookBehavior implements DmsBehavior {
     }
     this.target = msg.target;
     this.duration = msg.duration ?? Infinity;
-    this.stiffness = THREE.MathUtils.clamp(msg.stiffness ?? 0.7, 0.1, 1);
+    this.stiffness = THREE.MathUtils.clamp(msg.stiffness ?? this.tune.headLook.stiffness, 0.1, 1);
     this.active = true;
     this.elapsed = 0;
   }
@@ -445,8 +448,9 @@ export class HeadLookBehavior implements DmsBehavior {
     const d = resolveDmsTarget(this.target, _v1).sub(rig.bodies[B.HEAD].pos);
     if (d.lengthSq() < 1e-6) return;
     d.applyQuaternion(_qInv.copy(rig.bodies[B.CHEST].quat).invert());
-    const yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -1.15, 1.15);
-    const pitch = THREE.MathUtils.clamp(Math.atan2(-d.y, Math.hypot(d.x, d.z)), -0.7, 0.75);
+    const ht = ctx.tune.headLook;
+    const yaw = THREE.MathUtils.clamp(Math.atan2(d.x, d.z), -ht.maxYaw, ht.maxYaw);
+    const pitch = THREE.MathUtils.clamp(Math.atan2(-d.y, Math.hypot(d.x, d.z)), -ht.maxPitchUp, ht.maxPitchDown);
     this.lastAngles.set(yaw, pitch);
     driveLocal(rig.motors[J.NECK], pitch * 0.4, yaw * 0.45, 0, this.stiffness * 0.9);
     driveLocal(rig.motors[J.HEAD], pitch * 0.6, yaw * 0.55, 0, this.stiffness);
@@ -483,6 +487,8 @@ export class PointArmBehavior implements DmsBehavior {
   private right: DmsTarget | null = null;
   private duration = Infinity;
   private stiffness = 0.8;
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   trigger(msg: PointArmMessage): void {
     if (msg.stop) {
@@ -493,7 +499,7 @@ export class PointArmBehavior implements DmsBehavior {
     this.right = msg.right ?? null;
     this.mask = (this.left ? DMS_REGION.LEFT_ARM : 0) | (this.right ? DMS_REGION.RIGHT_ARM : 0);
     this.duration = msg.duration ?? Infinity;
-    this.stiffness = THREE.MathUtils.clamp(msg.stiffness ?? 0.8, 0.1, 1);
+    this.stiffness = THREE.MathUtils.clamp(msg.stiffness ?? this.tune.arms.pointStiffness, 0.1, 1);
     this.active = this.mask !== 0;
     this.elapsed = 0;
   }
@@ -513,7 +519,7 @@ export class PointArmBehavior implements DmsBehavior {
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
-    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, AIM_EASE_IN);
+    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, ctx.tune.arms.aimEaseIn);
     for (let side = 0; side < 2; side++) {
       const t = side === 0 ? this.left : this.right;
       if (!t || ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) continue;
@@ -702,8 +708,8 @@ export class PointGunBehavior implements DmsBehavior {
     const rig = ctx.rig;
     const tgt = this.tgt;
     const aim = this.aimDir;
-    // Raise the arms over AIM_EASE_IN: snapping them up throws the balance forward.
-    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, AIM_EASE_IN);
+    // Raise the arms over `tune.arms.aimEaseIn`: snapping them up throws the balance forward.
+    const e = THREE.MathUtils.smoothstep(this.elapsed, 0, ctx.tune.arms.aimEaseIn);
     const k = this.extra.stiffness * (0.4 + 0.6 * e);
     const free = (side: number) => !(ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM));
     const primary = w.primaryHand === 'left' ? 0 : 1;
@@ -803,7 +809,7 @@ export class ArmsWindmillAdaptiveBehavior implements DmsBehavior {
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
     // Ease out over the last 0.4 s so the arms don't snap back and unbalance the character.
-    const fade = THREE.MathUtils.clamp((this.duration - this.elapsed) / 0.4, 0, 1);
+    const fade = THREE.MathUtils.clamp((this.duration - this.elapsed) / Math.max(1e-3, ctx.tune.windmill.fadeOut), 0, 1);
     adaptiveWindmill(ctx, this.st, dt, this.intensity * fade, this.which, true);
   }
 
@@ -820,7 +826,13 @@ export class ArmsWindmillAdaptiveBehavior implements DmsBehavior {
  * Probe for a ledge in horizontal direction (dx, dz) from the feet: returns the distance (m) to the first point
  * where the ground drops by more than `minDrop`, or -1 if there is none within `range`.
  */
-export function findLedge(ctx: DmsContext, dx: number, dz: number, range = 0.6, minDrop = 0.35): number {
+export function findLedge(
+  ctx: DmsContext,
+  dx: number,
+  dz: number,
+  range = ctx.tune.teeter.probeRange,
+  minDrop = ctx.tune.teeter.minDrop,
+): number {
   const fl = ctx.rig.bodies[B.FOOT_L].pos;
   const fr = ctx.rig.bodies[B.FOOT_R].pos;
   const cx = 0.5 * (fl.x + fr.x);
@@ -852,6 +864,8 @@ export class TeeterBehavior implements DmsBehavior {
   private readonly st: WindmillState = { phase: 0 };
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   /** Is the capture point moving toward a ledge? Fills `edgeDir` / `edgeDist` when it is. */
   detect(ctx: DmsContext): boolean {
@@ -861,7 +875,7 @@ export class TeeterBehavior implements DmsBehavior {
     const off = Math.hypot(ox, oz);
     if (off < 0.04 || !(s.leftFootContact || s.rightFootContact)) return false;
     const d = findLedge(ctx, ox / off, oz / off);
-    if (d < 0 || off < d * 0.45) return false;
+    if (d < 0 || off < d * ctx.tune.teeter.trigger) return false;
     this.edgeDir.set(ox / off, 0, oz / off);
     this.edgeDist = d;
     return true;
@@ -876,7 +890,7 @@ export class TeeterBehavior implements DmsBehavior {
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     if (ctx.balance.state === 'fallen' || this.gaveUp) return 'failed';
-    return this.calm > 0.6 ? 'succeeded' : 'ok';
+    return this.calm > this.tune.teeter.calmTime ? 'succeeded' : 'ok';
   }
 
   onEnter(): void {
@@ -908,21 +922,22 @@ export class TeeterBehavior implements DmsBehavior {
     const toward = ox * this.edgeDir.x + oz * this.edgeDir.z;
     // Recovered once the capture point stays back from the edge.
     this.calm = toward < this.edgeDist * 0.5 ? this.calm + dt : 0;
-    if (toward > this.edgeDist + 0.12) {
+    const tt = ctx.tune.teeter;
+    if (toward > this.edgeDist + tt.giveUpPast) {
       this.gaveUp = true;
       return;
     }
     // Smoothed (~0.25 s): reacting instantly to the capture point made lean and hips chase it into a rocking
     // oscillation at the edge.
     const target = THREE.MathUtils.clamp(toward / Math.max(0.05, this.edgeDist), 0, 1.2);
-    this.urgency += (target - this.urgency) * Math.min(1, dt / 0.25);
+    this.urgency += (target - this.urgency) * Math.min(1, dt / tt.urgencySmoothing);
     const urgency = this.urgency;
     const b = ctx.balance;
     b.blockStepsToward(this.edgeDir.x, this.edgeDir.z);
     facing(ctx, this.fwd, this.right);
-    const away = -0.3 * urgency;
+    const away = -tt.leanAway * urgency;
     b.addLean(away * this.edgeDir.dot(this.fwd), away * this.edgeDir.dot(this.right));
-    b.addHipsOffset(-this.edgeDir.x * 0.08 * urgency, -this.edgeDir.z * 0.08 * urgency);
+    b.addHipsOffset(-this.edgeDir.x * tt.hipsAway * urgency, -this.edgeDir.z * tt.hipsAway * urgency);
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -952,12 +967,6 @@ export interface FallOverWallConfig {
   assist: number;
 }
 
-/** Roll rate (rad/s) of the fall-over-wall assist about the wall's top edge. */
-const WALL_ROLL_RATE = 3.0;
-/** Largest linear acceleration (m/s²) the fall-over-wall assist adds to any body (at `assist` = 1). */
-const WALL_ASSIST_ACCEL = 28;
-/** Largest angular acceleration (rad/s²) the fall-over-wall assist adds to any body (at `assist` = 1). */
-const WALL_ASSIST_ANG_ACCEL = 40;
 
 export const DEFAULT_FALL_OVER_WALL: FallOverWallConfig = {
   minHeight: 0.55,
@@ -1084,15 +1093,16 @@ export class FallOverWallBehavior implements DmsBehavior {
     // External roll-over assist: steer the whole body toward a rigid rotation about the wall's top edge (a
     // seesaw: torso down the far side, legs up behind), so planted feet are lifted rather than left anchoring
     // the hips below the top, and only until the centre of mass is across. It is a bounded push (at most
-    // WALL_ASSIST_ACCEL / WALL_ASSIST_ANG_ACCEL per body), not a velocity overwrite, so gravity, contacts and the
+    // `tune.fallOverWall.assistAccel` / `assistAngAccel` per body), not a velocity overwrite, so gravity, contacts and the
     // joint motors still act; and a body resting against the wall's near face is never pushed into it (it slides
     // up instead), so the assist doesn't fight the wall contact.
     const a = THREE.MathUtils.clamp(this.config.assist, 0, 1);
     if (a > 0 && !this.over) {
+      const wt = ctx.tune.fallOverWall;
       const axis = _v1.copy(UP).cross(this.across).normalize();
-      const omega = _v2.copy(axis).multiplyScalar(WALL_ROLL_RATE);
-      const maxDv = WALL_ASSIST_ACCEL * a * dt;
-      const maxDw = WALL_ASSIST_ANG_ACCEL * a * dt;
+      const omega = _v2.copy(axis).multiplyScalar(wt.rollRate);
+      const maxDv = wt.assistAccel * a * dt;
+      const maxDw = wt.assistAngAccel * a * dt;
       // Pivot over the middle of the wall top (slightly above it), so the body rolls over rather than
       // parking its chest on the near edge.
       const pivot = this.pivot.copy(this.edge).addScaledVector(this.across, this.thickness * 0.5);
@@ -1134,12 +1144,10 @@ export class FallOverWallBehavior implements DmsBehavior {
 // bodyRollUp / bodyRelax / smartFall
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Seconds past a timed `bodyRollUp` / `bodyRelax` to wait for the body to settle before handing over anyway. */
-const SETTLE_GRACE = 3;
 
 /** Shared "settled on the ground" test used by the falling reactions. */
 function settledOnGround(ctx: DmsContext): boolean {
-  return ctx.sensors.comVel.length() < 0.34 && ctx.sensors.pelvisHeight < 0.65;
+  return ctx.sensors.comVel.length() < ctx.tune.catchFall.settleSpeed && ctx.sensors.pelvisHeight < 0.65;
 }
 
 /** Curl into a tight ball (knees to chest, arms wrapped, chin tucked), e.g. to roll through a hard landing. */
@@ -1173,6 +1181,8 @@ export class BodyRollUpBehavior implements DmsBehavior {
   elapsed = 0;
   private duration = Infinity;
   private quiet = 0;
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   trigger(msg: TimedMessage = {}): void {
     this.duration = msg.duration ?? 1.5;
@@ -1187,7 +1197,7 @@ export class BodyRollUpBehavior implements DmsBehavior {
 
   expectedPerformance(): ControllerPerformance {
     // A timed roll-up hands over (to get-up) only once the body has come to rest, or after a grace period.
-    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + SETTLE_GRACE ? 'succeeded' : 'ok';
+    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + this.tune.rollUp.settleGrace ? 'succeeded' : 'ok';
     return this.duration === Infinity && this.elapsed > 0.6 && this.quiet > 0.4 ? 'succeeded' : 'ok';
   }
 
@@ -1201,7 +1211,7 @@ export class BodyRollUpBehavior implements DmsBehavior {
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
     this.quiet = settledOnGround(ctx) ? this.quiet + dt : 0;
-    applyRollUpPose(ctx.rig, 0.75);
+    applyRollUpPose(ctx.rig, ctx.tune.rollUp.tone);
   }
 
   onExit(): void {
@@ -1224,10 +1234,12 @@ export class BodyRelaxBehavior implements DmsBehavior {
   private duration = Infinity;
   private tone = 0.05;
   private quiet = 0;
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   trigger(msg: RelaxMessage = {}): void {
     this.duration = msg.duration ?? 2;
-    this.tone = THREE.MathUtils.clamp(msg.relaxation ?? 0.05, 0, 1);
+    this.tone = THREE.MathUtils.clamp(msg.relaxation ?? this.tune.relax.tone, 0, 1);
     this.active = true;
     this.elapsed = 0;
     this.quiet = 0;
@@ -1239,7 +1251,7 @@ export class BodyRelaxBehavior implements DmsBehavior {
 
   expectedPerformance(): ControllerPerformance {
     // A timed relax hands over (to get-up) only once the body has come to rest, or after a grace period.
-    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + SETTLE_GRACE ? 'succeeded' : 'ok';
+    if (this.elapsed >= this.duration) return this.quiet > 0 || this.elapsed >= this.duration + this.tune.rollUp.settleGrace ? 'succeeded' : 'ok';
     return this.duration === Infinity && this.elapsed > 0.6 && this.quiet > 0.5 ? 'succeeded' : 'ok';
   }
 
@@ -1248,7 +1260,7 @@ export class BodyRelaxBehavior implements DmsBehavior {
     this.elapsed = 0;
     this.quiet = 0;
     this.duration = Infinity;
-    this.tone = 0.05;
+    this.tone = this.tune.relax.tone;
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -1279,11 +1291,7 @@ export class SmartFallBehavior implements DmsBehavior {
   mask: number = DMS_REGION.FULL;
   active = false;
   elapsed = 0;
-  /** Horizontal speed (m/s) at impact above which the character rolls. Default 2.2. */
-  rollSpeed = 2.2;
   phase: 'airborne' | 'brace' | 'roll' | 'settle' = 'airborne';
-  /** Brace → settle once braced this long, even if the pelvis never touched down (s). Default 1.2. */
-  braceTimeout = 1.2;
   private rollTime = 0;
   private braceTime = 0;
   private restTime = 0;
@@ -1291,6 +1299,8 @@ export class SmartFallBehavior implements DmsBehavior {
   private readonly st: WindmillState = { phase: 0 };
   private readonly fwd = new THREE.Vector3();
   private readonly right = new THREE.Vector3();
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   /** Forget the smoothed circling direction (`resetCharacterState`). */
   resetWindmill(): void {
@@ -1307,7 +1317,7 @@ export class SmartFallBehavior implements DmsBehavior {
   }
 
   expectedPerformance(): ControllerPerformance {
-    return this.phase === 'settle' && this.quiet >= 0.42 && this.elapsed > 0.55 ? 'succeeded' : 'ok';
+    return this.phase === 'settle' && this.quiet >= this.tune.catchFall.settleTime && this.elapsed > 0.55 ? 'succeeded' : 'ok';
   }
 
   /** Brace time so far (s), for tests / telemetry. */
@@ -1337,8 +1347,9 @@ export class SmartFallBehavior implements DmsBehavior {
     const horizSpeed = Math.hypot(s.comVel.x, s.comVel.z);
     // Time to impact for the pelvis.
     const tti = vy < -0.1 ? Math.max(0, s.pelvisHeight - 0.3) / -vy : Infinity;
+    const st = ctx.tune.smartFall;
 
-    if (this.phase === 'airborne' && (tti < 0.28 || (grounded && s.pelvisHeight < 0.8))) this.phase = 'brace';
+    if (this.phase === 'airborne' && (tti < st.braceLead || (grounded && s.pelvisHeight < 0.8))) this.phase = 'brace';
     if (this.phase === 'brace') {
       this.braceTime += dt;
       // Landed: the pelvis is down, or the body rests on something else (an arm, the torso, a knee on a box,
@@ -1348,14 +1359,14 @@ export class SmartFallBehavior implements DmsBehavior {
       for (const bi of LANDING_BODIES) if (rig.bodies[bi].inContact) bodyDown = true;
       this.restTime = bodyDown && s.comVel.length() < 0.4 ? this.restTime + dt : 0;
       if (rig.bodies[B.PELVIS].inContact) {
-        this.phase = horizSpeed > this.rollSpeed ? 'roll' : 'settle';
-      } else if (this.restTime > 0.25 || this.braceTime > this.braceTimeout) {
+        this.phase = horizSpeed > st.rollSpeed ? 'roll' : 'settle';
+      } else if (this.restTime > 0.25 || this.braceTime > st.braceTimeout) {
         this.phase = 'settle';
       }
     }
     if (this.phase === 'roll') {
       this.rollTime += dt;
-      if (this.rollTime > 0.8 || horizSpeed < 0.8) this.phase = 'settle';
+      if (this.rollTime > st.rollTime || horizSpeed < 0.8) this.phase = 'settle';
     }
     this.quiet = this.phase === 'settle' && this.restingQuietly(ctx) ? this.quiet + dt : 0;
 
@@ -1365,13 +1376,15 @@ export class SmartFallBehavior implements DmsBehavior {
     }
     if (this.phase === 'settle') {
       // Soft protective lie: slight curl, arms in.
-      for (const idx of [J.SPINE, J.CHEST]) driveLocal(m[idx], 0.2, 0, 0, 0.3);
-      for (const idx of [J.NECK, J.HEAD]) driveLocal(m[idx], 0.15, 0, 0, 0.3);
+      // (Torso slightly stiffer than the limbs: 1.2 × the lie tone.)
+      const lie = st.settleTone;
+      for (const idx of [J.SPINE, J.CHEST]) driveLocal(m[idx], 0.2, 0, 0, lie * 1.2);
+      for (const idx of [J.NECK, J.HEAD]) driveLocal(m[idx], 0.15, 0, 0, lie * 1.2);
       for (let side = 0; side < 2; side++) {
-        driveLocal(m[side === 0 ? J.SHOULDER_L : J.SHOULDER_R], -0.4, 0, 0, 0.25);
-        driveLocal(m[side === 0 ? J.ELBOW_L : J.ELBOW_R], -0.7, 0, 0, 0.25);
-        driveLocal(m[side === 0 ? J.HIP_L : J.HIP_R], -0.35, 0, 0, 0.25);
-        driveLocal(m[side === 0 ? J.KNEE_L : J.KNEE_R], 0.5, 0, 0, 0.25);
+        driveLocal(m[side === 0 ? J.SHOULDER_L : J.SHOULDER_R], -0.4, 0, 0, lie);
+        driveLocal(m[side === 0 ? J.ELBOW_L : J.ELBOW_R], -0.7, 0, 0, lie);
+        driveLocal(m[side === 0 ? J.HIP_L : J.HIP_R], -0.35, 0, 0, lie);
+        driveLocal(m[side === 0 ? J.KNEE_L : J.KNEE_R], 0.5, 0, 0, lie);
       }
       return;
     }
@@ -1439,7 +1452,7 @@ export class SmartFallBehavior implements DmsBehavior {
    */
   private restingQuietly(ctx: DmsContext): boolean {
     if (settledOnGround(ctx)) return true;
-    if (ctx.sensors.comVel.length() >= 0.34) return false;
+    if (ctx.sensors.comVel.length() >= ctx.tune.catchFall.settleSpeed) return false;
     for (const bi of LANDING_BODIES) if (ctx.rig.bodies[bi].inContact) return true;
     return false;
   }
@@ -1530,8 +1543,9 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
     const fade = THREE.MathUtils.clamp(1 - this.sinceContact / this.holdTime, 0, 1);
     this.fade = fade;
     facing(ctx, this.fwd, this.right);
-    ctx.balance.addLean(0.18 * fade * away.dot(this.fwd), 0.18 * fade * away.dot(this.right));
-    ctx.balance.addHipsOffset(away.x * 0.05 * fade, away.z * 0.05 * fade);
+    const ct = ctx.tune.collision;
+    ctx.balance.addLean(ct.leanAway * fade * away.dot(this.fwd), ct.leanAway * fade * away.dot(this.right));
+    ctx.balance.addHipsOffset(away.x * ct.hipsAway * fade, away.z * ct.hipsAway * fade);
   }
 
   step(ctx: DmsContext, dt: number): void {
@@ -1542,7 +1556,7 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
     const dr = shoulderPos(rig, 1, _v2).distanceToSquared(this.contact);
     this.side = dl <= dr ? 0 : 1;
     if (!(ctx.claimedRegions & (this.side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) && this.fade > 0.05) {
-      reachArm(rig, this.side, this.contact, 0.75 * this.fade + 0.1, false, 0.3);
+      reachArm(rig, this.side, this.contact, ctx.tune.collision.handTone * this.fade + 0.1, false, 0.3);
     }
   }
 
@@ -1584,6 +1598,8 @@ export class CarriedBehavior implements DmsBehavior {
   private chest: DmsTarget | null = null;
   private tone = 0.15;
   private duration = Infinity;
+  /** Feel constants (set by the supervisor to its own `tune`). */
+  tune: DmsTune = DEFAULT_DMS_TUNE;
 
   trigger(msg: CarriedMessage): void {
     if (msg.stop) {
@@ -1592,7 +1608,7 @@ export class CarriedBehavior implements DmsBehavior {
     }
     this.pelvis = msg.pelvis;
     this.chest = msg.chest ?? null;
-    this.tone = THREE.MathUtils.clamp(msg.tone ?? 0.15, 0, 1);
+    this.tone = THREE.MathUtils.clamp(msg.tone ?? this.tune.carried.tone, 0, 1);
     this.duration = msg.duration ?? Infinity;
     this.active = true;
     this.elapsed = 0;
@@ -1678,8 +1694,8 @@ export class UnderwaterBehavior implements DmsBehavior {
     this.elapsed += dt;
     const m = ctx.rig.motors;
     const t = ctx.time;
-    const scull = Math.sin(t * 2.6);
-    const kick = Math.sin(t * 5.2);
+    const scull = Math.sin(t * ctx.tune.underwater.scullRate);
+    const kick = Math.sin(t * ctx.tune.underwater.kickRate);
     for (const idx of [J.SPINE, J.CHEST]) driveLocal(m[idx], 0.05, 0, 0, 0.35);
     driveLocal(m[J.NECK], -0.35, 0, 0, 0.55);
     driveLocal(m[J.HEAD], -0.2, 0, 0, 0.55);

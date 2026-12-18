@@ -11,6 +11,7 @@ import {
   type ArticulatedSensors,
 } from './articulatedBody';
 import type { BalanceController, ControllerPerformance } from './balanceController';
+import type { DmsTune } from './dmsTune';
 
 const B = ARTICULATED_BODY;
 
@@ -118,6 +119,8 @@ export interface DmsContext {
   readonly sensors: ArticulatedSensors;
   readonly env: ArticulatedEnvironment;
   readonly balance: BalanceController;
+  /** This character's feel constants (`DmsSupervisor.tune`); read every step, so edits apply live. */
+  readonly tune: DmsTune;
   readonly time: number;
   /**
    * Bitmask of regions owned this frame by active behaviors of higher priority than the one

@@ -10,6 +10,7 @@ import {
 } from '../src/kits/characters/index';
 import { BalanceController } from '../src/physics/balanceController';
 import { FallOverWallBehavior } from '../src/physics/dmsExtendedBehaviors';
+import { createDmsTune } from '../src/physics/dmsTune';
 
 const DT = 1 / 60;
 const FLAT = { heightAt: () => 0 };
@@ -449,6 +450,7 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
       env: { heightAt: () => 0, boxes: [wall] },
       sensors: rig.computeSensors(),
       balance: new BalanceController(rig),
+      tune: createDmsTune(),
       time: 0,
       claimedRegions: 0,
     };

@@ -76,6 +76,17 @@ export interface BalanceConfig {
    * (rather than shuffling indefinitely, e.g. when too weak to recover). Default `6`.
    */
   maxUnsettledTime: number;
+  /**
+   * Pelvis uprighting assist torque cap (N·m). The orientation gains were re-tuned against it by running every
+   * DMS preset for 25–35 s at several facings until all of them settle standing. Default `520`.
+   */
+  assistMaxTorque: number;
+  /** Seconds of quiet double support (capture point inside the trigger) after which stepping counts as standing. Default `0.3`. */
+  quietSettleTime: number;
+  /** Largest hips shift (m) `addHipsOffset` allows. Default `0.12`. */
+  hipsOffsetMax: number;
+  /** Seconds the COM must stay captured over planted feet before a stepping character counts as standing. Default `0.12`. */
+  recoverHoldTime: number;
 }
 
 export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
@@ -96,6 +107,10 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   armWindmill: true,
   assist: 1,
   maxUnsettledTime: 6,
+  assistMaxTorque: 520,
+  quietSettleTime: 0.3,
+  hipsOffsetMax: 0.12,
+  recoverHoldTime: 0.12,
 };
 
 export interface BalanceTelemetry {
@@ -125,19 +140,8 @@ const KNEES = [J.KNEE_L, J.KNEE_R] as const;
 const ANKLES = [J.ANKLE_L, J.ANKLE_R] as const;
 const FEET = [B.FOOT_L, B.FOOT_R] as const;
 
-/**
- * Pelvis uprighting assist torque cap (N·m). The rig applies the assist as a force inside each substep with
- * implicit damping. The previous once-per-frame velocity kick behaved as a much stiffer controller than its
- * nominal gains, so the orientation gains (1600/44 standing, 1500/40 stepping) and this cap were re-tuned by
- * running every DMS preset for 25–35 s at several facings until all of them settle standing.
- */
-const ASSIST_MAX_TORQUE = 520;
-/** Seconds of quiet double support (capture point inside the trigger) after which stepping counts as standing. */
-const QUIET_SETTLE_TIME = 0.3;
-/** Largest hips shift (m) `addHipsOffset` allows. */
-const HIPS_OFFSET_MAX = 0.12;
-/** Seconds the COM must stay captured over planted feet before a stepping character counts as standing. */
-const RECOVER_HOLD_TIME = 0.12;
+// (The assist torque cap, quiet-settle and recover-hold times and hips-offset limit are `BalanceConfig` fields:
+// `assistMaxTorque`, `quietSettleTime`, `recoverHoldTime`, `hipsOffsetMax`.)
 /** Seconds after settling during which a step needs a 1.6× larger capture-point offset to trigger. */
 const STANDING_SETTLE_TIME = 0.35;
 /**
@@ -165,7 +169,7 @@ export class BalanceController {
   private stableTime = 0;
   /** Seconds since balance last stood quietly (for `maxUnsettledTime`). */
   private unsettledTime = 0;
-  /** Seconds stepping has been quiet on both feet (see QUIET_SETTLE_TIME). */
+  /** Seconds stepping has been quiet on both feet (see `config.quietSettleTime`). */
   private quietTime = 0;
   /** Seconds since entering `'standing'` (step-trigger hysteresis). */
   private standingTime = 0;
@@ -409,7 +413,7 @@ export class BalanceController {
           if (icpOffset < this.config.recoverDist && comSpeedXZ < 0.42 && s.leftFootContact && s.rightFootContact) {
             this.stableTime += safeDt;
             stableCounted = true;
-            if (this.stableTime >= RECOVER_HOLD_TIME) {
+            if (this.stableTime >= this.config.recoverHoldTime) {
               this.state = 'standing';
               this.standingTime = 0;
               this.performance = 'succeeded';
@@ -449,7 +453,7 @@ export class BalanceController {
       if (this.state !== 'standing' && s.leftFootContact && s.rightFootContact &&
         icpOffset < this.config.stepTriggerDist * 0.9 && comSpeedXZ < 0.15) {
         this.quietTime += safeDt;
-        if (this.quietTime > QUIET_SETTLE_TIME) {
+        if (this.quietTime > this.config.quietSettleTime) {
           this.state = 'standing';
           this.standingTime = 0;
           this.performance = 'succeeded';
@@ -475,7 +479,7 @@ export class BalanceController {
   /** Move this frame's `addLean` / `addHipsOffset` / `blockStepsToward` requests into effect, then clear them. */
   private consumeRequests(): void {
     const l = Math.hypot(this.reqHipsX, this.reqHipsZ);
-    const k = l > HIPS_OFFSET_MAX ? HIPS_OFFSET_MAX / l : 1;
+    const k = l > this.config.hipsOffsetMax ? this.config.hipsOffsetMax / l : 1;
     this.hipsX = this.reqHipsX * k;
     this.hipsZ = this.reqHipsZ * k;
     this.blockX = this.reqBlockX;
@@ -531,7 +535,7 @@ export class BalanceController {
     // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
-    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, ASSIST_MAX_TORQUE)) {
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 32 * assist, this.config.assistMaxTorque)) {
       rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX, s.supportCenter.z + this.hipsZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
@@ -610,7 +614,7 @@ export class BalanceController {
     // Root assist (external, scaled by `config.assist`): uprighting torque + height support, plus horizontal
     // braking of COM velocity (clamped to 160 N) to capture momentum after a protective step.
     const assist = this.assistScale();
-    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1500 * assist, 40 * assist, targetPelvisY, 240 * assist, 28 * assist, ASSIST_MAX_TORQUE)) {
+    if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1500 * assist, 40 * assist, targetPelvisY, 240 * assist, 28 * assist, this.config.assistMaxTorque)) {
       rig.setGroundedHorizontalAssist(0, 0, 0, 52 * assist, 160 * assist);
     }
 

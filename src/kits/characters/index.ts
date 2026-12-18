@@ -110,6 +110,16 @@ export {
   type DmsBehaviorRule,
 } from '../../physics/dmsCore';
 export {
+  createDmsTune,
+  DEFAULT_DMS_TUNE,
+  DMS_TUNE_SPECS,
+  DmsTunables,
+  type DmsTunableChange,
+  type DmsTunableSpec,
+  type DmsTune,
+  type DmsTuneGroup,
+} from '../../physics/dmsTune';
+export {
   adaptiveWindmill,
   findLedge,
   WeaponState,
