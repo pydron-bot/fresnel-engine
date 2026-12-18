@@ -39,7 +39,7 @@ import {
   type HumanoidSlot,
   type RagdollMode,
 } from '../../../src/kits/characters/index';
-import { createLab } from '../shell';
+import { createLab, isNarrowLab } from '../shell';
 import { STAGE, startLoading } from '../loading';
 import { FineMotorInspector, type XpbdRigOwner } from './fineMotorInspector';
 import { DmsTuner } from './dmsTuner';
@@ -49,7 +49,11 @@ await load.step('renderer');
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(46, innerWidth / innerHeight, 0.1, 400);
-camera.position.set(0, 3.6, 8.8);
+// High enough to look over the 2.2 m fall-over wall at z = 4.3 (straight on from (0, 3.6, 8.8) it hid the DMS
+// character from the chest down, and still did from the side once a stumble carried it behind the wall's line),
+// slightly right of centre. Phones start closer.
+if (isNarrowLab()) camera.position.set(1.8, 4.3, 5.8);
+else camera.position.set(2.2, 5.4, 7.8);
 
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: (m) => {
@@ -1204,6 +1208,39 @@ inspector = new FineMotorInspector({
 
 // DMS Tuner: live settings, timeline graphs and the event log for the XPBD DMS character (T).
 const tuner = new DmsTuner({ dms: xpbdDms, labBar: document.querySelector<HTMLElement>('.lab-bar') });
+lab.addOverlay(inspector.element);
+lab.addOverlay(tuner.element);
+
+// Phones: with every sheet closed, a small floating bar to pick and trigger presets while watching them.
+const quickBar = document.createElement('div');
+quickBar.className = 'ar-quick';
+quickBar.innerHTML = `<select title="Preset"></select><button title="Trigger preset">▶</button><button title="Reset">↺</button>`;
+const quickSelect = quickBar.querySelector('select')!;
+for (const p of DMS_PRESETS) {
+  const o = document.createElement('option');
+  o.value = p.id;
+  o.textContent = p.label;
+  quickSelect.append(o);
+}
+quickSelect.value = selectedPreset;
+quickSelect.onchange = () => lab.set('dmsPreset', quickSelect.value);
+const [quickRun, quickReset] = quickBar.querySelectorAll('button');
+quickRun.onclick = () => triggerSelectedPreset();
+quickReset.onclick = () => resetAll();
+const quickCss = document.createElement('style');
+quickCss.textContent = `
+  .ar-quick { position: fixed; z-index: 14; left: 8px; right: 8px; bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    display: none; gap: 6px; }
+  .ar-quick.show { display: flex; }
+  .ar-quick select, .ar-quick button { background: rgba(10, 15, 24, 0.85); backdrop-filter: blur(10px); color: #eef4fc;
+    border: 1px solid rgba(255,255,255,0.18); border-radius: 999px; font: 600 13px system-ui, sans-serif; padding: 9px 12px; }
+  .ar-quick select { flex: 1; min-width: 0; }
+  .ar-quick button { width: 46px; }
+  .ar-quick button:first-of-type { background: #2674d8; border-color: #79beff; }
+`;
+document.head.append(quickCss);
+document.body.append(quickBar);
+lab.addOverlay(quickBar);
 
 // Prewarm every mesh/material before the first frame (inspector marker, tether and rotate gizmo included)
 await load.step('shaders');
@@ -1226,6 +1263,27 @@ let simTime = 0;
 let frames = 0;
 let lastCpuMs = 0;
 const followTarget = new THREE.Vector3(0, 1.1, 0);
+
+/**
+ * Centre the camera's target in the part of the screen the bar, panel and drawers leave free (a view offset),
+ * instead of the middle of the canvas: on a phone the bottom sheet covers ~40 % of the screen and the character
+ * ended up behind it or squeezed against the top bar.
+ */
+let lastFrameKey = '';
+function frameSubject(): void {
+  const W = innerWidth;
+  const H = innerHeight;
+  const ins = lab.insets();
+  const cx = (ins.left + (W - ins.right)) / 2;
+  const cy = (ins.top + (H - ins.bottom)) / 2;
+  const dx = Math.round(W / 2 - cx);
+  const dy = Math.round(H / 2 - cy);
+  const key = `${W}x${H}:${dx},${dy}`;
+  if (key === lastFrameKey) return;
+  lastFrameKey = key;
+  if (dx === 0 && dy === 0) camera.clearViewOffset();
+  else camera.setViewOffset(W, H, dx, dy, W, H);
+}
 
 const loop = new EngineLoop({
   probe: pipeline.perf,
@@ -1309,6 +1367,11 @@ const loop = new EngineLoop({
   },
   onRender(dt, alpha, emaMs) {
     for (const d of visibleActors()) d.actor.interpolate(alpha);
+    // Phones: quick bar when no sheet is open; keep its preset in step with the panel's.
+    const showQuick = isNarrowLab() && lab.panel.classList.contains('collapsed') && !tuner.isOpen && !document.body.classList.contains('fm-open');
+    if (showQuick !== quickBar.classList.contains('show')) quickBar.classList.toggle('show', showQuick);
+    if (quickSelect.value !== selectedPreset && document.activeElement !== quickSelect) quickSelect.value = selectedPreset;
+    frameSubject();
     // Gently keep the orbit camera following the active hero (XPBD dummy when active, else Verlet hero)
     const prevTargetX = controls.target.x;
     const prevTargetY = controls.target.y;

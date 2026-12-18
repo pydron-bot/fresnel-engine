@@ -23,6 +23,34 @@ export type ControlSpec =
   | { kind: 'select'; id: string; label: string; value: string; options: { value: string; label: string }[]; reload?: boolean; onChange?: (v: string) => void }
   | { kind: 'buttons'; label?: string; buttons: { id: string; label: string; hotkey?: string; onClick: () => void }[] };
 
+/** Narrow screens (phones): the panel and other drawers become bottom sheets, one at a time. */
+export const isNarrowLab = (): boolean => innerWidth <= 720;
+
+/**
+ * Phones have room for one bottom sheet (the lab panel, the Inspector, the Tuner …): the one that opens claims
+ * it, and the others close. `owner` identifies the sheet; listeners close themselves when another one claims it.
+ */
+export function claimBottomSheet(owner: string): void {
+  if (isNarrowLab()) window.dispatchEvent(new CustomEvent('lab-sheet', { detail: owner }));
+}
+
+/** Call `close` whenever another sheet claims the bottom of a phone screen. Returns an unsubscribe function. */
+export function onBottomSheetClaimed(owner: string, close: () => void): () => void {
+  const fn = (e: Event) => {
+    if ((e as CustomEvent<string>).detail !== owner) close();
+  };
+  window.addEventListener('lab-sheet', fn);
+  return () => window.removeEventListener('lab-sheet', fn);
+}
+
+/** Screen area (CSS px from each edge) covered by the lab's bar and open panels / drawers. */
+export interface LabInsets {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 export interface LabOptions {
   /** Shown as pills that reload the page with `?tier=`. Leave out when the page ignores the tier. */
   tier?: QualityTier;
@@ -43,6 +71,15 @@ export interface Lab {
    * `reload: true` control is off its default, the page reloads with a clean URL instead.
    */
   resetDefaults(): void;
+  /** Also count `el` (a drawer or sheet of the page's own) in {@link insets} while it is visible. */
+  addOverlay(el: HTMLElement): void;
+  /**
+   * How much of the screen the top bar, the panel and registered overlays cover, so a page can frame its subject
+   * in the part that's left (e.g. `camera.setViewOffset` to centre it there).
+   */
+  insets(): LabInsets;
+  /** The lab panel element (a bottom sheet on phones). */
+  readonly panel: HTMLElement;
 }
 
 const TIERS: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
@@ -67,22 +104,38 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
 
   // ---- top bar
   const bar = el('div', 'lab-bar');
-  const back = el('a', 'pill', '← Features');
+  // (`lab-long` text is hidden on phones to keep the bar to one row.)
+  const back = el('a', 'pill', '← <span class="lab-long">Features</span>');
   back.href = '../index.html';
+  back.title = 'All features';
   const backendEl = el('span', 'pill', '…');
   const statsEl = el('span', 'pill lab-stats', `v${ENGINE_VERSION}`);
-  const panelBtn = el('button', 'pill', '☰ Panel');
+  const panelBtn = el('button', 'pill', '☰<span class="lab-long"> Panel</span>');
+  panelBtn.title = 'Controls panel';
   bar.append(back, backendEl);
   if (opts.tier) {
+    const tierHref = (t: string) => {
+      const q = new URLSearchParams(location.search);
+      q.set('tier', t);
+      return `?${q}`;
+    };
     const tiers = el('span', 'lab-tiers');
     for (const t of TIERS) {
       const a = el('a', `pill${t === opts.tier ? ' on' : ''}`, t);
-      const q = new URLSearchParams(location.search);
-      q.set('tier', t);
-      a.href = `?${q}`;
+      a.href = tierHref(t);
       tiers.append(a);
     }
-    bar.append(tiers);
+    // Phones: the same choice as one dropdown pill.
+    const tierSelect = el('select', 'pill lab-tier-select');
+    tierSelect.title = 'Quality tier';
+    for (const t of TIERS) {
+      const o = el('option', undefined, t);
+      o.value = t;
+      tierSelect.append(o);
+    }
+    tierSelect.value = opts.tier;
+    tierSelect.onchange = () => { location.search = tierHref(tierSelect.value).slice(1); };
+    bar.append(tiers, tierSelect);
   }
   bar.append(panelBtn, statsEl);
 
@@ -109,8 +162,16 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
   };
   tabControls.onclick = () => showTab('controls');
   tabAbout.onclick = () => showTab('about');
-  panelBtn.onclick = () => panel.classList.toggle('collapsed');
-  if (innerWidth <= 720) panel.classList.add('collapsed');
+  panelBtn.onclick = () => {
+    panel.classList.toggle('collapsed');
+    if (!panel.classList.contains('collapsed')) claimBottomSheet('panel');
+  };
+  onBottomSheetClaimed('panel', () => panel.classList.add('collapsed'));
+  if (isNarrowLab()) panel.classList.add('collapsed');
+  const syncPanelBtn = () => panelBtn.classList.toggle('on', !panel.classList.contains('collapsed'));
+  new MutationObserver(syncPanelBtn).observe(panel, { attributes: true, attributeFilter: ['class'] });
+  syncPanelBtn();
+  const overlays: HTMLElement[] = [];
   if (params.get(TAB_KEY) === 'about') showTab('about');
 
   // ---- about tab
@@ -291,6 +352,27 @@ export function createLab(slug: string, controls: ControlSpec[], opts: LabOption
 
   return {
     info,
+    panel,
+    addOverlay: (o) => { overlays.push(o); },
+    insets: () => {
+      const W = innerWidth;
+      const H = innerHeight;
+      const out: LabInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+      // The bar's own background is transparent: only its pills cover anything.
+      for (const p of bar.children) {
+        const r = (p as HTMLElement).getBoundingClientRect();
+        if (r.height > 0) out.top = Math.max(out.top, r.bottom);
+      }
+      for (const o of [panel, ...overlays]) {
+        if (!o.isConnected || o.offsetParent === null) continue;
+        const r = o.getBoundingClientRect();
+        if (r.width < 1 || r.height < 1) continue;
+        if (r.width > W * 0.6 && r.bottom > H - 40) out.bottom = Math.max(out.bottom, H - r.top);
+        else if (r.left < W * 0.4) out.left = Math.max(out.left, r.right);
+        else out.right = Math.max(out.right, W - r.left);
+      }
+      return out;
+    },
     setBackend: (name) => { backendEl.textContent = name; },
     setStats: (text) => { statsEl.textContent = `v${ENGINE_VERSION} · ${text}`; },
     apply() {

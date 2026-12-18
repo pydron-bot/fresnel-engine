@@ -11,6 +11,10 @@
 - **Aim correction:** pointing / pistol arms sagged ~6–7° under gravity; `AimCorrector` integrates the vertical error (`arms.aimCorrection`, `arms.aimCorrectionMax`): ~1–3°.
 - `docs/dms-baseline.json` rewritten: shove 96 %, knockdown / shot / dropped / ledge 100 %, no re-falls (24 runs, seed 1).
 
+### Feature pages on phones
+- **Every feature page:** on phones the top bar is one row (tier dropdown, short labels) with the stats on a thin line under it, and the panel is a shorter bottom sheet without the title block. Only one bottom sheet is open at a time (`claimBottomSheet` / `onBottomSheetClaimed` in `examples/features/shell.ts`); `lab.insets()` reports what the bar, panel and drawers cover so a page can frame its subject in what's left.
+- **Active ragdolls & DMS:** the camera looks over the fall-over wall (it hid the DMS character from the chest down on every device), starts closer on phones, and centres its target in the free part of the screen (view offset from `lab.insets()`); a phone quick bar (preset · ▶ · ↺) shows when no sheet is open; the Tuner and Inspector share the bottom sheet and the Tuner's graphs fit a phone.
+
 ## 7.13.0
 
 ### DMS tuning tools: settings registry, event log, live tuner & graphs, batch runner

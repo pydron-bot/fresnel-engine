@@ -24,6 +24,7 @@
 import * as THREE from 'three/webgpu';
 import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
+import { claimBottomSheet, onBottomSheetClaimed } from '../shell';
 import {
   ARTICULATED_BODY,
   RAGDOLL_JOINTS,
@@ -424,8 +425,18 @@ export class FineMotorInspector {
       }).observe(opts.labPanel, { attributes: true, attributeFilter: ['class'] });
     }
 
+    // Phones: one bottom sheet at a time (the lab panel, this, the DMS Tuner).
+    onBottomSheetClaimed('inspector', () => {
+      if (this.isOpen && this.isNarrow()) this.setOpen(false);
+    });
+
     this.rebuildBody();
     this.bindPointerEvents();
+  }
+
+  /** The inspector drawer (for the lab's screen insets). */
+  get element(): HTMLElement {
+    return this.panel;
   }
 
   /** Call once after `pipeline.prewarm()`: hides the rotate gizmo that was attached for shader compilation. */
@@ -447,6 +458,7 @@ export class FineMotorInspector {
     document.body.classList.toggle('fm-open', open);
     this.markerMesh.visible = open;
     if (open && this.isNarrow()) this.opts.labPanel?.classList.add('collapsed');
+    if (open) claimBottomSheet('inspector');
     if (!open) this.endDrag();
     if (open) this.rebuildBody();
     this.syncGizmo();

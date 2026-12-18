@@ -19,6 +19,7 @@ import {
   type DmsSeries,
   type DmsSupervisor,
 } from '../../../src/kits/characters/index';
+import { claimBottomSheet, isNarrowLab, onBottomSheetClaimed } from '../shell';
 
 export interface DmsTunerOptions {
   readonly dms: DmsSupervisor;
@@ -40,6 +41,8 @@ const STATE_NAMES = ['standing', 'stepping', 'stumbling', 'fallen'];
 
 interface PlotDef {
   readonly label: string;
+  /** For the narrow (phone) gutter. */
+  readonly short?: string;
   readonly min: number;
   readonly max: number;
   readonly unit: string;
@@ -50,11 +53,11 @@ interface PlotDef {
 const PLOTS: Readonly<Record<DmsSeries, PlotDef>> = {
   time: { label: 'Time', min: 0, max: 1, unit: 's' },
   balanceState: { label: 'Balance state', min: 0, max: 3, unit: '' },
-  icpOffset: { label: 'Capture point offset', min: 0, max: 0.6, unit: 'm', ref: { key: 'balance.stepTriggerDist', label: 'step trigger' } },
-  pelvisHeight: { label: 'Pelvis height', min: 0, max: 1.2, unit: 'm', ref: { key: 'balance.fallPelvisHeight', label: 'fall height' } },
+  icpOffset: { label: 'Capture point offset', short: 'ICP offset', min: 0, max: 0.6, unit: 'm', ref: { key: 'balance.stepTriggerDist', label: 'step trigger' } },
+  pelvisHeight: { label: 'Pelvis height', short: 'Pelvis h.', min: 0, max: 1.2, unit: 'm', ref: { key: 'balance.fallPelvisHeight', label: 'fall height' } },
   comSpeed: { label: 'COM speed', min: 0, max: 4, unit: 'm/s' },
-  upright: { label: 'Torso upright', min: -1, max: 1, unit: '', ref: { key: 'balance.fallUprightDot', label: 'fall upright' } },
-  blendingJoints: { label: 'Joints blending', min: 0, max: 14, unit: '' },
+  upright: { label: 'Torso upright', short: 'Upright', min: -1, max: 1, unit: '', ref: { key: 'balance.fallUprightDot', label: 'fall upright' } },
+  blendingJoints: { label: 'Joints blending', short: 'Blending', min: 0, max: 14, unit: '' },
   pinForceL: { label: 'Grab force L', min: 0, max: 1000, unit: 'N' },
   pinForceR: { label: 'Grab force R', min: 0, max: 1000, unit: 'N' },
 };
@@ -117,9 +120,20 @@ function injectStyles(): void {
     .dt-events div { white-space: pre-wrap; border-bottom: 1px solid rgba(255,255,255,0.04); padding: 1px 0; }
     .dt-events .start { color: #86efac; } .dt-events .end { color: #fca5a5; } .dt-events .message { color: #93c5fd; } .dt-events .balance { color: #fde68a; }
     @media (max-width: 720px) {
-      .dt-panel { left: 6px; right: 6px !important; height: 52vh; }
-      .dt-groups { width: 118px; }
-      .dt-rows { grid-template-columns: 1fr; }
+      .dt-panel { left: 6px; right: 6px !important; bottom: max(6px, env(safe-area-inset-bottom, 6px)); height: 44vh; border-radius: 12px; }
+      .dt-head { padding: 4px 6px; gap: 6px; }
+      .dt-head h2, .dt-live { display: none; }
+      .dt-head .dt-tabs { flex: 1; }
+      .dt-tabs button { flex: 1; padding: 6px 4px; }
+      .dt-groups { width: 104px; padding: 4px; }
+      .dt-groups button { font-size: 11.5px; padding: 3px 4px; }
+      .dt-rows { grid-template-columns: 1fr; padding: 2px 8px 8px; }
+      .dt-tools { padding: 4px 6px; gap: 4px; }
+      .dt-tools select, .dt-tools input[type=search] { font-size: 11.5px; padding: 3px 6px; max-width: 46%; }
+      .dt-tools button { padding: 3px 7px; font-size: 11px; }
+      .dt-tools .dt-wide { display: none; }
+      .dt-events { font-size: 10.5px; padding: 4px 6px; }
+      .dt-tip { font-size: 10px; max-width: 280px; white-space: pre-wrap; }
     }
   `;
   document.head.appendChild(st);
@@ -305,7 +319,7 @@ export class DmsTuner {
       this.heatMode,
       this.windowSel,
       this.freezeBtn,
-      btn('Export CSV', 'Download the recorded history as CSV', () => this.download('dms-history.csv', this.recorder.toCSV(JOINT_NAMES), 'text/csv')),
+      Object.assign(btn('Export CSV', 'Download the recorded history as CSV', () => this.download('dms-history.csv', this.recorder.toCSV(JOINT_NAMES), 'text/csv')), { className: 'dt-wide' }),
     );
     const gwrap = el('div', 'dt-graph');
     this.canvas = el('canvas');
@@ -346,6 +360,10 @@ export class DmsTuner {
     this.buildRows();
     this.setTab('tune');
 
+    onBottomSheetClaimed('tuner', () => {
+      if (this.open && isNarrowLab()) this.setOpen(false);
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyT' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const t = e.target as HTMLElement | null;
@@ -358,11 +376,19 @@ export class DmsTuner {
     return this.open;
   }
 
+  /** The tuner drawer (for the lab's screen insets). */
+  get element(): HTMLElement {
+    return this.panel;
+  }
+
   setOpen(open: boolean): void {
     this.open = open;
     this.panel.classList.toggle('open', open);
     this.toggleBtn.classList.toggle('on', open);
-    if (open) this.refreshValues(true);
+    if (open) {
+      claimBottomSheet('tuner');
+      this.refreshValues(true);
+    }
   }
 
   setTab(t: Tab): void {
@@ -592,7 +618,7 @@ export class DmsTuner {
       else if (t < tStart) break;
       k0 = k;
     }
-    const gutter = 112;
+    const gutter = W < 520 ? 76 : 112;
     const plotW = W - gutter - 8;
     const xOf = (t: number) => gutter + ((t - tStart) / span) * plotW;
     const tOf = (x: number) => tStart + ((x - gutter) / plotW) * span;
@@ -672,9 +698,9 @@ export class DmsTuner {
       const top = y;
       g.strokeStyle = 'rgba(255,255,255,0.08)';
       g.strokeRect(gutter, top, plotW, plotH);
-      label(p.label, top + 7, '#cfe0f4');
-      label(`${p.max} ${p.unit}`, top + plotH - 16);
-      label(`${p.min}`, top + plotH - 5);
+      // Title with its range, wrapped into the gutter: separate min / max labels collided on narrow screens.
+      label(gutter < 100 ? (p.short ?? p.label) : p.label, top + 7, '#cfe0f4');
+      label(`${p.min}–${p.max}${p.unit ? ` ${p.unit}` : ''}`, top + 20);
       const yOf = (v: number) => top + plotH - ((Math.min(p.max, Math.max(p.min, v)) - p.min) / (p.max - p.min)) * plotH;
       if (p.ref) {
         const rv = p.ref.key && this.dms.tunables.has(p.ref.key) ? this.dms.tunables.get(p.ref.key) : p.ref.value;
@@ -729,7 +755,11 @@ export class DmsTuner {
       y += heatRowH;
     }
     g.font = '10.5px system-ui, sans-serif';
-    label(mode === 'load' ? 'red = saturated' : 'error 0 → 0.6 rad', heatTop - 5, '#5d7189');
+    // Heatmap legend at the right end of the time axis (the gutter is full of joint names).
+    g.textAlign = 'right';
+    g.fillStyle = '#5d7189';
+    g.fillText(mode === 'load' ? 'joints: red = saturated' : 'joints: error 0 → 0.6 rad', W - 8, heatTop - 4);
+    g.textAlign = 'left';
 
     // Time axis ticks
     g.fillStyle = '#5d7189';
