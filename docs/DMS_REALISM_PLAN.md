@@ -71,6 +71,13 @@ Cheapest visible win.
 
 **Done when:** step onset latency in the realism score is in range, shove success stays ≥ baseline − 1 run.
 
+*Done (first cut, `feat/dms-sense-delay`): `sense.stepDelay` 0.15 s, `sense.voluntaryDelay` 0.05 s, `sense.noise`
+0.001 m, `shotArms.reachDelay` 0.2 s. Step onset 0.05 → 0.21 s; realism score 50 → 80 %; shove 96 % (seed 1). Pooled
+over seeds 1 / 1001 / 2001, shove + ledge success is 567 vs 588 (sum of six percentages), ≈ 0.8 run per suite below
+no delay; seed 1001 alone loses 4 shove runs. Not done: `voluntaryDelay` in the human 0.10–0.15 s range (needs Phase 3:
+the assist and foot placement depend on fresh state), and `reflexDelay` (no reflex stiffening to delay until Phase 2's
+co-contraction). A forward model (extrapolating the delayed state) was tried and made shove success worse.*
+
 ## Phase 2 — Muscle model (G2, G3)
 
 In `solveJointMotor` and the joint table:

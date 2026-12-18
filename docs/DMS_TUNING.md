@@ -119,6 +119,22 @@ A metric scores when it has a range and a value; the score is the share in range
 `DMS_REALISM_REFERENCES` (`src/physics/dmsRealism.ts`) are approximate literature values**: each names the source to
 take the real figures from, and should be replaced from it before you tune against that metric.
 
+### Sensorimotor delay (`sense.*`)
+
+Balance acts on what it sensed a moment ago, not on the current frame (`BalanceSenseConfig`, realism plan Phase 1):
+
+| tunable | default | what it delays |
+|---|---|---|
+| `sense.stepDelay` | 0.15 s | the protective-step decision (human step initiation ≈ 0.2–0.3 s to foot-off) |
+| `sense.voluntaryDelay` | 0.05 s | stepping decisions, foot placement and standing correction (human ≈ 0.1–0.15 s) |
+| `sense.noise` | 0.001 m | noise on the sensed COM (velocity 4× per second); seeded, so batch runs stay deterministic |
+| `shotArms.reachDelay` | 0.2 s | the hand reaching for a wound |
+
+Foot contacts and fall detection are never delayed. A step is judged only once the delayed view includes its
+landing (otherwise a mid-swing view orders a needless next step). Set all three `sense.*` to `0` for the old
+instant sensing. `voluntaryDelay` above ~0.05 s still costs too many shoves (0.1 s: shove 88 %) while the pelvis
+assist and SIMBICON foot placement need fresh state; raising it to the human range is part of Phase 3.
+
 `--baseline` fails (exit 1) when the score drops or a metric that was in range leaves it. Rewrite the baseline with
 `--realism --write-baseline docs/dms-realism-baseline.json` when a change improves realism.
 

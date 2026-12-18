@@ -68,9 +68,12 @@ export {
   ARTICULATED_PIN_SLOTS,
 } from '../../physics/articulatedBody';
 export {
+  BALANCE_SENSE_MAX_DELAY,
   BalanceController,
   DEFAULT_BALANCE_CONFIG,
+  DEFAULT_BALANCE_SENSE,
   type BalanceConfig,
+  type BalanceSenseConfig,
   type BalanceState,
   type BalanceTelemetry,
   type ControllerPerformance,

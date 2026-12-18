@@ -5,6 +5,7 @@ import {
   ARTICULATED_JOINT,
   ArticulatedHumanoid,
   BalanceController,
+  DEFAULT_BALANCE_SENSE,
 } from '../src/kits/characters/index';
 
 describe('BalanceController (Phase 1 SIMBICON + Capture-Point)', () => {
@@ -152,6 +153,8 @@ function settled(frames = 90): { rig: ArticulatedHumanoid; bal: BalanceControlle
 describe('BalanceController — Phase 1 state hygiene regressions', () => {
   it('plant-phase recovery inside [0.85, 1) × recoverDist settles instead of stalling', () => {
     const { rig, bal } = settled();
+    // Exact, instant sensing: this checks the recovery arithmetic on a frozen capture point (noise would move it).
+    Object.assign(bal.sense, { stepDelay: 0, voluntaryDelay: 0, noise: 0 });
     bal.update(rig, 1 / 60);
     const icp = bal.getTelemetry().icpOffset;
     expect(icp).toBeGreaterThan(1e-5);
@@ -211,5 +214,38 @@ describe('BalanceController — Phase 1 state hygiene regressions', () => {
     // Once the hold runs out with the feet still pointing the old way, standing follows the feet again.
     for (let i = 0; i < 150; i++) bal.update(rig, 1 / 60);
     expect(Math.abs(bal.currentFacingYaw)).toBeLessThan(0.4);
+  });
+});
+
+describe('BalanceController — sensorimotor delay (realism plan Phase 1)', () => {
+  it('a push is not acted on until the step delay has passed', () => {
+    const frames = (stepDelay: number) => {
+      const rig = new ArticulatedHumanoid();
+      rig.resetStanding(0, 0, 0, 0);
+      const bal = new BalanceController(rig, {}, { stepDelay, voluntaryDelay: 0, noise: 0 });
+      for (let i = 0; i < 90; i++) {
+        bal.update(rig, 1 / 60);
+        rig.step(1 / 60, { heightAt: () => 0 });
+      }
+      for (let i = 0; i < 8; i++) rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(0, 0, 10));
+      for (let f = 1; f <= 60; f++) {
+        bal.update(rig, 1 / 60);
+        if (bal.state !== 'standing') return f;
+        rig.step(1 / 60, { heightAt: () => 0 });
+      }
+      return Infinity;
+    };
+    const instant = frames(0);
+    const delayed = frames(0.15);
+    expect(instant).toBeLessThan(10);
+    expect(delayed - instant).toBeGreaterThanOrEqual(8);
+  });
+
+  it('defaults are delayed and noisy; zero restores instant sensing', () => {
+    expect(DEFAULT_BALANCE_SENSE.stepDelay).toBeGreaterThan(0);
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const bal = new BalanceController(rig, {}, { stepDelay: 0, voluntaryDelay: 0, noise: 0 });
+    expect(bal.sense).toEqual({ stepDelay: 0, voluntaryDelay: 0, noise: 0 });
   });
 });

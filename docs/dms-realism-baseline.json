@@ -4,37 +4,37 @@
   "metrics": [
     {
       "id": "swayRms",
-      "value": 1.3700802372305805,
+      "value": 1.5142343065827286,
       "samples": 24,
       "range": [
         1.5,
         6
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "swaySpeed",
-      "value": 1.901219994310698,
+      "value": 2.218361139204343,
       "samples": 24,
       "range": [
         2,
         8
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "stepOnset",
-      "value": 0.05,
+      "value": 0.20833333333333334,
       "samples": 34,
       "range": [
         0.2,
         0.4
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "firstStepLength",
-      "value": 0.6514307289663542,
+      "value": 0.35530481104029377,
       "samples": 34,
       "range": [
         0.2,
@@ -54,7 +54,7 @@
     },
     {
       "id": "fallThreshold",
-      "value": 1.7816819335944682,
+      "value": 1.3656601950443017,
       "samples": 48,
       "range": [
         1,
@@ -78,8 +78,8 @@
     },
     {
       "id": "fallDuration",
-      "value": 0.8833333333333333,
-      "samples": 5,
+      "value": 0.7416666666666667,
+      "samples": 12,
       "range": [
         0.6,
         1.2
@@ -88,8 +88,8 @@
     },
     {
       "id": "headImpactSpeed",
-      "value": 6.669253279463722,
-      "samples": 5,
+      "value": 4.195710217353511,
+      "samples": 13,
       "range": [
         0,
         3
@@ -108,7 +108,7 @@
     },
     {
       "id": "assistPower",
-      "value": 58.39146329003807,
+      "value": 66.93088842056504,
       "samples": 96,
       "range": [
         0,
@@ -117,7 +117,7 @@
       "inRange": false
     }
   ],
-  "score": 0.5,
+  "score": 0.8,
   "scored": 10,
   "tune": {}
 }
