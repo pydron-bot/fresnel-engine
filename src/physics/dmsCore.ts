@@ -146,6 +146,62 @@ export interface DmsBehavior {
 }
 
 /**
+ * Fixed-timestep clock shared by the DMS controllers (`DmsSupervisor`, `DmsHybridTracker`, `DmsLearnedTracker`):
+ * accumulates frame time and runs whole steps of `fixedStep`, so the same input plays out the same at any frame
+ * rate. `fixedStep` 0 runs one step of each frame's `dt` instead.
+ */
+export class FixedStepClock {
+  /** Frame time not yet simulated (s). */
+  accumulator = 0;
+
+  constructor(
+    /** Step size (s); 0 = step by each frame's `dt`. */
+    public fixedStep = 1 / 60,
+    /** Most steps one `advance` may run; older backlog is dropped (no spiral after a hitch). */
+    public maxStepsPerFrame = 4,
+  ) {}
+
+  /**
+   * Add `dt` of frame time and call `step(h)` once per whole fixed step (or once with `dt` when `fixedStep` is
+   * 0). `step` may return `true` to stop early (e.g. a maneuver finished). Returns the steps run.
+   */
+  advance(dt: number, step: (h: number) => boolean | void): number {
+    const h = this.fixedStep;
+    if (!(h > 0)) {
+      this.accumulator = 0;
+      step(dt);
+      return 1;
+    }
+    this.accumulator += Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.25) : 0;
+    const max = Math.max(1, Math.floor(this.maxStepsPerFrame));
+    // Tolerance so 1/60 + 1/60 + … (or 2 × 1/120) counts as whole steps despite rounding.
+    const eps = h * 1e-6;
+    let n = 0;
+    while (this.accumulator >= h - eps && n < max) {
+      this.accumulator = Math.max(0, this.accumulator - h);
+      n++;
+      if (step(h) === true) {
+        this.accumulator = 0;
+        return n;
+      }
+    }
+    // Behind by more than `max` steps: drop the backlog rather than chase it.
+    if (this.accumulator >= h - eps) this.accumulator %= h;
+    return n;
+  }
+
+  /** How far (0..1) frame time has run past the last step: render with `rig.poseHumanoidRig(bones, alpha)`. */
+  get alpha(): number {
+    const h = this.fixedStep;
+    return h > 0 ? Math.min(1, Math.max(0, this.accumulator / h)) : 1;
+  }
+
+  reset(): void {
+    this.accumulator = 0;
+  }
+}
+
+/**
  * Something a behavior can look at, aim at or lean toward: a fixed world point, anything with
  * `getWorldPosition` (e.g. a `THREE.Object3D`, which may move), or a function returning a world point.
  */

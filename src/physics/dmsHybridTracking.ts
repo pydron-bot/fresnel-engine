@@ -25,6 +25,7 @@ import {
   type ArticulatedEnvironment,
   type ArticulatedHumanoid,
 } from './articulatedBody';
+import { FixedStepClock } from './dmsCore';
 import { DMS_REGION } from './dmsSupervisor';
 
 const B = ARTICULATED_BODY;
@@ -262,6 +263,11 @@ export interface HybridTrackingTelemetry {
  */
 export class DmsHybridTracker {
   readonly config: HybridTrackerConfig;
+  /**
+   * Fixed-step clock: `step(dt)` runs whole 1/60 s steps so tracking plays out the same at any frame rate
+   * (`clock.fixedStep = 0` steps by `dt`). Pose with `poseBlendedHumanoidRig(…, clock.alpha)` between steps.
+   */
+  readonly clock = new FixedStepClock();
   readonly modifiers: LocomotionModifiers;
   readonly fel: FeedbackErrorLearner;
 
@@ -310,6 +316,17 @@ export class DmsHybridTracker {
     phase: number,
     animBones?: Readonly<Record<HumanoidBone, THREE.Object3D>>,
     env: ArticulatedEnvironment = {},
+  ): number {
+    return this.clock.advance(dt, (h) => this.simulate(rig, h, phase, animBones, env));
+  }
+
+  /** One fixed step of tracking + XPBD. */
+  private simulate(
+    rig: ArticulatedHumanoid,
+    dt: number,
+    phase: number,
+    animBones: Readonly<Record<HumanoidBone, THREE.Object3D>> | undefined,
+    env: ArticulatedEnvironment,
   ): void {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     // Only use partialUpper masking when animBones are actually provided; otherwise fall back to fullActive
@@ -423,6 +440,7 @@ export class DmsHybridTracker {
     animBones: Readonly<Record<HumanoidBone, THREE.Object3D>>,
     outBones: Readonly<Record<HumanoidBone, THREE.Object3D>>,
     blendWeight = 1.0,
+    alpha = 1,
   ): void {
     const w = THREE.MathUtils.clamp(blendWeight, 0, 1);
     const physicsMask = this.config.mode === 'partialUpper' ? DMS_REGION.UPPER : DMS_REGION.FULL;
@@ -438,16 +456,18 @@ export class DmsHybridTracker {
       return;
     }
 
-    // Cache rigid body world quaternions
-    for (let i = 0; i < B.COUNT; i++) this.worldQuats[i].copy(rig.bodies[i].quat);
+    // Cache rigid body world quaternions (`alpha` of the way through the last step, for fixed-step rendering)
+    for (let i = 0; i < B.COUNT; i++) rig.getInterpolatedTransform(i, alpha, this.v2, this.worldQuats[i]);
 
     // If fullActive, blend hips in root-local space so non-identity `animBones.root` is not applied twice
     if (physicsMask & DMS_REGION.LOWER) {
       const pelvis = rig.bodies[B.PELVIS];
-      this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvis.quat).add(pelvis.pos);
+      const pelvisQuat = this.worldQuats[B.PELVIS];
+      rig.getInterpolatedTransform(B.PELVIS, alpha, this.v2, pelvisQuat);
+      this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvisQuat).add(this.v2);
       this.qTmp.copy(outBones.root.quaternion).invert();
       this.v1.sub(outBones.root.position).applyQuaternion(this.qTmp);
-      this.qPhys.copy(this.qTmp).multiply(pelvis.quat);
+      this.qPhys.copy(this.qTmp).multiply(pelvisQuat);
       outBones.hips.position.lerp(this.v1, w);
       outBones.hips.quaternion.slerp(this.qPhys, w);
     }

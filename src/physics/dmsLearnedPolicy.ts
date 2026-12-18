@@ -30,6 +30,7 @@ import {
   type ArticulatedHumanoid,
   type ArticulatedSensors,
 } from './articulatedBody';
+import { FixedStepClock } from './dmsCore';
 
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
@@ -605,6 +606,11 @@ const MAX_RESIDUAL_RAD = 0.45;
  * residual feedback stabilizer.
  */
 export class DmsLearnedTracker {
+  /**
+   * Fixed-step clock: `step(dt)` runs whole 1/60 s steps so a maneuver plays out the same at any frame rate
+   * (`clock.fixedStep = 0` steps by `dt`). Pose with `rig.poseHumanoidRig(bones, clock.alpha)` between steps.
+   */
+  readonly clock = new FixedStepClock();
   readonly manifold = new LatentMotionManifold();
   readonly policy: TinyMlpPolicy;
   readonly style: LearnedStyleParams;
@@ -646,6 +652,7 @@ export class DmsLearnedTracker {
     this.active = true;
     this.maneuver = maneuver;
     this.phase = 0;
+    this.clock.reset();
     this.hasVaultPin = false;
     this.vaultPinLatched = false;
     rig.clearPin(VAULT_PIN_SLOT);
@@ -687,9 +694,19 @@ export class DmsLearnedTracker {
     rig.clearPin(VAULT_PIN_SLOT);
   }
 
-  /** Step one frame of manifold + MLP residual control + XPBD physics. Returns `true` when complete. */
+  /**
+   * Advance by `dt` of frame time (whole fixed steps of manifold + MLP residual control + XPBD physics). Returns
+   * `true` once the maneuver is complete.
+   */
   step(rig: ArticulatedHumanoid, dt: number, env: ArticulatedEnvironment = {}): boolean {
     if (!this.active) return true;
+    let done = false;
+    this.clock.advance(dt, (h) => (done = this.simulate(rig, h, env)));
+    return done;
+  }
+
+  /** One fixed step. Returns `true` when the maneuver completes. */
+  private simulate(rig: ArticulatedHumanoid, dt: number, env: ArticulatedEnvironment): boolean {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     const speed = THREE.MathUtils.clamp(this.style.speed, 0.5, 1.6);
     this.phase = Math.min(1, this.phase + (safeDt * speed) / this.duration);

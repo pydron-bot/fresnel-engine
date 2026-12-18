@@ -40,6 +40,7 @@ import {
 import {
   DMS_BEHAVIOR_RULES,
   DMS_REGION,
+  FixedStepClock,
   dmsGroundHeightAt,
   resolveDmsTarget,
   type DmsBehavior,
@@ -1582,8 +1583,10 @@ export class DmsSupervisor {
   private readonly blendTime = (from: number, to: number): number => this.handOverTime(from, to);
 
   private time = 0;
-  /** Frame time not yet simulated (`fixedStep` mode). */
-  private accumulator = 0;
+  /** Fixed-step clock (driven by `config.fixedStep` / `maxStepsPerFrame`). */
+  private readonly clock = new FixedStepClock();
+  private readonly simulateStep = (h: number): void => this.simulate(h, this.stepEnv);
+  private stepEnv: ArticulatedEnvironment = {};
   private getUpAttempts = 0;
   private gaveUpGettingUp = false;
   private health = 1;
@@ -1763,7 +1766,7 @@ export class DmsSupervisor {
     this.balance.reset(desiredYaw);
     this.bBalance.onEnter(this.ctx);
     this.blend.reset();
-    this.accumulator = 0;
+    this.clock.reset();
     this.syncEvents('reset');
   }
 
@@ -2299,25 +2302,10 @@ export class DmsSupervisor {
    * (at most `maxStepsPerFrame`), or one step of `dt` when `fixedStep` is 0. Returns the steps run.
    */
   step(dt: number, envIn: ArticulatedEnvironment = {}): number {
-    const h = this.config.fixedStep;
-    if (!(h > 0)) {
-      this.accumulator = 0;
-      this.simulate(dt, envIn);
-      return 1;
-    }
-    this.accumulator += Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, 0.25) : 0;
-    const max = Math.max(1, Math.floor(this.config.maxStepsPerFrame));
-    // Tolerance so 1/60 + 1/60 + … (or 2 × 1/120) counts as whole steps despite rounding.
-    const eps = h * 1e-6;
-    let n = 0;
-    while (this.accumulator >= h - eps && n < max) {
-      this.simulate(h, envIn);
-      this.accumulator = Math.max(0, this.accumulator - h);
-      n++;
-    }
-    // Behind by more than `max` steps: drop the backlog rather than chase it.
-    if (this.accumulator >= h - eps) this.accumulator %= h;
-    return n;
+    this.clock.fixedStep = this.config.fixedStep;
+    this.clock.maxStepsPerFrame = this.config.maxStepsPerFrame;
+    this.stepEnv = envIn;
+    return this.clock.advance(dt, this.simulateStep);
   }
 
   /**
@@ -2326,8 +2314,7 @@ export class DmsSupervisor {
    * is smooth at any frame rate. `1` when `fixedStep` is 0.
    */
   get interpolationAlpha(): number {
-    const h = this.config.fixedStep;
-    return h > 0 ? THREE.MathUtils.clamp(this.accumulator / h, 0, 1) : 1;
+    return this.config.fixedStep > 0 ? this.clock.alpha : 1;
   }
 
   /** One supervisor step: behavior arbitration, motor targets, then the XPBD rig. */

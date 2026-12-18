@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import {
   ARTICULATED_BODY as B,
   ArticulatedHumanoid,
+  DmsHybridTracker,
+  DmsLearnedTracker,
   DmsSupervisor,
 } from '../src/kits/characters/index';
 import { buildHumanoidRig } from '../src/assets/humanoid/rig';
@@ -103,5 +105,33 @@ describe('DMS fixed-step supervisor', () => {
     rig.resetStanding(5, 0, 5, 0);
     rig.getInterpolatedTransform(B.PELVIS, 0, pos, quat);
     expect(pos.distanceTo(rig.bodies[B.PELVIS].pos)).toBeLessThan(1e-9);
+  });
+
+  it('the learned and hybrid trackers are frame-rate independent too', () => {
+    const learned = (dt: number) => {
+      const rig = new ArticulatedHumanoid();
+      rig.resetStanding(0, 0, 0, 0);
+      const t = new DmsLearnedTracker();
+      t.start(rig, 'diveRoll', 0);
+      let frames = 0;
+      while (!t.step(rig, dt) && frames < 1000) frames++;
+      for (let i = 0; i < 30; i++) rig.step(1 / 60);
+      return rig.bodies[B.PELVIS].pos.toArray();
+    };
+    const l60 = learned(1 / 60);
+    expect(learned(1 / 30)).toEqual(l60);
+    expect(learned(1 / 144)).toEqual(l60);
+
+    const hybrid = (dt: number) => {
+      const rig = new ArticulatedHumanoid();
+      rig.resetStanding(0, 0, 0, 0);
+      const t = new DmsHybridTracker();
+      let steps = 0;
+      while (steps < 120) steps += t.step(rig, dt, 0.25);
+      return rig.bodies[B.PELVIS].pos.toArray();
+    };
+    const h60 = hybrid(1 / 60);
+    expect(hybrid(1 / 30)).toEqual(h60);
+    expect(hybrid(1 / 144)).toEqual(h60);
   });
 });

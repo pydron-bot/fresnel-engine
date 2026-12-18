@@ -1285,7 +1285,7 @@ const loop = new EngineLoop({
           xpbdDmsEnabled = true;
           xpbdDms.reset(xpbdPelvisYaw());
         }
-        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones, xpbdLearnedEnabled ? learnedTracker.clock.alpha : 1);
       } else if (xpbdHybridEnabled) {
         hybridMixer.update(scaledDt);
         hybridAnimRig.root.updateMatrixWorld(true);
@@ -1295,7 +1295,7 @@ const loop = new EngineLoop({
         hybridTracker.modifiers.fatigue = Number(lab.get('modFatigue'));
         hybridTracker.modifiers.surfaceDrag = Number(lab.get('modDrag'));
         hybridTracker.step(xpbdSim, scaledDt, hybridPhase, hybridAnimRig.bones, xpbdEnv);
-        hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
+        hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0, hybridTracker.clock.alpha);
       } else if (xpbdDmsEnabled) {
         // Fixed-step supervisor: slow motion runs fewer 1/60 s steps, so pose between them.
         xpbdDms.step(scaledDt, xpbdEnv);
