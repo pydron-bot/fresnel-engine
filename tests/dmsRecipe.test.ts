@@ -127,4 +127,18 @@ describe('DMS recipes', () => {
     dms.send('stopRecipe');
     expect(dms.isActive('recipe')).toBe(false);
   });
+
+  it('driveDmsPose accepts an optional clamped damping override', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const pose: DmsPose = { name: 'one', joints: { SHOULDER_L: [-0.8, 0, 0] } };
+    driveDmsPose(rig, pose, 0.9);
+    expect(rig.motors[J.SHOULDER_L].damping).toBeCloseTo(0.35, 6);
+    driveDmsPose(rig, pose, 0.9, undefined, 0.7);
+    expect(rig.motors[J.SHOULDER_L].damping).toBeCloseTo(0.7, 6);
+    driveDmsPose(rig, pose, 0.9, undefined, 2.5);
+    expect(rig.motors[J.SHOULDER_L].damping).toBe(1);
+    driveDmsPose(rig, pose, 0.9, undefined, -0.5);
+    expect(rig.motors[J.SHOULDER_L].damping).toBe(0);
+  });
 });

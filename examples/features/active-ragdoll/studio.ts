@@ -19,6 +19,7 @@ import type { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js
 import {
   applyDmsPreset,
   ARTICULATED_BODY,
+  ARTICULATED_JOINT,
   ArticulatedHumanoid,
   BUILTIN_DMS_POSES,
   BUILTIN_DMS_RECIPES,
@@ -34,6 +35,7 @@ import {
   motorError,
   validateDmsRecipe,
   type ArticulatedEnvironment,
+  type ArticulatedJointSpec,
   type DmsBodyName,
   type DmsJointName,
   type DmsPhaseUntil,
@@ -212,6 +214,7 @@ export class DmsStudio {
 
   // pose studio
   private editPose: Record<DmsJointName, [number, number, number]> = this.restPose();
+  private smoothPose: Record<DmsJointName, [number, number, number]> = this.restPose();
   private selJoint: DmsJointName = 'SHOULDER_L';
   private poseTone = 1;
   private poseName = 'my pose';
@@ -379,6 +382,7 @@ export class DmsStudio {
     if (this.mode === 'pose') {
       rig.resetStanding(0, 0, 0, 0);
       rig.bodies[B.PELVIS].kinematic = true;
+      this.syncSmoothPose();
       this.poseClock.reset();
     }
   }
@@ -391,7 +395,17 @@ export class DmsStudio {
     if (this.mode === 'pose') {
       this.poseClock.advance(dt, (h) => {
         rig.bodies[B.PELVIS].kinematic = true;
-        driveDmsPose(rig, { name: 'edit', joints: this.editPose }, this.poseTone);
+        // Smooth slider / preset jumps (~60 ms time constant) and use higher damping (0.7) so rapid
+        // scrubbing never whips limbs or excites multi-body resonance on the held mannequin.
+        const a = 1 - Math.exp(-16 * h);
+        for (const jn of JOINTS) {
+          const dst = this.editPose[jn];
+          const cur = this.smoothPose[jn];
+          cur[0] += (dst[0] - cur[0]) * a;
+          cur[1] += (dst[1] - cur[1]) * a;
+          cur[2] += (dst[2] - cur[2]) * a;
+        }
+        driveDmsPose(rig, { name: 'edit', joints: this.smoothPose }, this.poseTone, undefined, 0.7);
         rig.step(h, FLAT);
       });
       return;
@@ -722,6 +736,47 @@ export class DmsStudio {
     return Object.fromEntries(JOINTS.map((j) => [j, [0, 0, 0]])) as unknown as Record<DmsJointName, [number, number, number]>;
   }
 
+  private syncSmoothPose(): void {
+    for (const j of JOINTS) {
+      const src = this.editPose[j];
+      const dst = this.smoothPose[j];
+      dst[0] = src[0];
+      dst[1] = src[1];
+      dst[2] = src[2];
+    }
+  }
+
+  /** Per-axis `[minRad, maxRad, locked]` for Pitch (0), Yaw (1), Roll (2) from the joint's anatomical limits. */
+  private jointAxisBounds(j: ArticulatedJointSpec): readonly [readonly [number, number, boolean], readonly [number, number, boolean], readonly [number, number, boolean]] {
+    if (j.kind === 'hinge') {
+      return [
+        [j.minAngle, j.maxAngle, false],
+        [0, 0, true],
+        [0, 0, true],
+      ];
+    }
+    const sw = j.swingMax;
+    if (Math.abs(j.axis.z) > 0.5) {
+      return [
+        [-sw, sw, false],
+        [-sw, sw, false],
+        [j.minAngle, j.maxAngle, false],
+      ];
+    }
+    if (Math.abs(j.axis.x) > 0.5) {
+      return [
+        [j.minAngle, j.maxAngle, false],
+        [-sw, sw, false],
+        [-sw, sw, false],
+      ];
+    }
+    return [
+      [-sw, sw, false],
+      [j.minAngle, j.maxAngle, false],
+      [-sw, sw, false],
+    ];
+  }
+
   private allPoses(): DmsPose[] {
     return [...BUILTIN_DMS_POSES, ...this.library.poses];
   }
@@ -749,17 +804,29 @@ export class DmsStudio {
     const buildSliders = () => {
       sliders.replaceChildren();
       const v = this.editPose[this.selJoint];
+      const spec = this.o.rig.joints[ARTICULATED_JOINT[this.selJoint]];
+      const bounds = this.jointAxisBounds(spec);
       ['Pitch', 'Yaw', 'Roll'].forEach((name, axis) => {
+        const [minRad, maxRad, locked] = bounds[axis];
         const wrap = el('div', 'ctl');
         const lab = el('label');
-        const val = el('span', 'val', `${deg(v[axis])}°`);
+        const curDeg = locked ? 0 : deg(v[axis]);
+        const minDeg = Math.min(curDeg, Math.round((minRad * 180) / Math.PI));
+        const maxDeg = Math.max(curDeg, Math.round((maxRad * 180) / Math.PI));
+        const val = el('span', 'val', locked ? '0° (hinge)' : `${curDeg}°`);
+        lab.title = locked ? `${name} is locked on this 1-DOF hinge` : `Anatomical range: ${Math.round((minRad * 180) / Math.PI)}° .. ${Math.round((maxRad * 180) / Math.PI)}°`;
         lab.append(el('span', undefined, name), val);
         const inp = el('input');
         inp.type = 'range';
-        inp.min = '-180';
-        inp.max = '180';
+        inp.min = String(minDeg);
+        inp.max = String(maxDeg);
         inp.step = '1';
-        inp.value = String(deg(v[axis]));
+        inp.value = String(curDeg);
+        inp.disabled = locked;
+        if (locked) {
+          v[axis] = 0;
+          wrap.style.opacity = '0.45';
+        }
         inp.oninput = () => {
           v[axis] = (Number(inp.value) * Math.PI) / 180;
           val.textContent = `${inp.value}°`;
@@ -785,7 +852,12 @@ export class DmsStudio {
     const btns = el('div', 'btns');
     btns.append(
       this.button('Zero joint', () => {
-        this.editPose[this.selJoint] = [0, 0, 0];
+        const bounds = this.jointAxisBounds(this.o.rig.joints[ARTICULATED_JOINT[this.selJoint]]);
+        this.editPose[this.selJoint] = [
+          THREE.MathUtils.clamp(0, bounds[0][0], bounds[0][1]),
+          THREE.MathUtils.clamp(0, bounds[1][0], bounds[1][1]),
+          THREE.MathUtils.clamp(0, bounds[2][0], bounds[2][1]),
+        ];
         buildSliders();
       }),
       this.button('Mirror L↔R', () => {
