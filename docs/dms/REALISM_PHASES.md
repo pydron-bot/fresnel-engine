@@ -76,28 +76,25 @@ surviving behavior changes. Damage lowers that region's torque caps and changes 
 biases steps to the good leg; an arm hit drops the arm and guards the wound). Fatigue accumulates from `motorLoad`
 saturation and recovers at rest. Feed the same state into the hybrid tracker's `injury` / `fatigue` modifiers.
 
-*Done (first cut, 7.22.0):* `src/physics/dmsCondition.ts` (six regions, persistent damage, fatigue from
-`motorLoad` > 0.7 with slow recovery, per-joint torque scale 0.25–1, `toLocomotionModifiers()`), owned by
-`DmsSupervisor.condition` and applied to motor strength. Not yet: reactions that change with damage (knee buckle,
-stepping onto the good leg, dropping a hit arm), damage from impacts / shots (call `applyDamage` yourself), the hybrid
-tracker pulling the modifiers automatically, and a lab control.
+*Done (`7.22–7.32.0`):* `src/physics/dmsCondition.ts` (six regions, persistent damage, fatigue from
+`motorLoad` > 0.7 with slow recovery, per-joint torque scale 0.25–1, `conditionRegionForBody()`, `toLocomotionModifiers()`), owned by
+`DmsSupervisor.condition`, applied to motor strength, fed from optional `ShotMessage.damage`, driving `BalanceController.setLegDamage()` (healthy-leg stepping bias + injured-knee flexion), synced into `DmsHybridTracker.syncCondition()`, and showcased in the Active Ragdoll Lab with live `DMG` HUD readout.
 
 ## R6 — Anticipation and bracing
 
 A `threat` input (position, velocity, kind). Responses scale with time to impact: co-contraction, wider stance, lower COM,
-turn away, protect the head, step back from edges early (hooks: `blockStepsToward`, `addLean`, `addHipsOffset`). Unseen
+turn away, protect the head, step back from edges early (hooks: `blockStepsToward`, `addLean`, `addHipsOffset`, `addCrouch`). Unseen
 hits get no bracing; the contrast is the point.
 
-*Done (first cut, `feat/dms-anticipation`):* `src/physics/dmsAnticipation.ts`. `send('threat', { pos, vel, kind, radius?, seen?, id?, ttl?, stop? })`;
+*Done (`7.25–7.32.0`):* `src/physics/dmsAnticipation.ts`. `send('threat', { pos, vel, kind, radius?, seen?, id?, ttl?, stop? })`;
 TTI from the closest-approach solution against the body (radius + 0.35 m, vertical halved); seen = `seen` flag, else front
 hemisphere of `balance.currentFacingYaw`; intensity `1 − smoothstep(TTI, 0, 1 s)`, smoothed. Drives co-contraction (torso
-0.6, neck 0.8, legs 0.5 at full), lean 0.12 rad and hips shift 0.05 m away from the threat, and the arm guard
-(TTI < 0.45 s, impact / projectile / vehicle). Not yet: lowering the centre of mass (balance has no vertical request),
-turning away, early steps back from edges (`blockStepsToward`), `reflexDelay` stiffening, tunables in the Tuner, a lab
-control, and tuning against human data (the constants are first guesses).
+0.6, neck 0.8, legs 0.5 at full), defensive crouch (`BalanceController.addCrouch`, 0.10 m), lean 0.12 rad and hips shift 0.05 m away from the threat, `blockStepsToward` away from oncoming impacts/vehicles, and the arm head-guard (TTI < 0.45 s, impact / projectile / vehicle). Registered in `DmsSupervisor.tunables` (`anticipation.*`) and showcased in the Active Ragdoll Lab (seen vs blind incoming bumper scenarios + phone dock Threat button).
 
 ## R7 — Mocap as the motion source
 
 Hybrid tracking of captured animation becomes the default for idle and locomotion; physics reactions deviate from it and
 blend back. Recipes and get-up phases come from key poses extracted from clips. Only shippable-licence data goes into the
 game ([DATA_SOURCES.md](DATA_SOURCES.md)).
+
+*Done (`7.24–7.27.0`):* BVH mocap imitation/style rewards (`computeBvhPoseReward`, `dms:train --bvh`), multi-core procedural auto-tuner (`npm run dms:optimize`), clean-room 21-bone reference clip (`docs/dms/references/athletic-stand.bvh`), and BVH-style-guided retrain of `DEFAULT_BALANCE_POLICY_B64`.

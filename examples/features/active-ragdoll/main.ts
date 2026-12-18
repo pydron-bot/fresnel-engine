@@ -1591,8 +1591,12 @@ const loop = new EngineLoop({
         hybridAnimRig.root.updateMatrixWorld(true);
         hybridPhase = (hybridPhase + scaledDt / hybridWalkDuration) % 1;
         hybridTracker.config.enableFel = Boolean(lab.get('hybridFel'));
-        hybridTracker.modifiers.injury = Number(lab.get('modInjury'));
-        hybridTracker.modifiers.fatigue = Number(lab.get('modFatigue'));
+        if (!xpbdDms.condition.pristine) {
+          hybridTracker.syncCondition(xpbdDms.condition);
+        } else {
+          hybridTracker.modifiers.injury = Number(lab.get('modInjury'));
+          hybridTracker.modifiers.fatigue = Number(lab.get('modFatigue'));
+        }
         hybridTracker.modifiers.surfaceDrag = Number(lab.get('modDrag'));
         hybridTracker.step(xpbdSim, scaledDt, hybridPhase, hybridAnimRig.bones, xpbdEnv);
         hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0, hybridTracker.clock.alpha);
@@ -1706,7 +1710,9 @@ const loop = new EngineLoop({
           (xpbdDmsEnabled && xpbdDms.anticipation.level > 0.05
             ? ` · ${xpbdDms.anticipation.shield > 0.1 ? 'SHIELD' : 'BRACE'} ${Math.round(xpbdDms.anticipation.level * 100)}%`
             : '') +
-          (xpbdDmsEnabled && !xpbdDms.condition.pristine ? ` · DMG` : '') +
+          (xpbdDmsEnabled && !xpbdDms.condition.pristine
+            ? ` · DMG ${Math.round(Math.min(xpbdDms.condition.healthOf('leftLeg'), xpbdDms.condition.healthOf('rightLeg'), xpbdDms.condition.healthOf('leftArm'), xpbdDms.condition.healthOf('torso')) * 100)}%`
+            : '') +
           (dtel && dtel.grabbing ? ` · GRAB ${Math.round(Math.max(dtel.leftPinForce, dtel.rightPinForce))}N` : '') +
           (dtel && dtel.getUpStage !== 'none' ? ` · ${dtel.getUpStage}` : '') +
           ` · ${lastCpuMs.toFixed(2)} ms CPU · |L| ${xpbdSensors.angularMomentum.length().toFixed(1)}`,

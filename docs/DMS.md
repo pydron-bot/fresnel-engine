@@ -3,9 +3,9 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.25.0. All 5 steps of the learned motor core + automated training plan and first cuts of R0–R7 are landed. **R0.3 & R0.4 closed** (all 10 realism ranges sourced from published literature; BVH reference clips + Studio A/B compare). **R4 21-body rig landed** (+hands, +toes, +clavicles, 20 joints, `< 0.35 ms`/frame isolated; 0 % get-up timeouts). **R3.1–R3.3** landed: zero-assist learned balance policy (`2.95 KB`, **81.3 % survival** at `0.00 J` assist) wired as an opt-in core inside `DmsSupervisor` (`useLearnedBalance` + Active Ragdoll Lab & Simplified phone view toggle) with procedural overlays composing on top, plus `DmsLearnedGetUpController` (`3.9 KB`, 100 % squat-to-stand at `0.00 J`). **R5 & R6 first cuts** landed (`DmsCondition` per-region damage & fatigue; `dmsAnticipation.ts` TTI threat bracing & arm guard). **Step 5 / R7 tooling landed**: BVH mocap imitation/style rewards in `dms:train --bvh` + standalone multi-core procedural auto-tuner (`npm run dms:optimize`).
+**Status:** `main` @ v7.32.0. **DMS workstream complete (R0–R7 landed).** All 5 steps of the learned motor core + automated training plan and all realism phases are in place: **R0** (all 10 realism ranges sourced from published literature; BVH reference clips + Studio A/B compare), **R1** (sensorimotor delay & noise), **R2** (directional torque caps, Hill torque-velocity, co-contraction, asymmetric swing cones), **R3** (zero-assist learned balance `2.95 KB` + learned get-up `3.9 KB` wired into `DmsSupervisor` via `useLearnedBalance` / `useLearnedGetUp` + Lab & phone toggles, BVH-style-guided retrain at `0.00 J` assist), **R4** (21-body / 20-joint rig `< 0.35 ms`/frame), **R5** (`DmsCondition` per-region damage & fatigue, shot damage, healthy-leg stepping bias & injured-knee flexion, hybrid tracker sync), **R6** (`dmsAnticipation.ts` TTI threat bracing, defensive crouch, step-blocking away from threats, arm head-guard, unseen-threat contrast, Tuner tunables), and **R7** (`dms:train --bvh` style rewards + clean-room `athletic-stand.bvh` + multi-core `npm run dms:optimize`).
 
-**Strategy for R3+:** Instead of hand-tuning brittle zero-assist state machines, low-level motor skills (zero-assist standing/push-recovery and contact-driven get-up) will be trained directly on our XPBD rig via multi-core Evolution Strategies into small deterministic `TinyMlpPolicy` networks (`< 100 KB`, `< 0.05 ms`), while `DmsSupervisor` remains the procedural director for high-level behaviors and upper-body overlays. See [ROADMAP.md](dms/ROADMAP.md) and [REALISM_PHASES.md](dms/REALISM_PHASES.md).
+**Architecture:** Low-level zero-assist motor skills (`DmsLearnedBalanceController`, `DmsLearnedGetUpController`) run as tiny deterministic `TinyMlpPolicy` networks (`< 4 KB`, `< 0.01 ms`), while `DmsSupervisor` remains the procedural director for high-level behaviors, damage/anticipation, and upper-body overlays. See [ROADMAP.md](dms/ROADMAP.md) and [REALISM_PHASES.md](dms/REALISM_PHASES.md).
 
 **What it is:** a 21-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
 motors; a Faloutsos-style supervisor (`DmsSupervisor`) arbitrating 36+ behaviors over body-region masks; SIMBICON balance
@@ -18,7 +18,7 @@ data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-co
 |---|---|---|
 | **B0–B4** | build stages: solver → balance → supervisor → hybrid → learned | done |
 | **A1–A4** | audit hardening phases (7.11.0) | done |
-| **R0–R7** | realism phases | R0, R1, R2 done; R3–R7 open |
+| **R0–R7** | realism phases | R0–R7 landed (optional future refinements in [ROADMAP.md](dms/ROADMAP.md)) |
 
 ## Which page do I need?
 

@@ -255,6 +255,10 @@ export class AnticipationBehavior implements DmsBehavior {
       ctx.balance.addLean(L * (_h.x * fx + _h.z * fz), L * (_h.x * rx + _h.z * rz));
       ctx.balance.addHipsOffset(_h.x * cfg.hipsShift * this.level, _h.z * cfg.hipsShift * this.level);
       ctx.balance.addCrouch(cfg.crouch * this.level);
+      // Prevent stepping *into* an incoming vehicle/impact while bracing.
+      if (this.shieldKind && this.level > 0.25) {
+        ctx.balance.blockStepsToward(-_h.x, -_h.z);
+      }
     }
 
     // Nothing left to track and fully relaxed: end (releases the co-contraction).

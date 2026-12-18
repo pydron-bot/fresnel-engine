@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.32.0
+
+### DMS workstream closeout (R0–R7 complete)
+- **R6 Threat step-blocking (`src/physics/dmsAnticipation.ts`):** When bracing against an incoming impact, projectile, or vehicle (`level > 0.25`), `AnticipationBehavior` calls `balance.blockStepsToward()` toward the threat so the character steps away rather than into oncoming hazards.
+- **Lab R5 hybrid sync & HUD (`examples/features/active-ragdoll/main.ts`):** Synced `DmsSupervisor.condition` into `DmsHybridTracker` during hybrid locomotion whenever damaged/fatigued, and upgraded the live `DMG` HUD badge to show worst-region health percentage (`DMG 15%`).
+- **Baselines & docs (`docs/dms-baseline.json`, `docs/dms-realism-baseline.json`, `docs/DMS.md`, `docs/dms/*`):** Refreshed DMS stability (`shove` 92 %, `knockdown`/`shot`/`dropped`/`ledge` 100 %, 0 % re-falls, 0 % give-ups) and realism baselines, and updated all DMS docs to reflect the completed R0–R7 system.
+
 ## 7.31.0
 
 ### DMS R5 leg-damage reactions, R6 Tuner exposure & Pedestrian AI doc

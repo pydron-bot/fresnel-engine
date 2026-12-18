@@ -52,3 +52,8 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.26.0 | Active Ragdoll / DMS Lab R5 damage & R6 anticipation visual showcase (prewarmed incoming bumper prop, seen vs blind threats, leg injury, phone dock Threat button) |
 | 7.27.0 | Clean-room 21-bone reference clip (`docs/dms/references/athletic-stand.bvh`) + BVH-style-guided retrain of `DEFAULT_BALANCE_POLICY_B64` (`styleRms` 0.50→0.47 rad, 75 % on both unseen seeds `1001` & `2001` at `0.00 J`) |
 | 7.28.0 | Learned get-up wired into `DmsSupervisor` (`useLearnedGetUp`), implicit vertical damping + inelastic XPBD ground rebound clamp, and touch-only auto-activation for Simplified phone view (fixing `640×360` CI smoke) |
+| 7.28.1 | Tightened XPBD ground rebound clamp threshold (`-0.4 m/s`) so resting micro-contacts in `fallOverWall` stay unaffected |
+| 7.29.0 | Reduced springiness: doubled implicit vertical pelvis damping `kdHeight` (`32→64` standing, `28→56` stepping) and increased Verlet `ActiveRagdoll` muscle & soft-limit damping |
+| 7.30.0 | R6 defensive crouch (`BalanceController.addCrouch` + `AnticipationBehavior.config.crouch`) and R5 per-body shot damage (`conditionRegionForBody` + `ShotMessage.damage`) |
+| 7.31.0 | R5 injured-leg stepping bias & knee flexion (`BalanceController.setLegDamage`), `DmsHybridTracker.syncCondition()`, `anticipation.*` Tuner tunables, and merged `docs/PEDESTRIAN_AI_TODO.md` |
+| 7.32.0 | **DMS closeout:** R6 `blockStepsToward` away from oncoming threats, Lab hybrid-condition sync & `DMG %` HUD badge, refreshed stability & realism baselines, and updated DMS docs |
