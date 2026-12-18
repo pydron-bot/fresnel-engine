@@ -1,6 +1,6 @@
 # DMS status: where it stands today
 
-Measured numbers at v7.16.0, the hand-of-god finding, and parked items. [← index](../DMS.md)
+Measured numbers at v7.17.0, the hand-of-god finding, and parked items. [← index](../DMS.md)
 
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (shove / knockdown /
 shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s; 29–38 % of get-ups hand over by timeout.
@@ -21,7 +21,7 @@ shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s;
 | **assist power** | **57.7 J/s** | 0–10 | **out** (down 15 % with R2; still dominated by hand of god) |
 
 The forward / backward step thresholds (0.44 / 0.43 m/s) show no asymmetry yet; a person is far more sensitive to
-backward pushes. That is what R2 should change.
+backward pushes. R2's weak ankle dorsiflexion is masked by the external pelvis assist and will surface once R3 removes it.
 
 **The central gap — the "hand of god".** Characters stand and get up only because external forces help:
 

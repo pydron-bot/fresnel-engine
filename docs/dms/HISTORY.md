@@ -30,7 +30,7 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 - **A4 Lab and inspector:** staircase no-hop, platform collision, 4.5 m fall height, `KeyP` double fire, mode cleanup,
   inspector pin release and gizmo safety.
 
-## After the audit (7.12–7.16)
+## After the audit (7.12–7.17)
 
 | Release | What |
 |---|---|
@@ -40,3 +40,4 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.14.1 | Implicit XPBD PD motor damping: no more bounce or resonance on fast target changes (hip step residual energy 4.0 J → 0.03 J) |
 | 7.15.0 | Assist work and impulse telemetry (R0.1); Pose Studio limit-aware sliders and smoothing; smoke-test port guard |
 | 7.16.0 | Realism score (R0.3, R0.5); sensorimotor delay and noise (R1); assist-off baseline (R0.2) |
+| 7.17.0 | R2 muscle model (directional torque caps, Hill torque-velocity curve, co-contraction, asymmetric 4-direction swing cones); real literature references for sway, rise time, head impact, step onset and first step length |

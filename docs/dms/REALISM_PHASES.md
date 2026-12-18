@@ -46,21 +46,25 @@ hip, spine, shoulder, elbow), Hill-type torque-velocity scaling (concentric half
 4.55 → 4.37 m/s now in range). Forward/backward step-threshold asymmetry (0.44 / 0.43 m/s) still waits on **R3** to
 remove the external pelvis uprighting assist, and exact Anderson 2007 / Soucie 2011 tables remain a refinement.
 
-## R3 — Remove the hand of god
+## R3 — Remove the hand of god (learned motor core)
 
-Uses the R0.2 results above.
+Uses the R0.2 results above and replaces manual zero-assist gain-tuning with direct optimization on our XPBD rig:
 
-1. **Standing strategies from joint torques only:** ankle strategy (small sway), hip strategy (larger), stepping (existing
-   capture-point stepping), then arm windmill / grab / brace. Ankle torque must respect R2's weak dorsiflexion, which
-   naturally triggers earlier backward steps.
-2. **Contact-driven get-up** as a phase machine chosen by body orientation: prone (push-up → hands and knees → kneel →
-   half-kneel → stand), supine (roll to side, or sit-up → hand plant → squat → stand), side (elbow / hand push → kneel →
-   stand). Each phase is a recipe with hand and knee contacts carrying load. R4's hands make this far easier.
-3. **Assist becomes a capped residual:** `balance.assist` ≤ 0.2 and get-up assist ≤ 0.2, kept as a tunable for arcade
-   feel. Report assist work in every run (already done).
+1. **R3.1 — Multi-core ES trainer & zero-assist balance policy:** Build `scripts/dms-train.ts` (Node.js `worker_threads`
+   Evolution Strategies) stepping `ArticulatedHumanoid` directly at `assist = 0` with R1 sensorimotor delay and R2
+   muscle caps. Train a compact deterministic `TinyMlpPolicy` (`< 100 KB`, `< 0.05 ms`) that outputs joint target offsets
+   for standing and push recovery (ankle, hip and stepping strategies emerge naturally, including earlier backward steps
+   from R2's weak ankle dorsiflexion).
+2. **R3.2 — Zero-assist contact-driven get-up policy** *(after R4 rig-fidelity decision)*: Train a second compact
+   `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0` so hand, knee and
+   foot contacts carry load into a balanced stand, handing off to the balance policy.
+3. **R3.3 — Hybrid `DmsSupervisor` integration & residual assist:** Wire both learned policies as the base balance /
+   get-up core while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`,
+   `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`). `balance.assist` and `supervisor.getUpAssist`
+   default to `0` (kept as an optional capped arcade toggle ≤ 0.2).
 
-**Done when:** default assist work is ≥ 80 % lower than the R0 baseline; time to stand ≈ 2–3 s; success within one run of
-baseline.
+**Done when:** default assist work is ≥ 80 % lower than the R0 baseline (target ≈ 0 J); time to stand ≈ 2–4 s; success
+within one run of baseline on unseen seeds (`1001`, `2001`).
 
 ## R4 — Rig fidelity
 

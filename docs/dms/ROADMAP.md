@@ -16,24 +16,34 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | G8 | **Hand-authored poses** as the motion source | plausible but stylised |
 | G9 | ~~No realism metric~~ — **closed in R0** (ranges still approximate) | |
 
+## Active execution plan (learned motor core + automated tuning)
+
+Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up state machine, R3+ uses a **hybrid learned/procedural architecture**:
+
+1. **Step 1 — ES trainer & zero-assist balance PoC (`R3.1`):** Build a multi-core Node.js (`worker_threads`) Evolution Strategies trainer (`scripts/dms-train.ts`) stepping our exact XPBD rig at `assist = 0`, and train a compact `TinyMlpPolicy` for standing and push recovery. Validate on unseen seeds (`1001`, `2001`) and in the lab.
+2. **Step 2 — Lock rig fidelity (`R4` decision):** Decide whether to stay at 15 bodies or add hands, toes and clavicles (21 bodies) *before* training get-up so contact-driven push-ups and get-up are trained once.
+3. **Step 3 — Zero-assist contact-driven get-up (`R3.2`):** Train a second compact `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0`, handing off cleanly to the balance policy.
+4. **Step 4 — Hybrid `DmsSupervisor` integration (`R3.3`):** Wire the learned balance and get-up policies as the base motor core while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`), with an optional arcade-assist toggle.
+5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`):** Add BVH loading/retargeting so training can include imitation/style rewards from real human clips, and reuse the optimizer (`dms:optimize`) to auto-tune remaining procedural behaviors (`teeter`, `fallOverWall`, `smartFall`).
+
 ## Realism phases
 
 | Phase | Gap | Status |
 |---|---|---|
-| **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **0.1, 0.2, 0.3 (first cut), 0.5 done · 0.4 open** |
+| **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **0.1, 0.2, 0.3 (first cut), 0.5 done · 0.4 open (parallelizable)** |
 | **R1** Delay and noise | G4 | **done (first cut)** |
 | **R2** Muscle model | G2, G3 | **done (first cut)** |
-| **R3** Remove the hand of god | G1 | open (needs R2) |
-| **R4** Rig fidelity | G5 | open |
-| **R5** Damage and fatigue | G6 | open (needs R2) |
+| **R3** Remove the hand of god (learned balance + get-up) | G1 | **next (Steps 1, 3, 4)** |
+| **R4** Rig fidelity | G5 | open — lock before Step 3 (Step 2) |
+| **R5** Damage and fatigue | G6 | open (needs R2; feeds conditioning inputs to learned core) |
 | **R6** Anticipation | G7 | open (needs R2 co-contraction) |
-| **R7** Mocap as source | G8 | open (needs R3) |
+| **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | open (Step 5; needs R0.4 + R3) |
 
 ```
 R0 ─┬─> R1
-    ├─> R2 ──> R3 ──> R7
-    └─> R4 ───┘  │
-          R5 ────┘   R6 (needs R2 co-contraction)
+    ├─> R2 ──> R3.1 (ES balance PoC) ──> R4 decision ──> R3.2 (ES get-up) ──> R3.3 (Supervisor) ──> R7
+    └─> R0.4 (BVH) ───────────────────────────────────────────────────────────────────────────────────┘
+          R5 & R6 (can layer via R2 caps/co-contraction and policy conditioning)
 ```
 
 ## Other open work (not in the realism plan)
