@@ -1280,7 +1280,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
       // whichever way the character lies. The roll torque is an external assist.
       const axis = this.vAxis.set(0, 1, 0).applyQuaternion(pelvis.quat);
       const gt = ctx.tune.getUp;
-      if (pelvis.angVel.dot(axis) < gt.rollMaxSpin) pelvis.angVel.addScaledVector(axis, gt.rollTorque * this.assist * dt);
+      if (pelvis.angVel.dot(axis) < gt.rollMaxSpin) {
+        const wx0 = pelvis.angVel.x, wy0 = pelvis.angVel.y, wz0 = pelvis.angVel.z;
+        pelvis.angVel.addScaledVector(axis, gt.rollTorque * this.assist * dt);
+        rig.recordAssistVelocityChange(B.PELVIS, pelvis.vel.x, pelvis.vel.y, pelvis.vel.z, wx0, wy0, wz0);
+      }
       for (const idx of SPINE_CHEST) {
         motors[idx].worldSpace = false;
         motors[idx].targetQuat.setFromEuler(this.euler.set(0.15, 0.35, 0.25, 'YXZ'));
@@ -1368,6 +1372,10 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     scale *= assist;
     const pelvis = rig.bodies[B.PELVIS];
     const chest = rig.bodies[B.CHEST];
+    const pvx0 = pelvis.vel.x, pvy0 = pelvis.vel.y, pvz0 = pelvis.vel.z;
+    const pwx0 = pelvis.angVel.x, pwy0 = pelvis.angVel.y, pwz0 = pelvis.angVel.z;
+    const cvx0 = chest.vel.x, cvy0 = chest.vel.y, cvz0 = chest.vel.z;
+    const cwx0 = chest.angVel.x, cwy0 = chest.angVel.y, cwz0 = chest.angVel.z;
     // Gravity-compensated push-off lift across pelvis & chest (75 kg body weight ≈ 736 N)
     const weight = rig.totalMass * Math.abs(rig.config.gravity);
     const hErr = targetY - pelvis.pos.y;
@@ -1392,6 +1400,8 @@ class PhysicalGetUpBehavior implements DmsBehavior {
       pelvis.angVel.set((qErr.x / s) * rate, (qErr.y / s) * rate, (qErr.z / s) * rate);
       chest.angVel.lerp(pelvis.angVel, 0.55);
     }
+    rig.recordAssistVelocityChange(B.PELVIS, pvx0, pvy0, pvz0, pwx0, pwy0, pwz0);
+    rig.recordAssistVelocityChange(B.CHEST, cvx0, cvy0, cvz0, cwx0, cwy0, cwz0);
   }
 
   /**
@@ -1420,8 +1430,10 @@ class PhysicalGetUpBehavior implements DmsBehavior {
       ax *= cap / a;
       az *= cap / a;
     }
+    const vx0 = pelvis.vel.x, vy0 = pelvis.vel.y, vz0 = pelvis.vel.z;
     pelvis.vel.x += ax * dt;
     pelvis.vel.z += az * dt;
+    rig.recordAssistVelocityChange(B.PELVIS, vx0, vy0, vz0, pelvis.angVel.x, pelvis.angVel.y, pelvis.angVel.z);
   }
 
   /** `true` if the last attempt ended standing (as opposed to timing out or being interrupted). */
@@ -1484,6 +1496,7 @@ const BALANCE_SPECS: { readonly [K in keyof BalanceConfig]?: DmsTunableSpec } = 
   fallUprightDot: spec('Fall upright', 0, 0.9, '', 'Torso uprightness (up·Y) below which balance gives up.'),
   maxStumbleSteps: spec('Max stumble steps', 1, 20, '', 'Stumble steps without slowing before falling.', 1),
   maxUnsettledTime: spec('Max unsettled time', 1, 20, 's', 'Seconds of stepping without settling before falling.'),
+  assist: spec('Balance assist', 0, 1, '', 'Scale on the grounded pelvis uprighting, anti-sag and horizontal COM assist.'),
   assistMaxTorque: spec('Assist torque cap', 0, 1500, 'N·m', 'Cap on the pelvis uprighting assist.'),
   quietSettleTime: spec('Quiet settle time', 0.05, 2, 's', 'Quiet double support before stepping counts as standing.'),
   hipsOffsetMax: spec('Max hips shift', 0, 0.3, 'm', 'Largest hips shift a behavior may request.'),

@@ -53,6 +53,7 @@ export {
   ARTICULATED_BODY,
   ARTICULATED_JOINT,
   DEFAULT_ARTICULATED_CONFIG,
+  type ArticulatedAssistStats,
   type ArticulatedBodyIndex,
   type ArticulatedBodyLink,
   type ArticulatedConfig,

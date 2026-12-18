@@ -123,4 +123,35 @@ describe('DMS batch runner', () => {
     const worse = compareDmsBaseline([{ ...base, successRate: 0.75, timeToStandMedian: 6.5 }], [base]);
     expect(worse.map((r) => r.metric).sort()).toEqual(['successRate', 'timeToStandMedian']);
   });
+
+  it('tracks external assist work and impulse per run and reports zero when assists are disabled', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const pelvis = rig.bodies[0];
+    // Exact linear work & impulse check: Δv = 2 m/s from rest → J = m·2, W = 0.5·m·4 = 2m
+    pelvis.vel.set(0, 2, 0);
+    rig.recordAssistVelocityChange(0, 0, 0, 0, 0, 0, 0);
+    expect(rig.assistStats.linearImpulse).toBeCloseTo(pelvis.mass * 2, 6);
+    expect(rig.assistStats.work).toBeCloseTo(0.5 * pelvis.mass * 4, 6);
+    expect(rig.assistStats.angularImpulse).toBe(0);
+    rig.resetAssistStats();
+    expect(rig.assistStats).toEqual({ work: 0, linearImpulse: 0, angularImpulse: 0 });
+
+    const withAssist = runDmsScenario('knockdown', 1, { seconds: 8 });
+    expect(withAssist.assistWork).toBeGreaterThan(50);
+    expect(withAssist.assistImpulse).toBeGreaterThan(50);
+
+    const noAssist = runDmsScenario('knockdown', 1, {
+      seconds: 8,
+      tune: { 'balance.assist': 0 },
+      config: { getUpAssist: 0 },
+    });
+    expect(noAssist.assistWork).toBe(0);
+    expect(noAssist.assistImpulse).toBe(0);
+    expect(noAssist.assistAngularImpulse).toBe(0);
+
+    const table = formatDmsSummaries([runDmsBatch({ scenario: 'shove', runs: 2, seed: 1, seconds: 3 }).summary]);
+    expect(table).toContain('assist (J)');
+    expect(table).toContain('assist (N·s)');
+  });
 });

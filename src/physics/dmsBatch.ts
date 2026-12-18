@@ -205,6 +205,12 @@ export interface DmsRunResult {
   readonly endJitter: number;
   /** Fraction of steps in which any leg motor was saturated. */
   readonly legSaturation: number;
+  /** Cumulative absolute mechanical work (J) done by external assists during the run. */
+  readonly assistWork: number;
+  /** Cumulative linear impulse (N·s) applied by external assists during the run. */
+  readonly assistImpulse: number;
+  /** Cumulative angular impulse (N·m·s) applied by external assists during the run. */
+  readonly assistAngularImpulse: number;
   /** Why it failed (last few events), when it did. */
   readonly failure?: string;
 }
@@ -224,6 +230,12 @@ export interface DmsBatchSummary {
   readonly maxIcpMean: number;
   readonly endJitterMean: number;
   readonly legSaturationMean: number;
+  /** Mean external-assist absolute mechanical work per run (J). */
+  readonly assistWorkMean: number;
+  /** Mean external-assist linear impulse per run (N·s). */
+  readonly assistImpulseMean: number;
+  /** Mean external-assist angular impulse per run (N·m·s). */
+  readonly assistAngularImpulseMean: number;
   /** Tunable overrides in effect (`DmsTunables.toJSON()`). */
   readonly tune: Record<string, number>;
 }
@@ -294,6 +306,7 @@ export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number,
   });
   // (After subscribing: a scenario's setup may already knock the character down.)
   const each = sc.setup({ rig, dms, env, rand });
+  rig.resetAssistStats();
 
   for (let f = 0; f < steps; f++) {
     each?.(f);
@@ -336,6 +349,9 @@ export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number,
     maxIcp,
     endJitter,
     legSaturation: saturatedSteps / steps,
+    assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
   };
   if (success) return result;
   if (judged) return { ...result, failure: `${judged}. Last events: ${dms.events.last(4).map(formatDmsEvent).join(' | ')}` };
@@ -380,6 +396,9 @@ export function runDmsBatch(opts: DmsBatchOptions): DmsBatchResult {
       maxIcpMean: mean(results.map((r) => r.maxIcp)),
       endJitterMean: mean(results.map((r) => r.endJitter)),
       legSaturationMean: mean(results.map((r) => r.legSaturation)),
+      assistWorkMean: mean(results.map((r) => r.assistWork)),
+      assistImpulseMean: mean(results.map((r) => r.assistImpulse)),
+      assistAngularImpulseMean: mean(results.map((r) => r.assistAngularImpulse)),
       tune: { ...(opts.tune ?? {}) },
     },
   };
@@ -428,7 +447,7 @@ export function compareDmsBaseline(current: readonly DmsBatchSummary[], baseline
 export function formatDmsSummaries(rows: readonly (DmsBatchSummary & { label?: string })[]): string {
   const pct = (x: number | null) => (x === null ? '—' : `${Math.round(x * 100)}%`);
   const sec = (x: number | null) => (x === null ? '—' : `${x.toFixed(2)}s`);
-  const head = ['', 'runs', 'success', 'fell', 're-fell', 'stand (med)', 'stand (p90)', 'get-up timeouts', 'gave up', 'max ICP', 'end jitter', 'leg sat.'];
+  const head = ['', 'runs', 'success', 'fell', 're-fell', 'stand (med)', 'stand (p90)', 'get-up timeouts', 'gave up', 'max ICP', 'end jitter', 'leg sat.', 'assist (J)', 'assist (N·s)'];
   const body = rows.map((r) => [
     r.label ?? r.scenario,
     String(r.runs),
@@ -442,6 +461,8 @@ export function formatDmsSummaries(rows: readonly (DmsBatchSummary & { label?: s
     `${r.maxIcpMean.toFixed(2)}m`,
     r.endJitterMean.toFixed(2),
     pct(r.legSaturationMean),
+    `${Math.round(r.assistWorkMean)}J`,
+    `${Math.round(r.assistImpulseMean)}`,
   ]);
   const w = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i].length)));
   const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join('  ');

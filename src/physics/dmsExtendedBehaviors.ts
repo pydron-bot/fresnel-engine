@@ -1192,11 +1192,14 @@ export class FallOverWallBehavior implements DmsBehavior {
         }
         const l = dv.length();
         if (l > maxDv) dv.multiplyScalar(maxDv / l);
+        const vx0 = body.vel.x, vy0 = body.vel.y, vz0 = body.vel.z;
+        const wx0 = body.angVel.x, wy0 = body.angVel.y, wz0 = body.angVel.z;
         body.vel.add(dv);
         const dw = _v4b.subVectors(omega, body.angVel);
         const lw = dw.length();
         if (lw > maxDw) dw.multiplyScalar(maxDw / lw);
         body.angVel.add(dw);
+        rig.recordAssistVelocityChange(body.index, vx0, vy0, vz0, wx0, wy0, wz0);
       }
     }
     const com = ctx.sensors.com;

@@ -208,6 +208,20 @@ export interface ArticulatedSensors {
   totalMass: number;
 }
 
+/**
+ * Cumulative mechanical work and impulse injected by external "hand of god" assists
+ * (`applyGroundAssistSubstep`, get-up lift/roll/centering, wall roll-over assist).
+ * Used by `dms:batch` and Phase 0–3 realism tracking to measure how much physics relies on external help.
+ */
+export interface ArticulatedAssistStats {
+  /** Cumulative absolute mechanical work (J) done by external assists (linear + rotational |ΔKE|). */
+  work: number;
+  /** Cumulative linear impulse magnitude (N·s) applied by external assists (∑ m·|Δv|). */
+  linearImpulse: number;
+  /** Cumulative angular impulse magnitude (N·m·s) applied by external assists (∑ |I·Δω|). */
+  angularImpulse: number;
+}
+
 export interface ArticulatedConfig {
   /** XPBD substeps per `step(dt)` call. Default `4` (240 Hz at 60 fps). */
   substeps: number;
@@ -315,6 +329,8 @@ export class ArticulatedHumanoid {
    * for custom use (e.g. the Fine Motor Inspector's limb-drag tether uses 3).
    */
   readonly pins: readonly ArticulatedPin[];
+  /** Cumulative work (J) and impulse (N·s / N·m·s) injected by external assists since the last reset. */
+  readonly assistStats: ArticulatedAssistStats = { work: 0, linearImpulse: 0, angularImpulse: 0 };
   totalMass: number;
 
   // Scratch math objects (zero per-step allocations)
@@ -682,6 +698,7 @@ export class ArticulatedHumanoid {
     this.groundLambda.fill(0);
     this.groundAssist.active = false;
     this.lastSubmersion = 0;
+    this.resetAssistStats();
     // No step since the teleport: interpolated poses (`getInterpolatedTransform`) start at the new pose.
     for (let i = 0; i < this.bodies.length; i++) {
       this.frameStartPos[i].copy(this.bodies[i].pos);
@@ -931,12 +948,64 @@ export class ArticulatedHumanoid {
     a.maxHoriz = maxForce;
   }
 
+  /** Zero the cumulative external-assist work and impulse counters. */
+  resetAssistStats(): void {
+    this.assistStats.work = 0;
+    this.assistStats.linearImpulse = 0;
+    this.assistStats.angularImpulse = 0;
+  }
+
+  /**
+   * Record the mechanical work (|ΔKE|, J) and linear/angular impulse (N·s, N·m·s) of an external
+   * assist that changed `bodies[bodyIndex]`'s velocity from `(oldVx, oldVy, oldVz)` / `(oldWx, oldWy, oldWz)`
+   * to its current `vel` / `angVel`. Zero allocations.
+   */
+  recordAssistVelocityChange(
+    bodyIndex: number,
+    oldVx: number,
+    oldVy: number,
+    oldVz: number,
+    oldWx: number,
+    oldWy: number,
+    oldWz: number,
+  ): void {
+    const b = this.bodies[bodyIndex];
+    if (!b || b.kinematic) return;
+    const vx1 = b.vel.x, vy1 = b.vel.y, vz1 = b.vel.z;
+    const dvx = vx1 - oldVx, dvy = vy1 - oldVy, dvz = vz1 - oldVz;
+    const dvSq = dvx * dvx + dvy * dvy + dvz * dvz;
+    if (dvSq > 1e-12) {
+      this.assistStats.linearImpulse += b.mass * Math.sqrt(dvSq);
+      const v0Sq = oldVx * oldVx + oldVy * oldVy + oldVz * oldVz;
+      const v1Sq = vx1 * vx1 + vy1 * vy1 + vz1 * vz1;
+      this.assistStats.work += 0.5 * b.mass * Math.abs(v1Sq - v0Sq);
+    }
+    const wx1 = b.angVel.x, wy1 = b.angVel.y, wz1 = b.angVel.z;
+    const dwx = wx1 - oldWx, dwy = wy1 - oldWy, dwz = wz1 - oldWz;
+    const dwSq = dwx * dwx + dwy * dwy + dwz * dwz;
+    if (dwSq > 1e-12) {
+      const qInv = this.q4.copy(b.quat).invert();
+      const w0L = this.v1.set(oldWx, oldWy, oldWz).applyQuaternion(qInv);
+      const w1L = this.v2.set(wx1, wy1, wz1).applyQuaternion(qInv);
+      const I = b.inertiaLocal;
+      const dx = (w1L.x - w0L.x) * I.x;
+      const dy = (w1L.y - w0L.y) * I.y;
+      const dz = (w1L.z - w0L.z) * I.z;
+      this.assistStats.angularImpulse += Math.hypot(dx, dy, dz);
+      const ke0 = 0.5 * (I.x * w0L.x * w0L.x + I.y * w0L.y * w0L.y + I.z * w0L.z * w0L.z);
+      const ke1 = 0.5 * (I.x * w1L.x * w1L.x + I.y * w1L.y * w1L.y + I.z * w1L.z * w1L.z);
+      this.assistStats.work += Math.abs(ke1 - ke0);
+    }
+  }
+
   /** Apply the pending grounded balance assist for one substep of length `h`. */
   private applyGroundAssistSubstep(h: number): void {
     const a = this.groundAssist;
     const supportScale = a.supportScale;
     const pelvis = this.bodies[B.PELVIS];
     if (pelvis.kinematic) return;
+    const vx0 = pelvis.vel.x, vy0 = pelvis.vel.y, vz0 = pelvis.vel.z;
+    const wx0 = pelvis.angVel.x, wy0 = pelvis.angVel.y, wz0 = pelvis.angVel.z;
 
     // 1. World-frame upright orientation PD torque on pelvis (bounded by realistic hip/ankle capacity)
     const qErr = this.q1.copy(pelvis.quat).invert().premultiply(a.targetQuat);
@@ -1001,6 +1070,7 @@ export class ArticulatedHumanoid {
     }
 
     this.clampVelocities(pelvis);
+    this.recordAssistVelocityChange(B.PELVIS, vx0, vy0, vz0, wx0, wy0, wz0);
   }
 
   /** Activate a force-limited world pin (e.g. hand grabbing a railing or car hood edge). */
