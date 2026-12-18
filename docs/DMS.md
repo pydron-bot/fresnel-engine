@@ -3,14 +3,11 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.19.0. Stable, tunable and measurable. **R4 21-body rig landed** (+hands, +toes, +clavicles, 20 joints,
-`< 0.35 ms`/frame isolated; 0 % get-up timeouts on knockdown/shot/dropped). **R3.1 zero-assist learned balance policy**
-retrained on the 21-body rig (`TinyMlpPolicy`, 2.95 KB): **81.3 % survival** on unseen `≤ 40 N·s` pushes at strictly `0.00 J`
-assist. Next: R3.2 zero-assist get-up policy, then R3.3 `DmsSupervisor` integration.
+**Status:** `main` @ v7.20.0. Stable, tunable and measurable. **R0.3 & R0.4 closed** (all 10 realism ranges sourced from published literature; BVH reference clips + Studio A/B compare). **R4 21-body rig landed** (+hands, +toes, +clavicles, 20 joints, `< 0.35 ms`/frame isolated; 0 % get-up timeouts). **R3.1 zero-assist learned balance policy** retrained on the 21-body rig (`TinyMlpPolicy`, 2.95 KB): **81.3 % survival** on unseen `≤ 40 N·s` pushes at strictly `0.00 J` assist. Next: R3.2 zero-assist get-up policy, then R3.3 `DmsSupervisor` integration.
 
 **Strategy for R3+:** Instead of hand-tuning brittle zero-assist state machines, low-level motor skills (zero-assist standing/push-recovery and contact-driven get-up) will be trained directly on our XPBD rig via multi-core Evolution Strategies into small deterministic `TinyMlpPolicy` networks (`< 100 KB`, `< 0.05 ms`), while `DmsSupervisor` remains the procedural director for high-level behaviors and upper-body overlays. See [ROADMAP.md](dms/ROADMAP.md) and [REALISM_PHASES.md](dms/REALISM_PHASES.md).
 
-**What it is:** a 15-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
+**What it is:** a 21-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
 motors; a Faloutsos-style supervisor (`DmsSupervisor`) arbitrating 36+ behaviors over body-region masks; SIMBICON balance
 with capture-point stepping and sensorimotor delay; hybrid clip tracking; a tiny learned policy; poses and recipes as
 data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-compile tier budgets.
