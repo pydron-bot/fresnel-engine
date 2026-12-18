@@ -668,6 +668,27 @@ export class ArticulatedHumanoid {
     this.groundLambda.fill(0);
     this.groundAssist.active = false;
     this.lastSubmersion = 0;
+    // No step since the teleport: interpolated poses (`getInterpolatedTransform`) start at the new pose.
+    for (let i = 0; i < this.bodies.length; i++) {
+      this.frameStartPos[i].copy(this.bodies[i].pos);
+      this.frameStartQuat[i].copy(this.bodies[i].quat);
+    }
+  }
+
+  /**
+   * Body `i`'s pose `alpha` of the way through the last `step()` (0 = where it started, 1 = where it is now),
+   * for rendering between fixed physics steps (`DmsSupervisor.interpolationAlpha`).
+   */
+  getInterpolatedTransform(i: number, alpha: number, outPos: THREE.Vector3, outQuat: THREE.Quaternion): void {
+    const b = this.bodies[i];
+    if (alpha >= 1) {
+      outPos.copy(b.pos);
+      outQuat.copy(b.quat);
+      return;
+    }
+    const a = Math.max(0, alpha);
+    outPos.lerpVectors(this.frameStartPos[i], b.pos, a);
+    outQuat.slerpQuaternions(this.frameStartQuat[i], b.quat, a);
   }
 
   /** Mass-weighted fraction of the body that was under water during the last `step()` (0 = dry, 1 = fully under). */
@@ -1205,8 +1226,9 @@ export class ArticulatedHumanoid {
   /**
    * Pose a standard 18-bone `HumanoidRig` directly from the 15 rigid bodies,
    * preserving exact 3D rotations (including twist) on every limb and torso bone.
+   * `alpha` < 1 poses the bodies that far through the last `step()` (see {@link getInterpolatedTransform}).
    */
-  poseHumanoidRig(bones: Readonly<Record<HumanoidBone, THREE.Object3D>>): void {
+  poseHumanoidRig(bones: Readonly<Record<HumanoidBone, THREE.Object3D>>, alpha = 1): void {
     const root = bones.root;
     const hips = bones.hips;
     if (!root || !hips) return;
@@ -1217,18 +1239,20 @@ export class ArticulatedHumanoid {
     root.quaternion.identity();
 
     // Hips world position = pelvis.pos + pelvis.quat * pelvis.boneOriginLocal
-    this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvis.quat).add(pelvis.pos);
+    const pelvisQuat = this.worldQuats[B.PELVIS];
+    this.getInterpolatedTransform(B.PELVIS, alpha, this.v2, pelvisQuat);
+    this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvisQuat).add(this.v2);
     hips.position.copy(this.v1);
-    hips.quaternion.copy(pelvis.quat);
-    this.worldQuats[B.PELVIS].copy(pelvis.quat);
+    hips.quaternion.copy(pelvisQuat);
 
     for (let i = 1; i < B.COUNT; i++) {
       const b = this.bodies[i];
+      // Every body's world rotation, even unbound ones: a child's bone is posed relative to it.
+      this.getInterpolatedTransform(i, alpha, this.v2, this.worldQuats[i]);
       const bone = bones[b.bone];
       if (!bone) continue;
-      this.worldQuats[i].copy(b.quat);
       // Local quaternion = inv(parentWorldQuat) * bodyWorldQuat
-      this.q1.copy(this.worldQuats[b.parent]).invert().multiply(b.quat);
+      this.q1.copy(this.worldQuats[b.parent]).invert().multiply(this.worldQuats[i]);
       bone.quaternion.copy(this.q1);
     }
 

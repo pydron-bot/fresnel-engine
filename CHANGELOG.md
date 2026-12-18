@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### DMS: declarative transitions, joint blending, fixed timestep
+- **Transition table (`DMS_BEHAVIOR_RULES`, `dmsCore.ts`).** Every behavior has a role (`base`, `overlay`, `balanceModifier`, `request`), and the supervisor derives all transitions from it instead of per-message exit lists. Exactly one base behavior runs at a time, so a get-up's lift or a falling reaction no longer runs underneath `electrocute` / `writhe`; `smartFall`, `bodyRollUp`, `bodyRelax`, `fallOverWall`, `carried` and underwater now end whatever base was running; teeter and collision reaction end with balance. New `tests/dmsTransitions.test.ts` sends every ordered pair of 24 messages and checks the invariants each frame (57 of the 576 pairs broke them before).
+- **Joint hand-over blending (`dmsMotorBlend.ts`, `config.motorBlend`).** When a different behavior starts driving a joint (a reaction starts, a grab lets go, balance resumes), the joint's target eases over from its last value in `min(blendIn, blendOut)` from the table instead of jumping in one frame. Works across parent-relative, world-space and stance-hip targets. Reflexes stay fast (taser 0.03 s, teeter 0.03 s) and balance takes joints back within 0.06 s. `motorBlend: 0` turns it off; telemetry gains `blendingJoints`.
+- **Get-up rise centring.** Most physical get-ups used to hand over to balance only by timing out: the rise hovered with the pelvis ~0.25 m past the feet and the feet off the floor, and the character fell again about a second later. The rise now pulls the pelvis over the feet. Together with blending, failed get-ups over 96 knock-downs/drops went from 15 to 7 (the pull follows `motorBlend`, since without blending it made things worse).
+- **Fixed timestep (`config.fixedStep`, default 1/60 s).** `DmsSupervisor.step(frameDt)` now accumulates frame time and runs whole fixed steps (at most `maxStepsPerFrame`, default 4, dropping the backlog after a hitch) and returns how many ran. The same reaction now plays out bit-identically at 30, 60 and 144 fps or with jittery frame times. Render between steps with the new `interpolationAlpha` and `ArticulatedHumanoid.poseHumanoidRig(bones, alpha)` / `getInterpolatedTransform()`; the active-ragdoll lab does, so slow motion stays smooth. `fixedStep: 0` restores the old per-frame step. `DmsHybridTracker` and `DmsLearnedTracker` still step the rig with the caller's `dt`.
+- The long-thin-wall test now measures sideways drift while going over the wall (≤ 0.3 m), not during the get-up after it. New `tests/dmsMotorBlend.test.ts`, `tests/dmsFixedStep.test.ts` and a get-up success test in `tests/dmsStability.test.ts`.
+
 ## 7.11.0
 
 ### DMS Audit Hardening (Phases 1–4) & Active Ragdoll Lab Polish

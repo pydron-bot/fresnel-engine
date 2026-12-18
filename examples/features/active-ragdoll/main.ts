@@ -1293,8 +1293,9 @@ const loop = new EngineLoop({
         hybridTracker.step(xpbdSim, scaledDt, hybridPhase, hybridAnimRig.bones, xpbdEnv);
         hybridTracker.poseBlendedHumanoidRig(xpbdSim, hybridAnimRig.bones, xpbdVisual.rig.bones, 1.0);
       } else if (xpbdDmsEnabled) {
+        // Fixed-step supervisor: slow motion runs fewer 1/60 s steps, so pose between them.
         xpbdDms.step(scaledDt, xpbdEnv);
-        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);
+        xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones, xpbdDms.interpolationAlpha);
       } else {
         xpbdSim.step(scaledDt, xpbdEnv);
         xpbdSim.poseHumanoidRig(xpbdVisual.rig.bones);

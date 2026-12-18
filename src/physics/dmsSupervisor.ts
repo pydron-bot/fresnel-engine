@@ -15,10 +15,18 @@
  *      5. `status`     — `electrocute` (taser tetanic spasm), `onFire` (frantic flail), `writhe` (downed curl).
  *      6. `getUp`      — Physical `rollOver` → `pushUp` → `rise` recovery back into `balance`.
  *
- * Composition: every frame, active behaviors run from lowest to highest priority and write motor
+ * Composition: every step, active behaviors run from lowest to highest priority and write motor
  * targets directly, so for any joint the highest-priority behavior that writes it wins. Each
  * behavior's `mask` declares the regions it drives; `DmsContext.claimedRegions` tells a behavior
- * which regions higher-priority active behaviors own this frame, so it can yield them.
+ * which regions higher-priority active behaviors own this frame, so it can yield them. When a joint
+ * changes hands, its target blends over (`motorBlend`) instead of snapping.
+ *
+ * Transitions: `DMS_BEHAVIOR_RULES` (`dmsCore.ts`) gives every behavior a role. Exactly one `base`
+ * behavior (balance, a falling reaction, getUp, …) runs at a time; starting one ends the other.
+ * A new behavior needs its table entry, not edits to the supervisor's message handling.
+ *
+ * Stepping: `step(frameDt)` runs fixed `config.fixedStep` steps (default 1/60 s), so outcomes don't
+ * depend on frame rate. Render with `rig.poseHumanoidRig(bones, dms.interpolationAlpha)`.
  */
 import * as THREE from 'three';
 import {
@@ -162,6 +170,18 @@ export interface DmsSupervisorConfig {
    * snapping. `0` turns blending off. Default `1`.
    */
   motorBlend: number;
+  /**
+   * Fixed simulation step (s). `step(dt)` accumulates the frame time and runs whole steps of this size, so
+   * a reaction plays out the same at 30, 60 or 144 fps (and the same run replays exactly); render between
+   * steps with {@link DmsSupervisor.interpolationAlpha}. `0` steps by each frame's `dt` instead (the
+   * old behavior). Default `1/60`.
+   */
+  fixedStep: number;
+  /**
+   * Most fixed steps one `step(dt)` call may run; time beyond that is dropped (the character slows down
+   * instead of the frame spiralling after a hitch). Default `4`.
+   */
+  maxStepsPerFrame: number;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
@@ -174,6 +194,8 @@ export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   autoFallOverWall: true,
   autoCollisionReaction: true,
   motorBlend: 1,
+  fixedStep: 1 / 60,
+  maxStepsPerFrame: 4,
 };
 
 /** `shotRelax`: muscles give out after being shot (lower body faster), until reset. */
@@ -1434,6 +1456,8 @@ export class DmsSupervisor {
   private readonly blendTime = (from: number, to: number): number => this.handOverTime(from, to);
 
   private time = 0;
+  /** Frame time not yet simulated (`fixedStep` mode). */
+  private accumulator = 0;
   private getUpAttempts = 0;
   private gaveUpGettingUp = false;
   private health = 1;
@@ -1569,6 +1593,7 @@ export class DmsSupervisor {
     this.balance.reset(desiredYaw);
     this.bBalance.onEnter(this.ctx);
     this.blend.reset();
+    this.accumulator = 0;
   }
 
   /**
@@ -1989,8 +2014,44 @@ export class DmsSupervisor {
     return false;
   }
 
-  /** Advance behavior arbitration, update motor targets, and step the XPBD articulated rig. */
-  step(dt: number, envIn: ArticulatedEnvironment = {}): void {
+  /**
+   * Advance by `dt` seconds of frame time: run as many fixed `config.fixedStep` steps as have accumulated
+   * (at most `maxStepsPerFrame`), or one step of `dt` when `fixedStep` is 0. Returns the steps run.
+   */
+  step(dt: number, envIn: ArticulatedEnvironment = {}): number {
+    const h = this.config.fixedStep;
+    if (!(h > 0)) {
+      this.accumulator = 0;
+      this.simulate(dt, envIn);
+      return 1;
+    }
+    this.accumulator += Number.isFinite(dt) ? THREE.MathUtils.clamp(dt, 0, 0.25) : 0;
+    const max = Math.max(1, Math.floor(this.config.maxStepsPerFrame));
+    // Tolerance so 1/60 + 1/60 + … (or 2 × 1/120) counts as whole steps despite rounding.
+    const eps = h * 1e-6;
+    let n = 0;
+    while (this.accumulator >= h - eps && n < max) {
+      this.simulate(h, envIn);
+      this.accumulator = Math.max(0, this.accumulator - h);
+      n++;
+    }
+    // Behind by more than `max` steps: drop the backlog rather than chase it.
+    if (this.accumulator >= h - eps) this.accumulator %= h;
+    return n;
+  }
+
+  /**
+   * How far (0..1) the frame time has run past the last fixed step: pose with
+   * `rig.poseHumanoidRig(bones, dms.interpolationAlpha)` (or `rig.getInterpolatedTransform`) for motion that
+   * is smooth at any frame rate. `1` when `fixedStep` is 0.
+   */
+  get interpolationAlpha(): number {
+    const h = this.config.fixedStep;
+    return h > 0 ? THREE.MathUtils.clamp(this.accumulator / h, 0, 1) : 1;
+  }
+
+  /** One supervisor step: behavior arbitration, motor targets, then the XPBD rig. */
+  private simulate(dt: number, envIn: ArticulatedEnvironment): void {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     this.time += safeDt;
     const env = this.mergeEnv(envIn);
