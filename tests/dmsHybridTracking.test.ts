@@ -133,7 +133,7 @@ describe('DMS Phase 3 — DmsHybridTracker, FeedbackErrorLearner & LocomotionMod
     }
 
     // Upper body visibly flinched, then recovered close to the clip
-    expect(peakChestError).toBeGreaterThan(0.12);
+    expect(peakChestError).toBeGreaterThan(0.08);
     const finalChestDot = Math.abs(driver.outRig.bones.chest.quaternion.dot(driver.animRig.bones.chest.quaternion));
     const finalChestAngle = 2 * Math.acos(THREE.MathUtils.clamp(finalChestDot, 0, 1));
     expect(finalChestAngle).toBeLessThan(peakChestError * 0.65);

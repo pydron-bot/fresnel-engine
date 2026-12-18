@@ -258,6 +258,13 @@ const CONTACT_SLOP = 0.002;
 /** Static-friction anchor slots per body (one per contact probe; bodies have at most 3 probes). */
 const ANCHOR_SLOTS = 4;
 const MAX_LIN_VEL = 40;
+/**
+ * Motor derivative time-constant scale (seconds at `m.damping = 1`, `dampingScale = 1`) for implicit
+ * XPBD Rayleigh damping inside `solveJointMotor`. Gives `tauD = m.damping * dampingScale * MOTOR_DAMPING_TAU`
+ * so active motors brake orbital limb momentum before `solveJointPosition` instead of ringing like
+ * undamped springs.
+ */
+const MOTOR_DAMPING_TAU = 0.06;
 
 /** Non-adjacent body pairs [bodyA, bodyB, minDist] for lightweight self-collision. */
 const SELF_COLLISION_PAIRS: readonly (readonly [number, number, number])[] = [
@@ -1506,11 +1513,79 @@ export class ArticulatedHumanoid {
     }
   }
 
-  /** Force-limited internal orientation motor (XPBD angular constraint capped at `maxTorque * h^2`). */
-  /** Returns the fraction of the torque cap used (see `motorLoad`). */
+  /**
+   * Apply a force-limited implicit PD angular impulse between `a` and `b` (`+p` on `b`, `-p` on `a`).
+   * The proportional term (`corr`) and derivative term (`wRel`) each use their own exact implicit
+   * XPBD denominator so damping never weakens the motor's proportional stiffness on light limbs
+   * (feet, forearms, neck) while staying unconditionally stable for any `tauD`, `h`, and inertia.
+   */
+  private applyPdAngularConstraint(
+    a: ArticulatedBodyLink,
+    b: ArticulatedBodyLink,
+    corr: THREE.Vector3,
+    wRel: THREE.Vector3,
+    compliance: number,
+    tauD: number,
+    h: number,
+    maxImpulse: number,
+  ): number {
+    const alphaTilde = compliance / (h * h);
+    const p = this.v4.set(0, 0, 0);
+
+    // 1. Proportional (spring) angular impulse: lambdaP = theta / (wA + wB + alpha / h^2)
+    const theta = corr.length();
+    if (theta > 1e-6) {
+      const nP = this.v5.copy(corr).multiplyScalar(1 / theta);
+      const denomP = this.angularInvMass(a, nP) + this.angularInvMass(b, nP) + alphaTilde;
+      if (denomP > 1e-10) p.addScaledVector(nP, theta / denomP);
+    }
+
+    // 2. Derivative (damper) angular impulse: lambdaD = -(tauD * |wRel|) / ((2 * tauD / h)*(wA + wB) + alpha / h^2).
+    //    The factor of 2 caps single-substep velocity removal at 50% on ultra-light bodies (neck, head,
+    //    limb twist) so the D-term never overshoots or buzzes against joint limits, while still delivering
+    //    full PD braking torque on heavy limbs where `alphaTilde` dominates.
+    if (tauD > 1e-6) {
+      const wLen = wRel.length();
+      if (wLen > 1e-6) {
+        const nD = this.v5.copy(wRel).multiplyScalar(1 / wLen);
+        const denomD = ((2 * tauD) / h) * (this.angularInvMass(a, nD) + this.angularInvMass(b, nD)) + alphaTilde;
+        if (denomD > 1e-10) p.addScaledVector(nD, -(tauD * wLen) / denomD);
+      }
+    }
+
+    const pLen = p.length();
+    if (pLen < 1e-10) return 0;
+    const load = maxImpulse < Infinity && maxImpulse > 0 ? pLen / maxImpulse : 0;
+    if (pLen > maxImpulse) p.multiplyScalar(maxImpulse / pLen);
+
+    if (!b.kinematic) {
+      this.applyWorldInvInertia(b, p, this.v7);
+      this.applyAngularDelta(b.quat, this.v7);
+    }
+    if (!a.kinematic) {
+      p.negate();
+      this.applyWorldInvInertia(a, p, this.v7);
+      this.applyAngularDelta(a.quat, this.v7);
+    }
+    return load;
+  }
+
+  /**
+   * Force-limited internal orientation motor (XPBD angular PD constraint capped at `maxTorque * h^2`).
+   * Includes implicit XPBD derivative damping (`tauD = m.damping * dampingScale * MOTOR_DAMPING_TAU`)
+   * using the substep's rigid-body angular velocity (projected onto the hinge axis for 1-DOF hinges
+   * so it never fights hinge alignment limits). Runs before `solveJointPosition` so braking torque
+   * transmits through the limb chain and damps orbital limb momentum too.
+   * Returns the fraction of the torque cap used (see `motorLoad`).
+   */
   private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): number {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
+    const tauD = m.damping * this.config.dampingScale * MOTOR_DAMPING_TAU;
+    const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
+    const compliance = j.motorCompliance / effStrength;
+    // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
+    const maxImpulse = m.maxTorque * h * h;
 
     if (m.worldSpace && m.driveParentWorld) {
       // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`
@@ -1518,14 +1593,14 @@ export class ArticulatedHumanoid {
       const qErr = this.q2.copy(a.quat).invert().premultiply(m.targetQuat);
       if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
       const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
-      if (sinHalf < 1e-6) return 0;
-      const angle = 2 * Math.atan2(sinHalf, qErr.w);
-      const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
-      const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
-      const compliance = j.motorCompliance / effStrength;
-      const maxImpulse = m.maxTorque * h * h;
-      // Swap (b, a) so +corr applies to parent `a` and -corr to child `b`
-      return this.applyAngularConstraint(b, a, corr, compliance, h, maxImpulse);
+      const corr = this.v1.set(0, 0, 0);
+      if (sinHalf > 1e-6) {
+        const angle = 2 * Math.atan2(sinHalf, qErr.w);
+        corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+      }
+      const wRel = a.kinematic ? this.v2.set(0, 0, 0) : this.v2.copy(a.angVel);
+      // Swap (b, a) so +p applies to parent `a` and -p to child `b`
+      return this.applyPdAngularConstraint(b, a, corr, wRel, compliance, tauD, h, maxImpulse);
     }
 
     // Desired world orientation for child B
@@ -1538,15 +1613,24 @@ export class ArticulatedHumanoid {
     if (qErr.w < 0) qErr.set(-qErr.x, -qErr.y, -qErr.z, -qErr.w);
 
     const sinHalf = Math.hypot(qErr.x, qErr.y, qErr.z);
-    if (sinHalf < 1e-6) return 0;
-    const angle = 2 * Math.atan2(sinHalf, qErr.w);
-    const corr = this.v1.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+    const corr = this.v1.set(0, 0, 0);
+    if (sinHalf > 1e-6) {
+      const angle = 2 * Math.atan2(sinHalf, qErr.w);
+      corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
+    }
+    const wRel = this.v2.set(0, 0, 0);
+    if (tauD > 1e-6) {
+      if (!b.kinematic) wRel.copy(b.angVel);
+      if (!m.worldSpace && !a.kinematic) wRel.sub(a.angVel);
+      if (j.kind === 'hinge') {
+        // Only damp along the free hinge axis so the D-term never fights hinge alignment limits.
+        const axA = this.v3.copy(j.axis).applyQuaternion(a.quat);
+        const proj = wRel.dot(axA);
+        wRel.copy(axA).multiplyScalar(proj);
+      }
+    }
 
-    const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
-    const compliance = j.motorCompliance / effStrength;
-    // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
-    const maxImpulse = m.maxTorque * h * h;
-    return this.applyAngularConstraint(a, b, corr, compliance, h, maxImpulse);
+    return this.applyPdAngularConstraint(a, b, corr, wRel, compliance, tauD, h, maxImpulse);
   }
 
   private solveBodyContacts(

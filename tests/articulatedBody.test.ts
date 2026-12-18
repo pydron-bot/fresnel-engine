@@ -295,7 +295,7 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     }
     [pelvis, chest].forEach((b, i) => {
       expect(b.pos.distanceTo(snap[i].pos)).toBe(0);
-      expect(b.quat.angleTo(snap[i].quat)).toBe(0);
+      expect(b.quat.equals(snap[i].quat)).toBe(true);
       expect(b.vel.lengthSq() + b.angVel.lengthSq()).toBe(0);
     });
   });
@@ -331,5 +331,67 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     expect(internals(rig).anchorStamp.every((v) => v === 0)).toBe(true);
     expect(internals(rig).groundAssist.active).toBe(false);
     expect(rig.submersion).toBe(0);
+  });
+
+  it('PD motor damping settles large joint step jumps without prolonged ringing', () => {
+    const runHipStep = (dampingScale: number) => {
+      const rig = new ArticulatedHumanoid(undefined, { dampingScale });
+      rig.resetStanding(0, 0, 0, 0);
+      rig.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
+      const e = new THREE.Euler(0, 0, 0, 'YXZ');
+      const drive = (hipPitch: number) => {
+        for (let i = 0; i < ARTICULATED_JOINT.COUNT; i++) {
+          const m = rig.motors[i];
+          m.worldSpace = false;
+          m.driveParentWorld = false;
+          m.targetQuat.setFromEuler(e.set(i === ARTICULATED_JOINT.HIP_L ? hipPitch : 0, 0, 0, 'YXZ'));
+          m.strength = 1.0;
+          m.damping = 0.35;
+        }
+      };
+      for (let f = 0; f < 30; f++) {
+        drive(0);
+        rig.step(1 / 60, { heightAt: () => 0 });
+      }
+      for (let f = 0; f < 120; f++) {
+        drive(-1.2);
+        rig.step(1 / 60, { heightAt: () => 0 });
+      }
+      return rig.bodies.reduce((s, b) => s + 0.5 * b.mass * b.vel.lengthSq(), 0);
+    };
+
+    const dampedKe = runHipStep(1.0);
+    const undampedKe = runHipStep(0);
+    // Undamped (pure P-spring) keeps ringing with > 1 J after 2 s; implicit PD motor damping settles near 0.
+    expect(dampedKe).toBeLessThan(0.15);
+    expect(dampedKe).toBeLessThan(undampedKe * 0.1);
+  });
+
+  it('PD motor damping stays bounded and quiet on light bodies during rapid target scrubbing', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    rig.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
+    const e = new THREE.Euler(0, 0, 0, 'YXZ');
+    let neckPeakAv = 0;
+    let postReleaseKe = 0;
+    for (let f = 0; f < 120; f++) {
+      const shPitch = f < 30 ? -0.2 + 1.0 * Math.sin(f * (1 / 60) * 2.0 * 2 * Math.PI) : -0.2;
+      for (let i = 0; i < ARTICULATED_JOINT.COUNT; i++) {
+        const m = rig.motors[i];
+        m.worldSpace = false;
+        m.driveParentWorld = false;
+        m.targetQuat.setFromEuler(e.set(i === ARTICULATED_JOINT.SHOULDER_L ? shPitch : 0, 0, 0, 'YXZ'));
+        m.strength = 1.0;
+        m.damping = 0.35;
+      }
+      rig.step(1 / 60, { heightAt: () => 0 });
+      neckPeakAv = Math.max(neckPeakAv, rig.bodies[ARTICULATED_BODY.NECK].angVel.length());
+      if (f >= 90) {
+        postReleaseKe = Math.max(postReleaseKe, rig.bodies.reduce((s, b) => s + 0.5 * b.mass * b.vel.lengthSq(), 0));
+      }
+    }
+    // Light bodies (neck) must not buzz against limits, and post-scrub ringing must die out quickly.
+    expect(neckPeakAv).toBeLessThan(15);
+    expect(postReleaseKe).toBeLessThan(0.5);
   });
 });

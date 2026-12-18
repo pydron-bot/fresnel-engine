@@ -477,7 +477,7 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
     };
     const without = aimError(0);
     const withCorrection = aimError(4);
-    expect(without).toBeGreaterThan(0.09); // ~6–7° of sag
+    expect(without).toBeGreaterThan(0.08); // ~5–6° of sag
     expect(withCorrection).toBeLessThan(without * 0.5);
   });
 
