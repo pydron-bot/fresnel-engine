@@ -190,6 +190,15 @@ export {
   type PlayRecipeMessage,
 } from '../../physics/dmsRecipe';
 export {
+  BvhClip,
+  jointAngleErrors,
+  normalizeBvhBoneName,
+  parseBvhClip,
+  quatAngle,
+  type BvhJointError,
+  type BvhRetargetOptions,
+} from '../../physics/bvhRetarget';
+export {
   adaptiveWindmill,
   findLedge,
   WeaponState,

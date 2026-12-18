@@ -84,6 +84,14 @@ npm run dms:batch -- --realism --write-baseline docs/dms-realism-baseline.json
 **The ranges in `DMS_REALISM_REFERENCES` (`src/physics/dmsRealism.ts`) are approximate literature values.** Each names
 the source to take the real figures from; replace them before tuning against that metric.
 
+## Reference clips (BVH)
+
+`parseBvhClip(text)` (`src/physics/bvhRetarget.ts`) loads a BVH clip and retargets it onto the 15 bodies / 14 joints.
+`clip.sampleJointQuats(t, out)` gives joint-local quaternions (the same quantity as `captureDmsPose`), `clip.samplePose(t)`
+a `DmsPose`, and `clip.compare(rig, reference)` the per-joint geodesic angle error (rad) and RMS of a live rig.
+In the lab, Studio → A/B compare → "Reference clip (BVH)": drop or pick a `.bvh`; it plays as A, and B's per-joint error
+against it is listed live. Use "facing" if the clip walks off the wrong way; `clip.missing` lists bodies with no bone.
+
 ## Sensorimotor delay (`sense.*`)
 
 Balance acts on what it sensed a moment ago. A ring buffer of COM, velocity, capture point and support centre feeds the

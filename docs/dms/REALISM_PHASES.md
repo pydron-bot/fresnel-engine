@@ -13,6 +13,8 @@ Scope, work items and "done when" for each realism phase. Status table and depen
   the Studio A/B mode: simulation vs clip with per-joint angle error over time. Start with fall-and-get-up and
   push-recovery clips.
 
+  *Done (first cut, `feat/dms-bvh-compare`):* `src/physics/bvhRetarget.ts` (BVH parse, CMU / Mixamo / OpenSim bone mapping, limb rest alignment, time sampling, per-joint geodesic error + RMS) and a "Reference clip (BVH)" panel in Studio A/B compare (drop / pick a file, clip shown as A, live per-joint error for B). Not yet: error *over time* plots, root-position error, and clip-specific scenarios (fall-and-get-up, push recovery clips) that start the simulation from the clip.
+
 ## R1 — Delay and noise *(remaining)*
 
 Done: `sense.stepDelay` 0.15 s, `voluntaryDelay` 0.05 s, `noise` 0.001 m, `shotArms.reachDelay` 0.2 s; step onset

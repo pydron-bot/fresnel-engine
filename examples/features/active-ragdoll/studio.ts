@@ -46,6 +46,7 @@ import {
   type DmsRecipeRegion,
 } from '../../../src/kits/characters/index';
 import type { HumanoidRig } from '../../../src/assets/humanoid/rig';
+import { parseBvhClip, type BvhClip, type BvhJointError } from '../../../src/physics/bvhRetarget';
 import { claimBottomSheet, isCompactLab, onBottomSheetClaimed, type Lab } from '../shell';
 
 export type StudioMode = 'sandbox' | 'character' | 'pose' | 'recipe' | 'compare';
@@ -236,6 +237,18 @@ export class DmsStudio {
   private readonly pushImpulseA = new THREE.Vector3();
   private readonly tagA = el('div', 'st-tag a', 'A · pinned');
   private readonly tagB = el('div', 'st-tag b', 'B · current');
+
+  // Reference clip (BVH): drawn as A when `showRef`, compared with B every step.
+  private refClip: BvhClip | null = null;
+  private refText = '';
+  private refName = '';
+  private refYawDeg = 0;
+  private showRef = true;
+  private refLoop = true;
+  private refErr: BvhJointError | null = null;
+  private readonly refQuats: THREE.Quaternion[] = [];
+  private readonly refOrigin = new THREE.Vector3(-0.8, 0, 0);
+  private refInfo: HTMLElement | null = null;
 
   constructor(opts: StudioOptions) {
     this.o = opts;
@@ -433,6 +446,10 @@ export class DmsStudio {
         this.pushA--;
       }
       this.dmsA.step(sdt, FLAT);
+      if (this.refClip) {
+        this.refClip.sampleJointQuats(this.runTime, this.refQuats, this.refLoop);
+        this.refErr = this.refClip.compare(rig, this.refQuats, this.refErr ?? undefined);
+      }
       this.scoreStep('a', this.dmsA);
       this.scoreStep('b', dms);
       const bothUp = this.dmsA.isActive('balance') && this.dmsA.balance.state === 'standing' && standing;
@@ -453,7 +470,10 @@ export class DmsStudio {
     const { rig, dms, visual, controls, camera } = this.o;
     const alpha = this.mode === 'pose' ? this.poseClock.alpha : dms.interpolationAlpha;
     rig.poseHumanoidRig(visual.rig.bones, alpha);
-    if (this.mode === 'compare') this.rigA.poseHumanoidRig(this.o.visualA.rig.bones, this.dmsA.interpolationAlpha);
+    if (this.mode === 'compare') {
+      if (this.refClip && this.showRef) this.refClip.poseBones(this.o.visualA.rig.bones, this.runTime, this.refOrigin, this.refLoop);
+      else this.rigA.poseHumanoidRig(this.o.visualA.rig.bones, this.dmsA.interpolationAlpha);
+    }
 
     // Camera follows the pelvis (or the pair), smoothly.
     const p = rig.bodies[B.PELVIS].pos;
@@ -530,6 +550,7 @@ export class DmsStudio {
       const s = this.score;
       const res = (x: typeof s.a) => `${x.fell ? `fell${x.stood >= 0 ? `, stood ${x.stood.toFixed(1)}s` : ''}` : 'stayed up'} · max ICP ${x.maxIcp.toFixed(2)}`;
       this.live.textContent = `A: ${line(this.dmsA)}\n   ${res(s.a)}\nB: ${line(d)}\n   ${res(s.b)}`;
+      this.updateRefInfo();
       return;
     }
     if (this.mode === 'pose') {
@@ -1169,6 +1190,7 @@ export class DmsStudio {
     );
     b.append(btns, this.row(this.checkbox('Loop', this.loopCompare, (v) => (this.loopCompare = v))));
     b.append(this.live!);
+    this.buildReference(b);
     b.append(this.section('Differences (A → B)'));
     const diff = el('div', 'st-diff');
     const keys = new Set([...Object.keys(this.pinned), ...this.o.dms.tunables.changed()]);
@@ -1182,6 +1204,103 @@ export class DmsStudio {
     diff.textContent = lines.length ? lines.join('\n') : 'None yet: change settings in the Tuner (B) and run again.';
     diff.style.whiteSpace = 'pre-wrap';
     b.append(diff);
+  }
+
+  // -- Reference clip (BVH, R0.4)
+
+  private buildReference(b: HTMLElement): void {
+    b.append(this.section('Reference clip (BVH)'));
+    const zone = el('div', 'st-drop', this.refClip ? `${this.refName} · ${this.refClip.duration.toFixed(2)} s · ${this.refClip.frames} frames` : 'Drop a .bvh here, or pick a file');
+    zone.style.cssText = 'border:1px dashed #5a7aa0;border-radius:7px;padding:8px;font:11px ui-monospace,monospace;color:#a5c4e4;text-align:center';
+    zone.ondragover = (e) => {
+      e.preventDefault();
+      zone.style.borderColor = '#9fd0ff';
+    };
+    zone.ondragleave = () => (zone.style.borderColor = '#5a7aa0');
+    zone.ondrop = (e) => {
+      e.preventDefault();
+      zone.style.borderColor = '#5a7aa0';
+      const f = e.dataTransfer?.files?.[0];
+      if (f) void this.loadReferenceFile(f);
+    };
+    const pick = this.button('Open .bvh…', () => {
+      const inp = el('input');
+      inp.type = 'file';
+      inp.accept = '.bvh,text/plain';
+      inp.onchange = () => {
+        const f = inp.files?.[0];
+        if (f) void this.loadReferenceFile(f);
+      };
+      inp.click();
+    }, 'Load a BVH motion-capture clip (CMU, Mixamo, Biovision or OpenSim bone names)');
+    const yaw = el('select');
+    for (const d of [0, 90, 180, 270]) {
+      const op = el('option', undefined, `facing +${d}°`);
+      op.value = String(d);
+      yaw.append(op);
+    }
+    yaw.value = String(this.refYawDeg);
+    yaw.title = 'Turn the clip about the vertical axis if it faces the wrong way';
+    yaw.onchange = () => {
+      this.refYawDeg = +yaw.value;
+      if (this.refText) this.setReference(this.refText, this.refName);
+    };
+    const clear = this.button('Clear', () => {
+      this.refClip = null;
+      this.refText = '';
+      this.refErr = null;
+      this.tagA.textContent = 'A · pinned';
+      this.buildPanel();
+    });
+    b.append(zone, this.row(pick, yaw, clear));
+    b.append(this.row(
+      this.checkbox('Show clip as A', this.showRef, (v) => {
+        this.showRef = v;
+        this.tagA.textContent = this.refClip && v ? 'A · reference clip' : 'A · pinned';
+      }),
+      this.checkbox('Loop clip', this.refLoop, (v) => (this.refLoop = v)),
+    ));
+    this.refInfo = el('div', 'st-live');
+    this.refInfo.style.whiteSpace = 'pre';
+    b.append(this.refInfo);
+    this.updateRefInfo();
+  }
+
+  private async loadReferenceFile(f: File): Promise<void> {
+    try {
+      this.setReference(await f.text(), f.name);
+    } catch (err) {
+      if (this.refInfo) this.refInfo.textContent = `Could not load ${f.name}: ${(err as Error).message}`;
+    }
+  }
+
+  private setReference(text: string, name: string): void {
+    const clip = parseBvhClip(text, { facingYaw: (this.refYawDeg * Math.PI) / 180 });
+    this.refClip = clip;
+    this.refText = text;
+    this.refName = name;
+    this.refErr = null;
+    if (this.showRef) this.tagA.textContent = 'A · reference clip';
+    this.runCompare();
+  }
+
+  /** Per-joint RMS panel: B (simulated) against the clip at the current run time. */
+  private updateRefInfo(): void {
+    const info = this.refInfo;
+    if (!info) return;
+    const c = this.refClip;
+    if (!c) {
+      info.textContent = 'No clip loaded. B is compared against it joint by joint (geodesic angle).';
+      return;
+    }
+    const e = this.refErr;
+    const lines = [`clip ${c.duration.toFixed(2)} s · t ${(c.duration > 0 && this.refLoop ? this.runTime % c.duration : Math.min(this.runTime, c.duration)).toFixed(2)} s`];
+    if (c.missing.length) lines.push(`no bone for: ${c.missing.join(', ')}`);
+    if (e) {
+      lines.push(`B vs clip RMS ${deg(e.rms)}° · worst ${JOINTS[e.worstJoint]} ${deg(e.worst)}°`);
+      lines.push(JOINTS.map((n, i) => `${n.toLowerCase().padEnd(11)}${String(deg(e.perJoint[i])).padStart(4)}°`).join('\n'));
+    }
+    info.textContent = lines.join('\n');
   }
 
   private runCompare(): void {
