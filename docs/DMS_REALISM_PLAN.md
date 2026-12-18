@@ -45,10 +45,13 @@ Nothing else is provable without this.
    - fall duration and peak head-impact speed;
    - assist work (item 1).
    Each metric reports value, reference range and an in-range flag; the score is the share in range.
+   *Done (first cut): `dms:batch --realism`, `src/physics/dmsRealism.ts`. All but the phases used in a get-up;
+   supine / prone not yet split. Ranges are still the approximate ones; see `docs/DMS_TUNING.md`.*
 4. **Reference clips.** Load BVH (three.js `BVHLoader`) retargeted onto the 18-bone humanoid, and add a compare view
    to the Studio A/B mode: sim vs clip, with per-joint angle error over time. Start with fall-and-get-up and
    push-recovery clips.
 5. Commit the new numbers to `docs/dms-realism-baseline.json`; `--baseline` fails on regressions as today.
+   *Done: `--realism --baseline docs/dms-realism-baseline.json`.*
 
 **Done when:** the score runs in CI-style batch mode and the current engine has a recorded realism baseline.
 
@@ -67,6 +70,13 @@ Cheapest visible win.
 - Expect stability to drop; retune via `--sweep` and validate on unseen seeds (`--seed 1001`, `2001`).
 
 **Done when:** step onset latency in the realism score is in range, shove success stays ≥ baseline − 1 run.
+
+*Done (first cut, `feat/dms-sense-delay`): `sense.stepDelay` 0.15 s, `sense.voluntaryDelay` 0.05 s, `sense.noise`
+0.001 m, `shotArms.reachDelay` 0.2 s. Step onset 0.05 → 0.21 s; realism score 50 → 80 %; shove 96 % (seed 1). Pooled
+over seeds 1 / 1001 / 2001, shove + ledge success is 567 vs 588 (sum of six percentages), ≈ 0.8 run per suite below
+no delay; seed 1001 alone loses 4 shove runs. Not done: `voluntaryDelay` in the human 0.10–0.15 s range (needs Phase 3:
+the assist and foot placement depend on fresh state), and `reflexDelay` (no reflex stiffening to delay until Phase 2's
+co-contraction). A forward model (extrapolating the delayed state) was tried and made shove success worse.*
 
 ## Phase 2 — Muscle model (G2, G3)
 

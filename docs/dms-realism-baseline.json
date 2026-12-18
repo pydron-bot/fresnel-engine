@@ -1,0 +1,123 @@
+{
+  "runs": 24,
+  "seed": 1,
+  "metrics": [
+    {
+      "id": "swayRms",
+      "value": 1.5142343065827286,
+      "samples": 24,
+      "range": [
+        1.5,
+        6
+      ],
+      "inRange": true
+    },
+    {
+      "id": "swaySpeed",
+      "value": 2.218361139204343,
+      "samples": 24,
+      "range": [
+        2,
+        8
+      ],
+      "inRange": true
+    },
+    {
+      "id": "stepOnset",
+      "value": 0.20833333333333334,
+      "samples": 34,
+      "range": [
+        0.2,
+        0.4
+      ],
+      "inRange": true
+    },
+    {
+      "id": "firstStepLength",
+      "value": 0.35530481104029377,
+      "samples": 34,
+      "range": [
+        0.2,
+        0.7
+      ],
+      "inRange": true
+    },
+    {
+      "id": "stepThreshold",
+      "value": 0.3841848941929834,
+      "samples": 48,
+      "range": [
+        0.2,
+        0.5
+      ],
+      "inRange": true
+    },
+    {
+      "id": "fallThreshold",
+      "value": 1.3656601950443017,
+      "samples": 48,
+      "range": [
+        1,
+        2
+      ],
+      "inRange": true
+    },
+    {
+      "id": "stepThresholdForward",
+      "value": 0.44193096537236,
+      "samples": 10,
+      "range": null,
+      "inRange": null
+    },
+    {
+      "id": "stepThresholdBackward",
+      "value": 0.42855821367238156,
+      "samples": 14,
+      "range": null,
+      "inRange": null
+    },
+    {
+      "id": "fallDuration",
+      "value": 0.7416666666666667,
+      "samples": 12,
+      "range": [
+        0.6,
+        1.2
+      ],
+      "inRange": true
+    },
+    {
+      "id": "headImpactSpeed",
+      "value": 4.195710217353511,
+      "samples": 13,
+      "range": [
+        0,
+        3
+      ],
+      "inRange": false
+    },
+    {
+      "id": "riseTime",
+      "value": 3.2,
+      "samples": 24,
+      "range": [
+        1.5,
+        3.5
+      ],
+      "inRange": true
+    },
+    {
+      "id": "assistPower",
+      "value": 66.93088842056504,
+      "samples": 96,
+      "range": [
+        0,
+        10
+      ],
+      "inRange": false
+    }
+  ],
+  "score": 0.8,
+  "scored": 10,
+  "tune": {}
+}

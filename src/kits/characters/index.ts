@@ -68,9 +68,12 @@ export {
   ARTICULATED_PIN_SLOTS,
 } from '../../physics/articulatedBody';
 export {
+  BALANCE_SENSE_MAX_DELAY,
   BalanceController,
   DEFAULT_BALANCE_CONFIG,
+  DEFAULT_BALANCE_SENSE,
   type BalanceConfig,
+  type BalanceSenseConfig,
   type BalanceState,
   type BalanceTelemetry,
   type ControllerPerformance,
@@ -148,6 +151,23 @@ export {
   type DmsScenario,
   type DmsScenarioRun,
 } from '../../physics/dmsBatch';
+export {
+  compareDmsRealism,
+  DMS_REALISM_REFERENCES,
+  formatDmsRealism,
+  runDmsPushProbe,
+  runDmsQuietProbe,
+  runDmsRealism,
+  runDmsRiseProbe,
+  separatingThreshold,
+  type DmsPushSample,
+  type DmsRealismMetric,
+  type DmsRealismMetricId,
+  type DmsRealismOptions,
+  type DmsRealismReference,
+  type DmsRealismRegression,
+  type DmsRealismReport,
+} from '../../physics/dmsRealism';
 export {
   BUILTIN_DMS_POSES,
   BUILTIN_DMS_RECIPES,
