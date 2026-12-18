@@ -165,8 +165,15 @@ export function mirrorDmsPose(pose: DmsPose, name = `${pose.name} (mirrored)`): 
   return { name, joints };
 }
 
-/** Drive the rig's motors toward `pose` (joints in `regionMask` only) with muscle tone `tone`. */
-export function driveDmsPose(rig: ArticulatedHumanoid, pose: DmsPose, tone: number, regionMask: number = DMS_REGION.FULL): void {
+/** Drive the rig's motors toward `pose` (joints in `regionMask` only) with muscle tone `tone` and `damping`. */
+export function driveDmsPose(
+  rig: ArticulatedHumanoid,
+  pose: DmsPose,
+  tone: number,
+  regionMask: number = DMS_REGION.FULL,
+  damping = 0.35,
+): void {
+  const damp = THREE.MathUtils.clamp(damping, 0, 1);
   for (const [jn, v] of Object.entries(pose.joints) as [DmsJointName, readonly [number, number, number]][]) {
     if (!(DMS_JOINT_REGION[jn] & regionMask)) continue;
     const m = rig.motors[ARTICULATED_JOINT[jn]];
@@ -174,7 +181,7 @@ export function driveDmsPose(rig: ArticulatedHumanoid, pose: DmsPose, tone: numb
     m.driveParentWorld = false;
     m.targetQuat.setFromEuler(_e.set(v[0], v[1], v[2], 'YXZ'));
     m.strength = tone;
-    m.damping = 0.35;
+    m.damping = damp;
   }
 }
 
