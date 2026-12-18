@@ -274,6 +274,23 @@ export {
   type BalanceEpisodeResult,
 } from '../../physics/dmsBalancePolicy';
 export {
+  GETUP_POLICY_OBS_DIM,
+  GETUP_POLICY_ACT_DIM,
+  GETUP_POLICY_DEFAULT_HIDDEN,
+  DEFAULT_GETUP_POLICY_B64,
+  DmsLearnedGetUpController,
+  createGetUpPolicyTemplate,
+  createDefaultGetUpPolicy,
+  extractGetUpObservation,
+  applyGetUpAction,
+  resetToGetUpPose,
+  runGetUpEpisode,
+  buildGetUpTrainingSuite,
+  type GetUpStartPose,
+  type GetUpEpisodeSpec,
+  type GetUpEpisodeResult,
+} from '../../physics/dmsGetUpPolicy';
+export {
   DMS_PRESETS,
   getDmsPreset,
   applyDmsPreset,

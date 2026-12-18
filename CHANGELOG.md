@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.21.0
+
+### DMS zero-assist learned get-up policy & ARS trainer (realism plan R3.2)
+- **Zero-assist learned get-up controller (`src/physics/dmsGetUpPolicy.ts`):** Added `DmsLearnedGetUpController`, a compact deterministic `TinyMlpPolicy` (`40 -> 22` `tanh`, 902 params, **3.9 KB**, `< 0.01 ms`/step) combining a contact-driven multi-stage nominal pose guide (supine roll, prone hands-and-knees, squat-to-stand) with learned closed-loop residual corrections and clean handoff to `DmsLearnedBalanceController` at strictly `assist = 0`.
+- **Multi-core ARS get-up trainer (`scripts/dms-train-getup.mjs`, `scripts/dms-train-getup-worker.mjs`, `npm run dms:train:getup`):** Added reverse-curriculum + harness-decay training across all CPU cores.
+- **Status (honest finding):** Achieves **100 % zero-assist (`0.00 J`) squat-to-stand** on unseen seeds (`1001+`), while full flat-floor prone/supine-to-stand at strictly `0.00 J` remains a hard exploration problem for a 1-layer ARS policy and will use either a small capped residual assist (`≤ 0.2`) or a deeper PPO/AMP policy in a follow-up. Unit tests in `tests/dmsGetUpPolicy.test.ts`.
+
 ## 7.20.0
 
 ### DMS BVH reference clips (realism plan R0.4)

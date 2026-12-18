@@ -44,3 +44,4 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.18.0 | R3.1 multi-core Node.js ARS trainer (`npm run dms:train`) + zero-assist learned balance policy (`dmsBalancePolicy.ts`, 2.95 KB, 81.3 % survival on unseen `≤ 40 N·s` pushes at `0.00 J` assist) |
 | 7.19.0 | R4 21-body / 20-joint rig fidelity (+hands/wrists, +toes, +clavicles; topological joint solve; 0 % get-up timeouts; retrained zero-assist balance policy on 21-body rig at 81.3 % unseen-seed survival) |
 | 7.20.0 | R0.3 & R0.4 closed: BVH reference clips & Studio A/B compare (`bvhRetarget.ts`, 21-body / 20-joint); all 10 realism ranges sourced from published literature + supine/prone rise-time split |
+| 7.21.0 | R3.2 zero-assist learned get-up controller & ARS trainer (`dmsGetUpPolicy.ts`, 3.9 KB, 100 % squat-to-stand at `0.00 J` assist; full flat-floor prone/supine-to-stand needs residual assist or PPO) |
