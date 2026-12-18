@@ -873,7 +873,11 @@ class GrabBehavior implements DmsBehavior {
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
 
+  /** Started by `autoGrab` while falling (rather than by a `grab` message): lets go when the fall ends. */
+  auto = false;
+
   trigger(rig: ArticulatedHumanoid, msg: GrabMessage, env: ArticulatedEnvironment): boolean {
+    this.auto = false;
     this.duration = msg.duration ?? this.tune.grab.duration;
     this.maxForce = msg.maxForce ?? this.tune.grab.maxForce;
     this.handAnchor.set(0, -rig.dims.lowerArm * 0.55, 0);
@@ -982,6 +986,7 @@ class GrabBehavior implements DmsBehavior {
     this.hasTarget = this.findNearestBoxEdge(ctx.rig, ctx.env);
     if (!this.hasTarget) return false;
     this.onEnter(ctx);
+    this.auto = true;
     return true;
   }
 
@@ -1885,6 +1890,16 @@ export class DmsSupervisor {
     if (next !== this.bBalance) this.endOrphanModifiers();
   }
 
+  /**
+   * A grab `autoGrab` made while falling lets go once the fall is over: held through the get-up, it pinned the
+   * hands to the ledge while the body tried to stand. (A `grab` message keeps its own duration.)
+   */
+  private releaseAutoGrab(): void {
+    if (!this.bGrab.active || !this.bGrab.auto) return;
+    this.note(this.bGrab, 'fall over, letting go of the ledge');
+    this.bGrab.onExit(this.ctx);
+  }
+
   /** Remember why `b` is about to start or end, for the event log (the first note before a sync wins). */
   private note(b: DmsBehavior, why: string): void {
     const i = this.indexOf?.get(b);
@@ -2091,6 +2106,7 @@ export class DmsSupervisor {
         this.getUpAttempts = 0;
         this.gaveUpGettingUp = false;
         this.takeOver(this.bGetUp);
+        this.releaseAutoGrab();
         this.bGetUp.onEnter(ctx);
         return true;
       case 'balance':
@@ -2357,6 +2373,7 @@ export class DmsSupervisor {
         b.onExit(this.ctx);
         if (this.isFallReaction(b)) {
           this.takeOver(this.bGetUp, `${b.name} settled`);
+          this.releaseAutoGrab();
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
           this.getUpAttempts = 0;

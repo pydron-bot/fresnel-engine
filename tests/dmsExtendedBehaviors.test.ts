@@ -464,6 +464,32 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
     expect(fow.across.z).toBeCloseTo(0, 6);
   });
 
+  it('lets go of a ledge it grabbed while falling once it starts getting up', () => {
+    // Over a long thin wall: catchFall auto-grabs the wall top, then the get-up used to start with both hands
+    // still pinned to it.
+    const wall: BoxCollider3D = { cx: 0, cy: 0.48, cz: 0.7, hx: 4, hy: 0.48, hz: 0.06 };
+    const env = { heightAt: () => 0, boxes: [wall] };
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(2.5, 0, 0, 0);
+    const dms = new DmsSupervisor(rig);
+    for (let f = 0; f < 30; f++) dms.step(DT, env);
+    let sawAutoGrab = false;
+    let sawGetUp = false;
+    for (let f = 0; f < 400; f++) {
+      if (f < 14) rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 6));
+      dms.step(DT, env);
+      if (dms.isActive('grab')) sawAutoGrab = true;
+      if (dms.isActive('getUp')) {
+        sawGetUp = true;
+        expect(dms.isActive('grab')).toBe(false);
+        expect(rig.pins[0].active || rig.pins[1].active).toBe(false);
+      }
+    }
+    expect(sawAutoGrab).toBe(true);
+    expect(sawGetUp).toBe(true);
+    expect(dms.events.all().some((e) => e.kind === 'end' && e.behavior === 'grab' && e.reason.startsWith('fall over'))).toBe(true);
+  });
+
   it('does not take a ledge it slipped off for a waist-high wall and climb back over it', () => {
     // Ledge scenario run 1080: the character went off the 1 m platform, landed with the pelvis low and slid back
     // against the platform face; the face (1 m above the floor) passed as a waist-high wall and it rolled up onto it.
