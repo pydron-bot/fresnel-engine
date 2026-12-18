@@ -41,6 +41,8 @@ export const DEFAULT_DMS_TUNE = {
     counterbalance: 3,
     aimEaseIn: 0.7,
     pointStiffness: 0.8,
+    aimCorrection: 4,
+    aimCorrectionMax: 0.3,
   },
   lean: {
     easeIn: 0.35,
@@ -193,6 +195,8 @@ export const DMS_TUNE_SPECS: { readonly [G in DmsTuneGroup]: Specs<DmsTune[G]> }
     counterbalance: s('Counterbalance', 0, 8, 'rad/m', 'Torso lean back per metre the outstretched arms move the centre of mass forward.'),
     aimEaseIn: s('Aim ease-in', 0.05, 2, 's', 'Seconds for pointing / aiming arms to rise to full tone.'),
     pointStiffness: s('Point tone', 0.1, 1, '', 'Default arm tone for `pointArm`.'),
+    aimCorrection: s('Aim correction', 0, 10, '1/s', 'How fast a pointing / aiming arm corrects for sagging below its target (0 = off; above ~6 it overshoots and wobbles).'),
+    aimCorrectionMax: s('Max aim correction', 0, 0.8, 'rad', 'Largest correction (keeps it from winding up against a joint limit).'),
   },
   lean: {
     easeIn: s('Ease-in', 0.02, 2, 's', 'Seconds a lean takes to reach full strength.'),

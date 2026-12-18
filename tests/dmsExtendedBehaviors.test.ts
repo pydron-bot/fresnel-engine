@@ -464,6 +464,23 @@ describe('DMS extended behaviors — review fixes (Phase 2)', () => {
     expect(fow.across.z).toBeCloseTo(0, 6);
   });
 
+  it('a pointing arm corrects for sagging under gravity (aim correction)', () => {
+    const aimError = (correction: number) => {
+      const { rig, dms } = standing({}, 30);
+      dms.tunables.set('arms.aimCorrection', correction);
+      const target = new THREE.Vector3(-0.4, 1.4, 2);
+      dms.send('pointArm', { right: target });
+      run(dms, 240);
+      const chest = rig.bodies[B.CHEST];
+      const sh = rig.joints[J.SHOULDER_R].localAnchorA.clone().applyQuaternion(chest.quat).add(chest.pos);
+      return target.clone().sub(sh).angleTo(hand(rig, 1).sub(sh));
+    };
+    const without = aimError(0);
+    const withCorrection = aimError(4);
+    expect(without).toBeGreaterThan(0.09); // ~6–7° of sag
+    expect(withCorrection).toBeLessThan(without * 0.5);
+  });
+
   it('lets go of a ledge it grabbed while falling once it starts getting up', () => {
     // Over a long thin wall: catchFall auto-grabs the wall top, then the get-up used to start with both hands
     // still pinned to it.

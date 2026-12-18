@@ -136,6 +136,54 @@ export function reachArm(
 }
 
 /**
+ * Aim correction for straight pointing / aiming arms: a held-out arm sags a few degrees under gravity (about 6–7°
+ * at shoulder height, whatever the tone), so the hand settles below the line to its target. Like a person
+ * correcting their aim, this integrates the vertical direction error into an offset on the target until the hand
+ * lines up, capped by `tune.arms.aimCorrectionMax` so it can't wind up against a joint limit.
+ */
+export class AimCorrector {
+  private readonly bias: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
+  private readonly want = new THREE.Vector3();
+  private readonly got = new THREE.Vector3();
+
+  reset(): void {
+    this.bias[0].set(0, 0, 0);
+    this.bias[1].set(0, 0, 0);
+  }
+
+  /** Current correction for an arm (radians, roughly), for tests / telemetry. */
+  correction(side: number): number {
+    return this.bias[side].length();
+  }
+
+  /**
+   * Corrected aim point for arm `side` toward `target`, written into `out`. Integrates only while `settled`
+   * (after the arm has risen), so the rise itself doesn't wind the correction up.
+   */
+  correct(ctx: DmsContext, side: number, target: THREE.Vector3, dt: number, settled: boolean, out: THREE.Vector3): THREE.Vector3 {
+    const rig = ctx.rig;
+    const sh = shoulderPos(rig, side, _v1);
+    const want = this.want.subVectors(target, sh);
+    const dist = want.length();
+    if (dist < 1e-3) return out.copy(target);
+    want.multiplyScalar(1 / dist);
+    const bias = this.bias[side];
+    const at = ctx.tune.arms;
+    if (settled && at.aimCorrection > 0) {
+      // Only the vertical part of the error (want − got) is integrated: the sag is gravity's. Chasing sideways
+      // error too followed torso sway and recoil around and built up a wobble while aiming a gun.
+      const err = this.got.subVectors(handPos(rig, side, _v2), sh).normalize().negate().add(want);
+      const lift = _v3.copy(UP).addScaledVector(want, -want.y); // up, perpendicular to the aim line
+      const ll = lift.lengthSq();
+      if (ll > 1e-6) bias.addScaledVector(lift, (err.dot(lift) / ll) * Math.min(1, at.aimCorrection * dt));
+      const l = bias.length();
+      if (l > at.aimCorrectionMax) bias.multiplyScalar(at.aimCorrectionMax / l);
+    }
+    return out.copy(want).add(bias).normalize().multiplyScalar(dist).add(sh);
+  }
+}
+
+/**
  * Counterbalance arms held out in front: lean the torso back in proportion to how far the arms' mass sits ahead
  * of the pelvis. Without it, two arms raised to aim moved the centre of mass forward enough for balance to keep
  * stepping (walking off) instead of standing.
@@ -489,12 +537,15 @@ export class PointArmBehavior implements DmsBehavior {
   private stiffness = 0.8;
   /** Feel constants (set by the supervisor to its own `tune`). */
   tune: DmsTune = DEFAULT_DMS_TUNE;
+  readonly aim = new AimCorrector();
+  private readonly aimPt = new THREE.Vector3();
 
   trigger(msg: PointArmMessage): void {
     if (msg.stop) {
       this.active = false;
       return;
     }
+    if (!this.active) this.aim.reset();
     this.left = msg.left ?? null;
     this.right = msg.right ?? null;
     this.mask = (this.left ? DMS_REGION.LEFT_ARM : 0) | (this.right ? DMS_REGION.RIGHT_ARM : 0);
@@ -523,7 +574,8 @@ export class PointArmBehavior implements DmsBehavior {
     for (let side = 0; side < 2; side++) {
       const t = side === 0 ? this.left : this.right;
       if (!t || ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM)) continue;
-      reachArm(ctx.rig, side, resolveDmsTarget(t, _v4), this.stiffness * (0.4 + 0.6 * e), true, 0.08, e, B.PELVIS);
+      const pt = this.aim.correct(ctx, side, resolveDmsTarget(t, _v4), dt, e >= 1, this.aimPt);
+      reachArm(ctx.rig, side, pt, this.stiffness * (0.4 + 0.6 * e), true, 0.08, e, B.PELVIS);
     }
   }
 
@@ -638,6 +690,8 @@ export class PointGunBehavior implements DmsBehavior {
   onTarget = false;
   private readonly tgt = new THREE.Vector3();
   private readonly grip = new THREE.Vector3();
+  readonly aim = new AimCorrector();
+  private readonly aimPt = new THREE.Vector3();
   /** Last commanded head (yaw, pitch) relative to the chest from `lookAtTarget`, for telemetry / tests. */
   readonly lookAngles = new THREE.Vector2();
 
@@ -648,6 +702,7 @@ export class PointGunBehavior implements DmsBehavior {
       this.active = false;
       return true;
     }
+    if (!this.active) this.aim.reset();
     this.target = msg.target;
     this.duration = msg.duration ?? Infinity;
     this.active = true;
@@ -714,9 +769,11 @@ export class PointGunBehavior implements DmsBehavior {
     const free = (side: number) => !(ctx.claimedRegions & (side === 0 ? DMS_REGION.LEFT_ARM : DMS_REGION.RIGHT_ARM));
     const primary = w.primaryHand === 'left' ? 0 : 1;
     if (w.mode === 'dual') {
-      for (let side = 0; side < 2; side++) if (free(side)) reachArm(rig, side, tgt, k, true, 0.08, e, B.PELVIS);
+      for (let side = 0; side < 2; side++) {
+        if (free(side)) reachArm(rig, side, this.aim.correct(ctx, side, tgt, dt, e >= 1, this.aimPt), k, true, 0.08, e, B.PELVIS);
+      }
     } else if (w.mode === 'pistol') {
-      if (free(primary)) reachArm(rig, primary, tgt, k, true, 0.08, e, B.PELVIS);
+      if (free(primary)) reachArm(rig, primary, this.aim.correct(ctx, primary, tgt, dt, e >= 1, this.aimPt), k, true, 0.08, e, B.PELVIS);
       const other = 1 - primary;
       if (this.extra.supportHand && free(other)) {
         // Cup the gun hand: reach for a point just behind the primary hand.
