@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### DMS persistent damage and fatigue (realism plan R5, first cut)
+- **`src/physics/dmsCondition.ts`:** `DmsCondition` keeps `health` and `fatigue` in [0..1] for six regions (`head`, `torso`, `leftArm`, `rightArm`, `leftLeg`, `rightLeg`; all 20 joints mapped). `applyDamage` persists until `heal` / `reset`; `step(rig, dt)` builds fatigue while a region's `motorLoad` is above 0.7 and recovers it at rest; `torqueScaleForJoint(j)` returns the combined multiplier in [0.25..1]; `toLocomotionModifiers()` gives `DmsHybridTracker` its `injury` (worse leg's damage, plus which leg limps) and overall `fatigue`. Exported from the characters kit; tests in `tests/dmsCondition.test.ts`.
+- **`DmsSupervisor.condition`:** stepped every fixed step and applied to motor strength next to the whole-body health tone (a no-op while pristine, so the stability and realism baselines are unchanged); `resetCharacterState()` restores it.
+
 ## 7.20.0
 
 ### DMS BVH reference clips (realism plan R0.4)

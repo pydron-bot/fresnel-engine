@@ -49,6 +49,7 @@ import {
   type DmsTarget,
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
+import { DmsCondition } from './dmsCondition';
 import { DmsEventLog } from './dmsEvents';
 import { RecipeBehavior, type PlayRecipeMessage } from './dmsRecipe';
 import {
@@ -1622,6 +1623,8 @@ export class DmsSupervisor {
   private getUpAttempts = 0;
   private gaveUpGettingUp = false;
   private health = 1;
+  /** Persistent per-region damage and fatigue (R5); scales motor strength every step. */
+  readonly condition = new DmsCondition();
   private readonly baseAssist: number;
   /** Construction-time values of the config fields messages change, restored by `resetCharacterState`. */
   private readonly baseConfig: Pick<DmsSupervisorConfig, 'fallingReaction' | 'autoTeeter' | 'autoCollisionReaction'>;
@@ -1814,6 +1817,7 @@ export class DmsSupervisor {
    */
   resetCharacterState(): void {
     this.health = 1;
+    this.condition.reset();
     this.balance.config.assist = this.baseAssist;
     this.relaxTime = -1;
     this.water = null;
@@ -2521,7 +2525,7 @@ export class DmsSupervisor {
     this.applyConstraints();
     this.blend.claimChanged(this.all.length);
     if (this.config.motorBlend > 0) this.blend.apply(safeDt, this.blendTime);
-    this.applyToneScale();
+    this.applyToneScale(safeDt);
 
     // 9. Advance XPBD rigid-body physics
     this.rig.step(safeDt, env);
@@ -2558,7 +2562,7 @@ export class DmsSupervisor {
   }
 
   /** Scale every motor's strength for health and the `shotRelax` envelope (after behaviors set them). */
-  private applyToneScale(): void {
+  private applyToneScale(dt: number): void {
     const healthScale = this.health <= 0 ? 0.03 : 0.3 + 0.7 * this.health;
     let upper = healthScale;
     let lower = healthScale;
@@ -2567,9 +2571,14 @@ export class DmsSupervisor {
       upper *= THREE.MathUtils.lerp(1, f, Math.min(1, this.relaxTime / this.relaxUpper));
       lower *= THREE.MathUtils.lerp(1, f, Math.min(1, this.relaxTime / this.relaxLower));
     }
-    if (upper === 1 && lower === 1) return;
+    // R5: persistent damage / fatigue. Fatigue reads the load of the previous rig step.
+    const cond = this.condition;
+    cond.step(this.rig, dt);
     const motors = this.rig.motors;
-    for (let i = 0; i < motors.length; i++) motors[i].strength *= i <= UPPER_JOINT_END ? upper : lower;
+    if (upper === 1 && lower === 1 && cond.pristine) return;
+    for (let i = 0; i < motors.length; i++) {
+      motors[i].strength *= (i <= UPPER_JOINT_END ? upper : lower) * cond.torqueScaleForJoint(i);
+    }
   }
 
   /** Release a restraint pin, but only if this supervisor set it (other code may use the slot). */

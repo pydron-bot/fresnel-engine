@@ -81,6 +81,12 @@ surviving behavior changes. Damage lowers that region's torque caps and changes 
 biases steps to the good leg; an arm hit drops the arm and guards the wound). Fatigue accumulates from `motorLoad`
 saturation and recovers at rest. Feed the same state into the hybrid tracker's `injury` / `fatigue` modifiers.
 
+*Done (first cut, `feat/dms-damage-fatigue`):* `src/physics/dmsCondition.ts` (six regions, persistent damage, fatigue from
+`motorLoad` > 0.7 with slow recovery, per-joint torque scale 0.25–1, `toLocomotionModifiers()`), owned by
+`DmsSupervisor.condition` and applied to motor strength. Not yet: reactions that change with damage (knee buckle,
+stepping onto the good leg, dropping a hit arm), damage from impacts / shots (call `applyDamage` yourself), the hybrid
+tracker pulling the modifiers automatically, and a lab control.
+
 ## R6 — Anticipation and bracing
 
 A `threat` input (position, velocity, kind). Responses scale with time to impact: co-contraction, wider stance, lower COM,

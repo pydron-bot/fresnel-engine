@@ -201,6 +201,15 @@ export {
   type BvhRetargetOptions,
 } from '../../physics/bvhRetarget';
 export {
+  CONDITION_JOINT_REGION,
+  CONDITION_REGIONS,
+  DEFAULT_CONDITION_CONFIG,
+  DmsCondition,
+  type ConditionConfig,
+  type ConditionLocomotion,
+  type ConditionRegion,
+} from '../../physics/dmsCondition';
+export {
   adaptiveWindmill,
   findLedge,
   WeaponState,
