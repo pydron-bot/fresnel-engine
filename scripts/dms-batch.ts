@@ -9,6 +9,8 @@
  *   npm run dms:batch -- --all --write-baseline docs/dms-baseline.json
  *   npm run dms:batch -- --scenario shot --failures      # list failed seeds with their last events
  *   npm run dms:batch -- --list                          # scenarios and tunable keys
+ *   npm run dms:batch -- --realism                       # human-likeness score (src/physics/dmsRealism.ts)
+ *   npm run dms:batch -- --realism --baseline docs/dms-realism-baseline.json   # exit 1 on realism regressions
  *
  * Options: --runs N (24), --seed S (1), --seconds T, --tune file.json (overrides from the lab's tuner export or
  * `DmsTunables.toJSON()`), --set key=value (repeatable), --json out.json (full results).
@@ -17,12 +19,16 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import {
   ArticulatedHumanoid,
   compareDmsBaseline,
+  compareDmsRealism,
   DMS_SCENARIOS,
   DmsSupervisor,
+  formatDmsRealism,
   formatDmsSummaries,
   runDmsBatch,
+  runDmsRealism,
   sweepDmsTunable,
   type DmsBatchSummary,
+  type DmsRealismReport,
 } from '../src/kits/characters/index';
 
 type Args = Record<string, string | true | string[]>;
@@ -72,6 +78,36 @@ if (tuneFile) {
 for (const kv of (args.set as string[] | undefined) ?? []) {
   const [k, v] = kv.split('=');
   tune[k] = Number(v);
+}
+
+if (args.realism) {
+  const runs = Number(str('runs') ?? 24);
+  const seed = Number(str('seed') ?? 1);
+  const t0 = performance.now();
+  const report = runDmsRealism({ runs, seed, tune });
+  if (Object.keys(tune).length) console.log(`Tunables: ${JSON.stringify(tune)}`);
+  console.log(formatDmsRealism(report));
+  console.log(`\n${runs} runs per probe (push probe ${runs * 2}) in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+  const jsonOut = str('json');
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
+  const writeBase = str('write-baseline');
+  if (writeBase) {
+    writeFileSync(writeBase, `${JSON.stringify(report, null, 2)}\n`);
+    console.log(`Realism baseline written to ${writeBase}`);
+  }
+  const base = str('baseline');
+  if (base) {
+    const b = JSON.parse(readFileSync(base, 'utf8')) as DmsRealismReport;
+    if (b.runs !== runs || b.seed !== seed) console.warn(`Baseline was ${b.runs} runs from seed ${b.seed}; comparing anyway.`);
+    const regressions = compareDmsRealism(report, b);
+    if (regressions.length) {
+      console.log('\nRealism regressions vs baseline:');
+      for (const r of regressions) console.log(`  ${r.what}: ${r.baseline} → ${r.current}`);
+      process.exit(1);
+    }
+    console.log('\nNo realism regressions vs baseline.');
+  }
+  process.exit(0);
 }
 
 const scenarios = args.all ? Object.keys(DMS_SCENARIOS) : (str('scenario') ?? 'knockdown').split(',');

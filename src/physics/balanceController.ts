@@ -156,11 +156,128 @@ const COMMAND_YAW_HOLD = 1.5;
 const COMMAND_YAW_ALIGNED = 0.15;
 
 /**
+ * Sensorimotor delay and noise (realism plan Phase 1). People act on what their senses reported a moment ago:
+ * a push and the response to it never start on the same frame. `0` everywhere restores the old instant, exact
+ * sensing (pre-7.15 behaviour).
+ */
+export interface BalanceSenseConfig {
+  /** Delay (s) of the state the protective-step decision reads (human step initiation ≈ 0.2–0.3 s incl. lift). */
+  stepDelay: number;
+  /** Delay (s) of the state corrective balance (stepping decisions, foot placement, standing correction) reads. */
+  voluntaryDelay: number;
+  /** Sensory noise: standard deviation (m) added to the sensed COM; COM velocity gets 4× it per second. */
+  noise: number;
+}
+
+export const DEFAULT_BALANCE_SENSE: BalanceSenseConfig = {
+  // Tuned with dms:batch + --realism (seeds 1, 1001, 2001): step onset 0.05 → 0.21 s. Correction delays past
+  // ~0.05 s cost too many shoves while the pelvis assist and SIMBICON foot placement need fresh state (Phase 3).
+  stepDelay: 0.15,
+  voluntaryDelay: 0.05,
+  noise: 0.001,
+};
+
+interface IcpMeasure {
+  fwd: number;
+  left: number;
+  offset: number;
+  speed: number;
+  relX: number;
+  relZ: number;
+}
+
+/** Longest delay the history holds (s); longer settings are clamped. */
+export const BALANCE_SENSE_MAX_DELAY = 0.5;
+const SENSE_SLOTS = 64;
+
+/**
+ * Ring buffer of sensed whole-body state (COM, COM velocity, capture point, support centre, pelvis height), read
+ * back delayed and with seeded noise. Foot contacts are never delayed (touch is fast). Zero allocations per frame.
+ */
+class SensorHistory {
+  private readonly com = new Float64Array(SENSE_SLOTS * 3);
+  private readonly vel = new Float64Array(SENSE_SLOTS * 3);
+  private readonly cp = new Float64Array(SENSE_SLOTS * 3);
+  private readonly support = new Float64Array(SENSE_SLOTS * 3);
+  private readonly pelvisH = new Float64Array(SENSE_SLOTS);
+  private head = -1;
+  private count = 0;
+  private rng = 0;
+
+  reset(): void {
+    this.head = -1;
+    this.count = 0;
+    this.rng = 0x9e3779b9;
+  }
+
+  constructor() {
+    this.reset();
+  }
+
+  push(s: ArticulatedSensors): void {
+    this.head = (this.head + 1) % SENSE_SLOTS;
+    if (this.count < SENSE_SLOTS) this.count++;
+    const i = this.head * 3;
+    this.com[i] = s.com.x; this.com[i + 1] = s.com.y; this.com[i + 2] = s.com.z;
+    this.vel[i] = s.comVel.x; this.vel[i + 1] = s.comVel.y; this.vel[i + 2] = s.comVel.z;
+    this.cp[i] = s.capturePoint.x; this.cp[i + 1] = s.capturePoint.y; this.cp[i + 2] = s.capturePoint.z;
+    this.support[i] = s.supportCenter.x; this.support[i + 1] = s.supportCenter.y; this.support[i + 2] = s.supportCenter.z;
+    this.pelvisH[this.head] = s.pelvisHeight;
+  }
+
+  /** Standard normal sample (seeded mulberry32 + Box-Muller). */
+  private gauss(): number {
+    const u = Math.max(1e-12, this.uniform());
+    const v = this.uniform();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+
+  private uniform(): number {
+    this.rng = (this.rng + 0x6d2b79f5) >>> 0;
+    let t = this.rng;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+
+  /**
+   * Write the state from `frames` updates ago (clamped to what is recorded) into `out`, plus noise of standard
+   * deviation `noise` (m) on the COM and `4 * noise` (m/s) on its velocity, carried into the capture point.
+   * Contacts and the rest of `out` are left as they are (the caller copies the current frame in first).
+   */
+  read(frames: number, noise: number, out: ArticulatedSensors): void {
+    const back = Math.min(Math.max(0, frames), this.count - 1);
+    const i = ((this.head - back + SENSE_SLOTS) % SENSE_SLOTS) * 3;
+    out.com.set(this.com[i], this.com[i + 1], this.com[i + 2]);
+    out.comVel.set(this.vel[i], this.vel[i + 1], this.vel[i + 2]);
+    out.capturePoint.set(this.cp[i], this.cp[i + 1], this.cp[i + 2]);
+    out.supportCenter.set(this.support[i], this.support[i + 1], this.support[i + 2]);
+    out.pelvisHeight = this.pelvisH[i / 3];
+    if (noise > 0) {
+      const dx = this.gauss() * noise;
+      const dz = this.gauss() * noise;
+      const dvx = this.gauss() * noise * 4;
+      const dvz = this.gauss() * noise * 4;
+      // Capture point = com + vel·√(h/g); move it with the noisy COM and velocity.
+      const k = Math.sqrt(Math.max(0.1, out.com.y - out.supportCenter.y) / 9.81);
+      out.com.x += dx;
+      out.com.z += dz;
+      out.comVel.x += dvx;
+      out.comVel.z += dvz;
+      out.capturePoint.x += dx + dvx * k;
+      out.capturePoint.z += dz + dvz * k;
+    }
+  }
+}
+
+/**
  * Stateful 3D SIMBICON + Capture-Point balance & stumble controller operating on an
  * `ArticulatedHumanoid` XPBD rig. Zero per-frame heap allocations.
  */
 export class BalanceController {
   readonly config: BalanceConfig;
+  /** Sensorimotor delay and noise (tunables `sense.*`). */
+  readonly sense: BalanceSenseConfig;
   /** Why the state last changed (for the DMS event log), e.g. `capture point 0.18 m > step trigger 0.13 m`. */
   lastReason = 'reset';
   /** Incremented whenever {@link lastReason} is set, so a reader can tell a new reason from a stale one. */
@@ -183,6 +300,8 @@ export class BalanceController {
   private lastIcpOffset = 0;
   private lastUprightDot = 1;
   private lastPelvisHeight = 0.92;
+  /** Seconds the swing foot has been down in the current plant phase. */
+  private plantContactTime = 0;
 
   /** Capture-point distance from the support centre (m) at the last update. */
   get icpOffset(): number {
@@ -227,11 +346,39 @@ export class BalanceController {
   private readonly vUp = new THREE.Vector3();
   private readonly vRel = new THREE.Vector3();
   private readonly sensors: ArticulatedSensors;
+  private readonly history = new SensorHistory();
+  /** Delayed, noisy views of {@link sensors}: what the step decision and the corrective control perceive. */
+  private readonly stepView: ArticulatedSensors;
+  private readonly voluntaryView: ArticulatedSensors;
+  /** Dt of the last update, to turn delays into frames. */
+  private lastDt = 1 / 60;
 
-  constructor(rig: ArticulatedHumanoid, config?: Partial<BalanceConfig>) {
+  constructor(rig: ArticulatedHumanoid, config?: Partial<BalanceConfig>, sense?: Partial<BalanceSenseConfig>) {
     this.config = { ...DEFAULT_BALANCE_CONFIG, ...config };
+    this.sense = { ...DEFAULT_BALANCE_SENSE, ...sense };
     this.facingYaw = this.lastCommandedYaw = this.config.desiredYaw;
     this.sensors = rig.computeSensors();
+    this.stepView = rig.computeSensors();
+    this.voluntaryView = rig.computeSensors();
+  }
+
+  /** `delay` seconds as a number of updates. */
+  private delayFrames(delay: number): number {
+    return Math.round(THREE.MathUtils.clamp(delay, 0, BALANCE_SENSE_MAX_DELAY) / this.lastDt);
+  }
+
+  /**
+   * The sensed state as perceived `delay` seconds late with noise: `s` itself when both are off (so default
+   * behaviour is exactly the undelayed controller), otherwise `out` filled from the history.
+   */
+  private perceive(s: ArticulatedSensors, delay: number, noise: number, out: ArticulatedSensors): ArticulatedSensors {
+    if (delay <= 0 && noise <= 0) return s;
+    out.angularMomentum.copy(s.angularMomentum);
+    out.leftFootContact = s.leftFootContact;
+    out.rightFootContact = s.rightFootContact;
+    out.totalMass = s.totalMass;
+    this.history.read(this.delayFrames(delay), noise, out);
+    return out;
   }
 
   /** Reset controller state to quiet `'standing'` balance. */
@@ -255,6 +402,8 @@ export class BalanceController {
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
+    this.plantContactTime = 0;
+    this.history.reset();
   }
 
   /** Apply a temporary directional lean bias (`leanInDirection` behavior primitive). */
@@ -312,6 +461,11 @@ export class BalanceController {
   update(rig: ArticulatedHumanoid, dt: number, heightAt?: (x: number, z: number) => number): BalanceState {
     const safeDt = THREE.MathUtils.clamp(dt, 1e-4, 0.04);
     const s = rig.computeSensors(this.sensors, heightAt);
+    this.lastDt = safeDt;
+    this.history.push(s);
+    const noise = Math.max(0, this.sense.noise);
+    const sStep = this.perceive(s, this.sense.stepDelay, noise, this.stepView);
+    const sVol = this.perceive(s, this.sense.voluntaryDelay, noise, this.voluntaryView);
     this.consumeRequests();
     const chest = rig.bodies[B.CHEST];
 
@@ -367,6 +521,11 @@ export class BalanceController {
 
     const comSpeedXZ = Math.hypot(s.comVel.x, s.comVel.z);
 
+    // What the controller perceives (delayed, noisy): the step decision and the corrective control. Identical
+    // to the true values above when `sense` is all zero.
+    const stepPerceived = this.measureIcp(sStep, this.icpStep);
+    const volPerceived = this.measureIcp(sVol, this.icpVol);
+
     // Expected performance failure check (Faloutsos §3.4)
     if (this.state !== 'fallen') {
       const tooLow = s.pelvisHeight < this.config.fallPelvisHeight;
@@ -400,33 +559,39 @@ export class BalanceController {
       const trigger = settling ? this.config.stepTriggerDist * 1.6 : this.config.stepTriggerDist;
       const speedTrigger = settling ? 0.95 : 0.65;
       // A step toward a blocked direction (e.g. off a ledge) is held back unless the excursion is large.
+      const { offset: pIcp, left: pIcpLeft, speed: pSpeed, relX, relZ } = stepPerceived;
       const blocked =
-        (this.blockX !== 0 || this.blockZ !== 0) && icpOffset > 1e-6 &&
-        (this.vRel.x * this.blockX + this.vRel.z * this.blockZ) / icpOffset > 0.3 &&
-        icpOffset < this.config.stepTriggerDist * 2.5;
-      if (!blocked && (icpOffset > trigger || comSpeedXZ > speedTrigger)) {
+        (this.blockX !== 0 || this.blockZ !== 0) && pIcp > 1e-6 &&
+        (relX * this.blockX + relZ * this.blockZ) / pIcp > 0.3 &&
+        pIcp < this.config.stepTriggerDist * 2.5;
+      if (!blocked && (pIcp > trigger || pSpeed > speedTrigger)) {
         // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground)
         let liftLeft: boolean;
         if (!s.leftFootContact && s.rightFootContact) liftLeft = true;
         else if (!s.rightFootContact && s.leftFootContact) liftLeft = false;
-        else liftLeft = icpLeft >= 0; // step left foot for left/forward push, right foot for right push
+        else liftLeft = pIcpLeft >= 0; // step left foot for left/forward push, right foot for right push
 
         this.gaitPhase = liftLeft ? 0 : 2;
         this.phaseTime = 0;
         this.stepCount = 1;
         this.stableTime = 0;
-        this.state = icpOffset > this.config.stepTriggerDist * 2.1 || comSpeedXZ > 1.5 ? 'stumbling' : 'stepping';
+        this.state = pIcp > this.config.stepTriggerDist * 2.1 || pSpeed > 1.5 ? 'stumbling' : 'stepping';
         this.because(
-          icpOffset > trigger ? `capture point ${icpOffset.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
-            : `COM speed ${comSpeedXZ.toFixed(2)} m/s > ${speedTrigger} m/s`,
+          pIcp > trigger ? `capture point ${pIcp.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
+            : `COM speed ${pSpeed.toFixed(2)} m/s > ${speedTrigger} m/s`,
         );
       }
     } else {
+      const { offset: icpOffset, speed: comSpeedXZ } = volPerceived;
       this.phaseTime += safeDt;
       // The settle timer may be advanced by either recovery check below, but only once per frame.
       let stableCounted = false;
       const isLeftSwing = this.gaitPhase === 0 || this.gaitPhase === 1;
       const swingContact = isLeftSwing ? s.leftFootContact : s.rightFootContact;
+      this.plantContactTime = swingContact && (this.gaitPhase === 1 || this.gaitPhase === 3) ? this.plantContactTime + safeDt : 0;
+      // Judge a step only once the delayed perception includes its landing: deciding at touchdown on a view from
+      // mid-swing (still fast, capture point far out) ordered a needless next step, and the steps snowballed.
+      const landingSeen = this.sense.voluntaryDelay <= 0 || this.plantContactTime > this.sense.voluntaryDelay;
 
       if (this.gaitPhase === 0 || this.gaitPhase === 2) {
         // Lift phase → Plant phase after fixed dwell time
@@ -436,7 +601,7 @@ export class BalanceController {
         }
       } else {
         // Plant phase → switch legs on foot strike (or max plant timeout)
-        if ((swingContact && this.phaseTime > 0.05) || this.phaseTime >= this.config.maxPlantDuration) {
+        if ((swingContact && this.phaseTime > 0.05 && landingSeen) || this.phaseTime >= this.config.maxPlantDuration + (swingContact ? this.sense.voluntaryDelay : 0)) {
           // Check if we can settle back into quiet standing
           if (icpOffset < this.config.recoverDist && comSpeedXZ < 0.42 && s.leftFootContact && s.rightFootContact) {
             this.stableTime += safeDt;
@@ -503,12 +668,26 @@ export class BalanceController {
 
     // ---- Apply motor targets based on current state ----
     if (this.state === 'standing') {
-      this.applyStandingMotors(rig, s, safeDt, heightAt);
+      this.applyStandingMotors(rig, sVol, safeDt, heightAt);
     } else {
-      this.applySteppingMotors(rig, s, safeDt, heightAt);
+      this.applySteppingMotors(rig, sVol, safeDt, heightAt);
     }
 
     return this.state;
+  }
+
+  private readonly icpStep: IcpMeasure = { fwd: 0, left: 0, offset: 0, speed: 0, relX: 0, relZ: 0 };
+  private readonly icpVol: IcpMeasure = { fwd: 0, left: 0, offset: 0, speed: 0, relX: 0, relZ: 0 };
+
+  /** Capture point relative to the (hips-offset) support centre in the facing frame, and COM speed, from `v`. */
+  private measureIcp(v: ArticulatedSensors, o: IcpMeasure): IcpMeasure {
+    o.relX = v.capturePoint.x - v.supportCenter.x - this.hipsX;
+    o.relZ = v.capturePoint.z - v.supportCenter.z - this.hipsZ;
+    o.fwd = o.relX * this.vFwd.x + o.relZ * this.vFwd.z;
+    o.left = o.relX * this.vLeft.x + o.relZ * this.vLeft.z;
+    o.offset = Math.hypot(o.fwd, o.left);
+    o.speed = Math.hypot(v.comVel.x, v.comVel.z);
+    return o;
   }
 
   private because(reason: string): void {

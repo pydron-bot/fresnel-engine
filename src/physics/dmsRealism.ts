@@ -1,0 +1,440 @@
+/**
+ * DMS realism score (`src/physics/dmsRealism.ts`), Phase 0.3 of `docs/DMS_REALISM_PLAN.md`: measure how human-like
+ * the characters move, not just whether they succeed. A few seeded headless probes (quiet standing, a push of
+ * random size and direction, a knockdown) record raw measurements; each metric is compared with a reference range
+ * from human data, and the score is the share of metrics in range.
+ *
+ * The reference ranges are approximate starting values (see {@link DMS_REALISM_REFERENCES}); each carries the source
+ * to replace it from before tuning against it. Metrics with no range are reported for information only.
+ *
+ * CLI: `npm run dms:batch -- --realism` (see `scripts/dms-batch.ts`).
+ */
+import * as THREE from 'three';
+import { ARTICULATED_BODY, ArticulatedHumanoid, type ArticulatedEnvironment, type ArticulatedSensors } from './articulatedBody';
+import type { DmsBehaviorName } from './dmsCore';
+import { getDmsScenario, seededRandom } from './dmsBatch';
+import { DmsSupervisor, type DmsSupervisorConfig } from './dmsSupervisor';
+
+const B = ARTICULATED_BODY;
+const DT = 1 / 60;
+const FLAT: ArticulatedEnvironment = { heightAt: () => 0 };
+const FALL_REACTIONS: readonly DmsBehaviorName[] = ['catchFall', 'smartFall', 'bodyRollUp', 'bodyRelax'];
+const TRUNK = [B.PELVIS, B.SPINE, B.CHEST] as const;
+/** Push probe: impulse range (N·s) and frames it is spread over. */
+const PUSH_MAX = 150;
+const PUSH_FRAMES = 8;
+const PUSH_AT = 60;
+/** A foot counts as lifted after this many frames without contact. */
+const LIFT_FRAMES = 3;
+
+export type DmsRealismMetricId =
+  | 'swayRms'
+  | 'swaySpeed'
+  | 'stepOnset'
+  | 'firstStepLength'
+  | 'stepThreshold'
+  | 'fallThreshold'
+  | 'stepThresholdForward'
+  | 'stepThresholdBackward'
+  | 'fallDuration'
+  | 'headImpactSpeed'
+  | 'riseTime'
+  | 'assistPower';
+
+export interface DmsRealismReference {
+  readonly label: string;
+  readonly unit: string;
+  /** Human reference range; null = reported, not scored. */
+  readonly range: readonly [number, number] | null;
+  /** Where the range comes from, and what to replace it with. */
+  readonly source: string;
+}
+
+/**
+ * Reference ranges. **Approximate literature values to start from** (the plan's note): each phase replaces the
+ * ranges it tunes against with figures taken from the cited source first.
+ */
+export const DMS_REALISM_REFERENCES: Readonly<Record<DmsRealismMetricId, DmsRealismReference>> = {
+  swayRms: { label: 'quiet sway RMS', unit: 'mm', range: [1.5, 6], source: 'COM sway, eyes open, firm surface. Verify: Santos & Duarte 2016 data set.' },
+  swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2, 8], source: 'Mean horizontal COM speed, quiet standing. Verify: Santos & Duarte 2016.' },
+  stepOnset: { label: 'step onset', unit: 's', range: [0.2, 0.4], source: 'Push start to first foot-off, reactive stepping. Verify: Moore et al. 2015; reactive-stepping studies.' },
+  firstStepLength: { label: 'first step length', unit: 'm', range: [0.2, 0.7], source: 'Liftoff to touchdown of the first step. Verify: Moore et al. 2015.' },
+  stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.2, 0.5], source: 'Push Δv (impulse / mass) above which most pushes cause a step. Verify: reactive-stepping threshold studies.' },
+  fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.0, 2.0], source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed). Verify: lean-and-release / waist-pull limits.' },
+  stepThresholdForward: { label: 'step threshold, push forward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward (weak dorsiflexion).' },
+  stepThresholdBackward: { label: 'step threshold, push backward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward.' },
+  fallDuration: { label: 'fall duration', unit: 's', range: [0.6, 1.2], source: 'Fall reaction start to first trunk impact. Verify: Robinovitch et al. video-captured falls; fall-duration studies.' },
+  headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [0, 3], source: 'Head speed at first ground contact; healthy adults usually protect the head. Verify: head-impact studies.' },
+  riseTime: { label: 'rise time', unit: 's', range: [1.5, 3.5], source: 'Get-up start to standing, healthy adults ≈ 2–3 s. Verify: floor-rise studies.' },
+  assistPower: { label: 'assist power', unit: 'J/s', range: [0, 10], source: 'External assist work per simulated second. Plan target (Phase 3), not human data.' },
+};
+
+/** One metric of a realism report. */
+export interface DmsRealismMetric {
+  readonly id: DmsRealismMetricId;
+  /** null: no run produced a sample (e.g. nothing fell). */
+  readonly value: number | null;
+  /** Samples behind the value. */
+  readonly samples: number;
+  readonly range: readonly [number, number] | null;
+  /** null when not scored (no range or no value). */
+  readonly inRange: boolean | null;
+}
+
+export interface DmsRealismReport {
+  readonly runs: number;
+  readonly seed: number;
+  readonly metrics: readonly DmsRealismMetric[];
+  /** Share of scored metrics in range [0..1]. */
+  readonly score: number;
+  readonly scored: number;
+  /** Tunable overrides in effect. */
+  readonly tune: Record<string, number>;
+}
+
+export interface DmsRealismOptions {
+  /** Runs per probe (the push probe uses twice as many). Default 24. */
+  readonly runs?: number;
+  readonly seed?: number;
+  readonly tune?: Record<string, number>;
+  readonly config?: Partial<DmsSupervisorConfig>;
+}
+
+interface Probe {
+  readonly rig: ArticulatedHumanoid;
+  readonly dms: DmsSupervisor;
+  readonly sensors: ArticulatedSensors;
+}
+
+function makeProbe(opts: DmsRealismOptions, config?: Partial<DmsSupervisorConfig>): Probe {
+  const rig = new ArticulatedHumanoid();
+  rig.resetStanding(0, 0, 0, 0);
+  const dms = new DmsSupervisor(rig, { ...config, ...opts.config });
+  if (opts.tune) {
+    const r = dms.tunables.load(opts.tune);
+    if (r.unknown.length) throw new Error(`Unknown tunable(s): ${r.unknown.join(', ')}`);
+  }
+  return { rig, dms, sensors: rig.computeSensors() };
+}
+
+/** Raw measurements of one push run. */
+export interface DmsPushSample {
+  /** Push Δv (impulse / body mass, m/s). */
+  readonly dv: number;
+  /** Push direction relative to facing: 'forward' pushes the body forward. */
+  readonly dir: 'forward' | 'backward' | 'side';
+  readonly stepped: boolean;
+  readonly fell: boolean;
+  /** Push start to first foot-off (s), when it stepped. */
+  readonly stepOnset: number | null;
+  /** Horizontal travel of the first lifted foot from liftoff to touchdown (m). */
+  readonly firstStepLength: number | null;
+  /** Fall reaction start to first trunk contact (s), when it fell. */
+  readonly fallDuration: number | null;
+  /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it fell. */
+  readonly headImpactSpeed: number | null;
+}
+
+/** Track fall duration and head impact from the moment a falling reaction starts. */
+class FallTracker {
+  fellAt = -1;
+  trunkAt = -1;
+  headSpeed: number | null = null;
+  private headWasDown = false;
+  private readonly prevHeadVel = new THREE.Vector3();
+
+  attach(dms: DmsSupervisor, frame: () => number): () => void {
+    return dms.events.onEvent((e) => {
+      if (this.fellAt < 0 && e.kind === 'start' && e.behavior && FALL_REACTIONS.includes(e.behavior)) {
+        this.fellAt = frame();
+        this.headSpeed = 0;
+      }
+    });
+  }
+
+  /** Before `dms.step`: remember the head's velocity going into the frame. */
+  pre(rig: ArticulatedHumanoid): void {
+    this.prevHeadVel.copy(rig.bodies[B.HEAD].vel);
+  }
+
+  /** After `dms.step` of frame `f`. */
+  post(rig: ArticulatedHumanoid, f: number): void {
+    if (this.fellAt < 0) return;
+    if (this.trunkAt < 0 && TRUNK.some((i) => rig.bodies[i].inContact)) this.trunkAt = f;
+    const down = rig.bodies[B.HEAD].inContact;
+    if (down && !this.headWasDown) this.headSpeed = Math.max(this.headSpeed ?? 0, this.prevHeadVel.length());
+    this.headWasDown = down;
+  }
+
+  get duration(): number | null {
+    return this.fellAt >= 0 && this.trunkAt >= 0 ? (this.trunkAt - this.fellAt) * DT : null;
+  }
+}
+
+/** Standing, then a chest push of 0–150 N·s in a random direction; 8 s. */
+export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): DmsPushSample & { assistWork: number; seconds: number } {
+  const rand = seededRandom(seed * 2246822519 + 7);
+  const { rig, dms } = makeProbe(opts);
+  const yaw = rand() * Math.PI * 2;
+  rig.resetStanding(0, 0, 0, yaw);
+  dms.reset(yaw);
+  rig.resetAssistStats();
+  const rel = rand() * Math.PI * 2; // push direction relative to facing
+  const impulse = rand() * PUSH_MAX;
+  const a = yaw + rel;
+  const per = new THREE.Vector3(Math.sin(a), 0, Math.cos(a)).multiplyScalar(impulse / PUSH_FRAMES);
+  const fwd = Math.cos(rel);
+  const dir = fwd > Math.SQRT1_2 ? 'forward' : fwd < -Math.SQRT1_2 ? 'backward' : 'side';
+
+  let f = 0;
+  const fall = new FallTracker();
+  const off = fall.attach(dms, () => f);
+  const feet = [B.FOOT_L, B.FOOT_R];
+  const airFrames = [0, 0];
+  let liftFoot = -1;
+  let liftFrame = -1;
+  const liftPos = new THREE.Vector3();
+  let stepLength: number | null = null;
+  const seconds = 8;
+  const steps = Math.round(seconds / DT);
+  for (; f < steps; f++) {
+    if (f >= PUSH_AT && f < PUSH_AT + PUSH_FRAMES) rig.applyImpulseAtBody(B.CHEST, per);
+    fall.pre(rig);
+    dms.step(DT, FLAT);
+    fall.post(rig, f);
+    if (f < PUSH_AT) continue;
+    for (let k = 0; k < 2; k++) {
+      const body = rig.bodies[feet[k]];
+      if (body.inContact) {
+        if (k === liftFoot && stepLength === null && liftFrame >= 0) {
+          stepLength = Math.hypot(body.pos.x - liftPos.x, body.pos.z - liftPos.z);
+        }
+        airFrames[k] = 0;
+      } else if (++airFrames[k] === LIFT_FRAMES && liftFoot < 0 && fall.fellAt < 0) {
+        liftFoot = k;
+        liftFrame = f - (LIFT_FRAMES - 1);
+        // (Position at liftoff ≈ position now: a lifted foot moves little in two frames.)
+        liftPos.copy(body.pos);
+      }
+    }
+  }
+  off();
+  const fell = fall.fellAt >= 0;
+  const stepped = liftFoot >= 0;
+  return {
+    dv: impulse / rig.totalMass,
+    dir,
+    stepped,
+    fell,
+    stepOnset: stepped ? (liftFrame - PUSH_AT) * DT : null,
+    firstStepLength: stepped ? stepLength : null,
+    fallDuration: fall.duration,
+    headImpactSpeed: fell ? fall.headSpeed : null,
+    assistWork: rig.assistStats.work,
+    seconds,
+  };
+}
+
+/** Quiet standing for 12 s; horizontal COM sway after the first 2 s. */
+export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { swayRms: number; swaySpeed: number; assistWork: number; seconds: number } {
+  const rand = seededRandom(seed * 3266489917 + 11);
+  const { rig, dms, sensors } = makeProbe(opts);
+  const yaw = rand() * Math.PI * 2;
+  rig.resetStanding(0, 0, 0, yaw);
+  dms.reset(yaw);
+  rig.resetAssistStats();
+  const seconds = 12;
+  const steps = Math.round(seconds / DT);
+  const from = Math.round(2 / DT);
+  const xs: number[] = [];
+  const zs: number[] = [];
+  let path = 0;
+  for (let f = 0; f < steps; f++) {
+    dms.step(DT, FLAT);
+    if (f < from) continue;
+    rig.computeSensors(sensors);
+    const n = xs.length;
+    if (n) path += Math.hypot(sensors.com.x - xs[n - 1], sensors.com.z - zs[n - 1]);
+    xs.push(sensors.com.x);
+    zs.push(sensors.com.z);
+  }
+  const mx = mean(xs);
+  const mz = mean(zs);
+  let ss = 0;
+  for (let i = 0; i < xs.length; i++) ss += (xs[i] - mx) ** 2 + (zs[i] - mz) ** 2;
+  return {
+    swayRms: Math.sqrt(ss / xs.length) * 1000,
+    swaySpeed: (path / ((xs.length - 1) * DT)) * 1000,
+    assistWork: rig.assistStats.work,
+    seconds,
+  };
+}
+
+/** The batch `knockdown` scenario; rise time of the get-up attempt that ends standing. */
+export function runDmsRiseProbe(seed: number, opts: DmsRealismOptions = {}): { riseTime: number | null; assistWork: number; seconds: number } {
+  const sc = getDmsScenario('knockdown');
+  const { rig, dms } = makeProbe(opts, sc.config);
+  let f = 0;
+  let getUpAt = -1;
+  let rise: number | null = null;
+  const off = dms.events.onEvent((e) => {
+    if (e.kind === 'start' && e.behavior === 'getUp') getUpAt = f;
+    if (getUpAt >= 0 && e.kind === 'balance' && e.what === 'standing') {
+      rise = (f - getUpAt) * DT;
+      getUpAt = -1;
+    }
+    if (e.kind === 'start' && e.behavior && FALL_REACTIONS.includes(e.behavior)) rise = null;
+  });
+  const each = sc.setup({ rig, dms, env: FLAT, rand: seededRandom(seed * 2654435761) });
+  rig.resetAssistStats();
+  const seconds = sc.seconds;
+  const steps = Math.round(seconds / DT);
+  for (; f < steps; f++) {
+    each?.(f);
+    dms.step(DT, FLAT);
+  }
+  off();
+  const standing = dms.isActive('balance') && dms.balance.state === 'standing';
+  return { riseTime: standing ? rise : null, assistWork: rig.assistStats.work, seconds };
+}
+
+const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+
+function quantile(xs: readonly number[], q: number): number | null {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const i = (s.length - 1) * q;
+  const lo = Math.floor(i);
+  return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (i - lo);
+}
+
+/**
+ * The Δv that best separates runs with `hit` false (below) from true (above): the cut that misclassifies the
+ * fewest runs, placed midway between neighbouring samples. null when every run agrees (no threshold within the
+ * probed range) or there are fewer than 4 samples.
+ */
+export function separatingThreshold(samples: readonly { dv: number; hit: boolean }[]): number | null {
+  if (samples.length < 4) return null;
+  const s = [...samples].sort((a, b) => a.dv - b.dv);
+  const totalHit = s.reduce((n, x) => n + (x.hit ? 1 : 0), 0);
+  if (totalHit === 0 || totalHit === s.length) return null;
+  // errors(cut after i) = hits at or below i + misses above i
+  let best = Infinity;
+  let bestCut = 0;
+  let hitsBelow = 0;
+  for (let i = 0; i < s.length - 1; i++) {
+    if (s[i].hit) hitsBelow++;
+    const missesAbove = s.length - 1 - i - (totalHit - hitsBelow);
+    const err = hitsBelow + missesAbove;
+    if (err < best) {
+      best = err;
+      bestCut = 0.5 * (s[i].dv + s[i + 1].dv);
+    }
+  }
+  return bestCut;
+}
+
+/** Run every probe and score the result. */
+export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
+  const runs = Math.max(1, Math.floor(opts.runs ?? 24));
+  const seed = opts.seed ?? 1;
+  let assistWork = 0;
+  let simSeconds = 0;
+
+  const quiet: ReturnType<typeof runDmsQuietProbe>[] = [];
+  const pushes: ReturnType<typeof runDmsPushProbe>[] = [];
+  const rises: ReturnType<typeof runDmsRiseProbe>[] = [];
+  for (let i = 0; i < runs; i++) quiet.push(runDmsQuietProbe(seed + i, opts));
+  for (let i = 0; i < runs * 2; i++) pushes.push(runDmsPushProbe(seed + i, opts));
+  for (let i = 0; i < runs; i++) rises.push(runDmsRiseProbe(seed + i, opts));
+  for (const r of [...quiet, ...pushes, ...rises]) {
+    assistWork += r.assistWork;
+    simSeconds += r.seconds;
+  }
+
+  const nums = (xs: readonly (number | null)[]) => xs.filter((x): x is number => x !== null);
+  const steppedThresh = (filter: (p: DmsPushSample) => boolean) => {
+    const s = pushes.filter(filter).map((p) => ({ dv: p.dv, hit: p.stepped || p.fell }));
+    return { value: separatingThreshold(s), samples: s.length };
+  };
+  const onsets = nums(pushes.map((p) => p.stepOnset));
+  const lengths = nums(pushes.map((p) => p.firstStepLength));
+  const durations = nums(pushes.map((p) => p.fallDuration));
+  const heads = nums(pushes.map((p) => p.headImpactSpeed));
+  const riseTimes = nums(rises.map((r) => r.riseTime));
+  const fallS = pushes.map((p) => ({ dv: p.dv, hit: p.fell }));
+
+  const raw: Record<DmsRealismMetricId, { value: number | null; samples: number }> = {
+    swayRms: { value: quantile(quiet.map((q) => q.swayRms), 0.5), samples: quiet.length },
+    swaySpeed: { value: quantile(quiet.map((q) => q.swaySpeed), 0.5), samples: quiet.length },
+    stepOnset: { value: quantile(onsets, 0.5), samples: onsets.length },
+    firstStepLength: { value: quantile(lengths, 0.5), samples: lengths.length },
+    stepThreshold: steppedThresh(() => true),
+    fallThreshold: { value: separatingThreshold(fallS), samples: fallS.length },
+    stepThresholdForward: steppedThresh((p) => p.dir === 'forward'),
+    stepThresholdBackward: steppedThresh((p) => p.dir === 'backward'),
+    fallDuration: { value: quantile(durations, 0.5), samples: durations.length },
+    headImpactSpeed: { value: quantile(heads, 0.9), samples: heads.length },
+    riseTime: { value: quantile(riseTimes, 0.5), samples: riseTimes.length },
+    assistPower: { value: simSeconds ? assistWork / simSeconds : 0, samples: quiet.length + pushes.length + rises.length },
+  };
+  // No fall within the probed pushes: the threshold is above the probe's top, which is in range if the range
+  // reaches past it.
+  const topDv = PUSH_MAX / new ArticulatedHumanoid().totalMass;
+
+  const metrics: DmsRealismMetric[] = (Object.keys(DMS_REALISM_REFERENCES) as DmsRealismMetricId[]).map((id) => {
+    const range = DMS_REALISM_REFERENCES[id].range;
+    const { value, samples } = raw[id];
+    let inRange: boolean | null = null;
+    if (range && value !== null) inRange = value >= range[0] && value <= range[1];
+    else if (range && id === 'fallThreshold' && fallS.length && fallS.every((s) => !s.hit)) inRange = range[1] > topDv;
+    return { id, value, samples, range, inRange };
+  });
+  const scoredMetrics = metrics.filter((m) => m.inRange !== null);
+  return {
+    runs,
+    seed,
+    metrics,
+    score: scoredMetrics.length ? scoredMetrics.filter((m) => m.inRange).length / scoredMetrics.length : 0,
+    scored: scoredMetrics.length,
+    tune: { ...(opts.tune ?? {}) },
+  };
+}
+
+/** A plain-text table of a realism report. */
+export function formatDmsRealism(r: DmsRealismReport): string {
+  const fmt = (x: number | null, unit: string) => (x === null ? '—' : `${unit === 'mm' || unit === 'mm/s' || unit === 'J/s' ? x.toFixed(1) : x.toFixed(2)} ${unit}`);
+  const head = ['metric', 'value', 'human range', 'in range', 'n'];
+  const body = r.metrics.map((m) => {
+    const ref = DMS_REALISM_REFERENCES[m.id];
+    return [
+      ref.label,
+      fmt(m.value, ref.unit),
+      m.range ? `${m.range[0]}–${m.range[1]} ${ref.unit}` : 'info',
+      m.inRange === null ? '—' : m.inRange ? 'yes' : 'NO',
+      String(m.samples),
+    ];
+  });
+  const w = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i].length)));
+  const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join('  ');
+  const scoredIn = r.metrics.filter((m) => m.inRange).length;
+  return [line(head), ...body.map(line), '', `Realism score: ${Math.round(r.score * 100)}% (${scoredIn}/${r.scored} in range)`].join('\n');
+}
+
+/** A metric that was in range in the baseline and no longer is, or a lower score. */
+export interface DmsRealismRegression {
+  readonly what: DmsRealismMetricId | 'score';
+  readonly baseline: number | null;
+  readonly current: number | null;
+}
+
+/** Compare with a saved report: the score may not drop, and no metric in range in the baseline may leave it. */
+export function compareDmsRealism(current: DmsRealismReport, baseline: DmsRealismReport): DmsRealismRegression[] {
+  const out: DmsRealismRegression[] = [];
+  if (current.score < baseline.score - 1e-9) out.push({ what: 'score', baseline: baseline.score, current: current.score });
+  for (const b of baseline.metrics) {
+    const c = current.metrics.find((m) => m.id === b.id);
+    if (b.inRange && c && c.inRange === false) out.push({ what: b.id, baseline: b.value, current: c.value });
+  }
+  return out;
+}

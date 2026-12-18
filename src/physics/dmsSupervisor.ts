@@ -97,8 +97,10 @@ import {
   type WindmillState,
 } from './dmsExtendedBehaviors';
 import {
+  BALANCE_SENSE_MAX_DELAY,
   BalanceController,
   type BalanceConfig,
+  type BalanceSenseConfig,
   type BalanceState,
   type ControllerPerformance,
 } from './balanceController';
@@ -158,6 +160,8 @@ export interface DmsSupervisorConfig {
   autoGrab: boolean;
   /** Optional `BalanceController` config overrides (including `assist`). */
   balance?: Partial<BalanceConfig>;
+  /** Optional sensorimotor delay / noise overrides (`BalanceSenseConfig`, tunables `sense.*`). */
+  sense?: Partial<BalanceSenseConfig>;
   /**
    * Failed `getUp` attempts allowed before the character gives up and stays down
    * until `reset()`, `send('getUp')` or `send('balance')`. Default `3`.
@@ -423,7 +427,7 @@ export interface ShotArmsConfig {
   reachForWound: boolean;
   /** Which hand reaches: 'auto' (the one opposite the wound), 'left' or 'right'. Default 'auto'. */
   woundArm: 'auto' | 'left' | 'right';
-  /** Seconds after the hit before the hand reaches. Default `0`. */
+  /** Seconds after the hit before the hand reaches (protective reach latency ≈ 0.15–0.3 s). Default `0.2`. */
   reachDelay: number;
   /** Windmill the free arm(s) while the hit makes the character step or stumble. Default `false`. */
   armsWindmill: boolean;
@@ -432,7 +436,7 @@ export interface ShotArmsConfig {
 export const DEFAULT_SHOT_ARMS: ShotArmsConfig = {
   reachForWound: true,
   woundArm: 'auto',
-  reachDelay: 0,
+  reachDelay: 0.2,
   armsWindmill: false,
 };
 
@@ -1481,6 +1485,12 @@ const SUPERVISOR_SPECS: { readonly [K in keyof DmsSupervisorConfig]?: DmsTunable
   motorBlend: spec('Joint blend scale', 0, 3, '×', 'Scale on every joint hand-over blend time (0 = snap).'),
 };
 
+const SENSE_SPECS: { readonly [K in keyof BalanceSenseConfig]?: DmsTunableSpec } = {
+  stepDelay: spec('Step delay', 0, BALANCE_SENSE_MAX_DELAY, 's', 'How late the protective-step decision sees the body (human step initiation ≈ 0.2–0.3 s).', 1 / 60),
+  voluntaryDelay: spec('Correction delay', 0, BALANCE_SENSE_MAX_DELAY, 's', 'How late corrective balance (stepping decisions, foot placement, standing correction) sees the body (human ≈ 0.1–0.15 s).', 1 / 60),
+  noise: spec('Sensory noise', 0, 0.01, 'm', 'Standard deviation of the noise on the sensed centre of mass (its velocity gets 4× per second).', 0.0005),
+};
+
 const BALANCE_SPECS: { readonly [K in keyof BalanceConfig]?: DmsTunableSpec } = {
   leanPitch: spec('Lean forward', -0.3, 0.3, 'rad', 'Standing torso forward lean.'),
   leanRoll: spec('Lean sideways', -0.3, 0.3, 'rad', 'Standing torso sideways lean.'),
@@ -1645,7 +1655,7 @@ export class DmsSupervisor {
 
   constructor(readonly rig: ArticulatedHumanoid, config?: Partial<DmsSupervisorConfig>) {
     this.config = { ...DEFAULT_DMS_CONFIG, ...config };
-    this.balance = new BalanceController(rig, this.config.balance);
+    this.balance = new BalanceController(rig, this.config.balance, this.config.sense);
     this.baseAssist = this.balance.config.assist;
     this.baseConfig = {
       fallingReaction: this.config.fallingReaction,
@@ -1749,6 +1759,7 @@ export class DmsSupervisor {
     for (const g of Object.keys(this.tune) as DmsTuneGroup[]) t.register(g, this.tune[g], DMS_TUNE_SPECS[g]);
     t.register('supervisor', this.config, SUPERVISOR_SPECS);
     t.register('balance', this.balance.config, BALANCE_SPECS);
+    t.register('sense', this.balance.sense, SENSE_SPECS);
     t.register('bullets', this.bShot.bullets, BULLET_SPECS);
     t.register('bulletsExtra', this.bShot.bulletsExtra, BULLET_EXTRA_SPECS);
     t.register('shotArms', this.bShot.arms, { reachDelay: spec('Reach delay', 0, 1, 's', 'Seconds after a hit before the hand reaches for the wound.') });

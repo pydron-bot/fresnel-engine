@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import {
+  compareDmsRealism,
+  DMS_REALISM_REFERENCES,
+  formatDmsRealism,
+  runDmsPushProbe,
+  runDmsQuietProbe,
+  runDmsRealism,
+  separatingThreshold,
+  type DmsRealismReport,
+} from '../src/kits/characters/index';
+
+describe('DMS realism score', () => {
+  it('finds the threshold that best separates misses from hits', () => {
+    const s = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6].map((dv) => ({ dv, hit: dv > 0.35 }));
+    expect(separatingThreshold(s)).toBeCloseTo(0.35);
+    // One outlier on each side still leaves the cut where most samples agree.
+    const noisy = [...s, { dv: 0.15, hit: true }, { dv: 0.55, hit: false }];
+    expect(separatingThreshold(noisy)).toBeCloseTo(0.35);
+    expect(separatingThreshold(s.map((x) => ({ ...x, hit: false })))).toBeNull();
+    expect(separatingThreshold(s.slice(0, 3))).toBeNull();
+  });
+
+  it('probes are deterministic per seed', () => {
+    expect(runDmsPushProbe(4)).toEqual(runDmsPushProbe(4));
+    const q = runDmsQuietProbe(2);
+    expect(q).toEqual(runDmsQuietProbe(2));
+    expect(q.swayRms).toBeGreaterThan(0);
+    expect(q.swayRms).toBeLessThan(50);
+  });
+
+  it('a large push makes the character step', () => {
+    let big = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const p = runDmsPushProbe(seed);
+      if (p.dv > 0.8) {
+        big++;
+        expect(p.stepped || p.fell).toBe(true);
+      }
+      if (p.stepped) expect(p.stepOnset).toBeGreaterThanOrEqual(0);
+    }
+    expect(big).toBeGreaterThan(0);
+  });
+
+  it('reports every metric with a score over the ranged ones', () => {
+    const r = runDmsRealism({ runs: 2, seed: 3 });
+    expect(r.metrics.map((m) => m.id)).toEqual(Object.keys(DMS_REALISM_REFERENCES));
+    for (const m of r.metrics) {
+      if (m.range === null) expect(m.inRange).toBeNull();
+      if (m.inRange !== null && m.value !== null && m.range) expect(m.inRange).toBe(m.value >= m.range[0] && m.value <= m.range[1]);
+    }
+    expect(r.score).toBeGreaterThanOrEqual(0);
+    expect(r.score).toBeLessThanOrEqual(1);
+    expect(formatDmsRealism(r)).toMatch(/Realism score: \d+%/);
+  });
+
+  it('flags a lower score and metrics that left their range', () => {
+    const base: DmsRealismReport = {
+      runs: 24,
+      seed: 1,
+      score: 0.5,
+      scored: 2,
+      tune: {},
+      metrics: [
+        { id: 'riseTime', value: 3, samples: 24, range: [1.5, 3.5], inRange: true },
+        { id: 'stepOnset', value: 0.05, samples: 30, range: [0.2, 0.4], inRange: false },
+      ],
+    };
+    expect(compareDmsRealism(base, base)).toEqual([]);
+    const better = { ...base, score: 1, metrics: [base.metrics[0], { ...base.metrics[1], value: 0.3, inRange: true }] };
+    expect(compareDmsRealism(better, base)).toEqual([]);
+    const worse = { ...base, score: 0, metrics: [{ ...base.metrics[0], value: 4.2, inRange: false }, base.metrics[1]] };
+    expect(compareDmsRealism(worse, base).map((r) => r.what).sort()).toEqual(['riseTime', 'score']);
+  });
+});
