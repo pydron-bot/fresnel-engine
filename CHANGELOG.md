@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.28.1
+
+### DMS XPBD ground-rebound threshold fix
+- **Inelastic rebound threshold (`src/physics/articulatedBody.ts`):** Tightened the descending-impact threshold from `-0.05 m/s` to `-0.4 m/s` so the ground-rebound clamp triggers only on real impacts and never adds resting micro-contact jitter in `fallOverWall` (`tests/dmsStability.test.ts`, all 1,270 unit tests passing).
+
 ## 7.28.0
 
 ### DMS learned get-up integration (R3.2 / R3.3), inelastic XPBD landing fix, and CI smoke fix

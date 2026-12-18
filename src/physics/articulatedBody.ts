@@ -1383,8 +1383,8 @@ export class ArticulatedHumanoid {
         if (b.kinematic) continue;
         b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
         // Inelastic ground-contact restitution clamp (XPBD): positional projection turns impact depth
-        // into spurious upward rebound; zero it only when the body was descending into a ground contact.
-        if (this.groundLambda[b.index] > 0 && this.preContactVy[b.index] < -0.05 && b.vel.y > 0) {
+        // into spurious upward rebound; zero it only on real descending impacts (not quiet micro-contact).
+        if (this.groundLambda[b.index] > 0 && this.preContactVy[b.index] < -0.4 && b.vel.y > 0) {
           b.vel.y = 0;
         }
         this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
