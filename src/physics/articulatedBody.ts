@@ -125,6 +125,24 @@ export interface ArticulatedJointMotor {
   maxTorque: number;
   /** Relative angular velocity damping [0..1] between parent and child. */
   damping: number;
+  /**
+   * Optional muscle co-contraction [0..1] (R2): adds joint stiffness and damping without changing
+   * the motor's target orientation (used for reflex stiffening, anticipation, and bracing).
+   * Default `0`.
+   */
+  coContraction: number;
+}
+
+/** Asymmetric 4-direction swing limits (rad) in the parent-local frame. */
+export interface AsymmetricSwingLimits {
+  /** +X swing half-angle (rad). */
+  posX: number;
+  /** -X swing half-angle (rad). */
+  negX: number;
+  /** +Z (or +Y for Z-twist ankles) swing half-angle (rad). */
+  posOther: number;
+  /** -Z (or -Y for Z-twist ankles) swing half-angle (rad). */
+  negOther: number;
 }
 
 export interface ArticulatedJointSpec {
@@ -141,14 +159,20 @@ export interface ArticulatedJointSpec {
   /** For `'hinge'`: min/max angle (rad). For `'swingTwist'`: min/max twist (rad). */
   minAngle: number;
   maxAngle: number;
-  /** For `'swingTwist'`: max swing cone half-angle (rad). */
+  /** For `'swingTwist'`: symmetric fallback / max swing cone half-angle (rad). */
   swingMax: number;
+  /** Optional asymmetric elliptical swing limits (rad) in parent-local axes (R2, Soucie 2011 / OpenSim). */
+  swingLimits?: AsymmetricSwingLimits;
   /** Soft limit compliance (m^2 / N or rad / N·m). Higher = softer tendon cushion. */
   limitCompliance: number;
   /** Default motor compliance when strength = 1. */
   motorCompliance: number;
   /** Default max internal torque (N·m). */
   defaultMaxTorque: number;
+  /** Scale on `motor.maxTorque` for +X (local pitch) torque direction (R2, default `1`). */
+  torquePosScale: number;
+  /** Scale on `motor.maxTorque` for -X (local pitch) torque direction (R2, default `1`). */
+  torqueNegScale: number;
 }
 
 export interface ArticulatedBodyLink {
@@ -235,6 +259,8 @@ export interface ArticulatedConfig {
   selfCollision: boolean;
   /** Gravity acceleration (m/s^2, negative = down). Default `-9.81`. */
   gravity: number;
+  /** Enable R2 muscle model: directional torque caps, Hill-type torque-velocity scaling, and asymmetric swing cones. Default `true`. */
+  muscleModel: boolean;
 }
 
 /** Force-limited world-space pin constraint (used by `Grab` / `Dangle` / `Yanked` DMS behaviors). */
@@ -260,6 +286,7 @@ export const DEFAULT_ARTICULATED_CONFIG: ArticulatedConfig = {
   friction: 0.85,
   selfCollision: true,
   gravity: -9.81,
+  muscleModel: true,
 };
 
 const B = ARTICULATED_BODY;
@@ -591,6 +618,9 @@ export class ArticulatedHumanoid {
       defaultMaxTorque: number,
       motorCompliance = 0.004,
       limitCompliance = 0.0008,
+      torquePosScale = 1,
+      torqueNegScale = 1,
+      swingLimits?: AsymmetricSwingLimits,
     ): ArticulatedJointSpec => {
       const anchorWorld = restJoint.get(bone)!;
       return {
@@ -604,27 +634,43 @@ export class ArticulatedHumanoid {
         minAngle,
         maxAngle,
         swingMax,
+        swingLimits,
         limitCompliance,
         motorCompliance,
         defaultMaxTorque,
+        torquePosScale,
+        torqueNegScale,
       };
     };
 
+    // R2 directional torque scales (approximate adult male peak isometric ratios, replace with Anderson 2007 fits)
+    // and asymmetric elliptical swing limits (approximate normative ROM, Soucie 2011 / OpenSim).
     const joints: ArticulatedJointSpec[] = [
-      mkJoint('spine', B.PELVIS, B.SPINE, 'spine', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008),
-      mkJoint('chest', B.SPINE, B.CHEST, 'chest', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008),
-      mkJoint('neck', B.CHEST, B.NECK, 'neck', 'swingTwist', [0, 1, 0], -0.55, 0.55, 0.60, 75, 0.003),
-      mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.003),
-      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.0025),
-      mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003),
-      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 1.45, 110, 0.0025),
-      mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003),
-      mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 300, 0.0007),
-      mkJoint('kneeL', B.THIGH_L, B.SHIN_L, 'shinL', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010),
-      mkJoint('ankleL', B.SHIN_L, B.FOOT_L, 'footL', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 160, 0.0012),
-      mkJoint('hipR', B.PELVIS, B.THIGH_R, 'thighR', 'swingTwist', [0, -1, 0], -0.65, 0.65, 1.35, 300, 0.0007),
-      mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010),
-      mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.72, 160, 0.0012),
+      mkJoint('spine', B.PELVIS, B.SPINE, 'spine', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008, 0.0008, 0.85, 1.0,
+        { posX: 0.55, negX: 0.35, posOther: 0.45, negOther: 0.45 }),
+      mkJoint('chest', B.SPINE, B.CHEST, 'chest', 'swingTwist', [0, 1, 0], -0.45, 0.45, 0.55, 240, 0.0008, 0.0008, 0.85, 1.0,
+        { posX: 0.55, negX: 0.35, posOther: 0.45, negOther: 0.45 }),
+      mkJoint('neck', B.CHEST, B.NECK, 'neck', 'swingTwist', [0, 1, 0], -0.55, 0.55, 0.60, 75, 0.003, 0.0008, 1.0, 1.0,
+        { posX: 0.70, negX: 0.65, posOther: 0.60, negOther: 0.60 }),
+      mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.003, 0.0008, 1.0, 1.0,
+        { posX: 0.70, negX: 0.65, posOther: 0.60, negOther: 0.60 }),
+      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
+        { posX: 0.90, negX: 2.55, posOther: 2.50, negOther: 1.25 }),
+      mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003, 0.0008, 0.75, 1.0),
+      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
+        { posX: 0.90, negX: 2.55, posOther: 1.25, negOther: 2.50 }),
+      mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003, 0.0008, 0.75, 1.0),
+      mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 2.10, 300, 0.0007, 0.0008, 1.0, 0.72,
+        { posX: 0.35, negX: 2.10, posOther: 0.80, negOther: 0.45 }),
+      mkJoint('kneeL', B.THIGH_L, B.SHIN_L, 'shinL', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010, 0.0008, 0.55, 1.12),
+      // Ankle: +X = plantarflexion (strong, 1.0), -X = dorsiflexion (weak, 0.28 ≈ 45/160 N·m)
+      mkJoint('ankleL', B.SHIN_L, B.FOOT_L, 'footL', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.80, 160, 0.0012, 0.0008, 1.0, 0.28,
+        { posX: 0.80, negX: 0.35, posOther: 0.45, negOther: 0.45 }),
+      mkJoint('hipR', B.PELVIS, B.THIGH_R, 'thighR', 'swingTwist', [0, -1, 0], -0.65, 0.65, 2.10, 300, 0.0007, 0.0008, 1.0, 0.72,
+        { posX: 0.35, negX: 2.10, posOther: 0.45, negOther: 0.80 }),
+      mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010, 0.0008, 0.55, 1.12),
+      mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.80, 160, 0.0012, 0.0008, 1.0, 0.28,
+        { posX: 0.80, negX: 0.35, posOther: 0.45, negOther: 0.45 }),
     ];
     this.joints = joints;
 
@@ -636,6 +682,7 @@ export class ArticulatedHumanoid {
       strength: 0.45,
       maxTorque: j.defaultMaxTorque,
       damping: 0.25,
+      coContraction: 0,
     }));
 
     this.pins = Array.from({ length: PIN_SLOTS }, () => ({
@@ -825,7 +872,15 @@ export class ArticulatedHumanoid {
     }
     j.minAngle = lo;
     j.maxAngle = hi;
-    if (patch.swingMax !== undefined) j.swingMax = Math.max(0, patch.swingMax);
+    if (patch.swingMax !== undefined) {
+      j.swingMax = Math.max(0, patch.swingMax);
+      if (j.swingLimits) {
+        j.swingLimits.posX = j.swingMax;
+        j.swingLimits.negX = j.swingMax;
+        j.swingLimits.posOther = j.swingMax;
+        j.swingLimits.negOther = j.swingMax;
+      }
+    }
     if (patch.limitCompliance !== undefined) j.limitCompliance = Math.max(1e-6, patch.limitCompliance);
     if (patch.motorCompliance !== undefined) j.motorCompliance = Math.max(1e-6, patch.motorCompliance);
     if (patch.defaultMaxTorque !== undefined) {
@@ -1557,17 +1612,34 @@ export class ArticulatedHumanoid {
     const qSwing = this.q3.copy(qTwist).invert().premultiply(qRel);
     if (qSwing.w < 0) qSwing.set(-qSwing.x, -qSwing.y, -qSwing.z, -qSwing.w);
 
-    // Enforce swing cone limit
+    // Enforce swing cone limit (elliptical asymmetric cone when `muscleModel` is enabled and `swingLimits` exists)
     const swingSin = Math.hypot(qSwing.x, qSwing.y, qSwing.z);
     const swingAngle = 2 * Math.atan2(swingSin, qSwing.w);
-    if (swingAngle > j.swingMax && swingSin > 1e-6) {
-      const excess = swingAngle - j.swingMax;
-      // Correction axis in world space (pull B back toward cone boundary)
-      const corr = this.v1
-        .set(qSwing.x / swingSin, qSwing.y / swingSin, qSwing.z / swingSin)
-        .applyQuaternion(a.quat)
-        .multiplyScalar(-excess);
-      this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+    if (swingSin > 1e-6) {
+      let swingLimit = j.swingMax;
+      const sl = j.swingLimits;
+      if (this.config.muscleModel && sl) {
+        const ux = qSwing.x / swingSin;
+        const uOther = (Math.abs(j.axis.z) > 0.5 ? qSwing.y : qSwing.z) / swingSin;
+        const uLen = Math.hypot(ux, uOther);
+        if (uLen > 1e-6) {
+          const lx = ux >= 0 ? sl.posX : sl.negX;
+          const lOther = uOther >= 0 ? sl.posOther : sl.negOther;
+          const nx = ux / (uLen * Math.max(1e-4, lx));
+          const no = uOther / (uLen * Math.max(1e-4, lOther));
+          const denom = Math.hypot(nx, no);
+          if (denom > 1e-6) swingLimit = 1 / denom;
+        }
+      }
+      if (swingAngle > swingLimit) {
+        const excess = swingAngle - swingLimit;
+        // Correction axis in world space (pull B back toward cone boundary)
+        const corr = this.v1
+          .set(qSwing.x / swingSin, qSwing.y / swingSin, qSwing.z / swingSin)
+          .applyQuaternion(a.quat)
+          .multiplyScalar(-excess);
+        this.applyAngularConstraint(a, b, corr, j.limitCompliance, h);
+      }
     }
 
     // Enforce twist angle limit. `dot` and `qRel.w` share qRel's scale (qTwist is normalized), so the
@@ -1641,21 +1713,66 @@ export class ArticulatedHumanoid {
   }
 
   /**
+   * Compute the effective torque cap scale from R2's directional asymmetry (about parent-local X)
+   * and Hill-type torque-velocity curve (concentric shortening weakens torque toward zero;
+   * eccentric lengthening boosts it up to 1.4×). Returns `1` when `muscleModel` is false.
+   */
+  private muscleCapScale(
+    j: ArticulatedJointSpec,
+    parentQuat: THREE.Quaternion,
+    corr: THREE.Vector3,
+    wRel: THREE.Vector3,
+  ): number {
+    if (!this.config.muscleModel) return 1;
+    let scale = 1;
+    const cLen = corr.length();
+    if (cLen > 1e-6) {
+      const nx = corr.x / cLen;
+      const ny = corr.y / cLen;
+      const nz = corr.z / cLen;
+      // Directional asymmetry along parent-local +X (pitch / flexion-extension axis)
+      if (j.torquePosScale !== 1 || j.torqueNegScale !== 1) {
+        const pxAxis = this.v6.set(1, 0, 0).applyQuaternion(parentQuat);
+        const align = pxAxis.x * nx + pxAxis.y * ny + pxAxis.z * nz;
+        if (align > 0) {
+          scale *= 1 + (j.torquePosScale - 1) * align * align;
+        } else {
+          scale *= 1 + (j.torqueNegScale - 1) * align * align;
+        }
+      }
+      // Hill-type torque-velocity curve along the requested torque direction
+      const wAlong = wRel.x * nx + wRel.y * ny + wRel.z * nz;
+      if (wAlong > 0) {
+        // Concentric (shortening): falls smoothly toward zero at high speed (half-torque at 18 rad/s)
+        scale *= Math.max(0.15, 1 / (1 + wAlong / 18));
+      } else if (wAlong < 0) {
+        // Eccentric (lengthening): rises smoothly up to 1.35×
+        const vLen = -wAlong;
+        scale *= Math.min(1.35, 1 + 0.35 * (vLen / (4 + vLen)));
+      }
+    }
+    return scale;
+  }
+
+  /**
    * Force-limited internal orientation motor (XPBD angular PD constraint capped at `maxTorque * h^2`).
-   * Includes implicit XPBD derivative damping (`tauD = m.damping * dampingScale * MOTOR_DAMPING_TAU`)
+   * Includes implicit XPBD derivative damping (`tauD = (m.damping + m.coContraction * 0.5) * dampingScale * MOTOR_DAMPING_TAU`)
    * using the substep's rigid-body angular velocity (projected onto the hinge axis for 1-DOF hinges
    * so it never fights hinge alignment limits). Runs before `solveJointPosition` so braking torque
    * transmits through the limb chain and damps orbital limb momentum too.
-   * Returns the fraction of the torque cap used (see `motorLoad`).
+   * When `config.muscleModel` is enabled, caps torque using per-direction asymmetry and Hill-type
+   * torque-velocity scaling so `motorLoad` reports the share of the cap available *in that direction
+   * at that speed*.
    */
   private solveJointMotor(j: ArticulatedJointSpec, m: ArticulatedJointMotor, h: number): number {
     const a = this.bodies[j.parent];
     const b = this.bodies[j.child];
-    const tauD = m.damping * this.config.dampingScale * MOTOR_DAMPING_TAU;
-    const effStrength = Math.max(1e-3, m.strength * this.config.motorScale);
+    const co = Math.max(0, m.coContraction);
+    const tauD = (m.damping + co * 0.5) * this.config.dampingScale * MOTOR_DAMPING_TAU;
+    const effStrength = Math.max(1e-3, (m.strength + co) * this.config.motorScale);
     const compliance = j.motorCompliance / effStrength;
     // Force-limited velocity/torque cap: max positional-level angular impulse = tau_max * h^2
-    const maxImpulse = m.maxTorque * h * h;
+    const baseMaxImpulse = m.maxTorque * h * h;
 
     if (m.worldSpace && m.driveParentWorld) {
       // Drive parent `a` toward world `targetQuat`, reacting equally and oppositely against child `b`
@@ -1669,6 +1786,7 @@ export class ArticulatedHumanoid {
         corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
       }
       const wRel = a.kinematic ? this.v2.set(0, 0, 0) : this.v2.copy(a.angVel);
+      const maxImpulse = baseMaxImpulse * this.muscleCapScale(j, a.quat, corr, wRel);
       // Swap (b, a) so +p applies to parent `a` and -p to child `b`
       return this.applyPdAngularConstraint(b, a, corr, wRel, compliance, tauD, h, maxImpulse);
     }
@@ -1689,7 +1807,7 @@ export class ArticulatedHumanoid {
       corr.set(qErr.x / sinHalf, qErr.y / sinHalf, qErr.z / sinHalf).multiplyScalar(angle);
     }
     const wRel = this.v2.set(0, 0, 0);
-    if (tauD > 1e-6) {
+    if (tauD > 1e-6 || this.config.muscleModel) {
       if (!b.kinematic) wRel.copy(b.angVel);
       if (!m.worldSpace && !a.kinematic) wRel.sub(a.angVel);
       if (j.kind === 'hinge') {
@@ -1699,6 +1817,7 @@ export class ArticulatedHumanoid {
         wRel.copy(axA).multiplyScalar(proj);
       }
     }
+    const maxImpulse = baseMaxImpulse * this.muscleCapScale(j, a.quat, corr, wRel);
 
     return this.applyPdAngularConstraint(a, b, corr, wRel, compliance, tauD, h, maxImpulse);
   }

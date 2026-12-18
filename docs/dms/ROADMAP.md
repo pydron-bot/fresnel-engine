@@ -7,8 +7,8 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | # | Gap | What you see |
 |---|---|---|
 | G1 | **External "hand of god" forces:** pelvis uprighting torque (kp 1600, cap 520 N·m), height support up to 950 N, horizontal COM pull up to 180 N; get-up lift up to 2100 N plus direct `angVel` writes | holds impossible lean angles, shrugs off shoves, rises as if on a wire |
-| G2 | **Symmetric constant torque caps:** one `maxTorque` per joint, same both ways, any angle or speed | ankle resists backward pushes as well as forward (real dorsiflexion ≈ ¼ of plantarflexion); fast moves as strong as slow |
-| G3 | **Symmetric joint limits:** hip and shoulder are circular cones | hip hyperextension, arm behind the back |
+| G2 | ~~Symmetric constant torque caps~~ — **closed in R2** (directional caps, Hill-type torque-velocity, co-contraction; Anderson 2007 fits next) | |
+| G3 | ~~Symmetric joint limits~~ — **closed in R2** (elliptical 4-direction swing cones; Soucie 2011 refinement next) | |
 | G4 | ~~Zero-latency feedback~~ — **closed in R1** (voluntary delay still below human range) | |
 | G5 | **Coarse rig:** 15 bodies, no toes, hands or clavicles | no heel-off or push-off, no palm bracing, no push-up in get-up, no shrug |
 | G6 | **No persistent damage or fatigue** in reactions | a leg shot leaves no weak leg; exertion never tires |
@@ -22,7 +22,7 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 |---|---|---|
 | **R0** [Measure](REALISM_PHASES.md#r0--measure-realism-first-remaining) | G9, sizes G1 | **0.1, 0.2, 0.3 (first cut), 0.5 done · 0.4 open** |
 | **R1** Delay and noise | G4 | **done (first cut)** |
-| **R2** Muscle model | G2, G3 | open |
+| **R2** Muscle model | G2, G3 | **done (first cut)** |
 | **R3** Remove the hand of god | G1 | open (needs R2) |
 | **R4** Rig fidelity | G5 | open |
 | **R5** Damage and fatigue | G6 | open (needs R2) |

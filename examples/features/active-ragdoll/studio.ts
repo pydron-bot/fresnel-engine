@@ -755,25 +755,29 @@ export class DmsStudio {
         [0, 0, true],
       ];
     }
-    const sw = j.swingMax;
+    const sl = j.swingLimits;
+    const minX = sl ? -sl.negX : -j.swingMax;
+    const maxX = sl ? sl.posX : j.swingMax;
+    const minOther = sl ? -sl.negOther : -j.swingMax;
+    const maxOther = sl ? sl.posOther : j.swingMax;
     if (Math.abs(j.axis.z) > 0.5) {
       return [
-        [-sw, sw, false],
-        [-sw, sw, false],
+        [minX, maxX, false],
+        [minOther, maxOther, false],
         [j.minAngle, j.maxAngle, false],
       ];
     }
     if (Math.abs(j.axis.x) > 0.5) {
       return [
         [j.minAngle, j.maxAngle, false],
-        [-sw, sw, false],
-        [-sw, sw, false],
+        [-j.swingMax, j.swingMax, false],
+        [minOther, maxOther, false],
       ];
     }
     return [
-      [-sw, sw, false],
+      [minX, maxX, false],
       [j.minAngle, j.maxAngle, false],
-      [-sw, sw, false],
+      [minOther, maxOther, false],
     ];
   }
 

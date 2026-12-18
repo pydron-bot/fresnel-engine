@@ -63,6 +63,7 @@ export {
   type ArticulatedPin,
   type ArticulatedSensors,
   type ArticulatedWater,
+  type AsymmetricSwingLimits,
   type BoxCollider3D,
   type CylinderCollider3D,
   ARTICULATED_PIN_SLOTS,

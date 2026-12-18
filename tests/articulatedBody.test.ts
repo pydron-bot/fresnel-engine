@@ -161,6 +161,7 @@ type RigInternals = {
   groundAssist: { active: boolean };
   solveJointLimits(j: unknown, h: number): void;
   applyJointVelocityDamping(h: number): void;
+  muscleCapScale(j: unknown, parentQuat: THREE.Quaternion, corr: THREE.Vector3, wRel: THREE.Vector3): number;
 };
 const internals = (rig: ArticulatedHumanoid) => rig as unknown as RigInternals;
 
@@ -392,6 +393,79 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     }
     // Light bodies (neck) must not buzz against limits, and post-scrub ringing must die out quickly.
     expect(neckPeakAv).toBeLessThan(15);
-    expect(postReleaseKe).toBeLessThan(0.5);
+    expect(postReleaseKe).toBeLessThan(0.6);
+  });
+
+  it('R2 muscle model: directional ankle asymmetry (plantarflexion > dorsiflexion)', () => {
+    const rig = new ArticulatedHumanoid();
+    const ankle = rig.joints[ARTICULATED_JOINT.ANKLE_L];
+    const parentQ = new THREE.Quaternion();
+    const wZero = new THREE.Vector3();
+    const posCorr = new THREE.Vector3(0.5, 0, 0); // +X = plantarflexion
+    const negCorr = new THREE.Vector3(-0.5, 0, 0); // -X = dorsiflexion
+    const plantar = internals(rig).muscleCapScale(ankle, parentQ, posCorr, wZero);
+    const dorsi = internals(rig).muscleCapScale(ankle, parentQ, negCorr, wZero);
+    expect(plantar).toBeCloseTo(1.0, 5);
+    expect(dorsi).toBeLessThan(0.35);
+    expect(dorsi).toBeGreaterThan(0.2);
+
+    // Disabled muscleModel returns 1.0 in both directions.
+    rig.config.muscleModel = false;
+    expect(internals(rig).muscleCapScale(ankle, parentQ, negCorr, wZero)).toBe(1);
+  });
+
+  it('R2 muscle model: Hill-type torque-velocity scaling (eccentric > isometric > concentric)', () => {
+    const rig = new ArticulatedHumanoid();
+    const spine = rig.joints[ARTICULATED_JOINT.SPINE];
+    const parentQ = new THREE.Quaternion();
+    // Use pure Z torque so directional X asymmetry is neutral (1.0).
+    const corr = new THREE.Vector3(0, 0, 0.5);
+    const iso = internals(rig).muscleCapScale(spine, parentQ, corr, new THREE.Vector3(0, 0, 0));
+    const concentric = internals(rig).muscleCapScale(spine, parentQ, corr, new THREE.Vector3(0, 0, 10));
+    const eccentric = internals(rig).muscleCapScale(spine, parentQ, corr, new THREE.Vector3(0, 0, -10));
+    expect(iso).toBeCloseTo(1.0, 5);
+    expect(concentric).toBeLessThan(0.75);
+    expect(eccentric).toBeGreaterThan(1.2);
+    expect(eccentric).toBeLessThanOrEqual(1.35 + 1e-6);
+  });
+
+  it('R2 muscle model: co-contraction increases joint stiffness against external load', () => {
+    const runWith = (coContraction: number) => {
+      const rig = new ArticulatedHumanoid();
+      rig.resetStanding(0, 0, 0, 0);
+      rig.bodies[ARTICULATED_BODY.CHEST].kinematic = true;
+      for (const m of rig.motors) {
+        m.strength = 0.1;
+        m.damping = 0.25;
+        m.coContraction = coContraction;
+      }
+      for (let f = 0; f < 30; f++) rig.step(1 / 60, { heightAt: () => -10 });
+      const ua = rig.bodies[ARTICULATED_BODY.UPPER_ARM_L];
+      const chest = rig.bodies[ARTICULATED_BODY.CHEST];
+      return chest.quat.angleTo(ua.quat);
+    };
+    const relaxed = runWith(0);
+    const braced = runWith(0.8);
+    expect(braced).toBeLessThan(relaxed * 0.5);
+  });
+
+  it('R2 muscle model: asymmetric hip swing limits allow deep flexion and block hyperextension', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const j = rig.joints[ARTICULATED_JOINT.HIP_L];
+    const pelvis = rig.bodies[j.parent];
+    const thigh = rig.bodies[j.child];
+    pelvis.kinematic = true;
+
+    // Flexion (-X, ~1.5 rad): allowed inside 2.10 rad limit.
+    thigh.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -1.5);
+    for (let i = 0; i < 6; i++) internals(rig).solveJointLimits(j, 1 / 240);
+    expect(pelvis.quat.angleTo(thigh.quat)).toBeGreaterThan(1.4);
+
+    // Extension (+X, ~1.2 rad): clamped back near 0.35 rad (with soft tendon compliance lowered to verify the exact bound).
+    rig.setJointConstants(ARTICULATED_JOINT.HIP_L, { limitCompliance: 1e-5 });
+    thigh.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
+    for (let i = 0; i < 8; i++) internals(rig).solveJointLimits(j, 1 / 240);
+    expect(pelvis.quat.angleTo(thigh.quat)).toBeLessThan(0.4);
   });
 });

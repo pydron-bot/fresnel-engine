@@ -24,7 +24,7 @@
     },
     {
       "id": "stepOnset",
-      "value": 0.20833333333333334,
+      "value": 0.21666666666666667,
       "samples": 34,
       "range": [
         0.47,
@@ -34,13 +34,13 @@
     },
     {
       "id": "firstStepLength",
-      "value": 0.3538990893864072,
+      "value": 0.20936488101334438,
       "samples": 34,
       "range": [
         0.29,
         0.37
       ],
-      "inRange": true
+      "inRange": false
     },
     {
       "id": "stepThreshold",
@@ -54,7 +54,7 @@
     },
     {
       "id": "fallThreshold",
-      "value": 1.3656601950443017,
+      "value": 1.7816819335944682,
       "samples": 48,
       "range": [
         1,
@@ -78,27 +78,27 @@
     },
     {
       "id": "fallDuration",
-      "value": 0.8583333333333334,
-      "samples": 14,
+      "value": 0.2,
+      "samples": 5,
       "range": [
         0.6,
         1.2
       ],
-      "inRange": true
+      "inRange": false
     },
     {
       "id": "headImpactSpeed",
-      "value": 4.545714812513955,
-      "samples": 15,
+      "value": 4.37104571895893,
+      "samples": 5,
       "range": [
         2,
         4.5
       ],
-      "inRange": false
+      "inRange": true
     },
     {
       "id": "riseTime",
-      "value": 3.2,
+      "value": 3.2083333333333335,
       "samples": 24,
       "range": [
         3,
@@ -108,7 +108,7 @@
     },
     {
       "id": "assistPower",
-      "value": 68.33138417509393,
+      "value": 57.69904725858064,
       "samples": 96,
       "range": [
         0,
@@ -117,7 +117,7 @@
       "inRange": false
     }
   ],
-  "score": 0.7,
+  "score": 0.6,
   "scored": 10,
   "tune": {}
 }

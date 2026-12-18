@@ -38,7 +38,13 @@ In `solveJointMotor` and the joint table:
   normative ROM (Soucie 2011) and OpenSim. The Pose Studio already reads each joint's limits, so it will follow.
 - `motorLoad` keeps meaning "share of the cap available in that direction at that speed".
 
-**Done when:** the realism push thresholds show the forward / backward asymmetry; no regression in stability suites.
+*Done (first cut, `feat/dms-muscle-model`):* directional torque caps (ankle dorsiflexion 0.28× plantarflexion, knee,
+hip, spine, shoulder, elbow), Hill-type torque-velocity scaling (concentric half-torque at 18 rad/s, eccentric up to
+1.35×), `motor.coContraction` stiffness/damping separation, and asymmetric 4-direction elliptical swing cones
+(`swingLimits`; Pose Studio follows automatically). Toggleable via `ArticulatedConfig.muscleModel`. Batch stability is
+100 % across all 5 scenarios (shove assist 683 → 470 J, realism assist power 68.3 → 57.7 J/s, head impact speed
+4.55 → 4.37 m/s now in range). Forward/backward step-threshold asymmetry (0.44 / 0.43 m/s) still waits on **R3** to
+remove the external pelvis uprighting assist, and exact Anderson 2007 / Soucie 2011 tables remain a refinement.
 
 ## R3 — Remove the hand of god
 

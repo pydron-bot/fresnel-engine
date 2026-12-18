@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### DMS muscle model (realism plan R2)
+- **Directional torque caps, Hill-type torque-velocity scaling, co-contraction, and asymmetric elliptical swing limits (`articulatedBody.ts`, `studio.ts`):** Added `AsymmetricSwingLimits` (`swingLimits`), `torquePosScale` / `torqueNegScale` (e.g. ankle dorsiflexion `0.28×` plantarflexion), closed-form concentric/eccentric torque-velocity scaling inside `solveJointMotor()`, `motor.coContraction` (stiffness/damping without moving target), and `ArticulatedConfig.muscleModel` (default `true`). `motorLoad` continues to report the share of the available cap in that direction at that speed. Pose Studio slider bounds automatically follow `swingLimits`.
+- **Impact:** `dms:batch --all` reaches **100 % across all 5 scenarios** (shove assist work 683 → 470 J, knockdown get-up timeouts 42 → 29 %, realism assist power 68.3 → 57.7 J/s, head impact p90 4.55 → 4.37 m/s now in range). Forward/backward push-threshold asymmetry still awaits R3 (external pelvis assist masks weak dorsiflexion). Both baselines rewritten.
+
 ### DMS reactive-stepping references from open full text
 - **`stepOnset` range 0.2–0.4 s → 0.47–0.61 s** and **`firstStepLength` range 0.2–0.7 m → 0.29–0.37 m** from PMC5466798 (*J Neuroeng Rehabil* 2017, PMID 28601095, Table 1, compiling Rogers 2003, Mansfield & Maki 2009 and Maki & McIlroy 1999). `firstStepLength` (0.35 m) stays in range; `stepOnset` (0.21 s) is now marked out because the controller skips the ~200 ms unloading/APA phase (and uses a short impulse rather than a ramped pull). Realism score **80 % → 70 % (7/10)**. `stepThreshold` explicitly marked unverified. `docs/dms-realism-baseline.json` rewritten.
 

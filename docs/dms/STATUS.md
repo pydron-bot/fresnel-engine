@@ -2,10 +2,10 @@
 
 Measured numbers at v7.16.0, the hand-of-god finding, and parked items. [← index](../DMS.md)
 
-**Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): shove 96 %, knockdown / shot / dropped / ledge 100 %,
-no re-falls. Median time to stand 4–5 s; 17–42 % of get-ups hand over by timeout rather than settling.
+**Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (shove / knockdown /
+shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s; 29–38 % of get-ups hand over by timeout.
 
-**Realism score 70 %, 7 of 10 in range** (`dms:batch --realism`, seed 1). Quiet-sway ranges come from real data
+**Realism score 60 %, 6 of 10 in range** (`dms:batch --realism`, seed 1, after R2 muscle model). Quiet-sway ranges come from real data
 (Santos & Duarte 2016); with those the character scored 60 % because it stood too still, so a seeded postural-sway term
 (`sense.sway`) was added and brings it back into range:
 
@@ -13,12 +13,12 @@ no re-falls. Median time to stand 4–5 s; 17–42 % of get-ups hand over by tim
 |---|---|---|---|
 | quiet sway RMS / speed | 2.7 mm / 4.2 mm/s | 1.9–4.2 / 2.3–5.1 | in (human median 2.8 / 3.4) |
 | **step onset** | **0.21 s** | 0.47–0.61 (PMC5466798 / Rogers 2003, Mansfield & Maki 2009) | **out** (no unloading / APA phase; short impulse vs ramped pull) |
-| first step length | 0.35 m | 0.29–0.37 (PMC5466798 / Mansfield & Maki 2009) | in |
-| step / fall threshold | 0.38 / 1.37 m/s | 0.2–0.5 / 1–2 | in |
-| fall duration | 0.86 s | 0.6–1.2 (unverified) | in |
+| **first step length** | **0.21 m** | 0.29–0.37 (PMC5466798 / Mansfield & Maki 2009) | **out** (shorter under concentric roll-off) |
+| step / fall threshold | 0.38 / 1.78 m/s | 0.2–0.5 / 1–2 | in |
+| **fall duration** | **0.20 s** | 0.6–1.2 (unverified) | **out** (only 5 falls in 48 pushes) |
 | rise time | 3.20 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
-| **head impact speed (p90)** | **4.55 m/s** | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | **out**, just: the character never protects its head |
-| **assist power** | **68.3 J/s** | 0–10 | **out** (the hand of god) |
+| head impact speed (p90) | 4.37 m/s | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | in |
+| **assist power** | **57.7 J/s** | 0–10 | **out** (down 15 % with R2; still dominated by hand of god) |
 
 The forward / backward step thresholds (0.44 / 0.43 m/s) show no asymmetry yet; a person is far more sensitive to
 backward pushes. That is what R2 should change.

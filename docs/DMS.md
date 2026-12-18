@@ -3,8 +3,8 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.16.0. Stable, tunable and measurable. Realism score **70 %** (7 of 10 metrics in range: step
-onset, head impact speed and assist power are out). Not yet realistic: every scenario collapses with the external "assist" forces
+**Status:** `main` @ v7.16.0. Stable, tunable and measurable. Realism score **60 %** (6 of 10 metrics in range; R2 muscle
+model landed — head impact now in range, assist power down 15 %, fwd/bwd asymmetry awaits R3). Not yet realistic: every scenario collapses with the external "assist" forces
 off, so realism phases R2–R7 are open.
 
 **What it is:** a 15-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
@@ -18,7 +18,7 @@ data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-co
 |---|---|---|
 | **B0–B4** | build stages: solver → balance → supervisor → hybrid → learned | done |
 | **A1–A4** | audit hardening phases (7.11.0) | done |
-| **R0–R7** | realism phases | R0, R1 done; R2–R7 open |
+| **R0–R7** | realism phases | R0, R1, R2 done; R3–R7 open |
 
 ## Which page do I need?
 
