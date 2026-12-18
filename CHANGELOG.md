@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.28.0
+
+### DMS learned get-up integration (R3.2 / R3.3), inelastic XPBD landing fix, and CI smoke fix
+- **Learned get-up in `DmsSupervisor` (`src/physics/dmsSupervisor.ts`, `examples/features/active-ragdoll/main.ts`):** Added `DmsSupervisorConfig.useLearnedGetUp` (default `false`), `DmsSupervisor.learnedGetUp`, `DmsSupervisor.setLearnedGetUp(enabled)`, and `DmsTelemetry.learnedGetUp`. When enabled, `PhysicalGetUpBehavior` delegates to `DmsLearnedGetUpController` (strictly `0.00 J` assist from squat/kneel `relY >= 0.32 m`, and capped `<= 0.25` residual assist while un-pinning from flat prone/supine). The Active Ragdoll Lab's **Zero-assist learned balance + get-up (R3)** toggle now enables both learned controllers together. Tests added in `tests/dmsGetUpPolicy.test.ts`.
+- **Inelastic ground-contact & implicit height damping (`src/physics/articulatedBody.ts`):** Replaced explicit vertical damping in `applyGroundAssistSubstep()` with implicit vertical damping and a gentle upward rise cap (`0.8 m/s`), and added an XPBD ground-contact rebound velocity clamp so descending impacts do not convert positional penetration into upward floor bounce.
+- **Simplified phone view CI fix (`examples/features/active-ragdoll/main.ts`):** Auto-enable Simplified phone view only on coarse-pointer touch screens (`matchMedia('(pointer: coarse)') && isCompactLab()`) or `?view=simple`, so desktop/CI `640×360` smoke runs keep the Fine Motor Inspector toolbar button visible and GitHub Pages deploys cleanly.
+
 ## 7.27.0
 
 ### DMS BVH-style-guided zero-assist balance policy (R7 / R3.1)

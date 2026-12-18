@@ -51,3 +51,4 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.25.0 | R6 anticipation & bracing first cut (`dmsAnticipation.ts`: `threat` message, TTI ramp, co-contraction, lean/hips shift, arm head-guard, unseen-threat contrast) |
 | 7.26.0 | Active Ragdoll / DMS Lab R5 damage & R6 anticipation visual showcase (prewarmed incoming bumper prop, seen vs blind threats, leg injury, phone dock Threat button) |
 | 7.27.0 | Clean-room 21-bone reference clip (`docs/dms/references/athletic-stand.bvh`) + BVH-style-guided retrain of `DEFAULT_BALANCE_POLICY_B64` (`styleRms` 0.50→0.47 rad, 75 % on both unseen seeds `1001` & `2001` at `0.00 J`) |
+| 7.28.0 | Learned get-up wired into `DmsSupervisor` (`useLearnedGetUp`), implicit vertical damping + inelastic XPBD ground rebound clamp, and touch-only auto-activation for Simplified phone view (fixing `640×360` CI smoke) |

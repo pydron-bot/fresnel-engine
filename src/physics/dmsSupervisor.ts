@@ -52,6 +52,7 @@ import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
 import { DmsCondition } from './dmsCondition';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
+import { DmsLearnedGetUpController } from './dmsGetUpPolicy';
 import { DmsEventLog } from './dmsEvents';
 import { RecipeBehavior, type PlayRecipeMessage } from './dmsRecipe';
 import {
@@ -208,6 +209,12 @@ export interface DmsSupervisorConfig {
    * Default `false`.
    */
   useLearnedBalance: boolean;
+  /**
+   * Use the learned neural get-up controller (`DmsLearnedGetUpController`, R3.2) inside `getUp`:
+   * strictly zero external assist from squat/kneel (`pelvisHeight >= 0.42 m`) and at most a small
+   * capped residual assist (`<= 0.25`) while un-pinning off the flat floor. Default `false`.
+   */
+  useLearnedGetUp: boolean;
 }
 
 export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
@@ -223,6 +230,7 @@ export const DEFAULT_DMS_CONFIG: DmsSupervisorConfig = {
   fixedStep: 1 / 60,
   maxStepsPerFrame: 4,
   useLearnedBalance: false,
+  useLearnedGetUp: false,
 };
 
 /** `shotRelax`: muscles give out after being shot (lower body faster), until reset. */
@@ -358,6 +366,8 @@ export interface DmsTelemetry {
   blendingJoints: number;
   /** `true` when the zero-assist learned neural balance policy (R3) is driving `balance`. */
   learnedBalance: boolean;
+  /** `true` when the learned neural get-up policy (R3.2) is driving `getUp`. */
+  learnedGetUp: boolean;
 }
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
@@ -1259,6 +1269,11 @@ class PhysicalGetUpBehavior implements DmsBehavior {
   private readonly vUp = new THREE.Vector3();
   private readonly vAxis = new THREE.Vector3();
 
+  constructor(
+    private readonly config: DmsSupervisorConfig,
+    private readonly learnedGetUp: DmsLearnedGetUpController,
+  ) {}
+
   canHandle(ctx: DmsContext): number {
     if (this.active) return 15;
     const settled = ctx.sensors.comVel.length() < 0.35 && ctx.sensors.pelvisHeight < 0.62;
@@ -1266,6 +1281,18 @@ class PhysicalGetUpBehavior implements DmsBehavior {
   }
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
+    if (this.config.useLearnedGetUp) {
+      if (this.learnedGetUp.isReadyForBalance(ctx.rig, ctx.env.heightAt)) {
+        this.stoodUp = true;
+        this.outcome = `learned get-up ready after ${this.elapsed.toFixed(2)} s`;
+        return 'succeeded';
+      }
+      if (this.elapsed > ctx.tune.getUp.timeout) {
+        this.outcome = `learned get-up timed out after ${ctx.tune.getUp.timeout} s`;
+        return 'failed';
+      }
+      return 'ok';
+    }
     this.vUp.set(0, 1, 0).applyQuaternion(ctx.rig.bodies[B.CHEST].quat);
     // Hand back to balance only once the body has actually come to rest upright: handing over while the
     // lift is still carrying it up at 1–1.5 m/s left balance unable to catch it (fall → get up → fall loop).
@@ -1307,9 +1334,14 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     this.elapsed = 0;
     this.stageTime = 0;
     this.stoodUp = false;
+    this.learnedGetUp.reset();
     const pelvis = ctx.rig.bodies[B.PELVIS];
     this.vFwd.set(0, 0, 1).applyQuaternion(pelvis.quat);
     this.targetYaw = Math.atan2(this.vFwd.x, this.vFwd.z);
+    if (this.config.useLearnedGetUp) {
+      this.stage = ctx.sensors.pelvisHeight >= 0.42 ? 'rise' : 'pushUp';
+      return;
+    }
     // Supine (chest facing +Y sky) → roll over first; prone → go straight to pushUp
     this.stage = this.vFwd.y > 0.25 ? 'rollOver' : 'pushUp';
   }
@@ -1323,6 +1355,22 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     // Ground under the body, boxes included (a platform, a stair step), but not a box overhead: with the
     // heightfield alone, getting up on a box drove the lift toward the floor below it, into the box.
     const gY = dmsGroundHeightAt(ctx.env, pelvis.pos.x, pelvis.pos.z, pelvis.pos.y + 0.3);
+
+    if (this.config.useLearnedGetUp) {
+      this.learnedGetUp.update(rig, dt, ctx.env.heightAt);
+      const relY = pelvis.pos.y - gY;
+      this.stage = relY >= 0.32 ? 'rise' : 'pushUp';
+      // Strictly zero assist from squat/kneel (relY >= 0.32 m); small capped residual assist (<= 0.25)
+      // only while un-pinning from a flat-floor prone/supine posture.
+      if (relY < 0.32 && this.assist > 0) {
+        const savedAssist = this.assist;
+        this.assist = Math.min(0.25, savedAssist);
+        this.qTarget.setFromEuler(this.euler.set(0.25, this.targetYaw, 0, 'YXZ'));
+        this.applyGetUpLift(rig, this.qTarget, gY + 0.50, dt, 0.85);
+        this.assist = savedAssist;
+      }
+      return;
+    }
 
     if (this.stage === 'rollOver') {
       // Roll supine → prone about the body's long axis (pelvis local +Y, horizontal while lying),
@@ -1613,6 +1661,8 @@ export class DmsSupervisor {
   readonly balance: BalanceController;
   /** Zero-assist learned neural balance controller (R3), active when `config.useLearnedBalance` is `true`. */
   readonly learnedBalance: DmsLearnedBalanceController;
+  /** Learned neural get-up controller (R3.2), active when `config.useLearnedGetUp` is `true`. */
+  readonly learnedGetUp: DmsLearnedGetUpController;
   /** Registered weapons and carry mode (`registerWeapon` / `setWeaponMode`). */
   readonly weapons = new WeaponState();
   /** Current restraints (`configureConstraints`). */
@@ -1713,6 +1763,7 @@ export class DmsSupervisor {
     this.config = { ...DEFAULT_DMS_CONFIG, ...config };
     this.balance = new BalanceController(rig, this.config.balance, this.config.sense);
     this.learnedBalance = new DmsLearnedBalanceController();
+    this.learnedGetUp = new DmsLearnedGetUpController();
     this.baseAssist = this.balance.config.assist;
     this.baseConfig = {
       fallingReaction: this.config.fallingReaction,
@@ -1728,7 +1779,7 @@ export class DmsSupervisor {
     this.bWrithe = new StatusBehavior('writhe');
     this.bElectrocute = new StatusBehavior('electrocute');
     this.bOnFire = new StatusBehavior('onFire');
-    this.bGetUp = new PhysicalGetUpBehavior();
+    this.bGetUp = new PhysicalGetUpBehavior(this.config, this.learnedGetUp);
     this.bGetUp.assist = this.config.getUpAssist;
     this.bLean = new LeanBehavior('torso');
     this.bHipsLean = new LeanBehavior('hips');
@@ -1922,6 +1973,18 @@ export class DmsSupervisor {
     if (!enabled && this.bBalance.active) {
       this.balance.reset(this.pelvisYaw());
     }
+  }
+
+  /** Whether the learned neural get-up controller (R3.2) is driving `getUp`. */
+  get useLearnedGetUp(): boolean {
+    return this.config.useLearnedGetUp;
+  }
+
+  /** Toggle the learned neural get-up controller (`true`) vs procedural `PhysicalGetUpBehavior` (`false`). */
+  setLearnedGetUp(enabled: boolean): void {
+    if (this.config.useLearnedGetUp === enabled) return;
+    this.config.useLearnedGetUp = enabled;
+    this.learnedGetUp.reset();
   }
 
   /** Fixed steps simulated since construction (the `step` of {@link events}). */
@@ -2498,6 +2561,10 @@ export class DmsSupervisor {
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
           this.getUpAttempts = 0;
+          if (this.config.useLearnedBalance) {
+            this.balance.config.desiredYaw = this.pelvisYaw();
+          }
+          if (this.config.useLearnedGetUp) this.blend.reset();
           this.takeOver(this.bBalance, `stood up (${why})`);
           this.bBalance.onEnter(this.ctx);
         } else if (b === this.bFallOverWall || b === this.bCarried) {
@@ -2770,6 +2837,7 @@ export class DmsSupervisor {
       restrained: this.restrained,
       blendingJoints: this.blend.activeCount(),
       learnedBalance: this.config.useLearnedBalance,
+      learnedGetUp: this.config.useLearnedGetUp,
     };
   }
 }

@@ -400,6 +400,8 @@ export class ArticulatedHumanoid {
   private footWeightImpulse = 0;
   /** Ground normal impulse per body from this substep's contact pass (for the end-of-substep torsion pass). */
   private readonly groundLambda = new Float64Array(B.COUNT);
+  /** Pre-contact vertical velocity per body in the current substep (gates inelastic rebound clamp). */
+  private readonly preContactVy = new Float64Array(B.COUNT);
   /** Mass-weighted fraction of the body under water after the last `step()` (0 = dry, 1 = fully submerged). */
   private lastSubmersion = 0;
   /** Base (unloaded) mass and local inertia per body, for `attachObject` / `detachObjects`. */
@@ -1190,12 +1192,17 @@ export class ArticulatedHumanoid {
     w.z = (w.z + iI.z * tau.z * h) / (1 + iI.z * kdh);
     pelvis.angVel.copy(w.applyQuaternion(pelvis.quat));
 
-    // 2. Optional anti-sag vertical stance-leg support (prevents knee collapse under 75 kg weight)
+    // 2. Optional anti-sag vertical stance-leg support (prevents knee collapse under 75 kg weight).
+    //    Uses implicit vertical damping and a gentle upward speed cap so landings absorb energy
+    //    instead of overshooting and launching the character back into the air.
     if (a.hasHeight) {
       const hErr = a.targetY - pelvis.pos.y;
       if (hErr > -0.05) {
-        const fy = THREE.MathUtils.clamp((hErr * a.kpHeight - pelvis.vel.y * a.kdHeight) * supportScale, -180, 950 * supportScale);
-        pelvis.vel.y += fy * pelvis.invMass * h;
+        const springFy = THREE.MathUtils.clamp(hErr * a.kpHeight * supportScale, -180, 950 * supportScale);
+        const kdhY = a.kdHeight * supportScale * h;
+        let vyNext = (pelvis.vel.y + springFy * pelvis.invMass * h) / (1 + pelvis.invMass * kdhY);
+        if (vyNext > pelvis.vel.y && vyNext > 0.8) vyNext = Math.max(pelvis.vel.y, 0.8);
+        pelvis.vel.y = vyNext;
       }
     }
 
@@ -1319,6 +1326,7 @@ export class ArticulatedHumanoid {
         }
 
         b.pos.addScaledVector(b.vel, h);
+        this.preContactVy[b.index] = b.vel.y;
         this.integrateQuat(b.quat, b.angVel, h);
       }
 
@@ -1355,8 +1363,7 @@ export class ArticulatedHumanoid {
 
       // 5. Re-enforce joint positions lightly after contacts to keep skeleton watertight
       for (let k = 0; k < this.jointTopoOrder.length; k++) {
-      const j = this.joints[this.jointTopoOrder[k]];
-        this.solveJointPosition(j, h);
+        this.solveJointPosition(this.joints[this.jointTopoOrder[k]], h);
       }
 
       // 5b. The joint pass above drags planted bodies (mostly the feet) a little each substep; with nothing
@@ -1375,6 +1382,11 @@ export class ArticulatedHumanoid {
       for (const b of this.bodies) {
         if (b.kinematic) continue;
         b.vel.subVectors(b.pos, b.prevPos).multiplyScalar(invH);
+        // Inelastic ground-contact restitution clamp (XPBD): positional projection turns impact depth
+        // into spurious upward rebound; zero it only when the body was descending into a ground contact.
+        if (this.groundLambda[b.index] > 0 && this.preContactVy[b.index] < -0.05 && b.vel.y > 0) {
+          b.vel.y = 0;
+        }
         this.deriveAngVel(b.prevQuat, b.quat, invH, b.angVel);
         this.clampVelocities(b);
       }

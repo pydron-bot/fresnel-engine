@@ -1092,10 +1092,11 @@ const lab = createLab('active-ragdoll', [
   {
     kind: 'toggle',
     id: 'learnedBalance',
-    label: 'Zero-assist learned balance (R3)',
+    label: 'Zero-assist learned balance + get-up (R3)',
     value: false,
     onChange: (v) => {
       xpbdDms.setLearnedBalance(v);
+      xpbdDms.setLearnedGetUp(v);
     },
   },
   {
@@ -1373,9 +1374,10 @@ quickStickBtn.onclick = () => {
   quickStickBtn.classList.toggle('on', next);
 };
 
-// Simplified / Full view toggle pill in `.lab-bar` (auto-enabled on phones, overrideable via `?view=simple|full`).
+// Simplified / Full view toggle pill in `.lab-bar` (auto-enabled on touch phones, overrideable via `?view=simple|full`).
+const isTouchPhone = (): boolean => isCompactLab() && window.matchMedia('(pointer: coarse)').matches;
 const viewParam = new URLSearchParams(location.search).get('view');
-let simpleView = viewParam === 'simple' ? true : viewParam === 'full' ? false : isCompactLab();
+let simpleView = viewParam === 'simple' ? true : viewParam === 'full' ? false : isTouchPhone();
 const simpleBtn = document.createElement('button');
 simpleBtn.className = 'pill ar-simple-toggle';
 simpleBtn.title = 'Switch between Simplified phone view and Full lab controls';
@@ -1391,7 +1393,7 @@ function setSimpleView(on: boolean, syncUrl = true): void {
   }
   if (syncUrl) {
     const q = new URLSearchParams(location.search);
-    if (on === isCompactLab()) q.delete('view');
+    if (on === isTouchPhone()) q.delete('view');
     else q.set('view', on ? 'simple' : 'full');
     history.replaceState(null, '', `${location.pathname}${q.toString() ? `?${q}` : ''}`);
   }
