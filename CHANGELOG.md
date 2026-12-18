@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 7.11.0
 
 ### DMS Audit Hardening (Phases 1–4) & Active Ragdoll Lab Polish
 - **Core XPBD Solver & Balance (`articulatedBody.ts`, `balanceController.ts`, `dmsCore.ts`):**
