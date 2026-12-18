@@ -77,12 +77,12 @@ npm run dms:batch -- --realism --write-baseline docs/dms-realism-baseline.json
 | quiet sway RMS / speed | horizontal COM sway after 2 s of standing |
 | step onset / first step length | push start to first foot-off / that foot's travel |
 | step / fall threshold | push Δv that best separates runs that did / didn't step (fall); also forward vs backward |
-| fall duration, head impact speed | reaction start to first torso contact; p90 head speed at first ground contact |
-| rise time | get-up start to standing |
+| fall duration, head impact speed | push start to first torso contact (falls only); p90 head speed at first ground contact |
+| rise time (also from supine / prone) | get-up start to standing; split by how the body lay when that get-up started |
 | assist power | external assist work per simulated second |
 
-**The ranges in `DMS_REALISM_REFERENCES` (`src/physics/dmsRealism.ts`) are approximate literature values.** Each names
-the source to take the real figures from; replace them before tuning against that metric.
+**Every scored range in `DMS_REALISM_REFERENCES` (`src/physics/dmsRealism.ts`) comes from a cited published source**;
+figures and conversions are in [DATA_SOURCES.md](DATA_SOURCES.md).
 
 ## Sensorimotor delay (`sense.*`)
 

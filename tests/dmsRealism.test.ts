@@ -1,11 +1,16 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
+  ARTICULATED_BODY,
+  ArticulatedHumanoid,
   compareDmsRealism,
   DMS_REALISM_REFERENCES,
+  dmsLyingPosture,
   formatDmsRealism,
   runDmsPushProbe,
   runDmsQuietProbe,
   runDmsRealism,
+  runDmsRiseProbe,
   separatingThreshold,
   type DmsRealismReport,
 } from '../src/kits/characters/index';
@@ -65,6 +70,33 @@ describe('DMS realism score', () => {
     expect(r.score).toBeGreaterThanOrEqual(0);
     expect(r.score).toBeLessThanOrEqual(1);
     expect(formatDmsRealism(r)).toMatch(/Realism score: \d+%/);
+  });
+
+  it('classifies lying posture by the pelvis forward axis', () => {
+    const rig = new ArticulatedHumanoid();
+    const pelvis = rig.bodies[ARTICULATED_BODY.PELVIS];
+    // Standing upright: forward is horizontal → not supine.
+    pelvis.quat.identity();
+    expect(dmsLyingPosture(rig)).toBe('prone');
+    // Pitched back 90° about +X: forward (local +Z) points up → supine.
+    pelvis.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
+    expect(new THREE.Vector3(0, 0, 1).applyQuaternion(pelvis.quat).y).toBeCloseTo(1);
+    expect(dmsLyingPosture(rig)).toBe('supine');
+    // Pitched forward: face down → prone.
+    pelvis.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+    expect(dmsLyingPosture(rig)).toBe('prone');
+  });
+
+  it('rise probe tags each successful get-up with its starting posture; the split adds up to riseTime', () => {
+    for (const seed of [1, 2, 3]) {
+      const r = runDmsRiseProbe(seed);
+      expect(r).toEqual(runDmsRiseProbe(seed));
+      if (r.riseTime === null) expect(r.posture).toBeNull();
+      else expect(['supine', 'prone']).toContain(r.posture);
+    }
+    const rep = runDmsRealism({ runs: 3, seed: 1 });
+    const n = (id: string) => rep.metrics.find((m) => m.id === id)!.samples;
+    expect(n('riseTimeSupine') + n('riseTimeProne')).toBe(n('riseTime'));
   });
 
   it('flags a lower score and metrics that left their range', () => {

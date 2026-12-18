@@ -5,7 +5,8 @@ Measured numbers at v7.18.0, the hand-of-god finding, R3.1 zero-assist PoC, and 
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (shove / knockdown /
 shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s; 29–38 % of get-ups hand over by timeout.
 
-**Realism score 60 %, 6 of 10 in range** (`dms:batch --realism`, seed 1, after R2 muscle model). Quiet-sway ranges come from real data
+**Realism score 50 %, 5 of 10 in range** (`dms:batch --realism`, seed 1). Every scored range now comes from a published source
+(see [DATA_SOURCES.md](DATA_SOURCES.md)); the drop from 60 % is the sourced fall-threshold range, not a behaviour change. Quiet-sway ranges come from real data
 (Santos & Duarte 2016); with those the character scored 60 % because it stood too still, so a seeded postural-sway term
 (`sense.sway`) was added and brings it back into range:
 
@@ -14,9 +15,11 @@ shot / dropped / ledge), no re-falls, no give-ups. Median time to stand 4–5 s;
 | quiet sway RMS / speed | 2.7 mm / 4.2 mm/s | 1.9–4.2 / 2.3–5.1 | in (human median 2.8 / 3.4) |
 | **step onset** | **0.21 s** | 0.47–0.61 (PMC5466798 / Rogers 2003, Mansfield & Maki 2009) | **out** (no unloading / APA phase; short impulse vs ramped pull) |
 | **first step length** | **0.21 m** | 0.29–0.37 (PMC5466798 / Mansfield & Maki 2009) | **out** (shorter under concentric roll-off) |
-| step / fall threshold | 0.38 / 1.78 m/s | 0.2–0.5 / 1–2 | in |
-| **fall duration** | **0.20 s** | 0.6–1.2 (unverified) | **out** (only 5 falls in 48 pushes) |
-| rise time | 3.20 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
+| step threshold | 0.38 m/s | 0.25–0.41 (Robinovitch 2002 feet-in-place lean limit 5.9 ± 1.1°, as Δv) | in |
+| **fall threshold** | **1.78 m/s** | 1.3–1.65 (Thelen 1997, Wojcik 1999, Carbonneau & Smeesters 2014 lean limits 25–32.5°, as Δv) | **out** (recovers from pushes a young adult would not: the hand-of-god assist) |
+| **fall duration** | **0.97 s** | 0.55–0.88 (Hsiao & Robinovitch 1998: pelvis impact 715 ± 160 ms after perturbation onset) | **out** (now measured from the push, like the source; only 5 falls in 48 pushes) |
+| rise time | 3.21 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
+| rise time from supine / prone | 3.22 s (n = 21) / 1.45 s (n = 3) | info | prone skips the roll-over stage |
 | head impact speed (p90) | 4.37 m/s | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | in |
 | **assist power** | **57.7 J/s** | 0–10 | **out** (down 15 % with R2; still dominated by hand of god) |
 

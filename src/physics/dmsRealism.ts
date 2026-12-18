@@ -39,6 +39,8 @@ export type DmsRealismMetricId =
   | 'fallDuration'
   | 'headImpactSpeed'
   | 'riseTime'
+  | 'riseTimeSupine'
+  | 'riseTimeProne'
   | 'assistPower';
 
 export interface DmsRealismReference {
@@ -59,13 +61,15 @@ export const DMS_REALISM_REFERENCES: Readonly<Record<DmsRealismMetricId, DmsReal
   swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2.3, 5.1], source: 'Santos & Duarte 2016: mean horizontal COM speed, same selection and window as swayRms.' },
   stepOnset: { label: 'step onset', unit: 's', range: [0.47, 0.61], source: 'Push start to first foot-off, reactive stepping. Able-bodied adults in waist-pull / platform-translation studies: 473-610 ms (Rogers et al. 2003, Cogn Brain Res 16:192; Mansfield & Maki 2009, J Biomech 42:1023), as compiled in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095, Table 1). Includes 137-280 ms first reaction and ~200 ms unloading/APA. Note: our probe uses a short chest impulse, which may evoke faster liftoff than a ramped pull.' },
   firstStepLength: { label: 'first step length', unit: 'm', range: [0.29, 0.37], source: 'Liftoff to touchdown of the first reactive step. Able-bodied adults: 290-371 mm (Mansfield & Maki 2009, J Biomech 42:1023), as cited in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095).' },
-  stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.2, 0.5], source: 'Push Δv (impulse / mass) above which most pushes cause a step. UNVERIFIED placeholder: open-access studies report thresholds in platform acceleration or waist-pull %BW rather than Δv (m/s).' },
-  fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.0, 2.0], source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed). Consistent with, not taken from: Thelen et al. 1997, J Gerontol A 52:M8 (PMID 9008663), young men recover with a single step from up to 32.5° of forward lean (24 for old), which an inverted pendulum (COM 0.95 m, ω₀ ≈ 3.2 rad/s) turns into an equivalent push of ≈ 1.7 m/s. UNVERIFIED as a range.' },
+  stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.25, 0.41], source: 'Push Δv (impulse / mass) above which most pushes cause a step. Robinovitch, Heller, Lui & Cortez 2002, J Neurophysiol 88:613 (PMID 12163514), 23 young adults released from a lean, feet in place: dynamic recovery limit 5.9 ± 1.1° (static limit 14.9 ± 1.4°); pre-tensing the ankles raised it 11 ± 14 %. Converted to an equivalent push by the capture point of an inverted pendulum (Δv = √(gL)·sin θ, COM L = 0.95 m): 0.31 ± 0.06 m/s. Range = mean − 1 SD (0.25) to (mean + 1 SD) × 1.11 (0.41). Consistent with Pai & Patton 1997, J Biomech 30:347 (PMID 9075002): feasible-region bound 0.45 s⁻¹ × body height over the heel (≈ 0.79 m/s at 1.75 m, the static limit), falling to 0 over the toe.' },
+  fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.3, 1.65], source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed), any direction. Maximum lean angle young adults recover from when released: 32.5° forward, men (Thelen et al. 1997, J Gerontol A 52:M8, PMID 9008663, n = 10, mean 24.3 y); 30.7° forward, women (Wojcik et al. 1999, J Gerontol A 54:M44, PMID 10026662, n = 10, mean 25.0 y); forward 23 % above sideways and 22 % above backward (Carbonneau & Smeesters 2014, Gait Posture 39:365, PMID 24035174), so ≈ 25-26.6° sideways / backward. Extra steps do not raise the limit by more than 1° (Cyr & Smeesters 2009, Gait Posture 29:628, PMID 19243948). Converted as stepThreshold (Δv = √(gL)·sin θ, L = 0.95 m): 25° → 1.29, 32.5° → 1.64 m/s.' },
   stepThresholdForward: { label: 'step threshold, push forward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward (weak dorsiflexion).' },
   stepThresholdBackward: { label: 'step threshold, push backward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward.' },
-  fallDuration: { label: 'fall duration', unit: 's', range: [0.6, 1.2], source: 'Fall reaction start to first trunk impact. UNVERIFIED placeholder. Evidence is mixed: a simulation of passive backward falls from standing (J Biomech Eng 2020, PMID 32346720) gives 0.27–0.63 s from loss of balance to impact depending on leg stiffness, shorter than this range, but this metric starts at the reaction start, not at the loss of balance. Khorami et al. 2023 (PMC10685694, five falls of 68–88-year-olds) has no durations in its tables.' },
+  fallDuration: { label: 'fall duration', unit: 's', range: [0.55, 0.88], source: 'Push start to first trunk (pelvis / spine / chest) impact, in pushes that end in a fall. Hsiao & Robinovitch 1998, J Biomech 31:1 (PMID 9596532): young adults (22-35 y) falling after an abrupt translation of the mattress they stood on; pelvis impact 715 ± 160 ms and wrist impact 680 ± 116 ms after perturbation onset, as quoted in the abstract of Robinovitch, Normandin, Stotz & Maurer 2005, J Gerontol A 60:1553 (PMID 16424287). Range = mean ± 1 SD.' },
   headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [2.0, 4.5], source: 'Head speed at first ground contact, p90 over falls. Real falls (Kinematic Insights Into Older Adult Fall-Related Head Impact, JAMDA 2025, PMID 40088941: 29 videos): normal 1.76 ± 1.02, tangential 1.27 ± 0.95 m/s, so resultant mean ≈ 2.2 and p90 ≈ 4 (estimated as mean + 1.28 SD, assuming normal). Young adults falling backward onto a mat (Choi et al. 2017, Clin Biomech 49:28, PMID 28843128, n = 8): 2.3 m/s resultant when protecting the head, 4.2 m/s when not trying to. 4.2 is the unprotected edge of this range.' },
   riseTime: { label: 'rise time', unit: 's', range: [3.0, 4.5], source: 'Lie-to-stand time. Schwickert et al. 2016, Aging Clin Exp Res 28:277 (PMID 26130427): median 3.7 s in 14 adults aged 20-50 (5.7 s in 10 adults 60+). The abstract gives no spread, so the range is the median ±20 %. Ulbrich et al. 2000 (JAGS 48:1626): young adults rise fastest, no figures in the abstract.' },
+  riseTimeSupine: { label: 'rise time, from supine', unit: 's', range: null, source: 'Info: riseTime for get-ups that start lying face up (pelvis forward axis pointing up, the getUp rollOver rule). Same events as riseTime.' },
+  riseTimeProne: { label: 'rise time, from prone', unit: 's', range: null, source: 'Info: riseTime for get-ups that start lying face down or on the side. Same events as riseTime.' },
   assistPower: { label: 'assist power', unit: 'J/s', range: [0, 10], source: 'External assist work per simulated second. Plan target (Phase 3), not human data.' },
 };
 
@@ -129,15 +133,17 @@ export interface DmsPushSample {
   readonly stepOnset: number | null;
   /** Horizontal travel of the first lifted foot from liftoff to touchdown (m). */
   readonly firstStepLength: number | null;
-  /** Fall reaction start to first trunk contact (s), when it fell. */
+  /** Push start to first trunk contact after a falling reaction started (s), when it fell. */
   readonly fallDuration: number | null;
   /** Head speed at its first ground contact (m/s); 0 if the head never touched. Only when it fell. */
   readonly headImpactSpeed: number | null;
 }
 
-/** Track fall duration and head impact from the moment a falling reaction starts. */
+/** Track a fall (a falling reaction starting), its duration from the push and the head impact. */
 class FallTracker {
   fellAt = -1;
+  /** Frame the perturbation started: the fall duration counts from here, like the human data. */
+  constructor(private readonly pushAt: number) {}
   trunkAt = -1;
   headSpeed: number | null = null;
   private headWasDown = false;
@@ -167,7 +173,7 @@ class FallTracker {
   }
 
   get duration(): number | null {
-    return this.fellAt >= 0 && this.trunkAt >= 0 ? (this.trunkAt - this.fellAt) * DT : null;
+    return this.fellAt >= 0 && this.trunkAt >= 0 ? (this.trunkAt - this.pushAt) * DT : null;
   }
 }
 
@@ -187,7 +193,7 @@ export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): Dms
   const dir = fwd > Math.SQRT1_2 ? 'forward' : fwd < -Math.SQRT1_2 ? 'backward' : 'side';
 
   let f = 0;
-  const fall = new FallTracker();
+  const fall = new FallTracker(PUSH_AT);
   const off = fall.attach(dms, () => f);
   const feet = [B.FOOT_L, B.FOOT_R];
   const airFrames = [0, 0];
@@ -271,20 +277,49 @@ export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { 
   };
 }
 
-/** The batch `knockdown` scenario; rise time of the get-up attempt that ends standing. */
-export function runDmsRiseProbe(seed: number, opts: DmsRealismOptions = {}): { riseTime: number | null; assistWork: number; seconds: number } {
+/** How the body lay when a get-up started. */
+export type DmsLyingPosture = 'supine' | 'prone';
+
+/**
+ * Supine when the pelvis forward axis (local +Z) points up, the same test as the getUp behavior's rollOver stage;
+ * otherwise prone (face down or on the side).
+ */
+export function dmsLyingPosture(rig: ArticulatedHumanoid): DmsLyingPosture {
+  const q = rig.bodies[B.PELVIS].quat;
+  // y component of (0, 0, 1) rotated by q.
+  const fwdY = 2 * (q.y * q.z - q.w * q.x);
+  return fwdY > 0.25 ? 'supine' : 'prone';
+}
+
+/**
+ * The batch `knockdown` scenario; rise time of the get-up attempt that ends standing, and how the body lay when
+ * that attempt started.
+ */
+export function runDmsRiseProbe(
+  seed: number,
+  opts: DmsRealismOptions = {},
+): { riseTime: number | null; posture: DmsLyingPosture | null; assistWork: number; seconds: number } {
   const sc = getDmsScenario('knockdown');
   const { rig, dms } = makeProbe(opts, sc.config);
   let f = 0;
   let getUpAt = -1;
+  let startPosture: DmsLyingPosture | null = null;
   let rise: number | null = null;
+  let posture: DmsLyingPosture | null = null;
   const off = dms.events.onEvent((e) => {
-    if (e.kind === 'start' && e.behavior === 'getUp') getUpAt = f;
+    if (e.kind === 'start' && e.behavior === 'getUp') {
+      getUpAt = f;
+      startPosture = dmsLyingPosture(rig);
+    }
     if (getUpAt >= 0 && e.kind === 'balance' && e.what === 'standing') {
       rise = (f - getUpAt) * DT;
+      posture = startPosture;
       getUpAt = -1;
     }
-    if (e.kind === 'start' && e.behavior && FALL_REACTIONS.includes(e.behavior)) rise = null;
+    if (e.kind === 'start' && e.behavior && FALL_REACTIONS.includes(e.behavior)) {
+      rise = null;
+      posture = null;
+    }
   });
   const each = sc.setup({ rig, dms, env: FLAT, rand: seededRandom(seed * 2654435761) });
   rig.resetAssistStats();
@@ -296,7 +331,7 @@ export function runDmsRiseProbe(seed: number, opts: DmsRealismOptions = {}): { r
   }
   off();
   const standing = dms.isActive('balance') && dms.balance.state === 'standing';
-  return { riseTime: standing ? rise : null, assistWork: rig.assistStats.work, seconds };
+  return { riseTime: standing ? rise : null, posture: standing && rise !== null ? posture : null, assistWork: rig.assistStats.work, seconds };
 }
 
 const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -363,6 +398,9 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   const durations = nums(pushes.map((p) => p.fallDuration));
   const heads = nums(pushes.map((p) => p.headImpactSpeed));
   const riseTimes = nums(rises.map((r) => r.riseTime));
+  const riseFrom = (p: DmsLyingPosture) => nums(rises.map((r) => (r.posture === p ? r.riseTime : null)));
+  const riseSupine = riseFrom('supine');
+  const riseProne = riseFrom('prone');
   const fallS = pushes.map((p) => ({ dv: p.dv, hit: p.fell }));
 
   const raw: Record<DmsRealismMetricId, { value: number | null; samples: number }> = {
@@ -377,6 +415,8 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
     fallDuration: { value: quantile(durations, 0.5), samples: durations.length },
     headImpactSpeed: { value: quantile(heads, 0.9), samples: heads.length },
     riseTime: { value: quantile(riseTimes, 0.5), samples: riseTimes.length },
+    riseTimeSupine: { value: quantile(riseSupine, 0.5), samples: riseSupine.length },
+    riseTimeProne: { value: quantile(riseProne, 0.5), samples: riseProne.length },
     assistPower: { value: simSeconds ? assistWork / simSeconds : 0, samples: quiet.length + pushes.length + rises.length },
   };
   // No fall within the probed pushes: the threshold is above the probe's top, which is in range if the range
