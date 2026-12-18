@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### DMS: fixes found with the tuning tools
+- **No more falling again after getting up.** Slow drift after a get-up reached the 0.13 m step trigger, and "not captured" steps at 0.09–0.11 m escalated into stumbles that tipped the torso. Batch sweeps picked `balance.stepTriggerDist` 0.15 and `recoverDist` 0.12; on unseen seeds: shove 69 → 92 %, ledge 75 → 98 %, knockdown 96 → 100 %, dropped 94 → 96 %, shot 100 %.
+- **Teeter tuned:** `teeter.hipsAway` 0.08 → 0.12, `leanAway` 0.3 → 0.2 (ledge, 8–28 N·s pushes: 78 → 94–96 % on two unseen seed sets). Teeter measured on vs off: worth 75 vs 13 % at 14–20 N·s. The `ledge` scenario now pushes 8–28 N·s and the teeter unit test 14–23 N·s (the old pushes no longer send it over).
+- **fallOverWall no longer climbs back onto a ledge it slipped off:** new `FallOverWallConfig.maxAbovePelvis` (0.35 m) — a wall top higher than that above the pelvis can't be tipped over.
+- **An auto-grab made while falling lets go when the get-up starts** (it pinned the hands to the ledge through the get-up). Grabs sent as messages keep their duration.
+- **Hybrid and learned trackers are fixed-step too:** `FixedStepClock` (shared with `DmsSupervisor`), `clock.alpha` for posing between steps (`poseBlendedHumanoidRig(…, alpha)`); the lab uses it.
+- **Aim correction:** pointing / pistol arms sagged ~6–7° under gravity; `AimCorrector` integrates the vertical error (`arms.aimCorrection`, `arms.aimCorrectionMax`): ~1–3°.
+- `docs/dms-baseline.json` rewritten: shove 96 %, knockdown / shot / dropped / ledge 100 %, no re-falls (24 runs, seed 1).
+
 ## 7.13.0
 
 ### DMS tuning tools: settings registry, event log, live tuner & graphs, batch runner
