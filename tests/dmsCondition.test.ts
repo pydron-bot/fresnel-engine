@@ -6,7 +6,7 @@ import {
   DmsCondition,
   type ConditionRegion,
 } from '../src/physics/dmsCondition';
-import { DEFAULT_LOCOMOTION_MODIFIERS } from '../src/physics/dmsHybridTracking';
+import { DEFAULT_LOCOMOTION_MODIFIERS, DmsHybridTracker } from '../src/physics/dmsHybridTracking';
 import { DmsSupervisor } from '../src/physics/dmsSupervisor';
 
 const NJ = ARTICULATED_JOINT.COUNT;
@@ -195,5 +195,24 @@ describe('DmsSupervisor condition wiring', () => {
     expect(dms.condition.healthOf('rightLeg')).toBe(1);
     expect(dms.condition.toLocomotionModifiers().injuredLeg).toBe('left');
     expect(dms.condition.toLocomotionModifiers().injury).toBeCloseTo(0.55);
+
+    // Hybrid tracker syncCondition copies injury/fatigue without touching surfaceDrag
+    const hybrid = new DmsHybridTracker();
+    hybrid.modifiers.surfaceDrag = 0.6;
+    hybrid.syncCondition(dms.condition);
+    expect(hybrid.modifiers.injury).toBeCloseTo(0.55);
+    expect(hybrid.modifiers.injuredLeg).toBe('left');
+    expect(hybrid.modifiers.surfaceDrag).toBe(0.6);
+  });
+
+  it('biases knee flexion on an injured leg while standing', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding();
+    const dms = new DmsSupervisor(rig);
+    const flat = { heightAt: () => 0 };
+    dms.condition.applyDamage('leftLeg', 0.9);
+    for (let i = 0; i < 15; i++) dms.step(1 / 60, flat);
+    // Injured left knee target should have more flexion than healthy right knee
+    expect(rig.motors[J.KNEE_L].targetQuat.x).toBeGreaterThan(rig.motors[J.KNEE_R].targetQuat.x + 0.04);
   });
 });

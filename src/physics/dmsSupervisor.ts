@@ -1893,6 +1893,17 @@ export class DmsSupervisor {
       maxAbovePelvis: spec('Max above pelvis', 0, 1, 'm', 'Highest a wall top may be above the pelvis to tip over it.'),
     });
     t.register('collisionReaction', this.bCollision, { holdTime: spec('Hold time', 0.1, 4, 's', 'Seconds the reaction lasts after the last contact.') });
+    t.register('anticipation', this.bAnticipate.config, {
+      rampTime: spec('Ramp time', 0.2, 3, 's', 'TTI at which anticipation bracing begins.'),
+      shieldTime: spec('Shield time', 0.1, 1.5, 's', 'TTI below which arms rise to guard the head.'),
+      coTorso: spec('Torso stiff', 0, 1, '', 'Torso co-contraction at full anticipation.'),
+      coNeck: spec('Neck stiff', 0, 1, '', 'Neck/head co-contraction at full anticipation.'),
+      coLegs: spec('Legs stiff', 0, 1, '', 'Leg co-contraction at full anticipation.'),
+      lean: spec('Lean away', 0, 0.35, 'rad', 'Defensive lean away from the threat.'),
+      hipsShift: spec('Hips shift', 0, 0.12, 'm', 'Horizontal hip shift away from the threat.'),
+      crouch: spec('Crouch', 0, 0.22, 'm', 'Defensive COM lowering at full anticipation.'),
+      armStrength: spec('Guard tone', 0.2, 1, '', 'Arm motor tone while shielding the head.'),
+    });
     for (const b of this.all) {
       t.register(`blend.${b.name}`, this.blendTimes[b.name], {
         in: spec('Blend in', 0, 0.6, 's', `Seconds the joints ${b.name} takes over ease in from their previous targets.`),
@@ -2649,8 +2660,13 @@ export class DmsSupervisor {
       motors[i].driveParentWorld = false;
     }
 
-    // 6. Balance pre-pass: modifiers issue this frame's `addLean` / `addHipsOffset` / `blockStepsToward` (and
-    //    pointGun settles which arms it claims) before balance steps, so they act this frame, not the next.
+    // 6. Balance pre-pass: modifiers issue this frame's `addLean` / `addHipsOffset` / `addCrouch` / `blockStepsToward`
+    //    (and pointGun settles which arms it claims) before balance steps, so they act this frame, not the next.
+    if (!this.condition.pristine) {
+      this.balance.setLegDamage(1 - this.condition.healthOf('leftLeg'), 1 - this.condition.healthOf('rightLeg'));
+    } else {
+      this.balance.setLegDamage(0, 0);
+    }
     for (const b of this.balanceModifiers) if (b.active) b.prepare(this.ctx, safeDt);
 
     // 7. Execute active behaviors from lowest to highest priority so higher-priority behaviors overwrite

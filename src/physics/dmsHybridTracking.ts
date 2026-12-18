@@ -290,6 +290,16 @@ export class DmsHybridTracker {
     this.fel = new FeedbackErrorLearner(this.config.felBins, this.config.felLearningRate, this.config.felMaxRad);
   }
 
+  /**
+   * Copy persistent R5 damage & fatigue (`DmsCondition`) into `this.modifiers` (`injury`, `injuredLeg`, `fatigue`)
+   * without overwriting `surfaceDrag` or `slopeRad`. Zero allocations.
+   */
+  syncCondition(condition: {
+    toLocomotionModifiers(out?: Pick<LocomotionModifiers, 'injury' | 'injuredLeg' | 'fatigue'>): unknown;
+  }): void {
+    condition.toLocomotionModifiers(this.modifiers);
+  }
+
   /** Trigger a brief upper-body physical flinch (`upperBodyFlinch`) without knocking legs off their clip. */
   triggerUpperBodyFlinch(rig: ArticulatedHumanoid, dir: THREE.Vector3, impulse = 18): void {
     const imp = this.v1.copy(dir);

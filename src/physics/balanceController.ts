@@ -340,6 +340,9 @@ export class BalanceController {
   private extraPitch = 0;
   private extraRoll = 0;
   private crouch = 0;
+  /** Per-leg injury [0..1] fed from R5 `DmsCondition` (0 = healthy); biases stepping to the healthy leg. */
+  private leftLegDamage = 0;
+  private rightLegDamage = 0;
   /** Postural sway offset of the standing COM target (world x / z, m) and its random stream. */
   private swayX = 0;
   private swayZ = 0;
@@ -414,6 +417,7 @@ export class BalanceController {
     // Drop modifiers in effect and requests queued since the last update (they belong to the old pose).
     this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = this.crouch = 0;
     this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = this.reqCrouch = 0;
+    this.leftLegDamage = this.rightLegDamage = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -486,6 +490,12 @@ export class BalanceController {
   /** Crouch depth (m) in effect this frame. */
   get crouchDepth(): number {
     return this.crouch;
+  }
+
+  /** Set per-leg persistent damage `[0..1]` (R5): biases protective stepping onto the healthier leg and adds subtle knee buckle. */
+  setLegDamage(left: number, right: number): void {
+    this.leftLegDamage = THREE.MathUtils.clamp(left, 0, 1);
+    this.rightLegDamage = THREE.MathUtils.clamp(right, 0, 1);
   }
 
   /**
@@ -624,11 +634,15 @@ export class BalanceController {
         (relX * this.blockX + relZ * this.blockZ) / pIcp > 0.3 &&
         pIcp < this.config.stepTriggerDist * 2.5;
       if (!blocked && (pIcp > trigger || pSpeed > speedTrigger)) {
-        // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground)
+        // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground).
+        // R5: when one leg is injured, bias stepping so the healthy leg catches the stumble first.
         let liftLeft: boolean;
         if (!s.leftFootContact && s.rightFootContact) liftLeft = true;
         else if (!s.rightFootContact && s.leftFootContact) liftLeft = false;
-        else liftLeft = pIcpLeft >= 0; // step left foot for left/forward push, right foot for right push
+        else {
+          const legBias = (this.rightLegDamage - this.leftLegDamage) * 0.14;
+          liftLeft = pIcpLeft + legBias >= 0;
+        }
 
         this.gaitPhase = liftLeft ? 0 : 2;
         this.phaseTime = 0;
@@ -833,12 +847,14 @@ export class BalanceController {
       m.maxTorque = 240;
     }
 
-    // Slight natural knee flexion
-    for (const kneeIdx of KNEES) {
+    // Slight natural knee flexion (plus R5 subtle knee buckle on an injured leg)
+    for (let si = 0; si < KNEES.length; si++) {
+      const kneeIdx = KNEES[si];
+      const dmg = si === 0 ? this.leftLegDamage : this.rightLegDamage;
       const m = motors[kneeIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(crouchKnee, 0, 0, 'YXZ'));
+      m.targetQuat.setFromEuler(this.euler.set(crouchKnee + (dmg > 0.25 ? (dmg - 0.25) * 0.35 : 0), 0, 0, 'YXZ'));
       m.strength = 0.85;
       m.damping = 0.42;
       m.maxTorque = 200;

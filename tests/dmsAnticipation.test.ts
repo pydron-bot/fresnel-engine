@@ -241,4 +241,12 @@ describe('anticipation: unused', () => {
       expect(b.rig.bodies[i].pos.distanceTo(a.rig.bodies[i].pos)).toBe(0);
     }
   });
+
+  it('registers anticipation.* tunables for the live DMS Tuner and dms:optimize', () => {
+    const { dms } = stand();
+    expect(dms.tunables.keys()).toContain('anticipation.rampTime');
+    expect(dms.tunables.keys()).toContain('anticipation.crouch');
+    dms.tunables.set('anticipation.crouch', 0.16);
+    expect(dms.anticipation.config.crouch).toBeCloseTo(0.16);
+  });
 });

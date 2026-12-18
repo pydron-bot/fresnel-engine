@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.31.0
+
+### DMS R5 leg-damage reactions, R6 Tuner exposure & Pedestrian AI doc
+- **R5 Injured-leg balance & hybrid sync (`src/physics/balanceController.ts`, `src/physics/dmsSupervisor.ts`, `src/physics/dmsHybridTracking.ts`):** Added `BalanceController.setLegDamage(left, right)` (fed automatically from `DmsSupervisor.condition` each step), biasing protective stepping onto the healthier leg and adding subtle knee flexion/buckle on the injured leg (zero-cost no-op when pristine). Added zero-allocation `DmsHybridTracker.syncCondition(condition)` to sync R5 damage & fatigue into locomotion modifiers without overwriting surface drag or slope.
+- **R6 Anticipation tunables (`src/physics/dmsSupervisor.ts`):** Registered `anticipation.*` (`rampTime`, `shieldTime`, `coTorso`, `coNeck`, `coLegs`, `lean`, `hipsShift`, `crouch`, `armStrength`) in `DmsSupervisor.tunables` so R6 is live-tunable in the DMS Tuner and `npm run dms:optimize`.
+- **Docs:** Merged `docs/PEDESTRIAN_AI_TODO.md` (GTA V pedestrian AI design plan for engine `src/ai/` vs Curbside).
+
 ## 7.30.0
 
 ### DMS R6 defensive crouch & R5 shot-damage wiring
