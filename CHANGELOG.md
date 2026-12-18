@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.14.1
+
+### Physics & DMS
+- **Implicit XPBD PD motor damping (`articulatedBody.ts`):** `solveJointMotor()` now applies force-limited implicit derivative braking (`applyPdAngularConstraint`, `MOTOR_DAMPING_TAU = 0.06`) before `solveJointPosition()`, eliminating the prolonged limb bounce and violent resonance seen on rapid target changes (e.g. Pose Studio sliders). Uses separate implicit denominators for P and D terms so light limbs (ankles, forearms, neck) keep full proportional stiffness, caps single-substep velocity removal at 50% on light bodies, and projects D-term damping onto the free hinge axis for 1-DOF hinges.
+- **DMS realism plan (`docs/DMS_REALISM_PLAN.md`):** Added roadmap covering realism gaps, phased improvements, and open motion-data sources.
+
 ## 7.14.0
 
 ### DMS: fixes found with the tuning tools
