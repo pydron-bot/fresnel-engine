@@ -29,7 +29,16 @@ import {
   type ArticulatedSensors,
   type ArticulatedWater,
 } from './articulatedBody';
-import { DMS_REGION, dmsGroundHeightAt, resolveDmsTarget, type DmsBehavior, type DmsBehaviorName, type DmsContext, type DmsTarget } from './dmsCore';
+import {
+  DMS_BEHAVIOR_RULES,
+  DMS_REGION,
+  dmsGroundHeightAt,
+  resolveDmsTarget,
+  type DmsBehavior,
+  type DmsBehaviorName,
+  type DmsContext,
+  type DmsTarget,
+} from './dmsCore';
 import {
   adaptiveWindmill,
   ArmsWindmillAdaptiveBehavior,
@@ -1367,6 +1376,14 @@ export class DmsSupervisor {
   private readonly balanceModifiers: readonly { readonly active: boolean; prepare(ctx: DmsContext, dt: number): void }[];
   /** Behaviors that take over when balance is lost; one of them is the configured `fallingReaction`. */
   private readonly fallReactions: readonly DmsBehavior[];
+  /** `base` behaviors ({@link DMS_BEHAVIOR_RULES}): exactly one runs at a time. */
+  private readonly bases: readonly DmsBehavior[];
+  /** `balanceModifier` behaviors: end whenever balance isn't running. */
+  private readonly modifiers: readonly DmsBehavior[];
+  /** Behaviors that own the arms over the handcuffed-behind-the-back pose. */
+  private readonly restraintOverriders: readonly DmsBehavior[];
+  /** Per behavior (index-aligned with `all`): the behaviors that pause it while active (`pausedBy`). */
+  private readonly pausers: readonly (readonly DmsBehavior[])[];
 
   private time = 0;
   private getUpAttempts = 0;
@@ -1467,7 +1484,13 @@ export class DmsSupervisor {
       this.bBalance,
       this.bUnderwater,
     ].sort((a, b) => b.priority - a.priority);
-    this.fallReactions = [this.bCatchFall, this.bSmartFall, this.bRollUp, this.bRelax];
+    // Everything below is derived from the rules table, so a new behavior only needs its table entry.
+    const rule = (b: DmsBehavior) => DMS_BEHAVIOR_RULES[b.name];
+    this.fallReactions = this.all.filter((b) => rule(b).fallReaction === true);
+    this.bases = this.all.filter((b) => rule(b).role === 'base');
+    this.modifiers = this.all.filter((b) => rule(b).role === 'balanceModifier');
+    this.restraintOverriders = this.all.filter((b) => rule(b).overridesRestraintPose === true);
+    this.pausers = this.all.map((b) => this.all.filter((o) => rule(b).pausedBy?.includes(o.name) ?? false));
     this.balanceModifiers = [
       this.bLean, this.bHipsLean, this.bForceLean, this.bTeeter, this.bCollision, this.bPointArm, this.bPointGun,
     ];
@@ -1556,11 +1579,31 @@ export class DmsSupervisor {
     return c.handCuffs || c.handsToPoint !== null || (this.restraintPins & ((1 << PIN_HAND_L) | (1 << PIN_HAND_R))) !== 0;
   }
 
-  /** End behaviors that hold the character up or in place, for a message that takes over the whole body. */
-  private exitForTakeover(): void {
-    for (const b of [this.bBalance, this.bCarried, this.bFallOverWall, this.bUnderwater, this.bTeeter, this.bCollision] as DmsBehavior[]) {
-      if (b.active) b.onExit(this.ctx);
-    }
+  /**
+   * Make room for base behavior `next` (call before starting it, or right after a behavior that starts
+   * itself): end every other active base, since the body does one whole-body thing at a time, then any
+   * balance modifier left without balance. This is the one place base transitions are resolved.
+   */
+  private takeOver(next: DmsBehavior): void {
+    for (const b of this.bases) if (b !== next && b.active) b.onExit(this.ctx);
+    if (next !== this.bBalance) this.endOrphanModifiers();
+  }
+
+  /** End `balanceModifier` behaviors (teeter, collision reaction) when balance isn't running. */
+  private endOrphanModifiers(): void {
+    if (this.bBalance.active) return;
+    for (const m of this.modifiers) if (m.active) m.onExit(this.ctx);
+  }
+
+  /** Is `all[i]` paused this frame by an active behavior from its `pausedBy` rule? */
+  private isPaused(i: number): boolean {
+    for (const p of this.pausers[i]) if (p.active) return true;
+    return false;
+  }
+
+  private hasBase(): boolean {
+    for (const b of this.bases) if (b.active) return true;
+    return false;
   }
 
   /** The behavior for `config.fallingReaction`. */
@@ -1583,17 +1626,21 @@ export class DmsSupervisor {
   }
 
   private isFallReaction(b: DmsBehavior): boolean {
-    return this.fallReactions.includes(b);
+    return DMS_BEHAVIOR_RULES[b.name].fallReaction === true;
   }
 
-  /** Lose balance into the configured falling reaction (dead or relaxing characters just go limp). */
+  /**
+   * Lose balance into the falling reaction: the one already running, else the configured one (dead or
+   * relaxing characters just go limp).
+   */
   private enterFall(): void {
     this.balance.state = 'fallen';
     this.balance.performance = 'failed';
-    if (this.bBalance.active) this.bBalance.onExit();
-    if (this.fallReactionActive()) return;
-    const r = this.health <= 0 || this.relaxTime >= 0 ? this.bRelax : this.fallReaction();
-    r.onEnter(this.ctx);
+    let r: DmsBehavior | null = null;
+    for (const f of this.fallReactions) if (f.active) r = f;
+    r ??= this.health <= 0 || this.relaxTime >= 0 ? this.bRelax : this.fallReaction();
+    this.takeOver(r);
+    if (!r.active) r.onEnter(this.ctx);
   }
 
   /** May the character try to get up now? */
@@ -1613,13 +1660,6 @@ export class DmsSupervisor {
   private pelvisYaw(): number {
     const f = this.v1.set(0, 0, 1).applyQuaternion(this.rig.bodies[B.PELVIS].quat);
     return Math.hypot(f.x, f.z) > 1e-3 ? Math.atan2(f.x, f.z) : this.balance.config.desiredYaw;
-  }
-
-  /** Stop whatever is keeping the character on its feet or on the floor (for carried / underwater). */
-  private exitBaseBehaviors(): void {
-    for (const b of [this.bBalance, this.bGetUp, this.bTeeter, this.bCollision, ...this.fallReactions]) {
-      if (b.active) b.onExit(this.ctx);
-    }
   }
 
   private refreshAttachments(): void {
@@ -1689,18 +1729,18 @@ export class DmsSupervisor {
       case 'grab':
         return this.bGrab.trigger(this.rig, (params as GrabMessage) ?? {}, env ?? ctx.env);
       case 'electrocute':
-      case 'writhe':
-        // Full-body status: balance's upright assist (and its teeter / collision modifiers) would fight it.
-        for (const b of [this.bBalance, this.bTeeter, this.bCollision] as DmsBehavior[]) if (b.active) b.onExit(ctx);
-        (type === 'electrocute' ? this.bElectrocute : this.bWrithe).trigger(params as StatusMessage | undefined);
+      case 'writhe': {
+        // Full-body status (a base): balance's upright assist or a get-up's lift would fight it.
+        const b = type === 'electrocute' ? this.bElectrocute : this.bWrithe;
+        this.takeOver(b);
+        b.trigger(params as StatusMessage | undefined);
         return true;
+      }
       case 'onFire':
         this.bOnFire.trigger(params as StatusMessage | undefined);
         return true;
       case 'catchFall':
-        this.exitForTakeover();
-        if (this.bGetUp.active) this.bGetUp.onExit(ctx);
-        for (const r of this.fallReactions) if (r.active && r !== this.bCatchFall) r.onExit(ctx);
+        this.takeOver(this.bCatchFall);
         this.balance.state = 'fallen';
         this.balance.performance = 'failed';
         if (!this.bCatchFall.active) this.bCatchFall.onEnter();
@@ -1709,8 +1749,7 @@ export class DmsSupervisor {
         // An explicit request always gets a fresh set of attempts.
         this.getUpAttempts = 0;
         this.gaveUpGettingUp = false;
-        this.exitForTakeover();
-        for (const r of this.fallReactions) if (r.active) r.onExit(ctx);
+        this.takeOver(this.bGetUp);
         this.bGetUp.onEnter(ctx);
         return true;
       case 'balance':
@@ -1809,26 +1848,29 @@ export class DmsSupervisor {
         const cfg = params as Partial<FallOverWallConfig> | undefined;
         if (cfg) Object.assign(this.bFallOverWall.config, cfg);
         if (this.bFallOverWall.active) return true;
+        // `trigger` starts the behavior itself when it finds a wall; then the rest of the body hands over.
         if (!this.bFallOverWall.trigger(ctx)) return false;
-        if (this.bBalance.active) this.bBalance.onExit();
+        this.takeOver(this.bFallOverWall);
         return true;
       }
       case 'smartFall':
-        for (const r of this.fallReactions) if (r.active && r !== this.bSmartFall) r.onExit(ctx);
+        this.takeOver(this.bSmartFall);
         this.balance.state = 'fallen';
         this.balance.performance = 'failed';
-        if (this.bBalance.active) this.bBalance.onExit();
         if (!this.bSmartFall.active) this.bSmartFall.onEnter();
         return true;
       case 'bodyRollUp':
-      case 'bodyRelax':
-        for (const r of this.fallReactions) if (r.active) r.onExit(ctx);
+      case 'bodyRelax': {
+        const b: DmsBehavior = type === 'bodyRollUp' ? this.bRollUp : this.bRelax;
+        // Restart even if it was already running (a new duration / relaxation).
+        if (b.active) b.onExit(ctx);
+        this.takeOver(b);
         this.balance.state = 'fallen';
         this.balance.performance = 'failed';
-        if (this.bBalance.active) this.bBalance.onExit();
         if (type === 'bodyRollUp') this.bRollUp.trigger(params as TimedMessage | undefined);
         else this.bRelax.trigger(params as RelaxMessage | undefined);
         return true;
+      }
       case 'balancerCollisionsReaction': {
         const m = params as { enabled?: boolean; holdTime?: number } | undefined;
         this.config.autoCollisionReaction = m?.enabled ?? true;
@@ -1872,7 +1914,7 @@ export class DmsSupervisor {
           if (this.bCarried.active) this.bCarried.trigger(m);
           return true;
         }
-        this.exitBaseBehaviors();
+        this.takeOver(this.bCarried);
         this.bCarried.trigger(m);
         this.bCarried.onEnter(ctx);
         return true;
@@ -1925,10 +1967,12 @@ export class DmsSupervisor {
           continue;
         }
         b.onExit(this.ctx);
-        if (this.isFallReaction(b) && !this.bWrithe.active) {
+        if (this.isFallReaction(b)) {
+          this.takeOver(this.bGetUp);
           this.bGetUp.onEnter(this.ctx);
         } else if (b === this.bGetUp) {
           this.getUpAttempts = 0;
+          this.takeOver(this.bBalance);
           this.bBalance.onEnter(this.ctx);
         } else if (b === this.bFallOverWall || b === this.bCarried) {
           this.enterFall();
@@ -1939,7 +1983,7 @@ export class DmsSupervisor {
     // 2. Underwater: tread water while submerged, hand back once out of the water
     const sub = this.rig.submersion;
     if (this.underwaterMode && sub > 0.55 && !this.bUnderwater.active && !this.bCarried.active) {
-      this.exitBaseBehaviors();
+      this.takeOver(this.bUnderwater);
       this.bUnderwater.onEnter(this.ctx);
     } else if (this.bUnderwater.active && (!this.underwaterMode || sub < 0.35)) {
       this.bUnderwater.onExit();
@@ -1947,6 +1991,7 @@ export class DmsSupervisor {
       // base-behavior check below starts the falling reaction and the get-up from the floor.
       if (this.standingUpright()) {
         this.balance.reset(this.pelvisYaw());
+        this.takeOver(this.bBalance);
         this.bBalance.onEnter(this.ctx);
       }
     }
@@ -1954,7 +1999,7 @@ export class DmsSupervisor {
     // 3. Automatic reactions while balancing
     if (this.bBalance.active) {
       if (this.config.autoFallOverWall && !this.bFallOverWall.active && this.bFallOverWall.canHandle(this.ctx) > 0) {
-        this.bBalance.onExit();
+        this.takeOver(this.bFallOverWall);
         this.bFallOverWall.onEnter(this.ctx);
       } else {
         if (this.config.autoTeeter && !this.bTeeter.active && this.bTeeter.canHandle(this.ctx) > 0) {
@@ -1975,14 +2020,13 @@ export class DmsSupervisor {
     }
 
     // 4. Ensure at least one base locomotion/fall behavior is running
-    const hasBase =
-      this.bBalance.active || this.fallReactionActive() || this.bGetUp.active || this.bFallOverWall.active ||
-      this.bCarried.active || this.bUnderwater.active || this.bElectrocute.active || this.bWrithe.active;
-    if (!hasBase) {
+    if (!this.hasBase()) {
       // (A get-up starts from the falling reaction once it settles, not from here.)
       if (this.health >= MIN_STAND_HEALTH && this.relaxTime < 0 && this.bBalance.canHandle(this.ctx) > 0) this.bBalance.onEnter(this.ctx);
       else this.enterFall();
     }
+    // Balance can also have stopped through its own performance check above.
+    this.endOrphanModifiers();
 
     // 5. Fresh motor frames: every behavior that wants a world-space target (balance's swing hip / ankle)
     //    sets it each step, so nothing inherits a stale `worldSpace = true` from a behavior that stopped.
@@ -2007,8 +2051,8 @@ export class DmsSupervisor {
     for (let i = this.all.length - 1; i >= 0; i--) {
       const b = this.all[i];
       if (!b.active) continue;
-      // Head-look would turn the head against the get-up's whole-body drive.
-      if (b === this.bHeadLook && this.bGetUp.active) continue;
+      // `pausedBy` (e.g. head-look would turn the head against the get-up's whole-body drive).
+      if (this.isPaused(i)) continue;
       this.ctx.claimedRegions = this.higherClaims[i];
       b.step(this.ctx, safeDt);
     }
@@ -2088,9 +2132,8 @@ export class DmsSupervisor {
     }
     // Hands cuffed behind the back: pose the arms back (unless something more important owns them: a grab,
     // being carried, a full-body status reaction, a shot reaction or going limp).
-    const armsTaken =
-      this.bGrab.active || this.bCarried.active || this.bElectrocute.active || this.bWrithe.active ||
-      this.bOnFire.active || this.bShot.active || this.bRelax.active;
+    let armsTaken = false;
+    for (const b of this.restraintOverriders) armsTaken ||= b.active;
     if (c.handCuffs && c.handCuffsBehindBack && !c.handsToPoint && !armsTaken) {
       for (let side = 0; side < 2; side++) {
         const sign = side === 0 ? 1 : -1;

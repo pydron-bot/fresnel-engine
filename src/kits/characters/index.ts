@@ -101,7 +101,14 @@ export {
   type DmsMessageMap,
   type DmsMessageType,
 } from '../../physics/dmsSupervisor';
-export { resolveDmsTarget, dmsGroundHeightAt, type DmsTarget } from '../../physics/dmsCore';
+export {
+  resolveDmsTarget,
+  dmsGroundHeightAt,
+  DMS_BEHAVIOR_RULES,
+  type DmsTarget,
+  type DmsBehaviorRole,
+  type DmsBehaviorRule,
+} from '../../physics/dmsCore';
 export {
   adaptiveWindmill,
   findLedge,

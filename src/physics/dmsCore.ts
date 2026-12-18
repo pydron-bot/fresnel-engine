@@ -51,6 +51,66 @@ export type DmsBehaviorName =
   | 'carried'
   | 'underwater';
 
+/**
+ * How a behavior relates to the others, which is what the supervisor's transitions are derived from:
+ *
+ *  - `base`: what the whole body is doing — standing (`balance`), falling, getting up, lying, being carried,
+ *    treading water, or a full-body status (`electrocute`, `writhe`). Exactly one runs at a time: starting a
+ *    base ends the one running, and when none is left the supervisor picks balance or the falling reaction.
+ *  - `overlay`: layered on top of whatever base runs (a shot, a grab, aiming, looking, flailing on fire).
+ *  - `balanceModifier`: steers `balance` (teeter, collision reaction); ends whenever balance isn't running.
+ *  - `request`: a standing request to balance (leans) that persists until stopped or it times out, and acts
+ *    whenever balance runs.
+ */
+export type DmsBehaviorRole = 'base' | 'overlay' | 'balanceModifier' | 'request';
+
+export interface DmsBehaviorRule {
+  readonly role: DmsBehaviorRole;
+  /** A falling reaction (`setFallingReaction`): settles into `getUp` when it succeeds. */
+  readonly fallReaction?: boolean;
+  /** Owns the arms over the handcuffed-behind-the-back pose while active. */
+  readonly overridesRestraintPose?: boolean;
+  /** Skipped (not stepped) while any of these behaviors is active. */
+  readonly pausedBy?: readonly DmsBehaviorName[];
+  /**
+   * Seconds over which the joints this behavior takes over blend in from their previous targets
+   * (`DmsSupervisorConfig.motorBlend`). Short for reflexes that must read as instant (a taser hit).
+   */
+  readonly blendIn: number;
+  /** Seconds over which the joints this behavior lets go of blend to their next owner's targets. */
+  readonly blendOut: number;
+}
+
+/**
+ * The transition table: every rule the supervisor applies when behaviors start, stop or hand over is
+ * derived from these entries, rather than from per-message lists of what to stop.
+ */
+export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRule>> = {
+  balance: { role: 'base', blendIn: 0.15, blendOut: 0.08 },
+  getUp: { role: 'base', blendIn: 0.12, blendOut: 0.15 },
+  catchFall: { role: 'base', fallReaction: true, blendIn: 0.06, blendOut: 0.15 },
+  smartFall: { role: 'base', fallReaction: true, blendIn: 0.06, blendOut: 0.15 },
+  bodyRollUp: { role: 'base', fallReaction: true, blendIn: 0.12, blendOut: 0.15 },
+  bodyRelax: { role: 'base', fallReaction: true, overridesRestraintPose: true, blendIn: 0.2, blendOut: 0.15 },
+  fallOverWall: { role: 'base', blendIn: 0.08, blendOut: 0.12 },
+  carried: { role: 'base', overridesRestraintPose: true, blendIn: 0.15, blendOut: 0.12 },
+  underwater: { role: 'base', blendIn: 0.2, blendOut: 0.15 },
+  electrocute: { role: 'base', overridesRestraintPose: true, blendIn: 0.03, blendOut: 0.1 },
+  writhe: { role: 'base', overridesRestraintPose: true, blendIn: 0.2, blendOut: 0.2 },
+  shot: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.05, blendOut: 0.2 },
+  grab: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.15 },
+  onFire: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.2 },
+  pointGun: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
+  pointArm: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
+  armsWindmillAdaptive: { role: 'overlay', blendIn: 0.1, blendOut: 0.2 },
+  headLook: { role: 'overlay', pausedBy: ['getUp'], blendIn: 0.15, blendOut: 0.2 },
+  teeter: { role: 'balanceModifier', blendIn: 0.1, blendOut: 0.2 },
+  balancerCollisionsReaction: { role: 'balanceModifier', blendIn: 0.08, blendOut: 0.2 },
+  lean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
+  hipsLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
+  forceLean: { role: 'request', blendIn: 0.15, blendOut: 0.15 },
+};
+
 export interface DmsContext {
   readonly rig: ArticulatedHumanoid;
   readonly sensors: ArticulatedSensors;
