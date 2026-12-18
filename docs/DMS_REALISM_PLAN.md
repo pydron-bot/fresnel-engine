@@ -45,10 +45,13 @@ Nothing else is provable without this.
    - fall duration and peak head-impact speed;
    - assist work (item 1).
    Each metric reports value, reference range and an in-range flag; the score is the share in range.
+   *Done (first cut): `dms:batch --realism`, `src/physics/dmsRealism.ts`. All but the phases used in a get-up;
+   supine / prone not yet split. Ranges are still the approximate ones; see `docs/DMS_TUNING.md`.*
 4. **Reference clips.** Load BVH (three.js `BVHLoader`) retargeted onto the 18-bone humanoid, and add a compare view
    to the Studio A/B mode: sim vs clip, with per-joint angle error over time. Start with fall-and-get-up and
    push-recovery clips.
 5. Commit the new numbers to `docs/dms-realism-baseline.json`; `--baseline` fails on regressions as today.
+   *Done: `--realism --baseline docs/dms-realism-baseline.json`.*
 
 **Done when:** the score runs in CI-style batch mode and the current engine has a recorded realism baseline.
 

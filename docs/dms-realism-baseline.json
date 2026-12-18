@@ -1,0 +1,123 @@
+{
+  "runs": 24,
+  "seed": 1,
+  "metrics": [
+    {
+      "id": "swayRms",
+      "value": 1.3700802372305805,
+      "samples": 24,
+      "range": [
+        1.5,
+        6
+      ],
+      "inRange": false
+    },
+    {
+      "id": "swaySpeed",
+      "value": 1.901219994310698,
+      "samples": 24,
+      "range": [
+        2,
+        8
+      ],
+      "inRange": false
+    },
+    {
+      "id": "stepOnset",
+      "value": 0.05,
+      "samples": 34,
+      "range": [
+        0.2,
+        0.4
+      ],
+      "inRange": false
+    },
+    {
+      "id": "firstStepLength",
+      "value": 0.6514307289663542,
+      "samples": 34,
+      "range": [
+        0.2,
+        0.7
+      ],
+      "inRange": true
+    },
+    {
+      "id": "stepThreshold",
+      "value": 0.3841848941929834,
+      "samples": 48,
+      "range": [
+        0.2,
+        0.5
+      ],
+      "inRange": true
+    },
+    {
+      "id": "fallThreshold",
+      "value": 1.7816819335944682,
+      "samples": 48,
+      "range": [
+        1,
+        2
+      ],
+      "inRange": true
+    },
+    {
+      "id": "stepThresholdForward",
+      "value": 0.44193096537236,
+      "samples": 10,
+      "range": null,
+      "inRange": null
+    },
+    {
+      "id": "stepThresholdBackward",
+      "value": 0.42855821367238156,
+      "samples": 14,
+      "range": null,
+      "inRange": null
+    },
+    {
+      "id": "fallDuration",
+      "value": 0.8833333333333333,
+      "samples": 5,
+      "range": [
+        0.6,
+        1.2
+      ],
+      "inRange": true
+    },
+    {
+      "id": "headImpactSpeed",
+      "value": 6.669253279463722,
+      "samples": 5,
+      "range": [
+        0,
+        3
+      ],
+      "inRange": false
+    },
+    {
+      "id": "riseTime",
+      "value": 3.2,
+      "samples": 24,
+      "range": [
+        1.5,
+        3.5
+      ],
+      "inRange": true
+    },
+    {
+      "id": "assistPower",
+      "value": 58.39146329003807,
+      "samples": 96,
+      "range": [
+        0,
+        10
+      ],
+      "inRange": false
+    }
+  ],
+  "score": 0.5,
+  "scored": 10,
+  "tune": {}
+}

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### DMS realism score (realism plan Phase 0.3, 0.5)
+- **`npm run dms:batch -- --realism`** (`src/physics/dmsRealism.ts`): seeded quiet-standing, push (0–150 N·s, any direction) and knockdown probes measure sway, step onset, first step length, step and fall thresholds (also forward / backward), fall duration, head impact speed, rise time and assist power, compare each with a human reference range and score the share in range. Ranges are approximate starting values, each naming the source to replace it from (`DMS_REALISM_REFERENCES`).
+- **`docs/dms-realism-baseline.json`** (24 runs, seed 1): **50 %** (5/10). In range: first step length, step threshold, fall threshold, fall duration, rise time. Out: step onset 0.05 s (human ≈ 0.2–0.4: no sensorimotor delay), quiet sway 1.4 mm / 1.9 mm/s (slightly too still), head impact p90 6.7 m/s (no head protection), assist power 58 J/s.
+- `--realism --baseline` fails when the score drops or a metric leaves its range. API: `runDmsRealism`, `compareDmsRealism`, `formatDmsRealism`, the three probes and `separatingThreshold`.
+
 ## 7.14.1
 
 ### Physics & DMS

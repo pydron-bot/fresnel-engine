@@ -92,6 +92,36 @@ npm run dms:batch -- --all --runs 24 --baseline docs/dms-baseline.json
 When a change is an improvement, rewrite it with `--write-baseline docs/dms-baseline.json` and commit it with the
 change.
 
+### Realism score
+
+Success rates say a character copes; they don't say it moves like a person. `--realism` runs three probes (quiet
+standing, a 0–150 N·s chest push in a random direction, the `knockdown` scenario) and compares measurements with
+human reference ranges ([plan](DMS_REALISM_PLAN.md), Phase 0):
+
+```sh
+npm run dms:batch -- --realism                                     # 24 runs per probe (48 pushes), ~8 s
+npm run dms:batch -- --realism --set balance.assist=0.5            # tunables apply as usual
+npm run dms:batch -- --realism --baseline docs/dms-realism-baseline.json
+```
+
+| metric | what is measured |
+|---|---|
+| quiet sway RMS / speed | horizontal COM sway after 2 s of standing (median of runs) |
+| step onset | push start to first foot-off (a foot out of contact for 3 frames) |
+| first step length | that foot's horizontal travel from liftoff to touchdown |
+| step / fall threshold | push Δv (impulse ÷ body mass) that best separates runs that did / didn't step (fall); also split forward / backward, for information |
+| fall duration | falling reaction start to first pelvis / spine / chest contact |
+| head impact speed | p90 of the head's speed at its first ground contact, over falls |
+| rise time | get-up start to standing, in `knockdown` |
+| assist power | external assist work (`rig.assistStats`) per simulated second |
+
+A metric scores when it has a range and a value; the score is the share in range. **The ranges in
+`DMS_REALISM_REFERENCES` (`src/physics/dmsRealism.ts`) are approximate literature values**: each names the source to
+take the real figures from, and should be replaced from it before you tune against that metric.
+
+`--baseline` fails (exit 1) when the score drops or a metric that was in range leaves it. Rewrite the baseline with
+`--realism --write-baseline docs/dms-realism-baseline.json` when a change improves realism.
+
 ## Recording a run yourself
 
 `new DmsRecorder(seconds * 60).attach(dms)` records every step (no allocation): `value(series, k)`, `mask(k)`,

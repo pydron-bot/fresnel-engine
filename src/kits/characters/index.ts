@@ -149,6 +149,23 @@ export {
   type DmsScenarioRun,
 } from '../../physics/dmsBatch';
 export {
+  compareDmsRealism,
+  DMS_REALISM_REFERENCES,
+  formatDmsRealism,
+  runDmsPushProbe,
+  runDmsQuietProbe,
+  runDmsRealism,
+  runDmsRiseProbe,
+  separatingThreshold,
+  type DmsPushSample,
+  type DmsRealismMetric,
+  type DmsRealismMetricId,
+  type DmsRealismOptions,
+  type DmsRealismReference,
+  type DmsRealismRegression,
+  type DmsRealismReport,
+} from '../../physics/dmsRealism';
+export {
   BUILTIN_DMS_POSES,
   BUILTIN_DMS_RECIPES,
   captureDmsPose,
