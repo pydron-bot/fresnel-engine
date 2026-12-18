@@ -10,7 +10,7 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 | G2 | ~~Symmetric constant torque caps~~ — **closed in R2** (directional caps, Hill-type torque-velocity, co-contraction; Anderson 2007 fits next) | |
 | G3 | ~~Symmetric joint limits~~ — **closed in R2** (elliptical 4-direction swing cones; Soucie 2011 refinement next) | |
 | G4 | ~~Zero-latency feedback~~ — **closed in R1** (voluntary delay still below human range) | |
-| G5 | **Coarse rig:** 15 bodies, no toes, hands or clavicles | no heel-off or push-off, no palm bracing, no push-up in get-up, no shrug |
+| G5 | ~~Coarse rig~~ — **closed in R4 (`7.19.0`)** (21 bodies / 20 joints: hands, toes, clavicles) | |
 | G6 | **No persistent damage or fatigue** in reactions | a leg shot leaves no weak leg; exertion never tires |
 | G7 | **No anticipation** | car hits and ledge approaches look like surprises |
 | G8 | **Hand-authored poses** as the motion source | plausible but stylised |
@@ -21,8 +21,8 @@ Gaps, realism phase status, other open work, targets and open questions. Per-pha
 Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up state machine, R3+ uses a **hybrid learned/procedural architecture**:
 
 1. **Step 1 — ES trainer & zero-assist balance PoC (`R3.1`) — DONE (`7.18.0`):** Multi-core Node.js ARS trainer (`scripts/dms-train.mjs`, `npm run dms:train`) + `DmsLearnedBalanceController` (`src/physics/dmsBalancePolicy.ts`, 2.95 KB) achieving **81.3 % survival** on unseen seeds (`1001`, `2001`, `≤ 40 N·s` pushes) at `0.00 J` assist.
-2. **Step 2 — Lock rig fidelity (`R4` decision) — NEXT:** Decide whether to stay at 15 bodies or add hands, toes and clavicles (21 bodies) *before* training get-up so contact-driven push-ups and get-up are trained once.
-3. **Step 3 — Zero-assist contact-driven get-up (`R3.2`):** Train a second compact `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0`, handing off cleanly to the balance policy.
+2. **Step 2 — Lock rig fidelity (`R4`) — DONE (`7.19.0`):** Upgraded to 21 bodies / 20 joints (+hands, +toes, +clavicles) and retrained the zero-assist balance policy on the 21-body rig (**81.3 % survival** on unseen `1001` at `0.00 J` assist).
+3. **Step 3 — Zero-assist contact-driven get-up (`R3.2`) — NEXT:** Train a second compact `TinyMlpPolicy` from randomized fallen poses (prone, supine, side, tangled limbs) at `assist = 0` using real palm/knee/toe contacts, handing off cleanly to the balance policy.
 4. **Step 4 — Hybrid `DmsSupervisor` integration (`R3.3`):** Wire the learned balance and get-up policies as the base motor core while keeping `DmsSupervisor` as the procedural director for game events and upper-body overlays (`shot`, `pointGun`, `headLook`, `grab`, `electrocute`, `onFire`, `carried`), with an optional arcade-assist toggle.
 5. **Step 5 — Mocap style rewards & procedural auto-tuning (`R0.4` + `R7`):** Add BVH loading/retargeting so training can include imitation/style rewards from real human clips, and reuse the optimizer (`dms:optimize`) to auto-tune remaining procedural behaviors (`teeter`, `fallOverWall`, `smartFall`).
 
@@ -34,7 +34,7 @@ Rather than hand-tuning coupled zero-assist PD gains and a multi-branch get-up s
 | **R1** Delay and noise | G4 | **done (first cut)** |
 | **R2** Muscle model | G2, G3 | **done (first cut)** |
 | **R3** Remove the hand of god (learned balance + get-up) | G1 | **next (Steps 1, 3, 4)** |
-| **R4** Rig fidelity | G5 | open — lock before Step 3 (Step 2) |
+| **R4** Rig fidelity | G5 | **done (`7.19.0`, 21 bodies / 20 joints)** |
 | **R5** Damage and fatigue | G6 | open (needs R2; feeds conditioning inputs to learned core) |
 | **R6** Anticipation | G7 | open (needs R2 co-contraction) |
 | **R7** Mocap as source (imitation rewards + hybrid tracking) | G8 | open (Step 5; needs R0.4 + R3) |

@@ -42,3 +42,4 @@ Three parallel audits found 55 issues (19 high, 25 medium, 11 low) and all were 
 | 7.16.0 | Realism score (R0.3, R0.5); sensorimotor delay and noise (R1); assist-off baseline (R0.2) |
 | 7.17.0 | R2 muscle model (directional torque caps, Hill torque-velocity curve, co-contraction, asymmetric 4-direction swing cones); real literature references for sway, rise time, head impact, step onset and first step length |
 | 7.18.0 | R3.1 multi-core Node.js ARS trainer (`npm run dms:train`) + zero-assist learned balance policy (`dmsBalancePolicy.ts`, 2.95 KB, 81.3 % survival on unseen `≤ 40 N·s` pushes at `0.00 J` assist) |
+| 7.19.0 | R4 21-body / 20-joint rig fidelity (+hands/wrists, +toes, +clavicles; topological joint solve; 0 % get-up timeouts; retrained zero-assist balance policy on 21-body rig at 81.3 % unseen-seed survival) |

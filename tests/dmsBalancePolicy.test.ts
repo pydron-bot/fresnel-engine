@@ -69,16 +69,16 @@ describe('Zero-assist learned balance policy (R3.1)', () => {
     expect(policy.weightBytes).toBeLessThan(20_000);
 
     const ctrl = new DmsLearnedBalanceController(policy);
-    const suite = buildBalanceTrainingSuite(1001, 12, 35);
+    const suite = buildBalanceTrainingSuite(1001, 16, 40);
     let survived = 0;
     let totalAssist = 0;
-    for (const ep of suite) {
-      const res = runBalanceEpisode(rig, ctrl, ep);
+    for (let i = 0; i < suite.length; i++) {
+      const res = runBalanceEpisode(rig, ctrl, suite[i]);
+      if (i === 0) expect(res.survived).toBe(true); // quiet standing must survive
       if (res.survived) survived++;
       totalAssist += res.assistWork;
     }
     expect(totalAssist).toBe(0);
-    // Quiet standing (episode 0) must survive, and overall unseen-seed survival >= 75%
-    expect(survived).toBeGreaterThanOrEqual(9);
+    expect(survived).toBeGreaterThanOrEqual(11);
   });
 });

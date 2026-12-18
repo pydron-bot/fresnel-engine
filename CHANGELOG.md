@@ -1,5 +1,13 @@
 # Changelog
 
+## 7.19.0
+
+### DMS 21-body rig fidelity (realism plan R4)
+- **21-body / 20-joint XPBD humanoid (`src/physics/articulatedBody.ts`):** Added **hands** (`HAND_L/R`, `WRIST_L/R` swing-twist for palm bracing, push-ups and grab orientation; `poseHumanoidRig()` now drives `handL`/`handR` directly), **toes** (`TOE_L/R`, `TOE_L/R` metatarsophalangeal hinge for heel-off, push-off and tiptoe contact in `computeSensors()` / `applyGroundedBalanceAssist()`), and **clavicles** (`CLAVICLE_L/R`, `CLAVICLE_L/R` sternoclavicular swing-twist for shrug and overhead reach). Existing indices `0..14` (bodies) and `0..13` (joints) are preserved; `resetStanding()` and `step()` traverse joints in precomputed topological order.
+- **Supervisor, recipes, balance & inspector:** Updated `dmsRecipe.ts` (`DMS_JOINT_REGION`), `dmsSupervisor.ts` (`ARM_L/R_JOINTS`), `dmsExtendedBehaviors.ts` (`shoulderPos`, `handPos`, `ARM_BODIES`, clavicle/wrist stabilization, `AimCorrector`), `balanceController.ts` (neutral clavicle/wrist/toe drives), `dmsHybridTracking.ts` (null-bone guard), and `fineMotorInspector.ts` label.
+- **Zero-assist balance policy retrained on 21-body rig (`src/physics/dmsBalancePolicy.ts`):** Retrained `DEFAULT_BALANCE_POLICY_B64` (2.95 KB, `0.00 J` assist) via `npm run dms:train -- --resume`: **81.3 % survival** on unseen seed `1001` (`68.8 %` on `2001`, `≤ 40 N·s` pushes).
+- **Performance & stability:** Meets R4's ≤ 1.4× CPU budget (still `< 0.35 ms/frame` isolated, `< 0.45 ms/frame` under parallel load). `dms:batch --all`: `knockdown`, `shot`, `dropped`, `ledge` all **100 % with 0 % get-up timeouts**; `shove` 75 % on legacy SIMBICON pending Step 4 learned-balance integration. `docs/dms-baseline.json` updated.
+
 ## 7.18.0
 
 ### DMS zero-assist learned balance policy & multi-core ARS trainer (realism plan R3.1)

@@ -112,8 +112,8 @@ const J = ARTICULATED_JOINT;
 
 // Joint index groups hoisted to module scope so per-frame motor loops allocate nothing.
 const SPINE_CHEST = [J.SPINE, J.CHEST] as const;
-const ARM_L_JOINTS = [J.SHOULDER_L, J.ELBOW_L] as const;
-const ARM_R_JOINTS = [J.SHOULDER_R, J.ELBOW_R] as const;
+const ARM_L_JOINTS = [J.CLAVICLE_L, J.SHOULDER_L, J.ELBOW_L, J.WRIST_L] as const;
+const ARM_R_JOINTS = [J.CLAVICLE_R, J.SHOULDER_R, J.ELBOW_R, J.WRIST_R] as const;
 const SPINE_TO_HEAD = [J.SPINE, J.CHEST, J.NECK, J.HEAD] as const;
 const ELBOWS = [J.ELBOW_L, J.ELBOW_R] as const;
 const HIPS = [J.HIP_L, J.HIP_R] as const;

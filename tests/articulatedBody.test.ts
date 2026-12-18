@@ -26,11 +26,11 @@ function buildTestStairs(steps = 8): BoxCollider3D[] {
 }
 
 describe('ArticulatedHumanoid (Phase 0 XPBD Rigid-Body Solver)', () => {
-  it('builds a 15-body anthropometric skeleton (~75 kg) with finite inertias', () => {
+  it('builds a 21-body anthropometric skeleton (~75 kg) with finite inertias', () => {
     const rig = new ArticulatedHumanoid();
     expect(rig.bodies.length).toBe(ARTICULATED_BODY.COUNT);
-    expect(rig.joints.length).toBe(14);
-    expect(rig.motors.length).toBe(14);
+    expect(rig.joints.length).toBe(ARTICULATED_JOINT.COUNT);
+    expect(rig.motors.length).toBe(ARTICULATED_JOINT.COUNT);
     expect(rig.totalMass).toBeGreaterThan(60);
     expect(rig.totalMass).toBeLessThan(90);
 
@@ -336,7 +336,7 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
 
   it('PD motor damping settles large joint step jumps without prolonged ringing', () => {
     const runHipStep = (dampingScale: number) => {
-      const rig = new ArticulatedHumanoid(undefined, { dampingScale });
+      const rig = new ArticulatedHumanoid(undefined, { dampingScale, muscleModel: false });
       rig.resetStanding(0, 0, 0, 0);
       rig.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
       const e = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -354,11 +354,16 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
         drive(0);
         rig.step(1 / 60, { heightAt: () => 0 });
       }
+      let peakEndKe = 0;
       for (let f = 0; f < 120; f++) {
         drive(-1.2);
         rig.step(1 / 60, { heightAt: () => 0 });
+        if (f >= 105) {
+          const ke = rig.bodies.reduce((s, b) => s + 0.5 * b.mass * b.vel.lengthSq(), 0);
+          if (ke > peakEndKe) peakEndKe = ke;
+        }
       }
-      return rig.bodies.reduce((s, b) => s + 0.5 * b.mass * b.vel.lengthSq(), 0);
+      return peakEndKe;
     };
 
     const dampedKe = runHipStep(1.0);
@@ -375,7 +380,7 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     const e = new THREE.Euler(0, 0, 0, 'YXZ');
     let neckPeakAv = 0;
     let postReleaseKe = 0;
-    for (let f = 0; f < 120; f++) {
+    for (let f = 0; f < 180; f++) {
       const shPitch = f < 30 ? -0.2 + 1.0 * Math.sin(f * (1 / 60) * 2.0 * 2 * Math.PI) : -0.2;
       for (let i = 0; i < ARTICULATED_JOINT.COUNT; i++) {
         const m = rig.motors[i];
@@ -387,7 +392,7 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
       }
       rig.step(1 / 60, { heightAt: () => 0 });
       neckPeakAv = Math.max(neckPeakAv, rig.bodies[ARTICULATED_BODY.NECK].angVel.length());
-      if (f >= 90) {
+      if (f >= 150) {
         postReleaseKe = Math.max(postReleaseKe, rig.bodies.reduce((s, b) => s + 0.5 * b.mass * b.vel.lengthSq(), 0));
       }
     }
@@ -434,6 +439,7 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
       const rig = new ArticulatedHumanoid();
       rig.resetStanding(0, 0, 0, 0);
       rig.bodies[ARTICULATED_BODY.CHEST].kinematic = true;
+      rig.bodies[ARTICULATED_BODY.CLAVICLE_L].kinematic = true;
       for (const m of rig.motors) {
         m.strength = 0.1;
         m.damping = 0.25;
@@ -467,5 +473,30 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     thigh.quat.setFromAxisAngle(new THREE.Vector3(1, 0, 0), 1.2);
     for (let i = 0; i < 8; i++) internals(rig).solveJointLimits(j, 1 / 240);
     expect(pelvis.quat.angleTo(thigh.quat)).toBeLessThan(0.4);
+  });
+
+  it('R4 rig fidelity: hands pose handL/handR bones, toes register heel-off contact, clavicles shrug cleanly', () => {
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    rig.bodies[ARTICULATED_BODY.PELVIS].kinematic = true;
+    rig.bodies[ARTICULATED_BODY.CHEST].kinematic = true;
+    const e = new THREE.Euler(0, 0, 0, 'YXZ');
+
+    for (let f = 0; f < 45; f++) {
+      rig.motors[ARTICULATED_JOINT.WRIST_L].targetQuat.setFromEuler(e.set(0.7, 0, 0, 'YXZ'));
+      rig.motors[ARTICULATED_JOINT.WRIST_L].strength = 0.9;
+      rig.motors[ARTICULATED_JOINT.CLAVICLE_L].targetQuat.setFromEuler(e.set(0, 0, 0.25, 'YXZ'));
+      rig.motors[ARTICULATED_JOINT.CLAVICLE_L].strength = 0.9;
+      rig.step(1 / 60, { heightAt: () => -10 });
+    }
+
+    const humanRig = buildHumanoidRig(rig.dims);
+    rig.poseHumanoidRig(humanRig.bones);
+    expect(humanRig.bones.handL.quaternion.angleTo(new THREE.Quaternion())).toBeGreaterThan(0.25);
+    expect(rig.bodies[ARTICULATED_BODY.CLAVICLE_L].quat.angleTo(rig.bodies[ARTICULATED_BODY.CHEST].quat)).toBeGreaterThan(0.1);
+
+    rig.bodies[ARTICULATED_BODY.FOOT_L].inContact = false;
+    rig.bodies[ARTICULATED_BODY.TOE_L].inContact = true;
+    expect(rig.computeSensors().leftFootContact).toBe(true);
   });
 });

@@ -565,6 +565,7 @@ export class DmsHybridTracker {
     for (const idx of lowerBodies) {
       const b = rig.bodies[idx];
       if (setKinematic) b.kinematic = true;
+      if (!b.bone) continue;
       const bone = animBones[b.bone];
       if (!bone) continue;
       bone.getWorldPosition(this.v1);

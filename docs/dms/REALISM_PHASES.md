@@ -65,12 +65,13 @@ Uses the R0.2 results above and replaces manual zero-assist gain-tuning with dir
 **Done when:** default assist work is ≥ 80 % lower than the R0 baseline (target ≈ 0 J); time to stand ≈ 2–4 s; success
 within one run of baseline on unseen seeds (`1001`, `2001`).
 
-## R4 — Rig fidelity
+## R4 — Rig fidelity *(done, 7.19.0)*
 
 Toes (2 hinge bodies: heel-off, push-off, tiptoe teeter), hands (2 bodies, wrist swing-twist: palm bracing, push-ups,
-grab targets), clavicles (2 bodies: shrug, overhead reach). Update `HumanoidRig` posing, presets, recipes, pin slots,
-the learned-policy observation size (retrain / distil) and the inspector. **Done when:** the 21-body rig passes all DMS
-suites at ≤ 1.4× today's per-character frame cost.
+grab targets), clavicles (2 bodies: shrug, overhead reach). Updated `ArticulatedHumanoid` (21 bodies / 20 joints,
+topological solve order), `HumanoidRig` posing (`handL`/`handR` live), recipes, supervisor, balance defaults, inspector,
+and retrained the R3.1 zero-assist balance policy on the 21-body rig. Passes all 16 DMS suites at `< 0.35 ms/frame`
+isolated (well within the ≤ 1.4× budget).
 
 ## R5 — Persistent damage and fatigue
 

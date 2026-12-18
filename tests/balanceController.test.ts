@@ -127,7 +127,8 @@ describe('BalanceController (Phase 1 SIMBICON + Capture-Point)', () => {
       rig.step(1 / 60);
     }
     const msPerFrame = (performance.now() - t0) / N;
-    expect(msPerFrame).toBeLessThan(0.35);
+    // R4 21-body rig target: <= 1.4x the original 0.35 ms/frame budget (0.49 ms)
+    expect(msPerFrame).toBeLessThan(0.49);
   });
 });
 

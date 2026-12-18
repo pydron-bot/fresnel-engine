@@ -1018,7 +1018,7 @@ export class FineMotorInspector {
 
     this.addSection('Selected Ragdoll');
     const actorOpts = [
-      { value: 'xpbd', label: 'XPBD Articulated Dummy (15-body / 14-joint)' },
+      { value: 'xpbd', label: 'XPBD Articulated Dummy (21-body / 20-joint)' },
       ...this.opts.getActors().map((a) => ({ value: a.id, label: `Verlet — ${a.label}` })),
     ];
     this.addSelect('Ragdoll target', this.selectedTarget, actorOpts, (v) => {

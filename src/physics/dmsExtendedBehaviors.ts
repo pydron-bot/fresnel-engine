@@ -51,7 +51,7 @@ const _v4b = new THREE.Vector3();
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
-const ARM_BODIES = [B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R] as const;
+const ARM_BODIES = [B.UPPER_ARM_L, B.LOWER_ARM_L, B.HAND_L, B.UPPER_ARM_R, B.LOWER_ARM_R, B.HAND_R] as const;
 /** Torso lean back (rad) per metre of forward centre-of-mass shift from arms held out. */
 
 /** Seconds over which pointing / aiming arms ease up to full tone. */
@@ -76,14 +76,13 @@ function facing(ctx: DmsContext, fwd: THREE.Vector3, right: THREE.Vector3): void
 /** World position of a shoulder joint (`side` 0 = left, 1 = right). */
 function shoulderPos(rig: ArticulatedHumanoid, side: number, out: THREE.Vector3): THREE.Vector3 {
   const j = rig.joints[side === 0 ? J.SHOULDER_L : J.SHOULDER_R];
-  const chest = rig.bodies[B.CHEST];
-  return out.copy(j.localAnchorA).applyQuaternion(chest.quat).add(chest.pos);
+  const parent = rig.bodies[j.parent];
+  return out.copy(j.localAnchorA).applyQuaternion(parent.quat).add(parent.pos);
 }
 
-/** World position of a hand (far end of the lower arm, `side` 0 = left, 1 = right). */
+/** World position of a hand (`side` 0 = left, 1 = right). */
 function handPos(rig: ArticulatedHumanoid, side: number, out: THREE.Vector3): THREE.Vector3 {
-  const b = rig.bodies[side === 0 ? B.LOWER_ARM_L : B.LOWER_ARM_R];
-  return out.set(0, -rig.dims.lowerArm * 0.55, 0).applyQuaternion(b.quat).add(b.pos);
+  return out.copy(rig.bodies[side === 0 ? B.HAND_L : B.HAND_R].pos);
 }
 
 /**
@@ -121,9 +120,8 @@ export function reachArm(
   }
   // Raising an arm from hanging: swing the direction there progressively (`ease` 0 → 1) rather than snapping.
   if (ease < 1) dir.multiplyScalar(ease).addScaledVector(DOWN, 1 - ease).normalize();
-  // Upper-arm direction in the chest frame → shoulder target (rest arm hangs along -Y). Aiming passes the
-  // pelvis as `frameBody`: converting a world target through the chest's *current* (wobbling) orientation
-  // fed chest twist back into the arms and grew a twisting oscillation with arms held out.
+  // Upper-arm direction in the reference frame → shoulder target (rest arm hangs along -Y). Aiming passes the
+  // pelvis as `frameBody` to avoid feeding torso/clavicle wobble back into the arm.
   _qInv.copy(rig.bodies[frameBody].quat).invert();
   const dLocal = dir.applyQuaternion(_qInv);
   const ms = rig.motors[side === 0 ? J.SHOULDER_L : J.SHOULDER_R];
@@ -132,7 +130,15 @@ export function reachArm(
   ms.targetQuat.setFromUnitVectors(DOWN, dLocal);
   ms.strength = strength;
   ms.damping = 0.32;
+  // Stabilize the clavicle so extended aiming arms don't droop at the sternoclavicular joint
+  const mc = rig.motors[side === 0 ? J.CLAVICLE_L : J.CLAVICLE_R];
+  mc.worldSpace = false;
+  mc.driveParentWorld = false;
+  mc.targetQuat.identity();
+  mc.strength = Math.max(0.9, strength);
+  mc.damping = 0.55;
   driveLocal(rig.motors[side === 0 ? J.ELBOW_L : J.ELBOW_R], -bend, 0, 0, strength * 0.9, 0.3);
+  driveLocal(rig.motors[side === 0 ? J.WRIST_L : J.WRIST_R], 0, 0, 0, Math.max(0.8, strength), 0.4);
 }
 
 /**
@@ -175,7 +181,7 @@ export class AimCorrector {
       const err = this.got.subVectors(handPos(rig, side, _v2), sh).normalize().negate().add(want);
       const lift = _v3.copy(UP).addScaledVector(want, -want.y); // up, perpendicular to the aim line
       const ll = lift.lengthSq();
-      if (ll > 1e-6) bias.addScaledVector(lift, (err.dot(lift) / ll) * Math.min(1, at.aimCorrection * dt));
+      if (ll > 1e-6) bias.addScaledVector(lift, (err.dot(lift) / ll) * Math.min(0.5, at.aimCorrection * dt * 0.3));
       const l = bias.length();
       if (l > at.aimCorrectionMax) bias.multiplyScalar(at.aimCorrectionMax / l);
     }

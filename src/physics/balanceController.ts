@@ -1018,6 +1018,35 @@ export class BalanceController {
       m.damping = 0.25;
       m.maxTorque = rig.joints[eIdx].defaultMaxTorque;
     }
+
+    // R4: neutral clavicles (firm so shoulders don't droop), relaxed wrists, compliant toes
+    for (const cIdx of [J.CLAVICLE_L, J.CLAVICLE_R] as const) {
+      const m = motors[cIdx];
+      m.worldSpace = false;
+      m.driveParentWorld = false;
+      m.targetQuat.identity();
+      m.strength = 0.85;
+      m.damping = 0.4;
+      m.maxTorque = rig.joints[cIdx].defaultMaxTorque;
+    }
+    for (const wIdx of [J.WRIST_L, J.WRIST_R] as const) {
+      const m = motors[wIdx];
+      m.worldSpace = false;
+      m.driveParentWorld = false;
+      m.targetQuat.identity();
+      m.strength = 0.5;
+      m.damping = 0.3;
+      m.maxTorque = rig.joints[wIdx].defaultMaxTorque;
+    }
+    for (const tIdx of [J.TOE_L, J.TOE_R] as const) {
+      const m = motors[tIdx];
+      m.worldSpace = false;
+      m.driveParentWorld = false;
+      m.targetQuat.identity();
+      m.strength = 0.55;
+      m.damping = 0.35;
+      m.maxTorque = rig.joints[tIdx].defaultMaxTorque;
+    }
   }
 
   /** The yaw (radians) the controller is currently balancing toward. */

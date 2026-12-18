@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 import { humanoidDims, type HumanoidBone, type HumanoidDims, type HumanoidProportions } from '../assets/humanoid/rig';
 
-/** 15 rigid-body links matching the engine's standard 18-bone humanoid hierarchy. */
+/** 21 rigid-body links (R4: +hands, +toes, +clavicles) driving the engine's 18-bone humanoid hierarchy. */
 export const ARTICULATED_BODY = {
   PELVIS: 0,
   SPINE: 1,
@@ -36,10 +36,16 @@ export const ARTICULATED_BODY = {
   THIGH_R: 12,
   SHIN_R: 13,
   FOOT_R: 14,
-  COUNT: 15,
+  HAND_L: 15,
+  HAND_R: 16,
+  TOE_L: 17,
+  TOE_R: 18,
+  CLAVICLE_L: 19,
+  CLAVICLE_R: 20,
+  COUNT: 21,
 } as const;
 
-export type ArticulatedBodyIndex = Exclude<(typeof ARTICULATED_BODY)[keyof typeof ARTICULATED_BODY], 15>;
+export type ArticulatedBodyIndex = Exclude<(typeof ARTICULATED_BODY)[keyof typeof ARTICULATED_BODY], 21>;
 
 /** Named indices into `ArticulatedHumanoid.joints` and `ArticulatedHumanoid.motors`. */
 export const ARTICULATED_JOINT = {
@@ -57,7 +63,13 @@ export const ARTICULATED_JOINT = {
   HIP_R: 11,
   KNEE_R: 12,
   ANKLE_R: 13,
-  COUNT: 14,
+  WRIST_L: 14,
+  WRIST_R: 15,
+  TOE_L: 16,
+  TOE_R: 17,
+  CLAVICLE_L: 18,
+  CLAVICLE_R: 19,
+  COUNT: 20,
 } as const;
 
 export interface BoxCollider3D {
@@ -177,7 +189,7 @@ export interface ArticulatedJointSpec {
 
 export interface ArticulatedBodyLink {
   readonly index: number;
-  readonly bone: HumanoidBone;
+  readonly bone: HumanoidBone | null;
   readonly parent: number;
   mass: number;
   invMass: number;
@@ -376,6 +388,8 @@ export class ArticulatedHumanoid {
   private readonly restLocalQuats: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
   private readonly frameStartPos: THREE.Vector3[] = Array.from({ length: B.COUNT }, () => new THREE.Vector3());
   private readonly frameStartQuat: THREE.Quaternion[] = Array.from({ length: B.COUNT }, () => new THREE.Quaternion());
+  /** Topological joint traversal order (parent-before-child) for `resetStanding()`. */
+  private readonly jointTopoOrder: number[] = [];
   /** Sum of ground normal positional impulses on the body whose contacts are being solved. */
   private contactLambdaN = 0;
   /** Static-friction anchors per (body, probe): world xyz, and the substep they were last held. */
@@ -446,10 +460,10 @@ export class ArticulatedHumanoid {
     setBone('shinR', 'thighR');
     setBone('footR', 'shinR');
 
-    // Anthropometric segment definitions (de Leva 1996, ~75 kg adult)
+    // Anthropometric segment definitions (de Leva 1996, ~75 kg adult; 21 bodies in R4)
     type BodyDef = {
       index: number;
-      bone: HumanoidBone;
+      bone: HumanoidBone | null;
       parent: number;
       mass: number;
       comWorld: THREE.Vector3;
@@ -461,8 +475,19 @@ export class ArticulatedHumanoid {
       restJoint.get(a)!.clone().lerp(restJoint.get(b)!, t);
 
     const headJ = restJoint.get('head')!;
+    const handLJ = restJoint.get('handL')!;
+    const handRJ = restJoint.get('handR')!;
+    const upperArmLJ = restJoint.get('upperArmL')!;
+    const upperArmRJ = restJoint.get('upperArmR')!;
     const footLJ = restJoint.get('footL')!;
     const footRJ = restJoint.get('footR')!;
+
+    // Sternoclavicular anchors (near chest top-center) and metatarsal ball anchors (forefoot hinge)
+    const clavAnchorL = new THREE.Vector3(0.035 * sw, upperArmLJ.y, upperArmLJ.z);
+    const clavAnchorR = new THREE.Vector3(-0.035 * sw, upperArmRJ.y, upperArmRJ.z);
+    const clavHalfLen = Math.max(0.04, Math.abs(upperArmLJ.x - clavAnchorL.x) * 0.5);
+    const toeAnchorL = footLJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.115));
+    const toeAnchorR = footRJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.115));
 
     const defs: BodyDef[] = [
       {
@@ -478,7 +503,7 @@ export class ArticulatedHumanoid {
         probes: [[0, 0, 0, 0.11]],
       },
       {
-        index: B.CHEST, bone: 'chest', parent: B.SPINE, mass: 16.5,
+        index: B.CHEST, bone: 'chest', parent: B.SPINE, mass: 13.7,
         comWorld: mid('chest', 'neck', 0.52),
         halfSize: new THREE.Vector3(0.175 * sw, 0.125 * h, 0.115),
         probes: [[0, 0, 0, 0.12], [0.14 * sw, 0.05 * h, 0, 0.085], [-0.14 * sw, 0.05 * h, 0, 0.085]],
@@ -496,28 +521,28 @@ export class ArticulatedHumanoid {
         probes: [[0, 0.01, 0, 0.095], [0, 0.06, 0, 0.08]],
       },
       {
-        index: B.UPPER_ARM_L, bone: 'upperArmL', parent: B.CHEST, mass: 2.1,
+        index: B.UPPER_ARM_L, bone: 'upperArmL', parent: B.CLAVICLE_L, mass: 2.1,
         comWorld: mid('upperArmL', 'lowerArmL', 0.5),
         halfSize: new THREE.Vector3(0.048, d.upperArm * 0.48, 0.048),
         probes: [[0, d.upperArm * 0.35, 0, 0.05], [0, -d.upperArm * 0.35, 0, 0.045]],
       },
       {
-        index: B.LOWER_ARM_L, bone: 'lowerArmL', parent: B.UPPER_ARM_L, mass: 1.7,
-        comWorld: mid('lowerArmL', 'handL', 0.58),
-        halfSize: new THREE.Vector3(0.042, (d.lowerArm + d.hand * 0.45) * 0.48, 0.042),
-        probes: [[0, d.lowerArm * 0.3, 0, 0.042], [0, -d.lowerArm * 0.58, 0, 0.04]],
+        index: B.LOWER_ARM_L, bone: 'lowerArmL', parent: B.UPPER_ARM_L, mass: 1.15,
+        comWorld: mid('lowerArmL', 'handL', 0.48),
+        halfSize: new THREE.Vector3(0.042, d.lowerArm * 0.46, 0.042),
+        probes: [[0, d.lowerArm * 0.30, 0, 0.042], [0, -d.lowerArm * 0.35, 0, 0.038]],
       },
       {
-        index: B.UPPER_ARM_R, bone: 'upperArmR', parent: B.CHEST, mass: 2.1,
+        index: B.UPPER_ARM_R, bone: 'upperArmR', parent: B.CLAVICLE_R, mass: 2.1,
         comWorld: mid('upperArmR', 'lowerArmR', 0.5),
         halfSize: new THREE.Vector3(0.048, d.upperArm * 0.48, 0.048),
         probes: [[0, d.upperArm * 0.35, 0, 0.05], [0, -d.upperArm * 0.35, 0, 0.045]],
       },
       {
-        index: B.LOWER_ARM_R, bone: 'lowerArmR', parent: B.UPPER_ARM_R, mass: 1.7,
-        comWorld: mid('lowerArmR', 'handR', 0.58),
-        halfSize: new THREE.Vector3(0.042, (d.lowerArm + d.hand * 0.45) * 0.48, 0.042),
-        probes: [[0, d.lowerArm * 0.3, 0, 0.042], [0, -d.lowerArm * 0.58, 0, 0.04]],
+        index: B.LOWER_ARM_R, bone: 'lowerArmR', parent: B.UPPER_ARM_R, mass: 1.15,
+        comWorld: mid('lowerArmR', 'handR', 0.48),
+        halfSize: new THREE.Vector3(0.042, d.lowerArm * 0.46, 0.042),
+        probes: [[0, d.lowerArm * 0.30, 0, 0.042], [0, -d.lowerArm * 0.35, 0, 0.038]],
       },
       {
         index: B.THIGH_L, bone: 'thighL', parent: B.PELVIS, mass: 7.5,
@@ -532,14 +557,14 @@ export class ArticulatedHumanoid {
         probes: [[0, d.shin * 0.35, 0, 0.055], [0, -d.shin * 0.38, 0, 0.048]],
       },
       {
-        index: B.FOOT_L, bone: 'footL', parent: B.SHIN_L, mass: 1.1,
-        comWorld: footLJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
-        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.115),
-        // Tripod sole (anatomical heel 6 cm behind ankle + inner/outer forefoot) for 3D single-stance support
+        index: B.FOOT_L, bone: 'footL', parent: B.SHIN_L, mass: 0.85,
+        comWorld: footLJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.030)),
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.095),
+        // Heel + inner/outer metatarsal ball (toes extend forward via TOE_L hinge)
         probes: [
-          [0, -d.ankle * 0.08, -0.105, 0.036],
-          [0.045, -d.ankle * 0.08, 0.105, 0.036],
-          [-0.045, -d.ankle * 0.08, 0.105, 0.036],
+          [0, -d.ankle * 0.08, -0.090, 0.036],
+          [0.045, -d.ankle * 0.08, 0.070, 0.036],
+          [-0.045, -d.ankle * 0.08, 0.070, 0.036],
         ],
       },
       {
@@ -555,15 +580,59 @@ export class ArticulatedHumanoid {
         probes: [[0, d.shin * 0.35, 0, 0.055], [0, -d.shin * 0.38, 0, 0.048]],
       },
       {
-        index: B.FOOT_R, bone: 'footR', parent: B.SHIN_R, mass: 1.1,
-        comWorld: footRJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.045)),
-        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.115),
-        // Tripod sole (anatomical heel 6 cm behind ankle + inner/outer forefoot) for 3D single-stance support
+        index: B.FOOT_R, bone: 'footR', parent: B.SHIN_R, mass: 0.85,
+        comWorld: footRJ.clone().add(new THREE.Vector3(0, -d.ankle * 0.48, 0.030)),
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.46, 0.095),
         probes: [
-          [0, -d.ankle * 0.08, -0.105, 0.036],
-          [0.045, -d.ankle * 0.08, 0.105, 0.036],
-          [-0.045, -d.ankle * 0.08, 0.105, 0.036],
+          [0, -d.ankle * 0.08, -0.090, 0.036],
+          [0.045, -d.ankle * 0.08, 0.070, 0.036],
+          [-0.045, -d.ankle * 0.08, 0.070, 0.036],
         ],
+      },
+      // R4: Hands (palm bracing, push-ups, grab targets)
+      {
+        index: B.HAND_L, bone: 'handL', parent: B.LOWER_ARM_L, mass: 0.55,
+        comWorld: handLJ.clone().add(new THREE.Vector3(0, -d.hand * 0.45, 0)),
+        halfSize: new THREE.Vector3(0.048, d.hand * 0.48, 0.036),
+        probes: [[0, 0, 0, 0.034], [0, -d.hand * 0.40, 0, 0.028]],
+      },
+      {
+        index: B.HAND_R, bone: 'handR', parent: B.LOWER_ARM_R, mass: 0.55,
+        comWorld: handRJ.clone().add(new THREE.Vector3(0, -d.hand * 0.45, 0)),
+        halfSize: new THREE.Vector3(0.048, d.hand * 0.48, 0.036),
+        probes: [[0, 0, 0, 0.034], [0, -d.hand * 0.40, 0, 0.028]],
+      },
+      // R4: Toes (heel-off, push-off, tiptoe teeter)
+      {
+        index: B.TOE_L, bone: null, parent: B.FOOT_L, mass: 0.35,
+        comWorld: toeAnchorL.clone().add(new THREE.Vector3(0, 0, 0.032)),
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.38, 0.042),
+        probes: [
+          [0.034, -d.ankle * 0.08, 0.018, 0.036],
+          [-0.034, -d.ankle * 0.08, 0.018, 0.036],
+        ],
+      },
+      {
+        index: B.TOE_R, bone: null, parent: B.FOOT_R, mass: 0.35,
+        comWorld: toeAnchorR.clone().add(new THREE.Vector3(0, 0, 0.032)),
+        halfSize: new THREE.Vector3(0.052, d.ankle * 0.38, 0.042),
+        probes: [
+          [0.034, -d.ankle * 0.08, 0.018, 0.036],
+          [-0.034, -d.ankle * 0.08, 0.018, 0.036],
+        ],
+      },
+      // R4: Clavicles / shoulder girdle (clavicle + scapula inertia so shoulder motors react cleanly without sag)
+      {
+        index: B.CLAVICLE_L, bone: null, parent: B.CHEST, mass: 1.4,
+        comWorld: clavAnchorL.clone().lerp(upperArmLJ, 0.5),
+        halfSize: new THREE.Vector3(0.095, 0.085, 0.085),
+        probes: [[0, 0, 0, 0.045]],
+      },
+      {
+        index: B.CLAVICLE_R, bone: null, parent: B.CHEST, mass: 1.4,
+        comWorld: clavAnchorR.clone().lerp(upperArmRJ, 0.5),
+        halfSize: new THREE.Vector3(0.095, 0.085, 0.085),
+        probes: [[0, 0, 0, 0.045]],
       },
     ];
 
@@ -572,7 +641,7 @@ export class ArticulatedHumanoid {
     for (const def of defs) {
       sumMass += def.mass;
       const inertia = boxInertia(def.mass, def.halfSize.x, def.halfSize.y, def.halfSize.z);
-      const boneWorld = restJoint.get(def.bone)!;
+      const boneWorld = def.bone ? restJoint.get(def.bone)! : def.comWorld;
       bodies.push({
         index: def.index,
         bone: def.bone,
@@ -604,12 +673,12 @@ export class ArticulatedHumanoid {
       this.baseInertia.push(b.inertiaLocal.clone());
     }
 
-    // 14 anatomical joints connecting the 15 bodies
+    // 20 anatomical joints connecting the 21 bodies
     const mkJoint = (
       name: string,
       parent: number,
       child: number,
-      bone: HumanoidBone,
+      anchor: HumanoidBone | THREE.Vector3,
       kind: 'hinge' | 'swingTwist',
       axis: [number, number, number],
       minAngle: number,
@@ -622,7 +691,7 @@ export class ArticulatedHumanoid {
       torqueNegScale = 1,
       swingLimits?: AsymmetricSwingLimits,
     ): ArticulatedJointSpec => {
-      const anchorWorld = restJoint.get(bone)!;
+      const anchorWorld = typeof anchor === 'string' ? restJoint.get(anchor)! : anchor;
       return {
         name,
         parent,
@@ -654,10 +723,10 @@ export class ArticulatedHumanoid {
         { posX: 0.70, negX: 0.65, posOther: 0.60, negOther: 0.60 }),
       mkJoint('head', B.NECK, B.HEAD, 'head', 'swingTwist', [0, 1, 0], -0.65, 0.65, 0.65, 65, 0.003, 0.0008, 1.0, 1.0,
         { posX: 0.70, negX: 0.65, posOther: 0.60, negOther: 0.60 }),
-      mkJoint('shoulderL', B.CHEST, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
+      mkJoint('shoulderL', B.CLAVICLE_L, B.UPPER_ARM_L, 'upperArmL', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
         { posX: 0.90, negX: 2.55, posOther: 2.50, negOther: 1.25 }),
       mkJoint('elbowL', B.UPPER_ARM_L, B.LOWER_ARM_L, 'lowerArmL', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003, 0.0008, 0.75, 1.0),
-      mkJoint('shoulderR', B.CHEST, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
+      mkJoint('shoulderR', B.CLAVICLE_R, B.UPPER_ARM_R, 'upperArmR', 'swingTwist', [0, -1, 0], -1.1, 1.1, 2.55, 110, 0.0025, 0.0008, 0.80, 1.0,
         { posX: 0.90, negX: 2.55, posOther: 1.25, negOther: 2.50 }),
       mkJoint('elbowR', B.UPPER_ARM_R, B.LOWER_ARM_R, 'lowerArmR', 'hinge', [1, 0, 0], -2.45, -0.06, 0, 75, 0.003, 0.0008, 0.75, 1.0),
       mkJoint('hipL', B.PELVIS, B.THIGH_L, 'thighL', 'swingTwist', [0, -1, 0], -0.65, 0.65, 2.10, 300, 0.0007, 0.0008, 1.0, 0.72,
@@ -671,8 +740,37 @@ export class ArticulatedHumanoid {
       mkJoint('kneeR', B.THIGH_R, B.SHIN_R, 'shinR', 'hinge', [1, 0, 0], 0.04, 2.45, 0, 220, 0.0010, 0.0008, 0.55, 1.12),
       mkJoint('ankleR', B.SHIN_R, B.FOOT_R, 'footR', 'swingTwist', [0, 0, 1], -0.45, 0.45, 0.80, 160, 0.0012, 0.0008, 1.0, 0.28,
         { posX: 0.80, negX: 0.35, posOther: 0.45, negOther: 0.45 }),
+      // R4: Wrists (palm bracing, push-ups, grab orientation)
+      mkJoint('wristL', B.LOWER_ARM_L, B.HAND_L, 'handL', 'swingTwist', [0, -1, 0], -0.35, 0.35, 1.25, 30, 0.006, 0.0012, 1.0, 0.85,
+        { posX: 1.25, negX: 1.25, posOther: 0.55, negOther: 0.45 }),
+      mkJoint('wristR', B.LOWER_ARM_R, B.HAND_R, 'handR', 'swingTwist', [0, -1, 0], -0.35, 0.35, 1.25, 30, 0.006, 0.0012, 1.0, 0.85,
+        { posX: 1.25, negX: 1.25, posOther: 0.45, negOther: 0.55 }),
+      // R4: Toes (metatarsophalangeal hinge: -X = toe dorsiflexion/heel-off, +X = plantarflexion/grip)
+      mkJoint('toeL', B.FOOT_L, B.TOE_L, toeAnchorL, 'hinge', [1, 0, 0], -1.05, 0.35, 0, 35, 0.008, 0.0015, 1.0, 0.45),
+      mkJoint('toeR', B.FOOT_R, B.TOE_R, toeAnchorR, 'hinge', [1, 0, 0], -1.05, 0.35, 0, 35, 0.008, 0.0015, 1.0, 0.45),
+      // R4: Clavicles (sternoclavicular: shrug & protraction/retraction; tight X axial roll prevents arm sag)
+      mkJoint('clavicleL', B.CHEST, B.CLAVICLE_L, clavAnchorL, 'swingTwist', [0, 1, 0], -0.35, 0.35, 0.35, 220, 0.0005, 0.0005, 1.0, 1.0,
+        { posX: 0.06, negX: 0.06, posOther: 0.35, negOther: 0.20 }),
+      mkJoint('clavicleR', B.CHEST, B.CLAVICLE_R, clavAnchorR, 'swingTwist', [0, 1, 0], -0.35, 0.35, 0.35, 220, 0.0005, 0.0005, 1.0, 1.0,
+        { posX: 0.06, negX: 0.06, posOther: 0.20, negOther: 0.35 }),
     ];
     this.joints = joints;
+
+    // Precompute topological joint order (parent-before-child) for `resetStanding()`
+    const placed = new Uint8Array(B.COUNT);
+    placed[B.PELVIS] = 1;
+    while (this.jointTopoOrder.length < joints.length) {
+      let progress = false;
+      for (let ji = 0; ji < joints.length; ji++) {
+        const j = joints[ji];
+        if (!placed[j.child] && placed[j.parent]) {
+          this.jointTopoOrder.push(ji);
+          placed[j.child] = 1;
+          progress = true;
+        }
+      }
+      if (!progress) break;
+    }
 
     this.motorLoad = new Float32Array(joints.length);
     this.motors = joints.map((j) => ({
@@ -722,7 +820,8 @@ export class ArticulatedHumanoid {
     p0.frameAngVel.set(0, 0, 0);
     p0.inContact = false;
 
-    for (const j of this.joints) {
+    for (let k = 0; k < this.jointTopoOrder.length; k++) {
+      const j = this.joints[this.jointTopoOrder[k]];
       const a = this.bodies[j.parent];
       const b = this.bodies[j.child];
       b.quat.copy(qYaw);
@@ -965,8 +1064,8 @@ export class ArticulatedHumanoid {
     kdHeight = 28,
     maxTorque = 260,
   ): boolean {
-    const lIn = this.bodies[B.FOOT_L].inContact;
-    const rIn = this.bodies[B.FOOT_R].inContact;
+    const lIn = this.bodies[B.FOOT_L].inContact || this.bodies[B.TOE_L].inContact;
+    const rIn = this.bodies[B.FOOT_R].inContact || this.bodies[B.TOE_R].inContact;
     const a = this.groundAssist;
     if (!lIn && !rIn) {
       a.active = false;
@@ -1223,8 +1322,9 @@ export class ArticulatedHumanoid {
         this.integrateQuat(b.quat, b.angVel, h);
       }
 
-      // 2. Solve joint positional constraints + angular limits + force-limited motors
-      for (let i = 0; i < this.joints.length; i++) {
+      // 2. Solve joint positional constraints + angular limits + force-limited motors (topological order)
+      for (let k = 0; k < this.jointTopoOrder.length; k++) {
+        const i = this.jointTopoOrder[k];
         const j = this.joints[i];
         const m = this.motors[i];
         this.solveJointPosition(j, h);
@@ -1254,7 +1354,8 @@ export class ArticulatedHumanoid {
       }
 
       // 5. Re-enforce joint positions lightly after contacts to keep skeleton watertight
-      for (const j of this.joints) {
+      for (let k = 0; k < this.jointTopoOrder.length; k++) {
+      const j = this.joints[this.jointTopoOrder[k]];
         this.solveJointPosition(j, h);
       }
 
@@ -1338,15 +1439,21 @@ export class ArticulatedHumanoid {
 
     const lFoot = this.bodies[B.FOOT_L];
     const rFoot = this.bodies[B.FOOT_R];
-    res.leftFootContact = lFoot.inContact;
-    res.rightFootContact = rFoot.inContact;
+    const lToe = this.bodies[B.TOE_L];
+    const rToe = this.bodies[B.TOE_R];
+    const lIn = lFoot.inContact || lToe.inContact;
+    const rIn = rFoot.inContact || rToe.inContact;
+    res.leftFootContact = lIn;
+    res.rightFootContact = rIn;
 
-    if (lFoot.inContact && rFoot.inContact) {
-      res.supportCenter.addVectors(lFoot.pos, rFoot.pos).multiplyScalar(0.5);
-    } else if (lFoot.inContact) {
-      res.supportCenter.copy(lFoot.pos);
-    } else if (rFoot.inContact) {
-      res.supportCenter.copy(rFoot.pos);
+    const lSupport = lFoot.inContact ? lFoot.pos : lToe.inContact ? lToe.pos : lFoot.pos;
+    const rSupport = rFoot.inContact ? rFoot.pos : rToe.inContact ? rToe.pos : rFoot.pos;
+    if (lIn && rIn) {
+      res.supportCenter.addVectors(lSupport, rSupport).multiplyScalar(0.5);
+    } else if (lIn) {
+      res.supportCenter.copy(lSupport);
+    } else if (rIn) {
+      res.supportCenter.copy(rSupport);
     } else {
       res.supportCenter.addVectors(lFoot.pos, rFoot.pos).multiplyScalar(0.5);
     }
@@ -1386,20 +1493,22 @@ export class ArticulatedHumanoid {
     hips.position.copy(this.v1);
     hips.quaternion.copy(pelvisQuat);
 
+    // Compute interpolated world orientations for all 21 bodies first (independent of parent index order)
+    for (let i = 1; i < B.COUNT; i++) {
+      this.getInterpolatedTransform(i, alpha, this.v2, this.worldQuats[i]);
+    }
     for (let i = 1; i < B.COUNT; i++) {
       const b = this.bodies[i];
-      // Every body's world rotation, even unbound ones: a child's bone is posed relative to it.
-      this.getInterpolatedTransform(i, alpha, this.v2, this.worldQuats[i]);
+      if (!b.bone) continue;
       const bone = bones[b.bone];
       if (!bone) continue;
-      // Local quaternion = inv(parentWorldQuat) * bodyWorldQuat
-      this.q1.copy(this.worldQuats[b.parent]).invert().multiply(this.worldQuats[i]);
+      // Upper arms attach to `chest` in the 18-bone visual skeleton (absorbing clavicle motion)
+      const visParent =
+        i === B.UPPER_ARM_L || i === B.UPPER_ARM_R ? B.CHEST : b.parent;
+      this.q1.copy(this.worldQuats[visParent]).invert().multiply(this.worldQuats[i]);
       bone.quaternion.copy(this.q1);
     }
 
-    // Hands inherit forearm orientation cleanly
-    if (bones.handL) bones.handL.quaternion.identity();
-    if (bones.handR) bones.handR.quaternion.identity();
     root.updateMatrixWorld(true);
   }
 

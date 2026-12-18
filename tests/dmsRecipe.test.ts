@@ -44,7 +44,7 @@ describe('DMS poses', () => {
       rig.step(DT);
     }
     const cap = captureDmsPose(rig, 'captured');
-    expect(Object.keys(cap.joints)).toHaveLength(14);
+    expect(Object.keys(cap.joints)).toHaveLength(J.COUNT);
     expect(cap.joints.ELBOW_L![0]).toBeLessThan(-1.2); // bent toward −1.9
     expect(cap.joints.SHOULDER_R![0]).toBeLessThan(-0.6); // raised toward −1.2
   });
