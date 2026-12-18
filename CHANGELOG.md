@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### DMS BVH reference clips (realism plan R0.4)
+- **`src/physics/bvhRetarget.ts`:** `parseBvhClip(text)` parses BVH with three's `BVHLoader` (no DOM), maps CMU / Mixamo / Biovision / OpenSim bone names onto the 15 DMS bodies, and samples the 14 joint-local quaternions, a `DmsPose` (`samplePose`) or a visual rig (`poseBones`) at any time `t`. Limbs get a rest alignment so T-pose and A-pose clips retarget onto our hanging rest. `clip.compare(rig, reference)` returns per-joint geodesic angle error (rad) and the RMS; `jointAngleErrors` compares two clip frames. Exported from the characters kit. Tests: `tests/bvhRetarget.test.ts`.
+- **Studio A/B compare:** drop or pick a `.bvh` under "Reference clip (BVH)": the clip plays as A (or hidden, with A still simulated), B is compared against it every step, and the panel lists per-joint error, RMS and the worst joint. Facing yaw selector for clips that face the wrong way.
+
 ## 7.18.0
 
 ### DMS zero-assist learned balance policy & multi-core ARS trainer (realism plan R3.1)
