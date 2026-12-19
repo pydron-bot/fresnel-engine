@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.32.3
+
+### Illustrated DMS Practical Guide (12 live screenshots + visual walkthroughs)
+- **Visual DMS Guide (`docs/dms/GUIDE.md`, `docs/dms/images/*.png`):** Added 12 live screenshots captured from the Active Ragdoll / DMS Lab covering the Desktop Sandbox, Simplified phone view, R3 Zero-Assist mode, Pose Studio, Recipe Builder, R5 leg injury & lethal vs non-lethal shot reactions (`autoGetUp`, `shotRelax`, `writhe`, `bodyRelax`), R6 threat bracing, Character View with torque-load markers, A/B Compare + BVH clips, Tuner sliders + Event Log, and Fine Motor Inspector with 3D Rotate gizmo, plus a 4-layer Mermaid architecture diagram.
+
 ## 7.32.2
 
 ### CI timing flake fix for 21-body rig test
