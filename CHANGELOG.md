@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.52.1
+
+### Faster collider setup in large scenes
+- Build one hierarchy index per collider rebuild or reparent operation. Reuse the world transforms of shared parents during that operation and release the index afterward.
+- Add a repeatable scene setup benchmark and regression checks for nested transforms, stale edits and malformed graphs.
+
 ## 7.52.0
 
 ### Studio collider handles and walking contacts

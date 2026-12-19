@@ -1,6 +1,6 @@
 # Fresnel Engine
 
-**[7.52.0](CHANGELOG.md#7520)** · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/index.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
+**[7.52.1](CHANGELOG.md#7521)** · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/index.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
 
 [Studio and roadmap guide](docs/roadmap/README.md) · [Progress by milestone](ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
 

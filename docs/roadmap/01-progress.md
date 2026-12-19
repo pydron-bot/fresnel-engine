@@ -1,5 +1,18 @@
 # 01 · Project migration
 
+## 7.52.1 · Large scene setup
+
+When importing a scene with many colliders, call `collisionScene(doc)` once for the entire document. It builds one node index and reuses shared parent transforms during that call. After a transform edit, call it again to get fresh bounds. Earlier results retain their original values.
+
+```sh
+npm run build && node scripts/bench-hierarchy.mjs
+npm test -- tests/hierarchy.test.ts
+```
+
+The benchmark creates 250, 1,000 and 2,500 independent boxes and measures the construction of static collision bounds and the collision world. Each rebuild must return the expected number of boxes and the downward ray must hit `b0`. JSON parsing, rendering and verification are outside the measurements. See the [comparison on hive1](../../ENGINE_ROADMAP_PROGRESS.md#collider-setup).
+
+The hierarchy tests separately cover 1,500 children sharing one parent, a child-first chain of 12,000 nodes, malformed parent references and reparenting with preserved world poses.
+
 ## 7.49 integration
 
 Reject malformed archives and sort embedded assets deterministically. See `2c6949d` on the roadmap branch, integrated from `bae5515`.

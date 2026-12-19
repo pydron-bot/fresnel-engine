@@ -162,6 +162,7 @@ The cap applies at creation, resize and quality changes. It does not enlarge a s
 npm run typecheck
 npm test -- --minWorkers=2 --maxWorkers=3 --testTimeout=30000
 npm run build
+node scripts/bench-hierarchy.mjs
 npm run build:studio
 npm run build:demo
 npx playwright install chromium

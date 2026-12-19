@@ -2,7 +2,7 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Integrated preview · 7.52.0
+## Integrated preview · 7.52.1
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
 
@@ -16,6 +16,7 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | 7.50.1 | 86a4280 | Select High in Studio and repeatedly switch between Edit, Play and paused inspection. Compare the resource counts after every return to Edit. |
 | 7.51.0 | 07b948d, f9d2f4e · [Phone comparison](docs/roadmap/games.md#compare-phone-rendering) | Tap the blue camera button to cycle views. Run Curbside's third-person route with and without the weather demo's phone pixel cap. |
 | 7.52.0 | eff6865, db1034a · [Physics walkthrough](docs/roadmap/05-progress.md) | Open the lab wall in Studio, compare one-second walks, resize a collider and inspect contacts from a separate camera. |
+| 7.52.1 | 183514b · [Scene benchmark](docs/roadmap/01-progress.md) | Rebuild 250 to 2,500 colliders and verify the ray hit after each run. |
 
 | Track | In the 7.52 branch | Remaining validation or implementation | Commit |
 |---|---|---|---|
@@ -36,13 +37,25 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 
 ### Verification
 
-- 1,682 tests passed across 207 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
+- 1,685 tests passed across 207 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
 - Engine, examples, tests and standalone editor passed TypeScript checks. The library, Studio and showcase production builds passed. Vite still warns about chunks above 500 kB.
 - Chromium on hive1 exercised Studio with hardware WebGPU on NVIDIA Pascal and forced WebGL 2 via Vulkan. Checks included a 1.5× pixel ratio, panel dragging, touch-sized controls, GLB round trips, paused inspection, invalid checkpoints and Play isolation.
 - The 15-block lab loses three colliders, opens a three-waypoint path and catches up a client from 15 to 12 blocks after a dropped update. The exported scene reopened under the medium tier. The separate tailnet HTTP preview negotiated WebGL 2.
 - The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
 - These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
 - After the Tethered fixes, 241 focused tests passed with one skipped. A full 240-frame bot capture ran on both backends with a zero-light phone budget. The smoke test triggers a flash explicitly to exercise the same path independently of bot behavior.
+
+### Collider setup
+
+On hive1 with Node 24.22.2, the [benchmark](scripts/bench-hierarchy.mjs) compared the packaged 7.52.0 library with the 7.52.1 production build. Each number is the median of three runs in fresh processes. Each run used one warm-up and the median of five timed rebuilds.
+
+| Box colliders | 7.52.0 | 7.52.1 |
+|---:|---:|---:|
+| 250 | 5.66 ms | 1.76 ms |
+| 1,000 | 74.57 ms | 2.92 ms |
+| 2,500 | 468.62 ms | 5.32 ms |
+
+These times cover construction of static collision bounds and the collision world for independent boxes. Scene loading, frame rendering and the verification raycast are outside the timed interval.
 
 ### Rendering experiments
 
