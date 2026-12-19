@@ -1,3 +1,4 @@
+import { createPeople } from './people';
 import { pier } from './gate';
 import { forest } from './forest';
 import { createCoast, computeSunDirection } from './coast';
@@ -36,6 +37,17 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = buildHarbour(scene, doc);
+  const people = createPeople(scene, phone);
+  el('reaction').onclick = () => {
+    options.close();
+    const p = people.nearest();
+    travel('fly');
+    eye.set(p.x, 1.64, p.z + 4.1);
+    yaw = 0;
+    pitch = -0.19;
+    people.update(0, eye.x, eye.z);
+    people.shove();
+  };
   const gate = pier(scene, world);
   el('break').onclick = () => {
     gate.break();
@@ -126,6 +138,7 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      reacting: people.reacting,
       open: gate.open,
       fragments: gate.fragments,
       cells: trees.count,
@@ -211,6 +224,7 @@ async function launch() {
       hour = (hour + dt * 0.3) % 24;
       if (frames % 10 === 0) labels();
     }
+    people.update(dt, eye.x, eye.z);
     gate.update(dt);
     el('break').hidden = gate.open || mode !== 'walk' || Math.hypot(eye.x, eye.z + 9) > 5;
     trees.update(eye);
@@ -260,6 +274,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    people.dispose();
     gate.dispose();
     trees.dispose();
     coast.dispose();

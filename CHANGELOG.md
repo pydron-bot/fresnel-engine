@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.57.0
+
+### Walkers and balance reactions
+- Watch rigged pedestrians on the quay. Choose Test balance to follow an assisted DMS reaction to a chest impulse.
+
 ## 7.56.0
 
 ### Break the pier gate

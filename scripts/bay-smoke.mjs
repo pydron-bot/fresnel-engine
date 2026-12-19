@@ -74,6 +74,10 @@ try {
   await page.keyboard.press('Escape');
   await page.waitForFunction((n) => window.__fresnel.stats().frames > n + 8, result.frames);
   await shot('rain');
+  await page.tap('#menu');
+  await page.tap('#reaction');
+  await page.waitForFunction(() => window.__fresnel.stats().reacting > 0);
+  await shot('balance');
   assert.deepEqual(errors, []);
   console.log('Bay checks passed');
 } finally {
