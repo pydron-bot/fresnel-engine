@@ -26,6 +26,7 @@ const KIT_URBAN = new Set([
   'kits/urban/index.ts',
   'ai/roadGraph.ts',
   'ai/sidewalks.ts',
+  'ai/pedestrianAI.ts',
   'ai/traffic.ts',
   'ai/wildlifeAndDogs.ts',
   'ui/radar.ts',

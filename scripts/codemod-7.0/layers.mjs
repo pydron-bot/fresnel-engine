@@ -11,6 +11,7 @@ export const KIT_FILES = {
     'kits/urban/index.ts',
     'ai/roadGraph.ts',
     'ai/sidewalks.ts',
+    'ai/pedestrianAI.ts',
     'ai/traffic.ts',
     'ai/wildlifeAndDogs.ts',
     'ui/radar.ts',

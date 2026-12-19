@@ -49,39 +49,24 @@ Check off as they land and note the version. Suggested order is by value for the
 
 ### Engine
 
-- [ ] **P1. Event broadcast with ranges.** A small `ShockEvent` bus: `{ kind, pos, heardRange, seenRange, source }`, with a
-  table of kinds (gunshot, explosion, crash, siren, body, fire, weapon drawn, player sprinting at someone …). A person reacts
-  only if they heard it, or saw it (inside their sight cone and range). Cheap with the existing spatial hash (`src/ai/spatialHash.ts`).
-- [ ] **P2. Sight cone and awareness.** Front half-circle at long range, a short radius to the sides, nothing behind. Reuse
-  for the DMS `seen` flag: when a thrown object or car is a threat to a person, send `dms.send('threat', …)` with `seen`
-  from this test (R6 already treats the front hemisphere as seen; make the cone the single source of truth).
-- [ ] **P3. Per-person reaction delay.** Random delay per event kind (0.2–0.5 s for a shot), so crowds ripple. Almost free; do it with P1.
-- [ ] **P4. Decision rules as data.** One rule list per event kind (distance bands, on foot / vehicle, cause) returning a task;
-  a task chain runner (react → flee → phone). Keep data separate from `SidewalkCrowdSim` so a game supplies its own list.
-- [ ] **P5. Bravery types.** A few types (calm, tough, weak, gang, worker) with fight / flee odds by what the player holds
-  (fists, melee, firearm), group-courage and chase-after-crash flags. Curbside's 70 / 20 / 10 temper split becomes the default mix.
-- [ ] **P6. Anger meter and arguments.** Provocations (in the face, following, bump, horn) fill a meter in steps (mouth off,
-  square up, swing); leaving early ends it with a line. Needs a small barks / audio hook.
-- [ ] **P7. Attention scores.** What a person looks at: weighted by activity (walk / run / fight / flashy car / being hassled).
-  Drives head-look through the existing DMS `headLook`; also gives photo / film chances (flashy car, crash).
-- [ ] **P8. Scenario points with schedules.** Spots (smoke, lean, sit, sleep) with hour windows, a weather veto, and staggered
-  switch-over when the weather changes. Pairs with the day / night densities Curbside already has.
-- [ ] **P9. Director.** Per-kind timers that stage small events near the player (jaywalker, a crime, a reckless driver,
-  a pursuit that isn't yours), slowing down while the player is still. Check against the police / wanted systems first.
-- [ ] **P10. Despawn rules.** Delete people who fled a scene once far and unseen, and abandoned drivers beyond a distance.
-  Check the existing crowd budget before adding more.
-- [ ] **P11. Driver personality.** Skill and aggression scores per driver, feeding the traffic sim's lane-keeping, speed and
-  honking (`src/ai/traffic.ts`, `laneShift.ts`).
+- [x] **P1. Event broadcast with ranges.** (`v7.42.0`, `src/ai/pedestrianAI.ts` `ShockEventBus`) — 15 event kinds with `heardRange` / `seenRange`, backed by `SpatialHash2D`.
+- [x] **P2. Sight cone and awareness.** (`v7.42.0`, `checkSightCone()`) — front half-circle, `5 m` side radius, nothing behind unless heard; drives DMS `threat.seen` via `notifyVehicleThreatToDms()`.
+- [x] **P3. Per-person reaction delay.** (`v7.42.0`, `ShockEventBus` ripple queue) — seeded random delay per event kind so crowds ripple naturally.
+- [x] **P4. Decision rules as data.** (`v7.42.0`, `DEFAULT_DECISION_RULES`, `evaluateDecisionRules()`, `PedTaskChainRunner`) — data-driven task chains (`stare -> hurryOff`, `cower -> flee -> callCops`, `stare -> filmPhone`).
+- [x] **P5. Bravery types.** (`v7.42.0`, `DEFAULT_BRAVERY_PROFILES`) — `calm`, `tough`, `weak`, `gang`, `worker`, `guard` with fight/flee odds by held weapon, group courage, crash chase, and carjack refusal.
+- [x] **P6. Anger meter and arguments.** (`v7.42.0`, `AngerMeter`) — `inFace` / `following` / `bump` / `honk` / `insult` escalation (`mouthOff -> squareUp -> swing`), `wonArgument`, and `15%` `callCops` insult bark hook.
+- [x] **P7. Attention scores.** (`v7.42.0`, `selectAttentionTarget()`, `shouldStopForFlashyCarPhoto()`, `shouldFilmCrash()`) — weighted look-at selection driving DMS `headLook` plus photo/film rolls.
+- [x] **P8. Scenario points with schedules.** (`v7.42.0`, `ScenarioPointManager`, `isScenarioActiveAt()`) — hour windows, rain veto, and staggered `8 per 3 s` weather switch-over.
+- [x] **P9. Director.** (`v7.42.0`, `CityEventDirector`) — ambient scene timers running at half speed while the player stands still.
+- [x] **P10. Despawn rules.** (`v7.42.0`, `shouldDespawnFleeingPed()`, `shouldDespawnAbandonedDriver()`) — fleeing peds (`10 s` / `≥ 20 m` unseen) and abandoned drivers (`50%` > `10 m`).
+- [x] **P11. Driver personality.** (`v7.42.0`, `createDriverPersonality()`, optional `TrafficAgent.personality`) — skill/aggression `[0..10]`, speed/honk scales, and two radio genres.
 
 ### Curbside (data and tuning once the engine pieces exist)
 
-- [ ] **C1. Fill the tables for Curbside:** event ranges, bravery types per district, scenario spots per district (the five
-  districts in `crowdProfile.ts`), schedules by hour, rain walk.
-- [ ] **C2. Weapon-in-hand unease.** Walking holding a weapon makes people uneasy and move away before you aim at them
-  (the video's GTA VI point); a slung weapon doesn't. Needs a "holstered / slung / held" state on the player.
-- [ ] **C3. Armed civilians refusing carjackings.** Some drivers refuse or shoot back; ties to the existing armed 10 %.
-- [ ] **C4. Reaction to DMS events.** Nearby people look at a ragdolled person, react to a car coming at them (R6 `threat`
-  with `kind: 'vehicle'`), and the crowd ripple uses P3.
+- [x] **C1. Fill the tables for Curbside:** (`v7.42.0`, `examples/curbside-city/crowdProfile.ts`) — `CURBSIDE_BRAVERY_BY_DISTRICT`, `CURBSIDE_SHOCK_EVENT_OVERRIDES`, and `CURBSIDE_SCENARIO_SCHEDULES` for all five districts.
+- [x] **C2. Weapon-in-hand unease.** (`v7.42.0`, `emitWeaponUnease()`) — `'held'` triggers `weaponDrawn` unease; `'slung'` and `'holstered'` do not.
+- [x] **C3. Armed civilians refusing carjackings.** (`v7.42.0`, `resolveCarjackReaction()`) — returns `'comply' | 'refuse' | 'shootBack'` from bravery + armed state.
+- [x] **C4. Reaction to DMS events.** (`v7.42.0`, `applyAttentionToDms()`, `notifyVehicleThreatToDms()`) — bridges attention targets to `headLook`, vehicles to R6 `threat` using `checkSightCone()`, and `'ragdoll'` shock ripples.
 
 ## Open questions for Derek
 

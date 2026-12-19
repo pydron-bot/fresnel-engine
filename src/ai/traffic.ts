@@ -22,6 +22,7 @@ import { attribute, materialMetalness, materialRoughness, step, uniform, varying
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CarPartMaterial, carPartColor, instancePaint, PART, perPart, perPartEmissive } from '../assets/carShading';
 import { RoadGraph, type RoadEdge } from './roadGraph';
+import type { DriverPersonality } from './pedestrianAI';
 import { steerFlee } from './steering';
 import { SpatialHash2D } from './spatialHash';
 import { VEHICLE_SOLIDS, type CollisionWorld } from '../physics/collision';
@@ -244,6 +245,8 @@ export interface TrafficAgent {
   /** A stung driver (a stinger) stamps on the brake and sits this long more, s. */
   stall: number;
   trait: DriverTrait;
+  /** Optional GTA V-style driver personality (`src/ai/pedestrianAI.ts`, P11). */
+  personality?: DriverPersonality;
   laneOffset: number;
   overtaking: boolean;
   reactTimer: number;

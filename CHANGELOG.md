@@ -1,5 +1,23 @@
 # Changelog
 
+## 7.42.0
+
+### GTA V-class Pedestrian AI (`P1–P11` engine + `C1–C4` Curbside data & DMS bridge)
+- **New `src/ai/pedestrianAI.ts` (re-exported by `fresnel-engine/urban`, zero cross-kit imports):**
+  - **P1 & P3 (`ShockEventBus`):** 15 typed shock event kinds (`gunshot`, `explosion`, `crash`, `siren`, `deadBody`, `fire`, `weaponDrawn`, `playerSprint`, `carAlarm`, `honk`, `bump`, `fight`, `weirdPerson`, `ragdoll`, `vehicleThreat`) dispatched via `SpatialHash2D` with seeded per-person reaction delays so crowds ripple naturally.
+  - **P2 (`checkSightCone()`):** ~150° frontal vision (`cosHalfFov = 0.25`), `5 m` sideways peripheral awareness, nothing behind unless heard — single source of truth for event perception and DMS `threat.seen`.
+  - **P4 (`DEFAULT_DECISION_RULES`, `evaluateDecisionRules()`, `PedTaskChainRunner`):** Data-driven rule tables returning sequential task chains (`stare -> hurryOff`, `cower -> flee -> callCops`, `stare -> filmPhone`).
+  - **P5 (`DEFAULT_BRAVERY_PROFILES`):** `calm`, `tough`, `weak`, `gang`, `worker`, `guard` profiles with weapon-aware fight/flee odds, group courage, crash chase, and carjack refusal.
+  - **P6 (`AngerMeter`):** Provocation escalation (`inFace`, `following`, `bump`, `honk`, `insult`) through `mouthOff -> squareUp -> swing`, `wonArgument` when player walks away, and `15%` `callCops` insult bark hook.
+  - **P7 (`selectAttentionTarget()`, `shouldStopForFlashyCarPhoto()`, `shouldFilmCrash()`):** Activity-weighted look-at selection driving DMS `headLook` plus photo (`40%`) and crash-film (`25%`) rolls.
+  - **P8 (`ScenarioPointManager`, `isScenarioActiveAt()`):** Scheduled spots with hour windows, rain veto, and staggered `8 per 3 s` weather switch-over.
+  - **P9 (`CityEventDirector`):** Ambient event timers running at half speed while the player stands still.
+  - **P10:** Fleeing-ped (`10 s`, `≥ 20 m`, unseen) and abandoned-driver (`50%`, `≥ 10 m`) despawn rules.
+  - **P11 (`createDriverPersonality()`, optional `TrafficAgent.personality`):** Skill/aggression `[0..10]`, speed/honk scales, and favorite radio genres per driver archetype.
+  - **Structural DMS bridge (`applyAttentionToDms`, `notifyVehicleThreatToDms`, `emitWeaponUnease`):** Zero `kit:urban -> kit:characters` import edge.
+- **Curbside data tables (`examples/curbside-city/crowdProfile.ts` — C1–C4):** Added `CURBSIDE_BRAVERY_BY_DISTRICT`, `CURBSIDE_SHOCK_EVENT_OVERRIDES`, and `CURBSIDE_SCENARIO_SCHEDULES` across all five districts (`downtown`, `oldtown`, `arts`, `industrial`, `residential`).
+- **Docs & tests:** Checked off all P1–P11 & C1–C4 items in `docs/PEDESTRIAN_AI_TODO.md`; added `tests/pedestrianAI.test.ts` (**9/9 passed**).
+
 ## 7.41.0
 
 ### Game-ready `DmsBvhDriver`: active-ragdoll BVH locomotion + stumble/ragdoll/get-up/resume loop
