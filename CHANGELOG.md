@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.46.0
+
+### DMS integration and scene lifecycle
+- Integrated the DMS support and evaluation changes through 9d89fbb, including strict-zero checks, toe support and cancellation of stale scene loads. The learned balance handoff still fails its zero-assistance research target. Default weights are unchanged.
+
 ## 7.45.1
 
 ### Fix TETHER WebGPU/mobile stall & black screen (`examples/tethered/src/client/render.ts`, `main.ts`)
