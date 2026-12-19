@@ -28,6 +28,7 @@ import {
   float,
   Fn,
   texture,
+  texture3DLevel,
   fract,
   length,
   max,
@@ -401,7 +402,22 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   field.minFilter = field.magFilter = THREE.LinearFilter;
   field.needsUpdate = true;
   const fxNoise = (uv: THREE.Node<'vec2'>) => texture(field, uv.mul(1 / 128)).r;
-  const cloudSteps = phone ? 3 : 6;
+  // A repeatable, trilinearly filtered 3D density field. The cheap path needs no volume texture.
+  const volume = phone
+    ? undefined
+    : new THREE.Data3DTexture(
+        Uint8Array.from({ length: 32 ** 3 }, () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) >>> 24),
+        32,
+        32,
+        32,
+      );
+  if (volume) {
+    volume.format = THREE.RedFormat;
+    volume.wrapS = volume.wrapT = volume.wrapR = THREE.RepeatWrapping;
+    volume.minFilter = volume.magFilter = THREE.LinearFilter;
+    volume.needsUpdate = true;
+  }
+  const cloudSteps = phone ? 3 : 9;
   cloudMat.outputNode = Fn(() => {
     const dir = normalize(positionLocal).toVar();
     const horizonFade = smoothstep(0.015, 0.24, dir.y).toVar();
@@ -415,19 +431,38 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const densityAcc = float(0).toVar();
     const lightAcc = float(0).toVar();
 
+    const transmittance = float(1).toVar();
     // Multi-layer parallax march through the cloud slab for billowing volumetric depth.
     for (let i = 0; i < cloudSteps; i++) {
-      const hFrac = i / Math.max(1, cloudSteps - 1);
+      const hFrac = (i + 0.5) / cloudSteps;
+      if (volume) {
+        // Intersect the ray with successive slices at 160–225 m. Sample density again toward the sun.
+        const altitude = 160 + 65 * hFrac;
+        const distance = float(altitude).sub(cameraPosition.y).mul(projInv);
+        const samplePos = cameraPosition.xz.add(dir.xz.mul(distance)).mul(0.016).add(drift);
+        const uvw = vec3(samplePos.x, hFrac * 1.75, samplePos.y).mul(1 / 32);
+        const base = texture3DLevel(volume, uvw, float(0)).r;
+        const detail = texture3DLevel(volume, uvw.mul(3.7), float(0)).r;
+        const envelope = Math.sin(hFrac * Math.PI) ** 0.45;
+        const density = smoothstep(
+          coverage.sub(0.06),
+          coverage.add(0.24),
+          base.mul(0.74).add(detail.mul(0.26)),
+        ).mul(envelope);
+        const optical = density.mul(projInv).mul(1.1 / cloudSteps);
+        const shadow = texture3DLevel(volume, uvw.add(sunD.mul(0.019)), float(0)).r;
+        const visibility = exp(optical.negate()).toVar();
+        const weight = transmittance.mul(float(1).sub(visibility)).toVar();
+        densityAcc.addAssign(weight);
+        lightAcc.addAssign(weight.mul(float(1.3).sub(shadow.mul(0.79))).mul(0.62 + hFrac * 0.38));
+        transmittance.mulAssign(visibility);
+        continue;
+      }
       const layerScale = 1 + hFrac * 0.28;
       const p = baseUv.mul(layerScale).add(drift.mul(1 + hFrac * 0.25));
       const n1 = fxNoise(p.mul(1.15));
       const n2 = fxNoise(p.mul(2.45).add(vec2(17.3, 9.1)));
-      const shape = phone
-        ? n1.mul(0.68).add(n2.mul(0.32))
-        : n1
-            .mul(0.56)
-            .add(n2.mul(0.3))
-            .add(fxNoise(p.mul(5.1).sub(vec2(4.7, 13.2))).mul(0.14));
+      const shape = n1.mul(0.68).add(n2.mul(0.32));
       const slab = smoothstep(coverage, coverage.add(0.32), shape);
       // Higher layers carry a soft sunlit cap; lower layers hold denser undersides.
       const heightShade = mix(float(0.45), float(1.0), float(hFrac));
@@ -751,6 +786,7 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
       cloudMesh.removeFromParent();
       cloudGeo.dispose();
       field.dispose();
+      volume?.dispose();
       cloudMat.dispose();
       oceanMesh.removeFromParent();
       oceanGeo.dispose();

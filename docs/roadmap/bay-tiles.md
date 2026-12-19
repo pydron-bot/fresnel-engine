@@ -5,12 +5,19 @@
 ## Usage
 
 ```ts
-import { TileStream } from '../src/experimental/tileStream';
+import { TileStream } from 'fresnel-engine/experimental';
 
+const tileObjects = new Map<string, THREE.Object3D>();
 const tiles = new TileStream<THREE.Object3D>({
   load: (id, signal) => loadBayTile(id, signal), // honour `signal` if you can
-  mount: (id, data, lod) => scene.add(data), // synchronous
-  unmount: (id) => scene.remove(tileObjects.get(id)!),
+  mount(id, data) {
+    tileObjects.set(id, data);
+    scene.add(data);
+  },
+  unmount(id) {
+    scene.remove(tileObjects.get(id)!);
+    tileObjects.delete(id);
+  },
   concurrency: 4, // in-flight loads (default 4)
   capacity: 128, // mounted tiles (default 256)
 });

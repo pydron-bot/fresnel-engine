@@ -2,6 +2,41 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Fresnel Bay · 8.0.0
+
+[Tour the district](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Walkthrough and developer examples](docs/roadmap/bay.md)
+
+| Version | Revision | How to verify |
+|---|---|---|
+| 7.53.0 | 6ef88f4 | Travel the district in Tour, Walk or Fly. Open Options to export frame intervals. |
+| 7.54.0 | 7c3af0a | Change time and rain. Watch the sea, sky and shoreline respond. |
+| 7.55.0 | 12f22fb | Fly inland to load external tree cells. Check the mounted cell cap of 9 on Phone or 16 on High. |
+| 7.56.0 | 9fb2741 | Walk to the pier. Break the five boards into 30 fragments and cross the cleared path. |
+| 7.57.0 | 6a91c6c | Observe animated walkers and trigger a supervised shove with Test balance. |
+| 7.58.0–7.58.1 | 902cf08, b2b5bc6, 695c977 | Drive in traffic. Check wet grip, sustained suspension height and lane tracking. |
+| 7.59.0 | 7c726b0 | Edit a beacon in Studio and reopen the local preview with Save & explore Bay. |
+| 7.60.0 | 495ddbb | Share presence and the gate in two tabs. Restore a locally saved view. |
+| 7.61.0 | f4668ad | Launch Curbside and Tethered from the same rainy evening in Bay. |
+| 8.0.0 | [Release notes](CHANGELOG.md#800) | Inspect the expanded 804-node district and tiered cloud rendering. Compare the same 600-frame flight twice and export the results. |
+
+### Release checks and limits
+
+- Local suite on Node 24 passed 1,737 tests across 215 files. One mirror-symmetry check skips the asymmetric Tethered assault map. Engine, examples, tests and Studio passed TypeScript checks. Library, editor and showcase builds passed with bundle size warnings. A separate offline project installed the packed library, compiled the Bay example and exercised the exported runtime.
+- Chromium checks covered WebGPU and WebGL 2. The touch-sized WebGPU run added a node in Studio and loaded an 805-node preview. At 21:00 with 80% rain Curbside reported 0.6 grip and Tethered reported 0.792 cloud coverage. Local tabs shared the open gate and a separate WebSocket trial used the loopback relay.
+- The release is a GitHub milestone. Device qualification needs sustained physical phone and laptop runs. The development relay has no authentication or authoritative simulation. DMS reactions still use assistance. The experimental package and Studio remain in development.
+- Compared with the 7.52 snapshot below, the editor now handles the Bay district, streaming reads external cells, and presence uses real transport and interpolation. Dense-world stress tests, multi-tile terrain, broader authoring support and network latency trials remain open. The remaining items in the historical table still apply unless superseded above.
+
+### North Quay timing check
+
+One run per setting on hive1 in Chromium with NVIDIA Pascal hardware, a 1,100 × 650 viewport and a 60 Hz display target. Each JSON export matched its 600 recorded intervals after 90 warm-up frames. Phone denotes a graphics preset on the same desktop GPU. The runs check the comparison tool and have no mobile performance threshold.
+
+| Backend | Preset | Buffer | Mean FPS | p95 (ms) | Worst (ms) |
+|---|---|---|---:|---:|---:|
+| WebGPU | Phone | 858 × 507 | 60.0 | 17.4 | 20.8 |
+| WebGPU | High | 1,100 × 650 | 59.6 | 18.0 | 44.8 |
+| WebGL 2 | Phone | 858 × 507 | 60.0 | 17.4 | 30.7 |
+| WebGL 2 | High | 1,100 × 650 | 58.4 | 17.5 | 77.6 |
+
 ## Integrated preview · 7.52.1
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
@@ -35,7 +70,7 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | [13 · Weather](docs/roadmap/13-progress.md) | Restore seeded weather and apply wetness to Curbside visuals and grip on request | Calibrate local zones against rendered surfaces | 488dfc5 |
 | [14 · Replication](docs/roadmap/14-progress.md) | Acknowledge per-client baselines and recover after missing deltas | Real transport, interpolation and latency trials | a9908f2 |
 
-### Verification
+### Verification at 7.52.1
 
 - 1,685 tests passed across 207 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
 - Engine, examples, tests and standalone editor passed TypeScript checks. The library, Studio and showcase production builds passed. Vite still warns about chunks above 500 kB.

@@ -37,7 +37,7 @@ Derived values reuse `roadConditions` / `weatherCycle`:
   `examples/tethered/index.html?bay=1&hour=17&rain=0.5&autoplay`
   - `?autoplay` skips the menu and spectates a live bot match in first-person view.
   - **Observable effects:**
-    - Existing `GameSky` updates to `hour`, `rain`, increased `cloudCoverage` (`min(1, 0.36 + rain * 0.54)` on non-phone tiers), scaled baseline `sunIntensity` (`1.15 * sun`), scaled baseline `hemiIntensity` (`1.25 * fill`), and scaled `sun.shadow.intensity` (`shadowStrength * shadow`).
+    - Existing `GameSky` updates to `hour`, `rain`, increased `cloudCoverage` (`min(1, 0.36 + rain * 0.54)` with visible clouds on supported tiers), scaled baseline `sunIntensity` (`1.15 * sun`), scaled baseline `hemiIntensity` (`1.25 * fill`), and scaled `sun.shadow.intensity` (`shadowStrength * shadow`).
     - Debug handle: `window.__tether.bayWeather` exposes `{ enabled, requested, hour, rain, cloudCoverage, sunIntensity, hemiIntensity, shadowIntensity }`.
 
 ## Tests

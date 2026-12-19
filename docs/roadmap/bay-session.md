@@ -5,7 +5,7 @@ Small, validated presence and shared monotonic gate state session in [`src/exper
 ## API
 
 ```ts
-import { createBaySession } from '../src/experimental/baySession';
+import { createBaySession } from 'fresnel-engine/experimental';
 
 const session = createBaySession('bay-1'); // BroadcastChannel (same-origin tabs)
 // Or with optional WebSocket room relay:

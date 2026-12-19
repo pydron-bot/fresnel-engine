@@ -256,3 +256,17 @@ details input {
   border-radius: 7px;
   background: #132126;
 }
+#results {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: #c4dbdd;
+}
+#results li {
+  padding: 5px 0;
+}
+#results li:first-child {
+  color: #ffcf8a;
+}

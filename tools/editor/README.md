@@ -2,6 +2,14 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Edit Fresnel Bay
+
+[Open the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) or choose **Options → Edit in Studio** while exploring Bay. Search for `Beacon` in Scene, select a part, change its material, then choose **Save & explore Bay** in Scene. This opens the new district in the same browser. Choose **Options → Original district** to return to the built-in version. Export a project for a portable copy.
+
+The editor shows authored objects. Bay adds water, weather, streamed trees, pedestrians and traffic when you return. Keep streets clear of obstacles because traffic follows a fixed circuit. See the [walkthrough](../../docs/roadmap/bay.md) for storage and testing details.
+
+## Build and verify
+
 For individual development and verification steps after `npm ci`, run these commands from the repository root.
 
 ```bash

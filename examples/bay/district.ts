@@ -80,7 +80,7 @@ export function district(): SceneDocument {
   for (const [i, x] of [-22, -13, -5, 5, 13, 22].entries()) {
     const c = ['#f3936b', '#79bdb0', '#f8ce71', '#faf0d5', '#cf6952', '#64a0b4'][i];
     const h = [10, 6, 4, 4, 7, 12][i];
-    start('Harbour Row ' + (i + 1), x, 9);
+    start('Harbour Row ' + (i + 1), x, 10.1);
     part('Rear wall', c, 0, h / 2, 3, 7, h, 0.3, true);
     for (const s of [-1, 1]) {
       part('Side', c, s * 3.42, h / 2, 0, 0.2, h, 6, true);
@@ -124,6 +124,35 @@ export function district(): SceneDocument {
       part('Balcony', white, 0, y - 0.72, 0, 7.55, 0.22, 6.6);
     }
     part('Penthouse', white, 0.7, high + 0.7, 0, 4, 1.4, 4);
+  }
+  for (const x of [-23, -13, -7, 7, 13, 23]) {
+    start('Seafront bench ' + x, x, -7.62);
+    for (const side of [-1, 1]) {
+      part('Leg', dark, 0.82 * side, 0.24, 0, 0.08, 0.48, 0.6);
+      part('Back support', dark, 0.82 * side, 0.63, 0.25, 0.08, 0.78, 0.07);
+    }
+    part('Seat', timber, 0, 0.51, 0, 2.1, 0.1, 0.65, true);
+    for (let i = 0; i < 3; i++) part('Slat', timber, 0, 0.69 + i * 0.135, 0.2, 2.1, 0.1, 0.065);
+  }
+  for (const x of [-26, -17.5, -9, 9, 17.5, 26]) {
+    start('Cypress ' + x, x, 5.69);
+    part('Planter', '#af5740', 0, 0.33, 0, 0.86, 0.66, 0.86, true);
+    part('Rim', '#d7895f', 0, 0.64, 0, 0.96, 0.15, 0.96);
+    part('Trunk', '#6b4833', 0, 1.35, 0, 0.25, 1.35, 0.25);
+    for (let j = 0; j < 5; j++) {
+      const w = [1.2, 1.56, 1.33, 1.04, 0.62][j];
+      const n = part(
+        'Foliage',
+        ['#266148', '#307357', '#3f855c', '#539355', '#659e5d'][j],
+        0,
+        1.74 + j * 0.62,
+        0,
+        w,
+        0.91,
+        w,
+      );
+      n.rotation = [0, Math.sin(j * 0.3), 0, Math.cos(j * 0.3)];
+    }
   }
   start('Beacon', -20, -17);
   for (let i = 0; i < 9; i++) {

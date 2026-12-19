@@ -1,0 +1,78 @@
+# Fresnel Bay for 8.0
+
+[Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
+
+Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../../ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
+
+## Take a tour
+
+1. Start in **Tour**. Drag to look around in **Fly**, then move with the stick or WASD. Use the up and down buttons or E and Q to change height. Fly inland and back toward the lighthouse to watch the tree detail change.
+2. Choose **Walk** near the start of the tour. Approach the striped barrier by the pier until **Break gate** appears. Break it, look for the fragments and walk through the opening. The collision world and walking route update together.
+3. Use **Options → Test balance** to see the nearest pedestrian react. The controller uses physical assistance and a timed reset. For diagnostic comparisons, use the [DMS Workbench guide](workbench.md).
+4. Choose **Drive**. Steer with the stick or A and D, accelerate with W and brake or reverse with S. Compare dry pavement with 80% rain. Switch to **Walk** to leave the car.
+5. In **Options**, choose 21:00 and 80% rain. Launch **Curbside** to try the chase camera with reduced grip. Launch **Tethered** to compare the sky and lighting. Tethered does not add rain streaks. The ordinary game links keep their defaults.
+6. In **Options → Saved view & shared rooms**, choose **Save view**, move away and **Restore view**. This reloads the saved camera in Fly mode along with time, rain and gate state. Traffic, characters and loose fragments restart.
+
+## Edit the district
+
+Open **Options → Edit in Studio**. In **Scene**, search for `Beacon`, select a part and change its color. Clear the search, add a box and choose **Save & explore Bay**. Look for your change and try walking around it. Use **Options → Original district** to reopen the shipped layout.
+
+The district is a scene document. Studio displays authored nodes and colliders. Bay adds the sea, cloud field, tree cells, traffic and pedestrians at runtime. The shoreline, traffic route and gate have fixed positions. Moving a road mesh does not reroute traffic. The camera bookmark uses local storage. Studio uses separate IndexedDB entries for the working draft and the last Bay preview. Export a project before switching browsers, hosts or devices. An edited link alone does not transfer the scene.
+
+## Compare performance on one device
+
+Open [Phone](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=phone) or [High](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=high). For WebGL 2, add `&backend=webgl`. The result identifies the renderer actually used. Keep the tab visible, hold orientation steady and avoid input. To restart, choose **Options → Compare performance**.
+
+Each run uses the original district at 17:00 and 35% rain. The simulation advances by 1/60 s per frame along the same section of the tour. After 90 warm-up frames it measures 600 real frame intervals. **Save timings** exports the summary in `comparison` and the raw intervals in `comparisonMs`. The separate `samplesMs` array is a rolling trace. The last four summaries for this route and engine version stay in local browser storage when available.
+
+Read average FPS together with the p95 frame interval. For example, 16.7 ms is one refresh on a 60 Hz display. Higher p95 means slower frames near the tail. Browser scheduling and display limits are included. The dimensions in the result are the drawing buffer size. Use the same browser, power mode, viewport and backend for comparisons. Repeat three times after the device warms up. Save each JSON before changing tiers or reloading.
+
+For release qualification, repeat on a physical phone and gaming laptop. Check sustained play, orientation changes, background recovery, memory pressure and thermal slowdown. Repeat the [third-person weather route](games.md#compare-phone-rendering) separately. A Bay score cannot predict Curbside frame pacing.
+
+## Share a room
+
+Open Bay in two tabs on the same origin. Under **Options → Saved view & shared rooms** use the same room name and choose **Join room** in each tab. Move to see a cyan marker in the other tab. Break the gate in one tab and check the other. Connected peers share positions and latch the gate open. They run their own car and character simulations. The room has no persistent server state.
+
+For separate browsers, see the [trusted development relay](bay-session.md). The public showcase hosts static files only. The example relay has no authentication and must stay on a trusted network.
+
+## Build on the engine
+
+From a checkout with Node 24, run `npm ci` and `npm run dev`. Open `/bay/index.html` at the printed origin. The [entry point](../../examples/bay/main.ts) ties together the scene, camera, input, lighting and frame loop. The [district](../../examples/bay/district.ts) is shared with Studio.
+
+The opt-in game link can be parsed independently of the renderer. Apply the multiplier to the original ground grip each step to avoid accumulating the reduction.
+
+```ts
+import { bayLaunchWeather } from 'fresnel-engine/experimental';
+
+const weather = bayLaunchWeather('?bay=1&hour=21&rain=0.8');
+const grip = weather?.ground.grip ?? 1; // 0.6
+```
+
+The [compiled sample](../../tests/docs/bay.ts) combines a small tile cache, weather parsing and a same-origin room. Run it from an application at the showcase root, where `./bay-cells/0-0.json` is accessible. Call `frame` with seconds and XZ coordinates each tick. Use the returned peer positions and mounted data to draw the scene, then call `dispose()` when leaving. These APIs are experimental. Pin a tested Git revision.
+
+| Area | Example | Details |
+|---|---|---|
+| Sky and sea | [coast.ts](../../examples/bay/coast.ts) | [Density sampling, water and lighting](bay-coast.md) |
+| Streaming | [forest.ts](../../examples/bay/forest.ts) | [Priority, cancellation and LOD](bay-tiles.md) |
+| Fracture | [gate.ts](../../examples/bay/gate.ts) | [Collision and navigation](05-progress.md) |
+| Characters | [people.ts](../../examples/bay/people.ts) | [Locomotion, IK and balance](bay-people.md) |
+| Vehicles | [traffic.ts](../../examples/bay/traffic.ts) | [Lane tracking and grip](bay-traffic.md) |
+| Editing | [Studio](../../tools/editor/README.md) | [Project workflow](README.md) |
+| Presence | [room.ts](../../examples/bay/room.ts) | [Transport and limits](bay-session.md) |
+| Games | [bayWeather.ts](../../src/experimental/bayWeather.ts) | [Weather handoff](bay-garage.md) |
+
+## Reproduce the checks
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run build:studio
+npm run build:demo
+npx playwright install chromium
+node scripts/bay-smoke.mjs --phone --studio --games --rooms
+node scripts/bay-smoke.mjs --compare
+node scripts/bay-smoke.mjs --webgl --compare
+```
+
+The browser checks launch a visible Chromium window. On a headless Linux host with Vulkan, prefix each browser command with `xvfb-run -a`. Set `ROADMAP_SHOTS` to a directory for screenshots or `BAY_BASE` to a deployed showcase URL ending in a slash. The phone option uses a touch-enabled desktop browser at 852 × 320. Physical input, memory and temperature still require device testing.

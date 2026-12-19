@@ -193,6 +193,26 @@ try {
     assert.equal(after.hour, 21);
     console.log('Studio preview restored', after.nodes, 'nodes');
   }
+  if (process.argv.includes('--compare')) {
+    for (const tier of ['phone', 'high']) {
+      const url = base + 'bay/index.html?benchmark=1&tier=' + tier + (webgl ? '&backend=webgl' : '');
+      await page.goto(url);
+      await page.waitForFunction(() => window.__fresnel?.stats?.().comparison);
+      const report = (await state()).comparison;
+      console.log('Quay flight', JSON.stringify(report));
+      assert.equal(report.frames, 600);
+      assert.equal(report.warmup, 90);
+      assert.equal(report.tier, tier);
+      assert.ok(report.avgFps > 0 && report.p99 >= report.p95);
+      assert.equal(await page.locator('#results li').count(), tier === 'phone' ? 1 : 2);
+      await shot('comparison-' + tier);
+      const [capture] = await Promise.all([page.waitForEvent('download'), page.tap('#capture')]);
+      const data = JSON.parse(await readFile(await capture.path(), 'utf8'));
+      assert.deepEqual(data.comparison, report);
+      assert.equal(data.comparisonMs.length, 600);
+      assert.equal(Math.max(...data.comparisonMs), report.maxMs);
+    }
+  }
   assert.deepEqual(errors, []);
   console.log('Bay checks passed');
 } finally {

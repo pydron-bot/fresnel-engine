@@ -1,4 +1,6 @@
-# Fresnel 7.52 developer guide
+# Fresnel 8.0 developer guide
+
+[Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Follow the Bay walkthrough](bay.md) · [Compare device performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
 The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
 

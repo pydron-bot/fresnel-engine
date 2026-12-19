@@ -1,5 +1,6 @@
 import { loadDraft } from '../../tools/editor/autosave';
 import { groundAt } from '../../src/experimental/landscape';
+import { comparisonRecord, showComparison, warmup, sampleCount } from './comparison';
 import { roomMarkers } from './room';
 import { createTraffic } from './traffic';
 import { createPeople } from './people';
@@ -26,7 +27,10 @@ function message(text: string, ms = 3800) {
   if (ms) timer = window.setTimeout(() => (el('notice').textContent = ''), ms);
 }
 async function launch() {
-  const edited = params.has('edited');
+  let comparing = params.get('benchmark') === '1';
+  // Keep the measurement flag out of Studio, restored views and subsequent settings changes.
+  params.delete('benchmark');
+  const edited = !comparing && params.has('edited');
   const project = edited ? await loadDraft('bay-preview') : undefined;
   const doc = project?.scene ?? district();
   el('original').hidden = !edited;
@@ -44,12 +48,33 @@ async function launch() {
   const pipeline = await GamePipeline.create(scene, camera, {
     tier: tierFromUrlOrDevice(),
     container: el('view'),
+    settings: { lens: false, grade: 'vivid' },
     maxPixelRatioByTier: { phone: 1.2, low: 1.4 },
     onFatal: (s) => message(s, 0),
   });
   const phone = ['phone', 'low'].includes(pipeline.tier);
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
+  function cancelRun() {
+    if (!comparing) return;
+    comparing = false;
+    message('Comparison interrupted · Restart from Options');
+  }
+  document.addEventListener('pointerdown', cancelRun);
+  document.addEventListener('keydown', cancelRun);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) cancelRun();
+  });
+  showComparison(el('results'));
+  el('benchmark').onclick = () => {
+    const query = new URLSearchParams({ benchmark: '1', tier: pipeline.tier });
+    if (params.get('backend') === 'webgl') query.set('backend', 'webgl');
+    location.search = query.toString();
+  };
+  const samples: number[] = [];
+  let completed: ReturnType<typeof comparisonRecord> | undefined;
+  let measureWidth = 0,
+    measureHeight = 0;
   const harbour = await buildHarbour(scene, doc, project);
   const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
@@ -97,6 +122,11 @@ async function launch() {
   };
   hour = initParam('hour', 17, 23.9);
   rain = initParam('rain', 0, 1);
+  if (comparing) {
+    hour = 17;
+    rain = 0.35;
+    params.delete('resume');
+  }
   function labels() {
     el('clock').textContent =
       Math.floor(hour).toString().padStart(2, '0') +
@@ -135,6 +165,7 @@ async function launch() {
     mode = 'tour';
   function travel(next: string) {
     control.release();
+    if (frames) message('');
     if (next === 'walk') {
       let [x, z] = doc.spawn ?? [1, -5];
       if (mode === 'drive') {
@@ -236,11 +267,13 @@ async function launch() {
   };
   input('tier').value = pipeline.tier;
   input('tier').onchange = () => {
+    params.delete('resume');
     params.set('tier', input('tier').value);
     location.search = params.toString();
   };
   function stats() {
     return {
+      comparison: completed,
       version: ENGINE_VERSION,
       peers: room.count,
       nodes: doc.nodes.length,
@@ -270,9 +303,18 @@ async function launch() {
   el('capture').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(
-      new Blob([JSON.stringify({ ...stats(), samplesMs: timings.trace() }, null, 2)], {
-        type: 'application/json',
-      }),
+      new Blob(
+        [
+          JSON.stringify(
+            { ...stats(), samplesMs: timings.trace(), comparisonMs: completed ? samples : undefined },
+            null,
+            2,
+          ),
+        ],
+        {
+          type: 'application/json',
+        },
+      ),
     );
     a.download = 'fresnel-bay-' + ENGINE_VERSION + '.json';
     a.click();
@@ -313,7 +355,7 @@ async function launch() {
     }
     if (mode === 'tour' && (v.dx || v.dy || v.x || v.y)) travel('fly');
     if (mode === 'tour') {
-      const u = reduced ? 0 : (time / 82) % 1;
+      const u = comparing ? (Math.max(0, frames - warmup) / sampleCount) * 0.24 : reduced ? 0 : (time / 82) % 1;
       loop.getPointAt(u, eye);
       target.set(-10, 3, -12).lerp(new T.Vector3(0, 3, 6), clamp(Math.sin(u * Math.PI) * 1.7 - 0.43, 0, 1));
       camera.position.copy(eye);
@@ -369,7 +411,16 @@ async function launch() {
     const now = performance.now(),
       ms = last ? now - last : 0;
     last = now;
-    const dt = Math.min(0.05, ms / 1000);
+    const dt = comparing ? 1 / 60 : Math.min(0.05, ms / 1000);
+    if (comparing && frames === warmup) {
+      measureWidth = canvas.width;
+      measureHeight = canvas.height;
+    }
+    if (comparing && frames > warmup) {
+      if (document.hidden || ms <= 0 || measureWidth !== canvas.width || measureHeight !== canvas.height)
+        cancelRun();
+      else samples.push(ms);
+    }
     if (!options.open) {
       time += dt;
       update(dt);
@@ -387,7 +438,20 @@ async function launch() {
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
     frames++;
-    if (frames === 1 && (!edited || project)) message('');
+    if (comparing) {
+      if (frames === 1) message('Preparing comparison…', 0);
+      if (frames > warmup && frames % 12 === 0)
+        message('North Quay · ' + Math.floor((samples.length * 100) / sampleCount) + '%', 0);
+      if (samples.length === sampleCount) {
+        completed = comparisonRecord(pipeline.backendName, pipeline.tier, measureWidth, measureHeight, samples);
+        comparing = false;
+        time = 0.24 * 82;
+        message('');
+        showComparison(el('results'), completed);
+        options.showModal();
+        el('benchmark').scrollIntoView({ block: 'center' });
+      }
+    } else if (frames === 1 && (!edited || project)) message('');
     if (frames % 15 === 0) {
       el('location').textContent =
         mode === 'drive'

@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.0.0
+
+### Fresnel Bay and on-device graphics comparisons
+- Explore the waterfront from the showcase or edit its 804-node district in Studio. Medium through Ultra sample a 3D cloud field. Phone and Low use a three-layer sky.
+- Compare a fixed rainy flight on the same device. Read the last four results in Options or export 600 raw frame intervals for each run.
+- See the Bay walkthrough on the showcase homepage for the 7.53–8.0 walkthrough, verification steps and remaining device checks. The experimental package and trusted-room relay remain previews.
+
 ## 7.61.0
 
 ### Take Bay weather into Curbside and Tethered
