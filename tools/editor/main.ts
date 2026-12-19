@@ -783,30 +783,47 @@ async function boot() {
   };
 
   let inspection: ReturnType<typeof inspectFrame> | undefined;
+  const filter = el('probeFilter') as HTMLSelectElement;
   function clearProbe() {
     inspection?.dispose();
     inspection = undefined;
-    el('debugInfo').hidden = el('snapshot').hidden = true;
+    el('probePanel').hidden = el('snapshot').hidden = true;
     el('probe').setAttribute('aria-pressed', 'false');
   }
   function probe() {
     clearProbe();
     if (!preview?.sim.paused) return;
-    inspection = inspectFrame(preview);
+    const mode = filter.value;
+    inspection = inspectFrame(preview, mode === 'hit' || mode === 'selected' ? mode : 'all', picks);
     const { shapes, ray } = inspection.data;
     el('debugInfo').textContent =
       shapes.length +
-      ' colliders · ' +
+      (shapes.length === 1 ? ' collider · ' : ' colliders · ') +
       (ray.hit ? ray.hit.id + ' at ' + ray.hit.distance.toFixed(2) + ' m' : 'Ray clear for 48 m');
-    el('debugInfo').hidden = el('snapshot').hidden = false;
+    el('probePanel').hidden = el('snapshot').hidden = false;
     el('probe').setAttribute('aria-pressed', 'true');
   }
+  filter.onchange = () => {
+    if (inspection) probe();
+  };
   el('probe').onclick = () => (inspection ? clearProbe() : probe());
   el('snapshot').onclick = () => {
     if (inspection) download('fresnel-physics.json', JSON.stringify(inspection.data));
   };
   const propsFile = el('propsFile') as HTMLInputElement;
   let restoring = 0;
+  const hideProp = el('hideProp') as HTMLButtonElement;
+  const undoProp = el('undoProp') as HTMLButtonElement;
+  hideProp.onclick = () => {
+    if (!preview?.props || preview.sim.paused) return;
+    const { x, z } = preview.sim.player;
+    if (!preview.props.hideNearest(x, z)) notify('Move within 4 m of a streamed prop');
+    else notify('Prop hidden in Play');
+  };
+  undoProp.onclick = () => {
+    if (preview?.props && !preview.sim.paused)
+      notify(preview.props.restoreLast() ? 'Prop restored in Play' : 'No hidden props');
+  };
   el('saveProps').onclick = () => {
     if (preview?.props) download('fresnel-props.json', preview.props.checkpoint());
   };
@@ -827,6 +844,9 @@ async function boot() {
     }
   };
   function controls() {
+    hideProp.hidden = undoProp.hidden = !preview?.props;
+    hideProp.disabled = undoProp.disabled = !!preview?.sim.paused;
+    filter.value = 'all';
     el('saveProps').hidden = el('loadProps').hidden = !preview?.props;
     layout(!!preview);
     el('probe').hidden = !preview?.sim.paused;

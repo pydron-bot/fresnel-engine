@@ -267,7 +267,7 @@ header > * {
 .tab {
   display: none;
 }
-#debugInfo {
+#probePanel {
   position: absolute;
   z-index: 2;
   left: 12px;
@@ -277,9 +277,13 @@ header > * {
   padding: 8px;
   border-radius: 6px;
   max-width: 90%;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
-  pointer-events: none;
+}
+#probeFilter {
+  display: block;
+  color: #fff;
+  margin-bottom: 6px;
+  min-height: 38px;
 }
 #hud {
   pointer-events: none;
@@ -338,7 +342,7 @@ header > * {
   .grip,
   strong,
   aside,
-  .playing .tab {
+  .playing :is(.tab, #undo, #redo, #new, #open) {
     display: none;
   }
   main {

@@ -125,10 +125,11 @@ export class StreamedProps {
           distance = d;
         }
       }
-    if (!nearest) return;
+    if (!nearest) return false;
     this.undo.push(nearest.id);
     this.stream.invalidate(this.index.setHidden(nearest.id, true));
     this.idle = false;
+    return true;
   }
   restoreLast() {
     const id = this.undo.pop();
@@ -136,6 +137,7 @@ export class StreamedProps {
       this.stream.invalidate(this.index.setHidden(id, false));
       this.idle = false;
     }
+    return id !== undefined;
   }
   checkpoint() {
     return this.index.checkpoint(this.revision);

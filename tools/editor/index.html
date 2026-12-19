@@ -12,6 +12,8 @@
     ><button id="new">New</button><button id="open">Open</button><button id="save">Export</button
     ><input hidden type="file" id="file" accept=".json" /> <button id="play">▶ Play</button
     ><button id="step" disabled>Step</button><button id="stop" disabled>Stop</button>
+    <button id="hideProp" hidden>Hide nearby</button>
+    <button id="undoProp" hidden>Restore prop</button>
     <button id="saveProps" hidden>Save props</button>
     <button id="loadProps" hidden>Load props</button>
     <input type="file" hidden id="propsFile" accept=".json" />
@@ -85,7 +87,14 @@
       <button data-key="KeyS" aria-label="Back">↓</button><button data-key="KeyD" aria-label="Right">→</button
       ><button data-key="Space">Jump</button>
     </div>
-    <output id="debugInfo" hidden></output>
+    <div id="probePanel" hidden>
+      <select id="probeFilter" aria-label="Collider outlines">
+        <option value="all">All colliders</option>
+        <option value="selected">Scene selection</option>
+        <option value="hit">Ray hit only</option>
+      </select>
+      <output id="debugInfo"></output>
+    </div>
     <div id="hud" hidden></div>
     <nav aria-label="Transform tools">
       <button id="translate">Move</button><button id="rotate">Rotate</button><button id="scale">Scale</button

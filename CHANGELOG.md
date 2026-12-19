@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.50.0
+
+### Studio on touch screens and paused collider inspection
+- Hide and restore nearby streamed props using the Play toolbar. Controls stay disabled during pause.
+- Filter collider outlines by the editor selection or the current camera ray. The filter persists through Step and is recorded in each physics export. The camera ray always queries the full world.
+
 ## 7.49.0
 
 ### Portable Play checkpoints and consistent vehicle replays

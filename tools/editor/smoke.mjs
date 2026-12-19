@@ -112,7 +112,7 @@ try {
   const tick = async () => Number((await page.textContent('#hud')).match(/tick (\d+)/)[1]);
   const before = await tick();
   await page.click('#probe');
-  assert.match(await page.textContent('#debugInfo'), /colliders/);
+  assert.match(await page.textContent('#debugInfo'), /colliders?/);
   await page.click('#step');
   assert.equal(await tick(), before + 1);
   console.log('Runtime movement, pause and step verified');
@@ -284,6 +284,11 @@ try {
   await waitProps(1);
   await page.keyboard.press('u');
   await waitProps(2);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.click('#hideProp');
+  await waitProps(1);
+  await page.click('#undoProp');
+  await waitProps(2);
   console.log('Streamed props hide and restore verified');
   await page.click('#play');
   await page.click('#probe');
@@ -291,6 +296,17 @@ try {
   const physics = JSON.parse(await readFile(await probe.path(), 'utf8'));
   assert.equal(physics.shapes.length, 1);
   assert.equal(physics.tick, await tick());
+  assert.equal(physics.filter, 'all');
+  assert.ok(await page.isDisabled('#hideProp'));
+  await page.selectOption('#probeFilter', 'hit');
+  assert.equal(await tick(), physics.tick);
+  await page.click('#step');
+  const [filtered] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const result = JSON.parse(await readFile(await filtered.path(), 'utf8'));
+  assert.equal(result.tick, physics.tick + 1);
+  assert.equal(result.filter, 'hit');
+  assert.deepEqual(result.shapes.map((shape) => shape.id), result.ray.hit ? [result.ray.hit.id] : []);
+  await page.setViewportSize({ width: 1100, height: 720 });
   await page.click('#stop');
   const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   assert.deepEqual(JSON.parse(await readFile(await after.path(), 'utf8')), snapshot);

@@ -3,12 +3,16 @@ import { outline } from '../../src/experimental/spatial';
 import { traceRay } from '../../src/experimental/panel';
 import type { PlaySession } from './play';
 
+export type OutlineFilter = 'all' | 'hit' | 'selected';
+
 /** An immutable sample. Camera and runtime input stay untouched. */
-export function inspectFrame(play: PlaySession) {
+export function inspectFrame(play: PlaySession, filter: OutlineFilter, selected: ReadonlySet<string>) {
   const { camera, sim } = play;
   const direction = camera.getWorldDirection(new T.Vector3());
   const ray = traceRay(sim.collision, camera.position.toArray(), direction.toArray(), 48);
   const shapes = sim.doc.nodes.flatMap(({ id }) => {
+    if (filter === 'hit' && ray.hit?.id !== id) return [];
+    if (filter === 'selected' && !selected.has(id)) return [];
     const c = sim.collision.get(id);
     return c ? [{ id, ...outline(c) }] : [];
   });
@@ -35,7 +39,7 @@ export function inspectFrame(play: PlaySession) {
   overlay.renderOrder = 50;
   play.scene.add(overlay);
   return {
-    data: { tick: sim.ticks, ray, shapes },
+    data: { tick: sim.ticks, filter, ray, shapes },
     dispose() {
       overlay.removeFromParent();
       material.dispose();

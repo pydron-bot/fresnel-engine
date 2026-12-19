@@ -97,6 +97,20 @@ try {
   await page.click('#inspectTab');
   assert.ok(await page.isHidden('#props'));
   await shot('studio-mobile');
+  await page.click('#play');
+  await page.click('#play');
+  await page.click('#probe');
+  assert.match(await page.textContent('#debugInfo'), /^15 colliders/);
+  await page.selectOption('#probeFilter', 'selected');
+  const [filtered] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const frame = JSON.parse(await readFile(await filtered.path(), 'utf8'));
+  assert.equal(frame.filter, 'selected');
+  assert.deepEqual(frame.shapes.map((s) => s.id), ['-2/0']);
+  await page.selectOption('#probeFilter', 'hit');
+  await shot('studio-physics');
+  await page.click('#play');
+  assert.ok(await page.isHidden('#probePanel'));
+  await page.click('#stop');
   assert.deepEqual(errors, []);
   if (process.argv.includes('--games')) {
     await page.setViewportSize({ width: 880, height: 540 });
