@@ -49,13 +49,13 @@ export interface BalanceConfig {
   stepTriggerDist: number;
   /** Capture-point offset (m) below which a stepping character settles back to `'standing'`. Default `0.12` (was 0.09). */
   recoverDist: number;
-  /** SIMBICON sagittal COM position feedback gain `c_d` (rad/m). Default `0.55`. */
+  /** SIMBICON sagittal COM position feedback gain `c_d` (rad/m). Default `0.68`. */
   cdSagittal: number;
-  /** SIMBICON sagittal COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.24`. */
+  /** SIMBICON sagittal COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.30`. */
   cvSagittal: number;
-  /** SIMBICON coronal (lateral) COM position feedback gain `c_d` (rad/m). Default `0.50`. */
+  /** SIMBICON coronal (lateral) COM position feedback gain `c_d` (rad/m). Default `0.54`. */
   cdCoronal: number;
-  /** SIMBICON coronal (lateral) COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.22`. */
+  /** SIMBICON coronal (lateral) COM velocity feedback gain `c_v` (rad/(m/s)). Default `0.25`. */
   cvCoronal: number;
   /** Swing-leg lift dwell duration (s) before extending to plant. Default `0.13`. */
   liftDuration: number;
@@ -93,7 +93,7 @@ export interface BalanceConfig {
   /**
    * Anticipatory Postural Adjustment (APA) weight-shift unloading time (s) before lifting the swing foot on a
    * protective step. Real humans shift weight onto the stance leg (~0.15–0.25 s) before swing-foot liftoff;
-   * shortened automatically for high-speed emergency shoves. `0` disables APA. Default `0.18`.
+   * shortened automatically for high-speed emergency shoves. `0` disables APA. Default `0.21`.
    */
   apaDuration: number;
 }
@@ -204,7 +204,7 @@ interface IcpMeasure {
 
 /** Longest delay the history holds (s); longer settings are clamped. */
 export const BALANCE_SENSE_MAX_DELAY = 0.5;
-const SENSE_SLOTS = 64;
+const SENSE_SLOTS = 128; // holds >0.5 s at up to 240 Hz
 
 /**
  * Ring buffer of sensed whole-body state (COM, COM velocity, capture point, support centre, pelvis height), read
@@ -261,7 +261,7 @@ class SensorHistory {
    * deviation `noise` (m) on the COM and `4 * noise` (m/s) on its velocity, carried into the capture point.
    * Contacts and the rest of `out` are left as they are (the caller copies the current frame in first).
    */
-  read(frames: number, noise: number, out: ArticulatedSensors): void {
+  read(frames: number, noise: number, gravityAbs: number, out: ArticulatedSensors): void {
     const back = Math.min(Math.max(0, frames), this.count - 1);
     const i = ((this.head - back + SENSE_SLOTS) % SENSE_SLOTS) * 3;
     out.com.set(this.com[i], this.com[i + 1], this.com[i + 2]);
@@ -275,7 +275,7 @@ class SensorHistory {
       const dvx = this.gauss() * noise * 4;
       const dvz = this.gauss() * noise * 4;
       // Capture point = com + vel·√(h/g); move it with the noisy COM and velocity.
-      const k = Math.sqrt(Math.max(0.1, out.com.y - out.supportCenter.y) / 9.81);
+      const k = Math.sqrt(Math.max(0.1, out.com.y - out.supportCenter.y) / Math.max(1, gravityAbs));
       out.com.x += dx;
       out.com.z += dz;
       out.comVel.x += dvx;
@@ -398,17 +398,23 @@ export class BalanceController {
   }
 
   /**
-   * The sensed state as perceived `delay` seconds late with noise: `s` itself when both are off (so default
-   * behaviour is exactly the undelayed controller), otherwise `out` filled from the history.
+   * The sensed state as perceived `delay` seconds late with noise: `s` itself when both are off, otherwise `out`
+   * filled from the history.
    */
-  private perceive(s: ArticulatedSensors, delay: number, noise: number, out: ArticulatedSensors): ArticulatedSensors {
+  private perceive(s: ArticulatedSensors, delay: number, noise: number, gravityAbs: number, out: ArticulatedSensors): ArticulatedSensors {
     if (delay <= 0 && noise <= 0) return s;
     out.angularMomentum.copy(s.angularMomentum);
     out.leftFootContact = s.leftFootContact;
     out.rightFootContact = s.rightFootContact;
     out.totalMass = s.totalMass;
-    this.history.read(this.delayFrames(delay), noise, out);
+    this.history.read(this.delayFrames(delay), noise, gravityAbs, out);
     return out;
+  }
+
+  /** Discard any queued per-frame modifier requests (`addLean`, `addHipsOffset`, `addCrouch`, `blockStepsToward`). */
+  clearRequests(): void {
+    this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = this.crouch = 0;
+    this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = this.reqCrouch = 0;
   }
 
   /** Reset controller state to quiet `'standing'` balance. */
@@ -548,8 +554,9 @@ export class BalanceController {
     this.lastDt = safeDt;
     this.history.push(s);
     const noise = Math.max(0, this.sense.noise);
-    const sStep = this.perceive(s, this.sense.stepDelay, noise, this.stepView);
-    const sVol = this.perceive(s, this.sense.voluntaryDelay, noise, this.voluntaryView);
+    const gAbs = Math.max(1, Math.abs(rig.config.gravity));
+    const sStep = this.perceive(s, this.sense.stepDelay, noise, gAbs, this.stepView);
+    const sVol = this.perceive(s, this.sense.voluntaryDelay, noise, gAbs, this.voluntaryView);
     this.consumeRequests();
     const chest = rig.bodies[B.CHEST];
 

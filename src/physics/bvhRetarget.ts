@@ -153,6 +153,7 @@ export class BvhClip {
   readonly positionScale: number;
 
   private readonly parents: Int32Array;
+  private readonly boneOrder: number[];
   private readonly times: Float32Array;
   /** Per skeleton bone: frame-major quaternion values (x y z w), or null when the bone has no track. */
   private readonly rot: (Float32Array | null)[];
@@ -200,18 +201,21 @@ export class BvhClip {
     this.times = times;
     this.frames = times.length;
     this.frameTime = this.frames > 1 ? (times[this.frames - 1] - times[0]) / (this.frames - 1) : 0;
-    this.duration = times[this.frames - 1];
+    this.duration = Math.max(0, times[this.frames - 1] - times[0]);
     this.rootPos = rootPos;
     this.world = bones.map(() => new THREE.Quaternion());
 
     // Rest world positions: BVH rest rotations are identity, so they are summed offsets.
     const restPos = bones.map(() => new THREE.Vector3());
     const order = [...bones.keys()].sort((a, b) => depth(a, this.parents) - depth(b, this.parents));
+    this.boneOrder = order;
     for (const i of order) {
       restPos[i].copy(bones[i].position);
       if (this.parents[i] >= 0) restPos[i].add(restPos[this.parents[i]]);
     }
-    const hy = rootPos ? rootPos[1] : restPos[this.rootIndex].y;
+    // Use skeleton rest hips height (not frame 0 rootPos[1], which breaks crouched/prone/falling clips).
+    const restHy = restPos[this.rootIndex].y;
+    const hy = restHy > 1e-6 ? restHy : (rootPos ? rootPos[1] : 0);
     this.positionScale = hy > 1e-6 ? this.restHipsY / hy : 1;
 
     const lookup = this.resolveBones(opts.boneNames ?? {});
@@ -345,7 +349,7 @@ export class BvhClip {
 
   /**
    * Pose a visual rig's bones from the clip at `t` (hips world transform plus joint-local bone quaternions), the same
-   * data `ArticulatedHumanoid.poseHumanoidRig` writes. `origin` offsets the hips (x, z; y is the clip's own height).
+   * data `ArticulatedHumanoid.poseHumanoidRig` writes. `origin` offsets the hips in world space (`x`, `y`, `z`).
    */
   poseBones(bones: Readonly<Record<HumanoidBone, THREE.Object3D>>, t: number, origin?: THREE.Vector3, loop = true): void {
     const root = bones.root;
@@ -382,9 +386,10 @@ export class BvhClip {
   private computeWorld(t: number, loop: boolean): void {
     const { i0, f } = this.locate(t, loop);
     const i1 = Math.min(i0 + 1, this.frames - 1);
-    const n = this.boneNames.length;
-    // Bones come parent-before-child from BVHLoader (depth-first), so one pass suffices.
-    for (let i = 0; i < n; i++) {
+    const order = this.boneOrder;
+    // Walk cached topological parent-before-child order (handles arbitrary BVH bone ordering).
+    for (let k = 0; k < order.length; k++) {
+      const i = order[k];
       const v = this.rot[i];
       const q = this.world[i];
       if (v) {

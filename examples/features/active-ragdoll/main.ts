@@ -639,9 +639,8 @@ function resetActor(d: DemoActor, pos = d.home, opts: ResetActorOptions = {}): v
   if (!opts.skipGroundSnap) d.actor.update(0.016, 0, null, collisionFor(d));
 }
 
-/** Put the XPBD dummy away and clear hero reaction state before a Verlet-only quick scenario. */
-function enterVerletScenario(): void {
-  scenarioStarted();
+/** Deactivate the XPBD dummy and clear its active mode flags (shared across walk dismissal, Verlet scenarios & reset). */
+function deactivateXpbd(): void {
   xpbdActive = false;
   xpbdDmsEnabled = false;
   xpbdHybridEnabled = false;
@@ -651,6 +650,13 @@ function enterVerletScenario(): void {
   xpbdVisual.root.visible = false;
   waterMesh.visible = false;
   hidePresetProps();
+  if (!studio?.active) hero.actor.group.visible = true;
+}
+
+/** Put the XPBD dummy away and clear hero reaction state before a Verlet-only quick scenario. */
+function enterVerletScenario(): void {
+  scenarioStarted();
+  deactivateXpbd();
   envReactions.reset();
 }
 
@@ -1091,11 +1097,28 @@ const lab = createLab('active-ragdoll', [
   },
   {
     kind: 'toggle',
+    id: 'autoGetUp',
+    label: 'Auto get-up after falls (off = stay down / fatal)',
+    value: true,
+    onChange: (v) => {
+      xpbdDms.config.autoGetUp = v;
+    },
+  },
+  {
+    kind: 'toggle',
     id: 'learnedBalance',
-    label: 'Zero-assist learned balance + get-up (R3)',
+    label: 'Zero-assist learned balance (R3)',
     value: false,
     onChange: (v) => {
       xpbdDms.setLearnedBalance(v);
+    },
+  },
+  {
+    kind: 'toggle',
+    id: 'learnedGetUp',
+    label: 'Zero-assist learned get-up (R3)',
+    value: false,
+    onChange: (v) => {
       xpbdDms.setLearnedGetUp(v);
     },
   },
@@ -1424,7 +1447,7 @@ quickCss.textContent = `
   body.ar-simple .lab-bar > .lab-tiers,
   body.ar-simple .lab-bar > .lab-tier-select,
   body.ar-simple .lab-bar > select { display: none !important; }
-  body.ar-simple .touch-controls, body.ar-simple .tc-root { bottom: 108px !important; }
+  body.ar-simple .fe-touch-root { bottom: 108px !important; }
   @media (min-width: 721px) {
     .ar-quick { left: 50%; right: auto; transform: translateX(-50%); width: min(520px, calc(100vw - 24px)); }
   }
@@ -1551,10 +1574,7 @@ const loop = new EngineLoop({
         heroMovedAt = simTime;
         // Walking the hero dismisses the XPBD dummy, unless the inspector is holding it as a puppet.
         if (xpbdActive && !inspector?.holdsRig) {
-          xpbdActive = false;
-          xpbdVisual.root.visible = false;
-          waterMesh.visible = false;
-          hidePresetProps();
+          deactivateXpbd();
         }
       }
     }
@@ -1633,6 +1653,8 @@ const loop = new EngineLoop({
   },
   onRender(dt, alpha, emaMs) {
     for (const d of visibleActors()) d.actor.interpolate(alpha);
+    // Keep the Verlet hero hidden while the XPBD dummy occupies the same spawn spot in Sandbox mode.
+    if (!studio?.active) hero.actor.group.visible = !xpbdActive || Boolean(inspector?.holdsRig);
     // Simplified / Phone dock: shown in Simple view (or on compact screens with all sheets closed).
     const showQuick =
       !studio?.active &&

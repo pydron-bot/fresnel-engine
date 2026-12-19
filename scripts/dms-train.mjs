@@ -6,13 +6,13 @@
  *   npm run dms:train -- --gens 60 --pairs 48 --elite 16 --episodes 8 --max-impulse 40 --write-default
  *
  * Options:
- *   --gens N           Number of ARS generations (default: 60)
+ *   --gens N           Number of ARS generations (default: 80)
  *   --pairs N          Antithetic perturbation pairs per generation (default: 48 -> 96 candidates)
- *   --elite N          Top-k pairs kept per ARS update (default: 16)
- *   --episodes N       Episodes per candidate per generation (default: 8)
+ *   --elite N          Top-k pairs kept per ARS update (default: 10)
+ *   --episodes N       Episodes per candidate per generation (default: 6)
  *   --hidden N         Hidden layer width (0 = direct 36->18 tanh policy, default: 0)
- *   --sigma F          Perturbation std dev (default: 0.08)
- *   --lr F             ARS step size (default: 0.04)
+ *   --sigma F          Perturbation std dev (default: 0.22)
+ *   --lr F             ARS step size (default: 0.14)
  *   --max-impulse F    Target max push impulse in N·s (default: 40)
  *   --workers N        Worker threads (default: os.cpus().length)
  *   --seed S           Master PRNG seed (default: 42)
@@ -21,8 +21,9 @@
  *   --bvh FILE         Optional BVH mocap reference clip for DeepMimic-style pose imitation reward
  *   --style-weight F   Imitation reward weight per second (default: 0.6 when --bvh is set)
  *   --bvh-facing-yaw F Facing yaw rotation (rad) applied to the BVH clip (default: 0)
+ *   --allow-stale      Skip exiting when src/physics/*.ts is newer than dist/
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,16 @@ const distEntry = resolve(rootDir, 'dist/kits/characters/index.js');
 if (!existsSync(distEntry)) {
   console.error('Missing dist/kits/characters/index.js — run `npm run build` first.');
   process.exit(1);
+}
+if (!process.argv.includes('--allow-stale')) {
+  const distMtime = statSync(distEntry).mtimeMs;
+  const srcDir = resolve(rootDir, 'src/physics');
+  for (const f of readdirSync(srcDir)) {
+    if (f.endsWith('.ts') && statSync(resolve(srcDir, f)).mtimeMs > distMtime + 1000) {
+      console.error(`dist/kits/characters/index.js is older than src/physics/${f} — run \`npm run build\` first (or pass --allow-stale).`);
+      process.exit(1);
+    }
+  }
 }
 
 const {

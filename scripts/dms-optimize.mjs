@@ -3,17 +3,19 @@
  * `DmsSupervisor.tunables` (Step 5 / R7).
  *
  * Uses Augmented Random Search (ARS) in normalized [0..1] tunable space across all CPU cores
- * to optimize any subset of the ~120 named tunables (`teeter`, `fallOverWall`, `smartFall`,
- * `balance`, `getUp`, or custom `--keys`) against `runDmsBatch` stability and `runDmsRealism`.
+ * to optimize any subset of the 200+ named tunables (`teeter`, `fallOverWall`, `smartFall`,
+ * `balance`, `getUp`, `condition`, `anticipation`, or custom `--keys`) against `runDmsBatch` stability and `runDmsRealism`.
  *
  * Usage (build `dist/` first via `npm run build`):
  *   npm run dms:optimize -- --group teeter --scenarios ledge --runs 12 --gens 20 --out tuned-teeter.json
- *   npm run dms:optimize -- --group balance --scenarios shove,ledge --realism --runs 8 --gens 25
+ *   npm run dms:optimize -- --groups balance,getUp --scenarios shove,ledge --realism --runs 8 --gens 25
  *   npm run dms:optimize -- --keys teeter.leanAmount,teeter.edgeMargin --scenarios ledge --runs 12 --gens 15
  *
  * Options:
  *   --group NAME       Tunable prefix group (e.g. teeter, fallOverWallConfig, balance, getUp, shot, sense)
- *   --keys k1,k2,...   Explicit comma-separated tunable keys (overrides --group)
+ *   --groups g1,g2,... Comma-separated tunable prefix groups (overrides --group)
+ *   --keys k1,k2,...   Explicit comma-separated tunable keys (overrides --group / --groups)
+ *   --allow-stale      Skip the warning when src/physics/*.ts is newer than dist/
  *   --scenarios s1,s2  Batch scenarios to optimize against (default: shove,ledge)
  *   --realism          Include `runDmsRealism` score in the objective
  *   --min-assist       Penalize external assist work (J) in the objective
@@ -28,7 +30,7 @@
  *   --tune FILE        Optional starting tunable JSON file
  *   --out FILE         Write winning tunable overrides to JSON (compatible with `dms:batch --tune`)
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,6 +43,29 @@ const distEntry = resolve(rootDir, 'dist/kits/characters/index.js');
 if (!existsSync(distEntry)) {
   console.error('Missing dist/kits/characters/index.js — run `npm run build` first.');
   process.exit(1);
+}
+
+function checkDistFreshness(allowStale) {
+  const distMtime = statSync(distEntry).mtimeMs;
+  const srcDir = resolve(rootDir, 'src/physics');
+  let newest = 0;
+  let newestFile = '';
+  for (const f of readdirSync(srcDir)) {
+    if (!f.endsWith('.ts')) continue;
+    const m = statSync(resolve(srcDir, f)).mtimeMs;
+    if (m > newest) {
+      newest = m;
+      newestFile = f;
+    }
+  }
+  if (newest > distMtime + 1000) {
+    const msg = `dist/kits/characters/index.js is older than src/physics/${newestFile} — run \`npm run build\` first (or pass --allow-stale).`;
+    if (allowStale) console.warn(`WARN: ${msg}`);
+    else {
+      console.error(msg);
+      process.exit(1);
+    }
+  }
 }
 
 const {
@@ -63,6 +88,17 @@ function parseArgs(argv) {
 }
 
 const args = parseArgs(process.argv.slice(2));
+const KNOWN_FLAGS = new Set([
+  'group', 'groups', 'keys', 'scenarios', 'realism', 'min-assist', 'runs', 'gens', 'pairs', 'elite',
+  'sigma', 'lr', 'seed', 'workers', 'tune', 'out', 'allow-stale',
+]);
+for (const k of Object.keys(args)) {
+  if (!KNOWN_FLAGS.has(k)) {
+    console.error(`Unknown flag --${k}. Valid flags: ${[...KNOWN_FLAGS].map((f) => `--${f}`).join(', ')}`);
+    process.exit(1);
+  }
+}
+checkDistFreshness(args['allow-stale'] === true);
 const num = (k, d) => (args[k] !== undefined ? Number(args[k]) : d);
 const str = (k) => (typeof args[k] === 'string' ? args[k] : undefined);
 
@@ -95,7 +131,10 @@ if (str('tune')) {
 
 let targetKeys;
 if (str('keys')) {
-  targetKeys = str('keys').split(',').filter(Boolean);
+  targetKeys = str('keys').split(',').map((s) => s.trim()).filter(Boolean);
+} else if (str('groups')) {
+  const prefixes = str('groups').split(',').map((s) => s.trim()).filter(Boolean);
+  targetKeys = allKeys.filter((k) => prefixes.some((g) => k === g || k.startsWith(`${g}.`)));
 } else {
   const group = str('group') ?? 'teeter';
   targetKeys = allKeys.filter((k) => k === group || k.startsWith(`${group}.`));

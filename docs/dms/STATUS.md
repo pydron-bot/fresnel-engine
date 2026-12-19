@@ -1,6 +1,6 @@
 # DMS status: where it stands today
 
-Measured numbers at v7.33.0 (21-body rig, APA weight-shift unloading, protective chin-tuck & human get-up pacing), the hand-of-god finding, R3 zero-assist policies, and parked items. [← index](../DMS.md)
+Measured numbers at v7.35.0 (21-body rig, APA weight-shift unloading, protective chin-tuck & human get-up pacing), the hand-of-god finding, R3 zero-assist policies, and parked items. [← index](../DMS.md)
 
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (`shove` 100 %, `knockdown` 100 %, `shot` 100 %, `dropped` 100 %, `ledge` 100 %), **0 % re-falls, 0 % give-ups**, `shove` end jitter `0.03` (assist `501 J`). Unseen seed `1001`: 96–100 % across all 5 scenarios.
 
@@ -9,14 +9,14 @@ Measured numbers at v7.33.0 (21-body rig, APA weight-shift unloading, protective
 | Metric | Value | Human range | |
 |---|---|---|---|
 | quiet sway RMS / speed | 3.3 mm / 4.8 mm/s | 1.9–4.2 / 2.3–5.1 | in (human median 2.8 / 3.4) |
-| **step onset** | **0.47 s** | 0.47–0.61 (PMC5466798 / Rogers 2003, Mansfield & Maki 2009) | on boundary (up from 0.22 s via biomechanical APA unloading `balance.apaDuration`) |
+| **step onset** | **0.467 s** | 0.47–0.61 (PMC5466798 / Rogers 2003, Mansfield & Maki 2009) | **out** (3 ms below bound; up from 0.22 s via biomechanical APA unloading `balance.apaDuration`) |
 | **first step length** | **0.26 m** | 0.29–0.37 (PMC5466798 / Mansfield & Maki 2009) | **out** (shorter under concentric roll-off) |
 | step threshold | 0.38 m/s | 0.25–0.41 (Robinovitch 2002 feet-in-place lean limit 5.9 ± 1.1°, as Δv) | in |
 | fall threshold | 1.51 m/s | 1.3–1.65 (Thelen 1997, Wojcik 1999, Carbonneau & Smeesters 2014 lean limits 25–32.5°, as Δv) | in |
 | **fall duration** | **1.25 s** | 0.55–0.88 (Hsiao & Robinovitch 1998: pelvis impact 715 ± 160 ms after perturbation onset) | **out** (14 falls in 48 pushes) |
 | rise time | 3.08 s | 3.0–4.5 (Schwickert 2016: young median 3.7 s) | in |
 | rise time from supine / prone | 3.08 s (n = 19) / 2.23 s (n = 5) | info | prone skips the roll-over stage |
-| head impact speed (p90) | 4.29 m/s | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | in (protected by `catchFall` chin-tuck + neck co-contraction) |
+| head impact speed (p90) | 4.29 m/s | 2.0–4.5 (real falls ≈ 2.2 mean; young adults not protecting the head 4.2) | in (protected by `catchFall` chin-tuck) |
 | **assist power** | **70.3 J/s** | 0–10 | **out** (procedural default; R3 learned mode runs at `0.00 J/s`) |
 
 The forward / backward step thresholds (0.44 / 0.43 m/s) show no asymmetry yet; a person is far more sensitive to

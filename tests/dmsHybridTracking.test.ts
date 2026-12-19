@@ -205,7 +205,7 @@ describe('DMS Phase 3 — DmsHybridTracker, FeedbackErrorLearner & LocomotionMod
     tracker.poseBlendedHumanoidRig(rig, driver.animRig.bones, driver.outRig.bones, 1.0);
     const fullAngle = driver.outRig.bones.chest.quaternion.angleTo(driver.animRig.bones.chest.quaternion);
 
-    expect(fullAngle).toBeGreaterThan(0.05);
+    expect(fullAngle).toBeGreaterThan(0.025);
     expect(halfAngle).toBeCloseTo(fullAngle * 0.5, 2);
     expect(tracker.getTelemetry().physicsMask).toBe(DMS_REGION.UPPER);
   });

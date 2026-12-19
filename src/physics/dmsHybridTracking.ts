@@ -31,8 +31,8 @@ import { DMS_REGION } from './dmsSupervisor';
 const B = ARTICULATED_BODY;
 const J = ARTICULATED_JOINT;
 
-/** Map from the 14 articulated joints to their child `HumanoidBone` name in `rig.ts`. */
-const JOINT_TO_CHILD_BONE: readonly HumanoidBone[] = [
+/** Map from all 20 articulated joints to their child `HumanoidBone` name in `rig.ts` (`null` for physics-only joints). */
+const JOINT_TO_CHILD_BONE: readonly (HumanoidBone | null)[] = [
   'spine',
   'chest',
   'neck',
@@ -47,9 +47,15 @@ const JOINT_TO_CHILD_BONE: readonly HumanoidBone[] = [
   'thighR',
   'shinR',
   'footR',
+  'handL', // WRIST_L
+  'handR', // WRIST_R
+  null, // TOE_L
+  null, // TOE_R
+  null, // CLAVICLE_L
+  null, // CLAVICLE_R
 ];
 
-/** Map from the 14 articulated joints to their `DMS_REGION` bitmask. */
+/** Map from all 20 articulated joints to their `DMS_REGION` bitmask. */
 const JOINT_REGION: readonly number[] = [
   DMS_REGION.TORSO, // SPINE
   DMS_REGION.TORSO, // CHEST
@@ -65,6 +71,12 @@ const JOINT_REGION: readonly number[] = [
   DMS_REGION.LOWER, // HIP_R
   DMS_REGION.LOWER, // KNEE_R
   DMS_REGION.LOWER, // ANKLE_R
+  DMS_REGION.LEFT_ARM, // WRIST_L
+  DMS_REGION.RIGHT_ARM, // WRIST_R
+  DMS_REGION.LOWER, // TOE_L
+  DMS_REGION.LOWER, // TOE_R
+  DMS_REGION.TORSO, // CLAVICLE_L (always active so shoulder girdles stay upright in partialUpper & fullActive)
+  DMS_REGION.TORSO, // CLAVICLE_R
 ];
 
 export type HybridTrackingMode = 'partialUpper' | 'fullActive';
@@ -347,7 +359,7 @@ export class DmsHybridTracker {
     // 1. Capture incoming clip local quaternions (or identity rest)
     for (let i = 0; i < J.COUNT; i++) {
       const boneName = JOINT_TO_CHILD_BONE[i];
-      if (animBones && animBones[boneName]) {
+      if (boneName && animBones && animBones[boneName]) {
         this.targetQuats[i].copy(animBones[boneName].quaternion);
       } else {
         this.targetQuats[i].identity();
@@ -473,7 +485,7 @@ export class DmsHybridTracker {
     if (physicsMask & DMS_REGION.LOWER) {
       const pelvis = rig.bodies[B.PELVIS];
       const pelvisQuat = this.worldQuats[B.PELVIS];
-      rig.getInterpolatedTransform(B.PELVIS, alpha, this.v2, pelvisQuat);
+      rig.getInterpolatedTransform(B.PELVIS, alpha, this.v2, this.qTmp);
       this.v1.copy(pelvis.boneOriginLocal).applyQuaternion(pelvisQuat).add(this.v2);
       this.qTmp.copy(outBones.root.quaternion).invert();
       this.v1.sub(outBones.root.position).applyQuaternion(this.qTmp);
@@ -486,8 +498,11 @@ export class DmsHybridTracker {
     for (let i = 0; i < J.COUNT; i++) {
       if (!(JOINT_REGION[i] & physicsMask)) continue;
       const boneName = JOINT_TO_CHILD_BONE[i];
+      if (!boneName) continue;
       const j = rig.joints[i];
-      this.qPhys.copy(this.worldQuats[j.parent]).invert().multiply(this.worldQuats[j.child]);
+      // Visual rig attaches upper arms directly to chest (skipping physics-only clavicles).
+      const parentIdx = i === J.SHOULDER_L || i === J.SHOULDER_R ? B.CHEST : j.parent;
+      this.qPhys.copy(this.worldQuats[parentIdx]).invert().multiply(this.worldQuats[j.child]);
       outBones[boneName].quaternion.slerp(this.qPhys, w);
     }
 

@@ -89,16 +89,33 @@ const STORE_KEY = 'fresnel.dms.library.v1';
 const B = ARTICULATED_BODY;
 const JOINTS = DMS_JOINT_NAMES;
 
+import athleticStandUrl from '../../../docs/dms/references/athletic-stand.bvh?url';
+import cmu02WalkUrl from '../../../docs/dms/references/cmu/cmu-02_01-walk.bvh?url';
+import cmu02RunUrl from '../../../docs/dms/references/cmu/cmu-02_03-run.bvh?url';
+import cmu02JumpBalanceUrl from '../../../docs/dms/references/cmu/cmu-02_04-jump-balance.bvh?url';
+import cmu07WalkUrl from '../../../docs/dms/references/cmu/cmu-07_01-walk.bvh?url';
+import cmu49BalanceUrl from '../../../docs/dms/references/cmu/cmu-49_04-balance.bvh?url';
+
+/** Bundled reference BVH clips (one-tap load on desktop & iPhone without manual file download). */
+const BUNDLED_BVH_CLIPS: readonly { id: string; label: string; url: string }[] = [
+  { id: 'cmu-02_01-walk.bvh', label: 'CMU 02_01 — Walk', url: cmu02WalkUrl },
+  { id: 'cmu-02_03-run.bvh', label: 'CMU 02_03 — Run', url: cmu02RunUrl },
+  { id: 'cmu-02_04-jump-balance.bvh', label: 'CMU 02_04 — Jump / balance', url: cmu02JumpBalanceUrl },
+  { id: 'cmu-07_01-walk.bvh', label: 'CMU 07_01 — Walk (alt)', url: cmu07WalkUrl },
+  { id: 'cmu-49_04-balance.bvh', label: 'CMU 49_04 — Balance', url: cmu49BalanceUrl },
+  { id: 'athletic-stand.bvh', label: 'Synthetic — Athletic stand', url: athleticStandUrl },
+];
+
 /** Which tunable groups belong to a running behavior (for the live settings list). */
 function groupsFor(behavior: string): string[] {
   const map: Record<string, string[]> = {
-    balance: ['balance'],
+    balance: ['balance', 'sense'],
     shot: ['shot', 'bullets'],
     catchFall: ['catchFall'],
     smartFall: ['smartFall', 'catchFall'],
     bodyRollUp: ['rollUp'],
     bodyRelax: ['relax'],
-    getUp: ['getUp'],
+    getUp: ['getUp', 'supervisor'],
     electrocute: ['electrocute'],
     onFire: ['onFire'],
     writhe: ['writhe'],
@@ -115,6 +132,7 @@ function groupsFor(behavior: string): string[] {
     carried: ['carried'],
     fallOverWall: ['fallOverWall', 'fallOverWallConfig'],
     underwater: ['underwater'],
+    anticipate: ['anticipation'],
   };
   return map[behavior] ?? [];
 }
@@ -150,9 +168,9 @@ function injectStyles(): void {
       border-radius: 6px; padding: 3px 5px; font: inherit; font-size: 12px; }
     .st-phase select { background: #14202f; color: #eef4fc; border: 1px solid rgba(255,255,255,0.18); border-radius: 6px;
       padding: 3px 5px; font: inherit; font-size: 12px; }
-    .st-row button { background: #1b2a3e; color: #eef4fc; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
+    .st-row button, .st-row .st-btn { background: #1b2a3e; color: #eef4fc; border: 1px solid rgba(255,255,255,0.18); border-radius: 8px;
       padding: 5px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .st-row button.on { background: #2674d8; border-color: #79beff; }
+    .st-row button.on, .st-row .st-btn.on { background: #2674d8; border-color: #79beff; }
     .st-row input[type=number] { width: 70px; background: #14202f; color: #eef4fc; border: 1px solid rgba(255,255,255,0.18);
       border-radius: 6px; padding: 4px 6px; font: inherit; font-size: 12px; }
     .st-row input[type=range] { flex: 1; accent-color: #2674d8; }
@@ -211,6 +229,7 @@ export class DmsStudio {
   private liveGroups = '';
   private readonly lastActive = new Map<string, number>();
   private liveSettings: HTMLDivElement | null = null;
+  private liveBindings: { inp: HTMLInputElement; nameSpan: HTMLSpanElement; valSpan: HTMLSpanElement; key: string; show: () => void }[] = [];
   private draggingSlider = false;
 
   // pose studio
@@ -549,7 +568,10 @@ export class DmsStudio {
     if (this.mode === 'compare') {
       const s = this.score;
       const res = (x: typeof s.a) => `${x.fell ? `fell${x.stood >= 0 ? `, stood ${x.stood.toFixed(1)}s` : ''}` : 'stayed up'} · max ICP ${x.maxIcp.toFixed(2)}`;
-      this.live.textContent = `A: ${line(this.dmsA)}\n   ${res(s.a)}\nB: ${line(d)}\n   ${res(s.b)}`;
+      const aLine = this.refClip && this.showRef
+        ? `A: reference clip (${this.refName}, t=${(this.runTime % Math.max(1e-3, this.refClip.duration)).toFixed(2)}s)`
+        : `A: ${line(this.dmsA)}\n   ${res(s.a)}`;
+      this.live.textContent = `${aLine}\nB: ${line(d)}\n   ${res(s.b)}`;
       this.updateRefInfo();
       return;
     }
@@ -567,14 +589,17 @@ export class DmsStudio {
   // ---------------------------------------------------------------------------------------------- panel
 
   private buildPanel(): void {
+    const prevScroll = this.body.scrollTop;
     this.body.replaceChildren();
     this.live = el('div', 'st-live');
     this.liveSettings = null;
+    this.liveBindings = [];
     this.liveGroups = '';
     if (this.mode === 'character') this.buildCharacter();
     else if (this.mode === 'pose') this.buildPose();
     else if (this.mode === 'recipe') this.buildRecipe();
     else if (this.mode === 'compare') this.buildCompare();
+    this.body.scrollTop = prevScroll;
   }
 
   private presetSelect(onChange: (id: DmsPresetId) => void): HTMLSelectElement {
@@ -699,13 +724,15 @@ export class DmsStudio {
     }
     const key = [...groups].sort().join(',');
     if (key === this.liveGroups) {
-      for (const inp of host.querySelectorAll<HTMLInputElement>('input[data-key]')) {
-        const v = d.tunables.get(inp.dataset.key!);
-        if (Number(inp.value) !== v) inp.value = String(v);
+      for (const bind of this.liveBindings) {
+        const v = d.tunables.get(bind.key);
+        if (Number(bind.inp.value) !== v) bind.inp.value = String(v);
+        bind.show();
       }
       return;
     }
     this.liveGroups = key;
+    this.liveBindings = [];
     host.replaceChildren();
     const t = d.tunables;
     for (const g of [...groups].sort()) {
@@ -715,9 +742,14 @@ export class DmsStudio {
         const wrap = el('div', 'ctl');
         const lab = el('label');
         lab.title = `${k}\n${sp.description}\n(double-click to reset)`;
+        const nameSpan = el('span', undefined, `${sp.label}${t.get(k) !== t.defaultValue(k) ? ' •' : ''}`);
         const val = el('span', 'val');
-        const show = () => (val.textContent = `${t.get(k).toFixed(sp.step && sp.step >= 1 ? 0 : 3)}${sp.unit ? ` ${sp.unit}` : ''}`);
-        lab.append(el('span', undefined, `${sp.label}${t.get(k) !== t.defaultValue(k) ? ' •' : ''}`), val);
+        const show = () => {
+          const cur = t.get(k);
+          nameSpan.textContent = `${sp.label}${cur !== t.defaultValue(k) ? ' •' : ''}`;
+          val.textContent = `${cur.toFixed(sp.step && sp.step >= 1 ? 0 : 3)}${sp.unit ? ` ${sp.unit}` : ''}`;
+        };
+        lab.append(nameSpan, val);
         const inp = el('input');
         inp.type = 'range';
         inp.min = String(sp.min);
@@ -725,8 +757,9 @@ export class DmsStudio {
         inp.step = String(sp.step ?? (sp.max - sp.min) / 100);
         inp.value = String(t.get(k));
         inp.dataset.key = k;
+        const release = () => (this.draggingSlider = false);
         inp.onpointerdown = () => (this.draggingSlider = true);
-        inp.onpointerup = inp.onchange = () => (this.draggingSlider = false);
+        inp.onpointerup = inp.onpointercancel = inp.onblur = inp.onchange = release;
         inp.oninput = () => {
           t.set(k, Number(inp.value));
           show();
@@ -737,6 +770,7 @@ export class DmsStudio {
           show();
         };
         show();
+        this.liveBindings.push({ inp, nameSpan, valSpan: val, key: k, show });
         wrap.append(lab, inp);
         host.append(wrap);
       }
@@ -989,6 +1023,12 @@ export class DmsStudio {
         this.buildPanel();
       }, 'Save to the library'),
       this.button('Copy code', () => void this.copyRecipeCode(), 'Copy a dms.send(\'playRecipe\', …) line'),
+      this.button('Delete', () => {
+        this.library.recipes = this.library.recipes.filter((r) => r.name !== this.recipe.name);
+        this.saveLibrary();
+        this.recipe = JSON.parse(JSON.stringify(BUILTIN_DMS_RECIPES[0])) as DmsRecipe;
+        this.buildPanel();
+      }, 'Delete this saved recipe from the library'),
       this.button('Export', () => this.exportLibrary()),
     );
     b.append(play, this.row(this.checkbox('Loop', this.loopRecipe, (v) => (this.loopRecipe = v))));
@@ -1115,6 +1155,7 @@ export class DmsStudio {
     const { rig, dms } = this.o;
     rig.clearAllPins();
     rig.resetStanding(0, 0, 0, 0);
+    dms.resetCharacterState();
     dms.reset(0);
     this.runTime = 0;
     this.recipeIdle = 0;
@@ -1150,11 +1191,15 @@ export class DmsStudio {
   }
 
   private importLibrary(after: () => void): void {
+    // Attach the <input type="file"> to the panel DOM so iOS WebKit doesn't GC it before `onchange`.
     const inp = el('input');
     inp.type = 'file';
     inp.accept = 'application/json,.json';
+    inp.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';
+    const cleanup = () => inp.remove();
     inp.onchange = async () => {
       const f = inp.files?.[0];
+      cleanup();
       if (!f) return;
       try {
         const raw = JSON.parse(await f.text()) as Partial<Library>;
@@ -1167,6 +1212,7 @@ export class DmsStudio {
         if (this.live) this.live.textContent = `Import failed: ${(err as Error).message}`;
       }
     };
+    this.panel.append(inp);
     inp.click();
   }
 
@@ -1257,11 +1303,28 @@ export class DmsStudio {
       this.tagA.textContent = 'A · pinned';
       this.buildPanel();
     });
-    b.append(zone, this.row(pick, yaw, clear));
+    const bundled = el('select');
+    const placeholder = el('option', undefined, 'Load bundled clip…');
+    placeholder.value = '';
+    bundled.append(placeholder);
+    for (const c of BUNDLED_BVH_CLIPS) {
+      const op = el('option', undefined, c.label);
+      op.value = c.id;
+      bundled.append(op);
+    }
+    bundled.value = BUNDLED_BVH_CLIPS.some((c) => c.id === this.refName) ? this.refName : '';
+    bundled.title = 'Load one of the bundled CMU / reference BVH clips in one tap';
+    bundled.onchange = () => {
+      const picked = BUNDLED_BVH_CLIPS.find((c) => c.id === bundled.value);
+      if (!picked) return;
+      void this.loadReferenceUrl(picked.url, picked.id);
+    };
+    b.append(zone, this.row(bundled), this.row(pick, yaw, clear));
     b.append(this.row(
       this.checkbox('Show clip as A', this.showRef, (v) => {
         this.showRef = v;
         this.tagA.textContent = this.refClip && v ? 'A · reference clip' : 'A · pinned';
+        this.updateLive();
       }),
       this.checkbox('Loop clip', this.refLoop, (v) => (this.refLoop = v)),
     ));
@@ -1269,6 +1332,17 @@ export class DmsStudio {
     this.refInfo.style.whiteSpace = 'pre';
     b.append(this.refInfo);
     this.updateRefInfo();
+  }
+
+  private async loadReferenceUrl(url: string, name: string): Promise<void> {
+    if (this.refInfo) this.refInfo.textContent = `Loading ${name}…`;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.setReference(await res.text(), name);
+    } catch (err) {
+      if (this.refInfo) this.refInfo.textContent = `Could not load ${name}: ${(err as Error).message}`;
+    }
   }
 
   private async loadReferenceFile(f: File): Promise<void> {

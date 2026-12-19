@@ -206,6 +206,7 @@ export function validateDmsRecipe(recipe: DmsRecipe, poses: readonly DmsPose[] =
 }
 
 const JOINT_COUNT = ARTICULATED_JOINT.COUNT;
+const _up = new THREE.Vector3(0, 1, 0);
 
 /**
  * Plays a {@link DmsRecipe} (`send('playRecipe', …)`): per phase, blends the recipe's joints from where they were
@@ -242,7 +243,17 @@ export class RecipeBehavior implements DmsBehavior {
     for (const p of BUILTIN_DMS_POSES) this.poses.set(p.name, p);
     for (const p of msg.poses ?? []) this.poses.set(p.name, p);
     this.recipe = msg.recipe;
-    this.mask = DMS_RECIPE_REGION_MASK[msg.recipe.region];
+    const allowedMask = DMS_RECIPE_REGION_MASK[msg.recipe.region];
+    // Only claim regions for joints actually keyed by the recipe's phases, so untouched regions stay free for
+    // headLook, anticipation, shot, etc.
+    let usedMask = 0;
+    for (let p = 0; p < msg.recipe.phases.length; p++) {
+      const pose = this.poses.get(msg.recipe.phases[p].pose)!;
+      for (const jn of DMS_JOINT_NAMES) {
+        if (pose.joints[jn]) usedMask |= DMS_JOINT_REGION[jn] & allowedMask;
+      }
+    }
+    this.mask = usedMask;
     this.active = true;
     this.elapsed = 0;
     this.phase = 0;
@@ -251,7 +262,9 @@ export class RecipeBehavior implements DmsBehavior {
     for (let i = 0; i < JOINT_COUNT; i++) {
       const j = rig.joints[i];
       this.cur[i].copy(rig.bodies[j.parent].quat).invert().multiply(rig.bodies[j.child].quat);
-      this.drives[i] = DMS_JOINT_REGION[DMS_JOINT_NAMES[i]] & this.mask ? 1 : 0;
+      const jn = DMS_JOINT_NAMES[i];
+      const keyed = msg.recipe.phases.some((ph) => !!this.poses.get(ph.pose)?.joints[jn]);
+      this.drives[i] = keyed && (DMS_JOINT_REGION[jn] & allowedMask) ? 1 : 0;
     }
     this.enterPhase(0);
     this.pendingImpulse = !!msg.recipe.impulse;
@@ -300,7 +313,7 @@ export class RecipeBehavior implements DmsBehavior {
       const d = rec.impulse.dir;
       _v.set(d[0], d[1], d[2]);
       if (_v.lengthSq() > 1e-9) {
-        _v.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiplyScalar(rec.impulse.amount);
+        _v.normalize().applyAxisAngle(_up, yaw).multiplyScalar(rec.impulse.amount);
         rig.applyImpulseAtBody(ARTICULATED_BODY[rec.impulse.body], _v);
       }
     }

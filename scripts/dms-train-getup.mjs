@@ -6,9 +6,10 @@
  * with strictly `assist = 0` and clean handoff to `DmsLearnedBalanceController`.
  *
  * Usage:
+ *   npm run dms:train:getup -- --gens 80 --pairs 48 --elite 12 --episodes 6 --out getup-policy.json
  *   npm run dms:train:getup -- --gens 80 --pairs 48 --elite 12 --episodes 6 --write-default
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { availableParallelism, cpus } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,16 @@ const distEntry = resolve(rootDir, 'dist/kits/characters/index.js');
 if (!existsSync(distEntry)) {
   console.error('Missing dist/kits/characters/index.js — run `npm run build` first.');
   process.exit(1);
+}
+if (!process.argv.includes('--allow-stale')) {
+  const distMtime = statSync(distEntry).mtimeMs;
+  const srcDir = resolve(rootDir, 'src/physics');
+  for (const f of readdirSync(srcDir)) {
+    if (f.endsWith('.ts') && statSync(resolve(srcDir, f)).mtimeMs > distMtime + 1000) {
+      console.error(`dist/kits/characters/index.js is older than src/physics/${f} — run \`npm run build\` first (or pass --allow-stale).`);
+      process.exit(1);
+    }
+  }
 }
 
 const {
@@ -66,6 +77,7 @@ const numWorkers = Math.max(
   1,
   num('workers', typeof availableParallelism === 'function' ? availableParallelism() : cpus().length),
 );
+const outPath = typeof args.out === 'string' ? resolve(rootDir, args.out) : null;
 const writeDefault = args['write-default'] === true;
 const resume = args.resume === true;
 
@@ -269,6 +281,25 @@ console.log(
     `rise=${final2001.meanRiseSec.toFixed(2)}s, assist=${final2001.assistWork.toFixed(2)} J`,
 );
 
+if (outPath) {
+  writeFileSync(
+    outPath,
+    JSON.stringify(
+      {
+        kind: 'fresnel-dms-getup-policy',
+        version: 1,
+        hiddenDim,
+        weightBytes: template.weightBytes,
+        weightsB64: b64,
+        val1001: final1001,
+        val2001: final2001,
+      },
+      null,
+      2,
+    ),
+  );
+  console.log(`Wrote checkpoint to ${outPath}`);
+}
 if (writeDefault) {
   const srcPath = resolve(rootDir, 'src/physics/dmsGetUpPolicy.ts');
   const src = readFileSync(srcPath, 'utf8');

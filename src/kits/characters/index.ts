@@ -82,6 +82,7 @@ export {
 export {
   DmsSupervisor,
   DMS_REGION,
+  DMS_SUPERVISOR_PIN_SLOTS,
   DEFAULT_DMS_CONFIG,
   type DmsBehavior,
   type DmsBehaviorName,

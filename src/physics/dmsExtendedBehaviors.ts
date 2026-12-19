@@ -26,10 +26,12 @@ import {
 } from './articulatedBody';
 import type { ControllerPerformance } from './balanceController';
 import {
+  boxLocalToWorldDirXZ,
   DMS_REGION,
   dmsGroundHeightAt,
   dmsGroundUnderFeet,
   resolveDmsTarget,
+  worldToBoxLocalXZ,
   type DmsBehavior,
   type DmsBehaviorName,
   type DmsContext,
@@ -445,15 +447,17 @@ export class LeanBehavior implements DmsBehavior {
 // headLook
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface HeadLookMessage {
-  /** What to look at (point, moving object or getter). */
-  target: DmsTarget;
-  /** Seconds (default: until stopped). */
-  duration?: number;
-  /** Neck/head tone [0..1] (default 0.7). */
-  stiffness?: number;
-  stop?: boolean;
-}
+export type HeadLookMessage =
+  | {
+      /** What to look at (point, moving object or getter). */
+      target: DmsTarget;
+      /** Seconds (default: until stopped). */
+      duration?: number;
+      /** Neck/head tone [0..1] (default 0.7). */
+      stiffness?: number;
+      stop?: false;
+    }
+  | { stop: true; target?: DmsTarget; duration?: number; stiffness?: number };
 
 /** Turns the neck and head toward a target, within the neck's range. Yields to higher-priority torso owners. */
 export class HeadLookBehavior implements DmsBehavior {
@@ -674,11 +678,13 @@ export class WeaponState {
   }
 }
 
-export interface PointGunMessage {
-  target: DmsTarget;
-  duration?: number;
-  stop?: boolean;
-}
+export type PointGunMessage =
+  | {
+      target: DmsTarget;
+      duration?: number;
+      stop?: false;
+    }
+  | { stop: true; target?: DmsTarget; duration?: number };
 
 /** Aims the held weapon(s) at a target according to `WeaponState.mode`. */
 export class PointGunBehavior implements DmsBehavior {
@@ -708,12 +714,13 @@ export class PointGunBehavior implements DmsBehavior {
       this.active = false;
       return true;
     }
+    if (this.weapons.mode === 'none') return false;
     if (!this.active) this.aim.reset();
     this.target = msg.target;
     this.duration = msg.duration ?? Infinity;
     this.active = true;
     this.elapsed = 0;
-    return this.weapons.mode !== 'none';
+    return true;
   }
 
   canHandle(): number {
@@ -1086,25 +1093,29 @@ export class FallOverWallBehavior implements DmsBehavior {
       const h = top - g0;
       if (h < this.config.minHeight || h > this.config.maxHeight) continue;
       if (top > p.y + this.config.maxAbovePelvis) continue;
-      // Closest point of the footprint, and the direction to it.
-      const cx = THREE.MathUtils.clamp(p.x, bx.cx - bx.hx, bx.cx + bx.hx);
-      const cz = THREE.MathUtils.clamp(p.z, bx.cz - bx.hz, bx.cz + bx.hz);
-      const ex = cx - p.x;
-      const ez = cz - p.z;
-      const dist = Math.hypot(ex, ez);
+      // Closest point of the footprint in the box's rotated local XZ frame, then back to world space.
+      const loc = worldToBoxLocalXZ(bx, p.x, p.z, { x: 0, z: 0 });
+      const clx = THREE.MathUtils.clamp(loc.x, -bx.hx, bx.hx);
+      const clz = THREE.MathUtils.clamp(loc.z, -bx.hz, bx.hz);
+      const elx = clx - loc.x;
+      const elz = clz - loc.z;
+      const dist = Math.hypot(elx, elz);
       if (dist > best || dist < 1e-4) continue;
-      if ((ex * dx + ez * dz) / dist < 0.5) continue; // not in front
+      const wDir = boxLocalToWorldDirXZ(bx, elx, elz, { x: 0, z: 0 });
+      if ((wDir.x * dx + wDir.z * dz) / dist < 0.5) continue; // not in front
+      const wCl = boxLocalToWorldDirXZ(bx, clx, clz, { x: 0, z: 0 });
       best = dist;
       found = true;
-      this.edge.set(cx, top, cz);
-      // Across = outward face normal reversed (axis-aligned boxes): the face the pelvis is outside of by the
-      // most. Compare the exterior distances themselves; dividing them by the half extents picked the long
-      // face of a long thin wall even when the pelvis was off its end.
-      if (Math.abs(ex) > Math.abs(ez)) {
-        this.across.set(Math.sign(ex), 0, 0);
+      this.edge.set(bx.cx + wCl.x, top, bx.cz + wCl.z);
+      // Across = outward face normal reversed in box-local frame, rotated to world: compare the exterior distances
+      // themselves so a long thin wall doesn't pick the wrong face when the pelvis is off its end.
+      if (Math.abs(elx) > Math.abs(elz)) {
+        const wAcross = boxLocalToWorldDirXZ(bx, Math.sign(elx), 0, { x: 0, z: 0 });
+        this.across.set(wAcross.x, 0, wAcross.z);
         this.thickness = bx.hx * 2;
       } else {
-        this.across.set(0, 0, Math.sign(ez));
+        const wAcross = boxLocalToWorldDirXZ(bx, 0, Math.sign(elz), { x: 0, z: 0 });
+        this.across.set(wAcross.x, 0, wAcross.z);
         this.thickness = bx.hz * 2;
       }
     }
@@ -1657,16 +1668,18 @@ export class BalancerCollisionsReactionBehavior implements DmsBehavior {
 // carried
 // ---------------------------------------------------------------------------------------------------------------
 
-export interface CarriedMessage {
-  /** Where the carrier holds the pelvis (e.g. over the shoulder); point, moving object or getter. */
-  pelvis: DmsTarget;
-  /** Optional second hold point for the chest. */
-  chest?: DmsTarget;
-  /** Muscle tone while carried [0..1] (default 0.15: mostly limp). */
-  tone?: number;
-  duration?: number;
-  stop?: boolean;
-}
+export type CarriedMessage =
+  | {
+      /** Where the carrier holds the pelvis (e.g. over the shoulder); point, moving object or getter. */
+      pelvis: DmsTarget;
+      /** Optional second hold point for the chest. */
+      chest?: DmsTarget;
+      /** Muscle tone while carried [0..1] (default 0.15: mostly limp). */
+      tone?: number;
+      duration?: number;
+      stop?: false;
+    }
+  | { stop: true; pelvis?: DmsTarget; chest?: DmsTarget; tone?: number; duration?: number };
 
 /** Pin slots used while carried. */
 export const CARRIED_PIN_PELVIS = 6;

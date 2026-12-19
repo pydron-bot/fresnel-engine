@@ -398,6 +398,7 @@ export class ArticulatedHumanoid {
   private substepCount = 0;
   /** Per-probe share of half the body weight as a positional impulse for this substep (m·g·h² / 2 / 3). */
   private footWeightImpulse = 0;
+  private lastGravity = -9.81;
   /** Ground normal impulse per body from this substep's contact pass (for the end-of-substep torsion pass). */
   private readonly groundLambda = new Float64Array(B.COUNT);
   /** Pre-contact vertical velocity per body in the current substep (gates inelastic rebound clamp). */
@@ -1279,6 +1280,7 @@ export class ArticulatedHumanoid {
     const substeps = Math.max(1, Math.round(this.config.substeps));
     const h = safeDt / substeps;
     const gravity = env.gravity ?? this.config.gravity;
+    this.lastGravity = gravity;
     const groundFriction = env.groundFriction ?? this.config.friction;
     const heightAt = env.heightAt;
     const boxes = env.boxes;
@@ -1472,7 +1474,7 @@ export class ArticulatedHumanoid {
 
     // Instantaneous Capture Point (inverted pendulum): r_icp = com_xz + comVel_xz * sqrt(h_com / g)
     const hCom = Math.max(0.25, res.com.y - gY);
-    const gAbs = Math.max(1, Math.abs(this.config.gravity));
+    const gAbs = Math.max(1, Math.abs(this.lastGravity));
     const omegaInv = Math.sqrt(hCom / gAbs);
     res.capturePoint.set(
       res.com.x + res.comVel.x * omegaInv,

@@ -238,5 +238,40 @@ describe('DmsSupervisor review fixes (Phase 2)', () => {
     expect(stood).toBe(true);
     expect(rig.bodies[B.PELVIS].pos.y).toBeGreaterThan(1.0 + 0.7);
   });
+
+  it('review hardening: stopAll during electrocute keeps standing, grab respects handcuffs, unarmed pointGun stays inactive, condition/anticipation tunables exist', () => {
+    const { dms } = standing();
+    // stopAll during electrocute must not mark balance fallen
+    dms.send('electrocute', { duration: 1.5 });
+    dms.step(DT, FLAT);
+    dms.send('stopAll');
+    dms.step(DT, FLAT);
+    expect(dms.balance.state).not.toBe('fallen');
+    expect(dms.getTelemetry().activeBehaviors).toContain('balance');
+
+    // Manual grab refused while handcuffed
+    dms.send('configureConstraints', { handCuffs: true });
+    expect(dms.send('grab', { targetPoint: new THREE.Vector3(0.3, 1.4, 0.5) })).toBe(false);
+    dms.send('configureConstraints', { handCuffs: false });
+
+    // Unarmed pointGun returns false and does not leave pointGun armed
+    expect(dms.send('pointGun', { target: new THREE.Vector3(0, 1.4, 3) })).toBe(false);
+    dms.send('setWeaponMode', { mode: 'pistol' });
+    dms.step(DT, FLAT);
+    expect(dms.getTelemetry().activeBehaviors).not.toContain('pointGun');
+
+    // Condition & extended anticipation tunables registered
+    expect(dms.tunables.has('condition.fatigueRate')).toBe(true);
+    expect(dms.tunables.has('condition.recoveryRate')).toBe(true);
+    expect(dms.tunables.has('anticipation.bodyHalfWidth')).toBe(true);
+    expect(dms.tunables.has('anticipation.riseRate')).toBe(true);
+    expect(dms.tunables.has('anticipation.fallRate')).toBe(true);
+
+    // Condition NaN guard
+    dms.condition.applyFatigue('torso', Number.NaN);
+    dms.condition.load({ health: [Number.NaN], fatigue: [Number.NaN] });
+    expect(Number.isFinite(dms.condition.fatigueOf('torso'))).toBe(true);
+    expect(Number.isFinite(dms.condition.healthOf('head'))).toBe(true);
+  });
 });
 

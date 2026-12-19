@@ -91,7 +91,13 @@ export const DEFAULT_CONDITION_CONFIG: Readonly<ConditionConfig> = {
   fatigueTorqueLoss: 0.4,
 };
 
-const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+/** Precomputed region index (0..5) per joint (`ARTICULATED_JOINT`) to avoid `indexOf` in hot loops. */
+const CONDITION_JOINT_REGION_INDEX = new Uint8Array(J.COUNT);
+for (let i = 0; i < J.COUNT; i++) {
+  CONDITION_JOINT_REGION_INDEX[i] = CONDITION_REGIONS.indexOf(CONDITION_JOINT_REGION[i]);
+}
+
+const clamp01 = (x: number) => (Number.isFinite(x) ? (x < 0 ? 0 : x > 1 ? 1 : x) : 0);
 
 /** Subset of `LocomotionModifiers` this module drives. */
 export type ConditionLocomotion = Pick<LocomotionModifiers, 'injury' | 'injuredLeg' | 'fatigue'>;
@@ -137,6 +143,7 @@ export class DmsCondition {
 
   /** Add fatigue by hand (a sprint, a carried load). */
   applyFatigue(region: ConditionRegion, amount: number): void {
+    if (!Number.isFinite(amount)) return;
     const i = CONDITION_REGIONS.indexOf(region);
     this.fatigue[i] = clamp01(this.fatigue[i] + amount);
   }
@@ -157,7 +164,7 @@ export class DmsCondition {
     const load = this.regionLoad.fill(0);
     const n = Math.min(rig.motorLoad.length, CONDITION_JOINT_REGION.length);
     for (let j = 0; j < n; j++) {
-      const r = CONDITION_REGIONS.indexOf(CONDITION_JOINT_REGION[j]);
+      const r = CONDITION_JOINT_REGION_INDEX[j];
       if (rig.motorLoad[j] > load[r]) load[r] = rig.motorLoad[j];
     }
     const { saturationThreshold: th, fatigueRate, recoveryRate } = this.config;
@@ -174,9 +181,8 @@ export class DmsCondition {
    * minimum to 1, fatigue takes up to `fatigueTorqueLoss` of that, never going below the minimum.
    */
   torqueScaleForJoint(jointIndex: number): number {
-    const region = CONDITION_JOINT_REGION[jointIndex];
-    if (!region) return 1;
-    const r = CONDITION_REGIONS.indexOf(region);
+    if (jointIndex < 0 || jointIndex >= CONDITION_JOINT_REGION_INDEX.length) return 1;
+    const r = CONDITION_JOINT_REGION_INDEX[jointIndex];
     const { minTorqueScale: lo, fatigueTorqueLoss } = this.config;
     const s = (lo + (1 - lo) * this.health[r]) * (1 - fatigueTorqueLoss * this.fatigue[r]);
     return s < lo ? lo : s > 1 ? 1 : s;
@@ -211,8 +217,10 @@ export class DmsCondition {
 
   load(data: { health?: readonly number[]; fatigue?: readonly number[] }): void {
     for (let i = 0; i < CONDITION_REGIONS.length; i++) {
-      if (data.health?.[i] !== undefined) this.health[i] = clamp01(data.health[i]);
-      if (data.fatigue?.[i] !== undefined) this.fatigue[i] = clamp01(data.fatigue[i]);
+      const h = data.health?.[i];
+      if (h !== undefined && Number.isFinite(h)) this.health[i] = clamp01(h);
+      const f = data.fatigue?.[i];
+      if (f !== undefined && Number.isFinite(f)) this.fatigue[i] = clamp01(f);
     }
   }
 }

@@ -3,13 +3,13 @@
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 
-**Status:** `main` @ v7.32.0. **DMS workstream complete (R0–R7 landed).** All 5 steps of the learned motor core + automated training plan and all realism phases are in place: **R0** (all 10 realism ranges sourced from published literature; BVH reference clips + Studio A/B compare), **R1** (sensorimotor delay & noise), **R2** (directional torque caps, Hill torque-velocity, co-contraction, asymmetric swing cones), **R3** (zero-assist learned balance `2.95 KB` + learned get-up `3.9 KB` wired into `DmsSupervisor` via `useLearnedBalance` / `useLearnedGetUp` + Lab & phone toggles, BVH-style-guided retrain at `0.00 J` assist), **R4** (21-body / 20-joint rig `< 0.35 ms`/frame), **R5** (`DmsCondition` per-region damage & fatigue, shot damage, healthy-leg stepping bias & injured-knee flexion, hybrid tracker sync), **R6** (`dmsAnticipation.ts` TTI threat bracing, defensive crouch, step-blocking away from threats, arm head-guard, unseen-threat contrast, Tuner tunables), and **R7** (`dms:train --bvh` style rewards + clean-room `athletic-stand.bvh` + multi-core `npm run dms:optimize`).
+**Status:** `main` @ v7.35.0. **DMS workstream complete (R0–R7 landed) + full system review hardening.** All 5 steps of the learned motor core + automated training plan and all realism phases are in place: **R0** (all 10 realism ranges sourced from published literature; 5 real CMU + synthetic BVH reference clips + Studio A/B compare with one-tap bundled clip picker & iOS-safe file picker), **R1** (sensorimotor delay & noise), **R2** (directional torque caps, Hill torque-velocity, co-contraction, asymmetric swing cones), **R3** (zero-assist learned balance `2.95 KB` + learned get-up `3.9 KB` wired into `DmsSupervisor` via `useLearnedBalance` / `useLearnedGetUp` + Lab & phone toggles, BVH-style-guided retrain at `0.00 J` assist), **R4** (21-body / 20-joint rig `< 0.35 ms`/frame), **R5** (`DmsCondition` per-region damage & fatigue, shot damage, healthy-leg stepping bias & injured-knee flexion, hybrid tracker sync), **R6** (`dmsAnticipation.ts` TTI threat bracing, defensive crouch, step-blocking away from threats, arm head-guard, unseen-threat contrast, Tuner tunables), and **R7** (`dms:train --bvh` style rewards + clean-room `athletic-stand.bvh` + multi-core `npm run dms:optimize`).
 
 **Architecture:** Low-level zero-assist motor skills (`DmsLearnedBalanceController`, `DmsLearnedGetUpController`) run as tiny deterministic `TinyMlpPolicy` networks (`< 4 KB`, `< 0.01 ms`), while `DmsSupervisor` remains the procedural director for high-level behaviors, damage/anticipation, and upper-body overlays. See [ROADMAP.md](dms/ROADMAP.md) and [REALISM_PHASES.md](dms/REALISM_PHASES.md).
 
-**What it is:** a 21-body XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
-motors; a Faloutsos-style supervisor (`DmsSupervisor`) arbitrating 36+ behaviors over body-region masks; SIMBICON balance
-with capture-point stepping and sensorimotor delay; hybrid clip tracking; a tiny learned policy; poses and recipes as
+**What it is:** a 21-body / 20-joint XPBD articulated humanoid (`ArticulatedHumanoid`) with force-limited, implicitly damped joint
+motors; a Faloutsos-style supervisor (`DmsSupervisor`) arbitrating 25 behaviors over body-region masks (213+ tunables across 58 groups); SIMBICON balance
+with capture-point stepping and sensorimotor delay; hybrid clip tracking; tiny learned policies; poses and recipes as
 data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-compile tier budgets.
 
 **Phase names.** Three numberings appear in history; these prefixes keep them apart:
@@ -24,16 +24,16 @@ data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-co
 
 | I want to… | Read | Size |
 |---|---|---|
-| **set up DMS, author animations/behaviors, and get good results** | [GUIDE.md](dms/GUIDE.md) | 220 lines |
-| understand how it fits together: files, supervisor rules, pin slots | [ARCHITECTURE.md](dms/ARCHITECTURE.md) | 66 |
-| tune a setting, run the batch runner, optimize/train policies, use the lab | [TOOLS.md](dms/TOOLS.md) | 135 |
-| see the current numbers and the "hand of god" finding | [STATUS.md](dms/STATUS.md) | 45 |
-| know what is left, and in what order | [ROADMAP.md](dms/ROADMAP.md) | 64 |
-| work on a realism phase (R0–R7): scope and "done when" | [REALISM_PHASES.md](dms/REALISM_PHASES.md) | 82 |
-| know what was built and when | [HISTORY.md](dms/HISTORY.md) | 42 |
-| find mocap, measurement or muscle data and its licence | [DATA_SOURCES.md](dms/DATA_SOURCES.md) | 34 |
-| follow the project rules (branches, file classification, clean-room) | [CONVENTIONS.md](dms/CONVENTIONS.md) | 14 |
-| look up the source papers and the behavior taxonomy | [REFERENCE.md](dms/REFERENCE.md) | 31 |
+| **set up DMS, author animations/behaviors, and get good results** | [GUIDE.md](dms/GUIDE.md) | ~530 lines |
+| understand how it fits together: files, supervisor rules, pin slots | [ARCHITECTURE.md](dms/ARCHITECTURE.md) | ~63 |
+| tune a setting, run the batch runner, optimize/train policies, use the lab | [TOOLS.md](dms/TOOLS.md) | ~142 |
+| see the current numbers and the "hand of god" finding | [STATUS.md](dms/STATUS.md) | ~46 |
+| know what is left, and in what order | [ROADMAP.md](dms/ROADMAP.md) | ~74 |
+| work on a realism phase (R0–R7): scope and "done when" | [REALISM_PHASES.md](dms/REALISM_PHASES.md) | ~100 |
+| know what was built and when | [HISTORY.md](dms/HISTORY.md) | ~61 |
+| find mocap, measurement or muscle data and its licence | [DATA_SOURCES.md](dms/DATA_SOURCES.md) | ~64 |
+| follow the project rules (branches, file classification, clean-room) | [CONVENTIONS.md](dms/CONVENTIONS.md) | ~14 |
+| look up the source papers and the behavior taxonomy | [REFERENCE.md](dms/REFERENCE.md) | ~31 |
 
 ## Quick commands
 

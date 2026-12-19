@@ -9,6 +9,7 @@ import {
   type ArticulatedEnvironment,
   type ArticulatedHumanoid,
   type ArticulatedSensors,
+  type BoxCollider3D,
 } from './articulatedBody';
 import type { BalanceController, ControllerPerformance } from './balanceController';
 import type { DmsTune } from './dmsTune';
@@ -222,6 +223,46 @@ export function resolveDmsTarget(target: DmsTarget, out: THREE.Vector3): THREE.V
 }
 
 /**
+ * Transform a world-space horizontal point `(x, z)` into a box's local XZ frame (matching Three.js `+yaw` about `+Y`).
+ * Writes `{ x, z }` into `out` with zero allocation.
+ */
+export function worldToBoxLocalXZ(box: BoxCollider3D, x: number, z: number, out: { x: number; z: number }): { x: number; z: number } {
+  const dx = x - box.cx;
+  const dz = z - box.cz;
+  const yaw = box.yaw ?? 0;
+  if (yaw === 0) {
+    out.x = dx;
+    out.z = dz;
+    return out;
+  }
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  out.x = dx * c - dz * s;
+  out.z = dx * s + dz * c;
+  return out;
+}
+
+/**
+ * Transform a box-local horizontal vector `(lx, lz)` back into world XZ (matching Three.js `+yaw` about `+Y`).
+ * Writes `{ x, z }` into `out` with zero allocation.
+ */
+export function boxLocalToWorldDirXZ(box: BoxCollider3D, lx: number, lz: number, out: { x: number; z: number }): { x: number; z: number } {
+  const yaw = box.yaw ?? 0;
+  if (yaw === 0) {
+    out.x = lx;
+    out.z = lz;
+    return out;
+  }
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  out.x = lx * c + lz * s;
+  out.z = -lx * s + lz * c;
+  return out;
+}
+
+const _boxLocalTmp = { x: 0, z: 0 };
+
+/**
  * Walkable ground height at (x, z): the larger of the heightfield and the top of any box whose footprint
  * contains the point and whose top is at most `maxY` (so a box overhead doesn't count as ground).
  * Boxes with a `yaw` are tested in their own rotated footprint (same convention as the rig's box contacts).
@@ -234,19 +275,8 @@ export function dmsGroundHeightAt(env: ArticulatedEnvironment, x: number, z: num
       const b = boxes[i];
       const top = b.cy + b.hy;
       if (top <= g || top > maxY) continue;
-      let lx = x - b.cx;
-      let lz = z - b.cz;
-      const yaw = b.yaw ?? 0;
-      if (yaw !== 0) {
-        // World → box-local for a Three.js +yaw rotation about +Y.
-        const c = Math.cos(yaw);
-        const s = Math.sin(yaw);
-        const rx = lx * c - lz * s;
-        const rz = lx * s + lz * c;
-        lx = rx;
-        lz = rz;
-      }
-      if (Math.abs(lx) <= b.hx && Math.abs(lz) <= b.hz) g = top;
+      worldToBoxLocalXZ(b, x, z, _boxLocalTmp);
+      if (Math.abs(_boxLocalTmp.x) <= b.hx && Math.abs(_boxLocalTmp.z) <= b.hz) g = top;
     }
   }
   return g;

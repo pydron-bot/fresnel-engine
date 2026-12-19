@@ -38,11 +38,13 @@ import {
   type ArticulatedWater,
 } from './articulatedBody';
 import {
+  boxLocalToWorldDirXZ,
   DMS_BEHAVIOR_RULES,
   DMS_REGION,
   FixedStepClock,
   dmsGroundHeightAt,
   resolveDmsTarget,
+  worldToBoxLocalXZ,
   type DmsBehavior,
   type DmsBehaviorName,
   type DmsContext,
@@ -404,14 +406,19 @@ class BalanceBehavior implements DmsBehavior {
     this.active = true;
     this.elapsed = 0;
     this.learned.reset();
+    // Clear any stale balance requests accumulated while another base behavior ran.
     if (ctx.balance.state === 'fallen') ctx.balance.reset();
+    else ctx.balance.clearRequests();
   }
 
   step(ctx: DmsContext, dt: number): void {
     this.elapsed += dt;
     if (this.config.useLearnedBalance) {
       // Zero-assist learned motor core (R3.3): strictly internal joint torques, no external wrench.
-      this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, ctx.env.heightAt);
+      const env = ctx.env;
+      const pelvisY = ctx.rig.bodies[B.PELVIS].pos.y;
+      const groundAt = env.boxes?.length ? (x: number, z: number) => dmsGroundHeightAt(env, x, z, pelvisY + 0.3) : env.heightAt;
+      this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, groundAt);
       const pelvis = ctx.rig.bodies[B.PELVIS];
       const chest = ctx.rig.bodies[B.CHEST];
       const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
@@ -992,29 +999,36 @@ class GrabBehavior implements DmsBehavior {
     let bestDistSq = 0.95 * 0.95;
     let found = false;
 
+    const loc = { x: 0, z: 0 };
+    const wDir = { x: 0, z: 0 };
+    const wPt = { x: 0, z: 0 };
     for (let i = 0; i < boxes.length; i++) {
       const box = boxes[i];
       const topY = box.cy + box.hy;
       if (topY < 0.35) continue; // ignore low curb
-      // Skip a box the character is on top of: its edge is a ledge to grab only from beside or below it.
-      const insideX = Math.abs(chestPos.x - box.cx) < box.hx - 0.05;
-      const insideZ = Math.abs(chestPos.z - box.cz) < box.hz - 0.05;
+      // Test in the box's rotated local XZ frame (matches `dmsGroundHeightAt` and box contacts).
+      worldToBoxLocalXZ(box, chestPos.x, chestPos.z, loc);
+      const insideX = Math.abs(loc.x) < box.hx - 0.05;
+      const insideZ = Math.abs(loc.z) < box.hz - 0.05;
       if (insideX && insideZ && chestPos.y > topY) continue;
-      let ex = THREE.MathUtils.clamp(chestPos.x, box.cx - box.hx, box.cx + box.hx);
-      let ez = THREE.MathUtils.clamp(chestPos.z, box.cz - box.hz, box.cz + box.hz);
+      let lx = THREE.MathUtils.clamp(loc.x, -box.hx, box.hx);
+      let lz = THREE.MathUtils.clamp(loc.z, -box.hz, box.hz);
       // If the chest projects inside the top face, snap to the nearest perimeter edge.
-      const toMinX = ex - (box.cx - box.hx);
-      const toMaxX = box.cx + box.hx - ex;
-      const toMinZ = ez - (box.cz - box.hz);
-      const toMaxZ = box.cz + box.hz - ez;
+      const toMinX = lx + box.hx;
+      const toMaxX = box.hx - lx;
+      const toMinZ = lz + box.hz;
+      const toMaxZ = box.hz - lz;
       const edgeGap = Math.min(toMinX, toMaxX, toMinZ, toMaxZ);
-      // Edge runs along Z when the nearest perimeter side is an X face, and along X otherwise.
+      // Edge runs along local Z when the nearest perimeter side is an X face, and along local X otherwise.
       let edgeAlongZ: boolean;
-      if (edgeGap === toMinX) { ex = box.cx - box.hx; edgeAlongZ = true; }
-      else if (edgeGap === toMaxX) { ex = box.cx + box.hx; edgeAlongZ = true; }
-      else if (edgeGap === toMinZ) { ez = box.cz - box.hz; edgeAlongZ = false; }
-      else { ez = box.cz + box.hz; edgeAlongZ = false; }
+      if (edgeGap === toMinX) { lx = -box.hx; edgeAlongZ = true; }
+      else if (edgeGap === toMaxX) { lx = box.hx; edgeAlongZ = true; }
+      else if (edgeGap === toMinZ) { lz = -box.hz; edgeAlongZ = false; }
+      else { lz = box.hz; edgeAlongZ = false; }
 
+      boxLocalToWorldDirXZ(box, lx, lz, wPt);
+      const ex = box.cx + wPt.x;
+      const ez = box.cz + wPt.z;
       const dx = ex - chestPos.x;
       const dy = topY - chestPos.y;
       const dz = ez - chestPos.z;
@@ -1024,13 +1038,12 @@ class GrabBehavior implements DmsBehavior {
         found = true;
         if (!write) continue;
         // Orient the edge direction so the left hand (slot 0) ends up on the character's left.
-        const edgeX = edgeAlongZ ? 0 : 1;
-        const edgeZ = edgeAlongZ ? 1 : 0;
-        const sign = edgeX * left.x + edgeZ * left.z >= 0 ? 1 : -1;
+        boxLocalToWorldDirXZ(box, edgeAlongZ ? 0 : 1, edgeAlongZ ? 1 : 0, wDir);
+        const sign = wDir.x * left.x + wDir.z * left.z >= 0 ? 1 : -1;
         const halfLen = edgeAlongZ ? box.hz : box.hx;
         const spread = Math.min(this.tune.grab.handSpacing, halfLen);
-        this.targets[0].set(ex + edgeX * sign * spread, topY, ez + edgeZ * sign * spread);
-        this.targets[1].set(ex - edgeX * sign * spread, topY, ez - edgeZ * sign * spread);
+        this.targets[0].set(ex + wDir.x * sign * spread, topY, ez + wDir.z * sign * spread);
+        this.targets[1].set(ex - wDir.x * sign * spread, topY, ez - wDir.z * sign * spread);
       }
     }
     return found;
@@ -1231,9 +1244,11 @@ class StatusBehavior implements DmsBehavior {
   }
 
   onExit(ctx: DmsContext): void {
+    const completed = this.elapsed >= this.duration;
     this.active = false;
-    if (this.name === 'electrocute') {
-      // After taser shock ends, force a brief collapse into CatchFall
+    if (this.name === 'electrocute' && completed) {
+      // After taser shock completes naturally, force a brief collapse into CatchFall.
+      // (Forced exits like `stopAll()` must not knock a standing character down.)
       ctx.balance.state = 'fallen';
       ctx.balance.performance = 'failed';
     }
@@ -1359,7 +1374,10 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     const gY = dmsGroundHeightAt(ctx.env, pelvis.pos.x, pelvis.pos.z, pelvis.pos.y + 0.3);
 
     if (this.config.useLearnedGetUp) {
-      this.learnedGetUp.update(rig, dt, ctx.env.heightAt);
+      const groundAt = ctx.env.boxes?.length
+        ? (x: number, z: number) => dmsGroundHeightAt(ctx.env, x, z, pelvis.pos.y + 0.3)
+        : ctx.env.heightAt;
+      this.learnedGetUp.update(rig, dt, groundAt);
       const relY = pelvis.pos.y - gY;
       this.stage = relY >= 0.32 ? 'rise' : 'pushUp';
       // Strictly zero assist from squat/kneel (relY >= 0.32 m); small capped residual assist (<= 0.25)
@@ -1550,8 +1568,16 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
 // ---- Composable Supervisor ---------------------------------------------------------------------
 
-/** Joint indices of the upper body (spine … elbows) and the legs, for the `shotRelax` envelope. */
-const UPPER_JOINT_END = J.ELBOW_R; // joints 0..7
+/** Joint mask: 1 for upper-body joints (spine…elbows, wrists, clavicles), 0 for legs (hips…ankles, toes). */
+const IS_UPPER_JOINT = (() => {
+  const m = new Uint8Array(J.COUNT);
+  for (const name of [
+    'SPINE', 'CHEST', 'NECK', 'HEAD',
+    'SHOULDER_L', 'ELBOW_L', 'WRIST_L', 'CLAVICLE_L',
+    'SHOULDER_R', 'ELBOW_R', 'WRIST_R', 'CLAVICLE_R',
+  ] as const) m[J[name]] = 1;
+  return m;
+})();
 /**
  * Pin slots the supervisor's behaviors own: 0/1 grab hands, 4/5 hand restraints, 6/7 carried, 8/9 ankle
  * restraints. Slot 2 (learned-policy vault hand) and slot 3 (Fine Motor Inspector drag) belong to other code.
@@ -1904,6 +1930,16 @@ export class DmsSupervisor {
       hipsShift: spec('Hips shift', 0, 0.12, 'm', 'Horizontal hip shift away from the threat.'),
       crouch: spec('Crouch', 0, 0.22, 'm', 'Defensive COM lowering at full anticipation.'),
       armStrength: spec('Guard tone', 0.2, 1, '', 'Arm motor tone while shielding the head.'),
+      bodyHalfWidth: spec('Body half-width', 0.1, 1.0, 'm', 'Half-width added to a threat radius when testing for hits.'),
+      riseRate: spec('Rise rate', 1, 30, '1/s', 'Smoothing rise rate when threat urgency increases.'),
+      fallRate: spec('Fall rate', 0.5, 20, '1/s', 'Smoothing decay rate when threat passes.'),
+    });
+    t.register('condition', this.condition.config, {
+      saturationThreshold: spec('Fatigue threshold', 0.2, 1, '', 'Motor load above which a region accumulates fatigue.'),
+      fatigueRate: spec('Fatigue rate', 0, 0.3, '1/s', 'Fatigue gained per second at full motor saturation.'),
+      recoveryRate: spec('Recovery rate', 0, 0.2, '1/s', 'Fatigue lost per second while a region rests.'),
+      minTorqueScale: spec('Min torque scale', 0.05, 1, '', 'Lowest torque multiplier reached at zero region health.'),
+      fatigueTorqueLoss: spec('Fatigue torque loss', 0, 0.9, '', 'Fraction of torque lost at full fatigue.'),
     });
     for (const b of this.all) {
       t.register(`blend.${b.name}`, this.blendTimes[b.name], {
@@ -2276,17 +2312,22 @@ export class DmsSupervisor {
         return true;
       case 'shot': {
         const m = params as ShotMessage;
-        if (m.damage && m.damage > 0) this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        if (m.damage && m.damage > 0 && m.bodyIndex >= 0 && m.bodyIndex < B.COUNT) {
+          this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        }
         this.bShot.trigger(this.rig, m);
         return true;
       }
       case 'shotNewBullet': {
         const m = params as ShotMessage;
-        if (m.damage && m.damage > 0) this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        if (m.damage && m.damage > 0 && m.bodyIndex >= 0 && m.bodyIndex < B.COUNT) {
+          this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+        }
         this.bShot.addBullet(this.rig, m);
         return true;
       }
       case 'grab':
+        if (this.handsRestrained()) return false;
         return this.bGrab.trigger(this.rig, (params as GrabMessage) ?? {}, env ?? ctx.env);
       case 'electrocute':
       case 'writhe': {
@@ -2491,8 +2532,9 @@ export class DmsSupervisor {
         const m = params as { bodyIndex: number; mass: number; offset?: THREE.Vector3 } | { clear: true } | undefined;
         if (!m) return false;
         if ('clear' in m) this.attachments.length = 0;
-        else if (m.mass > 0) this.attachments.push({ body: m.bodyIndex, mass: m.mass, offset: (m.offset ?? new THREE.Vector3()).clone() });
-        else return false;
+        else if (m.mass > 0 && Number.isInteger(m.bodyIndex) && m.bodyIndex >= 0 && m.bodyIndex < B.COUNT) {
+          this.attachments.push({ body: m.bodyIndex, mass: m.mass, offset: (m.offset ?? new THREE.Vector3()).clone() });
+        } else return false;
         this.refreshAttachments();
         return true;
       }
@@ -2747,7 +2789,7 @@ export class DmsSupervisor {
     const motors = this.rig.motors;
     if (upper === 1 && lower === 1 && cond.pristine) return;
     for (let i = 0; i < motors.length; i++) {
-      motors[i].strength *= (i <= UPPER_JOINT_END ? upper : lower) * cond.torqueScaleForJoint(i);
+      motors[i].strength *= (IS_UPPER_JOINT[i] ? upper : lower) * cond.torqueScaleForJoint(i);
     }
   }
 

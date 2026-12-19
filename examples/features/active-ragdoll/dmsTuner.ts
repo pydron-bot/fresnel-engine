@@ -57,7 +57,7 @@ const PLOTS: Readonly<Record<DmsSeries, PlotDef>> = {
   pelvisHeight: { label: 'Pelvis height', short: 'Pelvis h.', min: 0, max: 1.2, unit: 'm', ref: { key: 'balance.fallPelvisHeight', label: 'fall height' } },
   comSpeed: { label: 'COM speed', min: 0, max: 4, unit: 'm/s' },
   upright: { label: 'Torso upright', short: 'Upright', min: -1, max: 1, unit: '', ref: { key: 'balance.fallUprightDot', label: 'fall upright' } },
-  blendingJoints: { label: 'Joints blending', short: 'Blending', min: 0, max: 14, unit: '' },
+  blendingJoints: { label: 'Joints blending', short: 'Blending', min: 0, max: ARTICULATED_JOINT.COUNT, unit: '' },
   pinForceL: { label: 'Grab force L', min: 0, max: 1000, unit: 'N' },
   pinForceR: { label: 'Grab force R', min: 0, max: 1000, unit: 'N' },
 };
@@ -285,7 +285,13 @@ export class DmsTuner {
       this.searchEl,
       chg,
       btn('Reset group', 'Restore this group to its defaults', () => {
-        this.dms.tunables.reset(this.group);
+        if (this.group === 'blend') {
+          for (const g of this.dms.tunables.groups()) {
+            if (g.startsWith('blend.')) this.dms.tunables.reset(g);
+          }
+        } else {
+          this.dms.tunables.reset(this.group);
+        }
         this.afterChange('Group reset');
       }),
       btn('Reset all', 'Restore every setting to its default', () => {
@@ -293,8 +299,9 @@ export class DmsTuner {
         this.afterChange('All settings reset');
       }),
       btn('Export', 'Download the changed settings as JSON (loads in the batch runner with --tune)', () => this.exportFile()),
-      btn('Import', 'Load settings from JSON', () => this.fileInput.click()),
+      btn('Import', 'Merge settings from JSON into the current overrides', () => this.fileInput.click()),
       btn('Copy batch command', 'Copy an npm run dms:batch command that tests the current changes at scale', () => void this.copyBatchCommand()),
+      btn('Copy realism cmd', 'Copy an npm run dms:batch --realism command for the current changes', () => void this.copyBatchCommand(true)),
       this.msgEl,
       this.fileInput,
     );
@@ -379,6 +386,7 @@ export class DmsTuner {
 
     window.addEventListener('keydown', (e) => {
       if (e.code !== 'KeyT' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+      if (document.body.classList.contains('ar-simple')) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       this.setOpen(!this.open);
@@ -547,19 +555,24 @@ export class DmsTuner {
     try {
       const raw = JSON.parse(await f.text()) as Record<string, unknown>;
       const map = (raw.tunables && typeof raw.tunables === 'object' ? raw.tunables : raw) as Record<string, unknown>;
-      const r = this.dms.tunables.load(map, true);
-      this.afterChange(`Loaded ${r.applied} setting(s)${r.unknown.length ? `, ignored ${r.unknown.length} unknown` : ''}`);
+      const r = this.dms.tunables.load(map, false);
+      this.afterChange(`Merged ${r.applied} setting(s)${r.unknown.length ? `, ignored ${r.unknown.length} unknown` : ''}`);
     } catch (err) {
       this.msgEl.textContent = `Import failed: ${(err as Error).message}`;
     }
   }
 
-  private async copyBatchCommand(): Promise<void> {
+  private async copyBatchCommand(realism = false): Promise<void> {
     const sets = Object.entries(this.dms.tunables.toJSON()).map(([k, v]) => `--set ${k}=${+v.toFixed(5)}`);
-    const cmd = `npm run dms:batch -- --all --runs 24 --baseline docs/dms-baseline.json ${sets.join(' ')}`.trim();
+    const base = realism
+      ? 'npm run dms:batch -- --realism --runs 24 --baseline docs/dms-realism-baseline.json'
+      : 'npm run dms:batch -- --all --runs 24 --baseline docs/dms-baseline.json';
+    const cmd = `${base} ${sets.join(' ')}`.trim();
     try {
       await navigator.clipboard.writeText(cmd);
-      this.msgEl.textContent = sets.length ? 'Batch command copied' : 'Copied (no changes yet: runs the defaults)';
+      this.msgEl.textContent = sets.length
+        ? `${realism ? 'Realism' : 'Batch'} command copied`
+        : 'Copied (no changes yet: runs the defaults)';
     } catch {
       this.msgEl.textContent = cmd;
     }
@@ -655,6 +668,7 @@ export class DmsTuner {
     };
 
     // Behaviors timeline
+    const stepDt = this.dms.config.fixedStep > 0 ? this.dms.config.fixedStep : 1 / 60;
     const ganttTop = y;
     for (const b of shownB) {
       label(names[b], y + rowH / 2, behaviorColor(names[b]));
@@ -664,7 +678,7 @@ export class DmsTuner {
         const on = k < k1 && (rec.mask(k) & (1 << b)) !== 0;
         if (on && start < 0) start = k;
         if (!on && start >= 0) {
-          const x0 = xOf(rec.value('time', start) - 1 / 60);
+          const x0 = xOf(rec.value('time', start) - stepDt);
           const x1 = xOf(rec.value('time', k - 1));
           g.fillRect(x0, y + 2, Math.max(1, x1 - x0), rowH - 4);
           start = -1;
@@ -693,7 +707,7 @@ export class DmsTuner {
     y += 4;
     label('balance', y + 5);
     for (let k = k0; k < k1; k++) {
-      const x0 = xOf(rec.value('time', k) - 1 / 60);
+      const x0 = xOf(rec.value('time', k) - stepDt);
       const x1 = xOf(rec.value('time', k));
       g.fillStyle = STATE_COLORS[rec.value('balanceState', k)] ?? '#666';
       g.fillRect(x0, y, Math.max(1, x1 - x0 + 0.5), 10);
@@ -752,7 +766,7 @@ export class DmsTuner {
       // Label every row when there's room, else every other.
       if (heatRowH >= 9 || j % 2 === 0) label(JOINT_NAMES[j], y + heatRowH / 2, '#7f93ab');
       for (let k = k0; k < k1; k++) {
-        const x0 = xOf(rec.value('time', k) - 1 / 60);
+        const x0 = xOf(rec.value('time', k) - stepDt);
         const x1 = xOf(rec.value('time', k));
         let color: string;
         if (mode === 'load') {
@@ -809,7 +823,7 @@ export class DmsTuner {
       this.tip.textContent = lines.join('\n');
       this.tip.style.display = 'block';
       const tipW = this.tip.offsetWidth;
-      this.tip.style.left = `${Math.min(W - tipW - 6, x + 12)}px`;
+      this.tip.style.left = `${Math.max(6, Math.min(W - tipW - 6, x + 12))}px`;
       this.tip.style.top = '8px';
     }
   }

@@ -7,7 +7,7 @@
  * CLI: `npm run dms:batch -- --scenario knockdown --runs 48` (see `scripts/dms-batch.ts`).
  */
 import * as THREE from 'three';
-import { ARTICULATED_BODY, ArticulatedHumanoid, type ArticulatedEnvironment } from './articulatedBody';
+import { ARTICULATED_BODY, ARTICULATED_JOINT, ArticulatedHumanoid, type ArticulatedEnvironment } from './articulatedBody';
 import type { DmsBehaviorName } from './dmsCore';
 import { formatDmsEvent } from './dmsEvents';
 import { applyDmsPreset, DMS_PRESETS, type DmsPresetId } from './dmsPresets';
@@ -258,7 +258,8 @@ export interface DmsBatchOptions {
   readonly config?: Partial<DmsSupervisorConfig>;
 }
 
-const LEG_JOINTS_START = 8; // hips, knees, ankles are joints 8..13
+const J = ARTICULATED_JOINT;
+const LEG_JOINTS: readonly number[] = [J.HIP_L, J.KNEE_L, J.ANKLE_L, J.HIP_R, J.KNEE_R, J.ANKLE_R];
 
 /** Run one seeded run and score it. */
 export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number, opts: Omit<DmsBatchOptions, 'scenario' | 'runs' | 'seed'> = {}): DmsRunResult {
@@ -313,7 +314,7 @@ export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number,
     dms.step(DT, env);
     if (dms.isActive('balance')) maxIcp = Math.max(maxIcp, dms.balance.icpOffset);
     let sat = false;
-    for (let j = LEG_JOINTS_START; j < rig.motorLoad.length; j++) if (rig.motorLoad[j] >= 1) sat = true;
+    for (let k = 0; k < LEG_JOINTS.length; k++) if (rig.motorLoad[LEG_JOINTS[k]] >= 1) sat = true;
     if (sat) saturatedSteps++;
     if (f >= jitterFrom) {
       for (let b = 0; b < rig.bodies.length; b++) {
