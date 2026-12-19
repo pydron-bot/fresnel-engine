@@ -65,7 +65,7 @@ interface Settings {
 }
 
 const KEY = 'tethered.settings';
-const settings: Settings = { team: 0, difficulty: 'normal', sens: 1, fov: 90, volume: 0.7, invertY: false, stickSens: 1, keepAwake: true, graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'medium', motionBlur: 0.5 };
+const settings: Settings = { team: 0, difficulty: 'normal', sens: 1, fov: 90, volume: 0.7, invertY: false, stickSens: 1, keepAwake: true, graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'low', motionBlur: matchMedia('(pointer: fine)').matches ? 0.5 : 0 };
 let chosenGraphics = false;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');

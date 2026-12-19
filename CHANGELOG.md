@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.45.1
+
+### Fix TETHER WebGPU/mobile stall & black screen (`examples/tethered/src/client/render.ts`, `main.ts`)
+- **Eliminated unclustered `PointLight` explosion:** Removed static per-map `lamps` `PointLight` loops (up to 15–20+ lights across maps) and disabled extra base/slag/generator/flash `PointLight`s on `phone`/`medium` tiers (capping desktop `high` to 2 base + 2 flash lights). Emissive light strips, slag pools, and generator cores still glow via Fresnel `EnergyBloom` with zero extra forward PBR shader loops.
+- **Kept phones on the fast `phone` tier:** Fixed `currentQuality` initialization (previously hardcoded to `'high'`, causing startup `applySettings()` to immediately bump phones up to `'medium'` with GTAO + clouds + motion blur). Phones now stay on `'phone'` with `clouds: false`, `shadowMapSize: 0`, and `motionBlur: 0` by default — even if older `localStorage` saved `'medium'` or `'high'` (explicit `?tier=` URL overrides still work).
+- **Cleaned resize & error visibility:** Removed redundant `renderer.setSize()` before `pipeline.resize(w, h)`, invalidated the pipeline cleanly on map switches, and wired `onFatal` to display a visible error banner instead of failing silently to a black screen.
+
 ## 7.45.0
 
 ### Full TETHER v0.25.1 game now renders natively on Fresnel Engine (`GamePipeline` + `GameSky` + `three/webgpu`)

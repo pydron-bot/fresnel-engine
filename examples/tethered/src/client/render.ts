@@ -229,15 +229,23 @@ export class Renderer {
       container: null,
       bloomStrength: 0.35,
       exposure: 1.05,
+      onFatal: (m) => {
+        document.body.insertAdjacentHTML(
+          'beforeend',
+          `<pre style="position:fixed;inset:auto 10px 10px 10px;z-index:999;color:#fca5a5;background:#0f172ae6;padding:8px 12px;border-radius:6px;white-space:pre-wrap;font-size:11px">${m}</pre>`,
+        );
+      },
     });
+    const isPhone = pipeline.tier === 'phone';
     const sky = new GameSky(scene, pipeline, {
       hour: 16.85,
+      clouds: !isPhone,
       cloudCoverage: 0.36,
-      shadowMapSize: pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
+      shadowMapSize: isPhone ? 0 : pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     });
     sky.sunIntensity = 1.15;
-    sky.hemiIntensity = 1.15;
-    sky.envIntensity = 1.05;
+    sky.hemiIntensity = 1.25;
+    sky.envIntensity = 1.1;
     return new Renderer(pipeline, sky, scene, camera, world);
   }
 
@@ -247,6 +255,7 @@ export class Renderer {
     this.scene = scene;
     this.camera = camera;
     this.world = world;
+    this.currentQuality = pipeline.tier === 'phone' || pipeline.tier === 'low' ? 'low' : pipeline.tier === 'medium' ? 'medium' : 'high';
 
     this.fitFog();
     this.buildLights();
@@ -272,8 +281,10 @@ export class Renderer {
     this.vehicleFx = new VehicleFx(this.scene);
     this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, z) => (this.world.map.terrain ? heightAt(this.world.map.terrain, x, z) : 0));
     this.scene.add(this.particleGroup);
-    // Keep 2 pooled blast/muzzle flash lights (every PointLight in the scene adds a forward PBR loop).
-    for (let i = 0; i < 2; i++) {
+    // Keep 2 pooled blast/muzzle flash lights on desktop; on phones use zero dynamic PointLights
+    // so WebGPU/Metal never recompiles unclustered forward PBR shaders with extra light loops.
+    const flashCount = this.pipeline.tier === 'phone' ? 0 : 2;
+    for (let i = 0; i < flashCount; i++) {
       const light = new THREE.PointLight(0xffa040, 0, 18, 1.5);
       this.scene.add(light);
       this.flashLights.push({ light, life: 0, max: 1, peak: 0 });
@@ -358,13 +369,13 @@ export class Renderer {
         const r = Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.32;
         const core = new THREE.Mesh(
           new THREE.CylinderGeometry(r, r, 1.6, 20),
-          new THREE.MeshStandardMaterial({ color: 0x101418, emissive: 0x3fe0ff, emissiveIntensity: 1.3, metalness: 0.3, roughness: 0.4 }),
+          new THREE.MeshStandardMaterial({ color: 0x101418, emissive: 0x3fe0ff, emissiveIntensity: 1.8, metalness: 0.3, roughness: 0.4 }),
         );
         core.position.set(c.x, c.y + 0.8, c.z);
         const light = new THREE.PointLight(0x3fe0ff, 14, 14, 1.8);
         light.position.set(c.x, c.y + 1.0, c.z);
         this.addLevel(core);
-        this.addLevel(light);
+        if (this.pipeline.tier !== 'phone') this.addLevel(light);
         this.objs.cores.push({ stage, mesh: core, light, c: new THREE.Vector3(c.x, c.y + 0.8, c.z) });
       } else {
         const screen = new THREE.Mesh(
@@ -675,6 +686,7 @@ export class Renderer {
       this.buildLights();
       this.fitFog();
       this.buildLevel();
+      this.pipeline.invalidate();
     } else if (world.assault && this.dressedFor !== world.assault.attackers) this.buildLevel();
     for (const p of world.players) this.addFrame(p);
   }
@@ -700,24 +712,29 @@ export class Renderer {
 
   /** Graphics quality routed through Fresnel's `GamePipeline` (`low` → `phone`, `medium`, `high`). */
   setQuality(q: Quality): void {
+    // Keep phones on the lightweight `phone` tier (even if stale localStorage saved 'medium'/'high')
+    // unless the user explicitly passed `?tier=` in the URL.
+    const explicitTier = typeof location !== 'undefined' && new URLSearchParams(location.search).has('tier');
+    if (TOUCH && !explicitTier && this.pipeline.tier === 'phone') return;
     if (this.currentQuality === q) return;
     this.currentQuality = q;
-    this.pipeline.setQuality(q === 'low' ? 'phone' : q);
+    const tier = q === 'low' ? 'phone' : q;
+    this.sky.setShadowMapSize(tier === 'phone' ? 0 : tier === 'high' ? 2048 : 1024);
+    this.pipeline.setQuality(tier);
     this.pipeline.invalidate();
   }
 
   /** Motion blur strength, 0 (off) … 1. */
   setMotionBlur(s: number): void {
     this.blur = Math.max(0, Math.min(1, s));
-    this.pipeline.setMotionBlur(this.blur);
+    if (this.pipeline.tier !== 'phone') this.pipeline.setMotionBlur(this.blur);
   }
 
   resize(w: number, h: number): void {
     this.size = { w, h };
-    this.pipeline.renderer.setSize(w, h, false);
-    this.pipeline.resize();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.pipeline.resize(w, h);
   }
 
   /** Release GPU resources immediately (used by map-designer preview rebuilds). */
@@ -754,19 +771,15 @@ export class Renderer {
 
   private buildLights(): void {
     // Key light (sun/moon), shadows, hemisphere fill, fog & IBL are owned by Fresnel's GameSky.
+    // Keep zero extra PointLights on phone/medium and cap desktop high/ultra base lights to 2 so
+    // unclustered WebGPU forward PBR never stalls shader compilation or blacks out mobile GPUs.
+    if (this.pipeline.tier === 'phone' || this.pipeline.tier === 'low' || this.pipeline.tier === 'medium') return;
     const mb = mapBounds(this.world.map);
-    // Base lights in team colours (recoloured with the level: see buildMap).
     for (const end of [0, 1]) {
       const x = end === 0 ? mb.minX + 5 : mb.maxX - 5;
       const l = new THREE.PointLight(TEAM_COLORS[end].light, 32, 40, 1.6);
       l.position.set(x, 7, 0);
       l.userData.end = end;
-      this.addLight(l);
-    }
-    // Sodium work lights.
-    for (const p of this.world.map.lamps) {
-      const l = new THREE.PointLight(0xffb060, 35, 26, 1.6);
-      l.position.set(p.x, p.y, p.z);
       this.addLight(l);
     }
   }
@@ -925,9 +938,11 @@ export class Renderer {
       pool.userData.noAO = true;
       pool.userData.slag = true;
       this.addLevel(pool);
-      const glow = new THREE.PointLight(0xff6a20, 60, Math.max(w, d) * 1.4, 1.6);
-      glow.position.set(pool.position.x, b.max.y + 2.5, pool.position.z);
-      this.addLevel(glow);
+      if (this.pipeline.tier !== 'phone') {
+        const glow = new THREE.PointLight(0xff6a20, 60, Math.max(w, d) * 1.4, 1.6);
+        glow.position.set(pool.position.x, b.max.y + 2.5, pool.position.z);
+        this.addLevel(glow);
+      }
     }
     const mb = mapBounds(this.world.map);
     if (!this.world.map.terrain) {
