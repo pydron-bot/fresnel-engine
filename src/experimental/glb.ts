@@ -24,3 +24,11 @@ export function inspectGlb(bytes: ArrayBuffer) {
     clips: doc.animations?.length ?? 0,
   } as Record<'bytes' | 'meshes' | 'materials' | 'clips', number>;
 }
+
+/** Non-cryptographic change marker for local source revisions. */
+export function sourceManifest(data: ArrayBuffer) {
+  const info = inspectGlb(data);
+  let hash = 2166136261;
+  for (const byte of new Uint8Array(data)) hash = Math.imul(hash ^ byte, 16777619);
+  return { ...info, revision: (hash >>> 0).toString(16).padStart(8, '0') };
+}

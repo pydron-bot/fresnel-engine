@@ -51,3 +51,21 @@ test('duplicating a subtree remaps children and shares immutable model reference
   expect(scene.nodes).toHaveLength(5);
   expect(() => encodeScene(scene)).not.toThrow();
 });
+
+test('v1 projects migrate on export and v2 validates source revisions independently of filenames', () => {
+  const legacy = {
+    format: 'fresnel-project-v1',
+    scene: { version: 1, nodes: [{ ...box('a'), model: 'stable' }] },
+    assets: [{ id: 'stable', name: 'old.glb', glb: Buffer.from(glb()).toString('base64') }],
+  };
+  const migrated = exportProject(importProject(JSON.stringify(legacy)));
+  const packed = JSON.parse(migrated);
+  expect(packed.format).toBe('fresnel-project-v2');
+  expect(packed.assets[0].source.bytes).toBe(glb().byteLength);
+  expect(exportProject(importProject(migrated))).toBe(migrated);
+  packed.assets[0].name = 'new.glb';
+  expect(importProject(JSON.stringify(packed)).scene).toEqual(legacy.scene);
+  packed.assets[0].source.revision = 'stale';
+  expect(() => importProject(JSON.stringify(packed))).toThrow('manifest');
+  expect(() => importProject('{"version":2,"nodes":[]}')).toThrow();
+});
