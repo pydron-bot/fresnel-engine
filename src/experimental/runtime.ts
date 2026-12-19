@@ -1,0 +1,75 @@
+import { GameWorld } from '../core/ecs';
+import { EngineLoop } from '../core/loop';
+import { collisionScene } from './hierarchy';
+import { groundAt, span } from './landscape';
+import type { SceneDocument } from './scene';
+/** Independent, fixed-step play session. Static collision footprints block walking. */
+export class SceneRuntime {
+  readonly world = new GameWorld();
+  readonly keys = new Set<string>();
+  readonly player = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0 };
+  readonly collision;
+  private readonly loop: EngineLoop;
+  private jumpHeld = false;
+  private running = true;
+  ticks = 0;
+  paused = false;
+  constructor(readonly doc: SceneDocument) {
+    this.collision = collisionScene(doc).world;
+    const [x, z] = doc.spawn ?? [0, 5];
+    const start = this.collision.resolveCircle(x, z, 0.28);
+    Object.assign(this.player, { x: start.x, z: start.z, y: groundAt(doc.terrain, start.x, start.z) });
+    this.world.addComponent(this.world.createEntity(), 'player', this.player);
+    for (const node of doc.nodes) this.world.addComponent(this.world.createEntity(), 'sceneNode', node);
+    this.world.addSystem({ name: 'walk', fixedUpdate: (dt) => this.walk(dt) });
+    this.loop = new EngineLoop({
+      onFixedUpdate: () => this.step(),
+      onRender: (dt, alpha) => this.world.renderUpdate(dt, alpha),
+    });
+  }
+  advance(now: number) {
+    if (this.running) {
+      this.loop.timeScale = this.paused ? 0 : 1;
+      this.loop.step(now);
+    }
+  }
+  step() {
+    if (!this.running) return;
+    this.world.fixedUpdate(1 / 60);
+    this.ticks++;
+  }
+  private walk(dt: number) {
+    const p = this.player,
+      k = (key: string) => Number(this.keys.has(key));
+    p.yaw += (k('ArrowLeft') - k('ArrowRight')) * dt * 1.8;
+    const f = k('KeyW') - k('KeyS'),
+      s = k('KeyD') - k('KeyA');
+    const speed = ((k('ShiftLeft') ? 7 : 4) * dt) / Math.max(1, Math.hypot(f, s));
+    const sin = Math.sin(p.yaw),
+      cos = Math.cos(p.yaw);
+    const clamp = (v: number) => Math.max(-span / 2 + 0.28, Math.min(span / 2 - 0.28, v));
+    const next = this.collision.resolveCircle(
+      clamp(p.x + (cos * s - sin * f) * speed),
+      clamp(p.z - (cos * f + sin * s) * speed),
+      0.28,
+    );
+    p.x = clamp(next.x);
+    p.z = clamp(next.z);
+    const floor = groundAt(this.doc.terrain, p.x, p.z);
+    if (k('Space') && !this.jumpHeld && p.y <= floor + 0.001) p.vy = 5;
+    this.jumpHeld = !!k('Space');
+    p.vy -= 9.81 * dt;
+    p.y += p.vy * dt;
+    if (p.y <= floor) {
+      p.y = floor;
+      p.vy = 0;
+    }
+  }
+  dispose() {
+    if (this.running) {
+      this.running = false;
+      this.keys.clear();
+      this.world.dispose();
+    }
+  }
+}

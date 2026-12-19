@@ -1,3 +1,4 @@
+import { validateLandscape, type Landscape } from './landscape';
 export interface Surface {
   color: string;
   metalness: number;
@@ -9,6 +10,8 @@ export interface SceneNode {
   parent: string | null;
   /** Stable key into the project asset catalog. Omitted for primitive boxes. */
   model?: string;
+  prop?: 'pine' | 'rock';
+  falling?: boolean;
   name?: string;
   group?: boolean;
   light?: { kind: 'point' | 'directional' | 'spot'; intensity: number; color: string };
@@ -21,6 +24,8 @@ export interface SceneNode {
 }
 export interface SceneDocument {
   version: 1;
+  terrain?: Landscape;
+  spawn?: [number, number];
   nodes: SceneNode[];
 }
 export function box(id: string): SceneNode {
@@ -38,8 +43,14 @@ function tuple(a: unknown, n: number) {
 }
 export function encodeScene(doc: SceneDocument) {
   if (doc?.version !== 1 || !Array.isArray(doc.nodes)) throw Error('Expected scene version 1');
+  if (doc.terrain !== undefined) validateLandscape(doc.terrain);
+  if (doc.spawn !== undefined && (!tuple(doc.spawn, 2) || doc.spawn.some((v) => Math.abs(v) > 20)))
+    throw Error('Invalid player spawn');
   const parents = new Map<string, string | null>();
   for (const n of doc.nodes) {
+    if (n?.falling !== undefined && typeof n.falling !== 'boolean') throw Error('Invalid falling flag');
+    if (n?.prop !== undefined && (!['pine', 'rock'].includes(n.prop) || n.model || n.group || n.light))
+      throw Error('Invalid prop');
     if (typeof n?.id !== 'string' || !n.id.trim() || parents.has(n.id)) throw Error('Missing or duplicate ID');
     if (
       !tuple(n.position, 3) ||
