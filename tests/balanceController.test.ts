@@ -249,4 +249,19 @@ describe('BalanceController — sensorimotor delay (realism plan Phase 1)', () =
     const bal = new BalanceController(rig, {}, { stepDelay: 0, voluntaryDelay: 0, noise: 0, sway: 0 });
     expect(bal.sense).toEqual({ stepDelay: 0, voluntaryDelay: 0, noise: 0, sway: 0, swayTime: DEFAULT_BALANCE_SENSE.swayTime });
   });
+
+  it('holds quiet standing across 4 facings with zero external pelvis wrench (assist = 0, driveParentWorld)', () => {
+    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const rig = new ArticulatedHumanoid();
+      rig.resetStanding(0, 0, 0, yaw);
+      const bal = new BalanceController(rig, { desiredYaw: yaw, assist: 0 });
+      for (let f = 0; f < 300; f++) {
+        bal.update(rig, 1 / 60);
+        rig.step(1 / 60, { heightAt: () => 0 });
+      }
+      expect(bal.state).toBe('standing');
+      expect(rig.assistStats.work).toBe(0);
+      expect(bal.icpOffset).toBeLessThan(0.12);
+    }
+  });
 });

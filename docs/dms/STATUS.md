@@ -1,6 +1,6 @@
 # DMS status: where it stands today
 
-Measured numbers at v7.35.0 (21-body rig, APA weight-shift unloading, protective chin-tuck & human get-up pacing), the hand-of-god finding, R3 zero-assist policies, and parked items. [← index](../DMS.md)
+Measured numbers at v7.37.0 (21-body rig, R4 `HAND_L/R` migration, zero-wrench `driveParentWorld` standing mode, APA weight-shift unloading, protective chin-tuck & human get-up pacing), the hand-of-god finding, R3 zero-assist policies, and parked items. [← index](../DMS.md)
 
 **Stability** (`dms:batch --all`, 24 runs, seed 1, default assists): **100 % across all 5 scenarios** (`shove` 100 %, `knockdown` 100 %, `shot` 100 %, `dropped` 100 %, `ledge` 100 %), **0 % re-falls, 0 % give-ups**, `shove` end jitter `0.03` (assist `501 J`). Unseen seed `1001`: 96–100 % across all 5 scenarios.
 

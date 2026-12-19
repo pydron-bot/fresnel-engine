@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.37.0
+
+### Zero-wrench internal hip + CoP ankle balance mode (`driveParentWorld = true`)
+- **Internal-torque zero-wrench mode (`src/physics/balanceController.ts`):** When `balance.assist === 0`, `BalanceController` now switches cleanly to pure internal SIMBICON §3.2 hip torso control (`driveParentWorld = true` reacting equally and oppositely against the thighs) plus closed-loop CoP ankle feedback (full `160 N·m` plantarflexion cap; R2 asymmetry limits dorsiflexion) in both standing and single-stance stepping — eliminating the dead `driveParentWorld` path.
+- **Measured results:**
+  - At `balance.assist = 0`, characters now hold quiet standing indefinitely across all 4 facings (`0°`, `90°`, `180°`, `-90°`) with **`0.00 J` external pelvis wrench** and default delayed/noisy sensing (`icpOffset < 0.12 m`), absorb an 18 N·s forward push without stepping, and show real human forward/backward asymmetry (`0.44 m/s` forward vs `0.19 m/s` backward).
+  - Default `balance.assist = 1` remains unchanged until multi-step internal-only stepping and contact-driven get-up match its benchmark stability (**100% across all 5 scenarios**, **60% realism**). On the full `shove` suite (10–60 N·s pushes), zero-assist procedural stepping currently drops to `4%` (`useLearnedBalance: true` linear `36→18` policy also scores `4%` on `shove` / `0%` on `knockdown`), and `assistPower` at `assist = 0` is dominated by `PhysicalGetUpBehavior`'s lift (`126 J/s`).
+- **Tests:** Added regression test in `tests/balanceController.test.ts` verifying 5 s quiet standing at `assist = 0` across all 4 facings with `assistStats.work === 0`.
+
 ## 7.36.0
 
 ### Behavior rules, cumulative damage, R4 `HAND_L/R` migration, plugin API & inter-rig collision

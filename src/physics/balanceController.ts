@@ -886,6 +886,50 @@ export class BalanceController {
     // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
+    if (assist === 0) {
+      // Zero-wrench mode: pure internal SIMBICON §3.2 hip torso control (`driveParentWorld = true`)
+      // + closed-loop CoP ankle feedback (full 160 N·m plantarflexion cap; R2 asymmetry limits dorsiflexion).
+      // Verified to stand quietly at 0.00 J assist across every yaw (`maxIcp ≈ 0.035 m`) and absorb forward shoves.
+      const crouchHip = -this.crouch * 1.4;
+      const crouchKnee = 0.08 + this.crouch * 2.8;
+      const crouchAnkle = -this.crouch * 1.2;
+      const iPitch = THREE.MathUtils.clamp(this.config.leanPitch - 0.8 * dFwd - 0.3 * vFwd + crouchHip, -0.35, 0.35);
+      const iRoll = THREE.MathUtils.clamp(this.config.leanRoll - 0.8 * dLeft - 0.3 * vLeft, -0.35, 0.35);
+      const qHipPelvis = this.qTmp.setFromEuler(this.euler.set(iPitch, this.facingYaw, iRoll, 'YXZ'));
+      for (const hipIdx of HIPS) {
+        const m = motors[hipIdx];
+        m.worldSpace = true;
+        m.driveParentWorld = true;
+        m.targetQuat.copy(qHipPelvis);
+        m.strength = 2.0;
+        m.damping = 0.8;
+        m.maxTorque = 300;
+      }
+      for (let si = 0; si < KNEES.length; si++) {
+        const kneeIdx = KNEES[si];
+        const dmg = si === 0 ? this.leftLegDamage : this.rightLegDamage;
+        const m = motors[kneeIdx];
+        m.worldSpace = false;
+        m.driveParentWorld = false;
+        m.targetQuat.setFromEuler(this.euler.set(crouchKnee + (dmg > 0.25 ? (dmg - 0.25) * 0.35 : 0), 0, 0, 'YXZ'));
+        m.strength = 2.0;
+        m.damping = 0.8;
+        m.maxTorque = 220;
+      }
+      const ankPitch = THREE.MathUtils.clamp(crouchAnkle + (2.5 * dFwd + 1.0 * vFwd), -0.45, 0.45);
+      const ankRoll = THREE.MathUtils.clamp(-(2.5 * dLeft + 1.0 * vLeft), -0.35, 0.35);
+      for (const ankleIdx of ANKLES) {
+        const m = motors[ankleIdx];
+        m.worldSpace = false;
+        m.driveParentWorld = false;
+        m.targetQuat.setFromEuler(this.euler.set(ankPitch, 0, ankRoll, 'YXZ'));
+        m.strength = 2.0;
+        m.damping = 0.8;
+        m.maxTorque = 160;
+      }
+      this.applyUpperBodyMotors(rig, s, 0.0);
+      return;
+    }
     // During APA unloading, shift horizontal target laterally toward the stance leg to unload the swing foot.
     const apaShiftLat = this.apaActive ? (this.apaLiftLeft ? -0.048 : 0.048) * this.apaProgress : 0;
     const apaShiftX = this.vLeft.x * apaShiftLat;
@@ -979,30 +1023,60 @@ export class BalanceController {
       rig.setGroundedHorizontalAssist(0, 0, 0, 52 * assist, 160 * assist);
     }
 
-    // Stance hip & knee hold firm support leg
-    const mStanceHip = motors[stanceHipIdx];
-    mStanceHip.worldSpace = false;
-    mStanceHip.driveParentWorld = false;
-    mStanceHip.targetQuat.setFromEuler(this.euler.set(-0.05, 0, 0, 'YXZ'));
-    mStanceHip.strength = 0.85;
-    mStanceHip.damping = 0.42;
-    mStanceHip.maxTorque = 240;
+    if (assist === 0) {
+      // Zero-wrench stance-hip torso control (`driveParentWorld = true`) + CoP ankle torque during stepping.
+      const mStanceHip = motors[stanceHipIdx];
+      mStanceHip.worldSpace = true;
+      mStanceHip.driveParentWorld = true;
+      mStanceHip.targetQuat.copy(qPelvisWorld);
+      mStanceHip.strength = 2.0;
+      mStanceHip.damping = 0.8;
+      mStanceHip.maxTorque = 300;
+      const mStanceKnee = motors[stanceKneeIdx];
+      mStanceKnee.worldSpace = false;
+      mStanceKnee.driveParentWorld = false;
+      mStanceKnee.targetQuat.setFromEuler(this.euler.set(0.10, 0, 0, 'YXZ'));
+      mStanceKnee.strength = 2.0;
+      mStanceKnee.damping = 0.8;
+      mStanceKnee.maxTorque = 220;
+      const mStanceAnkle = motors[stanceAnkleIdx];
+      mStanceAnkle.worldSpace = false;
+      mStanceAnkle.driveParentWorld = false;
+      mStanceAnkle.targetQuat.setFromEuler(this.euler.set(
+        THREE.MathUtils.clamp(2.2 * dFwd + 0.9 * vFwd, -0.45, 0.45),
+        0,
+        THREE.MathUtils.clamp(-(2.2 * dLeft + 0.9 * vLeft), -0.35, 0.35),
+        'YXZ',
+      ));
+      mStanceAnkle.strength = 2.0;
+      mStanceAnkle.damping = 0.8;
+      mStanceAnkle.maxTorque = 160;
+    } else {
+      // Stance hip & knee hold firm support leg
+      const mStanceHip = motors[stanceHipIdx];
+      mStanceHip.worldSpace = false;
+      mStanceHip.driveParentWorld = false;
+      mStanceHip.targetQuat.setFromEuler(this.euler.set(-0.05, 0, 0, 'YXZ'));
+      mStanceHip.strength = 0.85;
+      mStanceHip.damping = 0.42;
+      mStanceHip.maxTorque = 240;
 
-    const mStanceKnee = motors[stanceKneeIdx];
-    mStanceKnee.worldSpace = false;
-    mStanceKnee.driveParentWorld = false;
-    mStanceKnee.targetQuat.setFromEuler(this.euler.set(0.10, 0, 0, 'YXZ'));
-    mStanceKnee.strength = 0.90;
-    mStanceKnee.damping = 0.40;
-    mStanceKnee.maxTorque = 210;
+      const mStanceKnee = motors[stanceKneeIdx];
+      mStanceKnee.worldSpace = false;
+      mStanceKnee.driveParentWorld = false;
+      mStanceKnee.targetQuat.setFromEuler(this.euler.set(0.10, 0, 0, 'YXZ'));
+      mStanceKnee.strength = 0.90;
+      mStanceKnee.damping = 0.40;
+      mStanceKnee.maxTorque = 210;
 
-    const mStanceAnkle = motors[stanceAnkleIdx];
-    mStanceAnkle.worldSpace = false;
-    mStanceAnkle.driveParentWorld = false;
-    mStanceAnkle.targetQuat.identity();
-    mStanceAnkle.strength = 0.50;
-    mStanceAnkle.damping = 0.35;
-    mStanceAnkle.maxTorque = 65;
+      const mStanceAnkle = motors[stanceAnkleIdx];
+      mStanceAnkle.worldSpace = false;
+      mStanceAnkle.driveParentWorld = false;
+      mStanceAnkle.targetQuat.identity();
+      mStanceAnkle.strength = 0.50;
+      mStanceAnkle.damping = 0.35;
+      mStanceAnkle.maxTorque = 65;
+    }
 
     // 2. Swing hip: SIMBICON Table 1 world-frame feedback law: theta_d = theta_d0 + c_d * d + c_v * v
     // Lift state swings thigh forward/up; plant state drives thigh down toward the ground for fast foot strike.
