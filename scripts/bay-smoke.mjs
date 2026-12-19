@@ -51,6 +51,7 @@ try {
   assert.equal(first.backend, webgl ? 'WebGL 2' : 'WebGPU');
   assert.equal(first.tier, phone ? 'phone' : 'high');
   assert.ok(first.draws > 0);
+  await page.waitForFunction(() => window.__fresnel.stats().cells >= 3);
   await shot('tour');
   await page.tap('#walk');
   await page.keyboard.down('w');

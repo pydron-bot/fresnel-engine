@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.55.0
+
+### Stream woodland around the bay
+- Load nearby tree cells with a bounded queue. Use lower detail for distant canopies and cancel obsolete requests on fast travel.
+
 ## 7.54.0
 
 ### Light and water on the bay

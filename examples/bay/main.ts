@@ -1,3 +1,4 @@
+import { forest } from './forest';
 import { createCoast, computeSunDirection } from './coast';
 import * as T from 'three/webgpu';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
@@ -34,6 +35,7 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = buildHarbour(scene, doc);
+  const trees = forest(scene, phone);
   const coast = createCoast(scene, camera, phone);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
   sun.position.set(-27, 32, -52);
@@ -118,6 +120,7 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      cells: trees.count,
       frames,
       mode,
       hour,
@@ -200,6 +203,7 @@ async function launch() {
       hour = (hour + dt * 0.3) % 24;
       if (frames % 10 === 0) labels();
     }
+    trees.update(eye);
     coast.update(dt, hour, rain);
     computeSunDirection(hour, direction);
     day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
@@ -246,6 +250,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    trees.dispose();
     coast.dispose();
     harbour.dispose();
     const resources = new Set<{ dispose(): void }>();
