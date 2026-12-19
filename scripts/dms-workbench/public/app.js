@@ -434,6 +434,7 @@ $('btn-job-start').onclick = async () => {
       pairs: Number($('w-pairs').value), elite: Number($('w-elite').value),
       maxSec: Number($('w-maxsec').value), sigma: Number($('w-sigma').value),
       lr: Number($('w-lr').value), seed: Number($('w-seed').value),
+      useScaffold: $('w-scaffold').checked, useCurriculum: $('w-curriculum').checked,
     };
   } else if (kind === 'balance' || kind === 'getup') {
     params = {

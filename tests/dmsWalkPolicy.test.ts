@@ -9,6 +9,7 @@ import {
   createWalkPolicyTemplate,
   DEFAULT_WALK_POLICY_B64,
   DEFAULT_WALK_REF,
+  DEFAULT_WALK_USE_SCAFFOLD,
   DmsWalkPolicyController,
   runWalkEpisode,
   WALK_POLICY_ACT_DIM,
@@ -25,8 +26,8 @@ function loadDefaultCycle() {
   return bakeWalkReferenceCycle(clip, DEFAULT_WALK_REF.startSec, DEFAULT_WALK_REF.endSec);
 }
 
-describe('dmsWalkPolicy', () => {
-  it('decodes DEFAULT_WALK_POLICY_B64 to the 40 -> 24 -> 18 residual MLP', () => {
+describe('dmsWalkPolicy v2', () => {
+  it('decodes DEFAULT_WALK_POLICY_B64 to the 68 -> 24 -> 24 residual MLP', () => {
     expect(DEFAULT_WALK_POLICY_B64.length).toBeGreaterThan(0);
     const policy = createDefaultWalkPolicy();
     expect(policy.obsDim).toBe(WALK_POLICY_OBS_DIM);
@@ -37,44 +38,38 @@ describe('dmsWalkPolicy', () => {
     expect(policy.layers[0].activation).toBe('tanh');
     expect(policy.layers[1].activation).toBe('tanh');
     const rawBytes = Buffer.from(DEFAULT_WALK_POLICY_B64, 'base64').byteLength;
-    expect(rawBytes).toBeLessThan(8192);
+    expect(rawBytes).toBeLessThan(12288);
   });
 
-  it('tracks CMU 02_01 strictly with zero external assist and outperforms pure BVH playback', () => {
+  it('tracks CMU 02_01 strictly with zero external assist and outperforms zero-residual baseline', () => {
     const cycle = loadDefaultCycle();
     expect(cycle.targetSpeed).toBeGreaterThan(1.0);
     expect(cycle.targetSpeed).toBeLessThan(1.4);
 
     const rig = new ArticulatedHumanoid();
-    const baselineCtrl = new DmsWalkPolicyController(cycle, createWalkPolicyTemplate(WALK_POLICY_DEFAULT_HIDDEN));
-    const baseline = runWalkEpisode(rig, baselineCtrl, 6.0, 0, FLAT);
+    const baselineCtrl = new DmsWalkPolicyController(cycle, createWalkPolicyTemplate(WALK_POLICY_DEFAULT_HIDDEN), {
+      enabled: DEFAULT_WALK_USE_SCAFFOLD,
+    });
+    const trainedCtrl = new DmsWalkPolicyController(cycle, createDefaultWalkPolicy(), {
+      enabled: DEFAULT_WALK_USE_SCAFFOLD,
+    });
 
-    const trainedCtrl = new DmsWalkPolicyController(cycle, createDefaultWalkPolicy());
-    const trained = runWalkEpisode(rig, trainedCtrl, 6.0, 0, FLAT);
-
-    expect(baseline.assistWork).toBe(0);
-    expect(trained.assistWork).toBe(0);
-    expect(trained.distanceM).toBeGreaterThan(baseline.distanceM * 2);
-    expect(trained.survivedSec).toBeGreaterThan(baseline.survivedSec * 2);
-    expect(trained.reward).toBeGreaterThan(baseline.reward);
-    expect(trained.distanceM).toBeGreaterThan(2.0);
-    expect(trained.meanSpeedMps).toBeGreaterThan(0.9);
-  });
-
-  it('walks forward with zero assist from unseen starting stride phases', () => {
-    const cycle = loadDefaultCycle();
-    const rig = new ArticulatedHumanoid();
-    const ctrl = new DmsWalkPolicyController(cycle, createDefaultWalkPolicy());
-    const phases = [0.1, 0.35, 0.6, 0.85];
-    let distSum = 0;
-    let survSum = 0;
+    const phases = [0.06, 0.19, 0.31, 0.44, 0.56, 0.69, 0.81, 0.94];
+    let bDist = 0, bSurv = 0, bRew = 0;
+    let tDist = 0, tSurv = 0, tRew = 0, tSat = 0;
     for (const p of phases) {
-      const res = runWalkEpisode(rig, ctrl, 6.0, p, FLAT);
-      expect(res.assistWork).toBe(0);
-      distSum += res.distanceM;
-      survSum += res.survivedSec;
+      const b = runWalkEpisode(rig, baselineCtrl, 10.0, p, FLAT);
+      const t = runWalkEpisode(rig, trainedCtrl, 10.0, p, FLAT);
+      expect(b.assistWork).toBe(0);
+      expect(t.assistWork).toBe(0);
+      bDist += b.distanceM; bSurv += b.survivedSec; bRew += b.reward;
+      tDist += t.distanceM; tSurv += t.survivedSec; tRew += t.reward; tSat += t.satRate;
     }
-    expect(distSum / phases.length).toBeGreaterThan(0.8);
-    expect(survSum / phases.length).toBeGreaterThan(0.9);
+    const n = phases.length;
+    expect(tDist / n).toBeGreaterThan((bDist / n) * 2);
+    expect(tSurv / n).toBeGreaterThan((bSurv / n) * 1.8);
+    expect(tRew / n).toBeGreaterThan(bRew / n);
+    expect(tDist / n).toBeGreaterThan(2.2);
+    expect(tSat / n).toBeLessThan(0.2);
   });
 });

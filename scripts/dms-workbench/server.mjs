@@ -264,13 +264,18 @@ function startJob(kind, params = {}) {
       '--gens', String(Math.max(1, Math.min(500, Number(params.gens ?? 60)))),
       '--pairs', String(Math.max(4, Math.min(128, Number(params.pairs ?? 32)))),
       '--elite', String(Math.max(2, Number(params.elite ?? 8))),
-      '--max-sec', String(Math.max(1, Math.min(12, Number(params.maxSec ?? 5)))),
-      '--sigma', String(Number(params.sigma ?? 0.14)),
-      '--lr', String(Number(params.lr ?? 0.1)),
+      '--max-sec', String(Math.max(1, Math.min(12, Number(params.maxSec ?? 8)))),
+      '--sigma', String(Number(params.sigma ?? 0.08)),
+      '--lr', String(Number(params.lr ?? 0.06)),
+      '--decay', String(Number(params.decay ?? 0.004)),
       '--seed', String(Number(params.seed ?? 123)),
       '--workers', String(workers),
       '--out', checkpointPath,
     ];
+    if (params.useScaffold === false) args.push('--no-scaffold');
+    else args.push('--scaffold');
+    if (params.useCurriculum === false) args.push('--no-curriculum');
+    else args.push('--curriculum');
   } else if (kind === 'balance') {
     checkpointPath = join(dir, 'checkpoint.json');
     args = [
@@ -419,6 +424,7 @@ function startJob(kind, params = {}) {
                 maxSec: sp.maxSec,
                 startPhase: sp.startPhase,
                 zeroResidual: sp.zeroResidual,
+                useScaffold: ckpt.useScaffold ?? (params.useScaffold !== false),
                 label: sp.label,
               });
               writeFileSync(join(dir, 'clips', sp.file), JSON.stringify(clip));
@@ -876,6 +882,12 @@ const server = createServer(async (req, res) => {
           `export const ${map.hiddenSym} = ${Number(ckpt.hiddenDim)};`,
         );
       }
+      if (meta.kind === 'walk' && typeof ckpt.useScaffold === 'boolean') {
+        updated = updated.replace(
+          /export const DEFAULT_WALK_USE_SCAFFOLD = (?:true|false);/,
+          `export const DEFAULT_WALK_USE_SCAFFOLD = ${ckpt.useScaffold};`,
+        );
+      }
       writeFileSync(srcPath, updated);
       return sendJson(res, 200, {
         ok: true,
@@ -926,9 +938,10 @@ const server = createServer(async (req, res) => {
         endSec: Number(body.endSec ?? 1.4),
         weightsB64,
         hiddenDim,
-        maxSec: Number(body.maxSec ?? 6),
+        maxSec: Number(body.maxSec ?? 8),
         startPhase: Number(body.startPhase ?? 0),
         zeroResidual: !!body.zeroResidual,
+        useScaffold: body.useScaffold,
         label: body.label || (body.zeroResidual ? 'Pure BVH (no NN)' : body.runId ? `${body.runId} (p=${body.startPhase ?? 0})` : 'Default Neural Walk vs CMU 02_01'),
       });
       if (body.save !== false) {

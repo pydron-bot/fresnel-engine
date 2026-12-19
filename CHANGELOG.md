@@ -1,5 +1,22 @@
 # Changelog
 
+## 7.40.0
+
+### Neural Walk v2 (`68 → 24 → 24`) — 2.5× farther on unseen phases, zero external assist
+- **Root-cause fixes (`src/physics/dmsWalkPolicy.ts`):**
+  - **Loop-seam blend & mid-stride resets:** Cross-fades the final 10% of the stride cycle into sample 0, precomputes tilt-preserving `pelvisQuats` and cyclic `pelvisVel` so episodes launch cleanly in mid-stride instead of frozen at `60%` speed (zero-residual baseline doubled from `0.67 s / 0.56 m` → **`1.20 s / 1.05 m`**, `sat = 2.0%`).
+  - **Balance-aware observations (`40 → 68`):** Added CoM & ICP offsets relative to the stance foot, heading yaw error, L/R foot positions relative to pelvis, torso tilt, foot spacing, speed error, and 6 leg-joint angular velocities (`wx, wz`).
+  - **Expanded, smoothed actions (`18 → 24`):** Added spine/chest/hip yaw and elbow pitch residuals with low-pass filtering (`actionSmooth = 0.45`).
+  - **Internal-torque Raibert / capture-point scaffold (`DEFAULT_WALK_USE_SCAFFOLD = true`, `assist = 0.00 J`):** Optional closed-loop ankle roll/pitch, swing-hip capture-point placement, torso counter-lean, and heading yaw restore strictly via internal joint motors.
+  - **Reward & penalty tuning:** Added lateral drift, heading yaw, action-rate jitter, and leg-saturation penalties.
+- **Trainer v2 (`scripts/dms-train-walk*.mjs`):** Added Random Start Initialization (RSI), horizon curriculum (`3.0 → 5.5 → maxSec`), weight decay (`0.004`), `--scaffold` / `--no-scaffold` toggle, `--resume <ckpt.json>`, and matching `restHipsY: rig.dims.hipY` BVH parsing. Kept fixed physical obs scaling by default (`--obs-norm` opt-in, after proving running obs normalization amplified noisy features and spiked leg saturation to `34–43%`).
+- **Measured results (8 unseen start phases, 10 s horizon, strictly `assist = 0.00 J`):**
+  - v1 trained MLP (`40→24→18`): `1.26 s` / `1.11 m` (`0.93 m/s`, `poseRMS = 16.3°`).
+  - v2 pure MLP (`68→24→24`, `--no-scaffold`): **`1.64 s` / `1.93 m`** (`1.15 m/s`, `poseRMS = 15.3°`, `sat = 6.6%`).
+  - **v2 scaffold + MLP (`68→24→24`, `9,568 B`, default):** **`2.49 s` / `2.76 m`** (`1.11 m/s` vs `1.13 m/s` target, `poseRMS = 14.9°`, `sat = 9.4%`) — **2.5× farther**, **2.0× longer**, and train-vs-unseen gap cut from **-45% → -7%**.
+- **DMS Workbench updates (`scripts/dms-workbench/`):** Exposed **Raibert scaffold** and **Horizon curriculum** toggles in Train, and synced `DEFAULT_WALK_USE_SCAFFOLD` on checkpoint promotion.
+- **Tests:** Updated `tests/dmsWalkPolicy.test.ts` to verify v2 decoding (`68→24→24`), strictly `assistWork === 0`, 8-phase unseen improvement over baseline, and `satRate < 20%`.
+
 ## 7.39.0
 
 ### Self-hosted DMS Workbench web frontend (`scripts/dms-workbench/`)

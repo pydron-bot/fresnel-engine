@@ -238,6 +238,7 @@ export function recordWalkClip({
   maxSec = 6.0,
   startPhase = 0,
   zeroResidual = false,
+  useScaffold = undefined,
   label = 'Walk rollout',
   facingYawDeg = 0,
 }) {
@@ -257,7 +258,8 @@ export function recordWalkClip({
   else if (weightsB64) policy = decodePolicyBase64(weightsB64);
   else policy = createDefaultWalkPolicy();
 
-  const ctrl = new DmsWalkPolicyController(cycle, policy);
+  const scOpt = useScaffold === undefined ? undefined : { enabled: !!useScaffold };
+  const ctrl = new DmsWalkPolicyController(cycle, policy, scOpt);
   const dt = 1 / 60;
   const maxSteps = Math.round(Math.min(12, Math.max(0.5, Number(maxSec))) / dt);
   const sampleEvery = 2; // 30 Hz playback keeps clips compact & silky smooth
