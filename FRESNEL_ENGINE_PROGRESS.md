@@ -13,7 +13,7 @@
 | M1 — Separate controller, state label & judge | **DONE** | `222f0fe` | Diagnosed yaw bug + sustained 26° lean + chatter; added hysteresis/dwell + live ICP telemetry + versioned `shoveMatchedYaw` |
 | M2 — Assistance budgets, coverage & scoring | **DONE** | `4fed0b4` | Separate work/impulse/angular budgets, `--subset`, `--strict-zero`, coverage statuses, rise failures, passing-to-null guard |
 | M3 — Shared support sensing & platform recovery | **DONE** | (this commit) | Non-allocating `dmsSupportAt` / `dmsSupportUnderBody`; auto get-up on raised box matches terrain 1:1; teeter stays 12/12 |
-| M4 — Controlled behavior experiments | pending | — | Next up (plus independent S1) |
+| M4 — Controlled behavior experiments | **DONE** | (this commit) | Held-out matrix (`30001..30024`) complete; honest negative results documented; defaults & weights preserved |
 | S1 — SceneManager transition race fix | **DONE** | (this commit) | Identity check + abort on unregister + guarded queue drain; 16/16 `coreRuntime` tests pass |
 | M5 — Locomotion, contact interactions, body variation, traces | pending | — | — |
 | E1–E3 — Benchmark, refactor extraction, API/pipeline checks | pending | — | — |
@@ -135,5 +135,43 @@ Direct supervisor control (`autoGetUp: false`, 10 s, yaw 0/1/2 rad):
 ### Verification
 - `npm test -- tests/coreRuntime.test.ts`: 16/16 passed.
 
+## M4 — Controlled Behavior Experiments (Held-Out Seeds `30001..30024`)
+
+Harness: `scripts/dms-eval-m4.ts` (zero overlap with training seed `42`, baseline seeds `1..48`, or diagnostic seeds `8101..8105`).
+Existing weights and defaults were **preserved unchanged** because no candidate beat defaults on held-out cases.
+
+### Experiment 1 — Balance (`250 N × 0.2 s = 50 N·s`, matched yaw, `n = 24/dir/mode`)
+| Profile | Dir | Survival (95% CI) | Upright | End pUp | Slide (m) | Sat % | Work med (J) |
+|---|---|---|---|---|---|---|---|
+| `assisted` | fwd | 24/24 (100%±7%) | 24/24 | 0.999 | 0.82 | 11.4 | 525 |
+| `assisted` | back | 24/24 (100%±7%) | 24/24 | 0.998 | 0.24 | 9.1 | 363 |
+| `assisted` | latL | 24/24 (100%±7%) | 24/24 | 0.999 | 0.69 | 17.1 | 567 |
+| `assisted` | latR | 24/24 (100%±7%) | 24/24 | 0.999 | 0.25 | 3.3 | 297 |
+| `reduced_0.5` | fwd / latL / latR | 24/24 / 24/24 / 23/24 | same | 0.993–0.995 | 2.04–2.40 | 39–51 | **801–1104** |
+| `reduced_0.5` | back | **7/24 (29%±17%)** | 7/24 | -0.072 | 1.24 | 37.3 | 896 |
+| `strict_proc` | all 4 | 0/24 (0%±7%) | 0/24 | -0.07 | 0.63–1.62 | 16–23 | 0 |
+| `strict_learned` | fwd / back / latL | **0/24 (0%±7%)** | 0/24 | -0.07–0.14 | 0.87–1.56 | 35–82 | 0 |
+| `strict_learned` | **latR** | **21/24 (88%±13%)** | 21/24 | 0.866 | 0.20 | 85.1 | 0 |
+
+**Key negative findings:**
+- Simply halving `assist = 0.5` **increases** external work (525 → 801 J fwd, 297 → 1065 J latR), triples sliding, and drops backward survival to 29%. Not shipped as a recommended profile.
+- `DEFAULT_BALANCE_POLICY_B64` exhibits severe lateral asymmetry (`latR` 88% vs `latL` 0%) and fails all `fwd`/`back` `50 N·s` pushes.
+
+### Experiment 2 — Falling (`100–140 N·s`, `n = 24/mode`)
+| Profile | Fell | Push→Impact med / p90 (s) | LOB→Impact med (s) | Head p90 (m/s) | Min pelvis Y | Work med (J) |
+|---|---|---|---|---|---|---|
+| `assisted` | 18/24 | 0.967 / 1.983 | 0.283 | 4.98 | 0.110 | 437 |
+| `reduced_0.5` | 22/24 | 1.150 / 1.483 | 0.350 | 4.11 | 0.110 | 595 |
+| `strict_proc` | 24/24 | 1.217 / 1.650 | 0.600 | 6.50 | 0.110 | 0 |
+| `strict_learned` | 24/24 | 0.867 / 1.150 | 0.283 | 6.63 | 0.110 | 0 |
+
+Zero floor tunneling across all 96 runs (`minY = 0.110 m`). Under extreme `100–140 N·s` pushes, head impact p90 exceeds 4.5 m/s in `assisted` (4.98), `strict_proc` (6.50), and `strict_learned` (6.63).
+
+### Experiment 3 — Recovery Ladder (`n = 12/pose/mode`, seeds `30001..30012`)
+- `assisted`: `12/12` `init` / `rose` / `handoff` / `hold2s` across all 5 poses (`squat 836 J`, `supine 1604 J`, `kneel 2366 J`, `sideL 3065 J`, `prone 3249 J`).
+- `reduced_0.5`: `12/12` only on `kneel` (`1610 J`); `0/12 hold2s` on `squat/sideL/prone/supine` (burns `3589–5253 J`).
+- `strict_proc`: `0/12 handoff`, `0/12 hold2s` across all 5 poses (`0 J`).
+- `strict_learned`: `12/12 handoff` on `squat`, `kneel`, and `supine` (`0/12` on `sideL`/`prone`) at `0 J`, but **`0/12 hold2s`** — post-handoff state exits the learned balance controller's basin within 2 s.
+
 ## Next Step
-- Run `M4` controlled experiments (balance, falling, recovery, opt-in controller profiles) on disjoint held-out seeds (`>= 24` cases per scenario/mode).
+- Commit `E1` benchmark (`scripts/dms-bench.ts`), perform `M5` headless locomotion/interaction checks, `E2` mechanical single-behavior extraction from `dmsSupervisor.ts`, and `E3` API/pipeline audit.
