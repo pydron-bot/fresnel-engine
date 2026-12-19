@@ -1129,6 +1129,8 @@ export class Renderer {
   }
 
   private flash(pos: THREE.Vector3, color: number, peak: number, life: number): void {
+    // Phone budgets omit dynamic flash lights. Keep particles and other effects running.
+    if (this.flashLights.length === 0) return;
     const f = this.flashLights.reduce((a, b) => (a.life < b.life ? a : b));
     f.light.position.copy(pos);
     f.light.color.setHex(color);

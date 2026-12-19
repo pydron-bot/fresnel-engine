@@ -26,7 +26,7 @@ try {
   });
   page.on('pageerror', (e) => {
     errors.push(e.message);
-    console.error(e.message);
+    console.error(e.stack ?? e.message);
   });
   page.on('response', (r) => {
     if (r.status() >= 400) console.error(r.status(), r.url());
@@ -131,6 +131,13 @@ try {
         [selector, await page.textContent(selector)],
       );
       if (name === 'tethered') {
+        // Exercise the phone tier's empty flash pool without depending on bot weapon choice.
+        const lights = await page.evaluate(() => {
+          const { renderer } = window.__tether;
+          renderer.flash(renderer.camera.position, 0xffc070, 10, 0.06);
+          return renderer.flashLights.length;
+        });
+        assert.equal(lights, 0);
         await page.waitForFunction(
           (selector) => document.querySelector(selector).textContent.includes('(240/240)'),
           selector,
