@@ -127,6 +127,13 @@ import {
   parseRoadmapWeatherOptions,
   type RoadmapWeatherSnapshot,
 } from './roadmapWeather';
+import {
+  applyBayWeatherAfterSky,
+  applyBayWeatherBeforeSky,
+  applyBayWeatherGround,
+  bayLaunchWeather,
+  type BayWeatherState,
+} from '../../src/experimental/bayWeather';
 import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
@@ -1052,7 +1059,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // what it runs on (tyres, a quad's knobblies, a snowmobile's skis) at the weather's wetness and snow cover.
   const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
   const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
-  const roadmapWeather = isRoadmapEnabled(window.location.search)
+  const bayWeather: BayWeatherState | null = bayLaunchWeather(window.location.search);
+  const roadmapWeather = !bayWeather && isRoadmapEnabled(window.location.search)
     ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
     : null;
   const roadmapWeatherHud = roadmapWeather && urlParams.get('metrics') === '1' ? new RoadmapWeatherHud() : null;
@@ -1060,6 +1068,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
     const base = vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
+    if (bayWeather) return applyBayWeatherGround(base, bayWeather);
     return roadmapWeather ? roadmapWeather.applyGround(base, lastRoadmapSnap?.ground) : base;
   }
 
@@ -7436,7 +7445,22 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
       clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
       sky.hour = clock.hour;
-      if (roadmapWeather) {
+      if (bayWeather) {
+        curbsideWeather.cycle.restore({
+          raining: bayWeather.rain > 0,
+          rain: bayWeather.rain,
+          wetness: bayWeather.wetness,
+          target: bayWeather.rain,
+          timer: 1e9,
+          snowing: false,
+          snow: 0,
+          cover: 0,
+        });
+        curbsideWeather.drive(weather);
+        applyBayWeatherBeforeSky(sky, bayWeather);
+        sky.update(camera.position);
+        applyBayWeatherAfterSky(sky, bayWeather);
+      } else if (roadmapWeather) {
         const snap = roadmapWeather.advance(paused || ended ? 0 : dt);
         lastRoadmapSnap = snap;
         curbsideWeather.cycle.restore({
@@ -7866,17 +7890,36 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     // The load-sized pools at the starting tier (the same sizes a later switch to it gives).
     applyLoadSizes(pipeline.tier);
-    const hourParam = urlParams.get('hour');
-    if (hourParam !== null && Number.isFinite(Number(hourParam))) {
-      clock.set(Number(hourParam));
+    if (bayWeather) {
+      clock.set(bayWeather.hour);
       sky.hour = clock.hour;
       settings.dayCycle = false;
-    }
-    const rainParam = urlParams.get('rain');
-    const rainMode: CurbsideWeatherMode | null = rainParam === '0' || rainParam === 'off' ? 'clear' : rainParam === '1' || rainParam === 'on' ? 'rain' : rainParam === 'snow' || rainParam === 'storm' ? rainParam : null;
-    if (rainMode) {
-      curbsideWeather.force(rainMode, true);
-      weatherBtn.textContent = rainMode[0].toUpperCase() + rainMode.slice(1);
+      curbsideWeather.mode = bayWeather.mode;
+      curbsideWeather.cycle.restore({
+        raining: bayWeather.rain > 0,
+        rain: bayWeather.rain,
+        wetness: bayWeather.wetness,
+        target: bayWeather.rain,
+        timer: 1e9,
+        snowing: false,
+        snow: 0,
+        cover: 0,
+      });
+      curbsideWeather.drive(weather);
+      weatherBtn.textContent = bayWeather.mode[0].toUpperCase() + bayWeather.mode.slice(1);
+    } else {
+      const hourParam = urlParams.get('hour');
+      if (hourParam !== null && Number.isFinite(Number(hourParam))) {
+        clock.set(Number(hourParam));
+        sky.hour = clock.hour;
+        settings.dayCycle = false;
+      }
+      const rainParam = urlParams.get('rain');
+      const rainMode: CurbsideWeatherMode | null = rainParam === '0' || rainParam === 'off' ? 'clear' : rainParam === '1' || rainParam === 'on' ? 'rain' : rainParam === 'snow' || rainParam === 'storm' ? rainParam : null;
+      if (rainMode) {
+        curbsideWeather.force(rainMode, true);
+        weatherBtn.textContent = rainMode[0].toUpperCase() + rainMode.slice(1);
+      }
     }
   }
 
@@ -7890,6 +7933,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
       ...(roadmapWeather ? { roadmapWeather: { get snapshot() { return lastRoadmapSnap; }, controller: roadmapWeather } } : {}),
+      ...(bayWeather ? {
+        bayWeather: {
+          enabled: bayWeather.enabled,
+          requested: { hour: bayWeather.hour, rain: bayWeather.rain, wetness: bayWeather.wetness, mode: bayWeather.mode, wetGrip: bayWeather.wetGrip, ground: bayWeather.ground },
+          get hour() { return sky.hour; },
+          get rain() { return curbsideWeather.rain; },
+          get wetness() { return curbsideWeather.wetness; },
+          get sunIntensity() { return sky.sunIntensity; },
+          get hemiIntensity() { return sky.hemiIntensity; },
+          get shadowIntensity() { return sky.sun.shadow.intensity; },
+          get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
+        },
+      } : {}),
       // Downtown's searchlights and the midnight fireworks (`worldFx.ts`).
       searchlights, fireworks, parkSpray, flyovers,
       // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.

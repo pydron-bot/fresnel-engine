@@ -44,7 +44,8 @@ export function isRoadmapEnabled(search: string): boolean {
 
 /** Keep small or low-DPI screens at the normal tier scale. Only the opt-in weather demo uses this cap. */
 export function weatherPixelRatioCaps(search: string) {
-  if (!isRoadmapEnabled(search) || new URLSearchParams(search).get('weatherQuality') === 'full') return undefined;
+  const params = new URLSearchParams(search);
+  if ((!isRoadmapEnabled(search) && params.get('bay') !== '1') || params.get('weatherQuality') === 'full') return undefined;
   return { phone: 1.2 };
 }
 

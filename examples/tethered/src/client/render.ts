@@ -16,6 +16,7 @@ import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW,
 import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
+import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
 import { HDR, Marks, Shockwaves, Sparks } from './fx.ts';
 import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
@@ -202,6 +203,7 @@ export class Renderer {
   private killZoom = 0;
   /** Motion blur strength 0 (off) … 1 (menu setting; needs Medium or High graphics). */
   private blur = 0;
+  private bayWeather: BayWeatherState | null = null;
   private currentQuality: Quality = 'high';
   private disposed = false;
   private marks: Marks;
@@ -722,6 +724,17 @@ export class Renderer {
     this.sky.setShadowMapSize(tier === 'phone' ? 0 : tier === 'high' ? 2048 : 1024);
     this.pipeline.setQuality(tier);
     this.pipeline.invalidate();
+  }
+
+  /** Apply an opt-in Bay weather & time handoff onto Tethered's existing `GameSky`. */
+  setBayWeather(state: BayWeatherState | null): void {
+    this.bayWeather = state;
+    if (!state) return;
+    this.sky.hour = state.hour;
+    this.sky.rain = state.rain;
+    this.sky.cloudCoverage = Math.min(1, 0.36 + state.rain * 0.54);
+    this.sky.sunIntensity = 1.15 * state.sun;
+    this.sky.hemiIntensity = 1.25 * state.fill;
   }
 
   /** Motion blur strength, 0 (off) … 1. */
@@ -1735,6 +1748,7 @@ export class Renderer {
     if (gun) this.updateViewmodel(me!, dt);
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
+    if (this.bayWeather) applyBayWeatherAfterSky(this.sky, this.bayWeather);
     this.pipeline.render(dt);
   }
 

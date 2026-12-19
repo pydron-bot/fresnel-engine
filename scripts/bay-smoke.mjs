@@ -118,6 +118,47 @@ try {
   await page.tap('#reaction');
   await page.waitForFunction(() => window.__fresnel.stats().reacting > 0);
   await shot('balance');
+  if (process.argv.includes('--games')) {
+    await page.tap('#menu');
+    const launches = await Promise.all(
+      ['city', 'match'].map((id) => page.locator('#' + id).evaluate((a) => a.href)),
+    );
+    for (const href of launches) {
+      const game = await browser.newPage({
+        viewport: { width: 852, height: 393 },
+        isMobile: true,
+        hasTouch: true,
+      });
+      game.on('pageerror', (e) => errors.push(e.message));
+      game.on('console', (m) => {
+        if (m.type() === 'error' && errors.length < 5) errors.push(m.text().slice(0, 300));
+      });
+      await game.goto(href);
+      await game.waitForFunction(() => window.curbsideDemo?.bayWeather || window.__tether?.bayWeather, null, {
+        timeout: 150000,
+      });
+      await game.evaluate(async () => {
+        for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame);
+      });
+      const weather = await game.evaluate(() => {
+        const w = (window.curbsideDemo ?? window.__tether).bayWeather;
+        return { hour: w.hour, rain: w.rain, wet: w.wetness, cloud: w.cloudCoverage, grip: w.grip };
+      });
+      console.log(href, weather);
+      assert.ok(Math.abs(weather.hour - 21) < 0.01 && Math.abs(weather.rain - 0.8) < 0.01);
+      if (href.includes('curbside')) {
+        assert.equal(weather.wet, 1);
+        assert.ok(weather.grip > 0 && weather.grip < 1);
+        assert.equal(await game.locator('.engine-tool:visible, #roadmap-weather-hud').count(), 0);
+        await game.tap('#view-btn');
+      } else assert.equal(await game.locator('#roadmap-capture-hud').count(), 0);
+      if (shots)
+        await game.screenshot({ path: shots + (href.includes('curbside') ? '/curbside.png' : '/tethered.png') });
+      await game.close();
+    }
+    await page.bringToFront();
+    await page.keyboard.press('Escape');
+  }
   if (visitor) {
     await page.tap('#menu');
     await page.tap('#remember');

@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.61.0
+
+### Take Bay weather into Curbside and Tethered
+- Launch the games from Options with the chosen hour and rain. Curbside adjusts road grip. Tethered changes sky and lighting.
+
 ## 7.60.0
 
 ### Shared rooms and saved views

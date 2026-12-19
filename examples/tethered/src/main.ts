@@ -16,6 +16,7 @@ import type { DebugOverlays } from './dev/overlay.ts';
 import type { DevHost, devPanel as DevPanelType } from './dev/panel.ts';
 import { newClock, stepsFor } from './dev/timestep.ts';
 import { RoadmapCapture, isRoadmapCaptureEnabled, parseRoadmapCaptureCapacity } from './dev/roadmapCapture.ts';
+import { bayLaunchWeather } from '../../../src/experimental/bayWeather.ts';
 import type { Difficulty } from './sim/bot.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
@@ -82,6 +83,7 @@ const myRole = (): number => roleByKey(settings.role) ?? 0;
 const myLoadout = (): number => (settings.marksman && ROLES[myRole()].alt ? 1 : 0);
 
 const params = new URLSearchParams(location.search);
+const bayWeather = bayLaunchWeather(location.search);
 const roadmapCapture = isRoadmapCaptureEnabled(location.search)
   ? new RoadmapCapture(parseRoadmapCaptureCapacity(location.search))
   : null;
@@ -180,6 +182,7 @@ const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
 const renderer = await Renderer.create(canvas, match.world);
+if (bayWeather) renderer.setBayWeather(bayWeather);
 // GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
 const launchTier = renderer.pipeline.tier;
 let useLaunchTier = (params.get('tier') ?? params.get('preset'))?.toLowerCase() === launchTier;
@@ -981,4 +984,16 @@ requestAnimationFrame(frame);
   dev: devProxy,
   tuning: { getValue, setValue, diffTuning },
   ...(roadmapCapture ? { roadmapCapture } : {}),
+  ...(bayWeather ? {
+    bayWeather: {
+      enabled: bayWeather.enabled,
+      requested: { hour: bayWeather.hour, rain: bayWeather.rain, wetness: bayWeather.wetness, mode: bayWeather.mode },
+      get hour() { return renderer.sky.hour; },
+      get rain() { return renderer.sky.rain; },
+      get cloudCoverage() { return renderer.sky.cloudCoverage; },
+      get sunIntensity() { return renderer.sky.sunIntensity; },
+      get hemiIntensity() { return renderer.sky.hemiIntensity; },
+      get shadowIntensity() { return renderer.sky.sun.shadow.intensity; },
+    },
+  } : {}),
 };

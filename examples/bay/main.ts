@@ -105,8 +105,19 @@ async function launch() {
     el('percent').textContent = Math.round(rain * 100) + '%';
     input('hour').value = String(hour);
     input('rain').value = String(rain);
-    params.set('hour', hour.toFixed(1));
+    params.set('hour', Math.min(hour, 23.9).toFixed(1));
     params.set('rain', rain.toFixed(2));
+    for (const [id, start] of [
+      ['city', 'demo=auto&view=chase'],
+      ['match', 'autoplay=1'],
+    ]) {
+      const link = el(id) as HTMLAnchorElement;
+      const game = new URLSearchParams(start);
+      game.set('bay', '1');
+      game.set('tier', pipeline.tier);
+      for (const key of ['hour', 'rain', 'backend']) if (params.has(key)) game.set(key, params.get(key)!);
+      link.search = game.toString();
+    }
   }
   labels();
   input('hour').oninput = () => {

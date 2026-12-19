@@ -20,3 +20,4 @@ export * from './weatherZones';
 export * from './materials';
 export * from './tileStream';
 export * from './baySession';
+export * from './bayWeather';
