@@ -24,14 +24,23 @@ traffic.dispose();
 
 ### API Notes
 
-- `drive`: `false` keeps the player car parked with handbrake engaged (initially at `x = 1, z = -1.5, yaw = Math.PI / 2`, beside the sidewalk at `z = -5`).
+- `drive`: `false` keeps the player car parked with handbrake engaged (initially at `x = 1, z = 4.15, yaw = Math.PI / 2`, in the market parking strip).
 - `throttle`, `steer`: `-1..1` (positive forward / right).
 - `wet`: `0..1`, scaling lateral grip, cornering limit, braking, and traction via `stepVehicle`'s `ground` parameter.
 - Traffic loops continuously around the road centerline rectangle `x = -30..30`, `z = 0..24`, `y = 0` with `3 m` lanes on each side (inner clockwise loop at `1.5 m` inset, outer counter-clockwise loop at `1.5 m` outset).
 - `phone = true` spawns 6 traffic vehicles instead of 10, lowers bevel/wheel tessellation, and disables vehicle shadow casting.
 - All vehicles are constrained to land bounds `x ∈ [-89, 89]`, `z ∈ [-8, 71]` and resolved against both `world` (`VEHICLE_SOLIDS`) and each other (`collideVehiclesFully`).
 
+### Lane following (autonomous cars)
+
+- Each car projects onto its lane polyline (closest point on the segments) and pure-pursues a point ahead on it, slowing for the rounded corners. It no longer steers with the wall-avoiding `AutopilotDriver`, which pulled cars off the road toward the sidewalk; district colliders are still resolved by `collideVehicleStatic`.
+- A corridor guard keeps every autonomous car within `0.65 m` of its current target lane (so within ~3 m of the lane-pair center). It is never applied to the player, who can drive off the road freely.
+- A car that meets the parked player in its lane shifts up to `2.3 m` toward the road center to pass when the oncoming lane is clear, and otherwise queues behind it.
+
 ## Limitations
+
+- Autonomous cars do not avoid static obstacles that stand on the road; they rely on the corridor guard and collision resolution.
+- Only the player is passed; a stopped autonomous car is queued behind, never overtaken.
 
 - Single closed rectangular loop only (no multi-road intersections, traffic signals, or lane-change overtaking across oncoming traffic).
 - Flat road plane (`y = 0`); does not sample terrain elevation or ramps.
@@ -44,3 +53,5 @@ traffic.dispose();
 ```bash
 npm test -- tests/bayTraffic.test.ts
 ```
+
+The suite runs the actual district colliders for 60 s on the phone and high tiers, checks each car's scene world position stays within 3 m of the road perimeter, and requires each car to cover more than 10 m in every 15 s window.

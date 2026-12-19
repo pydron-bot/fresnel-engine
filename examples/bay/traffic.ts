@@ -16,7 +16,6 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { CollisionWorld, VEHICLE_SOLIDS } from 'fresnel-engine';
 import {
   ARCADE_SEDAN,
-  AutopilotDriver,
   CarBodyMotion,
   applyCarBody,
   collideVehicleStatic,
@@ -28,7 +27,6 @@ import {
   vehicleSpeed,
   wrapVehicleAngle,
   type CarBody,
-  type DynamicObstacle,
   type VehicleSpec,
   type VehicleState,
 } from 'fresnel-engine/vehicles';
@@ -50,10 +48,10 @@ export const BAY_ROAD_RECT = Object.freeze({
   laneWidth: 3,
 });
 
-/** Player sports car initial spawn pose (accessible from sidewalk at z = -5). */
+/** Player sports car initial spawn pose (market parking strip). */
 export const BAY_PLAYER_START = Object.freeze({
   x: 1,
-  z: -1.5,
+  z: 4.15,
   yaw: Math.PI / 2,
 });
 
@@ -99,9 +97,11 @@ interface VehicleEntity {
   readonly motion: CarBodyMotion;
   readonly visual: VehicleVisual;
   readonly isPlayer: boolean;
-  readonly driver: AutopilotDriver | null;
   readonly lane: TrafficLane | null;
   laneS: number;
+  /** Lateral shift of the AI path toward the road centerline (m); non-zero while passing a parked player. */
+  laneOffset: number;
+  passing: boolean;
   targetSpeed: number;
   steerAngle: number;
   prevX: number;
@@ -111,10 +111,27 @@ interface VehicleEntity {
 const MAX_DT = 0.1;
 const MAX_SUBSTEP = 1 / 60;
 const HALF_LANE = BAY_ROAD_RECT.laneWidth * 0.5;
-const WAYPOINT_LOOKAHEAD = 8.0;
 const HEADWAY_STOP_DIST = 5.6;
 const HEADWAY_SLOW_DIST = 14.0;
 const HEADWAY_HALF_WIDTH = 2.25;
+/** Pure-pursuit lookahead (m) = LOOKAHEAD_MIN + LOOKAHEAD_PER_SPEED * speed, clamped. */
+const LOOKAHEAD_MIN = 3.5;
+const LOOKAHEAD_MAX = 8.0;
+const LOOKAHEAD_PER_SPEED = 0.55;
+const STEER_GAIN = 1.5;
+/** Speed (m/s) AI cars slow to in the rounded road corners. */
+const CORNER_SPEED = 4.2;
+/** Max lateral deviation (m) of an AI car from its own lane path; the hard corridor guard. */
+const LANE_CORRIDOR = 0.65;
+/** Passing a parked player: lateral shift toward the road centerline, rate, and detection ranges. */
+const PASS_OFFSET = 2.3;
+const PASS_RATE = 2.0;
+const PASS_TRIGGER_DIST = 16;
+const PASS_TAIL = 5;
+const PASS_BLOCK_SIDE = 2.2;
+const PASS_HALF_WIDTH = 1.6;
+const PASS_ONCOMING_DIST = 22;
+const PARKED_SPEED = 1.5;
 const LAND_MARGIN = 0.15;
 
 const SPORTS_BODY: CarBody = makeBody(0.92, -1.36, 1.36, 3, 0.94);
@@ -234,7 +251,23 @@ function buildRoundedRectLane(
   return { points: pts, totalLength: total, cumLen };
 }
 
-function sampleLane(lane: TrafficLane, s: number): { x: number; z: number; heading: number } {
+interface LanePose {
+  x: number;
+  z: number;
+  heading: number;
+}
+
+interface LaneProjection {
+  /** Arc length along the lane of the closest point. */
+  s: number;
+  /** Closest point on the lane polyline. */
+  x: number;
+  z: number;
+  /** Euclidean distance from the query point to that closest point. */
+  dist: number;
+}
+
+function sampleLane(lane: TrafficLane, s: number, out: LanePose = { x: 0, z: 0, heading: 0 }): LanePose {
   const n = lane.points.length;
   const wrapped = ((s % lane.totalLength) + lane.totalLength) % lane.totalLength;
   let i = 0;
@@ -246,28 +279,66 @@ function sampleLane(lane: TrafficLane, s: number): { x: number; z: number; headi
   const t = clamp((wrapped - segStart) / segLen, 0, 1);
   const a = lane.points[i];
   const b = lane.points[j];
-  return {
-    x: a.x + (b.x - a.x) * t,
-    z: a.z + (b.z - a.z) * t,
-    heading: Math.atan2(b.x - a.x, b.z - a.z),
-  };
+  out.x = a.x + (b.x - a.x) * t;
+  out.z = a.z + (b.z - a.z) * t;
+  out.heading = Math.atan2(b.x - a.x, b.z - a.z);
+  return out;
 }
 
-function advanceLaneProgress(lane: TrafficLane, currentS: number, x: number, z: number): number {
+/** Closest point on the whole lane polyline (segments, not just waypoints), including the closing segment. */
+function projectLane(lane: TrafficLane, x: number, z: number, out: LaneProjection): LaneProjection {
   const n = lane.points.length;
-  let bestDist2 = Infinity;
-  let bestS = currentS;
+  let best = Infinity;
   for (let i = 0; i < n; i++) {
-    const p = lane.points[i];
-    const dx = x - p.x;
-    const dz = z - p.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 < bestDist2) {
-      bestDist2 = d2;
-      bestS = lane.cumLen[i];
+    const a = lane.points[i];
+    const b = lane.points[(i + 1) % n];
+    const ex = b.x - a.x;
+    const ez = b.z - a.z;
+    const len2 = ex * ex + ez * ez;
+    const t = len2 > 1e-9 ? clamp(((x - a.x) * ex + (z - a.z) * ez) / len2, 0, 1) : 0;
+    const qx = a.x + ex * t;
+    const qz = a.z + ez * t;
+    const d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz);
+    if (d2 < best) {
+      best = d2;
+      out.x = qx;
+      out.z = qz;
+      const segStart = lane.cumLen[i];
+      const segEnd = i + 1 === n ? lane.totalLength : lane.cumLen[i + 1];
+      out.s = segStart + (segEnd - segStart) * t;
     }
   }
-  return bestS;
+  out.dist = Math.sqrt(best);
+  return out;
+}
+
+/** Unit vector from (x, z) toward the nearest point of the road centerline rectangle. */
+function towardCenterline(x: number, z: number, out: { x: number; z: number }): void {
+  const { minX, maxX, minZ, maxZ } = BAY_ROAD_RECT;
+  let qx = clamp(x, minX, maxX);
+  let qz = clamp(z, minZ, maxZ);
+  if (qx === x && qz === z) {
+    // Inside the rectangle: snap to the nearest edge.
+    const dl = x - minX;
+    const dr = maxX - x;
+    const dn = z - minZ;
+    const ds = maxZ - z;
+    const m = Math.min(dl, dr, dn, ds);
+    if (m === dl) qx = minX;
+    else if (m === dr) qx = maxX;
+    else if (m === dn) qz = minZ;
+    else qz = maxZ;
+  }
+  const dx = qx - x;
+  const dz = qz - z;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) {
+    out.x = 0;
+    out.z = 0;
+  } else {
+    out.x = dx / len;
+    out.z = dz / len;
+  }
 }
 
 function prepGeometry(src: T.BufferGeometry): T.BufferGeometry {
@@ -807,6 +878,40 @@ function clampToLandBounds(sim: VehicleState): void {
   }
 }
 
+const confineProj: LaneProjection = { s: 0, x: 0, z: 0, dist: 0 };
+const confineNormal = { x: 0, z: 0 };
+
+/**
+ * Hard guard for autonomous cars: keeps the car within LANE_CORRIDOR of its (possibly offset) lane path,
+ * so collisions or understeer can never carry it onto the sidewalk. Never applied to the player.
+ */
+function confineToLane(car: VehicleEntity): void {
+  const lane = car.lane;
+  if (!lane) return;
+  const sim = car.sim;
+  const proj = projectLane(lane, sim.x, sim.z, confineProj);
+  if (proj.dist < 1e-6) return;
+  const ux = (sim.x - proj.x) / proj.dist;
+  const uz = (sim.z - proj.z) / proj.dist;
+  towardCenterline(proj.x, proj.z, confineNormal);
+  // m points to the centerline side; lat > 0 means the car sits on that side of its lane.
+  const sgn = ux * confineNormal.x + uz * confineNormal.z >= 0 ? 1 : -1;
+  const mx = ux * sgn;
+  const mz = uz * sgn;
+  const lat = proj.dist * sgn;
+  const lo = car.laneOffset - LANE_CORRIDOR;
+  const hi = car.laneOffset + LANE_CORRIDOR;
+  if (lat >= lo && lat <= hi) return;
+  const target = lat > hi ? hi : lo;
+  sim.x = proj.x + mx * target;
+  sim.z = proj.z + mz * target;
+  const vm = sim.vx * mx + sim.vz * mz;
+  if ((lat > hi && vm > 0) || (lat < lo && vm < 0)) {
+    sim.vx -= vm * mx;
+    sim.vz -= vm * mz;
+  }
+}
+
 function computeWetRoadGround(wet: number): { readonly grip: number; readonly top: number } {
   const w = clamp(wet, 0, 1);
   return {
@@ -913,9 +1018,10 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
     motion: new CarBodyMotion(),
     visual: playerVisual,
     isPlayer: true,
-    driver: null,
     lane: null,
     laneS: 0,
+    laneOffset: 0,
+    passing: false,
     targetSpeed: 0,
     steerAngle: 0,
     prevX: playerSim.x,
@@ -931,7 +1037,7 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   for (let l = 0; l < lanes.length; l++) {
     const lane = lanes[l];
     for (let i = 0; i < perLane; i++) {
-      // Shift outer lane spawn so no traffic car starts on top of the player at (1, -1.5)
+      // Keep initial traffic clear of the parking strip
       let frac = (i + 0.5 * l) / perLane;
       if (l === 1) frac = (frac + 0.22) % 1;
       let s = frac * lane.totalLength;
@@ -959,15 +1065,10 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
         motion: new CarBodyMotion(),
         visual,
         isPlayer: false,
-        driver: new AutopilotDriver({
-          rayRange: 16,
-          cruiseThrottle: 0.72,
-          allowBoost: false,
-          stuckWindowSec: 1.4,
-          reverseSec: 0.9,
-        }),
         lane,
         laneS: s,
+        laneOffset: 0,
+        passing: false,
         targetSpeed: def.cruise,
         steerAngle: 0,
         prevX: sim.x,
@@ -977,8 +1078,12 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   }
 
   // Reusable scratch arrays for zero-allocation stepping
-  const obstacleScratch: DynamicObstacle[] = [];
   const prevPosScratch = { x: 0, z: 0 };
+  const laneProj: LaneProjection = { s: 0, x: 0, z: 0, dist: 0 };
+  const targetPose: LanePose = { x: 0, z: 0, heading: 0 };
+  const aheadNear: LanePose = { x: 0, z: 0, heading: 0 };
+  const aheadFar: LanePose = { x: 0, z: 0, heading: 0 };
+  const normalScratch = { x: 0, z: 0 };
 
   // Initial visual placement
   for (let i = 0; i < vehicles.length; i++) {
@@ -1017,14 +1122,14 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
     for (let i = 1; i < vehicles.length; i++) {
       const car = vehicles[i];
       const lane = car.lane;
-      const driver = car.driver;
-      if (!lane || !driver) continue;
+      if (!lane) continue;
 
       car.prevX = car.sim.x;
       car.prevZ = car.sim.z;
 
-      car.laneS = advanceLaneProgress(lane, car.laneS, car.sim.x, car.sim.z);
-      const target = sampleLane(lane, car.laneS + WAYPOINT_LOOKAHEAD);
+      // Closest point on the lane polyline (not the nearest waypoint), so the pursuit target is always ahead.
+      const proj = projectLane(lane, car.sim.x, car.sim.z, laneProj);
+      car.laneS = proj.s;
 
       const fx = Math.sin(car.sim.heading);
       const fz = Math.cos(car.sim.heading);
@@ -1032,9 +1137,11 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
       const lz = -Math.sin(car.sim.heading);
       const curFwd = forwardSpeed(car.sim);
 
-      obstacleScratch.length = 0;
       let headwayFactor = 1.0;
       let mustStop = false;
+      let parkedPlayerAhead = false;
+      let oncomingNear = false;
+      const headwayHalfWidth = car.passing ? PASS_HALF_WIDTH : HEADWAY_HALF_WIDTH;
 
       for (let j = 0; j < vehicles.length; j++) {
         if (i === j) continue;
@@ -1044,17 +1151,31 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
         const d2 = dx * dx + dz * dz;
         if (d2 > 22 * 22) continue;
 
-        obstacleScratch.push({
-          x: other.sim.x,
-          z: other.sim.z,
-          radius: other.sim.body?.radius ?? 0.92,
-        });
-
         const along = dx * fx + dz * fz;
         const side = dx * lx + dz * lz;
-        if (along > 0 && along < HEADWAY_SLOW_DIST && Math.abs(side) < HEADWAY_HALF_WIDTH) {
-          const otherHeadingDiff = Math.abs(wrapVehicleAngle(other.sim.heading - car.sim.heading));
-          const sameWayOrParked = otherHeadingDiff < Math.PI * 0.45 || vehicleSpeed(other.sim) < 1.5;
+        const otherSpeed = vehicleSpeed(other.sim);
+        const otherHeadingDiff = Math.abs(wrapVehicleAngle(other.sim.heading - car.sim.heading));
+
+        if (
+          other.isPlayer &&
+          otherSpeed < PARKED_SPEED &&
+          along > -PASS_TAIL &&
+          along < PASS_TRIGGER_DIST &&
+          Math.abs(side) < PASS_BLOCK_SIDE
+        ) {
+          parkedPlayerAhead = true;
+        } else if (
+          along > -2 &&
+          along < PASS_ONCOMING_DIST &&
+          Math.abs(side) < 3.6 &&
+          otherSpeed > PARKED_SPEED &&
+          otherHeadingDiff > Math.PI * 0.6
+        ) {
+          oncomingNear = true;
+        }
+
+        if (along > 0 && along < HEADWAY_SLOW_DIST && Math.abs(side) < headwayHalfWidth) {
+          const sameWayOrParked = otherHeadingDiff < Math.PI * 0.45 || otherSpeed < PARKED_SPEED;
           if (sameWayOrParked) {
             if (along <= HEADWAY_STOP_DIST) {
               mustStop = true;
@@ -1067,35 +1188,48 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
         }
       }
 
-      const pilot = driver.update({
-        dt,
-        x: car.sim.x,
-        z: car.sim.z,
-        yaw: car.sim.heading,
-        speed: curFwd,
-        targetX: target.x,
-        targetZ: target.z,
-        collision: world,
-        obstacles: obstacleScratch,
-      });
+      // Pass a parked player only when the oncoming lane is clear; otherwise queue behind it.
+      if (parkedPlayerAhead) {
+        if (!car.passing && !oncomingNear) car.passing = true;
+      } else {
+        car.passing = false;
+      }
+      const wantOffset = car.passing ? PASS_OFFSET : 0;
+      car.laneOffset += clamp(wantOffset - car.laneOffset, -PASS_RATE * dt, PASS_RATE * dt);
 
-      let carThrottle = pilot.throttle;
-      let carHandbrake = pilot.handbrake;
-      let carSteer = pilot.steer;
+      // Pure pursuit toward a point ahead on the lane (shifted toward the centerline while passing).
+      const lookahead = clamp(
+        LOOKAHEAD_MIN + LOOKAHEAD_PER_SPEED * Math.max(0, curFwd),
+        LOOKAHEAD_MIN,
+        LOOKAHEAD_MAX,
+      );
+      sampleLane(lane, proj.s + lookahead, targetPose);
+      let targetX = targetPose.x;
+      let targetZ = targetPose.z;
+      if (car.laneOffset > 1e-3) {
+        towardCenterline(targetX, targetZ, normalScratch);
+        targetX += normalScratch.x * car.laneOffset;
+        targetZ += normalScratch.z * car.laneOffset;
+      }
+      const goalRel = wrapVehicleAngle(Math.atan2(targetX - car.sim.x, targetZ - car.sim.z) - car.sim.heading);
+      // stepVehicle: positive steer decreases heading, so steer against the heading error.
+      let carSteer = clamp(-goalRel * STEER_GAIN, -1, 1);
+      let carHandbrake = false;
 
+      // Slow for upcoming rounded corners.
+      sampleLane(lane, proj.s + 1, aheadNear);
+      sampleLane(lane, proj.s + 12, aheadFar);
+      const turn = Math.abs(wrapVehicleAngle(aheadFar.heading - aheadNear.heading));
+      const cornerCap = car.targetSpeed + (CORNER_SPEED - car.targetSpeed) * clamp(turn / 0.8, 0, 1);
+
+      let carThrottle: number;
       if (mustStop) {
         carThrottle = curFwd > 0.35 ? -0.9 : 0;
         carHandbrake = true;
         carSteer = 0;
       } else {
-        const speedCap = car.targetSpeed * headwayFactor;
-        if (curFwd > speedCap + 0.6) {
-          carThrottle = Math.min(0, -0.5 * ((curFwd - speedCap) / 4));
-        } else if (curFwd > speedCap) {
-          carThrottle = 0;
-        } else {
-          carThrottle = Math.min(carThrottle, Math.max(0.2, headwayFactor));
-        }
+        const speedCap = Math.min(cornerCap, car.targetSpeed * headwayFactor);
+        carThrottle = clamp((speedCap - curFwd) * 0.6, -0.9, 0.75);
       }
 
       stepVehicle(
@@ -1139,6 +1273,11 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
     // Keep vehicles inside land bounds after pairwise separation
     for (let i = 0; i < vehicles.length; i++) {
       clampToLandBounds(vehicles[i].sim);
+    }
+
+    // 5. Autonomous cars never leave their lane corridor (the player is free to leave the road)
+    for (let i = 1; i < vehicles.length; i++) {
+      confineToLane(vehicles[i]);
     }
   }
 

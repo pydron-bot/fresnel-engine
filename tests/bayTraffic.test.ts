@@ -1,7 +1,9 @@
 import * as T from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CollisionWorld } from 'fresnel-engine';
-import { BAY_LAND_BOUNDS, BAY_PLAYER_START, createTraffic } from '../examples/bay/traffic';
+import { BAY_LAND_BOUNDS, BAY_PLAYER_START, BAY_ROAD_RECT, createTraffic } from '../examples/bay/traffic';
+import { district } from '../examples/bay/district';
+import { collisionScene } from '../src/experimental/hierarchy';
 
 function stepMany(
   traffic: ReturnType<typeof createTraffic>,
@@ -156,6 +158,94 @@ describe('bay traffic', () => {
     traffic.update(1 / 60, true, 1, 0.5, 0, world);
     expect(traffic.x).toBeCloseTo(xAfter, 5);
   });
+});
+
+/** Distance from a point to the perimeter of the road centerline rectangle. */
+function distanceToRoadPerimeter(x: number, z: number): number {
+  const { minX, maxX, minZ, maxZ } = BAY_ROAD_RECT;
+  if (x >= minX && x <= maxX && z >= minZ && z <= maxZ) {
+    return Math.min(x - minX, maxX - x, z - minZ, maxZ - z);
+  }
+  return Math.hypot(Math.max(minX - x, 0, x - maxX), Math.max(minZ - z, 0, z - maxZ));
+}
+
+interface FleetReport {
+  readonly cars: number;
+  readonly worstDistance: number;
+  readonly minWindowTravel: number;
+  readonly playerMaxDistance: number;
+}
+
+/**
+ * Runs the real district colliders for 60 s and measures every autonomous car through its actual
+ * scene-graph world position (child 0 of `bay-traffic` is the player).
+ */
+function runFleet(
+  phone: boolean,
+  player: (t: number) => { drive: boolean; throttle: number; steer: number },
+): FleetReport {
+  const scene = new T.Scene();
+  const world = collisionScene(district()).world;
+  const traffic = createTraffic(scene, phone);
+  const root = scene.getObjectByName('bay-traffic') as T.Group;
+  const dt = 1 / 60;
+  const windowSteps = 15 * 60;
+  const pos = new T.Vector3();
+  const cars = root.children.slice(1);
+  const last = cars.map(() => new T.Vector3());
+  const windowTravel = cars.map(() => 0);
+  let worstDistance = 0;
+  let minWindowTravel = Infinity;
+  let playerMaxDistance = 0;
+
+  root.updateMatrixWorld(true);
+  cars.forEach((c, i) => c.getWorldPosition(last[i]));
+
+  try {
+    for (let step = 1; step <= 60 * 60; step++) {
+      const cmd = player(step * dt);
+      traffic.update(dt, cmd.drive, cmd.throttle, cmd.steer, 0.4, world);
+      root.updateMatrixWorld(true);
+      for (let i = 0; i < cars.length; i++) {
+        cars[i].getWorldPosition(pos);
+        worstDistance = Math.max(worstDistance, distanceToRoadPerimeter(pos.x, pos.z));
+        windowTravel[i] += Math.hypot(pos.x - last[i].x, pos.z - last[i].z);
+        last[i].copy(pos);
+      }
+      playerMaxDistance = Math.max(playerMaxDistance, distanceToRoadPerimeter(traffic.x, traffic.z));
+      if (step % windowSteps === 0) {
+        for (const travel of windowTravel) minWindowTravel = Math.min(minWindowTravel, travel);
+        windowTravel.fill(0);
+      }
+    }
+  } finally {
+    traffic.dispose();
+  }
+  return { cars: cars.length, worstDistance, minWindowTravel, playerMaxDistance };
+}
+
+describe('bay autonomous traffic on the real district', () => {
+  for (const phone of [true, false]) {
+    it(`keeps every autonomous car on the road and moving for 60 s (${phone ? 'phone' : 'high'})`, () => {
+      const report = runFleet(phone, () => ({ drive: false, throttle: 0, steer: 0 }));
+      expect(report.cars).toBe(phone ? 6 : 10);
+      expect(report.worstDistance).toBeLessThanOrEqual(3);
+      // Every car covers at least 10 m in each 15 s window (never parked or stuck).
+      expect(report.minWindowTravel).toBeGreaterThan(10);
+    }, 60_000);
+  }
+
+  it('lets the player leave the road while autonomous cars stay on it', () => {
+    const report = runFleet(false, (t) =>
+      t < 0.5
+        ? { drive: true, throttle: 1, steer: 0 }
+        : t < 1.7
+          ? { drive: true, throttle: 0.6, steer: 1 }
+          : { drive: true, throttle: 0.5, steer: 0 },
+    );
+    expect(report.playerMaxDistance).toBeGreaterThan(3);
+    expect(report.worstDistance).toBeLessThanOrEqual(3);
+  }, 60_000);
 });
 
 it('keeps visual suspension displacement bounded through acceleration and turning', () => {
