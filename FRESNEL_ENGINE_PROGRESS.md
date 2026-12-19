@@ -15,7 +15,7 @@
 | M3 — Shared support sensing & platform recovery | **DONE** | (this commit) | Non-allocating `dmsSupportAt` / `dmsSupportUnderBody`; auto get-up on raised box matches terrain 1:1; teeter stays 12/12 |
 | M4 — Controlled behavior experiments | **DONE** | (this commit) | Held-out matrix (`30001..30024`) complete; honest negative results documented; defaults & weights preserved |
 | S1 — SceneManager transition race fix | **DONE** | (this commit) | Identity check + abort on unregister + guarded queue drain; 16/16 `coreRuntime` tests pass |
-| M5 — Locomotion, contact interactions, body variation, traces | pending | — | — |
+| M5 — Locomotion, contact interactions, body variation, traces | **DONE** | (this commit) | Headless integration tests (`tests/dmsIntegrationM5.test.ts`, 4/4 passed) |
 | E1–E3 — Benchmark, refactor extraction, API/pipeline checks | pending | — | — |
 
 ## M0 — Reproducible Baseline (`688f70d` / `v7.45.1`)
