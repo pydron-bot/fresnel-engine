@@ -42,6 +42,7 @@ export const KIT_FILES = {
   ],
   vehicles: [
     'kits/vehicles/index.ts',
+    'kits/vehicles/vehicleReplay.ts',
     'ai/autopilot.ts',
     'assets/carPbrMaps.ts',
     'assets/carShading.ts',

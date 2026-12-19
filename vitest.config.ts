@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: [
+      { find: "fresnel-engine/experimental", replacement: fileURLToPath(new URL("./src/experimental/index.ts", import.meta.url)) },
       { find: /^fresnel-engine\/webgpu$/, replacement: fileURLToPath(new URL('./src/webgpu/index.ts', import.meta.url)) },
       { find: /^fresnel-engine\/urban$/, replacement: fileURLToPath(new URL('./src/kits/urban/index.ts', import.meta.url)) },
       { find: /^fresnel-engine\/vehicles$/, replacement: fileURLToPath(new URL('./src/kits/vehicles/index.ts', import.meta.url)) },

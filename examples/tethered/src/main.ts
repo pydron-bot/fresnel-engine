@@ -85,7 +85,6 @@ const params = new URLSearchParams(location.search);
 const roadmapCapture = isRoadmapCaptureEnabled(location.search)
   ? new RoadmapCapture(parseRoadmapCaptureCapacity(location.search))
   : null;
-roadmapCapture?.attachHud(ui);
 // ?autoplay: watch a bot's first-person view (no menu). Used for screenshots and as a demo.
 const autoplay = params.has('autoplay');
 const seed = Number(params.get('seed') ?? Math.floor(Math.random() * 1e9));
@@ -110,6 +109,7 @@ try {
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
+roadmapCapture?.attachHud();
 const $ = (id: string) => document.getElementById(id)!;
 
 type State = 'menu' | 'playing' | 'paused' | 'watch';

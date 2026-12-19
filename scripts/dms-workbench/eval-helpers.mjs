@@ -272,6 +272,7 @@ export function formatRegressionItem(r) {
  * Compute authoritative batch evaluation outcome (`passed` | `failed`) matching
  * CLI exit-code semantics.
  */
+/** @param {{summaries?: object[], regressions?: object[], unknownScenarios?: string[], strictZero?: boolean, baselineError?: string | null}} input */
 export function evaluateBatchOutcome({
   summaries = [],
   regressions = [],
