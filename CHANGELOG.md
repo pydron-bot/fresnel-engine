@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.58.1
+
+### Keep traffic grounded
+- Reset the visual suspension baseline before each pose update. Verify all vehicles through 600 simulation steps.
+
 ## 7.58.0
 
 ### Drive the waterfront circuit

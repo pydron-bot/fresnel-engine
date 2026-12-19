@@ -821,6 +821,8 @@ function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean
   visual.root.rotation.y = sim.heading;
 
   motion.step(sim, dt);
+  // applyCarBody adds suspension lift to the authored baseline.
+  visual.bodyTilt.position.y = 0;
   applyCarBody(visual.bodyTilt, motion);
 
   const vF = forwardSpeed(sim);

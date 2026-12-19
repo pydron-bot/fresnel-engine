@@ -157,3 +157,17 @@ describe('bay traffic', () => {
     expect(traffic.x).toBeCloseTo(xAfter, 5);
   });
 });
+
+it('keeps visual suspension displacement bounded through acceleration and turning', () => {
+  const scene = new T.Scene(),
+    world = new CollisionWorld();
+  const traffic = createTraffic(scene, false);
+  let maxHeight = 0;
+  for (let i = 0; i < 600; i++) {
+    traffic.update(1 / 60, true, i < 250 ? 1 : 0, i > 120 ? 0.4 : 0, 0.3, world);
+    for (const car of scene.getObjectByName('bay-traffic')!.children)
+      maxHeight = Math.max(maxHeight, Math.abs(car.children[0].position.y));
+  }
+  traffic.dispose();
+  expect(maxHeight).toBeLessThan(0.4);
+});
