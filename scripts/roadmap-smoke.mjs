@@ -115,6 +115,37 @@ try {
   assert.ok(await page.isHidden('#probePanel'));
   await page.click('#stop');
   assert.deepEqual(errors, []);
+  if (process.argv.includes('--cycles')) {
+    // High enables god rays. With the sun out of view the output is sampled but never rendered into.
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.selectOption('#quality', 'high');
+    const settle = () => page.evaluate(() => new Promise((resolve) => {
+      let frames = 0;
+      const next = () => ++frames === 12 ? resolve() : requestAnimationFrame(next);
+      requestAnimationFrame(next);
+    }));
+    await settle();
+    const counts = [];
+    for (let i = 0; i < 6; i++) {
+      await page.click('#play');
+      await settle();
+      await page.click('#play');
+      await page.click('#probe');
+      await page.selectOption('#probeFilter', 'hit');
+      await page.click('#step');
+      await settle();
+      await page.click('#stop');
+      await settle();
+      const [file] = await Promise.all([page.waitForEvent('download'), page.click('#perf')]);
+      const { memory, mode } = JSON.parse(await readFile(await file.path(), 'utf8'));
+      assert.match(mode, /^edit high /);
+      assert.ok(memory.textures > 0 && memory.geometries > 0);
+      counts.push([memory.textures, memory.geometries, memory.renderTargets]);
+    }
+    console.log('High tier texture, geometry and render target counts', counts);
+    for (const count of counts.slice(2)) assert.deepEqual(count, counts[1]);
+    assert.deepEqual(errors, []);
+  }
   if (process.argv.includes('--games')) {
     await page.setViewportSize({ width: 880, height: 540 });
     for (const [name, params, selector, rx] of [

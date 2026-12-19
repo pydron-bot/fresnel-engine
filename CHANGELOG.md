@@ -1,5 +1,9 @@
 # Changelog
 
+## 7.50.1
+
+- Release the god-rays texture when the sun stays out of view across a pipeline rebuild. Studio previously retained two 1×1 textures per Play and Stop cycle on the high tier.
+
 ## 7.50.0
 
 ### Studio on touch screens and paused collider inspection

@@ -520,6 +520,9 @@ class GodRaysNode extends THREE.TempNode {
 
   dispose(): void {
     this.rt.dispose();
+    // The output can be sampled before the sun ever enters the view. In that case
+    // Three registered the texture but never bound the target or its disposal hook.
+    this.rt.texture.dispose();
     this.mat.dispose();
     super.dispose();
   }
