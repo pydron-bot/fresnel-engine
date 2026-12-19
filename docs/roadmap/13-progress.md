@@ -1,5 +1,15 @@
 # 13 · Lighting and road adapter
 
+## 7.49 integration
+
+Restore seeded weather and apply wetness to Curbside visuals and grip on request. See `488dfc5` on the roadmap branch, integrated from `bae5515`.
+
+Run `npm test -- tests/roadmapGames.test.ts`. For the browser workflow see the [acceptance checks](README.md).
+
+Remaining work includes calibrating local zones against rendered surfaces.
+
+## Earlier checkpoint
+
 Base `14e2abb` on `codex/engine-roadmap`. Find the milestone with `git log -1 -- docs/roadmap/13-progress.md`.
 
 Rain drives existing lighting functions. Wetness affects the ground only when requested. All three checks pass including matching samples across 30, 60 and 120 Hz display schedules.

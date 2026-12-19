@@ -1,5 +1,7 @@
 # Fresnel Engine
 
+[Studio and roadmap guide](docs/roadmap/README.md) · [Progress by milestone](ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
+
 A WebGPU-native game engine on Three.js (`0.186+`). Rendering uses `WebGPURenderer` and TSL node materials; on
 browsers without WebGPU, the same renderer falls back to its WebGL 2 backend automatically (add `?backend=webgl` to any
 demo to compare). Alongside the renderer it ships the runtime pieces games need: a fixed-step loop with render

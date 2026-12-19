@@ -6,7 +6,7 @@ Developer notes for `src/experimental/locomotion.ts` and `src/experimental/motio
 
 ```ts
 import { Object3D } from 'three';
-import { locomotion } from '../src/experimental/locomotion';
+import { locomotion } from 'fresnel-engine/experimental';
 
 const root = new Object3D();
 const ctrl = locomotion(root, [walkClip, runClip], [1, 3], {
@@ -39,7 +39,7 @@ ctrl.dispose();
 
 ```ts
 import { Quaternion, Vector3 } from 'three';
-import { LimbLock } from '../src/experimental/locomotion';
+import { LimbLock } from 'fresnel-engine/experimental';
 
 const handLock = new LimbLock();
 const pose = handLock.sample(

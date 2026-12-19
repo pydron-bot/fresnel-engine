@@ -18,9 +18,9 @@ Use the preview entry point `fresnel-engine/experimental` in a built package.
 ## Usage example
 
 ```ts
-import { PropCells } from '../src/experimental/propCells';
-import { SceneDeltaReplica, SceneReplicator } from '../src/experimental/replication';
-import { box, type SceneDocument } from '../src/experimental/scene';
+import { PropCells } from 'fresnel-engine/experimental';
+import { SceneDeltaReplica, SceneReplicator } from 'fresnel-engine/experimental';
+import { box, type SceneDocument } from 'fresnel-engine/experimental';
 
 const doc: SceneDocument = {
   version: 1,

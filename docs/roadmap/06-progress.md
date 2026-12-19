@@ -1,5 +1,15 @@
 # 06 · Prop checkpoints
 
+## 7.49 integration
+
+Save prop visibility to disk and restore in another Play session with revision checks. See `d83ed4c` on the roadmap branch, integrated from `bae5515`.
+
+Run `npm test -- tests/interest.test.ts tests/streaming.test.ts`. For the browser workflow see the [acceptance checks](README.md).
+
+Remaining work includes streaming source data from disk and measuring dense-cell work.
+
+## Earlier checkpoint
+
 Base `14e2abb` on `codex/engine-roadmap`. Find the milestone with `git log -1 -- docs/roadmap/06-progress.md`.
 
 Versioned JSON persists hidden IDs across reconstruction with caller-supplied revision matching. Nine streaming and interest tests passed.

@@ -1,5 +1,15 @@
 # 09 · Shared surface presets
 
+## 7.49 integration
+
+Import and export shared surfaces with generated base color and roughness maps. See `cadf55f` on the roadmap branch, integrated from `bae5515`.
+
+Run `npm test -- tests/studioMaterials.test.ts`. For the browser workflow see the [acceptance checks](README.md).
+
+Remaining work includes external texture catalog and typed shader graph.
+
+## Earlier checkpoint
+
 Base `14e2abb` on `codex/engine-roadmap`. Find the milestone with `git log -1 -- docs/roadmap/09-progress.md`.
 
 Shared roughness edits and undo passed in Chromium. An independent override and rejection of inconsistent imports are covered by scene history validation.

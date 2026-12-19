@@ -2,9 +2,52 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Milestones since 14e2abb
+## Integrated preview · 7.49.0
 
-All 14 tracks advanced in this worktree. They remain internal prototypes outside the package entry points. Each linked record includes a reproduction and remaining work.
+Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
+
+| Version | Revision | How to verify |
+|---|---|---|
+| 7.46.0 | ae39520 | DMS support probes, evaluation fixes and scene transitions through 9d89fbb. Use the [Workbench controls](docs/roadmap/workbench.md) to distinguish assistance from recovery. |
+| 7.47.0 | c1b0db6 | Build the library and import `fresnel-engine/experimental` and `fresnel-engine/vehicles`. |
+| 7.48.0 | 3bd6e35 | Open a route in the roadmap lab, drop one packet and synchronize. Open the wall in Studio. Launch [both game integrations](docs/roadmap/games.md). |
+| 7.49.0 | d83ed4c, 6db61b9 | Save a hidden prop and reload it in another Play session. Compare fractional-rate replay traces. Check both inspector drawers in the production build. |
+
+| Track | In the 7.49 branch | Remaining validation or implementation | Commit |
+|---|---|---|---|
+| [01 · Serialization](docs/roadmap/01-progress.md) | Reject malformed archives and sort embedded assets deterministically | Future component migrations | 2c6949d |
+| [02 · Profiler](docs/roadmap/02-progress.md) | Report draw counts, memory counters and optional smoothed GPU time alongside bounded CPU samples | Measure overhead and continuous device performance | c212e32 |
+| [03 · Assets](docs/roadmap/03-progress.md) | Inspect GLB hierarchy, bounds, materials, animations and dependencies in Studio | Offline texture and LOD derivatives | 2c6949d |
+| [04 · Editor](docs/roadmap/04-progress.md) | Use draggable dividers, keyboard shortcuts, tier switching, mobile panels and a movement pad | Large-scene editing, multi-tile terrain and physical device tests | c212e32 |
+| [05 · Physics inspection](docs/roadmap/05-progress.md) | Pause Play and export world outlines and a ray hit at a fixed tick | Selectable collider filters and visual editing handles | c212e32 |
+| [06 · Streaming](docs/roadmap/06-progress.md) | Save prop visibility to disk and restore in another Play session with revision checks | Stream source data from disk and measure dense-cell work | d83ed4c |
+| [07 · Fracture](docs/roadmap/07-progress.md) | Pool visual shards separately from persistent panel damage | Arbitrary geometry and authoring support graphs | 8c29f1c |
+| [08 · Animation](docs/roadmap/08-progress.md) | Choose authored contact events and exponential speed blending | Directional blend spaces and layer masks | acb7818 |
+| [09 · Materials](docs/roadmap/09-progress.md) | Import and export shared surfaces with generated base color and roughness maps | External texture catalog and typed shader graph | cadf55f |
+| [10 · Navigation](docs/roadmap/10-progress.md) | Check a swept disc against thin obstacles along each gate segment | Baked polygon meshes, alternate corridors and steering | cc0ced0 |
+| [11 · IK](docs/roadmap/11-progress.md) | Stabilize bend direction and constrain end-effector orientation | Rig-specific joint limits and asymmetric twist | acb7818 |
+| [12 · Vehicles](docs/roadmap/12-progress.md) | Compute wheel loads and compare traces at fractional display rates | Full wheel solver integration and handling validation | 776c216 |
+| [13 · Weather](docs/roadmap/13-progress.md) | Restore seeded weather and apply wetness to Curbside visuals and grip on request | Calibrate local zones against rendered surfaces | 488dfc5 |
+| [14 · Replication](docs/roadmap/14-progress.md) | Acknowledge per-client baselines and recover after missing deltas | Real transport, interpolation and latency trials | a9908f2 |
+
+### Verification
+
+- 1,675 tests passed across 206 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
+- Engine, examples, tests and standalone editor passed TypeScript checks. The library, Studio and showcase production builds passed. Vite still warns about chunks above 500 kB.
+- Chromium on hive1 exercised Studio with hardware WebGPU on NVIDIA Pascal and forced WebGL 2 via Vulkan. Checks included a 1.5× pixel ratio, panel dragging, touch-sized controls, GLB round trips, paused inspection, invalid checkpoints and Play isolation.
+- The 15-block lab loses three colliders, opens a three-waypoint path and catches up a client from 15 to 12 blocks after a dropped update. The exported scene reopened under the medium tier. The separate tailnet HTTP preview negotiated WebGL 2.
+- The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
+- These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
+
+### Browser captures
+
+The [desktop editor](docs/roadmap/studio-749-webgpu.png) and [390-pixel viewport](docs/roadmap/studio-749-mobile.png) show the same wall after export from the lab and import into Studio. The browser test checks that both desktop panels share the viewport row and that the compact inspector can open and close.
+
+![Roadmap lab in WebGPU before breaking the orange support](docs/roadmap/lab-749-webgpu.png)
+
+## Historical milestones since 14e2abb
+
+At the earlier bae5515 checkpoint the tracks were internal prototypes outside the package entry points. Each linked record includes a reproduction and remaining work.
 
 The standalone editor now shows its active backend in the footer. Select the readout to export a CPU trace. This capture shows the actual WebGPU viewport on hive1 during the browser test.
 

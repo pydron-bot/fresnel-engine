@@ -1,5 +1,7 @@
 # Dynamic Motion Synthesis (DMS)
 
+See [Workbench evaluation](roadmap/workbench.md) for strict-zero controls, per-run diagnostics, baseline comparisons and the evaluation-only preview.
+
 Index for Fresnel Engine's physical character system. **Read this page, then open only the page you need**; each is
 self-contained.
 

@@ -1,8 +1,7 @@
 # Roadmap Tracks 12 & 13: Experimental Vehicles and Weather
 
-These opt-in modules live under `src/experimental/` and reuse the stock vehicle integrator
-(`src/physics/arcadeVehicle.ts`) and lighting helpers (`src/world/weatherCycle.ts`) without
-modifying stock physics or games.
+These opt-in modules use the stock vehicle integrator
+(`src/physics/arcadeVehicle.ts`) and lighting helpers (`src/world/weatherCycle.ts`) without changing default handling. See [Curbside](games.md) for a live example.
 
 ## 1. Per-Wheel Load Transfer and Mixed Wet Grip
 
@@ -15,7 +14,7 @@ import {
   DEFAULT_WHEEL_LAYOUT,
   computeWheelLoads,
   solveFourWheelGrip,
-} from '../src/experimental/roadConditions';
+} from 'fresnel-engine/experimental';
 
 // Braking at 6 m/s² while turning slightly left (+2 m/s² lateral).
 const loads = computeWheelLoads(-6, 2, DEFAULT_WHEEL_LAYOUT);
@@ -46,7 +45,7 @@ import {
   localRoadConditions,
   serializeWeatherState,
   type WeatherZone,
-} from '../src/experimental/weatherZones';
+} from 'fresnel-engine/experimental';
 
 const midStorm = advanceWeather({ seed: 424242, tick: 0, rain: 0, wetness: 0 }, 3750);
 const snapshot = serializeWeatherState(midStorm);
@@ -69,8 +68,8 @@ driven by any display refresh rate (`30`, `60`, `120` Hz) and records bounded CP
 via `ScopeCapture`.
 
 ```ts
-import { compareReplayTraces, runVehicleReplay } from '../src/kits/vehicles/vehicleReplay';
-import { SEDAN } from '../src/physics/arcadeVehicle';
+import { compareReplayTraces, runVehicleReplay } from 'fresnel-engine/vehicles';
+import { ARCADE_SEDAN as SEDAN } from 'fresnel-engine/vehicles';
 
 const run = (displayHz: number) =>
   runVehicleReplay({

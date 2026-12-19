@@ -1,6 +1,8 @@
-# Fresnel editor prototype
+# Fresnel Studio
 
-From the repository root after npm ci, run the following commands.
+Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
+
+For individual development and verification steps after `npm ci`, run these commands from the repository root.
 
 ```bash
 npx vite --config tools/editor/vite.config.ts
@@ -11,11 +13,11 @@ node tools/editor/smoke.mjs
 
 The first command launches the editor. Run the others separately. The smoke check needs Playwright Chromium. Add ?webgl to force the WebGL backend.
 
-The viewport uses Fresnel GamePipeline with the phone quality preset. The host panel controls its dimensions through ResizeObserver and autoResize set to false. Desktop browser recommended.
+The viewport uses Fresnel GamePipeline with the phone quality preset. The host panel controls its dimensions through ResizeObserver and autoResize set to false. Use the quality menu to select Phone through Ultra. You can also append `?tier=high`. The menu changes the URL without replacing your project. On a narrow screen toggle Scene and Inspect for more room. Drag a desktop divider, double-click it to reset, or focus it and use the arrow keys. Ctrl or Command with Z, Shift+Z, D, S and O invokes Undo, Redo, Duplicate, Export and Open. Delete removes the selection. Text editing keeps its native shortcuts.
 
 ## Build a scene
 
-1. Add a box or import a self-contained GLB. The default scene and materials are preserved. Choose its thumbnail to place another instance. Models with external resources or optional compression decoders are unsupported. Play mode loops the first embedded animation clip per model. Use localhost or HTTPS for UUID support.
+1. Add a box or import a self-contained GLB. The default scene and materials are preserved. Choose its thumbnail to place another instance. Models with external resources or optional compression decoders are unsupported. Play mode loops the first embedded animation clip per model. Use localhost or HTTPS for WebGPU. Select a model for its static dimensions and triangle count. Export asset catalog downloads a JSON inventory with revision markers, bounds, clip names and dependency warnings.
 2. Click a row or object. Hold Shift, Ctrl or Command to toggle additional selections. Group, duplicate, delete and reparent operate on selected subtrees. The inspector and gizmo edit the active object. Group first to transform several together.
 3. Rename through Object name. Drag a row onto another row, choose Parent or use To root. These operations preserve world transforms. Parenting that requires shear is rejected. Undo restores deleted subtrees.
 4. Drag to orbit and scroll to zoom. W, E and R choose move, rotate and scale. F frames the selection. Snap uses 0.25 world units, 15 degrees and 0.1 scale increments. Escape cancels a drag. Numeric values in the inspector are local to the parent.
@@ -32,6 +34,8 @@ Click with Pine or Rock to plant a selectable prop. Set the arrival point with P
 
 Play builds an independent scene, camera, GameWorld and 60 Hz EngineLoop. Walk with WASD, run with left Shift, jump with Space and look around by dragging or using the left and right arrows. Pause, advance one tick with Step, then Resume or Stop. Escape also stops. The HUD shows simulation tick and player coordinates. Stop discards the runtime world. Export always reads authored data.
 
+On touch screens, hold an arrow on the pad to walk and drag the viewport to look. Jump is below the arrows. Rain in Play changes lighting and fog for the preview only. Pause and click **Ray** to draw collider extents and query along the camera direction. **JSON** downloads the snapshot, including the actual hit and surface normal when present. Step refreshes the overlay. Resume or Stop removes it.
+
 The player follows the rendered terrain triangles. Static collider footprints block lateral movement regardless of their vertical extent. Player position is limited to the patch. Roots with gravity enabled drop onto the ground or static supports sampled by a center ray. Roots containing a collider or light stay fixed. This experimental runtime does not simulate dynamic body-to-body contact or execute user scripts.
 
 ## Persistence
@@ -42,7 +46,7 @@ Export JSON before replacing a project or making an independent backup. Referenc
 
 ### Stream props in Play
 
-Enable **Stream props** before starting Play. Walk to a standalone pine or rock and press **H** to hide the nearest eligible prop within 4 m. Press **U** to restore the last hidden prop. Hidden IDs survive leaving and returning to a cell. Stop discards the session edits. The HUD shows resident prop and cell counts.
+Enable **Stream props** before starting Play. Walk to a standalone pine or rock and press **H** to hide the nearest eligible prop within 4 m. Press **U** to restore the last hidden prop. Hidden IDs survive leaving and returning to a cell. Stop discards session edits. To retain visibility, choose **Save props** during Play, then **Load props** in a new streamed session with the same authored document. [Checkpoint format and examples](../../docs/roadmap/streaming.md). The HUD shows resident prop and cell counts.
 
 Play batches instances in 6 m cells around the player. A 5 × 5 window requests nearby cells and one extra ring retains loaded cells to reduce churn. Each tick allows two starts, two mounts and two queued releases, with four loads in flight. These are cell counts, so a dense cell can still take longer to build.
 
@@ -52,9 +56,9 @@ This option streams rendering from an in-memory scene. Terrain, grouped objects,
 
 **New** starts an empty project. An asterisk on Export marks a difference from the last opened, restored or exported scene. Undo can clear it. Replacing a changed scene asks for confirmation. Autosave keeps a local recovery copy and leaves the marker alone. The browser reports the download request only, so check the file before discarding work.
 
-For boxes and props, choose **Create shared preset** in Material. Select its name on another object to link color, metalness and roughness. Choose **Independent** to keep a local copy before editing. The preset lives on its members and disappears when its last member detaches.
+For boxes and props, choose **Create shared preset** in Material. Select its name on another object to link color, metalness and roughness. Choose **Independent** to keep a local copy before editing. The preset lives on its members and disappears when its last member detaches. Use Color pattern and Roughness pattern for generated textures. Export preset and Import preset move a validated material between projects. See the [preset format](../../docs/roadmap/studio-materials.md).
 
-Click the CPU readout in the footer to download the latest 600 frames of update and render submission times in milliseconds. Entering Play, pausing, stopping or resizing starts a new window at the next frame. The file includes browser identification, backend and resolution. Set VITE_ENGINE_REVISION when launching Vite to include a revision. No frames are discarded for warm-up. GPU time is unavailable.
+Click the CPU readout in the footer to download the latest 600 frames of update and render submission times in milliseconds. Entering Play, pausing, stopping or resizing starts a new window at the next frame. The file includes browser identification, backend and resolution. Set VITE_ENGINE_REVISION when launching Vite to include a revision. No frames are discarded for warm-up. Add `?timings` at launch to request GPU timestamps. The file reports smoothed GPU milliseconds separately, or null when no timing is available. Draw calls, triangles and renderer resource counts accompany each capture.
 
 ## Renderer verification
 

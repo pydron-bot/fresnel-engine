@@ -1,0 +1,138 @@
+# Fresnel 7.49 developer guide
+
+The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
+
+## Start locally
+
+Use Node 24, npm and a current browser. From a checkout of `codex/engine-roadmap`, run these commands.
+
+```sh
+npm ci
+npm run build
+npm run dev -- --host 127.0.0.1
+```
+
+Open [Engine Features](http://127.0.0.1:5181/features/) using the port Vite prints. Choose **Roadmap lab** or **Fresnel Studio**. Run `npm run studio` for a standalone editor. To test a consumer project, run `npm pack` after the library build, install that tarball and Three.js r186 in the consumer, and import the package paths shown below. Version bumps here are Git checkpoints. Check the registry separately before depending on a public release.
+
+### A five-minute acceptance test
+
+1. In [Roadmap lab](http://127.0.0.1:5181/features/roadmap/), confirm **support** at 2.76 m, a blocked route and 15 blocks on each side. Enable **Drop next** and break the orange support. Two more blocks lose support. The scout walks through three waypoints. The client still has 15 blocks and the world has 12.
+2. Select **Sync client**. The count becomes 12 / 12. The packet field gives the actual serialized byte count. Move Rain to 100% and check 60% grip. This slider couples rain and wetness for inspection. Curbside integrates wetness over time.
+3. Reset the wall and **Export scene JSON**. Open that file in [Studio](http://127.0.0.1:5181/studio/?timings). It contains static boxes and colliders. Panel support relationships, the scout and the network session belong to the lab. Play and pause, then select **Ray** and **JSON**. The physics file contains the fixed tick, 15 outlines, the view ray and any hit point and normal.
+4. Stop, edit a material and try a color pattern. Verify the shared preset propagates, then undo. Select **Independent** for local changes. Try terrain paint and place two pines near spawn. Enable streaming, play, hide a tree with H and select **Save props**. Stop, play again and **Load props**. U restores a hidden prop. Your project export remains unchanged.
+5. Try [Curbside](http://127.0.0.1:5181/curbside-city/?roadmap=1&demo=auto) and [Tethered](http://127.0.0.1:5181/tethered/?roadmap=1&autoplay=1). Wait for shader preparation to finish. Check that the weather tick and wetness advance, and that the frame sample count reaches its rolling limit. See [game integration settings](games.md).
+
+## Author, export and simulate
+
+World positions use meters. Y is up and the player starts facing negative Z. Node transforms are local to the parent. Quaternions use XYZW. IDs are unique across the document and parents reference IDs. Keep authored data separate from runtime state. A scene uses version 1, a project with embedded models uses version 2, and replication has its own protocol number.
+
+```ts
+import {
+  box,
+  SceneHistory,
+  SceneRuntime,
+  SceneReplicator,
+  SceneDeltaReplica,
+  exportProject,
+  importProject,
+  applyMaterialPreset,
+} from 'fresnel-engine/experimental';
+import { ARCADE_SEDAN, runVehicleReplay } from 'fresnel-engine/vehicles';
+
+export function authorAndPlay() {
+  const history = new SceneHistory({ version: 1, nodes: [box('crate')] });
+  history.edit((scene) => {
+    scene.nodes[0].collider = { size: [1, 1, 1], offset: [0, 0, 0] };
+    applyMaterialPreset(scene, new Set(['crate']), {
+      format: 'fresnel-material-v1',
+      id: 'Brick',
+      surface: { color: '#d26042', roughness: 0.7, metalness: 0, map: { pattern: 'bricks' } },
+    });
+  });
+  const text = exportProject({ scene: history.read(), models: new Map() });
+  const sim = new SceneRuntime(importProject(text).scene);
+  try {
+    sim.keys.add('KeyW');
+    for (let i = 0; i < 60; i++) sim.step();
+    return { text, ticks: sim.ticks, z: sim.player.z };
+  } finally {
+    sim.dispose();
+  }
+}
+```
+
+`SceneHistory.edit` validates before committing. Read a fresh copy with `history.read()`. Undo snapshots exclude the model catalog. `importProject` accepts plain scenes and packed v1/v2 projects. A malformed hierarchy, transform or asset reference throws. Build the replacement catalog and runtime before disposing the previous one.
+
+## Route changes to an observer and compare replays
+
+The following functions share the imports and authoring helper above. They run in [the example test](../../tests/roadmapLab.test.ts). Pass a separate client ID and receiver for each observer. A new session needs a fresh receiver. Store only acknowledged snapshots as delta bases. The receiver rejects stale packets. Its acknowledgement can request a full state refresh.
+
+```ts
+export function synchronize() {
+  const sender = new SceneReplicator({ session: 'lobby' });
+  const receiver = new SceneDeltaReplica('lobby');
+  const scene = importProject(authorAndPlay().text).scene;
+  const packet = sender.buildPacket('visitor', 0, scene);
+  const result = receiver.receive(packet.payload);
+  if (result.applied && result.ack) sender.ack('visitor', result.ack);
+  return receiver.read();
+}
+
+export function drive(displayHz: number) {
+  return runVehicleReplay({
+    spec: ARCADE_SEDAN,
+    displayHz,
+    durationSeconds: 2,
+    wetGrip: 0.6,
+    initialWeather: { tick: 1, seed: 1234, rain: 0.7, wetness: 0.8 },
+    controlsAt: () => ({ throttle: 1, steer: 0.15, handbrake: false }),
+  });
+}
+```
+
+Compare `drive(30).trace` and `drive(120).trace` with `compareReplayTraces` from the vehicles package. Both execute 120 physics ticks. The last tick is recorded even when the sample interval does not divide the duration. Matching tick IDs, finite position, speed and heading are required. Empty traces fail comparison. CPU measurements depend on the host.
+
+## Integrate by feature
+
+| Track | Contract and example | What to verify |
+|---|---|---|
+| 01 · Serialization | [Project migration](assets.md) | Re-export a v1 archive twice and compare asset IDs and scene data. |
+| 02 · Profiler | [Capture a frame window](../../tools/editor/README.md#project-and-capture-controls) | Compare the same mode, tier, backend, resolution and revision. CPU submission and GPU time are different quantities. |
+| 03 · Assets | [Inspect a GLB](assets.md) | Inspect bounds, clips and dependency warnings before loading. |
+| 04 · Editor | [Authoring and recovery](../../tools/editor/README.md) | Reopen an export in a fresh session and verify the authored hierarchy survives Play. |
+| 05 · Physics | [Query a ray](destruction.md) | CollisionWorld tests XZ footprints with vertical limits for 3D rays. The walking controller uses XZ footprints. |
+| 06 · Streaming | [Cell ownership and recovery](streaming.md) | Teleport, allow pending loads to finish and restore an edited cell. |
+| 07 · Fracture | [Support graph and debris](destruction.md) | Save and restore an opening. Check adjacent boxes still block the ray. |
+| 08 · Animation | [Marker policies](motion.md) | Test loop wrap and contact ownership while changing speeds. |
+| 09 · Materials | [Preset schema](studio-materials.md) | Link two surfaces, undo a shared edit, detach one and change its roughness. |
+| 10 · Navigation | [Swept clearance](destruction.md) | Try an unloaded neighbor and a narrow gate. Check the reason for a blocked route. |
+| 11 · IK | [Constrained targets](motion.md) | Release a planted target when physics takes ownership. |
+| 12 · Vehicles | [Wheel load and replay](vehicles.md) | Compare fixed ticks, dry braking and mixed wet surfaces. Stock handling is unchanged by default. |
+| 13 · Weather | [Restore a storm](vehicles.md) | Save the seed, tick, rain and wetness. Apply grip explicitly. |
+| 14 · Replication | [Baseline and delta protocol](networking.md) | Drop and reorder packets and compare visible IDs after resynchronization. |
+| DMS | [Workbench evaluation](workbench.md) and [controller API](../DMS.md) | Compare assisted and strict outcomes. Successful standing can still fail a zero-assist gate. |
+
+## Hardware and profiling
+
+Use localhost or HTTPS for WebGPU. Insecure HTTP origins normally use WebGL 2. Check the actual backend in the Studio footer or lab header. Use `?backend=webgl` to compare. Studio and the lab begin on the phone tier unless the URL sets `?tier=medium`, `high`, `ultra` or another supported tier. Change Studio quality without reloading. On narrow screens, open Scene or Inspect and tap the same tab again to close it. Walk with the pad and drag the viewport to look.
+
+Start performance comparisons after startup. Warm shader pipelines separately and record resolution, browser, adapter, tier and trace length. The lab skips 30 frames and reports rolling CPU submission p95. Studio retains the latest 600 update and submission samples and reports the renderer's smoothed GPU timestamp when requested and available. A missing timestamp is null. An emulated viewport checks layout and input. Physical phone thermal, battery and sustained frame times require device testing.
+
+## Verify a release
+
+```sh
+npm run typecheck
+npm test -- --minWorkers=2 --maxWorkers=3 --testTimeout=30000
+npm run build
+npm run build:studio
+npm run build:demo
+npx playwright install chromium
+xvfb-run -a npm run test:studio -- --webgpu
+xvfb-run -a npm run test:studio -- --vulkan
+xvfb-run -a npm run test:roadmap -- --webgpu --games
+xvfb-run -a npm run test:roadmap -- --games
+```
+
+The last four commands target Linux with a working Vulkan driver. Run the default `npm run test:studio` for headless WebGL 2. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
+
+See [status and remaining production checks](../../ENGINE_ROADMAP_PROGRESS.md). The research gate for strict walking handoff is marked as an expected failure. A passing test suite does not certify unassisted balance.

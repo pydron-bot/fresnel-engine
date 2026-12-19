@@ -1,5 +1,15 @@
 # 10 · Authored tile gates
 
+## 7.49 integration
+
+Check a swept disc against thin obstacles along each gate segment. See `cc0ced0` on the roadmap branch, integrated from `bae5515`.
+
+Run `npm test -- tests/navigationClearance.test.ts`. For the browser workflow see the [acceptance checks](README.md).
+
+Remaining work includes baked polygon meshes, alternate corridors and steering.
+
+## Earlier checkpoint
+
 Base `14e2abb` on `codex/engine-roadmap`. Find the milestone with `git log -1 -- docs/roadmap/10-progress.md`.
 
 Two tests pass with shared-edge clearance, unloaded tiles and a gate blocked until panel removal.

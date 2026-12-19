@@ -32,7 +32,7 @@ curl -s -X POST http://127.0.0.1:4310/api/eval/batch \
 
 Existing fields (`id`, `kind`, `timestamp`, `runs`, `seed`, `hasTune`, `tuneCount`, `summaries`, `failures`, `regressions`) are preserved. Additional fields report outcome and assistance details:
 
-- `status`: `"passed"` or `"failed"`
+- `status` can be `"passed"`, `"failed"` or `"exploratory"` when a baseline warning prevents a pass.
 - `passed`: boolean
 - `reasons`: list of gate failure reasons
 - `unknownScenarios`: any requested scenario IDs not found in `DMS_SCENARIOS`
@@ -54,7 +54,7 @@ curl -s -X POST http://127.0.0.1:4310/api/eval/realism \
 
 Existing fields (`id`, `kind`, `timestamp`, `hasTune`, `tuneCount`, `report`, `formatted`, `regressions`) are preserved. Additional fields report strict-zero and coverage status:
 
-- `status`: `"passed"`, `"failed"`, or `"exploratory"` (when required metric coverage is incomplete and no strict-zero/regression failure occurred)
+- `status`: `"passed"`, `"failed"`, or `"exploratory"` (when coverage is incomplete or a baseline warning prevents a pass)
 - `passed`: boolean (`false` for both `"failed"` and `"exploratory"`)
 - `coverage`: `{ complete, coveredMetrics, requiredMetrics, missingMetrics, label }`
 - `assistCounters`: total and max-per-run assist counters plus `invalidRuns`
@@ -79,5 +79,18 @@ npx vitest run tests/dmsWorkbenchEval.test.ts
 - `sim-worker.mjs` loads `dist/kits/characters/index.js`; rebuild `dist/` if `src/physics/*.ts` changed.
 - Completed evaluation HTTP responses still return status `200` with `status: "failed"` or `"exploratory"` in the JSON payload so existing clients and evaluation history records continue to store and display full reports.
 - `docs/dms-baseline.json` and `docs/dms-realism-baseline.json` are read-only reference files; protocol mismatches (`runs`/`seed`) emit warnings rather than rewriting baselines.
-- Realism `exploratory` status indicates incomplete required metric coverage (e.g., low `--runs`); it is not a passing release gate.
+- A realism result marked `exploratory` can reflect incomplete metric coverage or an incompatible baseline. It cannot pass a release gate.
 - Workbench evaluation endpoints do not support `--sweep` or `--write-baseline`.
+
+## Isolated evaluation preview
+
+Build the current package before starting a worker. For a local evaluation-only interface, run this from the branch root.
+
+```sh
+npm run build
+DMS_EVAL_ONLY=1 HOST=127.0.0.1 PORT=4311 PUBLIC_URL=http://127.0.0.1:4311 npm run dms:workbench
+```
+
+The preview opens Eval and rejects training, uploads, promotion and other mutation routes. It writes evaluation history under this worktree's ignored data directory. The existing full Workbench keeps its own data. Set Scenarios to `shove`, Runs to 1 and Seed to 1. Select Subset compare and Strict-zero. The default assisted policy should show a failed strict check even on a successful shove recovery. A successful result with baseline warnings is labeled exploratory. Check the warning details before comparing runs. Use a full 24-run evaluation starting at seed 1 to match the historical run counts.
+
+An evaluation accepts JSON and one job runs at a time. The preview limits an overridden batch duration to 60 seconds per scenario. The original learned controller still fails strict walking handoff. See the [training decision](../../FRESNEL_ENGINE_PROGRESS.md) before promoting any candidate.

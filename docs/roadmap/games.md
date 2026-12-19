@@ -42,7 +42,7 @@ const ground = weather.applyGround(existingSurface);
 - **Reuses:** `ScopeCapture` from [capture.ts](../../src/experimental/capture.ts).
 - **Hook:** [main.ts](../../examples/tethered/src/main.ts)
   - Records bounded rings for `frame`, `sim`, and `render` CPU durations (default capacity `240`, configurable via `?captureSize=16..4096`).
-  - Reads real `renderer.gl.info.render` (`calls`, `triangles`, `lines`), `renderer.gl.info.memory` (`geometries`, `textures`), and backend (`renderer.pipeline.info.isWebGPU`).
+  - Reads `renderer.pipeline.stats` for per-frame draws and triangles, `renderer.gl.info.render` for lines, `renderer.gl.info.memory` (`geometries`, `textures`), and backend (`renderer.pipeline.info.isWebGPU`).
 - **Live readout (`#roadmap-capture-hud`):** bottom-right mobile-safe glass pill (`pointer-events: none`, safe-area insets, throttled at 4 Hz) showing `p50`/`p95`, sample count vs capacity, backend, draw calls, triangles, and render `p50`.
 - **Debug handle:** `window.__tether.roadmapCapture` exposes `report()`, `trace('frame' | 'sim' | 'render')`, and `dispose()` when active.
 
@@ -63,5 +63,5 @@ const report = capture.report(); // { capacity, frame, sim, render, draw }
 
 - `src/experimental/*` APIs are minimal prototypes, not finalized engine contracts.
 - Curbside's `stepWeather` timeline changes rain once per 3600 ticks (60 simulated seconds at `speed=1`); the browser PoC defaults to `speed=10` so changes are visible quickly in interactive/automated checks. Snow is not modeled by `stepWeather`, so snow is set to `0` while `?roadmap=1` is active.
-- Tethered's `ScopeCapture` records CPU wall-clock timings (`performance.now()`) only, not GPU timestamp queries. `renderer.gl.info` counters reflect the active backend's reported draw/memory stats.
+- Tethered's `ScopeCapture` records CPU wall-clock timings (`performance.now()`) only, not GPU timestamp queries. `renderer.pipeline.stats` supplies draws and triangles for the most recent frame. `renderer.gl.info` supplies memory and line counts.
 - Neither PoC modifies saved game state or shared engine configuration.

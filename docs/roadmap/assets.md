@@ -14,7 +14,7 @@ Tracks 01 and 03 harden self-contained GLB/project validation and expose determi
 ### Validate and inspect a self-contained GLB
 
 ```ts
-import { inspectGlb, parseGlb, sourceManifest } from './src/experimental/glb';
+import { inspectGlb, parseGlb, sourceManifest } from 'fresnel-engine/experimental';
 
 const info = inspectGlb(bytes); // { bytes, meshes, materials, clips }
 const manifest = sourceManifest(bytes); // { ...info, revision }
@@ -24,7 +24,7 @@ const { doc, binByteOffset, binByteLength } = parseGlb(bytes);
 ### Extract deterministic metadata
 
 ```ts
-import { createAssetCatalogEntry, extractGlbMetadata } from './src/experimental/assetMetadata';
+import { createAssetCatalogEntry, extractGlbMetadata } from 'fresnel-engine/experimental';
 
 const metadata = extractGlbMetadata(bytes);
 // metadata.bounds: { min, max, size, center, radius, empty }
@@ -39,13 +39,15 @@ const entry = createAssetCatalogEntry('crate-01', 'crate.glb', bytes, {
 ### Round-trip a portable project
 
 ```ts
-import { exportProject, importProject } from './src/experimental/project';
+import { exportProject, importProject } from 'fresnel-engine/experimental';
 
 const json = exportProject({ scene, models }); // deterministic sorted asset IDs (fresnel-project-v2)
 const reopened = importProject(json); // accepts v1 and v2; rejects bad base64, duplicates, manifest drift
 ```
 
 ### Query metadata in `ModelCatalog`
+
+This editor-only example runs from a module at the repository root. Supply `bytes` from a local GLB file.
 
 ```ts
 import { ModelCatalog } from './tools/editor/models';

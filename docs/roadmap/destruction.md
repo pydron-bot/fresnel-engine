@@ -12,9 +12,9 @@ Modules:
 ### 1. Breakable panel with pooled capped visual debris
 
 ```ts
-import { CollisionWorld } from '../src/physics/collision';
-import { DebrisPool } from '../src/experimental/debris';
-import { BreakablePanel, traceRay, type PanelPiece } from '../src/experimental/panel';
+import { CollisionWorld } from 'fresnel-engine';
+import { DebrisPool } from 'fresnel-engine/experimental';
+import { BreakablePanel, traceRay, type PanelPiece } from 'fresnel-engine/experimental';
 
 const world = new CollisionWorld();
 const debris = new DebrisPool({ capacity: 64, floorY: 0 });
@@ -50,7 +50,7 @@ restored.dispose();
 ### 2. Bounded graph search and clearance-checked world waypoints
 
 ```ts
-import { tileWaypoints, type Gate, type NavTile } from '../src/experimental/panel';
+import { tileWaypoints, type Gate, type NavTile } from 'fresnel-engine/experimental';
 
 const tiles: NavTile[] = [
   { id: 'a', minX: -0.5, maxX: 0.5, minZ: -2, maxZ: 0 },

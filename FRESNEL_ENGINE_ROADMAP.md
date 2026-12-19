@@ -1,6 +1,8 @@
 # Fresnel Engine | 14-project development roadmap
 
-Planning baseline 23473a6 · Engine, tools, tests and documentation only · No game or demo changes
+Original planning baseline 23473a6 · Engine, tools, tests and documentation
+
+The integrated scope now includes the Engine Features showcase, DMS follow-up and opt-in Curbside and Tethered examples. See [current status](ENGINE_ROADMAP_PROGRESS.md) for shipped increments and outstanding acceptance checks. The original sequencing and scope below are retained for history.
 
 ## Start here
 

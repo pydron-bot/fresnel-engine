@@ -34,8 +34,8 @@ import {
   decodeMaterialPreset,
   encodeMaterialPreset,
   type MaterialPresetDocument,
-} from './src/experimental/materials';
-import { SceneHistory, box } from './src/experimental/scene';
+} from 'fresnel-engine/experimental';
+import { SceneHistory, box } from 'fresnel-engine/experimental';
 
 const preset: MaterialPresetDocument = {
   format: 'fresnel-material-v1',
