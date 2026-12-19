@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SceneHistory, box, type SceneNode } from '../../src/experimental/scene';
@@ -263,7 +264,20 @@ async function boot() {
   }
   let timer: number | undefined;
   let generation = 0;
+  function dirtyLabel() {
+    el('save').textContent = history.dirty ? 'Export *' : 'Export';
+  }
+  function mayReplace() {
+    return !history.dirty || confirm('Discard changes since the last export?');
+  }
+  window.addEventListener('beforeunload', (e) => {
+    if (history.dirty) {
+      e.preventDefault();
+      e.returnValue = true;
+    }
+  });
   function schedule() {
+    dirtyLabel();
     clearTimeout(timer);
     const revision = ++generation;
     el('draft').textContent = 'Saving…';
@@ -292,6 +306,7 @@ async function boot() {
     }
     const previous = models;
     history = new SceneHistory(project.scene);
+    dirtyLabel();
     models = next;
     clearTimeout(timer);
     generation++;
@@ -302,6 +317,11 @@ async function boot() {
     el('meta').textContent = models.assets.size + ' embedded models';
     el('draft').textContent = 'Ready';
   }
+  el('new').onclick = async () => {
+    if (preview || busy || !mayReplace()) return;
+    await replaceProject({ scene: { version: 1, nodes: [] }, models: new Map() });
+    notify('Empty project');
+  };
   el('restore').onclick = async () => {
     if (preview || busy) return;
     busy = true;
@@ -309,7 +329,7 @@ async function boot() {
     try {
       const project = await loadDraft();
       if (!project) notify('No autosave on this origin');
-      else {
+      else if (mayReplace()) {
         await replaceProject(project);
         notify('Restored local autosave');
       }
@@ -384,12 +404,13 @@ async function boot() {
       panel.append(label);
       input.onchange = () =>
         guard(() =>
-          edit((d) =>
-            write(
-              d.nodes.find((n) => n.id === selected)!,
-              input,
-            ),
-          ),
+          edit((d) => {
+            const target = d.nodes.find((n) => n.id === selected)!;
+            write(target, input);
+            if (target.preset)
+              for (const other of d.nodes)
+                if (other.preset === target.preset) other.surface = { ...target.surface };
+          }),
         );
     }
     for (const prop of ['position', 'scale'] as const) {
@@ -465,6 +486,35 @@ async function boot() {
       return;
     }
     heading('Material');
+    const presets = document.createElement('select');
+    presets.setAttribute('aria-label', 'Material preset');
+    presets.add(new Option('Independent', ''));
+    for (const id of new Set(nodes.map((n) => n.preset))) if (id) presets.add(new Option(id, id));
+    presets.value = node.preset ?? '';
+    function assign(id: string) {
+      guard(() =>
+        edit((d) => {
+          const target = d.nodes.find((n) => n.id === selected)!;
+          if (!id) {
+            delete target.preset;
+            return;
+          }
+          const source = d.nodes.find((n) => n.preset === id);
+          if (source) target.surface = { ...source.surface };
+          target.preset = id;
+        }),
+      );
+    }
+    presets.onchange = () => assign(presets.value);
+    const create = document.createElement('button');
+    create.textContent = 'Create shared preset';
+    create.onclick = () => {
+      const id = prompt('New preset name')?.trim();
+      if (!id) return;
+      if (nodes.some((n) => n.preset === id)) return notify('Preset already exists');
+      assign(id);
+    };
+    panel.append(presets, create);
     field('Color', node.surface.color, (n, i) => (n.surface.color = i.value));
     for (const k of ['metalness', 'roughness'] as const)
       field(k, node.surface[k], (n, i) => (n.surface[k] = i.valueAsNumber));
@@ -502,14 +552,17 @@ async function boot() {
       schedule();
     });
   el('save').onclick = () => {
+    download('scene.json', exportProject({ scene: history.read(), models: models.assets }));
+    history.markExported();
+    dirtyLabel();
+  };
+  function download(filename: string, data: string) {
     const link = document.createElement('a');
-    link.href = URL.createObjectURL(
-      new Blob([exportProject({ scene: history.read(), models: models.assets })], { type: 'application/json' }),
-    );
-    link.download = 'scene.json';
+    link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+    link.download = filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  };
+  }
   for (const [action, id] of [
     ['open', 'file'],
     ['inspect', 'glb'],
@@ -525,6 +578,10 @@ async function boot() {
       try {
         if (id === 'file') {
           const project = importProject(await file.text());
+          if (!mayReplace()) {
+            notify('Open cancelled');
+            return;
+          }
           await replaceProject(project);
           notify('Opened ' + file.name);
         } else {
@@ -590,7 +647,7 @@ async function boot() {
   };
 
   function controls() {
-    for (const id of ['undo', 'redo', 'open']) (el(id) as HTMLButtonElement).disabled = !!preview;
+    for (const id of ['undo', 'redo', 'open', 'new']) (el(id) as HTMLButtonElement).disabled = !!preview;
     document.querySelector('aside')!.inert = !!preview;
     document.querySelector('nav')!.hidden = !!preview;
     document.querySelector('nav')!.style.display = preview ? 'none' : 'flex';
@@ -659,7 +716,24 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if (preview && e.key === 'Escape') el('stop').click();
   });
-  const capture = new ScopeCapture('submit');
+  let capture = new ScopeCapture('submit');
+  let update = new ScopeCapture('update');
+  let mode = '';
+  el('perf').onclick = () =>
+    download(
+      'fresnel-capture.json',
+      JSON.stringify({
+        backend: pipeline.backendName,
+        quality: 'phone',
+        resolution: [canvas.width, canvas.height],
+        machine: navigator.userAgent,
+        revision: import.meta.env.VITE_ENGINE_REVISION ?? null,
+        mode,
+        warmupFrames: 0,
+        gpuMs: null,
+        scopes: [update, capture].map((scope) => ({ ...scope.report(), samplesMs: scope.trace() })),
+      }),
+    );
   async function start() {
     let last = performance.now();
     new ResizeObserver(() => {
@@ -674,11 +748,20 @@ async function boot() {
     notify('Orbit · drag    Zoom · scroll');
     let frame = 0;
     renderer.setAnimationLoop(() => {
+      const nextMode =
+        (preview ? (preview.sim.paused ? 'paused' : 'play') : 'edit') + ' ' + canvas.width + 'x' + canvas.height;
+      if (mode !== nextMode) {
+        mode = nextMode;
+        capture = new ScopeCapture('submit');
+        update = new ScopeCapture('update');
+      }
+      const begin = performance.now();
       if (preview) {
         preview.sim.advance(performance.now());
         renderPose();
       } else orbit.update();
       const t = performance.now();
+      update.record(t - begin);
       pipeline.render(Math.min(0.1, (t - last) / 1000));
       last = t;
       capture.record(performance.now() - t);

@@ -47,3 +47,11 @@ Enable **Stream props** before starting Play. Walk to a standalone pine or rock 
 Play batches instances in 6 m cells around the player. A 5 × 5 window requests nearby cells and one extra ring retains loaded cells to reduce churn. Each tick allows two starts, two mounts and two queued releases, with four loads in flight. These are cell counts, so a dense cell can still take longer to build.
 
 This option streams rendering from an in-memory scene. Terrain, grouped objects, colliders, falling objects and imported models stay resident. The complete scene and simulation remain in memory.
+
+## Project and capture controls
+
+**New** starts an empty project. An asterisk on Export marks a difference from the last opened, restored or exported scene. Undo can clear it. Replacing a changed scene asks for confirmation. Autosave keeps a local recovery copy and leaves the marker alone. The browser reports the download request only, so check the file before discarding work.
+
+For boxes and props, choose **Create shared preset** in Material. Select its name on another object to link color, metalness and roughness. Choose **Independent** to keep a local copy before editing. The preset lives on its members and disappears when its last member detaches.
+
+Click the CPU readout in the footer to download the latest 600 frames of update and render submission times in milliseconds. Entering Play, pausing, stopping or resizing starts a new window at the next frame. The file includes browser identification, backend and resolution. Set VITE_ENGINE_REVISION when launching Vite to include a revision. No frames are discarded for warm-up. GPU time is unavailable.

@@ -20,6 +20,7 @@ export interface SceneNode {
   position: Triple;
   rotation: [number, number, number, number];
   scale: Triple;
+  preset?: string;
   surface: Surface;
 }
 export interface SceneDocument {
@@ -46,6 +47,7 @@ export function encodeScene(doc: SceneDocument) {
   if (doc.terrain !== undefined) validateLandscape(doc.terrain);
   if (doc.spawn !== undefined && (!tuple(doc.spawn, 2) || doc.spawn.some((v) => Math.abs(v) > 20)))
     throw Error('Invalid player spawn');
+  const presets = new Map<string, Surface>();
   const parents = new Map<string, string | null>();
   for (const n of doc.nodes) {
     if (n?.falling !== undefined && typeof n.falling !== 'boolean') throw Error('Invalid falling flag');
@@ -90,6 +92,17 @@ export function encodeScene(doc: SceneDocument) {
       ![s.metalness, s.roughness].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
     )
       throw Error('Invalid material');
+    if (n.preset !== undefined) {
+      if (typeof n.preset !== 'string' || !n.preset.trim() || n.model || n.light || n.group)
+        throw Error('Invalid preset');
+      const existing = presets.get(n.preset);
+      if (
+        existing &&
+        (existing.color !== s.color || existing.roughness !== s.roughness || existing.metalness !== s.metalness)
+      )
+        throw Error('Inconsistent preset');
+      presets.set(n.preset, s);
+    }
     parents.set(n.id, n.parent);
   }
   const checked = new Set<string>();
@@ -113,9 +126,16 @@ export function decodeScene(text: string): SceneDocument {
 export class SceneHistory {
   private past: string[] = [];
   private future: string[] = [];
+  private baseline: string;
   private current: string;
+  get dirty() {
+    return this.current !== this.baseline;
+  }
+  markExported() {
+    this.baseline = this.current;
+  }
   constructor(doc: SceneDocument) {
-    this.current = encodeScene(doc);
+    this.baseline = this.current = encodeScene(doc);
   }
   read() {
     return decodeScene(this.current);

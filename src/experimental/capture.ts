@@ -14,6 +14,10 @@ export class ScopeCapture {
     if (!Number.isFinite(ms) || ms < 0) throw RangeError('Invalid duration');
     this.samples[this.count++ % this.samples.length] = ms;
   }
+  trace() {
+    const size = Math.min(this.count, this.samples.length);
+    return Array.from({ length: size }, (_, i) => this.samples[(this.count - size + i) % this.samples.length]);
+  }
   report() {
     const a = this.samples.subarray(0, Math.min(this.count, this.samples.length));
     return {

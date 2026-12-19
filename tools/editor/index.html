@@ -233,7 +233,7 @@
   </style>
   <header>
     <strong><span>◩</span> FRESNEL</strong><button id="undo">Undo</button><button id="redo">Redo</button
-    ><button id="open">Open</button><button id="save">Export</button
+    ><button id="new">New</button><button id="open">Open</button><button id="save">Export</button
     ><input hidden type="file" id="file" accept=".json" /> <button id="play">▶ Play</button
     ><button id="step" disabled>Step</button><button id="stop" disabled>Stop</button>
   </header>
@@ -291,6 +291,8 @@
     </nav>
   </main>
   <aside id="props"></aside>
-  <footer><span id="msg">Initializing viewport…</span><span id="perf"></span></footer>
+  <footer>
+    <span id="msg">Initializing viewport…</span><button id="perf" title="Export CPU capture">Capture CPU</button>
+  </footer>
   <script type="module" src="./main.ts"></script>
 </html>

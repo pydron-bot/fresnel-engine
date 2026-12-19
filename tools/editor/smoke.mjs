@@ -6,7 +6,12 @@ const root = fileURLToPath(new URL('.', import.meta.url));
 const server = await createServer({
   root,
   configFile: false,
-  server: { host: '127.0.0.1', port: 0, fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] } },
+  server: {
+    hmr: false,
+    host: '127.0.0.1',
+    port: 0,
+    fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] },
+  },
 });
 let browser;
 try {
@@ -24,6 +29,7 @@ try {
   });
   await page.goto(server.resolvedUrls.local[0] + '?webgl');
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
+  page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Copper') : d.accept()));
   await page.click('#add');
   const nodes = page.locator('#nodes button');
   assert.equal(await nodes.count(), 2);
@@ -31,6 +37,17 @@ try {
   assert.equal(await nodes.count(), 1);
   await page.click('#redo');
   assert.equal(await nodes.count(), 2);
+  await nodes.last().click();
+  await page.getByText('Create shared preset').click();
+  await nodes.first().click();
+  await page.getByLabel('Material preset').selectOption('Copper');
+  await page.getByLabel('roughness').fill('0.2');
+  await page.getByLabel('roughness').blur();
+  await nodes.last().click();
+  assert.equal(await page.getByLabel('roughness').inputValue(), '0.2');
+  await page.click('#undo');
+  assert.equal(await page.getByLabel('roughness').inputValue(), '0.6');
+  await nodes.first().click();
   const x = page.locator('#props input').first();
   await x.fill('3');
   await x.press('Enter');
@@ -213,6 +230,20 @@ try {
   const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   assert.deepEqual(JSON.parse(await readFile(await after.path(), 'utf8')), snapshot);
   console.log('Terrain, props, spawn and authored scene isolation verified');
+  const [capture] = await Promise.all([page.waitForEvent('download'), page.click('#perf')]);
+  const report = JSON.parse(await readFile(await capture.path(), 'utf8'));
+  assert.equal(report.gpuMs, null);
+  assert.ok(report.scopes.every((s) => s.count > 0 && s.count === s.samplesMs.length));
+  await page.click('#add');
+  assert.equal(await page.textContent('#save'), 'Export *');
+  page.removeAllListeners('dialog');
+  page.once('dialog', (d) => d.dismiss());
+  await page.click('#new');
+  assert.equal(await nodes.count(), 8);
+  await page.click('#undo');
+  assert.equal(await page.textContent('#save'), 'Export');
+  await page.click('#new');
+  assert.equal(await nodes.count(), 0);
   assert.deepEqual(errors, []);
   console.log('WebGL editor smoke passed');
 } finally {
