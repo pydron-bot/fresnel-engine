@@ -1,5 +1,9 @@
 # 02 · CPU trace export
 
+## 7.50.1 integration
+
+The new `--cycles` option to `npm run test:roadmap -- --cycles` checks desktop renderer resources across six view changes on the high tier. Commit `86a4280` releases unused god-rays textures on both backends. See the [before and after measurements](../../ENGINE_ROADMAP_PROGRESS.md#resource-lifetime-check).
+
 ## 7.49 integration
 
 Report draw counts, memory counters and optional smoothed GPU time alongside bounded CPU samples. See `c212e32` on the roadmap branch, integrated from `bae5515`.

@@ -146,9 +146,11 @@ npm run build:demo
 npx playwright install chromium
 xvfb-run -a npm run test:studio -- --webgpu
 xvfb-run -a npm run test:studio -- --vulkan
-xvfb-run -a npm run test:roadmap -- --webgpu --games
-xvfb-run -a npm run test:roadmap -- --games
+xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
+xvfb-run -a npm run test:roadmap -- --cycles --games
 ```
+
+The `--cycles` check switches to High and records six Studio Play and Stop cycles. After warm-up it compares the texture, geometry and render target counts in the same mode and resolution. The `--games` check runs a full 240-frame Tethered sample, explicitly triggers a phone-tier flash and checks Curbside weather progression.
 
 The last four commands target Linux with a working Vulkan driver. Run the default `npm run test:studio` for headless WebGL 2. The roadmap check needs the production showcase under `dist-demo`. To save browser evidence, set `ROADMAP_SHOTS` to an output directory. Build the library before launching Workbench.
 

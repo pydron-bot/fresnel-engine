@@ -2,7 +2,7 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Integrated preview · 7.50.0
+## Integrated preview · 7.50.1
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
 
@@ -13,6 +13,7 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | 7.48.0 | 3bd6e35 | Open a route in the roadmap lab, drop one packet and synchronize. Open the wall in Studio. Launch [both game integrations](docs/roadmap/games.md). |
 | 7.49.0 | d83ed4c, 6db61b9 | Save a hidden prop and reload it in another Play session. Compare fractional-rate replay traces. Check both inspector drawers in the production build. |
 | 7.50.0 | 5728f83, 8a12901, 2fc89f5, 5ad2b58 | Filter paused outlines by selection or ray hit, export a single physics step and hide or restore props using touch controls. |
+| 7.50.1 | 86a4280 | Select High in Studio and repeatedly switch between Edit, Play and paused inspection. Compare the resource counts after every return to Edit. |
 
 | Track | In the 7.50 branch | Remaining validation or implementation | Commit |
 |---|---|---|---|
@@ -40,6 +41,17 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 - The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
 - These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
 - After the Tethered fixes, 241 focused tests passed with one skipped. A full 240-frame bot capture ran on both backends with a zero-light phone budget. The smoke test triggers a flash explicitly to exercise the same path independently of bot behavior.
+
+### Resource lifetime check
+
+In 7.50.0 on hive1, the imported 15-block wall retained two additional 1×1 god-rays textures after each Play and Stop cycle on the high tier. With the sun out of view, the renderer sampled the texture without ever binding its render target. Disposing that target alone left the texture registered. The 7.50.1 patch explicitly releases the texture.
+
+| Backend | Textures after each cycle in 7.50.0 | Textures after each cycle in 7.50.1 |
+|---|---|---|
+| WebGPU | 32, 34, 36, 38, 40, 42 | 30, 30, 30, 30, 30, 30 |
+| WebGL 2 | 32, 34, 36, 38, 40, 42 | 30, 30, 30, 30, 30, 30 |
+
+Each cycle enters Play, pauses, inspects the ray hit, steps and returns to Edit. Both backends also held 34 geometries and 22 render targets across the six post-fix captures. These are Three.js resource counters for this scene. The [browser reproduction](docs/roadmap/README.md#verify-a-release) uses the production build.
 
 ### Browser captures
 
