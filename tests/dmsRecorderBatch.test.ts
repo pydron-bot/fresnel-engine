@@ -164,6 +164,61 @@ describe('DMS batch runner', () => {
     expect(compareDmsBaseline([base], [base, base2], { allowSubset: true })).toEqual([]);
   });
 
+  it('Follow-up Sec 2: rejects missing/NaN/Infinity/negative counters, per-run hiding, unknown subsets, empty compares, and protocol mismatches', () => {
+    const base = {
+      scenario: 'shove',
+      runs: 2,
+      seed: 1,
+      successRate: 1,
+      fellRate: 0,
+      refallRate: 0,
+      timeToStandMedian: null,
+      timeToStandP90: null,
+      getUpTimeoutRate: null,
+      gaveUpRate: 0,
+      maxIcpMean: 0.2,
+      endJitterMean: 0.01,
+      legSaturationMean: 0,
+      assistWorkMean: 0,
+      assistImpulseMean: 0,
+      assistAngularImpulseMean: 0,
+      tune: {},
+      protocol: { version: 2 as const, seed: 1, runs: 2, seconds: 8, mode: 'procedural', tuneFingerprint: '[]' },
+    };
+
+    // Missing, NaN, Infinity, negative counters must NEVER pass strictZero
+    expect(compareDmsBaseline([{ ...base, assistWorkMean: undefined as unknown as number }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistImpulseMean: Number.NaN }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistAngularImpulseMean: Number.POSITIVE_INFINITY }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistWorkMean: -1 }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+
+    // Per-run violation hidden behind zero mean still fails strictZero
+    const hidden = compareDmsBaseline([base], [base], {
+      strictZero: true,
+      perRunByScenario: {
+        shove: [
+          { ...runDmsScenario('shove', 1, { seconds: 1, tune: { 'balance.assist': 0 }, config: { getUpAssist: 0 } }), assistWork: 0, assistImpulse: 0, assistAngularImpulse: 0 },
+          { ...runDmsScenario('shove', 2, { seconds: 1, tune: { 'balance.assist': 0 }, config: { getUpAssist: 0 } }), assistWork: 12, assistImpulse: 0, assistAngularImpulse: 0 },
+        ],
+      },
+    });
+    expect(hidden.some((r) => r.detail?.includes('seed 2') && r.metric === 'assistWorkMean')).toBe(true);
+
+    // Unknown scenario in subset fails; empty comparison fails
+    const unk = compareDmsBaseline([{ ...base, scenario: 'bogus' }], [base], { allowSubset: true });
+    expect(unk.map((r) => r.metric)).toContain('unknownScenario');
+    const empty = compareDmsBaseline([], [base], { allowSubset: true });
+    expect(empty.map((r) => r.metric)).toContain('missingScenario');
+
+    // Protocol mismatch fails when strictProtocol is set
+    const mm = compareDmsBaseline(
+      [{ ...base, protocol: { ...base.protocol, seed: 99 } }],
+      [base],
+      { strictProtocol: true },
+    );
+    expect(mm.map((r) => r.metric)).toContain('protocolMismatch');
+  });
+
   it('tracks external assist work and impulse per run and reports zero when assists are disabled', () => {
     const rig = new ArticulatedHumanoid();
     rig.resetStanding(0, 0, 0, 0);

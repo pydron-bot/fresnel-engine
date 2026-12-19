@@ -226,3 +226,11 @@ Host: Linux x64, 6 cores (`Intel(R) Core(TM) i5-8500T @ 2.10 GHz`), Node `v20.20
   - `strict_proc`: `0/24` `hOff1` / `hold2s_1` on every forced (`24/24` fail) and auto (`72/72` fail) cohort (`0 J`).
   - `strict_learned`: **ONLY `squat` forced achieved handoff (`24/24 hOff1`, `0/24 hold2s_1`, `0` fail, `0 J`).** `kneel`, `sideL`, `sideR`, `prone`, `supine`, and `settledFall` all scored **`0/24 hOff1` (`24/24` fail forced, `72/72` fail auto)**. Prior M4 `12/12 handoff` claims on `kneel` and `supine` were **artifacts of the malformed upright fixture**.
 - Repro: `npx vite-node scripts/dms-recovery-eval.ts` and `npm test -- tests/dmsRecoveryEval.test.ts` (2/2 passed).
+
+### Section 2 — Enforced Assistance & Comparison Contracts
+- **Confirmed reviewer findings:** `npm run dms:batch -- --realism --strict-zero --runs 1` previously returned exit `0` despite `33.1 J/s` assist power and `1/10` required metric coverage; `--sweep` bypassed gates; `compareDmsBaseline` used `?? 0` for missing strict counters and didn't gate per run or reject unknown subset scenarios.
+- **Changes:**
+  - `src/physics/dmsRealism.ts`: Added `assistCounters` (`work`, `linearImpulse`, `angularImpulse`, per-run maxima, `invalidRuns`) across all quiet/push/rise probes.
+  - `src/physics/dmsBatch.ts`: Added `DmsBatchProtocol` + `dmsTuneFingerprint`; removed `?? 0` coercion in `strictZero`; rejected missing/`NaN`/`Infinity`/negative counters (`invalidCounter`); added per-run gating (`perRunByScenario`), `unknownScenario` rejection under subset comparisons, non-empty match requirement, and `strictProtocol` checks.
+  - `scripts/dms-batch.ts`: Rejected `--sweep` combined with `--strict-zero`/`--baseline`/`--write-baseline` before simulation (exit `2`); enforced `--strict-zero` across all 3 counters per run on `--realism` (exit `1`); labeled incomplete realism reports `EXPLORATORY`.
+  - `tests/dmsBatchCli.test.ts` (4/4) & `tests/dmsRecorderBatch.test.ts` (11/11): Real CLI exit-code integration tests plus unit tests for invalid counters, per-run hiding, unknown subset scenarios, empty compares, and protocol mismatches.

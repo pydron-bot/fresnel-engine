@@ -106,6 +106,16 @@ export interface DmsRealismDiagnostic {
   readonly trialWeights: Readonly<Record<string, number>>;
 }
 
+export interface DmsRealismAssistCounters {
+  readonly work: number;
+  readonly linearImpulse: number;
+  readonly angularImpulse: number;
+  readonly maxRunWork: number;
+  readonly maxRunImpulse: number;
+  readonly maxRunAngularImpulse: number;
+  readonly invalidRuns: number;
+}
+
 export interface DmsRealismReport {
   readonly runs: number;
   readonly seed: number;
@@ -119,6 +129,8 @@ export interface DmsRealismReport {
   readonly riseAttempts?: number;
   /** Rise attempts that did not finish standing within the probe window. */
   readonly riseFailures?: number;
+  /** Aggregated and per-run peak external assist counters across all probes (Sec 2). */
+  readonly assistCounters?: DmsRealismAssistCounters;
   /** Versioned diagnostic metadata (M2c). */
   readonly diagnostic?: DmsRealismDiagnostic;
   /** Tunable overrides in effect. */
@@ -207,7 +219,7 @@ class FallTracker {
 }
 
 /** Standing, then a chest push of 0–150 N·s in a random direction; 8 s. */
-export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): DmsPushSample & { assistWork: number; seconds: number } {
+export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): DmsPushSample & { assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const rand = seededRandom(seed * 2246822519 + 7);
   const { rig, dms } = makeProbe(opts);
   const yaw = rand() * Math.PI * 2;
@@ -266,12 +278,14 @@ export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): Dms
     fallDuration: fall.duration,
     headImpactSpeed: fell ? fall.headSpeed : null,
     assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
     seconds,
   };
 }
 
 /** Quiet standing for 12 s; horizontal COM sway after the first 2 s. */
-export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { swayRms: number; swaySpeed: number; assistWork: number; seconds: number } {
+export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { swayRms: number; swaySpeed: number; assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const rand = seededRandom(seed * 3266489917 + 11);
   const { rig, dms, sensors } = makeProbe(opts);
   const yaw = rand() * Math.PI * 2;
@@ -302,6 +316,8 @@ export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { 
     swayRms: Math.sqrt(ss / xs.length) * 1000,
     swaySpeed: (path / ((xs.length - 1) * DT)) * 1000,
     assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
     seconds,
   };
 }
@@ -327,7 +343,7 @@ export function dmsLyingPosture(rig: ArticulatedHumanoid): DmsLyingPosture {
 export function runDmsRiseProbe(
   seed: number,
   opts: DmsRealismOptions = {},
-): { riseTime: number | null; posture: DmsLyingPosture | null; assistWork: number; seconds: number } {
+): { riseTime: number | null; posture: DmsLyingPosture | null; assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const sc = getDmsScenario('knockdown');
   const { rig, dms } = makeProbe(opts, sc.config);
   let f = 0;
@@ -360,7 +376,14 @@ export function runDmsRiseProbe(
   }
   off();
   const standing = dms.isActive('balance') && dms.balance.state === 'standing';
-  return { riseTime: standing ? rise : null, posture: standing && rise !== null ? posture : null, assistWork: rig.assistStats.work, seconds };
+  return {
+    riseTime: standing ? rise : null,
+    posture: standing && rise !== null ? posture : null,
+    assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
+    seconds,
+  };
 }
 
 const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -404,6 +427,12 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   const runs = Math.max(1, Math.floor(opts.runs ?? 24));
   const seed = opts.seed ?? 1;
   let assistWork = 0;
+  let assistImpulse = 0;
+  let assistAngularImpulse = 0;
+  let maxRunWork = 0;
+  let maxRunImpulse = 0;
+  let maxRunAngularImpulse = 0;
+  let invalidRuns = 0;
   let simSeconds = 0;
 
   const quiet: ReturnType<typeof runDmsQuietProbe>[] = [];
@@ -413,7 +442,20 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   for (let i = 0; i < runs * 2; i++) pushes.push(runDmsPushProbe(seed + i, opts));
   for (let i = 0; i < runs; i++) rises.push(runDmsRiseProbe(seed + i, opts));
   for (const r of [...quiet, ...pushes, ...rises]) {
-    assistWork += r.assistWork;
+    if (
+      !Number.isFinite(r.assistWork) || r.assistWork < 0 ||
+      !Number.isFinite(r.assistImpulse) || r.assistImpulse < 0 ||
+      !Number.isFinite(r.assistAngularImpulse) || r.assistAngularImpulse < 0
+    ) {
+      invalidRuns++;
+    } else {
+      assistWork += r.assistWork;
+      assistImpulse += r.assistImpulse;
+      assistAngularImpulse += r.assistAngularImpulse;
+      if (r.assistWork > maxRunWork) maxRunWork = r.assistWork;
+      if (r.assistImpulse > maxRunImpulse) maxRunImpulse = r.assistImpulse;
+      if (r.assistAngularImpulse > maxRunAngularImpulse) maxRunAngularImpulse = r.assistAngularImpulse;
+    }
     simSeconds += r.seconds;
   }
 
@@ -492,6 +534,15 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
     complete: missingMetrics.length === 0,
     riseAttempts,
     riseFailures,
+    assistCounters: {
+      work: assistWork,
+      linearImpulse: assistImpulse,
+      angularImpulse: assistAngularImpulse,
+      maxRunWork,
+      maxRunImpulse,
+      maxRunAngularImpulse,
+      invalidRuns,
+    },
     diagnostic: {
       schemaVersion: 1,
       tickResolutionS: DT,

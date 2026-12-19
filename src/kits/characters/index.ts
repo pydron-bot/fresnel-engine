@@ -146,6 +146,7 @@ export {
 } from '../../physics/dmsRecorder';
 export {
   compareDmsBaseline,
+  dmsTuneFingerprint,
   DMS_SCENARIOS,
   formatDmsSummaries,
   getDmsScenario,
@@ -154,6 +155,7 @@ export {
   seededRandom,
   sweepDmsTunable,
   type DmsBatchOptions,
+  type DmsBatchProtocol,
   type DmsBatchResult,
   type DmsBatchSummary,
   type DmsExpectedOutcome,

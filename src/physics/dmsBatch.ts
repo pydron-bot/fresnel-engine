@@ -252,6 +252,21 @@ export interface DmsRunResult {
   readonly failure?: string;
 }
 
+export interface DmsBatchProtocol {
+  readonly version: 2;
+  readonly seed: number;
+  readonly runs: number;
+  readonly seconds: number;
+  readonly mode: string;
+  readonly tuneFingerprint: string;
+}
+
+/** Stable deterministic fingerprint of a tunable override map. */
+export function dmsTuneFingerprint(tune: Readonly<Record<string, number>>): string {
+  const keys = Object.keys(tune).sort();
+  return JSON.stringify(keys.map((k) => [k, tune[k]]));
+}
+
 /** Aggregate over runs. */
 export interface DmsBatchSummary {
   readonly scenario: string;
@@ -275,6 +290,8 @@ export interface DmsBatchSummary {
   readonly assistAngularImpulseMean: number;
   /** Tunable overrides in effect (`DmsTunables.toJSON()`). */
   readonly tune: Record<string, number>;
+  /** Protocol metadata for strict comparison (Follow-up Sec 2). */
+  readonly protocol?: DmsBatchProtocol;
 }
 
 export interface DmsBatchResult {
@@ -420,6 +437,10 @@ export function runDmsBatch(opts: DmsBatchOptions): DmsBatchResult {
   const n = results.length;
   const stood = results.map((r) => r.timeToStand).filter((t): t is number => t !== null);
   const attempts = results.reduce((a, r) => a + r.getUpAttempts, 0);
+  const tuneCopy = { ...(opts.tune ?? {}) };
+  const mode = opts.config?.useLearnedBalance
+    ? (opts.config?.useLearnedGetUp ? 'learned-both' : 'learned-balance')
+    : 'procedural';
   return {
     results,
     summary: {
@@ -439,7 +460,15 @@ export function runDmsBatch(opts: DmsBatchOptions): DmsBatchResult {
       assistWorkMean: mean(results.map((r) => r.assistWork)),
       assistImpulseMean: mean(results.map((r) => r.assistImpulse)),
       assistAngularImpulseMean: mean(results.map((r) => r.assistAngularImpulse)),
-      tune: { ...(opts.tune ?? {}) },
+      tune: tuneCopy,
+      protocol: {
+        version: 2,
+        seed,
+        runs: n,
+        seconds: opts.seconds ?? sc.seconds,
+        mode,
+        tuneFingerprint: dmsTuneFingerprint(tuneCopy),
+      },
     },
   };
 }
@@ -449,10 +478,10 @@ export function sweepDmsTunable(opts: DmsBatchOptions, key: string, values: read
   return values.map((value) => ({ value, summary: runDmsBatch({ ...opts, tune: { ...opts.tune, [key]: value } }).summary }));
 }
 
-/** A metric that got worse than the baseline by more than its tolerance (or a missing scenario / incomplete field). */
+/** A metric that got worse than the baseline by more than its tolerance (or a missing/invalid scenario or protocol mismatch). */
 export interface DmsRegression {
   readonly scenario: string;
-  readonly metric: keyof DmsBatchSummary | 'missingScenario';
+  readonly metric: keyof DmsBatchSummary | 'missingScenario' | 'unknownScenario' | 'invalidCounter' | 'protocolMismatch';
   readonly baseline: number | null;
   readonly current: number | null;
   readonly detail?: string;
@@ -465,6 +494,10 @@ export interface DmsCompareOptions {
   readonly allowSubset?: boolean;
   /** Require strictly zero external assistance across work, linear impulse, and angular impulse. Default `false`. */
   readonly strictZero?: boolean;
+  /** Optional per-run results keyed by scenario id so per-run violations cannot hide behind averages. */
+  readonly perRunByScenario?: Readonly<Record<string, readonly DmsRunResult[]>>;
+  /** Fail protocol mismatches (`seed`, `runs`, `seconds`, `mode`, `tuneFingerprint`). Default `false` for backward compat. */
+  readonly strictProtocol?: boolean;
   /** Tolerances for assist work (J): `max(abs, baseline * rel)`. Default 25 J / 10 %. */
   readonly assistWorkAbs?: number;
   readonly assistWorkRel?: number;
@@ -478,13 +511,34 @@ export interface DmsCompareOptions {
 
 const ZERO_EPS = 1e-9;
 
+function checkStrictCounter(
+  out: DmsRegression[],
+  scenario: string,
+  metric: 'assistWorkMean' | 'assistImpulseMean' | 'assistAngularImpulseMean',
+  value: unknown,
+  unit: string,
+  scope: string,
+): void {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    out.push({ scenario, metric: 'invalidCounter', baseline: 0, current: null, detail: `${scope} ${metric} missing or non-finite (${String(value)})` });
+    return;
+  }
+  if (value < 0) {
+    out.push({ scenario, metric: 'invalidCounter', baseline: 0, current: value, detail: `${scope} ${metric} is negative (${unit})` });
+    return;
+  }
+  if (value > ZERO_EPS) {
+    out.push({ scenario, metric, baseline: 0, current: value, detail: `${scope} strictZero violation (${unit})` });
+  }
+}
+
 /**
  * Compare summaries with a baseline (same scenario, runs and seed):
  * - Missing baseline scenarios fail full comparisons unless `allowSubset: true`.
- * - Rates may not drop / rise by more than one run's worth (plus `slack` runs).
- * - Median time to stand may not grow by more than 15 % (floor 0.3 s); end jitter by 50 % (floor 0.05).
- * - External assist work (J), linear impulse (N·s), and angular impulse (N·m·s) are each budgeted separately.
- * - With `strictZero: true`, all three external assist counters must be zero (`<= 1e-9`).
+ * - Unknown scenarios in a subset comparison fail, and at least one comparison is required when a baseline is given.
+ * - With `strictZero: true`, all three counters must be finite, non-negative, and `<= 1e-9` (missing values fail,
+ *   never coerced to 0). When `perRunByScenario` is provided, every run is gated individually.
+ * - With `strictProtocol: true`, mismatched protocol fields fail comparison.
  */
 export function compareDmsBaseline(
   current: readonly DmsBatchSummary[],
@@ -511,26 +565,75 @@ export function compareDmsBaseline(
     }
   }
 
+  if (baseline.length > 0 && current.length === 0) {
+    out.push({ scenario: '*', metric: 'missingScenario', baseline: baseline.length, current: 0, detail: 'no scenarios provided for comparison' });
+    return out;
+  }
+
+  let matched = 0;
   for (const c of current) {
     if (strictZero) {
-      if ((c.assistWorkMean ?? 0) > ZERO_EPS) {
-        out.push({ scenario: c.scenario, metric: 'assistWorkMean', baseline: 0, current: c.assistWorkMean, detail: 'strictZero violation (J)' });
-      }
-      if ((c.assistImpulseMean ?? 0) > ZERO_EPS) {
-        out.push({ scenario: c.scenario, metric: 'assistImpulseMean', baseline: 0, current: c.assistImpulseMean, detail: 'strictZero violation (N·s)' });
-      }
-      if ((c.assistAngularImpulseMean ?? 0) > ZERO_EPS) {
-        out.push({ scenario: c.scenario, metric: 'assistAngularImpulseMean', baseline: 0, current: c.assistAngularImpulseMean, detail: 'strictZero violation (N·m·s)' });
+      checkStrictCounter(out, c.scenario, 'assistWorkMean', c.assistWorkMean, 'J', 'summary');
+      checkStrictCounter(out, c.scenario, 'assistImpulseMean', c.assistImpulseMean, 'N·s', 'summary');
+      checkStrictCounter(out, c.scenario, 'assistAngularImpulseMean', c.assistAngularImpulseMean, 'N·m·s', 'summary');
+      const runs = opts.perRunByScenario?.[c.scenario];
+      if (runs) {
+        for (const r of runs) {
+          const scope = `seed ${r.seed}`;
+          checkStrictCounter(out, c.scenario, 'assistWorkMean', r.assistWork, 'J', scope);
+          checkStrictCounter(out, c.scenario, 'assistImpulseMean', r.assistImpulse, 'N·s', scope);
+          checkStrictCounter(out, c.scenario, 'assistAngularImpulseMean', r.assistAngularImpulse, 'N·m·s', scope);
+        }
       }
     }
 
     const b = baseline.find((x) => x.scenario === c.scenario);
-    if (!b) continue;
+    if (!b) {
+      if (allowSubset && baseline.length > 0) {
+        out.push({
+          scenario: c.scenario,
+          metric: 'unknownScenario',
+          baseline: null,
+          current: c.runs,
+          detail: `scenario "${c.scenario}" is not present in baseline`,
+        });
+      }
+      continue;
+    }
+    matched++;
+
+    if (opts.strictProtocol && (c.protocol || b.protocol)) {
+      const cp = c.protocol;
+      const bp = b.protocol;
+      if (!cp || !bp) {
+        out.push({ scenario: c.scenario, metric: 'protocolMismatch', baseline: bp?.version ?? null, current: cp?.version ?? null, detail: 'missing protocol metadata in strict comparison' });
+      } else if (
+        cp.version !== bp.version ||
+        cp.seed !== bp.seed ||
+        cp.runs !== bp.runs ||
+        cp.seconds !== bp.seconds ||
+        cp.mode !== bp.mode ||
+        cp.tuneFingerprint !== bp.tuneFingerprint
+      ) {
+        out.push({
+          scenario: c.scenario,
+          metric: 'protocolMismatch',
+          baseline: bp.version,
+          current: cp.version,
+          detail: `protocol mismatch: base=${JSON.stringify(bp)} cur=${JSON.stringify(cp)}`,
+        });
+      }
+    }
+
     const runTol = (1 + slack) / c.runs + ZERO_EPS;
     const worse = (metric: keyof DmsBatchSummary, higherIsBetter: boolean, tol: (base: number) => number, detail?: string) => {
       const cv = c[metric];
       const bv = b[metric];
       if (typeof cv !== 'number' || typeof bv !== 'number') return;
+      if (!Number.isFinite(cv) || !Number.isFinite(bv)) {
+        out.push({ scenario: c.scenario, metric: 'invalidCounter', baseline: Number.isFinite(bv) ? bv : null, current: Number.isFinite(cv) ? cv : null, detail: `${String(metric)} is non-finite` });
+        return;
+      }
       const delta = higherIsBetter ? bv - cv : cv - bv;
       if (delta > tol(bv)) out.push({ scenario: c.scenario, metric, baseline: bv, current: cv, ...(detail ? { detail } : {}) });
     };
@@ -544,6 +647,10 @@ export function compareDmsBaseline(
       worse('assistImpulseMean', false, (bv) => Math.max(opts.assistImpulseAbs ?? 15, bv * (opts.assistImpulseRel ?? 0.10)), 'N·s');
       worse('assistAngularImpulseMean', false, (bv) => Math.max(opts.assistAngImpulseAbs ?? 20, bv * (opts.assistAngImpulseRel ?? 0.10)), 'N·m·s');
     }
+  }
+
+  if (baseline.length > 0 && matched === 0 && !out.some((r) => r.metric === 'unknownScenario')) {
+    out.push({ scenario: '*', metric: 'missingScenario', baseline: baseline.length, current: 0, detail: 'no matched scenarios compared' });
   }
   return out;
 }
