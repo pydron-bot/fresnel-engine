@@ -34,8 +34,18 @@ async function boot() {
   const el = (id: string) => document.getElementById(id)!;
   const view = document.querySelector('main')!;
   const query = new URLSearchParams(location.search);
+  const baySample = query.get('sample') === 'bay';
+  const slot = baySample ? 'bay-draft' : 'latest';
   const wallSample = query.get('sample') === 'wall';
   let initial: SceneDocument = { version: 1, nodes: [box('Box 1')] };
+  if (baySample) {
+    const { district } = await import('../../examples/bay/district');
+    const project = query.has('edited') ? await loadDraft('bay-preview') : undefined;
+    initial = project?.scene ?? district();
+    if (project) for (const [key, asset] of project.models) await models.add(key, asset);
+    (el('rain') as HTMLInputElement).value = String(Number(query.get('rain') ?? 0) * 100);
+    el('bayPreview').hidden = false;
+  }
   if (wallSample) {
     // Reuse the lab's two deterministic wall states without fetching a project or touching saved drafts.
     const { Range } = await import('../../examples/features/roadmap/range');
@@ -45,7 +55,8 @@ async function boot() {
     (el('rain') as HTMLInputElement).value = query.get('rain') ?? '0';
   }
   let history = new SceneHistory(initial);
-  let selected = initial.nodes.find((n) => n.id === 'support')?.id ?? initial.nodes[0].id;
+  let selected =
+    initial.nodes.find((n) => n.id === (baySample ? 'Beacon' : 'support'))?.id ?? initial.nodes[0]?.id ?? '';
   const world = new T.Scene(),
     camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(5, 4, 6);
@@ -66,6 +77,11 @@ async function boot() {
   const canvas = renderer.domElement;
   view.append(canvas);
   const orbit = new OrbitControls(camera, canvas);
+  if (baySample) {
+    camera.position.set(19, 16, -31);
+    orbit.target.set(0, 3, -2);
+    orbit.update();
+  }
   const key = new T.DirectionalLight(0xffffff, 3);
   key.position.set(4, 7, 3);
   const grid = new T.GridHelper(40, 40, 0x596574, 0x313a48);
@@ -257,6 +273,13 @@ async function boot() {
     gizmo.setRotationSnap(enabled ? Math.PI / 12 : null);
     gizmo.setScaleSnap(enabled ? 0.1 : null);
   };
+  const nodeFilter = el('searchNodes') as HTMLInputElement;
+  function filterTree() {
+    const needle = nodeFilter.value.trim().toLowerCase();
+    for (const b of el('nodes').querySelectorAll('button'))
+      b.hidden = !!needle && !b.dataset.search?.includes(needle);
+  }
+  nodeFilter.oninput = filterTree;
   function treeRows(nodes: SceneNode[]) {
     const branches = new Map<string | null, SceneNode[]>();
     for (const n of nodes) {
@@ -268,6 +291,7 @@ async function boot() {
       for (const n of branches.get(parent) ?? []) {
         const b = document.createElement('button');
         b.textContent = (n.group ? '▾ ' : n.light ? '☀ ' : n.model ? '◇ ' : '▫ ') + (n.name ?? n.id);
+        b.dataset.search = [n.id, n.name, n.parent].join(' ').toLowerCase();
         b.style.paddingLeft = 6 + depth * 13 + 'px';
         b.title = (n.name ?? n.id) + ' · Ctrl or Shift to select more. Drag onto a parent.';
         b.setAttribute('aria-pressed', String(picks.has(n.id)));
@@ -283,6 +307,7 @@ async function boot() {
       }
     }
     append(null, 0);
+    filterTree();
   }
   const outlines: T.Box3Helper[] = [];
   let collisions = collisionScene(history.read());
@@ -311,7 +336,8 @@ async function boot() {
     while (meshes.has(id)) id = base + ' ' + i++;
     const n = box(id);
     n.model = key;
-    n.position[0] = meshes.size * 1.4;
+    if (baySample) n.position = [orbit.target.x, 0, orbit.target.z];
+    else n.position[0] = meshes.size * 1.4;
     edit((doc) => doc.nodes.push(n));
     choose(id);
     refresh();
@@ -358,7 +384,7 @@ async function boot() {
         scene.nodes.flatMap((n) => (n.model ? [[n.model, models.assets.get(n.model)!] as const] : [])),
       );
       try {
-        await saveDraft({ scene, models: assets });
+        await saveDraft({ scene, models: assets }, slot);
         if (revision === generation) el('draft').textContent = 'Autosaved locally';
       } catch {
         if (revision === generation) el('draft').textContent = 'Autosave failed · export JSON';
@@ -389,6 +415,33 @@ async function boot() {
     el('meta').textContent = models.assets.size + ' embedded models';
     el('draft').textContent = 'Ready';
   }
+  el('bayPreview').onclick = async () => {
+    if (!baySample || preview || busy) return;
+    busy = true;
+    const revision = generation;
+    const scene = history.read();
+    try {
+      if (!scene.nodes.length) throw Error('Add an object before opening Bay');
+      if (scene.nodes.some((n) => /^pier-lock-[0-4]$/.test(n.id)))
+        throw Error('Rename the pier-lock node reserved for Bay');
+      const assets = new Map(
+        scene.nodes.flatMap((n) => (n.model ? [[n.model, models.assets.get(n.model)!] as const] : [])),
+      );
+      await saveDraft({ scene, models: assets }, 'bay-preview');
+      if (revision !== generation) throw Error('Changes detected. Save the updated scene again.');
+      const url = new URL('../bay/index.html', location.href);
+      query.delete('sample');
+      query.set('edited', '1');
+      query.set('rain', String((el('rain') as HTMLInputElement).valueAsNumber / 100));
+      url.search = query.toString();
+      history.markExported();
+      location.assign(url);
+    } catch (error) {
+      notify(error);
+    } finally {
+      busy = false;
+    }
+  };
   el('new').onclick = async () => {
     if (preview || busy || !mayReplace()) return;
     await replaceProject({ scene: { version: 1, nodes: [] }, models: new Map() });
@@ -399,7 +452,7 @@ async function boot() {
     busy = true;
     for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = true;
     try {
-      const project = await loadDraft();
+      const project = await loadDraft(slot);
       if (!project) notify('No autosave on this origin');
       else if (mayReplace()) {
         await replaceProject(project);
@@ -724,7 +777,8 @@ async function boot() {
         let i = d.nodes.length + 1;
         while (meshes.has('Box ' + i)) i++;
         const n = box('Box ' + i);
-        n.position[0] = d.nodes.length * 1.4;
+        if (baySample) n.position = [orbit.target.x, 0, orbit.target.z];
+        else n.position[0] = d.nodes.length * 1.4;
         d.nodes.push(n);
         choose(n.id);
       }),
@@ -987,6 +1041,7 @@ async function boot() {
       canvas,
       (el('streamProps') as HTMLInputElement).checked,
       (el('rain') as HTMLInputElement).valueAsNumber / 100,
+      baySample,
     );
     pipeline.setView(preview.scene, preview.camera);
     return preview;
@@ -1066,7 +1121,11 @@ async function boot() {
       if (!e.persisted) observe.disconnect();
     });
     refresh();
-    notify(wallSample ? 'Lab wall · Choose Walk test to inspect 60 ticks' : 'Orbit · drag    Zoom · scroll');
+    if (baySample) {
+      assetBrowser();
+      notify('Fresnel Bay · Edit the district, then Save & explore Bay');
+    } else
+      notify(wallSample ? 'Lab wall · Choose Walk test to inspect 60 ticks' : 'Orbit · drag    Zoom · scroll');
     let frame = 0;
     renderer.setAnimationLoop(() => {
       const nextMode =

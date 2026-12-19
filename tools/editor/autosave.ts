@@ -11,19 +11,19 @@ function open() {
     request.onsuccess = () => resolve(request.result);
   }));
 }
-export async function saveDraft(project: Project) {
+export async function saveDraft(project: Project, slot = 'latest') {
   const database = await open();
   await new Promise<void>((resolve, reject) => {
     const tx = database.transaction('drafts', 'readwrite');
     tx.oncomplete = () => resolve();
     tx.onabort = () => reject(tx.error);
-    tx.objectStore('drafts').put(project, 'latest');
+    tx.objectStore('drafts').put(project, slot);
   });
 }
-export async function loadDraft() {
+export async function loadDraft(slot = 'latest') {
   const database = await open();
   return new Promise<Project | undefined>((resolve, reject) => {
-    const req = database.transaction('drafts').objectStore('drafts').get('latest');
+    const req = database.transaction('drafts').objectStore('drafts').get(slot);
     req.onerror = () => reject(req.error);
     req.onsuccess = () => {
       try {

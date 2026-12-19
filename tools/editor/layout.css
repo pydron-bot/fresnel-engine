@@ -418,3 +418,10 @@ header > * {
     width: 20px;
   }
 }
+#library [hidden] {
+  display: none !important;
+}
+#searchNodes {
+  width: 100%;
+  margin: 8px 0;
+}

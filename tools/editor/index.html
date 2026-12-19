@@ -27,6 +27,7 @@
   </header>
   <aside id="library">
     <h2>Scene</h2>
+    <button hidden id="bayPreview">Save &amp; explore Bay ↗</button>
     <button id="walkTest" title="Walk forward for 60 fixed ticks, pause and inspect">Walk test · 1 s</button>
     <button id="add">＋ Add box</button>
     <div class="row">
@@ -38,6 +39,7 @@
     </div>
     <div class="row"><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
     <div class="row"><button id="group">Group</button><button id="root">To root</button></div>
+    <input id="searchNodes" type="search" aria-label="Filter scene" placeholder="Filter scene" />
     <div id="nodes"></div>
     <hr />
     <h2>World</h2>

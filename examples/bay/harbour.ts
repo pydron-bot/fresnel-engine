@@ -4,15 +4,55 @@ import type { SceneDocument, SceneNode } from '../../src/experimental/scene';
 import { lift } from './district';
 import { createSurfaceMaterial, disposeSurfaceMaterial } from '../../tools/editor/materials';
 
-export function buildHarbour(scene: T.Scene, doc: SceneDocument) {
+import type { Project } from '../../src/experimental/project';
+
+export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?: Project) {
+  const cleanup: (() => void)[] = [];
+  const mixers: T.AnimationMixer[] = [];
   const matrices = worldMatrices(doc),
     batches = new Map<string, SceneNode[]>();
   const cube = new T.BoxGeometry(),
     materials: T.MeshStandardMaterial[] = [];
   const road: T.MeshStandardMaterial[] = [],
     lamps: T.MeshStandardMaterial[] = [];
+  if (project) {
+    const [{ ModelCatalog }, { createObject, releaseObject }] = await Promise.all([
+      import('../../tools/editor/models'),
+      import('../../tools/editor/parts'),
+    ]);
+    const models = new ModelCatalog();
+    for (const [id, asset] of project.models) await models.add(id, asset);
+    if (doc.terrain) {
+      const { Ground } = await import('../../tools/editor/ground');
+      const ground = new Ground(scene);
+      ground.sync(doc.terrain);
+      ground.terrain.mesh.position.y = lift;
+      cleanup.push(() => ground.dispose());
+    }
+    for (const n of doc.nodes) {
+      if (!n.model && !n.light && !n.prop) continue;
+      const obj = createObject(n, models);
+      obj.matrixAutoUpdate = false;
+      obj.matrix.makeTranslation(0, lift, 0).multiply(matrices.get(n.id)!);
+      if (obj.userData.handle) obj.userData.handle.visible = false;
+      if (n.model) {
+        const clip = models.clips(n.model)?.[0];
+        if (clip) {
+          const mixer = new T.AnimationMixer(obj);
+          mixer.clipAction(clip).play();
+          mixers.push(mixer);
+        }
+      }
+      scene.add(obj);
+      cleanup.push(() => {
+        obj.removeFromParent();
+        releaseObject(obj);
+      });
+    }
+    cleanup.push(() => models.dispose());
+  }
   for (const n of doc.nodes) {
-    if (n.group) continue;
+    if (n.group || n.model || n.prop || n.light) continue;
     const key = JSON.stringify([
       n.surface.roughness,
       n.surface.metalness,
@@ -77,6 +117,7 @@ export function buildHarbour(scene: T.Scene, doc: SceneDocument) {
   });
   return {
     update(time: number, rain: number, day: number) {
+      for (const mixer of mixers) mixer.setTime(time);
       boats.forEach((boat, i) => {
         boat.rotation.x = Math.sin(time * 1.2 + i) * 0.063;
         boat.rotation.z = Math.sin(time + i) * 0.035;
@@ -89,6 +130,8 @@ export function buildHarbour(scene: T.Scene, doc: SceneDocument) {
       }
     },
     dispose() {
+      for (const mixer of mixers) mixer.stopAllAction();
+      for (const done of cleanup) done();
       for (const m of materials) disposeSurfaceMaterial(m);
     },
   };

@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.59.0
+
+### Edit the district in Fresnel Studio
+- Filter the scene hierarchy, edit materials, transforms or models, then save and return to a private browser copy of the Bay.
+
 ## 7.58.1
 
 ### Keep traffic grounded

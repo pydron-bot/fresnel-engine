@@ -87,6 +87,28 @@ try {
   await page.tap('#reaction');
   await page.waitForFunction(() => window.__fresnel.stats().reacting > 0);
   await shot('balance');
+  if (process.argv.includes('--studio')) {
+    await page.tap('#menu');
+    await page.tap('#studio');
+    await page.waitForSelector('#msg:has-text("Fresnel Bay")');
+    if (phone) await page.tap('#sceneTab');
+    await page.fill('#searchNodes', 'Beacon');
+    const hits = await page.locator('#nodes button:visible').count();
+    assert.ok(hits > 2 && hits < 35);
+    await shot('studio');
+    await page.fill('#searchNodes', '');
+    await page.tap('#add');
+    assert.equal(await page.locator('#nodes button').count(), first.nodes + 1);
+    await page.tap('#bayPreview');
+    await page.waitForURL(/bay\/index.html.*edited/);
+    await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 24);
+    const after = await state();
+    assert.ok(after.edited);
+    assert.equal(after.nodes, first.nodes + 1);
+    assert.equal(after.rain, 0.8);
+    assert.equal(after.hour, 21);
+    console.log('Studio preview restored', after.nodes, 'nodes');
+  }
   assert.deepEqual(errors, []);
   console.log('Bay checks passed');
 } finally {

@@ -17,7 +17,10 @@ export class SceneRuntime {
   ticks = 0;
   paused = false;
   private readonly contacts?: CircleContact[];
-  constructor(readonly doc: SceneDocument, options: { captureContacts?: boolean } = {}) {
+  constructor(
+    readonly doc: SceneDocument,
+    private readonly options: { captureContacts?: boolean; walkable?: (x: number, z: number) => boolean } = {},
+  ) {
     if (options.captureContacts) this.contacts = [];
     this.collision = collisionScene(doc).world;
     const [x, z] = doc.spawn ?? [0, 5];
@@ -55,7 +58,8 @@ export class SceneRuntime {
     const speed = ((k('ShiftLeft') ? 7 : 4) * dt) / Math.max(1, Math.hypot(f, s));
     const sin = Math.sin(p.yaw),
       cos = Math.cos(p.yaw);
-    const clamp = (v: number) => Math.max(-span / 2 + this.radius, Math.min(span / 2 - this.radius, v));
+    const clamp = (v: number) =>
+      this.options.walkable ? v : Math.max(-span / 2 + this.radius, Math.min(span / 2 - this.radius, v));
     const next = this.collision.resolveCircle(
       clamp(p.x + (cos * s - sin * f) * speed),
       clamp(p.z - (cos * f + sin * s) * speed),
@@ -64,8 +68,10 @@ export class SceneRuntime {
       undefined,
       this.contacts,
     );
-    p.x = clamp(next.x);
-    p.z = clamp(next.z);
+    if (!this.options.walkable || this.options.walkable(next.x, next.z)) {
+      p.x = clamp(next.x);
+      p.z = clamp(next.z);
+    }
     const floor = groundAt(this.doc.terrain, p.x, p.z);
     if (k('Space') && !this.jumpHeld && p.y <= floor + 0.001) p.vy = 5;
     this.jumpHeld = !!k('Space');

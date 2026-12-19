@@ -1,3 +1,5 @@
+import { loadDraft } from '../../tools/editor/autosave';
+import { groundAt } from '../../src/experimental/landscape';
 import { createTraffic } from './traffic';
 import { createPeople } from './people';
 import { pier } from './gate';
@@ -23,7 +25,17 @@ function message(text: string, ms = 3800) {
   if (ms) timer = window.setTimeout(() => (el('notice').textContent = ''), ms);
 }
 async function launch() {
-  const doc = district();
+  const edited = params.has('edited');
+  const project = edited ? await loadDraft('bay-preview') : undefined;
+  const doc = project?.scene ?? district();
+  el('original').hidden = !edited;
+  if (edited && !project) message('This browser has no saved Bay. Loading the original district.', 5000);
+  el('studio').onclick = () => {
+    const copy = new URLSearchParams(params);
+    copy.set('sample', 'bay');
+    copy.delete('room');
+    (el('studio') as HTMLAnchorElement).search = copy.toString();
+  };
   const world = collisionScene(doc).world;
   const scene = new T.Scene();
   scene.background = new T.Color(0xffcda3);
@@ -37,7 +49,7 @@ async function launch() {
   const phone = ['phone', 'low'].includes(pipeline.tier);
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
-  const harbour = buildHarbour(scene, doc);
+  const harbour = await buildHarbour(scene, doc, project);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
   el('reaction').onclick = () => {
@@ -153,6 +165,8 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      nodes: doc.nodes.length,
+      edited: !!project,
       carX: car.x,
       carZ: car.z,
       speed: car.speed,
@@ -237,6 +251,7 @@ async function launch() {
         if (onLand(p.x, p.z)) {
           eye.x = p.x;
           eye.z = p.z;
+          eye.y = 2.12 + groundAt(doc.terrain, p.x, p.z);
         }
       } else
         eye.set(
@@ -285,7 +300,7 @@ async function launch() {
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
     frames++;
-    if (frames === 1) message('');
+    if (frames === 1 && (!edited || project)) message('');
     if (frames % 15 === 0) {
       el('location').textContent =
         mode === 'drive'
