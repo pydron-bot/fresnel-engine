@@ -109,6 +109,9 @@ export class SceneManager<Ctx = void> {
         this.loadAbort = null;
         this.loadTarget = null;
       }
+      // Cancelled / superseded / disposed / unregistered requests resolve null per contract, even when
+      // the loader rejects with AbortError / signal.reason.
+      if (abort.signal.aborted || this.disposed || this.scenes.get(id) !== next) return null;
       throw err;
     }
     if (abort.signal.aborted || this.disposed || this.scenes.get(id) !== next) {

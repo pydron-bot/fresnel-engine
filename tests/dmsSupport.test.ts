@@ -126,4 +126,37 @@ describe('DMS support sensing (M3)', () => {
     }
     expect(roseAirborne).toBe(false);
   });
+
+  it('Sec 5: honors maxY on terrain, handles absent terrain, and uses contacted toe position at an edge', () => {
+    const out = createDmsSupportHit();
+    // Terrain above maxY is excluded; box below maxY still wins
+    dmsSupportAt({ heightAt: () => 2.0 }, 0, 0, 1.0, out);
+    expect(out.valid).toBe(false);
+    expect(out.sourceKind).toBe('none');
+    dmsSupportAt({ heightAt: () => 2.0, boxes: [{ cx: 0, cy: 0.25, cz: 0, hx: 1, hy: 0.25, hz: 1 }] }, 0, 0, 1.0, out);
+    expect(out.valid).toBe(true);
+    expect(out.sourceKind).toBe('box');
+    expect(out.height).toBeCloseTo(0.5);
+    // Absent terrain still defaults to walkable y = 0
+    dmsSupportAt({ boxes: [] }, 0, 0, 1.0, out);
+    expect(out.valid).toBe(true);
+    expect(out.sourceKind).toBe('terrain');
+    expect(out.height).toBe(0);
+
+    // Toe-only support at platform edge: foot center is over empty space, toe is on the platform
+    const plat: BoxCollider3D = { cx: 0, cy: 0.5, cz: -1, hx: 2, hy: 0.5, hz: 1.0 }; // edge at z = 0
+    const env: ArticulatedEnvironment = { heightAt: () => 0, boxes: [plat] };
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 1.0, 0.2, 0);
+    rig.bodies[B.FOOT_L].inContact = false;
+    rig.bodies[B.FOOT_R].inContact = false;
+    rig.bodies[B.FOOT_L].pos.set(-0.1, 1.05, 0.15); // past edge z=0
+    rig.bodies[B.TOE_L].inContact = true;
+    rig.bodies[B.TOE_L].pos.set(-0.1, 1.02, -0.05); // on platform
+    rig.bodies[B.PELVIS].pos.set(0, 1.95, 0.35); // overhanging empty space
+    dmsSupportUnderBody(rig, env, out);
+    expect(out.valid).toBe(true);
+    expect(out.sourceKind).toBe('box');
+    expect(out.height).toBeCloseTo(1.0);
+  });
 });

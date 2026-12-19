@@ -310,8 +310,9 @@ const _footRTmp = createDmsSupportHit();
 const _pelvisSupportTmp = createDmsSupportHit();
 
 /**
- * Query the highest walkable support surface at `(x, z)` at or below `maxY` (excluding overhead geometry).
- * Writes into `out` with zero heap allocations.
+ * Query the highest walkable support surface at `(x, z)` at or below `maxY` (excluding overhead geometry
+ * for both terrain and boxes). Currently returns constant up normal `(0, 1, 0)` and zero surface velocity
+ * for static terrain/box colliders. Writes into `out` with zero heap allocations.
  */
 export function dmsSupportAt(
   env: ArticulatedEnvironment,
@@ -320,11 +321,11 @@ export function dmsSupportAt(
   maxY = Infinity,
   out: DmsSupportHit = createDmsSupportHit(),
 ): DmsSupportHit {
-  let g = env.heightAt ? env.heightAt(x, z) : 0;
-  let valid = Number.isFinite(g);
+  const terrainY = env.heightAt ? env.heightAt(x, z) : 0;
+  let valid = Number.isFinite(terrainY) && terrainY <= maxY;
+  let g = valid ? terrainY : -Infinity;
   let sourceKind: DmsSupportSourceKind = valid ? 'terrain' : 'none';
   let sourceIndex = -1;
-  if (!valid) g = -Infinity;
 
   const boxes = env.boxes;
   if (boxes) {
@@ -356,9 +357,9 @@ export function dmsSupportAt(
 }
 
 /**
- * Query the surface actually supporting `rig` (checking contacted feet first so a pelvis overhanging
- * an edge still reports the platform supporting the feet, then falling back to the surface below the pelvis).
- * Zero heap allocations when `out` is supplied.
+ * Query the surface actually supporting `rig` (checking contacted foot or toe points first so a pelvis
+ * overhanging an edge — or toe-only edge contact — still reports the platform supporting the contact,
+ * then falling back to the surface below the pelvis). Zero heap allocations when `out` is supplied.
  */
 export function dmsSupportUnderBody(
   rig: ArticulatedHumanoid,
@@ -367,13 +368,17 @@ export function dmsSupportUnderBody(
 ): DmsSupportHit {
   const fl = rig.bodies[B.FOOT_L];
   const fr = rig.bodies[B.FOOT_R];
+  const tl = rig.bodies[B.TOE_L];
+  const tr = rig.bodies[B.TOE_R];
   const pelvis = rig.bodies[B.PELVIS];
-  const lIn = fl.inContact || rig.bodies[B.TOE_L].inContact;
-  const rIn = fr.inContact || rig.bodies[B.TOE_R].inContact;
-  const lHit = dmsSupportAt(env, fl.pos.x, fl.pos.z, fl.pos.y + 0.25, _footLTmp);
-  const rHit = dmsSupportAt(env, fr.pos.x, fr.pos.z, fr.pos.y + 0.25, _footRTmp);
-  const lValid = lIn && lHit.valid && Math.abs(fl.pos.y - lHit.height) <= 0.28;
-  const rValid = rIn && rHit.valid && Math.abs(fr.pos.y - rHit.height) <= 0.28;
+  const lIn = fl.inContact || tl.inContact;
+  const rIn = fr.inContact || tr.inContact;
+  const lPt = fl.inContact ? fl.pos : tl.inContact ? tl.pos : fl.pos;
+  const rPt = fr.inContact ? fr.pos : tr.inContact ? tr.pos : fr.pos;
+  const lHit = dmsSupportAt(env, lPt.x, lPt.z, lPt.y + 0.25, _footLTmp);
+  const rHit = dmsSupportAt(env, rPt.x, rPt.z, rPt.y + 0.25, _footRTmp);
+  const lValid = lIn && lHit.valid && Math.abs(lPt.y - lHit.height) <= 0.28;
+  const rValid = rIn && rHit.valid && Math.abs(rPt.y - rHit.height) <= 0.28;
 
   let chosen: DmsSupportHit | null = null;
   if (lValid && rValid) chosen = lHit.height >= rHit.height ? lHit : rHit;
@@ -423,10 +428,13 @@ export function dmsPelvisHeightAboveSupport(ctx: DmsContext): number {
 /**
  * Walkable ground height at (x, z): the larger of the heightfield and the top of any box whose footprint
  * contains the point and whose top is at most `maxY` (so a box overhead doesn't count as ground).
- * Boxes with a `yaw` are tested in their own rotated footprint (same convention as the rig's box contacts).
+ * Preserves legacy terrain-height fallback when terrain itself sits above `maxY` and no box matches.
  */
 export function dmsGroundHeightAt(env: ArticulatedEnvironment, x: number, z: number, maxY = Infinity): number {
-  return dmsSupportAt(env, x, z, maxY, _supportTmp).height;
+  const hit = dmsSupportAt(env, x, z, maxY, _supportTmp);
+  if (hit.valid) return hit.height;
+  const terrainY = env.heightAt ? env.heightAt(x, z) : 0;
+  return Number.isFinite(terrainY) ? terrainY : 0;
 }
 
 /**

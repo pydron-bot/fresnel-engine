@@ -238,6 +238,58 @@ describe('SceneManager', () => {
     expect(sm.currentId).toBe('a');
     expect(log).toEqual(['enter:a', 'dispose:b']);
   });
+
+  it('Sec 5: abort-aware loaders rejecting with signal.reason resolve null on unregister, replace, dispose, and supersession', async () => {
+    const abortLoader = () => (_ctx: void, signal: AbortSignal) => new Promise<void>((_res, rej) => {
+      signal.addEventListener('abort', () => rej(signal.reason ?? new DOMException('aborted', 'AbortError')));
+    });
+
+    // Unregister
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      sm.register(mk('a', log)).register(mk('b', log, { load: abortLoader() }));
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.unregister('b');
+      expect(await p).toBeNull();
+      expect(sm.currentId).toBe('a');
+    }
+    // Replace under same id
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      sm.register(mk('a', log)).register(mk('b', log, { load: abortLoader() }));
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.unregister('b');
+      sm.register(mk('b', log, { onEnter: () => log.push('enter:replacement') }));
+      expect(await p).toBeNull();
+      expect(sm.currentId).toBe('a');
+    }
+    // Dispose
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      sm.register(mk('a', log)).register(mk('b', log, { load: abortLoader() }));
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.dispose();
+      expect(await p).toBeNull();
+    }
+    // Supersession by C (C must enter cleanly and not be affected by B's AbortError)
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      sm.register(mk('a', log)).register(mk('b', log, { load: abortLoader() })).register(mk('c', log));
+      sm.switchTo('a');
+      const pB = sm.transitionTo('b');
+      const pC = sm.transitionTo('c');
+      expect((await pC)?.id).toBe('c');
+      expect(await pB).toBeNull();
+      expect(sm.currentId).toBe('c');
+    }
+  });
 });
 
 describe('SaveStore', () => {
