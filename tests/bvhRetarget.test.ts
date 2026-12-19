@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { ARTICULATED_JOINT, ArticulatedHumanoid } from '../src/physics/articulatedBody';
@@ -63,8 +65,8 @@ describe('bvhRetarget', () => {
     expect(clip.frameTime).toBeCloseTo(0.5);
     expect(clip.duration).toBeCloseTo(1);
     expect(clip.boneNames).toContain('LeftForeArm');
-    // The minimal T-pose fixture omits optional toes and clavicles, which default to rest pose.
-    expect(clip.missing).toEqual(['toeL', 'toeR', 'clavicleL', 'clavicleR']);
+    // The minimal T-pose fixture omits optional toes, which default to rest pose.
+    expect(clip.missing).toEqual(['toeL', 'toeR']);
   });
 
   it('retargets a T-pose clip: arms out at ±90° shoulder roll, every other joint at rest', () => {
@@ -153,5 +155,28 @@ describe('bvhRetarget', () => {
     const clip = parseBvhClip(text);
     expect(clip.missing.length).toBeGreaterThan(5);
     expect(clip.sampleJointQuats(0, [])).toHaveLength(ARTICULATED_JOINT.COUNT);
+  });
+
+  it('parses and retargets all real CMU reference clips in docs/dms/references/cmu with zero missing bodies', () => {
+    const dir = resolve(process.cwd(), 'docs/dms/references/cmu');
+    const files = readdirSync(dir).filter((f) => f.endsWith('.bvh')).sort();
+    expect(files.length).toBeGreaterThanOrEqual(5);
+
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding();
+    const quats: THREE.Quaternion[] = [];
+    for (const f of files) {
+      const clip = parseBvhClip(readFileSync(resolve(dir, f), 'utf8'));
+      expect(clip.duration).toBeGreaterThan(0.5);
+      expect(clip.missing, `${f} should map all 21 bodies`).toEqual([]);
+      clip.sampleJointQuats(clip.duration * 0.5, quats);
+      expect(quats).toHaveLength(ARTICULATED_JOINT.COUNT);
+      for (const q of quats) {
+        expect(Number.isFinite(q.x) && Number.isFinite(q.y) && Number.isFinite(q.z) && Number.isFinite(q.w)).toBe(true);
+        expect(Math.abs(q.length() - 1)).toBeLessThan(1e-4);
+      }
+      const err = clip.compare(rig, quats);
+      expect(Number.isFinite(err.rms)).toBe(true);
+    }
   });
 });

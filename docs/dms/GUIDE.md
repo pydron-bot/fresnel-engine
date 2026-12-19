@@ -434,7 +434,7 @@ function updateNpc(dt: number, clipBones: Record<string, THREE.Object3D>, gaitPh
 ![A/B Compare side-by-side characters and BVH Reference Clip panel](images/studio-ab-compare.png)
 
 1. Open `examples/features/active-ragdoll/?mode=compare`.
-2. Drag and drop your `.bvh` file into **REFERENCE CLIP (BVH)** (or click **Open .bvh…**).
+2. Drag and drop any `.bvh` file into **REFERENCE CLIP (BVH)** (or click **Open .bvh…**). You can use the bundled clips in `docs/dms/references/` (`athletic-stand.bvh` plus the 5 real CMU mocap clips in `docs/dms/references/cmu/`: `cmu-02_01-walk.bvh`, `cmu-02_03-run.bvh`, `cmu-02_04-jump-balance.bvh`, `cmu-07_01-walk.bvh`, `cmu-49_04-balance.bvh`).
 3. Verify the clip plays cleanly on character **A**. If it faces sideways or backward, adjust the **facing** dropdown (`+0°`, `+90°`, `±180°`) and note the angle — you'll pass that to `--bvh-facing-yaw`.
 
 ### Step 2: Run the multi-core ARS trainer with BVH style rewards

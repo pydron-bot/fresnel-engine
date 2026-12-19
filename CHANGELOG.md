@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.34.0
+
+### Real CMU BVH mocap reference pack & clavicle retargeting fix
+- **Curated CMU BVH pack (`docs/dms/references/cmu/*.bvh`, `README.md`):** Added 5 real human motion-capture `.bvh` clips from the CMU Graphics Lab Motion Capture Database (walk `02_01`, run `02_03`, jump/balance `02_04`, steady walk `07_01`, balance recovery `49_04`), ready for Studio A/B Compare and `dms:train --bvh`.
+- **CMU / Mixamo clavicle mapping (`src/physics/bvhRetarget.ts`, `tests/bvhRetarget.test.ts`):** Fixed `parseBvhClip()` so `LeftShoulder` / `RightShoulder` above `LeftArm` / `RightArm` map to `CLAVICLE_L` / `CLAVICLE_R`. Verified all 5 real CMU clips map all **21 bodies / 20 joints** with zero missing bones.
+
 ## 7.33.0
 
 ### DMS biomechanical realism push (APA weight-shift unloading, head protection & 60% realism score)

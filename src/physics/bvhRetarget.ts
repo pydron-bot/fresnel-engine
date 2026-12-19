@@ -286,6 +286,15 @@ export class BvhClip {
     out[B.TOE_R] = sidedFind('toe', 'r');
     out[B.CLAVICLE_L] = sidedFind('clavicle', 'l');
     out[B.CLAVICLE_R] = sidedFind('clavicle', 'r');
+    // CMU / Mixamo name the clavicle `LeftShoulder` / `RightShoulder` above `LeftArm` / `RightArm`.
+    if (out[B.CLAVICLE_L] < 0) {
+      const shL = find(sided('shoulder', 'l'));
+      if (shL >= 0 && shL !== out[B.UPPER_ARM_L]) out[B.CLAVICLE_L] = shL;
+    }
+    if (out[B.CLAVICLE_R] < 0) {
+      const shR = find(sided('shoulder', 'r'));
+      if (shR >= 0 && shR !== out[B.UPPER_ARM_R]) out[B.CLAVICLE_R] = shR;
+    }
     for (const [k, name] of Object.entries(overrides)) {
       const i = this.boneNames.indexOf(name as string);
       if (i >= 0) out[+k] = i;
