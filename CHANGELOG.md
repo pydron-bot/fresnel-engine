@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.36.0
+
+### Behavior rules, cumulative damage, R4 `HAND_L/R` migration, plugin API & inter-rig collision
+- **Shot/aim/fall arbitration (`dmsCore.ts`, `dmsSupervisor.ts`):** `canGetUp()` now defers while `shot` or `onFire` is active so characters don't crane-lift mid-reaction; `pointGun` and `pointArm` are now `pausedBy` `catchFall`, `smartFall`, `bodyRollUp`, `bodyRelax`, `getUp`, `electrocute`, and `writhe` (and skip `prepare()` while paused) so arms yield to protective bracing.
+- **Persistent shot damage & collapse (`dmsPresets.ts`, `dmsSupervisor.ts`):** Built-in shot presets (`shot`, `shotSnap`, `shotShockSpin`, `shotFallToKnees`, `shotInGuts`, `shotFromBehind`, `shotBurst`, `shotRelax`) now pass anatomical `damage` values; added `dms.applyRegionDamage(region, amount)` so region damage lowers whole-body `health` proportionally (head `0.7×`, torso `0.55×`, limbs `0.35×`), eventually collapsing the character below `minStandHealth`.
+- **R4 hand migration (`dmsSupervisor.ts`, `dmsLearnedPolicy.ts`, `dmsTune.ts`):** Migrated `GrabBehavior` hand pins, handcuffs / `handsToPoint` restraint pins, held weapon mass attachment, `fireWeapon()` recoil, and vault hand-plant pins from `LOWER_ARM_L/R` to `HAND_L/R` (palm origin); tuned `arms.counterbalance` `3.0 → 1.5` to match the longer hand-mounted lever arm (dual-pistol aim error `18.8° → 11.4°`).
+- **Inter-rig actor-actor collision (`articulatedBody.ts`, `studio.ts`):** Added zero-allocation `ArticulatedHumanoid.solvePairCollisions(a, b, friction = 0.6)` with a 2.2 m broad-phase check and bilateral mass-weighted separation + normal/Coulomb friction impulses across 14 core links; added optional **Collide A & B** toggle in Studio A/B Compare (off by default to keep deterministic A/B comparisons pure).
+- **Extensibility & unified tune JSON (`dmsSupervisor.ts`, `dmsTune.ts`, `dmsTuner.ts`, `scripts/dms-optimize.mjs`):** Added runtime `dms.registerBehavior(behavior, rule)` API (updates arbitration, `motorBlend`, `activeMask`, `pausers`, and event log without editing `dmsSupervisor.ts`); added `readDmsTuneJson()` / `writeDmsTuneJson()` and switched `dms:optimize` output to the unified `fresnel-dms-tune` v1 envelope.
+
 ## 7.35.0
 
 ### DMS system review hardening, R4 20-joint fixes, bundled BVH clip picker & Lab/Studio UX

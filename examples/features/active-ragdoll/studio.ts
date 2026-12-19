@@ -251,6 +251,7 @@ export class DmsStudio {
   private readonly dmsA = new DmsSupervisor(this.rigA);
   private pinned: Record<string, number> = {};
   private loopCompare = false;
+  private collidePair = false;
   private readonly score = { a: { fell: false, stood: -1, maxIcp: 0 }, b: { fell: false, stood: -1, maxIcp: 0 } };
   private pushA = 0;
   private readonly pushImpulseA = new THREE.Vector3();
@@ -468,6 +469,9 @@ export class DmsStudio {
       if (this.refClip) {
         this.refClip.sampleJointQuats(this.runTime, this.refQuats, this.refLoop);
         this.refErr = this.refClip.compare(rig, this.refQuats, this.refErr ?? undefined);
+      }
+      if (this.collidePair && !(this.refClip && this.showRef)) {
+        ArticulatedHumanoid.solvePairCollisions(this.rigA, rig, 0.6);
       }
       this.scoreStep('a', this.dmsA);
       this.scoreStep('b', dms);
@@ -1234,7 +1238,10 @@ export class DmsStudio {
         this.buildPanel();
       }),
     );
-    b.append(btns, this.row(this.checkbox('Loop', this.loopCompare, (v) => (this.loopCompare = v))));
+    b.append(btns, this.row(
+      this.checkbox('Loop', this.loopCompare, (v) => (this.loopCompare = v)),
+      this.checkbox('Collide A & B', this.collidePair, (v) => (this.collidePair = v)),
+    ));
     b.append(this.live!);
     this.buildReference(b);
     b.append(this.section('Differences (A → B)'));

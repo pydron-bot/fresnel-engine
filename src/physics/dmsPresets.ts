@@ -227,6 +227,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.UPPER_ARM_L,
         dir: new THREE.Vector3(-0.55, 0.06, -0.82),
         impulse: 32,
+        damage: 0.25,
         reachForWound: true,
         duration: 1.5,
       });
@@ -239,6 +240,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.HEAD,
         dir: new THREE.Vector3(0.15, 0.25, -0.95),
         impulse: 48,
+        damage: 0.55,
         reachForWound: false,
         duration: 1.2,
       });
@@ -251,6 +253,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.UPPER_ARM_R,
         dir: new THREE.Vector3(-0.35, 0.08, -0.92),
         impulse: 46,
+        damage: 0.28,
         reachForWound: true,
         duration: 1.6,
       });
@@ -264,6 +267,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.THIGH_R,
         dir: new THREE.Vector3(0.1, -0.25, -0.95),
         impulse: 42,
+        damage: 0.30,
         reachForWound: true,
         duration: 1.8,
       });
@@ -276,6 +280,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.SPINE,
         dir: new THREE.Vector3(0, -0.1, -1),
         impulse: 38,
+        damage: 0.35,
         reachForWound: true,
         duration: 2.0,
       });
@@ -288,6 +293,7 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
         bodyIndex: B.CHEST,
         dir: new THREE.Vector3(0.12, 0.12, 0.98),
         impulse: 48,
+        damage: 0.32,
         reachForWound: false,
         duration: 1.4,
       });
@@ -520,16 +526,16 @@ export function applyDmsPreset(id: DmsPresetId, ctx: DmsPresetContext): DmsPrese
       rig.resetStanding(ox, oy, oz, yaw);
       dms.reset(yaw);
       const back = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-      dms.send('shot', { bodyIndex: B.CHEST, dir: back, impulse: 22, duration: 1.2 });
-      dms.send('shotNewBullet', { bodyIndex: B.SPINE, dir: back, impulse: 18 });
-      dms.send('shotNewBullet', { bodyIndex: B.UPPER_ARM_R, dir: back, impulse: 16 });
+      dms.send('shot', { bodyIndex: B.CHEST, dir: back, impulse: 22, damage: 0.16, duration: 1.2 });
+      dms.send('shotNewBullet', { bodyIndex: B.SPINE, dir: back, impulse: 18, damage: 0.16 });
+      dms.send('shotNewBullet', { bodyIndex: B.UPPER_ARM_R, dir: back, impulse: 16, damage: 0.16 });
       break;
     }
 
     case 'shotRelax':
       rig.resetStanding(ox, oy, oz, yaw);
       dms.reset(yaw);
-      dms.send('shot', { bodyIndex: B.CHEST, dir: new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), impulse: 28 });
+      dms.send('shot', { bodyIndex: B.CHEST, dir: new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)), impulse: 28, damage: 0.35 });
       dms.send('shotRelax', { relaxPeriodUpper: 1.6, relaxPeriodLower: 0.9 });
       break;
 

@@ -500,4 +500,20 @@ describe('ArticulatedHumanoid — Phase 1 solver regressions', () => {
     rig.bodies[ARTICULATED_BODY.TOE_L].inContact = true;
     expect(rig.computeSensors().leftFootContact).toBe(true);
   });
+
+  it('solvePairCollisions separates overlapping rigs bilaterally and fast-rejects distant rigs', () => {
+    const a = new ArticulatedHumanoid();
+    const b = new ArticulatedHumanoid();
+    a.resetStanding(0, 0, 0, 0);
+    b.resetStanding(5, 0, 0, 0);
+    expect(ArticulatedHumanoid.solvePairCollisions(a, b)).toBe(0);
+
+    b.resetStanding(0.15, 0, 0, 0);
+    const beforeDist = b.bodies[ARTICULATED_BODY.PELVIS].pos.x - a.bodies[ARTICULATED_BODY.PELVIS].pos.x;
+    const contacts = ArticulatedHumanoid.solvePairCollisions(a, b);
+    const afterDist = b.bodies[ARTICULATED_BODY.PELVIS].pos.x - a.bodies[ARTICULATED_BODY.PELVIS].pos.x;
+    expect(contacts).toBeGreaterThan(0);
+    expect(afterDist).toBeGreaterThan(beforeDist);
+    expect(Number.isFinite(afterDist)).toBe(true);
+  });
 });

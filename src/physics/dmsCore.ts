@@ -105,8 +105,18 @@ export const DMS_BEHAVIOR_RULES: Readonly<Record<DmsBehaviorName, DmsBehaviorRul
   shot: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.05, blendOut: 0.2 },
   grab: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.15 },
   onFire: { role: 'overlay', overridesRestraintPose: true, blendIn: 0.08, blendOut: 0.2 },
-  pointGun: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
-  pointArm: { role: 'overlay', blendIn: 0.15, blendOut: 0.2 },
+  pointGun: {
+    role: 'overlay',
+    pausedBy: ['catchFall', 'smartFall', 'bodyRollUp', 'bodyRelax', 'getUp', 'electrocute', 'writhe'],
+    blendIn: 0.15,
+    blendOut: 0.2,
+  },
+  pointArm: {
+    role: 'overlay',
+    pausedBy: ['catchFall', 'smartFall', 'bodyRollUp', 'bodyRelax', 'getUp', 'electrocute', 'writhe'],
+    blendIn: 0.15,
+    blendOut: 0.2,
+  },
   // Windmill and collision reaction fade their own arm drive out, so they need little blend-out.
   armsWindmillAdaptive: { role: 'overlay', blendIn: 0.04, blendOut: 0.05 },
   headLook: { role: 'overlay', pausedBy: ['getUp'], blendIn: 0.15, blendOut: 0.2 },

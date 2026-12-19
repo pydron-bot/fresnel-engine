@@ -38,7 +38,7 @@ export const DEFAULT_DMS_TUNE = {
     fadeOut: 0.4,
   },
   arms: {
-    counterbalance: 3,
+    counterbalance: 1.5,
     aimEaseIn: 0.7,
     pointStiffness: 0.8,
     aimCorrection: 4,
@@ -464,4 +464,31 @@ export class DmsTunables {
     if (!e) throw new Error(`Unknown DMS tunable "${key}"`);
     return e;
   }
+}
+
+/** Envelope format written by `DmsTuner`, `dms:optimize`, and `writeDmsTuneJson()`. */
+export interface DmsTuneFile {
+  readonly kind: 'fresnel-dms-tune';
+  readonly version: 1;
+  readonly tunables: Record<string, number>;
+}
+
+/** Wrap tunable overrides in the unified `fresnel-dms-tune` JSON envelope. */
+export function writeDmsTuneJson(tunables: Record<string, number>): DmsTuneFile {
+  return { kind: 'fresnel-dms-tune', version: 1, tunables: { ...tunables } };
+}
+
+/**
+ * Extract numeric `{ key: value }` tunable overrides from any supported JSON format:
+ * `fresnel-dms-tune` envelope (`{ tunables: { ... } }`) or bare flat `{ key: value }` maps.
+ */
+export function readDmsTuneJson(raw: unknown): Record<string, number> {
+  if (!raw || typeof raw !== 'object') return {};
+  const obj = raw as Record<string, unknown>;
+  const src = obj.tunables && typeof obj.tunables === 'object' ? (obj.tunables as Record<string, unknown>) : obj;
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+  }
+  return out;
 }

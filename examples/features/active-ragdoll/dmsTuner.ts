@@ -15,6 +15,8 @@ import {
   DMS_SERIES,
   DmsRecorder,
   formatDmsEvent,
+  readDmsTuneJson,
+  writeDmsTuneJson,
   type DmsEvent,
   type DmsSeries,
   type DmsSupervisor,
@@ -543,7 +545,7 @@ export class DmsTuner {
   }
 
   private exportFile(): void {
-    const json = { kind: 'fresnel-dms-tune', version: 1, tunables: this.dms.tunables.toJSON() };
+    const json = writeDmsTuneJson(this.dms.tunables.toJSON());
     this.download('dms-tune.json', JSON.stringify(json, null, 2), 'application/json');
     this.msgEl.textContent = `Exported ${Object.keys(json.tunables).length} changed setting(s)`;
   }
@@ -553,8 +555,7 @@ export class DmsTuner {
     this.fileInput.value = '';
     if (!f) return;
     try {
-      const raw = JSON.parse(await f.text()) as Record<string, unknown>;
-      const map = (raw.tunables && typeof raw.tunables === 'object' ? raw.tunables : raw) as Record<string, unknown>;
+      const map = readDmsTuneJson(JSON.parse(await f.text()));
       const r = this.dms.tunables.load(map, false);
       this.afterChange(`Merged ${r.applied} setting(s)${r.unknown.length ? `, ignored ${r.unknown.length} unknown` : ''}`);
     } catch (err) {

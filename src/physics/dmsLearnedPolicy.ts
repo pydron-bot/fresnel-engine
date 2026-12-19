@@ -757,11 +757,9 @@ export class DmsLearnedTracker {
     if (this.maneuver === 'vault' && this.hasVaultPin) {
       if (this.phase >= 0.14 && this.phase <= 0.52) {
         if (!this.vaultPinLatched) {
-          const armR = rig.bodies[B.LOWER_ARM_R];
-          const handAnchorY = -rig.dims.lowerArm * 0.55;
-          const handWorld = this.v2.set(0, handAnchorY, 0).applyQuaternion(armR.quat).add(armR.pos);
-          if (handWorld.distanceTo(this.pinTarget) <= VAULT_LATCH_REACH) {
-            rig.setPin(VAULT_PIN_SLOT, B.LOWER_ARM_R, this.v1.set(0, handAnchorY, 0), this.pinTarget, 850, 0.0005, true);
+          const handR = rig.bodies[B.HAND_R];
+          if (handR.pos.distanceTo(this.pinTarget) <= VAULT_LATCH_REACH) {
+            rig.setPin(VAULT_PIN_SLOT, B.HAND_R, this.v1.set(0, 0, 0), this.pinTarget, 850, 0.0005, true);
             this.vaultPinLatched = true;
           }
         }

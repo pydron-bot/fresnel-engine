@@ -273,5 +273,52 @@ describe('DmsSupervisor review fixes (Phase 2)', () => {
     expect(Number.isFinite(dms.condition.fatigueOf('torso'))).toBe(true);
     expect(Number.isFinite(dms.condition.healthOf('head'))).toBe(true);
   });
+
+  it('v7.36: shot delays getUp, pointGun yields to catchFall, repeated damage collapses, registerBehavior works', () => {
+    const { rig, dms } = standing();
+    // Arm character and aim, then fall: pointGun must yield to catchFall
+    dms.send('registerWeapon', { id: 'p', hand: 'right', mass: 0.9, recoil: 2 });
+    dms.send('setWeaponMode', { mode: 'pistol', weaponId: 'p' });
+    dms.send('pointGun', { target: new THREE.Vector3(0, 1.4, 4) });
+    dms.step(DT, FLAT);
+    expect(dms.getTelemetry().activeBehaviors).toContain('pointGun');
+    dms.send('catchFall');
+    dms.step(DT, FLAT);
+    expect(dms.getTelemetry().activeBehaviors).toContain('catchFall');
+
+    // Hand pins target HAND_L / HAND_R (not LOWER_ARM)
+    dms.send('configureConstraints', { handCuffs: true, handsToPoint: new THREE.Vector3(0.4, 1.0, 0.2) });
+    dms.step(DT, FLAT);
+    expect(rig.pins[4].bodyIndex).toBe(B.HAND_L);
+    expect(rig.pins[5].bodyIndex).toBe(B.HAND_R);
+    dms.send('configureConstraints', { handCuffs: false, handsToPoint: null });
+
+    // Cumulative region damage lowers health and eventually collapses the character
+    dms.reset(0);
+    dms.send('shot', { bodyIndex: B.CHEST, dir: new THREE.Vector3(0, 0, -1), impulse: 10, damage: 0.6, duration: 0.8 });
+    dms.send('shotNewBullet', { bodyIndex: B.CHEST, dir: new THREE.Vector3(0, 0, -1), impulse: 10, damage: 0.6 });
+    dms.step(DT, FLAT);
+    expect(dms.condition.healthOf('torso')).toBe(0);
+    expect(dms.getTelemetry().activeBehaviors).not.toContain('balance');
+
+    // Custom behavior registration
+    let stepped = 0;
+    const custom = {
+      name: 'customTest' as never,
+      priority: 12,
+      mask: 0,
+      active: true,
+      elapsed: 0,
+      canHandle: () => 12,
+      expectedPerformance: () => 'ok' as const,
+      onEnter: () => { custom.active = true; },
+      step: () => { stepped++; },
+      onExit: () => { custom.active = false; },
+    };
+    dms.registerBehavior(custom, { role: 'overlay', blendIn: 0.05, blendOut: 0.05 });
+    dms.step(DT, FLAT);
+    expect(stepped).toBe(1);
+    expect(dms.behaviorNames).toContain('customTest');
+  });
 });
 

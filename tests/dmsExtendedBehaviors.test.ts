@@ -141,9 +141,9 @@ describe('DMS extended behaviors — aiming & weapons', () => {
         expect(armError(rig, 1, target)).toBeLessThan(15);
         expect(hand(rig, 0).distanceTo(hand(rig, 1))).toBeLessThan(0.25); // support hand cups the gun hand
       }
-      const v0 = rig.bodies[B.LOWER_ARM_R].vel.clone();
+      const v0 = rig.bodies[B.HAND_R].vel.clone();
       expect(dms.send('fireWeapon')).toBe(true);
-      expect(rig.bodies[B.LOWER_ARM_R].vel.distanceTo(v0)).toBeGreaterThan(0.5);
+      expect(rig.bodies[B.HAND_R].vel.distanceTo(v0)).toBeGreaterThan(0.5);
       // Hold the aim for 5 s more: arms held out used to grow a chest-twist oscillation after ~3.5 s.
       run(dms, 300);
       expect(dms.getTelemetry().shotsFired).toBeGreaterThan(0);

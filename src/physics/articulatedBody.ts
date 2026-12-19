@@ -2293,4 +2293,105 @@ export class ArticulatedHumanoid {
       }
     }
   }
+
+  /**
+   * Lightweight bilateral actor-actor collision solver (zero heap allocations):
+   * broad-phase pelvis distance check (2.2 m), then sphere-sphere limb separation with
+   * mass-weighted positional correction and normal + Coulomb friction velocity impulses.
+   * Returns the number of overlapping body pairs resolved.
+   */
+  static solvePairCollisions(a: ArticulatedHumanoid, b: ArticulatedHumanoid, friction = 0.6): number {
+    const pa = a.bodies[B.PELVIS].pos;
+    const pb = b.bodies[B.PELVIS].pos;
+    const bdx = pb.x - pa.x;
+    const bdy = pb.y - pa.y;
+    const bdz = pb.z - pa.z;
+    if (bdx * bdx + bdy * bdy + bdz * bdz > 2.2 * 2.2) return 0;
+
+    const mu = Math.max(0, friction);
+    let contacts = 0;
+    for (let i = 0; i < PAIR_COLLISION_BODIES.length; i++) {
+      const idxA = PAIR_COLLISION_BODIES[i];
+      const ba = a.bodies[idxA];
+      const ra = PAIR_COLLISION_RADII[i];
+      for (let j = 0; j < PAIR_COLLISION_BODIES.length; j++) {
+        const idxB = PAIR_COLLISION_BODIES[j];
+        const bb = b.bodies[idxB];
+        const wa = ba.kinematic ? 0 : ba.invMass;
+        const wb = bb.kinematic ? 0 : bb.invMass;
+        const wSum = wa + wb;
+        if (wSum < 1e-10) continue;
+
+        const minDist = ra + PAIR_COLLISION_RADII[j];
+        const dx = bb.pos.x - ba.pos.x;
+        const dy = bb.pos.y - ba.pos.y;
+        const dz = bb.pos.z - ba.pos.z;
+        const dSq = dx * dx + dy * dy + dz * dz;
+        if (dSq >= minDist * minDist || dSq < 1e-10) continue;
+
+        const d = Math.sqrt(dSq);
+        const nx = dx / d;
+        const ny = dy / d;
+        const nz = dz / d;
+        const pen = minDist - d;
+
+        // Mass-weighted positional separation (softened slightly for XPBD stability)
+        const pCorr = (pen * 0.55) / wSum;
+        ba.pos.x -= nx * pCorr * wa;
+        ba.pos.y -= ny * pCorr * wa;
+        ba.pos.z -= nz * pCorr * wa;
+        bb.pos.x += nx * pCorr * wb;
+        bb.pos.y += ny * pCorr * wb;
+        bb.pos.z += nz * pCorr * wb;
+
+        // Bilateral inelastic normal impulse + Coulomb tangential friction
+        const rvx = bb.vel.x - ba.vel.x;
+        const rvy = bb.vel.y - ba.vel.y;
+        const rvz = bb.vel.z - ba.vel.z;
+        const vn = rvx * nx + rvy * ny + rvz * nz;
+        if (vn < 0) {
+          const jn = -vn / wSum;
+          ba.vel.x -= nx * jn * wa;
+          ba.vel.y -= ny * jn * wa;
+          ba.vel.z -= nz * jn * wa;
+          bb.vel.x += nx * jn * wb;
+          bb.vel.y += ny * jn * wb;
+          bb.vel.z += nz * jn * wb;
+
+          if (mu > 0) {
+            const tx = rvx - vn * nx;
+            const ty = rvy - vn * ny;
+            const tz = rvz - vn * nz;
+            const tLen = Math.hypot(tx, ty, tz);
+            if (tLen > 1e-6) {
+              const jt = Math.min(tLen / wSum, mu * jn);
+              const tnx = tx / tLen;
+              const tny = ty / tLen;
+              const tnz = tz / tLen;
+              ba.vel.x += tnx * jt * wa;
+              ba.vel.y += tny * jt * wa;
+              ba.vel.z += tnz * jt * wa;
+              bb.vel.x -= tnx * jt * wb;
+              bb.vel.y -= tny * jt * wb;
+              bb.vel.z -= tnz * jt * wb;
+            }
+          }
+        }
+        contacts++;
+      }
+    }
+    return contacts;
+  }
 }
+
+const PAIR_COLLISION_BODIES: readonly number[] = [
+  B.PELVIS, B.SPINE, B.CHEST, B.HEAD,
+  B.UPPER_ARM_L, B.LOWER_ARM_L, B.UPPER_ARM_R, B.LOWER_ARM_R,
+  B.THIGH_L, B.SHIN_L, B.FOOT_L, B.THIGH_R, B.SHIN_R, B.FOOT_R,
+];
+
+const PAIR_COLLISION_RADII: readonly number[] = [
+  0.145, 0.135, 0.155, 0.115,
+  0.075, 0.065, 0.075, 0.065,
+  0.095, 0.075, 0.075, 0.095, 0.075, 0.075,
+];

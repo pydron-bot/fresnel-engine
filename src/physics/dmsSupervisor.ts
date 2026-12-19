@@ -47,12 +47,13 @@ import {
   worldToBoxLocalXZ,
   type DmsBehavior,
   type DmsBehaviorName,
+  type DmsBehaviorRule,
   type DmsContext,
   type DmsTarget,
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
-import { DmsCondition, conditionRegionForBody } from './dmsCondition';
+import { DmsCondition, conditionRegionForBody, type ConditionRegion } from './dmsCondition';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
 import { DmsLearnedGetUpController } from './dmsGetUpPolicy';
 import { DmsEventLog } from './dmsEvents';
@@ -941,7 +942,7 @@ class GrabBehavior implements DmsBehavior {
   /** Per-hand latch history (slot 0 = left, slot 1 = right): a hand whose grip broke never re-latches. */
   private readonly latched: [boolean, boolean] = [false, false];
   private readonly targets: readonly [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
-  private readonly handBodies: readonly [number, number] = [B.LOWER_ARM_L, B.LOWER_ARM_R];
+  private readonly handBodies: readonly [number, number] = [B.HAND_L, B.HAND_R];
   private readonly handAnchor = new THREE.Vector3();
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
@@ -953,7 +954,7 @@ class GrabBehavior implements DmsBehavior {
     this.auto = false;
     this.duration = msg.duration ?? this.tune.grab.duration;
     this.maxForce = msg.maxForce ?? this.tune.grab.maxForce;
-    this.handAnchor.set(0, -rig.dims.lowerArm * 0.55, 0);
+    this.handAnchor.set(0, 0, 0);
 
     if (msg.targetPoint) {
       // Spread the hands along the character's horizontal left axis (pelvis local +X) around the point.
@@ -1686,7 +1687,7 @@ export class DmsSupervisor {
   /** Called after every fixed step (`onStep`). */
   private readonly stepListeners = new Set<(dms: DmsSupervisor) => void>();
   /** Behavior names in arbitration order (highest priority first): bit `i` of {@link activeMask} is `behaviorNames[i]`. */
-  readonly behaviorNames: readonly DmsBehaviorName[];
+  behaviorNames: readonly DmsBehaviorName[];
   readonly balance: BalanceController;
   /** Zero-assist learned neural balance controller (R3), active when `config.useLearnedBalance` is `true`. */
   readonly learnedBalance: DmsLearnedBalanceController;
@@ -1724,19 +1725,21 @@ export class DmsSupervisor {
   private readonly bRecipe: RecipeBehavior;
   /** Why the last `playRecipe` was refused (empty when it started). */
   lastRecipeProblems: string[] = [];
-  private readonly all: readonly DmsBehavior[];
+  private readonly all: DmsBehavior[];
+  /** Custom rules registered via {@link registerBehavior} (built-in behaviors use `DMS_BEHAVIOR_RULES`). */
+  private readonly customRules = new Map<string, DmsBehaviorRule>();
   /** Behaviors with a balance pre-pass (`prepare`), run before the motor pass. */
-  private readonly balanceModifiers: readonly { readonly active: boolean; prepare(ctx: DmsContext, dt: number): void }[];
+  private readonly balanceModifiers: { readonly active: boolean; prepare(ctx: DmsContext, dt: number): void }[];
   /** Behaviors that take over when balance is lost; one of them is the configured `fallingReaction`. */
-  private readonly fallReactions: readonly DmsBehavior[];
+  private readonly fallReactions: DmsBehavior[];
   /** `base` behaviors ({@link DMS_BEHAVIOR_RULES}): exactly one runs at a time. */
-  private readonly bases: readonly DmsBehavior[];
+  private readonly bases: DmsBehavior[];
   /** `balanceModifier` behaviors: end whenever balance isn't running. */
-  private readonly modifiers: readonly DmsBehavior[];
+  private readonly modifiers: DmsBehavior[];
   /** Behaviors that own the arms over the handcuffed-behind-the-back pose. */
-  private readonly restraintOverriders: readonly DmsBehavior[];
+  private readonly restraintOverriders: DmsBehavior[];
   /** Per behavior (index-aligned with `all`): the behaviors that pause it while active (`pausedBy`). */
-  private readonly pausers: readonly (readonly DmsBehavior[])[];
+  private pausers: (readonly DmsBehavior[])[];
   /** Joint hand-over blending (`motorBlend`). Owner ids: index into `all`, or {@link CONSTRAINTS_OWNER}. */
   private readonly blend: DmsMotorBlender;
   private readonly blendTime = (from: number, to: number): number => this.handOverTime(from, to);
@@ -1782,7 +1785,7 @@ export class DmsSupervisor {
   private readonly sensors: ArticulatedSensors;
   private readonly ctx: DmsContext;
   /** Per-behavior scratch: union of masks of active higher-priority behaviors (index-aligned with `all`). */
-  private readonly higherClaims: Int32Array;
+  private higherClaims: Int32Array;
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   private readonly v3 = new THREE.Vector3();
@@ -2208,8 +2211,40 @@ export class DmsSupervisor {
     return false;
   }
 
+  private ruleOf(b: DmsBehavior): DmsBehaviorRule {
+    return this.customRules.get(b.name) ?? DMS_BEHAVIOR_RULES[b.name];
+  }
+
+  /**
+   * Register a custom {@link DmsBehavior} at runtime into the supervisor's priority arbitration,
+   * role transition rules, `motorBlend`, `activeMask`, and event log without editing `dmsSupervisor.ts`.
+   */
+  registerBehavior(
+    behavior: DmsBehavior & { prepare?(ctx: DmsContext, dt: number): void },
+    rule: DmsBehaviorRule = { role: 'overlay', blendIn: 0.1, blendOut: 0.15 },
+  ): void {
+    this.customRules.set(behavior.name, rule);
+    if ('tune' in behavior) (behavior as { tune: DmsTune }).tune = this.tune;
+    this.all.push(behavior);
+    this.all.sort((a, b) => b.priority - a.priority);
+    if (rule.fallReaction) this.fallReactions.push(behavior);
+    if (rule.role === 'base') this.bases.push(behavior);
+    if (rule.role === 'balanceModifier') this.modifiers.push(behavior);
+    if (rule.overridesRestraintPose) this.restraintOverriders.push(behavior);
+    if (typeof behavior.prepare === 'function') {
+      this.balanceModifiers.push(behavior as { readonly active: boolean; prepare(ctx: DmsContext, dt: number): void });
+    }
+    this.blendTimes[behavior.name] = { in: rule.blendIn, out: rule.blendOut };
+    this.pausers = this.all.map((b) => this.all.filter((o) => this.ruleOf(b).pausedBy?.includes(o.name) ?? false));
+    this.higherClaims = new Int32Array(this.all.length);
+    this.indexOf = new Map(this.all.map((b, i) => [b, i]));
+    this.behaviorNames = this.all.map((b) => b.name);
+    this.wasActive = Uint8Array.from(this.all, (b) => (b.active ? 1 : 0));
+    this.reasons = this.all.map(() => null);
+  }
+
   private isFallReaction(b: DmsBehavior): boolean {
-    return DMS_BEHAVIOR_RULES[b.name].fallReaction === true;
+    return this.ruleOf(b).fallReaction === true;
   }
 
   /**
@@ -2226,10 +2261,25 @@ export class DmsSupervisor {
     if (!r.active) r.onEnter(this.ctx);
   }
 
-  /** May the character try to get up now? */
+  /** May the character try to get up now? Defers while shot reaction or onFire is still playing. */
   private canGetUp(): boolean {
     return this.config.autoGetUp && !this.gaveUpGettingUp && this.health >= this.tune.general.minStandHealth && this.relaxTime < 0 &&
-      !this.bCarried.active && !this.bUnderwater.active;
+      !this.bCarried.active && !this.bUnderwater.active && !this.bShot.active && !this.bOnFire.active;
+  }
+
+  /**
+   * Apply persistent region damage (`DmsCondition`) and proportionally lower whole-body `health`.
+   * Repeated hits eventually push `health` below `minStandHealth`, causing limp collapse.
+   */
+  applyRegionDamage(region: ConditionRegion, amount: number): void {
+    if (!(amount > 0) || !Number.isFinite(amount)) return;
+    this.condition.applyDamage(region, amount);
+    const weight = region === 'head' ? 0.7 : region === 'torso' ? 0.55 : 0.35;
+    this.health = THREE.MathUtils.clamp(this.health - amount * weight, 0, 1);
+    this.balance.config.assist = this.baseAssist * (0.4 + 0.6 * this.health);
+    if (this.health < this.tune.general.minStandHealth && this.bBalance.active) {
+      this.enterFall(`health ${this.health.toFixed(2)} < min stand health ${this.tune.general.minStandHealth}`);
+    }
   }
 
   /** On its feet: pelvis at standing height, torso upright, a foot on the ground. */
@@ -2248,12 +2298,12 @@ export class DmsSupervisor {
   private refreshAttachments(): void {
     this.rig.detachObjects();
     for (const a of this.attachments) this.rig.attachObject(a.body, a.mass, a.offset);
-    const handOffset = this.v1.set(0, -this.rig.dims.lowerArm * 0.55, 0);
+    const handOffset = this.v1.set(0, 0, 0);
     for (const hand of ['left', 'right'] as const) {
       const id = this.weapons.held[hand];
       if (!id) continue;
       const w = this.weapons.weapons.get(id);
-      if (w && w.mass > 0) this.rig.attachObject(hand === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R, w.mass, handOffset);
+      if (w && w.mass > 0) this.rig.attachObject(hand === 'left' ? B.HAND_L : B.HAND_R, w.mass, handOffset);
     }
   }
 
@@ -2267,14 +2317,15 @@ export class DmsSupervisor {
       const id = w.held[hd];
       const def = id ? w.weapons.get(id) : undefined;
       if (!def) continue;
-      const body = this.rig.bodies[hd === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R];
-      const handPt = this.v1.set(0, -this.rig.dims.lowerArm * 0.55, 0).applyQuaternion(body.quat).add(body.pos);
+      const handIdx = hd === 'left' ? B.HAND_L : B.HAND_R;
+      const body = this.rig.bodies[handIdx];
+      const handPt = this.v1.copy(body.pos);
       const aim = this.bPointGun.active && this.bPointGun.onTarget
         ? this.v2.copy(this.bPointGun.aimDir)
         : this.v2.set(0, 0, 1).applyQuaternion(this.rig.bodies[B.CHEST].quat);
       // Kick back along the aim and up (muzzle climb), applied at the hand.
       const imp = this.v3.copy(aim).multiplyScalar(-def.recoil).addScaledVector(this.v2.set(0, 1, 0), def.recoil * 0.35);
-      this.rig.applyImpulseAtBody(hd === 'left' ? B.LOWER_ARM_L : B.LOWER_ARM_R, imp, handPt);
+      this.rig.applyImpulseAtBody(handIdx, imp, handPt);
       w.shotsFired++;
       fired = true;
     }
@@ -2313,7 +2364,7 @@ export class DmsSupervisor {
       case 'shot': {
         const m = params as ShotMessage;
         if (m.damage && m.damage > 0 && m.bodyIndex >= 0 && m.bodyIndex < B.COUNT) {
-          this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+          this.applyRegionDamage(conditionRegionForBody(m.bodyIndex), m.damage);
         }
         this.bShot.trigger(this.rig, m);
         return true;
@@ -2321,7 +2372,7 @@ export class DmsSupervisor {
       case 'shotNewBullet': {
         const m = params as ShotMessage;
         if (m.damage && m.damage > 0 && m.bodyIndex >= 0 && m.bodyIndex < B.COUNT) {
-          this.condition.applyDamage(conditionRegionForBody(m.bodyIndex), m.damage);
+          this.applyRegionDamage(conditionRegionForBody(m.bodyIndex), m.damage);
         }
         this.bShot.addBullet(this.rig, m);
         return true;
@@ -2710,7 +2761,12 @@ export class DmsSupervisor {
     } else {
       this.balance.setLegDamage(0, 0);
     }
-    for (const b of this.balanceModifiers) if (b.active) b.prepare(this.ctx, safeDt);
+    for (const b of this.balanceModifiers) {
+      if (!b.active) continue;
+      const idx = this.indexOf.get(b as unknown as DmsBehavior);
+      if (idx !== undefined && this.isPaused(idx)) continue;
+      b.prepare(this.ctx, safeDt);
+    }
 
     // 7. Execute active behaviors from lowest to highest priority so higher-priority behaviors overwrite
     //    the joints they drive (e.g. `balance` drives legs + `shot` overlays upper body + `grab` overlays arms).
@@ -2811,14 +2867,14 @@ export class DmsSupervisor {
     const c = this.constraints;
     const rig = this.rig;
     this.restrained = false;
-    const handAnchor = this.v3.set(0, -rig.dims.lowerArm * 0.55, 0);
+    const handAnchor = this.v3.set(0, 0, 0);
     if (c.handsToPoint) {
       const p = resolveDmsTarget(c.handsToPoint, this.v2);
-      this.setRestraintPin(PIN_HAND_L, B.LOWER_ARM_L, handAnchor, p);
-      this.setRestraintPin(PIN_HAND_R, B.LOWER_ARM_R, handAnchor, p);
+      this.setRestraintPin(PIN_HAND_L, B.HAND_L, handAnchor, p);
+      this.setRestraintPin(PIN_HAND_R, B.HAND_R, handAnchor, p);
       this.restrained = true;
     } else if (c.handCuffs) {
-      this.restrained = this.tiePair(B.LOWER_ARM_L, B.LOWER_ARM_R, handAnchor, PIN_HAND_L, PIN_HAND_R, c.slack) || this.restrained;
+      this.restrained = this.tiePair(B.HAND_L, B.HAND_R, handAnchor, PIN_HAND_L, PIN_HAND_R, c.slack) || this.restrained;
     } else {
       this.releaseRestraintPin(PIN_HAND_L);
       this.releaseRestraintPin(PIN_HAND_R);

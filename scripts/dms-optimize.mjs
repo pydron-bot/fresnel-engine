@@ -356,6 +356,9 @@ console.log('\nBest tunables:');
 console.log(JSON.stringify(bestTune, null, 2));
 
 if (outPath) {
-  writeFileSync(outPath, `${JSON.stringify({ ...baseTune, ...bestTune }, null, 2)}\n`);
+  writeFileSync(
+    outPath,
+    `${JSON.stringify({ kind: 'fresnel-dms-tune', version: 1, tunables: { ...baseTune, ...bestTune } }, null, 2)}\n`,
+  );
   console.log(`\nWrote tuned overrides to ${outPath}`);
 }
