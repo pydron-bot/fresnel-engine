@@ -14,7 +14,7 @@
       font: 14px system-ui;
       display: grid;
       height: 100dvh;
-      grid-template-columns: 190px 1fr 242px;
+      grid-template-columns: 220px 1fr 248px;
       grid-template-rows: 56px 1fr 32px;
     }
     header,
@@ -129,6 +129,81 @@
     #msg {
       color: #67dcc4;
     }
+    #nodes button {
+      background: transparent;
+      border: 0;
+      margin: 1px 0;
+    }
+    #nodes button[aria-pressed='true'] {
+      background: #23534e;
+      color: #b3fff1;
+    }
+    #nodes button:hover {
+      background: #343f50;
+    }
+    #nodes button:focus-visible {
+      outline: 1px solid #67dcc4;
+    }
+    #nodes button[data-drop='true'],
+    #root[data-drop='true'] {
+      outline: 2px dashed #67dcc4;
+    }
+    #root {
+      border: 1px dashed #434f5b;
+      color: #b8c3d4;
+      font-size: 12px;
+    }
+    .row {
+      display: flex;
+      gap: 4px;
+      align-items: center;
+    }
+    .row button {
+      flex: 1;
+      margin: 2px 0;
+      text-align: center;
+    }
+    #props > input,
+    select {
+      background: #282f3a;
+      color: inherit;
+      width: 100%;
+      border: 1px solid #3d4654;
+      border-radius: 5px;
+      padding: 7px;
+    }
+    #draft {
+      color: #bdc9d5;
+      font-size: 12px;
+    }
+    #props h2 {
+      margin: 20px 0 10px;
+    }
+    button {
+      font-size: 13px;
+    }
+    aside {
+      padding: 12px;
+    }
+    nav {
+      max-width: calc(100% - 24px);
+    }
+    #assets img {
+      display: block;
+      width: 46px;
+      height: 46px;
+      object-fit: contain;
+    }
+    #assets button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #assets span {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
     hr {
       border: none;
       border-top: 1px solid #303743;
@@ -144,17 +219,29 @@
   <aside>
     <h2>Scene</h2>
     <button id="add">＋ Add box</button>
-    <button id="duplicate">Duplicate selection</button>
+    <div class="row">
+      <select id="kind" aria-label="Light type">
+        <option>point</option>
+        <option>spot</option>
+        <option>directional</option></select
+      ><button id="light">＋ Light</button>
+    </div>
+    <div class="row"><button id="duplicate">Duplicate</button><button id="remove">Delete</button></div>
+    <div class="row"><button id="group">Group</button><button id="root">To root</button></div>
     <div id="nodes"></div>
     <hr />
     <h2>Assets</h2>
     <button id="inspect">Import GLB…</button><input hidden type="file" id="glb" accept=".glb" />
     <p id="meta"></p>
+    <div id="assets"></div>
+    <hr />
+    <button id="restore">Restore autosave</button>
+    <div id="draft"></div>
   </aside>
   <main>
     <nav aria-label="Transform tools">
       <button id="translate">Move</button><button id="rotate">Rotate</button><button id="scale">Scale</button
-      ><button id="focus">Frame</button>
+      ><button id="focus">Frame</button><button id="snap" aria-pressed="false">Snap</button>
     </nav>
   </main>
   <aside id="props"></aside>

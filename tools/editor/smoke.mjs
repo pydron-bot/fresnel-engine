@@ -18,9 +18,12 @@ try {
     if (m.type() === 'error') console.error(m.text());
   });
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => {
+    console.error(e.message);
+    errors.push(e.message);
+  });
   await page.goto(server.resolvedUrls.local[0] + '?webgl');
-  await page.waitForFunction(() => document.querySelector('#perf').textContent.length > 0);
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
   await page.click('#add');
   const nodes = page.locator('#nodes button');
   assert.equal(await nodes.count(), 2);
@@ -84,7 +87,7 @@ try {
   await angle.blur();
   const [project] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('#perf').textContent.length > 0);
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
   await page.setInputFiles('#file', await project.path());
   await page.waitForFunction(() => document.querySelector('#msg').textContent.startsWith('Opened'));
   await nodes.last().click();
@@ -119,6 +122,52 @@ try {
   assert.match(await page.textContent('#props'), /Triangle.glb/);
   await page.click('#undo');
   assert.equal(await nodes.count(), 3);
+  console.log('GLB and transforms verified');
+  await page.click('#snap');
+  assert.equal(await page.getAttribute('#snap', 'aria-pressed'), 'true');
+  assert.equal(await page.locator('#assets img').count(), 1);
+  await page.locator('#assets button').click();
+  assert.equal(await nodes.count(), 4);
+  await page.click('#undo');
+  await nodes.first().click();
+  await nodes.nth(1).click({ modifiers: ['Shift'] });
+  assert.equal(await page.locator('#nodes [aria-pressed=true]').count(), 2);
+  console.log('Starting hierarchy edits');
+  await page.click('#group');
+  assert.equal(await nodes.count(), 4);
+  await page.getByLabel('Object name').fill('Assembly');
+  await page.getByLabel('Object name').press('Enter');
+  await page.getByLabel('Object name').blur();
+  assert.match(await page.textContent('#nodes'), /Assembly/);
+  await page.click('#remove');
+  assert.equal(await nodes.count(), 1);
+  await page.click('#undo');
+  assert.equal(await nodes.count(), 4);
+  const firstBox = page.locator('#nodes button').filter({ hasText: 'Box 1' });
+  await firstBox.click();
+  await page.click('#root');
+  await page.click('#collider');
+  await page.getByLabel('size X').fill('4');
+  await page.getByLabel('size X').blur();
+  await page.selectOption('#kind', 'spot');
+  await page.click('#light');
+  await page.getByLabel('Intensity').fill('12');
+  await page.getByLabel('Intensity').blur();
+  await page.waitForFunction(() => document.querySelector('#draft').textContent === 'Autosaved locally');
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
+  console.log('Checking autosave');
+  await page.click('#restore');
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Restored local autosave'));
+  assert.equal(await nodes.count(), 5);
+  await page.locator('#nodes button').filter({ hasText: 'spot light' }).click();
+  assert.equal(await page.getByLabel('Intensity').inputValue(), '12');
+  await firstBox.click();
+  assert.equal(await page.getByLabel('size X').inputValue(), '4');
+  await page.setViewportSize({ width: 1100, height: 720 });
+  await page.waitForFunction(
+    () => document.querySelector('canvas').clientWidth === document.querySelector('main').clientWidth,
+  );
   assert.deepEqual(errors, []);
   console.log('WebGL editor smoke passed');
 } finally {

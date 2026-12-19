@@ -267,6 +267,8 @@ export interface GamePipelineOptions {
   deps?: BatchEPostDeps | null;
   /** Where to put the canvas (default `document.body`; pass `null` to not attach it). */
   container?: HTMLElement | null;
+  /** Set false when a host panel owns canvas layout and calls resize(width, height). */
+  autoResize?: boolean;
   /** Called with a human-readable message on fatal GPU errors (device lost, context lost, frame errors). */
   onFatal?: (message: string) => void;
   /**
@@ -480,7 +482,7 @@ export class GamePipeline {
     this.applyRendererSettings();
     const container = opts.container === undefined ? (typeof document !== 'undefined' ? document.body : null) : opts.container;
     if (container) container.appendChild(r.domElement);
-    this.unbindResize = typeof window !== 'undefined' ? bindViewportResize(r.domElement, (w, h) => this.resize(w, h)) : () => {};
+    this.unbindResize = opts.autoResize !== false && typeof window !== 'undefined' ? bindViewportResize(r.domElement, (w, h) => this.resize(w, h)) : () => {};
   }
 
   /** 'WebGPU' or 'WebGL 2'. */
