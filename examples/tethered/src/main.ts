@@ -180,6 +180,9 @@ const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
 const renderer = await Renderer.create(canvas, match.world);
+// GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
+const launchTier = renderer.pipeline.tier;
+let useLaunchTier = (params.get('tier') ?? params.get('preset'))?.toLowerCase() === launchTier;
 // Software WebGL (no GPU) can't keep up with ambient occlusion: start it on Medium unless the player picked.
 if (!chosenGraphics && renderer.software && settings.graphics === 'high') settings.graphics = 'medium';
 // Menu text follows the map (?map= or the menu's map picker).
@@ -347,7 +350,7 @@ function applySettings(): void {
   renderer.fov = vFov(settings.fov);
   audio.setVolume(settings.volume);
   awake.enabled = settings.keepAwake;
-  renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
+  if (!useLaunchTier) renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
   renderer.setMotionBlur(Number(settings.motionBlur) || 0);
   awake.sync();
 }
@@ -638,7 +641,9 @@ vol.value = String(settings.volume);
 inv.checked = settings.invertY;
 stick.value = String(settings.stickSens);
 keepAwake.checked = settings.keepAwake;
-gfx.value = settings.graphics;
+gfx.value = useLaunchTier
+  ? launchTier === 'phone' || launchTier === 'low' ? 'low' : launchTier === 'medium' ? 'medium' : 'high'
+  : settings.graphics;
 blur.value = String(settings.motionBlur);
 const showVals = () => {
   $('out-sens').textContent = Number(sens.value).toFixed(2);
@@ -648,7 +653,7 @@ const showVals = () => {
   blur.disabled = gfx.value === 'low';
 };
 showVals();
-const onSet = () => {
+const onSet = (event: Event) => {
   settings.difficulty = diff.value as Difficulty;
   settings.sens = Number(sens.value);
   settings.fov = Number(fov.value);
@@ -656,7 +661,10 @@ const onSet = () => {
   settings.invertY = inv.checked;
   settings.stickSens = Number(stick.value);
   settings.keepAwake = keepAwake.checked;
-  settings.graphics = gfx.value as Quality;
+  if (event.target === gfx) {
+    useLaunchTier = false;
+    settings.graphics = gfx.value as Quality;
+  }
   settings.motionBlur = Number(blur.value);
   showVals();
   applySettings();

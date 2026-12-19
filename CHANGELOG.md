@@ -3,7 +3,7 @@
 ## 7.50.0
 
 ### Studio on touch screens and paused collider inspection
-- Tethered skips dynamic flashes when the phone preset disables the light pool. Firing a weapon or triggering an explosion can no longer select from an empty pool.
+- Tethered respects the requested launch tier until the graphics menu changes. It skips dynamic flashes when the phone preset disables the light pool. Firing a weapon or triggering an explosion can no longer select from an empty pool.
 - Hide and restore nearby streamed props using the Play toolbar. Controls stay disabled during pause.
 - Filter collider outlines by the editor selection or the current camera ray. The filter persists through Step and is recorded in each physics export. The camera ray always queries the full world.
 

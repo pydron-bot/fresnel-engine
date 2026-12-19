@@ -132,12 +132,12 @@ try {
       );
       if (name === 'tethered') {
         // Exercise the phone tier's empty flash pool without depending on bot weapon choice.
-        const lights = await page.evaluate(() => {
+        const budget = await page.evaluate(() => {
           const { renderer } = window.__tether;
           renderer.flash(renderer.camera.position, 0xffc070, 10, 0.06);
-          return renderer.flashLights.length;
+          return [renderer.pipeline.tier, renderer.flashLights.length];
         });
-        assert.equal(lights, 0);
+        assert.deepEqual(budget, ['phone', 0]);
         await page.waitForFunction(
           (selector) => document.querySelector(selector).textContent.includes('(240/240)'),
           selector,
