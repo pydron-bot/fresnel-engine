@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "7.40.0",
+  "version": "7.40.1",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",

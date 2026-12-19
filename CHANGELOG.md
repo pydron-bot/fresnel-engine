@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.40.1
+
+### Document DMS Workbench & how to use trained walk policies in the engine
+- **`docs/dms/TOOLS.md`:** Added **Neural Walk v2 (`dms:train:walk`)** CLI flags & examples, **Self-hosted DMS Workbench (`npm run dms:workbench`)** tab guide, and **Using trained walk policies in the engine** (both **Promote to built-in default** and runtime multi-gait loading via `decodePolicyBase64` + `DmsWalkPolicyController`).
+- **`docs/dms/GUIDE.md` & `docs/DMS.md`:** Updated Pipeline C to include `dms:train:walk`, Workbench workflow, runtime integration notes, and `v7.40.1` index status.
+
 ## 7.40.0
 
 ### Neural Walk v2 (`68 → 24 → 24`) — 2.5× farther on unseen phases, zero external assist

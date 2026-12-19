@@ -94,7 +94,7 @@ a `DmsPose`, and `clip.compare(rig, reference)` the per-joint geodesic angle err
 In the lab, Studio → A/B compare → "Reference clip (BVH)": drop or pick a `.bvh`; it plays as A, and B's per-joint error
 against it is listed live. Use "facing" if the clip walks off the wrong way; `clip.missing` lists bodies with no bone.
 
-## Automated training & procedural optimization (`dms:train`, `dms:optimize`)
+## Automated training & procedural optimization (`dms:train`, `dms:train:walk`, `dms:optimize`)
 
 - **Train R3 zero-assist neural balance** (with optional BVH style/imitation rewards):
   ```sh
@@ -104,10 +104,64 @@ against it is listed live. Use "facing" if the clip walks off the wrong way; `cl
   ```sh
   npm run dms:train:getup -- --gens 40
   ```
+- **Train v2 zero-assist residual neural walk (`68 → 24 → 24`, `src/physics/dmsWalkPolicy.ts`):**
+  ```sh
+  # Scaffolded Raibert + residual MLP (default, 2.49 s / 2.76 m unseen, 0.00 J assist)
+  npm run dms:train:walk -- --gens 100 --pairs 48 --elite 12 --max-sec 8 --curriculum --scaffold --write-default
+  # Pure MLP without capture-point scaffold (1.64 s / 1.93 m unseen, 0.00 J assist)
+  npm run dms:train:walk -- --gens 100 --pairs 48 --elite 12 --max-sec 8 --no-scaffold --out pure-walk.json
+  # Resume from a checkpoint JSON
+  npm run dms:train:walk -- --resume walk-ckpt.json --gens 60 --sigma 0.04 --lr 0.02 --out walk-v2.json
+  ```
+  Key options: `--bvh FILE`, `--start-sec`/`--end-sec`, `--hidden N` (`24`), `--sigma` (`0.08`), `--lr` (`0.06`), `--decay` (`0.004`), `--scaffold`/`--no-scaffold`, `--curriculum`/`--no-curriculum`, `--obs-norm` (opt-in; fixed physical scaling stays calmer), `--resume FILE`, `--out FILE`, `--write-default`.
 - **Auto-tune any subset of `DmsSupervisor.tunables`** across all CPU cores (with automatic unseen-seed `1001` validation):
   ```sh
   npm run dms:optimize -- --groups balance,getUp --gens 20 --out tuned.json
   ```
+
+## Self-hosted DMS Workbench (`npm run dms:workbench`)
+
+A zero-dependency Node + SSE web UI (`scripts/dms-workbench/`) for iterating on BVH clips, neural policies, tunables, and evaluations from any desktop, iPad, or phone (including over Tailscale):
+
+```sh
+HOST=100.95.207.34 PORT=4310 npm run dms:workbench   # tailnet-only bind on hive1
+```
+
+| Tab | What it does |
+|---|---|
+| **Clips** | 60 fps orbitable 3D skeleton viewer (**Side by side**, **Ghost overlay**, **Physics only**, **BVH ref only**), foot contacts, CoM marker, scrubber, `0.25×–2×` speed, plus one-tap recording for the default neural walk, pure BVH baseline, or any DMS scenario by seed. |
+| **BVH** | Upload custom `.bvh` files (iOS-safe picker, stored in gitignored `data/dms-workbench/bvh/`), verify 21/21 bone mapping, measure stride speed & loop-closure RMS, preview in 3D, and send directly to training. |
+| **Train** | Start/stop `walk` (with **Raibert scaffold** & **Horizon curriculum** toggles), `balance`, `getup`, and `optimize` jobs with live SSE reward curves & logs. Finished walk runs automatically record 6 replay clips (`baseline`, `best-train`, and 4 unseen phases). |
+| **Tune** | Search/edit all 213 tunables across 33 groups, save/load `fresnel-dms-tune` v1 presets, run batch eval, or watch a `shove` clip with your overrides. |
+| **Eval** | Run batch stability (`shove`, `knockdown`, `shot`, `dropped`, `ledge`) with one-tap **Watch seed** buttons on failures, plus the realism scorecard and history. |
+| **Runs** | CPU/RAM/dist-staleness status, **Rebuild `dist/`**, checkpoint JSON download, run delete, and **Promote** (backs up `src/physics/*.ts` to `data/dms-workbench/backups/`, updates weights/hidden/scaffold flags, never auto-commits). |
+
+## Using trained walk policies in the engine
+
+1. **Promote to built-in default:** Click **Promote** on a finished run in the Workbench **Runs** tab (or pass `--write-default` to `npm run dms:train:walk`), then click **Rebuild `dist/`** (or run `npm run build`). Both Studio A/B Compare (**▶ Neural walk**) and `createDefaultWalkPolicy()` pick up the new weights automatically.
+2. **Load any custom checkpoint JSON at runtime** (for multiple gaits — walk, jog, injured limp, sneak — without changing defaults):
+   ```ts
+   import {
+     ArticulatedHumanoid,
+     DmsWalkPolicyController,
+     bakeWalkReferenceCycle,
+     decodePolicyBase64,
+     parseBvhClip,
+   } from 'fresnel-engine/characters';
+
+   const rig = new ArticulatedHumanoid();
+   const clip = parseBvhClip(bvhText, { facingYaw: 0, restHipsY: rig.dims.hipY });
+   const cycle = bakeWalkReferenceCycle(clip, startSec, endSec);
+   const policy = decodePolicyBase64(checkpoint.weightsB64);
+   const ctrl = new DmsWalkPolicyController(cycle, policy, { enabled: checkpoint.useScaffold ?? true });
+
+   ctrl.resetRigToStart(rig, 0, 0, 0, 0, 0);
+   // Every fixed 60 Hz step (strictly internal joint motors, assistWork === 0):
+   ctrl.update(rig, 1 / 60, desiredYaw, env.heightAt);
+   rig.step(1 / 60, env);
+   ```
+
+*Current integration note:* `DmsWalkPolicyController` runs standalone, in Studio A/B Compare (**▶ Neural walk**), and in the DMS Workbench (`2.49 s / 2.76 m` mean on 8 unseen phases at `assist = 0.00 J`). It does not yet replace `DmsSupervisor`'s default procedural locomotion controller; once survival reaches 10–30+ s (e.g., via PPO or ES refinement), it can be wired directly as a `DmsSupervisor` locomotion mode.
 
 ## Sensorimotor delay (`sense.*`)
 

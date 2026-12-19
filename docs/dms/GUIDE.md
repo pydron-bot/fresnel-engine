@@ -576,14 +576,24 @@ npm run dms:batch -- --all --runs 24 --seed 1001 --tune tuned.json
 - Writes the unified **`fresnel-dms-tune` v1 JSON** format — import it directly into the **DMS Tuner** (`T` → **Import**, merges cleanly without wiping your other tweaks) or load it in code via `readDmsTuneJson()` + `dms.tunables.load(...)`.
 - Always validate on unseen seeds (`--seed 1001`, `--seed 2001`) so the optimizer doesn't overfit seed 1.
 
-### Pipeline C: Auto-train zero-assist neural behaviors (`dms:train` / `dms:train:getup`)
+### Pipeline C: Auto-train zero-assist neural behaviors (`dms:train` / `dms:train:getup` / `dms:train:walk`)
 When you want a physically grounded motor skill that uses **zero external assist**, train it directly against the 21-body XPBD rig with optional **BVH imitation/style rewards**:
 
 ```sh
 npm run dms:train -- --gens 80 --bvh docs/dms/references/cmu/cmu-49_04-balance.bvh --style-weight 0.4 --out style-balance.json
 npm run dms:train:getup -- --gens 80 --out getup-policy.json
+npm run dms:train:walk -- --gens 100 --pairs 48 --elite 12 --max-sec 8 --curriculum --scaffold --out walk-v2.json
 ```
-You get a tiny deterministic JSON checkpoint (`< 4 KB`, `< 0.01 ms`/frame) with unseen-seed survival and `styleRms` printed automatically.
+You get a tiny deterministic JSON checkpoint (`< 10 KB`, `< 0.02 ms`/frame) with unseen-seed/phase metrics printed automatically.
+
+**Using a trained walk checkpoint in your game:**
+- **Make it the built-in default:** Click **Promote** in the DMS Workbench **Runs** tab (or pass `--write-default`), then rebuild `dist/`. Both Studio A/B Compare (**▶ Neural walk**) and `createDefaultWalkPolicy()` use it immediately.
+- **Load multiple gaits at runtime:** Call `decodePolicyBase64(ckpt.weightsB64)` + `bakeWalkReferenceCycle(clip, startSec, endSec)` + `new DmsWalkPolicyController(cycle, policy, { enabled: ckpt.useScaffold })`, then step `ctrl.update(rig, 1 / 60, desiredYaw, env.heightAt)` before `rig.step(1 / 60, env)`.
+
+*(Note: `DmsWalkPolicyController` is currently a standalone / Studio / Workbench experimental controller — `2.49 s / 2.76 m` mean on 8 unseen phases at `0.00 J` assist — not yet `DmsSupervisor`'s default locomotion loop.)*
+
+**No CLI required — use the DMS Workbench:**
+Start `HOST=<tailnet-ip> PORT=4310 npm run dms:workbench` to upload `.bvh` files, inspect stride speed & loop closure, kick off `walk`/`balance`/`getup`/`optimize` runs, watch auto-recorded 3D clips side-by-side against the BVH reference, edit all 213 tunables, run batch/realism evals, and promote winning checkpoints from a browser on desktop, iPad, or phone. See [`TOOLS.md`](TOOLS.md#self-hosted-dms-workbench-npm-run-dmsworkbench).
 
 ### Pipeline D: Ship custom behaviors as isolated plugins (`dms.registerBehavior`)
 When a reaction needs custom sensors or logic that a `DmsRecipe` can't express (e.g. "shield eyes from flashbang", "stagger sideways holding a briefcase", "panic flee arm pump"), plug it straight into `DmsSupervisor` without editing engine code:
