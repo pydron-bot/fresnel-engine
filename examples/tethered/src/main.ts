@@ -15,6 +15,7 @@ import { FreeCam } from './dev/freecam.ts';
 import type { DebugOverlays } from './dev/overlay.ts';
 import type { DevHost, devPanel as DevPanelType } from './dev/panel.ts';
 import { newClock, stepsFor } from './dev/timestep.ts';
+import { RoadmapCapture, isRoadmapCaptureEnabled, parseRoadmapCaptureCapacity } from './dev/roadmapCapture.ts';
 import type { Difficulty } from './sim/bot.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
@@ -81,6 +82,10 @@ const myRole = (): number => roleByKey(settings.role) ?? 0;
 const myLoadout = (): number => (settings.marksman && ROLES[myRole()].alt ? 1 : 0);
 
 const params = new URLSearchParams(location.search);
+const roadmapCapture = isRoadmapCaptureEnabled(location.search)
+  ? new RoadmapCapture(parseRoadmapCaptureCapacity(location.search))
+  : null;
+roadmapCapture?.attachHud(ui);
 // ?autoplay: watch a bot's first-person view (no menu). Used for screenshots and as a demo.
 const autoplay = params.has('autoplay');
 const seed = Number(params.get('seed') ?? Math.floor(Math.random() * 1e9));
@@ -855,8 +860,10 @@ if (false && 'serviceWorker' in navigator) {
 }
 
 function frame(now: number): void {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const frameMs = Math.max(0, now - last);
+  const dt = Math.min(0.1, frameMs / 1000);
   last = now;
+  roadmapCapture?.recordFrame(frameMs);
   const clk = devProxy.clock;
   overlays?.begin(now);
   devProxy.frame(dt);
@@ -894,9 +901,13 @@ function frame(now: number): void {
         // Down: 1-4 pick the role for the next frame (roles.ts).
         if (!p.alive && world.settings.roles && inp.weapon >= 0 && inp.weapon < ROLES.length) pickRole(inp.weapon);
       }
-      const simT0 = overlays ? performance.now() : 0;
+      const simT0 = overlays || roadmapCapture ? performance.now() : 0;
       match.step(inp);
-      if (overlays) overlays.simTick(performance.now() - simT0);
+      if (overlays || roadmapCapture) {
+        const simMs = performance.now() - simT0;
+        overlays?.simTick(simMs);
+        roadmapCapture?.recordSim(simMs);
+      }
       const ev = world.events;
       for (const e of ev) if (e.type === 'spawn' && e.p === me) input.reset(world.players[me].yaw);
       const pr = practice();
@@ -930,7 +941,13 @@ function frame(now: number): void {
     view = { mode: watchView, id: viewId, yaw: p.yaw, pitch: p.pitch };
   } else view = { mode: 'orbit', id: -1, yaw: 0, pitch: 0 };
   overlays?.draw(match, clk.acc / TICK, viewId, dt);
+  const renderT0 = roadmapCapture ? performance.now() : 0;
   renderer.render(clk.acc / TICK, view, gdt);
+  if (roadmapCapture) {
+    roadmapCapture.recordRender(performance.now() - renderT0);
+    roadmapCapture.captureDrawStats(renderer);
+    roadmapCapture.tickHud(dt);
+  }
   input.aimScale = renderer.aimScale;
   overlays?.end(renderer.camera, match, dt);
   const cam = renderer.camera;
@@ -957,4 +974,11 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For tools/shot.mjs and debugging in the console.
-(window as unknown as { __tether: unknown }).__tether = { get match() { return match; }, renderer, input, dev: devProxy, tuning: { getValue, setValue, diffTuning } };
+(window as unknown as { __tether: unknown }).__tether = {
+  get match() { return match; },
+  renderer,
+  input,
+  dev: devProxy,
+  tuning: { getValue, setValue, diffTuning },
+  ...(roadmapCapture ? { roadmapCapture } : {}),
+};

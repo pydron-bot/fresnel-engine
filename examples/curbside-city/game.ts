@@ -118,6 +118,15 @@ import { CurbsideCarDamage, nearestPart, type DamageCar } from './carDamage';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
+import {
+  RoadmapWeatherController,
+  RoadmapWeatherHud,
+  applyRoadConditionsAfterSky,
+  applyRoadConditionsBeforeSky,
+  isRoadmapEnabled,
+  parseRoadmapWeatherOptions,
+  type RoadmapWeatherSnapshot,
+} from './roadmapWeather';
 import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
@@ -1041,9 +1050,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // what it runs on (tyres, a quad's knobblies, a snowmobile's skis) at the weather's wetness and snow cover.
   const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
   const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
+  const roadmapWeather = isRoadmapEnabled(window.location.search)
+    ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
+    : null;
+  const roadmapWeatherHud = roadmapWeather ? new RoadmapWeatherHud() : null;
+  let lastRoadmapSnap: RoadmapWeatherSnapshot | null = roadmapWeather ? roadmapWeather.snapshot() : null;
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
-    return vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
+    const base = vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
+    return roadmapWeather ? roadmapWeather.applyGround(base) : base;
   }
 
   /** Props standing in a car parked at (x, z) facing `heading` (the traffic's own kerbside spots skip them). */
@@ -1934,7 +1949,21 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Phase 6: the original's timed weather cycle drives the rain and snow (`curbsidePhase6.ts`); the button holds a mode.
   const curbsideWeather = new CurbsideWeather(currentMapId);
   const defaultWeather: CurbsideWeatherMode = 'auto';
-  if (storySave.weather && !urlParams.has('rain')) curbsideWeather.restore(storySave.weather);
+  if (lastRoadmapSnap) {
+    curbsideWeather.cycle.restore({
+      raining: lastRoadmapSnap.rain > 0.01,
+      rain: lastRoadmapSnap.rain,
+      wetness: lastRoadmapSnap.wetness,
+      target: lastRoadmapSnap.rain,
+      timer: 1e9,
+      snowing: false,
+      snow: 0,
+      cover: 0,
+    });
+    roadmapWeatherHud?.update(lastRoadmapSnap);
+  } else if (storySave.weather && !urlParams.has('rain')) {
+    curbsideWeather.restore(storySave.weather);
+  }
   curbsideWeather.drive(weather);
 
   // ---- 40 Exact Hidden Packages from city.json (1 InstancedMesh draw call!)
@@ -7416,11 +7445,31 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       clock.speed = settings.dayCycle ? 24 / CYCLE_SECONDS : 0;
       clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
       sky.hour = clock.hour;
-      curbsideWeather.step(dt);
-      curbsideWeather.drive(weather);
-      rainBeforeSky(sky, curbsideWeather.rain);
-      sky.update(camera.position);
-      rainAfterSky(sky, curbsideWeather.rain);
+      if (roadmapWeather) {
+        const snap = roadmapWeather.advance(paused || ended ? 0 : dt);
+        lastRoadmapSnap = snap;
+        curbsideWeather.cycle.restore({
+          raining: snap.rain > 0.01,
+          rain: snap.rain,
+          wetness: snap.wetness,
+          target: snap.rain,
+          timer: 1e9,
+          snowing: false,
+          snow: 0,
+          cover: 0,
+        });
+        curbsideWeather.drive(weather);
+        applyRoadConditionsBeforeSky(sky, snap);
+        sky.update(camera.position);
+        applyRoadConditionsAfterSky(sky, snap);
+        roadmapWeatherHud?.update(snap);
+      } else {
+        curbsideWeather.step(dt);
+        curbsideWeather.drive(weather);
+        rainBeforeSky(sky, curbsideWeather.rain);
+        sky.update(camera.position);
+        rainAfterSky(sky, curbsideWeather.rain);
+      }
       worldLight.time.value = simTime;
       worldLight.night.value = sky.night;
       worldLight.late.value = sky.late;
@@ -7846,6 +7895,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       tierStepMs, applyTier,
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
+      ...(roadmapWeather ? { roadmapWeather: { get snapshot() { return lastRoadmapSnap; }, controller: roadmapWeather } } : {}),
       // Downtown's searchlights and the midnight fireworks (`worldFx.ts`).
       searchlights, fireworks, parkSpray, flyovers,
       // v6.4.0: the cars' bodies, ribbons and lights, and the player's engine audio.
