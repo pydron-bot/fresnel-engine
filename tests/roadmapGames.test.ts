@@ -119,11 +119,11 @@ describe('tethered roadmapCapture (?roadmap=1)', () => {
     const source: RoadmapInfoSource = {
       gl: {
         info: {
-          render: { calls: 42, triangles: 12345, lines: 8 },
+          render: { calls: 2048, triangles: 34567, lines: 8 },
           memory: { geometries: 17, textures: 9 },
         },
       },
-      pipeline: { info: { isWebGPU: true } },
+      pipeline: { info: { isWebGPU: true }, stats: {draws:42,triangles:12345} },
     };
     cap.captureDrawStats(source);
 

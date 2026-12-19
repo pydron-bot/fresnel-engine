@@ -43,6 +43,7 @@ export interface RoadmapInfoSource {
     };
   };
   readonly pipeline: {
+    readonly stats: { draws:number; triangles:number };
     readonly info: {
       readonly isWebGPU: boolean;
     };
@@ -118,8 +119,8 @@ export class RoadmapCapture {
     if (this.disposed) return;
     const info = source.gl.info;
     this.draw = {
-      calls: info.render.calls,
-      triangles: info.render.triangles,
+      calls: source.pipeline.stats.draws,
+      triangles: source.pipeline.stats.triangles,
       lines: info.render.lines,
       geometries: info.memory.geometries,
       textures: info.memory.textures,
@@ -219,7 +220,7 @@ export class RoadmapCaptureHud {
   update(rep: RoadmapCaptureReport): void {
     const t1 = `p50 ${rep.frame.p50.toFixed(1)} · p95 ${rep.frame.p95.toFixed(1)}ms (${rep.frame.count}/${rep.capacity})`;
     const tri = rep.draw.triangles >= 1000 ? `${(rep.draw.triangles / 1000).toFixed(1)}k` : `${rep.draw.triangles}`;
-    const t2 = `${rep.draw.backend} · ${rep.draw.calls} calls · ${tri} tris · r ${rep.render.p50.toFixed(1)}ms`;
+    const t2 = `${rep.draw.backend} · ${rep.draw.calls} calls · ${tri} tris · ${rep.draw.textures} tex · r ${rep.render.p50.toFixed(1)}ms`;
     if (t1 !== this.last1) {
       this.last1 = t1;
       this.line1.textContent = t1;
