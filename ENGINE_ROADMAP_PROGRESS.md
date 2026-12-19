@@ -2,7 +2,7 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Integrated preview · 7.51.0
+## Integrated preview · 7.52.0
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
 
@@ -15,14 +15,15 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | 7.50.0 | 5728f83, 8a12901, 2fc89f5, 5ad2b58 | Filter paused outlines by selection or ray hit, export a single physics step and hide or restore props using touch controls. |
 | 7.50.1 | 86a4280 | Select High in Studio and repeatedly switch between Edit, Play and paused inspection. Compare the resource counts after every return to Edit. |
 | 7.51.0 | 07b948d, f9d2f4e · [Phone comparison](docs/roadmap/games.md#compare-phone-rendering) | Tap the blue camera button to cycle views. Run Curbside's third-person route with and without the weather demo's phone pixel cap. |
+| 7.52.0 | eff6865, db1034a · [Physics walkthrough](docs/roadmap/05-progress.md) | Open the lab wall in Studio, compare one-second walks, resize a collider and inspect contacts from a separate camera. |
 
-| Track | In the 7.51 branch | Remaining validation or implementation | Commit |
+| Track | In the 7.52 branch | Remaining validation or implementation | Commit |
 |---|---|---|---|
 | [01 · Serialization](docs/roadmap/01-progress.md) | Reject malformed archives and sort embedded assets deterministically | Future component migrations | 2c6949d |
 | [02 · Profiler](docs/roadmap/02-progress.md) | Report draw counts, memory counters and optional smoothed GPU time alongside bounded CPU samples | Measure overhead and continuous device performance | c212e32 |
 | [03 · Assets](docs/roadmap/03-progress.md) | Inspect GLB hierarchy, bounds, materials, animations and dependencies in Studio | Offline texture and LOD derivatives | 2c6949d |
 | [04 · Editor](docs/roadmap/04-progress.md) | Use draggable dividers, keyboard shortcuts, tier switching, mobile panels and a movement pad | Large-scene editing, multi-tile terrain and physical device tests | c212e32 |
-| [05 · Physics inspection](docs/roadmap/05-progress.md) | Filter paused outlines by selection or camera hit and export one fixed tick | Visual editing handles and contact displays | 5728f83 |
+| [05 · Physics inspection](docs/roadmap/05-progress.md) | Edit box colliders, record XZ walking contacts and orbit a frozen frame | Dynamic body contacts and rounded-shape handles | eff6865 |
 | [06 · Streaming](docs/roadmap/06-progress.md) | Hide and restore props by touch and save visibility across Play sessions with revision checks | Stream source data from disk and measure dense-cell work | d83ed4c |
 | [07 · Fracture](docs/roadmap/07-progress.md) | Pool visual shards separately from persistent panel damage | Arbitrary geometry and authoring support graphs | 8c29f1c |
 | [08 · Animation](docs/roadmap/08-progress.md) | Choose authored contact events and exponential speed blending | Directional blend spaces and layer masks | acb7818 |
@@ -35,13 +36,23 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 
 ### Verification
 
-- 1,679 tests passed across 206 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
+- 1,682 tests passed across 207 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
 - Engine, examples, tests and standalone editor passed TypeScript checks. The library, Studio and showcase production builds passed. Vite still warns about chunks above 500 kB.
 - Chromium on hive1 exercised Studio with hardware WebGPU on NVIDIA Pascal and forced WebGL 2 via Vulkan. Checks included a 1.5× pixel ratio, panel dragging, touch-sized controls, GLB round trips, paused inspection, invalid checkpoints and Play isolation.
 - The 15-block lab loses three colliders, opens a three-waypoint path and catches up a client from 15 to 12 blocks after a dropped update. The exported scene reopened under the medium tier. The separate tailnet HTTP preview negotiated WebGL 2.
 - The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
 - These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
 - After the Tethered fixes, 241 focused tests passed with one skipped. A full 240-frame bot capture ran on both backends with a zero-light phone budget. The smoke test triggers a flash explicitly to exercise the same path independently of bot behavior.
+
+### Rendering experiments
+
+Render Lab’s pavilion window and top-down color pass failed to compile on the NVIDIA WebGPU adapter. The generated WGSL indexed a component of another vector selection. The revised shaders use direct component reads or a named RGB value. The same change covers the reflection probe. Cloud Lab starts its clock on the first animation callback and keeps unbounded frame intervals separate from the capped simulation step.
+
+The [lab checks](docs/roadmap/README.md#verify-a-release) reached 40 frames on Render Lab (Phone), Cloud Lab (Cumulonimbus) and the Wet streets example with both WebGPU and WebGL 2. These short runs check startup and rendering. They include compilation costs and do not measure sustained performance.
+
+### Walk test and physics inspection
+
+On both renderers the same 60 fixed steps ended at Z = 0.52 m with [the intact wall](docs/roadmap/studio-752-contact.png) and Z = 0.00 m with [the opening](docs/roadmap/studio-752-opening.png). The 390-pixel layout returned the same snapshots as desktop. Orbiting and switching views preserved the exported frame. Widening the adjacent collider stopped the walk and Undo restored the opening. The six high-tier Play cycles retained 30 textures, 34 geometries and 22 render targets each time.
 
 ### Curbside touch controls
 

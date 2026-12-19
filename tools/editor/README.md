@@ -15,6 +15,10 @@ The first command launches the editor. Run the others separately. The smoke chec
 
 The viewport uses Fresnel GamePipeline with the phone quality preset. The host panel controls its dimensions through ResizeObserver and autoResize set to false. Use the quality menu to select Phone through Ultra. You can also append `?tier=high`. The menu changes the URL without replacing your project. On a narrow screen toggle Scene and Inspect for more room. Drag a desktop divider, double-click it to reset, or focus it and use the arrow keys. Ctrl or Command with Z, Shift+Z, D, S and O invokes Undo, Redo, Duplicate, Export and Open. Delete removes the selection. Text editing keeps its native shortcuts.
 
+## Test the lab wall
+
+Open [the wall in Studio](https://deeek.org/fresnel-engine/studio/index.html?sample=wall). Choose **Walk test · 1 s** in Scene for a paused inspection after 60 forward ticks. Orbit the view or toggle **Player view**. The cyan ring shows the player footprint. The line above it reaches the eye, where cyan markers indicate XZ contact corrections. Amber outlines show the collision bounds. **JSON** includes the player position and radius, corrections and ray. Switch the filter to inspect a subset. See the [walkthrough and contact API example](../../docs/roadmap/05-progress.md).
+
 ## Build a scene
 
 1. Add a box or import a self-contained GLB. The default scene and materials are preserved. Choose its thumbnail to place another instance. Models with external resources or optional compression decoders are unsupported. Play mode loops the first embedded animation clip per model. Use localhost or HTTPS for WebGPU. Select a model for its static dimensions and triangle count. Export asset catalog downloads a JSON inventory with revision markers, bounds, clip names and dependency warnings.
@@ -22,7 +26,7 @@ The viewport uses Fresnel GamePipeline with the phone quality preset. The host p
 3. Rename through Object name. Drag a row onto another row, choose Parent or use To root. These operations preserve world transforms. Parenting that requires shear is rejected. Undo restores deleted subtrees.
 4. Drag to orbit and scroll to zoom. W, E and R choose move, rotate and scale. F frames the selection. Snap uses 0.25 world units, 15 degrees and 0.1 scale increments. Escape cancels a drag. Numeric values in the inspector are local to the parent.
 5. Choose point, directional or spot and add a light. Edit its tint and intensity. Directional and spot lights aim down local Y. The editor also supplies fixed working lights.
-6. Add a box collider to a box or model. Its size and offset are local. The amber outline shows the actual world-axis-aligned bounds used by CollisionWorld, including the effect of rotation and parent transforms.
+6. Add a box collider to a box or model. Its size and offset are local. The amber outline shows the actual world-axis-aligned bounds used by CollisionWorld, including the effect of rotation and parent transforms. Choose **Edit collider handles** for **Offset** (W) and **Size** (R). Dragging leaves the mesh transform alone. The collider inherits the object rotation. Press F to frame the collider, or Escape to cancel a drag or finish editing.
 
 ## Shape the world
 

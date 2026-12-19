@@ -1,5 +1,15 @@
 # Changelog
 
+## 7.52.0
+
+### Studio collider handles and walking contacts
+- Choose **Edit wall in Studio** from the roadmap lab and compare the intact and broken wall using **Walk test**. Orbit the frozen frame or switch to the player camera.
+- Fix nested WebGPU component reads in pavilion glass, top-down color packing and reflection probes. Cloud Lab samples consecutive animation timestamps and reports slow frames in full while bounding the simulation step.
+- Render Lab now shows its Fresnel engine version in the toolbar. The tooltip retains the lab version.
+- Select a box collider and use **Edit collider handles** to move or resize it independently of its mesh. Undo and redo each drag as a single edit.
+- Pause Play and choose **Ray** to inspect the last fixed tick’s XZ contacts. The cyan markers and JSON follow the active collider filter.
+- Pass an optional contact array to `CollisionWorld.resolveCircle` to record surface points, normals, penetration and solver pass.
+
 ## 7.51.0
 
 ### Clearer game controls and a smaller phone rendering budget

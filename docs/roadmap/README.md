@@ -1,4 +1,4 @@
-# Fresnel 7.51 developer guide
+# Fresnel 7.52 developer guide
 
 The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
 
@@ -21,6 +21,10 @@ Open [Engine Features](http://127.0.0.1:5181/features/) using the port Vite prin
 3. Reset the wall and **Export scene JSON**. Open that file in [Studio](http://127.0.0.1:5181/studio/?timings). It contains static boxes and colliders. Panel support relationships, the scout and the network session belong to the lab. Play and pause, then select **Ray** and **JSON**. The physics file contains the fixed tick, 15 outlines, the view ray and any hit point and normal. Switch to **Scene selection** to see one outline for the initially selected block. Switch to **Ray hit only** and step once. The JSON now contains the next tick and either one hit outline or none.
 4. Stop, edit a material and try a color pattern. Verify the shared preset propagates, then undo. Select **Independent** for local changes. Try terrain paint and place two pines near spawn. Enable streaming, play, hide a tree with **Hide nearby** or H and select **Save props**. Stop, play again and **Load props**. **Restore prop** or U brings back the last hidden prop. Your project export remains unchanged.
 5. Try [Curbside](http://127.0.0.1:5181/curbside-city/?roadmap=1&metrics=1&demo=auto) and [Tethered](http://127.0.0.1:5181/tethered/?roadmap=1&metrics=1&autoplay=1). Wait for shader preparation to finish. Check that the weather tick and wetness advance, and that the frame sample count reaches its rolling limit. See [game integration settings](games.md).
+
+### Compare a blocked and open route
+
+Choose **Edit wall in Studio** in the [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html). Use **Walk test · 1 s** before and after breaking the support. The [physics guide](05-progress.md) covers orbit inspection, collider handles and the contact output API. [Render Lab](https://deeek.org/fresnel-engine/render-lab/index.html), [Cloud Lab](https://deeek.org/fresnel-engine/cloud-lab/index.html) and the [feature examples](https://deeek.org/fresnel-engine/features/index.html) are rendering experiments. For visual comparisons, match the camera, lighting, weather, tier, resolution and backend. Compare motion and frame pacing as well as still frames.
 
 ### Preview on a Linux tailnet host
 
@@ -167,7 +171,11 @@ xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
 xvfb-run -a npm run test:roadmap -- --cycles --games
 xvfb-run -a node scripts/game-controls.mjs
 xvfb-run -a node scripts/game-controls.mjs --webgl
+xvfb-run -a node scripts/visual-labs.mjs
+xvfb-run -a node scripts/visual-labs.mjs --webgl
 ```
+
+The visual lab check opens Wet streets, Cloud Lab and Render Lab in clean contexts at 960 × 540. It checks the active backend, engine label and console errors after 40 frames. Set `ROADMAP_SHOTS` to a directory to keep screenshots. Warm-up can include shader compilation. The first FPS samples are unsuitable for sustained performance comparisons.
 
 The `--cycles` check switches to High and records six Studio Play and Stop cycles. After warm-up it compares the texture, geometry and render target counts in the same mode and resolution. The `--games` check runs a full 240-frame Tethered sample, explicitly triggers a phone-tier flash and checks Curbside weather progression.
 
