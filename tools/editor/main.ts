@@ -1,8 +1,13 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { SceneHistory, box, decodeScene, encodeScene, type SceneNode } from '../../src/experimental/scene';
+import { SceneHistory, box, type SceneNode } from '../../src/experimental/scene';
 import { ScopeCapture } from '../../src/experimental/capture';
-import { inspectGlb } from '../../src/experimental/glb';
+import { TransformControls } from 'three/addons/controls/TransformControls.js';
+import { duplicateSubtree, exportProject, importProject } from '../../src/experimental/project';
+import { ModelCatalog } from './models';
+let models = new ModelCatalog();
+let busy = false;
+
 const el = (id: string) => document.getElementById(id)!;
 const view = document.querySelector('main')!;
 let history = new SceneHistory({ version: 1, nodes: [box('Box 1')] });
@@ -21,7 +26,83 @@ grid.position.y = -0.51;
 world.background = new T.Color(0x11161e);
 world.add(grid, key, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6));
 const geo = new T.BoxGeometry();
-const meshes = new Map<string, T.Mesh<T.BoxGeometry, T.MeshStandardMaterial>>();
+const meshes = new Map<string, T.Object3D>();
+const gizmo = new TransformControls(camera, canvas);
+gizmo.setSize(0.8);
+world.add(gizmo.getHelper());
+let manipulating = false,
+  cancelled = false;
+gizmo.addEventListener('dragging-changed', (e) => {
+  orbit.enabled = !e.value;
+});
+gizmo.addEventListener('mouseDown', () => {
+  manipulating = true;
+  cancelled = false;
+});
+gizmo.addEventListener('objectChange', () => {
+  if (gizmo.object) selection.box.setFromObject(gizmo.object);
+});
+gizmo.addEventListener('mouseUp', () => {
+  const obj = gizmo.object;
+  if (!obj || cancelled) {
+    refresh();
+    return;
+  }
+  guard(() =>
+    history.edit((doc) => {
+      const n = doc.nodes.find((n) => n.id === selected)!;
+      obj.position.toArray(n.position);
+      obj.quaternion.toArray(n.rotation);
+      obj.scale.toArray(n.scale);
+    }),
+  );
+});
+for (const mode of ['translate', 'rotate', 'scale'] as const) {
+  el(mode).onclick = () => {
+    gizmo.setMode(mode);
+    for (const button of ['translate', 'rotate', 'scale'])
+      el(button).setAttribute('aria-pressed', String(button === mode));
+  };
+}
+el('translate').click();
+function frame() {
+  const obj = meshes.get(selected);
+  if (!obj) return;
+  const sphere = new T.Box3().setFromObject(obj).getBoundingSphere(new T.Sphere());
+  const radius = Math.max(0.01, sphere.radius);
+  const dir = camera.position.clone().sub(orbit.target).normalize();
+  const distance =
+    (1.3 * radius) / Math.sin(Math.atan(Math.tan((camera.fov * Math.PI) / 360) * Math.min(1, camera.aspect)));
+  orbit.target.copy(sphere.center);
+  camera.position.copy(sphere.center).addScaledVector(dir, distance);
+  camera.near = Math.min(0.05, distance / 100);
+  camera.far = Math.max(500, distance * 10);
+  camera.updateProjectionMatrix();
+  orbit.update();
+}
+el('focus').onclick = frame;
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && gizmo.dragging) {
+    cancelled = true;
+    gizmo.reset();
+    return;
+  }
+  if (
+    busy ||
+    preview ||
+    gizmo.dragging ||
+    e.target instanceof HTMLInputElement ||
+    e.altKey ||
+    e.metaKey ||
+    e.ctrlKey
+  )
+    return;
+  const action = ({ w: 'translate', e: 'rotate', r: 'scale', f: 'focus' } as Record<string, string>)[
+    e.key.toLowerCase()
+  ];
+  if (action) el(action).click();
+});
+
 const selection = new T.Box3Helper(new T.Box3(), 0x71e9ce);
 world.add(selection);
 function notify(message: unknown) {
@@ -38,9 +119,14 @@ function guard(fn: () => void) {
 function refresh() {
   const { nodes } = history.read();
   if (!nodes.some((n) => n.id === selected)) selected = nodes[0]?.id ?? '';
-  for (const mesh of meshes.values()) {
-    mesh.removeFromParent();
-    mesh.material.dispose();
+  gizmo.detach();
+  for (const obj of meshes.values()) obj.removeFromParent();
+  for (const obj of meshes.values()) {
+    if (obj instanceof T.Mesh) obj.material.dispose();
+    else
+      obj.traverse((child) => {
+        if ((child as T.SkinnedMesh).isSkinnedMesh) (child as T.SkinnedMesh).skeleton.dispose();
+      });
   }
   meshes.clear();
   const tree = el('nodes'),
@@ -48,7 +134,7 @@ function refresh() {
   tree.replaceChildren();
   panel.replaceChildren();
   for (const n of nodes) {
-    const mesh = new T.Mesh(geo, new T.MeshStandardMaterial(n.surface));
+    const mesh = n.model ? models.instance(n.model) : new T.Mesh(geo, new T.MeshStandardMaterial(n.surface));
     mesh.name = n.id;
     mesh.position.fromArray(n.position);
     mesh.scale.fromArray(n.scale);
@@ -68,6 +154,7 @@ function refresh() {
   if (!selected) return;
   world.updateMatrixWorld();
   selection.box.setFromObject(meshes.get(selected)!);
+  gizmo.attach(meshes.get(selected)!);
   const node = nodes.find((n) => n.id === selected)!;
   function heading(text: string) {
     const h = document.createElement('h2');
@@ -96,6 +183,18 @@ function refresh() {
     heading(prop);
     node[prop].forEach((v, i) => field('XYZ'[i], v, (n, input) => (n[prop][i] = input.valueAsNumber)));
   }
+  heading('Rotation °');
+  const euler = new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(node.rotation));
+  for (const axis of ['x', 'y', 'z'] as const)
+    field(axis.toUpperCase(), Number(T.MathUtils.radToDeg(euler[axis]).toFixed(3)), (n, i) => {
+      euler[axis] = T.MathUtils.degToRad(i.valueAsNumber);
+      new T.Quaternion().setFromEuler(euler).toArray(n.rotation);
+    });
+  if (node.model) {
+    heading('Source GLB');
+    panel.append(models.assets.get(node.model)!.name);
+    return;
+  }
   heading('Material');
   field('Color', node.surface.color, (n, i) => (n.surface.color = i.value));
   for (const k of ['metalness', 'roughness'] as const)
@@ -112,11 +211,22 @@ el('add').onclick = () =>
       selected = n.id;
     }),
   );
+el('duplicate').onclick = () => {
+  if (!selected) return;
+  guard(() =>
+    history.edit((d) => {
+      selected = duplicateSubtree(d, selected);
+    }),
+  );
+  frame();
+};
 el('undo').onclick = () => guard(() => history.undo());
 el('redo').onclick = () => guard(() => history.redo());
 el('save').onclick = () => {
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([encodeScene(history.read())], { type: 'application/json' }));
+  link.href = URL.createObjectURL(
+    new Blob([exportProject({ scene: history.read(), models: models.assets })], { type: 'application/json' }),
+  );
   link.download = 'scene.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -129,40 +239,81 @@ for (const [action, id] of [
   el(action).onclick = () => input.click();
   input.onchange = async () => {
     const file = input.files?.[0];
-    if (!file) return;
+    if (!file || preview || busy) return;
+    busy = true;
+    for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = true;
+    notify('Reading ' + file.name);
     try {
       if (id === 'file') {
-        const next = decodeScene(await file.text());
-        if (preview) return;
-        history = new SceneHistory(next);
+        const project = importProject(await file.text());
+        const next = new ModelCatalog();
+        try {
+          for (const [key, asset] of project.models) await next.add(key, asset);
+        } catch (error) {
+          next.dispose();
+          throw error;
+        }
+        const previous = models;
+        history = new SceneHistory(project.scene);
+        models = next;
         refresh();
+        previous.dispose();
+        el('meta').textContent = models.assets.size + ' embedded models';
         notify('Opened ' + file.name);
       } else {
-        const info = inspectGlb(await file.arrayBuffer());
+        const key = crypto.randomUUID();
+        const info = await models.add(key, { name: file.name, data: await file.arrayBuffer() });
+        const base = file.name.replace(/\.glb$/i, '').trim() || 'Model';
+        let name = base,
+          i = 2;
+        while (meshes.has(name)) name = base + ' ' + i++;
+        const n = box(name);
+        n.model = key;
+        n.position[0] = meshes.size * 1.4;
+        history.edit((doc) => doc.nodes.push(n));
+        selected = name;
+        refresh();
+        frame();
         el('meta').textContent =
           info.meshes + ' meshes · ' + info.materials + ' materials · ' + info.clips + ' clips';
+        notify('Imported ' + file.name);
       }
     } catch (e) {
       notify(e);
     } finally {
       input.value = '';
+      busy = false;
+      for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = false;
     }
   };
 }
 const ray = new T.Raycaster();
 let down = new T.Vector2();
-canvas.onpointerdown = (e) => down.set(e.clientX, e.clientY);
+canvas.addEventListener(
+  'pointerdown',
+  (e) => {
+    manipulating = false;
+    down.set(e.clientX, e.clientY);
+  },
+  true,
+);
 canvas.onpointerup = (e) => {
-  if (preview) return;
+  if (preview || manipulating || busy) return;
   if (down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 4) return;
   const b = canvas.getBoundingClientRect();
   ray.setFromCamera(
     new T.Vector2(((e.clientX - b.left) * 2) / b.width - 1, 1 - ((e.clientY - b.top) * 2) / b.height),
     camera,
   );
-  const hit = ray.intersectObjects([...meshes.values()], false)[0];
+  const hit = ray.intersectObjects(
+    [...meshes.values()].filter((o) => o.parent === world),
+    true,
+  )[0];
   if (hit) {
-    selected = hit.object.name;
+    let owner = hit.object;
+    while (owner.parent && meshes.get(owner.name) !== owner) owner = owner.parent;
+    if (!meshes.has(owner.name)) return;
+    selected = owner.name;
     refresh();
   }
 };
@@ -175,7 +326,10 @@ interface Drop {
 }
 let preview: { bodies: Drop[]; tick: number; paused: boolean; last: number; remainder: number } | null = null;
 function updateControls() {
-  for (const id of ['undo', 'redo', 'open', 'add']) (el(id) as HTMLButtonElement).disabled = !!preview;
+  for (const id of ['undo', 'redo', 'open', 'add', 'inspect', 'duplicate'])
+    (el(id) as HTMLButtonElement).disabled = !!preview;
+  if (preview) gizmo.detach();
+  document.querySelector('nav')!.inert = !!preview;
   el('nodes').inert = el('props').inert = !!preview;
   el('play').textContent = preview ? (preview.paused ? 'Resume' : 'Pause') : 'Gravity preview';
   (el('stop') as HTMLButtonElement).disabled = !preview;

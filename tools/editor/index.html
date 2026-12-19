@@ -83,6 +83,24 @@
       position: relative;
       background: #10141b;
     }
+    nav {
+      position: absolute;
+      z-index: 1;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    #msg {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    #meta {
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
     canvas {
       display: block;
       position: absolute;
@@ -126,13 +144,19 @@
   <aside>
     <h2>Scene</h2>
     <button id="add">＋ Add box</button>
+    <button id="duplicate">Duplicate selection</button>
     <div id="nodes"></div>
     <hr />
     <h2>Assets</h2>
-    <button id="inspect">Inspect GLB…</button><input hidden type="file" id="glb" accept=".glb" />
+    <button id="inspect">Import GLB…</button><input hidden type="file" id="glb" accept=".glb" />
     <p id="meta"></p>
   </aside>
-  <main></main>
+  <main>
+    <nav aria-label="Transform tools">
+      <button id="translate">Move</button><button id="rotate">Rotate</button><button id="scale">Scale</button
+      ><button id="focus">Frame</button>
+    </nav>
+  </main>
   <aside id="props"></aside>
   <footer><span id="msg">Initializing viewport…</span><span id="perf"></span></footer>
   <script type="module" src="./main.ts"></script>
