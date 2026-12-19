@@ -119,3 +119,9 @@ export function collisionScene(doc: SceneDocument) {
   }
   return { world, bounds };
 }
+
+/** A detached world transform per node, built in a single pass for batch renderers. */
+export function worldMatrices(doc: SceneDocument) {
+  const tree = hierarchy(doc);
+  return new Map(doc.nodes.map((n) => [n.id, tree.matrix(n.id)]));
+}

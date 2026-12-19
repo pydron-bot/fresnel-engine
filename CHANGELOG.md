@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.53.0
+
+### Explore Fresnel Bay
+- Tour a coastal district, walk the piers, enter the market or fly freely. Change the graphics tier and export the latest frame intervals from Options.
+
 ## 7.52.1
 
 ### Faster collider setup in large scenes

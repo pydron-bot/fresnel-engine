@@ -1,0 +1,95 @@
+import * as T from 'three/webgpu';
+import { worldMatrices } from '../../src/experimental/hierarchy';
+import type { SceneDocument, SceneNode } from '../../src/experimental/scene';
+import { lift } from './district';
+import { createSurfaceMaterial, disposeSurfaceMaterial } from '../../tools/editor/materials';
+
+export function buildHarbour(scene: T.Scene, doc: SceneDocument) {
+  const matrices = worldMatrices(doc),
+    batches = new Map<string, SceneNode[]>();
+  const cube = new T.BoxGeometry(),
+    materials: T.MeshStandardMaterial[] = [];
+  const road: T.MeshStandardMaterial[] = [],
+    lamps: T.MeshStandardMaterial[] = [];
+  for (const n of doc.nodes) {
+    if (n.group) continue;
+    const key = JSON.stringify([
+      n.surface.roughness,
+      n.surface.metalness,
+      n.surface.map,
+      n.surface.roughnessMap,
+      /^(Lamp|Lantern)$/.test(n.name ?? ''),
+      /^(Boulevard|Avenue|Paving)$/.test(n.name ?? ''),
+    ]);
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key)!.push(n);
+  }
+  for (const batch of batches.values()) {
+    const first = batch[0],
+      mat = createSurfaceMaterial({ ...first.surface, color: '#ffffff' });
+    materials.push(mat);
+    if (/^(Lamp|Lantern)$/.test(first.name ?? '')) lamps.push(mat);
+    if (/^(Boulevard|Avenue|Paving)$/.test(first.name ?? '')) road.push(mat);
+    const mesh = new T.InstancedMesh(cube, mat, batch.length);
+    mesh.position.y = lift;
+    batch.forEach((n, i) => {
+      mesh.setMatrixAt(i, matrices.get(n.id)!);
+      mesh.setColorAt(i, new T.Color(n.surface.color));
+    });
+    mesh.receiveShadow = true;
+    mesh.castShadow = true;
+    scene.add(mesh);
+  }
+  // Single shared sail geometry. The headsail and main have different luffs.
+  const sails = new T.BufferGeometry();
+  sails.setAttribute(
+    'position',
+    new T.Float32BufferAttribute(
+      [0, 0.8, 0, 2.35, 1, 0, 0.08, 5.4, 0, -0.15, 1.22, 0, -1.95, 1.12, 0, -0.15, 4.44, 0],
+      3,
+    ),
+  );
+  sails.computeVertexNormals();
+  const sail = new T.MeshStandardMaterial({ color: 0xfff7e4, side: T.DoubleSide });
+  const hull = new T.CylinderGeometry(1, 0.63, 0.82, 10);
+  const mast = new T.MeshStandardMaterial({ color: 0x24394a });
+  const boats = [
+    [-9, -22],
+    [6, -27],
+    [19, -40],
+    [36, -27],
+    [-38, -49],
+    [-61, -29],
+    [-10, -65],
+  ].map(([x, z], i) => {
+    const group = new T.Group();
+    const boat = new T.Mesh(hull, new T.MeshStandardMaterial({ color: [0xcb4d31, 0x136a77, 0xf0ca72][i % 3] }));
+    boat.scale.set(2.8, 1, 0.95);
+    group.add(boat);
+    const pole = new T.Mesh(cube, mast);
+    pole.scale.set(0.07, 5.7, 0.07);
+    pole.position.y = 2.85;
+    group.add(new T.Mesh(sails, sail), pole);
+    group.position.set(x, -0.55, z);
+    group.rotation.y = i * 0.73 - 0.4;
+    scene.add(group);
+    return group;
+  });
+  return {
+    update(time: number, rain: number, day: number) {
+      boats.forEach((boat, i) => {
+        boat.rotation.x = Math.sin(time * 1.2 + i) * 0.063;
+        boat.rotation.z = Math.sin(time + i) * 0.035;
+        boat.position.y = -0.55 + Math.sin(time * 1.4 + i * 2) * 0.09;
+      });
+      for (const m of lamps) m.emissive.setRGB(4, 1.5, 0.3).multiplyScalar(1.08 - day);
+      for (const m of road) {
+        m.roughness = 0.75 - 0.6 * rain;
+        m.color.setScalar(1 - 0.48 * rain);
+      }
+    },
+    dispose() {
+      for (const m of materials) disposeSurfaceMaterial(m);
+    },
+  };
+}

@@ -1,0 +1,73 @@
+// Run with a production build, optionally BAY_DIST=/absolute/path or BAY_BASE=https://…/
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+
+const server = process.env.BAY_BASE
+  ? null
+  : await preview({
+      build: { outDir: process.env.BAY_DIST ?? '../dist-demo' },
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+const base = process.env.BAY_BASE || server.resolvedUrls.local[0];
+const webgl = process.argv.includes('--webgl');
+const phone = process.argv.includes('--phone');
+const browser = await chromium.launch({
+  headless: false,
+  args: [
+    '--use-angle=vulkan',
+    '--enable-features=Vulkan,VulkanFromANGLE',
+    '--disable-features=Vaapi,VaapiVideoDecoder',
+  ],
+});
+try {
+  const page = await browser.newPage({
+    viewport: phone ? { width: 852, height: 320 } : { width: 1100, height: 650 },
+    hasTouch: true,
+  });
+  page.setDefaultTimeout(120000);
+  const errors = [];
+  page.on('pageerror', (e) => {
+    console.error(e.message);
+    errors.push(e.message);
+  });
+  page.on('console', (m) => {
+    if (m.type() === 'error' && errors.length < 5) {
+      errors.push(m.text().slice(0, 500));
+      console.error(errors.at(-1));
+    }
+  });
+  const shots = process.env.ROADMAP_SHOTS;
+  const shot = async (id) => {
+    if (shots) await page.screenshot({ path: shots + '/' + id + '.png' });
+  };
+  const state = () => page.evaluate(() => window.__fresnel.stats());
+  const url = base + 'bay/index.html?tier=' + (phone ? 'phone' : 'high') + (webgl ? '&backend=webgl' : '');
+  await page.goto(url);
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 70);
+  const first = await state();
+  console.log(first);
+  assert.equal(first.backend, webgl ? 'WebGL 2' : 'WebGPU');
+  assert.equal(first.tier, phone ? 'phone' : 'high');
+  assert.ok(first.draws > 0);
+  await shot('tour');
+  await page.tap('#walk');
+  await page.keyboard.down('w');
+  await page.waitForFunction(() => window.__fresnel.stats().z < -5.6);
+  await page.keyboard.up('w');
+  assert.equal((await state()).mode, 'walk');
+  await shot('walk');
+  await page.tap('#fly');
+  await page.tap('#menu');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.tap('#capture')]);
+  const result = JSON.parse(await readFile(await file.path(), 'utf8'));
+  assert.equal(result.samplesMs.length, result.count);
+  assert.ok(result.count > 0 && result.count <= 600 && result.p95 > 0);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(errors, []);
+  console.log('Bay checks passed');
+} finally {
+  await browser.close();
+  await server?.close();
+}
