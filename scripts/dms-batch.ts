@@ -99,10 +99,11 @@ if (args.realism) {
   if (base) {
     const b = JSON.parse(readFileSync(base, 'utf8')) as DmsRealismReport;
     if (b.runs !== runs || b.seed !== seed) console.warn(`Baseline was ${b.runs} runs from seed ${b.seed}; comparing anyway.`);
+    if (b.complete === undefined || !b.diagnostic) console.warn('Baseline predates M2b coverage fields; coverage history is incomplete.');
     const regressions = compareDmsRealism(report, b);
     if (regressions.length) {
       console.log('\nRealism regressions vs baseline:');
-      for (const r of regressions) console.log(`  ${r.what}: ${r.baseline} → ${r.current}`);
+      for (const r of regressions) console.log(`  ${r.what}: ${r.baseline} → ${r.current}${r.detail ? ` (${r.detail})` : ''}`);
       process.exit(1);
     }
     console.log('\nNo realism regressions vs baseline.');
@@ -160,11 +161,22 @@ const base = str('baseline');
 if (base) {
   const b = JSON.parse(readFileSync(base, 'utf8')) as { runs: number; seed: number; summaries: DmsBatchSummary[] };
   if (b.runs !== runs || b.seed !== seed) console.warn(`Baseline was ${b.runs} runs from seed ${b.seed}; comparing anyway.`);
-  const regressions = compareDmsBaseline(summaries, b.summaries);
+  const regressions = compareDmsBaseline(summaries, b.summaries, {
+    allowSubset: Boolean(args.subset),
+    strictZero: Boolean(args['strict-zero']),
+  });
   if (regressions.length) {
     console.log('\nRegressions vs baseline:');
-    for (const r of regressions) console.log(`  ${r.scenario} ${String(r.metric)}: ${r.baseline} → ${r.current}`);
+    for (const r of regressions) console.log(`  ${r.scenario} ${String(r.metric)}: ${r.baseline} → ${r.current}${r.detail ? ` (${r.detail})` : ''}`);
     process.exit(1);
   }
   console.log('\nNo regressions vs baseline.');
+} else if (args['strict-zero']) {
+  const regressions = compareDmsBaseline(summaries, [], { allowSubset: true, strictZero: true });
+  if (regressions.length) {
+    console.log('\nStrict-zero assist violations:');
+    for (const r of regressions) console.log(`  ${r.scenario} ${String(r.metric)}: ${r.current}${r.detail ? ` (${r.detail})` : ''}`);
+    process.exit(1);
+  }
+  console.log('\nStrict-zero assist check passed (0 J, 0 N·s, 0 N·m·s).');
 }

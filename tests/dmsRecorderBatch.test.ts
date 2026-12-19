@@ -124,6 +124,46 @@ describe('DMS batch runner', () => {
     expect(worse.map((r) => r.metric).sort()).toEqual(['successRate', 'timeToStandMedian']);
   });
 
+  it('M2a: budgets assist work/impulse/angular impulse separately, enforces strictZero, and detects missing scenarios', () => {
+    const base = {
+      scenario: 'shove',
+      runs: 24,
+      seed: 1,
+      successRate: 1,
+      fellRate: 0,
+      refallRate: 0,
+      timeToStandMedian: null,
+      timeToStandP90: null,
+      getUpTimeoutRate: null,
+      gaveUpRate: 0,
+      maxIcpMean: 0.3,
+      endJitterMean: 0.02,
+      legSaturationMean: 0.05,
+      assistWorkMean: 500,
+      assistImpulseMean: 100,
+      assistAngularImpulseMean: 300,
+      tune: {},
+    } as DmsBatchSummary;
+    const base2 = { ...base, scenario: 'knockdown' };
+
+    // Unchanged baseline passes
+    expect(compareDmsBaseline([base, base2], [base, base2])).toEqual([]);
+    // Unchanged success but increased assist work fails
+    const higherWork = compareDmsBaseline([{ ...base, assistWorkMean: 620 }], [base]);
+    expect(higherWork.map((r) => r.metric)).toEqual(['assistWorkMean']);
+    // Zero work with nonzero impulse in strictZero mode fails on impulse only
+    const strictZeroFail = compareDmsBaseline(
+      [{ ...base, assistWorkMean: 0, assistImpulseMean: 0.5, assistAngularImpulseMean: 0 }],
+      [base],
+      { strictZero: true },
+    );
+    expect(strictZeroFail.map((r) => r.metric)).toEqual(['assistImpulseMean']);
+    // Missing scenario fails full comparison, passes explicit subset
+    const missing = compareDmsBaseline([base], [base, base2]);
+    expect(missing.map((r) => `${r.scenario}:${r.metric}`)).toEqual(['knockdown:missingScenario']);
+    expect(compareDmsBaseline([base], [base, base2], { allowSubset: true })).toEqual([]);
+  });
+
   it('tracks external assist work and impulse per run and reports zero when assists are disabled', () => {
     const rig = new ArticulatedHumanoid();
     rig.resetStanding(0, 0, 0, 0);

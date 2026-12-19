@@ -10,9 +10,9 @@
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
 | M0 — Reproducible baseline | **DONE** | `23473a6` | Exact match to historical `8a699c7` observations |
-| M1 — Separate controller, state label & judge | **DONE** | (this commit) | Diagnosed yaw bug + sustained 26° lean + chatter; added hysteresis/dwell + live ICP telemetry + versioned `shoveMatchedYaw` |
-| M2 — Assistance budgets, coverage & scoring | pending | — | Next up |
-| M3 — Shared support sensing & platform recovery | pending | — | — |
+| M1 — Separate controller, state label & judge | **DONE** | `222f0fe` | Diagnosed yaw bug + sustained 26° lean + chatter; added hysteresis/dwell + live ICP telemetry + versioned `shoveMatchedYaw` |
+| M2 — Assistance budgets, coverage & scoring | **DONE** | (this commit) | Separate work/impulse/angular budgets, `--subset`, `--strict-zero`, coverage statuses, rise failures, passing-to-null guard |
+| M3 — Shared support sensing & platform recovery | pending | — | Next up |
 | M4 — Controlled behavior experiments | pending | — | — |
 | S1 — SceneManager transition race fix | pending | — | Independent fix |
 | M5 — Locomotion, contact interactions, body variation, traces | pending | — | — |
@@ -78,5 +78,27 @@ Direct supervisor control (`autoGetUp: false`, 10 s, yaw 0/1/2 rad):
 - Before → After on `quiet_matched_yaw` (`learned_bal`, seeds 8101–8105): chatter transitions **13 → 1** (`[{"t":0.067,"from":"standing","to":"stumbling"}]`), physical trace bit-identical (`pH = 0.901`, `pUp = 0.8982`, `v² = 0.0000`).
 - `tests/dmsBalancePolicy.test.ts` (9/9), `tests/dmsRecorderBatch.test.ts` (9/9), `tests/dmsFixedStep.test.ts` (5/5), `tests/dmsTransitions.test.ts` (1/1, all ordered pairs).
 
+## M2 — Make Regressions Visible
+
+### Changes
+- **M2a — Assistance budgets (`src/physics/dmsBatch.ts`, `scripts/dms-batch.ts`):**
+  - Extended `compareDmsBaseline(current, baseline, slackOrOpts)` (backward compatible with bare numeric `slack`).
+  - Added `DmsCompareOptions`: `allowSubset`, `strictZero`, separate `assistWorkAbs`/`Rel` (default `25 J` / `10%`), `assistImpulseAbs`/`Rel` (default `15 N·s` / `10%`), `assistAngImpulseAbs`/`Rel` (default `20 N·m·s` / `10%`).
+  - Full comparisons fail on missing baseline scenarios (`metric: 'missingScenario'`); `--subset` opts into partial comparisons.
+  - `--strict-zero` requires `<= 1e-9` across all three external assist counters (`work`, `linearImpulse`, `angularImpulse`).
+  - **External force audit:** `applyGroundedBalanceAssist` (`articulatedBody.ts:1235`), `rollOver` torque (`dmsSupervisor.ts:1441`), `applyGetUpLift` (`dmsSupervisor.ts:1558-1559`), and `centerOverFeet` (`dmsSupervisor.ts:1591`) all call `recordAssistVelocityChange`. Scenario pushes (`applyImpulseAtBody`) do not, keeping scenario impulses separate from controller assistance. At `assist = 0`, `driveParentWorld = true` / `worldSpace = true` apply equal-and-opposite internal joint reaction torques.
+- **M2b — Evidence coverage (`src/physics/dmsRealism.ts`):**
+  - Added `DmsRealismMetricStatus` (`'measured' | 'insufficient_samples' | 'inapplicable' | 'censored'`), `minSamples` per metric, `complete`, `riseAttempts`, and `riseFailures`.
+  - `compareDmsRealism` now catches passing-to-null regressions, required-metric degradation to `insufficient_samples` / `inapplicable`, and `coverage` regressions (`!current.complete`).
+  - Legacy baselines missing coverage fields emit an explicit CLI warning.
+- **M2c — Versioned diagnostic (`src/physics/dmsRealism.ts`):**
+  - Preserved historical `score` and `scored` verbatim. Added `diagnostic` (`schemaVersion: 1`, `tickResolutionS: 1/60`, `requiredMetrics`, `coveredMetrics`, `missingMetrics`, trial weights) and per-metric `distanceToRange` (highlighting e.g. `stepOnset` miss is `-0.003 s`, smaller than one `0.0167 s` tick at 60 Hz).
+- **Tests (`tests/dmsRealism.test.ts`, `tests/dmsRecorderBatch.test.ts`):** Added synthetic coverage for increased work, zero work with nonzero impulse, missing scenario vs explicit subset, passing-to-null (no falls), fewer samples, all rises failed, and unchanged baseline.
+
+### Verification
+- `npm test -- tests/dmsRealism.test.ts tests/dmsRecorderBatch.test.ts`: 20/20 passed.
+- CLI exit codes: missing scenario → exit `1`; `--subset` → exit `0`; `--strict-zero` on default shove → exit `1` (flags all 3 counters); `--realism --baseline docs/dms-realism-baseline.json` → exit `0` (warns legacy baseline predates M2b coverage fields, prints `Rise attempts: 24/24 succeeded (0 failed)`).
+- Baselines untouched (`docs/dms-baseline.json`, `docs/dms-realism-baseline.json`).
+
 ## Next Step
-- M2: Add assistance budget regression checks (`compareDmsBaseline` + missing scenario detection), evidence coverage statuses in `dmsRealism.ts`, and versioned diagnostic scoring.
+- M3: Add paired terrain vs raised-box fixtures, define reusable nonallocating support query (`dmsSupport.ts` / `dmsCore.ts`), migrate fall settling & rise readiness first while preserving `teeter` saves.

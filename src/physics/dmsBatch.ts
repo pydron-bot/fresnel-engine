@@ -449,36 +449,101 @@ export function sweepDmsTunable(opts: DmsBatchOptions, key: string, values: read
   return values.map((value) => ({ value, summary: runDmsBatch({ ...opts, tune: { ...opts.tune, [key]: value } }).summary }));
 }
 
-/** A metric that got worse than the baseline by more than its tolerance. */
+/** A metric that got worse than the baseline by more than its tolerance (or a missing scenario / incomplete field). */
 export interface DmsRegression {
   readonly scenario: string;
-  readonly metric: keyof DmsBatchSummary;
-  readonly baseline: number;
-  readonly current: number;
+  readonly metric: keyof DmsBatchSummary | 'missingScenario';
+  readonly baseline: number | null;
+  readonly current: number | null;
+  readonly detail?: string;
 }
 
+export interface DmsCompareOptions {
+  /** Extra run-rate tolerance (runs). Default `0`. */
+  readonly slack?: number;
+  /** Skip missing-scenario checks when intentionally comparing a subset. Default `false`. */
+  readonly allowSubset?: boolean;
+  /** Require strictly zero external assistance across work, linear impulse, and angular impulse. Default `false`. */
+  readonly strictZero?: boolean;
+  /** Tolerances for assist work (J): `max(abs, baseline * rel)`. Default 25 J / 10 %. */
+  readonly assistWorkAbs?: number;
+  readonly assistWorkRel?: number;
+  /** Tolerances for assist linear impulse (N·s): `max(abs, baseline * rel)`. Default 15 N·s / 10 %. */
+  readonly assistImpulseAbs?: number;
+  readonly assistImpulseRel?: number;
+  /** Tolerances for assist angular impulse (N·m·s): `max(abs, baseline * rel)`. Default 20 N·m·s / 10 %. */
+  readonly assistAngImpulseAbs?: number;
+  readonly assistAngImpulseRel?: number;
+}
+
+const ZERO_EPS = 1e-9;
+
 /**
- * Compare summaries with a baseline (same scenario, runs and seed): rates may not drop / rise by more than one
- * run's worth (plus `slack` runs), median time to stand may not grow by more than 15 %, end jitter by 50 %.
+ * Compare summaries with a baseline (same scenario, runs and seed):
+ * - Missing baseline scenarios fail full comparisons unless `allowSubset: true`.
+ * - Rates may not drop / rise by more than one run's worth (plus `slack` runs).
+ * - Median time to stand may not grow by more than 15 % (floor 0.3 s); end jitter by 50 % (floor 0.05).
+ * - External assist work (J), linear impulse (N·s), and angular impulse (N·m·s) are each budgeted separately.
+ * - With `strictZero: true`, all three external assist counters must be zero (`<= 1e-9`).
  */
-export function compareDmsBaseline(current: readonly DmsBatchSummary[], baseline: readonly DmsBatchSummary[], slack = 0): DmsRegression[] {
+export function compareDmsBaseline(
+  current: readonly DmsBatchSummary[],
+  baseline: readonly DmsBatchSummary[],
+  slackOrOpts: number | DmsCompareOptions = 0,
+): DmsRegression[] {
+  const opts: DmsCompareOptions = typeof slackOrOpts === 'number' ? { slack: slackOrOpts } : slackOrOpts;
+  const slack = opts.slack ?? 0;
+  const allowSubset = opts.allowSubset ?? false;
+  const strictZero = opts.strictZero ?? false;
   const out: DmsRegression[] = [];
+
+  if (!allowSubset) {
+    for (const b of baseline) {
+      if (!current.some((c) => c.scenario === b.scenario)) {
+        out.push({
+          scenario: b.scenario,
+          metric: 'missingScenario',
+          baseline: b.runs,
+          current: 0,
+          detail: `missing scenario "${b.scenario}" in full comparison`,
+        });
+      }
+    }
+  }
+
   for (const c of current) {
+    if (strictZero) {
+      if ((c.assistWorkMean ?? 0) > ZERO_EPS) {
+        out.push({ scenario: c.scenario, metric: 'assistWorkMean', baseline: 0, current: c.assistWorkMean, detail: 'strictZero violation (J)' });
+      }
+      if ((c.assistImpulseMean ?? 0) > ZERO_EPS) {
+        out.push({ scenario: c.scenario, metric: 'assistImpulseMean', baseline: 0, current: c.assistImpulseMean, detail: 'strictZero violation (N·s)' });
+      }
+      if ((c.assistAngularImpulseMean ?? 0) > ZERO_EPS) {
+        out.push({ scenario: c.scenario, metric: 'assistAngularImpulseMean', baseline: 0, current: c.assistAngularImpulseMean, detail: 'strictZero violation (N·m·s)' });
+      }
+    }
+
     const b = baseline.find((x) => x.scenario === c.scenario);
     if (!b) continue;
-    const runTol = (1 + slack) / c.runs + 1e-9;
-    const worse = (metric: keyof DmsBatchSummary, higherIsBetter: boolean, tol: (base: number) => number) => {
+    const runTol = (1 + slack) / c.runs + ZERO_EPS;
+    const worse = (metric: keyof DmsBatchSummary, higherIsBetter: boolean, tol: (base: number) => number, detail?: string) => {
       const cv = c[metric];
       const bv = b[metric];
       if (typeof cv !== 'number' || typeof bv !== 'number') return;
       const delta = higherIsBetter ? bv - cv : cv - bv;
-      if (delta > tol(bv)) out.push({ scenario: c.scenario, metric, baseline: bv, current: cv });
+      if (delta > tol(bv)) out.push({ scenario: c.scenario, metric, baseline: bv, current: cv, ...(detail ? { detail } : {}) });
     };
     worse('successRate', true, () => runTol);
     worse('refallRate', false, () => runTol);
     worse('gaveUpRate', false, () => runTol);
     worse('timeToStandMedian', false, (bv) => Math.max(0.3, bv * 0.15));
     worse('endJitterMean', false, (bv) => Math.max(0.05, bv * 0.5));
+    if (!strictZero) {
+      worse('assistWorkMean', false, (bv) => Math.max(opts.assistWorkAbs ?? 25, bv * (opts.assistWorkRel ?? 0.10)), 'J');
+      worse('assistImpulseMean', false, (bv) => Math.max(opts.assistImpulseAbs ?? 15, bv * (opts.assistImpulseRel ?? 0.10)), 'N·s');
+      worse('assistAngularImpulseMean', false, (bv) => Math.max(opts.assistAngImpulseAbs ?? 20, bv * (opts.assistAngImpulseRel ?? 0.10)), 'N·m·s');
+    }
   }
   return out;
 }
