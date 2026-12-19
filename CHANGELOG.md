@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.32.1
+
+### DMS Practical Guide & documentation refresh
+- **New Practical Guide (`docs/dms/GUIDE.md`):** End-to-end setup cookbook covering the 4-layer DMS stack, minimal code setup, choosing between Procedural vs R3 Zero-Assist vs Hybrid tracking, authoring custom physical animations with Poses & Recipes, using gunshots/R5 damage, R6 threat anticipation, aiming/grabbing/falls/water, picking the right lab/CLI tool, best practices for weighty non-springy results, and a troubleshooting table.
+- **Refreshed DMS index & references (`docs/DMS.md`, `docs/dms/ARCHITECTURE.md`, `docs/dms/TOOLS.md`):** Linked `GUIDE.md` from `docs/DMS.md` and updated architecture and tools docs to reflect the 21-body / 20-joint rig, R3 learned policies, `anticipation.*` tunables, Simplified phone view, `dms:train`, and `dms:optimize`.
+
 ## 7.32.0
 
 ### DMS workstream closeout (R0–R7 complete)

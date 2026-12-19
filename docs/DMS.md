@@ -24,8 +24,9 @@ data. GTA IV / V / RDR2-class reactions inside zero-allocation, zero-mid-game-co
 
 | I want to… | Read | Size |
 |---|---|---|
-| understand how it fits together: files, supervisor rules, pin slots | [ARCHITECTURE.md](dms/ARCHITECTURE.md) | 60 lines |
-| tune a setting, run the batch runner, read the realism score, use the lab | [TOOLS.md](dms/TOOLS.md) | 115 |
+| **set up DMS, author animations/behaviors, and get good results** | [GUIDE.md](dms/GUIDE.md) | 220 lines |
+| understand how it fits together: files, supervisor rules, pin slots | [ARCHITECTURE.md](dms/ARCHITECTURE.md) | 66 |
+| tune a setting, run the batch runner, optimize/train policies, use the lab | [TOOLS.md](dms/TOOLS.md) | 135 |
 | see the current numbers and the "hand of god" finding | [STATUS.md](dms/STATUS.md) | 45 |
 | know what is left, and in what order | [ROADMAP.md](dms/ROADMAP.md) | 64 |
 | work on a realism phase (R0–R7): scope and "done when" | [REALISM_PHASES.md](dms/REALISM_PHASES.md) | 82 |

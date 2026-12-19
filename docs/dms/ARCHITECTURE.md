@@ -7,13 +7,13 @@ flowchart TD
     ENV["Environment and spatial probes<br/>(heightfield, boxes/stairs, cylinders, water, grab edges)"] --> SENS["Body sensors<br/>COM, momentum L, foot contacts, capture point"]
     SENS --> DELAY["Sensorimotor delay and noise<br/>(sense.*)"]
     DELAY --> SUP["DmsSupervisor<br/>priority arbitration, body-region masks, transition table"]
-    SUP --> BAL["Balance and stumble<br/>SIMBICON + capture point"]
-    SUP --> REACT["Reactions<br/>shot, catchFall, smartFall, teeter, grab, writhe, get-up ..."]
+    SUP --> BAL["Balance and stumble<br/>SIMBICON or R3 learned policy"]
+    SUP --> REACT["Reactions<br/>shot, threat, catchFall, smartFall, teeter, grab, writhe, get-up ..."]
     SUP --> REC["Recipes<br/>poses as data"]
     SUP --> HYB["Hybrid tracking<br/>clip + low-gain FEL, learned policy"]
     BAL & REACT & REC & HYB --> BLEND["Joint hand-over blending"]
-    BLEND --> MOT["Force-limited, implicitly damped PD motors"]
-    MOT --> SOLV["XPBD solver<br/>15 bodies, 14 joints, friction contacts"]
+    BLEND --> MOT["Force-limited, R2 muscle-model PD motors"]
+    MOT --> SOLV["XPBD solver<br/>21 bodies, 20 joints, friction contacts"]
     SOLV --> POSE["18-bone HumanoidRig<br/>interpolated between fixed steps"]
 ```
 
@@ -21,15 +21,16 @@ flowchart TD
 
 | Layer | File | Role |
 |---|---|---|
-| Solver | `src/physics/articulatedBody.ts` | 15 bodies, 14 joints (swing-twist / hinge), force-limited motors, Coulomb + static friction, box / cylinder / heightfield contacts, pins, water, `assistStats`, `motorLoad` |
-| Balance | `src/physics/balanceController.ts` | SIMBICON 4-state stepping, capture point, lean / hips / block requests, sensorimotor delay |
+| Solver | `src/physics/articulatedBody.ts` | 21 bodies, 20 joints (swing-twist / hinge + hands, toes, clavicles), R2 muscle-model motors, Coulomb + static friction, box / cylinder / heightfield contacts, pins, water, `assistStats`, `motorLoad` |
+| Balance | `src/physics/balanceController.ts` | SIMBICON 4-state stepping, capture point, lean / hips / crouch / block / leg-damage requests, sensorimotor delay |
+| Learned Core | `src/physics/dmsBalancePolicy.ts`, `dmsGetUpPolicy.ts` | R3 zero-assist `TinyMlpPolicy` neural balance (`2.95 KB`) and get-up (`3.9 KB`) controllers wired into `DmsSupervisor` |
 | Supervisor | `src/physics/dmsSupervisor.ts`, `dmsCore.ts` | behavior arbitration, transition table (`DMS_BEHAVIOR_RULES`), fixed timestep, joint blending (`dmsMotorBlend.ts`), pin ownership |
 | Behaviors | `src/physics/dmsExtendedBehaviors.ts` | lean, headLook, pointArm/Gun, teeter, collision reaction, windmill, fallOverWall, smartFall, rollUp, relax, grab, carried, underwater, status effects |
-| Anticipation | `src/physics/dmsAnticipation.ts` | `threat` message → time to impact → co-contraction, defensive lean, arm guard (R6); `DmsSupervisor.anticipation` |
-| Condition | `src/physics/dmsCondition.ts` | per-region health and fatigue (R5); `DmsSupervisor.condition` scales motor strength; feeds `LocomotionModifiers` |
-| Data | `dmsRecipe.ts`, `dmsPresets.ts` | poses and recipes (`playRecipe`); the preset library |
-| Tracking | `dmsHybridTracking.ts`, `dmsLearnedPolicy.ts` | clip tracking + FEL + locomotion modifiers; tiny MLP residual policy |
-| Tools | `dmsTune.ts`, `dmsEvents.ts`, `dmsRecorder.ts`, `dmsBatch.ts`, `dmsRealism.ts`, `scripts/dms-batch.ts` | see [TOOLS.md](TOOLS.md) |
+| Anticipation | `src/physics/dmsAnticipation.ts` | `threat` message → time to impact → co-contraction, defensive crouch, lean/hips shift, step-blocking, arm guard (R6); `DmsSupervisor.anticipation` |
+| Condition | `src/physics/dmsCondition.ts` | per-region health and fatigue (R5); `DmsSupervisor.condition` scales motor strength, drives `setLegDamage()`, feeds `LocomotionModifiers` |
+| Data & BVH | `dmsRecipe.ts`, `dmsPresets.ts`, `bvhRetarget.ts` | poses and recipes (`playRecipe`); preset library; BVH clip parsing, 21-body retargeting & joint-angle comparison |
+| Tracking | `dmsHybridTracking.ts`, `dmsLearnedPolicy.ts` | clip tracking + FEL + locomotion modifiers (`syncCondition`); tiny MLP maneuver policy |
+| Tools & Training | `dmsTune.ts`, `dmsEvents.ts`, `dmsRecorder.ts`, `dmsBatch.ts`, `dmsRealism.ts`, `scripts/dms-batch.ts`, `scripts/dms-train*.mjs`, `scripts/dms-optimize*.mjs` | see [TOOLS.md](TOOLS.md) |
 | World | `environmentReaction.ts`, `character.ts` | walk-up-stairs, hand-out-at-wall, hop-over-low-things, stand-up |
 | Lab | `examples/features/active-ragdoll/` (`main.ts`, `fineMotorInspector.ts`, `dmsTuner.ts`, `studio.ts`) | sandbox, Fine Motor Inspector, Tuner, Studio |
 

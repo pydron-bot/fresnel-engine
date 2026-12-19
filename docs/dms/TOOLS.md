@@ -17,11 +17,13 @@ dms.tunables.toJSON();                // only what you changed
 `npm run dms:batch -- --list` prints every key. Groups: the behavior settings (`general`, `windmill`, `arms`, `lean`,
 `headLook`, `shot`, `catchFall`, `electrocute`, `onFire`, `writhe`, `getUp`, `rollUp`, `relax`, `smartFall`, `teeter`,
 `collision`, `fallOverWall`, `grab`, `carried`, `underwater`), plus `supervisor`, `balance`, `bullets`, `bulletsExtra`,
-`shotArms`, `injuredArm`, `pointGun`, `fallOverWallConfig`, `collisionReaction`, `sense` and `blend.<behavior>`.
+`shotArms`, `injuredArm`, `pointGun`, `fallOverWallConfig`, `collisionReaction`, `anticipation`, `sense` and `blend.<behavior>`.
 Changed settings survive `resetCharacterState()`.
 
 ## Live, in the lab (`examples/features/active-ragdoll`)
 
+- **Simplified phone view** (`📱 Simple` / `⚙ Full` pill, `?view=simple|full`, auto-enabled on touch phones): compact 2-row
+  bottom dock with preset picker, Run/Reset, Shove, Shot, Threat, Stairs, R3 0-Assist, and Stick toggles.
 - **Tuner** (pill or `T`): sliders for every setting (hover for the description, double-click to reset, `•` = changed,
   JSON export / import, *Copy batch command*); timeline **graphs** (active behaviors, balance state, capture point vs
   step trigger, pelvis height, joint heatmap of target error or torque load); the **event log**
@@ -86,11 +88,26 @@ figures and conversions are in [DATA_SOURCES.md](DATA_SOURCES.md).
 
 ## Reference clips (BVH)
 
-`parseBvhClip(text)` (`src/physics/bvhRetarget.ts`) loads a BVH clip and retargets it onto the 15 bodies / 14 joints.
+`parseBvhClip(text)` (`src/physics/bvhRetarget.ts`) loads a BVH clip and retargets it onto the 21 bodies / 20 joints.
 `clip.sampleJointQuats(t, out)` gives joint-local quaternions (the same quantity as `captureDmsPose`), `clip.samplePose(t)`
 a `DmsPose`, and `clip.compare(rig, reference)` the per-joint geodesic angle error (rad) and RMS of a live rig.
 In the lab, Studio → A/B compare → "Reference clip (BVH)": drop or pick a `.bvh`; it plays as A, and B's per-joint error
 against it is listed live. Use "facing" if the clip walks off the wrong way; `clip.missing` lists bodies with no bone.
+
+## Automated training & procedural optimization (`dms:train`, `dms:optimize`)
+
+- **Train R3 zero-assist neural balance** (with optional BVH style/imitation rewards):
+  ```sh
+  npm run dms:train -- --gens 50 --bvh docs/dms/references/athletic-stand.bvh --style-weight 0.35
+  ```
+- **Train R3 zero-assist learned get-up:**
+  ```sh
+  npm run dms:train:getup -- --gens 40
+  ```
+- **Auto-tune any subset of `DmsSupervisor.tunables`** across all CPU cores (with automatic unseen-seed `1001` validation):
+  ```sh
+  npm run dms:optimize -- --groups balance,getUp --gens 20 --out tuned.json
+  ```
 
 ## Sensorimotor delay (`sense.*`)
 
