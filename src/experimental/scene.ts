@@ -7,6 +7,8 @@ export type Triple = [number, number, number];
 export interface SceneNode {
   id: string;
   parent: string | null;
+  /** Stable key into the project asset catalog. Omitted for primitive boxes. */
+  model?: string;
   position: Triple;
   rotation: [number, number, number, number];
   scale: Triple;
@@ -42,6 +44,8 @@ export function encodeScene(doc: SceneDocument) {
       n.scale.some((v) => v <= 0)
     )
       throw Error('Invalid transform');
+    if (n.model !== undefined && (typeof n.model !== 'string' || !n.model.trim()))
+      throw Error('Invalid model reference');
     const s = n.surface;
     if (
       typeof s?.color !== 'string' ||
