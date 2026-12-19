@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.34.2
+
+### Fix iPhone / iPad BVH file `onchange` not firing in Studio A/B Compare
+- **DOM-attached file input (`examples/features/active-ragdoll/studio.ts`):** Replaced the detached `<input type="file">` created inside `onclick` (which iOS WebKit can garbage-collect while the native Files sheet is open, silently dropping `onchange`) with a permanent DOM-attached `<input type="file">` inside a `<label>` button, plus immediate `Loading …` feedback and a `FileReader` fallback.
+
 ## 7.34.1
 
 ### Fix iPhone / iPad BVH file picker in Studio A/B Compare

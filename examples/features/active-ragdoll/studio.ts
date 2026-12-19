@@ -1223,18 +1223,21 @@ export class DmsStudio {
       const f = e.dataTransfer?.files?.[0];
       if (f) void this.loadReferenceFile(f);
     };
-    const pick = this.button('Open .bvh…', () => {
-      const inp = el('input');
-      inp.type = 'file';
-      // Do NOT set `accept=".bvh,text/plain"`: iOS/iPadOS has no registered UTI for `.bvh`, so
-      // `UIDocumentPickerViewController` greys out every `.bvh` file when `accept` is set.
-      // `loadReferenceFile()` validates and reports a clean error if a non-BVH file is chosen.
-      inp.onchange = () => {
-        const f = inp.files?.[0];
-        if (f) void this.loadReferenceFile(f);
-      };
-      inp.click();
-    }, 'Load a BVH motion-capture clip (CMU, Mixamo, Biovision or OpenSim bone names)');
+    // Use a real DOM-attached <input type="file"> inside a <label> button: on iOS WebKit, a detached
+    // `<input>` created inside an onclick handler can be garbage-collected while the Files sheet is
+    // open, causing `onchange` to never fire. Also omit `accept` because iOS has no UTI for `.bvh`.
+    const fileInp = el('input');
+    fileInp.type = 'file';
+    fileInp.style.cssText = 'position:absolute;width:1px;height:1px;opacity:0;pointer-events:none';
+    fileInp.onchange = () => {
+      const f = fileInp.files?.[0];
+      fileInp.value = '';
+      if (f) void this.loadReferenceFile(f);
+    };
+    const pick = el('label', 'st-btn', 'Open .bvh…');
+    pick.title = 'Load a BVH motion-capture clip (CMU, Mixamo, Biovision or OpenSim bone names)';
+    pick.style.cssText = 'position:relative;display:inline-flex;align-items:center;justify-content:center;cursor:pointer';
+    pick.append(fileInp);
     const yaw = el('select');
     for (const d of [0, 90, 180, 270]) {
       const op = el('option', undefined, `facing +${d}°`);
@@ -1269,8 +1272,17 @@ export class DmsStudio {
   }
 
   private async loadReferenceFile(f: File): Promise<void> {
+    if (this.refInfo) this.refInfo.textContent = `Loading ${f.name}…`;
     try {
-      this.setReference(await f.text(), f.name);
+      const text = typeof f.text === 'function'
+        ? await f.text()
+        : await new Promise<string>((res, rej) => {
+            const r = new FileReader();
+            r.onload = () => res(String(r.result ?? ''));
+            r.onerror = () => rej(r.error ?? new Error('FileReader failed'));
+            r.readAsText(f);
+          });
+      this.setReference(text, f.name);
     } catch (err) {
       if (this.refInfo) this.refInfo.textContent = `Could not load ${f.name}: ${(err as Error).message}`;
     }
