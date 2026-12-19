@@ -139,6 +139,105 @@ describe('SceneManager', () => {
     sm.dispose();
     expect(log).toEqual(['enter:a', 'exit:a', 'dispose:a', 'dispose:b']);
   });
+
+  it('S1: transitionTo returns null without exiting active scene if target is unregistered or replaced during load', async () => {
+    // 1. Unregister target during load
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      let resolveB!: () => void;
+      let aborted = false;
+      const b = mk('b', log, {
+        load: (_ctx, signal) => new Promise<void>((r) => {
+          signal.addEventListener('abort', () => { aborted = true; });
+          resolveB = r;
+        }),
+      });
+      sm.register(mk('a', log)).register(b);
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.unregister('b');
+      expect(aborted).toBe(true);
+      resolveB();
+      expect(await p).toBeNull();
+      expect(sm.currentId).toBe('a');
+      expect(sm.historyIds).toEqual([]);
+      expect(log).toEqual(['enter:a', 'dispose:b']);
+    }
+
+    // 2. Unregister and re-register under the same id during load
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      let resolveOld!: () => void;
+      const oldB = mk('b', log, { load: () => new Promise<void>((r) => { resolveOld = r; }) });
+      const newB = mk('b', log, { onEnter: () => log.push('enter:newB') });
+      sm.register(mk('a', log)).register(oldB);
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.unregister('b');
+      sm.register(newB);
+      resolveOld();
+      expect(await p).toBeNull();
+      expect(sm.currentId).toBe('a');
+      expect(log).toEqual(['enter:a', 'dispose:b']);
+    }
+
+    // 3. Unrelated unregister does not cancel pending transition; history stays correct
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      let resolveB!: () => void;
+      sm.register(mk('a', log)).register(mk('b', log, { load: () => new Promise<void>((r) => { resolveB = r; }) })).register(mk('d', log));
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.unregister('d');
+      resolveB();
+      expect((await p)?.id).toBe('b');
+      expect(sm.historyIds).toEqual(['a']);
+    }
+
+    // 4. Dispose during load resolves null without entering; genuine load rejection propagates and keeps A active
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      let resolveB!: () => void;
+      sm.register(mk('a', log)).register(mk('b', log, { load: () => new Promise<void>((r) => { resolveB = r; }) }));
+      sm.switchTo('a');
+      const p = sm.transitionTo('b');
+      sm.dispose();
+      resolveB();
+      expect(await p).toBeNull();
+      expect(log).toEqual(['enter:a', 'exit:a', 'dispose:a', 'dispose:b']);
+    }
+    {
+      const log: string[] = [];
+      const sm = new SceneManager();
+      sm.register(mk('a', log)).register(mk('b', log, { load: async () => { throw new Error('load-failed'); } }));
+      sm.switchTo('a');
+      await expect(sm.transitionTo('b')).rejects.toThrow('load-failed');
+      expect(sm.currentId).toBe('a');
+      expect(sm.historyIds).toEqual([]);
+    }
+  });
+
+  it('S1: queued switch skips target if unregistered or replaced before queue drain', () => {
+    const log: string[] = [];
+    const sm = new SceneManager();
+    const oldB = mk('b', log, { onEnter: () => log.push('enter:oldB') });
+    const newB = mk('b', log, { onEnter: () => log.push('enter:newB') });
+    sm.register(mk('a', log, {
+      onEnter: () => {
+        log.push('enter:a');
+        sm.switchTo('b'); // queued while busy entering a
+        sm.unregister('b');
+        sm.register(newB);
+      },
+    })).register(oldB);
+    expect(sm.switchTo('a')?.id).toBe('a');
+    expect(sm.currentId).toBe('a');
+    expect(log).toEqual(['enter:a', 'dispose:b']);
+  });
 });
 
 describe('SaveStore', () => {

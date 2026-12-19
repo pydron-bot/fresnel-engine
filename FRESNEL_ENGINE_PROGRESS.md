@@ -14,7 +14,7 @@
 | M2 — Assistance budgets, coverage & scoring | **DONE** | `4fed0b4` | Separate work/impulse/angular budgets, `--subset`, `--strict-zero`, coverage statuses, rise failures, passing-to-null guard |
 | M3 — Shared support sensing & platform recovery | **DONE** | (this commit) | Non-allocating `dmsSupportAt` / `dmsSupportUnderBody`; auto get-up on raised box matches terrain 1:1; teeter stays 12/12 |
 | M4 — Controlled behavior experiments | pending | — | Next up (plus independent S1) |
-| S1 — SceneManager transition race fix | pending | — | Independent fix |
+| S1 — SceneManager transition race fix | **DONE** | (this commit) | Identity check + abort on unregister + guarded queue drain; 16/16 `coreRuntime` tests pass |
 | M5 — Locomotion, contact interactions, body variation, traces | pending | — | — |
 | E1–E3 — Benchmark, refactor extraction, API/pipeline checks | pending | — | — |
 
@@ -122,5 +122,18 @@ Direct supervisor control (`autoGetUp: false`, 10 s, yaw 0/1/2 rad):
 - Teeter saves: `withTeeter = 12/12`, `withoutTeeter = 0/12` (zero regression).
 - `tests/dmsSupport.test.ts` (4/4), `tests/dmsExtendedBehaviors.test.ts` (29/29), `tests/dmsTransitions.test.ts` (1/1).
 
+## S1 — SceneManager Transition Race Fix
+
+### Changes
+- `src/core/sceneManager.ts`:
+  - Tracked `loadTarget` alongside `loadAbort`; `unregister(id)` aborts the pending load when the target scene matches.
+  - Guarded `loadAbort` clearing by identity (`if (this.loadAbort === abort)`) so stale completions or rejections never clear a newer transition.
+  - Re-validated `this.scenes.get(id) === next` after `await next.load(...)` and before queue drain (capturing the target `GameScene` instance in `Pending`).
+  - Stale transitions resolve to `null` without exiting the active scene or touching history; genuine load errors still reject and leave the active scene running.
+- `tests/coreRuntime.test.ts`: Added tests for unregister during load, unregister + re-register under same id, unrelated unregister, dispose during load, genuine load rejection, history correctness, and queued switch replacement before drain.
+
+### Verification
+- `npm test -- tests/coreRuntime.test.ts`: 16/16 passed.
+
 ## Next Step
-- Complete independent `S1` (`SceneManager.transitionTo` race fix), then run `M4` controlled experiments (balance, falling, recovery, opt-in profiles) on held-out seeds.
+- Run `M4` controlled experiments (balance, falling, recovery, opt-in controller profiles) on disjoint held-out seeds (`>= 24` cases per scenario/mode).
