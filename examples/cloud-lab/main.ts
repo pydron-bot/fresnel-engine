@@ -1162,12 +1162,20 @@ if (params.get('scene')) observer.play(params.get('scene')!);
 else if (params.get('observe') === '1') observer.start();
 
 let frames = 0;
-let last = performance.now();
+// Sample one clock only. The first rAF timestamp can predate shader initialization.
+let last: number | undefined;
 let ema = 16.7;
+document.addEventListener('visibilitychange', () => { last = undefined; });
 function frame(now: number): void {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  if (last === undefined || now <= last) {
+    last = now;
+    requestAnimationFrame(frame);
+    return;
+  }
+  const frameMs = now - last;
   last = now;
-  ema += ((dt * 1000) - ema) * 0.05;
+  const dt = Math.min(0.1, frameMs / 1000);
+  ema += (frameMs - ema) * 0.05;
   if (frameNo++ % 15 === 0) {
     moonInfo.textContent = `${sky.dateTime.toISOString().slice(0, 16).replace('T', ' ')} UTC · ${sky.moonPhaseName}, ${(sky.moonIllumination * 100).toFixed(0)}% lit · moon ${(Math.asin(sky.moonDir.y) * 57.3).toFixed(0)}° up`;
     // 6.19: planets above the horizon, comets, showers, eclipse.
@@ -1205,7 +1213,7 @@ function frame(now: number): void {
     sky.sunOverride = null;
   }
   fly(dt);
-  frameTimes.push(dt * 1000);
+  frameTimes.push(frameMs);
   if (frameTimes.length > 240) frameTimes.splice(0, 120);
   wrapCloudNode();
   wrapFarFogNode();

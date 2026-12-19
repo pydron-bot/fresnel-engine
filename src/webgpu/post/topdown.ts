@@ -107,7 +107,7 @@ export function buildWorldOcclusion(): WorldOcclusion {
   // Pack finite-clamped top-down lit colour (.rgb) and world height (.a) into fallbackRT.
   const packMat = new THREE.NodeMaterial();
   packMat.fragmentNode = Fn(() => {
-    const c = texture(topColorRT.texture, uv()).rgb;
+    const c = texture(topColorRT.texture, uv()).rgb.toVar();
     const t = c.r.add(c.g).add(c.b);
     const safeC = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), clamp(c, 0, 6.0), vec3(0));
     const h = texture(heightSmallRT.texture, uv()).r;

@@ -62,7 +62,7 @@ export function buildProbe(opts: ProbeOptions): Probe {
   clampMat.side = THREE.BackSide;
   clampMat.depthTest = clampMat.depthWrite = false;
   clampMat.colorNode = Fn(() => {
-    const c = cubeTexture(rawRT.texture, positionLocal).rgb;
+    const c = cubeTexture(rawRT.texture, positionLocal).rgb.toVar();
     const t = c.r.add(c.g).add(c.b);
     const v = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), clamp(c, 0, 6.0e4), vec3(0)).toVar();
     const m = max(max(v.r, v.g), v.b);

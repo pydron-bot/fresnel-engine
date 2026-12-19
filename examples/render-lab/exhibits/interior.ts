@@ -217,7 +217,7 @@ export function buildPavilionInterior(
     return vec4(dropNrm.x, dropNrm.y, wipeMask, mist);
   })().toVar('wRainData');
 
-  const dropNrm = rainData.xy;
+  // Read x and y directly. Nested WGSL swizzles (rainData.xy.x) fail on some Tint backends.
   const mist = rainData.w;
 
   // Ray–box interior mapping emissive pass (single `Fn` returning `vec3`)
@@ -232,7 +232,7 @@ export function buildPavilionInterior(
     // local right (+u) = -X, local up (+v) = +Y, inward room depth (+z_room) = +Z
     const ro = vec3(uv.x.mul(2.0).sub(1.0), uv.y.mul(2.0).sub(1.0), float(0.0)).toVar();
     // Refract view ray through curved rain droplets on glass
-    const rd = normalize(vec3(V.x.negate().add(dropNrm.x.mul(1.9)), V.y.add(dropNrm.y.mul(1.9)), max(V.z, 0.04))).toVar();
+    const rd = normalize(vec3(V.x.negate().add(rainData.x.mul(1.9)), V.y.add(rainData.y.mul(1.9)), max(V.z, 0.04))).toVar();
 
     const roomDepth = float(1.45);
     const camF = float(1.34); // maps back wall [-1,1] onto [0.26..0.74] of interior-tavern.webp
@@ -277,7 +277,7 @@ export function buildPavilionInterior(
   })();
 
   // Perturbed view-space normal for crisp specular glints on rain droplets + flat muntin frame
-  const dropWorldN = normalize(vec3(dropNrm.x.mul(-4.5), dropNrm.y.mul(4.5), float(-1.0)));
+  const dropWorldN = normalize(vec3(rainData.x.mul(-4.5), rainData.y.mul(4.5), float(-1.0)));
   const finalWorldN = normalize(mix(dropWorldN, vec3(0, 0, -1), barMask));
 
   mat.colorNode = vec4(mix(vec3(0.04, 0.05, 0.06), vec3(0.10, 0.09, 0.08), barMask), 1.0);
