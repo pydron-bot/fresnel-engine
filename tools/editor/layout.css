@@ -387,7 +387,17 @@ header > * {
   body[data-panel='inspect'] #props {
     display: block;
   }
+  #probe,
+  #snapshot {
+    flex: none;
+    min-height: 36px;
+    padding: 6px 9px;
+  }
   #perf {
+    flex: 0 0 auto;
+    max-width: calc(100% - 120px);
+    overflow: hidden;
+    text-overflow: ellipsis;
     font-size: 11px;
   }
   #msg {

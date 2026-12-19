@@ -107,6 +107,9 @@ try {
   assert.equal(frame.filter, 'selected');
   assert.deepEqual(frame.shapes.map((s) => s.id), ['-2/0']);
   await page.selectOption('#probeFilter', 'hit');
+  for (const selector of ['#probe', '#snapshot']) {
+    assert.ok(await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth));
+  }
   await shot('studio-physics');
   await page.click('#play');
   assert.ok(await page.isHidden('#probePanel'));
@@ -127,6 +130,12 @@ try {
         ([selector, initial]) => document.querySelector(selector).textContent !== initial,
         [selector, await page.textContent(selector)],
       );
+      if (name === 'tethered') {
+        await page.waitForFunction(
+          (selector) => document.querySelector(selector).textContent.includes('(240/240)'),
+          selector,
+        );
+      }
       console.log(name, await page.textContent(selector));
       await page.waitForTimeout(1400);
       await shot(name);
