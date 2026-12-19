@@ -838,10 +838,10 @@ class CatchFallBehavior implements DmsBehavior {
       const mHead = motors[J.HEAD];
       mNeck.worldSpace = false;
       mHead.worldSpace = false;
-      mNeck.targetQuat.setFromEuler(this.euler.set(0.32, 0, 0, 'YXZ'));
+      mNeck.targetQuat.setFromEuler(this.euler.set(0.40, 0, 0, 'YXZ'));
       mHead.targetQuat.setFromEuler(this.euler.set(ct.headTuck, 0, 0, 'YXZ'));
-      mNeck.strength = 0.65;
-      mHead.strength = 0.72;
+      mNeck.strength = 0.85;
+      mHead.strength = 0.88;
 
       // 2. Torso slight protective curl (`bodyFoetal` / `braceForImpact`)
       for (const idx of SPINE_CHEST) {
@@ -1598,6 +1598,7 @@ const BALANCE_SPECS: { readonly [K in keyof BalanceConfig]?: DmsTunableSpec } = 
   cdCoronal: spec('Step gain side (pos)', 0, 2, 'rad/m', 'SIMBICON sideways foot placement per metre of COM offset.'),
   cvCoronal: spec('Step gain side (vel)', 0, 1, 'rad/(m/s)', 'SIMBICON sideways foot placement per m/s of COM velocity.'),
   liftDuration: spec('Lift time', 0.03, 0.5, 's', 'Swing-foot lift before extending to plant.'),
+  apaDuration: spec('APA unload time', 0, 0.35, 's', 'Anticipatory Postural Adjustment weight-shift onto stance leg before lifting swing foot.'),
   maxPlantDuration: spec('Max plant time', 0.05, 1, 's', 'Longest plant phase before forcing the step switch.'),
   fallPelvisHeight: spec('Fall pelvis height', 0.2, 0.8, 'm', 'Pelvis height below which balance gives up.'),
   fallUprightDot: spec('Fall upright', 0, 0.9, '', 'Torso uprightness (up·Y) below which balance gives up.'),

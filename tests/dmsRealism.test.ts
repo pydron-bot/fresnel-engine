@@ -117,4 +117,17 @@ describe('DMS realism score', () => {
     const worse = { ...base, score: 0, metrics: [{ ...base.metrics[0], value: 4.2, inRange: false }, base.metrics[1]] };
     expect(compareDmsRealism(worse, base).map((r) => r.what).sort()).toEqual(['riseTime', 'score']);
   });
+
+  it('APA weight-shift unloading (balance.apaDuration) delays step onset vs instant lift', () => {
+    let checked = 0;
+    for (let seed = 1; seed <= 12 && checked === 0; seed++) {
+      const noApa = runDmsPushProbe(seed, { tune: { 'balance.apaDuration': 0 } });
+      if (noApa.stepOnset === null) continue;
+      const withApa = runDmsPushProbe(seed, { tune: { 'balance.apaDuration': 0.21 } });
+      if (withApa.stepOnset === null) continue;
+      expect(withApa.stepOnset).toBeGreaterThan(noApa.stepOnset + 0.05);
+      checked++;
+    }
+    expect(checked).toBe(1);
+  });
 });

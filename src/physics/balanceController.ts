@@ -90,6 +90,12 @@ export interface BalanceConfig {
   hipsOffsetMax: number;
   /** Seconds the COM must stay captured over planted feet before a stepping character counts as standing. Default `0.12`. */
   recoverHoldTime: number;
+  /**
+   * Anticipatory Postural Adjustment (APA) weight-shift unloading time (s) before lifting the swing foot on a
+   * protective step. Real humans shift weight onto the stance leg (~0.15–0.25 s) before swing-foot liftoff;
+   * shortened automatically for high-speed emergency shoves. `0` disables APA. Default `0.18`.
+   */
+  apaDuration: number;
 }
 
 export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
@@ -98,10 +104,10 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   leanRoll: 0,
   stepTriggerDist: 0.15,
   recoverDist: 0.12,
-  cdSagittal: 0.55,
-  cvSagittal: 0.24,
-  cdCoronal: 0.50,
-  cvCoronal: 0.22,
+  cdSagittal: 0.68,
+  cvSagittal: 0.30,
+  cdCoronal: 0.54,
+  cvCoronal: 0.25,
   liftDuration: 0.13,
   maxPlantDuration: 0.28,
   fallPelvisHeight: 0.48,
@@ -114,6 +120,7 @@ export const DEFAULT_BALANCE_CONFIG: BalanceConfig = {
   quietSettleTime: 0.3,
   hipsOffsetMax: 0.12,
   recoverHoldTime: 0.12,
+  apaDuration: 0.21,
 };
 
 export interface BalanceTelemetry {
@@ -343,6 +350,11 @@ export class BalanceController {
   /** Per-leg injury [0..1] fed from R5 `DmsCondition` (0 = healthy); biases stepping to the healthy leg. */
   private leftLegDamage = 0;
   private rightLegDamage = 0;
+  /** Biomechanical APA (Anticipatory Postural Adjustment) weight-shift unloading state before swing-foot lift. */
+  private apaActive = false;
+  private apaTimer = 0;
+  private apaLiftLeft = true;
+  private apaProgress = 0;
   /** Postural sway offset of the standing COM target (world x / z, m) and its random stream. */
   private swayX = 0;
   private swayZ = 0;
@@ -418,6 +430,9 @@ export class BalanceController {
     this.hipsX = this.hipsZ = this.blockX = this.blockZ = this.extraPitch = this.extraRoll = this.crouch = 0;
     this.reqHipsX = this.reqHipsZ = this.reqBlockX = this.reqBlockZ = this.reqLeanPitch = this.reqLeanRoll = this.reqCrouch = 0;
     this.leftLegDamage = this.rightLegDamage = 0;
+    this.apaActive = false;
+    this.apaTimer = 0;
+    this.apaProgress = 0;
     this.lastIcpOffset = 0;
     this.lastUprightDot = 1;
     this.lastPelvisHeight = 0.92;
@@ -633,7 +648,35 @@ export class BalanceController {
         (this.blockX !== 0 || this.blockZ !== 0) && pIcp > 1e-6 &&
         (relX * this.blockX + relZ * this.blockZ) / pIcp > 0.3 &&
         pIcp < this.config.stepTriggerDist * 2.5;
-      if (!blocked && (pIcp > trigger || pSpeed > speedTrigger)) {
+      const stepWanted = !blocked && (pIcp > trigger || pSpeed > speedTrigger);
+      if (this.apaActive) {
+        // Biomechanical APA weight-shift unloading: shift hips onto the stance leg before liftoff.
+        // Shorten proportionally on urgent high-speed shoves so violent pushes catch cleanly.
+        const urgency = THREE.MathUtils.clamp(1 - (pSpeed - 0.95) * 1.1, 0.15, 1.0);
+        const effApa = Math.max(0, this.config.apaDuration) * urgency;
+        this.apaTimer += safeDt;
+        this.apaProgress = effApa > 1e-4 ? THREE.MathUtils.clamp(this.apaTimer / effApa, 0, 1) : 1;
+        const stanceLost = !s.leftFootContact || !s.rightFootContact;
+        if (!stepWanted && pIcp < trigger * 0.7 && pSpeed < speedTrigger * 0.7) {
+          // Disturbance damped out during weight shift — abort step smoothly!
+          this.apaActive = false;
+          this.apaTimer = 0;
+          this.apaProgress = 0;
+        } else if (this.apaTimer >= effApa || stanceLost) {
+          this.apaActive = false;
+          this.apaTimer = 0;
+          this.apaProgress = 0;
+          this.gaitPhase = this.apaLiftLeft ? 0 : 2;
+          this.phaseTime = 0;
+          this.stepCount = 1;
+          this.stableTime = 0;
+          this.state = pIcp > this.config.stepTriggerDist * 2.1 || pSpeed > 1.5 ? 'stumbling' : 'stepping';
+          this.because(
+            pIcp > trigger ? `capture point ${pIcp.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
+              : `COM speed ${pSpeed.toFixed(2)} m/s > ${speedTrigger} m/s`,
+          );
+        }
+      } else if (stepWanted) {
         // Choose swing foot: step with the foot on the side of the lean/push (or whichever foot is off ground).
         // R5: when one leg is injured, bias stepping so the healthy leg catches the stumble first.
         let liftLeft: boolean;
@@ -644,15 +687,22 @@ export class BalanceController {
           liftLeft = pIcpLeft + legBias >= 0;
         }
 
-        this.gaitPhase = liftLeft ? 0 : 2;
-        this.phaseTime = 0;
-        this.stepCount = 1;
-        this.stableTime = 0;
-        this.state = pIcp > this.config.stepTriggerDist * 2.1 || pSpeed > 1.5 ? 'stumbling' : 'stepping';
-        this.because(
-          pIcp > trigger ? `capture point ${pIcp.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
-            : `COM speed ${pSpeed.toFixed(2)} m/s > ${speedTrigger} m/s`,
-        );
+        if (this.config.apaDuration > 0 && s.leftFootContact && s.rightFootContact) {
+          this.apaActive = true;
+          this.apaTimer = 0;
+          this.apaLiftLeft = liftLeft;
+          this.apaProgress = 0;
+        } else {
+          this.gaitPhase = liftLeft ? 0 : 2;
+          this.phaseTime = 0;
+          this.stepCount = 1;
+          this.stableTime = 0;
+          this.state = pIcp > this.config.stepTriggerDist * 2.1 || pSpeed > 1.5 ? 'stumbling' : 'stepping';
+          this.because(
+            pIcp > trigger ? `capture point ${pIcp.toFixed(2)} m > step trigger ${trigger.toFixed(2)} m`
+              : `COM speed ${pSpeed.toFixed(2)} m/s > ${speedTrigger} m/s`,
+          );
+        }
       }
     } else {
       const { offset: icpOffset, speed: comSpeedXZ } = volPerceived;
@@ -829,8 +879,12 @@ export class BalanceController {
     // horizontal COM restoring force toward the support centre (clamped to 180 N, not routed through foot
     // friction). The rig applies both inside its substeps, so they act as forces, not once-per-frame kicks.
     const assist = this.assistScale();
+    // During APA unloading, shift horizontal target laterally toward the stance leg to unload the swing foot.
+    const apaShiftLat = this.apaActive ? (this.apaLiftLeft ? -0.048 : 0.048) * this.apaProgress : 0;
+    const apaShiftX = this.vLeft.x * apaShiftLat;
+    const apaShiftZ = this.vLeft.z * apaShiftLat;
     if (assist > 0 && rig.applyGroundedBalanceAssist(qPelvisWorld, dt, 1600 * assist, 44 * assist, targetPelvisY, 260 * assist, 64 * assist, this.config.assistMaxTorque)) {
-      rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX + this.swayX, s.supportCenter.z + this.hipsZ + this.swayZ, 240 * assist, 65 * assist, 180 * assist);
+      rig.setGroundedHorizontalAssist(s.supportCenter.x + this.hipsX + this.swayX + apaShiftX, s.supportCenter.z + this.hipsZ + this.swayZ + apaShiftZ, 240 * assist, 65 * assist, 180 * assist);
     }
 
     // Hips hold neutral straight legs locally under the upright pelvis (plus crouch flexion when requested)
@@ -847,14 +901,15 @@ export class BalanceController {
       m.maxTorque = 240;
     }
 
-    // Slight natural knee flexion (plus R5 subtle knee buckle on an injured leg)
+    // Slight natural knee flexion (plus R5 subtle knee buckle on an injured leg, and APA swing-knee unlock)
     for (let si = 0; si < KNEES.length; si++) {
       const kneeIdx = KNEES[si];
       const dmg = si === 0 ? this.leftLegDamage : this.rightLegDamage;
+      const apaUnlock = this.apaActive && ((si === 0) === this.apaLiftLeft) ? 0.22 * this.apaProgress : 0;
       const m = motors[kneeIdx];
       m.worldSpace = false;
       m.driveParentWorld = false;
-      m.targetQuat.setFromEuler(this.euler.set(crouchKnee + (dmg > 0.25 ? (dmg - 0.25) * 0.35 : 0), 0, 0, 'YXZ'));
+      m.targetQuat.setFromEuler(this.euler.set(crouchKnee + apaUnlock + (dmg > 0.25 ? (dmg - 0.25) * 0.35 : 0), 0, 0, 'YXZ'));
       m.strength = 0.85;
       m.damping = 0.42;
       m.maxTorque = 200;

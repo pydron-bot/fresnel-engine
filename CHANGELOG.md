@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.33.0
+
+### DMS biomechanical realism push (APA weight-shift unloading, head protection & 60% realism score)
+- **Anticipatory Postural Adjustment (`src/physics/balanceController.ts`, `src/physics/dmsSupervisor.ts`):** Added a biomechanical weight-shift unloading phase (`balance.apaDuration`, default `0.21 s`, exposed in Tuner) before swing-foot liftoff: the character shifts weight onto the stance leg and unlocks the swing knee before stepping (scaling down automatically for urgent high-speed shoves, and aborting smoothly if the disturbance damps out). Raises `step onset` from `0.22 s → 0.47 s`, brings `fall threshold` (`1.51 m/s`) into human range (`1.30–1.65 m/s`), and improves `shove` stability from `92 % → 100 %` (end jitter `0.36 → 0.03`, assist `677 → 501 J`).
+- **Protective chin-tuck & human get-up pacing (`src/physics/dmsSupervisor.ts`, `src/physics/dmsTune.ts`):** Added neck/head co-contraction (`0.55`) and firmer chin-tuck in `CatchFallBehavior` (lowering p90 `head impact speed` from `4.91 → 4.29 m/s`, now in human range `2.0–4.5 m/s`) and tuned `getUp.pushUpTime` / `rollMaxTime` so `rise time` lands at `3.08 s` (human range `3.0–4.5 s`).
+- **Baselines & tests (`docs/dms-baseline.json`, `docs/dms-realism-baseline.json`, `tests/dmsRealism.test.ts`):** Realism score doubled from **30 % (3/10)** to **60 % (6/10 in range)** with **100 % stability across all 5 scenarios** (and 96–100 % on unseen seed `1001`).
+
 ## 7.32.4
 
 ### In-depth junior-developer DMS Guide with 4 end-to-end worked examples

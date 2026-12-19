@@ -223,7 +223,7 @@ describe('BalanceController — sensorimotor delay (realism plan Phase 1)', () =
     const frames = (stepDelay: number) => {
       const rig = new ArticulatedHumanoid();
       rig.resetStanding(0, 0, 0, 0);
-      const bal = new BalanceController(rig, {}, { stepDelay, voluntaryDelay: 0, noise: 0 });
+      const bal = new BalanceController(rig, { apaDuration: 0 }, { stepDelay, voluntaryDelay: 0, noise: 0 });
       for (let i = 0; i < 90; i++) {
         bal.update(rig, 1 / 60);
         rig.step(1 / 60, { heightAt: () => 0 });
