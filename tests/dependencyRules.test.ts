@@ -59,6 +59,7 @@ const KIT_URBAN = new Set([
 
 const KIT_VEHICLES = new Set([
   'kits/vehicles/index.ts',
+  'kits/vehicles/vehicleReplay.ts',
   'ai/autopilot.ts',
   'assets/carPbrMaps.ts',
   'assets/carShading.ts',
