@@ -133,6 +133,17 @@ export function resolveCircleVsObb(
   };
 }
 
+/** One actual solver correction. The point and outward normal lie in the XZ footprint plane. */
+export interface CircleContact {
+  id: string;
+  x: number;
+  z: number;
+  normalX: number;
+  normalZ: number;
+  penetration: number;
+  pass: number;
+}
+
 export interface ResolveResult {
   x: number;
   z: number;
@@ -512,8 +523,14 @@ export class CollisionWorld {
    * Resolve a moving circle `(x, z, radius)` against all nearby boxes and circles.
    * Performs up to 5 relaxation passes for clean multi-wall corner sliding.
    * Pass `out` to write the result into a reusable object instead of allocating one.
+   * Optional contact output is cleared on entry. Each entry records the touching point
+   * immediately after its correction, before later walls or relaxation passes can move it.
    */
-  resolveCircle(x: number, z: number, radius: number, tags?: readonly string[], out?: ResolveResult): ResolveResult {
+  resolveCircle(
+    x: number, z: number, radius: number,
+    tags?: readonly string[], out?: ResolveResult, contacts?: CircleContact[],
+  ): ResolveResult {
+    if (contacts) contacts.length = 0;
     const filter = tags;
     let rx = x;
     let rz = z;
@@ -540,6 +557,10 @@ export class CollisionWorld {
             const cnz = d > 1e-6 ? dz / d : 0;
             rx += cnx * push;
             rz += cnz * push;
+            contacts?.push({
+              id: c.id, x: rx - cnx * radius, z: rz - cnz * radius,
+              normalX: cnx, normalZ: cnz, penetration: push, pass,
+            });
             moved = true;
             hit = true;
             if (push > maxPen) {
@@ -586,6 +607,10 @@ export class CollisionWorld {
             const cnz = -lnx * c.sin + lnz * c.cos;
             rx += cnx * push;
             rz += cnz * push;
+            contacts?.push({
+              id: c.id, x: rx - cnx * radius, z: rz - cnz * radius,
+              normalX: cnx, normalZ: cnz, penetration: push, pass,
+            });
             moved = true;
             hit = true;
             if (push > maxPen) {
@@ -626,6 +651,10 @@ export class CollisionWorld {
             }
             rx += cnx * push;
             rz += cnz * push;
+            contacts?.push({
+              id: c.id, x: rx - cnx * radius, z: rz - cnz * radius,
+              normalX: cnx, normalZ: cnz, penetration: push, pass,
+            });
             moved = true;
             hit = true;
             if (push > maxPen) {

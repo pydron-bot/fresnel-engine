@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
 import { fileURLToPath } from 'node:url';
@@ -68,6 +69,65 @@ try {
   await page.selectOption('#quality', 'low');
   await page.selectOption('#quality', 'phone');
   assert.equal(await width(), originalWidth);
+  await page.click('#collider');
+  await page.click('#handles');
+  assert.ok(await page.isDisabled('#rotate'));
+  assert.equal(await page.textContent('#translate'), 'Offset');
+  await page.click('#focus');
+  const startRect = await page.locator('canvas').boundingBox();
+  const mx = startRect.x + startRect.width / 2,
+    my = startRect.y + startRect.height / 2;
+  const dragHandle = async (cancel = false) => {
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
+    );
+    await page.mouse.move(mx + 3, my + 3);
+    await page.mouse.down();
+    await page.mouse.move(mx + 32, my + 18, { steps: 6 });
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+  };
+  const offset = page.getByLabel('offset X');
+  await dragHandle();
+  const delta = await offset.inputValue();
+  assert.notEqual(delta, '0');
+  assert.equal(await page.locator('#props input').first().inputValue(), '0');
+  await page.click('#undo');
+  assert.equal(await offset.inputValue(), '0');
+  await page.click('#redo');
+  assert.equal(await offset.inputValue(), delta);
+  await page.click('#undo');
+  await dragHandle(true);
+  assert.equal(await offset.inputValue(), '0');
+  await page.click('#scale');
+  await dragHandle();
+  assert.notEqual(await page.getByLabel('size X').inputValue(), '1');
+  assert.equal(await page.locator('#props input').nth(3).inputValue(), '1');
+  await page.click('#undo');
+  assert.equal(await page.getByLabel('size X').inputValue(), '1');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.isDisabled('#rotate'), false);
+  await page.click('#translate');
+  await page.getByLabel('offset Z').fill('4.2');
+  await page.getByLabel('offset Z').blur();
+  await page.click('#play');
+  await page.click('#play');
+  await page.keyboard.down('w');
+  await page.click('#step');
+  await page.keyboard.up('w');
+  await page.click('#probe');
+  assert.match(await page.textContent('#debugInfo'), /XZ contact Box 1/);
+  const [wallHit] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const contact = JSON.parse(await readFile(await wallHit.path(), 'utf8')).contacts[0];
+  assert.equal(contact.id, 'Box 1');
+  assert.equal(contact.normalZ, 1);
+  await page.click('#step');
+  assert.match(await page.textContent('#debugInfo'), /No XZ contact/);
+  await page.click('#stop');
+  await page.click('#undo');
+  await page.click('#undo');
+  assert.equal(await page.locator('#handles').count(), 0);
+  console.log('Collider drag, cancellation, history and contact inspection verified');
   await page.getByLabel('Color pattern').selectOption('bricks');
   await page.keyboard.press('Control+z');
   assert.equal(await page.getByLabel('Color pattern').inputValue(), '');
@@ -246,7 +306,6 @@ try {
   await page.click('#undo');
   await page.click('#redo');
   const [saved] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
-  const { readFile } = await import('node:fs/promises');
   const snapshot = JSON.parse(await readFile(await saved.path(), 'utf8'));
   assert.ok(snapshot.scene.terrain.heights.some((y) => y > -0.5));
   assert.ok(snapshot.scene.terrain.paint.some((c) => c >= 0));
@@ -305,7 +364,10 @@ try {
   const result = JSON.parse(await readFile(await filtered.path(), 'utf8'));
   assert.equal(result.tick, physics.tick + 1);
   assert.equal(result.filter, 'hit');
-  assert.deepEqual(result.shapes.map((shape) => shape.id), result.ray.hit ? [result.ray.hit.id] : []);
+  assert.deepEqual(
+    result.shapes.map((shape) => shape.id),
+    result.ray.hit ? [result.ray.hit.id] : [],
+  );
   await page.setViewportSize({ width: 1100, height: 720 });
   await page.click('#stop');
   const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);

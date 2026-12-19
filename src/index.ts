@@ -233,6 +233,7 @@ export {
   type Collider,
   type BoxCollider,
   type CircleCollider,
+  type CircleContact,
   type OrientedBoxCollider,
   type ResolveResult,
   type RaycastHit,

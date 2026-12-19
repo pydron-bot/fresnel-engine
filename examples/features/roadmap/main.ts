@@ -96,9 +96,22 @@ async function launch() {
     el('client').textContent = result.count + ' / ' + range.document().nodes.length + ' blocks';
     el('packet').textContent = (drop ? 'Dropped ' : '') + result.kind + ' · ' + result.bytes + ' B';
   }
+  function studioLink() {
+    const link = el('editRange') as HTMLAnchorElement;
+    const url = new URL('../../studio/index.html', location.href);
+    url.searchParams.set('sample', 'wall');
+    url.searchParams.set('state', open ? 'open' : 'intact');
+    url.searchParams.set('rain', input('rain').value);
+    for (const key of ['tier', 'backend']) {
+      const value = new URLSearchParams(location.search).get(key);
+      if (value) url.searchParams.set(key, value);
+    }
+    link.href = url.href;
+  }
   function refresh() {
     const { ray, route } = range.inspect();
     open = route.blockedReason === 'none';
+    studioLink();
     input('hit').disabled = open;
     el('ray').textContent = ray.hit ? ray.hit.id + ' · ' + ray.hit.distance.toFixed(2) + ' m' : 'Clear · 6 m';
     el('route').textContent = open ? 'Open · ' + route.waypoints?.length + ' points' : 'Blocked';
@@ -128,6 +141,7 @@ async function launch() {
     setTimeout(() => URL.revokeObjectURL(link.href), 5000);
   };
   input('rain').oninput = () => {
+    studioLink();
     const rain = input('rain').valueAsNumber / 100;
     const weather = roadConditions({ tick: 0, seed: 0, rain, wetness: rain }, 0.6);
     sun.intensity = 3 * weather.sun;

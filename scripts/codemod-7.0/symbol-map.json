@@ -173,6 +173,7 @@
       "CharacterTemplateInput": "fresnel-engine/characters",
       "ChunkPlan": "fresnel-engine/urban",
       "CircleCollider": "fresnel-engine",
+      "CircleContact": "fresnel-engine",
       "CityBlockInfo": "fresnel-engine/urban",
       "CityBuilder": "fresnel-engine/urban",
       "CityBuilderOptions": "fresnel-engine/urban",

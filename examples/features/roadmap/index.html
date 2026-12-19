@@ -10,7 +10,7 @@
   <body>
     <header>
       <a href="../index.html">◩ &nbsp; FRESNEL</a><span>Roadmap lab</span><small>v%VITE_APP_VERSION%</small
-      ><a href="../../studio/index.html">Open Studio ↗</a>
+      ><a id="editRange" href="../../studio/index.html?sample=wall">Edit wall in Studio ↗</a>
     </header>
     <main>
       <section class="stage" aria-label="Interactive 3D test range">
@@ -23,7 +23,7 @@
         <h1>Open a route</h1>
         <p>
           Break the orange support. Watch the scout cross the gap as the collision and navigation data change. Drag
-          to orbit.
+          to orbit. Choose <b>Edit wall in Studio</b> to test the current opening with a one-second walk.
         </p>
         <div class="actions">
           <button id="hit" disabled>Break support</button><button id="reset" disabled>Reset</button>
@@ -74,7 +74,8 @@
           accelerated timeline.</a
         >
         <a href="../../tethered/index.html?autoplay=1&amp;roadmap=1"
-          ><small>02 / PROFILING</small><b>Tethered ↗</b>Follow a bot while the engine records a rolling window of frame timings.</a
+          ><small>02 / PROFILING</small><b>Tethered ↗</b>Follow a bot while the engine records a rolling window of
+          frame timings.</a
         >
         <a href="../active-ragdoll/index.html"
           ><small>DMS / CHARACTERS</small><b>Active ragdoll ↗</b>Try the supervisor and compare reactions to
@@ -82,7 +83,15 @@
         >
       </div>
       <p>
-        <a href="../../curbside-city/index.html?demo=auto&amp;view=chase&amp;roadmap=1&amp;metrics=1">Weather diagnostics</a>
+        Rendering experiments · <a href="../../render-lab/index.html">Render Lab</a> ·
+        <a href="../../cloud-lab/index.html">Cloud Lab</a> ·
+        <a href="../weather-wet-streets/index.html">Wet streets</a> ·
+        <a href="../index.html">All engine examples</a>
+      </p>
+      <p>
+        <a href="../../curbside-city/index.html?demo=auto&amp;view=chase&amp;roadmap=1&amp;metrics=1"
+          >Weather diagnostics</a
+        >
         · <a href="../../tethered/index.html?autoplay=1&amp;roadmap=1&amp;metrics=1">Live frame timings</a>
         ·
         <a href="https://github.com/pydron-bot/fresnel-engine/blob/codex/engine-roadmap/docs/roadmap/README.md"

@@ -51,7 +51,9 @@ try {
   await page.waitForFunction(() => Number(document.getElementById('feet').textContent) >= 2);
   await page.fill('#rain', '100');
   assert.equal(await page.textContent('#grip'), '60% grip');
+  const gapUrl = await page.locator('#editRange').evaluate((a) => a.href);
   await page.click('#reset');
+  const wallUrl = await page.locator('#editRange').evaluate((a) => a.href);
   const [saved] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   const scene = await readFile(await saved.path());
   await page.setViewportSize({ width: 390, height: 820 });
@@ -144,6 +146,57 @@ try {
     }
     console.log('High tier texture, geometry and render target counts', counts);
     for (const count of counts.slice(2)) assert.deepEqual(count, counts[1]);
+    assert.deepEqual(errors, []);
+  }
+  const physicsFrame = async () => {
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+    return JSON.parse(await readFile(await file.path(), 'utf8'));
+  };
+  for (const [url, count] of [[wallUrl, 15], [gapUrl, 12]]) {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto(url);
+    await page.waitForFunction(n => document.querySelectorAll('#nodes button').length === n, count);
+    assert.equal(await page.inputValue('#rain'), '100');
+    await page.click('#walkTest');
+    await page.waitForSelector('#viewProbe[aria-pressed="true"]');
+    const before = await physicsFrame();
+    assert.equal(before.tick, 60);
+    assert.equal(before.shapes.length, count);
+    assert.equal(before.contacts[0]?.id, count === 15 ? 'support' : undefined);
+    assert.ok(Math.abs(before.player.z - (count === 15 ? 0.52 : 0)) < 1e-6);
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await shot('studio-walk-' + count);
+    const viewport = await page.locator('canvas').boundingBox();
+    const x = viewport.x + viewport.width / 2, y = viewport.y + viewport.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 80, y + 15, { steps: 5 });
+    await page.mouse.up();
+    assert.deepEqual(await physicsFrame(), before);
+    await page.click('#viewProbe');
+    assert.deepEqual(await physicsFrame(), before);
+    await page.click('#stop');
+    await page.setViewportSize({ width: 390, height: 820 });
+    await page.click('#sceneTab');
+    await page.click('#walkTest');
+    assert.deepEqual(await physicsFrame(), before);
+    await page.click('#stop');
+    if (count === 12) {
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await page.locator('#nodes button').filter({ hasText: '-1/0' }).click();
+      await page.getByLabel('size X').fill('2.4');
+      await page.getByLabel('size X').blur();
+      await page.click('#walkTest');
+      const edited = await physicsFrame();
+      assert.equal(edited.contacts[0].id, '-1/0');
+      assert.ok(Math.abs(edited.player.z - 0.52) < 1e-6);
+      await page.click('#stop');
+      await page.click('#undo');
+      await page.click('#walkTest');
+      assert.deepEqual(await physicsFrame(), before);
+      await page.click('#stop');
+    }
+    console.log('Walk test', count, 'blocks, z =', before.player.z.toFixed(2));
     assert.deepEqual(errors, []);
   }
   if (process.argv.includes('--games')) {

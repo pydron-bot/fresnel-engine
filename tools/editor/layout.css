@@ -279,6 +279,10 @@ header > * {
   max-width: 90%;
   overflow-wrap: anywhere;
 }
+#viewProbe {
+  min-height: 40px;
+  margin-right: 6px;
+}
 #probeFilter {
   display: block;
   color: #fff;

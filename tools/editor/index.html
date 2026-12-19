@@ -27,6 +27,7 @@
   </header>
   <aside id="library">
     <h2>Scene</h2>
+    <button id="walkTest" title="Walk forward for 60 fixed ticks, pause and inspect">Walk test · 1 s</button>
     <button id="add">＋ Add box</button>
     <div class="row">
       <select id="kind" aria-label="Light type">
@@ -93,6 +94,7 @@
         <option value="selected">Scene selection</option>
         <option value="hit">Ray hit only</option>
       </select>
+      <button id="viewProbe" aria-pressed="false">Orbit view</button>
       <output id="debugInfo"></output>
     </div>
     <div id="hud" hidden></div>

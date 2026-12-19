@@ -19,7 +19,7 @@ export class PlaySession {
   private mixers: T.AnimationMixer[] = [];
   readonly props?: StreamedProps;
   constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement, streamProps = false, rain = 0) {
-    this.sim = new SceneRuntime(doc);
+    this.sim = new SceneRuntime(doc, { captureContacts: true });
     this.scene.background = new T.Color(0x9fc2dc);
     this.ground = new Ground(this.scene);
     this.ground.sync(doc.terrain ?? flatPatch());

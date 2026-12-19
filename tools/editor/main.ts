@@ -33,8 +33,19 @@ async function boot() {
 
   const el = (id: string) => document.getElementById(id)!;
   const view = document.querySelector('main')!;
-  let history = new SceneHistory({ version: 1, nodes: [box('Box 1')] });
-  let selected = 'Box 1';
+  const query = new URLSearchParams(location.search);
+  const wallSample = query.get('sample') === 'wall';
+  let initial: SceneDocument = { version: 1, nodes: [box('Box 1')] };
+  if (wallSample) {
+    // Reuse the lab's two deterministic wall states without fetching a project or touching saved drafts.
+    const { Range } = await import('../../examples/features/roadmap/range');
+    const range = new Range();
+    if (query.get('state') === 'open') range.hit();
+    initial = range.document();
+    (el('rain') as HTMLInputElement).value = query.get('rain') ?? '0';
+  }
+  let history = new SceneHistory(initial);
+  let selected = initial.nodes.find((n) => n.id === 'support')?.id ?? initial.nodes[0].id;
   const world = new T.Scene(),
     camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(5, 4, 6);
@@ -66,6 +77,19 @@ async function boot() {
   const gizmo = new TransformControls(camera, canvas);
   gizmo.setSize(0.8);
   world.add(gizmo.getHelper());
+  // The proxy inherits the selected mesh's entire hierarchy. Only the local collider
+  // fields are committed. The orange outline previews the actual world AABB.
+  const colliderProxy = new T.Object3D();
+  const unitBox = new T.Box3(new T.Vector3(-0.5, -0.5, -0.5), new T.Vector3(0.5, 0.5, 0.5));
+  let colliderTarget: string | undefined;
+  function targetCollider(id?: string) {
+    colliderTarget = id;
+    el('translate').textContent = id ? 'Offset' : 'Move';
+    el('scale').textContent = id ? 'Size' : 'Scale';
+    (el('rotate') as HTMLButtonElement).disabled = !!id;
+    gizmo.setSpace(id ? 'local' : 'world');
+    if (id && gizmo.mode === 'rotate') el('translate').click();
+  }
   let manipulating = false,
     cancelled = false;
   gizmo.addEventListener('dragging-changed', (e) => {
@@ -76,7 +100,10 @@ async function boot() {
     cancelled = false;
   });
   gizmo.addEventListener('objectChange', () => {
-    if (gizmo.object) selection.box.setFromObject(gizmo.object);
+    if (gizmo.object === colliderProxy) {
+      colliderProxy.updateWorldMatrix(true, false);
+      collisions.bounds.get(selected)!.copy(unitBox).applyMatrix4(colliderProxy.matrixWorld);
+    } else if (gizmo.object) selection.box.setFromObject(gizmo.object);
   });
   gizmo.addEventListener('mouseUp', () => {
     const obj = gizmo.object;
@@ -87,6 +114,11 @@ async function boot() {
     guard(() =>
       edit((doc) => {
         const n = doc.nodes.find((n) => n.id === selected)!;
+        if (obj === colliderProxy) {
+          obj.position.toArray(n.collider!.offset);
+          obj.scale.toArray(n.collider!.size);
+          return;
+        }
         obj.position.toArray(n.position);
         obj.quaternion.toArray(n.rotation);
         obj.scale.toArray(n.scale);
@@ -104,7 +136,8 @@ async function boot() {
   function frame() {
     const obj = meshes.get(selected);
     if (!obj) return;
-    const sphere = new T.Box3().setFromObject(obj).getBoundingSphere(new T.Sphere());
+    const bounds = colliderTarget ? collisions.bounds.get(selected)! : new T.Box3().setFromObject(obj);
+    const sphere = bounds.getBoundingSphere(new T.Sphere());
     const radius = Math.max(0.01, sphere.radius);
     const dir = camera.position.clone().sub(orbit.target).normalize();
     const distance =
@@ -131,6 +164,11 @@ async function boot() {
       e.altKey
     )
       return;
+    if (e.key === 'Escape' && colliderTarget) {
+      targetCollider();
+      refresh();
+      return;
+    }
     if (e.metaKey || e.ctrlKey) {
       const shortcut = (
         { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', d: 'duplicate', s: 'save', o: 'open' } as Record<
@@ -257,6 +295,10 @@ async function boot() {
     collisions = collisionScene(doc);
     for (const b of collisions.bounds.values()) {
       const h = new T.Box3Helper(b, 0xffb55d);
+      if (b === collisions.bounds.get(colliderTarget ?? '')) {
+        (h.material as T.LineBasicMaterial).depthTest = false;
+        h.renderOrder = 20;
+      }
       world.add(h);
       outlines.push(h);
     }
@@ -334,6 +376,7 @@ async function boot() {
       throw error;
     }
     const previous = models;
+    targetCollider();
     history = new SceneHistory(project.scene);
     dirtyLabel();
     models = next;
@@ -394,6 +437,9 @@ async function boot() {
     picks = new Set([...picks].filter((id) => nodes.some((n) => n.id === id)));
     if (selected && !picks.has(selected)) choose(selected);
     gizmo.detach();
+    colliderProxy.removeFromParent();
+    const node = nodes.find((n) => n.id === selected);
+    if (colliderTarget && (colliderTarget !== selected || !node?.collider)) targetCollider();
     for (const obj of meshes.values()) obj.removeFromParent();
     for (const obj of meshes.values()) releaseObject(obj);
     meshes.clear();
@@ -413,11 +459,16 @@ async function boot() {
     drawBounds({ version: 1, nodes });
     for (const n of nodes) (n.parent === null ? world : meshes.get(n.parent)!).add(meshes.get(n.id)!);
     selection.visible = !!selected;
-    if (!selected) return;
+    if (!node) return;
+    const mesh = meshes.get(selected)!;
+    if (colliderTarget && node.collider) {
+      colliderProxy.position.fromArray(node.collider.offset);
+      colliderProxy.scale.fromArray(node.collider.size);
+      mesh.add(colliderProxy);
+    }
     world.updateMatrixWorld();
-    selection.box.setFromObject(meshes.get(selected)!);
-    if (!brush.active()) gizmo.attach(meshes.get(selected)!);
-    const node = nodes.find((n) => n.id === selected)!;
+    selection.box.setFromObject(mesh);
+    if (!brush.active()) gizmo.attach(colliderTarget ? colliderProxy : mesh);
     function heading(text: string) {
       const h = document.createElement('h2');
       h.textContent = text;
@@ -504,11 +555,23 @@ async function boot() {
         }),
       );
     panel.append(toggle);
-    if (node.collider)
+    if (node.collider) {
+      const handles = document.createElement('button');
+      handles.id = 'handles';
+      handles.textContent = colliderTarget ? 'Finish collider edit' : 'Edit collider handles';
+      handles.setAttribute('aria-pressed', String(!!colliderTarget));
+      handles.onclick = () => {
+        if (brush.active()) brush.off();
+        targetCollider(colliderTarget ? undefined : selected);
+        refresh();
+        notify(colliderTarget ? 'Orange box · W offset · R size · Esc finish' : 'Object transforms');
+      };
+      panel.append(handles);
       for (const k of ['size', 'offset'] as const)
         node.collider[k].forEach((v, i) =>
           field(k + ' ' + 'XYZ'[i], v, (n, input) => (n.collider![k][i] = input.valueAsNumber)),
         );
+    }
     if (node.model) {
       heading('Source GLB');
       panel.append(models.assets.get(node.model)!.name);
@@ -746,7 +809,7 @@ async function boot() {
       orbit.enabled = !on;
       gizmo.enabled = !on;
       if (on) gizmo.detach();
-      else if (selected) gizmo.attach(meshes.get(selected)!);
+      else if (selected) gizmo.attach(colliderTarget ? colliderProxy : meshes.get(selected)!);
       grid.visible = !on && !history.read().terrain;
       notify(on ? 'Drag to sculpt or click to place · Esc to finish' : 'Select and orbit');
     },
@@ -784,22 +847,45 @@ async function boot() {
 
   let inspection: ReturnType<typeof inspectFrame> | undefined;
   const filter = el('probeFilter') as HTMLSelectElement;
+  let overview: OrbitControls | undefined;
+  function viewProbe(enabled: boolean) {
+    overview?.dispose();
+    overview = undefined;
+    if (enabled && preview?.sim.paused) {
+      const observer = new T.PerspectiveCamera(48, 1, 0.03, 500);
+      const { x, y, z } = preview.sim.player;
+      observer.position.set(x + 2.8, y + 3.2, z + 4.8);
+      overview = new OrbitControls(observer, canvas);
+      overview.target.set(x, y + 1, z - 0.4);
+      overview.minDistance = 0.25;
+      overview.maxDistance = 80;
+      overview.update();
+      pipeline.setView(preview.scene, observer);
+    } else if (preview) pipeline.setView(preview.scene, preview.camera);
+    el('viewProbe').setAttribute('aria-pressed', String(!!overview));
+    el('viewProbe').textContent = overview ? 'Player view' : 'Orbit view';
+  }
+  el('viewProbe').onclick = () => viewProbe(!overview);
   function clearProbe() {
+    if (overview) viewProbe(false);
     inspection?.dispose();
     inspection = undefined;
     el('probePanel').hidden = el('snapshot').hidden = true;
     el('probe').setAttribute('aria-pressed', 'false');
   }
   function probe() {
-    clearProbe();
     if (!preview?.sim.paused) return;
+    inspection?.dispose();
     const mode = filter.value;
     inspection = inspectFrame(preview, mode === 'hit' || mode === 'selected' ? mode : 'all', picks);
-    const { shapes, ray } = inspection.data;
+    const { shapes, ray, contacts } = inspection.data;
     el('debugInfo').textContent =
       shapes.length +
       (shapes.length === 1 ? ' collider · ' : ' colliders · ') +
-      (ray.hit ? ray.hit.id + ' at ' + ray.hit.distance.toFixed(2) + ' m' : 'Ray clear for 48 m');
+      (ray.hit ? ray.hit.id + ' at ' + ray.hit.distance.toFixed(2) + ' m' : 'Ray clear for 48 m') +
+      (contacts.length
+        ? ' · XZ contact ' + [...new Set(contacts.map((c) => c.id))].join(', ')
+        : ' · No XZ contact');
     el('probePanel').hidden = el('snapshot').hidden = false;
     el('probe').setAttribute('aria-pressed', 'true');
   }
@@ -891,21 +977,36 @@ async function boot() {
       ' · tick ' +
       ticks +
       ' · ' +
-      [p.x, p.y, p.z].map((v) => v.toFixed(2)).join(' / ');
+      [p.x, p.y, p.z].map((v) => (Math.abs(v) < 0.005 ? '0.00' : v.toFixed(2))).join(' / ');
   }
+  function beginPlay() {
+    brush.off();
+    preview = new PlaySession(
+      history.read(),
+      models,
+      canvas,
+      (el('streamProps') as HTMLInputElement).checked,
+      (el('rain') as HTMLInputElement).valueAsNumber / 100,
+    );
+    pipeline.setView(preview.scene, preview.camera);
+    return preview;
+  }
+  el('walkTest').onclick = () => {
+    if (preview || busy) return;
+    const { sim } = beginPlay();
+    sim.keys.add('KeyW');
+    for (let i = 0; i < 60; i++) sim.step();
+    sim.keys.clear();
+    sim.paused = true;
+    controls();
+    renderPose();
+    probe();
+    viewProbe(true);
+    notify('60 ticks forward · Stop to edit · Run Walk test to compare');
+  };
   el('play').onclick = () => {
     if (preview) preview.sim.paused = !preview.sim.paused;
-    else {
-      brush.off();
-      preview = new PlaySession(
-        history.read(),
-        models,
-        canvas,
-        (el('streamProps') as HTMLInputElement).checked,
-        (el('rain') as HTMLInputElement).valueAsNumber / 100,
-      );
-      pipeline.setView(preview.scene, preview.camera);
-    }
+    else beginPlay();
     controls();
     renderPose();
   };
@@ -918,6 +1019,7 @@ async function boot() {
   };
   el('stop').onclick = () => {
     if (!preview) return;
+    clearProbe();
     pipeline.setView(world, camera);
     preview.dispose();
     preview = null;
@@ -964,7 +1066,7 @@ async function boot() {
       if (!e.persisted) observe.disconnect();
     });
     refresh();
-    notify('Orbit · drag    Zoom · scroll');
+    notify(wallSample ? 'Lab wall · Choose Walk test to inspect 60 ticks' : 'Orbit · drag    Zoom · scroll');
     let frame = 0;
     renderer.setAnimationLoop(() => {
       const nextMode =

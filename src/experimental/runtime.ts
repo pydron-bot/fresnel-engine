@@ -1,3 +1,4 @@
+import type { CircleContact } from '../physics/collision';
 import { GameWorld } from '../core/ecs';
 import { EngineLoop } from '../core/loop';
 import { collisionScene } from './hierarchy';
@@ -7,6 +8,7 @@ import type { SceneDocument } from './scene';
 export class SceneRuntime {
   readonly world = new GameWorld();
   readonly keys = new Set<string>();
+  readonly radius = 0.28;
   readonly player = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0 };
   readonly collision;
   private readonly loop: EngineLoop;
@@ -14,10 +16,12 @@ export class SceneRuntime {
   private running = true;
   ticks = 0;
   paused = false;
-  constructor(readonly doc: SceneDocument) {
+  private readonly contacts?: CircleContact[];
+  constructor(readonly doc: SceneDocument, options: { captureContacts?: boolean } = {}) {
+    if (options.captureContacts) this.contacts = [];
     this.collision = collisionScene(doc).world;
     const [x, z] = doc.spawn ?? [0, 5];
-    const start = this.collision.resolveCircle(x, z, 0.28);
+    const start = this.collision.resolveCircle(x, z, this.radius);
     Object.assign(this.player, { x: start.x, z: start.z, y: groundAt(doc.terrain, start.x, start.z) });
     this.world.addComponent(this.world.createEntity(), 'player', this.player);
     for (const node of doc.nodes) this.world.addComponent(this.world.createEntity(), 'sceneNode', node);
@@ -26,6 +30,10 @@ export class SceneRuntime {
       onFixedUpdate: () => this.step(),
       onRender: (dt, alpha) => this.world.renderUpdate(dt, alpha),
     });
+  }
+  /** A detached copy of the most recent fixed tick, ordered by solver pass. */
+  contactSnapshot() {
+    return this.contacts?.map((c) => ({ ...c })) ?? [];
   }
   advance(now: number) {
     if (this.running) {
@@ -47,11 +55,14 @@ export class SceneRuntime {
     const speed = ((k('ShiftLeft') ? 7 : 4) * dt) / Math.max(1, Math.hypot(f, s));
     const sin = Math.sin(p.yaw),
       cos = Math.cos(p.yaw);
-    const clamp = (v: number) => Math.max(-span / 2 + 0.28, Math.min(span / 2 - 0.28, v));
+    const clamp = (v: number) => Math.max(-span / 2 + this.radius, Math.min(span / 2 - this.radius, v));
     const next = this.collision.resolveCircle(
       clamp(p.x + (cos * s - sin * f) * speed),
       clamp(p.z - (cos * f + sin * s) * speed),
-      0.28,
+      this.radius,
+      undefined,
+      undefined,
+      this.contacts,
     );
     p.x = clamp(next.x);
     p.z = clamp(next.z);
@@ -69,6 +80,7 @@ export class SceneRuntime {
     if (this.running) {
       this.running = false;
       this.keys.clear();
+      if (this.contacts) this.contacts.length = 0;
       this.world.dispose();
     }
   }
