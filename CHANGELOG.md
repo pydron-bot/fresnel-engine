@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.34.3
+
+### Ground BVH reference clips onto the floor in Studio A/B Compare
+- **Floor grounding & root alignment (`examples/features/active-ragdoll/studio.ts`):** Pass `restHipsY: rig.dims.hipY` to `parseBvhClip()`, sample the lowest shoe-sole height across the clip to offset `refOrigin.y` so walks/runs plant cleanly on `y = 0` (while preserving jumps), and align the clip's starting `(x, z)` right beside character B at `x = -0.8`.
+
 ## 7.34.2
 
 ### Fix iPhone / iPad BVH file `onchange` not firing in Studio A/B Compare

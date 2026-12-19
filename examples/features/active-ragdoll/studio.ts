@@ -1289,11 +1289,40 @@ export class DmsStudio {
   }
 
   private setReference(text: string, name: string): void {
-    const clip = parseBvhClip(text, { facingYaw: (this.refYawDeg * Math.PI) / 180 });
+    const dims = this.o.rig.dims;
+    const clip = parseBvhClip(text, {
+      facingYaw: (this.refYawDeg * Math.PI) / 180,
+      restHipsY: dims.hipY,
+    });
     this.refClip = clip;
     this.refText = text;
     this.refName = name;
     this.refErr = null;
+
+    // Ground the clip's lowest shoe sole onto y = 0 (preserving jumps!) and align its start (x, z)
+    // right beside character B at x = -0.8 so mocap-room offsets don't walk off-stage or float.
+    const bonesA = this.o.visualA.rig.bones;
+    const q0 = new THREE.Quaternion();
+    const p0 = new THREE.Vector3();
+    clip.samplePelvis(0, q0, p0, false);
+    this.refOrigin.set(-0.8 - p0.x, 0, -p0.z);
+    let minSoleY = Infinity;
+    const footPos = new THREE.Vector3();
+    const samples = Math.min(24, Math.max(1, clip.frames));
+    for (let i = 0; i < samples; i++) {
+      const t = samples > 1 ? (i / (samples - 1)) * clip.duration : 0;
+      clip.poseBones(bonesA, t, this.refOrigin, false);
+      if (bonesA.footL) {
+        bonesA.footL.getWorldPosition(footPos);
+        if (footPos.y - dims.ankle < minSoleY) minSoleY = footPos.y - dims.ankle;
+      }
+      if (bonesA.footR) {
+        bonesA.footR.getWorldPosition(footPos);
+        if (footPos.y - dims.ankle < minSoleY) minSoleY = footPos.y - dims.ankle;
+      }
+    }
+    if (Number.isFinite(minSoleY)) this.refOrigin.y = -minSoleY;
+
     if (this.showRef) this.tagA.textContent = 'A · reference clip';
     this.runCompare();
   }
