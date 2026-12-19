@@ -22,6 +22,7 @@ import * as THREE from 'three/webgpu';
 import { GamePipeline, freeWorld, holdShaderCaches, logGpuUse, type GpuUseLog } from '../../src/webgpu';
 import { bindTapListeners } from '../../src/index';
 import { bootCurbside, type CurbsideHost, type CurbsidePipelineOptions, type CurbsideSession } from './game';
+import { weatherPixelRatioCaps } from './roadmapWeather';
 import { PageScope } from './pageScope';
 import { BootTimer } from './bootTimings';
 import { endMapAssets, keepVersionedDownloads } from './pageAssets';
@@ -55,6 +56,7 @@ function createPipeline(scene: THREE.Scene, camera: THREE.PerspectiveCamera, blo
   return GamePipeline.create(scene, camera, {
     // The renderer's own options (`?gputime`'s `trackTimestamp`): plain data, nothing of the session's.
     ...(renderer ? { renderer: { ...renderer } } : {}),
+    maxPixelRatioByTier: weatherPixelRatioCaps(location.search),
     bloomStrength,
     bloomThreshold,
     toneMapNode: toneMap ? (hdr) => (current.toneMapNode ? current.toneMapNode(hdr) : hdr) : undefined,

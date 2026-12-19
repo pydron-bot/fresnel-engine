@@ -42,6 +42,12 @@ export function isRoadmapEnabled(search: string): boolean {
   return new URLSearchParams(search).get('roadmap') === '1';
 }
 
+/** Keep small or low-DPI screens at the normal tier scale. Only the opt-in weather demo uses this cap. */
+export function weatherPixelRatioCaps(search: string) {
+  if (!isRoadmapEnabled(search) || new URLSearchParams(search).get('weatherQuality') === 'full') return undefined;
+  return { phone: 1.2 };
+}
+
 export function parseRoadmapWeatherOptions(search: string): Required<RoadmapWeatherOptions> {
   const params = new URLSearchParams(search);
   const rawSeed = Number(params.get('seed'));
@@ -143,10 +149,9 @@ export class RoadmapWeatherController {
    * Combine the roadmap wet traction multiplier with any existing per-surface grip.
    * Leaves `base.top` intact (or uses `1` when the map has no country ground).
    */
-  applyGround(base?: { grip: number; top: number }): { grip: number; top: number } {
-    const { ground } = this.snapshot();
-    if (!base) return ground;
-    return { grip: base.grip * ground.grip, top: base.top };
+  applyGround(base?: { grip: number; top: number }, ground = this.snapshot().ground): { grip: number; top: number } {
+    const { grip } = ground;
+    return { grip: (base?.grip ?? 1) * grip, top: base?.top ?? 1 };
   }
 }
 
@@ -164,12 +169,12 @@ export class RoadmapWeatherHud {
   readonly el: HTMLDivElement;
   private readonly line: HTMLSpanElement;
   private lastText = '';
+  private nextRefreshMs = 0;
 
   constructor(parent: HTMLElement = document.body) {
     const el = document.createElement('div');
     el.id = 'roadmap-weather-hud';
-    el.setAttribute('role', 'status');
-    el.setAttribute('aria-live', 'polite');
+    el.setAttribute('aria-live', 'off');
     el.style.cssText = [
       'position:fixed',
       'left:max(10px, env(safe-area-inset-left))',
@@ -183,10 +188,9 @@ export class RoadmapWeatherHud {
       'max-width:calc(100vw - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))',
       'padding:6px 10px',
       'border-radius:10px',
-      'background:rgba(10,14,22,0.74)',
+      'background:rgba(10,14,22,0.91)',
       'border:1px solid rgba(148,184,255,0.28)',
-      'backdrop-filter:blur(8px)',
-      '-webkit-backdrop-filter:blur(8px)',
+      'contain:layout paint',
       'color:#e6eefb',
       'font:600 11px/1.25 ui-monospace,SFMono-Regular,Menlo,monospace',
       'letter-spacing:0.01em',
@@ -206,7 +210,9 @@ export class RoadmapWeatherHud {
     this.line = line;
   }
 
-  update(snap: RoadmapWeatherSnapshot): void {
+  update(snap: RoadmapWeatherSnapshot, nowMs = performance.now()): void {
+    if (nowMs < this.nextRefreshMs) return;
+    this.nextRefreshMs = nowMs + 250;
     const rainPct = Math.round(snap.rain * 100);
     const wetPct = Math.round(snap.wetness * 100);
     const text = `t${snap.tick} · rain ${rainPct}% · wet ${wetPct}% · grip ${snap.ground.grip.toFixed(2)}x · sun ${snap.sun.toFixed(2)}x`;

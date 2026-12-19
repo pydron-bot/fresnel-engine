@@ -1058,7 +1058,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
     const base = vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
-    return roadmapWeather ? roadmapWeather.applyGround(base) : base;
+    return roadmapWeather ? roadmapWeather.applyGround(base, lastRoadmapSnap?.ground) : base;
   }
 
   /** Props standing in a car parked at (x, z) facing `heading` (the traffic's own kerbside spots skip them). */

@@ -234,6 +234,8 @@ export class PostEffectStack {
 export interface GamePipelineOptions {
   /** Quality tier (default: {@link tierFromUrlOrDevice}). */
   tier?: QualityTier;
+  /** Optional ceiling on drawing-buffer pixels per CSS pixel, applied after scaling for each tier. */
+  maxPixelRatioByTier?: Partial<Record<QualityTier, number>>;
   /** 'auto' = WebGPU with WebGL 2 fallback; 'webgl' forces the WebGL 2 backend. Default {@link backendFromUrl}. */
   backend?: 'auto' | 'webgl';
   /**
@@ -299,6 +301,7 @@ export class GamePipeline {
   readonly settings: Settings;
 
   private _tier: QualityTier;
+  private readonly maxPixelRatioByTier: Partial<Record<QualityTier, number>>;
   /** Settings the game chose explicitly; they survive tier changes. */
   private readonly userOverrides: Settings = {};
   private post: Post | null = null;
@@ -379,6 +382,9 @@ export class GamePipeline {
 
   /** Create the renderer (async: WebGPU adapter/device negotiation) and the pipeline. */
   static async create(scene: THREE.Scene, camera: THREE.PerspectiveCamera, opts: GamePipelineOptions = {}): Promise<GamePipeline> {
+    for (const cap of Object.values(opts.maxPixelRatioByTier ?? {})) {
+      if (!Number.isFinite(cap) || cap <= 0) throw new RangeError('Pixel ratio caps must be positive and finite');
+    }
     const onFatal = opts.onFatal ?? ((m: string) => console.error(m));
     const holder: { pipeline: GamePipeline | null; early: string | null } = { pipeline: null, early: null };
     const urlParams = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -439,6 +445,7 @@ export class GamePipeline {
     this.instanceCuller = new InstanceCuller(info.renderer);
     this.gpuTimer = new GpuTimer(info.renderer);
     this._tier = opts.tier ?? tierFromUrlOrDevice();
+    this.maxPixelRatioByTier = { ...opts.maxPixelRatioByTier };
     this.shaderCache = new ShaderWarmupCache({ backend: info.backendName, tier: this._tier });
     this.detachShaderMonitor = attachShaderBuildMonitor(info.renderer, this.shaderCache);
     const urlP = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
@@ -779,7 +786,8 @@ export class GamePipeline {
     const device = detectDevice();
     const baseScale = Number(s.renderScale ?? 1);
     const effScale = this.governor?.enabled ? this.governor.budget.renderScale : baseScale;
-    const pr = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, effScale);
+    const scaled = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, effScale);
+    const pr = Math.min(scaled, this.maxPixelRatioByTier[this._tier] ?? Infinity);
     if (vw === this.sizeW && vh === this.sizeH && pr === this.renderer.getPixelRatio()) return;
     this.sizeW = vw;
     this.sizeH = vh;

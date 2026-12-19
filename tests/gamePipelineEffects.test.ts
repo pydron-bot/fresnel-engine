@@ -110,3 +110,38 @@ describe('GamePipeline: a lost or broken GPU (6.14.1)', () => {
     expect(fake.failedWhy).toMatch(/^Render frame error \(WebGPU\)/);
   });
 });
+
+describe('per-tier drawing-buffer limits', () => {
+  it('rejects invalid caps before allocating a renderer', async () => {
+    for (const phone of [NaN, Infinity, 0, -1]) {
+      await expect(
+        gpu.GamePipeline.create({} as never, {} as never, { maxPixelRatioByTier: { phone } }),
+      ).rejects.toThrow('Pixel ratio caps');
+    }
+  });
+
+  it('preserves lower native scales and restores the uncapped ratio after a tier switch', () => {
+    let ratio = 1;
+    const fake = Object.assign(Object.create(gpu.GamePipeline.prototype), {
+      _tier: 'phone',
+      settings: { renderScale: 1 },
+      maxPixelRatioByTier: { phone: 0.8 },
+      renderer: {
+        getPixelRatio: () => ratio,
+        setPixelRatio: (value: number) => { ratio = value; },
+        setSize() {},
+      },
+      camera: { updateProjectionMatrix() {} },
+      perf: { noteResize() {} },
+    });
+    fake.resize(840, 390);
+    expect(ratio).toBe(0.8);
+    fake.settings.renderScale = 0.6;
+    fake.resize(390, 840);
+    expect(ratio).toBe(0.6);
+    fake._tier = 'high';
+    fake.settings.renderScale = 1;
+    fake.resize(390, 840);
+    expect(ratio).toBe(1);
+  });
+});

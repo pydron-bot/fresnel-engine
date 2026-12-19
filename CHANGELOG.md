@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.51.0
+
+### Phone rendering budget for the Curbside weather demo
+- Cap the phone tier at 1.2 drawing-buffer pixels per CSS pixel in the opt-in weather demo. Add `&weatherQuality=full` for the prior resolution. The usual launch keeps its current settings.
+- Update the weather readout four times a second and remove its live backdrop blur. Ground contacts use the current weather snapshot. Weather and driving keep their simulation rates.
+- Set `maxPixelRatioByTier` in `GamePipeline.create` to bound a game's render resolution by quality tier.
+
 ## 7.50.1
 
 ### Release idle lighting textures on view changes

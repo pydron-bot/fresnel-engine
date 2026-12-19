@@ -4,6 +4,8 @@ import {
   DEFAULT_ROADMAP_WET_GRIP,
   ROADMAP_FIXED_DT,
   RoadmapWeatherController,
+  RoadmapWeatherHud,
+  weatherPixelRatioCaps,
   applyRoadConditionsAfterSky,
   applyRoadConditionsBeforeSky,
   isRoadmapEnabled,
@@ -25,6 +27,26 @@ describe('curbside-city roadmapWeather (?roadmap=1)', () => {
     expect(isRoadmapEnabled('?roadmap=0')).toBe(false);
     expect(isRoadmapEnabled('?roadmap=true')).toBe(false);
     expect(isRoadmapEnabled('?map=downtown&roadmap=1')).toBe(true);
+  });
+
+  it('limits the phone canvas only in the opt-in weather demo and allows full resolution', () => {
+    expect(weatherPixelRatioCaps('?demo=auto')).toBeUndefined();
+    expect(weatherPixelRatioCaps('?roadmap=1&weatherQuality=full')).toBeUndefined();
+    expect(weatherPixelRatioCaps('?roadmap=1')).toEqual({ phone: 1.2 });
+  });
+
+  it('refreshes the readout at most four times per second while weather keeps advancing', () => {
+    const hud = Object.assign(Object.create(RoadmapWeatherHud.prototype), {
+      line: { textContent: '' }, nextRefreshMs: 0, lastText: '',
+    });
+    const weather = new RoadmapWeatherController();
+    hud.update(weather.snapshot(), 0);
+    const initial = hud.line.textContent;
+    expect(initial).toMatch(/^t1 /);
+    hud.update(weather.stepTicks(120), 249);
+    expect(hud.line.textContent).toBe(initial);
+    hud.update(weather.snapshot(), 250);
+    expect(hud.line.textContent).toMatch(/^t121 /);
   });
 
   it('parses optional query parameters with bounded defaults', () => {
