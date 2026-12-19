@@ -148,9 +148,46 @@ export const DMS_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
   },
 };
 
-/** A built-in scenario by id, or `preset:<id>` for any `DMS_PRESETS` entry (dms engine only). */
+/**
+ * Diagnostic scenarios (excluded from default `--all` baseline checks so `docs/dms-baseline.json` stays comparable).
+ * Available by id through {@link getDmsScenario} and `dms:batch --scenario <id>`.
+ */
+export const DMS_DIAGNOSTIC_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
+  quietStanding: {
+    id: 'quietStanding',
+    description: 'Matched-yaw quiet standing for 8 s with no impulse. Should stay standing.',
+    seconds: 8,
+    expected: 'standing',
+    judge: ({ dms, fell }) => (fell ? 'fell' : dms.isActive('balance') && dms.balance.state === 'standing' ? null : `still ${dms.balance.state}`),
+    setup({ rig, dms, rand }) {
+      const yaw = rand() * Math.PI * 2;
+      rig.resetStanding(0, 0, 0, yaw);
+      dms.reset(yaw);
+    },
+  },
+  shoveMatchedYaw: {
+    id: 'shoveMatchedYaw',
+    description: 'Versioned shove fixture with matched rig & desired yaw (same random draws, direction & magnitude as legacy shove).',
+    seconds: 8,
+    expected: 'standing',
+    judge: ({ dms, fell }) => (fell ? 'fell' : dms.isActive('balance') && dms.balance.state === 'standing' ? null : `still ${dms.balance.state}`),
+    setup({ rig, dms, rand }) {
+      const yaw = rand() * Math.PI * 2;
+      rig.resetStanding(0, 0, 0, yaw);
+      dms.reset(yaw);
+      const a = rand() * Math.PI * 2;
+      const per = lerp(10, 60, rand()) / 8;
+      const push = new THREE.Vector3(Math.sin(a) * per, 0, Math.cos(a) * per);
+      return (f) => {
+        if (f >= 30 && f < 38) rig.applyImpulseAtBody(B.CHEST, push);
+      };
+    },
+  },
+};
+
+/** A built-in scenario by id, diagnostic scenario by id, or `preset:<id>` for any `DMS_PRESETS` entry (dms engine only). */
 export function getDmsScenario(id: string): DmsScenario {
-  const s = DMS_SCENARIOS[id];
+  const s = DMS_SCENARIOS[id] ?? DMS_DIAGNOSTIC_SCENARIOS[id];
   if (s) return s;
   if (id.startsWith('preset:')) {
     const pid = id.slice(7) as DmsPresetId;
@@ -312,7 +349,9 @@ export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number,
   for (let f = 0; f < steps; f++) {
     each?.(f);
     dms.step(DT, env);
-    if (dms.isActive('balance')) maxIcp = Math.max(maxIcp, dms.balance.icpOffset);
+    if (dms.isActive('balance') && Number.isFinite(dms.balance.icpOffset)) {
+      maxIcp = Math.max(maxIcp, dms.balance.icpOffset);
+    }
     let sat = false;
     for (let k = 0; k < LEG_JOINTS.length; k++) if (rig.motorLoad[LEG_JOINTS[k]] >= 1) sat = true;
     if (sat) saturatedSteps++;

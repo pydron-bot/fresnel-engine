@@ -9,9 +9,9 @@
 
 | Milestone | Status | Commit | Notes |
 |---|---|---|---|
-| M0 — Reproducible baseline | **DONE** | (this commit) | Exact match to historical `8a699c7` observations |
-| M1 — Separate controller, state label & judge | pending | — | Starting M1a diagnostic reproduction |
-| M2 — Assistance budgets, coverage & scoring | pending | — | — |
+| M0 — Reproducible baseline | **DONE** | `23473a6` | Exact match to historical `8a699c7` observations |
+| M1 — Separate controller, state label & judge | **DONE** | (this commit) | Diagnosed yaw bug + sustained 26° lean + chatter; added hysteresis/dwell + live ICP telemetry + versioned `shoveMatchedYaw` |
+| M2 — Assistance budgets, coverage & scoring | pending | — | Next up |
 | M3 — Shared support sensing & platform recovery | pending | — | — |
 | M4 — Controlled behavior experiments | pending | — | — |
 | S1 — SceneManager transition race fix | pending | — | Independent fix |
@@ -39,5 +39,44 @@ Artifacts saved in `/home/dmw/.gemini/antigravity-cli/brain/f01a2f5a-2c6a-498f-8
 - Known bug spotted during code review: `DMS_SCENARIOS.shove.setup` (`src/physics/dmsBatch.ts:75-76`) passes `rand() * Math.PI * 2` to `rig.resetStanding(...)` and `dms.balance.config.desiredYaw` (0) to `dms.reset(...)`, unlike `knockdown` which matches both.
 - Known bug spotted during code review: `SceneManager.transitionTo` (`src/core/sceneManager.ts:90-104`) does not re-validate registered scene identity after `await next.load(...)`.
 
+## M1 — Separate Controller, State Label & Scenario Judge
+
+### M1a Reproduction (`npx vite-node scripts/dms-diag.ts`, seeds 8101–8105)
+| Fixture | Mode | Pass | Upright | Fell | End State | pH | pUp | v² | Work (J) |
+|---|---|---|---|---|---|---|---|---|---|
+| `quiet_old_yaw` | `default` | 5/5 | 5/5 | 0/5 | standing | 0.96 | 0.998 | 0.0000 | 159 |
+| `quiet_old_yaw` | `proc_zero` | 4/5 | 4/5 | 1/5 | stand/fall | 0.79 | 0.746 | 0.0126 | 0 |
+| `quiet_old_yaw` | `learned_bal` / `learned_both` | 0/5 | 1/5 | 4/5 | stumb/fall | 0.28–0.35 | -0.05–0.22 | 0.17–0.45 | 0 |
+| `quiet_matched_yaw` | `default` | 5/5 | 5/5 | 0/5 | standing | 0.96 | 0.998 | 0.0000 | 72 |
+| `quiet_matched_yaw` | `proc_zero` | 5/5 | 5/5 | 0/5 | standing | 0.96 | 0.999 | 0.0185 | 0 |
+| `quiet_matched_yaw` | `learned_bal` / `learned_both` | 0/5 | 5/5 | 0/5 | **stumbling** | **0.901** | **0.8982** | **0.0000** | 0 |
+| `quiet_mismatch_yaw` | `learned_bal` / `learned_both` | 0/5 | 0/5 | 5/5 | fallen | 0.11–0.28 | -0.84–-0.04 | 0.00–0.26 | 0 |
+| `shove_old_yaw` | `default` | 5/5 | 5/5 | 0/5 | standing | 0.95 | 0.998 | 0.0000 | 503 |
+| `shove_matched_yaw` | `default` | 5/5 | 5/5 | 0/5 | standing | 0.94 | 0.998 | 0.0058 | 507 |
+| `shove_*` | `proc_zero` / `learned_*` | 0/5 | 0/5 | 5/5 | fallen | 0.11–0.24 | <0 | — | 0 |
+| `knockdown` | `default` | 5/5 | 5/5 | 0/5 | standing | 0.95 | 0.999 | 0.0000 | 1550 |
+| `knockdown` | `proc_zero` / `learned_*` | 0/5 | 0/5 | 5/5 | fallen | 0.11–0.13 | <0.02 | 0.0000 | 0 |
+
+Direct supervisor control (`autoGetUp: false`, 10 s, yaw 0/1/2 rad):
+- `default`: standing, `pH = 0.957`, `pUp = 0.998`, `86–95 J`, 0 transitions.
+- `proc_zero`: standing, `pH = 0.959`, `pUp = 1.000`, `0.0 J`, 0 transitions.
+- `learned_bal` / `learned_both`: upright at `pH = 0.901`, `pUp = 0.8983`, `cUp = 0.9193`, `v² = 0.00000`, `0.0 J`, **13 chatter transitions** before M1b (`0.067 s` to `2.55 s`).
+
+### Root Causes Found
+1. **Fixture yaw mismatch:** `DMS_SCENARIOS.shove.setup` resets `rig` to a random yaw while resetting `dms` to `desiredYaw` (0). Learned balance interprets `sin(yawErr), cos(yawErr)-1` as a command to spin in place and falls 4/5 times even with zero shove!
+2. **Real sustained lean + label chatter:** The embedded learned balance policy settles completely still (`v² = 0.0000`, `feet = LR`) at **`pelvisUp = 0.8982`** (~26.1° tilt, `chestUp = 0.9195` ≈ 23.1°). Because `BalanceBehavior.step` had a single hard threshold (`pelvisUp < 0.90 || speedSq > 0.25`) with no hysteresis or recovery dwell, it chattered 13 times before settling `'stumbling'` just `0.0018` below `0.90`.
+3. **Stale learned telemetry:** `BalanceBehavior.step` bypassed `balance.update()` under `useLearnedBalance`, leaving `icpOffset` / `uprightDot` / `pelvisHeight` stale.
+
+### M1b Changes (Minimal, No Threshold Weakening)
+- `src/physics/balanceController.ts`: Added `syncExternalTelemetry(icpOffset, uprightDot, pelvisHeight)` (stores `NaN` for unavailable values).
+- `src/physics/dmsSupervisor.ts`: Kept entry thresholds exact (`pelvisUp < 0.90 || speedSq > 0.25`) so the real 26° lean is **honestly preserved as `'stumbling'` for M4**. Added hysteresis exit (`pelvisUp >= 0.92 && speedSq <= 0.16`) with `0.15 s` fixed-step dwell, cleared on `onEnter`, `onExit`, `reset()`, and `setLearnedBalance()`. Synced live ICP/upright/pelvisHeight telemetry (`NaN` when airborne). Falls remain immediate.
+- `src/physics/dmsBatch.ts`: Preserved legacy `DMS_SCENARIOS.shove` untouched for baseline compatibility; added `DMS_DIAGNOSTIC_SCENARIOS` (`quietStanding`, `shoveMatchedYaw`) resolved by `getDmsScenario()`. Guarded `maxIcp` against `NaN` when airborne.
+- `scripts/dms-diag.ts`: Added reusable headless M1a/M1b diagnostic runner.
+- `tests/dmsBalancePolicy.test.ts` & `tests/dmsRecorderBatch.test.ts`: Added M1b assertions (live ICP, chatter eliminated 13 → 1 while preserving lean label, velocity stumble trigger, immediate fall, reset clears history, 30/60/120 Hz equivalence within 1 tick, diagnostic scenarios).
+
+### Verification
+- Before → After on `quiet_matched_yaw` (`learned_bal`, seeds 8101–8105): chatter transitions **13 → 1** (`[{"t":0.067,"from":"standing","to":"stumbling"}]`), physical trace bit-identical (`pH = 0.901`, `pUp = 0.8982`, `v² = 0.0000`).
+- `tests/dmsBalancePolicy.test.ts` (9/9), `tests/dmsRecorderBatch.test.ts` (9/9), `tests/dmsFixedStep.test.ts` (5/5), `tests/dmsTransitions.test.ts` (1/1, all ordered pairs).
+
 ## Next Step
-- M1a: Reproduce quiet standing, shove (old vs matched vs mismatched yaw), knockdown, and direct supervisor standing (yaw 0/1/2) across all 4 modes without changing behavior.
+- M2: Add assistance budget regression checks (`compareDmsBaseline` + missing scenario detection), evidence coverage statuses in `dmsRealism.ts`, and versioned diagnostic scoring.

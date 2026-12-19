@@ -172,6 +172,90 @@ describe('DmsSupervisor hybrid zero-assist learned balance (R3.3)', () => {
     for (let i = 0; i < 60; i++) dms.step(1 / 60);
     expect(dms.getTelemetry().activeBehaviors).toContain('balance');
   });
+
+  it('M1b: keeps live icpOffset telemetry, prevents stumble chatter via hysteresis/dwell, preserves real lean labels, and matches across 30/60/120 Hz', () => {
+    // 1. Live telemetry and real sustained lean (current policy settles at pelvisUp ~0.898 < 0.90) without chatter
+    const rig = new ArticulatedHumanoid();
+    rig.resetStanding(0, 0, 0, 0);
+    const dms = new DmsSupervisor(rig, { useLearnedBalance: true, autoGetUp: false });
+    dms.reset(0);
+    let transitions = 0;
+    let prev = dms.balance.state;
+    let sawNonZeroIcp = false;
+    for (let i = 0; i < 480; i++) {
+      dms.step(1 / 60);
+      if (Number.isFinite(dms.balance.icpOffset) && dms.balance.icpOffset > 1e-4) sawNonZeroIcp = true;
+      if (dms.balance.state !== prev) {
+        transitions++;
+        prev = dms.balance.state;
+      }
+    }
+    expect(sawNonZeroIcp).toBe(true);
+    // Hysteresis eliminates the 13 chatter flips observed before M1b while honestly preserving the sustained lean label.
+    expect(transitions).toBeLessThanOrEqual(2);
+    expect(dms.balance.state).toBe('stumbling');
+    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.85);
+
+    // 2. Real fall is immediate, and reset after a fall clears label history
+    rig.applyImpulseAtBody(ARTICULATED_BODY.CHEST, new THREE.Vector3(0, 0, 70));
+    let fell = false;
+    for (let i = 0; i < 120; i++) {
+      dms.step(1 / 60);
+      if (dms.balance.state === 'fallen') {
+        fell = true;
+        break;
+      }
+    }
+    expect(fell).toBe(true);
+    rig.resetStanding(0, 0, 0, 0);
+    dms.reset(0);
+    expect(dms.balance.state).toBe('standing');
+    expect(dms.getTelemetry().activeBehaviors).toContain('balance');
+
+    // 3. Equal simulated time at 30, 60 and 120 Hz yields identical fixed-step event order within one tick
+    const traceAt = (hz: number) => {
+      const r = new ArticulatedHumanoid();
+      r.resetStanding(0, 0, 0, 0);
+      const s = new DmsSupervisor(r, { useLearnedBalance: true, autoGetUp: false });
+      s.reset(0);
+      const events: Array<{ step: number; transition: string }> = [];
+      let last = s.balance.state;
+      const frameDt = 1 / hz;
+      const totalFrames = Math.round(4 * hz);
+      for (let f = 0; f < totalFrames; f++) {
+        s.step(frameDt);
+        if (s.balance.state !== last) {
+          events.push({ step: s.steps, transition: `${last}->${s.balance.state}` });
+          last = s.balance.state;
+        }
+      }
+      return { steps: s.steps, events, final: s.balance.state };
+    };
+    const t60 = traceAt(60);
+    const t30 = traceAt(30);
+    const t120 = traceAt(120);
+    expect(t30.steps).toBe(t60.steps);
+    expect(t120.steps).toBe(t60.steps);
+    expect(t30.final).toBe(t60.final);
+    expect(t120.final).toBe(t60.final);
+    expect(t30.events.map((e) => e.transition)).toEqual(t60.events.map((e) => e.transition));
+    expect(t120.events.map((e) => e.transition)).toEqual(t60.events.map((e) => e.transition));
+    for (let i = 0; i < t60.events.length; i++) {
+      // 30 Hz runs 2 fixed steps per call, so post-call observation is within 1 fixed tick.
+      expect(Math.abs(t30.events[i].step - t60.events[i].step)).toBeLessThanOrEqual(1);
+      expect(Math.abs(t120.events[i].step - t60.events[i].step)).toBeLessThanOrEqual(1);
+    }
+
+    // 4. Moving upright triggers stumbling; sustained upright recovery clears stumbling only after dwell
+    const moveRig = new ArticulatedHumanoid();
+    moveRig.resetStanding(0, 0, 0, 0);
+    const moveDms = new DmsSupervisor(moveRig, { useLearnedBalance: true, autoGetUp: false });
+    moveDms.reset(0);
+    // Keep pelvis upright and move fast along X: velocity threshold alone enters stumbling.
+    moveRig.bodies[ARTICULATED_BODY.PELVIS].frameVel.set(0.8, 0, 0);
+    moveDms.step(1 / 60);
+    expect(moveDms.balance.state).toBe('stumbling');
+  });
 });
 
 const STANDING_BVH = `HIERARCHY

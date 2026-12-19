@@ -154,4 +154,14 @@ describe('DMS batch runner', () => {
     expect(table).toContain('assist (J)');
     expect(table).toContain('assist (N·s)');
   });
+
+  it('provides matched-yaw shove and quietStanding diagnostic scenarios without mutating legacy shove', () => {
+    const q = runDmsScenario('quietStanding', 8101);
+    expect(q.success).toBe(true);
+    expect(q.fell).toBe(false);
+    const matched = runDmsScenario('shoveMatchedYaw', 8101);
+    expect(matched.success).toBe(true);
+    const legacy = runDmsScenario('shove', 8101);
+    expect(legacy.success).toBe(true);
+  });
 });

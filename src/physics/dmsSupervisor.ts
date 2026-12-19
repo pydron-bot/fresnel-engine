@@ -377,18 +377,29 @@ export interface DmsTelemetry {
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
 
+const LEARNED_STUMBLE_ENTER_UP = 0.90;
+const LEARNED_STUMBLE_ENTER_SPEED_SQ = 0.25;
+const LEARNED_STUMBLE_EXIT_UP = 0.92;
+const LEARNED_STUMBLE_EXIT_SPEED_SQ = 0.16;
+const LEARNED_STUMBLE_RECOVER_DWELL = 0.15;
+
 class BalanceBehavior implements DmsBehavior {
   readonly name: DmsBehaviorName = 'balance';
   readonly priority = 10;
   mask: number = DMS_REGION.FULL;
   active = true;
   elapsed = 0;
+  private learnedRecoverTime = 0;
   private readonly vUp = new THREE.Vector3();
 
   constructor(
     private readonly config: DmsSupervisorConfig,
     private readonly learned: DmsLearnedBalanceController,
   ) {}
+
+  resetLabelHistory(): void {
+    this.learnedRecoverTime = 0;
+  }
 
   canHandle(ctx: DmsContext): number {
     if (ctx.balance.state === 'fallen') return 0;
@@ -406,6 +417,7 @@ class BalanceBehavior implements DmsBehavior {
   onEnter(ctx: DmsContext): void {
     this.active = true;
     this.elapsed = 0;
+    this.learnedRecoverTime = 0;
     this.learned.reset();
     // Clear any stale balance requests accumulated while another base behavior ran.
     if (ctx.balance.state === 'fallen') ctx.balance.reset();
@@ -425,7 +437,14 @@ class BalanceBehavior implements DmsBehavior {
       const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
       const chestUp = this.vUp.set(0, 1, 0).applyQuaternion(chest.quat).y;
       const pelvisH = ctx.sensors.pelvisHeight;
+      const speedSq = pelvis.frameVel.lengthSq();
+      const s = ctx.sensors;
+      const icpOffset = s.leftFootContact || s.rightFootContact
+        ? Math.hypot(s.capturePoint.x - s.supportCenter.x, s.capturePoint.z - s.supportCenter.z)
+        : Number.NaN;
+      ctx.balance.syncExternalTelemetry(icpOffset, chestUp, pelvisH);
       if (pelvisH < 0.50 || pelvisUp < 0.35 || chestUp < 0.25 || !Number.isFinite(pelvis.pos.y)) {
+        this.learnedRecoverTime = 0;
         ctx.balance.state = 'fallen';
         ctx.balance.performance = 'failed';
         ctx.balance.lastReason =
@@ -433,8 +452,25 @@ class BalanceBehavior implements DmsBehavior {
             ? `learned balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
             : `learned balance fell: upright ${Math.min(pelvisUp, chestUp).toFixed(2)}`;
         ctx.balance.reasonStamp++;
+      } else if (pelvisUp < LEARNED_STUMBLE_ENTER_UP || speedSq > LEARNED_STUMBLE_ENTER_SPEED_SQ) {
+        this.learnedRecoverTime = 0;
+        ctx.balance.state = 'stumbling';
+        ctx.balance.performance = 'ok';
+      } else if (ctx.balance.state === 'stumbling') {
+        // Hysteresis + fixed-step dwell prevents single-frame chatter near the stumble boundary.
+        if (pelvisUp >= LEARNED_STUMBLE_EXIT_UP && speedSq <= LEARNED_STUMBLE_EXIT_SPEED_SQ) {
+          this.learnedRecoverTime += dt;
+          if (this.learnedRecoverTime >= LEARNED_STUMBLE_RECOVER_DWELL - 1e-6) {
+            ctx.balance.state = 'standing';
+            this.learnedRecoverTime = 0;
+          }
+        } else {
+          this.learnedRecoverTime = 0;
+        }
+        ctx.balance.performance = 'ok';
       } else {
-        ctx.balance.state = pelvisUp < 0.90 || pelvis.frameVel.lengthSq() > 0.25 ? 'stumbling' : 'standing';
+        this.learnedRecoverTime = 0;
+        ctx.balance.state = 'standing';
         ctx.balance.performance = 'ok';
       }
       return;
@@ -444,6 +480,7 @@ class BalanceBehavior implements DmsBehavior {
 
   onExit(): void {
     this.active = false;
+    this.learnedRecoverTime = 0;
     this.learned.reset();
   }
 }
@@ -1961,6 +1998,7 @@ export class DmsSupervisor {
     this.gaveUpGettingUp = false;
     this.relaxTime = -1;
     this.balance.reset(desiredYaw);
+    this.bBalance.resetLabelHistory();
     this.learnedBalance.reset();
     this.bBalance.onEnter(this.ctx);
     this.blend.reset();
@@ -2022,6 +2060,7 @@ export class DmsSupervisor {
   setLearnedBalance(enabled: boolean): void {
     if (this.config.useLearnedBalance === enabled) return;
     this.config.useLearnedBalance = enabled;
+    this.bBalance.resetLabelHistory();
     this.learnedBalance.reset();
     if (!enabled && this.bBalance.active) {
       this.balance.reset(this.pelvisYaw());

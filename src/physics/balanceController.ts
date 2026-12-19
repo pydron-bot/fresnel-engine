@@ -328,6 +328,13 @@ export class BalanceController {
   get uprightDot(): number {
     return this.lastUprightDot;
   }
+
+  /** Keep balance telemetry fresh when an external controller (e.g. learned balance) bypasses `update()`. */
+  syncExternalTelemetry(icpOffset: number, uprightDot: number, pelvisHeight: number): void {
+    this.lastIcpOffset = Number.isFinite(icpOffset) ? icpOffset : Number.NaN;
+    this.lastUprightDot = Number.isFinite(uprightDot) ? uprightDot : Number.NaN;
+    this.lastPelvisHeight = Number.isFinite(pelvisHeight) ? pelvisHeight : Number.NaN;
+  }
   /**
    * Facing the controller actually balances toward. Starts at `config.desiredYaw`; while standing on
    * both feet it eases toward the feet's heading. Without this, a protective step that lands the feet
