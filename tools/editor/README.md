@@ -55,3 +55,14 @@ This option streams rendering from an in-memory scene. Terrain, grouped objects,
 For boxes and props, choose **Create shared preset** in Material. Select its name on another object to link color, metalness and roughness. Choose **Independent** to keep a local copy before editing. The preset lives on its members and disappears when its last member detaches.
 
 Click the CPU readout in the footer to download the latest 600 frames of update and render submission times in milliseconds. Entering Play, pausing, stopping or resizing starts a new window at the next frame. The file includes browser identification, backend and resolution. Set VITE_ENGINE_REVISION when launching Vite to include a revision. No frames are discarded for warm-up. GPU time is unavailable.
+
+## Renderer verification
+
+The footer reports the active backend. On a Linux Vulkan host with Xvfb, use the following checks. Both fail on browser console errors, including pipeline compilation failures.
+
+```bash
+xvfb-run -a node tools/editor/smoke.mjs --webgpu
+xvfb-run -a node tools/editor/smoke.mjs --vulkan
+```
+
+The first uses automatic selection and requires WebGPU and a non-fallback adapter. The second forces WebGL 2 via ANGLE on Vulkan. The plain smoke command still targets headless WebGL 2. Set EDITOR_SCREENSHOT to a PNG path to capture the authored terrain checkpoint.

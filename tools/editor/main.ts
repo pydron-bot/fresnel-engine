@@ -34,6 +34,8 @@ async function boot() {
     onFatal: notify,
   });
   const renderer = pipeline.renderer;
+  el('perf').dataset.backend = pipeline.backendName;
+  el('perf').textContent = pipeline.backendName + ' · Capture CPU';
   const canvas = renderer.domElement;
   view.append(canvas);
   const orbit = new OrbitControls(camera, canvas);
@@ -766,7 +768,8 @@ async function boot() {
       last = t;
       capture.record(performance.now() - t);
       if (++frame % 30 === 0)
-        el('perf').textContent = 'CPU submit p95  ' + capture.report().p95.toFixed(2) + ' ms';
+        el('perf').textContent =
+          pipeline.backendName + ' · CPU submit p95  ' + capture.report().p95.toFixed(2) + ' ms';
     });
   }
   await start();

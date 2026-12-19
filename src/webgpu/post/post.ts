@@ -148,7 +148,8 @@ const hash = (p: N): N => fract(sin(dot(p, vec2(12.9898, 78.233))).mul(43758.545
  * so it gets a much higher cap.
  */
 function finite(c: N, cap: number): N {
-  const v = c.rgb;
+  // Materialize RGB before indexing components. Tint rejects nested WGSL swizzles like texel.xyz.x.
+  const v = c.rgb.toVar();
   const t = v.r.add(v.g).add(v.b);
   const ok = t.greaterThanEqual(0).and(t.lessThan(1.0e30));
   const rgb: N = (select(ok, clamp(v, 0, 6.0e4), select(t.greaterThan(0), vec3(cap), vec3(0))) as N).toVar();

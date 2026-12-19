@@ -26,7 +26,9 @@ const quad = new THREE.QuadMesh(new THREE.NodeMaterial());
 let state = undefined as unknown as THREE.RendererUtils.RendererState;
 
 /** Finite and non-negative: one NaN would spread through all seven levels and black out the frame. */
-const safe = (c: N): N => {
+const safe = (sample: N): N => {
+  // Keep Tint from lowering nested component reads such as texel.xyz.x.
+  const c = sample.toVar();
   const t = c.r.add(c.g).add(c.b);
   return select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), clamp(c, 0, 6.0e4), vec3(0));
 };
@@ -261,7 +263,7 @@ export class EnergyBloomNode extends THREE.TempNode {
       // Curbside's composite: the frame plus the bloom at `strength`.
       return Fn(() => {
         const c = this.sampleSrc(uv());
-        const b = texture(this.levels[0].texture).sample(uv()).rgb;
+        const b = texture(this.levels[0].texture).sample(uv()).rgb.toVar();
         const t = b.r.add(b.g).add(b.b);
         const bb = select(t.greaterThanEqual(0).and(t.lessThan(1.0e30)), b, vec3(0));
         return vec4(c.rgb.add(bb.mul(this.strength)), c.a);

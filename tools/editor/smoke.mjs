@@ -13,22 +13,48 @@ const server = await createServer({
     fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] },
   },
 });
+const webgpu = process.argv.includes('--webgpu');
+const expected = webgpu ? 'WebGPU' : 'WebGL 2';
 let browser;
 try {
   await server.listen();
-  browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch(
+    webgpu || process.argv.includes('--vulkan')
+      ? {
+          headless: false,
+          args: [
+            '--use-angle=vulkan',
+            '--enable-features=Vulkan,VulkanFromANGLE',
+            '--disable-features=Vaapi,VaapiVideoDecoder',
+          ],
+        }
+      : { args: ['--enable-unsafe-swiftshader'] },
+  );
   const page = await browser.newPage();
   page.setDefaultTimeout(30000);
   page.on('console', (m) => {
-    if (m.type() === 'error') console.error(m.text());
+    if (m.type() === 'error') {
+      if (errors.length < 2) console.error(m.text());
+      if (errors.length < 5) errors.push(m.text());
+    }
   });
   const errors = [];
   page.on('pageerror', (e) => {
     console.error(e.message);
     errors.push(e.message);
   });
-  await page.goto(server.resolvedUrls.local[0] + '?webgl');
+  await page.goto(server.resolvedUrls.local[0] + (webgpu ? '' : '?webgl'));
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
+  console.log('Renderer', await page.getAttribute('#perf', 'data-backend'));
+  assert.equal(await page.getAttribute('#perf', 'data-backend'), expected);
+  if (webgpu) {
+    const adapter = await page.evaluate(async () => {
+      const info = (await navigator.gpu.requestAdapter())?.info;
+      return info && { vendor: info.vendor, architecture: info.architecture, fallback: info.isFallbackAdapter };
+    });
+    console.log(adapter);
+    assert.equal(adapter?.fallback, false);
+  }
   page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Copper') : d.accept()));
   await page.click('#add');
   const nodes = page.locator('#nodes button');
@@ -208,6 +234,7 @@ try {
   assert.ok(snapshot.scene.terrain.heights.some((y) => y > -0.5));
   assert.ok(snapshot.scene.terrain.paint.some((c) => c >= 0));
   assert.equal(snapshot.scene.spawn.length, 2);
+  if (process.env.EDITOR_SCREENSHOT) await page.screenshot({ path: process.env.EDITOR_SCREENSHOT });
   await page.check('#streamProps');
   await page.click('#play');
   await page.waitForFunction(
@@ -232,6 +259,7 @@ try {
   console.log('Terrain, props, spawn and authored scene isolation verified');
   const [capture] = await Promise.all([page.waitForEvent('download'), page.click('#perf')]);
   const report = JSON.parse(await readFile(await capture.path(), 'utf8'));
+  assert.equal(report.backend, expected);
   assert.equal(report.gpuMs, null);
   assert.ok(report.scopes.every((s) => s.count > 0 && s.count === s.samplesMs.length));
   await page.click('#add');
@@ -245,7 +273,7 @@ try {
   await page.click('#new');
   assert.equal(await nodes.count(), 0);
   assert.deepEqual(errors, []);
-  console.log('WebGL editor smoke passed');
+  console.log(expected + ' editor smoke passed');
 } finally {
   await browser?.close();
   await server.close();
