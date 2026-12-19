@@ -315,6 +315,20 @@ export {
   type GetUpEpisodeResult,
 } from '../../physics/dmsGetUpPolicy';
 export {
+  WALK_POLICY_OBS_DIM,
+  WALK_POLICY_ACT_DIM,
+  WALK_POLICY_DEFAULT_HIDDEN,
+  DEFAULT_WALK_REF,
+  DEFAULT_WALK_POLICY_B64,
+  DmsWalkPolicyController,
+  createWalkPolicyTemplate,
+  createDefaultWalkPolicy,
+  bakeWalkReferenceCycle,
+  runWalkEpisode,
+  type WalkReferenceCycle,
+  type WalkEpisodeResult,
+} from '../../physics/dmsWalkPolicy';
+export {
   DMS_PRESETS,
   getDmsPreset,
   applyDmsPreset,

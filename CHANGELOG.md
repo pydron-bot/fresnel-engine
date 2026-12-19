@@ -1,5 +1,17 @@
 # Changelog
 
+## 7.38.0
+
+### Expanded CMU BVH mocap pack (14 clips) & zero-assist residual neural walk policy
+- **CMU BVH mocap pack (`docs/dms/references/cmu/`, `examples/features/active-ragdoll/studio.ts`):** Added 9 real CMU Graphics Lab `.bvh` clips (`02_02`, `08_01`, `16_15`, `35_01` walks; `09_01`, `127_03` runs; `16_01` jump; `11_01` soccer kick; `76_01` walk back & punch) for **14 real CMU clips + `athletic-stand.bvh` (15 bundled total)**, all verified by `tests/bvhRetarget.test.ts` to map all 21 bodies / 20 joints with zero missing bodies and selectable in one tap in Studio A/B Compare.
+- **Zero-assist residual neural walk (`src/physics/dmsWalkPolicy.ts`, `scripts/dms-train-walk*.mjs`):** Added `DmsWalkPolicyController` (DeepMimic-style `40 -> 24 -> 18` `tanh` MLP, `6,100 B`, strictly `assist = 0.00 J` pure internal joint motors) adding residual Euler offsets onto `cmu-02_01-walk.bvh` (`[0.30 s, 1.40 s]`, target speed `1.13 m/s`), plus a multi-core ARS trainer (`npm run dms:train:walk`).
+- **Studio A/B Compare live demo:** Added **▶ Neural walk** in Studio A/B Compare to play the trained zero-assist residual MLP side-by-side against the looping `cmu-02_01-walk.bvh` reference clip with live distance, speed, pose RMS, and `assist 0.00 J` readout.
+- **Measured results (`assist = 0.00 J`):**
+  - Pure BVH playback (zero residual): `0.56 m` / `0.67 s` (`0.87 m/s`, `poseRMS = 7.1°`, `rew = 0.923`).
+  - Trained policy (`phase = 0`, 6 s horizon): **`2.43 m` / `2.28 s`** (`1.06 m/s`, `poseRMS = 16.3°`, `rew = 3.001`) — **4.3× farther** and **3.4× longer**.
+  - Unseen start phases (`[0.1, 0.35, 0.6, 0.85]`, 8 s horizon mean): **`1.11 m` / `1.26 s`** (`0.93 m/s`, `poseRMS = 16.3°`).
+- **Tests:** Added `tests/dmsWalkPolicy.test.ts` verifying blob decoding, zero external assist, outperforming pure BVH playback, and unseen-phase forward walking.
+
 ## 7.37.1
 
 ### Refresh DMS Practical Guide (`docs/dms/GUIDE.md`) & add animation/behavior automation section

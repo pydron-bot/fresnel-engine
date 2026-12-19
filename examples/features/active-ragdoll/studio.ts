@@ -21,13 +21,17 @@ import {
   ARTICULATED_BODY,
   ARTICULATED_JOINT,
   ArticulatedHumanoid,
+  bakeWalkReferenceCycle,
   BUILTIN_DMS_POSES,
   BUILTIN_DMS_RECIPES,
   captureDmsPose,
+  createDefaultWalkPolicy,
+  DEFAULT_WALK_REF,
   DMS_JOINT_NAMES,
   DMS_PRESETS,
   DMS_RECIPE_REGION_MASK,
   DmsSupervisor,
+  DmsWalkPolicyController,
   driveDmsPose,
   FixedStepClock,
   formatDmsEvent,
@@ -91,18 +95,36 @@ const JOINTS = DMS_JOINT_NAMES;
 
 import athleticStandUrl from '../../../docs/dms/references/athletic-stand.bvh?url';
 import cmu02WalkUrl from '../../../docs/dms/references/cmu/cmu-02_01-walk.bvh?url';
+import cmu02Walk2Url from '../../../docs/dms/references/cmu/cmu-02_02-walk.bvh?url';
 import cmu02RunUrl from '../../../docs/dms/references/cmu/cmu-02_03-run.bvh?url';
 import cmu02JumpBalanceUrl from '../../../docs/dms/references/cmu/cmu-02_04-jump-balance.bvh?url';
 import cmu07WalkUrl from '../../../docs/dms/references/cmu/cmu-07_01-walk.bvh?url';
+import cmu08WalkUrl from '../../../docs/dms/references/cmu/cmu-08_01-walk.bvh?url';
+import cmu09RunUrl from '../../../docs/dms/references/cmu/cmu-09_01-run.bvh?url';
+import cmu11KickUrl from '../../../docs/dms/references/cmu/cmu-11_01-kick.bvh?url';
+import cmu16JumpUrl from '../../../docs/dms/references/cmu/cmu-16_01-jump.bvh?url';
+import cmu16WalkUrl from '../../../docs/dms/references/cmu/cmu-16_15-walk.bvh?url';
+import cmu35WalkUrl from '../../../docs/dms/references/cmu/cmu-35_01-walk.bvh?url';
 import cmu49BalanceUrl from '../../../docs/dms/references/cmu/cmu-49_04-balance.bvh?url';
+import cmu76PunchUrl from '../../../docs/dms/references/cmu/cmu-76_01-punch.bvh?url';
+import cmu127RunUrl from '../../../docs/dms/references/cmu/cmu-127_03-run.bvh?url';
 
 /** Bundled reference BVH clips (one-tap load on desktop & iPhone without manual file download). */
 const BUNDLED_BVH_CLIPS: readonly { id: string; label: string; url: string }[] = [
   { id: 'cmu-02_01-walk.bvh', label: 'CMU 02_01 — Walk', url: cmu02WalkUrl },
+  { id: 'cmu-02_02-walk.bvh', label: 'CMU 02_02 — Walk (alt)', url: cmu02Walk2Url },
+  { id: 'cmu-07_01-walk.bvh', label: 'CMU 07_01 — Walk (steady)', url: cmu07WalkUrl },
+  { id: 'cmu-08_01-walk.bvh', label: 'CMU 08_01 — Walk (subject 08)', url: cmu08WalkUrl },
+  { id: 'cmu-16_15-walk.bvh', label: 'CMU 16_15 — Walk (long)', url: cmu16WalkUrl },
+  { id: 'cmu-35_01-walk.bvh', label: 'CMU 35_01 — Walk (subject 35)', url: cmu35WalkUrl },
   { id: 'cmu-02_03-run.bvh', label: 'CMU 02_03 — Run', url: cmu02RunUrl },
+  { id: 'cmu-09_01-run.bvh', label: 'CMU 09_01 — Run (fast)', url: cmu09RunUrl },
+  { id: 'cmu-127_03-run.bvh', label: 'CMU 127_03 — Run (subject 127)', url: cmu127RunUrl },
   { id: 'cmu-02_04-jump-balance.bvh', label: 'CMU 02_04 — Jump / balance', url: cmu02JumpBalanceUrl },
-  { id: 'cmu-07_01-walk.bvh', label: 'CMU 07_01 — Walk (alt)', url: cmu07WalkUrl },
+  { id: 'cmu-16_01-jump.bvh', label: 'CMU 16_01 — Jump', url: cmu16JumpUrl },
   { id: 'cmu-49_04-balance.bvh', label: 'CMU 49_04 — Balance', url: cmu49BalanceUrl },
+  { id: 'cmu-11_01-kick.bvh', label: 'CMU 11_01 — Soccer kick', url: cmu11KickUrl },
+  { id: 'cmu-76_01-punch.bvh', label: 'CMU 76_01 — Walk back & punch', url: cmu76PunchUrl },
   { id: 'athletic-stand.bvh', label: 'Synthetic — Athletic stand', url: athleticStandUrl },
 ];
 
@@ -270,6 +292,20 @@ export class DmsStudio {
   private readonly refOrigin = new THREE.Vector3(-0.8, 0, 0);
   private refInfo: HTMLElement | null = null;
 
+  // Neural walk experiment (zero-assist residual MLP vs CMU 02_01 BVH stride cycle).
+  private walkActive = false;
+  private walkCtrl: DmsWalkPolicyController | null = null;
+  private walkClock = new FixedStepClock(1 / 60);
+  private walkStartZ = 0;
+  private walkStrideDx = 0;
+  private walkStrideDz = 0;
+  private walkFell = false;
+  private walkFellAt = 0;
+  private walkMaxDist = 0;
+  private walkRefBase = new THREE.Vector3(-0.8, 0, 0);
+  private readonly walkRefOrigin = new THREE.Vector3(-0.8, 0, 0);
+  private readonly walkUpTmp = new THREE.Vector3();
+
   constructor(opts: StudioOptions) {
     this.o = opts;
     injectStyles();
@@ -405,11 +441,14 @@ export class DmsStudio {
     this.standingFor = 0;
     this.markers.visible = this.mode !== 'compare' && (this.mode === 'pose' || this.markerMode !== 'off');
     if (this.mode === 'compare') {
+      this.walkActive = false;
       this.rigA.clearAllPins();
       this.rigA.resetStanding(-0.8, 0, 0, 0);
       this.dmsA.resetCharacterState();
       this.dmsA.reset(0);
       this.o.visualA.root.visible = true;
+      this.tagA.textContent = this.refClip && this.showRef ? 'A · reference clip' : 'A · pinned';
+      this.tagB.textContent = 'B · current';
       this.tagA.style.display = this.tagB.style.display = '';
     }
     if (this.mode === 'pose') {
@@ -444,6 +483,39 @@ export class DmsStudio {
       return;
     }
     const sdt = dt * (this.mode === 'character' ? this.slow : 1);
+    if (this.mode === 'compare' && this.walkActive && this.walkCtrl) {
+      this.walkClock.advance(sdt, (h) => {
+        if (!this.walkCtrl) return;
+        if (!this.walkFell) {
+          this.walkCtrl.update(rig, h, 0, FLAT.heightAt);
+          this.runTime += h;
+        }
+        rig.step(h, FLAT);
+        const pel = rig.bodies[B.PELVIS];
+        const ch = rig.bodies[B.CHEST];
+        const dist = pel.pos.z - this.walkStartZ;
+        if (!this.walkFell) {
+          if (dist > this.walkMaxDist) this.walkMaxDist = dist;
+          const pelUp = this.walkUpTmp.set(0, 1, 0).applyQuaternion(pel.quat).y;
+          const chUp = this.walkUpTmp.set(0, 1, 0).applyQuaternion(ch.quat).y;
+          const s = rig.computeSensors();
+          if (!Number.isFinite(pel.pos.y) || s.pelvisHeight < 0.58 || pelUp < 0.45 || chUp < 0.35) {
+            this.walkFell = true;
+            this.walkFellAt = this.runTime;
+            for (const m of rig.motors) {
+              m.strength = 0.05;
+              m.damping = 0.35;
+            }
+          }
+          if (this.refClip) {
+            const clipT = DEFAULT_WALK_REF.startSec + (this.runTime % DEFAULT_WALK_REF.duration);
+            this.refClip.sampleJointQuats(clipT, this.refQuats, false);
+            this.refErr = this.refClip.compare(rig, this.refQuats, this.refErr ?? undefined);
+          }
+        }
+      });
+      return;
+    }
     if (this.pushFrames > 0) {
       rig.applyImpulseAtBody(B.CHEST, this.pushImpulse);
       this.pushFrames--;
@@ -491,17 +563,39 @@ export class DmsStudio {
   render(dt: number, follow = true): void {
     if (!this.active) return;
     const { rig, dms, visual, controls, camera } = this.o;
-    const alpha = this.mode === 'pose' ? this.poseClock.alpha : dms.interpolationAlpha;
+    const alpha = this.mode === 'pose'
+      ? this.poseClock.alpha
+      : this.mode === 'compare' && this.walkActive
+        ? this.walkClock.alpha
+        : dms.interpolationAlpha;
     rig.poseHumanoidRig(visual.rig.bones, alpha);
     if (this.mode === 'compare') {
-      if (this.refClip && this.showRef) this.refClip.poseBones(this.o.visualA.rig.bones, this.runTime, this.refOrigin, this.refLoop);
-      else this.rigA.poseHumanoidRig(this.o.visualA.rig.bones, this.dmsA.interpolationAlpha);
+      if (this.walkActive && this.refClip) {
+        const dur = DEFAULT_WALK_REF.duration;
+        const loopIdx = Math.floor(this.runTime / dur);
+        const clipT = DEFAULT_WALK_REF.startSec + (this.runTime - loopIdx * dur);
+        this.walkRefOrigin.set(
+          this.walkRefBase.x + loopIdx * this.walkStrideDx,
+          this.walkRefBase.y,
+          this.walkRefBase.z + loopIdx * this.walkStrideDz,
+        );
+        this.refClip.poseBones(this.o.visualA.rig.bones, clipT, this.walkRefOrigin, false);
+      } else if (this.refClip && this.showRef) {
+        this.refClip.poseBones(this.o.visualA.rig.bones, this.runTime, this.refOrigin, this.refLoop);
+      } else {
+        this.rigA.poseHumanoidRig(this.o.visualA.rig.bones, this.dmsA.interpolationAlpha);
+      }
     }
 
     // Camera follows the pelvis (or the pair), smoothly.
     const p = rig.bodies[B.PELVIS].pos;
-    if (this.mode === 'compare') this.v1.copy(p).add(this.rigA.bodies[B.PELVIS].pos).multiplyScalar(0.5);
-    else this.v1.copy(p);
+    if (this.mode === 'compare') {
+      if (this.walkActive) {
+        this.v1.set(p.x - 0.8, p.y, p.z);
+      } else {
+        this.v1.copy(p).add(this.rigA.bodies[B.PELVIS].pos).multiplyScalar(0.5);
+      }
+    } else this.v1.copy(p);
     this.v1.y = Math.max(0.6, this.v1.y + 0.1);
     if (follow) {
       const prev = this.prevTarget.copy(this.target);
@@ -570,6 +664,20 @@ export class DmsStudio {
     const line = (dd: DmsSupervisor) =>
       `${dd.behaviorNames.filter((_, i) => (dd.activeMask & (1 << i)) !== 0).join(' + ')} · balance ${dd.balance.state} · ICP ${dd.balance.icpOffset.toFixed(2)} m`;
     if (this.mode === 'compare') {
+      if (this.walkActive && this.walkCtrl) {
+        const dist = this.o.rig.bodies[B.PELVIS].pos.z - this.walkStartZ;
+        const speed = this.runTime > 0.05 ? dist / this.runTime : 0;
+        const status = this.walkFell
+          ? `fell at ${this.walkFellAt.toFixed(2)} s (max ${this.walkMaxDist.toFixed(2)} m)`
+          : 'walking (0 assist)';
+        const rmsDeg = this.refErr ? deg(this.refErr.rms) : deg(this.walkCtrl.lastPoseRms);
+        this.live.textContent =
+          `A: CMU 02_01 BVH · t ${(this.runTime % DEFAULT_WALK_REF.duration).toFixed(2)} / ${DEFAULT_WALK_REF.duration.toFixed(2)} s (${DEFAULT_WALK_REF.targetSpeed.toFixed(2)} m/s)\n` +
+          `B: Neural walk (6 KB MLP) · ${status}\n` +
+          `   dist ${dist.toFixed(2)} m · speed ${speed.toFixed(2)} m/s · pose RMS ${rmsDeg}° · assist ${this.o.rig.assistStats.work.toFixed(2)} J`;
+        this.updateRefInfo();
+        return;
+      }
       const s = this.score;
       const res = (x: typeof s.a) => `${x.fell ? `fell${x.stood >= 0 ? `, stood ${x.stood.toFixed(1)}s` : ''}` : 'stayed up'} · max ICP ${x.maxIcp.toFixed(2)}`;
       const aLine = this.refClip && this.showRef
@@ -1229,6 +1337,7 @@ export class DmsStudio {
     const btns = el('div', 'btns');
     btns.append(
       this.button('▶ Run both', () => this.runCompare(), undefined, true),
+      this.button('▶ Neural walk', () => void this.startNeuralWalk(), 'Watch the zero-assist residual neural walk policy beside CMU 02_01 BVH'),
       this.button('Pin current as A', () => {
         this.pinned = this.o.dms.tunables.toJSON();
         this.buildPanel();
@@ -1304,10 +1413,12 @@ export class DmsStudio {
       if (this.refText) this.setReference(this.refText, this.refName);
     };
     const clear = this.button('Clear', () => {
+      this.walkActive = false;
       this.refClip = null;
       this.refText = '';
       this.refErr = null;
       this.tagA.textContent = 'A · pinned';
+      this.tagB.textContent = 'B · current';
       this.buildPanel();
     });
     const bundled = el('select');
@@ -1427,8 +1538,76 @@ export class DmsStudio {
     info.textContent = lines.join('\n');
   }
 
+  private async startNeuralWalk(): Promise<void> {
+    const { rig } = this.o;
+    const dims = rig.dims;
+    if (this.refInfo) this.refInfo.textContent = 'Loading CMU 02_01 walk…';
+    try {
+      let clip = this.refName === 'cmu-02_01-walk.bvh' && this.refYawDeg === 0 ? this.refClip : null;
+      if (!clip) {
+        const res = await fetch(cmu02WalkUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        this.refText = text;
+        this.refName = 'cmu-02_01-walk.bvh';
+        this.refYawDeg = 0;
+        clip = parseBvhClip(text, { facingYaw: 0, restHipsY: dims.hipY });
+        this.refClip = clip;
+      }
+      const p0 = new THREE.Vector3();
+      const p1 = new THREE.Vector3();
+      const q0 = new THREE.Quaternion();
+      clip.samplePelvis(DEFAULT_WALK_REF.startSec, q0, p0, false);
+      clip.samplePelvis(DEFAULT_WALK_REF.endSec, q0, p1, false);
+      this.walkStrideDx = p1.x - p0.x;
+      this.walkStrideDz = p1.z - p0.z;
+      this.walkRefBase.set(-0.8 - p0.x, 0, -p0.z);
+
+      // Ground lowest shoe sole across the stride cycle onto y = 0.
+      const bonesA = this.o.visualA.rig.bones;
+      let minSoleY = Infinity;
+      const footPos = new THREE.Vector3();
+      for (let i = 0; i < 16; i++) {
+        const t = DEFAULT_WALK_REF.startSec + (i / 15) * DEFAULT_WALK_REF.duration;
+        clip.poseBones(bonesA, t, this.walkRefBase, false);
+        if (bonesA.footL) {
+          bonesA.footL.getWorldPosition(footPos);
+          if (footPos.y - dims.ankle < minSoleY) minSoleY = footPos.y - dims.ankle;
+        }
+        if (bonesA.footR) {
+          bonesA.footR.getWorldPosition(footPos);
+          if (footPos.y - dims.ankle < minSoleY) minSoleY = footPos.y - dims.ankle;
+        }
+      }
+      if (Number.isFinite(minSoleY)) this.walkRefBase.y = -minSoleY;
+
+      const cycle = bakeWalkReferenceCycle(clip, DEFAULT_WALK_REF.startSec, DEFAULT_WALK_REF.endSec);
+      this.walkCtrl = new DmsWalkPolicyController(cycle, createDefaultWalkPolicy());
+      rig.clearAllPins();
+      this.walkCtrl.resetRigToStart(rig, 0.8, 0, 0, 0, 0);
+      rig.resetAssistStats();
+      this.walkStartZ = rig.bodies[B.PELVIS].pos.z;
+      this.walkFell = false;
+      this.walkFellAt = 0;
+      this.walkMaxDist = 0;
+      this.walkClock.reset();
+      this.refErr = null;
+      this.showRef = true;
+      this.refLoop = true;
+      this.runTime = 0;
+      this.walkActive = true;
+      this.tagA.textContent = 'A · CMU 02_01 BVH';
+      this.tagB.textContent = 'B · Neural walk (0 assist)';
+      this.buildPanel();
+    } catch (err) {
+      if (this.refInfo) this.refInfo.textContent = `Could not start neural walk: ${(err as Error).message}`;
+    }
+  }
+
   private runCompare(): void {
     const { rig, dms } = this.o;
+    this.walkActive = false;
+    this.tagB.textContent = 'B · current';
     this.dmsA.tunables.load(this.pinned, true);
     for (const [r, d, x] of [[this.rigA, this.dmsA, -0.8], [rig, dms, 0.8]] as const) {
       r.clearAllPins();

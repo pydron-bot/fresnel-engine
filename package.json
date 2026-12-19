@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "7.37.1",
+  "version": "7.38.0",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -64,6 +64,7 @@
     "dms:batch": "vite-node scripts/dms-batch.ts --",
     "dms:train": "node scripts/dms-train.mjs",
     "dms:train:getup": "node scripts/dms-train-getup.mjs",
+    "dms:train:walk": "node scripts/dms-train-walk.mjs",
     "dms:optimize": "node scripts/dms-optimize.mjs",
     "verify": "npm run typecheck && npm test && npm run build && npm run build:demo",
     "prepublishOnly": "npm run verify"
