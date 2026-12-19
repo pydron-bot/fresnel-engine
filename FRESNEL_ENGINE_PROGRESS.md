@@ -16,7 +16,7 @@
 | M4 — Controlled behavior experiments | **DONE** | (this commit) | Held-out matrix (`30001..30024`) complete; honest negative results documented; defaults & weights preserved |
 | S1 — SceneManager transition race fix | **DONE** | (this commit) | Identity check + abort on unregister + guarded queue drain; 16/16 `coreRuntime` tests pass |
 | M5 — Locomotion, contact interactions, body variation, traces | **DONE** | (this commit) | Headless integration tests (`tests/dmsIntegrationM5.test.ts`, 4/4 passed) |
-| E1–E3 — Benchmark, refactor extraction, API/pipeline checks | pending | — | — |
+| E1–E3 — Benchmark, refactor extraction, API/pipeline checks | **DONE** | (this commit) | E1: `0.185–0.283 ms/rig`, 10k stress clean; E2: extracted `StatusBehavior`; E3: barrel/lifecycle audit complete |
 
 ## M0 — Reproducible Baseline (`688f70d` / `v7.45.1`)
 
@@ -173,5 +173,43 @@ Zero floor tunneling across all 96 runs (`minY = 0.110 m`). Under extreme `100�
 - `strict_proc`: `0/12 handoff`, `0/12 hold2s` across all 5 poses (`0 J`).
 - `strict_learned`: `12/12 handoff` on `squat`, `kneel`, and `supine` (`0/12` on `sideL`/`prone`) at `0 J`, but **`0/12 hold2s`** — post-handoff state exits the learned balance controller's basin within 2 s.
 
-## Next Step
-- Commit `E1` benchmark (`scripts/dms-bench.ts`), perform `M5` headless locomotion/interaction checks, `E2` mechanical single-behavior extraction from `dmsSupervisor.ts`, and `E3` API/pipeline audit.
+## M5 — Longer-Term DMS Integration Checks (`2d64e3e`)
+
+Added `tests/dmsIntegrationM5.test.ts` (4/4 passed):
+- **M5.1 Locomotion handoff:** `DmsWalkPolicyController` (`DEFAULT_WALK_POLICY_B64`) walks `> 0.5 m` with strictly `0.00 J` assist across a `6 N·s` sideways disturbance, then hands off directly into `DmsSupervisor` balance with finite state.
+- **M5.2 Contact interactions:** Reachable grab + `stopAll` and unreachable grab (`10 m` away) both leave zero lingering hand pins (`pins[0]`, `pins[1]`) and `grabbing === false`.
+- **M5.3 Body/parameter variation:** Independent `sense.stepDelay` / `sense.voluntaryDelay` and `balance.stepTriggerDist` variations remain finite and upright vs the reference body.
+- **M5.4 Replayable traces:** `DmsRecorder` captures deterministic `toJSON()` series and `spans()` identical across repeated runs.
+
+## E1–E3 — Engine Consolidation
+
+### E1 — Headless Performance Benchmark & 10,000-Step Stress (`scripts/dms-bench.ts`)
+Host: Linux x64, 6 cores (`Intel(R) Core(TM) i5-8500T @ 2.10 GHz`), Node `v20.20.2`, fixedStep `1/60 s`, warmup 60 ticks, measured 240 ticks (physics only, no rendering):
+
+| Rigs | Total med (ms) | Total p95 (ms) | Per-rig med (ms) | Per-rig p95 (ms) | `< 0.35 ms` |
+|---|---|---|---|---|---|
+| 1 | 0.283 | 0.569 | 0.283 | 0.569 | PASS |
+| 4 | 0.889 | 1.240 | 0.222 | 0.310 | PASS |
+| 8 | 1.535 | 2.023 | 0.192 | 0.253 | PASS |
+| 16 | 2.965 | 3.258 | 0.185 | 0.204 | PASS |
+
+10,000-step randomized stress test (`1.81 s`, ~5,525 ticks/s): `nans = 0`, `explosions = 0`, `tunnels = 0`, `minY = 0.034 m`, `maxSpeed = 10.25 m/s`.
+
+### E2 — Mechanical Behavior Extraction
+- Extracted self-contained `StatusBehavior` (`electrocute`, `onFire`, `writhe`) + `StatusMessage` from `src/physics/dmsSupervisor.ts` into `src/physics/dmsStatusBehavior.ts` (`dmsSupervisor.ts` reduced by 136 lines).
+- Preserved all public imports (`export { type StatusMessage }`), priority (`40`), mask, motor targets, and exit semantics.
+- Classified `physics/dmsStatusBehavior.ts` in `tests/dependencyRules.test.ts` and `scripts/codemod-7.0/layers.mjs`.
+- Strengthened `tests/dmsSupervisor.test.ts:222` to verify M3's automatic platform get-up (no manual `send('getUp')` needed).
+- Verified `dms:batch --all` and `--realism` match baselines identically (`0` regressions).
+
+### E3 — Public API & Rendering Lifecycle Inventory
+- Export surface audited: `src/index.ts` (646 lines), `src/kits/characters/index.ts` (370 lines), `src/webgpu/index.ts` (99 lines). Zero existing imports removed.
+- `GamePipeline` lifecycle already covered in Node by `tests/gamePipelineEffects.test.ts` (`PostEffectStack`, `stats` retention). Real WebGPU / WebGL 2 hardware tests remain unavailable in headless Node vitest (browser smoke tests handle SwiftShader).
+
+## Unresolved Issues & Recommended Next Tasks
+1. **Learned balance policy (`DEFAULT_BALANCE_POLICY_B64`):** Retrain with symmetric left/right + forward/backward `50 N·s` pushes and stronger upright penalty to remove the `26°` steady lean (`pelvisUp = 0.8982`) and `latR 88% / latL 0%` asymmetry.
+2. **Learned get-up → balance handoff:** Expand `dmsGetUpPolicy` training/handoff so `squat`/`kneel`/`supine` hold `>= 2 s` post-handoff (currently `12/12` handoff, `0/12 hold2s`), and extend training to `sideL`/`prone`.
+3. **Reduced-assist profile:** Do not expose naive `assist = 0.5` as a default/recommended profile; revisit only after gain retuning improves backward survival (`29%`) and external work (`801–1104 J`).
+4. **Head impact under extreme pushes (`100–140 N·s`):** `headImpactSpeed` p90 is `4.98 m/s` (assisted) / `6.50–6.63 m/s` (zero assist); refine protective arm/chin-tuck response.
+5. **Baseline refresh (optional, reviewed migration):** `docs/dms-realism-baseline.json` predates M2b coverage fields (`complete`, `diagnostic`, `status`, `riseAttempts`/`riseFailures`).
+6. **Hardware GPU tests (E3):** Run `GamePipeline` rapid settings / context-loss / repeated create-release checks on real WebGPU and iOS Safari WebGL 2 hardware.

@@ -37,7 +37,7 @@ describe('DMS longer-term integration checks (M5)', () => {
     const startZ = rig.bodies[B.PELVIS].pos.z;
     for (let f = 0; f < 90; f++) {
       if (f === 45) rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(6, 0, 0)); // small sideways disturbance
-      ctrl.update(rig, DT, FLAT);
+      ctrl.update(rig, DT, 0);
       rig.step(DT, FLAT);
     }
     expect(rig.assistStats.work).toBe(0);

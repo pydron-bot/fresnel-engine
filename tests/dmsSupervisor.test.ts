@@ -223,14 +223,20 @@ describe('DmsSupervisor review fixes (Phase 2)', () => {
     const plat: BoxCollider3D = { cx: 0, cy: 0.5, cz: 0, hx: 3, hy: 0.5, hz: 3 };
     const env = { heightAt: () => 0, boxes: [plat] };
     const { rig, dms } = standing(env, 1.0, 40);
-    // Knock it down onto the platform top.
+    // Knock it down onto the platform top. With M3 support sensing, it settles and gets up automatically.
     rig.applyImpulseAtBody(B.CHEST, new THREE.Vector3(0, 0, 90));
     rig.applyImpulseAtBody(B.SHIN_L, new THREE.Vector3(0, 0, -45));
     rig.applyImpulseAtBody(B.SHIN_R, new THREE.Vector3(0, 0, -45));
-    for (let f = 0; f < 150; f++) dms.step(DT, env);
-    expect(rig.bodies[B.PELVIS].pos.y).toBeLessThan(1.6); // down on the platform
-    dms.send('getUp');
-    let stood = false;
+    let minY = Infinity;
+    let sawAutoGetUp = false;
+    for (let f = 0; f < 150; f++) {
+      dms.step(DT, env);
+      minY = Math.min(minY, rig.bodies[B.PELVIS].pos.y);
+      if (dms.isActive('getUp')) sawAutoGetUp = true;
+    }
+    expect(minY).toBeLessThan(1.6); // knocked down onto the platform
+    expect(sawAutoGetUp || dms.isActive('getUp')).toBe(true);
+    let stood = dms.getTelemetry().activeBehaviors.includes('balance') && rig.bodies[B.PELVIS].pos.y > 1.7;
     for (let f = 0; f < 420 && !stood; f++) {
       dms.step(DT, env);
       stood = dms.getTelemetry().activeBehaviors.includes('balance');

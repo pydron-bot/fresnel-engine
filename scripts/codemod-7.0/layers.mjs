@@ -98,6 +98,7 @@ export const KIT_FILES = {
     'physics/dmsRecipe.ts',
     'physics/dmsAnticipation.ts',
     'physics/dmsCondition.ts',
+    'physics/dmsStatusBehavior.ts',
     'physics/bvhRetarget.ts',
     'physics/dmsExtendedBehaviors.ts',
     'physics/environmentReaction.ts',
