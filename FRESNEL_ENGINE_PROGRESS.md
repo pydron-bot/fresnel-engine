@@ -248,3 +248,10 @@ Host: Linux x64, 6 cores (`Intel(R) Core(TM) i5-8500T @ 2.10 GHz`), Node `v20.20
   - `strict_learned`: `24/24`, `22/24` head contact, `6.63 m/s`, `minShapeY = -0.0162 m`.
 - **Corrected E1 10,000-step stress (`scripts/dms-bench.ts`):** Moved shots to `f % 360 === 150`; asserted nonzero counts: **`pushCount = 56`, `shotCount = 28`**, `nans = 0`, `explosions = 0`, `shapeTunnels = 0`, `minCenterY = 0.034 m`, `minShapeY = -0.0066 m`, `maxSpeed = 22.95 m/s` (1.80 s).
 - **Tests:** `tests/dmsMetricsSec3.test.ts` (2/2) verifies Wilson CI bounds in `[0, 1]` and catches non-pelvis (`HEAD`) floor penetration.
+
+### Section 4 — Meaningful Walking & Balance Handoff Assertions (`scripts/dms-walk-handoff-diag.ts`)
+- **Confirmed reviewer finding:** Old M5.1 test checked `0 J` only during walking, then handed off to default assisted supervisor and checked only `Number.isFinite(pos.y)` (masking `~537 J` of recovery assist).
+- **Phase-separated diagnostic (`90 ticks` walk at `0.00 J` → `120 ticks` handoff, `autoGetUp: false`):**
+  - `assisted`: `stop` fell (`300.7 J`), `turn` stayed up stumbling (`788.0 J`, `109/120` ticks), `lateral` fell (`294.0 J`), `trip` fell (`571.6 J`).
+  - `strict_learned` (`0 J` / `0 N·s` / `0 N·m·s`): **all 4 (`stop`, `turn`, `lateral`, `trip`) fell** (`heldTicks = 0–15/120`, ended in `catchFall`).
+- **Updated `tests/dmsIntegrationM5.test.ts` (5/5):** Kept the assisted control explicitly labeled with separate walk/handoff assist counters, and added an unrelaxed strict zero-assist research gate via `it.fails` (requiring `0` on all 3 counters, balance ownership, upright trunk, support, zero falls for all 120 ticks).

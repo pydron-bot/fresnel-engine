@@ -22,7 +22,7 @@ const FLAT: ArticulatedEnvironment = { heightAt: () => 0 };
 const rootDir = resolve(__dirname, '..');
 
 describe('DMS longer-term integration checks (M5)', () => {
-  it('M5.1: walks with dmsWalkPolicy at zero assist, survives sideways disturbance probe, and hands off cleanly to DmsSupervisor balance', () => {
+  it('M5.1 (assisted control): walks with dmsWalkPolicy at zero assist, then records explicit assisted handoff phase counters', () => {
     const text = readFileSync(resolve(rootDir, DEFAULT_WALK_REF.file), 'utf8');
     const clip = parseBvhClip(text, { facingYaw: 0, restHipsY: new ArticulatedHumanoid().dims.hipY });
     const cycle = bakeWalkReferenceCycle(clip, DEFAULT_WALK_REF.startSec, DEFAULT_WALK_REF.endSec);
@@ -40,17 +40,65 @@ describe('DMS longer-term integration checks (M5)', () => {
       ctrl.update(rig, DT, 0);
       rig.step(DT, FLAT);
     }
-    expect(rig.assistStats.work).toBe(0);
+    const walkAssist = { ...rig.assistStats };
+    expect(walkAssist.work).toBe(0);
+    expect(walkAssist.linearImpulse).toBe(0);
+    expect(walkAssist.angularImpulse).toBe(0);
     const dist = Math.hypot(rig.bodies[B.PELVIS].pos.x - startX, rig.bodies[B.PELVIS].pos.z - startZ);
     expect(dist).toBeGreaterThan(0.5);
-    expect(Number.isFinite(rig.bodies[B.PELVIS].pos.y)).toBe(true);
 
-    // Hand off directly into DmsSupervisor balance (no teleport)
+    // Explicit assisted handoff phase (separate assist counters; documents assisted recovery only, NOT zero-assist).
+    rig.resetAssistStats();
     const dms = new DmsSupervisor(rig);
     dms.send('balance');
     for (let f = 0; f < 120; f++) dms.step(DT, FLAT);
-    expect(Number.isFinite(rig.bodies[B.PELVIS].pos.y)).toBe(true);
-    expect(dms.getTelemetry().activeBehaviors.length).toBeGreaterThan(0);
+    expect(rig.assistStats.work).toBeGreaterThan(0);
+    expect(dms.getTelemetry().activeBehaviors).toContain('balance');
+    expect(dms.sensorsView.pelvisHeight).toBeGreaterThan(0.75);
+  });
+
+  // Open research result (Follow-up Sec 4): strict zero-assist walk -> learned balance handoff currently falls.
+  // Keep strict criteria unrelaxed via `it.fails` until a stronger balance/transition controller resolves it.
+  it.fails('M5.1 (strict zero-assist research gate): walk -> learned balance holds upright 2 s with zero assist and no fall', () => {
+    const text = readFileSync(resolve(rootDir, DEFAULT_WALK_REF.file), 'utf8');
+    const clip = parseBvhClip(text, { facingYaw: 0, restHipsY: new ArticulatedHumanoid().dims.hipY });
+    const cycle = bakeWalkReferenceCycle(clip, DEFAULT_WALK_REF.startSec, DEFAULT_WALK_REF.endSec);
+    const ctrl = new DmsWalkPolicyController(cycle, createDefaultWalkPolicy(), { enabled: DEFAULT_WALK_USE_SCAFFOLD });
+
+    const rig = new ArticulatedHumanoid();
+    rig.config.muscleModel = true;
+    ctrl.resetRigToStart(rig, 0, 0, 0, 0, 0.06);
+    rig.resetAssistStats();
+    for (let f = 0; f < 90; f++) {
+      ctrl.update(rig, DT, 0);
+      rig.step(DT, FLAT);
+    }
+    expect(rig.assistStats.work).toBe(0);
+
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(rig.bodies[B.PELVIS].quat);
+    const yaw = Math.atan2(fwd.x, fwd.z);
+    rig.resetAssistStats();
+    const dms = new DmsSupervisor(rig, { useLearnedBalance: true, useLearnedGetUp: true, getUpAssist: 0, autoGetUp: false });
+    dms.tunables.load({ 'balance.assist': 0 });
+    dms.reset(yaw);
+
+    let fell = false;
+    let heldTicks = 0;
+    const up = new THREE.Vector3();
+    for (let f = 0; f < 120; f++) {
+      dms.step(DT, FLAT);
+      const pUp = up.set(0, 1, 0).applyQuaternion(rig.bodies[B.PELVIS].quat).y;
+      const cUp = up.set(0, 1, 0).applyQuaternion(rig.bodies[B.CHEST].quat).y;
+      if (dms.balance.state === 'fallen' || !dms.isActive('balance')) fell = true;
+      else if (dms.sensorsView.pelvisHeight >= 0.72 && pUp >= 0.75 && cUp >= 0.70 && (dms.sensorsView.leftFootContact || dms.sensorsView.rightFootContact)) {
+        heldTicks++;
+      }
+    }
+    expect(rig.assistStats.work).toBe(0);
+    expect(rig.assistStats.linearImpulse).toBe(0);
+    expect(rig.assistStats.angularImpulse).toBe(0);
+    expect(fell).toBe(false);
+    expect(heldTicks).toBe(120);
   });
 
   it('M5.2: reachable and unreachable grab interactions leave no lingering pins after release', () => {
