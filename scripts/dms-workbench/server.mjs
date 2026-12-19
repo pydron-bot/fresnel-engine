@@ -45,6 +45,7 @@ for (const d of [dataRoot, uploadBvhDir, runsDir, tunesDir, clipsDir, evalDir, b
   mkdirSync(d, { recursive: true });
 }
 
+const evalOnly = process.env.DMS_EVAL_ONLY === '1';
 const HOST = process.env.HOST || '127.0.0.1';
 const PORT = Number(process.env.PORT || 4310);
 const PUBLIC_URL = process.env.PUBLIC_URL || `http://hive1.tail078432.ts.net:${PORT}`;
@@ -646,6 +647,7 @@ const sendJson = (res, status, data) => {
 
 // Cache tunables once per process (refreshed on rebuild)
 let tunablesCache = null;
+let evaluating = false;
 
 // ------------------------------------------------------------------ HTTP Router
 
@@ -654,6 +656,11 @@ const server = createServer(async (req, res) => {
     const u = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const p = u.pathname;
     const method = req.method || 'GET';
+
+    if (evalOnly && method !== 'GET' &&
+        !(method === 'POST' && (p === '/api/eval/batch' || p === '/api/eval/realism'))) {
+      return sendJson(res, 403, { error: 'This Workbench preview only runs evaluations.' });
+    }
 
     // SSE stream
     if (p === '/api/jobs/events' && method === 'GET') {
@@ -673,6 +680,7 @@ const server = createServer(async (req, res) => {
       const pkg = JSON.parse(readFileSync(resolve(rootDir, 'package.json'), 'utf8'));
       return sendJson(res, 200, {
         engineVersion: pkg.version,
+        evalOnly,
         host: hostname(),
         publicUrl: PUBLIC_URL,
         cores: MAX_CORES,
@@ -1002,35 +1010,23 @@ const server = createServer(async (req, res) => {
       return sendJson(res, 200, { evals: listEvalHistory() });
     }
 
-    if (p === '/api/eval/batch' && method === 'POST') {
-      const body = await readJsonBody(req);
-      const params = normalizeEvalParams(body, 'batch');
-      const result = await callSimWorker('runBatchEval', {
-        scenarios: params.scenarios ?? undefined,
-        runs: params.runs,
-        seed: params.seed,
-        seconds: params.seconds,
-        strictZero: params.strictZero,
-        allowSubset: params.allowSubset,
-        tune: params.tune ?? null,
-      });
-      const id = runIdNow('batch');
-      writeFileSync(join(evalDir, `${id}.json`), JSON.stringify({ kind: 'batch', ...result }, null, 2));
-      return sendJson(res, 200, { id, kind: 'batch', ...result });
-    }
-
-    if (p === '/api/eval/realism' && method === 'POST') {
-      const body = await readJsonBody(req);
-      const params = normalizeEvalParams(body, 'realism');
-      const result = await callSimWorker('runRealismEval', {
-        runs: params.runs,
-        seed: params.seed,
-        strictZero: params.strictZero,
-        tune: params.tune ?? null,
-      });
-      const id = runIdNow('realism');
-      writeFileSync(join(evalDir, `${id}.json`), JSON.stringify({ kind: 'realism', ...result }, null, 2));
-      return sendJson(res, 200, { id, kind: 'realism', ...result });
+    if ((p === '/api/eval/batch' || p === '/api/eval/realism') && method === 'POST') {
+      if (!req.headers['content-type']?.startsWith('application/json'))
+        return sendJson(res, 415, { error: 'Send evaluation parameters as JSON.' });
+      const kind = p.endsWith('batch') ? 'batch' : 'realism';
+      const params = normalizeEvalParams(await readJsonBody(req), kind);
+      if (evalOnly && params.seconds > 60)
+        return sendJson(res, 400, { error: 'Preview scenarios run for up to 60 seconds.' });
+      if (evaluating) return sendJson(res, 409, { error: 'An evaluation is already running.' });
+      evaluating = true;
+      try {
+        const result = await callSimWorker(kind === 'batch' ? 'runBatchEval' : 'runRealismEval', params);
+        const id = runIdNow(kind);
+        writeFileSync(join(evalDir, `${id}.json`), JSON.stringify({ kind, ...result }, null, 2));
+        return sendJson(res, 200, { id, kind, ...result });
+      } finally {
+        evaluating = false;
+      }
     }
 
     // Static assets

@@ -254,3 +254,5 @@ table.tbl th { color: var(--muted); font-size: 11px; text-transform: uppercase; 
   display: none;
 }
 .toast.show { display: block; }
+
+.eval-only [data-watch-fail] { display: none; }

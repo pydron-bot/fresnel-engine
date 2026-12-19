@@ -640,8 +640,8 @@ export function recordDriverClip({
 export function runBatchEval(rawOpts = {}) {
   const opts = normalizeEvalParams(rawOpts, 'batch');
   const requested = opts.scenarios ?? Object.keys(DMS_SCENARIOS);
-  const unknownScenarios = requested.filter((id) => !DMS_SCENARIOS[id]);
-  const validIds = requested.filter((id) => Boolean(DMS_SCENARIOS[id]));
+  const unknownScenarios = requested.filter((id) => !Object.hasOwn(DMS_SCENARIOS, id));
+  const validIds = requested.filter((id) => Object.hasOwn(DMS_SCENARIOS, id));
   const map = opts.tune;
   const summaries = [];
   const failures = {};
@@ -665,7 +665,7 @@ export function runBatchEval(rawOpts = {}) {
   const baselineWarnings = [];
   let baselineRuns = null;
   let baselineSeed = null;
-  const allowSubset = opts.allowSubset || (opts.scenarios !== null && validIds.length > 0 && validIds.length < Object.keys(DMS_SCENARIOS).length);
+  const allowSubset = opts.allowSubset;
   try {
     const rawBase = JSON.parse(readFileSync(resolve(rootDir, 'docs/dms-baseline.json'), 'utf8'));
     const baseSummaries = unwrapBaselineSummaries(rawBase);
@@ -717,8 +717,8 @@ export function runBatchEval(rawOpts = {}) {
     failures,
     regressions: baselineDiff,
     assistSummary,
-    status: outcome.status,
-    passed: outcome.passed,
+    status: outcome.passed && baselineWarnings.length ? 'exploratory' : outcome.status,
+    passed: outcome.passed && !baselineWarnings.length,
     reasons: outcome.reasons,
     strictZeroViolations: outcome.strictZeroViolations,
     baselineWarnings,
@@ -763,8 +763,8 @@ export function runRealismEval(rawOpts = {}) {
     regressions: baselineDiff,
     assistCounters: report.assistCounters ?? null,
     coverage: outcome.coverage,
-    status: outcome.status,
-    passed: outcome.passed,
+    status: outcome.passed && baselineWarnings.length ? 'exploratory' : outcome.status,
+    passed: outcome.passed && !baselineWarnings.length,
     reasons: outcome.reasons,
     strictZeroViolations: outcome.strictZeroViolations,
     baselineWarnings,

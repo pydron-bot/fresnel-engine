@@ -749,7 +749,7 @@ $('btn-run-batch').onclick = async () => {
     });
     renderBatchResult(data);
     loadEvalHistory();
-    toast(data.status === 'failed' ? 'Batch evaluation finished with failures.' : 'Batch evaluation passed!', 3500);
+    toast(data.status === 'failed' ? 'Batch evaluation finished with failures.' : data.status === 'exploratory' ? 'Exploratory batch complete.' : 'Batch evaluation passed!', 3500);
   } catch (e) { toast(e.message, 4500); }
 };
 
@@ -852,6 +852,15 @@ $('btn-refresh-runs').onclick = loadRuns;
 async function loadStatus() {
   const s = await api('/api/status');
   $('eng-ver').textContent = `v${s.engineVersion}`;
+  if (s.evalOnly) {
+    document.body.classList.add('eval-only');
+    for (const tab of document.querySelectorAll('#tabs button')) {
+      tab.style.display = tab.dataset.tab === 'eval' ? '' : 'none';
+    }
+    $('eval-use-tune').closest('label').style.display = 'none';
+    $('eng-ver').textContent += ' · evaluation preview';
+    switchTab('eval');
+  }
   $('pill-host').textContent = `${s.host} · ${s.cores}c · ${s.memFreeGb}/${s.memTotalGb} GB`;
   const pd = $('pill-dist');
   pd.textContent = s.dist.stale ? 'dist stale!' : 'dist ok';
@@ -869,6 +878,7 @@ async function loadStatus() {
     ['Presets', s.counts.tunes],
     ['Clips', s.counts.clips],
   ].map(([k, v]) => `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join('');
+  return s;
 }
 $('btn-refresh-status').onclick = loadStatus;
 $('btn-rebuild-dist').onclick = async () => {
@@ -883,7 +893,9 @@ $('btn-rebuild-dist').onclick = async () => {
 // ---------------------------------------------------------------- Boot
 (async function init() {
   try {
-    await Promise.all([loadStatus(), loadBvhClips(), loadSavedClips(), loadTunables(), loadRuns(), loadEvalHistory()]);
+    const status = await loadStatus();
+    if (status.evalOnly) return await loadEvalHistory();
+    await Promise.all([loadBvhClips(), loadSavedClips(), loadTunables(), loadRuns(), loadEvalHistory()]);
     connectSse();
   } catch (e) {
     toast(`Startup error: ${e.message}`, 5000);
