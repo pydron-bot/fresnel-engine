@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
-import type { SceneNode } from '../../src/experimental/scene';
+import type { SceneNode, Surface } from '../../src/experimental/scene';
+import { createSurfaceMaterial, disposeSurfaceMaterial } from './materials';
 import type { ModelCatalog } from './models';
 const cube = new T.BoxGeometry();
 const bulb = new T.OctahedronGeometry(0.14);
@@ -10,12 +11,11 @@ const rock = new T.DodecahedronGeometry(0.55);
 const barkLocal = new T.Matrix4().makeTranslation(0, 0.5, 0);
 const crownLocal = new T.Matrix4().makeTranslation(0, 1.43, 0);
 const rockLocal = new T.Matrix4().makeScale(1.3, 0.7, 0.94).setPosition(0, 0.21, 0);
-export function propParts(
-  n: SceneNode,
-): { geometry: T.BufferGeometry; local: T.Matrix4; surface: T.MeshStandardMaterialParameters }[] {
+const barkSurface: Surface = { color: '#684338', metalness: 0, roughness: 1 };
+export function propParts(n: SceneNode): { geometry: T.BufferGeometry; local: T.Matrix4; surface: Surface }[] {
   return n.prop === 'pine'
     ? [
-        { geometry: trunk, local: barkLocal, surface: { color: 0x684338 } },
+        { geometry: trunk, local: barkLocal, surface: barkSurface },
         { geometry: branches, local: crownLocal, surface: n.surface },
       ]
     : [{ geometry: rock, local: rockLocal, surface: n.surface }];
@@ -24,7 +24,7 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   if (n.prop) {
     const g = new T.Group();
     for (const part of propParts(n)) {
-      const child = new T.Mesh(part.geometry, new T.MeshStandardMaterial(part.surface));
+      const child = new T.Mesh(part.geometry, createSurfaceMaterial(part.surface));
       child.applyMatrix4(part.local);
       g.add(child);
     }
@@ -33,7 +33,7 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   }
   if (n.group) return new T.Group();
   if (n.model) return catalog.instance(n.model);
-  if (!n.light) return new T.Mesh(cube, new T.MeshStandardMaterial(n.surface));
+  if (!n.light) return new T.Mesh(cube, createSurfaceMaterial(n.surface));
   const { kind, color, intensity } = n.light;
   const obj = new T.Group();
   const lamp =
@@ -52,9 +52,9 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   return obj;
 }
 export function releaseObject(obj: T.Object3D) {
-  if (obj instanceof T.Mesh) obj.material.dispose();
+  if (obj instanceof T.Mesh) disposeSurfaceMaterial(obj.material);
   else if (obj.userData.prop) {
-    for (const m of obj.children) (m as T.Mesh<T.BufferGeometry, T.Material>).material.dispose();
+    for (const m of obj.children) disposeSurfaceMaterial((m as T.Mesh<T.BufferGeometry, T.Material>).material);
   } else if (obj.userData.handle) {
     obj.userData.handle.material.dispose();
     for (const child of obj.children) if (child instanceof T.Light) child.dispose();

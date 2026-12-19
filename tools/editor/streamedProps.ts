@@ -1,11 +1,13 @@
 import * as T from 'three/webgpu';
 import { CellStream } from '../../src/experimental/streaming';
+import { surfaceKey } from '../../src/experimental/materials';
 import { PropCells } from '../../src/experimental/propCells';
-import type { SceneDocument, SceneNode } from '../../src/experimental/scene';
+import type { SceneDocument, SceneNode, Surface } from '../../src/experimental/scene';
+import { createSurfaceMaterial, disposeSurfaceMaterial } from './materials';
 import { propParts } from './parts';
 
 const cellSize = 6;
-type Batch = { geometry: T.BufferGeometry; surface: T.MeshStandardMaterialParameters; matrices: T.Matrix4[] };
+type Batch = { geometry: T.BufferGeometry; surface: Surface; matrices: T.Matrix4[] };
 type PropCell = { nodes: SceneNode[]; batches: Map<string, Batch> };
 export class StreamedProps {
   readonly index: PropCells;
@@ -37,12 +39,7 @@ export class StreamedProps {
               new T.Vector3(...n.scale),
             );
             for (const part of propParts(n)) {
-              const k = JSON.stringify([
-                part.geometry.uuid,
-                part.surface.color,
-                part.surface.roughness,
-                part.surface.metalness,
-              ]);
+              const k = JSON.stringify([part.geometry.uuid, surfaceKey(part.surface)]);
               if (!batches.has(k))
                 batches.set(k, { geometry: part.geometry, surface: part.surface, matrices: [] });
               batches.get(k)!.matrices.push(transform.clone().multiply(part.local));
@@ -70,14 +67,14 @@ export class StreamedProps {
       for (const [id, batch] of cell.batches) {
         let shared = this.materials.get(id);
         if (!shared) {
-          shared = { material: new T.MeshStandardMaterial(batch.surface), users: 0 };
+          shared = { material: createSurfaceMaterial(batch.surface), users: 0 };
           this.materials.set(id, shared);
         }
         shared.users++;
         const ref = shared;
         cleanup.push(() => {
           if (--ref.users === 0) {
-            ref.material.dispose();
+            disposeSurfaceMaterial(ref.material);
             this.materials.delete(id);
           }
         });

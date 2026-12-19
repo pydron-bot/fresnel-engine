@@ -2,6 +2,15 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SceneHistory, box, type SceneNode } from '../../src/experimental/scene';
+import {
+  TEXTURE_PATTERNS,
+  applyMaterialPreset,
+  cloneSurface,
+  decodeMaterialPreset,
+  encodeMaterialPreset,
+  type TexturePattern,
+  type TextureRef,
+} from '../../src/experimental/materials';
 import { ScopeCapture } from '../../src/experimental/capture';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { duplicateSubtree, exportProject, importProject } from '../../src/experimental/project';
@@ -502,7 +511,7 @@ async function boot() {
             return;
           }
           const source = d.nodes.find((n) => n.preset === id);
-          if (source) target.surface = { ...source.surface };
+          if (source) target.surface = cloneSurface(source.surface);
           target.preset = id;
         }),
       );
@@ -516,10 +525,102 @@ async function boot() {
       if (nodes.some((n) => n.preset === id)) return notify('Preset already exists');
       assign(id);
     };
-    panel.append(presets, create);
+    const exportPreset = document.createElement('button');
+    exportPreset.textContent = 'Export preset';
+    exportPreset.onclick = () =>
+      guard(() => {
+        const id = (node.preset ?? node.name ?? node.id).trim() || 'material';
+        const data = encodeMaterialPreset({ format: 'fresnel-material-v1', id, surface: node.surface });
+        download(id.replace(/[^a-z0-9_-]+/gi, '-') + '.material.json', data);
+        notify('Exported preset ' + id);
+      });
+    const importPresetInput = document.createElement('input');
+    importPresetInput.type = 'file';
+    importPresetInput.accept = '.json,application/json';
+    importPresetInput.hidden = true;
+    importPresetInput.onchange = async () => {
+      const file = importPresetInput.files?.[0];
+      if (!file) return;
+      try {
+        const preset = decodeMaterialPreset(await file.text());
+        guard(() => edit((d) => applyMaterialPreset(d, picks, preset)));
+        notify('Imported preset ' + preset.id);
+      } catch (e) {
+        notify(e);
+      } finally {
+        importPresetInput.value = '';
+      }
+    };
+    const importPreset = document.createElement('button');
+    importPreset.textContent = 'Import preset';
+    importPreset.onclick = () => importPresetInput.click();
+    panel.append(presets, create, exportPreset, importPreset, importPresetInput);
     field('Color', node.surface.color, (n, i) => (n.surface.color = i.value));
     for (const k of ['metalness', 'roughness'] as const)
       field(k, node.surface[k], (n, i) => (n.surface[k] = i.valueAsNumber));
+    const syncSurface = (write: (target: SceneNode) => void) =>
+      guard(() =>
+        edit((d) => {
+          const target = d.nodes.find((n) => n.id === selected)!;
+          write(target);
+          if (target.preset)
+            for (const other of d.nodes)
+              if (other.preset === target.preset) other.surface = cloneSurface(target.surface);
+        }),
+      );
+    const patternControls = (slot: 'map' | 'roughnessMap', label: string) => {
+      const current = node.surface[slot];
+      const wrap = document.createElement('label');
+      const select = document.createElement('select');
+      select.setAttribute('aria-label', label);
+      select.add(new Option('None', ''));
+      for (const pattern of TEXTURE_PATTERNS) select.add(new Option(pattern, pattern));
+      select.value = current?.pattern ?? '';
+      select.onchange = () =>
+        syncSurface((target) => {
+          if (!select.value) delete target.surface[slot];
+          else {
+            const next: TextureRef = {
+              pattern: select.value as TexturePattern,
+              scale: target.surface[slot]?.scale ?? 1,
+              seed: target.surface[slot]?.seed ?? 0,
+              strength: target.surface[slot]?.strength ?? 1,
+            };
+            if (slot === 'map') {
+              next.colorA = target.surface[slot]?.colorA ?? '#ffffff';
+              next.colorB = target.surface[slot]?.colorB ?? '#9aa4b2';
+            }
+            target.surface[slot] = next;
+          }
+        });
+      wrap.append(label, select);
+      panel.append(wrap);
+      if (!current) return;
+      const matField = (
+        text: string,
+        value: number | string,
+        write: (ref: TextureRef, input: HTMLInputElement) => void,
+        step = '0.1',
+      ) => {
+        const l = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = typeof value === 'number' ? 'number' : 'color';
+        input.value = String(value);
+        input.step = step;
+        input.onchange = () => syncSurface((target) => target.surface[slot] && write(target.surface[slot]!, input));
+        l.append(text, input);
+        panel.append(l);
+      };
+      matField(slot + ' scale', current.scale ?? 1, (r, i) => (r.scale = i.valueAsNumber), '0.5');
+      matField(slot + ' seed', current.seed ?? 0, (r, i) => (r.seed = i.valueAsNumber), '1');
+      if (slot === 'map') {
+        matField(slot + ' colorA', current.colorA ?? '#ffffff', (r, i) => (r.colorA = i.value));
+        matField(slot + ' colorB', current.colorB ?? '#9aa4b2', (r, i) => (r.colorB = i.value));
+      }
+      matField(slot + ' strength', current.strength ?? 1, (r, i) => (r.strength = i.valueAsNumber), '0.1');
+    };
+    patternControls('map', 'Color pattern');
+    patternControls('roughnessMap', 'Roughness pattern');
   }
   el('add').onclick = () =>
     guard(() =>

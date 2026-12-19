@@ -1,8 +1,13 @@
 import { validateLandscape, type Landscape } from './landscape';
+import { surfacesEqual, validateSurface, type TextureRef } from './materials';
 export interface Surface {
   color: string;
   metalness: number;
   roughness: number;
+  /** Optional portable procedural color pattern reference. */
+  map?: TextureRef;
+  /** Optional portable procedural roughness modulation pattern reference. */
+  roughnessMap?: TextureRef;
 }
 export type Triple = [number, number, number];
 export interface SceneNode {
@@ -86,21 +91,12 @@ export function encodeScene(doc: SceneDocument) {
     )
       throw Error('Invalid collider');
     const s = n.surface;
-    if (
-      typeof s?.color !== 'string' ||
-      !/^#[0-9a-f]{6}$/i.test(s.color) ||
-      ![s.metalness, s.roughness].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
-    )
-      throw Error('Invalid material');
+    validateSurface(s);
     if (n.preset !== undefined) {
       if (typeof n.preset !== 'string' || !n.preset.trim() || n.model || n.light || n.group)
         throw Error('Invalid preset');
       const existing = presets.get(n.preset);
-      if (
-        existing &&
-        (existing.color !== s.color || existing.roughness !== s.roughness || existing.metalness !== s.metalness)
-      )
-        throw Error('Inconsistent preset');
+      if (existing && !surfacesEqual(existing, s)) throw Error('Inconsistent preset');
       presets.set(n.preset, s);
     }
     parents.set(n.id, n.parent);
