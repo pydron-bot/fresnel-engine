@@ -10,7 +10,7 @@
 // tick's events; nothing writes back. Nothing is built until an overlay is
 // first switched on, and with all of them off each hook returns at once.
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { Renderer } from '../client/render.ts';
 import { BOT_FOV_DEG, BOT_HEARING, PERCEPTION, type Bot, type BotDebug } from '../sim/bot.ts';
 import type { Match } from '../sim/match.ts';

@@ -7,7 +7,7 @@
  *
  * Pure `three` (WebGL-friendly, zero `three/webgpu` dependency).
  */
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { ARTICULATED_BODY, ArticulatedHumanoid } from '../../../../src/physics/articulatedBody';
 import { DmsSupervisor } from '../../../../src/physics/dmsSupervisor';
 import { TEAM_COLORS } from './models.ts';

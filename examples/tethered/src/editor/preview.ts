@@ -4,7 +4,7 @@
 // to zoom, double-click to look at a spot). Editor helpers (spawn arrows, pad
 // flights, lamps, selection) are drawn on top.
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Renderer } from '../client/render.ts';
 import type { GameMap } from '../sim/map.ts';
 import type { V3 } from '../sim/math.ts';
@@ -19,7 +19,8 @@ export class Preview {
   private canvas: HTMLCanvasElement | null = null;
   private helpers = new THREE.Group();
   private selGroup = new THREE.Group();
-  private builtGen = -1;
+  private rebuildGen = -1;
+  private rebuildToken = 0;
   private rebuildTimer = 0;
   private queued = false;
   /** Orbit camera. */
@@ -107,7 +108,7 @@ export class Preview {
     this.visible = v;
     if (v) {
       this.resize();
-      if (this.builtGen !== this.st.gen) this.rebuild();
+      if (this.rebuildGen !== this.st.gen) this.rebuild();
       this.invalidate();
     }
   }
@@ -122,33 +123,42 @@ export class Preview {
 
   rebuild(): void {
     const map = this.st.built.map;
-    this.builtGen = this.st.gen;
-    try {
-      if (this.renderer) {
-        this.renderer.gl.dispose();
-        this.renderer.gl.forceContextLoss();
-        this.canvas?.remove();
-      }
-      const canvas = document.createElement('canvas');
-      canvas.className = 'preview-canvas';
-      this.host.prepend(canvas);
-      this.canvas = canvas;
-      const r = new Renderer(canvas, new World(map, { teamSize: 0 }));
-      r.fov = 60;
-      r.camera.fov = 60;
-      this.renderer = r;
-      this.helpers = this.makeHelpers(map);
-      r.scene.add(this.helpers);
-      this.selGroup = new THREE.Group();
-      r.scene.add(this.selGroup);
-      this.updateSelection();
-      this.error = '';
-    } catch (e) {
-      this.error = `3D preview unavailable: ${(e as Error).message}`;
-      this.renderer = null;
+    this.rebuildGen = this.st.gen;
+    const token = ++this.rebuildToken;
+    const prev = this.renderer;
+    const prevCanvas = this.canvas;
+    this.renderer = null;
+    if (prev) {
+      void prev.release();
+      prevCanvas?.remove();
     }
-    this.resize();
-    this.invalidate();
+    const canvas = document.createElement('canvas');
+    canvas.className = 'preview-canvas';
+    this.host.prepend(canvas);
+    this.canvas = canvas;
+    void Renderer.create(canvas, new World(map, { teamSize: 0 }))
+      .then((r) => {
+        if (token !== this.rebuildToken) {
+          void r.release();
+          return;
+        }
+        r.fov = 60;
+        r.camera.fov = 60;
+        this.renderer = r;
+        this.helpers = this.makeHelpers(map);
+        r.scene.add(this.helpers);
+        this.selGroup = new THREE.Group();
+        r.scene.add(this.selGroup);
+        this.updateSelection();
+        this.error = '';
+        this.resize();
+        this.invalidate();
+      })
+      .catch((e) => {
+        if (token !== this.rebuildToken) return;
+        this.error = `3D preview unavailable: ${(e as Error).message}`;
+        this.renderer = null;
+      });
   }
 
   private makeHelpers(map: GameMap): THREE.Group {

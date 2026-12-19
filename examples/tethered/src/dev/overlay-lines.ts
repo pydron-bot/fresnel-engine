@@ -1,7 +1,7 @@
 // A growable batch of coloured line segments for the debug overlays: one draw
 // call, buffers reused frame to frame (they only grow, by doubling).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 export class Lines {
   readonly obj: THREE.LineSegments;

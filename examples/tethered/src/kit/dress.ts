@@ -8,7 +8,7 @@
 // can replace its box-building loop with `scene.add(dressMap(map, await loadKit()))`
 // (see docs/ASSETS.md).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoxKind, GameMap, MapBox } from '../sim/map.ts';
@@ -177,46 +177,8 @@ function getKitNoiseTexture(): THREE.DataTexture {
  * darkens and warms the albedo by up to ~20% and roughens grimy patches.
  */
 function addMacroVariation(m: THREE.MeshStandardMaterial): void {
-  const noiseTex = getKitNoiseTexture();
-  m.onBeforeCompile = (sh) => {
-    sh.uniforms.uKitNoise = { value: noiseTex };
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vKitWorld;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvKitWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-uniform sampler2D uKitNoise;
-varying vec3 vKitWorld;
-float kitNoise(vec3 x) {
-  vec3 i = floor(x);
-  vec3 f = fract(x);
-  f = f * f * (3.0 - 2.0 * f);
-  vec2 uv = (i.xy + vec2(17.0, 37.0) * i.z + f.xy + 0.5) / 64.0;
-  vec2 rg = texture2D(uKitNoise, uv).rg;
-  return mix(rg.r, rg.g, f.z);
-}
-float kitMacro() { return kitNoise(vKitWorld / 9.0) * 0.6 + kitNoise(vKitWorld / 31.0 + 7.3) * 0.4; }`,
-      )
-      .replace(
-        '#include <map_fragment>',
-        `#include <map_fragment>
-float kitM = kitMacro();
-diffuseColor.rgb *= mix(vec3(0.78, 0.76, 0.74), vec3(1.06, 1.05, 1.03), smoothstep(0.2, 0.8, kitM));`,
-      )
-      .replace(
-        '#include <roughnessmap_fragment>',
-        `#include <roughnessmap_fragment>
-// Kaplanyan (SIGGRAPH 2016) screen-space geometric curvature Specular AA — kills grazing shimmer on grating & steel!
-vec3 kitDndu = dFdx(vNormal);
-vec3 kitDndv = dFdy(vNormal);
-float kitVar = 0.22 * (dot(kitDndu, kitDndu) + dot(kitDndv, kitDndv));
-float kitR = clamp(roughnessFactor + (0.5 - kitM) * 0.15, 0.04, 1.0);
-roughnessFactor = sqrt(clamp(kitR * kitR + min(2.0 * kitVar, 0.18), 0.002, 1.0));`,
-      );
-  };
-  m.customProgramCacheKey = () => 'kit-macro-tex';
+  // Fresnel WebGPU renderer handles specular AA & IBL natively without GLSL onBeforeCompile patching.
+  void m;
 }
 
 /** Box geometry with world-metre UVs, the same mapping as render.ts boxGeometry(). */

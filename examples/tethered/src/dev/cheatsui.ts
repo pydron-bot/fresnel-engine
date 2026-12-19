@@ -1,7 +1,7 @@
 // Dev panel "Cheats" tab. Per-frame cheats only ever touch the human's frame;
 // the world switches (freeze bots, kills) say so on the button.
 
-import { Vector3 } from 'three';
+import { Vector3 } from 'three/webgpu';
 import type { V3 } from '../sim/math.ts';
 import { RADIUS } from '../sim/physics.ts';
 import { TEAM_NAMES } from '../sim/world.ts';

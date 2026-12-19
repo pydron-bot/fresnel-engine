@@ -11,7 +11,7 @@
 //
 // Sections can be added at any time (before or after the panel is built).
 
-import type { PerspectiveCamera } from 'three';
+import type { PerspectiveCamera } from 'three/webgpu';
 import type { MatchOptions } from '../sim/match.ts';
 import type { Match } from '../sim/match.ts';
 import { diffTuning, getValue, TUNABLES, type Overrides } from '../sim/tuning.ts';

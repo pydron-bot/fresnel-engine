@@ -6,7 +6,7 @@
 // URL: ?preset=run  &compare  &company  &speed=0.25  &ui=0  &pause  &t=1.2
 // Screenshots: window.__animlab (tools/anim-shot.mjs).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { loadArt } from '../client/assets.ts';
 import { ANIM, animateFrame, animateLegacy, animFire, animHit, newAnim, type AnimInput } from '../client/frameanim.ts';
@@ -223,12 +223,12 @@ function step(dt: number): void {
 
 // -------------------------------------------------------------------- scene
 
-const gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+const gl = new THREE.WebGPURenderer({ antialias: true });
+await gl.init();
 gl.setPixelRatio(Math.min(devicePixelRatio, 2));
 gl.setSize(innerWidth, innerHeight);
 gl.shadowMap.enabled = true;
-gl.shadowMap.type = THREE.PCFSoftShadowMap;
-gl.toneMapping = THREE.ACESFilmicToneMapping;
+gl.toneMapping = THREE.AgXToneMapping;
 gl.toneMappingExposure = 1.05;
 document.body.appendChild(gl.domElement);
 

@@ -2,7 +2,7 @@
 // from hot orange to soot, blast scorches), streaking sparks and expanding
 // shockwave rings. Pooled; nothing here touches the sim.
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 
 /** HDR multiplier for additive effects so they cross the bloom threshold (post.ts LOOK.bloomThreshold). */
 export const HDR = 2.4;

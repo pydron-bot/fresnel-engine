@@ -3,7 +3,7 @@
 // blocky stand-ins built from boxes here (same pivots, so animation code
 // doesn't care which it gets).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import type { PickupKind } from '../sim/map.ts';
 import { art, materialsNamed, type ArtName } from './assets.ts';
 import { newAnim, type AnimState } from './frameanim.ts';
@@ -125,23 +125,14 @@ function frameFromArt(team: number): FrameModel | null {
   const shield = shieldBubble();
   root.add(shield);
   const mats = [...materialsNamed(model, 'plate'), ...materialsNamed(model, 'trim')];
-  // Subtle team/sky-keyed Fresnel silhouette rim (Render Lab) for instant UT99-speed target readability in dark industrial bays.
+  // Subtle team-keyed emissive accent for clear silhouette readability under Fresnel's WebGPU/TSL lighting.
   const rimCol = new THREE.Color(TEAM_COLORS[team]?.light ?? 0x8cb8ff).lerp(new THREE.Color(0xc8dcff), 0.35);
   for (const fm of mats) {
     if (fm.userData._rimPatched) continue;
     fm.userData._rimPatched = true;
-    fm.onBeforeCompile = (sh) => {
-      sh.uniforms.uFrameRim = { value: rimCol };
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec3 uFrameRim;')
-        .replace(
-          '#include <emissivemap_fragment>',
-          `#include <emissivemap_fragment>
-float fRimNdv = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
-totalEmissiveRadiance += uFrameRim * pow(1.0 - fRimNdv, 3.1) * 0.42;`,
-        );
-    };
-    fm.customProgramCacheKey = () => `tether-frame-rim-${team}`;
+    fm.emissive.copy(rimCol);
+    fm.emissiveIntensity = 0.08;
+    fm.envMapIntensity = 1.15;
   }
   return finishFrame(root, j, { shield, spineLight, blade, muzzle: get('muzzleR'), mats });
 }

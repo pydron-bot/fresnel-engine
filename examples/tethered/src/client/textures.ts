@@ -1,7 +1,7 @@
 // Procedural canvas textures for the grey-box: chunky industrial without any
 // image files. All tile in world space (the renderer sets UVs in metres).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Rng } from '../sim/rng.ts';
 
 const texCache = new Map<string, THREE.CanvasTexture>();

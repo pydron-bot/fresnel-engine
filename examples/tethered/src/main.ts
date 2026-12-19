@@ -174,7 +174,7 @@ const practice = (): Practice | null => (practiceMod && match instanceof practic
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
-const renderer = new Renderer(canvas, match.world);
+const renderer = await Renderer.create(canvas, match.world);
 // Software WebGL (no GPU) can't keep up with ambient occlusion: start it on Medium unless the player picked.
 if (!chosenGraphics && renderer.software && settings.graphics === 'high') settings.graphics = 'medium';
 // Menu text follows the map (?map= or the menu's map picker).

@@ -3,7 +3,7 @@
 // Night, a warm sodium haze on the horizon from the works, the gas giant low
 // in the -x/-z quarter (the sun light comes from there too).
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { Rng } from '../sim/rng.ts';
 import { gasGiant, softDot } from './textures.ts';
 
@@ -295,64 +295,11 @@ export class Skyline {
   }
 }
 
-/** Sky dome, stars, planet: added to `scene`. Returns what needs per-frame updates. */
-export function buildSky(scene: THREE.Scene): void {
-  const dot = softDot();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMaterial());
-  sky.renderOrder = -2;
-  sky.userData.noAO = true;
-  scene.add(sky);
-  const st = stars();
-  st.renderOrder = -1;
-  scene.add(st);
-  const pl = planet(dot);
-  pl.traverse((o) => (o.userData.noAO = true));
-  scene.add(pl);
-}
-
 /**
- * Bake an environment map from the same sky, plus the light sources a frame's
- * plating should catch: sodium floods round the walls, the planet, a dark
- * ground. Used for reflections and soft fill (scene.environment).
+ * Sky Dome / Planet / PMREM are now handled by Fresnel Engine's `GameSky` (physical atmosphere,
+ * volumetric clouds, shadows, and automatic IBL) when rendering through `GamePipeline`.
+ * Kept as a no-op export for callers that still import `buildSky`.
  */
-export function buildEnvironment(gl: THREE.WebGLRenderer): THREE.Texture {
-  const env = new THREE.Scene();
-  env.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMaterialLinear()));
-  const lamp = (x: number, y: number, z: number, w: number, h: number, c: THREE.Color) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide }));
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    env.add(m);
-  };
-  // Ring of warm floods above the walls, brighter on the planet side.
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.3;
-    lamp(Math.cos(a) * 60, 22, Math.sin(a) * 60, 14, 5, new THREE.Color(2.2, 1.3, 0.6));
-  }
-  // The planet's reflected light.
-  const pd = SKY.planetDir.clone().multiplyScalar(80);
-  lamp(pd.x, pd.y, pd.z, 40, 40, new THREE.Color(0.5, 0.36, 0.32));
-  // Ground: dark concrete catching a little lamp light.
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.03, 0.026, 0.022) }));
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -4;
-  env.add(ground);
-  const pmrem = new THREE.PMREMGenerator(gl);
-  const rt = pmrem.fromScene(env, 0.02);
-  pmrem.dispose();
-  env.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (m.isMesh) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
-    }
-  });
-  return rt.texture;
-}
-
-/** Same sky for the env bake: linear output, no tone mapping (PMREM keeps HDR). */
-function skyMaterialLinear(): THREE.ShaderMaterial {
-  const m = skyMaterial();
-  m.fragmentShader = skyFrag.replace('#include <tonemapping_fragment>', '').replace('#include <colorspace_fragment>', '');
-  return m;
+export function buildSky(_scene: THREE.Scene): void {
+  // Handled by Fresnel GameSky.
 }

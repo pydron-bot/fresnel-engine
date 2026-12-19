@@ -6,7 +6,7 @@
 
 declare const __VERSION__: string;
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadKit, type Kit } from '../kit/dress.ts';
 

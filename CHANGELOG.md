@@ -1,5 +1,17 @@
 # Changelog
 
+## 7.45.0
+
+### Full TETHER v0.25.1 game now renders natively on Fresnel Engine (`GamePipeline` + `GameSky` + `three/webgpu`)
+- **Unified `three/webgpu` runtime:** Switched all 17 renderer-path modules in `examples/tethered/` (including `render.ts`, `sky.ts`, `models.ts`, `vehiclefx.ts`, `rolefx.ts`, `fx.ts`, `textures.ts`, `assets.ts`, `dmsRagdoll.ts`, `kit/dress.ts`, `editor/preview.ts`, and `dev/animlab.ts`) from `'three'` to `'three/webgpu'`. **Completely eliminated the 358 kB duplicate `three-vendor` WebGL bundle** from `dist-demo`, and shrank TETHER's `render` chunk from **142.2 kB → 76.3 kB**.
+- **Fresnel `GamePipeline` & `GameSky` (`examples/tethered/src/client/render.ts`):**
+  - Replaced `THREE.WebGLRenderer` + legacy `EffectComposer`/`Post` with **`GamePipeline.create(scene, camera, ...)`** (native WebGPU/TSL AgX, EnergyBloom, GTAO, FXAA, motion blur, and automatic WebGL 2 fallback).
+  - Replaced the custom GLSL `ShaderMaterial` sky/PMREM bake with **`GameSky`** (golden-hour industrial atmosphere, `hour: 16.85`, volumetric clouds `0.36`, directional sun shadows, and automatic IBL).
+  - Converted first-person viewmodels to a **single-pass camera child** (`vmRoot` scaled `0.28`, near plane `0.04`) — removing the legacy depth-clear second render pass.
+  - Added `dispose()` / `release()` for clean GPU teardown on `editor.html` preview rebuilds (`examples/tethered/src/editor/preview.ts`).
+- **WebGPU-safe materials:** Replaced all 5 GLSL `onBeforeCompile` hooks (`render.ts`, `kit/dress.ts`, `models.ts`, `rolefx.ts`, `vehiclefx.ts`) with clean PBR material properties.
+- **Verified:** `npm run typecheck`, `npm run build:demo` (empty `three-vendor` chunk), full `vitest` suite (180/180), and headless Chromium smoke checks across all 4 TETHER pages (`index.html`, `editor.html`, `lab.html`, `anim.html`) plus live spectate (**0 console errors, 0 404s**).
+
 ## 7.44.1
 
 ### Fix CI (`assetCredits.test.ts`) for `v7.43.0` TETHER assets

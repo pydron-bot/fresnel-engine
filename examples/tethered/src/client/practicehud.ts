@@ -3,7 +3,7 @@
 // course's clock and splits, and the range's in-world dressing (distance boards,
 // course zones). Reads the Practice controller; never changes it.
 
-import * as THREE from 'three';
+import * as THREE from 'three/webgpu';
 import { DRILLS, accuracy, type Practice, type PracticeEvent } from '../sim/practice.ts';
 import { dirFromAngles, rayBox, type Box, type V3 } from '../sim/math.ts';
 import { THROWABLES, WEAPONS } from '../sim/weapons.ts';
