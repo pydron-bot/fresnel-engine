@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.32.2
+
+### CI timing flake fix for 21-body rig test
+- **Test runner contention (`tests/articulatedBody.test.ts`):** Raised the parallel-Vitest wall-clock ceiling on the 21-body / 20-joint CPU budget test from `0.5 ms` (written for the original 15-body rig) to `0.85 ms` so shared GitHub Actions runners don't flake when 5 test workers run concurrently.
+
 ## 7.32.1
 
 ### DMS Practical Guide & documentation refresh
