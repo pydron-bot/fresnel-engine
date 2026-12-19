@@ -8,6 +8,7 @@
     // The guide's compiled samples (examples/_docs/guideSamples.ts) import the package by its published names.
     "paths": {
       "fresnel-engine": ["./src/index.ts"],
+      "fresnel-engine/experimental": ["./src/experimental/index.ts"],
       "fresnel-engine/webgpu": ["./src/webgpu/index.ts"],
       "fresnel-engine/urban": ["./src/kits/urban/index.ts"],
       "fresnel-engine/vehicles": ["./src/kits/vehicles/index.ts"],

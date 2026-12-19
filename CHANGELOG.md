@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.47.0
+
+### Opt-in simulation and authoring APIs
+- Import project codecs, GLB metadata, locomotion and IK, weather, breakable panels, streaming and acknowledged scene deltas from `fresnel-engine/experimental`. These preview APIs can change between minor releases.\n- Use `runVehicleReplay` from `fresnel-engine/vehicles` to compare fixed-step handling traces.
+
 ## 7.46.0
 
 ### DMS integration and scene lifecycle

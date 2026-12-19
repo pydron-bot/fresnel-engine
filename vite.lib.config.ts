@@ -19,6 +19,7 @@ export default defineConfig({
       // Main barrel, `fresnel-engine/webgpu`, and the five 7.0 genre-kit subpaths.
       entry: {
         index: resolve(__dirname, 'src/index.ts'),
+        'experimental/index': resolve(__dirname, 'src/experimental/index.ts'),
         'webgpu/index': resolve(__dirname, 'src/webgpu/index.ts'),
         'kits/urban/index': resolve(__dirname, 'src/kits/urban/index.ts'),
         'kits/vehicles/index': resolve(__dirname, 'src/kits/vehicles/index.ts'),

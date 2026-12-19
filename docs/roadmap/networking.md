@@ -2,7 +2,7 @@
 
 `src/experimental/replication.ts` adds transport-independent, bounded, acknowledged scene delta replication on top of the existing `SceneDocument` validator (`src/experimental/scene.ts`) and spatial `PropCells` interest sets (`src/experimental/propCells.ts`).
 
-It remains an internal prototype under `src/experimental/` and is not exported from the published package entry points.
+Use the preview entry point `fresnel-engine/experimental` in a built package.
 
 ## Key primitives
 

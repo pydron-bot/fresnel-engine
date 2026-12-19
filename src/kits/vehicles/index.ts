@@ -389,3 +389,4 @@ export {
   type CarSoundSim,
   type EngineProfile,
 } from '../../audio/carSound';
+export * from './vehicleReplay';

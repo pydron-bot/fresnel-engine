@@ -15,6 +15,7 @@ export default defineConfig({
   worker: { format: 'es' },
   resolve: {
     alias: [
+      { find: "fresnel-engine/experimental", replacement: resolve(__dirname, "src/experimental/index.ts") },
       { find: /^fresnel-engine\/webgpu$/, replacement: resolve(__dirname, 'src/webgpu/index.ts') },
       { find: /^fresnel-engine\/urban$/, replacement: resolve(__dirname, 'src/kits/urban/index.ts') },
       { find: /^fresnel-engine\/vehicles$/, replacement: resolve(__dirname, 'src/kits/vehicles/index.ts') },
