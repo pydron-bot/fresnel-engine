@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.44.1
+
+### Fix CI (`assetCredits.test.ts`) for `v7.43.0` TETHER assets
+- **Credits manifest (`ASSETS_CREDITS.md`):** Registered `tethered/kit.json`, `tethered/tex/*`, `tethered/tex/half/*`, and `tethered/icons/*` (all 50 assets added in `v7.43.0`) so `tests/assetCredits.test.ts` and the full CI pipeline turn green again.
+- **Verified:** Full `vitest` suite (180/180 files) plus `tests/tethered/editor.test.ts` on Node 24 (`stripTypeScriptTypes` path).
+
 ## 7.44.0
 
 ### TETHER DMS ragdolls, ported simulation tests, live Curbside Pedestrian AI & WebGPU `tether-arena` upgrades

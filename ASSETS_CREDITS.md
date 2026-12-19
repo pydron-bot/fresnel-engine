@@ -44,7 +44,9 @@ file there has no entry.
 ### Fresnel Engine demos (made for this repository, MIT with it)
 
 - `exogenesis/*.glb`: Exo Genesis's procedural Blender models (added in v2.4.0, commit 0670cfd).
-- `tethered/*.glb`: Tethered's procedural Blender models (added in v2.0.0, commit 187f5f2).
+- `tethered/*.glb`, `tethered/kit.json`, `tethered/tex/*`, `tethered/tex/half/*`, `tethered/icons/*`: Tethered's
+  procedural Blender models, dressing kit metadata, surface PBR textures (full and half resolution) and app icons
+  (models added in v2.0.0, commit 187f5f2; full game kit, textures and icons added in v7.43.0, commit ae29e27).
 - `signoff/*.glb`, `signoff/*.png`: Sign Off's procedural Blender rooms, characters and baked light maps (added in
   v2.5.0, commit f3e3905).
 
