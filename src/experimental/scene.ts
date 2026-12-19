@@ -9,6 +9,11 @@ export interface SceneNode {
   parent: string | null;
   /** Stable key into the project asset catalog. Omitted for primitive boxes. */
   model?: string;
+  name?: string;
+  group?: boolean;
+  light?: { kind: 'point' | 'directional' | 'spot'; intensity: number; color: string };
+  /** Static collision bounds in local coordinates, projected to a world AABB. */
+  collider?: { size: Triple; offset: Triple };
   position: Triple;
   rotation: [number, number, number, number];
   scale: Triple;
@@ -46,6 +51,27 @@ export function encodeScene(doc: SceneDocument) {
       throw Error('Invalid transform');
     if (n.model !== undefined && (typeof n.model !== 'string' || !n.model.trim()))
       throw Error('Invalid model reference');
+    if (n.name !== undefined && (typeof n.name !== 'string' || !n.name.trim())) throw Error('Invalid name');
+    if (n.group !== undefined && typeof n.group !== 'boolean') throw Error('Invalid group');
+    if ([n.group, n.light, n.model].filter(Boolean).length > 1) throw Error('Conflicting node types');
+    if (
+      n.light !== undefined &&
+      (!n.light ||
+        !['point', 'spot', 'directional'].includes(n.light.kind) ||
+        !Number.isFinite(n.light.intensity) ||
+        n.light.intensity < 0 ||
+        typeof n.light.color !== 'string' ||
+        !/^#[0-9a-f]{6}$/i.test(n.light.color))
+    )
+      throw Error('Invalid light');
+    if (
+      n.collider !== undefined &&
+      (!n.collider ||
+        !tuple(n.collider.size, 3) ||
+        !tuple(n.collider.offset, 3) ||
+        n.collider.size.some((x) => x <= 0))
+    )
+      throw Error('Invalid collider');
     const s = n.surface;
     if (
       typeof s?.color !== 'string' ||
