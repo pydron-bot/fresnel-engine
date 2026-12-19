@@ -103,6 +103,7 @@ const KIT_CHARACTERS = new Set([
   'physics/dmsBalancePolicy.ts',
   'physics/dmsGetUpPolicy.ts',
   'physics/dmsWalkPolicy.ts',
+  'physics/dmsBvhDriver.ts',
   'physics/dmsPresets.ts',
   'physics/dmsCore.ts',
   'physics/dmsMotorBlend.ts',

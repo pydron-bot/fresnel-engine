@@ -919,6 +919,33 @@ const server = createServer(async (req, res) => {
       }
     }
 
+    if (p === '/api/clips/record-driver' && method === 'POST') {
+      const body = await readJsonBody(req);
+      const bvhName = body.bvhName || 'cmu-02_01-walk.bvh';
+      const bvhPath = resolveBvhPath(body.bvhSource === 'uploaded' ? 'uploaded' : 'bundled', bvhName);
+      const clip = await callSimWorker('recordDriverClip', {
+        bvhPath,
+        startSec: body.startSec ?? (bvhName === 'cmu-02_01-walk.bvh' ? 0.3 : 0),
+        endSec: body.endSec ?? (bvhName === 'cmu-02_01-walk.bvh' ? 1.4 : undefined),
+        duration: Number(body.duration ?? 10),
+        pinWeight: Number(body.pinWeight ?? 0.85),
+        strength: Number(body.strength ?? 1.75),
+        speedScale: Number(body.speedScale ?? 1.0),
+        injury: Number(body.injury ?? 0),
+        fatigue: Number(body.fatigue ?? 0),
+        surfaceDrag: Number(body.surfaceDrag ?? 0),
+        impact: String(body.impact || 'none'),
+        impactAt: Number(body.impactAt ?? 2.2),
+        label: body.label || `Game Driver · ${bvhName}${body.impact && body.impact !== 'none' ? ' + ' + body.impact : ''}`,
+      });
+      if (body.save !== false) {
+        const id = runIdNow('game-clip');
+        writeFileSync(join(clipsDir, `${id}.json`), JSON.stringify(clip));
+        clip.savedId = id;
+      }
+      return sendJson(res, 200, clip);
+    }
+
     if (p === '/api/clips/record-walk' && method === 'POST') {
       const body = await readJsonBody(req);
       let weightsB64 = null;

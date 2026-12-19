@@ -161,7 +161,38 @@ rig.resetStanding(spawnX, dmsGroundHeightAt(env, spawnX, spawnZ), spawnZ, spawnY
 
 ---
 
-## 5. Choosing Your Motor Mode (Procedural vs Zero-Wrench vs R3 vs Hybrid)
+## 5. Choosing Your Motor Mode (Game-Ready `DmsBvhDriver` vs Procedural vs Zero-Wrench vs R3 vs Hybrid)
+
+For **shipping a game today**, start with **`DmsBvhDriver`** (PuppetMaster / Euphoria-style active-ragdoll BVH locomotion + automatic ragdoll recovery):
+
+```ts
+import {
+  ARTICULATED_BODY,
+  ArticulatedHumanoid,
+  DmsBvhDriver,
+  DmsSupervisor,
+  bakeBvhDriverCycle,
+  parseBvhClip,
+} from 'fresnel-engine/characters';
+
+const rig = new ArticulatedHumanoid();
+const dms = new DmsSupervisor(rig);
+const walkClip = parseBvhClip(walkBvhText, { facingYaw: 0, restHipsY: rig.dims.hipY });
+const walkCycle = bakeBvhDriverCycle({ name: 'walk', clip: walkClip, startSec: 0.3, endSec: 1.4, loop: true });
+const driver = new DmsBvhDriver(walkCycle);
+driver.resetRigToStart(rig, 0, 0, 0, 0, 0);
+
+// Each fixed 60 Hz step:
+driver.step(rig, dms, 1 / 60, desiredYaw, env);
+
+// Smoothly cross-fade clips anytime:
+driver.setClip(runCycle, 0.25);
+
+// Real impacts — light bump stumbles & recovers; heavy hit / gunshot ragdolls, gets back up & resumes walking!
+driver.applyImpact(rig, dms, ARTICULATED_BODY.CHEST, new THREE.Vector3(24, 0, -10));
+driver.applyImpact(rig, dms, ARTICULATED_BODY.CHEST, new THREE.Vector3(0, 0, -56));
+driver.applyImpact(rig, dms, ARTICULATED_BODY.CHEST, new THREE.Vector3(6, 0, -45), { shot: true, damage: 0.35 });
+```
 
 DMS supports five operating modes. You can switch between them live at runtime:
 

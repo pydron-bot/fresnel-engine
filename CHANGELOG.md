@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.41.0
+
+### Game-ready `DmsBvhDriver`: active-ragdoll BVH locomotion + stumble/ragdoll/get-up/resume loop
+- **New `src/physics/dmsBvhDriver.ts`:** Production PuppetMaster / Euphoria-style active-ragdoll BVH driver that runs **any** CMU or uploaded `.bvh` clip (walk, run, jump, kick, punch, balance) on the 21-body `ArticulatedHumanoid` with real ground contact, friction, joint limits, smooth clip cross-fading (`setClip()`), `LocomotionModifiers` (injury limp, fatigue hunch, mud/sand drag, slope lean, turn banking), and zero-pop **hit → stumble / ragdoll (`DmsSupervisor`) → get-up → auto-resume walking**.
+  - Uses `ArticulatedHumanoid.applyGroundedBalanceAssist()` + uniform whole-body CoM velocity tracking (zero artificial pitch drag torque on the pelvis) + critically-damped root orientation lock scaled by `pinWeight` (drops cleanly to `0` on heavy knockdown/gunshot, never touches pin slots `0..9`).
+- **DMS Workbench (`scripts/dms-workbench/`):** Added **🎮 Game-Ready Active Ragdoll** controls right in **🎬 Clips** with clip picker (all 14 CMU + uploaded `.bvh`), impact selector (`None`, `Shove`, `Knockdown`, `Chest Gunshot`), `Pin Weight`, `Injury Limp`, `Fatigue`, and `Duration`.
+- **Tests (`tests/dmsBvhDriver.test.ts`):** All 4 tests pass — 10 s zero-fall walk (`> 8.5 m`, `< 14°` RMS), walk → run cross-fade, light shove stumble & recovery, and heavy knockdown (`55 N·s`) → full ragdoll fall → `DmsSupervisor` get-up → seamless resume walking.
+- **Docs (`docs/dms/GUIDE.md`):** Added copy-paste `DmsBvhDriver` game-integration example in Section 5.
+
 ## 7.40.1
 
 ### Document DMS Workbench & how to use trained walk policies in the engine

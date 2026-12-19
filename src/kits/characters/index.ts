@@ -333,6 +333,15 @@ export {
   type WalkEpisodeResult,
 } from '../../physics/dmsWalkPolicy';
 export {
+  DEFAULT_BVH_DRIVER_CONFIG,
+  DmsBvhDriver,
+  bakeBvhDriverCycle,
+  type BvhDriverState,
+  type BvhDriverClipSpec,
+  type BakedBvhCycle,
+  type BvhDriverConfig,
+} from '../../physics/dmsBvhDriver';
+export {
   DMS_PRESETS,
   getDmsPreset,
   applyDmsPreset,

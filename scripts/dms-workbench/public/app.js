@@ -109,7 +109,31 @@ async function recordWalk(zeroResidual, label) {
     loadSavedClips();
   } catch (e) { toast(e.message, 4000); }
 }
-$('btn-rec-default-walk').onclick = () => recordWalk(false, 'Default Neural Walk vs CMU 02_01');
+$('btn-rec-driver').onclick = async () => {
+  try {
+    const val = $('drv-bvh').value || 'bundled:cmu-02_01-walk.bvh';
+    const sep = val.indexOf(':');
+    const bvhSource = sep > 0 ? val.slice(0, sep) : 'bundled';
+    const bvhName = sep > 0 ? val.slice(sep + 1) : val;
+    const impact = $('drv-impact').value;
+    const dur = Math.max(Number($('drv-dur').value || 10), impact === 'knockdown' || impact === 'shot' ? 13 : 4);
+    toast(`Simulating ${bvhName} (${impact})...`);
+    const clip = await api('/api/clips/record-driver', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        bvhSource, bvhName, impact, duration: dur,
+        pinWeight: Number($('drv-pin').value || 0.85),
+        injury: Number($('drv-inj').value || 0),
+        fatigue: Number($('drv-fat').value || 0),
+        save: true,
+      }),
+    });
+    showClip(clip);
+    loadSavedClips();
+  } catch (e) { toast(e.message, 4500); }
+};
+$('btn-rec-default-walk').onclick = () => recordWalk(false, 'Default Neural Walk v2 vs CMU 02_01');
 $('btn-rec-pure-bvh').onclick = () => recordWalk(true, 'Pure BVH Baseline (no NN)');
 
 $('btn-rec-scenario').onclick = async () => {
@@ -194,11 +218,19 @@ function renderBvhList() {
   const box = $('bvh-list');
   const sel = $('job-bvh');
   const prevSel = sel.value;
-  sel.innerHTML = state.bvhClips.map((c) => {
+  const optsHtml = state.bvhClips.map((c) => {
     const val = `${c.source}:${c.name}`;
     return `<option value="${esc(val)}">${c.source === 'uploaded' ? '★ ' : ''}${esc(c.name)} (${c.duration}s)</option>`;
   }).join('');
+  sel.innerHTML = optsHtml;
   if (prevSel && [...sel.options].some((o) => o.value === prevSel)) sel.value = prevSel;
+  const drvSel = $('drv-bvh');
+  if (drvSel) {
+    const prevDrv = drvSel.value;
+    drvSel.innerHTML = optsHtml;
+    if (prevDrv && [...drvSel.options].some((o) => o.value === prevDrv)) drvSel.value = prevDrv;
+    else if ([...drvSel.options].some((o) => o.value === 'bundled:cmu-02_01-walk.bvh')) drvSel.value = 'bundled:cmu-02_01-walk.bvh';
+  }
 
   box.innerHTML = state.bvhClips.map((c) => {
     const selected = state.selectedBvh && state.selectedBvh.name === c.name && state.selectedBvh.source === c.source;

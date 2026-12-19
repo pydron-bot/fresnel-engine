@@ -26,6 +26,8 @@ const {
   DEFAULT_WALK_REF,
   WALK_POLICY_DEFAULT_HIDDEN,
   parseBvhClip,
+  bakeBvhDriverCycle,
+  DmsBvhDriver,
   bakeWalkReferenceCycle,
   DmsWalkPolicyController,
   createDefaultWalkPolicy,
@@ -491,6 +493,143 @@ export function listTunables() {
   return { count: items.length, groups, items, scenarios: Object.keys(DMS_SCENARIOS) };
 }
 
+export function recordDriverClip({
+  bvhPath,
+  startSec = 0,
+  endSec,
+  duration = 10,
+  pinWeight = 0.85,
+  strength = 1.75,
+  speedScale = 1.0,
+  injury = 0,
+  fatigue = 0,
+  surfaceDrag = 0,
+  impact = 'none', // 'none' | 'shove' | 'knockdown' | 'shot'
+  impactAt = 2.2,
+  label = 'Game Active-Ragdoll BVH',
+  facingYawDeg = 0,
+}) {
+  const text = readFileSync(bvhPath, 'utf8');
+  const rig = new ArticulatedHumanoid();
+  const scratch = new ArticulatedHumanoid();
+  const clip = parseBvhClip(text, {
+    facingYaw: (Number(facingYawDeg) * Math.PI) / 180,
+    restHipsY: rig.dims.hipY,
+  });
+  const s = Math.max(0, Math.min(clip.duration - 0.1, Number(startSec) || 0));
+  const e = endSec !== undefined && Number(endSec) > s + 0.1 ? Math.min(clip.duration, Number(endSec)) : clip.duration;
+  const cycle = bakeBvhDriverCycle({ name: label, clip, startSec: s, endSec: e, loop: true });
+  const dms = new DmsSupervisor(rig);
+  const driver = new DmsBvhDriver(
+    cycle,
+    { pinWeight: Number(pinWeight), strength: Number(strength), speedScale: Number(speedScale) },
+    { injury: Number(injury), fatigue: Number(fatigue), surfaceDrag: Number(surfaceDrag) },
+  );
+  driver.resetRigToStart(rig, 0, 0, 0, 0, 0);
+  rig.resetAssistStats();
+
+  const totalSec = Math.min(20, Math.max(2, Number(duration) || 10));
+  const dt = 1 / 60;
+  const maxSteps = Math.round(totalSec / dt);
+  const sampleEvery = 2;
+  const impactStep = Math.round(Math.max(0.5, Number(impactAt) || 2.2) / dt);
+  const env = { heightAt: () => 0 };
+
+  // Prepare BVH reference side-by-side offset
+  const groundOffset = computeBvhGroundOffset(scratch, clip, s, e);
+  const pStart = new THREE.Vector3();
+  const pEnd = new THREE.Vector3();
+  const qTmp = new THREE.Quaternion();
+  clip.samplePelvis(s, qTmp, pStart, false);
+  clip.samplePelvis(e, qTmp, pEnd, false);
+  const strideDx = pEnd.x - pStart.x;
+  const strideDz = pEnd.z - pStart.z;
+  const refOffset = new THREE.Vector3();
+  const refQuats = Array.from({ length: J.COUNT }, () => new THREE.Quaternion());
+  const pPel = new THREE.Vector3();
+  const v1 = new THREE.Vector3();
+  const v2 = new THREE.Vector3();
+
+  const frames = [];
+  let impactDone = false;
+  let resumedAt = null;
+  let sawRagdoll = false;
+  let minY = 9;
+  let rmsSum = 0;
+
+  for (let f = 0; f < maxSteps; f++) {
+    if (!impactDone && impact !== 'none' && f === impactStep) {
+      impactDone = true;
+      if (impact === 'shove') {
+        driver.applyImpact(rig, dms, B.CHEST, new THREE.Vector3(24, 0, -10));
+      } else if (impact === 'knockdown') {
+        driver.applyImpact(rig, dms, B.CHEST, new THREE.Vector3(0, 0, -56));
+      } else if (impact === 'shot') {
+        driver.applyImpact(rig, dms, B.CHEST, new THREE.Vector3(6, 0, -45), { shot: true, damage: 0.35 });
+      }
+    }
+    driver.step(rig, dms, dt, 0, env);
+    if (driver.state === 'ragdoll') sawRagdoll = true;
+    if (sawRagdoll && resumedAt === null && driver.state === 'tracking') resumedAt = r3((f + 1) * dt);
+
+    const pel = rig.bodies[B.PELVIS];
+    if (pel.pos.y < minY) minY = pel.pos.y;
+    rmsSum += driver.lastPoseRms;
+
+    if (f % sampleEvery === 0 || f === maxSteps - 1) {
+      const sen = rig.computeSensors();
+      const totalPhase = driver.time / cycle.duration;
+      const loopIdx = Math.floor(totalPhase);
+      const wrapPhase = totalPhase - loopIdx;
+      const clipT = s + wrapPhase * cycle.duration;
+      refOffset.set(-pStart.x + loopIdx * strideDx, 0, -pStart.z + loopIdx * strideDz);
+      poseRigFromBvh(scratch, clip, clipT, refQuats, qTmp, pPel, v1, v2, groundOffset, refOffset);
+      frames.push({
+        t: r3((f + 1) * dt),
+        phase: r3(driver.phase),
+        bodies: flattenBodies(rig),
+        ref: flattenBodies(scratch),
+        lFoot: sen.leftFootContact ? 1 : 0,
+        rFoot: sen.rightFootContact ? 1 : 0,
+        com: [r3(sen.com.x), r3(sen.com.z)],
+        dist: r3(pel.pos.z),
+        speed: r3(sen.comVel.z),
+        pelY: r3(pel.pos.y),
+        rmsDeg: r1((driver.lastPoseRms * 180) / Math.PI),
+        assist: r3(rig.assistStats.work),
+        state: driver.state,
+        fell: driver.state === 'ragdoll' ? 1 : 0,
+      });
+    }
+  }
+
+  return {
+    kind: 'walk',
+    label,
+    joints: JOINT_EDGES,
+    bodyNames: BODY_NAMES,
+    duration: r3(totalSec),
+    dt: r3(dt * sampleEvery),
+    summary: {
+      survivedSec: r3(totalSec),
+      distanceM: r3(rig.bodies[B.PELVIS].pos.z),
+      meanSpeedMps: r3(rig.bodies[B.PELVIS].pos.z / totalSec),
+      targetSpeedMps: r3(cycle.targetSpeed * Number(speedScale)),
+      meanPoseRmsDeg: r1(((rmsSum / maxSteps) * 180) / Math.PI),
+      assistWork: r3(rig.assistStats.work),
+      impact,
+      stumbleCount: driver.stumbleCount,
+      ragdollCount: driver.ragdollCount,
+      resumedAt,
+      minPelvisY: r3(minY),
+      fell: false,
+      fellAt: null,
+      fellReason: null,
+    },
+    frames,
+  };
+}
+
 export function runBatchEval({ scenarios, runs = 16, seed = 1, tune = null }) {
   const ids = scenarios && scenarios.length > 0 ? scenarios : Object.keys(DMS_SCENARIOS);
   const map = tune && typeof tune === 'object' ? (tune.tunables && typeof tune.tunables === 'object' ? tune.tunables : tune) : undefined;
@@ -553,6 +692,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(__filenameFix())) {
     case 'inspectBvh': out = inspectBvh(payload); break;
     case 'recordBvhClip': out = recordBvhClip(payload); break;
     case 'recordWalkClip': out = recordWalkClip(payload); break;
+    case 'recordDriverClip': out = recordDriverClip(payload); break;
     case 'recordScenarioClip': out = recordScenarioClip(payload); break;
     case 'listTunables': out = listTunables(); break;
     case 'runBatchEval': out = runBatchEval(payload); break;
