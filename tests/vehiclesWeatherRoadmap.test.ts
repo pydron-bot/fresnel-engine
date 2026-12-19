@@ -292,3 +292,22 @@ describe('fixed-tick replay and timing diagnostics', () => {
     expect(wet.minGrip).toBeLessThan(1);
   });
 });
+
+test('fractional replays include the final tick and reject incomparable samples', () => {
+  const run = (displayHz: number) =>
+    runVehicleReplay({
+      spec: SEDAN,
+      displayHz,
+      durationSeconds: 1.015,
+      controlsAt: () => ({ throttle: 1, steer: 0, handbrake: false }),
+    });
+  const a = run(30),
+    b = run(119.9);
+  expect(a.ticks).toBe(61);
+  expect(a.trace.at(-1)?.tick).toBe(61);
+  expect(compareReplayTraces(a.trace, b.trace).match).toBe(true);
+  const sample = a.trace[0];
+  for (const change of [{ x: NaN }, { heading: Infinity }, { tick: 2 }])
+    expect(compareReplayTraces([sample], [{ ...sample, ...change }]).match).toBe(false);
+  expect(compareReplayTraces([], []).match).toBe(false);
+});

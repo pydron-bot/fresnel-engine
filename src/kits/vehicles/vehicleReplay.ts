@@ -9,7 +9,7 @@ import {
 import { ScopeCapture } from '../../experimental/capture';
 import { roadConditions } from '../../experimental/roadConditions';
 import { stepWeather, type WeatherState } from '../../experimental/timeline';
-import { localRoadConditions, type WeatherZone } from '../../experimental/weatherZones';
+import { localRoadConditions, restoreWeatherState, type WeatherZone } from '../../experimental/weatherZones';
 
 export interface ReplaySample {
   tick: number;
@@ -75,10 +75,8 @@ export interface ReplayTolerances {
 const DEFAULT_WEATHER: WeatherState = { seed: 1234, tick: 0, rain: 0, wetness: 0 };
 
 function angleDelta(a: number, b: number): number {
-  let d = a - b;
-  while (d > Math.PI) d -= Math.PI * 2;
-  while (d < -Math.PI) d += Math.PI * 2;
-  return Math.abs(d);
+  const diff = a - b;
+  return Math.abs(Math.atan2(Math.sin(diff), Math.cos(diff)));
 }
 
 /**
@@ -104,10 +102,15 @@ export function runVehicleReplay(options: VehicleReplayOptions): VehicleReplayRe
   }
 
   const fixedDt = 1 / 60;
-  const totalFrames = Math.round(displayHz * durationSeconds);
+  // Fractional display frames must still finish exactly the same number of physics ticks.
+  const totalFrames = Math.ceil(displayHz * durationSeconds);
+  const totalTicks = Math.round(60 * durationSeconds);
+  if (!Number.isSafeInteger(totalFrames) || !Number.isSafeInteger(totalTicks) || totalTicks < 1)
+    throw RangeError('Invalid replay length');
   const s = createVehicleState(start?.x ?? 0, start?.z ?? 0, start?.heading ?? 0);
-  let weather: WeatherState = { ...(options.initialWeather ?? DEFAULT_WEATHER) };
+  let weather = restoreWeatherState(options.initialWeather ?? DEFAULT_WEATHER);
   const startTick = weather.tick;
+  if (!Number.isSafeInteger(startTick + totalTicks)) throw RangeError('Invalid final weather tick');
   const capture = new ScopeCapture('vehicleReplay.tick', captureCapacity);
   const trace: ReplaySample[] = [];
 
@@ -118,7 +121,9 @@ export function runVehicleReplay(options: VehicleReplayOptions): VehicleReplayRe
   let executedTicks = 0;
 
   for (let frame = 1; frame <= totalFrames; frame++) {
-    const targetTick = startTick + Math.floor((frame * 60) / displayHz);
+    const targetTick =
+      startTick +
+      (frame === totalFrames ? totalTicks : Math.min(totalTicks, Math.floor((frame * 60) / displayHz)));
     while (weather.tick < targetTick) {
       const t0 = performance.now();
       weather = stepWeather(weather);
@@ -147,7 +152,7 @@ export function runVehicleReplay(options: VehicleReplayOptions): VehicleReplayRe
       if (sampled.ground.grip < minGrip) minGrip = sampled.ground.grip;
       if (sampled.wetness > maxWetness) maxWetness = sampled.wetness;
 
-      if (executedTicks % sampleEveryTicks === 0) {
+      if (executedTicks % sampleEveryTicks === 0 || executedTicks === totalTicks) {
         trace.push({
           tick: weather.tick,
           x: s.x,
@@ -185,7 +190,9 @@ export function compareReplayTraces(
   const posTol = tolerances.position ?? 1e-6;
   const headingTol = tolerances.heading ?? 1e-6;
   const speedTol = tolerances.speed ?? 1e-6;
-  if (baseline.length !== candidate.length) {
+  if (![posTol, headingTol, speedTol].every((v) => Number.isFinite(v) && v >= 0))
+    throw RangeError('Invalid replay tolerance');
+  if (!baseline.length || baseline.length !== candidate.length) {
     return {
       match: false,
       comparedSamples: Math.min(baseline.length, candidate.length),
@@ -201,6 +208,19 @@ export function compareReplayTraces(
   for (let i = 0; i < baseline.length; i++) {
     const a = baseline[i];
     const b = candidate[i];
+    if (
+      a.tick !== b.tick ||
+      !Number.isSafeInteger(a.tick) ||
+      ![a.x, b.x, a.z, b.z, a.heading - b.heading, a.speed, b.speed].every(Number.isFinite)
+    ) {
+      return {
+        match: false,
+        comparedSamples: i,
+        maxPositionError: Infinity,
+        maxHeadingError: Infinity,
+        maxSpeedError: Infinity,
+      };
+    }
     const posErr = Math.hypot(a.x - b.x, a.z - b.z);
     const headingErr = angleDelta(a.heading, b.heading);
     const speedErr = Math.abs(a.speed - b.speed);
