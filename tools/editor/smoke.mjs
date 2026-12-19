@@ -30,7 +30,7 @@ try {
         }
       : { args: ['--enable-unsafe-swiftshader'] },
   );
-  const page = await browser.newPage();
+  const page = await browser.newPage({ deviceScaleFactor: 1.5 });
   page.setDefaultTimeout(30000);
   page.on('console', (m) => {
     if (m.type() === 'error') {
@@ -56,6 +56,21 @@ try {
     assert.equal(adapter?.fallback, false);
   }
   page.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Copper') : d.accept()));
+  const grip = await page.locator('#leftGrip').boundingBox();
+  const width = async () => (await page.locator('canvas').boundingBox()).width;
+  const originalWidth = await width();
+  await page.mouse.move(grip.x + 3, grip.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 63, grip.y + 80, { steps: 3 });
+  await page.mouse.up();
+  assert.ok((await width()) < originalWidth - 45);
+  await page.dblclick('#leftGrip');
+  await page.selectOption('#quality', 'low');
+  await page.selectOption('#quality', 'phone');
+  assert.equal(await width(), originalWidth);
+  await page.getByLabel('Color pattern').selectOption('bricks');
+  await page.keyboard.press('Control+z');
+  assert.equal(await page.getByLabel('Color pattern').inputValue(), '');
   await page.click('#add');
   const nodes = page.locator('#nodes button');
   assert.equal(await nodes.count(), 2);
@@ -67,12 +82,12 @@ try {
   await page.getByText('Create shared preset').click();
   await nodes.first().click();
   await page.getByLabel('Material preset').selectOption('Copper');
-  await page.getByLabel('roughness').fill('0.2');
-  await page.getByLabel('roughness').blur();
+  await page.getByLabel('roughness', { exact: true }).fill('0.2');
+  await page.getByLabel('roughness', { exact: true }).blur();
   await nodes.last().click();
-  assert.equal(await page.getByLabel('roughness').inputValue(), '0.2');
+  assert.equal(await page.getByLabel('roughness', { exact: true }).inputValue(), '0.2');
   await page.click('#undo');
-  assert.equal(await page.getByLabel('roughness').inputValue(), '0.6');
+  assert.equal(await page.getByLabel('roughness', { exact: true }).inputValue(), '0.6');
   await nodes.first().click();
   const x = page.locator('#props input').first();
   await x.fill('3');
@@ -96,6 +111,8 @@ try {
   await page.click('#play');
   const tick = async () => Number((await page.textContent('#hud')).match(/tick (\d+)/)[1]);
   const before = await tick();
+  await page.click('#probe');
+  assert.match(await page.textContent('#debugInfo'), /colliders/);
   await page.click('#step');
   assert.equal(await tick(), before + 1);
   console.log('Runtime movement, pause and step verified');
@@ -253,6 +270,12 @@ try {
   await page.keyboard.press('u');
   await waitProps(2);
   console.log('Streamed props hide and restore verified');
+  await page.click('#play');
+  await page.click('#probe');
+  const [probe] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const physics = JSON.parse(await readFile(await probe.path(), 'utf8'));
+  assert.equal(physics.shapes.length, 1);
+  assert.equal(physics.tick, await tick());
   await page.click('#stop');
   const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   assert.deepEqual(JSON.parse(await readFile(await after.path(), 'utf8')), snapshot);
@@ -272,6 +295,23 @@ try {
   assert.equal(await page.textContent('#save'), 'Export');
   await page.click('#new');
   assert.equal(await nodes.count(), 0);
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.click('#sceneTab');
+  await page.click('#add');
+  await page.click('#inspectTab');
+  await page.getByLabel('Object name').fill('Road');
+  await page.getByLabel('Object name').press('r');
+  assert.equal(await page.getAttribute('#translate', 'aria-pressed'), 'true');
+  await page.click('#inspectTab');
+  assert.equal(await page.evaluate(() => document.body.scrollWidth), 390);
+  await page.click('#play');
+  const forward = await page.getByLabel('Forward').boundingBox();
+  await page.mouse.move(forward.x + 18, forward.y + 18);
+  await page.mouse.down();
+  await page.waitForFunction(() => Number(document.querySelector('#hud').textContent.split(' / ').pop()) < 4.9);
+  await page.mouse.up();
+  await page.click('#stop');
+  console.log('Panel resize, high DPI, paused physics and mobile controls verified');
   assert.deepEqual(errors, []);
   console.log(expected + ' editor smoke passed');
 } finally {

@@ -245,13 +245,23 @@
       border-color: #579586;
     }
   </style>
+  <link rel="stylesheet" href="./layout.css" />
   <header>
+    <button class="tab" id="sceneTab" aria-controls="library">Scene</button>
+    <button class="tab" id="inspectTab" aria-controls="props">Inspect</button>
     <strong><span>◩</span> FRESNEL</strong><button id="undo">Undo</button><button id="redo">Redo</button
     ><button id="new">New</button><button id="open">Open</button><button id="save">Export</button
     ><input hidden type="file" id="file" accept=".json" /> <button id="play">▶ Play</button
     ><button id="step" disabled>Step</button><button id="stop" disabled>Stop</button>
+    <select id="quality" aria-label="Quality">
+      <option value="phone">Phone</option>
+      <option value="low">Low</option>
+      <option value="medium">Medium</option>
+      <option value="high">High</option>
+      <option value="ultra">Ultra</option>
+    </select>
   </header>
-  <aside>
+  <aside id="library">
     <h2>Scene</h2>
     <button id="add">＋ Add box</button>
     <div class="row">
@@ -266,6 +276,8 @@
     <div id="nodes"></div>
     <hr />
     <h2>World</h2>
+    <label>Rain in Play<input type="range" min="0" max="100" value="0" id="rain" /></label>
+    <button id="catalog">Export asset catalog</button>
     <label title="Load nearby standalone pines and rocks during Play"
       ><span>Stream props in Play</span
       ><input id="streamProps" type="checkbox" style="width: auto; justify-self: end"
@@ -297,16 +309,39 @@
     <button id="restore">Restore autosave</button>
     <div id="draft"></div>
   </aside>
+  <div
+    id="leftGrip"
+    class="grip"
+    role="separator"
+    aria-label="Scene width"
+    aria-orientation="vertical"
+    tabindex="0"
+  ></div>
   <main>
+    <div id="pad" aria-label="Walk">
+      <button data-key="KeyW" aria-label="Forward">↑</button><button data-key="KeyA" aria-label="Left">←</button>
+      <button data-key="KeyS" aria-label="Back">↓</button><button data-key="KeyD" aria-label="Right">→</button
+      ><button data-key="Space">Jump</button>
+    </div>
+    <output id="debugInfo" hidden></output>
     <div id="hud" hidden></div>
     <nav aria-label="Transform tools">
       <button id="translate">Move</button><button id="rotate">Rotate</button><button id="scale">Scale</button
       ><button id="focus">Frame</button><button id="snap" aria-pressed="false">Snap</button>
     </nav>
   </main>
+  <div
+    id="rightGrip"
+    class="grip"
+    role="separator"
+    aria-label="Inspector width"
+    aria-orientation="vertical"
+    tabindex="0"
+  ></div>
   <aside id="props"></aside>
   <footer>
-    <span id="msg">Initializing viewport…</span><button id="perf" title="Export CPU capture">Capture CPU</button>
+    <button id="probe" hidden>Ray</button><button id="snapshot" hidden>JSON</button
+    ><span id="msg">Initializing viewport…</span><button id="perf" title="Export CPU capture">Capture CPU</button>
   </footer>
-  <script type="module" src="./main.ts"></script>
+  <script type="module" src="./entry.ts"></script>
 </html>

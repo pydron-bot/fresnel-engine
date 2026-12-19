@@ -109,7 +109,7 @@ export function brushTools(
           doc.spawn = [p.x, p.z];
           return;
         }
-        const prop = box(crypto.randomUUID());
+        const prop = box(T.MathUtils.generateUUID());
         prop.name = tool === 'pine' ? 'Pine' : 'Rock';
         prop.prop = tool;
         prop.position = [p.x, p.y, p.z];

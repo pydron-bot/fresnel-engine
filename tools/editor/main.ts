@@ -20,7 +20,10 @@ import { type SceneDocument } from '../../src/experimental/scene';
 import { type Project } from '../../src/experimental/project';
 import { createObject, releaseObject } from './parts';
 import { saveDraft, loadDraft } from './autosave';
-import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
+import { ENGINE_VERSION } from '../../src/version';
+import { studioLayout } from './layout';
+import { inspectFrame } from './inspector';
+import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
 import { PlaySession } from './play';
 import { brushTools } from './brush';
 async function boot() {
@@ -36,13 +39,17 @@ async function boot() {
     camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(5, 4, 6);
   const pipeline = await GamePipeline.create(world, camera, {
-    tier: 'phone',
+    tier: new URLSearchParams(location.search).has('tier') ? tierFromUrlOrDevice() : 'phone',
+    renderer: { trackTimestamp: new URLSearchParams(location.search).has('timings') },
     autoResize: false,
     container: null,
     backend: location.search.includes('webgl') ? 'webgl' : 'auto',
     onFatal: notify,
   });
   const renderer = pipeline.renderer;
+  const layout = studioLayout(pipeline, () => preview?.sim);
+  el('catalog').onclick = () =>
+    download('fresnel-assets.json', JSON.stringify(Object.fromEntries(models.allMetadata()), null, 2));
   el('perf').dataset.backend = pipeline.backendName;
   el('perf').textContent = pipeline.backendName + ' · Capture CPU';
   const canvas = renderer.domElement;
@@ -120,15 +127,26 @@ async function boot() {
       busy ||
       preview ||
       gizmo.dragging ||
-      e.target instanceof HTMLInputElement ||
-      e.altKey ||
-      e.metaKey ||
-      e.ctrlKey
+      (e.target instanceof Element && !!e.target.closest('input,textarea,select,[contenteditable]')) ||
+      e.altKey
     )
       return;
-    const action = ({ w: 'translate', e: 'rotate', r: 'scale', f: 'focus' } as Record<string, string>)[
-      e.key.toLowerCase()
-    ];
+    if (e.metaKey || e.ctrlKey) {
+      const shortcut = (
+        { z: e.shiftKey ? 'redo' : 'undo', y: 'redo', d: 'duplicate', s: 'save', o: 'open' } as Record<
+          string,
+          string
+        >
+      )[e.key.toLowerCase()];
+      if (shortcut) {
+        e.preventDefault();
+        el(shortcut).click();
+      }
+      return;
+    }
+    const action = (
+      { delete: 'remove', w: 'translate', e: 'rotate', r: 'scale', f: 'focus' } as Record<string, string>
+    )[e.key.toLowerCase()];
     if (action) el(action).click();
   });
 
@@ -170,7 +188,7 @@ async function boot() {
     guard(() =>
       edit((doc) => {
         if (!picks.size) return;
-        const group = box(crypto.randomUUID());
+        const group = box(T.MathUtils.generateUUID());
         group.group = true;
         group.name = 'Group';
         const roots = selectionRoots(doc, picks);
@@ -186,7 +204,7 @@ async function boot() {
     guard(() =>
       edit((doc) => {
         const kind = (el('kind') as HTMLSelectElement).value as 'point' | 'spot' | 'directional';
-        const lamp = box(crypto.randomUUID());
+        const lamp = box(T.MathUtils.generateUUID());
         lamp.name = kind + ' light';
         lamp.light = { kind, color: '#fff3da', intensity: kind === 'directional' ? 2 : 30 };
         lamp.position = [0, 3, 0];
@@ -420,7 +438,7 @@ async function boot() {
             write(target, input);
             if (target.preset)
               for (const other of d.nodes)
-                if (other.preset === target.preset) other.surface = { ...target.surface };
+                if (other.preset === target.preset) other.surface = cloneSurface(target.surface);
           }),
         );
     }
@@ -494,6 +512,18 @@ async function boot() {
     if (node.model) {
       heading('Source GLB');
       panel.append(models.assets.get(node.model)!.name);
+      const metadata = models.metadata(node.model);
+      if (metadata) {
+        const p = document.createElement('p');
+        p.textContent =
+          metadata.triangles +
+          ' triangles · ' +
+          metadata.animations.length +
+          ' clips · ' +
+          metadata.bounds.size.map((x) => x.toFixed(2)).join(' × ') +
+          ' m';
+        panel.append(p, ...metadata.warnings);
+      }
       return;
     }
     heading('Material');
@@ -543,7 +573,9 @@ async function boot() {
       if (!file) return;
       try {
         const preset = decodeMaterialPreset(await file.text());
-        guard(() => edit((d) => applyMaterialPreset(d, picks, preset)));
+        if (!importPresetInput.isConnected || preview || busy) return;
+        edit((d) => applyMaterialPreset(d, picks, preset));
+        refresh();
         notify('Imported preset ' + preset.id);
       } catch (e) {
         notify(e);
@@ -607,7 +639,8 @@ async function boot() {
         input.type = typeof value === 'number' ? 'number' : 'color';
         input.value = String(value);
         input.step = step;
-        input.onchange = () => syncSurface((target) => target.surface[slot] && write(target.surface[slot]!, input));
+        input.onchange = () =>
+          syncSurface((target) => target.surface[slot] && write(target.surface[slot]!, input));
         l.append(text, input);
         panel.append(l);
       };
@@ -688,7 +721,7 @@ async function boot() {
           await replaceProject(project);
           notify('Opened ' + file.name);
         } else {
-          const key = crypto.randomUUID();
+          const key = T.MathUtils.generateUUID();
           const info = await models.add(key, { name: file.name, data: await file.arrayBuffer() });
           placeAsset(key);
           assetBrowser();
@@ -749,7 +782,33 @@ async function boot() {
     }
   };
 
+  let inspection: ReturnType<typeof inspectFrame> | undefined;
+  function clearProbe() {
+    inspection?.dispose();
+    inspection = undefined;
+    el('debugInfo').hidden = el('snapshot').hidden = true;
+    el('probe').setAttribute('aria-pressed', 'false');
+  }
+  function probe() {
+    clearProbe();
+    if (!preview?.sim.paused) return;
+    inspection = inspectFrame(preview);
+    const { shapes, ray } = inspection.data;
+    el('debugInfo').textContent =
+      shapes.length +
+      ' colliders · ' +
+      (ray.hit ? ray.hit.id + ' at ' + ray.hit.distance.toFixed(2) + ' m' : 'Ray clear for 48 m');
+    el('debugInfo').hidden = el('snapshot').hidden = false;
+    el('probe').setAttribute('aria-pressed', 'true');
+  }
+  el('probe').onclick = () => (inspection ? clearProbe() : probe());
+  el('snapshot').onclick = () => {
+    if (inspection) download('fresnel-physics.json', JSON.stringify(inspection.data));
+  };
   function controls() {
+    layout(!!preview);
+    el('probe').hidden = !preview?.sim.paused;
+    clearProbe();
     for (const id of ['undo', 'redo', 'open', 'new']) (el(id) as HTMLButtonElement).disabled = !!preview;
     document.querySelector('aside')!.inert = !!preview;
     document.querySelector('nav')!.hidden = !!preview;
@@ -796,7 +855,13 @@ async function boot() {
     if (preview) preview.sim.paused = !preview.sim.paused;
     else {
       brush.off();
-      preview = new PlaySession(history.read(), models, canvas, (el('streamProps') as HTMLInputElement).checked);
+      preview = new PlaySession(
+        history.read(),
+        models,
+        canvas,
+        (el('streamProps') as HTMLInputElement).checked,
+        (el('rain') as HTMLInputElement).valueAsNumber / 100,
+      );
       pipeline.setView(preview.scene, preview.camera);
     }
     controls();
@@ -806,6 +871,7 @@ async function boot() {
     if (preview?.sim.paused) {
       preview.sim.step();
       renderPose();
+      if (inspection) probe();
     }
   };
   el('stop').onclick = () => {
@@ -827,32 +893,46 @@ async function boot() {
       'fresnel-capture.json',
       JSON.stringify({
         backend: pipeline.backendName,
-        quality: 'phone',
+        version: ENGINE_VERSION,
+        quality: pipeline.tier,
+        ...pipeline.stats,
+        memory: { ...renderer.info.memory },
         resolution: [canvas.width, canvas.height],
         machine: navigator.userAgent,
         revision: import.meta.env.VITE_ENGINE_REVISION ?? null,
         mode,
         warmupFrames: 0,
-        gpuMs: null,
+        gpuMs: pipeline.gpuTimer?.total || null,
+        gpuTiming: pipeline.gpuTimer?.supported ? 'smoothed render passes' : 'unavailable',
         scopes: [update, capture].map((scope) => ({ ...scope.report(), samplesMs: scope.trace() })),
       }),
     );
   async function start() {
     let last = performance.now();
-    new ResizeObserver(() => {
+    const observe = new ResizeObserver(() => {
       const w = view.clientWidth,
         h = view.clientHeight;
       if (w * h === 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       pipeline.resize(w, h);
-    }).observe(view);
+    });
+    observe.observe(view);
+    window.addEventListener('pagehide', (e) => {
+      if (!e.persisted) observe.disconnect();
+    });
     refresh();
     notify('Orbit · drag    Zoom · scroll');
     let frame = 0;
     renderer.setAnimationLoop(() => {
       const nextMode =
-        (preview ? (preview.sim.paused ? 'paused' : 'play') : 'edit') + ' ' + canvas.width + 'x' + canvas.height;
+        (preview ? (preview.sim.paused ? 'paused' : 'play') : 'edit') +
+        ' ' +
+        pipeline.tier +
+        ' ' +
+        canvas.width +
+        'x' +
+        canvas.height;
       if (mode !== nextMode) {
         mode = nextMode;
         capture = new ScopeCapture('submit');
@@ -877,14 +957,19 @@ async function boot() {
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
       renderer.setAnimationLoop(null);
+      clearProbe();
       preview?.dispose();
+      orbit.dispose();
+      gizmo.dispose();
       brush.dispose();
       pipeline.dispose();
       models.dispose();
     }
   });
 }
-boot().catch((error) => {
-  console.error(error);
-  document.getElementById('msg')!.textContent = String(error);
-});
+export function startStudio() {
+  return boot().catch((error) => {
+    console.error(error);
+    document.getElementById('msg')!.textContent = String(error);
+  });
+}

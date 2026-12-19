@@ -1,0 +1,164 @@
+body {
+  overflow: hidden;
+  grid-template-columns: min(var(--left, 220px), 33vw) 6px minmax(0, 1fr) 6px min(var(--right, 248px), 33vw);
+  grid-template-rows: 56px minmax(0, 1fr) 36px;
+}
+header,
+footer {
+  min-width: 0;
+}
+header {
+  overflow-x: auto;
+}
+header > * {
+  flex-shrink: 0;
+}
+#quality {
+  width: auto;
+  color: inherit;
+}
+.grip {
+  cursor: col-resize;
+  background: #272e38;
+  touch-action: none;
+}
+.grip:is(:hover, :focus-visible, :active) {
+  background: #67dcc4;
+}
+#pad,
+.tab {
+  display: none;
+}
+#debugInfo {
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  top: 12px;
+  background: #11161edd;
+  color: #ffc16a;
+  padding: 8px;
+  border-radius: 6px;
+  max-width: 90%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+#hud {
+  pointer-events: none;
+}
+#props:empty::before {
+  content: 'Select an object to inspect its properties.';
+  color: #b0bccd;
+}
+#library select {
+  color: inherit;
+}
+#library input[type='checkbox'] {
+  width: auto;
+  justify-self: end;
+}
+#msg {
+  min-width: 0;
+}
+@media (pointer: coarse), (max-width: 900px) {
+  .playing #pad {
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    gap: 5px;
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    z-index: 4;
+    touch-action: none;
+  }
+  #pad button {
+    height: 44px;
+    touch-action: none;
+    user-select: none;
+  }
+  #pad button:first-child {
+    grid-column: 2;
+  }
+  #pad button:nth-child(2) {
+    grid-column: 1;
+  }
+  #pad button:last-child {
+    grid-column: 1/-1;
+  }
+  #hud {
+    left: auto;
+    right: 6px;
+    bottom: 12px;
+    max-width: 48%;
+  }
+}
+@media (max-width: 900px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) 40px;
+  }
+  .grip,
+  strong,
+  aside,
+  .playing .tab {
+    display: none;
+  }
+  main {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  .tab {
+    display: inline-block;
+  }
+  header,
+  footer {
+    padding: 5px;
+    gap: 4px;
+  }
+  header {
+    flex-wrap: wrap;
+  }
+  header button,
+  nav button,
+  #quality {
+    padding: 7px 8px;
+    min-height: 36px;
+  }
+  nav {
+    top: 8px;
+    left: 6px;
+    max-width: calc(100% - 12px);
+    gap: 3px;
+  }
+  aside {
+    background: #171b22;
+    z-index: 6;
+    grid-row: 2;
+    grid-column: 1;
+    width: min(310px, 85vw);
+    box-shadow: 0 4px 14px #0005;
+  }
+  #props {
+    justify-self: end;
+  }
+  body[data-panel='scene'] #library,
+  body[data-panel='inspect'] #props {
+    display: block;
+  }
+  #perf {
+    font-size: 11px;
+  }
+  #msg {
+    font-size: 11px;
+  }
+  #library button,
+  #props button,
+  aside select,
+  aside input {
+    min-height: 38px;
+  }
+  aside input[type='checkbox'] {
+    min-height: 20px;
+    width: 20px;
+  }
+}

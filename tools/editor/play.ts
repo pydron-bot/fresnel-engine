@@ -1,3 +1,4 @@
+import { roadConditions } from '../../src/experimental/roadConditions';
 import { StreamedProps } from './streamedProps';
 import * as T from 'three/webgpu';
 import { SceneRuntime } from '../../src/experimental/runtime';
@@ -17,14 +18,17 @@ export class PlaySession {
   private disposeInput = new AbortController();
   private mixers: T.AnimationMixer[] = [];
   readonly props?: StreamedProps;
-  constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement, streamProps = false) {
+  constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement, streamProps = false, rain = 0) {
     this.sim = new SceneRuntime(doc);
     this.scene.background = new T.Color(0x9fc2dc);
     this.ground = new Ground(this.scene);
     this.ground.sync(doc.terrain ?? flatPatch());
-    const sun = new T.DirectionalLight(0xffffff, 3);
+    const conditions = roadConditions({ tick: 0, seed: 0, rain, wetness: rain });
+    const sun = new T.DirectionalLight(0xffffff, 3 * conditions.sun);
+    this.scene.background.lerp(new T.Color(0x445562), rain);
+    if (rain > 0) this.scene.fog = new T.FogExp2(this.scene.background, rain * 0.045);
     sun.position.set(4, 7, 3);
-    this.scene.add(sun, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6));
+    this.scene.add(sun, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6 * conditions.fill));
     if (streamProps) {
       const props = (this.props = new StreamedProps(doc, this.scene));
       const player = this.sim.player;
