@@ -124,6 +124,101 @@ describe('DMS batch runner', () => {
     expect(worse.map((r) => r.metric).sort()).toEqual(['successRate', 'timeToStandMedian']);
   });
 
+  it('M2a: budgets assist work/impulse/angular impulse separately, enforces strictZero, and detects missing scenarios', () => {
+    const base = {
+      scenario: 'shove',
+      runs: 24,
+      seed: 1,
+      successRate: 1,
+      fellRate: 0,
+      refallRate: 0,
+      timeToStandMedian: null,
+      timeToStandP90: null,
+      getUpTimeoutRate: null,
+      gaveUpRate: 0,
+      maxIcpMean: 0.3,
+      endJitterMean: 0.02,
+      legSaturationMean: 0.05,
+      assistWorkMean: 500,
+      assistImpulseMean: 100,
+      assistAngularImpulseMean: 300,
+      tune: {},
+    } as DmsBatchSummary;
+    const base2 = { ...base, scenario: 'knockdown' };
+
+    // Unchanged baseline passes
+    expect(compareDmsBaseline([base, base2], [base, base2])).toEqual([]);
+    // Unchanged success but increased assist work fails
+    const higherWork = compareDmsBaseline([{ ...base, assistWorkMean: 620 }], [base]);
+    expect(higherWork.map((r) => r.metric)).toEqual(['assistWorkMean']);
+    // Zero work with nonzero impulse in strictZero mode fails on impulse only
+    const strictZeroFail = compareDmsBaseline(
+      [{ ...base, assistWorkMean: 0, assistImpulseMean: 0.5, assistAngularImpulseMean: 0 }],
+      [base],
+      { strictZero: true },
+    );
+    expect(strictZeroFail.map((r) => r.metric)).toEqual(['assistImpulseMean']);
+    // Missing scenario fails full comparison, passes explicit subset
+    const missing = compareDmsBaseline([base], [base, base2]);
+    expect(missing.map((r) => `${r.scenario}:${r.metric}`)).toEqual(['knockdown:missingScenario']);
+    expect(compareDmsBaseline([base], [base, base2], { allowSubset: true })).toEqual([]);
+  });
+
+  it('Follow-up Sec 2: rejects missing/NaN/Infinity/negative counters, per-run hiding, unknown subsets, empty compares, and protocol mismatches', () => {
+    const base = {
+      scenario: 'shove',
+      runs: 2,
+      seed: 1,
+      successRate: 1,
+      fellRate: 0,
+      refallRate: 0,
+      timeToStandMedian: null,
+      timeToStandP90: null,
+      getUpTimeoutRate: null,
+      gaveUpRate: 0,
+      maxIcpMean: 0.2,
+      endJitterMean: 0.01,
+      legSaturationMean: 0,
+      assistWorkMean: 0,
+      assistImpulseMean: 0,
+      assistAngularImpulseMean: 0,
+      tune: {},
+      protocol: { version: 2 as const, seed: 1, runs: 2, seconds: 8, mode: 'procedural', tuneFingerprint: '[]' },
+    };
+
+    // Missing, NaN, Infinity, negative counters must NEVER pass strictZero
+    expect(compareDmsBaseline([{ ...base, assistWorkMean: undefined as unknown as number }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistImpulseMean: Number.NaN }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistAngularImpulseMean: Number.POSITIVE_INFINITY }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+    expect(compareDmsBaseline([{ ...base, assistWorkMean: -1 }], [base], { strictZero: true }).map((r) => r.metric)).toContain('invalidCounter');
+
+    // Per-run violation hidden behind zero mean still fails strictZero
+    const hidden = compareDmsBaseline([base], [base], {
+      strictZero: true,
+      perRunByScenario: {
+        shove: [
+          { ...runDmsScenario('shove', 1, { seconds: 1, tune: { 'balance.assist': 0 }, config: { getUpAssist: 0 } }), assistWork: 0, assistImpulse: 0, assistAngularImpulse: 0 },
+          { ...runDmsScenario('shove', 2, { seconds: 1, tune: { 'balance.assist': 0 }, config: { getUpAssist: 0 } }), assistWork: 12, assistImpulse: 0, assistAngularImpulse: 0 },
+        ],
+      },
+    });
+    expect(hidden.some((r) => r.detail?.includes('seed 2') && r.metric === 'assistWorkMean')).toBe(true);
+
+    // Unknown scenario in subset fails; empty comparison fails
+    const unk = compareDmsBaseline([{ ...base, scenario: 'bogus' }], [base], { allowSubset: true });
+    expect(unk.map((r) => r.metric)).toContain('unknownScenario');
+    const empty = compareDmsBaseline([], [base], { allowSubset: true });
+    expect(empty.map((r) => r.metric)).toContain('missingScenario');
+
+    // Protocol mismatch fails when strictProtocol is set
+    const mm = compareDmsBaseline(
+      [{ ...base, protocol: { ...base.protocol, seed: 99 } }],
+      [base],
+      { strictProtocol: true },
+    );
+    expect(mm.map((r) => r.metric)).toContain('protocolMismatch');
+  });
+
   it('tracks external assist work and impulse per run and reports zero when assists are disabled', () => {
     const rig = new ArticulatedHumanoid();
     rig.resetStanding(0, 0, 0, 0);
@@ -153,5 +248,15 @@ describe('DMS batch runner', () => {
     const table = formatDmsSummaries([runDmsBatch({ scenario: 'shove', runs: 2, seed: 1, seconds: 3 }).summary]);
     expect(table).toContain('assist (J)');
     expect(table).toContain('assist (N·s)');
+  });
+
+  it('provides matched-yaw shove and quietStanding diagnostic scenarios without mutating legacy shove', () => {
+    const q = runDmsScenario('quietStanding', 8101);
+    expect(q.success).toBe(true);
+    expect(q.fell).toBe(false);
+    const matched = runDmsScenario('shoveMatchedYaw', 8101);
+    expect(matched.success).toBe(true);
+    const legacy = runDmsScenario('shove', 8101);
+    expect(legacy.success).toBe(true);
   });
 });

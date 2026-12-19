@@ -148,9 +148,46 @@ export const DMS_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
   },
 };
 
-/** A built-in scenario by id, or `preset:<id>` for any `DMS_PRESETS` entry (dms engine only). */
+/**
+ * Diagnostic scenarios (excluded from default `--all` baseline checks so `docs/dms-baseline.json` stays comparable).
+ * Available by id through {@link getDmsScenario} and `dms:batch --scenario <id>`.
+ */
+export const DMS_DIAGNOSTIC_SCENARIOS: Readonly<Record<string, DmsScenario>> = {
+  quietStanding: {
+    id: 'quietStanding',
+    description: 'Matched-yaw quiet standing for 8 s with no impulse. Should stay standing.',
+    seconds: 8,
+    expected: 'standing',
+    judge: ({ dms, fell }) => (fell ? 'fell' : dms.isActive('balance') && dms.balance.state === 'standing' ? null : `still ${dms.balance.state}`),
+    setup({ rig, dms, rand }) {
+      const yaw = rand() * Math.PI * 2;
+      rig.resetStanding(0, 0, 0, yaw);
+      dms.reset(yaw);
+    },
+  },
+  shoveMatchedYaw: {
+    id: 'shoveMatchedYaw',
+    description: 'Versioned shove fixture with matched rig & desired yaw (same random draws, direction & magnitude as legacy shove).',
+    seconds: 8,
+    expected: 'standing',
+    judge: ({ dms, fell }) => (fell ? 'fell' : dms.isActive('balance') && dms.balance.state === 'standing' ? null : `still ${dms.balance.state}`),
+    setup({ rig, dms, rand }) {
+      const yaw = rand() * Math.PI * 2;
+      rig.resetStanding(0, 0, 0, yaw);
+      dms.reset(yaw);
+      const a = rand() * Math.PI * 2;
+      const per = lerp(10, 60, rand()) / 8;
+      const push = new THREE.Vector3(Math.sin(a) * per, 0, Math.cos(a) * per);
+      return (f) => {
+        if (f >= 30 && f < 38) rig.applyImpulseAtBody(B.CHEST, push);
+      };
+    },
+  },
+};
+
+/** A built-in scenario by id, diagnostic scenario by id, or `preset:<id>` for any `DMS_PRESETS` entry (dms engine only). */
 export function getDmsScenario(id: string): DmsScenario {
-  const s = DMS_SCENARIOS[id];
+  const s = DMS_SCENARIOS[id] ?? DMS_DIAGNOSTIC_SCENARIOS[id];
   if (s) return s;
   if (id.startsWith('preset:')) {
     const pid = id.slice(7) as DmsPresetId;
@@ -215,6 +252,21 @@ export interface DmsRunResult {
   readonly failure?: string;
 }
 
+export interface DmsBatchProtocol {
+  readonly version: 2;
+  readonly seed: number;
+  readonly runs: number;
+  readonly seconds: number;
+  readonly mode: string;
+  readonly tuneFingerprint: string;
+}
+
+/** Stable deterministic fingerprint of a tunable override map. */
+export function dmsTuneFingerprint(tune: Readonly<Record<string, number>>): string {
+  const keys = Object.keys(tune).sort();
+  return JSON.stringify(keys.map((k) => [k, tune[k]]));
+}
+
 /** Aggregate over runs. */
 export interface DmsBatchSummary {
   readonly scenario: string;
@@ -238,6 +290,8 @@ export interface DmsBatchSummary {
   readonly assistAngularImpulseMean: number;
   /** Tunable overrides in effect (`DmsTunables.toJSON()`). */
   readonly tune: Record<string, number>;
+  /** Protocol metadata for strict comparison (Follow-up Sec 2). */
+  readonly protocol?: DmsBatchProtocol;
 }
 
 export interface DmsBatchResult {
@@ -312,7 +366,9 @@ export function runDmsScenario(scenarioOrId: string | DmsScenario, seed: number,
   for (let f = 0; f < steps; f++) {
     each?.(f);
     dms.step(DT, env);
-    if (dms.isActive('balance')) maxIcp = Math.max(maxIcp, dms.balance.icpOffset);
+    if (dms.isActive('balance') && Number.isFinite(dms.balance.icpOffset)) {
+      maxIcp = Math.max(maxIcp, dms.balance.icpOffset);
+    }
     let sat = false;
     for (let k = 0; k < LEG_JOINTS.length; k++) if (rig.motorLoad[LEG_JOINTS[k]] >= 1) sat = true;
     if (sat) saturatedSteps++;
@@ -381,6 +437,10 @@ export function runDmsBatch(opts: DmsBatchOptions): DmsBatchResult {
   const n = results.length;
   const stood = results.map((r) => r.timeToStand).filter((t): t is number => t !== null);
   const attempts = results.reduce((a, r) => a + r.getUpAttempts, 0);
+  const tuneCopy = { ...(opts.tune ?? {}) };
+  const mode = opts.config?.useLearnedBalance
+    ? (opts.config?.useLearnedGetUp ? 'learned-both' : 'learned-balance')
+    : 'procedural';
   return {
     results,
     summary: {
@@ -400,7 +460,15 @@ export function runDmsBatch(opts: DmsBatchOptions): DmsBatchResult {
       assistWorkMean: mean(results.map((r) => r.assistWork)),
       assistImpulseMean: mean(results.map((r) => r.assistImpulse)),
       assistAngularImpulseMean: mean(results.map((r) => r.assistAngularImpulse)),
-      tune: { ...(opts.tune ?? {}) },
+      tune: tuneCopy,
+      protocol: {
+        version: 2,
+        seed,
+        runs: n,
+        seconds: opts.seconds ?? sc.seconds,
+        mode,
+        tuneFingerprint: dmsTuneFingerprint(tuneCopy),
+      },
     },
   };
 }
@@ -410,36 +478,179 @@ export function sweepDmsTunable(opts: DmsBatchOptions, key: string, values: read
   return values.map((value) => ({ value, summary: runDmsBatch({ ...opts, tune: { ...opts.tune, [key]: value } }).summary }));
 }
 
-/** A metric that got worse than the baseline by more than its tolerance. */
+/** A metric that got worse than the baseline by more than its tolerance (or a missing/invalid scenario or protocol mismatch). */
 export interface DmsRegression {
   readonly scenario: string;
-  readonly metric: keyof DmsBatchSummary;
-  readonly baseline: number;
-  readonly current: number;
+  readonly metric: keyof DmsBatchSummary | 'missingScenario' | 'unknownScenario' | 'invalidCounter' | 'protocolMismatch';
+  readonly baseline: number | null;
+  readonly current: number | null;
+  readonly detail?: string;
+}
+
+export interface DmsCompareOptions {
+  /** Extra run-rate tolerance (runs). Default `0`. */
+  readonly slack?: number;
+  /** Skip missing-scenario checks when intentionally comparing a subset. Default `false`. */
+  readonly allowSubset?: boolean;
+  /** Require strictly zero external assistance across work, linear impulse, and angular impulse. Default `false`. */
+  readonly strictZero?: boolean;
+  /** Optional per-run results keyed by scenario id so per-run violations cannot hide behind averages. */
+  readonly perRunByScenario?: Readonly<Record<string, readonly DmsRunResult[]>>;
+  /** Fail protocol mismatches (`seed`, `runs`, `seconds`, `mode`, `tuneFingerprint`). Default `false` for backward compat. */
+  readonly strictProtocol?: boolean;
+  /** Tolerances for assist work (J): `max(abs, baseline * rel)`. Default 25 J / 10 %. */
+  readonly assistWorkAbs?: number;
+  readonly assistWorkRel?: number;
+  /** Tolerances for assist linear impulse (N·s): `max(abs, baseline * rel)`. Default 15 N·s / 10 %. */
+  readonly assistImpulseAbs?: number;
+  readonly assistImpulseRel?: number;
+  /** Tolerances for assist angular impulse (N·m·s): `max(abs, baseline * rel)`. Default 20 N·m·s / 10 %. */
+  readonly assistAngImpulseAbs?: number;
+  readonly assistAngImpulseRel?: number;
+}
+
+const ZERO_EPS = 1e-9;
+
+function checkStrictCounter(
+  out: DmsRegression[],
+  scenario: string,
+  metric: 'assistWorkMean' | 'assistImpulseMean' | 'assistAngularImpulseMean',
+  value: unknown,
+  unit: string,
+  scope: string,
+): void {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    out.push({ scenario, metric: 'invalidCounter', baseline: 0, current: null, detail: `${scope} ${metric} missing or non-finite (${String(value)})` });
+    return;
+  }
+  if (value < 0) {
+    out.push({ scenario, metric: 'invalidCounter', baseline: 0, current: value, detail: `${scope} ${metric} is negative (${unit})` });
+    return;
+  }
+  if (value > ZERO_EPS) {
+    out.push({ scenario, metric, baseline: 0, current: value, detail: `${scope} strictZero violation (${unit})` });
+  }
 }
 
 /**
- * Compare summaries with a baseline (same scenario, runs and seed): rates may not drop / rise by more than one
- * run's worth (plus `slack` runs), median time to stand may not grow by more than 15 %, end jitter by 50 %.
+ * Compare summaries with a baseline (same scenario, runs and seed):
+ * - Missing baseline scenarios fail full comparisons unless `allowSubset: true`.
+ * - Unknown scenarios in a subset comparison fail, and at least one comparison is required when a baseline is given.
+ * - With `strictZero: true`, all three counters must be finite, non-negative, and `<= 1e-9` (missing values fail,
+ *   never coerced to 0). When `perRunByScenario` is provided, every run is gated individually.
+ * - With `strictProtocol: true`, mismatched protocol fields fail comparison.
  */
-export function compareDmsBaseline(current: readonly DmsBatchSummary[], baseline: readonly DmsBatchSummary[], slack = 0): DmsRegression[] {
+export function compareDmsBaseline(
+  current: readonly DmsBatchSummary[],
+  baseline: readonly DmsBatchSummary[],
+  slackOrOpts: number | DmsCompareOptions = 0,
+): DmsRegression[] {
+  const opts: DmsCompareOptions = typeof slackOrOpts === 'number' ? { slack: slackOrOpts } : slackOrOpts;
+  const slack = opts.slack ?? 0;
+  const allowSubset = opts.allowSubset ?? false;
+  const strictZero = opts.strictZero ?? false;
   const out: DmsRegression[] = [];
+
+  if (!allowSubset) {
+    for (const b of baseline) {
+      if (!current.some((c) => c.scenario === b.scenario)) {
+        out.push({
+          scenario: b.scenario,
+          metric: 'missingScenario',
+          baseline: b.runs,
+          current: 0,
+          detail: `missing scenario "${b.scenario}" in full comparison`,
+        });
+      }
+    }
+  }
+
+  if (baseline.length > 0 && current.length === 0) {
+    out.push({ scenario: '*', metric: 'missingScenario', baseline: baseline.length, current: 0, detail: 'no scenarios provided for comparison' });
+    return out;
+  }
+
+  let matched = 0;
   for (const c of current) {
+    if (strictZero) {
+      checkStrictCounter(out, c.scenario, 'assistWorkMean', c.assistWorkMean, 'J', 'summary');
+      checkStrictCounter(out, c.scenario, 'assistImpulseMean', c.assistImpulseMean, 'N·s', 'summary');
+      checkStrictCounter(out, c.scenario, 'assistAngularImpulseMean', c.assistAngularImpulseMean, 'N·m·s', 'summary');
+      const runs = opts.perRunByScenario?.[c.scenario];
+      if (runs) {
+        for (const r of runs) {
+          const scope = `seed ${r.seed}`;
+          checkStrictCounter(out, c.scenario, 'assistWorkMean', r.assistWork, 'J', scope);
+          checkStrictCounter(out, c.scenario, 'assistImpulseMean', r.assistImpulse, 'N·s', scope);
+          checkStrictCounter(out, c.scenario, 'assistAngularImpulseMean', r.assistAngularImpulse, 'N·m·s', scope);
+        }
+      }
+    }
+
     const b = baseline.find((x) => x.scenario === c.scenario);
-    if (!b) continue;
-    const runTol = (1 + slack) / c.runs + 1e-9;
-    const worse = (metric: keyof DmsBatchSummary, higherIsBetter: boolean, tol: (base: number) => number) => {
+    if (!b) {
+      if (allowSubset && baseline.length > 0) {
+        out.push({
+          scenario: c.scenario,
+          metric: 'unknownScenario',
+          baseline: null,
+          current: c.runs,
+          detail: `scenario "${c.scenario}" is not present in baseline`,
+        });
+      }
+      continue;
+    }
+    matched++;
+
+    if (opts.strictProtocol && (c.protocol || b.protocol)) {
+      const cp = c.protocol;
+      const bp = b.protocol;
+      if (!cp || !bp) {
+        out.push({ scenario: c.scenario, metric: 'protocolMismatch', baseline: bp?.version ?? null, current: cp?.version ?? null, detail: 'missing protocol metadata in strict comparison' });
+      } else if (
+        cp.version !== bp.version ||
+        cp.seed !== bp.seed ||
+        cp.runs !== bp.runs ||
+        cp.seconds !== bp.seconds ||
+        cp.mode !== bp.mode ||
+        cp.tuneFingerprint !== bp.tuneFingerprint
+      ) {
+        out.push({
+          scenario: c.scenario,
+          metric: 'protocolMismatch',
+          baseline: bp.version,
+          current: cp.version,
+          detail: `protocol mismatch: base=${JSON.stringify(bp)} cur=${JSON.stringify(cp)}`,
+        });
+      }
+    }
+
+    const runTol = (1 + slack) / c.runs + ZERO_EPS;
+    const worse = (metric: keyof DmsBatchSummary, higherIsBetter: boolean, tol: (base: number) => number, detail?: string) => {
       const cv = c[metric];
       const bv = b[metric];
       if (typeof cv !== 'number' || typeof bv !== 'number') return;
+      if (!Number.isFinite(cv) || !Number.isFinite(bv)) {
+        out.push({ scenario: c.scenario, metric: 'invalidCounter', baseline: Number.isFinite(bv) ? bv : null, current: Number.isFinite(cv) ? cv : null, detail: `${String(metric)} is non-finite` });
+        return;
+      }
       const delta = higherIsBetter ? bv - cv : cv - bv;
-      if (delta > tol(bv)) out.push({ scenario: c.scenario, metric, baseline: bv, current: cv });
+      if (delta > tol(bv)) out.push({ scenario: c.scenario, metric, baseline: bv, current: cv, ...(detail ? { detail } : {}) });
     };
     worse('successRate', true, () => runTol);
     worse('refallRate', false, () => runTol);
     worse('gaveUpRate', false, () => runTol);
     worse('timeToStandMedian', false, (bv) => Math.max(0.3, bv * 0.15));
     worse('endJitterMean', false, (bv) => Math.max(0.05, bv * 0.5));
+    if (!strictZero) {
+      worse('assistWorkMean', false, (bv) => Math.max(opts.assistWorkAbs ?? 25, bv * (opts.assistWorkRel ?? 0.10)), 'J');
+      worse('assistImpulseMean', false, (bv) => Math.max(opts.assistImpulseAbs ?? 15, bv * (opts.assistImpulseRel ?? 0.10)), 'N·s');
+      worse('assistAngularImpulseMean', false, (bv) => Math.max(opts.assistAngImpulseAbs ?? 20, bv * (opts.assistAngImpulseRel ?? 0.10)), 'N·m·s');
+    }
+  }
+
+  if (baseline.length > 0 && matched === 0 && !out.some((r) => r.metric === 'unknownScenario')) {
+    out.push({ scenario: '*', metric: 'missingScenario', baseline: baseline.length, current: 0, detail: 'no matched scenarios compared' });
   }
   return out;
 }

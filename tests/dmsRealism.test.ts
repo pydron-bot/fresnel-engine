@@ -118,6 +118,69 @@ describe('DMS realism score', () => {
     expect(compareDmsRealism(worse, base).map((r) => r.what).sort()).toEqual(['riseTime', 'score']);
   });
 
+  it('M2b/M2c: catches passing-to-null metrics, insufficient samples, and incomplete coverage while reporting rise failures and diagnostic distances', () => {
+    const full = runDmsRealism({ runs: 2, seed: 3 });
+    expect(full.diagnostic?.schemaVersion).toBe(1);
+    expect(full.diagnostic?.tickResolutionS).toBeCloseTo(1 / 60, 6);
+    expect(full.riseAttempts).toBe(2);
+    expect(typeof full.riseFailures).toBe('number');
+    expect(full.complete).toBe(false); // runs=2 is below minSamples=4/8
+    expect(formatDmsRealism(full)).toContain('Coverage: INCOMPLETE');
+    expect(formatDmsRealism(full)).toContain('Rise attempts:');
+
+    const base: DmsRealismReport = {
+      runs: 24,
+      seed: 1,
+      score: 1,
+      scored: 2,
+      complete: true,
+      tune: {},
+      metrics: [
+        { id: 'riseTime', value: 3.4, samples: 24, range: [3, 4.5], inRange: true, status: 'measured', distanceToRange: 0 },
+        { id: 'fallDuration', value: 0.7, samples: 10, range: [0.55, 0.88], inRange: true, status: 'measured', distanceToRange: 0 },
+      ],
+    };
+    // Passing metric becomes null (e.g. no falls)
+    const noFalls: DmsRealismReport = {
+      ...base,
+      complete: false,
+      diagnostic: { schemaVersion: 1, tickResolutionS: 1 / 60, requiredMetrics: 2, coveredMetrics: 1, missingMetrics: ['fallDuration'], trialWeights: {} },
+      metrics: [
+        base.metrics[0],
+        { id: 'fallDuration', value: null, samples: 0, range: [0.55, 0.88], inRange: null, status: 'inapplicable', distanceToRange: null },
+      ],
+    };
+    const noFallReg = compareDmsRealism(noFalls, base);
+    expect(noFallReg.map((r) => r.what)).toContain('fallDuration');
+    expect(noFallReg.map((r) => r.what)).toContain('coverage');
+
+    // Fewer samples on required metric
+    const fewer: DmsRealismReport = {
+      ...base,
+      complete: false,
+      metrics: [
+        { id: 'riseTime', value: 3.4, samples: 2, range: [3, 4.5], inRange: true, status: 'insufficient_samples', distanceToRange: 0 },
+        base.metrics[1],
+      ],
+    };
+    expect(compareDmsRealism(fewer, base).map((r) => r.what)).toContain('riseTime');
+
+    // All rises failed (null riseTime)
+    const allRisesFailed: DmsRealismReport = {
+      ...base,
+      score: 1,
+      scored: 1,
+      complete: false,
+      riseAttempts: 24,
+      riseFailures: 24,
+      metrics: [
+        { id: 'riseTime', value: null, samples: 0, range: [3, 4.5], inRange: null, status: 'inapplicable', distanceToRange: null },
+        base.metrics[1],
+      ],
+    };
+    expect(compareDmsRealism(allRisesFailed, base).map((r) => r.what)).toContain('riseTime');
+  });
+
   it('APA weight-shift unloading (balance.apaDuration) delays step onset vs instant lift', () => {
     let checked = 0;
     for (let seed = 1; seed <= 12 && checked === 0; seed++) {

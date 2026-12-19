@@ -43,11 +43,19 @@ export type DmsRealismMetricId =
   | 'riseTimeProne'
   | 'assistPower';
 
+export type DmsRealismMetricStatus =
+  | 'measured'
+  | 'insufficient_samples'
+  | 'inapplicable'
+  | 'censored';
+
 export interface DmsRealismReference {
   readonly label: string;
   readonly unit: string;
   /** Human reference range; null = reported, not scored. */
   readonly range: readonly [number, number] | null;
+  /** Minimum sample count required before a scored metric counts as fully measured. */
+  readonly minSamples?: number;
   /** Where the range comes from, and what to replace it with. */
   readonly source: string;
 }
@@ -57,20 +65,20 @@ export interface DmsRealismReference {
  * ranges it tunes against with figures taken from the cited source first.
  */
 export const DMS_REALISM_REFERENCES: Readonly<Record<DmsRealismMetricId, DmsRealismReference>> = {
-  swayRms: { label: 'quiet sway RMS', unit: 'mm', range: [1.9, 4.2], source: 'Santos & Duarte 2016 (PhysioNet hbedb, ODC-By): COM sway estimated from the force plate, eyes open, firm surface, adults 18-59 (n = 87), p10-p90 of per-subject means over a 10 s window. scripts/dms-reference/santos-duarte-sway.mjs.' },
-  swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2.3, 5.1], source: 'Santos & Duarte 2016: mean horizontal COM speed, same selection and window as swayRms.' },
-  stepOnset: { label: 'step onset', unit: 's', range: [0.47, 0.61], source: 'Push start to first foot-off, reactive stepping. Able-bodied adults in waist-pull / platform-translation studies: 473-610 ms (Rogers et al. 2003, Cogn Brain Res 16:192; Mansfield & Maki 2009, J Biomech 42:1023), as compiled in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095, Table 1). Includes 137-280 ms first reaction and ~200 ms unloading/APA. Note: our probe uses a short chest impulse, which may evoke faster liftoff than a ramped pull.' },
-  firstStepLength: { label: 'first step length', unit: 'm', range: [0.29, 0.37], source: 'Liftoff to touchdown of the first reactive step. Able-bodied adults: 290-371 mm (Mansfield & Maki 2009, J Biomech 42:1023), as cited in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095).' },
-  stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.25, 0.41], source: 'Push Δv (impulse / mass) above which most pushes cause a step. Robinovitch, Heller, Lui & Cortez 2002, J Neurophysiol 88:613 (PMID 12163514), 23 young adults released from a lean, feet in place: dynamic recovery limit 5.9 ± 1.1° (static limit 14.9 ± 1.4°); pre-tensing the ankles raised it 11 ± 14 %. Converted to an equivalent push by the capture point of an inverted pendulum (Δv = √(gL)·sin θ, COM L = 0.95 m): 0.31 ± 0.06 m/s. Range = mean − 1 SD (0.25) to (mean + 1 SD) × 1.11 (0.41). Consistent with Pai & Patton 1997, J Biomech 30:347 (PMID 9075002): feasible-region bound 0.45 s⁻¹ × body height over the heel (≈ 0.79 m/s at 1.75 m, the static limit), falling to 0 over the toe.' },
-  fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.3, 1.65], source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed), any direction. Maximum lean angle young adults recover from when released: 32.5° forward, men (Thelen et al. 1997, J Gerontol A 52:M8, PMID 9008663, n = 10, mean 24.3 y); 30.7° forward, women (Wojcik et al. 1999, J Gerontol A 54:M44, PMID 10026662, n = 10, mean 25.0 y); forward 23 % above sideways and 22 % above backward (Carbonneau & Smeesters 2014, Gait Posture 39:365, PMID 24035174), so ≈ 25-26.6° sideways / backward. Extra steps do not raise the limit by more than 1° (Cyr & Smeesters 2009, Gait Posture 29:628, PMID 19243948). Converted as stepThreshold (Δv = √(gL)·sin θ, L = 0.95 m): 25° → 1.29, 32.5° → 1.64 m/s.' },
-  stepThresholdForward: { label: 'step threshold, push forward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward (weak dorsiflexion).' },
-  stepThresholdBackward: { label: 'step threshold, push backward', unit: 'm/s', range: null, source: 'Info: Phase 2 expects backward < forward.' },
-  fallDuration: { label: 'fall duration', unit: 's', range: [0.55, 0.88], source: 'Push start to first trunk (pelvis / spine / chest) impact, in pushes that end in a fall. Hsiao & Robinovitch 1998, J Biomech 31:1 (PMID 9596532): young adults (22-35 y) falling after an abrupt translation of the mattress they stood on; pelvis impact 715 ± 160 ms and wrist impact 680 ± 116 ms after perturbation onset, as quoted in the abstract of Robinovitch, Normandin, Stotz & Maurer 2005, J Gerontol A 60:1553 (PMID 16424287). Range = mean ± 1 SD.' },
-  headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [2.0, 4.5], source: 'Head speed at first ground contact, p90 over falls. Real falls (Kinematic Insights Into Older Adult Fall-Related Head Impact, JAMDA 2025, PMID 40088941: 29 videos): normal 1.76 ± 1.02, tangential 1.27 ± 0.95 m/s, so resultant mean ≈ 2.2 and p90 ≈ 4 (estimated as mean + 1.28 SD, assuming normal). Young adults falling backward onto a mat (Choi et al. 2017, Clin Biomech 49:28, PMID 28843128, n = 8): 2.3 m/s resultant when protecting the head, 4.2 m/s when not trying to. 4.2 is the unprotected edge of this range.' },
-  riseTime: { label: 'rise time', unit: 's', range: [3.0, 4.5], source: 'Lie-to-stand time. Schwickert et al. 2016, Aging Clin Exp Res 28:277 (PMID 26130427): median 3.7 s in 14 adults aged 20-50 (5.7 s in 10 adults 60+). The abstract gives no spread, so the range is the median ±20 %. Ulbrich et al. 2000 (JAGS 48:1626): young adults rise fastest, no figures in the abstract.' },
-  riseTimeSupine: { label: 'rise time, from supine', unit: 's', range: null, source: 'Info: riseTime for get-ups that start lying face up (pelvis forward axis pointing up, the getUp rollOver rule). Same events as riseTime.' },
-  riseTimeProne: { label: 'rise time, from prone', unit: 's', range: null, source: 'Info: riseTime for get-ups that start lying face down or on the side. Same events as riseTime.' },
-  assistPower: { label: 'assist power', unit: 'J/s', range: [0, 10], source: 'External assist work per simulated second. Plan target (Phase 3), not human data.' },
+  swayRms: { label: 'quiet sway RMS', unit: 'mm', range: [1.9, 4.2], minSamples: 4, source: 'Santos & Duarte 2016 (PhysioNet hbedb, ODC-By): COM sway estimated from the force plate, eyes open, firm surface, adults 18-59 (n = 87), p10-p90 of per-subject means over a 10 s window. scripts/dms-reference/santos-duarte-sway.mjs.' },
+  swaySpeed: { label: 'quiet sway speed', unit: 'mm/s', range: [2.3, 5.1], minSamples: 4, source: 'Santos & Duarte 2016: mean horizontal COM speed, same selection and window as swayRms.' },
+  stepOnset: { label: 'step onset', unit: 's', range: [0.47, 0.61], minSamples: 4, source: 'Push start to first foot-off, reactive stepping. Able-bodied adults in waist-pull / platform-translation studies: 473-610 ms (Rogers et al. 2003, Cogn Brain Res 16:192; Mansfield & Maki 2009, J Biomech 42:1023), as compiled in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095, Table 1). Includes 137-280 ms first reaction and ~200 ms unloading/APA. Note: our probe uses a short chest impulse, which may evoke faster liftoff than a ramped pull.' },
+  firstStepLength: { label: 'first step length', unit: 'm', range: [0.29, 0.37], minSamples: 4, source: 'Liftoff to touchdown of the first reactive step. Able-bodied adults: 290-371 mm (Mansfield & Maki 2009, J Biomech 42:1023), as cited in PMC5466798 (J Neuroeng Rehabil 2017, PMID 28601095).' },
+  stepThreshold: { label: 'step threshold', unit: 'm/s', range: [0.25, 0.41], minSamples: 8, source: 'Push Δv (impulse / mass) above which most pushes cause a step. Robinovitch, Heller, Lui & Cortez 2002, J Neurophysiol 88:613 (PMID 12163514), 23 young adults released from a lean, feet in place: dynamic recovery limit 5.9 ± 1.1° (static limit 14.9 ± 1.4°); pre-tensing the ankles raised it 11 ± 14 %. Converted to an equivalent push by the capture point of an inverted pendulum (Δv = √(gL)·sin θ, COM L = 0.95 m): 0.31 ± 0.06 m/s. Range = mean − 1 SD (0.25) to (mean + 1 SD) × 1.11 (0.41). Consistent with Pai & Patton 1997, J Biomech 30:347 (PMID 9075002): feasible-region bound 0.45 s⁻¹ × body height over the heel (≈ 0.79 m/s at 1.75 m, the static limit), falling to 0 over the toe.' },
+  fallThreshold: { label: 'fall threshold', unit: 'm/s', range: [1.3, 1.65], minSamples: 8, source: 'Push Δv above which most pushes cause a fall (multi-step recovery allowed), any direction. Maximum lean angle young adults recover from when released: 32.5° forward, men (Thelen et al. 1997, J Gerontol A 52:M8, PMID 9008663, n = 10, mean 24.3 y); 30.7° forward, women (Wojcik et al. 1999, J Gerontol A 54:M44, PMID 10026662, n = 10, mean 25.0 y); forward 23 % above sideways and 22 % above backward (Carbonneau & Smeesters 2014, Gait Posture 39:365, PMID 24035174), so ≈ 25-26.6° sideways / backward. Extra steps do not raise the limit by more than 1° (Cyr & Smeesters 2009, Gait Posture 29:628, PMID 19243948). Converted as stepThreshold (Δv = √(gL)·sin θ, L = 0.95 m): 25° → 1.29, 32.5° → 1.64 m/s.' },
+  stepThresholdForward: { label: 'step threshold, push forward', unit: 'm/s', range: null, minSamples: 0, source: 'Info: Phase 2 expects backward < forward (weak dorsiflexion).' },
+  stepThresholdBackward: { label: 'step threshold, push backward', unit: 'm/s', range: null, minSamples: 0, source: 'Info: Phase 2 expects backward < forward.' },
+  fallDuration: { label: 'fall duration', unit: 's', range: [0.55, 0.88], minSamples: 4, source: 'Push start to first trunk (pelvis / spine / chest) impact, in pushes that end in a fall. Hsiao & Robinovitch 1998, J Biomech 31:1 (PMID 9596532): young adults (22-35 y) falling after an abrupt translation of the mattress they stood on; pelvis impact 715 ± 160 ms and wrist impact 680 ± 116 ms after perturbation onset, as quoted in the abstract of Robinovitch, Normandin, Stotz & Maurer 2005, J Gerontol A 60:1553 (PMID 16424287). Range = mean ± 1 SD.' },
+  headImpactSpeed: { label: 'head impact speed (p90)', unit: 'm/s', range: [2.0, 4.5], minSamples: 4, source: 'Head speed at first ground contact, p90 over falls. Real falls (Kinematic Insights Into Older Adult Fall-Related Head Impact, JAMDA 2025, PMID 40088941: 29 videos): normal 1.76 ± 1.02, tangential 1.27 ± 0.95 m/s, so resultant mean ≈ 2.2 and p90 ≈ 4 (estimated as mean + 1.28 SD, assuming normal). Young adults falling backward onto a mat (Choi et al. 2017, Clin Biomech 49:28, PMID 28843128, n = 8): 2.3 m/s resultant when protecting the head, 4.2 m/s when not trying to. 4.2 is the unprotected edge of this range.' },
+  riseTime: { label: 'rise time', unit: 's', range: [3.0, 4.5], minSamples: 4, source: 'Lie-to-stand time. Schwickert et al. 2016, Aging Clin Exp Res 28:277 (PMID 26130427): median 3.7 s in 14 adults aged 20-50 (5.7 s in 10 adults 60+). The abstract gives no spread, so the range is the median ±20 %. Ulbrich et al. 2000 (JAGS 48:1626): young adults rise fastest, no figures in the abstract.' },
+  riseTimeSupine: { label: 'rise time, from supine', unit: 's', range: null, minSamples: 0, source: 'Info: riseTime for get-ups that start lying face up (pelvis forward axis pointing up, the getUp rollOver rule). Same events as riseTime.' },
+  riseTimeProne: { label: 'rise time, from prone', unit: 's', range: null, minSamples: 0, source: 'Info: riseTime for get-ups that start lying face down or on the side. Same events as riseTime.' },
+  assistPower: { label: 'assist power', unit: 'J/s', range: [0, 10], minSamples: 4, source: 'External assist work per simulated second. Plan target (Phase 3), not human data.' },
 };
 
 /** One metric of a realism report. */
@@ -83,6 +91,29 @@ export interface DmsRealismMetric {
   readonly range: readonly [number, number] | null;
   /** null when not scored (no range or no value). */
   readonly inRange: boolean | null;
+  /** Explicit measurement coverage status (added in M2b; absent in legacy baselines). */
+  readonly status?: DmsRealismMetricStatus;
+  /** Signed distance outside `range` (0 when inside, negative below lo, positive above hi). */
+  readonly distanceToRange?: number | null;
+}
+
+export interface DmsRealismDiagnostic {
+  readonly schemaVersion: 1;
+  readonly tickResolutionS: number;
+  readonly requiredMetrics: number;
+  readonly coveredMetrics: number;
+  readonly missingMetrics: readonly DmsRealismMetricId[];
+  readonly trialWeights: Readonly<Record<string, number>>;
+}
+
+export interface DmsRealismAssistCounters {
+  readonly work: number;
+  readonly linearImpulse: number;
+  readonly angularImpulse: number;
+  readonly maxRunWork: number;
+  readonly maxRunImpulse: number;
+  readonly maxRunAngularImpulse: number;
+  readonly invalidRuns: number;
 }
 
 export interface DmsRealismReport {
@@ -92,6 +123,16 @@ export interface DmsRealismReport {
   /** Share of scored metrics in range [0..1]. */
   readonly score: number;
   readonly scored: number;
+  /** True when every required (ranged) metric met its minimum sample count or valid censored bound. */
+  readonly complete?: boolean;
+  /** Total rise attempts run in the rise probe (includes failed rises). */
+  readonly riseAttempts?: number;
+  /** Rise attempts that did not finish standing within the probe window. */
+  readonly riseFailures?: number;
+  /** Aggregated and per-run peak external assist counters across all probes (Sec 2). */
+  readonly assistCounters?: DmsRealismAssistCounters;
+  /** Versioned diagnostic metadata (M2c). */
+  readonly diagnostic?: DmsRealismDiagnostic;
   /** Tunable overrides in effect. */
   readonly tune: Record<string, number>;
 }
@@ -178,7 +219,7 @@ class FallTracker {
 }
 
 /** Standing, then a chest push of 0–150 N·s in a random direction; 8 s. */
-export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): DmsPushSample & { assistWork: number; seconds: number } {
+export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): DmsPushSample & { assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const rand = seededRandom(seed * 2246822519 + 7);
   const { rig, dms } = makeProbe(opts);
   const yaw = rand() * Math.PI * 2;
@@ -237,12 +278,14 @@ export function runDmsPushProbe(seed: number, opts: DmsRealismOptions = {}): Dms
     fallDuration: fall.duration,
     headImpactSpeed: fell ? fall.headSpeed : null,
     assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
     seconds,
   };
 }
 
 /** Quiet standing for 12 s; horizontal COM sway after the first 2 s. */
-export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { swayRms: number; swaySpeed: number; assistWork: number; seconds: number } {
+export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { swayRms: number; swaySpeed: number; assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const rand = seededRandom(seed * 3266489917 + 11);
   const { rig, dms, sensors } = makeProbe(opts);
   const yaw = rand() * Math.PI * 2;
@@ -273,6 +316,8 @@ export function runDmsQuietProbe(seed: number, opts: DmsRealismOptions = {}): { 
     swayRms: Math.sqrt(ss / xs.length) * 1000,
     swaySpeed: (path / ((xs.length - 1) * DT)) * 1000,
     assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
     seconds,
   };
 }
@@ -298,7 +343,7 @@ export function dmsLyingPosture(rig: ArticulatedHumanoid): DmsLyingPosture {
 export function runDmsRiseProbe(
   seed: number,
   opts: DmsRealismOptions = {},
-): { riseTime: number | null; posture: DmsLyingPosture | null; assistWork: number; seconds: number } {
+): { riseTime: number | null; posture: DmsLyingPosture | null; assistWork: number; assistImpulse: number; assistAngularImpulse: number; seconds: number } {
   const sc = getDmsScenario('knockdown');
   const { rig, dms } = makeProbe(opts, sc.config);
   let f = 0;
@@ -331,7 +376,14 @@ export function runDmsRiseProbe(
   }
   off();
   const standing = dms.isActive('balance') && dms.balance.state === 'standing';
-  return { riseTime: standing ? rise : null, posture: standing && rise !== null ? posture : null, assistWork: rig.assistStats.work, seconds };
+  return {
+    riseTime: standing ? rise : null,
+    posture: standing && rise !== null ? posture : null,
+    assistWork: rig.assistStats.work,
+    assistImpulse: rig.assistStats.linearImpulse,
+    assistAngularImpulse: rig.assistStats.angularImpulse,
+    seconds,
+  };
 }
 
 const mean = (xs: readonly number[]): number => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
@@ -375,6 +427,12 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   const runs = Math.max(1, Math.floor(opts.runs ?? 24));
   const seed = opts.seed ?? 1;
   let assistWork = 0;
+  let assistImpulse = 0;
+  let assistAngularImpulse = 0;
+  let maxRunWork = 0;
+  let maxRunImpulse = 0;
+  let maxRunAngularImpulse = 0;
+  let invalidRuns = 0;
   let simSeconds = 0;
 
   const quiet: ReturnType<typeof runDmsQuietProbe>[] = [];
@@ -384,7 +442,20 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   for (let i = 0; i < runs * 2; i++) pushes.push(runDmsPushProbe(seed + i, opts));
   for (let i = 0; i < runs; i++) rises.push(runDmsRiseProbe(seed + i, opts));
   for (const r of [...quiet, ...pushes, ...rises]) {
-    assistWork += r.assistWork;
+    if (
+      !Number.isFinite(r.assistWork) || r.assistWork < 0 ||
+      !Number.isFinite(r.assistImpulse) || r.assistImpulse < 0 ||
+      !Number.isFinite(r.assistAngularImpulse) || r.assistAngularImpulse < 0
+    ) {
+      invalidRuns++;
+    } else {
+      assistWork += r.assistWork;
+      assistImpulse += r.assistImpulse;
+      assistAngularImpulse += r.assistAngularImpulse;
+      if (r.assistWork > maxRunWork) maxRunWork = r.assistWork;
+      if (r.assistImpulse > maxRunImpulse) maxRunImpulse = r.assistImpulse;
+      if (r.assistAngularImpulse > maxRunAngularImpulse) maxRunAngularImpulse = r.assistAngularImpulse;
+    }
     simSeconds += r.seconds;
   }
 
@@ -424,20 +495,69 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
   const topDv = PUSH_MAX / new ArticulatedHumanoid().totalMass;
 
   const metrics: DmsRealismMetric[] = (Object.keys(DMS_REALISM_REFERENCES) as DmsRealismMetricId[]).map((id) => {
-    const range = DMS_REALISM_REFERENCES[id].range;
+    const ref = DMS_REALISM_REFERENCES[id];
+    const range = ref.range;
+    const minSamples = ref.minSamples ?? 0;
     const { value, samples } = raw[id];
     let inRange: boolean | null = null;
-    if (range && value !== null) inRange = value >= range[0] && value <= range[1];
-    else if (range && id === 'fallThreshold' && fallS.length && fallS.every((s) => !s.hit)) inRange = range[1] > topDv;
-    return { id, value, samples, range, inRange };
+    let status: DmsRealismMetricStatus = 'measured';
+    const isCensoredFall = Boolean(range && id === 'fallThreshold' && fallS.length && fallS.every((s) => !s.hit));
+    if (range && value !== null) {
+      inRange = value >= range[0] && value <= range[1];
+      status = samples >= minSamples ? 'measured' : 'insufficient_samples';
+    } else if (isCensoredFall && range) {
+      inRange = range[1] > topDv;
+      status = fallS.length >= minSamples ? 'censored' : 'insufficient_samples';
+    } else if (value === null) {
+      status = range ? (samples === 0 ? 'inapplicable' : 'insufficient_samples') : 'inapplicable';
+    } else {
+      status = samples >= minSamples ? 'measured' : 'insufficient_samples';
+    }
+    const distanceToRange = range && value !== null
+      ? (value < range[0] ? value - range[0] : value > range[1] ? value - range[1] : 0)
+      : null;
+    return { id, value, samples, range, inRange, status, distanceToRange };
   });
+  const required = metrics.filter((m) => m.range !== null);
+  const missingMetrics = required
+    .filter((m) => m.status === 'insufficient_samples' || m.status === 'inapplicable')
+    .map((m) => m.id);
   const scoredMetrics = metrics.filter((m) => m.inRange !== null);
+  const riseAttempts = rises.length;
+  const riseFailures = rises.filter((r) => r.riseTime === null).length;
   return {
     runs,
     seed,
     metrics,
     score: scoredMetrics.length ? scoredMetrics.filter((m) => m.inRange).length / scoredMetrics.length : 0,
     scored: scoredMetrics.length,
+    complete: missingMetrics.length === 0,
+    riseAttempts,
+    riseFailures,
+    assistCounters: {
+      work: assistWork,
+      linearImpulse: assistImpulse,
+      angularImpulse: assistAngularImpulse,
+      maxRunWork,
+      maxRunImpulse,
+      maxRunAngularImpulse,
+      invalidRuns,
+    },
+    diagnostic: {
+      schemaVersion: 1,
+      tickResolutionS: DT,
+      requiredMetrics: required.length,
+      coveredMetrics: required.length - missingMetrics.length,
+      missingMetrics,
+      trialWeights: {
+        balance: 0.2,
+        falls: 0.2,
+        recovery: 0.15,
+        physicalPlausibility: 0.2,
+        motionQuality: 0.15,
+        robustness: 0.1,
+      },
+    },
     tune: { ...(opts.tune ?? {}) },
   };
 }
@@ -445,37 +565,81 @@ export function runDmsRealism(opts: DmsRealismOptions = {}): DmsRealismReport {
 /** A plain-text table of a realism report. */
 export function formatDmsRealism(r: DmsRealismReport): string {
   const fmt = (x: number | null, unit: string) => (x === null ? '—' : `${unit === 'mm' || unit === 'mm/s' || unit === 'J/s' ? x.toFixed(1) : x.toFixed(2)} ${unit}`);
-  const head = ['metric', 'value', 'human range', 'in range', 'n'];
+  const head = ['metric', 'value', 'human range', 'in range', 'n', 'status', 'dist'];
   const body = r.metrics.map((m) => {
     const ref = DMS_REALISM_REFERENCES[m.id];
+    const dist = m.distanceToRange === undefined || m.distanceToRange === null
+      ? '—'
+      : m.distanceToRange === 0
+        ? '0'
+        : `${m.distanceToRange > 0 ? '+' : ''}${m.distanceToRange.toFixed(3)}`;
     return [
       ref.label,
       fmt(m.value, ref.unit),
       m.range ? `${m.range[0]}–${m.range[1]} ${ref.unit}` : 'info',
       m.inRange === null ? '—' : m.inRange ? 'yes' : 'NO',
       String(m.samples),
+      m.status ?? 'legacy',
+      dist,
     ];
   });
   const w = head.map((h, i) => Math.max(h.length, ...body.map((row) => row[i].length)));
   const line = (cells: string[]) => cells.map((c, i) => (i === 0 ? c.padEnd(w[i]) : c.padStart(w[i]))).join('  ');
   const scoredIn = r.metrics.filter((m) => m.inRange).length;
-  return [line(head), ...body.map(line), '', `Realism score: ${Math.round(r.score * 100)}% (${scoredIn}/${r.scored} in range)`].join('\n');
+  const lines = [line(head), ...body.map(line), '', `Realism score: ${Math.round(r.score * 100)}% (${scoredIn}/${r.scored} in range)`];
+  if (r.riseAttempts !== undefined) {
+    lines.push(`Rise attempts: ${r.riseAttempts - (r.riseFailures ?? 0)}/${r.riseAttempts} succeeded (${r.riseFailures ?? 0} failed)`);
+  }
+  if (r.complete === false && r.diagnostic) {
+    lines.push(`Coverage: INCOMPLETE (${r.diagnostic.coveredMetrics}/${r.diagnostic.requiredMetrics} required; missing: ${r.diagnostic.missingMetrics.join(', ')})`);
+  }
+  return lines.join('\n');
 }
 
-/** A metric that was in range in the baseline and no longer is, or a lower score. */
+/** A metric that was in range in the baseline and no longer is, a lower score, or lost coverage. */
 export interface DmsRealismRegression {
-  readonly what: DmsRealismMetricId | 'score';
+  readonly what: DmsRealismMetricId | 'score' | 'coverage';
   readonly baseline: number | null;
   readonly current: number | null;
+  readonly detail?: string;
 }
 
-/** Compare with a saved report: the score may not drop, and no metric in range in the baseline may leave it. */
+/**
+ * Compare with a saved report:
+ * - Score may not drop.
+ * - No metric that was in range in the baseline may leave its range OR become null/unscored.
+ * - When evaluating full coverage, a required metric that drops to insufficient/inapplicable blocks passing.
+ */
 export function compareDmsRealism(current: DmsRealismReport, baseline: DmsRealismReport): DmsRealismRegression[] {
   const out: DmsRealismRegression[] = [];
   if (current.score < baseline.score - 1e-9) out.push({ what: 'score', baseline: baseline.score, current: current.score });
   for (const b of baseline.metrics) {
     const c = current.metrics.find((m) => m.id === b.id);
-    if (b.inRange && c && c.inRange === false) out.push({ what: b.id, baseline: b.value, current: c.value });
+    if (!c) {
+      if (b.range !== null) out.push({ what: b.id, baseline: b.value, current: null, detail: 'missing metric in current report' });
+      continue;
+    }
+    if (b.inRange && c.inRange === false) {
+      out.push({ what: b.id, baseline: b.value, current: c.value });
+    } else if (b.inRange && (c.inRange === null || (c.value === null && c.status !== 'censored'))) {
+      out.push({ what: b.id, baseline: b.value, current: c.value, detail: `passing metric became ${c.status ?? 'null'}` });
+    } else if (
+      b.range !== null &&
+      b.status === 'measured' &&
+      (c.status === 'insufficient_samples' || c.status === 'inapplicable')
+    ) {
+      out.push({ what: b.id, baseline: b.samples, current: c.samples, detail: `required metric degraded to ${c.status}` });
+    }
+  }
+  if (baseline.complete !== false && current.complete === false) {
+    out.push({
+      what: 'coverage',
+      baseline: baseline.diagnostic?.coveredMetrics ?? baseline.scored,
+      current: current.diagnostic?.coveredMetrics ?? current.scored,
+      detail: current.diagnostic?.missingMetrics.length
+        ? `incomplete coverage: ${current.diagnostic.missingMetrics.join(', ')}`
+        : 'incomplete coverage',
+    });
   }
   return out;
 }

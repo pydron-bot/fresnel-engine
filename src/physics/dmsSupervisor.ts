@@ -43,6 +43,7 @@ import {
   DMS_REGION,
   FixedStepClock,
   dmsGroundHeightAt,
+  dmsPelvisHeightAboveSupport,
   resolveDmsTarget,
   worldToBoxLocalXZ,
   type DmsBehavior,
@@ -52,6 +53,7 @@ import {
   type DmsTarget,
 } from './dmsCore';
 import { DmsMotorBlender, NO_OWNER } from './dmsMotorBlend';
+import { StatusBehavior, type StatusMessage } from './dmsStatusBehavior';
 import { AnticipationBehavior, DEFAULT_ANTICIPATION_CONFIG, type ThreatMessage } from './dmsAnticipation';
 import { DmsCondition, conditionRegionForBody, type ConditionRegion } from './dmsCondition';
 import { DmsLearnedBalanceController } from './dmsBalancePolicy';
@@ -152,12 +154,7 @@ export interface GrabMessage {
   duration?: number;
 }
 
-export interface StatusMessage {
-  /** Duration (s). Default `1.6` for electrocute, `2.5` for onFire/writhe. */
-  duration?: number;
-  /** Intensity [0..1]. Default `1.0`. */
-  intensity?: number;
-}
+export { type StatusMessage } from './dmsStatusBehavior';
 
 /** Which behavior takes over when balance is lost (`setFallingReaction`). */
 export type FallingReaction = 'catchFall' | 'smartFall' | 'rollUp' | 'relax';
@@ -377,18 +374,29 @@ export interface DmsTelemetry {
 
 // ---- Individual Composable Behaviors -----------------------------------------------------------
 
+const LEARNED_STUMBLE_ENTER_UP = 0.90;
+const LEARNED_STUMBLE_ENTER_SPEED_SQ = 0.25;
+const LEARNED_STUMBLE_EXIT_UP = 0.92;
+const LEARNED_STUMBLE_EXIT_SPEED_SQ = 0.16;
+const LEARNED_STUMBLE_RECOVER_DWELL = 0.15;
+
 class BalanceBehavior implements DmsBehavior {
   readonly name: DmsBehaviorName = 'balance';
   readonly priority = 10;
   mask: number = DMS_REGION.FULL;
   active = true;
   elapsed = 0;
+  private learnedRecoverTime = 0;
   private readonly vUp = new THREE.Vector3();
 
   constructor(
     private readonly config: DmsSupervisorConfig,
     private readonly learned: DmsLearnedBalanceController,
   ) {}
+
+  resetLabelHistory(): void {
+    this.learnedRecoverTime = 0;
+  }
 
   canHandle(ctx: DmsContext): number {
     if (ctx.balance.state === 'fallen') return 0;
@@ -406,6 +414,7 @@ class BalanceBehavior implements DmsBehavior {
   onEnter(ctx: DmsContext): void {
     this.active = true;
     this.elapsed = 0;
+    this.learnedRecoverTime = 0;
     this.learned.reset();
     // Clear any stale balance requests accumulated while another base behavior ran.
     if (ctx.balance.state === 'fallen') ctx.balance.reset();
@@ -424,8 +433,15 @@ class BalanceBehavior implements DmsBehavior {
       const chest = ctx.rig.bodies[B.CHEST];
       const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
       const chestUp = this.vUp.set(0, 1, 0).applyQuaternion(chest.quat).y;
-      const pelvisH = ctx.sensors.pelvisHeight;
+      const pelvisH = dmsPelvisHeightAboveSupport(ctx);
+      const speedSq = pelvis.frameVel.lengthSq();
+      const s = ctx.sensors;
+      const icpOffset = s.leftFootContact || s.rightFootContact
+        ? Math.hypot(s.capturePoint.x - s.supportCenter.x, s.capturePoint.z - s.supportCenter.z)
+        : Number.NaN;
+      ctx.balance.syncExternalTelemetry(icpOffset, chestUp, pelvisH);
       if (pelvisH < 0.50 || pelvisUp < 0.35 || chestUp < 0.25 || !Number.isFinite(pelvis.pos.y)) {
+        this.learnedRecoverTime = 0;
         ctx.balance.state = 'fallen';
         ctx.balance.performance = 'failed';
         ctx.balance.lastReason =
@@ -433,8 +449,25 @@ class BalanceBehavior implements DmsBehavior {
             ? `learned balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
             : `learned balance fell: upright ${Math.min(pelvisUp, chestUp).toFixed(2)}`;
         ctx.balance.reasonStamp++;
+      } else if (pelvisUp < LEARNED_STUMBLE_ENTER_UP || speedSq > LEARNED_STUMBLE_ENTER_SPEED_SQ) {
+        this.learnedRecoverTime = 0;
+        ctx.balance.state = 'stumbling';
+        ctx.balance.performance = 'ok';
+      } else if (ctx.balance.state === 'stumbling') {
+        // Hysteresis + fixed-step dwell prevents single-frame chatter near the stumble boundary.
+        if (pelvisUp >= LEARNED_STUMBLE_EXIT_UP && speedSq <= LEARNED_STUMBLE_EXIT_SPEED_SQ) {
+          this.learnedRecoverTime += dt;
+          if (this.learnedRecoverTime >= LEARNED_STUMBLE_RECOVER_DWELL - 1e-6) {
+            ctx.balance.state = 'standing';
+            this.learnedRecoverTime = 0;
+          }
+        } else {
+          this.learnedRecoverTime = 0;
+        }
+        ctx.balance.performance = 'ok';
       } else {
-        ctx.balance.state = pelvisUp < 0.90 || pelvis.frameVel.lengthSq() > 0.25 ? 'stumbling' : 'standing';
+        this.learnedRecoverTime = 0;
+        ctx.balance.state = 'standing';
         ctx.balance.performance = 'ok';
       }
       return;
@@ -444,6 +477,7 @@ class BalanceBehavior implements DmsBehavior {
 
   onExit(): void {
     this.active = false;
+    this.learnedRecoverTime = 0;
     this.learned.reset();
   }
 }
@@ -816,7 +850,8 @@ class CatchFallBehavior implements DmsBehavior {
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     const speed = ctx.sensors.comVel.length();
     const ct = ctx.tune.catchFall;
-    if (this.elapsed > 0.55 && speed < ct.settleSpeed && ctx.sensors.pelvisHeight < 0.65) {
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
+    if (this.elapsed > 0.55 && speed < ct.settleSpeed && relPelvisH < 0.65) {
       return this.quietTime >= ct.settleTime ? 'succeeded' : 'ok';
     }
     return 'ok';
@@ -832,11 +867,12 @@ class CatchFallBehavior implements DmsBehavior {
     this.elapsed += dt;
     const speed = ctx.sensors.comVel.length();
     const ct = ctx.tune.catchFall;
-    if (speed < ct.settleSpeed && ctx.sensors.pelvisHeight < 0.65) this.quietTime += dt;
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
+    if (speed < ct.settleSpeed && relPelvisH < 0.65) this.quietTime += dt;
     else this.quietTime = 0;
 
     const motors = ctx.rig.motors;
-    const airborne = ctx.sensors.pelvisHeight > 1.05 && !ctx.sensors.leftFootContact && !ctx.sensors.rightFootContact;
+    const airborne = relPelvisH > 1.05 && !ctx.sensors.leftFootContact && !ctx.sensors.rightFootContact;
     const t = ctx.time;
 
     // Head/torso and legs yield to higher-priority owners (e.g. a `shot` reaction owns the torso).
@@ -1124,138 +1160,6 @@ class GrabBehavior implements DmsBehavior {
   }
 }
 
-class StatusBehavior implements DmsBehavior {
-  readonly priority = 40;
-  mask: number = DMS_REGION.FULL;
-  active = false;
-  elapsed = 0;
-
-  private duration = 1.8;
-  private intensity = 1.0;
-  private readonly euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  /** Feel constants (set by the supervisor to its own `tune`). */
-  tune: DmsTune = DEFAULT_DMS_TUNE;
-
-  constructor(readonly name: 'writhe' | 'electrocute' | 'onFire') {
-    this.mask = name === 'onFire' ? DMS_REGION.UPPER : DMS_REGION.FULL;
-  }
-
-  trigger(msg?: StatusMessage): void {
-    this.active = true;
-    this.elapsed = 0;
-    this.duration = msg?.duration ?? this.tune[this.name].duration;
-    this.intensity = THREE.MathUtils.clamp(msg?.intensity ?? 1.0, 0.1, 1.0);
-  }
-
-  canHandle(): number {
-    return this.active ? 20 : 0;
-  }
-
-  expectedPerformance(): ControllerPerformance {
-    return this.elapsed >= this.duration ? 'succeeded' : 'ok';
-  }
-
-  onEnter(): void {
-    this.active = true;
-    this.elapsed = 0;
-  }
-
-  step(ctx: DmsContext, dt: number): void {
-    this.elapsed += dt;
-    const motors = ctx.rig.motors;
-    const t = ctx.time;
-    const k = this.intensity;
-
-    if (this.name === 'electrocute') {
-      // High-frequency rigid tetanic taser spasm (~18 Hz) across whole body
-      const et = ctx.tune.electrocute;
-      // (A second, slightly slower buzz on the other axes keeps the spasm from looking periodic.)
-      const buzz = Math.sin(t * et.buzzRate) * et.buzzAmp * k;
-      const buzz2 = Math.cos(t * 97) * 0.18 * k;
-      for (const idx of SPINE_CHEST) {
-        motors[idx].worldSpace = false;
-        motors[idx].targetQuat.setFromEuler(this.euler.set(-0.22 * k + buzz, buzz2, buzz, 'YXZ'));
-        motors[idx].strength = et.tone;
-        motors[idx].damping = 0.2;
-      }
-      for (let side = 0; side < 2; side++) {
-        const shIdx = side === 0 ? J.SHOULDER_L : J.SHOULDER_R;
-        const elIdx = ELBOWS[side];
-        const sign = side === 0 ? 1 : -1;
-        motors[shIdx].worldSpace = false;
-        motors[shIdx].targetQuat.setFromEuler(this.euler.set(-0.65 * k + buzz, 0, (0.55 * k + buzz2) * sign, 'YXZ'));
-        motors[shIdx].strength = 0.92;
-        motors[elIdx].worldSpace = false;
-        motors[elIdx].targetQuat.setFromEuler(this.euler.set(-1.35 * k + buzz, 0, 0, 'YXZ'));
-        motors[elIdx].strength = 0.92;
-      }
-      for (let side = 0; side < 2; side++) {
-        const hIdx = HIPS[side];
-        const kIdx = KNEES[side];
-        motors[hIdx].worldSpace = false;
-        motors[hIdx].driveParentWorld = false;
-        motors[hIdx].targetQuat.setFromEuler(this.euler.set(0.15 + buzz, 0, buzz2, 'YXZ'));
-        motors[hIdx].strength = 0.85;
-        motors[kIdx].worldSpace = false;
-        motors[kIdx].targetQuat.setFromEuler(this.euler.set(0.35 + Math.abs(buzz), 0, 0, 'YXZ'));
-        motors[kIdx].strength = 0.85;
-      }
-    } else if (this.name === 'onFire') {
-      // Frantic overhead arm flailing + arched spine while lower body stumbles
-      const ft = ctx.tune.onFire;
-      const flail = Math.sin(t * ft.flailRate) * ft.flailAmp * k;
-      motors[J.SPINE].targetQuat.setFromEuler(this.euler.set(-0.18 * k, Math.sin(t * 7) * 0.3, 0, 'YXZ'));
-      motors[J.SPINE].strength = 0.75;
-      motors[J.SHOULDER_L].targetQuat.setFromEuler(this.euler.set(-1.6 + flail, 0, 0.75, 'YXZ'));
-      motors[J.SHOULDER_R].targetQuat.setFromEuler(this.euler.set(-1.6 - flail, 0, -0.75, 'YXZ'));
-      motors[J.SHOULDER_L].strength = ft.armTone;
-      motors[J.SHOULDER_R].strength = ft.armTone;
-      motors[J.ELBOW_L].targetQuat.setFromEuler(this.euler.set(-0.95, 0, 0, 'YXZ'));
-      motors[J.ELBOW_R].targetQuat.setFromEuler(this.euler.set(-0.95, 0, 0, 'YXZ'));
-      motors[J.ELBOW_L].strength = 0.7;
-      motors[J.ELBOW_R].strength = 0.7;
-    } else {
-      // `writhe` (`bodyWrithe` / `injuredOnGround`): slow asymmetric curl & groan motion
-      const wt = ctx.tune.writhe;
-      const wave = Math.sin(t * wt.rate) * wt.amp * k;
-      const wave2 = Math.cos(t * 2.6) * 0.28 * k;
-      motors[J.SPINE].worldSpace = false;
-      motors[J.SPINE].targetQuat.setFromEuler(this.euler.set(0.42 * k + wave * 0.4, wave2, wave * 0.3, 'YXZ'));
-      motors[J.SPINE].strength = wt.tone;
-      motors[J.CHEST].worldSpace = false;
-      motors[J.CHEST].targetQuat.setFromEuler(this.euler.set(0.35 * k, -wave2 * 0.6, 0, 'YXZ'));
-      motors[J.CHEST].strength = wt.tone;
-      motors[J.SHOULDER_L].targetQuat.setFromEuler(this.euler.set(-0.85 + wave, 0.3, 0.25, 'YXZ'));
-      motors[J.SHOULDER_R].targetQuat.setFromEuler(this.euler.set(-0.85 - wave, -0.3, -0.25, 'YXZ'));
-      motors[J.SHOULDER_L].strength = 0.4;
-      motors[J.SHOULDER_R].strength = 0.4;
-      motors[J.HIP_L].worldSpace = false;
-      motors[J.HIP_L].driveParentWorld = false;
-      motors[J.HIP_R].worldSpace = false;
-      motors[J.HIP_R].driveParentWorld = false;
-      motors[J.HIP_L].targetQuat.setFromEuler(this.euler.set(-0.55 + wave2, 0, 0.1, 'YXZ'));
-      motors[J.HIP_R].targetQuat.setFromEuler(this.euler.set(-0.45 - wave2, 0, -0.1, 'YXZ'));
-      motors[J.HIP_L].strength = 0.35;
-      motors[J.HIP_R].strength = 0.35;
-      motors[J.KNEE_L].targetQuat.setFromEuler(this.euler.set(1.1 + wave * 0.5, 0, 0, 'YXZ'));
-      motors[J.KNEE_R].targetQuat.setFromEuler(this.euler.set(0.9 - wave * 0.5, 0, 0, 'YXZ'));
-      motors[J.KNEE_L].strength = 0.35;
-      motors[J.KNEE_R].strength = 0.35;
-    }
-  }
-
-  onExit(ctx: DmsContext): void {
-    const completed = this.elapsed >= this.duration;
-    this.active = false;
-    if (this.name === 'electrocute' && completed) {
-      // After taser shock completes naturally, force a brief collapse into CatchFall.
-      // (Forced exits like `stopAll()` must not knock a standing character down.)
-      ctx.balance.state = 'fallen';
-      ctx.balance.performance = 'failed';
-    }
-  }
-}
-
 class PhysicalGetUpBehavior implements DmsBehavior {
   readonly name: DmsBehaviorName = 'getUp';
   readonly priority = 22;
@@ -1294,13 +1198,18 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
   canHandle(ctx: DmsContext): number {
     if (this.active) return 15;
-    const settled = ctx.sensors.comVel.length() < 0.35 && ctx.sensors.pelvisHeight < 0.62;
+    const settled = ctx.sensors.comVel.length() < 0.35 && dmsPelvisHeightAboveSupport(ctx) < 0.62;
     return settled && ctx.balance.state === 'fallen' ? 14 : 0;
   }
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
     if (this.config.useLearnedGetUp) {
-      if (this.learnedGetUp.isReadyForBalance(ctx.rig, ctx.env.heightAt)) {
+      const pelvisY = ctx.rig.bodies[B.PELVIS].pos.y;
+      const groundAt = ctx.env.boxes?.length
+        ? (x: number, z: number) => dmsGroundHeightAt(ctx.env, x, z, pelvisY + 0.3)
+        : ctx.env.heightAt;
+      if (this.learnedGetUp.isReadyForBalance(ctx.rig, groundAt)) {
         this.stoodUp = true;
         this.outcome = `learned get-up ready after ${this.elapsed.toFixed(2)} s`;
         return 'succeeded';
@@ -1315,7 +1224,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     // Hand back to balance only once the body has actually come to rest upright: handing over while the
     // lift is still carrying it up at 1–1.5 m/s left balance unable to catch it (fall → get up → fall loop).
     if (
-      this.stage === 'rise' && ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78 &&
+      this.stage === 'rise' && relPelvisH > 0.76 && this.vUp.y > 0.78 &&
       ctx.rig.bodies[B.PELVIS].frameVel.length() < ctx.tune.getUp.handoverSpeed &&
       ctx.sensors.leftFootContact && ctx.sensors.rightFootContact &&
       // ...and with the capture point near the stance (within the margin balance tolerates just after
@@ -1331,7 +1240,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     }
     if (this.elapsed > ctx.tune.getUp.timeout) {
       // Upright but not perfectly settled: hand over anyway, balance can step to catch it.
-      if (ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78) {
+      if (relPelvisH > 0.76 && this.vUp.y > 0.78) {
         this.stoodUp = true;
         const s = ctx.sensors;
         const cp = Math.hypot(s.capturePoint.x - s.supportCenter.x, s.capturePoint.z - s.supportCenter.z);
@@ -1357,7 +1266,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     this.vFwd.set(0, 0, 1).applyQuaternion(pelvis.quat);
     this.targetYaw = Math.atan2(this.vFwd.x, this.vFwd.z);
     if (this.config.useLearnedGetUp) {
-      this.stage = ctx.sensors.pelvisHeight >= 0.42 ? 'rise' : 'pushUp';
+      this.stage = dmsPelvisHeightAboveSupport(ctx) >= 0.42 ? 'rise' : 'pushUp';
       return;
     }
     // Supine (chest facing +Y sky) → roll over first; prone → go straight to pushUp
@@ -1961,6 +1870,7 @@ export class DmsSupervisor {
     this.gaveUpGettingUp = false;
     this.relaxTime = -1;
     this.balance.reset(desiredYaw);
+    this.bBalance.resetLabelHistory();
     this.learnedBalance.reset();
     this.bBalance.onEnter(this.ctx);
     this.blend.reset();
@@ -2022,6 +1932,7 @@ export class DmsSupervisor {
   setLearnedBalance(enabled: boolean): void {
     if (this.config.useLearnedBalance === enabled) return;
     this.config.useLearnedBalance = enabled;
+    this.bBalance.resetLabelHistory();
     this.learnedBalance.reset();
     if (!enabled && this.bBalance.active) {
       this.balance.reset(this.pelvisYaw());

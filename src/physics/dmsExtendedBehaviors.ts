@@ -30,6 +30,7 @@ import {
   DMS_REGION,
   dmsGroundHeightAt,
   dmsGroundUnderFeet,
+  dmsPelvisHeightAboveSupport,
   resolveDmsTarget,
   worldToBoxLocalXZ,
   type DmsBehavior,
@@ -1242,7 +1243,7 @@ export class FallOverWallBehavior implements DmsBehavior {
 
 /** Shared "settled on the ground" test used by the falling reactions. */
 function settledOnGround(ctx: DmsContext): boolean {
-  return ctx.sensors.comVel.length() < ctx.tune.catchFall.settleSpeed && ctx.sensors.pelvisHeight < 0.65;
+  return ctx.sensors.comVel.length() < ctx.tune.catchFall.settleSpeed && dmsPelvisHeightAboveSupport(ctx) < 0.65;
 }
 
 /** Curl into a tight ball (knees to chest, arms wrapped, chin tucked), e.g. to roll through a hard landing. */

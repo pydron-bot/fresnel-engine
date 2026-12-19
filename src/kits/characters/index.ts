@@ -109,10 +109,16 @@ export {
 } from '../../physics/dmsSupervisor';
 export {
   resolveDmsTarget,
+  createDmsSupportHit,
   dmsGroundHeightAt,
+  dmsPelvisHeightAboveSupport,
+  dmsSupportAt,
+  dmsSupportUnderBody,
   DMS_BEHAVIOR_RULES,
   FixedStepClock,
   type DmsTarget,
+  type DmsSupportHit,
+  type DmsSupportSourceKind,
   type DmsBehaviorRole,
   type DmsBehaviorRule,
 } from '../../physics/dmsCore';
@@ -140,6 +146,7 @@ export {
 } from '../../physics/dmsRecorder';
 export {
   compareDmsBaseline,
+  dmsTuneFingerprint,
   DMS_SCENARIOS,
   formatDmsSummaries,
   getDmsScenario,
@@ -148,6 +155,7 @@ export {
   seededRandom,
   sweepDmsTunable,
   type DmsBatchOptions,
+  type DmsBatchProtocol,
   type DmsBatchResult,
   type DmsBatchSummary,
   type DmsExpectedOutcome,

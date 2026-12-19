@@ -24,15 +24,16 @@ export interface GameScene<Ctx = void> {
   dispose?(ctx: Ctx): void;
 }
 
-type Pending = { kind: 'switch'; id: string } | { kind: 'back' };
+type Pending<Ctx> = { kind: 'switch'; id: string; scene: GameScene<Ctx> } | { kind: 'back' };
 
 export class SceneManager<Ctx = void> {
   private readonly scenes = new Map<string, GameScene<Ctx>>();
   private active: GameScene<Ctx> | null = null;
   private readonly history: string[] = [];
   private busy = false;
-  private readonly queue: Pending[] = [];
+  private readonly queue: Pending<Ctx>[] = [];
   private loadAbort: AbortController | null = null;
+  private loadTarget: GameScene<Ctx> | null = null;
   private disposed = false;
 
   private readonly ctx: Ctx;
@@ -54,6 +55,11 @@ export class SceneManager<Ctx = void> {
   unregister(id: string): void {
     const scene = this.scenes.get(id);
     if (!scene) return;
+    if (this.loadTarget === scene) {
+      this.loadAbort?.abort();
+      this.loadAbort = null;
+      this.loadTarget = null;
+    }
     if (this.active === scene) {
       this.active = null;
       scene.onExit?.(this.ctx);
@@ -72,20 +78,22 @@ export class SceneManager<Ctx = void> {
    * is queued and performed right after the in-progress transition/update).
    */
   switchTo(id: string): GameScene<Ctx> | null {
-    if (!this.scenes.has(id)) throw new Error(`SceneManager: unknown scene "${id}"`);
+    const target = this.scenes.get(id);
+    if (!target) throw new Error(`SceneManager: unknown scene "${id}"`);
     if (this.busy) {
-      this.queue.push({ kind: 'switch', id });
+      this.queue.push({ kind: 'switch', id, scene: target });
       return null;
     }
     this.loadAbort?.abort();
     this.loadAbort = null;
+    this.loadTarget = null;
     return this.run(() => this.doSwitch(id, true));
   }
 
   /**
    * Await the target scene's `load()` (if any) while the current scene keeps running, then switch.
-   * Resolves to the new scene, or `null` if superseded by another transition. Rejects if `load()` fails
-   * (the current scene stays active).
+   * Resolves to the new scene, or `null` if superseded, disposed, or unregistered/replaced before entering.
+   * Rejects if `load()` fails (the current scene stays active).
    */
   async transitionTo(id: string): Promise<GameScene<Ctx> | null> {
     const next = this.scenes.get(id);
@@ -93,11 +101,32 @@ export class SceneManager<Ctx = void> {
     this.loadAbort?.abort();
     const abort = new AbortController();
     this.loadAbort = abort;
-    if (next.load) await next.load(this.ctx, abort.signal);
-    if (abort.signal.aborted || this.disposed) return null;
-    this.loadAbort = null;
+    this.loadTarget = next;
+    try {
+      if (next.load) await next.load(this.ctx, abort.signal);
+    } catch (err) {
+      if (this.loadAbort === abort) {
+        this.loadAbort = null;
+        this.loadTarget = null;
+      }
+      // Cancelled / superseded / disposed / unregistered requests resolve null per contract, even when
+      // the loader rejects with AbortError / signal.reason.
+      if (abort.signal.aborted || this.disposed || this.scenes.get(id) !== next) return null;
+      throw err;
+    }
+    if (abort.signal.aborted || this.disposed || this.scenes.get(id) !== next) {
+      if (this.loadAbort === abort) {
+        this.loadAbort = null;
+        this.loadTarget = null;
+      }
+      return null;
+    }
+    if (this.loadAbort === abort) {
+      this.loadAbort = null;
+      this.loadTarget = null;
+    }
     if (this.busy) {
-      this.queue.push({ kind: 'switch', id });
+      this.queue.push({ kind: 'switch', id, scene: next });
       return null;
     }
     return this.run(() => this.doSwitch(id, true));
@@ -151,6 +180,8 @@ export class SceneManager<Ctx = void> {
     if (this.disposed) return;
     this.disposed = true;
     this.loadAbort?.abort();
+    this.loadAbort = null;
+    this.loadTarget = null;
     this.queue.length = 0;
     const active = this.active;
     this.active = null;
@@ -173,7 +204,9 @@ export class SceneManager<Ctx = void> {
       const req = this.queue.shift()!;
       this.busy = true;
       try {
-        result = req.kind === 'switch' ? (this.scenes.has(req.id) ? this.doSwitch(req.id, true) : result) : this.doBack() ?? result;
+        result = req.kind === 'switch'
+          ? (this.scenes.get(req.id) === req.scene ? this.doSwitch(req.id, true) : result)
+          : this.doBack() ?? result;
       } finally {
         this.busy = false;
       }
