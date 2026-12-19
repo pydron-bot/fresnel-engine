@@ -1,5 +1,13 @@
 # Changelog
 
+## 7.43.0
+
+### Full TETHER v0.25.1 game added to Fresnel Engine (`examples/tethered/`)
+- **Full standalone FPS (`examples/tethered/`):** Ported all 80 source files of `tethered` v0.25.1 (read-only copy; `/home/dmw/dev/tethered` untouched) — **Runner hover bike**, **Bastion 6-wheel deployable APC**, **Deepcut Station Assault** (spawn tubes, base turrets, generator, console hold), **Tailings Basin**, **Ore Terminal**, **Firing Range**, **Marksman loadout**, **grenades/tripmines**, **motion blur**, **Map Designer (`editor.html`)**, **Balance Lab (`lab.html`)**, and **Anim Lab (`anim.html`)**.
+- **Shared assets (`examples/public/assets/tethered/`):** Reused the 32 existing GLBs and added the missing `kit.glb`, `kit.json`, `tex/`, and `icons/` with clean relative `../assets/tethered/` paths.
+- **Hub & build integration (`vite.config.ts`, `examples/index.html`, `tsconfig.examples.json`):** Added **TETHER (Full Game v0.25.1)** card on the Fresnel Hub, `← Hub` link inside TETHER, disabled standalone `/sw.js` registration inside the multi-demo hub, enabled `allowImportingTsExtensions` in `tsconfig.examples.json` (`noEmit: true`), and kept `three-vendor` cleanly split from `three-webgpu`.
+- **Verified:** `npm run typecheck`, `npm run build:demo`, and headless Chromium smoke test on `dist-demo/tethered/index.html` (**0 console errors, 0 404s**).
+
 ## 7.42.0
 
 ### GTA V-class Pedestrian AI (`P1–P11` engine + `C1–C4` Curbside data & DMS bridge)

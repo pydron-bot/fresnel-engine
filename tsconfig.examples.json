@@ -2,6 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "rootDir": ".",
     "types": ["vite/client", "node"],
     // The guide's compiled samples (examples/_docs/guideSamples.ts) import the package by its published names.

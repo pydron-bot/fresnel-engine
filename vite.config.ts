@@ -8,6 +8,11 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
+  define: {
+    __VERSION__: JSON.stringify('0.25.1'),
+    __BUILD__: JSON.stringify(`fresnel-${process.env.VITE_APP_VERSION}`),
+  },
+  worker: { format: 'es' },
   resolve: {
     alias: [
       { find: /^fresnel-engine\/webgpu$/, replacement: resolve(__dirname, 'src/webgpu/index.ts') },
@@ -38,6 +43,10 @@ export default defineConfig({
       input: {
         hub: resolve(__dirname, 'examples/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),
+        tethered: resolve(__dirname, 'examples/tethered/index.html'),
+        tetheredEditor: resolve(__dirname, 'examples/tethered/editor.html'),
+        tetheredLab: resolve(__dirname, 'examples/tethered/lab.html'),
+        tetheredAnim: resolve(__dirname, 'examples/tethered/anim.html'),
         alpine: resolve(__dirname, 'examples/alpine-sandbox/index.html'),
         curbside: resolve(__dirname, 'examples/curbside-city/index.html'),
         collision: resolve(__dirname, 'examples/collision-arena/index.html'),

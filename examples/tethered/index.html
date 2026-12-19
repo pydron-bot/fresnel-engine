@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0c10" />
+    <title>TETHER</title>
+    <link rel="icon" href="../assets/tethered/icons/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="../assets/tethered/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="TETHER" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="ui">
+      <div id="menu" class="panel">
+        <div class="logo">TETHER</div>
+        <div class="tagline">Operators. Frames. A war over the colony.</div>
+        <div class="deploy">
+          <button class="team-btn t0" data-team="0">
+            <span class="tname">LOCAL 9</span>
+            <span class="tsub">The Union · we keep it running</span>
+          </button>
+          <button class="team-btn t1" data-team="1">
+            <span class="tname">CASSIUS ORE</span>
+            <span class="tsub">The Company · safety, output, compliance</span>
+          </button>
+        </div>
+        <div class="touch-note">Playing needs a mouse and keyboard or a game controller. Connect a controller and press any button on it to play; until then you can watch the bots fight.</div>
+        <div class="pad-note">Controller connected · D-pad or stick to choose, <b>A</b> to select</div>
+        <button id="btn-range" class="watch-btn range-btn">FIRING RANGE <span>practice weapons, attacks and movement: target lanes, a kill house, duel bots, a timed course</span></button>
+        <button id="btn-watch" class="watch-btn">WATCH THE BOTS <span>spectate a live 8v8 bot match</span></button>
+        <div class="settings">
+          <label>Map <select id="set-map"></select></label>
+          <label class="desk" title="Your frame's role: loadout and ability (F). 1-4 while down switches it for the next re-tether.">Role <select id="set-role"></select></label>
+          <label id="loadout-label" class="desk" title="Some roles have a second loadout (Infiltrator: Marksman, a Rail Rifle instead of the SMG).">Loadout <select id="set-loadout"><option value="0">Standard</option><option value="1">Alternative</option></select></label>
+          <div id="role-note" class="role-note desk"></div>
+          <label class="desk">Bots
+            <select id="set-diff">
+              <option value="easy">Easy</option>
+              <option value="normal">Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+          <label class="mouse">Mouse <input id="set-sens" type="range" min="0.2" max="3" step="0.05" /> <output id="out-sens"></output></label>
+          <label class="pad-only" title="Right-stick look speed">Stick <input id="set-stick" type="range" min="0.3" max="2.5" step="0.05" /> <output id="out-stick"></output></label>
+          <label>FOV <input id="set-fov" type="range" min="60" max="105" step="1" /> <output id="out-fov"></output></label>
+          <label class="desk" title="High: ambient occlusion + bloom. Medium: bloom. Low: no post-processing (weak devices)">Graphics
+            <select id="set-gfx">
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <label class="desk" title="Smears the world as you move and turn (your gun and enemies you track stay sharp). Needs Medium or High graphics">Motion blur <input id="set-blur" type="range" min="0" max="1" step="0.05" /> <output id="out-blur"></output></label>
+          <label class="desk">Volume <input id="set-vol" type="range" min="0" max="1" step="0.05" /></label>
+          <label class="check desk"><input id="set-invert" type="checkbox" /> Invert Y</label>
+          <label class="check awake" title="Stops the screen dimming or locking while you play or watch"><input id="set-awake" type="checkbox" /> Keep screen on</label>
+        </div>
+        <details class="controls">
+          <summary>Controls</summary>
+          <table>
+            <tr><td>WASD</td><td>Move</td></tr>
+            <tr><td>Mouse</td><td>Aim · Left fire · Right (hold) aim down sights · Middle alt-fire (or E)</td></tr>
+            <tr><td>Double-tap WASD / Shift+dir</td><td>Dodge (push off walls in mid-air too)</td></tr>
+            <tr><td>Space</td><td>Jump</td></tr>
+            <tr><td>C</td><td>Crouch · slide when running</td></tr>
+            <tr><td>1–8 / wheel / Q</td><td>Carbine · Scatter · Hydra · Coil Pistol · Arc Blade · Flechette SMG · Rail Rifle · Arc Mortar · last</td></tr>
+            <tr><td>G (hold to cook) / B</td><td>Throw grenade / alt throw (roll, chaff haze, Tripmine wire)</td></tr>
+            <tr><td>F</td><td>Role ability: Bulwark · Sentry · Cloak · Nanite pulse</td></tr>
+            <tr><td>E (by a vehicle)</td><td>Get on / off a Runner bike or Bastion APC · W throttle · S brake / reverse · steer with the mouse</td></tr>
+            <tr><td>F (Bastion driver)</td><td>Deploy when stopped (a spawn point for your side) / pack up · gunner: mouse aims, fire shoots</td></tr>
+            <tr><td>1–4 while down</td><td>Pick your next frame's role: Assault · Engineer · Infiltrator · Support</td></tr>
+            <tr><td>R</td><td>Reload the Coil Pistol</td></tr>
+            <tr><td>Tab</td><td>Scores</td></tr>
+            <tr><td>P</td><td>Practice menu (Firing Range)</td></tr>
+            <tr><td>Esc</td><td>Pause</td></tr>
+          </table>
+          <p>Alt-fires: Carbine EMP charge strips plating and shields · Scatter breach slug · Hydra: hold to load up to 3, release to fire (hold fire too for a tight cluster).</p>
+        </details>
+        <details class="controls pad-controls">
+          <summary>Controller</summary>
+          <table>
+            <tr><td>Left stick</td><td>Move · click to dodge (in the stick's direction; off walls in mid-air too)</td></tr>
+            <tr><td>Right stick</td><td>Look · click for the Arc Blade</td></tr>
+            <tr><td>RT / LT</td><td>Fire / aim down sights (hold)</td></tr>
+            <tr><td>RB</td><td>Alt-fire</td></tr>
+            <tr><td>LB (hold to cook) / D-pad ↓</td><td>Throw grenade / alt throw</td></tr>
+            <tr><td>A</td><td>Jump</td></tr>
+            <tr><td>B</td><td>Crouch · slide when running</td></tr>
+            <tr><td>X</td><td>Reload the Coil Pistol</td></tr>
+            <tr><td>Y</td><td>Role ability (Bulwark · Sentry · Cloak · Nanite pulse)</td></tr>
+            <tr><td>X (by a vehicle)</td><td>Get on / off a Runner bike or Bastion APC · LS throttle / brake · steer with RS</td></tr>
+            <tr><td>Y (Bastion driver)</td><td>Deploy when stopped / pack up · gunner: RS aims, RT fires</td></tr>
+            <tr><td>D-pad ↑ · ← →</td><td>Last weapon · previous / next weapon (while down: pick your next role)</td></tr>
+            <tr><td>View / Back</td><td>Scores (hold) · practice menu on the Firing Range</td></tr>
+            <tr><td>Start</td><td>Pause</td></tr>
+            <tr><td>Watching</td><td>◀ ▶ LB / RB · A auto · Y view · Back scores · B menu</td></tr>
+          </table>
+        </details>
+        <div class="mode-note" id="mode-note">8v8 Team Deathmatch · Ore Terminal · bots fill every slot</div>
+        <div class="build"><span id="build"></span> · <button id="btn-changes" class="link-btn" title="Changelog">What's new</button><span id="install-wrap" class="hidden"> · <button id="btn-install" class="link-btn" title="Add TETHER to your home screen or apps: its own window, works offline">Install app</button></span></div>
+        <div class="dev-links"><a href="../index.html" title="Back to Fresnel Hub">← Hub</a><a class="editor-link" href="editor.html" title="Level editor (desktop)">Map designer</a><a href="lab.html" title="Batches of headless bot matches → balance numbers">Balance lab</a><a href="anim.html" title="Animation lab">Anim lab</a></div>
+      </div>
+      <div id="pause" class="panel hidden">
+        <div class="logo small">PAUSED</div>
+        <button id="btn-resume" class="big">Resume</button>
+        <button id="btn-practice-menu" class="hidden">Practice menu</button>
+        <button id="btn-quit">Leave match</button>
+      </div>
+      <div id="changelog" class="panel hidden">
+        <div class="logo small">WHAT'S NEW</div>
+        <div id="changelog-body" class="changelog"></div>
+        <button id="btn-changes-close">Back</button>
+      </div>
+      <div id="spectate" class="hidden">
+        <div class="spec-name" id="spec-name"></div>
+        <div class="spec-btns">
+          <button id="spec-prev" title="Previous frame (←)">◀</button>
+          <button id="spec-auto" title="Auto-follow the action (A)">Auto</button>
+          <button id="spec-view" title="Chase cam / eyes (V)">Chase cam</button>
+          <button id="spec-board" title="Scores (Tab)">Scores</button>
+          <button id="spec-next" title="Next frame (→)">▶</button>
+          <button id="spec-exit" title="Menu (Esc)">✕</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
