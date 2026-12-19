@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.39.0
+
+### Self-hosted DMS Workbench web frontend (`scripts/dms-workbench/`)
+- **Zero-dependency Node + SSE backend (`server.mjs`, `sim-worker.mjs`):** Exposes BVH upload/inspection, stride-window speed & loop-closure RMS analysis, multi-core training jobs (`walk`, `balance`, `getup`, `optimize`, `rebuild`), live SSE progress curves/logs, automatic 3D replay clip recording after training finishes, batch stability & realism evaluations, saved `fresnel-dms-tune` v1 presets, and safe checkpoint promotion into `src/physics/*.ts` (with `.bak` backups in `data/dms-workbench/backups/`, never auto-committing).
+- **Interactive 3D viewer & mobile-first UI (`public/`):** Lightweight 60 fps HTML5 Canvas 3D orbitable mannequin viewer (side-by-side / ghost overlay / physics / BVH ref, foot contacts, CoM marker, shadows, touch orbit/pinch zoom, frame step, scrubber, `0.25×–2×` speed) plus 6 tabs (**Clips**, **BVH**, **Train**, **Tune**, **Eval**, **Runs**) accessible over Tailscale via `npm run dms:workbench`.
+- **Gitignore:** Added `data/dms-workbench/` so uploaded BVH clips, runs, checkpoints, backups, and saved presets stay local on the host.
+
 ## 7.38.0
 
 ### Expanded CMU BVH mocap pack (14 clips) & zero-assist residual neural walk policy
