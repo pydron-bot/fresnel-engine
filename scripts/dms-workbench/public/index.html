@@ -297,8 +297,8 @@
         <div class="card">
           <h2>Run Stability Batch</h2>
           <div class="row">
-            <label class="field">Scenarios
-              <input type="text" id="eval-scenarios" value="shove,knockdown,shot,dropped,ledge" />
+            <label class="field">Scenarios (blank = all)
+              <input type="text" id="eval-scenarios" value="shove,knockdown,shot,dropped,ledge" placeholder="shove,knockdown,shot,dropped,ledge" />
             </label>
             <label class="field">Runs each
               <input type="number" id="eval-runs" value="16" min="1" max="96" />
@@ -311,6 +311,14 @@
             <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
               <input type="checkbox" id="eval-use-tune" /> Apply Tune overrides
             </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
+              <input type="checkbox" id="eval-strict-zero" /> Strict-zero assist gate
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">
+              <input type="checkbox" id="eval-subset" /> Subset compare
+            </label>
+          </div>
+          <div class="row">
             <button class="btn primary" id="btn-run-batch">Run Batch Suite</button>
             <button class="btn good" id="btn-run-realism">Run Realism Probe</button>
           </div>
@@ -319,7 +327,7 @@
 
         <div class="card">
           <h2>Realism Scorecard</h2>
-          <div id="eval-latest-realism" class="muted">Run the realism probe to score human-likeness across all cited metrics.</div>
+          <div id="eval-latest-realism" class="muted">Run the realism probe (uses Runs &amp; Seed above, plus Strict-zero when checked) to score human-likeness, assistance, and metric coverage.</div>
         </div>
       </div>
 

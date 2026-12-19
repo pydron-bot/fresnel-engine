@@ -607,7 +607,30 @@ $('btn-tune-save').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- Eval
+function formatEvalRegression(r) {
+  if (typeof r === 'string') return r;
+  if (!r || typeof r !== 'object') return String(r);
+  const detail = r.detail ? ` (${r.detail})` : '';
+  const base = r.baseline === null || r.baseline === undefined ? '—' : r.baseline;
+  const cur = r.current === null || r.current === undefined ? '—' : r.current;
+  if ('scenario' in r) return `${r.scenario} ${String(r.metric)}: ${base} → ${cur}${detail}`;
+  return `${String(r.what)}: ${base} → ${cur}${detail}`;
+}
+
+function evalStatusBadge(status, fallbackPassed = true) {
+  const s = status || (fallbackPassed ? 'passed' : 'failed');
+  if (s === 'passed') return '<span class="badge good">PASS</span>';
+  if (s === 'exploratory') return '<span class="badge warn">EXPLORATORY</span>';
+  return '<span class="badge bad">FAIL</span>';
+}
+
+function fmtNum(v, digits = 2) {
+  return typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '—';
+}
+
 function renderBatchResult(data) {
+  const status = data.status || (data.regressions?.length || data.unknownScenarios?.length ? 'failed' : 'passed');
+  const assist = data.assistSummary;
   const rows = (data.summaries || []).map((s) => {
     const pct = Math.round(s.successRate * 100);
     const cls = pct >= 95 ? 'good' : pct >= 70 ? 'warn' : 'bad';
@@ -617,14 +640,37 @@ function renderBatchResult(data) {
     return `<tr>
       <td>${esc(s.scenario)}</td>
       <td style="color:var(--${cls});font-weight:700">${pct}%</td>
-      <td>${s.maxIcpMean?.toFixed(2) ?? '—'} m</td>
-      <td>${s.assistWorkMean?.toFixed(0) ?? '—'} J</td>
+      <td>${fmtNum(s.maxIcpMean, 2)} m</td>
+      <td>${fmtNum(s.assistWorkMean, 1)} J</td>
+      <td>${fmtNum(s.assistImpulseMean, 1)} N·s</td>
+      <td>${fmtNum(s.assistAngularImpulseMean, 1)} N·m·s</td>
       <td>${fails || '<span class="muted">none</span>'}</td>
     </tr>`;
   }).join('');
+  const reasonsHtml = data.reasons?.length
+    ? `<div class="muted" style="color:var(--bad);margin-top:6px">${data.reasons.map((x) => esc(x)).join(' · ')}</div>`
+    : '';
+  const assistHtml = assist
+    ? `<div class="muted mono" style="margin-top:6px">Assist mean: ${fmtNum(assist.workMean, 2)} J · ${fmtNum(assist.linearImpulseMean, 2)} N·s · ${fmtNum(assist.angularImpulseMean, 2)} N·m·s · maxRun: ${fmtNum(assist.maxRunWork, 2)} J${assist.invalidRuns ? ` · invalidRuns: ${assist.invalidRuns}` : ''}</div>`
+    : '';
+  const regHtml = data.regressions?.length
+    ? `<div class="muted" style="color:var(--bad);margin-top:6px">Issues: ${data.regressions.map((r) => esc(formatEvalRegression(r))).join(' | ')}</div>`
+    : status === 'passed'
+      ? `<div class="muted" style="color:var(--good);margin-top:6px">No regressions vs docs/dms-baseline.json${data.strictZero ? ' · strict-zero passed' : ''}</div>`
+      : '';
+  const warnHtml = data.baselineWarnings?.length
+    ? `<div class="muted" style="color:var(--warn);margin-top:4px">${data.baselineWarnings.map((w) => esc(w)).join(' · ')}</div>`
+    : '';
   $('eval-latest-batch').innerHTML = `
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Scenario</th><th>Pass</th><th>ICP</th><th>Assist</th><th>Failures</th></tr></thead><tbody>${rows}</tbody></table></div>
-    ${data.regressions?.length ? `<div class="muted" style="color:var(--bad);margin-top:6px">Regressions: ${esc(data.regressions.join(' | '))}</div>` : `<div class="muted" style="color:var(--good);margin-top:6px">No regressions vs docs/dms-baseline.json</div>`}
+    <div class="row" style="margin-bottom:6px">
+      ${evalStatusBadge(status)}
+      <span class="muted mono">${esc(data.runs)} runs · seed ${esc(data.seed)}${data.strictZero ? ' · strict-zero' : ''}${data.allowSubset ? ' · subset' : ''}</span>
+    </div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Scenario</th><th>Pass</th><th>ICP</th><th>Work</th><th>Impulse</th><th>Ang Imp</th><th>Failures</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="muted">No valid scenarios ran.</td></tr>'}</tbody></table></div>
+    ${assistHtml}
+    ${reasonsHtml}
+    ${regHtml}
+    ${warnHtml}
   `;
   $('eval-latest-batch').querySelectorAll('[data-watch-fail]').forEach((b) => {
     b.onclick = () => {
@@ -641,32 +687,69 @@ function renderRealismResult(data) {
   const r = data.report;
   if (!r) return;
   const pct = Math.round((r.score ?? 0) * 100);
+  const cov = data.coverage;
+  const ac = data.assistCounters || r.assistCounters;
+  const status = data.status || (cov && !cov.complete ? 'exploratory' : 'passed');
   const rows = (r.metrics || []).map((m) => `<tr>
     <td>${esc(m.label || m.id)}</td>
     <td class="mono">${m.value === null || m.value === undefined ? '—' : Number(m.value).toFixed(2)} ${esc(m.unit || '')}</td>
     <td class="muted">${m.range ? `${m.range[0]}–${m.range[1]}` : 'info'}</td>
-    <td>${m.inRange === true ? '<span class="badge good">in range</span>' : m.inRange === false ? '<span class="badge bad">out</span>' : '<span class="badge">info</span>'}</td>
+    <td class="mono">${m.samples ?? '—'}</td>
+    <td>${m.inRange === true ? '<span class="badge good">in range</span>' : m.inRange === false ? '<span class="badge bad">out</span>' : '<span class="badge">info</span>'}${m.status && m.status !== 'measured' ? ` <span class="badge warn">${esc(m.status)}</span>` : ''}</td>
   </tr>`).join('');
+  const covHtml = cov
+    ? `<span class="badge ${cov.complete ? 'good' : 'warn'}">coverage ${cov.coveredMetrics}/${cov.requiredMetrics}${cov.complete ? '' : ' (incomplete)'}</span>`
+    : '';
+  const assistHtml = ac
+    ? `<div class="muted mono" style="margin-top:6px">Assist total: ${fmtNum(ac.work, 2)} J · ${fmtNum(ac.linearImpulse, 2)} N·s · ${fmtNum(ac.angularImpulse, 2)} N·m·s · maxRun: ${fmtNum(ac.maxRunWork, 2)} J${ac.invalidRuns ? ` · invalidRuns: ${ac.invalidRuns}` : ''}</div>`
+    : '';
+  const missingHtml = cov?.missingMetrics?.length
+    ? `<div class="muted" style="color:var(--warn);margin-top:4px">Missing required metrics: ${esc(cov.missingMetrics.join(', '))}</div>`
+    : '';
+  const violHtml = data.strictZeroViolations?.length
+    ? `<div class="muted" style="color:var(--bad);margin-top:4px">Strict-zero violations: ${data.strictZeroViolations.map((v) => esc(v)).join(' | ')}</div>`
+    : '';
+  const regHtml = data.regressions?.length
+    ? `<div class="muted" style="color:var(--bad);margin-top:4px">Regressions: ${data.regressions.map((x) => esc(formatEvalRegression(x))).join(' | ')}</div>`
+    : '';
+  const warnHtml = data.baselineWarnings?.length
+    ? `<div class="muted" style="color:var(--warn);margin-top:4px">${data.baselineWarnings.map((w) => esc(w)).join(' · ')}</div>`
+    : '';
   $('eval-latest-realism').innerHTML = `
-    <div class="row"><span class="badge ${pct >= 60 ? 'good' : 'warn'}" style="font-size:13px">${pct}% in range (${r.inRange ?? 0}/${r.scored ?? 0})</span></div>
-    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Metric</th><th>Value</th><th>Cited Range</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="row" style="margin-bottom:6px">
+      ${evalStatusBadge(status)}
+      <span class="badge ${pct >= 60 ? 'good' : 'warn'}" style="font-size:12.5px">${pct}% in range (${r.inRange ?? 0}/${r.scored ?? 0})</span>
+      ${covHtml}
+      <span class="muted mono">${esc(data.runs ?? r.runs ?? '—')} runs · seed ${esc(data.seed ?? r.seed ?? '—')}${data.strictZero ? ' · strict-zero' : ''}</span>
+    </div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Metric</th><th>Value</th><th>Cited Range</th><th>N</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>
+    ${assistHtml}
+    ${missingHtml}
+    ${violHtml}
+    ${regHtml}
+    ${warnHtml}
   `;
 }
 
 $('btn-run-batch').onclick = async () => {
   try {
     toast('Running batch suite...');
-    const scenarios = $('eval-scenarios').value.split(',').map((s) => s.trim()).filter(Boolean);
+    const rawScenarios = $('eval-scenarios').value.trim();
+    const scenarios = rawScenarios ? rawScenarios.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
     const data = await api('/api/eval/batch', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        scenarios, runs: Number($('eval-runs').value || 16), seed: Number($('eval-seed').value || 1),
+        scenarios,
+        runs: Number($('eval-runs').value || 16),
+        seed: Number($('eval-seed').value || 1),
+        strictZero: $('eval-strict-zero').checked,
+        allowSubset: $('eval-subset').checked,
         tune: $('eval-use-tune').checked ? state.tuneOverrides : null,
       }),
     });
     renderBatchResult(data);
     loadEvalHistory();
-    toast('Batch evaluation complete!');
+    toast(data.status === 'failed' ? 'Batch evaluation finished with failures.' : 'Batch evaluation passed!', 3500);
   } catch (e) { toast(e.message, 4500); }
 };
 
@@ -675,25 +758,42 @@ $('btn-run-realism').onclick = async () => {
     toast('Running realism probe...');
     const data = await api('/api/eval/realism', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tune: $('eval-use-tune').checked ? state.tuneOverrides : null }),
+      body: JSON.stringify({
+        runs: Number($('eval-runs').value || 24),
+        seed: Number($('eval-seed').value || 1),
+        strictZero: $('eval-strict-zero').checked,
+        tune: $('eval-use-tune').checked ? state.tuneOverrides : null,
+      }),
     });
     renderRealismResult(data);
     loadEvalHistory();
-    toast('Realism probe complete!');
+    toast(data.status === 'failed' ? 'Realism probe failed gate.' : data.status === 'exploratory' ? 'Realism probe complete (exploratory coverage).' : 'Realism probe passed!', 3500);
   } catch (e) { toast(e.message, 4500); }
 };
 
 async function loadEvalHistory() {
   const { evals } = await api('/api/eval/history');
-  $('eval-history').innerHTML = evals.length ? evals.map((e) => `
+  $('eval-history').innerHTML = evals.length ? evals.map((e) => {
+    const title = e.kind === 'realism'
+      ? `Realism ${Math.round((e.report?.score ?? 0) * 100)}%`
+      : `Batch (${e.runs} runs · seed ${e.seed ?? 1})`;
+    const covText = e.kind === 'realism' && e.coverage
+      ? ` · cov ${e.coverage.coveredMetrics}/${e.coverage.requiredMetrics}`
+      : '';
+    return `
     <div class="item">
       <div class="item-head">
-        <span class="item-title">${esc(e.kind === 'realism' ? `Realism ${Math.round((e.report?.score ?? 0) * 100)}%` : `Batch (${e.runs} runs)`)}</span>
-        <span class="muted mono">${esc((e.timestamp || '').slice(0, 19).replace('T', ' '))}</span>
+        <span class="item-title">${esc(title)}</span>
+        <span class="row" style="margin:0;gap:4px">
+          ${e.strictZero ? '<span class="badge blue">strict-zero</span>' : ''}
+          ${e.status ? evalStatusBadge(e.status) : ''}
+          <span class="muted mono">${esc((e.timestamp || '').slice(0, 19).replace('T', ' '))}</span>
+        </span>
       </div>
-      <div class="muted mono">${e.hasTune ? `${e.tuneCount} tune overrides` : 'default tunables'}</div>
+      <div class="muted mono">${e.hasTune ? `${e.tuneCount} tune overrides` : 'default tunables'}${covText}${e.reasons?.length ? ` · ${esc(e.reasons[0])}` : ''}</div>
     </div>
-  `).join('') : '<div class="muted">No evaluation history yet.</div>';
+  `;
+  }).join('') : '<div class="muted">No evaluation history yet.</div>';
 }
 $('btn-refresh-eval').onclick = loadEvalHistory;
 

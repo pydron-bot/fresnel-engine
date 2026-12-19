@@ -24,6 +24,7 @@ import { createServer } from 'node:http';
 import { availableParallelism, cpus, freemem, hostname, loadavg, totalmem } from 'node:os';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { normalizeEvalParams } from './eval-helpers.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '../..');
@@ -1003,11 +1004,15 @@ const server = createServer(async (req, res) => {
 
     if (p === '/api/eval/batch' && method === 'POST') {
       const body = await readJsonBody(req);
+      const params = normalizeEvalParams(body, 'batch');
       const result = await callSimWorker('runBatchEval', {
-        scenarios: Array.isArray(body.scenarios) ? body.scenarios : undefined,
-        runs: Number(body.runs ?? 16),
-        seed: Number(body.seed ?? 1),
-        tune: body.tune || null,
+        scenarios: params.scenarios ?? undefined,
+        runs: params.runs,
+        seed: params.seed,
+        seconds: params.seconds,
+        strictZero: params.strictZero,
+        allowSubset: params.allowSubset,
+        tune: params.tune ?? null,
       });
       const id = runIdNow('batch');
       writeFileSync(join(evalDir, `${id}.json`), JSON.stringify({ kind: 'batch', ...result }, null, 2));
@@ -1016,7 +1021,13 @@ const server = createServer(async (req, res) => {
 
     if (p === '/api/eval/realism' && method === 'POST') {
       const body = await readJsonBody(req);
-      const result = await callSimWorker('runRealismEval', { tune: body.tune || null });
+      const params = normalizeEvalParams(body, 'realism');
+      const result = await callSimWorker('runRealismEval', {
+        runs: params.runs,
+        seed: params.seed,
+        strictZero: params.strictZero,
+        tune: params.tune ?? null,
+      });
       const id = runIdNow('realism');
       writeFileSync(join(evalDir, `${id}.json`), JSON.stringify({ kind: 'realism', ...result }, null, 2));
       return sendJson(res, 200, { id, kind: 'realism', ...result });

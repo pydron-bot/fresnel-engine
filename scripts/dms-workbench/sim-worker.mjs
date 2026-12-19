@@ -11,6 +11,13 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
+import {
+  evaluateBatchOutcome,
+  evaluateRealismOutcome,
+  normalizeEvalParams,
+  summarizeBatchAssistance,
+  unwrapBaselineSummaries,
+} from './eval-helpers.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(__dirname, '../..');
@@ -630,54 +637,138 @@ export function recordDriverClip({
   };
 }
 
-export function runBatchEval({ scenarios, runs = 16, seed = 1, tune = null }) {
-  const ids = scenarios && scenarios.length > 0 ? scenarios : Object.keys(DMS_SCENARIOS);
-  const map = tune && typeof tune === 'object' ? (tune.tunables && typeof tune.tunables === 'object' ? tune.tunables : tune) : undefined;
+export function runBatchEval(rawOpts = {}) {
+  const opts = normalizeEvalParams(rawOpts, 'batch');
+  const requested = opts.scenarios ?? Object.keys(DMS_SCENARIOS);
+  const unknownScenarios = requested.filter((id) => !DMS_SCENARIOS[id]);
+  const validIds = requested.filter((id) => Boolean(DMS_SCENARIOS[id]));
+  const map = opts.tune;
   const summaries = [];
   const failures = {};
-  for (const id of ids) {
-    if (!DMS_SCENARIOS[id]) continue;
-    const res = runDmsBatch({ scenario: id, runs: Math.max(1, Math.min(96, Number(runs) || 16)), seed: Number(seed) || 1, tune: map });
+  const perRunByScenario = {};
+  for (const id of validIds) {
+    const res = runDmsBatch({
+      scenario: id,
+      runs: opts.runs,
+      seed: opts.seed,
+      seconds: opts.seconds,
+      tune: map,
+    });
     summaries.push(res.summary);
+    perRunByScenario[res.summary.scenario] = res.results;
     const failed = res.results.filter((r) => !r.success).slice(0, 8).map((r) => ({ seed: r.seed, failure: r.failure ?? '' }));
     if (failed.length) failures[id] = failed;
   }
+
   let baselineDiff = [];
+  let baselineError = null;
+  const baselineWarnings = [];
+  let baselineRuns = null;
+  let baselineSeed = null;
+  const allowSubset = opts.allowSubset || (opts.scenarios !== null && validIds.length > 0 && validIds.length < Object.keys(DMS_SCENARIOS).length);
   try {
-    const base = JSON.parse(readFileSync(resolve(rootDir, 'docs/dms-baseline.json'), 'utf8'));
-    baselineDiff = compareDmsBaseline(summaries, base);
-  } catch {
-    baselineDiff = [];
+    const rawBase = JSON.parse(readFileSync(resolve(rootDir, 'docs/dms-baseline.json'), 'utf8'));
+    const baseSummaries = unwrapBaselineSummaries(rawBase);
+    if (!baseSummaries) {
+      baselineError = 'docs/dms-baseline.json is missing a summaries array';
+    } else {
+      if (rawBase && !Array.isArray(rawBase)) {
+        baselineRuns = typeof rawBase.runs === 'number' ? rawBase.runs : null;
+        baselineSeed = typeof rawBase.seed === 'number' ? rawBase.seed : null;
+        if (baselineRuns !== opts.runs || baselineSeed !== opts.seed) {
+          baselineWarnings.push(`Baseline was ${baselineRuns} runs from seed ${baselineSeed}; comparing anyway (exploratory unless protocols match).`);
+        }
+      }
+      if (summaries.length > 0) {
+        baselineDiff = compareDmsBaseline(summaries, baseSummaries, {
+          allowSubset,
+          strictZero: opts.strictZero,
+          perRunByScenario,
+        });
+      } else if (opts.strictZero) {
+        baselineDiff = [];
+      }
+    }
+  } catch (err) {
+    baselineError = err?.message || 'Failed to read docs/dms-baseline.json';
   }
+
+  const assistSummary = summarizeBatchAssistance(summaries, perRunByScenario);
+  const outcome = evaluateBatchOutcome({
+    summaries,
+    regressions: baselineDiff,
+    unknownScenarios,
+    strictZero: opts.strictZero,
+    baselineError,
+  });
+
   return {
     timestamp: new Date().toISOString(),
-    runs: Number(runs) || 16,
-    seed: Number(seed) || 1,
-    hasTune: !!(map && Object.keys(map).length > 0),
+    runs: opts.runs,
+    seed: opts.seed,
+    seconds: opts.seconds ?? null,
+    scenarios: requested,
+    unknownScenarios,
+    allowSubset,
+    strictZero: opts.strictZero,
+    hasTune: Boolean(map && Object.keys(map).length > 0),
     tuneCount: map ? Object.keys(map).length : 0,
     summaries,
     failures,
     regressions: baselineDiff,
+    assistSummary,
+    status: outcome.status,
+    passed: outcome.passed,
+    reasons: outcome.reasons,
+    strictZeroViolations: outcome.strictZeroViolations,
+    baselineWarnings,
+    baselineError,
   };
 }
 
-export function runRealismEval({ tune = null }) {
-  const map = tune && typeof tune === 'object' ? (tune.tunables && typeof tune.tunables === 'object' ? tune.tunables : tune) : undefined;
-  const report = runDmsRealism({ tune: map });
+export function runRealismEval(rawOpts = {}) {
+  const opts = normalizeEvalParams(rawOpts, 'realism');
+  const map = opts.tune;
+  const report = runDmsRealism({ runs: opts.runs, seed: opts.seed, tune: map });
   let baselineDiff = [];
+  let baselineError = null;
+  const baselineWarnings = [];
   try {
     const base = JSON.parse(readFileSync(resolve(rootDir, 'docs/dms-realism-baseline.json'), 'utf8'));
+    if (base.runs !== opts.runs || base.seed !== opts.seed) {
+      baselineWarnings.push(`Baseline was ${base.runs} runs from seed ${base.seed}; comparing anyway (exploratory unless protocols match).`);
+    }
+    if (base.complete === undefined || !base.diagnostic) {
+      baselineWarnings.push('Baseline predates M2b coverage fields; coverage history is incomplete.');
+    }
     baselineDiff = compareDmsRealism(report, base);
-  } catch {
-    baselineDiff = [];
+  } catch (err) {
+    baselineError = err?.message || 'Failed to read docs/dms-realism-baseline.json';
   }
+  const outcome = evaluateRealismOutcome({
+    report,
+    regressions: baselineDiff,
+    strictZero: opts.strictZero,
+    baselineError,
+  });
   return {
     timestamp: new Date().toISOString(),
-    hasTune: !!(map && Object.keys(map).length > 0),
+    runs: opts.runs,
+    seed: opts.seed,
+    strictZero: opts.strictZero,
+    hasTune: Boolean(map && Object.keys(map).length > 0),
     tuneCount: map ? Object.keys(map).length : 0,
     report,
     formatted: formatDmsRealism(report),
     regressions: baselineDiff,
+    assistCounters: report.assistCounters ?? null,
+    coverage: outcome.coverage,
+    status: outcome.status,
+    passed: outcome.passed,
+    reasons: outcome.reasons,
+    strictZeroViolations: outcome.strictZeroViolations,
+    baselineWarnings,
+    baselineError,
   };
 }
 
