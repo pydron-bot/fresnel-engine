@@ -600,13 +600,32 @@ async function boot() {
     (el('stop') as HTMLButtonElement).disabled = !preview;
     (el('step') as HTMLButtonElement).disabled = !preview?.sim.paused;
     el('hud').hidden = !preview;
-    if (preview) notify('WASD · drag to look · Shift run · Space jump · Esc stop');
+    if (preview)
+      notify(
+        'WASD · drag to look · Shift run · Space jump · Esc stop' +
+          (preview.props ? ' · H hide nearest prop · U restore' : ''),
+      );
+  }
+  function propSummary(s: { visible: number; total: number; resident: number; pending: number; failed: number }) {
+    return (
+      'Props ' +
+      s.visible +
+      '/' +
+      s.total +
+      ' · Cells ' +
+      s.resident +
+      ' · Pending ' +
+      s.pending +
+      (s.failed ? ' · Failed ' + s.failed : '') +
+      ' · '
+    );
   }
   function renderPose() {
     if (!preview) return;
     preview.cameraPose();
     const { ticks, player: p, paused } = preview.sim;
     el('hud').textContent =
+      (preview.props ? propSummary(preview.props.stats) : '') +
       (paused ? 'Paused' : 'Play') +
       ' · tick ' +
       ticks +
@@ -617,7 +636,7 @@ async function boot() {
     if (preview) preview.sim.paused = !preview.sim.paused;
     else {
       brush.off();
-      preview = new PlaySession(history.read(), models, canvas);
+      preview = new PlaySession(history.read(), models, canvas, (el('streamProps') as HTMLInputElement).checked);
       pipeline.setView(preview.scene, preview.camera);
     }
     controls();

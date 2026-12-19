@@ -39,3 +39,11 @@ The player follows the rendered terrain triangles. Static collider footprints bl
 An edit schedules an IndexedDB autosave after 400 ms. Wait for Autosaved locally before closing. Restore autosave reads the latest local draft, including referenced GLBs, into a fresh undo history. There is one slot per browser origin, shared by tabs. Reopen the same host and port. Browser storage can be cleared or unavailable.
 
 Export JSON before replacing a project or making an independent backup. Referenced GLBs are base64 encoded once per asset ID, adding roughly one third to binary size. Undo snapshots reference the model catalog. Unused imports stay in memory until another project opens. Legacy box scenes still load. Use the current editor for new component fields.
+
+### Stream props in Play
+
+Enable **Stream props** before starting Play. Walk to a standalone pine or rock and press **H** to hide the nearest eligible prop within 4 m. Press **U** to restore the last hidden prop. Hidden IDs survive leaving and returning to a cell. Stop discards the session edits. The HUD shows resident prop and cell counts.
+
+Play batches instances in 6 m cells around the player. A 5 × 5 window requests nearby cells and one extra ring retains loaded cells to reduce churn. Each tick allows two starts, two mounts and two queued releases, with four loads in flight. These are cell counts, so a dense cell can still take longer to build.
+
+This option streams rendering from an in-memory scene. Terrain, grouped objects, colliders, falling objects and imported models stay resident. The complete scene and simulation remain in memory.

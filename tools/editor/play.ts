@@ -1,3 +1,4 @@
+import { StreamedProps } from './streamedProps';
 import * as T from 'three/webgpu';
 import { SceneRuntime } from '../../src/experimental/runtime';
 import { flatPatch, groundAt } from '../../src/experimental/landscape';
@@ -15,7 +16,8 @@ export class PlaySession {
   private instances = new Map<string, T.Object3D>();
   private disposeInput = new AbortController();
   private mixers: T.AnimationMixer[] = [];
-  constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement) {
+  readonly props?: StreamedProps;
+  constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement, streamProps = false) {
     this.sim = new SceneRuntime(doc);
     this.scene.background = new T.Color(0x9fc2dc);
     this.ground = new Ground(this.scene);
@@ -23,7 +25,18 @@ export class PlaySession {
     const sun = new T.DirectionalLight(0xffffff, 3);
     sun.position.set(4, 7, 3);
     this.scene.add(sun, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6));
-    for (const n of doc.nodes) {
+    if (streamProps) {
+      const props = (this.props = new StreamedProps(doc, this.scene));
+      const player = this.sim.player;
+      this.sim.world.addSystem({
+        name: 'prop streaming',
+        fixedUpdate: () => props.tick(player.x, player.z),
+        dispose: () => props.dispose(),
+      });
+      props.tick(player.x, player.z);
+    }
+    const pinned = this.props ? doc.nodes.filter((n) => !this.props!.index.owns(n.id)) : doc.nodes;
+    for (const n of pinned) {
       const obj = createObject(n, models);
       if (obj.userData.handle) obj.userData.handle.visible = false;
       obj.position.fromArray(n.position);
@@ -39,17 +52,17 @@ export class PlaySession {
         }
       }
     }
-    for (const n of doc.nodes)
+    for (const n of pinned)
       (n.parent === null ? this.scene : this.instances.get(n.parent)!).add(this.instances.get(n.id)!);
     this.scene.updateMatrixWorld();
     const fixed = new Set<T.Object3D>();
-    for (const n of doc.nodes)
+    for (const n of pinned)
       if (n.collider || n.light) {
         let root = this.instances.get(n.id)!;
         while (root.parent && root.parent !== this.scene) root = root.parent;
         fixed.add(root);
       }
-    const drops = doc.nodes.flatMap((n) => {
+    const drops = pinned.flatMap((n) => {
       const obj = this.instances.get(n.id)!;
       if (!n.falling || n.parent !== null || fixed.has(obj)) return [];
       const bounds = new T.Box3().setFromObject(obj);
@@ -75,6 +88,10 @@ export class PlaySession {
       'keydown',
       (e) => {
         if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (this.props && !e.repeat && !this.sim.paused) {
+          if (e.code === 'KeyH') this.props.hideNearest(this.sim.player.x, this.sim.player.z);
+          if (e.code === 'KeyU') this.props.restoreLast();
+        }
         if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
           e.preventDefault();
           this.sim.keys.add(e.code);

@@ -6,20 +6,27 @@ const bulb = new T.OctahedronGeometry(0.14);
 const trunk = new T.CylinderGeometry(0.07, 0.13, 1, 8);
 const branches = new T.ConeGeometry(0.65, 1.65, 10);
 const rock = new T.DodecahedronGeometry(0.55);
+// Shared geometry is owned by this module. Cell teardown disposes only instance buffers and materials.
+const barkLocal = new T.Matrix4().makeTranslation(0, 0.5, 0);
+const crownLocal = new T.Matrix4().makeTranslation(0, 1.43, 0);
+const rockLocal = new T.Matrix4().makeScale(1.3, 0.7, 0.94).setPosition(0, 0.21, 0);
+export function propParts(
+  n: SceneNode,
+): { geometry: T.BufferGeometry; local: T.Matrix4; surface: T.MeshStandardMaterialParameters }[] {
+  return n.prop === 'pine'
+    ? [
+        { geometry: trunk, local: barkLocal, surface: { color: 0x684338 } },
+        { geometry: branches, local: crownLocal, surface: n.surface },
+      ]
+    : [{ geometry: rock, local: rockLocal, surface: n.surface }];
+}
 export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   if (n.prop) {
     const g = new T.Group();
-    if (n.prop === 'pine') {
-      const bark = new T.Mesh(trunk, new T.MeshStandardMaterial({ color: 0x684338 }));
-      bark.position.y = 0.5;
-      const crown = new T.Mesh(branches, new T.MeshStandardMaterial(n.surface));
-      crown.position.y = 1.43;
-      g.add(bark, crown);
-    } else {
-      const stone = new T.Mesh(rock, new T.MeshStandardMaterial(n.surface));
-      stone.scale.set(1.3, 0.7, 0.94);
-      stone.position.y = 0.21;
-      g.add(stone);
+    for (const part of propParts(n)) {
+      const child = new T.Mesh(part.geometry, new T.MeshStandardMaterial(part.surface));
+      child.applyMatrix4(part.local);
+      g.add(child);
     }
     g.userData.prop = true;
     return g;

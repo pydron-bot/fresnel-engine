@@ -191,10 +191,24 @@ try {
   assert.ok(snapshot.scene.terrain.heights.some((y) => y > -0.5));
   assert.ok(snapshot.scene.terrain.paint.some((c) => c >= 0));
   assert.equal(snapshot.scene.spawn.length, 2);
+  await page.check('#streamProps');
   await page.click('#play');
   await page.waitForFunction(
     () => Number(document.querySelector('#hud').textContent.match(/tick (\d+)/)[1]) >= 60,
   );
+  const waitProps = async (count) =>
+    page.waitForFunction(
+      (n) =>
+        document.querySelector('#hud').textContent.includes('Props ' + n + '/2') &&
+        document.querySelector('#hud').textContent.includes('Pending 0'),
+      count,
+    );
+  await waitProps(2);
+  await page.keyboard.press('h');
+  await waitProps(1);
+  await page.keyboard.press('u');
+  await waitProps(2);
+  console.log('Streamed props hide and restore verified');
   await page.click('#stop');
   const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
   assert.deepEqual(JSON.parse(await readFile(await after.path(), 'utf8')), snapshot);
