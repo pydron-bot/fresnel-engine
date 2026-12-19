@@ -109,7 +109,7 @@ try {
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const ui = document.getElementById('ui')!;
-roadmapCapture?.attachHud();
+if (params.get('metrics') === '1') roadmapCapture?.attachHud();
 const $ = (id: string) => document.getElementById(id)!;
 
 type State = 'menu' | 'playing' | 'paused' | 'watch';
@@ -308,16 +308,8 @@ function ensureDev(): Promise<void> {
   });
   return devLoading;
 }
-// Eagerly load dev tools only if requested via URL or saved overlays.
-const hasSavedOverlays = (() => {
-  try {
-    const s = localStorage.getItem('tethered.overlays');
-    return !!s && s !== '[]' && s !== '{}';
-  } catch {
-    return false;
-  }
-})();
-if (params.has('dev') || params.has('overlay') || hasSavedOverlays) void ensureDev();
+// Only restore saved overlays after explicitly opening the development tools.
+if (params.has('dev') || params.has('overlay')) void ensureDev();
 window.addEventListener('keydown', (e) => {
   if (devReal) return;
   if (e.code === 'F1' || e.code === 'Backquote' || e.code === 'F2' || e.code === 'F3' || e.code === 'F4' || e.code === 'F6' || e.code === 'F7' || e.code === 'F8') {

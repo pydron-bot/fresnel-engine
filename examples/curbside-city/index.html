@@ -16,10 +16,22 @@
         position: fixed;
         top: max(10px, env(safe-area-inset-top, 10px));
         left: max(10px, env(safe-area-inset-left, 10px));
-        z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+        z-index: 20; pointer-events: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
         /* The left half only: the ❚❚ pause button (#cs-hud .hud-pause, 44px) owns the top centre on every device. */
         max-width: calc(50vw - 34px - max(10px, env(safe-area-inset-left, 10px)));
       }
+      #topbar button { pointer-events: auto; touch-action: manipulation; }
+      body:not([data-engine-tools]) .engine-tool,
+      body:not([data-engine-tools]) #auto-btn:not(.auto-on) { display: none; }
+      #topbar .action svg { width: 22px; height: 22px; pointer-events: none; }
+      #topbar #view-btn { background: #104e91; border-color: #81ddff; }
+      #topbar .action:active { filter: brightness(1.3); }
+      body[data-device="touch"] #topbar .action {
+        width: 44px; height: 44px; flex: none; justify-content: center;
+        padding: 0; border-width: 2px; backdrop-filter: none;
+      }
+      body[data-device="touch"] #topbar .action span { display: none; }
+      body[data-device="touch"] #auto-btn { min-height: 44px; }
       .pill {
         background: rgba(9, 13, 24, 0.80); backdrop-filter: blur(10px);
         border: 1px solid rgba(56, 232, 255, 0.28); color: #eef4fc;
@@ -292,16 +304,27 @@
       </div>
     </div>
     <div id="topbar">
-      <button id="menu-btn" class="pill" type="button">☰ HUD</button>
-      <button id="pause-btn" class="pill" type="button">⏸ Pause / Modes</button>
-      <button id="map-btn" class="pill" type="button">🗺️ Map</button>
-      <button id="view-btn" class="pill" type="button">👁️ 1P (V)</button>
-      <button id="talk-btn" class="pill" type="button">💬 Talk (T)</button>
+      <button id="view-btn" class="pill action" type="button" aria-label="Switch camera" aria-keyshortcuts="V">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6.5h4L9 3.5h6l2 3h4a1 1 0 0 1 1 1V19a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7.5a1 1 0 0 1 1-1Z"/>
+          <circle cx="12" cy="13" r="4"/>
+        </svg>
+        <span>Camera (V)</span>
+      </button>
+      <button id="map-btn" class="pill action" type="button" aria-label="Map" aria-keyshortcuts="M"><span>Map (M)</span></button>
+      <button id="talk-btn" class="pill action" type="button" aria-label="Talk" aria-keyshortcuts="T">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 18a8 8 0 0 1-3-6C2 7 6 3 12 3s10 4 10 9-5 9-13 8l-6 2Z"/>
+          <path d="M7 10h10M7 14h7"/>
+        </svg>
+        <span>Talk (T)</span>
+      </button>
+      <button id="menu-btn" class="pill engine-tool" type="button">☰ HUD</button>
       <button id="auto-btn" class="pill" type="button">▶ Auto</button>
-      <button id="pad-btn" class="pill" type="button">🕹️ Pad</button>
-      <button id="debug-btn" class="pill" type="button">🐞 Debug</button>
-      <span id="mini-fps" class="pill">60 fps</span>
-      <span id="mini-heat" class="pill">☆☆☆☆☆</span>
+      <button id="pad-btn" class="pill engine-tool" type="button">🕹️ Pad</button>
+      <button id="debug-btn" class="pill engine-tool" type="button">🐞 Debug</button>
+      <span id="mini-fps" class="pill engine-tool">60 fps</span>
+      <span id="mini-heat" class="pill engine-tool">☆☆☆☆☆</span>
     </div>
     <div id="scanner-bar"></div>
     <div id="activity-card">
@@ -323,7 +346,7 @@
         <div id="pm-body"></div>
       </div>
     </div>
-    <div id="hud" data-scroll>
+    <div id="hud" class="engine-tool" data-scroll>
       <h1><span id="map-title-lbl">CURBSIDE · 1:1 Parity</span><span class="badge">v%VITE_APP_VERSION%</span></h1>
       <div id="stats">Initializing city…</div>
       <div id="scorebar">

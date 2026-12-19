@@ -467,6 +467,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const SPACING = 64;
   const curbsideAssetBase = new URL('../assets/curbside/', window.location.href).href;
   const urlParams = new URLSearchParams(window.location.search);
+  const engineTools = urlParams.get('fresneldev') === '1' || urlParams.get('debug') === '1';
+  document.body.toggleAttribute('data-engine-tools', engineTools);
   const skipFrontDoor =
     urlParams.has('play') ||
     urlParams.has('smoke') ||
@@ -1053,7 +1055,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const roadmapWeather = isRoadmapEnabled(window.location.search)
     ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
     : null;
-  const roadmapWeatherHud = roadmapWeather ? new RoadmapWeatherHud() : null;
+  const roadmapWeatherHud = roadmapWeather && urlParams.get('metrics') === '1' ? new RoadmapWeatherHud() : null;
   let lastRoadmapSnap: RoadmapWeatherSnapshot | null = roadmapWeather ? roadmapWeather.snapshot() : null;
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
@@ -3327,13 +3329,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
     },
   );
+  mapBtn.insertAdjacentHTML('afterbegin', ICONS.map);
   mapBtn.addEventListener('click', () => worldMap.toggle());
   const viewBtn = document.getElementById('view-btn')!;
   let firstPerson = false;
   function syncViewButton(): void {
-    const modeLabel = firstPerson ? '👁️ 1P (V)' : settings.cameraStyle === 'overhead' ? '🎥 Top-Down (V)' : '🚗 Chase (V)';
-    viewBtn.textContent = modeLabel;
-    viewBtn.classList.toggle('on', firstPerson || settings.cameraStyle === 'overhead');
+    const mode = firstPerson ? 'firstPerson' : settings.cameraStyle;
+    const label = firstPerson ? 'First-person' : mode === 'overhead' ? 'Top-down' : 'Chase';
+    viewBtn.dataset.mode = mode;
+    viewBtn.querySelector('span')!.textContent = `${label} (V)`;
+    viewBtn.setAttribute('aria-label', `Switch camera, current view ${label}`);
   }
   function setCameraMode(mode: 'overhead' | 'chase' | 'firstPerson'): void {
     firstPerson = mode === 'firstPerson';
@@ -3365,13 +3370,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function cycleCameraMode(): void {
     if (!firstPerson && settings.cameraStyle === 'overhead') {
       setCameraMode('chase');
-      showToast('🚗 Street Chase Camera (V to cycle)');
+      showToast('Chase camera');
     } else if (!firstPerson) {
       setCameraMode('firstPerson');
-      showToast('👁️ First-Person Cockpit / Street Cam (V to cycle)');
+      showToast('First-person camera');
     } else {
       setCameraMode('overhead');
-      showToast('🎥 Classic Curbside Overhead Camera (V to cycle)');
+      showToast('Top-down camera');
     }
   }
   syncViewButton();
@@ -3484,7 +3489,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   // Closed on touch screens: the panel would sit over the move stick's half (Original Curbside has no such panel).
   let menuOpen = !isCompact && !window.matchMedia?.('(pointer: coarse)').matches;
   function setMenuOpen(open: boolean): void {
+    if (!engineTools) open = false;
     menuOpen = open;
+    hudEl.inert = !open;
     hudEl.classList.toggle('hidden', !open);
     menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
     menuBtn.classList.toggle('on', open);
@@ -3668,7 +3675,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       setMenuOpen(false);
       delete document.body.dataset.pad;
       syncPadBtn();
-      showToast('Smart GPS Autopilot active — press WASD or Stop Auto to drive!');
+      showToast('Autopilot active — select Stop Auto to drive');
     }
   }
   autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
@@ -3717,23 +3724,25 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
 
   function syncScoreHud(): void {
-    if (cashEl) cashEl.textContent = `CASH: $${cash.toLocaleString()}`;
-    credEl.textContent = `CRED: ${cred}`;
     heat = wantedDirector.heat;
-    const stars = wantedDirector.stars;
-    const starStr = `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`;
-    heatEl.textContent = wantedDirector.witness
-      ? `HEAT: 📞 911 (${wantedDirector.witness.timer.toFixed(1)}s)`
-      : `HEAT: ${starStr}`;
-    miniHeatEl.textContent = wantedDirector.witness ? `📞 ${starStr}` : starStr;
-    const blinkOpacity =
-      stars > 0 && wantedDirector.state === 'searching'
-        ? (Math.sin(wantedDirector.blinkPhase) > -0.15 ? '1' : '0.35')
-        : '1';
-    heatEl.style.opacity = blinkOpacity;
-    miniHeatEl.style.opacity = blinkOpacity;
-    pkgsEl.textContent = `PKGS: ${foundPkgSet.size}/${packageDefs.length}`;
-    bestEl.textContent = `BEST: ${save.data.bestCred}`;
+    if (engineTools) {
+      if (cashEl) cashEl.textContent = `CASH: $${cash.toLocaleString()}`;
+      credEl.textContent = `CRED: ${cred}`;
+      const stars = wantedDirector.stars;
+      const starStr = `${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}`;
+      heatEl.textContent = wantedDirector.witness
+        ? `HEAT: 📞 911 (${wantedDirector.witness.timer.toFixed(1)}s)`
+        : `HEAT: ${starStr}`;
+      miniHeatEl.textContent = wantedDirector.witness ? `📞 ${starStr}` : starStr;
+      const blinkOpacity =
+        stars > 0 && wantedDirector.state === 'searching'
+          ? (Math.sin(wantedDirector.blinkPhase) > -0.15 ? '1' : '0.35')
+          : '1';
+      heatEl.style.opacity = blinkOpacity;
+      miniHeatEl.style.opacity = blinkOpacity;
+      pkgsEl.textContent = `PKGS: ${foundPkgSet.size}/${packageDefs.length}`;
+      bestEl.textContent = `BEST: ${save.data.bestCred}`;
+    }
     scoreHud?.update(scoreKeeper.score, save.data.bestCred, scoreKeeper.chainMult, scoreKeeper.lastFeed);
   }
   syncScoreHud();
@@ -4603,25 +4612,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       carModelBtn.textContent = `🚗 ${VEHICLE_ARCHETYPE_SPECS[arch].label}`;
       showToast(`🚗 Now driving ${VEHICLE_ARCHETYPE_SPECS[arch].label}!`);
     },
-    onUpdateSettings: (patch) => {
-      Object.assign(settings, patch);
-      save.save({ settings });
-      radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
-      audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
-      document.body.classList.toggle('crt-on', settings.crtFilter);
-      pad.setLeftHanded(settings.leftHanded);
-      pad.setSteering(settings.touchSteering);
-      controls.steering = settings.touchSteering;
-      frontDoorSettingsStore.update({
-        steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
-        leftHanded: settings.leftHanded,
-        musicVolume: settings.musicVol,
-        sfxVolume: settings.sfxVol,
-        screenFilter: settings.crtFilter,
-      });
-      applyLookSettings();
-      applyHandlingSettings();
-    },
+    onUpdateSettings: applyCurbsideSettingsPatch,
     onTalkChoice: (cit, idx) => {
       const opt = CURBSIDE_TALK_CHOICES[idx];
       if (!opt) return '';
@@ -4845,6 +4836,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   function applyCurbsideSettingsPatch(patch: Partial<CurbsideSettings>): void {
     Object.assign(settings, patch);
+    if (patch.cameraStyle) setCameraMode(patch.cameraStyle);
     save.save({ settings });
     radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
     audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
@@ -5069,7 +5061,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     parityModal.open('modes');
   });
 
-  document.getElementById('pause-btn')?.addEventListener('click', () => parityModal.toggle('modes'));
   // ❚❚ top centre (Original Curbside hud.ts): opens the 1:1 Pause overlay on a tap.
   csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
     if (!ended && !frontDoor.inTitle) frontDoor.openPause();
@@ -7816,10 +7807,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       hudTimer += dt;
       if (hudTimer > 0.14) {
         hudTimer = 0;
-        const st = pipeline.stats;
-        const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
-        miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
-        statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
+        if (engineTools) {
+          const st = pipeline.stats;
+          const fpsStr = `${(1000 / Math.max(1, emaMs)).toFixed(0)} fps`;
+          miniFpsEl.textContent = `${fpsStr} · ${cred} cr`;
+          statsEl.textContent = `${fpsStr} · ${emaMs.toFixed(1)} ms · ${st.draws} draws · ${(st.triangles / 1000).toFixed(0)}k tris · ${city.buildingCount} bldgs · ${traffic.agents.length} cars${glbModelsLoaded ? ' · GLB' : ''}`;
+        }
         spdValEl.textContent = `${Math.round(Math.abs(active.speed) * 3.6)}`;
         nitroFillEl.style.width = `${Math.round(nitro.charge * 100)}%`;
         // v6.2.1: the player's health (share of this life's max) and armour strip, on foot and driving; the car's
@@ -7867,6 +7860,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     } else if (urlParams.get('view') === 'chase') {
       setCameraMode('chase');
     }
+    syncViewButton();
     if (urlParams.get('tier') === 'phone') {
       pipeline.setQuality('phone', tierLook('phone'));
     }

@@ -2,7 +2,9 @@
 
 ## 7.51.0
 
-### Phone rendering budget for the Curbside weather demo
+### Clearer game controls and a smaller phone rendering budget
+- Switch Curbside cameras with the blue camera button or V. Camera, Map and Talk have fixed 44 × 44 touch targets. Use Pause → Story & Modes for the world hub.
+- Hide the engine toolbar and duplicate counters during play. Curbside and Tethered now offer optional readouts through the roadmap lab’s diagnostic links.
 - Cap the phone tier at 1.2 drawing-buffer pixels per CSS pixel in the opt-in weather demo. Add `&weatherQuality=full` for the prior resolution. The usual launch keeps its current settings.
 - Update the weather readout four times a second and remove its live backdrop blur. Ground contacts use the current weather snapshot. Weather and driving keep their simulation rates.
 - Set `maxPixelRatioByTier` in `GamePipeline.create` to bound a game's render resolution by quality tier.

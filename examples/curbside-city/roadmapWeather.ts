@@ -164,7 +164,7 @@ export function applyRoadConditionsAfterSky(sky: RainLitSky, snap: RoadmapWeathe
   sky.sun.shadow.intensity = Math.min(1, sky.shadowStrength * snap.shadow);
 }
 
-/** Compact, mobile-safe live readout pill for `?roadmap=1`. */
+/** Compact, mobile-safe live readout pill for `?roadmap=1&metrics=1`. */
 export class RoadmapWeatherHud {
   readonly el: HTMLDivElement;
   private readonly line: HTMLSpanElement;

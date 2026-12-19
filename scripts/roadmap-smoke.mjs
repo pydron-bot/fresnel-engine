@@ -152,7 +152,7 @@ try {
       ['tethered', 'autoplay=1', '#roadmap-capture-hud', /[1-9]\d* calls/],
       ['curbside-city', 'demo=auto', '#roadmap-weather-hud', /t[1-9]\d{2,} · rain/],
     ]) {
-      await page.goto(base + name + '/index.html?roadmap=1&tier=phone&' + params + backend);
+      await page.goto(base + name + '/index.html?roadmap=1&metrics=1&tier=phone&' + params + backend);
       await page.waitForFunction(
         ([selector, pattern]) => new RegExp(pattern).test(document.querySelector(selector)?.textContent ?? ''),
         [selector, rx.source],

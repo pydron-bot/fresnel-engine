@@ -1,7 +1,7 @@
 // Compare the same third-person autopilot route in two phone weather modes.
 // Uses the installed Chromium and local GPU. Touch emulation does not reproduce mobile GPU performance.
 import assert from 'node:assert/strict';
-import { chromium } from 'playwright';
+import { chromium, devices } from 'playwright';
 import { preview } from 'vite';
 
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } });
@@ -20,6 +20,7 @@ try {
   const pixels = [];
   for (const mode of ['full', 'balanced']) {
     const page = await browser.newPage({
+      userAgent: devices['iPhone 15 Pro'].userAgent,
       viewport: { width: 852, height: 393 },
       isMobile: true,
       hasTouch: true,

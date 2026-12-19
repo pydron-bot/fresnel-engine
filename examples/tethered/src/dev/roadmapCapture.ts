@@ -160,7 +160,7 @@ export class RoadmapCapture {
   }
 }
 
-/** Compact, mobile-safe live readout pill for `?roadmap=1`. */
+/** Compact, mobile-safe live readout pill for `?roadmap=1&metrics=1`. */
 export class RoadmapCaptureHud {
   readonly el: HTMLDivElement;
   private readonly line1: HTMLSpanElement;
