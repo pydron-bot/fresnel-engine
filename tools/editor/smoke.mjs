@@ -45,11 +45,17 @@ try {
   await y.fill('5');
   await y.press('Enter');
   await y.blur();
+  await page.click('#fall');
   await page.click('#play');
+  await page.keyboard.down('w');
+  await page.waitForFunction(() => Number(document.querySelector('#hud').textContent.split(' / ').pop()) < 4.9);
+  await page.keyboard.up('w');
   await page.click('#play');
-  const before = Number((await page.textContent('#msg')).split(' ').pop());
+  const tick = async () => Number((await page.textContent('#hud')).match(/tick (\d+)/)[1]);
+  const before = await tick();
   await page.click('#step');
-  assert.equal(await page.textContent('#msg'), 'Gravity · tick ' + (before + 1));
+  assert.equal(await tick(), before + 1);
+  console.log('Runtime movement, pause and step verified');
   await page.click('#stop');
   assert.equal(await y.inputValue(), '5');
   // Generate a self-contained triangle without committing a binary fixture.
@@ -168,6 +174,31 @@ try {
   await page.waitForFunction(
     () => document.querySelector('canvas').clientWidth === document.querySelector('main').clientWidth,
   );
+  const canvas = page.locator('canvas');
+  const viewport = await canvas.boundingBox();
+  const point = { x: viewport.width / 2, y: viewport.height / 2 };
+  for (const mode of ['raise', 'paint', 'pine', 'rock', 'spawn']) {
+    await page.selectOption('#brush', mode);
+    await canvas.click({ position: point });
+  }
+  await page.click('#done');
+  assert.equal(await nodes.count(), 7);
+  await page.click('#undo');
+  await page.click('#redo');
+  const [saved] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  const { readFile } = await import('node:fs/promises');
+  const snapshot = JSON.parse(await readFile(await saved.path(), 'utf8'));
+  assert.ok(snapshot.scene.terrain.heights.some((y) => y > -0.5));
+  assert.ok(snapshot.scene.terrain.paint.some((c) => c >= 0));
+  assert.equal(snapshot.scene.spawn.length, 2);
+  await page.click('#play');
+  await page.waitForFunction(
+    () => Number(document.querySelector('#hud').textContent.match(/tick (\d+)/)[1]) >= 60,
+  );
+  await page.click('#stop');
+  const [after] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  assert.deepEqual(JSON.parse(await readFile(await after.path(), 'utf8')), snapshot);
+  console.log('Terrain, props, spawn and authored scene isolation verified');
   assert.deepEqual(errors, []);
   console.log('WebGL editor smoke passed');
 } finally {

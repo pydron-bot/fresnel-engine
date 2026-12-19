@@ -209,11 +209,32 @@
       border-top: 1px solid #303743;
       margin: 20px 0;
     }
+    #hud {
+      position: absolute;
+      bottom: 16px;
+      left: 16px;
+      z-index: 3;
+      background: #11161edd;
+      color: white;
+      border-radius: 6px;
+      padding: 8px 12px;
+      font: 12px monospace;
+    }
+    #play {
+      background: #73dfc5;
+      color: #10332a;
+    }
+    #play:disabled {
+      opacity: 0.5;
+    }
+    #brush {
+      border-color: #579586;
+    }
   </style>
   <header>
     <strong><span>◩</span> FRESNEL</strong><button id="undo">Undo</button><button id="redo">Redo</button
     ><button id="open">Open</button><button id="save">Export</button
-    ><input hidden type="file" id="file" accept=".json" /> <button id="play">Gravity preview</button
+    ><input hidden type="file" id="file" accept=".json" /> <button id="play">▶ Play</button
     ><button id="step" disabled>Step</button><button id="stop" disabled>Stop</button>
   </header>
   <aside>
@@ -230,6 +251,26 @@
     <div class="row"><button id="group">Group</button><button id="root">To root</button></div>
     <div id="nodes"></div>
     <hr />
+    <h2>World</h2>
+    <select id="brush" aria-label="World tool">
+      <option value="">Select and orbit</option>
+      <optgroup label="Terrain">
+        <option value="raise">Raise</option>
+        <option value="lower">Lower</option>
+        <option value="smooth">Smooth</option>
+        <option value="flatten">Flatten to first point</option>
+        <option value="paint">Paint color</option>
+      </optgroup>
+      <optgroup label="Place">
+        <option value="pine">Pine</option>
+        <option value="rock">Rock</option>
+        <option value="spawn">Player spawn</option>
+      </optgroup>
+    </select>
+    <label>Radius (m)<input id="radius" type="range" min="0.5" max="6" value="2" step="0.5" /></label>
+    <label>Paint<input id="pigment" type="color" value="#b48a56" /></label>
+    <button id="done">Finish · Esc</button>
+    <hr />
     <h2>Assets</h2>
     <button id="inspect">Import GLB…</button><input hidden type="file" id="glb" accept=".glb" />
     <p id="meta"></p>
@@ -239,6 +280,7 @@
     <div id="draft"></div>
   </aside>
   <main>
+    <div id="hud" hidden></div>
     <nav aria-label="Transform tools">
       <button id="translate">Move</button><button id="rotate">Rotate</button><button id="scale">Scale</button
       ><button id="focus">Frame</button><button id="snap" aria-pressed="false">Snap</button>

@@ -1,0 +1,116 @@
+import * as T from 'three/webgpu';
+import { SceneRuntime } from '../../src/experimental/runtime';
+import { flatPatch, groundAt } from '../../src/experimental/landscape';
+import type { SceneDocument } from '../../src/experimental/scene';
+import { createObject, releaseObject } from './parts';
+import type { ModelCatalog } from './models';
+import { Ground } from './ground';
+
+/** Build a separate render graph and ECS. Library geometry, textures and materials are shared read-only. */
+export class PlaySession {
+  readonly scene = new T.Scene();
+  readonly camera = new T.PerspectiveCamera(65, 1, 0.04, 500);
+  readonly sim: SceneRuntime;
+  private ground: Ground;
+  private instances = new Map<string, T.Object3D>();
+  private disposeInput = new AbortController();
+  private mixers: T.AnimationMixer[] = [];
+  constructor(doc: SceneDocument, models: ModelCatalog, canvas: HTMLCanvasElement) {
+    this.sim = new SceneRuntime(doc);
+    this.scene.background = new T.Color(0x9fc2dc);
+    this.ground = new Ground(this.scene);
+    this.ground.sync(doc.terrain ?? flatPatch());
+    const sun = new T.DirectionalLight(0xffffff, 3);
+    sun.position.set(4, 7, 3);
+    this.scene.add(sun, new T.HemisphereLight(0xeaf3ff, 0x8392a6, 1.6));
+    for (const n of doc.nodes) {
+      const obj = createObject(n, models);
+      if (obj.userData.handle) obj.userData.handle.visible = false;
+      obj.position.fromArray(n.position);
+      obj.quaternion.fromArray(n.rotation);
+      obj.scale.fromArray(n.scale);
+      this.instances.set(n.id, obj);
+      if (n.model) {
+        const clip = models.clips(n.model)[0];
+        if (clip) {
+          const mixer = new T.AnimationMixer(obj.children[0]);
+          mixer.clipAction(clip).play();
+          this.mixers.push(mixer);
+        }
+      }
+    }
+    for (const n of doc.nodes)
+      (n.parent === null ? this.scene : this.instances.get(n.parent)!).add(this.instances.get(n.id)!);
+    this.scene.updateMatrixWorld();
+    const fixed = new Set<T.Object3D>();
+    for (const n of doc.nodes)
+      if (n.collider || n.light) {
+        let root = this.instances.get(n.id)!;
+        while (root.parent && root.parent !== this.scene) root = root.parent;
+        fixed.add(root);
+      }
+    const drops = doc.nodes.flatMap((n) => {
+      const obj = this.instances.get(n.id)!;
+      if (!n.falling || n.parent !== null || fixed.has(obj)) return [];
+      const bounds = new T.Box3().setFromObject(obj);
+      if (bounds.isEmpty()) return [];
+      const center = bounds.getCenter(new T.Vector3());
+      const dist = Math.max(0, bounds.min.y - groundAt(doc.terrain, center.x, center.z));
+      const hit = this.sim.collision.raycast3D(center.x, bounds.min.y, center.z, 0, -1, 0, dist);
+      return [{ obj, vy: 0, floor: obj.position.y - (hit?.dist ?? dist) }];
+    });
+    this.sim.world.addSystem({
+      name: 'animation and gravity',
+      fixedUpdate: (dt) => {
+        for (const mixer of this.mixers) mixer.update(dt);
+        for (const b of drops) {
+          b.vy -= 9.81 * dt;
+          b.obj.position.y = Math.max(b.floor, b.obj.position.y + dt * b.vy);
+          if (b.obj.position.y === b.floor) b.vy = 0;
+        }
+      },
+    });
+    const opts = { signal: this.disposeInput.signal };
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'Space', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+          e.preventDefault();
+          this.sim.keys.add(e.code);
+        }
+      },
+      opts,
+    );
+    window.addEventListener('keyup', (e) => this.sim.keys.delete(e.code), opts);
+    window.addEventListener('blur', () => this.sim.keys.clear(), opts);
+    canvas.addEventListener(
+      'pointermove',
+      (e) => {
+        if (this.sim.paused || !(e.buttons & 1)) return;
+        const p = this.sim.player;
+        p.yaw -= e.movementX * 0.005;
+        p.pitch = T.MathUtils.clamp(p.pitch - e.movementY * 0.005, -1.45, 1.45);
+      },
+      opts,
+    );
+    this.cameraPose();
+  }
+  cameraPose() {
+    const p = this.sim.player;
+    this.camera.position.set(p.x, p.y + 1.6, p.z);
+    this.camera.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+  }
+  dispose() {
+    this.disposeInput.abort();
+    for (const m of this.mixers) {
+      m.stopAllAction();
+      m.uncacheRoot(m.getRoot());
+    }
+    this.sim.dispose();
+    for (const o of this.instances.values()) o.removeFromParent();
+    for (const o of this.instances.values()) releaseObject(o);
+    this.ground.dispose();
+    this.scene.clear();
+  }
+}

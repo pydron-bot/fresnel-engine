@@ -15,16 +15,26 @@ The viewport uses Fresnel GamePipeline with the phone quality preset. The host p
 
 ## Build a scene
 
-1. Add a box or import a self-contained GLB. The default scene and materials are preserved. Choose its thumbnail to place another instance. Models with external resources or optional compression decoders are unsupported. Animation clips are catalogued without playback. Use localhost or HTTPS for UUID support.
+1. Add a box or import a self-contained GLB. The default scene and materials are preserved. Choose its thumbnail to place another instance. Models with external resources or optional compression decoders are unsupported. Play mode loops the first embedded animation clip per model. Use localhost or HTTPS for UUID support.
 2. Click a row or object. Hold Shift, Ctrl or Command to toggle additional selections. Group, duplicate, delete and reparent operate on selected subtrees. The inspector and gizmo edit the active object. Group first to transform several together.
 3. Rename through Object name. Drag a row onto another row, choose Parent or use To root. These operations preserve world transforms. Parenting that requires shear is rejected. Undo restores deleted subtrees.
 4. Drag to orbit and scroll to zoom. W, E and R choose move, rotate and scale. F frames the selection. Snap uses 0.25 world units, 15 degrees and 0.1 scale increments. Escape cancels a drag. Numeric values in the inspector are local to the parent.
 5. Choose point, directional or spot and add a light. Edit its tint and intensity. Directional and spot lights aim down local Y. The editor also supplies fixed working lights.
 6. Add a box collider to a box or model. Its size and offset are local. The amber outline shows the actual world-axis-aligned bounds used by CollisionWorld, including the effect of rotation and parent transforms.
 
-## Preview and persistence
+## Shape the world
 
-Raise an object above a different static collider and start Gravity preview. Each movable root drops at 60 fixed ticks per second. A downward ray through the center of its bounding box selects the support height. Roots containing any collider or light stay fixed. This preview does not resolve moving-body contacts, edge overlap or lateral motion. Pause, single-step or stop. Stopping restores authored transforms. Saving during preview exports the authored state.
+Choose a tool under World. The terrain covers a centered 40 × 40 m patch with 64 subdivisions per axis. Raise, lower, smooth, flatten or paint by dragging. Flatten samples the first point of each stroke. The radius slider is measured in meters. Paint sets vertex color. Release to record one undoable stroke. Escape or Finish returns to object editing. The default terrain height is −0.5 m.
+
+Click with Pine or Rock to plant a selectable prop. Set the arrival point with Player spawn. The arrow faces toward negative Z. Props keep their authored positions if you sculpt beneath them later. Add colliders separately to make them block movement.
+
+## Play
+
+Play builds an independent scene, camera, GameWorld and 60 Hz EngineLoop. Walk with WASD, run with left Shift, jump with Space and look around by dragging or using the left and right arrows. Pause, advance one tick with Step, then Resume or Stop. Escape also stops. The HUD shows simulation tick and player coordinates. Stop discards the runtime world. Export always reads authored data.
+
+The player follows the rendered terrain triangles. Static collider footprints block lateral movement regardless of their vertical extent. Player position is limited to the patch. Roots with gravity enabled drop onto the ground or static supports sampled by a center ray. Roots containing a collider or light stay fixed. This experimental runtime does not simulate dynamic body-to-body contact or execute user scripts.
+
+## Persistence
 
 An edit schedules an IndexedDB autosave after 400 ms. Wait for Autosaved locally before closing. Restore autosave reads the latest local draft, including referenced GLBs, into a fresh undo history. There is one slot per browser origin, shared by tabs. Reopen the same host and port. Browser storage can be cleared or unavailable.
 

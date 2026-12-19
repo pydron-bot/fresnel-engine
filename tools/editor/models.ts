@@ -33,6 +33,9 @@ export class ModelCatalog {
     this.assets.set(id, asset);
     return info;
   }
+  clips(id: string) {
+    return this.library.getAnimations(id);
+  }
   instance(id: string) {
     const model = this.library.cloneSkinned(id);
     if (!model) throw Error('Missing model ' + id);

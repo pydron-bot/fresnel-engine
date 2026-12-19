@@ -11,9 +11,12 @@ import { type Project } from '../../src/experimental/project';
 import { createObject, releaseObject } from './parts';
 import { saveDraft, loadDraft } from './autosave';
 import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
+import { PlaySession } from './play';
+import { brushTools } from './brush';
 async function boot() {
   let models = new ModelCatalog();
   let busy = false;
+  let preview: PlaySession | null = null;
 
   const el = (id: string) => document.getElementById(id)!;
   const view = document.querySelector('main')!;
@@ -334,7 +337,10 @@ async function boot() {
     refresh();
   }
   function refresh() {
-    const { nodes } = history.read();
+    const doc = history.read();
+    const { nodes } = doc;
+    brush.sync(doc);
+    grid.visible = !doc.terrain && !brush.active();
     if (!nodes.some((n) => n.id === selected)) selected = nodes[0]?.id ?? '';
     picks = new Set([...picks].filter((id) => nodes.some((n) => n.id === id)));
     if (selected && !picks.has(selected)) choose(selected);
@@ -361,7 +367,7 @@ async function boot() {
     if (!selected) return;
     world.updateMatrixWorld();
     selection.box.setFromObject(meshes.get(selected)!);
-    gizmo.attach(meshes.get(selected)!);
+    if (!brush.active()) gizmo.attach(meshes.get(selected)!);
     const node = nodes.find((n) => n.id === selected)!;
     function heading(text: string) {
       const h = document.createElement('h2');
@@ -422,6 +428,19 @@ async function boot() {
       return;
     }
     if (node.group) return;
+    if (node.parent === null && !node.collider) {
+      const fall = document.createElement('button');
+      fall.id = 'fall';
+      fall.textContent = node.falling ? 'Gravity on · disable' : 'Enable gravity on Play';
+      fall.onclick = () =>
+        guard(() =>
+          edit((doc) => {
+            const n = doc.nodes.find((n) => n.id === selected)!;
+            n.falling = !n.falling;
+          }),
+        );
+      panel.append(fall);
+    }
     heading('Static collision');
     const toggle = document.createElement('button');
     toggle.id = 'collider';
@@ -526,6 +545,19 @@ async function boot() {
       }
     };
   }
+  const brush = brushTools(world, camera, canvas, {
+    read: () => history.read(),
+    blocked: () => busy || !!preview,
+    commit: (fn) => guard(() => edit(fn)),
+    mode: (on) => {
+      orbit.enabled = !on;
+      gizmo.enabled = !on;
+      if (on) gizmo.detach();
+      else if (selected) gizmo.attach(meshes.get(selected)!);
+      grid.visible = !on && !history.read().terrain;
+      notify(on ? 'Drag to sculpt or click to place · Esc to finish' : 'Select and orbit');
+    },
+  });
   const ray = new T.Raycaster();
   let down = new T.Vector2();
   canvas.addEventListener(
@@ -537,7 +569,7 @@ async function boot() {
     true,
   );
   canvas.onpointerup = (e) => {
-    if (preview || manipulating || busy) return;
+    if (preview || manipulating || busy || brush.active()) return;
     if (down.distanceTo(new T.Vector2(e.clientX, e.clientY)) > 4) return;
     const b = canvas.getBoundingClientRect();
     ray.setFromCamera(
@@ -557,71 +589,57 @@ async function boot() {
     }
   };
 
-  // Isolated floor-drop preview. Root groups move as rigid units without inter-object collisions.
-  interface Drop {
-    mesh: T.Object3D;
-    floor: number;
-    velocity: number;
-  }
-  let preview: { bodies: Drop[]; tick: number; paused: boolean; last: number; remainder: number } | null = null;
-  function updateControls() {
-    for (const id of ['undo', 'redo', 'open', 'add', 'inspect', 'duplicate'])
-      (el(id) as HTMLButtonElement).disabled = !!preview;
+  function controls() {
+    for (const id of ['undo', 'redo', 'open']) (el(id) as HTMLButtonElement).disabled = !!preview;
     document.querySelector('aside')!.inert = !!preview;
-    for (const h of outlines) h.visible = !preview;
-    if (preview) gizmo.detach();
-    document.querySelector('nav')!.inert = !!preview;
-    el('nodes').inert = el('props').inert = !!preview;
-    el('play').textContent = preview ? (preview.paused ? 'Resume' : 'Pause') : 'Gravity preview';
+    document.querySelector('nav')!.hidden = !!preview;
+    document.querySelector('nav')!.style.display = preview ? 'none' : 'flex';
+    el('props').inert = !!preview;
+    orbit.enabled = gizmo.enabled = !preview;
+    el('play').textContent = preview ? (preview.sim.paused ? 'Resume' : 'Pause') : '▶ Play';
     (el('stop') as HTMLButtonElement).disabled = !preview;
-    (el('step') as HTMLButtonElement).disabled = !preview?.paused;
-    selection.visible = !preview && !!selected;
-    if (preview) notify('Gravity · tick ' + preview.tick);
+    (el('step') as HTMLButtonElement).disabled = !preview?.sim.paused;
+    el('hud').hidden = !preview;
+    if (preview) notify('WASD · drag to look · Shift run · Space jump · Esc stop');
   }
-  function tick() {
+  function renderPose() {
     if (!preview) return;
-    for (const b of preview.bodies) {
-      b.velocity -= 9.81 / 60;
-      b.mesh.position.y = Math.max(b.floor, b.mesh.position.y + b.velocity / 60);
-      if (b.mesh.position.y === b.floor) b.velocity = 0;
-    }
-    notify('Gravity · tick ' + ++preview.tick);
+    preview.cameraPose();
+    const { ticks, player: p, paused } = preview.sim;
+    el('hud').textContent =
+      (paused ? 'Paused' : 'Play') +
+      ' · tick ' +
+      ticks +
+      ' · ' +
+      [p.x, p.y, p.z].map((v) => v.toFixed(2)).join(' / ');
   }
   el('play').onclick = () => {
-    if (preview) {
-      preview.paused = !preview.paused;
-      preview.last = performance.now();
-    } else {
-      const fixed = new Set<T.Object3D>();
-      for (const n of history.read().nodes) {
-        if (!n.collider && !n.light) continue;
-        let root = meshes.get(n.id)!;
-        while (root.parent && root.parent !== world) root = root.parent;
-        fixed.add(root);
-      }
-      const bodies: Drop[] = [];
-      for (const mesh of meshes.values()) {
-        if (mesh.parent !== world || fixed.has(mesh)) continue;
-        const bounds = new T.Box3().setFromObject(mesh);
-        if (bounds.isEmpty()) continue;
-        const center = bounds.getCenter(new T.Vector3());
-        const drop = Math.max(0, bounds.min.y + 0.5);
-        const hit = collisions.world.raycast3D(center.x, bounds.min.y, center.z, 0, -1, 0, drop);
-        bodies.push({ mesh, velocity: 0, floor: mesh.position.y - (hit?.dist ?? drop) });
-      }
-      preview = { bodies, tick: 0, paused: false, last: performance.now(), remainder: 0 };
+    if (preview) preview.sim.paused = !preview.sim.paused;
+    else {
+      brush.off();
+      preview = new PlaySession(history.read(), models, canvas);
+      pipeline.setView(preview.scene, preview.camera);
     }
-    updateControls();
+    controls();
+    renderPose();
   };
   el('step').onclick = () => {
-    if (preview?.paused) tick();
+    if (preview?.sim.paused) {
+      preview.sim.step();
+      renderPose();
+    }
   };
   el('stop').onclick = () => {
+    if (!preview) return;
+    pipeline.setView(world, camera);
+    preview.dispose();
     preview = null;
-    refresh();
-    updateControls();
+    controls();
     notify('Restored authored scene');
   };
+  window.addEventListener('keydown', (e) => {
+    if (preview && e.key === 'Escape') el('stop').click();
+  });
   const capture = new ScopeCapture('submit');
   async function start() {
     let last = performance.now();
@@ -637,16 +655,10 @@ async function boot() {
     notify('Orbit · drag    Zoom · scroll');
     let frame = 0;
     renderer.setAnimationLoop(() => {
-      if (preview && !preview.paused) {
-        const now = performance.now();
-        preview.remainder += Math.min(0.1, (now - preview.last) / 1000);
-        preview.last = now;
-        while (preview.remainder >= 1 / 60) {
-          tick();
-          preview.remainder -= 1 / 60;
-        }
-      }
-      orbit.update();
+      if (preview) {
+        preview.sim.advance(performance.now());
+        renderPose();
+      } else orbit.update();
       const t = performance.now();
       pipeline.render(Math.min(0.1, (t - last) / 1000));
       last = t;
@@ -659,6 +671,8 @@ async function boot() {
   window.addEventListener('pagehide', (event) => {
     if (!event.persisted) {
       renderer.setAnimationLoop(null);
+      preview?.dispose();
+      brush.dispose();
       pipeline.dispose();
       models.dispose();
     }
