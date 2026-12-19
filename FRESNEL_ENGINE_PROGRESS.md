@@ -167,11 +167,11 @@ Existing weights and defaults were **preserved unchanged** because no candidate 
 
 Zero floor tunneling across all 96 runs (`minY = 0.110 m`). Under extreme `100–140 N·s` pushes, head impact p90 exceeds 4.5 m/s in `assisted` (4.98), `strict_proc` (6.50), and `strict_learned` (6.63).
 
-### Experiment 3 — Recovery Ladder (`n = 12/pose/mode`, seeds `30001..30012`)
+### Experiment 3 — Recovery Ladder *(SUPERSEDED — malformed upright `setupStartPose` with headY=1.64 m, anchor residual 0.862 m; see Follow-up Sec 1 below)*
 - `assisted`: `12/12` `init` / `rose` / `handoff` / `hold2s` across all 5 poses (`squat 836 J`, `supine 1604 J`, `kneel 2366 J`, `sideL 3065 J`, `prone 3249 J`).
 - `reduced_0.5`: `12/12` only on `kneel` (`1610 J`); `0/12 hold2s` on `squat/sideL/prone/supine` (burns `3589–5253 J`).
 - `strict_proc`: `0/12 handoff`, `0/12 hold2s` across all 5 poses (`0 J`).
-- `strict_learned`: `12/12 handoff` on `squat`, `kneel`, and `supine` (`0/12` on `sideL`/`prone`) at `0 J`, but **`0/12 hold2s`** — post-handoff state exits the learned balance controller's basin within 2 s.
+- `strict_learned`: `12/12 handoff` on `squat`, `kneel`, and `supine` (`0/12` on `sideL`/`prone`) at `0 J`, but **`0/12 hold2s`** — post-handoff state exits the learned balance controller's basin within 2 s. *(INVALIDATED for `kneel`/`supine`: corrected valid poses give `0/24` handoff on both.)*
 
 ## M5 — Longer-Term DMS Integration Checks (`2d64e3e`)
 
@@ -213,3 +213,16 @@ Host: Linux x64, 6 cores (`Intel(R) Core(TM) i5-8500T @ 2.10 GHz`), Node `v20.20
 4. **Head impact under extreme pushes (`100–140 N·s`):** `headImpactSpeed` p90 is `4.98 m/s` (assisted) / `6.50–6.63 m/s` (zero assist); refine protective arm/chin-tuck response.
 5. **Baseline refresh (optional, reviewed migration):** `docs/dms-realism-baseline.json` predates M2b coverage fields (`complete`, `diagnostic`, `status`, `riseAttempts`/`riseFailures`).
 6. **Hardware GPU tests (E3):** Run `GamePipeline` rapid settings / context-loss / repeated create-release checks on real WebGPU and iOS Safari WebGL 2 hardware.
+
+---
+
+## Independent Review Follow-Up (`fix/dms-followup`, base `d148122`)
+
+### Section 1 — Rebuilt Recovery Experiment (`scripts/dms-recovery-eval.ts`)
+- **Confirmed reviewer finding:** Old `setupStartPose` left the head at `1.640 m` with `0.862 m` joint-anchor residual and fell `-0.301` to `-0.316 m` on tick 1 (`validateStartPose` rejects all 5 legacy poses in `tests/dmsRecoveryEval.test.ts`).
+- **Corrected protocol (`n = 24/pose/mode`, seeds `30001..30024`, 864 records saved to scratch `followup/sec1-recovery.json`):** Uses `resetToGetUpPose` + flexion diversity + genuine `settledFall` cohort; verifies finite state, anchor residual `<= 0.06 m`, probe clearance, contacts, and pose orientation *after* `dms.reset(pelvisHeadingYaw)` and before command. Separates `forced` vs `auto`, first handoff (`hOff1`), unbroken immediate 2 s hold (`hold2s_1`), eventual recovery (`later2s`), attempts, re-falls, timeouts, and failures.
+- **Corrected findings (weights & defaults unchanged):**
+  - `assisted`: `24/24` `hOff1` / `hold2s_1` / `later2s` across all 7 forced poses (`1360–1656 J` med — roughly half the old malformed fixture's `3065–3249 J`!) and all 5 auto cohorts (`1303–1717 J` med; `sideL` auto had 1 retry/refall; `supine` forced had 5 upright timeouts; `settledFall` forced had 3 upright timeouts, auto had 1).
+  - `strict_proc`: `0/24` `hOff1` / `hold2s_1` on every forced (`24/24` fail) and auto (`72/72` fail) cohort (`0 J`).
+  - `strict_learned`: **ONLY `squat` forced achieved handoff (`24/24 hOff1`, `0/24 hold2s_1`, `0` fail, `0 J`).** `kneel`, `sideL`, `sideR`, `prone`, `supine`, and `settledFall` all scored **`0/24 hOff1` (`24/24` fail forced, `72/72` fail auto)**. Prior M4 `12/12 handoff` claims on `kneel` and `supine` were **artifacts of the malformed upright fixture**.
+- Repro: `npx vite-node scripts/dms-recovery-eval.ts` and `npm test -- tests/dmsRecoveryEval.test.ts` (2/2 passed).
