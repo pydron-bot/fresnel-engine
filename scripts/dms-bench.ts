@@ -87,23 +87,30 @@ function stressTest10k() {
   const rand = seededRandom(77777);
   let nans = 0;
   let explosions = 0;
-  let tunnels = 0;
-  let minY = Infinity;
+  let shapeTunnels = 0;
+  let pushCount = 0;
+  let shotCount = 0;
+  let minCenterY = Infinity;
+  let minShapeY = Infinity;
   let maxSpeed = 0;
   const dir = new THREE.Vector3();
+  const pv = new THREE.Vector3();
 
   const t0 = performance.now();
   for (let f = 0; f < 10_000; f++) {
+    // Non-overlapping schedules (Follow-up Sec 3: old `f % 360 === 240` was shadowed by `f % 180 === 60`).
     if (f % 180 === 60) {
       const a = rand() * Math.PI * 2;
       const mag = 10 + rand() * 85;
       rig.applyImpulseAtBody(B.CHEST, dir.set(Math.sin(a) * mag, rand() * 12, Math.cos(a) * mag));
-    } else if (f % 360 === 240) {
+      pushCount++;
+    } else if (f % 360 === 150) {
       dms.send('shot', {
         bodyIndex: Math.floor(rand() * B.COUNT),
         dir: dir.set(rand() - 0.5, rand() * 0.2, rand() - 0.5).normalize(),
         impulse: 15 + rand() * 45,
       });
+      shotCount++;
     }
     dms.step(DT, FLAT);
     for (let i = 0; i < rig.bodies.length; i++) {
@@ -111,16 +118,39 @@ function stressTest10k() {
       if (!Number.isFinite(b.pos.x + b.pos.y + b.pos.z + b.quat.x + b.quat.y + b.quat.z + b.quat.w + b.vel.x + b.vel.y + b.vel.z)) {
         nans++;
       }
-      if (b.pos.y < minY) minY = b.pos.y;
-      if (b.pos.y < -0.2) tunnels++;
+      if (b.pos.y < minCenterY) minCenterY = b.pos.y;
+      if (b.probes.length) {
+        for (const [lx, ly, lz, r] of b.probes) {
+          pv.set(lx, ly, lz).applyQuaternion(b.quat).add(b.pos);
+          const clearance = pv.y - r;
+          if (clearance < minShapeY) minShapeY = clearance;
+          if (clearance < -0.2) shapeTunnels++;
+        }
+      } else {
+        const r = Math.min(b.halfSize.x, b.halfSize.y, b.halfSize.z);
+        const clearance = b.pos.y - r;
+        if (clearance < minShapeY) minShapeY = clearance;
+        if (clearance < -0.2) shapeTunnels++;
+      }
       const sp = b.vel.length();
       if (sp > maxSpeed) maxSpeed = sp;
       if (sp > 60) explosions++;
     }
   }
   const elapsed = (performance.now() - t0) / 1000;
-  console.log({ steps: 10_000, elapsedS: +elapsed.toFixed(2), nans, explosions, tunnels, minY: +minY.toFixed(4), maxSpeed: +maxSpeed.toFixed(2) });
-  if (nans || explosions || tunnels) process.exitCode = 1;
+  console.log({
+    steps: 10_000,
+    elapsedS: +elapsed.toFixed(2),
+    pushCount,
+    shotCount,
+    nans,
+    explosions,
+    shapeTunnels,
+    minCenterY: +minCenterY.toFixed(4),
+    minShapeY: +minShapeY.toFixed(4),
+    maxSpeed: +maxSpeed.toFixed(2),
+  });
+  if (pushCount === 0 || shotCount === 0 || nans || explosions || shapeTunnels) process.exitCode = 1;
 }
 
 benchCounts();

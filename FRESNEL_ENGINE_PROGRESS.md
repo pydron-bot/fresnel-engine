@@ -234,3 +234,17 @@ Host: Linux x64, 6 cores (`Intel(R) Core(TM) i5-8500T @ 2.10 GHz`), Node `v20.20
   - `src/physics/dmsBatch.ts`: Added `DmsBatchProtocol` + `dmsTuneFingerprint`; removed `?? 0` coercion in `strictZero`; rejected missing/`NaN`/`Infinity`/negative counters (`invalidCounter`); added per-run gating (`perRunByScenario`), `unknownScenario` rejection under subset comparisons, non-empty match requirement, and `strictProtocol` checks.
   - `scripts/dms-batch.ts`: Rejected `--sweep` combined with `--strict-zero`/`--baseline`/`--write-baseline` before simulation (exit `2`); enforced `--strict-zero` across all 3 counters per run on `--realism` (exit `1`); labeled incomplete realism reports `EXPLORATORY`.
   - `tests/dmsBatchCli.test.ts` (4/4) & `tests/dmsRecorderBatch.test.ts` (11/11): Real CLI exit-code integration tests plus unit tests for invalid counters, per-run hiding, unknown subset scenarios, empty compares, and protocol mismatches.
+
+### Section 3 — Repaired Physical Metrics & Stress Workload
+- **Confirmed reviewer findings:** Old `dms-eval-m4.ts` counted `stumbling` as stepping, labeled net pelvis travel as slide, computed invalid Wilson endpoints (`p ± half`), mixed non-contact falls as `0` head speed, checked pelvis center height instead of per-shape probes, and `dms-bench.ts` shadowed `f % 360 === 240` behind `f % 180 === 60` (`0` shots fired!).
+- **Corrected Balance (`250 N × 0.2 s`, `n = 24/dir`, seeds `30001..30024`, scratch `followup/sec3-m4.json`):**
+  - Proper Wilson 95% intervals: `24/24 → [86–100%]`, `21/24 → [69–96%]`, `7/24 → [15–49%]`, `0/24 → [0–14%]`.
+  - Post-push foot-off/touchdown stepping: `24/24` except `strict_learned latL` (`23/24`).
+  - Pelvis travel vs tangential planted foot slip: `assisted` `0.24–0.82 m` pelvis / `0.19–0.59 m` slip; `reduced_0.5` `1.24–2.40 m` / `1.12–1.92 m`; `strict_learned latR` `0.20 m` / `0.48 m`.
+- **Corrected Falling (`100–140 N·s`, `n = 24/mode`, `0/24` pre-push falls across all profiles):**
+  - `assisted`: `18/24` post-push falls, `11/18` head contact, conditional `head_prevTick_p90 = 4.98 m/s`, `minShapeY = -0.0073 m`.
+  - `reduced_0.5`: `22/24`, `11/22` head contact, `4.21 m/s` (was `4.11` with zero-biased misses), `minShapeY = -0.0084 m`.
+  - `strict_proc`: `24/24`, `19/24` head contact, `6.51 m/s`, `minShapeY = -0.0127 m`.
+  - `strict_learned`: `24/24`, `22/24` head contact, `6.63 m/s`, `minShapeY = -0.0162 m`.
+- **Corrected E1 10,000-step stress (`scripts/dms-bench.ts`):** Moved shots to `f % 360 === 150`; asserted nonzero counts: **`pushCount = 56`, `shotCount = 28`**, `nans = 0`, `explosions = 0`, `shapeTunnels = 0`, `minCenterY = 0.034 m`, `minShapeY = -0.0066 m`, `maxSpeed = 22.95 m/s` (1.80 s).
+- **Tests:** `tests/dmsMetricsSec3.test.ts` (2/2) verifies Wilson CI bounds in `[0, 1]` and catches non-pelvis (`HEAD`) floor penetration.
