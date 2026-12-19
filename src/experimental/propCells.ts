@@ -1,11 +1,14 @@
-import type { SceneDocument, SceneNode } from './scene';
+import { encodeScene, type SceneDocument, type SceneNode } from './scene';
 
 /** Stable, unique ownership for static leaf props. Keep collision and animation in the always-live scene. */
 export class PropCells {
   private readonly cells = new Map<string, SceneNode[]>();
   private readonly owners = new Map<string, string>();
   private readonly hidden = new Set<string>();
-  constructor(doc: SceneDocument, size: number) {
+  constructor(
+    private readonly doc: SceneDocument,
+    size: number,
+  ) {
     if (!Number.isFinite(size) || size <= 0) throw new RangeError('Invalid cell size');
     const parents = new Set(doc.nodes.map((n) => n.parent));
     for (const n of doc.nodes) {
@@ -35,6 +38,32 @@ export class PropCells {
     if (value) this.hidden.add(id);
     else this.hidden.delete(id);
     return key;
+  }
+  /** Full scene for a client. Only static leaf props can leave interest independently. */
+  visibleScene(interest: ReadonlySet<string>) {
+    return encodeScene({
+      ...this.doc,
+      nodes: this.doc.nodes.filter((n) => {
+        const key = this.owners.get(n.id);
+        return key === undefined || (!this.hidden.has(n.id) && interest.has(key));
+      }),
+    });
+  }
+  checkpoint(sceneRevision: string) {
+    if (!sceneRevision) throw Error('Missing scene revision');
+    return JSON.stringify({ version: 1, sceneRevision, hidden: this.snapshot() });
+  }
+  loadCheckpoint(text: string, sceneRevision: string) {
+    const state = JSON.parse(text);
+    if (
+      !sceneRevision ||
+      state?.version !== 1 ||
+      state.sceneRevision !== sceneRevision ||
+      !Array.isArray(state.hidden) ||
+      new Set(state.hidden).size !== state.hidden.length
+    )
+      throw Error('Invalid prop checkpoint');
+    this.restore(state.hidden);
   }
   snapshot() {
     return [...this.hidden].sort();
