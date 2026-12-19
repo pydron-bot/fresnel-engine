@@ -1,0 +1,104 @@
+export interface Surface {
+  color: string;
+  metalness: number;
+  roughness: number;
+}
+export type Triple = [number, number, number];
+export interface SceneNode {
+  id: string;
+  parent: string | null;
+  position: Triple;
+  rotation: [number, number, number, number];
+  scale: Triple;
+  surface: Surface;
+}
+export interface SceneDocument {
+  version: 1;
+  nodes: SceneNode[];
+}
+export function box(id: string): SceneNode {
+  return {
+    id,
+    parent: null,
+    position: [0, 0, 0],
+    rotation: [0, 0, 0, 1],
+    scale: [1, 1, 1],
+    surface: { color: '#52bba6', roughness: 0.6, metalness: 0.1 },
+  };
+}
+function tuple(a: unknown, n: number) {
+  return Array.isArray(a) && a.length === n && a.every(Number.isFinite);
+}
+export function encodeScene(doc: SceneDocument) {
+  if (doc?.version !== 1 || !Array.isArray(doc.nodes)) throw Error('Expected scene version 1');
+  const parents = new Map<string, string | null>();
+  for (const n of doc.nodes) {
+    if (typeof n?.id !== 'string' || !n.id.trim() || parents.has(n.id)) throw Error('Missing or duplicate ID');
+    if (
+      !tuple(n.position, 3) ||
+      !tuple(n.rotation, 4) ||
+      Math.abs(Math.hypot(...n.rotation) - 1) > 1e-5 ||
+      !tuple(n.scale, 3) ||
+      n.scale.some((v) => v <= 0)
+    )
+      throw Error('Invalid transform');
+    const s = n.surface;
+    if (
+      typeof s?.color !== 'string' ||
+      !/^#[0-9a-f]{6}$/i.test(s.color) ||
+      ![s.metalness, s.roughness].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
+    )
+      throw Error('Invalid material');
+    parents.set(n.id, n.parent);
+  }
+  const checked = new Set<string>();
+  for (const id of parents.keys()) {
+    const path = new Set<string>();
+    let key: string | null = id;
+    while (key !== null && !checked.has(key)) {
+      if (!parents.has(key) || path.has(key)) throw Error('Broken hierarchy');
+      path.add(key);
+      key = parents.get(key)!;
+    }
+    for (const k of path) checked.add(k);
+  }
+  return JSON.stringify(doc);
+}
+export function decodeScene(text: string): SceneDocument {
+  const d = JSON.parse(text);
+  encodeScene(d);
+  return d;
+}
+export class SceneHistory {
+  private past: string[] = [];
+  private future: string[] = [];
+  private current: string;
+  constructor(doc: SceneDocument) {
+    this.current = encodeScene(doc);
+  }
+  read() {
+    return decodeScene(this.current);
+  }
+  edit(fn: (doc: SceneDocument) => void) {
+    const doc = this.read();
+    fn(doc);
+    const next = encodeScene(doc);
+    if (next === this.current) return;
+    this.past.push(this.current);
+    if (this.past.length > 100) this.past.shift();
+    this.future = [];
+    this.current = next;
+  }
+  undo() {
+    if (this.past.length) {
+      this.future.push(this.current);
+      this.current = this.past.pop()!;
+    }
+  }
+  redo() {
+    if (this.future.length) {
+      this.past.push(this.current);
+      this.current = this.future.pop()!;
+    }
+  }
+}
