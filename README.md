@@ -1,5 +1,7 @@
 # Fresnel Engine
 
+**[7.50.0](CHANGELOG.md#7500)** · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/index.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
+
 [Studio and roadmap guide](docs/roadmap/README.md) · [Progress by milestone](ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
 
 A WebGPU-native game engine on Three.js (`0.186+`). Rendering uses `WebGPURenderer` and TSL node materials; on

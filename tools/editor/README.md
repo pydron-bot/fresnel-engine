@@ -34,7 +34,9 @@ Click with Pine or Rock to plant a selectable prop. Set the arrival point with P
 
 Play builds an independent scene, camera, GameWorld and 60 Hz EngineLoop. Walk with WASD, run with left Shift, jump with Space and look around by dragging or using the left and right arrows. Pause, advance one tick with Step, then Resume or Stop. Escape also stops. The HUD shows simulation tick and player coordinates. Stop discards the runtime world. Export always reads authored data.
 
-On touch screens, hold an arrow on the pad to walk and drag the viewport to look. Jump is below the arrows. Rain in Play changes lighting and fog for the preview only. Pause and click **Ray** to draw collider extents and query along the camera direction. **JSON** downloads the snapshot, including the actual hit and surface normal when present. Step refreshes the overlay. Resume or Stop removes it.
+On touch screens, hold an arrow on the pad to walk and drag the viewport to look. Jump is below the arrows. Rain in Play changes lighting and fog for the preview only. Pause and click **Ray** to draw collider extents and query along the camera direction. Choose **All colliders**, **Scene selection** or **Ray hit only** to filter the outlines. The selection uses exact object IDs picked before Play. A selected group does not include descendants automatically. The ray always queries the entire collision world, so it may hit an object outside the selection.
+
+**JSON** downloads the snapshot with the current tick, filter (`all`, `selected` or `hit`), matching shapes and the full ray result. A miss with the hit filter produces an empty shapes array. Step refreshes the overlay and keeps the filter. Resume or Stop removes the overlay and resets the filter to all colliders.
 
 The player follows the rendered terrain triangles. Static collider footprints block lateral movement regardless of their vertical extent. Player position is limited to the patch. Roots with gravity enabled drop onto the ground or static supports sampled by a center ray. Roots containing a collider or light stay fixed. This experimental runtime does not simulate dynamic body-to-body contact or execute user scripts.
 
@@ -46,7 +48,7 @@ Export JSON before replacing a project or making an independent backup. Referenc
 
 ### Stream props in Play
 
-Enable **Stream props** before starting Play. Walk to a standalone pine or rock and press **H** to hide the nearest eligible prop within 4 m. Press **U** to restore the last hidden prop. Hidden IDs survive leaving and returning to a cell. Stop discards session edits. To retain visibility, choose **Save props** during Play, then **Load props** in a new streamed session with the same authored document. [Checkpoint format and examples](../../docs/roadmap/streaming.md). The HUD shows resident prop and cell counts.
+Enable **Stream props** before starting Play. Walk to a standalone pine or rock and choose **Hide nearby** or press **H** to hide the nearest eligible prop within 4 m. Choose **Restore prop** or press **U** to restore the last hidden prop. Both controls require an unpaused session. Hidden IDs survive leaving and returning to a cell. Stop discards session edits. To retain visibility, choose **Save props** during Play, then **Load props** in a new streamed session with the same authored document. [Checkpoint format and examples](../../docs/roadmap/streaming.md). The HUD shows resident prop and cell counts.
 
 Play batches instances in 6 m cells around the player. A 5 × 5 window requests nearby cells and one extra ring retains loaded cells to reduce churn. Each tick allows two starts, two mounts and two queued releases, with four loads in flight. These are cell counts, so a dense cell can still take longer to build.
 

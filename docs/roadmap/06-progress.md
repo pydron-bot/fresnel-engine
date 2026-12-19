@@ -1,5 +1,9 @@
 # 06 · Prop checkpoints
 
+## 7.50 integration
+
+Commit `5728f83` adds touch controls for hiding and restoring props. The Studio smoke test exercises both buttons at a 390-pixel viewport width, checks that hiding is disabled on pause and compares the exported scene before and after Play.
+
 ## 7.49 integration
 
 Save prop visibility to disk and restore in another Play session with revision checks. See `d83ed4c` on the roadmap branch, integrated from `bae5515`.

@@ -1,12 +1,16 @@
 # 05 · Ray inspection
 
+## 7.50 integration
+
+Commit `5728f83` filters paused outlines and JSON by selection or current ray hit. Run `npm run build:demo` and `xvfb-run -a npm run test:roadmap -- --webgpu` to check that the 15 exported blocks become one selected outline. Run the Studio smoke test to check tick and hit consistency across Step.
+
 ## 7.49 integration
 
 Pause Play and export world outlines and a ray hit at a fixed tick. See `c212e32` on the roadmap branch, integrated from `bae5515`.
 
 Run `npm test -- tests/panel.test.ts`. For the browser workflow see the [acceptance checks](README.md).
 
-Remaining work includes selectable collider filters and visual editing handles.
+Remaining work includes visual editing handles and contact displays.
 
 ## Earlier checkpoint
 

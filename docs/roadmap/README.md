@@ -1,4 +1,4 @@
-# Fresnel 7.49 developer guide
+# Fresnel 7.50 developer guide
 
 The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
 
@@ -18,9 +18,26 @@ Open [Engine Features](http://127.0.0.1:5181/features/) using the port Vite prin
 
 1. In [Roadmap lab](http://127.0.0.1:5181/features/roadmap/), confirm **support** at 2.76 m, a blocked route and 15 blocks on each side. Enable **Drop next** and break the orange support. Two more blocks lose support. The scout walks through three waypoints. The client still has 15 blocks and the world has 12.
 2. Select **Sync client**. The count becomes 12 / 12. The packet field gives the actual serialized byte count. Move Rain to 100% and check 60% grip. This slider couples rain and wetness for inspection. Curbside integrates wetness over time.
-3. Reset the wall and **Export scene JSON**. Open that file in [Studio](http://127.0.0.1:5181/studio/?timings). It contains static boxes and colliders. Panel support relationships, the scout and the network session belong to the lab. Play and pause, then select **Ray** and **JSON**. The physics file contains the fixed tick, 15 outlines, the view ray and any hit point and normal.
-4. Stop, edit a material and try a color pattern. Verify the shared preset propagates, then undo. Select **Independent** for local changes. Try terrain paint and place two pines near spawn. Enable streaming, play, hide a tree with H and select **Save props**. Stop, play again and **Load props**. U restores a hidden prop. Your project export remains unchanged.
+3. Reset the wall and **Export scene JSON**. Open that file in [Studio](http://127.0.0.1:5181/studio/?timings). It contains static boxes and colliders. Panel support relationships, the scout and the network session belong to the lab. Play and pause, then select **Ray** and **JSON**. The physics file contains the fixed tick, 15 outlines, the view ray and any hit point and normal. Switch to **Scene selection** to see one outline for the initially selected block. Switch to **Ray hit only** and step once. The JSON now contains the next tick and either one hit outline or none.
+4. Stop, edit a material and try a color pattern. Verify the shared preset propagates, then undo. Select **Independent** for local changes. Try terrain paint and place two pines near spawn. Enable streaming, play, hide a tree with **Hide nearby** or H and select **Save props**. Stop, play again and **Load props**. **Restore prop** or U brings back the last hidden prop. Your project export remains unchanged.
 5. Try [Curbside](http://127.0.0.1:5181/curbside-city/?roadmap=1&demo=auto) and [Tethered](http://127.0.0.1:5181/tethered/?roadmap=1&autoplay=1). Wait for shader preparation to finish. Check that the weather tick and wetness advance, and that the frame sample count reaches its rolling limit. See [game integration settings](games.md).
+
+### Preview on a Linux tailnet host
+
+For an isolated preview on a machine that already runs Tailscale and systemd, build the library and showcase first. These commands start temporary user services scoped to the machine’s tailnet IPv4 address. Run them only on a trusted tailnet. Anyone permitted to reach the evaluation port can submit evaluation jobs. The services end on reboot. The full Workbench on port 4310 is independent.
+
+```sh
+npm run build
+VITE_ENGINE_REVISION=$(git rev-parse --short HEAD) npm run build:demo
+host=$(tailscale ip -4)
+test -n "$host" && systemd-run --user --collect --unit=fresnel-roadmap-showcase --working-directory="$PWD/dist-demo" \
+  "$(command -v python3)" -m http.server 4312 --bind "$host"
+test -n "$host" && systemd-run --user --collect --unit=fresnel-roadmap-eval --working-directory="$PWD" \
+  --setenv=DMS_EVAL_ONLY=1 --setenv=HOST="$host" --setenv=PORT=4311 --setenv=PUBLIC_URL="http://$host:4311" \
+  "$(command -v node)" scripts/dms-workbench/server.mjs
+```
+
+Open `http://<tailnet-host>:4312/features/roadmap/index.html` and `http://<tailnet-host>:4311/`. Use the machine’s full tailnet DNS name on hive1 to enable the lab’s Workbench link. Verify `/api/status` reports the current version, `evalOnly: true` and `dist.stale: false`. Remote HTTP uses WebGL 2 in typical browsers. Stop both previews with `systemctl --user stop fresnel-roadmap-showcase.service fresnel-roadmap-eval.service`.
 
 ## Author, export and simulate
 

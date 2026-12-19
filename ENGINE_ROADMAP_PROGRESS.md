@@ -2,7 +2,7 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Integrated preview · 7.49.0
+## Integrated preview · 7.50.0
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
 
@@ -12,15 +12,16 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | 7.47.0 | c1b0db6 | Build the library and import `fresnel-engine/experimental` and `fresnel-engine/vehicles`. |
 | 7.48.0 | 3bd6e35 | Open a route in the roadmap lab, drop one packet and synchronize. Open the wall in Studio. Launch [both game integrations](docs/roadmap/games.md). |
 | 7.49.0 | d83ed4c, 6db61b9 | Save a hidden prop and reload it in another Play session. Compare fractional-rate replay traces. Check both inspector drawers in the production build. |
+| 7.50.0 | 5728f83, 8a12901, 2fc89f5, 5ad2b58 | Filter paused outlines by selection or ray hit, export a single physics step and hide or restore props using touch controls. |
 
-| Track | In the 7.49 branch | Remaining validation or implementation | Commit |
+| Track | In the 7.50 branch | Remaining validation or implementation | Commit |
 |---|---|---|---|
 | [01 · Serialization](docs/roadmap/01-progress.md) | Reject malformed archives and sort embedded assets deterministically | Future component migrations | 2c6949d |
 | [02 · Profiler](docs/roadmap/02-progress.md) | Report draw counts, memory counters and optional smoothed GPU time alongside bounded CPU samples | Measure overhead and continuous device performance | c212e32 |
 | [03 · Assets](docs/roadmap/03-progress.md) | Inspect GLB hierarchy, bounds, materials, animations and dependencies in Studio | Offline texture and LOD derivatives | 2c6949d |
 | [04 · Editor](docs/roadmap/04-progress.md) | Use draggable dividers, keyboard shortcuts, tier switching, mobile panels and a movement pad | Large-scene editing, multi-tile terrain and physical device tests | c212e32 |
-| [05 · Physics inspection](docs/roadmap/05-progress.md) | Pause Play and export world outlines and a ray hit at a fixed tick | Selectable collider filters and visual editing handles | c212e32 |
-| [06 · Streaming](docs/roadmap/06-progress.md) | Save prop visibility to disk and restore in another Play session with revision checks | Stream source data from disk and measure dense-cell work | d83ed4c |
+| [05 · Physics inspection](docs/roadmap/05-progress.md) | Filter paused outlines by selection or camera hit and export one fixed tick | Visual editing handles and contact displays | 5728f83 |
+| [06 · Streaming](docs/roadmap/06-progress.md) | Hide and restore props by touch and save visibility across Play sessions with revision checks | Stream source data from disk and measure dense-cell work | d83ed4c |
 | [07 · Fracture](docs/roadmap/07-progress.md) | Pool visual shards separately from persistent panel damage | Arbitrary geometry and authoring support graphs | 8c29f1c |
 | [08 · Animation](docs/roadmap/08-progress.md) | Choose authored contact events and exponential speed blending | Directional blend spaces and layer masks | acb7818 |
 | [09 · Materials](docs/roadmap/09-progress.md) | Import and export shared surfaces with generated base color and roughness maps | External texture catalog and typed shader graph | cadf55f |
@@ -38,8 +39,11 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 - The 15-block lab loses three colliders, opens a three-waypoint path and catches up a client from 15 to 12 blocks after a dropped update. The exported scene reopened under the medium tier. The separate tailnet HTTP preview negotiated WebGL 2.
 - The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
 - These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
+- After the Tethered fixes, 241 focused tests passed with one skipped. A full 240-frame bot capture ran on both backends with a zero-light phone budget. The smoke test triggers a flash explicitly to exercise the same path independently of bot behavior.
 
 ### Browser captures
+
+The [7.50 paused inspector](docs/roadmap/studio-750-physics.png) shows a single collider hit 3.76 m from the camera. The lab uses a different origin, so its initial support hit is 2.76 m. The Studio screen shows the block above the orange support.
 
 The [desktop editor](docs/roadmap/studio-749-webgpu.png) and [390-pixel viewport](docs/roadmap/studio-749-mobile.png) show the same wall after export from the lab and import into Studio. The browser test checks that both desktop panels share the viewport row and that the compact inspector can open and close.
 

@@ -38,6 +38,8 @@ const ground = weather.applyGround(existingSurface);
 
 ## Tethered — Bounded Frame Timing & Draw Stats
 
+To reproduce the phone check, load `?autoplay=1&roadmap=1&tier=phone`. The requested tier stays active until the graphics setting changes. The phone preset skips dynamic weapon and blast lights. Particles and the rest of combat keep running. For a full sample, wait for `240/240`. Early samples can include compilation stalls. Compare equal-length windows and check the backend before drawing performance conclusions.
+
 - **Module:** [roadmapCapture.ts](../../examples/tethered/src/dev/roadmapCapture.ts)
 - **Reuses:** `ScopeCapture` from [capture.ts](../../src/experimental/capture.ts).
 - **Hook:** [main.ts](../../examples/tethered/src/main.ts)
