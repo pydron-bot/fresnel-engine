@@ -10,18 +10,23 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Box3, Group } from 'three/webgpu';
 import { AssetLibrary } from '../../src/assets/gltfLibrary';
-import { inspectGlb } from '../../src/experimental/glb';
+import { extractGlbMetadata, type GlbAssetMetadata } from '../../src/experimental/assetMetadata';
 import type { ModelAsset } from '../../src/experimental/project';
 
 /** Library owns shared resources. Detached instances own only cloned skeletons. */
 export class ModelCatalog {
   readonly assets = new Map<string, ModelAsset>();
+  private readonly meta = new Map<string, GlbAssetMetadata>();
   private readonly library = new AssetLibrary();
   async add(id: string, asset: ModelAsset) {
+    if (typeof id !== 'string' || !id.trim()) throw Error('Invalid model ID');
     if (this.assets.has(id)) throw Error('Duplicate model ID');
-    const info = inspectGlb(asset.data);
+    if (typeof asset?.name !== 'string' || !asset.name.trim()) throw Error('Invalid model name');
+    if (!(asset.data instanceof ArrayBuffer)) throw Error('Invalid model bytes');
+    const metadata = extractGlbMetadata(asset.data);
     const loader = new GLTFLoader();
     const gltf = await loader.parseAsync(asset.data, '');
+    if (!gltf.scene) throw Error('Model contains no visible geometry');
     const bounds = new Box3().setFromObject(gltf.scene);
     if (bounds.isEmpty() || ![...bounds.min.toArray(), ...bounds.max.toArray()].every(Number.isFinite)) {
       const rejected = new AssetLibrary();
@@ -31,7 +36,27 @@ export class ModelCatalog {
     }
     this.library.register(id, gltf.scene, gltf.animations);
     this.assets.set(id, asset);
-    return info;
+    this.meta.set(id, metadata);
+    return metadata.source;
+  }
+  metadata(id: string): GlbAssetMetadata | undefined {
+    const entry = this.meta.get(id);
+    return entry ? structuredClone(entry) : undefined;
+  }
+  allMetadata(): Map<string, GlbAssetMetadata> {
+    const sorted = new Map<string, GlbAssetMetadata>();
+    for (const id of Array.from(this.meta.keys()).sort()) {
+      sorted.set(id, structuredClone(this.meta.get(id)!));
+    }
+    return sorted;
+  }
+  warnings(id?: string): string[] {
+    if (id !== undefined) return [...(this.meta.get(id)?.warnings ?? [])];
+    const out: string[] = [];
+    for (const key of Array.from(this.meta.keys()).sort()) {
+      for (const warning of this.meta.get(key)!.warnings) out.push(`${key}: ${warning}`);
+    }
+    return out;
   }
   clips(id: string) {
     return this.library.getAnimations(id);
@@ -76,6 +101,7 @@ export class ModelCatalog {
   }
   dispose() {
     this.thumbs.clear();
+    this.meta.clear();
     this.library.dispose();
     this.assets.clear();
   }

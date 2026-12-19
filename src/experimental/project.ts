@@ -10,6 +10,12 @@ export interface Project {
   scene: SceneDocument;
   models: Map<string, ModelAsset>;
 }
+const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 function references(scene: SceneDocument) {
   return new Set(scene.nodes.flatMap((n) => (n.model ? [n.model] : [])));
 }
@@ -21,13 +27,23 @@ function base64(buffer: ArrayBuffer) {
     result += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
   return result;
 }
+function decodeBase64(text: string, id: string): ArrayBuffer {
+  if (!BASE64_PATTERN.test(text)) throw Error('Invalid base64 for asset ' + id);
+  try {
+    return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+  } catch {
+    throw Error('Invalid base64 for asset ' + id);
+  }
+}
 export function exportProject({ scene, models }: Project) {
   const plain = encodeScene(scene);
-  const ids = references(scene);
-  if (!ids.size) return plain;
-  const assets = Array.from(ids, (id) => {
+  const ids = Array.from(references(scene)).sort();
+  if (!ids.length) return plain;
+  const assets = ids.map((id) => {
     const asset = models.get(id);
     if (!asset) throw Error('Missing asset ' + id);
+    if (typeof asset.name !== 'string' || !asset.name.trim()) throw Error('Invalid asset name for ' + id);
+    if (!(asset.data instanceof ArrayBuffer)) throw Error('Invalid asset bytes for ' + id);
     return { id, source: sourceManifest(asset.data), name: asset.name, glb: base64(asset.data) };
   });
   return JSON.stringify({ format: 'fresnel-project-v2', scene, assets });
@@ -35,19 +51,40 @@ export function exportProject({ scene, models }: Project) {
 export function importProject(text: string): Project {
   const raw = JSON.parse(text);
   const models = new Map<string, ModelAsset>();
-  if (!raw || typeof raw !== 'object') throw Error('Invalid scene');
+  if (!isPlainObject(raw)) throw Error('Invalid scene');
   const packed = 'format' in raw;
-  if (packed && (!['fresnel-project-v1', 'fresnel-project-v2'].includes(raw.format) || !Array.isArray(raw.assets)))
-    throw Error('Unsupported project');
+  if (packed) {
+    if (
+      (raw.format !== 'fresnel-project-v1' && raw.format !== 'fresnel-project-v2') ||
+      !Array.isArray(raw.assets) ||
+      !isPlainObject(raw.scene)
+    )
+      throw Error('Unsupported project');
+  }
   const scene = decodeScene(packed ? JSON.stringify(raw.scene) : text);
   const missing = references(scene);
-  for (const entry of packed ? raw.assets : []) {
-    if (!missing.delete(entry?.id) || typeof entry.name !== 'string' || typeof entry.glb !== 'string')
+  const seen = new Set<string>();
+  for (const entry of packed ? (raw.assets as unknown[]) : []) {
+    if (
+      !isPlainObject(entry) ||
+      typeof entry.id !== 'string' ||
+      !entry.id.trim() ||
+      typeof entry.name !== 'string' ||
+      !entry.name.trim() ||
+      typeof entry.glb !== 'string'
+    )
       throw Error('Unexpected asset entry');
-    const data = Uint8Array.from(atob(entry.glb), (c) => c.charCodeAt(0)).buffer;
+    if (seen.has(entry.id)) throw Error('Duplicate asset entry ' + entry.id);
+    if (!missing.delete(entry.id)) throw Error('Unexpected asset entry ' + entry.id);
+    seen.add(entry.id);
+    const data = decodeBase64(entry.glb, entry.id);
     const source = sourceManifest(data);
-    if (raw.format === 'fresnel-project-v2' && Object.entries(source).some(([k, v]) => entry.source?.[k] !== v))
-      throw Error('Source manifest mismatch for ' + entry.id);
+    if (raw.format === 'fresnel-project-v2') {
+      const entrySource = entry.source;
+      if (!isPlainObject(entrySource)) throw Error('Missing source manifest for ' + entry.id);
+      if (Object.entries(source).some(([k, v]) => entrySource[k] !== v))
+        throw Error('Source manifest mismatch for ' + entry.id);
+    }
     models.set(entry.id, { name: entry.name, data });
   }
   if (missing.size) throw Error('Missing asset ' + [...missing].join(', '));
