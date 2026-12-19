@@ -1,5 +1,12 @@
 # Changelog
 
+## 7.37.1
+
+### Refresh DMS Practical Guide (`docs/dms/GUIDE.md`) & add animation/behavior automation section
+- **Fixed stale TypeScript examples (`docs/dms/GUIDE.md`):** Corrected `new DmsSupervisor(rig, config)` + `dms.step(frameDt, env)` signature, `headLook` (`stiffness`), `pointArm`, `registerWeapon` (`recoil`), `setWeaponMode` (`'pistol' | 'dual' | 'rifle'`), `pointGunExtra`, `carried` (`pelvis`/`chest`), and `DmsHybridTracker` constructor/`step()`/`poseBlendedHumanoidRig()` calls.
+- **Added decision flowchart & `v7.35–v7.37` updates:** Added a quick "Which tool should I use?" Mermaid diagram; documented `assist = 0` zero-wrench `driveParentWorld` mode, `HAND_L/R` migration, `ArticulatedHumanoid.solvePairCollisions()`, `dms.applyRegionDamage()`, `dms.registerBehavior()`, bundled CMU BVH picker, `Collide A & B`, `Auto get-up after falls`, split R3 toggles, and unified `fresnel-dms-tune` JSON.
+- **Added Section 13 ("How to Automate Making Animations & Behaviors"):** Covers `.bvh` → `DmsPose`/`DmsRecipe` generation (`parseBvhClip` + `samplePose`), ARS auto-tuning (`dms:optimize --groups`), zero-assist neural skill training (`dms:train --bvh`, `dms:train:getup --out`), and custom plugin iteration (`dms.registerBehavior()` + `dms:batch`).
+
 ## 7.37.0
 
 ### Zero-wrench internal hip + CoP ankle balance mode (`driveParentWorld = true`)

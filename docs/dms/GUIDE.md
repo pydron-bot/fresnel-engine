@@ -7,10 +7,10 @@ A comprehensive, beginner-friendly manual for Fresnel Engine's **Dynamic Motion 
 ## Table of contents
 
 1. [Plain-English Glossary (read this first!)](#1-plain-english-glossary-read-this-first)
-2. [Mental Model: How DMS Is Layered](#2-mental-model-how-dms-is-layered)
+2. [Mental Model & "Which Tool Should I Use?"](#2-mental-model--which-tool-should-i-use)
 3. [Touring the Active Ragdoll / DMS Lab](#3-touring-the-active-ragdoll--dms-lab)
 4. [Hello DMS: Minimal Setup in Code (Line by Line)](#4-hello-dms-minimal-setup-in-code-line-by-line)
-5. [Choosing Your Motor Mode (Procedural vs R3 Zero-Assist vs Hybrid)](#5-choosing-your-motor-mode-procedural-vs-r3-zero-assist-vs-hybrid)
+5. [Choosing Your Motor Mode (Procedural vs Zero-Wrench vs R3 vs Hybrid)](#5-choosing-your-motor-mode-procedural-vs-zero-wrench-vs-r3-vs-hybrid)
 6. [Using Each DMS System (Cookbook Reference)](#6-using-each-dms-system-cookbook-reference)
 7. [Worked Example 1: Authoring & Tuning a Custom "Chest Shove & Guard" Animation](#7-worked-example-1-authoring--tuning-a-custom-chest-shove--guard-animation)
 8. [Worked Example 2: Tuning a Gunshot from "Cartoonish Recovery" to "Gritty Limp or Fatal Collapse"](#8-worked-example-2-tuning-a-gunshot-from-cartoonish-recovery-to-gritty-limp-or-fatal-collapse)
@@ -18,7 +18,8 @@ A comprehensive, beginner-friendly manual for Fresnel Engine's **Dynamic Motion 
 10. [Worked Example 4: Training a Custom Style-Guided Zero-Assist Neural Policy (R3 + BVH)](#10-worked-example-4-training-a-custom-style-guided-zero-assist-neural-policy-r3--bvh)
 11. [Inspecting, Debugging & Tuning Tools](#11-inspecting-debugging--tuning-tools)
 12. [Making Animations as Realistic as Possible (The 5 Levers)](#12-making-animations-as-realistic-as-possible-the-5-levers)
-13. [Quick Troubleshooting Reference](#13-quick-troubleshooting-reference)
+13. [How to Automate Making Animations & Behaviors](#13-how-to-automate-making-animations--behaviors)
+14. [Quick Troubleshooting Reference](#14-quick-troubleshooting-reference)
 
 ---
 
@@ -37,23 +38,37 @@ If you're new to physics-driven animation, here is every term you'll see in DMS 
 | **"Hand of God" Assist** | Invisible external forces on the pelvis (uprighting torque + upward lift) that help procedural ragdolls stand and get up reliably. Great for forgiving arcade gameplay; turning it off (`R3 Zero-Assist`) makes motion much more realistic. |
 | **`base` vs `overlay` vs `request`** | **Roles** in `DmsSupervisor`. Only **one `base`** runs at a time (`balance`, `catchFall`, `getUp`, `writhe`, `bodyRelax`). **`overlay`** behaviors (`shot`, `pointGun`, `headLook`, `grab`, `recipe`) layer on top of the base using **body-region masks** (`UPPER`, `ARMS`, `LOWER`, `FULL`). **`request`** behaviors (`lean`, `anticipate`) steer balance on the same frame. |
 | **`fixedStep` & `interpolationAlpha`** | Physics always runs in fixed `1/60 s` ticks so a reaction plays out identically at 30, 60, or 144 fps. `interpolationAlpha` smoothly blends the visual skeleton between the last two physics ticks so rendering looks silky smooth at any refresh rate. |
+| **`registerBehavior()`** | Plug your own custom `DmsBehavior` directly into `DmsSupervisor` at runtime without modifying engine files — it gets full priority arbitration, `motorBlend`, `activeMask`, and event logging automatically. |
 
 ---
 
-## 2. Mental Model: How DMS Is Layered
+## 2. Mental Model & "Which Tool Should I Use?"
 
 Think of a DMS character as **four layers stacked bottom-to-top**:
 
 ```mermaid
 flowchart TD
     L4["4. Motion Sources & State<br/>DmsHybridTracker (clips) · DmsRecipe (poses) · DmsCondition (R5) · Anticipation (R6)"]
-    L3["3. Behavior Director (DmsSupervisor)<br/>Typed message bus · priority arbitration · body-region masks · transition table"]
-    L2["2. Motor Core<br/>Procedural SIMBICON Balance & Get-Up  OR  R3 Zero-Assist Learned Policies"]
-    L1["1. Physical Body (ArticulatedHumanoid)<br/>21 rigid bodies · 20 joints · R2 muscle-model PD motors · XPBD contacts & pins"]
+    L3["3. Behavior Director (DmsSupervisor)<br/>Typed message bus · 25 built-in + registerBehavior() plugins · body-region masks · transition table"]
+    L2["2. Motor Core<br/>Procedural SIMBICON Balance & Get-Up  ·  Zero-Wrench (assist=0)  ·  R3 Learned Policies"]
+    L1["1. Physical Body (ArticulatedHumanoid)<br/>21 rigid bodies · 20 joints · R2 muscle-model PD motors · XPBD contacts, HAND_L/R pins & pair collision"]
     L4 --> L3 --> L2 --> L1
 ```
 
 - **Why layers matter:** You almost never write joint math directly. Instead, you tell **Layer 3 (`DmsSupervisor`)** *what happened* (`dms.send('shot', ...)`, `dms.send('threat', ...)`, `dms.send('playRecipe', ...)`), and the supervisor combines it with **Layer 2** (balance / stepping) and drives **Layer 1** (XPBD muscles) automatically.
+
+### Quick decision chart: "I want to make X — which tool do I open?"
+
+```mermaid
+flowchart LR
+    Q{"What are you trying to do?"}
+    Q -->|"A new flinch, guard, stagger, or salute"| A["Pose Studio + Recipe Builder<br/>(?mode=pose → ?mode=recipe)"]
+    Q -->|"A realistic walk/run/idle from mocap"| B["Bundled CMU BVH clips +<br/>DmsHybridTracker"]
+    Q -->|"Tweak how an existing reaction feels"| C["DMS Tuner (T) +<br/>A/B Compare (?mode=compare)"]
+    Q -->|"Auto-find best numbers for stability/realism"| D["npm run dms:optimize<br/>(--groups ...)"]
+    Q -->|"Custom physics logic (new sensor/state)"| E["dms.registerBehavior()<br/>(zero edits to engine)"]
+    Q -->|"A zero-assist balance style from mocap"| F["npm run dms:train --bvh ..."]
+```
 
 ---
 
@@ -66,7 +81,7 @@ Before writing a line of code, open `examples/features/active-ragdoll` in your b
 
 - **Top bar:** Switch renderer (`WebGPU` / `WebGL 2`), quality tier (`phone`..`ultra`), toggle **Panel**, **Inspector** (Fine Motor Inspector), **Tuner** (`T`), **Mode switcher** (`Sandbox`, `Character view`, `Pose studio`, `Recipe builder`, `A/B compare`), and **Simple** phone view.
 - **Status pill (top right):** Your live X-ray into DMS. It always prints `DMS [...]` showing the exact active behaviors right now (e.g. `DMS [shot+catchFall]`, `DMS [getUp] · rise`, `R3 zero-assist`, `BRACE`/`SHIELD %`, `DMG %`).
-- **Left panel:** Pick any of the 42 built-in DMS presets (`KeyP` to trigger, `Digit0` to reset), toggle **Zero-assist learned balance + get-up (R3)**, enable hero WASD/touch control + environment reactions, or fire quick scenarios (`R6 Threat`, `R5 Leg injury`, `Car hit`, `Stairs`).
+- **Left panel:** Pick any of the 42 built-in DMS presets (`KeyP` to trigger, `Digit0` to reset), toggle **Auto get-up after falls** (off = stay down / fatal), toggle **Zero-assist learned balance (R3)** and **Zero-assist learned get-up (R3)** independently, enable hero WASD/touch control + environment reactions, or fire quick scenarios (`R6 Threat`, `R5 Leg injury`, `Car hit`, `Stairs`). The Verlet hero hides automatically while the XPBD dummy is active so characters never overlap.
 
 ### Simplified Phone View (`?view=simple`, auto on touch phones)
 ![Active Ragdoll Lab Simplified phone view](images/lab-phone-simple.png)
@@ -114,11 +129,12 @@ const spawnY = dmsGroundHeightAt(env, 0, 0);
 rig.resetStanding(0, spawnY, 0, /* facing yaw in radians */ 0);
 
 // 4. Create the supervisor (the "brain" that runs balance, reactions, and get-up).
-const dms = new DmsSupervisor(rig, env, {
+//    Note: `env` is passed to `dms.step(frameDt, env)` each frame (so you can swap levels/water live).
+const dms = new DmsSupervisor(rig, {
   autoGetUp: true,              // true = recover after falling; false = stay down (e.g. dead)
-  autoGrab: true,               // reach for nearby 3D box/stair edges while falling
+  autoGrab: true,               // reach for nearby 3D box/stair edges while falling (pins on HAND_L/R)
   autoTeeter: true,             // lean back & windmill at ledges instead of stepping off
-  autoFallOverWall: true,       // tip over waist-high walls when pushed into them
+  autoFallOverWall: true,       // tip over waist-high walls when pushed into them (supports box.yaw)
   autoCollisionReaction: true,  // brace/react when bumping into obstacles
   fallingReaction: 'catchFall', // 'catchFall' | 'smartFall' | 'rollUp' | 'relax'
   motorBlend: 1,                // smooth joint hand-overs (never set 0 unless debugging)
@@ -127,9 +143,10 @@ const dms = new DmsSupervisor(rig, env, {
   useLearnedGetUp: false,       // set true for R3 learned get-up
 });
 
-// 5. Each render frame: step physics, then copy the interpolated pose onto your 3D mesh rig.
+// 5. Each render frame: step physics (passing `env`), then copy the interpolated pose onto your 3D mesh rig.
+//    For two or more DMS characters in the same scene, call `ArticulatedHumanoid.solvePairCollisions(rigA, rigB, 0.6)`.
 function onFrame(frameDt: number) {
-  dms.step(frameDt);
+  dms.step(frameDt, env);
   rig.poseHumanoidRig(humanoidRig.bones, dms.interpolationAlpha);
 }
 ```
@@ -144,16 +161,17 @@ rig.resetStanding(spawnX, dmsGroundHeightAt(env, spawnX, spawnZ), spawnZ, spawnY
 
 ---
 
-## 5. Choosing Your Motor Mode (Procedural vs R3 Zero-Assist vs Hybrid)
+## 5. Choosing Your Motor Mode (Procedural vs Zero-Wrench vs R3 vs Hybrid)
 
-DMS supports four operating modes. You can even switch between them live at runtime:
+DMS supports five operating modes. You can switch between them live at runtime:
 
 | Mode | How to enable | Best for | Trade-offs |
 |---|---|---|---|
-| **Procedural DMS (default)** | `useLearnedBalance: false` | Gameplay NPCs that must reliably survive shoves (92–100%), recover from knockdowns, climb/grab, and obey `lean`/`crouch`/`blockStepsToward`. | Uses external pelvis/get-up assist (`~65 J/s`), so characters can survive harder hits than a real human unless you trigger `catchFall` or lower `balance.assist`. |
-| **R3 Zero-Assist Learned** | `useLearnedBalance: true`, `useLearnedGetUp: true` (or `dms.setLearnedBalance(true)`) | Maximum physical weight & honesty: **0.00 J** external assist on standing and squat-to-stand. | Survives pushes up to ~40 N·s (~75% on unseen seeds); falls naturally on harder hits. Upper-body overlays (`shot`, `pointGun`, `headLook`, `playRecipe`, `grab`) still compose on top! |
-| **Hybrid (`partialUpper`)** | `new DmsHybridTracker(rig, { mode: 'partialUpper' })` | Everyday walking, jogging, and cutscenes where feet must stay 100% crisp and on-navmesh, while torso, head, and arms react physically to bumps, recoil, or wind. | Legs are kinematic; hand off to full `DmsSupervisor` on a knockdown, car hit, or explosion. |
-| **Hybrid (`fullActive`)** | `new DmsHybridTracker(rig, { mode: 'fullActive' })` | Full-body physicalized locomotion with Feedback Error Learning (FEL) and slope/mud/injury/fatigue modifiers. | Requires lower motor gains (`trackingStrength ~0.45`) and yields more on uneven obstacles. |
+| **Procedural DMS (default)** | `useLearnedBalance: false`, `balance.assist: 1` | Gameplay NPCs that must reliably survive shoves (**100%** across all 5 batch scenarios), recover from knockdowns, climb/grab, and obey `lean`/`crouch`/`blockStepsToward`. | Uses external pelvis/get-up assist (`~69 J/s`; **60% realism**). |
+| **Procedural Zero-Wrench** | `balance.assist: 0` | Quiet standing & small pushes with **0.00 J external pelvis wrench** via internal `driveParentWorld` hip torso control + `160 N·m` CoP ankle feedback (real forward/backward asymmetry: `0.44` vs `0.19 m/s`). | Multi-step internal-only recovery for large shoves (10–60 N·s) isn't solved yet (`4%` on full `shove` suite). |
+| **R3 Zero-Assist Learned** | `useLearnedBalance: true`, `useLearnedGetUp: true` (or `dms.setLearnedBalance(true)`) | Experimental neural balance core (`2.95 KB` / `3.9 KB` policies) that runs strictly internal joint torques on standing and squat-to-stand. | Upper-body overlays (`shot`, `pointGun`, `headLook`, `playRecipe`, `grab`) compose on top; current linear `36→18` policy scores `4%` on full `shove` suite. |
+| **Hybrid (`partialUpper`)** | `new DmsHybridTracker({ mode: 'partialUpper' })` | Everyday walking, jogging, and cutscenes where feet must stay 100% crisp and on-navmesh, while torso, head, clavicles, arms, and wrists react physically. | Legs are kinematic; hand off to full `DmsSupervisor` on a knockdown, car hit, or explosion. |
+| **Hybrid (`fullActive`)** | `new DmsHybridTracker({ mode: 'fullActive' })` | Full-body physicalized locomotion across all 20 joints with Feedback Error Learning (FEL) and slope/mud/injury/fatigue modifiers. | Requires lower motor gains (`trackingStrength ~0.45`) and yields more on uneven obstacles. |
 
 ### R3 Zero-Assist mode in action
 Check **Zero-assist learned balance + get-up (R3)** in the left panel (or tap **R3 0-Assist** on phones) and press `P` to trigger a shot — the HUD displays `R3 zero-assist` while the `shot` overlay composes on top of the zero-assist neural balance core:
@@ -223,19 +241,24 @@ dms.send('threat', {
 - **Unseen threats** (`seen: false` or approaching from behind) produce **zero bracing**.
 
 ### 6.4 Aiming, looking, leaning, grabbing, falls & water
-- **Look at target:** `dms.send('headLook', { target: targetVec3, weight: 0.9 })` (pauses automatically during `getUp`).
-- **Point arm:** `dms.send('pointArm', { right: targetVec3 })` (or `left`).
-- **Aim & fire weapon:**
+- **Look at target:** `dms.send('headLook', { target: targetVec3, stiffness: 0.85 })` (pauses automatically during `getUp`).
+- **Point arm:** `dms.send('pointArm', { right: targetVec3, stiffness: 0.8 })` (or `left`). Both `pointArm` and `pointGun` automatically yield to arm bracing during `catchFall`, `smartFall`, `bodyRollUp`, `bodyRelax`, `getUp`, `electrocute`, and `writhe`.
+- **Aim & fire weapon** (weapon mass & recoil attach to `HAND_L` / `HAND_R`):
   ```ts
-  dms.send('registerWeapon', { id: 'pistol', hand: 'right', mass: 0.9, recoilImpulse: 3.5 });
-  dms.send('setWeaponMode', { mode: 'oneHanded', weaponId: 'pistol' }); // or 'twoHanded'
-  dms.send('pointGun', { target: aimPos, lookAtTarget: true, supportHand: true });
+  dms.send('registerWeapon', { id: 'pistol', hand: 'right', mass: 0.9, recoil: 3.5 });
+  dms.send('setWeaponMode', { mode: 'pistol', weaponId: 'pistol' }); // 'none' | 'pistol' | 'dual' | 'rifle'
+  dms.send('pointGunExtra', { lookAtTarget: true, supportHand: true });
+  dms.send('pointGun', { target: aimPos });
   dms.send('fireWeapon', { hand: 'right' });
   ```
 - **Leaning:** `leanInDirection`, `hipsLeanInDirection`, `forceLeanInDirection` (plus `*ToPosition`, `*TowardsObject`, `*Random`, and `stopLean`). All lean requests run in the `prepare()` pre-pass so they act on the **same frame**.
-- **Grabbing & restraints:** `autoGrab: true` grabs nearby box/stair edges while falling; trigger manually with `dms.send('grab', { targetPoint, maxForce: 650, duration: 2.2 })` (pins `0–1`, breaks as `yanked` if overloaded). Restraints: `dms.send('configureConstraints', { handCuffs: true, handCuffsBehindBack: true })` (pins `4–5`, ankles `8–9`). Carrying: `dms.send('carried', { holderPos, holderVel })` (pins `6–7`).
-- **Falls & status:** `dms.send('setFallingReaction', { reaction: 'smartFall' })` (`'catchFall' | 'smartFall' | 'rollUp' | 'relax'`); `electrocute`, `onFire`, `writhe`.
-- **Water:** `env.water = { level: 0 }` (or wave function `(x, z) => y`) + `dms.send('buoyancy', { level: 0 })` / `dms.send('setCharacterUnderwater', { underwater: true })`.
+- **Grabbing & restraints** (pins attach to `HAND_L` / `HAND_R`): `autoGrab: true` grabs nearby 3D box/stair edges while falling (rotated `box.yaw` supported); trigger manually with `dms.send('grab', { targetPoint, maxForce: 650, duration: 2.2 })` (pins `0–1`, breaks as `yanked` if overloaded; refused while handcuffed). Restraints: `dms.send('configureConstraints', { handCuffs: true, handCuffsBehindBack: true })` (pins `4–5`, ankles `8–9`). Carrying: `dms.send('carried', { pelvis: holdTarget, chest: chestTarget, tone: 0.15 })` (pins `6–7`).
+- **Falls, damage & status:**
+  - `dms.send('setFallingReaction', { reaction: 'smartFall' })` (`'catchFall' | 'smartFall' | 'rollUp' | 'relax'`).
+  - `dms.applyRegionDamage('leftLeg', 0.4)` lowers `DmsCondition` region health *and* whole-body `health` proportionally (head `0.7×`, torso `0.55×`, limbs `0.35×`), eventually collapsing the character below `minStandHealth`. Built-in shot presets already pass `damage`.
+  - `canGetUp()` automatically waits until `shot` or `onFire` finishes before lifting the character.
+  - Status reactions: `electrocute`, `onFire`, `writhe`.
+- **Water:** `env.water = { level: 0 }` (or wave function `(x, z) => y`) + `dms.send('buoyancy', { level: 0 })` / `dms.send('setCharacterUnderwater', { underwater: true, water: { level: 0 } })`.
 
 ---
 
@@ -375,8 +398,8 @@ import {
 } from 'fresnel-engine/characters';
 
 const rig = new ArticulatedHumanoid();
-const dms = new DmsSupervisor(rig, env, { useLearnedBalance: true, autoGetUp: true });
-const hybrid = new DmsHybridTracker(rig, { mode: 'partialUpper', enableFel: true });
+const dms = new DmsSupervisor(rig, { useLearnedBalance: false, autoGetUp: true });
+const hybrid = new DmsHybridTracker({ mode: 'partialUpper', enableFel: true });
 
 let mode: 'walking' | 'fullPhysics' = 'walking';
 
@@ -415,10 +438,10 @@ function updateNpc(dt: number, clipBones: Record<string, THREE.Object3D>, gaitPh
   if (mode === 'walking') {
     // Sync any lingering R5 injury/fatigue so a previously hurt NPC visibly limps while walking!
     hybrid.syncCondition(dms.condition);
-    hybrid.step(clipBones, dt, gaitPhase, env, rootPos, yaw);
-    poseBlendedHumanoidRig(clipBones, rig, npcBones, { upper: 1, lower: 0 });
+    hybrid.step(rig, dt, gaitPhase, clipBones, env);
+    hybrid.poseBlendedHumanoidRig(rig, clipBones, npcBones, 1.0);
   } else {
-    dms.step(dt);
+    dms.step(dt, env);
     rig.poseHumanoidRig(npcBones, dms.interpolationAlpha);
   }
 }
@@ -434,8 +457,8 @@ function updateNpc(dt: number, clipBones: Record<string, THREE.Object3D>, gaitPh
 ![A/B Compare side-by-side characters and BVH Reference Clip panel](images/studio-ab-compare.png)
 
 1. Open `examples/features/active-ragdoll/?mode=compare`.
-2. Drag and drop any `.bvh` file into **REFERENCE CLIP (BVH)** (or click **Open .bvh…**). You can use the bundled clips in `docs/dms/references/` (`athletic-stand.bvh` plus the 5 real CMU mocap clips in `docs/dms/references/cmu/`: `cmu-02_01-walk.bvh`, `cmu-02_03-run.bvh`, `cmu-02_04-jump-balance.bvh`, `cmu-07_01-walk.bvh`, `cmu-49_04-balance.bvh`).
-3. Verify the clip plays cleanly on character **A**. If it faces sideways or backward, adjust the **facing** dropdown (`+0°`, `+90°`, `±180°`) and note the angle — you'll pass that to `--bvh-facing-yaw`.
+2. Pick any of the **6 bundled reference clips** straight from the **Load bundled clip…** dropdown (works in one tap on desktop **and iPhone** — no manual download needed!): 5 real CMU mocap clips (`cmu-02_01-walk.bvh`, `cmu-02_03-run.bvh`, `cmu-02_04-jump-balance.bvh`, `cmu-07_01-walk.bvh`, `cmu-49_04-balance.bvh`) plus `athletic-stand.bvh`. Or drop/open your own `.bvh` via **Open .bvh…** (iOS-safe DOM-attached file picker).
+3. Verify the clip plays cleanly on character **A** (feet grounded on `y = 0` while preserving jumps, and aligned beside **B**). Toggle **Collide A & B** when you want to test two-character inter-rig collisions. If the clip faces sideways or backward, adjust **facing** (`+0°`, `+90°`, `±180°`) and note the angle for `--bvh-facing-yaw`.
 
 ### Step 2: Run the multi-core ARS trainer with BVH style rewards
 ```sh
@@ -512,7 +535,72 @@ The biggest difference between "active ragdoll" and **GTA IV / RDR2-level realis
 
 ---
 
-## 13. Quick Troubleshooting Reference
+## 13. How to Automate Making Animations & Behaviors
+
+You don't have to hand-key every pose or guess every slider. DMS is designed around **4 automation loops** that let scripts, mocap data, and evolution do the heavy lifting:
+
+### Pipeline A: Auto-generate `DmsPose` / `DmsRecipe` JSON from any `.bvh` mocap clip
+Every `.bvh` file (CMU, Mixamo, Rokoko, Move.ai / phone video-to-BVH) can be parsed headlessly in Node via `parseBvhClip()` ([`bvhRetarget.ts`](../../src/physics/bvhRetarget.ts)) and sampled straight into DMS poses:
+
+```ts
+import { readFileSync } from 'node:fs';
+import { parseBvhClip } from 'fresnel-engine/characters';
+
+const clip = parseBvhClip(readFileSync('docs/dms/references/cmu/cmu-02_01-walk.bvh', 'utf8'));
+const keyTimes = [0, 0.35, 0.7, 1.05];
+const poses = keyTimes.map((t, i) => ({
+  name: `walk_k${i}`,
+  joints: clip.samplePose(t), // exact YXZ [pitch, yaw, roll] triples for all 20 joints!
+}));
+const recipe = {
+  name: 'auto-walk-upper',
+  region: 'upper' as const,
+  phases: poses.map((p, i) => ({
+    pose: p.name,
+    duration: i === poses.length - 1 ? 0.35 : keyTimes[i + 1] - keyTimes[i],
+    tone: 0.65,
+    blend: 0.12,
+  })),
+};
+```
+Because `clip.samplePose(t)` outputs the **exact** format `RecipeBehavior` plays, you can turn any real-world video → mocap `.bvh` → ready-to-play physical `DmsRecipe` in seconds, then tweak `tone` / `blend` live in **Recipe Builder** (`?mode=recipe`).
+
+### Pipeline B: Auto-tune existing behaviors with `npm run dms:optimize`
+Instead of dragging 20 sliders by hand, write down *what success looks like* as a scenario in `dmsBatch.ts` and let **Augmented Random Search (ARS)** evolve all tunable values across every CPU core:
+
+```sh
+npm run build   # dms:optimize checks that dist/ is newer than src/physics/*.ts
+npm run dms:optimize -- --groups balance,getUp --scenarios shove,knockdown --realism --gens 20 --out tuned.json
+npm run dms:batch -- --all --runs 24 --seed 1001 --tune tuned.json
+```
+- Writes the unified **`fresnel-dms-tune` v1 JSON** format — import it directly into the **DMS Tuner** (`T` → **Import**, merges cleanly without wiping your other tweaks) or load it in code via `readDmsTuneJson()` + `dms.tunables.load(...)`.
+- Always validate on unseen seeds (`--seed 1001`, `--seed 2001`) so the optimizer doesn't overfit seed 1.
+
+### Pipeline C: Auto-train zero-assist neural behaviors (`dms:train` / `dms:train:getup`)
+When you want a physically grounded motor skill that uses **zero external assist**, train it directly against the 21-body XPBD rig with optional **BVH imitation/style rewards**:
+
+```sh
+npm run dms:train -- --gens 80 --bvh docs/dms/references/cmu/cmu-49_04-balance.bvh --style-weight 0.4 --out style-balance.json
+npm run dms:train:getup -- --gens 80 --out getup-policy.json
+```
+You get a tiny deterministic JSON checkpoint (`< 4 KB`, `< 0.01 ms`/frame) with unseen-seed survival and `styleRms` printed automatically.
+
+### Pipeline D: Ship custom behaviors as isolated plugins (`dms.registerBehavior`)
+When a reaction needs custom sensors or logic that a `DmsRecipe` can't express (e.g. "shield eyes from flashbang", "stagger sideways holding a briefcase", "panic flee arm pump"), plug it straight into `DmsSupervisor` without editing engine code:
+
+```ts
+dms.registerBehavior(myCustomBehavior, {
+  role: 'overlay',            // 'base' | 'overlay' | 'balanceModifier' | 'request'
+  pausedBy: ['catchFall', 'smartFall', 'getUp', 'electrocute', 'writhe'],
+  blendIn: 0.08,
+  blendOut: 0.2,
+});
+```
+Pair that with a small headless test + `dms:batch` scenario, and you (or an AI coding agent) can iterate in a tight **generate → simulate → score → keep/revert** loop with zero browser rendering needed!
+
+---
+
+## 14. Quick Troubleshooting Reference
 
 | Symptom | What to check first | Likely cause & fix |
 |---|---|---|
