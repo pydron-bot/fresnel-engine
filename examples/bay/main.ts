@@ -1,3 +1,4 @@
+import { createTraffic } from './traffic';
 import { createPeople } from './people';
 import { pier } from './gate';
 import { forest } from './forest';
@@ -37,6 +38,7 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = buildHarbour(scene, doc);
+  const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
   el('reaction').onclick = () => {
     options.close();
@@ -46,6 +48,7 @@ async function launch() {
     yaw = 0;
     pitch = -0.19;
     people.update(0, eye.x, eye.z);
+    message('');
     people.shove();
   };
   const gate = pier(scene, world);
@@ -108,7 +111,19 @@ async function launch() {
   function travel(next: string) {
     control.release();
     if (next === 'walk') {
-      const [x, z] = doc.spawn ?? [1, -5];
+      let [x, z] = doc.spawn ?? [1, -5];
+      if (mode === 'drive') {
+        for (const sign of [-1, 1]) {
+          const tx = car.x + sign * Math.cos(car.yaw) * 1.65,
+            tz = car.z + sign * Math.sin(car.yaw) * 1.65;
+          const safe = world.resolveCircle(tx, tz, 0.32);
+          if (onLand(safe.x, safe.z) && Math.hypot(safe.x - car.x, safe.z - car.z) > 1.38) {
+            x = safe.x;
+            z = safe.z;
+            break;
+          }
+        }
+      }
       const p = world.resolveCircle(x, z, 0.32);
       eye.set(p.x, 1.62, p.z);
       yaw = -0.52;
@@ -138,6 +153,9 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      carX: car.x,
+      carZ: car.z,
+      speed: car.speed,
       reacting: people.reacting,
       open: gate.open,
       fragments: gate.fragments,
@@ -190,6 +208,17 @@ async function launch() {
   );
   function update(dt: number) {
     const v = control.sample();
+    car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
+    if (mode === 'drive') {
+      const sin = Math.sin(car.yaw),
+        cos = Math.cos(car.yaw);
+      const ray = world.raycast3D(car.x, 1.4, car.z, -sin * 0.96, 0.28, cos * 0.96, 7.4);
+      const distance = ray ? Math.max(1.7, ray.dist - 0.25) : 7.4;
+      eye.set(car.x - sin * 0.96 * distance, 1.4 + 0.28 * distance, car.z + cos * 0.96 * distance);
+      camera.position.copy(eye);
+      camera.lookAt(car.x + 2 * sin, 0.84, car.z - 2 * cos);
+      return;
+    }
     if (mode === 'tour' && (v.dx || v.dy || v.x || v.y)) travel('fly');
     if (mode === 'tour') {
       const u = reduced ? 0 : (time / 82) % 1;
@@ -259,7 +288,15 @@ async function launch() {
     if (frames === 1) message('');
     if (frames % 15 === 0) {
       el('location').textContent =
-        eye.z > 20 ? 'HIGHLANDS' : eye.z > 3 ? 'MARKET ROW' : eye.z < -9 ? 'THE SOUND' : 'NORTH QUAY';
+        mode === 'drive'
+          ? Math.round(Math.abs(car.speed) * 3.6) + ' KM/H'
+          : eye.z > 20
+            ? 'HIGHLANDS'
+            : eye.z > 3
+              ? 'MARKET ROW'
+              : eye.z < -9
+                ? 'THE SOUND'
+                : 'NORTH QUAY';
       if (options.open) {
         const r = stats();
         el('perf').textContent =
@@ -274,6 +311,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    car.dispose();
     people.dispose();
     gate.dispose();
     trees.dispose();

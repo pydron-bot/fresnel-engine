@@ -61,6 +61,15 @@ try {
   await shot('walk');
   await page.tap('#break');
   await page.waitForFunction(() => window.__fresnel.stats().open && window.__fresnel.stats().fragments === 30);
+  await page.tap('#drive');
+  const parked = await state();
+  await page.keyboard.down('w');
+  await page.waitForFunction((x) => window.__fresnel.stats().carX > x + 1, parked.carX, { timeout: 8000 });
+  await page.keyboard.up('w');
+  await shot('drive');
+  await page.tap('#walk');
+  const exit = await state();
+  assert.ok(Math.hypot(exit.x - exit.carX, exit.z - exit.carZ) < 3);
   await page.tap('#fly');
   await page.tap('#menu');
   await page.locator('#hour').fill('21');

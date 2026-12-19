@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.58.0
+
+### Drive the waterfront circuit
+- Take the red coupe out in traffic, change wet grip with Rain and return to the sidewalk with Walk.
+
 ## 7.57.0
 
 ### Walkers and balance reactions
