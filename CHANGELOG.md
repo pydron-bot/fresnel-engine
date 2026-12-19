@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.32.4
+
+### In-depth junior-developer DMS Guide with 4 end-to-end worked examples
+- **Expanded Practical Guide (`docs/dms/GUIDE.md`):** Added a plain-English glossary (XPBD, PD motor, tone, co-contraction, R2 muscle model, capture point, hand-of-god assist, roles, fixed timestep), line-by-line annotated setup, 4 complete start-to-finish worked examples (authoring & tuning a custom Chest Shove & Guard recipe, diagnosing & tuning a gunshot into a gritty limp or fatal collapse, wiring a car near-miss vs blindside hit across Hybrid + R6 + R5, and training a BVH-style-guided R3 zero-assist policy), and the 5-lever Realism Playbook.
+
 ## 7.32.3
 
 ### Illustrated DMS Practical Guide (12 live screenshots + visual walkthroughs)
