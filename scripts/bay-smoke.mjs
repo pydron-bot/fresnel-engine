@@ -59,6 +59,8 @@ try {
   await page.keyboard.up('w');
   assert.equal((await state()).mode, 'walk');
   await shot('walk');
+  await page.tap('#break');
+  await page.waitForFunction(() => window.__fresnel.stats().open && window.__fresnel.stats().fragments === 30);
   await page.tap('#fly');
   await page.tap('#menu');
   await page.locator('#hour').fill('21');

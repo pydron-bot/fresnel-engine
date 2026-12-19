@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.56.0
+
+### Break the pier gate
+- Walk up to the striped barricade and break its support to clear the route. The boards and collision shapes disappear together.
+
 ## 7.55.0
 
 ### Stream woodland around the bay

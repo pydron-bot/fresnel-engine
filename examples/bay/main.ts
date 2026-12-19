@@ -1,3 +1,4 @@
+import { pier } from './gate';
 import { forest } from './forest';
 import { createCoast, computeSunDirection } from './coast';
 import * as T from 'three/webgpu';
@@ -35,6 +36,11 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = buildHarbour(scene, doc);
+  const gate = pier(scene, world);
+  el('break').onclick = () => {
+    gate.break();
+    message(gate.route().waypoints ? 'Pier open · Walk through' : 'Another object blocks the pier', 1900);
+  };
   const trees = forest(scene, phone);
   const coast = createCoast(scene, camera, phone);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
@@ -120,6 +126,8 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      open: gate.open,
+      fragments: gate.fragments,
       cells: trees.count,
       frames,
       mode,
@@ -203,6 +211,8 @@ async function launch() {
       hour = (hour + dt * 0.3) % 24;
       if (frames % 10 === 0) labels();
     }
+    gate.update(dt);
+    el('break').hidden = gate.open || mode !== 'walk' || Math.hypot(eye.x, eye.z + 9) > 5;
     trees.update(eye);
     coast.update(dt, hour, rain);
     computeSunDirection(hour, direction);
@@ -250,6 +260,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    gate.dispose();
     trees.dispose();
     coast.dispose();
     harbour.dispose();

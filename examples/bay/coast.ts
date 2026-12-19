@@ -27,6 +27,7 @@ import {
   exp,
   float,
   Fn,
+  texture,
   fract,
   length,
   max,
@@ -47,7 +48,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { GERSTNER_WAVES, gerstnerWaveScale, WeatherSystem, wrapHour } from 'fresnel-engine';
-import { buildAtmosphere, fxNoise, NO_DEPTH, rainRippleSlope } from 'fresnel-engine/webgpu';
+import { buildAtmosphere, NO_DEPTH, rainRippleSlope } from 'fresnel-engine/webgpu';
 
 export interface CoastController {
   update(dt: number, hour: number, rain: number): void;
@@ -389,6 +390,17 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   cloudMat.lights = false;
   cloudMat.name = 'bay-volumetric-clouds';
 
+  // Sample a periodic field with hardware filtering to avoid grid discontinuities at night.
+  let seed = 517;
+  const samples = Uint8Array.from(
+    { length: 128 * 128 },
+    () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) >>> 24,
+  );
+  const field = new THREE.DataTexture(samples, 128, 128, THREE.RedFormat);
+  field.wrapS = field.wrapT = THREE.RepeatWrapping;
+  field.minFilter = field.magFilter = THREE.LinearFilter;
+  field.needsUpdate = true;
+  const fxNoise = (uv: THREE.Node<'vec2'>) => texture(field, uv.mul(1 / 128)).r;
   const cloudSteps = phone ? 3 : 6;
   cloudMat.outputNode = Fn(() => {
     const dir = normalize(positionLocal).toVar();
@@ -738,6 +750,7 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
       atmosphere.dispose();
       cloudMesh.removeFromParent();
       cloudGeo.dispose();
+      field.dispose();
       cloudMat.dispose();
       oceanMesh.removeFromParent();
       oceanGeo.dispose();
