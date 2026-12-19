@@ -124,3 +124,72 @@ export function route(graph: ReadonlyMap<string, Portal[]>, start: string, end: 
   }
   return null;
 }
+export interface BoundedRouteResult {
+  path: string[] | null;
+  expanded: number;
+  limit: number;
+  exhausted: boolean;
+}
+/**
+ * Deterministic bounded Dijkstra over loaded polygon adjacency.
+ * Ties in tentative distance are broken lexicographically by node ID.
+ * Stops once `maxExpansions` nodes have been expanded.
+ */
+export function routeBounded(
+  graph: ReadonlyMap<string, Portal[]>,
+  start: string,
+  end: string,
+  diameter: number,
+  maxExpansions: number,
+): BoundedRouteResult {
+  if (!Number.isFinite(diameter) || diameter < 0) throw RangeError('Invalid diameter');
+  if (!Number.isSafeInteger(maxExpansions) || maxExpansions < 0) throw RangeError('Invalid expansion budget');
+  if (!graph.has(start) || !graph.has(end))
+    return { path: null, expanded: 0, limit: maxExpansions, exhausted: false };
+  if (start === end)
+    return { path: [start], expanded: 0, limit: maxExpansions, exhausted: false };
+  const distance = new Map([[start, 0]]),
+    prev = new Map<string, string>(),
+    open = new Set([start]);
+  let expanded = 0;
+  while (open.size) {
+    if (expanded >= maxExpansions)
+      return { path: null, expanded, limit: maxExpansions, exhausted: true };
+    let id: string | undefined;
+    let bestDist = Infinity;
+    for (const candidate of open) {
+      const d = distance.get(candidate)!;
+      if (id === undefined || d < bestDist || (d === bestDist && candidate < id)) {
+        id = candidate;
+        bestDist = d;
+      }
+    }
+    const current = id!;
+    open.delete(current);
+    expanded++;
+    if (current === end) {
+      const path = [current];
+      let cur = current;
+      while (prev.has(cur)) {
+        cur = prev.get(cur)!;
+        path.push(cur);
+      }
+      return { path: path.reverse(), expanded, limit: maxExpansions, exhausted: false };
+    }
+    const edges = [...graph.get(current)!].sort((a, b) =>
+      a.to < b.to ? -1 : a.to > b.to ? 1 : a.cost - b.cost || b.width - a.width,
+    );
+    for (const e of edges) {
+      if (!Number.isFinite(e.cost) || e.cost < 0 || !Number.isFinite(e.width)) throw RangeError('Invalid portal');
+      if (!graph.has(e.to) || e.width < diameter) continue;
+      const d = bestDist + e.cost;
+      const prevDist = distance.get(e.to);
+      if (prevDist === undefined || d < prevDist) {
+        distance.set(e.to, d);
+        prev.set(e.to, current);
+        open.add(e.to);
+      }
+    }
+  }
+  return { path: null, expanded, limit: maxExpansions, exhausted: false };
+}
