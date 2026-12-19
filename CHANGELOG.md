@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.49.0
+
+### Portable Play checkpoints and consistent vehicle replays
+- Save hidden props during Play and restore them in a fresh session. The editor rejects changes from a different scene and rebuilds affected cells.
+- Vehicle replays now include the last simulation tick at fractional refresh rates. Trace comparison rejects invalid measurements and unmatched ticks.
+
 ## 7.48.0
 
 ### Studio, Workbench and live showcase

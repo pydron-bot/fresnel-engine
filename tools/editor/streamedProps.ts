@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { CellStream } from '../../src/experimental/streaming';
 import { surfaceKey } from '../../src/experimental/materials';
 import { PropCells } from '../../src/experimental/propCells';
+import { encodeScene } from '../../src/experimental/scene';
 import type { SceneDocument, SceneNode, Surface } from '../../src/experimental/scene';
 import { createSurfaceMaterial, disposeSurfaceMaterial } from './materials';
 import { propParts } from './parts';
@@ -11,6 +12,7 @@ type Batch = { geometry: T.BufferGeometry; surface: Surface; matrices: T.Matrix4
 type PropCell = { nodes: SceneNode[]; batches: Map<string, Batch> };
 export class StreamedProps {
   readonly index: PropCells;
+  private readonly revision: string;
   private readonly stream: CellStream<PropCell>;
   private readonly materials = new Map<string, { material: T.MeshStandardMaterial; users: number }>();
   private readonly active = new Map<string, SceneNode[]>();
@@ -22,6 +24,11 @@ export class StreamedProps {
     doc: SceneDocument,
     private readonly scene: T.Scene,
   ) {
+    // Local change marker for authored scene JSON. GLB payloads are never streamed props.
+    let hash = 2166136261;
+    const source = encodeScene(doc);
+    for (let i = 0; i < source.length; i++) hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+    this.revision = source.length + '-' + (hash >>> 0).toString(16);
     this.index = new PropCells(doc, cellSize);
     this.stream = new CellStream<PropCell>(
       {
@@ -129,6 +136,16 @@ export class StreamedProps {
       this.stream.invalidate(this.index.setHidden(id, false));
       this.idle = false;
     }
+  }
+  checkpoint() {
+    return this.index.checkpoint(this.revision);
+  }
+  restoreCheckpoint(text: string) {
+    const changed = this.index.applyCheckpoint(text, this.revision);
+    for (const key of changed) this.stream.invalidate(key);
+    this.undo.length = 0;
+    for (const id of this.index.snapshot()) this.undo.push(id);
+    this.idle = false;
   }
   dispose() {
     this.stream.dispose();

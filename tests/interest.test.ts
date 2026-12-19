@@ -67,3 +67,20 @@ test('late join, changing interest, loss, duplication and stale delivery after r
   });
   console.log({ bytesPerTick: bytes / 30, peak, drops, duplicates });
 });
+
+test('invalidates just the changed cells on checkpoint replacement', () => {
+  const nodes = [0, 1, 12].map((x) => {
+    const n = box('tree-' + x);
+    n.prop = 'pine';
+    n.position[0] = x;
+    return n;
+  });
+  const cells = new PropCells({ version: 1, nodes }, 6);
+  cells.restore(['tree-0', 'tree-12']);
+  const checkpoint = cells.checkpoint('rev');
+  cells.restore(['tree-1', 'tree-12']);
+  expect(cells.applyCheckpoint(checkpoint, 'rev')).toEqual(['0,0']);
+  expect(cells.applyCheckpoint(checkpoint, 'rev')).toEqual([]);
+  expect(() => cells.applyCheckpoint(checkpoint, 'different')).toThrow();
+  expect(cells.snapshot()).toEqual(['tree-0', 'tree-12']);
+});

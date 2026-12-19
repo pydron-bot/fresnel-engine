@@ -267,6 +267,21 @@ try {
   await waitProps(2);
   await page.keyboard.press('h');
   await waitProps(1);
+  const [changes] = await Promise.all([page.waitForEvent('download'), page.click('#saveProps')]);
+  await page.click('#stop');
+  await page.click('#play');
+  await waitProps(2);
+  await page.setInputFiles('#propsFile', await changes.path());
+  await waitProps(1);
+  const bad = JSON.parse(await readFile(await changes.path(), 'utf8'));
+  bad.sceneRevision = 'wrong-scene';
+  await page.setInputFiles('#propsFile', {
+    name: 'wrong.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(bad)),
+  });
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Invalid prop checkpoint'));
+  await waitProps(1);
   await page.keyboard.press('u');
   await waitProps(2);
   console.log('Streamed props hide and restore verified');

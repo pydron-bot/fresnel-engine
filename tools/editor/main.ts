@@ -805,7 +805,29 @@ async function boot() {
   el('snapshot').onclick = () => {
     if (inspection) download('fresnel-physics.json', JSON.stringify(inspection.data));
   };
+  const propsFile = el('propsFile') as HTMLInputElement;
+  let restoring = 0;
+  el('saveProps').onclick = () => {
+    if (preview?.props) download('fresnel-props.json', preview.props.checkpoint());
+  };
+  el('loadProps').onclick = () => propsFile.click();
+  propsFile.onchange = async () => {
+    const file = propsFile.files?.[0],
+      props = preview?.props;
+    if (!file || !props) return;
+    propsFile.value = '';
+    const request = ++restoring;
+    try {
+      const text = await file.text();
+      if (preview?.props !== props || request !== restoring) return;
+      props.restoreCheckpoint(text);
+      notify('Loaded prop visibility · cells refresh on the next ticks');
+    } catch (error) {
+      if (preview?.props === props && request === restoring) notify(error);
+    }
+  };
   function controls() {
+    el('saveProps').hidden = el('loadProps').hidden = !preview?.props;
     layout(!!preview);
     el('probe').hidden = !preview?.sim.paused;
     clearProbe();

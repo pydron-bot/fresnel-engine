@@ -49,6 +49,14 @@ export class PropCells {
       }),
     });
   }
+  /** Return just the cells whose presentation changed. Invalid data leaves the index untouched. */
+  applyCheckpoint(text: string, sceneRevision: string): string[] {
+    const previous = this.snapshot();
+    this.loadCheckpoint(text, sceneRevision);
+    const changed = new Set(previous);
+    for (const id of this.hidden) if (!changed.delete(id)) changed.add(id);
+    return [...new Set([...changed].map((id) => this.owners.get(id)!))].sort();
+  }
   checkpoint(sceneRevision: string) {
     if (!sceneRevision) throw Error('Missing scene revision');
     return JSON.stringify({ version: 1, sceneRevision, hidden: this.snapshot() });
