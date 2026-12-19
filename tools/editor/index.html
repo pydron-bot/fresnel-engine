@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><title>
+    Fresnel Studio
+  </title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #171b22;
+      color: #e3e7ef;
+      font: 14px system-ui;
+      display: grid;
+      height: 100dvh;
+      grid-template-columns: 190px 1fr 242px;
+      grid-template-rows: 56px 1fr 32px;
+    }
+    header,
+    footer {
+      grid-column: 1/-1;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 0 16px;
+      background: #20252e;
+    }
+    strong {
+      letter-spacing: 2px;
+      margin-right: auto;
+    }
+    strong span {
+      color: #67dcc4;
+    }
+    button,
+    input {
+      background: #282f3a;
+      border: 1px solid #3d4654;
+      color: inherit;
+      padding: 7px 10px;
+      border-radius: 5px;
+      font: inherit;
+      min-width: 0;
+    }
+    button {
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    button:hover {
+      background: #384454;
+    }
+    button[aria-pressed='true'],
+    #add {
+      background: #67dcc4;
+      color: #122327;
+    }
+    aside {
+      padding: 16px;
+      overflow: auto;
+    }
+    h2 {
+      font: 600 11px system-ui;
+      text-transform: uppercase;
+      letter-spacing: 1.7px;
+      color: #a6b2c3;
+      margin: 12px 0 16px;
+    }
+    aside button {
+      display: block;
+      width: 100%;
+      margin: 6px 0;
+      text-align: left;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    main {
+      min-width: 0;
+      min-height: 0;
+      position: relative;
+      background: #10141b;
+    }
+    canvas {
+      display: block;
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+    label {
+      display: grid;
+      grid-template-columns: 1fr 92px;
+      align-items: center;
+      margin: 8px 0;
+      color: #b8c3d4;
+    }
+    input {
+      width: 100%;
+    }
+    input[type='color'] {
+      height: 34px;
+      padding: 3px;
+    }
+    footer {
+      font: 12px monospace;
+      color: #a6b2c3;
+      justify-content: space-between;
+    }
+    #msg {
+      color: #67dcc4;
+    }
+    hr {
+      border: none;
+      border-top: 1px solid #303743;
+      margin: 20px 0;
+    }
+  </style>
+  <header>
+    <strong><span>◩</span> FRESNEL</strong><button id="undo">Undo</button><button id="redo">Redo</button
+    ><button id="open">Open</button><button id="save">Export</button
+    ><input hidden type="file" id="file" accept=".json" /> <button id="play">Gravity preview</button
+    ><button id="step" disabled>Step</button><button id="stop" disabled>Stop</button>
+  </header>
+  <aside>
+    <h2>Scene</h2>
+    <button id="add">＋ Add box</button>
+    <div id="nodes"></div>
+    <hr />
+    <h2>Assets</h2>
+    <button id="inspect">Inspect GLB…</button><input hidden type="file" id="glb" accept=".glb" />
+    <p id="meta"></p>
+  </aside>
+  <main></main>
+  <aside id="props"></aside>
+  <footer><span id="msg">Initializing viewport…</span><span id="perf"></span></footer>
+  <script type="module" src="./main.ts"></script>
+</html>
