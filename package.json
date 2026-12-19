@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "7.47.0",
+  "version": "7.48.0",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -55,7 +55,11 @@
   },
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json",
+    "studio": "vite --config tools/editor/vite.config.ts",
+    "build:studio": "tsc -p tools/editor && vite build --config tools/editor/vite.config.ts",
+    "test:studio": "node tools/editor/smoke.mjs",
+    "test:roadmap": "node scripts/roadmap-smoke.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
     "build": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
     "build:demo": "npm run typecheck && vite build",
     "preview": "vite preview --host",

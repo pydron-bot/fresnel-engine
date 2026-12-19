@@ -1,0 +1,20 @@
+import { expect, it } from 'vitest';
+import { Range } from '../examples/features/roadmap/range';
+import { importProject, exportProject } from '../src/experimental/project';
+it('reopens the test range and catches up after a dropped structural edit', () => {
+  const range = new Range();
+  expect(range.sync(false)).toMatchObject({ kind: 'baseline', count: 15 });
+  expect(range.inspect().ray.hit?.id).toBe('support');
+  expect(range.inspect().route.blockedReason).not.toBe('none');
+  range.hit();
+  expect(range.inspect().ray.hit).toBeNull();
+  expect(range.inspect().route.blockedReason).toBe('none');
+  expect(range.sync(true)).toMatchObject({ kind: 'delta', count: 15 });
+  expect(range.sync(false).count).toBe(12);
+  expect(range.client.read()).toEqual(range.document());
+  const text = JSON.stringify(range.document());
+  expect(exportProject(importProject(text))).toBe(text);
+  range.reset();
+  expect(range.sync(false).count).toBe(15);
+  expect(range.debris.active()).toHaveLength(0);
+});

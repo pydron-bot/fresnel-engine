@@ -8,6 +8,17 @@ process.env.VITE_APP_VERSION = JSON.parse(readFileSync(resolve(__dirname, 'packa
 export default defineConfig({
   root: 'examples',
   base: './',
+  plugins: [{
+    name: 'fresnel-studio-entry',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html, ctx) {
+        return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
+          ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')
+          : html;
+      },
+    },
+  }],
   define: {
     __VERSION__: JSON.stringify('0.25.1'),
     __BUILD__: JSON.stringify(`fresnel-${process.env.VITE_APP_VERSION}`),
@@ -42,6 +53,8 @@ export default defineConfig({
         },
       },
       input: {
+        studio: resolve(__dirname, 'examples/studio/index.html'),
+        roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),
         tether: resolve(__dirname, 'examples/tether-arena/index.html'),
         tethered: resolve(__dirname, 'examples/tethered/index.html'),

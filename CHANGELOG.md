@@ -1,9 +1,16 @@
 # Changelog
 
+## 7.48.0
+
+### Studio, Workbench and live showcase
+- Resize the editor panels, inspect paused collisions, share textured materials and use touch controls in Play. Open the roadmap lab from Engine Features for a live fracture, walking and replication exercise.
+- Use strict evaluation controls in Workbench. Launch Curbside and Tethered with `?roadmap=1` to try wet grip and frame capture.
+
 ## 7.47.0
 
 ### Opt-in simulation and authoring APIs
-- Import project codecs, GLB metadata, locomotion and IK, weather, breakable panels, streaming and acknowledged scene deltas from `fresnel-engine/experimental`. These preview APIs can change between minor releases.\n- Use `runVehicleReplay` from `fresnel-engine/vehicles` to compare fixed-step handling traces.
+- Import project codecs, GLB metadata, locomotion and IK, weather, breakable panels, streaming and acknowledged scene deltas from `fresnel-engine/experimental`. These preview APIs can change between minor releases.
+- Use `runVehicleReplay` from `fresnel-engine/vehicles` to compare fixed-step handling traces.
 
 ## 7.46.0
 
