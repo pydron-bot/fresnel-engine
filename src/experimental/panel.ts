@@ -208,6 +208,8 @@ const CLEARANCE_EPS = 1e-6;
 const DEFAULT_MAX_EXPANSIONS = 1024;
 const DEFAULT_MAX_CLEARANCE_SAMPLES = 16;
 const MAX_CLEARANCE_SAMPLES = 256;
+const SEGMENT_CHUNK_LENGTH = 16;
+const MAX_BROADPHASE_RADIUS = 256;
 
 function signedDistanceToColliderXZ(c: Collider, x: number, z: number): number {
   if (c.kind === 'circle') {
@@ -257,21 +259,121 @@ function checkSegmentClearXZ(
   scratch: Collider[],
   tags?: readonly string[],
 ): { clear: boolean; samples: number } {
+  // Exact continuous check: the swept disc (segment ⊕ radius) is tested against each candidate
+  // collider analytically, so thin obstacles between sample points cannot be missed. The broad
+  // phase walks the segment in at most `maxSamples` chunks, each queried with a conservative
+  // bounding circle. `samples` counts broad-phase queries.
   const len = Math.hypot(bx - ax, bz - az);
-  if (len <= CLEARANCE_EPS) {
-    return { clear: isPointClearXZ(world, ax, az, radius, scratch, tags), samples: 1 };
-  }
-  const stepHint = Math.max(0.1, radius > 0 ? radius * 0.5 : 0.25);
-  const steps = Math.max(2, Math.min(maxSamples, Math.ceil(len / stepHint) + 1));
-  for (let i = 0; i < steps; i++) {
-    const t = i / (steps - 1);
-    const x = ax + (bx - ax) * t;
-    const z = az + (bz - az) * t;
-    if (!isPointClearXZ(world, x, z, radius, scratch, tags)) {
-      return { clear: false, samples: i + 1 };
+  if (!Number.isFinite(len)) return { clear: false, samples: 0 };
+  const limit = radius - CLEARANCE_EPS;
+  const chunks = Math.max(1, Math.min(maxSamples, Math.ceil(len / SEGMENT_CHUNK_LENGTH)));
+  const chunkLen = len / chunks;
+  const queryRadius = chunkLen / 2 + Math.max(radius, CLEARANCE_EPS) + CLEARANCE_EPS;
+  // Fail closed on extreme inputs instead of issuing enormous broad-phase queries.
+  if (queryRadius > MAX_BROADPHASE_RADIUS) return { clear: false, samples: 0 };
+  for (let i = 0; i < chunks; i++) {
+    const t0 = i / chunks;
+    const t1 = (i + 1) / chunks;
+    const sx = ax + (bx - ax) * t0;
+    const sz = az + (bz - az) * t0;
+    const ex = i === chunks - 1 ? bx : ax + (bx - ax) * t1;
+    const ez = i === chunks - 1 ? bz : az + (bz - az) * t1;
+    const hits = world.queryRadius((sx + ex) / 2, (sz + ez) / 2, queryRadius, tags, scratch);
+    for (let h = 0; h < hits.length; h++) {
+      if (segmentBlockedByCollider(hits[h], sx, sz, ex, ez, limit)) return { clear: false, samples: i + 1 };
     }
   }
-  return { clear: true, samples: steps };
+  return { clear: true, samples: chunks };
+}
+
+function pointSegmentDistance(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const d2 = dx * dx + dz * dz;
+  const t = d2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / d2)) : 0;
+  return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+}
+
+/**
+ * Whether a segment (in the rectangle's local frame, rectangle = [-hw,hw]x[-hd,hd]) comes closer than
+ * `limit` to the rectangle, using the same signed-distance convention as `signedDistanceToColliderXZ`.
+ */
+function segmentBlockedByRect(
+  ax: number,
+  az: number,
+  bx: number,
+  bz: number,
+  hw: number,
+  hd: number,
+  limit: number,
+): boolean {
+  // Slab clip of the segment against the rectangle.
+  let t0 = 0;
+  let t1 = 1;
+  let inside = true;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const axes: [number, number, number][] = [
+    [ax, dx, hw],
+    [az, dz, hd],
+  ];
+  for (const [o, d, h] of axes) {
+    if (Math.abs(d) < 1e-12) {
+      if (Math.abs(o) > h) inside = false;
+    } else {
+      let u0 = (-h - o) / d;
+      let u1 = (h - o) / d;
+      if (u0 > u1) [u0, u1] = [u1, u0];
+      t0 = Math.max(t0, u0);
+      t1 = Math.min(t1, u1);
+    }
+  }
+  if (inside && t0 <= t1) {
+    if (limit > 0) return true;
+    // Deepest penetration: maximize min of four linear functions over [t0, t1].
+    const lin: [number, number][] = [
+      [hw - ax, -dx],
+      [hw + ax, dx],
+      [hd - az, -dz],
+      [hd + az, dz],
+    ];
+    const eval_ = (t: number) => Math.min(...lin.map(([c0, c1]) => c0 + c1 * t));
+    let depth = Math.max(eval_(t0), eval_(t1));
+    for (let i = 0; i < 4; i++) {
+      for (let j = i + 1; j < 4; j++) {
+        const g1 = lin[i][1] - lin[j][1];
+        if (Math.abs(g1) < 1e-12) continue;
+        const t = (lin[j][0] - lin[i][0]) / g1;
+        if (t >= t0 && t <= t1) depth = Math.max(depth, eval_(t));
+      }
+    }
+    return depth > -limit;
+  }
+  if (limit <= 0) return false;
+  // Disjoint convex shapes: closest pair involves a segment endpoint or a rectangle corner.
+  const rd = (px: number, pz: number) => Math.hypot(Math.max(-hw - px, 0, px - hw), Math.max(-hd - pz, 0, pz - hd));
+  let best = Math.min(rd(ax, az), rd(bx, bz));
+  for (const sx of [-hw, hw]) {
+    for (const sz of [-hd, hd]) best = Math.min(best, pointSegmentDistance(sx, sz, ax, az, bx, bz));
+  }
+  return best < limit;
+}
+
+function segmentBlockedByCollider(c: Collider, ax: number, az: number, bx: number, bz: number, limit: number): boolean {
+  if (c.kind === 'circle') return pointSegmentDistance(c.x, c.z, ax, az, bx, bz) < c.radius + limit;
+  if (c.kind === 'box') {
+    const cx = (c.minX + c.maxX) / 2;
+    const cz = (c.minZ + c.maxZ) / 2;
+    return segmentBlockedByRect(ax - cx, az - cz, bx - cx, bz - cz, (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2, limit);
+  }
+  const toLocal = (x: number, z: number): [number, number] => {
+    const dx = x - c.cx;
+    const dz = z - c.cz;
+    return [dx * c.cos - dz * c.sin, dx * c.sin + dz * c.cos];
+  };
+  const [lax, laz] = toLocal(ax, az);
+  const [lbx, lbz] = toLocal(bx, bz);
+  return segmentBlockedByRect(lax, laz, lbx, lbz, c.halfW, c.halfD, limit);
 }
 
 function tileCenter(t: NavTile): Point2D {
@@ -290,7 +392,8 @@ function isInsideTile(t: NavTile, p: Point2D): boolean {
  * - Gate blocker IDs in `world` and shared-edge portal width >= `diameter`
  * - Unlisted obstacle clearance at each portal midpoint (within `diameter / 2`)
  * - Bounded graph search via `routeBounded` (`maxExpansions`)
- * - Bounded segment clearance sampling along every consecutive waypoint pair (`clearanceSamples`)
+ * - Exact swept-disc segment clearance along every consecutive waypoint pair; `clearanceSamples` caps
+ *   the broad-phase queries per segment (extreme segment/diameter sizes fail closed as `blocked-segment`)
  */
 export function tileWaypoints(
   tiles: NavTile[],
