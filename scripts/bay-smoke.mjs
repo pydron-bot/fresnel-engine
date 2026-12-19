@@ -60,11 +60,17 @@ try {
   await shot('walk');
   await page.tap('#fly');
   await page.tap('#menu');
+  await page.locator('#hour').fill('21');
+  await page.locator('#rain').fill('0.8');
+  assert.equal((await state()).hour, 21);
+  assert.equal((await state()).rain, 0.8);
   const [file] = await Promise.all([page.waitForEvent('download'), page.tap('#capture')]);
   const result = JSON.parse(await readFile(await file.path(), 'utf8'));
   assert.equal(result.samplesMs.length, result.count);
   assert.ok(result.count > 0 && result.count <= 600 && result.p95 > 0);
   await page.keyboard.press('Escape');
+  await page.waitForFunction((n) => window.__fresnel.stats().frames > n + 8, result.frames);
+  await shot('rain');
   assert.deepEqual(errors, []);
   console.log('Bay checks passed');
 } finally {

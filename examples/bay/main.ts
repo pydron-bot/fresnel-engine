@@ -1,3 +1,4 @@
+import { createCoast, computeSunDirection } from './coast';
 import * as T from 'three/webgpu';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
 import { collisionScene } from '../../src/experimental/hierarchy';
@@ -33,13 +34,7 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = buildHarbour(scene, doc);
-  const sea = new T.Mesh(
-    new T.PlaneGeometry(750, 750),
-    new T.MeshStandardMaterial({ color: 0x258590, roughness: 0.25 }),
-  );
-  sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -0.65;
-  scene.add(sea);
+  const coast = createCoast(scene, camera, phone);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
   sun.position.set(-27, 32, -52);
   sun.castShadow = !phone;
@@ -56,6 +51,35 @@ async function launch() {
     hour = 17,
     rain = 0,
     day = 1;
+  const direction = new T.Vector3(),
+    dusk = new T.Color(0xffa364),
+    noon = new T.Color(0xfff3d6);
+  const initParam = (id: string, n: number, max: number) => {
+    const v = Number(params.get(id) ?? n);
+    return Number.isFinite(v) && v >= 0 && v <= max ? v : n;
+  };
+  hour = initParam('hour', 17, 23.9);
+  rain = initParam('rain', 0, 1);
+  function labels() {
+    el('clock').textContent =
+      Math.floor(hour).toString().padStart(2, '0') +
+      '∶' +
+      (Math.floor(hour * 60 + 0.001) % 60).toString().padStart(2, '0');
+    el('percent').textContent = Math.round(rain * 100) + '%';
+    input('hour').value = String(hour);
+    input('rain').value = String(rain);
+    params.set('hour', hour.toFixed(1));
+    params.set('rain', rain.toFixed(2));
+  }
+  labels();
+  input('hour').oninput = () => {
+    hour = input('hour').valueAsNumber;
+    labels();
+  };
+  input('rain').oninput = () => {
+    rain = input('rain').valueAsNumber;
+    labels();
+  };
   const timings = new ScopeCapture('frame', 600);
   const eye = new T.Vector3();
   let yaw = 0,
@@ -170,6 +194,21 @@ async function launch() {
       camera.position.copy(eye);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
     }
+  }
+  function environment(dt: number) {
+    if (input('cycle').checked) {
+      hour = (hour + dt * 0.3) % 24;
+      if (frames % 10 === 0) labels();
+    }
+    coast.update(dt, hour, rain);
+    computeSunDirection(hour, direction);
+    day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
+    sun.position.copy(direction).multiplyScalar(72);
+    sun.color.copy(dusk).lerp(noon, T.MathUtils.smoothstep(direction.y, 0.1, 0.52));
+    sun.intensity = day * 3.15 * (1 - 0.78 * rain);
+    sky.intensity = 0.42 + 1.43 * day * (1 - 0.26 * rain);
+    sky.color.setRGB(0.21 + 0.75 * day, 0.34 + 0.62 * day, 0.68 + 0.32 * day);
+    sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);
     harbour.update(time, rain, day);
   }
   document.addEventListener('visibilitychange', () => {
@@ -186,9 +225,10 @@ async function launch() {
       update(dt);
       if (frames >= 60 && ms > 0) timings.record(ms);
     }
-    pipeline.render(dt);
+    environment(options.open ? 0 : dt);
+    pipeline.render(dt, direction);
     frames++;
-    if (frames === 1) message('Drag to explore · Choose Walk to start on the quay');
+    if (frames === 1) message('');
     if (frames % 15 === 0) {
       el('location').textContent =
         eye.z > 20 ? 'HIGHLANDS' : eye.z > 3 ? 'MARKET ROW' : eye.z < -9 ? 'THE SOUND' : 'NORTH QUAY';
@@ -206,6 +246,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    coast.dispose();
     harbour.dispose();
     const resources = new Set<{ dispose(): void }>();
     scene.traverse((obj) => {

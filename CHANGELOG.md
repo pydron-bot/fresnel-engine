@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.54.0
+
+### Light and water on the bay
+- Change time and rain from Options. The sky, ocean, sun, street lamps and wet streets respond together.
+
 ## 7.53.0
 
 ### Explore Fresnel Bay
