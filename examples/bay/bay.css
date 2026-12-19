@@ -242,3 +242,17 @@ input {
 [hidden] {
   display: none !important;
 }
+details {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: var(--edge);
+}
+summary {
+  cursor: pointer;
+}
+details input {
+  padding: 9px;
+  border: var(--edge);
+  border-radius: 7px;
+  background: #132126;
+}

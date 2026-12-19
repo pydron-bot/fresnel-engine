@@ -1,5 +1,6 @@
 import { loadDraft } from '../../tools/editor/autosave';
 import { groundAt } from '../../src/experimental/landscape';
+import { roomMarkers } from './room';
 import { createTraffic } from './traffic';
 import { createPeople } from './people';
 import { pier } from './gate';
@@ -50,6 +51,7 @@ async function launch() {
   const canvas = pipeline.renderer.domElement;
   const control = controls(canvas);
   const harbour = await buildHarbour(scene, doc, project);
+  const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
   el('reaction').onclick = () => {
@@ -153,6 +155,70 @@ async function launch() {
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('nav button')) b.onclick = () => travel(b.id);
   travel('tour');
+  el('join').onclick = () => {
+    try {
+      if (room.active) room.leave();
+      else room.join(input('room').value.trim(), input('endpoint').value.trim() || undefined);
+      el('join').textContent = room.active ? 'Leave room' : 'Join room';
+      input('room').disabled = input('endpoint').disabled = room.active;
+      el('roomStatus').textContent = room.active ? 'Waiting for peers' : 'Solo';
+    } catch (e) {
+      el('roomStatus').textContent = String(e);
+    }
+  };
+  const slot = edited ? 'bay:edited:1' : 'bay:original:1';
+  if (params.get('resume') === '1')
+    try {
+      const c = JSON.parse(localStorage.getItem(slot) ?? 'null');
+      if (
+        c &&
+        [c.x, c.y, c.z, c.pitch, c.yaw, c.rain, c.hour].every(Number.isFinite) &&
+        Math.abs(c.x) <= 180 &&
+        Math.abs(c.z) <= 140 &&
+        c.y >= 0 &&
+        c.y <= 100 &&
+        c.rain >= 0 &&
+        c.rain <= 1 &&
+        c.hour >= 0 &&
+        c.hour < 24
+      ) {
+        travel('fly');
+        eye.set(c.x, c.y, c.z);
+        pitch = c.pitch;
+        yaw = c.yaw;
+        hour = c.hour;
+        rain = c.rain;
+        labels();
+        if (c.open === true) gate.break();
+      }
+    } catch {
+      el('saved').textContent = 'Could not read the saved view';
+    }
+  el('remember').onclick = () => {
+    try {
+      const e = new T.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+      localStorage.setItem(
+        slot,
+        JSON.stringify({ ...camera.position, yaw: -e.y, pitch: e.x, rain, hour, open: gate.open }),
+      );
+      el('saved').textContent = 'Saved this view, weather and gate locally';
+    } catch {
+      el('saved').textContent = 'Storage unavailable';
+    }
+  };
+  el('resume').onclick = () => {
+    try {
+      if (!localStorage.getItem(slot)) {
+        el('saved').textContent = 'Save a view first';
+        return;
+      }
+    } catch {
+      el('saved').textContent = 'Storage unavailable';
+      return;
+    }
+    params.set('resume', '1');
+    location.search = params.toString();
+  };
   el('menu').onclick = () => {
     control.release();
     options.showModal();
@@ -165,6 +231,7 @@ async function launch() {
   function stats() {
     return {
       version: ENGINE_VERSION,
+      peers: room.count,
       nodes: doc.nodes.length,
       edited: !!project,
       carX: car.x,
@@ -297,6 +364,15 @@ async function launch() {
       update(dt);
       if (frames >= 60 && ms > 0) timings.record(ms);
     }
+    if (
+      room.step(dt, mode === 'drive' ? car.x : eye.x, mode === 'drive' ? car.z : eye.z, gate.open) &&
+      !gate.open
+    ) {
+      gate.break();
+      message('A visitor opened the pier');
+    }
+    if (room.active && frames % 15 === 0)
+      el('roomStatus').textContent = room.count + ' peers · ' + (gate.open ? 'pier open' : 'gate closed');
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
     frames++;
@@ -326,6 +402,7 @@ async function launch() {
   window.addEventListener('pagehide', (e) => {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
+    room.leave();
     car.dispose();
     people.dispose();
     gate.dispose();

@@ -22,10 +22,11 @@ const browser = await chromium.launch({
   ],
 });
 try {
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: phone ? { width: 852, height: 320 } : { width: 1100, height: 650 },
     hasTouch: true,
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(120000);
   const errors = [];
   page.on('pageerror', (e) => {
@@ -53,6 +54,28 @@ try {
   assert.ok(first.draws > 0);
   await page.waitForFunction(() => window.__fresnel.stats().cells >= 3);
   await shot('tour');
+  let visitor;
+  const relay = process.env.BAY_RELAY;
+  if (process.argv.includes('--rooms')) {
+    const join = async (p) => {
+      await p.tap('#menu');
+      await p.tap('summary');
+      if (relay) await p.fill('#endpoint', relay);
+      await p.tap('#join');
+      await p.keyboard.press('Escape');
+    };
+    await join(page);
+    visitor = relay
+      ? await browser.newPage({ hasTouch: true, viewport: { width: 640, height: 420 } })
+      : await page.context().newPage();
+    visitor.on('pageerror', (e) => errors.push(e.message));
+    await visitor.goto(url);
+    await visitor.waitForFunction(() => window.__fresnel?.stats?.().frames > 8);
+    await join(visitor);
+    await visitor.waitForFunction(() => window.__fresnel.stats().peers === 1);
+    await page.bringToFront();
+    await page.waitForFunction(() => window.__fresnel.stats().peers === 1);
+  }
   await page.tap('#walk');
   await page.keyboard.down('w');
   await page.waitForFunction(() => window.__fresnel.stats().z < -5.6);
@@ -61,6 +84,14 @@ try {
   await shot('walk');
   await page.tap('#break');
   await page.waitForFunction(() => window.__fresnel.stats().open && window.__fresnel.stats().fragments === 30);
+  if (visitor) {
+    await visitor.bringToFront();
+    await visitor.waitForFunction(() => window.__fresnel.stats().open);
+    await visitor.close();
+    await page.bringToFront();
+    await page.waitForFunction(() => window.__fresnel.stats().peers === 0);
+    console.log('Room joined, gate synchronized, visitor left', relay ? 'WebSocket' : 'BroadcastChannel');
+  }
   await page.tap('#drive');
   const parked = await state();
   await page.keyboard.down('w');
@@ -87,6 +118,18 @@ try {
   await page.tap('#reaction');
   await page.waitForFunction(() => window.__fresnel.stats().reacting > 0);
   await shot('balance');
+  if (visitor) {
+    await page.tap('#menu');
+    await page.tap('#remember');
+    await page.tap('#resume');
+    await page.waitForURL(/resume=1/);
+    await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 12);
+    const restored = await state();
+    assert.equal(restored.mode, 'fly');
+    assert.ok(restored.open);
+    assert.equal(restored.rain, 0.8);
+    console.log('Local view restored');
+  }
   if (process.argv.includes('--studio')) {
     await page.tap('#menu');
     await page.tap('#studio');

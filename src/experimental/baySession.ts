@@ -1,0 +1,464 @@
+/**
+ * Validated presence and shared monotonic gate state session.
+ *
+ * Uses `BroadcastChannel` for same-origin browser tabs and an optional
+ * `WebSocket` endpoint (for example `scripts/bay-relay.mjs`) for multi-device rooms.
+ * Coordinates use Fresnel's Y-up convention on the XZ ground plane.
+ */
+
+export const BAY_PROTOCOL_VERSION = 1 as const;
+export const BAY_WORLD_LIMIT = 200;
+export const BAY_MAX_PAYLOAD_BYTES = 1024;
+export const BAY_MAX_PEERS = 32;
+export const BAY_PEER_TTL_MS = 5000;
+export const BAY_SEND_INTERVAL_MS = 100;
+export const BAY_LERP_RATE = 10;
+
+const SAFE_ID_RE = /^[A-Za-z0-9._:-]{1,64}$/;
+const RECONNECT_BASE_MS = 250;
+const RECONNECT_MAX_MS = 4000;
+const MAX_RECONNECT_ATTEMPTS = 5;
+const OPEN_SYNC_COOLDOWN_MS = 250;
+const SNAP_EPSILON = 1e-4;
+const utf8Encoder = new TextEncoder();
+
+export interface BayPlayer {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+}
+
+export interface BayPoseMessage {
+  v: typeof BAY_PROTOCOL_VERSION;
+  type: 'pose';
+  room: string;
+  id: string;
+  x: number;
+  z: number;
+  open: boolean;
+}
+
+export interface BayLeaveMessage {
+  v: typeof BAY_PROTOCOL_VERSION;
+  type: 'leave';
+  room: string;
+  id: string;
+}
+
+export type BayMessage = BayPoseMessage | BayLeaveMessage;
+
+export interface BaySession {
+  update(dt: number, x: number, z: number, open: boolean): void;
+  readonly players: ReadonlyArray<BayPlayer>;
+  readonly open: boolean;
+  dispose(): void;
+}
+
+interface PeerState {
+  id: string;
+  x: number;
+  z: number;
+  targetX: number;
+  targetZ: number;
+  open: boolean;
+  lastSeenMs: number;
+  silentSec: number;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isSafeId(value: unknown): value is string {
+  return typeof value === 'string' && SAFE_ID_RE.test(value);
+}
+
+function clampCoord(value: number): number {
+  return Math.max(-BAY_WORLD_LIMIT, Math.min(BAY_WORLD_LIMIT, value));
+}
+
+function isBoundedCoord(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= BAY_WORLD_LIMIT;
+}
+
+function makePeerId(): string {
+  const randomUuid = globalThis.crypto?.randomUUID;
+  if (typeof randomUuid === 'function') {
+    const id = randomUuid.call(globalThis.crypto);
+    if (SAFE_ID_RE.test(id)) return id;
+  }
+  const fallback = `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return fallback.slice(0, 64);
+}
+
+function validateRoom(room: string): string {
+  if (typeof room !== 'string') throw new RangeError('Invalid room name');
+  const trimmed = room.trim();
+  if (!SAFE_ID_RE.test(trimmed)) {
+    throw new RangeError('Room name must be 1-64 characters matching [A-Za-z0-9._:-]');
+  }
+  return trimmed;
+}
+
+function validateEndpoint(endpoint: string, room: string): string {
+  let url: URL;
+  try {
+    url = new URL(endpoint);
+  } catch {
+    throw new RangeError('Invalid WebSocket endpoint URL');
+  }
+  if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
+    throw new RangeError('WebSocket endpoint must use ws: or wss: protocol');
+  }
+  url.searchParams.set('room', room);
+  return url.toString();
+}
+
+/** Validates an inbound bay message object for the expected room. Returns null if invalid. */
+export function validateBayMessage(raw: unknown, expectedRoom: string): BayMessage | null {
+  if (!isPlainObject(raw)) return null;
+  if (raw.v !== BAY_PROTOCOL_VERSION) return null;
+  if (raw.room !== expectedRoom || !isSafeId(raw.room)) return null;
+  if (!isSafeId(raw.id)) return null;
+
+  if (raw.type === 'leave') {
+    return {
+      v: BAY_PROTOCOL_VERSION,
+      type: 'leave',
+      room: raw.room,
+      id: raw.id,
+    };
+  }
+
+  if (raw.type === 'pose') {
+    if (!isBoundedCoord(raw.x) || !isBoundedCoord(raw.z)) return null;
+    if (typeof raw.open !== 'boolean') return null;
+    return {
+      v: BAY_PROTOCOL_VERSION,
+      type: 'pose',
+      room: raw.room,
+      id: raw.id,
+      x: raw.x,
+      z: raw.z,
+      open: raw.open,
+    };
+  }
+
+  return null;
+}
+
+/** Parses and validates a JSON-encoded WebSocket payload with strict byte ceiling. */
+export function parseBayPayload(payload: unknown, expectedRoom: string): BayMessage | null {
+  if (typeof payload !== 'string') return null;
+  if (utf8Encoder.encode(payload).byteLength > BAY_MAX_PAYLOAD_BYTES) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(payload);
+  } catch {
+    return null;
+  }
+  return validateBayMessage(parsed, expectedRoom);
+}
+
+/**
+ * Creates a lightweight presence and shared monotonic gate-state session.
+ * Always connects to same-origin tabs via `BroadcastChannel` when available,
+ * and optionally attaches a `WebSocket` transport when `endpoint` is supplied.
+ */
+export function createBaySession(room: string, endpoint?: string): BaySession {
+  const normalizedRoom = validateRoom(room);
+  const wsUrl = endpoint !== undefined ? validateEndpoint(endpoint, normalizedRoom) : null;
+  const selfId = makePeerId();
+  const peers = new Map<string, PeerState>();
+
+  let localX = 0;
+  let localZ = 0;
+  let gateOpen = false;
+  let disposed = false;
+  let hasSentOnce = false;
+  let lastSendMs = -Infinity;
+  let timeSinceSendSec = Infinity;
+  let lastOpenSyncMs = -Infinity;
+  let snapshot: BayPlayer[] = [];
+  let snapshotDirty = false;
+
+  let channel: BroadcastChannel | null = null;
+  let socket: WebSocket | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+
+  const rebuildSnapshot = (): void => {
+    const next: BayPlayer[] = Array.from(peers.values(), (peer) => ({
+      id: peer.id,
+      x: peer.x,
+      z: peer.z,
+    }));
+    next.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    snapshot = next;
+    snapshotDirty = false;
+  };
+
+  const buildPoseMessage = (): BayPoseMessage => ({
+    v: BAY_PROTOCOL_VERSION,
+    type: 'pose',
+    room: normalizedRoom,
+    id: selfId,
+    x: localX,
+    z: localZ,
+    open: gateOpen,
+  });
+
+  const buildLeaveMessage = (): BayLeaveMessage => ({
+    v: BAY_PROTOCOL_VERSION,
+    type: 'leave',
+    room: normalizedRoom,
+    id: selfId,
+  });
+
+  const broadcast = (message: BayMessage): void => {
+    if (channel) {
+      try {
+        channel.postMessage(message);
+      } catch {
+        // Channel may already be closed externally.
+      }
+    }
+    if (socket && socket.readyState === 1) {
+      try {
+        const encoded = JSON.stringify(message);
+        if (utf8Encoder.encode(encoded).byteLength <= BAY_MAX_PAYLOAD_BYTES) {
+          socket.send(encoded);
+        }
+      } catch {
+        // Ignore transient send errors on closing sockets.
+      }
+    }
+  };
+
+  const sendPose = (nowMs: number): void => {
+    broadcast(buildPoseMessage());
+    hasSentOnce = true;
+    lastSendMs = nowMs;
+    timeSinceSendSec = 0;
+  };
+
+  const handleMessage = (message: BayMessage | null): void => {
+    if (disposed || !message || message.id === selfId) return;
+
+    if (message.type === 'leave') {
+      if (peers.delete(message.id)) snapshotDirty = true;
+      return;
+    }
+
+    const nowMs = Date.now();
+    if (message.open) {
+      gateOpen = true;
+    } else if (gateOpen && nowMs - lastOpenSyncMs >= OPEN_SYNC_COOLDOWN_MS) {
+      // Help late joiners converge promptly when our gate is already open.
+      lastOpenSyncMs = nowMs;
+      sendPose(nowMs);
+    }
+
+    const existing = peers.get(message.id);
+    if (existing) {
+      existing.targetX = message.x;
+      existing.targetZ = message.z;
+      existing.open = existing.open || message.open;
+      existing.lastSeenMs = nowMs;
+      existing.silentSec = 0;
+      return;
+    }
+
+    if (peers.size >= BAY_MAX_PEERS) return;
+
+    peers.set(message.id, {
+      id: message.id,
+      x: message.x,
+      z: message.z,
+      targetX: message.x,
+      targetZ: message.z,
+      open: message.open,
+      lastSeenMs: nowMs,
+      silentSec: 0,
+    });
+    snapshotDirty = true;
+  };
+
+  const onChannelMessage = (event: MessageEvent): void => {
+    handleMessage(validateBayMessage(event.data, normalizedRoom));
+  };
+
+  const clearReconnectTimer = (): void => {
+    if (reconnectTimer !== null) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+  };
+
+  const closeSocket = (sendLeave: boolean): void => {
+    clearReconnectTimer();
+    if (!socket) return;
+    const current = socket;
+    socket = null;
+    current.removeEventListener('open', onSocketOpen);
+    current.removeEventListener('message', onSocketMessage);
+    current.removeEventListener('close', onSocketClose);
+    current.removeEventListener('error', onSocketError);
+    if (sendLeave && current.readyState === 1) {
+      try {
+        current.send(JSON.stringify(buildLeaveMessage()));
+      } catch {
+        // Best-effort leave notification.
+      }
+    }
+    try {
+      current.close();
+    } catch {
+      // Ignore already-closed sockets.
+    }
+  };
+
+  const onSocketOpen = (): void => {
+    if (disposed) return;
+    reconnectAttempts = 0;
+    sendPose(Date.now());
+  };
+
+  const onSocketMessage = (event: MessageEvent): void => {
+    handleMessage(parseBayPayload(event.data, normalizedRoom));
+  };
+
+  const onSocketError = (): void => {
+    // Wait for close event to handle cleanup / reconnect.
+  };
+
+  const onSocketClose = (): void => {
+    if (socket) {
+      socket.removeEventListener('open', onSocketOpen);
+      socket.removeEventListener('message', onSocketMessage);
+      socket.removeEventListener('close', onSocketClose);
+      socket.removeEventListener('error', onSocketError);
+      socket = null;
+    }
+    if (disposed || !wsUrl || reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return;
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** reconnectAttempts);
+    reconnectAttempts++;
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
+      connectSocket();
+    }, delay);
+  };
+
+  const connectSocket = (): void => {
+    if (disposed || !wsUrl || typeof WebSocket === 'undefined') return;
+    let nextSocket: WebSocket;
+    try {
+      nextSocket = new WebSocket(wsUrl);
+    } catch {
+      return;
+    }
+    socket = nextSocket;
+    nextSocket.addEventListener('open', onSocketOpen);
+    nextSocket.addEventListener('message', onSocketMessage);
+    nextSocket.addEventListener('close', onSocketClose);
+    nextSocket.addEventListener('error', onSocketError);
+  };
+
+  if (typeof BroadcastChannel !== 'undefined') {
+    try {
+      channel = new BroadcastChannel(`fresnel-bay:${normalizedRoom}`);
+      channel.addEventListener('message', onChannelMessage);
+    } catch {
+      channel = null;
+    }
+  }
+
+  if (wsUrl) {
+    connectSocket();
+  }
+
+  return {
+    update(dt: number, x: number, z: number, open: boolean): void {
+      if (disposed) return;
+
+      const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
+      const nowMs = Date.now();
+      const prevOpen = gateOpen;
+
+      if (Number.isFinite(x)) localX = clampCoord(x);
+      if (Number.isFinite(z)) localZ = clampCoord(z);
+      if (open === true) gateOpen = true;
+
+      const ttlSec = BAY_PEER_TTL_MS / 1000;
+      const lerpAlpha = safeDt > 0 ? 1 - Math.exp(-BAY_LERP_RATE * safeDt) : 0;
+
+      for (const [id, peer] of peers) {
+        peer.silentSec += safeDt;
+        if (nowMs - peer.lastSeenMs >= BAY_PEER_TTL_MS || peer.silentSec >= ttlSec) {
+          peers.delete(id);
+          snapshotDirty = true;
+          continue;
+        }
+        if (lerpAlpha > 0) {
+          const dx = peer.targetX - peer.x;
+          const dz = peer.targetZ - peer.z;
+          const nextX = Math.abs(dx) * (1 - lerpAlpha) <= SNAP_EPSILON ? peer.targetX : peer.x + dx * lerpAlpha;
+          const nextZ = Math.abs(dz) * (1 - lerpAlpha) <= SNAP_EPSILON ? peer.targetZ : peer.z + dz * lerpAlpha;
+          if (nextX !== peer.x || nextZ !== peer.z) {
+            peer.x = clampCoord(nextX);
+            peer.z = clampCoord(nextZ);
+            snapshotDirty = true;
+          }
+        }
+      }
+
+      if (snapshotDirty) rebuildSnapshot();
+
+      timeSinceSendSec += safeDt;
+      const sendIntervalSec = BAY_SEND_INTERVAL_MS / 1000;
+      const openedNow = !prevOpen && gateOpen;
+      if (
+        !hasSentOnce ||
+        openedNow ||
+        nowMs - lastSendMs >= BAY_SEND_INTERVAL_MS ||
+        timeSinceSendSec >= sendIntervalSec
+      ) {
+        sendPose(nowMs);
+      }
+    },
+
+    get players(): ReadonlyArray<BayPlayer> {
+      if (snapshotDirty) rebuildSnapshot();
+      return snapshot;
+    },
+
+    get open(): boolean {
+      return gateOpen;
+    },
+
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+
+      if (channel) {
+        try {
+          channel.postMessage(buildLeaveMessage());
+        } catch {
+          // Best-effort leave notification.
+        }
+        channel.removeEventListener('message', onChannelMessage);
+        try {
+          channel.close();
+        } catch {
+          // Ignore already-closed channel.
+        }
+        channel = null;
+      }
+
+      closeSocket(true);
+      peers.clear();
+      snapshot = [];
+      snapshotDirty = false;
+    },
+  };
+}

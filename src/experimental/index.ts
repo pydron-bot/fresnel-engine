@@ -19,3 +19,4 @@ export * from './timeline';
 export * from './weatherZones';
 export * from './materials';
 export * from './tileStream';
+export * from './baySession';

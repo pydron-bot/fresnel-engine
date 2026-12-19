@@ -52,6 +52,18 @@
         <button id="reaction">Test balance</button>
         <button id="capture">Save timings</button><a href="../features/index.html">Engine Features ↗</a>
       </div>
+      <details>
+        <summary>Saved view &amp; shared rooms</summary>
+        <div class="row"><button id="remember">Save view</button><button id="resume">Restore view</button></div>
+        <output id="saved"></output>
+        <p>
+          Open the same room in two tabs to share locations and pier access. Vehicle and weather simulations stay
+          local.
+        </p>
+        <label>Room <input id="room" value="quay" maxlength="64" /></label>
+        <label>Optional relay <input id="endpoint" placeholder="ws://localhost:8787" /></label>
+        <div class="row"><button id="join">Join room</button><span id="roomStatus">Solo</span></div>
+      </details>
       <output id="perf"></output>
     </dialog>
     <script type="module" src="./main.ts"></script>

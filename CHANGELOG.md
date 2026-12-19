@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.60.0
+
+### Shared rooms and saved views
+- Join a room from two tabs to see visitors and synchronize the pier gate. Save a view, time, weather and gate state on this device.
+
 ## 7.59.0
 
 ### Edit the district in Fresnel Studio
