@@ -1,4 +1,4 @@
-# Fresnel 7.50 developer guide
+# Fresnel 7.51 developer guide
 
 The [roadmap branch](https://github.com/pydron-bot/fresnel-engine/tree/codex/engine-roadmap) contains the editor, source files and tests referenced below. Use this guide alongside the [engine API guide](../GUIDE.md), [Studio handbook](../../tools/editor/README.md) and [release notes](../../CHANGELOG.md). It covers the integrated roadmap branch, including DMS through `9d89fbb`. The existing game packages and the default DMS weights stay compatible. The new `fresnel-engine/experimental` entry point is a preview. Pin the package revision when you depend on it.
 
@@ -20,7 +20,7 @@ Open [Engine Features](http://127.0.0.1:5181/features/) using the port Vite prin
 2. Select **Sync client**. The count becomes 12 / 12. The packet field gives the actual serialized byte count. Move Rain to 100% and check 60% grip. This slider couples rain and wetness for inspection. Curbside integrates wetness over time.
 3. Reset the wall and **Export scene JSON**. Open that file in [Studio](http://127.0.0.1:5181/studio/?timings). It contains static boxes and colliders. Panel support relationships, the scout and the network session belong to the lab. Play and pause, then select **Ray** and **JSON**. The physics file contains the fixed tick, 15 outlines, the view ray and any hit point and normal. Switch to **Scene selection** to see one outline for the initially selected block. Switch to **Ray hit only** and step once. The JSON now contains the next tick and either one hit outline or none.
 4. Stop, edit a material and try a color pattern. Verify the shared preset propagates, then undo. Select **Independent** for local changes. Try terrain paint and place two pines near spawn. Enable streaming, play, hide a tree with **Hide nearby** or H and select **Save props**. Stop, play again and **Load props**. **Restore prop** or U brings back the last hidden prop. Your project export remains unchanged.
-5. Try [Curbside](http://127.0.0.1:5181/curbside-city/?roadmap=1&demo=auto) and [Tethered](http://127.0.0.1:5181/tethered/?roadmap=1&autoplay=1). Wait for shader preparation to finish. Check that the weather tick and wetness advance, and that the frame sample count reaches its rolling limit. See [game integration settings](games.md).
+5. Try [Curbside](http://127.0.0.1:5181/curbside-city/?roadmap=1&metrics=1&demo=auto) and [Tethered](http://127.0.0.1:5181/tethered/?roadmap=1&metrics=1&autoplay=1). Wait for shader preparation to finish. Check that the weather tick and wetness advance, and that the frame sample count reaches its rolling limit. See [game integration settings](games.md).
 
 ### Preview on a Linux tailnet host
 
@@ -135,6 +135,23 @@ Use localhost or HTTPS for WebGPU. Insecure HTTP origins normally use WebGL 2. C
 
 Start performance comparisons after startup. Warm shader pipelines separately and record resolution, browser, adapter, tier and trace length. The lab skips 30 frames and reports rolling CPU submission p95. Studio retains the latest 600 update and submission samples and reports the renderer's smoothed GPU timestamp when requested and available. A missing timestamp is null. An emulated viewport checks layout and input. Physical phone thermal, battery and sustained frame times require device testing.
 
+### Limit high-DPI rendering
+
+A quality tier can now cap the drawing-buffer pixel ratio. Set only the tiers you need. This example limits the phone preset when the screen or the configured render scale would otherwise produce a higher ratio.
+
+```ts
+import type { Scene, PerspectiveCamera } from 'three/webgpu';
+import { GamePipeline } from 'fresnel-engine/webgpu';
+
+export function createMobilePipeline(scene: Scene, camera: PerspectiveCamera) {
+  return GamePipeline.create(scene, camera, {
+    maxPixelRatioByTier: { phone: 1.2 },
+  });
+}
+```
+
+The cap applies at creation, resize and quality changes. It does not enlarge a smaller drawing buffer. The CSS viewport, input coordinates, camera aspect and simulation ticks stay unchanged. Each configured cap must be positive and finite. The [Curbside example](games.md#compare-phone-rendering) includes the prior resolution for comparison.
+
 ## Verify a release
 
 ```sh
@@ -148,6 +165,8 @@ xvfb-run -a npm run test:studio -- --webgpu
 xvfb-run -a npm run test:studio -- --vulkan
 xvfb-run -a npm run test:roadmap -- --webgpu --cycles --games
 xvfb-run -a npm run test:roadmap -- --cycles --games
+xvfb-run -a node scripts/game-controls.mjs
+xvfb-run -a node scripts/game-controls.mjs --webgl
 ```
 
 The `--cycles` check switches to High and records six Studio Play and Stop cycles. After warm-up it compares the texture, geometry and render target counts in the same mode and resolution. The `--games` check runs a full 240-frame Tethered sample, explicitly triggers a phone-tier flash and checks Curbside weather progression.

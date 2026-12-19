@@ -1,5 +1,9 @@
 # 13 · Lighting and road adapter
 
+## 7.51 integration
+
+Use the [third-person driving comparison](games.md#compare-phone-rendering) to check the phone-tier pixel budget. The [recorded results](../../ENGINE_ROADMAP_PROGRESS.md#curbside-third-person-driving) include the drawing-buffer dimensions and readout changes. Check sustained frame pacing on physical hardware before setting a mobile frame-rate target.
+
 ## 7.49 integration
 
 Restore seeded weather and apply wetness to Curbside visuals and grip on request. See `488dfc5` on the roadmap branch, integrated from `bae5515`.

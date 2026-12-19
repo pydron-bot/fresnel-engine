@@ -1,6 +1,13 @@
 # Roadmap Game Integrations (Opt-In PoCs)
 
-Both integrations are **strictly opt-in via `?roadmap=1`**. When the parameter is absent, default gameplay, rendering, and HUD behavior are unchanged.
+Use `?roadmap=1` for the weather simulation in Curbside or the rolling frame capture in Tethered. Both run without a diagnostic overlay. Add `&metrics=1` to show the live readout. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) has separate **Weather diagnostics** and **Live frame timings** links.
+
+## Playing without the engine toolbar
+
+- In [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase), tap the blue camera button or press **V** to cycle through chase, first-person and top-down views. The camera stays at the outer edge next to Map and Talk. Left-handed play mirrors the controls.
+- Use the center pause button and choose **Story & Modes** for the world hub. **Stop Auto** appears during autopilot. To open the engine panel, add `&fresneldev=1` to the play link and press **H** or select **Menu**. Use `&debug=1` for diagnostics and touch tuning.
+- In Tethered, request `?dev` or use **F1** to open developer tools. Saved debug overlays stay off until the tools are loaded.
+- After `npm run build:demo`, run `xvfb-run -a node scripts/game-controls.mjs` to tap through all three cameras on foot, while driving and in the weather demo. Repeat with `--webgl` to force WebGL 2.
 
 ## Launch URLs for Automated Checks
 
@@ -14,6 +21,16 @@ Assuming the repo Vite dev server is running (default root `examples/`):
   - Default opt-in (bot autoplay for headless checks): `http://localhost:5181/tethered/?autoplay=1&roadmap=1`
   - Custom ring buffer size: `http://localhost:5181/tethered/?autoplay=1&roadmap=1&captureSize=120`
 
+## Compare phone rendering
+
+- [Third-person weather route](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&roadmap=1&seed=1234)
+- [Same weather at the prior resolution](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&roadmap=1&seed=1234&weatherQuality=full)
+- [Third-person route without the weather demo](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&seed=1234)
+
+Use the same phone, orientation and browser for both weather links. Let each finish preparing shaders. The first caps the phone preset at 1.2 drawing-buffer pixels per CSS pixel. The second keeps the normal preset resolution. Both run the same weather model. The optional text readout updates at most four times a second. Neither changes the saved settings. If the canvas already uses a lower ratio, the two runs have the same resolution. Higher tiers ignore the cap.
+
+From a production showcase build, run `xvfb-run -a node scripts/curbside-phone.mjs` and repeat with `--webgl`. The script checks the chase camera with an 852 × 393 touch viewport and 3× display density. It compares buffer area and reports frame time, draws, triangles and pipeline rebuilds. The browser uses the host GPU. A real phone may run at a different speed, refresh rate or temperature.
+
 ## Curbside City — Wet Traction & Synced Weather
 
 - **Module:** [roadmapWeather.ts](../../examples/curbside-city/roadmapWeather.ts)
@@ -22,7 +39,7 @@ Assuming the repo Vite dev server is running (default root `examples/`):
   - Steps a fixed 60 Hz `RoadmapWeatherController` accumulator (`ticksPerStep` defaults to `10` in the browser PoC via `?speed=`, `1` in the class constructor).
   - Syncs `curbsideWeather.cycle`, `weather.drive(...)`, `sky.sunIntensity`, `sky.hemiIntensity`, and `sky.sun.shadow.intensity` from the same `RoadmapWeatherSnapshot`.
   - Multiplies `groundUnder(...)` grip by `snap.ground.grip` (or provides `{ grip, top: 1 }` directly on maps without country ground).
-- **Live readout (`#roadmap-weather-hud`):** bottom-left mobile-safe glass pill (`pointer-events: none`, safe-area insets) showing tick, rain %, wet %, grip multiplier, and sun multiplier.
+- **Live readout (`#roadmap-weather-hud`):** bottom-left readout refreshed at most four times per second (`pointer-events: none`, safe-area insets) showing tick, rain %, wet %, grip multiplier, and sun multiplier.
 - **Debug handle:** `window.curbsideDemo.roadmapWeather` exposes `{ snapshot, controller }` when active.
 
 ### Minimal usage example
@@ -38,7 +55,7 @@ const ground = weather.applyGround(existingSurface);
 
 ## Tethered — Bounded Frame Timing & Draw Stats
 
-To reproduce the phone check, load `?autoplay=1&roadmap=1&tier=phone`. The requested tier stays active until the graphics setting changes. The phone preset skips dynamic weapon and blast lights. Particles and the rest of combat keep running. For a full sample, wait for `240/240`. Early samples can include compilation stalls. Compare equal-length windows and check the backend before drawing performance conclusions.
+To reproduce the phone check, load `?autoplay=1&roadmap=1&metrics=1&tier=phone`. The requested tier stays active until the graphics setting changes. The phone preset skips dynamic weapon and blast lights. Particles and the rest of combat keep running. For a full sample, wait for `240/240`. Early samples can include compilation stalls. Compare equal-length windows and check the backend before drawing performance conclusions.
 
 - **Module:** [roadmapCapture.ts](../../examples/tethered/src/dev/roadmapCapture.ts)
 - **Reuses:** `ScopeCapture` from [capture.ts](../../src/experimental/capture.ts).

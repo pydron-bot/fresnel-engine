@@ -2,7 +2,7 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
-## Integrated preview · 7.50.1
+## Integrated preview · 7.51.0
 
 Start with the [developer guide and executable examples](docs/roadmap/README.md). In the showcase choose **Engine Features → Roadmap lab**. All 14 projects have working increments. Several APIs and Studio features are still experimental. The table tracks the remaining work for production qualification.
 
@@ -14,8 +14,9 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 | 7.49.0 | d83ed4c, 6db61b9 | Save a hidden prop and reload it in another Play session. Compare fractional-rate replay traces. Check both inspector drawers in the production build. |
 | 7.50.0 | 5728f83, 8a12901, 2fc89f5, 5ad2b58 | Filter paused outlines by selection or ray hit, export a single physics step and hide or restore props using touch controls. |
 | 7.50.1 | 86a4280 | Select High in Studio and repeatedly switch between Edit, Play and paused inspection. Compare the resource counts after every return to Edit. |
+| 7.51.0 | 07b948d, f9d2f4e · [Phone comparison](docs/roadmap/games.md#compare-phone-rendering) | Tap the blue camera button to cycle views. Run Curbside's third-person route with and without the weather demo's phone pixel cap. |
 
-| Track | In the 7.50 branch | Remaining validation or implementation | Commit |
+| Track | In the 7.51 branch | Remaining validation or implementation | Commit |
 |---|---|---|---|
 | [01 · Serialization](docs/roadmap/01-progress.md) | Reject malformed archives and sort embedded assets deterministically | Future component migrations | 2c6949d |
 | [02 · Profiler](docs/roadmap/02-progress.md) | Report draw counts, memory counters and optional smoothed GPU time alongside bounded CPU samples | Measure overhead and continuous device performance | c212e32 |
@@ -34,13 +35,34 @@ Start with the [developer guide and executable examples](docs/roadmap/README.md)
 
 ### Verification
 
-- 1,675 tests passed across 206 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
+- 1,679 tests passed across 206 files, with one skipped. A strict zero-assist walking handoff remains an expected failure in the DMS research suite. The default weights remain unchanged.
 - Engine, examples, tests and standalone editor passed TypeScript checks. The library, Studio and showcase production builds passed. Vite still warns about chunks above 500 kB.
 - Chromium on hive1 exercised Studio with hardware WebGPU on NVIDIA Pascal and forced WebGL 2 via Vulkan. Checks included a 1.5× pixel ratio, panel dragging, touch-sized controls, GLB round trips, paused inspection, invalid checkpoints and Play isolation.
 - The 15-block lab loses three colliders, opens a three-waypoint path and catches up a client from 15 to 12 blocks after a dropped update. The exported scene reopened under the medium tier. The separate tailnet HTTP preview negotiated WebGL 2.
 - The seeded one-run assisted shove in Workbench passed the scenario and failed strict-zero with 351.6 J measured. Passing the scenario alone does not establish independent balance.
 - These checks cover functionality. No sustained phone or gaming-laptop performance claim follows from an emulated viewport or a short run on hive1.
 - After the Tethered fixes, 241 focused tests passed with one skipped. A full 240-frame bot capture ran on both backends with a zero-light phone budget. The smoke test triggers a flash explicitly to exercise the same path independently of bot behavior.
+
+### Curbside touch controls
+
+The [on-foot view](docs/roadmap/curbside-751-foot.png) and [left-handed weather demo](docs/roadmap/curbside-751-weather.png) show the 852 × 306 layout in Chromium. The touch test taps the same position to switch through all three cameras, exits the vehicle, rotates the viewport, and checks that the camera button moves to the opposite corner for left-handed play. Tethered records frame samples in the background. Both games expose live readouts through the [diagnostic links](docs/roadmap/games.md).
+
+### Curbside third-person driving
+
+The 7.51.0 weather demo caps the phone canvas at 1.2 pixels per CSS pixel. It uses the same steering, traction and weather simulation. The weather text refreshes at most four times per second. The usual Curbside launch keeps its existing preset. Use [the comparison links](docs/roadmap/games.md#compare-phone-rendering) to try both resolutions.
+
+On hive1, an eight-second `chaseview` run used Chromium with a touch viewport of 852 × 393, 3× display density, iOS device detection and seed 1234. The runs used hive1's NVIDIA GPU. These measurements used the diagnostic readout. Add `&metrics=1` to show it in 7.51.0. Regular play skips creating the readout.
+
+| Renderer | Version | Drawing buffer | Readout changes | Frame time p95 | Peak draws |
+|---|---|---|---|---|---|
+| WebGPU | 7.50.1 | 1229 × 567 | 474 | 17.4 ms | 107 |
+| WebGPU | 7.51.0 | 1022 × 471 | 31 | 17.4 ms | 107 |
+| WebGL 2 | 7.50.1 | 1229 × 567 | 474 | 17.4 ms | 107 |
+| WebGL 2 | 7.51.0 | 1022 × 471 | 31 | 17.4 ms | 107 |
+
+The weather demo drew 31% fewer pixels. The measured frame time remained the same at this display cadence. The reduced render resolution can soften distant detail. Sustained performance in Chrome on a physical iPhone 15 Pro remains unverified.
+
+The standard launch retained a 1229 × 567 drawing buffer in both 7.45.1 and 7.51.0 under the same WebGPU viewport. The older build reported a shader compiler error during startup on this hardware, so it is unsuitable as a clean frame-rate baseline. The weather comparison uses the 7.50.1 build, which completed the same route without a shader error.
 
 ### Resource lifetime check
 
