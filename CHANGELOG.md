@@ -1,5 +1,10 @@
 # Changelog
 
+## 7.34.1
+
+### Fix iPhone / iPad BVH file picker in Studio A/B Compare
+- **iOS file picker (`examples/features/active-ragdoll/studio.ts`):** Removed `accept=".bvh,text/plain"` from the Studio A/B Compare `.bvh` `<input type="file">`. Because iOS/iPadOS has no registered UTI for `.bvh`, Apple's document picker greyed out every `.bvh` file whenever `accept` was set; `loadReferenceFile()` already validates and reports errors cleanly for non-BVH files.
+
 ## 7.34.0
 
 ### Real CMU BVH mocap reference pack & clavicle retargeting fix

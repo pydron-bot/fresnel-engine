@@ -1226,7 +1226,9 @@ export class DmsStudio {
     const pick = this.button('Open .bvh…', () => {
       const inp = el('input');
       inp.type = 'file';
-      inp.accept = '.bvh,text/plain';
+      // Do NOT set `accept=".bvh,text/plain"`: iOS/iPadOS has no registered UTI for `.bvh`, so
+      // `UIDocumentPickerViewController` greys out every `.bvh` file when `accept` is set.
+      // `loadReferenceFile()` validates and reports a clean error if a non-BVH file is chosen.
       inp.onchange = () => {
         const f = inp.files?.[0];
         if (f) void this.loadReferenceFile(f);
