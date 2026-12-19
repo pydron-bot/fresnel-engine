@@ -1,5 +1,14 @@
 # Changelog
 
+## 7.44.0
+
+### TETHER DMS ragdolls, ported simulation tests, live Curbside Pedestrian AI & WebGPU `tether-arena` upgrades
+- **TETHER simulation unit tests (`tests/tethered/`):** Ported 19 simulation test suites (plus `flatmap.ts` fixture) from TETHER v0.25.1 with imports pointed at `examples/tethered/src/` (`editor.test.ts` guards Node 20's absent `stripTypeScriptTypes`; `roles.test.ts` uses a 15 s timeout). All **269 passed | 2 skipped** alongside Fresnel's core suites.
+- **DMS elimination ragdolls in TETHER (`examples/tethered/src/client/dmsRagdoll.ts`, `render.ts`):** Added a pooled `TetherDmsRagdollPool` (`MAX_RAGDOLLS = 4`, `6.5 s` life, pure `three` — zero `three/webgpu` dependency) spawning team-colored 21-body `ArticulatedHumanoid` ragdolls powered by `DmsSupervisor` on `kill` events, scaled by weapon impulse (`hydra`/`mortar`/`grenade`/`mine`, `rail`/`roadkill`/`scatter`, default) and forced limp via `send('setCharacterHealth', { health: 0 })` + `send('bodyRelax')`.
+- **Live GTA V Pedestrian AI in Curbside City (`examples/curbside-city/pedestrianAiRuntime.ts`, `game.ts`):** Wired `v7.42.0`'s `ShockEventBus`, `CURBSIDE_SHOCK_EVENT_OVERRIDES`, `CURBSIDE_BRAVERY_BY_DISTRICT`, `CityEventDirector`, and `emitWeaponUnease` directly into `SidewalkCrowdSim` — gunshots, explosions, crashes, ragdolls, and held (never holstered/slung) weapons now ripple through sight cones and district bravery mixes instead of instantaneous global panic.
+- **WebGPU `tether-arena` upgrades (`examples/tether-arena/tetherExtras.ts`, `main.ts`):** Added two **Assault Shield Generators** (destroying an enemy core triggers a 14 s blackout slowing enemy Engineer sentries by 2.2× and deducting 12 tickets) and a rideable **Hover-Bike Runner** (`E` to mount/dismount near `(0, -14)` with spring-damped hover bobbing and banking).
+- **Verified:** `npm run typecheck`, `vitest` (**25/25 files, 269 passed | 2 skipped**), `npm run build`, `npm run build:demo`, and headless Chromium smoke checks on `tethered`, `tether-arena`, and `curbside-city` (**0 console errors, 0 404s**).
+
 ## 7.43.0
 
 ### Full TETHER v0.25.1 game added to Fresnel Engine (`examples/tethered/`)

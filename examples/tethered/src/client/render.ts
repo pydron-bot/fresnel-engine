@@ -19,6 +19,7 @@ import { Post, type Quality } from './post.ts';
 import { HDR, Marks, Shockwaves, Sparks } from './fx.ts';
 import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
+import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
 import { buildEnvironment, buildSky, fogColor, Skyline } from './sky.ts';
 
@@ -204,6 +205,7 @@ export class Renderer {
   private waves: Shockwaves;
   private roleFx: RoleFx;
   private vehicleFx: VehicleFx;
+  private ragdolls: TetherDmsRagdollPool;
   /** The chase camera's distance behind a vehicle (eased in when a wall is close). */
   private rideCamD = 6;
   private skyline: Skyline | null = null;
@@ -261,6 +263,7 @@ export class Renderer {
     this.waves = new Shockwaves(this.scene);
     this.roleFx = new RoleFx(this.scene);
     this.vehicleFx = new VehicleFx(this.scene);
+    this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, z) => (this.world.map.terrain ? heightAt(this.world.map.terrain, x, z) : 0));
     this.scene.add(this.particleGroup);
     // Keep 2 pooled blast/muzzle flash lights (every PointLight in the scene adds a forward PBR loop).
     for (let i = 0; i < 2; i++) {
@@ -655,6 +658,7 @@ export class Renderer {
     this.marks.clear();
     this.roleFx.clear();
     this.vehicleFx.clear();
+    this.ragdolls.clear();
     const mapChanged = world.map !== this.world.map;
     this.world = world;
     if (mapChanged) {
@@ -1416,6 +1420,8 @@ export class Renderer {
         case 'kill': {
           const v = w.players[e.victim];
           this.spawnDebris(v);
+          const killerPos = e.killer >= 0 ? w.players[e.killer]?.pos ?? null : null;
+          this.ragdolls.spawn(v, killerPos, e.weapon);
           const c = new THREE.Vector3(v.pos.x, v.pos.y + 1, v.pos.z);
           this.burst(c, 30, 0xffc060, 9, 0.6, 0.14, 12);
           this.burst(c, 10, TEAM_COLORS[v.team].light, 5, 0.5, 0.25, 0);
@@ -2080,6 +2086,7 @@ export class Renderer {
         this.debris.splice(i, 1);
       }
     }
+    this.ragdolls.update(dt);
   }
 }
 

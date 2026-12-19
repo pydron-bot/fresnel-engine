@@ -19,6 +19,7 @@
  * URL: `?seed=` (deterministic match), `?hour=`, `?view=third`, `?demo=auto`, `?tier=`, `?backend=webgl`.
  */
 import * as THREE from 'three/webgpu';
+import { ArenaGenerators, ArenaHoverBike } from './tetherExtras';
 import {
   ENGINE_VERSION,
   AssetLibrary,
@@ -327,6 +328,17 @@ const captureNodes: CaptureNode[] = NODE_SPECS.map(([label, name, x, z]) => {
   scene.add(ring, beam);
   return { label, name, x, z, y, owner: -1, progress: 0, ringMat, beamMat };
 });
+
+// TETHER-inspired Assault Shield Generators & Rideable Hover-Bike Runner
+const generators = new ArenaGenerators(scene, surfaceHeight, (team, msg) => {
+  if (generators.isOffline(team)) {
+    tickets[team] = Math.max(0, tickets[team] - 12);
+    checkVictory();
+  }
+  pushKillfeed(msg);
+  showToast(msg);
+});
+const hoverBike = new ArenaHoverBike(scene, surfaceHeight, 0, -14);
 
 // ---- 4. Resupply / Med / Heavy Weapon Pickups & Functional Jump Pads
 interface ResupplyCrate {
@@ -1066,6 +1078,15 @@ window.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '8') selectWeapon(Number(k) - 1);
   if (k === 'f' && !autoMatch) triggerRoleAbility(human);
+  if (k === 'e' && !autoMatch && human.alive) {
+    if (hoverBike.mounted) {
+      hoverBike.mounted = false;
+      showToast('Dismounted Hover-Bike');
+    } else if (hoverBike.near(human.x, human.z)) {
+      hoverBike.mounted = true;
+      showToast('Hover-Bike ONLINE — [E] Dismount');
+    }
+  }
   if (k === 'h') setMenuOpen(!menuOpen);
   if (k === 'v') setViewMode(viewMode === 'first' ? 'third' : 'first');
 });
@@ -1078,6 +1099,8 @@ function resetMatch(): void {
   for (const n of captureNodes) { n.owner = -1; n.progress = 0; }
   for (const s of sentries) s.group.removeFromParent();
   sentries.length = 0;
+  generators.reset();
+  hoverBike.reset();
   for (const c of combatants) { c.kills = 0; c.deaths = 0; spawnCombatant(c); }
 }
 
@@ -1239,6 +1262,7 @@ function fireWeapon(c: Combatant, aimDx: number, aimDy: number, aimDz: number): 
     const sy = aimDy + (simRng.next() - 0.5) * w.spread * 1.4;
     const sz = aimDz + (simRng.next() - 0.5) * w.spread * 2;
     const res = resolveHitscan(ox, oy, oz, sx, sy, sz, w.range, c.id, c.team, targets, collision);
+    generators.damageAlongRay(c.team, ox, oy, oz, res.x, res.y, res.z, w.damage);
     spawnTracer(ox, oy, oz, res.x, res.y, res.z, w.color, w.id === 'rail' ? 0.42 : 0.11);
     if (res.hitKind === 'target' && res.targetId !== null) {
       const vic = combatants.find((t) => t.id === res.targetId);
@@ -1418,11 +1442,17 @@ const loop = new EngineLoop({
       const wz = fwdZ * my + rightZ * mx;
       const wl = Math.hypot(wx, wz);
       const spd = (snap.boost && !adsActive ? 10.6 : adsActive ? 5.2 : 8.0) * human.role.speedMult;
-      if (wl > 0.05) {
+      if (wl > 0.05 && !hoverBike.mounted) {
         human.x += (wx / Math.max(1, wl)) * spd * dt;
         human.z += (wz / Math.max(1, wl)) * spd * dt;
         human.phase += spd * dt * 1.48;
         human.moveSpeed = spd;
+      } else if (hoverBike.mounted) {
+        human.x = hoverBike.x;
+        human.y = hoverBike.y + 0.35;
+        human.z = hoverBike.z;
+        human.vy = 0;
+        human.moveSpeed = Math.abs(hoverBike.speed);
       } else {
         human.moveSpeed *= Math.max(0, 1 - dt * 10);
       }
@@ -1463,6 +1493,7 @@ const loop = new EngineLoop({
       c.recoilKick = Math.max(0, c.recoilKick - dt * 5.2);
 
       if (!c.alive) {
+        if (c.id === human.id && hoverBike.mounted) hoverBike.mounted = false;
         c.respawnTimer -= dt;
         if (c.respawnTimer <= 0) spawnCombatant(c);
         continue;
@@ -1634,7 +1665,7 @@ const loop = new EngineLoop({
         s.yaw = Math.atan2(closest.x - s.x, closest.z - s.z);
         s.group.rotation.y = s.yaw;
         if (s.fireCd <= 0) {
-          s.fireCd = 0.26;
+          s.fireCd = generators.isOffline(s.team) ? 0.58 : 0.26;
           spawnTracer(s.x, s.y + 0.95, s.z, closest.x, closest.y + 1.1, closest.z, s.team === UNION ? 0x38e8ff : 0xff5c6c, 0.12);
           damageCombatant(closest, s.ownerId, 11, 'SENTRY');
         }
@@ -1664,6 +1695,7 @@ const loop = new EngineLoop({
           const vic = combatants.find((c) => c.id === h.targetId);
           if (vic) damageCombatant(vic, ap.sim.ownerId, h.damage, ap.sim.weapon.short);
         }
+        generators.damageRadius(ap.sim.team as 0 | 1, ap.sim.x, ap.sim.y, ap.sim.z, ap.sim.weapon.splashRadius, ap.sim.weapon.damage);
         ap.mesh.removeFromParent();
         activeProjs.splice(i, 1);
       }
@@ -1730,6 +1762,8 @@ const loop = new EngineLoop({
       else if (compNodes > unionNodes) tickets[UNION] = Math.max(0, tickets[UNION] - (compNodes - unionNodes));
       checkVictory();
     }
+    hoverBike.update(dt, simTime, snap.moveX, snap.moveY, camYaw);
+    generators.update(dt, simTime, camera.position.x, camera.position.z);
   },
   onRender(dt, alpha, emaMs) {
     // Render-interpolate every combatant between its last two fixed-step poses

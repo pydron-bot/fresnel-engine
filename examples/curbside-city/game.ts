@@ -103,6 +103,7 @@ import {
   type PhysicsCarState,
 } from './curbsidePhysics';
 import { CURBSIDE_CROWD_PROFILE, classifyDistrictName } from './crowdProfile';
+import { CurbsidePedAiRuntime } from './pedestrianAiRuntime';
 import { CURBSIDE_CITY_TRAFFIC, CURBSIDE_COUNTRY_TRAFFIC } from './trafficProfile';
 import { NORTHRIDGE_SPECIES, WILDLIFE_GLB } from './wildlifeProfile';
 import { CURBSIDE_MAP_STYLE } from './mapStyle';
@@ -1099,7 +1100,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       groundFor: (a) => groundUnder(a.sim, a.archetype),
       onCrash: (a, impact) => {
         // v6.4.0: the body jolts (1:1 original `crash` event's `DrivingFx.crash`, at the car: no contact point here).
-        if (impact > CRASH_EVENT_MIN) carFx.crash(a.sim.x, a.sim.z, impact);
+        if (impact > CRASH_EVENT_MIN) {
+          carFx.crash(a.sim.x, a.sim.z, impact);
+          pedAi?.emit('crash', a.sim.x, a.sim.z, { isPlayerSource: false });
+        }
         if (isBike(a.archetype as VehicleArchetype) && bikeThrows(impact)) throwTrafficRider(a, impact, false);
       },
     },
@@ -1111,6 +1115,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     blocked: (wx, wz) => collision.resolveCircle(wx, wz, 0.36).hit,
     districtLookup: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
     profile: CURBSIDE_CROWD_PROFILE,
+  });
+  let pedAi: CurbsidePedAiRuntime | null = new CurbsidePedAiRuntime(crowd, {
+    seed: cityData.seed || 1337,
+    districtAt: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
+    onCarAlarm: (ax, az) => {
+      if (Math.hypot(ax - (onFoot ? player.position.x : car.position.x), az - (onFoot ? player.position.z : car.position.z)) < 48) {
+        audio.playWeaponSfx('carHorn');
+      }
+    },
   });
   traffic.crossingBusyPredicate = (edgeId) => crowd.isEdgeCrossingBusy(edgeId);
   const characterBodies = new CharacterBodies(scene, curbsideAssetBase, {
@@ -1529,6 +1542,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     camRig.addShake(Math.max(0, 0.75 - d / 60));
     // Your own car going up isn't a crime (what it takes with it is: original `heat.ts`).
     weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
+    pedAi?.emit('explosion', x, z, { isPlayerSource: byPlayer && !ownBlast });
     vehicleBlast('car', x, z, byPlayer, c);
     if (!ownBlast && !ended && d < BOOM_SCORE_RANGE) {
       scoreKeeper.add('KABOOM', 500);
@@ -2283,6 +2297,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
       }
       if (res === 'ko') {
+        pedAi?.emit('ragdoll', cp.x, cp.z, { isPlayerSource: true, sourceId: cp.id });
         const cashGain = Math.round((cp.suspect ? 150 : 25) * credMultiplier());
         cred += cashGain;
         cash += cp.suspect ? 120 : 15;
@@ -2361,6 +2376,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (policeForce.heli.hp <= 0 && policeForce.heli.active) {
         // 6.9.0: the fireball and its smoke on the effects layer.
         curbsideFx.blast('heli', heliGroup.position.x, heliGroup.position.y, heliGroup.position.z, 10);
+        pedAi?.emit('explosion', heliGroup.position.x, heliGroup.position.z, { isPlayerSource: true });
         audio.playWeaponSfx('explosion');
         const bonus = Math.round(500 * credMultiplier());
         cred += bonus;
@@ -5705,7 +5721,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             // Original Curbside haptics: a light tick per shot (the shotgun kicks).
             haptics.pulse(res.weapon?.id === 'shotgun' ? 0.45 : 0.15, res.weapon?.id === 'shotgun' ? 70 : 30);
             if (onFoot && res.animClip) player.playActionClip(res.animClip);
-            crowd.triggerPanic(baseActorPos.x, baseActorPos.z, 30);
+            if (res.weapon?.id === 'charge') {
+              pedAi?.emit('explosion', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
+            } else if (res.weapon?.id === 'pistol' || res.weapon?.id === 'smg' || res.weapon?.id === 'shotgun') {
+              pedAi?.emit('gunshot', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
+            } else {
+              pedAi?.emit('ragdoll', baseActorPos.x, baseActorPos.z, { isPlayerSource: true });
+            }
             syncControlsUi();
           }
         }
@@ -5866,6 +5888,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         collision,
         refreshPedModelAppearance,
       );
+      pedAi?.tick(dt, activePos.x, activePos.z, Math.abs(activeSpd), onFoot, weapons.current.id);
 
       for (const ev of crowdEvents) {
         const pm = pedModels[ev.ped.id];
@@ -5893,6 +5916,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const tz = activePos.z + (Math.random() - 0.5) * 1.1;
           const d = Math.min(range, Math.hypot(tx - fx, tz - fz));
           weapons.fireEnemyTracer(fx, fy, fz, fx + ev.dirX * d, 1.15, fz + ev.dirZ * d, 0xffe49a, false);
+          pedAi?.emit('gunshot', fx, fz, { isPlayerSource: false, sourceId: ev.ped.id });
           audio.playWeaponSfx('pistol');
           // 1:1 original `npcShoot`: a round into the player 8 (6 from beyond 14 m); into their car 8 × 0.45.
           if (!autoDemo && !ended && Math.random() < 0.45) {
