@@ -66,6 +66,20 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('#nodes button').length === 15);
   await page.selectOption('#quality', 'medium');
   await page.waitForTimeout(1800);
+  // Production HTML processing can change stylesheet order. Check actual panel geometry.
+  const desktop = await page.evaluate(() =>
+    ['#library', '#leftGrip', 'main', '#rightGrip', '#props'].map((selector) => {
+      const { left, right, top, width } = document.querySelector(selector).getBoundingClientRect();
+      return { left, right, top, width };
+    }),
+  );
+  assert.equal(desktop[0].left, 0);
+  assert.equal(desktop[4].right, 1280);
+  assert.ok(desktop[2].width >= 640);
+  for (const [i, box] of desktop.entries()) {
+    assert.equal(box.top, desktop[0].top);
+    if (i) assert.equal(box.left, desktop[i - 1].right);
+  }
   await shot('studio');
   const [profile] = await Promise.all([page.waitForEvent('download'), page.click('#perf')]);
   const report = JSON.parse(await readFile(await profile.path(), 'utf8'));
@@ -73,6 +87,16 @@ try {
   assert.equal(report.quality, 'medium');
   assert.ok(report.draws > 0);
   assert.ok(report.gpuMs === null || report.gpuMs > 0);
+  await page.setViewportSize({ width: 390, height: 820 });
+  assert.equal((await page.locator('main').boundingBox()).width, 390);
+  assert.ok(await page.isHidden('#library'));
+  assert.ok(await page.isHidden('#props'));
+  await page.click('#inspectTab');
+  const drawer = await page.locator('#props').boundingBox();
+  assert.equal(drawer.x + drawer.width, 390);
+  await page.click('#inspectTab');
+  assert.ok(await page.isHidden('#props'));
+  await shot('studio-mobile');
   assert.deepEqual(errors, []);
   if (process.argv.includes('--games')) {
     await page.setViewportSize({ width: 880, height: 540 });
