@@ -270,15 +270,62 @@ export function boxLocalToWorldDirXZ(box: BoxCollider3D, lx: number, lz: number,
   return out;
 }
 
+export type DmsSupportSourceKind = 'terrain' | 'box' | 'none';
+
+/** Non-allocating support surface query result (M3). */
+export interface DmsSupportHit {
+  valid: boolean;
+  height: number;
+  normalX: number;
+  normalY: number;
+  normalZ: number;
+  sourceKind: DmsSupportSourceKind;
+  /** `-1` for terrain or none; index into `env.boxes` for box colliders. */
+  sourceIndex: number;
+  /** Support surface linear velocity (0 for static terrain/boxes). */
+  velocityX: number;
+  velocityY: number;
+  velocityZ: number;
+}
+
+export function createDmsSupportHit(): DmsSupportHit {
+  return {
+    valid: false,
+    height: 0,
+    normalX: 0,
+    normalY: 1,
+    normalZ: 0,
+    sourceKind: 'none',
+    sourceIndex: -1,
+    velocityX: 0,
+    velocityY: 0,
+    velocityZ: 0,
+  };
+}
+
 const _boxLocalTmp = { x: 0, z: 0 };
+const _supportTmp = createDmsSupportHit();
+const _footLTmp = createDmsSupportHit();
+const _footRTmp = createDmsSupportHit();
+const _pelvisSupportTmp = createDmsSupportHit();
 
 /**
- * Walkable ground height at (x, z): the larger of the heightfield and the top of any box whose footprint
- * contains the point and whose top is at most `maxY` (so a box overhead doesn't count as ground).
- * Boxes with a `yaw` are tested in their own rotated footprint (same convention as the rig's box contacts).
+ * Query the highest walkable support surface at `(x, z)` at or below `maxY` (excluding overhead geometry).
+ * Writes into `out` with zero heap allocations.
  */
-export function dmsGroundHeightAt(env: ArticulatedEnvironment, x: number, z: number, maxY = Infinity): number {
+export function dmsSupportAt(
+  env: ArticulatedEnvironment,
+  x: number,
+  z: number,
+  maxY = Infinity,
+  out: DmsSupportHit = createDmsSupportHit(),
+): DmsSupportHit {
   let g = env.heightAt ? env.heightAt(x, z) : 0;
+  let valid = Number.isFinite(g);
+  let sourceKind: DmsSupportSourceKind = valid ? 'terrain' : 'none';
+  let sourceIndex = -1;
+  if (!valid) g = -Infinity;
+
   const boxes = env.boxes;
   if (boxes) {
     for (let i = 0; i < boxes.length; i++) {
@@ -286,10 +333,100 @@ export function dmsGroundHeightAt(env: ArticulatedEnvironment, x: number, z: num
       const top = b.cy + b.hy;
       if (top <= g || top > maxY) continue;
       worldToBoxLocalXZ(b, x, z, _boxLocalTmp);
-      if (Math.abs(_boxLocalTmp.x) <= b.hx && Math.abs(_boxLocalTmp.z) <= b.hz) g = top;
+      if (Math.abs(_boxLocalTmp.x) <= b.hx && Math.abs(_boxLocalTmp.z) <= b.hz) {
+        g = top;
+        valid = true;
+        sourceKind = 'box';
+        sourceIndex = i;
+      }
     }
   }
-  return g;
+
+  out.valid = valid;
+  out.height = valid ? g : 0;
+  out.normalX = 0;
+  out.normalY = 1;
+  out.normalZ = 0;
+  out.sourceKind = sourceKind;
+  out.sourceIndex = sourceIndex;
+  out.velocityX = 0;
+  out.velocityY = 0;
+  out.velocityZ = 0;
+  return out;
+}
+
+/**
+ * Query the surface actually supporting `rig` (checking contacted feet first so a pelvis overhanging
+ * an edge still reports the platform supporting the feet, then falling back to the surface below the pelvis).
+ * Zero heap allocations when `out` is supplied.
+ */
+export function dmsSupportUnderBody(
+  rig: ArticulatedHumanoid,
+  env: ArticulatedEnvironment,
+  out: DmsSupportHit = createDmsSupportHit(),
+): DmsSupportHit {
+  const fl = rig.bodies[B.FOOT_L];
+  const fr = rig.bodies[B.FOOT_R];
+  const pelvis = rig.bodies[B.PELVIS];
+  const lIn = fl.inContact || rig.bodies[B.TOE_L].inContact;
+  const rIn = fr.inContact || rig.bodies[B.TOE_R].inContact;
+  const lHit = dmsSupportAt(env, fl.pos.x, fl.pos.z, fl.pos.y + 0.25, _footLTmp);
+  const rHit = dmsSupportAt(env, fr.pos.x, fr.pos.z, fr.pos.y + 0.25, _footRTmp);
+  const lValid = lIn && lHit.valid && Math.abs(fl.pos.y - lHit.height) <= 0.28;
+  const rValid = rIn && rHit.valid && Math.abs(fr.pos.y - rHit.height) <= 0.28;
+
+  let chosen: DmsSupportHit | null = null;
+  if (lValid && rValid) chosen = lHit.height >= rHit.height ? lHit : rHit;
+  else if (lValid) chosen = lHit;
+  else if (rValid) chosen = rHit;
+  else {
+    const pHit = dmsSupportAt(env, pelvis.pos.x, pelvis.pos.z, pelvis.pos.y + 0.3, _pelvisSupportTmp);
+    if (pHit.valid) chosen = pHit;
+  }
+
+  if (!chosen) {
+    out.valid = false;
+    out.height = 0;
+    out.normalX = 0;
+    out.normalY = 1;
+    out.normalZ = 0;
+    out.sourceKind = 'none';
+    out.sourceIndex = -1;
+    out.velocityX = 0;
+    out.velocityY = 0;
+    out.velocityZ = 0;
+    return out;
+  }
+  out.valid = chosen.valid;
+  out.height = chosen.height;
+  out.normalX = chosen.normalX;
+  out.normalY = chosen.normalY;
+  out.normalZ = chosen.normalZ;
+  out.sourceKind = chosen.sourceKind;
+  out.sourceIndex = chosen.sourceIndex;
+  out.velocityX = chosen.velocityX;
+  out.velocityY = chosen.velocityY;
+  out.velocityZ = chosen.velocityZ;
+  return out;
+}
+
+/**
+ * Pelvis height relative to the surface actually supporting the body (boxes/stairs/platforms included,
+ * overhead geometry excluded). Keeps terrain-relative `ctx.sensors.pelvisHeight` intact for callers that need it.
+ */
+export function dmsPelvisHeightAboveSupport(ctx: DmsContext): number {
+  const hit = dmsSupportUnderBody(ctx.rig, ctx.env, _supportTmp);
+  if (!hit.valid) return ctx.sensors.pelvisHeight;
+  return Math.max(0, ctx.rig.bodies[B.PELVIS].pos.y - hit.height);
+}
+
+/**
+ * Walkable ground height at (x, z): the larger of the heightfield and the top of any box whose footprint
+ * contains the point and whose top is at most `maxY` (so a box overhead doesn't count as ground).
+ * Boxes with a `yaw` are tested in their own rotated footprint (same convention as the rig's box contacts).
+ */
+export function dmsGroundHeightAt(env: ArticulatedEnvironment, x: number, z: number, maxY = Infinity): number {
+  return dmsSupportAt(env, x, z, maxY, _supportTmp).height;
 }
 
 /**

@@ -109,10 +109,16 @@ export {
 } from '../../physics/dmsSupervisor';
 export {
   resolveDmsTarget,
+  createDmsSupportHit,
   dmsGroundHeightAt,
+  dmsPelvisHeightAboveSupport,
+  dmsSupportAt,
+  dmsSupportUnderBody,
   DMS_BEHAVIOR_RULES,
   FixedStepClock,
   type DmsTarget,
+  type DmsSupportHit,
+  type DmsSupportSourceKind,
   type DmsBehaviorRole,
   type DmsBehaviorRule,
 } from '../../physics/dmsCore';

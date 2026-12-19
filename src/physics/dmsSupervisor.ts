@@ -43,6 +43,7 @@ import {
   DMS_REGION,
   FixedStepClock,
   dmsGroundHeightAt,
+  dmsPelvisHeightAboveSupport,
   resolveDmsTarget,
   worldToBoxLocalXZ,
   type DmsBehavior,
@@ -436,7 +437,7 @@ class BalanceBehavior implements DmsBehavior {
       const chest = ctx.rig.bodies[B.CHEST];
       const pelvisUp = this.vUp.set(0, 1, 0).applyQuaternion(pelvis.quat).y;
       const chestUp = this.vUp.set(0, 1, 0).applyQuaternion(chest.quat).y;
-      const pelvisH = ctx.sensors.pelvisHeight;
+      const pelvisH = dmsPelvisHeightAboveSupport(ctx);
       const speedSq = pelvis.frameVel.lengthSq();
       const s = ctx.sensors;
       const icpOffset = s.leftFootContact || s.rightFootContact
@@ -853,7 +854,8 @@ class CatchFallBehavior implements DmsBehavior {
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
     const speed = ctx.sensors.comVel.length();
     const ct = ctx.tune.catchFall;
-    if (this.elapsed > 0.55 && speed < ct.settleSpeed && ctx.sensors.pelvisHeight < 0.65) {
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
+    if (this.elapsed > 0.55 && speed < ct.settleSpeed && relPelvisH < 0.65) {
       return this.quietTime >= ct.settleTime ? 'succeeded' : 'ok';
     }
     return 'ok';
@@ -869,11 +871,12 @@ class CatchFallBehavior implements DmsBehavior {
     this.elapsed += dt;
     const speed = ctx.sensors.comVel.length();
     const ct = ctx.tune.catchFall;
-    if (speed < ct.settleSpeed && ctx.sensors.pelvisHeight < 0.65) this.quietTime += dt;
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
+    if (speed < ct.settleSpeed && relPelvisH < 0.65) this.quietTime += dt;
     else this.quietTime = 0;
 
     const motors = ctx.rig.motors;
-    const airborne = ctx.sensors.pelvisHeight > 1.05 && !ctx.sensors.leftFootContact && !ctx.sensors.rightFootContact;
+    const airborne = relPelvisH > 1.05 && !ctx.sensors.leftFootContact && !ctx.sensors.rightFootContact;
     const t = ctx.time;
 
     // Head/torso and legs yield to higher-priority owners (e.g. a `shot` reaction owns the torso).
@@ -1331,13 +1334,18 @@ class PhysicalGetUpBehavior implements DmsBehavior {
 
   canHandle(ctx: DmsContext): number {
     if (this.active) return 15;
-    const settled = ctx.sensors.comVel.length() < 0.35 && ctx.sensors.pelvisHeight < 0.62;
+    const settled = ctx.sensors.comVel.length() < 0.35 && dmsPelvisHeightAboveSupport(ctx) < 0.62;
     return settled && ctx.balance.state === 'fallen' ? 14 : 0;
   }
 
   expectedPerformance(ctx: DmsContext): ControllerPerformance {
+    const relPelvisH = dmsPelvisHeightAboveSupport(ctx);
     if (this.config.useLearnedGetUp) {
-      if (this.learnedGetUp.isReadyForBalance(ctx.rig, ctx.env.heightAt)) {
+      const pelvisY = ctx.rig.bodies[B.PELVIS].pos.y;
+      const groundAt = ctx.env.boxes?.length
+        ? (x: number, z: number) => dmsGroundHeightAt(ctx.env, x, z, pelvisY + 0.3)
+        : ctx.env.heightAt;
+      if (this.learnedGetUp.isReadyForBalance(ctx.rig, groundAt)) {
         this.stoodUp = true;
         this.outcome = `learned get-up ready after ${this.elapsed.toFixed(2)} s`;
         return 'succeeded';
@@ -1352,7 +1360,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     // Hand back to balance only once the body has actually come to rest upright: handing over while the
     // lift is still carrying it up at 1–1.5 m/s left balance unable to catch it (fall → get up → fall loop).
     if (
-      this.stage === 'rise' && ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78 &&
+      this.stage === 'rise' && relPelvisH > 0.76 && this.vUp.y > 0.78 &&
       ctx.rig.bodies[B.PELVIS].frameVel.length() < ctx.tune.getUp.handoverSpeed &&
       ctx.sensors.leftFootContact && ctx.sensors.rightFootContact &&
       // ...and with the capture point near the stance (within the margin balance tolerates just after
@@ -1368,7 +1376,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     }
     if (this.elapsed > ctx.tune.getUp.timeout) {
       // Upright but not perfectly settled: hand over anyway, balance can step to catch it.
-      if (ctx.sensors.pelvisHeight > 0.76 && this.vUp.y > 0.78) {
+      if (relPelvisH > 0.76 && this.vUp.y > 0.78) {
         this.stoodUp = true;
         const s = ctx.sensors;
         const cp = Math.hypot(s.capturePoint.x - s.supportCenter.x, s.capturePoint.z - s.supportCenter.z);
@@ -1394,7 +1402,7 @@ class PhysicalGetUpBehavior implements DmsBehavior {
     this.vFwd.set(0, 0, 1).applyQuaternion(pelvis.quat);
     this.targetYaw = Math.atan2(this.vFwd.x, this.vFwd.z);
     if (this.config.useLearnedGetUp) {
-      this.stage = ctx.sensors.pelvisHeight >= 0.42 ? 'rise' : 'pushUp';
+      this.stage = dmsPelvisHeightAboveSupport(ctx) >= 0.42 ? 'rise' : 'pushUp';
       return;
     }
     // Supine (chest facing +Y sky) → roll over first; prone → go straight to pushUp

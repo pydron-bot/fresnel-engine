@@ -11,9 +11,9 @@
 |---|---|---|---|
 | M0 — Reproducible baseline | **DONE** | `23473a6` | Exact match to historical `8a699c7` observations |
 | M1 — Separate controller, state label & judge | **DONE** | `222f0fe` | Diagnosed yaw bug + sustained 26° lean + chatter; added hysteresis/dwell + live ICP telemetry + versioned `shoveMatchedYaw` |
-| M2 — Assistance budgets, coverage & scoring | **DONE** | (this commit) | Separate work/impulse/angular budgets, `--subset`, `--strict-zero`, coverage statuses, rise failures, passing-to-null guard |
-| M3 — Shared support sensing & platform recovery | pending | — | Next up |
-| M4 — Controlled behavior experiments | pending | — | — |
+| M2 — Assistance budgets, coverage & scoring | **DONE** | `4fed0b4` | Separate work/impulse/angular budgets, `--subset`, `--strict-zero`, coverage statuses, rise failures, passing-to-null guard |
+| M3 — Shared support sensing & platform recovery | **DONE** | (this commit) | Non-allocating `dmsSupportAt` / `dmsSupportUnderBody`; auto get-up on raised box matches terrain 1:1; teeter stays 12/12 |
+| M4 — Controlled behavior experiments | pending | — | Next up (plus independent S1) |
 | S1 — SceneManager transition race fix | pending | — | Independent fix |
 | M5 — Locomotion, contact interactions, body variation, traces | pending | — | — |
 | E1–E3 — Benchmark, refactor extraction, API/pipeline checks | pending | — | — |
@@ -100,5 +100,27 @@ Direct supervisor control (`autoGetUp: false`, 10 s, yaw 0/1/2 rad):
 - CLI exit codes: missing scenario → exit `1`; `--subset` → exit `0`; `--strict-zero` on default shove → exit `1` (flags all 3 counters); `--realism --baseline docs/dms-realism-baseline.json` → exit `0` (warns legacy baseline predates M2b coverage fields, prints `Rise attempts: 24/24 succeeded (0 failed)`).
 - Baselines untouched (`docs/dms-baseline.json`, `docs/dms-realism-baseline.json`).
 
+## M3 — Shared Support Sensing & Platform Recovery
+
+### Before-State Reproduction (paired terrain vs 1.0 m box, identical local pose)
+- `boxY = 0` supine: `sawGetUp = true` (`1.28 s`), `finalState = standing`, `heldSec = 10.72`
+- `boxY = 1` supine: **`sawGetUp = false`**, stuck in `catchFall` forever at `relPelvisY = 0.11`
+- `boxY = 0` prone: `sawGetUp = true` (`1.80 s`), `finalState = standing`, `heldSec = 10.87`
+- `boxY = 1` prone: **`sawGetUp = false`**, stuck in `catchFall` forever at `relPelvisY = 0.11`
+- Teeter baseline: `withTeeter = 12/12`, `withoutTeeter = 0/12`
+
+### Changes
+- `src/physics/dmsCore.ts`: Added non-allocating `DmsSupportHit` (`valid`, `height`, `normal`, `sourceKind`, `sourceIndex`, `velocity`), `createDmsSupportHit()`, `dmsSupportAt()`, `dmsSupportUnderBody()` (contacted feet first so overhanging pelvis uses platform, then pelvis fallback), and `dmsPelvisHeightAboveSupport()`. Reused `dmsSupportAt` inside `dmsGroundHeightAt`.
+- `src/physics/dmsSupervisor.ts`: Migrated fall settling (`CatchFallBehavior.expectedPerformance` & `step`), rise readiness (`GetUpBehavior.canHandle`, `expectedPerformance`, `onEnter`, including box-aware `groundAt` for `learnedGetUp.isReadyForBalance`), and learned-balance fall height check to `dmsPelvisHeightAboveSupport(ctx)`. Kept `ctx.sensors.pelvisHeight` terrain-relative so `BalanceController`, `teeter`, and training observation conventions are unchanged.
+- `src/physics/dmsExtendedBehaviors.ts`: Migrated `settledOnGround()` to `dmsPelvisHeightAboveSupport(ctx)`.
+- `src/kits/characters/index.ts`: Exported `createDmsSupportHit`, `dmsSupportAt`, `dmsSupportUnderBody`, `dmsPelvisHeightAboveSupport`, `DmsSupportHit`, `DmsSupportSourceKind`.
+- `tests/dmsSupport.test.ts`: Added 4 tests (stacked boxes, rotated box, overhead roof exclusion, output reuse, pelvis-over-empty-space with supported feet, supine/prone terrain vs raised-box recovery ≥ 2 s hold, no airborne rise).
+
+### After-State Verification
+- `boxY = 1` supine: `sawGetUp = true` (`1.28 s`), `finalState = standing`, `relPelvisY = 0.950`, `heldSec = 10.50`
+- `boxY = 1` prone: `sawGetUp = true` (`1.80 s`), `finalState = standing`, `relPelvisY = 0.957`, `heldSec = 10.87`
+- Teeter saves: `withTeeter = 12/12`, `withoutTeeter = 0/12` (zero regression).
+- `tests/dmsSupport.test.ts` (4/4), `tests/dmsExtendedBehaviors.test.ts` (29/29), `tests/dmsTransitions.test.ts` (1/1).
+
 ## Next Step
-- M3: Add paired terrain vs raised-box fixtures, define reusable nonallocating support query (`dmsSupport.ts` / `dmsCore.ts`), migrate fall settling & rise readiness first while preserving `teeter` saves.
+- Complete independent `S1` (`SceneManager.transitionTo` race fix), then run `M4` controlled experiments (balance, falling, recovery, opt-in profiles) on held-out seeds.
