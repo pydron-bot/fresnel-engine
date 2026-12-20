@@ -1,5 +1,6 @@
 import { decodeScene, encodeScene, type SceneDocument } from './scene';
 import { sourceManifest } from './glb';
+import { decodeAsset, encodeAsset } from './worldAssets';
 
 /** Asset bytes stay outside undo snapshots. Export only referenced assets. */
 export interface ModelAsset {
@@ -10,7 +11,6 @@ export interface Project {
   scene: SceneDocument;
   models: Map<string, ModelAsset>;
 }
-const BASE64_PATTERN = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -19,18 +19,9 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 function references(scene: SceneDocument) {
   return new Set(scene.nodes.flatMap((n) => (n.model ? [n.model] : [])));
 }
-function base64(buffer: ArrayBuffer) {
-  const bytes = new Uint8Array(buffer);
-  let result = '';
-  // All non-final chunks must contain a multiple of three bytes.
-  for (let i = 0; i < bytes.length; i += 24576)
-    result += btoa(String.fromCharCode(...bytes.subarray(i, i + 24576)));
-  return result;
-}
 function decodeBase64(text: string, id: string): ArrayBuffer {
-  if (!BASE64_PATTERN.test(text)) throw Error('Invalid base64 for asset ' + id);
   try {
-    return Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer;
+    return decodeAsset(text, id);
   } catch {
     throw Error('Invalid base64 for asset ' + id);
   }
@@ -44,7 +35,7 @@ export function exportProject({ scene, models }: Project) {
     if (!asset) throw Error('Missing asset ' + id);
     if (typeof asset.name !== 'string' || !asset.name.trim()) throw Error('Invalid asset name for ' + id);
     if (!(asset.data instanceof ArrayBuffer)) throw Error('Invalid asset bytes for ' + id);
-    return { id, source: sourceManifest(asset.data), name: asset.name, glb: base64(asset.data) };
+    return { id, source: sourceManifest(asset.data), name: asset.name, glb: encodeAsset(asset.data) };
   });
   return JSON.stringify({ format: 'fresnel-project-v2', scene, assets });
 }

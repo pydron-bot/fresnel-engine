@@ -1,4 +1,6 @@
-# Curbside 0.86.0 · Curbside Studio
+# Curbside 0.86.1 · World authoring tools
+
+In Studio Worlds, select several objects, rotate or resize them, duplicate a group, snap to a grid and scatter a grove. The classic importer can now open multi-megabyte models.
 
 [Open the map editor](https://deeek.org/fresnel-engine/studio/curbside.html) · [Authoring guide](curbside-studio.md)
 

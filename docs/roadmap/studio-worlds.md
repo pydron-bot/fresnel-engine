@@ -361,7 +361,6 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 
 * World tiles hold boxes, props, lights, groups and imported GLB models. A model is a self-contained GLB 2 of up to 32 MiB; a world holds up to 512 models and 256 MiB of them. Storage keeps models as base64 text, about a third larger than the file.
 * Play rules and falling objects are not evaluated in world Play. Colliders are static boxes, as in classic Play; a model's collider is a fitted box, not its mesh. Play loops only the first clip of each model, and the editor shows models in their rest pose.
-* The world editor places models upright at the tapped point and moves them; it has no rotate or scale handles. Transforms made elsewhere (an imported scene or archive, or the engine API) are kept exactly.
 * Models load on the main thread when a tile that uses them appears. A large model can delay that tile's first frame with the model; its objects show a grey box until it is ready. Models do not have levels of detail.
 * An unused model stays in storage until the world is next opened with no other tab on it, like replaced tiles. The model strip lists models the world uses and the one selected; an unused import is gone after a reload.
 * A world with a missing or damaged model cannot be exported until the model is imported again.
@@ -373,3 +372,9 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 * Without Web Locks, automatic cleanup of replaced tiles and abandoned imports is deferred. Disk usage can grow. Studio cannot distinguish a live session from a closed one for backup prompts. Close other tabs before deleting a world.
 * Export and copy read the world as of the moment they start. If another session replaced an unloaded tile and no tab kept it, the export stops and asks to be repeated rather than mixing versions.
 * The world height range is the Landscape range, −12 to 12 m.
+
+## Editing placements
+
+Open Windmill ridge and choose Select / Move. Tap a model and use the inspector to rotate, scale or duplicate it. Use Multi to build a selection and stamp a copy of that group. Enable grid snapping for alignment. Grove distributes trees with a repeatable seed. Undo reverses a placement as a single edit.
+
+Run `node tools/editor/world-authoring-smoke.mjs` or add `--webgpu` to exercise the touch workflow.

@@ -2,7 +2,7 @@
 import * as T from 'three/webgpu';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GamePipeline } from '../../src/webgpu/game/gamePipeline';
-import { box, type SceneNode } from '../../src/experimental/scene';
+import { box, type SceneNode, type Triple } from '../../src/experimental/scene';
 import { exportProject, importProject, type ModelAsset } from '../../src/experimental/project';
 import {
   ASSET_LIMITS,
@@ -53,7 +53,9 @@ import { WorldView } from './worldView';
 import { colliderFor, modelWorld, sampleWorld, stressWorld } from './worldSamples';
 import windmillUrl from '../../examples/public/studio-samples/trail-windmill.glb?url';
 
-type Tool = 'orbit' | Brush | 'move' | 'pine' | 'rock' | 'post' | 'model' | 'erase' | 'spawn';
+import { captureGroup, grove, snap, stampGroup, transform, type GroupStamp } from './worldAuthoring';
+
+type Tool = 'grove' | 'stamp' | 'orbit' | Brush | 'move' | 'pine' | 'rock' | 'post' | 'model' | 'erase' | 'spawn';
 const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
 const heapBytes = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
 const heapMiB = () => {
@@ -206,7 +208,14 @@ export async function startWorlds() {
   const canvas = pipeline.renderer.domElement;
   const viewport = el('viewport');
   viewport.prepend(canvas);
+  // No continuous animation in Edit. Redraw on input and data changes so idle frames
+  // do not compete with IndexedDB, especially on phones. Play always draws at full speed.
+  let redraw = true;
+  const invalidate = () => { redraw = true; };
   const orbit = new OrbitControls(camera, canvas);
+  orbit.addEventListener('change', invalidate);
+  for (const event of ['pointermove', 'pointerleave', 'pointerdown', 'pointerup'])
+    canvas.addEventListener(event, invalidate);
   orbit.touches = { ONE: T.TOUCH.ROTATE, TWO: T.TOUCH.DOLLY_PAN };
   orbit.maxPolarAngle = 1.45;
   orbit.maxDistance = 140;
@@ -287,6 +296,7 @@ export async function startWorlds() {
         const [x, z] = k.split(',').map(Number);
         if (Math.max(Math.abs(x - c[0]), Math.abs(z - c[1])) >= DROP) doc.detach(k);
       }
+      showSelection();
       metrics.lastWindowMs = Math.round(performance.now() - l0);
       drawMap();
     });
@@ -408,6 +418,7 @@ export async function startWorlds() {
 
   // ---- edits ---------------------------------------------------------------------------
   function refresh(keys: TileKey[], terrainOnly = false) {
+    invalidate();
     for (const k of keys) {
       const t = doc.loaded(k);
       if (!t) view.hide(k);
@@ -445,18 +456,20 @@ export async function startWorlds() {
     for (const b of document.querySelectorAll<HTMLButtonElement>('#tools button[data-tool]'))
       b.setAttribute('aria-pressed', String(b.dataset.tool === t));
     orbit.enableRotate = t === 'orbit';
+    showSelection();
     ring.visible = false;
-    notify(
-      t === 'orbit'
-        ? 'Drag to orbit · pinch or scroll to zoom · two fingers to pan'
-        : t === 'move'
-          ? 'Drag an object; it may cross into a neighboring tile'
-          : t === 'model'
-            ? selectedModel
-              ? `Tap the ground to place ${doc.asset(selectedModel)?.name ?? 'the model'}`
-              : 'Import a GLB, or choose a model in the strip'
-            : 'One finger edits · two fingers pan and zoom',
-    );
+    if (t === 'orbit') return notify('Drag to orbit · pinch or scroll to zoom · two fingers to pan');
+    if (t === 'move') return notify('Tap to select · drag to move · Multi or Shift adds to selection');
+    if (t === 'grove') return notify('Tap to plant a grove · set radius and seed for repeatable placements');
+    if (t === 'stamp') return notify('Tap to place a copy of your selection · first object anchors the group');
+    if (t === 'model') {
+      return notify(
+        selectedModel
+          ? `Tap the ground to place ${doc.asset(selectedModel)?.name ?? 'the model'}`
+          : 'Import a GLB, or choose a model in the strip',
+      );
+    }
+    notify('One finger edits · two fingers pan and zoom');
   }
   const radius = el<HTMLInputElement>('radius');
   const raycaster = new T.Raycaster();
@@ -470,11 +483,19 @@ export async function startWorlds() {
   }
   function groundHit() {
     const hit = raycaster.intersectObjects(view.terrainMeshes(), false)[0]?.point;
-    return hit ?? raycaster.ray.intersectPlane(plane, new T.Vector3()) ?? undefined;
+    const p = hit ?? raycaster.ray.intersectPlane(plane, new T.Vector3()) ?? undefined;
+    if (p && snapSize() && ['pine', 'post', 'rock', 'model', 'stamp', 'move', 'spawn', 'grove'].includes(tool)) {
+      const x = snap(p.x, snapSize()),
+        z = snap(p.z, snapSize());
+      p.set(x, ground(x, z) ?? p.y, z);
+    }
+    return p;
   }
   const pointers = new Set<number>();
   let stroke: { pointer: number; last?: T.Vector3; level: number; mode: Brush } | undefined;
-  let dragging: { pointer: number; id: string; obj: T.Object3D; lift: number } | undefined;
+  let dragging:
+    | { pointer: number; id: string; startX: number; startY: number; dx: number; dz: number; deselect: boolean }
+    | undefined;
   function cancelGesture() {
     if (stroke) {
       stroke = undefined;
@@ -482,10 +503,13 @@ export async function startWorlds() {
       notify('Stroke cancelled');
     }
     if (dragging) {
-      const k = doc.ownerOf(dragging.id);
       dragging = undefined;
-      if (k) refresh([k]);
+      resetPreview();
     }
+  }
+  function resetPreview() {
+    for (const id of selection) view.object(id)?.position.fromArray(doc.node(id)!.position);
+    showSelection();
   }
   function dab(p: T.Vector3) {
     if (!stroke) return;
@@ -528,6 +552,125 @@ export async function startWorlds() {
     edit(() => doc.apply({ kind: 'place', node: n }));
   }
 
+  // ---- Selection, group stamps and local collision bounds --------------------------------
+  let selection: string[] = [];
+  let clipboard: GroupStamp | undefined;
+  const uid = () => T.MathUtils.generateUUID();
+  const snapSize = () => Number(el<HTMLSelectElement>('snap').value);
+  const stampButton = document.querySelector<HTMLButtonElement>('[data-tool=stamp]')!;
+  const selectionFrames: T.Box3Helper[] = [];
+  const multi = el('multi');
+  const multiple = () => multi.getAttribute('aria-pressed') === 'true';
+  multi.onclick = () => multi.setAttribute('aria-pressed', String(!multiple()));
+  function showSelection() {
+    invalidate();
+    selection = selection.filter((id) => !!view.object(id) && !!doc.node(id));
+    const n = selection.length;
+    const active = tool === 'move' && n > 0 && !play;
+    el('selection').hidden = !active;
+    el('groveControls').hidden = tool !== 'grove';
+    el<HTMLButtonElement>('bounds').disabled = n !== 1;
+    el('selected').textContent = n === 1 ? (doc.node(selection[0])!.name ?? 'Object') : n + ' objects';
+    for (const frame of selectionFrames) frame.visible = false;
+    if (!active) return;
+    selection.forEach((id, i) => {
+      if (!selectionFrames[i]) {
+        const frame = new T.Box3Helper(new T.Box3(), 0x6bfadd);
+        frame.renderOrder = 11;
+        Object.assign(frame.material, { depthTest: false, depthWrite: false });
+        scene.add(frame);
+        selectionFrames.push(frame);
+      }
+      const frame = selectionFrames[i];
+      frame.box.setFromObject(view.object(id)!).expandByScalar(0.04);
+      frame.visible = !frame.box.isEmpty();
+    });
+  }
+  function select(ids: string[]) {
+    selection = ids;
+    showSelection();
+  }
+  function adjust(change: Parameters<typeof transform>[2]) {
+    if (!stroke && !dragging && !play && selection.length) edit(() => transform(doc, selection, change));
+  }
+  el('leftTurn').onclick = () => adjust({ turn: Math.PI / 12 });
+  el('rightTurn').onclick = () => adjust({ turn: -Math.PI / 12 });
+  el('smaller').onclick = () => adjust({ factor: 1 / 1.1 });
+  el('larger').onclick = () => adjust({ factor: 1.1 });
+  el('lift').onclick = () => adjust({ lift: 0.25 });
+  el('sink').onclick = () => adjust({ lift: -0.25 });
+  el('clear').onclick = () => select([]);
+  el('copy').onclick = () =>
+    edit(() => {
+      const group = captureGroup(doc, selection);
+      const offset = Math.max(2, snapSize());
+      const copy = stampGroup(doc, group, group.x + offset, group.z, uid);
+      selection = copy.ids;
+      return copy.keys;
+    });
+  el('group').onclick = () => {
+    clipboard = captureGroup(doc, selection);
+    stampButton.disabled = false;
+    stampButton.textContent = 'Stamp (' + clipboard.items.length + ')';
+    setTool('stamp');
+    stampButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+
+  const dialog = el<HTMLDialogElement>('collision');
+  const fields = Array.from(dialog.querySelectorAll('input'));
+  let fitted: SceneNode['collider'];
+  function fillBounds(b: SceneNode['collider']) {
+    const values = b ? [...b.size, ...b.offset] : [1, 1, 1, 0, 0, 0];
+    fields.forEach((f, i) => (f.valueAsNumber = values[i]));
+  }
+  el('bounds').onclick = () => {
+    const id = selection[0];
+    const n = doc.node(id)!;
+    const obj = view.object(id)!;
+    // Measure in root-local space. A world box converted back after rotation would be oversized.
+    obj.updateWorldMatrix(true, true);
+    const inverse = obj.matrixWorld.clone().invert();
+    const local = new T.Box3();
+    obj.traverse((part) => {
+      if (!(part instanceof T.Mesh)) return;
+      const g = part.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      local.union(g.boundingBox!.clone().applyMatrix4(inverse.clone().multiply(part.matrixWorld)));
+    });
+    fitted = n.model
+      ? colliderFor(models.metadata(n.model)?.bounds)
+      : colliderFor({
+          empty: local.isEmpty(),
+          size: local.getSize(new T.Vector3()).toArray(),
+          center: local.getCenter(new T.Vector3()).toArray(),
+        });
+    fillBounds(n.collider ?? fitted);
+    el<HTMLButtonElement>('fit').disabled = !fitted;
+    el<HTMLButtonElement>('removeBounds').disabled = !n.collider;
+    el('usage').textContent = n.model
+      ? modelUsage(n.model) + '. Changes affect only this instance.'
+      : 'Set the solid area used by Play for this object.';
+    dialog.showModal();
+  };
+  el('fit').onclick = () => fillBounds(fitted);
+  el('closeBounds').onclick = () => dialog.close();
+  el('removeBounds').onclick = () => {
+    adjust({ collider: null });
+    dialog.close();
+  };
+  el('boundsForm').onsubmit = (e) => {
+    e.preventDefault();
+    const values = fields.map((f) => f.valueAsNumber);
+    adjust({ collider: { size: values.slice(0, 3) as Triple, offset: values.slice(3) as Triple } });
+    dialog.close();
+  };
+  function modelUsage(id: string) {
+    let count = 0;
+    for (const t of doc.tiles.values()) for (const n of t.nodes) if (n.model === id) count++;
+    const saved = doc.manifest.tiles.filter((t) => t.assets?.includes(id)).length;
+    return plural(count, 'instance') + ' on loaded tiles · ' + plural(saved, 'saved tile');
+  }
+
   // ---- models --------------------------------------------------------------------------
   let selectedModel: string | undefined;
   const solid = el<HTMLInputElement>('solid');
@@ -555,6 +698,7 @@ export async function startWorlds() {
       b.onclick = () => {
         selectModel(a.id);
         setTool('model');
+        notify(modelUsage(a.id) + ' · tap to place a copy');
       };
       strip.append(b);
     }
@@ -632,16 +776,15 @@ export async function startWorlds() {
     aim(e);
     if (tool === 'move' || tool === 'erase') {
       const id = view.pick(raycaster);
-      if (!id) return notify('Nothing to ' + tool + ' here');
+      if (!id) {
+        select([]);
+        return notify('Tap an object to ' + tool);
+      }
       if (tool === 'erase') return edit(() => doc.apply({ kind: 'remove', id }));
-      const obj = view.object(id)!;
-      const node = doc.node(id)!;
-      dragging = {
-        pointer: e.pointerId,
-        id,
-        obj,
-        lift: node.position[1] - (ground(node.position[0], node.position[2]) ?? 0),
-      };
+      const additive = multiple() || e.shiftKey;
+      const deselect = additive && selection.includes(id);
+      if (!selection.includes(id)) select(additive ? [...selection, id] : [id]);
+      dragging = { pointer: e.pointerId, id, startX: e.clientX, startY: e.clientY, dx: 0, dz: 0, deselect };
       canvas.setPointerCapture(e.pointerId);
       return;
     }
@@ -649,6 +792,20 @@ export async function startWorlds() {
     if (!p) return;
     if (tool === 'pine' || tool === 'rock' || tool === 'post') return place(tool, p);
     if (tool === 'model') return placeModel(p);
+    if (tool === 'stamp') return edit(() => stampGroup(doc, clipboard!, p.x, p.z, uid).keys);
+    if (tool === 'grove')
+      return edit(() => {
+        const result = grove(
+          doc,
+          p.x,
+          p.z,
+          radius.valueAsNumber,
+          el<HTMLInputElement>('seed').valueAsNumber || 0,
+          uid,
+        );
+        notify(result.count ? 'Planted ' + plural(result.count, 'pine') : 'No room here · try a larger radius');
+        return result.keys;
+      });
     if (tool === 'spawn') return edit(() => doc.apply({ kind: 'spawn', x: p.x, z: p.z }));
     doc.begin();
     stroke = { pointer: e.pointerId, level: p.y, mode: tool };
@@ -663,12 +820,29 @@ export async function startWorlds() {
     ring.visible = !!p && tool !== 'move' && tool !== 'erase';
     if (p) {
       ring.position.set(p.x, p.y + 0.02, p.z);
-      ring.scale.setScalar(['pine', 'rock', 'post', 'model', 'spawn'].includes(tool) ? 0.35 : radius.valueAsNumber);
+      ring.scale.setScalar(
+        ['pine', 'rock', 'post', 'model', 'spawn', 'stamp'].includes(tool) ? 0.35 : radius.valueAsNumber,
+      );
     }
     if (stroke?.pointer === e.pointerId && p) dab(p);
     if (dragging?.pointer === e.pointerId && p) {
-      const y = ground(p.x, p.z);
-      dragging.obj.position.set(p.x, (y ?? p.y) + dragging.lift, p.z);
+      if (Math.hypot(e.clientX - dragging.startX, e.clientY - dragging.startY) < 4) {
+        if (dragging.dx || dragging.dz) {
+          dragging.dx = dragging.dz = 0;
+          resetPreview();
+        }
+        return;
+      }
+      const [ax, , az] = doc.node(dragging.id)!.position;
+      dragging.dx = p.x - ax;
+      dragging.dz = p.z - az;
+      for (const id of selection) {
+        const [x, y, z] = doc.node(id)!.position;
+        const nx = x + dragging.dx,
+          nz = z + dragging.dz;
+        view.object(id)!.position.set(nx, y + (ground(nx, nz) ?? p.y) - (ground(x, z) ?? 0), nz);
+      }
+      showSelection();
       notify('Moving into tile ' + tileKey(...tileAt(p.x, p.z)));
     }
   });
@@ -678,22 +852,25 @@ export async function startWorlds() {
       stroke = undefined;
       const keys = doc.commit();
       refresh(keys);
-      if (keys.length) notify(`Stroke changed ${keys.length} tile${keys.length > 1 ? 's' : ''}: ${keys.join(' ')}`);
+      if (keys.length)
+        notify(`Stroke changed ${keys.length} tile${keys.length > 1 ? 's' : ''}: ${keys.join(' ')}`);
       schedule();
     }
     if (dragging?.pointer === e.pointerId) {
-      const { id, obj } = dragging;
+      const { id, dx, dz, deselect } = dragging;
       dragging = undefined;
-      const from = doc.ownerOf(id);
-      const [x, y, z] = obj.position.toArray();
+      if (!dx && !dz) {
+        if (deselect) select(selection.filter((other) => other !== id));
+        return;
+      }
       edit(() => {
         try {
-          const keys = doc.apply({ kind: 'move', id, x, y, z });
+          const keys = transform(doc, selection, { dx, dz });
           notify(`${doc.node(id)?.name ?? id} → tile ${doc.ownerOf(id)} (id ${id.slice(0, 8)})`);
           return keys;
         } catch (err) {
-          notify(err);
-          return [from!];
+          resetPreview();
+          throw err;
         }
       });
     }
@@ -1021,6 +1198,7 @@ export async function startWorlds() {
     el('pad').hidden = false;
     el('play').textContent = '■ Stop';
     el('tools').inert = true;
+    showSelection();
     await sim.whenReady();
     metrics.playReadyMs = Math.round(performance.now() - play.t0);
   }
@@ -1034,6 +1212,7 @@ export async function startWorlds() {
     el('pad').hidden = true;
     el('play').textContent = '▶ Play';
     el('tools').inert = false;
+    showSelection();
     notify('Back to editing');
   }
   el('play').onclick = () => (play ? stopPlay() : void startPlay().catch((e) => notify(e)));
@@ -1052,6 +1231,7 @@ export async function startWorlds() {
     b.onpointerup = b.onpointercancel = () => held(code, false);
   }
   window.addEventListener('keydown', (e) => {
+    if (dialog.open) return;
     const t = e.target as HTMLElement;
     if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return;
     const mod = e.ctrlKey || e.metaKey;
@@ -1100,6 +1280,7 @@ export async function startWorlds() {
       (conflict ? ' · not saving: another tab saved first' : '');
     drawMap();
     drawModels();
+    showSelection();
   }
   if (report.recovery !== 'none')
     notify(
@@ -1146,6 +1327,7 @@ export async function startWorlds() {
       play.camera.updateProjectionMatrix();
     }
     pipeline.resize(w, h);
+    invalidate();
   });
   resize.observe(viewport);
   const f0 = performance.now();
@@ -1186,7 +1368,10 @@ export async function startWorlds() {
     }
     // A progress sheet covers the view: leave the main thread to the export or import.
     if (busy && frames % 30) return void frames++;
-    pipeline.render(dt);
+    if (redraw || play || frames % 60 === 0) {
+      redraw = false;
+      pipeline.render(dt);
+    }
     if (!firstFrame) {
       firstFrame = true;
       metrics.firstFrameMs = Math.round(performance.now() - t0);
@@ -1289,6 +1474,7 @@ export async function startWorlds() {
     pipeline.renderer.setAnimationLoop(null);
     stopPlay();
     resize.disconnect();
+    for (const frame of selectionFrames) frame.dispose();
     view.dispose();
     residency.dispose();
     orbit.dispose();

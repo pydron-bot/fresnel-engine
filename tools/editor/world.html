@@ -87,6 +87,7 @@
         scrollbar-width: none;
       }
       #tools button,
+      #tools select,
       #tools label {
         flex: none;
       }
@@ -182,6 +183,107 @@
         padding: 6px 10px;
         border-radius: 8px;
         background: #11161ecc;
+      }
+      #selection {
+        position: absolute;
+        inset: auto 8px 8px;
+        margin: auto;
+        width: fit-content;
+        max-width: calc(100% - 16px);
+        max-height: 35%;
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 5px;
+        padding: 6px;
+        background: #151d29f2;
+        border: 1px solid #435369;
+        border-radius: 12px;
+        overflow: auto;
+        touch-action: pan-x pan-y;
+      }
+      #selection button {
+        padding: 0 9px;
+      }
+      #selected {
+        color: var(--accent);
+        font-weight: 600;
+        max-width: min(164px, 38vw);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        padding: 0 5px;
+      }
+      #collision {
+        background: var(--panel);
+        color: var(--text);
+        width: min(92vw, 398px);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+      }
+      #collision::backdrop {
+        background: #080d16aa;
+      }
+      #collision h2 {
+        margin: 0;
+        font-size: 18px;
+      }
+      #collision p {
+        color: var(--dim);
+      }
+      #collision fieldset {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        border: none;
+        padding: 6px 0 14px;
+        margin: 0;
+      }
+      #collision legend {
+        color: var(--accent);
+      }
+      #collision input, #seed {
+        width: 100%;
+        min-height: 44px;
+        font: inherit;
+        background: var(--bg);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 6px;
+      }
+      #seed {
+        width: 80px;
+      }
+      @media (max-width: 560px) {
+        header strong {
+          display: none;
+        }
+        header button, header select {
+          padding: 0 9px;
+        }
+        header select {
+          max-width: 49vw;
+        }
+      }
+      @media (max-height: 670px) {
+        #selection {
+          flex-wrap: nowrap;
+          max-height: none;
+        }
+        #selection > * {
+          flex: none;
+        }
+      }
+      @media (max-height: 520px) {
+        footer {
+          white-space: nowrap;
+          overflow: hidden;
+          flex-wrap: nowrap;
+        }
+        #map {
+          transform-origin: top right;
+          transform: scale(0.7);
+        }
       }
       #pad {
         position: absolute;
@@ -297,14 +399,23 @@
     <main>
       <div id="tools" role="toolbar" aria-label="World tools">
         <button data-tool="orbit" aria-pressed="true">Orbit</button>
+        <button data-tool="move">Select / Move</button>
+        <select id="snap" aria-label="Grid snap">
+          <option value="0">Snap off</option>
+          <option value="0.25">0.25 m</option>
+          <option value="1">1 m</option>
+          <option value="5">5 m</option>
+        </select>
+        <button data-tool="stamp" disabled>Stamp</button>
         <button data-tool="raise">Raise</button>
         <button data-tool="lower">Lower</button>
         <button data-tool="smooth">Smooth</button>
         <button data-tool="flatten">Flatten</button>
         <button data-tool="paint">Paint</button>
         <input type="color" id="pigment" value="#c8b48a" aria-label="Paint color" />
-        <button data-tool="move">Move</button>
         <button data-tool="pine">Pine</button>
+        <button data-tool="grove">Grove</button>
+        <label id="groveControls" hidden>Seed <input type="number" id="seed" value="17" /></label>
         <button data-tool="rock">Rock</button>
         <button data-tool="post">Post</button>
         <button data-tool="model">Model</button>
@@ -318,6 +429,20 @@
       <div id="viewport">
         <div id="msg" role="status">Loading…</div>
         <div id="map" aria-label="Tile map"></div>
+        <div id="selection" role="toolbar" aria-label="Selection" hidden>
+          <span id="selected"></span>
+          <button id="multi" aria-pressed="false">Multi</button>
+          <button id="leftTurn" aria-label="Turn left 15 degrees">↶ 15°</button>
+          <button id="rightTurn" aria-label="Turn right 15 degrees">↷ 15°</button>
+          <button id="smaller" aria-label="Scale down">÷ 1.1</button>
+          <button id="larger" aria-label="Scale up">× 1.1</button>
+          <button id="copy">Duplicate</button>
+          <button id="group">Copy for stamp</button>
+          <button id="lift">↑ 0.25 m</button>
+          <button id="sink">↓ 0.25 m</button>
+          <button id="bounds">Collider</button>
+          <button id="clear">Clear</button>
+        </div>
         <div id="pad" hidden>
           <span></span><button data-key="KeyW" aria-label="Forward">▲</button><span></span>
           <button data-key="KeyA" aria-label="Left">◀</button><button data-key="Space" aria-label="Jump">⤒</button
@@ -335,6 +460,28 @@
         <div id="sheetActions"></div>
       </div>
     </div>
+    <dialog id="collision" aria-labelledby="collisionTitle">
+      <form id="boundsForm">
+        <h2 id="collisionTitle">Collision box</h2>
+        <p id="usage"></p>
+        <fieldset>
+          <legend>Local size (m)</legend>
+          <label>X <input type="number" min="0.001" step="any" required /></label>
+          <label>Y <input type="number" min="0.001" step="any" required /></label>
+          <label>Z <input type="number" min="0.001" step="any" required /></label>
+        </fieldset>
+        <fieldset>
+          <legend>Local offset (m)</legend>
+          <label>X <input type="number" step="any" required /></label>
+          <label>Y <input type="number" step="any" required /></label>
+          <label>Z <input type="number" step="any" required /></label>
+        </fieldset>
+        <button type="submit">Apply</button>
+        <button type="button" id="fit">Fit</button>
+        <button type="button" id="removeBounds">Remove</button>
+        <button type="button" id="closeBounds">Cancel</button>
+      </form>
+    </dialog>
     <script type="module" src="./worldEntry.ts"></script>
   </body>
 </html>

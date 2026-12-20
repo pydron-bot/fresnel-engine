@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.21
+
+### World authoring tools
+
+In Studio Worlds, select several objects, rotate or resize them, duplicate a group, snap to a grid and scatter a grove. The classic importer can now open multi-megabyte models.
+
 ## 9.0.0-rc.20
 
 ### Curbside Studio

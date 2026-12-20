@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.86.1] - 2026-12-20 — World authoring tools
+
+In Studio Worlds, select several objects, rotate or resize them, duplicate a group, snap to a grid and scatter a grove. The classic importer can now open multi-megabyte models.
+
 ## [0.86.0] - 2026-12-20 — Curbside Studio
 
 Open any of the four maps in Studio. Find and replace street props, adjust buildings, move roads and test-drive the draft with separate progress. Studio Worlds also opens Blender models and stores them in portable world files.
