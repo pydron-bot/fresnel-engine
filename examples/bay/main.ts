@@ -81,16 +81,30 @@ async function launch() {
   const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
+  let watchTrial = false;
+  for (const id of ['stock', 'damped']) {
+    el(id).onclick = () => {
+      options.close();
+      const p = people.trial(id === 'stock' ? 'baseline' : 'learned');
+      travel('fly');
+      // Keep the lens above passing vehicles when the target is on the inner sidewalk.
+      eye.set(p.x, 2.85, p.z + 2.7);
+      yaw = 0;
+      pitch = -0.65;
+      watchTrial = true;
+    };
+  }
   el('reaction').onclick = () => {
     options.close();
     const p = people.nearest();
     travel('fly');
-    eye.set(p.x, 1.64, p.z + 4.1);
+    eye.set(p.x, 3.05, p.z + 3);
     yaw = 0;
-    pitch = -0.19;
+    pitch = -0.65;
     people.update(0, eye.x, eye.z);
     message('');
     people.shove();
+    el('balance').textContent = '';
   };
   const gate = pier(scene, world);
   el('break').onclick = () => {
@@ -167,6 +181,7 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    watchTrial = false;
     control.release();
     if (frames) message('');
     if (next === 'walk') {
@@ -215,7 +230,7 @@ async function launch() {
     options.close();
     travel('fly');
     eye.set(-488, 135, 640);
-    yaw = -0.464;
+    yaw = -0.29;
     pitch = -0.19;
     message('North Ridge · Fly to explore', 3000);
   };
@@ -305,6 +320,7 @@ async function launch() {
       carZ: car.z,
       speed: car.speed,
       reacting: people.reacting,
+      trial: people.report(),
       open: gate.open,
       fragments: gate.fragments,
       cells: trees.count,
@@ -416,6 +432,16 @@ async function launch() {
       if (frames % 10 === 0) labels();
     }
     people.update(dt, eye.x, eye.z);
+    if (frames % 6 === 0) {
+      const report = people.report();
+      if (report) {
+        el('balance').textContent = report.label;
+        if (watchTrial) {
+          message(report.label, report.status === 'running' ? 0 : 5500);
+          if (report.status !== 'running') watchTrial = false;
+        }
+      }
+    }
     gate.update(dt);
     el('break').hidden = gate.open || mode !== 'walk' || Math.hypot(eye.x, eye.z + 9) > 5;
     trees.update(eye);

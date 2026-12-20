@@ -22,6 +22,11 @@ import {
   type HumanoidRig,
   type HumanoidSlot,
 } from '../../src/kits/characters/index';
+import {
+  createBalanceTrial,
+  type BalanceTrialMode,
+  type BalanceTrialReport,
+} from '../../src/experimental/balanceTrial';
 import { locomotion } from '../../src/experimental/locomotion';
 
 /** Public handle returned by {@link createPeople}. */
@@ -32,6 +37,9 @@ export interface PeopleController {
   nearest(): { x: number; z: number };
   readonly reacting: number;
   shove(): void;
+  /** Run an isolated standing test, retaining the final pose until a new test or assisted shove. */
+  trial(mode?: BalanceTrialMode): { x: number; z: number };
+  report(): BalanceTrialReport | null;
   /** Remove pedestrians from the scene and release mixers, geometries, and materials. */
   dispose(): void;
 }
@@ -270,6 +278,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
   let playerX = 0;
   let playerZ = 0;
   let disposed = false;
+  let activeTrial: { pedestrian: PedestrianState; run: ReturnType<typeof createBalanceTrial> } | null = null;
 
   const groundLeg = (thigh: T.Object3D, shin: T.Object3D, foot: T.Object3D, yaw: number): void => {
     foot.getWorldPosition(footTarget);
@@ -355,6 +364,13 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i];
 
+      if (p === activeTrial?.pedestrian) {
+        if (!activeTrial.run.done) {
+          activeTrial.run.update(safeDt);
+          activeTrial.run.pose(p.rig.bones);
+        }
+        continue;
+      }
       if (p.mode === 'dms' && p.phys && p.dms) {
         p.dmsTime += safeDt;
         p.group.position.set(0, 0, 0);
@@ -426,8 +442,21 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
 
     return nearest;
   };
+  const trial = (mode: BalanceTrialMode = 'learned') => {
+    if (disposed) return { x: 0, z: 0 };
+    // Keep the target and floor origin fixed for replays, with the actor facing the camera.
+    const p = activeTrial?.pedestrian ?? closest();
+    const run = createBalanceTrial(mode);
+    activeTrial = { pedestrian: p, run };
+    p.mode = 'walk';
+    p.group.position.set(p.x, SIDEWALK_Y, p.z);
+    p.group.rotation.set(0, 0, 0);
+    run.pose(p.rig.bones);
+    return { x: p.x, z: p.z };
+  };
   const shove = () => {
     if (disposed || !pedestrians.length) return;
+    activeTrial = null;
     const nearest = closest();
     const dx = nearest.x - playerX;
     const dz = nearest.z - playerZ;
@@ -476,6 +505,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
+    activeTrial = null;
     for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i];
       p.loco.dispose();
@@ -494,13 +524,18 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
   return {
     update,
     shove,
+    trial,
+    report: () => activeTrial?.run.report() ?? null,
     dispose,
     nearest() {
       const { x, z } = closest();
       return { x, z };
     },
     get reacting() {
-      return pedestrians.reduce((n, p) => n + Number(p.mode === 'dms'), 0);
+      return pedestrians.reduce(
+        (n, p) => n + Number(p.mode === 'dms'),
+        activeTrial && !activeTrial.run.done ? 1 : 0,
+      );
     },
   };
 }

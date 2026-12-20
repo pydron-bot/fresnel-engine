@@ -75,6 +75,18 @@ try {
   await advance(40);
   await page.keyboard.up('w');
   assert.ok((await state()).z < summit.z - 1);
+  for (const [id, outcome] of [
+    ['stock', 'fell'],
+    ['damped', 'held'],
+  ]) {
+    await launch(id);
+    await page.waitForFunction(() => window.__fresnel.stats().trial?.elapsed === 3);
+    const r = (await state()).trial;
+    console.log(r.label);
+    assert.equal(r.assistJ, 0);
+    assert.equal(r.status, outcome);
+    await shot(id);
+  }
   assert.deepEqual(errors, []);
   console.log('Tour passed');
 } finally {

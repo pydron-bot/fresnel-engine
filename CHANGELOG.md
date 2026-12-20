@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.4.0
+
+### Compare unassisted DMS responses
+- Run Stock trial and Damped trial for the same 25 N·s side push. Inspect the final posture and measured assistance. Existing game balance settings stay unchanged.
+
 ## 8.3.0
 
 ### Stream North Ridge above Fresnel Bay
