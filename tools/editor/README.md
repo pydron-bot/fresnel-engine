@@ -6,8 +6,10 @@ Run `npm run studio` for the standalone tool, or choose **Open Studio** on the s
 
 Open `world.html` beside the classic editor (for example `http://localhost:5173/world.html?world=sample` under `npm run studio`), or follow **Classic Studio** back. The 3 × 3 sample shows painting across tile borders, dragging objects between tiles with stable IDs, undo across tiles, saving only changed tiles, recovery from an interrupted save and streamed Play. `?world=stress&n=16` opens a 256-tile world for load and memory measurements. Single-scene projects are unchanged; **World ⋯ → Import scene** turns one into tile 0,0 and **Export tile 0,0** turns it back. **World ⋯ → Export world** saves a whole world, unsaved edits and unloaded tiles included, as one `.fworld` file, and **Import world** reads it back as a new world. Two tabs never overwrite each other: the second to save is offered **Save a copy** or **Reload**. See the [worlds guide](../../docs/roadmap/studio-worlds.md).
 
+Worlds carry imported GLB models. `?world=models` opens *Windmill ridge*, where five objects share one Blender-made model. **Import GLB…** checks a file with the classic importer, stores it once under its SHA-256 and selects it; **Model** places it with a tap. Models load with the tiles that use them and are released when those tiles go, keep their IDs and transforms across borders and undo, block the player when **Solid** is ticked and loop their first clip in Play. A missing or damaged model shows a magenta box until the same GLB is imported again. World files embed each model once (archive version 2). See [Models in worlds](../../docs/roadmap/studio-worlds.md#models-in-worlds).
+
 ```bash
-npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests/studioWorldPortability.test.ts
+npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests/studioWorldPortability.test.ts tests/studioWorldModels.test.ts
 ```
 
 ```bash
@@ -17,6 +19,11 @@ node tools/editor/world-smoke.mjs
 ```bash
 npm run test:studio-portability
 xvfb-run -a npm run test:studio-portability -- --webgpu
+```
+
+```bash
+node tools/editor/world-models-smoke.mjs
+xvfb-run -a node tools/editor/world-models-smoke.mjs --webgpu
 ```
 
 ## Shader graphs and action sequences

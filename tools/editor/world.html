@@ -86,8 +86,38 @@
         border-bottom: 1px solid var(--line);
         scrollbar-width: none;
       }
-      #tools button {
+      #tools button,
+      #tools label {
         flex: none;
+      }
+      #tools label {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        min-height: 44px;
+        color: var(--dim);
+      }
+      #tools input[type='checkbox'] {
+        width: 22px;
+        height: 22px;
+      }
+      #modelStrip {
+        display: flex;
+        gap: 6px;
+        flex: none;
+      }
+      #modelStrip:empty {
+        display: none;
+      }
+      #modelStrip button {
+        max-width: 160px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #modelStrip button.failed {
+        border-color: #ff3fb4;
+        color: #ffb3dd;
       }
       main {
         position: relative;
@@ -250,6 +280,7 @@
       <strong>◩ WORLDS</strong>
       <select id="worldPick" aria-label="World">
         <option value="sample">Trail valley 3 × 3</option>
+        <option value="models">Windmill ridge 3 × 3</option>
         <option value="stress">Stress 16 × 16</option>
         <option value="imported">Imported scene</option>
       </select>
@@ -261,6 +292,7 @@
       <a href="./index.html" style="color: var(--dim); margin-left: auto">Classic Studio</a>
       <input hidden type="file" id="sceneFile" accept=".json" />
       <input hidden type="file" id="worldFile" accept=".fworld,.gz,.jsonl,.ndjson,.json" />
+      <input hidden type="file" id="modelFile" accept=".glb,model/gltf-binary" />
     </header>
     <main>
       <div id="tools" role="toolbar" aria-label="World tools">
@@ -275,6 +307,10 @@
         <button data-tool="pine">Pine</button>
         <button data-tool="rock">Rock</button>
         <button data-tool="post">Post</button>
+        <button data-tool="model">Model</button>
+        <button id="importModel">Import GLB…</button>
+        <div id="modelStrip" role="group" aria-label="Models in this world"></div>
+        <label><input type="checkbox" id="solid" checked /> Solid</label>
         <button data-tool="erase">Erase</button>
         <button data-tool="spawn">Spawn</button>
         <label id="radiusBox">Radius <input type="range" id="radius" min="0.5" max="8" step="0.5" value="3" /></label>

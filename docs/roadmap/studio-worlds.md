@@ -1,12 +1,13 @@
 # Studio worlds · multi-tile editing and portable worlds
 
-[Open the touch sample](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Open the 256-tile stress scene](https://deeek.org/fresnel-engine/studio/world.html?world=stress&n=16)
+[Open the touch sample](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Open the windmill sample](https://deeek.org/fresnel-engine/studio/world.html?world=models) · [Open the 256-tile stress scene](https://deeek.org/fresnel-engine/studio/world.html?world=stress&n=16)
 
-Run `npm run studio` and open `/world.html`, or choose a world in the **Worlds** header. Two worlds are built in:
+Run `npm run studio` and open `/world.html`, or choose a world in the **Worlds** header. Three worlds are built in:
 
 | World | URL | What it is |
 | --- | --- | --- |
 | Trail valley 3 × 3 | `world.html?world=sample` | Nine 40 m tiles, a painted trail across every border and a marker post one meter from the east border of tile 0,0. |
+| Windmill ridge 3 × 3 | `world.html?world=models` | The same valley with five windmills from one Blender GLB, stored once. One stands half a meter from the east border of tile 0,0; others are turned and scaled. They are solid and turn in Play. See [Models in worlds](#models-in-worlds). |
 | Stress | `world.html?world=stress&n=16` | n × n tiles (default 256) with about 40 props and a collider post per tile, for load and memory measurements. |
 
 Each world has its own IndexedDB slot in a separate `fresnel-worlds` database. Add `&reset` to regenerate a sample, and `&webgl` to force WebGL 2. Single-scene projects, their drafts and the classic editor at `index.html` are unchanged.
@@ -41,7 +42,9 @@ Tile *(x, z)* is a 40 m Landscape patch with 64 subdivisions, centered at *(40x,
 3. `manifest`: the commit point.
 4. Delete `pending` and superseded blobs.
 
-`openWorld` checks for a leftover `pending`. If every blob it names exists with a matching hash, the save is rolled forward; otherwise it is discarded and the world opens as of the last complete save. Unreferenced blobs are removed either way, and Studio tells you which happened. A tile whose hash does not match its key refuses to load rather than open corrupt. The steps need no multi-key transaction, so the same store interface fits IndexedDB, OPFS files or a server.
+Models are stored once per world under `asset:<id>`, beside the tiles (see [Models in worlds](#models-in-worlds)). A save writes a model in step 2, before the commit that first names it, unless storage already holds it.
+
+`openWorld` checks for a leftover `pending`. If every blob it names exists with a matching hash, and every model it names exists with the listed size, the save is rolled forward; otherwise it is discarded and the world opens as of the last complete save. Unreferenced blobs are removed either way, and Studio tells you which happened. A tile whose hash does not match its key refuses to load rather than open corrupt. The steps need no multi-key transaction, so the same store interface fits IndexedDB, OPFS files or a server.
 
 If a save fails while the tab is still open, your edits stay in memory and the next **Save** or autosave retries.
 
@@ -79,6 +82,76 @@ A failed or cancelled import deletes what it wrote. If the tab is closed or cras
 ```
 
 Each tile line holds the tile exactly as storage keeps it, so `rev` is the same content hash that names it in a world store. The digest covers the header line and every `rev`, so a changed name or a dropped, reordered or extra tile is caught. Reading and writing are streamed one tile at a time. Limits: 16,384 tiles, 16 MiB per tile and 1 GiB uncompressed in all, also when a small compressed file expands.
+
+**Version 2: embedded models.** A world whose objects use imported models is written as version 2. The header gains a model list, and one line per model follows it, before the tiles:
+
+```
+{"format":"fresnel-world-archive","version":2,…,"tiles":[…],"assets":[["glb-<sha256>","trail-windmill.glb",22180],…]}
+{"asset":"glb-<sha256>","glb":"<base64 GLB>"}
+… one line per model, in header order, then the tile lines and the end marker as above …
+```
+
+Each model is in the file once, however many objects and tiles use it. Its ID is the SHA-256 of its bytes, so the importer verifies every model line against its own name; the header line, which the digest covers, fixes which models belong. A world without models is still written as version 1, byte for byte as before, so earlier releases keep reading it, and every version 1 file still imports. Earlier releases refuse a version 2 file with *exported by a newer Fresnel* rather than open it without its models.
+
+The check pass also refuses a model line that is damaged, truncated, out of order or not a self-contained GLB 2 (external files are not allowed), a model that no object uses, an object that names a model the file does not contain, and a version 1 header that lists models. Model limits: 512 models per world, 32 MiB per model and 256 MiB of models in all, counted toward the 1 GiB total. A model line may be at most 43 MiB of base64; longer lines are refused before they are buffered whole.
+
+## Models in worlds
+
+### Try it on a phone
+
+1. Open the [windmill sample](https://deeek.org/fresnel-engine/studio/world.html?world=models). The strip in the toolbar lists the one model all five windmills share.
+2. Tap **Import GLB…** and choose a self-contained `.glb`. Studio checks it with the classic editor's importer, stores it and selects it. Tap the ground to place it. With **Solid** ticked, each placed model gets a static box collider fitted to its bounds.
+3. Tap **Move** and drag the windmill near the east border of tile 0,0 into tile 1,0. It keeps its ID, rotation, scale and collider. **Undo** and **Redo** move it back and forth.
+4. Tap **▶ Play** and walk into a windmill: it blocks you, and its sails turn. **■ Stop** returns to the editor.
+5. **World ⋯ → Export world** writes the models into the `.fworld` file once each; **Import world…** brings them back.
+
+To rebuild the sample, run `node scripts/blender/build-studio-sample.mjs` with Blender on the path (or `BLENDER=/path/to/blender`). `-- --check` instead checks that `examples/public/studio-samples/trail-windmill.glb` matches a fresh export. Blender 5.0 exports it byte for byte, also as the `bpy` Python module (`BLENDER=/path/to/python`). The model is original: a stone base, a timber tower, a roof, a door and a four-sail rotor with one 4 s clip, **Turn**, in 22 KB without textures.
+
+### How it works
+
+* **Stored once.** A model's ID is `glb-` and the SHA-256 of its bytes. Importing the same file twice, using it in many tiles, or importing it in a classic scene or an archive all give one model, stored under `asset:<id>` beside the tiles. The manifest lists the models committed tiles use, with name and size, and each tile entry lists the IDs its objects use, so Studio knows which models a tile needs before it reads the tile. A world without models keeps exactly the manifest it had before.
+* **The classic importer.** Import runs the same `ModelCatalog.add` as the classic editor: the GLB must be self-contained, parse, and have visible, finite bounds. Only a model it accepts is written. Objects refer to models through `model`, as in single-scene projects.
+* **Streamed with tiles.** Each shown tile holds the models its objects use; the editor's strip selection and the Play view hold models too. A model is parsed and uploaded when its first holder appears, and its geometry, materials, textures and bytes are released when the last tile using it is hidden or unloaded. Release waits for the current task to end, so a model moving between tiles is never reloaded. The editor and Play share one copy.
+* **Stable through moves and undo.** Moving a root across a border moves its subtree with the same IDs, transforms and model references; the tile entries' model lists follow at the next save. Undo and redo store tile text, as before. A model the last save no longer listed stays in storage while the tab is open, so undo can bring its objects back.
+* **Colliders and Play.** A model's collider is an ordinary static box collider in the node's local space, so world Play adds it to the collision world with the tile and removes it when the tile leaves. Play loops each model's first clip, as classic Play does; the clocks stop and are released with the tile.
+* **Saving and recovery.** A model is written as soon as it is imported, so it survives a closed tab, and is otherwise unreferenced until a save lists it. A save writes any model storage lacks before its commit. Recovery rolls a journal forward only when all its models are present. Unreferenced models are collected by a later open, like tiles, and a conflict backup protects the models its edits use, so **Save a copy** and the crash prompt still produce complete worlds.
+* **Missing or damaged data.** A tile whose model is missing from storage, or whose data fails its checksum, still opens. Its objects show a magenta box, keep their reference and still move, save and undo. The message says which model, and the strip marks it ⚠. Importing the same GLB again repairs the stored copy and shows the model. A grey box means the model is still loading. Export refuses a world with a missing or damaged model and says which, rather than write a file that cannot be imported.
+* **Classic scenes.** **Import scene…** now accepts projects with models; their per-import IDs become content IDs, so two imports of one file become one model. **Export tile 0,0** embeds the models that tile uses, as a classic `fresnel-project-v2` file.
+
+### Engine example
+
+```ts
+import {
+  MemoryWorldStore,
+  box,
+  createWorld,
+  emptyTile,
+  exportWorld,
+  loadAsset,
+  loadTile,
+  openWorld,
+  saveWorld,
+  stageAsset,
+} from 'fresnel-engine/experimental';
+
+const store = new MemoryWorldStore();
+await createWorld(store, 'Mills', [emptyTile(0, 0), emptyTile(1, 0)]);
+const { doc } = (await openWorld(store))!;
+for (const key of doc.keys) await loadTile(store, doc, key);
+const glb = await (await fetch('/studio-samples/trail-windmill.glb')).arrayBuffer();
+const { entry } = await stageAsset(store, doc, 'trail-windmill.glb', glb); // verified, stored once
+doc.transact(() => {
+  for (const [id, x] of [['mill-a', 5], ['mill-b', 45]] as const) {
+    const n = box(id);
+    n.model = entry.id;
+    n.position = [x, 0, 3];
+    doc.place(n);
+  }
+});
+await saveWorld(store, doc); // manifest.assets lists it once; tiles 0,0 and 1,0 name it
+const bytes = await loadAsset(store, doc, entry.id); // checks the SHA-256, throws AssetError if missing or damaged
+const file = await exportWorld(store, doc.snapshot()); // version 2, one model line
+```
 
 ## Two tabs on one world
 
@@ -214,15 +287,65 @@ For RC15 we ran `tools/editor/world-portability-smoke.mjs` on a Core i5-8500T wi
 
 The exporter batches 32 tile reads per IndexedDB transaction. While a progress sheet is open, Studio draws one frame in 30 to give file handling time on the main thread.
 
+### Models
+
+Measured on the development container (four-core Intel Xeon at 2.30 GHz, 16 GiB, Node 22.23.5, Chromium 158 with software rendering). These numbers come from single runs, not from device budgets.
+
+`tests/studioWorldModels.test.ts`, Node, in-memory store, a 6 × 6 world with 144 model objects and 12 distinct models (one per column, one per row), walked 20 times end to end, every fifth lap diagonally:
+
+| Measure | Result |
+| --- | --- |
+| Border crossings / ticks | 163 / 12,801 |
+| Tile mounts and releases | 264 / 264 |
+| Model loads and releases | 81 / 81; none resident after Stop |
+| Models resident, peak | 8 of 12 |
+| Slowest tick | 0.94 ms |
+| Heap growth while walking | 10 MiB (no forced collection) |
+
+Large models, Node, four 8 MiB GLBs in one world: import (verify, SHA-256, base64, store) 0.43 s for all four; a save naming them 4 ms (they were already stored); loading and verifying one 83 ms; export 0.53 s (42.9 MiB uncompressed); import of the file 1.29 s (check 0.57 s, write 0.72 s).
+
+`tools/editor/world-models-smoke.mjs`, one run per backend; the stress part is the 6 × 6 world with one model per column, six round trips in Play, 800 × 500:
+
+| Measure | WebGL 2 (SwiftShader) | WebGPU (SwiftShader Vulkan) |
+| --- | --- | --- |
+| Windmill ridge: models in memory for five windmills | 1 | 1 |
+| Export / import of the windmill world (89 KiB file) | 26 ms / 42 ms | 28 ms / 36 ms |
+| Border crossings in Play | 63 | 63 |
+| Models loaded / released during the walk | 18 / 18 | 18 / 18 |
+| Models in memory at the far end / at home | 4 / 5 of 6 | 4 / 5 of 6 |
+| Renderer geometries and textures at home, every lap | 89 and 14 | 89 and 14 |
+| Heap at home after a full collection, lap 1 → lap 6 | 38.6 → 38.8 MiB | 40.4 → 40.7 MiB |
+| Walk, six round trips | 36 s | 77 s |
+| Models in memory after Stop (the editor's 3 × 3 window) | 3 | 3 |
+
+Before this change, world Play leaked every tile it hid: three's WebGPU renderer, also behind its WebGL 2 backend, keeps a render object per mesh until the mesh or its material is disposed, and tiles share their terrain material. Hidden tiles' vertex buffers stayed reachable and the heap grew by about 1.9 MiB per round trip, also without models. Views now dispose every mesh they remove, and the same walk without models stays at 30.3–30.7 MiB.
+
+On this container, WebGPU through Xvfb with lavapipe loses its device on every page, models or not. The smoke reports that as `UNVERIFIED` (exit code 3). The WebGPU column used `--webgpu --swiftshader`.
+
 ## Verify
 
 ```sh
-npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests/studioWorldPortability.test.ts
+npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests/studioWorldPortability.test.ts tests/studioWorldModels.test.ts
 npx tsc -p tools/editor
 node tools/editor/world-smoke.mjs
 npm run test:studio-portability
 xvfb-run -a npm run test:studio-portability -- --webgpu
+node tools/editor/world-models-smoke.mjs
+xvfb-run -a node tools/editor/world-models-smoke.mjs --webgpu
+node tools/editor/world-models-smoke.mjs --webgpu --swiftshader
+node scripts/blender/build-studio-sample.mjs --check
 ```
+
+`tests/studioWorldModels.test.ts` covers content IDs, deduplication, moves and undo across borders, collection of unused and orphaned models, interrupted saves and imports, missing and damaged model data, conflict backups, classic scenes with models, archive round trips and refusals, a model collider in Play, the residency's reference counting, and a walk that crosses tile borders 163 times. Set `WORLD_MODELS_OUT=file.json` to keep its numbers.
+
+`world-models-smoke.mjs` covers the following:
+
+* **Phone, by touch:** the windmill sample, **Import GLB…** and a tap to place, a duplicate import that stores nothing, a one-finger drag across a border that keeps the ID, rotation, scale and collider, **Undo** and **Redo**, **Save**, and **Play** with the clip advancing.
+* **Missing and damaged data:** a deleted model and a model with one changed character each open with stand-ins and a message, keep saving, and are repaired by importing the file again. A failed import writes nothing; an import interrupted by a renderer crash is collected by the next open.
+* **Files:** an export with models imported as a new world that renders.
+* **Streaming:** a 6 × 6 world with one model per column, walked end to end six times in Play. Renderer geometries and textures must return to the same counts at home every lap, models must be released and loaded again, the heap after a full collection must not grow by 4 MiB or more, and Stop must release Play's models.
+
+A lost GPU device or context makes the run **unverified**: it stops, prints `UNVERIFIED` with the reason and exits with code 3, rather than reporting a pass or an editor failure. `--webgpu --swiftshader` runs WebGPU headless on Chromium's SwiftShader Vulkan driver, for hosts without a usable GPU. `MODELS_STRESS_N` and `MODELS_LAPS` size the streaming part; `WORLD_PROOF=dir` keeps screenshots and `metrics.json`.
 
 `world-portability-smoke.mjs` covers the following:
 
@@ -236,8 +359,13 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 
 ## Limits
 
-* World tiles hold boxes, props, lights and groups. Imported GLB models are not carried into worlds yet; importing a project with models is refused.
-* Play rules, falling objects and model animation are not evaluated in world Play. Colliders are static boxes, as in classic Play.
+* World tiles hold boxes, props, lights, groups and imported GLB models. A model is a self-contained GLB 2 of up to 32 MiB; a world holds up to 512 models and 256 MiB of them. Storage keeps models as base64 text, about a third larger than the file.
+* Play rules and falling objects are not evaluated in world Play. Colliders are static boxes, as in classic Play; a model's collider is a fitted box, not its mesh. Play loops only the first clip of each model, and the editor shows models in their rest pose.
+* The world editor places models upright at the tapped point and moves them; it has no rotate or scale handles. Transforms made elsewhere (an imported scene or archive, or the engine API) are kept exactly.
+* Models load on the main thread when a tile that uses them appears. A large model can delay that tile's first frame with the model; its objects show a grey box until it is ready. Models do not have levels of detail.
+* An unused model stays in storage until the world is next opened with no other tab on it, like replaced tiles. The model strip lists models the world uses and the one selected; an unused import is gone after a reload.
+* A world with a missing or damaged model cannot be exported until the model is imported again.
+* Earlier releases do not support models. They refuse a version 2 file with a clear message; opening a world that uses models in an earlier Studio in the same browser is not supported.
 * Props do not follow terrain sculpted beneath them, as in the classic editor.
 * Brushes and moves need the touched tiles in memory. The editor keeps a 5 × 5 ring loaded around the camera, so this only shows as a brief "Loading tile" note when you work at its edge.
 * Conflicts are detected per world, not merged per tile: after another tab saves, your tab cannot save into that world even when you edited different tiles. Save a copy or reload.

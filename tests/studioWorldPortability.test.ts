@@ -308,7 +308,7 @@ describe('validating imports', () => {
   });
 
   it('rejects unsupported versions, other formats and oversized input', async () => {
-    await rejects(await edit((l) => (l[0] = l[0].replace('"version":1', '"version":2'))), /newer Fresnel/);
+    await rejects(await edit((l) => (l[0] = l[0].replace('"version":1', '"version":3'))), /newer Fresnel/);
     await rejects(await edit((l) => (l[0] = l[0].replace('"version":1', '"version":0'))), /Invalid archive version/);
     await rejects(blobOf(JSON.stringify({ version: 1, nodes: [] })), /single scene/);
     await rejects(blobOf('PK\u0003\u0004 not a world'), /Not a Fresnel world|not valid JSON/);
@@ -361,7 +361,7 @@ describe('validating imports', () => {
     const model = box('m');
     model.model = 'tree.glb';
     f.nodes.push(model);
-    await rejects(await archiveOf([f]), /imported model/);
+    await rejects(await archiveOf([f]), /model the file does not contain/);
 
     const g = emptyTile(0, 0);
     const outside = box('outside');

@@ -8,8 +8,10 @@ import {
   type StudioTile,
   type TileKey,
 } from '../../src/experimental/worldTiles';
+import { nodeAssets } from '../../src/experimental/worldAssets';
 import { createObject, releaseObject } from './parts';
 import type { ModelCatalog } from './models';
+import type { ModelResidency } from './worldModels';
 
 const terrainMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
 /** Share immutable CPU indices. Three releases GPU buffers per geometry, so each tile owns its attribute. */
@@ -28,19 +30,67 @@ const index = (() => {
   return out;
 })();
 
+/**
+ * Tell the renderer an object is gone for good. Three's WebGPU renderer (also behind its WebGL 2
+ * backend) keeps a render object per mesh until the mesh or its material is disposed; disposing
+ * only the geometry is not enough. Tiles share the terrain material and model instances share
+ * their model's materials, so without this every hidden tile and rebuilt model instance kept its
+ * buffers alive.
+ */
+function forget(root: T.Object3D) {
+  root.traverse((o) => (o as unknown as T.EventDispatcher<{ dispose: object }>).dispatchEvent({ type: 'dispose' }));
+}
 interface View {
   tile: StudioTile;
   terrain: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
   objects: T.Group;
   ids: Map<string, T.Object3D>;
+  /** Models this tile's objects use. */
+  models: string[];
+  mixers: T.AnimationMixer[];
+}
+export interface WorldViewOptions {
+  /** Shared model residency. Each shown tile holds the models it uses under `${user}:${key}`. */
+  residency?: ModelResidency;
+  user?: string;
+  /** Loop each model's first clip, as classic Play does. */
+  animate?: boolean;
 }
 /** Renders tiles from a WorldDocument (edit) or a WorldRuntime (play). Border normals use
  * whichever neighbors are shown, so they refresh when a neighbor arrives or changes. */
 export class WorldView {
   readonly root = new T.Group();
   private readonly views = new Map<TileKey, View>();
-  constructor(private readonly models: ModelCatalog) {
+  private readonly unsubscribe?: () => void;
+  constructor(
+    private readonly models: ModelCatalog,
+    private readonly options: WorldViewOptions = {},
+  ) {
     this.root.name = 'World tiles';
+    // Swap stand-ins for the real model, or for an error marker, when a load settles.
+    this.unsubscribe = options.residency?.subscribe((id) => {
+      for (const v of this.views.values()) if (v.models.includes(id)) this.buildObjects(v);
+    });
+  }
+  /** Rebuild tiles that use a model, e.g. after a repaired re-import. */
+  reloadModel(id: string) {
+    for (const v of this.views.values()) if (v.models.includes(id)) this.buildObjects(v);
+  }
+  /** Advance model animation (Play). */
+  update(dt: number) {
+    for (const v of this.views.values()) for (const m of v.mixers) m.update(dt);
+  }
+  /** Objects currently showing a stand-in instead of their model. */
+  standIns() {
+    let n = 0;
+    for (const v of this.views.values())
+      v.objects.traverse((o) => {
+        if (o.userData.standIn) n++;
+      });
+    return n;
+  }
+  get mixers() {
+    return [...this.views.values()].flatMap((v) => v.mixers);
   }
   get size() {
     return this.views.size;
@@ -90,7 +140,7 @@ export class WorldView {
       terrain.receiveShadow = true;
       const objects = new T.Group();
       objects.name = 'Objects ' + key;
-      v = { tile, terrain, objects, ids: new Map() };
+      v = { tile, terrain, objects, ids: new Map(), models: [], mixers: [] };
       this.views.set(key, v);
       this.root.add(terrain, objects);
       terrainOnly = false;
@@ -126,17 +176,41 @@ export class WorldView {
     this.normals(v);
   }
   private clearObjects(v: View) {
+    for (const m of v.mixers) {
+      m.stopAllAction();
+      m.uncacheRoot(m.getRoot());
+    }
+    v.mixers = [];
     const all: T.Object3D[] = [];
     v.objects.traverse((o) => o !== v.objects && o.userData.node && all.push(o));
     for (const o of all) o.removeFromParent();
-    for (const o of all) releaseObject(o);
+    for (const o of all) {
+      releaseObject(o);
+      forget(o);
+    }
     v.ids.clear();
+  }
+  private hold(v: View, models: string[]) {
+    v.models = models;
+    this.options.residency?.use(`${this.options.user ?? 'view'}:${tileKey(v.tile.x, v.tile.z)}`, models);
   }
   private buildObjects(v: View) {
     this.clearObjects(v);
+    // Hold the models before building, so a model shared with another tile never unloads.
+    this.hold(v, nodeAssets(v.tile.nodes));
+    const residency = this.options.residency;
+    const missing = residency && ((id: string) => (residency.state(id) === 'failed' ? 'failed' : 'loading'));
     const made = new Map<string, T.Object3D>();
     for (const n of v.tile.nodes) {
-      const obj = createObject(n, this.models);
+      const obj = createObject(n, this.models, missing);
+      if (n.model && this.options.animate && !obj.userData.standIn) {
+        const clip = this.models.clips(n.model)[0];
+        if (clip) {
+          const mixer = new T.AnimationMixer(obj.children[0]);
+          mixer.clipAction(clip).play();
+          v.mixers.push(mixer);
+        }
+      }
       if (obj.userData.handle) obj.userData.handle.visible = true;
       obj.position.fromArray(n.position);
       obj.quaternion.fromArray(n.rotation);
@@ -153,8 +227,10 @@ export class WorldView {
     const v = this.views.get(key);
     if (!v) return;
     this.clearObjects(v);
+    this.hold(v, []);
     v.terrain.removeFromParent();
     v.objects.removeFromParent();
+    forget(v.terrain);
     v.terrain.geometry.dispose();
     this.views.delete(key);
     for (let i = -1; i <= 1; i++)
@@ -171,6 +247,7 @@ export class WorldView {
     return o?.userData.node as string | undefined;
   }
   dispose() {
+    this.unsubscribe?.();
     for (const key of this.keys()) this.hide(key);
     this.root.removeFromParent();
   }

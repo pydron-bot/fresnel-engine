@@ -42,4 +42,5 @@ export * from './mobileBudget';
 export * from './replicationTrial';
 export * from './worldTiles';
 export * from './worldArchive';
+export * from './worldAssets';
 export * from './worldRuntime';
