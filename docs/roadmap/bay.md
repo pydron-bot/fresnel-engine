@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.14
+# Fresnel Bay for 8.15
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -37,6 +37,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 8.15 | [Moonlit water](moon.md) | Follow moonlight across waves and watch rain soften the reflection. |
 | 8.14 | [Salt garden](garden.md) | Explore a sculpted shoreline with wet sand, boulders, flowering succulents and wind-driven palm fronds. |
 | 8.13 | [Cockpit](cockpit.md) and [changing light](waterfront.md) | Accelerate, steer and switch to chase view. Freeze the reflection capture in Options. |
 | 8.13 | [Façades](facades.md), [Grove](highlands.md) and [Sundown](https://deeek.org/fresnel-engine/bay/index.html?stop=sundown) | Compare dusk with daylight and inspect terrain from the air. |

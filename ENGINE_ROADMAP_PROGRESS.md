@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Moonlit water · 8.15.0
+
+[Moonrise](https://deeek.org/fresnel-engine/bay/index.html?stop=moon)
+
+Follow moonlight across waves and watch rain soften the reflection. One directional light supplies shadows on the higher tiers. [Guide](docs/roadmap/moon.md)
+
 ## Salt garden · 8.14.0
 
 [Salt garden](https://deeek.org/fresnel-engine/bay/index.html?stop=cove)

@@ -565,6 +565,7 @@ async function launch() {
       live: input('live').checked,
       fog: coast.lighting.fogMul,
       night: coast.lighting.night,
+      moon: coast.lighting.moonPower,
       dof: pipeline.settings.dof,
       playbackRate: focus && slow ? 0.5 : 1,
       open: gate.open,
@@ -765,14 +766,21 @@ async function launch() {
       sun.shadow.normalBias = (0.026 * extent) / 45;
       sun.shadow.bias = (-0.00018 * extent) / 45;
     }
-    if (grove) sun.target.position.copy(eye);
+    if (view?.id === 'cove' || view?.id === 'moon') sun.target.position.copy(view.target);
+    else if (grove) sun.target.position.copy(eye);
     else if (focus) {
       const span = focus.id === 'trail' || focus.id === 'movement' ? 7 : 0;
       sun.target.position.set(focus.x + span, 0, focus.z);
     } else sun.target.position.set(0, 0, 0);
-    sun.position.copy(direction).multiplyScalar(72).add(sun.target.position);
+    // The same shadow pass follows the stronger light through twilight.
+    const moon = coast.lighting.moonPower * 0.62;
+    const sunlight = day * 3.15 * (1 - 0.78 * rain);
+    sun.position
+      .copy(sunlight >= moon ? direction : coast.lighting.moonDir)
+      .multiplyScalar(72)
+      .add(sun.target.position);
     sun.color.copy(coast.lighting.sunColor);
-    sun.intensity = day * 3.15 * (1 - 0.78 * rain);
+    sun.intensity = Math.max(moon, sunlight);
     sky.intensity = 0.42 + 1.43 * day * (1 - 0.26 * rain);
     sky.color.setRGB(0.21 + 0.75 * day, 0.34 + 0.62 * day, 0.68 + 0.32 * day);
     sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);

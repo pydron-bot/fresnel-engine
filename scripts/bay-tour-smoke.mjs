@@ -176,7 +176,7 @@ try {
   assert.deepEqual(errors, []);
   assert.equal((await state()).probe, 0);
   await launch('coupe');
-  for (const id of ['coupe', 'market', 'marina', 'beacon', 'facades', 'sundown', 'cove']) {
+  for (const id of ['coupe', 'market', 'marina', 'beacon', 'facades', 'sundown', 'cove', 'moon']) {
     assert.equal((await state()).waterfront, id);
     assert.equal((await state()).probe, phone ? 64 : 128);
     await shot(id);

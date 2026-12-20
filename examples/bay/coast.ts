@@ -17,6 +17,8 @@
  *  - WebGPU and WebGL2 compatible via `three/webgpu` + `three/tsl` and `GamePipeline`.
  *  - Sized for camera `far = 500`, ground rectangle `x: -90..90, z: -9..72` at `y = 0`.
  */
+import { moonDirection } from '../../src/experimental/moonlight';
+import { equatorialToWorld } from '../../src/world/astronomy';
 import * as THREE from 'three/webgpu';
 import {
   abs,
@@ -172,6 +174,8 @@ export function coastLighting() {
   const skyZenith = new THREE.Color();
   return {
     sunDir,
+    moonDir: new THREE.Vector3(),
+    moonPower: 0,
     sunColor,
     skyHorizon,
     skyZenith,
@@ -184,6 +188,8 @@ export function coastLighting() {
       const r = (this.rain = THREE.MathUtils.clamp(rain, 0, 1));
       computeSunDirection(hour, sunDir);
       this.night = computeSkyPalette(sunDir.y, r, sunColor, skyHorizon, skyZenith);
+      moonDirection(hour, this.moonDir);
+      this.moonPower = this.night * smoothstepCpu(-0.02, 0.15, this.moonDir.y) * (1 - r * 0.87);
       this.wind = 0.72 + r * 0.65;
       const lowSun = 1 - smoothstepCpu(0.04, 0.47, Math.abs(sunDir.y));
       this.fogMul = 0.84 + lowSun * 1.5 + 1.35 * r;
@@ -392,6 +398,8 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   const uCloudCover = uniform(0.45);
   const uRain = uniform(0);
   const uNight = uniform(0);
+  const uMoon = uniform(new THREE.Vector3());
+  const uMoonPower = uniform(0);
   const uSunDir = uniform(SUNSET_REF.clone());
   const uSunCol = uniform(new THREE.Color(0xffb470));
   const uSkyHorizon = uniform(new THREE.Color(0xea9878));
@@ -739,9 +747,11 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const waterCol = mix(under, refl, fresnel).toVar();
 
     // ---- Physically grounded dual-lobe GGX specular & Fresnel sun glint (distance-broadened).
-    const H = normalize(V.add(L));
+    // Use the same narrow wave facets for the moon path after sunset.
+    const keyLight = mix(L, uMoon, smoothstep(0.38, 0.62, uNight)).toVar();
+    const H = normalize(V.add(keyLight));
     const ndh = clamp(dot(N, H), 0.0, 1.0);
-    const ndl = max(dot(N, L), 0.0);
+    const ndl = max(dot(N, keyLight), 0.0);
     const distRough = smoothstep(25.0, 260.0, viewDist).mul(0.085);
     const alphaBase = clamp(
       float(0.042).add(windAmt.mul(0.042)).add(uRain.mul(0.065)).add(distRough),
@@ -766,10 +776,13 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const specFade = float(1)
       .sub(uRain.mul(0.58))
       .mul(cloudSpecFade)
-      .mul(mix(sunHorizonFade, float(0.32), uNight));
+      .mul(mix(sunHorizonFade, uMoonPower.mul(0.5), uNight));
     const glintFresnel = mix(float(0.35), float(1.0), fresnel);
     const specEnergy = min(ggxBase.mul(0.28).add(ggxGlint.mul(0.45).mul(glintFresnel)).mul(vis).mul(ndl), 9.0);
     waterCol.addAssign(uSunCol.mul(specEnergy).mul(specFade));
+    // Broader cool aureole around the specular core.
+    const silver = pow(max(dot(R, uMoon), 0.0001), 96).mul(uMoonPower);
+    waterCol.addAssign(vec3(0.12, 0.24, 0.42).mul(silver));
 
     // ---- Broken-up coastal shore foam + wind-modulated crest whitecaps.
     // Domain-warp shoreDist with scrolling coarse noise so swash lines scallop naturally.
@@ -877,6 +890,7 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   // Working temporaries (allocation-free update loop)
   const lighting = coastLighting();
   const { sunDir, sunColor: sunCol, skyHorizon: horizonCol, skyZenith: zenithCol } = lighting;
+  const celestial = new Array<number>(9);
   let simTime = 0;
 
   // Apply initial sunset state immediately so frame 0 looks crisp.
@@ -892,6 +906,9 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     uTime.value = simTime;
     uRain.value = r;
     uNight.value = night;
+    uMoon.value.copy(lighting.moonDir);
+    uMoonPower.value = lighting.moonPower;
+    equatorialToWorld(40, hour * 15, celestial);
     uWind.value = wind;
     uCloudCover.value = cloudCov;
     uWaveScale.value = gerstnerWaveScale(wind);
@@ -913,6 +930,16 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
       time: simTime,
       sunDir,
       night,
+      nightSky: {
+        sunDir,
+        night,
+        time: simTime,
+        moonDir: lighting.moonDir,
+        phaseAngle: 11,
+        celestial,
+        moonScale: 4,
+        starBrightness: 1.18,
+      },
       mode: 'physical (Hillaire)',
       rayleighSpace: 'LMS',
       weatherMode: 'Manual',

@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from 'three/webgpu';
 
-export const views = ['coupe', 'market', 'marina', 'beacon', 'facades', 'sundown', 'cove'] as const;
+export const views = ['coupe', 'market', 'marina', 'beacon', 'facades', 'sundown', 'cove', 'moon'] as const;
 export type WaterfrontView = (typeof views)[number];
 type CarPose = { readonly x: number; readonly z: number; readonly yaw: number };
 
@@ -10,6 +10,7 @@ const settings = {
   marina: { title: 'Marina', yaw: -0.32, pitch: 0.11, distance: 10.25, width: 8.6, hour: 17.4, rain: 0 },
   facades: { title: 'Façades', yaw: -3.66, pitch: 0.1, distance: 5.1, width: 5.5, hour: 19.05, rain: 0.08 },
   sundown: { title: 'Sundown', yaw: -0.46, pitch: 0.039, distance: 14.4, width: 7.65, hour: 18.55, rain: 0 },
+  moon: { title: 'Moonrise', yaw: 0.054, pitch: 0.117, distance: 12.3, width: 8.5, hour: 22.6, rain: 0 },
   cove: { title: 'Salt garden', yaw: 0.18, pitch: -0.105, distance: 10.6, width: 10.3, hour: 15.5, rain: 0 },
   beacon: { title: 'Beacon', yaw: -0.7, pitch: 0.14, distance: 17.8, width: 10.4, hour: 19.1, rain: 0.08 },
 };
@@ -23,6 +24,7 @@ export function waterfrontView(id: WaterfrontView, car: CarPose) {
   if (id === 'marina') target.set(-9, 3.1, -22);
   if (id === 'facades') target.set(21.3, 5.05, 6.85);
   if (id === 'sundown') target.set(-7.45, 2.6, -23);
+  if (id === 'moon') target.set(-6.9, 2.25, -22);
   if (id === 'cove') target.set(-48, 2.25, -26);
   if (id === 'beacon') target.set(-20, 6, -17);
   const index = views.indexOf(id);
