@@ -2,7 +2,15 @@ import { GameWorld } from '../core/ecs';
 import { CollisionWorld } from '../physics/collision';
 import { collisionScene } from './hierarchy';
 import { CellStream } from './streaming';
-import { tileKey, tileSize, worldGround, tileAt, type TileKey, type WorldManifest, type StudioTile } from './worldTiles';
+import {
+  tileKey,
+  tileSize,
+  worldGround,
+  tileAt,
+  type TileKey,
+  type WorldManifest,
+  type StudioTile,
+} from './worldTiles';
 
 export interface WorldRuntimeOptions {
   /** Tiles loaded around the player: 1 gives a 3 × 3 window, kept until two tiles away. */

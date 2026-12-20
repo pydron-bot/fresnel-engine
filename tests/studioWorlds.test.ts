@@ -234,6 +234,27 @@ describe('undo and redo across tiles', () => {
     expect(doc.ownerOf('marker-post')).toBe('1,1');
     expect(doc.manifest.spawn).toEqual([-30, -30]);
   });
+  it('records a whole brush stroke as one step and can cancel it', async () => {
+    const { doc } = await fresh();
+    const before = encodeTile(doc.tiles.get('0,0')!);
+    doc.begin();
+    expect(doc.apply({ kind: 'stamp', mode: 'raise', x: 15, z: 0, radius: 3, target: 0 })).toEqual(['0,0']);
+    expect(doc.apply({ kind: 'stamp', mode: 'raise', x: 19, z: 0, radius: 3, target: 0 }).sort()).toEqual([
+      '0,0',
+      '1,0',
+    ]);
+    expect(() => doc.undo()).toThrow(/Finish/);
+    expect(doc.commit().sort()).toEqual(['0,0', '1,0']);
+    doc.undo();
+    expect(encodeTile(doc.tiles.get('0,0')!)).toBe(before);
+    expect(doc.canUndo).toBe(false);
+    doc.begin();
+    doc.apply({ kind: 'stamp', mode: 'lower', x: 0, z: 0, radius: 3, target: 0 });
+    expect(doc.rollback()).toEqual(['0,0']);
+    expect(encodeTile(doc.tiles.get('0,0')!)).toBe(before);
+    expect(doc.canUndo).toBe(false);
+    expect(doc.canRedo).toBe(true);
+  });
   it('drops redo after a new edit and undoes tile creation', async () => {
     const { doc } = await fresh();
     doc.apply({ kind: 'addTile', x: 0, z: 2 });
@@ -338,6 +359,23 @@ describe('recovery after an interrupted save', () => {
       store.failAfter = undefined;
       expect((await saveWorld(store, doc)).written.length).toBeGreaterThan(0);
     });
+  it('recovers the same way when tile blobs are written in one batch', async () => {
+    const { store, doc } = await fresh();
+    let batches = 0;
+    const batched = Object.assign(store, {
+      async putAll(entries: [string, string][]) {
+        batches++;
+        // A batch that dies part-way: only the first blob lands.
+        await store.put(...entries[0]);
+        throw Error('Simulated interruption');
+      },
+    });
+    doc.apply({ kind: 'stamp', mode: 'raise', x: 20, z: 0, radius: 4, target: 0 });
+    await expect(saveWorld(batched, doc)).rejects.toThrow(/Simulated/);
+    expect(batches).toBe(1);
+    const { report } = (await openWorld(store))!;
+    expect(report).toEqual({ recovery: 'rolled-back', orphans: 1 });
+  });
   it('detects a corrupt tile blob instead of loading it', async () => {
     const { store } = await fresh();
     const key = (await store.keys('tile:0,0:'))[0];
@@ -451,6 +489,29 @@ describe('streaming during play', () => {
     sim.player.yaw = 0;
     for (let i = 0; i < 90; i++) sim.step();
     expect(sim.player.x).toBeLessThan(19 - 0.2);
+    sim.dispose();
+  });
+});
+
+describe('guide example', () => {
+  it('runs as written in docs/roadmap/studio-worlds.md', async () => {
+    const api = await import('fresnel-engine/experimental');
+    const { MemoryWorldStore, WorldRuntime, createWorld, emptyTile, loadTile, openWorld, saveWorld } = api;
+    const store = new MemoryWorldStore();
+    await createWorld(store, 'Two tiles', [emptyTile(0, 0), emptyTile(1, 0)], [0, 5]);
+    const { doc } = (await openWorld(store))!;
+    for (const key of doc.keys) await loadTile(store, doc, key);
+    doc.apply({ kind: 'stamp', mode: 'raise', x: 20, z: 0, radius: 4, target: 0 });
+    expect((await saveWorld(store, doc)).written.sort()).toEqual(['0,0', '1,0']);
+    const shown: string[] = [];
+    const sim = new WorldRuntime(doc.manifest, async (key) => structuredClone(doc.loaded(key)!), {
+      onMount: (tile) => shown.push(tile.x + ',' + tile.z),
+    });
+    await sim.whenReady();
+    sim.keys.add('KeyD');
+    for (let i = 0; i < 600; i++) sim.step();
+    expect(shown.sort()).toEqual(['0,0', '1,0']);
+    expect(sim.player.x).toBeGreaterThan(20);
     sim.dispose();
   });
 });

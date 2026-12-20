@@ -217,6 +217,8 @@ export class WorldDocument {
   private past: Change[] = [];
   private future: Change[] = [];
   private open?: Map<TileKey, string | null>;
+  private recent = new Set<TileKey>();
+  private openSpawn: [number, number] = [0, 0];
   /** Keys edited, undone or redone since their last save. Only these can be dirty. */
   private touched = new Set<TileKey>();
   /** Encoded content of loaded tiles at the last save, by key. Null means absent when saved. */
@@ -289,6 +291,7 @@ export class WorldDocument {
   private touch(key: TileKey) {
     if (!this.open) throw Error('Edits must run inside transact()');
     this.touched.add(key);
+    this.recent.add(key);
     if (!this.open.has(key)) {
       const t = this.tiles.get(key);
       this.open.set(key, t ? encodeTile(t) : null);
@@ -297,30 +300,54 @@ export class WorldDocument {
   /** Group any number of edits into one undo step. Returns the keys that actually changed. */
   transact(fn: () => void): TileKey[] {
     if (this.open) {
-      fn();
-      return [];
+      // Nested inside an open stroke: report what this call touched, commit later.
+      const outer = this.recent;
+      this.recent = new Set();
+      try {
+        fn();
+        return [...this.recent];
+      } finally {
+        for (const k of this.recent) outer.add(k);
+        this.recent = outer;
+      }
     }
-    this.open = new Map();
-    const spawnBefore: [number, number] = [...this.manifest.spawn];
-    let changes: Change;
+    this.begin();
     try {
       fn();
     } catch (error) {
-      for (const [key, before] of this.open) this.install(key, before);
-      this.manifest.spawn = spawnBefore;
+      this.rollback();
       throw error;
-    } finally {
-      changes = {
-        tiles: new Map(),
-        spawn: [spawnBefore, [...this.manifest.spawn]],
-      };
-      const open = this.open;
-      this.open = undefined;
-      for (const [key, before] of open) {
-        const t = this.tiles.get(key);
-        const after = t ? encodeTile(t) : null;
-        if (after !== before) changes.tiles.set(key, [before, after]);
-      }
+    }
+    return this.commit();
+  }
+  get inTransaction() {
+    return !!this.open;
+  }
+  /** Open a long edit such as a brush stroke. Every apply() until commit() is one undo step. */
+  begin() {
+    if (this.open) throw Error('An edit is already open');
+    this.open = new Map();
+    this.recent = new Set();
+    this.openSpawn = [...this.manifest.spawn];
+  }
+  /** Discard an open edit, restoring each touched tile. Returns the restored keys. */
+  rollback(): TileKey[] {
+    const open = this.open;
+    if (!open) return [];
+    this.open = undefined;
+    for (const [key, before] of open) this.install(key, before);
+    this.manifest.spawn = this.openSpawn;
+    return [...open.keys()];
+  }
+  commit(): TileKey[] {
+    const open = this.open;
+    if (!open) return [];
+    this.open = undefined;
+    const changes: Change = { tiles: new Map(), spawn: [this.openSpawn, [...this.manifest.spawn]] };
+    for (const [key, before] of open) {
+      const t = this.tiles.get(key);
+      const after = t ? encodeTile(t) : null;
+      if (after !== before) changes.tiles.set(key, [before, after]);
     }
     const spawnChanged = changes.spawn[0].some((v, i) => v !== changes.spawn[1][i]);
     if (!changes.tiles.size && !spawnChanged) return [];
@@ -477,6 +504,7 @@ export class WorldDocument {
     for (const n of tile.nodes) if (n.parent === null) this.owner.set(n.id, key);
   }
   private swap(from: Change[], to: Change[], side: 0 | 1) {
+    if (this.open) throw Error('Finish the current edit first');
     const change = from.pop();
     if (!change) return [];
     // Install removals first so an object moving between tiles never has two owners.
@@ -537,6 +565,8 @@ export interface WorldStore {
   put(key: string, value: string): Promise<void>;
   delete(key: string): Promise<void>;
   keys(prefix: string): Promise<string[]>;
+  /** Optional batch write for tile blobs. Need not be atomic: blobs are invisible until commit. */
+  putAll?(entries: [string, string][]): Promise<void>;
 }
 export class MemoryWorldStore implements WorldStore {
   readonly data = new Map<string, string>();
@@ -604,10 +634,10 @@ export async function saveWorld(store: WorldStore, doc: WorldDocument): Promise<
   const manifestText = JSON.stringify(validateManifest(next));
   await store.put('pending', manifestText);
   let bytes = manifestText.length * 2;
-  for (const [key, text] of texts) {
-    await store.put(blobKey(key, contentHash(text)), text);
-    bytes += text.length;
-  }
+  const blobs: [string, string][] = [...texts].map(([key, text]) => [blobKey(key, contentHash(text)), text]);
+  for (const [, text] of blobs) bytes += text.length;
+  if (store.putAll) await store.putAll(blobs);
+  else for (const [k, text] of blobs) await store.put(k, text);
   await store.put('manifest', manifestText);
   doc.markSaved(next, texts);
   await store.delete('pending');
