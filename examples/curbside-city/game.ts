@@ -125,6 +125,7 @@ import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { PhonePacing } from './phonePacing';
 import { StreetFronts } from './facades';
 import { installCoachwork } from './coachwork';
 import { boulevardPlants, upgradeCanopy } from './canopy';
@@ -5411,7 +5412,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   }
   let renderedFrames = 0;
   const NO_MOVE = { x: 0, y: 0, sprint: false };
+  const pacing = new PhonePacing(urlParams);
+  pipeline.setPhoneResolution(1);
   const loop = new EngineLoop({
+    frameCap: pacing.frameCap,
     // Frame instrumentation: hitch reports split each long frame into JS time and waiting (`pipeline.perf`).
     probe: pipeline.perf,
     onFixedUpdate(dt) {
@@ -7520,6 +7524,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
       // Low views see more distant props. Adjust only rendering work using real frame intervals.
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
+      const fraction = pacing.update(
+        pipeline.tier === 'phone' && !pipeline.governor.enabled,
+        paused || ended || pipeline.perf.lastPaused || document.hidden || frontDoor.inTitle,
+        pipeline.perf.lastIntervalMs,
+      );
+      pipeline.setPhoneResolution(fraction);
       const previousBudget = phoneWeather?.current;
       const budget = phoneWeather?.update(
         pipeline.tier === 'phone' && !isOverheadNow,
@@ -7535,11 +7545,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       // v6.6.2: traffic past the view distance takes no instance (an archetype with none nearer costs no draw); on
       // phone 100 m (a car is a few pixels there on a phone's screen).
-      const trafficRange = pipeline.tier === 'phone' ? budget?.traffic ?? PHONE_DRAW_DISTANCE : wantFar + 12;
+      const trafficRange = pipeline.tier === 'phone' ? Math.min(budget?.traffic ?? PHONE_DRAW_DISTANCE, pacing.range) : wantFar + 12;
       traffic.setDrawRange(camera.position.x, camera.position.z, trafficRange);
       packNear(camera.position.x, camera.position.z, trafficRange);
       const propRadius =
-        pipeline.tier === 'phone' ? (isOverheadNow ? 105 : budget?.props ?? PHONE_PROP_DISTANCE)
+        pipeline.tier === 'phone' ? Math.min(isOverheadNow ? 105 : budget?.props ?? PHONE_PROP_DISTANCE, pacing.props)
           : pipeline.tier === 'low' ? 135
             : pipeline.tier === 'medium' ? 175
               : 250;
@@ -8188,6 +8198,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
       } } : {}),
       get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels } : null; },
+      get pacing() { return pacing.stats; },
       get mobileBudget() { return phoneWeather?.stats ?? null; },
       get phoneWeatherBudget() { return phoneWeather?.current ?? null; },
       ...(roadmapWeather ? { roadmapWeather: { get snapshot() { return lastRoadmapSnap; }, controller: roadmapWeather } } : {}),

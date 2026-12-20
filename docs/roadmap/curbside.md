@@ -1,4 +1,14 @@
-# Curbside 0.77.1 · Street Detail
+# Curbside 0.78.0 · Street Detail
+
+### RC11 · Phone frame pacing
+
+[Battery drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&pace=battery) · [Fixed detail](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&pace=fixed)
+
+Phone tier responds to sustained frame times over 23 ms, reducing traffic and prop ranges before scaling each render dimension to 88% then 76% of the device-limited size. Stable intervals below 18.5 ms restore detail one step at a time. The HUD stays at native CSS size. Inspect `window.curbsideDemo.pacing` to see the current limits. Compare `?pace=fixed` to isolate the effect. Benchmarks, smoke runs, full weather and the explicit governor bypass this controller.
+
+For a lower rendering load use `?pace=battery` on any tier. The phone thresholds then become 39 and 35 ms. Set `frameCap: 30` in `EngineLoop` for other games. Manual steps remain unpaced. Run `node scripts/curbside-detail.mjs --battery` after `npm run build:demo` to exercise touch driving.
+
+### RC9–10 · Street Detail
 
 [Day drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Neon drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=20) · [Wall impacts](https://deeek.org/fresnel-engine/curbside-city/index.html?impact=1) · [Regular game in rain](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1)
 

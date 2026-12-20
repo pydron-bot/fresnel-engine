@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.78.0] - 2026-12-20
+
+- This update reduces distant scenery and then internal resolution under sustained pressure on phones. Battery mode caps rendering at 30 fps and preserves 60 Hz physics.
+
 ## [0.77.1] - 2026-12-20
 
 - Wet roads now pick up softer sign colors. Filtered asphalt grain removes the repeating pattern visible in chase view.

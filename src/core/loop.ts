@@ -10,6 +10,8 @@ export interface EngineLoopOptions {
   maxFrameDt?: number;
   /** Maximum simulation substeps per frame (default 5). */
   maxSubSteps?: number;
+  /** Optional wall-clock display cap, e.g. 30 for battery saving. Manual steps remain unpaced. */
+  frameCap?: number;
   /** Called at exact `fixedStep` cadence. */
   onFixedUpdate: (dt: number) => void;
   /** Called once per animation frame with variable `dt` and interpolation `alpha ∈ [0, 1)`. */
@@ -41,6 +43,7 @@ export class EngineLoop {
    */
   timeScale = 1;
 
+  private readonly periodMs: number;
   private rafId = 0;
   private running = false;
   /** NaN until the first frame: a manual `step()` before `start()` then counts as a zero-length frame. */
@@ -49,6 +52,9 @@ export class EngineLoop {
   private emaMs = 16.67;
 
   constructor(opts: EngineLoopOptions) {
+    const cap = opts.frameCap ?? 0;
+    if (!Number.isFinite(cap) || cap < 0) throw new RangeError('Invalid frame cap');
+    this.periodMs = cap ? 1000 / cap : 0;
     this.fixedStep = opts.fixedStep ?? 1 / 60;
     this.maxFrameDt = opts.maxFrameDt ?? 0.1;
     this.maxSubSteps = opts.maxSubSteps ?? 5;
@@ -70,8 +76,19 @@ export class EngineLoop {
     this.running = true;
     this.lastMs = performance.now();
     this.accumulator = 0;
+    let deadline = this.lastMs;
     const tick = (now: number) => {
       if (!this.running) return;
+      if (this.periodMs) {
+        // Carry fractional phase instead of accumulating timer drift. A background gap never
+        // schedules a burst of catch-up renders. step() still receives all elapsed simulation time.
+        if (now + 0.6 < deadline) {
+          this.rafId = requestAnimationFrame(tick);
+          return;
+        }
+        if (now > deadline + this.periodMs) deadline = now;
+        deadline += this.periodMs;
+      }
       // The probe takes its own clock: rAF's `now` is the frame's vsync time, not when this callback started.
       this.probe?.beginFrame();
       this.step(now);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.11
+
+### Phone frame pacing
+- Curbside 0.78.0 reduces distant scenery and then internal resolution under sustained pressure on phones. Battery mode caps rendering at 30 fps and preserves 60 Hz physics.
+
 ## 9.0.0-rc.10
 
 ### Wet streets

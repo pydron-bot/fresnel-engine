@@ -326,6 +326,16 @@ export class GamePipeline {
   private dirty = true;
   private readonly dirtyReasons: string[] = [];
   private resizeRebuildAt = 0;
+  private phoneFraction = 1;
+
+  /** Temporary scale after the phone DPR cap, independent of saved presets and UI dimensions. */
+  setPhoneResolution(fraction: number): void {
+    if (!Number.isFinite(fraction) || fraction < 0.5 || fraction > 1) throw new RangeError('Invalid phone resolution fraction');
+    if (fraction === this.phoneFraction) return;
+    this.phoneFraction = fraction;
+    if (this._tier === 'phone' && this.sizeW && this.sizeH) this.resize(this.sizeW, this.sizeH);
+  }
+
   private sizeW = 0;
   private sizeH = 0;
   private readonly prewarmObjects = new Set<THREE.Object3D>();
@@ -788,7 +798,8 @@ export class GamePipeline {
     const baseScale = Number(s.renderScale ?? 1);
     const effScale = this.governor?.enabled ? this.governor.budget.renderScale : baseScale;
     const scaled = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, effScale);
-    const pr = cappedPixelRatio(scaled, this.maxPixelRatioByTier[this._tier], baseScale, effScale, taau);
+    const fraction = this._tier === 'phone' && !taau ? this.phoneFraction ?? 1 : 1;
+    const pr = cappedPixelRatio(scaled, this.maxPixelRatioByTier[this._tier], baseScale, effScale, taau) * fraction;
     if (vw === this.sizeW && vh === this.sizeH && pr === this.renderer.getPixelRatio()) return;
     this.sizeW = vw;
     this.sizeH = vh;

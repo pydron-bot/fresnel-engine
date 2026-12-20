@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 10
+# Fresnel 9.0 release candidate 11
+
+[RC11 · Phone frame pacing](curbside.md)
 
 [RC9–10 · Curbside Street Detail and road lighting](curbside.md) · [RC8 · Studio Worlds](studio-worlds.md) · [RC5–7 · Clouds and local weather](stormFront.md)
 

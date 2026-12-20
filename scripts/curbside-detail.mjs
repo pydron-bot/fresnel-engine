@@ -11,6 +11,7 @@ const server = process.env.GAME_BASE
     });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const webgl = process.argv.includes('--webgl');
+const battery = process.argv.includes('--battery');
 const hour = webgl ? 20 : 16.5;
 let browser;
 try {
@@ -44,7 +45,7 @@ try {
       'curbside-city/index.html?detail=1&sport=1&map=city&tier=phone&seed=17&hour=' +
       hour +
       '&backend=' +
-      (webgl ? 'webgl' : 'webgpu'),
+      (webgl ? 'webgl' : 'webgpu') + (battery ? '&pace=battery' : ''),
   );
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 30);
   const data = await page.evaluate(() => {
@@ -52,6 +53,7 @@ try {
     return {
       stats: window.__fresnel.stats(),
       detail: f.detail,
+      pacing: f.pacing,
       wheels: f.sportDrive?.animatedWheels,
       x: f.playerPhys.x,
       z: f.playerPhys.z,
@@ -59,6 +61,8 @@ try {
   });
   console.log(data);
   assert.equal(data.stats.backend, webgl ? 'WebGL 2' : 'WebGPU');
+  assert.equal(data.pacing.frameCap, battery ? 30 : 0);
+  assert(data.pacing.active);
   assert.equal(models.size, 4);
   assert(data.wheels && data.detail.coachwork && data.detail.fracture);
   const bays = data.detail.fronts[0] + data.detail.fronts[4];

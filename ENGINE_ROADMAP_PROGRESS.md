@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Phone frame pacing · 9.0.0-rc.11 · 0.78.0
+
+Curbside 0.78.0 reduces distant scenery and then internal resolution under sustained pressure on phones. Battery mode caps rendering at 30 fps and preserves 60 Hz physics. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Wet streets · 9.0.0-rc.10 · 0.77.1
 
 - [Rain at night](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1) · [Overhead](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=overhead&hour=22&rain=1)
