@@ -24,3 +24,4 @@ export * from './bayWeather';
 export * from './surfaceTile';
 export * from './prefab';
 export * from './visual';
+export * from './highlands';

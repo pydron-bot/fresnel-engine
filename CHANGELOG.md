@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.3.0
+
+### Stream North Ridge above Fresnel Bay
+- Use North Ridge in Options to fly over 2.048 km of rolling uplands with camera-driven detail, stitched tile edges and instanced vegetation.
+
 ## 8.2.0
 
 ### Studio prefab libraries and visual rules

@@ -64,6 +64,17 @@ try {
   await page.keyboard.press('Escape');
   await advance();
   await shot('stone');
+  await launch('summit');
+  await advance(80);
+  const summit = await state();
+  assert.equal(summit.mode, 'fly');
+  assert.ok(summit.landscape > 0 && summit.z > 600 && summit.altitude > 120);
+  console.log('Highlands', summit.landscape, summit.draws, summit.triangles);
+  await shot('summit');
+  await page.keyboard.down('w');
+  await advance(40);
+  await page.keyboard.up('w');
+  assert.ok((await state()).z < summit.z - 1);
   assert.deepEqual(errors, []);
   console.log('Tour passed');
 } finally {

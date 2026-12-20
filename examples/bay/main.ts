@@ -5,6 +5,8 @@ import { roomMarkers } from './room';
 import { createTraffic } from './traffic';
 import { createPeople } from './people';
 import { pier } from './gate';
+import { highlands } from './highlands';
+import { highlandHeight } from '../../src/experimental/highlands';
 import { forest } from './forest';
 import { createCoast, computeSunDirection } from './coast';
 import * as T from 'three/webgpu';
@@ -96,6 +98,7 @@ async function launch() {
     message(gate.route().waypoints ? 'Pier open · Walk through' : 'Another object blocks the pier', 1900);
   };
   const trees = forest(scene, phone);
+  const hills = highlands(scene, phone);
   const coast = createCoast(scene, camera, phone);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
   sun.position.set(-27, 32, -52);
@@ -208,6 +211,14 @@ async function launch() {
     input('cycle').checked = false;
     labels();
   };
+  el('summit').onclick = () => {
+    options.close();
+    travel('fly');
+    eye.set(-488, 135, 640);
+    yaw = -0.464;
+    pitch = -0.19;
+    message('North Ridge · Fly to explore', 3000);
+  };
   el('join').onclick = () => {
     try {
       if (room.active) room.leave();
@@ -226,10 +237,11 @@ async function launch() {
       if (
         c &&
         [c.x, c.y, c.z, c.pitch, c.yaw, c.rain, c.hour].every(Number.isFinite) &&
-        Math.abs(c.x) <= 180 &&
-        Math.abs(c.z) <= 140 &&
+        Math.abs(c.x) <= 960 &&
+        c.z >= -90 &&
+        c.z <= 800 &&
         c.y >= 0 &&
-        c.y <= 100 &&
+        c.y <= 156 &&
         c.rain >= 0 &&
         c.rain <= 1 &&
         c.hour >= 0 &&
@@ -296,6 +308,8 @@ async function launch() {
       open: gate.open,
       fragments: gate.fragments,
       cells: trees.count,
+      landscape: hills.count,
+      altitude: eye.y,
       frames,
       mode,
       hour,
@@ -386,10 +400,12 @@ async function launch() {
         }
       } else
         eye.set(
-          clamp(x, -125, 125),
-          clamp(eye.y + d * (v.up + v.y * Math.sin(pitch)), 0.45, 90),
-          clamp(z, -90, 95),
+          clamp(x, -960, 960),
+          clamp(eye.y + d * (v.up + v.y * Math.sin(pitch)), 0.45, 156),
+          clamp(z, -90, 800),
         );
+      if (mode === 'fly' && eye.z > 70)
+        eye.y = Math.max(eye.y, highlandHeight(eye.x, eye.z) + 8 * T.MathUtils.smoothstep(eye.z, 70, 85));
       camera.position.copy(eye);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
     }
@@ -403,6 +419,11 @@ async function launch() {
     gate.update(dt);
     el('break').hidden = gate.open || mode !== 'walk' || Math.hypot(eye.x, eye.z + 9) > 5;
     trees.update(eye);
+    hills.update(eye);
+    if (mode === 'fly' && eye.z > 70) {
+      eye.y = Math.max(eye.y, hills.heightAt(eye.x, eye.z) + 1.6);
+      camera.position.y = eye.y;
+    }
     coast.update(dt, hour, rain);
     computeSunDirection(hour, direction);
     day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
@@ -493,6 +514,7 @@ async function launch() {
     people.dispose();
     gate.dispose();
     trees.dispose();
+    hills.dispose();
     coast.dispose();
     harbour.dispose();
     const resources = new Set<{ dispose(): void }>();
