@@ -148,7 +148,14 @@ try {
   await page.tap('#slow');
   assert.equal((await state()).playbackRate, 0.5);
   await page.tap('#slow');
+  await launch('reach');
+  await page.tap('#highCall');
+  await page.waitForFunction(() => { const r = window.__fresnel.stats().reach; return r?.target === 2 && r.pressed; });
+  const contact = (await state()).reach;
+  assert.ok(contact.target === 2 && contact.error < 0.01);
+  await shot('reach');
   await launch('fall');
+  assert.equal((await state()).reach, undefined);
   await page.waitForFunction(() => window.__fresnel.stats().fall?.down);
   await shot('down');
   await page.waitForFunction(() => window.__fresnel.stats().fall?.recovered);

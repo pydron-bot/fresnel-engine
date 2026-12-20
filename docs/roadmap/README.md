@@ -1,4 +1,6 @@
-# Fresnel 8.17 developer guide
+# Fresnel 8.18 developer guide
+
+[8.18 · Walk, turn and reach](reach18.md)
 
 [8.17 · Recovery in eight directions](step17.md)
 

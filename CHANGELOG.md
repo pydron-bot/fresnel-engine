@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.18.0
+
+### Walk, turn and reach
+- Blend a walking approach with a targeted hand press at three heights and inspect contact at half speed.
+
 ## 8.17.0
 
 ### Recovery in eight directions

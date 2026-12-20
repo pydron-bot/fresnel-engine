@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Walk, turn and reach · 8.18.0
+
+[Call station](https://deeek.org/fresnel-engine/bay/index.html?stop=reach)
+
+Blend a walking approach with a targeted hand press at three heights and inspect contact at half speed. The panel is authored for the Bay character rig. [Guide](docs/roadmap/reach18.md)
+
 ## Recovery in eight directions · 8.17.0
 
 [Side step](https://deeek.org/fresnel-engine/bay/index.html?stop=recover)

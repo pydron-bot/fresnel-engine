@@ -1,3 +1,4 @@
+import { createInteraction } from './interaction';
 import { cove } from './cove';
 import { views, waterfrontView } from './waterfront';
 import { quayProbe } from './quayProbe';
@@ -169,6 +170,18 @@ async function launch() {
     el('camera').textContent = active ? 'Chase' : 'Cockpit';
   }
   el('camera').onclick = () => setCockpit(!cockpit);
+  let interaction: ReturnType<typeof createInteraction> | undefined;
+  const buttons = ['lowCall', 'midCall', 'highCall'].map(el);
+  buttons.forEach((button, i) => {
+    button.onclick = () => interaction?.setTarget(i as 0 | 1 | 2);
+  });
+  el('reach').onclick = () => {
+    options.close();
+    travel('fly');
+    interaction = createInteraction(scene, phone);
+    followActor('reach', interaction.report(), 0.45);
+    pitch = -0.13;
+  };
   let watchTrial = false;
   let focus: { x: number; z: number; id: string } | undefined;
   function followActor(id: string, origin: { x: number; z: number }, sideAngle: number) {
@@ -336,6 +349,8 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    interaction?.dispose();
+    interaction = undefined;
     grove = false;
     if (next !== 'drive') {
       car.setDynamics(false);
@@ -559,6 +574,7 @@ async function launch() {
     params.delete('resume');
     if (car.dynamics) params.set('stop', 'handling');
     else if (cockpit) params.set('stop', 'cockpit');
+    else if (interaction) params.set('stop', 'reach');
     else if (grove) params.set('stop', 'grove');
     else if (view) params.set('stop', view.id);
     params.set('tier', input('tier').value);
@@ -584,6 +600,7 @@ async function launch() {
       trail: people.trail(),
       fall: people.fall(),
       focus: focus?.id,
+      reach: interaction?.report(),
       waterfront: view?.id,
       cockpit,
       dynamics: car.dynamics,
@@ -728,6 +745,13 @@ async function launch() {
     }
     people.update(focus && slow ? dt * 0.5 : dt, eye.x, eye.z);
     if (focus) {
+      if (interaction) {
+        interaction.update(slow ? dt * 0.5 : dt);
+        const r = interaction.report();
+        focus.x = r.x;
+        focus.z = r.z;
+        if (frames % 6 === 0) buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(r.target === i)));
+      }
       const trail = people.trail();
       const fall = people.fall();
       const portrait = focus.id === 'portrait';
@@ -840,6 +864,7 @@ async function launch() {
       'grove',
       'step',
       'recover',
+      'reach',
       'fall',
       'trail',
       'portrait',
@@ -970,6 +995,7 @@ async function launch() {
     if (e.persisted) return;
     pipeline.renderer.setAnimationLoop(null);
     room.leave();
+    interaction?.dispose();
     car.dispose();
     people.dispose();
     gate.dispose();
