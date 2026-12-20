@@ -1,0 +1,13 @@
+# Curbside Studio
+
+[Open Test Lake](https://deeek.org/fresnel-engine/studio/curbside.html?map=testlake) or [edit City](https://deeek.org/fresnel-engine/studio/curbside.html?map=city). The map editor is part of the showcase. Run the root Vite server with `npm run dev` and open `/studio/curbside.html` for local development.
+
+1. Search **Assets** for streetlamp. Tap its count to locate the first one. Use the arrows in the inspector to step through all copies. Use **Model** to swap one or **Replace all** for a whole set. The paint control affects paintable model surfaces.
+2. Choose an unused asset marked + and tap the map to place it. For an existing asset choose **Place another**. Tap Assets to cancel placement. Drag to pan, use + to zoom in for individual props.
+3. Select a building to edit its dimensions and district or sign. City buildings snap to quarter turns. Tap a junction to cycle its control, change speeds or extend a road. Set start places the spawn. Keep it on dry pavement. Geometric overlaps and inaccessible routes need play testing.
+4. Undo and redo cover 16 changes. Drafts are local to this browser, one per map plus one imported file. Use one editing tab per draft. Export a backup before replacing an import or clearing browser data.
+5. Test drive opens the game using a session copy and separate custom-map progress. Use browser Back to return. Export JSON to share through My Maps. Changing a local draft never publishes it.
+
+This page edits Curbside map format 1. It preserves story and activity data. Studio Worlds handles separate .fworld projects with imported GLB files. A model placed there will not appear in Curbside. The map editor uses the in-game prop catalog.
+
+Run `npm run test:curbside:studio` to exercise phone layout, four maps, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.

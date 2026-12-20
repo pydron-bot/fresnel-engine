@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.86.0] - 2026-12-20 — Curbside Studio
+
+Open any of the four maps in Studio. Find and replace street props, adjust buildings, move roads and test-drive the draft with separate progress. Studio Worlds also opens Blender models and stores them in portable world files.
+
 ## [0.85.0] - 2026-12-20 — Patrols and explosions
 
 - A witness report now carries the same heat as a direct sighting. Minor collisions cool faster. Patrols search the last known position at one and two stars. Stay hidden to fill the turquoise bar, or leave the circle to fill it twice as fast.

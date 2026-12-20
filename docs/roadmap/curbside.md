@@ -1,4 +1,8 @@
-# Curbside 0.85.0 · Patrols and explosions
+# Curbside 0.86.0 · Curbside Studio
+
+[Open the map editor](https://deeek.org/fresnel-engine/studio/curbside.html) · [Authoring guide](curbside-studio.md)
+
+Open any of the four maps in Studio. Find and replace street props, adjust buildings, move roads and test-drive the draft with separate progress. Studio Worlds also opens Blender models and stores them in portable world files.
 
 ### RC19 · Breaking contact
 

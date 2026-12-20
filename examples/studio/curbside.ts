@@ -1,0 +1,570 @@
+import { CurbsideDocument } from './curbsideDocument';
+import { STREET_PROP_KINDS, mapExtent, type MapProp, type MapFile } from '../curbside-city/workshop/mapFile';
+import { CUSTOM_MAP_KEY, editRoad } from '../curbside-city/workshop/roads';
+import { DISTRICTS } from '../curbside-city/workshop/mapContent';
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const canvas = el<HTMLCanvasElement>('map'),
+  ctx = canvas.getContext('2d')!;
+const world = el<HTMLSelectElement>('world'),
+  search = el<HTMLInputElement>('search'),
+  inspector = el('inspector');
+const status = (message: string) => (el('status').textContent = message);
+type Kind = MapProp['kind'];
+type Selection = { group: 'props' | 'lots' | 'nodes'; index: number };
+let doc: CurbsideDocument, selected: Selection | undefined, mode: Kind | 'spawn' | 'move' | 'extend' | undefined;
+let cx = 0,
+  cz = 0,
+  zoom = 1,
+  unit = 1,
+  side = 0,
+  high = 0,
+  original = '',
+  source = '',
+  ticket = 0;
+const key = () => 'studio:curbside:1:' + source;
+const title = (name: string) => name.replaceAll('_', ' ').replace(/^./, (s) => s.toUpperCase());
+const color = (name: string) =>
+  /(^|_)tree|agave|palm|hedge|shrub|stump|plant/.test(name)
+    ? '#8ee9ab'
+    : /lamp|light|signal|pole|hydrant/.test(name)
+      ? '#ffce76'
+      : '#afe3fb';
+const position = (p: { x: number; z: number }) => ({
+  x: side / 2 + (p.x - cx) * unit,
+  y: high / 2 + (p.z - cz) * unit,
+});
+function fit() {
+  const b = mapExtent(doc.map);
+  cx = (b.minX + b.maxX) / 2;
+  cz = (b.minZ + b.maxZ) / 2;
+  zoom = 1;
+  draw();
+}
+function draw() {
+  if (!doc) return;
+  const m = doc.map,
+    b = mapExtent(m),
+    dpr = Math.min(2, devicePixelRatio);
+  side = canvas.clientWidth;
+  high = canvas.clientHeight;
+  if (!side || !high) return;
+  unit = zoom * Math.min(side / Math.max(1, b.maxX - b.minX), high / Math.max(1, b.maxZ - b.minZ)) * 0.8;
+  if (canvas.width !== Math.round(side * dpr) || canvas.height !== Math.round(high * dpr)) {
+    canvas.width = Math.round(side * dpr);
+    canvas.height = Math.round(high * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, side, high);
+  ctx.save();
+  ctx.translate(side / 2 - cx * unit, high / 2 - cz * unit);
+  ctx.scale(unit, unit);
+  const palette: Record<string, string> = {
+    water: '#142f40',
+    sand: '#8d8061',
+    woods: '#254e47',
+    meadow: '#436452',
+    park: '#39654e',
+    mountain: '#494e5a',
+  };
+  for (const s of m.surfaces) {
+    ctx.beginPath();
+    for (const [x, z] of s.poly) ctx.lineTo(x, z);
+    ctx.fillStyle = palette[s.kind] ?? '#344a50';
+    ctx.fill();
+  }
+  const nodes = new Map(m.roads.nodes.map((n) => [n.id, n]));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const edge of m.roads.edges) {
+    const a = nodes.get(edge.a)!,
+      b = nodes.get(edge.b)!;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.z);
+    for (const p of edge.via ?? []) ctx.lineTo(...p);
+    ctx.lineTo(b.x, b.z);
+    ctx.lineWidth = edge.width;
+    ctx.strokeStyle = edge.deck ? '#9d8f77' : '#617689';
+    ctx.stroke();
+    ctx.lineWidth = 0.7 / unit;
+    ctx.strokeStyle = '#b9d0de';
+    ctx.stroke();
+  }
+  for (const l of m.lots) {
+    ctx.save();
+    ctx.translate(l.x, l.z);
+    ctx.rotate(-l.rot);
+    ctx.fillStyle = l.kind === 'shop' ? '#dc9e78' : '#a1b3ba';
+    ctx.fillRect(-l.w / 2, -l.d / 2, l.w, l.d);
+    ctx.restore();
+  }
+  ctx.restore();
+  if (unit >= 0.5)
+    for (const p of m.props) {
+      const { x, y } = position(p);
+      if (x < 0 || y < 0 || x > side || y > high) continue;
+      const r = Math.max(1, Math.min(5, unit * 0.8 * (p.scale ?? 1)));
+      ctx.fillStyle = color(p.kind);
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+  for (const n of m.roads.nodes) {
+    const { x, y } = position(n);
+    ctx.beginPath();
+    ctx.arc(x, y, Math.min(5, 5 * unit, 2 + unit), 0, Math.PI * 2);
+    ctx.fillStyle = n.control ? '#f19c7e' : '#213543';
+    ctx.fill();
+  }
+  const spawn = position(m.places.spawn);
+  ctx.fillStyle = '#65ffe0';
+  ctx.beginPath();
+  ctx.arc(spawn.x, spawn.y, 6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillText('START', spawn.x + 9, spawn.y + 3);
+  if (selected) {
+    const { x, y } = position(item(selected));
+    ctx.beginPath();
+    ctx.arc(x, y, 13, 0, Math.PI * 2);
+    ctx.strokeStyle = '#ffdf70';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+}
+function item(s: Selection) {
+  return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
+}
+function tab(details: boolean) {
+  el('library').hidden = details;
+  inspector.hidden = !details;
+  el('details').setAttribute('aria-pressed', String(details));
+  el('assets').setAttribute('aria-pressed', String(!details));
+  inspector.parentElement!.scrollTop = 0;
+}
+function button(parent: HTMLElement, text: string, click: () => void) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = click;
+  parent.append(b);
+  return b;
+}
+function line(node: HTMLElement, text: string, tag = 'p') {
+  const p = document.createElement(tag);
+  p.textContent = text;
+  node.append(p);
+  return p;
+}
+function field(
+  label: string,
+  value: number | string,
+  apply: (val: string) => void,
+  choices?: readonly string[],
+  type = 'number',
+) {
+  const wrap = line(inspector, label, 'label');
+  const input = document.createElement(choices ? 'select' : 'input');
+  if (input instanceof HTMLSelectElement) for (const c of choices!) input.add(new Option(title(c), c));
+  else {
+    input.type = type;
+    input.step = 'any';
+    input.maxLength = 24;
+  }
+  input.value = typeof value === 'number' ? String(+value.toFixed(3)) : value;
+  input.onchange = () => {
+    if (input.type === 'number' && !input.value) return inspect();
+    apply(input.value);
+  };
+  wrap.append(input);
+  return input;
+}
+function action(next: typeof mode, label: string) {
+  mode = next;
+  status(label + ' · Tap the map or Escape to cancel');
+}
+function persist() {
+  try {
+    localStorage.setItem(key(), doc.export());
+    return 'Draft saved on this device';
+  } catch {
+    return 'Storage full · Export before leaving';
+  }
+}
+function refresh() {
+  mode = undefined;
+  el<HTMLButtonElement>('undo').disabled = !doc.canUndo;
+  el<HTMLButtonElement>('redo').disabled = !doc.canRedo;
+  library();
+  inspect();
+  draw();
+}
+function change(update: (m: MapFile) => void, next = selected) {
+  try {
+    doc.edit(update);
+    selected = next;
+    refresh();
+    status(persist());
+  } catch (e) {
+    status(String(e));
+    inspect();
+  }
+}
+function focus(s: Selection, center = false) {
+  mode = undefined;
+  selected = s;
+  tab(true);
+  inspect();
+  if (center) {
+    const p = item(s);
+    cx = p.x;
+    cz = p.z;
+    zoom = Math.max(zoom, 5);
+  }
+  draw();
+  status('Drag to pan · Tap another object to select');
+}
+function library() {
+  const m = doc.map,
+    grid = el('catalog');
+  grid.replaceChildren();
+  el('counts').textContent =
+    m.props.length + ' props · ' + m.lots.length + ' buildings · ' + m.roads.nodes.length + ' junctions';
+  const count = new Map<Kind, number>();
+  for (const p of m.props) count.set(p.kind, (count.get(p.kind) ?? 0) + 1);
+  for (const k of [...STREET_PROP_KINDS].sort(
+    (a, b) => (count.get(b) ?? 0) - (count.get(a) ?? 0) || a.localeCompare(b),
+  )) {
+    if (!title(k).toLowerCase().includes(search.value.trim().toLowerCase())) continue;
+    const b = button(grid, title(k), () => {
+      const i = m.props.findIndex((p) => p.kind === k);
+      if (i < 0) action(k, 'Place ' + title(k));
+      else focus({ group: 'props', index: i }, true);
+    });
+    const icon = document.createElement('i');
+    icon.style.background = color(k);
+    b.prepend(icon);
+    line(b, String(count.get(k) ?? '+'), 'span');
+  }
+}
+function inspect() {
+  inspector.replaceChildren();
+  if (!selected) {
+    line(inspector, doc.map.name, 'h2');
+    line(
+      inspector,
+      'Tap a building, prop or junction to edit it. Drag the map to pan. Pick an asset to find its placements or add a new one.',
+    );
+    return;
+  }
+  const { group, index: i } = selected,
+    m = doc.map,
+    p = item(selected);
+  line(inspector, 'kind' in p ? title(p.kind) : 'Junction ' + p.id, 'h2');
+  const row = () => {
+    const r = line(inspector, '', 'div');
+    r.className = 'row';
+    return r;
+  };
+  const tools = row();
+  button(tools, 'Move', () => action('move', 'Move selection'));
+  button(tools, 'Center', () => focus({ group, index: i }, true));
+  const move = (x: number, z: number) => change((n) => moveItem(n, selected!, x, z));
+  field('East · m', p.x, (v) => move(+v, p.z));
+  field('South · m', p.z, (v) => move(p.x, +v));
+  if (group === 'props') {
+    const prop = m.props[i],
+      kind = prop.kind;
+    const uses = m.props.flatMap((v, j) => (v.kind === kind ? [j] : [])),
+      idx = uses.indexOf(i);
+    const nav = row();
+    const step = (d: number) => focus({ group, index: uses[(idx + d + uses.length) % uses.length] }, true);
+    button(nav, '‹', () => step(-1));
+    line(nav, idx + 1 + ' / ' + uses.length, 'span');
+    button(nav, '›', () => step(1));
+    field('Model', kind, (v) => change((n) => (n.props[i].kind = v as Kind)), STREET_PROP_KINDS);
+    field('Angle °', (prop.heading * 180) / Math.PI, (v) =>
+      change((n) => (n.props[i].heading = (+v * Math.PI) / 180)),
+    );
+    field('Scale', prop.scale ?? 1, (v) =>
+      change((n) => {
+        if (+v < 0.1 || +v > 5) throw Error('Use 0.1 to 5');
+        n.props[i].scale = +v;
+      }),
+    );
+    field('Paint', prop.tint ?? '#ffffff', (v) => change((n) => (n.props[i].tint = v)), undefined, 'color');
+    const edit = row();
+    button(edit, 'Duplicate', () =>
+      change((n) => n.props.push({ ...prop, x: prop.x + 3 }), { group, index: m.props.length }),
+    );
+    button(edit, 'Remove', () => {
+      selected = undefined;
+      change((n) => n.props.splice(i, 1));
+    });
+    button(row(), 'Place another', () => action(kind, 'Place ' + title(kind)));
+    if (uses.length > 1) {
+      const target = field('Replace with', kind, () => {}, STREET_PROP_KINDS);
+      button(row(), 'Replace all ' + uses.length, () => {
+        if (
+          target.value !== kind &&
+          confirm(
+            'Replace all ' + uses.length + ' copies of ' + title(kind) + ' with ' + title(target.value) + '?',
+          )
+        ) {
+          try {
+            doc.replace(kind, target.value as Kind);
+            refresh();
+            status(persist());
+          } catch (e) {
+            status(String(e));
+          }
+        }
+      });
+    }
+  } else if (group === 'lots') {
+    const l = m.lots[i];
+    line(inspector, l.id + ' · ' + l.kind);
+    for (const [label, k] of [
+      ['Height', 'h'],
+      ['Width', 'w'],
+      ['Depth', 'd'],
+    ] as const)
+      field(label, l[k], (v) => change((n) => (n.lots[i][k] = +v)));
+    field('Angle °', (l.rot * 180) / Math.PI, (v) =>
+      change((n) => (n.lots[i].rot = ((l.style ? Math.round(+v / 90) * 90 : +v) * Math.PI) / 180)),
+    );
+    if (l.style)
+      field('District', l.style, (v) => change((n) => (n.lots[i].style = v as typeof l.style)), DISTRICTS);
+    else field('Sign', l.sign ?? '', (v) => change((n) => (n.lots[i].sign = v)), undefined, 'text');
+  } else {
+    const node = m.roads.nodes[i];
+    button(row(), 'Control · ' + (node.control ?? 'clear'), () =>
+      change((n) => editRoad(n, 'control', n.roads.nodes[i], 0, 0)),
+    );
+    button(row(), 'Extend road', () => action('extend', 'New road'));
+    for (const edge of m.roads.edges.filter((e) => e.a === node.id || e.b === node.id)) {
+      line(inspector, edge.id + ' · ' + edge.style);
+      field('Speed · m/s', edge.speed ?? '', (v) =>
+        change((n) => {
+          if (+v < 1 || +v > 60) throw Error('Use 1 to 60 m/s');
+          n.roads.edges.find((e) => e.id === edge.id)!.speed = +v;
+        }),
+      );
+    }
+  }
+}
+function moveItem(m: MapFile, s: Selection, x: number, z: number) {
+  if (s.group === 'nodes') editRoad(m, 'move', m.roads.nodes[s.index], x, z);
+  else Object.assign(m[s.group][s.index], { x, z });
+}
+function tap(px: number, py: number) {
+  const x = +(cx + (px - side / 2) / unit).toFixed(2),
+    z = +(cz + (py - high / 2) / unit).toFixed(2);
+  const m = doc.map,
+    tool = mode;
+  if (tool === 'spawn') return change((n) => Object.assign(n.places.spawn, { x, z }));
+  if (tool === 'move') return change((n) => moveItem(n, selected!, x, z));
+  if (tool === 'extend')
+    return change((n) =>
+      editRoad(
+        n,
+        'extend',
+        n.roads.nodes[selected!.index],
+        x,
+        z,
+        n.roads.nodes.find((p) => Math.hypot(p.x - x, p.z - z) * unit < 10),
+      ),
+    );
+  if (tool) {
+    change((n) => n.props.push({ x, z, heading: 0, scale: 1, kind: tool }), {
+      group: 'props',
+      index: m.props.length,
+    });
+    tab(true);
+    return;
+  }
+  let best: Selection | undefined,
+    dist = 17;
+  for (const group of ['props', 'nodes', 'lots'] as const) {
+    const arr = group === 'nodes' ? m.roads.nodes : m[group];
+    arr.forEach((p, index) => {
+      const d = Math.hypot(p.x - x, p.z - z) * unit;
+      if (d < dist) {
+        dist = d;
+        best = { group, index };
+      } else if (!best && 'w' in p) {
+        const c = Math.cos(p.rot),
+          s = Math.sin(p.rot),
+          dx = x - p.x,
+          dz = z - p.z;
+        if (Math.abs(dx * c - dz * s) < p.w / 2 && Math.abs(dx * s + dz * c) < p.d / 2) best = { group, index };
+      }
+    });
+  }
+  if (best) focus(best);
+  else {
+    selected = undefined;
+    inspect();
+    draw();
+    status('Select an asset or tap a building or road junction');
+  }
+}
+let drag: { x: number; y: number; id: number; a: number; b: number; moved: boolean } | undefined;
+canvas.onpointerdown = (e) => {
+  if (!doc || drag) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, id: e.pointerId, a: cx, b: cz, moved: false };
+};
+canvas.onpointermove = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y;
+  if (Math.hypot(dx, dy) > 5) drag.moved = true;
+  if (drag.moved) {
+    cx = drag.a - dx / unit;
+    cz = drag.b - dy / unit;
+    draw();
+  }
+};
+canvas.onpointerup = (e) => {
+  if (drag?.id !== e.pointerId) return;
+  const click = !drag.moved;
+  drag = undefined;
+  if (click) tap(e.offsetX, e.offsetY);
+};
+canvas.onpointercancel = () => (drag = undefined);
+function magnify(f: number) {
+  zoom = Math.max(0.5, Math.min(80, zoom * f));
+  draw();
+}
+canvas.onwheel = (e) => {
+  e.preventDefault();
+  magnify(e.deltaY < 0 ? 1.2 : 1 / 1.2);
+};
+new ResizeObserver(draw).observe(canvas);
+function load(text: string, id: string, saved?: string | null) {
+  const next = new CurbsideDocument(saved ?? text);
+  el('reset').hidden = id === 'import';
+  doc = next;
+  original = text;
+  source = id;
+  selected = undefined;
+  search.value = '';
+  document.querySelector('main')!.inert = false;
+  refresh();
+  fit();
+  tab(false);
+  status(saved ? 'Local draft restored' : 'Choose a prop or tap the map');
+}
+async function open() {
+  const n = ++ticket,
+    id = world.value;
+  document.querySelector('main')!.inert = true;
+  try {
+    if (id === 'import') {
+      const draft = localStorage.getItem('studio:curbside:1:import');
+      if (!draft) throw Error('Use Import to open a map first');
+      load(draft, id, draft);
+      history.replaceState(null, '', '?map=import');
+      return;
+    }
+    const res = await fetch('../assets/curbside/maps/' + id + '.json');
+    if (!res.ok) throw Error('Map download failed');
+    const text = await res.text();
+    if (n !== ticket) return;
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('studio:curbside:1:' + id);
+    } catch {}
+    try {
+      load(text, id, saved);
+    } catch (e) {
+      if (!saved) throw e;
+      load(text, id);
+      status('Draft unreadable · Opened original');
+    }
+    history.replaceState(null, '', '?map=' + id);
+  } catch (e) {
+    if (n === ticket) {
+      status(String(e));
+      world.value = source;
+      document.querySelector('main')!.inert = !doc;
+    }
+  }
+}
+world.onchange = open;
+search.oninput = library;
+el('assets').onclick = () => {
+  mode = undefined;
+  tab(false);
+  status('Choose a prop to locate it or place a new one');
+};
+el('details').onclick = () => tab(true);
+el('spawn').onclick = () => action('spawn', 'Set start');
+el('plus').onclick = () => magnify(1.5);
+el('minus').onclick = () => magnify(1 / 1.5);
+el('fit').onclick = fit;
+window.onkeydown = (e) => {
+  if (e.key === 'Escape') {
+    mode = undefined;
+    status('Placement cancelled');
+  }
+};
+for (const name of ['undo', 'redo'])
+  el(name).onclick = () => {
+    doc.history(name === 'redo');
+    selected = undefined;
+    refresh();
+    status(persist());
+  };
+el('reset').onclick = () => {
+  if (confirm('Reset this draft to the original map?')) {
+    load(original, source);
+    status(persist());
+  }
+};
+el('export').onclick = () => {
+  if (!doc) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([doc.export()], { type: 'application/json' }));
+  a.download = doc.map.id + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+el('open').onclick = () => el('file').click();
+el<HTMLInputElement>('file').onchange = async () => {
+  const input = el<HTMLInputElement>('file'),
+    file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 2e6) throw Error('Choose a map under 2 MB');
+    const text = await file.text();
+    const parsed = new CurbsideDocument(text);
+    if (!confirm('Open ' + parsed.map.name + ' in the imported map slot? Export your previous import to keep it.'))
+      return;
+    ticket++;
+    load(text, 'import');
+    addImport();
+    world.value = 'import';
+    history.replaceState(null, '', '?map=import');
+    status(persist());
+  } catch (e) {
+    status(String(e));
+  }
+};
+el('drive').onclick = () => {
+  if (!doc) return;
+  try {
+    sessionStorage.setItem(CUSTOM_MAP_KEY, doc.export());
+    if (persist().startsWith('Storage full') && !confirm('Draft could not be saved. Continue to test drive?'))
+      return;
+    location.assign('../curbside-city/index.html?map=custom&play=1&view=chase&studio=1');
+  } catch (e) {
+    status('Cannot store test map · ' + e);
+  }
+};
+function addImport() {
+  if (!world.querySelector('option[value=import]')) world.add(new Option('Imported map', 'import'));
+}
+try {
+  if (localStorage.getItem('studio:curbside:1:import')) addImport();
+} catch {}
+const id = new URLSearchParams(location.search).get('map');
+if (id && Array.from(world.options).some((o) => o.value === id)) world.value = id;
+void open();

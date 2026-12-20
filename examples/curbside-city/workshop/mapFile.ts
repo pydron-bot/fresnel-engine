@@ -14,7 +14,7 @@ type LotKind =
   | 'fire'
   | 'hospital'
   | 'building';
-const STREET_PROP_KINDS = [
+export const STREET_PROP_KINDS = [
   'streetlamp',
   'traffic_light',
   'hydrant',

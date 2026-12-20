@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.20
+
+### Curbside Studio
+
+Open any of the four maps in Studio. Find and replace street props, adjust buildings, move roads and test-drive the draft with separate progress. Studio Worlds also opens Blender models and stores them in portable world files.
+
 ## 9.0.0-rc.19
 
 ### Curbside 0.85.0 · Patrols and explosions
