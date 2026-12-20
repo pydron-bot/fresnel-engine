@@ -53,6 +53,7 @@ import { GERSTNER_WAVES, gerstnerWaveScale, WeatherSystem, wrapHour } from 'fres
 import { buildAtmosphere, NO_DEPTH, rainRippleSlope } from 'fresnel-engine/webgpu';
 
 export interface CoastController {
+  readonly lighting: ReturnType<typeof coastLighting>;
   update(dt: number, hour: number, rain: number): void;
   dispose(): void;
 }
@@ -161,6 +162,34 @@ function computeSkyPalette(
   sunColOut.lerp(OVERCAST_TMP, rain * 0.35);
 
   return night;
+}
+
+/** One set of sky measurements feeds the ocean, direct light, reflection capture and post graph. */
+export function coastLighting() {
+  const sunDir = new THREE.Vector3();
+  const sunColor = new THREE.Color();
+  const skyHorizon = new THREE.Color();
+  const skyZenith = new THREE.Color();
+  return {
+    sunDir,
+    sunColor,
+    skyHorizon,
+    skyZenith,
+    rain: 0,
+    wind: 0,
+    night: 0,
+    fogMul: 1,
+    rays: 1,
+    update(hour: number, rain: number) {
+      const r = (this.rain = THREE.MathUtils.clamp(rain, 0, 1));
+      computeSunDirection(hour, sunDir);
+      this.night = computeSkyPalette(sunDir.y, r, sunColor, skyHorizon, skyZenith);
+      this.wind = 0.72 + r * 0.65;
+      const lowSun = 1 - smoothstepCpu(0.04, 0.47, Math.abs(sunDir.y));
+      this.fogMul = 0.84 + lowSun * 1.5 + 1.35 * r;
+      this.rays = (0.66 + 0.87 * lowSun) * (1 - r * 0.88);
+    },
+  };
 }
 
 /**
@@ -846,10 +875,8 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   weather.setDensity(1);
 
   // Working temporaries (allocation-free update loop)
-  const sunDir = new THREE.Vector3();
-  const sunCol = new THREE.Color();
-  const horizonCol = new THREE.Color();
-  const zenithCol = new THREE.Color();
+  const lighting = coastLighting();
+  const { sunDir, sunColor: sunCol, skyHorizon: horizonCol, skyZenith: zenithCol } = lighting;
   let simTime = 0;
 
   // Apply initial sunset state immediately so frame 0 looks crisp.
@@ -858,10 +885,8 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const r = Math.max(0, Math.min(1, rain));
     simTime += safeDt;
 
-    computeSunDirection(hour, sunDir);
-    const night = computeSkyPalette(sunDir.y, r, sunCol, horizonCol, zenithCol);
-
-    const wind = 0.72 + r * 0.65;
+    lighting.update(hour, r);
+    const { night, wind } = lighting;
     const cloudCov = 0.45 + r * 0.35;
 
     uTime.value = simTime;
@@ -910,6 +935,7 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   applyState(0, 18.0, 0);
 
   return {
+    lighting,
     update(dt: number, hour: number, rain: number): void {
       applyState(dt, hour, rain);
     },

@@ -12,6 +12,7 @@
  * - Land bounds: `x ∈ [-89, 89]`, `z ∈ [-8, 71]`.
  */
 import * as T from 'three/webgpu';
+import { createCockpit } from './cockpit';
 import { buildBayCoupe } from './coupe';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CollisionWorld, VEHICLE_SOLIDS } from 'fresnel-engine';
@@ -61,6 +62,10 @@ export interface BayTraffic {
   setDaylight(day: number): void;
   /** Keep passing vehicles out of the inspection camera without resetting the simulation. */
   isolatePlayer(enabled: boolean): void;
+  /** Lazily swap the exterior for the driver's cabin. */
+  setCockpit(enabled: boolean): void;
+  /** Pose a world-space camera after update, leaving the projection unchanged. */
+  cockpitCamera(camera: T.PerspectiveCamera): void;
   update(dt: number, drive: boolean, throttle: number, steer: number, wet: number, world: CollisionWorld): void;
   readonly x: number;
   readonly z: number;
@@ -896,7 +901,7 @@ function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean
   setLamps(visual, daylight);
 }
 
-export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
+export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false): BayTraffic {
   const rootGroup = new T.Group();
   rootGroup.name = 'bay-traffic';
   scene.add(rootGroup);
@@ -945,7 +950,9 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   );
 
   // Player sports coupe
-  const playerSim = createVehicleState(BAY_PLAYER_START.x, BAY_PLAYER_START.z, yawToHeading(BAY_PLAYER_START.yaw));
+  // Begin the dedicated driving tour in the eastbound lane. Switching camera never respawns the car.
+  const spawn = roadStart ? { x: -16, z: BAY_ROAD_RECT.minZ + HALF_LANE, yaw: Math.PI / 2 } : BAY_PLAYER_START;
+  const playerSim = createVehicleState(spawn.x, spawn.z, yawToHeading(spawn.yaw));
   playerSim.body = SPORTS_BODY;
   const playerVisual = buildBayCoupe(phone, ownedGeometries, ownedMaterials);
   rootGroup.add(playerVisual.root);
@@ -977,13 +984,14 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   for (let l = 0; l < lanes.length; l++) {
     const lane = lanes[l];
     for (let i = 0; i < perLane; i++) {
-      // Keep initial traffic clear of the parking strip
+      // Keep initial traffic clear of the player
       let frac = (i + 0.5 * l) / perLane;
       if (l === 1) frac = (frac + 0.22) % 1;
       let s = frac * lane.totalLength;
       let pose = sampleLane(lane, s);
-      if (Math.hypot(pose.x - BAY_PLAYER_START.x, pose.z - BAY_PLAYER_START.z) < 10) {
-        s = (s + 14) % lane.totalLength;
+      if (Math.hypot(pose.x - spawn.x, pose.z - spawn.z) < 10) {
+        // In the lane either car may be nearly 10m before the spawn. Clear the entire interval.
+        s = (s + (roadStart ? 21 : 14)) % lane.totalLength;
         pose = sampleLane(lane, s);
       }
 
@@ -1223,8 +1231,34 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
 
   let disposed = false;
   let daylight = 1;
+  let cabin: ReturnType<typeof createCockpit> | undefined;
+  function syncCabin() {
+    if (cabin?.root.visible)
+      cabin.update(
+        playerVisual.bodyTilt,
+        player.steerAngle,
+        forwardSpeed(playerSim),
+        playerSim.x,
+        playerSim.z,
+        playerSim.heading,
+      );
+  }
 
   return {
+    setCockpit(enabled: boolean): void {
+      if (disposed || enabled === (cabin?.root.visible ?? false)) return;
+      if (!cabin) {
+        cabin = createCockpit(phone);
+        playerVisual.root.add(cabin.root);
+      }
+      playerVisual.bodyTilt.visible = !enabled;
+      for (const wheel of playerVisual.wheels) wheel.visible = !enabled;
+      cabin.root.visible = enabled;
+      syncCabin();
+    },
+    cockpitCamera(camera: T.PerspectiveCamera): void {
+      if (!disposed && cabin?.root.visible) cabin.pose(camera);
+    },
     isolatePlayer(enabled: boolean): void {
       for (let i = 1; i < vehicles.length; i++) vehicles[i].visual.root.visible = !enabled;
     },
@@ -1258,6 +1292,7 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
 
       const playerBraking = drive && throttle < -0.1 && forwardSpeed(player.sim) > 0.5;
       syncVisualTransform(player, safeDt, playerBraking, daylight);
+      syncCabin();
       for (let i = 1; i < vehicles.length; i++) {
         const car = vehicles[i];
         const braking = forwardSpeed(car.sim) < 0.8;
@@ -1267,6 +1302,7 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      cabin?.dispose();
       rootGroup.removeFromParent();
       for (let i = 0; i < ownedGeometries.length; i++) {
         ownedGeometries[i].dispose();

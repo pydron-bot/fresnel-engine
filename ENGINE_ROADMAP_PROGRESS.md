@@ -2,6 +2,14 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Light and landscape · 8.13.0
+
+[Cockpit](https://deeek.org/fresnel-engine/bay/index.html?stop=cockpit) · [Changing light](https://deeek.org/fresnel-engine/bay/index.html?stop=gloss) · [Façades](https://deeek.org/fresnel-engine/bay/index.html?stop=facades) · [Grove](https://deeek.org/fresnel-engine/bay/index.html?stop=grove) · [Sundown](https://deeek.org/fresnel-engine/bay/index.html?stop=sundown)
+
+- The [rolling probe](docs/roadmap/waterfront.md) locks one origin per capture and publishes after six faces and filtering. The coast supplies actual weather and sky colours to the engine's post-processing pipeline.
+- The [cockpit](docs/roadmap/cockpit.md) shares the player's driving simulation. [Shop fronts](docs/roadmap/facades.md) use a room atlas. The [highlands](docs/roadmap/highlands.md) add ground cover, pines and rock detail within the existing terrain streamer.
+- The probe captures a simplified district without live traffic. Phone and Low use smaller captures and a longer travel threshold. Physical phone timing remains to be measured.
+
 ## North Quay · 8.12.0
 
 [Coupé](https://deeek.org/fresnel-engine/bay/index.html?stop=coupe) · [Market](https://deeek.org/fresnel-engine/bay/index.html?stop=market) · [Marina](https://deeek.org/fresnel-engine/bay/index.html?stop=marina) · [Beacon](https://deeek.org/fresnel-engine/bay/index.html?stop=beacon)

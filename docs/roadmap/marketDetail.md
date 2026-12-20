@@ -31,7 +31,7 @@ The decoration uses four instanced batches for architecture, produce and foliage
 
 | Detail | Triangles including signs at night | Sign atlas |
 | --- | ---: | ---: |
-| Phone | 16,972 | 512 × 192 |
-| Full | 44,838 | 1024 × 384 |
+| Phone | 16,944 | 512 × 192 |
+| Full | 40,070 | 1024 × 384 |
 
-Phone uses simpler produce and leaves, fewer roof courses and railings, one row of crates, and fewer string lights. It skips the hidden hotel rooms below the market roofline. The counts cover the market decoration alone. Run `npm test -- tests/bayMarketDetail.test.ts` to check the geometry budget, street clearance, lighting response, sign orientation and cleanup.
+Phone uses simpler produce and leaves, fewer roof courses and railings, one row of crates, and fewer string lights. It omits rear balcony details below the market roofline. The counts cover the market decoration alone. The [limestone and window layer](facades.md) now supplies the room interiors. Run `npm test -- tests/bayMarketDetail.test.ts` to check the geometry budget, street clearance, lighting response, sign orientation and cleanup.

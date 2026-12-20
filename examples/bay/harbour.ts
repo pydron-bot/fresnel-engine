@@ -1,3 +1,4 @@
+import { facadeWall, facades } from './facades';
 import { marketDetail } from './marketDetail';
 import { sailboats } from './sailboats';
 import { beacon } from './beacon';
@@ -22,11 +23,11 @@ export async function buildHarbour(
 ) {
   const surfaces = await harbourFinishes(phone && !photo);
   const plaster = project ? null : limewash(phone);
-  const wall = (n: SceneNode) =>
-    !!plaster && /^(Tower|Side|Upper storey|Lintel|Rear wall|Penthouse)$/.test(n.name ?? '');
+  const wall = (n: SceneNode) => !!plaster && /^(Tower|Penthouse)$/.test(n.name ?? '');
   const windows: T.MeshStandardMaterial[] = [];
   const sources: T.Vector3[] = [];
   function litPane(node: SceneNode) {
+    if (!project) return false;
     if (node.name !== 'Pane' && node.name !== 'Glazing') return false;
     let h = 0;
     for (const c of node.id) h = Math.imul(h, 31) + c.charCodeAt(0);
@@ -78,7 +79,8 @@ export async function buildHarbour(
   }
   for (const n of doc.nodes) {
     if (n.group || n.model || n.prop || n.light) continue;
-    if (!project && (n.parent === 'Beacon' || n.name === 'Foliage')) continue;
+    if (!project && (n.parent === 'Beacon' || n.name === 'Foliage' || n.name === 'Pane' || facadeWall(n)))
+      continue;
     const key = JSON.stringify([
       finishFor(n.name ?? ''),
       litPane(n),
@@ -150,6 +152,7 @@ export async function buildHarbour(
     }
   }
   const glow = lanternLight(scene, sources);
+  const row = project ? null : facades(scene, doc, matrices, phone);
   const boats = sailboats(scene, phone);
   const landmark = project ? null : beacon(scene, phone);
   const market = project ? null : marketDetail(scene, phone);
@@ -161,6 +164,7 @@ export async function buildHarbour(
     update(time: number, rain: number, day: number) {
       if (detailed) film?.update(time, rain, day);
       for (const mixer of mixers) mixer.setTime(time);
+      row?.update(day, rain);
       boats.update(time, day, rain);
       landmark?.update(time, day, rain);
       market?.update(time, day, rain);
@@ -176,6 +180,7 @@ export async function buildHarbour(
       for (const mixer of mixers) mixer.stopAllAction();
       for (const done of cleanup.reverse()) done();
       plaster?.dispose();
+      row?.dispose();
       landmark?.dispose();
       market?.dispose();
       for (const item of [cube, boats, glow, surfaces]) item.dispose();

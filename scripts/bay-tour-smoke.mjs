@@ -168,7 +168,7 @@ try {
   assert.deepEqual(errors, []);
   assert.equal((await state()).probe, 0);
   await launch('coupe');
-  for (const id of ['coupe', 'market', 'marina', 'beacon']) {
+  for (const id of ['coupe', 'market', 'marina', 'beacon', 'facades', 'sundown']) {
     assert.equal((await state()).waterfront, id);
     assert.equal((await state()).probe, phone ? 64 : 128);
     await shot(id);
@@ -180,6 +180,26 @@ try {
   await advance();
   assert.equal((await state()).mode, 'drive');
   assert.ok(await page.locator('#views').isHidden());
+  assert.deepEqual(errors, []);
+  await page.tap('#camera');
+  await advance();
+  assert.ok((await state()).cockpit);
+  await shot('cockpit');
+  await page.tap('#camera');
+  assert.equal((await state()).cockpit, false);
+  await launch('gloss');
+  const previous = (await state()).captures;
+  await page.waitForFunction((n) => window.__fresnel.stats().captures > n, previous);
+  await page.tap('#menu');
+  await page.locator('#live').uncheck();
+  await page.keyboard.press('Escape');
+  const frozen = (await state()).captures;
+  await advance(35);
+  assert.equal((await state()).captures, frozen);
+  await launch('grove');
+  await advance(45);
+  assert.ok((await state()).grove && (await state()).landscape > 0);
+  await shot('grove');
   assert.deepEqual(errors, []);
   console.log('Tour passed');
 } finally {

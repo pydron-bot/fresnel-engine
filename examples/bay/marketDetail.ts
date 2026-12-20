@@ -125,8 +125,23 @@ export function marketDetail(scene: T.Scene, phone: boolean) {
     const count = phone ? 3 : 6;
     for (let k = 0; k < count; k++) {
       const dx = ((k + 0.5) / count - 0.5) * width;
-      bud(leaf[k % 3], x + dx, y + 0.14, z - 0.04, width / count, 0.16 + (k % 2) * 0.08, 0.21, 0, k);
-      bud(tint, x + dx, y + 0.16 + Math.cos(k * 2) * 0.084, z - 0.173, 0.108, 0.092, 0.105, 0, k);
+      bud(
+        leaf[k % 3],
+        x + dx,
+        y + 0.125,
+        z - 0.04,
+        (width / count) * 0.91,
+        0.146 + (k % 2) * 0.07,
+        0.19,
+        0.29,
+        k,
+        0.2 * ((k % 3) - 1),
+      );
+      bud(tint, x + dx, y + 0.155 + Math.cos(k * 2) * 0.084, z - 0.201, 0.108, 0.092, 0.105, 0, k);
+      if (z < 6 && k === 1) {
+        bud(0xed4771, x + dx - 0.159, y + 0.181, z - 0.243, 0.095, 0.096, 0.094, 0.41, k);
+        bud(leaf[1], x + dx + 0.039, y - 0.062, z - 0.193, 0.068, 0.195, 0.069, 0.23, 0, -0.22);
+      }
       if (!phone && k % 2 === 0) bud(leaf[0], x + dx, y - 0.05, z - 0.17, 0.075, 0.26, 0.08, 0, 0, 0.23);
     }
   }
@@ -213,8 +228,6 @@ export function marketDetail(scene: T.Scene, phone: boolean) {
         for (const side of [-1, 1]) {
           const panel = center + side * 0.808;
           box(trim, panel, y, 6.85, 0.293, 1.57, 0.076);
-          if (!phone)
-            for (let k = -3; k <= 3; k++) box(ink, panel, y + k * 0.192, 6.799, 0.24, 0.023, 0.042, -0.28);
         }
       }
       box(cream, x, y - 0.815, 6.508, 5.84, 0.119, 0.972);
@@ -266,7 +279,7 @@ export function marketDetail(scene: T.Scene, phone: boolean) {
       box(clay, x - 1.8, eave + 1.982, 10.38, 0.723, 0.14, 0.73);
     }
 
-    // Break the dark hotel ribbon into rooms, some lit, and add balcony rails and sunshades.
+    // Mullions sit just in front of the glass. The facade atlas supplies the individual rooms.
     for (let level = 0, y = 2; y < hotel; y += 2.8, level++) {
       const visible = y > height - 0.5;
       if (phone && !visible) continue;
@@ -274,8 +287,6 @@ export function marketDetail(scene: T.Scene, phone: boolean) {
       for (let j = -2; j <= 2; j++) {
         const px = x + j * 1.335;
         box(cream, px + 0.629, y, face, 0.059, 1.215, 0.07);
-        if ((level * 2 + i + j + 3) % 4 === 0) light(0xffcb89, px, y, face, 1.103, 1.001, 0.038);
-        else if (!phone) box((j + level) % 2 ? 0x40777e : 0x5b9095, px, y, face, 1.121, 1.027, 0.036);
       }
       const sign = visible ? -1 : 1;
       box(ink, x, y + 0.154, 17 + sign * 3.271, 7.31, 0.047, 0.04);

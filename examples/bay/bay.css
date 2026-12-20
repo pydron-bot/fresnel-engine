@@ -328,3 +328,36 @@ body[data-waterfront] :is(#stick,#actions) {
 @media (min-width:700px) {
   #views { left: var(--left); transform: none; bottom:var(--bottom); }
 }
+
+/* Leave the steering wheel and instruments unobstructed. */
+body[data-cockpit] nav :is(#tour, #fly, #drive) {
+  display: none;
+}
+body[data-cockpit] nav {
+  left: auto;
+  right: var(--right);
+  transform: none;
+  padding: 0;
+}
+body[data-cockpit] #actions {
+  bottom: calc(var(--bottom) + 54px);
+}
+body[data-cockpit] #stick {
+  bottom: var(--bottom);
+}
+body[data-cockpit] :is(#walk, #camera) {
+  width: 78px;
+}
+@media (min-width: 660px) {
+  body[data-cockpit] nav {
+    right: calc(var(--right) + 88px);
+  }
+  body[data-cockpit] #actions {
+    bottom: var(--bottom);
+  }
+}
+@media (max-width: 359px) {
+  header strong {font-size: 17px;}
+  header {gap: 7px;}
+  #menu {padding: 0 10px;}
+}

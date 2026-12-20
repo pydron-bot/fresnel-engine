@@ -1,4 +1,6 @@
-# Fresnel 8.12 developer guide
+# Fresnel 8.13 developer guide
+
+[Cockpit](cockpit.md) · [Sky and rolling reflections](waterfront.md) · [Building materials](facades.md) · [Grove and terrain](highlands.md)
 
 [Waterfront views and probes](waterfront.md) · [Vehicles](bayCars.md) · [Market](marketDetail.md) · [Sailboats](sailboats.md)
 

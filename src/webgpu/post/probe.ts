@@ -1,7 +1,7 @@
 /**
  * A local reflection probe captures a scene into a cube map, then prefilters it by
  * roughness (PMREM) for use as the scene's environment. Pass a simplified scene
- * to bake once, as in Bay, or call step each frame for a rolling capture.
+ * to bake once or call step each frame for a rolling capture.
  * Rolling captures alternate work and idle frames, filtering after the sixth face.
  */
 import * as THREE from 'three/webgpu';
@@ -11,8 +11,13 @@ import { holdShadows } from '../core/world';
 export interface Probe {
   /** Bake the whole cube now at `at` and make it the scene's environment. */
   bake(renderer: THREE.WebGPURenderer, at: THREE.Vector3): void;
-  /** Draw the next face at `at`; after the sixth, prefilter and swap it in. */
-  step(renderer: THREE.WebGPURenderer, at: THREE.Vector3): void;
+  /** A rolling capture locks its origin until all faces have been filtered. Omit request
+   * for automatic updates, or pass true to start and false to only finish pending work. */
+  step(renderer: THREE.WebGPURenderer, at: THREE.Vector3, request?: boolean): void;
+  /** True from the first face until publication. */
+  readonly capturing: boolean;
+  /** Number of complete, prefiltered environments, including synchronous bakes. */
+  readonly captures: number;
   /** The plaza's probe position. */
   home: THREE.Vector3;
   dispose(): void;
@@ -70,6 +75,8 @@ export function buildProbe(opts: ProbeOptions): Probe {
   for (const c of cube.children as THREE.Camera[]) c.layers.enable(1);
   let pmrem: THREE.PMREMGenerator | null = null;
   let envRT: THREE.RenderTarget | null = null;
+  const origin = new THREE.Vector3();
+  let captures = 0;
   let stage = 0; // 0..5 = draw face, 6 = run PMREM prefilter on its own frame (never stacked with a cube draw)
   let stepTick = 0;
   let lastCaptureTime = 0;
@@ -107,25 +114,28 @@ export function buildProbe(opts: ProbeOptions): Probe {
     // would redraw them all six times. Hold every shadow (CSM cascades included) without traversing the whole scene.
     const restoreShadows = holdShadows(scene);
     const cams = cube.children as THREE.PerspectiveCamera[], copies = copyCube.children as THREE.PerspectiveCamera[];
-    for (let i = from; i < to; i++) {
-      renderer.setRenderTarget(rawRT, i);
-      renderer.clear();
-      renderer.render(scene, cams[i]);
+    try {
+      for (let i = from; i < to; i++) {
+        renderer.setRenderTarget(rawRT, i);
+        renderer.clear();
+        renderer.render(scene, cams[i]);
+      }
+      for (let i = from; i < to; i++) {
+        renderer.setRenderTarget(cubeRT, i);
+        renderer.render(clampScene, copies[i]);
+      }
+    } finally {
+      renderer.xr.enabled = prevXr;
+      restoreShadows();
+      renderer.setRenderTarget(prevTarget, prevFace, prevMip);
+      if (su) {
+        su.showSunDisc.value = disc;
+        su.mieCoefficient.value = mie;
+      }
+      hideCap.forEach((o, i) => { o.visible = hideCapVis[i]; });
+      showCap.forEach((o, i) => { o.visible = showCapVis[i]; });
+      hide.forEach((o, i) => { o.visible = vis[i]; });
     }
-    for (let i = from; i < to; i++) {
-      renderer.setRenderTarget(cubeRT, i);
-      renderer.render(clampScene, copies[i]);
-    }
-    renderer.xr.enabled = prevXr;
-    restoreShadows();
-    renderer.setRenderTarget(prevTarget, prevFace, prevMip);
-    if (su) {
-      su.showSunDisc.value = disc;
-      su.mieCoefficient.value = mie;
-    }
-    hideCap.forEach((o, i) => { o.visible = hideCapVis[i]; });
-    showCap.forEach((o, i) => { o.visible = showCapVis[i]; });
-    hide.forEach((o, i) => { o.visible = vis[i]; });
   }
 
   function filter(renderer: THREE.WebGPURenderer): void {
@@ -133,10 +143,13 @@ export function buildProbe(opts: ProbeOptions): Probe {
     // Prefilter into the same target each time (no allocation per refresh).
     envRT = pmrem.fromCubemap(cubeRT.texture, envRT);
     scene.environment = envRT.texture;
+    captures++;
   }
 
   return {
     home: opts.home.clone(),
+    get capturing() { return stage !== 0; },
+    get captures() { return captures; },
     bake(renderer, at) {
       draw(renderer, at, 0, 6);
       filter(renderer);
@@ -145,23 +158,26 @@ export function buildProbe(opts: ProbeOptions): Probe {
       lastCapturePos.copy(at);
       lastCaptureTime = performance.now();
     },
-    step(renderer, at) {
+    step(renderer, at, request) {
       const now = performance.now();
       // When stationary, hold the freshly baked probe for 550 ms before starting the next rolling refresh
       // (eliminates constant 7 ms PMREM stalls every 6 frames on static cameras while still catching drifting clouds/boat).
-      if (stage === 0 && at.distanceToSquared(lastCapturePos) < 0.12 && now - lastCaptureTime < 550) {
+      if (stage === 0 && (request === false ||
+          (request === undefined && at.distanceToSquared(lastCapturePos) < 0.12 && now - lastCaptureTime < 550))) {
         return;
       }
       // Pace rolling live updates to 1 stage every 2 frames (~4.3 Hz full cube refresh) and run PMREM on stage 6 alone.
+      if (stage === 0 && request === true) stepTick = 1;
       stepTick++;
       if ((stepTick & 1) === 1) return;
       if (stage < 6) {
-        draw(renderer, at, stage, stage + 1);
+        if (stage === 0) origin.copy(at);
+        draw(renderer, origin, stage, stage + 1);
         stage++;
       } else {
         filter(renderer);
         stage = 0;
-        lastCapturePos.copy(at);
+        lastCapturePos.copy(origin);
         lastCaptureTime = now;
       }
     },

@@ -26,6 +26,7 @@
       <button id="nextView" aria-label="Next viewpoint">›</button>
     </div>
     <div id="actions">
+      <button id="camera" hidden>Cockpit</button>
       <button id="compare" hidden aria-pressed="true">Wet film</button>
       <button id="slow" aria-pressed="false" aria-label="Half speed">1×</button>
       <button id="replay">↻ Replay</button>
@@ -50,6 +51,13 @@
         <button id="coupe">Coupé</button><button id="market">Market</button>
         <button id="marina">Marina</button><button id="beacon">Beacon</button>
       </div>
+      <div class="row">
+        <button id="facades">Façades</button><button id="sundown">Sundown</button><button id="grove">Grove</button>
+      </div>
+      <div class="row">
+        <button id="cockpit">Drive from cockpit</button><button id="gloss">Changing light</button>
+      </div>
+      <label>Live reflections<input type="checkbox" id="live" /></label>
       <p>Drag to orbit. Use the arrows to change the view or Drive to take the coupé out.</p>
       <label>Adaptive quality<input type="checkbox" id="adaptive" /></label>
       <output id="budget"></output>

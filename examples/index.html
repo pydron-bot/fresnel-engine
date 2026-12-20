@@ -44,7 +44,16 @@
       .milestones span { color:#f7c882; font-size:12px; font-variant-numeric:tabular-nums; }
       .milestones a { display:block; flex:1; padding:14px 10px; text-decoration:none; color:#f6faff; font-size:14px; }
       .milestones a:hover { text-decoration:underline; }
-      @media (max-width: 480px) { .milestones ul {grid-template-columns:1fr 1fr} .milestones li {padding-left:8px;flex-wrap:wrap} .milestones a {font-size:13px;padding:13px 6px} .milestones li:nth-last-child(-n+3) {grid-column:1/-1} }
+      .milestones a { min-height:44px; }
+      .milestones a + a { border-left:1px solid #32465b; }
+      .milestones li:nth-child(-n+2) { border-color:#668ca1; background:#18354a; }
+      .milestones li:has(a + a) { grid-column:span 2; }
+      .milestones li:has(a + a) a { text-align:center; }
+      @media (max-width: 680px) {
+        .milestones ul { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        .milestones li { padding-left:8px; }
+        .milestones a { font-size:13px; padding:13px 6px; overflow-wrap:anywhere; }
+      }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
       .card {
         display: flex; flex-direction: column; justify-content: space-between;
@@ -117,7 +126,7 @@
       </header>
       <section class="bay" aria-labelledby="bay-title">
         <h2 id="bay-title">Fresnel Bay</h2>
-        <p>Walk the quay, drive the coast, then edit the district in Studio.</p>
+        <p>Drive the waterfront from the cockpit, fly through the alpine grove or watch the sun set over the marina.</p>
         <div class="actions">
           <a class="btn primary" href="./bay/index.html">Explore Fresnel Bay</a>
           <a class="btn" href="./bay/index.html?benchmark=1">Compare performance</a>
@@ -125,23 +134,25 @@
         </div>
       </section>
       <section class="milestones" id="milestones" aria-labelledby="milestone-title">
-        <h2 id="milestone-title">Explore the 8.1–8.9 releases</h2>
+        <h2 id="milestone-title">Explore the 8.x milestones</h2>
         <ul>
-          <li><span>8.1</span><a href="./bay/index.html?stop=promenade">Evening walk</a></li>
-          <li><span>8.2</span><a href="./studio/index.html?sample=gate">Visual rules</a></li>
-          <li><span>8.3</span><a href="./bay/index.html?stop=summit">North Ridge</a></li>
-          <li><span>8.4</span><a href="./bay/index.html?stop=damped">Damped comparison</a></li>
-          <li><span>8.5</span><a href="./bay/index.html?stop=walk">Break the gate</a></li>
-          <li><span>8.6</span><a href="./bay/index.html?stop=quality&amp;governor=1">Auto quality</a></li>
-          <li><span>8.7</span><a href="./bay/index.html?stop=rooms">Shared rooms</a></li>
-          <li><span>8.8</span><a aria-label="Curbside storm" href="./curbside-city/index.html?demo=auto&amp;view=chase&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Curbside storm</a><a aria-label="Tethered storm" href="./tethered/index.html?autoplay=1&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Tethered storm</a></li>
-          <li><span>8.9</span><a href="./bay/index.html?stop=planted">Balance shove</a><a href="./bay/index.html?stop=idle">Stand for 60 s</a></li>
-          <li><span>8.9.1</span><a href="./bay/index.html?stop=movement">Walk, jog &amp; stop</a></li>
-          <li><span>8.10</span><a href="./bay/index.html?stop=reflections">Rain on the quay · compare</a></li>
-          <li><span>8.11</span><a href="./bay/index.html?stop=step">Take a step</a><a href="./bay/index.html?stop=fall">Fall &amp; rise</a></li>
-          <li><span>8.11</span><a href="./bay/index.html?stop=trail">Tidewalk</a><a href="./bay/index.html?stop=portrait">Portrait</a></li>
+          <li><span>8.13</span><a href="./bay/index.html?stop=cockpit">Cockpit</a><a href="./bay/index.html?stop=gloss">Changing light</a></li>
+          <li><span>8.13</span><a href="./bay/index.html?stop=facades">Façades</a><a href="./bay/index.html?stop=grove">Grove</a><a href="./bay/index.html?stop=sundown">Sundown</a></li>
           <li><span>8.12</span><a href="./bay/index.html?stop=coupe">Coupé</a><a href="./bay/index.html?stop=market">Market</a></li>
           <li><span>8.12</span><a href="./bay/index.html?stop=marina">Marina</a><a href="./bay/index.html?stop=beacon">Beacon</a></li>
+          <li><span>8.11</span><a href="./bay/index.html?stop=step">Take a step</a><a href="./bay/index.html?stop=fall">Fall &amp; rise</a></li>
+          <li><span>8.11</span><a href="./bay/index.html?stop=trail">Tidewalk</a><a href="./bay/index.html?stop=portrait">Portrait</a></li>
+          <li><span>8.10</span><a href="./bay/index.html?stop=reflections">Rain on the quay · compare</a></li>
+          <li><span>8.9.1</span><a href="./bay/index.html?stop=movement">Walk, jog &amp; stop</a></li>
+          <li><span>8.9</span><a href="./bay/index.html?stop=planted">Balance shove</a><a href="./bay/index.html?stop=idle">Stand for 60 s</a></li>
+          <li><span>8.8</span><a aria-label="Curbside storm" href="./curbside-city/index.html?demo=auto&amp;view=chase&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Curbside storm</a><a aria-label="Tethered storm" href="./tethered/index.html?autoplay=1&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Tethered storm</a></li>
+          <li><span>8.7</span><a href="./bay/index.html?stop=rooms">Shared rooms</a></li>
+          <li><span>8.6</span><a href="./bay/index.html?stop=quality&amp;governor=1">Auto quality</a></li>
+          <li><span>8.5</span><a href="./bay/index.html?stop=walk">Break the gate</a></li>
+          <li><span>8.4</span><a href="./bay/index.html?stop=damped">Damped comparison</a></li>
+          <li><span>8.3</span><a href="./bay/index.html?stop=summit">North Ridge</a></li>
+          <li><span>8.2</span><a href="./studio/index.html?sample=gate">Visual rules</a></li>
+          <li><span>8.1</span><a href="./bay/index.html?stop=promenade">Evening walk</a></li>
         </ul>
       </section>
       <p class="sub">

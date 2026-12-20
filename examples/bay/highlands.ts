@@ -1,5 +1,18 @@
+import { fir, firMap, meadow, outcrop, ridgeMap, shadeField } from './ridgeDetail';
 import * as T from 'three/webgpu';
-import { attribute, cameraPosition, length, mix, positionWorld, smoothstep, texture, vec2, vec3 } from 'three/tsl';
+import {
+  attribute,
+  cameraPosition,
+  length,
+  mix,
+  normalLocal,
+  positionWorld,
+  smoothstep,
+  texture,
+  vec2,
+  vec3,
+  uniform,
+} from 'three/tsl';
 import {
   buildHighlandTile,
   highlandProfile,
@@ -29,24 +42,24 @@ export function highlands(scene: T.Scene, phone: boolean) {
   const ground = new T.MeshStandardNodeMaterial({ roughness: 1 });
   const distance = length(positionWorld.xz.sub(cameraPosition.xz));
   const haze = smoothstep(128, 378, distance);
-  // Two scales of the same seeded field break up the snow line and rocky slopes.
-  let seed = 831;
-  const grain = new T.DataTexture(
-    Uint8Array.from({ length: 128 * 128 }, () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) >>> 24),
-    128,
-    128,
-    T.RedFormat,
-  );
-  grain.wrapS = grain.wrapT = T.RepeatWrapping;
-  grain.minFilter = grain.magFilter = T.LinearFilter;
-  grain.needsUpdate = true;
+  // World-space textures stay aligned as tile edges are restitched and LODs change.
+  const grain = ridgeMap(phone);
+  const shade = shadeField(phone);
+  const contact = texture(shade.map, positionWorld.xz.sub(uniform(shade.origin)).div(shade.span)).r;
   const uv = positionWorld.xz.add(vec2(0.37, 0.23).mul(positionWorld.y));
-  const broad = texture(grain, uv.mul(0.0015)).r,
-    detail = texture(grain, uv.mul(0.009)).r;
-  const variation = broad.mul(0.7).add(detail.mul(0.3));
-  const snow = smoothstep(116, 123, positionWorld.y.add(variation.sub(0.5).mul(30)));
-  const stone = attribute('color', 'vec3').mul(variation.mul(0.85).add(0.52));
-  ground.colorNode = mix(mix(stone, vec3(0.83, 0.91, 0.98), snow), vec3(0.38, 0.51, 0.59), haze.mul(0.9));
+  const broad = texture(grain, uv.mul(0.017)).r,
+    detail = texture(grain, uv.mul(0.17));
+  const variation = broad.mul(0.62).add(detail.g.mul(0.38));
+  const slope = smoothstep(0.11, 0.34, normalLocal.y.oneMinus().add(broad.sub(0.5).mul(0.25)));
+  const snow = smoothstep(108, 120, positionWorld.y.add(variation.sub(0.5).mul(39)).sub(slope.mul(6)));
+  const stratum = texture(
+    grain,
+    vec2(positionWorld.x.add(positionWorld.z.mul(0.45)), positionWorld.y.mul(1.45)).mul(0.052),
+  ).b;
+  const stone = vec3(0.243, 0.218, 0.185).mul(stratum.mul(0.74).add(0.21).add(broad.mul(0.82)));
+  const soil = attribute('color', 'vec3').mul(mix(vec3(0.49, 0.53, 0.56), vec3(1.74, 1.25, 0.9), variation));
+  const base = mix(soil, stone, slope.mul(0.91)).mul(contact).mul(detail.a.mul(0.47).add(0.75));
+  ground.colorNode = mix(mix(base, vec3(0.83, 0.91, 0.98), snow), vec3(0.38, 0.51, 0.59), haze.mul(0.9));
   ground.maskNode = distance.lessThan(380);
   ground.name = 'Highland ridges';
   const sea = new T.Mesh(
@@ -59,22 +72,40 @@ export function highlands(scene: T.Scene, phone: boolean) {
   const scenery = new T.MeshStandardNodeMaterial({ roughness: 1 });
   scenery.maskNode = distance.lessThan(355);
   // At most four tiles are within the near radius (less than half a tile).
-  const trees = new T.InstancedMesh(
-    new T.ConeGeometry(1, 1, phone ? 4 : 6, 1, true),
-    scenery,
-    4 * profile.treesPerTile,
-  );
+  const atlas = firMap(phone);
+  const firMat = new T.MeshLambertNodeMaterial({ map: atlas, alphaTest: 0.37, side: T.DoubleSide });
+  firMat.maskNode = distance.lessThan(355);
+  const trees = new T.InstancedMesh(fir(phone ? 2 : 3, false), firMat, 4 * profile.treesPerTile);
   const rocks = new T.InstancedMesh(new T.OctahedronGeometry(1), scenery, 4 * profile.rocksPerTile);
   trees.name = 'Highland pines';
   rocks.name = 'Highland scree';
-  scene.add(trees, rocks);
+  const near = new T.MeshStandardMaterial({ roughness: 1, vertexColors: true, side: T.DoubleSide });
+  const branch = new T.InstancedMesh(fir(phone ? 4 : 6, true), firMat, phone ? 38 : 62);
+  const slabs = new T.InstancedMesh(outcrop(), near, phone ? 16 : 24);
+  const grass = meadow(phone);
+  branch.name = 'Highland firs';
+  slabs.name = 'Highland outcrops';
+  const batches = [trees, rocks, branch, slabs];
+  scene.add(...batches, grass.mesh);
   const matrix = new T.Matrix4(),
     scale = new T.Vector3(),
     tone = new T.Color();
-  const pine = new T.Color(0x173d36),
-    sage = new T.Color(0x83a63a);
-  function populate() {
-    trees.count = rocks.count = 0;
+  const pine = new T.Color(0x2d695c),
+    sage = new T.Color(0x97a546);
+  const front: T.Vector3 = new T.Vector3(Infinity, 0, 0);
+  function populate(eye: T.Vector3) {
+    front.copy(eye);
+    shade.reset(eye);
+    for (const group of batches) group.count = 0;
+    const neighbours: {
+      x: number;
+      y: number;
+      z: number;
+      size: number;
+      tint: number;
+      distance: number;
+      rock: boolean;
+    }[] = [];
     for (const { data, vegetation: v } of live.values()) {
       if (!v) continue;
       for (let i = 0; i < v.treeCount; i++) {
@@ -83,9 +114,15 @@ export function highlands(scene: T.Scene, phone: boolean) {
           z = v.trees[offset + 2],
           h = v.trees[offset + 3];
         const y = tileSurfaceY(data, x, z);
-        matrix.makeScale(h * 0.19, h, h * 0.19).setPosition(x, y + h * 0.4, z);
-        trees.setMatrixAt(trees.count, matrix);
-        trees.setColorAt(trees.count++, tone.lerpColors(pine, sage, v.trees[offset + 4]));
+        neighbours.push({
+          x,
+          y,
+          z,
+          size: h,
+          tint: v.trees[offset + 4],
+          distance: (eye.x - x) ** 2 + (eye.z - z) ** 2,
+          rock: false,
+        });
       }
       for (let i = 0; i < v.rockCount; i++) {
         const offset = i * 5,
@@ -93,15 +130,41 @@ export function highlands(scene: T.Scene, phone: boolean) {
           z = v.rocks[offset + 2],
           size = v.rocks[offset + 3];
         const y = tileSurfaceY(data, x, z);
-        matrix
-          .makeRotationY(v.rocks[offset + 4])
-          .scale(scale.set(size, size * 0.9, size * 0.57))
-          .setPosition(x, y, z);
-        rocks.setMatrixAt(rocks.count, matrix);
-        rocks.setColorAt(rocks.count++, tone.setHex(0x878075).multiplyScalar(0.7 + size * 0.075));
+        neighbours.push({
+          x,
+          y,
+          z,
+          size,
+          tint: v.rocks[offset + 4],
+          distance: (eye.x - x) ** 2 + (eye.z - z) ** 2,
+          rock: true,
+        });
       }
     }
-    for (const obj of [trees, rocks]) {
+    neighbours.sort((a, b) => a.distance - b.distance);
+    for (const { x, y, z, size, tint, distance, rock } of neighbours) {
+      const close = rock ? slabs : branch;
+      const detailed = distance < (phone ? 62 : 82) ** 2 && close.count < close.instanceMatrix.count;
+      const target = detailed ? close : rock ? rocks : trees;
+      if (rock) {
+        matrix
+          .makeRotationY(tint)
+          .scale(scale.set(size, size * 0.9, size * 0.57))
+          .setPosition(x, y, z);
+        tone.setHex(0x878075).multiplyScalar(0.7 + size * 0.075);
+      } else {
+        const width = size * (0.145 + tint * 0.097);
+        matrix
+          .makeRotationY(x * 1.17 + z * 3.2)
+          .scale(scale.set(width, size, width))
+          .setPosition(x, y, z);
+        tone.lerpColors(pine, sage, tint);
+      }
+      shade.stamp(x, z, rock ? size * 1.65 : size * 0.34);
+      target.setMatrixAt(target.count, matrix);
+      target.setColorAt(target.count++, tone);
+    }
+    for (const obj of batches) {
       obj.visible = obj.count > 0;
       obj.instanceMatrix.needsUpdate = true;
       if (obj.instanceColor) obj.instanceColor.needsUpdate = true;
@@ -138,10 +201,20 @@ export function highlands(scene: T.Scene, phone: boolean) {
     centerZ = Infinity,
     settled = false,
     disposed = false;
+  const lastGrass = new T.Vector3(Infinity, 0, 0);
+  function heightAt(x: number, z: number) {
+    const { tile, xHalf, z0 } = HIGHLANDS;
+    const entry = live.get(Math.floor((x + xHalf) / tile) + ',' + Math.floor((z - z0) / tile));
+    return entry ? tileSurfaceY(entry.data, x, z) : 0;
+  }
   function update(eye: T.Vector3) {
     if (disposed) return;
     sea.position.set(eye.x, -1.15, eye.z);
     sea.visible = Math.hypot(eye.x, eye.z) > 90;
+    if (lastGrass.distanceToSquared(eye) > 0.25) {
+      grass.fill(eye, heightAt);
+      lastGrass.copy(eye);
+    }
     if (settled && Math.hypot(eye.x - centerX, eye.z - centerZ) < 2) return;
     centerX = eye.x;
     centerZ = eye.z;
@@ -171,7 +244,10 @@ export function highlands(scene: T.Scene, phone: boolean) {
         if (spec.lod < coarse) settled = false;
       }
     }
-    if (!dirty) return;
+    if (!dirty) {
+      if (Math.hypot(eye.x - front.x, eye.z - front.z) > 7) populate(eye);
+      return;
+    }
     const neighbour = (x: number, z: number) => live.get(x + ',' + z)?.data.segments ?? 0;
     for (const { id, ix, iz } of wanted) {
       const { mesh, data } = live.get(id)!;
@@ -185,22 +261,19 @@ export function highlands(scene: T.Scene, phone: boolean) {
       geo.getAttribute('position').needsUpdate = true;
       geo.computeBoundingSphere();
     }
-    populate();
+    populate(eye);
+    grass.fill(eye, heightAt);
   }
   return {
     update,
     get count() {
       return live.size;
     },
-    heightAt(x: number, z: number) {
-      const { tile, xHalf, z0 } = HIGHLANDS;
-      const entry = live.get(Math.floor((x + xHalf) / tile) + ',' + Math.floor((z - z0) / tile));
-      return entry ? tileSurfaceY(entry.data, x, z) : 0;
-    },
+    heightAt,
     dispose() {
       disposed = true;
       for (const id of live.keys()) remove(id);
-      for (const obj of [trees, rocks]) {
+      for (const obj of [...batches, grass.mesh]) {
         obj.removeFromParent();
         obj.dispose();
         obj.geometry.dispose();
@@ -209,6 +282,11 @@ export function highlands(scene: T.Scene, phone: boolean) {
       sea.geometry.dispose();
       sea.material.dispose();
       grain.dispose();
+      grass.mesh.material.dispose();
+      near.dispose();
+      atlas.dispose();
+      shade.map.dispose();
+      firMat.dispose();
       ground.dispose();
       scenery.dispose();
     },

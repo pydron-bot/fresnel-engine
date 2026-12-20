@@ -28,7 +28,7 @@ function loft(rows: Point[][], flip = false) {
 }
 
 // One draw per finish. Paint, glass and lighting are independent of wheel motion.
-class Batch {
+export class Batch {
   private parts: T.BufferGeometry[] = [];
   add(g: T.BufferGeometry, tint = 0xffffff) {
     if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
@@ -131,6 +131,22 @@ function section(z: number) {
   ];
   return { top, side };
 }
+/** Driver's view of the same fender crowns, without the solid shell under the glazing. */
+export function coupeBonnet() {
+  const rows: Point[][] = [];
+  for (let i = 0; i <= 24; i++) {
+    const { top } = section(0.74 + (1.47 * i) / 24);
+    rows.push([
+      ...top
+        .slice(1)
+        .reverse()
+        .map(([x, y, z]): Point => [-x, y, z]),
+      ...top,
+    ]);
+  }
+  return loft(rows);
+}
+
 function coachwork(paint: Batch, glass: Batch, trim: Batch, phone: boolean) {
   const zs = profile.map((p) => p[0]);
   for (let i = 1; i < profile.length; i++) {

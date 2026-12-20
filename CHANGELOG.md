@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.13.0
+
+### Inside the coupé and beyond the quay
+- Drive from the cockpit with working instruments. Tap Chase to switch cameras without leaving the car.
+- Watch sunset over the boats, then see the changing sky on the coupé. Reflections follow the car and respond to time and rain.
+- Inspect the flower shop’s masonry, shutters and illuminated windows. Fly through the grove above the bay to see the new pines, meadow and rocky slopes.
+
 ## 8.12.0
 
 ### North Quay by road and sea

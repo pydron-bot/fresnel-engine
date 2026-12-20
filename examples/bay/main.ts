@@ -10,7 +10,7 @@ import { pier } from './gate';
 import { highlands } from './highlands';
 import { highlandHeight } from '../../src/experimental/highlands';
 import { forest } from './forest';
-import { createCoast, computeSunDirection } from './coast';
+import { createCoast } from './coast';
 import * as T from 'three/webgpu';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
 import { collisionScene } from '../../src/experimental/hierarchy';
@@ -97,7 +97,7 @@ async function launch() {
   let completed: ReturnType<typeof comparisonRecord> | undefined;
   let measureWidth = 0,
     measureHeight = 0;
-  const photo = views.some((id) => id === stop);
+  const photo = views.some((id) => id === stop) || stop === 'cockpit' || stop === 'gloss';
   const harbour = await buildHarbour(scene, doc, project, phone, photo);
   function detail(enabled: boolean) {
     harbour.setDetail(enabled);
@@ -108,16 +108,29 @@ async function launch() {
   el('compare').onclick = () => detail(!harbour.detailed);
   input('detail').onchange = () => detail(input('detail').checked);
   const room = roomMarkers(scene);
-  const car = createTraffic(scene, phone);
+  const car = createTraffic(scene, phone, stop === 'cockpit');
   const people = createPeople(scene, phone);
   let view: ReturnType<typeof waterfrontView> | undefined;
   let probe: ReturnType<typeof quayProbe> | undefined;
-  // One capture for all waterfront views. Ordinary phone tours skip the probe.
+  let cockpit = false;
+  let grove = false;
+  const capturePoint = new T.Vector3();
   function illuminate() {
-    if (probe) return;
-    probe = quayProbe(doc, phone);
-    scene.environment = probe.bake(pipeline.renderer);
+    if (!probe) {
+      probe = quayProbe(doc, phone);
+      input('live').checked = true;
+    }
   }
+  input('live').onchange = () => {
+    if (input('live').checked) illuminate();
+  };
+  function setCockpit(active: boolean) {
+    cockpit = active;
+    document.body.toggleAttribute('data-cockpit', active);
+    car.setCockpit(active);
+    el('camera').textContent = active ? 'Chase' : 'Cockpit';
+  }
+  el('camera').onclick = () => setCockpit(!cockpit);
   let watchTrial = false;
   let focus: { x: number; z: number; id: string } | undefined;
   function followActor(id: string, origin: { x: number; z: number }, sideAngle: number) {
@@ -201,6 +214,7 @@ async function launch() {
   const trees = forest(scene, phone);
   const hills = highlands(scene, phone);
   const coast = createCoast(scene, camera, phone);
+  pipeline.attachSky(coast.lighting);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
   sun.position.set(-27, 32, -52);
   sun.castShadow = !phone;
@@ -217,9 +231,7 @@ async function launch() {
     hour = 17,
     rain = 0,
     day = 1;
-  const direction = new T.Vector3(),
-    dusk = new T.Color(0xffa364),
-    noon = new T.Color(0xfff3d6);
+  const direction = coast.lighting.sunDir;
   const initParam = (id: string, n: number, max: number) => {
     const v = Number(params.get(id) ?? n);
     return Number.isFinite(v) && v >= 0 && v <= max ? v : n;
@@ -277,6 +289,9 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    grove = false;
+    if (cockpit) setCockpit(false);
+    el('camera').hidden = next !== 'drive';
     if (view?.id === 'coupe') car.isolatePlayer(false);
     el('views').hidden = true;
     delete document.body.dataset.waterfront;
@@ -333,7 +348,7 @@ async function launch() {
       hour = view.hour;
       rain = view.rain;
       input('cycle').checked = false;
-      detail(id === 'market');
+      detail(id === 'market' || id === 'facades');
       illuminate();
       labels();
     };
@@ -364,6 +379,32 @@ async function launch() {
     input('cycle').checked = false;
     detail(true);
     el('compare').hidden = false;
+    labels();
+  };
+  el('cockpit').onclick = () => {
+    options.close();
+    travel('drive');
+    illuminate();
+    setCockpit(true);
+  };
+  el('gloss').onclick = () => {
+    el('coupe').click();
+    view?.orbit(-0.28, 0.11);
+    hour = 17.9;
+    input('live').checked = true;
+    input('cycle').checked = !reduced;
+    labels();
+  };
+  el('grove').onclick = () => {
+    options.close();
+    travel('fly');
+    grove = true;
+    eye.set(-486, 84, 649);
+    yaw = -0.44;
+    pitch = 0.075;
+    hour = 8.6;
+    rain = 0;
+    input('cycle').checked = false;
     labels();
   };
   el('summit').onclick = () => {
@@ -451,6 +492,9 @@ async function launch() {
   input('tier').value = pipeline.tier;
   input('tier').onchange = () => {
     params.delete('resume');
+    if (cockpit) params.set('stop', 'cockpit');
+    else if (grove) params.set('stop', 'grove');
+    else if (view) params.set('stop', view.id);
     params.set('tier', input('tier').value);
     location.search = params.toString();
   };
@@ -474,7 +518,14 @@ async function launch() {
       fall: people.fall(),
       focus: focus?.id,
       waterfront: view?.id,
+      cockpit,
+      grove,
       probe: probe?.size ?? 0,
+      captures: probe?.captures ?? 0,
+      probeX: probe?.position.x,
+      live: input('live').checked,
+      fog: coast.lighting.fogMul,
+      night: coast.lighting.night,
       dof: pipeline.settings.dof,
       playbackRate: focus && slow ? 0.5 : 1,
       open: gate.open,
@@ -555,6 +606,11 @@ async function launch() {
       return;
     }
     if (mode === 'drive') {
+      if (cockpit) {
+        car.cockpitCamera(camera);
+        eye.copy(camera.position);
+        return;
+      }
       const sin = Math.sin(car.yaw),
         cos = Math.cos(car.yaw);
       const ray = world.raycast3D(car.x, 1.4, car.z, -sin * 0.96, 0.28, cos * 0.96, 7.4);
@@ -590,7 +646,7 @@ async function launch() {
           clamp(eye.y + d * (v.up + v.y * Math.sin(pitch)), 0.45, 156),
           clamp(z, -90, 800),
         );
-      if (mode === 'fly' && eye.z > 70)
+      if (mode === 'fly' && eye.z > 70 && !grove)
         eye.y = Math.max(eye.y, highlandHeight(eye.x, eye.z) + 8 * T.MathUtils.smoothstep(eye.z, 70, 85));
       camera.position.copy(eye);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
@@ -658,7 +714,7 @@ async function launch() {
       camera.position.y = eye.y;
     }
     coast.update(dt, hour, rain);
-    computeSunDirection(hour, direction);
+    pipeline.godRaysStrength = coast.lighting.rays;
     day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
     // Use a tighter light frustum for close-ups and keep it fixed during
     // camera orbits. The two moving routes fit inside their own shadow bounds.
@@ -669,18 +725,23 @@ async function launch() {
       sun.shadow.normalBias = (0.026 * extent) / 45;
       sun.shadow.bias = (-0.00018 * extent) / 45;
     }
-    if (focus) {
+    if (grove) sun.target.position.copy(eye);
+    else if (focus) {
       const span = focus.id === 'trail' || focus.id === 'movement' ? 7 : 0;
       sun.target.position.set(focus.x + span, 0, focus.z);
     } else sun.target.position.set(0, 0, 0);
     sun.position.copy(direction).multiplyScalar(72).add(sun.target.position);
-    sun.color.copy(dusk).lerp(noon, T.MathUtils.smoothstep(direction.y, 0.1, 0.52));
+    sun.color.copy(coast.lighting.sunColor);
     sun.intensity = day * 3.15 * (1 - 0.78 * rain);
     sky.intensity = 0.42 + 1.43 * day * (1 - 0.26 * rain);
     sky.color.setRGB(0.21 + 0.75 * day, 0.34 + 0.62 * day, 0.68 + 0.32 * day);
     sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);
+    sky.color.lerp(coast.lighting.skyZenith, 0.28);
+    sky.groundColor.lerp(coast.lighting.skyHorizon, 0.35);
     car.setDaylight(day);
     if (probe) {
+      capturePoint.set(car.x, 1.3, car.z);
+      scene.environment = probe.update(pipeline.renderer, capturePoint, coast.lighting, input('live').checked);
       scene.environmentIntensity = (0.11 + 0.59 * day) * (1 - 0.36 * rain);
       sky.intensity *= 0.69;
     }
@@ -692,6 +753,9 @@ async function launch() {
     stop &&
     [
       ...views,
+      'cockpit',
+      'gloss',
+      'grove',
       'step',
       'fall',
       'trail',
@@ -774,8 +838,8 @@ async function launch() {
         el('benchmark').scrollIntoView({ block: 'center' });
       }
     } else if (frames === 1 && (!edited || project) && stop !== 'summit') message('');
-    if (frames % 15 === 0) {
-      el('location').textContent =
+    if (mode === 'drive' || frames % 15 === 0) {
+      const place =
         mode === 'drive'
           ? Math.round(Math.abs(car.speed) * 3.6) + ' KM/H'
           : eye.z > 20
@@ -785,6 +849,9 @@ async function launch() {
               : eye.z < -9
                 ? 'THE SOUND'
                 : 'NORTH QUAY';
+      if (el('location').textContent !== place) el('location').textContent = place;
+    }
+    if (frames % 15 === 0) {
       if (options.open) {
         const r = stats();
         el('budget').textContent = r.governor.enabled
