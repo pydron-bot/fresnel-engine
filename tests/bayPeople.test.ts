@@ -171,3 +171,31 @@ describe('bay people', () => {
     expect(() => people.dispose()).not.toThrow();
   });
 });
+
+it('moves one actor between step, fall, trail and flat pavement and releases the course', () => {
+  const scene = new THREE.Scene();
+  const people = createPeople(scene as unknown as Parameters<typeof createPeople>[0], true);
+  people.trial('step', false, 25, 0);
+  const actor = scene.getObjectByName('bay-balance-trial')!;
+  const shadows = actor.getObjectByName('Bay actor contact shadows')!;
+  for (let i = 0; i < 120; i++) people.update(1 / 30, 0, 0);
+  expect(people.report()).toMatchObject({ status: 'held', stepLanded: true });
+  expect(people.trialSeconds).toBe(4);
+  people.playFall(false);
+  for (let i = 0; i < 240; i++) people.update(1 / 30, 0, 0);
+  expect(people.fall()).toMatchObject({ down: true, recovered: false, assistJ: 0 });
+  expect(people.report()).toBeNull();
+  people.playTrail();
+  expect(shadows.visible).toBe(false);
+  expect(people.fall()).toBeNull();
+  expect(scene.getObjectByName('Bay · Tidewalk')).toBeTruthy();
+  for (let i = 0; i < 180; i++) people.update(1 / 30, 0, 0);
+  expect(people.trail()?.phase).toBe('Turn');
+  people.playMovement();
+  expect(people.trail()).toBeNull();
+  expect(scene.getObjectByName('bay-balance-trial')).toBe(actor);
+  expect(scene.getObjectByName('Bay · Tidewalk')).toBeUndefined();
+  expect(shadows.visible).toBe(true);
+  people.dispose();
+  expect(actor.parent).toBeNull();
+});

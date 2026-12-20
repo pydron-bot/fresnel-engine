@@ -120,7 +120,35 @@ try {
   assert.equal(forward.impulseNs, 16);
   assert.equal(forward.pushAngle, 0);
   assert.equal(forward.status, 'held');
+  await page.tap('#menu');
+  await page.selectOption('#impulse', '25');
+  await page.tap('#step');
+  await page.waitForFunction(() => window.__fresnel.stats().trialSeconds >= 3.1);
+  const step = (await state()).trial;
+  assert.equal(step.status, 'held');
+  assert.ok(step.stepLanded && step.stepDistance > 0.15 && step.assistJ === 0);
+  await shot('step');
+  await page.tap('#slow');
+  assert.equal((await state()).playbackRate, 0.5);
+  await page.tap('#slow');
+  await launch('fall');
+  await page.waitForFunction(() => window.__fresnel.stats().fall?.down);
+  await shot('down');
+  await page.waitForFunction(() => window.__fresnel.stats().fall?.recovered);
+  assert.ok((await state()).fall.assistJ > 0);
+  await shot('rise');
+  await launch('portrait');
+  assert.equal((await state()).dof, phone ? 'off' : 'cinematic bokeh');
+  await shot('portrait');
+  await launch('trail');
+  assert.equal((await state()).dof, 'off');
+  for (const phase of ['Stairs', 'Turn', 'Ramp', 'Flagstones', 'Standing']) {
+    await page.waitForFunction((phase) => window.__fresnel.stats().trail?.phase === phase, phase);
+    await shot(phase);
+  }
+  assert.ok((await state()).trail.done);
   await launch('movement');
+  assert.equal((await state()).trail, null);
   await page.waitForFunction(() => window.__fresnel.stats().movement?.phase === 'Jog');
   await shot('jog');
   await page.waitForFunction(() => window.__fresnel.stats().movement?.done);

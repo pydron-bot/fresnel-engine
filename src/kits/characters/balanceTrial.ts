@@ -2,7 +2,7 @@ import { Vector3 } from 'three';
 import { ARTICULATED_BODY as B, ArticulatedHumanoid } from '../../physics/articulatedBody';
 import { DmsSupervisor } from '../../physics/dmsSupervisor';
 
-export type BalanceTrialMode = 'learned' | 'baseline' | 'planted';
+export type BalanceTrialMode = 'learned' | 'baseline' | 'planted' | 'step';
 export type BalanceTrialStatus = 'running' | 'held' | 'fell' | 'unstable' | 'assisted';
 
 export interface BalanceTrialReport {
@@ -13,6 +13,11 @@ export interface BalanceTrialReport {
   impulseNs: number;
   pushAngle: number;
   dampingScale: number;
+  /** Foot commanded to swing, or null if stepping was not triggered. */
+  stepFoot: 'left' | 'right' | null;
+  /** Signed first touchdown distance along the facing axis (m). Zero before landing. */
+  stepDistance: number;
+  stepLanded: boolean;
   minHeight: number;
   balanceState: DmsSupervisor['balance']['state'];
   /** Current absolute chest tilt from vertical. */
@@ -46,7 +51,7 @@ const plane = { heightAt: () => 0, groundFriction: 0.9 };
 /**
  * Side-by-side fixture for an unassisted standing response on flat ground.
  * Stock and damped use the same learned policy. Planted drives relative joint angles
- * from body motion and foot contact. Use impulseNs = 0 for quiet standing.
+ * from body motion and foot contact. Step also permits one protective stride. Use impulseNs = 0 for quiet standing.
  * The character faces +Z in local space. Angle in radians from +Z toward +X.
  * One test instance per attempt. Never restart a fallen rig in a scored episode.
  */
@@ -56,7 +61,7 @@ export function createBalanceTrial(
   pushAngle = Math.PI / 2,
   durationSeconds = 3,
 ) {
-  if (mode !== 'learned' && mode !== 'baseline' && mode !== 'planted')
+  if (mode !== 'learned' && mode !== 'baseline' && mode !== 'planted' && mode !== 'step')
     throw new RangeError('Unknown balance trial mode');
   if (!Number.isFinite(impulseNs) || impulseNs < 0 || impulseNs > 100 || !Number.isFinite(pushAngle))
     throw new RangeError('Expected a 0–100 N·s impulse and finite angle');
@@ -67,8 +72,9 @@ export function createBalanceTrial(
   const rig = new ArticulatedHumanoid(undefined, { dampingScale });
   rig.resetStanding();
   const supervisor = new DmsSupervisor(rig, {
-    useLearnedBalance: mode !== 'planted',
-    usePlantedBalance: mode === 'planted',
+    useLearnedBalance: mode === 'learned' || mode === 'baseline',
+    usePlantedBalance: mode === 'planted' || mode === 'step',
+    allowProtectiveStep: mode === 'step',
     balance: { assist: 0 },
     autoGetUp: false,
     getUpAssist: 0,
@@ -102,6 +108,8 @@ export function createBalanceTrial(
     direction = 0,
     previousRoll = 0;
   let doubleSupport = false;
+  let stepFoot: BalanceTrialReport['stepFoot'] = null;
+  let stepDistance = 0;
   let scored: BalanceTrialReport | undefined;
   let live = false,
     extraTicks = 0;
@@ -109,6 +117,10 @@ export function createBalanceTrial(
     if (ticks === PUSH) rig.applyImpulseAtBody(B.CHEST, impulse);
     supervisor.step(1 / HZ, plane);
     rig.computeSensors(sensors);
+    // Keep the first touchdown even if a later fall exits the balance behavior.
+    const step = supervisor.protectiveStep;
+    stepFoot ??= step.foot;
+    if (step.landed && !stepDistance) stepDistance = step.distance;
     minHeight = Math.min(minHeight, sensors.pelvisHeight);
     fell ||= minHeight < 0.5 || supervisor.balance.state === 'fallen';
     assisted ||= !zero(assist.work) || !zero(assist.linearImpulse) || !zero(assist.angularImpulse);
@@ -192,7 +204,8 @@ export function createBalanceTrial(
     if (scored) return { ...scored, stability: scored.stability && { ...scored.stability } };
     const result = status(),
       elapsed = ticks / HZ;
-    const profile = mode === 'planted' ? 'Planted' : mode === 'learned' ? 'Damped' : 'Stock';
+    const profile =
+      mode === 'step' ? 'Step' : mode === 'planted' ? 'Planted' : mode === 'learned' ? 'Damped' : 'Stock';
     const leanDegrees = (Math.acos(Math.max(-1, Math.min(1, upright))) * 180) / Math.PI;
     const outcome = result === 'running' ? elapsed.toFixed(1) + ' s' : result;
     const label =
@@ -201,6 +214,7 @@ export function createBalanceTrial(
       impulseNs.toFixed(0) +
       ' N·s · ' +
       outcome +
+      (stepDistance ? ' · ' + Math.round(Math.abs(stepDistance) * 100) + ' cm' : '') +
       ' · ' +
       leanDegrees.toFixed(1) +
       '° · ' +
@@ -214,6 +228,9 @@ export function createBalanceTrial(
       impulseNs,
       pushAngle,
       dampingScale,
+      stepFoot,
+      stepDistance,
+      stepLanded: stepDistance !== 0,
       minHeight,
       leanDegrees,
       supportTransitions,

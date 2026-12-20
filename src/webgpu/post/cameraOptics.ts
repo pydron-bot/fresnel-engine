@@ -93,7 +93,8 @@ export class CinematicDofNode extends THREE.TempNode {
     const signedCocAt = (pUv: N): N => {
       const d = this.depthTex.sample(pUv).r;
       const z = getViewPosition(pUv, select(d.greaterThanEqual(1.0), float(0.9999), d), this.uProjInv).z.negate();
-      const focusDist = max(this.uFocus, float(1.0));
+      // Allow sub-metre focus for close portraits and small objects.
+      const focusDist = max(this.uFocus, float(0.1));
       const apScale = float(0.16).div(max(this.uFstop, float(1.2)));
       const raw = z.sub(focusDist).div(max(z, float(0.4))).mul(apScale).mul(16.0);
       return clamp(raw, -1.0, 1.0);
@@ -177,7 +178,8 @@ export class CinematicDofNode extends THREE.TempNode {
       }
       const g = gatherTex.toVar();
       // Slight out-of-focus full-res preserve band keeps near-focused edges razor sharp
-      const blend = smoothstep(0.05, 0.26, g.a);
+      // Limit the half-resolution blur at sharp silhouettes using the full-resolution depth.
+      const blend = smoothstep(0.05, 0.26, min(g.a, abs(coc)));
       return vec4(mix(c0, g.rgb, blend), 1.0);
     })();
   }

@@ -59,7 +59,7 @@ async function launch() {
     tier,
     governor: { enabled: adaptive, targetMs: 18, lowWatermark: 0.96, minScale: 0.52 },
     container: el('view'),
-    settings: { lens: false, grade: 'vivid' },
+    settings: { lens: false, grade: 'vivid', dofFstop: 5.6 },
     maxPixelRatioByTier: { phone: 1.2, low: 1.4 },
     onFatal: (s) => message(s, 0),
   });
@@ -111,12 +111,31 @@ async function launch() {
   let focus: { x: number; z: number; id: string } | undefined;
   function followActor(id: string, origin: { x: number; z: number }, sideAngle: number) {
     focus = { ...origin, id };
-    document.body.dataset.actor = 'true';
+    document.body.dataset.actor = id;
     yaw = sideAngle;
     pitch = -0.19;
   }
+  let slow = false;
+  el('slow').onclick = () => {
+    slow = !slow;
+    el('slow').setAttribute('aria-pressed', String(slow));
+    el('slow').textContent = slow ? '½×' : '1×';
+  };
   el('replay').onclick = () => {
     if (focus) el(focus.id).click();
+  };
+  el('trail').onclick = () => {
+    options.close();
+    travel('fly');
+    people.playTrail();
+    followActor('trail', people.trail()!, 0.36);
+  };
+  el('fall').onclick = () => {
+    options.close();
+    travel('fly');
+    people.playFall(input('lift').checked);
+    followActor('fall', movementStart, -0.29);
+    pitch = -0.27;
   };
   el('movement').onclick = () => {
     options.close();
@@ -124,16 +143,21 @@ async function launch() {
     people.playMovement();
     followActor('movement', movementStart, -0.64);
   };
-  for (const id of ['stock', 'damped', 'planted', 'idle']) {
+  for (const id of ['stock', 'damped', 'planted', 'idle', 'step', 'portrait']) {
     el(id).onclick = () => {
       options.close();
       travel('fly');
-      const profile = id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted';
+      const profile =
+        id === 'step' ? 'step' : id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted';
       const impulse = Number((el('impulse') as HTMLSelectElement).value);
       const angle = (Number((el('pushDirection') as HTMLSelectElement).value) * Math.PI) / 180;
-      const p = people.trial(profile, id === 'idle', impulse, angle);
-      followActor(id, p, 0);
-      watchTrial = true;
+      const p = people.trial(profile, id === 'idle' || id === 'portrait', impulse, angle);
+      followActor(id, p, id === 'step' ? -1.21 : id === 'portrait' ? 0.41 : 0);
+      if (id === 'portrait') {
+        pitch = -0.04;
+        pipeline.setDof(1, 0.74);
+      }
+      watchTrial = id !== 'portrait';
     };
   }
   el('reaction').onclick = () => {
@@ -244,6 +268,7 @@ async function launch() {
   function travel(next: string) {
     el('compare').hidden = true;
     watchTrial = false;
+    if (focus?.id === 'portrait') pipeline.setDof(0);
     focus = undefined;
     delete document.body.dataset.actor;
     people.stopTrial();
@@ -409,6 +434,11 @@ async function launch() {
       trial: people.report(),
       trialSeconds: people.trialSeconds,
       movement: people.movement(),
+      trail: people.trail(),
+      fall: people.fall(),
+      focus: focus?.id,
+      dof: pipeline.settings.dof,
+      playbackRate: focus && slow ? 0.5 : 1,
       open: gate.open,
       fragments: gate.fragments,
       awake: gate.awake,
@@ -526,18 +556,31 @@ async function launch() {
       hour = (hour + dt * 0.3) % 24;
       if (frames % 10 === 0) labels();
     }
-    people.update(dt, eye.x, eye.z);
+    people.update(focus && slow ? dt * 0.5 : dt, eye.x, eye.z);
     if (focus) {
-      const gait = people.movement();
+      const trail = people.trail();
+      const fall = people.fall();
+      const portrait = focus.id === 'portrait';
+      const gait = trail ?? people.movement();
       // Leave clearance for a forward foot swing above the bottom navigation on short displays.
       const compact = window.innerHeight <= 420;
-      const distance = (gait ? 3.12 : 3.02) + (compact ? 0.38 : 0);
+      const distance = portrait ? 0.82 : (fall ? 3.6 : gait ? 3.12 : 3.02) + (compact ? 0.38 : 0);
+      if (fall) {
+        const smooth = 1 - Math.exp(-6 * dt);
+        focus.x += (movementStart.x + fall.z - focus.x) * smooth;
+        focus.z += (movementStart.z - fall.x - focus.z) * smooth;
+        const label = fall.phase + ' · 52 N·s · ' + Math.round(fall.assistJ) + ' J assist';
+        if (el('balance').textContent !== label) {
+          el('balance').textContent = label;
+          message(label, fall.recovered ? 4500 : 0);
+        }
+      }
       // Follow the route, never the vertical motion of the actor's head or pelvis.
       const horizontal = distance * Math.cos(pitch);
       eye.set(
-        focus.x + (gait?.distance ?? 0) - horizontal * Math.sin(yaw),
-        (compact ? 0.84 : 0.925) - distance * Math.sin(pitch),
-        focus.z + horizontal * Math.cos(yaw),
+        (trail?.x ?? focus.x + (gait?.distance ?? 0)) - horizontal * Math.sin(yaw),
+        (portrait ? 1.56 : fall ? 0.8 : compact ? 0.84 : 0.925) + (trail?.y ?? 0) - distance * Math.sin(pitch),
+        (trail?.z ?? focus.z) + horizontal * Math.cos(yaw),
       );
       camera.position.copy(eye);
       camera.rotation.set(pitch, -yaw, 0, 'YXZ');
@@ -572,7 +615,20 @@ async function launch() {
     coast.update(dt, hour, rain);
     computeSunDirection(hour, direction);
     day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
-    sun.position.copy(direction).multiplyScalar(72);
+    // Use a tighter light frustum for close-ups and keep it fixed during
+    // camera orbits. The two moving routes fit inside their own shadow bounds.
+    const extent = focus ? (focus.id === 'portrait' ? 6 : 17) : 45;
+    if (sun.shadow.camera.right !== extent) {
+      Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent });
+      sun.shadow.camera.updateProjectionMatrix();
+      sun.shadow.normalBias = (0.026 * extent) / 45;
+      sun.shadow.bias = (-0.00018 * extent) / 45;
+    }
+    if (focus) {
+      const span = focus.id === 'trail' || focus.id === 'movement' ? 7 : 0;
+      sun.target.position.set(focus.x + span, 0, focus.z);
+    } else sun.target.position.set(0, 0, 0);
+    sun.position.copy(direction).multiplyScalar(72).add(sun.target.position);
     sun.color.copy(dusk).lerp(noon, T.MathUtils.smoothstep(direction.y, 0.1, 0.52));
     sun.intensity = day * 3.15 * (1 - 0.78 * rain);
     sky.intensity = 0.42 + 1.43 * day * (1 - 0.26 * rain);
@@ -580,10 +636,25 @@ async function launch() {
     sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);
     harbour.update(time, rain, day);
   }
+  if (stop === 'step') input('pushDirection').value = '0';
   // Resolve the showcase links through the same controls as an interactive visit.
   if (
     stop &&
-    ['reflections', 'promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'movement', 'walk'].includes(stop)
+    [
+      'step',
+      'fall',
+      'trail',
+      'portrait',
+      'reflections',
+      'promenade',
+      'summit',
+      'stock',
+      'damped',
+      'idle',
+      'planted',
+      'movement',
+      'walk',
+    ].includes(stop)
   )
     el(stop).click();
   if (stop === 'rooms' || stop === 'quality') {

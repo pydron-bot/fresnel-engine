@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.11.0
+
+### Protective steps and Tidewalk
+- Try a physical recovery step, then a stronger shove with an optional assisted get-up. Tap 1× to watch at half speed.
+- Walk up five stairs, turn, slow down a ramp and stop beyond uneven flagstones. Use createRouteLocomotion to plan footsteps on a custom path.
+- Orbit the athlete in Portrait to inspect the new face, hair, textured clothing and footwear. Soft shadows follow the body during a fall. Cinematic depth of field now supports focus closer than one metre.
+
 ## 8.10.0
 
 ### Rain on the quay

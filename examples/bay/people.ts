@@ -8,6 +8,8 @@
  * Strict TypeScript, named exports, no `any`, Three.js r186 via `three/webgpu`, Y up.
  */
 import * as T from 'three/webgpu';
+import { createTrail } from './trail';
+import { createFallRecovery } from '../../src/kits/characters/fallRecovery';
 import { createMovement } from './movement';
 import { footShadows } from './footShadows';
 import { addCharacterDetail } from './characterDetail';
@@ -41,6 +43,10 @@ export interface PeopleController {
   readonly reacting: number;
   shove(): void;
   playMovement(): void;
+  playTrail(): void;
+  trail(): ReturnType<ReturnType<typeof createTrail>['report']> | null;
+  playFall(assist: boolean): void;
+  fall(): ReturnType<ReturnType<typeof createFallRecovery>['report']> | null;
   movement(): ReturnType<ReturnType<typeof createMovement>['report']> | null;
   readonly trialSeconds: number;
   /** Planted trials keep simulating after scoring. Historical profiles freeze for comparison. */
@@ -292,6 +298,8 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
   let activeTrial: ReturnType<typeof createBalanceTrial> | null = null;
   let trialRig: HumanoidRig | undefined;
   let keepMoving = false;
+  let trail: ReturnType<typeof createTrail> | undefined;
+  let fall: ReturnType<typeof createFallRecovery> | undefined;
   let motion: ReturnType<typeof createMovement> | undefined;
   let contacts: ReturnType<typeof footShadows> | undefined;
   const trialGroup = new T.Group();
@@ -382,6 +390,12 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
       activeTrial.update(safeDt, keepMoving);
       activeTrial.pose(trialRig.bones);
       contacts?.update();
+    } else if (trail) {
+      trail.update(safeDt);
+    } else if (fall && trialRig) {
+      fall.update(safeDt);
+      fall.pose(trialRig.bones);
+      contacts?.update();
     } else if (motion && !motion.report().done) {
       motion.update(safeDt);
       trialGroup.position.x = movementStart.x + motion.report().distance;
@@ -465,6 +479,10 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     return nearest;
   };
   function stopTrial() {
+    fall = undefined;
+    trail?.dispose();
+    trail = undefined;
+    contacts?.setVisible(true);
     motion?.dispose();
     motion = undefined;
     scene.remove(trialGroup);
@@ -487,11 +505,26 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     // East jetty, on the 3 cm deck boards, away from passing traffic.
     trialGroup.position.set(20, 0.03, -14);
     trialGroup.rotation.y = 0;
-    keepMoving = mode === 'planted';
+    keepMoving = mode === 'planted' || mode === 'step';
     activeTrial = quiet ? createBalanceTrial(mode, 0, Math.PI / 2, 60) : createBalanceTrial(mode, impulse, angle);
     activeTrial.pose(actor.bones);
     contacts?.update();
     return { x: trialGroup.position.x, z: trialGroup.position.z };
+  };
+  const playTrail = () => {
+    if (disposed) return;
+    const actor = showActor();
+    contacts?.setVisible(false);
+    trail = createTrail(scene, trialGroup, actor, asset, phone);
+  };
+  const playFall = (assist: boolean) => {
+    if (disposed) return;
+    const actor = showActor();
+    trialGroup.position.set(movementStart.x, 0, movementStart.z);
+    trialGroup.rotation.y = Math.PI / 2;
+    fall = createFallRecovery(assist);
+    fall.pose(actor.bones);
+    contacts?.update();
   };
   const playMovement = () => {
     if (disposed) return;
@@ -575,6 +608,10 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     shove,
     trial,
     playMovement,
+    playTrail,
+    trail: () => trail?.report() ?? null,
+    playFall,
+    fall: () => fall?.report() ?? null,
     movement: () => motion?.report() ?? null,
     get trialSeconds() {
       return activeTrial?.simulatedSeconds ?? 0;

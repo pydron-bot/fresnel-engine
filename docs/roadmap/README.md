@@ -1,4 +1,6 @@
-# Fresnel 8.10 developer guide
+# Fresnel 8.11 developer guide
+
+[Protective step](stepRecovery.md) · [Fall and rise](fall.md) · [Walking on terrain](trail.md) · [Athlete detail](characterDetail.md)
 
 [Wet surfaces and Render Lab](rain.md)
 

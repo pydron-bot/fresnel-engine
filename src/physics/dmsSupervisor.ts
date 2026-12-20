@@ -214,6 +214,8 @@ export interface DmsSupervisorConfig {
   useLearnedBalance: boolean;
   /** Flat-ground double support, without stepping or root assistance. Learned balance takes priority when enabled. */
   usePlantedBalance?: boolean;
+  /** Permit one physical fore/aft step per planted balance episode. Default false. */
+  allowProtectiveStep?: boolean;
   /**
    * Use the learned neural get-up controller (`DmsLearnedGetUpController`, R3.2) inside `getUp`:
    * strictly zero external assist from squat/kneel (`pelvisHeight >= 0.42 m`) and at most a small
@@ -389,7 +391,7 @@ class BalanceBehavior implements DmsBehavior {
   mask: number = DMS_REGION.FULL;
   active = true;
   elapsed = 0;
-  private readonly planted = new PlantedBalance();
+  readonly planted = new PlantedBalance();
   private learnedRecoverTime = 0;
   private readonly vUp = new THREE.Vector3();
 
@@ -436,7 +438,7 @@ class BalanceBehavior implements DmsBehavior {
         const groundAt = env.boxes?.length ? (x: number, z: number) => dmsGroundHeightAt(env, x, z, pelvisY + 0.3) : env.heightAt;
         this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, groundAt);
       } else {
-        this.planted.update(ctx.rig, ctx.sensors, ctx.balance.config.desiredYaw, dt);
+        this.planted.update(ctx.rig, ctx.sensors, ctx.balance.config.desiredYaw, dt, this.config.allowProtectiveStep);
       }
       const pelvis = ctx.rig.bodies[B.PELVIS];
       const chest = ctx.rig.bodies[B.CHEST];
@@ -453,7 +455,7 @@ class BalanceBehavior implements DmsBehavior {
         this.learnedRecoverTime = 0;
         ctx.balance.state = 'fallen';
         ctx.balance.performance = 'failed';
-        const profile = this.config.useLearnedBalance ? 'learned' : 'planted';
+        const profile = this.config.useLearnedBalance ? 'learned' : this.config.allowProtectiveStep ? 'step' : 'planted';
         ctx.balance.lastReason =
           pelvisH < 0.50
             ? `${profile} balance fell: pelvis height ${pelvisH.toFixed(2)} m < 0.50 m`
@@ -1931,6 +1933,15 @@ export class DmsSupervisor {
     // Settings changed in `tunables` survive: re-apply them over the defaults just restored.
     this.tunables.reapply();
     this.syncEvents('resetCharacterState');
+  }
+
+  /** Measured touchdown displacement in metres along the original facing direction. */
+  get protectiveStep(): {
+    readonly foot: 'left' | 'right' | null;
+    readonly landed: boolean;
+    readonly distance: number;
+  } {
+    return this.bBalance.planted.step.telemetry;
   }
 
   /** Whether the zero-assist learned neural balance controller (R3) is driving `balance`. */

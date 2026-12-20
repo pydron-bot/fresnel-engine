@@ -2,6 +2,15 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Protective steps, falls and Tidewalk · 8.11.0
+
+[Step](https://deeek.org/fresnel-engine/bay/index.html?stop=step) · [Fall](https://deeek.org/fresnel-engine/bay/index.html?stop=fall) · [Tidewalk](https://deeek.org/fresnel-engine/bay/index.html?stop=trail) · [Portrait](https://deeek.org/fresnel-engine/bay/index.html?stop=portrait)
+
+- [Stepping](docs/roadmap/stepRecovery.md) held 55 of 128 pushes with zero external assistance. The planted profile held 47. The single fore/aft step still fails under strong sideways pushes.
+- [Knockdown](docs/roadmap/fall.md) uses the same rig for the stumble, fall and assisted rise. Removing the lift left the character on the ground in testing.
+- [Route locomotion](docs/roadmap/trail.md) plans foot placement across the 13.92 m course with animation and inverse kinematics. Autonomous physical walking is still open.
+- The [featured athlete](docs/roadmap/characterDetail.md) uses local fabric textures and more detailed geometry on both tiers. Games and crowd meshes retain their current assets.
+
 ## Wet surfaces · 8.10.0
 
 [Compare finishes](https://deeek.org/fresnel-engine/bay/index.html?stop=reflections) at the same camera angle. The new [shader feature](docs/roadmap/rain.md) uses the Render Lab ripple function, porous darkening and analytic sky and lamp highlights. It is opt-in on all tiers.

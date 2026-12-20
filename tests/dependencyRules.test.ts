@@ -87,6 +87,8 @@ const KIT_VEHICLES = new Set([
 const KIT_CHARACTERS = new Set([
   'kits/characters/index.ts',
   'kits/characters/balanceTrial.ts',
+  'kits/characters/routeLocomotion.ts',
+  'kits/characters/fallRecovery.ts',
   'assets/characterBatch.ts',
   'assets/humanoid/avatar.ts',
   'assets/humanoid/body.ts',
@@ -105,6 +107,7 @@ const KIT_CHARACTERS = new Set([
   'physics/dmsLearnedPolicy.ts',
   'physics/dmsBalancePolicy.ts',
   'physics/dmsPlantedBalance.ts',
+  'physics/dmsProtectiveStep.ts',
   'physics/dmsGetUpPolicy.ts',
   'physics/dmsWalkPolicy.ts',
   'physics/dmsBvhDriver.ts',

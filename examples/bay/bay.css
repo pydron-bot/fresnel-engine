@@ -292,3 +292,15 @@ body[data-actor] #notice {
     display: none;
   }
 }
+
+#slow {
+  display: none;
+  width: 44px;
+  padding: 0;
+}
+body[data-actor]:not([data-actor='portrait']) #slow {
+  display: block;
+}
+@media(max-width:650px) {
+  body[data-actor] #slow { position: fixed; left: var(--left); }
+}
