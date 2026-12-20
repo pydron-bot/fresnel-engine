@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.8
+
+### Studio Worlds
+- [Edit a tiled world](docs/roadmap/studio-worlds.md) on a phone or desktop. Paint across borders, move objects between tiles, undo a stroke and play through a streamed neighbourhood.
+- Save changed tiles in IndexedDB. Recovery retains the last complete save and edits made during a write stay dirty. Classic Studio remains available for single scenes.
+
 ## 9.0.0-rc.7
 
 ### Unified weather

@@ -4,6 +4,13 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Studio Worlds · 9.0.0-rc.8
+
+- Verified touch editing, crash recovery and streaming in Chromium on desktop WebGPU. The 256-tile sample peaked at 12 resident tiles in play. Each live tile owns its GPU index buffer so unloading a neighbour leaves visible geometry intact.
+
+- [Touch sample](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [256 tiles](https://deeek.org/fresnel-engine/studio/world.html?world=stress&n=16) · [Guide and measurements](docs/roadmap/studio-worlds.md)
+- The multi-tile editor supports continuous brushes, stable object IDs, undo, dirty saves and streamed play. Imported models, portable whole-world exports, complete gameplay and coordination across tabs remain open.
+
 ## Unified weather · 9.0.0-rc.7
 
 - [Drive the tornado route](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&tornado=1), [try snow](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&storm=1&rain=snow) or [fly the valley](https://deeek.org/fresnel-engine/cloud-lab/index.html?tornado=1&at=funnel). These opt-in routes use a shared wind and precipitation field, road history and adaptive rendering.

@@ -670,6 +670,7 @@ export async function startWorlds() {
         camera.position.x += dx;
         camera.position.z += dz;
         orbit.update();
+        camera.updateMatrixWorld();
         await retarget();
       },
       /** Screen position of a world point, for driving pointer input in tests. */

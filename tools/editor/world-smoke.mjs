@@ -60,6 +60,7 @@ try {
   watch(page);
   await page.goto(url('world=sample&reset'));
   await booted(page);
+  if (gpu) await page.waitForFunction(() => document.getElementById('perf')?.textContent.includes('WebGPU'), null, { timeout: 60_000 });
   assert.equal(await w(page, () => window.__world.view.size), 9, 'all nine tiles shown');
   for (const b of await page.locator('#tools button, header button').all()) {
     const box = await b.boundingBox();
@@ -79,13 +80,15 @@ try {
   for (let i = 1; i <= 12; i++)
     await touch('touchMove', await screen(page, 16 + i * 0.75, await yAt(16 + i * 0.75, -1), -1));
   await touch('touchEnd');
+  await page.waitForFunction(() => !window.__world.doc.inTransaction);
   const afterStroke = await w(page, () => ({
     dirty: window.__world.doc.dirtyKeys().sort(),
     undo: window.__world.doc.canUndo,
+    message: document.querySelector('#msg').textContent,
   }));
   assert.ok(
     afterStroke.dirty.includes('0,0') && afterStroke.dirty.includes('1,0'),
-    'stroke reached both tiles: ' + afterStroke.dirty,
+    'stroke reached both tiles: ' + JSON.stringify(afterStroke),
   );
   const seam = () =>
     w(page, () => {
@@ -160,8 +163,7 @@ try {
   await touch('touchMove', { x: c.x + 20, y: c.y });
   await touch('touchEnd');
   await page.tap('#save');
-  await w(page, () => window.__world.saving());
-  assert.match(await page.textContent('#msg'), /Save interrupted/);
+  await page.waitForFunction(() => document.getElementById('msg')?.textContent.includes('Save interrupted'), null, {timeout: 12000});
   // Kill the renderer like a crash or a killed tab: no pagehide, so no retry.
   const settle = (p) => Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
   await settle(cdp.send('Page.crash'));

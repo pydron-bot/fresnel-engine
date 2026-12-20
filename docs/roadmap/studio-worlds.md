@@ -1,5 +1,7 @@
 # Studio worlds · multi-tile editing
 
+[Open the touch sample](https://deeek.org/fresnel-engine/studio/world.html?world=sample) · [Open the 256-tile stress scene](https://deeek.org/fresnel-engine/studio/world.html?world=stress&n=16)
+
 Run `npm run studio` and open `/world.html`, or choose a world in the **Worlds** header. Two worlds are built in:
 
 | World | URL | What it is |

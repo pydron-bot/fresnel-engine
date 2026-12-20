@@ -17,6 +17,8 @@ export default defineConfig({
         if (ctx.server && ctx.filename === resolve(__dirname, 'examples/index.html')) {
           return html.replaceAll('./tether/index.html', './tethered/index.html').replaceAll('./curbside/index.html', './curbside-city/index.html');
         }
+        if (ctx.filename === resolve(__dirname, 'examples/studio/world.html'))
+          return readFileSync(resolve(__dirname, 'tools/editor/world.html'), 'utf8');
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
           ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')
           : html;
@@ -62,6 +64,7 @@ export default defineConfig({
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
         replayLab: resolve(__dirname, 'examples/replay/index.html'),
         syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
+        worlds: resolve(__dirname, 'examples/studio/world.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),

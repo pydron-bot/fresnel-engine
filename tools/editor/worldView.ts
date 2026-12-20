@@ -12,9 +12,9 @@ import { createObject, releaseObject } from './parts';
 import type { ModelCatalog } from './models';
 
 const terrainMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-/** Shared index buffer: every tile has the same 64 × 64 topology and b-d diagonal as Ground. */
+/** Share immutable CPU indices. Three releases GPU buffers per geometry, so each tile owns its attribute. */
 const index = (() => {
-  const out = new Uint32Array(segments * segments * 6);
+  const out = new Uint16Array(segments * segments * 6);
   let k = 0;
   for (let row = 0; row < segments; row++)
     for (let col = 0; col < segments; col++) {
@@ -25,7 +25,7 @@ const index = (() => {
       out.set([a, b, d, b, c, d], k);
       k += 6;
     }
-  return new T.BufferAttribute(out, 1);
+  return out;
 })();
 
 interface View {
@@ -83,7 +83,7 @@ export class WorldView {
       g.setAttribute('position', new T.BufferAttribute(pos, 3));
       g.setAttribute('normal', new T.BufferAttribute(new Float32Array(count * 3), 3));
       g.setAttribute('color', new T.BufferAttribute(new Float32Array(count * 3), 3));
-      g.setIndex(index);
+      g.setIndex(new T.BufferAttribute(index, 1));
       const terrain = new T.Mesh(g, terrainMaterial);
       terrain.position.set(tile.x * tileSize, 0, tile.z * tileSize);
       terrain.userData.tile = key;
