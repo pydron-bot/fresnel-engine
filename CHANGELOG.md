@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.8.0
+
+### A shared storm cycle for Curbside and Tethered
+- Launch a 90-second storm from Bay or the showcase. Watch road traction change in Curbside and camera-following rain in Tethered. Ordinary game links keep their defaults.
+
 ## 8.7.0
 
 ### Server-confirmed pier access and room snapshots

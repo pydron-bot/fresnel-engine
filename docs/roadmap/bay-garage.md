@@ -1,5 +1,7 @@
 # Bay Garage Weather & Time Handoff (7.61)
 
+For changing weather and Tethered precipitation, enable the [8.8 storm cycle](stormFront.md). The static handoff below still applies when that option is off.
+
 Opt-in URL handoff (`?bay=1&hour=17&rain=0.5`) that passes a validated time-of-day and rain state into `examples/curbside-city` and `examples/tethered` using the shared pure TypeScript helper [`src/experimental/bayWeather.ts`](../../src/experimental/bayWeather.ts).
 
 Normal game behavior and `?roadmap=1` behavior are unchanged when `bay=1` is absent. No game UI is added or modified.
@@ -46,7 +48,7 @@ Unit tests live in [`tests/bayWeather.test.ts`](../../tests/bayWeather.test.ts) 
 
 ## Limitations
 
-- Tethered has no built-in precipitation particle system or vehicle wetness/grip physics; the handoff applies only to its existing `GameSky` atmosphere, clouds, lighting, and shadow intensity.
+- In static mode Tethered applies the handoff to the atmosphere, clouds, lighting and shadow intensity. The storm option adds rain streaks. Tethered does not simulate vehicle grip.
 - Curbside City holds the requested `hour` and `rain`/`wetness` for the session while `bay=1` is active (day cycle paused; `bay=1` takes precedence over legacy `?hour=`/`?rain=` and `?roadmap=1`).
 - On `phone` tier in Tethered, `GameSky` builds without volumetric clouds and shadows (`shadowMapSize: 0`), so only sky time-of-day and lighting multipliers are visually active.
 - The parser throws on invalid options. Game entry points catch validation errors and use a fixed 17:00 with 50% rain so a malformed link still launches.

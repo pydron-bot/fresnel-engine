@@ -32,6 +32,8 @@ async function launch() {
   let comparing = params.get('benchmark') === '1';
   // Keep the measurement flag out of Studio, restored views and subsequent settings changes.
   params.delete('benchmark');
+  const stop = comparing ? null : params.get('stop');
+  params.delete('stop');
   const edited = !comparing && params.has('edited');
   const project = edited ? await loadDraft('bay-preview') : undefined;
   const doc = project?.scene ?? district();
@@ -187,6 +189,7 @@ async function launch() {
       const link = el(id) as HTMLAnchorElement;
       const game = new URLSearchParams(start);
       game.set('bay', '1');
+      if (input('front').checked) game.set('front', '1');
       game.set('tier', pipeline.tier);
       game.set('governor', pipeline.governor.enabled ? '1' : '0');
       if (pipeline.governor.enabled) game.set('budgetMs', '18');
@@ -194,6 +197,12 @@ async function launch() {
       link.search = game.toString();
     }
   }
+  input('front').checked = params.get('front') === '1';
+  input('front').onchange = () => {
+    if (input('front').checked) params.set('front', '1');
+    else params.delete('front');
+    labels();
+  };
   labels();
   input('hour').oninput = () => {
     hour = input('hour').valueAsNumber;
@@ -499,6 +508,16 @@ async function launch() {
     sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);
     harbour.update(time, rain, day);
   }
+  // Resolve the showcase links through the same controls as an interactive visit.
+  if (stop && ['promenade', 'summit', 'stock', 'damped', 'walk'].includes(stop)) el(stop).click();
+  if (stop === 'rooms' || stop === 'quality') {
+    update(0);
+    el('menu').click();
+    if (stop === 'rooms') {
+      document.querySelector('details')!.open = true;
+      el('room').scrollIntoView({ block: 'center' });
+    }
+  }
   document.addEventListener('visibilitychange', () => {
     last = 0;
     control.release();
@@ -556,7 +575,7 @@ async function launch() {
         options.showModal();
         el('benchmark').scrollIntoView({ block: 'center' });
       }
-    } else if (frames === 1 && (!edited || project)) message('');
+    } else if (frames === 1 && (!edited || project) && stop !== 'summit') message('');
     if (frames % 15 === 0) {
       el('location').textContent =
         mode === 'drive'

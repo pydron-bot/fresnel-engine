@@ -1,6 +1,6 @@
 # Fresnel Engine Developer Guide
 
-[Fresnel Bay in 8.0](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.
+[Fresnel Bay in 8.8](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.
 
 > Written for 6.10 and updated since: sections added later name the release they arrived in (for example §11.6, 6.17.1).
 > Moving to 7.0? See [MIGRATION_7_0.md](MIGRATION_7_0.md).

@@ -17,6 +17,7 @@ import type { DevHost, devPanel as DevPanelType } from './dev/panel.ts';
 import { newClock, stepsFor } from './dev/timestep.ts';
 import { RoadmapCapture, isRoadmapCaptureEnabled, parseRoadmapCaptureCapacity } from './dev/roadmapCapture.ts';
 import { bayLaunchWeather } from '../../../src/experimental/bayWeather.ts';
+import { createStormFrontFromSearch } from '../../../src/experimental/stormFront.ts';
 import type { Difficulty } from './sim/bot.ts';
 import { DEFAULT_MAP, MAP_META, MAPS, PRACTICE_MAPS } from './sim/map.ts';
 import { Match, setDefaultMap, type MatchOptions } from './sim/match.ts';
@@ -84,6 +85,7 @@ const myLoadout = (): number => (settings.marksman && ROLES[myRole()].alt ? 1 : 
 
 const params = new URLSearchParams(location.search);
 const bayWeather = bayLaunchWeather(location.search);
+const stormFront = createStormFrontFromSearch(location.search, bayWeather);
 const roadmapCapture = isRoadmapCaptureEnabled(location.search)
   ? new RoadmapCapture(parseRoadmapCaptureCapacity(location.search))
   : null;
@@ -183,6 +185,7 @@ const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
 const renderer = await Renderer.create(canvas, match.world);
 if (bayWeather) renderer.setBayWeather(bayWeather);
+if (stormFront) renderer.enableStormPrecipitation();
 // GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
 const launchTier = renderer.pipeline.tier;
 let useLaunchTier = (params.get('tier') ?? params.get('preset'))?.toLowerCase() === launchTier;
@@ -944,6 +947,7 @@ function frame(now: number): void {
     view = { mode: watchView, id: viewId, yaw: p.yaw, pitch: p.pitch };
   } else view = { mode: 'orbit', id: -1, yaw: 0, pitch: 0 };
   overlays?.draw(match, clk.acc / TICK, viewId, dt);
+  if (stormFront) renderer.setBayWeather(stormFront.advance(state === 'paused' ? 0 : gdt));
   const renderT0 = roadmapCapture ? performance.now() : 0;
   renderer.render(clk.acc / TICK, view, gdt);
   if (roadmapCapture) {
@@ -987,9 +991,15 @@ requestAnimationFrame(frame);
   ...(bayWeather ? {
     bayWeather: {
       enabled: bayWeather.enabled,
+      front: Boolean(stormFront),
       requested: { hour: bayWeather.hour, rain: bayWeather.rain, wetness: bayWeather.wetness, mode: bayWeather.mode },
+      get elapsed() { return stormFront ? stormFront.elapsed : 0; },
+      get phase() { return stormFront ? stormFront.current.phase : 0; },
+      get mode() { return stormFront ? stormFront.current.mode : bayWeather.mode; },
       get hour() { return renderer.sky.hour; },
       get rain() { return renderer.sky.rain; },
+      get wetness() { return stormFront ? stormFront.current.wetness : bayWeather.wetness; },
+      get precipitation() { return renderer.precipitationCount; },
       get cloudCoverage() { return renderer.sky.cloudCoverage; },
       get sunIntensity() { return renderer.sky.sunIntensity; },
       get hemiIntensity() { return renderer.sky.hemiIntensity; },

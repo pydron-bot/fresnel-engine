@@ -134,6 +134,7 @@ import {
   bayLaunchWeather,
   type BayWeatherState,
 } from '../../src/experimental/bayWeather';
+import { createStormFrontFromSearch } from '../../src/experimental/stormFront';
 import { Sinking, SWIM, WADE, standHeight, swimsAt, wadesAt, type WaterQuery } from './waterPhysics';
 import {
   PLAYER_RAGDOLL_PRIORITY,
@@ -1060,6 +1061,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const curbsideGround = curbsideGroundFor(cityData as unknown as GroundMapSource, (id) => id in CURBSIDE_MAPS);
   const vehicleSurfaces = curbsideGround ? new VehicleSurfaces(curbsideGround.sampler) : null;
   const bayWeather: BayWeatherState | null = bayLaunchWeather(window.location.search);
+  const stormFront = createStormFrontFromSearch(window.location.search, bayWeather);
+  let activeBayWeather: BayWeatherState | null = bayWeather;
   const roadmapWeather = !bayWeather && isRoadmapEnabled(window.location.search)
     ? new RoadmapWeatherController(parseRoadmapWeatherOptions(window.location.search))
     : null;
@@ -1068,7 +1071,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** `stepVehicle`'s `ground` for a car of `archetype` at `s` (undefined: a map without country ground). */
   function groundUnder(s: { x: number; z: number }, archetype: string): { grip: number; top: number } | undefined {
     const base = vehicleSurfaces?.gripOf(s, archetype, weather.wetness, weather.snowCover);
-    if (bayWeather) return applyBayWeatherGround(base, bayWeather);
+    if (activeBayWeather) return applyBayWeatherGround(base, activeBayWeather);
     return roadmapWeather ? roadmapWeather.applyGround(base, lastRoadmapSnap?.ground) : base;
   }
 
@@ -7446,20 +7449,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       clock.update(paused || ended ? (clock.slewing ? dt : 0) : dt);
       sky.hour = clock.hour;
       if (bayWeather) {
+        const nextBay = stormFront ? stormFront.advance(paused || ended ? 0 : dt) : bayWeather;
+        activeBayWeather = nextBay;
+        curbsideWeather.mode = nextBay.mode;
         curbsideWeather.cycle.restore({
-          raining: bayWeather.rain > 0,
-          rain: bayWeather.rain,
-          wetness: bayWeather.wetness,
-          target: bayWeather.rain,
+          raining: nextBay.rain > 0,
+          rain: nextBay.rain,
+          wetness: nextBay.wetness,
+          target: nextBay.rain,
           timer: 1e9,
           snowing: false,
           snow: 0,
           cover: 0,
         });
         curbsideWeather.drive(weather);
-        applyBayWeatherBeforeSky(sky, bayWeather);
+        applyBayWeatherBeforeSky(sky, nextBay);
         sky.update(camera.position);
-        applyBayWeatherAfterSky(sky, bayWeather);
+        applyBayWeatherAfterSky(sky, nextBay);
       } else if (roadmapWeather) {
         const snap = roadmapWeather.advance(paused || ended ? 0 : dt);
         lastRoadmapSnap = snap;
@@ -7936,7 +7942,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       ...(bayWeather ? {
         bayWeather: {
           enabled: bayWeather.enabled,
+          front: Boolean(stormFront),
           requested: { hour: bayWeather.hour, rain: bayWeather.rain, wetness: bayWeather.wetness, mode: bayWeather.mode, wetGrip: bayWeather.wetGrip, ground: bayWeather.ground },
+          get elapsed() { return stormFront ? stormFront.elapsed : 0; },
+          get phase() { return stormFront ? stormFront.current.phase : 0; },
+          get mode() { return activeBayWeather?.mode ?? bayWeather.mode; },
           get hour() { return sky.hour; },
           get rain() { return curbsideWeather.rain; },
           get wetness() { return curbsideWeather.wetness; },

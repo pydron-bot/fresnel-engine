@@ -1,16 +1,31 @@
-# Fresnel Bay for 8.0
+# Fresnel Bay for 8.8
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
 Bay brings rendering, simulation and authoring together in one district. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) still exposes individual systems for debugging. The [milestone log](../../ENGINE_ROADMAP_PROGRESS.md) tracks the 14 projects and their remaining work.
 
+## Try the eight milestones
+
+The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each example. The [compiled TypeScript sample](../../tests/docs/milestones8.ts) shows how to combine exported features in your own project.
+
+| Version | What to open | What to check |
+|---|---|---|
+| 8.1 | [Evening walk](https://deeek.org/fresnel-engine/bay/index.html?stop=promenade) | Compare rain and dry paving, then look toward the water. [Lighting and surface maps](coast81.md) |
+| 8.2 | [Studio checkpoint](https://deeek.org/fresnel-engine/studio/index.html?sample=gate) | Choose Walk test. Inspect the door and signal, then duplicate the checkpoint as a [prefab](studio8.md). |
+| 8.3 | [North Ridge](https://deeek.org/fresnel-engine/bay/index.html?stop=summit) | Fly across the mountains to exercise [terrain streaming](highlands.md). |
+| 8.4 | [Motor trial](https://deeek.org/fresnel-engine/bay/index.html?stop=damped) | Repeat using Stock trial. Check the outcome, external assistance and [scoring protocol](balance8.md). |
+| 8.5 | [Pier](https://deeek.org/fresnel-engine/bay/index.html?stop=walk) | Break the gate. Kick the [loose fragments](rigid8.md) after they settle. |
+| 8.6 | [Adaptive quality](https://deeek.org/fresnel-engine/bay/index.html?stop=quality&governor=1) | Watch current buffer dimensions and [budget level](adaptive8.md). |
+| 8.7 | [Shared rooms](https://deeek.org/fresnel-engine/bay/index.html?stop=rooms) | Join from two tabs. For cross-device tests use the [trusted relay](bay-session.md). |
+| 8.8 | [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&bay=1&front=1&hour=17&rain=0.2) or [Tethered](https://deeek.org/fresnel-engine/tethered/index.html?autoplay=1&bay=1&front=1&hour=17&rain=0.2) | Let the [storm](stormFront.md) peak at 45 seconds and subside by 90. |
+
 ## Take a tour
 
 1. Start in **Tour**. Drag to look around in **Fly**, then move with the stick or WASD. Use the up and down buttons or E and Q to change height. Fly inland and back toward the lighthouse to watch the tree detail change.
 2. Choose **Walk** near the start of the tour. Approach the striped barrier by the pier until **Break gate** appears. Break it, look for the fragments and walk through the opening. The collision world and walking route update together.
-3. Use **Options → Test balance** to see the nearest pedestrian react. The controller uses physical assistance and a timed reset. For diagnostic comparisons, use the [DMS Workbench guide](workbench.md).
+3. Use **Options → Assisted shove** to see the nearest pedestrian react. The controller uses physical assistance and a timed reset. For diagnostic comparisons, use the [DMS Workbench guide](workbench.md).
 4. Choose **Drive**. Steer with the stick or A and D, accelerate with W and brake or reverse with S. Compare dry pavement with 80% rain. Switch to **Walk** to leave the car.
-5. In **Options**, choose 21:00 and 80% rain. Launch **Curbside** to try the chase camera with reduced grip. Launch **Tethered** to compare the sky and lighting. Tethered does not add rain streaks. The ordinary game links keep their defaults.
+5. In **Options**, choose 21:00 and 80% rain. Launch **Curbside** to try the chase camera with reduced grip. Launch **Tethered** to compare the sky and lighting. Enable **90-second storm cycle** for changing rain in both games and visible rain streaks in Tethered. The ordinary game links keep their defaults.
 6. In **Options → Saved view & shared rooms**, choose **Save view**, move away and **Restore view**. This reloads the saved camera in Fly mode along with time, rain and gate state. Traffic, characters and loose fragments restart.
 
 ## Edit the district
@@ -31,7 +46,7 @@ For release qualification, repeat on a physical phone and gaming laptop. Check s
 
 ## Share a room
 
-Open Bay in two tabs on the same origin. Under **Options → Saved view & shared rooms** use the same room name and choose **Join room** in each tab. Move to see a cyan marker in the other tab. Break the gate in one tab and check the other. Connected peers share positions and latch the gate open. They run their own car and character simulations. The room has no persistent server state.
+Open Bay in two tabs on the same origin. Under **Options → Saved view & shared rooms** use the same room name and choose **Join room** in each tab. Move to see a cyan marker in the other tab. Break the gate in one tab and check the other. Connected peers share positions and latch the gate open. They run their own car and character simulations. The local room disappears when the last tab leaves. Relay rooms can persist the gate in SQLite until the configured expiry.
 
 For separate browsers, see the [trusted development relay](bay-session.md). The public showcase hosts static files only. The example relay has no authentication and must stay on a trusted network.
 
@@ -71,6 +86,10 @@ npm run build:studio
 npm run build:demo
 npx playwright install chromium
 node scripts/bay-smoke.mjs --phone --studio --games --rooms
+node scripts/bay-smoke.mjs --phone --storm
+node scripts/bay-tour-smoke.mjs --phone
+node scripts/bay-tour-smoke.mjs --webgl
+node scripts/bay-relay-test.mjs
 node scripts/bay-smoke.mjs --compare
 node scripts/bay-smoke.mjs --webgl --compare
 ```

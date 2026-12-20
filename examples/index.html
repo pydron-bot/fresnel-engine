@@ -3,6 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
     <title>Fresnel Engine — Interactive Demos</title>
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,6 +36,15 @@
           url('./bay/fresnel-bay.jpg') center top / auto 78% no-repeat; }
         .bay a.btn { font-size:13px; padding:12px; }
       }
+      .milestones { margin: 20px 0; }
+      .milestones h2 { font-size:18px; margin-bottom:12px; }
+      .milestones ul { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr)); gap:8px; list-style:none; }
+      .milestones li { display:flex; align-items:center; background:#142538; border:1px solid #32465b; border-radius:9px; padding-left:12px; }
+      .milestones li:hover { background:#214056; }
+      .milestones span { color:#f7c882; font-size:12px; font-variant-numeric:tabular-nums; }
+      .milestones a { display:block; flex:1; padding:14px 10px; text-decoration:none; color:#f6faff; font-size:14px; }
+      .milestones a:hover { text-decoration:underline; }
+      @media (max-width: 480px) { .milestones ul {grid-template-columns:1fr 1fr} .milestones li {padding-left:8px;flex-wrap:wrap} .milestones a {font-size:13px;padding:13px 6px} .milestones li:nth-last-child(-n+2) {grid-column:1/-1} }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
       .card {
         display: flex; flex-direction: column; justify-content: space-between;
@@ -114,6 +124,19 @@
           <a class="btn" href="./studio/index.html?sample=bay">Edit district</a>
         </div>
       </section>
+      <section class="milestones" id="milestones" aria-labelledby="milestone-title">
+        <h2 id="milestone-title">Explore the 8.1–8.8 releases</h2>
+        <ul>
+          <li><span>8.1</span><a href="./bay/index.html?stop=promenade">Evening walk</a></li>
+          <li><span>8.2</span><a href="./studio/index.html?sample=gate">Visual rules</a></li>
+          <li><span>8.3</span><a href="./bay/index.html?stop=summit">North Ridge</a></li>
+          <li><span>8.4</span><a href="./bay/index.html?stop=damped">Balance trial</a></li>
+          <li><span>8.5</span><a href="./bay/index.html?stop=walk">Break the gate</a></li>
+          <li><span>8.6</span><a href="./bay/index.html?stop=quality&amp;governor=1">Auto quality</a></li>
+          <li><span>8.7</span><a href="./bay/index.html?stop=rooms">Shared rooms</a></li>
+          <li><span>8.8</span><a aria-label="Curbside storm" href="./curbside-city/index.html?demo=auto&amp;view=chase&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Curbside storm</a><a aria-label="Tethered storm" href="./tethered/index.html?autoplay=1&amp;bay=1&amp;front=1&amp;hour=17&amp;rain=0.2&amp;governor=1&amp;budgetMs=18">Tethered storm</a></li>
+        </ul>
+      </section>
       <p class="sub">
         <a style="color:#7fd8ff" href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/bay.md">Bay walkthrough and code</a>
         · Fresnel runs on WebGPU with automatic WebGL 2 fallback. Add <code>?backend=webgl</code> to compare.
@@ -129,7 +152,6 @@
           <div class="actions">
             <a class="btn primary" href="./features/roadmap/index.html">Try the roadmap</a>
             <a class="btn auto" href="./studio/index.html">Open Studio</a>
-            <a class="btn" href="./studio/index.html?sample=gate">Try visual rules</a>
             <a class="btn" href="./features/index.html">Browse features</a>
             <a class="btn" href="./features/clustered-lighting/index.html">💡 Clustered lights</a>
             <a class="btn" href="./features/colour-grade/index.html">🎨 Colour grade</a>

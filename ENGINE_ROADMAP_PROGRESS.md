@@ -2,6 +2,30 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Eight follow-up milestones · 8.8.0
+
+[Open the showcase](https://deeek.org/fresnel-engine/#milestones) · [Interactive walkthrough and examples](docs/roadmap/bay.md#try-the-eight-milestones)
+
+| Version | Revision | Working result | Remaining work |
+|---|---|---|---|
+| 8.1 | da7a048 | [Ocean and materials](docs/roadmap/coast81.md) add wind-driven waves, foam, reflected sky and three generated base colors. | The harbour geometry remains stylized. Water uses an analytic reflection. |
+| 8.2 | 7912d01 | [Studio](docs/roadmap/studio8.md) exports prefabs and runs one visual rule per box during Play. | Standalone Bay does not execute Studio blocks. General script graphs and live prefab links remain open. |
+| 8.3 | f27eeeb | [North Ridge](docs/roadmap/highlands.md) streams 256 m terrain tiles with stitched level-of-detail transitions and a bounded resident set. | The procedural uplands support flight. Vehicles and walking stay in town. |
+| 8.4 | 81240dd | [Balance trials](docs/roadmap/balance8.md) compare an identical shove with stock damping and 20% higher damping. | Both rely on the existing learned motors. Autonomous recovery after falling remains open. |
+| 8.5 | 99659b4 | [Rigid debris](docs/roadmap/rigid8.md) rotates, collides, sleeps and accepts a second impulse. | The solver handles boxes and a sampled floor. Loose fragments remain local. |
+| 8.6 | f53bbff | [Adaptive quality](docs/roadmap/adaptive8.md) scales underneath the Phone pixel cap and reports its current budget. | Physical iPhone and laptop thermal testing remains open. |
+| 8.7 | c6cb844 | [Relay rooms](docs/roadmap/bay-session.md) validate gate distance, restore snapshots and support optional SQLite storage. | Trusted, single-process relay. Authentication, verified movement and public hosting remain open. |
+| 8.8 | [Release notes](CHANGELOG.md#880) | A [90-second storm](docs/roadmap/stormFront.md) affects Curbside traction and Tethered precipitation. | The games retain their own simulations. Weather progresses on each local game clock. |
+
+### Verification in 8.8
+
+- Local suite passed 1,777 tests in 221 files. One Tethered symmetry check skips the asymmetric assault map. TypeScript, library, standalone Studio and showcase builds passed. Vite still warns about large chunks. A clean offline consumer compiled and ran [the example](tests/docs/milestones8.ts) from the 8.8 tarball. Balance trials are in `fresnel-engine/characters` so the experimental core has no dependency on character physics.
+
+- The WebGPU High run loaded three 1024 × 1024 base colors. WebGL 2 Phone loaded zero image maps for those surfaces. The timing comparison disables adaptive quality to preserve a consistent drawing size.
+- On the controlled 25 N·s lateral push, stock damping fell and the higher damping held with zero measured assistance. Across 128 directions and strengths the scores were 58 and 62 holds. The shipped DMS defaults are unchanged.
+- A two-browser WebSocket check opened the pier and restored a local bookmark. A separate relay test checked a restart, expiry and late joins. The public showcase uses local tabs unless a relay is explicitly supplied.
+- A Phone-preset launch from Bay at 21:00 and 20% rain reached 23.5% after six simulated seconds in each game. Curbside reported 0.883 grip and Tethered drew 28 rain streaks. These are functional desktop Chromium checks.
+
 ## Fresnel Bay · 8.0.0
 
 [Tour the district](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Walkthrough and developer examples](docs/roadmap/bay.md)

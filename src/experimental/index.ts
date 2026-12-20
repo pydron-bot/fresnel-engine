@@ -26,3 +26,4 @@ export * from './prefab';
 export * from './visual';
 export * from './highlands';
 export * from './rigidFragments';
+export * from './stormFront';

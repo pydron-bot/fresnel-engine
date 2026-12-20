@@ -16,6 +16,7 @@ import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW,
 import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
 import { GamePipeline, GameSky } from '../../../../src/webgpu';
+import { WeatherSystem } from '../../../../src/vfx/weather.ts';
 import { applyBayWeatherAfterSky, type BayWeatherState } from '../../../../src/experimental/bayWeather.ts';
 import { HDR, Marks, Shockwaves, Sparks } from './fx.ts';
 import { RoleFx } from './rolefx.ts';
@@ -204,6 +205,7 @@ export class Renderer {
   /** Motion blur strength 0 (off) … 1 (menu setting; needs Medium or High graphics). */
   private blur = 0;
   private bayWeather: BayWeatherState | null = null;
+  private stormRain: WeatherSystem | null = null;
   private currentQuality: Quality = 'high';
   private disposed = false;
   private marks: Marks;
@@ -735,6 +737,28 @@ export class Renderer {
     this.sky.cloudCoverage = Math.min(1, 0.36 + state.rain * 0.54);
     this.sky.sunIntensity = 1.15 * state.sun;
     this.sky.hemiIntensity = 1.25 * state.fill;
+    this.syncStormPrecipitation(state);
+  }
+
+  /** Lazily attach camera-following precipitation for the opt-in `?bay=1&front=1` storm front. */
+  enableStormPrecipitation(): void {
+    if (this.stormRain) return;
+    const isPhone = this.pipeline.tier === 'phone';
+    this.stormRain = new WeatherSystem(this.scene, isPhone ? 120 : 320, 0);
+    if (this.bayWeather) this.syncStormPrecipitation(this.bayWeather);
+  }
+
+  /** Active rain streak instance count when opt-in storm precipitation is visible (0 otherwise). */
+  get precipitationCount(): number {
+    return this.stormRain && this.stormRain.rainMesh.visible ? this.stormRain.rainMesh.count : 0;
+  }
+
+  private syncStormPrecipitation(state: BayWeatherState): void {
+    const ws = this.stormRain;
+    if (!ws) return;
+    ws.mode = state.mode;
+    ws.drive({ rain: state.rain, snow: 0, wetness: state.wetness, cover: 0 });
+    ws.setDensity(Math.max(0.15, Math.min(1, state.rain)));
   }
 
   /** Motion blur strength, 0 (off) … 1. */
@@ -754,12 +778,16 @@ export class Renderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stormRain?.dispose();
+    this.stormRain = null;
     this.pipeline.dispose();
   }
 
   async release(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.stormRain?.dispose();
+    this.stormRain = null;
     await this.pipeline.release();
   }
 
@@ -1749,6 +1777,10 @@ export class Renderer {
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
     if (this.bayWeather) applyBayWeatherAfterSky(this.sky, this.bayWeather);
+    if (this.stormRain && this.bayWeather) {
+      const wind = 1.4 + this.bayWeather.rain * 2.4;
+      this.stormRain.update(dt, cam.position, wind, wind * 0.35);
+    }
     this.pipeline.render(dt);
   }
 

@@ -1,6 +1,6 @@
 # Roadmap Game Integrations (Opt-In PoCs)
 
-From [Fresnel Bay](bay.md), choose the hour and rain in Options and launch either game. The [Bay handoff](bay-garage.md) sets the initial conditions with `?bay=1` and leaves the regular launch unchanged.
+For active rain and a shared 90-second weather curve, see [Storm front](stormFront.md). From [Fresnel Bay](bay.md), choose the hour and rain in Options and launch either game. The [Bay handoff](bay-garage.md) sets the initial conditions with `?bay=1` and leaves the regular launch unchanged.
 
 Use `?roadmap=1` for the weather simulation in Curbside or the rolling frame capture in Tethered. Both run without a diagnostic overlay. Add `&metrics=1` to show the live readout. The [roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) has separate **Weather diagnostics** and **Live frame timings** links.
 

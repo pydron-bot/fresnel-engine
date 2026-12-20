@@ -119,8 +119,13 @@ try {
   await page.tap('#reaction');
   await page.waitForFunction(() => window.__fresnel.stats().reacting > 0);
   await shot('balance');
-  if (process.argv.includes('--games')) {
+  const storm = process.argv.includes('--storm');
+  if (process.argv.includes('--games') || storm) {
     await page.tap('#menu');
+    if (storm) {
+      await page.locator('#rain').fill('0.2');
+      await page.locator('#front').check();
+    }
     const launches = await Promise.all(
       ['city', 'match'].map((id) => page.locator('#' + id).evaluate((a) => a.href)),
     );
@@ -134,6 +139,7 @@ try {
       game.on('console', (m) => {
         if (m.type() === 'error' && errors.length < 5) errors.push(m.text().slice(0, 300));
       });
+      assert.equal(new URL(href).searchParams.get('front'), storm ? '1' : null);
       await game.goto(href);
       await game.waitForFunction(() => window.curbsideDemo?.bayWeather || window.__tether?.bayWeather, null, {
         timeout: 150000,
@@ -141,14 +147,25 @@ try {
       await game.evaluate(async () => {
         for (let i = 0; i < 40; i++) await new Promise(requestAnimationFrame);
       });
+      if (storm) await game.waitForFunction(() => (window.curbsideDemo ?? window.__tether).bayWeather.elapsed > 6);
       const weather = await game.evaluate(() => {
         const w = (window.curbsideDemo ?? window.__tether).bayWeather;
-        return { hour: w.hour, rain: w.rain, wet: w.wetness, cloud: w.cloudCoverage, grip: w.grip };
+        return {
+          hour: w.hour,
+          rain: w.rain,
+          wet: w.wetness,
+          cloud: w.cloudCoverage,
+          grip: w.grip,
+          elapsed: w.elapsed,
+          streaks: w.precipitation,
+        };
       });
       console.log(href, weather);
-      assert.ok(Math.abs(weather.hour - 21) < 0.01 && Math.abs(weather.rain - 0.8) < 0.01);
+      const expected = storm ? 0.6 - 0.4 * Math.cos((weather.elapsed * Math.PI) / 45) : 0.8;
+      assert.ok(Math.abs(weather.hour - 21) < 0.01 && Math.abs(weather.rain - expected) < 0.01);
+      assert.ok(Math.abs(weather.wet - Math.min(1, expected * 1.25)) < 0.01);
+      if (!href.includes('curbside') && storm) assert.ok(weather.streaks > 0);
       if (href.includes('curbside')) {
-        assert.equal(weather.wet, 1);
         assert.ok(weather.grip > 0 && weather.grip < 1);
         assert.equal(await game.locator('.engine-tool:visible, #roadmap-weather-hud').count(), 0);
         await game.tap('#view-btn');
@@ -158,6 +175,7 @@ try {
       await game.close();
     }
     await page.bringToFront();
+    if (storm) await page.locator('#rain').fill('0.8');
     await page.keyboard.press('Escape');
   }
   if (visitor) {
