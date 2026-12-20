@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { GpuBudgetGovernor } from '../src/core/gpuGovernor';
+import { cappedPixelRatio, GpuBudgetGovernor } from '../src/core/gpuGovernor';
 
 describe('GpuBudgetGovernor (Item 6: GPU budget governor)', () => {
+  it('applies reductions beneath a mobile pixel cap, preserving fixed and temporal output', () => {
+    expect(cappedPixelRatio(1.443, 1.2, .78, .78, false)).toBe(1.2);
+    expect(cappedPixelRatio(1.295, 1.2, .78, .70, false)).toBeCloseTo(1.077, 3);
+    expect(cappedPixelRatio(.7, 1.2, .78, .70, false)).toBe(.7);
+    expect(cappedPixelRatio(1.5, 1.2, .78, .70, true)).toBe(1.2);
+    expect(cappedPixelRatio(1.295, undefined, .78, .70, false)).toBe(1.295);
+  });
+  it('recovers at 60Hz on the Bay frame-time fallback without reacting to background pauses', () => {
+    const gov=new GpuBudgetGovernor({enabled:true,targetMs:18,lowWatermark:.96,minScale:.52});
+    gov.setBaseRenderScale(.78);
+    for(let i=0;i<90;i++)gov.sample({frameMs:1000});
+    expect(gov.emaMs).toBe(0);
+    for(let i=0;i<240;i++)gov.sample({frameMs:38});
+    expect(gov.budget.renderScale).toBeLessThan(.78);
+    for(let i=0;i<2000;i++)gov.sample({frameMs:1000/60});
+    expect(gov.level).toBe(0);
+    gov.setBaseRenderScale(.72);
+    expect(gov.budget.renderScale).toBe(.72);
+  });
   it('prefers GPU timer samples over wall-clock frameMs and falls back cleanly', () => {
     const gov = new GpuBudgetGovernor({ enabled: true, targetMs: 16.67, degradeWindowSec: 0.5, cooldownSec: 0.1 });
     gov.sample({ gpuMs: 12.0, frameMs: 16.67 });

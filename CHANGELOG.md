@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.6.0
+
+### Adaptive quality under mobile resolution caps
+- Bay can scale graphics below its mobile cap when the device falls behind. See the current level and drawing size in Options. Comparisons remain fixed for the full flight.
+
 ## 8.5.0
 
 ### Colliding pier fragments

@@ -25,7 +25,7 @@
 import * as THREE from 'three/webgpu';
 import { convertToTexture, sRGBTransferEOTF, sRGBTransferOETF } from 'three/tsl';
 import { bindViewportResize, computeSafePixelRatio, detectDevice, type QualityTier } from '../../core/quality';
-import { GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
+import { cappedPixelRatio, GpuBudgetGovernor, type GpuBudgetGovernorOptions } from '../../core/gpuGovernor';
 import { DEFAULTS, PRESETS, type Settings } from '../core/features';
 import { createGpuRenderer, releaseGpuRenderer, type GpuRendererInfo, type GpuRendererOptions } from '../core/renderer';
 import { GpuTimer } from '../core/timing';
@@ -787,7 +787,7 @@ export class GamePipeline {
     const baseScale = Number(s.renderScale ?? 1);
     const effScale = this.governor?.enabled ? this.governor.budget.renderScale : baseScale;
     const scaled = taau ? Math.min(computeSafePixelRatio(device, 1), 1.5) : computeSafePixelRatio(device, effScale);
-    const pr = Math.min(scaled, this.maxPixelRatioByTier[this._tier] ?? Infinity);
+    const pr = cappedPixelRatio(scaled, this.maxPixelRatioByTier[this._tier], baseScale, effScale, taau);
     if (vw === this.sizeW && vh === this.sizeH && pr === this.renderer.getPixelRatio()) return;
     this.sizeW = vw;
     this.sizeH = vh;

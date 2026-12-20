@@ -101,6 +101,14 @@ const DEFAULT_LADDER: readonly LadderStep[] = [
   { scaleDrop: 1.00, ssrScale: 0.0, motionBlurScale: 0.0, bloomScale: 0.40, lodBias: 1.95, distantShadingBias: 1.00 }, // L5: floor
 ];
 
+/** Keep the governor effective when the chosen tier already caps the display density.
+ * Only shrink the cap below the preset's scale. Temporal upscaling owns its output size. */
+export function cappedPixelRatio(scaled: number, cap: number | undefined, preset: number, current: number, temporal: boolean) {
+  if (cap === undefined) return scaled;
+  const fraction = !temporal && preset > 0 ? Math.min(1, current / preset) : 1;
+  return Math.min(scaled, cap * fraction);
+}
+
 export class GpuBudgetGovernor {
   enabled: boolean;
   targetMs: number;
@@ -172,7 +180,8 @@ export class GpuBudgetGovernor {
     const rawFrame = s.frameMs;
     if (!Number.isFinite(rawFrame) || rawFrame <= 0) return false;
     // Ignore giant hitches (>250ms: tab switch, shader compile, GC pause).
-    const dtSec = Math.min(rawFrame, 250) / 1000;
+    if (rawFrame > 250) return false;
+    const dtSec = rawFrame / 1000;
     const hasGpu = typeof s.gpuMs === 'number' && Number.isFinite(s.gpuMs) && s.gpuMs > 0 && s.gpuMs < 250;
     this._source = hasGpu ? 'gpu' : 'frame';
     const measured = hasGpu ? s.gpuMs! : Math.min(rawFrame, 250);
@@ -238,7 +247,7 @@ export class GpuBudgetGovernor {
     const step = DEFAULT_LADDER[clamped];
     const span = Math.max(0, this.maxScale - this.minScale);
     const rawScale = this.maxScale - span * step.scaleDrop;
-    const snapped = Math.round(rawScale / this.scaleStep) * this.scaleStep;
+    const snapped = clamped === 0 ? this.maxScale : Math.round(rawScale / this.scaleStep) * this.scaleStep;
     this.budget.renderScale = +Math.max(this.minScale, Math.min(this.maxScale, snapped)).toFixed(3);
     this.budget.ssrScale = step.ssrScale;
     this.budget.motionBlurScale = step.motionBlurScale;

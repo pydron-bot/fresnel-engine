@@ -47,8 +47,15 @@ async function launch() {
   const scene = new T.Scene();
   scene.background = new T.Color(0xffcda3);
   const camera = new T.PerspectiveCamera(60, 1, 0.08, 500);
+  const tier = tierFromUrlOrDevice();
+  const adaptive =
+    !comparing &&
+    (params.has('governor')
+      ? ['1', 'true'].includes(params.get('governor')!)
+      : tier === 'phone' || tier === 'low');
   const pipeline = await GamePipeline.create(scene, camera, {
-    tier: tierFromUrlOrDevice(),
+    tier,
+    governor: { enabled: adaptive, targetMs: 18, lowWatermark: 0.96, minScale: 0.52 },
     container: el('view'),
     settings: { lens: false, grade: 'vivid' },
     maxPixelRatioByTier: { phone: 1.2, low: 1.4 },
@@ -56,6 +63,15 @@ async function launch() {
   });
   const phone = ['phone', 'low'].includes(pipeline.tier);
   const canvas = pipeline.renderer.domElement;
+  input('adaptive').checked = adaptive;
+  input('adaptive').onchange = () => {
+    const active = input('adaptive').checked;
+    pipeline.governor.enabled = active;
+    pipeline.governor.reset();
+    pipeline.resize();
+    params.set('governor', active ? '1' : '0');
+    labels();
+  };
   const control = controls(canvas);
   function cancelRun() {
     if (!comparing) return;
@@ -165,6 +181,8 @@ async function launch() {
       const game = new URLSearchParams(start);
       game.set('bay', '1');
       game.set('tier', pipeline.tier);
+      game.set('governor', pipeline.governor.enabled ? '1' : '0');
+      if (pipeline.governor.enabled) game.set('budgetMs', '18');
       for (const key of ['hour', 'rain', 'backend']) if (params.has(key)) game.set(key, params.get(key)!);
       link.search = game.toString();
     }
@@ -328,6 +346,7 @@ async function launch() {
       fragments: gate.fragments,
       awake: gate.awake,
       cells: trees.count,
+      governor: pipeline.governor.stats,
       landscape: hills.count,
       altitude: eye.y,
       frames,
@@ -529,6 +548,16 @@ async function launch() {
                 : 'NORTH QUAY';
       if (options.open) {
         const r = stats();
+        el('budget').textContent = r.governor.enabled
+          ? 'Adaptive · ' +
+            r.governor.source +
+            ' · level ' +
+            r.governor.level +
+            '/' +
+            r.governor.maxLevel +
+            ' · ' +
+            r.resolution.join(' × ')
+          : 'Fixed · ' + r.resolution.join(' × ');
         el('perf').textContent =
           r.resolution.join(' × ') +
           ' · ' +

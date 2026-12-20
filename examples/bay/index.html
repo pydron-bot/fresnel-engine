@@ -38,6 +38,8 @@
           <option value="ultra">Ultra</option>
         </select></label
       >
+      <label>Adaptive quality<input type="checkbox" id="adaptive" /></label>
+      <output id="budget"></output>
       <label>Time <span id="clock"></span><input id="hour" type="range" min="0" max="23.9" step="0.1" /></label>
       <label>Rain <span id="percent"></span><input id="rain" type="range" min="0" max="1" step="0.01" /></label>
       <label>Cycle day and night<input type="checkbox" id="cycle" /></label>
@@ -63,7 +65,10 @@
         <button id="capture">Save timings</button><a href="../features/index.html">Engine Features ↗</a>
       </div>
       <div class="row"><button id="benchmark">Compare performance</button></div>
-      <p>Run the same 600-frame flight on each tier. Keep the window visible and the same size. Tap to cancel.</p>
+      <p>
+        Run the same 600-frame flight at fixed quality on each tier. Keep the window visible and the same size. Tap
+        to cancel.
+      </p>
       <ol id="results" aria-live="polite"></ol>
       <p>Take this weather into a game</p>
       <div class="row">

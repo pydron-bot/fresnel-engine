@@ -54,7 +54,14 @@ try {
   assert.equal(first.backend, webgl ? 'WebGL 2' : 'WebGPU');
   assert.equal(textures.size, phone ? 0 : 3);
   console.log(first.version, first.backend, first.resolution, textures.size, 'image maps');
+  assert.equal(first.governor.enabled, phone);
   await shot('tour');
+  await page.tap('#menu');
+  await page.locator('#adaptive').setChecked(!phone);
+  await advance();
+  assert.equal((await state()).governor.enabled, !phone);
+  await page.locator('#adaptive').setChecked(phone);
+  await page.keyboard.press('Escape');
   await launch('promenade');
   assert.equal((await state()).mode, 'walk');
   await shot('evening');

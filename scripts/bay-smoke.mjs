@@ -200,6 +200,7 @@ try {
       await page.waitForFunction(() => window.__fresnel?.stats?.().comparison);
       const report = (await state()).comparison;
       console.log('Quay flight', JSON.stringify(report));
+      assert.equal((await state()).governor.enabled,false);
       assert.equal(report.frames, 600);
       assert.equal(report.warmup, 90);
       assert.equal(report.tier, tier);
