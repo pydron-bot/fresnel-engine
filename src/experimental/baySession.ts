@@ -1,3 +1,5 @@
+import type { BayAuthorityReceipt } from './bayAuthority';
+
 /**
  * Validated presence and shared monotonic gate state session.
  *
@@ -64,6 +66,8 @@ export function withinPierReach(x: number, z: number) {
 
 export interface BaySession {
   readonly status: BayConnection;
+  /** Most recent accepted local presence on a constrained relay, cleared on disconnect. */
+  readonly authority: BayAuthorityReceipt | null;
   requestGate(x: number, z: number): boolean;
   update(dt: number, x: number, z: number, open: boolean): void;
   readonly players: ReadonlyArray<BayPlayer>;
@@ -206,6 +210,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   let localX = 0;
   let localZ = 0;
   let gateOpen = false;
+  let authority: BayAuthorityReceipt | null = null;
   let lastLocalOpen = false;
   let lastSnapshotMs = 0;
   let status: BayConnection = 'offline';
@@ -385,7 +390,25 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       reconnectAttempts = 0;
       return;
     }
-    if (status === 'online') handleMessage(validateBayMessage(raw, normalizedRoom));
+    if (status !== 'online') return;
+    if (isPlainObject(raw) && raw.type === 'authority') {
+      if (
+        raw.v === BAY_PROTOCOL_VERSION &&
+        raw.room === normalizedRoom &&
+        raw.id === selfId &&
+        isBoundedCoord(raw.x) &&
+        isBoundedCoord(raw.z) &&
+        typeof raw.sequence === 'number' &&
+        Number.isSafeInteger(raw.sequence) &&
+        raw.sequence > (authority?.sequence ?? 0) &&
+        typeof raw.limited === 'boolean' &&
+        typeof raw.resumed === 'boolean'
+      ) {
+        authority = { x: raw.x, z: raw.z, sequence: raw.sequence, limited: raw.limited, resumed: raw.resumed };
+      }
+      return;
+    }
+    handleMessage(validateBayMessage(raw, normalizedRoom));
   };
 
   const onSocketError = (): void => {
@@ -401,6 +424,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       socket = null;
     }
     clearTimeout(handshake);
+    authority = null;
     peers.clear();
     snapshot = [];
     snapshotDirty = false;
@@ -453,6 +477,9 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   return {
     get status() {
       return status;
+    },
+    get authority() {
+      return authority;
     },
     requestGate,
     update(dt: number, x: number, z: number, open: boolean): void {
@@ -523,6 +550,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      authority = null;
       status = 'offline';
 
       if (channel) {

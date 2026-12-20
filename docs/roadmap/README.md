@@ -1,4 +1,6 @@
-# Fresnel 8.21 developer guide
+# Fresnel 8.22 developer guide
+
+[8.22 · Relay Lab](sync22.md)
 
 [8.21 · Amber Reach](stream21.md)
 

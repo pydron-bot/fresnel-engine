@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.22.0
+
+### Relay Lab
+- Compare predicted and accepted motion through delay, a large jump and a dropped connection.
+
 ## 8.21.0
 
 ### Amber Reach

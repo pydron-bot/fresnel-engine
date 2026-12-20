@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Relay Lab · 8.22.0
+
+[Relay Lab](https://deeek.org/fresnel-engine/sync-lab/index.html)
+
+Compare predicted and accepted motion through delay, a large jump and a dropped connection. The public lab runs locally. A trusted WebSocket relay can enforce displacement limits. [Guide](docs/roadmap/sync22.md)
+
 ## Amber Reach · 8.21.0
 
 [Amber Reach](https://deeek.org/fresnel-engine/stream-lab/index.html)

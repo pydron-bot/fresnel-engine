@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Relay Lab · Fresnel Engine</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        color: #ebf5f7;
+        background: #08171e;
+        --mint: #5df3d3;
+        --amber: #ffc473;
+        --faint: #9fb5bd;
+        --line: #27424e;
+      }
+      body {
+        margin: 0;
+        background: radial-gradient(ellipse at 30% 0, #102d38, transparent 65%);
+        min-height: 100vh;
+      }
+      main {
+        max-width: 980px;
+        padding: clamp(16px, 4vw, 48px);
+        margin: auto;
+      }
+      header,
+      .row,
+      .buttons,
+      nav,
+      .legend {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      nav,
+      small,
+      .legend,
+      .status,
+      dt {
+        font:
+          600 12px/1.4 ui-monospace,
+          monospace;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--faint);
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      nav {
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--line);
+      }
+      nav span,
+      .status,
+      .server {
+        color: var(--mint);
+      }
+      h1 {
+        font-size: clamp(34px, 6vw, 58px);
+        line-height: 1.1;
+        margin: 24px 0 10px;
+        letter-spacing: -0.055em;
+      }
+      p {
+        color: #bad0d5;
+        max-width: 69ch;
+        margin: 0 0 22px;
+      }
+      figure {
+        margin: 0;
+        background: #0b2530;
+        border: 1px solid #33515c;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+      .legend {
+        padding: 15px 20px;
+        background: #0b1f29;
+      }
+      .local {
+        color: var(--amber);
+      }
+      svg {
+        width: 100%;
+        height: auto;
+        display: block;
+      }
+      dl {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        margin: 0;
+        padding: 17px 20px;
+        gap: 14px;
+        background: #0b1f29;
+      }
+      dd {
+        font-size: clamp(20px, 3vw, 27px);
+        margin: 4px 0 0;
+        font-variant-numeric: tabular-nums;
+        line-height: 1.2;
+        letter-spacing: -0.04em;
+      }
+      .controls {
+        padding: 20px 0;
+      }
+      label {
+        font-weight: 650;
+      }
+      output {
+        color: var(--mint);
+        font-variant-numeric: tabular-nums;
+      }
+      input {
+        width: 100%;
+        margin: 0 0 10px;
+        accent-color: var(--mint);
+        height: 35px;
+        cursor: pointer;
+      }
+      button {
+        font: 600 15px system-ui;
+        color: inherit;
+        background: #17323e;
+        border: 1px solid #37606c;
+        padding: 13px 18px;
+        border-radius: 10px;
+        cursor: pointer;
+        flex: 1;
+      }
+      button:first-child {
+        background: var(--mint);
+        color: #063a34;
+        border-color: var(--mint);
+      }
+      button:hover {
+        filter: brightness(1.2);
+      }
+      button:disabled {
+        opacity: 0.48;
+      }
+      footer {
+        font-size: 14px;
+        color: var(--faint);
+        padding-top: 15px;
+        border-top: 1px solid var(--line);
+      }
+      @media (max-width: 580px) {
+        .buttons,
+        dl {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        button {
+          padding: 12px 4px;
+          font-size: 14px;
+        }
+        .legend {
+          padding: 12px;
+          font-size: 10px;
+          gap: 5px;
+        }
+        dl {
+          padding: 14px;
+        }
+        dt,
+        nav,
+        .status {
+          font-size: 11px;
+        }
+        p {
+          font-size: 14px;
+        }
+        nav {
+          padding-bottom: 12px;
+        }
+        h1 {
+          margin-top: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav><a href="../index.html">← Fresnel Engine</a><span>Local simulation</span></nav>
+      <header>
+        <h1>Relay Lab</h1>
+        <div class="status" id="status" role="status">Tracking</div>
+      </header>
+      <p>
+        One boat, two views of its position. Add delay or jump 24 metres to see how a relay corrects movement. The
+        lower track shows the position other players receive.
+      </p>
+      <figure>
+        <div class="legend">
+          <span class="local">▲ Predicted</span><span>80 m channel</span><span class="server">◆ Accepted</span>
+        </div>
+        <svg
+          viewBox="0 0 800 284"
+          role="img"
+          aria-label="Predicted and accepted positions of a launch crossing a harbour, separated into two tracks"
+        >
+          <defs>
+            <linearGradient id="sea" x2="0" y2="1">
+              <stop stop-color="#114354" />
+              <stop offset="1" stop-color="#0a2937" />
+            </linearGradient>
+            <pattern id="grid" width="44" height="44" patternUnits="userSpaceOnUse">
+              <path d="M44 0H0V44" stroke="#437a87" opacity=".38" fill="none" />
+            </pattern>
+            <pattern id="pier" width="19" height="12" patternUnits="userSpaceOnUse">
+              <rect width="19" height="12" fill="#385463" />
+              <path d="M0 0H19" stroke="#172e38" stroke-width="3" />
+            </pattern>
+            <g id="shore">
+              <path d="M0 0H245L192 20H151L118 38H68L40 54H0Z" fill="#102731" stroke="#437787" stroke-width="2" />
+              <path d="M0 73H28V242H0Z" fill="url(#pier)" stroke="#75828a" stroke-width="2" />
+              <path d="M0 268H76L112 284H0Z" fill="#102731" stroke="#437787" stroke-width="2" />
+              <path d="M57 0V12M80 0V12M103 0V12M126 0V12M149 0V12" stroke="#56717b" stroke-width="14" />
+              <path d="M36 83V109M36 175V201" stroke="#fcd08c" stroke-width="4" />
+            </g>
+            <g id="boat">
+              <path
+                d="M-21 -9L-84 -18M-21 9L-84 18"
+                fill="none"
+                stroke="currentColor"
+                opacity=".33"
+                stroke-width="3"
+              />
+              <path
+                d="M-23 -10H5Q17 -9 30 0Q17 9 5 10H-23Z"
+                fill="currentColor"
+                stroke="#041f2a"
+                stroke-width="2"
+              />
+              <path d="M-12 -6H5L11 0L5 6H-12Z" fill="#183240" />
+              <path d="M-5 -5L-2 0L-5 5" stroke="#c0d8df" stroke-width="3" fill="none" />
+            </g>
+          </defs>
+          <rect width="800" height="284" fill="url(#sea)" />
+          <rect width="800" height="284" fill="url(#grid)" />
+          <path
+            d="M0 61Q140 23 190 38T360 0M0 65Q140 30 190 45T386 0M440 284Q590 230 610 246T800 194M424 284Q590 220 610 237T800 182"
+            stroke="#3d7781"
+            stroke-width="2"
+            opacity=".48"
+            fill="none"
+          />
+          <path d="M48 96H752M48 188H752" stroke="#6ea5af" stroke-dasharray="7 9" stroke-width="2" />
+          <path d="M48 142H752" stroke="#6195a0" stroke-width="1" />
+          <use href="#shore" />
+          <use href="#shore" transform="translate(800 284) rotate(180)" />
+          <path id="gap" stroke="#e5f5fc" stroke-dasharray="4 5" stroke-width="2" opacity=".75" fill="none" />
+          <use href="#boat" id="predicted" color="#ffc473" transform="translate(400 96)" />
+          <use href="#boat" id="accepted" color="#5df3d3" transform="translate(400 188)" />
+          <g fill="#b0cdd4" font-family="monospace" font-size="18" text-anchor="middle">
+            <text x="148" y="259">WEST</text>
+            <text x="652" y="39">EAST</text>
+          </g>
+        </svg>
+        <dl>
+          <div>
+            <dt>Gap</dt>
+            <dd id="delta">0.0 m</dd>
+          </div>
+          <div>
+            <dt>In flight</dt>
+            <dd id="pending">0</dd>
+          </div>
+          <div>
+            <dt>Corrections</dt>
+            <dd id="fixes">0</dd>
+          </div>
+          <div>
+            <dt>Last change</dt>
+            <dd id="change">0.0 m</dd>
+          </div>
+        </dl>
+      </figure>
+      <section class="controls">
+        <div class="row">
+          <label for="delay">Round-trip delay</label><output id="latency" for="delay">320 ms</output>
+        </div>
+        <input id="delay" type="range" min="0" max="1200" step="20" value="320" />
+        <div class="buttons">
+          <button id="jump">Jump 24 m</button><button id="drop">Drop link · 1.8 s</button
+          ><button id="pause">Pause</button><button id="reset">Reset</button>
+        </div>
+      </section>
+      <footer>
+        Both ends run in this browser. The boat travels at 12 m/s and sends 10 updates per second. The relay allows
+        36 m/s with up to 6 metres saved between packets. A reconnect resumes at the last accepted position.
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

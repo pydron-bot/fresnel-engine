@@ -55,6 +55,7 @@ export default defineConfig({
       input: {
         bay: resolve(__dirname, "examples/bay/index.html"),
         streamLab: resolve(__dirname, 'examples/stream-lab/index.html'),
+        syncLab: resolve(__dirname, 'examples/sync-lab/index.html'),
         studio: resolve(__dirname, 'examples/studio/index.html'),
         roadmap: resolve(__dirname, 'examples/features/roadmap/index.html'),
         hub: resolve(__dirname, 'examples/index.html'),

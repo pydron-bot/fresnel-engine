@@ -1,5 +1,6 @@
 // Node 24. Single-process room service for trusted networks.
 import { createServer } from 'node:http';
+import { createBayAuthority } from '../src/experimental/bayAuthority.ts';
 import { parseArgs } from 'node:util';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
@@ -15,6 +16,7 @@ import {
 const { values } = parseArgs({
   options: {
     lan: { type: 'boolean' },
+    constrain: { type: 'boolean' },
     port: { type: 'string' },
     origin: { type: 'string' },
     state: { type: 'string' },
@@ -34,7 +36,7 @@ const validRoom = (name) => typeof name === 'string' && /^[a-zA-Z0-9._:-]{1,64}$
 const rooms = new Map();
 
 function makeRoom(open = false, expires = 0) {
-  return { open, expires, peers: new Set(), byId: new Map() };
+  return { open, expires, peers: new Set(), byId: new Map(), recent: new Map() };
 }
 
 // Store just the gate and its expiry. Each write commits before we acknowledge an opening.
@@ -73,6 +75,9 @@ function renew(name, room, now) {
 
 function prune(now) {
   for (const [name, room] of rooms) {
+    for (const [id, entry] of room.recent) {
+      if (entry.expires <= now) room.recent.delete(id);
+    }
     if (!room.peers.size && room.expires <= now) {
       rooms.delete(name);
       if (room.open) store(remove, name);
@@ -98,6 +103,7 @@ function connect(ws, name) {
   const now = Date.now();
   const player = { ws, pose: null, seen: now, lastSnapshot: now };
   room.peers.add(player);
+  let authority;
   let last = now,
     count = 0;
   ws.on('error', () => ws.terminate());
@@ -106,10 +112,19 @@ function connect(ws, name) {
     if (player.pose) {
       const id = player.pose.id;
       room.byId.delete(id);
+      if (authority) {
+        if (room.recent.size >= BAY_MAX_PEERS) room.recent.delete(room.recent.keys().next().value);
+        room.recent.set(id, {
+          x: player.pose.x,
+          z: player.pose.z,
+          expires: Date.now() + Math.min(ttlMs, BAY_PEER_TTL_MS),
+        });
+      }
       for (const peer of room.peers) send(peer.ws, { v, type: 'leave', room: name, id });
     }
     if (!room.peers.size) {
       if (room.open) renew(name, room, Date.now());
+      else if (room.recent.size) room.expires = Date.now() + Math.min(ttlMs, BAY_PEER_TTL_MS);
       else rooms.delete(name);
     }
   });
@@ -127,15 +142,26 @@ function connect(ws, name) {
       count = 0;
     }
     if (++count > 60 || binary) return ws.close(1008);
-    const msg = parseBayPayload(buf.toString(), name);
+    let msg = parseBayPayload(buf.toString(), name);
     if (!msg || (player.pose && player.pose.id !== msg.id)) return ws.close(1008);
     if (msg.type === 'leave') return ws.close(1000);
     if (!player.pose) {
       if (room.byId.has(msg.id)) return ws.close(1008);
       room.byId.set(msg.id, player);
+      if (values.constrain) {
+        const cached = room.recent.get(msg.id);
+        room.recent.delete(msg.id);
+        authority = createBayAuthority(cached && cached.expires > now ? cached : undefined);
+      }
     }
     player.seen = now;
-    if (msg.open && !room.open && withinPierReach(msg.x, msg.z)) {
+    const accepted = authority?.accept(msg, performance.now());
+    if (accepted) {
+      msg = { ...msg, x: accepted.x, z: accepted.z };
+      send(ws, { v, type: 'authority', room: name, id: msg.id, ...accepted });
+    }
+    // A clipped request may cross the gate radius. Require an accepted action at the pier.
+    if (msg.open && !accepted?.limited && !room.open && withinPierReach(msg.x, msg.z)) {
       if (!renew(name, room, now)) return ws.close(1011, 'Gate persistence unavailable');
       room.open = true;
       for (const peer of room.peers) send(peer.ws, snapshot(name, room));
