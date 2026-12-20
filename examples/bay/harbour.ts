@@ -56,7 +56,7 @@ export async function buildHarbour(
       cleanup.push(() => ground.dispose());
     }
     for (const n of doc.nodes) {
-      if (!n.model && !n.light && !n.prop) continue;
+      if (!n.model && !n.light && !n.prop && !n.surface.shader) continue;
       const obj = createObject(n, models);
       obj.matrixAutoUpdate = false;
       obj.matrix.makeTranslation(0, lift, 0).multiply(matrices.get(n.id)!);
@@ -78,7 +78,7 @@ export async function buildHarbour(
     cleanup.push(() => models.dispose());
   }
   for (const n of doc.nodes) {
-    if (n.group || n.model || n.prop || n.light) continue;
+    if (n.group || n.model || n.prop || n.light || (project && n.surface.shader)) continue;
     if (!project && (n.parent === 'Beacon' || n.name === 'Foliage' || n.name === 'Pane' || facadeWall(n)))
       continue;
     const key = JSON.stringify([

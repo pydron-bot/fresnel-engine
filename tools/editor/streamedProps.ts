@@ -4,7 +4,7 @@ import { surfaceKey } from '../../src/experimental/materials';
 import { PropCells } from '../../src/experimental/propCells';
 import { encodeScene } from '../../src/experimental/scene';
 import type { SceneDocument, SceneNode, Surface } from '../../src/experimental/scene';
-import { createSurfaceMaterial, disposeSurfaceMaterial } from './materials';
+import { createStudioMaterial, disposeSurfaceMaterial } from './materials';
 import { propParts } from './parts';
 
 const cellSize = 6;
@@ -14,7 +14,7 @@ export class StreamedProps {
   readonly index: PropCells;
   private readonly revision: string;
   private readonly stream: CellStream<PropCell>;
-  private readonly materials = new Map<string, { material: T.MeshStandardMaterial; users: number }>();
+  private readonly materials = new Map<string, { material: ReturnType<typeof createStudioMaterial>; users: number }>();
   private readonly active = new Map<string, SceneNode[]>();
   private readonly undo: string[] = [];
   private cx = NaN;
@@ -74,7 +74,7 @@ export class StreamedProps {
       for (const [id, batch] of cell.batches) {
         let shared = this.materials.get(id);
         if (!shared) {
-          shared = { material: createSurfaceMaterial(batch.surface), users: 0 };
+          shared = { material: createStudioMaterial(batch.surface), users: 0 };
           this.materials.set(id, shared);
         }
         shared.users++;

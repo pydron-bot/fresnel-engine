@@ -1,4 +1,6 @@
-# Fresnel 8.19 developer guide
+# Fresnel 8.20 developer guide
+
+[8.20 · Studio signals](studio20.md)
 
 [8.19 · East Quay crossing](crowd19.md)
 

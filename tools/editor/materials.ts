@@ -1,3 +1,4 @@
+import { applySurfaceGraph } from '../../src/experimental/shaderMaterial';
 import * as T from 'three/webgpu';
 import { generatePatternPixels, textureRefKey, type TextureRef } from '../../src/experimental/materials';
 import type { Surface } from '../../src/experimental/scene';
@@ -51,18 +52,31 @@ function releaseTexture(texture: T.Texture | null | undefined): void {
 }
 
 export function createSurfaceMaterial(surface: Surface): T.MeshStandardMaterial {
+  return configureMaterial(surface, new T.MeshStandardMaterial());
+}
+
+export function createStudioMaterial(surface: Surface) {
+  if (!surface.shader) return createSurfaceMaterial(surface);
+  return configureMaterial(surface, applySurfaceGraph(new T.MeshStandardNodeMaterial(), surface.shader));
+}
+
+function configureMaterial<M extends T.MeshStandardMaterial | T.MeshStandardNodeMaterial>(
+  surface: Surface,
+  mat: M,
+) {
   let map: T.DataTexture | undefined;
   let roughnessMap: T.DataTexture | undefined;
   try {
     if (surface.map) map = acquireTexture(surface.map, 'color');
     if (surface.roughnessMap) roughnessMap = acquireTexture(surface.roughnessMap, 'linear');
-    return new T.MeshStandardMaterial({
+    mat.setValues({
       color: surface.color,
       metalness: surface.metalness,
       roughness: surface.roughness,
       map: map ?? null,
       roughnessMap: roughnessMap ?? null,
     });
+    return mat;
   } catch (error) {
     releaseTexture(map);
     releaseTexture(roughnessMap);
@@ -71,7 +85,7 @@ export function createSurfaceMaterial(surface: Surface): T.MeshStandardMaterial 
 }
 
 export function disposeSurfaceMaterial(material: T.Material): void {
-  if (material instanceof T.MeshStandardMaterial) {
+  if (material instanceof T.MeshStandardMaterial || material instanceof T.MeshStandardNodeMaterial) {
     releaseTexture(material.map);
     releaseTexture(material.roughnessMap);
   }

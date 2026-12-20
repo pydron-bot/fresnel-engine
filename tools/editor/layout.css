@@ -425,7 +425,8 @@ header > * {
   width: 100%;
   margin: 8px 0;
 }
-.rule {
+.rule,
+.shader {
   margin-top: 12px;
   padding: 10px;
   border: 1px solid #385960;
@@ -433,13 +434,15 @@ header > * {
   background: #16272c;
   color: #cceeea;
 }
-.rule summary {
+.rule summary,
+.shader summary {
   cursor: pointer;
   color: #72e1c5;
   font-weight: 600;
   line-height: 2;
 }
-.rule[open] summary {
+.rule[open] summary,
+.shader[open] summary {
   margin-bottom: 10px;
 }
 .rule select {
@@ -448,9 +451,54 @@ header > * {
 .rule [hidden] {
   display: none;
 }
-.rule small {
+.rule small,
+.shader small {
   color: #b8c3d4;
 }
-#ruleApply {
+#ruleApply,
+#graphApply {
   background: #265e57;
+}
+.shader {
+  background: #1c2130;
+  border-color: #414964;
+  color: #dee3fd;
+}
+.shader summary {
+  color: #b7c3ff;
+}
+.graphNode,
+.ruleStep {
+  border-left: 3px solid #72e1c5;
+  padding: 8px;
+  border-radius: 4px;
+  background: #ffffff09;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+  display: flow-root;
+}
+.graphNode.color {
+  border-color: #f4c780;
+}
+.graphNode.scalar {
+  border-color: #b7c3ff;
+}
+.graphNode button {
+  float: right;
+  width: 32px;
+  text-align: center;
+  margin: 0 0 4px;
+  padding: 3px;
+}
+.graphNode label {
+  clear: both;
+}
+.shader output,
+.rule output {
+  display: block;
+  color: #72e1c5;
+}
+.shader output.invalid,
+.rule output {
+  color: #ffb5a6;
 }

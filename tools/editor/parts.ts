@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import type { SceneNode, Surface } from '../../src/experimental/scene';
-import { createSurfaceMaterial, disposeSurfaceMaterial } from './materials';
+import { createStudioMaterial, disposeSurfaceMaterial } from './materials';
 import type { ModelCatalog } from './models';
 const cube = new T.BoxGeometry();
 const bulb = new T.OctahedronGeometry(0.14);
@@ -24,7 +24,7 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   if (n.prop) {
     const g = new T.Group();
     for (const part of propParts(n)) {
-      const child = new T.Mesh(part.geometry, createSurfaceMaterial(part.surface));
+      const child = new T.Mesh(part.geometry, createStudioMaterial(part.surface));
       child.applyMatrix4(part.local);
       g.add(child);
     }
@@ -33,7 +33,7 @@ export function createObject(n: SceneNode, catalog: ModelCatalog): T.Object3D {
   }
   if (n.group) return new T.Group();
   if (n.model) return catalog.instance(n.model);
-  if (!n.light) return new T.Mesh(cube, createSurfaceMaterial(n.surface));
+  if (!n.light) return new T.Mesh(cube, createStudioMaterial(n.surface));
   const { kind, color, intensity } = n.light;
   const obj = new T.Group();
   const lamp =

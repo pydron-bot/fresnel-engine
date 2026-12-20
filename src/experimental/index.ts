@@ -31,3 +31,5 @@ export * from './frameMeter';
 export * from './moonlight';
 export * from './wheelDynamics';
 export * from './reach';
+export * from './shaderGraph';
+export * from './shaderMaterial';

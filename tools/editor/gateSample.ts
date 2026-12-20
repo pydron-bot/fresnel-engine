@@ -1,3 +1,4 @@
+import { starterGraph } from '../../src/experimental/shaderGraph';
 import { box, type SceneDocument, type Triple } from '../../src/experimental/scene';
 
 /** A normal Studio scene. All behavior is stored in the same editable blocks as user projects. */
@@ -38,5 +39,32 @@ export function gateSample(): SceneDocument {
   part('Walkway', '#253343', [0, -0.044, 0], [4, 0.1, 12], false, null);
   for (let i = 0; i < 8; i++)
     part('Path ' + (i + 1), '#e0b766', [0, 0.02, 5.3 - i * 1.5], [0.09, 0.02, 0.72], false, null);
+  return doc;
+}
+
+/** A traffic signal and striped barrier. No special playback logic is needed for this sample. */
+export function signalsSample(): SceneDocument {
+  const doc = gateSample();
+  const door = doc.nodes.find((n) => n.id === 'Door')!;
+  door.surface = { color: '#ffffff', roughness: 0.84, metalness: 0.18, shader: starterGraph() };
+  door.rule = {
+    trigger: { when: 'start' },
+    action: { do: 'glow', color: '#651607' },
+    then: [
+      { seconds: 1, action: { do: 'glow', color: '#995415' } },
+      { seconds: 1, action: { do: 'glow', color: '#006741' } },
+      { seconds: 1, action: { do: 'open' } },
+    ],
+  };
+  const signal = doc.nodes.find((n) => n.id === 'Signal')!;
+  signal.surface.color = '#271714';
+  signal.rule = {
+    trigger: { when: 'start' },
+    action: { do: 'glow', color: '#ff2e15' },
+    then: [
+      { seconds: 1, action: { do: 'glow', color: '#ffac06' } },
+      { seconds: 1, action: { do: 'glow', color: '#00ff91' } },
+    ],
+  };
   return doc;
 }

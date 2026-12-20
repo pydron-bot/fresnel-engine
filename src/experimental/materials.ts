@@ -1,3 +1,4 @@
+import { canonicalGraph, type SurfaceGraph } from './shaderGraph';
 import type { SceneDocument, Surface } from './scene';
 
 export const TEXTURE_PATTERNS = ['checker', 'grid', 'stripes', 'noise', 'bricks', 'dots'] as const;
@@ -26,7 +27,7 @@ export interface MaterialPresetDocument {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const TEXTURE_KEYS = new Set(['pattern', 'scale', 'seed', 'colorA', 'colorB', 'strength']);
-const SURFACE_KEYS = new Set(['color', 'metalness', 'roughness', 'map', 'roughnessMap']);
+const SURFACE_KEYS = new Set(['color', 'metalness', 'roughness', 'map', 'roughnessMap', 'shader']);
 const PRESET_KEYS = new Set(['format', 'id', 'surface']);
 const MAX_SCALE = 64;
 const MAX_SEED = 1_000_000_000;
@@ -74,6 +75,7 @@ export function validateSurface(surface: unknown): asserts surface is Surface {
   ) {
     throw Error('Invalid material');
   }
+  if (surface.shader !== undefined) canonicalGraph(surface.shader as SurfaceGraph);
   if (surface.map !== undefined) validateTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) validateTextureRef(surface.roughnessMap);
 }
@@ -88,6 +90,7 @@ export function cloneSurface(surface: Surface): Surface {
     metalness: surface.metalness,
     roughness: surface.roughness,
   };
+  if (surface.shader !== undefined) out.shader = canonicalGraph(surface.shader);
   if (surface.map !== undefined) out.map = cloneTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) out.roughnessMap = cloneTextureRef(surface.roughnessMap);
   return out;
@@ -111,6 +114,7 @@ export function canonicalSurface(surface: Surface): Surface {
     metalness: surface.metalness,
     roughness: surface.roughness,
   };
+  if (surface.shader !== undefined) out.shader = canonicalGraph(surface.shader);
   if (surface.map !== undefined) out.map = canonicalTextureRef(surface.map);
   if (surface.roughnessMap !== undefined) out.roughnessMap = canonicalTextureRef(surface.roughnessMap);
   return out;
@@ -127,6 +131,7 @@ export function surfacesEqual(a: Surface, b: Surface): boolean {
     a.color.toLowerCase() === b.color.toLowerCase() &&
     a.metalness === b.metalness &&
     a.roughness === b.roughness &&
+    JSON.stringify(a.shader && canonicalGraph(a.shader)) === JSON.stringify(b.shader && canonicalGraph(b.shader)) &&
     textureRefsEqual(a.map, b.map) &&
     textureRefsEqual(a.roughnessMap, b.roughnessMap)
   );

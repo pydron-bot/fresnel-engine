@@ -1,7 +1,9 @@
 import { validateVisualRule, type VisualRule } from './visual';
 import { validateLandscape, type Landscape } from './landscape';
 import { surfacesEqual, validateSurface, type TextureRef } from './materials';
+import type { SurfaceGraph } from './shaderGraph';
 export interface Surface {
+  shader?: SurfaceGraph;
   color: string;
   metalness: number;
   roughness: number;

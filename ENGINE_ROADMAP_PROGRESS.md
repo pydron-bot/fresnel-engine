@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Studio signals · 8.20.0
+
+[Studio signals](https://deeek.org/fresnel-engine/studio/index.html?sample=signals)
+
+Edit material graphs and time a gate sequence with waits and actions, then play the result. The Signals sample includes graph validation and undo. [Guide](docs/roadmap/studio20.md)
+
 ## East Quay crossing · 8.19.0
 
 [Crossing](https://deeek.org/fresnel-engine/bay/index.html?stop=crowd)

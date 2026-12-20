@@ -2,6 +2,10 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Shader graphs and action sequences
+
+[Open Signals](https://deeek.org/fresnel-engine/studio/index.html?sample=signals) and press Play for the traffic light and opening gate. Stop and use Inspect → Shader or Actions to change the gate. The [Signals guide](../../docs/roadmap/studio20.md) covers typed connections, live color and scale previews, timed actions, validation, shared presets and runtime examples.
+
 ## Prefabs and Play rules
 
 [Open the checkpoint](https://deeek.org/fresnel-engine/studio/index.html?sample=gate) and walk forward in Play to trigger the door and its signal. Stop, select **Door**, then edit **Play rule** in Inspect. Select **Checkpoint** to save its hierarchy as a portable prefab. The [Studio 8.2 guide](../../docs/roadmap/studio8.md) covers all four events, both actions and the browser tests.

@@ -15,6 +15,8 @@ import { ScopeCapture } from '../../src/experimental/capture';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { duplicateSubtree, exportProject, importProject } from '../../src/experimental/project';
 import { exportPrefab, instantiatePrefab } from '../../src/experimental/prefab';
+import { previewSurfaceGraphValues } from '../../src/experimental/shaderMaterial';
+import { graphPanel } from './graphPanel';
 import { rulePanel } from './rulePanel';
 import { ModelCatalog } from './models';
 import { collisionScene, deleteSelection, reparent, selectionRoots } from '../../src/experimental/hierarchy';
@@ -37,8 +39,9 @@ async function boot() {
   const view = document.querySelector('main')!;
   const query = new URLSearchParams(location.search);
   const baySample = query.get('sample') === 'bay';
-  const gateDemo = query.get('sample') === 'gate';
-  const slot = baySample ? 'bay-draft' : gateDemo ? 'gate-draft' : 'latest';
+  const signals = query.get('sample') === 'signals';
+  const gateDemo = signals || query.get('sample') === 'gate';
+  const slot = signals ? 'signals-draft' : baySample ? 'bay-draft' : gateDemo ? 'gate-draft' : 'latest';
   const wallSample = query.get('sample') === 'wall';
   let initial: SceneDocument = { version: 1, nodes: [box('Box 1')] };
   if (baySample) {
@@ -50,8 +53,8 @@ async function boot() {
     el('bayPreview').hidden = false;
   }
   if (gateDemo) {
-    const { gateSample } = await import('./gateSample');
-    initial = gateSample();
+    const { gateSample, signalsSample } = await import('./gateSample');
+    initial = signals ? signalsSample() : gateSample();
   }
   if (wallSample) {
     // Reuse the lab's two deterministic wall states without fetching a project or touching saved drafts.
@@ -800,6 +803,38 @@ async function boot() {
               if (other.preset === target.preset) other.surface = cloneSurface(target.surface);
         }),
       );
+    const shader = graphPanel(
+      node.surface.shader,
+      (graph) =>
+        syncSurface((target) => {
+          if (graph) target.surface.shader = graph;
+          else delete target.surface.shader;
+        }),
+      (graph) => {
+        const previewPart = node.prop ? mesh.children.at(-1) : mesh;
+        if (previewPart instanceof T.Mesh && previewPart.material instanceof T.MeshStandardNodeMaterial)
+          previewSurfaceGraphValues(previewPart.material, graph);
+      },
+    );
+    panel.append(shader);
+    if (signals && node.id === 'Door' && !node.prop) {
+      const rule = panel.querySelector('.rule')!;
+      const links = document.createElement('div');
+      links.className = 'row';
+      for (const [name, target] of [
+        ['Shader', shader],
+        ['Actions', rule],
+      ] as const) {
+        const button = document.createElement('button');
+        button.textContent = name;
+        button.onclick = () => {
+          target.setAttribute('open', '');
+          target.scrollIntoView({ block: 'start' });
+        };
+        links.append(button);
+      }
+      panel.prepend(links, shader, rule);
+    }
     const patternControls = (slot: 'map' | 'roughnessMap', label: string) => {
       const current = node.surface[slot];
       const wrap = document.createElement('label');
@@ -1113,7 +1148,9 @@ async function boot() {
     const { ticks, player: p, paused } = preview.sim;
     el('hud').textContent =
       (preview.props ? propSummary(preview.props.stats) : '') +
-      (preview.sim.rules ? 'Triggered ' + preview.sim.rules.fired.size + ' · ' : '') +
+      (preview.sim.rules
+        ? 'Triggered ' + preview.sim.rules.fired.size + ' · Actions ' + preview.sim.rules.executed + ' · '
+        : '') +
       (paused ? 'Paused' : 'Play') +
       ' · tick ' +
       ticks +
@@ -1213,7 +1250,9 @@ async function boot() {
       notify('Fresnel Bay · Edit the district, then Save & explore Bay');
     } else if (gateDemo) {
       orbit.target.set(0, 1.1, 0);
-      notify('Checkpoint · Play and walk forward to open the gate');
+      if (signals)
+        camera.position.set(2.4, 2.1, Math.max(5.4, (4.8 * view.clientHeight) / Math.max(1, view.clientWidth)));
+      notify(signals ? 'Signals · Play or Inspect' : 'Checkpoint · Play and walk forward to open the gate');
     } else
       notify(wallSample ? 'Lab wall · Choose Walk test to inspect 60 ticks' : 'Orbit · drag    Zoom · scroll');
     let frame = 0;

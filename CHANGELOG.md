@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.20.0
+
+### Studio signals
+- Edit material graphs and time a gate sequence with waits and actions, then play the result.
+
 ## 8.19.0
 
 ### East Quay crossing

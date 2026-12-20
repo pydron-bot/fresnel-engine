@@ -1,6 +1,12 @@
-import type { VisualRule, VisualTrigger } from '../../src/experimental/visual';
+import {
+  MAX_RULE_STEPS,
+  validateVisualRule,
+  type VisualAction,
+  type VisualRule,
+  type VisualTrigger,
+} from '../../src/experimental/visual';
 
-/** A constrained pair of blocks keeps runtime behavior portable in scene JSON. */
+/** A bounded timeline of blocks keeps runtime behavior portable in scene JSON. */
 export function rulePanel(rule: VisualRule | undefined, save: (value?: VisualRule) => void) {
   const card = document.createElement('details');
   card.className = 'rule';
@@ -34,19 +40,77 @@ export function rulePanel(rule: VisualRule | undefined, save: (value?: VisualRul
   if (rule?.trigger.when === 'near') amount.value = String(rule.trigger.meters);
   if (rule?.trigger.when === 'delay') amount.value = String(rule.trigger.seconds);
   event.onchange = configure;
-  const action = document.createElement('select');
-  action.id = 'ruleAction';
-  action.setAttribute('aria-label', 'Then');
-  action.add(new Option('Change color', 'tint'));
-  action.add(new Option('Open box + collider', 'open'));
-  action.value = rule?.action.do ?? 'tint';
-  const color = document.createElement('input');
-  color.id = 'ruleTint';
-  color.type = 'color';
-  color.value = rule?.action.do === 'tint' ? rule.action.color : '#ff922e';
-  color.setAttribute('aria-label', 'New color');
-  color.hidden = action.value !== 'tint';
-  action.onchange = () => (color.hidden = action.value !== 'tint');
+  const timeline = document.createElement('div');
+  const status = document.createElement('output');
+  status.setAttribute('aria-live', 'polite');
+  const steps: { seconds: number; action: VisualAction }[] = structuredClone([
+    { seconds: 0, action: rule?.action ?? { do: 'tint', color: '#ff922e' } },
+    ...(rule?.then ?? []),
+  ]);
+  const add = document.createElement('button');
+  add.id = 'ruleAdd';
+  add.textContent = '＋ Wait and act';
+  add.onclick = () => {
+    steps.push({ seconds: 1, action: { do: 'glow', color: '#25d497' } });
+    draw();
+  };
+  function draw() {
+    status.textContent = '';
+    timeline.replaceChildren();
+    steps.forEach((step, i) => {
+      const block = document.createElement('section');
+      block.className = 'ruleStep';
+      block.append('↓ Action ' + (i + 1));
+      if (i) {
+        const wait = document.createElement('input');
+        wait.type = 'number';
+        wait.min = '0.001';
+        wait.max = '3600';
+        wait.step = 'any';
+        wait.value = String(step.seconds);
+        wait.setAttribute('aria-label', 'Wait ' + (i + 1) + ' seconds');
+        wait.oninput = () => (step.seconds = wait.valueAsNumber);
+        const label = document.createElement('label');
+        label.append('Wait (s)', wait);
+        block.append(label);
+      }
+      const action = document.createElement('select');
+      action.id = i ? 'ruleAction' + i : 'ruleAction';
+      action.setAttribute('aria-label', i ? 'Action ' + (i + 1) : 'Then');
+      action.add(new Option('Change color', 'tint'));
+      action.add(new Option('Set glow', 'glow'));
+      action.add(new Option('Open box + collider', 'open'));
+      action.value = step.action.do;
+      const color = document.createElement('input');
+      color.id = i ? 'ruleTint' + i : 'ruleTint';
+      color.type = 'color';
+      color.value = step.action.do === 'open' ? '#ff922e' : step.action.color;
+      color.setAttribute('aria-label', i ? 'Action ' + (i + 1) + ' color' : 'New color');
+      color.hidden = action.value === 'open';
+      const change = () => {
+        color.hidden = action.value === 'open';
+        step.action =
+          action.value === 'open'
+            ? { do: 'open' }
+            : { do: action.value === 'tint' ? 'tint' : 'glow', color: color.value };
+      };
+      action.onchange = change;
+      color.oninput = change;
+      block.append(action, color);
+      if (i) {
+        const remove = document.createElement('button');
+        remove.textContent = 'Delete step ' + (i + 1);
+        remove.onclick = () => {
+          steps.splice(i, 1);
+          draw();
+        };
+        block.append(remove);
+      }
+      timeline.append(block);
+    });
+    add.disabled = steps.length >= MAX_RULE_STEPS;
+  }
+  draw();
   const button = document.createElement('button');
   button.textContent = rule ? 'Update rule' : 'Apply rule';
   button.id = 'ruleApply';
@@ -58,10 +122,18 @@ export function rulePanel(rule: VisualRule | undefined, save: (value?: VisualRul
         : event.value === 'delay'
           ? { when: 'delay', seconds: amount.valueAsNumber }
           : { when: event.value === 'jump' ? 'jump' : 'start' };
-    save({ trigger, action: action.value === 'tint' ? { do: 'tint', color: color.value } : { do: 'open' } });
+    const value: VisualRule = { trigger, action: steps[0].action };
+    if (steps.length > 1) value.then = steps.slice(1);
+    try {
+      validateVisualRule(value);
+    } catch (error) {
+      status.textContent = (error as Error).message;
+      return;
+    }
+    save(value);
   };
   amount.required = true;
-  card.append(summary, 'When', event, unit, '↓ Then', action, color, button);
+  card.append(summary, 'When', event, unit, timeline, add, status, button);
   if (rule) {
     const remove = document.createElement('button');
     remove.id = 'ruleRemove';
@@ -71,7 +143,7 @@ export function rulePanel(rule: VisualRule | undefined, save: (value?: VisualRul
   }
   const help = document.createElement('small');
   help.textContent =
-    'Fires once per Studio Play. Open hides this box and removes its collision. Children stay in place.';
+    'Runs once per Play. Each wait starts after the prior action. Open hides this box and removes its collision. Black disables glow.';
   card.append(help);
   return card;
 }
