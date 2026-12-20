@@ -6,8 +6,21 @@ import { box, type SceneNode } from '../../src/experimental/scene';
 import { importProject } from '../../src/experimental/project';
 import type { Brush } from '../../src/experimental/landscape';
 import {
+  copyWorld,
+  exportWorld,
+  importWorld,
+  inspectArchive,
+  type ArchiveProgress,
+} from '../../src/experimental/worldArchive';
+import {
+  WorldConflictError,
   createWorld,
   decodeTile,
+  dropStash,
+  newWorldId,
+  readStashes,
+  stashSnapshot,
+  writeStash,
   loadTile,
   openWorld,
   saveWorld,
@@ -21,19 +34,71 @@ import {
   type SaveReport,
   type TileKey,
   type WorldDocument,
+  type WorldEdit,
 } from '../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../src/experimental/worldRuntime';
 import { ModelCatalog } from './models';
-import { IndexedWorldStore } from './worldStore';
+import { IndexedWorldStore, deleteWorld, holdSession, listWorlds, liveSessions, sweepAbandoned } from './worldStore';
 import { WorldView } from './worldView';
 import { sampleWorld, stressWorld } from './worldSamples';
 
 type Tool = 'orbit' | Brush | 'move' | 'pine' | 'rock' | 'post' | 'erase' | 'spawn';
 const el = <E extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as E;
+const heapBytes = () => (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize;
 const heapMiB = () => {
-  const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
-  return m ? Math.round((m.usedJSHeapSize / 1048576) * 10) / 10 : null;
+  const b = heapBytes();
+  return b ? Math.round((b / 1048576) * 10) / 10 : null;
 };
+const mib = (b: number) => Math.round((b / 1048576) * 100) / 100;
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** World slots made by Import world or Save a copy. */
+const userSlot = (s: string) => /^w-[0-9a-z-]{4,40}$/.test(s);
+const BUILT_IN = ['sample', 'stress', 'imported'];
+
+/** A bottom sheet with large buttons: progress, confirmations and the World menu. One at a time. */
+interface SheetAction {
+  id: string;
+  label: string;
+  primary?: boolean;
+}
+function sheet(title: string, text: string, actions: SheetAction[], progress = false) {
+  const root = document.getElementById('sheet')!;
+  document.getElementById('sheetTitle')!.textContent = title;
+  const body = document.getElementById('sheetText')!;
+  body.textContent = text;
+  const bar = document.getElementById('sheetBar') as HTMLProgressElement;
+  bar.hidden = !progress;
+  bar.removeAttribute('value');
+  const row = document.getElementById('sheetActions')!;
+  row.replaceChildren();
+  let choose!: (id: string) => void;
+  const done = new Promise<string>((r) => (choose = r));
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.textContent = a.label;
+    b.dataset.action = a.id;
+    if (a.primary) b.className = 'primary';
+    b.onclick = () => choose(a.id);
+    row.append(b);
+  }
+  root.hidden = false;
+  (row.querySelector<HTMLButtonElement>('button.primary') ?? row.querySelector<HTMLButtonElement>('button'))?.focus({
+    preventScroll: true,
+  });
+  return {
+    done,
+    text: (t: string) => (body.textContent = t),
+    progress(p: ArchiveProgress) {
+      bar.max = p.total;
+      bar.value = p.done;
+    },
+    close() {
+      root.hidden = true;
+      choose('closed');
+    },
+  };
+}
+type Sheet = ReturnType<typeof sheet>;
 /** Edit mode shows a 3 × 3 window around the orbit target and keeps a 5 × 5 ring of tile
  * data so brushes and moves at the window edge always find their neighbors. */
 const SHOW = 1,
@@ -42,18 +107,44 @@ const SHOW = 1,
 
 export async function startWorlds() {
   const query = new URLSearchParams(location.search);
-  const which = query.get('world') ?? 'sample';
+  const asked = query.get('world') ?? 'sample';
+  const which = BUILT_IN.includes(asked) || userSlot(asked) ? asked : 'sample';
   const stressN = Math.max(4, Math.min(64, Number(query.get('n') ?? 16) | 0));
   const pick = el<HTMLSelectElement>('worldPick');
-  pick.value = ['sample', 'stress', 'imported'].includes(which) ? which : 'sample';
   pick.querySelector('option[value=stress]')!.textContent = `Stress ${stressN} × ${stressN}`;
-  const store = new IndexedWorldStore(which === 'stress' ? 'stress-' + stressN : which);
-  const metrics: Record<string, number | string | null> = { world: which };
+  const slot = which === 'stress' ? 'stress-' + stressN : which;
+  const store = new IndexedWorldStore(slot);
+  const worldUrl = (w: string) =>
+    '?world=' + w + (w === 'stress' ? '&n=' + stressN : '') + (query.has('webgl') ? '&webgl' : '');
+  const metrics: Record<string, unknown> = { world: which };
+  // This tab's identity, and the locks that tell other tabs it is alive and has this world open.
+  const session: string = globalThis.crypto?.randomUUID?.() ?? newWorldId();
+  await Promise.all([store.holdOpen(), holdSession(session)]);
+  /** Set when the page is about to be replaced on purpose, so leaving does not save or stash. */
+  let leaving = false;
+  const go = (search: string) => {
+    leaving = true;
+    location.search = search;
+  };
+  /** Leave for another world or a reload, after dropping a backup that is no longer needed.
+   * `leaving` goes first so no autosave can write the backup again in between. */
+  async function leaveDropping(search: string, stashSession: string) {
+    leaving = true;
+    clearTimeout(saveTimer);
+    await saving;
+    await dropStash(store, stashSession).catch(() => {});
+    go(search);
+  }
 
   // Open, recovering an interrupted save, or create the sample on first use.
   const t0 = performance.now();
   let opened = query.has('reset') ? undefined : await openWorld(store);
   let report: OpenReport = opened?.report ?? { recovery: 'none', orphans: 0 };
+  if (!opened && userSlot(which)) {
+    leaving = true;
+    location.replace(worldUrl('sample') + '&missing');
+    return;
+  }
   if (!opened) {
     if (which === 'imported') {
       el('msg').textContent = 'No imported scene yet. Choose Import scene.';
@@ -70,6 +161,7 @@ export async function startWorlds() {
     report = opened.report;
   }
   const doc: WorldDocument = opened.doc;
+  pick.value = which;
   metrics.openMs = Math.round(performance.now() - t0);
   metrics.tiles = doc.manifest.tiles.length;
   metrics.storedKiB = Math.round(doc.manifest.tiles.reduce((n, t) => n + t.bytes, 0) / 1024);
@@ -166,16 +258,28 @@ export async function startWorlds() {
   let saveTimer: ReturnType<typeof setTimeout> | undefined;
   let lastSave: SaveReport | undefined;
   let saveError: unknown;
+  /** Set once another tab has committed this world after we opened it. From then on nothing
+   * is committed from this tab: autosave keeps a stash of the edits instead, until Reload or
+   * Save a copy. */
+  let conflict: WorldConflictError | undefined;
+  /** Exports, imports and copies in progress. The view renders rarely meanwhile. */
+  let busy = 0;
+  const unsaved = () => doc.dirtyKeys().length > 0 || doc.headerDirty;
+  const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel('fresnel-worlds');
   function save() {
     clearTimeout(saveTimer);
     saving = saving.then(async () => {
+      if (leaving) return;
       if (doc.inTransaction || dragging) return schedule();
-      if (!doc.dirtyKeys().length && !doc.headerDirty) return;
+      if (conflict) return stash();
+      if (!unsaved()) return;
       el('save').textContent = 'Saving…';
       try {
         lastSave = await saveWorld(store, doc);
         saveError = undefined;
+        channel?.postMessage({ slot, session, id: doc.manifest.id, generation: doc.manifest.generation });
       } catch (e) {
+        if (e instanceof WorldConflictError) return enterConflict(e);
         saveError = e;
         notify('Save interrupted: ' + (e as Error).message + '. Your edits are still here; Save to retry.');
       }
@@ -183,6 +287,80 @@ export async function startWorlds() {
     });
     return saving;
   }
+  /** Keep the conflicting edits beside the world, so closing or losing this tab keeps them. */
+  async function stash() {
+    try {
+      if (unsaved()) await writeStash(store, doc, session, 'conflict');
+      else await dropStash(store, session);
+      metrics.stashed = doc.dirtyKeys().length;
+    } catch (e) {
+      notify('Could not keep a backup of your edits: ' + (e as Error).message);
+    }
+    status();
+  }
+  async function enterConflict(e: WorldConflictError) {
+    const first = !conflict;
+    conflict = e;
+    metrics.conflict = e.current?.generation ?? null;
+    metrics.conflictAt = [...((metrics.conflictAt as string[]) ?? []), e.at];
+    await stash();
+    // During an export, import or copy the progress sheet stays; Save reads Conflict… instead.
+    if (first && !busy) void showConflict();
+  }
+  async function showConflict() {
+    if (!conflict) return;
+    const n = doc.dirtyKeys().length;
+    const edits = unsaved()
+      ? `Your unsaved edits${n ? ` on ${plural(n, 'tile')}` : ''} are kept in this tab and backed up, but were not saved over theirs.`
+      : 'You have no unsaved edits here.';
+    const ui = sheet(
+      'Another tab saved this world',
+      `${conflict.current ? `It is now at generation ${conflict.current.generation}; this tab opened generation ${doc.manifest.generation}.` : 'It was removed.'} ${edits}`,
+      [
+        ...(unsaved() ? [{ id: 'copy', label: 'Save a copy', primary: true }] : []),
+        { id: 'reload', label: unsaved() ? 'Reload (discard mine)' : 'Reload', primary: !unsaved() },
+        { id: 'later', label: 'Not now' },
+      ],
+    );
+    const choice = await ui.done;
+    if (choice === 'reload') {
+      ui.close();
+      return leaveDropping(worldUrl(which), session);
+    }
+    if (choice === 'copy') return saveCopy(ui);
+    ui.close();
+  }
+  /** Commit this tab's version of the world, edits included, as a new world and open it. */
+  async function saveCopy(ui: Sheet, from = doc.snapshot(), session0 = session) {
+    const target = 'w-' + newWorldId();
+    ui.text('Copying every tile into a new world…');
+    busy++;
+    try {
+      await copyWorld(store, from, new IndexedWorldStore(target), {
+        name: from.manifest.name.replace(/( \(copy\))*$/, '') + ' (copy)',
+        onProgress: (p) => ui.progress(p),
+      });
+      ui.close();
+      await leaveDropping(worldUrl(target), session0);
+    } catch (e) {
+      ui.text('The copy failed: ' + (e as Error).message + '. Nothing was changed; your edits are still here.');
+    } finally {
+      busy--;
+    }
+  }
+  channel?.addEventListener('message', (e: MessageEvent) => {
+    const m = e.data as { slot: string; session: string; id?: string; generation: number | null };
+    if (m.slot !== slot || m.session === session || leaving) return;
+    if (m.generation !== null && m.id === doc.manifest.id && m.generation === doc.manifest.generation) return;
+    // Another tab committed: this tab is behind. Say so now rather than at the next save.
+    void enterConflict(
+      new WorldConflictError(
+        { id: doc.manifest.id, generation: doc.manifest.generation },
+        m.generation === null ? null : { id: m.id, generation: m.generation },
+        'notice',
+      ),
+    );
+  });
   function schedule() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 1500);
@@ -216,7 +394,7 @@ export async function startWorlds() {
   }
   el('undo').onclick = undo;
   el('redo').onclick = redo;
-  el('save').onclick = () => void save();
+  el('save').onclick = () => (conflict ? void showConflict() : void save());
 
   // ---- tools ---------------------------------------------------------------------------
   let tool: Tool = 'orbit';
@@ -429,9 +607,183 @@ export async function startWorlds() {
       }
   }
 
+  // ---- whole-world files ---------------------------------------------------------------
+  function download(blob: Blob, name: string) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+  }
+  /** Peak JS heap while `fn` runs, sampled on every progress tick. */
+  function heapWatch() {
+    const base = heapBytes() ?? 0;
+    let peak = base;
+    return {
+      sample: () => (peak = Math.max(peak, heapBytes() ?? 0)),
+      peakMiB: () => (base ? mib(peak - base) : null),
+    };
+  }
+  async function exportFile() {
+    // Synchronous snapshot: edits made while the file is written stay unsaved for the next save.
+    const snap = doc.snapshot();
+    busy++;
+    const ui = sheet('Export world', `Writing ${plural(snap.manifest.tiles.length, 'tile')}…`, [], true);
+    const heap = heapWatch();
+    try {
+      const r = await exportWorld(store, snap, {
+        onProgress: (p) => (ui.progress(p), heap.sample()),
+      });
+      metrics.export = {
+        tiles: r.tiles,
+        objects: r.objects,
+        unsavedTiles: snap.dirty.length,
+        fromMemory: r.fromMemory,
+        fromStore: r.fromStore,
+        uncompressedMiB: mib(r.bytes),
+        fileMiB: mib(r.blob.size),
+        compressed: r.compressed,
+        ms: Math.round(r.ms),
+        peakHeapMiB: heap.peakMiB(),
+      };
+      download(r.blob, r.fileName);
+      ui.close();
+      notify(
+        `Exported ${plural(r.tiles, 'tile')}${snap.dirty.length ? `, ${snap.dirty.length} with unsaved edits,` : ''} to ${r.fileName} (${mib(r.blob.size)} MiB, ${Math.round(r.ms)} ms)`,
+      );
+    } catch (e) {
+      ui.close();
+      notify('Export failed: ' + (e as Error).message);
+    } finally {
+      busy--;
+    }
+  }
+  /** Validate a world file completely, then write it as a new world. Never touches this one. */
+  async function importFile(f: Blob, fileName: string) {
+    const ctrl = new AbortController();
+    const ui = sheet('Import world', `Checking ${fileName}…`, [{ id: 'cancel', label: 'Cancel' }], true);
+    void ui.done.then((c) => c === 'cancel' && ctrl.abort());
+    const heap = heapWatch();
+    const onProgress = (p: ArchiveProgress) => {
+      ui.progress(p);
+      heap.sample();
+      ui.text(`${p.phase === 'check' ? 'Checking' : 'Writing'} tile ${p.done} of ${p.total}…`);
+    };
+    const target = 'w-' + newWorldId();
+    busy++;
+    try {
+      const t0 = performance.now();
+      const checked = await inspectArchive(f, { signal: ctrl.signal, onProgress });
+      const r = await importWorld(f, new IndexedWorldStore(target), { checked, signal: ctrl.signal, onProgress });
+      busy--;
+      metrics.import = {
+        tiles: r.tiles,
+        objects: r.objects,
+        fileMiB: mib(f.size),
+        uncompressedMiB: mib(r.bytes),
+        checkMs: Math.round(checked.ms),
+        writeMs: Math.round(r.writeMs),
+        ms: Math.round(performance.now() - t0),
+        peakHeapMiB: heap.peakMiB(),
+        slot: target,
+      };
+      ui.close();
+      const next = sheet(
+        'Imported',
+        `“${r.manifest.name}” is a new world with ${plural(r.tiles, 'tile')} and ${plural(r.objects, 'object')}. This world is unchanged.`,
+        [
+          { id: 'open', label: 'Open it', primary: true },
+          { id: 'stay', label: 'Stay here' },
+        ],
+      );
+      void refreshWorldList();
+      if ((await next.done) === 'open') {
+        next.close();
+        await save();
+        go(worldUrl(target));
+      } else next.close();
+    } catch (e) {
+      busy--;
+      ui.close();
+      const cancelled = ctrl.signal.aborted;
+      metrics.importError = cancelled ? 'cancelled' : (e as Error).message;
+      notify(
+        (cancelled ? 'Import cancelled.' : 'Import failed: ' + (e as Error).message + '.') +
+          ' No world was created or changed.',
+      );
+    }
+  }
+  const worldFile = el<HTMLInputElement>('worldFile');
+  worldFile.onchange = () => {
+    const f = worldFile.files?.[0];
+    worldFile.value = '';
+    if (f) void importFile(f, f.name);
+  };
+  async function menu() {
+    const ui = sheet(
+      doc.manifest.name,
+      `${plural(doc.manifest.tiles.length, 'tile')} · generation ${doc.manifest.generation}`,
+      [
+        { id: 'export', label: 'Export world', primary: true },
+        { id: 'import', label: 'Import world…' },
+        { id: 'importScene', label: 'Import scene…' },
+        { id: 'exportScene', label: 'Export tile 0,0' },
+        ...(userSlot(which) ? [{ id: 'delete', label: 'Delete this world' }] : []),
+        { id: 'close', label: 'Close' },
+      ],
+    );
+    const choice = await ui.done;
+    ui.close();
+    if (choice === 'export') await exportFile();
+    else if (choice === 'import') worldFile.click();
+    else if (choice === 'importScene') file.click();
+    else if (choice === 'exportScene') await exportScene();
+    else if (choice === 'delete') {
+      const sure = sheet(
+        'Delete this world?',
+        `“${doc.manifest.name}” and all its tiles will be removed from this browser. Export it first to keep a copy.`,
+        [
+          { id: 'delete', label: 'Delete', primary: true },
+          { id: 'keep', label: 'Keep' },
+        ],
+      );
+      if ((await sure.done) !== 'delete') return sure.close();
+      try {
+        await deleteWorld(store);
+        channel?.postMessage({ slot, session, generation: null });
+        sure.close();
+        go(worldUrl('sample'));
+      } catch (e) {
+        sure.text((e as Error).message);
+      }
+    }
+  }
+  el('worldMenu').onclick = () => void menu();
+  el('sheet').addEventListener('keydown', (e) => {
+    if (e.key === 'Escape')
+      (
+        el('sheet').querySelector(
+          '[data-action=close],[data-action=later],[data-action=cancel],[data-action=stay],[data-action=keep]',
+        ) as HTMLButtonElement | null
+      )?.click();
+  });
+
+  // ---- worlds in this browser ----------------------------------------------------------
+  async function refreshWorldList() {
+    const { worlds } = await listWorlds();
+    pick.querySelector('optgroup')?.remove();
+    const mine = worlds.filter((w) => userSlot(w.slot)).sort((a, b) => a.name.localeCompare(b.name));
+    if (mine.length) {
+      const group = document.createElement('optgroup');
+      group.label = 'Your worlds';
+      for (const w of mine) group.append(new Option(`${w.name} · ${w.tiles}`, w.slot));
+      pick.append(group);
+    }
+    pick.value = which;
+  }
+
   // ---- classic scenes ------------------------------------------------------------------
   const file = el<HTMLInputElement>('sceneFile');
-  el('importScene').onclick = () => file.click();
   file.onchange = async () => {
     const f = file.files?.[0];
     file.value = '';
@@ -447,12 +799,13 @@ export async function startWorlds() {
       )
         return;
       await createWorld(new IndexedWorldStore('imported'), w.name, w.tiles, w.spawn);
-      location.search = '?world=imported';
+      await save();
+      go(worldUrl('imported'));
     } catch (e) {
       notify(e);
     }
   };
-  el('exportScene').onclick = async () => {
+  async function exportScene() {
     try {
       await ensure(['0,0']);
       const t = doc.loaded('0,0');
@@ -466,10 +819,14 @@ export async function startWorlds() {
     } catch (e) {
       notify(e);
     }
-  };
+  }
   pick.onchange = async () => {
     await save();
-    location.search = '?world=' + pick.value + (pick.value === 'stress' ? '&n=' + stressN : '');
+    if (conflict && unsaved()) {
+      pick.value = which;
+      return void showConflict();
+    }
+    go(worldUrl(pick.value));
   };
 
   // ---- play ----------------------------------------------------------------------------
@@ -566,7 +923,12 @@ export async function startWorlds() {
   function status() {
     const dirty = doc.dirtyKeys();
     const unsaved = dirty.length + (doc.headerDirty && !dirty.length ? 1 : 0);
-    el('save').textContent = unsaved ? `Save (${dirty.length} tile${dirty.length === 1 ? '' : 's'})` : 'Saved';
+    el('save').textContent = conflict
+      ? 'Conflict…'
+      : unsaved
+        ? `Save (${dirty.length} tile${dirty.length === 1 ? '' : 's'})`
+        : 'Saved';
+    el('save').classList.toggle('conflict', !!conflict);
     el<HTMLButtonElement>('undo').disabled = !doc.canUndo;
     el<HTMLButtonElement>('redo').disabled = !doc.canRedo;
     const [sx, sz] = doc.manifest.spawn;
@@ -579,7 +941,8 @@ export async function startWorlds() {
     el('status').textContent =
       `${doc.manifest.name} · ${doc.manifest.tiles.length} tiles · ${doc.tiles.size} in memory · ${view.size} shown` +
       last +
-      (saveError ? ' · last save failed' : '');
+      (saveError ? ' · last save failed' : '') +
+      (conflict ? ' · not saving: another tab saved first' : '');
     drawMap();
   }
   if (report.recovery !== 'none')
@@ -589,7 +952,31 @@ export async function startWorlds() {
         : `Discarded an interrupted save; the world is as of the last complete save (${report.orphans} partial tiles removed).`,
     );
   else setTool('orbit');
+  if (query.has('missing')) notify('That world is not in this browser any more.');
   metrics.recovery = report.recovery;
+  /** Edits a closed or crashed tab could not save because another tab had saved first. */
+  async function offerStashes() {
+    const live = await liveSessions();
+    for (const s of await readStashes(store)) {
+      // Without Web Locks a live tab cannot be told from a closed one; offer it anyway; a live
+      // tab writes its backup again at its next autosave.
+      if (s.session === session || live?.has(s.session)) continue;
+      const ui = sheet(
+        'Unsaved edits from a closed tab',
+        `A tab closed on ${new Date(s.saved).toLocaleString()} with edits on ${plural(s.texts.length, 'tile')} that it could not save, because another tab had saved this world first.`,
+        [
+          { id: 'copy', label: 'Save them as a copy', primary: true },
+          { id: 'discard', label: 'Discard them' },
+          { id: 'later', label: 'Not now' },
+        ],
+      );
+      const choice = await ui.done;
+      if (choice === 'copy') return saveCopy(ui, stashSnapshot(s), s.session);
+      if (choice === 'discard') await dropStash(store, s.session);
+      ui.close();
+      metrics.stashChoice = choice;
+    }
+  }
 
   // ---- loop ----------------------------------------------------------------------------
   const resize = new ResizeObserver(() => {
@@ -609,6 +996,11 @@ export async function startWorlds() {
   await retarget(true);
   status();
   metrics.firstWindowMs = Math.round(performance.now() - f0);
+  void refreshWorldList()
+    .then(() => sweepAbandoned())
+    .then((n) => (metrics.sweptSlots = n))
+    .catch((e) => console.warn('World list', e));
+  const stashes = offerStashes().catch((e) => notify(e));
   let last = performance.now(),
     frames = 0,
     firstFrame = false;
@@ -635,6 +1027,8 @@ export async function startWorlds() {
       orbit.update();
       void retarget();
     }
+    // A progress sheet covers the view: leave the main thread to the export or import.
+    if (busy && frames % 30) return void frames++;
     pipeline.render(dt);
     if (!firstFrame) {
       firstFrame = true;
@@ -658,6 +1052,22 @@ export async function startWorlds() {
       },
       save,
       saving: () => saving,
+      session,
+      slot,
+      stashes: () => stashes,
+      get conflict() {
+        return conflict;
+      },
+      exportFile,
+      importFile,
+      listWorlds,
+      /** Apply an edit the way a tool does: refresh the view and schedule autosave. */
+      apply(e: WorldEdit) {
+        edit(() => doc.apply(e));
+      },
+      setWriteDelay(ms: number) {
+        IndexedWorldStore.writeDelayMs = ms;
+      },
       setTool,
       failNextSave(afterWrites: number) {
         store.failAfter = afterWrites;
@@ -682,8 +1092,17 @@ export async function startWorlds() {
       ground,
     },
   });
+  window.addEventListener('beforeunload', (e) => {
+    if (leaving || (!unsaved() && !conflict)) return;
+    // A save may still be on its way, or edits conflict: ask before the tab goes.
+    void save();
+    if (unsaved()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
   window.addEventListener('pagehide', (e) => {
-    if (e.persisted) return;
+    if (e.persisted || leaving) return;
     void save();
     pipeline.renderer.setAnimationLoop(null);
     stopPlay();

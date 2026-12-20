@@ -4,14 +4,18 @@ Run `npm run studio` for the standalone tool, or choose **Open Studio** on the s
 
 ## Multi-tile worlds
 
-Open `world.html` beside the classic editor (for example `http://localhost:5173/world.html?world=sample` under `npm run studio`), or follow **Classic Studio** back. The 3 × 3 sample shows painting across tile borders, dragging objects between tiles with stable IDs, undo across tiles, saving only changed tiles, recovery from an interrupted save and streamed Play. `?world=stress&n=16` opens a 256-tile world for load and memory measurements. Single-scene projects are unchanged; **Import scene** turns one into tile 0,0 and **Export tile 0,0** turns it back. See the [worlds guide](../../docs/roadmap/studio-worlds.md).
+Open `world.html` beside the classic editor (for example `http://localhost:5173/world.html?world=sample` under `npm run studio`), or follow **Classic Studio** back. The 3 × 3 sample shows painting across tile borders, dragging objects between tiles with stable IDs, undo across tiles, saving only changed tiles, recovery from an interrupted save and streamed Play. `?world=stress&n=16` opens a 256-tile world for load and memory measurements. Single-scene projects are unchanged; **World ⋯ → Import scene** turns one into tile 0,0 and **Export tile 0,0** turns it back. **World ⋯ → Export world** saves a whole world, unsaved edits and unloaded tiles included, as one `.fworld` file, and **Import world** reads it back as a new world. Two tabs never overwrite each other: the second to save is offered **Save a copy** or **Reload**. See the [worlds guide](../../docs/roadmap/studio-worlds.md).
 
 ```bash
-npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts
+npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts tests/studioWorldPortability.test.ts
 ```
 
 ```bash
 node tools/editor/world-smoke.mjs
+```
+
+```bash
+node tools/editor/world-portability-smoke.mjs
 ```
 
 ## Shader graphs and action sequences
