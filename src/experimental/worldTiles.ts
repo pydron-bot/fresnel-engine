@@ -51,10 +51,17 @@ export interface TileEntry {
 }
 export interface WorldManifest {
   format: typeof WORLD_FORMAT;
+  /** Random per world. With the generation it identifies a committed state, so a world that was
+   * reset or replaced never matches a stale tab that happens to share its generation number. */
+  id?: string;
   name: string;
   generation: number;
   spawn: [number, number];
   tiles: TileEntry[];
+  /** When this generation was written (ISO time). */
+  savedAt?: string;
+  /** Where an imported or copied world came from. Informational. */
+  origin?: { id?: string; name: string; generation: number; exported: string; engine: string };
 }
 
 /** 53-bit FNV-style content hash. Two independent 32-bit lanes keep accidental collisions remote. */
@@ -101,6 +108,7 @@ export function validateManifest(m: WorldManifest) {
   if (!m || m.format !== WORLD_FORMAT) throw Error('Unsupported world');
   if (typeof m.name !== 'string' || !Number.isSafeInteger(m.generation) || m.generation < 0)
     throw Error('Invalid world header');
+  if (m.id !== undefined && (typeof m.id !== 'string' || !m.id)) throw Error('Invalid world id');
   if (!Array.isArray(m.spawn) || m.spawn.length !== 2 || !m.spawn.every(Number.isFinite)) throw Error('Invalid spawn');
   if (!Array.isArray(m.tiles) || !m.tiles.length) throw Error('A world needs at least one tile');
   const seen = new Set<string>();
@@ -536,6 +544,41 @@ export class WorldDocument {
     }
     return out;
   }
+  /**
+   * The world as of the last completed edit (an open stroke is left out), taken synchronously so
+   * edits made after an export or a copy has started never leak into it. `texts` holds every
+   * loaded tile; unloaded tiles are named by their committed revision in `manifest`.
+   */
+  snapshot(): WorldSnapshot {
+    const manifest = structuredClone(this.manifest);
+    const open = this.open;
+    if (open) {
+      manifest.spawn = [...this.openSpawn];
+      const created = new Set([...open].filter(([, before]) => before === null).map(([k]) => k));
+      manifest.tiles = manifest.tiles.filter((t) => !created.has(tileKey(t.x, t.z)));
+    }
+    const texts = new Map<TileKey, string>();
+    const dirty: TileKey[] = [];
+    const entries = new Map(manifest.tiles.map((e) => [tileKey(e.x, e.z), e]));
+    for (const [key, tile] of this.tiles) {
+      const e = entries.get(key);
+      if (!e) continue;
+      const before = open?.get(key);
+      const saved = this.saved.get(key);
+      const text: string =
+        typeof before === 'string'
+          ? before
+          : !this.touched.has(key) && typeof saved === 'string'
+            ? saved
+            : encodeTile(tile);
+      texts.set(key, text);
+      if (text !== saved) dirty.push(key);
+      e.rev = contentHash(text);
+      e.bytes = text.length;
+      e.nodes = typeof before === 'string' ? (JSON.parse(text) as StudioTile).nodes.length : tile.nodes.length;
+    }
+    return { manifest, texts, dirty };
+  }
   /** True when the spawn or the tile set differs from the committed manifest. */
   get headerDirty() {
     return this.savedHeader !== header(this.manifest);
@@ -560,6 +603,13 @@ export class WorldDocument {
   }
 }
 const header = (m: WorldManifest) => JSON.stringify([m.spawn, m.tiles.map((t) => tileKey(t.x, t.z)).sort()]);
+export interface WorldSnapshot {
+  manifest: WorldManifest;
+  /** Encoded tiles that were in memory. Every other tile is read from storage by revision. */
+  texts: Map<TileKey, string>;
+  /** Keys whose text differs from what was last committed by this document. */
+  dirty: TileKey[];
+}
 interface Change {
   tiles: Map<TileKey, [string | null, string | null]>;
   spawn: [[number, number], [number, number]];
@@ -571,15 +621,68 @@ export interface WorldStore {
   get(key: string): Promise<string | undefined>;
   put(key: string, value: string): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Atomically drop the pending journal only if it is still this attempt's. */
+  clearPending?(text: string): Promise<void>;
   keys(prefix: string): Promise<string[]>;
   /** Optional batch write for tile blobs. Need not be atomic: blobs are invisible until commit. */
   putAll?(entries: [string, string][]): Promise<void>;
+  /** Optional batch read, in key order. Export reads unloaded tiles in groups through it. */
+  getAll?(keys: string[]): Promise<(string | undefined)[]>;
+  /**
+   * Atomically replace `manifest` with `text`, but only while the stored manifest is still the
+   * state the writer started from: the same world id and generation, or no manifest when
+   * `expected` is null. Returns true when written, otherwise the stored state. Without it,
+   * saveWorld reads and then writes, which is only race-free inside `exclusive`.
+   */
+  commitManifest?(text: string, expected: ManifestState | null): Promise<true | ManifestState | null>;
+  /** Run `fn` while no other session saves, recovers or imports this world. Must not nest. */
+  exclusive?<T>(fn: () => Promise<T>): Promise<T>;
+  /** False when `exclusive` only covers this session (e.g. a browser without Web Locks). A
+   * recent journal may then belong to a live save elsewhere and is left alone for a while. */
+  readonly sharedLock?: boolean;
+  /** False while another session has the world open and may still read superseded tiles.
+   * Superseded blobs are then kept and collected by a later open. */
+  mayCollect?(): Promise<boolean>;
 }
+/** Identity of a committed world state. */
+export interface ManifestState {
+  id?: string;
+  generation: number;
+}
+export const manifestState = (m: WorldManifest | undefined): ManifestState | null =>
+  m ? { id: m.id, generation: m.generation } : null;
+export const sameManifestState = (a: ManifestState | null, b: ManifestState | null) =>
+  a === null ? b === null : b !== null && a.generation === b.generation && a.id === b.id;
+/** The state a document's next save must replace: none for a world that was never committed. */
+export const baseState = (doc: WorldDocument): ManifestState | null =>
+  doc.manifest.generation === 0 ? null : manifestState(doc.manifest);
+export const newWorldId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+
+/** Another session committed this world after the document was opened. Nothing was written. */
+export class WorldConflictError extends Error {
+  constructor(
+    readonly expected: ManifestState | null,
+    readonly current: ManifestState | null,
+    /** Where it was noticed: before writing, at the atomic commit, or told by another tab. */
+    readonly at: 'check' | 'commit' | 'notice' = 'check',
+  ) {
+    super(
+      current
+        ? `Another tab saved this world first (generation ${current.generation}, expected ${expected?.generation ?? 'none'})`
+        : 'Another tab removed this world',
+    );
+    this.name = 'WorldConflictError';
+  }
+}
+
 export class MemoryWorldStore implements WorldStore {
   readonly data = new Map<string, string>();
   writes = 0;
   /** Throw on the nth put from now, simulating a crash or a closed tab mid-save. */
   failAfter?: number;
+  /** Other sessions holding the world open. Garbage collection waits until there are none. */
+  otherSessions = 0;
+  private queue: Promise<unknown> = Promise.resolve();
   async get(key: string) {
     return this.data.get(key);
   }
@@ -597,9 +700,81 @@ export class MemoryWorldStore implements WorldStore {
   async keys(prefix: string) {
     return [...this.data.keys()].filter((k) => k.startsWith(prefix));
   }
+  /** Check and write run in one synchronous step, so no other writer can interleave. */
+  async commitManifest(text: string, expected: ManifestState | null) {
+    const text0 = this.data.get('manifest');
+    const current = text0 === undefined ? null : manifestState(JSON.parse(text0) as WorldManifest);
+    if (!sameManifestState(current, expected)) return current;
+    if (this.failAfter !== undefined && this.failAfter-- <= 0) {
+      this.failAfter = undefined;
+      throw Error('Simulated interruption');
+    }
+    this.writes++;
+    this.data.set('manifest', text);
+    return true as const;
+  }
+  exclusive<T>(fn: () => Promise<T>) {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => {});
+    return run;
+  }
+  async mayCollect() {
+    return this.otherSessions === 0;
+  }
 }
-const blobKey = (key: TileKey, rev: string) => 'tile:' + key + ':' + rev;
-const blobOf = (e: TileEntry) => blobKey(tileKey(e.x, e.z), e.rev);
+export const blobKey = (key: TileKey, rev: string) => 'tile:' + key + ':' + rev;
+export const blobOf = (e: TileEntry) => blobKey(tileKey(e.x, e.z), e.rev);
+/** Run `fn` with exclusive access to one world's storage when the store supports it. */
+export const withExclusive = <T>(store: WorldStore, fn: () => Promise<T>) =>
+  store.exclusive ? store.exclusive(fn) : fn();
+async function clearPending(store: WorldStore, text: string) {
+  if (store.clearPending) return store.clearPending(text);
+  if ((await store.get('pending')) === text) await store.delete('pending');
+}
+const mayCollect = async (store: WorldStore) => (store.mayCollect ? store.mayCollect() : true);
+/** Compare-and-set of the commit point, through the store's atomic primitive when it has one. */
+export async function commitManifest(store: WorldStore, text: string, expected: ManifestState | null) {
+  if (store.commitManifest) return store.commitManifest(text, expected);
+  const stored = await store.get('manifest');
+  const current = stored === undefined ? null : manifestState(JSON.parse(stored) as WorldManifest);
+  if (!sameManifestState(current, expected)) return current;
+  await store.put('manifest', text);
+  return true as const;
+}
+const pins = new WeakMap<WorldStore, Map<string, number>>();
+/** Keep blobs from being collected by saves in this session until the returned release is
+ * called, e.g. while an export reads tiles it did not have in memory. */
+export function pinBlobs(store: WorldStore, keys: Iterable<string>) {
+  let map = pins.get(store);
+  if (!map) pins.set(store, (map = new Map()));
+  const held = [...keys];
+  for (const k of held) map.set(k, (map.get(k) ?? 0) + 1);
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    for (const k of held) {
+      const n = map!.get(k)! - 1;
+      if (n) map!.set(k, n);
+      else map!.delete(k);
+    }
+  };
+}
+/** Blobs the committed manifest, a rescue stash or a running export still needs. */
+async function liveBlobs(store: WorldStore, manifest: WorldManifest | undefined) {
+  const live = new Set(manifest?.tiles.map(blobOf) ?? []);
+  for (const k of pins.get(store)?.keys() ?? []) live.add(k);
+  for (const key of await store.keys('stash:')) {
+    try {
+      const stash = JSON.parse((await store.get(key)) ?? 'null') as WorldStash;
+      const own = new Set(stash.texts.map(([k]) => k));
+      for (const e of stash.manifest.tiles) if (!own.has(tileKey(e.x, e.z))) live.add(blobOf(e));
+    } catch {
+      // An unreadable stash protects nothing.
+    }
+  }
+  return live;
+}
 
 export interface SaveReport {
   generation: number;
@@ -607,23 +782,44 @@ export interface SaveReport {
   bytes: number;
   ms: number;
 }
+/** A failed save's journal, so a retry recognizes it as its own. */
+const attempts = new WeakMap<WorldDocument, { text: string; texts: Map<TileKey, string> }>();
 /**
  * Journaled save of changed tiles only:
  *   1. write the next manifest to `pending` (the intent record),
  *   2. write new tile blobs under content-addressed keys (never overwriting live data),
- *   3. write `manifest` (the commit point),
- *   4. delete `pending` and superseded blobs.
- * An interruption before step 3 leaves the previous manifest intact; openWorld rolls the
- * journal forward when every blob it names exists, otherwise back.
+ *   3. write `manifest` (the commit point), only if the stored manifest is still the one this
+ *      document was opened from; otherwise throw WorldConflictError and keep every edit,
+ *   4. delete `pending` and superseded blobs, unless another session may still read them.
+ * An interruption before step 3 leaves the previous manifest intact; openWorld (or the next save
+ * from any session) rolls the journal forward when every blob it names exists, otherwise back.
  */
 export async function saveWorld(store: WorldStore, doc: WorldDocument): Promise<SaveReport> {
+  return withExclusive(store, () => saveLocked(store, doc));
+}
+async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveReport> {
   const t0 = performance.now();
+  const attempt = attempts.get(doc);
+  attempts.delete(doc);
+  // A journal left by a session that died mid-save; our own failed attempt is simply retried.
+  // A journal that may still be live elsewhere is left alone: the commit check decides.
+  await recover(store, attempt?.text);
+  const storedText = await store.get('manifest');
+  const stored = storedText === undefined ? undefined : validateManifest(JSON.parse(storedText));
+  // Another session finished our interrupted save for us.
+  if (attempt && stored && storedText === attempt.text) doc.markSaved(stored, attempt.texts);
+  const expected = baseState(doc);
+  if (!sameManifestState(manifestState(stored), expected))
+    throw new WorldConflictError(expected, manifestState(stored));
+
+  // Snapshot synchronously: edits made from here on stay dirty for the next save.
   const dirty = doc.dirtyKeys();
   const texts = new Map<TileKey, string>();
   for (const key of dirty) texts.set(key, encodeTile(doc.tiles.get(key)!));
   const prev = doc.manifest;
   const next: WorldManifest = structuredClone(prev);
   next.generation = prev.generation + 1;
+  next.savedAt = new Date().toISOString();
   const obsolete: string[] = [];
   for (const e of next.tiles) {
     const text = texts.get(tileKey(e.x, e.z));
@@ -634,21 +830,35 @@ export async function saveWorld(store: WorldStore, doc: WorldDocument): Promise<
     e.nodes = doc.tiles.get(tileKey(e.x, e.z))!.nodes.length;
   }
   if (next.tiles.some((e) => !e.rev)) throw Error('Tile without content');
-  const storedText = await store.get('manifest');
-  const stored = storedText ? (JSON.parse(storedText) as WorldManifest) : undefined;
   const live = new Set(next.tiles.map(blobOf));
   for (const e of stored?.tiles ?? []) if (!live.has(blobOf(e))) obsolete.push(blobOf(e));
   const manifestText = JSON.stringify(validateManifest(next));
+  attempts.set(doc, { text: manifestText, texts });
   await store.put('pending', manifestText);
   let bytes = manifestText.length * 2;
   const blobs: [string, string][] = [...texts].map(([key, text]) => [blobKey(key, contentHash(text)), text]);
   for (const [, text] of blobs) bytes += text.length;
   if (store.putAll) await store.putAll(blobs);
   else for (const [k, text] of blobs) await store.put(k, text);
-  await store.put('manifest', manifestText);
+  const result = await commitManifest(store, manifestText, expected);
+  if (result !== true) {
+    // Lost a race that no lock prevented. Leave the winner's data alone and drop ours.
+    attempts.delete(doc);
+    await clearPending(store, manifestText);
+    if (store.sharedLock === false && !(await mayCollect(store))) throw new WorldConflictError(expected, result, 'commit');
+    const keep = await liveBlobs(store, undefined);
+    const winner = await store.get('manifest');
+    if (winner) for (const e of (JSON.parse(winner) as WorldManifest).tiles) keep.add(blobOf(e));
+    for (const [k] of blobs) if (!keep.has(k)) await store.delete(k);
+    throw new WorldConflictError(expected, result, 'commit');
+  }
+  attempts.delete(doc);
   doc.markSaved(next, texts);
-  await store.delete('pending');
-  for (const k of new Set(obsolete)) if (!live.has(k)) await store.delete(k);
+  await clearPending(store, manifestText);
+  if (await mayCollect(store)) {
+    const keep = await liveBlobs(store, next);
+    for (const k of new Set(obsolete)) if (!keep.has(k)) await store.delete(k);
+  }
   return {
     generation: next.generation,
     written: dirty,
@@ -662,41 +872,69 @@ export interface OpenReport {
   /** Unreferenced blobs removed after an interrupted save. */
   orphans: number;
 }
-/** Read the committed manifest, finishing or discarding an interrupted save first. */
-export async function openWorld(store: WorldStore): Promise<{ doc: WorldDocument; report: OpenReport } | undefined> {
-  let recovery: OpenReport['recovery'] = 'none';
+/** Finish or discard a journal left by an interrupted save. Call with exclusive access only. */
+/** How long a journal may belong to a save still running in another session, when the store
+ * cannot lock across sessions. */
+export const LIVE_JOURNAL_MS = 120_000;
+async function recover(store: WorldStore, own?: string): Promise<OpenReport['recovery'] | 'busy'> {
   const pendingText = await store.get('pending');
-  let manifestText = await store.get('manifest');
-  if (pendingText !== undefined) {
-    let complete = false;
+  if (pendingText === undefined) return 'none';
+  if (store.sharedLock === false && pendingText !== own) {
+    try {
+      const at = Date.parse((JSON.parse(pendingText) as WorldManifest).savedAt ?? '');
+      if (Date.now() - at < LIVE_JOURNAL_MS) return 'busy';
+    } catch {
+      // Unreadable: recover it now.
+    }
+  }
+  const manifestText = await store.get('manifest');
+  let complete = false;
+  if (pendingText !== own)
     try {
       const pending = validateManifest(JSON.parse(pendingText));
-      complete = true;
+      const stored = manifestText === undefined ? null : manifestState(JSON.parse(manifestText) as WorldManifest);
+      // Only the direct successor of the committed state may be rolled forward.
+      complete =
+        pendingText === manifestText ||
+        (pending.generation === (stored?.generation ?? 0) + 1 && pending.id === (stored ? stored.id : pending.id));
       for (const e of pending.tiles) {
+        if (!complete) break;
         const text = await store.get(blobOf(e));
         if (text === undefined || contentHash(text) !== e.rev) complete = false;
       }
     } catch {
       complete = false;
     }
-    if (complete && pendingText !== manifestText) {
-      await store.put('manifest', pendingText);
-      manifestText = pendingText;
-      recovery = 'rolled-forward';
-    } else if (!complete) recovery = 'rolled-back';
-    await store.delete('pending');
-  }
-  if (manifestText === undefined) return undefined;
-  const manifest = validateManifest(JSON.parse(manifestText));
-  const live = new Set(manifest.tiles.map(blobOf));
-  let orphans = 0;
-  for (const k of await store.keys('tile:'))
-    if (!live.has(k)) {
-      await store.delete(k);
-      orphans++;
+  let recovery: OpenReport['recovery'] = 'none';
+  if (complete && pendingText !== manifestText) {
+    // A new generation may have committed during the asynchronous blob checks.
+    const expected = manifestText === undefined ? null : manifestState(JSON.parse(manifestText) as WorldManifest);
+    recovery = (await commitManifest(store, pendingText, expected)) === true ? 'rolled-forward' : 'rolled-back';
+  } else if (!complete) recovery = 'rolled-back';
+  await clearPending(store, pendingText);
+  return recovery;
+}
+/** Read the committed manifest, finishing or discarding an interrupted save first. */
+export async function openWorld(store: WorldStore): Promise<{ doc: WorldDocument; report: OpenReport } | undefined> {
+  return withExclusive(store, async () => {
+    const recovered = await recover(store);
+    const busy = recovered === 'busy';
+    const recovery = busy ? 'none' : recovered;
+    const manifestText = await store.get('manifest');
+    if (manifestText === undefined) return undefined;
+    const manifest = validateManifest(JSON.parse(manifestText));
+    let orphans = 0;
+    // While another session may be writing tiles, none of them are orphans yet.
+    if (!busy && (await mayCollect(store))) {
+      const live = await liveBlobs(store, manifest);
+      for (const k of await store.keys('tile:'))
+        if (!live.has(k)) {
+          await store.delete(k);
+          orphans++;
+        }
     }
-  const doc = new WorldDocument(manifest);
-  return { doc, report: { recovery, orphans } };
+    return { doc: new WorldDocument(manifest), report: { recovery, orphans } };
+  });
 }
 /** Read one committed tile into the document (no-op when already loaded). */
 export async function loadTile(store: WorldStore, doc: WorldDocument, key: TileKey) {
@@ -710,25 +948,80 @@ export async function loadTile(store: WorldStore, doc: WorldDocument, key: TileK
   if (contentHash(text) !== e.rev) throw Error('Corrupt tile ' + key);
   return doc.loaded(key) ?? doc.attach(decodeTile(text), text);
 }
-/** Create and commit a world from tiles in memory, e.g. a sample or an imported scene. */
+/** Create and commit a world from tiles in memory, e.g. a sample or an imported scene.
+ * Replaces anything in the store; a tab that still has the old world open gets a conflict. */
 export async function createWorld(
   store: WorldStore,
   name: string,
   tiles: StudioTile[],
   spawn: [number, number] = [0, 5],
 ) {
-  for (const k of await store.keys('')) await store.delete(k);
-  const manifest: WorldManifest = {
-    format: WORLD_FORMAT,
-    name,
-    generation: 0,
-    spawn,
-    tiles: tiles.map((t) => ({ x: t.x, z: t.z, rev: '', bytes: 0, nodes: 0 })),
+  return withExclusive(store, async () => {
+    for (const k of await store.keys('')) await store.delete(k);
+    const manifest: WorldManifest = {
+      format: WORLD_FORMAT,
+      id: newWorldId(),
+      name,
+      generation: 0,
+      spawn,
+      tiles: tiles.map((t) => ({ x: t.x, z: t.z, rev: '', bytes: 0, nodes: 0 })),
+    };
+    const doc = new WorldDocument(manifest);
+    for (const t of tiles) doc.attach(t, null);
+    const report = await saveLocked(store, doc);
+    return { doc, report };
+  });
+}
+
+/**
+ * Unsaved edits that could not be committed, kept beside the world so closing or losing the tab
+ * does not lose them. `manifest` is the snapshot; tiles in `texts` are the edited ones and every
+ * other tile is the committed blob it names, which garbage collection keeps while the stash exists.
+ */
+export interface WorldStash {
+  format: 'fresnel-world-stash';
+  session: string;
+  saved: string;
+  reason: string;
+  manifest: WorldManifest;
+  texts: [TileKey, string][];
+}
+export async function writeStash(store: WorldStore, doc: WorldDocument, session: string, reason: string) {
+  const snap = doc.snapshot();
+  const stash: WorldStash = {
+    format: 'fresnel-world-stash',
+    session,
+    saved: new Date().toISOString(),
+    reason,
+    manifest: snap.manifest,
+    texts: snap.dirty.map((k) => [k, snap.texts.get(k)!]),
   };
-  const doc = new WorldDocument(manifest);
-  for (const t of tiles) doc.attach(t, null);
-  const report = await saveWorld(store, doc);
-  return { doc, report };
+  await store.put('stash:' + session, JSON.stringify(stash));
+  return stash;
+}
+export async function readStashes(store: WorldStore) {
+  const out: WorldStash[] = [];
+  for (const key of await store.keys('stash:')) {
+    try {
+      const s = JSON.parse((await store.get(key))!) as WorldStash;
+      if (s.format === 'fresnel-world-stash' && 'stash:' + s.session === key) {
+        validateManifest(s.manifest);
+        out.push(s);
+      }
+    } catch {
+      // Ignore unreadable stashes; dropStash removes them.
+    }
+  }
+  return out;
+}
+export const dropStash = (store: WorldStore, session: string) => store.delete('stash:' + session);
+/** A stash as a snapshot, ready for exportWorld or copyWorld. */
+export function stashSnapshot(stash: WorldStash): WorldSnapshot {
+  return {
+    manifest: structuredClone(stash.manifest),
+    texts: new Map(stash.texts),
+    dirty: stash.texts.map(([k]) => k),
+  };
 }
 
 /** A single-scene project becomes tile 0,0 with the same patch and coordinates. Roots placed

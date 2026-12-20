@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 14
+# Fresnel 9.0 release candidate 15
+
+[RC15 · Portable Studio worlds](studio-worlds.md#whole-world-files)
 
 [RC14 · Eight-car garage](curbside.md)
 
@@ -51,7 +53,7 @@ The [compiled examples](../../tests/docs/release9.ts) also exercise steering, wh
 
 ## Priorities before 9.0
 
-1. **Protect player input and saved work.** Test two-thumb input while loading and during long drives. For Studio, add whole-world import and export, detect conflicting writers and exercise recovery on a real mobile browser.
+1. **Protect player input and saved work.** Test two-thumb input while loading and during long drives. For Studio, test world transfer between physical devices and conflict recovery after a mobile browser suspends a tab.
 2. **Qualify frame times on hardware.** Compare the same Curbside route with Street Detail off and on, then rain and storms. Log CPU, GPU where available, frame-time percentiles, memory and temperature-related slowdown over a 15-minute drive. Repeat in TETHER and a streamed Studio world. Set defaults from measurements.
 3. **Connect the editor and runtime.** Stream asset references, colliders, animation and play rules together. Test a GLB-heavy level, navigation across seams, device loss and repeated load and unload cycles.
 4. **Expand simulation coverage.** Prioritize repeated pushes and uneven terrain for balance recovery, then contacts and failure propagation for destruction. Exercise replication between two physical devices before widening access.
@@ -65,7 +67,7 @@ These are the demonstrated capabilities and the remaining work against the [orig
 | 01 · Serialization | [Portable projects](01-progress.md), prefabs and validated scene imports | Check future component migrations against saved projects. |
 | 02 · Profiler | [Adaptive detail](mobile-budget.md), [dry and wet runs](frame23.md), frame timing export and delayed GPU samples | Measure overhead, sustained performance and thermal drift on physical devices. |
 | 03 · Assets | [GLB catalog](assets.md), generated terrain budgets and [reproducible Blender kits](curbside.md) | Automate offline model and texture derivatives for imported assets. |
-| 04 · Editor | [Studio](studio8.md), [tiled editing](studio-worlds.md), undo, streamed play and 256-tile stress test | World export, conflict handling across tabs, imported models and play rules in tiled worlds. |
+| 04 · Editor | [Studio](studio8.md), [tiled editing](studio-worlds.md), undo, streamed play, 256-tile stress test, [world archives and conflict recovery](studio-worlds.md#whole-world-files) | Imported models, per-tile conflict resolution and play rules in tiled worlds. |
 | 05 · Physics inspection | [Contact snapshots and collider edits](05-progress.md) | Dynamic body contacts and rounded collider handles. |
 | 06 · Streaming | [Amber Reach](stream21.md) caps geometry and rebases the origin. [Cell streaming](streaming.md) covers asynchronous work. | Profile full GPU memory, dense cells and disk-backed content under load. |
 | 07 · Destruction | [Breakable gate](rigid8.md), wall breaches and [pooled Blender fragments](curbside.md) | General support graphs and authoring arbitrary fracture meshes. |
@@ -84,6 +86,8 @@ Run `npm run verify` for the TypeScript projects, tests, relay checks, library, 
 ```sh
 npm run test:showcase
 npm run test:studio-worlds
+npm run test:studio-portability
+xvfb-run -a npm run test:studio-portability -- --webgpu
 xvfb-run -a npm run test:studio-worlds -- --webgpu
 xvfb-run -a npm run test:curbside:detail
 xvfb-run -a npm run test:curbside:detail -- --webgl

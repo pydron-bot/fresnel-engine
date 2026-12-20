@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.15
+
+### Portable Studio worlds
+- Studio exports whole worlds as `.fworld` files and imports them into new slots. Concurrent saves detect conflicts and offer a recoverable copy.
+
 ## 9.0.0-rc.14
 
 ### Eight-car garage

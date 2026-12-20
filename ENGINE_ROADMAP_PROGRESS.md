@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Portable Studio worlds · 9.0.0-rc.15
+
+Studio exports whole worlds as `.fworld` files and imports them into new slots. Concurrent saves detect conflicts and offer a recoverable copy. [Open Studio Worlds](https://deeek.org/fresnel-engine/studio/world.html?world=sample) or [read the archive guide](docs/roadmap/studio-worlds.md#whole-world-files).
+
 ## Eight-car garage · 9.0.0-rc.14 · 0.81.0
 
 Curbside 0.81.0 adds pickup, taxi, police SUV and wagon models. All eight Blender cars have visible interiors, wheel travel fitted to the model, and progressive impact deformation in sport mode. See the [developer notes](docs/roadmap/curbside.md).

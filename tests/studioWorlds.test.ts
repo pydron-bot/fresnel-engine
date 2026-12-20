@@ -380,9 +380,14 @@ describe('recovery after an interrupted save', () => {
       expect(await store.get('pending')).toBeUndefined();
       const live = new Set(back.manifest.tiles.map((t) => `tile:${tileKey(t.x, t.z)}:${t.rev}`));
       expect((await store.keys('tile:')).every((k) => live.has(k))).toBe(true);
-      // The editor still holds its edits and can retry.
+      // The editor still holds its edits and can retry. When recovery already committed its
+      // journal, the retry adopts that commit instead of writing the same tiles again.
       store.failAfter = undefined;
-      expect((await saveWorld(store, doc)).written.length).toBeGreaterThan(0);
+      const retry = await saveWorld(store, doc);
+      if (forward) expect(retry.written).toEqual([]);
+      else expect(retry.written.length).toBeGreaterThan(0);
+      expect(doc.dirtyKeys()).toEqual([]);
+      expect(retry.generation).toBe(back.manifest.generation + 1);
     });
   it('recovers the same way when tile blobs are written in one batch', async () => {
     const { store, doc } = await fresh();
