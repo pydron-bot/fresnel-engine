@@ -670,20 +670,20 @@ body:is([data-screen='paused'], .round-end) #relay {
 .paired .rolepick {
   display: none;
 }
-#link {
+:is(#link, #quick) {
   padding: 12px 0;
   border-bottom: 1px solid var(--line);
 }
-#link summary {
+:is(#link, #quick) summary {
   cursor: pointer;
   color: var(--mint);
   font-weight: bold;
 }
-#link label {
+:is(#link, #quick) label {
   display: block;
   margin: 8px 0;
 }
-#link input {
+:is(#link, #quick) input {
   background: #071420;
   border: 1px solid var(--line);
   font-size: 16px;
@@ -691,6 +691,61 @@ body:is([data-screen='paused'], .round-end) #relay {
   padding: 8px;
   width: min(275px, 100%);
 }
-#room-status {
+#quick [hidden] {
+  display: none;
+}
+#quick-open,
+#quick-record {
+  color: var(--mint);
+}
+#quick-record {
+  margin: 10px 0;
+}
+#quick-find {
+  background: var(--mint);
+  color: #041824;
+}
+#quick .access {
+  margin-top: 14px;
+}
+@media (max-width: 960px), (max-height: 520px) {
+  #quick-open span {
+    display: none;
+  }
+  .utility button {
+    min-width: 44px;
+  }
+}
+@media (max-width: 450px) {
+  #rank-name {
+    display: none;
+  }
+  .wordmark {
+    max-width: 38vw;
+  }
+}
+#room-status,
+#quick-status {
   color: var(--amber);
+}
+@media (max-height: 450px) {
+  #options {
+    padding-block: 4px 12px;
+  }
+  #options .heading {
+    top: -4px;
+    padding-block: 5px;
+  }
+  #quick {
+    padding-top: 6px;
+    font-size: 14px;
+  }
+  #quick p,
+  #quick-record,
+  #quick label {
+    margin: 5px 0;
+  }
+  #quick summary {
+    padding: 5px 0;
+  }
 }

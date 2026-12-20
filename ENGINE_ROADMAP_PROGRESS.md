@@ -4,6 +4,12 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## TETHER flagship · 0.27–0.31
+
+[Dock lighting and weapon handling](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Movement course](https://deeek.org/fresnel-engine/tethered/index.html?drill=course) · [Rift Crossing](https://deeek.org/fresnel-engine/tethered/index.html?map=rift) · [Host Quick Play](docs/roadmap/tether-quick.md)
+
+Try directional hit effects and spatial audio, then vault, slide and mantle through the timed range. Rift Crossing adds a Hammer sled and six breakable shutters. Quick Play pairs two users, fills remaining slots with bots and persists server-scored results. The public static client needs a separate match host.
+
 ## Curbside regional contracts · 0.76.0
 
 [Choose a region](https://deeek.org/fresnel-engine/curbside-city/index.html?map=northridge&afterhours=1) · [Guide](docs/roadmap/curbside.md#other-regions)

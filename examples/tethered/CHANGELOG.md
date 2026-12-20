@@ -7,6 +7,11 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.31.0 — 2026-12-20 — Quick play
+
+- Find an opponent on a dedicated server. Play opposite squads with bots and earn server-recorded XP.
+- Take your pilot to another device using a private recovery key. Offline careers and private rooms remain independent.
+
 ## 0.30.0 — 2026-12-20 — Rift Crossing
 
 - Drive a Hammer through six destructible shutters on the new 10v10 Relay Control map.

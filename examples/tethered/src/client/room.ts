@@ -1,3 +1,4 @@
+import { quickOrigin, validKey, validPilot, type Pilot } from './quick.ts';
 import release from '../../release.json' with { type: 'json' };
 import { MAPS } from '../sim/map.ts';
 import type { Match, MatchOptions } from '../sim/match.ts';
@@ -18,13 +19,14 @@ declare const __TETHER_RULES__: string;
 export interface TetherRoomOptions {
   url: string;
   name: string;
+  quick?: { key: string | null; receive: (profile: Pilot, key?: string) => void };
   map: string;
   status: (message: string) => void;
   start: (options: MatchOptions) => void;
   end: (reason: string) => void;
 }
 
-/** Trusted LAN session. The two local cameras differ. Both simulations consume
+/** Private or matchmade session. The two local cameras differ. Both simulations consume
  * the server's ordered pairs of controls, including the local player's own input.
  */
 export function connectTetherRoom(options: TetherRoomOptions) {
@@ -37,6 +39,9 @@ export function connectTetherRoom(options: TetherRoomOptions) {
     sent = 0;
   let pending: Input | undefined;
   let failure = '';
+  const quick = options.quick;
+  let authenticated = false,
+    settled = false;
   function close() {
     closed = true;
     active = false;
@@ -57,6 +62,19 @@ export function connectTetherRoom(options: TetherRoomOptions) {
       return fail('Invalid room packet');
     }
     if (!message || typeof message !== 'object') return fail('Invalid room packet');
+    if (quick && message.type === 'pilot') {
+      if (
+        !validPilot(message.profile) ||
+        (authenticated && (!active || settled)) ||
+        (!authenticated && quick.key === null ? !validKey(message.key ?? '') : message.key !== undefined)
+      )
+        return fail('Invalid pilot record');
+      quick.receive(message.profile, message.key);
+      settled = authenticated;
+      authenticated = true;
+      return;
+    }
+    if (quick && !authenticated) return fail('Missing pilot record');
     if (!active && message.type === 'waiting') {
       options.status('Waiting for a second pilot');
     } else if (
@@ -83,7 +101,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
     } else fail('Room sequence mismatch');
   }
   try {
-    const url = new URL(options.url);
+    const url = new URL(quick ? quickOrigin(options.url) : options.url);
     if (
       !['ws:', 'wss:'].includes(url.protocol) ||
       url.username ||
@@ -93,19 +111,28 @@ export function connectTetherRoom(options: TetherRoomOptions) {
     )
       throw Error();
     if (!validRoomName(options.name) || !Object.hasOwn(MAPS, options.map)) throw Error();
+    if (quick) url.pathname = '/quick';
     url.search = new URLSearchParams({
-      room: options.name,
+      ...(quick ? {} : { room: options.name }),
       map: options.map,
       v: String(ROOM_PROTOCOL),
       release: release.version,
       rules: __TETHER_RULES__,
     }).toString();
     socket = new WebSocket(url);
+    if (quick)
+      socket.addEventListener('open', () => {
+        if (!closed) socket!.send(JSON.stringify({ type: 'find', key: quick.key }));
+      });
     socket.addEventListener('message', receive);
     socket.addEventListener('error', () => {
       failure = 'Room server unavailable';
     });
-    socket.addEventListener('close', (event) => fail(event.reason || failure || 'Room disconnected'));
+    socket.addEventListener('close', (event) => {
+      // The final authoritative frame can still be queued behind a slow phone renderer.
+      if (settled && event.code === 1000) return;
+      fail(event.reason || failure || 'Room disconnected');
+    });
     options.status('Connecting…');
   } catch {
     fail('Check the server address, room name and arena');
@@ -121,7 +148,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
     },
     /** Return true only when a shared tick produced a new batch of world events. */
     step(match: Match, input: Input): boolean {
-      if (!active || socket?.readyState !== WebSocket.OPEN || match.world.over) return false;
+      if (!active || (!settled && socket?.readyState !== WebSocket.OPEN) || match.world.over) return false;
       if (match.human !== team || match.remote !== 1 - team) {
         fail('Room ownership mismatch');
         return false;
@@ -140,7 +167,7 @@ export function connectTetherRoom(options: TetherRoomOptions) {
           fire: input.fire || pending.fire,
         };
       }
-      if (sent - tick < ROOM_LEAD) {
+      if (!settled && sent - tick < ROOM_LEAD && socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify({ seq: ++sent, input }));
         pending = undefined;
       } else pending = input;

@@ -1,6 +1,7 @@
 import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
 import './lobby.css';
+import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
 import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
 import { Career, rank } from './client/career.ts';
@@ -103,7 +104,9 @@ const save = () => {
     /* session only */
   }
 };
-settings.combatMotion = Number.isFinite(settings.combatMotion) ? Math.max(0, Math.min(1, settings.combatMotion)) : 1;
+settings.combatMotion = Number.isFinite(settings.combatMotion)
+  ? Math.max(0, Math.min(1, settings.combatMotion))
+  : 1;
 if (settings.team !== 1) settings.team = 0;
 const career = new Career();
 let flightPath: GhostTrack | undefined;
@@ -117,11 +120,21 @@ function saveFlightPath() {
   }
   flightPath = undefined;
 }
+const online = pilotPanel();
+let onlineStart: number | undefined;
+function showCredit(amount: number) {
+  $('round-xp').textContent = '+' + amount + ' online XP';
+}
 let room: ReturnType<typeof connectTetherRoom> | undefined;
 function leaveRoom() {
   room?.close();
   room = undefined;
   document.body.classList.remove('paired');
+  onlineStart = undefined;
+  online.busy(false);
+  ($('join-room') as HTMLButtonElement).disabled = false;
+  ($('quick-find') as HTMLButtonElement).disabled = false;
+  $('quick-status').textContent = '';
   $('join-room').textContent = 'Join room';
   $('room-status').textContent = '';
 }
@@ -688,18 +701,38 @@ function closePanel() {
   $('menu').classList.remove('hidden');
   source?.focus();
 }
-$('join-room').onclick = () => {
+function openQuick() {
+  openPanel('options', $('quick-open'));
+  ($('quick') as HTMLDetailsElement).open = true;
+}
+$('quick-open').onclick = openQuick;
+$('quick-find').onclick = () => join(true);
+$('join-room').onclick = () => join(false);
+function join(find: boolean) {
   if (room) {
     leaveRoom();
     return;
   }
+  const quick = find ? online.request() : undefined;
+  if (find && !quick) return;
+  const info = $(find ? 'quick-status' : 'room-status');
   audio.start();
   const connection = connectTetherRoom({
-    url: ($('room-server') as HTMLInputElement).value.trim(),
-    name: ($('room-name') as HTMLInputElement).value.trim(),
+    quick: quick && {
+      key: quick.key,
+      receive(profile, issued) {
+        quick.receive(profile, issued);
+        if (onlineStart === undefined) {
+          onlineStart = profile.xp;
+          $('round-xp').textContent = 'Saving…';
+        } else showCredit(profile.xp - onlineStart);
+      },
+    },
+    url: quick?.url ?? ($('room-server') as HTMLInputElement).value.trim(),
+    name: quick ? 'quick' : ($('room-name') as HTMLInputElement).value.trim(),
     map: match.world.map.id,
     status(text) {
-      $('room-status').textContent = text;
+      info.textContent = text;
     },
     start(opts) {
       closePanel();
@@ -708,19 +741,26 @@ $('join-room').onclick = () => {
     },
     end(reason) {
       if (room !== connection) return;
-      const finished = match.world.over;
+      const finished = state !== 'menu' && match.world.over;
       leaveRoom();
-      if (finished) return;
+      if (finished) {
+        if (find) $('round-xp').textContent = 'Check online record';
+        return;
+      }
       if (state !== 'menu') {
         toMenu();
-        openPanel('options', $('settings-open'));
+        if (find) openQuick();
+        else openPanel('options', $('settings-open'));
       }
-      $('room-status').textContent = reason;
+      info.textContent = reason;
     },
   });
   room = connection;
-  $('join-room').textContent = 'Cancel';
-};
+  online.busy(find);
+  ($('join-room') as HTMLButtonElement).disabled = find;
+  ($('quick-find') as HTMLButtonElement).disabled = !find;
+  if (!find) $('join-room').textContent = 'Cancel';
+}
 $('settings-open').onclick = () => openPanel('options', $('settings-open'));
 for (const name of ['btn-log', 'career-open']) $(name).onclick = () => openPanel('career', $(name));
 $('career-close').onclick = $('settings-close').onclick = closePanel;
@@ -1080,6 +1120,7 @@ if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
 else if (params.has('watch')) startWatch();
 else if (params.get('drill') === 'course') startPractice();
+else if (params.get('online') === '1') openQuick();
 
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
 resize();
@@ -1184,7 +1225,7 @@ function frame(now: number): void {
     $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
     saveFlightPath();
     const award = career.record(world, me);
-    $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+    if (onlineStart === undefined) $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
     $('round-actions').classList.remove('hidden');
     input.enabled = false;
   }

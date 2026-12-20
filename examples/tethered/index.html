@@ -34,6 +34,14 @@
                 <svg viewBox="0 0 24 24"><path d="m3 5 9 5 9-5v6l-9 6-9-6zM4 16l8 5 8-5" /></svg
                 ><span id="rank-name">Recruit</span>
               </button>
+              <button id="quick-open" aria-label="Quick play" title="Find an online opponent">
+                <svg viewBox="0 0 24 24">
+                  <circle cx="12" cy="12" r="9" />
+                  <ellipse cx="12" cy="12" rx="4" ry="9" />
+                  <path d="M3 12h18" />
+                </svg>
+                <span>Online</span>
+              </button>
               <button id="settings-open" aria-label="Options">
                 <svg viewBox="0 0 24 24">
                   <path d="M3 6h4m4 0h10M3 18h10m4 0h4M9 3v6m6 6v6M3 12h10m4 0h4M15 9v6" /></svg
@@ -129,6 +137,41 @@
           <h2>Options</h2>
           <button id="settings-close">Done</button>
         </header>
+        <details id="quick">
+          <summary>Quick play · Online</summary>
+          <p>
+            Two pilots on opposing squads with bots. The first pilot picks the arena. Both deploy as Assault. Stay
+            connected until the round ends to earn online XP.
+          </p>
+          <label
+            >Match server
+            <input
+              id="quick-server"
+              type="url"
+              placeholder="wss://your-server"
+              autocapitalize="none"
+              spellcheck="false"
+              autocomplete="off"
+          /></label>
+          <div id="quick-record"></div>
+          <button id="quick-find">Find match</button>
+          <span id="quick-status" role="status"></span>
+          <details class="access">
+            <summary>Pilot recovery</summary>
+            <p>
+              Your private key signs you in on another device. Save it before clearing browser data. Only use it on
+              the server that issued it.
+            </p>
+            <label id="restore-tool"
+              >Paste key before selecting Find match
+              <input type="password" id="quick-key" maxlength="43" autocomplete="off"
+            /></label>
+            <div id="pilot-tools" hidden>
+              <button id="copy-key">Copy key</button>
+              <button id="forget-key">Sign out</button>
+            </div>
+          </details>
+        </details>
         <details id="link">
           <summary>Multiplayer · Private room</summary>
           <p>
@@ -179,7 +222,8 @@
             >Motion blur <input id="set-blur" type="range" min="0" max="1" step="0.05" />
             <output id="out-blur"></output
           ></label>
-          <label title="Weapon recoil, reload motion, hit reactions and explosion shake">Combat motion
+          <label title="Weapon recoil, reload motion, hit reactions and explosion shake"
+            >Combat motion
             <input id="set-combat-motion" type="range" min="0" max="1" step="0.05" />
             <output id="out-combat-motion"></output>
           </label>
@@ -193,7 +237,8 @@
         <p class="touch-note">
           Move with the stick. Swipe open space to look or drag Fire to track a target. Tap Aim to toggle. Tap Swap
           for the next weapon, swipe across for the previous one or swipe up for the blade. Hold and release a
-          grenade to throw. Run and tap Slide for a short skid or hold to extend it. Push forward and tap Jump near cover to vault or mantle.
+          grenade to throw. Run and tap Slide for a short skid or hold to extend it. Push forward and tap Jump near
+          cover to vault or mantle.
         </p>
         <details class="controls">
           <summary>Controls</summary>

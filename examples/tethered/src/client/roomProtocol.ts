@@ -12,7 +12,10 @@ export type RoomFrame = {
   check?: string;
 };
 export type RoomNotice =
-  { type: 'waiting' } | { type: 'start'; team: 0 | 1; map: string; seed: number } | RoomFrame;
+  | { type: 'pilot'; profile: import('./quick.ts').Pilot; key?: string }
+  | { type: 'waiting' }
+  | { type: 'start'; team: 0 | 1; map: string; seed: number }
+  | RoomFrame;
 
 export function roomOptions(team: number, map: string, seed: number): MatchOptions {
   return { map, seed, difficulty: 'normal', paired: true, humanTeam: team, humanRole: 0, humanLoadout: 0 };

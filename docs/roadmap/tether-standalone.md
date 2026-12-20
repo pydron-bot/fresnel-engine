@@ -31,9 +31,9 @@ Set the game version in [release.json](../../examples/tethered/release.json) and
 
 ## T7 · Play a private two-pilot match
 
-Use [the room server](../../scripts/tether-room.mjs) only on a trusted network. It runs the same seeded game simulation as the clients. A room code chooses a session and provides no authentication. The server has no user accounts, TLS termination or persistent game state. Keep the port off the public Internet.
+Use [the room server](../../scripts/tether-room.mjs) only on a trusted network. It runs the same seeded game simulation as the clients. A room code chooses a session and provides no authentication. In private mode the server has no user accounts, TLS termination or persistent game state. Keep the port off the public Internet.
 
-For two tabs on the same computer, build the standalone game and run `npm run preview:tether` in one terminal. In another, run `node scripts/tether-room.mjs`. The default address is `ws://127.0.0.1:8789`. Use the same release of the game and room server.
+For persistent pilots and automatic pairing see [Quick play](tether-quick.md). For two tabs on the same computer, build the standalone game and run `npm run preview:tether` in one terminal. In another, run `node scripts/tether-room.mjs`. The default address is `ws://127.0.0.1:8789`. Use the same release of the game and room server.
 
 1. On the first device, choose a built-in arena such as **Nightfall Array**. Open **Options → Multiplayer · Private room**.
 2. Enter the server URL and a room code of 1–32 letters, digits, hyphens or underscores. Select **Join room**.

@@ -35,6 +35,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:relay
+      - run: npm run test:tether:room
+      - run: npm run test:tether:online
       - run: npm run build
       - run: npm run test:package
       - run: npm run build:demo
