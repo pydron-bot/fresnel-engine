@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.18.2
+
+### Curbside audio, settings and vehicles
+- Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach.
+- Curbside 0.84.2 loads the eight Blender replacement models by default across normal play, After Hours and the offline edition. The showcase cover and Street Detail button now open the same teal sports car. Race rules, driving physics and the other vehicle types are unchanged.
+
 ## 9.0.0-rc.18.1
 
 ### Distant foliage and traffic

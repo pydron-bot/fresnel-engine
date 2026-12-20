@@ -178,6 +178,8 @@ export class SettingsSheet implements Panel {
 
     const cols = document.createElement('div');
     cols.className = 'ui-settings-grid';
+    // Let one-finger swipes scroll the options when blockBrowserGestures is active.
+    cols.dataset.scroll = '';
     const colEls = [document.createElement('div'), document.createElement('div')];
     colEls[0].className = 'ui-settings-col';
     colEls[1].className = 'ui-settings-col';
@@ -216,6 +218,7 @@ export class SettingsSheet implements Panel {
       right.className = 'ui-setting-slider-wrap';
       const input = document.createElement('input');
       input.type = 'range';
+      input.setAttribute('aria-label', ctrl.label);
       input.min = String(ctrl.min);
       input.max = String(ctrl.max);
       input.step = String(ctrl.step);
@@ -227,6 +230,7 @@ export class SettingsSheet implements Panel {
         const v = ctrl.get();
         input.value = String(v);
         valEl.textContent = ctrl.format ? ctrl.format(v) : `${Math.round(v * 100)}%`;
+        input.setAttribute('aria-valuetext', valEl.textContent);
       };
       input.addEventListener('input', () => {
         ctrl.set(parseFloat(input.value));
@@ -250,10 +254,12 @@ export class SettingsSheet implements Panel {
       btn.type = 'button';
       btn.tabIndex = -1;
       btn.className = 'ui-toggle-btn';
+      btn.setAttribute('aria-label', ctrl.label);
       const sync = () => {
         const on = ctrl.get();
         btn.textContent = on ? (ctrl.onLabel ?? 'ON') : (ctrl.offLabel ?? 'OFF');
         btn.classList.toggle('is-on', on);
+        btn.setAttribute('aria-pressed', String(on));
       };
       const flip = () => {
         ctrl.set(!ctrl.get());
@@ -266,6 +272,8 @@ export class SettingsSheet implements Panel {
     } else if (ctrl.kind === 'choice') {
       const seg = document.createElement('div');
       seg.className = 'ui-choice-group';
+      seg.setAttribute('role', 'group');
+      seg.setAttribute('aria-label', ctrl.label);
       const buttons = ctrl.options.map((o) => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -281,7 +289,10 @@ export class SettingsSheet implements Panel {
       });
       const sync = () => {
         const cur = ctrl.get();
-        for (const b of buttons) b.el.classList.toggle('is-selected', b.value === cur);
+        for (const b of buttons) {
+          b.el.classList.toggle('is-selected', b.value === cur);
+          b.el.setAttribute('aria-pressed', String(b.value === cur));
+        }
       };
       this.refreshers.push(sync);
       sync();

@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 18.1
+# Fresnel 9.0 release candidate 18.2
+
+[RC18.2 · Sound, Settings and Blender cars](curbside.md)
 
 [RC18.1 · Distance transitions](curbside.md)
 

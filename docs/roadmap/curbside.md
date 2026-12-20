@@ -1,4 +1,22 @@
-# Curbside 0.84.1 · Street Detail
+# Curbside 0.84.2 · Street Detail
+
+### RC18.2 · Sound and touch controls
+
+Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach. In **Pause → Settings → Audio**, choose **Test sound** to check the SFX level without restarting the radio or engine. If the button says **Sound off**, turn Sound on. If it says **Raise SFX**, move the SFX slider above zero. Both game editions show the Curbside version under About.
+
+The radio and game effects share the engine's Web Audio context. The game retries suspended or interrupted audio on input, and the saved Sound preference remains independent of pausing and quality changes. The browser test measures both output signals before and after a pause, plays the preview, reloads muted and checks recovery.
+
+```sh
+npm run build:demo
+xvfb-run -a npm run test:curbside:sound
+xvfb-run -a npm run test:curbside:sound -- --webgl --standalone
+```
+
+### Blender cars on every route
+
+Curbside 0.84.2 loads the eight Blender replacement models by default across normal play, After Hours and the offline edition. The showcase cover and Street Detail button now open the same teal sports car. Race rules, driving physics and the other vehicle types are unchanged.
+
+In [regular play](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase), look for the Sports GT’s rear wing, rear window louvers, split red lamps and twin exhausts. Open [Street Detail](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=sports&hour=17.5) for the full storefront and vegetation pack. On the ordinary route, `window.curbsideDemo.detail.coachwork` reports the loaded cars independently of `detail.enabled`. Set `detail=0` for the old fleet. A missing or incomplete pack also leaves the old fleet intact.
 
 ### RC18.1 · Distance transitions
 
@@ -81,7 +99,7 @@ For a lower rendering load use `?pace=battery` on any tier. The phone thresholds
 
 [Day drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Neon drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=20) · [Wall impacts](https://deeek.org/fresnel-engine/curbside-city/index.html?impact=1) · [Regular game in rain](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1)
 
-Choose **Street Detail** on the title screen to start in chase view with sport handling. Drag to orbit, or tap the camera while steering to cycle through first person, overhead and chase. The regular launch keeps the previous models. Both launches use the new touch handling and softer road reflections. The impact link triggers a wall strike near the player every six seconds for inspection. Normal play generates debris from gameplay events.
+Choose **Street Detail** on the title screen to start in chase view with sport handling. Drag to orbit, or tap the camera while steering to cycle through first person, overhead and chase. Both launches use the new touch handling and softer road reflections. The impact link triggers a wall strike near the player every six seconds for inspection. Normal play generates debris from gameplay events.
 
 ### Build and verify the meshes
 

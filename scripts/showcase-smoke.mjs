@@ -39,6 +39,9 @@ try {
   }
   const games = page.locator('#games article');
   assert.equal(await games.count(), 2);
+  const city = games.filter({ hasText: 'Curbside' });
+  assert.equal(await city.locator('a:has(img)').getAttribute('href'), await city.locator('.btn.primary').getAttribute('href'));
+  assert.equal(new URL(await city.locator('.btn.primary').evaluate(a => a.href)).searchParams.get('vehicle'), 'sports');
   for (const cover of await games.locator('img').all()) {
     await cover.scrollIntoViewIfNeeded();
     await cover.evaluate((img) => img.decode());

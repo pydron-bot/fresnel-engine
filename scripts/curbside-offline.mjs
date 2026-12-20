@@ -14,6 +14,7 @@ await verifyOffline({
   async play(page, base, version) {
     await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
     await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 2);
+    assert.equal(await page.evaluate(() => window.curbsideDemo.detail.coachwork), true, 'offline Blender cars');
     const car = () =>
       page.evaluate(() => {
         const {

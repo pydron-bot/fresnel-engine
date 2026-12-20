@@ -28,6 +28,10 @@ try {
   await page.goto(base + game + '/index.html?play=1&view=chase&tier=phone&seed=1234&map=' + map + backend);
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 10);
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
+  assert.deepEqual(await page.evaluate(() => {
+    const d = window.curbsideDemo;
+    return [d.detail.coachwork, d.detail.enabled, !!d.sportDrive];
+  }), [true, false, false], 'regular launch uses Blender cars with ordinary handling');
   const state = () => page.evaluate(() => {
     const d = window.curbsideDemo;
     const { x, y, z } = d.player.position;

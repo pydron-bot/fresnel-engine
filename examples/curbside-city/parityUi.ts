@@ -22,6 +22,7 @@ import type { MapFrenzyDef, MapJobDef } from './missions';
 import { HANDLING_DEFAULTS, HANDLING_SLIDERS, sanitizeHandling, type HandlingSettings } from './handlingSettings';
 
 export interface CurbsideSettings {
+  sound: boolean;
   musicVol: number;
   sfxVol: number;
   dayCycle: boolean;

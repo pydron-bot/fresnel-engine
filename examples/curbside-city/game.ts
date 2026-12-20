@@ -26,7 +26,7 @@ import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
 import { profileStore, exportProfile, importProfile } from './workshop/profile';
-import { CURBSIDE_STANDALONE, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
+import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CurbsideWeapons, WEAPON_SPECS, type WeaponId } from './weapons';
 import {
@@ -47,6 +47,7 @@ import {
 } from './economy';
 import { VEHICLE_ARCHETYPE_SPECS, VEHICLE_BODIES, VEHICLE_HEALTH, VEHICLE_SPECS, isBike, leanShare } from './vehicles';
 import { curbsideGroundFor, VehicleSurfaces, type GroundMapSource } from './looseGround';
+import { CurbsideSound } from './sound';
 import { CurbsideAudioController } from './radioAudio';
 import {
   COP_OUTFIT_HEX,
@@ -504,6 +505,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const impactPreview = urlParams.get('impact') === '1';
   const collapse = urlParams.get('collapse') === '1';
   const detail = collapse || impactPreview || urlParams.get('detail') === '1';
+  // The eight replacement bodies are shared by the player, traffic and the civic fleet.
+  // Keep the title screen, route selection, camera and handling independent of the art pack.
+  const useCoachwork = urlParams.get('detail') !== '0';
   const windMode = urlParams.get('breeze');
   const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
@@ -636,7 +640,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ownedUpgrades: [] as string[],
     stamps: [] as string[],
     gangRespect: {} as Record<string, number>,
-    settings: { musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
+    settings: { sound: true, musicVol: 0.42, sfxVol: 0.65, dayCycle: true, crtFilter: false, cameraStyle: 'overhead', touchSteering: 'point', leftHanded: false } as CurbsideSettings,
     perks: { tough: 0, vest: 0, bodywork: 0, nitro: 0, slippery: 0, ghost: 0, hustler: 0, banker: 0 } as Record<ParityPerkId, number>,
   });
   // Task 35 (UI port phase 3): 1:1 original Curbside save (`curbside.save` + `curbside.player` shared wallet).
@@ -885,6 +889,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const exportsDoneSet = new Set<string>(save.data.exportsDone ?? []);
   const stampsSet = new Set<string>(save.data.stamps ?? []);
   const settings: CurbsideSettings = {
+    sound: save.data.settings?.sound !== false,
     musicVol: save.data.settings?.musicVol ?? 0.42,
     sfxVol: save.data.settings?.sfxVol ?? 0.65,
     dayCycle: save.data.settings?.dayCycle ?? true,
@@ -898,8 +903,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     handling: sanitizeHandling(save.data.settings?.handling),
   };
   if (settings.crtFilter) document.body.classList.add('crt-on');
-  radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
-  audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
+  let tierApplying = false;
+  const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
+  sound.sync();
+  // Capture even when a thumb control consumes the event. Touch browsers may only grant playback on release.
+  const activateSound = (event: Event) => { if (event.isTrusted) sound.activate(); };
+  for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click']) {
+    window.addEventListener(type, activateSound, { capture: true, passive: true });
+  }
 
   // ---- Original Curbside's touch controls (layout, look, buttons) on the engine's VirtualController
   const pad = mountCurbsidePad({
@@ -2532,13 +2543,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     { id: 'pickup', label: 'Pickup', color: 0x2563eb },
     { id: 'limo', label: 'Limo', color: 0xe2e8f0 },
     { id: 'meta', label: 'GT Meta', color: 0x0b6b66 },
-    ...(detail ? [
+    ...(useCoachwork ? [
       { id: 'sedan', label: 'Sedan', color: 0xa6b2c8 },
       { id: 'police_suv', label: 'Police SUV', color: POLICE_PAINT_HEX },
       { id: 'wagon', label: 'Wagon', color: 0x1c7055 },
     ] as const : []),
   ] as const;
-  const requestedCar = detail ? urlParams.get('vehicle') : null;
+  const requestedCar = useCoachwork ? urlParams.get('vehicle') : null;
   let playerCarIdx = Math.max(0, PLAYER_ARCHETYPES.findIndex(({ id }) => id === requestedCar && sportCars.has(id)));
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
@@ -2791,14 +2802,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
       { decalMaxSize: pipeline.tier === 'phone' || pipeline.tier === 'low' ? 1024 : undefined },
     ).then(async (lib) => {
-      if (detail) coachwork = await installCoachwork(lib, `${curbsideAssetBase}coachwork.glb?v=${CURBSIDE_VERSION}`);
+      if (useCoachwork) coachwork = await installCoachwork(lib, `${curbsideAssetBase}coachwork.glb?v=${CURBSIDE_VERSION}`);
       vehLib = lib;
       // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
       traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
       carFx.setModels(lib.instancedGeometries);
-      // Resolve the requested Street Detail vehicle through the normal garage path.
+      // Resolve the requested vehicle through the normal garage path.
       applyPlayerCarModel(playerCarIdx);
       // 3. Upgrade all Police Force vehicle slots to crisp black-and-white (`#f2f2f2`) / SWAT (`#1b1f27`) GLB models!
       policeUnits.forEach((pol) => {
@@ -4628,16 +4639,16 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cycleRadio();
   });
 
-  const audioBtn = mkBtn('🔇 Audio', () => {
-    const on = audio.toggle();
-    radioAudio.setMuted(!on);
-    audioBtn.textContent = on ? '🔊 Audio' : '🔇 Audio';
-    audioBtn.classList.toggle('on', on);
+  const audioBtn = mkBtn(settings.sound ? '🔊 Audio' : '🔇 Audio', () => {
+    const on = !settings.sound;
+    applyCurbsideSettingsPatch({ sound: on });
     if (on) {
       const np = radioAudio.getNowPlaying();
       if (np) showToast(`♫ ${np.station} — "${np.title}" · ${np.artist}`);
     }
   });
+
+  audioBtn.classList.toggle('on', settings.sound);
 
   // Mount Full Curbside Pause / Modes / Worlds / Shop / Exports / Garage / Progress / Settings / Talk-To Modal
   const parityModal = new ParityModalController({
@@ -4664,6 +4675,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // Original Curbside: pausing and resuming forget everything held (a thumb still down takes its stick back when it moves).
     onPauseChange: (p) => {
       paused = p;
+      sound.sync();
       controls.resetAll();
     },
     onStartJob: (job: MapJobDef) => {
@@ -4965,7 +4977,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     screenFilter: settings.crtFilter,
   });
   let pauseReason: PauseReason = 'paused';
-  let pauseAudioWasMuted = true;
+  let soundCheckTimer = 0;
   let frontDoor!: FrontDoor;
 
   function setFrontDoorPaused(next: boolean, reason: PauseReason = 'paused'): void {
@@ -4976,20 +4988,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     else frontDoor.hidePause();
     if (!changed) return;
     controls.resetAll();
-    if (next) {
-      pauseAudioWasMuted = radioAudio.muted;
-      if (!pauseAudioWasMuted) radioAudio.setMuted(true);
-    } else if (!pauseAudioWasMuted) {
-      radioAudio.setMuted(false);
-    }
+    sound.sync();
   }
 
   function applyCurbsideSettingsPatch(patch: Partial<CurbsideSettings>): void {
     Object.assign(settings, patch);
     if (patch.cameraStyle) setCameraMode(patch.cameraStyle);
     save.save({ settings });
-    radioAudio.setVolumes(settings.musicVol, settings.sfxVol);
-    audio.setVolume(settings.sfxVol / 0.65); // 6.19: the SFX slider reaches the bus (impacts, weapons, engine, tyres); 0.65 = as before
+    sound.sync();
+    if (patch.sound !== undefined) {
+      if (patch.sound) sound.activate();
+      audioBtn.textContent = settings.sound ? '🔊 Audio' : '🔇 Audio';
+      audioBtn.classList.toggle('on', settings.sound);
+    }
     document.body.classList.toggle('crt-on', settings.crtFilter);
     pad.setLeftHanded(settings.leftHanded);
     pad.setSteering(settings.touchSteering);
@@ -5011,6 +5022,22 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       title: 'Audio',
       column: 0,
       controls: [
+        {
+          kind: 'toggle', id: 'sound', label: 'Sound',
+          get: () => settings.sound,
+          set: (v) => applyCurbsideSettingsPatch({ sound: v }),
+        },
+        {
+          kind: 'action', id: 'testSound', label: 'Sound check', buttonText: 'Test sound',
+          onAction: () => {
+            const result = sound.test();
+            const btn = frontDoorSettingsSheet.root.querySelector('[data-setting="testSound"] button');
+            if (!btn) return;
+            btn.textContent = result;
+            window.clearTimeout(soundCheckTimer);
+            soundCheckTimer = window.setTimeout(() => { btn.textContent = 'Test sound'; }, 1200);
+          },
+        },
         {
           kind: 'slider', id: 'musicVol', label: 'Music', min: 0, max: 1, step: 0.05,
           get: () => settings.musicVol,
@@ -5092,7 +5119,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           },
         },
         {
-          kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${CURBSIDE_VERSION}`,
+          kind: 'action', id: 'versions', label: 'Version History', buttonText: `v${CURBSIDE_GAME_VERSION}`,
           onAction: () => frontDoor.openVersions(),
         },
       ],
@@ -5143,8 +5170,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       applyUpdate: () => location.reload(),
     },
     {
-      version: CURBSIDE_VERSION,
-      buildId: CURBSIDE_BUILD,
+      version: CURBSIDE_GAME_VERSION,
+      buildId: CURBSIDE_STANDALONE ? CURBSIDE_BUILD : `Fresnel ${ENGINE_VERSION}`,
       getCharacter: () => frontDoorSettingsStore.current.character,
       setCharacter: (c) => frontDoorSettingsStore.update({ character: c }),
       getTouchSettings: () => ({
@@ -5168,7 +5195,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&afterhours=1'); }
   });
   if (!custom) frontDoor.title.addMode({
-    id: 'street-detail', label: 'STREET DETAIL', sub: currentMapId === 'city' ? 'Shopfronts, cars & palms' : 'Cars, trees & debris',
+    id: 'street-detail', label: 'STREET DETAIL', sub: currentMapId === 'city' ? 'Shopfronts, palms & debris' : 'Sport drive, trees & debris',
     onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&detail=1&sport=1'); }
   });
   frontDoor.title.gateExtras(() => currentTitleOffer().extras);
@@ -5260,8 +5287,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
    * P1000 re-test of 6.10.0). `tierStepMs` keeps each step's time for the bench / tests.
    */
   let tierApplyGen = 0;
-  let tierApplying = false;
-  let tierAudioWasMuted = true;
+
   const tierStepMs: Record<string, number> = {};
   let tierNoticeEl: HTMLDivElement | null = null;
   function showTierNotice(on: boolean): void {
@@ -5291,11 +5317,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       return;
     }
     const gen = ++tierApplyGen;
-    if (!tierApplying) {
-      tierAudioWasMuted = radioAudio.muted;
-      if (!tierAudioWasMuted) radioAudio.setMuted(true);
-    }
     tierApplying = true;
+    sound.sync();
     showTierNotice(true);
     try {
       await afterPaint();
@@ -5323,7 +5346,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (gen === tierApplyGen) {
         tierApplying = false;
         showTierNotice(false);
-        if (!tierAudioWasMuted) radioAudio.setMuted(false);
+        sound.sync();
       }
     }
   }

@@ -152,12 +152,10 @@ export class CurbsideAudioController {
   private inChaseScore = false;
   private sirenPhase = 0;
 
-  ensureStarted(): void {
-    if (typeof window === 'undefined') return;
+  // Share the game's gesture-unlocked context, including its visibility and map teardown lifecycle.
+  private ensureStarted(context: AudioContext): void {
     if (!this.ctx) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
+      this.ctx = context;
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = 0.85;
       this.masterGain.connect(this.ctx.destination);
@@ -194,19 +192,21 @@ export class CurbsideAudioController {
       this.rotorGain.connect(this.sfxGainNode);
       this.rotorOsc.start();
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume();
-    }
-    this.muted = false;
-    this.startCurrentStation();
   }
 
-  setMuted(m: boolean): void {
-    this.muted = m;
+  setPlayback(context: AudioContext | null): void {
+    if (this.muted === !context) return;
+    if (context) this.ensureStarted(context);
+    this.muted = !context;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.85, this.ctx.currentTime, 0.06);
+      this.masterGain.gain.setTargetAtTime(context ? 0.85 : 0, this.ctx.currentTime, 0.06);
     }
-    if (!m) this.ensureStarted();
+    if (context) this.startCurrentStation();
+    else {
+      // Finish the fade with the master so a quick resume cannot bring back the previous track.
+      this.music?.stop(0.08);
+      this.music = null;
+    }
   }
 
   setVolumes(musicVol: number, sfxVol: number): void {

@@ -1,5 +1,10 @@
 # Curbside
 
+## [0.84.2] - 2026-12-20 — Sound, Settings and Blender cars
+
+- Sound starts on the first tap or key press. Settings now has a saved Sound switch, a test chime and larger controls. Swipe to scroll while Done stays in reach.
+- Curbside 0.84.2 loads the eight Blender replacement models by default across normal play, After Hours and the offline edition. The showcase cover and Street Detail button now open the same teal sports car. Race rules, driving physics and the other vehicle types are unchanged.
+
 ## [0.84.1] - 2026-12-20
 
 - Distant trees keep swaying and traffic keeps its paint and trim when the renderer simplifies the meshes.

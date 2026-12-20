@@ -39,7 +39,9 @@ export class AudioBus {
     }
     this.ensureInit();
     this.enabled = true;
-    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') {
+      void this.ctx.resume().catch(() => {}); // A later gesture can retry a blocked or interrupted context.
+    }
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(0.32 * this.volume, this.ctx.currentTime, 0.12);
     return true;
   }
