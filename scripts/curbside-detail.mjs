@@ -28,7 +28,8 @@ try {
   });
   page.setDefaultTimeout(150000);
   const errors = [],
-    models = new Set();
+    models = new Set(),
+    tiles = new Set();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text().slice(0, 220));
@@ -36,6 +37,7 @@ try {
   page.on('response', (r) => {
     const model = r.url().match(/\/(coachwork|facades|canopy|fracture)\.glb/);
     if (model && r.ok()) models.add(model[1]);
+    if (r.ok() && r.url().includes('/curbside/materials/')) tiles.add(new URL(r.url()).pathname);
   });
   const shot = async (label) => {
     if (process.env.ROADMAP_SHOTS)
@@ -65,6 +67,10 @@ try {
   assert.equal(data.pacing.frameCap, battery ? 30 : 0);
   assert(data.pacing.active);
   assert.equal(models.size, 4);
+  assert.equal(tiles.size, 4);
+  assert([...tiles].every((path) => path.endsWith('-512.webp')));
+  assert.equal(data.detail.materialSize, 512);
+  for (const count of Object.values(data.detail.finishes)) assert(count > 0);
   assert(data.wheels && data.detail.coachwork && data.detail.fracture);
   const bays = data.detail.fronts[0] + data.detail.fronts[4];
   assert(bays > 0 && bays <= 64);

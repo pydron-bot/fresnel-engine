@@ -126,6 +126,7 @@ import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
 import { PhonePacing } from './phonePacing';
+import { applyStreetMaterials, loadStreetTiles } from './streetMaterials';
 import { StreetFronts } from './facades';
 import { installCoachwork } from './coachwork';
 import { boulevardPlants, upgradeCanopy } from './canopy';
@@ -2744,7 +2745,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   let glbModelsLoaded = false;
   /** The parked civic fleets' batches (their sun shadows follow the tier). */
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
+  const materialSize = isPhoneTier || pipeline.tier === 'low' ? 512 : 1024;
+  const tilePack = detail && urlParams.get('materials') !== '0'
+    ? timer.span('asset: street materials', loadStreetTiles(curbsideAssetBase, materialSize, CURBSIDE_VERSION))
+    : Promise.resolve(null);
+  let finishes: ReturnType<typeof applyStreetMaterials> | null = null;
   const curbsideAssetsReady = Promise.all([
+    tilePack,
     fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
       .then(g => fronts.install(g.scene)).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
@@ -8189,7 +8196,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
-      get detail() { return { enabled: detail, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
+      get detail() { return { enabled: detail, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
@@ -8663,6 +8670,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           timer.lap('world: systems, HUD, wiring');
           loadProgress.begin('assets');
           await curbsideAssetsReady;
+          const pack = await tilePack;
+          if (pack) finishes = applyStreetMaterials(scene, pack.tiles);
           untrackDownloads();
           timer.lap('wait for assets');
         }
@@ -8736,5 +8745,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

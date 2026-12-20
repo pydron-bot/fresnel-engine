@@ -127,7 +127,8 @@ export class StreetFronts {
     });
     if (this.disposed) return;
     if (!valid) throw new Error('Incomplete storefront kit');
-    const enamel = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
+    const enamel = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6 });
+    enamel.name = 'street-enamel';
     const add = (geometry: T.BufferGeometry, material: T.Material, n: number) => {
       const m = new T.InstancedMesh(geometry, material, n);
       m.name = 'StreetFronts ' + this.batches.length;

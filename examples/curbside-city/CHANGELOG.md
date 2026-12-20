@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.80.0] - 2026-12-20
+
+- This update adds four original Antigravity textures to Street Detail. Asphalt and concrete respond to wetness, brick follows the wall mask, storefront metal has brushed grain and glass and paint pick up edge highlights.
+
 ## [0.79.0] - 2026-12-20
 
 - This update uses warm white streetlights, dipped beams that soften and spread at low speed, brake reflections tied to wetness and contact shadows fitted to each vehicle.

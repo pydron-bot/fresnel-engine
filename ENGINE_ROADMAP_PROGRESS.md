@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Street materials · 9.0.0-rc.13 · 0.80.0
+
+Curbside 0.80.0 adds four original Antigravity textures to Street Detail. Asphalt and concrete respond to wetness, brick follows the wall mask, storefront metal has brushed grain and glass and paint pick up edge highlights. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Street lighting · 9.0.0-rc.12 · 0.79.0
 
 Curbside 0.79.0 uses warm white streetlights, dipped beams that soften and spread at low speed, brake reflections tied to wetness and contact shadows fitted to each vehicle. See the [developer notes](docs/roadmap/curbside.md).

@@ -1,4 +1,12 @@
-# Curbside 0.79.0 · Street Detail
+# Curbside 0.80.0 · Street Detail
+
+### RC13 · Street materials
+
+[Material drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=16.5&seed=17) · [Base surfaces](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=16.5&seed=17&materials=0)
+
+The browser requests four mipmapped WebP tiles in one size at startup. Phone and Low use 512 px (168 KiB total transfer, about 5.3 MiB decoded with mips), higher tiers use 1024 px (812 KiB, about 21.3 MiB). The offline bundle contains both. `?materials=0` skips the pack and finish layers. Each missing texture falls back independently. Inspect `window.curbsideDemo.detail.finishes` for the number of affected materials. The glass and paint effects approximate grazing light in the existing shader.
+
+To rebuild, follow the [Blender cooker guide](../../scripts/blender/source/README.md). The `manifest.json` records byte counts and linear means used by `streetMaterials.ts`. If changing the art, recalibrate the shader gains and run `npm test -- tests/curbsideFinishes.test.ts`.
 
 ### RC12 · Street lighting
 

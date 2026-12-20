@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.13
+
+### Street materials
+- Curbside 0.80.0 adds four original Antigravity textures to Street Detail. Asphalt and concrete respond to wetness, brick follows the wall mask, storefront metal has brushed grain and glass and paint pick up edge highlights.
+
 ## 9.0.0-rc.12
 
 ### Street lighting
