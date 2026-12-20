@@ -1,0 +1,95 @@
+import { flatPatch, segments, span, stride } from '../../src/experimental/landscape';
+import { box, type SceneNode } from '../../src/experimental/scene';
+import { tileSize, type StudioTile } from '../../src/experimental/worldTiles';
+
+/** Heights come from world coordinates, so neighboring tiles agree on every shared vertex. */
+function hills(x: number, z: number) {
+  return Math.round((1.4 * Math.sin(x / 9) * Math.cos(z / 11) + 0.8 * Math.sin((x + z) / 23) - 0.2) * 1000) / 1000;
+}
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function terrainTile(tx: number, tz: number, trail: boolean): StudioTile {
+  const terrain = flatPatch();
+  const step = span / segments;
+  for (let row = 0; row <= segments; row++)
+    for (let col = 0; col <= segments; col++) {
+      const x = tx * tileSize + col * step - span / 2,
+        z = tz * tileSize + row * step - span / 2;
+      const i = row * stride + col;
+      terrain.heights[i] = hills(x, z);
+      if (trail && Math.abs(z - 6 * Math.sin(x / 15)) < 1.6) terrain.paint[i] = 0xc8b48a;
+    }
+  return { x: tx, z: tz, terrain, nodes: [] };
+}
+function prop(id: string, kind: 'pine' | 'rock', x: number, z: number, scale = 1): SceneNode {
+  const n = box(id);
+  n.name = kind === 'pine' ? 'Pine' : 'Rock';
+  n.prop = kind;
+  n.position = [x, hills(x, z), z];
+  n.scale = [scale, scale, scale];
+  n.surface.color = kind === 'pine' ? '#27634b' : '#878881';
+  return n;
+}
+function scatter(tile: StudioTile, count: number, seed: number) {
+  const r = rng(seed);
+  for (let i = 0; i < count; i++) {
+    // Keep 0.5 m inside the tile so ownership never depends on rounding at a border.
+    const x = tile.x * tileSize + (r() - 0.5) * (tileSize - 1),
+      z = tile.z * tileSize + (r() - 0.5) * (tileSize - 1);
+    if (Math.abs(z - 6 * Math.sin(x / 15)) < 2.2) continue;
+    const kind = r() < 0.7 ? 'pine' : 'rock';
+    tile.nodes.push(prop(`${kind}-${tile.x}_${tile.z}-${i}`, kind, x, z, 0.8 + r() * 0.6));
+  }
+}
+
+/** Nine tiles around the origin: rolling hills, a painted trail across every border and a
+ * marker post one meter from the east border, ready to drag across it. */
+export function sampleWorld() {
+  const tiles: StudioTile[] = [];
+  for (let tz = -1; tz <= 1; tz++)
+    for (let tx = -1; tx <= 1; tx++) {
+      const t = terrainTile(tx, tz, true);
+      scatter(t, 12, 17 + tx * 31 + tz * 7);
+      tiles.push(t);
+    }
+  const marker = box('marker-post');
+  marker.name = 'Marker post';
+  marker.position = [19, hills(19, 2) + 0.75, 2];
+  marker.scale = [0.4, 1.5, 0.4];
+  marker.surface.color = '#f2a541';
+  marker.collider = { size: [1, 1, 1], offset: [0, 0, 0] };
+  tiles.find((t) => t.x === 0 && t.z === 0)!.nodes.push(marker);
+  return {
+    name: 'Trail valley 3 × 3',
+    tiles,
+    spawn: [0, 6] as [number, number],
+  };
+}
+
+/** An n × n world for load, save and streaming measurements. */
+export function stressWorld(n = 16, propsPerTile = 40) {
+  const tiles: StudioTile[] = [];
+  const lo = -Math.floor(n / 2);
+  for (let tz = lo; tz < lo + n; tz++)
+    for (let tx = lo; tx < lo + n; tx++) {
+      const t = terrainTile(tx, tz, true);
+      scatter(t, propsPerTile, tx * 977 + tz * 131 + 5);
+      const post = box(`post-${tx}_${tz}`);
+      post.name = 'Post';
+      post.position = [tx * tileSize + 3, hills(tx * tileSize + 3, tz * tileSize + 3) + 0.5, tz * tileSize + 3];
+      post.collider = { size: [1, 1, 1], offset: [0, 0, 0] };
+      t.nodes.push(post);
+      tiles.push(t);
+    }
+  return {
+    name: `Stress ${n} × ${n}`,
+    tiles,
+    spawn: [0, 6] as [number, number],
+  };
+}

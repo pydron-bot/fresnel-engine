@@ -2,6 +2,18 @@
 
 Run `npm run studio` for the standalone tool, or choose **Open Studio** on the showcase. For the walkthrough and sample project, see the [developer guide](../../docs/roadmap/README.md).
 
+## Multi-tile worlds
+
+Open `world.html` beside the classic editor (for example `http://localhost:5173/world.html?world=sample` under `npm run studio`), or follow **Classic Studio** back. The 3 × 3 sample shows painting across tile borders, dragging objects between tiles with stable IDs, undo across tiles, saving only changed tiles, recovery from an interrupted save and streamed Play. `?world=stress&n=16` opens a 256-tile world for load and memory measurements. Single-scene projects are unchanged; **Import scene** turns one into tile 0,0 and **Export tile 0,0** turns it back. See the [worlds guide](../../docs/roadmap/studio-worlds.md).
+
+```bash
+npx vitest run tests/studioWorlds.test.ts tests/studioWorldsStress.test.ts
+```
+
+```bash
+node tools/editor/world-smoke.mjs
+```
+
 ## Shader graphs and action sequences
 
 [Open Signals](https://deeek.org/fresnel-engine/studio/index.html?sample=signals) and press Play for the traffic light and opening gate. Stop and use Inspect → Shader or Actions to change the gate. The [Signals guide](../../docs/roadmap/studio20.md) covers typed connections, live color and scale previews, timed actions, validation, shared presets and runtime examples.

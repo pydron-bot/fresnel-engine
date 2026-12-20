@@ -1,0 +1,810 @@
+import {
+  count,
+  flatPatch,
+  groundAt,
+  segments,
+  span,
+  stride,
+  validateLandscape,
+  type Brush,
+  type Landscape,
+} from './landscape';
+import { encodeScene, type SceneDocument, type SceneNode } from './scene';
+
+/**
+ * Multi-tile Studio worlds. Each tile is one 40 m Landscape patch (the same layout as a
+ * single-scene project) plus the object subtrees whose root sits inside the tile.
+ *
+ * Tile (tx, tz) is centered at (tx * 40, tz * 40), so tile 0,0 covers the legacy patch.
+ * Edge vertices exist in two tiles and corner vertices in four. Every edit addresses the
+ * global vertex lattice and writes all copies, which keeps borders identical.
+ */
+export const WORLD_FORMAT = 'fresnel-world-v1';
+export const tileSize = span;
+const step = span / segments;
+export type TileKey = string;
+export const tileKey = (x: number, z: number): TileKey => x + ',' + z;
+export function parseTileKey(key: TileKey): [number, number] {
+  const m = /^(-?\d+),(-?\d+)$/.exec(key);
+  if (!m) throw Error('Invalid tile key ' + key);
+  return [Number(m[1]), Number(m[2])];
+}
+/** Tile containing a world position. Points on a border belong to the tile on their positive side. */
+export function tileAt(x: number, z: number): [number, number] {
+  return [Math.floor(x / tileSize + 0.5), Math.floor(z / tileSize + 0.5)];
+}
+
+export interface StudioTile {
+  x: number;
+  z: number;
+  terrain: Landscape;
+  /** Roots (parent null) use world coordinates and must lie inside this tile. */
+  nodes: SceneNode[];
+}
+export interface TileEntry {
+  x: number;
+  z: number;
+  /** Content hash of the encoded tile. Also part of its storage key. */
+  rev: string;
+  bytes: number;
+  nodes: number;
+}
+export interface WorldManifest {
+  format: typeof WORLD_FORMAT;
+  name: string;
+  generation: number;
+  spawn: [number, number];
+  tiles: TileEntry[];
+}
+
+/** 53-bit FNV-style content hash. Two independent 32-bit lanes keep accidental collisions remote. */
+export function contentHash(text: string) {
+  let a = 2166136261,
+    b = 0x9747b28c;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    a = Math.imul(a ^ c, 16777619);
+    b = Math.imul(b ^ c, 0x5bd1e995);
+    b ^= b >>> 15;
+  }
+  return (a >>> 0).toString(36) + (b >>> 0).toString(36) + text.length.toString(36);
+}
+
+const inTile = (t: { x: number; z: number }, x: number, z: number) => {
+  const [tx, tz] = tileAt(x, z);
+  return tx === t.x && tz === t.z;
+};
+export function validateTile(t: StudioTile) {
+  if (!t || !Number.isSafeInteger(t.x) || !Number.isSafeInteger(t.z) || Math.abs(t.x) > 1e5 || Math.abs(t.z) > 1e5)
+    throw Error('Invalid tile coordinates');
+  validateLandscape(t.terrain);
+  if (!Array.isArray(t.nodes)) throw Error('Invalid tile nodes');
+  encodeScene({ version: 1, nodes: t.nodes });
+  for (const n of t.nodes)
+    if (n.parent === null && !inTile(t, n.position[0], n.position[2]))
+      throw Error(`Object ${n.id} lies outside tile ${tileKey(t.x, t.z)}`);
+}
+export function encodeTile(t: StudioTile) {
+  validateTile(t);
+  return JSON.stringify({ x: t.x, z: t.z, terrain: t.terrain, nodes: t.nodes });
+}
+export function decodeTile(text: string): StudioTile {
+  const t = JSON.parse(text) as StudioTile;
+  validateTile(t);
+  return t;
+}
+export function emptyTile(x: number, z: number): StudioTile {
+  return { x, z, terrain: flatPatch(), nodes: [] };
+}
+
+export function validateManifest(m: WorldManifest) {
+  if (!m || m.format !== WORLD_FORMAT) throw Error('Unsupported world');
+  if (typeof m.name !== 'string' || !Number.isSafeInteger(m.generation) || m.generation < 0)
+    throw Error('Invalid world header');
+  if (!Array.isArray(m.spawn) || m.spawn.length !== 2 || !m.spawn.every(Number.isFinite)) throw Error('Invalid spawn');
+  if (!Array.isArray(m.tiles) || !m.tiles.length) throw Error('A world needs at least one tile');
+  const seen = new Set<string>();
+  for (const e of m.tiles) {
+    const k = tileKey(e.x, e.z);
+    if (!Number.isSafeInteger(e.x) || !Number.isSafeInteger(e.z) || typeof e.rev !== 'string' || seen.has(k))
+      throw Error('Invalid tile entry ' + k);
+    seen.add(k);
+  }
+  return m;
+}
+
+/** Height at a world position from whichever tile owns it, or undefined outside the loaded set. */
+export function worldGround(tiles: (key: TileKey) => StudioTile | undefined, x: number, z: number) {
+  const [tx, tz] = tileAt(x, z);
+  const t = tiles(tileKey(tx, tz));
+  return t ? groundAt(t.terrain, x - tx * tileSize, z - tz * tileSize) : undefined;
+}
+
+/** Copies of global vertex (gx, gz): one tile inside, two on an edge, four at a corner. */
+function copies(gx: number, gz: number) {
+  const out: { tx: number; tz: number; i: number }[] = [];
+  // gx = tx * segments + col - segments / 2 with col in 0..segments.
+  const half = segments / 2;
+  const xs = tilesFor(gx + half),
+    zs = tilesFor(gz + half);
+  for (const [tx, col] of xs) for (const [tz, row] of zs) out.push({ tx, tz, i: row * stride + col });
+  return out;
+}
+function tilesFor(g: number): [number, number][] {
+  const t = Math.floor(g / segments),
+    c = g - t * segments;
+  return c === 0
+    ? [
+        [t, 0],
+        [t - 1, segments],
+      ]
+    : [[t, c]];
+}
+/** Copy shared border vertices from existing neighbors so a new tile starts seamless. */
+function inheritBorders(tile: StudioTile, get: (key: TileKey) => StudioTile | undefined) {
+  for (let row = 0; row <= segments; row++)
+    for (let col = 0; col <= segments; col++) {
+      if (row > 0 && row < segments && col > 0 && col < segments) continue;
+      const gx = tile.x * segments + col - segments / 2,
+        gz = tile.z * segments + row - segments / 2;
+      for (const c of copies(gx, gz)) {
+        const other = c.tx === tile.x && c.tz === tile.z ? undefined : get(tileKey(c.tx, c.tz));
+        if (!other) continue;
+        tile.terrain.heights[row * stride + col] = other.terrain.heights[c.i];
+        tile.terrain.paint[row * stride + col] = other.terrain.paint[c.i];
+      }
+    }
+}
+/** Default ground tint for unpainted vertices. Depends on height only, so shared vertices match. */
+export function groundTint(height: number, paint: number): [number, number, number] {
+  if (paint >= 0) return [((paint >> 16) & 255) / 255, ((paint >> 8) & 255) / 255, (paint & 255) / 255];
+  const k = Math.max(0, Math.min(1, (height + 2) / 8));
+  return [0.27 + 0.25 * k, 0.42 + 0.12 * k, 0.24 + 0.2 * k];
+}
+
+/** Per-vertex normals from global central differences. Missing neighbors fall back to one-sided
+ * differences, so a border vertex can change once its neighbor arrives. */
+export function tileNormals(tile: StudioTile, neighbor: (key: TileKey) => StudioTile | undefined, out?: Float32Array) {
+  const n = out ?? new Float32Array(count * 3);
+  const h = tile.terrain.heights;
+  const sample = (col: number, row: number) => {
+    if (col >= 0 && col <= segments && row >= 0 && row <= segments) return h[row * stride + col];
+    const ox = col < 0 ? -1 : col > segments ? 1 : 0,
+      oz = row < 0 ? -1 : row > segments ? 1 : 0;
+    const other = neighbor(tileKey(tile.x + ox, tile.z + oz));
+    if (!other) return undefined;
+    return other.terrain.heights[(row - oz * segments) * stride + (col - ox * segments)];
+  };
+  for (let row = 0; row <= segments; row++)
+    for (let col = 0; col <= segments; col++) {
+      const c = h[row * stride + col];
+      const l = sample(col - 1, row),
+        r = sample(col + 1, row),
+        u = sample(col, row - 1),
+        d = sample(col, row + 1);
+      const dx = ((r ?? c) - (l ?? c)) / (step * ((l === undefined ? 0 : 1) + (r === undefined ? 0 : 1)));
+      const dz = ((d ?? c) - (u ?? c)) / (step * ((u === undefined ? 0 : 1) + (d === undefined ? 0 : 1)));
+      const len = Math.hypot(dx, 1, dz),
+        i = (row * stride + col) * 3;
+      n[i] = -dx / len;
+      n[i + 1] = 1 / len;
+      n[i + 2] = -dz / len;
+    }
+  return n;
+}
+
+export type WorldEdit =
+  | {
+      kind: 'stamp';
+      mode: Brush;
+      x: number;
+      z: number;
+      radius: number;
+      target: number;
+    }
+  | { kind: 'place'; node: SceneNode }
+  | { kind: 'move'; id: string; x: number; y: number; z: number }
+  | { kind: 'remove'; id: string }
+  | { kind: 'addTile'; x: number; z: number }
+  | { kind: 'spawn'; x: number; z: number };
+
+/** Tiles in memory plus the change journal used for undo and dirty tracking. Encoded strings
+ * are the source of truth for history. Live tiles are mutated in place between snapshots. */
+export class WorldDocument {
+  readonly tiles = new Map<TileKey, StudioTile>();
+  /** Where each object root lives, for loaded tiles. */
+  private readonly owner = new Map<string, TileKey>();
+  private past: Change[] = [];
+  private future: Change[] = [];
+  private open?: Map<TileKey, string | null>;
+  private recent = new Set<TileKey>();
+  private openSpawn: [number, number] = [0, 0];
+  /** Keys edited, undone or redone since their last save. Only these can be dirty. */
+  private touched = new Set<TileKey>();
+  /** Encoded content of loaded tiles at the last save, by key. Null means absent when saved. */
+  private saved = new Map<TileKey, string | null>();
+  private revision = 0;
+  constructor(public manifest: WorldManifest) {
+    validateManifest(manifest);
+    this.savedHeader = header(manifest);
+  }
+  get version() {
+    return this.revision;
+  }
+  get keys() {
+    return this.manifest.tiles.map((t) => tileKey(t.x, t.z));
+  }
+  exists(key: TileKey) {
+    return this.manifest.tiles.some((t) => tileKey(t.x, t.z) === key);
+  }
+  loaded(key: TileKey) {
+    return this.tiles.get(key);
+  }
+  /** Install a tile read from storage, or with null a new tile that has never been saved.
+   * Replaces nothing that is already loaded. */
+  attach(tile: StudioTile, savedText: string | null = encodeTile(tile)) {
+    const key = tileKey(tile.x, tile.z);
+    if (this.tiles.has(key)) return this.tiles.get(key)!;
+    for (const n of tile.nodes)
+      if (n.parent === null) {
+        const other = this.owner.get(n.id);
+        if (other && other !== key) throw Error(`Duplicate object ID ${n.id} in ${other} and ${key}`);
+        this.owner.set(n.id, key);
+      }
+    this.tiles.set(key, tile);
+    if (savedText === null) this.touched.add(key);
+    else this.saved.set(key, savedText);
+    return tile;
+  }
+  /** Unload a clean tile. Dirty tiles stay pinned until saved. */
+  detach(key: TileKey) {
+    if (this.open?.has(key)) return false;
+    const t0 = this.tiles.get(key);
+    if (t0 && this.touched.has(key) && this.saved.get(key) !== encodeTile(t0)) return false;
+    this.touched.delete(key);
+    const t = this.tiles.get(key);
+    if (!t) return true;
+    for (const n of t.nodes) if (n.parent === null && this.owner.get(n.id) === key) this.owner.delete(n.id);
+    this.tiles.delete(key);
+    this.saved.delete(key);
+    return true;
+  }
+  ownerOf(id: string) {
+    return this.owner.get(id);
+  }
+  node(id: string) {
+    const k = this.owner.get(id);
+    return k ? this.tiles.get(k)!.nodes.find((n) => n.id === id) : undefined;
+  }
+  /** Keys a stamp would touch. Callers load these first; missing existing tiles block the edit. */
+  stampKeys(x: number, z: number, radius: number) {
+    const keys = new Set<TileKey>();
+    const [a, b] = tileAt(x - radius - step, z - radius - step),
+      [c, d] = tileAt(x + radius + step, z + radius + step);
+    for (let tx = a; tx <= c; tx++)
+      for (let tz = b; tz <= d; tz++) if (this.exists(tileKey(tx, tz))) keys.add(tileKey(tx, tz));
+    return [...keys];
+  }
+  missing(keys: TileKey[]) {
+    return keys.filter((k) => this.exists(k) && !this.tiles.has(k));
+  }
+  private touch(key: TileKey) {
+    if (!this.open) throw Error('Edits must run inside transact()');
+    this.touched.add(key);
+    this.recent.add(key);
+    if (!this.open.has(key)) {
+      const t = this.tiles.get(key);
+      this.open.set(key, t ? encodeTile(t) : null);
+    }
+  }
+  /** Group any number of edits into one undo step. Returns the keys that actually changed. */
+  transact(fn: () => void): TileKey[] {
+    if (this.open) {
+      // Nested inside an open stroke: report what this call touched, commit later.
+      const outer = this.recent;
+      this.recent = new Set();
+      try {
+        fn();
+        return [...this.recent];
+      } finally {
+        for (const k of this.recent) outer.add(k);
+        this.recent = outer;
+      }
+    }
+    this.begin();
+    try {
+      fn();
+    } catch (error) {
+      this.rollback();
+      throw error;
+    }
+    return this.commit();
+  }
+  get inTransaction() {
+    return !!this.open;
+  }
+  /** Open a long edit such as a brush stroke. Every apply() until commit() is one undo step. */
+  begin() {
+    if (this.open) throw Error('An edit is already open');
+    this.open = new Map();
+    this.recent = new Set();
+    this.openSpawn = [...this.manifest.spawn];
+  }
+  /** Discard an open edit, restoring each touched tile. Returns the restored keys. */
+  rollback(): TileKey[] {
+    const open = this.open;
+    if (!open) return [];
+    this.open = undefined;
+    for (const [key, before] of open) this.install(key, before);
+    this.manifest.spawn = this.openSpawn;
+    return [...open.keys()];
+  }
+  commit(): TileKey[] {
+    const open = this.open;
+    if (!open) return [];
+    this.open = undefined;
+    const changes: Change = { tiles: new Map(), spawn: [this.openSpawn, [...this.manifest.spawn]] };
+    for (const [key, before] of open) {
+      const t = this.tiles.get(key);
+      const after = t ? encodeTile(t) : null;
+      if (after !== before) changes.tiles.set(key, [before, after]);
+    }
+    const spawnChanged = changes.spawn[0].some((v, i) => v !== changes.spawn[1][i]);
+    if (!changes.tiles.size && !spawnChanged) return [];
+    this.past.push(changes);
+    if (this.past.length > 100) this.past.shift();
+    this.future = [];
+    this.revision++;
+    return [...changes.tiles.keys()];
+  }
+  apply(edit: WorldEdit): TileKey[] {
+    return this.transact(() => this.run(edit));
+  }
+  private run(e: WorldEdit) {
+    if (e.kind === 'stamp') return this.stamp(e.mode, e.x, e.z, e.radius, e.target);
+    if (e.kind === 'place') return this.place(e.node);
+    if (e.kind === 'move') return this.move(e.id, e.x, e.y, e.z);
+    if (e.kind === 'remove') return this.remove(e.id);
+    if (e.kind === 'addTile') return this.addTile(e.x, e.z);
+    if (![e.x, e.z].every(Number.isFinite) || !this.exists(tileKey(...tileAt(e.x, e.z))))
+      throw Error('Spawn must lie on a tile');
+    this.manifest.spawn = [e.x, e.z];
+  }
+  addTile(x: number, z: number) {
+    const key = tileKey(x, z);
+    if (this.exists(key)) throw Error('Tile exists');
+    const around: TileKey[] = [];
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) around.push(tileKey(x + i, z + j));
+    const missing = this.missing(around);
+    if (missing.length) throw Error('Load tiles first: ' + missing.join(' '));
+    this.touch(key);
+    const tile = emptyTile(x, z);
+    inheritBorders(tile, (k) => this.tiles.get(k));
+    this.tiles.set(key, tile);
+    this.manifest.tiles.push({ x, z, rev: '', bytes: 0, nodes: 0 });
+  }
+  /** Same falloff as the single-patch brush, evaluated once per global vertex. */
+  stamp(mode: Brush, x: number, z: number, radius: number, target: number) {
+    if (![x, z, radius, target].every(Number.isFinite) || radius < 0.5 || radius > 8) throw Error('Invalid brush');
+    const keys = this.stampKeys(x, z, radius);
+    const missing = this.missing(keys);
+    if (missing.length) throw Error('Load tiles first: ' + missing.join(' '));
+    const half = segments / 2;
+    const read = (gx: number, gz: number) => {
+      for (const c of copies(gx, gz)) {
+        const t = this.tiles.get(tileKey(c.tx, c.tz));
+        if (t) return t.terrain.heights[c.i];
+      }
+      return undefined;
+    };
+    const g0x = Math.ceil((x - radius + span / 2) / step) - half,
+      g1x = Math.floor((x + radius + span / 2) / step) - half,
+      g0z = Math.ceil((z - radius + span / 2) / step) - half,
+      g1z = Math.floor((z + radius + span / 2) / step) - half;
+    const writes: [number, number, number][] = [];
+    for (let gz = g0z; gz <= g1z; gz++)
+      for (let gx = g0x; gx <= g1x; gx++) {
+        const d = Math.hypot(gx * step - x, gz * step - z);
+        if (d > radius) continue;
+        const v = read(gx, gz);
+        if (v === undefined) continue;
+        if (mode === 'paint') {
+          writes.push([gx, gz, target]);
+          continue;
+        }
+        const blend = 0.5 + 0.5 * Math.cos((Math.PI * d) / radius);
+        let delta: number;
+        if (mode === 'smooth') {
+          const around = [read(gx - 1, gz), read(gx + 1, gz), read(gx, gz - 1), read(gx, gz + 1)].map((n) => n ?? v);
+          delta = (around[0] + around[1] + around[2] + around[3]) / 4 - v;
+        } else delta = mode === 'flatten' ? target - v : mode === 'raise' ? 0.3 : -0.3;
+        writes.push([gx, gz, Math.max(-12, Math.min(12, Math.round((v + delta * blend) * 1000) / 1000))]);
+      }
+    // Read everything before writing so smoothing is order independent, then write every copy.
+    for (const [gx, gz, value] of writes)
+      for (const c of copies(gx, gz)) {
+        const key = tileKey(c.tx, c.tz);
+        const t = this.tiles.get(key);
+        if (!t) continue;
+        const arr = mode === 'paint' ? t.terrain.paint : t.terrain.heights;
+        if (arr[c.i] === value) continue;
+        this.touch(key);
+        arr[c.i] = value;
+      }
+  }
+  private subtree(tile: StudioTile, id: string) {
+    const ids = new Set([id]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const n of tile.nodes)
+        if (n.parent !== null && ids.has(n.parent) && !ids.has(n.id)) (ids.add(n.id), (grew = true));
+    }
+    return ids;
+  }
+  /** Add a root (with optional descendants via place on the same tile). IDs are global. */
+  place(node: SceneNode, children: SceneNode[] = []) {
+    if (node.parent !== null) throw Error('Place roots only');
+    if (this.owner.has(node.id)) throw Error('Duplicate object ID ' + node.id);
+    const key = tileKey(...tileAt(node.position[0], node.position[2]));
+    const tile = this.tiles.get(key);
+    if (!tile) throw Error(this.exists(key) ? 'Load tile ' + key + ' first' : 'No tile at ' + key);
+    this.touch(key);
+    tile.nodes.push(node, ...children);
+    this.owner.set(node.id, key);
+  }
+  /** Move a root and its subtree. Crossing a border transfers the subtree with the same IDs. */
+  move(id: string, x: number, y: number, z: number) {
+    if (![x, y, z].every(Number.isFinite)) throw Error('Invalid position');
+    const from = this.owner.get(id);
+    if (!from) throw Error('Unknown object ' + id);
+    const to = tileKey(...tileAt(x, z));
+    const src = this.tiles.get(from)!,
+      dst = this.tiles.get(to);
+    if (!dst) throw Error(this.exists(to) ? 'Load tile ' + to + ' first' : 'No tile at ' + to);
+    this.touch(from);
+    const root = src.nodes.find((n) => n.id === id)!;
+    root.position = [x, y, z];
+    if (from === to) return;
+    this.touch(to);
+    const ids = this.subtree(src, id);
+    const moving = src.nodes.filter((n) => ids.has(n.id));
+    src.nodes = src.nodes.filter((n) => !ids.has(n.id));
+    dst.nodes.push(...moving);
+    this.owner.set(id, to);
+  }
+  remove(id: string) {
+    const from = this.owner.get(id);
+    if (!from) throw Error('Unknown object ' + id);
+    this.touch(from);
+    const src = this.tiles.get(from)!;
+    const ids = this.subtree(src, id);
+    src.nodes = src.nodes.filter((n) => !ids.has(n.id));
+    this.owner.delete(id);
+  }
+  /** Replace a loaded tile from an encoded snapshot, keeping the ownership index in step. */
+  private install(key: TileKey, text: string | null) {
+    this.touched.add(key);
+    const old = this.tiles.get(key);
+    if (old) for (const n of old.nodes) if (n.parent === null && this.owner.get(n.id) === key) this.owner.delete(n.id);
+    if (text === null) {
+      this.tiles.delete(key);
+      this.manifest.tiles = this.manifest.tiles.filter((t) => tileKey(t.x, t.z) !== key);
+      return;
+    }
+    const tile = decodeTile(text);
+    this.tiles.set(key, tile);
+    if (!this.exists(key))
+      this.manifest.tiles.push({
+        x: tile.x,
+        z: tile.z,
+        rev: '',
+        bytes: 0,
+        nodes: 0,
+      });
+    for (const n of tile.nodes) if (n.parent === null) this.owner.set(n.id, key);
+  }
+  private swap(from: Change[], to: Change[], side: 0 | 1) {
+    if (this.open) throw Error('Finish the current edit first');
+    const change = from.pop();
+    if (!change) return [];
+    // Install removals first so an object moving between tiles never has two owners.
+    const order = [...change.tiles].sort(([, a], [, b]) => Number(a[side] !== null) - Number(b[side] !== null));
+    for (const [key, pair] of order) this.install(key, pair[side]);
+    this.manifest.spawn = [...change.spawn[side]];
+    to.push(change);
+    this.revision++;
+    return [...change.tiles.keys()];
+  }
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
+  undo() {
+    return this.swap(this.past, this.future, 0);
+  }
+  redo() {
+    return this.swap(this.future, this.past, 1);
+  }
+  /** Loaded tiles whose content differs from storage. Unsaved new tiles count as dirty. */
+  dirtyKeys() {
+    const out: TileKey[] = [];
+    for (const key of this.touched) {
+      const t = this.tiles.get(key);
+      if (t && this.saved.get(key) !== encodeTile(t)) out.push(key);
+    }
+    return out;
+  }
+  /** True when the spawn or the tile set differs from the committed manifest. */
+  get headerDirty() {
+    return this.savedHeader !== header(this.manifest);
+  }
+  private savedHeader: string;
+  /** Called by saveWorld after a commit. */
+  markSaved(manifest: WorldManifest, texts: Map<TileKey, string>) {
+    // Edits made while the save was in flight stay dirty, and tiles added meanwhile stay listed.
+    const committed = new Map(manifest.tiles.map((e) => [tileKey(e.x, e.z), e]));
+    for (const e of this.manifest.tiles) {
+      const c = committed.get(tileKey(e.x, e.z));
+      if (c) Object.assign(e, { rev: c.rev, bytes: c.bytes, nodes: c.nodes });
+    }
+    this.manifest.generation = manifest.generation;
+    for (const [key, text] of texts) {
+      this.saved.set(key, text);
+      const t = this.tiles.get(key);
+      if (!t || encodeTile(t) === text) this.touched.delete(key);
+    }
+    for (const key of this.touched) if (!this.tiles.has(key)) this.touched.delete(key);
+    this.savedHeader = header(manifest);
+  }
+}
+const header = (m: WorldManifest) => JSON.stringify([m.spawn, m.tiles.map((t) => tileKey(t.x, t.z)).sort()]);
+interface Change {
+  tiles: Map<TileKey, [string | null, string | null]>;
+  spawn: [[number, number], [number, number]];
+}
+
+/** Minimal key-value persistence. Each call may be atomic on its own; saveWorld never needs
+ * multi-key transactions, so IndexedDB, OPFS files or a server all fit. */
+export interface WorldStore {
+  get(key: string): Promise<string | undefined>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  keys(prefix: string): Promise<string[]>;
+  /** Optional batch write for tile blobs. Need not be atomic: blobs are invisible until commit. */
+  putAll?(entries: [string, string][]): Promise<void>;
+}
+export class MemoryWorldStore implements WorldStore {
+  readonly data = new Map<string, string>();
+  writes = 0;
+  /** Throw on the nth put from now, simulating a crash or a closed tab mid-save. */
+  failAfter?: number;
+  async get(key: string) {
+    return this.data.get(key);
+  }
+  async put(key: string, value: string) {
+    if (this.failAfter !== undefined && this.failAfter-- <= 0) {
+      this.failAfter = undefined;
+      throw Error('Simulated interruption');
+    }
+    this.writes++;
+    this.data.set(key, value);
+  }
+  async delete(key: string) {
+    this.data.delete(key);
+  }
+  async keys(prefix: string) {
+    return [...this.data.keys()].filter((k) => k.startsWith(prefix));
+  }
+}
+const blobKey = (key: TileKey, rev: string) => 'tile:' + key + ':' + rev;
+const blobOf = (e: TileEntry) => blobKey(tileKey(e.x, e.z), e.rev);
+
+export interface SaveReport {
+  generation: number;
+  written: TileKey[];
+  bytes: number;
+  ms: number;
+}
+/**
+ * Journaled save of changed tiles only:
+ *   1. write the next manifest to `pending` (the intent record),
+ *   2. write new tile blobs under content-addressed keys (never overwriting live data),
+ *   3. write `manifest` (the commit point),
+ *   4. delete `pending` and superseded blobs.
+ * An interruption before step 3 leaves the previous manifest intact; openWorld rolls the
+ * journal forward when every blob it names exists, otherwise back.
+ */
+export async function saveWorld(store: WorldStore, doc: WorldDocument): Promise<SaveReport> {
+  const t0 = performance.now();
+  const dirty = doc.dirtyKeys();
+  const texts = new Map<TileKey, string>();
+  for (const key of dirty) texts.set(key, encodeTile(doc.tiles.get(key)!));
+  const prev = doc.manifest;
+  const next: WorldManifest = structuredClone(prev);
+  next.generation = prev.generation + 1;
+  const obsolete: string[] = [];
+  for (const e of next.tiles) {
+    const text = texts.get(tileKey(e.x, e.z));
+    if (text === undefined) continue;
+    if (e.rev) obsolete.push(blobOf(e));
+    e.rev = contentHash(text);
+    e.bytes = text.length;
+    e.nodes = doc.tiles.get(tileKey(e.x, e.z))!.nodes.length;
+  }
+  if (next.tiles.some((e) => !e.rev)) throw Error('Tile without content');
+  const storedText = await store.get('manifest');
+  const stored = storedText ? (JSON.parse(storedText) as WorldManifest) : undefined;
+  const live = new Set(next.tiles.map(blobOf));
+  for (const e of stored?.tiles ?? []) if (!live.has(blobOf(e))) obsolete.push(blobOf(e));
+  const manifestText = JSON.stringify(validateManifest(next));
+  await store.put('pending', manifestText);
+  let bytes = manifestText.length * 2;
+  const blobs: [string, string][] = [...texts].map(([key, text]) => [blobKey(key, contentHash(text)), text]);
+  for (const [, text] of blobs) bytes += text.length;
+  if (store.putAll) await store.putAll(blobs);
+  else for (const [k, text] of blobs) await store.put(k, text);
+  await store.put('manifest', manifestText);
+  doc.markSaved(next, texts);
+  await store.delete('pending');
+  for (const k of new Set(obsolete)) if (!live.has(k)) await store.delete(k);
+  return {
+    generation: next.generation,
+    written: dirty,
+    bytes,
+    ms: performance.now() - t0,
+  };
+}
+
+export interface OpenReport {
+  recovery: 'none' | 'rolled-forward' | 'rolled-back';
+  /** Unreferenced blobs removed after an interrupted save. */
+  orphans: number;
+}
+/** Read the committed manifest, finishing or discarding an interrupted save first. */
+export async function openWorld(store: WorldStore): Promise<{ doc: WorldDocument; report: OpenReport } | undefined> {
+  let recovery: OpenReport['recovery'] = 'none';
+  const pendingText = await store.get('pending');
+  let manifestText = await store.get('manifest');
+  if (pendingText !== undefined) {
+    let complete = false;
+    try {
+      const pending = validateManifest(JSON.parse(pendingText));
+      complete = true;
+      for (const e of pending.tiles) {
+        const text = await store.get(blobOf(e));
+        if (text === undefined || contentHash(text) !== e.rev) complete = false;
+      }
+    } catch {
+      complete = false;
+    }
+    if (complete && pendingText !== manifestText) {
+      await store.put('manifest', pendingText);
+      manifestText = pendingText;
+      recovery = 'rolled-forward';
+    } else if (!complete) recovery = 'rolled-back';
+    await store.delete('pending');
+  }
+  if (manifestText === undefined) return undefined;
+  const manifest = validateManifest(JSON.parse(manifestText));
+  const live = new Set(manifest.tiles.map(blobOf));
+  let orphans = 0;
+  for (const k of await store.keys('tile:'))
+    if (!live.has(k)) {
+      await store.delete(k);
+      orphans++;
+    }
+  const doc = new WorldDocument(manifest);
+  return { doc, report: { recovery, orphans } };
+}
+/** Read one committed tile into the document (no-op when already loaded). */
+export async function loadTile(store: WorldStore, doc: WorldDocument, key: TileKey) {
+  const have = doc.loaded(key);
+  if (have) return have;
+  const e = doc.manifest.tiles.find((t) => tileKey(t.x, t.z) === key);
+  if (!e) return undefined;
+  if (!e.rev) return doc.loaded(key);
+  const text = await store.get(blobOf(e));
+  if (text === undefined) throw Error('Missing tile data ' + key);
+  if (contentHash(text) !== e.rev) throw Error('Corrupt tile ' + key);
+  return doc.loaded(key) ?? doc.attach(decodeTile(text), text);
+}
+/** Create and commit a world from tiles in memory, e.g. a sample or an imported scene. */
+export async function createWorld(
+  store: WorldStore,
+  name: string,
+  tiles: StudioTile[],
+  spawn: [number, number] = [0, 5],
+) {
+  for (const k of await store.keys('')) await store.delete(k);
+  const manifest: WorldManifest = {
+    format: WORLD_FORMAT,
+    name,
+    generation: 0,
+    spawn,
+    tiles: tiles.map((t) => ({ x: t.x, z: t.z, rev: '', bytes: 0, nodes: 0 })),
+  };
+  const doc = new WorldDocument(manifest);
+  for (const t of tiles) doc.attach(t, null);
+  const report = await saveWorld(store, doc);
+  return { doc, report };
+}
+
+/** A single-scene project becomes tile 0,0 with the same patch and coordinates. Roots placed
+ * beyond the 40 m patch move, with their subtrees and IDs, to new flat tiles whose borders
+ * copy tile 0,0, so nothing is dropped. */
+export function worldFromScene(scene: SceneDocument, name = 'Imported scene') {
+  encodeScene(scene);
+  const nodes = structuredClone(scene.nodes);
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const rootOf = (n: SceneNode): SceneNode => (n.parent === null ? n : rootOf(byId.get(n.parent)!));
+  const tiles = new Map<TileKey, StudioTile>([
+    [
+      '0,0',
+      {
+        x: 0,
+        z: 0,
+        terrain: structuredClone(scene.terrain ?? flatPatch()),
+        nodes: [],
+      },
+    ],
+  ]);
+  for (const n of nodes) {
+    const root = rootOf(n);
+    const [tx, tz] = tileAt(root.position[0], root.position[2]);
+    const key = tileKey(tx, tz);
+    if (!tiles.has(key)) tiles.set(key, emptyTile(tx, tz));
+    tiles.get(key)!.nodes.push(n);
+  }
+  const origin = tiles.get('0,0')!;
+  for (const t of tiles.values()) if (t !== origin) inheritBorders(t, (k) => (k === '0,0' ? origin : undefined));
+  const list = [...tiles.values()];
+  for (const t of list) validateTile(t);
+  return {
+    tiles: list,
+    spawn: (scene.spawn ?? [0, 5]) as [number, number],
+    name,
+  };
+}
+/** Tile 0,0 back to a single-scene document, for export to the classic editor. */
+export function sceneFromTile(tile: StudioTile, spawn?: [number, number]): SceneDocument {
+  const ox = tile.x * tileSize,
+    oz = tile.z * tileSize;
+  const local = spawn && Math.max(Math.abs(spawn[0] - ox), Math.abs(spawn[1] - oz)) <= span / 2;
+  const doc: SceneDocument = {
+    version: 1,
+    terrain: structuredClone(tile.terrain),
+    ...(local ? { spawn: [spawn![0] - ox, spawn![1] - oz] as [number, number] } : {}),
+    nodes: structuredClone(tile.nodes),
+  };
+  for (const n of doc.nodes) if (n.parent === null) ((n.position[0] -= ox), (n.position[2] -= oz));
+  encodeScene(doc);
+  return doc;
+}
+
+/** Report any shared border vertex whose height or paint differs between neighbors. */
+export function seamErrors(tiles: Iterable<StudioTile>) {
+  const map = new Map<TileKey, StudioTile>();
+  for (const t of tiles) map.set(tileKey(t.x, t.z), t);
+  const errors: string[] = [];
+  for (const t of map.values()) {
+    const east = map.get(tileKey(t.x + 1, t.z)),
+      south = map.get(tileKey(t.x, t.z + 1));
+    for (let k = 0; k <= segments; k++) {
+      if (east) {
+        const a = k * stride + segments,
+          b = k * stride;
+        if (t.terrain.heights[a] !== east.terrain.heights[b] || t.terrain.paint[a] !== east.terrain.paint[b])
+          errors.push(`${tileKey(t.x, t.z)}|east row ${k}`);
+      }
+      if (south) {
+        const a = segments * stride + k,
+          b = k;
+        if (t.terrain.heights[a] !== south.terrain.heights[b] || t.terrain.paint[a] !== south.terrain.paint[b])
+          errors.push(`${tileKey(t.x, t.z)}|south col ${k}`);
+      }
+    }
+  }
+  return errors;
+}

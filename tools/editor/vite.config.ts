@@ -3,5 +3,14 @@ import { fileURLToPath } from 'node:url';
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   server: { fs: { allow: [fileURLToPath(new URL('../../', import.meta.url))] } },
-  build: { outDir: 'dist', emptyOutDir: false },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: false,
+    rollupOptions: {
+      input: {
+        index: fileURLToPath(new URL('./index.html', import.meta.url)),
+        world: fileURLToPath(new URL('./world.html', import.meta.url)),
+      },
+    },
+  },
 });

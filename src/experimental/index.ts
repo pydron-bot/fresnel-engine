@@ -38,3 +38,5 @@ export * from './frameWindow';
 export * from './ghostTrack';
 export * from './mobileBudget';
 export * from './replicationTrial';
+export * from './worldTiles';
+export * from './worldRuntime';
