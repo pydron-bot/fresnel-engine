@@ -166,7 +166,7 @@ const reach = (hip: number, knee: number) => THIGH * Math.cos(hip) + SHIN * Math
 // ------------------------------------------------------------------ reactions
 
 /** Recoil kick per weapon (index = W id; blade handled separately). */
-const KICK = [0.35, 1, 0.85, 0.6, 0];
+const KICK = [0.42, 1, 0.78, 0.69, 0, 0.27, 1.04, 0.95];
 
 export function animFire(s: AnimState, weapon: number, alt: boolean): void {
   s.aimHold = 1.4;
@@ -195,6 +195,10 @@ export function animHit(s: AnimState, damage: number, head: boolean, source?: { 
       side = (x * Math.cos(yaw) - z * Math.sin(yaw)) / distance;
     }
   }
+  // Brace through the knees on a hard hit. The gait solver keeps the supporting
+  // foot planted and shares a bounded compression budget with landings.
+  const compress = clamp((damage - 8) / 52, 0, 1) * ANIM.flinch;
+  s.squash.v = Math.min(7, s.squash.v + compress * (head ? 2.8 : 4.8));
   s.rock.v = clamp(s.rock.v + front * 11 * k, -18, 18);
   s.stagger.v = clamp(s.stagger.v + side * 14 * k, -21, 21);
   s.twist.v = clamp(s.twist.v + side * 8 * k, -14, 14);

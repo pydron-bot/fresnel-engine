@@ -7,6 +7,11 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.28.0 — 2026-12-20 — Weapons and impact
+
+- Tune Combat motion and Volume under Options. Feel the difference between weapon kicks, reloads and aiming down sights.
+- Track incoming rounds by sound and see directional hit reactions. Follow the reticle ring to reload, charge or lock on.
+
 ## 0.27.0 — 2026-12-20 — Nightfall dry dock
 
 - Fight beneath the orbital tug at Nightfall Array. Use the relay stencils, amber lane paint and illuminated gantries to find your way.

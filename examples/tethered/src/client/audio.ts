@@ -1,7 +1,9 @@
 // Synthesised sound effects (Web Audio, no files): positional by distance and
 // stereo pan relative to the listener.
 
-import { W } from '../sim/weapons.ts';
+import { flyby, stoneImpact } from './combatFeel.ts';
+import { usesDuplex } from '../sim/roles.ts';
+import { PISTOL, W } from '../sim/weapons.ts';
 import type { FeatKind } from '../sim/feats.ts';
 import type { GameEvent, World } from '../sim/world.ts';
 
@@ -35,12 +37,13 @@ export class Audio {
   }
 
   /** Output node for a sound at a position (or the listener's head if none). */
-  private out(pos: { x: number; y: number; z: number } | null, gain: number): AudioNode | null {
+  private out(pos: { x: number; y: number; z: number } | null, gain: number, world?: World): AudioNode | null {
     const ctx = this.ctx;
     if (!ctx) return null;
     let level = gain;
     let panVal = 0;
     let panned = false;
+    let cutoff = 0;
     if (pos) {
       const dx = pos.x - this.listener.x;
       const dz = pos.z - this.listener.z;
@@ -53,6 +56,19 @@ export class Audio {
         const rz = -Math.sin(this.listener.yaw);
         panVal = Math.max(-0.85, Math.min(0.85, (dx * rx + dz * rz) / d));
         panned = true;
+        if (world && d > 1.5) {
+          // Leave both ends clear of the ray, especially the impacted surface.
+          const dir = { x: dx / d, y: (pos.y - this.listener.y) / d, z: dz / d };
+          const blocked = world.col.ray(this.listener, dir, d - 0.16);
+          const behind = Math.max(0, (dx * Math.sin(this.listener.yaw) + dz * Math.cos(this.listener.yaw)) / d);
+          if (blocked) {
+            level *= 0.38;
+            cutoff = 930;
+          } else if (d > 18 || behind > 0.25) {
+            // Distant shots and sources behind the helmet lose high frequencies.
+            cutoff = Math.max(2500, 14500 - d * 85 - behind * 7400);
+          }
+        }
       }
     } else if (level < 0.01) return null;
     const g = ctx.createGain();
@@ -63,6 +79,13 @@ export class Audio {
       g.connect(pan).connect(this.master);
     } else {
       g.connect(this.master);
+    }
+    if (cutoff) {
+      const low = ctx.createBiquadFilter();
+      low.type = 'lowpass';
+      low.frequency.value = Math.min(ctx.sampleRate * 0.45, cutoff);
+      low.connect(g);
+      return low;
     }
     return g;
   }
@@ -110,11 +133,17 @@ export class Audio {
     s.stop(t + dur + 0.02);
   }
 
+  // Time budgets on the audio clock also coalesce pellets and catch-up ticks.
+  private nextPass = 0;
+  private nextImpact = 0;
   private objHitT = -1;
   private gateT = -9;
 
   consume(events: GameEvent[], world: World, me: number): void {
-    if (!this.ctx) return;
+    if (!this.ctx || this.volume <= 0) return;
+    const now = this.ctx.currentTime;
+    let localHit = false;
+    let localHurt = false;
     // The viewed frame's biggest feat this tick gets the announcer sting.
     let feat: { feat: FeatKind; n: number; rank: number } | null = null;
     for (const e of events) {
@@ -134,10 +163,43 @@ export class Audio {
         case 'radio':
           this.squelch();
           break;
+        case 'tracer': {
+          if (e.p === me || now < this.nextPass) break;
+          const near = flyby(e.from, e.to, this.listener);
+          if (!near) break;
+          this.nextPass = now + 0.115;
+          const o = this.out(near, 0.35, world);
+          if (!o) break;
+          this.hiss(o, 'bandpass', 5200, 1050, 0.085, 0.7, 1.8);
+          this.tone(o, 'sine', e.weapon === W.Rail ? 1850 : 1040, 310, 0.105, 0.15);
+          break;
+        }
+        case 'impact': {
+          if (now < this.nextImpact) break;
+          const d = Math.hypot(e.pos.x - this.listener.x, e.pos.y - this.listener.y, e.pos.z - this.listener.z);
+          if (d > 30) break;
+          this.nextImpact = now + 0.052;
+          const o = this.out(e.pos, e.weapon === W.Rail ? 0.52 : 0.32, world);
+          if (!o) break;
+          if (stoneImpact(world.col, e)) {
+            this.hiss(o, 'lowpass', 3200, 450, 0.18, 0.95);
+            this.tone(o, 'triangle', 195, 52, 0.105, 0.45);
+          } else {
+            this.hiss(o, 'highpass', 4900, 2700, 0.067, 0.7);
+            this.tone(o, 'sine', 2400, 1550, 0.19, 0.27);
+            this.tone(o, 'sine', 1330, 1150, 0.24, 0.15, 0.013);
+          }
+          break;
+        }
         case 'fire': {
           const p = world.players[e.p];
-          const o = this.out(e.p === me ? null : p.pos, e.p === me ? 0.5 : 0.6);
+          const o = this.out(e.p === me ? null : world.eye(p), e.p === me ? 0.5 : 0.6, world);
           if (!o) break;
+          if (e.p === me && e.weapon === W.Scatter) {
+            // The two strokes of the breech while the viewmodel cycles.
+            this.hiss(o, 'bandpass', 3700, 1030, 0.14, 0.66, 2, 0.26);
+            this.tone(o, 'triangle', 580, 130, 0.08, 0.57, 0.50);
+          }
           if (e.weapon === W.Pistol) {
             // Coil Pistol: a magnetic snap with a rising coil whine; fan fire is a quicker, rougher crack.
             this.tone(o, 'sawtooth', e.alt ? 900 : 700, e.alt ? 300 : 180, e.alt ? 0.06 : 0.09, 0.35);
@@ -148,7 +210,9 @@ export class Audio {
             this.hiss(o, 'bandpass', e.alt ? 500 : 900, e.alt ? 2600 : 3200, e.alt ? 0.3 : 0.16, e.alt ? 0.9 : 0.7, 2.5);
             this.tone(o, 'sawtooth', e.alt ? 110 : 160, e.alt ? 220 : 120, e.alt ? 0.3 : 0.14, 0.2);
           } else if (e.weapon === W.Carbine && !e.alt) {
-            this.tone(o, 'square', 1100, 260, 0.07, 0.25);
+            const duplex = world.settings.roles && usesDuplex(p);
+            this.tone(o, 'square', duplex ? 1640 : 1100, duplex ? 430 : 260, 0.07, 0.25);
+            if (e.p === me) this.tone(o, 'triangle', duplex ? 205 : 150, 48, 0.095, 0.47);
             this.hiss(o, 'highpass', 3000, 2000, 0.05, 0.3);
           } else if (e.weapon === W.Carbine) {
             this.tone(o, 'sine', 180, 700, 0.25, 0.6);
@@ -226,6 +290,8 @@ export class Audio {
             }
           }
           if (e.attacker === me && e.victim !== me) {
+            if (localHit) break;
+            localHit = true;
             const o = this.out(null, 0.35);
             if (!o) break;
             if (e.head) {
@@ -233,6 +299,8 @@ export class Audio {
               this.tone(o, 'sine', 3000, 3000, 0.07, 0.6, 0.05);
             } else this.tone(o, 'triangle', 1500, 1300, 0.04, 0.6);
           } else if (e.victim === me) {
+            if (localHurt) break;
+            localHurt = true;
             const o = this.out(null, 0.5);
             if (!o) break;
             this.tone(o, 'sine', 140, 60, 0.15, 0.7);
@@ -402,7 +470,9 @@ export class Audio {
           if (!o) break;
           this.tone(o, 'square', 500, 380, 0.04, 0.4);
           this.tone(o, 'sine', 300, 1500, 0.5, 0.15, 0.1);
-          this.tone(o, 'square', 700, 900, 0.05, 0.4, 0.95);
+          this.hiss(o, 'bandpass', 2600, 860, 0.09, 0.75, 2.7, PISTOL.reload * 0.57);
+          this.tone(o, 'triangle', 320, 86, 0.095, 0.61, PISTOL.reload * 0.62);
+          this.tone(o, 'square', 700, 900, 0.05, 0.4, PISTOL.reload * 0.91);
           break;
         }
         case 'throw': {

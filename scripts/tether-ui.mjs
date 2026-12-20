@@ -69,6 +69,8 @@ try {
   assert.equal(await page.inputValue('#set-loadout'), '1');
   await page.tap('#settings-open');
   await shot('settings');
+  await page.locator('#set-combat-motion').fill('0.6');
+  await page.locator('#set-vol').fill('0.35');
   await page.tap('#settings-close');
   await page.tap('#career-open');
   await shot('career');
@@ -84,6 +86,20 @@ try {
     }),
     [1, 1, 'Nightfall Array'],
   );
+  await page.keyboard.press('Digit4');
+  await page.waitForFunction(() => {
+    const m = window.__tether.match, p = m.world.players[m.human];
+    return p.weapon === 3 && p.switchT <= 0;
+  });
+  await page.tap('[data-action=fire]');
+  await page.waitForFunction(() => {
+    const m = window.__tether.match;
+    return m.world.players[m.human].ammo[3] < 8;
+  });
+  await page.tap('[data-action=reload]');
+  await page.waitForSelector('.action-ring',{state:'visible'});
+  await shot('reload');
+  await page.waitForSelector('.action-ring',{state:'hidden'});
   await page.waitForSelector('#relay');
   await page.tap('[data-action=pause]');
   await shot('pause');
@@ -103,6 +119,10 @@ try {
   await page.tap('#btn-range');
   await page.waitForFunction(() => window.__tether.match.world.time > 0.5);
   await shot('practice');
+  await page.reload();
+  await page.waitForFunction(() => !!window.__tether);
+  assert.equal(await page.inputValue('#set-combat-motion'),'0.6');
+  assert.equal(await page.inputValue('#set-vol'),'0.35');
   assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('tether.nightfall.route.1')).length >= 40));
   if (process.env.REPLAY_URL) {
     await page.goto(process.env.REPLAY_URL);

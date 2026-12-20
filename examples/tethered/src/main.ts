@@ -64,6 +64,7 @@ interface Settings {
   graphics: Quality;
   /** Motion blur strength, 0 (off) … 1 (Medium and High graphics only). */
   motionBlur: number;
+  combatMotion: number;
   /** Map id picked on the menu (?map= overrides it for that visit). */
   map?: string;
   /** Role key (roles.ts) for your frame. */
@@ -80,6 +81,7 @@ const settings: Settings = {
   sens: 1,
   fov: 90,
   volume: 0.7,
+  combatMotion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1,
   invertY: false,
   stickSens: 1,
   keepAwake: true,
@@ -101,6 +103,7 @@ const save = () => {
     /* session only */
   }
 };
+settings.combatMotion = Number.isFinite(settings.combatMotion) ? Math.max(0, Math.min(1, settings.combatMotion)) : 1;
 if (settings.team !== 1) settings.team = 0;
 const career = new Career();
 let flightPath: GhostTrack | undefined;
@@ -420,6 +423,7 @@ function applySettings(): void {
   input.stickSens = settings.stickSens;
   input.invertY = settings.invertY;
   renderer.fov = vFov(settings.fov);
+  renderer.combatMotion = settings.combatMotion;
   audio.setVolume(settings.volume);
   awake.enabled = settings.keepAwake;
   if (!useLaunchTier) renderer.setQuality(QUALITIES.includes(settings.graphics) ? settings.graphics : 'high');
@@ -810,6 +814,8 @@ roleSel.addEventListener('change', () => {
 const diff = $('set-diff') as HTMLSelectElement;
 const sens = $('set-sens') as HTMLInputElement;
 const fov = $('set-fov') as HTMLInputElement;
+const combatMotion = $('set-combat-motion') as HTMLInputElement;
+combatMotion.value = String(settings.combatMotion);
 const vol = $('set-vol') as HTMLInputElement;
 const left = $('set-left') as HTMLInputElement;
 left.checked = !!settings.leftHanded;
@@ -835,6 +841,7 @@ gfx.value = useLaunchTier
   : settings.graphics;
 blur.value = String(settings.motionBlur);
 const showVals = () => {
+  $('out-combat-motion').textContent = Math.round(Number(combatMotion.value) * 100) + '%';
   $('out-sens').textContent = Number(sens.value).toFixed(2);
   $('out-fov').textContent = fov.value;
   $('out-stick').textContent = Number(stick.value).toFixed(2);
@@ -846,6 +853,7 @@ const onSet = (event: Event) => {
   settings.difficulty = diff.value as Difficulty;
   settings.sens = Number(sens.value);
   settings.fov = Number(fov.value);
+  settings.combatMotion = Number(combatMotion.value);
   settings.volume = Number(vol.value);
   settings.leftHanded = left.checked;
   settings.invertY = inv.checked;
@@ -860,7 +868,7 @@ const onSet = (event: Event) => {
   applySettings();
   save();
 };
-for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left])
+for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left, combatMotion])
   el.addEventListener('input', onSet);
 $('btn-resume').addEventListener('click', resume);
 $('btn-quit').addEventListener('click', toMenu);

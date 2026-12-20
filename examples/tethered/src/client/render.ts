@@ -24,6 +24,7 @@ import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
 import { gantries, freighter, patrol, servicePlates } from './gantry';
+import { CombatFeel, stoneImpact } from './combatFeel.ts';
 import { OrbitalBackdrop } from './orbit.ts';
 import { Skyline } from './sky.ts';
 import { RelayBeacon } from './relayBeacon.ts';
@@ -83,31 +84,6 @@ function adsZoom(p: Player): number {
   return lerp(1, z?.zoom ?? 1, easeAds(p.ads));
 }
 
-/**
- * View kick per shot: viewmodel recoil, camera pitch punch (rad) and random yaw
- * wobble. Presentation only (the sim aim and the crosshair stay true); it springs
- * back within a few hundredths of a second.
- */
-function kickFor(weapon: number, alt: boolean): { vm: number; pitch: number; yaw: number } {
-  switch (weapon) {
-    case W.Carbine:
-      return alt ? { vm: 0.8, pitch: 0.02, yaw: 0 } : { vm: 0.35, pitch: 0.006, yaw: 0.004 };
-    case W.Scatter:
-      return alt ? { vm: 1.2, pitch: 0.06, yaw: 0.008 } : { vm: 1, pitch: 0.045, yaw: 0.012 };
-    case W.Hydra:
-      return alt ? { vm: 1.2, pitch: 0.045, yaw: 0.006 } : { vm: 0.9, pitch: 0.03, yaw: 0.004 };
-    case W.Pistol:
-      return alt ? { vm: 0.55, pitch: 0.012, yaw: 0.02 } : { vm: 0.75, pitch: 0.018, yaw: 0.005 };
-    case W.Smg:
-      return alt ? { vm: 0.3, pitch: 0, yaw: 0 } : { vm: 0.25, pitch: 0.004, yaw: 0.006 };
-    case W.Rail:
-      return alt ? { vm: 1.5, pitch: 0.07, yaw: 0.006 } : { vm: 1.1, pitch: 0.045, yaw: 0.004 };
-    case W.Mortar:
-      return alt ? { vm: 0.7, pitch: 0.025, yaw: 0.004 } : { vm: 1, pitch: 0.035, yaw: 0.006 };
-    default:
-      return { vm: 0, pitch: alt ? -0.015 : 0, yaw: alt ? 0 : 0.012 };
-  }
-}
 /** Image-based fill from the env map, and the hemisphere light that tops it up (they share the ambient budget). */
 const ENV_INTENSITY = 0.6;
 const HEMI_INTENSITY = 0.45;
@@ -185,9 +161,9 @@ export class Renderer {
   private vmRoot = new THREE.Group();
   private muzzleFlash: THREE.Sprite;
   private muzzleT = 0;
-  private recoil = 0;
-  private kickPitch = 0;
-  private kickYaw = 0;
+  private readonly combat = new CombatFeel();
+  private combatView = -1;
+  combatMotion = 1;
   private swingT = 9;
   private swingAlt = false;
   private swingSide = 1;
@@ -717,6 +693,7 @@ export class Renderer {
 
   /** Point at a new World (new match) without rebuilding the static scene. */
   setWorld(world: World): void {
+    this.resetCombat();
     this.releaseFrames();
     for (const m of this.projMeshes.values()) this.scene.remove(m);
     this.projMeshes.clear();
@@ -1289,8 +1266,17 @@ export class Renderer {
     return new THREE.Vector3(p.pos.x - sy * 0.9 + cy * 0.45, eyeY - 0.1 + Math.sin(p.pitch) * 0.9, p.pos.z - cy * 0.9 - sy * 0.45);
   }
 
+  private resetCombat(viewId = -1): void {
+    this.combat.reset();
+    this.sway.reset();
+    this.combatView = viewId;
+    this.muzzleT = this.shake = 0;
+    this.swingT = 9;
+  }
+
   /** React to one tick's events. `viewId` = whose eyes we're looking through (-1 none). */
   consume(events: GameEvent[], viewId: number): void {
+    if (viewId !== this.combatView) this.resetCombat(viewId);
     const w = this.world;
     for (const e of events) {
       switch (e.type) {
@@ -1303,18 +1289,12 @@ export class Renderer {
               this.swingT = 0;
               this.swingAlt = e.alt;
               this.swingSide = -this.swingSide;
-              const k = kickFor(e.weapon, e.alt);
-              this.kickPitch += k.pitch;
-              this.kickYaw += k.yaw * this.swingSide;
             }
             break;
           }
           if (e.p === viewId) {
             this.muzzleT = 0.05;
-            const k = kickFor(e.weapon, e.alt);
-            this.recoil = Math.max(this.recoil, k.vm);
-            this.kickPitch += k.pitch;
-            this.kickYaw += (Math.random() - 0.5) * 2 * k.yaw;
+            this.combat.fire(e.weapon, e.alt, e.weapon === W.Carbine && !!w.settings.roles && usesDuplex(p));
           } else {
             const tip = this.gunTip(p);
             this.particle(tip, new THREE.Vector3(), 0xffc870, 0.06, 0.5, 0.2);
@@ -1429,6 +1409,13 @@ export class Renderer {
           const n = new THREE.Vector3(e.normal.x, e.normal.y, e.normal.z);
           const rail = e.weapon === W.Rail;
           const small = e.weapon === W.Scatter || e.weapon === W.Smg;
+          if (stoneImpact(w.col, e)) {
+            // Diffuse chips and dust for concrete and spoil, instead of molten metal.
+            this.sparks.emit(pos, n, rail ? 6 : small ? 1 : 3, 4, 0xe3c79e, 0.5, 0.24);
+            this.marks.pit(pos, n, rail ? 0.34 : small ? 0.13 : 0.2, 0.38);
+            if (!small || Math.random() < 0.3) this.smoke(pos.clone().addScaledVector(n, 0.07), 1, 0.46, 0.48, 0xa78c70);
+            break;
+          }
           // Streaking sparks thrown off the surface, a hot pit that cools to soot, a puff of grit.
           this.sparks.emit(pos, n, rail ? 14 : small ? 3 : 6, rail ? 9 : 7, rail ? 0xc890ff : 0xffb060, 0.9, rail ? 0.5 : 0.3);
           this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, 0.07, rail ? 0.6 : 0.3, 0.1);
@@ -1505,7 +1492,8 @@ export class Renderer {
             const c = w.center(v);
             this.burst(new THREE.Vector3(c.x, c.y + (e.head ? 0.7 : 0), c.z), e.head ? 8 : 3, e.head ? 0xffffff : 0xffb050, 4, 0.25, 0.1, 10);
           } else {
-            this.shake = Math.max(this.shake, Math.min(0.3, e.damage / 120));
+            const source = w.players[e.attacker];
+            this.combat.hit(e.damage, e.head, v.yaw, source ? source.pos.x - v.pos.x : 0, source ? source.pos.z - v.pos.z : 0);
           }
           break;
         }
@@ -1532,6 +1520,7 @@ export class Renderer {
           break;
         }
         case 'spawn': {
+          if (e.p === viewId) this.resetCombat(viewId);
           const p = w.players[e.p];
           const sf = this.frames[e.p];
           if (sf) animReset(sf.anim);
@@ -1602,6 +1591,11 @@ export class Renderer {
       this.beacon.update(w.relay, this.time);
     } else if (this.beacon) this.beacon.group.visible = false;
     const me = view.mode === 'first' ? w.players[view.id] : null;
+
+    if (me?.alive && me.vehicle < 0) {
+      if (this.combatView !== me.id) this.resetCombat(me.id);
+      this.combat.update(me, dt, this.combatMotion);
+    } else this.combat.reset();
 
     // Frames.
     for (const p of w.players) {
@@ -1761,11 +1755,7 @@ export class Renderer {
         this.eyeH += (target - this.eyeH) * Math.min(1, dt * 14);
         this.landDip = Math.max(0, this.landDip - dt * 1.2);
         cam.position.set(x, y + this.eyeH - this.landDip, z);
-        // View kick springs back towards true aim.
-        const back = Math.min(1, dt * 14);
-        this.kickPitch -= this.kickPitch * back;
-        this.kickYaw -= this.kickYaw * back;
-        cam.rotation.set(view.pitch + this.kickPitch, view.yaw + this.kickYaw, -this.kickYaw * 0.5);
+        cam.rotation.set(view.pitch, view.yaw, this.combat.cameraRoll);
       } else {
         // Link severed: the dead frame's last feed, drifting, looking at the killer.
         cam.position.y += dt * 0.15;
@@ -1843,9 +1833,9 @@ export class Renderer {
       cam.lookAt(0, 2, 0);
     }
     if (this.shake > 0) {
-      cam.position.x += (Math.random() - 0.5) * this.shake * 0.3;
-      cam.position.y += (Math.random() - 0.5) * this.shake * 0.3;
-      cam.rotation.z += (Math.random() - 0.5) * this.shake * 0.05;
+      cam.position.x += (Math.random() - 0.5) * this.shake * this.combatMotion * 0.3;
+      cam.position.y += (Math.random() - 0.5) * this.shake * this.combatMotion * 0.3;
+      cam.rotation.z += (Math.random() - 0.5) * this.shake * this.combatMotion * 0.05;
       this.shake = Math.max(0, this.shake - dt * 2.5);
     }
     if (!me || me.alive) this.killZoom = 0;
@@ -1897,11 +1887,8 @@ export class Renderer {
     const ads = easeAds(me.ads);
     this.sway.update(me.yaw, me.pitch, ads, dt);
     const bob = (me.onGround ? Math.min(1, sp / 9) : 0) * (1 - 0.85 * ads);
-    this.recoil = Math.max(0, this.recoil - dt * 6);
-    const switching = Math.max(0, me.switchT) / 0.22;
+    const action = this.combat;
     const scramble = me.scrambleT > 0 ? (Math.random() - 0.5) * 0.02 : 0;
-    // Pistol reload: dip the gun out of view and back.
-    const reload = me.weapon === W.Pistol && me.reloadT > 0 ? Math.sin((1 - me.reloadT / PISTOL.reload) * Math.PI) : 0;
     // Blade: a quick slash across (alternating sides), or a straight thrust for the lunge.
     this.swingT += dt;
     let sx = this.sway.x * 0.018;
@@ -1924,11 +1911,11 @@ export class Renderer {
       }
     }
     this.vmRoot.position.set(
-      lerp(0.17, 0.0, ads) + Math.sin(this.bobPhase) * 0.012 * bob + scramble + sx,
-      lerp(-0.129, -0.105, ads) + Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob - switching * 0.3 - (me.onGround ? 0 : 0.02) + this.landDip * 0.2 - reload * 0.12 + sy,
-      lerp(-0.36, -0.3, ads) + this.recoil * 0.06 * (1 - 0.5 * ads) + sz,
+      lerp(0.17, 0.0, ads) + Math.sin(this.bobPhase) * 0.012 * bob + scramble + sx + action.x,
+      lerp(-0.129, -0.105, ads) + Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob - (me.onGround ? 0 : 0.02) + this.landDip * 0.2 + sy + action.y,
+      lerp(-0.36, -0.3, ads) + action.z + sz,
     );
-    this.vmRoot.rotation.set(this.recoil * 0.12 + reload * 0.6 + rx, 0, rz);
+    this.vmRoot.rotation.set(action.pitch + rx, action.yaw, action.roll + rz);
     if (vw.glow && me.weapon === W.Pistol) {
       vw.glow.forEach((r, i) => ((r.material as THREE.MeshStandardMaterial).emissiveIntensity = me.reloadT > 0 ? 0.15 : i < Math.ceil((me.ammo[W.Pistol] / PISTOL.mag) * 4) ? 1.4 : 0.15));
     } else if (vw.glow) {

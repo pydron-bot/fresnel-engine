@@ -95,6 +95,16 @@ body.touch .dev-links { display: none; }
 @keyframes jitter { 0% { transform: translate(2px, -1px); } 50% { transform: translate(-3px, 1px); } 100% { transform: translate(1px, 2px); } }
 
 .crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); }
+.action-ring {
+  display: none;
+  position: absolute;
+  inset: -10px;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(var(--progress), #0a172986 0);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 84%, black 89%);
+  mask: radial-gradient(circle closest-side, transparent 84%, black 89%);
+}
 .crosshair::before, .crosshair::after { content: ''; position: absolute; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 2px #000; }
 .crosshair::before { left: 10px; top: 0; width: 2px; height: 22px; clip-path: polygon(0 0, 100% 0, 100% 35%, 0 35%, 0 65%, 100% 65%, 100% 100%, 0 100%); }
 .crosshair::after { top: 10px; left: 0; height: 2px; width: 22px; clip-path: polygon(0 0, 35% 0, 35% 100%, 0 100%, 0 0, 65% 0, 100% 0, 100% 100%, 65% 100%); }

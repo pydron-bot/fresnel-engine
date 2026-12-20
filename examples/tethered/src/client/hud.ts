@@ -70,6 +70,8 @@ export class Hud {
   readonly root: HTMLElement;
   private hit: HTMLElement;
   private cross: HTMLElement;
+  private actionRing: HTMLElement;
+  private lastAction = '';
   private scoreL: HTMLElement;
   private scoreLNum!: HTMLElement;
   private scoreR: HTMLElement;
@@ -170,6 +172,7 @@ export class Hud {
     this.blind = h('div', 'blind', root);
 
     this.cross = h('div', 'crosshair', root);
+    this.actionRing = h('div', 'action-ring', this.cross);
     this.vPanel = h('div', 'vpanel', root);
     this.hit = h('div', 'hitmarker', root);
     this.dmgArcs = h('div', 'dmg-arcs', root);
@@ -374,6 +377,23 @@ export class Hud {
     this.hit.classList.toggle('show', this.hitT > 0);
     if (this.hitT <= 0) this.hit.classList.remove('kill');
     this.updateArcs(world, me, dt);
+    // One small ring shares the reticle. Follow the actual timers through pause,
+    // holstering and spectator changes, without a second client-side clock.
+    let action = '';
+    if (me?.alive && me.vehicle < 0) {
+      if (me.weapon === W.Pistol && me.reloadT > 0) {
+        action = 'var(--amber) ' + Math.round((1 - me.reloadT / PISTOL.reload) * 360) + 'deg';
+      } else if (me.weapon === W.Rail && me.railCharge > 0) {
+        action = (me.railCharge >= 1 ? '#fff' : '#d2b4ff') + ' ' + Math.round(me.railCharge * 360) + 'deg';
+      } else if (me.weapon === W.Hydra && me.load > 0) {
+        action = '#8bfaff ' + me.load * 120 + 'deg';
+      }
+    }
+    if (action !== this.lastAction) {
+      this.lastAction = action;
+      this.actionRing.style.display = action ? 'block' : 'none';
+      if (action) this.actionRing.style.setProperty('--progress', action);
+    }
     this.toastT -= dt;
     if (this.toastT <= 0) this.toast.classList.remove('show');
 
