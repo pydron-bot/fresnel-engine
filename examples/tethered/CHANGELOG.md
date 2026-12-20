@@ -6,6 +6,11 @@ The game shows these entries under **What's new**. The Fresnel library has its o
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.31.2 — 2026-12-20 — Phone startup
+
+- Refresh the iOS drawing buffer after entering a match and when returning to the game. Keep WebGPU first and offer WebGL 2 recovery.
+- Keep radio messages, vehicle prompts and score from overlapping in portrait spectator mode.
+
 ## 0.31.1 — 2026-12-20 — Touch HUD
 
 - Keep the relay directions below the score on tablets and landscape phones, including screens with a top inset.

@@ -1,4 +1,4 @@
-# TETHER 0.31.1 · Orbital deployment
+# TETHER 0.31.2 · Orbital deployment
 
 [Play Nightfall Array](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Standalone installation](https://deeek.org/fresnel-engine/tether/index.html) · [Map designer](https://deeek.org/fresnel-engine/tethered/editor.html)
 
@@ -11,6 +11,12 @@
 [0.30.0 · Rift Crossing](tether-front.md)
 
 [0.31.0 · Quick play](tether-quick.md)
+
+## Phone display
+
+The default uses WebGPU when available with automatic WebGL 2 fallback. Open **Options → Renderer** to check the active backend or choose a different one. Changing it reloads the game. On iOS the first visible frames refresh the drawing buffer after leaving the menu. If a blank image persists, **Refresh view** retries the resize in the current match. **Reload in WebGL 2** restarts the game in the phone tier.
+
+[Watch Rift Crossing](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1) · [WebGL 2 compatibility link](https://deeek.org/fresnel-engine/tethered/index.html?map=rift&watch&seed=1&tier=phone&backend=webgl)
 
 ## First sortie
 
@@ -46,11 +52,15 @@ npm test -- tests/tethered
 npm run build:tether
 npm run test:tether:ui
 node tests/tethered/touch-smoke.mjs
+node scripts/tether-portrait.mjs
+node scripts/tether-portrait.mjs --webkit --webgl
 npm run test:tether:offline
 npm run test:tether:room
 npm run test:tether:online
 node scripts/tether-room-smoke.mjs
 ```
+
+The portrait test requires a display and Playwright browsers (install with `npx playwright install chromium webkit`). It samples the presented scene before rotation, in both spectator views, and after rotating to landscape and back. Linux WebKit verifies the WebGL compatibility route. Check the initial frame on an actual iPhone for WebGPU on Metal.
 
 The browser UI test deploys at mobile size, changes loadouts, pauses and injects a completed round to test the debrief and flight log. Simulation tests exercise scoring separately. Use `TETHER_SHOTS` to write UI captures to an existing folder. Use `TETHER_GPU=1` on a Vulkan desktop with a display.
 

@@ -754,3 +754,67 @@ body:is([data-screen='paused'], .round-end) #relay {
     padding: 5px 0;
   }
 }
+
+#picture:not([hidden]) {
+  position: fixed;
+  z-index: 30;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  width: min(430px, 92vw);
+  background: #091620f5;
+  color: white;
+  border-top: 2px solid var(--mint);
+  pointer-events: auto;
+}
+#display-mode {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+#active-display {
+  color: var(--mint);
+}
+body.watching .hud .vpanel {
+  display: none !important;
+}
+@media (max-width: 600px) {
+  body.watching .radio,
+  body.watching .killfeed {
+    display: none;
+  }
+  body.watching .hud .topbar {
+    top: max(6px, env(safe-area-inset-top));
+    width: max-content;
+    white-space: nowrap;
+  }
+  body.watching #relay {
+    top: calc(max(6px, env(safe-area-inset-top)) + 43px);
+    font-size: 11px;
+  }
+  body.watching .banner {
+    top: calc(max(6px, env(safe-area-inset-top)) + 71px);
+    font-size: 10px;
+  }
+  body.watching #spectate {
+    bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  body.watching .vitals,
+  body.watching .weapon {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 90px);
+  }
+  body.watching .spec-btns {
+    gap: 3px;
+    width: min(96vw, 390px);
+  }
+  body.watching .spec-btns button {
+    padding: 4px;
+    font-size: 12px;
+    flex: 1;
+  }
+}

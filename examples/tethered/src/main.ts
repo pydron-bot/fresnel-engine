@@ -1,6 +1,8 @@
 import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
 import './lobby.css';
+import { detectDevice } from '../../../src/core/quality.ts';
+import { FirstView } from './client/firstView.ts';
 import { pilotPanel } from './client/quick.ts';
 import { connectTetherRoom } from './client/room.ts';
 import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
@@ -451,11 +453,40 @@ function vFov(h: number): number {
   return (2 * Math.atan(Math.tan((h * Math.PI) / 180 / 2) / aspect) * 180) / Math.PI;
 }
 
+const startup = detectDevice().isIOS ? new FirstView(canvas, $('picture')) : undefined;
+function reloadDisplay(safe: boolean) {
+  const url = new URL(location.href);
+  if (safe) {
+    url.searchParams.set('tier', 'phone');
+    url.searchParams.set('backend', 'webgl');
+  } else {
+    url.searchParams.delete('backend');
+    url.searchParams.delete('tier');
+  }
+  if (state === 'watch') url.searchParams.set('watch', '1');
+  if (match.world.map.id !== 'range') url.searchParams.set('map', match.world.map.id);
+  location.replace(url.href);
+}
+$('active-display').textContent = 'Renderer · ' + renderer.pipeline.backendName;
+$('safe-display').onclick = () => reloadDisplay(true);
+$('auto-display').onclick = () => reloadDisplay(false);
+$('refresh-picture').onclick = () => startup?.start();
+$('hide-picture').onclick = () => ($('picture').hidden = true);
+$('retry-picture').onclick = () => {
+  if (!room?.active || confirm('Leave the online match and reload in compatibility mode?')) reloadDisplay(true);
+};
+function sizeView(w: number, h: number) {
+  renderer.resize(Math.max(1, w), Math.max(1, h));
+}
 function resize(): void {
-  renderer.resize(window.innerWidth, window.innerHeight);
+  sizeView(window.innerWidth, window.innerHeight);
   renderer.fov = vFov(settings.fov);
 }
 window.addEventListener('resize', resize);
+window.visualViewport?.addEventListener('resize', resize);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && state !== 'menu') startup?.start();
+});
 
 function startMatch(team: number, opts?: MatchOptions): void {
   if (!opts?.paired) leaveRoom();
@@ -568,6 +599,8 @@ function toMenu(): void {
 }
 
 function setState(s: State): void {
+  if (state === 'menu' && (s === 'watch' || s === 'playing')) startup?.start();
+  if (s === 'menu') $('picture').hidden = true;
   state = s;
   document.body.dataset.screen = s;
   document.body.classList.remove('round-end');
@@ -1137,6 +1170,7 @@ function frame(now: number): void {
     requestAnimationFrame(frame);
     return;
   }
+  startup?.beforeFrame(window.innerWidth, window.innerHeight, sizeView);
   const clk = devProxy.clock;
   overlays?.begin(now);
   devProxy.frame(dt);
@@ -1268,6 +1302,7 @@ function frame(now: number): void {
   if (stormFront) renderer.setBayWeather(stormFront.advance(state === 'paused' ? 0 : gdt));
   const renderT0 = roadmapCapture ? performance.now() : 0;
   renderer.render(clk.acc / TICK, view, gdt);
+  startup?.afterFrame(now);
   if (roadmapCapture) {
     roadmapCapture.recordRender(performance.now() - renderT0);
     roadmapCapture.captureDrawStats(renderer);

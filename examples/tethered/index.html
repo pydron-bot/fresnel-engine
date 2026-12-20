@@ -16,6 +16,12 @@
     <canvas id="view"></canvas>
     <div id="ui">
       <div id="relay" hidden></div>
+      <div id="picture" hidden role="status">
+        <strong>Blank picture?</strong>
+        <button id="refresh-picture">Refresh view</button>
+        <button id="retry-picture">Reload in WebGL 2</button>
+        <button id="hide-picture" aria-label="Dismiss">×</button>
+      </div>
       <main id="menu" class="panel" aria-label="Deployment">
         <div class="hangar">
           <header class="topline">
@@ -171,6 +177,14 @@
               <button id="forget-key">Sign out</button>
             </div>
           </details>
+        </details>
+        <details id="display-mode">
+          <summary id="active-display">Renderer</summary>
+          <p>
+            WebGPU starts automatically when available. If the world stays black, try compatibility mode. Switching
+            reloads the game.
+          </p>
+          <button id="auto-display">WebGPU · Auto</button><button id="safe-display">WebGL 2 · Phone</button>
         </details>
         <details id="link">
           <summary>Multiplayer · Private room</summary>
