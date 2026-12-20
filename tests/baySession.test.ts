@@ -344,6 +344,9 @@ describe('createBaySession', () => {
     });
     expect(parseBayPayload(oversized, 'r')).toBeNull();
     expect(parseBayPayload('{bad json', 'r')).toBeNull();
+    expect(
+      parseBayPayload(JSON.stringify({ v: BAY_PROTOCOL_VERSION, type: 'snapshot', room: 'r', open: true }), 'r'),
+    ).toBeNull();
 
     // Local coordinates are clamped and non-finite inputs ignored safely.
     const a = createBaySession('bounds-room');
@@ -378,6 +381,64 @@ describe('createBaySession', () => {
     b.dispose();
   });
 
+  test('relay sessions stay isolated from same-origin tabs and wait for the correct snapshot', () => {
+    const remote = createBaySession('pier', 'ws://localhost:8787');
+    const local = createBaySession('pier');
+    const ws = FakeWebSocket.instances[0];
+    expect(local.status).toBe('local');
+    expect(FakeBroadcastChannel.channels.get('fresnel-bay:pier')?.size).toBe(1);
+    local.update(0.1, 0, -9, true);
+    ws.open();
+    ws.receive(JSON.stringify({ type: 'snapshot', v: 1, room: 'other', open: true }));
+    ws.receive(JSON.stringify({ type: 'snapshot', v: 1, room: 'pier', open: 1 }));
+    expect(remote.status).toBe('connecting');
+    expect(remote.open).toBe(false);
+    expect(remote.players).toEqual([]);
+    expect(remote.requestGate(0, -9)).toBe(false);
+    ws.receive(JSON.stringify({ type: 'snapshot', v: 1, room: 'pier', open: false }));
+    remote.update(0.1, 1200, -1200, true);
+    expect(remote.open).toBe(false);
+    expect(JSON.parse(ws.sent.at(-1)!)).toMatchObject({ x: 1200, z: -1200, open: false });
+    remote.dispose();
+    local.dispose();
+    expect(remote.status).toBe('offline');
+  });
+
+  test('a silent connected relay triggers reconnect without carrying stale peers', () => {
+    const session = createBaySession('pier', 'ws://localhost:8787');
+    const ws = FakeWebSocket.instances[0];
+    ws.open();
+    ws.receive(JSON.stringify({ type: 'snapshot', v: BAY_PROTOCOL_VERSION, room: 'pier', open: false }));
+    ws.receive(
+      JSON.stringify({
+        type: 'pose',
+        v: BAY_PROTOCOL_VERSION,
+        room: 'pier',
+        open: false,
+        id: 'runner',
+        x: 50,
+        z: 50,
+      }),
+    );
+    expect(session.players.length).toBe(1);
+    vi.advanceTimersByTime(21000);
+    session.update(0.016, 0, 0, false);
+    expect(session.status).toBe('reconnecting');
+    expect(session.players.length).toBe(0);
+    session.dispose();
+    vi.advanceTimersByTime(30000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+  });
+
+  test('a missing relay snapshot times out with a bounded retry budget', () => {
+    const session = createBaySession('pier', 'ws://localhost:8787');
+    vi.advanceTimersByTime(60000);
+    expect(FakeWebSocket.instances).toHaveLength(6);
+    expect(session.status).toBe('offline');
+    expect(session.requestGate(0, -9)).toBe(false);
+    session.dispose();
+  });
+
   test('supports WebSocket room transport, rejects invalid frames, and reconnects cleanly', () => {
     const session = createBaySession('ws-room', 'ws://127.0.0.1:8787');
     const ws = FakeWebSocket.instances[0];
@@ -388,7 +449,12 @@ describe('createBaySession', () => {
     const initial = JSON.parse(ws.sent[0]) as { v: number; type: string; room: string; id: string; open: boolean };
     expect(initial).toMatchObject({ v: BAY_PROTOCOL_VERSION, type: 'pose', room: 'ws-room', open: false });
 
-    // Valid remote message updates players and gate state.
+    const snap = (open: boolean) =>
+      JSON.stringify({ type: 'snapshot', v: BAY_PROTOCOL_VERSION, room: 'ws-room', open });
+    expect(session.status).toBe('connecting');
+    ws.receive(snap(false));
+    expect(session.status).toBe('online');
+    // Presence is independent of the relay's gate snapshot.
     ws.receive(
       JSON.stringify({
         v: BAY_PROTOCOL_VERSION,
@@ -401,6 +467,14 @@ describe('createBaySession', () => {
       }),
     );
     expect(session.players).toEqual([{ id: 'remote-1', x: 7, z: -3 }]);
+    expect(session.open).toBe(false);
+    expect(session.requestGate(0, 0)).toBe(false);
+    expect(session.requestGate(0, -9)).toBe(true);
+    expect(JSON.parse(ws.sent.at(-1)!)).toMatchObject({ type: 'pose', x: 0, z: -9, open: true });
+    expect(session.open).toBe(false);
+    ws.receive(snap(true));
+    expect(session.open).toBe(true);
+    ws.receive(snap(false));
     expect(session.open).toBe(true);
 
     // Invalid frames are ignored safely.
@@ -429,14 +503,19 @@ describe('createBaySession', () => {
     );
     expect(session.players).toEqual([{ id: 'remote-1', x: 7, z: -3 }]);
 
-    // Unexpected close triggers reconnect and re-announces latched open state.
+    // A reconnect requests fresh state, never resurrecting a room that expired.
     ws.close();
+    expect(session.status).toBe('reconnecting');
+    expect(session.players).toEqual([]);
     vi.advanceTimersByTime(300);
     expect(FakeWebSocket.instances).toHaveLength(2);
     const ws2 = FakeWebSocket.instances[1];
     ws2.open();
     const rejoin = JSON.parse(ws2.sent[0]) as { type: string; open: boolean };
-    expect(rejoin).toMatchObject({ type: 'pose', open: true });
+    expect(rejoin).toMatchObject({ type: 'pose', open: false });
+    ws2.receive(snap(false));
+    expect(session.open).toBe(false);
+    expect(session.status).toBe('online');
 
     // Dispose sends leave and stops further reconnect attempts.
     session.dispose();

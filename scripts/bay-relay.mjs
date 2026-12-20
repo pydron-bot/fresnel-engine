@@ -1,63 +1,190 @@
-// Node 24. Development relay only. Explicit LAN opt-in, no public server or persistent identity.
+// Node 24. Single-process room service for trusted networks.
 import { createServer } from 'node:http';
 import { parseArgs } from 'node:util';
 import { WebSocketServer, WebSocket } from 'ws';
-import { parseBayPayload, BAY_MAX_PAYLOAD_BYTES, BAY_MAX_PEERS } from '../src/experimental/baySession.ts';
+import {
+  parseBayPayload,
+  withinPierReach,
+  BAY_PROTOCOL_VERSION as v,
+  BAY_PEER_TTL_MS,
+  BAY_SNAPSHOT_INTERVAL_MS,
+  BAY_MAX_PAYLOAD_BYTES,
+  BAY_MAX_PEERS,
+} from '../src/experimental/baySession.ts';
 
 const { values } = parseArgs({
-  options: { lan: { type: 'boolean' }, port: { type: 'string' }, origin: { type: 'string' } },
+  options: {
+    lan: { type: 'boolean' },
+    port: { type: 'string' },
+    origin: { type: 'string' },
+    state: { type: 'string' },
+    'idle-seconds': { type: 'string' },
+  },
 });
 const port = Number(values.port ?? 8787);
-if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error('Invalid port');
+if (!Number.isInteger(port) || port < 0 || port > 65535) throw Error('Invalid port');
+const ttl = Number(values['idle-seconds'] ?? 300);
+if (!Number.isInteger(ttl) || ttl < 1 || ttl > 86400) throw Error('Idle expiry must be 1 to 86400 seconds');
+const ttlMs = ttl * 1000;
 const host = values.lan ? '0.0.0.0' : '127.0.0.1';
 if (values.lan && !values.origin) throw Error('Specify the trusted browser origin with --origin for a LAN relay');
 const origin = values.origin ? new URL(values.origin).origin : null;
+const MAX_ROOMS = 32;
+const validRoom = (name) => typeof name === 'string' && /^[a-zA-Z0-9._:-]{1,64}$/.test(name);
 const rooms = new Map();
+
+function makeRoom(open = false, expires = 0) {
+  return { open, expires, peers: new Set(), byId: new Map() };
+}
+
+// Store just the gate and its expiry. Each write commits before we acknowledge an opening.
+let save, remove;
+let storageError = false;
+function store(statement, ...args) {
+  if (!statement) return true;
+  try {
+    statement.run(...args);
+    storageError = false;
+    return true;
+  } catch (error) {
+    if (!storageError) console.error('Could not persist gate state', error.message);
+    storageError = true;
+    return false;
+  }
+}
+if (values.state) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(values.state);
+  db.exec('CREATE TABLE IF NOT EXISTS bay_gates(room TEXT PRIMARY KEY, expires INTEGER NOT NULL)');
+  db.prepare('DELETE FROM bay_gates WHERE expires <= ?').run(Date.now());
+  save = db.prepare('INSERT OR REPLACE INTO bay_gates(room,expires) VALUES (?,?)');
+  remove = db.prepare('DELETE FROM bay_gates WHERE room = ?');
+  for (const row of db
+    .prepare('SELECT room,expires FROM bay_gates ORDER BY expires DESC LIMIT ?')
+    .all(MAX_ROOMS)) {
+    if (validRoom(row.room)) rooms.set(row.room, makeRoom(true, Math.min(row.expires, Date.now() + ttlMs)));
+  }
+}
+
+function renew(name, room, now) {
+  room.expires = now + ttlMs;
+  return store(save, name, room.expires);
+}
+
+function prune(now) {
+  for (const [name, room] of rooms) {
+    if (!room.peers.size && room.expires <= now) {
+      rooms.delete(name);
+      if (room.open) store(remove, name);
+    } else if (room.open && room.peers.size && room.expires <= now + ttlMs / 2) {
+      renew(name, room, now);
+    }
+  }
+}
+
+function send(ws, message) {
+  if (ws.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > 65536) return ws.terminate();
+  ws.send(JSON.stringify(message));
+}
+
+function snapshot(name, room) {
+  return { v, type: 'snapshot', room: name, open: room.open };
+}
+
+function connect(ws, name) {
+  const room = rooms.get(name) ?? makeRoom();
+  rooms.set(name, room);
+  const now = Date.now();
+  const player = { ws, pose: null, seen: now, lastSnapshot: now };
+  room.peers.add(player);
+  let last = now,
+    count = 0;
+  ws.on('error', () => ws.terminate());
+  ws.on('close', () => {
+    room.peers.delete(player);
+    if (player.pose) {
+      const id = player.pose.id;
+      room.byId.delete(id);
+      for (const peer of room.peers) send(peer.ws, { v, type: 'leave', room: name, id });
+    }
+    if (!room.peers.size) {
+      if (room.open) renew(name, room, Date.now());
+      else rooms.delete(name);
+    }
+  });
+
+  // One authoritative frame, then a bounded sequence of ordinary peer frames.
+  send(ws, snapshot(name, room));
+  for (const peer of room.peers) {
+    if (peer.pose && now - peer.seen < BAY_PEER_TTL_MS) send(ws, peer.pose);
+  }
+  ws.on('message', (buf, binary) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    const now = Date.now();
+    if (now - last >= 1000) {
+      last = now;
+      count = 0;
+    }
+    if (++count > 60 || binary) return ws.close(1008);
+    const msg = parseBayPayload(buf.toString(), name);
+    if (!msg || (player.pose && player.pose.id !== msg.id)) return ws.close(1008);
+    if (msg.type === 'leave') return ws.close(1000);
+    if (!player.pose) {
+      if (room.byId.has(msg.id)) return ws.close(1008);
+      room.byId.set(msg.id, player);
+    }
+    player.seen = now;
+    if (msg.open && !room.open && withinPierReach(msg.x, msg.z)) {
+      if (!renew(name, room, now)) return ws.close(1011, 'Gate persistence unavailable');
+      room.open = true;
+      for (const peer of room.peers) send(peer.ws, snapshot(name, room));
+    } else if (msg.open) {
+      send(ws, snapshot(name, room));
+    }
+    // A pose is never a gate update. Late joiners get the snapshot above.
+    player.pose = { ...msg, open: false };
+    for (const peer of room.peers) if (peer !== player) send(peer.ws, player.pose);
+  });
+}
+
 const server = createServer((req, res) => {
   if (req.url !== '/health') return res.writeHead(404).end();
   res
-    .writeHead(200, { 'content-type': 'application/json' })
+    .writeHead(storageError ? 503 : 200, { 'content-type': 'application/json' })
     .end(JSON.stringify({ rooms: rooms.size, clients: wss.clients.size }));
 });
 const wss = new WebSocketServer({ noServer: true, maxPayload: BAY_MAX_PAYLOAD_BYTES, perMessageDeflate: false });
 server.on('upgrade', (req, socket, head) => {
   const from = req.headers.origin;
-  if (from && (origin ? from !== origin : !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from)))
+  if (origin ? from !== origin : from && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(from))
     return socket.destroy();
-  let room;
+  let name;
   try {
-    room = new URL(req.url, 'http://localhost').searchParams.get('room');
+    name = new URL(req.url, 'http://localhost').searchParams.get('room');
   } catch {
     return socket.destroy();
   }
-  if (!room || !/^[a-zA-Z0-9._:-]{1,64}$/.test(room)) return socket.destroy();
-  if (!rooms.has(room) && rooms.size >= 32) return socket.destroy();
-  if ((rooms.get(room)?.size ?? 0) >= BAY_MAX_PEERS) return socket.destroy();
-  wss.handleUpgrade(req, socket, head, (ws) => {
-    const peers = rooms.get(room) ?? new Set();
-    rooms.set(room, peers);
-    peers.add(ws);
-    let last = Date.now(),
-      count = 0,
-      identity;
-    ws.on('error', () => ws.terminate());
-    ws.on('close', () => {
-      peers.delete(ws);
-      if (!peers.size) rooms.delete(room);
-    });
-    ws.on('message', (buf, binary) => {
-      if (Date.now() - last > 1000) {
-        last = Date.now();
-        count = 0;
-      }
-      if (++count > 60 || binary) return ws.close(1008);
-      const msg = parseBayPayload(buf.toString(), room);
-      if (!msg || (identity && identity !== msg.id)) return ws.close(1008);
-      identity = msg.id;
-      const data = JSON.stringify(msg);
-      for (const peer of peers)
-        if (peer !== ws && peer.readyState === WebSocket.OPEN && peer.bufferedAmount < 65536) peer.send(data);
-    });
-  });
+  if (!validRoom(name)) return socket.destroy();
+  prune(Date.now());
+  if (!rooms.has(name) && rooms.size >= MAX_ROOMS) return socket.destroy();
+  if ((rooms.get(name)?.peers.size ?? 0) >= BAY_MAX_PEERS) return socket.destroy();
+  wss.handleUpgrade(req, socket, head, (ws) => connect(ws, name));
 });
-server.listen(port, host, () => console.log('Bay relay listening on ' + host + ':' + port));
+
+setInterval(
+  () => {
+    const now = Date.now();
+    prune(now);
+    for (const [name, room] of rooms)
+      for (const player of room.peers) {
+        if (now - player.seen >= 30000) player.ws.terminate();
+        else if (now - player.lastSnapshot >= BAY_SNAPSHOT_INTERVAL_MS) {
+          player.lastSnapshot = now;
+          send(player.ws, snapshot(name, room));
+        }
+      }
+  },
+  Math.min(1000, ttlMs / 3),
+).unref();
+server.listen(port, host, () => console.log('Bay relay listening on ' + host + ':' + server.address().port));

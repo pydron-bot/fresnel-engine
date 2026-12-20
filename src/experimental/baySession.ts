@@ -7,10 +7,11 @@
  */
 
 export const BAY_PROTOCOL_VERSION = 1 as const;
-export const BAY_WORLD_LIMIT = 200;
+export const BAY_WORLD_LIMIT = 1200;
 export const BAY_MAX_PAYLOAD_BYTES = 1024;
 export const BAY_MAX_PEERS = 32;
 export const BAY_PEER_TTL_MS = 5000;
+export const BAY_SNAPSHOT_INTERVAL_MS = 5000;
 export const BAY_SEND_INTERVAL_MS = 100;
 export const BAY_LERP_RATE = 10;
 
@@ -47,7 +48,23 @@ export interface BayLeaveMessage {
 
 export type BayMessage = BayPoseMessage | BayLeaveMessage;
 
+export type BayConnection = 'local' | 'connecting' | 'online' | 'reconnecting' | 'offline';
+
+/** The WebSocket relay alone publishes gate snapshots. */
+export interface BayGateSnapshot {
+  v: typeof BAY_PROTOCOL_VERSION;
+  type: 'snapshot';
+  room: string;
+  open: boolean;
+}
+
+export function withinPierReach(x: number, z: number) {
+  return Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x, z + 9) <= 5;
+}
+
 export interface BaySession {
+  readonly status: BayConnection;
+  requestGate(x: number, z: number): boolean;
   update(dt: number, x: number, z: number, open: boolean): void;
   readonly players: ReadonlyArray<BayPlayer>;
   readonly open: boolean;
@@ -60,7 +77,6 @@ interface PeerState {
   z: number;
   targetX: number;
   targetZ: number;
-  open: boolean;
   lastSeenMs: number;
   silentSec: number;
 }
@@ -147,23 +163,39 @@ export function validateBayMessage(raw: unknown, expectedRoom: string): BayMessa
   return null;
 }
 
-/** Parses and validates a JSON-encoded WebSocket payload with strict byte ceiling. */
-export function parseBayPayload(payload: unknown, expectedRoom: string): BayMessage | null {
-  if (typeof payload !== 'string') return null;
-  if (utf8Encoder.encode(payload).byteLength > BAY_MAX_PAYLOAD_BYTES) return null;
-  let parsed: unknown;
+function parseFrame(payload: unknown): unknown {
+  if (
+    typeof payload !== 'string' ||
+    payload.length > BAY_MAX_PAYLOAD_BYTES ||
+    utf8Encoder.encode(payload).byteLength > BAY_MAX_PAYLOAD_BYTES
+  )
+    return null;
   try {
-    parsed = JSON.parse(payload);
+    return JSON.parse(payload);
   } catch {
     return null;
   }
-  return validateBayMessage(parsed, expectedRoom);
+}
+
+function isSnapshot(raw: unknown, room: string): raw is BayGateSnapshot {
+  return (
+    isPlainObject(raw) &&
+    raw.type === 'snapshot' &&
+    raw.v === BAY_PROTOCOL_VERSION &&
+    raw.room === room &&
+    typeof raw.open === 'boolean'
+  );
+}
+
+/** Parses a client frame. Only the relay may send gate snapshots. */
+export function parseBayPayload(payload: unknown, expectedRoom: string): BayMessage | null {
+  return validateBayMessage(parseFrame(payload), expectedRoom);
 }
 
 /**
  * Creates a lightweight presence and shared monotonic gate-state session.
- * Always connects to same-origin tabs via `BroadcastChannel` when available,
- * and optionally attaches a `WebSocket` transport when `endpoint` is supplied.
+ * Uses exactly one transport. WebSocket sessions apply gate snapshots from the
+ * relay and never publish the local gate state as a fact to the other players.
  */
 export function createBaySession(room: string, endpoint?: string): BaySession {
   const normalizedRoom = validateRoom(room);
@@ -174,6 +206,10 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   let localX = 0;
   let localZ = 0;
   let gateOpen = false;
+  let lastLocalOpen = false;
+  let lastSnapshotMs = 0;
+  let status: BayConnection = 'offline';
+  let handshake: ReturnType<typeof setTimeout> | undefined;
   let disposed = false;
   let hasSentOnce = false;
   let lastSendMs = -Infinity;
@@ -205,7 +241,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     id: selfId,
     x: localX,
     z: localZ,
-    open: gateOpen,
+    open: !wsUrl && gateOpen,
   });
 
   const buildLeaveMessage = (): BayLeaveMessage => ({
@@ -215,10 +251,11 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     id: selfId,
   });
 
-  const broadcast = (message: BayMessage): void => {
+  const broadcast = (message: BayMessage): boolean => {
     if (channel) {
       try {
         channel.postMessage(message);
+        return true;
       } catch {
         // Channel may already be closed externally.
       }
@@ -227,12 +264,26 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       try {
         const encoded = JSON.stringify(message);
         if (utf8Encoder.encode(encoded).byteLength <= BAY_MAX_PAYLOAD_BYTES) {
+          if (socket.bufferedAmount > 65536) return false;
           socket.send(encoded);
+          return true;
         }
       } catch {
         // Ignore transient send errors on closing sockets.
       }
     }
+    return false;
+  };
+
+  const requestGate = (x: number, z: number) => {
+    if (disposed || !withinPierReach(x, z) || gateOpen) return false;
+    if (wsUrl) {
+      if (status !== 'online') return false;
+      return broadcast({ ...buildPoseMessage(), x, z, open: true });
+    }
+    gateOpen = true;
+    sendPose(Date.now());
+    return true;
   };
 
   const sendPose = (nowMs: number): void => {
@@ -251,9 +302,9 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     }
 
     const nowMs = Date.now();
-    if (message.open) {
+    if (!wsUrl && message.open) {
       gateOpen = true;
-    } else if (gateOpen && nowMs - lastOpenSyncMs >= OPEN_SYNC_COOLDOWN_MS) {
+    } else if (!wsUrl && gateOpen && nowMs - lastOpenSyncMs >= OPEN_SYNC_COOLDOWN_MS) {
       // Help late joiners converge promptly when our gate is already open.
       lastOpenSyncMs = nowMs;
       sendPose(nowMs);
@@ -263,7 +314,6 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     if (existing) {
       existing.targetX = message.x;
       existing.targetZ = message.z;
-      existing.open = existing.open || message.open;
       existing.lastSeenMs = nowMs;
       existing.silentSec = 0;
       return;
@@ -277,7 +327,6 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       z: message.z,
       targetX: message.x,
       targetZ: message.z,
-      open: message.open,
       lastSeenMs: nowMs,
       silentSec: 0,
     });
@@ -297,6 +346,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
 
   const closeSocket = (sendLeave: boolean): void => {
     clearReconnectTimer();
+    clearTimeout(handshake);
     if (!socket) return;
     const current = socket;
     socket = null;
@@ -320,12 +370,22 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
 
   const onSocketOpen = (): void => {
     if (disposed) return;
-    reconnectAttempts = 0;
     sendPose(Date.now());
   };
 
   const onSocketMessage = (event: MessageEvent): void => {
-    handleMessage(parseBayPayload(event.data, normalizedRoom));
+    if (disposed) return;
+    const raw = parseFrame(event.data);
+    if (isSnapshot(raw, normalizedRoom)) {
+      clearTimeout(handshake);
+      // The first snapshot on each connection may represent a newly created room.
+      gateOpen = status === 'online' ? gateOpen || raw.open : raw.open;
+      status = 'online';
+      lastSnapshotMs = Date.now();
+      reconnectAttempts = 0;
+      return;
+    }
+    if (status === 'online') handleMessage(validateBayMessage(raw, normalizedRoom));
   };
 
   const onSocketError = (): void => {
@@ -340,7 +400,13 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       socket.removeEventListener('error', onSocketError);
       socket = null;
     }
+    clearTimeout(handshake);
+    peers.clear();
+    snapshot = [];
+    snapshotDirty = false;
+    status = 'offline';
     if (disposed || !wsUrl || reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) return;
+    status = 'reconnecting';
     const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** reconnectAttempts);
     reconnectAttempts++;
     reconnectTimer = setTimeout(() => {
@@ -355,19 +421,26 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     try {
       nextSocket = new WebSocket(wsUrl);
     } catch {
+      status = 'offline';
       return;
     }
+    status = reconnectAttempts ? 'reconnecting' : 'connecting';
     socket = nextSocket;
+    handshake = setTimeout(() => {
+      closeSocket(false);
+      onSocketClose();
+    }, 5000);
     nextSocket.addEventListener('open', onSocketOpen);
     nextSocket.addEventListener('message', onSocketMessage);
     nextSocket.addEventListener('close', onSocketClose);
     nextSocket.addEventListener('error', onSocketError);
   };
 
-  if (typeof BroadcastChannel !== 'undefined') {
+  if (!wsUrl && typeof BroadcastChannel !== 'undefined') {
     try {
       channel = new BroadcastChannel(`fresnel-bay:${normalizedRoom}`);
       channel.addEventListener('message', onChannelMessage);
+      status = 'local';
     } catch {
       channel = null;
     }
@@ -378,16 +451,27 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   }
 
   return {
+    get status() {
+      return status;
+    },
+    requestGate,
     update(dt: number, x: number, z: number, open: boolean): void {
       if (disposed) return;
 
       const safeDt = Number.isFinite(dt) && dt > 0 ? dt : 0;
       const nowMs = Date.now();
+      if (status === 'online' && nowMs - lastSnapshotMs > 4 * BAY_SNAPSHOT_INTERVAL_MS) {
+        closeSocket(false);
+        onSocketClose();
+      }
       const prevOpen = gateOpen;
 
       if (Number.isFinite(x)) localX = clampCoord(x);
       if (Number.isFinite(z)) localZ = clampCoord(z);
-      if (open === true) gateOpen = true;
+      if (wsUrl) {
+        if (open && !lastLocalOpen) requestGate(x, z);
+        lastLocalOpen = open;
+      } else if (open === true) gateOpen = true;
 
       const ttlSec = BAY_PEER_TTL_MS / 1000;
       const lerpAlpha = safeDt > 0 ? 1 - Math.exp(-BAY_LERP_RATE * safeDt) : 0;
@@ -439,6 +523,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      status = 'offline';
 
       if (channel) {
         try {

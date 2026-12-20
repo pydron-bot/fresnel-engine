@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.7.0
+
+### Server-confirmed pier access and room snapshots
+- Trusted relay rooms check pier distance, send state when you reconnect, and can persist the gate across restarts using SQLite. Leave the relay blank for local tabs.
+
 ## 8.6.0
 
 ### Adaptive quality under mobile resolution caps

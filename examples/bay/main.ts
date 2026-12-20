@@ -126,7 +126,14 @@ async function launch() {
   el('kick').onclick = () => {
     if (gate.kick()) message('Loose boards · ' + gate.awake + ' moving', 1500);
   };
+  let gateRequestedAt = 0;
   el('break').onclick = () => {
+    if (room.remote) {
+      const sent = room.requestGate(eye.x, eye.z);
+      gateRequestedAt = sent ? performance.now() : 0;
+      message(sent ? 'Requesting pier access…' : 'Move closer or reconnect');
+      return;
+    }
     gate.break();
     message(gate.route().waypoints ? 'Pier open · Walk through' : 'Another object blocks the pier', 1900);
   };
@@ -258,7 +265,12 @@ async function launch() {
   el('join').onclick = () => {
     try {
       if (room.active) room.leave();
-      else room.join(input('room').value.trim(), input('endpoint').value.trim() || undefined);
+      else {
+        const endpoint = input('endpoint').value.trim();
+        if (endpoint && gate.open) throw Error('Reload Bay with an intact gate before joining a relay.');
+        room.join(input('room').value.trim(), endpoint || undefined);
+      }
+      gateRequestedAt = 0;
       el('join').textContent = room.active ? 'Leave room' : 'Join room';
       input('room').disabled = input('endpoint').disabled = room.active;
       el('roomStatus').textContent = room.active ? 'Waiting for peers' : 'Solo';
@@ -335,6 +347,7 @@ async function launch() {
       comparison: completed,
       version: ENGINE_VERSION,
       peers: room.count,
+      connection: room.status,
       nodes: doc.nodes.length,
       edited: !!project,
       carX: car.x,
@@ -514,10 +527,19 @@ async function launch() {
       !gate.open
     ) {
       gate.break();
-      message('A visitor opened the pier');
+      message(gateRequestedAt ? 'Pier open · Walk through' : 'A visitor opened the pier');
+      gateRequestedAt = 0;
     }
-    if (room.active && frames % 15 === 0)
-      el('roomStatus').textContent = room.count + ' peers · ' + (gate.open ? 'pier open' : 'gate closed');
+    if (room.active && frames % 15 === 0) {
+      if (gateRequestedAt && now - gateRequestedAt > 3500) {
+        gateRequestedAt = 0;
+        message('No confirmation · Try again');
+      }
+      el('roomStatus').textContent =
+        room.remote && room.status === 'online' && gate.open && !room.open
+          ? 'Room reset · Reload Bay'
+          : room.status + ' · ' + room.count + ' peers · ' + (gate.open ? 'pier open' : 'gate closed');
+    }
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
     frames++;

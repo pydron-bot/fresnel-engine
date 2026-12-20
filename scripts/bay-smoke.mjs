@@ -73,6 +73,7 @@ try {
     await visitor.waitForFunction(() => window.__fresnel?.stats?.().frames > 8);
     await join(visitor);
     await visitor.waitForFunction(() => window.__fresnel.stats().peers === 1);
+    assert.equal(await visitor.evaluate(() => window.__fresnel.stats().connection), relay ? 'online' : 'local');
     await page.bringToFront();
     await page.waitForFunction(() => window.__fresnel.stats().peers === 1);
   }
@@ -200,7 +201,7 @@ try {
       await page.waitForFunction(() => window.__fresnel?.stats?.().comparison);
       const report = (await state()).comparison;
       console.log('Quay flight', JSON.stringify(report));
-      assert.equal((await state()).governor.enabled,false);
+      assert.equal((await state()).governor.enabled, false);
       assert.equal(report.frames, 600);
       assert.equal(report.warmup, 90);
       assert.equal(report.tier, tier);
