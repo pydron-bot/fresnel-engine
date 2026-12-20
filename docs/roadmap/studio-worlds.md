@@ -361,7 +361,7 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 
 * World tiles hold boxes, props, lights, groups and imported GLB models. A model is a self-contained GLB 2 of up to 32 MiB; a world holds up to 512 models and 256 MiB of them. Storage keeps models as base64 text, about a third larger than the file.
 * Play rules and falling objects are not evaluated in world Play. Colliders are static boxes, as in classic Play; a model's collider is a fitted box, not its mesh. Play loops only the first clip of each model, and the editor shows models in their rest pose.
-* Models load on the main thread when a tile that uses them appears. A large model can delay that tile's first frame with the model; its objects show a grey box until it is ready. Models do not have levels of detail.
+* A worker verifies and prepares GLBs when available. Three.js still parses the scene, creates textures and uploads geometry on the main thread. A large model can delay its first visible frame. Objects show a grey box until ready.
 * An unused model stays in storage until the world is next opened with no other tab on it, like replaced tiles. The model strip lists models the world uses and the one selected; an unused import is gone after a reload.
 * A world with a missing or damaged model cannot be exported until the model is imported again.
 * Earlier releases do not support models. They refuse a version 2 file with a clear message; opening a world that uses models in an earlier Studio in the same browser is not supported.
@@ -378,3 +378,23 @@ The browser check runs headless WebGL 2. With a Vulkan display, `xvfb-run -a nod
 Open Windmill ridge and choose Select / Move. Tap a model and use the inspector to rotate, scale or duplicate it. Use Multi to build a selection and stamp a copy of that group. Enable grid snapping for alignment. Grove distributes trees with a repeatable seed. Undo reverses a placement as a single edit.
 
 Run `node tools/editor/world-authoring-smoke.mjs` or add `--webgpu` to exercise the touch workflow.
+
+
+## Prefab library
+
+1. Open [Windmill ridge](https://deeek.org/fresnel-engine/studio/world.html?world=models) and choose **Select / Move**. Select a windmill. Tap **Multi** to include another object, or hold Shift on desktop.
+2. Tap **Save prefab**, enter a name, then tap **Save**. The browser stores a snapshot of the selected objects, their children, transforms, colliders and referenced GLBs. Saving more than one prefab with the same name creates separate entries.
+3. Open another world. On the horizontal tools bar, choose **Prefabs** and tap the saved group. Tap the terrain to stamp independent copies. The first selected object is the anchor. Each root keeps its height above the new ground. The group must fit on loaded terrain. **Undo** removes the last stamp in one step.
+4. **Delete** removes a library entry and any model bytes only it used. Previously stamped copies remain in their worlds. A library entry also survives deleting the source world.
+
+The library is local to the current browser and origin. It uses a separate IndexedDB database and shares one copy per GLB across entries. Clearing site data clears the library. Exporting a world includes its placed objects and assets. To move a prefab to another device, stamp it, export the world, import it there and save that selection as a prefab again. Prefabs are independent snapshots. Changes to a source object do not update existing copies.
+
+## Distance detail and model preparation
+
+The Worlds editor and Play share a worker queue for streamed GLB decoding, content and format checks, metadata extraction and import encoding. Browsers that block module workers run those checks locally. Final Three.js loading and GPU work still run on the UI thread.
+
+For eligible static meshes the worker uses the meshoptimizer simplifier bundled with Three.js. The target is one third of the original triangles, with relative error limited to 0.015. Results saving under 20% are discarded. Both levels share vertex attributes and materials. Only the index buffer changes, so this saves triangle processing and leaves texture memory and draw count unchanged. Skinned, instanced, morphed and non-indexed meshes, meshes under 128 triangles, interleaved positions and partial or grouped draws keep their original geometry. The original model is always used if simplification fails or WebAssembly is unavailable.
+
+The switch distance is the larger of 18 metres and 14 times the mesh's world-space bounding radius. A 10% margin on each side avoids switching repeatedly at the boundary. This affects display only. Collider data, stored GLBs and exported files stay intact.
+
+Run `npx vitest run tests/studioWorldLibrary.test.ts` for prefab validation, worker fallback, distance switching and geometry disposal. The authoring browser check above saves a group, reuses it in another world, deletes the library entry, reloads and checks that the copies still work. It also imports a dense test grid and checks the reduced triangle count.

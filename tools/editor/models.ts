@@ -16,6 +16,7 @@ import type { ModelAsset } from '../../src/experimental/project';
 /** Each model's library owns its shared resources. Detached instances own only cloned skeletons.
  * One library per model lets a world release a model when the last tile using it unloads. */
 export class ModelCatalog {
+  constructor(private prepared?: WeakMap<ArrayBuffer, GlbAssetMetadata>) {}
   readonly assets = new Map<string, ModelAsset>();
   private readonly meta = new Map<string, GlbAssetMetadata>();
   private readonly libraries = new Map<string, AssetLibrary>();
@@ -30,7 +31,7 @@ export class ModelCatalog {
     if (this.assets.has(id)) throw Error('Duplicate model ID');
     if (typeof asset?.name !== 'string' || !asset.name.trim()) throw Error('Invalid model name');
     if (!(asset.data instanceof ArrayBuffer)) throw Error('Invalid model bytes');
-    const metadata = extractGlbMetadata(asset.data);
+    const metadata = this.prepared?.get(asset.data) ?? extractGlbMetadata(asset.data);
     const loader = new GLTFLoader();
     const gltf = await loader.parseAsync(asset.data, '');
     if (!gltf.scene) throw Error('Model contains no visible geometry');

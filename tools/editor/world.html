@@ -214,17 +214,35 @@
         text-overflow: ellipsis;
         padding: 0 5px;
       }
-      #collision {
+      #prefabs, #collision {
         background: var(--panel);
         color: var(--text);
         width: min(92vw, 398px);
         border: 1px solid var(--line);
         border-radius: 16px;
       }
-      #collision::backdrop {
+      #prefabs::backdrop, #collision::backdrop {
         background: #080d16aa;
       }
-      #collision h2 {
+      #prefabList, #prefabForm, #libraryHead {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 6px;
+        align-items: center;
+      }
+      #prefabList button:nth-child(odd) {
+        color: var(--accent);
+        text-align: left;
+        overflow-wrap: anywhere;
+      }
+      #prefabForm {
+        margin-top: 12px;
+      }
+      #libraryMessage {
+        color: var(--dim);
+        overflow-wrap: anywhere;
+      }
+      #prefabs h2, #collision h2 {
         margin: 0;
         font-size: 18px;
       }
@@ -242,7 +260,7 @@
       #collision legend {
         color: var(--accent);
       }
-      #collision input, #seed {
+      #prefabName, #collision input, #seed {
         width: 100%;
         min-height: 44px;
         font: inherit;
@@ -406,6 +424,7 @@
           <option value="1">1 m</option>
           <option value="5">5 m</option>
         </select>
+        <button id="openLibrary">Prefabs</button>
         <button data-tool="stamp" disabled>Stamp</button>
         <button data-tool="raise">Raise</button>
         <button data-tool="lower">Lower</button>
@@ -438,6 +457,7 @@
           <button id="larger" aria-label="Scale up">× 1.1</button>
           <button id="copy">Duplicate</button>
           <button id="group">Copy for stamp</button>
+          <button id="savePrefab">Save prefab</button>
           <button id="lift">↑ 0.25 m</button>
           <button id="sink">↓ 0.25 m</button>
           <button id="bounds">Collider</button>
@@ -460,6 +480,20 @@
         <div id="sheetActions"></div>
       </div>
     </div>
+    <dialog id="prefabs" aria-labelledby="prefabTitle">
+      <div id="libraryBody">
+        <div id="libraryHead">
+          <h2 id="prefabTitle">Prefab library</h2>
+          <button id="closeLibrary">Done</button>
+        </div>
+        <form id="prefabForm" hidden>
+          <input id="prefabName" aria-label="Prefab name" placeholder="Prefab name" maxlength="64" required />
+          <button type="submit">Save</button>
+        </form>
+        <p id="libraryMessage" role="status"></p>
+        <div id="prefabList"></div>
+      </div>
+    </dialog>
     <dialog id="collision" aria-labelledby="collisionTitle">
       <form id="boundsForm">
         <h2 id="collisionTitle">Collision box</h2>

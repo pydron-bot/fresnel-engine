@@ -9,7 +9,9 @@ import {
   AssetError,
   contentAddressProject,
   nodeAssets,
-  verifyAsset,
+  assetKey,
+  validateAssetList,
+  type AssetEntry,
 } from '../../src/experimental/worldAssets';
 import type { Brush } from '../../src/experimental/landscape';
 import {
@@ -31,7 +33,6 @@ import {
   loadAsset,
   loadTile,
   openWorld,
-  stageAsset,
   saveWorld,
   sceneFromTile,
   tileAt,
@@ -46,6 +47,9 @@ import {
   type WorldEdit,
 } from '../../src/experimental/worldTiles';
 import { WorldRuntime } from '../../src/experimental/worldRuntime';
+import { WorldPreparation } from './worldPreparation';
+import { WorldLod } from './worldLod';
+import { deletePrefab, listPrefabs, prefabModels, savePrefab, type Prefab } from './worldPrefabs';
 import { ModelCatalog } from './models';
 import { ModelResidency } from './worldModels';
 import { IndexedWorldStore, deleteWorld, holdSession, listWorlds, liveSessions, sweepAbandoned } from './worldStore';
@@ -226,10 +230,20 @@ export async function startWorlds() {
 
   // One catalog and one residency for the editor and Play: a model used by several tiles, or by
   // both views, is parsed and uploaded once, and released when no shown tile uses it.
-  const models = new ModelCatalog();
+  const preparation = new WorldPreparation();
+  const models = new ModelCatalog(preparation.metadata);
+  const lod = new WorldLod((job) => preparation.simplify(job), invalidate);
+  metrics.preparation = preparation.stats;
   const residency = new ModelResidency(models, async (id) => {
-    const data = await loadAsset(store, doc, id);
-    return { name: doc.asset(id)?.name ?? id, data };
+    const name = doc.asset(id)?.name ?? id;
+    const source = doc.pendingAssets.get(id) ?? (await store.get(assetKey(id)));
+    if (source === undefined) throw Error('Model ' + name + ' is missing from storage');
+    try {
+      const { data } = await preparation.model({ source, expected: id });
+      return { name, data };
+    } catch {
+      throw Error('Model ' + name + ' is damaged in storage');
+    }
   });
   const modelErrors = new Map<string, string>();
   metrics.modelErrors = modelErrors.size;
@@ -242,7 +256,7 @@ export async function startWorlds() {
     }
     status();
   });
-  const view = new WorldView(models, { residency, user: 'edit' });
+  const view = new WorldView(models, { residency, lod, user: 'edit' });
   scene.add(view.root);
   const spawnMarker = new T.ArrowHelper(new T.Vector3(0, 0, -1), new T.Vector3(), 1.4, 0x6bfadd, 0.5, 0.35);
   const ring = new T.Mesh(
@@ -608,12 +622,125 @@ export async function startWorlds() {
       selection = copy.ids;
       return copy.keys;
     });
-  el('group').onclick = () => {
-    clipboard = captureGroup(doc, selection);
+  function armStamp(group: GroupStamp) {
+    clipboard = group;
     stampButton.disabled = false;
     stampButton.textContent = 'Stamp (' + clipboard.items.length + ')';
     setTool('stamp');
     stampButton.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  el('group').onclick = () => armStamp(captureGroup(doc, selection));
+
+  // Prefabs keep their own bytes. Stamping writes independent objects into the current world.
+  const library = el<HTMLDialogElement>('prefabs');
+  const prefabName = el<HTMLInputElement>('prefabName');
+  const libraryMessage = el('libraryMessage');
+  let pending = false;
+  let chosen: GroupStamp | undefined;
+  async function libraryTask(fn: () => Promise<void>) {
+    if (pending) return;
+    pending = true;
+    el('libraryBody').inert = true;
+    try {
+      await fn();
+    } catch (e) {
+      libraryMessage.textContent = (e as Error).message;
+    } finally {
+      pending = false;
+      el('libraryBody').inert = false;
+    }
+  }
+  library.oncancel = (event) => {
+    if (pending) event.preventDefault();
+  };
+  el('closeLibrary').onclick = () => library.close();
+  async function applyPrefab(p: Prefab) {
+    libraryMessage.textContent = 'Preparing ' + p.name + '…';
+    const files = await prefabModels(p);
+    // Include unsaved models on loaded tiles and references on streamed-out tiles.
+    const used = new Set(doc.keys.flatMap((k) => doc.tileAssets(k)));
+    const entries = new Map(p.assets.map((a) => [a.id, a]));
+    for (const id of used) entries.set(id, doc.asset(id)!);
+    validateAssetList([...entries.values()]);
+    const blobs: [string, string][] = [];
+    for (const [i, a] of p.assets.entries()) {
+      const { text } = await preparation.model({ source: files[i], expected: a.id, encode: true });
+      blobs.push([assetKey(a.id), text!]);
+    }
+    if (blobs.length) await store.putAll(blobs);
+    for (const [i, a] of p.assets.entries()) {
+      doc.addAsset(a, blobs[i][1]);
+      modelErrors.delete(a.id);
+      residency.retry(a.id);
+    }
+    metrics.modelErrors = modelErrors.size;
+    library.close();
+    armStamp(p.group);
+    notify('Tap to place ' + p.name + ' · each copy is independent');
+  }
+  async function showPrefabs() {
+    const all = await listPrefabs();
+    const list = el('prefabList');
+    list.replaceChildren();
+    libraryMessage.textContent = all.length
+      ? 'Choose a prefab, then tap the terrain to place copies.'
+      : 'Select objects and choose Save prefab to reuse them across worlds in this browser.';
+    for (const prefab of all) {
+      const add = document.createElement('button');
+      add.textContent = prefab.name + ' · ' + plural(prefab.group.items.length, 'object');
+      add.dataset.prefab = prefab.id;
+      add.onclick = () => void libraryTask(() => applyPrefab(prefab));
+      const remove = document.createElement('button');
+      remove.textContent = 'Delete';
+      remove.setAttribute('aria-label', 'Delete ' + prefab.name);
+      remove.onclick = () => {
+        if (confirm('Delete ' + prefab.name + ' from the library? Placed copies stay in their worlds.'))
+          void libraryTask(async () => {
+            await deletePrefab(prefab.id);
+            await showPrefabs();
+          });
+      };
+      list.append(add, remove);
+    }
+  }
+  function openLibrary(save: boolean) {
+    chosen = save ? captureGroup(doc, selection) : undefined;
+    el('prefabForm').hidden = !chosen;
+    prefabName.value = chosen?.items[0].tree[0].name?.slice(0, 64) ?? '';
+    el('prefabList').replaceChildren();
+    libraryMessage.textContent = save
+      ? 'Give this selection a name to reuse it across worlds in this browser.'
+      : 'Opening library…';
+    library.showModal();
+    if (save) {
+      prefabName.focus();
+      prefabName.select();
+    } else void libraryTask(showPrefabs);
+  }
+  el('openLibrary').onclick = () => openLibrary(false);
+  el('savePrefab').onclick = () => openLibrary(true);
+  el('prefabForm').onsubmit = (e) => {
+    e.preventDefault();
+    const group = chosen;
+    if (!group) return;
+    void libraryTask(async () => {
+      libraryMessage.textContent = 'Saving to this browser…';
+      const name = prefabName.value.trim();
+      if (!name) throw Error('Give the prefab a name.');
+      const assets: AssetEntry[] = [];
+      const glbs = new Map<string, ArrayBuffer>();
+      for (const id of nodeAssets(group.items.flatMap((item) => item.tree))) {
+        const entry = doc.asset(id);
+        if (!entry) throw Error('Missing model');
+        const data = models.assets.get(id)?.data ?? (await loadAsset(store, doc, id));
+        glbs.set(id, data);
+        assets.push(entry);
+      }
+      await savePrefab({ id: uid(), name, group, assets }, glbs);
+      el('prefabForm').hidden = true;
+      await showPrefabs();
+      libraryMessage.textContent = 'Saved ' + name + ' in this browser.';
+    });
   };
 
   const dialog = el<HTMLDialogElement>('collision');
@@ -727,11 +854,20 @@ export async function startWorlds() {
     if (data.byteLength > ASSET_LIMITS.assetBytes)
       throw new AssetError(`${fileName} is larger than the ${ASSET_LIMITS.assetBytes >> 20} MiB model limit`);
     notify('Checking ' + fileName + '…');
-    const id = await verifyAsset(data);
+    const ready = await preparation.model({ source: data, encode: true });
+    const { id } = ready;
+    data = ready.data;
     const added = !models.has(id);
     if (added) await models.add(id, { name: fileName, data });
     try {
-      const staged = await stageAsset(store, doc, fileName, data);
+      const known = doc.asset(id);
+      const entry = {
+        id,
+        name: known?.name ?? (fileName.trim().slice(0, ASSET_LIMITS.nameLength) || 'Model'),
+        bytes: data.byteLength,
+      };
+      await store.put(assetKey(id), ready.text!);
+      const staged = { entry: doc.addAsset(entry, ready.text!), duplicate: !!known };
       modelErrors.delete(id);
       metrics.modelErrors = modelErrors.size;
       selectModel(id);
@@ -741,7 +877,12 @@ export async function startWorlds() {
       play?.view.reloadModel(id);
       setTool('model');
       const info = models.metadata(id);
-      metrics.lastModelImport = { id, bytes: data.byteLength, ms: Math.round(performance.now() - t0), duplicate: staged.duplicate };
+      metrics.lastModelImport = {
+        id,
+        bytes: data.byteLength,
+        ms: Math.round(performance.now() - t0),
+        duplicate: staged.duplicate,
+      };
       notify(
         staged.duplicate
           ? `${staged.entry.name} is already in this world; it is stored once. Tap the ground to place it.`
@@ -1176,7 +1317,7 @@ export async function startWorlds() {
     playScene.background = scene.background;
     playScene.fog = new T.Fog(0x9fc2dc, 25, 58);
     playScene.add(sun.clone(), new T.HemisphereLight(0xeaf3ff, 0x6d7a5a, 1.5));
-    const playView = new WorldView(models, { residency, user: 'play', animate: true });
+    const playView = new WorldView(models, { residency, lod, user: 'play', animate: true });
     playScene.add(playView.root);
     const playCamera = new T.PerspectiveCamera(65, camera.aspect, 0.04, 400);
     const manifest = structuredClone(doc.manifest);
@@ -1231,7 +1372,7 @@ export async function startWorlds() {
     b.onpointerup = b.onpointercancel = () => held(code, false);
   }
   window.addEventListener('keydown', (e) => {
-    if (dialog.open) return;
+    if (dialog.open || library.open) return;
     const t = e.target as HTMLElement;
     if (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range') return;
     const mod = e.ctrlKey || e.metaKey;
@@ -1370,6 +1511,8 @@ export async function startWorlds() {
     if (busy && frames % 30) return void frames++;
     if (redraw || play || frames % 60 === 0) {
       redraw = false;
+      if (play) play.view.detail(play.camera.position);
+      else view.detail(camera.position);
       pipeline.render(dt);
     }
     if (!firstFrame) {
@@ -1405,6 +1548,7 @@ export async function startWorlds() {
           stats: { ...residency.stats },
           standIns: view.standIns() + (play?.view.standIns() ?? 0),
           mixers: play?.view.mixers.length ?? 0,
+          savedTriangles: (play?.view ?? view).savedTriangles,
           heapMiB: heapMiB(),
           failed: Object.fromEntries(residency.failed),
         };
@@ -1477,6 +1621,7 @@ export async function startWorlds() {
     for (const frame of selectionFrames) frame.dispose();
     view.dispose();
     residency.dispose();
+    preparation.dispose();
     orbit.dispose();
     pipeline.dispose();
     models.dispose();

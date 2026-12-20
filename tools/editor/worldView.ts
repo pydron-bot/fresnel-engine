@@ -11,6 +11,7 @@ import {
 import { nodeAssets } from '../../src/experimental/worldAssets';
 import { createObject, releaseObject } from './parts';
 import type { ModelCatalog } from './models';
+import type { DetailBinding, WorldLod } from './worldLod';
 import type { ModelResidency } from './worldModels';
 
 const terrainMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
@@ -48,11 +49,13 @@ interface View {
   /** Models this tile's objects use. */
   models: string[];
   mixers: T.AnimationMixer[];
+  details: DetailBinding[];
 }
 export interface WorldViewOptions {
   /** Shared model residency. Each shown tile holds the models it uses under `${user}:${key}`. */
   residency?: ModelResidency;
   user?: string;
+  lod?: WorldLod;
   /** Loop each model's first clip, as classic Play does. */
   animate?: boolean;
 }
@@ -75,6 +78,13 @@ export class WorldView {
   /** Rebuild tiles that use a model, e.g. after a repaired re-import. */
   reloadModel(id: string) {
     for (const v of this.views.values()) if (v.models.includes(id)) this.buildObjects(v);
+  }
+  /** Call after animation updates, before rendering. */
+  savedTriangles = 0;
+  detail(eye: T.Vector3) {
+    this.savedTriangles = 0;
+    if (this.options.lod) for (const v of this.views.values())
+      this.savedTriangles += this.options.lod.update(v.details, eye);
   }
   /** Advance model animation (Play). */
   update(dt: number) {
@@ -140,7 +150,7 @@ export class WorldView {
       terrain.receiveShadow = true;
       const objects = new T.Group();
       objects.name = 'Objects ' + key;
-      v = { tile, terrain, objects, ids: new Map(), models: [], mixers: [] };
+      v = { tile, terrain, objects, ids: new Map(), models: [], mixers: [], details: [] };
       this.views.set(key, v);
       this.root.add(terrain, objects);
       terrainOnly = false;
@@ -181,6 +191,7 @@ export class WorldView {
       m.uncacheRoot(m.getRoot());
     }
     v.mixers = [];
+    this.options.lod?.release(v.details);
     const all: T.Object3D[] = [];
     v.objects.traverse((o) => o !== v.objects && o.userData.node && all.push(o));
     for (const o of all) o.removeFromParent();
@@ -203,6 +214,7 @@ export class WorldView {
     const made = new Map<string, T.Object3D>();
     for (const n of v.tile.nodes) {
       const obj = createObject(n, this.models, missing);
+      if (n.model && !obj.userData.standIn) this.options.lod?.bind(obj, v.details);
       if (n.model && this.options.animate && !obj.userData.standIn) {
         const clip = this.models.clips(n.model)[0];
         if (clip) {
