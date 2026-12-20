@@ -1,4 +1,6 @@
-# Fresnel 8.15 developer guide
+# Fresnel 8.16 developer guide
+
+[8.16 · Wet handling](driving16.md)
 
 [8.15 · Moonlit water](moon.md)
 

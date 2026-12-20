@@ -13,7 +13,8 @@
  */
 import * as T from 'three/webgpu';
 import { createCockpit } from './cockpit';
-import { buildBayCoupe } from './coupe';
+import { WheelDynamics, type WheelSampler } from '../../src/experimental/wheelDynamics';
+import { buildBayCoupe, coupeDamage } from './coupe';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CollisionWorld, VEHICLE_SOLIDS } from 'fresnel-engine';
 import {
@@ -24,6 +25,7 @@ import {
   collideVehiclesFully,
   createVehicleState,
   forwardSpeed,
+  impactDamage,
   makeBody,
   stepVehicle,
   vehicleSpeed,
@@ -58,6 +60,17 @@ export const BAY_PLAYER_START = Object.freeze({
 });
 
 export interface BayTraffic {
+  setDynamics(enabled: boolean): void;
+  repair(): void;
+  readonly dynamics: {
+    speed: number;
+    damage: number;
+    loads: WheelDynamics['loads'];
+    grip: WheelDynamics['grip'];
+    pitch: number;
+    roll: number;
+    lift: number;
+  } | null;
   /** 1 for full sun, 0 for night. Does not change vehicle physics. */
   setDaylight(day: number): void;
   /** Keep passing vehicles out of the inspection camera without resetting the simulation. */
@@ -901,6 +914,49 @@ function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean
   setLamps(visual, daylight);
 }
 
+const ribs = [0.8, 2.1];
+function stripHeight(x: number) {
+  return 0.056 * Math.max(0, 1 - (Math.min(Math.abs(x - ribs[0]), Math.abs(x - ribs[1])) / 0.38) ** 2);
+}
+
+/** The road test is local to Bay's original district, and exists only in the opt-in driving mode. */
+function handlingCourse(scene: T.Scene) {
+  const course = new T.Group();
+  course.name = 'bay-handling-course';
+  const paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+  const parts: T.BufferGeometry[] = [];
+  for (const x of ribs)
+    for (let i = 0; i < 10; i++) {
+      const g = new T.PlaneGeometry(0.76, 0.27, 12, 1).rotateX(-Math.PI / 2).translate(x, 0.02, 0.285 + i * 0.27);
+      const pos = g.getAttribute('position'),
+        tint = new T.Color(i % 2 ? 0xffb347 : 0x25292d);
+      const colors = new T.BufferAttribute(new Float32Array(3 * pos.count), 3);
+      for (let j = 0; j < pos.count; j++) {
+        pos.setY(j, 0.02 + stripHeight(pos.getX(j)));
+        colors.setXYZ(j, tint.r, tint.g, tint.b);
+      }
+      g.setAttribute('color', colors);
+      g.computeVertexNormals();
+      parts.push(g);
+    }
+  const marks = mergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  const film = new T.MeshStandardMaterial({ color: 0x405a71, roughness: 0.08, metalness: 0.5 });
+  const puddle = new T.CircleGeometry(1, 48)
+    .rotateX(-Math.PI / 2)
+    .scale(3.5, 1, 0.7)
+    .translate(-8.4, 0.021, 2.1);
+  course.add(new T.Mesh(marks, paint), new T.Mesh(puddle, film));
+  scene.add(course);
+  return {
+    course,
+    dispose() {
+      course.removeFromParent();
+      for (const r of [paint, marks, film, puddle]) r.dispose();
+    },
+  };
+}
+
 export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false): BayTraffic {
   const rootGroup = new T.Group();
   rootGroup.name = 'bay-traffic';
@@ -1038,6 +1094,31 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
     syncVisualTransform(vehicles[i], 0, false, 1);
   }
 
+  const damage = coupeDamage(playerVisual.bodyTilt);
+  const hitPoint = { x: 0, z: 0 };
+  let dynamics: WheelDynamics | undefined;
+  let course: ReturnType<typeof handlingCourse> | undefined;
+  let accumulator = 0,
+    surfaceGrip = 1;
+  const sample: WheelSampler = (x, z, _key, out) => {
+    const inWater = ((x + 8.4) / 3.5) ** 2 + ((z - 2.1) / 0.7) ** 2 <= 1;
+    const asphalt =
+      (Math.abs(x) <= 33 && (Math.abs(z) <= 3 || Math.abs(z - 24) <= 3)) ||
+      (Math.abs(Math.abs(x) - 30) <= 3 && z >= 3 && z <= 21) ||
+      (Math.abs(x - 1) <= 3 && z >= 3 && z <= 5.42);
+    out.grip = inWater ? 0.45 : (asphalt ? 1.12 : 0.79) * surfaceGrip;
+    out.height = z > 0.15 && z < 2.85 ? stripHeight(x) : 0;
+  };
+  function dentOnImpact(speed: number) {
+    const loss = impactDamage(speed) / 100;
+    if (!loss) return;
+    const dx = hitPoint.x - playerSim.x,
+      dz = hitPoint.z - playerSim.z;
+    const sin = Math.sin(playerSim.heading),
+      cos = Math.cos(playerSim.heading);
+    damage.dent(dx * cos - dz * sin, dx * sin + dz * cos, loss);
+  }
+
   function stepSub(
     dt: number,
     drive: boolean,
@@ -1056,7 +1137,12 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
       ? { throttle, steer, handbrake: false, boost: false }
       : { throttle: 0, steer: 0, handbrake: true, boost: false };
 
-    if (!drive && vehicleSpeed(player.sim) < 0.08) {
+    if (dynamics) {
+      surfaceGrip = ground.grip;
+      dynamics.tick(player.sim, throttle, steer, !drive, sample);
+      player.steerAngle = dynamics.steering;
+      player.sim.spin = Math.max(0, player.sim.spin - dt);
+    } else if (!drive && vehicleSpeed(player.sim) < 0.08) {
       player.sim.vx = 0;
       player.sim.vz = 0;
       player.sim.yawRate = 0;
@@ -1064,7 +1150,7 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
       stepVehicle(player.sim, playerControls, player.spec, dt, undefined, ground);
     }
     const targetPlayerSteer = drive ? -steer * 0.5 : 0;
-    player.steerAngle += (targetPlayerSteer - player.steerAngle) * Math.min(1, dt * 10);
+    if (!dynamics) player.steerAngle += (targetPlayerSteer - player.steerAngle) * Math.min(1, dt * 10);
 
     // 2. Update autonomous loop traffic with context steering & headway spacing
     for (let i = 1; i < vehicles.length; i++) {
@@ -1198,8 +1284,15 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
       const car = vehicles[i];
       prevPosScratch.x = car.prevX;
       prevPosScratch.z = car.prevZ;
-      const staticImpact = collideVehicleStatic(car.sim, world, undefined, prevPosScratch, VEHICLE_SOLIDS);
+      const staticImpact = collideVehicleStatic(
+        car.sim,
+        world,
+        dynamics && i === 0 ? hitPoint : undefined,
+        prevPosScratch,
+        VEHICLE_SOLIDS,
+      );
       if (staticImpact > 1.5) {
+        if (dynamics && i === 0) dentOnImpact(staticImpact);
         car.motion.impact(car.sim, car.prevX, car.prevZ, staticImpact);
       }
       clampToLandBounds(car.sim);
@@ -1210,8 +1303,16 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
       for (let j = i + 1; j < vehicles.length; j++) {
         const a = vehicles[i];
         const b = vehicles[j];
-        const impact = collideVehiclesFully(a.sim, b.sim, undefined, a.spec.mass, b.spec.mass, 3);
+        const impact = collideVehiclesFully(
+          a.sim,
+          b.sim,
+          dynamics && i === 0 ? hitPoint : undefined,
+          a.spec.mass,
+          b.spec.mass,
+          3,
+        );
         if (impact > 1.2) {
+          if (dynamics && i === 0) dentOnImpact(impact);
           a.motion.impact(a.sim, b.sim.x, b.sim.z, impact);
           b.motion.impact(b.sim, a.sim.x, a.sim.z, impact);
         }
@@ -1245,6 +1346,37 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
   }
 
   return {
+    setDynamics(enabled: boolean) {
+      if (disposed || !!dynamics === enabled) return;
+      accumulator = 0;
+      player.motion.reset(playerSim);
+      if (enabled) {
+        dynamics = new WheelDynamics();
+        course ??= handlingCourse(scene);
+        course.course.visible = true;
+      } else {
+        dynamics = undefined;
+        if (course) course.course.visible = false;
+        damage.repair();
+        for (const w of playerVisual.wheels) w.position.y = playerVisual.wheelRadius;
+      }
+    },
+    get dynamics() {
+      if (!dynamics) return null;
+      const { loads, grip, pitch, roll, lift } = dynamics;
+      return {
+        speed: forwardSpeed(playerSim),
+        damage: damage.damage,
+        loads: { ...loads },
+        grip: { ...grip },
+        pitch,
+        roll,
+        lift,
+      };
+    },
+    repair() {
+      damage.repair();
+    },
     setCockpit(enabled: boolean): void {
       if (disposed || enabled === (cabin?.root.visible ?? false)) return;
       if (!cabin) {
@@ -1283,15 +1415,30 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
       if (disposed || !Number.isFinite(dt) || dt <= 0) return;
       const safeDt = Math.min(dt, MAX_DT);
       const ground = computeWetRoadGround(wet);
-      const steps = Math.max(1, Math.ceil(safeDt / MAX_SUBSTEP));
-      const subDt = safeDt / steps;
-
-      for (let s = 0; s < steps; s++) {
-        stepSub(subDt, drive, throttle, steer, ground, world);
+      if (dynamics) {
+        accumulator += safeDt;
+        while (accumulator + 1e-10 >= WheelDynamics.dt) {
+          stepSub(WheelDynamics.dt, drive, throttle, steer, ground, world);
+          accumulator -= WheelDynamics.dt;
+        }
+      } else {
+        const steps = Math.max(1, Math.ceil(safeDt / MAX_SUBSTEP));
+        const subDt = safeDt / steps;
+        for (let s = 0; s < steps; s++) stepSub(subDt, drive, throttle, steer, ground, world);
       }
-
       const playerBraking = drive && throttle < -0.1 && forwardSpeed(player.sim) > 0.5;
       syncVisualTransform(player, safeDt, playerBraking, daylight);
+      if (dynamics) {
+        const body = playerVisual.bodyTilt;
+        body.rotation.x = dynamics.pitch;
+        body.rotation.z = dynamics.roll;
+        body.position.y = dynamics.lift;
+        const { fr, fl, rr, rl } = dynamics.road;
+        playerVisual.wheels[0].position.y = playerVisual.wheelRadius + fr;
+        playerVisual.wheels[1].position.y = playerVisual.wheelRadius + fl;
+        playerVisual.wheels[2].position.y = playerVisual.wheelRadius + rr;
+        playerVisual.wheels[3].position.y = playerVisual.wheelRadius + rl;
+      }
       syncCabin();
       for (let i = 1; i < vehicles.length; i++) {
         const car = vehicles[i];
@@ -1302,6 +1449,7 @@ export function createTraffic(scene: T.Scene, phone: boolean, roadStart = false)
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      course?.dispose();
       cabin?.dispose();
       rootGroup.removeFromParent();
       for (let i = 0; i < ownedGeometries.length; i++) {

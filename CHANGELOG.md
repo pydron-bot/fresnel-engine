@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.16.0
+
+### Wet handling
+- Test load transfer, individual tyre grip, suspension travel, impact dents and repairs on the quay.
+
 ## 8.15.0
 
 ### Moonlit water

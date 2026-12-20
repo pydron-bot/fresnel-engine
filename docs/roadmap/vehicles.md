@@ -93,8 +93,8 @@ const cmp = compareReplayTraces(r60.trace, r120.trace);
 
 ## Limitations
 
-- The four-wheel load-transfer and mixed-surface model is a standalone experimental solver;
-  it is not yet wired into `stepVehicle()` or rendering suspension articulation.
+- [Bay’s handling course](driving16.md) uses four-wheel load transfer and contact forces
+  through `WheelDynamics`. Stock `stepVehicle()` and fixed-tick arcade replay retain their existing handling.
 - Weather zones use circular XZ footprints only (no polygons, height bounds, or wind advection).
 - Replay timing captures CPU tick wall time via `performance.now()` and is not a GPU profile.
 - `compareReplayTraces()` uses numeric tolerances; cross-device bit-identical results are not

@@ -29,3 +29,4 @@ export * from './rigidFragments';
 export * from './stormFront';
 export * from './frameMeter';
 export * from './moonlight';
+export * from './wheelDynamics';

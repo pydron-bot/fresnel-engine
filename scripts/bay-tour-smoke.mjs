@@ -195,7 +195,12 @@ try {
   await shot('cockpit');
   await page.tap('#camera');
   assert.equal((await state()).cockpit, false);
+  await launch('handling');
+  assert.ok((await state()).dynamics?.loads.fl > 0);
+  await launch('repair');
+  assert.equal((await state()).dynamics.damage, 0);
   await launch('gloss');
+  assert.equal((await state()).dynamics, null);
   const previous = (await state()).captures;
   await page.waitForFunction((n) => window.__fresnel.stats().captures > n, previous);
   await page.tap('#menu');

@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.15
+# Fresnel Bay for 8.16
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -37,6 +37,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 8.16 | [Wet handling](driving16.md) | Test load transfer, individual tyre grip, suspension travel, impact dents and repairs on the quay. |
 | 8.15 | [Moonlit water](moon.md) | Follow moonlight across waves and watch rain soften the reflection. |
 | 8.14 | [Salt garden](garden.md) | Explore a sculpted shoreline with wet sand, boulders, flowering succulents and wind-driven palm fronds. |
 | 8.13 | [Cockpit](cockpit.md) and [changing light](waterfront.md) | Accelerate, steer and switch to chase view. Freeze the reflection capture in Options. |

@@ -552,3 +552,71 @@ export function buildBayCoupe(phone: boolean, geometries: T.BufferGeometry[], ma
     wheelSpin: 0,
   };
 }
+
+/** Damage affects only this car's skin and attached trim. Keep the original vertices for exact repairs.
+ * Coordinates are relative to the car centre, with +X toward the driver's left and +Z forward. */
+export function coupeDamage(shell: T.Group) {
+  const undamaged = new Map<T.BufferGeometry, Float32Array>();
+  const paint = shell.getObjectByName('lacquer') as T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>;
+  let amount = 0;
+  return {
+    get damage() {
+      return amount;
+    },
+    dent(x: number, z: number, loss: number) {
+      if (loss <= 0 || amount >= 1) return;
+      amount = Math.min(1, amount + loss);
+      const end = Math.abs(z) > 1.65;
+      const severity = Math.min(1, loss * 2.8);
+      const width = end ? 1.35 : 1.15;
+      for (const item of shell.children) {
+        if (!(item instanceof T.Mesh)) continue;
+        const geo = item.geometry as T.BufferGeometry;
+        const p = geo.getAttribute('position');
+        if (!undamaged.has(geo)) undamaged.set(geo, new Float32Array(p.array));
+        const rest = undamaged.get(geo)!;
+        let dirty = false;
+        for (let i = 0; i < p.count; i++) {
+          const u = rest[i * 3],
+            v = rest[i * 3 + 1],
+            w = rest[i * 3 + 2];
+          const r = Math.hypot(u - x, w - z, 0.85 * (v - 0.57)) / width;
+          if (r >= 1) continue;
+          const falloff = (1 - r * r) ** 2;
+          const fold = Math.sin(u * 18 + w * 10 + v * 7);
+          const crush = severity * falloff * (1 + 0.25 * fold);
+          const dx = end ? 0 : -Math.sign(x) * 0.13 * crush;
+          const dz = end ? -Math.sign(z) * 0.29 * crush : 0;
+          const dy = 0.11 * crush * (0.5 + fold * 0.5);
+          p.setXYZ(
+            i,
+            T.MathUtils.clamp(p.getX(i) + dx, u - 0.16, u + 0.16),
+            Math.min(v + 0.16, p.getY(i) + dy),
+            T.MathUtils.clamp(p.getZ(i) + dz, w - 0.31, w + 0.31),
+          );
+          dirty = true;
+        }
+        if (dirty) {
+          p.needsUpdate = true;
+          geo.computeVertexNormals();
+          geo.computeBoundingSphere();
+        }
+      }
+      paint.material.roughness = 0.245 + 0.55 * amount;
+      paint.material.clearcoat = 1 - amount;
+    },
+    repair() {
+      for (const [geo, data] of undamaged) {
+        const p = geo.getAttribute('position');
+        p.array.set(data);
+        p.needsUpdate = true;
+        geo.computeVertexNormals();
+        geo.computeBoundingSphere();
+      }
+      undamaged.clear();
+      amount = 0;
+      paint.material.roughness = 0.245;
+      paint.material.clearcoat = 1;
+    },
+  };
+}

@@ -134,7 +134,8 @@ async function launch() {
   let completed: ReturnType<typeof comparisonRecord> | undefined;
   let measureWidth = 0,
     measureHeight = 0;
-  const photo = views.some((id) => id === stop) || stop === 'cockpit' || stop === 'gloss';
+  const roadStart = stop === 'cockpit' || stop === 'handling';
+  const photo = views.some((id) => id === stop) || roadStart || stop === 'gloss';
   const harbour = await buildHarbour(scene, doc, project, phone, photo);
   function detail(enabled: boolean) {
     harbour.setDetail(enabled);
@@ -145,7 +146,7 @@ async function launch() {
   el('compare').onclick = () => detail(!harbour.detailed);
   input('detail').onchange = () => detail(input('detail').checked);
   const room = roomMarkers(scene);
-  const car = createTraffic(scene, phone, stop === 'cockpit');
+  const car = createTraffic(scene, phone, roadStart);
   const people = createPeople(scene, phone);
   let view: ReturnType<typeof waterfrontView> | undefined;
   let probe: ReturnType<typeof quayProbe> | undefined;
@@ -328,6 +329,10 @@ async function launch() {
     mode = 'tour';
   function travel(next: string) {
     grove = false;
+    if (next !== 'drive') {
+      car.setDynamics(false);
+      el('repair').hidden = true;
+    }
     if (cockpit) setCockpit(false);
     el('camera').hidden = next !== 'drive';
     if (view?.id === 'coupe') car.isolatePlayer(false);
@@ -418,6 +423,20 @@ async function launch() {
     detail(true);
     el('compare').hidden = false;
     labels();
+  };
+  el('repair').onclick = () => {
+    car.repair();
+    options.close();
+  };
+  el('handling').onclick = () => {
+    options.close();
+    car.setDynamics(true);
+    el('repair').hidden = false;
+    travel('drive');
+    detail(true);
+    rain = 0.35;
+    labels();
+    illuminate();
   };
   el('cockpit').onclick = () => {
     options.close();
@@ -530,7 +549,8 @@ async function launch() {
   input('tier').value = pipeline.tier;
   input('tier').onchange = () => {
     params.delete('resume');
-    if (cockpit) params.set('stop', 'cockpit');
+    if (car.dynamics) params.set('stop', 'handling');
+    else if (cockpit) params.set('stop', 'cockpit');
     else if (grove) params.set('stop', 'grove');
     else if (view) params.set('stop', view.id);
     params.set('tier', input('tier').value);
@@ -558,6 +578,7 @@ async function launch() {
       focus: focus?.id,
       waterfront: view?.id,
       cockpit,
+      dynamics: car.dynamics,
       grove,
       probe: probe?.size ?? 0,
       captures: probe?.captures ?? 0,
@@ -802,6 +823,7 @@ async function launch() {
     [
       ...views,
       'cockpit',
+      'handling',
       'gloss',
       'grove',
       'step',
@@ -894,9 +916,12 @@ async function launch() {
       }
     } else if (frames === 1 && (!edited || project) && stop !== 'summit') message('');
     if (mode === 'drive' || frames % 15 === 0) {
+      const damage = car.dynamics?.damage;
       const place =
         mode === 'drive'
-          ? Math.round(Math.abs(car.speed) * 3.6) + ' KM/H'
+          ? Math.round(Math.abs(car.speed) * 3.6) +
+            ' KM/H' +
+            (damage ? ' · ' + Math.ceil(damage * 100) + '% DMG' : '')
           : eye.z > 20
             ? 'HIGHLANDS'
             : eye.z > 3

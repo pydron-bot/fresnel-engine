@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Wet handling · 8.16.0
+
+[Wet handling](https://deeek.org/fresnel-engine/bay/index.html?stop=handling)
+
+Test load transfer, individual tyre grip, suspension travel, impact dents and repairs on the quay. This optional course leaves the regular drive model in place. [Guide](docs/roadmap/driving16.md)
+
 ## Moonlit water · 8.15.0
 
 [Moonrise](https://deeek.org/fresnel-engine/bay/index.html?stop=moon)
