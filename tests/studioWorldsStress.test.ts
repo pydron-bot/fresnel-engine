@@ -7,7 +7,7 @@ import {
   openWorld,
   saveWorld,
   tileKey,
-  type WorldTile,
+  type StudioTile,
 } from '../src/experimental/worldTiles';
 import { WorldRuntime } from '../src/experimental/worldRuntime';
 import { stressWorld } from '../tools/editor/worldSamples';
@@ -42,7 +42,7 @@ describe(`stress world ${n} × ${n}`, () => {
       const tile = (await loadTile(store, doc, key))!;
       doc.detach(key); // The runtime owns its copy; keep the document light.
       loads.push(performance.now() - l0);
-      return tile as WorldTile;
+      return tile as StudioTile;
     });
     const w0 = performance.now();
     await sim.whenReady();

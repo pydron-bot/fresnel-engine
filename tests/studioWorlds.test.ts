@@ -18,12 +18,12 @@ import {
   tileNormals,
   worldFromScene,
   worldGround,
-  type WorldTile,
+  type StudioTile,
 } from '../src/experimental/worldTiles';
 import { WorldRuntime } from '../src/experimental/worldRuntime';
 import { sampleWorld } from '../tools/editor/worldSamples';
 
-async function fresh(tiles: WorldTile[] = sampleWorld().tiles) {
+async function fresh(tiles: StudioTile[] = sampleWorld().tiles) {
   const store = new MemoryWorldStore();
   await createWorld(store, 'test', structuredClone(tiles), [0, 6]);
   const opened = (await openWorld(store))!;

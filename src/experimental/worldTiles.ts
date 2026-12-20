@@ -34,7 +34,7 @@ export function tileAt(x: number, z: number): [number, number] {
   return [Math.floor(x / tileSize + 0.5), Math.floor(z / tileSize + 0.5)];
 }
 
-export interface WorldTile {
+export interface StudioTile {
   x: number;
   z: number;
   terrain: Landscape;
@@ -74,7 +74,7 @@ const inTile = (t: { x: number; z: number }, x: number, z: number) => {
   const [tx, tz] = tileAt(x, z);
   return tx === t.x && tz === t.z;
 };
-export function validateTile(t: WorldTile) {
+export function validateTile(t: StudioTile) {
   if (!t || !Number.isSafeInteger(t.x) || !Number.isSafeInteger(t.z) || Math.abs(t.x) > 1e5 || Math.abs(t.z) > 1e5)
     throw Error('Invalid tile coordinates');
   validateLandscape(t.terrain);
@@ -84,16 +84,16 @@ export function validateTile(t: WorldTile) {
     if (n.parent === null && !inTile(t, n.position[0], n.position[2]))
       throw Error(`Object ${n.id} lies outside tile ${tileKey(t.x, t.z)}`);
 }
-export function encodeTile(t: WorldTile) {
+export function encodeTile(t: StudioTile) {
   validateTile(t);
   return JSON.stringify({ x: t.x, z: t.z, terrain: t.terrain, nodes: t.nodes });
 }
-export function decodeTile(text: string): WorldTile {
-  const t = JSON.parse(text) as WorldTile;
+export function decodeTile(text: string): StudioTile {
+  const t = JSON.parse(text) as StudioTile;
   validateTile(t);
   return t;
 }
-export function emptyTile(x: number, z: number): WorldTile {
+export function emptyTile(x: number, z: number): StudioTile {
   return { x, z, terrain: flatPatch(), nodes: [] };
 }
 
@@ -114,7 +114,7 @@ export function validateManifest(m: WorldManifest) {
 }
 
 /** Height at a world position from whichever tile owns it, or undefined outside the loaded set. */
-export function worldGround(tiles: (key: TileKey) => WorldTile | undefined, x: number, z: number) {
+export function worldGround(tiles: (key: TileKey) => StudioTile | undefined, x: number, z: number) {
   const [tx, tz] = tileAt(x, z);
   const t = tiles(tileKey(tx, tz));
   return t ? groundAt(t.terrain, x - tx * tileSize, z - tz * tileSize) : undefined;
@@ -141,7 +141,7 @@ function tilesFor(g: number): [number, number][] {
     : [[t, c]];
 }
 /** Copy shared border vertices from existing neighbors so a new tile starts seamless. */
-function inheritBorders(tile: WorldTile, get: (key: TileKey) => WorldTile | undefined) {
+function inheritBorders(tile: StudioTile, get: (key: TileKey) => StudioTile | undefined) {
   for (let row = 0; row <= segments; row++)
     for (let col = 0; col <= segments; col++) {
       if (row > 0 && row < segments && col > 0 && col < segments) continue;
@@ -164,7 +164,7 @@ export function groundTint(height: number, paint: number): [number, number, numb
 
 /** Per-vertex normals from global central differences. Missing neighbors fall back to one-sided
  * differences, so a border vertex can change once its neighbor arrives. */
-export function tileNormals(tile: WorldTile, neighbor: (key: TileKey) => WorldTile | undefined, out?: Float32Array) {
+export function tileNormals(tile: StudioTile, neighbor: (key: TileKey) => StudioTile | undefined, out?: Float32Array) {
   const n = out ?? new Float32Array(count * 3);
   const h = tile.terrain.heights;
   const sample = (col: number, row: number) => {
@@ -211,7 +211,7 @@ export type WorldEdit =
 /** Tiles in memory plus the change journal used for undo and dirty tracking. Encoded strings
  * are the source of truth for history. Live tiles are mutated in place between snapshots. */
 export class WorldDocument {
-  readonly tiles = new Map<TileKey, WorldTile>();
+  readonly tiles = new Map<TileKey, StudioTile>();
   /** Where each object root lives, for loaded tiles. */
   private readonly owner = new Map<string, TileKey>();
   private past: Change[] = [];
@@ -240,7 +240,7 @@ export class WorldDocument {
   }
   /** Install a tile read from storage, or with null a new tile that has never been saved.
    * Replaces nothing that is already loaded. */
-  attach(tile: WorldTile, savedText: string | null = encodeTile(tile)) {
+  attach(tile: StudioTile, savedText: string | null = encodeTile(tile)) {
     const key = tileKey(tile.x, tile.z);
     if (this.tiles.has(key)) return this.tiles.get(key)!;
     for (const n of tile.nodes)
@@ -405,7 +405,7 @@ export class WorldDocument {
         arr[c.i] = value;
       }
   }
-  private subtree(tile: WorldTile, id: string) {
+  private subtree(tile: StudioTile, id: string) {
     const ids = new Set([id]);
     for (let grew = true; grew; ) {
       grew = false;
@@ -677,7 +677,7 @@ export async function loadTile(store: WorldStore, doc: WorldDocument, key: TileK
 export async function createWorld(
   store: WorldStore,
   name: string,
-  tiles: WorldTile[],
+  tiles: StudioTile[],
   spawn: [number, number] = [0, 5],
 ) {
   for (const k of await store.keys('')) await store.delete(k);
@@ -702,7 +702,7 @@ export function worldFromScene(scene: SceneDocument, name = 'Imported scene') {
   const nodes = structuredClone(scene.nodes);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const rootOf = (n: SceneNode): SceneNode => (n.parent === null ? n : rootOf(byId.get(n.parent)!));
-  const tiles = new Map<TileKey, WorldTile>([
+  const tiles = new Map<TileKey, StudioTile>([
     [
       '0,0',
       {
@@ -731,7 +731,7 @@ export function worldFromScene(scene: SceneDocument, name = 'Imported scene') {
   };
 }
 /** Tile 0,0 back to a single-scene document, for export to the classic editor. */
-export function sceneFromTile(tile: WorldTile, spawn?: [number, number]): SceneDocument {
+export function sceneFromTile(tile: StudioTile, spawn?: [number, number]): SceneDocument {
   const ox = tile.x * tileSize,
     oz = tile.z * tileSize;
   const local = spawn && Math.max(Math.abs(spawn[0] - ox), Math.abs(spawn[1] - oz)) <= span / 2;
@@ -747,8 +747,8 @@ export function sceneFromTile(tile: WorldTile, spawn?: [number, number]): SceneD
 }
 
 /** Report any shared border vertex whose height or paint differs between neighbors. */
-export function seamErrors(tiles: Iterable<WorldTile>) {
-  const map = new Map<TileKey, WorldTile>();
+export function seamErrors(tiles: Iterable<StudioTile>) {
+  const map = new Map<TileKey, StudioTile>();
   for (const t of tiles) map.set(tileKey(t.x, t.z), t);
   const errors: string[] = [];
   for (const t of map.values()) {

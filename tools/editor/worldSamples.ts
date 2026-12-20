@@ -1,6 +1,6 @@
 import { flatPatch, segments, span, stride } from '../../src/experimental/landscape';
 import { box, type SceneNode } from '../../src/experimental/scene';
-import { tileSize, type WorldTile } from '../../src/experimental/worldTiles';
+import { tileSize, type StudioTile } from '../../src/experimental/worldTiles';
 
 /** Heights come from world coordinates, so neighboring tiles agree on every shared vertex. */
 function hills(x: number, z: number) {
@@ -14,7 +14,7 @@ function rng(seed: number) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-function terrainTile(tx: number, tz: number, trail: boolean): WorldTile {
+function terrainTile(tx: number, tz: number, trail: boolean): StudioTile {
   const terrain = flatPatch();
   const step = span / segments;
   for (let row = 0; row <= segments; row++)
@@ -36,7 +36,7 @@ function prop(id: string, kind: 'pine' | 'rock', x: number, z: number, scale = 1
   n.surface.color = kind === 'pine' ? '#27634b' : '#878881';
   return n;
 }
-function scatter(tile: WorldTile, count: number, seed: number) {
+function scatter(tile: StudioTile, count: number, seed: number) {
   const r = rng(seed);
   for (let i = 0; i < count; i++) {
     // Keep 0.5 m inside the tile so ownership never depends on rounding at a border.
@@ -51,7 +51,7 @@ function scatter(tile: WorldTile, count: number, seed: number) {
 /** Nine tiles around the origin: rolling hills, a painted trail across every border and a
  * marker post one meter from the east border, ready to drag across it. */
 export function sampleWorld() {
-  const tiles: WorldTile[] = [];
+  const tiles: StudioTile[] = [];
   for (let tz = -1; tz <= 1; tz++)
     for (let tx = -1; tx <= 1; tx++) {
       const t = terrainTile(tx, tz, true);
@@ -74,7 +74,7 @@ export function sampleWorld() {
 
 /** An n × n world for load, save and streaming measurements. */
 export function stressWorld(n = 16, propsPerTile = 40) {
-  const tiles: WorldTile[] = [];
+  const tiles: StudioTile[] = [];
   const lo = -Math.floor(n / 2);
   for (let tz = lo; tz < lo + n; tz++)
     for (let tx = lo; tx < lo + n; tx++) {

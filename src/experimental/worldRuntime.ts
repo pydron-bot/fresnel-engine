@@ -2,7 +2,7 @@ import { GameWorld } from '../core/ecs';
 import { CollisionWorld } from '../physics/collision';
 import { collisionScene } from './hierarchy';
 import { CellStream } from './streaming';
-import { tileKey, tileSize, worldGround, tileAt, type TileKey, type WorldManifest, type WorldTile } from './worldTiles';
+import { tileKey, tileSize, worldGround, tileAt, type TileKey, type WorldManifest, type StudioTile } from './worldTiles';
 
 export interface WorldRuntimeOptions {
   /** Tiles loaded around the player: 1 gives a 3 × 3 window, kept until two tiles away. */
@@ -11,8 +11,8 @@ export interface WorldRuntimeOptions {
   budget?: number;
   concurrency?: number;
   /** Called on the tick a tile becomes resident or leaves. Renderers add or drop meshes here. */
-  onMount?: (tile: WorldTile) => void;
-  onUnmount?: (tile: WorldTile) => void;
+  onMount?: (tile: StudioTile) => void;
+  onUnmount?: (tile: StudioTile) => void;
   onError?: (key: TileKey, error: unknown) => void;
 }
 
@@ -27,11 +27,11 @@ export class WorldRuntime {
   readonly radius = 0.28;
   readonly player = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0 };
   readonly collision = new CollisionWorld();
-  readonly resident = new Map<TileKey, WorldTile>();
+  readonly resident = new Map<TileKey, StudioTile>();
   readonly stats = { mounted: 0, released: 0, peak: 0, waitingTicks: 0 };
   ticks = 0;
   paused = false;
-  private readonly stream: CellStream<WorldTile>;
+  private readonly stream: CellStream<StudioTile>;
   private readonly colliders = new Map<TileKey, string[]>();
   private readonly exists: Set<TileKey>;
   private jumpHeld = false;
@@ -39,13 +39,13 @@ export class WorldRuntime {
   private placed = false;
   constructor(
     manifest: WorldManifest,
-    load: (key: TileKey, signal: AbortSignal) => Promise<WorldTile>,
+    load: (key: TileKey, signal: AbortSignal) => Promise<StudioTile>,
     private readonly options: WorldRuntimeOptions = {},
   ) {
     this.exists = new Set(manifest.tiles.map((t) => tileKey(t.x, t.z)));
     const [x, z] = manifest.spawn;
     Object.assign(this.player, { x, z });
-    this.stream = new CellStream<WorldTile>(
+    this.stream = new CellStream<StudioTile>(
       {
         has: (key) => this.exists.has(key),
         load,
@@ -73,7 +73,7 @@ export class WorldRuntime {
   private tickStream() {
     this.stream.tick(this.player.x + tileSize / 2, this.player.z + tileSize / 2);
   }
-  private mount(key: TileKey, tile: WorldTile) {
+  private mount(key: TileKey, tile: StudioTile) {
     const ids: string[] = [];
     const { bounds } = collisionScene({ version: 1, nodes: tile.nodes });
     for (const [id, b] of bounds) {
