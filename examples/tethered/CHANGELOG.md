@@ -7,6 +7,15 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.26.0 — 2026-12-20 — Orbital deployment
+
+- Choose a sector, role and faction from a new deployment screen. Finish a match to earn local rank and influence.
+- Play with touch sticks on phones and tablets, with mirrored controls in Options.
+- The standalone build includes offline matches and tools.
+- Fight over rotating uplinks at Nightfall Array. Hold a relay uncontested for 90 seconds total to win.
+- Try Support’s Duplex Carbine, fight alongside objective squads and see the ringed planet rise over the yards.
+- Open Options for a two-pilot private room with bots. A trusted room server is required.
+
 ## 0.25.1 — 2026-12-11 — Performance pass
 
 - **Smoother gunfights and bot matches.** Simulation, pathfinding and collision checks now run around five times faster, keeping frame times steady even in full-lobby matches on large maps like Tailings Basin.

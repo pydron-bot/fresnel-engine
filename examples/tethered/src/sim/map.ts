@@ -101,6 +101,8 @@ export interface GameMap {
    * defender spawn ([1]) of all stages (nav building, tests, dressing).
    */
   assault?: AssaultDef;
+  /** Relay Control rotates through these positions in order. */
+  relays?: V3[];
   /** Practice maps only (the Firing Range, practice.ts): drill stations. Not in MAPS, never a match map. */
   practice?: PracticeDef;
   /** Open-ground maps: heightfield terrain (terrain.ts) as the ground; boxes are the structures on it. */
@@ -1363,6 +1365,48 @@ export function firingRange(): GameMap {
 }
 
 /** Lightweight metadata for built-in maps so menus don't have to construct every map (and Basin's terrain) on boot. */
+/** Three signal dishes down the centre of an orbital launch trench.
+ * Raised launch platforms, protected flanks and exposed transmitter circles. */
+export function nightfall():GameMap {
+ const boxes:MapBox[]=[mb('floor',-1,box(-42,-1,-34,42,0,34))];
+ const pickups:PickupDef[]=[];
+ const lamps:V3[]=[];
+ const pads:JumpPad[]=[];
+ const both=(...bs: MapBox[])=>{for(const b of bs)boxes.push(b,mx(b))};
+ both(mb('wall',-1,box(42,0,-35,43,12,35)),
+   mb('deck',1,box(32,0,-14,42,3,14)),
+   ...stairs(1,'x',32,-1,-4,4,5,0.5,0.8),
+   mb('wall',1,box(31,3,-3,32,5,3)),
+   mb('wall',-1,box(17,0,-2,20,5,2)));
+ for(const sign of [1,-1]){
+   const lanes=[
+     mb('wall',-1,box(-42,0,34,42,12,35)),
+     mb('wall',-1,box(-3,0,10,3,4,12))];
+   const cover=[
+     ...stairs(1,'z',14,1,34,38,5,0.5,0.8),
+     mb('deck',1,box(24,0,26,42,3,34)),
+     ...stairs(1,'x',24,-1,28,32,5,0.5,0.8),
+     mb('wall',1,box(26,0,9,28,5,18)),
+     mb('wall',-1,box(11,0,12,15,3,15)),
+     mb('wall',-1,box(6,0,5,9,1.2,7)),
+     mb('wall',-1,box(7,0,24,10,1.2,27)),
+     mb('wall',-1,box(16,0,20,18,3,24))];
+   boxes.push(...(sign>0?lanes:lanes.map(mz)));
+   both(...(sign>0?cover:cover.map(mz)));
+   for(const s of [1,-1]){
+    pickups.push({kind:'health',pos:{x:22*s,y:0,z:18*sign},respawn:15},
+     {kind:'ammo',pos:{x:12*s,y:0,z:9*sign},respawn:20},
+     {kind:'armour',pos:{x:29*s,y:3,z:29*sign},respawn:25});
+    lamps.push({x:11*s,y:8,z:18*sign});
+    pads.push({zone:box(23*s-1,-0.1,sign*6-1,23*s+1,0.3,sign*6+1),launch:{x:-10*s,y:13,z:0}});
+   }
+   pickups.push({kind:sign===1?'hydra':'mortar',pos:{x:0,y:0,z:31*sign},respawn:28});
+ }
+ const spawns=[-1,1].map(s=>[-11,-7,-3,3,7,11].map(z=>({pos:{x:s*38,y:3,z},yaw:s*Math.PI/2})));
+ return {id:'nightfall',name:'Nightfall Array',teamSize:5,scoreLimit:90,roamX:21,killY:-20,
+   boxes,pickups,pads,lamps,spawns,relays:[0,-21,21].map(z=>({x:0,y:0,z}))};
+}
+
 export const MAP_META: Record<string, { name: string; assault?: boolean }> = {
   terminal: { name: 'Ore Terminal' },
   yard: { name: 'Refinery Yard' },
@@ -1370,6 +1414,7 @@ export const MAP_META: Record<string, { name: string; assault?: boolean }> = {
   smelter: { name: 'Smelter Nine' },
   railhead: { name: 'Railhead' },
   basin: { name: 'Tailings Basin' },
+  nightfall: {name:'Nightfall Array'},
 };
 
 /** Every arena by id (the ?map= query value). The first is the default. */
@@ -1380,6 +1425,7 @@ export const MAPS: Record<string, () => GameMap> = {
   smelter: smelterNine,
   railhead: railhead,
   basin: tailingsBasin,
+  nightfall,
 };
 export const DEFAULT_MAP = 'terminal';
 

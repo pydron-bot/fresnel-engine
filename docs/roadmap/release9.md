@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 1
+# Fresnel 9.0 release candidate 2
+
+[9.0 RC2 · TETHER orbital deployment](tether.md)
 
 [Open the scene gallery](https://deeek.org/fresnel-engine/#field-guide) · [All milestones](https://deeek.org/fresnel-engine/#milestones) · [Developer guide](../GUIDE.md) · [Studio handbook](../../tools/editor/README.md)
 

@@ -202,6 +202,11 @@ export function parseMap(input: unknown): GameMap {
   if (!Number.isInteger(scoreLimit) || scoreLimit < 1) throw new MapFormatError('scoreLimit', 'expected a whole number ≥ 1');
 
   const map: GameMap = { id, name, boxes, spawns, pads, pickups, killY, roamX, lamps, teamSize, scoreLimit };
+  if(v.relays!==undefined){
+    if(v.assault!==undefined)throw new MapFormatError('relays','cannot combine Relay Control with Assault');
+    map.relays=arr(v.relays,'relays',3).map((p,i)=>vec(p,`relays[${i}]`));
+    if(!map.relays.length)throw new MapFormatError('relays','expected 1 to 3 relay sites');
+  }
   if (v.assault !== undefined) map.assault = parseAssault(v.assault);
   if (v.terrain !== undefined) map.terrain = parseTerrain(v.terrain);
   if (v.vehicles !== undefined) {
@@ -338,6 +343,7 @@ export function mapToJSON(map: GameMap): string {
     `  "name": ${j(map.name)}`,
     `  "teamSize": ${j(map.teamSize)}`,
     `  "scoreLimit": ${j(map.scoreLimit)}`,
+    ...(map.relays?[`  "relays": ${j(map.relays)}`]:[]),
     `  "killY": ${j(map.killY)}`,
     `  "roamX": ${j(map.roamX)}`,
     `  "boxes": ${lines(

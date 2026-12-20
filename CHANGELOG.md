@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.2
+
+### TETHER orbital deployment
+- Play Nightfall Array with touch, controller or mouse. Capture relays, rank up locally and take the standalone edition offline.
+
 ## 9.0.0-rc.1
 
 ### Engine showcase and package checks

@@ -235,6 +235,21 @@ export class TeamBoard {
     const c = this.claims.get(pickup);
     return !!c && c.bot !== bot && c.until > now;
   }
+  // A short, renewable approach reservation per bot. A driver and a gunner can
+  // walk to the same carrier. Human players never consult this board.
+  private seats = new Map<number, { vehicle: number; seat: number; until: number }>();
+  reserveSeat(vehicle: number, seat: number, bot: number, now: number): void {
+    this.seats.set(bot, { vehicle, seat, until: now + 1.25 });
+  }
+  releaseSeat(bot: number): void {
+    this.seats.delete(bot);
+  }
+  seatTaken(vehicle: number, seat: number, bot: number, now: number): boolean {
+    for (const [owner, claim] of this.seats) {
+      if (owner !== bot && claim.until > now && claim.vehicle === vehicle && claim.seat === seat) return true;
+    }
+    return false;
+  }
   /** Where teammates last saw an enemy (callouts), and when. */
   sighting: { pos: V3; t: number; by: number } | null = null;
   spot(pos: V3, by: number, now: number): void {
@@ -353,6 +368,9 @@ export class Bot {
    * for, a ram run's end, and the stuck / reversing clocks while driving.
    */
   private rideBike = -1;
+  private rideSeat = 0;
+  private relayIndex = -1;
+  private relaySlot: { kind: 'guard' | 'contest'; pos: V3 } | null = null;
   /** When it got in the vehicle it's driving (-1 on foot): a Bastion driver gives a gunner a moment to climb on. */
   private mountT = -1;
   private rideDest: V3 | null = null;
@@ -434,11 +452,25 @@ export class Bot {
     const me = this.me;
     const w = this.world;
     if (!me.alive) {
+      if (this.wasAlive) this.board.releaseSeat(this.id);
       this.wasAlive = false;
       return idleInput(me.yaw, me.pitch);
     }
     if (!this.wasAlive) this.onSpawn();
     this.wasAlive = true;
+    if (w.relay && this.relayIndex !== w.relay.index) {
+      // A rotation invalidates routes and deployment sites even during a ride.
+      this.relayIndex = w.relay.index;
+      this.relaySlot = null;
+      this.cachedDeploySpot = null;
+      this.goalT = 0;
+      this.goalKind = 'none';
+      this.path = [];
+      this.board.releaseSeat(this.id);
+      if (me.vehicle >= 0 && me.seat === 0) {
+        this.rideDest = w.vehicleById(me.vehicle)?.kind === 'apc' ? this.deploySpot() : { ...w.relay };
+      }
+    }
 
     this.perceiveT -= dt;
     if (this.perceiveT <= 0) {
@@ -446,7 +478,13 @@ export class Bot {
       this.perceive();
       this.genAim = this.findGenAim();
     }
-    if (me.vehicle >= 0) return me.seat === 1 ? this.gun(dt) : this.drive(dt);
+    if (me.vehicle >= 0) {
+      if (this.rideBike >= 0) {
+        this.board.releaseSeat(this.id);
+        this.rideBike = -1;
+      }
+      return me.seat === 1 ? this.gun(dt) : this.drive(dt);
+    }
     this.goalT -= dt;
     if (this.goalT <= 0) {
       this.goalT = 0.5 + this.rng.next() * 0.2;
@@ -483,7 +521,7 @@ export class Bot {
     // At the bike: get on.
     if (this.goalKind === 'ride') {
       const v = w.vehicleInReach(me);
-      if (v && v.id === this.rideBike) {
+      if (v && v.id === this.rideBike && w.freeSeat(v, me) === this.rideSeat) {
         inp.use = true;
         inp.dodge = 0;
       }
@@ -745,6 +783,39 @@ export class Bot {
 
   // ------------------------------------------------------------------ goals
 
+  /** Split a squad around the active relay. Prefer reachable ground inside the
+   * capture radius. Every fourth operator covers the circle from a visible flank. */
+  private relayGoal(relay: V3 & { index: number }): { kind: 'guard' | 'contest'; pos: V3 } {
+    if (this.relaySlot) return this.relaySlot;
+    const me = this.me;
+    let count = 0;
+    let rank = 0;
+    for (const p of this.world.players) {
+      if (p.team !== me.team || !p.bot) continue;
+      if (p.id < this.id) rank++;
+      count++;
+    }
+    const guard = count >= 4 && (rank + relay.index) % 4 === 3;
+    const angle = (rank * 2 * Math.PI) / Math.max(1, count) + relay.index * 0.8 + me.team * Math.PI;
+    const radius = guard ? 11 : 3.8;
+    const x = relay.x + Math.cos(angle) * radius;
+    const z = relay.z + Math.sin(angle) * radius;
+    let pos: V3 = { x: relay.x, y: relay.y, z: relay.z };
+    let best = Infinity;
+    forEachNavNear(this.nav, relay.x, relay.z, guard ? 15 : 6, (node) => {
+      if (node.dead || node.pad || Math.abs(node.pos.y - relay.y) > 2.3) return;
+      const d = distXZ(node.pos, relay);
+      if (guard ? d < 8 || d > 15 : d > 6) return;
+      const cost = (node.pos.x - x) ** 2 + (node.pos.z - z) ** 2 + (node.pos.y - relay.y) ** 2;
+      if (cost >= best || !this.reachable(node.pos)) return;
+      if (guard && !this.world.col.clear({ ...node.pos, y: node.pos.y + 1.5 }, { ...relay, y: relay.y + 1.2 })) return;
+      best = cost;
+      pos = node.pos;
+    });
+    this.relaySlot = { kind: guard && best < Infinity ? 'guard' : 'contest', pos };
+    return this.relaySlot;
+  }
+
   private chooseGoal(): void {
     const w = this.world;
     const me = this.me;
@@ -756,10 +827,11 @@ export class Bot {
     // Walking to a bike: keep going while it's still free (unless a fight starts right here).
     if (this.goalKind === 'ride') {
       const v = w.vehicleById(this.rideBike);
-      if (v && w.freeSeat(v, me) >= 0 && !v.deployed && !(tgt && seen && distXZ(me.pos, tgt.pos) < 25)) {
-        this.board.claim(1000 + v.id, this.id, w.time);
+      if (v && this.availableSeat(v) === this.rideSeat && !(tgt && seen && distXZ(me.pos, tgt.pos) < 25)) {
+        this.board.reserveSeat(v.id, this.rideSeat, this.id, w.time);
         return this.setGoal('ride', v.pos);
       }
+      this.board.releaseSeat(this.id);
       this.rideBike = -1;
       this.rideDest = null;
       this.goalKind = 'none';
@@ -783,6 +855,18 @@ export class Bot {
         this.coverUntil = w.time + distXZ(me.pos, c) / MOVE.run + 0.8 + this.rng.next() * 0.8;
         return this.setGoal('cover', c);
       }
+    }
+    if (w.relay) {
+      const relay = w.relay;
+      const slot = this.relayGoal(relay);
+      // A flank guard moves in if the push stalls. Hold until another friendly
+      // is established inside the circle, then resume the original sightline.
+      if (slot.kind === 'guard' && distXZ(me.pos, relay) < 16) {
+        const supported = w.players.some((p) => p.id !== me.id && p.alive && p.team === me.team &&
+          Math.abs(p.pos.y - relay.y) <= 3 && distXZ(p.pos, relay) < 6);
+        if (!supported) return this.setGoal('contest', { x: relay.x, y: relay.y, z: relay.z });
+      }
+      return this.setGoal(slot.kind, slot.pos);
     }
     // 2. Power weapon and overshield: contested, worth a detour.
     if (!me.has[W.Hydra] || me.ammo[W.Hydra] < 4 || !me.has[W.Rail] || me.ammo[W.Rail] < 3 || !me.has[W.Mortar] || me.ammo[W.Mortar] < 4) {
@@ -872,7 +956,7 @@ export class Bot {
     const w = this.world;
     const me = this.me;
     if (!w.vehicles.length || this.goalKind === 'ride' || !this.goal) return;
-    if (!['roam', 'hunt', 'attack', 'pickup', 'guard'].includes(this.goalKind)) return;
+    if (!['roam', 'hunt', 'attack', 'pickup', 'guard'].includes(this.goalKind) && !(w.relay && this.goalKind === 'contest')) return;
     const tgt = this.target >= 0 ? w.players[this.target] : null;
     if (tgt && this.visible.has(tgt.id)) return;
     if (this.considerCarrier()) return;
@@ -885,7 +969,7 @@ export class Bot {
       const d = distXZ(me.pos, v.pos);
       // Not a bike that's back the way we came.
       if (d >= bestD || distXZ(v.pos, this.goal) > trip + 10) continue;
-      if (this.board.claimedByOther(1000 + v.id, this.id, w.time)) continue;
+      if (this.board.seatTaken(v.id, 0, this.id, w.time)) continue;
       best = v;
       bestD = d;
     }
@@ -895,8 +979,21 @@ export class Bot {
     this.ramUntil = 0;
     this.stuckN = 0;
     this.reverseT = 0;
-    this.board.claim(1000 + best.id, this.id, w.time);
+    this.rideSeat = 0;
+    this.board.reserveSeat(best.id, 0, this.id, w.time);
     this.setGoal('ride', best.pos);
+  }
+
+  /** Approaching gunners wait for the driver rather than taking their seat. */
+  private availableSeat(v: Vehicle): number {
+    const w = this.world;
+    if (v.deployed) return -1;
+    let seat = w.freeSeat(v, this.me);
+    if (seat === 0 && this.board.seatTaken(v.id, 0, this.id, w.time)) {
+      seat = v.kind === 'apc' && v.gunner < 0 ? 1 : -1;
+    }
+    if (seat < 0 || this.board.seatTaken(v.id, seat, this.id, w.time)) return -1;
+    return seat;
   }
 
   /**
@@ -909,9 +1006,9 @@ export class Bot {
     const me = this.me;
     for (const v of w.vehicles) {
       if (v.dead || v.kind !== 'apc' || v.team !== me.team || v.deployed) continue;
-      if (Math.abs(v.pos.y - me.pos.y) > 3 || this.board.claimedByOther(1000 + v.id, this.id, w.time)) continue;
+      if (Math.abs(v.pos.y - me.pos.y) > 3) continue;
       const d = distXZ(me.pos, v.pos);
-      const seat = w.freeSeat(v, me);
+      const seat = this.availableSeat(v);
       if (seat < 0) continue;
       let dest: V3 | null = null;
       if (seat === 0 && d < 30) dest = this.deploySpot();
@@ -922,8 +1019,8 @@ export class Bot {
       this.ramUntil = 0;
       this.stuckN = 0;
       this.reverseT = 0;
-      // The driver claims it; the gunner seat isn't contested (the board is for drivers).
-      if (seat === 0) this.board.claim(1000 + v.id, this.id, w.time);
+      this.rideSeat = seat;
+      this.board.reserveSeat(v.id, seat, this.id, w.time);
       this.setGoal('ride', v.pos);
       return true;
     }
@@ -945,11 +1042,14 @@ export class Bot {
       return a;
     };
     const own = avg(w.map.spawns[me.team]);
-    const foe = avg(w.map.spawns[1 - me.team]);
-    const want = { x: own.x + (foe.x - own.x) * 0.4, y: own.y + (foe.y - own.y) * 0.4, z: own.z + (foe.z - own.z) * 0.4 };
+    const foe = w.relay ?? avg(w.map.spawns[1 - me.team]);
+    // Stage the mobile spawn behind the current objective, away from the capture fight.
+    const fraction = w.relay ? clamp(1 - 17 / Math.max(1, distXZ(own, foe)), 0.3, 0.85) : 0.4;
+    const want = { x: own.x + (foe.x - own.x) * fraction, y: own.y + (foe.y - own.y) * fraction, z: own.z + (foe.z - own.z) * fraction };
     let best = want;
     let bestD = Infinity;
     for (const n of this.nav.nodes) {
+      if (n.dead || n.pad) continue;
       const d = distXZ(n.pos, want);
       if (d < bestD) {
         bestD = d;

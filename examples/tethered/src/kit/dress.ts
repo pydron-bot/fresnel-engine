@@ -9,6 +9,8 @@
 // (see docs/ASSETS.md).
 
 import * as THREE from 'three/webgpu';
+import { materialColor, materialRoughness, mix, positionWorld, texture, vec3 } from 'three/tsl';
+import { TETHER_ASSETS } from '../assetBase.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BoxKind, GameMap, MapBox } from '../sim/map.ts';
@@ -35,7 +37,7 @@ export interface LoadOptions {
 
 /** Load surfaces.json + textures and kit.glb (+ kit.json) from public/assets/. */
 export async function loadKit(opts: LoadOptions = {}): Promise<Kit> {
-  const base = opts.base ?? '../assets/tethered/';
+  const base = opts.base ?? TETHER_ASSETS;
   const texDir = opts.half ? 'tex/half/' : 'tex/';
   const [surfMeta, pieceMeta, gltf] = await Promise.all([
     fetch(base + 'tex/surfaces.json').then((r) => r.json() as Promise<Record<string, SurfaceInfo>>),
@@ -114,13 +116,15 @@ const CRATE_TINTS = [0x9c4a24, 0x2f6b6b, 0xa8861e, 0x5b6b2a, 0x8a8d90];
 /** Team plate tints (Local 9 blue, Cassius Ore white): a bit darker than the frames' plates. */
 const TEAM_TINT = [0x5a80c4, 0xd0cdc4];
 
-function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, THREE.MeshStandardMaterial>): THREE.MeshStandardMaterial {
+type SurfaceMaterial = THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial;
+function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, SurfaceMaterial>, detailed: boolean): SurfaceMaterial {
   const key = `${look.surface}:${look.tint ?? 'none'}`;
   let m = cache.get(key);
   if (!m) {
     const s = kit.surfaces[look.surface];
-    m = new THREE.MeshStandardMaterial({
+    const options = {
       name: key,
+      vertexColors: true,
       map: s.albedo,
       normalMap: s.normal,
       aoMap: s.orm,
@@ -128,12 +132,13 @@ function surfaceMaterial(kit: Kit, look: Look, cache: Map<string, THREE.MeshStan
       roughnessMap: s.orm,
       metalnessMap: s.orm,
       // The ORM channels carry the actual values; these scale them.
-      roughness: 1,
-      metalness: 0.35,
+      roughness: 0.89,
+      metalness: 0.62,
       color: look.tint !== undefined && s.info.tint ? look.tint : 0xffffff,
-    });
+    };
+    m = detailed ? new THREE.MeshStandardNodeMaterial(options) : new THREE.MeshStandardMaterial(options);
     if (look.tint !== undefined && !s.info.tint) m.color.setHex(look.tint).lerp(new THREE.Color(1, 1, 1), 0.4);
-    addMacroVariation(m);
+    if (m instanceof THREE.MeshStandardNodeMaterial) addMacroVariation(m);
     cache.set(key, m);
   }
   return m;
@@ -176,9 +181,14 @@ function getKitNoiseTexture(): THREE.DataTexture {
  * 3D value noise backed by a 64×64 tileable noise texture (two octaves, ~9 m and ~31 m)
  * darkens and warms the albedo by up to ~20% and roughens grimy patches.
  */
-function addMacroVariation(m: THREE.MeshStandardMaterial): void {
-  // Fresnel WebGPU renderer handles specular AA & IBL natively without GLSL onBeforeCompile patching.
-  void m;
+function addMacroVariation(m: THREE.MeshStandardNodeMaterial): void {
+  // Project along a diagonal so vertical walls and horizontal decking share the same dirt field.
+  const plane = positionWorld.xz.add(positionWorld.y.mul(0.61));
+  const broad = texture(getKitNoiseTexture(), plane.div(64 * 31)).r;
+  const grit = texture(getKitNoiseTexture(), plane.div(64 * 9)).g;
+  const dirt = broad.mul(0.62).add(grit.mul(0.38));
+  m.colorNode = materialColor.rgb.mul(mix(vec3(1.13,1.15,1.18),vec3(0.76,0.68,0.59),dirt));
+  m.roughnessNode = materialRoughness.mul(dirt.mul(0.44).add(0.77)).clamp(0.16,1);
 }
 
 /** Box geometry with world-metre UVs, the same mapping as render.ts boxGeometry(). */
@@ -191,13 +201,22 @@ function boxGeo(b: MapBox): THREE.BufferGeometry {
   const pos = g.getAttribute('position');
   const nor = g.getAttribute('normal');
   const uv = g.getAttribute('uv');
+  const color = new Float32Array(pos.count*3);
   for (let i = 0; i < pos.count; i++) {
+    // Lower hems collect grime. The inexpensive vertex ramp also runs on phone.
+    const bottom = pos.getY(i) < b.min.y+0.001;
+    const vertical = Math.abs(nor.getY(i)) < 0.5;
+    const level = vertical ? (bottom ? 0.52 : 1.12) : bottom ? 0.71 : 1;
+    color[i*3]=level*(bottom ? 0.82 : 1);
+    color[i*3+1]=level;
+    color[i*3+2]=level*(bottom ? 1.14 : 1);
     const nx = Math.abs(nor.getX(i));
     const ny = Math.abs(nor.getY(i));
     if (nx > 0.5) uv.setXY(i, pos.getZ(i), pos.getY(i));
     else if (ny > 0.5) uv.setXY(i, pos.getX(i), pos.getZ(i));
     else uv.setXY(i, pos.getX(i), pos.getY(i));
   }
+  g.setAttribute('color',new THREE.BufferAttribute(color,3));
   return g;
 }
 
@@ -261,6 +280,8 @@ function rimEdges(b: MapBox, y: number): { a: THREE.Vector3; b: THREE.Vector3; n
 export interface DressOptions {
   /** Skip trims (surfaces only). */
   trims?: boolean;
+  /** Two world-space grime samples for the High and Ultra material path. */
+  detailed?: boolean;
   /** Boxes to leave out entirely (e.g. haulers drawn as ore-cart props). They still block trims. */
   skip?: (b: MapBox) => boolean;
   /** Which side's colours a team-owned box wears (attack/defend: the role, so it flips with the side swap). */
@@ -271,7 +292,7 @@ export interface DressOptions {
 export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE.Group {
   const group = new THREE.Group();
   group.name = 'dressing';
-  const cache = new Map<string, THREE.MeshStandardMaterial>();
+  const cache = new Map<string, SurfaceMaterial>();
   const buckets = new Map<string, { mat: THREE.Material; cast: boolean; parts: THREE.BufferGeometry[] }>();
   let crateI = 0;
 
@@ -288,9 +309,9 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     raw.dispose();
     const cast = b.kind !== 'floor' && b.kind !== 'wall';
     for (const grp of g.groups) {
-      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache);
+      const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed);
       const part = new THREE.BufferGeometry();
-      for (const name of ['position', 'normal', 'uv'] as const) {
+      for (const name of ['position', 'normal', 'uv', 'color'] as const) {
         const src = g.getAttribute(name);
         part.setAttribute(name, new THREE.BufferAttribute((src.array as Float32Array).slice(grp.start * src.itemSize, (grp.start + grp.count) * src.itemSize), src.itemSize));
       }

@@ -21,11 +21,16 @@ export const Role = { Assault: 0, Engineer: 1, Infiltrator: 2, Support: 3 } as c
 export type RoleId = (typeof Role)[keyof typeof Role];
 export const ROLE_COUNT = 4;
 
+/** The Support variant occupies the same inventory slot and accepts normal carbine ammo. */
+export function usesDuplex(p: { role: number; loadout: number; weapon: number }) {
+  return p.role === Role.Support && p.loadout === 1 && p.weapon === W.Carbine;
+}
+
 export type AbilityKind = 'bulwark' | 'sentry' | 'cloak' | 'pulse';
 
 /** A role's second loadout (Player.loadout 1): swaps the primary, keeps the throwable and ability. */
 export interface AltLoadout {
-  key: 'marksman';
+  key: 'marksman' | 'duplex';
   name: string;
   blurb: string;
   primary: number;
@@ -103,6 +108,14 @@ export const ROLES: readonly RoleDef[] = [
     throwable: T.Haze,
     ability: 'pulse',
     abilityName: 'Nanite pulse',
+    stdName: 'Standard (Pulse Carbine)',
+    alt: {
+      key: 'duplex',
+      name: 'Duplex Carbine',
+      blurb: 'Tap to fire a precise pair. Hold to repeat. EMP and Haze remain available. F: Nanite pulse.',
+      primary: W.Carbine,
+      ammo: 100,
+    },
   },
 ];
 

@@ -1,5 +1,8 @@
 import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
+import './lobby.css';
+import { connectTetherRoom } from './client/room.ts';
+import { Career, rank } from './client/career.ts';
 import { Audio } from './client/audio.ts';
 import { Callouts, tension } from './client/callouts.ts';
 import { BTN, Pad, type PadLike } from './client/gamepad.ts';
@@ -46,6 +49,7 @@ function markChangesSeen(version: string): void {
 
 interface Settings {
   team: number;
+  leftHanded?: boolean;
   difficulty: Difficulty;
   sens: number;
   fov: number;
@@ -65,10 +69,22 @@ interface Settings {
   role?: string;
   /** Take the role's alternative loadout (Infiltrator: Marksman) when it has one. */
   marksman?: boolean;
+  duplex?: boolean;
 }
 
 const KEY = 'tethered.settings';
-const settings: Settings = { team: 0, difficulty: 'normal', sens: 1, fov: 90, volume: 0.7, invertY: false, stickSens: 1, keepAwake: true, graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'low', motionBlur: matchMedia('(pointer: fine)').matches ? 0.5 : 0 };
+const settings: Settings = {
+  team: 0,
+  difficulty: 'normal',
+  sens: 1,
+  fov: 90,
+  volume: 0.7,
+  invertY: false,
+  stickSens: 1,
+  keepAwake: true,
+  graphics: matchMedia('(pointer: fine)').matches ? 'high' : 'low',
+  motionBlur: matchMedia('(pointer: fine)').matches ? 0.5 : 0,
+};
 let chosenGraphics = false;
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}');
@@ -77,11 +93,28 @@ try {
 } catch {
   // ignore bad saved settings
 }
-const save = () => localStorage.setItem(KEY, JSON.stringify(settings));
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(settings));
+  } catch {
+    /* session only */
+  }
+};
+if (settings.team !== 1) settings.team = 0;
+const career = new Career();
+let room: ReturnType<typeof connectTetherRoom> | undefined;
+function leaveRoom() {
+  room?.close();
+  room = undefined;
+  document.body.classList.remove('paired');
+  $('join-room').textContent = 'Join room';
+  $('room-status').textContent = '';
+}
 /** Your role (roles.ts) from the settings; Assault if unset. */
 const myRole = (): number => roleByKey(settings.role) ?? 0;
 /** Loadout within the role: 1 = its `alt` (Marksman) when it has one and you picked it. */
-const myLoadout = (): number => (settings.marksman && ROLES[myRole()].alt ? 1 : 0);
+const myLoadout = (): number =>
+  (ROLES[myRole()].key === 'support' ? settings.duplex : settings.marksman) && ROLES[myRole()].alt ? 1 : 0;
 
 const params = new URLSearchParams(location.search);
 const bayWeather = bayLaunchWeather(location.search);
@@ -183,7 +216,13 @@ const practice = (): Practice | null => (practiceMod && match instanceof practic
 const practiceMenuOpen = (): boolean => !!practiceMod?.menu.open;
 
 let match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed });
-const renderer = await Renderer.create(canvas, match.world);
+const renderer = await Renderer.create(canvas, match.world).catch((error) => {
+  $('sector-name').textContent = 'Renderer unavailable';
+  $('deploy').textContent = 'Retry';
+  ($('deploy') as HTMLButtonElement).disabled = false;
+  $('deploy').onclick = () => location.reload();
+  throw error;
+});
 if (bayWeather) renderer.setBayWeather(bayWeather);
 if (stormFront) renderer.enableStormPrecipitation();
 // GamePipeline has already resolved this visit's tier. Keep it out of stored preferences.
@@ -195,9 +234,16 @@ if (!chosenGraphics && renderer.software && settings.graphics === 'high') settin
 function modeNote(): void {
   const w = match.world;
   const teamFormat = `${w.settings.teamSize}v${w.settings.teamSize}`;
-  const mode = w.assault ? 'Attack/Defend · two rounds, sides swap' : 'Team Deathmatch';
-  $('mode-note').textContent = `${teamFormat} ${mode} · ${w.map.name} · bots fill every slot`;
-  $('btn-watch').querySelector('span')!.textContent = `spectate a live ${teamFormat} bot match`;
+  const mode = w.relay
+    ? 'Relay Control · Hold to score'
+    : w.assault
+      ? 'Attack/Defend · two rounds, sides swap'
+      : 'Team Deathmatch';
+  $('mode-note').textContent = `${teamFormat} · ${mode}`;
+  $('sector-name').textContent = w.map.name;
+  $('sector-status').textContent = 'Sector  /  ' + career.sector(w.map.id);
+  $('rank-name').textContent = rank(career.book.xp).name;
+  $('btn-watch').title = `Spectate a live ${teamFormat} bot match`;
 }
 modeNote();
 const hud = new Hud(ui);
@@ -262,9 +308,10 @@ const devHost: DevHost = {
     input.reset(input.yaw); // drop keys held while the panel had them
     input.pitch = pitch;
     input.enabled = true;
+    if (input.touchEnabled || input.padActive) return;
     const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
     r?.catch?.(() => {
-      if (state === 'playing' && !input.locked && !input.padActive) setState('paused');
+      if (state === 'playing' && !input.touchEnabled && !input.locked && !input.padActive) setState('paused');
     });
   },
 };
@@ -318,7 +365,16 @@ function ensureDev(): Promise<void> {
 if (params.has('dev') || params.has('overlay')) void ensureDev();
 window.addEventListener('keydown', (e) => {
   if (devReal) return;
-  if (e.code === 'F1' || e.code === 'Backquote' || e.code === 'F2' || e.code === 'F3' || e.code === 'F4' || e.code === 'F6' || e.code === 'F7' || e.code === 'F8') {
+  if (
+    e.code === 'F1' ||
+    e.code === 'Backquote' ||
+    e.code === 'F2' ||
+    e.code === 'F3' ||
+    e.code === 'F4' ||
+    e.code === 'F6' ||
+    e.code === 'F7' ||
+    e.code === 'F8'
+  ) {
     e.preventDefault();
     const code = e.code;
     void ensureDev().then(() => {
@@ -337,11 +393,17 @@ let directorT = 0;
 let deadT = 0;
 let overT = 0;
 let showBoard = false;
-const TOUCH = !matchMedia('(pointer: fine)').matches;
+const TOUCH = params.has('touch') || matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+input.touchEnabled = TOUCH;
+input.onTouchPause = pause;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state === 'playing' && !match.world.over && !practiceMenuOpen()) pause();
+});
 let last = performance.now();
 const ownedBuf: boolean[] = [];
 
 function applySettings(): void {
+  input.leftHanded = !!settings.leftHanded;
   input.sensitivity = settings.sens;
   input.stickSens = settings.stickSens;
   input.invertY = settings.invertY;
@@ -356,7 +418,7 @@ function applySettings(): void {
 /** Horizontal FOV setting → vertical FOV for the camera (at the current aspect). */
 function vFov(h: number): number {
   const aspect = window.innerWidth / Math.max(1, window.innerHeight) || 16 / 9;
-  return (2 * Math.atan(Math.tan(((h * Math.PI) / 180) / 2) / aspect) * 180) / Math.PI;
+  return (2 * Math.atan(Math.tan((h * Math.PI) / 180 / 2) / aspect) * 180) / Math.PI;
 }
 
 function resize(): void {
@@ -366,12 +428,21 @@ function resize(): void {
 window.addEventListener('resize', resize);
 
 function startMatch(team: number, opts?: MatchOptions): void {
-  if (!opts?.map || !PRACTICE_MAPS[opts.map]) {
+  if (!opts?.paired) leaveRoom();
+  if (!opts?.paired && (!opts?.map || !PRACTICE_MAPS[opts.map])) {
     settings.team = team;
     save();
   }
   audio.start();
-  match = createMatch(opts ?? { difficulty: settings.difficulty, humanTeam: team, humanRole: myRole(), humanLoadout: myLoadout(), seed: Math.floor(Math.random() * 1e9) });
+  match = createMatch(
+    opts ?? {
+      difficulty: settings.difficulty,
+      humanTeam: team,
+      humanRole: myRole(),
+      humanLoadout: myLoadout(),
+      seed: Math.floor(Math.random() * 1e9),
+    },
+  );
   me = match.human;
   renderer.setWorld(match.world);
   hud.reset();
@@ -383,13 +454,19 @@ function startMatch(team: number, opts?: MatchOptions): void {
   devProxy.clock.acc = 0;
   setState('playing');
   syncPractice();
-  if (!devProxy.isOpen) input.lock();
+  if (opts?.paired && !input.touchEnabled && !input.padActive) pause();
+  else if (!devProxy.isOpen) input.lock();
 }
 
 /** The Firing Range: you against training dummies and duel bots (src/sim/practice.ts). */
 function startPractice(): void {
   void loadPractice().then(() => {
-    startMatch(0, { difficulty: settings.difficulty, humanTeam: 0, map: 'range', seed: Math.floor(Math.random() * 1e9) });
+    startMatch(0, {
+      difficulty: settings.difficulty,
+      humanTeam: 0,
+      map: 'range',
+      seed: Math.floor(Math.random() * 1e9),
+    });
   });
 }
 
@@ -420,14 +497,16 @@ function setPracticeMenu(on: boolean): void {
   input.reset(input.yaw);
   input.pitch = pitch;
   input.enabled = true;
+  if (input.touchEnabled || input.padActive) return;
   const r = canvas.requestPointerLock?.() as unknown as Promise<void> | undefined;
   r?.catch?.(() => {
-    if (state === 'playing' && !input.locked && !input.padActive) setState('paused');
+    if (state === 'playing' && !input.touchEnabled && !input.locked && !input.padActive) setState('paused');
   });
 }
 
 /** Back into play from the pause menu (closing the dev panel re-locks the mouse). */
 function resume(): void {
+  input.enabled = !devProxy.isOpen;
   setState('playing');
   if (devProxy.isOpen) devProxy.setOpen(false);
   else input.lock();
@@ -435,11 +514,14 @@ function resume(): void {
 
 /** Pause from the controller (Start): the mouse lock goes too. */
 function pause(): void {
+  input.enabled = false;
   if (document.pointerLockElement) document.exitPointerLock();
   setState('paused');
 }
 
 function toMenu(): void {
+  leaveRoom();
+  $('relay').hidden = true;
   input.enabled = false;
   if (document.pointerLockElement) document.exitPointerLock();
   match = createMatch({ difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) });
@@ -453,6 +535,9 @@ function toMenu(): void {
 
 function setState(s: State): void {
   state = s;
+  document.body.dataset.screen = s;
+  document.body.classList.remove('round-end');
+  $('round-actions').classList.add('hidden');
   $('menu').classList.toggle('hidden', s !== 'menu');
   $('pause').classList.toggle('hidden', s !== 'paused');
   $('btn-practice-menu').classList.toggle('hidden', !practice());
@@ -467,7 +552,9 @@ function setState(s: State): void {
 function startWatch(view: 'chase' | 'first' = watchView, opts?: MatchOptions): void {
   audio.start();
   if (opts || match.world.over || match.human >= 0) {
-    match = createMatch(opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) });
+    match = createMatch(
+      opts ?? { difficulty: settings.difficulty, humanTeam: -1, seed: Math.floor(Math.random() * 1e9) },
+    );
     renderer.setWorld(match.world);
   }
   me = -1;
@@ -546,7 +633,77 @@ function stepWatch(dt: number): void {
 }
 
 // Menu wiring.
-document.querySelectorAll<HTMLButtonElement>('.team-btn').forEach((b) => b.addEventListener('click', () => startMatch(Number(b.dataset.team))));
+const teams = [...document.querySelectorAll<HTMLButtonElement>('.team-btn')];
+function selectTeam(team: number) {
+  settings.team = team;
+  for (const b of teams) b.setAttribute('aria-pressed', String(Number(b.dataset.team) === team));
+}
+selectTeam(settings.team);
+teams.forEach(
+  (b) =>
+    (b.onclick = () => {
+      selectTeam(Number(b.dataset.team));
+      save();
+    }),
+);
+$('deploy').onclick = () => startMatch(settings.team);
+$('deploy').querySelector('span')!.textContent = 'Deploy';
+($('deploy') as HTMLButtonElement).disabled = false;
+$('replay').onclick = () => startMatch(settings.team);
+$('return').onclick = toMenu;
+let source: HTMLElement | null = null;
+function openPanel(name: 'career' | 'options', button: HTMLElement) {
+  source = button;
+  $('menu').classList.add('hidden');
+  $(name).classList.remove('hidden');
+  $(name).scrollTop = 0;
+  if (name === 'career') career.draw($('service-record'), MAP_META);
+  $(name === 'career' ? 'career-close' : 'settings-close').focus();
+}
+function closePanel() {
+  if (room && !room.active) leaveRoom();
+  $('options').classList.add('hidden');
+  $('career').classList.add('hidden');
+  $('menu').classList.remove('hidden');
+  source?.focus();
+}
+$('join-room').onclick = () => {
+  if (room) {
+    leaveRoom();
+    return;
+  }
+  audio.start();
+  const connection = connectTetherRoom({
+    url: ($('room-server') as HTMLInputElement).value.trim(),
+    name: ($('room-name') as HTMLInputElement).value.trim(),
+    map: match.world.map.id,
+    status(text) {
+      $('room-status').textContent = text;
+    },
+    start(opts) {
+      closePanel();
+      document.body.classList.add('paired');
+      startMatch(opts.humanTeam, opts);
+    },
+    end(reason) {
+      if (room !== connection) return;
+      const finished = match.world.over;
+      leaveRoom();
+      if (finished) return;
+      if (state !== 'menu') {
+        toMenu();
+        openPanel('options', $('settings-open'));
+      }
+      $('room-status').textContent = reason;
+    },
+  });
+  room = connection;
+  $('join-room').textContent = 'Cancel';
+};
+$('settings-open').onclick = () => openPanel('options', $('settings-open'));
+for (const name of ['btn-log', 'career-open']) $(name).onclick = () => openPanel('career', $(name));
+$('career-close').onclick = $('settings-close').onclick = closePanel;
+document.body.dataset.screen = 'menu';
 const mapSel = $('set-map') as HTMLSelectElement;
 for (const id of Object.keys(MAPS)) {
   const o = document.createElement('option');
@@ -565,6 +722,15 @@ for (const id of Object.keys(MAPS)) {
   }
   o.textContent = label;
   mapSel.appendChild(o);
+}
+for (const [id, direction] of [
+  ['prev-map', -1],
+  ['next-map', 1],
+] as const) {
+  $(id).onclick = () => {
+    mapSel.selectedIndex = (mapSel.selectedIndex + direction + mapSel.options.length) % mapSel.options.length;
+    mapSel.dispatchEvent(new Event('change'));
+  };
 }
 mapSel.value = match.world.map.id in MAPS ? match.world.map.id : DEFAULT_MAP;
 mapSel.addEventListener('change', () => {
@@ -588,7 +754,10 @@ const loadSel = $('set-loadout') as HTMLSelectElement;
 const loadLabel = $('loadout-label');
 const showRole = () => {
   const r = ROLES[myRole()];
-  roleNote.textContent = myLoadout() && r.alt ? r.alt.blurb : r.blurb;
+  roleNote.textContent = (myLoadout() && r.alt ? r.alt.blurb : r.blurb).replace(
+    'F: ',
+    TOUCH ? 'Ability · ' : 'F · ',
+  );
   // Loadout picker: only for roles with an alternative.
   loadLabel.style.display = r.alt ? '' : 'none';
   if (r.alt) {
@@ -598,13 +767,14 @@ const showRole = () => {
   }
 };
 loadSel.addEventListener('change', () => {
-  settings.marksman = loadSel.value === '1';
+  settings[ROLES[myRole()].key === 'support' ? 'duplex' : 'marksman'] = loadSel.value === '1';
   save();
   showRole();
   if (me >= 0 && match.world.settings.roles) match.world.players[me].nextLoadout = myLoadout();
 });
 /** While down: the role your next frame re-tethers as (also kept as your menu choice). */
 function pickRole(i: number): void {
+  if (room?.active) return;
   if (me < 0) return;
   match.world.players[me].nextRole = i;
   settings.role = ROLES[i].key;
@@ -627,6 +797,9 @@ const diff = $('set-diff') as HTMLSelectElement;
 const sens = $('set-sens') as HTMLInputElement;
 const fov = $('set-fov') as HTMLInputElement;
 const vol = $('set-vol') as HTMLInputElement;
+const left = $('set-left') as HTMLInputElement;
+left.checked = !!settings.leftHanded;
+$('left-label').classList.toggle('hidden', !TOUCH);
 const inv = $('set-invert') as HTMLInputElement;
 const stick = $('set-stick') as HTMLInputElement;
 const keepAwake = $('set-awake') as HTMLInputElement;
@@ -640,7 +813,11 @@ inv.checked = settings.invertY;
 stick.value = String(settings.stickSens);
 keepAwake.checked = settings.keepAwake;
 gfx.value = useLaunchTier
-  ? launchTier === 'phone' || launchTier === 'low' ? 'low' : launchTier === 'medium' ? 'medium' : 'high'
+  ? launchTier === 'phone' || launchTier === 'low'
+    ? 'low'
+    : launchTier === 'medium'
+      ? 'medium'
+      : 'high'
   : settings.graphics;
 blur.value = String(settings.motionBlur);
 const showVals = () => {
@@ -656,6 +833,7 @@ const onSet = (event: Event) => {
   settings.sens = Number(sens.value);
   settings.fov = Number(fov.value);
   settings.volume = Number(vol.value);
+  settings.leftHanded = left.checked;
   settings.invertY = inv.checked;
   settings.stickSens = Number(stick.value);
   settings.keepAwake = keepAwake.checked;
@@ -668,7 +846,8 @@ const onSet = (event: Event) => {
   applySettings();
   save();
 };
-for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur]) el.addEventListener('input', onSet);
+for (const el of [diff, sens, fov, vol, inv, stick, keepAwake, gfx, blur, left])
+  el.addEventListener('input', onSet);
 $('btn-resume').addEventListener('click', resume);
 $('btn-quit').addEventListener('click', toMenu);
 $('btn-watch').addEventListener('click', () => startWatch());
@@ -698,6 +877,7 @@ changesBtn.addEventListener('click', () => {
   markChangesSeen(__VERSION__);
   changesBtn.classList.remove('new');
   $('menu').classList.add('hidden');
+  $('options').classList.add('hidden');
   $('changelog').classList.remove('hidden');
   void import('./client/changelog.ts').then((m) => m.renderChangelog($('changelog-body'), __VERSION__));
 });
@@ -726,16 +906,40 @@ $('btn-install').addEventListener('click', () => {
 });
 $('btn-changes-close').addEventListener('click', () => {
   $('changelog').classList.add('hidden');
-  if (state === 'menu') $('menu').classList.remove('hidden');
+  if (state === 'menu') {
+    $('options').classList.remove('hidden');
+    changesBtn.focus();
+  }
 });
 
 document.addEventListener('pointerlockchange', () => {
-  if (state === 'playing' && !input.locked && !match.world.over && !devProxy.isOpen && !practiceMenuOpen()) setState('paused');
+  if (
+    state === 'playing' &&
+    !input.touchEnabled &&
+    !input.locked &&
+    !match.world.over &&
+    !devProxy.isOpen &&
+    !practiceMenuOpen()
+  )
+    setState('paused');
 });
 canvas.addEventListener('click', () => {
-  if (state === 'playing' && !input.locked && !match.world.over && !devProxy.isOpen && !practiceMenuOpen()) input.lock();
+  if (
+    state === 'playing' &&
+    !input.touchEnabled &&
+    !input.locked &&
+    !match.world.over &&
+    !devProxy.isOpen &&
+    !practiceMenuOpen()
+  )
+    input.lock();
 });
 window.addEventListener('keydown', (e) => {
+  if (state === 'menu' && e.code === 'Escape') {
+    if (!$('changelog').classList.contains('hidden')) $('btn-changes-close').click();
+    else if ($('menu').classList.contains('hidden')) closePanel();
+    return;
+  }
   if (state === 'watch') {
     if (e.code === 'ArrowLeft') cycleWatch(-1);
     else if (e.code === 'ArrowRight') cycleWatch(1);
@@ -757,6 +961,10 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
+  if (state === 'playing' && !match.world.over && input.touchEnabled && e.code === 'Escape' && !devProxy.isOpen) {
+    pause();
+    return;
+  }
   if (state === 'playing' && match.world.over) {
     if (e.code === 'Enter') startMatch(settings.team);
     else if (e.code === 'Escape') toMenu();
@@ -772,7 +980,8 @@ function padLayer(): HTMLElement | null {
   if (!$('changelog').classList.contains('hidden')) return $('changelog');
   if (practiceMod?.menu.open) return practiceMod.menu.root;
   if (state === 'paused') return $('pause');
-  if (state === 'menu') return $('menu');
+  if (state === 'menu')
+    return ['options', 'career', 'menu'].map($).find((e) => !e.classList.contains('hidden')) ?? null;
   return null;
 }
 
@@ -786,8 +995,7 @@ function padFrame(dt: number): void {
     padWas = on;
     document.body.classList.toggle('pad', on);
     syncPadPolling();
-    // A phone that loses its controller mid-match can't play on: pause.
-    if (!on && TOUCH && state === 'playing' && !match.world.over) setState('paused');
+    if (!on) input.padActive = false;
   }
   if (on && pad.active()) input.padActive = true;
   const padActive = on && input.padActive;
@@ -806,7 +1014,9 @@ function padFrame(dt: number): void {
   if (layer) {
     padNav.frame(pad, layer, dt);
     const back = pad.pressed(BTN.B);
-    if (layer.id === 'changelog') {
+    if (layer.id === 'options' || layer.id === 'career') {
+      if (back) closePanel();
+    } else if (layer.id === 'changelog') {
       if (back) $('btn-changes-close').click();
     } else if (practiceMod && layer === practiceMod.menu.root) {
       if (back || pad.pressed(BTN.Back) || pad.pressed(BTN.Start)) setPracticeMenu(false);
@@ -839,7 +1049,7 @@ function padFrame(dt: number): void {
   if (`${state}|${padLayer()?.id}` !== before) pad.swallow();
 }
 
-// Phones and tablets watch the bots, and play once a controller is connected (body.pad).
+// Touch and controller input are both available on phones.
 document.body.classList.toggle('touch', TOUCH);
 if (autoplay) startWatch('first');
 // ?watch: straight into watch mode (the map designer's "Watch bots").
@@ -848,28 +1058,18 @@ else if (params.has('watch')) startWatch();
 // Resize before applySettings so Post allocates its render targets once at the actual viewport size.
 resize();
 applySettings();
-// PWA: the service worker (dist/sw.js, built by vite.config.ts) caches the game for offline play and install.
-// A new release installs in the background (and drops the old cache); the next launch runs it. Checking on
-// start and whenever the app comes back to the front matters for an installed app that stays open for days.
-// Service worker omitted when bundled inside Fresnel Engine's multi-demo hub.
-if (false && 'serviceWorker' in navigator) {
-  addEventListener('load', () => {
-    navigator.serviceWorker
-      .register(`${import.meta.env.BASE_URL}sw.js`)
-      .then((reg) => {
-        const check = () => reg.update().catch(() => {});
-        check();
-        document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && check());
-      })
-      .catch(() => {});
-  });
-}
-
 function frame(now: number): void {
   const frameMs = Math.max(0, now - last);
   const dt = Math.min(0.1, frameMs / 1000);
   last = now;
   roadmapCapture?.recordFrame(frameMs);
+  // The opaque briefing uses a static backdrop. Keep controller navigation live without
+  // simulating an unseen match or submitting scene draws while the pilot sets up.
+  if (state === 'menu' && !devProxy.isOpen) {
+    padFrame(dt);
+    requestAnimationFrame(frame);
+    return;
+  }
   const clk = devProxy.clock;
   overlays?.begin(now);
   devProxy.frame(dt);
@@ -885,6 +1085,13 @@ function frame(now: number): void {
   // Vehicles: E / pad X get on or off only with a free one in reach or while riding (else alt-fire / reload).
   const mine = state === 'playing' && me >= 0 ? world.players[me] : null;
   input.canUse = !!mine && mine.alive && (mine.vehicle >= 0 || world.vehicleInReach(mine) !== null);
+  input.touchFrame(
+    state === 'playing' && !world.over && !free,
+    mine,
+    !!world.settings.roles && !room?.active,
+    pad.present && input.padActive,
+    !!mine && mine.vehicle >= 0 && mine.seat === 0 && world.vehicles[mine.vehicle]?.kind === 'apc',
+  );
   // Through whose eyes (first person: viewmodel, own frame hidden).
   const eyesId = free ? -1 : me >= 0 ? me : state === 'watch' && watchView === 'first' ? watchId : -1;
   if (free && me >= 0) {
@@ -893,7 +1100,7 @@ function frame(now: number): void {
     input.pitch = world.players[me].pitch;
   }
 
-  if (state !== 'paused') {
+  if (state !== 'paused' || room?.active) {
     const n = stepsFor(clk, dt);
     for (let i = 0; i < n; i++) {
       let inp: Input | undefined;
@@ -903,12 +1110,14 @@ function frame(now: number): void {
         ownedBuf.length = p.has.length;
         for (let wi = 0; wi < p.has.length; wi++) ownedBuf[wi] = world.usable(p, wi);
         input.owned = ownedBuf;
-        inp = free ? idleInput(p.yaw, p.pitch) : input.sample();
+        inp = free || state === 'paused' ? idleInput(p.yaw, p.pitch) : input.sample();
         // Down: 1-4 pick the role for the next frame (roles.ts).
         if (!p.alive && world.settings.roles && inp.weapon >= 0 && inp.weapon < ROLES.length) pickRole(inp.weapon);
       }
       const simT0 = overlays || roadmapCapture ? performance.now() : 0;
-      match.step(inp);
+      if (room?.active && inp) {
+        if (!room.step(match, inp)) continue;
+      } else match.step(inp);
       if (overlays || roadmapCapture) {
         const simMs = performance.now() - simT0;
         overlays?.simTick(simMs);
@@ -939,6 +1148,16 @@ function frame(now: number): void {
     }
   }
 
+  if (world.over && room?.active && state === 'paused') setState('playing');
+  if (world.over && me >= 0 && state === 'playing' && !document.body.classList.contains('round-end')) {
+    document.body.classList.add('round-end');
+    $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
+    const award = career.record(world, me);
+    $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
+    $('round-actions').classList.remove('hidden');
+    input.enabled = false;
+  }
+
   let view: ViewSpec;
   if (free) view = { mode: 'free', id: -1, yaw: free.yaw, pitch: free.pitch, pos: free.pos };
   else if (me >= 0) view = { mode: 'first', id: me, yaw: input.yaw, pitch: input.pitch };
@@ -947,6 +1166,33 @@ function frame(now: number): void {
     view = { mode: watchView, id: viewId, yaw: p.yaw, pitch: p.pitch };
   } else view = { mode: 'orbit', id: -1, yaw: 0, pitch: 0 };
   overlays?.draw(match, clk.acc / TICK, viewId, dt);
+  const relay = world.relay,
+    beacon = $('relay');
+  beacon.hidden = !relay;
+  if (relay) {
+    const p = world.players[me];
+    const dist = p ? Math.round(Math.hypot(p.pos.x - relay.x, p.pos.z - relay.z)) : 0;
+    const status =
+      relay.owner === -2
+        ? 'Contested'
+        : relay.owner === -1
+          ? 'Capture'
+          : relay.owner === 0
+            ? 'Local 9'
+            : 'Cassius';
+    const bearing = p ? p.yaw - Math.atan2(p.pos.x - relay.x, p.pos.z - relay.z) : 0;
+    const arrow = dist > 7 ? '↑↗→↘↓↙←↖'[((Math.round((4 * bearing) / Math.PI) % 8) + 8) % 8] + ' ' : '';
+    const label =
+      arrow +
+      'ABC'[relay.index] +
+      ' · ' +
+      status +
+      (dist > 7 ? ' ' + dist + 'm' : '') +
+      ' / ' +
+      relay.remaining +
+      's';
+    if (beacon.textContent !== label) beacon.textContent = label;
+  }
   if (stormFront) renderer.setBayWeather(stormFront.advance(state === 'paused' ? 0 : gdt));
   const renderT0 = roadmapCapture ? performance.now() : 0;
   renderer.render(clk.acc / TICK, view, gdt);
@@ -964,7 +1210,12 @@ function frame(now: number): void {
   audio.listener.yaw = cam.rotation.y;
   const active = state === 'playing' || state === 'watch';
   if (state !== 'menu') {
-    hud.update(world, viewId >= 0 ? world.players[viewId] : null, gdt, input.board || (state === 'watch' && showBoard));
+    hud.update(
+      world,
+      viewId >= 0 ? world.players[viewId] : null,
+      gdt,
+      input.board || (state === 'watch' && showBoard),
+    );
     hud.root.classList.toggle('chase', state === 'watch' && watchView === 'chase');
     callouts.update(world, viewId, gdt);
     const pr = practice();
@@ -982,28 +1233,62 @@ requestAnimationFrame(frame);
 
 // For tools/shot.mjs and debugging in the console.
 (window as unknown as { __tether: unknown }).__tether = {
-  get match() { return match; },
+  get room() {
+    return room?.report();
+  },
+  get match() {
+    return match;
+  },
   renderer,
   input,
   dev: devProxy,
   tuning: { getValue, setValue, diffTuning },
   ...(roadmapCapture ? { roadmapCapture } : {}),
-  ...(bayWeather ? {
-    bayWeather: {
-      enabled: bayWeather.enabled,
-      front: Boolean(stormFront),
-      requested: { hour: bayWeather.hour, rain: bayWeather.rain, wetness: bayWeather.wetness, mode: bayWeather.mode },
-      get elapsed() { return stormFront ? stormFront.elapsed : 0; },
-      get phase() { return stormFront ? stormFront.current.phase : 0; },
-      get mode() { return stormFront ? stormFront.current.mode : bayWeather.mode; },
-      get hour() { return renderer.sky.hour; },
-      get rain() { return renderer.sky.rain; },
-      get wetness() { return stormFront ? stormFront.current.wetness : bayWeather.wetness; },
-      get precipitation() { return renderer.precipitationCount; },
-      get cloudCoverage() { return renderer.sky.cloudCoverage; },
-      get sunIntensity() { return renderer.sky.sunIntensity; },
-      get hemiIntensity() { return renderer.sky.hemiIntensity; },
-      get shadowIntensity() { return renderer.sky.sun.shadow.intensity; },
-    },
-  } : {}),
+  ...(bayWeather
+    ? {
+        bayWeather: {
+          enabled: bayWeather.enabled,
+          front: Boolean(stormFront),
+          requested: {
+            hour: bayWeather.hour,
+            rain: bayWeather.rain,
+            wetness: bayWeather.wetness,
+            mode: bayWeather.mode,
+          },
+          get elapsed() {
+            return stormFront ? stormFront.elapsed : 0;
+          },
+          get phase() {
+            return stormFront ? stormFront.current.phase : 0;
+          },
+          get mode() {
+            return stormFront ? stormFront.current.mode : bayWeather.mode;
+          },
+          get hour() {
+            return renderer.sky.hour;
+          },
+          get rain() {
+            return renderer.sky.rain;
+          },
+          get wetness() {
+            return stormFront ? stormFront.current.wetness : bayWeather.wetness;
+          },
+          get precipitation() {
+            return renderer.precipitationCount;
+          },
+          get cloudCoverage() {
+            return renderer.sky.cloudCoverage;
+          },
+          get sunIntensity() {
+            return renderer.sky.sunIntensity;
+          },
+          get hemiIntensity() {
+            return renderer.sky.hemiIntensity;
+          },
+          get shadowIntensity() {
+            return renderer.sky.sun.shadow.intensity;
+          },
+        },
+      }
+    : {}),
 };

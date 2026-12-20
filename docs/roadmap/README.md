@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC1 developer guide
+# Fresnel 9.0 RC2 developer guide
+
+[9.0 RC2 · TETHER orbital deployment](tether.md)
 
 [9.0 RC1 · Engine showcase and package checks](release9.md)
 

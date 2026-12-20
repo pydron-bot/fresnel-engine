@@ -6,12 +6,12 @@ import type { GameMap, MapBox } from '../sim/map.ts';
 import { OBJECTIVES } from '../sim/assault.ts';
 import { lerp } from '../sim/math.ts';
 import { ADS, PISTOL, T, THROW, W, WEAPONS } from '../sim/weapons.ts';
-import { ROLE_TUNING } from '../sim/roles.ts';
+import { ROLE_TUNING, usesDuplex } from '../sim/roles.ts';
 import { CROUCH_HEIGHT, HEIGHT } from '../sim/physics.ts';
 import type { GameEvent, Player, World } from '../sim/world.ts';
 import { dressMap } from '../kit/dress.ts';
 import { art, artReady, loadArt, mapKit, materialsNamed, type ArtName } from './assets.ts';
-import { animateFrame, animFire, animHit, animReset } from './frameanim.ts';
+import { animateFrame, animFire, animHit, animReset, ViewSway } from './frameanim.ts';
 import { buildFrame, buildPickup, buildThrowable, buildViewWeapons, PICKUP_GLOW, TEAM_COLORS, type FrameModel, type ViewWeapon } from './models.ts';
 import { concrete, container, grating, ground, hazard, softDot, steelPanels } from './textures.ts';
 import { heightAt, terrainMax, type Terrain } from '../sim/terrain.ts';
@@ -23,7 +23,9 @@ import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
+import { OrbitalBackdrop } from './orbit.ts';
 import { Skyline } from './sky.ts';
+import { RelayBeacon } from './relayBeacon.ts';
 
 export interface ViewSpec {
   /** 'first': through a frame's eyes. 'chase': behind a frame. 'orbit': slow fly-around (menus). 'free': dev free camera at `pos`. */
@@ -199,6 +201,7 @@ export class Renderer {
   private chaseInit = false;
   private chaseId = -1;
   private lastWeapon = -1;
+  private readonly sway = new ViewSway();
   private spineBlink = 0;
   /** Killcam: zoom towards the killer while the link is severed (0..1). */
   private killZoom = 0;
@@ -216,7 +219,9 @@ export class Renderer {
   private ragdolls: TetherDmsRagdollPool;
   /** The chase camera's distance behind a vehicle (eased in when a wall is close). */
   private rideCamD = 6;
+  private orbit: OrbitalBackdrop | null = null;
   private skyline: Skyline | null = null;
+  private beacon?: RelayBeacon;
   private size = { w: 1280, h: 720 };
   fov = 75;
   /** Look-speed scale for the current ADS zoom (1 at the hip; main.ts hands it to the input). */
@@ -228,10 +233,17 @@ export class Renderer {
     const camera = new THREE.PerspectiveCamera(75, 16 / 9, 0.04, 900);
     camera.rotation.order = 'YXZ';
     scene.add(camera);
+    const bay = new URLSearchParams(location.search).get('bay') === '1';
     const pipeline = await GamePipeline.create(scene, camera, {
       renderer: { rendererParams: { canvas, antialias: false } },
       container: null,
-      bloomStrength: 0.35,
+      bloomStrength: 0.29,
+      // A hand-lit refinery skyline and camera-relative orbit replace terrestrial aerial perspective.
+      settings: bay ? { lens:false } : {
+        lens:false, fog:false, froxelFog:false, farFog:false, godrays:false, flare:false,
+        localTonemap:'off', autoExposure:false, toneMap:'Neutral', exposure:1.04
+      },
+      maxPixelRatioByTier:{phone:1.15,low:1.25,medium:1.5,high:1.75,ultra:2},
       exposure: 1.05,
       onFatal: (m) => {
         document.body.insertAdjacentHTML(
@@ -242,14 +254,16 @@ export class Renderer {
     });
     const isPhone = pipeline.tier === 'phone';
     const sky = new GameSky(scene, pipeline, {
-      hour: 16.85,
-      clouds: !isPhone,
+      hour: bay ? 16.85 : 17.2,
+      clouds: bay && !isPhone,
+      autoExposure: bay,
       cloudCoverage: 0.36,
       shadowMapSize: isPhone ? 0 : pipeline.tier === 'high' || pipeline.tier === 'ultra' ? 2048 : 1024,
     });
-    sky.sunIntensity = 1.15;
-    sky.hemiIntensity = 1.25;
-    sky.envIntensity = 1.1;
+    sky.sunIntensity = bay ? 1.15 : 0.96;
+    sky.hemiIntensity = bay ? 1.25 : 1.05;
+    sky.envIntensity = bay ? 1.1 : 0.73;
+    sky.atmosphere.skyMesh.visible = bay;
     return new Renderer(pipeline, sky, scene, camera, world);
   }
 
@@ -285,24 +299,42 @@ export class Renderer {
     this.vehicleFx = new VehicleFx(this.scene);
     this.ragdolls = new TetherDmsRagdollPool(this.scene, (x, z) => (this.world.map.terrain ? heightAt(this.world.map.terrain, x, z) : 0));
     this.scene.add(this.particleGroup);
+    this.resetFlashLights();
+    // The GLB art streams in after the first frames: swap it in when it lands.
+    if (!artReady()) void loadArt().then(() => this.refreshArt());
+  }
+
+  private resetFlashLights(): void {
+    for (const { light } of this.flashLights) {
+      light.removeFromParent();
+      light.dispose();
+    }
+    this.flashLights.length = 0;
     // Keep 2 pooled blast/muzzle flash lights on desktop; on phones use zero dynamic PointLights
     // so WebGPU/Metal never recompiles unclustered forward PBR shaders with extra light loops.
-    const flashCount = this.pipeline.tier === 'phone' ? 0 : 2;
+    const flashCount = this.currentQuality === 'low' ? 0 : 2;
     for (let i = 0; i < flashCount; i++) {
       const light = new THREE.PointLight(0xffa040, 0, 18, 1.5);
       this.scene.add(light);
       this.flashLights.push({ light, life: 0, max: 1, peak: 0 });
     }
-    // The GLB art streams in after the first frames: swap it in when it lands.
-    if (!artReady()) void loadArt().then(() => this.refreshArt());
+  }
+
+  private releaseFrames(): void {
+    for (const frame of this.frames) {
+      if (!frame) continue;
+      frame.root.removeFromParent();
+      // Plate and trim are per-frame clones. Their maps and the rest of the GLB are shared.
+      for (const material of frame.mats) material.dispose();
+    }
+    this.frames = [];
   }
 
   /** Rebuild everything that has GLB art (the level, frames, viewmodels). */
   private refreshArt(): void {
     if (this.disposed || this.pipeline.failed) return; // a renderer that was thrown away (map designer preview)
     this.buildLevel();
-    for (const f of this.frames) if (f) this.scene.remove(f.root);
-    this.frames = [];
+    this.releaseFrames();
     for (const p of this.world.players) this.addFrame(p);
     this.buildViewmodels();
   }
@@ -324,15 +356,19 @@ export class Renderer {
 
   /** The map's meshes, decor and pickups (replacing any built before). */
   private buildLevel(): void {
+    const retired = new Set<THREE.Material>();
     for (const o of this.levelObjs) {
       this.scene.remove(o);
       // Free what this renderer made; GLB geometry and textures are shared, so leave those.
       o.traverse((c) => {
         const m = c as THREE.Mesh;
+        if (m instanceof THREE.InstancedMesh) m.dispose();
         if (!m.isMesh || m.userData.art) return;
         if (!m.userData.sharedGeo) m.geometry.dispose();
         if (m.userData.sharedMaterial) return;
         for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+          if (retired.has(mat)) continue;
+          retired.add(mat);
           if (!m.userData.sharedTexture) (mat as THREE.MeshStandardMaterial).map?.dispose();
           mat.dispose();
         }
@@ -671,8 +707,7 @@ export class Renderer {
 
   /** Point at a new World (new match) without rebuilding the static scene. */
   setWorld(world: World): void {
-    for (const f of this.frames) this.scene.remove(f.root);
-    this.frames = [];
+    this.releaseFrames();
     for (const m of this.projMeshes.values()) this.scene.remove(m);
     this.projMeshes.clear();
     for (const d of this.debris) this.scene.remove(d.mesh);
@@ -725,6 +760,12 @@ export class Renderer {
     const tier = q === 'low' ? 'phone' : q;
     this.sky.setShadowMapSize(tier === 'phone' ? 0 : tier === 'high' ? 2048 : 1024);
     this.pipeline.setQuality(tier);
+    for (const light of this.lightObjs) light.removeFromParent();
+    this.lightObjs.length = 0;
+    this.resetFlashLights();
+    this.buildLights();
+    this.fitFog();
+    this.refreshArt();
     this.pipeline.invalidate();
   }
 
@@ -764,7 +805,7 @@ export class Renderer {
   /** Motion blur strength, 0 (off) … 1. */
   setMotionBlur(s: number): void {
     this.blur = Math.max(0, Math.min(1, s));
-    if (this.pipeline.tier !== 'phone') this.pipeline.setMotionBlur(this.blur);
+    if (this.pipeline.tier !== 'phone') this.pipeline.setMotionBlur(this.blur * 0.34);
   }
 
   resize(w: number, h: number): void {
@@ -778,6 +819,10 @@ export class Renderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseFrames();
+    this.orbit?.dispose();
+    this.skyline?.dispose();
+    this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
     this.pipeline.dispose();
@@ -786,6 +831,10 @@ export class Renderer {
   async release(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseFrames();
+    this.orbit?.dispose();
+    this.skyline?.dispose();
+    this.beacon?.dispose();
     this.stormRain?.dispose();
     this.stormRain = null;
     await this.pipeline.release();
@@ -801,7 +850,14 @@ export class Renderer {
       this.scene.remove(this.skyline.group);
       this.skyline.dispose();
     }
-    this.skyline = new Skyline(this.dot, diag / 2 + 45, TOUCH);
+    this.orbit?.dispose();
+    this.orbit = null;
+    if (!this.sky.atmosphere.skyMesh.visible) {
+      this.orbit = new OrbitalBackdrop(this.currentQuality === 'high');
+      this.scene.add(this.orbit.group);
+      this.scene.fog = new THREE.FogExp2(0x7192ad, 0.47 / Math.max(95,diag));
+    }
+    this.skyline = new Skyline(this.dot, diag / 2 + 45, this.currentQuality === 'low');
     this.scene.add(this.skyline.group);
   }
 
@@ -831,11 +887,11 @@ export class Renderer {
     // edge trims, docs/ASSETS.md) and the grey-box procedural textures are skipped entirely.
     const kit = mapKit();
     if (kit) {
-      const dressed = dressMap(this.world.map, kit, { skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b), teamOf: (t) => this.endTeam(t) });
+      const dressed = dressMap(this.world.map, kit, { detailed: this.currentQuality === 'high', skip: (b) => (b.kind === 'hauler' && carts) || isTerrainEdge(this.world.map, b), teamOf: (t) => this.endTeam(t) });
       dressed.traverse((c) => {
         // Trim geometry and every kit texture are shared: don't let buildLevel dispose them.
         if ((c as THREE.InstancedMesh).isInstancedMesh) c.userData.art = true;
-        else c.userData.sharedMaterial = true;
+        else c.userData.sharedTexture = true;
       });
       this.addLevel(dressed);
     } else {
@@ -1081,7 +1137,7 @@ export class Renderer {
   }
 
   private addFrame(p: Player): void {
-    const f = buildFrame(p.team);
+    const f = buildFrame(p.team, this.currentQuality === 'high');
     this.scene.add(f.root);
     this.frames[p.id] = f;
   }
@@ -1262,7 +1318,8 @@ export class Renderer {
           const to = new THREE.Vector3(e.to.x, e.to.y, e.to.z);
           // A ricochet dart's second leg starts at the wall it bounced off, not the gun.
           if (e.weapon === W.Smg && e.alt && Math.hypot(e.from.x - p.pos.x, e.from.z - p.pos.z) > 1.5) from = new THREE.Vector3(e.from.x, e.from.y, e.from.z);
-          if (e.weapon === W.Carbine) this.beam(from, to, p.team === 0 ? 0x4fc8ff : 0xff5a3a, 0.035, 0.07);
+          if (e.weapon === W.Carbine && w.settings.roles && usesDuplex(p)) this.beam(from, to, 0xffbc3a, 0.028, 0.09);
+          else if (e.weapon === W.Carbine) this.beam(from, to, p.team === 0 ? 0x4fc8ff : 0xff5a3a, 0.035, 0.07);
           else if (e.weapon === W.Smg) this.beam(from, to, e.alt ? 0xe8ff60 : 0xa8ff50, 0.018, e.alt ? 0.1 : 0.05);
           else if (e.weapon === W.Rail) this.railTrail(from, to, e.alt);
           else if (e.weapon === W.Pistol) this.beam(from, to, 0x9fe8ff, e.alt ? 0.025 : 0.03, e.alt ? 0.06 : 0.12);
@@ -1422,7 +1479,8 @@ export class Renderer {
           const f = this.frames[e.victim];
           if (f) {
             f.flash = 1;
-            animHit(f.anim, e.damage, e.head);
+            const source = w.players[e.attacker];
+            animHit(f.anim, e.damage, e.head, source ? { x: source.pos.x - v.pos.x, z: source.pos.z - v.pos.z, yaw: v.yaw } : undefined);
           }
           if (e.victim !== viewId) {
             const c = w.center(v);
@@ -1516,6 +1574,14 @@ export class Renderer {
   render(alpha: number, view: ViewSpec, dt: number): void {
     this.time += dt;
     const w = this.world;
+    if (w.relay) {
+      if (!this.beacon) {
+        this.beacon = new RelayBeacon();
+        this.scene.add(this.beacon.group);
+      }
+      this.beacon.group.visible = true;
+      this.beacon.update(w.relay, this.time);
+    } else if (this.beacon) this.beacon.group.visible = false;
     const me = view.mode === 'first' ? w.players[view.id] : null;
 
     // Frames.
@@ -1543,6 +1609,7 @@ export class Renderer {
           vel: ride ? { x: 0, y: 0, z: 0 } : p.vel,
           yaw: ride ? ride.yaw : p.yaw,
           pitch: ride ? 0 : p.pitch,
+          ads: ride ? 0 : p.ads,
           onGround: ride ? true : p.onGround,
           crouch: ride ? 1 : (HEIGHT - p.height) / (HEIGHT - CROUCH_HEIGHT),
           sliding: p.slideT > 0,
@@ -1555,8 +1622,14 @@ export class Renderer {
       if (f.shield.visible) (f.shield.material as THREE.MeshBasicMaterial).opacity = 0.1 + 0.08 * Math.sin(this.time * 6) + p.shield / 900;
       f.flash = Math.max(0, f.flash - dt * 6);
       for (const m of f.mats) {
-        m.emissive.setRGB(f.flash, f.flash * 0.9, f.flash * 0.8);
-        m.emissiveIntensity = f.flash > 0 ? 1 : 0;
+        if (f.flash > 0) {
+          m.emissive.setRGB(f.flash, f.flash * 0.9, f.flash * 0.8);
+          m.emissiveIntensity = 1;
+        } else {
+          // Restore the team accent after the hit or thermal override ends.
+          m.emissive.setHex(TEAM_COLORS[p.team].light);
+          m.emissiveIntensity = m.name === 'trim' ? 0.14 : 0.045;
+        }
       }
       (f.spineLight.material as THREE.MeshStandardMaterial).emissiveIntensity = 1 + Math.sin(this.time * 5 + p.id) * 0.8;
       if (me && me.alive && me.weapon === W.Rail && me.ads > 0.5 && p.team !== me.team) {
@@ -1769,13 +1842,21 @@ export class Renderer {
     }
     cam.updateMatrixWorld();
 
+    this.orbit?.update(cam, this.time);
     this.skyline?.update(dt, this.time);
     // Rail Rifle optics: through the scope, no gun in the way.
     const gun = !!me && me.alive && me.vehicle < 0 && !(me.weapon === W.Rail && me.ads > 0.6);
     this.vmRoot.visible = gun;
     if (gun) this.updateViewmodel(me!, dt);
+    else this.sway.reset();
     if (this.disposed || this.pipeline.failed) return;
     this.sky.update(cam.position, dt);
+    if (this.orbit) {
+      this.sky.hemi.color.setHex(0x93c9ff);
+      this.sky.hemi.groundColor.setHex(0x655a61);
+      this.sky.hemi.intensity = 1.52;
+      this.sky.sun.color.setHex(0xffbb83);
+    }
     if (this.bayWeather) applyBayWeatherAfterSky(this.sky, this.bayWeather);
     if (this.stormRain && this.bayWeather) {
       const wind = 1.4 + this.bayWeather.rain * 2.4;
@@ -1794,6 +1875,7 @@ export class Renderer {
     if (me.onGround) this.bobPhase += dt * sp * 1.1;
     // Aiming pulls the gun in to the centre line and steadies the bob.
     const ads = easeAds(me.ads);
+    this.sway.update(me.yaw, me.pitch, ads, dt);
     const bob = (me.onGround ? Math.min(1, sp / 9) : 0) * (1 - 0.85 * ads);
     this.recoil = Math.max(0, this.recoil - dt * 6);
     const switching = Math.max(0, me.switchT) / 0.22;
@@ -1802,11 +1884,11 @@ export class Renderer {
     const reload = me.weapon === W.Pistol && me.reloadT > 0 ? Math.sin((1 - me.reloadT / PISTOL.reload) * Math.PI) : 0;
     // Blade: a quick slash across (alternating sides), or a straight thrust for the lunge.
     this.swingT += dt;
-    let sx = 0;
-    let sy = 0;
+    let sx = this.sway.x * 0.018;
+    let sy = -this.sway.y * 0.013;
     let sz = 0;
     let rx = 0;
-    let rz = 0;
+    let rz = -this.sway.x * 0.067;
     if (me.weapon === W.Blade && this.swingT < 0.3) {
       const u = this.swingT / 0.3;
       const arc = Math.sin(u * Math.PI);
@@ -1851,7 +1933,10 @@ export class Renderer {
     this.muzzleT -= dt;
     this.muzzleFlash.visible = this.muzzleT > 0;
     if (this.muzzleFlash.visible) {
+      // The flash is also a child of vmRoot. Its placement must be local to that scaled group.
       vw.muzzle.getWorldPosition(this.muzzleFlash.position);
+      this.vmRoot.worldToLocal(this.muzzleFlash.position);
+      this.muzzleFlash.material.color.set(this.world.settings.roles && usesDuplex(me) ? 0xffab27 : 0xffd27a).multiplyScalar(HDR);
       this.muzzleFlash.material.rotation = Math.random() * Math.PI;
       this.muzzleFlash.scale.setScalar(me.weapon === W.Carbine ? 0.18 : me.weapon === W.Pistol || me.weapon === W.Smg ? 0.2 : 0.35);
     }

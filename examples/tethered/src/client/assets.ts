@@ -7,6 +7,7 @@
 declare const __VERSION__: string;
 
 import * as THREE from 'three/webgpu';
+import { TETHER_ASSETS } from '../assetBase.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { loadKit, type Kit } from '../kit/dress.ts';
 
@@ -66,7 +67,7 @@ export function loadArt(): Promise<void> {
     return (loading = Promise.resolve());
   }
   const loader = new GLTFLoader();
-  const base = '../assets/tethered/';
+  const base = TETHER_ASSETS;
   // The map kit (baked surfaces + edge trims, src/kit/dress.ts): half-resolution
   // textures on touch devices. `?kit=0` keeps the old box textures.
   const kitOff = new URLSearchParams(location.search).get('kit') === '0';

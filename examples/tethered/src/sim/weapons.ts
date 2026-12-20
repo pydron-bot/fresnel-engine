@@ -125,6 +125,17 @@ export const THROW = {
 };
 
 
+/** Two separate 60 Hz hitscans per burst. The second uses the aim at the instant it fires. */
+export const DUPLEX = {
+  interval: 3 / 60,
+  cycle: 14 / 60,
+  damage: 11,
+  spread: 0.008,
+  headMult: 1.8,
+  bloom: { add: 0.23, spread: 0.023 },
+  falloff: { start: 28, end: 62, min: 0.55 },
+};
+
 /** Pulse Carbine: full-auto hitscan. Alt: EMP charge (bouncing grenade). */
 export const CARBINE = {
   refire: 0.1,

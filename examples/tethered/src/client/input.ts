@@ -1,4 +1,4 @@
-// Keyboard + mouse (and game controllers, via padFrame) → sim Input. Pointer lock for mouse look.
+// Keyboard, mouse, touch and game controllers → sim Input. Pointer lock for mouse look.
 // Mouse: left fire, right aim down sights (held), middle alt-fire (or E).
 // Dodge: double-tap a direction, or Shift + direction. Crouch is C, never Ctrl
 // (Ctrl+W closes the browser tab).
@@ -6,6 +6,7 @@
 import { clamp, wrapAngle } from '../sim/math.ts';
 import { SPAWN_HAS, W, WEAPONS } from '../sim/weapons.ts';
 import { BTN, dodgeDir, lookRate, turning, type Pad } from './gamepad.ts';
+import { TouchControls, type TouchPlayer } from './touch.ts';
 import { Dodge, idleInput, type Input } from '../sim/world.ts';
 
 const DOUBLE_TAP = 0.25;
@@ -35,7 +36,42 @@ export class InputState {
   private lastWeapon = 0;
   currentWeapon = 0;
   scoreboard = false;
-  enabled = false;
+  private live = false;
+  private touch?: TouchControls;
+  touchEnabled = false;
+  leftHanded = false;
+  onTouchPause: () => void = () => {};
+  get touchActive(): boolean {
+    return this.touch?.visible ?? false;
+  }
+  get enabled(): boolean {
+    return this.live;
+  }
+  set enabled(on: boolean) {
+    this.live = on;
+    if (!on) this.touch?.hide();
+  }
+
+  /** Called after the game resolves the current seat and world interaction prompt. */
+  touchFrame(live: boolean, player: TouchPlayer | null | undefined, roles: boolean, padActive: boolean, deployable = true): void {
+    if (!live || !this.enabled || !this.touchEnabled || !player) {
+      this.touch?.hide();
+      return;
+    }
+    this.touch ??= new TouchControls(
+      this.target,
+      () => { this.padActive = false; },
+      () => this.onTouchPause(),
+      (x, y) => this.touchLook(x, y),
+    );
+    this.touch.frame(player, roles, padActive, this.leftHanded, this.canUse, deployable);
+  }
+
+  private touchLook(x: number, y: number): void {
+    const scale = this.sensitivity * this.aimScale;
+    this.yaw = wrapAngle(this.yaw - x * scale);
+    this.pitch = clamp(this.pitch - y * scale * (this.invertY ? -1 : 1), -1.5, 1.5);
+  }
   private skipMoves = 0;
   /** Your frame is down in a match with roles: D-pad ← → pick the next role (main.ts) instead of weapons. */
   downed = false;
@@ -55,7 +91,7 @@ export class InputState {
       this.buttons = 0;
     });
     target.addEventListener('mousedown', (e) => {
-      if (!this.enabled) return;
+      if (!this.enabled || this.touchActive) return;
       this.padActive = false;
       this.buttons |= 1 << e.button;
       e.preventDefault();
@@ -114,6 +150,10 @@ export class InputState {
    */
   padFrame(pad: Pad, dt: number, live = true): void {
     const P = this.pad;
+    if (live && this.touch?.visible) {
+      const delta = this.touch.state.turn(dt);
+      this.touchLook(delta.x, delta.y);
+    }
     if (!live || !this.enabled || !pad.present) {
       P.mx = P.mz = 0;
       P.fire = P.alt = P.ads = P.jump = P.crouch = P.reload = P.throw = P.throwAlt = P.board = false;
@@ -150,10 +190,11 @@ export class InputState {
 
   /** Scores held (Tab, or Back on a controller). */
   get board(): boolean {
-    return this.scoreboard || (this.enabled && this.pad.board);
+    return this.scoreboard || (this.enabled && (this.pad.board || !!this.touch?.state.board));
   }
 
   lock(): void {
+    if (this.touchEnabled) return;
     // Returns a promise in newer browsers; a refusal (e.g. too soon after Esc) just means click again.
     const r = this.target.requestPointerLock?.() as unknown as Promise<void> | undefined;
     r?.catch?.(() => {});
@@ -242,6 +283,7 @@ export class InputState {
     this.abilityQueued = false;
     inp.use = this.useQueued;
     this.useQueued = false;
+    if (this.touch?.visible) this.touch.state.sample(inp, (direction) => this.cycleWeapon(direction));
     if (this.weaponQueued >= 0) {
       if (this.weaponQueued !== this.currentWeapon) this.lastWeapon = this.currentWeapon;
       inp.weapon = this.weaponQueued;
@@ -251,6 +293,7 @@ export class InputState {
   }
 
   reset(yaw: number): void {
+    this.touch?.clear();
     this.yaw = yaw;
     this.pitch = 0;
     this.keys.clear();

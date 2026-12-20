@@ -3,7 +3,7 @@
 // World runs locally for solo play and on a server later. The renderer reads
 // state and the per-tick `events` list.
 
-import { abilityCooldown, loadoutPrimary, ROLE_TUNING, ROLES, type AbilityKind } from './roles.ts';
+import { abilityCooldown, loadoutPrimary, usesDuplex, ROLE_TUNING, ROLES, type AbilityKind } from './roles.ts';
 import { Assault, boxDist, OBJECTIVES, type AssaultEventKind, type BaseSystem } from './assault.ts';
 import { PICKUP_THROWABLE, PICKUP_WEAPON, type GameMap, type PickupDef, type PickupKind, type SpawnPoint } from './map.ts';
 import {
@@ -44,6 +44,7 @@ import {
   ADS,
   BLADE,
   CARBINE,
+  DUPLEX,
   FALLBACK_ORDER,
   HYDRA,
   MORTAR,
@@ -236,6 +237,8 @@ export interface Player {
   fanning: boolean;
   /** Pulse Carbine spread bloom from sustained fire, 0..1 (CARBINE.bloom). */
   bloom: number;
+  /** Time left to the committed second Duplex shot. Zero means no shot queued. */
+  duplexT: number;
   /** Aim down sights, 0 (hip) .. 1 (fully aimed): see ADS. */
   ads: number;
   /** Arc Blade: time left in a lunge, and its cooldown. */
@@ -465,12 +468,37 @@ export class World {
    * score or time limit, end the match.
    */
   readonly assault: Assault | null;
+  relay?: {x:number;y:number;z:number;index:number;owner:number;remaining:number};
+  private relayTicks = [0,0];
+
+  /** Each uncontested second earns a point. Preserve fractional team progress
+   * across contests, never award time to an empty or contested zone. */
+  private stepRelay(){
+   const points=this.map.relays!;
+   const r=this.relay!;
+   const interval=30*60;
+   const t=this.tick-1;
+   const index=Math.floor(t/interval)%points.length;
+   if(r.index!==index)Object.assign(r,points[index],{index});
+   r.remaining=Math.ceil((interval-t%interval)/60);
+   r.owner=-1;
+   for(const p of this.players){
+    if(!p.alive||Math.abs(p.pos.y-r.y)>3||(p.pos.x-r.x)**2+(p.pos.z-r.z)**2>49)continue;
+    if(r.owner!==-1 && r.owner!==p.team){r.owner=-2;return;}
+    r.owner=p.team;
+   }
+   if(r.owner>=0&&++this.relayTicks[r.owner]===60){
+    this.relayTicks[r.owner]=0;
+    if(++this.score[r.owner]>=this.settings.scoreLimit)this.endMatch();
+   }
+  }
   private nextProj = 1;
   /** Damage × on vehicles for the trace in progress (the APC gun is anti-vehicle). */
   private traceVsVehicle = 1;
 
   constructor(map: GameMap, settings: Partial<MatchSettings> = {}) {
     this.map = map;
+    if(map.relays?.length)this.relay={...map.relays[0],index:0,owner:-1,remaining:30};
     this.col = new Collider(map);
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     this.rng = new Rng(this.settings.seed);
@@ -527,6 +555,7 @@ export class World {
       reloadT: 0,
       fanning: false,
       bloom: 0,
+      duplexT: 0,
       ads: 0,
       lungeT: 0,
       lungeCd: 0,
@@ -595,6 +624,7 @@ export class World {
     if (this.assault) this.stepTurrets(dt);
     this.stepVehicles(dt);
     this.stepPickups(dt);
+    if(this.relay)this.stepRelay();
     if (this.assault) this.assault.step(this, dt);
     else if (this.time >= this.settings.timeLimit) this.endMatch();
     this.stats.process(this);
@@ -667,6 +697,7 @@ export class World {
     p.reloadT = 0;
     p.fanning = false;
     p.bloom = 0;
+    p.duplexT = 0;
     p.ads = 0;
     p.lungeT = 0;
     p.lungeCd = 0;
@@ -898,6 +929,7 @@ export class World {
     }
     if (want >= 0 && want < WEAPONS.length && want !== p.weapon && this.usable(p, want) && p.load === 0 && p.lungeT <= 0) {
       p.weapon = want;
+      p.duplexT = 0;
       p.switchT = WEAPONS[want].draw ?? RULES.switchTime;
       p.refireT = Math.max(p.refireT, 0);
       p.fanning = false;
@@ -909,18 +941,26 @@ export class World {
     if (p.switchT > 0) return;
 
     if (p.weapon === W.Carbine) {
-      if (inp.fire && p.refireT <= 0 && p.ammo[W.Carbine] > 0) {
+      const duplex = this.settings.roles && usesDuplex(p);
+      const pending = duplex && p.duplexT > 0;
+      if (pending) p.duplexT = Math.max(0, p.duplexT - dt);
+      const trigger = pending ? p.duplexT <= 1e-8 : inp.fire && p.refireT <= (duplex ? 1e-8 : 0);
+      if (trigger && p.ammo[W.Carbine] > 0) {
         p.ammo[W.Carbine]--;
-        p.refireT += CARBINE.refire;
+        if (duplex) {
+          if (!pending) p.refireT = DUPLEX.cycle;
+          p.duplexT = !pending && p.ammo[W.Carbine] > 0 ? DUPLEX.interval : 0;
+        } else p.refireT += CARBINE.refire;
         this.fired(p, W.Carbine, false);
-        const b = CARBINE.bloom;
+        const shot = duplex ? DUPLEX : CARBINE;
         const a = ADS.carbine;
-        this.hitscan(p, CARBINE.damage, (CARBINE.spread + p.bloom * b.spread) * adsMult(p, a.spread), CARBINE.headMult, CARBINE.range, 'carbine', 0, W.Carbine, false, CARBINE.falloff);
-        p.bloom = Math.min(1, p.bloom + b.add * adsMult(p, a.bloom));
+        this.hitscan(p, shot.damage, (shot.spread + p.bloom * shot.bloom.spread) * adsMult(p, a.spread), shot.headMult, CARBINE.range, 'carbine', 0, W.Carbine, false, shot.falloff);
+        p.bloom = Math.min(1, p.bloom + shot.bloom.add * adsMult(p, a.bloom));
       }
       const e = CARBINE.emp;
       if (inp.alt && p.empT <= 0 && p.ammo[W.Carbine] >= e.cost) {
         p.ammo[W.Carbine] -= e.cost;
+        p.duplexT = 0;
         p.empT = e.cooldown;
         p.refireT = Math.max(p.refireT, 0.3);
         this.fired(p, W.Carbine, true);
@@ -1601,13 +1641,13 @@ export class World {
     } else if (killer && killer !== victim) {
       killer.kills++;
       // Attack / defend: kills don't move the team score (objectives do).
-      if (!this.assault) this.score[killer.team]++;
+      if (!this.assault && !this.relay) this.score[killer.team]++;
     } else {
       victim.kills--;
-      if (!this.assault) this.score[victim.team]--;
+      if (!this.assault && !this.relay) this.score[victim.team]--;
     }
     this.events.push({ type: 'kill', killer: killer ? killer.id : -1, victim: victim.id, weapon, head });
-    if (!this.assault && (this.score[0] >= this.settings.scoreLimit || this.score[1] >= this.settings.scoreLimit)) this.endMatch();
+    if (!this.assault && !this.relay && (this.score[0] >= this.settings.scoreLimit || this.score[1] >= this.settings.scoreLimit)) this.endMatch();
   }
 
   /** End the match. The winner is the higher score unless given (attack/defend: the stopwatch result). */
@@ -1941,6 +1981,7 @@ export class World {
     else v.gunner = p.id;
     v.team = p.team;
     p.vehicle = v.id;
+    p.duplexT = 0;
     p.seat = seat;
     // Hands on the controls: whatever was in progress stops (a cooking grenade is kept, not thrown).
     p.cookT = -1;

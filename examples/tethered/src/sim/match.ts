@@ -14,6 +14,8 @@ export interface MatchOptions extends Partial<MatchSettings> {
   /** Team the human plays on, or -1 for an all-bot match (spectate / attract mode). */
   humanTeam: number;
   humanName?: string;
+  /** Reserve the first slot on each team for the two LAN operators. */
+  paired?: boolean;
   /** Map id (see MAPS); defaults to the one set with setDefaultMap. */
   map?: string;
   /** Per-team bot skill (balance lab: hard vs normal); defaults to `difficulty` for both. */
@@ -56,6 +58,7 @@ export class Match {
   readonly world: World;
   readonly bots: Bot[] = [];
   readonly human: number;
+  readonly remote: number;
   readonly nav: NavGraph;
   /** Bot radio chatter (flavour only; its own Rng, never touches the fight). */
   readonly radio: Radio;
@@ -72,14 +75,15 @@ export class Match {
     const size = this.world.settings.teamSize;
     const names = [rng.shuffled(UNION_NAMES), rng.shuffled(COMPANY_NAMES)];
     let human = -1;
+    let remote = -1;
     const sizes = opts.teamSizes ?? [size, size];
     // Bot roles: a spread of every role per team (its own Rng, so names and skills don't shift).
     const roleRng = new Rng((opts.seed ?? 1) * 104729 + 3);
     const roles = [0, 1].map((t) => {
       const list = teamRoles(sizes[t], () => roleRng.next());
-      if (t === opts.humanTeam && opts.humanRole !== undefined) {
+      if (opts.paired || (t === opts.humanTeam && opts.humanRole !== undefined)) {
         // The human takes one of their team's slots for their own role.
-        const i = list.indexOf(opts.humanRole as never);
+        const i = list.indexOf((opts.paired ? 0 : opts.humanRole) as never);
         list.splice(i >= 0 ? i : 0, 1);
       }
       return list;
@@ -88,6 +92,14 @@ export class Match {
     for (let i = 0; i < Math.max(...sizes); i++) {
       for (const team of [0, 1]) {
         if (i >= sizes[team]) continue;
+        if (opts.paired && i === 0) {
+          // The server and both clients must add the same players in the same
+          // order. Only the local camera and input ownership differ.
+          const id = this.world.addPlayer(team ? 'Cassius pilot' : 'Union pilot', team, false).id;
+          if (team === opts.humanTeam) human = id;
+          else remote = id;
+          continue;
+        }
         if (human < 0 && team === opts.humanTeam) {
           human = this.world.addPlayer(opts.humanName ?? 'You', team, false, opts.humanRole ?? 0, opts.humanLoadout ?? 0).id;
           continue;
@@ -101,15 +113,17 @@ export class Match {
       }
     }
     this.human = human;
+    this.remote = remote;
     this.radio = new Radio(opts.seed ?? 1);
   }
 
   /** One fixed tick. */
-  step(humanInput?: Input): void {
+  step(humanInput?: Input, remoteInput?: Input): void {
     const inputs: (Input | undefined)[] = [];
     // Dev "freeze bots": brains skipped, frames stand idle.
     if (!this.world.dev.freezeBots) for (const b of this.bots) inputs[b.id] = b.think(TICK);
     if (this.human >= 0) inputs[this.human] = humanInput;
+    if (this.remote >= 0) inputs[this.remote] = remoteInput;
     this.world.step(inputs);
     this.radio.process(this.world);
   }

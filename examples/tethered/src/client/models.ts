@@ -4,6 +4,8 @@
 // doesn't care which it gets).
 
 import * as THREE from 'three/webgpu';
+import { dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
+import { toNodeMaterial } from '../../../../src/webgpu/materials/toNodeMaterial.ts';
 import type { PickupKind } from '../sim/map.ts';
 import { art, materialsNamed, type ArtName } from './assets.ts';
 import { newAnim, type AnimState } from './frameanim.ts';
@@ -56,7 +58,7 @@ export interface FrameModel {
   /** Arm-cannon muzzle (GLB frames only): where third-person shots start. */
   muzzle?: THREE.Object3D;
   /** Flashed white on a hit. */
-  mats: THREE.MeshStandardMaterial[];
+  mats: (THREE.MeshStandardMaterial | THREE.MeshStandardNodeMaterial)[];
   anim: AnimState;
   flash: number;
 }
@@ -80,11 +82,11 @@ const hazardMat = std(0xd9a400, 0.6, 0.2);
  * Repurposed mining machinery: heavy shoulders, piston legs, a sensor-block head
  * and the uplink spine on its back.
  */
-export function buildFrame(team: number): FrameModel {
-  return frameFromArt(team) ?? boxFrame(team);
+export function buildFrame(team: number, rim = false): FrameModel {
+  return frameFromArt(team, rim) ?? boxFrame(team);
 }
 
-function frameFromArt(team: number): FrameModel | null {
+function frameFromArt(team: number, rim: boolean): FrameModel | null {
   const model = art(team === 0 ? 'frame_union' : 'frame_company', ['plate', 'trim']);
   if (!model) return null;
   const get = (n: string) => model.getObjectByName(n);
@@ -124,16 +126,26 @@ function frameFromArt(team: number): FrameModel | null {
   j.elbowR.add(blade);
   const shield = shieldBubble();
   root.add(shield);
-  const mats = [...materialsNamed(model, 'plate'), ...materialsNamed(model, 'trim')];
-  // Subtle team-keyed emissive accent for clear silhouette readability under Fresnel's WebGPU/TSL lighting.
-  const rimCol = new THREE.Color(TEAM_COLORS[team]?.light ?? 0x8cb8ff).lerp(new THREE.Color(0xc8dcff), 0.35);
-  for (const fm of mats) {
-    if (fm.userData._rimPatched) continue;
-    fm.userData._rimPatched = true;
-    fm.emissive.copy(rimCol);
-    fm.emissiveIntensity = 0.08;
-    fm.envMapIntensity = 1.15;
+  const source = [...materialsNamed(model, 'plate'), ...materialsNamed(model, 'trim')];
+  const mats:FrameModel['mats'] = [];
+  // A silhouette signal at grazing angles, preserving the hit flash and thermal overlay.
+  // Replacing the actor's private copies also keeps cloak swaps isolated from other frames.
+  const replacements=new Map<THREE.Material,THREE.Material>();
+  const edgeColor=uniform(new THREE.Color(TEAM_COLORS[team]?.light ?? 0x8cb8ff));
+  for(const old of source){
+    if(!rim){mats.push(old);continue}
+    const mat=toNodeMaterial<THREE.MeshStandardNodeMaterial>(old);
+    const edge=dot(normalView,positionViewDirection).clamp(0,1).oneMinus().pow(3);
+    mat.emissiveNode=materialEmissive.add(edgeColor.rgb.mul(edge).mul(0.47));
+    mat.envMapIntensity=1.13;
+    replacements.set(old,mat);
+    mats.push(mat);
   }
+  if(replacements.size)model.traverse(o=>{
+    if(!(o instanceof THREE.Mesh))return;
+    const replace=(m:THREE.Material)=>replacements.get(m)??m;
+    o.material=Array.isArray(o.material)?o.material.map(replace):replace(o.material);
+  });
   return finishFrame(root, j, { shield, spineLight, blade, muzzle: get('muzzleR'), mats });
 }
 

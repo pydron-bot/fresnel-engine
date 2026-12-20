@@ -204,33 +204,35 @@ export function softDot(): THREE.CanvasTexture {
 /** Banded gas giant hanging in the sky. */
 export function gasGiant(): THREE.CanvasTexture {
   return cached('gasGiant', () => {
-    const W = 512;
-    const H = 256;
+    const W = 1024, H = 384;
     const c = document.createElement('canvas');
     c.width = W;
     c.height = H;
     const ctx = c.getContext('2d')!;
+    const data = ctx.createImageData(W, H);
     const rng = new Rng(21);
-    const bands = ['#b9875a', '#d9b48a', '#8f5f3c', '#c79a6c', '#e3c7a2', '#9a6a45', '#cfa77b'];
-    let y = 0;
-    while (y < H) {
-      const h = rng.range(6, 28);
-      ctx.fillStyle = rng.pick(bands);
-      ctx.fillRect(0, y, W, h);
-      y += h;
+    const waves = new Float32Array(H);
+    for(let j=0;j<H;j++)waves[j]=rng.range(-0.11,0.11);
+    // A periodic belt flow and two shear layers keep the seam continuous at longitude zero.
+    // Three sphere UVs face the viewer at one quarter turn.
+    for(let i=0;i<W;i++){
+      const angle=i/W*Math.PI*2;
+      const a=Math.sin(angle*7), b=Math.sin(angle*19-2*a), d=Math.sin(angle*51+b);
+      for(let j=0;j<H;j++){
+        const lat=j/H, dx=i-311,dy=j-209;
+        const radius=Math.hypot(dx*0.43,dy);
+        const vortex=radius<26?Math.sin(radius*0.52+Math.atan2(dy,dx*0.43)*2)*(26-radius)*0.42:0;
+        const y=j+3.7*Math.sin(angle*3+lat*13)+2.7*a+1.1*b+0.6*d+1.4*Math.sin(lat*114+a+b)+vortex;
+        const v=Math.sin(y*0.116)+0.46*Math.sin(y*0.39+0.5*a)+0.21*Math.cos(y*0.94+b);
+        const mix=THREE.MathUtils.clamp(0.5+v*0.26+waves[Math.abs(Math.floor(y))%H]+rng.range(-0.03,0.03),0,1);
+        const k=(j*W+i)*4;
+        data.data[k]=132+mix*119;
+        data.data[k+1]=63+mix*157;
+        data.data[k+2]=65+mix*127;
+        data.data[k+3]=255;
+      }
     }
-    ctx.filter = 'blur(3px)';
-    ctx.drawImage(c, 0, 0);
-    ctx.filter = 'none';
-    for (let i = 0; i < 300; i++) {
-      ctx.fillStyle = `rgba(255,240,220,${rng.next() * 0.08})`;
-      ctx.fillRect(rng.next() * W, rng.next() * H, rng.range(20, 120), rng.range(1, 3));
-    }
-    // A storm.
-    ctx.fillStyle = 'rgba(150,70,40,0.6)';
-    ctx.beginPath();
-    ctx.ellipse(W * 0.3, H * 0.62, 22, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.putImageData(data,0,0);
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
     return t;

@@ -4,6 +4,12 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## TETHER orbital deployment · 9.0.0-rc.2
+
+[Relay Control](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Offline edition](https://deeek.org/fresnel-engine/tether/index.html)
+
+Play Nightfall Array with touch, controller or mouse. Capture relays, rank up locally and take the standalone edition offline. Private rooms use an optional trusted server with two pilots and bots. [Guide](docs/roadmap/tether.md)
+
 ## Engine showcase and package checks · 9.0.0-rc.1
 
 [Scene gallery](https://deeek.org/fresnel-engine/index.html#field-guide)

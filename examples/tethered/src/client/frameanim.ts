@@ -13,6 +13,7 @@
 //   arms      the cannon arm holds aim (corrected for the lean); the claw arm
 //             braces the cannon while fighting and pumps when sprinting
 
+import { Quaternion, Vector3 } from 'three/webgpu';
 import type { FrameModel } from './models.ts';
 
 /** What the animator needs to know about a frame's owner this render frame. */
@@ -20,6 +21,8 @@ export interface AnimInput {
   vel: { x: number; y: number; z: number };
   yaw: number;
   pitch: number;
+  /** Aim down sights blend. */
+  ads?: number;
   onGround: boolean;
   /** 0 standing .. 1 fully crouched. */
   crouch: number;
@@ -60,6 +63,7 @@ export interface AnimState {
   lastVy: number;
   recoil: Spring;
   rock: Spring;
+  stagger: Spring;
   twist: Spring;
   squash: Spring;
   slash: Spring;
@@ -94,6 +98,7 @@ export function newAnim(): AnimState {
     lastVy: 0,
     recoil: spring(),
     rock: spring(),
+    stagger: spring(),
     twist: spring(),
     squash: spring(),
     slash: spring(),
@@ -177,11 +182,43 @@ export function animFire(s: AnimState, weapon: number, alt: boolean): void {
   s.rock.v += 1.6 * k;
 }
 
-export function animHit(s: AnimState, damage: number, head: boolean): void {
+/** Source offset from the victim in world space and victim yaw. Use a frontal
+ * impulse for self damage, the animation lab or a missing source. */
+export function animHit(s: AnimState, damage: number, head: boolean, source?: { x: number; z: number; yaw: number }): void {
   const k = clamp(damage / 40, 0.25, 1.6) * ANIM.flinch;
-  s.rock.v += 11 * k;
-  s.twist.v += (Math.random() < 0.5 ? -1 : 1) * 7 * k;
-  if (head) s.headSnap.v += 10 * k;
+  let front = 1, side = 0;
+  if (source) {
+    const { x, z, yaw } = source;
+    const distance = Math.hypot(x, z);
+    if (distance > 0.01) {
+      front = (-x * Math.sin(yaw) - z * Math.cos(yaw)) / distance;
+      side = (x * Math.cos(yaw) - z * Math.sin(yaw)) / distance;
+    }
+  }
+  s.rock.v = clamp(s.rock.v + front * 11 * k, -18, 18);
+  s.stagger.v = clamp(s.stagger.v + side * 14 * k, -21, 21);
+  s.twist.v = clamp(s.twist.v + side * 8 * k, -14, 14);
+  if (head) s.headSnap.v = clamp(s.headSnap.v + front * 10 * k, -18, 18);
+}
+
+/** Local weapon inertia only. Never fed into aiming, camera or shot direction. */
+export class ViewSway {
+  private yaw?: number;
+  private pitch = 0;
+  x = 0;
+  y = 0;
+
+  reset() { this.yaw = undefined; this.x = this.y = 0; }
+
+  update(yaw: number, pitch: number, ads: number, dt: number) {
+    if (this.yaw !== undefined && dt > 0) {
+      const weight = (1 - ads * 0.92) * 0.24;
+      this.x = damp(this.x, clamp(wrapPi(yaw - this.yaw) * weight / dt, -1, 1), 14, dt);
+      this.y = damp(this.y, clamp((pitch - this.pitch) * weight / dt, -1, 1), 14, dt);
+    }
+    this.yaw = yaw;
+    this.pitch = pitch;
+  }
 }
 
 /** A respawned frame starts from rest (no landing thump, no leftover lag). */
@@ -190,6 +227,11 @@ export function animReset(s: AnimState): void {
 }
 
 // ------------------------------------------------------------------- animate
+
+// Shared scratch for the cannon solve. The upper arm and elbow flex around local X.
+const shoulder = new Quaternion();
+const aim = new Quaternion();
+const xAxis = new Vector3(1, 0, 0);
 
 export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void {
   const s = f.anim;
@@ -307,6 +349,7 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
   // --- chest
   stepSpring(s.recoil, 320, 24, dt);
   stepSpring(s.rock, 110, 13, dt);
+  stepSpring(s.stagger, 135, 16, dt);
   stepSpring(s.twist, 120, 12, dt);
   stepSpring(s.squash, 95, 12, dt);
   stepSpring(s.slash, 130, 15, dt);
@@ -324,7 +367,7 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
     0.22 * s.lunge;
   lean = clamp(lean, -0.75, 0.5);
   const roll = clamp(
-    -ANIM.strafeLean * clamp(s.side / 9, -1, 1) - s.accS * ANIM.accelRoll + Math.sin(ph) * 0.03 * run * gait,
+    s.stagger.x * 0.21 - ANIM.strafeLean * clamp(s.side / 9, -1, 1) - s.accS * ANIM.accelRoll + Math.sin(ph) * 0.03 * run * gait,
     -0.3,
     0.3,
   );
@@ -347,9 +390,19 @@ export function animateFrame(f: FrameModel, inp: AnimInput, dtIn: number): void 
   );
   f.elbowR.rotation.x = s.recoil.x * 0.16 + Math.abs(s.slash.x) * 0.5;
 
+  // Solve the upper arm in shoulder space. At full ADS the forearm axis
+  // follows actual pitch even during a turn, hit flinch or strafe. Keep recoil.
+  const ads = clamp(inp.ads ?? 0, 0, 1);
+  if (ads > 0) {
+    f.elbowR.rotation.x += 0.28 * ads;
+    aim.setFromAxisAngle(xAxis, Math.PI / 2 + inp.pitch + s.recoil.x * 0.09 - f.elbowR.rotation.x);
+    shoulder.copy(f.body.quaternion).multiply(f.chest.quaternion).invert().multiply(aim);
+    f.armR.quaternion.slerp(shoulder, ads);
+  }
+
   // --- claw arm: braces the cannon while fighting, pumps while sprinting
-  s.pump = damp(s.pump, run * run * (s.aimHold > 0 ? 0 : 1) * grounded * (1 - s.slide), 5, dt);
-  const braceX = 1.3 + s.pitch - chestPitch + bob * 0.8;
+  s.pump = damp(s.pump, run * run * (1 - ads) * (s.aimHold > 0 ? 0 : 1) * grounded * (1 - s.slide), 5, dt);
+  const braceX = 1.3 + lerp(s.pitch, inp.pitch, ads) - chestPitch + bob * 0.8 * (1 - ads);
   const pumpX = 0.15 - Math.sin(ph) * 0.6 * strideSign;
   let lx = lerp(braceX, pumpX, s.pump);
   let lz = lerp(0.5, 0.12, s.pump);

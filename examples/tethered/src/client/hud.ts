@@ -1,7 +1,7 @@
 // DOM heads-up display. Damage reads as signal loss (static, tearing), not blood:
 // you're an operator watching a remote frame's feed.
 
-import { ROLES } from '../sim/roles.ts';
+import { ROLES, usesDuplex } from '../sim/roles.ts';
 import { VEHICLES } from '../sim/vehicles.ts';
 import { W, WEAPONS, CARBINE, PISTOL, BLADE, RULES, SMG, MORTAR, T, THROW, THROWABLES } from '../sim/weapons.ts';
 import { TEAM_NAMES, type GameEvent, type KillWeapon, type Player, type World } from '../sim/world.ts';
@@ -405,7 +405,7 @@ export class Hud {
           this.shBar.style.width = `${me.shield}%`;
         }
         const wd = WEAPONS[me.weapon];
-        const wn = wd.name.toUpperCase();
+        const wn = usesDuplex(me) ? 'DUPLEX CARBINE' : wd.name.toUpperCase();
         if (wn !== this.lastWName) {
           this.lastWName = wn;
           this.wName.textContent = wn;
@@ -662,7 +662,7 @@ export class Hud {
       const rows = world.players
         .filter((p) => p.team === t)
         .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-        .map((p) => `<tr class="${me && p.id === me.id ? 'me' : ''}"><td>${esc(p.name)}${p.bot ? '' : ' ★'}${world.settings.roles ? ` <i class="role">${p.loadout === 1 && ROLES[p.role]?.alt ? 'MRK' : (ROLES[p.role]?.name.slice(0, 3).toUpperCase() ?? '')}</i>` : ''}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`)
+        .map((p) => `<tr class="${me && p.id === me.id ? 'me' : ''}"><td>${esc(p.name)}${p.bot ? '' : ' ★'}${world.settings.roles ? ` <i class="role">${p.loadout === 1 && ROLES[p.role]?.alt ? (ROLES[p.role].key==='support'?'DPX':'MRK') : (ROLES[p.role]?.name.slice(0, 3).toUpperCase() ?? '')}</i>` : ''}</td><td>${p.kills}</td><td>${p.deaths}</td></tr>`)
         .join('');
       return `<div class="team t${t}"><h3><span>${TEAM_NAMES[t]}</span><b>${world.score[t]}</b></h3><table><tr><th>Operator</th><th>K</th><th>D</th></tr>${rows}</table></div>`;
     };

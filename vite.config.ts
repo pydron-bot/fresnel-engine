@@ -1,3 +1,4 @@
+import { tetherRoomVersion } from './scripts/tether-room-version.ts';
 import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
@@ -13,6 +14,9 @@ export default defineConfig({
     transformIndexHtml: {
       order: 'pre',
       handler(html, ctx) {
+        if (ctx.server && ctx.filename === resolve(__dirname, 'examples/index.html')) {
+          return html.replaceAll('./tether/index.html', './tethered/index.html');
+        }
         return ctx.filename === resolve(__dirname, 'examples/studio/index.html')
           ? readFileSync(resolve(__dirname, 'tools/editor/index.html'), 'utf8')
           : html;
@@ -20,7 +24,8 @@ export default defineConfig({
     },
   }],
   define: {
-    __VERSION__: JSON.stringify('0.25.1'),
+    __TETHER_RULES__: JSON.stringify(tetherRoomVersion()),
+    __VERSION__: JSON.stringify(JSON.parse(readFileSync(resolve(__dirname,'examples/tethered/release.json'),'utf8')).version),
     __BUILD__: JSON.stringify(`fresnel-${process.env.VITE_APP_VERSION}`),
   },
   worker: { format: 'es' },

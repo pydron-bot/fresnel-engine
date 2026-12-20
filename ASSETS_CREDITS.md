@@ -68,3 +68,7 @@ file there has no entry.
 ## Fresnel Bay 8.1
 
 The granite, cedar and asphalt base colors in `examples/bay/` were generated with Antigravity Helium for this project and encoded as WebP. Normal and roughness channels are procedural.
+
+## TETHER deployment
+
+`examples/tethered/src/orbit.webp` is original generated key art for this release, created with OpenAI image generation. The in-game ringed planet, atmosphere and orbit effects use the real-time renderer.
