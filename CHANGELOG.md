@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.1
+
+### Engine showcase and package checks
+- Explore seven scenes from rendered previews and test the packed library with strict NodeNext and Bundler imports.
+- Import createReachLayer from fresnel-engine/characters. Studio checks a selected mesh before applying a shader or importing a graph preset. Failed checks preserve the previous preview.
+
 ## 8.23.0
 
 ### Road performance

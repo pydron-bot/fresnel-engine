@@ -10,6 +10,7 @@ export const KIT_FILES = {
   urban: [
     'kits/urban/index.ts',
     'ai/roadGraph.ts',
+    'ai/crowdNavigation.ts',
     'ai/sidewalks.ts',
     'ai/pedestrianAI.ts',
     'ai/traffic.ts',
@@ -70,6 +71,7 @@ export const KIT_FILES = {
     'kits/characters/index.ts',
     'kits/characters/balanceTrial.ts',
     'kits/characters/routeLocomotion.ts',
+    'kits/characters/reach.ts',
     'kits/characters/fallRecovery.ts',
     'assets/characterBatch.ts',
     'assets/humanoid/avatar.ts',

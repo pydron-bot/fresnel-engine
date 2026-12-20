@@ -1,4 +1,6 @@
-# Fresnel 8.23 developer guide
+# Fresnel 9.0 RC1 developer guide
+
+[9.0 RC1 · Engine showcase and package checks](release9.md)
 
 [8.23 · Road performance](frame23.md)
 

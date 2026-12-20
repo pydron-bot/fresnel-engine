@@ -1,0 +1,70 @@
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
+
+const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+const server = process.env.BAY_BASE
+  ? null
+  : await preview({
+      build: { outDir: process.env.BAY_DIST ?? '../dist-demo' },
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('response', (r) => {
+    if (r.status() >= 400) errors.push(r.url() + ' ' + r.status());
+  });
+  await page.goto(process.env.BAY_BASE || server.resolvedUrls.local[0]);
+  await page.waitForSelector('.rel-ver');
+  const badge = await page.locator('.ver').textContent();
+  assert.equal(badge, 'v' + version);
+  assert.ok((await page.locator('.rel-ver').first().textContent()).includes(version));
+  const cards = page.locator('#filmstrip button');
+  assert.equal(await cards.count(), 7);
+  const links = await page.locator('.milestones a').evaluateAll((els) => els.map((a) => a.href));
+  const href = () => page.locator('#field-open').evaluate((a) => a.href);
+  const first = await href();
+  for (const width of [320, 390, 685, 852, 1152]) {
+    await page.setViewportSize({ width, height: 844 });
+    assert.ok(
+      await page.evaluate(() => document.body.scrollWidth <= document.documentElement.clientWidth),
+      'overflow at ' + width,
+    );
+    if (process.env.ROADMAP_SHOTS)
+      await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/gallery-' + width + '.png' });
+  }
+  const opened = new Set();
+  for (let i = 0; i < 7; i++) {
+    const current = await href();
+    assert.ok(links.includes(current), current);
+    opened.add(current);
+    const active = page.locator('#filmstrip [aria-pressed=true]');
+    assert.equal(await active.getAttribute('aria-label'), await page.locator('#field-title').textContent());
+    await page.locator('#field-photo').evaluate((image) => image.decode());
+    const guide = await page.locator('#field-docs').getAttribute('href');
+    assert.ok(readFileSync('docs/roadmap/' + guide.split('/').pop(), 'utf8').length > 100);
+    await page.tap('#field-next');
+  }
+  assert.equal(opened.size, 7);
+  assert.equal(await href(), first);
+  await page.tap('#field-prev');
+  assert.notEqual(await href(), first);
+  await cards.last().press('ArrowRight');
+  assert.equal(await href(), first);
+  await cards.nth(1).tap();
+  assert.ok((await href()).includes('stop=moon'));
+  for (const url of new Set(links)) {
+    const response = await page.request.get(url);
+    assert.ok(response.ok(), url);
+    await response.dispose();
+  }
+  assert.deepEqual(errors, []);
+  console.log(badge, opened.size, 'scenes,', links.length, 'links, 5 viewport widths');
+} finally {
+  await browser.close();
+  await server?.close();
+}

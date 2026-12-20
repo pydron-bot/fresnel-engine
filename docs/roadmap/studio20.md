@@ -25,7 +25,9 @@ Boxes and procedural props support up to 24 nodes. On pine trees, the graph affe
 | Multiply | Two scalars | Scalar |
 | Mix colors | Two colors and a scalar mask | Linear RGB |
 
-Connections use local IDs. Validation covers disconnected branches, forward references, types, cycles, duplicates and bounds. Failed validation leaves the previously compiled material in place. The runtime builds Three.js TSL nodes for WebGPU and WebGL 2. Value-only previews reuse uniforms. Rewiring requires applying the graph. A driver-level shader compilation failure after Apply still requires manual recovery with Undo or a reload.
+Connections use local IDs. Validation covers disconnected branches, forward references, types, cycles, duplicates and bounds. Failed validation leaves the previously compiled material in place. The runtime builds Three.js TSL nodes for WebGPU and WebGL 2. Value-only previews reuse uniforms. Rewiring requires applying the graph. Studio also checks a detached candidate before committing new graph wiring or importing a preset with a graph. The editor keeps the current material and history when compilation, pipeline creation or WebGL linking fails. It resets temporary uniform previews and keeps the graph draft available for correction. This check uses the active editor renderer and its current scene lighting.
+
+The preview reads Three.js r186 backend pipeline status because a completed compilation promise can still represent a failed shader. Test both backends when upgrading Three.js. This check covers the selected mesh in the editor. Whole-project and prefab loading, alternate render passes, streamed instances, later backend changes and device loss are outside its scope.
 
 ```ts
 import { MeshStandardNodeMaterial } from 'three/webgpu';
@@ -72,7 +74,7 @@ A custom host applies rendering changes in `onRule`. Studio Play handles this au
 ## Verification
 
 ```sh
-npm test -- tests/studio20.test.ts tests/studio8.test.ts tests/studioMaterials.test.ts tests/project.test.ts
+npm test -- tests/studioShaderPreview.test.ts tests/studio20.test.ts tests/studio8.test.ts tests/studioMaterials.test.ts tests/project.test.ts
 npx tsc -p tools/editor
 node tools/editor/signals-smoke.mjs --webgpu
 node tools/editor/signals-smoke.mjs --vulkan

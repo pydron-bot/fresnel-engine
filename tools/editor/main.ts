@@ -16,6 +16,7 @@ import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { duplicateSubtree, exportProject, importProject } from '../../src/experimental/project';
 import { exportPrefab, instantiatePrefab } from '../../src/experimental/prefab';
 import { previewSurfaceGraphValues } from '../../src/experimental/shaderMaterial';
+import { checkShaderPreview } from './shaderPreview';
 import { graphPanel } from './graphPanel';
 import { rulePanel } from './rulePanel';
 import { ModelCatalog } from './models';
@@ -767,6 +768,32 @@ async function boot() {
         download(id.replace(/[^a-z0-9_-]+/gi, '-') + '.material.json', data);
         notify('Exported preset ' + id);
       });
+    const previewPart = node.prop ? mesh.children.at(-1) : mesh;
+    const previewGraph = (graph: NonNullable<SceneNode['surface']['shader']>) =>
+      previewPart instanceof T.Mesh &&
+      previewPart.material instanceof T.MeshStandardNodeMaterial &&
+      previewSurfaceGraphValues(previewPart.material, graph);
+    async function verifySurface(surface: SceneNode['surface']) {
+      if (!surface.shader) return true;
+      if (busy || preview || !(previewPart instanceof T.Mesh)) return false;
+      busy = true;
+      const active = [...document.querySelectorAll<HTMLElement>('header,aside,main')].filter(
+        (section) => !section.inert,
+      );
+      for (const section of active) section.inert = true;
+      notify('Checking shader…');
+      try {
+        await checkShaderPreview(renderer, world, camera, previewPart.geometry, surface);
+        return presets.isConnected && !preview;
+      } catch (error) {
+        if (presets.isConnected && node?.surface.shader) previewGraph(node.surface.shader);
+        notify('Shader check failed · Kept prior material');
+        throw Error('Kept prior material · ' + (error instanceof Error ? error.message : String(error)));
+      } finally {
+        for (const section of active) section.inert = false;
+        busy = false;
+      }
+    }
     const importPresetInput = document.createElement('input');
     importPresetInput.type = 'file';
     importPresetInput.accept = '.json,application/json';
@@ -777,6 +804,7 @@ async function boot() {
       try {
         const preset = decodeMaterialPreset(await file.text());
         if (!importPresetInput.isConnected || preview || busy) return;
+        if (!(await verifySurface(preset.surface))) return;
         edit((d) => applyMaterialPreset(d, picks, preset));
         refresh();
         notify('Imported preset ' + preset.id);
@@ -805,16 +833,15 @@ async function boot() {
       );
     const shader = graphPanel(
       node.surface.shader,
-      (graph) =>
+      async (graph) => {
+        if (graph && !previewGraph(graph) && !(await verifySurface({ ...node.surface, shader: graph }))) return;
         syncSurface((target) => {
           if (graph) target.surface.shader = graph;
           else delete target.surface.shader;
-        }),
-      (graph) => {
-        const previewPart = node.prop ? mesh.children.at(-1) : mesh;
-        if (previewPart instanceof T.Mesh && previewPart.material instanceof T.MeshStandardNodeMaterial)
-          previewSurfaceGraphValues(previewPart.material, graph);
+        });
+        notify(graph ? 'Applied shader graph' : 'Removed shader graph');
       },
+      previewGraph,
     );
     panel.append(shader);
     if (signals && node.id === 'Door' && !node.prop) {

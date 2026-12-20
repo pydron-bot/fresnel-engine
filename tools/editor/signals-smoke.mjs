@@ -37,7 +37,7 @@ try {
     }
   });
   page.on('dialog', (d) => d.accept());
-  await page.goto(server.resolvedUrls.local[0] + '?sample=signals' + (gpu ? '' : '&webgl'));
+  await page.goto(server.resolvedUrls.local[0] + '?sample=signals&fresneldev' + (gpu ? '' : '&webgl'));
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Signals'));
   const backend = await page.getAttribute('#perf', 'data-backend');
   assert.equal(backend, gpu ? 'WebGPU' : 'WebGL 2');
@@ -62,11 +62,49 @@ try {
   await field('New shader node').selectOption('checker');
   await page.tap('#graphAdd');
   await field('Paint Mask').selectOption('checker1');
+  const rejectOnce = () =>
+    page.evaluate(() => {
+      const renderer = window.__fresnelPipeline.renderer;
+      const compile = renderer.compileAsync;
+      renderer.compileAsync = async function () {
+        this.compileAsync = compile;
+        throw Error('Injected compiler failure');
+      };
+    });
+  await rejectOnce();
   await page.tap('#graphApply');
+  await page.waitForFunction(() =>
+    document.querySelector('.shader output').textContent.includes('Injected compiler failure'),
+  );
+  assert.equal(await field('Paint Mask').inputValue(), 'checker1');
+  assert.doesNotMatch(await page.textContent('#save'), /\*/);
+  await page.tap('#graphApply');
+  await page.waitForFunction(
+    () =>
+      document.querySelector('#msg').textContent.includes('Applied shader graph') ||
+      document.querySelector('.shader output').classList.contains('invalid'),
+  );
+  assert.equal(await page.textContent('#msg'), 'Applied shader graph', await page.textContent('.shader output'));
   await page.tap('#undo');
   assert.equal(await field('Paint Mask').inputValue(), 'Stripes');
   await page.tap('#redo');
   assert.equal(await field('Paint Mask').inputValue(), 'checker1');
+  const [preset] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Export preset' }).tap(),
+  ]);
+  const file = await preset.path();
+  await rejectOnce();
+  await page.setInputFiles('#props input[type=file]', file);
+  await page.waitForFunction(() =>
+    document.querySelector('#msg').textContent.includes('Injected compiler failure'),
+  );
+  assert.equal(await field('Material preset').inputValue(), '');
+  await page.setInputFiles('#props input[type=file]', file);
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Imported preset'));
+  assert.equal(await field('Material preset').inputValue(), 'Door');
+  await page.tap('#undo');
+  assert.equal(await field('Material preset').inputValue(), '');
   await page.tap('#ruleAdd');
   if (proof) await page.screenshot({ path: proof + '-actions.png' });
   await page.tap('#ruleApply');

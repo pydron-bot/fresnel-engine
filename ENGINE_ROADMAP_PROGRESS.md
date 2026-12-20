@@ -2,6 +2,14 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+[Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
+
+## Engine showcase and package checks · 9.0.0-rc.1
+
+[Scene gallery](https://deeek.org/fresnel-engine/index.html#field-guide)
+
+Explore seven scenes from rendered previews and test the packed library with strict NodeNext and Bundler imports. Release candidate. Device qualification and the remaining roadmap items are tracked in the guide. [Guide](docs/roadmap/release9.md)
+
 ## Road performance · 8.23.0
 
 [Dry road](https://deeek.org/fresnel-engine/bay/index.html?benchmark=dry) · [Wet road](https://deeek.org/fresnel-engine/bay/index.html?benchmark=wet)

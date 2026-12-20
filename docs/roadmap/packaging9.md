@@ -1,0 +1,32 @@
+# 9.0 release candidate · ESM declaration checks
+
+Fresnel ships ECMAScript modules. The root package and seven exported subpaths support TypeScript consumers using `NodeNext` and `Bundler` resolution. The development build uses Three.js r186 and matching `@types/three`. Install Three.js alongside the engine and install its matching declarations as a development dependency in TypeScript projects.
+
+## Verify a local package
+
+Run these commands from a clean checkout with Node.js 24 and npm.
+
+```sh
+npm ci
+npm run build
+npm run test:package
+```
+
+The [consumer check](../../scripts/check-package.mjs) packs the completed library and installs the tarball in a fresh temporary directory. Run it after the build finishes so the tarball contains both JavaScript and declarations. It installs the versions of Three.js, its types and TypeScript recorded in the repository lockfile. If the npm cache is warm, set `npm_config_offline=true` to run without registry access. The command skips package lifecycle scripts and removes the temporary project on exit.
+
+The test compiles a strict TypeScript consumer with library checks enabled, once with `module: NodeNext` and once with `module: ESNext` and `moduleResolution: Bundler`. It then executes both outputs under Node. The consumer imports all eight entry points, compares the engine version to the package version, runs a balance recovery trial and advances a crowd simulation. Rendering still requires the browser checks in the [Bay guide](bay.md).
+
+## Use the installed exports
+
+For a Node ESM project, use a `.mts` file or set `"type": "module"` in the consuming package and use `module: NodeNext`. For Vite, use `module: ESNext` and `moduleResolution: Bundler`.
+
+```ts
+import { ENGINE_VERSION } from 'fresnel-engine';
+import { createBalanceTrial } from 'fresnel-engine/characters';
+
+const trial = createBalanceTrial('recover', 32, Math.PI / 2);
+for (let i = 0; i < 180; i++) trial.update(1 / 60);
+console.log(ENGINE_VERSION, trial.report().status);
+```
+
+The [declaration builder](../../scripts/build-declarations.mjs) reads `tsconfig.build.json`. During declaration emit, TypeScript resolves relative imports, re-exports and inferred import types against the source tree. A reference to a file gains `.js` and a reference to a directory gains `/index.js`. Bare package names stay intact. The compiler emits declaration maps alongside the rewritten declarations. Running plain `tsc -p tsconfig.build.json` bypasses this transform and can cause TS2834 or TS2835 in NodeNext consumers.

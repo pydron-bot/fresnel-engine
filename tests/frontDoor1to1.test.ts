@@ -124,7 +124,11 @@ describe('Curbside front-door UI 1:1 parity', () => {
     const md = readFileSync(resolve(__dirname, '../CHANGELOG.md'), 'utf8');
     const releases = parseChangelogHeadings(md);
     expect(releases.length).toBeGreaterThan(5);
-    expect(releases[0].version).toMatch(/^\d+\.\d+\.\d+$/);
+    const { version } = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8'));
+    expect(releases[0].version).toBe(version);
+    expect(releases[0].version).toMatch(/^\d+\.\d+\.\d+(?:-rc\.\d+)?$/);
+    expect(parseChangelogHeadings('## 9.0.0-rc.1\n### Candidate\n## 8.23.0\n### Stable').map(r => r.version))
+      .toEqual(['9.0.0-rc.1', '8.23.0']);
     expect(releases.some((r) => r.version === '6.10.0')).toBe(true);
     // Unreleased heading must be skipped
     expect(releases.some((r) => /unreleased/i.test(r.version))).toBe(false);

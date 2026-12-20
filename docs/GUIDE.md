@@ -1,11 +1,13 @@
 # Fresnel Engine Developer Guide
 
-[Fresnel Bay in 8.8](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.
+[9.0 release candidate walkthrough](roadmap/release9.md) · [Compiled examples](../tests/docs/release9.ts) · [Package integration](roadmap/packaging9.md)
+
+[Fresnel Bay](roadmap/bay.md) walks through a complete district and its [compiled example](../tests/docs/bay.ts). The [roadmap guide](roadmap/README.md) covers the editor, project files, performance traces, streaming, physics, procedural motion, multiplayer, game examples and DMS.
 
 > Written for 6.10 and updated since: sections added later name the release they arrived in (for example §11.6, 6.17.1).
 > Moving to 7.0? See [MIGRATION_7_0.md](MIGRATION_7_0.md).
 
-Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Version 6 renders with
+Fresnel Engine (`fresnel-engine`) is a TypeScript game runtime and renderer on three.js r186. Fresnel renders with
 three's `WebGPURenderer` and TSL node materials. Where WebGPU is unavailable, the same renderer runs on three's
 WebGL 2 backend. This guide covers how to build a game on it, from setup to verification.
 

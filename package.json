@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "8.23.0",
+  "version": "9.0.0-rc.1",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -60,7 +60,12 @@
     "test:studio": "node tools/editor/smoke.mjs",
     "test:roadmap": "node scripts/roadmap-smoke.mjs",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.examples.json && tsc -p tools/editor",
-    "build": "vite build -c vite.lib.config.ts && tsc -p tsconfig.build.json",
+    "build": "vite build -c vite.lib.config.ts && node scripts/build-declarations.mjs",
+    "test:package": "node scripts/check-package.mjs",
+    "test:relay": "node scripts/bay-relay-test.mjs && node scripts/bay-authority-test.mjs",
+    "test:roads": "node scripts/bay-road-test.mjs",
+    "test:tour": "node scripts/bay-tour-smoke.mjs",
+    "test:showcase": "node scripts/showcase-smoke.mjs",
     "build:demo": "npm run typecheck && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
@@ -75,7 +80,7 @@
     "dms:train:walk": "node scripts/dms-train-walk.mjs",
     "dms:optimize": "node scripts/dms-optimize.mjs",
     "dms:workbench": "node scripts/dms-workbench/server.mjs",
-    "verify": "npm run typecheck && npm test && npm run build && npm run build:demo",
+    "verify": "npm run typecheck && npm test && npm run test:relay && npm run build && npm run test:package && npm run build:demo",
     "prepublishOnly": "npm run verify"
   },
   "peerDependencies": {

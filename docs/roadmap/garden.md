@@ -5,9 +5,11 @@
 The [generator](../../examples/bay/cove.ts) evaluates a height function in metres and uses the same samples to place palm trunks, rocks and succulent roots. Vertex colours darken the intertidal strip, and a mipmapped sand texture wraps over the surface. A vertex shader moves the fronds. The island is decorative and sits outside the walking and driving boundaries. Studio projects retain their authored shoreline.
 
 ```ts
-import { cove } from './cove';
-const island = cove(scene, phone);
-island.update(elapsedSeconds, rainFraction);
+import { Scene } from 'three/webgpu';
+import { cove } from '../../examples/bay/cove';
+const scene = new Scene();
+const island = cove(scene, true); // phone tier
+island.update(1.5, 0.3); // seconds, rain fraction
 island.dispose(); // on unload
 ```
 

@@ -6,7 +6,7 @@
  * `fresnel-engine/webgpu`) via `tsconfig.examples.json`.
  */
 import { describe, expect, it } from 'vitest';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
 import { snippetStoryStateMachine } from './docs/uiAndStory';
@@ -29,10 +29,32 @@ describe('Documentation code snippets (`tests/docs/*.ts`)', () => {
     expect(configFile.error).toBeUndefined();
 
     const parsed = ts.parseJsonConfigFileContent(configFile.config, ts.sys, ROOT);
-    const program = ts.createProgram(snippetFiles, {
-      ...parsed.options,
-      noEmit: true,
-    });
+    // Compile each release-guide block in place so relative file imports resolve as shown.
+    const source = new Map<string, string>();
+    for (const guide of [
+      'garden',
+      'moon',
+      'driving16',
+      'step17',
+      'reach18',
+      'crowd19',
+      'studio20',
+      'stream21',
+      'sync22',
+      'frame23',
+      'release9',
+    ]) {
+      const path = resolve(ROOT, 'docs/roadmap', guide + '.md');
+      const blocks = [...readFileSync(path, 'utf8').matchAll(/^```ts\r?\n([\s\S]+?)^```/gm)];
+      expect(blocks.length, guide).toBeGreaterThan(0);
+      blocks.forEach((block, i) => source.set(path + '.' + (i + 1) + '.ts', block[1]));
+    }
+    const host = ts.createCompilerHost(parsed.options);
+    const read = host.readFile;
+    host.readFile = (file) => source.get(file) ?? read(file);
+    snippetFiles.push(...source.keys());
+    const program = ts.createProgram(snippetFiles, parsed.options, host);
+    for (const name of source.keys()) expect(program.getSourceFile(name), name).toBeDefined();
 
     const diagnostics = ts
       .getPreEmitDiagnostics(program)

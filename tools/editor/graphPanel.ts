@@ -27,7 +27,7 @@ function control(text: string, click: () => void) {
 /** Typed connections by ID allow forward references and touch editing without cable dragging. */
 export function graphPanel(
   initial: SurfaceGraph | undefined,
-  save: (graph?: SurfaceGraph) => void,
+  save: (graph?: SurfaceGraph) => Promise<void>,
   preview: (graph: SurfaceGraph) => void,
 ) {
   const draft = initial ? structuredClone(initial) : starterGraph();
@@ -45,7 +45,16 @@ export function graphPanel(
   const op = document.createElement('select');
   op.setAttribute('aria-label', 'New shader node');
   for (const [id, name] of Object.entries(kinds)) op.add(new Option(name, id));
-  const apply = control('Apply graph', () => save(canonicalGraph(draft)));
+  const apply = control('Apply graph', async () => {
+    status.textContent = 'Checking shader…';
+    status.classList.remove('invalid');
+    try {
+      await save(canonicalGraph(draft));
+    } catch (error) {
+      status.textContent = (error as Error).message;
+      status.classList.add('invalid');
+    }
+  });
   apply.id = 'graphApply';
   function validate() {
     try {

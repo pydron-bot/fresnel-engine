@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.23
+# Fresnel Bay for 9.0 RC1
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -37,6 +37,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 9.0 RC1 | [Engine showcase and package checks](release9.md) | Explore seven scenes from rendered previews and test the packed library with strict NodeNext and Bundler imports. |
 | 8.23 | [Road performance](frame23.md) | Compare dry and wet chase-camera runs with CPU and GPU percentiles, hitches and the slowest 60 frames. |
 | 8.22 | [Relay Lab](sync22.md) | Compare predicted and accepted motion through delay, a large jump and a dropped connection. |
 | 8.21 | [Amber Reach](stream21.md) | Fly over a streamed landscape, inspect the tile budget and jump 4,096 km to test relocation. |
@@ -81,9 +82,9 @@ The district is a scene document. Studio displays authored nodes and colliders. 
 
 ## Compare performance on one device
 
-Open [Phone](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=phone) or [High](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=high). For WebGL 2, add `&backend=webgl`. The result identifies the renderer actually used. Keep the tab visible, hold orientation steady and avoid input. To restart, choose **Options → Compare performance**.
+Open [Phone](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=phone) or [High](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1&tier=high). For WebGL 2, add `&backend=webgl`. The result identifies the renderer actually used. Keep the tab visible, hold orientation steady and avoid input. To restart, choose **Options → Flight test**. Use the [road comparisons](frame23.md) for repeatable dry and rainy chase-camera runs.
 
-Each run uses the original district at 17:00 and 35% rain. The simulation advances by 1/60 s per frame along the same section of the tour. After 90 warm-up frames it measures 600 real frame intervals. **Save timings** exports the summary in `comparison` and the raw intervals in `comparisonMs`. The separate `samplesMs` array is a rolling trace. The last four summaries for this route and engine version stay in local browser storage when available.
+Each flight uses the original district at 17:00 and 35% rain. The simulation advances by 1/60 s per frame along the same section of the tour. After 90 warm-up frames it measures 600 real frame intervals. **Save timings** exports the summary in `comparison` and the raw intervals in `comparisonMs`. The separate `samplesMs` array is a rolling trace. The last four summaries across the three routes for this engine version stay in local browser storage when available.
 
 Read average FPS together with the p95 frame interval. For example, 16.7 ms is one refresh on a 60 Hz display. Higher p95 means slower frames near the tail. Browser scheduling and display limits are included. The dimensions in the result are the drawing buffer size. Use the same browser, power mode, viewport and backend for comparisons. Repeat three times after the device warms up. Save each JSON before changing tiers or reloading.
 
