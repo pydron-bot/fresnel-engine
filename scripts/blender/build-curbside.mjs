@@ -23,7 +23,7 @@ try {
   cpSync(join(root, 'scripts/blender'), src, { recursive: true });
   mkdirSync(out, { recursive: true });
   const files = [];
-  for (const key of [...Object.keys(kits), 'materials']) {
+  for (const key of [...Object.keys(kits), 'materials', 'shops']) {
     const result = spawnSync(
       process.env.BLENDER || 'blender',
       [
@@ -44,6 +44,8 @@ try {
       files.push('materials/manifest.json');
       for (const name of ['asphalt', 'concrete', 'brick', 'metal'])
         for (const side of [512, 1024]) files.push('materials/' + name + '-' + side + '.webp');
+    } else if (key === 'shops') {
+      files.push('materials/shops-512.webp', 'materials/shops-1024.webp');
     } else {
       const [name, limit] = kits[key];
       const file = name + '.glb';

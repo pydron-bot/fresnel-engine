@@ -8,7 +8,8 @@ file there has no entry.
 
 Original meshes generated in Blender 5.2.3. The source scripts in `scripts/blender/` require no external art.
 
-- `curbside/materials/*.webp` and `curbside/materials/manifest.json` from `curbside_materials.py`. Antigravity generated the four original source tiles. See [source notes and rebuild instructions](scripts/blender/source/README.md).
+- `curbside/materials/shops-*.webp` from `curbside_shops.py`. Antigravity generated the original interiors. See [shop sources and rebuild instructions](scripts/blender/shops/README.md).
+- Other `curbside/materials/*.webp` and `curbside/materials/manifest.json` from `curbside_materials.py`. Antigravity generated the four original source tiles. See [source notes and rebuild instructions](scripts/blender/source/README.md).
 - `curbside/coachwork.glb` from `curbside_vehicles.py`
 - `curbside/canopy.glb` from `curbside_foliage.py`
 - `curbside/facades.glb` from `curbside_facades.py`

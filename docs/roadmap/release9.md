@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 16
+# Fresnel 9.0 release candidate 17
+
+[RC17 · Street windows](curbside.md)
 
 [RC16 · Wind in the canopy](curbside.md)
 

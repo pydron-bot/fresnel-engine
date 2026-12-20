@@ -1,4 +1,5 @@
 import * as T from 'three/webgpu';
+import { shopWindows, windowStyle } from './shopWindows';
 import type { PlanBuilding } from './cityPlan';
 import type { Breach } from '../../src/world/breaches';
 
@@ -16,6 +17,7 @@ type Bay = {
   yaw: number;
   w: number;
   h: number;
+  room: number;
   sign: number;
   balcony: boolean;
   finish: number;
@@ -48,6 +50,7 @@ export function frontage(b: PlanBuilding): Bay[] {
         h: b.height,
         yaw,
         distance: 0,
+        room: windowStyle(b.district, b.lot, side, i),
         finish: (b.lot * 3 + side + Math.floor(i / 2)) % finishes.length,
         counter: b.district !== 'industrial' && (i + b.lot + side) % 3 === 1,
         balcony: b.height >= 7 && b.district !== 'industrial' && (b.lot + i) % 2 === 0,
@@ -98,6 +101,7 @@ function lettering([word, color]: (typeof styles)[number]) {
 }
 
 export class StreetFronts {
+  private windows?: ReturnType<typeof shopWindows>;
   private cells = new Map<string, Bay[]>();
   private batches: T.InstancedMesh[] = [];
   private signs: T.MeshBasicMaterial[] = [];
@@ -116,7 +120,7 @@ export class StreetFronts {
         this.cells.get(key)!.push(bay);
       }
   }
-  install(root: T.Object3D) {
+  install(root: T.Object3D, atlas?: T.Texture) {
     const sources = parts.map((name) => root.getObjectByName(name) as T.Mesh);
     const valid = sources.every((m) => m?.geometry?.hasAttribute('color'));
     root.traverse((o) => {
@@ -125,6 +129,7 @@ export class StreetFronts {
         for (const mat of [o.material].flat()) mat.dispose();
       }
     });
+    if (this.disposed || !valid) atlas?.dispose();
     if (this.disposed) return;
     if (!valid) throw new Error('Incomplete storefront kit');
     const enamel = new T.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.6 });
@@ -143,6 +148,25 @@ export class StreetFronts {
     const panel = new T.PlaneGeometry(1.06, 3.02);
     this.signs = styles.map(lettering);
     for (const sign of this.signs) add(panel, sign, 384);
+    if (atlas) {
+      this.windows = shopWindows(atlas, 192);
+      add(this.windows.pane, this.windows.material, 192);
+    }
+  }
+  /** Frame a real street window for a short showcase shot. No changes to player or world state. */
+  findShop(p: T.Vector3, room: number) {
+    let nearest: Bay | undefined;
+    let distance = Infinity;
+    for (const list of this.cells.values())
+      for (const b of list) {
+        if (b.counter || b.room !== room) continue;
+        const d = (b.x - p.x) ** 2 + (b.z - p.z) ** 2;
+        if (d < distance) {
+          nearest = b;
+          distance = d;
+        }
+      }
+    return nearest;
   }
   get counts() {
     return this.batches.map((m) => m.count);
@@ -150,6 +174,7 @@ export class StreetFronts {
   update(p: T.Vector3, night: number, small: boolean, slots: readonly (Breach | null)[]) {
     if (!this.batches.length) return;
     for (const sign of this.signs) sign.color.setScalar(1.25 + night * 1.6);
+    if (this.windows) this.windows.night.value = night;
     const x = Math.round(p.x / 4) * 4,
       z = Math.round(p.z / 4) * 4,
       high = p.y > 32;
@@ -194,6 +219,11 @@ export class StreetFronts {
     for (const b of near.slice(0, small ? 64 : 192)) {
       const width = b.w / 5.5;
       put(b.counter ? 4 : 0, b, 0.025, width);
+      if (!b.counter && this.windows) {
+        const idx = parts.length + styles.length;
+        this.windows.set(this.batches[idx].count, b.room);
+        put(idx, b, 0.025, width);
+      }
       if (b.balcony) put(1, b, 3.48, width);
       if (b.h >= 4.3) put(2, b, b.h - 0.73, width);
       if (b.sign >= 0) {
@@ -201,6 +231,7 @@ export class StreetFronts {
         for (const side of [-1, 1]) put(parts.length + b.sign, b, 5.58, 1, 1.005, side);
       }
     }
+    this.windows?.flush();
     for (const m of this.batches) {
       m.visible = m.count > 0;
       m.instanceMatrix.needsUpdate = true;
@@ -209,6 +240,7 @@ export class StreetFronts {
   }
   dispose() {
     this.disposed = true;
+    this.windows?.dispose();
     for (const m of this.batches) {
       m.removeFromParent();
       m.dispose();

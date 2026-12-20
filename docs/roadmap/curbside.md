@@ -1,4 +1,12 @@
-# Curbside 0.82.0 · Street Detail
+# Curbside 0.83.0 · Street Detail
+
+### RC17 · Street windows
+
+[Café](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&shop=cafe&hour=16&seed=17) · [Records at night](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&shop=records&hour=21&seed=17)
+
+Open a shop link to see a six-second tracking shot of a real bay. Drive or look to take over. For a custom link use `detail=1&sport=1&shop=florist` or `shop=garage`. The shop, district, lot and bay placement are deterministic. These are flat interiors with a parallax shader. They have no walkable rooms.
+
+The [shop cooker](../../scripts/blender/shops/README.md) packs four source images into one WebP atlas. Phones and Low use 512 pixels per room (126 KiB transfer, about 5.3 MiB including mips), larger tiers use 1024 (351 KiB transfer, about 21.3 MiB). `materials=0` skips both window and street maps. A failed atlas request leaves the Blender glazing intact. In `window.curbsideDemo.detail.fronts`, index 8 is the window instance count.
 
 ### RC16 · Wind in the canopy
 
@@ -46,7 +54,7 @@ Choose **Street Detail** on the title screen to start in chase view with sport h
 
 ### Build and verify the meshes
 
-From the repository root, run the following with Blender 5.2.3. The mesh scripts regenerate about 1.08 MiB of GLBs under `examples/public/assets/curbside/`. The texture cooker also rebuilds both tiers and their manifest. Set `BLENDER` if Blender is outside your path. `--check` compares all 13 outputs byte for byte in temporary storage. Omit it to update changed files after a successful bake.
+From the repository root, run the following with Blender 5.2.3. The mesh scripts regenerate about 1.08 MiB of GLBs under `examples/public/assets/curbside/`. The texture cooker also rebuilds both tiers and their manifest. Set `BLENDER` if Blender is outside your path. `--check` compares all 15 outputs byte for byte in temporary storage. Omit it to update changed files after a successful bake.
 
 ```sh
 npm run blender:curbside -- --check

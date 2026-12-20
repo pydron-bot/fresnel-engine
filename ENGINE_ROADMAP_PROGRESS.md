@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Street windows · 9.0.0-rc.17 · 0.83.0
+
+Curbside 0.83.0 adds four district-weighted shop interiors with view-dependent depth and night lighting, rebuilt Blender arcades and a single instanced window draw. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Wind in the canopy · 9.0.0-rc.16 · 0.82.0
 
 Curbside 0.82.0 animates Blender palms, flowering trees and hedges from wind and local storms. Rooted trunks and hard surfaces stay still, and existing plant batches keep their draw counts. See the [developer notes](docs/roadmap/curbside.md).

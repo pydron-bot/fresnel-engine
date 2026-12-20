@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.83.0] - 2026-12-20
+
+- This update adds four district-weighted shop interiors with view-dependent depth and night lighting, rebuilt Blender arcades and a single instanced window draw.
+
 ## [0.82.0] - 2026-12-20
 
 - This update animates Blender palms, flowering trees and hedges from wind and local storms. Rooted trunks and hard surfaces stay still, and existing plant batches keep their draw counts.

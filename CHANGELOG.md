@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.17
+
+### Street windows
+- Curbside 0.83.0 adds four district-weighted shop interiors with view-dependent depth and night lighting, rebuilt Blender arcades and a single instanced window draw.
+
 ## 9.0.0-rc.16
 
 ### Wind in the canopy

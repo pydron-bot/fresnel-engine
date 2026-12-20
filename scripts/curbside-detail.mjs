@@ -55,7 +55,7 @@ try {
       (battery ? '&pace=battery' : '') +
       (rain ? '&rain=1' : '') +
       '&vehicle=' +
-      encodeURIComponent(vehicle),
+      encodeURIComponent(vehicle) + (process.argv.includes('--shop') ? '&shop=cafe' : ''),
   );
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 30);
   const data = await page.evaluate(() => {
@@ -75,7 +75,8 @@ try {
   assert.equal(data.pacing.frameCap, battery ? 30 : 0);
   assert(data.pacing.active);
   assert.equal(models.size, 4);
-  assert.equal(tiles.size, 4);
+  assert.equal(tiles.size, 5);
+  assert([...tiles].some((path) => path.endsWith('/shops-512.webp')));
   assert([...tiles].every((path) => path.endsWith('-512.webp')));
   assert.equal(data.detail.materialSize, 512);
   assert(data.detail.canopy?.batches >= 2);
@@ -86,6 +87,8 @@ try {
   assert.equal(data.drive.dent.stage, 0);
   assert(data.drive.snapshot.wheelbase > 1 && data.drive.snapshot.track > 0.9);
   assert(data.wheels && data.detail.coachwork && data.detail.fracture);
+  assert(data.detail.fronts[8] > 0);
+  assert.equal(data.detail.fronts[8], data.detail.fronts[0]);
   const bays = data.detail.fronts[0] + data.detail.fronts[4];
   assert(bays > 0 && bays <= 64);
   assert(data.stats.draws > 0 && data.stats.triangles > 0);

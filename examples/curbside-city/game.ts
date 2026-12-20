@@ -1949,6 +1949,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const fronts = detail && !custom && cityNeon && currentMapId === 'city'
     ? new StreetFronts(scene, cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) }))) : null;
   const fracture = detail ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
+  const shopStyle = ['cafe', 'florist', 'records', 'garage'].indexOf(urlParams.get('shop') || '');
+  let shopShot: ReturnType<StreetFronts['findShop']>;
+  let shopSeconds = 0;
   let nextImpact = 2;
   let coachwork = false;
   const carDamageDeps = { fracture, particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx, fx: curbsideFx as CurbsideFxSink | null };
@@ -2763,7 +2766,12 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const curbsideAssetsReady = Promise.all([
     tilePack,
     fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
-      .then(g => fronts.install(g.scene)).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
+      .then(async g => {
+        const atlas = urlParams.get('materials') === '0' ? undefined :
+          await new THREE.TextureLoader().loadAsync(`${curbsideAssetBase}materials/shops-${materialSize}.webp?v=${CURBSIDE_VERSION}`)
+            .catch(e => { console.warn('[Curbside] using plain shop glazing', e); return undefined; });
+        fronts.install(g.scene, atlas);
+      }).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
     fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
       .then(g => fracture.setParts(g.scene)).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
     timer.span('asset: vehicles.glb', VehicleGlbLibrary.load(
@@ -7542,6 +7550,23 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         } else {
           camera.up.set(0, 1, 0);
           camRig.update(dt, active, lastSnap.lookX, lastSnap.lookY, lastSnap.zoomDelta);
+        }
+      }
+
+      if (shopStyle >= 0 && fronts && shopSeconds < 6) {
+        if (firstPerson || observeMode || onFoot || settings.cameraStyle === 'overhead' ||
+            lastSnap.lookX || lastSnap.lookY || lastSnap.moveX || lastSnap.moveY || lastDriveThrottle) {
+          shopSeconds = 6;
+        } else {
+          const bay = shopShot ??= fronts.findShop(car.position, shopStyle);
+          if (bay) {
+            const nx = Math.sin(bay.yaw), nz = Math.cos(bay.yaw);
+            const slide = -2.6 + 0.73 * shopSeconds;
+            camera.position.set(bay.x + 3.3 * nx + nz * slide, 1.7, bay.z + 3.3 * nz - nx * slide);
+            camera.lookAt(bay.x - 0.55 * nz, 1.6, bay.z + 0.55 * nx);
+            camera.updateMatrixWorld();
+          }
+          if (!paused) shopSeconds += dt;
         }
       }
 
