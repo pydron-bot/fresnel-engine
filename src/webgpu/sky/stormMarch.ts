@@ -2,6 +2,7 @@ import {
   abs,
   Break,
   clamp,
+  dot,
   exp,
   float,
   If,
@@ -34,6 +35,7 @@ export function marchStorm(
   wall: N,
   isGround: N,
   jitter: N,
+  localDepth?: N,
 ) {
   const u = sky.uniforms,
     c = front.controls;
@@ -52,6 +54,8 @@ export function marchStorm(
       .div(max(vec3(0.000001), abs(d)))
       .toVar();
   const invView = inv(rd);
+  const { foot, lean, span } = front.tornado;
+  const active = foot.w.greaterThan(0.001);
   const invSun = inv(u.sunDir);
   const day = smoothstep(-0.07, 0.13, u.sunDir.y).toVar();
   const sample = (index: number, local: N) => texture3DLevel(fields[index], local, float(0));
@@ -93,18 +97,57 @@ export function marchStorm(
     });
     return { start, end, bottom, center, extent, activity, r };
   });
+  // Give a dry funnel its own ray interval. The top can flare out under the cloud
+  // while the narrower foot and dust sit outside the rain curtain.
+  const funnelNear = float(1).toVar(),
+    funnelFar = float(-1).toVar();
+  If(active, () => {
+    // Approximate the lower funnel's contact shadow with a slim tilted cylinder.
+    // The cloud shadow takes over aloft. No second density march is needed.
+    If(isGround.and(day.greaterThan(0.001)), () => {
+      const h = max(0, surface.y.sub(front.floor).div(span)).toVar();
+      const delta = surface.xz.sub(foot.xy).sub(lean.xy.mul(h));
+      const ray = u.sunDir.xz.sub(lean.xy.mul(u.sunDir.y.div(span)));
+      const along = max(
+        0,
+        dot(delta, ray)
+          .negate()
+          .div(max(0.0001, dot(ray, ray))),
+      ).toVar();
+      const radius = length(delta.add(ray.mul(along))).div(foot.z);
+      const core = float(1).sub(smoothstep(0.3, 2, radius));
+      const weight = float(1).sub(smoothstep(0.32, 0.82, h.add(u.sunDir.y.mul(along).div(span))));
+      shadow.mulAssign(float(1).sub(core.mul(weight).mul(day).mul(c.shadow).mul(foot.w)));
+    });
+    const cap = foot.xy.add(lean.xy);
+    const pad = abs(lean.zw).add(foot.z.mul(13));
+    const lo = min(foot.xy, cap).sub(pad);
+    const hi = max(foot.xy, cap).add(pad);
+    const a = vec3(lo.x, front.floor, lo.y).sub(origin).mul(invView);
+    const b = vec3(hi.x, front.floor.add(span), hi.y).sub(origin).mul(invView);
+    const near = min(a, b).toVar(),
+      far = max(a, b).toVar();
+    funnelNear.assign(max(0, max(near.x, max(near.y, near.z))));
+    funnelFar.assign(min(wall, min(far.x, min(far.y, far.z))));
+    If(funnelFar.greaterThan(funnelNear), () => {
+      entry.assign(min(entry, funnelNear));
+      exit.assign(max(exit, funnelFar));
+    });
+  });
   If(exit.greaterThan(entry), () => {
-    const dt = exit.sub(entry).div(count).toVar();
+    const samples = clamp(front.stepScale, 0.55, 1).mul(count).round().toVar();
+    const dt = exit.sub(entry).div(samples).toVar();
     const t: N = entry.add(dt.mul(jitter)).toVar();
     const shade = formationLighting(u, rd, c.haze);
-    const fall = front.clock.mul(0.036).toVar();
+    // Snow descends more slowly, filling a diffuse silver veil between streaks.
+    const fall = front.clock.mul(mix(float(0.036), float(0.007), front.ice)).toVar();
     const time = c.time.mul(0.012).toVar();
     const angle = c.spin.mul(c.time).mul(0.06).toVar();
-    const rainLight = mix(u.skyShadow, u.skyHoriz, 0.38)
-      .mul(vec3(0.215, 0.29, 0.4))
-      .toVar();
+    const rainLight = mix(u.skyShadow, u.skyHoriz, 0.38).mul(vec3(0.215, 0.29, 0.4));
+    const snowLight = u.skyHoriz.mul(vec3(0.62, 0.77, 0.95)).add(u.sunCol.mul(day).mul(0.16));
+    const shaftLight = mix(rainLight, snowLight, front.ice).toVar();
     Loop(count, () => {
-      If(mist.lessThan(0.003), () => {
+      If(mist.lessThan(0.003).or(t.greaterThanEqual(exit)), () => {
         Break();
       });
       const p = origin.add(rd.mul(t)).toVar();
@@ -201,6 +244,56 @@ export function marchStorm(
         sigma.addAssign(d);
         energy.addAssign(source.mul(d));
       });
+      // Density follows the same bent axis and peak-wind radius as Tornado.windAt.
+      // Integrate it alongside the storm so nearby terrain, rain and cloud all occlude it.
+      If(t.greaterThanEqual(funnelNear).and(t.lessThanEqual(funnelFar)), () => {
+        const h = clamp(p.y.sub(front.floor).div(span), 0, 1).toVar();
+        const axis = foot.xy.add(lean.xy.mul(h)).add(lean.zw.mul(h.mul(float(1).sub(h)).mul(4)));
+        const delta = p.xz.sub(axis).div(foot.z).toVar();
+        const width = h.mul(h).mul(h).mul(h).mul(8).add(h.mul(0.22)).add(1).toVar();
+        const r = length(delta).toVar();
+        If(r.lessThan(max(width.mul(1.4), 3.6)), () => {
+          // Counter-rotate the texture lookup so wisps travel with the ascending air.
+          // Twist the outer wall with height to draw helical bands of condensation.
+          const turn = front.clock.mul(0.57).sub(h.mul(5.8)).toVar();
+          const spun = vec2(
+            delta.x.mul(turn.cos()).add(delta.y.mul(turn.sin())),
+            delta.y.mul(turn.cos()).sub(delta.x.mul(turn.sin())),
+          )
+            .mul(0.118)
+            .div(width.sqrt())
+            .toVar();
+          const grain = texture3DLevel(
+            sky.detailTex,
+            vec3(spun.x, h.mul(1.1).sub(front.clock.mul(0.026)), spun.y),
+            float(0),
+          ).toVar();
+          const eddy = grain.r.mul(0.68).add(grain.g.mul(0.32)).toVar();
+          const shell = r.div(width).sub(eddy.sub(0.5).mul(0.7)).toVar();
+          const column = float(1)
+            .sub(smoothstep(0.52, 1.22, shell))
+            .mul(float(1).sub(smoothstep(0.83, 1, h)))
+            .mul(eddy.add(0.66))
+            .div(width)
+            .toVar();
+          const dust = float(1)
+            .sub(smoothstep(0.04, 0.2, h))
+            .mul(float(1).sub(smoothstep(1, 3.6, r)))
+            .mul(smoothstep(0.21, 0.72, eddy.add(grain.a.mul(0.12))))
+            .toVar();
+          const thick = column.add(dust).mul(foot.w).mul(2.2).div(foot.z).toVar();
+          const rim = smoothstep(-0.35, 1, dot(delta, u.sunDir.xz).div(max(0.01, r)));
+          const key = u.sunCol.mul(day).mul(rim).mul(eddy).mul(0.36);
+          const tint = mix(vec3(0.85, 0.91, 1), vec3(1.42, 0.86, 0.47), dust);
+          const light = u.skyShadow
+            .mul(0.12)
+            .add(key)
+            .add(vec3(0.48, 0.66, 1).mul(front.volumes[0].activity.y).mul(h))
+            .mul(tint);
+          sigma.addAssign(thick);
+          energy.addAssign(light.mul(thick));
+        });
+      });
       If(rain.greaterThan(0.001), () => {
         // Stretched, falling cells form translucent shafts with a ragged veil.
         // Integrate in the same units as cloud extinction and stop at terrain.
@@ -212,14 +305,18 @@ export function marchStorm(
           float(0),
         ).toVar();
         const curtains = smoothstep(0.31, 0.7, streak.r.mul(0.73).add(streak.g.mul(0.27)));
-        const d = rain.mul(curtains.mul(5.5).add(1.75)).mul(0.96).toVar();
+        const d = rain
+          .mul(curtains.mul(5.5).add(1.75).add(front.ice.mul(1.6)))
+          .mul(0.96)
+          .toVar();
         sigma.addAssign(d);
-        energy.addAssign(rainLight.add(vec3(0.72, 0.81, 1).mul(flash)).mul(d));
+        energy.addAssign(shaftLight.add(vec3(0.72, 0.81, 1).mul(flash)).mul(d));
       });
       const alpha = float(1)
         .sub(exp(sigma.mul(dt).negate()))
         .toVar();
       sum.addAssign(energy.mul(alpha).mul(mist).div(max(0.0001, sigma)));
+      if (localDepth) localDepth.addAssign(vec2(t, 1).mul(alpha).mul(mist));
       mist.mulAssign(float(1).sub(alpha));
       t.addAssign(dt);
     });

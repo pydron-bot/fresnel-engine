@@ -134,12 +134,12 @@ export class CurbsideWeather {
   }
 
   /** Feed the rain and snow meshes (and everything reading `WeatherSystem`'s intensities). */
-  drive(sys: WeatherDriven): void {
-    const c = this.cycle;
+  drive(sys: WeatherDriven, local?: { rain: number; wetness: number; snow: number; cover: number }): void {
+    const c = local ?? this.cycle;
     sys.drive({ rain: c.rain, snow: c.snow, wetness: c.wetness, cover: c.cover });
     // The cars wet with the streets (the original's `uWetness` in its car shader).
     setCarWetness(c.wetness);
-    sys.mode = this.mode === 'storm' ? 'storm' : c.snow > c.rain && c.snow > 0.01 ? 'snow' : c.rain > 0.01 ? 'rain' : 'clear';
+    sys.mode = !local && this.mode === 'storm' ? 'storm' : c.snow > c.rain && c.snow > 0.01 ? 'snow' : c.rain > 0.01 ? 'rain' : 'clear';
   }
 
   /** The state for a save (or a crossing to another map: the original's `crossing.ts` carries it). */

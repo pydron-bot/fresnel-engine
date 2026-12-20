@@ -79,6 +79,9 @@ export class WeatherSystem {
   private snowActive: number;
   private lightningTimer = 5.0;
   private simTime = 0;
+  private driftX = 0;
+  private driftZ = 0;
+  private rainFall = 0;
   /** Set by {@link drive}: an outside weather cycle owns the intensities (the mode's easing is skipped). */
   private driven = false;
 
@@ -184,9 +187,13 @@ export class WeatherSystem {
   }
 
   update(dt: number, cameraPos: THREE.Vector3, windX = 1.5, windZ = 0.5, view: WeatherViewOptions = {}): void {
-    const safeDt = Math.min(Math.max(dt, 0.001), 0.05);
+    const safeDt = Math.min(Math.max(dt, 0), 0.05);
     this.simTime += safeDt;
     if (!this.driven) this.easeToMode(safeDt);
+    // Integrate displacement so a gust after a long drive doesn't jump every drop.
+    this.driftX += windX * safeDt;
+    this.driftZ += windZ * safeDt;
+    this.rainFall += (26 + this.rainIntensity * 10) * safeDt;
 
     // Storm lightning flash envelope
     if (this.mode === 'storm') {
@@ -313,16 +320,15 @@ export class WeatherSystem {
       this.rainMesh.count = this.rainActive;
       this.snow.count = this.snowActive;
       this.uRainOpacity.value = 0.36 * this.rainIntensity;
-      const fall = 26 + this.rainIntensity * 10;
       const slantX = windX * 0.14;
       const slantZ = windZ * 0.14;
       const len = 0.72 + this.rainIntensity * 0.35;
       const yMin = cameraPos.y - 6;
 
       for (let i = 0; i < this.rainActive; i++) {
-        const sx = this.rainSeeds[i * 3] + this.simTime * windX * 1.4;
-        const sy = this.rainSeeds[i * 3 + 1] - this.simTime * fall;
-        const sz = this.rainSeeds[i * 3 + 2] + this.simTime * windZ * 1.4;
+        const sx = this.rainSeeds[i * 3] + this.driftX * 1.4;
+        const sy = this.rainSeeds[i * 3 + 1] - this.rainFall;
+        const sz = this.rainSeeds[i * 3 + 2] + this.driftZ * 1.4;
         const x = wrap(sx, cameraPos.x, this.rainBox);
         const z = wrap(sz, cameraPos.z, this.rainBox);
         let y = (sy - yMin) % this.rainHeight;
@@ -347,9 +353,9 @@ export class WeatherSystem {
       this.snow.opacity.value = 0.85 * this.snowIntensity;
       const yMin = cameraPos.y - 6;
       for (let i = 0; i < this.snowActive; i++) {
-        const sx = this.snowSeeds[i * 3] + this.simTime * (windX * 0.65) + Math.sin(this.simTime * 1.5 + i) * 0.8;
+        const sx = this.snowSeeds[i * 3] + this.driftX * 0.65 + Math.sin(this.simTime * 1.5 + i) * 0.8;
         const sy = this.snowSeeds[i * 3 + 1] - this.simTime * 2.4;
-        const sz = this.snowSeeds[i * 3 + 2] + this.simTime * (windZ * 0.65) + Math.cos(this.simTime * 1.2 + i * 0.7) * 0.8;
+        const sz = this.snowSeeds[i * 3 + 2] + this.driftZ * 0.65 + Math.cos(this.simTime * 1.2 + i * 0.7) * 0.8;
         const x = wrap(sx, cameraPos.x, half * 2);
         const z = wrap(sz, cameraPos.z, half * 2);
         let y = (sy - yMin) % this.rainHeight;

@@ -44,6 +44,9 @@ export * from './post/vrs';
 // ---- Sky: physical atmosphere, volumetric clouds, froxel fog, sky lighting
 export * from './sky/atmosphere';
 export * from './sky/clouds';
+export { Tornado } from './sky/tornado';
+export { StormBudget } from './sky/stormBudget';
+export type { StormWeather } from './sky/stormWeather';
 export { StormFront } from './sky/stormFront';
 export { StormModel, type StormCellState } from './sky/stormModel';
 export { CloudFormation, type CloudShape, type CloudFormationOptions, type FormationQuality } from './sky/formation';

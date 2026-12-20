@@ -35,6 +35,7 @@
  */
 import * as THREE from 'three/webgpu';
 import type { LateLayer } from '../post/lateLayer';
+import { StormCapture } from './stormCapture';
 import { bakeOnce } from '../core/bakeOnce';
 import {
   abs, acos, asin, Break, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
@@ -406,6 +407,23 @@ const hgPhase = (cosTheta: N, g: N): N => {
   const g2 = g.mul(g);
   return float(1).sub(g2).div(pow(max(float(1).add(g2).sub(g.mul(2).mul(cosTheta)), 1e-4), 1.5).mul(12.56637));
 };
+
+/**
+ * Order a local volume and the resolved weather decks by visible distance. Each
+ * layer is premultiplied radiance plus transmission. Only the surface term uses
+ * the local projected shadow, which is folded into local.a. The deck itself is
+ * attenuated by the local medium alone. Blend the two ray orders near contact
+ * so depth jitter in the sparse march cannot abruptly swap opaque silhouettes.
+ */
+export function compositeCloudLayers(background: N, deck: N, deckInvKm: N, local: N, moments: N): N {
+  const opacity = clamp(moments.y, 0, 1).toVar();
+  const relativeDistance = moments.x.mul(deckInvKm).div(max(opacity, 0.0001));
+  const deckFirst = smoothstep(0.9, 1.1, relativeDistance).toVar();
+  const surface = background.mul(deck.a).mul(local.a);
+  const throughLocal = float(1).sub(opacity.mul(float(1).sub(deckFirst)));
+  const throughDeck = mix(float(1), deck.a, deckFirst);
+  return surface.add(deck.rgb.mul(throughLocal)).add(local.rgb.mul(throughDeck));
+}
 
 /** Ray intersection distances (tNear, tFar) against a sphere of radius `R` centred at `(0, -R_EARTH, 0)`. */
 const raySphere = (ro: N, rd: N, radius: N): N => {
@@ -1356,6 +1374,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       });
     });
   };
+  const capture = new StormCapture();
   const probeMat = new THREE.NodeMaterial();
   probeMat.name = 'clouds: sky probes build';
   probeMat.fragmentNode = Fn(() => {
@@ -1382,7 +1401,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
         probeMarch(ro, rd, MID, 3, scat, trans, p0, p1, sunUp);
       });
       const sky = mix(u.skyHoriz, u.skyTop, smoothstep(0.0, 0.55, rd.y));
-      acc.addAssign(scat.add(sky.mul(trans)));
+      const local = capture.ray(ro, rd, u, 4);
+      acc.addAssign(local.rgb.add(scat.add(sky.mul(trans)).mul(float(1).sub(local.a))));
     });
     const cur = acc.div(SKY_PROBE_RAYS).toVar();
     const hUv = suv.add(probeHistShift).toVar();
@@ -1496,6 +1516,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const horizFade = smoothstep(0.015, 0.14, rd.y);
       const alpha = float(1).sub(trans).mul(horizFade);
       out.assign(vec4(scat.mul(horizFade), alpha));
+    });
+    const local = capture.ray(capture.camera, rd, u, 9);
+    // The existing deck material uses normal alpha blending. Convert the
+    // local premultiplied radiance without changing a deck-only capture.
+    If(local.a.greaterThan(0.0001), () => {
+      const through = out.a.mul(float(1).sub(local.a)).toVar();
+      const alpha = local.a.add(through).toVar();
+      out.assign(vec4(local.rgb.add(out.rgb.mul(through)).div(alpha), alpha));
     });
     return out;
   })();
@@ -1762,10 +1790,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       }
 
       // 6.25 sky irradiance probes: ~10 Hz, grid snapped to whole probes round the camera (history reprojected).
-      const probesOn = (lowOn || midOn) && quality.skyProbes !== false;
+      const local = this.formation;
+      if (capture.update(local, camera.position, sunDir)) probeValid = false;
+      const probesOn = (lowOn || midOn || !!local) && quality.skyProbes !== false;
       if (!probesOn) probeValid = false;
       const cam = camera.position;
-      if (probesOn && (!probeValid || time - probeLast > SKY_PROBE_PERIOD || time < probeLast)) {
+      const cadence = local && 'companions' in local && local.adaptive ? Math.max(SKY_PROBE_PERIOD, local.budget.lightingInterval) : SKY_PROBE_PERIOD;
+      if (probesOn && (!probeValid || time - probeLast > cadence || time < probeLast ||
+          (!!local && (Math.abs(cam.x - probeCenterV.x) > SKY_PROBE_SPACING || Math.abs(cam.z - probeCenterV.y) > SKY_PROBE_SPACING)))) {
         probeLast = time;
         const cx = Math.round(cam.x / SKY_PROBE_SPACING) * SKY_PROBE_SPACING;
         const cz = Math.round(cam.z / SKY_PROBE_SPACING) * SKY_PROBE_SPACING;
@@ -1817,6 +1849,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       });
     },
     dispose() {
+      capture.dispose();
       shapeTex.dispose();
       detailTex.dispose();
       weatherTex.dispose();
@@ -2106,6 +2139,14 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     const t = texture(this.histRTs[this.cur].texture, uv);
     this.outSamplers.push(t);
     return t;
+  }
+
+  /** Sum the two wind components of visible parallax, at the same ray phase as the resolve. */
+  sampleInverseKm(uv: N): N {
+    const rayUv = uv.mul(this.uHalfRes).sub(0.5).sub(this.uSubOffset)
+      .div(this.uBlock).add(0.5).mul(this.uQuarterTexel);
+    const inv = this.parallaxTex.sample(rayUv).rg.toVar();
+    return inv.x.add(inv.y);
   }
 
   private buildMaterials(): void {

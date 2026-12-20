@@ -4,11 +4,15 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Unified weather · 9.0.0-rc.7
+
+- [Drive the tornado route](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&tornado=1), [try snow](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&storm=1&rain=snow) or [fly the valley](https://deeek.org/fresnel-engine/cloud-lab/index.html?tornado=1&at=funnel). These opt-in routes use a shared wind and precipitation field, road history and adaptive rendering.
+- Local lighting now feeds sky probes and reflections. Per-ray depth estimates handle overlap with distant cloud layers. [Integration and remaining limits](docs/cloud-formations.md). Physical phone profiling remains open.
+
 ## Living storm fronts · 9.0.0-rc.6
 
 - [Scrub a storm](https://deeek.org/fresnel-engine/cloud-lab/formations.html?storm=1) or [stand in the rain](https://deeek.org/fresnel-engine/cloud-lab/index.html?storm=1&at=rain). Three cells share moisture and react to outflow. Lighting includes two indirect transport estimates, mutual shading and optional internal flashes.
 - GameSky accepts a local front, combines its precipitation with background weather and exposes point samples. The valley connects the same field to rain particles and sound. [API and verification](docs/cloud-formations.md).
-- Physical phone profiling and local-cloud contributions to sky probes and reflections remain open.
 
 ## Cloud generator · 9.0.0-rc.5
 

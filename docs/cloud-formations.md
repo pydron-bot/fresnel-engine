@@ -20,6 +20,20 @@ Use a formation when a scene needs one recognizable cloud that holds up from mul
 
 **Fly the valley** opens the terrain viewer. Use **Under rain** to jump to the strongest rain shaft, then **Valley view** to see it from dry ground. The weather moves away from a stationary observer. Use **Hold storm** to keep the bank in place. The HUD reports rain at the camera. With audio enabled, thunder arrives after a distance-dependent delay.
 
+## Wind, tornadoes and snow
+
+[Frame a tornado](https://deeek.org/fresnel-engine/cloud-lab/formations.html?tornado=1) · [Fly up to the funnel](https://deeek.org/fresnel-engine/cloud-lab/index.html?tornado=1&at=funnel) · [Stand in a snow squall](https://deeek.org/fresnel-engine/cloud-lab/index.html?storm=1&event=snow&at=rain)
+
+In the generator, open **Adjust → Weather** to switch between rain, a tornado and a snow squall. **Precip.** controls the shower. The tornado preset maintains a mature central cell while the other two continue their cycles. Change wind to see the rain lean downwind. The local wind vector also includes a gust wave, outflow around the rain boundary and the rotating updraft. Lightning remains optional.
+
+### Drive through the front
+
+[City tornado](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&tornado=1) · [Rain crossing](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&storm=1) · [Snow crossing](https://deeek.org/fresnel-engine/curbside-city/index.html?map=city&storm=1&rain=snow)
+
+Stay near the starting junction to watch the crossing. On the tornado route, expect strong wind around 11 seconds, peak rain around 18 seconds and wet pavement after the rain passes. Then drive away from the path and compare braking and turning. Time is simulation time, so pausing stops the front. The 90-second route loops in world space. A new run starts a new crossing. Use `&lightning=1` for internal flashes. The regular game, benchmarks, Bay, After Hours and roadmap weather keep their own weather settings.
+
+Wind pushes moving cars sideways and can move a parked car inside the vortex. Airborne vehicles also catch lift. The force is deliberately limited for handling. Each car's tyre grip comes from the surface at its position. Road sheen, fog, particles and sound use the local player sample. The street shader applies one wetness value across the visible street surface. It cannot display a sharp wet boundary on a distant road.
+
 ## Use in a game
 
 ```ts
@@ -100,6 +114,31 @@ const airborneRain = sky.rainAt(50, 130, 850); // x, z, altitude in metres
 - Move `front.center` with your weather zone. The three cells grow from fixed bases, compete for moisture and receive lift from neighbours' rain-cooled outflow. The seeded model approximates these interactions analytically. For gameplay without graphics, sample `new StormModel(seed).sample(seconds, humidity, wind)`. The returned objects are reused. Copy their values to save history.
 - Call `sky.setStormFront(null)` and then `front.dispose()` to release all three textures. Attaching or detaching invalidates the pipeline automatically.
 
+### Sample the weather
+
+```ts
+front.autoAdvance = true;
+front.tornado.enabled = true;
+front.tornado.strength = 0.85; // 0–1
+front.snowFraction = 0; // use 1 for snow or an intermediate value for sleet
+front.wind = 1.3;
+front.advance(0);
+const carWeather = front.weatherAt(50, 130);
+function sampleRoad(x: number, z: number) {
+  front.weatherAt(x, z, front.ground, carWeather);
+  return {
+    grip: 1 - 0.22 * carWeather.wetness - 0.34 * carWeather.cover,
+    wind: new THREE.Vector3(carWeather.windX, carWeather.windY, carWeather.windZ),
+  };
+}
+```
+
+`front.weatherAt(x, z, y?, out?)` returns local rain, snow, wetness, cover, gust, tornado influence, cloud shadow and flash fractions plus three wind components in metres per second. The optional output object can be reused. `sky.localWeather` holds the latest camera sample or null. The existing `sky.effectiveRain` also includes background rain. A live cycle's snow drives the frozen fraction when present. Use `front.precipitationAt` for the combined rain and snow amount.
+
+For a fixed-step game, set `front.autoAdvance = false` and update `front.time` and `front.center` on simulation ticks. Call `front.advance(0)` after moving the front and before sampling it. Surface memory stores 40 footprints at half-second intervals and decays over 20 seconds. Seeking backwards, jumping by over a second or regenerating clears this transient history. Persist or replay the history separately for a saved game that must restore the exact wet road.
+
+The default tornado follows the central cell's lifecycle. Set `front.tornado.persistent = true` to hold the parent updraft for an encounter. `front.tornado.x`, `z`, `height` and `radius` are world metres. `windAt` on the tornado returns only its contribution. Use the full weather vector once for drag. Avoid adding the vortex twice.
+
 ## Rendering budgets
 
 | Quality | Grid | Packed field | Ray steps | Linear scale | Pixel cap |
@@ -110,6 +149,8 @@ const airborneRain = sky.rainAt(50, 130, 850); // x, z, altitude in metres
 
 With a front, the same pixel caps apply. All three cells and rain share one march with 54, 84 or 126 steps respectively. The two smaller grids each use 56³ on Phone and Balanced or 80³ on Fine. Combined packed fields cost about 2.01, 3.29 and 9.27 MiB.
 
+Storm fronts adapt by default. The budget uses GPU timestamps when available and frame times otherwise. Sustained pressure reduces linear resolution to 83%, 69% or 56% of the selected preset and ray samples to 90%, 75% or 58%. Recovery requires longer headroom. Lighting and probe refreshes slow under load while simulation and view rays continue each frame. Set `front.budget.targetMs = 1000 / 30` for a 30 fps target. For fixed-quality comparisons set `front.adaptive = false` or append `&adaptive=0` in Cloud Lab.
+
 The field sizes exclude CPU staging arrays, shared noise textures and the half-float render target. Choose quality when constructing the formation. The lab defaults to Phone on low and phone tiers, Balanced on medium and Fine on high and ultra. Use `?tier=phone&backend=webgl` to check the fallback.
 
 The CPU sculpts seeded lobes or curved shelves. A sweep from the dominant sun axis integrates density toward the light. A second integral estimates sky access. Two successive scattering estimates propagate light through neighbouring voxels, weighted by local density and direction. The shader combines this cache with angle-dependent light, skylight and atmospheric haze. Each cell also estimates how much sun its neighbours block. RGBA8 stores density, sunlight transmission, overhead visibility and an indirect light estimate. The cache refreshes synchronously on generation and after about two degrees of sun travel. Large grids can hitch when scrubbing sunlight. Camera motion and wind leave this cache intact.
@@ -119,6 +160,7 @@ The GPU intersects a world-space box, clips it against the scene, and integrates
 ## Limits and verification
 
 - A sky accepts one local formation or one three-cell front. Lighting and shadowing follow coarse density. Convection and discharge timing are procedural. There is no fluid solver.
-- If distant decks are enabled, the local formation composites in front of them. Keep the two volumes separated. Reflections and sky probes still use the world decks. Terrain shadowing modulates background colour and is approximate on emissive surfaces.
+- Where world decks and a local volume overlap, each ray compares their representative depths and softens the transition. Interleaved cloud layers remain approximate. A second RG16F attachment costs four bytes per local pixel only when both paths run. Terrain shadowing modulates background colour and is approximate on emissive surfaces.
+- A 20³ copy of each lit field feeds the reflection dome and sky irradiance probes. The sky environment refreshes periodically when storm time or camera position changes. Small turbulent details, the dust column and individual streaks are omitted from these captures. Dynamic light intensity follows shadow and flash between captures.
 - World clouds now calibrate the mean weather mask before detail erosion. Coverage is not a screen-space percentage. Overlapping layers share one opacity-weighted reprojection estimate.
-- Run `npm test -- tests/cloudFormation.test.ts tests/cloudSculpt.test.ts tests/cloudHistory.test.ts tests/cloudDecks.test.ts tests/cloudScatter.test.ts tests/stormModel.test.ts tests/cloudStormFront.test.ts`. After `npm run build:demo`, run `node scripts/cloud-formation-smoke.mjs` in a GPU-enabled session with Playwright Chromium. On Linux a virtual display works with `xvfb-run -a`. The check exercises both backends, portrait and landscape, regeneration, flight, saved pixel alpha, storm seeking, lightning and crossings between wet and dry viewpoints. Set `CLOUD_SHOTS` to save captures.
+- Run `npm test -- tests/cloudFormation.test.ts tests/cloudSculpt.test.ts tests/cloudHistory.test.ts tests/cloudDecks.test.ts tests/cloudScatter.test.ts tests/stormModel.test.ts tests/cloudStormFront.test.ts tests/unifiedWeather.test.ts tests/tornado.test.ts tests/cloudDepthOrder.test.ts tests/curbsideLocalStorm.test.ts`. After `npm run build:demo`, run `node scripts/cloud-formation-smoke.mjs` in a GPU-enabled session with Playwright Chromium. On Linux a virtual display works with `xvfb-run -a`. The check exercises both backends, portrait and landscape, regeneration, flight, saved pixel alpha, storm seeking, lightning and crossings between wet and dry viewpoints. Run `node scripts/unified-weather-smoke.mjs` for tornado, snow and the Curbside grip checks. Set `CLOUD_SHOTS` to save captures.

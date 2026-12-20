@@ -1319,10 +1319,10 @@ export class GamePipeline {
         const frameMs = this.lastRenderTs > 0 ? now - this.lastRenderTs : dt * 1000;
         this.lastRenderTs = now;
         if (this.gpuTimer?.supported) this.gpuTimer.poll();
-        if (this.governor?.enabled) {
-          const gpuMs = this.gpuTimer?.supported && this.gpuTimer.total > 0 ? this.gpuTimer.total : null;
-          this.governor.sample({ gpuMs, frameMs });
-        }
+        const gpuMs = this.gpuTimer?.supported && this.gpuTimer.total > 0 ? this.gpuTimer.total : null;
+        if (this.governor?.enabled) this.governor.sample({ gpuMs, frameMs });
+        const local = sky?.cloudSystem?.formation;
+        if (local && 'companions' in local && local.adaptive) local.budget.sample(frameMs, gpuMs);
       }
     }
   }

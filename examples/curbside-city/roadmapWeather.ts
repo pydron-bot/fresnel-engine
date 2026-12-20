@@ -45,7 +45,7 @@ export function isRoadmapEnabled(search: string): boolean {
 /** Use the same opt-in for the phone drawing buffer and the low-camera budget. */
 export function usesPhoneWeatherBudget(params: URLSearchParams): boolean {
   return params.get('weatherQuality') !== 'full' &&
-    (params.get('roadmap') === '1' || params.get('bay') === '1' || params.get('afterhours') === '1');
+    (params.get('roadmap') === '1' || params.get('bay') === '1' || params.get('afterhours') === '1' || params.get('storm') === '1' || params.get('tornado') === '1');
 }
 
 /** Keep small or low-DPI screens at the normal tier scale. */

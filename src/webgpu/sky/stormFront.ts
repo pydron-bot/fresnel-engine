@@ -1,6 +1,9 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { CloudFormation, type CloudShape, type CloudFormationOptions } from './formation';
+import { Tornado } from './tornado';
+import { StormBudget } from './stormBudget';
+import { StormSurface, type StormWeather } from './stormWeather';
 import { StormModel, type StormCellState } from './stormModel';
 
 /** A moving cloud bank. Centres are in metres, model and shader coordinates in hero cube widths. */
@@ -12,6 +15,15 @@ export class StormFront extends CloudFormation {
   get cells() {
     return this.state;
   }
+  readonly tornado = new Tornado();
+  readonly budget = new StormBudget();
+  readonly stepScale = uniform(1);
+  readonly ice = uniform(0);
+  readonly solarDirection = new THREE.Vector3(0, 1, 0);
+  private readonly surface = new StormSurface();
+  adaptive = true;
+  private lastLighting = -Infinity;
+  snowFraction = 0;
   time = 0;
   autoAdvance = true;
   wind = 1;
@@ -21,7 +33,7 @@ export class StormFront extends CloudFormation {
   /** Lower boundary of the rain volume in world metres. Terrain also clips the view rays. */
   ground = 0;
   /** Optional live WeatherCycle or interpolated zone snapshot. A wet spell feeds the front. */
-  weather?: { readonly rain: number };
+  weather?: { readonly rain: number; readonly snow?: number };
   /** @internal Bound once by the shader, refreshed without allocations on each update. */
   readonly volumes = [0, 1, 2].map(() => ({
     center: uniform(new THREE.Vector3()),
@@ -48,6 +60,8 @@ export class StormFront extends CloudFormation {
   override regenerate(shape: CloudShape, seed: number) {
     const changed = this.seed !== seed >>> 0;
     super.regenerate(shape, seed);
+    this.surface.reset();
+    this.lastLighting = -Infinity;
     if (changed) {
       this.model = new StormModel(this.seed);
       this.companions[0].regenerate('cumulus', this.seed ^ 0x19375);
@@ -58,7 +72,14 @@ export class StormFront extends CloudFormation {
   /** GameSky calls this before sampling local weather. Use dt=0 after seeking. */
   advance(dt: number) {
     if (this.autoAdvance) this.time += Math.max(0, dt);
-    const forcing = this.weather ? THREE.MathUtils.clamp(this.weather.rain, 0, 1) : 1;
+    const snow = this.weather?.snow ?? 0;
+    const forcing = this.weather ? THREE.MathUtils.clamp(this.weather.rain + snow, 0, 1) : 1;
+    this.ice.value = THREE.MathUtils.clamp(
+      snow > 0 ? snow / (snow + this.weather!.rain) : this.snowFraction,
+      0,
+      1,
+    );
+    this.stepScale.value = this.adaptive ? this.budget.samples : 1;
     const wet = this.weather ? 0.3 + this.humidity * 0.8 * forcing : this.humidity;
     this.state = this.model.sample(this.time, wet, this.wind);
     this.clock.value = this.time;
@@ -68,6 +89,8 @@ export class StormFront extends CloudFormation {
     for (let i = 0; i < 3; i++) {
       const cell = this.state[i],
         binding = this.volumes[i];
+      if (i === 0 && this.tornado.enabled && this.tornado.persistent)
+        cell.growth = Math.max(cell.growth, 0.84 * THREE.MathUtils.smoothstep(wet, 0, 0.7));
       const width = cell.size * (0.73 + 0.27 * cell.growth);
       const height = cell.size * (0.33 + 0.67 * cell.growth);
       const base = cell.y - 0.35 * cell.size;
@@ -83,9 +106,19 @@ export class StormFront extends CloudFormation {
         THREE.MathUtils.clamp(this.precipitation * cell.rain * forcing, 0, 1),
       );
     }
+    this.tornado.update(this);
+    this.surface.record(this);
+  }
+  /** Wind, gusts, precipitation and lingering surface conditions at one world point. */
+  weatherAt(x: number, z: number, y = this.ground, out = {} as StormWeather): StormWeather {
+    return this.surface.sample(this, x, z, y, out);
   }
   /** Rain fraction at a point in the scene, accounting for fall height and wind shear. */
   rainAt(x: number, z: number, y = this.ground): number {
+    return this.precipitationAt(x, z, y) * (1 - this.ice.value);
+  }
+  /** Combined water equivalent (rain plus snow). */
+  precipitationAt(x: number, z: number, y = this.ground) {
     const width = Math.max(1, this.controls.size.value);
     const px = (x - this.center.x) / width,
       pz = (z - this.center.z) / width,
@@ -108,8 +141,17 @@ export class StormFront extends CloudFormation {
   }
   /** Directional overlap between cells attenuates sunlight without a second march per sample. */
   override illuminate(direction: THREE.Vector3): boolean {
-    let updated = super.illuminate(direction);
-    for (const cloud of this.companions) updated = cloud.illuminate(direction) || updated;
+    this.solarDirection.copy(direction);
+    let updated = false;
+    if (
+      !this.adaptive ||
+      this.time <= this.lastLighting ||
+      this.time - this.lastLighting >= this.budget.lightingInterval
+    ) {
+      this.lastLighting = this.time;
+      updated = super.illuminate(direction);
+      for (const cloud of this.companions) updated = cloud.illuminate(direction) || updated;
+    }
     for (const cell of this.volumes) {
       let transmission = 1;
       for (const other of this.volumes) {

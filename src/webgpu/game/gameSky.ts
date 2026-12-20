@@ -29,6 +29,7 @@ import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
 import { NO_DEPTH } from '../core/world';
 import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
+import type { StormWeather } from '../sky/stormWeather';
 import type { StormFront } from '../sky/stormFront';
 import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
@@ -181,6 +182,9 @@ export class GameSky implements PipelineSkySource {
   rain = 0;
   /** Local showers add to the caller's background weather without overwriting it. */
   private shower = 0;
+  private readonly weatherSample = {} as StormWeather;
+  /** Reused camera sample. Copy it before storing history. */
+  localWeather: StormWeather | null = null;
   /** Replace or detach the caller-owned front at runtime. Rebuild the graph only for attachment changes. */
   setStormFront(front: StormFront | null): void {
     const cs = this.cloudSystem;
@@ -191,6 +195,7 @@ export class GameSky implements PipelineSkySource {
     if (front === this.stormFront) return;
     cs.formation = front ?? undefined;
     this.shower = 0;
+    this.localWeather = null;
     this.pipeline.invalidate('storm front');
   }
   get stormFront(): StormFront | null {
@@ -436,6 +441,10 @@ export class GameSky implements PipelineSkySource {
   private envRT: THREE.RenderTarget | null = null;
   private readonly envSunDir = new THREE.Vector3(0, -1, 0);
   private readonly envCos: number;
+  private envLocal: CloudSystem['formation'];
+  private envStormTime = -Infinity;
+  private readonly envEye = new THREE.Vector3();
+  private lastCaptureAt = -Infinity;
   private time = 0;
   private disposed = false;
   private readonly keyDir = new THREE.Vector3();
@@ -565,7 +574,6 @@ export class GameSky implements PipelineSkySource {
     this.time += dt;
     const front = this.stormFront;
     front?.advance(dt);
-    this.shower = front?.rainAt(cameraPos.x, cameraPos.z, cameraPos.y) ?? 0;
     const keyed = this.mode === 'keyframes';
     // 6.16: a clock that wraps past midnight moves the calendar on (or back) a day.
     const dh = this.hour - this.lastHour;
@@ -613,6 +621,9 @@ export class GameSky implements PipelineSkySource {
     nu.phaseAngle = eph.phaseAngle;
     nu.moonDistance = eph.moonDistance;
     nu.moonScale = this.moonScale;
+    if (front) front.solarDirection.copy(this.sunDir);
+    this.localWeather = front?.weatherAt(cameraPos.x, cameraPos.z, cameraPos.y, this.weatherSample) ?? null;
+    this.shower = this.localWeather?.rain ?? 0;
     // 6.19: eclipses (they move the drawn moon, and a total solar eclipse brings the night in at midday).
     this.updateEclipse(eph, nu);
     this.night = Math.max(this.night, this.eclipse.darkness * 0.92);
@@ -713,6 +724,9 @@ export class GameSky implements PipelineSkySource {
       this.hemi.intensity = THREE.MathUtils.lerp(0.55, 0.28, this.night) * this.hemiIntensity;
       this.shadowStrength = 1;
     }
+    const localDim = this.localWeather ? this.localWeather.cloudShadow * 0.28 + this.localWeather.snow * 0.18 + this.shower * 0.22 : 0;
+    this.sun.intensity *= 1 - localDim;
+    this.hemi.intensity *= 1 - 0.44 * localDim;
     // v6.6.2: the light turns in steps of SHADOW_DIR_STEP (the clock moves the sun ~0.5°/s): a light basis turning
     // every frame moved every shadow texel every frame, and the texel snapping can't hold that still (shimmer).
     if (!this.shadowDirSet || this.shadowDir.angleTo(keyDir) > SHADOW_DIR_STEP) {
@@ -724,7 +738,7 @@ export class GameSky implements PipelineSkySource {
     if (keyed) this.sun.shadow.intensity = this.shadowStrength;
 
     this.fog.color.copy(this.skyHorizon);
-    this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.effectiveRain * 0.8);
+    this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.effectiveRain * 0.8 + (this.localWeather?.snow ?? 0) * 1.6);
     this.fogMul = (this.fog.density / GameSky.BASE_FOG_DENSITY) * atmo.weather.fogMul;
 
     // Sky dome: inside the camera's far plane, centred on the camera (the shader only uses the view direction).
@@ -815,7 +829,22 @@ export class GameSky implements PipelineSkySource {
     }
 
     // IBL environment, re-baked when the sun has moved enough.
-    if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos) this.bakeEnvironment();
+    const local = cs?.formation;
+    // Don't bake a lightning pulse into the environment. Short-lived flashes
+    // modulate the live intensity below. Keep costly PMREM captures sparse.
+    const localTime = front?.time ?? 0;
+    const capturePeriod = front?.quality === 'phone' ? 12 : 5;
+    const moved = local && this.envEye.distanceToSquared(cameraPos) > (local.controls.size.value * 0.24) ** 2;
+    const refresh = this.time - this.lastCaptureAt > capturePeriod &&
+      (moved || Math.abs(localTime - this.envStormTime) > capturePeriod);
+    if (this.envRT === null || this.envSunDir.dot(this.sunDir) < this.envCos ||
+        local !== this.envLocal || (local && refresh)) {
+      this.bakeEnvironment();
+      this.envLocal = local;
+      this.envStormTime = localTime;
+      this.lastCaptureAt = this.time;
+      this.envEye.copy(cameraPos);
+    }
     // The analytic sky's radiance grows much faster with sun height than the key light does: a high sun needs a
     // dimmer sky fill or the shadowed side washes out; low sun / dusk keeps the fuller fill.
     if (keyed) {
@@ -825,6 +854,8 @@ export class GameSky implements PipelineSkySource {
       const dayFill = THREE.MathUtils.lerp(0.85, 0.35, smoothstep(sunEl, 0.15, 0.6));
       this.scene.environmentIntensity = THREE.MathUtils.lerp(dayFill, 0.35, this.night) * this.envIntensity * Math.max(0.03, this.solarDim);
     }
+
+    if (this.localWeather) this.scene.environmentIntensity *= 1 - localDim * 0.58 + this.localWeather.flash * 0.8;
 
     // Camera-centred shadow frustum, snapped to shadow-map texels in LIGHT space (stable under camera motion).
     if (this.sun.castShadow) {
@@ -1042,7 +1073,7 @@ export class GameSky implements PipelineSkySource {
     const fromSky = this.envSource === 'atmosphere';
     this.envSky.visible = !fromSky;
     if (this.envAtmo) this.envAtmo.visible = fromSky;
-    if (this.envClouds) this.envClouds.visible = fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5;
+    if (this.envClouds) this.envClouds.visible = !!this.cloudSystem?.formation || (fromSky && (this.cloudSystem?.uniforms.enabled.value ?? 0) > 0.5);
     const disc = this.atmosphere.sunDisc.value;
     if (fromSky) this.atmosphere.sunDisc.value = 0; // the sun's specular comes from the key light
     this.envRT = this.pmrem.fromScene(this.envScene, 0, 0.1, 5000, this.envRT ? { renderTarget: this.envRT } : {});

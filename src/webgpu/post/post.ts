@@ -31,7 +31,7 @@ import { dfgApprox, RefinedSSRNode, type SSRDebug } from './ssr';
 import type { TopDownFallback } from './topdown';
 import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
-import { CLOUD_BASE, CLOUD_SKY_DEPTH, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
+import { CLOUD_BASE, CLOUD_SKY_DEPTH, compositeCloudLayers, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
 import { FormationNode } from '../sky/formation';
 import { FarFogNode } from '../sky/farFog';
@@ -448,8 +448,8 @@ class GodRaysNode extends THREE.TempNode {
     private readonly uAspect: N,
     private readonly uGodStrength: { value: number } & N,
     private readonly depthZero = false,
-    /** The volumetric clouds' output at a uv (a = transmittance): clouds block the sun too, so shafts break through gaps. */
-    private readonly cloudSample: ((uv: N) => N) | null = null,
+    /** Combined transmittance at a uv. Clouds block the sun too, so shafts break through gaps. */
+    private readonly cloudTransmission: ((uv: N) => N) | null = null,
     /** Falloff of the source round the sun (exp(-spread · r²), r in screen heights): lower lets gaps further out shine. */
     private readonly uSpread: N = float(28),
   ) {
@@ -501,7 +501,7 @@ class GodRaysNode extends THREE.TempNode {
         const disc = exp(dot(off, off).mul(this.uSpread.negate()));
         const q = clamp(p, 0, 1);
         const open = step(0.99999, this.depthTex.sample(q).r);
-        acc.addAssign((this.cloudSample ? open.mul(this.cloudSample(q).a) : open).mul(disc).mul(w));
+        acc.addAssign((this.cloudTransmission ? open.mul(this.cloudTransmission(q)) : open).mul(disc).mul(w));
         w.mulAssign(0.96);
       });
       const v = clamp(acc.div(steps), 0, 1);
@@ -1188,6 +1188,9 @@ export function buildPost(
   // composited cleanly onto sky pixels (respecting scenePass depth so NO_DEPTH horizon impostors never get
   // overdrawn by clouds, and masked strictly to Snell's window when submerged underwater!).
   let cloudsNode: VolumetricCloudsNode | null = null;
+  const formation = final && clouds?.formation
+    ? own(new FormationNode(clouds.formation, clouds, flatPreDepth ?? depthOf(), { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos }, !!flatPreDepth, cloudsOn))
+    : null;
   if (cloudsOn) {
     cloudsNode = own(new VolumetricCloudsNode(clouds!, flatPreDepth ?? depthOf(), { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos }, cloudCostView, !!flatPreDepth));
     const sceneDepthTex = s.aa !== 'MSAA 4×' ? scenePass.getTextureNode('depth') as N : null;
@@ -1211,6 +1214,17 @@ export function buildPost(
       const dirSky = normalize(uCamWorld.mul(vec4(vpSky, 1.0)).xyz.sub(uCamPos));
       const snellMask = smoothstep(0.60, 0.80, dirSky.y);
       const uwCloudW = mix(float(1.0), snellMask.mul(0.55), uUnderWater);
+      if (formation) {
+        const cell = (formation as N).toVar();
+        const weight = select(showCloud, uwCloudW, float(0));
+        const deck = vec4(cv.rgb.mul(weight), mix(float(1), cv.a, weight)).toVar();
+        const layers = compositeCloudLayers(c.rgb, deck, cl.sampleInverseKm(screenUV), cell, formation.sampleMoments(screenUV));
+        const sky = mix(layers, c.rgb.mul(deck.a).add(deck.rgb), uUnderWater);
+        // The front bolt compensates for the deck only. It still passes through the local weather.
+        if (!boltTex) return vec4(sky, c.a);
+        const restore = boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(deck.a));
+        return vec4(sky.add(restore.mul(mix(cell.a, float(1), uUnderWater))), c.a);
+      }
       const overClouds: N = c.rgb.mul(cv.a).add(cv.rgb);
       const withBolt: N = boltTex ? overClouds.add(boltTex.rgb.mul(boltPass!.uOn).mul(float(1).sub(cv.a))) : overClouds;
       const comp = mix(c.rgb, withBolt, uwCloudW);
@@ -1218,10 +1232,7 @@ export function buildPost(
     })();
   }
 
-  const formation = final && clouds?.formation
-    ? own(new FormationNode(clouds.formation, clouds, flatPreDepth ?? depthOf(), { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos }, !!flatPreDepth))
-    : null;
-  if (formation) {
+  if (formation && !cloudsOn) {
     const background = color;
     color = Fn(() => {
       const cell = (formation as N).toVar();
@@ -1313,7 +1324,11 @@ export function buildPost(
   if (s.godrays && final) {
     const c = color;
     const cn = cloudsNode;
-    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth, cn ? (uv: N) => cn.sampleOutput(uv) : null, uGodSpread));
+    const transmission = cn || formation ? (uv: N) => {
+      const deck = cn ? cn.sampleOutput(uv).a : float(1);
+      return formation ? deck.mul(formation.sampleOutput(uv).a) : deck;
+    } : null;
+    godRaysNode = own(new GodRaysNode(flatPreDepth ?? depthOf(), uSunUv, uAspect, uGodStrength, !!flatPreDepth, transmission, uGodSpread));
     const rays = godRaysNode as N;
     color = Fn(() => {
       const add = select(uGodStrength.greaterThan(0.001), uGodCol.mul(rays.r).mul(uGodStrength), vec3(0));

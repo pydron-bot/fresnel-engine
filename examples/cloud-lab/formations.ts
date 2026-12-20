@@ -24,7 +24,7 @@ import { createValley, heightAt } from './terrain';
 const query = new URLSearchParams(location.search);
 const byId = (id: string) => document.getElementById(id)!;
 const message = byId('status');
-const stormMode = query.get('storm') === '1';
+const stormMode = query.get('storm') === '1' || query.get('tornado') === '1';
 const modeLink = byId('mode') as HTMLAnchorElement;
 const labLink = byId('lab') as HTMLAnchorElement;
 const clock = byId('clock');
@@ -127,6 +127,10 @@ const options = {
   seed: numeric('seed', 18, 0, 4294967295),
   quality: quality.value as FormationQuality,
 };
+const eventType = choice(
+  'event',
+  query.get('tornado') === '1' ? 'tornado' : query.get('snow') === '1' ? 'snow' : 'rain',
+);
 const storm = stormMode ? new StormFront(options) : null;
 const cloud = (cs.formation = storm ?? new CloudFormation(options));
 seed.value = String(cloud.seed);
@@ -144,6 +148,18 @@ const period = Number(timeInput.max);
 let flashes = query.get('lightning') === '1' && !reducedMotion;
 let scrubbing = false;
 if (storm) {
+  byId('phenomena').hidden = false;
+  const applyEvent = () => {
+    storm.tornado.enabled = eventType.value === 'tornado';
+    storm.tornado.persistent = storm.tornado.enabled;
+    storm.snowFraction = eventType.value === 'snow' ? 1 : 0;
+    storm.adaptive = query.get('adaptive') !== '0';
+  };
+  applyEvent();
+  eventType.onchange = () => {
+    applyEvent();
+    sync();
+  };
   storm.autoAdvance = false;
   storm.time = numeric('time', 0, 0, 100000);
   lightning.setAttribute('aria-pressed', String(flashes));
@@ -216,7 +232,7 @@ function slider(
 }
 if (storm) {
   slider('humidity', 'Humidity', 0.8, 1, (x) => (storm.humidity = x), true);
-  slider('rain', 'Rain', 1, 1, (x) => (storm.precipitation = x), true);
+  slider('rain', 'Precip.', 1, 1, (x) => (storm.precipitation = x), true);
   slider(
     'wind',
     'Wind',
@@ -260,6 +276,7 @@ function updateLinks() {
   if (storm) {
     shared.set('storm', '1');
     shared.set('shape', shape.value);
+    shared.set('event', eventType.value);
     shared.set('time', storm.time.toFixed(2));
     shared.set('lightning', flashes ? '1' : '0');
     for (const key of ['humidity', 'rain', 'wind']) shared.set(key, sliders.get(key)!.value);
@@ -281,7 +298,13 @@ function writeLocation() {
   query.set('zoom', zoom.toFixed(3));
   query.set('pause', playing ? '0' : '1');
   query.set('time', (storm?.time ?? c.time.value).toFixed(2));
-  if (storm) query.set('lightning', flashes ? '1' : '0');
+  if (storm) {
+    query.set('storm', '1');
+    query.set('event', eventType.value);
+    query.delete('tornado');
+    query.delete('snow');
+    query.set('lightning', flashes ? '1' : '0');
+  }
   history.replaceState(null, '', '?' + query.toString());
 }
 function regenerate() {
@@ -385,9 +408,9 @@ const flightOffset = new THREE.Vector3();
 function setFlight(on: boolean) {
   if (on && storm) {
     // Steer through a developed cell even while the central one is dormant.
-    const wet = storm.volumes.reduce((a,b) => a.activity.value.x > b.activity.value.x ? a : b);
+    const wet = storm.volumes.reduce((a, b) => (a.activity.value.x > b.activity.value.x ? a : b));
     flightOffset.copy(wet.center.value).multiplyScalar(storm.controls.size.value);
-    flightOffset.y -= wet.extent.value.y * storm.controls.size.value * .14;
+    flightOffset.y -= wet.extent.value.y * storm.controls.size.value * 0.14;
   }
   flight = on ? 0.001 : 0;
   byId('flight').setAttribute('aria-pressed', String(on));
@@ -437,7 +460,9 @@ const target = new THREE.Vector3();
 function place(dt: number) {
   const distance = zoom * (storm ? 8800 : 7100);
   // Keep the whole three-cell front in the horizontal field of view when rotating a phone.
-  const extent = storm ? Math.max(0.385, 0.532 / camera.aspect) : 0.397 / Math.min(1, camera.aspect * 0.92);
+  const extent = storm
+    ? Math.max(storm.tornado.enabled ? 0.49 : 0.385, 0.532 / camera.aspect)
+    : 0.397 / Math.min(1, camera.aspect * 0.92);
   const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(extent));
   if (camera.fov !== fov) {
     camera.fov = fov;
@@ -449,6 +474,7 @@ function place(dt: number) {
     Math.cos(yaw) * Math.cos(pitch),
   );
   target.copy(cloud.center);
+  if (!flight && storm?.tornado.enabled && camera.aspect > 1) target.y -= innerHeight < 420 ? 860 : 630;
   if (flight) {
     flight += dt / 21;
     if (flight >= 1) setFlight(false);
@@ -506,7 +532,14 @@ function frame(now: number) {
   ema += (ms - ema) * 0.08;
   if (frames % 15 === 0)
     byId('meter').textContent =
-      'v' + ENGINE_VERSION + ' · ' + pipeline.backendName + ' · ' + Math.round(1000 / ema) + ' fps';
+      'v' +
+      ENGINE_VERSION +
+      ' · ' +
+      pipeline.backendName +
+      ' · ' +
+      Math.round(1000 / ema) +
+      ' fps' +
+      (storm ? ' · ' + Math.round(storm.budget.scale * 100) + '% detail' : '');
   requestAnimationFrame(frame);
 }
 Object.assign(globalThis, {

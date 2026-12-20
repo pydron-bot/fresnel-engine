@@ -290,7 +290,7 @@ loadType(params.get('type') ?? 'Fair-weather mix');
 if (params.get('clear') === '1') Object.assign(state, { preset: '', coverage: 0, towering: 0, rain: 0, midOn: false, cirrus: 0, cirrocumulus: 0, cirrostratus: 0 });
 // The local bank uses the same seed and clock as the generator. Keep the distant
 // deck above it so both remain visible throughout a flight across the valley.
-const storm = params.get('storm') === '1' && params.get('clear') !== '1' ? valleyStorm() : null;
+const storm = (params.get('storm') === '1' || params.get('tornado') === '1') && params.get('clear') !== '1' ? valleyStorm() : null;
 function valleyStorm(): StormFront {
   const read = (key: string, fallback: number, max: number) => {
     const raw = params.get(key);
@@ -304,6 +304,10 @@ function valleyStorm(): StormFront {
       ['phone','low'].includes(pipeline.tier) ? 'phone' : 'balanced',
   });
   sky.setStormFront(front);
+  front.tornado.enabled = params.get('event') === 'tornado' || params.get('tornado') === '1';
+  front.tornado.persistent = true;
+  front.snowFraction = params.get('event') === 'snow' || params.get('snow') === '1' ? 1 : 0;
+  front.adaptive = params.get('adaptive') !== '0';
   front.time = read('time', 0, 100000);
   front.autoAdvance = params.get('pause') !== '1';
   front.humidity = read('humidity', .8, 1);
@@ -332,13 +336,31 @@ function stormView(under: boolean): void {
   speed = 260;
   syncSpeed();
 }
+function funnelView(): void {
+  if (!storm) return;
+  tour = false;
+  storm.tornado.enabled = true;
+  storm.advance(0);
+  const {x,z,radius} = storm.tornado;
+  const eyeZ=z+Math.max(600,radius*13);
+  camera.position.set(x,Math.max(180,floorAt(x,eyeZ)+35),eyeZ);
+  look.yaw = 0;
+  look.pitch = .34;
+  speed = 200;
+  syncSpeed();
+}
 if (storm) {
-  if (!params.has('at') || params.get('at') === 'rain') stormView(params.get('at') === 'rain');
+  if (params.get('at')==='funnel') funnelView();
+  else if (!params.has('at') || params.get('at') === 'rain') stormView(params.get('at') === 'rain');
   else look.yaw = 0;
   const back = document.querySelector<HTMLAnchorElement>('#bar a[href*="formations"]')!;
   back.href = './formations.html' + location.search;
   back.onclick = () => {
     const q = new URLSearchParams(location.search);
+    q.set('storm','1');
+    q.set('event',storm.tornado.enabled?'tornado':storm.snowFraction?'snow':'rain');
+    q.delete('tornado');
+    q.delete('snow');
     q.set('time',storm.time.toFixed(2));
     q.set('wind',String(storm.wind));
     q.set('lightning',storm.lightning?'1':'0');
@@ -549,10 +571,12 @@ if (params.get('fov')) { camera.fov = Number(params.get('fov')); camera.updatePr
 if (storm) {
   h3('Local storm');
   buttons([
-    ['Under rain', () => stormView(true)],
+    [storm.snowFraction ? 'Under snow' : 'Under rain', () => stormView(true)],
+    ['Funnel view', funnelView],
     ['Valley view', () => stormView(false)],
     ['Hold storm', () => { storm.autoAdvance = !storm.autoAdvance; }, () => !storm.autoAdvance],
   ]);
+  check('Tornado', 'rotating funnel, dust and local wind', () => storm.tornado.enabled, v => { storm.tornado.enabled = v; });
   check('Lightning', 'illuminate the inside of the local cells', () => storm.lightning, v => { storm.lightning = v; });
 }
 h3('Fly');
@@ -1176,10 +1200,16 @@ function frame(now: number): void {
   {
     const base = cs.uniforms.baseAlt.value as number;
     const under = 1 - THREE.MathUtils.smoothstep(camera.position.y, base - 150, base + 50);
-    const rainNow = 1 - (1 - state.rain * under) * (1 - (storm?.rainAt(camera.position.x, camera.position.z, camera.position.y) ?? 0)), snowNow = state.snow * under;
-    weatherFx.drive({ rain: rainNow, snow: snowNow, wetness: rainNow, cover: snowNow });
-    weatherFx.update(dt, camera.position, 0.82 * state.wind * 3, 0.57 * state.wind * 3, { night: sky.night });
-    if (weatherSound) { weatherSound.rain = rainNow; weatherSound.wind = state.wind * (0.4 + 0.6 * under); weatherSound.update(dt); }
+    const sample=sky.localWeather;
+    const rainNow = 1 - (1 - state.rain * under) * (1 - (sample?.rain ?? 0));
+    const snowNow = Math.max(state.snow * under, sample?.snow ?? 0);
+    weatherFx.drive({ rain: rainNow, snow: snowNow, wetness: Math.max(rainNow,sample?.wetness ?? 0), cover: Math.max(snowNow,sample?.cover ?? 0) });
+    weatherFx.update(dt, camera.position, sample?.windX ?? 0.82 * state.wind * 3, sample?.windZ ?? 0.57 * state.wind * 3, { night: sky.night });
+    if (weatherSound) {
+      weatherSound.rain = rainNow;
+      weatherSound.wind = sample ? Math.min(3,Math.hypot(sample.windX,sample.windZ)/5) : state.wind * (0.4 + 0.6 * under);
+      weatherSound.update(dt);
+    }
   }
   // Haze: the sky sets fog for a ground-level game; scale it for a world you can see 30 km across. The analytic height
   // fog (no froxels) needs it cut hard; the froxel + far fog medium (6.25: ground mist + a 1.2 km haze layer) is
@@ -1199,7 +1229,7 @@ function frame(now: number): void {
     const where = y < base ? 'below the deck' : y <= top ? 'inside the deck' : 'above the deck';
     const sa = sky.sunAngles();
     if (state.sunFollow) { state.sunAz = sa.azimuth; state.sunEl = sa.elevation; if (frames % 30 === 0) refreshAll(); }
-    hudEl.textContent = (storm ? `Rain ${Math.round(sky.effectiveRain * 100)}% · ${Math.floor(storm.time % 90)} s · ` : '') + `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s · sun ${sa.azimuth.toFixed(0)}° / ${sa.elevation.toFixed(1)}°` +
+    hudEl.textContent = (storm ? `${storm.snowFraction?'Snow':'Rain'} ${Math.round((storm.snowFraction? sky.localWeather?.snow ?? 0 : sky.effectiveRain) * 100)}% · wind ${Math.round(Math.hypot(sky.localWeather?.windX ?? 0,sky.localWeather?.windZ ?? 0))} m/s · ${Math.floor(storm.time % 90)} s · ` : '') + `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s · sun ${sa.azimuth.toFixed(0)}° / ${sa.elevation.toFixed(1)}°` +
       (node ? ` · rays 1/${node.lastBlock === 4 ? 16 : 4}${node.skippedFrames ? ` · skipped ${node.skippedFrames}` : ''}` : '');
   }
   requestAnimationFrame(frame);

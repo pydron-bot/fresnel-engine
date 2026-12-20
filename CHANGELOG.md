@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.7
+
+### Unified weather
+- Drive through a passing shower, a rotating tornado or a snow squall in Curbside. Local gusts, tyre grip, surface memory, visibility and audio follow the same moving front.
+- Switch weather in Cloud Lab and inspect the funnel from the valley. Local volumes and distant decks now use per-ray depth estimates. Reflections and sky probes sample a compact version of the cloud lighting.
+- Use [StormFront.weatherAt](docs/cloud-formations.md#sample-the-weather) in a game. Storm resolution, sample count and lighting cadence now adapt to frame cost.
+
 ## 9.0.0-rc.6
 
 ### Living storm fronts

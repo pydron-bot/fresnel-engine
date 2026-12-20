@@ -17,7 +17,9 @@ import {
   min,
   mix,
   normalize,
+  outputStruct,
   pow,
+  property,
   renderOutput,
   select,
   screenCoordinate,
@@ -28,6 +30,7 @@ import {
   texture,
   texture3DLevel,
   uniform,
+  vec2,
   vec3,
   vec4,
 } from 'three/tsl';
@@ -57,7 +60,7 @@ export interface CloudFormationOptions {
 }
 
 /**
- * One bounded, illuminated cloud in front of the distant sky. Attach to
+ * One bounded, illuminated cloud embedded in the distant sky. Attach to
  * sky.cloudSystem.formation before first render. The caller owns dispose().
  */
 export class CloudFormation {
@@ -143,7 +146,7 @@ export class FormationNode extends THREE.TempNode {
     return 'FormationNode';
   }
   private readonly isolated = uniform(0);
-  private readonly rt = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+  private readonly rt: THREE.RenderTarget;
   private readonly mat = new THREE.NodeMaterial();
   private readonly quad = new THREE.QuadMesh(this.mat);
   private readonly size = new THREE.Vector2();
@@ -155,9 +158,20 @@ export class FormationNode extends THREE.TempNode {
     private readonly depth: N,
     private readonly camera: CloudPostUniforms,
     private readonly flat: boolean,
+    withDecks = false,
   ) {
     super('vec4');
+    this.rt = new THREE.RenderTarget(1, 1, {
+      type: THREE.HalfFloatType, depthBuffer: false, count: withDecks ? 2 : 1,
+    });
     this.rt.texture.name = 'cloud formation';
+    if (withDecks) {
+      const moments = this.rt.textures[1];
+      moments.name = 'cloud formation: distance and opacity';
+      moments.format = THREE.RGFormat;
+      moments.minFilter = moments.magFilter = THREE.LinearFilter;
+      moments.generateMipmaps = false;
+    }
     this.updateBeforeType = flat ? THREE.NodeUpdateType.NONE : THREE.NodeUpdateType.FRAME;
     if (flat) this.buildMaterial();
   }
@@ -167,9 +181,11 @@ export class FormationNode extends THREE.TempNode {
     renderer.getDrawingBufferSize(this.size);
     const b = budgets[this.formation.quality];
     const pixels = Math.max(1, this.size.x * this.size.y);
+    const f = this.formation;
+    const detail = 'companions' in f && f.adaptive ? f.budget.scale : 1;
     const scale = this.isolated.value
       ? Math.min(2, Math.sqrt(2100000 / pixels))
-      : Math.min(b.scale, Math.sqrt(b.pixels / pixels));
+      : Math.min(b.scale, Math.sqrt(b.pixels / pixels)) * detail;
     this.rt.setSize(Math.max(1, Math.round(this.size.x * scale)), Math.max(1, Math.round(this.size.y * scale)));
     this.state = THREE.RendererUtils.resetRendererState(renderer, this.state);
     try {
@@ -235,7 +251,14 @@ export class FormationNode extends THREE.TempNode {
   }
   setup(builder: THREE.NodeBuilder): N {
     if (!this.built) this.buildMaterial(context((builder as N).getSharedContext()));
-    return texture(this.rt.texture, screenUV);
+    return this.sampleOutput(screenUV);
+  }
+  sampleOutput(uv: N): N {
+    return texture(this.rt.texture, uv);
+  }
+  /** Visible distance × opacity (km) and opacity before surface shadowing. Only built alongside decks. */
+  sampleMoments(uv: N): N {
+    return texture(this.rt.textures[1], uv).rg;
   }
   private buildMaterial(shared?: N): void {
     this.built = true;
@@ -245,7 +268,11 @@ export class FormationNode extends THREE.TempNode {
       c = f.controls;
     const { steps } = budgets[f.quality];
     const light = (p: N) => texture3DLevel(f.field, p, float(0));
-    this.mat.fragmentNode = Fn(() => {
+    // Accumulate in cube widths, then store kilometres. Divide by opacity only
+    // after bilinear filtering so empty texels never pull a cloud toward the eye.
+    const localDepth = this.rt.textures.length > 1 ? property('vec2') : undefined;
+    const march = Fn(() => {
+      if (localDepth) localDepth.assign(vec2(0));
       const depth = select(this.isolated.greaterThan(0.5), float(1), this.depth.sample(screenUV).r).toVar();
       const vp = getViewPosition(screenUV, depth, cam.projInv);
       const ray = cam.camWorld.mul(vec4(vp, 0)).xyz.toVar();
@@ -255,7 +282,7 @@ export class FormationNode extends THREE.TempNode {
       const wall = length(ray).div(size).toVar();
       const jitter = texture(blueNoiseTexture(), screenCoordinate.div(64)).level(float(0)).r.toVar();
       if ('companions' in f)
-        return marchStorm(f, sky, origin.sub(0.5), rd, wall, depth.lessThan(0.999999), jitter);
+        return marchStorm(f, sky, origin.sub(0.5), rd, wall, depth.lessThan(0.999999), jitter, localDepth);
       const range = interval(origin, rd);
       const end = min(range.end, wall).toVar();
       const trans = float(1).toVar(),
@@ -334,6 +361,7 @@ export class FormationNode extends THREE.TempNode {
               .sub(exp(extinction.mul(d).negate()))
               .toVar();
             const source = lightAt(field, thickness, cells.r, detail, c.bounce, t.mul(size));
+            if (localDepth) localDepth.addAssign(vec2(t, 1).mul(opacity).mul(trans));
             scattering.addAssign(source.mul(opacity.mul(trans)));
             trans.mulAssign(float(1).sub(opacity));
           });
@@ -342,6 +370,9 @@ export class FormationNode extends THREE.TempNode {
       });
       return vec4(scattering, trans.mul(shadow));
     })();
+    this.mat.fragmentNode = localDepth
+      ? outputStruct(march, localDepth.mul(vec2(max(1, c.size).mul(0.001), 1)))
+      : march;
     this.mat.needsUpdate = true;
   }
   dispose(): void {
