@@ -69,6 +69,13 @@ try {
     assert.ok(response.ok(), url);
     await response.dispose();
   }
+  // The HTML shell alone returns 200 even if tree shaking removed the editor bootstrap.
+  const worlds = links.find((url) => url.includes('/studio/world.html?world=sample'));
+  assert.ok(worlds);
+  await page.goto(worlds);
+  await page.waitForFunction(() => window.__world?.metrics.firstFrameMs > 0);
+  await page.tap('#play');
+  await page.waitForFunction(() => window.__world.play?.ready);
   assert.deepEqual(errors, []);
   console.log(badge, opened.size, 'scenes,', links.length, 'links, 5 viewport widths');
 } finally {
