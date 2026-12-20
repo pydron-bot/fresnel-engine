@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.23.0
+
+### Road performance
+- Compare dry and wet chase-camera runs with CPU and GPU percentiles, hitches and the slowest 60 frames.
+
 ## 8.22.0
 
 ### Relay Lab

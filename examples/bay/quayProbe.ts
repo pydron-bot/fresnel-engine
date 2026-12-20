@@ -44,6 +44,7 @@ export function quayProbe(doc: SceneDocument, phone: boolean) {
     published = new T.Vector3();
   const lastSun = new T.Vector3();
   let lastRain = -1;
+  let cooldown = 0;
   function snapshot(at: T.Vector3, light: PipelineSkySource) {
     pending.copy(at);
     sky.position.copy(at);
@@ -73,12 +74,17 @@ export function quayProbe(doc: SceneDocument, phone: boolean) {
     get position() {
       return published;
     },
-    update(renderer: T.WebGPURenderer, at: T.Vector3, light: PipelineSkySource, live: boolean) {
+    update(renderer: T.WebGPURenderer, at: T.Vector3, light: PipelineSkySource, live: boolean, pressure = 0) {
       const before = probe.captures;
       if (!before) {
         snapshot(at, light);
         probe.bake(renderer, at);
       } else if (live) {
+        // Give over-budget mobile frames room between captures. Always finish a started cube.
+        if (phone && pressure > 0 && !probe.capturing && cooldown > 0) {
+          cooldown--;
+          return source.environment;
+        }
         // Coalesce movement and lighting changes until the previous six faces agree.
         const dirty =
           pending.distanceToSquared(at) >= (phone ? 4 : 0.25) ||
@@ -87,7 +93,10 @@ export function quayProbe(doc: SceneDocument, phone: boolean) {
         if (!probe.capturing && dirty) snapshot(at, light);
         probe.step(renderer, pending, dirty);
       }
-      if (before !== probe.captures) published.copy(pending);
+      if (before !== probe.captures) {
+        published.copy(pending);
+        cooldown = phone && pressure > 0 ? Math.min(24, pressure * 4) : 0;
+      }
       return source.environment;
     },
     dispose() {

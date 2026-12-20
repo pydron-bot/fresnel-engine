@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.22
+# Fresnel Bay for 8.23
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -37,6 +37,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 8.23 | [Road performance](frame23.md) | Compare dry and wet chase-camera runs with CPU and GPU percentiles, hitches and the slowest 60 frames. |
 | 8.22 | [Relay Lab](sync22.md) | Compare predicted and accepted motion through delay, a large jump and a dropped connection. |
 | 8.21 | [Amber Reach](stream21.md) | Fly over a streamed landscape, inspect the tile budget and jump 4,096 km to test relocation. |
 | 8.20 | [Studio signals](studio20.md) | Edit material graphs and time a gate sequence with waits and actions, then play the result. |

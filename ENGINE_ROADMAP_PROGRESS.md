@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Road performance · 8.23.0
+
+[Dry road](https://deeek.org/fresnel-engine/bay/index.html?benchmark=dry) · [Wet road](https://deeek.org/fresnel-engine/bay/index.html?benchmark=wet)
+
+Compare dry and wet chase-camera runs with CPU and GPU percentiles, hitches and the slowest 60 frames. Adaptive mobile rendering also spaces out live reflections under load. Hardware qualification is open. [Guide](docs/roadmap/frame23.md)
+
 ## Relay Lab · 8.22.0
 
 [Relay Lab](https://deeek.org/fresnel-engine/sync-lab/index.html)

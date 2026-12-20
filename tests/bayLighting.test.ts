@@ -99,6 +99,23 @@ describe('rolling environment lighting', () => {
     expect(probe.captures).toBe(before + 2);
     probe.dispose();
   });
+  it('paces phone reflections under load and resumes immediately when pressure clears', () => {
+    const { renderer } = recorder();
+    const light = coastLighting(),
+      probe = quayProbe(district(), true),
+      car = new T.Vector3();
+    light.update(12, 0);
+    probe.update(renderer, car, light, true, 6);
+    car.x = 8;
+    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 6);
+    expect(probe.captures).toBe(1);
+    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 6);
+    expect(probe.captures).toBe(2);
+    car.x = 16;
+    for (let i = 0; i < 24; i++) probe.update(renderer, car, light, true, 0);
+    expect(probe.position.x).toBe(16);
+    probe.dispose();
+  });
   it('thickens haze around sunset and softens shafts in rain', () => {
     const light = coastLighting();
     light.update(12, 0);

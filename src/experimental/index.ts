@@ -35,3 +35,4 @@ export * from './shaderGraph';
 export * from './shaderMaterial';
 export * from './worldLod';
 export * from './bayAuthority';
+export * from './frameWindow';

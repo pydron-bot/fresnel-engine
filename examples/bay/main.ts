@@ -17,6 +17,7 @@ import { createCoast } from './coast';
 import * as T from 'three/webgpu';
 import { GamePipeline, tierFromUrlOrDevice } from '../../src/webgpu/game/gamePipeline';
 import { collisionScene } from '../../src/experimental/hierarchy';
+import { FrameWindow } from '../../src/experimental/frameWindow';
 import { FrameMeter } from '../../src/experimental/frameMeter';
 import { ScopeCapture } from '../../src/experimental/capture';
 import { ENGINE_VERSION } from '../../src/version';
@@ -35,7 +36,11 @@ function message(text: string, ms = 3800) {
   if (ms) timer = window.setTimeout(() => (el('notice').textContent = ''), ms);
 }
 async function launch() {
-  let comparing = params.get('benchmark') === '1';
+  const trial = params.get('benchmark');
+  const route = trial === 'wet' || trial === 'dry' ? trial : 'quay';
+  const drivingTest = route !== 'quay';
+  let comparing = trial === '1' || drivingTest;
+  const work = new FrameWindow(sampleCount);
   // Keep the measurement flag out of Studio, restored views and subsequent settings changes.
   params.delete('benchmark');
   const stop = comparing ? null : params.get('stop');
@@ -90,8 +95,14 @@ async function launch() {
     overlay.hidden = preview.hidden = !showMeter;
     overlay.textContent = preview.textContent = showMeter ? 'Measuring…' : '';
     if (pipeline.gpuTimer) {
-      pipeline.gpuTimer.setEnabled(showMeter || pipeline.governor.enabled);
-      pipeline.gpuTimer.onSample = showMeter ? (ms) => meter.recordGpu(ms) : null;
+      pipeline.gpuTimer.setEnabled(showMeter || comparing || pipeline.governor.enabled);
+      pipeline.gpuTimer.onSample =
+        showMeter || comparing
+          ? (ms) => {
+              if (showMeter) meter.recordGpu(ms);
+              if (comparing && frames > warmup) work.resolved(ms);
+            }
+          : null;
     }
   }
   refreshMeter();
@@ -119,6 +130,7 @@ async function launch() {
   function cancelRun() {
     if (!comparing) return;
     comparing = false;
+    refreshMeter();
     message('Comparison interrupted · Restart from Options');
   }
   document.addEventListener('pointerdown', cancelRun);
@@ -127,16 +139,21 @@ async function launch() {
     if (document.hidden) cancelRun();
   });
   showComparison(el('results'));
-  el('benchmark').onclick = () => {
-    const query = new URLSearchParams({ benchmark: '1', tier: pipeline.tier });
-    if (params.get('backend') === 'webgl') query.set('backend', 'webgl');
-    location.search = query.toString();
-  };
+  for (const [id, benchmark] of [
+    ['benchmark', '1'],
+    ['wetRun', 'wet'],
+    ['dryRun', 'dry'],
+  ])
+    el(id).onclick = () => {
+      const query = new URLSearchParams({ benchmark, tier: pipeline.tier });
+      if (params.get('backend') === 'webgl') query.set('backend', 'webgl');
+      location.search = query.toString();
+    };
   const samples: number[] = [];
   let completed: ReturnType<typeof comparisonRecord> | undefined;
   let measureWidth = 0,
     measureHeight = 0;
-  const roadStart = stop === 'cockpit' || stop === 'handling';
+  const roadStart = drivingTest || stop === 'cockpit' || stop === 'handling';
   const photo = views.some((id) => id === stop) || roadStart || stop === 'gloss';
   const harbour = await buildHarbour(scene, doc, project, phone, photo);
   function detail(enabled: boolean) {
@@ -321,7 +338,7 @@ async function launch() {
   rain = initParam('rain', 0, 1);
   if (comparing) {
     hour = 17;
-    rain = 0.35;
+    rain = route === 'wet' ? 0.85 : route === 'dry' ? 0 : 0.35;
     params.delete('resume');
   }
   function labels() {
@@ -705,7 +722,11 @@ async function launch() {
   );
   function update(dt: number) {
     const v = control.sample();
-    car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
+    // Replay identical traffic and tyre conditions to isolate the cost of rendering rain.
+    if (comparing && drivingTest) {
+      const throttle = frames < warmup ? 0 : clamp((4.1 - car.speed) * 0.35, 0, 0.55);
+      car.update(dt, true, throttle, 0, 0, world);
+    } else car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
     if (crowd) {
       crowd.update(dt);
       const d = Math.max(7.4, 10.5 / camera.aspect);
@@ -878,11 +899,22 @@ async function launch() {
     car.setDaylight(day);
     if (probe) {
       capturePoint.set(car.x, 1.3, car.z);
-      scene.environment = probe.update(pipeline.renderer, capturePoint, coast.lighting, input('live').checked);
+      scene.environment = probe.update(
+        pipeline.renderer,
+        capturePoint,
+        coast.lighting,
+        input('live').checked,
+        pipeline.governor.enabled ? pipeline.governor.level : 0,
+      );
       scene.environmentIntensity = (0.11 + 0.59 * day) * (1 - 0.36 * rain);
       sky.intensity *= 0.69;
     }
     harbour.update(time, rain, day);
+  }
+  if (drivingTest) {
+    travel('drive');
+    detail(true);
+    illuminate();
   }
   if (stop === 'recover') {
     input('pushDirection').value = '90';
@@ -969,6 +1001,7 @@ async function launch() {
     }
     environment(options.open ? 0 : dt);
     pipeline.render(dt, direction);
+    if (comparing && frames >= warmup && samples.length < sampleCount) work.submission(performance.now() - now);
     if (showMeter && !document.hidden && meter.record(now, performance.now())) {
       const { fps, cpuMs, gpuMs } = meter.reading!;
       const gpu = gpuMs === null ? 'N/A' : gpuMs.toFixed(1) + ' ms';
@@ -979,10 +1012,25 @@ async function launch() {
     if (comparing) {
       if (frames === 1) message('Preparing comparison…', 0);
       if (frames > warmup && frames % 12 === 0)
-        message('North Quay · ' + Math.floor((samples.length * 100) / sampleCount) + '%', 0);
+        message(
+          (route === 'wet' ? 'Wet road' : route === 'dry' ? 'Dry road' : 'North Quay') +
+            ' · ' +
+            Math.floor((samples.length * 100) / sampleCount) +
+            '%',
+          0,
+        );
       if (samples.length === sampleCount) {
-        completed = comparisonRecord(pipeline.backendName, pipeline.tier, measureWidth, measureHeight, samples);
+        completed = comparisonRecord(
+          pipeline.backendName,
+          pipeline.tier,
+          measureWidth,
+          measureHeight,
+          samples,
+          route,
+          work.report(samples),
+        );
         comparing = false;
+        refreshMeter();
         time = 0.24 * 82;
         message('');
         showComparison(el('results'), completed);
