@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.2.0
+
+### Studio prefab libraries and visual rules
+- Save a hierarchy as a portable prefab and insert copies with independent identities. Open Try visual rules and walk through the checkpoint. Studio Play can open or tint boxes in response to approach, jumping, time or startup.
+
 ## 8.1.0
 
 ### Coastal lighting, water and textured streets

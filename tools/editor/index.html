@@ -68,6 +68,13 @@
     <label>Paint<input id="pigment" type="color" value="#b48a56" /></label>
     <button id="done">Finish · Esc</button>
     <hr />
+    <h2>Prefabs</h2>
+    <button id="savePrefab" title="Download the selected hierarchy as a reusable prefab">
+      Save selection as prefab
+    </button>
+    <button id="importPrefab">Insert prefab…</button><input id="prefabFile" hidden type="file" accept=".json" />
+    <button id="stampPrefab" disabled>Place another copy</button>
+    <hr />
     <h2>Assets</h2>
     <button id="inspect">Import GLB…</button><input hidden type="file" id="glb" accept=".glb" />
     <p id="meta"></p>

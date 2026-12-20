@@ -14,6 +14,8 @@ import {
 import { ScopeCapture } from '../../src/experimental/capture';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { duplicateSubtree, exportProject, importProject } from '../../src/experimental/project';
+import { exportPrefab, instantiatePrefab } from '../../src/experimental/prefab';
+import { rulePanel } from './rulePanel';
 import { ModelCatalog } from './models';
 import { collisionScene, deleteSelection, reparent, selectionRoots } from '../../src/experimental/hierarchy';
 import { type SceneDocument } from '../../src/experimental/scene';
@@ -35,7 +37,8 @@ async function boot() {
   const view = document.querySelector('main')!;
   const query = new URLSearchParams(location.search);
   const baySample = query.get('sample') === 'bay';
-  const slot = baySample ? 'bay-draft' : 'latest';
+  const gateDemo = query.get('sample') === 'gate';
+  const slot = baySample ? 'bay-draft' : gateDemo ? 'gate-draft' : 'latest';
   const wallSample = query.get('sample') === 'wall';
   let initial: SceneDocument = { version: 1, nodes: [box('Box 1')] };
   if (baySample) {
@@ -45,6 +48,10 @@ async function boot() {
     if (project) for (const [key, asset] of project.models) await models.add(key, asset);
     (el('rain') as HTMLInputElement).value = String(Number(query.get('rain') ?? 0) * 100);
     el('bayPreview').hidden = false;
+  }
+  if (gateDemo) {
+    const { gateSample } = await import('./gateSample');
+    initial = gateSample();
   }
   if (wallSample) {
     // Reuse the lab's two deterministic wall states without fetching a project or touching saved drafts.
@@ -56,7 +63,9 @@ async function boot() {
   }
   let history = new SceneHistory(initial);
   let selected =
-    initial.nodes.find((n) => n.id === (baySample ? 'Beacon' : 'support'))?.id ?? initial.nodes[0]?.id ?? '';
+    initial.nodes.find((n) => n.id === (baySample ? 'Beacon' : gateDemo ? 'Door' : 'support'))?.id ??
+    initial.nodes[0]?.id ??
+    '';
   const world = new T.Scene(),
     camera = new T.PerspectiveCamera(48, 1, 0.05, 500);
   camera.position.set(5, 4, 6);
@@ -415,6 +424,68 @@ async function boot() {
     el('meta').textContent = models.assets.size + ' embedded models';
     el('draft').textContent = 'Ready';
   }
+  let clipboard = '';
+  const stamp = el('stampPrefab') as HTMLButtonElement;
+  const remember = (text: string) => {
+    clipboard = text;
+    stamp.disabled = false;
+  };
+  el('savePrefab').onclick = () => {
+    try {
+      if (picks.size !== 1 || !selected) throw Error('Select one root or group your selection first');
+      const text = exportPrefab({ scene: history.read(), models: models.assets }, selected);
+      download('prefab.json', text);
+      remember(text);
+      notify('Prefab saved · Place another copy to reuse');
+    } catch (error) {
+      notify(error);
+    }
+  };
+  async function insertPrefab(text: string) {
+    const doc = history.read();
+    const result = instantiatePrefab({ scene: doc, models: models.assets }, text);
+    const root = result.scene.nodes.find((n) => n.id === result.rootId)!;
+    root.position[0] = orbit.target.x + 1.5;
+    root.position[2] = orbit.target.z;
+    let staged: ModelCatalog | undefined;
+    const previous = models;
+    try {
+      if (result.models.size !== models.assets.size) {
+        staged = new ModelCatalog();
+        for (const [id, asset] of result.models) await staged.add(id, asset);
+      }
+      edit((d) => (d.nodes = result.scene.nodes));
+    } catch (e) {
+      staged?.dispose();
+      throw e;
+    }
+    models = staged ?? previous;
+    remember(text);
+    targetCollider();
+    choose(root.id);
+    nodeFilter.value = '';
+    refresh();
+    if (staged) {
+      previous.dispose();
+      assetBrowser();
+      el('meta').textContent = models.assets.size + ' embedded models';
+    }
+    frame();
+    notify('Inserted prefab · ' + (result.scene.nodes.length - doc.nodes.length) + ' nodes');
+  }
+  stamp.onclick = async () => {
+    if (preview || busy || !clipboard) return;
+    busy = true;
+    for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = true;
+    try {
+      await insertPrefab(clipboard);
+    } catch (error) {
+      notify(error);
+    } finally {
+      busy = false;
+      for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = false;
+    }
+  };
   el('bayPreview').onclick = async () => {
     if (!baySample || preview || busy) return;
     busy = true;
@@ -595,6 +666,19 @@ async function boot() {
         );
       panel.append(fall);
     }
+    if (!node.prop && !node.model)
+      panel.append(
+        rulePanel(node.rule, (rule) =>
+          guard(() => {
+            edit((d) => {
+              const target = d.nodes.find((n) => n.id === selected)!;
+              if (rule) target.rule = rule;
+              else delete target.rule;
+            });
+            notify(rule ? 'Rule saved · Press Play to test' : 'Rule removed');
+          }),
+        ),
+      );
     heading('Static collision');
     const toggle = document.createElement('button');
     toggle.id = 'collider';
@@ -817,6 +901,7 @@ async function boot() {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
   for (const [action, id] of [
+    ['importPrefab', 'prefabFile'],
     ['open', 'file'],
     ['inspect', 'glb'],
   ]) {
@@ -829,7 +914,8 @@ async function boot() {
       for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = true;
       notify('Reading ' + file.name);
       try {
-        if (id === 'file') {
+        if (id === 'prefabFile') await insertPrefab(await file.text());
+        else if (id === 'file') {
           const project = importProject(await file.text());
           if (!mayReplace()) {
             notify('Open cancelled');
@@ -1027,6 +1113,7 @@ async function boot() {
     const { ticks, player: p, paused } = preview.sim;
     el('hud').textContent =
       (preview.props ? propSummary(preview.props.stats) : '') +
+      (preview.sim.rules ? 'Triggered ' + preview.sim.rules.fired.size + ' · ' : '') +
       (paused ? 'Paused' : 'Play') +
       ' · tick ' +
       ticks +
@@ -1124,6 +1211,9 @@ async function boot() {
     if (baySample) {
       assetBrowser();
       notify('Fresnel Bay · Edit the district, then Save & explore Bay');
+    } else if (gateDemo) {
+      orbit.target.set(0, 1.1, 0);
+      notify('Checkpoint · Play and walk forward to open the gate');
     } else
       notify(wallSample ? 'Lab wall · Choose Walk test to inspect 60 ticks' : 'Orbit · drag    Zoom · scroll');
     let frame = 0;

@@ -27,7 +27,15 @@ export class PlaySession {
     rain = 0,
     bay = false,
   ) {
-    this.sim = new SceneRuntime(doc, { captureContacts: true, walkable: bay ? onLand : undefined });
+    this.sim = new SceneRuntime(doc, {
+      captureContacts: true,
+      onRule: (id, action) => {
+        const mesh = this.instances.get(id) as T.Mesh<T.BoxGeometry, T.MeshStandardMaterial>;
+        if (action.do === 'open') mesh.material.visible = false;
+        else mesh.material.color.set(action.color);
+      },
+      walkable: bay ? onLand : undefined,
+    });
     this.scene.background = new T.Color(0x9fc2dc);
     this.ground = new Ground(this.scene);
     this.ground.sync(doc.terrain ?? flatPatch());

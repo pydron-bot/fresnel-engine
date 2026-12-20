@@ -1,3 +1,4 @@
+import { validateVisualRule, type VisualRule } from './visual';
 import { validateLandscape, type Landscape } from './landscape';
 import { surfacesEqual, validateSurface, type TextureRef } from './materials';
 export interface Surface {
@@ -17,6 +18,7 @@ export interface SceneNode {
   model?: string;
   prop?: 'pine' | 'rock';
   falling?: boolean;
+  rule?: VisualRule;
   name?: string;
   group?: boolean;
   light?: { kind: 'point' | 'directional' | 'spot'; intensity: number; color: string };
@@ -90,6 +92,10 @@ export function encodeScene(doc: SceneDocument) {
         n.collider.size.some((x) => x <= 0))
     )
       throw Error('Invalid collider');
+    if (n.rule !== undefined) {
+      if (n.model || n.prop || n.group || n.light) throw Error('Rules require a box');
+      validateVisualRule(n.rule);
+    }
     const s = n.surface;
     validateSurface(s);
     if (n.preset !== undefined) {

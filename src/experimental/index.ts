@@ -22,3 +22,5 @@ export * from './tileStream';
 export * from './baySession';
 export * from './bayWeather';
 export * from './surfaceTile';
+export * from './prefab';
+export * from './visual';

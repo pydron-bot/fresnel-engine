@@ -1,7 +1,8 @@
 import type { CircleContact } from '../physics/collision';
 import { GameWorld } from '../core/ecs';
 import { EngineLoop } from '../core/loop';
-import { collisionScene } from './hierarchy';
+import { VisualRules, type VisualAction } from './visual';
+import { collisionScene, worldMatrices } from './hierarchy';
 import { groundAt, span } from './landscape';
 import type { SceneDocument } from './scene';
 /** Independent, fixed-step play session. Static collision footprints block walking. */
@@ -11,6 +12,8 @@ export class SceneRuntime {
   readonly radius = 0.28;
   readonly player = { x: 0, y: 0, z: 0, vy: 0, yaw: 0, pitch: 0 };
   readonly collision;
+  readonly rules?: VisualRules;
+  private jumped = false;
   private readonly loop: EngineLoop;
   private jumpHeld = false;
   private running = true;
@@ -19,7 +22,11 @@ export class SceneRuntime {
   private readonly contacts?: CircleContact[];
   constructor(
     readonly doc: SceneDocument,
-    private readonly options: { captureContacts?: boolean; walkable?: (x: number, z: number) => boolean } = {},
+    private readonly options: {
+      captureContacts?: boolean;
+      onRule?: (id: string, action: VisualAction) => void;
+      walkable?: (x: number, z: number) => boolean;
+    } = {},
   ) {
     if (options.captureContacts) this.contacts = [];
     this.collision = collisionScene(doc).world;
@@ -29,6 +36,24 @@ export class SceneRuntime {
     this.world.addComponent(this.world.createEntity(), 'player', this.player);
     for (const node of doc.nodes) this.world.addComponent(this.world.createEntity(), 'sceneNode', node);
     this.world.addSystem({ name: 'walk', fixedUpdate: (dt) => this.walk(dt) });
+    if (doc.nodes.some((n) => n.rule)) {
+      const matrices = worldMatrices(doc);
+      const rules = (this.rules = new VisualRules(
+        doc.nodes.flatMap((n) => {
+          if (!n.rule) return [];
+          const pos = matrices.get(n.id)!.elements;
+          return [{ id: n.id, rule: n.rule, x: pos[12], z: pos[14] }];
+        }),
+      ));
+      const apply = (id: string, action: VisualAction) => {
+        if (action.do === 'open') this.collision.remove(id);
+        options.onRule?.(id, action);
+      };
+      this.world.addSystem({
+        name: 'visual rules',
+        fixedUpdate: () => rules.step(this.ticks + 1, this.player, this.jumped, apply),
+      });
+    }
     this.loop = new EngineLoop({
       onFixedUpdate: () => this.step(),
       onRender: (dt, alpha) => this.world.renderUpdate(dt, alpha),
@@ -73,7 +98,8 @@ export class SceneRuntime {
       p.z = clamp(next.z);
     }
     const floor = groundAt(this.doc.terrain, p.x, p.z);
-    if (k('Space') && !this.jumpHeld && p.y <= floor + 0.001) p.vy = 5;
+    this.jumped = !!k('Space') && !this.jumpHeld && p.y <= floor + 0.001;
+    if (this.jumped) p.vy = 5;
     this.jumpHeld = !!k('Space');
     p.vy -= 9.81 * dt;
     p.y += p.vy * dt;

@@ -68,7 +68,15 @@ export function inspectFrame(play: PlaySession, filter: OutlineFilter, selected:
   overlay.renderOrder = 50;
   play.scene.add(overlay);
   return {
-    data: { tick: sim.ticks, filter, ray, shapes, contacts, player },
+    data: {
+      tick: sim.ticks,
+      firedRules: sim.rules ? [...sim.rules.fired] : undefined,
+      filter,
+      ray,
+      shapes,
+      contacts,
+      player,
+    },
     dispose() {
       overlay.removeFromParent();
       material.dispose();

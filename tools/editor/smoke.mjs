@@ -405,6 +405,48 @@ try {
   await page.mouse.up();
   await page.click('#stop');
   console.log('Panel resize, high DPI, paused physics and mobile controls verified');
+  await page.click('#inspectTab');
+  await page.click('#collider');
+  await page.click('.rule summary');
+  await page.selectOption('#ruleEvent', 'delay');
+  await page.fill('#ruleAmount', '0.5');
+  await page.selectOption('#ruleAction', 'open');
+  await page.click('#ruleApply');
+  await page.click('#sceneTab');
+  const [prefab] = await Promise.all([page.waitForEvent('download'), page.click('#savePrefab')]);
+  await page.setInputFiles('#prefabFile', await prefab.path());
+  await page.waitForFunction(() => document.querySelector('#msg').textContent.startsWith('Inserted prefab'));
+  assert.equal(await nodes.count(), 2);
+  await page.click('#stampPrefab');
+  assert.equal(await nodes.count(), 3);
+  await page.click('#undo');
+  assert.equal(await nodes.count(), 2);
+  await page.setViewportSize({ width: 1100, height: 720 });
+  const saveDoc = async () => {
+    const [archive] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+    return JSON.parse(await readFile(await archive.path(), 'utf8'));
+  };
+  const authored = await saveDoc();
+  assert.equal(authored.nodes[1].rule.trigger.seconds, 0.5);
+  await page.click('#walkTest');
+  const [opened] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const trace = JSON.parse(await readFile(await opened.path(), 'utf8'));
+  assert.deepEqual(
+    trace.firedRules,
+    authored.nodes.map((n) => n.id),
+  );
+  assert.equal(trace.shapes.length, 0);
+  await page.click('#stop');
+  assert.deepEqual(await saveDoc(), authored);
+  console.log('Portable prefabs, visual rules and Play isolation verified');
+  await page.goto(server.resolvedUrls.local[0] + '?sample=gate' + (webgpu ? '' : '&backend=webgl'));
+  await page.waitForSelector('#ruleApply');
+  await page.click('#walkTest');
+  const [demo] = await Promise.all([page.waitForEvent('download'), page.click('#snapshot')]);
+  const demoFrame = JSON.parse(await readFile(await demo.path(), 'utf8'));
+  assert.deepEqual(demoFrame.firedRules, ['Door', 'Signal']);
+  assert.equal(demoFrame.shapes.length, 2);
+  console.log('Checkpoint sample verified');
   assert.deepEqual(errors, []);
   console.log(expected + ' editor smoke passed');
 } finally {

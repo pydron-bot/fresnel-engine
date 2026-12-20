@@ -425,3 +425,32 @@ header > * {
   width: 100%;
   margin: 8px 0;
 }
+.rule {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #385960;
+  border-radius: 8px;
+  background: #16272c;
+  color: #cceeea;
+}
+.rule summary {
+  cursor: pointer;
+  color: #72e1c5;
+  font-weight: 600;
+  line-height: 2;
+}
+.rule[open] summary {
+  margin-bottom: 10px;
+}
+.rule select {
+  margin: 5px 0;
+}
+.rule [hidden] {
+  display: none;
+}
+.rule small {
+  color: #b8c3d4;
+}
+#ruleApply {
+  background: #265e57;
+}
