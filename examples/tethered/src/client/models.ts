@@ -3,6 +3,8 @@
 // blocky stand-ins built from boxes here (same pivots, so animation code
 // doesn't care which it gets).
 
+import { rail } from './gantry';
+import { W } from '../sim/weapons';
 import * as THREE from 'three/webgpu';
 import { dot, materialEmissive, normalView, positionViewDirection, uniform } from 'three/tsl';
 import { toNodeMaterial } from '../../../../src/webgpu/materials/toNodeMaterial.ts';
@@ -250,6 +252,7 @@ function boxFrame(team: number): FrameModel {
 export interface ViewWeapon {
   group: THREE.Group;
   muzzle: THREE.Object3D;
+  sight?: ReturnType<typeof rail>;
   loadLights?: THREE.Mesh[];
   /** Coil Pistol: the coil rings (glow shows the magazine). Arc Blade: the energy edge. */
   glow?: THREE.Mesh[];
@@ -287,6 +290,19 @@ export function buildViewWeapons(): ViewWeapon[] {
     if (a.scale) group.scale.setScalar(a.scale);
     model.traverse((o) => (o.castShadow = o.receiveShadow = false));
     const vw: ViewWeapon = { group, muzzle };
+    if(i===W.Carbine||i===W.Smg) {
+      vw.sight=rail(i);
+      group.add(vw.sight);
+    }
+    model.traverse(o=>{
+      if (!(o instanceof THREE.Mesh)) return;
+      for(const m of Array.isArray(o.material)?o.material:[o.material]) {
+        if(!m.isMeshStandardMaterial || !/^vm_(metal|dark)$/.test(m.name)) continue;
+        m.roughness = m.name==='vm_metal'?.38:.62;
+        m.metalness = m.name==='vm_metal'?.7:.34;
+        m.envMapIntensity=1.24;
+      }
+    });
     const loads = ['load0', 'load1', 'load2'].map((n) => model.getObjectByName(n) as THREE.Mesh | undefined);
     if (loads.every((l) => l?.isMesh)) vw.loadLights = loads as THREE.Mesh[];
     if (a.glow) {

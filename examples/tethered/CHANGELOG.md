@@ -7,6 +7,11 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.27.0 — 2026-12-20 — Nightfall dry dock
+
+- Fight beneath the orbital tug at Nightfall Array. Use the relay stencils, amber lane paint and illuminated gantries to find your way.
+- See the new reflex sights on Pulse, Duplex and Flechette. The metal finish and raised weapon framing apply in every sector.
+
 ## 0.26.0 — 2026-12-20 — Orbital deployment
 
 - Choose a sector, role and faction from a new deployment screen. Finish a match to earn local rank and influence.

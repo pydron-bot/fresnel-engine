@@ -192,11 +192,14 @@ function addMacroVariation(m: THREE.MeshStandardNodeMaterial): void {
 }
 
 /** Box geometry with world-metre UVs, the same mapping as render.ts boxGeometry(). */
-function boxGeo(b: MapBox): THREE.BufferGeometry {
+function boxGeo(b: MapBox, yard?: GameMap): THREE.BufferGeometry {
   const sx = b.max.x - b.min.x;
   const sy = b.max.y - b.min.y;
   const sz = b.max.z - b.min.z;
-  const g = new THREE.BoxGeometry(sx, sy, sz);
+  const floor = yard && b.kind === 'floor';
+  const g = floor ? new THREE.BoxGeometry(sx,sy,sz,84,1,68) : new THREE.BoxGeometry(sx, sy, sz);
+  // Static ambient contact shading, including on devices without a shadow map.
+  const solids = floor ? yard.boxes.filter(q=>q.kind!=='floor'&&q.min.y<0.1) : [];
   g.translate((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
   const pos = g.getAttribute('position');
   const nor = g.getAttribute('normal');
@@ -207,9 +210,21 @@ function boxGeo(b: MapBox): THREE.BufferGeometry {
     const bottom = pos.getY(i) < b.min.y+0.001;
     const vertical = Math.abs(nor.getY(i)) < 0.5;
     const level = vertical ? (bottom ? 0.52 : 1.12) : bottom ? 0.71 : 1;
+    if (floor && !bottom && !vertical) {
+      let shadow = 0;
+      const x=pos.getX(i), z=pos.getZ(i);
+      for (const q of solids) {
+        const dx = Math.max(0, q.min.x-x,x-q.max.x);
+        const dz = Math.max(0, q.min.z-z,z-q.max.z);
+        const spread = Math.min(3, .65 + .65*q.max.y);
+        shadow = Math.max(shadow,1-(dx*dx+dz*dz)/(spread*spread));
+      }
+      color.set([1-.67*shadow,1-.58*shadow,1-.42*shadow],i*3);
+    } else {
     color[i*3]=level*(bottom ? 0.82 : 1);
     color[i*3+1]=level;
     color[i*3+2]=level*(bottom ? 1.14 : 1);
+    }
     const nx = Math.abs(nor.getX(i));
     const ny = Math.abs(nor.getY(i));
     if (nx > 0.5) uv.setXY(i, pos.getZ(i), pos.getY(i));
@@ -300,15 +315,19 @@ export function dressMap(map: GameMap, kit: Kit, opts: DressOptions = {}): THREE
     if (opts.skip?.(b) || b.kind === 'slag') continue;
     const L = LOOKS[b.kind];
     let side = L.side;
+    if (map.id === 'nightfall' && b.kind === 'wall' && b.max.y < 10) {
+      side = {surface:'plate', tint: b.team === 0 ? 0x548aca : b.team === 1 ? 0xd4754a : 0xadbcca};
+    }
     if (b.kind === 'crate') side = { surface: 'corrugated', tint: CRATE_TINTS[crateI++ % CRATE_TINTS.length] };
     if (b.team >= 0 && (b.kind === 'deck' || b.kind === 'step' || b.kind === 'catwalk')) side = { surface: 'plate', tint: TEAM_TINT[opts.teamOf ? opts.teamOf(b.team) : b.team] };
     // BoxGeometry face order: +x, -x, +y, -y, +z, -z.
     const faceLooks: Look[] = [side, side, L.top ?? side, L.bottom ?? side, side, side];
-    const raw = boxGeo(b);
+    const raw = boxGeo(b, map.id === 'nightfall' ? map : undefined);
     const g = raw.toNonIndexed();
     raw.dispose();
-    const cast = b.kind !== 'floor' && b.kind !== 'wall';
+    const cast = b.kind !== 'floor' && (b.kind !== 'wall' || (map.id === 'nightfall' && b.max.y < 10));
     for (const grp of g.groups) {
+      if (map.id === 'nightfall' && b.kind === 'floor' && grp.materialIndex === 3) continue;
       const mat = surfaceMaterial(kit, faceLooks[grp.materialIndex ?? 0], cache, !!opts.detailed);
       const part = new THREE.BufferGeometry();
       for (const name of ['position', 'normal', 'uv', 'color'] as const) {

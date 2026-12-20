@@ -23,6 +23,7 @@ import { RoleFx } from './rolefx.ts';
 import { HOVER, VehicleFx } from './vehiclefx.ts';
 import { TetherDmsRagdollPool } from './dmsRagdoll.ts';
 import { muzzleOf, tuningOf } from '../sim/vehicles.ts';
+import { gantries, freighter, patrol, servicePlates } from './gantry';
 import { OrbitalBackdrop } from './orbit.ts';
 import { Skyline } from './sky.ts';
 import { RelayBeacon } from './relayBeacon.ts';
@@ -219,6 +220,7 @@ export class Renderer {
   private ragdolls: TetherDmsRagdollPool;
   /** The chase camera's distance behind a vehicle (eased in when a wall is close). */
   private rideCamD = 6;
+  private tug?: ReturnType<typeof freighter>;
   private orbit: OrbitalBackdrop | null = null;
   private skyline: Skyline | null = null;
   private beacon?: RelayBeacon;
@@ -339,7 +341,15 @@ export class Renderer {
     this.buildViewmodels();
   }
 
+  private releaseSights(): void {
+    for (const vw of this.viewWeapons) {
+      vw.sight?.geometry.dispose();
+      vw.sight?.material.dispose();
+    }
+  }
+
   private buildViewmodels(): void {
+    this.releaseSights();
     for (const vw of this.viewWeapons) this.vmRoot.remove(vw.group);
     this.viewWeapons = buildViewWeapons();
     for (const vw of this.viewWeapons) {
@@ -819,6 +829,7 @@ export class Renderer {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseSights();
     this.releaseFrames();
     this.orbit?.dispose();
     this.skyline?.dispose();
@@ -831,6 +842,7 @@ export class Renderer {
   async release(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
+    this.releaseSights();
     this.releaseFrames();
     this.orbit?.dispose();
     this.skyline?.dispose();
@@ -882,6 +894,13 @@ export class Renderer {
   }
 
   private buildMap(): void {
+    this.tug = undefined;
+    if (this.world.map.id === 'nightfall') {
+      this.addLevel(gantries(this.world.map,this.currentQuality === 'high'));
+      this.addLevel(servicePlates(this.world.map));
+      this.tug = freighter();
+      this.addLevel(this.tug);
+    }
     const carts = artReady() && art('prop_ore_cart') !== null;
     // With the map kit loaded, every box is skinned by dressMap (baked surfaces +
     // edge trims, docs/ASSETS.md) and the grey-box procedural textures are skipped entirely.
@@ -1842,6 +1861,7 @@ export class Renderer {
     }
     cam.updateMatrixWorld();
 
+    if (this.tug) patrol(this.tug, this.time);
     this.orbit?.update(cam, this.time);
     this.skyline?.update(dt, this.time);
     // Rail Rifle optics: through the scope, no gun in the way.
@@ -1905,7 +1925,7 @@ export class Renderer {
     }
     this.vmRoot.position.set(
       lerp(0.17, 0.0, ads) + Math.sin(this.bobPhase) * 0.012 * bob + scramble + sx,
-      lerp(-0.17, -0.115, ads) + Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob - switching * 0.3 - (me.onGround ? 0 : 0.02) + this.landDip * 0.2 - reload * 0.12 + sy,
+      lerp(-0.129, -0.105, ads) + Math.abs(Math.cos(this.bobPhase)) * 0.012 * bob - switching * 0.3 - (me.onGround ? 0 : 0.02) + this.landDip * 0.2 - reload * 0.12 + sy,
       lerp(-0.36, -0.3, ads) + this.recoil * 0.06 * (1 - 0.5 * ads) + sz,
     );
     this.vmRoot.rotation.set(this.recoil * 0.12 + reload * 0.6 + rx, 0, rz);
