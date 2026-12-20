@@ -10,6 +10,19 @@ import {
   type Landscape,
 } from './landscape';
 import { encodeScene, type SceneDocument, type SceneNode } from './scene';
+import {
+  ASSET_LIMITS,
+  AssetError,
+  assetKey,
+  decodeAsset,
+  decodedSize,
+  encodeAsset,
+  nodeAssets,
+  verifyAsset,
+  validateAssetEntry,
+  validateAssetList,
+  type AssetEntry,
+} from './worldAssets';
 
 /**
  * Multi-tile Studio worlds. Each tile is one 40 m Landscape patch (the same layout as a
@@ -48,6 +61,8 @@ export interface TileEntry {
   rev: string;
   bytes: number;
   nodes: number;
+  /** Model IDs the tile's objects use. Omitted when none, as in worlds saved before models. */
+  assets?: string[];
 }
 export interface WorldManifest {
   format: typeof WORLD_FORMAT;
@@ -58,6 +73,8 @@ export interface WorldManifest {
   generation: number;
   spawn: [number, number];
   tiles: TileEntry[];
+  /** Every model a committed tile uses, stored once under `asset:<id>`. Omitted when none. */
+  assets?: AssetEntry[];
   /** When this generation was written (ISO time). */
   savedAt?: string;
   /** Where an imported or copied world came from. Informational. */
@@ -112,13 +129,38 @@ export function validateManifest(m: WorldManifest) {
   if (!Array.isArray(m.spawn) || m.spawn.length !== 2 || !m.spawn.every(Number.isFinite)) throw Error('Invalid spawn');
   if (!Array.isArray(m.tiles) || !m.tiles.length) throw Error('A world needs at least one tile');
   const seen = new Set<string>();
+  const models = new Set((m.assets === undefined ? [] : validateAssetList(m.assets)).map((a) => a.id));
   for (const e of m.tiles) {
     const k = tileKey(e.x, e.z);
     if (!Number.isSafeInteger(e.x) || !Number.isSafeInteger(e.z) || typeof e.rev !== 'string' || seen.has(k))
       throw Error('Invalid tile entry ' + k);
+    if (e.assets !== undefined && (!Array.isArray(e.assets) || e.assets.some((id) => !models.has(id))))
+      throw Error('Tile ' + k + ' uses a model the world does not list');
     seen.add(k);
   }
   return m;
+}
+/** Fill in the world's model list from the models its tiles use. A world without models keeps
+ * exactly the manifest layout it had before models existed. */
+function listAssets(m: WorldManifest, info: (id: string) => AssetEntry | undefined) {
+  const used = new Set<string>();
+  for (const e of m.tiles) {
+    if (e.assets && !e.assets.length) delete e.assets;
+    for (const id of e.assets ?? []) used.add(id);
+  }
+  const list = [...used].sort().map((id) => {
+    const a = info(id);
+    if (!a) throw new AssetError('Unknown model ' + id, id);
+    return { id: a.id, name: a.name, bytes: a.bytes };
+  });
+  if (list.length) m.assets = validateAssetList(list);
+  else delete m.assets;
+  return m;
+}
+function setTileAssets(e: TileEntry, nodes: readonly SceneNode[]) {
+  const ids = nodeAssets(nodes);
+  if (ids.length) e.assets = ids;
+  else delete e.assets;
 }
 
 /** Height at a world position from whichever tile owns it, or undefined outside the loaded set. */
@@ -232,9 +274,42 @@ export class WorldDocument {
   /** Encoded content of loaded tiles at the last save, by key. Null means absent when saved. */
   private saved = new Map<TileKey, string | null>();
   private revision = 0;
+  /** Every model this document has known, committed or imported since it opened. Never shrinks,
+   * so undo can bring back an object whose model the last save no longer listed. */
+  private readonly models = new Map<string, AssetEntry>();
+  /** Base64 data of models imported since the last save that the store may not hold yet. */
+  readonly pendingAssets = new Map<string, string>();
   constructor(public manifest: WorldManifest) {
     validateManifest(manifest);
     this.savedHeader = header(manifest);
+    for (const a of manifest.assets ?? []) this.models.set(a.id, { ...a });
+  }
+  /** Make a model available to objects in this world. Pass its base64 `data` when the store may
+   * not have it yet; saveWorld then writes it before the commit. Not an undoable edit: a model
+   * no object uses is simply left out of the next save. */
+  addAsset(entry: AssetEntry, data?: string) {
+    validateAssetEntry(entry);
+    if (data !== undefined && decodedSize(data) !== entry.bytes) throw new AssetError('Model size mismatch', entry.id);
+    if (!this.models.has(entry.id)) this.models.set(entry.id, { id: entry.id, name: entry.name, bytes: entry.bytes });
+    if (data !== undefined && !this.manifest.assets?.some((a) => a.id === entry.id))
+      this.pendingAssets.set(entry.id, data);
+    return { ...this.models.get(entry.id)! };
+  }
+  asset(id: string) {
+    const a = this.models.get(id);
+    return a && { ...a };
+  }
+  /** Models known to this document, by name. */
+  assetList() {
+    return [...this.models.values()]
+      .map((a) => ({ ...a }))
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  }
+  /** Models a tile uses: from memory when it is loaded, else from the committed manifest. */
+  tileAssets(key: TileKey) {
+    const t = this.tiles.get(key);
+    if (t) return nodeAssets(t.nodes);
+    return [...(this.manifest.tiles.find((e) => tileKey(e.x, e.z) === key)?.assets ?? [])];
   }
   get version() {
     return this.revision;
@@ -456,6 +531,8 @@ export class WorldDocument {
     const key = tileKey(...tileAt(node.position[0], node.position[2]));
     const tile = this.tiles.get(key);
     if (!tile) throw Error(this.exists(key) ? 'Load tile ' + key + ' first' : 'No tile at ' + key);
+    for (const n of [node, ...children])
+      if (n.model !== undefined && !this.models.has(n.model)) throw new AssetError('Import the model first', n.model);
     this.touch(key);
     tile.nodes.push(node, ...children);
     this.owner.set(node.id, key);
@@ -575,9 +652,17 @@ export class WorldDocument {
       if (text !== saved) dirty.push(key);
       e.rev = contentHash(text);
       e.bytes = text.length;
-      e.nodes = typeof before === 'string' ? (JSON.parse(text) as StudioTile).nodes.length : tile.nodes.length;
+      const nodes = typeof before === 'string' ? (JSON.parse(text) as StudioTile).nodes : tile.nodes;
+      e.nodes = nodes.length;
+      setTileAssets(e, nodes);
     }
-    return { manifest, texts, dirty };
+    listAssets(manifest, (id) => this.models.get(id));
+    const assetTexts = new Map<string, string>();
+    for (const a of manifest.assets ?? []) {
+      const text = this.pendingAssets.get(a.id);
+      if (text !== undefined) assetTexts.set(a.id, text);
+    }
+    return { manifest, texts, dirty, assetTexts };
   }
   /** True when the spawn or the tile set differs from the committed manifest. */
   get headerDirty() {
@@ -590,8 +675,14 @@ export class WorldDocument {
     const committed = new Map(manifest.tiles.map((e) => [tileKey(e.x, e.z), e]));
     for (const e of this.manifest.tiles) {
       const c = committed.get(tileKey(e.x, e.z));
-      if (c) Object.assign(e, { rev: c.rev, bytes: c.bytes, nodes: c.nodes });
+      if (!c) continue;
+      Object.assign(e, { rev: c.rev, bytes: c.bytes, nodes: c.nodes });
+      if (c.assets) e.assets = [...c.assets];
+      else delete e.assets;
     }
+    if (manifest.assets) this.manifest.assets = structuredClone(manifest.assets);
+    else delete this.manifest.assets;
+    for (const a of manifest.assets ?? []) this.pendingAssets.delete(a.id);
     this.manifest.generation = manifest.generation;
     for (const [key, text] of texts) {
       this.saved.set(key, text);
@@ -609,6 +700,8 @@ export interface WorldSnapshot {
   texts: Map<TileKey, string>;
   /** Keys whose text differs from what was last committed by this document. */
   dirty: TileKey[];
+  /** Base64 data of listed models that may not be in storage yet. Others are read from it. */
+  assetTexts?: Map<string, string>;
 }
 interface Change {
   tiles: Map<TileKey, [string | null, string | null]>;
@@ -763,11 +856,13 @@ export function pinBlobs(store: WorldStore, keys: Iterable<string>) {
 /** Blobs the committed manifest, a rescue stash or a running export still needs. */
 async function liveBlobs(store: WorldStore, manifest: WorldManifest | undefined) {
   const live = new Set(manifest?.tiles.map(blobOf) ?? []);
+  for (const a of manifest?.assets ?? []) live.add(assetKey(a.id));
   for (const k of pins.get(store)?.keys() ?? []) live.add(k);
   for (const key of await store.keys('stash:')) {
     try {
       const stash = JSON.parse((await store.get(key)) ?? 'null') as WorldStash;
       const own = new Set(stash.texts.map(([k]) => k));
+      for (const a of stash.manifest.assets ?? []) live.add(assetKey(a.id));
       for (const e of stash.manifest.tiles) if (!own.has(tileKey(e.x, e.z))) live.add(blobOf(e));
     } catch {
       // An unreadable stash protects nothing.
@@ -827,16 +922,37 @@ async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveRe
     if (e.rev) obsolete.push(blobOf(e));
     e.rev = contentHash(text);
     e.bytes = text.length;
-    e.nodes = doc.tiles.get(tileKey(e.x, e.z))!.nodes.length;
+    const nodes = doc.tiles.get(tileKey(e.x, e.z))!.nodes;
+    e.nodes = nodes.length;
+    setTileAssets(e, nodes);
   }
   if (next.tiles.some((e) => !e.rev)) throw Error('Tile without content');
+  listAssets(next, (id) => doc.asset(id));
   const live = new Set(next.tiles.map(blobOf));
   for (const e of stored?.tiles ?? []) if (!live.has(blobOf(e))) obsolete.push(blobOf(e));
+  // A model this document knows stays stored, since undo may bring it back. Unused models are
+  // collected by a later open.
+  const listed = new Set(next.assets?.map((a) => a.id));
+  for (const a of stored?.assets ?? []) if (!listed.has(a.id) && !doc.asset(a.id)) obsolete.push(assetKey(a.id));
+  // A newly listed model must be in storage before the commit names it.
+  const had = new Set(stored?.assets?.map((a) => a.id));
+  const wanted = (next.assets ?? []).filter((a) => !had.has(a.id));
+  const present = new Set(wanted.length ? await store.keys('asset:') : []);
+  const assetBlobs: [string, string][] = [];
+  for (const a of wanted) {
+    if (present.has(assetKey(a.id))) continue;
+    const text = doc.pendingAssets.get(a.id);
+    if (text === undefined) throw new AssetError(`Model ${a.name} is missing from storage. Import it again.`, a.id);
+    assetBlobs.push([assetKey(a.id), text]);
+  }
   const manifestText = JSON.stringify(validateManifest(next));
   attempts.set(doc, { text: manifestText, texts });
   await store.put('pending', manifestText);
   let bytes = manifestText.length * 2;
-  const blobs: [string, string][] = [...texts].map(([key, text]) => [blobKey(key, contentHash(text)), text]);
+  const blobs: [string, string][] = [
+    ...assetBlobs,
+    ...[...texts].map(([key, text]): [string, string] => [blobKey(key, contentHash(text)), text]),
+  ];
   for (const [, text] of blobs) bytes += text.length;
   if (store.putAll) await store.putAll(blobs);
   else for (const [k, text] of blobs) await store.put(k, text);
@@ -848,7 +964,12 @@ async function saveLocked(store: WorldStore, doc: WorldDocument): Promise<SaveRe
     if (store.sharedLock === false && !(await mayCollect(store))) throw new WorldConflictError(expected, result, 'commit');
     const keep = await liveBlobs(store, undefined);
     const winner = await store.get('manifest');
-    if (winner) for (const e of (JSON.parse(winner) as WorldManifest).tiles) keep.add(blobOf(e));
+    if (winner) {
+      const m = JSON.parse(winner) as WorldManifest;
+      for (const e of m.tiles) keep.add(blobOf(e));
+      // Models are content-addressed: the winner may have written the very same model.
+      for (const a of m.assets ?? []) keep.add(assetKey(a.id));
+    }
     for (const [k] of blobs) if (!keep.has(k)) await store.delete(k);
     throw new WorldConflictError(expected, result, 'commit');
   }
@@ -902,6 +1023,17 @@ async function recover(store: WorldStore, own?: string): Promise<OpenReport['rec
         const text = await store.get(blobOf(e));
         if (text === undefined || contentHash(text) !== e.rev) complete = false;
       }
+      // Model blobs are content-addressed; loading verifies their full checksum. Models the
+      // committed manifest already lists were checked when it was written.
+      const had = new Set(
+        manifestText === undefined ? [] : ((JSON.parse(manifestText) as WorldManifest).assets ?? []).map((a) => a.id),
+      );
+      for (const a of pending.assets ?? []) {
+        if (!complete) break;
+        if (had.has(a.id)) continue;
+        const text = await store.get(assetKey(a.id));
+        if (text === undefined || decodedSize(text) !== a.bytes) complete = false;
+      }
     } catch {
       complete = false;
     }
@@ -927,7 +1059,7 @@ export async function openWorld(store: WorldStore): Promise<{ doc: WorldDocument
     // While another session may be writing tiles, none of them are orphans yet.
     if (!busy && (await mayCollect(store))) {
       const live = await liveBlobs(store, manifest);
-      for (const k of await store.keys('tile:'))
+      for (const k of [...(await store.keys('tile:')), ...(await store.keys('asset:'))])
         if (!live.has(k)) {
           await store.delete(k);
           orphans++;
@@ -948,6 +1080,41 @@ export async function loadTile(store: WorldStore, doc: WorldDocument, key: TileK
   if (contentHash(text) !== e.rev) throw Error('Corrupt tile ' + key);
   return doc.loaded(key) ?? doc.attach(decodeTile(text), text);
 }
+/**
+ * Bring a GLB into a world: verify it, store it once under its content ID and make it known to
+ * the document. The blob is written right away, so it survives a closed tab; until an object
+ * uses it and a save lists it, it is unreferenced and a later open collects it. Importing a
+ * model the world already has returns the existing entry, and repairs its stored copy.
+ */
+export async function stageAsset(store: WorldStore, doc: WorldDocument, name: string, data: ArrayBuffer) {
+  const id = await verifyAsset(data);
+  const known = doc.asset(id);
+  const text = encodeAsset(data);
+  const entry = { id, name: (known?.name ?? name).trim().slice(0, ASSET_LIMITS.nameLength) || 'Model', bytes: data.byteLength };
+  await store.put(assetKey(id), text);
+  doc.addAsset(entry, text);
+  return { entry: doc.asset(id)!, duplicate: !!known };
+}
+/** Read a model's GLB bytes, verified against its content ID. Throws AssetError when the data
+ * is missing or damaged; tiles that use it still load and keep the reference. */
+export async function loadAsset(store: WorldStore, doc: WorldDocument | undefined, id: string) {
+  const name = doc?.asset(id)?.name ?? id.slice(0, 12);
+  const text = doc?.pendingAssets.get(id) ?? (await store.get(assetKey(id)));
+  if (text === undefined) throw new AssetError(`Model ${name} is missing from this world's storage`, id);
+  let data: ArrayBuffer;
+  try {
+    data = decodeAsset(text, id);
+  } catch {
+    throw new AssetError(`Model ${name} is damaged in storage`, id);
+  }
+  try {
+    await verifyAsset(data, id);
+  } catch (e) {
+    throw new AssetError(`Model ${name} is damaged in storage (${(e as Error).message})`, id);
+  }
+  return data;
+}
+
 /** Create and commit a world from tiles in memory, e.g. a sample or an imported scene.
  * Replaces anything in the store; a tab that still has the old world open gets a conflict. */
 export async function createWorld(
@@ -955,6 +1122,8 @@ export async function createWorld(
   name: string,
   tiles: StudioTile[],
   spawn: [number, number] = [0, 5],
+  /** Models the tiles use, with their base64 data. */
+  assets: { entry: AssetEntry; data: string }[] = [],
 ) {
   return withExclusive(store, async () => {
     for (const k of await store.keys('')) await store.delete(k);
@@ -967,6 +1136,7 @@ export async function createWorld(
       tiles: tiles.map((t) => ({ x: t.x, z: t.z, rev: '', bytes: 0, nodes: 0 })),
     };
     const doc = new WorldDocument(manifest);
+    for (const a of assets) doc.addAsset(a.entry, a.data);
     for (const t of tiles) doc.attach(t, null);
     const report = await saveLocked(store, doc);
     return { doc, report };
@@ -988,6 +1158,8 @@ export interface WorldStash {
 }
 export async function writeStash(store: WorldStore, doc: WorldDocument, session: string, reason: string) {
   const snap = doc.snapshot();
+  // The backup must not depend on this tab's memory: store models that only live here.
+  for (const [id, text] of snap.assetTexts ?? []) await store.put(assetKey(id), text);
   const stash: WorldStash = {
     format: 'fresnel-world-stash',
     session,

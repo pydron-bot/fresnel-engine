@@ -18,23 +18,30 @@ import {
   type WorldSnapshot,
   type WorldStore,
 } from './worldTiles';
+import { ASSET_LIMITS, AssetError, assetKey, decodeAsset, decodedSize, isAssetId, nodeAssets, verifyAsset } from './worldAssets';
 
 /**
  * Single-file world archives (`.fworld`): every tile of a world, loaded or not, in one file.
  *
  * The file is newline-delimited JSON, gzip-compressed when the platform can compress:
  *
- *   line 1      header: format, version, engine, world name, id, generation, spawn and the
- *               tile list as [x, z, rev, bytes, objects]
+ *   line 1      header: format, version, engine, world name, id, generation, spawn, the
+ *               tile list as [x, z, rev, bytes, objects] and, from version 2, the model list
+ *               as [id, name, bytes]
+ *   one line    per model, in header order (version 2): {"asset": id, "glb": "<base64>"}
  *   one line    per tile, in header order: {"rev": "...", "tile": <the stored tile text>}
  *   last line   {"end": tileCount, "digest": hash of the header line and every rev}
+ *
+ * A world without models is written as version 1, byte for byte as before, so older Fresnel
+ * releases still read it. Model IDs are SHA-256 content hashes, so each model line is verified
+ * against its own ID; the header line, which the digest covers, fixes which models belong.
  *
  * Tiles are embedded exactly as storage holds them, so `rev` is the same content hash that
  * names the tile in a world store and import can verify each tile on its own. Reading and
  * writing are streamed one tile at a time; neither side holds the whole world in memory.
  */
 export const ARCHIVE_FORMAT = 'fresnel-world-archive';
-export const ARCHIVE_VERSION = 1;
+export const ARCHIVE_VERSION = 2;
 export const ARCHIVE_EXTENSION = '.fworld';
 export const ARCHIVE_LIMITS = {
   tiles: 16384,
@@ -43,9 +50,15 @@ export const ARCHIVE_LIMITS = {
   tileBytes: 16 << 20,
   /** Uncompressed. Also bounds what a small compressed file may expand to. */
   totalBytes: 1 << 30,
+  /** Models per world, bytes per model and for all models (decoded). */
+  assets: ASSET_LIMITS.assets,
+  assetBytes: ASSET_LIMITS.assetBytes,
+  assetTotalBytes: ASSET_LIMITS.totalBytes,
 };
+const assetLineBytes = Math.ceil(ARCHIVE_LIMITS.assetBytes / 3) * 4 + 256;
 
 type HeaderTile = [x: number, z: number, rev: string, bytes: number, objects: number];
+type HeaderAsset = [id: string, name: string, bytes: number];
 export interface ArchiveHeader {
   format: typeof ARCHIVE_FORMAT;
   version: number;
@@ -59,6 +72,8 @@ export interface ArchiveHeader {
     origin?: WorldManifest['origin'];
   };
   tiles: HeaderTile[];
+  /** Version 2 and later, only when the world uses models. */
+  assets?: HeaderAsset[];
 }
 export interface ArchiveProgress {
   phase: 'export' | 'check' | 'write';
@@ -90,6 +105,9 @@ export interface ExportReport {
   fileName: string;
   tiles: number;
   objects: number;
+  /** Models embedded, and their size in bytes. */
+  assets: number;
+  assetBytes: number;
   /** Uncompressed size. `blob.size` is the file size. */
   bytes: number;
   compressed: boolean;
@@ -110,9 +128,10 @@ export async function exportWorld(
 ): Promise<ExportReport> {
   const t0 = performance.now();
   const m = validateManifest(structuredClone(snap.manifest));
+  const assets = m.assets ?? [];
   const header: ArchiveHeader = {
     format: ARCHIVE_FORMAT,
-    version: ARCHIVE_VERSION,
+    version: assets.length ? 2 : 1,
     engine: ENGINE_VERSION,
     exported: new Date().toISOString(),
     world: {
@@ -123,13 +142,14 @@ export async function exportWorld(
       ...(m.origin ? { origin: m.origin } : {}),
     },
     tiles: m.tiles.map((e) => [e.x, e.z, e.rev, e.bytes, e.nodes]),
+    ...(assets.length ? { assets: assets.map((a): HeaderAsset => [a.id, a.name, a.bytes]) } : {}),
   };
   if (header.tiles.some((t) => !t[2])) throw Error('The snapshot names a tile without content');
-  // Saves made while this runs must not collect the tiles it still has to read.
-  const release = pinBlobs(
-    store,
-    m.tiles.filter((e) => !snap.texts.has(tileKey(e.x, e.z))).map((e) => blobKey(tileKey(e.x, e.z), e.rev)),
-  );
+  // Saves made while this runs must not collect the tiles and models it still has to read.
+  const release = pinBlobs(store, [
+    ...m.tiles.filter((e) => !snap.texts.has(tileKey(e.x, e.z))).map((e) => blobKey(tileKey(e.x, e.z), e.rev)),
+    ...assets.filter((a) => !snap.assetTexts?.has(a.id)).map((a) => assetKey(a.id)),
+  ]);
   try {
     return await writeArchive(store, snap, m, header, opts, t0);
   } finally {
@@ -150,7 +170,29 @@ async function writeArchive(
   let bytes = headerLine.length + 1,
     fromMemory = 0,
     fromStore = 0,
-    objects = 0;
+    objects = 0,
+    assetBytes = 0;
+  // Models first, so an importer can store them before the tiles that use them.
+  const models = m.assets ?? [];
+  for (let i = 0; i < models.length; i++) {
+    aborted(opts.signal);
+    const a = models[i];
+    const text = snap.assetTexts?.get(a.id) ?? (await store.get(assetKey(a.id)));
+    if (text === undefined)
+      throw new AssetError(`Model ${a.name} is missing from storage, so the world cannot be exported whole. Import the model again.`, a.id);
+    if (decodedSize(text) !== a.bytes) throw new AssetError(`Model ${a.name} is damaged in storage`, a.id);
+    // Only ship verified models: a damaged blob would make the whole file unimportable.
+    try {
+      await verifyAsset(decodeAsset(text, a.id), a.id);
+    } catch (e) {
+      throw new AssetError(`Model ${a.name} is damaged in storage (${(e as Error).message})`, a.id);
+    }
+    batch.push(`{"asset":${JSON.stringify(a.id)},"glb":"`, text, '"}\n');
+    bytes += text.length + a.id.length + 22;
+    assetBytes += a.bytes;
+    chunks.push(new Blob(batch));
+    batch = [];
+  }
   // Unloaded tiles are read in groups: one storage round trip per group, not per tile.
   const group = 32;
   let fetched = new Map<string, string | undefined>();
@@ -213,6 +255,8 @@ async function writeArchive(
     fileName: slug + ARCHIVE_EXTENSION,
     tiles: m.tiles.length,
     objects,
+    assets: models.length,
+    assetBytes,
     bytes,
     compressed,
     fromMemory,
@@ -223,7 +267,12 @@ async function writeArchive(
 
 // ---- reading -----------------------------------------------------------------------------
 /** Lines of a plain or gzip archive, with size limits applied before a line is buffered whole. */
-async function* readLines(blob: Blob, signal?: AbortSignal): AsyncGenerator<string> {
+async function* readLines(
+  blob: Blob,
+  signal?: AbortSignal,
+  /** Model lines that follow the header; set once the header is parsed. */
+  layout: { assets: number } = { assets: 0 },
+): AsyncGenerator<string> {
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   let stream = blob.stream() as ReadableStream<Uint8Array>;
   if (head[0] === 0x1f && head[1] === 0x8b) {
@@ -245,8 +294,18 @@ async function* readLines(blob: Blob, signal?: AbortSignal): AsyncGenerator<stri
     total += bytes;
     if (total > ARCHIVE_LIMITS.totalBytes) throw bad('The world is larger than the 1 GiB import limit');
     lineBytes += bytes;
-    if (lineBytes > (lines === 0 ? ARCHIVE_LIMITS.headerBytes : ARCHIVE_LIMITS.tileBytes + 256))
-      throw bad(lines === 0 ? 'Not a world file, or its header is too large' : 'A tile record is too large');
+    const model = lines > 0 && lines <= layout.assets;
+    if (
+      lineBytes >
+      (lines === 0 ? ARCHIVE_LIMITS.headerBytes : model ? assetLineBytes : ARCHIVE_LIMITS.tileBytes + 256)
+    )
+      throw bad(
+        lines === 0
+          ? 'Not a world file, or its header is too large'
+          : model
+            ? 'A model record is too large'
+            : 'A tile record is too large',
+      );
     buf += part;
   }
   try {
@@ -327,6 +386,32 @@ function parseHeader(line: string): ArchiveHeader {
     keys.add(k);
     total += t[3];
   }
+  if (h.assets !== undefined) {
+    if ((h.version as number) < 2) throw bad('A version 1 world file cannot carry models');
+    if (!Array.isArray(h.assets) || !h.assets.length) throw bad('Invalid model list');
+    if (h.assets.length > ARCHIVE_LIMITS.assets) throw bad(`The world has more than ${ARCHIVE_LIMITS.assets} models`);
+    const ids = new Set<string>();
+    let modelBytes = 0;
+    for (const a of h.assets) {
+      if (
+        !Array.isArray(a) ||
+        a.length !== 3 ||
+        !isAssetId(a[0]) ||
+        typeof a[1] !== 'string' ||
+        !a[1].trim() ||
+        a[1].length > ASSET_LIMITS.nameLength ||
+        !isInt(a[2], ARCHIVE_LIMITS.assetBytes) ||
+        a[2] < 20
+      )
+        throw bad('Invalid model list entry ' + JSON.stringify(a).slice(0, 100));
+      if (ids.has(a[0])) throw bad('Model ' + a[1] + ' is listed twice');
+      ids.add(a[0]);
+      modelBytes += a[2];
+    }
+    if (modelBytes > ARCHIVE_LIMITS.assetTotalBytes)
+      throw bad(`The models are larger than the ${ARCHIVE_LIMITS.assetTotalBytes >> 20} MiB limit per world`);
+    total += Math.ceil(modelBytes / 3) * 4;
+  }
   if (total > ARCHIVE_LIMITS.totalBytes) throw bad('The world is larger than the 1 GiB import limit');
   if (!keys.has(tileKey(...tileAt(w.spawn[0], w.spawn[1])))) throw bad('The spawn point is not on a tile');
   return h as ArchiveHeader;
@@ -354,13 +439,20 @@ export interface ArchiveSummary {
   objects: number;
   /** Uncompressed tile text. */
   bytes: number;
+  /** Embedded models and their decoded size. */
+  assets: number;
+  assetBytes: number;
+  /** Models each tile uses, for tiles that use any. */
+  tileAssets: Map<TileKey, string[]>;
   digest: string;
   ms: number;
 }
 /**
  * Read and validate a whole archive without writing anything: format and version, sizes, the
  * tile list, every tile's checksum, terrain and objects, object hierarchy, globally unique
- * object IDs, seams between neighboring tiles, the spawn point and the end marker.
+ * object IDs, seams between neighboring tiles, the spawn point and the end marker. Models are
+ * decoded and checked against their SHA-256 IDs and parsed as self-contained GLBs; every model
+ * reference must name a listed model and every listed model must be used.
  */
 export function inspectArchive(blob: Blob, opts: ArchiveOptions = {}) {
   return scan(blob, 'check', opts);
@@ -370,6 +462,7 @@ async function scan(
   phase: ArchiveProgress['phase'],
   opts: ArchiveOptions,
   visit?: (key: TileKey, rev: string, text: string) => Promise<void>,
+  visitAsset?: (id: string, text: string) => Promise<void>,
 ): Promise<ArchiveSummary> {
   const t0 = performance.now();
   let header: ArchiveHeader | undefined,
@@ -381,7 +474,14 @@ async function scan(
   const ids = new Set<string>();
   const borders = new Map<TileKey, ReturnType<typeof edges>>();
   const revs: string[] = [];
-  for await (const line of readLines(blob, opts.signal)) {
+  const layout = { assets: 0 };
+  const listed = new Map<string, string>();
+  const used = new Set<string>();
+  const tileAssets = new Map<TileKey, string[]>();
+  let modelIndex = 0,
+    assetBytes = 0;
+  const total = () => (header ? header.tiles.length + layout.assets : 0);
+  for await (const line of readLines(blob, opts.signal, layout)) {
     if (end) {
       if (line.trim()) throw bad('Unexpected data after the end of the world');
       continue;
@@ -389,6 +489,34 @@ async function scan(
     if (!header) {
       header = parseHeader(line);
       headerLine = line;
+      layout.assets = header.assets?.length ?? 0;
+      for (const [id, name] of header.assets ?? []) listed.set(id, name);
+      continue;
+    }
+    if (modelIndex < layout.assets) {
+      const [id, name, size] = header.assets![modelIndex];
+      // Checked by position, not with a regular expression: model lines can be tens of megabytes.
+      const head = '{"asset":"',
+        mid = '","glb":"',
+        tail = '"}';
+      const at = head.length + id.length;
+      if (!line.startsWith(head) || !line.endsWith(tail) || line.length < at + mid.length + tail.length)
+        throw bad(`Model record ${modelIndex + 1} (${name}) is damaged or truncated`);
+      if (line.slice(head.length, at) !== id || line.slice(at, at + mid.length) !== mid)
+        throw bad(`Model record ${modelIndex + 1} is not ${name}; the file was modified`);
+      const text = line.slice(at + mid.length, line.length - tail.length);
+      if (text.length % 4 || decodedSize(text) !== size)
+        throw bad(`Model ${name} is ${text.length % 4 ? 'damaged' : decodedSize(text) + ' bytes'}; the header says ${size}`);
+      try {
+        await verifyAsset(decodeAsset(text, id), id);
+      } catch (e) {
+        throw bad(`Model ${name}: ${(e as Error).message}`);
+      }
+      assetBytes += size;
+      modelIndex++;
+      if (visitAsset) await visitAsset(id, text);
+      opts.onProgress?.({ phase, done: modelIndex, total: total() });
+      await yieldNow();
       continue;
     }
     const rec = parseJson(line, `record after tile ${index}`) as {
@@ -421,21 +549,27 @@ async function scan(
     if (tile.nodes.length !== count)
       throw bad(`Tile ${key} has ${tile.nodes.length} objects; the header says ${count}`);
     for (const n of tile.nodes) {
-      if (n.model !== undefined)
-        throw bad(`Object ${n.id} in tile ${key} uses an imported model; worlds do not carry models yet`);
+      if (n.model !== undefined && !listed.has(n.model))
+        throw bad(`Object ${n.id} in tile ${key} uses a model the file does not contain`);
       if (ids.has(n.id)) throw bad(`Object ID ${n.id} appears more than once (again in tile ${key})`);
       ids.add(n.id);
     }
+    const models = nodeAssets(tile.nodes);
+    for (const id of models) used.add(id);
+    if (models.length) tileAssets.set(key, models);
     borders.set(key, edges(tile));
     revs.push(rev);
     objects += count;
     bytes += size;
     index++;
     if (visit) await visit(key, rev, text);
-    opts.onProgress?.({ phase, done: index, total: header.tiles.length });
+    opts.onProgress?.({ phase, done: modelIndex + index, total: total() });
     if (index % 16 === 0) await yieldNow();
   }
   if (!header) throw bad('The file is empty');
+  if (modelIndex < layout.assets)
+    throw bad(`The file is incomplete: ${modelIndex} of ${layout.assets} models. Export it again.`);
+  for (const [id, name] of listed) if (!used.has(id)) throw bad(`Model ${name} is listed but no object uses it`);
   if (!end)
     throw bad(`The file is incomplete: ${index} of ${header.tiles.length} tiles and no end marker. Export it again.`);
   if (index !== header.tiles.length || end.end !== index)
@@ -451,7 +585,18 @@ async function scan(
     if (south && south.north !== b.south)
       throw bad(`Terrain does not meet at the border of tiles ${key} and ${x},${z + 1}`);
   }
-  return { header, name: header.world.name, tiles: index, objects, bytes, digest, ms: performance.now() - t0 };
+  return {
+    header,
+    name: header.world.name,
+    tiles: index,
+    objects,
+    bytes,
+    assets: modelIndex,
+    assetBytes,
+    tileAssets,
+    digest,
+    ms: performance.now() - t0,
+  };
 }
 
 // ---- import ------------------------------------------------------------------------------
@@ -460,6 +605,8 @@ export interface ImportReport {
   tiles: number;
   objects: number;
   bytes: number;
+  assets: number;
+  assetBytes: number;
   checkMs: number;
   writeMs: number;
   ms: number;
@@ -493,10 +640,21 @@ export async function importWorld(
         else for (const [k, v] of b) await store.put(k, v);
       };
       // Pass two re-verifies every tile as it is written, in case the file changed in between.
-      const again = await scan(blob, 'write', opts, async (key, rev, text) => {
-        batch.push([blobKey(key, rev), text]);
-        if (batch.length >= (opts.batch ?? 32)) await flush();
-      });
+      const again = await scan(
+        blob,
+        'write',
+        opts,
+        async (key, rev, text) => {
+          batch.push([blobKey(key, rev), text]);
+          if (batch.length >= (opts.batch ?? 32)) await flush();
+        },
+        // One model per write: models can be large and need not share a transaction.
+        async (id, text) => {
+          await flush();
+          batch.push([assetKey(id), text]);
+          await flush();
+        },
+      );
       await flush();
       if (again.digest !== checked.digest) throw bad('The file changed during import');
       const h = checked.header.world;
@@ -506,7 +664,13 @@ export async function importWorld(
         name: (opts.name ?? h.name).slice(0, ARCHIVE_LIMITS.nameLength),
         generation: Math.max(1, h.generation),
         spawn: [h.spawn[0], h.spawn[1]],
-        tiles: checked.header.tiles.map(([x, z, rev, bytes, nodes]) => ({ x, z, rev, bytes, nodes })),
+        tiles: checked.header.tiles.map(([x, z, rev, bytes, nodes]) => {
+          const assets = checked.tileAssets.get(tileKey(x, z));
+          return { x, z, rev, bytes, nodes, ...(assets ? { assets } : {}) };
+        }),
+        ...(checked.header.assets
+          ? { assets: checked.header.assets.map(([id, name, bytes]) => ({ id, name, bytes })) }
+          : {}),
         savedAt: new Date().toISOString(),
         origin: {
           ...(h.id ? { id: h.id } : {}),
@@ -525,6 +689,8 @@ export async function importWorld(
         tiles: checked.tiles,
         objects: checked.objects,
         bytes: checked.bytes,
+        assets: checked.assets,
+        assetBytes: checked.assetBytes,
         checkMs,
         writeMs,
         ms: performance.now() - t0,
