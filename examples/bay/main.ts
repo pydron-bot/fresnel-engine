@@ -1,3 +1,5 @@
+import { views, waterfrontView } from './waterfront';
+import { quayProbe } from './quayProbe';
 import { loadDraft } from '../../tools/editor/autosave';
 import { groundAt } from '../../src/experimental/landscape';
 import { comparisonRecord, showComparison, warmup, sampleCount } from './comparison';
@@ -95,7 +97,8 @@ async function launch() {
   let completed: ReturnType<typeof comparisonRecord> | undefined;
   let measureWidth = 0,
     measureHeight = 0;
-  const harbour = await buildHarbour(scene, doc, project, phone);
+  const photo = views.some((id) => id === stop);
+  const harbour = await buildHarbour(scene, doc, project, phone, photo);
   function detail(enabled: boolean) {
     harbour.setDetail(enabled);
     input('detail').checked = enabled;
@@ -107,6 +110,14 @@ async function launch() {
   const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
+  let view: ReturnType<typeof waterfrontView> | undefined;
+  let probe: ReturnType<typeof quayProbe> | undefined;
+  // One capture for all waterfront views. Ordinary phone tours skip the probe.
+  function illuminate() {
+    if (probe) return;
+    probe = quayProbe(doc, phone);
+    scene.environment = probe.bake(pipeline.renderer);
+  }
   let watchTrial = false;
   let focus: { x: number; z: number; id: string } | undefined;
   function followActor(id: string, origin: { x: number; z: number }, sideAngle: number) {
@@ -266,6 +277,10 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    if (view?.id === 'coupe') car.isolatePlayer(false);
+    el('views').hidden = true;
+    delete document.body.dataset.waterfront;
+    view = undefined;
     el('compare').hidden = true;
     watchTrial = false;
     if (focus?.id === 'portrait') pipeline.setDof(0);
@@ -306,6 +321,27 @@ async function launch() {
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('nav button')) b.onclick = () => travel(b.id);
   travel('tour');
+  for (const id of views)
+    el(id).onclick = () => {
+      options.close();
+      travel('fly');
+      view = waterfrontView(id, car);
+      if (id === 'coupe') car.isolatePlayer(true);
+      document.body.dataset.waterfront = id;
+      el('views').hidden = false;
+      el('subject').textContent = view.title;
+      hour = view.hour;
+      rain = view.rain;
+      input('cycle').checked = false;
+      detail(id === 'market');
+      illuminate();
+      labels();
+    };
+  const nextView = (delta: number) => {
+    if (view) el(views[(view.index + delta + views.length) % views.length]).click();
+  };
+  el('prevView').onclick = () => nextView(-1);
+  el('nextView').onclick = () => nextView(1);
   el('promenade').onclick = () => {
     options.close();
     travel('walk');
@@ -437,6 +473,8 @@ async function launch() {
       trail: people.trail(),
       fall: people.fall(),
       focus: focus?.id,
+      waterfront: view?.id,
+      probe: probe?.size ?? 0,
       dof: pipeline.settings.dof,
       playbackRate: focus && slow ? 0.5 : 1,
       open: gate.open,
@@ -504,6 +542,13 @@ async function launch() {
   function update(dt: number) {
     const v = control.sample();
     car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
+    if (view) {
+      view.orbit(v.dx * 0.005 + (v.turn + v.x) * dt * 1.9, -v.dy * 0.004 + v.y * dt);
+      view.position(eye, camera.aspect);
+      camera.position.copy(eye);
+      camera.lookAt(view.target);
+      return;
+    }
     if (focus) {
       yaw += v.dx * 0.005 + (v.turn + v.x) * dt * 1.9;
       pitch = clamp(pitch - v.dy * 0.004 + v.y * dt, -0.94, 0.12);
@@ -634,6 +679,11 @@ async function launch() {
     sky.intensity = 0.42 + 1.43 * day * (1 - 0.26 * rain);
     sky.color.setRGB(0.21 + 0.75 * day, 0.34 + 0.62 * day, 0.68 + 0.32 * day);
     sky.groundColor.setRGB(0.16 + 0.49 * day, 0.19 + 0.35 * day, 0.31 + 0.16 * day);
+    car.setDaylight(day);
+    if (probe) {
+      scene.environmentIntensity = (0.11 + 0.59 * day) * (1 - 0.36 * rain);
+      sky.intensity *= 0.69;
+    }
     harbour.update(time, rain, day);
   }
   if (stop === 'step') input('pushDirection').value = '0';
@@ -641,6 +691,7 @@ async function launch() {
   if (
     stop &&
     [
+      ...views,
       'step',
       'fall',
       'trail',
@@ -765,6 +816,10 @@ async function launch() {
     trees.dispose();
     hills.dispose();
     coast.dispose();
+    if (probe) {
+      scene.environment = null;
+      probe.dispose();
+    }
     harbour.dispose();
     const resources = new Set<{ dispose(): void }>();
     scene.traverse((obj) => {

@@ -1,4 +1,4 @@
-# Fresnel Bay for 8.11
+# Fresnel Bay for 8.12
 
 [Explore the waterfront](https://deeek.org/fresnel-engine/bay/index.html) · [Edit the district](https://deeek.org/fresnel-engine/studio/index.html?sample=bay) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 
@@ -10,6 +10,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 
 | Version | What to open | What to check |
 |---|---|---|
+| 8.12 | [Waterfront views](waterfront.md) | Orbit the coupé, visit the market, marina and lighthouse, then drive. |
 | 8.11 | [Protective step](stepRecovery.md) and [fall](fall.md) | Compare a forward push with a knockdown, then repeat with lift disabled. |
 | 8.11 | [Tidewalk](trail.md) and [portrait](characterDetail.md) | Check foot placement on steps and inspect the athlete at close range. |
 | 8.10 | [Rain on the quay](rain.md) | Switch between original paving and the wet surface at dusk. |

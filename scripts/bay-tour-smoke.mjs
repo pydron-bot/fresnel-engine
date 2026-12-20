@@ -166,6 +166,21 @@ try {
   await page.waitForFunction(() => window.__fresnel.stats().awake > 0);
   assert.equal((await state()).fragments, 30);
   assert.deepEqual(errors, []);
+  assert.equal((await state()).probe, 0);
+  await launch('coupe');
+  for (const id of ['coupe', 'market', 'marina', 'beacon']) {
+    assert.equal((await state()).waterfront, id);
+    assert.equal((await state()).probe, phone ? 64 : 128);
+    await shot(id);
+    await page.tap('#nextView');
+    await advance();
+  }
+  assert.equal((await state()).waterfront, 'coupe');
+  await page.tap('#drive');
+  await advance();
+  assert.equal((await state()).mode, 'drive');
+  assert.ok(await page.locator('#views').isHidden());
+  assert.deepEqual(errors, []);
   console.log('Tour passed');
 } finally {
   await browser.close();

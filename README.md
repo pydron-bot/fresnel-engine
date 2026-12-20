@@ -1,8 +1,8 @@
 # Fresnel Engine
 
-**[8.11.0](CHANGELOG.md#8110)** · [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/index.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
+**[8.12.0](CHANGELOG.md#8120)** · [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Compare performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1) · [Try the roadmap lab](https://deeek.org/fresnel-engine/features/roadmap/index.html) · [Open Studio](https://deeek.org/fresnel-engine/studio/index.html) · [Check showcase deployment](https://github.com/pydron-bot/fresnel-engine/actions/workflows/pages.yml)
 
-[Try the eight milestones](https://deeek.org/fresnel-engine/#milestones) · [Bay walkthrough and code](docs/roadmap/bay.md) · [Studio and roadmap guide](docs/roadmap/README.md) · [Progress by milestone](ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
+[Try the showcase milestones](https://deeek.org/fresnel-engine/#milestones) · [Bay walkthrough and code](docs/roadmap/bay.md) · [Studio and roadmap guide](docs/roadmap/README.md) · [Progress by milestone](ENGINE_ROADMAP_PROGRESS.md) · [DMS evaluation](docs/roadmap/workbench.md)
 
 A WebGPU-native game engine on Three.js (`0.186+`). Rendering uses `WebGPURenderer` and TSL node materials; on
 browsers without WebGPU, the same renderer falls back to its WebGL 2 backend automatically (add `?backend=webgl` to any

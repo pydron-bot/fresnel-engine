@@ -1,5 +1,12 @@
 # Changelog
 
+## 8.12.0
+
+### North Quay by road and sea
+- Orbit the new coupé, then drive it past the waterfront market. Inspect the wheel arches, tinted glass and rear lamps, plus new van and traffic details.
+- Visit the shops after rain, watch seven moored boats move with the waves and see the lighthouse sweep the bay at dusk.
+- Set the reflection probe face size to 64, 128 or 256 pixels. The four waterfront views share one capture of the district.
+
 ## 8.11.0
 
 ### Protective steps and Tidewalk

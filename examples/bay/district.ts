@@ -46,8 +46,15 @@ export function district(): SceneDocument {
   for (const z of [0, 24]) {
     part('Boulevard', '#435263', 0, 0.009, z, 66, 0.018, 6);
     for (let i = -24; i <= 24; i += 4) part('Lane', white, i, 0.024, z, 1.9, 0.012, 0.09);
-    for (const sign of [-1, 1]) part('Kerb', white, 0, 0.06, z + sign * 3.1, 54, 0.12, 0.22);
-    for (let i = -4; i <= 4; i++) part('Crossing', white, 0, 0.026, z + 0.64 * i, 2, 0.01, 0.32);
+    part('Kerb', white, 0, 0.06, z - 3.1, 54, 0.12, 0.22);
+    if (z === 0) {
+      // Drop the kerb at the market parking strip so tyres sit on the road.
+      part('Kerb', white, -14.5, 0.06, 3.1, 25, 0.12, 0.22);
+      part('Kerb', white, 15.5, 0.06, 3.1, 23, 0.12, 0.22);
+      part('Parking', '#454e57', 1, 0.009, 4.21, 6, 0.018, 2.42);
+      for (const x of [-1.88, 3.88]) part('Bay line', white, x, 0.022, 4.25, 0.078, 0.008, 2.25);
+    } else part('Kerb', white, 0, 0.06, z + 3.1, 54, 0.12, 0.22);
+    for (let i = -4; i <= 4; i++) part('Crossing', white, z === 0 ? -4 : 0, 0.026, z + 0.64 * i, 2, 0.01, 0.32);
   }
   for (const x of [-30, 30]) {
     part('Avenue', '#435263', x, 0.009, 12, 6, 0.018, 18);

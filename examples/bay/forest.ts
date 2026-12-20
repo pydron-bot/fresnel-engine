@@ -2,6 +2,27 @@ import * as T from 'three/webgpu';
 import { TileStream } from '../../src/experimental/tileStream';
 
 type Tree = [number, number, number, number];
+// Keep the existing instance counts. Taper the crown in irregular whorls and
+// use a darker underside on each skirt to suggest shade without a shadow pass.
+function crown(sides: number, near: boolean) {
+  const geometry = new T.ConeGeometry(1, 1, sides, near ? 2 : 1);
+  const pos = geometry.getAttribute('position');
+  const rgb = new T.BufferAttribute(new Float32Array(pos.count * 3), 3);
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i),
+      x = pos.getX(i),
+      z = pos.getZ(i);
+    const a = Math.atan2(x, z);
+    const branch = 0.5 + 0.5 * Math.cos(Math.round((a * sides) / (2 * Math.PI)) * 2.62);
+    const scale = 1 - (y < 0 ? 0.25 : 0.1) * branch;
+    pos.setXYZ(i, x * scale, y - 0.12 * (0.5 - y) * branch, z * scale);
+    const light = 0.83 + 0.57 * y + 0.16 * branch;
+    rgb.setXYZ(i, light * 0.94, light, light * 0.88);
+  }
+  geometry.setAttribute('color', rgb);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 export function forest(scene: T.Scene, phone: boolean) {
   const cells = Array.from({ length: 18 }, (_, i) => ({
     id: (i % 6) + '-' + Math.floor(i / 6),
@@ -10,11 +31,12 @@ export function forest(scene: T.Scene, phone: boolean) {
   })).filter((c) => Math.abs(c.x) > 30 || c.z > 24);
   const groups = new Map<string, T.InstancedMesh[]>();
   const trunks = new T.CylinderGeometry(0.07, 0.12, 1, 6);
-  const needles = [new T.ConeGeometry(1, 1, 8), new T.ConeGeometry(1, 1, 4)];
+  const needles = [crown(phone ? 8 : 12, true), crown(6, false)];
   const bark = new T.MeshStandardMaterial({ color: 0x633924 }),
-    green = new T.MeshStandardMaterial({ roughness: 0.92 });
+    green = new T.MeshStandardMaterial({ roughness: 0.92, vertexColors: true });
   const tones = [0x305e48, 0x509765, 0x275650, 0x77a050, 0x427451].map((c) => new T.Color(c));
-  const transform = new T.Matrix4();
+  const transform = new T.Matrix4(),
+    dimensions = new T.Vector3();
   const stream = new TileStream<Tree[]>({
     capacity: phone ? 9 : 16,
     concurrency: phone ? 2 : 4,
@@ -43,7 +65,8 @@ export function forest(scene: T.Scene, phone: boolean) {
           tree.setMatrixAt(
             i * layers + j,
             transform
-              .makeScale(w, h * (lod ? 0.87 : 0.48), w)
+              .makeRotationY(x * 3.7 + z * 2.1 + j * 1.2)
+              .scale(dimensions.set(w, h * (lod ? 0.87 : 0.48), w))
               .setPosition(x, h * (lod ? 0.565 : 0.39 + 0.18 * j), z),
           );
           tree.setColorAt(i * layers + j, tones[c]);

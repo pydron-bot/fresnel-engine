@@ -1,4 +1,6 @@
-# Fresnel 8.11 developer guide
+# Fresnel 8.12 developer guide
+
+[Waterfront views and probes](waterfront.md) · [Vehicles](bayCars.md) · [Market](marketDetail.md) · [Sailboats](sailboats.md)
 
 [Protective step](stepRecovery.md) · [Fall and rise](fall.md) · [Walking on terrain](trail.md) · [Athlete detail](characterDetail.md)
 

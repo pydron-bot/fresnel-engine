@@ -12,6 +12,7 @@
  * - Land bounds: `x ∈ [-89, 89]`, `z ∈ [-8, 71]`.
  */
 import * as T from 'three/webgpu';
+import { buildBayCoupe } from './coupe';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CollisionWorld, VEHICLE_SOLIDS } from 'fresnel-engine';
 import {
@@ -56,6 +57,10 @@ export const BAY_PLAYER_START = Object.freeze({
 });
 
 export interface BayTraffic {
+  /** 1 for full sun, 0 for night. Does not change vehicle physics. */
+  setDaylight(day: number): void;
+  /** Keep passing vehicles out of the inspection camera without resetting the simulation. */
+  isolatePlayer(enabled: boolean): void;
   update(dt: number, drive: boolean, throttle: number, steer: number, wet: number, world: CollisionWorld): void;
   readonly x: number;
   readonly z: number;
@@ -81,12 +86,13 @@ interface VehicleVisual {
   readonly root: T.Group;
   readonly bodyTilt: T.Group;
   readonly wheels: readonly T.Group[];
-  readonly brakeMat: T.MeshStandardNodeMaterial;
-  readonly headMat: T.MeshStandardNodeMaterial;
+  readonly brakeMat: T.MeshStandardNodeMaterial | T.MeshStandardMaterial;
+  readonly headMat: T.MeshStandardNodeMaterial | T.MeshStandardMaterial;
   readonly wheelRadius: number;
   readonly halfLength: number;
   readonly halfWidth: number;
   wheelSpin: number;
+  braking?: boolean;
 }
 
 interface VehicleEntity {
@@ -377,9 +383,7 @@ interface BodyProfileSpec {
   readonly wheelWidth: number;
   readonly halfLength: number;
   readonly halfWidth: number;
-  readonly glassY: number;
   readonly glassFrontZ: number;
-  readonly glassRearZ: number;
   readonly glassWidth: number;
   readonly sideWinY: number;
   readonly sideWinH: number;
@@ -389,51 +393,10 @@ interface BodyProfileSpec {
   readonly headZ: number;
   readonly tailY: number;
   readonly tailZ: number;
-  readonly hasWing: boolean;
   readonly hasRoofRack: boolean;
 }
 
-const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
-  sports: {
-    shapePoints: [
-      [-2.14, 0.28],
-      [-2.18, 0.66],
-      [-2.02, 0.88],
-      [-1.26, 0.94],
-      [-0.5, 1.24],
-      [0.3, 1.22],
-      [0.88, 0.88],
-      [1.8, 0.74],
-      [2.16, 0.56],
-      [2.18, 0.3],
-      [1.86, 0.24],
-      [-1.86, 0.24],
-    ],
-    extrudeDepth: 1.56,
-    bevelSize: 0.09,
-    bevelThickness: 0.14,
-    wheelX: 0.89,
-    frontZ: 1.34,
-    rearZ: -1.32,
-    wheelRadius: 0.355,
-    wheelWidth: 0.26,
-    halfLength: 2.24,
-    halfWidth: 0.96,
-    glassY: 1.09,
-    glassFrontZ: 0.62,
-    glassRearZ: -0.98,
-    glassWidth: 1.48,
-    sideWinY: 1.06,
-    sideWinH: 0.24,
-    sideWinLen: 1.18,
-    sideWinZ: -0.14,
-    headY: 0.56,
-    headZ: 2.26,
-    tailY: 0.72,
-    tailZ: -2.3,
-    hasWing: true,
-    hasRoofRack: false,
-  },
+const PROFILE_SPECS: Record<Exclude<VehicleKind, 'sports'>, BodyProfileSpec> = {
   coupe: {
     shapePoints: [
       [-2.04, 0.28],
@@ -459,9 +422,7 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     wheelWidth: 0.24,
     halfLength: 2.12,
     halfWidth: 0.9,
-    glassY: 1.16,
     glassFrontZ: 0.64,
-    glassRearZ: -0.9,
     glassWidth: 1.4,
     sideWinY: 1.13,
     sideWinH: 0.26,
@@ -471,7 +432,6 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     headZ: 2.14,
     tailY: 0.76,
     tailZ: -2.14,
-    hasWing: false,
     hasRoofRack: false,
   },
   sedan: {
@@ -499,9 +459,7 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     wheelWidth: 0.23,
     halfLength: 2.18,
     halfWidth: 0.91,
-    glassY: 1.24,
     glassFrontZ: 0.74,
-    glassRearZ: -1.02,
     glassWidth: 1.42,
     sideWinY: 1.21,
     sideWinH: 0.3,
@@ -511,7 +469,6 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     headZ: 2.2,
     tailY: 0.78,
     tailZ: -2.2,
-    hasWing: false,
     hasRoofRack: false,
   },
   suv: {
@@ -538,9 +495,7 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     wheelWidth: 0.26,
     halfLength: 2.28,
     halfWidth: 0.97,
-    glassY: 1.48,
     glassFrontZ: 0.78,
-    glassRearZ: -1.88,
     glassWidth: 1.5,
     sideWinY: 1.46,
     sideWinH: 0.38,
@@ -550,7 +505,6 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     headZ: 2.3,
     tailY: 0.96,
     tailZ: -2.3,
-    hasWing: false,
     hasRoofRack: true,
   },
   van: {
@@ -576,9 +530,7 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     wheelWidth: 0.25,
     halfLength: 2.44,
     halfWidth: 0.99,
-    glassY: 1.6,
     glassFrontZ: 1.24,
-    glassRearZ: -2.38,
     glassWidth: 1.56,
     sideWinY: 1.56,
     sideWinH: 0.42,
@@ -588,13 +540,12 @@ const PROFILE_SPECS: Record<VehicleKind, BodyProfileSpec> = {
     headZ: 2.46,
     tailY: 0.92,
     tailZ: -2.46,
-    hasWing: false,
     hasRoofRack: true,
   },
 };
 
 function buildVehicleVisual(
-  kind: VehicleKind,
+  kind: Exclude<VehicleKind, 'sports'>,
   paintHex: number,
   phone: boolean,
   sharedMaterials: {
@@ -602,14 +553,13 @@ function buildVehicleVisual(
     trim: T.MeshPhysicalNodeMaterial;
     tire: T.MeshStandardNodeMaterial;
     rim: T.MeshStandardNodeMaterial;
-    caliper: T.MeshStandardNodeMaterial;
-    accent: T.MeshStandardNodeMaterial;
   },
   ownedGeometries: T.BufferGeometry[],
   ownedMaterials: T.Material[],
 ): VehicleVisual {
   const p = PROFILE_SPECS[kind];
   const root = new T.Group();
+  root.name = 'bay-traffic-' + kind;
   root.rotation.order = 'YXZ';
   const bodyTilt = new T.Group();
   bodyTilt.rotation.order = 'YXZ';
@@ -658,11 +608,11 @@ function buildVehicleVisual(
 
   const bodyMat = new T.MeshPhysicalNodeMaterial({
     color: paintHex,
-    metalness: kind === 'sports' ? 0.8 : 0.45,
-    roughness: kind === 'sports' ? 0.16 : 0.24,
+    metalness: 0.45,
+    roughness: 0.24,
     clearcoat: 1.0,
-    clearcoatRoughness: kind === 'sports' ? 0.04 : 0.08,
-    iridescence: kind === 'sports' ? 0.65 : 0.12,
+    clearcoatRoughness: 0.08,
+    iridescence: 0.12,
     iridescenceIOR: 1.44,
   });
   ownedMaterials.push(bodyMat);
@@ -673,38 +623,67 @@ function buildVehicleVisual(
 
   // 2. Cabin glass (windshield, rear glass, side windows)
   const glassParts: T.BufferGeometry[] = [];
-  const ws = new T.BoxGeometry(p.glassWidth, 0.05, kind === 'van' ? 0.62 : 0.78);
-  ws.rotateX(kind === 'van' ? 0.28 : 0.52);
-  ws.translate(0, p.glassY, p.glassFrontZ);
-  glassParts.push(prepGeometry(ws));
-
-  const rg = new T.BoxGeometry(p.glassWidth - 0.04, 0.05, kind === 'suv' || kind === 'van' ? 0.54 : 0.76);
-  rg.rotateX(kind === 'suv' || kind === 'van' ? -0.18 : -0.36);
-  rg.translate(0, p.glassY, p.glassRearZ);
-  glassParts.push(prepGeometry(rg));
-
+  // The extruded bevel extends the outline. Offset each pane along its actual
+  // roof slope so the windows remain visible even on the tall cargo van.
+  function glazing(index: number, rear: boolean) {
+    const [az, ay] = p.shapePoints[index],
+      [bz, by] = p.shapePoints[index + 1];
+    const dz = bz - az,
+      dy = by - ay,
+      len = Math.hypot(dz, dy);
+    const tall = rear && kind === 'van';
+    const height = tall ? 0.655 : len * 0.88;
+    const tilt = Math.atan2(-dy, dz);
+    const offset = p.bevelSize + 0.01;
+    const panel = new T.BoxGeometry(p.glassWidth, 0.036, height);
+    panel.rotateX(tilt);
+    panel.translate(0, tall ? 1.477 : (ay + by) / 2 + (offset * dz) / len, (az + bz) / 2 - (offset * dy) / len);
+    glassParts.push(prepGeometry(panel));
+  }
+  glazing(kind === 'van' ? 3 : kind === 'suv' ? 4 : 5, false);
+  glazing(kind === 'van' ? 0 : kind === 'suv' ? 1 : 3, true);
+  const flank = p.extrudeDepth * 0.5 + p.bevelThickness;
   for (const sx of [-1, 1]) {
-    const sw = new T.BoxGeometry(0.05, p.sideWinH, p.sideWinLen);
-    sw.rotateZ(sx * 0.14);
-    sw.translate(sx * (p.halfWidth - 0.06), p.sideWinY, p.sideWinZ);
+    const sw = new T.BoxGeometry(0.03, p.sideWinH, p.sideWinLen);
+    sw.translate(sx * flank, p.sideWinY, p.sideWinZ);
     glassParts.push(prepGeometry(sw));
   }
   const glassGeo = mergePrepared(glassParts);
   ownedGeometries.push(glassGeo);
   bodyTilt.add(new T.Mesh(glassGeo, sharedMaterials.glass));
 
-  // 3. Dark trim / aero kit (bumpers, grille, skirts, mirrors, optional wing / roof rack)
+  // 3. Dark trim, bumpers, grille, skirts, mirrors and roof racks.
   const trimParts: T.BufferGeometry[] = [];
-  const frontBumper = new T.BoxGeometry(p.halfWidth * 1.94, kind === 'sports' ? 0.07 : 0.14, 0.36);
-  frontBumper.translate(0, kind === 'sports' ? 0.21 : 0.3, p.halfLength - 0.16);
+  const front = p.headZ + 0.055,
+    rear = p.tailZ - 0.055;
+  const addTrim = (w: number, h: number, d: number, x: number, y: number, z: number) => {
+    trimParts.push(prepGeometry(new T.BoxGeometry(w, h, d).translate(x, y, z)));
+  };
+  if (kind === 'van') {
+    addTrim(0.041, 1.54, 0.056, 0, 1.108, rear - 0.009);
+    addTrim(0.245, 0.041, 0.086, 0, 1.019, rear - 0.028);
+  }
+  addTrim(0.531, 0.153, 0.078, 0, 0.562, rear);
+  addTrim(p.halfWidth * 1.69, 0.153, 0.067, 0, p.tailY, rear + 0.015);
+  for (const sign of [-1, 1]) {
+    addTrim(0.048, p.sideWinH + 0.012, 0.048, sign * flank, p.sideWinY, p.sideWinZ - 0.12);
+    addTrim(0.058, 0.045, 0.173, sign * flank, p.sideWinY - p.sideWinH * 0.5 - 0.084, p.sideWinZ + 0.024);
+    addTrim(0.443, 0.169, 0.086, sign * p.halfWidth * 0.67, p.headY, front - 0.026);
+    if (kind === 'van') {
+      addTrim(0.042, 0.064, 2.17, sign * flank, 0.776, -1.137);
+      addTrim(0.057, 0.165, 0.05, sign * flank, 1.02, -0.243);
+    }
+  }
+  const frontBumper = new T.BoxGeometry(p.halfWidth * 1.94, 0.14, 0.36);
+  frontBumper.translate(0, 0.3, front - 0.14);
   trimParts.push(prepGeometry(frontBumper));
 
   const rearBumper = new T.BoxGeometry(p.halfWidth * 1.92, 0.16, 0.34);
-  rearBumper.translate(0, 0.28, -p.halfLength + 0.14);
+  rearBumper.translate(0, 0.28, rear + 0.13);
   trimParts.push(prepGeometry(rearBumper));
 
-  const grille = new T.BoxGeometry(p.halfWidth * 1.18, kind === 'sports' ? 0.2 : 0.26, 0.08);
-  grille.translate(0, kind === 'sports' ? 0.4 : 0.52, p.headZ - 0.02);
+  const grille = new T.BoxGeometry(p.halfWidth * 1.18, 0.26, 0.08);
+  grille.translate(0, 0.52, front - 0.013);
   trimParts.push(prepGeometry(grille));
 
   for (const sx of [-1, 1]) {
@@ -712,28 +691,9 @@ function buildVehicleVisual(
     skirt.translate(sx * (p.halfWidth - 0.01), 0.25, 0);
     trimParts.push(prepGeometry(skirt));
 
-    const mirror = new T.BoxGeometry(0.16, 0.09, 0.12);
+    const mirror = new T.BoxGeometry(0.236, 0.115, 0.14);
     mirror.translate(sx * (p.halfWidth + 0.07), p.sideWinY - 0.08, p.glassFrontZ - 0.08);
     trimParts.push(prepGeometry(mirror));
-  }
-
-  if (p.hasWing) {
-    const wing = new T.BoxGeometry(p.halfWidth * 1.92, 0.05, 0.32);
-    wing.rotateX(-0.14);
-    wing.translate(0, 1.18, -2.02);
-    trimParts.push(prepGeometry(wing));
-    for (const sx of [-1, 1]) {
-      const pylon = new T.BoxGeometry(0.045, 0.34, 0.2);
-      pylon.translate(sx * 0.54, 1.0, -1.96);
-      trimParts.push(prepGeometry(pylon));
-      const plate = new T.BoxGeometry(0.035, 0.22, 0.4);
-      plate.translate(sx * 0.94, 1.18, -2.02);
-      trimParts.push(prepGeometry(plate));
-      const exhaust = new T.CylinderGeometry(0.045, 0.045, 0.16, phone ? 6 : 10);
-      exhaust.rotateX(Math.PI * 0.5);
-      exhaust.translate(sx * 0.54, 0.26, -2.26);
-      trimParts.push(prepGeometry(exhaust));
-    }
   }
 
   if (p.hasRoofRack) {
@@ -754,32 +714,19 @@ function buildVehicleVisual(
   ownedGeometries.push(trimGeo);
   bodyTilt.add(new T.Mesh(trimGeo, sharedMaterials.trim));
 
-  // Sports car racing side stripe accent
-  if (kind === 'sports') {
-    const stripeParts: T.BufferGeometry[] = [];
-    for (const sx of [-1, 1]) {
-      const s = new T.BoxGeometry(0.03, 0.08, 1.92);
-      s.translate(sx * (p.halfWidth + 0.005), 0.46, 0.02);
-      stripeParts.push(prepGeometry(s));
-    }
-    const stripeGeo = mergePrepared(stripeParts);
-    ownedGeometries.push(stripeGeo);
-    bodyTilt.add(new T.Mesh(stripeGeo, sharedMaterials.accent));
-  }
-
   // 4. Headlights & tail/brake lightbar
   const headMat = new T.MeshStandardNodeMaterial({
     color: 0xf4f9ff,
     emissive: 0xd9f0ff,
-    emissiveIntensity: kind === 'sports' ? 2.0 : 1.4,
+    emissiveIntensity: 1.4,
     roughness: 0.15,
   });
   ownedMaterials.push(headMat);
   const headParts: T.BufferGeometry[] = [];
   for (const sx of [-1, 1]) {
     const lamp = new T.BoxGeometry(0.36, 0.09, 0.07);
-    lamp.rotateY(sx * -0.16);
-    lamp.translate(sx * (p.halfWidth * 0.66), p.headY, p.headZ);
+    lamp.rotateY(sx * -0.044);
+    lamp.translate(sx * (p.halfWidth * 0.66), p.headY, front + 0.016);
     headParts.push(prepGeometry(lamp));
   }
   const headGeo = mergePrepared(headParts);
@@ -793,30 +740,37 @@ function buildVehicleVisual(
     roughness: 0.2,
   });
   ownedMaterials.push(brakeMat);
-  const tailGeo = new T.BoxGeometry(p.halfWidth * 1.66, 0.095, 0.06);
+  const tailParts: T.BufferGeometry[] = [];
+  for (const sign of [-1, 1]) {
+    const light = new T.BoxGeometry(0.382, 0.088, 0.036);
+    light.translate(sign * p.halfWidth * 0.626, p.tailY, rear - 0.029);
+    tailParts.push(prepGeometry(light));
+    const vertical = new T.BoxGeometry(0.089, kind === 'van' ? 0.524 : 0.165, 0.054);
+    vertical.translate(sign * p.halfWidth * 0.78, p.tailY - (kind === 'van' ? 0.187 : 0.05), rear - 0.028);
+    tailParts.push(prepGeometry(vertical));
+  }
+  const tailGeo = mergePrepared(tailParts);
   ownedGeometries.push(tailGeo);
-  const tailMesh = new T.Mesh(tailGeo, brakeMat);
-  tailMesh.position.set(0, p.tailY, p.tailZ);
-  bodyTilt.add(tailMesh);
+  bodyTilt.add(new T.Mesh(tailGeo, brakeMat));
 
   // 5. Four independent spinning & front-steering wheels
   const wheelSegs = phone ? 12 : 18;
   const tireGeo = new T.CylinderGeometry(p.wheelRadius, p.wheelRadius, p.wheelWidth, wheelSegs);
   tireGeo.rotateZ(Math.PI * 0.5);
-  const rimGeo = new T.CylinderGeometry(
-    p.wheelRadius * 0.66,
-    p.wheelRadius * 0.66,
-    p.wheelWidth + 0.015,
-    phone ? 8 : 10,
-  );
-  rimGeo.rotateZ(Math.PI * 0.5);
-  ownedGeometries.push(tireGeo, rimGeo);
-
-  let caliperGeo: T.BufferGeometry | null = null;
-  if (kind === 'sports') {
-    caliperGeo = new T.BoxGeometry(0.09, 0.14, 0.11);
-    ownedGeometries.push(caliperGeo);
+  // A narrow hub, outer rim and spokes share one wheel draw and spin together.
+  const rimParts: T.BufferGeometry[] = [];
+  const width = p.wheelWidth + 0.019,
+    r = p.wheelRadius;
+  rimParts.push(prepGeometry(new T.CylinderGeometry(r * 0.19, r * 0.19, width, 8).rotateZ(Math.PI * 0.5)));
+  const edge = new T.RingGeometry(r * 0.576, r * 0.681, wheelSegs).rotateY(Math.PI * 0.5);
+  edge.translate(width * 0.5, 0, 0);
+  rimParts.push(prepGeometry(edge));
+  for (let i = 0; i < 5; i++) {
+    const spoke = new T.BoxGeometry(0.014, r * 0.5, r * 0.118).translate(width * 0.5, r * 0.375, 0);
+    rimParts.push(prepGeometry(spoke.rotateX((i * Math.PI * 2) / 5)));
   }
+  const rimGeo = mergePrepared(rimParts);
+  ownedGeometries.push(tireGeo, rimGeo);
 
   const coords: readonly [number, number][] = [
     [-p.wheelX, p.frontZ],
@@ -832,12 +786,8 @@ function buildVehicleVisual(
     const tireMesh = new T.Mesh(tireGeo, sharedMaterials.tire);
     tireMesh.castShadow = !phone;
     const rimMesh = new T.Mesh(rimGeo, sharedMaterials.rim);
+    rimMesh.rotation.y = wx < 0 ? Math.PI : 0;
     pivot.add(tireMesh, rimMesh);
-    if (caliperGeo) {
-      const cal = new T.Mesh(caliperGeo, sharedMaterials.caliper);
-      cal.position.set(Math.sign(wx) * 0.03, 0.02, -0.09);
-      pivot.add(cal);
-    }
     bodyTilt.add(pivot);
     wheels.push(pivot);
   }
@@ -920,7 +870,12 @@ function computeWetRoadGround(wet: number): { readonly grip: number; readonly to
   };
 }
 
-function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean): void {
+function setLamps(visual: VehicleVisual, daylight: number): void {
+  visual.headMat.emissiveIntensity = 0.65 + 2.35 * (1 - daylight);
+  visual.brakeMat.emissiveIntensity = visual.braking ? 3.4 : 0.42 + 0.72 * (1 - daylight);
+}
+
+function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean, daylight: number): void {
   const { sim, visual, motion } = entity;
   visual.root.position.set(sim.x, sim.y + (sim.floor ?? 0), sim.z);
   visual.root.rotation.y = sim.heading;
@@ -937,7 +892,8 @@ function syncVisualTransform(entity: VehicleEntity, dt: number, braking: boolean
     w.rotation.y = i < 2 ? entity.steerAngle : 0;
     w.rotation.x = visual.wheelSpin;
   }
-  visual.brakeMat.emissiveIntensity = braking ? 2.4 : 0.7;
+  visual.braking = braking;
+  setLamps(visual, daylight);
 }
 
 export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
@@ -966,18 +922,9 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
       clearcoatRoughness: 0.15,
     }),
     tire: new T.MeshStandardNodeMaterial({ color: 0x16181d, roughness: 0.9, metalness: 0.02 }),
-    rim: new T.MeshStandardNodeMaterial({ color: 0xdbe2ec, roughness: 0.24, metalness: 0.92 }),
-    caliper: new T.MeshStandardNodeMaterial({ color: 0xe11d48, roughness: 0.35, metalness: 0.45 }),
-    accent: new T.MeshStandardNodeMaterial({ color: 0xf4c531, roughness: 0.24, metalness: 0.3 }),
+    rim: new T.MeshStandardNodeMaterial({ color: 0xdbe2ec, roughness: 0.28, metalness: 0.57 }),
   };
-  ownedMaterials.push(
-    sharedMaterials.glass,
-    sharedMaterials.trim,
-    sharedMaterials.tire,
-    sharedMaterials.rim,
-    sharedMaterials.caliper,
-    sharedMaterials.accent,
-  );
+  ownedMaterials.push(sharedMaterials.glass, sharedMaterials.trim, sharedMaterials.tire, sharedMaterials.rim);
 
   // Inner clockwise right-hand lane & outer counter-clockwise right-hand lane
   const innerLane = buildRoundedRectLane(
@@ -1000,14 +947,7 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   // Player sports coupe
   const playerSim = createVehicleState(BAY_PLAYER_START.x, BAY_PLAYER_START.z, yawToHeading(BAY_PLAYER_START.yaw));
   playerSim.body = SPORTS_BODY;
-  const playerVisual = buildVehicleVisual(
-    'sports',
-    0xd62839,
-    phone,
-    sharedMaterials,
-    ownedGeometries,
-    ownedMaterials,
-  );
+  const playerVisual = buildBayCoupe(phone, ownedGeometries, ownedMaterials);
   rootGroup.add(playerVisual.root);
 
   const player: VehicleEntity = {
@@ -1087,7 +1027,7 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
 
   // Initial visual placement
   for (let i = 0; i < vehicles.length; i++) {
-    syncVisualTransform(vehicles[i], 0, false);
+    syncVisualTransform(vehicles[i], 0, false, 1);
   }
 
   function stepSub(
@@ -1282,8 +1222,17 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
   }
 
   let disposed = false;
+  let daylight = 1;
 
   return {
+    isolatePlayer(enabled: boolean): void {
+      for (let i = 1; i < vehicles.length; i++) vehicles[i].visual.root.visible = !enabled;
+    },
+    setDaylight(day: number): void {
+      if (disposed || !Number.isFinite(day)) return;
+      daylight = T.MathUtils.clamp(day, 0, 1);
+      for (const { visual } of vehicles) setLamps(visual, daylight);
+    },
     get x(): number {
       return player.sim.x;
     },
@@ -1307,12 +1256,12 @@ export function createTraffic(scene: T.Scene, phone: boolean): BayTraffic {
         stepSub(subDt, drive, throttle, steer, ground, world);
       }
 
-      const playerBraking = !drive || (throttle < -0.1 && forwardSpeed(player.sim) > 0.5);
-      syncVisualTransform(player, safeDt, playerBraking);
+      const playerBraking = drive && throttle < -0.1 && forwardSpeed(player.sim) > 0.5;
+      syncVisualTransform(player, safeDt, playerBraking, daylight);
       for (let i = 1; i < vehicles.length; i++) {
         const car = vehicles[i];
         const braking = forwardSpeed(car.sim) < 0.8;
-        syncVisualTransform(car, safeDt, braking);
+        syncVisualTransform(car, safeDt, braking, daylight);
       }
     },
     dispose(): void {

@@ -1,20 +1,12 @@
 /**
- * A local reflection probe: the scene itself (not just the sky) rendered into
- * a small cube map and prefiltered by roughness (PMREM, the split-sum
- * prefilter), then used as the scene's environment. Metal spheres, the wet
- * plaza and the knot then reflect the colonnade, the trees and the hills.
- *
- * RDR2 renders such a cube map EVERY frame from the camera's position: a thin
- * G-buffer of static, opaque, low-LOD geometry only, relit and prefiltered.
- * Here: "baked" draws it once at the plaza (and again when the sun moves);
- * "live" follows the camera and draws one face a frame, so the full cube
- * refreshes every 6 frames, which is how engines spread the cost.
+ * A local reflection probe captures a scene into a cube map, then prefilters it by
+ * roughness (PMREM) for use as the scene's environment. Pass a simplified scene
+ * to bake once, as in Bay, or call step each frame for a rolling capture.
+ * Rolling captures alternate work and idle frames, filtering after the sixth face.
  */
 import * as THREE from 'three/webgpu';
 import { Fn, clamp, cubeTexture, max, positionLocal, select, vec3, vec4 } from 'three/tsl';
 import { holdShadows } from '../core/world';
-
-const SIZE = 128;
 
 export interface Probe {
   /** Bake the whole cube now at `at` and make it the scene's environment. */
@@ -28,6 +20,8 @@ export interface Probe {
 
 /** What {@link buildProbe} captures and how. */
 export interface ProbeOptions {
+  /** Pixels per face before prefiltering. Defaults to 128. */
+  size?: 64 | 128 | 256;
   /** The scene to capture; its `environment` receives the prefiltered probe. */
   scene: THREE.Scene;
   /** Hidden while capturing: grass, particles, sprites, flare, debug meshes… (restored afterwards). */
@@ -43,16 +37,17 @@ export interface ProbeOptions {
 }
 
 export function buildProbe(opts: ProbeOptions): Probe {
-  const { scene, hide } = opts;
+  const { scene, hide, size = 128 } = opts;
+  if (![64, 128, 256].includes(size)) throw new RangeError('Expected a 64, 128 or 256 pixel probe face');
   const hideCap = opts.hideWhileCapturing ?? [];
   const showCap = opts.showWhileCapturing ?? [];
   // Use HalfFloatType (rgba16float): universally renderable & filterable on Safari/iPadOS WebGPU (without
   // float32-filterable) and WebGL 2 (without EXT_color_buffer_float), while clampMat still rejects Inf/NaN cleanly.
-  const rawRT = new THREE.CubeRenderTarget(SIZE, {
+  const rawRT = new THREE.CubeRenderTarget(size, {
     type: THREE.HalfFloatType, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
   });
   rawRT.texture.name = 'probe: scene';
-  const cubeRT = new THREE.CubeRenderTarget(SIZE, { type: THREE.HalfFloatType, generateMipmaps: false });
+  const cubeRT = new THREE.CubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: false });
   cubeRT.texture.name = 'probe: copy';
   const cube = new THREE.CubeCamera(0.3, 6000, rawRT);
   const clampScene = new THREE.Scene();
@@ -68,7 +63,8 @@ export function buildProbe(opts: ProbeOptions): Probe {
     const m = max(max(v.r, v.g), v.b);
     return vec4(select(m.greaterThan(16), v.mul(m.reciprocal().mul(16)), v), 1);
   })();
-  clampScene.add(new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), clampMat));
+  const clampGeometry = new THREE.BoxGeometry(10, 10, 10);
+  clampScene.add(new THREE.Mesh(clampGeometry, clampMat));
   const copyCube = new THREE.CubeCamera(1, 20, cubeRT);
   // Default layer (opaque scene) plus the sky's layer; sprites and particles are hidden below.
   for (const c of cube.children as THREE.Camera[]) c.layers.enable(1);
@@ -170,6 +166,9 @@ export function buildProbe(opts: ProbeOptions): Probe {
       }
     },
     dispose() {
+      if (envRT && scene.environment === envRT.texture) scene.environment = null;
+      clampGeometry.dispose();
+      clampMat.dispose();
       rawRT.dispose();
       cubeRT.dispose();
       envRT?.dispose();

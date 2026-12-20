@@ -304,3 +304,27 @@ body[data-actor]:not([data-actor='portrait']) #slow {
 @media(max-width:650px) {
   body[data-actor] #slow { position: fixed; left: var(--left); }
 }
+#views {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: fixed;
+  bottom: calc(var(--bottom) + 62px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass);
+  border-radius: 30px;
+  min-width: 184px;
+  font-weight: 600;
+}
+#views button {
+  padding: 0;
+  width: 44px;
+  font-size: 24px;
+}
+body[data-waterfront] :is(#stick,#actions) {
+  display:none;
+}
+@media (min-width:700px) {
+  #views { left: var(--left); transform: none; bottom:var(--bottom); }
+}

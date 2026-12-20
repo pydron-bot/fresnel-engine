@@ -2,6 +2,13 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## North Quay · 8.12.0
+
+[Coupé](https://deeek.org/fresnel-engine/bay/index.html?stop=coupe) · [Market](https://deeek.org/fresnel-engine/bay/index.html?stop=market) · [Marina](https://deeek.org/fresnel-engine/bay/index.html?stop=marina) · [Beacon](https://deeek.org/fresnel-engine/bay/index.html?stop=beacon)
+
+- The [waterfront tour](docs/roadmap/waterfront.md) brings Render Lab’s reflection probe into Bay. One simplified district capture lights the car and other reflective materials. The phone tier uses 64 pixels per face.
+- Drive the same car you inspect. The market, rigged sailboats and lighthouse share the district’s weather and clock. The boats stay moored. The capture stays at the parking strip during the drive.
+
 ## Protective steps, falls and Tidewalk · 8.11.0
 
 [Step](https://deeek.org/fresnel-engine/bay/index.html?stop=step) · [Fall](https://deeek.org/fresnel-engine/bay/index.html?stop=fall) · [Tidewalk](https://deeek.org/fresnel-engine/bay/index.html?stop=trail) · [Portrait](https://deeek.org/fresnel-engine/bay/index.html?stop=portrait)
