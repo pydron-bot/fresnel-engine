@@ -160,6 +160,7 @@ function field(
 ) {
   const wrap = line(inspector, label, 'label');
   const input = document.createElement(choices ? 'select' : 'input');
+  input.setAttribute('aria-label', label);
   if (input instanceof HTMLSelectElement) for (const c of choices!) input.add(new Option(title(c), c));
   else {
     input.type = type;

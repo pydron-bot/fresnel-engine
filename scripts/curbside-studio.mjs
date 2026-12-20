@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
+import { preview } from 'vite';
 import { chromium } from 'playwright';
-const server = process.env.GAME_BASE ? null : await createServer({ server: { host: '127.0.0.1', port: 0 } });
-await server?.listen();
+const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 let browser;
 try {
@@ -33,7 +32,9 @@ try {
   await page.tap('#redo');
   assert.equal(await draft(), 'bench');
   await page.reload();
-  await page.getByText('Local draft restored').waitFor();
+  await page.waitForFunction(()=> document.querySelector("#catalog button") !== null);
+  assert.equal(await page.locator('#status').innerText(), 'Local draft restored');
+  assert.equal(await draft(),"bench");
   await page.setViewportSize({ width: 852, height: 338 });
   await page.tap('#drive');
   await page.waitForURL('**/curbside-city/index.html?map=custom**');
@@ -46,5 +47,5 @@ try {
   console.log('Touch editor, four maps, replacement, undo, redo, reload and drive passed');
 } finally {
   await browser?.close();
-  await server?.close();
+  server?.httpServer.close();
 }

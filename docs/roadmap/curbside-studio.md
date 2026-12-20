@@ -10,4 +10,4 @@
 
 This page edits Curbside map format 1. It preserves story and activity data. Studio Worlds handles separate .fworld projects with imported GLB files. A model placed there will not appear in Curbside. The map editor uses the in-game prop catalog.
 
-Run `npm run test:curbside:studio` to exercise phone layout, four maps, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.
+After `npm run build:demo`, run `npm run test:curbside:studio` to exercise phone layout, four maps, draft restore and a drive. The document tests compare no-edit exports to the shipped source files and validate edited maps with the game reader.
