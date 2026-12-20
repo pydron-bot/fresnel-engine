@@ -64,7 +64,8 @@ try {
   assert.equal(first.match.bots.length, first.match.world.players.length - 2);
   assert(first.match.bots.length > 0);
   const starts = first.match.world.players.slice(0, 2).map((p) => ({ ...p.pos }));
-  const initial = first.match.world.players.slice(0, 2).map((p) => p.ammo[p.weapon]);
+  // A pickup or respawn can refill ammo before tick 120. Observe both shots directly.
+  const fired = new Set();
   const sample = (p) => {
     const own = p.match.world.players[p.match.human];
     return { ...idleInput(own.yaw), mz: 1, fire: true };
@@ -76,7 +77,9 @@ try {
     await until(() => {
       for (const p of [first, second]) {
         assert.equal(p.end, null, p.end);
-        if (p.room.report().tick < target) p.room.step(p.match, sample(p));
+        if (p.room.report().tick < target && p.room.step(p.match, sample(p)) && p === first) {
+          for (const event of p.match.world.events) if (event.type === 'fire') fired.add(event.p);
+        }
       }
       return [first, second].every((p) => p.room.report().tick === target);
     });
@@ -85,7 +88,7 @@ try {
   assert.equal(roomCheck(first.match), roomCheck(second.match));
   for (const [i, p] of first.match.world.players.slice(0, 2).entries()) {
     assert(Math.hypot(p.pos.x - starts[i].x, p.pos.z - starts[i].z) > 0.5);
-    assert(p.ammo[p.weapon] < initial[i]);
+    assert(fired.has(p.id), 'each pilot fires');
   }
   // Deliberately diverge one client. The next server checkpoint must end both sessions.
   first.match.world.score[0] += 3;

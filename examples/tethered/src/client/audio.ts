@@ -251,6 +251,14 @@ export class Audio {
           if (o) this.tone(o, 'square', 300 + e.n * 160, 300 + e.n * 160, 0.06, 0.4);
           break;
         }
+        case 'breach': {
+          const o = this.out(e.pos, 1.5);
+          if (!o) break;
+          this.tone(o, 'triangle', 140, 31, 0.48, 1.4);
+          this.hiss(o, 'bandpass', 1800, 160, 0.7, 1.2);
+          this.hiss(o, 'highpass', 6500, 2400, 0.44, 0.42, 1, 0.09);
+          break;
+        }
         case 'explode': {
           const o = this.out(e.pos, 1.2);
           if (!o) break;

@@ -121,6 +121,8 @@ export interface EditorDoc {
   /** Attack/defend stages, in play order (kept while the mode is tdm, but unused). */
   stages: EStage[];
   gates: EGate[];
+  /** Read-only authored data carried through geometry edits in full-map coordinates. */
+  authored?: Pick<GameMap, 'shutters' | 'relays' | 'vehicles'>;
 }
 
 /** Selection / reference key: `${type}:${uid}`. */
@@ -225,6 +227,13 @@ export function buildMap(d: EditorDoc): Built {
   }
   const teamSize = d.teamSize;
   const map: GameMap = { id: d.id, name: d.name, boxes, spawns, pads, pickups, killY: d.killY, roamX: d.roamX, lamps, teamSize, scoreLimit: d.scoreLimit };
+  if (d.authored) {
+    if (d.mode !== 'assault') {
+      if (d.authored.relays) map.relays = d.authored.relays;
+      if (d.authored.shutters) map.shutters = d.authored.shutters;
+    }
+    if (d.authored.vehicles) map.vehicles = d.authored.vehicles;
+  }
   const gateRefs: GenRef[] = [];
   const stageRefs: GenRef[] = [];
   const a = buildAssault(d);
@@ -418,6 +427,8 @@ export function docFromMap(map: GameMap, detect = true): EditorDoc {
     stages: [],
     gates: [],
   };
+  if (map.shutters || map.relays || map.vehicles)
+    doc.authored = { shutters: map.shutters, relays: map.relays, vehicles: map.vehicles };
   if (map.assault) assaultIntoDoc(doc, map.assault);
   return doc;
 }

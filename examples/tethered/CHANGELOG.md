@@ -7,6 +7,11 @@ that the top entry matches `package.json`.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
 
+## 0.30.0 — 2026-12-20 — Rift Crossing
+
+- Drive a Hammer through six destructible shutters on the new 10v10 Relay Control map.
+- Reserve a sled at spawn, deploy an APC as a forward base or use a Runner to reach the next beacon.
+
 ## 0.29.0 — 2026-12-20 — Movement course
 
 - Sprint at low cover and tap Vault. Slide through a hatch and climb onto high ledges using the contextual jump button.

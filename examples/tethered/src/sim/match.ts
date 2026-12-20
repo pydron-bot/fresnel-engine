@@ -48,6 +48,7 @@ function mapAndNav(id: string): { map: GameMap; nav: NavGraph } {
     const map = PRACTICE_MAPS[id] ? PRACTICE_MAPS[id]() : makeMap(id);
     const nav = buildNav(map);
     if (map.assault) markGates(nav, map.assault.gates);
+    else if (map.shutters) markGates(nav, map.shutters);
     c = { map, nav };
     cache.set(id, c);
   }

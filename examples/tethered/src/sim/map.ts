@@ -13,6 +13,7 @@ import type { AssaultDef } from './assault.ts';
 import { box, type Box, type V3 } from './math.ts';
 import type { VehiclePad } from './vehicles.ts';
 import type { Terrain } from './terrain.ts';
+import { riftCrossing } from './rift.ts';
 import { tailingsBasin } from './basin.ts';
 
 export type BoxKind =
@@ -103,6 +104,8 @@ export interface GameMap {
   assault?: AssaultDef;
   /** Relay Control rotates through these positions in order. */
   relays?: V3[];
+  /** Frangible gates. Closed at match start, individually destructible. */
+  shutters?: { box: Box }[];
   /** Practice maps only (the Firing Range, practice.ts): drill stations. Not in MAPS, never a match map. */
   practice?: PracticeDef;
   /** Open-ground maps: heightfield terrain (terrain.ts) as the ground; boxes are the structures on it. */
@@ -1423,6 +1426,7 @@ export const MAP_META: Record<string, { name: string; assault?: boolean }> = {
   railhead: { name: 'Railhead' },
   basin: { name: 'Tailings Basin' },
   nightfall: {name:'Nightfall Array'},
+  rift: {name:'Rift Crossing'},
 };
 
 /** Every arena by id (the ?map= query value). The first is the default. */
@@ -1434,6 +1438,7 @@ export const MAPS: Record<string, () => GameMap> = {
   railhead: railhead,
   basin: tailingsBasin,
   nightfall,
+  rift: riftCrossing,
 };
 export const DEFAULT_MAP = 'terminal';
 

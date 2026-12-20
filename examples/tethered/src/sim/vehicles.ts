@@ -18,7 +18,7 @@
 
 import { clamp, rayBox, type Box, type RayHit, type V3 } from './math.ts';
 
-export type VehicleKind = 'bike' | 'apc';
+export type VehicleKind = 'bike' | 'apc' | 'hammer';
 
 /** Where a vehicle is built (GameMap.vehicles): one vehicle per pad. */
 export interface VehiclePad {
@@ -172,6 +172,39 @@ export const VEHICLES: Record<VehicleKind, VehicleTuning> = {
     respawn: 20,
     abandon: 40,
     reach: 2.6,
+  },
+  // Hammer breach sled. Unarmed, open saddle, armoured twin drive rails.
+  hammer: {
+    name: 'Hammer',
+    radius: 1.05,
+    height: 1.4,
+    length: 3.6,
+    width: 2.1,
+    hitHeight: 1.3,
+    health: 670,
+    maxSpeed: 31,
+    reverse: 5,
+    accel: 14,
+    brake: 22,
+    coast: 4,
+    turn: 2.4,
+    turnFast: 0.95,
+    grip: 7,
+    seat: 0.78,
+    riderHeight: 1.25,
+    enclosed: false,
+    smallArms: 0.42,
+    blastMult: 1.35,
+    mineMult: 2.6,
+    ramSpeed: 8,
+    ramDamage: 11,
+    crashSpeed: 14,
+    crashDamage: 12,
+    wreckRadius: 5,
+    wreckDamage: 75,
+    respawn: 30,
+    abandon: 45,
+    reach: 3,
   },
   apc: {
     name: 'Bastion',

@@ -3,7 +3,7 @@
 import * as THREE from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GameMap, MapBox } from '../sim/map.ts';
-import { OBJECTIVES } from '../sim/assault.ts';
+import { boxDist, OBJECTIVES } from '../sim/assault.ts';
 import { lerp } from '../sim/math.ts';
 import { ADS, PISTOL, T, THROW, W, WEAPONS } from '../sim/weapons.ts';
 import { ROLE_TUNING, usesDuplex } from '../sim/roles.ts';
@@ -27,6 +27,7 @@ import { gantries, freighter, patrol, servicePlates } from './gantry';
 import { CombatFeel, stoneImpact } from './combatFeel.ts';
 import { OrbitalBackdrop } from './orbit.ts';
 import { Skyline } from './sky.ts';
+import { ShutterField, riftLanes } from './shutters.ts';
 import { RelayBeacon } from './relayBeacon.ts';
 
 export interface ViewSpec {
@@ -201,6 +202,7 @@ export class Renderer {
   private orbit: OrbitalBackdrop | null = null;
   private skyline: Skyline | null = null;
   private beacon?: RelayBeacon;
+  private shutters?: ShutterField;
   private size = { w: 1280, h: 720 };
   fov = 75;
   /** Look-speed scale for the current ADS zoom (1 at the hip; main.ts hands it to the input). */
@@ -364,6 +366,9 @@ export class Renderer {
     this.levelObjs = [];
     this.pickups = [];
     this.padGlows = [];
+    this.shutters = this.world.shutters.length ? new ShutterField(this.world) : undefined;
+    if (this.shutters) this.addLevel(this.shutters.group);
+    if (this.world.map.id === 'rift') this.addLevel(riftLanes(this.world));
     this.buildMap();
     this.buildDressing();
     this.buildPickups();
@@ -1405,6 +1410,14 @@ export class Renderer {
           }
           break;
         }
+        case 'breach': {
+          const pos = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
+          this.burst(pos, 28, 0xffb537, 13, 0.55, 0.16, 9);
+          this.smoke(pos, 10, 1.5, 2.5, 0x605e64);
+          this.flash(pos, 0xff8222, 44, 0.32);
+          this.shake = Math.max(this.shake, 0.26 * Math.max(0, 1 - this.camera.position.distanceTo(pos) / 19));
+          break;
+        }
         case 'impact': {
           const pos = new THREE.Vector3(e.pos.x, e.pos.y, e.pos.z);
           const n = new THREE.Vector3(e.normal.x, e.normal.y, e.normal.z);
@@ -1420,7 +1433,8 @@ export class Renderer {
           // Streaking sparks thrown off the surface, a hot pit that cools to soot, a puff of grit.
           this.sparks.emit(pos, n, rail ? 14 : small ? 3 : 6, rail ? 9 : 7, rail ? 0xc890ff : 0xffb060, 0.9, rail ? 0.5 : 0.3);
           this.particle(pos.clone().addScaledVector(n, 0.05), new THREE.Vector3(), rail ? 0xd0a0ff : 0xffd090, 0.07, rail ? 0.6 : 0.3, 0.1);
-          this.marks.pit(pos, n, rail ? 0.32 : e.weapon === W.Pistol ? 0.2 : small ? 0.12 : 0.16, rail ? 1 : small ? 0.5 : 0.8);
+          // Bullet marks are world-space and would otherwise float after a breach.
+          if (!this.world.shutters.some(g => boxDist(e.pos, g) < 0.01)) this.marks.pit(pos, n, rail ? 0.32 : e.weapon === W.Pistol ? 0.2 : small ? 0.12 : 0.16, rail ? 1 : small ? 0.5 : 0.8);
           if (Math.random() < (small ? 0.25 : 0.5)) this.smoke(pos.clone().addScaledVector(n, 0.1), 1, 0.35, 0.7, 0x5a5550);
           break;
         }
@@ -1583,6 +1597,7 @@ export class Renderer {
   render(alpha: number, view: ViewSpec, dt: number): void {
     this.time += dt;
     const w = this.world;
+    this.shutters?.update(w);
     if (w.relay) {
       if (!this.beacon) {
         this.beacon = new RelayBeacon();

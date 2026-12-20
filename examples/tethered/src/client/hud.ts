@@ -2,9 +2,9 @@
 // you're an operator watching a remote frame's feed.
 
 import { ROLES, usesDuplex } from '../sim/roles.ts';
-import { VEHICLES } from '../sim/vehicles.ts';
+import { forwardOf, VEHICLES } from '../sim/vehicles.ts';
 import { W, WEAPONS, CARBINE, PISTOL, BLADE, RULES, SMG, MORTAR, T, THROW, THROWABLES } from '../sim/weapons.ts';
-import { TEAM_NAMES, type GameEvent, type KillWeapon, type Player, type World } from '../sim/world.ts';
+import { BREACH_SPEED, TEAM_NAMES, type GameEvent, type KillWeapon, type Player, type World } from '../sim/world.ts';
 import type { V3 } from '../sim/math.ts';
 import { renderDebrief } from './debrief.ts';
 import { baseLine, orders, progressLine, resultLines, roundLine, toBeatLine } from './objective.ts';
@@ -505,6 +505,10 @@ export class Hud {
             // The gun's heat: a bar that turns red, OVERHEAT while it cools off.
             const heat = Math.round(ride.heat * 10);
             extra = ride.overheated ? '<span class="vheat hot">OVERHEAT</span>' : `GUN <span class="vheat${ride.heat > 0.7 ? ' hot' : ''}">${'▮'.repeat(heat)}${'▯'.repeat(10 - heat)}</span>`;
+          } else if (ride.kind === 'hammer') {
+            const f = forwardOf(ride.yaw);
+            const ready = ride.onGround && ride.vel.x * f.x + ride.vel.z * f.z >= BREACH_SPEED;
+            extra += ready ? ' · <span class="vdep">RAM</span>' : ' · RAM ' + Math.ceil(BREACH_SPEED * 3.6) + '+';
           } else if (ride.deployed) extra = `<span class="vdep">DEPLOYED · SPAWN POINT</span> · <i>${fk}</i> PACK UP`;
           else if (T.deploys) extra += Math.hypot(ride.vel.x, ride.vel.z) < 1.5 ? ` · <i>${fk}</i> DEPLOY` : ' · STOP TO DEPLOY';
           const vhtml = `<b>${T.name.toUpperCase()}${T.gun ? (gunning ? ' GUNNER' : ' DRIVER') : ''}</b> <span class="vhp${hp < 0.3 ? ' low' : ''}">${'▮'.repeat(bars)}${'▯'.repeat(10 - bars)}</span> ${extra} · <i>${key}</i> GET OFF`;
@@ -519,7 +523,7 @@ export class Hud {
         } else if (near) {
           const seat = world.freeSeat(near, me);
           const verb = near.kind === 'apc' ? (seat === 1 ? 'MAN THE GUN ON' : 'DRIVE') : 'RIDE';
-          const vhtml = `<i>${key}</i> ${verb} ${VEHICLES[near.kind].name.toUpperCase()}${near.team !== me.team && near.team >= 0 ? ' (ENEMY)' : ''}`;
+          const vhtml = `<i>${key}</i> ${verb} ${VEHICLES[near.kind].name.toUpperCase()}${near.kind === 'hammer' ? ' · RAM GATES' : ''}${near.team !== me.team && near.team >= 0 ? ' (ENEMY)' : ''}`;
           if (vhtml !== this.lastVPanel) {
             this.lastVPanel = vhtml;
             this.vPanel.innerHTML = vhtml;

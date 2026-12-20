@@ -965,8 +965,10 @@ export class Bot {
     let best: Vehicle | null = null;
     let bestD = 24;
     for (const v of w.vehicles) {
-      if (v.dead || v.kind !== 'bike' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
+      if (v.dead || v.kind === 'apc' || v.driver >= 0 || v.team !== me.team || Math.abs(v.pos.y - me.pos.y) > 3) continue;
       const d = distXZ(me.pos, v.pos);
+      // Give the local or paired operator time to board the Hammer before claiming it.
+      if (v.kind === 'hammer' && w.time < 10 && w.players.some(p => !p.bot && p.team === me.team)) continue;
       // Not a bike that's back the way we came.
       if (d >= bestD || distXZ(v.pos, this.goal) > trip + 10) continue;
       if (this.board.seatTaken(v.id, 0, this.id, w.time)) continue;
@@ -1163,6 +1165,27 @@ export class Bot {
       }
     }
 
+    // A Hammer can take a closed shortcut at speed. Aim down the centre
+    // instead of braking at the obstructed link. After a failed run, detour.
+    if (v.kind === 'hammer' && !this.stuckN) {
+      for (let i = this.pathI; i < Math.min(this.path.length, this.pathI + 18); i++) {
+        const from = this.path[i - 1];
+        if (from == null) continue;
+        const link = this.nav.nodes[from].links.find(l => l.to === this.path[i]);
+        if (link?.gate == null) continue;
+        const gate = w.shutters[link.gate];
+        if (!gate?.closed) continue;
+        const center = boxCenter(gate);
+        const dx = center.x - v.pos.x;
+        const dz = center.z - v.pos.z;
+        const acrossX = gate.max.x - gate.min.x < gate.max.z - gate.min.z;
+        const along = acrossX ? dx : dz;
+        const drift = Math.abs(acrossX ? dz : dx);
+        const f = forwardOf(v.yaw);
+        if (Math.abs(along) > 2 * drift && drift < 7 && along * (acrossX ? f.x : f.z) > 0) steerTo = center;
+        break;
+      }
+    }
     // Clear for the whole width of the bike: rays down both its sides, not just the middle.
     const half = T.radius + 0.1;
     const la = { x: 0, y: v.pos.y + 0.5, z: 0 };
@@ -1453,8 +1476,12 @@ export class Bot {
     return true;
   }
 
-  /** Links this bot can't use: shield gates closed to its side. */
-  private blocked = (l: NavLink): boolean => !!this.world.assault?.gateBlocks(l.gate!, this.me.team);
+  /** Closed shields, or intact shutters unless we're lining up a ram. */
+  private blocked = (l: NavLink): boolean => {
+    if (this.world.assault) return this.world.assault.gateBlocks(l.gate!, this.me.team);
+    return !!this.world.shutters[l.gate!]?.closed &&
+      (this.stuckN > 0 || this.me.vehicle < 0 || this.world.vehicleById(this.me.vehicle)?.kind !== 'hammer');
+  };
 
   /**
    * Attackers: something of the base to shoot when nobody's in sight: a working
@@ -1769,7 +1796,7 @@ export class Bot {
     // Retreating: steer clear of the enemy.
     const avoid =
       this.goalKind === 'pickup' && tgt && this.visible.has(tgt.id) ? (n: number) => (distXZ(this.nav.nodes[n].pos, tgt.pos) < 8 ? 1.5 : 0) : undefined;
-    this.path = findPath(this.nav, from, to, avoid, this.world.assault ? this.blocked : undefined) ?? [];
+    this.path = findPath(this.nav, from, to, avoid, this.world.col.gates.length ? this.blocked : undefined) ?? [];
     this.pathI = this.path.length > 1 ? 1 : 0;
     this.repathT = 2 + this.rng.next();
     this.jumpedLink = -1;

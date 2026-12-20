@@ -87,8 +87,11 @@ export function mapToTS(map: GameMap, id = map.id.replace(/^custom:/, '')): stri
     // Attack/defend: the stages and gates go across as data (the designer doesn't edit them yet).
     L.push(`  const assault: AssaultDef = ${JSON.stringify(map.assault)};`);
   }
+  const extra = (['relays', 'shutters', 'vehicles'] as const)
+    .map((key) => map[key] ? `, ${key}: ${JSON.stringify(map[key])}` : '')
+    .join('');
   L.push(
-    `  return { id: ${str(id)}, name: ${str(map.name)}, boxes, spawns, pads, pickups, killY: ${n(map.killY)}, roamX: ${n(map.roamX)}, lamps, teamSize: ${map.teamSize}, scoreLimit: ${map.scoreLimit}${map.assault ? ', assault' : ''} };`,
+    `  return { id: ${str(id)}, name: ${str(map.name)}, boxes, spawns, pads, pickups, killY: ${n(map.killY)}, roamX: ${n(map.roamX)}, lamps, teamSize: ${map.teamSize}, scoreLimit: ${map.scoreLimit}${map.assault ? ', assault' : ''}${extra} };`,
   );
   L.push('}');
   return L.join('\n') + '\n';

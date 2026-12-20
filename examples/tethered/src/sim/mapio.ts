@@ -207,13 +207,21 @@ export function parseMap(input: unknown): GameMap {
     map.relays=arr(v.relays,'relays',3).map((p,i)=>vec(p,`relays[${i}]`));
     if(!map.relays.length)throw new MapFormatError('relays','expected 1 to 3 relay sites');
   }
+  if (v.shutters !== undefined) {
+    if (v.assault !== undefined) throw new MapFormatError('shutters', 'cannot combine with assault gates');
+    map.shutters = arr(v.shutters, 'shutters', 16).map((raw, i) => {
+      const path = `shutters[${i}]`;
+      if (!isObj(raw)) throw new MapFormatError(path, 'expected {box}');
+      return { box: boxOf(raw.box, path + '.box') };
+    });
+  }
   if (v.assault !== undefined) map.assault = parseAssault(v.assault);
   if (v.terrain !== undefined) map.terrain = parseTerrain(v.terrain);
   if (v.vehicles !== undefined) {
     map.vehicles = arr(v.vehicles, 'vehicles', MAX_ITEMS, true).map((raw, i) => {
       const p = `vehicles[${i}]`;
       if (!isObj(raw)) throw new MapFormatError(p, 'expected {kind, team, pos, yaw}');
-      if (raw.kind !== 'bike' && raw.kind !== 'apc') throw new MapFormatError(`${p}.kind`, 'unknown kind (one of bike, apc)');
+      if (raw.kind !== 'bike' && raw.kind !== 'apc' && raw.kind !== 'hammer') throw new MapFormatError(`${p}.kind`, 'unknown kind (one of bike, apc, hammer)');
       const team = num(raw.team, `${p}.team`, -1);
       if (team !== -1 && team !== 0 && team !== 1) throw new MapFormatError(`${p}.team`, 'expected -1 (neutral), 0 or 1');
       return { kind: raw.kind as VehicleKind, team, pos: vec(raw.pos, `${p}.pos`), yaw: num(raw.yaw, `${p}.yaw`, 0) };
@@ -343,6 +351,7 @@ export function mapToJSON(map: GameMap): string {
     `  "name": ${j(map.name)}`,
     `  "teamSize": ${j(map.teamSize)}`,
     `  "scoreLimit": ${j(map.scoreLimit)}`,
+    ...(map.shutters ? [`  "shutters": ${j(map.shutters)}`] : []),
     ...(map.relays?[`  "relays": ${j(map.relays)}`]:[]),
     `  "killY": ${j(map.killY)}`,
     `  "roamX": ${j(map.roamX)}`,

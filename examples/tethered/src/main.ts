@@ -1116,7 +1116,7 @@ function frame(now: number): void {
     mine,
     !!world.settings.roles && !room?.active,
     pad.present && input.padActive,
-    !!mine && mine.vehicle >= 0 && mine.seat === 0 && world.vehicles[mine.vehicle]?.kind === 'apc',
+    !!mine && mine.vehicle >= 0 && mine.seat === 0 && world.vehicleById(mine.vehicle)?.kind === 'apc',
   );
   // Through whose eyes (first person: viewmodel, own frame hidden).
   const eyesId = free ? -1 : me >= 0 ? me : state === 'watch' && watchView === 'first' ? watchId : -1;

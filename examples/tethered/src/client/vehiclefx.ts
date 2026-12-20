@@ -19,7 +19,7 @@ export const HOVER = 0.32;
 
 /** Visual ride height over the sim body's feet, per kind (the Bastion sits on its wheels). */
 export function rideHeight(v: Vehicle): number {
-  return v.kind === 'bike' ? HOVER : 0;
+  return v.kind === 'apc' ? 0 : HOVER;
 }
 
 interface BikeView {
@@ -115,6 +115,53 @@ function buildBikeGeos(): MergedSet {
   };
 }
 
+/** Hammer. Split V plough, twin external thrusters, centred open saddle.
+ * Merge all armour/trim pieces by material as on the Runner. */
+function buildHammerGeos(): MergedSet {
+  const dark = [bakePart(new THREE.BoxGeometry(1.15, 0.4, 2.72), 0, 0.18, 0.12)];
+  const plate = [bakePart(new THREE.BoxGeometry(0.78, 0.38, 1.35), 0, 0.54, -0.78, -0.27)];
+  const trim = [bakePart(new THREE.BoxGeometry(1.52, 0.17, 0.22), 0, 0.52, 1.04)];
+  const lamp: THREE.BufferGeometry[] = [],
+    hazard: THREE.BufferGeometry[] = [],
+    thrust: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    const x = s * 0.74;
+    dark.push(bakePart(new THREE.CylinderGeometry(0.3, 0.25, 2.77, 10), x, 0.23, 0.28, Math.PI / 2));
+    dark.push(bakePart(new THREE.BoxGeometry(1.05, 0.67, 0.21), 0.5 * s, 0.18, -1.55, -0.26, -s * 0.31));
+    plate.push(bakePart(new THREE.BoxGeometry(0.46, 0.42, 2.26), x, 0.43, 0.15, 0.14));
+    trim.push(bakePart(new THREE.BoxGeometry(0.11, 0.53, 0.87), x, 0.72, 1.06, 0.45));
+    lamp.push(bakePart(new THREE.BoxGeometry(0.46, 0.09, 0.12), x, 0.56, -0.99));
+    thrust.push(bakePart(new THREE.CylinderGeometry(0.22, 0.2, 0.1, 10), x, 0.23, 1.66, Math.PI / 2));
+    for (const z of [-0.72, 0.74]) {
+      dark.push(bakePart(new THREE.CylinderGeometry(0.32, 0.22, 0.2, 10), x, -0.04, z));
+      thrust.push(bakePart(new THREE.CylinderGeometry(0.23, 0.17, 0.08, 10), x, -0.17, z));
+    }
+    for (let i = 0; i < 4; i++) {
+      const t = i * 0.24;
+      hazard.push(
+        bakePart(
+          new THREE.BoxGeometry(0.12, 0.58, 0.06),
+          s * (0.14 + t),
+          0.18,
+          -1.79 + t * 0.32,
+          -0.26,
+          -s * 0.31,
+        ),
+      );
+      trim.push(bakePart(new THREE.BoxGeometry(0.44, 0.12, 0.1), x, 0.5 + t * 0.16, -0.33 + t));
+    }
+  }
+  return {
+    dark: mergeGroup(dark),
+    plate: mergeGroup(plate),
+    trim: mergeGroup(trim),
+    seat: bakePart(new THREE.BoxGeometry(0.54, 0.17, 1.12), 0, 0.48, 0.44),
+    hazard: mergeGroup(hazard),
+    lamp: mergeGroup(lamp),
+    thrust: mergeGroup(thrust),
+  };
+}
+
 function buildApcGeos(): ApcGeos {
   const T = VEHICLES.apc;
   const L = T.length;
@@ -165,6 +212,7 @@ export class VehicleFx {
   private views = new Map<number, BikeView>();
   private alive = new Set<number>();
   private bikeGeos: MergedSet | null = null;
+  private hammerGeos: MergedSet | null = null;
   private apcGeos: ApcGeos | null = null;
   private dark = new THREE.MeshStandardMaterial({ color: 0x24272c, metalness: 0.72, roughness: 0.36 });
   private seat = new THREE.MeshStandardMaterial({ color: 0x15161a, metalness: 0.1, roughness: 0.85 });
@@ -221,7 +269,7 @@ export class VehicleFx {
       }
       if (view.team !== v.team) this.paint(view, v.team);
       const p = this.pose(v, alpha);
-      const bob = v.kind === 'bike' ? Math.sin(time * 2.2 + view.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6) : 0;
+      const bob = v.kind !== 'apc' ? Math.sin(time * 2.2 + view.phase) * 0.04 * (v.driver >= 0 ? 1 : 0.6) : 0;
       view.root.position.set(p.x, p.y + rideHeight(v) + bob, p.z);
       view.root.rotation.y = p.yaw;
       view.tilt.rotation.set(v.pitch, 0, v.roll, 'XYZ');
@@ -276,7 +324,7 @@ export class VehicleFx {
 
   private build(v: Vehicle): BikeView {
     if (v.kind === 'apc') return this.buildApc(v);
-    const geos = (this.bikeGeos ??= buildBikeGeos());
+    const geos = v.kind === 'hammer' ? (this.hammerGeos ??= buildHammerGeos()) : (this.bikeGeos ??= buildBikeGeos());
     const root = new THREE.Group();
     const tilt = new THREE.Group();
     root.add(tilt);

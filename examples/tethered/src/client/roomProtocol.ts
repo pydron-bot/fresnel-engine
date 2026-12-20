@@ -69,6 +69,8 @@ export function roomCheck(match: Match) {
     w.score,
     w.over,
     w.winner,
+    w.shutters.map((s) => [s.closed, s.hp]),
+    w.vehicles.map((v) => [v.driver, v.gunner, Math.round(v.health)]),
     w.players.map((p) => [
       Math.round(100 * p.pos.x),
       Math.round(100 * p.pos.y),

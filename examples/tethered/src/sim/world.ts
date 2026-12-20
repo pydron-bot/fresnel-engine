@@ -31,6 +31,7 @@ import {
   applyPads,
   bodyBox,
   Collider,
+  type Gate,
   CROUCH_HEIGHT,
   HEIGHT,
   RADIUS,
@@ -377,7 +378,16 @@ export interface Pickup {
   timer: number;
 }
 
+/** Shared map and nav data are immutable. Only each match's own gates take damage. */
+export interface Shutter extends Gate {
+  hp: number;
+  brokenAt: number;
+}
+export const SHUTTER_HP = 160;
+export const BREACH_SPEED = 12; // m/s of forward travel
+
 export type GameEvent =
+  | { type: 'breach'; pos: V3; by: number; index: number }
   | { type: 'fire'; p: number; weapon: number; alt: boolean }
   | { type: 'tracer'; p: number; from: V3; to: V3; weapon: number; alt: boolean }
   | { type: 'impact'; pos: V3; normal: V3; weapon: number }
@@ -437,6 +447,7 @@ export const DEFAULT_SETTINGS: MatchSettings = { teamSize: 8, scoreLimit: 80, ti
 export class World {
   readonly map: GameMap;
   readonly col: Collider;
+  readonly shutters: Shutter[];
   readonly rng: Rng;
   readonly settings: MatchSettings;
   time = 0;
@@ -508,7 +519,11 @@ export class World {
     this.rng = new Rng(this.settings.seed);
     this.pickups = map.pickups.map((def) => ({ def, available: true, timer: 0 }));
     this.assault = map.assault ? new Assault(map.assault) : null;
-    if (this.assault) this.col.gates = this.assault.gates;
+    this.shutters = (map.shutters ?? []).map(({ box }) => ({
+      min: copy(box.min), max: copy(box.max), hp: SHUTTER_HP, brokenAt: -1,
+      closed: true, pass: -2, team: -1, kind: 'door',
+    }));
+    this.col.gates = this.assault?.gates ?? this.shutters;
     this.padReadyAt = (map.vehicles ?? []).map(() => 0);
     (map.vehicles ?? []).forEach((_, i) => this.buildVehicle(i));
   }
@@ -643,6 +658,10 @@ export class World {
     const points = this.assault ? this.assault.spawnPoints(p.team) : this.map.spawns[p.team];
     const enemies = this.players.filter((q) => q.alive && q.team !== p.team);
     let fixed = this.spawnHook?.(p) ?? null;
+    // Rift's first operator per team starts within reach of the breach sled.
+    if (!fixed && !p.bot && this.tick === 0 && this.map.id === 'rift' &&
+        !this.players.some(q => q !== p && q.team === p.team && !q.bot))
+      fixed = points[0];
     // A deployed Bastion of the side: a forward spawn (always for a human, often for a bot).
     if (!fixed && !this.assault) {
       const carriers = this.spawnVehicles(p.team);
@@ -1590,6 +1609,11 @@ export class World {
     }
     if (wall) {
       this.events.push({ type: 'impact', pos: end, normal: wall.normal, weapon });
+      for (const gate of this.shutters) {
+        if (!gate.closed || boxDist(end, gate) > 0.001) continue;
+        this.hitShutter(gate, scaled(damage) * this.traceVsVehicle, p);
+        break;
+      }
       // Attack / defend: the shot hit the shield generator.
       const a = this.assault;
       const gen = a?.shootable(p.team);
@@ -1610,6 +1634,21 @@ export class World {
       }
     }
     return { pos: end, wall, dist: already + maxT };
+  }
+
+  private hitShutter(gate: Shutter, damage: number, owner: Player | null): void {
+    if (!gate.closed) return;
+    gate.hp = Math.max(0, gate.hp - damage);
+    if (gate.hp > 0) return;
+    gate.closed = false;
+    gate.brokenAt = this.time;
+    // Take the mounting surface away. Retire mines and their wire endpoints too.
+    for (const m of this.mines)
+      if (boxDist(m.pos, gate) < 0.15 || (m.wire && boxDist(m.end, gate) < 0.15)) m.dead = true;
+    this.events.push({
+      type: 'breach', pos: scale(add(gate.min, gate.max), 0.5),
+      by: owner?.id ?? -1, index: this.shutters.indexOf(gate),
+    });
   }
 
   private spreadDir(d: V3, spread: number): V3 {
@@ -2221,6 +2260,25 @@ export class World {
     const wasGround = v.onGround;
     const vy = v.vel.y;
     this.col.mover = v.team;
+    // Test the sled's leading collision box before the movement solver would
+    // stop it. A glancing side swipe or reversing into a door cannot breach it.
+    if (v.kind === 'hammer' && inp && fwd >= BREACH_SPEED && v.onGround) {
+      const nose = T.length / 2 - T.radius;
+      const barrier = this.col.overlaps(bodyBox({
+        x: v.pos.x + f.x * nose + v.vel.x * dt,
+        y: v.pos.y + STEP + 0.05,
+        z: v.pos.z + f.z * nose + v.vel.z * dt,
+      }, T.height - STEP - 0.05, T.radius));
+      const gate = barrier && this.shutters.find(g => g === barrier);
+      if (gate) {
+        const cross = gate.max.x - gate.min.x < gate.max.z - gate.min.z ? f.x : f.z;
+        if (Math.abs(cross) * fwd >= BREACH_SPEED) {
+          this.hitShutter(gate, gate.hp, this.players[v.driver]);
+          v.vel.x *= 0.78;
+          v.vel.z *= 0.78;
+        }
+      }
+    }
     let hitWall = this.col.move(v, dt);
     this.col.mover = -1;
     // A long hull: the nose and tail mustn't end up in a wall either (above step height).
@@ -2603,6 +2661,19 @@ export class World {
     }
     // Blasts set off Tripmines nearby.
     for (const m of this.mines) if (!m.dead && dist(m.pos, pos) < b.radius * 0.8 && this.col.clear(pos, add(m.pos, scale(m.normal, 0.1)))) this.detonateMine(m);
+    // A shutter absorbs this explosion before exposing those behind it.
+    if (kind !== 'emp') for (const gate of this.shutters) {
+      if (!gate.closed) continue;
+      const dd = boxDist(pos, gate);
+      if (dd > b.radius) continue;
+      const nearest = {
+        x: clamp(pos.x, gate.min.x, gate.max.x),
+        y: clamp(pos.y, gate.min.y, gate.max.y),
+        z: clamp(pos.z, gate.min.z, gate.max.z),
+      };
+      if (dd > 0.02 && this.col.ray(pos, norm(sub(nearest, pos)), dd - 0.02)) continue;
+      this.hitShutter(gate, b.damage * 2 * (1 - (1 - b.edge) * dd / b.radius), owner);
+    }
     // Attack / defend: splash on the shield generator (EMP charges overload it).
     const gen = owner ? this.assault?.shootable(owner.team) : null;
     if (gen && owner) {
