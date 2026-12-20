@@ -19,6 +19,7 @@ The [showcase](https://deeek.org/fresnel-engine/#milestones) links to each examp
 | 8.7 | [Shared rooms](https://deeek.org/fresnel-engine/bay/index.html?stop=rooms) | Join from two tabs. For cross-device tests use the [trusted relay](bay-session.md). |
 | 8.8 | [Curbside](https://deeek.org/fresnel-engine/curbside-city/index.html?demo=auto&view=chase&bay=1&front=1&hour=17&rain=0.2) or [Tethered](https://deeek.org/fresnel-engine/tethered/index.html?autoplay=1&bay=1&front=1&hour=17&rain=0.2) | Let the [storm](stormFront.md) peak at 45 seconds and subside by 90. |
 | 8.9 | [Balance shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) or [Stand for 60 s](https://deeek.org/fresnel-engine/bay/index.html?stop=idle) | Watch the lean angle and compare [standing profiles](balance8.md). |
+| 8.9.1 | [Walk, jog and stop](https://deeek.org/fresnel-engine/bay/index.html?stop=movement) | Drag to orbit the actor and inspect [foot placement](movement.md). Change the direction and strength of the balance shove in Options. |
 
 ## Take a tour
 

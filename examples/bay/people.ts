@@ -8,6 +8,9 @@
  * Strict TypeScript, named exports, no `any`, Three.js r186 via `three/webgpu`, Y up.
  */
 import * as T from 'three/webgpu';
+import { createMovement } from './movement';
+import { footShadows } from './footShadows';
+import { addCharacterDetail } from './characterDetail';
 import {
   ARTICULATED_BODY,
   ArticulatedHumanoid,
@@ -37,20 +40,26 @@ export interface PeopleController {
   nearest(): { x: number; z: number };
   readonly reacting: number;
   shove(): void;
-  /** Run an isolated standing test, retaining the final pose until a new test or assisted shove. */
-  trial(mode?: BalanceTrialMode, quiet?: boolean): { x: number; z: number };
+  playMovement(): void;
+  movement(): ReturnType<ReturnType<typeof createMovement>['report']> | null;
+  readonly trialSeconds: number;
+  /** Planted trials keep simulating after scoring. Historical profiles freeze for comparison. */
+  trial(mode?: BalanceTrialMode, quiet?: boolean, impulse?: number, angle?: number): { x: number; z: number };
   stopTrial(): void;
   report(): BalanceTrialReport | null;
   /** Remove pedestrians from the scene and release mixers, geometries, and materials. */
   dispose(): void;
 }
 
+export const movementStart = { x: -55, z: -5.9 };
 const SIDEWALK_MIN_X = -26;
 const SIDEWALK_MAX_X = 26;
 const SIDEWALK_Y = 0;
 const LANE_Z_EASTBOUND = -6;
 const LANE_Z_WESTBOUND = -4;
-const WALK_SPEED = 1.6;
+// Author a shorter stride and match each pedestrian's cadence to travel.
+// A full 1.6 m cycle forced the hips to drop 13 cm at the limit of leg reach.
+const WALK_SPEED = 1.2;
 const RUN_SPEED = 5.5;
 const SHOVE_IMPULSE = 38;
 const SHOVE_DURATION = 1.4;
@@ -282,9 +291,12 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
   let disposed = false;
   let activeTrial: ReturnType<typeof createBalanceTrial> | null = null;
   let trialRig: HumanoidRig | undefined;
+  let keepMoving = false;
+  let motion: ReturnType<typeof createMovement> | undefined;
+  let contacts: ReturnType<typeof footShadows> | undefined;
   const trialGroup = new T.Group();
   trialGroup.name = 'bay-balance-trial';
-  let trialMaterials: Record<HumanoidSlot, T.MeshStandardMaterial>;
+  let disposeDetail: (() => void) | undefined;
 
   const groundLeg = (thigh: T.Object3D, shin: T.Object3D, foot: T.Object3D, yaw: number): void => {
     foot.getWorldPosition(footTarget);
@@ -309,7 +321,6 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
       accent: makeMaterial('accent', palette.accent),
       lens: makeMaterial('lens', [40, 56, 72]),
     };
-    if (i === 1) trialMaterials = materials;
     createdMaterials.push(
       materials.skin,
       materials.hair,
@@ -337,7 +348,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
       markerPolicy: 'dominant',
     });
     // Seed initial cycle phase so pedestrians are visibly mid-stride out of sync.
-    loco.step(spawn.speed, spawn.startPhase);
+    loco.step(walkSpeed, spawn.startPhase);
     group.updateMatrixWorld(true);
     groundLeg(rig.bones.thighL, rig.bones.shinL, rig.bones.footL, yaw);
     groundLeg(rig.bones.thighR, rig.bones.shinR, rig.bones.footR, yaw);
@@ -367,9 +378,14 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     if (!Number.isFinite(dt) || dt <= 0) return;
 
     const safeDt = Math.min(dt, MAX_FRAME_DT);
-    if (activeTrial && trialRig && !activeTrial.done) {
-      activeTrial.update(safeDt);
+    if (activeTrial && trialRig && (!activeTrial.done || keepMoving)) {
+      activeTrial.update(safeDt, keepMoving);
       activeTrial.pose(trialRig.bones);
+      contacts?.update();
+    } else if (motion && !motion.report().done) {
+      motion.update(safeDt);
+      trialGroup.position.x = movementStart.x + motion.report().distance;
+      contacts?.update();
     }
 
     for (let i = 0; i < pedestrians.length; i++) {
@@ -392,9 +408,11 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
           p.x = Math.max(SIDEWALK_MIN_X, Math.min(SIDEWALK_MAX_X, p.x));
           p.rig.root.position.set(0, 0, 0);
           p.rig.root.quaternion.identity();
+          // DMS writes world position to hips. The walking clips translate the root instead.
+          p.rig.bones.hips.position.copy(asset.dims.offsets.hips);
           p.group.position.set(p.x, SIDEWALK_Y, p.z);
           p.group.rotation.set(0, p.yaw, 0);
-          p.loco.step(p.speed, safeDt);
+          p.loco.step(walkSpeed, (safeDt * p.speed) / walkSpeed);
           p.group.updateMatrixWorld(true);
           groundLeg(p.rig.bones.thighL, p.rig.bones.shinL, p.rig.bones.footL, p.yaw);
           groundLeg(p.rig.bones.thighR, p.rig.bones.shinR, p.rig.bones.footR, p.yaw);
@@ -423,7 +441,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
 
       p.group.position.set(p.x, SIDEWALK_Y, p.z);
       p.group.rotation.set(0, p.yaw, 0);
-      p.loco.step(p.speed, safeDt);
+      p.loco.step(walkSpeed, (safeDt * p.speed) / walkSpeed);
       p.group.updateMatrixWorld(true);
       groundLeg(p.rig.bones.thighL, p.rig.bones.shinL, p.rig.bones.footL, p.yaw);
       groundLeg(p.rig.bones.thighR, p.rig.bones.shinR, p.rig.bones.footR, p.yaw);
@@ -446,26 +464,42 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
 
     return nearest;
   };
-  const trial = (mode: BalanceTrialMode = 'planted', quiet = false) => {
-    if (disposed) return { x: 0, z: 0 };
-    // Use one detailed actor on demand. Reuse the crowd's materials and geometry,
-    // leaving the knees visible and the regular pedestrian routes undisturbed.
-    if (!trialRig) {
-      trialRig = buildHumanoidRig(asset.dims);
-      const parts = selectPartsForTier(asset.parts, false).filter(p => p.name !== 'BayPedestrian_coat');
-      attachRigMeshes(trialRig, parts, trialMaterials, castShadow);
-      trialGroup.add(trialRig.root);
-      // East jetty, on the 3 cm deck boards, away from passing traffic.
-      trialGroup.position.set(20, 0.03, -14);
-    }
-    if (!activeTrial) scene.add(trialGroup);
-    activeTrial = quiet ? createBalanceTrial(mode, 0, Math.PI / 2, 60) : createBalanceTrial(mode);
-    activeTrial.pose(trialRig.bones);
-    return { x: trialGroup.position.x, z: trialGroup.position.z };
-  };
-  const stopTrial = () => {
+  function stopTrial() {
+    motion?.dispose();
+    motion = undefined;
     scene.remove(trialGroup);
     activeTrial = null;
+  }
+  function showActor() {
+    stopTrial();
+    if (!trialRig) {
+      trialRig = buildHumanoidRig(asset.dims);
+      disposeDetail = addCharacterDetail(trialRig, phone);
+      trialGroup.add(trialRig.root);
+      contacts = footShadows(trialGroup, trialRig);
+    }
+    scene.add(trialGroup);
+    return trialRig;
+  }
+  const trial = (mode: BalanceTrialMode = 'planted', quiet = false, impulse = 25, angle = Math.PI / 2) => {
+    if (disposed) return { x: 0, z: 0 };
+    const actor = showActor();
+    // East jetty, on the 3 cm deck boards, away from passing traffic.
+    trialGroup.position.set(20, 0.03, -14);
+    trialGroup.rotation.y = 0;
+    keepMoving = mode === 'planted';
+    activeTrial = quiet ? createBalanceTrial(mode, 0, Math.PI / 2, 60) : createBalanceTrial(mode, impulse, angle);
+    activeTrial.pose(actor.bones);
+    contacts?.update();
+    return { x: trialGroup.position.x, z: trialGroup.position.z };
+  };
+  const playMovement = () => {
+    if (disposed) return;
+    const actor = showActor();
+    trialGroup.position.set(movementStart.x, 0, movementStart.z);
+    trialGroup.rotation.y = Math.PI / 2;
+    motion = createMovement(actor, asset);
+    contacts?.update();
   };
   const shove = () => {
     if (disposed || !pedestrians.length) return;
@@ -519,6 +553,8 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     if (disposed) return;
     disposed = true;
     stopTrial();
+    disposeDetail?.();
+    contacts?.dispose();
     for (let i = 0; i < pedestrians.length; i++) {
       const p = pedestrians[i];
       p.loco.dispose();
@@ -538,6 +574,11 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     update,
     shove,
     trial,
+    playMovement,
+    movement: () => motion?.report() ?? null,
+    get trialSeconds() {
+      return activeTrial?.simulatedSeconds ?? 0;
+    },
     stopTrial,
     report: () => activeTrial?.report() ?? null,
     dispose,
@@ -546,10 +587,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
       return { x, z };
     },
     get reacting() {
-      return pedestrians.reduce(
-        (n, p) => n + Number(p.mode === 'dms'),
-        activeTrial && !activeTrial.done ? 1 : 0,
-      );
+      return pedestrians.reduce((n, p) => n + Number(p.mode === 'dms'), activeTrial && !activeTrial.done ? 1 : 0);
     },
   };
 }

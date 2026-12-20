@@ -44,11 +44,16 @@ describe('unassisted DMS standing trials', () => {
         stability: { bothFeet: 30, standing: 30 },
       });
       expect(r.leanDegrees).toBeLessThan(5);
+      expect(r.supportTransitions).toBeLessThanOrEqual(6);
+      expect(r.rollReversals).toBeLessThanOrEqual(4);
       expect(run('planted', 30, 25, angle)).toEqual(r);
       expect(run('planted', 144, 25, angle)).toEqual(r);
     }
     expect(run('planted', 60, 50).status).toBe('fell');
-    for (const angle of [0, Math.PI]) expect(run('planted', 60, 25, angle).status).toBe('fell');
+    for (const angle of [0, Math.PI]) {
+      expect(run('planted', 60, 18, angle).status).toBe('held');
+      expect(run('planted', 60, 25, angle).status).toBe('fell');
+    }
   });
 
   it.each([0, 25, -25])(
@@ -76,6 +81,74 @@ describe('unassisted DMS standing trials', () => {
     },
     20000,
   );
+
+  it('keeps simulating the actual recovery past the score without changing the result', () => {
+    const t = createBalanceTrial();
+    for (let i = 0; i < 180; i++) t.update(1 / 60, true);
+    const score = t.report();
+    expect(t.done).toBe(true);
+    expect(t.simulatedSeconds).toBe(3);
+    t.report().stability!.standing = 0;
+    for (let i = 0; i < 120; i++) t.update(1 / 60, true);
+    expect(t.simulatedSeconds).toBe(5);
+    expect(t.report()).toEqual(score);
+    expect(score.stability!.standing).toBe(30);
+  });
+  it('replays motion and physical trials on one actor, keeping the new pose live until exit', () => {
+    const scene = new Scene();
+    const p = createPeople(scene, true);
+    p.playMovement();
+    for (let i = 0; i < 120; i++) p.update(1 / 20, 0, 0);
+    expect(p.movement()?.phase).toBe('Jog');
+    const actor = scene.getObjectByName('bay-balance-trial')!;
+    const head = actor.getObjectByName('head')!;
+    p.trial();
+    expect(p.movement()).toBeNull();
+    expect(actor.rotation.y).toBe(0);
+    for (let i = 0; i < 60; i++) p.update(1 / 20, 0, 0);
+    const atScore = head.getWorldPosition(new Vector3());
+    for (let i = 0; i < 40; i++) p.update(1 / 20, 0, 0);
+    expect(p.trialSeconds).toBe(5);
+    expect(atScore.distanceTo(head.getWorldPosition(new Vector3()))).toBeGreaterThan(0.00001);
+    expect(p.report()?.elapsed).toBe(3);
+    p.playMovement();
+    expect(scene.getObjectByName('bay-balance-trial')).toBe(actor);
+    expect(p.movement()?.distance).toBe(0);
+    expect(p.report()).toBeNull();
+    p.stopTrial();
+    expect(actor.parent).toBeNull();
+    p.dispose();
+  });
+  it('keeps visible soles out of the pier and pavement while changing motions', () => {
+    const scene = new Scene();
+    const people = createPeople(scene, true);
+    people.trial();
+    const group = scene.getObjectByName('bay-balance-trial')!;
+    const shoes = ['L', 'R'].map(
+      (side) => group.getObjectByName('BayAthlete_foot' + side) as import('three/webgpu').Mesh,
+    );
+    const point = new Vector3();
+    let bottom = Infinity;
+    for (const t of [3, 10.5]) {
+      if (t === 10.5) people.playMovement();
+      for (let i = 0; i < t * 60; i++) {
+        people.update(1 / 60, 0, 0);
+        group.updateMatrixWorld(true);
+        for (const shoe of shoes) {
+          const v = shoe.geometry.getAttribute('position');
+          for (let j = 0; j < v.count; j++) {
+            bottom = Math.min(
+              bottom,
+              point.fromBufferAttribute(v, j).applyMatrix4(shoe.matrixWorld).y - group.position.y,
+            );
+          }
+        }
+      }
+    }
+    expect(bottom).toBeGreaterThan(-0.0001);
+    expect(bottom).toBeLessThan(0.001);
+    people.dispose();
+  });
 
   it('bounds stall catch-up and rejects invalid pushes', () => {
     expect(() => createBalanceTrial('baseline', NaN)).toThrow();
@@ -106,7 +179,7 @@ describe('unassisted DMS standing trials', () => {
     for (let i = 0; i < 60; i++) people.update(0.05, anchor.x, anchor.z);
     expect(people.report()).toMatchObject({ status: 'held', mode: 'planted' });
     expect(group.getObjectByName('BayPedestrian_coat')).toBeUndefined();
-    expect(group.getObjectByName('BayPedestrian_handL')).toBeDefined();
+    expect(group.getObjectByName('BayAthlete_handL')).toBeDefined();
     expect(hips.getWorldPosition(new Vector3()).y).toBeGreaterThan(0.7);
     people.shove();
     expect(group.parent).toBeNull();

@@ -3,7 +3,7 @@ import { groundAt } from '../../src/experimental/landscape';
 import { comparisonRecord, showComparison, warmup, sampleCount } from './comparison';
 import { roomMarkers } from './room';
 import { createTraffic } from './traffic';
-import { createPeople } from './people';
+import { createPeople, movementStart } from './people';
 import { pier } from './gate';
 import { highlands } from './highlands';
 import { highlandHeight } from '../../src/experimental/highlands';
@@ -100,14 +100,31 @@ async function launch() {
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
   let watchTrial = false;
+  let focus: { x: number; z: number; id: string } | undefined;
+  function followActor(id: string, origin: { x: number; z: number }, sideAngle: number) {
+    focus = { ...origin, id };
+    document.body.dataset.actor = 'true';
+    yaw = sideAngle;
+    pitch = -0.19;
+  }
+  el('replay').onclick = () => {
+    if (focus) el(focus.id).click();
+  };
+  el('movement').onclick = () => {
+    options.close();
+    travel('fly');
+    people.playMovement();
+    followActor('movement', movementStart, -0.64);
+  };
   for (const id of ['stock', 'damped', 'planted', 'idle']) {
     el(id).onclick = () => {
       options.close();
       travel('fly');
-      const p = people.trial(id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted', id === 'idle');
-      eye.set(p.x, 1.52, p.z + 2.95);
-      yaw = 0;
-      pitch = -0.20;
+      const profile = id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted';
+      const impulse = Number((el('impulse') as HTMLSelectElement).value);
+      const angle = (Number((el('pushDirection') as HTMLSelectElement).value) * Math.PI) / 180;
+      const p = people.trial(profile, id === 'idle', impulse, angle);
+      followActor(id, p, 0);
       watchTrial = true;
     };
   }
@@ -218,6 +235,8 @@ async function launch() {
     mode = 'tour';
   function travel(next: string) {
     watchTrial = false;
+    focus = undefined;
+    delete document.body.dataset.actor;
     people.stopTrial();
     el('balance').textContent = '';
     control.release();
@@ -365,6 +384,8 @@ async function launch() {
       speed: car.speed,
       reacting: people.reacting,
       trial: people.report(),
+      trialSeconds: people.trialSeconds,
+      movement: people.movement(),
       open: gate.open,
       fragments: gate.fragments,
       awake: gate.awake,
@@ -430,6 +451,11 @@ async function launch() {
   function update(dt: number) {
     const v = control.sample();
     car.update(dt, mode === 'drive', v.y, v.x || v.turn, Math.min(1, rain * 1.25), world);
+    if (focus) {
+      yaw += v.dx * 0.005 + (v.turn + v.x) * dt * 1.9;
+      pitch = clamp(pitch - v.dy * 0.004 + v.y * dt, -0.94, 0.12);
+      return;
+    }
     if (mode === 'drive') {
       const sin = Math.sin(car.yaw),
         cos = Math.cos(car.yaw);
@@ -478,6 +504,28 @@ async function launch() {
       if (frames % 10 === 0) labels();
     }
     people.update(dt, eye.x, eye.z);
+    if (focus) {
+      const gait = people.movement();
+      // Leave clearance for a forward foot swing above the bottom navigation on short displays.
+      const compact = window.innerHeight <= 420;
+      const distance = (gait ? 3.12 : 3.02) + (compact ? 0.38 : 0);
+      // Follow the route, never the vertical motion of the actor's head or pelvis.
+      const horizontal = distance * Math.cos(pitch);
+      eye.set(
+        focus.x + (gait?.distance ?? 0) - horizontal * Math.sin(yaw),
+        (compact ? 0.84 : 0.925) - distance * Math.sin(pitch),
+        focus.z + horizontal * Math.cos(yaw),
+      );
+      camera.position.copy(eye);
+      camera.rotation.set(pitch, -yaw, 0, 'YXZ');
+      if (gait && frames % 6 === 0) {
+        const label = gait.phase + ' · ' + gait.speed.toFixed(1) + ' m/s · ' + gait.distance.toFixed(1) + ' m';
+        if (el('balance').textContent !== label) {
+          el('balance').textContent = label;
+          message(label, gait.done ? 3500 : 0);
+        }
+      }
+    }
     if (frames % 6 === 0) {
       const report = people.report();
       if (report) {
@@ -510,7 +558,8 @@ async function launch() {
     harbour.update(time, rain, day);
   }
   // Resolve the showcase links through the same controls as an interactive visit.
-  if (stop && ['promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'walk'].includes(stop)) el(stop).click();
+  if (stop && ['promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'movement', 'walk'].includes(stop))
+    el(stop).click();
   if (stop === 'rooms' || stop === 'quality') {
     update(0);
     el('menu').click();

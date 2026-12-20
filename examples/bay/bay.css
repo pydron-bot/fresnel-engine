@@ -273,3 +273,22 @@ details input {
 #results li:first-child {
   color: #ffcf8a;
 }
+#replay,
+body[data-actor] :is(#stick, #up, #down) {
+  display: none;
+}
+body[data-actor] #replay {
+  display: block;
+}
+body[data-actor] #notice {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-height: 420px) {
+  body[data-actor] #notice {
+    top: 10px;
+    font-size: 12px;
+  }
+  body[data-actor] header div {
+    display: none;
+  }
+}

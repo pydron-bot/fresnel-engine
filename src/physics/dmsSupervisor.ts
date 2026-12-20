@@ -399,6 +399,7 @@ class BalanceBehavior implements DmsBehavior {
   ) {}
 
   resetLabelHistory(): void {
+    this.planted.reset();
     this.learnedRecoverTime = 0;
   }
 
@@ -418,7 +419,7 @@ class BalanceBehavior implements DmsBehavior {
   onEnter(ctx: DmsContext): void {
     this.active = true;
     this.elapsed = 0;
-    this.learnedRecoverTime = 0;
+    this.resetLabelHistory();
     this.learned.reset();
     // Clear any stale balance requests accumulated while another base behavior ran.
     if (ctx.balance.state === 'fallen') ctx.balance.reset();
@@ -435,7 +436,7 @@ class BalanceBehavior implements DmsBehavior {
         const groundAt = env.boxes?.length ? (x: number, z: number) => dmsGroundHeightAt(env, x, z, pelvisY + 0.3) : env.heightAt;
         this.learned.update(ctx.rig, ctx.balance.config.desiredYaw, groundAt);
       } else {
-        this.planted.update(ctx.rig, ctx.sensors, ctx.balance.config.desiredYaw);
+        this.planted.update(ctx.rig, ctx.sensors, ctx.balance.config.desiredYaw, dt);
       }
       const pelvis = ctx.rig.bodies[B.PELVIS];
       const chest = ctx.rig.bodies[B.CHEST];
@@ -486,7 +487,7 @@ class BalanceBehavior implements DmsBehavior {
 
   onExit(): void {
     this.active = false;
-    this.learnedRecoverTime = 0;
+    this.resetLabelHistory();
     this.learned.reset();
   }
 }

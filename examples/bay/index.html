@@ -21,6 +21,7 @@
       <button id="walk">Walk</button><button id="drive">Drive</button><button id="fly">Fly</button>
     </nav>
     <div id="actions">
+      <button id="replay">↻ Replay</button>
       <button id="kick" hidden>Kick debris</button>
       <button id="break" hidden>Break gate</button> <button id="up" aria-label="Ascend">↑</button
       ><button id="down" aria-label="Descend">↓</button>
@@ -55,7 +56,21 @@
         <a id="studio" href="../studio/index.html?sample=bay">Edit in Studio ↗</a
         ><a id="original" hidden href="./index.html">Original district</a>
       </div>
+      <label>Shove direction<select id="pushDirection">
+        <option value="90">Sideways →</option>
+        <option value="-90">Sideways ←</option>
+        <option value="0">Forward</option>
+        <option value="180">Backward</option>
+      </select></label>
+      <label>Impulse<select id="impulse">
+        <option value="12">12 N·s</option>
+        <option value="16">16 N·s</option>
+        <option value="18">18 N·s</option>
+        <option value="25" selected>25 N·s</option>
+        <option value="32">32 N·s</option>
+      </select></label>
       <div class="row">
+        <button id="movement">Walk &amp; jog</button>
         <button id="planted">Balance shove</button>
         <button id="idle">Stand for 60 s</button>
       </div>
@@ -64,6 +79,7 @@
         <button id="stock">Stock trial</button>
         <button id="damped">Damped trial</button>
       </div>
+      <p>Drag to orbit the actor. Shove settings apply to Balance, Stock and Damped. Balance shove scores the first 3 seconds and continues live. Stock and Damped pause at the score.</p>
       <output id="balance"></output>
       <div class="row">
         <button id="capture">Save timings</button><a href="../features/index.html">Engine Features ↗</a>

@@ -2,6 +2,13 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Adaptive stance and gait preview · 8.9.1
+
+[Try a shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) · [Watch a walk and jog](https://deeek.org/fresnel-engine/bay/index.html?stop=movement)
+
+- The [planted controller](docs/roadmap/balance8.md) now damps torso roll, bends the knees under load and uses a continuous stance target. With the same side push, roll reversals fell from 14 to 3. The 128-push sweep returned 47 held, 76 fell and 5 unstable, with zero measured assistance. The trial can continue live after scoring.
+- A [scripted gait example](docs/roadmap/movement.md) uses the standard skeleton with a new close-up character, foot placement and contact shadows. It demonstrates walking, jogging and braking without camera bob. Protective stepping, autonomous walking and fall recovery remain open.
+
 ## DMS standing posture · 8.9.0
 
 [Compare standing profiles](docs/roadmap/balance8.md) · [Try a shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) · [Check quiet standing](https://deeek.org/fresnel-engine/bay/index.html?stop=idle)

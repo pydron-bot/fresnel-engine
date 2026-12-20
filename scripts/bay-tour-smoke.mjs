@@ -97,10 +97,30 @@ try {
       assert.ok(r.leanDegrees < 5);
       assert.equal(r.balanceState, 'standing');
       assert.equal(r.stability.bothFeet, 30);
+      assert.ok(r.rollReversals <= 4);
+      await page.waitForFunction(() => window.__fresnel.stats().trialSeconds > 3.5);
+      assert.deepEqual((await state()).trial, r);
     }
     await shot(id);
   }
+  await page.tap('#menu');
+  await page.selectOption('#impulse', '16');
+  await page.selectOption('#pushDirection', '0');
+  await page.tap('#planted');
+  await page.waitForFunction(() => window.__fresnel.stats().trialSeconds >= 3);
+  const forward = (await state()).trial;
+  assert.equal(forward.impulseNs, 16);
+  assert.equal(forward.pushAngle, 0);
+  assert.equal(forward.status, 'held');
+  await launch('movement');
+  await page.waitForFunction(() => window.__fresnel.stats().movement?.phase === 'Jog');
+  await shot('jog');
+  await page.waitForFunction(() => window.__fresnel.stats().movement?.done);
+  assert.equal((await state()).movement.distance, 15.2);
+  await page.tap('#replay');
+  assert.ok((await state()).movement.elapsed < 2);
   await page.tap('#walk');
+  assert.equal((await state()).movement, null);
   await page.tap('#break');
   await page.waitForFunction(() => window.__fresnel.stats().fragments === 30);
   await advance(8);

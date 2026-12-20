@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.9.1
+
+### Smoother recovery and a closer look at movement
+- Choose a shove direction and strength in Fresnel Bay. The planted controller absorbs the impulse with knees, arms and torso, then keeps moving after the three-second score.
+- Try **Walk & jog** to follow a detailed character through a 15.2 m walk, jog and stop. Drag to orbit or replay the route. Background pedestrians use shorter strides to reduce bounce.
+
 ## 8.9.0
 
 ### Standing balance and stricter recovery checks

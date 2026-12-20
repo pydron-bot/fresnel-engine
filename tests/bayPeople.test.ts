@@ -95,6 +95,21 @@ describe('bay people', () => {
     people.dispose();
   });
 
+  it('keeps the walking crowd’s hip excursion under 4 cm through a full cycle', () => {
+    const scene = new THREE.Scene();
+    const people = createPeople(scene, true);
+    const hips = pedestrianGroups(scene)[0].getObjectByName('hips')!;
+    const v = new THREE.Vector3();
+    const heights = Array.from({ length: 120 }, () => {
+      people.update(1 / 60, 0, 0);
+      return hips.getWorldPosition(v).y;
+    });
+    const travel = Math.max(...heights) - Math.min(...heights);
+    expect(travel).toBeLessThan(0.04);
+    expect(travel).toBeGreaterThan(0.02);
+    people.dispose();
+  });
+
   it('triggers a DMS physical shove reaction only on the nearest pedestrian', () => {
     const scene = new THREE.Scene();
     const people = createPeople(scene as unknown as Parameters<typeof createPeople>[0], false);

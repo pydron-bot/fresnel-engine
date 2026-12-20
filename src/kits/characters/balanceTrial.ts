@@ -17,6 +17,10 @@ export interface BalanceTrialReport {
   balanceState: DmsSupervisor['balance']['state'];
   /** Current absolute chest tilt from vertical. */
   leanDegrees: number;
+  /** Post-impulse changes between single and double support. */
+  supportTransitions: number;
+  /** Post-impulse reversals in chest roll above the 0.15 degree/tick noise floor. */
+  rollReversals: number;
   /** Final half-second window. */
   stability: {
     samples: number;
@@ -93,6 +97,14 @@ export function createBalanceTrial(
   let assisted = false,
     fell = false;
   const assist = rig.assistStats;
+  let supportTransitions = 0,
+    rollReversals = 0,
+    direction = 0,
+    previousRoll = 0;
+  let doubleSupport = false;
+  let scored: BalanceTrialReport | undefined;
+  let live = false,
+    extraTicks = 0;
   function sample() {
     if (ticks === PUSH) rig.applyImpulseAtBody(B.CHEST, impulse);
     supervisor.step(1 / HZ, plane);
@@ -101,6 +113,18 @@ export function createBalanceTrial(
     fell ||= minHeight < 0.5 || supervisor.balance.state === 'fallen';
     assisted ||= !zero(assist.work) || !zero(assist.linearImpulse) || !zero(assist.angularImpulse);
     upright = up.set(0, 1, 0).applyQuaternion(rig.bodies[B.CHEST].quat).y;
+    const both = sensors.leftFootContact && sensors.rightFootContact;
+    const roll = Math.atan2(up.x, up.y);
+    if (ticks >= PUSH) {
+      if (both !== doubleSupport) supportTransitions++;
+      const delta = roll - previousRoll;
+      if (Math.abs(delta) > (0.15 * Math.PI) / 180) {
+        if (direction && Math.sign(delta) !== direction) rollReversals++;
+        direction = Math.sign(delta);
+      }
+    }
+    previousRoll = roll;
+    doubleSupport = both;
     if (ticks >= endTick - WINDOW) {
       maxSpeed = Math.max(maxSpeed, sensors.comVel.length());
       minUpright = Math.min(minUpright, upright);
@@ -137,66 +161,82 @@ export function createBalanceTrial(
     get done() {
       return ticks === endTick;
     },
-    /** Cap work after a stall. Excess wall time is discarded, never simulated with a longer step. */
-    update(dt: number) {
-      if (!Number.isFinite(dt) || dt <= 0 || ticks === endTick) return;
+    /** Includes any unscored time after the measurement window. */
+    get simulatedSeconds() {
+      return (ticks + extraTicks) / HZ;
+    },
+    /** Optionally keep moving after scoring. The report always describes only the scored interval. */
+    update(dt: number, continueAfterScore = false) {
+      if (!Number.isFinite(dt) || dt <= 0 || (ticks === endTick && !continueAfterScore)) return;
+      live = continueAfterScore;
       credit += Math.min(dt * HZ, 4);
-      while (ticks < endTick && credit >= 1 - 1e-9) {
+      while ((ticks < endTick || live) && credit >= 1 - 1e-9) {
         credit -= 1;
-        sample();
+        if (ticks < endTick) {
+          sample();
+          if (ticks === endTick) scored = report();
+        } else {
+          supervisor.step(1 / HZ, plane);
+          extraTicks++;
+        }
       }
     },
     /** Pose a standard humanoid under the caller's local coordinate frame. */
     pose(bones: Parameters<ArticulatedHumanoid['poseHumanoidRig']>[0]) {
-      rig.poseHumanoidRig(bones, ticks === endTick || ticks === 0 ? 1 : Math.max(0, credit));
+      rig.poseHumanoidRig(bones, (!live && ticks === endTick) || ticks === 0 ? 1 : Math.max(0, credit));
     },
-    report(): BalanceTrialReport {
-      const result = status(),
-        elapsed = ticks / HZ;
-      const profile = mode === 'planted' ? 'Planted' : mode === 'learned' ? 'Damped' : 'Stock';
-      const leanDegrees = (Math.acos(Math.max(-1, Math.min(1, upright))) * 180) / Math.PI;
-      const outcome = result === 'running' ? elapsed.toFixed(1) + ' s' : result;
-      const label =
-        profile +
-        ' · ' +
-        impulseNs.toFixed(0) +
-        ' N·s · ' +
-        outcome +
-        ' · ' +
-        leanDegrees.toFixed(1) +
-        '° · ' +
-        assist.work.toFixed(2) +
-        ' J assist';
-      return {
-        mode,
-        status: result,
-        elapsed,
-        duration: endTick / HZ,
-        impulseNs,
-        pushAngle,
-        dampingScale,
-        minHeight,
-        leanDegrees,
-        balanceState: supervisor.balance.state,
-        stability:
-          ticks > endTick - WINDOW
-            ? {
-                samples: ticks - (endTick - WINDOW),
-                maxSpeed,
-                minUpright,
-                maxOffset,
-                supported,
-                bothFeet,
-                standing,
-              }
-            : null,
-        assistJ: assist.work,
-        assistLinearNs: assist.linearImpulse,
-        assistAngularNms: assist.angularImpulse,
-        label,
-      };
-    },
+    report,
   };
+
+  function report(): BalanceTrialReport {
+    if (scored) return { ...scored, stability: scored.stability && { ...scored.stability } };
+    const result = status(),
+      elapsed = ticks / HZ;
+    const profile = mode === 'planted' ? 'Planted' : mode === 'learned' ? 'Damped' : 'Stock';
+    const leanDegrees = (Math.acos(Math.max(-1, Math.min(1, upright))) * 180) / Math.PI;
+    const outcome = result === 'running' ? elapsed.toFixed(1) + ' s' : result;
+    const label =
+      profile +
+      ' · ' +
+      impulseNs.toFixed(0) +
+      ' N·s · ' +
+      outcome +
+      ' · ' +
+      leanDegrees.toFixed(1) +
+      '° · ' +
+      assist.work.toFixed(2) +
+      ' J assist';
+    return {
+      mode,
+      status: result,
+      elapsed,
+      duration: endTick / HZ,
+      impulseNs,
+      pushAngle,
+      dampingScale,
+      minHeight,
+      leanDegrees,
+      supportTransitions,
+      rollReversals,
+      balanceState: supervisor.balance.state,
+      stability:
+        ticks > endTick - WINDOW
+          ? {
+              samples: ticks - (endTick - WINDOW),
+              maxSpeed,
+              minUpright,
+              maxOffset,
+              supported,
+              bothFeet,
+              standing,
+            }
+          : null,
+      assistJ: assist.work,
+      assistLinearNs: assist.linearImpulse,
+      assistAngularNms: assist.angularImpulse,
+      label,
+    };
+  }
 }
 
 function zero(value: number) {
