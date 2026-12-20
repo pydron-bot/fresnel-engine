@@ -2,6 +2,7 @@
   box-sizing: border-box;
 }
 body {
+  color-scheme: dark;
   margin: 0;
   overflow: hidden;
   background: #19283c;
@@ -54,6 +55,23 @@ a {
   gap: 7px;
   text-decoration: none;
   white-space: nowrap;
+}
+/* Preserve native pickers while drawing the collapsed control consistently in WebKit. */
+select,
+aside select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: #1f344b;
+  color: #fff;
+  background-image:
+    linear-gradient(45deg, transparent 50%, currentColor 50%),
+    linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-size: 5px 5px;
+  background-position:
+    right 15px center,
+    right 10px center;
+  background-repeat: no-repeat;
+  padding-right: 30px;
 }
 option {
   background: #203349;
@@ -126,7 +144,6 @@ aside select {
   accent-color: #ffe0ad;
   padding: 0 6px;
 }
-aside select,
 input[type='number'],
 aside .line:last-of-type button {
   background: #ffffff13;
@@ -136,6 +153,12 @@ aside .line:last-of-type button {
 }
 input[type='number'] {
   font-size: 16px;
+}
+aside select {
+  padding-right: 30px;
+  border: var(--line);
+  border-radius: 10px;
+  height: 40px;
 }
 #meter {
   text-align: center;
@@ -180,13 +203,18 @@ select:hover {
     width: 44px;
   }
   #shape {
-    max-width: 29vw;
+    padding-right: 26px;
+    max-width: 32vw;
   }
   .bar {
     gap: 1px;
   }
 }
 @media (max-height: 500px) {
+  body:has(#tune[aria-expanded='true']) footer,
+  #tune[aria-expanded='true'] {
+    visibility: hidden;
+  }
   #panel {
     max-height: calc(100dvh - 24px);
     top: 12px;
