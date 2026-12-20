@@ -16,6 +16,7 @@
  *    burst for good (`burstTyres`), a bite off the strip; traffic stamps on the brake and sits.
  */
 import * as THREE from 'three/webgpu';
+import type { CurbsideFracture } from './fracture';
 import {
   type DebrisSystem,
   type DecalSystem,
@@ -73,6 +74,7 @@ export interface CarDamageDeps {
   flashes: DynamicFlashLights;
   decals: DecalSystem;
   debris: DebrisSystem;
+  fracture?: CurbsideFracture | null;
   carDebris: CarPartDebris;
   rand: () => number;
   /** Effects scale (the original's per-tier `scale`): 1, less on phones. */
@@ -169,6 +171,7 @@ export class CurbsideCarDamage {
   explosion(x: number, z: number, y: number, paintHex: number): void {
     const { particles, flashes, decals, debris, carDebris, rand } = this.d;
     this.recentBooms += 1;
+    this.d.fracture?.vehicle(x, y, z, paintHex);
     if (this.d.fx) {
       // 6.9.0: the fireball, shockwave, sparks, soot, scraps, embers and smoke column on the effects layer; the flash
       // on the walls, the scorch and the `debris.glb` parts as before.

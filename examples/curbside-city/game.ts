@@ -125,6 +125,10 @@ import { SportDrive, usesSportDrive, sportCars } from './sportDrive';
 import { attachSportWheels } from './sportWheels';
 import { CurbsideCarFx, applyBodyPose, type CarFxFrame } from './carFx';
 import { CurbsideFx, type CurbsideFxSink } from './curbsideFx';
+import { StreetFronts } from './facades';
+import { installCoachwork } from './coachwork';
+import { boulevardPlants, upgradeCanopy } from './canopy';
+import { CurbsideFracture } from './fracture';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
 import { CurbsidePhase6World, CurbsideWeather, aimSeeThrough, applySeeThrough, rainAfterSky, rainBeforeSky, seeThroughOn, type CurbsideWeatherMode } from './curbsidePhase6';
 import {
@@ -430,6 +434,7 @@ export interface CurbsideSession {
   readonly scene: THREE.Scene;
   /** Resolves once the first prewarm is done (the map is playable). */
   readonly ready: Promise<void>;
+  disposeDetail?: () => void;
   disposeStorm?: () => void;
 }
 
@@ -492,7 +497,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const engineTools = urlParams.get('fresneldev') === '1' || urlParams.get('debug') === '1';
   document.body.toggleAttribute('data-engine-tools', engineTools);
   const stormMode = localStormMode(urlParams);
+  const impactPreview = urlParams.get('impact') === '1';
+  const detail = impactPreview || urlParams.get('detail') === '1';
   const skipFrontDoor =
+    detail ||
     !!stormMode ||
     urlParams.get('afterhours') === '1' ||
     urlParams.has('play') ||
@@ -720,6 +728,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ...mapPower.poles.map((p) => ({ kind: p.kind, x: p.x, z: p.z, heading: p.heading, scale: p.scale })),
     ...activeClutter.map((c) => ({ kind: c.kind, x: c.x, z: c.z, heading: c.heading, scale: c.scale, ...(c.tint !== undefined ? { tint: c.tint } : {}) })),
   ];
+  if (detail && !custom && currentMapId === 'city') cityBuildData.props = [...cityBuildData.props, ...boulevardPlants(cityBuildData.props)];
   /**
    * 6.8.0: the City's buildings dressed as the original dresses them (`cityPlan.ts` → `cityNeon.ts`): its wall paint,
    * roofs, awnings, shop neon and rooftop neon, in place of the builder's own dressing on those lots.
@@ -1931,13 +1940,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const carDebris = new CarPartDebris({ capacity: isPhoneTier ? 48 : 96, heightAt: citySurfaceHeight });
   scene.add(carDebris.mesh);
   /** v6.3.0: the original's vehicle damage pipeline (blasts, fires, stingers, smoke / fire / wreck effects). */
-  const carDamageDeps = { particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx, fx: curbsideFx as CurbsideFxSink | null };
+  const fronts = detail && !custom && cityNeon && currentMapId === 'city'
+    ? new StreetFronts(scene, cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) }))) : null;
+  const fracture = detail ? new CurbsideFracture(scene, isPhoneTier || pipeline.tier === 'low', citySurfaceHeight) : null;
+  let nextImpact = 2;
+  let coachwork = false;
+  const carDamageDeps = { fracture, particles, flashes, decals, debris, carDebris, rand: Math.random, fxScale: loadSizesOf(pipeline.tier).fx, fx: curbsideFx as CurbsideFxSink | null };
   const carDamage = new CurbsideCarDamage(carDamageDeps);
   /**
    * v6.6.0 Curbside Phase 5 (1:1 original `Knockables` / `KnockFx`, `Poles` / `PoleFx`, `Breaches` / `Destruction`):
    * furniture knocked flying, lamp posts snapped (their light out), blasts breaching walls.
    */
   const streetDamage = new CurbsideStreetDamage({
+    fracture,
     scene,
     city,
     collision,
@@ -2729,12 +2744,17 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   /** The parked civic fleets' batches (their sun shadows follow the tier). */
   const civicFleetMeshes: THREE.InstancedMesh[] = [];
   const curbsideAssetsReady = Promise.all([
+    fronts ? timer.span('asset: storefronts', new GLTFLoader().loadAsync(`${curbsideAssetBase}facades.glb?v=${CURBSIDE_VERSION}`)
+      .then(g => fronts.install(g.scene)).catch(e => console.warn('[Curbside] optional storefronts unavailable', e))) : Promise.resolve(),
+    fracture ? timer.span('asset: fracture', new GLTFLoader().loadAsync(`${curbsideAssetBase}fracture.glb?v=${CURBSIDE_VERSION}`)
+      .then(g => fracture.setParts(g.scene)).catch(e => console.warn('[Curbside] optional fracture detail unavailable', e))) : Promise.resolve(),
     timer.span('asset: vehicles.glb', VehicleGlbLibrary.load(
       `${curbsideAssetBase}vehicles.glb?v=${CURBSIDE_VERSION}`,
       `${curbsideAssetBase}vehicle_decals.png?v=${CURBSIDE_VERSION}`,
       // 6.17.4: phones and Low get the decal atlas at 1024 px (4 MB of GPU memory, not 16), kept after a tier change.
       { decalMaxSize: pipeline.tier === 'phone' || pipeline.tier === 'low' ? 1024 : undefined },
-    ).then((lib) => {
+    ).then(async (lib) => {
+      if (detail) coachwork = await installCoachwork(lib, `${curbsideAssetBase}coachwork.glb?v=${CURBSIDE_VERSION}`);
       vehLib = lib;
       // 1. Upgrade all AI traffic vehicles to 8 real Blender archetypes (including white #f2f2f2 patrol cruisers)!
       traffic.attachVehicleArchetypes(lib.instancedGeometries, lib.decals);
@@ -2861,12 +2881,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         });
       }
     })),
-    timer.span('asset: props', city.props?.upgradeFromGlb(
-      currentMapId === 'northridge'
-        ? [`${curbsideAssetBase}props.glb?v=${CURBSIDE_VERSION}`, `${curbsideAssetBase}forest.glb?v=${CURBSIDE_VERSION}`]
-        : `${curbsideAssetBase}props.glb?v=${CURBSIDE_VERSION}`,
-    )
-      .then(() => {
+    timer.span('asset: props', (city.props ? upgradeCanopy(city.props, curbsideAssetBase, CURBSIDE_VERSION, currentMapId, detail) : undefined)
+      ?.then(() => {
         // The ramp and kicker models replace the painted wedges (as in the original), once they're drawn.
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
@@ -5101,6 +5117,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   if (!custom) frontDoor.title.addMode({
     id: 'afterhours', label: 'AFTER HOURS', sub: currentMapMeta.name + ' · 3 contracts',
     onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&afterhours=1'); }
+  });
+  if (!custom) frontDoor.title.addMode({
+    id: 'street-detail', label: 'STREET DETAIL', sub: currentMapId === 'city' ? 'Shopfronts, cars & palms' : 'Cars, trees & debris',
+    onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&detail=1&sport=1'); }
   });
   frontDoor.title.gateExtras(() => currentTitleOffer().extras);
   frontDoor.title.addMode({
@@ -7875,6 +7895,11 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       pipeline.setBloomThreshold(bloomNow.threshold);
       // The city's neon near the camera (packed per 32 m cell), and its reflections in the road.
       cityNeon?.update(camera.position.x, camera.position.z, pipeline.tier === 'phone' ? 110 : 280);
+      if (impactPreview && !paused && !ended && (nextImpact -= dt) <= 0) {
+        streetDamage.previewWall(camera, car.position.x, car.position.z);
+        nextImpact = 6;
+      }
+      fronts?.update(camera.position, sky.night, isPhoneTier || pipeline.tier === 'low', streetDamage.breaches.slots);
       const ssrCarriesWet = (pipeline.tier === 'high' || pipeline.tier === 'ultra') && weather.wetness > 0.05;
       neonReflect.update(cityNeon?.sources ?? NO_NEON, camera.position, sky.night, ssrCarriesWet ? 0 : streetSheen, 1, { isOnRoad: onGridRoad, maxDist: budget?.reflections ?? 140 });
       {
@@ -8093,9 +8118,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       settings.cameraStyle = 'overhead';
       curbsideCam.angled = { pitch: 0.78, fov: 44 };
       curbsideCam.snapTo(car.position.x, car.position.z, 36);
-    } else if (urlParams.get('view') === 'chase' || stormMode || urlParams.get('afterhours')==='1') {
+    } else if (urlParams.get('view') === 'chase' || detail || stormMode || urlParams.get('afterhours')==='1') {
       setCameraMode('chase');
       if (localStorm) camRig.pitch = 0.12;
+      if (detail) {
+        camRig.yaw = car.yaw + Math.PI - 0.21;
+        camRig.pitch = 0.165;
+        camRig.distance = 7.6;
+      }
     }
     syncViewButton();
     if (urlParams.get('tier') === 'phone') {
@@ -8122,7 +8152,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       weatherBtn.textContent = bayWeather.mode[0].toUpperCase() + bayWeather.mode.slice(1);
     } else {
       const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6 };
-      const hourParam = urlParams.get('hour') ?? (nightRun ? contractHour[currentMapId] : stormMode ? '15' : null);
+      const hourParam = urlParams.get('hour') ?? (nightRun ? contractHour[currentMapId] : stormMode ? '15' : detail ? '16.5' : null);
       if (hourParam !== null && Number.isFinite(Number(hourParam))) {
         clock.set(Number(hourParam));
         sky.hour = clock.hour;
@@ -8144,6 +8174,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
+      get detail() { return { enabled: detail, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
+      previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
       ...(localStorm ? { localWeather: {
@@ -8688,5 +8720,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); }, disposeStorm: () => localStorm?.dispose() };
 }

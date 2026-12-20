@@ -107,6 +107,7 @@ async function switchMap(to: string, how: 'crossing' | 'switch'): Promise<void> 
   // Out of the frame that asked (a crossing's `leave` runs mid-frame): nothing of it runs after this.
   await new Promise<void>((r) => setTimeout(r, 0));
   old.disposeStorm?.();
+  old.disposeDetail?.();
   timer.lap('teardown: loop, listeners');
 
   // The page: everything the session put in it goes (but the canvas and, over a crossing, the mist with its card,

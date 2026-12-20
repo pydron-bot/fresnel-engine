@@ -14,6 +14,7 @@
  * back `KNOCK_RESPAWN` s later once out of view (`restore`, once a second), or on a respawn (`reset`).
  */
 import * as THREE from 'three/webgpu';
+import type { CurbsideFracture } from './fracture';
 import {
   type Collider,
   type CollisionWorld,
@@ -33,6 +34,7 @@ import {
   POST_HALF,
   destructionFromUrl,
   poleDamage,
+  wallToBlow,
   type BreachKind,
   type KnockableItem,
   type MapCityBuilder,
@@ -104,6 +106,7 @@ export interface StreetDamageDeps {
   collision: CollisionWorld;
   particles: ParticleSystem;
   debris: DebrisSystem;
+  fracture?: CurbsideFracture | null;
   decals: DecalSystem;
   /** The live quality tier name. */
   tier(): string;
@@ -212,6 +215,7 @@ export class CurbsideStreetDamage {
 
   private readonly onKnock = (k: KnockableItem, car: VehicleState): void => {
     this.knockedTotal++;
+    this.d.fracture?.knock(k.x, k.z, car.vx, car.vz, false);
     this.takeCollider(k.id);
     this.knockFx!.hit(k.id, k.kind, k.x, k.z, car.vx, car.vz);
     const impact = Math.min(7, Math.max(3, Math.hypot(car.vx, car.vz) * 0.3));
@@ -220,6 +224,7 @@ export class CurbsideStreetDamage {
 
   private readonly onSnap = (k: PoleItem, _car: VehicleState, dirX: number, dirZ: number, closing: number): void => {
     this.snappedTotal++;
+    this.d.fracture?.knock(k.x, k.z, dirX * closing, dirZ * closing, true);
     this.poleFx!.topple(k, dirX, dirZ);
     this.ctx?.hurt(poleDamage(closing), closing);
     this.d.onCrash(k.x, k.z, closing, this.ctx?.mine ?? false);
@@ -250,7 +255,36 @@ export class CurbsideStreetDamage {
 
   /** A blast of `kind` at (x, z): a wall in reach is breached. */
   blast(kind: BreachKind, x: number, z: number): void {
-    this.destruction.blast(kind, x, z);
+    const hit = this.destruction.blast(kind, x, z);
+    if (hit) this.d.fracture?.wall(hit, this.breaches.buildings[hit.building].wall);
+  }
+
+  /** Direct a repeatable demonstration at a visible wall. Skip damage to actors and vehicles. */
+  previewWall(camera: THREE.Camera, playerX: number, playerZ: number): 'wall' | 'fragments' | 'off' {
+    if (this.destruction.mode === 'off') return 'off';
+    camera.updateMatrixWorld();
+    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const heading = Math.atan2(dir.x, dir.z);
+    const reach = Math.hypot(dir.x, dir.z) < 0.2 ? 3 : 11;
+    const x = playerX + Math.sin(heading) * reach;
+    const z = playerZ + Math.cos(heading) * reach;
+    const projected = new THREE.Vector3();
+    const target = wallToBlow(
+      this.breaches, x, z, heading, camera.position.x, camera.position.z,
+      { minX: x - 25, maxX: x + 25, minZ: z - 25, maxZ: z + 25 },
+      { building: 0, side: 0, x: 0, z: 0, dist: 0, offScreen: false },
+      (px, py, pz) => {
+        projected.set(px, py, pz).project(camera);
+        return Math.abs(projected.x) < 0.83 && Math.abs(projected.y) < 0.75 && Math.abs(projected.z) < 1;
+      },
+    );
+    if (target && !target.offScreen) {
+      this.blast('rocket', target.x, target.z);
+      return 'wall';
+    }
+    if (!this.d.fracture?.ready) return 'off';
+    this.d.fracture.preview(x, z, -Math.sin(heading), -Math.cos(heading));
+    return 'fragments';
   }
 
   /**
@@ -271,6 +305,7 @@ export class CurbsideStreetDamage {
         this.poles!.restore(view, this.lift);
       }
     }
+    this.d.fracture?.frame(simDt, view);
     this.destruction.update(simDt);
     this.destruction.draw(view);
   }
@@ -281,6 +316,7 @@ export class CurbsideStreetDamage {
     this.knockFx?.clear();
     this.poles?.reset(this.lift);
     this.breaches.reset();
+    this.d.fracture?.clear();
     this.destruction.clear();
   }
 }

@@ -1,0 +1,155 @@
+// Run against build:demo or a deployed showcase with GAME_BASE ending in /.
+import assert from 'node:assert/strict';
+import { preview } from 'vite';
+import { chromium } from 'playwright';
+
+const server = process.env.GAME_BASE
+  ? null
+  : await preview({
+      ...(process.env.DIST ? { build: { outDir: process.env.DIST } } : {}),
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
+const webgl = process.argv.includes('--webgl');
+const hour = webgl ? 20 : 16.5;
+let browser;
+try {
+  browser = await chromium.launch({
+    headless: false,
+    args: ['--use-angle=vulkan', '--enable-features=Vulkan,VulkanFromANGLE', '--enable-unsafe-webgpu'],
+  });
+  const page = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+    serviceWorkers: 'block',
+  });
+  page.setDefaultTimeout(150000);
+  const errors = [],
+    models = new Set();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 220));
+  });
+  page.on('response', (r) => {
+    const model = r.url().match(/\/(coachwork|facades|canopy|fracture)\.glb/);
+    if (model && r.ok()) models.add(model[1]);
+  });
+  const shot = async (label) => {
+    if (process.env.ROADMAP_SHOTS)
+      await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/street-' + hour + '-' + label + '.png' });
+  };
+  await page.goto(
+    base +
+      'curbside-city/index.html?detail=1&sport=1&map=city&tier=phone&seed=17&hour=' +
+      hour +
+      '&backend=' +
+      (webgl ? 'webgl' : 'webgpu'),
+  );
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 30);
+  const data = await page.evaluate(() => {
+    const f = window.curbsideDemo;
+    return {
+      stats: window.__fresnel.stats(),
+      detail: f.detail,
+      wheels: f.sportDrive?.animatedWheels,
+      x: f.playerPhys.x,
+      z: f.playerPhys.z,
+    };
+  });
+  console.log(data);
+  assert.equal(data.stats.backend, webgl ? 'WebGL 2' : 'WebGPU');
+  assert.equal(models.size, 4);
+  assert(data.wheels && data.detail.coachwork && data.detail.fracture);
+  const bays = data.detail.fronts[0] + data.detail.fronts[4];
+  assert(bays > 0 && bays <= 64);
+  assert(data.stats.draws > 0 && data.stats.triangles > 0);
+  await shot('start');
+  const impact = await page.evaluate(() => {
+    const f = window.curbsideDemo;
+    return [f.previewImpact(), f.detail.fragments];
+  });
+  console.log('Impact', impact);
+  assert.equal(impact[0], 'wall');
+  assert(impact[1] > 0 && impact[1] <= 54);
+  await page.waitForTimeout(240);
+  await shot('hit');
+  const cdp = await page.context().newCDPSession(page);
+  const input = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+  const gas = await page.locator('.pedal-gas').boundingBox();
+  assert(gas);
+  await input('touchStart', { id: 1, x: gas.x + gas.width / 2, y: gas.y + gas.height / 2 });
+  await page.waitForFunction(
+    ({ x, z }) => Math.hypot(window.curbsideDemo.playerPhys.x - x, window.curbsideDemo.playerPhys.z - z) > 6,
+    data,
+  );
+  await input('touchEnd');
+  await shot('drive');
+  // A second finger gets pointer events, but the browser may never send a click.
+  const point = async (selector) => {
+    const box = await page.locator(selector).boundingBox();
+    assert(box, selector);
+    return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), id: 2 };
+  };
+  const view = () => page.getAttribute('#view-btn', 'data-mode');
+  const first = { x: 90, y: 310, id: 1 };
+  const button = await point('#view-btn');
+  assert.equal(
+    await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('button')?.id, button),
+    'view-btn',
+  );
+  if (process.env.TAP_TRACE)
+    await page.evaluate(() => {
+      window.record = [];
+      for (const name of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'click'])
+        for (const capture of [true, false])
+          window.addEventListener(
+            name,
+            (e) =>
+              window.record.push([
+                name,
+                capture,
+                e.pointerId,
+                e.target.id || e.target.className,
+                e.clientX,
+                e.clientY,
+              ]),
+            { capture },
+          );
+    });
+  const modes = [await view()];
+  for (let i = 0; i < 3; i++) {
+    await input('touchStart', first);
+    await input('touchStart', first, button);
+    await input('touchMove', first, { ...button, x: button.x + 5 });
+    await input('touchEnd');
+    await page.waitForTimeout(80);
+    modes.push(await view());
+    if (i === 1) {
+      await page.waitForTimeout(350);
+      await shot('overhead');
+    }
+  }
+  if (process.env.TAP_TRACE)
+    console.log('Trace', button, JSON.stringify(await page.evaluate(() => window.record)));
+  console.log('Two thumbs', modes);
+  assert.deepEqual(modes, ['chase', 'firstPerson', 'overhead', 'chase']);
+  await page.tap('#view-btn');
+  assert.equal(await view(), 'firstPerson');
+  await page.tap('#view-btn');
+  assert.equal(await view(), 'overhead');
+  await page.tap('#view-btn');
+  assert.equal(await view(), 'chase');
+  await input('touchStart', button);
+  await input('touchMove', { ...button, x: button.x + 32 });
+  await input('touchEnd');
+  assert.equal(await view(), 'chase', 'drag should not activate camera');
+  await page.keyboard.press('v');
+  assert.equal(await view(), 'firstPerson');
+  await page.click('#view-btn');
+  assert.equal(await view(), 'overhead');
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server?.close();
+}

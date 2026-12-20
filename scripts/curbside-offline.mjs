@@ -41,6 +41,10 @@ await verifyOffline({
       'maps/northridge.json',
       'maps/testlake.json',
       'vehicles.glb',
+      'coachwork.glb',
+      'canopy.glb',
+      'facades.glb',
+      'fracture.glb',
       'forest.glb',
       'island.glb',
     ]) {
