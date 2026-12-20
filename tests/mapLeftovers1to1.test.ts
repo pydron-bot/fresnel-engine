@@ -78,7 +78,11 @@ describe('Curbside map leftovers 1:1 vs Original Curbside (Task 22)', () => {
     });
 
     it(`${id}: yard clutter (shrubs, stop signs, mailboxes, etc.) matches original 1:1`, () => {
-      const clutter = planMapClutter(map, g, field, power.poles, power.solids);
+      // The RC22 lake appends 319 plants. They reserve ground and intentionally
+      // change the random scatter sequence. Compare the same 37 authored props
+      // used by the classic fixture, then check the shipped layout separately.
+      const classic = id === 'testlake' ? { ...map, props: map.props!.slice(0, 37) } : map;
+      const clutter = planMapClutter(classic, g, field, power.poles, power.solids);
       expect(clutter.length).toBe(exp.clutter.totalCount);
 
       const byKind: Record<string, number> = {};
@@ -100,6 +104,18 @@ describe('Curbside map leftovers 1:1 vs Original Curbside (Task 22)', () => {
       const phoneKinds = new Set(filterClutterForTier(clutter, 'phone').map((p) => p.kind));
       expect(phoneKinds.size).toBeLessThanOrEqual(12);
     });
+
+    if (id === 'testlake') {
+      it('Test Lake scatter respects the new garden beds and phone budget', () => {
+        expect(map.props).toHaveLength(356);
+        const current = planMapClutter(map, g, field, power.poles, power.solids);
+        expect(current).toHaveLength(exp.clutter.totalCount);
+        expect(new Set(filterClutterForTier(current, 'phone').map((p) => p.kind)).size).toBeLessThanOrEqual(12);
+        for (const p of map.props!.slice(37)) {
+          expect(current.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.8)).toBe(false);
+        }
+      });
+    }
 
     it(`${id}: traffic-light signal glows match original heads and phase cycle 1:1`, () => {
       const sig = new GraphSignals(g);
