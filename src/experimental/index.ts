@@ -39,4 +39,5 @@ export * from './ghostTrack';
 export * from './mobileBudget';
 export * from './replicationTrial';
 export * from './worldTiles';
+export * from './worldArchive';
 export * from './worldRuntime';
