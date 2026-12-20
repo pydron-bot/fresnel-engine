@@ -1,3 +1,4 @@
+import { onTap } from '../../../src/ui/tap';
 import { mapExtent, type MapFile, type MapNode } from './mapFile';
 import { readMap, encodeMap, editRoad, type RoadTool } from './roads';
 import { parseProfile } from './profile';
@@ -8,7 +9,7 @@ function button(parent: HTMLElement, label: string, action: () => void, primary 
   b.className = 'pm-btn' + (primary ? '' : ' sec');
   b.style.minHeight = '40px';
   b.textContent = label;
-  b.onclick = action;
+  onTap(b, action);
   parent.append(b);
   return b;
 }

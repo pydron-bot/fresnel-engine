@@ -214,7 +214,7 @@ export function bindTapListeners(): void {
     if (e.pointerType === 'mouse') return;
     const list = domTracker.listOf(e.pointerId);
     const hit = domTracker.up(e.pointerId, e.clientX, e.clientY, performance.now(), list?.scrollTop ?? 0);
-    if (hit) {
+    if (hit && !('disabled' in hit && hit.disabled)) {
       for (const fn of [...(domTapHandlers.get(hit) ?? [])]) fn(e);
     } else if (domTracker.slow) domTracker.releaseClick();
   }, { passive: true });
@@ -249,7 +249,7 @@ export function onTap(el: HTMLElement, fn: (e: Event) => void, opts: OnTapOption
     return () => el.removeEventListener('click', onClick);
   }
   const onDown = (e: PointerEvent) => {
-    if (e.pointerType === 'mouse') return;
+    if (e.pointerType === 'mouse' || ('disabled' in el && el.disabled)) return;
     const list = findScrollParent(el);
     domTracker.down(el, e.pointerId, e.clientX, e.clientY, performance.now(), el.getBoundingClientRect(), list, list?.scrollTop ?? 0);
   };

@@ -3,6 +3,7 @@
  *  - Renders full 1024m+ district polygons, parks/plazas, road network, landmarks, collectibles & GPS route
  *  - Click anywhere on the map to set a GPS waypoint or fast-travel to the nearest road intersection
  */
+import { onTap } from './tap';
 import type { RoadGraph } from '../ai/roadGraph';
 import type { MapAreaDef, MapSurfaceDef } from '../world/cityMap';
 
@@ -97,16 +98,16 @@ export class WorldMapOverlay {
     modeBtn.type = 'button';
     modeBtn.textContent = 'Click Action: Fast Travel';
     modeBtn.style.cssText = 'background:#1d6fe2;color:#fff;border:1px solid #6ab5ff;border-radius:8px;padding:5px 10px;font-size:11.5px;cursor:pointer;';
-    modeBtn.onclick = () => {
+    onTap(modeBtn, () => {
       this.teleportMode = !this.teleportMode;
       modeBtn.textContent = this.teleportMode ? 'Click Action: Fast Travel' : 'Click Action: Set GPS Waypoint';
-    };
+    });
 
     const closeBtn = document.createElement('button');
     closeBtn.type = 'button';
     closeBtn.textContent = '✕ Close (M)';
     closeBtn.style.cssText = 'background:rgba(255,255,255,0.12);color:#eef4fc;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:5px 10px;font-size:11.5px;cursor:pointer;';
-    closeBtn.onclick = () => this.setOpen(false);
+    onTap(closeBtn, () => this.setOpen(false));
     header.append(title, modeBtn, closeBtn);
 
     this.canvas = document.createElement('canvas');
@@ -116,7 +117,8 @@ export class WorldMapOverlay {
       'width:min(82vw, 76vh, 560px);height:min(82vw, 76vh, 560px);border-radius:14px;border:1px solid rgba(56,232,255,0.4);background:#090f1c;cursor:crosshair;box-shadow:0 16px 48px rgba(0,0,0,0.65);';
     this.ctx = this.canvas.getContext('2d')!;
 
-    this.canvas.addEventListener('click', (e) => {
+    onTap(this.canvas, (event) => {
+      const e = event as MouseEvent;
       const rect = this.canvas.getBoundingClientRect();
       const px = ((e.clientX - rect.left) / rect.width) * this.size;
       const py = ((e.clientY - rect.top) / rect.height) * this.size;

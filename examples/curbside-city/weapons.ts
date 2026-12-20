@@ -770,7 +770,7 @@ export class CurbsideWeapons {
     if (!spec) return { fired: false };
 
     if (spec.auto) {
-      if (!opts.isTriggerDown) return { fired: false };
+      if (!opts.isTriggerDown && !opts.justPressed) return { fired: false };
     } else {
       if (!opts.justPressed) return { fired: false };
     }

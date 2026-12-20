@@ -334,6 +334,19 @@ function shoot(w: CurbsideWeapons, origin: THREE.Vector3, at: THREE.Vector3, n: 
 }
 
 describe('6.6.1 — gunfire damages cars by their real footprint and height', () => {
+  it('counts a quick SMG tap once even when release precedes the simulation tick', () => {
+    const w = weaponsWith([]);
+    w.selectId('smg');
+    w.addAmmo('smg', 6);
+    const args = { origin: new THREE.Vector3(0,1,0), aimDir: new THREE.Vector3(0,0,1), driving: false, isTriggerDown: false, justPressed: true };
+    const before = w.getAmmo('smg');
+    expect(w.tryFire(args).fired).toBe(true);
+    expect(w.tryFire(args).fired).toBe(false);
+    w.update(1, 1);
+    expect(w.tryFire({ ...args, justPressed: false }).fired).toBe(false);
+    expect(w.getAmmo('smg')).toBe(before - 1);
+  });
+
   it('pistol rounds into a sedan: smoking from the 4th (60%), on fire from the 7th (20%), as the original numbers say', () => {
     const sedan = fakeTraffic('sedan', 0, 10, Math.PI / 2);
     const w = weaponsWith([sedan]);

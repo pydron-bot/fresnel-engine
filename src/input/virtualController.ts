@@ -120,6 +120,7 @@ export interface ControllerButton {
 interface ButtonState<H extends string, P extends string> {
   def: ControllerButtonDef<H, P>;
   el: HTMLElement;
+  pointers: Set<number>;
   aimId: number | null;
   origin: Vec2;
 }
@@ -224,7 +225,7 @@ export class VirtualController<H extends string = string, P extends string = str
       b.innerHTML = def.html;
       if (def.modes) this.modeOnly(b, def.modes);
       layer.append(b);
-      const st: ButtonState<H, P> = { def, el: b, aimId: null, origin: { x: 0, y: 0 } };
+      const st: ButtonState<H, P> = { def, el: b, pointers: new Set(), aimId: null, origin: { x: 0, y: 0 } };
       this.buttons.set(def.id, st);
       this.wireButton(st);
     }
@@ -298,6 +299,10 @@ export class VirtualController<H extends string = string, P extends string = str
     this.layer.dataset.mode = m;
     this.applyModeVisibility();
     this.releasePedals();
+    this.out.vehicleTaps?.clear();
+    for (const st of this.buttons.values()) {
+      if (st.pointers.size && st.def.modes && !st.def.modes.includes(m)) this.releaseButton(st);
+    }
     if (this.aimPointer !== null) this.releaseAim({ pointerId: this.aimPointer });
     if (this.stickPointer !== null) this.writeStick(this.thumb.x - this.origin.x, this.thumb.y - this.origin.y);
     this.restAim();
@@ -316,15 +321,13 @@ export class VirtualController<H extends string = string, P extends string = str
     this.parkStick();
     this.parkAim();
     this.releasePedals(true);
-    for (const st of this.buttons.values()) {
-      if (st.def.hold) this.out.held[st.def.hold] = false;
-      this.endButtonAim(st);
-      st.el.classList.remove('pressed');
-    }
+    this.out.vehicleTaps?.clear();
+    for (const st of this.buttons.values()) this.releaseButton(st);
   }
 
   /** Remove the layer and every listener. */
   dispose(): void {
+    this.reset();
     for (const fn of this.cleanups) fn();
     this.cleanups.length = 0;
     this.layer.remove();
@@ -578,7 +581,7 @@ export class VirtualController<H extends string = string, P extends string = str
     return { gas, brake: circle(els.brake), hand, chord: chordBetween(hand, gas) };
   }
 
-  private updatePedals(): void {
+  private updatePedals(lifted = false): void {
     const next = this.next;
     const held = this.held;
     const els = this.pedalEls!;
@@ -588,8 +591,21 @@ export class VirtualController<H extends string = string, P extends string = str
     if (next.brake !== held.brake) els.brake.classList.toggle('pressed', (held.brake = next.brake));
     if (next.hand !== held.hand) els.hand.classList.toggle('pressed', (held.hand = next.hand));
     els.chord.classList.toggle('pressed', held.gas && held.hand);
-    this.out.throttle = (held.gas ? 1 : 0) - (held.brake ? 1 : 0);
-    this.out.held[this.o.pedals!.hand] = held.hand;
+    const throttle = (held.gas ? 1 : 0) - (held.brake ? 1 : 0);
+    const hand = this.o.pedals!.hand;
+    const taps = this.out.vehicleTaps;
+    // Remember changes only, so a long hold never gets another tick on release.
+    // A clean lift keeps the last unread press. Cancel, lost capture and sliding
+    // off a pedal clear it. Moving between pedals replaces the previous intent.
+    if (taps && !lifted) {
+      if (throttle !== this.out.throttle) taps.throttle = throttle;
+      if (held.hand !== this.out.held[hand]) {
+        if (held.hand) taps.held.add(hand);
+        else taps.held.delete(hand);
+      }
+    }
+    this.out.throttle = throttle;
+    this.out.held[hand] = held.hand;
   }
 
   private wirePedals(): void {
@@ -615,7 +631,7 @@ export class VirtualController<H extends string = string, P extends string = str
     const lift = (e: PointerEvent) => {
       this.parkedFingers.delete(e.pointerId);
       if (!this.fingers.delete(e.pointerId)) return;
-      this.updatePedals();
+      this.updatePedals(e.type === 'pointerup');
     };
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) this.on(pad, type, lift);
   }
@@ -634,9 +650,13 @@ export class VirtualController<H extends string = string, P extends string = str
     const { def, el: b } = st;
     this.on(b, 'pointerdown', (e: PointerEvent) => {
       capture(b, e.pointerId);
+      st.pointers.add(e.pointerId);
       b.classList.add('pressed');
       if (def.press) this.out.presses[def.press]++;
-      if (def.hold) this.out.held[def.hold] = true;
+      if (def.hold) {
+        this.out.held[def.hold] = true;
+        if (!def.press) this.out.vehicleTaps?.held.add(def.hold);
+      }
       if (def.haptic) this.o.haptics?.touch(true);
       if (def.dragAim?.()) {
         st.aimId = e.pointerId;
@@ -652,13 +672,21 @@ export class VirtualController<H extends string = string, P extends string = str
       this.out.aimY = -this.shaped.y;
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-      this.on(b, type, () => {
-        if (!b.classList.contains('pressed')) return;
-        b.classList.remove('pressed');
-        if (def.hold) this.out.held[def.hold] = false;
-        this.endButtonAim(st);
+      this.on(b, type, (e: PointerEvent) => {
+        if (!st.pointers.delete(e.pointerId)) return;
+        if (e.pointerId === st.aimId) this.endButtonAim(st);
+        if (st.pointers.size) return;
+        if (type !== 'pointerup' && def.hold) this.out.vehicleTaps?.held.delete(def.hold);
+        this.releaseButton(st);
       });
     }
+  }
+
+  private releaseButton(st: ButtonState<H, P>): void {
+    st.pointers.clear();
+    st.el.classList.remove('pressed');
+    if (st.def.hold) this.out.held[st.def.hold] = false;
+    this.endButtonAim(st);
   }
 
   private endButtonAim(st: ButtonState<H, P>): void {

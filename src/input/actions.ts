@@ -42,12 +42,25 @@ export type NavCommand = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back';
 /** Touch steering: the stick points where to go (`'point'`) or steers left/right (`'classic'`). */
 export type TouchSteering = 'point' | 'classic';
 
+/** Changes since the last driving step. Rendering can read the live state without spending taps. */
+class VehicleTaps<H extends string> {
+  throttle = 0;
+  readonly held = new Set<H>();
+
+  clear(): void {
+    this.throttle = 0;
+    if (this.held.size) this.held.clear();
+  }
+}
+
 /** One device's slot. Analog channels are built in; held and press actions are the game's. */
 export interface ControlSource<H extends string = string, P extends string = string> {
   /** Driving: analog steer −1..1. */
   steer: number;
   /** Driving: analog throttle −1..1 (negative = brake / reverse). */
   throttle: number;
+  /** Touch controller only. Keeps a brief pedal or boost press until the next simulation step. */
+  vehicleTaps?: VehicleTaps<H>;
   /** Screen-relative movement, −1..1 each (y = screen-up). In a car, touch's directional stick. */
   moveX: number;
   moveY: number;
@@ -235,6 +248,7 @@ export function emptyControlSource<H extends string, P extends string>(holds: re
 export function clearControlSource(s: ControlSource): void {
   s.steer = s.throttle = s.moveX = s.moveY = s.aimX = s.aimY = 0;
   s.aimFire = s.aimRelease = false;
+  s.vehicleTaps?.clear();
   for (const k in s.held) s.held[k] = false;
   for (const k in s.presses) s.presses[k] = 0;
 }
@@ -294,6 +308,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
     this.keyboard = mk();
     this.mouse = mk();
     this.touch = mk();
+    this.touch.vehicleTaps = new VehicleTaps<H>();
     this.gamepad = mk();
     this.sources = [this.keyboard, this.mouse, this.touch, this.gamepad];
     this.tuning = opts.tuning ?? POINT_STEER_DEFAULTS;
@@ -474,6 +489,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
       for (const p of b.contextResetPresses ?? []) s.presses[p] = 0;
       for (const h of b.contextResetHolds ?? []) s.held[h] = false;
       s.aimFire = s.aimRelease = false;
+      s.vehicleTaps?.clear();
     }
     for (const i of b.gamepad?.contextResetButtons ?? []) {
       this.padLatched[i] = true;
@@ -618,6 +634,13 @@ export class ActionInput<H extends string = string, P extends string = string> {
     out.steer = out.throttle = 0;
     out.handbrake = false;
     out.boost = false;
+    // A down/up pair can arrive between ticks on a busy phone. Only a physics
+    // read consumes it. The live channels still return to neutral immediately.
+    const taps = dt > 0 ? this.touch.vehicleTaps : undefined;
+    const touchThrottle = this.touch.throttle || taps?.throttle || 0;
+    const touchHand = hb ? this.touch.held[hb] || !!taps?.held.has(hb) : false;
+    if (boost && taps?.held.has(boost)) out.boost = true;
+    taps?.clear();
     const directional = car !== undefined && this.steering === 'point';
     const shaping = this.steerShaping;
     let keySteer = this.keyboard.steer;
@@ -625,7 +648,7 @@ export class ActionInput<H extends string = string, P extends string = string> {
     if (shaping) {
       // 6.6.2: the keys' wheel ramps in and back (in sim time: `dt`), eased off at speed unless sliding; the stick
       // goes through its response curve.
-      let loose = 0;
+      let loose = touchHand ? 1 : 0;
       for (const s of this.sources) if (hb && s.held[hb]) loose = 1;
       if (car) loose = Math.max(loose, car.slide);
       const speed = car ? car.vx * Math.sin(car.heading) + car.vz * Math.cos(car.heading) : 0;
@@ -634,7 +657,10 @@ export class ActionInput<H extends string = string, P extends string = string> {
     }
     for (const s of this.sources) {
       if (boost && s.held[boost]) out.boost = true;
-      if (directional && s === this.touch) continue;
+      if (s === this.touch) {
+        if (!directional) merge(out, s.steer, touchThrottle, touchHand);
+        continue;
+      }
       const steer = s === this.keyboard ? keySteer : s === this.gamepad ? padSteer : s.steer;
       merge(out, steer, s.throttle, hb ? s.held[hb] : false);
     }
@@ -643,9 +669,9 @@ export class ActionInput<H extends string = string, P extends string = string> {
       const inp = this.directionalIn;
       inp.x = t.moveX;
       inp.y = t.moveY;
-      inp.gas = t.throttle > 0;
-      inp.brake = t.throttle < 0;
-      inp.handbrake = hb ? t.held[hb] : false;
+      inp.gas = touchThrottle > 0;
+      inp.brake = touchThrottle < 0;
+      inp.handbrake = touchHand;
       const d = directionalControls(inp, car, this.directional, this.directionalOut, dt, this.tuning);
       merge(out, d.steer, d.throttle, d.handbrake);
     }

@@ -31,6 +31,18 @@ describe('onTap with many controls', () => {
     (globalThis as unknown as { window: EventTarget }).window = new EventTarget();
   });
 
+  it('ignores disabled buttons including a control disabled during its press', () => {
+    const el = Object.assign(new FakeEl({ left: 0, top: 0, right: 44, bottom: 44 }), { disabled: true });
+    let count = 0;
+    onTap(el as unknown as HTMLElement, () => count++);
+    tap(el, 10, 10);
+    el.disabled = false;
+    el.dispatchEvent(pointer('pointerdown', 10, 10));
+    el.disabled = true;
+    window.dispatchEvent(pointer('pointerup', 10, 10));
+    expect(count).toBe(0);
+  });
+
   it('a touch tap fires the control pressed, whichever was bound first', () => {
     const first = new FakeEl({ left: 0, top: 0, right: 100, bottom: 40 });
     const second = new FakeEl({ left: 0, top: 100, right: 100, bottom: 140 });

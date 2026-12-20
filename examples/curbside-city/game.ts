@@ -214,6 +214,7 @@ import {
   Haptics,
   aimToward,
   blockBrowserGestures,
+  onTap,
   createTouchTuning,
   createTuningPanel,
   groundUnderCursor,
@@ -3401,7 +3402,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
   );
   mapBtn.insertAdjacentHTML('afterbegin', ICONS.map);
-  mapBtn.addEventListener('click', () => worldMap.toggle());
+  onTap(mapBtn, () => worldMap.toggle());
   const viewBtn = document.getElementById('view-btn')!;
   let firstPerson = false;
   function syncViewButton(): void {
@@ -3451,7 +3452,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
   syncViewButton();
-  viewBtn.addEventListener('click', () => cycleCameraMode());
+  onTap(viewBtn, () => cycleCameraMode());
   window.addEventListener('keydown', (e) => {
     if (e.key.toLowerCase() === 'v') cycleCameraMode();
   });
@@ -3490,7 +3491,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       debugBtn.textContent = errs > 0 ? `⚠️ Debug (${errs})` : '🐞 Debug';
     },
   });
-  debugBtn.addEventListener('click', () => {
+  onTap(debugBtn, () => {
     const open = debugDiag.toggle();
     debugBtn.classList.toggle('on', open);
   });
@@ -3567,7 +3568,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     menuBtn.textContent = open ? '✕ Hide' : '☰ Menu';
     menuBtn.classList.toggle('on', open);
   }
-  menuBtn.addEventListener('click', () => setMenuOpen(!menuOpen));
+  onTap(menuBtn, () => setMenuOpen(!menuOpen));
   setMenuOpen(menuOpen);
 
   /** Test / debug hooks (`curbsideDemo.fireOnce`, `jumpOnce`): one queued press each. */
@@ -3621,7 +3622,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
   }
 
-  weaponHudEl.addEventListener('click', () => cycleWeapon(1));
+  onTap(weaponHudEl, () => cycleWeapon(1));
 
   // The demo's 🕹️ Pad button forces the touch controls on a desktop (they show by themselves on touch).
   const syncPadBtn = () => {
@@ -3629,7 +3630,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     padBtn.classList.toggle('on', on);
     padBtn.textContent = on ? '🕹️ Pad On' : '🕹️ Pad';
   };
-  padBtn.addEventListener('click', () => {
+  onTap(padBtn, () => {
     if (document.body.dataset.pad === 'on') delete document.body.dataset.pad;
     else document.body.dataset.pad = 'on';
     syncPadBtn();
@@ -3749,7 +3750,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast('Autopilot active — select Stop Auto to drive');
     }
   }
-  autoBtn.addEventListener('click', () => setAutoDemo(!autoDemo));
+  onTap(autoBtn, () => setAutoDemo(!autoDemo));
 
   const cashEl = document.getElementById('cash');
   /** 6.7.2 (1:1 original): the siren light at the screen's edges, the hurt vignette and the big-moment edge flash. */
@@ -4347,7 +4348,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function mkBtn(label: string, onClick: () => void): HTMLButtonElement {
     const b = document.createElement('button');
     b.textContent = label;
-    b.onclick = onClick;
+    onTap(b, onClick);
     ctrlEl.appendChild(b);
     return b;
   }
@@ -5150,10 +5151,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
 
   // ❚❚ top centre (Original Curbside hud.ts): opens the 1:1 Pause overlay on a tap.
-  csHud.querySelector('.hud-pause')!.addEventListener('click', () => {
+  onTap(csHud.querySelector<HTMLElement>('.hud-pause')!, () => {
     if (!ended && !frontDoor.inTitle) frontDoor.openPause();
   });
-  document.getElementById('talk-btn')?.addEventListener('click', () => openNearestCitizenTalk());
+  onTap(document.getElementById('talk-btn')!, () => openNearestCitizenTalk());
 
   const tiers: QualityTier[] = ['phone', 'low', 'medium', 'high', 'ultra'];
   /**
@@ -5669,6 +5670,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // In top-down view, compute independent aim yaw (mouse cursor or twin-stick) BEFORE player.update so WASD
       // moves screen-relative while the body faces the cursor/aim (1:1 original src/core/input.ts). 1P & chase unchanged.
       let topDownAimYaw: number | undefined;
+      // readAim drains a touch release. Share it between movement and throwing in the same tick.
+      let preAim: ReturnType<typeof controls.readAim> | undefined;
       if (onFoot && classicOverhead && !autoDemo && !custody && !player.ragdoll) {
         if (controls.mouseAimLive()) {
           const r = canvasEl.getBoundingClientRect();
@@ -5680,7 +5683,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             if (tmpD.x !== 0 || tmpD.y !== 0) topDownAimYaw = Math.atan2(tmpD.x, -tmpD.y);
           }
         } else {
-          const preAim = controls.readAim();
+          preAim = controls.readAim();
           if (preAim.active && controls.lastDevice !== 'keyboard') {
             topDownAimYaw = Math.atan2(preAim.x, -preAim.y);
           }
@@ -5770,7 +5773,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           controls.mouse.aimY = mouseAimDir.y;
         }
       }
-      const aim = controls.readAim();
+      const aim = preAim ?? controls.readAim();
       const stickAim = aim.active && controls.lastDevice !== 'keyboard';
       const mouseAim = aim.active && controls.lastDevice === 'keyboard' && mouseGround.valid;
       // A borrowed service vehicle's tool takes the car's fire slot (HOSE, CHIME, WINCH, TIP).

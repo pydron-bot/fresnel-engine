@@ -3,6 +3,7 @@
  * compact bottom-middle NPC conversation panel with 1–7 number keys, gamepad D-pad/stick nav,
  * and pointerdown isolation so clicking choices never triggers weapon fire.
  */
+import { onTap } from '../../../src/ui/tap';
 import './talk.css';
 import type { NavCommand } from '../../../src/ui/menuNav';
 import { CURBSIDE_TALK_CHOICES, type TalkChoiceId } from '../citizensAndGangs';
@@ -52,7 +53,7 @@ export class CurbsideTalkPanel {
       b.append(words);
       this.words.set(c.id, words);
       b.addEventListener('pointerdown', (e) => e.stopPropagation());
-      b.addEventListener('click', (e) => {
+      onTap(b, (e) => {
         e.stopPropagation();
         if (!b.disabled) this.onChoose(c.id);
       });

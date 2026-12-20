@@ -2,6 +2,7 @@
  * Curbside Pause, World Maps, Story/Jobs, Safehouse Shop, Hot-Car Exports, Garage (All 25 Vehicles),
  * Citizen Talk-To, Progress/100%, Settings & Custom Map JSON Import/Export (`examples/curbside-city/parityUi.ts`).
  */
+import { onTap } from '../../src/ui/tap';
 import { addRoadPanel, addProfilePanel } from './workshop/panel';
 import {
   ALL_PERKS,
@@ -91,7 +92,7 @@ export class ParityModalController {
   isOpen = false;
 
   constructor(private readonly ctx: ParityUiContext) {
-    document.getElementById('pm-resume')?.addEventListener('click', () => this.close());
+    onTap(document.getElementById('pm-resume')!, () => this.close());
     this.modal.addEventListener('click', (e) => {
       if (e.target === this.modal) this.close();
     });
@@ -138,7 +139,7 @@ export class ParityModalController {
       const b = document.createElement('button');
       b.className = `pm-tab${this.activeTab === id ? ' on' : ''}`;
       b.textContent = label;
-      b.onclick = () => { this.activeTab = id; this.render(); };
+      onTap(b, () => { this.activeTab = id; this.render(); });
       this.tabsEl.appendChild(b);
     }
 
@@ -209,7 +210,7 @@ export class ParityModalController {
       const b = document.createElement('button');
       b.className = 'pm-btn';
       b.textContent = q.btn;
-      b.onclick = q.run;
+      onTap(b, q.run);
       c.appendChild(b);
       grid.appendChild(c);
     }
@@ -232,7 +233,7 @@ export class ParityModalController {
         const b = document.createElement('button');
         b.className = `pm-btn${done ? ' sec' : ''}`;
         b.textContent = done ? 'Replay (50% pay)' : 'Launch Job';
-        b.onclick = () => { this.close(); this.ctx.onStartJob(j); };
+        onTap(b, () => { this.close(); this.ctx.onStartJob(j); });
         c.appendChild(b);
         jGrid.appendChild(c);
       }
@@ -255,7 +256,7 @@ export class ParityModalController {
         const b = document.createElement('button');
         b.className = `pm-btn${done ? ' sec' : ''}`;
         b.textContent = 'Start Frenzy';
-        b.onclick = () => { this.close(); this.ctx.onStartFrenzy(fz); };
+        onTap(b, () => { this.close(); this.ctx.onStartFrenzy(fz); });
         c.appendChild(b);
         fGrid.appendChild(c);
       }
@@ -276,7 +277,7 @@ export class ParityModalController {
       b.className = `pm-btn${active ? ' sec' : ''}`;
       b.disabled = active;
       b.textContent = active ? 'Current Map' : `Cross Bridge → ${m.name}`;
-      b.onclick = () => this.ctx.onSwitchMap(id);
+      onTap(b, () => this.ctx.onSwitchMap(id));
       c.appendChild(b);
       grid.appendChild(c);
     }
@@ -306,10 +307,10 @@ export class ParityModalController {
       b.className = `pm-btn${isOwned || locked ? ' sec' : ''}`;
       b.disabled = isOwned || locked || cash < item.price;
       b.textContent = isOwned ? 'OWNED' : locked ? `Unlock via ${item.after}` : cash < item.price ? 'Need Cash' : `Buy ($${item.price})`;
-      b.onclick = () => {
+      onTap(b, () => {
         this.ctx.onBuyItem(item);
         this.render();
-      };
+      });
       c.appendChild(b);
       grid.appendChild(c);
     }
@@ -347,7 +348,7 @@ export class ParityModalController {
       const b = document.createElement('button');
       b.className = 'pm-btn';
       b.textContent = 'Drive Now';
-      b.onclick = () => { this.close(); this.ctx.onSelectVehicle(arch); };
+      onTap(b, () => { this.close(); this.ctx.onSelectVehicle(arch); });
       c.appendChild(b);
       grid.appendChild(c);
     }
@@ -445,7 +446,7 @@ export class ParityModalController {
       const b = document.createElement('button');
       b.className = `pm-btn${on ? '' : ' sec'}`;
       b.textContent = on ? 'ON' : 'OFF';
-      b.onclick = () => { onClick(); this.render(); };
+      onTap(b, () => { onClick(); this.render(); });
       c.appendChild(b);
       return c;
     };
@@ -502,10 +503,10 @@ export class ParityModalController {
     const resetBtn = document.createElement('button');
     resetBtn.className = 'pm-btn sec';
     resetBtn.textContent = 'Reset handling';
-    resetBtn.onclick = () => {
+    onTap(resetBtn, () => {
       this.ctx.onUpdateSettings({ handling: { ...HANDLING_DEFAULTS } });
       this.render();
-    };
+    });
     resetCard.appendChild(resetBtn);
     wrap.appendChild(resetCard);
     wrap.appendChild(mkToggle('Classic Overhead Camera', 'Toggle Curbside classic angled-overhead view vs Chase cam.', s.cameraStyle === 'overhead', () => this.ctx.onUpdateSettings({ cameraStyle: s.cameraStyle === 'overhead' ? 'chase' : 'overhead' })));
@@ -536,7 +537,7 @@ export class ParityModalController {
       b.className = 'pm-btn sec';
       b.style.textAlign = 'left';
       b.textContent = `${idx + 1}. ${opt.label}`;
-      b.onclick = () => {
+      onTap(b, () => {
         const res = this.ctx.onTalkChoice(cit, idx);
         if (typeof res === 'string') {
           this.talkFeedback = res;
@@ -546,7 +547,7 @@ export class ParityModalController {
           if (res.close) this.close();
           else this.render();
         }
-      };
+      });
       grid.appendChild(b);
     });
     this.bodyEl.appendChild(grid);

@@ -1,3 +1,4 @@
+import { onTap } from '../../src/ui/tap';
 import type { NightCircuit } from './nightCircuit';
 import './nightBrief.css';
 
@@ -112,7 +113,7 @@ export function nightBrief(run: NightCircuit, launch: (index: number) => void, f
   let selected = 0;
   const buttons = run.routes.map((r, i) => {
     const b = document.createElement('button');
-    b.onclick = () => choose(i);
+    onTap(b, () => choose(i));
     b.title = r.name;
     get('.night-tabs').append(b);
     return b;
@@ -143,16 +144,16 @@ export function nightBrief(run: NightCircuit, launch: (index: number) => void, f
     panel.close();
     document.body.classList.remove('night-open');
   };
-  get('#night-go').onclick = () => {
+  onTap(get('#night-go'), () => {
     close();
     launch(selected);
-  };
+  });
   function exit() {
     close();
     hud.hidden = true;
     free();
   }
-  get('#night-back').onclick = exit;
+  onTap(get('#night-back'), exit);
   panel.oncancel = (e) => {
     e.preventDefault();
     exit();
