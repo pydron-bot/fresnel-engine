@@ -6,7 +6,7 @@
  * corridors, and renders soft, view-dependent highlights in one additive instanced draw.
  */
 import * as THREE from 'three/webgpu';
-import { attribute, float, Fn, positionWorld, sin, uv, vec4 } from 'three/tsl';
+import { attribute, float, Fn, positionWorld, texture, uv, vec4 } from 'three/tsl';
 
 /** Floats per packed neon reflection source: `[x, z, height, length, r, g, b]` (linear RGB). */
 export const NEON_SOURCE_STRIDE = 7;
@@ -90,6 +90,24 @@ export function onGridRoad(x: number, z: number, roadWidth = 16, blockSize = 64,
   return lx < half || lx > blockSize - half || lz < half || lz > blockSize - half;
 }
 
+/** One filtered channel of road roughness, stable in world space across views and devices. */
+function asphaltGrain(): THREE.DataTexture {
+  const size = 128;
+  const pixels = new Uint8Array(size * size);
+  let seed = 0x7c08eb1;
+  for (let i = 0; i < pixels.length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    pixels[i] = seed >>> 24;
+  }
+  const map = new THREE.DataTexture(pixels, size, size, THREE.RedFormat);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.generateMipmaps = true;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 /**
  * Single-draw-call wet-road neon reflection streak renderer (`AdditiveBlending`, `y = 0.05`).
  * Zero per-frame heap allocations; prewarmable (`count = 1` during prewarm).
@@ -98,6 +116,7 @@ export class NeonReflectRenderer {
   readonly mesh: THREE.InstancedMesh;
   readonly maxStreaks: number;
   private readonly colorAttr: THREE.InstancedBufferAttribute;
+  private readonly grain = asphaltGrain();
   private readonly colors: Float32Array;
   private readonly glint: NeonGlint = { x: 0, z: 0, heading: 0, length: 0 };
   private readonly mat4 = new THREE.Matrix4();
@@ -132,9 +151,8 @@ export class NeonReflectRenderer {
       const q = uv().mul(2).sub(1);
       const lobe = float(1).sub(q.dot(q)).max(0);
       // Break up the reflection in road coordinates so the texture stays still as the car turns.
-      const p = positionWorld;
-      const grain = sin(p.x.mul(9.7).add(p.z.mul(4.1))).mul(sin(p.z.mul(13.3).sub(p.x.mul(2.7))));
-      const light = lobe.mul(lobe).mul(lobe).mul(grain.mul(0.31).add(0.82));
+      const grain = texture(this.grain, positionWorld.xz.mul(1 / 12)).r;
+      const light = lobe.mul(lobe).mul(lobe).mul(grain.mul(0.54).add(0.25));
       return vec4(aCol.mul(light), 1.0);
     })();
 
@@ -205,10 +223,10 @@ export class NeonReflectRenderer {
 
       const cOff = count * 3;
       const r = sources[i + 4], green = sources[i + 5], b = sources[i + 6];
-      const bounce = 0.22 * (0.213 * r + 0.715 * green + 0.072 * b);
-      this.colors[cOff] = (r * 0.78 + bounce) * gain;
-      this.colors[cOff + 1] = (green * 0.78 + bounce) * gain;
-      this.colors[cOff + 2] = (b * 0.78 + bounce) * gain;
+      const bounce = 0.36 * (0.213 * r + 0.715 * green + 0.072 * b);
+      this.colors[cOff] = (r * 0.64 + bounce) * gain;
+      this.colors[cOff + 1] = (green * 0.64 + bounce) * gain;
+      this.colors[cOff + 2] = (b * 0.64 + bounce) * gain;
       count++;
     }
 
@@ -222,6 +240,7 @@ export class NeonReflectRenderer {
 
   dispose(): void {
     this.mesh.removeFromParent();
+    this.grain.dispose();
     this.mesh.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();

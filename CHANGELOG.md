@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.10
+
+### Wet streets
+- Curbside 0.77.1 reduces neon saturation and removes the repeating ripple pattern on wet asphalt. The reflection uses one filtered texture sample in the existing instanced draw.
+
 ## 9.0.0-rc.9
 
 ### Curbside Street Detail

@@ -1,4 +1,4 @@
-# Curbside 0.77.0 · Street Detail
+# Curbside 0.77.1 · Street Detail
 
 [Day drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Neon drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=20) · [Wall impacts](https://deeek.org/fresnel-engine/curbside-city/index.html?impact=1) · [Regular game in rain](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1)
 
@@ -29,7 +29,7 @@ Use a desktop with Vulkan-capable Chromium for these browser checks. Set `ROADMA
 
 ### Road lighting
 
-The engine projects signs onto the road at the mirror point. A soft oval tapers to zero at every edge, with subtle variation fixed to the asphalt. Reflections increase with surface wetness and shallow viewing angles. Overhead views and dry pavement get less reflected light. On higher tiers screen-space reflections carry the wet contribution. Inspect the same road with `rain=0` and `rain=1` at `hour=22`.
+The engine projects signs onto the road at the mirror point. A soft oval tapers to zero at every edge, with filtered grain fixed to the asphalt. The 128 × 128 single-channel texture uses about 21 KiB including mipmaps and needs no network request. Reflections increase with surface wetness and shallow viewing angles. Overhead views and dry pavement get less reflected light. On higher tiers screen-space reflections carry the wet contribution. Inspect the same road with `rain=0` and `rain=1` at `hour=22`.
 
 ## After Hours
 

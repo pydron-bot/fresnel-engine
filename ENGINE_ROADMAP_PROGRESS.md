@@ -4,6 +4,11 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Wet streets · 9.0.0-rc.10 · 0.77.1
+
+- [Rain at night](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1) · [Overhead](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=overhead&hour=22&rain=1)
+- Filtered road grain replaces the repeating ripple pattern. In a stationary WebGPU test with the phone tier, seed 17, sport handling and dry pavement at 16.5 hours, median draws over 90 frames rose from 86 to 96 with Street Detail. Median triangles rose from 139,389 to 161,749. This measures rendering work at one camera on a desktop GPU. Physical phone frame times and thermal testing remain open.
+
 ## Curbside Street Detail · 9.0.0-rc.9 · 0.77.0
 
 - [Day](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Night](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=20) · [Wall impacts](https://deeek.org/fresnel-engine/curbside-city/index.html?impact=1) · [Asset guide](docs/roadmap/curbside.md)

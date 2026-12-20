@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.77.1] - 2026-12-20
+
+- Wet roads now pick up softer sign colors. Filtered asphalt grain removes the repeating pattern visible in chase view.
+
 ## [0.77.0] - 2026-12-20
 
 - Choose Street Detail on the title screen. Try the new sports coupe, sedan, muscle car and patrol car, palms and flowering planters. The City adds street-facing shops and neon signs.

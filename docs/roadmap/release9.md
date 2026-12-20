@@ -1,6 +1,6 @@
-# Fresnel 9.0 release candidate 9
+# Fresnel 9.0 release candidate 10
 
-[RC9 · Curbside Street Detail](curbside.md) · [RC8 · Studio Worlds](studio-worlds.md) · [RC5–7 · Clouds and local weather](stormFront.md)
+[RC9–10 · Curbside Street Detail and road lighting](curbside.md) · [RC8 · Studio Worlds](studio-worlds.md) · [RC5–7 · Clouds and local weather](stormFront.md)
 
 [9.0 RC4 · Shared playback, mobile detail and recovery](playback.md)
 
