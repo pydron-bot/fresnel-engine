@@ -25,6 +25,7 @@ import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
+import { MissionCast } from './missionCast';
 import { carryClassicProgress } from './workshop/upgrade';
 import { profileStore, exportProfile, importProfile } from './workshop/profile';
 import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
@@ -63,6 +64,7 @@ import {
   type GroundViewRect,
 } from './police';
 import {
+  ActivityProgress,
   ChaosRunEngine,
   FrenzyEngine,
   MissionEngine,
@@ -886,6 +888,19 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const missionEngine = new MissionEngine(mapContent, save.data.passedJobs ?? [], { x: cityData.places.spawn?.x ?? 0, z: cityData.places.spawn?.z ?? 0 });
   const frenzyEngine = new FrenzyEngine(save.data.passedFrenzies ?? []);
   const chaosRun = new ChaosRunEngine();
+  const activities = new ActivityProgress(missionEngine, frenzyEngine, chaosRun, (def, payout) => {
+    storySave.frenzies = [...frenzyEngine.passedIds];
+    save.save({ passedFrenzies: storySave.frenzies });
+    earnCash(payout, 'FRENZY PASSED · ' + def.goal.toUpperCase());
+    flushStorySave();
+    radioAudio.playSting('pass');
+  });
+  function awardScore(label: string, points: number): number {
+    const earned = scoreKeeper.add(label, points);
+    activities.score(earned, scoreKeeper.chainMult);
+    return earned;
+  }
+  let driftSeconds = 0;
   const sideJobs = new SideJobsEngine();
   const livingCity = new LivingCityDirector(scene);
   livingCity.setupMapBiome(currentMapMeta, curbsideAssetBase);
@@ -1257,6 +1272,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     districtLookup: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
     profile: CURBSIDE_CROWD_PROFILE,
   });
+  const missionCast = new MissionCast(traffic, crowd);
   let pedAi: CurbsidePedAiRuntime | null = new CurbsidePedAiRuntime(crowd, {
     seed: cityData.seed || 1337,
     districtAt: (wx, wz) => classifyDistrictName(city.areaMap.lookup(wx, wz).name),
@@ -1595,7 +1611,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     const agents = traffic.agents;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i];
-      if (a.away || a.sceneLocked) continue;
+      if (a.away || (a.sceneLocked && !missionCast.tag(a))) continue;
       let c = trafficDamageCars[i];
       if (!c) c = trafficDamageCars[i] = { kind: 'traffic', sim: a.sim, damage: a.damage, archetype: 'sedan', paintHex: 0, wreckAge: 0, floor: 0, index: i, occupied: false };
       c.sim = a.sim;
@@ -1686,8 +1702,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     weapons.blastPeople(x, z, 'car', byPlayer && !ownBlast);
     pedAi?.emit('explosion', x, z, { isPlayerSource: byPlayer && !ownBlast });
     vehicleBlast('car', x, z, byPlayer, c);
+    if (byPlayer && c.kind !== 'own' && !ended && !autoDemo && (!blastCar || trafficRef !== blastCar)) activities.event('wreck', 1, missionCast.tag(trafficRef));
     if (trafficRef !== blastCar && !ownBlast && !ended && d < BOOM_SCORE_RANGE) {
-      scoreKeeper.add('KABOOM', 500);
+      awardScore('KABOOM', 500);
       syncScoreHud();
     }
   }
@@ -1757,7 +1774,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     const bonus = Math.round(300 * credMultiplier());
     cred += bonus;
-    scoreKeeper.add('COP WRECKED', 500);
+    awardScore('COP WRECKED', 500);
     if (cred > save.data.bestCred) save.save({ bestCred: cred });
     syncScoreHud();
     showToast(`🚓 POLICE CRUISER WRECKED! +${bonus} CRED`);
@@ -1909,7 +1926,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     }
     if (own) showToast('💥 TYRES BLOWN — RUNNING ON THE RIMS!');
     if (!st.byPlayer || own || !police || ended) return;
-    scoreKeeper.add('SPIKED', 300);
+    awardScore('SPIKED', 300);
     syncScoreHud();
     showToast('🔺 SPIKED! Police cruiser on its rims!');
   }
@@ -2032,6 +2049,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     cars: () => rubbleCars(),
     playerCar: () => (onFoot ? null : playerPhys),
     onCrash: (x, z, impact, mine) => {
+      if (mine && !autoDemo && !ended) activities.event('smash');
       if (impact > CRASH_EVENT_MIN) carFx.crash(x, z, impact);
       const here = onFoot ? player.position : car.position;
       if (mine || Math.hypot(x - here.x, z - here.z) < 60) audio.playImpact(Math.min(1, impact / 18));
@@ -2430,7 +2448,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     },
     onCameraShake: (amt) => shakeCamera(amt),
     onToast: (msg) => showToast(msg),
-    onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire, cause, hitY) => {
+    onPedHit: (ped, _stunSec, fatal, damage, knockPush, fromX, fromZ, isFire, cause, hitY, byPlayer = true) => {
       const cp = ped as SidewalkPed;
       // 6.9.0: how their ragdoll reacts if this puts them down.
       {
@@ -2439,7 +2457,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         pedKnockHints.set(cp, { cause: kc, fromX: fromX ?? at.x, fromZ: fromZ ?? at.z, hitY: hitY ?? 1.2, at: simTime });
       }
       // Knocking down or shooting a 911 witness caller immediately drops the phone call!
-      if (wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
+      if (byPlayer && wantedDirector.cancelWitnessIfPed(cp.id, cp.x, cp.z)) {
         showToast('📵 911 CALL DROPPED — stayed clean!');
       }
       const attackerPos = onFoot ? player.position : car.position;
@@ -2461,6 +2479,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       for (const ev of hitEvents) {
         if (ev.kind === 'weaponDrop') spawnDroppedLoot(ev.x, ev.z, ev.weapon as 'pistol' | 'smg', ev.cash);
       }
+      if (!byPlayer) return;
       if (cp.citizenId >= 0) {
         citizenMemory.note(cp.citizenId, res === 'ko' ? MEMORY_DELTA.hospital : MEMORY_DELTA.hurt, res === 'ko' ? F_HOSPITAL : F_HURT, sky.hour, true);
         if (res === 'ko') {
@@ -2476,6 +2495,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`🐍 ${cp.gangId.toUpperCase()} RESPECT ${gRes.respect} (${gRes.standing.toUpperCase()})`);
       }
       if (res === 'ko') {
+        activities.event('knockdown', 1, missionCast.tag(cp));
         pedAi?.emit('ragdoll', cp.x, cp.z, { isPlayerSource: true, sourceId: cp.id });
         const cashGain = Math.round((cp.suspect ? 150 : 25) * credMultiplier());
         cred += cashGain;
@@ -2483,13 +2503,13 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         lifeCash += cp.suspect ? 120 : 15;
         if (cp.suspect) {
           cp.suspect = false;
-          scoreKeeper.add('CITIZEN ARREST', 400);
+          awardScore('CITIZEN ARREST', 400);
           showToast('🏅 SUSPECT TAKEDOWN! +$120');
         }
         syncScoreHud();
       }
     },
-    onOfficerDamaged: (off, dmg, stunSec) => {
+    onOfficerDamaged: (off, dmg, stunSec, byPlayer = true) => {
       off.hp -= dmg;
       off.stunTimer = Math.max(off.stunTimer, stunSec);
       const ov = officerVisuals[off.id];
@@ -2509,13 +2529,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           ov.knockHint = { fromX: at.x, fromZ: at.z, cause, hitY: 1.25, at: simTime };
         }
         spawnDroppedLoot(off.x, off.z, off.isSwat ? 'smg' : 'pistol', 40);
+        if (!byPlayer) return;
         addHeat(1.0, true, 'Officer Down', 'copDown');
         const turfGain = gangDirector.onCopHurtOnTurf(classifyDistrictName(city.areaMap.lookup(off.x, off.z).name), 2);
         if (turfGain) {
           save.save({ gangRespect: gangDirector.exportRespect() });
           showToast(`🐍 +2 ${turfGain.gangName} RESPECT (${turfGain.respect})`);
         }
-        scoreKeeper.add('OFFICER DOWN', 350);
+        activities.event('knockdown');
+        awardScore('OFFICER DOWN', 350);
         const bonus = Math.round(150 * credMultiplier());
         cred += bonus;
         syncScoreHud();
@@ -2559,7 +2581,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         audio.playWeaponSfx('explosion');
         const bonus = Math.round(500 * credMultiplier());
         cred += bonus;
-        scoreKeeper.add('CHOPPER DOWN', 1200);
+        awardScore('CHOPPER DOWN', 1200);
         if (cred > save.data.bestCred) save.save({ bestCred: cred });
         syncScoreHud();
         policeForce.heli.hp = 220;
@@ -3918,7 +3940,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   function showDialogue(speaker: string, text: string, dur = 4.6): void {
     currentDialogue = { speaker, text, timer: dur };
     if (dialogueBarEl) {
-      dialogueBarEl.innerHTML = `<b>${speaker}:</b>${text}`;
+      const name = document.createElement('b');
+      name.textContent = speaker + ':';
+      dialogueBarEl.replaceChildren(name, ' ' + text);
       dialogueBarEl.style.display = 'block';
     }
   }
@@ -3949,15 +3973,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
 
   bus.on('delivery', ({ earned, totalCred, streak }) => {
     earnCash(Math.round(earned * 0.5));
-    scoreKeeper.add('DELIVERY', 400);
+    awardScore('DELIVERY', 400);
     if (totalCred > save.data.bestCred) save.save({ bestCred: totalCred, deliveries: save.data.deliveries + 1 });
     syncScoreHud();
     showToast(`+$${Math.round(earned * 0.5)} · +${earned} CRED · Drop #${streak} complete!`);
   });
   bus.on('stunt', (st) => {
     // The original's `score.award('stunt', points)` (all bonus, on the combo chain) under the jump's own label.
-    const pts = scoreKeeper.add(st.label, st.points);
-    chaosRun.addPoints(st.points);
+    const pts = awardScore(st.label, st.points);
     if (st.points >= BIG_STUNT_POINTS) fxOverlay.edgeFlash(BIG_STUNT_FLASH, 0.8);
     // The town talks about the big ones (original `townNews`: TALKED_ABOUT_STUNT 2000 points).
     if (st.points >= TALKED_ABOUT_STUNT) townNews.note('stunt', st.x, st.z);
@@ -4530,7 +4553,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     let bestTrafficD = 5.8;
     for (let i = 0; i < traffic.agents.length; i++) {
       const ag = traffic.agents[i];
-      if (ag.wrecked) continue;
+      if (ag.wrecked || missionCast.tag(ag)) continue;
       const d = Math.hypot(player.position.x - ag.x, player.position.z - ag.z);
       if (d < bestTrafficD) {
         bestTrafficD = d;
@@ -4553,6 +4576,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       applyArchetypeVehicle(stolenArch, ag.paintHex, { damage: ag.damage, wear: ag.wear });
       if (wasOccupied) {
         // A carjacked car is already running: its engine starts warm (1:1 original `carjack` event).
+        activities.event('carjack');
         carAudio.carjacked();
         ejectTrafficDriver(ag, true, false);
         addHeat(ag.isPolice ? 1.0 : 0.35, ag.isPolice, ag.isPolice ? 'Stolen Police Cruiser' : 'Carjacking', ag.isPolice ? 'copCarStolen' : 'carjack');
@@ -4746,6 +4770,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       showToast(`📞 JOB STARTED: ${job.title} — ${snap.stepText}`);
     },
     onStartFrenzy: (fz: MapFrenzyDef) => {
+      driftSeconds = 0;
       frenzyEngine.start(fz);
       if (fz.gift) weapons.refillAll();
       radioAudio.playSting('go');
@@ -6306,6 +6331,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           particles.burst({ x: ev.ped.x, y: 0.95, z: ev.ped.z, count: 10, speedMax: 6, colorStart: 0xffd26a, colorEnd: 0xff5c5c, additive: true });
           audio.playImpact(0.55);
           if (ev.carIndex === 0 && !onFoot) {
+            activities.event('hitAndRun');
+            if (ev.ko) activities.event('knockdown', 1, missionCast.tag(ev.ped));
             if (wantedDirector.cancelWitnessIfPed(ev.ped.id, ev.ped.x, ev.ped.z)) {
               showToast('📵 911 CALL DROPPED — stayed clean!');
             } else if (!ev.ped.suspect) {
@@ -6313,7 +6340,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               if (ev.ko) townNews.note('hitAndRun', ev.ped.x, ev.ped.z);
             } else {
               ev.ped.suspect = false;
-              scoreKeeper.add('CITIZEN ARREST', 400);
+              awardScore('CITIZEN ARREST', 400);
               cash += 120;
               lifeCash += 120;
               showToast('🏅 RAMMED FLEEING SUSPECT! +$120');
@@ -6424,7 +6451,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // PIT MANOEUVRE: a car the player knocked loose has now really slewed round (1:1 `PitCredit`, +250 more for police).
       for (const v of pitCredit.step((k) => pitSims.get(k) ?? { heading: 0, spin: 0 }, simTime, pitSpun)) {
         const cop = policeUnits.some((u) => u.phys === pitSims.get(v)) || (v as TrafficAgent).isPolice === true;
-        scoreKeeper.add('PIT MANOEUVRE', 250 + (cop ? PIT_COP_BONUS : 0));
+        awardScore('PIT MANOEUVRE', 250 + (cop ? PIT_COP_BONUS : 0));
         showToast(cop ? `🌀 PIT MANOEUVRE ON A CRUISER! +${250 + PIT_COP_BONUS}` : '🌀 PIT MANOEUVRE! +250');
         audio.playChime(4);
       }
@@ -6700,7 +6727,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
             car.group.position.copy(car.position);
             if (slot.role === 'roadblock' && col.impact > 5.5) {
               slot.role = 'pursuit';
-              scoreKeeper.add('ROADBLOCK BUSTED', 800);
+              awardScore('ROADBLOCK BUSTED', 800);
               awardStamp('roadblock-buster');
               showToast('🚧 ROADBLOCK SMASHED! +800');
             }
@@ -6824,7 +6851,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (!ownCar.wrecked && !playerPhys.airborne) {
           // Drifting fills the tank (spun out by a hit isn't a drift).
           const slip = playerPhys.spin > 0 ? 0 : Math.abs(lateralSpeed(playerPhys));
-          nitro.add(nitroDriftFill(slip, vehicleSpeed(playerPhys), dt));
+          const fill = nitroDriftFill(slip, vehicleSpeed(playerPhys), dt);
+          nitro.add(fill);
+          // Score sustained controlled slides in quarter-second intervals.
+          driftSeconds = fill > 0 ? driftSeconds + dt : 0;
+          if (driftSeconds >= 0.25) {
+            driftSeconds -= 0.25;
+            activities.event('drift', 50);
+          }
           // Near misses: shaving past traffic or police at speed.
           if (nearMisses.fast(playerPhys)) {
             let missed = 0;
@@ -6836,8 +6870,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               if (policeUnits[u].active && !slot.phys.damage.wrecked && nearMisses.check(playerPhys, slot, slot.phys, simTime)) missed++;
             }
             for (let m = 0; m < missed; m++) {
+              activities.event('nearMiss');
               nitro.add(NITRO_NEAR_MISS);
-              const pts = scoreKeeper.add('NEAR MISS', 100);
+              const pts = awardScore('NEAR MISS', 100);
               showToast(`💨 NEAR MISS +${pts}`);
             }
           }
@@ -6883,7 +6918,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
               particles.burst({ x: off.x, y: 1.0, z: off.z, count: 14, speedMax: 7, colorStart: 0xffd26a, colorEnd: 0xff4d4d, additive: true });
               audio.playImpact(0.75);
               addHeat(1.0, true, 'Officer Struck', 'copDown');
-              scoreKeeper.add('OFFICER DOWN', 350);
+              activities.event('hitAndRun');
+              activities.event('knockdown');
+              awardScore('OFFICER DOWN', 350);
             }
           }
         }
@@ -7188,7 +7225,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (wStep.allEvaded) {
           const bonus = Math.round(300 * credMultiplier());
           cred += bonus;
-          scoreKeeper.add('CLEAN GETAWAY', 600);
+          awardScore('CLEAN GETAWAY', 600);
           audio.playChime(6);
           showToast(`🕶️ EVADED POLICE! +${bonus} CRED`);
         } else {
@@ -7250,6 +7287,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
+      missionCast.sync(missionEngine, pPos.x, pPos.z, dt);
       const mRes = missionEngine.update(dt, pPos.x, pPos.z, !onFoot, currentCarArch, Math.floor(heat));
       if (mRes.completed) {
         if (!nightRun?.active && activeRaceIdx < 0 && !sideJobs.taxiActive && sideJobs.serviceRole === 'none') {
@@ -7420,7 +7458,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         showToast(`⚡ ${lcStep.started.title}${lcStep.started.reward > 0 ? ` (+$${lcStep.started.reward})` : ''}`);
       } else if (lcStep.resolved) {
         earnCash(lcStep.resolved.reward, lcStep.resolved.title);
-        scoreKeeper.add(lcStep.resolved.title, 500);
+        awardScore(lcStep.resolved.title, 500);
         radioAudio.playSting('pass');
         if (lcStep.resolved.fondnessPedId !== undefined) {
           const vp = crowd.pedestrians[lcStep.resolved.fondnessPedId];

@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Campaign objectives · 9.0.0-rc.31 · 0.95.1
+
+Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.
+
 ## Campaign transfer rehearsal · 9.0.0-rc.30 · 0.95.0
 
 The showcase now uses a separate copy of campaign progress. A replacement installed at the classic path copies the old wallet and four map saves once, keeping the source for rollback. Other installations retain separate profiles. In Curbside Studio, use Activities to edit existing jobs, dialogue, races, payphones, package locations and timed challenges.

@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.95.1] - 2026-12-20 — Campaign objectives
+
+Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.
+
 ## [0.95.0] - 2026-12-20 — Campaign transfer rehearsal
 
 The showcase now uses a separate copy of campaign progress. A replacement installed at the classic path copies the old wallet and four map saves once, keeping the source for rollback. Other installations retain separate profiles. In Curbside Studio, use Activities to edit existing jobs, dialogue, races, payphones, package locations and timed challenges.

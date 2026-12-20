@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.31
+
+### Campaign objectives
+
+Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.
+
 ## 9.0.0-rc.30
 
 ### Campaign transfer rehearsal

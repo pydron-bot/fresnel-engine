@@ -57,7 +57,8 @@ describe('Curbside multi-point objectives', () => {
     expect(game.getSnapshot()).toMatchObject({ progress: 0, goal: 6 });
     visit(192, -320);
     expect(game.getSnapshot()).toMatchObject({ progress: 1, targetPos: { x: 192, z: -192 } });
-    for (const [x, z] of step.points!.slice(1)) visit(x, z);
+    if (!Array.isArray(step.points)) throw new Error('Expected a route');
+    for (const [x, z] of step.points.slice(1)) visit(x, z);
     expect(game.passedIds.has(job.id)).toBe(true);
   });
 });

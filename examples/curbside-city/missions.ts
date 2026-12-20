@@ -9,12 +9,27 @@ export interface DialogueLine {
   text: string;
 }
 
+interface StartAction {
+  do: string;
+  tag?: string;
+  at?: string;
+  x?: number;
+  z?: number;
+  heading?: number;
+  archetype?: string;
+  paint?: string;
+}
+
 export interface MapJobStep {
   kind:
     | 'enter' | 'loseHeat' | 'mayhem' | 'knockOutAll' | 'pickup' | 'deliver'
     | 'destroy' | 'goto' | 'survive' | 'collect' | 'race' | 'knockOut';
   text?: string;
-  points?: [number, number][];
+  points?: [number, number][] | number;
+  tags?: string[];
+  near?: { x?: number; z?: number };
+  start?: StartAction[];
+  done?: StartAction[];
   at?: string | [number, number];
   x?: number;
   z?: number;
@@ -72,7 +87,8 @@ export interface MapContent {
 }
 
 export interface MissionProgressEvent {
-  type: 'knockdown' | 'wreck' | 'carjack' | 'nearMiss' | 'drift' | 'smash' | 'mayhem';
+  type: MapFrenzyDef['goal'] | 'mayhem';
+  tag?: string;
   amount?: number;
 }
 
@@ -108,6 +124,14 @@ export function resolveContentPlace(
   return fallback;
 }
 
+/** The map format uses points for both a route and a score threshold. */
+function stepGoal(step: MapJobStep): number {
+  if (step.kind === 'mayhem') return typeof step.points === 'number' ? step.points : step.target ?? 2500;
+  if (step.kind === 'survive') return step.seconds ?? 22;
+  if (step.kind === 'knockOut') return 1;
+  return step.tags?.length || step.target || 1;
+}
+
 /** Data-driven Mission Engine supporting all 31 Curbside jobs & all 12 step kinds! */
 export class MissionEngine {
   activeJob: MapJobDef | null = null;
@@ -115,6 +139,13 @@ export class MissionEngine {
   stepProgress = 0;
   stepTimer = 0;
   readonly passedIds: Set<string>;
+  private readonly actors = new Map<string, StartAction & { tag:string; x:number; z:number }>();
+  private changedTarget = false;
+
+  remainingActors() {
+    return [...this.actors.values()];
+  }
+
   private pending: [number, number][] = [];
   private readonly content: MapContent;
   private readonly fallbackPos: { x: number; z: number };
@@ -157,8 +188,17 @@ export class MissionEngine {
     this.stepProgress = 0;
     this.stepTimer = 0;
     const step = this.activeJob?.steps[index];
+    this.actors.clear();
+    this.changedTarget = false;
+    if (this.activeJob && (step?.kind === 'destroy' || step?.kind === 'knockOut' || step?.kind === 'knockOutAll')) {
+      const tags = step.tags ?? (step.tag ? [step.tag] : []);
+      for (const tag of tags) {
+        const action = this.findActor(tag);
+        if (action) this.actors.set(tag, action);
+      }
+    }
     // Copy the authored route so replaying a job always restores every point.
-    this.pending = (step?.kind === 'collect' || step?.kind === 'race') && step.points ? step.points.slice() : [];
+    this.pending = (step?.kind === 'collect' || step?.kind === 'race') && Array.isArray(step.points) ? step.points.slice() : [];
   }
 
   getSnapshot(): ActiveMissionSnapshot | null {
@@ -167,12 +207,12 @@ export class MissionEngine {
     if (!step) return null;
     const targetPos = this.resolveStepPos(step);
     const stepText = step.text ?? step.kind.toUpperCase();
-    const goal = this.pending.length ? this.pending.length + this.stepProgress : step.target ?? (step.kind === 'mayhem' ? 2500 : step.kind === 'survive' ? (step.seconds ?? 25) : 1);
+    const goal = this.pending.length ? this.pending.length + this.stepProgress : stepGoal(step);
     return {
       job: this.activeJob,
       stepIdx: this.stepIdx,
       stepText,
-      goalText: this.pending.length ? `${stepText} · ${this.stepProgress}/${goal}` : stepText,
+      goalText: this.pending.length || ['mayhem', 'destroy', 'knockOutAll'].includes(step.kind) ? `${stepText} · ${this.stepProgress}/${goal}` : stepText,
       targetPos,
       progress: this.stepProgress,
       goal,
@@ -181,10 +221,25 @@ export class MissionEngine {
     };
   }
 
+  private findActor(tag: string) {
+    if (!this.activeJob) return;
+    for (let i = this.stepIdx; i >= 0; i--) {
+      const step = this.activeJob.steps[i];
+      const spawn = (a: StartAction) => a.tag === tag && (a.do === 'spawnPed' || a.do === 'spawnCar');
+      const actor = (i < this.stepIdx && step.done?.find(spawn)) || step.start?.find(spawn);
+      if (!actor) continue;
+      const pos = actor.at ? resolveContentPlace(actor.at, this.content, this.fallbackPos) : actor;
+      if (pos.x !== undefined && pos.z !== undefined) return { ...actor, tag, x: pos.x, z: pos.z };
+    }
+  }
+
   private resolveStepPos(step: MapJobStep): { x: number; z: number } | null {
     if (this.pending.length) return { x: this.pending[0][0], z: this.pending[0][1] };
     if (typeof step.x === 'number' && typeof step.z === 'number') return { x: step.x, z: step.z };
     if (step.at) return resolveContentPlace(step.at, this.content, this.fallbackPos);
+    if (step.near?.x !== undefined && step.near.z !== undefined) return { x: step.near.x, z: step.near.z };
+    const actor = this.actors.values().next().value ?? (step.tag && this.findActor(step.tag));
+    if (actor) return { x: actor.x, z: actor.z };
     if (step.kind === 'loseHeat' || step.kind === 'survive' || step.kind === 'mayhem') return null;
     // Synthesize a deterministic objective point on the map for targetless spawn steps
     const hash = (this.activeJob?.id.length ?? 1) * 37 + this.stepIdx * 71;
@@ -198,8 +253,14 @@ export class MissionEngine {
     const step = this.activeJob.steps[this.stepIdx];
     if (!step) return;
     if (step.kind === 'mayhem' && ev.type === 'mayhem') this.stepProgress += ev.amount ?? 100;
-    if ((step.kind === 'knockOut' || step.kind === 'knockOutAll') && ev.type === 'knockdown') this.stepProgress += ev.amount ?? 1;
-    if (step.kind === 'destroy' && ev.type === 'wreck') this.stepProgress += ev.amount ?? 1;
+    if (((step.kind === 'knockOut' || step.kind === 'knockOutAll') && ev.type === 'knockdown') ||
+        (step.kind === 'destroy' && ev.type === 'wreck')) {
+      if (this.actors.size) {
+        if (!ev.tag || !this.actors.delete(ev.tag)) return;
+        this.changedTarget = true;
+        this.stepProgress++;
+      } else if (this.stepProgress < stepGoal(step)) this.stepProgress += ev.amount ?? 1;
+    }
   }
 
   /** Step active mission; returns `{ completed, reward, outro }` when job finishes! */
@@ -255,18 +316,20 @@ export class MissionEngine {
       }
       case 'survive':
         this.stepProgress = this.stepTimer;
-        if (this.stepTimer >= (step.seconds ?? 22)) done = true;
+        if (this.stepTimer >= stepGoal(step)) done = true;
         break;
       case 'mayhem':
-        if (this.stepProgress >= (step.target ?? 2500)) done = true;
-        break;
       case 'knockOut':
       case 'knockOutAll':
       case 'destroy':
-        if (this.stepProgress >= (step.target ?? 3)) done = true;
+        if (this.stepProgress >= stepGoal(step)) done = true;
         break;
     }
 
+    if (!done && this.changedTarget) {
+      this.changedTarget = false;
+      return { stepAdvanced: false, objectiveAdvanced: true };
+    }
     if (!done) return { stepAdvanced: false };
 
     this.beginStep(this.stepIdx + 1);
@@ -302,7 +365,7 @@ export class FrenzyEngine {
 
   record(goal: MapFrenzyDef['goal'], amount = 1): { passed?: { def: MapFrenzyDef; payout: number } } {
     if (!this.active || this.active.goal !== goal) return {};
-    this.progress += amount;
+    this.progress = goal === 'combo' ? Math.max(this.progress, amount) : this.progress + amount;
     if (this.progress >= this.active.target) {
       const def = this.active;
       const first = !this.passedIds.has(def.id);
@@ -354,6 +417,29 @@ export class ChaosRunEngine {
       return { finished: { score: this.score, medal, bonusCash } };
     }
     return {};
+  }
+}
+
+/** Feed the live objectives once per gameplay event. A score award may
+ * advance Mayhem, the best combo level and the timed Chaos score together. */
+export class ActivityProgress {
+  constructor(
+    private readonly jobs: MissionEngine,
+    private readonly frenzies: FrenzyEngine,
+    private readonly chaos: ChaosRunEngine,
+    private readonly onPass: (def: MapFrenzyDef, payout: number) => void,
+  ) {}
+
+  score(points: number, multiplier: number) {
+    this.jobs.recordEvent({ type: 'mayhem', amount: points });
+    this.chaos.addPoints(points);
+    this.event('combo', multiplier);
+  }
+
+  event(type: MapFrenzyDef['goal'], amount = 1, tag?: string) {
+    if (type === 'knockdown' || type === 'wreck') this.jobs.recordEvent({ type, amount, tag });
+    const { passed } = this.frenzies.record(type, amount);
+    if (passed) this.onPass(passed.def, passed.payout);
   }
 }
 

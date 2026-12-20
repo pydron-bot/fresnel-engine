@@ -233,9 +233,10 @@ export interface CombatContext {
     cause?: PedHitCause,
     /** 6.9.0: where a shot struck (height above the ground, m), if a shot. */
     hitY?: number,
+    byPlayer?: boolean,
   ) => void;
   onPoliceDamaged?: (unit: CombatPoliceTarget, dmg: number, pos: THREE.Vector3) => void;
-  onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number) => void;
+  onOfficerDamaged?: (officer: CombatOfficerTarget, dmg: number, stunSec: number, byPlayer?: boolean) => void;
   onTrafficDamaged?: (agent: TrafficAgent, dmg: number, impactSpeed?: number) => void;
   onHeliDamaged?: (dmg: number) => void;
   /**
@@ -1400,7 +1401,7 @@ export class CurbsideWeapons {
       if (d < radius) {
         hitSomething = true;
         const dmg = blastFalloff(d, radius, b.pedDamage);
-        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, x, z, false, 'blast');
+        this.ctx.onPedHit?.(p, 5.0, dmg > 50, dmg, 4.8 * (1 - d / radius) + 1.5, x, z, false, 'blast', undefined, byPlayer);
       }
     }
     let hitPolice = false;
@@ -1411,7 +1412,7 @@ export class CurbsideWeapons {
         if (d < radius) {
           hitSomething = true;
           hitPolice = true;
-          this.ctx.onOfficerDamaged?.(off, blastFalloff(d, radius, b.pedDamage), 3.0);
+          this.ctx.onOfficerDamaged?.(off, blastFalloff(d, radius, b.pedDamage), 3.0, byPlayer);
         }
       }
     }

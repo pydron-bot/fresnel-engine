@@ -1,4 +1,6 @@
-# Curbside 0.95.0 · Campaign transfer rehearsal
+# Curbside 0.95.1 · Campaign objectives
+
+Live driving and combat events advance job and frenzy counters. Named objectives reserve nearby actors from the existing pools, follow the remaining targets on GPS and reject unrelated events. Combo challenges use the highest chain. Chaos Run receives score awards once.
 
 The showcase now uses a separate copy of campaign progress. A replacement installed at the classic path copies the old wallet and four map saves once, keeping the source for rollback. Other installations retain separate profiles. In Curbside Studio, use Activities to edit existing jobs, dialogue, races, payphones, package locations and timed challenges.
 
@@ -249,3 +251,22 @@ npm test -- tests/nightCircuit.test.ts tests/curbsideWorkshop.test.ts tests/curb
 ```
 
 The region tests sample lane centres at five-metre intervals, verify one-way turns, bridge clearance over water and gate rules, and check replay framing. The browser test drives the start of each contract, injects arrivals and checks progression. Gold times are initial targets and still need full timed drives on hardware. The water test moves the player offshore, applies lethal damage and waits for the hospital timer. It checks both the physical position and the visible character offset, walks a metre and returns from the sea without dying. The contract test drives the first stretch before injecting gate positions into the simulation. It checks the results panel, unlock, reload and free drive. Unit tests verify every gate against the shipped road graph and exercise failures, guardrails on imported replays, the speed requirement, replay rewards and the articulated crowd path. Use an actual phone to check sustained frame rate, heat, input comfort and home-screen installation.
+
+## Campaign checks in 0.95.1
+
+[Edit City](https://deeek.org/fresnel-engine/studio/curbside.html?map=city) and open Activities. See the [Studio walkthrough](curbside-studio.md) for a reward and race example. Studio drafts and game progress are local to the browser. Read the [upgrade and recovery notes](curbside-standalone.md) before switching installation paths.
+
+The game distinguishes route points from score thresholds. A vehicle or character objective reads its tags and spawn coordinates from the job. Each target counts once, in any order. If another car destroys a target, the game can stage it again. Mayhem uses points, a combo uses the highest multiplier reached, and a timed drift counts 50 points per quarter second of controlled sliding.
+
+Run from the engine root with Node 24. The browser checks use an isolated Chromium profile.
+
+```sh
+npx vitest run tests/curbsideCampaign.test.ts tests/curbsideMissionPoints.test.ts tests/pursuitClearance.test.ts
+npm run build:demo
+xvfb-run -a npm run test:curbside:campaign
+BACKEND=webgl xvfb-run -a npm run test:curbside:campaign
+```
+
+The simulation checks all 31 jobs twice and all 15 frenzies, including payouts, wrong targets, duplicates and replay. The browser takes two jobs through the payphone UI and injects damage into real actors. It checks that the wrong wreck earns no mission credit, the limo objective saves, and both wardens can be completed in reverse order.
+
+For these objectives the game stages stationary targets from the live actor pools. It prefers the requested vehicle model and uses an available substitute if the pool lacks it. This does not cover the original moving convoy choreography, every scripted action, or driving every route without assistance. Before replacing classic Curbside, test complete playthroughs, sustained frame pacing on a real iPhone, background and resume, and offline installation and save recovery on that device.
