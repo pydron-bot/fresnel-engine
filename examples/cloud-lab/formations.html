@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <title>Cloud generator · Fresnel</title>
+    <link rel="stylesheet" href="./formations.css" />
+  </head>
+  <body>
+    <header>
+      <a href="./index.html" aria-label="Back to Cloud Lab"
+        ><svg viewBox="0 0 24 24"><path d="m14 5-7 7 7 7" /></svg> Cloud Lab</a
+      >
+      <button id="tune" aria-expanded="false" aria-controls="panel">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 7h4m5 0h7M4 17h7m5 0h4" />
+          <circle cx="10.5" cy="7" r="2.5" />
+          <circle cx="13.5" cy="17" r="2.5" />
+        </svg>
+        Adjust
+      </button>
+    </header>
+    <aside id="panel" hidden>
+      <div class="line"><strong>Formation</strong><button id="close" aria-label="Close settings">×</button></div>
+      <label>Seed<input type="number" min="0" max="4294967295" id="seed" /></label>
+      <label
+        >Light<select id="light">
+          <option value="gold">Golden hour</option>
+          <option value="day">Midday</option>
+          <option value="rim">Silver lining</option>
+          <option value="dusk">Afterglow</option>
+        </select></label
+      >
+      <div id="sliders"></div>
+      <label
+        >Quality<select id="quality">
+          <option value="phone">Phone</option>
+          <option value="balanced">Balanced</option>
+          <option value="fine">Fine</option>
+        </select></label
+      >
+      <div class="line"><button id="copy">Copy link</button><button id="photo">Scene PNG</button></div>
+      <button id="cutout">Transparent PNG</button>
+      <p id="meter"></p>
+    </aside>
+    <p id="status" role="status">Shaping cloud…</p>
+    <footer>
+      <div class="bar">
+        <select id="shape" aria-label="Cloud shape">
+          <option value="cumulus">Cumulus</option>
+          <option value="anvil">Anvil</option>
+          <option value="supercell">Supercell</option>
+          <option value="lenticular">Lenticular</option>
+        </select>
+        <button id="next" title="Generate another seed" aria-label="Generate another seed">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="3" rx="4" width="18" height="18" />
+            <path stroke-width="3.5" d="M8 8h0m4 4h0m4 4h0" /></svg
+          ><span>New seed</span>
+        </button>
+        <button id="flight" aria-pressed="false">Fly through</button>
+        <button id="pause" aria-label="Pause motion">
+          <svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 6v12m8-12v12" /></svg>
+        </button>
+      </div>
+    </footer>
+    <script type="module" src="./formations.ts"></script>
+  </body>
+</html>

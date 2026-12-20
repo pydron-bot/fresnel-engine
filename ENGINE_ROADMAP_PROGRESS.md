@@ -4,6 +4,11 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Cloud generator · 9.0.0-rc.5
+
+- [Generate a cloud](https://deeek.org/fresnel-engine/cloud-lab/formations.html) or [fly through weather](https://deeek.org/fresnel-engine/cloud-lab/index.html?tour=1). The generator runs on the same sky and post pipeline as games. [Integration, budgets and limitations](docs/cloud-formations.md).
+- Follow-up work includes device measurements, continuous storm evolution, wet weather interaction and integrating local formations with world reflections.
+
 ## TETHER flagship · 0.27–0.31
 
 [Dock lighting and weapon handling](https://deeek.org/fresnel-engine/tethered/index.html?map=nightfall) · [Movement course](https://deeek.org/fresnel-engine/tethered/index.html?drill=course) · [Rift Crossing](https://deeek.org/fresnel-engine/tethered/index.html?map=rift) · [Host Quick Play](docs/roadmap/tether-quick.md)

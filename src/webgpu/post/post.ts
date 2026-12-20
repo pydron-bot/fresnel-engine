@@ -33,6 +33,7 @@ import { LateLayerPassNode, type LateLayer } from './lateLayer';
 import { VolShadow, VolumetricLightNode, volumetricFull, type VolUniforms } from './volumetric';
 import { CLOUD_BASE, CLOUD_SKY_DEPTH, VolumetricCloudsNode, type CloudSystem } from '../sky/clouds';
 import { campfireSmokeMarch, FroxelFogNode, type FroxelUniforms, type TerrainShadowMap } from '../sky/froxels';
+import { FormationNode } from '../sky/formation';
 import { FarFogNode } from '../sky/farFog';
 import { TERRAIN_HALF, TERRAIN_SIZE } from '../terrain/terrainLod';
 import { RestirDiNode, type ExtraLights } from '../lighting/advancedLights';
@@ -1217,6 +1218,18 @@ export function buildPost(
     })();
   }
 
+  const formation = final && clouds?.formation
+    ? own(new FormationNode(clouds.formation, clouds, flatPreDepth ?? depthOf(), { projInv: uProjInv, camWorld: uCamWorld, camPos: uCamPos }, !!flatPreDepth))
+    : null;
+  if (formation) {
+    const background = color;
+    color = Fn(() => {
+      const cell = (formation as N).toVar();
+      const over = background.rgb.mul(cell.a).add(cell.rgb);
+      return vec4(mix(over, background.rgb, uUnderWater), background.a);
+    })();
+  }
+
   // ---- volumetric light: when Froxel Fog is also active (Ultra), fold VolShadow sun-shaft visibility directly into
   // FroxelFogNode (eliminating 3 redundant half-res VolumetricLightNode passes + double-fogging!). Keep standalone
   // VolumetricLightNode whenever froxelFog is off or Show → history length is being inspected.
@@ -1746,7 +1759,7 @@ export function buildPost(
   return {
     pipeline,
     scenePass,
-    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
+    get nodes() { return { prePass, ssr: ssrNode ?? ssrRefinedNode, ao: aoNode, gi: giNode, vrs: vrsNode, dof: cinDofNode, localTone: localToneNode, fsr: fsrNode, taa: taaNode, taau: taauNode, bloom: thresholdBloom, energyBloom: energyBloomNode, vol: volNode, volShadow, clouds: cloudsNode, formation, froxel: froxelNode, farFog: farFogNode, renderOutput, vec4, vec3, float }; },
     update(f) {
       uProj.value.copy(camera.projectionMatrix);
       uViewMat.value.copy(camera.matrixWorldInverse);
@@ -1878,6 +1891,7 @@ export function buildPost(
           runPrePassDepthZero(renderer);
           contactNode?.render(renderer);
           cloudsNode?.render(renderer);
+          formation?.render(renderer);
           farFogNode?.render(renderer);
           godRaysNode?.render(renderer);
           restirNode?.render(renderer);

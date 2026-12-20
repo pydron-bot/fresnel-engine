@@ -20,7 +20,7 @@
  *      • High-altitude `7.5 km` feathery **cirrus** ice-crystal layer catching bright white midday light and
  *        rose-gold / magenta sunset alpenglow behind the 3D cumulus deck.
  *  - **C3 — Checkerboard march + temporal reprojection:**
- *      • Resolves at 0.75× screen size into a ping-pong history (direction reprojection, 3×3 neighbourhood clamp).
+ *      • Resolves at 0.75× screen size into a ping-pong history (opacity-weighted inverse distance and wind reprojection, 3×3 neighbourhood clamp).
  *        6.11 marched 1 pixel of each 2×2 block per frame (0.375× rays); 6.12 marches 1 of each 4×4 block
  *        (0.1875×, Horizon's amortisation) except near or inside the deck (`CloudQuality.block`).
  *  - **C4/C5 — Cloud shadow map & reflection integration:**
@@ -38,7 +38,7 @@ import type { LateLayer } from '../post/lateLayer';
 import { bakeOnce } from '../core/bakeOnce';
 import {
   abs, acos, asin, Break, cameraPosition, clamp, cos, dot, exp, float, floor, Fn, fract, getViewPosition, If, length, Loop, max, min, mix,
-  normalize, positionLocal, positionWorld, pow, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
+  normalize, outputStruct, positionLocal, positionWorld, pow, property, screenUV, select, sin, smoothstep, sqrt, texture, texture3DLevel, uniform,
   vec2, vec3, vec4,
 } from 'three/tsl';
 import { blueNoiseNode } from '../core/bluenoise';
@@ -345,6 +345,19 @@ function bakeWeatherMapUncached(): THREE.DataTexture {
   return tex;
 }
 
+// Offset needed at 5% intervals to give the requested *mean weather mask* over the tile before 3D
+// shaping. Invert mean(clamp(1.25 * max(R, 0.62 * G) + offset)) by bisection on the baked 8-bit texels.
+// Keep the contrast between lanes and banks, and move all calibration work outside the ray march.
+const COVERAGE_OFFSETS = [
+  -1.25, -0.9675, -0.8448, -0.7511, -0.6712, -0.6000, -0.5343, -0.4731, -0.4147, -0.3581,
+  -0.3027, -0.2483, -0.1905, -0.1316, -0.0683, 0.0005, 0.0770, 0.1664, 0.2788, 0.4438, 1,
+];
+function coverageOffset(coverage: number): number {
+  const f = clamp01(coverage) * (COVERAGE_OFFSETS.length - 1);
+  const i = Math.min(Math.floor(f), COVERAGE_OFFSETS.length - 2);
+  return THREE.MathUtils.lerp(COVERAGE_OFFSETS[i], COVERAGE_OFFSETS[i + 1], f - i);
+}
+
 /** Bake 256² tileable wind-streaked feathery ice-crystal cirrus texture (R = sweeping streaks, G = fine mare's tails). */
 function bakeCirrusMap(): THREE.DataTexture {
   return bakeOnce('clouds-cirrus', () => bakeCirrusMapUncached());
@@ -405,12 +418,23 @@ const raySphere = (ro: N, rd: N, radius: N): N => {
   return select(ok, vec2(b.negate().sub(s), b.negate().add(s)), vec2(-1, -1));
 };
 
+// Exit above the camera when inside the shell, enter below it when outside. For downward
+// rays inside the shell the entry is negative: never sample the exit across the planet.
+function cirrusDistance(ro: N, rd: N): N {
+  const hit = raySphere(ro, rd, float(R_EARTH + CIRRUS_ALT)).toVar();
+  return select(rd.y.greaterThan(0), hit.y, hit.x);
+}
+
 // ---------------------------------------------------------------- shared uniforms & system
 
 export interface CloudUniforms {
   time: N;
   wind: N;
   coverage: N;
+  /** Calibrated weather-map offsets for low and middle decks. */
+  coverageBias: N;
+  /** Projected altitude and effective thickness of the alto shadow tap (metres). */
+  midShadow: N;
   type: N;
   density: N;
   silver: N;
@@ -441,6 +465,7 @@ export interface CloudUniforms {
   /** 1 = distance LOD (detail fade, longer far steps). */
   lodOn: N;
   /** 6.13 low deck: height-profile thickness (m), macro shape tile (m), detail strength (1 = 6.11), tower amount. */
+  lowOn: N;
   lowT: N;
   lowScale: N;
   lowDetail: N;
@@ -598,13 +623,16 @@ export const CLOUD_TYPES: Record<string, CloudTypeLook> = {
 };
 
 export interface CloudSystem {
+  /** Optional local cell. Invalidate the pipeline after attaching or detaching. */
+  formation?: import('./formation').CloudFormation;
   uniforms: CloudUniforms;
   shapeTex: THREE.Data3DTexture;
   detailTex: THREE.Data3DTexture;
   weatherTex: THREE.DataTexture;
   cirrusTex: THREE.DataTexture;
   shadowTexture: THREE.Texture;
-  /** Sun light map (6.12): 512×1024 RGBA16F, top half = optical depth to the deck top at slices 0–3, bottom 4–7. */
+  /** Sun light map (512×1024 RGBA16F). Top = low-deck optical depths 0–3, bottom = 4–6 plus the
+   * terrain shadow from the mid deck. Slice 7 at the low deck's top is identically zero and implicit. */
   lightMapTexture: THREE.Texture;
   /** Cost controls; mutate freely (see {@link CloudQuality}). */
   quality: CloudQuality;
@@ -633,7 +661,7 @@ export interface CloudSystem {
    * the 6.12 distance LOD of the detail erosion when `quality.lod` is on. */
   sampleDensity(p: N, withDetail: boolean, dist?: N): N;
   /** Evaluate high-altitude 7.5 km feathery ice-crystal cirrus layer along `(ro, rd)`. */
-  sampleCirrus(ro: N, rd: N): N;
+  sampleCirrus(ro: N, rd: N, distance?: N): N;
   /** Update uniforms, storm lightning, and refresh the 256² top-down cloud shadow map when needed. */
   update(
     renderer: THREE.WebGPURenderer,
@@ -709,6 +737,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     time: uniform(0),
     wind: uniform(1),
     coverage: uniform(0.48),
+    coverageBias: uniform(new THREE.Vector2(coverageOffset(0.48), coverageOffset(0))),
+    midShadow: uniform(new THREE.Vector2()),
     type: uniform(0.72),
     density: uniform(1.25),
     silver: uniform(1.25),
@@ -732,6 +762,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     lightMapOn: uniform(0),
     lightMapCenter: uniform(new THREE.Vector2(0, 0)),
     lodOn: uniform(0),
+    lowOn: uniform(1),
     lowT: uniform(CLOUD_TOP - CLOUD_BASE),
     lowScale: uniform(6400),
     lowDetail: uniform(1),
@@ -782,14 +813,17 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
 
     // Cohesive cloud banks separated by clear sky lanes + anvil spread near tower tops.
     const covBase = max(weather.r, weather.g.mul(0.62));
-    const covCtrl = clamp(L.coverage.mul(1.36).sub(0.14).add(covBase.sub(0.42).mul(0.95)), 0, 1).toVar();
+    const offset = L.index === 0 ? u.coverageBias.x : u.coverageBias.y;
+    const covCtrl = clamp(covBase.mul(1.25).add(offset), 0, 1).toVar();
     const cType = clamp(mix(weather.b, L.type, 0.80), 0, 1).toVar();
 
     // Crisp flat condensation base (LCL) + rounded dome by cloud type (stratus → cumulonimbus), in metres (6.13).
     const typeTop = mix(float(0.32), float(0.98), cType).mul(T);
     let cellTop: N = typeTop;
     let domeStart: N = float(0.58);
-    let covAdd: N = smoothstep(T.mul(0.64), T.mul(0.90), hm).mul(smoothstep(0.58, 1.0, cType)).mul(0.28);
+    // The upper dome may broaden existing cells. Only explicitly enabled towers can create a new one.
+    let covAdd: N = smoothstep(T.mul(0.64), T.mul(0.90), hm).mul(smoothstep(0.58, 1.0, cType))
+      .mul(0.28).mul(smoothstep(0, 0.35, covCtrl));
     let towerBand: N = null;
     if (L.towering) {
       // 6.13 cumulonimbus: where the weather map's upper-layer channel is high, cells tower to the deck top with a
@@ -907,18 +941,18 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
    * filaments), 6.13 cirrocumulus (small grains in ripples, "mackerel sky") and cirrostratus (a thin milky veil with
    * the 22° ice-crystal halo round the sun: red inner edge, bluish outer).
    */
-  const sampleCirrus = (ro: N, rd: N): N => Fn(() => {
+  const sampleCirrus = (ro: N, rd: N, distance?: N): N => Fn(() => {
     const res = vec4(0, 0, 0, 0).toVar();
     const anyHigh = u.cirrus.add(u.cirrocumulus).add(u.cirrostratus);
-    If(anyHigh.greaterThan(0.01).and(rd.y.greaterThan(0.015)), () => {
-      const tCir = raySphere(ro, rd, float(R_EARTH + CIRRUS_ALT)).y;
+    const tCir = distance ?? cirrusDistance(ro, rd).toVar();
+    If(anyHigh.greaterThan(0.01).and(tCir.greaterThan(0)).and(abs(rd.y).greaterThan(0.015)), () => {
       const pCir = ro.add(rd.mul(tCir));
       const drift = u.time.mul(u.wind.mul(12.0).add(4.0));
       const cUv1 = pCir.xz.sub(vec2(0.82, 0.57).mul(drift)).div(20000.0).add(0.5);
       const cUv2 = pCir.xz.sub(vec2(0.74, 0.67).mul(drift.mul(1.3))).div(9200.0).add(vec2(0.31, 0.67));
       const s1 = cirrusNode.sample(cUv1).level(float(0)).toVar();
       const s2 = cirrusNode.sample(cUv2).level(float(0));
-      const horizFade = smoothstep(0.015, 0.16, rd.y).toVar();
+      const horizFade = smoothstep(0.015, 0.16, abs(rd.y)).toVar();
       const cosT = max(dot(rd, u.sunDir), 0).toVar();
       const sunUp = smoothstep(-0.08, 0.14, u.sunDir.y).mul(float(1).sub(u.night)).toVar();
       const halo = pow(cosT, 5.0).mul(0.65).add(pow(cosT, 22.0).mul(1.15)).mul(u.silver.mul(0.65));
@@ -992,6 +1026,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
   const driftNode = (): N => u.time.mul(u.wind.mul(16.0).add(5.0));
   const sunYN = (): N => max(u.sunDir.y, LM_MIN_SUN_Y);
 
+  // Project through the core of the alto deck, correcting for Earth's curvature so distant
+  // samples stay inside the cell. Shared by the detailed terrain shadow and its far field.
+  const midTerrainOD = (xz: N, sunY: N): N => {
+    const height = u.midShadow.x.sub(dot(xz, xz).div(2.0 * R_EARTH));
+    const dm = sampleLayerDensity(vec3(xz.x, height, xz.y), false, undefined, MID);
+    return dm.mul(min(u.midShadow.y.div(sunY), float(450.0)));
+  };
+
   const lightMapMat = new THREE.NodeMaterial();
   lightMapMat.name = 'clouds: sun light map build';
   lightMapMat.fragmentNode = Fn(() => {
@@ -1007,22 +1049,25 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const segLen = thick.div(7 * SUB).toVar(); // vertical metres per sample
     const ds = segLen.div(sunY).toVar(); // metres along the sun ray per sample
     // Integrate each of the 7 slabs between the 8 slice heights (k/7), then sum from the top down.
-    const seg: N[] = [];
-    for (let s = 0; s < 7; s++) {
-      const acc = float(0).toVar();
-      Loop(SUB, ({ i }: { i: N }) => {
-        const dh = float(s * SUB).add(float(i)).add(0.5).mul(segLen);
-        const pxz = q.add(sunXZ.mul(dh));
-        const a = u.baseAlt.add(dh);
-        const p = vec3(pxz.x, a.sub(dot(pxz, pxz).div(2.0 * R_EARTH)), pxz.y);
-        acc.addAssign(sampleDensity(p, false).mul(ds));
-      });
-      seg.push(acc);
-    }
-    const od: N[] = new Array(8);
-    od[7] = float(0);
-    for (let k = 6; k >= 0; k--) od[k] = od[k + 1].add(seg[k]).toVar();
-    return select(bottom, vec4(od[4], od[5], od[6], od[7]), vec4(od[0], od[1], od[2], od[3]));
+    const od: N[] = Array.from({ length: 7 }, () => float(0).toVar());
+    If(u.lowOn.greaterThan(0.5), () => {
+      for (let s = 6; s >= 0; s--) {
+        Loop(SUB, ({ i }: { i: N }) => {
+          const dh = float(s * SUB).add(float(i)).add(0.5).mul(segLen);
+          const pxz = q.add(sunXZ.mul(dh));
+          const a = u.baseAlt.add(dh);
+          const p = vec3(pxz.x, a.sub(dot(pxz, pxz).div(2.0 * R_EARTH)), pxz.y);
+          od[s].addAssign(sampleDensity(p, false).mul(ds));
+        });
+        if (s < 6) od[s].addAssign(od[s + 1]);
+      }
+    });
+    const midOD = float(0).toVar();
+    If(bottom.and(u.midOn.greaterThan(0.5)), () => {
+      const projected = q.add(sunXZ.mul(u.midShadow.x.sub(u.baseAlt))).toVar();
+      midOD.assign(midTerrainOD(projected, sunY));
+    });
+    return select(bottom, vec4(od[4], od[5], od[6], midOD), vec4(od[0], od[1], od[2], od[3]));
   })();
   let lightMapBuilds = 0;
 
@@ -1034,7 +1079,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const f = clamp(h, 0, 1).mul(7.0);
     const wa = max(float(1).sub(abs(vec4(f).sub(vec4(0, 1, 2, 3)))), vec4(0));
     const wb = max(float(1).sub(abs(vec4(f).sub(vec4(4, 5, 6, 7)))), vec4(0));
-    return dot(a, wa).add(dot(b, wb));
+    return dot(a, wa).add(dot(b.xyz, wb.xyz));
   };
 
   // ---- 6.13: 2D cloud distance field for empty-space skipping. Per texel of a 512² map (same span and drifted
@@ -1069,7 +1114,10 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       return occ.greaterThan(0.0002);
     };
     const pix = suv.mul(SDF_RES);
-    const lowSeed = select(occupied(LOW, 16), pix, vec2(SDF_FAR, SDF_FAR)).toVar();
+    const lowSeed = vec2(SDF_FAR, SDF_FAR).toVar();
+    If(u.lowOn.greaterThan(0.5), () => {
+      lowSeed.assign(select(occupied(LOW, 16), pix, vec2(SDF_FAR, SDF_FAR)));
+    });
     const midSeed = vec2(SDF_FAR, SDF_FAR).toVar();
     If(u.midOn.greaterThan(0.5), () => {
       midSeed.assign(select(occupied(MID, 8), pix, vec2(SDF_FAR, SDF_FAR)));
@@ -1184,14 +1232,14 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       sunOD.mulAssign(0.42);
     });
     // 6.13: the mid deck shades the low one (altostratus dims the cumulus under it): one tap where the sun ray
-    // crosses the mid deck's middle, weighted by the slant path through it.
+    // crosses the cell core, weighted by the effective slant path through the profile.
     If(u.midOn.greaterThan(0.5), () => {
       const sunY = max(u.sunDir.y, 0.1);
-      const dAlt = u.midBase.add(u.midTop).mul(0.5).sub(pNow.y);
+      const dAlt = u.midShadow.x.sub(pNow.y);
       If(dAlt.greaterThan(0), () => {
         const tap = pNow.add(u.sunDir.mul(dAlt.div(sunY)));
-        const path = min(u.midTop.sub(u.midBase).div(sunY), float(3000.0));
-        sunOD.addAssign(sampleLayerDensity(tap, false, undefined, MID).mul(path).mul(0.42 * 0.6));
+        const path = min(u.midShadow.y.div(sunY), float(1800.0));
+        sunOD.addAssign(sampleLayerDensity(tap, false, undefined, MID).mul(path).mul(0.42));
       });
     });
     return sunOD;
@@ -1226,15 +1274,16 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
     const projDist = midAlt.div(sunY);
     const cx = wx.add(u.sunDir.x.mul(projDist));
     const cz = wz.add(u.sunDir.z.mul(projDist));
-    const d0 = sampleDensity(vec3(cx, mix(u.baseAlt, u.topAlt, 0.22), cz), false);
-    const d1 = sampleDensity(vec3(cx.add(u.sunDir.x.mul(260.0)), mix(u.baseAlt, u.topAlt, 0.52), cz.add(u.sunDir.z.mul(260.0))), false);
-    const optical = d0.add(d1).mul(220.0).toVar();
-    // 6.13: the mid deck's shadow too (one tap at its middle).
+    const optical = float(0).toVar();
+    If(u.lowOn.greaterThan(0.5), () => {
+      const d0 = sampleDensity(vec3(cx, mix(u.baseAlt, u.topAlt, 0.22), cz), false);
+      const d1 = sampleDensity(vec3(cx.add(u.sunDir.x.mul(260.0)), mix(u.baseAlt, u.topAlt, 0.52), cz.add(u.sunDir.z.mul(260.0))), false);
+      optical.assign(d0.add(d1).mul(220.0));
+    });
+    // A geometric midpoint falls above every Altostratus cell. Project through the core.
     If(u.midOn.greaterThan(0.5), () => {
-      const midMid = u.midBase.add(u.midTop).mul(0.5);
-      const pd = midMid.div(sunY);
-      const dm = sampleLayerDensity(vec3(wx.add(u.sunDir.x.mul(pd)), midMid, wz.add(u.sunDir.z.mul(pd))), false, undefined, MID);
-      optical.addAssign(dm.mul(min(u.midTop.sub(u.midBase), float(900.0))).mul(0.5));
+      const projected = vec2(wx, wz).add(u.sunDir.xz.mul(u.midShadow.x.div(sunY))).toVar();
+      optical.addAssign(midTerrainOD(projected, sunY));
     });
     const trans = mix(float(0.36), float(1.0), exp(optical.negate()));
     const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
@@ -1326,7 +1375,9 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const p1 = hgPhase(cosT, float(0.38)).mul(12.56637).toVar();
       const scat = vec3(0).toVar();
       const trans = float(1).toVar();
-      probeMarch(ro, rd, LOW, SKY_PROBE_STEPS, scat, trans, p0, p1, sunUp);
+      If(u.lowOn.greaterThan(0.5), () => {
+        probeMarch(ro, rd, LOW, SKY_PROBE_STEPS, scat, trans, p0, p1, sunUp);
+      });
       If(u.midOn.greaterThan(0.5), () => {
         probeMarch(ro, rd, MID, 3, scat, trans, p0, p1, sunUp);
       });
@@ -1377,9 +1428,12 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
         const inMap = uvm.x.greaterThan(0.004).and(uvm.y.greaterThan(0.004)).and(uvm.x.lessThan(0.996)).and(uvm.y.lessThan(0.996))
           .and(thick.lessThan(4600.0)).and(u.sunDir.y.greaterThan(0.1));
         If(inMap, () => {
-          const od = lightMapOd(uvm, float(0));
+          const vy = clamp(uvm.y, 1.0 / LM_RES, 1.0 - 1.0 / LM_RES).mul(0.5);
+          const lowOD = lightMapNode.sample(vec2(uvm.x, vy)).level(float(0)).r;
+          const midOD = lightMapNode.sample(vec2(uvm.x, vy.add(0.5))).level(float(0)).a;
+          const od = lowOD.mul(0.35).add(midOD);
           const sunFade = smoothstep(-0.02, 0.12, u.sunDir.y).mul(float(1).sub(u.night));
-          far.assign(mix(float(1), mix(float(0.36), float(1.0), exp(od.mul(-0.35))), sunFade));
+          far.assign(mix(float(1), mix(float(0.36), float(1.0), exp(od.negate())), sunFade));
         });
       });
       out.assign(mix(far, s, edge));
@@ -1412,22 +1466,27 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const trans = float(1).toVar();
       const scat = vec3(0).toVar();
       const thick = max(u.topAlt.sub(u.baseAlt), float(600.0));
-      Loop(10, ({ i }: { i: N }) => {
-        const t = t0.add(float(i).add(0.5).mul(stepL));
-        const p = ro.add(rd.mul(t));
-        const d = sampleDensity(p, false).toVar();
-        If(d.greaterThan(0.0005), () => {
-          const sunD = sampleDensity(p.add(u.sunDir.mul(440.0)), false).mul(460.0);
-          const ms = exp(sunD.negate().mul(1.2)).mul(p0.mul(0.85))
-            .add(exp(sunD.negate().mul(0.36)).mul(p1.mul(0.62)))
-            .add(exp(sunD.negate().mul(0.12)).mul(0.34));
-          const hFrac = clamp(p.y.sub(u.baseAlt).div(thick), 0, 1);
-          const amb = mix(u.skyShadow, u.skyTop.mul(0.82).add(u.skyHoriz.mul(0.28)), smoothstep(0.0, 0.78, hFrac));
-          const lum = u.sunCol.mul(ms).mul(mix(float(0.15), float(1.45), sunUp)).add(amb.mul(0.72));
-          const segT = exp(d.mul(stepL).negate());
-          scat.addAssign(trans.mul(lum).mul(float(1).sub(segT)));
-          trans.mulAssign(segT);
+      If(u.lowOn.greaterThan(0.5), () => {
+        Loop(10, ({ i }: { i: N }) => {
+          const t = t0.add(float(i).add(0.5).mul(stepL));
+          const p = ro.add(rd.mul(t));
+          const d = sampleDensity(p, false).toVar();
+          If(d.greaterThan(0.0005), () => {
+            const sunD = sampleDensity(p.add(u.sunDir.mul(440.0)), false).mul(460.0);
+            const ms = exp(sunD.negate().mul(1.2)).mul(p0.mul(0.85))
+              .add(exp(sunD.negate().mul(0.36)).mul(p1.mul(0.62)))
+              .add(exp(sunD.negate().mul(0.12)).mul(0.34));
+            const hFrac = clamp(p.y.sub(u.baseAlt).div(thick), 0, 1);
+            const amb = mix(u.skyShadow, u.skyTop.mul(0.82).add(u.skyHoriz.mul(0.28)), smoothstep(0.0, 0.78, hFrac));
+            const lum = u.sunCol.mul(ms).mul(mix(float(0.15), float(1.45), sunUp)).add(amb.mul(0.72));
+            const segT = exp(d.mul(stepL).negate());
+            scat.addAssign(trans.mul(lum).mul(float(1).sub(segT)));
+            trans.mulAssign(segT);
+          });
         });
+      });
+      If(u.midOn.greaterThan(0.5), () => {
+        probeMarch(ro, rd, MID, 3, scat, trans, p0, p1, sunUp);
       });
       // Include high-altitude cirrus streaks in lake & probe reflections!
       const cir = sampleCirrus(ro, rd);
@@ -1495,18 +1554,42 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       const layerDepth = opts.depth ?? 1550 + opts.type * 1950;
       const towering = Math.max(0, Math.min(1, opts.towering ?? 0));
       const towerDepth = towering > 0.01 ? Math.max(layerDepth, (opts.towerTop ?? 10500) - baseAlt) : layerDepth;
+      const m = opts.mid;
+      const midDepth = m ? m.depth ?? 500 + m.type * 1300 : 0;
+      // An editor can hold the clock between frames. The timed refresh cannot catch edits then.
+      const pausedEdit = time === u.time.value && (
+        opts.coverage !== u.coverage.value || opts.type !== u.type.value || (opts.density ?? 1.25) !== u.density.value ||
+        baseAlt !== u.baseAlt.value || layerDepth !== u.lowT.value || towering !== u.towering.value ||
+        baseAlt + towerDepth !== u.topAlt.value || (opts.scale ?? 6400) !== u.lowScale.value ||
+        !sunDir.equals(u.sunDir.value) || wind !== u.wind.value || rain !== u.rain.value ||
+        (!!m && (m.coverage !== u.midCoverage.value || m.type !== u.midType.value || (m.density ?? 1) !== u.midDensity.value ||
+          (m.altitude ?? 4200) !== u.midBase.value || midDepth !== u.midT.value || (m.scale ?? 2400) !== u.midScale.value))
+      );
       u.lowT.value = layerDepth;
       u.lowScale.value = opts.scale ?? 6400;
       u.lowDetail.value = opts.detail ?? 1;
       u.towering.value = towering;
-      const m = opts.mid;
+      const lowOn = opts.volumetric && (opts.coverage > 0.005 || towering > 0.01);
       const midOn = !!m && m.coverage > 0.01 && opts.volumetric;
+      u.coverageBias.value.set(coverageOffset(lowOn ? opts.coverage : 0), coverageOffset(midOn ? m.coverage : 0));
+      // A layer switch must not wait for the timed update or blend a vanished deck into the probes.
+      const switched = lowOn !== !!u.lowOn.value || midOn !== !!u.midOn.value;
+      if (switched || pausedEdit) {
+        lmValid = false;
+        probeValid = false;
+      }
+      u.lowOn.value = lowOn ? 1 : 0;
       u.midOn.value = midOn ? 1 : 0;
       if (m) {
-        const midDepth = m.depth ?? 500 + m.type * 1300;
         u.midBase.value = m.altitude ?? 4200;
         u.midTop.value = u.midBase.value + midDepth;
         u.midT.value = midDepth;
+        // Evaluate the same profile as the march at mean weather type 0.5. Its dome starts at 58%
+        // of cell height. Integrating the smoothstep ramps gives 79% of that height less the LCL.
+        const profile = Math.max(midDepth, 300);
+        const floorHeight = 0.05 * profile;
+        const ceiling = 0.79 * profile * (0.32 + 0.66 * clamp01(0.1 + 0.8 * m.type));
+        u.midShadow.value.set(u.midBase.value + (floorHeight + ceiling) * 0.5, ceiling - floorHeight);
         u.midCoverage.value = m.coverage;
         u.midType.value = m.type;
         u.midDensity.value = m.density ?? 1;
@@ -1531,14 +1614,15 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       u.topAlt.value = baseAlt + towerDepth;
       u.phaseMode.value = opts.phase === 'RDR2' ? 1 : opts.phase === 'Ghost' ? 2 : opts.phase === 'Dual-lobe HG' ? 3 : 0;
       u.noiseMode.value = opts.noise === 'Perlin-Worley' ? 1 : 0;
-      u.shadowsOn.value = opts.volumetric && opts.shadows ? 1 : 0;
+      const shadowsWereOn = !!u.shadowsOn.value;
+      u.shadowsOn.value = (lowOn || midOn) && opts.shadows ? 1 : 0;
       u.lodOn.value = quality.lod ? 1 : 0;
 
       // 6.12 sun light map: (re)build when anything the density field or the sun ray depends on has moved, or the
       // camera's drifted position has wandered a quarter span from the map centre. Wind and time need no rebuild (the
       // map lives in drifted coordinates); while a slider is dragged it rebuilds at most every 0.1 s.
-      const useMap = opts.volumetric && quality.lightMap;
-      const useSdf = opts.volumetric && quality.skip;
+      const useMap = (lowOn || midOn) && quality.lightMap;
+      const useSdf = (lowOn || midOn) && quality.skip;
       if (useMap !== lmWasMap || useSdf !== lmWasSdf) { lmValid = false; lmWasMap = useMap; lmWasSdf = useSdf; }
       if (useMap || useSdf) {
         const drift = time * (wind * 16 + 5);
@@ -1554,7 +1638,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
           Math.abs(baseAlt - key[7]) > 1 || u.noiseMode.value !== key[8] ||
           Math.abs(layerDepth - key[9]) > 1 || Math.abs(towering - key[10]) > 0.002 || Math.abs(towerDepth - key[11]) > 1 ||
           u.lowScale.value !== key[12] || u.lowDetail.value !== key[13] ||
-          (useSdf && (u.midOn.value !== key[14] || u.midBase.value !== key[15] || u.midTop.value !== key[16] ||
+          u.midOn.value !== key[14] || (midOn && (u.midBase.value !== key[15] || u.midTop.value !== key[16] ||
             Math.abs(u.midCoverage.value - key[17]) > 0.002 || Math.abs(u.midType.value - key[18]) > 0.002 ||
             u.midScale.value !== key[19] || Math.abs(u.midDensity.value - key[20]) > 0.002));
         if (changed && (!lmValid || moved || time - lmLastBuild > 0.1 || time < lmLastBuild)) {
@@ -1651,8 +1735,8 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       }
 
       // Refresh the 256² cloud shadow map at ~15 Hz (or immediately on parameter/sun changes) — zero scene draws.
-      const needShadow = opts.volumetric && opts.shadows && (
-        time - lastShadowUpdate > 0.066 ||
+      const needShadow = opts.volumetric && opts.shadows && (switched || lowOn || midOn) && (
+        switched || pausedEdit || !shadowsWereOn || time < lastShadowUpdate || time - lastShadowUpdate > 0.066 ||
         Math.abs(opts.coverage - lastShadowCov) > 0.005 ||
         Math.abs(opts.type - lastShadowType) > 0.005 ||
         Math.abs(baseAlt - lastShadowAlt) > 10 ||
@@ -1678,7 +1762,7 @@ export function buildCloudSystem(scene: THREE.Scene): CloudSystem {
       }
 
       // 6.25 sky irradiance probes: ~10 Hz, grid snapped to whole probes round the camera (history reprojected).
-      const probesOn = opts.volumetric && quality.skyProbes !== false;
+      const probesOn = (lowOn || midOn) && quality.skyProbes !== false;
       if (!probesOn) probeValid = false;
       const cam = camera.position;
       if (probesOn && (!probeValid || time - probeLast > SKY_PROBE_PERIOD || time < probeLast)) {
@@ -1761,8 +1845,9 @@ export interface CloudPostUniforms {
 }
 
 /**
- * Quarter-resolution (`W/4 × H/4`) checkerboard volumetric cloud march resolved into a half-resolution
- * (`W/2 × H/2`) ping-pong temporal reprojection target.
+ * Checkerboard volumetric cloud march resolved into a 0.75× ping-pong target. Each 2×2 or 4×4
+ * block contributes one ray per frame. A second attachment stores per-ray inverse distances
+ * for wind and parallax correction, with a separate channel for high ice clouds.
  * Outputs `vec4(inScatterRgb, transmittance)` — or a step-cost heat map when `debugCost` is enabled.
  */
 export class VolumetricCloudsNode extends THREE.TempNode {
@@ -1774,6 +1859,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
   private readonly marchMat = new THREE.NodeMaterial();
   private readonly resolveMat = new THREE.NodeMaterial();
   private readonly marchTex: N;
+  private readonly parallaxTex: N;
   private readonly histTex: N;
   private readonly outTex: N;
   /** Outside samplers of the resolved clouds (`sampleOutput`), kept on the current history target. */
@@ -1787,6 +1873,15 @@ export class VolumetricCloudsNode extends THREE.TempNode {
   private readonly uBlock = uniform(2);
   private readonly uFresh = uniform(0.24);
   private readonly uSkyMask = uniform(0);
+  /** Distance travelled along WIND_DIR between marches (volumetric decks, cirrus), metres. */
+  private readonly uDriftDelta = uniform(new THREE.Vector2());
+  private readonly lastDrift = new THREE.Vector2();
+  private readonly lastPos = new THREE.Vector3();
+  private readonly lastSun = new THREE.Vector3();
+  private readonly look = new THREE.Quaternion();
+  private readonly lastLook = new THREE.Quaternion();
+  private readonly lastScale = new THREE.Vector2();
+  private readonly changes: [source: N, threshold: number, previous: number][];
   private readonly tmpV = new THREE.Vector3();
   private cur = 0;
   private frameIdx = 0;
@@ -1806,26 +1901,81 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     private readonly depthZero = false,
   ) {
     super('vec4');
-    const makeRt = (name: string) => {
-      const rt = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+    const makeRt = (name: string, count = 1) => {
+      const rt = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, count });
       rt.texture.minFilter = rt.texture.magFilter = THREE.LinearFilter;
       rt.texture.generateMipmaps = false;
       rt.texture.name = name;
       return rt;
     };
-    this.marchRT = makeRt('clouds: quarter march');
+    this.marchRT = makeRt('clouds: quarter march', 2);
+    const parallax = this.marchRT.textures[1];
+    parallax.name = 'clouds: inverse distance';
+    parallax.format = THREE.RGFormat;
+    parallax.minFilter = parallax.magFilter = THREE.LinearFilter;
+    parallax.generateMipmaps = false;
+    this.parallaxTex = texture(parallax, screenUV);
     this.histRTs = [makeRt('clouds: history A'), makeRt('clouds: history B')];
     this.marchTex = texture(this.marchRT.texture, screenUV);
     this.histTex = texture(this.histRTs[0].texture, screenUV);
     this.outTex = texture(this.histRTs[0].texture, screenUV);
     this.uDebugCost.value = debugCost ? 1 : 0;
+    // Invalidate on abrupt edits while allowing gradual transitions. Keep snapshots per view, since
+    // several views may use the same weather at different rates.
+    const u = clouds.uniforms;
+    this.changes = [
+      [u.enabled, 0, 0], [u.midOn, 0, 0], [u.phaseMode, 0, 0], [u.noiseMode, 0, 0], [u.lightMapOn, 0, 0],
+      [u.lodOn, 0, 0], [u.sdfOn, 0, 0], [u.time, 0.5, 0], [u.rain, 0.15, 0], [u.night, 0.12, 0],
+      [u.coverage, 0.08, 0], [u.type, 0.1, 0], [u.density, 0.2, 0], [u.towering, 0.1, 0],
+      [u.baseAlt, 80, 0], [u.topAlt, 160, 0], [u.lowT, 100, 0], [u.lowScale, 100, 0], [u.lowDetail, 0.2, 0],
+      [u.midCoverage, 0.08, 0], [u.midType, 0.1, 0], [u.midDensity, 0.2, 0], [u.midBase, 80, 0],
+      [u.midTop, 160, 0], [u.midScale, 100, 0], [u.midDetail, 0.2, 0],
+      [u.cirrus, 0.1, 0], [u.cirrocumulus, 0.1, 0], [u.cirrostratus, 0.1, 0], [u.silver, 0.2, 0],
+    ];
     this.updateBeforeType = depthZero ? THREE.NodeUpdateType.NONE : THREE.NodeUpdateType.FRAME;
     if (depthZero) this.buildMaterials();
   }
 
-  reset(): void { this.uValid.value = 0; }
+  reset(): void {
+    this.uValid.value = 0;
+    this.frameIdx = 0;
+  }
 
-  /** Execute quarter-res march + half-res temporal resolve at nesting depth 0 (called from post.render()). */
+  /** Detect a cut before reusing a checkerboard sample. Small motions are handled per pixel in the resolve. */
+  private prepareHistory(block: number, skyMask: boolean): void {
+    const u = this.clouds.uniforms;
+    const pos = this.pu.camPos.value as THREE.Vector3;
+    const proj = (this.pu.projInv.value as THREE.Matrix4).elements;
+    this.look.setFromRotationMatrix(this.pu.camWorld.value);
+    // Both sampling functions use ABSOLUTE time × speed. Differencing the two offsets handles
+    // wind slider edits and frozen clocks as well as a conventional fixed-speed animation.
+    const drift = u.time.value * (u.wind.value * 16 + 5);
+    const cirrus = u.time.value * (u.wind.value * 12 + 4);
+    const delta = this.uDriftDelta.value.set(drift, cirrus).sub(this.lastDrift);
+    let cut = this.uValid.value === 0 || block !== this.lastBlock || skyMask !== (this.uSkyMask.value > 0.5)
+      || pos.distanceToSquared(this.lastPos) > 128 * 128
+      || Math.abs(this.look.dot(this.lastLook)) < Math.cos(Math.PI / 16) // rotation over 22.5° including roll
+      || Math.abs(proj[0] - this.lastScale.x) > 0.2 * this.lastScale.x
+      || Math.abs(proj[5] - this.lastScale.y) > 0.2 * this.lastScale.y
+      || this.lastSun.distanceToSquared(u.sunDir.value) > 0.12 * 0.12
+      || Math.abs(delta.x) > 64 || Math.abs(delta.y) > 64;
+    for (const entry of this.changes) {
+      const value = entry[0].value;
+      if (Math.abs(value - entry[2]) > entry[1]) cut = true;
+      entry[2] = value;
+    }
+    if (cut) {
+      this.reset();
+      delta.set(0, 0);
+      this.historyRestarts++;
+    }
+    this.lastDrift.set(drift, cirrus);
+    this.lastPos.copy(pos);
+    this.lastScale.set(proj[0], proj[5]);
+    this.lastLook.copy(this.look);
+    this.lastSun.copy(u.sunDir.value);
+  }
+
   /** Whether any of the view frustum's corner rays points above the horizon (from the post chain's camera uniforms). */
   private skyInView(): boolean {
     const projInv = this.pu.projInv.value as THREE.Matrix4;
@@ -1843,13 +1993,15 @@ export class VolumetricCloudsNode extends THREE.TempNode {
   /** Frames the passes ran / were skipped (no sky in view) — diagnostics. */
   marchedFrames = 0;
   skippedFrames = 0;
+  /** Marched frames seeded from current rays alone, including the first frame. */
+  historyRestarts = 0;
   /** The block size (2 or 4) of the last marched frame. */
   lastBlock = 2;
 
   render(renderer: THREE.Renderer): void {
     if (!this.built) this.buildMaterials();
     renderer.getDrawingBufferSize(this.size);
-    // Sharper 0.75× resolve with 2×2 checkerboard march (0.375×) = 2.25× crisper cauliflower edges!
+    // 0.75× resolve with a 0.375× or 0.1875× sparse march.
     const hw = Math.max(2, Math.round(this.size.x * 0.75));
     const hh = Math.max(2, Math.round(this.size.y * 0.75));
     const q = this.clouds.quality;
@@ -1898,6 +2050,7 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       this.marchRT.setSize(qw, qh);
       this.uQuarterTexel.value.set(1 / qw, 1 / qh);
     }
+    this.prepareHistory(block, q.skyMask);
     this.uBlock.value = block;
     this.lastBlock = block;
     this.uSkyMask.value = q.skyMask ? 1 : 0;
@@ -1916,12 +2069,12 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     this.marchedFrames++;
 
     renderer.autoClear = false;
-    // Pass 1: quarter-resolution checkerboard volumetric march (1/16th of full-screen pixels).
+    // Pass 1: one ray per checkerboard block.
     cloudQuad.material = this.marchMat;
     renderer.setRenderTarget(this.marchRT);
     cloudQuad.render(renderer);
 
-    // Pass 2: half-resolution temporal reprojection & checkerboard fill.
+    // Pass 2: temporal reprojection & checkerboard fill.
     const prev = this.cur, next = 1 - this.cur;
     this.histTex.value = this.histRTs[prev].texture;
     cloudQuad.material = this.resolveMat;
@@ -1959,8 +2112,11 @@ export class VolumetricCloudsNode extends THREE.TempNode {
     this.built = true;
     const u = this.clouds.uniforms;
 
-    // ---- Pass 1: quarter-res checkerboard ray-march (56 adaptive steps + 6-tap light cone + 3-octave MS + cirrus)
-    this.marchMat.fragmentNode = Fn(() => {
+    // ---- Pass 1: sparse checkerboard ray-march (56 adaptive steps + 6-tap light cone + 3-octave MS + cirrus)
+    // RG16F, at sparse march resolution only. Store the two wind fields' contributions to
+    // inverse distance (km⁻¹). Both are zero for empty sky, which reprojects by rotation alone.
+    const parallax = property('vec2');
+    const march = Fn(() => {
       // Rotate the sub-pixel offset across the 2×2 (or 4×4, 6.12) block in resolve-res space.
       const qCoord = floor(screenUV.div(this.uQuarterTexel));
       const hCoord = qCoord.mul(this.uBlock).add(this.uSubOffset).add(0.5);
@@ -2011,8 +2167,10 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       const bowRgb = vec3(bowR, bowG, bowB);
       const bow = mix(vec3(dot(bowRgb, vec3(0.333))), bowRgb, 0.55).mul(u.cloudbow).mul(sunUp).toVar();
 
-      interface Acc { scat: N; trans: N; start: N }
-      const newAcc = (): Acc => ({ scat: vec3(0).toVar(), trans: float(1).toVar(), start: float(1.0e9).toVar() });
+      interface Acc { scat: N; trans: N; distance: N }
+      const newAcc = (): Acc => ({
+        scat: vec3(0).toVar(), trans: float(1).toVar(), distance: float(0).toVar(),
+      });
 
       /** March one deck between its shells into `acc` (its own transmittance; composited front to back below). */
       const marchLayer = (L: CloudLayer, STEPS: number, acc: Acc): void => {
@@ -2041,7 +2199,6 @@ export class VolumetricCloudsNode extends THREE.TempNode {
           const marchLen = tEnd.sub(tStart).toVar();
 
           If(marchLen.greaterThan(25.0), () => {
-            acc.start.assign(tStart);
             const scat = acc.scat, trans = acc.trans;
             const weightedDist = float(0).toVar();
             const weightSum = float(0).toVar();
@@ -2185,7 +2342,8 @@ export class VolumetricCloudsNode extends THREE.TempNode {
 
             // Gentle aerial perspective at transmittance-weighted cloud depth so distant clouds blend softly at horizon
             // while overhead & mid-sky clouds stay vivid and crisp!
-            const avgDist = weightedDist.div(max(weightSum, 1e-4));
+            acc.distance.assign(weightedDist.div(max(weightSum, 1e-4)));
+            const avgDist = acc.distance;
             const aerial = float(1).sub(exp(avgDist.negate().mul(0.000032))).mul(0.76);
             const horizonTint = mix(u.skyHoriz, u.skyTop, clamp(rd.y.mul(2.8), 0, 1));
             const opacity = float(1).sub(trans);
@@ -2205,18 +2363,37 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       If(u.coverage.greaterThan(0.005).or(u.towering.greaterThan(0.01)), () => { marchLayer(LOW, 56, low); });
       If(u.midOn.greaterThan(0.5), () => { marchLayer(MID, 28, mid); });
 
-      // The decks never overlap along a ray: composite the nearer one over the farther one.
-      const lowFirst = low.start.lessThanEqual(mid.start);
-      const scat = select(lowFirst, low.scat.add(mid.scat.mul(low.trans)), mid.scat.add(low.scat.mul(mid.trans))).toVar();
-      const trans = low.trans.mul(mid.trans).toVar();
-
-      // Composite the high layer (cirrus family, 7.6 km) behind the volumetric decks.
-      If(isSky.and(trans.greaterThan(0.02)), () => {
-        const cir = this.clouds.sampleCirrus(ro, rd);
-        scat.addAssign(cir.rgb.mul(trans));
-        trans.mulAssign(float(1).sub(cir.a));
+      // The ice sheet can sit in front of terrain or either deck when descending from high altitude.
+      // Use the visible depth of each deck (an anvil can reach above the ice), then attenuate each
+      // premultiplied term by the layers closer to the eye. Equal depths are ordered low, mid, ice.
+      const cirDist = float(0).toVar();
+      const cir = vec4(0).toVar();
+      If(u.cirrus.add(u.cirrocumulus).add(u.cirrostratus).greaterThan(0.01), () => {
+        const hit = cirrusDistance(ro, rd).toVar();
+        If(hit.greaterThan(0).and(hit.lessThan(maxSceneDist)), () => {
+          cirDist.assign(hit);
+          cir.assign(this.clouds.sampleCirrus(ro, rd, hit));
+        });
       });
+      const lowFirst = low.distance.lessThanEqual(mid.distance);
+      const lowBeforeIce = low.distance.lessThanEqual(cirDist);
+      const midBeforeIce = mid.distance.lessThanEqual(cirDist);
+      const cirTrans = float(1).sub(cir.a);
+      const lowWeight = select(lowFirst, float(1), mid.trans).mul(select(lowBeforeIce, float(1), cirTrans)).toVar();
+      const midWeight = select(lowFirst, low.trans, float(1)).mul(select(midBeforeIce, float(1), cirTrans)).toVar();
+      const cirWeight = select(lowBeforeIce, low.trans, float(1)).mul(select(midBeforeIce, mid.trans, float(1))).toVar();
+      const lowAlpha = float(1).sub(low.trans).mul(lowWeight);
+      const midAlpha = float(1).sub(mid.trans).mul(midWeight);
+      const cirAlpha = cir.a.mul(cirWeight);
+      const scat = low.scat.mul(lowWeight).add(mid.scat.mul(midWeight)).add(cir.rgb.mul(cirWeight)).toVar();
+      const trans = low.trans.mul(mid.trans).mul(cirTrans).toVar();
 
+      // The visible layers move at different angular rates. Weight each by the opacity that
+      // reaches the eye, suppressing unstable motion from almost transparent samples.
+      const lowParallax = lowAlpha.div(max(low.distance, 14));
+      const midParallax = midAlpha.div(max(mid.distance, 14));
+      const cirParallax = cirAlpha.div(max(cirDist, 14));
+      parallax.assign(vec2(lowParallax.add(midParallax), cirParallax).mul(1000).div(max(float(1).sub(trans), 0.02)));
       const finalOut = vec4(scat, trans).toVar();
       If(this.uDebugCost.greaterThan(0.5), () => {
         const costNorm = clamp(stepCost.div(52.0), 0, 1).toVar();
@@ -2230,14 +2407,15 @@ export class VolumetricCloudsNode extends THREE.TempNode {
       });
       return finalOut;
     })();
+    this.marchMat.fragmentNode = outputStruct(march, parallax);
     this.marchMat.needsUpdate = true;
 
-    // ---- Pass 2: half-res temporal checkerboard resolve (direction-based reprojection + 3×3 variance clamp)
+    // ---- Pass 2: temporal checkerboard resolve (depth- and wind-aware reprojection + 3×3 neighbourhood clamp)
     this.resolveMat.fragmentNode = Fn(() => {
       const puv = screenUV;
       const out = vec4(0, 0, 0, 1).toVar();
       // 6.12 sky mask: a pixel covered by scene geometry never shows a cloud (the composite only draws them over sky
-      // pixels unless the camera is in the deck): skip its 10 fetches.
+      // pixels unless the camera is in the deck): skip its neighbourhood and history fetches.
       const covered = this.uSkyMask.greaterThan(0.5)
         .and(this.depthTex.sample(puv).r.lessThan(CLOUD_SKY_DEPTH))
         .and(this.pu.camPos.y.lessThan(u.baseAlt.sub(120.0)));
@@ -2250,9 +2428,18 @@ export class VolumetricCloudsNode extends THREE.TempNode {
         const qUv = blk.add(0.5).mul(this.uQuarterTexel);
         const cur = this.marchTex.sample(qUv).toVar();
 
-        const vp = getViewPosition(puv, float(0.9999), this.pu.projInv);
-        const wp = this.pu.camWorld.mul(vec4(vp, 1)).xyz;
-        const pc = this.prevViewProj.mul(vec4(wp, 1)).toVar();
+        // Reconstruct at the sparse grid's actual phase, so a cut or newly revealed region gets
+        // a smooth estimate instead of the same colour stamped across a whole 4×4 block.
+        const rayUv = pix.sub(this.uSubOffset).div(this.uBlock).add(0.5).mul(this.uQuarterTexel).toVar();
+        const inv = this.parallaxTex.sample(rayUv).rg.mul(0.001).toVar(); // m⁻¹
+        const invDist = inv.x.add(inv.y).toVar();
+        const moved = dot(inv, this.uDriftDelta);
+        const vp = getViewPosition(puv, float(0.5), this.pu.projInv);
+        const rd = normalize(this.pu.camWorld.mul(vec4(vp, 0)).xyz);
+        // Project (camera + ray * distance − wind) divided by distance in homogeneous
+        // coordinates. No synthetic sky depth, no near/far dependence or division by zero.
+        const wp = this.pu.camPos.mul(invDist).add(rd).sub(vec3(WIND_DIR.x, 0, WIND_DIR.y).mul(moved));
+        const pc = this.prevViewProj.mul(vec4(wp, invDist)).toVar();
         const ndc = pc.xy.div(max(pc.w, 1e-4));
         const prevUv = vec2(ndc.x.mul(0.5).add(0.5), float(0.5).sub(ndc.y.mul(0.5))).toVar();
         const inside = this.uValid.greaterThan(0.5).and(pc.w.greaterThan(0))
@@ -2270,13 +2457,14 @@ export class VolumetricCloudsNode extends THREE.TempNode {
         }
         const histRaw = this.histTex.sample(clamp(prevUv, 0.001, 0.999));
         const hist = clamp(histRaw, mn, mx).toVar();
-        out.assign(cur);
         If(this.uDebugCost.lessThan(0.5).and(inside), () => {
           If(isFresh, () => {
             out.assign(mix(hist, cur, this.uFresh));
           }).Else(() => {
             out.assign(hist);
           });
+        }).Else(() => {
+          out.assign(this.marchTex.sample(rayUv).level(float(0)));
         });
       });
       return out;

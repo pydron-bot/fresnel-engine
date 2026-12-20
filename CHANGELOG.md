@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.5
+
+### Cloud generator
+- Generate, orbit and fly through four seeded formations in Cloud Lab. Adjust the light, wind and erosion and save a PNG or a repeatable link.
+- Use [CloudFormation](docs/cloud-formations.md) in a GameSky scene. The optional local volume shares the sky’s sun and clips against scene depth.
+- World decks now calibrate coverage against the weather tile, project thin mid-level shadows and reproject using cloud distance and wind. Cirrus is visible from above.
+
 ## 9.0.0-rc.4
 
 ### Shared playback, mobile detail and recovery

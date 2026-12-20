@@ -77,6 +77,7 @@ export default defineConfig({
         signoff: resolve(__dirname, 'examples/signoff/index.html'),
         starter: resolve(__dirname, 'examples/gpu-starter/index.html'),
         renderlab: resolve(__dirname, 'examples/render-lab/index.html'),
+        formations: resolve(__dirname, 'examples/cloud-lab/formations.html'),
         cloudlab: resolve(__dirname, 'examples/cloud-lab/index.html'),
         curbsideUi: resolve(__dirname, 'examples/curbside-ui/index.html'),
         curbsideFrontDoor: resolve(__dirname, 'examples/curbside-front-door/index.html'),
