@@ -1,5 +1,11 @@
 # Changelog
 
+## 9.0.0-rc.30
+
+### Campaign transfer rehearsal
+
+The showcase now uses a separate copy of campaign progress. A replacement installed at the classic path copies the old wallet and four map saves once, keeping the source for rollback. Other installations retain separate profiles. In Curbside Studio, use Activities to edit existing jobs, dialogue, races, payphones, package locations and timed challenges.
+
 ## 9.0.0-rc.29
 
 ### Battery saver

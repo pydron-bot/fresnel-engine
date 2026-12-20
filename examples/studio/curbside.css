@@ -228,3 +228,21 @@ i {
   height: 150px;
   cursor: grab;
 }
+#activities > select,
+#activities textarea {
+  width: 100%;
+  margin-bottom: 7px;
+}
+#activities textarea {
+  font: inherit;
+  color: inherit;
+  background: #1b2b38;
+  border-radius: 8px;
+  padding: 8px;
+}
+#activities button {
+  margin: 5px 4px 0 0;
+}
+#tabs button {
+  padding: 5px;
+}

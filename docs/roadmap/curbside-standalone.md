@@ -55,11 +55,23 @@ Use HTTPS or loopback, redirect bare directories to their trailing slash, serve 
 
 The [Chromium check](../../scripts/curbside-offline.mjs) validates installation metadata, the cache inventory, root and nested scopes, versioned asset requests and offline driving with the HTTP cache cleared and server refusing file requests. It also downloads a campaign backup and verifies editing, undo, slot persistence and an isolated test drive offline. Set `CURBSIDE_DIST` to test another directory. Use `CURBSIDE_GPU=1` with a Vulkan-capable display for GPU-assisted Chromium. Physical iPhone performance and the OS-level home-screen flow still need device testing.
 
+## Upgrade rehearsal in 0.95.0
+
+The showcase now copies earlier shared saves to its own profile. A future replacement at exactly `/curbside/` on the same origin can also copy the shared wallet, the four maps and preferences stored with a campaign. An existing destination campaign wins. Original records remain available for rollback. Later progress stays in the new profile, so export a backup before changing versions. Independent installations such as `/fresnel-engine/curbside/` use separate saves. For those, use campaign export and import.
+
+After `npm run build:demo`, point the following test at a classic Pages build. If you leave out `CURBSIDE_LEGACY_DIST`, the script builds a temporary copy of the installed checkout at `~/dev/curbside`.
+
+```sh
+CURBSIDE_LEGACY_DIST=/path/to/classic/dist npm run test:curbside:upgrade
+```
+
+The test runs both games at one local URL using a disposable Chromium profile. In the RC30 rehearsal, the new worker waited for the classic tab to close. A cold offline drive after restart used the new build. The wallet, scanner and package collections on all four maps transferred, and seven original records were unchanged. For a real switch, also test the installed iPhone app after a restart without network access and verify story progress and settings. The classic site is still in place.
+
 ## C1 comparison with Curbside 0.74.1
 
 The reference checkout was at `e86476b`. This audit compared runtime assets and player-facing entry points. It does not establish complete simulation equivalence.
 
-- All four original map JSON files match byte for byte, including their roads and story content. The map tests load City, Low Key, Northridge and Test Lake.
+- At C1 all four original map JSON files matched byte for byte, including their roads and story content. RC22 subsequently added 319 Test Lake plants. The map tests load City, Low Key, Northridge and Test Lake.
 - All 20 original game asset filenames are present. Eleven match the original files byte for byte. The [nine character replacements](../../ASSETS_CREDITS.md) use Fresnel rigs. The original install icons are included. The developer listening samples and social preview image are outside the gameplay bundle.
 - The existing port includes races, jobs, frenzies, chaos runs, taxi work, police, garage, progression, wallet, radio and crossing features. See [parity coverage](../../tests/curbsideParity.test.ts) and [workshop coverage](../../tests/curbsideWorkshop.test.ts).
 - C1 adds a working title install action, independent package and version history, road editing, validated file exchange, offline test drives and campaign transfer. The original editor's full scenery, content and graph diagnostics, debug probes and save cheats remain outside this edition.

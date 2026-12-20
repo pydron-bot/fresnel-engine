@@ -1,4 +1,6 @@
-# Curbside 0.94.0 · Battery saver
+# Curbside 0.95.0 · Campaign transfer rehearsal
+
+The showcase now uses a separate copy of campaign progress. A replacement installed at the classic path copies the old wallet and four map saves once, keeping the source for rollback. Other installations retain separate profiles. In Curbside Studio, use Activities to edit existing jobs, dialogue, races, payphones, package locations and timed challenges.
 
 Switch to a 30 FPS display cap during play while retaining the fixed 60 Hz simulation. Turning it off restores the normal display rate.
 

@@ -1,3 +1,7 @@
+import { Activities } from './activities';
+import type { Pt } from '../curbside-city/workshop/mapFile';
+const activities = new Activities();
+let placement: ((m: MapFile, p: Pt) => void) | undefined;
 import { plantedDistrict } from '../curbside-city/districtPlanting';
 import type { CurbsideMapId } from '../curbside-city/livingCity';
 let viewer: ReturnType<typeof import('./propPreview').makeViewer> | undefined;
@@ -116,6 +120,20 @@ function draw() {
     ctx.fillStyle = n.control ? '#f19c7e' : '#213543';
     ctx.fill();
   }
+  if (!el('activities').hidden) {
+    const pts = activities.getPoints(m.content).map(([x, z]) => position({ x, z }));
+    ctx.beginPath();
+    for (const p of pts) ctx.lineTo(p.x, p.y);
+    ctx.strokeStyle = '#ffcb55';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    pts.forEach((p, i) => {
+      ctx.fillStyle = i === activities.gate ? '#fff' : '#ffcb55';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, i === activities.gate ? 8 : 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
   const spawn = position(m.places.spawn);
   ctx.fillStyle = '#65ffe0';
   ctx.beginPath();
@@ -135,11 +153,15 @@ function item(s: Selection) {
   return (s.group === 'nodes' ? doc.map.roads.nodes : doc.map[s.group])[s.index];
 }
 function tab(details: boolean) {
+  el('activities').hidden = true;
+  el('jobs').setAttribute('aria-pressed', 'false');
+  placement = undefined;
   el('library').hidden = details;
   inspector.hidden = !details;
   el('details').setAttribute('aria-pressed', String(details));
   el('assets').setAttribute('aria-pressed', String(!details));
   inspector.parentElement!.scrollTop = 0;
+  draw();
 }
 function button(parent: HTMLElement, text: string, click: () => void) {
   const b = document.createElement('button');
@@ -179,6 +201,7 @@ function field(
   return input;
 }
 function action(next: typeof mode, label: string) {
+  placement = undefined;
   mode = next;
   status(label + ' · Tap the map or Escape to cancel');
 }
@@ -190,11 +213,44 @@ function persist() {
     return 'Storage full · Export before leaving';
   }
 }
+function showActivities() {
+  mode = undefined;
+  selected = undefined;
+  placement = undefined;
+  el('library').hidden = inspector.hidden = true;
+  for (const id of ['assets', 'details']) el(id).setAttribute('aria-pressed', 'false');
+  el('jobs').setAttribute('aria-pressed', 'true');
+  el('activities').hidden = false;
+  activities.render(el('activities'), doc.map.content, {
+    edit: change,
+    locate: (p) => {
+      mode = undefined;
+      placement = undefined;
+      if (p) {
+        [cx, cz] = p;
+        zoom = 4;
+      }
+      draw();
+    },
+    place: (update) => {
+      mode = undefined;
+      placement = update;
+      status('Tap a new location · Assets cancels');
+    },
+  });
+  draw();
+}
+el('jobs').onclick = () => {
+  showActivities();
+  inspector.parentElement!.scrollTop = 0;
+  status('Edit rewards, dialogue and activity locations');
+};
 function refresh() {
   mode = undefined;
   el<HTMLButtonElement>('undo').disabled = !doc.canUndo;
   el<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   library();
+  if (!el('activities').hidden) showActivities();
   inspect();
   draw();
 }
@@ -206,6 +262,7 @@ function change(update: (m: MapFile) => void, next = selected) {
     status(persist());
   } catch (e) {
     status(String(e));
+    if (!el('activities').hidden) showActivities();
     inspect();
   }
 }
@@ -370,6 +427,12 @@ function tap(px: number, py: number) {
     z = +(cz + (py - high / 2) / unit).toFixed(2);
   const m = doc.map,
     tool = mode;
+  if (placement) {
+    const set = placement;
+    placement = undefined;
+    return change((n) => set(n, [x, z]));
+  }
+  if (!tool && !el('activities').hidden) return;
   if (tool === 'spawn') return change((n) => Object.assign(n.places.spawn, { x, z }));
   if (tool === 'move') return change((n) => moveItem(n, selected!, x, z));
   if (tool === 'extend')
@@ -457,6 +520,7 @@ function load(text: string, id: string, saved?: string | null) {
   original = text;
   source = id;
   selected = undefined;
+  tab(false);
   search.value = '';
   document.querySelector('main')!.inert = false;
   refresh();
@@ -520,6 +584,7 @@ el('minus').onclick = () => magnify(1 / 1.5);
 el('fit').onclick = fit;
 window.onkeydown = (e) => {
   if (e.key === 'Escape') {
+    placement = undefined;
     mode = undefined;
     status('Placement cancelled');
   }

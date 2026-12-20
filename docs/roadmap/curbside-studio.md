@@ -17,3 +17,14 @@ After `npm run build:demo`, run `npm run test:curbside:studio` to exercise phone
 Open the inspector, select a streetlamp and drag its model to orbit. The viewer loads the prop pack on demand, shares one canvas and redraws on input. Its neutral studio lighting makes the shape easy to inspect. Paint and daylight should be checked in the game. A procedural prop without a standalone mesh uses the test drive for preview.
 
 The original map layouts are preserved. Test Lake has new placements in its JSON. Fresh City, Low Key and Northridge drafts include the additional vegetation from `districtPlanting.json`. An older local draft keeps its existing plants until you choose Original. Export the old draft first to keep a copy. Street landmarks depend on fixed road coordinates and stay off for custom layouts.
+
+### Change a job and a route
+
+1. Open City and tap **Activities**. Under **Jobs**, select **WRONG STOP**. Change Reward from 300 to 575 and edit Doreen's first closing line. Tap outside the field to save each change.
+2. Choose **Races**. Select the race and checkpoint, then **Locate**. Tap **Move on map** and tap the road where the gate should go. Undo restores the previous location. A route that passes the file checks can still be impossible to drive.
+3. Use the same controls for a payphone, package or frenzy. For a frenzy, enter a positive whole target and a duration between 5 and 600 seconds. Test Lake has no activities.
+4. Export the map, then test the draft. The editor changes existing activities. Adding mission steps or changing the story logic still requires editing the map file.
+
+### Traffic and pursuit checks
+
+After building the showcase, run `xvfb-run -a npm run test:curbside:wheels` on Linux with Vulkan support. The browser checks changing traffic and police wheel rotations on both backends and switches the 30 FPS cap on and off. Very distant vehicles use simplified models. For a manual check, choose Bus pursuit or Tow pursuit in Engine milestones. Drive to trigger the chase, release the accelerator on a straight and watch the gap behind the rear bumper. Compare the sedan on the same road. A deliberate ram can still cause an impact.

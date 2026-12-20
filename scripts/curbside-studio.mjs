@@ -17,6 +17,27 @@ try {
   for (const id of ['city', 'lowkey', 'northridge', 'testlake']) {
     await page.selectOption('#world', id);
     await page.waitForURL('**/curbside.html?map=' + id);
+    if (id === 'city') {
+      const content = () =>
+        page.evaluate(() => JSON.parse(localStorage.getItem('studio:curbside:1:city')).content);
+      await page.tap('#jobs');
+      const reward = page.getByLabel('Reward');
+      const before = await reward.inputValue();
+      await reward.fill('577');
+      await reward.blur();
+      assert.equal((await content()).jobs[0].reward, 577);
+      await page.tap('#undo');
+      assert.equal(await reward.inputValue(), before);
+      await page.getByLabel('Category').selectOption({ label: 'Races · 6' });
+      const start = (await content()).races[0].points[0];
+      await page.getByText('Move on map', { exact: true }).tap();
+      await page.locator('#map').tap({ position: { x: 170, y: 165 } });
+      assert.notDeepEqual((await content()).races[0].points[0], start);
+      if (process.env.ROADMAP_SHOTS)
+        await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/studio-race.png' });
+      await page.tap('#undo');
+      assert.deepEqual((await content()).races[0].points[0], start);
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     if (process.env.ROADMAP_SHOTS)
       await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/studio-' + id + '.png' });
@@ -46,7 +67,7 @@ try {
     'bench',
   );
   assert.deepEqual(errors, []);
-  console.log('Touch editor, four maps, replacement, undo, redo, reload and drive passed');
+  console.log('Touch editor, four maps, rewards, checkpoints, replacement, undo, redo, reload and drive passed');
 } finally {
   await browser?.close();
   server?.httpServer.close();

@@ -25,6 +25,7 @@ import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
+import { carryClassicProgress } from './workshop/upgrade';
 import { profileStore, exportProfile, importProfile } from './workshop/profile';
 import { CURBSIDE_STANDALONE, CURBSIDE_GAME_VERSION, CURBSIDE_VERSION, CURBSIDE_BUILD, curbsideAssetUrl } from './curbsideRelease';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -405,7 +406,7 @@ import {
   type StatsModel,
   type ThreatSource,
 } from './ui/index';
-import { createCurbsideSettingsStore, type SteeringMode } from '../curbside-ui/curbsideSettings';
+import { createCurbsideSettingsStore, sanitizeCurbsideSettings, type SteeringMode } from '../curbside-ui/curbsideSettings';
 import { buildCityNeon } from './cityNeon';
 import { withFlameTrees } from './islandFlameTrees';
 import { planCity, roofColour, wallColour, type PlanMap } from './cityPlan';
@@ -623,11 +624,28 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const radioAudio = new CurbsideAudioController();
   const bus = new EventBus<CityEvents>();
   // Custom test drives and independent installations must not overwrite campaign saves.
-  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : '';
+  const namespace = CURBSIDE_STANDALONE ? 'curbside:' + new URL('./', location.href).pathname + ':' : 'fresnel:curbside-city:';
   const savePrefix = namespace + (custom ? 'workshop:' + custom.id + ':' : '');
   const profile = (() => {
     try { return profileStore(localStorage, savePrefix); } catch { return null; }
   })();
+  // Never write into the classic game's storage, even on a shared hostname.
+  // If an upgrade fails, leave the old records untouched and retry on the next launch.
+  let importedSettings: ReturnType<typeof sanitizeCurbsideSettings> | undefined;
+  if (profile && !custom) {
+    try {
+      carryClassicProgress(localStorage, savePrefix);
+      const original = profile.getItem('curbside.settings');
+      if (original && !profile.getItem('fresnel-curbside-v5')) {
+        importedSettings = sanitizeCurbsideSettings(JSON.parse(original));
+      }
+    } catch (error) {
+      console.warn('[Curbside] Could not carry over the classic campaign', error);
+      if (profile.getItem('classic-copy-v1') === 'copying' || savePrefix === 'curbside:/curbside/:') {
+        throw new Error('Save transfer paused. Check your browser storage and the classic save version. Your previous saves are intact.');
+      }
+    }
+  }
   let restoring = false;
   const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
@@ -913,6 +931,15 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     handling: sanitizeHandling(save.data.settings?.handling),
   };
   let pacing = new PhonePacing(urlParams, settings.batterySaver);
+  if (importedSettings) {
+    settings.leftHanded = importedSettings.leftHanded;
+    settings.touchSteering = importedSettings.steering === 'classic' ? 'classic' : 'point';
+    settings.crtFilter = importedSettings.screenFilter;
+    settings.musicVol = importedSettings.musicVolume;
+    settings.sfxVol = importedSettings.sfxVolume;
+    settings.sound = importedSettings.masterVolume > 0;
+    save.save({ settings });
+  }
   if (settings.crtFilter) document.body.classList.add('crt-on');
   let tierApplying = false;
   const sound = new CurbsideSound(audio, radioAudio, settings, () => paused || tierApplying);
@@ -5001,7 +5028,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     statsSheet.open(buildStatsModel(), () => frontDoor.closePanel(statsSheet), controls.lastDevice !== 'touch');
   }
   // ---- Front-Door UI (Task 31: 1:1 Title, Pause, Options with Point/Classic, Character, How-to-Play, Countdown) ----
-  const frontDoorSettingsStore = createCurbsideSettingsStore();
+  const frontDoorSettingsStore = createCurbsideSettingsStore(profile);
   frontDoorSettingsStore.update({
     steering: settings.touchSteering === 'classic' ? 'classic' : 'directional',
     leftHanded: settings.leftHanded,
