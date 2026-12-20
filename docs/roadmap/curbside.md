@@ -1,16 +1,30 @@
-# Curbside 0.75.1 · After Hours
+# Curbside 0.76.0 · After Hours
 
 [Start a contract](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1) · [Standard driving](https://deeek.org/fresnel-engine/curbside-city/index.html) · [Installable edition](https://deeek.org/fresnel-engine/curbside/index.html)
 
 ## Night series
 
-Select **After Hours** from The City or follow the contract link. Choose **Drive** to line up on the boulevard. Follow the arrow, minimap and cyan arches. The camera button still cycles through overhead, chase and first person. Auto hands control back to the demo and ends the run. A map crossing ends the night series.
+Select **After Hours** from a built-in map or follow the contract link. Tap a region under the illustration to change maps. Every region starts with an unlocked contract. The series on each map has its own stars, times and cyan ghosts. Cash carries across the campaign. Choose **Drive** to line up on the boulevard. Follow the arrow, minimap and cyan arches. The camera button still cycles through overhead, chase and first person. Auto hands control back to the demo and ends the run. A map crossing ends the night series.
+
+### The City
 
 | Contract | Goal | Limit | Gold time | First payout |
 |---|---|---:|---:|---:|
 | Signal Run | Hit five transmitter gates | 105 s | 49 s | $650 |
 | Flash Point | Six gates. Pass the three pink speed cameras at 50 km/h or faster | 145 s | 69 s | $1,050 |
 | Last Transmission | Cross seven gates with at least half the seal left. Repairs do not restore the seal | 180 s | 91 s | $1,800 |
+
+### Other regions
+
+Pink gates have a minimum speed. Brake before an amber gate and pass it at or below the posted speed. If you miss a speed target, circle back to the same gate. A seal measures cumulative damage, including damage repaired during a contract.
+
+| Play | Start with a delivery | Speed challenge | Fragile cargo |
+|---|---|---|---|
+| [Low Key](https://deeek.org/fresnel-engine/curbside-city/index.html?map=lowkey&afterhours=1) | Palm Motel Shuttle along Sunset Beach, 16 km/h arrival | Strip Sprint, four gates at 58 km/h | Glass Floats, 70% seal and 12 km/h arrival |
+| [Northridge](https://deeek.org/fresnel-engine/curbside-city/index.html?map=northridge&afterhours=1) | Mill Shift on the gravel turn, 18 km/h arrival | Route 9 Radar, three gates at 65 km/h | Elk Meadow Relay, 65% seal and 14 km/h arrival |
+| [Test Lake](https://deeek.org/fresnel-engine/curbside-city/index.html?map=testlake&afterhours=1) | Bait Run over the lake, 15 km/h arrival | High Span, three gates at 45 km/h | Regatta Trophy, 75% seal and 10 km/h arrival |
+
+Low Key starts at sunset. Watch the sky above Northridge for the aurora and Test Lake for meteors. The regional effects share the existing sky draw. The test map renders bridge decks at street level, so its water query projects their footprints onto the road. Open water remains swimmable. The 0.75.1 fix resets the swimmer's visual depth on land and at the hospital.
 
 Complete each contract to unlock the next. Earn a star for finishing, one for matching or beating gold and one for taking at most 10% damage. Each extra star pays $150. Replays pay a quarter of the base plus star bonuses. A cyan ghost follows your fastest recorded drive. It fades near your car and skips discontinuities. The ghost has no collision or AI.
 
@@ -28,6 +42,14 @@ const gate = run.step(1 / 60, 0, -128, 14, 1, 'sports', true, false, Math.PI);
 console.log(gate, run.target); // gate, [128, -128]
 ```
 
+For a regional campaign, pass the map ID as the second constructor argument. Every [regional route](../../examples/curbside-city/regionalRoutes.ts) has a start and ordered gates in world metres. The HUD reads the threshold from the active route. The speed input to step is metres per second.
+
+```ts
+const lake = new NightCircuit(localStorage, 'testlake');
+lake.start(0, 1, 'sports');
+console.log(lake.origin, lake.target, lake.mission.maxSpeed); // [0, 0], [75, 0], 15
+```
+
 On High and Ultra one eligible car or melee impact can occupy an active slot with a DMS body. The articulated rig drives the crowd skeleton until it settles or the existing animation takes over. The character retains the crowd's original gameplay timer. The player has priority. Phones retain the capped active and simple ragdoll pool. The DMS adapter corrects pelvis penetration against the street collision world. Individual limb contact with arbitrary scene geometry remains limited.
 
 Read about [phone weather and sport handling](curbside-drive.md), [lighting and paint](curbside-afterhours.md) and [standalone setup](curbside-standalone.md).
@@ -36,12 +58,15 @@ Read about [phone weather and sport handling](curbside-drive.md), [lighting and 
 
 ```sh
 npm run build:demo
+npm run test:curbside:regions
+npm run test:curbside:regions -- --standalone --webgl
+npm test -- tests/regionalRoutes.test.ts tests/regionalReplay.test.ts
 npm run test:curbside:water
-npm run test:curbside:water -- --standalone --webgl
+CITY_MAP=testlake npm run test:curbside:water -- --standalone --webgl
 npm run build:curbside
 npm run test:curbside:offline
 npm run test:curbside:night
 npm test -- tests/nightCircuit.test.ts tests/curbsideWorkshop.test.ts tests/curbsideDrive.test.ts tests/curbsideAfterHours.test.ts
 ```
 
-The water test moves the player offshore, applies lethal damage and waits for the hospital timer. It checks both the physical position and the visible character offset, walks a metre and returns from the sea without dying. The contract test drives the first stretch before injecting gate positions into the simulation. It checks the results panel, unlock, reload and free drive. Unit tests verify every gate against the shipped road graph and exercise failures, guardrails on imported replays, the speed requirement, replay rewards and the articulated crowd path. Use an actual phone to check sustained frame rate, heat, input comfort and home-screen installation.
+The region tests sample lane centres at five-metre intervals, verify one-way turns, bridge clearance over water and gate rules, and check replay framing. The browser test drives the start of each contract, injects arrivals and checks progression. Gold times are initial targets and still need full timed drives on hardware. The water test moves the player offshore, applies lethal damage and waits for the hospital timer. It checks both the physical position and the visible character offset, walks a metre and returns from the sea without dying. The contract test drives the first stretch before injecting gate positions into the simulation. It checks the results panel, unlock, reload and free drive. Unit tests verify every gate against the shipped road graph and exercise failures, guardrails on imported replays, the speed requirement, replay rewards and the articulated crowd path. Use an actual phone to check sustained frame rate, heat, input comfort and home-screen installation.

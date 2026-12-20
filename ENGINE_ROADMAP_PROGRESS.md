@@ -4,6 +4,12 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Curbside regional contracts · 0.76.0
+
+[Choose a region](https://deeek.org/fresnel-engine/curbside-city/index.html?map=northridge&afterhours=1) · [Guide](docs/roadmap/curbside.md#other-regions)
+
+Low Key, Northridge and Test Lake each have three contracts, region-specific lighting, progress and replay boards. Curbside 0.75.1 fixed the swimming offset on respawn. The Test Lake bridge now stays dry across both lanes.
+
 ## Shared playback, mobile detail and recovery · 9.0.0-rc.4
 
 [Route playback](https://deeek.org/fresnel-engine/replay/index.html) · [Packet recovery](https://deeek.org/fresnel-engine/sync-lab/index.html#trial)

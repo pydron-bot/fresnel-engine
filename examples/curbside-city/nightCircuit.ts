@@ -1,5 +1,8 @@
 import { GhostTrack } from '../../src/experimental/ghostTrack';
-/** After Hours uses actual intersections in the City's road graph. Distances in metres. */
+import type { CurbsideMapId } from './story/curbsideSpawns';
+import { regionalRoutes } from './regionalRoutes';
+
+/** Coordinates are world metres. Gate speeds are in km/h and seal is a fraction. */
 export interface NightRoute {
   name: string;
   brief: string;
@@ -7,6 +10,10 @@ export interface NightRoute {
   gold: number;
   pay: number;
   gates: [number, number][];
+  start?: [number, number];
+  minSpeed?: number;
+  maxSpeed?: number;
+  seal?: number;
 }
 export const nightRoutes: NightRoute[] = [
   {
@@ -25,6 +32,7 @@ export const nightRoutes: NightRoute[] = [
   },
   {
     name: 'Flash Point',
+    minSpeed: 50,
     brief:
       'Trip three speed cameras above 50 km/h. Punch the throttle through the pink gates to keep the broadcast live.',
     limit: 145,
@@ -41,6 +49,7 @@ export const nightRoutes: NightRoute[] = [
   },
   {
     name: 'Last Transmission',
+    seal: 0.5,
     brief:
       'Bring the master tape home with at least half its seal intact. Impacts damage the seal. Repairs cannot restore it.',
     limit: 180,
@@ -58,6 +67,10 @@ export const nightRoutes: NightRoute[] = [
   },
 ];
 export const nightSaveKey = 'curbside.night.v1';
+export function nightKey(mapId: CurbsideMapId) {
+  // Preserve existing City progress, including profiles written before the regional series.
+  return mapId === 'city' ? nightSaveKey : nightSaveKey + '.' + mapId;
+}
 interface RecordRow {
   time: number;
   stars: number;
@@ -81,16 +94,21 @@ export class NightCircuit {
   private previousHealth = 1;
   private carId = '';
   private storage?: StorageLike;
-  constructor(storage?: StorageLike) {
+  readonly routes: NightRoute[];
+  constructor(
+    storage?: StorageLike,
+    readonly mapId: CurbsideMapId = 'city',
+  ) {
+    this.routes = mapId === 'city' ? nightRoutes : regionalRoutes[mapId];
     try {
       this.storage = storage ?? localStorage;
-      const rows = JSON.parse(this.storage.getItem(nightSaveKey) ?? '[]');
+      const rows = JSON.parse(this.storage.getItem(nightKey(mapId)) ?? '[]');
       if (Array.isArray(rows))
-        for (const r of rows.slice(0, nightRoutes.length)) {
+        for (const r of rows.slice(0, this.routes.length)) {
           if (!(
             Number.isFinite(r?.time) &&
             r.time > 0 &&
-            r.time <= nightRoutes[this.records.length].limit &&
+            r.time <= this.routes[this.records.length].limit &&
             [1, 2, 3].includes(r.stars)
           ))
             break;
@@ -98,25 +116,31 @@ export class NightCircuit {
         }
       this.saved = true;
     } catch {}
-    this.route = Math.min(nightRoutes.length - 1, this.records.length);
+    this.route = Math.min(this.routes.length - 1, this.records.length);
   }
   get active() {
     return this.phase !== 'off';
   }
   get mission() {
-    return nightRoutes[this.route];
+    return this.routes[this.route];
   }
   get target() {
     return this.mission.gates[this.gate];
   }
   get speedGate() {
-    return this.route === 1 && this.gate % 2 === 1;
+    return this.mission.minSpeed !== undefined && this.gate % 2 === 1 && !this.stopGate;
+  }
+  get stopGate() {
+    return this.mission.maxSpeed !== undefined && this.gate === this.mission.gates.length - 1;
+  }
+  get origin(): [number, number] {
+    return this.mission.start ?? this.routes[this.route - 1]?.gates.at(-1) ?? [0, 0];
   }
   get remaining() {
     return Math.max(0, this.mission.limit - this.elapsed);
   }
   start(route: number, health: number, carId: string) {
-    if (!Number.isInteger(route) || route < 0 || route >= nightRoutes.length || route > this.records.length)
+    if (!Number.isInteger(route) || route < 0 || route >= this.routes.length || route > this.records.length)
       return false;
     this.best = this.records[route]?.ghost ?? new GhostTrack();
     this.trace = new GhostTrack();
@@ -158,13 +182,15 @@ export class NightCircuit {
     this.previousHealth = health;
     if (health <= 0) return this.fail('Ride wrecked');
     if (this.remaining <= 0) return this.fail('Signal lost');
-    if (this.route === 2 && this.damage > 0.5) return this.fail('Broken seal');
+    if (this.mission.seal !== undefined && this.damage > 1 - this.mission.seal + 1e-9)
+      return this.fail('Broken seal');
     const [gx, gz] = this.target;
     if (Math.hypot(x - gx, z - gz) > 10) {
       this.missed = false;
       return;
     }
-    if (this.speedGate && Math.abs(speed) * 3.6 < 50) {
+    const kmh = Math.abs(speed) * 3.6;
+    if ((this.speedGate && kmh < this.mission.minSpeed!) || (this.stopGate && kmh > this.mission.maxSpeed!)) {
       this.missed = true;
       return;
     }
@@ -183,7 +209,7 @@ export class NightCircuit {
       ghost: prev && prev.time <= this.elapsed ? prev.ghost : this.trace,
     };
     try {
-      this.storage?.setItem(nightSaveKey, JSON.stringify(this.records));
+      this.storage?.setItem(nightKey(this.mapId), JSON.stringify(this.records));
       this.saved = !!this.storage;
     } catch {
       this.saved = false;

@@ -21,7 +21,7 @@
  */
 import { uniformUploadMerge } from '../../src/webgpu/core/uniformUploads';
 import * as THREE from 'three/webgpu';
-import { NightCircuit, nightRoutes } from './nightCircuit';
+import { NightCircuit } from './nightCircuit';
 import { nightGhost } from './nightGhost';
 import { nightBrief } from './nightBrief';
 import { CUSTOM_MAP_KEY, readMap } from './workshop/roads';
@@ -599,7 +599,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     try { return profileStore(localStorage, savePrefix); } catch { return null; }
   })();
   let restoring = false;
-  const nightRun = currentMapId === 'city' && !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile??undefined) : null;
+  const nightRun = !custom && urlParams.get('afterhours') === '1' && !urlParams.has('demo') && !urlParams.has('bench') && !urlParams.has('look') ? new NightCircuit(profile ?? undefined, currentMapId) : null;
   const save = new SaveStore(savePrefix + 'fresnel-curbside-v5', 5, {
     cash: 500,
     totalCred: 0,
@@ -767,7 +767,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     scene.add(nightCity.group);
     harbourReflections(neonReflect.mesh.material, pipeline.tier === 'high' || pipeline.tier === 'ultra');
   }
-  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky);
+  const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky, nightRun?.mapId);
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
   // shaders of the ground, walls, props, cars and people at night (no lights, no draws; on from dusk to dawn).
   useLampField(buildLampField(lampHeads(city.props?.lampPositions ?? []), city.bounds.minX, city.bounds.minZ, city.bounds.maxX, city.bounds.maxZ));
@@ -5089,9 +5089,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       { mapId: currentMapId },
     );
 
-  if (currentMapId === 'city') frontDoor.title.addMode({
-    id:'afterhours',label:'AFTER HOURS',sub:'Night circuit · 3 contracts',
-    onSelect:()=>{ location.assign(location.pathname+'?afterhours=1'); }
+  if (!custom) frontDoor.title.addMode({
+    id: 'afterhours', label: 'AFTER HOURS', sub: currentMapMeta.name + ' · 3 contracts',
+    onSelect: () => { location.assign(location.pathname + '?map=' + currentMapId + '&afterhours=1'); }
   });
   frontDoor.title.gateExtras(() => currentTitleOffer().extras);
   frontDoor.title.addMode({
@@ -5325,7 +5325,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     raceRing.visible=true;
     raceRing.position.set(x,y+.16,z);
     raceRing.scale.setScalar(1.86);
-    raceRing.material.color.setHex(run.speedGate?0xff317c:0x53f6ff);
+    raceRing.material.color.setHex(run.stopGate ? 0xffb334 : run.speedGate ? 0xff317c : 0x53f6ff);
     raceRing.material.emissive.copy(raceRing.material.color);
     raceRing.rotation.y=Math.atan2(x-car.position.x,z-car.position.z);
     beaconGroup.visible=false;
@@ -5338,7 +5338,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     controls.resetAll();
     mendOwnCar();
     if(!nightRun.start(index,1,currentCarArch))return;
-    const [x,z]=index?nightRoutes[index-1].gates.at(-1)!:[0,0];
+    const [x, z] = nightRun.origin;
     const [nx,nz]=nightRun.target;
     const heading=Math.atan2(nx-x,nz-z);
     const sx=x+3*Math.cos(heading), sz=z-3*Math.sin(heading);
@@ -7661,7 +7661,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (isOverheadNow) weather.update(dt, camera.position, 3.5, 2, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
       else weather.update(dt, camera.position, 2.2, 0.8, { night: sky.night });
       // A polished street surface in After Hours. Never affect tyre grip or weather simulation.
-      const streetSheen = nightCity ? Math.max(weather.wetness, sky.night * 0.82) : weather.wetness;
+      const streetSheen = nightRun ? Math.max(weather.wetness, sky.night * 0.82) : weather.wetness;
       city.update(simTime, Math.max(0.25, streetSheen), sky.night);
       // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
       streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
@@ -8077,7 +8077,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       curbsideWeather.drive(weather);
       weatherBtn.textContent = bayWeather.mode[0].toUpperCase() + bayWeather.mode.slice(1);
     } else {
-      const hourParam = urlParams.get('hour') ?? (urlParams.get('afterhours')==='1'?'19.9':null);
+      const contractHour = { city: 19.9, lowkey: 18.4, northridge: 21.25, testlake: 20.6 };
+      const hourParam = urlParams.get('hour') ?? (nightRun ? contractHour[currentMapId] : null);
       if (hourParam !== null && Number.isFinite(Number(hourParam))) {
         clock.set(Number(hourParam));
         sky.hour = clock.hour;

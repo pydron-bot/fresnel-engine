@@ -1,10 +1,10 @@
-import { NightCircuit, nightSaveKey } from '../nightCircuit';
+import { NightCircuit, nightKey } from '../nightCircuit';
 import { migrateCurbsideSave, sanitiseShared, worldSaveKey } from '../story/curbsideSave';
 
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-const maps = ['city', 'lowkey', 'northridge', 'testlake'];
+const maps = ['city', 'lowkey', 'northridge', 'testlake'] as const;
 const legacy = 'fresnel-curbside-v5';
-const keys = [nightSaveKey, legacy, 'curbside.player', ...maps.map(worldSaveKey)];
+const keys = [...maps.map(nightKey), legacy, 'curbside.player', ...maps.map(worldSaveKey)];
 export function profileStore(target: Store, prefix: string): Store {
   return {
     getItem: (key) => target.getItem(prefix + key),
@@ -45,14 +45,15 @@ export function parseProfile(text: string): Map<string, string | null> {
   const changes = new Map<string, string | null>();
   for (const key of keys) {
     let value = saves[key];
-    if (key === nightSaveKey) {
+    const region = maps.find((map) => nightKey(map) === key);
+    if (region) {
       if (value === undefined) continue;
       if (value === null) {
         changes.set(key, null);
         continue;
       }
       if (!Array.isArray(value) || value.length > 3) fail();
-      const parsed = new NightCircuit({ getItem: () => JSON.stringify(value), setItem() {} });
+      const parsed = new NightCircuit({ getItem: () => JSON.stringify(value), setItem() {} }, region);
       if (parsed.records.length !== value.length) fail();
       changes.set(key, JSON.stringify(parsed.records));
       continue;

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
 import { createGpuRenderer } from '../../src/webgpu/core/renderer';
-import { routes } from './tracks';
+import { mapNames, routes, selection } from './tracks';
 import { makeBoard } from './board';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id)! as T;
@@ -9,10 +9,7 @@ const menu = el<HTMLSelectElement>('tracks'),
   screen = el('screen');
 const list = routes();
 const query = new URLSearchParams(location.search);
-let selected = Math.max(
-  0,
-  list.findIndex((r) => r.city === (query.get('game') === 'city')),
-);
+let selected = selection(list, query);
 let current = list[selected],
   board = makeBoard(current),
   t = 0,
@@ -57,7 +54,7 @@ graph.onpointermove = (e) => {
 };
 for (const [i, r] of list.entries())
   menu.add(
-    new Option((r.city ? 'Curbside' : 'TETHER') + ' / ' + r.source + (r.city ? ' · ' + r.title : ''), String(i)),
+    new Option(r.city ? mapNames[r.map] + ' / ' + r.title + ' · ' + r.source : 'TETHER / ' + r.source, String(i)),
   );
 menu.value = String(selected);
 function reset() {
@@ -66,18 +63,24 @@ function reset() {
   timeline.max = String(current.track.end);
   timeline.value = String(t);
   el('title').textContent = current.title;
-  el('source').textContent = current.source;
+  el('source').textContent = current.city ? mapNames[current.map] + ' · ' + current.source : current.source;
   el('length').textContent = format(current.track.end);
   el('elapsed').textContent = format(t);
   el('count').textContent = String(current.track.length);
   el('hint').textContent =
     'Drag to rotate. ' +
     (current.city
-      ? 'Finish a contract in the showcase to replay your best drive.'
+      ? 'Finish a Curbside contract in the showcase to replay your best drive.'
       : 'Play Nightfall solo in the showcase for at least two seconds. Finish or leave the round to save your route.');
   const link = el<HTMLAnchorElement>('game');
-  link.href = current.city ? '../curbside-city/index.html?afterhours=1' : '../tethered/index.html?map=nightfall';
-  link.textContent = current.city ? 'Drive After Hours →' : 'Play TETHER →';
+  link.href = current.city
+    ? '../curbside-city/index.html?afterhours=1' + (current.map === 'city' ? '' : '&map=' + current.map)
+    : '../tethered/index.html?map=nightfall';
+  link.textContent = current.city
+    ? current.map === 'city'
+      ? 'Drive After Hours →'
+      : 'Drive ' + mapNames[current.map] + ' →'
+    : 'Play TETHER →';
   azimuth = 0.48;
   follow = false;
   plan = false;

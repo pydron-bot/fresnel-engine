@@ -6,6 +6,9 @@ import { chromium } from 'playwright';
 const server = process.env.GAME_BASE ? null : await preview({ preview: { host: '127.0.0.1', port: 0 } });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const backend = process.argv.includes('--webgl') ? '&backend=webgl' : '';
+const map = process.env.CITY_MAP || 'city';
+const sea = { city: [700, 700], lowkey: [350, 250], northridge: [1500, 1500], testlake: [96, 75] }[map];
+assert.ok(sea, 'Unknown CITY_MAP');
 const game = process.argv.includes('--standalone') ? 'curbside' : 'curbside-city';
 let browser;
 try {
@@ -22,7 +25,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.setDefaultTimeout(90000);
-  await page.goto(base + game + '/index.html?play=1&view=chase&tier=phone&seed=1234' + backend);
+  await page.goto(base + game + '/index.html?play=1&view=chase&tier=phone&seed=1234&map=' + map + backend);
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 10);
   await page.evaluate(() => window.curbsideDemo.curbsideAssetsReady);
   const state = () => page.evaluate(() => {
@@ -31,12 +34,12 @@ try {
     return { x, y, z, offset: d.player.group.position.y, wet: d.waterState().swimming || d.waterState().wading };
   });
   const swim = async () => {
-    await page.evaluate(() => {
+    await page.evaluate(([x, z]) => {
       const d = window.curbsideDemo;
       if (!d.onFoot) d.toggleOnFoot();
-      d.player.position.set(700, 0, 700);
+      d.player.position.set(x, 0, z);
       d.player.resetInterpolation();
-    });
+    }, sea);
     await page.waitForFunction(() => window.curbsideDemo.waterState().swimming);
     const wet = await state();
     console.log('Offshore', wet);
@@ -74,7 +77,7 @@ try {
   await page.waitForFunction(() => !window.curbsideDemo.waterState().swimming);
   await checkDry();
   assert.deepEqual(errors, []);
-  console.log(game, await page.evaluate(() => window.__fresnel.stats().backend), 'respawn, walking and leaving water passed');
+  console.log(game, map, await page.evaluate(() => window.__fresnel.stats().backend), 'respawn, walking and leaving water passed');
 } finally {
   await browser?.close();
   await server?.close();

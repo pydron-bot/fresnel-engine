@@ -692,7 +692,7 @@ export function enhanceCurbsideVisualParity(
   // original's `islandWater(...).wet` (past the shore's grace, but not on a causeway or a pier's deck: a car driving
   // a bridge over the sea is on the road, not in the water).
   const field = islandLook.field;
-  const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2]) : null;
+  const waterAt = field ? islandWaterAt(islandLook.graph, field, (data.piers ?? []) as unknown as Parameters<typeof islandWaterAt>[2], true) : null;
   const shoreAt = field ? (x: number, z: number) => coastDistance(field, x, z) : null;
 
   return {

@@ -1,5 +1,11 @@
 # Curbside
 
+## [0.76.0] - 2026-12-20
+
+- Choose a region from the After Hours briefing. Low Key, Northridge and Test Lake add nine contracts with local records, ghosts and medals.
+- Slow for amber delivery gates, carry fragile loads and race the speed cameras. Look for the northern lights over Northridge and shooting stars over Test Lake.
+- The City retains its original saves. Campaign backups include all four regions.
+
 ## [0.75.1] - 2026-12-20
 
 - Fixed the player appearing waist-deep in the street after dying in water or coming ashore.

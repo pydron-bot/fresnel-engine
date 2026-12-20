@@ -1,18 +1,46 @@
 body:has(#night-hud:not([hidden])) #district-banner {
   display: none;
 }
+:is(#night-radio, #night-hud) {
+  --ink: #13112b;
+  --glow: #341939;
+  --gold: #ffce83;
+  --neon: #ff658d;
+  --dusk: #ec298e;
+}
+:is(#night-radio, #night-hud)[data-region='lowkey'] {
+  --ink: #04262e;
+  --glow: #094046;
+  --neon: #46e8c5;
+  --gold: #ffdf86;
+  --dusk: #139aaf;
+}
+:is(#night-radio, #night-hud)[data-region='northridge'] {
+  --ink: #121f40;
+  --glow: #25365b;
+  --neon: #8ddaff;
+  --gold: #e1efff;
+  --dusk: #9384ff;
+}
+:is(#night-radio, #night-hud)[data-region='testlake'] {
+  --ink: #201331;
+  --glow: #3d235b;
+  --neon: #cf99ff;
+  --gold: #94faff;
+  --dusk: #ff547d;
+}
 #night-radio {
   color: #fff8e9;
-  inset: 0;
+  inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   margin: auto;
   position: fixed;
-  max-width: calc(100vw - 2 * max(18px, env(safe-area-inset-left), env(safe-area-inset-right)));
-  width: 740px;
-  max-height: calc(100dvh - 24px);
-  border: 1px solid #ff658d66;
-  border-left: 5px solid #ff537d;
-  border-radius: 5px;
-  background: linear-gradient(125deg, #10152c, #211733 75%, #13112b);
+  max-width: calc(100vw - 2 * max(14px, env(safe-area-inset-left), env(safe-area-inset-right)));
+  width: 760px;
+  max-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  border: 1px solid #ffffff36;
+  border-left: 5px solid var(--neon);
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 82% 28%, var(--glow), var(--ink) 65%);
   box-shadow: 0 20px 80px #070513b0;
   padding: 0;
   overscroll-behavior: contain;
@@ -24,7 +52,7 @@ body:has(#night-hud:not([hidden])) #district-banner {
 }
 #night-radio[open] {
   display: grid;
-  grid-template-columns: 1.8fr 1fr;
+  grid-template-columns: minmax(0, 1.72fr) minmax(214px, 1fr);
   align-items: center;
 }
 #night-radio::backdrop {
@@ -32,20 +60,51 @@ body:has(#night-hud:not([hidden])) #district-banner {
 }
 .night-copy {
   padding: 30px 0 30px 30px;
-  z-index: 1;
+}
+.night-region-panel {
+  display: grid;
+  gap: 14px;
+  padding: 20px;
 }
 .night-icon {
-  padding: 0 15px 0 0;
   pointer-events: none;
 }
 .night-icon svg {
   width: 100%;
+  height: 222px;
+  display: block;
+}
+.night-regions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.night-regions a {
+  color: #e7e7fd;
+  font: 650 14px/1 system-ui;
+  letter-spacing: -0.02em;
+  border: 1px solid #ffffff32;
+  background: #08091840;
+  border-radius: 6px;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  touch-action: manipulation;
+}
+.night-regions a[aria-current] {
+  color: var(--ink);
+  background: var(--neon);
+  border-color: var(--neon);
+  cursor: default;
+  font-weight: 850;
 }
 .night-kicker,
 .night-target {
   font: bold 13px/1.4 monospace;
   text-transform: uppercase;
-  color: #ffca83;
+  color: var(--gold);
   letter-spacing: 0.075em;
 }
 .night-target {
@@ -60,7 +119,7 @@ body:has(#night-hud:not([hidden])) #district-banner {
   margin: 4px 0 20px;
 }
 #night-title em {
-  color: #ff658d;
+  color: var(--neon);
 }
 #night-radio h3 {
   margin: 15px 0 3px;
@@ -70,7 +129,7 @@ body:has(#night-hud:not([hidden])) #district-banner {
 #night-radio p {
   margin: 0 0 12px;
   color: #d3d5ed;
-  max-width: 39ch;
+  max-width: 42ch;
 }
 #night-radio button {
   background: #ffffff09;
@@ -85,11 +144,12 @@ body:has(#night-hud:not([hidden])) #district-banner {
   flex: 1;
 }
 #night-radio button:disabled {
-  opacity: 0.58;
+  opacity: 0.62;
+  cursor: default;
 }
 #night-radio button[aria-pressed='true'] {
-  color: #ffe19a;
-  border-color: #ffdd92;
+  color: var(--gold);
+  border-color: var(--gold);
 }
 #night-radio footer,
 .night-tabs {
@@ -100,14 +160,20 @@ body:has(#night-hud:not([hidden])) #district-banner {
   margin-top: 22px;
 }
 #night-radio #night-go {
-  background: #ffca83;
-  color: #1d1024;
+  background: var(--gold);
+  color: var(--ink);
   flex: 1.5;
   font-weight: 900;
 }
-#night-radio button:focus-visible {
-  outline: 3px solid #7ffdf6;
+#night-radio :is(button, a):focus-visible {
+  outline: 3px solid #fff;
   outline-offset: 2px;
+}
+@media (hover: hover) {
+  #night-radio :is(a:not([aria-current]), button:enabled):hover {
+    border-color: var(--gold);
+    filter: brightness(1.2);
+  }
 }
 #night-hud:not([hidden]) {
   position: fixed;
@@ -121,13 +187,13 @@ body:has(#night-hud:not([hidden])) #district-banner {
   transform: translateX(-50%);
   font: 750 14px system-ui;
   background: #101426eb;
-  border-bottom: 2px solid #ff688f;
+  border-bottom: 2px solid var(--neon);
   color: white;
   padding: 7px 12px;
   white-space: nowrap;
 }
 #night-hud strong {
-  color: #ffcc7d;
+  color: var(--gold);
 }
 #night-hud b {
   color: #7ffdf6;
@@ -135,33 +201,42 @@ body:has(#night-hud:not([hidden])) #district-banner {
 #night-hud.urgent strong {
   color: #ff686f;
 }
+
 @media (max-height: 500px) and (orientation: landscape) {
   #night-radio {
-    font-size: 13px;
+    font-size: 13.5px;
     line-height: 1.3;
-    width: 680px;
+    width: 710px;
   }
   .night-copy {
     padding: 12px 0 12px 18px;
   }
+  .night-region-panel {
+    gap: 6px;
+    padding: 8px 14px;
+  }
+  .night-icon svg {
+    height: clamp(110px, calc(100dvh - 170px), 177px);
+  }
   #night-title {
-    font-size: 35px;
+    font-size: 36px;
     margin: 1px 0 6px;
   }
   #night-radio h3 {
     margin: 5px 0 0;
-    font-size: 16px;
+    font-size: 17px;
   }
   #night-radio p {
     margin-bottom: 4px;
-    max-width: 52ch;
+    max-width: 56ch;
   }
   #night-radio footer {
     margin-top: 8px;
   }
-  #night-radio button {
+  #night-radio button,
+  .night-regions a {
     font-size: 13px;
-    min-height: 40px;
+    min-height: 44px;
   }
   #night-hud:not([hidden]) {
     font-size: 11px;
@@ -170,17 +245,69 @@ body:has(#night-hud:not([hidden])) #district-banner {
     padding: 4px 7px;
   }
 }
+@media (orientation: landscape) and (max-height: 320px),
+  (orientation: landscape) and (max-height: 350px) and (max-width: 730px) {
+  #night-radio {
+    font-size: 13px;
+    line-height: 1.25;
+  }
+  .night-copy {
+    padding: 8px 0 8px 14px;
+  }
+  .night-region-panel {
+    padding: 7px 12px;
+  }
+  .night-kicker,
+  .night-target {
+    font-size: 11px;
+    letter-spacing: 0.02em;
+  }
+  #night-title {
+    font-size: 32px;
+    margin: 1px 0 5px;
+  }
+  #night-radio h3 {
+    font-size: 16px;
+    margin: 4px 0 1px;
+  }
+  #night-radio footer {
+    margin-top: 6px;
+  }
+  #night-radio button,
+  .night-regions a {
+    padding-inline: 3px;
+    font-size: 12.5px;
+  }
+}
 @media (max-width: 570px) {
   #night-radio[open] {
     display: block;
   }
   .night-copy {
-    padding: 18px;
+    padding: 16px;
+  }
+  .night-region-panel {
+    grid-template-columns: 1fr 2fr;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px 16px;
+  }
+  .night-icon svg {
+    height: 94px;
+  }
+  #night-radio button,
+  .night-regions a {
+    font-size: 12.5px;
+  }
+  #night-title {
+    font-size: clamp(29px, 9vw, 38px);
+  }
+}
+@media (max-width: 350px) {
+  .night-region-panel {
+    grid-template-columns: 1fr;
   }
   .night-icon {
     display: none;
-  }
-  #night-radio button {
-    font-size: 13px;
   }
 }

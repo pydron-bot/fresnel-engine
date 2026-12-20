@@ -19,9 +19,10 @@ interface Pier { x: number; z: number; rot: number; length: number; width: numbe
 
 /**
  * `islandWater(...).wet`: open water (not the shore's lip, a pier's deck or a road over the sea), for something on
- * floor `y` (0, the water's surface, unless given: under a raised deck it's still water, up on it it's dry).
+ * floor `y`. A raised deck shelters traffic on top and leaves water below. Set `flatDecks` for the
+ * street-level bridges that islandPaving renders in the driving game.
  */
-export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pier[]): (x: number, z: number, y?: number) => boolean {
+export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pier[], flatDecks = false): (x: number, z: number, y?: number) => boolean {
   const overWater = graph.edges.map((E) => {
     for (let i = 0; i < E.xs.length; i++) if (coastDistance(field, E.xs[i], E.zs[i]) < 0) return true;
     return false;
@@ -37,6 +38,9 @@ export function waterAt(graph: RoadGraph, field: IslandField, piers: readonly Pi
     return Math.abs(dx * d.c - dz * d.s) <= d.hx && Math.abs(dx * d.s + dz * d.c) <= d.hz;
   });
   const onCauseway = (x: number, z: number, y: number) => {
+    // islandPaving draws bridges at street level. A height-filtered lookup at y=0
+    // misses the raised middle of a deck, including the two lanes across Test Lake.
+    if (flatDecks && y === 0 && graph.underDeck(x, z, 0.6, 0)) return true;
     if (!anyOver) return false;
     const h = graph.nearest(x, z, 20, hit, y);
     if (!h) return false;

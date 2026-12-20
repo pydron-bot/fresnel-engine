@@ -91,7 +91,7 @@ try {
   if (process.env.REPLAY_URL) {
     await p.goto(process.env.REPLAY_URL + '?game=city');
     await p.waitForSelector('canvas');
-    assert.equal(await p.textContent('#source'), 'Your fastest run');
+    assert.equal(await p.textContent('#source'), 'City · Your fastest run');
   }
   assert.deepEqual(errors, []);
   console.log(

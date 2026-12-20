@@ -77,10 +77,18 @@ describe('Curbside campaign backup', () => {
       'curbside.night.v1',
       JSON.stringify([{ time: 44, stars: 2, ghost: [20, 5, 5, 1, 220, 100, 40, 1] }]),
     );
+    const old = JSON.parse(exportProfile(profile));
+    for (const region of ['lowkey', 'northridge', 'testlake']) delete old.saves['curbside.night.v1.' + region];
+    const regional = 'curbside.night.v1.northridge';
+    profile.setItem(regional, JSON.stringify([{ time: 82, stars: 1, ghost: [] }]));
+    importProfile(profile, JSON.stringify(old));
+    expect(JSON.parse(profile.getItem(regional)!)[0].time).toBe(82);
     const backup = exportProfile(profile);
+    profile.removeItem(regional);
     profile.removeItem('curbside.night.v1');
     storeCurbsideSave(defaultSave(), profile, 'city');
     importProfile(profile, backup);
+    expect(JSON.parse(profile.getItem(regional)!)[0].time).toBe(82);
     expect(JSON.parse(profile.getItem('curbside.night.v1')!)[0].ghost).toHaveLength(8);
     expect(loadCurbsideSave(profile, 'city').cash).toBe(127);
     expect(loadCurbsideSave(profile, 'lowkey').missions).toEqual(['first']);
