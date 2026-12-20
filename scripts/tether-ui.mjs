@@ -78,6 +78,19 @@ try {
   await page.tap('[data-team="1"]');
   await page.tap('#deploy');
   await page.waitForFunction(() => window.__tether.match.world.time > 2.25);
+  for (const [width, height] of [
+    [1280, 720],
+    [1024, 768],
+    [390, 745],
+    [667, 320],
+    [852, 330],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const [score, relay] = await Promise.all(
+      ['.hud .topbar', '#relay'].map((selector) => page.locator(selector).boundingBox()),
+    );
+    assert.ok(score && relay && score.y + score.height <= relay.y, 'Relay below score at ' + width + 'x' + height);
+  }
   await shot('battle');
   assert.deepEqual(
     await page.evaluate(() => {
@@ -88,7 +101,8 @@ try {
   );
   await page.keyboard.press('Digit4');
   await page.waitForFunction(() => {
-    const m = window.__tether.match, p = m.world.players[m.human];
+    const m = window.__tether.match,
+      p = m.world.players[m.human];
     return p.weapon === 3 && p.switchT <= 0;
   });
   await page.tap('[data-action=fire]');
@@ -97,9 +111,9 @@ try {
     return m.world.players[m.human].ammo[3] < 8;
   });
   await page.tap('[data-action=reload]');
-  await page.waitForSelector('.action-ring',{state:'visible'});
+  await page.waitForSelector('.action-ring', { state: 'visible' });
   await shot('reload');
-  await page.waitForSelector('.action-ring',{state:'hidden'});
+  await page.waitForSelector('.action-ring', { state: 'hidden' });
   await page.waitForSelector('#relay');
   await page.tap('[data-action=pause]');
   await shot('pause');
@@ -121,8 +135,8 @@ try {
   await shot('practice');
   await page.reload();
   await page.waitForFunction(() => !!window.__tether);
-  assert.equal(await page.inputValue('#set-combat-motion'),'0.6');
-  assert.equal(await page.inputValue('#set-vol'),'0.35');
+  assert.equal(await page.inputValue('#set-combat-motion'), '0.6');
+  assert.equal(await page.inputValue('#set-vol'), '0.35');
   assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('tether.nightfall.route.1')).length >= 40));
   if (process.env.REPLAY_URL) {
     await page.goto(process.env.REPLAY_URL);

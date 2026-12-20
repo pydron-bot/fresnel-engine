@@ -75,9 +75,9 @@ export function pilotPanel() {
         p.xp +
         ' XP · ' +
         p.wins +
-        ' wins / ' +
+        (p.wins === 1 ? ' win / ' : ' wins / ') +
         p.games +
-        ' games · ' +
+        (p.games === 1 ? ' game · ' : ' games · ') +
         p.kills +
         ' K / ' +
         p.deaths +

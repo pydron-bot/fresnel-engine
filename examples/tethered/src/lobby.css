@@ -656,8 +656,13 @@ body:not(.touch) #left-label {
   white-space: nowrap;
 }
 .touch-playing #relay {
-  top: max(48px, env(safe-area-inset-top));
-  font-size: 11px;
+  top: calc(max(8px, env(safe-area-inset-top)) + 60px);
+}
+@media (max-width: 900px), (max-height: 500px) {
+  .touch-playing #relay {
+    top: calc(max(8px, env(safe-area-inset-top)) + 43px);
+    font-size: 11px;
+  }
 }
 @media (orientation: portrait) {
   .touch-playing #relay {

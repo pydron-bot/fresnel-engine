@@ -1,11 +1,15 @@
 # Changelog
 
 Version numbers are x.y.z: **x** = major release, **y** = standard release, **z** = minor release.
-Every merge to `main` bumps the version in `package.json` and adds an entry at the top of this file
-(newest first). The game shows this file under **What's new** on the main menu, and `npm test` checks
-that the top entry matches `package.json`.
+Each TETHER release updates `release.json` and adds an entry at the top of this file.
+The game shows these entries under **What's new**. The Fresnel library has its own version.
 
 Entry format: `## x.y.z — YYYY-MM-DD — Title`, then `- ` bullet lines (plain text, `**bold**` allowed).
+
+## 0.31.1 — 2026-12-20 — Touch HUD
+
+- Keep the relay directions below the score on tablets and landscape phones, including screens with a top inset.
+- Use singular labels for a pilot’s first game and first win.
 
 ## 0.31.0 — 2026-12-20 — Quick play
 
