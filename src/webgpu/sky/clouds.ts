@@ -624,7 +624,7 @@ export const CLOUD_TYPES: Record<string, CloudTypeLook> = {
 
 export interface CloudSystem {
   /** Optional local cell. Invalidate the pipeline after attaching or detaching. */
-  formation?: import('./formation').CloudFormation;
+  formation?: import('./formation').CloudFormation | import('./stormFront').StormFront;
   uniforms: CloudUniforms;
   shapeTex: THREE.Data3DTexture;
   detailTex: THREE.Data3DTexture;

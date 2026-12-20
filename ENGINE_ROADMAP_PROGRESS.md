@@ -4,10 +4,15 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Living storm fronts · 9.0.0-rc.6
+
+- [Scrub a storm](https://deeek.org/fresnel-engine/cloud-lab/formations.html?storm=1) or [stand in the rain](https://deeek.org/fresnel-engine/cloud-lab/index.html?storm=1&at=rain). Three cells share moisture and react to outflow. Lighting includes two indirect transport estimates, mutual shading and optional internal flashes.
+- GameSky accepts a local front, combines its precipitation with background weather and exposes point samples. The valley connects the same field to rain particles and sound. [API and verification](docs/cloud-formations.md).
+- Physical phone profiling and local-cloud contributions to sky probes and reflections remain open.
+
 ## Cloud generator · 9.0.0-rc.5
 
 - [Generate a cloud](https://deeek.org/fresnel-engine/cloud-lab/formations.html) or [fly through weather](https://deeek.org/fresnel-engine/cloud-lab/index.html?tour=1). The generator runs on the same sky and post pipeline as games. [Integration, budgets and limitations](docs/cloud-formations.md).
-- Follow-up work includes device measurements, continuous storm evolution, wet weather interaction and integrating local formations with world reflections.
 
 ## TETHER flagship · 0.27–0.31
 

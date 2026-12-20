@@ -29,6 +29,7 @@ import * as THREE from 'three/webgpu';
 import { SkyMesh } from 'three/examples/jsm/objects/SkyMesh.js';
 import { NO_DEPTH } from '../core/world';
 import { buildAtmosphere, type AtmosphereSystem } from '../sky/atmosphere';
+import type { StormFront } from '../sky/stormFront';
 import { buildCloudSystem, CLOUD_TYPES, type CloudLayerLook, type CloudSystem } from '../sky/clouds';
 import type { GamePipeline, PipelineSkySource } from './gamePipeline';
 import { createSkyState, lateness, morningMist, sampleSky, skySunDirection, type SkyState } from '../../world/timeOfDay';
@@ -178,6 +179,29 @@ export class GameSky implements PipelineSkySource {
   /** Post-fog multiplier derived from `fog.density` (read by the pipeline). */
   fogMul = 1;
   rain = 0;
+  /** Local showers add to the caller's background weather without overwriting it. */
+  private shower = 0;
+  /** Replace or detach the caller-owned front at runtime. Rebuild the graph only for attachment changes. */
+  setStormFront(front: StormFront | null): void {
+    const cs = this.cloudSystem;
+    if (!cs) {
+      if (front) throw new Error('StormFront requires the GameSky cloud system');
+      return;
+    }
+    if (front === this.stormFront) return;
+    cs.formation = front ?? undefined;
+    this.shower = 0;
+    this.pipeline.invalidate('storm front');
+  }
+  get stormFront(): StormFront | null {
+    const f = this.cloudSystem?.formation;
+    return f && 'companions' in f ? f : null;
+  }
+  /** Background plus local precipitation. Omit altitude for ground-level gameplay. */
+  rainAt(x: number, z: number, y?: number): number {
+    return this.rain + (1 - this.rain) * (this.stormFront?.rainAt(x, z, y) ?? 0);
+  }
+  get effectiveRain(): number { return this.rain + (1 - this.rain) * this.shower; }
   wind = 1;
   cloudCoverage: number;
   /**
@@ -539,6 +563,9 @@ export class GameSky implements PipelineSkySource {
   update(cameraPos: THREE.Vector3, dt = 1 / 60): void {
     if (this.disposed) return;
     this.time += dt;
+    const front = this.stormFront;
+    front?.advance(dt);
+    this.shower = front?.rainAt(cameraPos.x, cameraPos.z, cameraPos.y) ?? 0;
     const keyed = this.mode === 'keyframes';
     // 6.16: a clock that wraps past midnight moves the calendar on (or back) a day.
     const dh = this.hour - this.lastHour;
@@ -628,7 +655,7 @@ export class GameSky implements PipelineSkySource {
       mode: 'physical (Hillaire)',
       rayleighSpace: 'LMS',
       weatherMode: 'Manual',
-      manualRain: this.rain,
+      manualRain: this.effectiveRain,
       manualWind: this.wind,
       manualCloudCov: this.cloudCoverage,
       manualCloudType: 0.62,
@@ -697,7 +724,7 @@ export class GameSky implements PipelineSkySource {
     if (keyed) this.sun.shadow.intensity = this.shadowStrength;
 
     this.fog.color.copy(this.skyHorizon);
-    this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.rain * 0.8);
+    this.fog.density = (THREE.MathUtils.lerp(0.00145, 0.0028, this.night) + dusk * 0.00055) * (1 + this.effectiveRain * 0.8);
     this.fogMul = (this.fog.density / GameSky.BASE_FOG_DENSITY) * atmo.weather.fogMul;
 
     // Sky dome: inside the camera's far plane, centred on the camera (the shader only uses the view direction).
@@ -738,7 +765,7 @@ export class GameSky implements PipelineSkySource {
     // Clouds.
     const cs = this.cloudSystem;
     if (cs) {
-      cs.update(this.pipeline.renderer, cam, this.time, this.wind, this.rain, this.sunDir, this.sun.color, this.night, {
+      cs.update(this.pipeline.renderer, cam, front?.time ?? this.time, this.wind, this.effectiveRain, this.sunDir, this.sun.color, this.night, {
         volumetric: s.clouds === 'volumetric',
         coverage: this.cloudCoverage,
         type: this.cloudLook.type ?? 0.62,
@@ -771,7 +798,11 @@ export class GameSky implements PipelineSkySource {
       L.update(dt, cameraPos, THREE.MathUtils.degToRad(fov) / (this.pipeline.renderer.domElement?.height || 1080));
       L.place(cameraPos, dome.scale.x * 4500 * 0.95);
       L.mesh.visible &&= dome.visible;
-      this.lightningFlash = L.flash;
+      this.lightningFlash = Math.max(L.flash, front?.flash ?? 0);
+      if (front && front.flash > 0) {
+        const reach = 1 / (1 + cameraPos.distanceToSquared(front.center) / (front.controls.size.value ** 2));
+        this.hemi.intensity += front.flash * reach * this.hemiIntensity;
+      }
       if (L.flash > 0.001) {
         const a = L.active;
         if (cs && a.intensity > 0) {

@@ -34,6 +34,9 @@ import {
 import { type CloudSystem, type CloudPostUniforms } from './clouds';
 import { blueNoiseTexture } from '../core/bluenoise';
 import { sculptCloud, type CloudShape } from './sculpt';
+import { formationLighting } from './formationScatter';
+import { marchStorm } from './stormMarch';
+import type { StormFront } from './stormFront';
 import { bakeFormationLight } from './formationLight';
 export type { CloudShape } from './sculpt';
 
@@ -147,7 +150,7 @@ export class FormationNode extends THREE.TempNode {
   private state = undefined as unknown as THREE.RendererUtils.RendererState;
   private built = false;
   constructor(
-    private readonly formation: CloudFormation,
+    private readonly formation: CloudFormation | StormFront,
     private readonly sky: CloudSystem,
     private readonly depth: N,
     private readonly camera: CloudPostUniforms,
@@ -249,8 +252,11 @@ export class FormationNode extends THREE.TempNode {
       const rd = normalize(ray).toVar();
       const size = max(1, c.size);
       const origin = cam.camPos.sub(c.center).div(size).add(0.5).toVar();
-      const range = interval(origin, rd);
       const wall = length(ray).div(size).toVar();
+      const jitter = texture(blueNoiseTexture(), screenCoordinate.div(64)).level(float(0)).r.toVar();
+      if ('companions' in f)
+        return marchStorm(f, sky, origin.sub(0.5), rd, wall, depth.lessThan(0.999999), jitter);
+      const range = interval(origin, rd);
       const end = min(range.end, wall).toVar();
       const trans = float(1).toVar(),
         scattering = vec3(0).toVar();
@@ -271,20 +277,13 @@ export class FormationNode extends THREE.TempNode {
       If(end.greaterThan(range.start).and(thickness.greaterThan(0)), () => {
         const dt = end.sub(range.start).div(steps).toVar();
         // Stable screen-space stratification. No history is needed for this volume.
-        const jitter = texture(blueNoiseTexture(), screenCoordinate.div(64)).level(float(0)).r.toVar();
         const t = range.start.add(dt.mul(jitter)).toVar();
-        const mu = clamp(dot(rd, sun), -1, 1).toVar();
-        const phase = float(0.74)
-          .add(pow(max(mu, 0), 6).mul(0.76))
-          .add(pow(max(mu, 0), 60).mul(3))
-          .toVar();
-        const key = u.sunCol.mul(day).toVar();
+        const lightAt = formationLighting(u, rd, c.haze);
         const drift = c.time.mul(0.009).toVar();
         const rotation = c.time.mul(c.spin).mul(0.049).toVar();
         const flow = vec3(drift.mul(c.shear), drift, drift.mul(0.25)).toVar();
         const extinction = dt.mul(115).mul(thickness).toVar();
         const detail = clamp(c.erosion, 0, 2).toVar();
-        const air = exp(range.start.mul(size).mul(c.haze).mul(-0.000009)).toVar();
         Loop(steps, () => {
           If(trans.lessThan(0.002), () => {
             Break();
@@ -334,20 +333,8 @@ export class FormationNode extends THREE.TempNode {
             const opacity = float(1)
               .sub(exp(extinction.mul(d).negate()))
               .toVar();
-            // Short-range self-shadow plus successively softer scatter orders.
-            // Approximate the optical path through the fine lobe facing the sun.
-            // The cache alone would paint small eroded curls with one flat colour.
-            const rimDensity = max(0, cells.r.sub(0.34)).mul(detail);
-            const micro = exp(rimDensity.mul(-1.45).mul(thickness));
-            const vis = pow(max(field.g, 0.001), thickness).toVar();
-            const direct = pow(vis, 5).mul(phase).mul(4.6).mul(micro);
-            const diffuse = vis.mul(0.25).add(field.a.mul(0.49)).mul(c.bounce);
-            const fill = u.skyShadow
-              .mul(0.145)
-              .add(u.skyTop.mul(field.b.mul(0.16)))
-              .toVar();
-            const source = fill.add(key.mul(direct.add(diffuse)));
-            scattering.addAssign(mix(u.skyHoriz.mul(0.68), source, air).mul(opacity.mul(trans)));
+            const source = lightAt(field, thickness, cells.r, detail, c.bounce, t.mul(size));
+            scattering.addAssign(source.mul(opacity.mul(trans)));
             trans.mulAssign(float(1).sub(opacity));
           });
           t.addAssign(dt);

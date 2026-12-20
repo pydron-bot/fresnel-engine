@@ -212,6 +212,7 @@ select:hover {
 }
 @media (max-height: 500px) {
   body:has(#tune[aria-expanded='true']) footer,
+  body:has(#tune[aria-expanded='true']) #mode,
   #tune[aria-expanded='true'] {
     visibility: hidden;
   }
@@ -229,4 +230,128 @@ select:hover {
   margin-top: 8px;
   background: #ffe0ad;
   color: #302817;
+}
+[hidden] {
+  display: none !important;
+}
+#mode {
+  color: #ffe0ad;
+}
+.storm #mode {
+  color: inherit;
+}
+#clock {
+  display: flex;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  white-space: nowrap;
+  padding-right: 12px;
+}
+#clock input {
+  width: clamp(120px, 21vw, 280px);
+  cursor: ew-resize;
+  touch-action: none;
+  margin: 0 10px 0 0;
+  padding: 0;
+}
+#elapsed {
+  min-width: 4ch;
+}
+.duration {
+  color: #bcd2e2;
+  margin-left: 0.4em;
+}
+.storm #pause {
+  background: #ffe0ad;
+  color: #302817;
+}
+#lightning {
+  color: #d6deea;
+  background: #1f344b;
+}
+#lightning[aria-pressed='true'] {
+  color: #ffe0ad;
+  box-shadow: inset 0 0 0 1px #ffe0ad;
+}
+#lightning[aria-pressed='true'] .off {
+  display: none;
+}
+#lightning[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+#cell > label {
+  flex: 1;
+}
+#cell #shape {
+  width: 44%;
+  max-width: none;
+}
+#cell #next {
+  padding: 0;
+  width: 44px;
+}
+#cell #next span {
+  display: none;
+}
+#weather:not(:empty) {
+  padding: 5px 0;
+  margin: 5px 0;
+  border-block: var(--line);
+}
+#weather label span:last-child {
+  min-width: 4ch;
+  text-align: right;
+  color: #ffe0ad;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+#weather input {
+  width: 45%;
+  padding: 0;
+}
+#weather label span:first-child {
+  flex: 1;
+}
+@media (max-width: 600px) {
+  #lightning {
+    width: 44px;
+    padding: 0;
+  }
+  #lightning span,
+  .duration {
+    display: none;
+  }
+  #clock input {
+    width: clamp(65px, calc(100vw - 274px), 190px);
+    margin: 0 7px;
+  }
+  #clock {
+    padding-right: 6px;
+  }
+}
+@media (max-width: 390px) {
+  header > * {
+    padding: 0 10px;
+    gap: 3px;
+  }
+  #mode svg {
+    display: none;
+  }
+}
+@media (max-width: 340px) {
+  #lab svg,
+  #tune svg {
+    display: none;
+  }
+  #lab,
+  #tune {
+    padding: 0 6px;
+  }
+  #clock input {
+    margin: 0 3px;
+  }
+  #flight {
+    padding: 0 6px;
+  }
 }

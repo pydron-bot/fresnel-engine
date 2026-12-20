@@ -1,7 +1,7 @@
 /**
  * A light field in formation space. All distances are fractions of the cube width.
  * R = sculpted density, G = sun visibility (soft extinction), B = overhead visibility,
- * A = neighbourhood of directly illuminated droplets. Independent of the eye.
+ * A = indirect radiance from two orders of angular transport. Independent of the eye.
  */
 export function bakeFormationLight(
   density: Float32Array,
@@ -44,10 +44,10 @@ export function bakeFormationLight(
         // Approximate the mean remaining density after edge erosion.
         const d = Math.max(0, density[i] - 0.22) * 1.28;
         scratch[i] = v + d;
-        const transmission = Math.exp(-(v + 0.5 * d) * tau);
+        const transmission = v + d === 0 ? 1 : Math.exp(-(v + 0.5 * d) * tau);
         out[4 * i] = Math.round(255 * density[i]);
         out[4 * i + 1] = Math.round(255 * transmission);
-        lit[i] = transmission * d;
+        lit[i] = transmission;
       }
     }
   }
@@ -56,20 +56,52 @@ export function bakeFormationLight(
       for (let x = 0; x < n; x++) {
         const i = x + y * n + z * n * n;
         const column = (prev[x + z * n] += Math.max(0, density[i] - 0.2));
-        out[4 * i + 2] = Math.round(255 * Math.exp((-column * 9) / n));
+        out[4 * i + 2] = column === 0 ? 255 : Math.round(255 * Math.exp((-column * 9) / n));
       }
-  // Diffuse the exposed surface energy along all three axes. Separable
-  // exponential kernels approximate a broad scatter lobe at linear cost.
-  const f = 1 - Math.exp(-24 / n);
-  for (const stride of step) {
-    const span = stride * n;
-    for (let base = 0; base < lit.length; base += span)
-      for (let line = base; line < base + stride; line++) {
-        let avg = 0;
-        for (let i = line; i < line + span; i += stride) lit[i] = avg += f * (lit[i] - avg);
-        avg = 0;
-        for (let i = line + span - stride; i >= line; i -= stride) lit[i] = avg += f * (lit[i] - avg);
-      }
+  // Integrate incoming energy along the six principal directions. Dense
+  // droplets exchange more light, thin edges scatter less. Use the byte
+  // density as a LUT index so each order needs no per-voxel exponentials.
+  const alpha = new Float32Array(256);
+  for (let i = 0; i < 256; i++) {
+    const mass = Math.max(0, i / 255 - 0.22) * 1.28;
+    alpha[i] = 1 - Math.exp((-17 * mass) / n);
   }
-  for (let i = 0; i < lit.length; i++) out[4 * i + 3] = Math.min(255, Math.round(lit[i] * 610));
+  const row = new Float32Array(n);
+  const spread = Math.exp(-7 / n);
+  // After a first, sun-biased order, scatter again with a broader lobe.
+  for (let order = 0; order < 2; order++) {
+    const source = order === 0 ? lit : scratch;
+    const dest = order === 0 ? scratch : lit;
+    for (const sign of [1, -1]) {
+      // March all three axes simultaneously. Sliding flux buffers store only
+      // the previous row and slice. The two passes visit opposite octants.
+      const bias = sign * (order === 0 ? 0.55 : 0.13);
+      const wx = (1 - bias * sun[0]) / 6;
+      const wy = (1 - bias * sun[1]) / 6;
+      const wz = (1 - bias * sun[2]) / 6;
+      prev.fill(0);
+      let i = sign === 1 ? 0 : source.length - 1;
+      for (let z = 0; z < n; z++) {
+        row.fill(0);
+        let j = 0;
+        for (let y = 0; y < n; y++) {
+          let fx = 0;
+          for (let x = 0; x < n; x++, i += sign, j++) {
+            const fy = row[x],
+              fz = prev[j];
+            const incoming = fx * wx + fy * wy + fz * wz;
+            const a = alpha[out[4 * i]],
+              emitted = a * source[i];
+            const carry = (1 - a) * spread;
+            fx = fx * carry + emitted;
+            row[x] = fy * carry + emitted;
+            prev[j] = fz * carry + emitted;
+            const value = incoming * (1 - 0.5 * a) + 0.5 * emitted * (wx + wy + wz);
+            dest[i] = sign === 1 ? value : dest[i] + value;
+          }
+        }
+      }
+    }
+  }
+  for (let i = 0; i < lit.length; i++) out[4 * i + 3] = Math.min(255, Math.round(400 * scratch[i] + 220 * lit[i]));
 }

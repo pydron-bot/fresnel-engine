@@ -10,13 +10,47 @@ import {
   vec3,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
-import { CloudFormation, GamePipeline, GameSky, type CloudShape, type FormationQuality } from '../../src/webgpu';
+import {
+  CloudFormation,
+  StormFront,
+  GamePipeline,
+  GameSky,
+  type CloudShape,
+  type FormationQuality,
+} from '../../src/webgpu';
 import { ENGINE_VERSION } from '../../src';
 import { createValley, heightAt } from './terrain';
 
 const query = new URLSearchParams(location.search);
 const byId = (id: string) => document.getElementById(id)!;
 const message = byId('status');
+const stormMode = query.get('storm') === '1';
+const modeLink = byId('mode') as HTMLAnchorElement;
+const labLink = byId('lab') as HTMLAnchorElement;
+const clock = byId('clock');
+const timeInput = byId('time') as HTMLInputElement;
+const elapsed = byId('elapsed');
+const lightning = byId('lightning');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (stormMode) {
+  document.body.classList.add('storm');
+  document.title = 'Storm front · Fresnel';
+  message.textContent = 'Building storm front…';
+  modeLink.querySelector('span')!.textContent = 'Single cloud';
+  modeLink.querySelector('svg')!.remove();
+  labLink.querySelector('span')!.textContent = 'Fly the valley';
+  labLink.setAttribute('aria-label', 'Fly the valley in Cloud Lab');
+  byId('title').textContent = 'Storm front';
+  byId('cell').hidden = false;
+  byId('cell').append(byId('shape'), byId('next'));
+  byId('controls').prepend(byId('pause'));
+  byId('cutout').hidden = true;
+  clock.hidden = lightning.hidden = false;
+  labLink.search = '?storm=1';
+  modeLink.search = '';
+}
+if (query.get('ui') === '0') document.body.classList.add('clean');
+
 function fatal(m: string) {
   message.hidden = false;
   message.textContent = m;
@@ -27,7 +61,7 @@ const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 10, 600
 const pipeline = await GamePipeline.create(scene, camera, {
   onFatal: fatal,
   settings: {
-    clouds: 'off',
+    clouds: stormMode ? 'volumetric' : 'off',
     cloudShadows: false,
     ao: false,
     giMode: 'off',
@@ -45,7 +79,13 @@ const pipeline = await GamePipeline.create(scene, camera, {
   },
   maxPixelRatioByTier: { phone: 1.5, low: 1.5, medium: 1.5, high: 1.5, ultra: 1.5 },
 });
-const sky = new GameSky(scene, pipeline, { cloudCoverage: 0, hour: 17, contrails: { traffic: 0 } });
+const sky = new GameSky(scene, pipeline, {
+  cloudCoverage: stormMode ? 0.08 : 0,
+  hour: 17,
+  contrails: { traffic: 0 },
+  lightning: { rate: 0 },
+});
+if (stormMode) sky.cloudLook = { altitude: 6400, depth: 1400, cirrus: 0.11 };
 const cs = sky.cloudSystem!;
 // Graduated sky filter for the lab camera. Preserve the engine's solar disc and sky LUT.
 const dome = sky.atmosphere.skyMesh.material as THREE.MeshBasicNodeMaterial;
@@ -79,14 +119,16 @@ function choice(id: string, fallback: string) {
 }
 const low = ['low', 'phone'].includes(pipeline.tier);
 const quality = choice('quality', low ? 'phone' : pipeline.tier === 'medium' ? 'balanced' : 'fine');
-const shape = choice('shape', 'cumulus');
+const shape = choice('shape', stormMode ? 'anvil' : 'cumulus');
 const seed = byId('seed') as HTMLInputElement;
 const light = choice('light', 'gold');
-const cloud = (cs.formation = new CloudFormation({
+const options = {
   shape: shape.value as CloudShape,
   seed: numeric('seed', 18, 0, 4294967295),
   quality: quality.value as FormationQuality,
-}));
+};
+const storm = stormMode ? new StormFront(options) : null;
+const cloud = (cs.formation = storm ?? new CloudFormation(options));
 seed.value = String(cloud.seed);
 const c = cloud.controls;
 const sun: Record<string, [number, number]> = { gold: [47, 8], day: [115, 43], rim: [-15, 16], dusk: [37, 1] };
@@ -98,6 +140,95 @@ relight();
 const defaultErosion = () => (cloud.shape === 'lenticular' ? 0.26 : cloud.shape === 'supercell' ? 0.47 : 1);
 const wind = { value: 1 };
 const sliders = new Map<string, HTMLInputElement>();
+const period = Number(timeInput.max);
+let flashes = query.get('lightning') === '1' && !reducedMotion;
+let scrubbing = false;
+if (storm) {
+  storm.autoAdvance = false;
+  storm.time = numeric('time', 0, 0, 100000);
+  lightning.setAttribute('aria-pressed', String(flashes));
+  lightning.onclick = () => {
+    flashes = !flashes;
+    lightning.setAttribute('aria-pressed', String(flashes));
+    sync();
+  };
+  // Suppress flashes while a pointer or held arrow key skips rapidly across strikes.
+  timeInput.onpointerdown = timeInput.onkeydown = () => {
+    scrubbing = true;
+  };
+  timeInput.onpointerup =
+    timeInput.onpointercancel =
+    timeInput.onkeyup =
+    timeInput.onblur =
+      () => {
+        scrubbing = false;
+      };
+  timeInput.oninput = () => {
+    if (playing) {
+      playing = false;
+      playIcon();
+    }
+    const cycle = Math.max(0, Math.ceil(storm.time / period) - 1);
+    storm.time = cycle * period + timeInput.valueAsNumber;
+    sync();
+  };
+}
+
+function slider(
+  key: string,
+  label: string,
+  initial: number,
+  max: number,
+  apply: (x: number) => void,
+  weather = false,
+) {
+  const row = document.createElement('label');
+  const name = document.createElement('span');
+  name.textContent = label;
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.id = key;
+  input.min = '0';
+  input.max = String(max);
+  input.step = '0.01';
+  input.value = String(numeric(key, initial, 0, max));
+  row.append(name, input);
+  const output = weather ? document.createElement('span') : null;
+  if (output) {
+    output.setAttribute('aria-hidden', 'true');
+    row.append(output);
+  }
+  function update() {
+    const value = input.valueAsNumber;
+    apply(value);
+    if (output) {
+      output.textContent = key === 'wind' ? value.toFixed(1) + '×' : Math.round(value * 100) + '%';
+      input.setAttribute('aria-valuetext', output.textContent);
+    }
+  }
+  update();
+  input.oninput = () => {
+    update();
+    sync();
+  };
+  byId(weather ? 'weather' : 'sliders').append(row);
+  sliders.set(key, input);
+}
+if (storm) {
+  slider('humidity', 'Humidity', 0.8, 1, (x) => (storm.humidity = x), true);
+  slider('rain', 'Rain', 1, 1, (x) => (storm.precipitation = x), true);
+  slider(
+    'wind',
+    'Wind',
+    1,
+    3,
+    (x) => {
+      storm.wind = x;
+      sky.wind = x;
+    },
+    true,
+  );
+}
 for (const [key, label, control, initial, max] of [
   ['erosion', 'Erosion', c.erosion, defaultErosion(), 2],
   ['density', 'Density', c.density, 1, 2],
@@ -107,31 +238,38 @@ for (const [key, label, control, initial, max] of [
   ['spin', 'Rotation', c.spin, c.spin.value, 3],
   ['haze', 'Haze', c.haze, 1, 3],
 ] as const) {
-  const row = document.createElement('label');
-  row.textContent = label;
-  const input = document.createElement('input');
-  input.type = 'range';
-  input.min = '0';
-  input.max = String(max);
-  input.step = '0.01';
-  input.value = String(numeric(key, initial, 0, max));
-  control.value = Number(input.value);
-  input.oninput = () => {
-    control.value = Number(input.value);
-    sync();
-  };
-  row.append(input);
-  byId('sliders').append(row);
-  sliders.set(key, input);
+  if (storm && key === 'wind') continue;
+  slider(key, label, initial, max, (x) => (control.value = x));
 }
 let yaw = numeric('orbit', 0, -Math.PI, Math.PI),
-  pitch = numeric('pitch', -0.34, -1.3, 1.3),
+  pitch = numeric('pitch', storm ? -0.18 : -0.34, -1.3, 1.3),
   zoom = numeric('zoom', 1, 0.56, 2.4);
-let playing = query.get('pause') !== '1' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let playing = query.get('pause') !== '1' && !reducedMotion;
 let flight = 0;
-c.time.value = numeric('time', 0, 0, 100000);
+if (!storm) c.time.value = numeric('time', 0, 0, 100000);
 let saveTimer = 0;
+function updateLinks() {
+  const shared = new URLSearchParams();
+  for (const name of ['backend', 'tier']) {
+    const value = query.get(name);
+    if (value !== null) shared.set(name, value);
+  }
+  for (const el of [seed, light, quality]) shared.set(el.id, el.value);
+  if (!storm) shared.set('storm', '1');
+  modeLink.search = shared.toString();
+  if (storm) {
+    shared.set('storm', '1');
+    shared.set('shape', shape.value);
+    shared.set('time', storm.time.toFixed(2));
+    shared.set('lightning', flashes ? '1' : '0');
+    for (const key of ['humidity', 'rain', 'wind']) shared.set(key, sliders.get(key)!.value);
+    labLink.search = shared.toString();
+  }
+}
+updateLinks();
+if (storm) labLink.onclick = labLink.onpointerdown = updateLinks;
 function sync() {
+  updateLinks();
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(writeLocation, 160);
 }
@@ -142,7 +280,8 @@ function writeLocation() {
   query.set('pitch', pitch.toFixed(4));
   query.set('zoom', zoom.toFixed(3));
   query.set('pause', playing ? '0' : '1');
-  query.set('time', c.time.value.toFixed(2));
+  query.set('time', (storm?.time ?? c.time.value).toFixed(2));
+  if (storm) query.set('lightning', flashes ? '1' : '0');
   history.replaceState(null, '', '?' + query.toString());
 }
 function regenerate() {
@@ -197,7 +336,7 @@ function save(image: HTMLCanvasElement, kind: string) {
       return;
     }
     const a = document.createElement('a');
-    a.download = 'fresnel-' + cloud.shape + '-' + cloud.seed + '-' + kind + '.png';
+    a.download = (storm ? 'fresnel-storm-' : 'fresnel-') + cloud.shape + '-' + cloud.seed + '-' + kind + '.png';
     a.href = URL.createObjectURL(blob);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -242,7 +381,14 @@ byId('pause').onclick = () => {
   playIcon();
   sync();
 };
+const flightOffset = new THREE.Vector3();
 function setFlight(on: boolean) {
+  if (on && storm) {
+    // Steer through a developed cell even while the central one is dormant.
+    const wet = storm.volumes.reduce((a,b) => a.activity.value.x > b.activity.value.x ? a : b);
+    flightOffset.copy(wet.center.value).multiplyScalar(storm.controls.size.value);
+    flightOffset.y -= wet.extent.value.y * storm.controls.size.value * .14;
+  }
   flight = on ? 0.001 : 0;
   byId('flight').setAttribute('aria-pressed', String(on));
   byId('flight').textContent = on ? 'End flight' : 'Fly through';
@@ -289,8 +435,10 @@ window.addEventListener('keydown', (e) => {
 });
 const target = new THREE.Vector3();
 function place(dt: number) {
-  const distance = zoom * 7100;
-  const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(0.397 / Math.min(1, camera.aspect * 0.92)));
+  const distance = zoom * (storm ? 8800 : 7100);
+  // Keep the whole three-cell front in the horizontal field of view when rotating a phone.
+  const extent = storm ? Math.max(0.385, 0.532 / camera.aspect) : 0.397 / Math.min(1, camera.aspect * 0.92);
+  const fov = 2 * THREE.MathUtils.radToDeg(Math.atan(extent));
   if (camera.fov !== fov) {
     camera.fov = fov;
     camera.updateProjectionMatrix();
@@ -308,6 +456,11 @@ function place(dt: number) {
       const progress = flight * flight * (3 - 2 * flight);
       target.addScaledVector(dir, -distance * 2);
       dir.multiplyScalar(distance * (1 - 2 * progress)).add(cloud.center);
+      if (storm) {
+        const across = Math.sin(Math.PI * progress) ** 2;
+        dir.addScaledVector(flightOffset, across);
+        target.addScaledVector(flightOffset, across);
+      }
     }
   }
   if (!flight) dir.multiplyScalar(distance).add(cloud.center);
@@ -331,7 +484,16 @@ function frame(now: number) {
     requestAnimationFrame(frame);
     return;
   }
-  if (playing) c.time.value += dt * wind.value;
+  if (storm) {
+    // Only the display wraps. A continuous clock keeps the wind and high deck moving smoothly.
+    if (playing) storm.time += dt;
+    storm.lightning = flashes && !scrubbing;
+    const t = storm.time % period || (!playing && storm.time > 0 ? period : 0);
+    const seconds = Math.floor(t);
+    const text = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    if (elapsed.textContent !== text) elapsed.textContent = text;
+    if (Math.abs(timeInput.valueAsNumber - t) > 0.05) timeInput.valueAsNumber = t;
+  } else if (playing) c.time.value += dt * wind.value;
   place(dt);
   sky.update(camera.position, playing ? dt : 0);
   pipeline.render(dt);
@@ -347,12 +509,12 @@ function frame(now: number) {
       'v' + ENGINE_VERSION + ' · ' + pipeline.backendName + ' · ' + Math.round(1000 / ema) + ' fps';
   requestAnimationFrame(frame);
 }
-if (query.get('ui') === '0') document.body.classList.add('clean');
 Object.assign(globalThis, {
   __fresnel: {
     sky,
     camera,
     cloud,
+    storm,
     pipeline,
     stats: () => ({ frames, backend: pipeline.backendName, fps: 1000 / ema }),
   },

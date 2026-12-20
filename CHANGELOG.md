@@ -1,5 +1,12 @@
 # Changelog
 
+## 9.0.0-rc.6
+
+### Living storm fronts
+- Grow, pause and scrub three interacting cloud cells in Cloud Lab. Adjust humidity, rain and wind, enable internal lightning and fly into a shower over the valley.
+- Render rain shafts and cloud towers in one depth-clipped pass. Two indirect lighting passes and atmospheric scattering also improve single clouds.
+- Attach a [StormFront](docs/cloud-formations.md#add-a-storm-to-a-running-scene) to GameSky, feed it a weather cycle and sample local rain at the camera or anywhere in the world.
+
 ## 9.0.0-rc.5
 
 ### Cloud generator

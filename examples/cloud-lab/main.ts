@@ -15,7 +15,7 @@ import * as THREE from 'three/webgpu';
 import { ENGINE_VERSION, GREAT_COMETS, suspendWhenHidden, WeatherSound, WeatherSystem } from '../../src/index';
 import { createObserver } from './observe';
 import {
-  CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky,
+  CLOUD_TYPES, CLOUD_QUALITY_CLASSIC, GpuTimer, CLOUD_QUALITY_DEFAULT, GamePipeline, GameSky, StormFront, type CloudShape, type FormationQuality,
   type CloudQuality, type CloudSystem, type FarFogNode, type VolumetricCloudsNode,
 } from '../../src/webgpu';
 
@@ -288,7 +288,66 @@ function loadType(name: string): void {
 }
 loadType(params.get('type') ?? 'Fair-weather mix');
 if (params.get('clear') === '1') Object.assign(state, { preset: '', coverage: 0, towering: 0, rain: 0, midOn: false, cirrus: 0, cirrocumulus: 0, cirrostratus: 0 });
+// The local bank uses the same seed and clock as the generator. Keep the distant
+// deck above it so both remain visible throughout a flight across the valley.
+const storm = params.get('storm') === '1' && params.get('clear') !== '1' ? valleyStorm() : null;
+function valleyStorm(): StormFront {
+  const read = (key: string, fallback: number, max: number) => {
+    const raw = params.get(key);
+    return raw && Number.isFinite(+raw) ? THREE.MathUtils.clamp(+raw, 0, max) : fallback;
+  };
+  const shape = params.get('shape') ?? '', quality = params.get('quality') ?? '';
+  const front = new StormFront({
+    seed: read('seed', 18, 4294967295),
+    shape: ['anvil','cumulus','lenticular','supercell'].includes(shape) ? shape as CloudShape : 'anvil',
+    quality: ['phone','balanced','fine'].includes(quality) ? quality as FormationQuality :
+      ['phone','low'].includes(pipeline.tier) ? 'phone' : 'balanced',
+  });
+  sky.setStormFront(front);
+  front.time = read('time', 0, 100000);
+  front.autoAdvance = params.get('pause') !== '1';
+  front.humidity = read('humidity', .8, 1);
+  front.wind = read('wind', 1, 3);
+  front.precipitation = read('rain', 1, 1);
+  front.lightning = params.get('lightning') === '1' && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  front.advance(0);
+  const light = params.get('light');
+  const [sunAz, sunEl] = light === 'day' ? [115,43] : light === 'rim' ? [-15,16] : light === 'dusk' ? [37,1] : [47,8];
+  if (!params.has('type')) Object.assign(state, {preset:'', altitude:6400, depth:1400, coverage:.12,
+    midOn:false, towering:0, cirrus:.12, cirrocumulus:0, cirrostratus:0, rain:0});
+  Object.assign(state,{sunFollow:false,sunAz,sunEl,wind:front.wind,haze:.2});
+  pipeline.set('toneMap','ACES');
+  pipeline.setExposure(.74);
+  return front;
+}
+function stormView(under: boolean): void {
+  if (!storm) return;
+  tour = false;
+  const wet = storm.cells.reduce((a,b) => a.rain > b.rain ? a : b);
+  const x = under ? storm.center.x + storm.controls.size.value * wet.rainX : 0;
+  const z = under ? storm.center.z + storm.controls.size.value * wet.rainZ : 7700;
+  camera.position.set(x, Math.max(floorAt(x,z)+(under ? 5 : 300), under ? 0 : 1100), z);
+  look.yaw = 0;
+  look.pitch = under ? .93 : .26;
+  speed = 260;
+  syncSpeed();
+}
+if (storm) {
+  if (!params.has('at') || params.get('at') === 'rain') stormView(params.get('at') === 'rain');
+  else look.yaw = 0;
+  const back = document.querySelector<HTMLAnchorElement>('#bar a[href*="formations"]')!;
+  back.href = './formations.html' + location.search;
+  back.onclick = () => {
+    const q = new URLSearchParams(location.search);
+    q.set('time',storm.time.toFixed(2));
+    q.set('wind',String(storm.wind));
+    q.set('lightning',storm.lightning?'1':'0');
+    q.set('pause',storm.autoAdvance?'0':'1');
+    back.search = q.toString();
+  };
+}
 function applyLook(): void {
+  if (storm) storm.wind = state.wind;
   sky.cloudCoverage = state.coverage;
   sky.cloudLook = {
     type: state.type, depth: state.depth, density: state.density, silver: state.silver, cirrus: state.cirrus, altitude: state.altitude,
@@ -487,6 +546,15 @@ else if (params.get('look')) {
 }
 if (params.get('fov')) { camera.fov = Number(params.get('fov')); camera.updateProjectionMatrix(); }
 
+if (storm) {
+  h3('Local storm');
+  buttons([
+    ['Under rain', () => stormView(true)],
+    ['Valley view', () => stormView(false)],
+    ['Hold storm', () => { storm.autoAdvance = !storm.autoAdvance; }, () => !storm.autoAdvance],
+  ]);
+  check('Lightning', 'illuminate the inside of the local cells', () => storm.lightning, v => { storm.lightning = v; });
+}
 h3('Fly');
 buttons([
   ['🌳 Ground', () => { tour = false; goTo('ground'); }],
@@ -1094,14 +1162,21 @@ function frame(now: number): void {
   wrapCloudNode();
   wrapFarFogNode();
   gpu.begin('cloud maps');
+  const previousFlash = storm?.flash ?? 0;
   sky.update(camera.position, dt);
   gpu.end();
+  if (storm && weatherSound && storm.flash > 0 && previousFlash === 0) {
+    const cell = storm.cells.find(c => c.flash > 0)!;
+    const size = storm.controls.size.value;
+    weatherSound.thunder(Math.hypot(camera.position.x - storm.center.x - cell.x * size,
+      camera.position.y - storm.center.y - cell.y * size, camera.position.z - storm.center.z - cell.z * size));
+  }
   sky.sun.intensity *= sunOverRidges();
   // 6.19: rain and snow fall round the camera while it is below the cloud base; the weather's sound follows.
   {
     const base = cs.uniforms.baseAlt.value as number;
     const under = 1 - THREE.MathUtils.smoothstep(camera.position.y, base - 150, base + 50);
-    const rainNow = state.rain * under, snowNow = state.snow * under;
+    const rainNow = 1 - (1 - state.rain * under) * (1 - (storm?.rainAt(camera.position.x, camera.position.z, camera.position.y) ?? 0)), snowNow = state.snow * under;
     weatherFx.drive({ rain: rainNow, snow: snowNow, wetness: rainNow, cover: snowNow });
     weatherFx.update(dt, camera.position, 0.82 * state.wind * 3, 0.57 * state.wind * 3, { night: sky.night });
     if (weatherSound) { weatherSound.rain = rainNow; weatherSound.wind = state.wind * (0.4 + 0.6 * under); weatherSound.update(dt); }
@@ -1124,7 +1199,7 @@ function frame(now: number): void {
     const where = y < base ? 'below the deck' : y <= top ? 'inside the deck' : 'above the deck';
     const sa = sky.sunAngles();
     if (state.sunFollow) { state.sunAz = sa.azimuth; state.sunEl = sa.elevation; if (frames % 30 === 0) refreshAll(); }
-    hudEl.textContent = `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s · sun ${sa.azimuth.toFixed(0)}° / ${sa.elevation.toFixed(1)}°` +
+    hudEl.textContent = (storm ? `Rain ${Math.round(sky.effectiveRain * 100)}% · ${Math.floor(storm.time % 90)} s · ` : '') + `alt ${y.toFixed(0)} m · ${where} · ${speed.toFixed(0)} m/s · sun ${sa.azimuth.toFixed(0)}° / ${sa.elevation.toFixed(1)}°` +
       (node ? ` · rays 1/${node.lastBlock === 4 ? 16 : 4}${node.skippedFrames ? ` · skipped ${node.skippedFrames}` : ''}` : '');
   }
   requestAnimationFrame(frame);
@@ -1136,6 +1211,7 @@ requestAnimationFrame(frame);
   pipeline,
   sky,
   clouds: cs,
+  storm,
   camera,
   look,
   state,

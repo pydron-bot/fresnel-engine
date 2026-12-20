@@ -143,6 +143,7 @@ export interface PipelineSkySource {
   readonly skyHorizon: THREE.Color;
   readonly skyZenith: THREE.Color;
   readonly rain?: number;
+  readonly effectiveRain?: number;
   readonly wind?: number;
   /** Fog density multiplier for the post fog (1 = clear day). */
   readonly fogMul?: number;
@@ -1282,7 +1283,7 @@ export class GamePipeline {
       f.night = sky.night;
       f.horizonColor = sky.skyHorizon;
       f.zenithColor = sky.skyZenith;
-      f.rain = sky.rain ?? 0;
+      f.rain = sky.effectiveRain ?? sky.rain ?? 0;
       f.wind = sky.wind ?? 1;
       f.fogMul = sky.fogMul ?? 1;
     }
