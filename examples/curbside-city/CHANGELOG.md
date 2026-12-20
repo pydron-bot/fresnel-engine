@@ -1,5 +1,12 @@
 # Curbside
 
+## [0.77.0] - 2026-12-20
+
+- Choose Street Detail on the title screen. Try the new sports coupe, sedan, muscle car and patrol car, palms and flowering planters. The City adds street-facing shops and neon signs.
+- Neon reflections taper smoothly in every direction and change with camera angle and surface wetness, including in regular play.
+- Watch glass, masonry and torn metal tumble across the street on impact.
+- Camera, map, pause and action buttons accept taps while another finger is steering. Quick taps count between updates.
+
 ## [0.76.0] - 2026-12-20
 
 - Choose a region from the After Hours briefing. Low Key, Northridge and Test Lake add nine contracts with local records, ghosts and medals.

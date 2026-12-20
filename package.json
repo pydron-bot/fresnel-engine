@@ -1,6 +1,6 @@
 {
   "name": "fresnel-engine",
-  "version": "9.0.0-rc.8",
+  "version": "9.0.0-rc.9",
   "license": "MIT",
   "type": "module",
   "description": "Fresnel Engine — modular Three.js (WebGPU/TSL + WebGL 2) physically-based rendering and game-runtime engine.",
@@ -80,6 +80,7 @@
     "test:tether:room": "node scripts/tether-room-test.mjs",
     "build:curbside": "vite build --config vite.curbside.config.ts",
     "preview:curbside": "vite preview --config vite.curbside.config.ts",
+    "test:curbside:detail": "node scripts/curbside-detail.mjs",
     "test:curbside:regions": "node scripts/curbside-regions.mjs",
     "test:curbside:water": "node scripts/curbside-water.mjs",
     "test:curbside:night": "node scripts/night-circuit-smoke.mjs",

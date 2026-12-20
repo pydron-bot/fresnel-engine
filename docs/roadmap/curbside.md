@@ -1,4 +1,37 @@
-# Curbside 0.76.0 · After Hours
+# Curbside 0.77.0 · Street Detail
+
+[Day drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1) · [Neon drive](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=20) · [Wall impacts](https://deeek.org/fresnel-engine/curbside-city/index.html?impact=1) · [Regular game in rain](https://deeek.org/fresnel-engine/curbside-city/index.html?play=1&view=chase&hour=22&rain=1)
+
+Choose **Street Detail** on the title screen to start in chase view with sport handling. Drag to orbit, or tap the camera while steering to cycle through first person, overhead and chase. The regular launch keeps the previous models. Both launches use the new touch handling and softer road reflections. The impact link triggers a wall strike near the player every six seconds for inspection. Normal play generates debris from gameplay events.
+
+### Build and verify the meshes
+
+From the repository root, run the following with Blender 5.2.3. The four scripts regenerate about 765 KiB of GLBs under `examples/public/assets/curbside/`.
+
+```sh
+for kit in vehicles foliage facades fracture
+do
+  blender --background --factory-startup --threads 2 --python-exit-code 1 --python "scripts/blender/curbside_${kit}.py"
+done
+npm run build:demo
+xvfb-run -a npm run test:curbside:detail
+xvfb-run -a npm run test:curbside:detail -- --webgl
+```
+
+Use a desktop with Vulkan-capable Chromium for these browser checks. Set `ROADMAP_SHOTS` to a directory for captures. The test checks loading, wheels, impact fragments, touch acceleration and camera input. To compare against stock assets, repeat the same map, hour, weather, camera and seed with `detail=0&play=1&view=chase`. Align the camera before collecting timings.
+
+| Kit | Integration and limits |
+|---|---|
+| Vehicles | Sports, sedan, muscle and police replace matching roots in the shared library before traffic borrows them. Preserve part names, wheel pivots and decal UVs. Set `sport=1` to animate wheels and dents on supported cars. |
+| Foliage | Nine models use the existing prop batching and distance limits. The City appends up to 64 extra plants along the central avenue. Other maps use replacements for matching props. |
+| Buildings | The City uses street-facing shop bays, counters, balconies, cornices and signs. Phone and Low pack up to 64 bays within 58 m, larger tiers up to 192 within 100 m. Eight instanced batches cover all parts including sign faces. These are decorative, with the original wall collision. A breach clears nearby bays. |
+| Destruction | Glass, masonry and torn panels share three reusable batches. The starting tier sets capacity to 54 fragments on Phone and Low, 162 otherwise. They are visual debris. Structural collapse remains separate work. |
+
+### Road lighting
+
+The engine projects signs onto the road at the mirror point. A soft oval tapers to zero at every edge, with subtle variation fixed to the asphalt. Reflections increase with surface wetness and shallow viewing angles. Overhead views and dry pavement get less reflected light. On higher tiers screen-space reflections carry the wet contribution. Inspect the same road with `rain=0` and `rain=1` at `hour=22`.
+
+## After Hours
 
 [Start a contract](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1) · [Standard driving](https://deeek.org/fresnel-engine/curbside-city/index.html) · [Installable edition](https://deeek.org/fresnel-engine/curbside/index.html)
 

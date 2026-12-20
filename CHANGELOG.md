@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.0.0-rc.9
+
+### Curbside Street Detail
+- Neon signs cast soft reflections on wet roads in regular play and After Hours. Dry streets and overhead views show a fainter reflection.
+- Choose Street Detail to drive four new Blender vehicle designs past balconies, lunch counters, projecting signs and flowering trees. See [Curbside 0.77.0](docs/roadmap/curbside.md) for the mobile limits and asset pipeline.
+- Break glass and scatter masonry and torn panels on impact. Damage clears storefronts around the breach.
+- Use the camera, pause, map and action buttons while steering with another finger. Preserve quick taps between updates.
+
+### Studio
+- Fixed a missing startup call in the published Worlds page. The showcase browser check now opens a sample and enters Play.
+
 ## 9.0.0-rc.8
 
 ### Studio Worlds
