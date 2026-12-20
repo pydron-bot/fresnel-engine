@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Recovery in eight directions · 8.17.0
+
+[Side step](https://deeek.org/fresnel-engine/bay/index.html?stop=recover)
+
+Try a protective side step at 32 N·s or change direction and replay in slow motion. Recovery held 116 of 128 trials on level ground, with six falls and six unstable outcomes. [Guide](docs/roadmap/step17.md)
+
 ## Wet handling · 8.16.0
 
 [Wet handling](https://deeek.org/fresnel-engine/bay/index.html?stop=handling)

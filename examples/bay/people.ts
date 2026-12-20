@@ -505,7 +505,7 @@ export function createPeople(scene: T.Scene, phone: boolean): PeopleController {
     // East jetty, on the 3 cm deck boards, away from passing traffic.
     trialGroup.position.set(20, 0.03, -14);
     trialGroup.rotation.y = 0;
-    keepMoving = mode === 'planted' || mode === 'step';
+    keepMoving = mode === 'planted' || mode === 'step' || mode === 'recover';
     activeTrial = quiet ? createBalanceTrial(mode, 0, Math.PI / 2, 60) : createBalanceTrial(mode, impulse, angle);
     activeTrial.pose(actor.bones);
     contacts?.update();

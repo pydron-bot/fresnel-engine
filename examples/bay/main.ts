@@ -205,12 +205,20 @@ async function launch() {
     people.playMovement();
     followActor('movement', movementStart, -0.64);
   };
-  for (const id of ['stock', 'damped', 'planted', 'idle', 'step', 'portrait']) {
+  for (const id of ['stock', 'damped', 'planted', 'idle', 'step', 'recover', 'portrait']) {
     el(id).onclick = () => {
       options.close();
       travel('fly');
       const profile =
-        id === 'step' ? 'step' : id === 'stock' ? 'baseline' : id === 'damped' ? 'learned' : 'planted';
+        id === 'recover'
+          ? 'recover'
+          : id === 'step'
+            ? 'step'
+            : id === 'stock'
+              ? 'baseline'
+              : id === 'damped'
+                ? 'learned'
+                : 'planted';
       const impulse = Number((el('impulse') as HTMLSelectElement).value);
       const angle = (Number((el('pushDirection') as HTMLSelectElement).value) * Math.PI) / 180;
       const p = people.trial(profile, id === 'idle' || id === 'portrait', impulse, angle);
@@ -816,6 +824,10 @@ async function launch() {
     }
     harbour.update(time, rain, day);
   }
+  if (stop === 'recover') {
+    input('pushDirection').value = '90';
+    input('impulse').value = '32';
+  }
   if (stop === 'step') input('pushDirection').value = '0';
   // Resolve the showcase links through the same controls as an interactive visit.
   if (
@@ -827,6 +839,7 @@ async function launch() {
       'gloss',
       'grove',
       'step',
+      'recover',
       'fall',
       'trail',
       'portrait',

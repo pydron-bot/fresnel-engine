@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.17.0
+
+### Recovery in eight directions
+- Try a protective side step at 32 N·s or change direction and replay in slow motion.
+
 ## 8.16.0
 
 ### Wet handling

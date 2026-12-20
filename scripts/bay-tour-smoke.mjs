@@ -136,6 +136,15 @@ try {
   assert.equal(step.status, 'held');
   assert.ok(step.stepLanded && step.stepDistance > 0.15 && step.assistJ === 0);
   await shot('step');
+  await page.tap('#menu');
+  await page.selectOption('#impulse', '32');
+  await page.selectOption('#pushDirection', '90');
+  await page.tap('#recover');
+  await page.waitForFunction(() => window.__fresnel.stats().trialSeconds >= 3.1);
+  const lateral = (await state()).trial;
+  assert.equal(lateral.status, 'held');
+  assert.ok(lateral.stepLanded && Math.abs(lateral.stepLateral) > 0.05 && lateral.assistJ === 0);
+  await shot('recover');
   await page.tap('#slow');
   assert.equal((await state()).playbackRate, 0.5);
   await page.tap('#slow');

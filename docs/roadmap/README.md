@@ -1,4 +1,6 @@
-# Fresnel 8.16 developer guide
+# Fresnel 8.17 developer guide
+
+[8.17 · Recovery in eight directions](step17.md)
 
 [8.16 · Wet handling](driving16.md)
 

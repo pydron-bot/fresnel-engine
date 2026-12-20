@@ -214,8 +214,8 @@ export interface DmsSupervisorConfig {
   useLearnedBalance: boolean;
   /** Flat-ground double support, without stepping or root assistance. Learned balance takes priority when enabled. */
   usePlantedBalance?: boolean;
-  /** Permit one physical fore/aft step per planted balance episode. Default false. */
-  allowProtectiveStep?: boolean;
+  /** Permit one physical step per planted episode. True selects fore/aft, 'multidirectional' adds side steps. */
+  allowProtectiveStep?: boolean | 'multidirectional';
   /**
    * Use the learned neural get-up controller (`DmsLearnedGetUpController`, R3.2) inside `getUp`:
    * strictly zero external assist from squat/kneel (`pelvisHeight >= 0.42 m`) and at most a small
@@ -1935,11 +1935,12 @@ export class DmsSupervisor {
     this.syncEvents('resetCharacterState');
   }
 
-  /** Measured touchdown displacement in metres along the original facing direction. */
+  /** First touchdown displacement in metres along the original facing and lateral axes. */
   get protectiveStep(): {
     readonly foot: 'left' | 'right' | null;
     readonly landed: boolean;
     readonly distance: number;
+    readonly lateral: number;
   } {
     return this.bBalance.planted.step.telemetry;
   }

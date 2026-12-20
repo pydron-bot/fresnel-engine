@@ -43,7 +43,13 @@ export class PlantedBalance {
     m.maxTorque = torque;
   }
 
-  update(rig: ArticulatedHumanoid, s: ArticulatedSensors, yaw: number, dt: number, allowStep = false): void {
+  update(
+    rig: ArticulatedHumanoid,
+    s: ArticulatedSensors,
+    yaw: number,
+    dt: number,
+    allowStep: boolean | 'multidirectional' = false,
+  ): void {
     // Target the centre of the stance even when one foot briefly unloads. The
     // instantaneous contact centre can jump half a stance width in one tick.
     // Actual contacts are still measured independently for fall and hold scoring.
@@ -77,7 +83,7 @@ export class PlantedBalance {
     this.drive(rig, J.SPINE, 0, counter, 1, 0.48, 240);
     this.drive(rig, J.CHEST, 0, counter, 1, 0.48, 240);
     const step = allowStep ? this.step : null;
-    step?.update(rig, s, sin, cos, dt);
+    step?.update(rig, s, sin, cos, dt, allowStep === 'multidirectional');
     for (let i = 0; i < 2; i++) {
       const left = i === 0;
       this.drive(
@@ -94,15 +100,25 @@ export class PlantedBalance {
       // foot for toe clearance, then finish in a staggered stance.
       const swing = step?.telemetry.foot === (left ? 'left' : 'right');
       const lift = swing && step ? step.lift : 0;
-      const flex = baseFlex + lift;
+      const flex = baseFlex + lift + (step?.flexOffset ?? 0);
+      // Oppose the extra hip roll at the ankle to keep the sole level.
+      const sideStride = step ? step.outward * ((swing ? 1 : -1) + step.swingBias) : 0;
       const shift = step ? step.stride * ((swing ? 1 : -1) + step.bias) : 0;
-      this.drive(rig, left ? J.HIP_L : J.HIP_R, -flex / 2 - shift, hipRoll, 2, 0.8, 300);
+      this.drive(
+        rig,
+        left ? J.HIP_L : J.HIP_R,
+        -flex / 2 - shift,
+        hipRoll * (step?.rollScale ?? 1) + sideStride,
+        2,
+        0.8,
+        300,
+      );
       this.drive(rig, left ? J.KNEE_L : J.KNEE_R, flex, 0, 2, 0.8, 220);
       this.drive(
         rig,
         left ? J.ANKLE_L : J.ANKLE_R,
         -flex / 2 + shift + anklePitch - 0.65 * lift,
-        ankleRoll,
+        ankleRoll - sideStride,
         2,
         0.8,
         160,

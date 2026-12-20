@@ -95,6 +95,10 @@
         <option value="-90">Sideways ←</option>
         <option value="0">Forward</option>
         <option value="180">Backward</option>
+        <option value="45">Forward right</option>
+        <option value="-45">Forward left</option>
+        <option value="135">Back right</option>
+        <option value="-135">Back left</option>
       </select></label>
       <label>Impulse<select id="impulse">
         <option value="12">12 N·s</option>
@@ -104,6 +108,7 @@
         <option value="32">32 N·s</option>
       </select></label>
       <div class="row">
+        <button id="recover">Recovery</button>
         <button id="step">Take a step</button>
         <button id="planted">Balance shove</button>
         <button id="idle">Stand for 60 s</button>
@@ -113,11 +118,11 @@
         <button id="stock">Stock trial</button>
         <button id="damped">Damped trial</button>
       </div>
-      <p>Take a step uses the selected shove. Try 25 N·s forward or backward. Side pushes use the planted response.</p>
+      <p>Recovery can step in any direction. Take a step uses the original forward and back controller. Try 25 N·s forward or backward. Side pushes use the planted response.</p>
       <label>Assist the rise<input type="checkbox" id="lift" checked /></label>
       <button id="fall">Stumble, fall &amp; get up</button>
       <p>The fall always uses a stronger 52 N·s forward shove. Turn off rise assistance to see the same attempt using joint motors alone.</p>
-      <p>Drag to orbit the actor. Tap 1× for half speed. Shove settings apply to Step, Balance, Stock and Damped. Balance shove scores the first 3 seconds and continues live. Stock and Damped pause at the score.</p>
+      <p>Drag to orbit the actor. Tap 1× for half speed. Shove settings apply to Recovery, Step, Balance, Stock and Damped. Balance shove scores the first 3 seconds and continues live. Stock and Damped pause at the score.</p>
       <output id="balance"></output>
       <div class="row">
         <button id="capture">Save timings</button><a href="../features/index.html">Engine Features ↗</a>
