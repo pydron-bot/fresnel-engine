@@ -2122,7 +2122,8 @@
       "uniformUploadMerge": "fresnel-engine/webgpu",
       "upsampleByDepth": "fresnel-engine/webgpu",
       "volumeInSphere": "fresnel-engine/webgpu",
-      "volumetricFull": "fresnel-engine/webgpu"
+      "volumetricFull": "fresnel-engine/webgpu",
+      "wetGround": "fresnel-engine/webgpu"
     }
   }
 }
