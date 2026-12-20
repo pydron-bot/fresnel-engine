@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.18.1
+
+### Distant foliage and traffic
+- Fresnel keeps the wind weights, paint, decal coordinates and wheel pivots that Curbside uses on distant meshes. The simplifier copies linked vertex data from a single sample per cluster, so a part ID stays paired with its original color. Instanced traffic state still comes from the culler.
+
 ## 9.0.0-rc.18
 
 ### Park gardens and breakable storefronts

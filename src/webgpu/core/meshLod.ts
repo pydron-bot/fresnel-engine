@@ -117,6 +117,77 @@ export function selectLodIndex(
 }
 
 /**
+ * Keep authored channels together. Averaging an integer part ID or mixing two wheel pivots can
+ * animate the wrong part. Pick the source vertex closest to each centroid, once for all channels.
+ * A box proxy has just eight unique corners and no clusters, so it samples the full source.
+ */
+function transferVertexData(source: THREE.BufferGeometry, out: THREE.BufferGeometry, clusters?: Int32Array) {
+  const pos = source.getAttribute('position');
+  if (!pos?.count) return;
+  const extras = Object.entries(source.attributes).filter(([name, a]) =>
+    !out.hasAttribute(name) && a.count === pos.count &&
+    !(a instanceof THREE.InstancedBufferAttribute) &&
+    !(a instanceof THREE.InterleavedBufferAttribute && a.data instanceof THREE.InstancedInterleavedBuffer),
+  );
+  if (!extras.length) return;
+  const dst = out.getAttribute('position');
+  const sample = new Uint32Array(dst.count);
+  const distance = new Float64Array(dst.count).fill(Infinity);
+  const consider = (i: number, j: number) => {
+    const x = pos.getX(i) - dst.getX(j), y = pos.getY(i) - dst.getY(j), z = pos.getZ(i) - dst.getZ(j);
+    const d = x * x + y * y + z * z;
+    if (d < distance[j]) {
+      sample[j] = i;
+      distance[j] = d;
+    }
+  };
+  if (clusters) {
+    for (let i = 0; i < pos.count; i++) consider(i, clusters[i]);
+  } else {
+    const corners = new Map<string, number>();
+    for (let j = 0; j < dst.count; j++) {
+      const key = [dst.getX(j), dst.getY(j), dst.getZ(j)].join('/');
+      const previous = corners.get(key);
+      if (previous !== undefined) sample[j] = sample[previous];
+      else {
+        for (let i = 0; i < pos.count; i++) consider(i, j);
+        corners.set(key, j);
+      }
+    }
+  }
+  // Copy raw storage, including normalized integers and half-floats. Preserve shared streams
+  // so the smaller mesh never needs four separate vertex buffers for a car's part tags.
+  const remap = (array: THREE.TypedArray, stride: number) => {
+    const ArrayType = array.constructor as THREE.TypedArrayConstructor;
+    const data = new ArrayType(dst.count * stride);
+    for (let j = 0; j < dst.count; j++) {
+      const start = sample[j] * stride;
+      for (let k = 0; k < stride; k++) data[j * stride + k] = array[start + k];
+    }
+    return data;
+  };
+  const streams = new Map<THREE.InterleavedBuffer, THREE.InterleavedBuffer>();
+  for (const [name, attr] of extras) {
+    if (attr instanceof THREE.InterleavedBufferAttribute) {
+      let stream = streams.get(attr.data);
+      if (!stream) {
+        const stride = attr.data.stride;
+        stream = new THREE.InterleavedBuffer(remap(attr.array, stride), stride);
+        streams.set(attr.data, stream);
+      }
+      out.setAttribute(name, new THREE.InterleavedBufferAttribute(stream, attr.itemSize, attr.offset, attr.normalized));
+      continue;
+    }
+    const data = remap(attr.array, attr.itemSize);
+    const copy = attr instanceof THREE.Float16BufferAttribute
+      ? new THREE.Float16BufferAttribute(data, attr.itemSize, attr.normalized)
+      : new THREE.BufferAttribute(data, attr.itemSize, attr.normalized);
+    if ('gpuType' in attr) copy.gpuType = attr.gpuType;
+    out.setAttribute(name, copy);
+  }
+}
+
+/**
  * Fast deterministic vertex-clustering mesh simplifier.
  * Quantizes vertex positions onto a uniform 3D grid inside the geometry's bounding box, averages position,
  * normal, UV and vertex colour per occupied cell, and drops degenerate triangles whose vertices collapsed
@@ -151,7 +222,7 @@ export function simplifyGeometry(
   const startElem = Math.max(0, source.drawRange.start);
   const triCount = srcTris;
 
-  const clusterAt = (cellsPerAxis: number): { tris: number[]; verts: Float32Array; norms: Float32Array | null; uvs: Float32Array | null; cols: Float32Array | null; colSize: number } => {
+  const clusterAt = (cellsPerAxis: number): { tris: number[]; verts: Float32Array; norms: Float32Array | null; uvs: Float32Array | null; cols: Float32Array | null; colSize: number; vertCell: Int32Array } => {
     const invCell = cellsPerAxis / maxSpan;
     const ox = bb.min.x, oy = bb.min.y, oz = bb.min.z;
     const cellMap = new Map<number, number>();
@@ -254,7 +325,7 @@ export function simplifyGeometry(
         for (let c = 0; c < colSize; c++) cols[pc + c] = sumCol[pc + c] * inv;
       }
     }
-    return { tris, verts, norms, uvs, cols, colSize };
+    return { tris, verts, norms, uvs, cols, colSize, vertCell };
   };
 
   // Binary search / refinement on grid resolution to hit close to targetTris.
@@ -286,6 +357,7 @@ export function simplifyGeometry(
   if (best.norms) out.setAttribute('normal', new THREE.Float32BufferAttribute(best.norms, 3));
   if (best.uvs) out.setAttribute('uv', new THREE.Float32BufferAttribute(best.uvs, 2));
   if (best.cols) out.setAttribute('color', new THREE.Float32BufferAttribute(best.cols, best.colSize));
+  transferVertexData(source, out, best.vertCell);
   out.setIndex(best.tris);
   if (!best.norms) out.computeVertexNormals();
   out.computeBoundingBox();
@@ -336,6 +408,7 @@ export function buildBoxProxyGeometry(source: THREE.BufferGeometry): THREE.Buffe
     box.setAttribute('color', new THREE.Float32BufferAttribute(arr, cs));
   }
   if (!source.getAttribute('uv')) box.deleteAttribute('uv');
+  transferVertexData(source, box);
   box.computeBoundingBox();
   box.computeBoundingSphere();
   return box;

@@ -46,6 +46,47 @@ describe('meshLod (Item 5: LOD beyond trees)', () => {
     lod1.dispose();
   });
 
+  it('keeps wind and authored car channels aligned across a distance change, excluding instance streams', () => {
+    const g = new THREE.SphereGeometry(2, 24, 16);
+    const pos = g.getAttribute('position');
+    const data = new THREE.InterleavedBuffer(new Float32Array(pos.count * 3), 3);
+    const paint = new Uint8Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const top = pos.getY(i) > 0;
+      data.array.set([i, top ? 2 : 7, top ? 1 : 0], 3 * i);
+      paint.set([top ? 255 : 0, 128, 17], i * 3);
+    }
+    g.setAttribute('aPartKind', new THREE.InterleavedBufferAttribute(data, 1, 1));
+    g.setAttribute('canopyFlex', new THREE.InterleavedBufferAttribute(data, 1, 2));
+    g.setAttribute('aPartColor', new THREE.BufferAttribute(paint, 3, true));
+    g.setAttribute('aWear', new THREE.InstancedBufferAttribute(new Float32Array(pos.count), 1));
+    const stream = new THREE.InstancedInterleavedBuffer(new Float32Array(pos.count * 2), 2);
+    g.setAttribute('aCarState', new THREE.InterleavedBufferAttribute(stream, 2, 0));
+    for (const far of [simplifyGeometry(g, 0.3), buildBoxProxyGeometry(g)]) {
+      const kind = far.getAttribute('aPartKind'), flex = far.getAttribute('canopyFlex');
+      const color = far.getAttribute('aPartColor');
+      expect(kind.count).toBe(far.getAttribute('position').count);
+      expect(kind.count).toBeLessThan(pos.count);
+      expect(new Set(Array.from({length: kind.count}, (_, i) => kind.getX(i)))).toEqual(new Set([2, 7]));
+      expect(kind).toBeInstanceOf(THREE.InterleavedBufferAttribute);
+      expect(kind.array).toBe(flex.array);
+      expect(kind.array).not.toBe(data.array);
+      expect(color.array).toBeInstanceOf(Uint8Array);
+      expect(color.normalized).toBe(true);
+      expect(far.hasAttribute('aWear')).toBe(false);
+      expect(far.hasAttribute('aCarState')).toBe(false);
+      for (let i = 0; i < kind.count; i++) {
+        const high = kind.getX(i) === 2;
+        expect(flex.getX(i)).toBe(high ? 1 : 0);
+        expect(color.getX(i)).toBe(flex.getX(i));
+        expect(color.getY(i)).toBeCloseTo(128 / 255);
+        if (Math.abs(far.getAttribute('position').getY(i)) > 1) {
+          expect(high).toBe(far.getAttribute('position').getY(i) > 0);
+        }
+      }
+    }
+  });
+
   it('buildBoxProxyGeometry builds a 12-triangle proxy matching bounds and average vertex colour', () => {
     const geo = new THREE.CylinderGeometry(1.5, 1.5, 4, 16);
     geo.translate(0, 2, 0);

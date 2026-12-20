@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Distance transitions · 9.0.0-rc.18.1 · 0.84.1
+
+Fresnel keeps the wind weights, paint, decal coordinates and wheel pivots that Curbside uses on distant meshes. The simplifier copies linked vertex data from a single sample per cluster, so a part ID stays paired with its original color. Instanced traffic state still comes from the culler.
+
 ## Park gardens and breakable storefronts · 9.0.0-rc.18 · 0.84.0
 
 Curbside 0.84.0 adds planted flower beds, textured lawns and mulch, and visibly falling shop signs, balconies and trim. It also fixes folded legs after knockdowns, solid utility poles on Low Key, phone HUD overlaps and the three-cooler route in Shore Leave. See the [developer notes](docs/roadmap/curbside.md).

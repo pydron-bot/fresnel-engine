@@ -34,7 +34,8 @@ try {
     tiles = new Set();
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text().slice(0, 220));
+    if (m.type() === 'error' || /Vertex attribute "(canopyFlex|aPartKind|aPartColor|aWheelPivot|aDecalUv)" not found/.test(m.text()))
+      errors.push(m.text().slice(0, 220));
   });
   page.on('response', (r) => {
     const model = r.url().match(/\/(coachwork|facades|canopy|fracture)\.glb/);

@@ -1,4 +1,8 @@
-# Curbside 0.84.0 · Street Detail
+# Curbside 0.84.1 · Street Detail
+
+### RC18.1 · Distance transitions
+
+Fresnel keeps the wind weights, paint, decal coordinates and wheel pivots that Curbside uses on distant meshes. The simplifier copies linked vertex data from a single sample per cluster, so a part ID stays paired with its original color. Instanced traffic state still comes from the culler. Try the [gust preview](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&breeze=gust&hour=16&seed=17) and drive toward a palm. To compare with full geometry, add `&nolod`.
 
 ### RC18 · Park gardens and breakable storefronts
 

@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 18
+# Fresnel 9.0 release candidate 18.1
+
+[RC18.1 · Distance transitions](curbside.md)
 
 [RC18 · Park gardens and breakable storefronts](curbside.md)
 
