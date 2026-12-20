@@ -64,3 +64,7 @@ file there has no entry.
   distributed freely by the Harvard–Smithsonian Center for Astrophysics, via Bretton Wade's JSON conversion
   (<https://github.com/brettonw/YaleBrightStarCatalog>, MIT, © 2016 Bretton Wade). It is packed into the engine
   source by scripts/build-stars.mjs; no file under examples/public/assets.
+
+## Fresnel Bay 8.1
+
+The granite, cedar and asphalt base colors in `examples/bay/` were generated with Antigravity Helium for this project and encoded as WebP. Normal and roughness channels are procedural.

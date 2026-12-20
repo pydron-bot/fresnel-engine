@@ -1,0 +1,72 @@
+// Browser verification of the 8.x showcase. Run after build:demo.
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+import assert from 'node:assert/strict';
+
+const webgl = process.argv.includes('--webgl'),
+  phone = process.argv.includes('--phone');
+const server = process.env.BAY_BASE
+  ? null
+  : await preview({
+      build: { outDir: process.env.BAY_DIST ?? '../dist-demo' },
+      preview: { host: '127.0.0.1', port: 0 },
+    });
+const base = process.env.BAY_BASE || server.resolvedUrls.local[0];
+const browser = await chromium.launch({
+  headless: false,
+  args: [
+    '--use-angle=vulkan',
+    '--enable-features=Vulkan,VulkanFromANGLE',
+    '--disable-features=Vaapi,VaapiVideoDecoder',
+  ],
+});
+try {
+  const page = await browser.newPage({
+    viewport: phone ? { width: 852, height: 320 } : { width: 1152, height: 640 },
+    hasTouch: true,
+  });
+  const errors = [],
+    textures = new Set();
+  page.setDefaultTimeout(75000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text().slice(0, 500));
+  });
+  page.on('response', (r) => {
+    if (/\/(granite|asphalt|cedar)[-\w]*\.webp/.test(r.url())) textures.add(r.url());
+    if (r.status() >= 400) errors.push(r.url());
+  });
+  const shot = async (id) => {
+    if (process.env.ROADMAP_SHOTS) await page.screenshot({ path: process.env.ROADMAP_SHOTS + '/' + id + '.png' });
+  };
+  const state = () => page.evaluate(() => window.__fresnel.stats());
+  const advance = async (n = 15) =>
+    page.waitForFunction((f) => window.__fresnel.stats().frames >= f, (await state()).frames + n);
+  const launch = async (id) => {
+    await page.tap('#menu');
+    await page.tap('#' + id);
+    await advance();
+  };
+  const query = 'tier=' + (phone ? 'phone' : 'high') + (webgl ? '&backend=webgl' : '');
+  await page.goto(base + 'bay/index.html?' + query);
+  await page.waitForFunction(() => window.__fresnel?.stats?.().frames > 32);
+  const first = await state();
+  assert.equal(first.backend, webgl ? 'WebGL 2' : 'WebGPU');
+  assert.equal(textures.size, phone ? 0 : 3);
+  console.log(first.version, first.backend, first.resolution, textures.size, 'image maps');
+  await shot('tour');
+  await launch('promenade');
+  assert.equal((await state()).mode, 'walk');
+  await shot('evening');
+  await page.tap('#menu');
+  await page.locator('#hour').fill('14');
+  await page.locator('#rain').fill('0');
+  await page.keyboard.press('Escape');
+  await advance();
+  await shot('stone');
+  assert.deepEqual(errors, []);
+  console.log('Tour passed');
+} finally {
+  await browser.close();
+  await server?.close();
+}

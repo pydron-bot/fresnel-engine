@@ -1,3 +1,4 @@
+import { finishFor, harbourFinishes, lanternLight } from './finishes';
 import * as T from 'three/webgpu';
 import { worldMatrices } from '../../src/experimental/hierarchy';
 import type { SceneDocument, SceneNode } from '../../src/experimental/scene';
@@ -6,14 +7,23 @@ import { createSurfaceMaterial, disposeSurfaceMaterial } from '../../tools/edito
 
 import type { Project } from '../../src/experimental/project';
 
-export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?: Project) {
+export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?: Project, phone = false) {
+  const surfaces = await harbourFinishes(phone);
+  const windows: T.MeshStandardMaterial[] = [];
+  const sources: T.Vector3[] = [];
+  function litPane(node: SceneNode) {
+    if (node.name !== 'Pane' && node.name !== 'Glazing') return false;
+    let h = 0;
+    for (const c of node.id) h = Math.imul(h, 31) + c.charCodeAt(0);
+    return (h >>> 0) % 3 === 0;
+  }
   const cleanup: (() => void)[] = [];
   const mixers: T.AnimationMixer[] = [];
   const matrices = worldMatrices(doc),
     batches = new Map<string, SceneNode[]>();
   const cube = new T.BoxGeometry(),
     materials: T.MeshStandardMaterial[] = [];
-  const road: T.MeshStandardMaterial[] = [],
+  const road: { mat: T.MeshStandardMaterial; brightness: number }[] = [],
     lamps: T.MeshStandardMaterial[] = [];
   if (project) {
     const [{ ModelCatalog }, { createObject, releaseObject }] = await Promise.all([
@@ -54,6 +64,8 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
   for (const n of doc.nodes) {
     if (n.group || n.model || n.prop || n.light) continue;
     const key = JSON.stringify([
+      finishFor(n.name ?? ''),
+      litPane(n),
       n.surface.roughness,
       n.surface.metalness,
       n.surface.map,
@@ -67,19 +79,28 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
   for (const batch of batches.values()) {
     const first = batch[0],
       mat = createSurfaceMaterial({ ...first.surface, color: '#ffffff' });
+    const finish = finishFor(first.name ?? '');
+    if (finish && !first.surface.map && !first.surface.roughnessMap) surfaces.apply(mat, finish);
+    if (litPane(first)) windows.push(mat);
     materials.push(mat);
     if (/^(Lamp|Lantern)$/.test(first.name ?? '')) lamps.push(mat);
-    if (/^(Boulevard|Avenue|Paving)$/.test(first.name ?? '')) road.push(mat);
+    if (/^(Boulevard|Avenue|Paving)$/.test(first.name ?? '')) road.push({ mat, brightness: mat.color.r });
     const mesh = new T.InstancedMesh(cube, mat, batch.length);
     mesh.position.y = lift;
     batch.forEach((n, i) => {
       mesh.setMatrixAt(i, matrices.get(n.id)!);
+      if (n.name === 'Lamp') sources.push(new T.Vector3().setFromMatrixPosition(matrices.get(n.id)!));
       mesh.setColorAt(i, new T.Color(n.surface.color));
     });
     mesh.receiveShadow = true;
     mesh.castShadow = true;
     scene.add(mesh);
+    cleanup.push(() => {
+      mesh.removeFromParent();
+      mesh.dispose();
+    });
   }
+  const glow = lanternLight(scene, sources);
   // Single shared sail geometry. The headsail and main have different luffs.
   const sails = new T.BufferGeometry();
   sails.setAttribute(
@@ -106,6 +127,10 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
     const boat = new T.Mesh(hull, new T.MeshStandardMaterial({ color: [0xcb4d31, 0x136a77, 0xf0ca72][i % 3] }));
     boat.scale.set(2.8, 1, 0.95);
     group.add(boat);
+    cleanup.push(() => {
+      boat.material.dispose();
+      group.removeFromParent();
+    });
     const pole = new T.Mesh(cube, mast);
     pole.scale.set(0.07, 5.7, 0.07);
     pole.position.y = 2.85;
@@ -123,15 +148,18 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
         boat.rotation.z = Math.sin(time + i) * 0.035;
         boat.position.y = -0.55 + Math.sin(time * 1.4 + i * 2) * 0.09;
       });
+      glow.update(day, rain);
+      for (const m of windows) m.emissive.setRGB(1.25, 0.61, 0.18).multiplyScalar(1 - day);
       for (const m of lamps) m.emissive.setRGB(4, 1.5, 0.3).multiplyScalar(1.08 - day);
-      for (const m of road) {
+      for (const { mat: m, brightness } of road) {
         m.roughness = 0.75 - 0.6 * rain;
-        m.color.setScalar(1 - 0.48 * rain);
+        m.color.setScalar(brightness * (1 - 0.48 * rain));
       }
     },
     dispose() {
       for (const mixer of mixers) mixer.stopAllAction();
-      for (const done of cleanup) done();
+      for (const done of cleanup.reverse()) done();
+      for (const item of [cube, sails, sail, hull, mast, glow, surfaces]) item.dispose();
       for (const m of materials) disposeSurfaceMaterial(m);
     },
   };

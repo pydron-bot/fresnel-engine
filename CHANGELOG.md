@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.1.0
+
+### Coastal lighting, water and textured streets
+- Choose Evening walk in Bay to inspect the granite, asphalt and cedar finishes. Phone and Low skip all three image downloads. Rain and wind change the ocean reflections and foam.
+
 ## 8.0.0
 
 ### Fresnel Bay and on-device graphics comparisons

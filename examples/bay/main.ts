@@ -75,7 +75,7 @@ async function launch() {
   let completed: ReturnType<typeof comparisonRecord> | undefined;
   let measureWidth = 0,
     measureHeight = 0;
-  const harbour = await buildHarbour(scene, doc, project);
+  const harbour = await buildHarbour(scene, doc, project, phone);
   const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
@@ -197,6 +197,17 @@ async function launch() {
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('nav button')) b.onclick = () => travel(b.id);
   travel('tour');
+  el('promenade').onclick = () => {
+    options.close();
+    travel('walk');
+    eye.set(16, 1.62, -6.35);
+    yaw = -Math.PI / 2 + 0.08;
+    pitch = -0.12;
+    hour = 18.7;
+    rain = 0.24;
+    input('cycle').checked = false;
+    labels();
+  };
   el('join').onclick = () => {
     try {
       if (room.active) room.leave();

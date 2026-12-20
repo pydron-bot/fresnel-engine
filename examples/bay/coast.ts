@@ -4,9 +4,10 @@
  * Provides:
  *  - Atmospheric physical sky gradient via Fresnel's Hillaire 2020 `buildAtmosphere`
  *  - Procedural volumetric-style cloud dome (multi-step parallax FBM with Mie silver lining, TSL)
- *  - Animated stylized turquoise ocean at y = -0.65 (out to r = 380 m) with Gerstner waves from
- *    `GERSTNER_WAVES`, land-SDF shallow turquoise transition, animated shore foam, capillary ripples,
- *    Lagarde rain ripples (`rainRippleSlope`), Schlick Fresnel sky reflection, and warm sun path glitter
+ *  - Animated coastal ocean at y = -0.65 (out to r = 380 m) with Gerstner waves from
+ *    `GERSTNER_WAVES`, procedural multiscale wind normals, land-SDF shallow turquoise transition,
+ *    domain-warped lacy shore foam breakup, Lagarde rain ripples (`rainRippleSlope`), Schlick Fresnel
+ *    + GGX specular/glint, and sky/cloud-synced reflections
  *  - Distant layered rolling mountain island silhouettes at z < -90 leaving an expansive center horizon
  *    opening toward -Z (sunset sun direction toward `(-0.38, 0.23, -1)`)
  *  - Dynamic rain streaks via Fresnel's `WeatherSystem`
@@ -358,6 +359,8 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
   // ---- Shared reactive uniforms
   const uTime = uniform(0);
   const uWaveScale = uniform(gerstnerWaveScale(0.75));
+  const uWind = uniform(0.72);
+  const uCloudCover = uniform(0.45);
   const uRain = uniform(0);
   const uNight = uniform(0);
   const uSunDir = uniform(SUNSET_REF.clone());
@@ -427,7 +430,10 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const projInv = float(1).div(max(dir.y.add(0.16), 0.16));
     const baseUv = dir.xz.mul(projInv).mul(1.28).toVar();
     const drift = vec2(uTime.mul(0.018), uTime.mul(0.008));
-    const coverage = mix(float(0.5), float(0.24), clamp(uRain, 0, 1)).toVar();
+    // Synced with atmosphere.update manualCloudCov (0.45 dry -> ~0.50 thresh, 0.80 rain -> ~0.24 thresh).
+    const coverage = float(0.834)
+      .sub(clamp(uCloudCover, 0, 1).mul(0.743))
+      .toVar();
     const densityAcc = float(0).toVar();
     const lightAcc = float(0).toVar();
 
@@ -569,84 +575,206 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     const shoreDist = length(max(q, vec2(0)))
       .add(min(max(q.x, q.y), float(0)))
       .toVar();
+    const shoreCalmNorm = smoothstep(0.0, 6.0, shoreDist);
+    const windAmt = clamp(uWind, 0.4, 1.8).toVar();
+    const windSlopeScale = mix(float(0.82), float(1.48), clamp(windAmt.sub(0.5).mul(0.85), 0, 1)).toVar();
+    const cloudCov = clamp(uCloudCover, 0, 1).toVar();
+    const cloudThresh = float(0.834).sub(cloudCov.mul(0.743));
 
-    // Stylized multi-scale capillary wave highlights (faded out past 150 m to prevent aliasing).
-    const capFade = float(1).sub(smoothstep(40.0, 175.0, viewDist));
-    const c1 = wxz.mul(0.85);
-    const c2 = wxz.mul(1.95);
-    const micro = vec2(
-      sin(c1.x.add(t.mul(1.9)))
-        .mul(cos(c1.y.mul(1.1).sub(t.mul(1.4))))
-        .add(sin(c2.x.sub(t.mul(2.4))).mul(0.45)),
-      cos(c1.x.mul(1.2).sub(t.mul(1.6)))
-        .mul(sin(c1.y.add(t.mul(1.8))))
-        .add(cos(c2.y.add(t.mul(2.1))).mul(0.45)),
-    )
-      .mul(0.055)
-      .mul(capFade);
+    // ---- Multiscale procedural wind normals (non-orthogonal rotated wave octaves + filtered noise)
+    // Primary swell-chop octave (~11 m wavelength, rotated off world axes to avoid grid banding).
+    const d1 = vec2(-0.34, -0.94);
+    const p1 = dot(wxz, d1).mul(0.56).add(t.mul(1.55));
+    const w1Fade = float(1).sub(smoothstep(90.0, 240.0, viewDist));
+    const s1 = d1.mul(cos(p1).mul(0.048).mul(w1Fade));
+
+    // Mid cross-chop octave (~4.3 m wavelength, phase-warped by octave 1 for natural wave asymmetry).
+    const d2 = vec2(0.79, -0.61);
+    const p2 = dot(wxz, d2).mul(1.45).add(sin(p1).mul(0.55)).add(t.mul(2.35));
+    const w2Fade = float(1).sub(smoothstep(45.0, 160.0, viewDist));
+    const s2 = d2.mul(cos(p2).mul(0.036).mul(w2Fade));
+
+    // Fine capillary octave (~1.85 m wavelength, desktop only for near-field crispness).
+    const microSlope = s1.add(s2).toVar();
+    if (!phone) {
+      const d3 = vec2(-0.88, 0.47);
+      const p3 = dot(wxz, d3).mul(3.4).add(sin(p2).mul(0.4)).sub(t.mul(3.1));
+      const w3Fade = float(1).sub(smoothstep(22.0, 88.0, viewDist));
+      microSlope.addAssign(d3.mul(cos(p3).mul(0.024).mul(w3Fade)));
+    }
+
+    // Reuse the 128x128 periodic field texture for organic chop + foam breakup (cheap on phone).
+    const driftSlow = vec2(t.mul(0.14), t.mul(0.09));
+    const foamCoarseUv = wxz.mul(0.19).add(driftSlow);
+    const noiseCoarse = fxNoise(foamCoarseUv).toVar();
+    const foamFineUv = wxz.mul(0.82).add(vec2(t.mul(-0.22), t.mul(0.17)));
+    const noiseFine = fxNoise(foamFineUv).toVar();
+
+    if (!phone) {
+      // One-texel finite difference over the bilinear field for non-repeating wind chop.
+      const eps = float(1.1);
+      const nX = fxNoise(foamFineUv.add(vec2(eps, 0)));
+      const nZ = fxNoise(foamFineUv.add(vec2(0, eps)));
+      const nFade = float(1).sub(smoothstep(26.0, 125.0, viewDist));
+      microSlope.addAssign(vec2(nX.sub(noiseFine), nZ.sub(noiseFine)).mul(0.14).mul(nFade));
+    }
+
+    microSlope.mulAssign(windSlopeScale.mul(mix(float(0.35), float(1.0), shoreCalmNorm)));
 
     // Rain impact rings using engine's Lagarde ripple helper (zero ALU when dry).
     const rainSlope = rainRippleSlope(wxz, t, uRain, viewDist, phone ? 28.0 : 44.0);
     const N = normalize(
-      vec3(vGrad.x.negate().add(micro.x).add(rainSlope.x), 1.0, vGrad.y.negate().add(micro.y).add(rainSlope.y)),
+      vec3(
+        vGrad.x.negate().add(microSlope.x).add(rainSlope.x),
+        1.0,
+        vGrad.y.negate().add(microSlope.y).add(rainSlope.y),
+      ),
     ).toVar();
 
-    const ndv = clamp(dot(N, V), 0.0, 1.0).toVar();
-    const fresnel = float(0.04)
-      .add(float(0.96).mul(pow(max(float(1).sub(ndv), 0.0001), 4.2)))
-      .toVar();
+    // ---- Physical water Schlick Fresnel (F0 = 0.02 for n = 1.333, pow5 via multiplications).
+    const ndv = clamp(dot(N, V), 0.0001, 1.0).toVar();
+    const omv = max(float(1).sub(ndv), 0.0);
+    const omv2 = omv.mul(omv);
+    const fresnel = float(0.02).add(float(0.98).mul(omv2).mul(omv2).mul(omv)).toVar();
 
-    // Analytic sky gradient reflection modulated by subtle sun-side glow.
+    // ---- Sky + cloud cover synced reflection (same projection & drift as cloudMat, no extra pass).
     const R = reflect(V.negate(), N).toVar();
-    const skyReflBase = mix(uSkyHorizon, uSkyZenith, pow(clamp(R.y, 0.0001, 1.0), 0.52));
-    const skySunGlow = pow(max(dot(R, L), 0), float(10.0))
-      .mul(0.55)
-      .mul(float(1).sub(uRain.mul(0.55)));
-    const refl = skyReflBase.add(uSunCol.mul(skySunGlow)).toVar();
+    const ry = max(R.y, 0.0).toVar();
+    const skyReflGrad = mix(uSkyHorizon, uSkyZenith, pow(max(ry, 0.0001), 0.56));
 
-    // Vibrant stylized turquoise shallows -> rich cerulean/deep teal ocean body.
+    // Horizon Mie glow aligned toward sun azimuth, softened by rain and cloud cover.
+    const sunDotR = max(dot(R, L), 0.0001).toVar();
+    const horizonGlow = exp(ry.mul(-5.5)).mul(sunDotR.mul(0.45).add(0.12));
+    const overcastDesat = clamp(cloudCov.sub(0.35).mul(0.95).add(uRain.mul(0.35)), 0, 0.85);
+    const skyCloudTint = mix(uSkyHorizon, uSkyZenith, float(0.35));
+    const clearSkyRefl = skyReflGrad.add(
+      uSunCol
+        .mul(horizonGlow.mul(0.38).add(pow(sunDotR, float(12.0)).mul(0.42)))
+        .mul(float(1).sub(uRain.mul(0.55))),
+    );
+    const skyReflBase = mix(clearSkyRefl, skyCloudTint.mul(0.88), overcastDesat.mul(0.48)).toVar();
+
+    // Project reflected ray onto the cloud dome plane using the exact same mapping as cloudMat.
+    const cProjInv = float(1).div(max(ry.add(0.16), 0.16));
+    const cUv = R.xz
+      .mul(cProjInv)
+      .mul(1.28)
+      .add(vec2(t.mul(0.018), t.mul(0.008)));
+    const cSample1 = fxNoise(cUv.mul(1.15));
+    const cShape = phone
+      ? cSample1
+      : cSample1.mul(0.68).add(fxNoise(cUv.mul(2.45).add(vec2(17.3, 9.1))).mul(0.32));
+    const cReflFade = smoothstep(0.015, 0.24, ry);
+    const cReflAlpha = smoothstep(cloudThresh.sub(0.04), cloudThresh.add(0.32), cShape)
+      .mul(cReflFade)
+      .mul(mix(float(0.62), float(0.88), cloudCov));
+    const cShadowCol = mix(
+      mix(vec3(0.42, 0.5, 0.66), vec3(0.16, 0.16, 0.28), uNight),
+      uSkyHorizon.mul(0.68),
+      float(0.45),
+    );
+    const cBrightCol = mix(uSunCol.mul(1.12), vec3(0.88, 0.92, 0.98), float(0.35).mul(float(1).sub(uNight)));
+    const cReflCol = mix(cShadowCol, cBrightCol, smoothstep(cloudThresh, cloudThresh.add(0.38), cShape))
+      .add(
+        uSunCol.mul(
+          pow(sunDotR, float(7.0))
+            .mul(0.32)
+            .mul(float(1).sub(uRain.mul(0.65))),
+        ),
+      )
+      .mul(mix(float(1.0), float(0.62), uRain))
+      .mul(mix(float(1.0), float(0.32), uNight));
+
+    // Slight darkening for downward-reflected wave trough self-occlusion.
+    const troughOcc = mix(float(0.72), float(1.0), smoothstep(-0.18, 0.06, R.y));
+    const refl = mix(skyReflBase, cReflCol, cReflAlpha).mul(troughOcc).toVar();
+
+    // ---- Turquoise shallows -> deep cerulean ocean body synced to ambient sky illumination.
     const shallowFactor = exp(max(shoreDist, 0).mul(-0.085));
-    const turquoise = vec3(0.05, 0.58, 0.62);
-    const deepOcean = vec3(0.015, 0.16, 0.28);
-    const dayScale = mix(float(1.0), float(0.24), uNight);
-    const rainTint = mix(float(1.0), float(0.7), uRain);
+    const turquoise = vec3(0.045, 0.56, 0.6);
+    const deepOcean = vec3(0.012, 0.14, 0.25);
+    const skyLum = clamp(dot(skyCloudTint, vec3(0.299, 0.587, 0.114)), 0.1, 1.2);
+    const dayScale = mix(float(1.0), float(0.24), uNight).mul(mix(float(0.75), float(1.12), clamp(skyLum, 0, 1)));
+    const rainTint = mix(float(1.0), float(0.72), uRain).mul(mix(float(1.0), float(0.86), cloudCov));
     const body = mix(deepOcean, turquoise, shallowFactor).mul(dayScale).mul(rainTint);
 
     // Backlit turquoise subsurface glow through wave crests looking toward the sun.
-    const sunUp = smoothstep(-0.08, 0.18, L.y).toVar();
+    const sunUp = smoothstep(-0.06, 0.18, L.y).toVar();
     const sss = pow(max(dot(V, normalize(L.negate().add(N.mul(0.42)))), 0.0001), 3.6)
       .mul(sunUp)
       .mul(0.48)
-      .mul(float(1).sub(uRain.mul(0.5)));
+      .mul(float(1).sub(uRain.mul(0.5)))
+      .mul(mix(float(1.0), float(0.55), cloudCov));
     const under = body.add(vec3(0.04, 0.42, 0.46).mul(sss).mul(uSunCol));
 
-    const waterCol = mix(under, refl, clamp(fresnel.mul(0.88), 0, 1)).toVar();
+    const waterCol = mix(under, refl, fresnel).toVar();
 
-    // Warm sun path ribbon + crisp specular wave highlights (softened in rain).
+    // ---- Physically grounded dual-lobe GGX specular & Fresnel sun glint (distance-broadened).
     const H = normalize(V.add(L));
-    const ndh = max(dot(N, H), 0.0001);
-    const specFade = float(1)
-      .sub(uRain.mul(0.62))
-      .mul(mix(float(1.0), float(0.42), uNight));
-    const sunRibbon = pow(ndh, float(26.0)).mul(0.42);
-    const sunSparkle = pow(ndh, float(210.0)).mul(3.4);
-    waterCol.addAssign(uSunCol.mul(sunRibbon.add(sunSparkle)).mul(specFade));
-
-    // Stylized procedural wave highlight glints + crest whitecaps + lapping shore foam.
-    const glintNoise = fxNoise(wxz.mul(0.42).add(vec2(t.mul(0.32), t.mul(-0.21))));
-    const crestHighlight = smoothstep(0.11, 0.24, vCrest).mul(mix(float(0.45), float(0.85), glintNoise));
-    const lap = fract(shoreDist.mul(0.28).sub(t.mul(0.34)));
-    const shoreBand = float(1)
-      .sub(smoothstep(0.0, 5.5, max(shoreDist, 0)))
-      .mul(smoothstep(-0.3, 0.25, shoreDist));
-    const foamNoise = fxNoise(wxz.mul(0.65).add(vec2(t.mul(0.14), t.mul(0.11))));
-    const shoreFoam = shoreBand
-      .mul(smoothstep(0.34, 0.76, foamNoise.add(smoothstep(0.58, 0.96, lap).mul(0.45))))
-      .mul(0.78);
-    const foam = clamp(max(crestHighlight.mul(0.62), shoreFoam), 0, 1);
-    const foamCol = mix(vec3(0.88, 0.96, 0.98), uSunCol, float(0.26).mul(sunUp)).mul(
-      mix(float(1.0), float(0.28), uNight),
+    const ndh = clamp(dot(N, H), 0.0, 1.0);
+    const ndl = max(dot(N, L), 0.0);
+    const distRough = smoothstep(25.0, 260.0, viewDist).mul(0.085);
+    const alphaBase = clamp(
+      float(0.042).add(windAmt.mul(0.042)).add(uRain.mul(0.065)).add(distRough),
+      0.038,
+      0.34,
     );
+    const a2 = alphaBase.mul(alphaBase);
+    const denomBase = ndh.mul(ndh).mul(a2.sub(1.0)).add(1.0);
+    const ggxBase = a2.div(max(denomBase.mul(denomBase).mul(3.14159265), 1e-4));
+
+    // Tight secondary glint lobe for crisp sunlit capillary sparkles on nearby wave facets.
+    const alphaGlint = clamp(alphaBase.mul(0.42), 0.022, 0.14);
+    const ag2 = alphaGlint.mul(alphaGlint);
+    const denomGlint = ndh.mul(ndh).mul(ag2.sub(1.0)).add(1.0);
+    const ggxGlint = ag2.div(max(denomGlint.mul(denomGlint).mul(3.14159265), 1e-4));
+
+    // Cheap Smith-Schlick visibility term weighted by sun elevation, cloud cover, and rain.
+    const k = alphaBase.mul(0.5);
+    const vis = float(1.0).div(max(ndv.mul(float(1).sub(k)).add(k), 0.05));
+    const cloudSpecFade = mix(float(1.0), float(0.28), smoothstep(0.45, 0.92, cloudCov));
+    const sunHorizonFade = smoothstep(-0.04, 0.1, L.y);
+    const specFade = float(1)
+      .sub(uRain.mul(0.58))
+      .mul(cloudSpecFade)
+      .mul(mix(sunHorizonFade, float(0.32), uNight));
+    const glintFresnel = mix(float(0.35), float(1.0), fresnel);
+    const specEnergy = min(ggxBase.mul(0.28).add(ggxGlint.mul(0.45).mul(glintFresnel)).mul(vis).mul(ndl), 9.0);
+    waterCol.addAssign(uSunCol.mul(specEnergy).mul(specFade));
+
+    // ---- Broken-up coastal shore foam + wind-modulated crest whitecaps.
+    // Domain-warp shoreDist with scrolling coarse noise so swash lines scallop naturally.
+    const warpDist = shoreDist.add(noiseCoarse.sub(0.5).mul(2.3));
+    const lapPhase = fract(warpDist.mul(0.26).sub(t.mul(0.32)));
+    const swashCrest = smoothstep(0.56, 0.9, lapPhase).mul(float(1).sub(smoothstep(0.9, 1.0, lapPhase)));
+    const shoreBand = float(1)
+      .sub(smoothstep(0.0, 6.2, max(shoreDist, 0)))
+      .mul(smoothstep(-0.35, 0.2, shoreDist));
+    // Two-scale lacy breakup: coarse patches modulate swash, fine noise erodes edges into bubbles.
+    const swashMask = swashCrest.mul(mix(float(0.32), float(1.15), noiseCoarse)).add(noiseFine.mul(0.52));
+    const lacySwash = shoreBand.mul(smoothstep(0.44, 0.82, swashMask));
+    // Thin broken wet-edge foam hugging the land border.
+    const edgeBand = float(1)
+      .sub(smoothstep(0.0, 1.15, max(shoreDist, 0)))
+      .mul(smoothstep(-0.25, 0.15, shoreDist));
+    const edgeFoam = edgeBand.mul(smoothstep(0.42, 0.78, noiseFine.mul(0.75).add(noiseCoarse.mul(0.38))));
+    const shoreFoam = max(lacySwash, edgeFoam).mul(0.8);
+
+    // Organic wind-scaled crest whitecaps broken up by coarse + fine noise.
+    const capBreakup = noiseCoarse.mul(0.6).add(noiseFine.mul(0.4));
+    const crestHighlight = smoothstep(0.11, 0.24, vCrest)
+      .mul(smoothstep(0.34, 0.78, capBreakup))
+      .mul(clamp(windAmt, 0.55, 1.45));
+    const foam = clamp(max(crestHighlight.mul(0.62), shoreFoam), 0, 1);
+    const foamCol = mix(
+      vec3(0.86, 0.94, 0.97),
+      uSunCol,
+      float(0.24)
+        .mul(sunUp)
+        .mul(float(1).sub(cloudCov.mul(0.5))),
+    )
+      .mul(mix(float(1.0), float(0.74), uRain))
+      .mul(mix(float(1.0), float(0.28), uNight));
     waterCol.assign(mix(waterCol, foamCol, foam));
 
     // Seamless aerial horizon fade into the sky dome edge.
@@ -733,10 +861,15 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
     computeSunDirection(hour, sunDir);
     const night = computeSkyPalette(sunDir.y, r, sunCol, horizonCol, zenithCol);
 
+    const wind = 0.72 + r * 0.65;
+    const cloudCov = 0.45 + r * 0.35;
+
     uTime.value = simTime;
     uRain.value = r;
     uNight.value = night;
-    uWaveScale.value = gerstnerWaveScale(0.72 + r * 0.65);
+    uWind.value = wind;
+    uCloudCover.value = cloudCov;
+    uWaveScale.value = gerstnerWaveScale(wind);
     uSunDir.value.copy(sunDir);
     uSunCol.value.copy(sunCol);
     uSkyHorizon.value.copy(horizonCol);
@@ -759,8 +892,8 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
       rayleighSpace: 'LMS',
       weatherMode: 'Manual',
       manualRain: r,
-      manualWind: 0.72 + r * 0.65,
-      manualCloudCov: 0.45 + r * 0.35,
+      manualWind: wind,
+      manualCloudCov: cloudCov,
       manualCloudType: 0.55 + r * 0.3,
       manualSnow: 0,
       aerosol: 1.05 + r * 0.45,
