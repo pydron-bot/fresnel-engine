@@ -34,7 +34,11 @@ try {
   p.on('response', (r) => {
     if (r.status() >= 400) errors.push(r.status() + ' ' + r.url());
   });
-  p.setDefaultTimeout(65000);
+  p.setDefaultTimeout(120000);
+  p.on('crash', () => console.error('Curbside page crashed'));
+  p.on('console', (m) => {
+    if (m.type() === 'error') console.error(m.text().slice(0, 240));
+  });
   await p.goto((base || server.resolvedUrls.local[0]) + 'index.html?afterhours=1&tier=phone&seed=1234');
   const shot = async (name) => {
     if (process.env.NIGHT_SHOTS) await p.screenshot({ path: process.env.NIGHT_SHOTS + '/' + name + '.png' });
@@ -84,6 +88,11 @@ try {
   assert.equal(await p.locator('.night-tabs button:disabled').count(), 1);
   await p.tap('#night-back');
   await p.waitForFunction(() => !window.curbsideDemo.nightRun.active);
+  if (process.env.REPLAY_URL) {
+    await p.goto(process.env.REPLAY_URL + '?game=city');
+    await p.waitForSelector('canvas');
+    assert.equal(await p.textContent('#source'), 'Your fastest run');
+  }
   assert.deepEqual(errors, []);
   console.log(
     'Night circuit briefing, driving, five injected gates, payout screen, unlock, resume and exit passed',

@@ -4,6 +4,12 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Shared playback, mobile detail and recovery · 9.0.0-rc.4
+
+[Route playback](https://deeek.org/fresnel-engine/replay/index.html) · [Packet recovery](https://deeek.org/fresnel-engine/sync-lab/index.html#trial)
+
+Inspect game routes in 3D, scrub the speed plot and compare delayed network clients. Studio preserves concurrent edits in recoverable drafts. Curbside and TETHER record compact tracks. Bay and Curbside share adaptive detail. Network trials run locally. [Guide](docs/roadmap/playback.md)
+
 ## Curbside After Hours · 9.0.0-rc.3
 
 [After Hours](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1) · [Offline edition](https://deeek.org/fresnel-engine/curbside/index.html)

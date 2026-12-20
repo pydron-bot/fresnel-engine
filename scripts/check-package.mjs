@@ -42,17 +42,22 @@ try {
     `
 import { ENGINE_VERSION } from 'fresnel-engine';
 import { GamePipeline } from 'fresnel-engine/webgpu';
-import { createBayWeatherState } from 'fresnel-engine/experimental';
-import { createBalanceTrial, createReachLayer } from 'fresnel-engine/characters';
+import { GhostTrack, MobileDetailBudget, createBayWeatherState } from 'fresnel-engine/experimental';
+import { CrowdImpact, createBalanceTrial, createReachLayer } from 'fresnel-engine/characters';
 import { CrowdNavigation } from 'fresnel-engine/urban';
 import { VehicleActor } from 'fresnel-engine/vehicles';
 import { ShieldDomes } from 'fresnel-engine/combat';
 import { PrintedConstruction } from 'fresnel-engine/stylized';
 
 if (ENGINE_VERSION !== ${JSON.stringify(manifest.version)}) throw Error('Stale packaged version');
-for (const symbol of [GamePipeline, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction]) {
+for (const symbol of [GamePipeline, CrowdImpact, GhostTrack, MobileDetailBudget, createBayWeatherState, createReachLayer, VehicleActor, ShieldDomes, PrintedConstruction]) {
   if (typeof symbol !== 'function') throw Error('Missing public runtime export');
 }
+const replay=new GhostTrack();
+replay.record(0,1,2,0);
+replay.record(.2,3,4,0);
+const pose={x:0,z:0,yaw:0};
+if(!GhostTrack.read(replay.toJSON()).sample(.1,pose)||pose.x!==2)throw Error('Packaged replay failed');
 const trial = createBalanceTrial('recover', 32, Math.PI/2);
 for (let i = 0; i < 180; i++) trial.update(1/60);
 if (trial.report().status !== 'held') throw Error('Packaged balance trial failed');

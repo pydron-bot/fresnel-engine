@@ -55,12 +55,14 @@ console.log(client.metrics);
 
 ## Recovery and validation semantics
 
-- **Atomic application**: Every baseline is decoded with `decodeScene`, and every delta is applied to a clone and re-validated via `encodeScene` / `decodeScene` (catching duplicate IDs, cycles, orphan parents, bad transforms, invalid materials, and metadata errors). On failure, `client.read()` and `client.currentTick` are unchanged and the returned ack sets `needsBaseline: true`.
+- **Atomic application**: Every baseline is decoded with `decodeScene`, and every delta is applied to a clone and re-validated via `encodeScene` / `decodeScene` (catching duplicate IDs, cycles, orphan parents, bad transforms, invalid materials, and metadata errors). On failure, `client.read()` and `client.currentTick` are unchanged. An unusable scene or missing base requests a fresh baseline when a session is known. Malformed envelopes and wrong-session frames preserve the existing acknowledgement state.
 - **Order preservation**: When node order changes beyond remove-then-append, deltas carry an explicit `order` permutation validated against the resulting ID set.
-- **Lost deltas & stale packets**: If a delta arrives with `baseTick !== currentTick`, the receiver rejects it as `base_mismatch`, records `gapsDetected`, and requests a baseline. Packets with `tick <= currentTick` are dropped as `stale` and cannot resurrect removed entities.
+- **Lost deltas & stale packets**: The receiver applies a newer delta to the exact retained `baseTick` scene. It keeps eight validated scenes by default. An unavailable base triggers `base_mismatch` or `no_baseline`, records `gapsDetected`, and requests a baseline. Packets with `tick <= currentTick` are dropped as `stale` and cannot resurrect removed entities.
 - **Forged or stale acks**: `SceneReplicator.ack()` ignores unknown clients, wrong sessions, unknown/evicted ticks, and regressive acks.
 
 ## Verification
+
+Use [the two-client trial](replication-trials.md) to measure traffic, latency, recovery and retained scene data with seeded loss and a separate loopback relay.
 
 ```bash
 npm test -- tests/replication.test.ts tests/interest.test.ts

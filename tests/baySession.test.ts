@@ -525,3 +525,55 @@ describe('createBaySession', () => {
     expect(FakeWebSocket.instances).toHaveLength(2);
   });
 });
+
+test('relay revisions block stale poses and leave frames, reset on reconnect, and measure echoed input', () => {
+  const session = createBaySession('pier', 'ws://127.0.0.1/');
+  const ws = FakeWebSocket.instances[0];
+  ws.open();
+  const snap = JSON.stringify({ v: 1, room: 'pier', type: 'snapshot', open: false });
+  ws.receive(snap);
+  const initial = JSON.parse(ws.sent[0]);
+  expect(initial.inputSequence).toBe(1);
+  vi.advanceTimersByTime(30);
+  ws.receive(
+    JSON.stringify({
+      v: 1,
+      type: 'authority',
+      room: 'pier',
+      id: initial.id,
+      inputSequence: 1,
+      sequence: 1,
+      x: 0,
+      z: 0,
+      limited: false,
+      resumed: false,
+    }),
+  );
+  expect(session.metrics).toMatchObject({
+    rttMs: 30,
+    rttSamples: 1,
+    bytesSent: new TextEncoder().encode(ws.sent[0]).length,
+  });
+  const pose = (revision: number) =>
+    JSON.stringify({ v: 1, type: 'pose', room: 'pier', id: 'guest', x: 2, z: 4, open: false, revision });
+  const leave = JSON.stringify({ v: 1, type: 'leave', room: 'pier', id: 'guest', revision: 3 });
+  ws.receive(pose(2));
+  ws.receive(leave);
+  ws.receive(pose(2));
+  expect(session.players).toHaveLength(0);
+  ws.receive(pose(4));
+  ws.receive(leave);
+  expect(session.players).toHaveLength(1);
+  expect(session.metrics.staleDropped).toBe(2);
+  expect(session.metrics.bytesReceived).toBeGreaterThan(0);
+  ws.close();
+  vi.advanceTimersByTime(300);
+  const next = FakeWebSocket.instances[1];
+  next.open();
+  next.receive(snap);
+  next.receive(pose(1));
+  expect(session.players).toHaveLength(1);
+  expect(session.metrics.rttMs).toBeNull();
+  expect(JSON.parse(next.sent[0]).inputSequence).toBe(1);
+  session.dispose();
+});

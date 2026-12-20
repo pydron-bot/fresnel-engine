@@ -34,6 +34,8 @@ export interface BayPlayer {
 export interface BayPoseMessage {
   v: typeof BAY_PROTOCOL_VERSION;
   type: 'pose';
+  /** Optional per-connection input order. The relay never forwards it to peers. */
+  inputSequence?: number;
   room: string;
   id: string;
   x: number;
@@ -64,7 +66,18 @@ export function withinPierReach(x: number, z: number) {
   return Number.isFinite(x) && Number.isFinite(z) && Math.hypot(x, z + 9) <= 5;
 }
 
+export interface BaySessionMetrics {
+  /** Cumulative UTF-8 WebSocket application bytes. BroadcastChannel does not serialize frames. */
+  readonly bytesSent: number;
+  readonly bytesReceived: number;
+  readonly staleDropped: number;
+  /** Latest round trip to the constrained authority, including scheduling delay. */
+  readonly rttMs: number | null;
+  readonly rttSamples: number;
+}
+
 export interface BaySession {
+  readonly metrics: BaySessionMetrics;
   readonly status: BayConnection;
   /** Most recent accepted local presence on a constrained relay, cleared on disconnect. */
   readonly authority: BayAuthorityReceipt | null;
@@ -153,6 +166,9 @@ export function validateBayMessage(raw: unknown, expectedRoom: string): BayMessa
   if (raw.type === 'pose') {
     if (!isBoundedCoord(raw.x) || !isBoundedCoord(raw.z)) return null;
     if (typeof raw.open !== 'boolean') return null;
+    const input = raw.inputSequence;
+    if (input !== undefined && (typeof input !== 'number' || !Number.isSafeInteger(input) || input < 1))
+      return null;
     return {
       v: BAY_PROTOCOL_VERSION,
       type: 'pose',
@@ -161,6 +177,7 @@ export function validateBayMessage(raw: unknown, expectedRoom: string): BayMessa
       x: raw.x,
       z: raw.z,
       open: raw.open,
+      ...(input === undefined ? {} : { inputSequence: input }),
     };
   }
 
@@ -207,6 +224,16 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   const selfId = makePeerId();
   const peers = new Map<string, PeerState>();
 
+  // Bounded reply times and peer revisions. Retain recent departures so a
+  // delayed pose cannot resurrect a player after the relay announced leave.
+  const outstanding = new Map<number, number>();
+  const revisions = new Map<string, number>();
+  let sequence = 0,
+    bytesSent = 0,
+    bytesReceived = 0,
+    staleDropped = 0,
+    rttSamples = 0;
+  let rttMs: number | null = null;
   let localX = 0;
   let localZ = 0;
   let gateOpen = false;
@@ -267,10 +294,18 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     }
     if (socket && socket.readyState === 1) {
       try {
-        const encoded = JSON.stringify(message);
-        if (utf8Encoder.encode(encoded).byteLength <= BAY_MAX_PAYLOAD_BYTES) {
+        const pose = message.type === 'pose';
+        const encoded = JSON.stringify(pose ? { ...message, inputSequence: sequence + 1 } : message);
+        const size = utf8Encoder.encode(encoded).byteLength;
+        if (size <= BAY_MAX_PAYLOAD_BYTES) {
           if (socket.bufferedAmount > 65536) return false;
+          const sentAt = performance.now();
           socket.send(encoded);
+          bytesSent += size;
+          if (pose) {
+            outstanding.set(++sequence, sentAt);
+            if (outstanding.size > 64) outstanding.delete(outstanding.keys().next().value!);
+          }
           return true;
         }
       } catch {
@@ -380,6 +415,7 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
 
   const onSocketMessage = (event: MessageEvent): void => {
     if (disposed) return;
+    if (typeof event.data === 'string') bytesReceived += utf8Encoder.encode(event.data).length;
     const raw = parseFrame(event.data);
     if (isSnapshot(raw, normalizedRoom)) {
       clearTimeout(handshake);
@@ -405,10 +441,39 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
         typeof raw.resumed === 'boolean'
       ) {
         authority = { x: raw.x, z: raw.z, sequence: raw.sequence, limited: raw.limited, resumed: raw.resumed };
+        if (typeof raw.inputSequence === 'number') {
+          const sentAt = outstanding.get(raw.inputSequence);
+          if (sentAt !== undefined) {
+            rttMs = Math.max(0, performance.now() - sentAt);
+            rttSamples++;
+            outstanding.delete(raw.inputSequence);
+          }
+        }
       }
       return;
     }
-    handleMessage(validateBayMessage(raw, normalizedRoom));
+    const message = validateBayMessage(raw, normalizedRoom);
+    if (!message || !isPlainObject(raw)) return;
+    if (raw.revision !== undefined || revisions.has(message.id)) {
+      const prior = revisions.get(message.id) ?? 0;
+      const revision = raw.revision;
+      if (typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 1) return;
+      if (revision <= prior) {
+        staleDropped++;
+        return;
+      }
+      revisions.delete(message.id);
+      revisions.set(message.id, revision);
+      if (revisions.size > 2 * BAY_MAX_PEERS) {
+        for (const id of revisions.keys()) {
+          if (!peers.has(id)) {
+            revisions.delete(id);
+            break;
+          }
+        }
+      }
+    }
+    handleMessage(message);
   };
 
   const onSocketError = (): void => {
@@ -425,6 +490,10 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
     }
     clearTimeout(handshake);
     authority = null;
+    outstanding.clear();
+    revisions.clear();
+    sequence = 0;
+    rttMs = null;
     peers.clear();
     snapshot = [];
     snapshotDirty = false;
@@ -475,6 +544,9 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
   }
 
   return {
+    get metrics() {
+      return { bytesSent, bytesReceived, staleDropped, rttMs, rttSamples };
+    },
     get status() {
       return status;
     },
@@ -551,6 +623,9 @@ export function createBaySession(room: string, endpoint?: string): BaySession {
       if (disposed) return;
       disposed = true;
       authority = null;
+      outstanding.clear();
+      revisions.clear();
+      rttMs = null;
       status = 'offline';
 
       if (channel) {

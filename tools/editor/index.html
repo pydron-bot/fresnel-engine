@@ -81,7 +81,7 @@
     <div id="assets"></div>
     <hr />
     <button id="restore">Restore autosave</button>
-    <div id="draft"></div>
+    <div id="draft" role="status"></div>
   </aside>
   <div
     id="leftGrip"
@@ -123,7 +123,24 @@
   <aside id="props"></aside>
   <footer>
     <button id="probe" hidden>Ray</button><button id="snapshot" hidden>JSON</button
-    ><span id="msg">Initializing viewport…</span><button id="perf" title="Export CPU capture">Capture CPU</button>
+    ><span id="msg">Initializing viewport…</span>
+    <button
+      id="draftReview"
+      aria-haspopup="dialog"
+      title="Review local drafts and recover changes from other tabs"
+    >
+      Drafts
+    </button>
+    <button id="perf" title="Export CPU capture">Capture CPU</button>
   </footer>
+  <dialog id="draftPanel" aria-labelledby="draftTitle">
+    <div class="draftHeading">
+      <h2 id="draftTitle">Local drafts</h2>
+      <button id="draftRefresh">Refresh</button>
+      <button id="draftClose">Close</button>
+    </div>
+    <p id="draftNotice" role="status"></p>
+    <div id="draftList"></div>
+  </dialog>
   <script type="module" src="./entry.ts"></script>
 </html>

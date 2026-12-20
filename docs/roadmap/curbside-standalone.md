@@ -30,6 +30,8 @@ This is a road editor. Buildings, terrain and mission content remain in the map 
 
 ## Transfer progress
 
+Campaign backups include the After Hours stars, best times and replay tracks. Older profile files without an After Hours record leave the local night series unchanged.
+
 From the title choose **My Maps → Settings & Save**, or open **Story & Modes → Settings & Save** from pause. **Download save** exports the campaign profile, including the per-map story records, shared wallet, CRED, upgrades, After Hours records and legacy game settings. **Copy Save JSON** uses the browser clipboard when available. Map files are exported separately.
 
 To transfer, close other game tabs, open the destination installation, download its existing backup first and select **Restore backup**. Choose a Curbside profile JSON file and confirm replacement. A successful restore reloads the game. Restoring replaces that installation's campaign, including maps with no progress in the selected backup. The backup format is `curbside-profile` version 1. Arbitrary JSON and unrelated game saves are rejected. Keep downloaded files private if you do not want to share your progress.

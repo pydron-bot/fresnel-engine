@@ -191,6 +191,10 @@
           margin-top: 18px;
         }
       }
+      #trial{padding:20px;margin:20px 0;border:1px solid #52738c;border-radius:12px}
+      #trial h2{margin:0}
+      #trial .buttons{display:flex;flex-wrap:wrap}
+      #trial-result{font:600 15px/1.6 monospace;color:var(--mint);overflow-wrap:anywhere}
     </style>
   </head>
   <body>
@@ -304,6 +308,16 @@
         Both ends run in this browser. The boat travels at 12 m/s and sends 10 updates per second. The relay allows
         36 m/s with up to 6 metres saved between packets. A reconnect resumes at the last accepted position.
       </footer>
+      <section id="trial">
+        <h2>Packet recovery</h2>
+        <p>Run two simulated clients through movement, a late join and a link outage. Compare how much data the server sends when receivers retain earlier scenes. The boat above runs independently.</p>
+        <div class="buttons">
+          <button id="test-link">12% loss</button><button id="test-slow">20% loss · long delay</button>
+          <button id="test-offline">Total outage</button>
+        </div>
+        <p id="trial-result" role="status">Select a network condition to start.</p>
+        <a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/replication-trials.md">Read the trial setup ↗</a>
+      </section>
     </main>
     <script type="module" src="./main.ts"></script>
   </body>

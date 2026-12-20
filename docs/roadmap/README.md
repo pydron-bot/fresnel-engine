@@ -1,4 +1,6 @@
-# Fresnel 9.0 RC3 developer guide
+# Fresnel 9.0 RC4 developer guide
+
+[9.0 RC4 · Shared playback, mobile detail and recovery](playback.md)
 
 [9.0 RC3 · Curbside After Hours](curbside.md)
 

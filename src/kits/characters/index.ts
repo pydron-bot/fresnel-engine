@@ -5,6 +5,7 @@
  * instanced crowd batching, CharacterActor, and active ragdolls.
  */
 
+export { CrowdImpact } from './crowdImpact';
 export { CharacterActor, RAGDOLL_REST_HEIGHT, type CharacterControlInput } from '../../physics/character';
 export {
   ActiveRagdollController,

@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Route playback · Fresnel Engine</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: dark;
+        --a: #64f3da;
+        --muted: #98b6ca;
+        --line: #94c2ea30;
+        font: 16px/1.4 system-ui;
+        background: #08111b;
+        color: #f1f8ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+      }
+      main {
+        margin: auto;
+        max-width: 1240px;
+        padding: 0 max(16px, env(safe-area-inset-left), env(safe-area-inset-right))
+          max(20px, env(safe-area-inset-bottom));
+      }
+      nav,
+      header,
+      .row,
+      .scrub,
+      .tools,
+      footer {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      nav,
+      header,
+      footer {
+        justify-content: space-between;
+      }
+      nav {
+        min-height: 58px;
+        border-bottom: 1px solid var(--line);
+        font-weight: 650;
+        font-size: 14px;
+      }
+      a {
+        color: var(--a);
+        text-decoration: none;
+      }
+      small,
+      output,
+      .mono,
+      .chip {
+        font:
+          600 13px/1.4 ui-monospace,
+          monospace;
+        font-variant-numeric: tabular-nums;
+      }
+      small,
+      .chip {
+        color: var(--muted);
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+      }
+      header {
+        padding: 18px 0;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(24px, 3vw, 36px);
+        letter-spacing: -0.045em;
+        line-height: 1.2;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: #102234;
+        min-height: 44px;
+        padding: 8px 14px;
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      select {
+        max-width: 100%;
+      }
+      button[aria-pressed='true'],
+      #play {
+        color: #082024;
+        background: var(--a);
+        font-weight: bold;
+      }
+      #play {
+        min-width: 92px;
+      }
+      #screen {
+        position: relative;
+        isolation: isolate;
+        background: radial-gradient(ellipse at 50% 35%, #1b4154, #0b1927 80%);
+        height: clamp(315px, 57vh, 680px);
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 16px 16px 0 0;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: pan-y;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      #label,
+      #telemetry {
+        position: absolute;
+        z-index: 1;
+        pointer-events: none;
+        padding: 12px 18px;
+        background: #081422af;
+        border-radius: 10px;
+        backdrop-filter: blur(9px);
+      }
+      #label {
+        top: 16px;
+        left: 16px;
+      }
+      #title {
+        font-size: 20px;
+        font-weight: bold;
+      }
+      #source {
+        font-size: 13px;
+        color: var(--a);
+      }
+      #telemetry {
+        bottom: 16px;
+        right: 16px;
+        display: flex;
+        gap: 16px;
+      }
+      #telemetry b {
+        font: 700 22px monospace;
+        display: block;
+      }
+      #load {
+        position: absolute;
+        top: 46%;
+        left: 0;
+        right: 0;
+        text-align: center;
+        color: var(--a);
+      }
+      .control {
+        padding: 16px 20px 20px;
+        background: #0b1a29;
+        border: 1px solid var(--line);
+        border-top: 0;
+        border-radius: 0 0 16px 16px;
+      }
+      .scrub {
+        flex-wrap: nowrap;
+        margin-bottom: 14px;
+      }
+      input[type='range'] {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--a);
+        cursor: pointer;
+        height: 24px;
+      }
+      #elapsed {
+        color: var(--a);
+      }
+      #profile {
+        width: 100%;
+        height: 40px;
+        display: block;
+        border-bottom: 1px solid #84bfd12b;
+        cursor: crosshair;
+        touch-action: none;
+      }
+      #wave {
+        fill: #60ddda24;
+        stroke: #54c5cc;
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+      }
+      #mark {
+        stroke: #ffce83;
+        stroke-width: 2;
+        vector-effect: non-scaling-stroke;
+      }
+      .tools {
+        margin-left: auto;
+      }
+      footer {
+        font-size: 14px;
+        color: var(--muted);
+        margin: 16px 0;
+      }
+      footer p {
+        margin: 0;
+        max-width: 70ch;
+      }
+      @media (max-width: 650px) {
+        #screen {
+          height: clamp(325px, 47vh, 505px);
+        }
+        #label {
+          top: 6px;
+          left: 6px;
+          padding: 7px 10px;
+        }
+        #title {
+          font-size: 17px;
+        }
+        #telemetry {
+          bottom: 5px;
+          right: 6px;
+          padding: 4px 10px;
+        }
+        #telemetry b {
+          font-size: 17px;
+        }
+        small {
+          font-size: 11px;
+        }
+        header {
+          gap: 10px;
+          padding: 12px 0;
+        }
+        header select {
+          width: 100%;
+        }
+        .control {
+          padding: 10px;
+        }
+        button,
+        select {
+          padding: 5px 10px;
+          font-size: 14px;
+        }
+        #play {
+          min-width: 68px;
+        }
+        .tools,
+        .row {
+          gap: 5px;
+        }
+        .tools {
+          margin-left: 0;
+        }
+        .tools a {
+          margin-left: 6px;
+        }
+        nav {
+          min-height: 46px;
+          font-size: 13px;
+        }
+      }
+      @media (orientation: landscape) and (max-height: 550px) {
+        main {
+          position: relative;
+        }
+        nav {
+          min-height: 0;
+          position: absolute;
+          left: max(16px, env(safe-area-inset-left));
+          top: 12px;
+          border: 0;
+        }
+        nav span,
+        #profile,
+        header h1 {
+          display: none;
+        }
+        header {
+          justify-content: flex-end;
+          padding: 4px 0;
+        }
+        header select {
+          max-width: 60%;
+        }
+        select,
+        button {
+          min-height: 36px;
+          font-size: 14px;
+          padding: 6px 10px;
+        }
+        #screen {
+          height: max(155px, calc(100dvh - 136px));
+        }
+        #label,
+        #telemetry {
+          padding: 5px 10px;
+        }
+        #label {
+          top: 4px;
+          left: 6px;
+        }
+        .control {
+          padding: 6px 12px;
+        }
+        .scrub {
+          margin-bottom: 2px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a href="../index.html#games">← Fresnel Engine</a><span class="chip" id="backend">Starting renderer</span>
+      </nav>
+      <header>
+        <h1>Route playback</h1>
+        <select id="tracks" aria-label="Recording"></select>
+      </header>
+      <div id="screen">
+        <div id="label">
+          <div id="title"></div>
+          <div id="source"></div>
+        </div>
+        <div id="telemetry">
+          <div><small>Speed</small><b id="speed">—</b></div>
+          <div><small>Samples</small><b id="count">0</b></div>
+        </div>
+        <div id="load">Building scene…</div>
+      </div>
+      <section class="control" aria-label="Playback">
+        <svg id="profile" viewBox="0 0 640 50" preserveAspectRatio="none" aria-hidden="true">
+          <path id="wave" />
+          <path id="mark" />
+        </svg>
+        <div class="scrub">
+          <output id="elapsed" for="time"></output
+          ><input type="range" id="time" aria-label="Replay time" min="0" max="1" step=".001" /><output
+            id="length"
+          ></output>
+        </div>
+        <div class="row">
+          <button id="play">Pause</button>
+          <select id="rate" aria-label="Speed">
+            <option value=".25">¼×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <div class="tools">
+            <button id="follow" aria-pressed="false">Follow</button
+            ><button id="plan" aria-pressed="false">Top view</button><button id="reset">Reset</button>
+          </div>
+        </div>
+      </section>
+      <footer>
+        <p id="hint"></p>
+        <div class="row">
+          <a id="game" href="../index.html">Play →</a
+          ><a href="https://github.com/pydron-bot/fresnel-engine/blob/main/docs/roadmap/playback.md">Guide ↗</a>
+        </div>
+      </footer>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

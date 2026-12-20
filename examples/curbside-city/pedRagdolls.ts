@@ -15,13 +15,13 @@
  * lies, out of the budget). With every ragdoll busy, the oldest resting one is handed back to the clips; if none is
  * resting, the newcomer falls with the clip, as before.
  */
-import { CrowdImpact } from './crowdImpact';
 import * as THREE from 'three/webgpu';
 import {
   type CollisionWorld,
   type QualityTier,
 } from '../../src/index';
 import {
+  CrowdImpact,
   ARTICULATED_BODY as B,
   CharacterActor,
   RAGDOLL_ACTIVE_LIMIT,
@@ -292,7 +292,7 @@ export class PedRagdolls {
     // Where the ragdoll came to lie, facing from its head to its hips (as the lying and getting-up clips do).
     const a = s.actor;
     const bodies=this.contact===s?this.impact?.rig.bodies:undefined;
-    if(this.contact===s)this.contact=undefined;
+    if(this.contact===s){this.contact=undefined;this.impact?.release()}
     const pelvis = bodies?.[B.PELVIS].pos??a.getJointPosition(RAGDOLL_JOINTS.PELVIS, this.tmp);
     const head = bodies?.[B.HEAD].pos??a.getJointPosition(RAGDOLL_JOINTS.HEAD, this.tmp2);
     if (ped.mode === 'down') {

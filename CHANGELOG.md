@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.4
+
+### Shared playback, mobile detail and recovery
+- Inspect game routes in 3D, scrub the speed plot and compare delayed network clients. Studio preserves concurrent edits in recoverable drafts.
+
 ## 9.0.0-rc.3
 
 ### Curbside After Hours

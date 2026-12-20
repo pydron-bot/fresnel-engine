@@ -2,6 +2,7 @@ import { roleByKey, ROLES } from './sim/roles.ts';
 import './style.css';
 import './lobby.css';
 import { connectTetherRoom } from './client/room.ts';
+import { GhostTrack } from '../../../src/experimental/ghostTrack.ts';
 import { Career, rank } from './client/career.ts';
 import { Audio } from './client/audio.ts';
 import { Callouts, tension } from './client/callouts.ts';
@@ -102,6 +103,17 @@ const save = () => {
 };
 if (settings.team !== 1) settings.team = 0;
 const career = new Career();
+let flightPath: GhostTrack | undefined;
+function saveFlightPath() {
+  if (flightPath && flightPath.length >= 10) {
+    try {
+      localStorage.setItem('tether.nightfall.route.1', JSON.stringify(flightPath));
+    } catch {
+      /* Optional playback. */
+    }
+  }
+  flightPath = undefined;
+}
 let room: ReturnType<typeof connectTetherRoom> | undefined;
 function leaveRoom() {
   room?.close();
@@ -444,6 +456,7 @@ function startMatch(team: number, opts?: MatchOptions): void {
     },
   );
   me = match.human;
+  flightPath = match.world.map.id === 'nightfall' && !opts?.paired ? new GhostTrack() : undefined;
   renderer.setWorld(match.world);
   hud.reset();
   callouts.reset();
@@ -520,6 +533,7 @@ function pause(): void {
 }
 
 function toMenu(): void {
+  saveFlightPath();
   leaveRoom();
   $('relay').hidden = true;
   input.enabled = false;
@@ -1123,6 +1137,10 @@ function frame(now: number): void {
         overlays?.simTick(simMs);
         roadmapCapture?.recordSim(simMs);
       }
+      if (flightPath && me >= 0) {
+        const p = world.players[me];
+        if (p.alive) flightPath.record(world.time, p.pos.x, p.pos.z, p.yaw + Math.PI);
+      }
       const ev = world.events;
       for (const e of ev) if (e.type === 'spawn' && e.p === me) input.reset(world.players[me].yaw);
       const pr = practice();
@@ -1152,6 +1170,7 @@ function frame(now: number): void {
   if (world.over && me >= 0 && state === 'playing' && !document.body.classList.contains('round-end')) {
     document.body.classList.add('round-end');
     $('replay').textContent = room?.active ? 'Play solo' : 'Rematch';
+    saveFlightPath();
     const award = career.record(world, me);
     $('round-xp').textContent = award ? '+' + award.xp + ' XP' : '';
     $('round-actions').classList.remove('hidden');

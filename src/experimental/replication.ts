@@ -55,6 +55,8 @@ export interface ReplicatorOptions {
   maxClients?: number;
   /** Optional byte ceiling above which deltas fall back to a full baseline (0 = disabled). */
   maxDeltaBytes?: number;
+  /** Maximum UTF-8 bytes accepted per acknowledgement. Defaults to unlimited. */
+  maxAckBytes?: number;
   /** Fall back to a full baseline when delta bytes are >= baseline bytes. Defaults to true. */
   fallbackToBaselineWhenLarger?: boolean;
 }
@@ -62,6 +64,8 @@ export interface ReplicatorOptions {
 export interface ReplicatorMetrics {
   activeClients: number;
   retainedSnapshots: number;
+  /** Encoded scene bytes represented by history, excluding JS object overhead. */
+  retainedSceneBytes: number;
   packetsSent: number;
   baselinesSent: number;
   deltasSent: number;
@@ -94,7 +98,19 @@ export interface ReceiveResult {
   ack: string | null;
 }
 
+export interface ReplicaOptions {
+  /** Keep the last N validated scenes so delayed acknowledgements can share a base. Default 8. */
+  maxHistory?: number;
+  /** Maximum received payload size in UTF-8 bytes. Defaults to unlimited. */
+  maxPacketBytes?: number;
+}
+
 export interface ReplicaMetrics {
+  retainedSnapshots: number;
+  /** Encoded scene bytes represented by history, excluding JS object overhead. */
+  retainedSceneBytes: number;
+  /** Newer packets reconstructed from a prior acknowledged scene. */
+  rebased: number;
   packetsReceived: number;
   packetsApplied: number;
   baselinesApplied: number;
@@ -217,7 +233,11 @@ export function parsePacket(payload: string): ReplicationPacket {
   throw new Error('Unknown replication packet kind');
 }
 
-function defaultResultingOrder(baseIds: readonly string[], removeSet: ReadonlySet<string>, upsert: readonly SceneNode[]) {
+function defaultResultingOrder(
+  baseIds: readonly string[],
+  removeSet: ReadonlySet<string>,
+  upsert: readonly SceneNode[],
+) {
   const result = baseIds.filter((id) => !removeSet.has(id));
   const present = new Set(result);
   for (const node of upsert) {
@@ -349,7 +369,9 @@ interface ClientState {
   lastSentTick: number;
   lastBaselineTick: number;
   needsBaseline: boolean;
-  history: Map<number, { doc: SceneDocument; raw: string }>;
+  /** Ignore delayed positive acknowledgements predating a reset request. */
+  resetThrough: number;
+  history: Map<number, { doc: SceneDocument; bytes: number }>;
 }
 
 /**
@@ -361,6 +383,7 @@ export class SceneReplicator {
   private readonly maxHistory: number;
   private readonly maxClients: number;
   private readonly maxDeltaBytes: number;
+  private readonly maxAckBytes: number;
   private readonly fallbackToBaselineWhenLarger: boolean;
   private readonly clients = new Map<string, ClientState>();
 
@@ -384,6 +407,8 @@ export class SceneReplicator {
     if (!Number.isSafeInteger(maxClients) || maxClients < 1) throw new RangeError('Invalid maxClients');
     if (!Number.isSafeInteger(maxDeltaBytes) || maxDeltaBytes < 0) throw new RangeError('Invalid maxDeltaBytes');
 
+    this.maxAckBytes = options.maxAckBytes ?? 0;
+    if (!isTick(this.maxAckBytes)) throw new RangeError('Invalid maxAckBytes');
     this.session = session;
     this.maxHistory = maxHistory;
     this.maxClients = maxClients;
@@ -396,7 +421,14 @@ export class SceneReplicator {
     let state = this.clients.get(clientId);
     if (!state) {
       if (this.clients.size >= this.maxClients) throw new Error('Client limit reached');
-      state = { ackedTick: null, lastSentTick: -1, lastBaselineTick: -1, needsBaseline: true, history: new Map() };
+      state = {
+        ackedTick: null,
+        lastSentTick: -1,
+        lastBaselineTick: -1,
+        needsBaseline: true,
+        resetThrough: -1,
+        history: new Map(),
+      };
       this.clients.set(clientId, state);
     }
     return state;
@@ -405,13 +437,14 @@ export class SceneReplicator {
   /** Builds a baseline or delta packet for `clientId` at `tick`. */
   buildPacket(clientId: string, tick: number, scene: SceneDocument | string): BuiltPacket {
     if (!isTick(tick, 0)) throw new RangeError('Invalid tick');
+    // Never consume a client slot when a malformed initial scene fails validation.
+    const raw = typeof scene === 'string' ? scene : encodeScene(scene);
+    const doc = decodeScene(raw);
     const state = this.ensureClient(clientId);
     if (tick <= state.lastSentTick) throw new RangeError('Tick must strictly advance per client');
 
-    const raw = typeof scene === 'string' ? scene : encodeScene(scene);
-    const doc = decodeScene(raw);
-
-    const baseEntry = !state.needsBaseline && state.ackedTick !== null ? state.history.get(state.ackedTick) : undefined;
+    const baseEntry =
+      !state.needsBaseline && state.ackedTick !== null ? state.history.get(state.ackedTick) : undefined;
     const hadPrevious = state.lastSentTick >= 0;
 
     let packet: ReplicationPacket;
@@ -465,7 +498,7 @@ export class SceneReplicator {
 
     state.lastSentTick = tick;
     if (kind === 'baseline') state.lastBaselineTick = tick;
-    state.history.set(tick, { doc, raw });
+    state.history.set(tick, { doc, bytes: byteLength(raw) });
     while (state.history.size > this.maxHistory) {
       const oldest = state.history.keys().next().value!;
       state.history.delete(oldest);
@@ -492,7 +525,7 @@ export class SceneReplicator {
   /** Processes a serialized client ack. Returns true if the ack updated server state. */
   ack(clientId: string, payload: string): boolean {
     const state = this.clients.get(clientId);
-    if (!state) {
+    if (!state || (this.maxAckBytes && byteLength(payload) > this.maxAckBytes)) {
       this.acksIgnored++;
       return false;
     }
@@ -509,19 +542,22 @@ export class SceneReplicator {
     }
 
     if (parsed.needsBaseline) {
-      if (parsed.tick < state.lastBaselineTick) {
+      // A restarted replica knows its session but no baseline (tick -1). A
+      // negative acknowledgement is never proof that a newer tick was applied.
+      if (
+        state.needsBaseline ||
+        (parsed.tick !== -1 && (parsed.tick < state.lastBaselineTick || !state.history.has(parsed.tick)))
+      ) {
         this.acksIgnored++;
         return false;
       }
       state.needsBaseline = true;
-      if (parsed.tick >= 0 && state.history.has(parsed.tick)) {
-        state.ackedTick = parsed.tick;
-      }
+      state.resetThrough = state.lastSentTick;
       this.acksAccepted++;
       return true;
     }
 
-    if (parsed.tick < 0 || !state.history.has(parsed.tick)) {
+    if (parsed.tick <= state.resetThrough || !state.history.has(parsed.tick)) {
       this.acksIgnored++;
       return false;
     }
@@ -553,10 +589,15 @@ export class SceneReplicator {
 
   get metrics(): ReplicatorMetrics {
     let retainedSnapshots = 0;
-    for (const state of this.clients.values()) retainedSnapshots += state.history.size;
+    let retainedSceneBytes = 0;
+    for (const state of this.clients.values()) {
+      retainedSnapshots += state.history.size;
+      for (const entry of state.history.values()) retainedSceneBytes += entry.bytes;
+    }
     return {
       activeClients: this.clients.size,
       retainedSnapshots,
+      retainedSceneBytes,
       packetsSent: this.packetsSent,
       baselinesSent: this.baselinesSent,
       deltasSent: this.deltasSent,
@@ -578,7 +619,11 @@ export class SceneDeltaReplica {
   private session: string | null;
   private tick = -1;
   private current: SceneDocument = { version: 1, nodes: [] };
-  private hasBaseline = false;
+  private readonly history = new Map<number, { doc: SceneDocument; bytes: number }>();
+  private readonly maxHistory: number;
+  private readonly maxPacketBytes: number;
+  private retainedSceneBytes = 0;
+  private rebased = 0;
   private needsBaseline = true;
   private resyncStartTick: number | null = null;
 
@@ -596,9 +641,37 @@ export class SceneDeltaReplica {
   private lastResyncTicks: number | null = null;
   private maxResyncTicks = 0;
 
-  constructor(session?: string) {
+  constructor(session?: string, options: ReplicaOptions = {}) {
+    this.maxHistory = options.maxHistory ?? 8;
+    this.maxPacketBytes = options.maxPacketBytes ?? 0;
+    if (!isTick(this.maxHistory, 1)) throw new RangeError('Invalid maxHistory');
+    if (!isTick(this.maxPacketBytes)) throw new RangeError('Invalid maxPacketBytes');
     if (session !== undefined && !isNonEmptyString(session)) throw new RangeError('Invalid session');
     this.session = session ?? null;
+  }
+
+  private commit(tick: number, doc: SceneDocument) {
+    // These snapshots never escape: read() clones and applyDelta is pure.
+    // A newer target can safely refer to an older, exact acknowledged tick.
+    const bytes = byteLength(JSON.stringify(doc));
+    this.history.set(tick, { doc, bytes });
+    this.retainedSceneBytes += bytes;
+    if (this.history.size > this.maxHistory) {
+      const first = this.history.keys().next().value!;
+      this.retainedSceneBytes -= this.history.get(first)!.bytes;
+      this.history.delete(first);
+    }
+    this.tick = tick;
+    this.current = doc;
+    this.needsBaseline = false;
+    this.packetsApplied++;
+    if (this.resyncStartTick !== null) {
+      const elapsed = Math.max(0, tick - this.resyncStartTick);
+      this.resyncCount++;
+      this.lastResyncTicks = elapsed;
+      this.maxResyncTicks = Math.max(this.maxResyncTicks, elapsed);
+      this.resyncStartTick = null;
+    }
   }
 
   private markResync(atTick: number) {
@@ -625,6 +698,7 @@ export class SceneDeltaReplica {
 
     let packet: ReplicationPacket;
     try {
+      if (this.maxPacketBytes && bytes > this.maxPacketBytes) throw new Error('Packet too large');
       packet = parsePacket(payload);
     } catch {
       this.invalidRejected++;
@@ -652,31 +726,19 @@ export class SceneDeltaReplica {
       }
 
       this.session = packet.session;
-      this.current = next;
-      this.tick = packet.tick;
-      this.hasBaseline = true;
-      this.needsBaseline = false;
-      this.packetsApplied++;
+      this.commit(packet.tick, next);
       this.baselinesApplied++;
       this.baselineBytesReceived += bytes;
-
-      if (this.resyncStartTick !== null) {
-        const elapsed = Math.max(0, packet.tick - this.resyncStartTick);
-        this.resyncCount++;
-        this.lastResyncTicks = elapsed;
-        this.maxResyncTicks = Math.max(this.maxResyncTicks, elapsed);
-        this.resyncStartTick = null;
-      }
-
       return { applied: true, kind: 'baseline', tick: packet.tick, bytes, ack: this.createAck() };
     }
 
-    if (!this.hasBaseline || packet.baseTick !== this.tick) {
+    const base = this.history.get(packet.baseTick);
+    if (!base) {
       this.gapsDetected++;
       this.markResync(this.tick);
       return {
         applied: false,
-        reason: this.hasBaseline ? 'base_mismatch' : 'no_baseline',
+        reason: this.history.size ? 'base_mismatch' : 'no_baseline',
         tick: this.tick,
         bytes,
         ack: this.createAck(),
@@ -685,17 +747,15 @@ export class SceneDeltaReplica {
 
     let next: SceneDocument;
     try {
-      next = applyDelta(this.current, packet);
+      next = applyDelta(base.doc, packet);
     } catch {
       this.invalidRejected++;
       this.markResync(this.tick);
       return { applied: false, reason: 'invalid', tick: this.tick, bytes, ack: this.createAck() };
     }
 
-    this.current = next;
-    this.tick = packet.tick;
-    this.needsBaseline = false;
-    this.packetsApplied++;
+    if (packet.baseTick !== this.tick) this.rebased++;
+    this.commit(packet.tick, next);
     this.deltasApplied++;
     this.deltaBytesReceived += bytes;
 
@@ -712,6 +772,9 @@ export class SceneDeltaReplica {
 
   get metrics(): ReplicaMetrics {
     return {
+      retainedSnapshots: this.history.size,
+      retainedSceneBytes: this.retainedSceneBytes,
+      rebased: this.rebased,
       packetsReceived: this.packetsReceived,
       packetsApplied: this.packetsApplied,
       baselinesApplied: this.baselinesApplied,

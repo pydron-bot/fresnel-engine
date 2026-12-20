@@ -75,7 +75,7 @@ try {
   await page.tap('#career-close');
   await page.tap('[data-team="1"]');
   await page.tap('#deploy');
-  await page.waitForFunction(() => window.__tether.match.world.time > 0.5);
+  await page.waitForFunction(() => window.__tether.match.world.time > 2.25);
   await shot('battle');
   assert.deepEqual(
     await page.evaluate(() => {
@@ -103,6 +103,12 @@ try {
   await page.tap('#btn-range');
   await page.waitForFunction(() => window.__tether.match.world.time > 0.5);
   await shot('practice');
+  assert.ok(await page.evaluate(() => JSON.parse(localStorage.getItem('tether.nightfall.route.1')).length >= 40));
+  if (process.env.REPLAY_URL) {
+    await page.goto(process.env.REPLAY_URL);
+    await page.waitForSelector('canvas');
+    assert.equal(await page.textContent('#source'), 'Your last sortie');
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

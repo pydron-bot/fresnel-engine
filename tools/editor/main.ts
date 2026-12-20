@@ -24,7 +24,8 @@ import { collisionScene, deleteSelection, reparent, selectionRoots } from '../..
 import { type SceneDocument } from '../../src/experimental/scene';
 import { type Project } from '../../src/experimental/project';
 import { createObject, releaseObject } from './parts';
-import { saveDraft, loadDraft } from './autosave';
+import { DraftWriter, loadDraft, readDraft, listDrafts, saveBayPreview, type DraftInfo } from './autosave';
+import { reviewDrafts } from './draftPanel';
 import { ENGINE_VERSION } from '../../src/version';
 import { studioLayout } from './layout';
 import { inspectFrame } from './inspector';
@@ -42,8 +43,16 @@ async function boot() {
   const baySample = query.get('sample') === 'bay';
   const signals = query.get('sample') === 'signals';
   const gateDemo = signals || query.get('sample') === 'gate';
-  const slot = signals ? 'signals-draft' : baySample ? 'bay-draft' : gateDemo ? 'gate-draft' : 'latest';
   const wallSample = query.get('sample') === 'wall';
+  const slot = signals
+    ? 'signals-draft'
+    : baySample
+      ? 'bay-draft'
+      : gateDemo
+        ? 'gate-draft'
+        : wallSample
+          ? 'wall-draft'
+          : 'latest';
   let initial: SceneDocument = { version: 1, nodes: [box('Box 1')] };
   if (baySample) {
     const { district } = await import('../../examples/bay/district');
@@ -386,24 +395,56 @@ async function boot() {
       e.returnValue = true;
     }
   });
+  let writer = new DraftWriter(slot);
+  let writing = Promise.resolve();
+  const review = el('draftReview') as HTMLButtonElement;
+  function draftStatus(status: string, label = 'Drafts', alert = false) {
+    el('draft').textContent = status;
+    review.textContent = label;
+    review.toggleAttribute('data-alert', alert);
+  }
+  void listDrafts(slot)
+    .then(({ main, copies }) => {
+      if (generation || !main) return;
+      draftStatus(
+        'Local draft available · Restore to continue',
+        copies.length ? 'Drafts · ' + copies.length + (copies.length === 1 ? ' copy' : ' copies') : 'Drafts',
+      );
+    })
+    .catch(() => {
+      if (!generation) draftStatus('Local storage unavailable · export JSON', 'Export needed', true);
+    });
+
   function schedule() {
     dirtyLabel();
     clearTimeout(timer);
-    const revision = ++generation;
+    generation++;
     el('draft').textContent = 'Saving…';
-    timer = window.setTimeout(async () => {
-      const scene = history.read();
-      const assets = new Map(
-        scene.nodes.flatMap((n) => (n.model ? [[n.model, models.assets.get(n.model)!] as const] : [])),
-      );
-      try {
-        await saveDraft({ scene, models: assets }, slot);
-        if (revision === generation) el('draft').textContent = 'Autosaved locally';
-      } catch {
-        if (revision === generation) el('draft').textContent = 'Autosave failed · export JSON';
-      }
-    }, 400);
+    timer = window.setTimeout(flush, 400);
   }
+  function flush() {
+    if (timer === undefined) return writing;
+    clearTimeout(timer);
+    timer = undefined;
+    const revision = generation;
+    const scene = history.read();
+    const assets = new Map(
+      scene.nodes.flatMap((n) => (n.model ? [[n.model, models.assets.get(n.model)!] as const] : [])),
+    );
+    writing = writer
+      .save({ scene, models: assets })
+      .then((info) => {
+        if (revision !== generation) return;
+        if (info.id === 'main') draftStatus('Autosaved locally');
+        else draftStatus('Main draft protected · This tab saved a recovery copy', 'Copy saved · Review', true);
+      })
+      .catch((error) => {
+        console.warn('Studio autosave failed', error);
+        if (revision === generation) draftStatus('Autosave failed · export JSON', 'Export needed', true);
+      });
+    return writing;
+  }
+
   async function replaceProject(project: Project) {
     const next = new ModelCatalog();
     try {
@@ -420,13 +461,15 @@ async function boot() {
     dirtyLabel();
     models = next;
     clearTimeout(timer);
+    timer = undefined;
     generation++;
+    if (writer.last && writer.last.id !== 'main') writer = new DraftWriter(slot);
     choose(project.scene.nodes[0]?.id ?? '');
     refresh();
     previous.dispose();
     assetBrowser();
     el('meta').textContent = models.assets.size + ' embedded models';
-    el('draft').textContent = 'Ready';
+    draftStatus('Ready');
   }
   let clipboard = '';
   const stamp = el('stampPrefab') as HTMLButtonElement;
@@ -502,7 +545,7 @@ async function boot() {
       const assets = new Map(
         scene.nodes.flatMap((n) => (n.model ? [[n.model, models.assets.get(n.model)!] as const] : [])),
       );
-      await saveDraft({ scene, models: assets }, 'bay-preview');
+      await saveBayPreview({ scene, models: assets });
       if (revision !== generation) throw Error('Changes detected. Save the updated scene again.');
       const url = new URL('../bay/index.html', location.href);
       query.delete('sample');
@@ -522,17 +565,52 @@ async function boot() {
     await replaceProject({ scene: { version: 1, nodes: [] }, models: new Map() });
     notify('Empty project');
   };
+  async function restore(project: Project, info: DraftInfo) {
+    if (!mayReplace()) return false;
+    await replaceProject(project);
+    writer = new DraftWriter(slot, info.id === 'main' ? info.version : undefined);
+    writer.last = info;
+    const shared = info.id === 'main';
+    draftStatus(shared ? 'Restored main draft' : 'Restored copy · Edits save separately');
+    notify(shared ? 'Restored local autosave' : 'Restored recovery copy');
+    return true;
+  }
+  review.onclick = async () => {
+    if (preview || busy || gizmo.dragging) return;
+    busy = true;
+    try {
+      await reviewDrafts(slot, {
+        flush,
+        current: () => writer.last,
+        restore,
+        download,
+        removed: (info) => {
+          if (writer.last?.version !== info.version) return;
+          writer = new DraftWriter(slot);
+          draftStatus('Local copy deleted · Export to keep this scene', 'Export needed', true);
+        },
+        promoted: (old, main) => {
+          if (writer.last?.version === old.version) {
+            writer = new DraftWriter(slot, main.version);
+            writer.last = main;
+            draftStatus('Autosaved locally');
+          } else draftStatus('Shared draft changed · Restore to continue', 'Review drafts', true);
+        },
+      });
+    } catch (error) {
+      notify(error);
+    } finally {
+      busy = false;
+    }
+  };
   el('restore').onclick = async () => {
     if (preview || busy) return;
     busy = true;
     for (const section of document.querySelectorAll<HTMLElement>('header,aside,main')) section.inert = true;
     try {
-      const project = await loadDraft(slot);
-      if (!project) notify('No autosave on this origin');
-      else if (mayReplace()) {
-        await replaceProject(project);
-        notify('Restored local autosave');
-      }
+      const result = await readDraft(slot);
+      if (!result) notify('No autosave on this origin');
+      else await restore(result.project, result.info);
     } catch (e) {
       notify(e);
     } finally {
@@ -1139,7 +1217,8 @@ async function boot() {
     layout(!!preview);
     el('probe').hidden = !preview?.sim.paused;
     clearProbe();
-    for (const id of ['undo', 'redo', 'open', 'new']) (el(id) as HTMLButtonElement).disabled = !!preview;
+    for (const id of ['undo', 'redo', 'open', 'new', 'draftReview'])
+      (el(id) as HTMLButtonElement).disabled = !!preview;
     document.querySelector('aside')!.inert = !!preview;
     document.querySelector('nav')!.hidden = !!preview;
     document.querySelector('nav')!.style.display = preview ? 'none' : 'flex';

@@ -73,6 +73,7 @@ export const KIT_FILES = {
     'kits/characters/routeLocomotion.ts',
     'kits/characters/reach.ts',
     'kits/characters/fallRecovery.ts',
+    'kits/characters/crowdImpact.ts',
     'assets/characterBatch.ts',
     'assets/humanoid/avatar.ts',
     'assets/humanoid/body.ts',

@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 3
+# Fresnel 9.0 release candidate 4
+
+[9.0 RC4 · Shared playback, mobile detail and recovery](playback.md)
 
 [9.0 RC3 · Curbside After Hours](curbside.md)
 
@@ -42,9 +44,9 @@ These are the demonstrated capabilities and the remaining work against the [orig
 | Project | Working example or check | Remaining work |
 |---|---|---|
 | 01 · Serialization | [Portable projects](01-progress.md), prefabs and validated scene imports | Check future component migrations against saved projects. |
-| 02 · Profiler | [Dry and wet runs](frame23.md), frame timing export and delayed GPU samples | Measure overhead, sustained performance and thermal drift on physical devices. |
+| 02 · Profiler | [Adaptive detail](mobile-budget.md), [dry and wet runs](frame23.md), frame timing export and delayed GPU samples | Measure overhead, sustained performance and thermal drift on physical devices. |
 | 03 · Assets | [Self-contained GLB catalog](assets.md) and level budgets for generated terrain | Automate offline model and texture derivatives for imported assets. |
-| 04 · Editor | [Studio](studio8.md), timed actions, mobile inspector, undo and play | Multi-tile authoring, simultaneous tab recovery and large project stress. |
+| 04 · Editor | [Studio](studio8.md), timed actions, mobile inspector, undo and play | [Draft recovery](studio-recovery.md) protects concurrent saves. Multi-tile authoring and large project stress remain. |
 | 05 · Physics inspection | [Contact snapshots and collider edits](05-progress.md) | Dynamic body contacts and rounded collider handles. |
 | 06 · Streaming | [Amber Reach](stream21.md) caps geometry and rebases the origin. [Cell streaming](streaming.md) covers asynchronous work. | Profile full GPU memory, dense cells and disk-backed content under load. |
 | 07 · Destruction | [Breakable gate](rigid8.md) and pooled fragments | General support graphs and authoring arbitrary fracture meshes. |
@@ -52,9 +54,9 @@ These are the demonstrated capabilities and the remaining work against the [orig
 | 09 · Materials | [Signals](studio20.md) edits typed graphs and checks candidates on the selected mesh | Check additional passes, full-project loads, device loss and texture catalog integration. |
 | 10 · Navigation | [Dynamic crossing](crowd19.md) with clearance and replanning | Baked polygon meshes, cross-cell paths and narrow corridor deadlocks. |
 | 11 · IK | [Hand contact](reach18.md), [side steps](step17.md) and [fall recovery](fall.md) | More rigs, uneven ground and repeated pushes. Rising after the large fall still uses assistance by default. |
-| 12 · Vehicles | [Four-wheel course](driving16.md) with mixed grip, suspension and dents | Handling calibration across vehicle classes and devices. |
+| 12 · Vehicles | [Sport driving](curbside-drive.md), [four-wheel course](driving16.md) with mixed grip, suspension and dents | Handling calibration across vehicle classes and devices. |
 | 13 · Weather | [Reflected light](moon.md), [surface rain](rain.md) and opt-in game weather | Calibrate local effects and repeat the Curbside third-person test on hardware. |
-| 14 · Replication | [Delta baselines](networking.md) and [constrained development relay](sync22.md) | Two-device latency and bandwidth trials. Public operation needs authenticated transport and broader server simulation. |
+| 14 · Replication | [Loss and recovery trials](replication-trials.md), [delta baselines](networking.md) and [constrained development relay](sync22.md) | Two-device latency and bandwidth trials. Public operation needs authenticated transport and broader server simulation. |
 
 ## Reproduce the release checks
 

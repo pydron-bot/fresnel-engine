@@ -62,7 +62,7 @@ The player follows the rendered terrain triangles. Static collider footprints bl
 
 ## Persistence
 
-An edit schedules an IndexedDB autosave after 400 ms. Wait for Autosaved locally before closing. Restore autosave reads the latest local draft, including referenced GLBs, into a fresh undo history. There is one slot per browser origin, shared by tabs. Reopen the same host and port. Browser storage can be cleared or unavailable.
+An edit schedules an IndexedDB autosave after 400 ms. Wait for **Autosaved locally** or **Copy saved · Review** before closing. **Restore autosave** opens the main draft and its referenced GLBs with a fresh undo history. If another tab changed the main draft, Studio saves your changes to a recovery copy. Use **Drafts** in the footer to restore, export, promote or delete copies. See [Studio recovery across tabs](../../docs/roadmap/studio-recovery.md) for a walkthrough, storage limits and test commands.
 
 Export JSON before replacing a project or making an independent backup. Referenced GLBs are base64 encoded once per asset ID, adding roughly one third to binary size. Undo snapshots reference the model catalog. Unused imports stay in memory until another project opens. Legacy box scenes still load. Use the current editor for new component fields.
 

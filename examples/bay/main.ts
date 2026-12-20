@@ -12,6 +12,7 @@ import { createPeople, movementStart } from './people';
 import { pier } from './gate';
 import { highlands } from './highlands';
 import { highlandHeight } from '../../src/experimental/highlands';
+import { bayDetailBudget } from './detailBudget';
 import { forest } from './forest';
 import { createCoast } from './coast';
 import * as T from 'three/webgpu';
@@ -76,6 +77,7 @@ async function launch() {
     onFatal: (s) => message(s, 0),
   });
   const phone = ['phone', 'low'].includes(pipeline.tier);
+  const detailBudget = bayDetailBudget(params, phone, comparing);
   const canvas = pipeline.renderer.domElement;
   const meter = new FrameMeter();
   const overlay = el('frameMeter'),
@@ -122,6 +124,7 @@ async function launch() {
     pipeline.governor.enabled = active;
     refreshMeter();
     pipeline.governor.reset();
+    detailBudget?.reset();
     pipeline.resize();
     params.set('governor', active ? '1' : '0');
     labels();
@@ -312,6 +315,7 @@ async function launch() {
   const hills = highlands(scene, phone);
   const garden = project ? null : cove(scene, phone);
   const coast = createCoast(scene, camera, phone);
+  let rainDensity = 1;
   pipeline.attachSky(coast.lighting);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
   sun.position.set(-27, 32, -52);
@@ -663,6 +667,9 @@ async function launch() {
       awake: gate.awake,
       cells: trees.count,
       governor: pipeline.governor.stats,
+      mobileBudget: detailBudget && pipeline.governor.enabled
+        ? { ...detailBudget.stats, profile: { ...detailBudget.current } }
+        : null,
       landscape: hills.count,
       altitude: eye.y,
       frames,
@@ -856,7 +863,7 @@ async function launch() {
     const nearGate = mode === 'walk' && Math.hypot(eye.x, eye.z + 9) <= 5;
     el('break').hidden = gate.open || !nearGate;
     el('kick').hidden = !gate.open || !nearGate;
-    trees.update(eye);
+    trees.update(eye, detailBudget?.current.nearTrees);
     hills.update(eye);
     if (mode === 'fly' && eye.z > 70) {
       eye.y = Math.max(eye.y, hills.heightAt(eye.x, eye.z) + 1.6);
@@ -904,7 +911,7 @@ async function launch() {
         capturePoint,
         coast.lighting,
         input('live').checked,
-        pipeline.governor.enabled ? pipeline.governor.level : 0,
+        pipeline.governor.enabled ? Math.max(pipeline.governor.level, detailBudget?.current.probePressure ?? 0) : 0,
       );
       scene.environmentIntensity = (0.11 + 0.59 * day) * (1 - 0.36 * rain);
       sky.intensity *= 0.69;
@@ -959,6 +966,7 @@ async function launch() {
   }
   document.addEventListener('visibilitychange', () => {
     last = 0;
+    detailBudget?.pause();
     meter.reset();
     control.release();
   });
@@ -975,6 +983,14 @@ async function launch() {
       if (document.hidden || ms <= 0 || measureWidth !== canvas.width || measureHeight !== canvas.height)
         cancelRun();
       else samples.push(ms);
+    }
+    if (detailBudget) {
+      if (document.hidden || options.open || !ms || !pipeline.governor.enabled) detailBudget.pause();
+      else detailBudget.sample(ms);
+      if (rainDensity !== detailBudget.current.rainDensity) {
+        rainDensity = detailBudget.current.rainDensity;
+        coast.setRainDensity(rainDensity);
+      }
     }
     if (!options.open) {
       time += dt;

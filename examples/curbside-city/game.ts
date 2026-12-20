@@ -7474,10 +7474,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         }
       }
 
-      // Distance-cull 7,788+ GLB props & tune camera far plane per tier for locked 60 fps on iPhone!
+      // Low views see more distant props. Adjust only rendering work using real frame intervals.
       const isOverheadNow = settings.cameraStyle === 'overhead' && !firstPerson && !observeMode;
       const previousBudget = phoneWeather?.current;
-      const budget = phoneWeather?.update(pipeline.tier === 'phone' && !isOverheadNow, paused || ended ? 0 : dt, emaMs);
+      const budget = phoneWeather?.update(
+        pipeline.tier === 'phone' && !isOverheadNow,
+        paused || ended || pipeline.perf.lastPaused ? 0 : pipeline.perf.lastIntervalMs / 1000,
+        emaMs,
+      );
       if (budget !== previousBudget) weather.setDensity(budget?.density ?? loadSizesOf(pipeline.tier).weather);
       // 6.10.1: a low view sees to just past the fog's end, as the original's (`island/sky.ts` lowViewFar).
       const wantFar = isOverheadNow ? (pipeline.tier === 'phone' ? 240 : 400) : lowViewFar((scene.fog as THREE.Fog).far);
@@ -8092,6 +8096,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,
       get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels } : null; },
+      get mobileBudget() { return phoneWeather?.stats ?? null; },
       get phoneWeatherBudget() { return phoneWeather?.current ?? null; },
       ...(roadmapWeather ? { roadmapWeather: { get snapshot() { return lastRoadmapSnap; }, controller: roadmapWeather } } : {}),
       ...(bayWeather ? {

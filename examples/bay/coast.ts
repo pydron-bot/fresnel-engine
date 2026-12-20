@@ -56,6 +56,7 @@ import { buildAtmosphere, NO_DEPTH, rainRippleSlope } from 'fresnel-engine/webgp
 
 export interface CoastController {
   readonly lighting: ReturnType<typeof coastLighting>;
+  setRainDensity(share: number): void;
   update(dt: number, hour: number, rain: number): void;
   dispose(): void;
 }
@@ -963,6 +964,9 @@ export function createCoast(scene: THREE.Scene, camera: THREE.PerspectiveCamera,
 
   return {
     lighting,
+    setRainDensity(share) {
+      weather.setDensity(share);
+    },
     update(dt: number, hour: number, rain: number): void {
       applyState(dt, hour, rain);
     },

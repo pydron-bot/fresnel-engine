@@ -70,3 +70,39 @@ function frame(now: number) {
 }
 draw();
 requestAnimationFrame(frame);
+
+async function testRecovery(loss: number) {
+  const output = byId('trial-result');
+  const buttons = document.querySelectorAll<HTMLButtonElement>('#trial button');
+  buttons.forEach((b) => (b.disabled = true));
+  output.textContent = 'Running two receivers…';
+  try {
+    const { runReplicationTrial } = await import('../../src/experimental/replicationTrial');
+    const spec = loss === 0.2 ? { loss, latencyMs: 180, jitterMs: 120, duplicate: 0.15, seed: 2026 } : { loss };
+    const ref = runReplicationTrial({ ...spec, replicaHistory: 1 });
+    const trial = runReplicationTrial(spec);
+    const recovery = trial.converged
+      ? 'Both clients recovered in ' + trial.recoveryMs + ' ms.'
+      : 'Clients are still out of sync.';
+    const delay =
+      trial.p95RttMs == null ? 'No latency samples.' : '95th percentile round trip ' + trial.p95RttMs + ' ms.';
+    output.textContent =
+      recovery +
+      ' ' +
+      trial.dropped +
+      ' dropped packets. ' +
+      delay +
+      ' Average bytes per tick with retained scenes ' +
+      trial.bytesPerTick +
+      ', compared with ' +
+      ref.bytesPerTick +
+      ' using the latest scene alone.';
+  } catch {
+    output.textContent = 'Trial unavailable. Reload and try again.';
+  } finally {
+    buttons.forEach((b) => (b.disabled = false));
+  }
+}
+byId('test-link').onclick = () => void testRecovery(0.12);
+byId('test-slow').onclick = () => void testRecovery(0.2);
+byId('test-offline').onclick = () => void testRecovery(1);

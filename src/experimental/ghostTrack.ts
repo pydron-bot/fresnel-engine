@@ -6,9 +6,13 @@ export interface GhostPose {
 }
 export class GhostTrack {
   private values: number[] = [];
-  static read(source: unknown, seconds = 180) {
+  /** Decode a packed track, rejecting the entire payload on any malformed frame. */
+  static read(source: unknown, seconds = 600) {
     const track = new GhostTrack();
     if (
+      !Number.isFinite(seconds) ||
+      seconds < 0 ||
+      seconds > 600 ||
       !Array.isArray(source) ||
       !source.length ||
       source.length % 4 ||
@@ -38,13 +42,22 @@ export class GhostTrack {
   get length() {
     return this.values.length / 4;
   }
+  get start() {
+    return (this.values[0] ?? 0) / 1000;
+  }
+  get end() {
+    return (this.values[this.values.length - 4] ?? 0) / 1000;
+  }
+
+  /** Append up to 5 Hz for ten minutes. Coordinates are metres, yaw is radians. */
   record(seconds: number, x: number, z: number, yaw: number) {
     const t = Math.round(seconds * 1000),
       data = this.values;
     if (
       !Number.isFinite(t) ||
       t < 0 ||
-      t > 180000 ||
+      seconds < 0 ||
+      t > 600000 ||
       !Number.isFinite(x) ||
       !Number.isFinite(z) ||
       !Number.isFinite(yaw) ||
@@ -60,10 +73,11 @@ export class GhostTrack {
       Math.round(Math.atan2(Math.sin(yaw), Math.cos(yaw)) * 1000),
     );
   }
+  /** Never interpolate through a respawn or lost segment. False leaves out untouched. */
   sample(seconds: number, out: GhostPose) {
-    const t = seconds * 1000,
+    const t = Math.round(seconds * 1000000) * 0.001,
       v = this.values;
-    if (!Number.isFinite(t) || v.length < 8 || t < v[0] || t > v[v.length - 4]) return false;
+    if (!Number.isFinite(t) || v.length < 4 || t < v[0] || t > v[v.length - 4]) return false;
     let i = 0,
       j = this.length - 1;
     while (j - i > 1) {
@@ -73,6 +87,13 @@ export class GhostTrack {
     }
     i *= 4;
     j *= 4;
+    const exact = t === v[i] ? i : t === v[j] ? j : -1;
+    if (exact >= 0) {
+      out.x = v[exact + 1] / 100;
+      out.z = v[exact + 2] / 100;
+      out.yaw = v[exact + 3] / 1000;
+      return true;
+    }
     // Skip discontinuities (teleports and dropped time).
     if (v[j] - v[i] > 600 || Math.hypot(v[j + 1] - v[i + 1], v[j + 2] - v[i + 2]) > 3000) return false;
     const f = (t - v[i]) / (v[j] - v[i]),

@@ -91,6 +91,7 @@ const KIT_CHARACTERS = new Set([
   'kits/characters/routeLocomotion.ts',
   'kits/characters/reach.ts',
   'kits/characters/fallRecovery.ts',
+  'kits/characters/crowdImpact.ts',
   'assets/characterBatch.ts',
   'assets/humanoid/avatar.ts',
   'assets/humanoid/body.ts',

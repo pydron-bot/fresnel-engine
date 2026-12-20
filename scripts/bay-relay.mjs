@@ -36,7 +36,7 @@ const validRoom = (name) => typeof name === 'string' && /^[a-zA-Z0-9._:-]{1,64}$
 const rooms = new Map();
 
 function makeRoom(open = false, expires = 0) {
-  return { open, expires, peers: new Set(), byId: new Map(), recent: new Map() };
+  return { open, expires, revision: 0, peers: new Set(), byId: new Map(), recent: new Map() };
 }
 
 // Store just the gate and its expiry. Each write commits before we acknowledge an opening.
@@ -104,6 +104,7 @@ function connect(ws, name) {
   const player = { ws, pose: null, seen: now, lastSnapshot: now };
   room.peers.add(player);
   let authority;
+  let latestInput = 0;
   let last = now,
     count = 0;
   ws.on('error', () => ws.terminate());
@@ -120,7 +121,8 @@ function connect(ws, name) {
           expires: Date.now() + Math.min(ttlMs, BAY_PEER_TTL_MS),
         });
       }
-      for (const peer of room.peers) send(peer.ws, { v, type: 'leave', room: name, id });
+      room.revision++;
+      for (const peer of room.peers) send(peer.ws, { v, type: 'leave', room: name, id, revision: room.revision });
     }
     if (!room.peers.size) {
       if (room.open) renew(name, room, Date.now());
@@ -154,11 +156,17 @@ function connect(ws, name) {
         authority = createBayAuthority(cached && cached.expires > now ? cached : undefined);
       }
     }
+    // Once a peer declares input order, reject duplicates and regressions
+    // before they can spend movement credit or repeat a gate action.
+    const inputSequence = msg.inputSequence;
+    if (latestInput && (!inputSequence || inputSequence <= latestInput)) return;
+    if (inputSequence) latestInput = inputSequence;
+    delete msg.inputSequence;
     player.seen = now;
     const accepted = authority?.accept(msg, performance.now());
     if (accepted) {
       msg = { ...msg, x: accepted.x, z: accepted.z };
-      send(ws, { v, type: 'authority', room: name, id: msg.id, ...accepted });
+      send(ws, { v, type: 'authority', room: name, id: msg.id, ...accepted, inputSequence });
     }
     // A clipped request may cross the gate radius. Require an accepted action at the pier.
     if (msg.open && !accepted?.limited && !room.open && withinPierReach(msg.x, msg.z)) {
@@ -169,7 +177,7 @@ function connect(ws, name) {
       send(ws, snapshot(name, room));
     }
     // A pose is never a gate update. Late joiners get the snapshot above.
-    player.pose = { ...msg, open: false };
+    player.pose = { ...msg, open: false, revision: ++room.revision };
     for (const peer of room.peers) if (peer !== player) send(peer.ws, player.pose);
   });
 }

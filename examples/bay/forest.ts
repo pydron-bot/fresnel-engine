@@ -92,12 +92,12 @@ export function forest(scene: T.Scene, phone: boolean) {
     get count() {
       return stream.count;
     },
-    update(eye: T.Vector3) {
+    update(eye: T.Vector3, near = phone ? 32 : 52) {
       const wanted = cells
         .map(({ id, x, z }) => ({ id, d: Math.hypot(x - eye.x, z - eye.z) }))
         .filter((c) => c.d < far)
         .sort((a, b) => a.d - b.d)
-        .map(({ id, d }) => ({ id, lod: d < (phone ? 32 : 52) ? 0 : 1 }));
+        .map(({ id, d }) => ({ id, lod: d < near ? 0 : 1 }));
       stream.update(wanted, phone ? 1 : 2);
     },
     dispose() {

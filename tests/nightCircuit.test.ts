@@ -104,7 +104,7 @@ it('runs one high-tier DMS impact on stocky crowd bones, then blends back and re
   expect(pool.modeOf(p)).toBe('active');
 });
 
-import { GhostTrack } from '../examples/curbside-city/ghostTrack';
+import { GhostTrack } from '../src/experimental/ghostTrack';
 it('samples compact replays across the yaw seam, skips teleports and rejects malformed input', () => {
   const track = new GhostTrack(),
     p = { x: 0, z: 0, yaw: 0 };

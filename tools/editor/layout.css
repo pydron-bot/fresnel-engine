@@ -502,3 +502,65 @@ header > * {
 .rule output {
   color: #ffb5a6;
 }
+
+#draftReview {
+  flex-shrink: 0;
+  padding-block: 4px;
+  margin-left: auto;
+}
+.playing #draftReview {
+  display: none;
+}
+#draftReview[data-alert] {
+  color: #ffcf87;
+  border-color: #b58d53;
+}
+#draftPanel {
+  width: min(520px, 86vw);
+  max-height: 82dvh;
+  color: #eef5fc;
+  background: #181e27;
+  border: 1px solid #465369;
+  border-radius: 12px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+#draftPanel::backdrop {
+  background: #070e18b8;
+}
+.draftHeading,
+#draftList section > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+#draftTitle {
+  margin: 0 auto 0 0;
+  color: inherit;
+  font-size: 18px;
+  letter-spacing: normal;
+}
+#draftPanel p {
+  color: #bfcede;
+  line-height: 1.5;
+  margin: 10px 0;
+}
+#draftList section {
+  margin-top: 12px;
+  background: #202934;
+  padding: 12px;
+  border-radius: 8px;
+  border-left: 3px solid #ffcf87;
+}
+#draftList section[data-kind='main'] {
+  border-color: #67dcc4;
+}
+#draftList h3 {
+  font-size: 14px;
+  margin: 0;
+}
+#draftList section button:first-child {
+  background: #67dcc4;
+  color: #122327;
+}

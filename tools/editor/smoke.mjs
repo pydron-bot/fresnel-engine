@@ -212,6 +212,7 @@ try {
   await angle.press('Enter');
   await angle.blur();
   const [project] = await Promise.all([page.waitForEvent('download'), page.click('#save')]);
+  await page.waitForFunction(() => document.querySelector('#draft').textContent === 'Autosaved locally');
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
   await page.setInputFiles('#file', await project.path());
@@ -279,7 +280,15 @@ try {
   await page.click('#light');
   await page.getByLabel('Intensity').fill('12');
   await page.getByLabel('Intensity').blur();
-  await page.waitForFunction(() => document.querySelector('#draft').textContent === 'Autosaved locally');
+  // Opening a file after a reload does not authorize replacing the unseen main draft.
+  await page.waitForFunction(() => document.querySelector('#draft').textContent.includes('recovery copy'));
+  await page.click('#draftReview');
+  await page.getByRole('button', { name: 'Make main' }).click();
+  await page.waitForFunction(() =>
+    document.querySelector('#draftNotice').textContent.includes('Main draft updated'),
+  );
+  await page.click('#draftClose');
+  assert.equal(await page.textContent('#draft'), 'Autosaved locally');
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#msg').textContent.includes('Orbit'));
   console.log('Checking autosave');

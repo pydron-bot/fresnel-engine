@@ -2,6 +2,7 @@
  * Curbside's per-tier sizes (v6.6.2): what `applyLoadSizes` in main.ts gives each quality tier, at load and on every
  * tier switch (both ways), and the phone tier's draw distances for low views.
  */
+import { MobileDetailBudget } from '../../src/experimental/mobileBudget';
 import type { QualityTier } from '../../src/index';
 
 /** The phone tier's draw distance for traffic in low views, m (a car is a few pixels there on a phone). */
@@ -35,22 +36,20 @@ const WEATHER_CHASE_LIGHT = { traffic: 78, props: 62, density: 0.15, reflections
  * distant detail so a single hitch or a borderline frame rate won't toggle it.
  */
 export class PhoneWeatherBudget {
-  private elapsed = 0;
-  private light = false;
+  private readonly budget = new MobileDetailBudget([WEATHER_CHASE, WEATHER_CHASE_LIGHT] as const);
   current: typeof WEATHER_CHASE | typeof WEATHER_CHASE_LIGHT | null = null;
+
+  get stats() {
+    return this.current ? this.budget.stats : null;
+  }
 
   update(lowPhoneView: boolean, dt: number, emaMs: number) {
     if (!lowPhoneView) {
-      this.light = false;
-      this.elapsed = 0;
+      if (this.current) this.budget.reset();
       return (this.current = null);
     }
-    const change = this.light ? emaMs < 18 : emaMs > 24;
-    this.elapsed = change ? this.elapsed + Math.max(0, Math.min(0.06, dt)) : 0;
-    if (this.elapsed >= (this.light ? 3 : 0.75)) {
-      this.light = !this.light;
-      this.elapsed = 0;
-    }
-    return (this.current = this.light ? WEATHER_CHASE_LIGHT : WEATHER_CHASE);
+    if (dt === 0) this.budget.pause();
+    else this.budget.sample(dt * 1000, emaMs);
+    return (this.current = this.budget.current);
   }
 }

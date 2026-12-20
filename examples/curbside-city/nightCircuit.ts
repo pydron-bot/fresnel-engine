@@ -1,4 +1,4 @@
-import { GhostTrack } from './ghostTrack';
+import { GhostTrack } from '../../src/experimental/ghostTrack';
 /** After Hours uses actual intersections in the City's road graph. Distances in metres. */
 export interface NightRoute {
   name: string;
