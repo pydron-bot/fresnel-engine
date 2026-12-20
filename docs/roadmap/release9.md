@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 11
+# Fresnel 9.0 release candidate 12
+
+[RC12 · Street lighting](curbside.md)
 
 [RC11 · Phone frame pacing](curbside.md)
 

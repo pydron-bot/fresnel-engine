@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.12
+
+### Street lighting
+- Curbside 0.79.0 uses warm white streetlights, dipped beams that soften and spread at low speed, brake reflections tied to wetness and contact shadows fitted to each vehicle.
+
 ## 9.0.0-rc.11
 
 ### Phone frame pacing

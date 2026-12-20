@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Street lighting · 9.0.0-rc.12 · 0.79.0
+
+Curbside 0.79.0 uses warm white streetlights, dipped beams that soften and spread at low speed, brake reflections tied to wetness and contact shadows fitted to each vehicle. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Phone frame pacing · 9.0.0-rc.11 · 0.78.0
 
 Curbside 0.78.0 reduces distant scenery and then internal resolution under sustained pressure on phones. Battery mode caps rendering at 30 fps and preserves 60 Hz physics. See the [developer notes](docs/roadmap/curbside.md).

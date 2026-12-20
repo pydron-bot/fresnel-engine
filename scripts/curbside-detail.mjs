@@ -12,7 +12,8 @@ const server = process.env.GAME_BASE
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const webgl = process.argv.includes('--webgl');
 const battery = process.argv.includes('--battery');
-const hour = webgl ? 20 : 16.5;
+const rain = process.argv.includes('--rain');
+const hour = rain ? 22 : webgl ? 20 : 16.5;
 let browser;
 try {
   browser = await chromium.launch({
@@ -45,7 +46,7 @@ try {
       'curbside-city/index.html?detail=1&sport=1&map=city&tier=phone&seed=17&hour=' +
       hour +
       '&backend=' +
-      (webgl ? 'webgl' : 'webgpu') + (battery ? '&pace=battery' : ''),
+      (webgl ? 'webgl' : 'webgpu') + (battery ? '&pace=battery' : '') + (rain ? '&rain=1' : ''),
   );
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 30);
   const data = await page.evaluate(() => {

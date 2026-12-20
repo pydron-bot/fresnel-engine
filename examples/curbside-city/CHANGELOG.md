@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.79.0] - 2026-12-20
+
+- This update uses warm white streetlights, dipped beams that soften and spread at low speed, brake reflections tied to wetness and contact shadows fitted to each vehicle.
+
 ## [0.78.0] - 2026-12-20
 
 - This update reduces distant scenery and then internal resolution under sustained pressure on phones. Battery mode caps rendering at 30 fps and preserves 60 Hz physics.

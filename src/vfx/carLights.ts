@@ -127,6 +127,15 @@ export interface CarLightLook {
   headlights: number;
   /** Underglow and light trails. */
   underglow: number;
+  /**
+   * Opt-in asphalt lamp realism (Curbside RC12), sized for the device: dipped beams that start past the bumper with a
+   * softer, dimmer near edge, reach and spread that follow speed, a daylight falloff, and tail lights with a capped,
+   * daylight-aware brake. `'phone'` shortens and narrows the pool (less overdraw). Absent = the original's numbers
+   * exactly (the 1:1 tests). Same quads either way: no extra draws.
+   */
+  lamps?: 'desktop' | 'phone';
+  /** Surface water (0–1). Omit for the legacy night sheen. */
+  wetness?: number;
 }
 
 export const DEFAULT_CAR_LIGHT_LOOK: Readonly<CarLightLook> = { headlights: 1, underglow: 1 };
@@ -144,6 +153,46 @@ export function pickUnderglow(odds: number, roll: number, colourRoll: number): n
 export function trailLength(speed: number): number {
   const s = Math.abs(speed);
   return s < 9 ? 0 : Math.min(7, 1.5 + (s - 9) * 0.35);
+}
+
+/** Dipped-beam reach at a standstill and at speed (20 m/s +), m; the phone's are scaled by {@link PHONE_BEAM_SCALE}. */
+export const BEAM_REACH_STILL = 12;
+export const BEAM_REACH_FAST = 15.5;
+/** A phone's beam pool, as a fraction of the desktop's length and width. */
+export const PHONE_BEAM_SCALE = 0.8;
+/** Brake lights never push a tail past this (keeps bloom from blowing the lamp out). */
+export const TAIL_MAX = 1.8;
+
+const speedBlend = (speed: number): number => {
+  const t = Math.min(1, Math.abs(speed) / 20);
+  return t * t * (3 - 2 * t);
+};
+
+/** Daylight falloff for lamps: `beams` (night × lamps on, 0..1) through a smoothstep, so dusk is faint and day is nil. */
+export function beamLevel(beams: number): number {
+  const t = Math.min(1, Math.max(0, beams));
+  return t * t * (3 - 2 * t);
+}
+
+/** A dipped beam's reach along the road at this speed (m/s), m: longer the faster it goes. */
+export function beamReach(speed: number, phone = false): number {
+  const r = BEAM_REACH_STILL + (BEAM_REACH_FAST - BEAM_REACH_STILL) * speedBlend(speed);
+  return phone ? r * PHONE_BEAM_SCALE : r;
+}
+
+/** How wide a beam spreads at this speed, as a factor on the model's lamp-set width: broad when slow, tighter at speed. */
+export function beamSpread(speed: number, phone = false): number {
+  const s = 1.1 - 0.18 * speedBlend(speed);
+  return phone ? s * PHONE_BEAM_SCALE + (1 - PHONE_BEAM_SCALE) * 0.5 : s;
+}
+
+/**
+ * Tail light strength (before the LOOK scale): a dim running light with the headlights, a brake lift that is
+ * weaker in daylight (`night` 0..1), capped at {@link TAIL_MAX}.
+ */
+export function tailLevel(beams: number, brake: number, night: number): number {
+  const day = 0.6 + 0.4 * Math.min(1, Math.max(0, night));
+  return Math.min(TAIL_MAX, 0.5 * beamLevel(beams) + 1.3 * brake * day);
 }
 
 /** A car being lit this frame: where it is and what its lights are doing. */
@@ -174,21 +223,32 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
   const { x, z, sin, cos, heading, beams } = c;
   const fy = c.floor;
   const hl = look.headlights;
-  if (beams > 0.01) {
+  const mode = look.lamps;
+  const real = mode !== undefined;
+  const phone = mode === 'phone';
+  // RC12: the daylight falloff curve; the original's is the straight line.
+  const lit = real ? beamLevel(beams) : beams;
+  if (lit > 0.01) {
     // Beam on the road ahead, and flares at the lamps themselves. The cone's lamps sit at ±BEAM_LAMP of its
     // half-width, so its width puts them on this model's.
-    const reach = BEAM_REACH;
-    const width = Math.min(10, Math.max(4.5, (2 * d.lampX) / BEAM_LAMP));
+    const reach = real ? beamReach(c.speed, phone) : BEAM_REACH;
+    const width = real
+      ? Math.min(10, Math.max(4.5, (2 * d.lampX) / BEAM_LAMP)) * beamSpread(c.speed, phone)
+      : Math.min(10, Math.max(4.5, (2 * d.lampX) / BEAM_LAMP));
     // From its own hood the beam starts right under the eye: softer there (its pool fills the lower screen).
-    const own = c.ownView ? 0.55 : 1;
-    glows.addFlat(x + sin * (d.front + reach / 2 - 0.3), fy + 0.07, z + cos * (d.front + reach / 2 - 0.3), heading, width, reach, 0.34 * beams * hl * own, 0.29 * beams * hl * own, 0.2 * beams * hl * own, GLOW.cone);
+    const own = c.ownView ? (real ? 0.45 : 0.55) : 1;
+    // RC12: the pool starts past the bumper (its hot spot on the road, not under the car) and peaks lower, so the
+    // near edge fades in rather than showing a bright cut-off under the nose.
+    const start = real ? d.front + 0.45 : d.front - 0.3;
+    const peak = real ? 0.8 : 1;
+    glows.addFlat(x + sin * (start + reach / 2), fy + 0.07, z + cos * (start + reach / 2), heading, width, reach, 0.34 * peak * lit * hl * own, 0.29 * peak * lit * hl * own, 0.2 * peak * lit * hl * own, GLOW.cone);
     for (let side = -1; side <= 1 && !c.ownView; side += 2) {
       const lx = x + sin * (d.front - 0.1) + cos * side * d.lampX;
       const lz = z + cos * (d.front - 0.1) - sin * side * d.lampX;
-      glows.addFacing(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * beams * hl, 0.8 * beams * hl, 0.6 * beams * hl, GLOW.disc, 'both');
+      glows.addFacing(lx, fy + 0.8, lz, heading, 1.1, 1.1, 0.9 * lit * hl, 0.8 * lit * hl, 0.6 * lit * hl, GLOW.disc, 'both');
     }
   }
-  const tail = (0.55 * beams + 1.5 * c.brake) * hl;
+  const tail = (real ? tailLevel(beams, c.brake, night) : 0.55 * beams + 1.5 * c.brake) * hl;
   if (tail > 0.02) {
     if (!c.ownView) {
       // From above, the original's strip across the tail; seen from low, a glow at each lamp instead (a strip
@@ -208,11 +268,11 @@ export function drawCarLights(glows: GlowSprites, c: LitCar, time: number, night
     // At speed, a light trail streaming off them.
     const trail = beams > 0.05 && !c.ownView ? trailLength(c.speed) : 0;
     if (trail > 0) {
-      const k = 0.22 * beams * tail * look.underglow;
+      const k = 0.22 * lit * tail * look.underglow;
       glows.addFacing(x - sin * (d.rear + trail / 2), fy + 0.72, z - cos * (d.rear + trail / 2), heading + Math.PI, d.halfWidth * 1.7, trail, k, 0.02 * k, 0.06 * k, GLOW.beam, 'along');
     }
     // At night, their red smeared on the damp road behind.
-    const wet = tail * beams;
+    const wet = tail * lit * (look.wetness === undefined ? 1 : 0.08 + 0.92 * Math.min(1, Math.max(0, look.wetness)));
     if (wet > 0.02) {
       const len = 2.6 + 1.6 * c.brake;
       glows.addFlat(x - sin * (d.rear + len / 2), fy + 0.06, z - cos * (d.rear + len / 2), heading + Math.PI, d.halfWidth * 1.9, len, 0.22 * wet, 0.015 * wet, 0.04 * wet, GLOW.beam);

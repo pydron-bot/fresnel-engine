@@ -3181,6 +3181,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const ambientBirdSlots: ({ flock: THREE.InstancedMesh; slot: number } | null)[] = [];
   const ambientFlocks: THREE.InstancedMesh[] = [];
 
+  const initialLampColor = worldLight.lampColor.value.clone();
+  // Warm white LED spill. Keep the same tint on the wet road, bodywork and pedestrians.
+  const streetLamp = new THREE.Color(0xffdeaf).multiplyScalar(0.78);
   const contactShadowTex = createContactShadowTexture(64);
   const contactShadowGeo = new THREE.PlaneGeometry(2.55, 5.15);
   contactShadowGeo.rotateX(-Math.PI * 0.5);
@@ -7709,6 +7712,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       }
       worldLight.time.value = simTime;
       worldLight.night.value = sky.night;
+      worldLight.lampColor.value.copy(streetLamp);
       worldLight.late.value = sky.late;
       worldLight.mist.value = sky.mist;
       worldLight.skyTint.value.copy(sky.skyTint);
@@ -7863,32 +7867,33 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       distractedPhoneMesh.visible = phoneSlot > 0;
       if (phoneSlot > 0) distractedPhoneMesh.instanceMatrix.needsUpdate = true;
 
-      characterBodies.setLighting(sky.night);
+      characterBodies.setLighting(sky.night, undefined, streetLamp);
       characterBodies.flushAll(pedCullView, undefined, camera.position);
 
       let si = 0;
-      const placeCarShadow = (x: number, y: number, z: number, yaw: number) => {
+      const placeCarShadow = (x: number, y: number, z: number, yaw: number, model: string) => {
+        if (Math.hypot(camera.position.x - x, camera.position.z - z) > trafficRange) return;
+        const d = carFx.dimsOf(model);
         const groundY = citySurfaceHeight(x, z);
         const lift = Math.max(0, y - groundY);
-        const fadeScale = Math.max(0.1, 1 - lift * 0.14);
-        carShadowDummy.position.set(x, groundY + 0.048, z);
+        if (lift >= 5) return;
+        const fadeScale = 1 - lift * 0.2;
+        const mid = (d.front - d.rear) * 0.5;
+        carShadowDummy.position.set(x + Math.sin(yaw) * mid, groundY + 0.048, z + Math.cos(yaw) * mid);
         carShadowDummy.rotation.set(0, yaw, 0);
-        carShadowDummy.scale.set(fadeScale, 1, fadeScale);
+        carShadowDummy.scale.set(fadeScale * d.halfWidth / 0.95, 1, fadeScale * (d.front + d.rear) / 4.4);
         carShadowDummy.updateMatrix();
         carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
       };
-      const hideCarShadow = () => {
-        carShadowDummy.position.set(0, -500, 0);
-        carShadowDummy.scale.set(0, 0, 0);
-        carShadowDummy.updateMatrix();
-        carShadowMesh.setMatrixAt(si++, carShadowDummy.matrix);
-      };
-      placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw);
+      if (car.group.visible || hoodView) placeCarShadow(car.position.x, car.position.y, car.position.z, car.yaw, currentCarArch);
       for (const pol of policeUnits) {
-        if (pol.group.visible) placeCarShadow(pol.pos.x, pol.pos.y, pol.pos.z, pol.yaw);
-        else hideCarShadow();
+        if (pol.group.visible) placeCarShadow(pol.pos.x, pol.pos.y, pol.pos.z, pol.yaw, pol.archetype);
       }
-      for (const ag of traffic.agents) placeCarShadow(ag.x, ag.loose ? ag.sim.y : 0, ag.z, ag.yaw);
+      for (const ag of traffic.agents) {
+        if (!ag.away) placeCarShadow(ag.x, ag.loose ? ag.sim.y : 0, ag.z, ag.yaw, ag.archetype);
+      }
+      carShadowMesh.count = si;
+      contactShadowMat.opacity = 0.72 - 0.17 * sky.night;
       carShadowMesh.instanceMatrix.needsUpdate = true;
 
       // v6.5.0: the light-space shadow box over the visible ground (1:1 original `fitShadowBox`); the chase camera
@@ -8731,5 +8736,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }

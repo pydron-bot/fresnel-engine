@@ -1,4 +1,10 @@
-# Curbside 0.78.0 · Street Detail
+# Curbside 0.79.0 · Street Detail
+
+### RC12 · Street lighting
+
+[Wet asphalt](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=22&rain=1) · [Dry asphalt](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&hour=22&rain=0)
+
+Compare the same street with and without rain. Toggle the camera to see the dipped beams widen at low speed. On phones, cones reach 9.6–12.4 m. Desktop cones reach 12–15.5 m. `drawCarLights` accepts `{ headlights: 1, underglow: 0.54, lamps: "phone", wetness: 0.6 }` as its last argument. `wetness` scales the reflection independently of the brake signal. The camera-facing flares and ground effects share the existing glow batch. Hidden traffic no longer casts orphan shadows.
 
 ### RC11 · Phone frame pacing
 

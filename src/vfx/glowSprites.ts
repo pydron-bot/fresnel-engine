@@ -74,10 +74,10 @@ export function glowShapeAlpha(shape: N, uvNode: N): N {
         const w = float(0.05).add(v.mul(0.42));
         const beam = float(1).sub(smoothstep(0.35, 1.0, abs(ax.sub(cx)).div(w))).toVar();
         // The two cones overlap in the middle; don't let the overlap double up.
-        beam.assign(max(beam, float(0.8).mul(float(1).sub(smoothstep(0, cx.add(w.mul(0.6)), ax))).mul(step(0.25, v))));
+        beam.assign(max(beam, float(0.8).mul(float(1).sub(smoothstep(0, cx.add(w.mul(0.6)), ax))).mul(smoothstep(0.14, 0.46, v))));
         const hot = float(1).sub(smoothstep(0, 0.1, abs(ax.sub(BEAM_LAMP)).add(v.mul(0.9))));
         // v6.6.1: the hot spots fade in from the quad's edge too (no hard line at the lamps from a low camera).
-        a.assign(beam.mul(pow(float(1).sub(v), 1.4)).mul(smoothstep(0, 0.05, v)).add(hot.mul(0.7).mul(smoothstep(0, 0.04, v))));
+        a.assign(beam.mul(pow(float(1).sub(v), 1.4)).mul(smoothstep(0, 0.12, v)).add(hot.mul(0.38).mul(smoothstep(0, 0.04, v))));
       })
       .ElseIf(shape.lessThan(2.5), () => {
         a.assign(float(1).sub(smoothstep(0, 0.12, abs(length(p).sub(0.82)))));

@@ -308,6 +308,8 @@ export class CurbsideCarFx {
     this.time += dt;
     this.frame++;
     const glows = this.glows;
+    this.look.lamps = f.scale <= 0.5 ? 'phone' : 'desktop';
+    this.look.wetness = f.wetness;
     glows.begin();
     if (f.eye) glows.setEye(f.eye.x, f.eye.y, f.eye.z);
     this.ownView = f.ownView ?? null;
@@ -531,14 +533,18 @@ export class CurbsideCarFx {
     }
   }
 
+  private readonly look: import('../../src/vfx/carLights').CarLightLook = {
+    headlights: 1, underglow: 0.54, wetness: 0,
+  };
+
   private drawLights(c: FxCar, rec: CarRecord, sin: number, cos: number, night: number, time: number): void {
     const s = c.sim;
     const glows = this.glows;
     const d = this.dimsOf(c.archetype);
     const lights = lampsOn(rec.lights, c.charred, c.driven || c.atWheel === true);
     const fy = c.ground + (s.floor ?? 0);
-    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night);
-    if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time);
+    drawCarLights(glows, { dims: d, x: s.x, z: s.z, sin, cos, heading: s.heading, floor: fy, beams: night * lights, brake: c.charred ? 0 : rec.lights.brake, speed: rec.lights.speed, siren: c.siren && !c.charred, ownView: c.key === this.ownView }, time, night, this.look);
+    if (rec.underglow >= 0 && !c.charred) drawUnderglow(glows, rec.underglow, d, s.x, s.z, sin, cos, s.heading, fy, night, time, this.look);
     if (c.charred) return;
     const reach = s.body?.reach ?? 2.3;
     const half = s.body?.halfWidth ?? 0.95;
