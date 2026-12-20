@@ -2,6 +2,12 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Salt garden · 8.14.0
+
+[Salt garden](https://deeek.org/fresnel-engine/bay/index.html?stop=cove)
+
+Explore a sculpted shoreline with wet sand, boulders, flowering succulents and wind-driven palm fronds. The garden is decorative and remains outside the walkable area. [Guide](docs/roadmap/garden.md)
+
 ## Frame timing · 8.13.1
 
 [Drive with the counter enabled](https://deeek.org/fresnel-engine/bay/index.html?stop=cockpit&fps=1). The [frame meter](docs/roadmap/bay.md#live-frame-timing) averages CPU work over completed frame intervals and GPU time over available render samples. The switch works independently of adaptive quality.

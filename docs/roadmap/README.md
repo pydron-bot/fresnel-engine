@@ -1,4 +1,6 @@
-# Fresnel 8.13 developer guide
+# Fresnel 8.14 developer guide
+
+[8.14 · Salt garden](garden.md)
 
 [Cockpit](cockpit.md) · [Sky and rolling reflections](waterfront.md) · [Building materials](facades.md) · [Grove and terrain](highlands.md)
 

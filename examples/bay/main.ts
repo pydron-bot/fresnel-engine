@@ -1,3 +1,4 @@
+import { cove } from './cove';
 import { views, waterfrontView } from './waterfront';
 import { quayProbe } from './quayProbe';
 import { loadDraft } from '../../tools/editor/autosave';
@@ -249,6 +250,7 @@ async function launch() {
   };
   const trees = forest(scene, phone);
   const hills = highlands(scene, phone);
+  const garden = project ? null : cove(scene, phone);
   const coast = createCoast(scene, camera, phone);
   pipeline.attachSky(coast.lighting);
   const sun = new T.DirectionalLight(0xffdfb4, 2.9);
@@ -750,6 +752,7 @@ async function launch() {
       eye.y = Math.max(eye.y, hills.heightAt(eye.x, eye.z) + 1.6);
       camera.position.y = eye.y;
     }
+    garden?.update(time, rain);
     coast.update(dt, hour, rain);
     pipeline.godRaysStrength = coast.lighting.rays;
     day = T.MathUtils.smoothstep(direction.y, -0.09, 0.25);
@@ -926,6 +929,7 @@ async function launch() {
     gate.dispose();
     trees.dispose();
     hills.dispose();
+    garden?.dispose();
     coast.dispose();
     if (probe) {
       scene.environment = null;

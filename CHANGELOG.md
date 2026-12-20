@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.14.0
+
+### Salt garden
+- Explore a sculpted shoreline with wet sand, boulders, flowering succulents and wind-driven palm fronds.
+
 ## 8.13.1
 
 ### Live performance counter
