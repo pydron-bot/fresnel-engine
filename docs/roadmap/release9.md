@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 15
+# Fresnel 9.0 release candidate 16
+
+[RC16 · Wind in the canopy](curbside.md)
 
 [RC15 · Portable Studio worlds](studio-worlds.md#whole-world-files)
 

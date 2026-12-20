@@ -11,6 +11,7 @@ const server = process.env.GAME_BASE
     });
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const webgl = process.argv.includes('--webgl');
+const gust = process.argv.includes('--gust');
 const battery = process.argv.includes('--battery');
 const vehicle = process.env.VEHICLE || 'sports';
 const rain = process.argv.includes('--rain');
@@ -50,6 +51,7 @@ try {
       hour +
       '&backend=' +
       (webgl ? 'webgl' : 'webgpu') +
+      (gust ? '&breeze=gust' : '') +
       (battery ? '&pace=battery' : '') +
       (rain ? '&rain=1' : '') +
       '&vehicle=' +
@@ -76,6 +78,9 @@ try {
   assert.equal(tiles.size, 4);
   assert([...tiles].every((path) => path.endsWith('-512.webp')));
   assert.equal(data.detail.materialSize, 512);
+  assert(data.detail.canopy?.batches >= 2);
+  assert(data.detail.canopy.time > 0);
+  if (gust) assert(data.detail.canopy.x > 0.26);
   for (const count of Object.values(data.detail.finishes)) assert(count > 0);
   assert.equal(data.drive.vehicle, vehicle);
   assert.equal(data.drive.dent.stage, 0);

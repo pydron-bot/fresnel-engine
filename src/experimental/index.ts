@@ -9,6 +9,7 @@ export * from './motion';
 export * from './panel';
 export * from './project';
 export * from './propCells';
+export * from './canopyWind';
 export * from './replication';
 export * from './roadConditions';
 export * from './runtime';

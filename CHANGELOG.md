@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.16
+
+### Wind in the canopy
+- Curbside 0.82.0 animates Blender palms, flowering trees and hedges from wind and local storms. Rooted trunks and hard surfaces stay still, and existing plant batches keep their draw counts.
+
 ## 9.0.0-rc.15
 
 ### Portable Studio worlds

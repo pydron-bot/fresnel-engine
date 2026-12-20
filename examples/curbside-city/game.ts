@@ -129,6 +129,7 @@ import { PhonePacing } from './phonePacing';
 import { applyStreetMaterials, loadStreetTiles } from './streetMaterials';
 import { StreetFronts } from './facades';
 import { installCoachwork } from './coachwork';
+import { CanopyWind } from '../../src/experimental/canopyWind';
 import { boulevardPlants, upgradeCanopy } from './canopy';
 import { CurbsideFracture } from './fracture';
 import { CurbsideStorm, localStormMode, stormGrip, windForce } from './localStorm';
@@ -501,6 +502,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   const stormMode = localStormMode(urlParams);
   const impactPreview = urlParams.get('impact') === '1';
   const detail = impactPreview || urlParams.get('detail') === '1';
+  const windMode = urlParams.get('breeze');
+  const canopyWind = detail && windMode !== 'off' ? new CanopyWind() : null;
   const skipFrontDoor =
     detail ||
     !!stormMode ||
@@ -2902,6 +2905,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         if (city.props?.hasGlbKind('ramp') || city.props?.hasGlbKind('kicker')) rampMesh.useGlbModels();
         // v6.6.0: what props.glb draws can now be knocked flying or snapped (the original's `look.props.loaded`).
         streetDamage.propsLoaded();
+        if (city.props) canopyWind?.attach(city.props.glbGroup);
       })
       .catch((e) => console.warn('[Curbside] props.glb load failed, keeping procedural props:', e)) ?? Promise.resolve()),
     timer.span('asset: wildlife', wildlife.upgradeFromGlb(`${curbsideAssetBase}${WILDLIFE_GLB}?v=${CURBSIDE_VERSION}`)),
@@ -7734,8 +7738,10 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       worldLight.skyTint.value.copy(sky.skyTint);
       blastFlashes.step(paused || ended ? 0 : dt);
       // Phase 6: in the top-down views the rain falls over the visible ground (the original's `Rain`, its wind).
-      const windX = localStorm?.sample.windX ?? (isOverheadNow ? 3.5 : 2.2);
+      const windX = localStorm?.sample.windX ?? (windMode === 'gust' && canopyWind
+        ? 8 + 5 * Math.sin(simTime * 0.68) : isOverheadNow ? 3.5 : 2.2);
       const windZ = localStorm?.sample.windZ ?? (isOverheadNow ? 2 : 0.8);
+      canopyWind?.update(simTime, windX, windZ);
       const dropDt = localStorm ? stormDt : dt;
       if (isOverheadNow) weather.update(dropDt, camera.position, windX, windZ, { ground: carFxView, night: sky.night, heightPx: pipeline.renderer.domElement.height, fovDeg: camera.fov });
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
@@ -8205,7 +8211,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       controls,
       // 6.10.1: per-step times of the last tier change, and the change itself (await it).
       tierStepMs, applyTier,
-      get detail() { return { enabled: detail, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
+      get detail() { return { enabled: detail, canopy: canopyWind?.stats ?? null, finishes, materialSize: finishes ? materialSize : 0, coachwork, fracture: fracture?.ready, fragments: fracture?.count, fronts: fronts?.counts }; },
       previewImpact: () => streetDamage.previewWall(camera, car.position.x, car.position.z),
       // Phase 6: the weather cycle and the world effects (steam, water bodies).
       curbsideWeather, phase6,

@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.82.0] - 2026-12-20
+
+- This update animates Blender palms, flowering trees and hedges from wind and local storms. Rooted trunks and hard surfaces stay still, and existing plant batches keep their draw counts.
+
 ## [0.81.0] - 2026-12-20
 
 - This update adds pickup, taxi, police SUV and wagon models. All eight Blender cars have visible interiors, wheel travel fitted to the model, and progressive impact deformation in sport mode.

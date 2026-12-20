@@ -16,10 +16,10 @@ from mathutils import Vector as V
 bpy.ops.wm.read_factory_settings(use_empty=True)
 OUTPUT = Path(__file__).resolve().parents[2] / 'examples/public/assets/curbside/canopy.glb'
 BARK = '412c32 624037 835640 9c7254'.split()
-LEAF = '103a3c 195340 277348 49924b 84b74e b6ce65'.split()
-COOL = '123042 124342 196354 2e8759 4eac68 a8ca69'.split()
+LEAF = '133837 235045 3d7447 689947 9cbe59 cedd80'.split()
+COOL = '112f3b 12494a 266c58 429557 73b952 b7d974'.split()
 FLAME = '512333 912e31 bd3930 dc522b f57837 ffa646'.split()
-BLOOM = '382d5b 604185 8b56b7 b575d7 dd9ceb ffcaee'.split()
+BLOOM = '35284f 523779 7952bb a77cde d599f0 ffc7ed'.split()
 PINK = '66253b 9f3850 ce3d61 ee6671 ff9277 ffd0a1'.split()
 materials = {}
 
@@ -153,30 +153,68 @@ def box(m, dims):
     m.face(last,'45312b')
 
 
+def spray(m, anchor, a, reach, height, palette, tone):
+    # Projecting shoots break up the outline of each leaf mass. The two
+    # shorter lateral leaves fan away from the stem in different planes.
+    root = m.vert(anchor)
+    for k in (-1, 0, 1):
+        ray = a + .76*k
+        tip = m.vert(anchor + point(ray, reach*(1-.17*abs(k)), height*(1-.36*abs(k))))
+        rim = m.vert(anchor + point(ray+.63, reach*.53, height*.18))
+        leaf = (root,tip,rim)
+        m.face(leaf, palette[tone+k])
+        m.underside(leaf, palette[tone-2])
+
+
 def shade(name, radius, crown, height, palette, plinth=False):
     m = Model(name)
-    z0 = .59 if plinth else 0
     if plinth:
         box(m,[(.52,.27,.015,'443b42'),(.52,.27,.12,'514653'),(.60,.35,.47,'928584'),
                (.61,.36,.49,'b6aba0'),(.61,.36,.60,'cfc8b5'),(.54,.29,.60,'f9e9c8'),(.54,.29,.54,'564039')])
         for i in (-1,1):
-            m.cloud(V((i*.33,0,.64)),(.31,.32,.25),LEAF,1,5)
-            m.cloud(V((i*.41,-.15,.84)),(.16,.16,.14),PINK,1,4)
+            m.cloud(V((i*.33,0,.64)),(.31,.36,.29),LEAF,1,4)
+            m.cloud(V((i*.41,-.15,.84)),(.16,.16,.14),PINK,1,3)
+            for side in (-1,1):
+                spray(m,V((i*.36,.26*side,.77)),side*pi/2,.35,-.28,LEAF,3)
     trunk = .133 if plinth else .217
     fork = crown - height*.84
-    m.rings([(0,0,z0,trunk*1.22),(.035,-.046,z0+.45,trunk),
-             (-.081,.03,fork,trunk*.79),(.065,.07,crown,trunk*.42)],7)
-    m.cloud(V((0,0,crown)),(radius*.77,radius*.69,height*.87),COOL,0,7)
+    bottom = .54 if plinth else 0
+    m.rings([(0,0,bottom,trunk*1.22),(.035,-.046,bottom+.45,trunk),
+             (-.081,.03,fork,trunk*.79),(.065,.07,crown,trunk*.42)],6)
+    # A darker, leafy interior peeks through the gaps in the flowering canopy.
+    m.cloud(V((0,0,crown)),(radius*.74,radius*.69,height*.79),COOL,0,4)
     for i in range(7):
         a = i*2.39996
-        r = radius*(.64 if i<4 else .42)
-        z = crown+height*((-.22 if i<4 else .35)+m.rng.uniform(-.1,.1))
+        r = radius*(.62 if i<4 else .42)
+        z = crown+height*((-.22 if i<4 else .35)+m.rng.uniform(-.17,.17))
         if i<4:
-            m.rings([(-.081,.03,fork,trunk*.5),(*point(a,r*.58,fork+.24),trunk*.4),
-                     (*point(a,r,z),.036)],4)
-        m.cloud(point(a,r,z),(radius*.54,radius*.58,height*.54),palette,i//4,6)
-        m.cloud(point(a+.37,r*1.34,z+height*.12),(radius*.28,radius*.33,height*.34),palette,i//4,4)
-    m.cloud(point(2,radius*.06,crown+.67*height),(radius*.53,radius*.59,height*.42),palette,1,6)
+            m.rings([(-.081,.03,fork,trunk*.64),(*point(a,r*.58,fork+.24),trunk*.4),
+                     (*point(a,r,z),.036)],3)
+        center = point(a,r,z)
+        m.cloud(center,(radius*.54,radius*.58,height*.54),palette,i//4,5)
+        # Smaller terminal clusters at uneven heights create light gaps
+        # under the crown. Violet panicles hang below, sunlit sprays reach up.
+        outer = point(a+.37,r*1.185,z+height*(.18 if i%2 else -.12))
+        m.cloud(outer,(radius*.31,radius*.34,height*.33),palette,i//4,4)
+        if plinth:
+            # Bell-shaped flowers at the tips of the flowering sprays.
+            base = outer + point(a+.37,.14*radius,-.08*height)
+            for angle,drop in ((a+.03,.43),(a+.81,.32)):
+                tip = base + point(angle,.17*radius,-drop*height)
+                rim = [m.vert(tip + point(angle+j*tau/3,.118,.043*(j-1))) for j in range(3)]
+                bud = m.vert(base)
+                for j in range(3):
+                    m.face((bud,rim[j-1],rim[j]),palette[5-j])
+                m.face(rim[::-1],palette[1])
+            for angle in (a,a+.84):
+                rim = m.vert(outer+point(angle,.32*radius,.05*height))
+                petal = (rim,m.vert(base),m.vert(base+point(angle-.29,.26,-.09)))
+                m.face(petal,palette[4])
+                m.underside(petal,palette[2])
+        else:
+            spray(m,center+point(a,.26*radius,.21*height),a,.29*radius,.28*height,palette,4)
+            spray(m,outer+point(a+.37,.14*radius,-.08*height),a+.37,.19*radius,-.19*height,palette,3)
+    m.cloud(point(2,radius*.06,crown+.67*height),(radius*.53,radius*.59,height*.42),palette,1,4)
     m.finish()
 
 
@@ -185,48 +223,80 @@ shade('tree_tall',1.24,3.67,1.83,COOL)
 shade('flame_tree',2.72,3.5,1.13,FLAME)
 shade('planter',1.18,3.17,.98,BLOOM,True)
 
-m=Model('palm')
-m.rings([(0,0,0,.345),(.026,-.012,.39,.264),(.16,.06,2.3,.17),
-         (.52,.07,4.7,.141),(.55,0,5.95,.21),(.55,0,6.16,.322)],7,['614137','a77851','8c684c'])
-for i in range(10):
-    a=i*2.39996
-    length=m.rng.uniform(2.63,3.2)*(1 if i<6 else .76)
-    rise=1.05 if i<6 else 1.92
-    radial=point(a,1,0)
-    width=point(a+pi/2,.43,0)
+
+def frond(m, i):
+    # Low, mature fronds curl toward the pavement. Newer ones stand
+    # upright in the centre, opening in successively brighter whorls.
+    rng = m.rng
+    a = i*2.39996
+    young = i >= 6
+    radial = point(a,1,0)
+    side = point(a+pi/2,1,0)
+    bend = rng.uniform(-.33,.33)
+    span = rng.uniform(2.63,3.08)*(.75 if young else 1)
+    rise = rng.uniform(1.32,1.81) if young else rng.uniform(.89,1.47)
+    drop = rng.uniform(-.2,.14) if young else rng.uniform(.64,1.63)
+
     def stem(t):
-        return V((.55,0,6.18))+radial*t*length+V((0,0,4*t*rise*(1-t)-t*(1.05 if i<6 else .32)))
-    # Folded tropical fronds with lobed edges. Keep both sides visible under the tree.
-    mid=[m.vert(stem(k/6)) for k in range(7)]
-    for s in [-1,1]:
-        side=[mid[0]]
-        for k in range(1,6):
-            edge=sin(k*pi/6)*(1 if k%2 else .72)
-            side.append(m.vert(stem(k/6)+width*(s*edge)+V((0,0,-.23*edge))+radial*.146))
-        side.append(mid[-1])
-        for k in range(6):
-            face=[mid[k],mid[k+1],side[k+1],side[k]]
-            if k==0: face.pop()
-            if k==5: face.pop(2)
-            if s<0: face.reverse()
-            m.face(face,LEAF[(2 if i<6 else 3)+(s>0)+(k%2)])
-            m.underside(face,COOL[(1 if i<6 else 2)+(s>0)+(k%2)])
+        z = 6.11 + 4*t*(1-t)*rise - t*drop
+        return V((.55,0,z)) + radial*span*t + side*bend*t*t
+
+    # Opposite pinnae share a section of the central stem (rachis).
+    # Each tip sweeps out and down, exposing slivers of sky between
+    # the long leaflets. Separate underside paint keeps the crown readable
+    # from both the overhead and street cameras.
+    steps = [k/8 for k in range(9)]
+    spine = [m.vert(stem(t)) for t in steps]
+    for sign in (-1,1):
+        twist = rng.uniform(.57,.95)
+        for k,(start,end) in enumerate(zip(steps,steps[1:])):
+            t = (start+end)*.5
+            width = sin(t*pi)**.72 * rng.uniform(.54,.68)
+            tip = stem(t) + side*sign*width + radial*width*.73 - V((0,0,width*twist))
+            face = [spine[k],spine[k+1],m.vert(tip)]
+            if 2 <= k <= 5:
+                edge = stem(start+.011) + side*sign*width*.75 + radial*width*.51
+                face.append(m.vert(edge - V((0,0,width*twist*.73))))
+            if sign < 0:
+                face.reverse()
+            tone = 2 + int(young) + (sign>0) + (k in (2,3,6))
+            m.face(face,LEAF[tone])
+            m.underside(face,COOL[tone-1])
+
+
+m = Model('palm')
+m.rings([(0,0,0,.345),(.026,-.012,.39,.264),(.16,.06,2.3,.17),
+         (.52,.07,4.7,.141),(.55,0,5.77,.19),(.55,0,5.87,.265),(.55,0,6.16,.322)],
+        7,['614137','a77851','8c684c'])
+for i in range(10):
+    frond(m,i)
+for i in range(10):
+    a = tau*i/10
+    base = V((.55,0,6.07))
+    skirt = [m.vert(base+point(a+offset,.24,0)) for offset in (-.54,.54)]
+    skirt.append(m.vert(base+point(a,.46,m.rng.uniform(-.64,-.33))))
+    m.face(skirt,'a77851')
+    m.underside(skirt,'614137')
 m.finish()
 
 m=Model('potted_plant')
 m.rings([(0,0,0,.22),(0,0,.49,.306),(0,0,.54,.338),(0,0,.61,.338)],8,['994732','b45b40','d97952'])
 m.blades(V((0,0,.60)),.44,.72,9,COOL)
+m.blades(V((0,0,.60)),.43,.28,6,COOL)
 m.finish()
 
 m=Model('hedge')
 for k in range(4):
-    m.cloud(V((-.998+.662*k,0,.51)),(.52,.43,.6),COOL,k%2,5)
+    x = -.998+.662*k
+    m.cloud(V((x,0,.51)),(.52,.43,.6),COOL,k%2,5)
+    spray(m,V((x,.11*(-1)**k,.84)),k*2.4,.27,.31,COOL,4)
 m.finish()
 for name in ['shrub','shrub_flower']:
     m=Model(name)
     for i in range(4):
         a=i*2.39996
         m.cloud(point(a,.36,.46+i*.05),(.52,.43,.48),LEAF,i//2,5)
+        spray(m,point(a,.48,.67+i*.05),a,.25,.24,LEAF,4)
         if name=='shrub_flower':
             m.cloud(point(a,.6,.73+i*.035),(.19,.17,.135),PINK,1,4)
     m.finish()

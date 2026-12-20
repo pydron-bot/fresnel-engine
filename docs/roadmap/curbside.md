@@ -1,4 +1,12 @@
-# Curbside 0.81.0 · Street Detail
+# Curbside 0.82.0 · Street Detail
+
+### RC16 · Wind in the canopy
+
+[Gusts](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&breeze=gust&hour=16&seed=17) · [Still trees](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&breeze=off&hour=16&seed=17)
+
+In Street Detail, compare `breeze=gust` with `breeze=off` at the same seed. Stop and look up at the palms. A passing local storm supplies its measured wind instead of the preview gust. `window.curbsideDemo.detail.canopy` shows the affected batch count, normalized horizontal response and simulation clock.
+
+To reuse the feature, import `CanopyWind` from `fresnel-engine/experimental`. Create one instance, call `wind.attach(props.glbGroup)` after the prop GLBs load and before shader warm-up, then `wind.update(simSeconds, windX, windZ)` with speeds in metres per second. Use upright batches in a world-aligned group. Deflection uses a per-vertex weight and the instanced position, so a reshuffle of visible instances keeps the gusts in place. Collision trunks remain static.
 
 ### RC14 · Eight-car garage
 

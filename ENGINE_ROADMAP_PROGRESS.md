@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Wind in the canopy · 9.0.0-rc.16 · 0.82.0
+
+Curbside 0.82.0 animates Blender palms, flowering trees and hedges from wind and local storms. Rooted trunks and hard surfaces stay still, and existing plant batches keep their draw counts. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Portable Studio worlds · 9.0.0-rc.15
 
 Studio exports whole worlds as `.fworld` files and imports them into new slots. Concurrent saves detect conflicts and offer a recoverable copy. [Open Studio Worlds](https://deeek.org/fresnel-engine/studio/world.html?world=sample) or [read the archive guide](docs/roadmap/studio-worlds.md#whole-world-files).

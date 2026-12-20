@@ -541,6 +541,7 @@ export class PropInstancer implements KnockProps {
       const matForKind = FOLIAGE_PROP_KINDS.has(child.name) ? foliagePropMat : propMat;
       // Room after the placed instances for this frame's flying / toppled copies (v6.6.0).
       const mesh = new THREE.InstancedMesh(geo, matForKind, list.length + DYNAMIC_SPARE);
+      mesh.userData.propKind = child.name;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const defaultCastShadow = SHADOW_PROP_KINDS.has(child.name);
       mesh.castShadow = this.allowPropShadows && defaultCastShadow;
