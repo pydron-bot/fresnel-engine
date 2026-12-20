@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.75.1] - 2026-12-20
+
+- Fixed the player appearing waist-deep in the street after dying in water or coming ashore.
+
 ## [0.75.0] - 2026-12-20
 
 - Drive After Hours, a three-contract night series with sport suspension, timed speed traps, a fragile delivery and a replay of your fastest run.

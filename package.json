@@ -77,6 +77,7 @@
     "test:tether:room": "node scripts/tether-room-test.mjs",
     "build:curbside": "vite build --config vite.curbside.config.ts",
     "preview:curbside": "vite preview --config vite.curbside.config.ts",
+    "test:curbside:water": "node scripts/curbside-water.mjs",
     "test:curbside:night": "node scripts/night-circuit-smoke.mjs",
     "test:curbside:offline": "node scripts/curbside-offline.mjs",
     "build:games": "vite build --config vite.tether.config.ts --outDir ../../dist-demo/tether && vite build --config vite.curbside.config.ts --outDir ../../dist-demo/curbside",

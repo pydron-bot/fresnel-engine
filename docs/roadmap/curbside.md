@@ -1,4 +1,4 @@
-# Curbside 0.75.0 · After Hours
+# Curbside 0.75.1 · After Hours
 
 [Start a contract](https://deeek.org/fresnel-engine/curbside-city/index.html?afterhours=1) · [Standard driving](https://deeek.org/fresnel-engine/curbside-city/index.html) · [Installable edition](https://deeek.org/fresnel-engine/curbside/index.html)
 
@@ -35,10 +35,13 @@ Read about [phone weather and sport handling](curbside-drive.md), [lighting and 
 ## Run the checks
 
 ```sh
+npm run build:demo
+npm run test:curbside:water
+npm run test:curbside:water -- --standalone --webgl
 npm run build:curbside
 npm run test:curbside:offline
 npm run test:curbside:night
 npm test -- tests/nightCircuit.test.ts tests/curbsideWorkshop.test.ts tests/curbsideDrive.test.ts tests/curbsideAfterHours.test.ts
 ```
 
-The browser test drives the first stretch before injecting gate positions into the simulation. It checks the results panel, unlock, reload and free drive. Unit tests verify every gate against the shipped road graph and exercise failures, guardrails on imported replays, the speed requirement, replay rewards and the articulated crowd path. Use an actual phone to check sustained frame rate, heat, input comfort and home-screen installation.
+The water test moves the player offshore, applies lethal damage and waits for the hospital timer. It checks both the physical position and the visible character offset, walks a metre and returns from the sea without dying. The contract test drives the first stretch before injecting gate positions into the simulation. It checks the results panel, unlock, reload and free drive. Unit tests verify every gate against the shipped road graph and exercise failures, guardrails on imported replays, the speed requirement, replay rewards and the articulated crowd path. Use an actual phone to check sustained frame rate, heat, input comfort and home-screen installation.

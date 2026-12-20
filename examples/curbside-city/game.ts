@@ -4297,6 +4297,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // (BUSTED, `releasePlayer`) or the hospital's (WASTED). The car stays where it was left (the original's `exit()`).
     const pose = life.respawnPose(kind);
     life.reset();
+    // Respawn can be the last step before a render. Discard the sea offset immediately.
+    playerSwimming = playerWading = wasPlayerSwimming = false;
+    player.group.position.y = 0;
     if (!onFoot) toggleOnFoot();
     player.poseClip = null;
     player.ragdoll = false;
@@ -5688,6 +5691,9 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (onFoot && waterQuery && (playerSwimming || playerWading)) {
         player.position.y = standHeight(waterQuery, 0, player.position.x, player.position.z, 0);
         player.group.position.y = player.position.y;
+      } else {
+        // CharacterActor already positions the body on ramps and in jumps. Only water offsets its parent.
+        player.group.position.y = 0;
       }
 
       // Resolve On-Foot Player against ALL dynamic vehicles (own car, 96 AI traffic cars & Police Cruisers!)
