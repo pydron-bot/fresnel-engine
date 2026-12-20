@@ -63,6 +63,10 @@
       @media (max-width: 680px) {
         .milestones ul { grid-template-columns:repeat(2,minmax(0,1fr)); }
         .milestones li { padding-left:8px; }
+        .milestones li:has(a + a + a + a) { display:grid; grid-template-columns:auto 1fr 1fr; }
+        .milestones li:has(a + a + a + a) span { grid-row:span 2; padding-right:8px; }
+        .milestones li:has(a + a + a + a) a { border-left:1px solid #32465b; }
+        .milestones li:has(a + a + a + a) a:nth-of-type(n+3) { border-top:1px solid #32465b; }
         .milestones a { font-size:13px; padding:13px 6px; overflow-wrap:anywhere; }
       }
       .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 18px; }
@@ -181,14 +185,15 @@
         </article>
         <article>
           <a href="./curbside-city/index.html?afterhours=1"><img loading="lazy" src="./hub/field/afterhours.jpg" alt="Curbside’s first gate on a neon-lit city street" /></a>
-          <h2>Curbside <small>0.80.0</small></h2>
-          <p>Take a sports coupe down Glass Heights past striped lunch counters and jacarandas. Visit after dark or try 12 After Hours contracts across four maps.</p>
+          <h2>Curbside <small>0.81.0</small></h2>
+          <p>Drive eight Blender cars through Glass Heights. Try the pickup on wet streets, then race 12 After Hours contracts across four maps.</p>
           <div class="actions"><a class="btn primary" href="./curbside-city/index.html?detail=1&amp;sport=1">Street Detail</a><a class="btn" href="./curbside-city/index.html?afterhours=1">Play After Hours</a><a class="btn" href="./curbside-city/index.html?map=northridge&amp;afterhours=1">Northridge</a><a class="btn" href="./curbside/index.html">Offline edition</a></div>
         </article>
       </section>
       <section class="milestones" id="milestones" aria-labelledby="milestone-title">
         <h2 id="milestone-title">Engine milestones</h2>
         <ul>
+          <li><span>9.0 RC14</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=pickup&amp;hour=16.5">Pickup</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=police_suv&amp;hour=21">Police SUV</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=taxi&amp;hour=18">Taxi</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;vehicle=wagon&amp;hour=15">Wagon</a></li>
           <li><span>9.0 RC13</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=16.5&amp;seed=17">Material drive</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=16.5&amp;seed=17&amp;materials=0">Base surfaces</a></li>
           <li><span>9.0 RC12</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=22&amp;rain=1">Wet asphalt</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;hour=22&amp;rain=0">Dry asphalt</a></li>
           <li><span>9.0 RC11</span><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;pace=battery">Battery drive</a><a href="./curbside-city/index.html?detail=1&amp;sport=1&amp;pace=fixed">Fixed detail</a></li>
@@ -356,7 +361,7 @@
         <div class="card">
           <div>
             <div class="tag">WebGPU (WebGL 2 fallback) · 4 Maps, 25 Vehicles, 31 Jobs &amp; 7 Radio Stations</div>
-            <h2>Curbside · After Hours 0.80.0</h2>
+            <h2>Curbside · After Hours 0.81.0</h2>
             <p>All 4 Curbside maps (<b>The City</b>, <b>Low Key Island</b>, <b>Northridge Valley</b>, <b>Test Lake</b> + Custom Map loader), all 25 GLB vehicles, all 12 weapons, 31 Story/Night Shift/Island/Valley jobs, 15 Frenzies, 2:00 Chaos Run, Taxi &amp; Borrowed Blues duty, 13-item Safehouse Shop, Hot-Car Exports, 7 procedural radio stations (28 tracks), 1–5★ Police Search Circle &amp; Roadblocks, and Talk-To Townsfolk.</p>
           </div>
           <div class="actions">

@@ -1,4 +1,6 @@
-# Fresnel 9.0 release candidate 13
+# Fresnel 9.0 release candidate 14
+
+[RC14 · Eight-car garage](curbside.md)
 
 [RC13 · Street materials](curbside.md)
 
@@ -25,6 +27,8 @@ The release builds on 8.14–8.23 with shared playback, cloud and weather system
 3. Select a button in [Call station](https://deeek.org/fresnel-engine/bay/index.html?stop=reach). At the [crossing](https://deeek.org/fresnel-engine/bay/index.html?stop=crowd), close the shortcut when occupied. The pedestrians should wait or go around the planters.
 4. Launch [Wet handling](https://deeek.org/fresnel-engine/bay/index.html?stop=handling) for the driving course. Run the [road comparisons](frame23.md) separately. Enable **FPS and CPU/GPU time** under Options for a live counter. GPU time is available only when the renderer supplies timestamp results.
 5. Try [Studio Signals](https://deeek.org/fresnel-engine/studio/index.html?sample=signals). Play the gate sequence, stop, change a wait and apply the shader. The [Relay Lab](https://deeek.org/fresnel-engine/sync-lab/index.html) lets you test delay and reconnect entirely within a browser.
+
+6. Take the [pickup](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=pickup&seed=17&hour=16.5) through Glass Heights. Brake, turn, then orbit to inspect the cab and wheel arches. Try the [police SUV on wet streets](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=police_suv&hour=22&rain=1) in chase and overhead. Use the [RC11–14 comparisons](https://deeek.org/fresnel-engine/#milestones) for frame pacing and material tests.
 
 ## Integrating the candidate
 

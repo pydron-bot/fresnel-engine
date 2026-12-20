@@ -1,10 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Box3, Group, BufferGeometry, type Mesh } from 'three/webgpu';
+import {
+  Box3,
+  Group,
+  BufferGeometry,
+  Raycaster,
+  Vector3,
+  type Mesh,
+  type MeshStandardMaterial,
+} from 'three/webgpu';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { CAR_PART_KIND as part, VehicleGlbLibrary } from '../src/assets/vehicleGlb';
 import { installCoachwork } from '../examples/curbside-city/coachwork';
-import { SportDrive } from '../examples/curbside-city/sportDrive';
+import { sportCars, SportDrive } from '../examples/curbside-city/sportDrive';
 import { attachSportWheels } from '../examples/curbside-city/sportWheels';
 
 const root = 'examples/public/assets/curbside/';
@@ -15,7 +23,7 @@ describe('Curbside Blender coachwork', () => {
   it('replaces selected shells in a real fleet without losing steering, paint, lamps or damage', async () => {
     vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async (url) => {
       const file = readFileSync(root + url);
-      if (url === 'coachwork.glb') expect(file.length).toBeLessThan(450 * 1024);
+      if (url === 'coachwork.glb') expect(file.length).toBeLessThan(800 * 1024);
       return new GLTFLoader().parseAsync(Uint8Array.from(file).buffer, '');
     });
     const fleet = await VehicleGlbLibrary.load('vehicles.glb', undefined, { strict: true });
@@ -24,8 +32,10 @@ describe('Curbside Blender coachwork', () => {
     expect(await installCoachwork(fleet, 'coachwork.glb')).toBe(true);
     expect(release).toHaveBeenCalledOnce();
     expect(fleet.roots.size).toBe(originals.size);
-    expect(fleet.roots.get('taxi')).toBe(originals.get('taxi'));
-    for (const id of ['sports', 'sedan', 'muscle', 'police']) {
+    expect(fleet.roots.get('van')).toBe(originals.get('van'));
+    const windscreenRay = new Raycaster();
+    const towardRear = new Vector3(0, 0, -1);
+    for (const id of ['sports', 'sedan', 'muscle', 'police', 'pickup', 'taxi', 'police_suv', 'wagon']) {
       const source = fleet.roots.get(id)!;
       const old = originals.get(id)!;
       expect(source).not.toBe(old);
@@ -36,6 +46,32 @@ describe('Curbside Blender coachwork', () => {
       expect(Math.abs(bounds.max.z - before.max.z)).toBeLessThan(0.16);
       expect(Math.abs(bounds.min.z - before.min.z)).toBeLessThan(0.16);
 
+      for (const wheel of ['FL', 'FR', 'RL', 'RR']) {
+        const name = id + '_wheel_' + wheel;
+        expect(
+          source.getObjectByName(name)!.position.distanceTo(old.getObjectByName(name)!.position),
+        ).toBeLessThan(0.001);
+      }
+
+      // The near window must leave the headrests visible. Test a ray from
+      // in front of the car through the actual exported, single-sided panels.
+      const cabin = source.getObjectByName(id + '_cabin')!;
+      const cabinParts = new Set<string>();
+      const heads = new Box3();
+      cabin.traverse((node) => {
+        const mesh = node as Mesh;
+        if (!mesh.isMesh) return;
+        const material = mesh.material as MeshStandardMaterial;
+        cabinParts.add(material.name);
+        if (material.name === 'leather') heads.setFromObject(mesh, true);
+      });
+      for (const partName of ['glass', 'tint', 'dial', 'leather', 'graphite'])
+        expect(cabinParts.has(partName)).toBe(true);
+      for (const x of [-0.38, 0.38]) {
+        windscreenRay.set(new Vector3(x, heads.max.y - 0.035, 4), towardRear);
+        const hit = windscreenRay.intersectObject(source, true)[0].object as Mesh;
+        expect((hit.material as MeshStandardMaterial).name, id).toBe('leather');
+      }
       const batch = fleet.instancedGeometries.get(id)!;
       const kind = batch.getAttribute('aPartKind');
       const color = batch.getAttribute('aPartColor');
@@ -49,7 +85,7 @@ describe('Curbside Blender coachwork', () => {
       expect(source.userData.decals).toBe(1);
       const decals = batch.getAttribute('aDecalUv');
       expect(tags.some((k, i) => k === part.paint && decals.getX(i) > 0)).toBe(true);
-      if (id === 'police') {
+      if (id === 'police' || id === 'police_suv') {
         expect(present.has(part.sirenRed)).toBe(true);
         expect(present.has(part.sirenBlue)).toBe(true);
       }
@@ -64,6 +100,7 @@ describe('Curbside Blender coachwork', () => {
 
       const car = fleet.createInstance(id, 0x2b66ef)!;
       expect(car.root.children).toHaveLength(1);
+      expect(sportCars.has(id)).toBe(true);
       const drive = new SportDrive();
       const wheels = attachSportWheels(car.root, source, drive)!;
       const mesh = car.root.children[0] as Mesh;

@@ -136,6 +136,17 @@ describe('per-tier drawing-buffer limits', () => {
     });
     fake.resize(840, 390);
     expect(ratio).toBe(0.8);
+    fake.setPhoneResolution(0.76);
+    expect(ratio).toBeCloseTo(0.8 * 0.76);
+    expect(fake.settings.renderScale).toBe(1);
+    fake.resize(390, 840);
+    expect(ratio).toBeCloseTo(0.8 * 0.76);
+    expect(() => fake.setPhoneResolution(NaN)).toThrow(RangeError);
+    fake.settings.upscaler = 'TAAU (temporal)';
+    fake.resize(390, 840);
+    expect(ratio).toBe(0.8);
+    fake.settings.upscaler = undefined;
+    fake.setPhoneResolution(1);
     fake.settings.renderScale = 0.6;
     fake.resize(390, 840);
     expect(ratio).toBe(0.6);

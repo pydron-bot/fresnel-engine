@@ -1,5 +1,10 @@
 # Changelog
 
+## 9.0.0-rc.14
+
+### Eight-car garage
+- Curbside 0.81.0 adds pickup, taxi, police SUV and wagon models. All eight Blender cars have visible interiors, wheel travel fitted to the model, and progressive impact deformation in sport mode.
+
 ## 9.0.0-rc.13
 
 ### Street materials

@@ -1,6 +1,6 @@
 import { VehicleGlbLibrary } from '../../src/assets/vehicleGlb';
 
-const models = ['sports', 'sedan', 'muscle', 'police'] as const;
+const models = ['sports', 'sedan', 'muscle', 'police', 'pickup', 'taxi', 'police_suv', 'wagon'] as const;
 
 /** Install a matched set before traffic or individual cars borrow the library's geometry. */
 export async function installCoachwork(base: VehicleGlbLibrary, url: string): Promise<boolean> {

@@ -1,5 +1,5 @@
 import { computeWheelLoads, type WheelKey } from '../../src/experimental/roadConditions';
-import { Spring, type CarBodyPose } from '../../src/vfx/carBody';
+import { createCarBodyPose, Spring, type CarBodyPose } from '../../src/vfx/carBody';
 import { stepCurbsideCar } from './curbsidePhysics';
 import { VEHICLE_SPECS } from './vehicles';
 
@@ -8,13 +8,23 @@ const clamp = (v: number, max: number) => Math.max(-max, Math.min(max, v));
 
 // The default sports GLB has a 2.60 m wheelbase and a 1.71 m track.
 // Keep the kit on ordinary cars. Heavy vehicles, bikes and sleds retain their own handling.
-export const sportCars: ReadonlySet<string> = new Set(['sports', 'compact', 'sedan', 'muscle', 'police', 'wagon']);
+export const sportCars: ReadonlySet<string> = new Set([
+  'sports',
+  'compact',
+  'sedan',
+  'muscle',
+  'police',
+  'wagon',
+  'taxi',
+  'pickup',
+  'police_suv',
+]);
 export function usesSportDrive(params: URLSearchParams): boolean {
   return params.get('sport') === '1' || params.get('afterhours') === '1';
 }
 
 function corner() {
-  return { strut: new Spring(198, 22), angle: 0, radius: 0.31 };
+  return { strut: new Spring(216, 22), angle: 0, radius: 0.31, bend: 0 };
 }
 
 /**
@@ -25,6 +35,9 @@ function corner() {
 export class SportDrive {
   private readonly layout = { mass: 1260, wheelbase: 2.6, track: 1.71, cgHeight: 0.39, frontBias: 0.5 };
   readonly wheels = { fl: corner(), fr: corner(), rl: corner(), rr: corner() };
+  private readonly controls = { throttle: 0, steer: 0, handbrake: false, boost: false };
+  private readonly surface = { grip: 1, top: 1 };
+  private readonly body = createCarBodyPose();
   private loads = computeWheelLoads(0, 0, this.layout);
   private damage = 0;
   private grip = 1;
@@ -34,12 +47,17 @@ export class SportDrive {
   private lastX = Infinity;
   private lastZ = Infinity;
   private lastArch = '';
+  airborne = false;
   steer = 0;
   active = false;
 
   get snapshot() {
     return {
       active: this.active,
+      airborne: this.airborne,
+      track: this.layout.track,
+      wheelbase: this.layout.wheelbase,
+      bend: keys.map((k) => this.wheels[k].bend),
       steer: this.steer,
       grip: this.grip,
       damage: this.damage,
@@ -52,8 +70,23 @@ export class SportDrive {
     };
   }
 
+  /** Use hub centres from the current GLB. Keep conservative defaults on fallback meshes. */
+  fitAxles(wheelbase = 2.6, track = 1.71) {
+    this.layout.wheelbase = wheelbase > 1 && wheelbase < 4 ? wheelbase : 2.6;
+    this.layout.track = track > 0.9 && track < 2.5 ? track : 1.71;
+  }
+
+  repairSuspension() {
+    for (const key of keys) this.wheels[key].bend = 0;
+  }
+
   reset() {
-    this.active = false;
+    this.repairSuspension();
+    this.resetMotion();
+  }
+
+  private resetMotion() {
+    this.active = this.airborne = false;
     this.pitch = this.roll = this.heave = this.steer = this.damage = 0;
     this.grip = 1;
     this.loads = computeWheelLoads(0, 0, this.layout);
@@ -64,13 +97,15 @@ export class SportDrive {
   }
 
   readonly step: typeof stepCurbsideCar = (s, c, dt, tyres, ground, handling) => {
-    if (!sportCars.has(s.archetype) || dt <= 0) {
+    if (!sportCars.has(s.archetype)) {
       if (this.active) this.reset();
       return stepCurbsideCar(s, c, dt, tyres, ground, handling);
     }
+    if (dt <= 0) return 0;
     if (!this.active || s.archetype !== this.lastArch || Math.hypot(this.lastX - s.x, this.lastZ - s.z) > 5) {
       this.layout.mass = 1400 * VEHICLE_SPECS[s.archetype].mass;
-      this.reset();
+      // A relocation resets spring velocity, not the shape of this car.
+      this.resetMotion();
       this.active = true;
       this.lastArch = s.archetype;
     }
@@ -90,17 +125,14 @@ export class SportDrive {
     const target = clamp(c.steer * (1.07 + 0.38 * (front - 0.5)), 1);
     this.steer += (target - this.steer) * (1 - Math.exp(-24 * dt));
     const power = c.throttle > 0 && speed >= -0.5 ? 1 - this.damage * 0.39 : 1;
-    const landed = stepCurbsideCar(
-      s,
-      { ...c, throttle: c.throttle * power, steer: this.steer },
-      dt,
-      tyres,
-      {
-        grip: this.grip,
-        top: (ground?.top ?? 1) * (1.055 - 0.3 * this.damage),
-      },
-      handling,
-    );
+    this.controls.throttle = c.throttle * power;
+    this.controls.steer = this.steer;
+    this.controls.boost = !!c.boost;
+    this.controls.handbrake = c.handbrake;
+    this.surface.grip = this.grip;
+    this.surface.top = (ground?.top ?? 1) * (1.055 - 0.3 * this.damage);
+    const landed = stepCurbsideCar(s, this.controls, dt, tyres, this.surface, handling);
+    this.airborne = s.airborne;
     this.lastX = s.x;
     this.lastZ = s.z;
     const longitudinal = ((s.vx - vx) * sn + (s.vz - vz) * cs) / dt;
@@ -113,9 +145,20 @@ export class SportDrive {
       const left = key === 'fl' || key === 'rl';
       const flat = tyres?.flat ?? 0;
       const sag = flat * ((tyres?.pull ?? 0) * (left ? 1 : -1) > 0 ? 0.055 : 0.018);
-      wheel.strut.target = clamp(((4 * this.loads[key]) / weight - 1) * 0.082 + sag, 0.115);
-      if (landed > 0) wheel.strut.kick(Math.min(1.4, landed * 0.12));
-      wheel.strut.step(dt);
+      // Travel is relative to the wheel at ride height. A bent strut
+      // shortens the damaged corner until repair. Let wheels hang in flight.
+      const spring = wheel.strut;
+      const compression = ((4 * this.loads[key]) / weight - 1) * 0.082;
+      spring.target = this.airborne ? -0.09 : clamp(compression + sag + 0.038 * wheel.bend, 0.115);
+      if (landed > 0) spring.kick(Math.min(2.8, landed * 0.23));
+      // More damping on rebound than on compression. Mechanical stops discard
+      // velocity so a landing cannot pump energy into the next frame.
+      spring.damping = spring.velocity > 0 ? 16 : 24;
+      spring.step(dt);
+      if (spring.value < -0.1 || spring.value > 0.115) {
+        spring.value = Math.max(-0.1, Math.min(0.115, spring.value));
+        spring.velocity = 0;
+      }
       const rear = key === 'rl' || key === 'rr';
       const tread =
         rear && c.handbrake ? s.burnout * 21 : speed + ((left ? -1 : 1) * s.yawRate * this.layout.track) / 2;
@@ -128,18 +171,22 @@ export class SportDrive {
       e = rr.strut.value;
     this.pitch = (a + b - d - e) / (2 * this.layout.wheelbase);
     this.roll = (b + e - a - d) / (2 * this.layout.track);
-    this.heave = -(a + b + d + e) / 4;
+    // Jump height comes from the vehicle integrator. Extension in flight
+    // lowers the wheels, it must not also raise the chassis above its arc.
+    this.heave = this.airborne ? 0 : -(a + b + d + e) / 4;
     return landed;
   };
 
   /** Preserve the game's impact and blast motion, with faster road springs. */
   pose(base: CarBodyPose | null): CarBodyPose | null {
     if (!base || !this.active) return base;
-    return {
-      ...base,
-      pitch: base.pitch * 0.35 + this.pitch,
-      roll: base.roll * 0.35 + this.roll,
-      lift: Math.max(-0.05, base.lift + this.heave),
-    };
+    const out = this.body;
+    out.sx = base.sx;
+    out.sy = base.sy;
+    out.sz = base.sz;
+    out.pitch = base.pitch * 0.35 + this.pitch;
+    out.roll = base.roll * 0.35 + this.roll;
+    out.lift = Math.max(-0.065, base.lift + this.heave);
+    return out;
   }
 }

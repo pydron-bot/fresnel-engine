@@ -1,4 +1,12 @@
-# Curbside 0.80.0 · Street Detail
+# Curbside 0.81.0 · Street Detail
+
+### RC14 · Eight-car garage
+
+[Pickup](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=pickup&hour=16.5) · [Police SUV](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=police_suv&hour=21) · [Taxi](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=taxi&hour=18) · [Wagon](https://deeek.org/fresnel-engine/curbside-city/index.html?detail=1&sport=1&vehicle=wagon&hour=15)
+
+Use `?detail=1&sport=1&vehicle=pickup` or choose `sports`, `muscle`, `police`, `police_suv`, `sedan`, `taxi` or `wagon`. Look through the windscreen by orbiting the parked car. Brake, steer or land a jump to load the corner springs. Hit the same corner repeatedly above 7 m/s impact speed, then visit Pay ’n’ Spray to repair. In the console inspect `window.curbsideDemo.sportDrive` for the measured track and wheelbase, suspension travel in metres, bent corners and the current dent stage (0–3, up to 29 cm of crush).
+
+Only the driven car gets a private deforming mesh. Traffic shares the new shells. Impacts change the visible panels and wheel alignment. Physics uses the existing collision hulls and arcade driving model. The interiors use tinted glazing bands and open sightlines. The first-person gameplay camera stays on the hood. To test a specific model set `VEHICLE=pickup` when running the browser checks below.
 
 ### RC13 · Street materials
 
@@ -30,13 +38,11 @@ Choose **Street Detail** on the title screen to start in chase view with sport h
 
 ### Build and verify the meshes
 
-From the repository root, run the following with Blender 5.2.3. The four scripts regenerate about 765 KiB of GLBs under `examples/public/assets/curbside/`.
+From the repository root, run the following with Blender 5.2.3. The mesh scripts regenerate about 1.08 MiB of GLBs under `examples/public/assets/curbside/`. The texture cooker also rebuilds both tiers and their manifest. Set `BLENDER` if Blender is outside your path. `--check` compares all 13 outputs byte for byte in temporary storage. Omit it to update changed files after a successful bake.
 
 ```sh
-for kit in vehicles foliage facades fracture
-do
-  blender --background --factory-startup --threads 2 --python-exit-code 1 --python "scripts/blender/curbside_${kit}.py"
-done
+npm run blender:curbside -- --check
+npm test -- tests/curbsideCoachwork.test.ts tests/curbsideSuspension.test.ts tests/curbsideFinishes.test.ts
 npm run build:demo
 xvfb-run -a npm run test:curbside:detail
 xvfb-run -a npm run test:curbside:detail -- --webgl
@@ -46,7 +52,7 @@ Use a desktop with Vulkan-capable Chromium for these browser checks. Set `ROADMA
 
 | Kit | Integration and limits |
 |---|---|
-| Vehicles | Sports, sedan, muscle and police replace matching roots in the shared library before traffic borrows them. Preserve part names, wheel pivots and decal UVs. Set `sport=1` to animate wheels and dents on supported cars. |
+| Vehicles | Sports, sedan, muscle, police, pickup, police SUV, taxi and wagon replace matching roots in the shared library before traffic borrows them. Preserve part names, wheel pivots and decal UVs. Set `sport=1` to animate wheels and dents on supported cars. |
 | Foliage | Nine models use the existing prop batching and distance limits. The City appends up to 64 extra plants along the central avenue. Other maps use replacements for matching props. |
 | Buildings | The City uses street-facing shop bays, counters, balconies, cornices and signs. Phone and Low pack up to 64 bays within 58 m, larger tiers up to 192 within 100 m. Eight instanced batches cover all parts including sign faces. These are decorative, with the original wall collision. A breach clears nearby bays. |
 | Destruction | Glass, masonry and torn panels share three reusable batches. The starting tier sets capacity to 54 fragments on Phone and Low, 162 otherwise. They are visual debris. Structural collapse remains separate work. |

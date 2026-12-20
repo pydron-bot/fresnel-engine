@@ -4,6 +4,10 @@ Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.m
 
 [Current status of all 14 projects](docs/roadmap/release9.md#roadmap-status-by-project) · [Compiled API examples](tests/docs/release9.ts) · [Qualification steps](docs/roadmap/release9.md#reproduce-the-release-checks)
 
+## Eight-car garage · 9.0.0-rc.14 · 0.81.0
+
+Curbside 0.81.0 adds pickup, taxi, police SUV and wagon models. All eight Blender cars have visible interiors, wheel travel fitted to the model, and progressive impact deformation in sport mode. See the [developer notes](docs/roadmap/curbside.md).
+
 ## Street materials · 9.0.0-rc.13 · 0.80.0
 
 Curbside 0.80.0 adds four original Antigravity textures to Street Detail. Asphalt and concrete respond to wetness, brick follows the wall mask, storefront metal has brushed grain and glass and paint pick up edge highlights. See the [developer notes](docs/roadmap/curbside.md).

@@ -1,5 +1,9 @@
 # Curbside
 
+## [0.81.0] - 2026-12-20
+
+- This update adds pickup, taxi, police SUV and wagon models. All eight Blender cars have visible interiors, wheel travel fitted to the model, and progressive impact deformation in sport mode.
+
 ## [0.80.0] - 2026-12-20
 
 - This update adds four original Antigravity textures to Street Detail. Asphalt and concrete respond to wetness, brick follows the wall mask, storefront metal has brushed grain and glass and paint pick up edge highlights.

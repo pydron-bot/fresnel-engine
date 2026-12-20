@@ -12,6 +12,7 @@ const server = process.env.GAME_BASE
 const base = process.env.GAME_BASE || server.resolvedUrls.local[0];
 const webgl = process.argv.includes('--webgl');
 const battery = process.argv.includes('--battery');
+const vehicle = process.env.VEHICLE || 'sports';
 const rain = process.argv.includes('--rain');
 const hour = rain ? 22 : webgl ? 20 : 16.5;
 let browser;
@@ -48,7 +49,11 @@ try {
       'curbside-city/index.html?detail=1&sport=1&map=city&tier=phone&seed=17&hour=' +
       hour +
       '&backend=' +
-      (webgl ? 'webgl' : 'webgpu') + (battery ? '&pace=battery' : '') + (rain ? '&rain=1' : ''),
+      (webgl ? 'webgl' : 'webgpu') +
+      (battery ? '&pace=battery' : '') +
+      (rain ? '&rain=1' : '') +
+      '&vehicle=' +
+      encodeURIComponent(vehicle),
   );
   await page.waitForFunction(() => window.__fresnel?.stats?.().frames >= 30);
   const data = await page.evaluate(() => {
@@ -57,6 +62,7 @@ try {
       stats: window.__fresnel.stats(),
       detail: f.detail,
       pacing: f.pacing,
+      drive: f.sportDrive,
       wheels: f.sportDrive?.animatedWheels,
       x: f.playerPhys.x,
       z: f.playerPhys.z,
@@ -71,6 +77,9 @@ try {
   assert([...tiles].every((path) => path.endsWith('-512.webp')));
   assert.equal(data.detail.materialSize, 512);
   for (const count of Object.values(data.detail.finishes)) assert(count > 0);
+  assert.equal(data.drive.vehicle, vehicle);
+  assert.equal(data.drive.dent.stage, 0);
+  assert(data.drive.snapshot.wheelbase > 1 && data.drive.snapshot.track > 0.9);
   assert(data.wheels && data.detail.coachwork && data.detail.fracture);
   const bays = data.detail.fronts[0] + data.detail.fronts[4];
   assert(bays > 0 && bays <= 64);

@@ -17,10 +17,11 @@ OUT = Path(__file__).resolve().parents[2] / 'examples/public/assets/curbside/coa
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 palette = {
-    'paint': '16ADAC', 'trim': '161A25', 'tyre': '12131A', 'glass': '142439',
+    'paint': '16ADAC', 'trim': '161A25', 'tyre': '12131A', 'glass': '192D47',
     'headlight': 'DAF8FF', 'taillight': 'FB1432', 'steel': '8894A5', 'rim': 'D0DAE4',
     'grille': '060916', 'slate': '2D3648', 'red': '9E0927', 'amber': 'F9902B',
-    'plate': 'FFCD68', 'siren_blue': '1481FF', 'siren_red': 'FF1638',
+    'tint': '304862', 'leather': '49607A', 'graphite': '6E7C91', 'stitch': 'C84346',
+    'dial': '45D4E2', 'walnut': '7B432F', 'oak': 'DC9F60', 'plate': 'FFCD68', 'siren_blue': '1481FF', 'siren_red': 'FF1638',
 }
 mats = {}
 for name, color in palette.items():
@@ -43,6 +44,10 @@ DECALS = {
     'sedan': (.138008, .280586, .278880),
     'muscle': (.077852, .232637, .170625),
     'police': (.073164, .218672, .224193),
+    'pickup': (.079414, .237617, .533880),
+    'police_suv': (.317207, .475410, .674505),
+    'taxi': (.557539, .703047, .278880),
+    'wagon': (.674238, .835371, .337474),
 }
 
 
@@ -85,6 +90,10 @@ class Form:
     def panel(self, mat, z, xy, side=1):
         self.face(mat, [(side * x, y, z) for x, y in xy], (0, 0, z))
 
+    def badge(self, color, x, y, z, w, h, direction):
+        self.face(color, [(x + dx*w, y + dy*h, z) for dx, dy in
+                          ((-.5,-.5),(.5,-.5),(.5,.5),(-.5,.5))], (0,0,direction))
+
     def mesh(self, name, parent, pivot=(0, 0, 0)):
         data = bpy.data.meshes.new(name)
         data.from_pydata([blender(v) for v in self.points], [], self.faces)
@@ -96,21 +105,16 @@ class Form:
         if data.validate():
             raise ValueError('Invalid geometry in ' + name)
         data.update()
-        if name.endswith('_shell'):
+        if name.endswith('_livery'):
+            # Only the flank panels need UVs. The importer uses its no-decal
+            # sentinel for the rest, saving two floats on every other vertex.
             parent['decals'] = 1
             left, right, floor = DECALS[parent.name]
             uv = data.uv_layers.new().data
-            for face, color in zip(data.polygons, self.colors):
-                # Restrict livery to the side panels. Other paint retains the
-                # negative U sentinel used by carShading.ts.
-                door = color == 'paint' and abs(face.normal.x) > .8 and face.center.z < .86
-                for idx in face.loop_indices:
-                    x, neg_z, y = data.vertices[data.loops[idx].vertex_index].co
-                    if door:
-                        u = left + neg_z / 32 if x > 0 else right - neg_z / 32
-                        uv[idx].uv = u, 1 - floor + y / 24
-                    else:
-                        uv[idx].uv = -1, 1
+            for idx, loop in enumerate(data.loops):
+                x, neg_z, y = data.vertices[loop.vertex_index].co
+                u = left + neg_z / 32 if x > 0 else right - neg_z / 32
+                uv[idx].uv = u, 1 - floor + y / 24
         obj = bpy.data.objects.new(name, data)
         scene.collection.objects.link(obj)
         obj.parent = parent
@@ -153,12 +157,164 @@ def wheel(side, radius, gt):
     return wheel
 
 
+
+def build_cabin(group, width, belt, roof, canopy):
+    """An opaque, one-draw window: only the far pane faces the viewer.
+
+    Each inward-facing pane puts tinted glass behind the seats. The near
+    pane is culled, except for a reflective band across its upper edge.
+    This costs no alpha pass, sorting or shader change in the traffic batch.
+    """
+    model = group.name
+    pickup = model == 'pickup'
+    sport = model in ('sports', 'muscle')
+    estate = model in ('police_suv', 'wagon')
+    back, rear, front, hood = canopy
+    h = roof - belt
+    cabin = Form()
+
+    for s in (-1, 1):
+        normal = (s, 0, 0)
+
+        def side(z, t):
+            return s * (width * .834 - t * .152), belt + h * t, z
+
+        def side_row(t, rear_pad, front_pad):
+            a = back + t * (rear - back)
+            b = hood + t * (front - hood)
+            return [side(a, t), side(a + rear_pad, t), side(b - front_pad, t), side(b, t)]
+
+        # Body-colour A and C pillars, window gaskets, dark B and D posts.
+        for a, b, paint in ((0, .105, 'paint'), (.105, .15, 'trim'),
+                            (.15, .815, 'glass'), (.815, .91, 'tint'), (.91, 1, 'paint')):
+            def row(t):
+                return side_row(t, (.27 if sport else .124) - .048 * t, .075)
+            lo, hi = row(a), row(b)
+            cabin.strip('paint', lo[:2], hi[:2], normal)
+            cabin.strip('paint', lo[-2:], hi[-2:], normal)
+            if paint != 'glass':
+                cabin.strip(paint, lo[1:3], hi[1:3], normal)
+        cabin.face('glass', [side(back,0), side(rear,1), side(front,1), side(hood,0)], (-s, 0, 0))
+        if not pickup:
+            for z in ([-1.155, -.135] if estate else [-.40 if sport else -.13]):
+                pillar = [side(z - .095 + .057*t + offset, t)
+                          for t, offset in ((.15, 0), (.91, 0), (.91, .071), (.15, .071))]
+                cabin.face('trim', [(x + .005*s, y, a) for x, y, a in pillar], normal)
+        edge = [side(rear, 1), side(front, 1)]
+        top = [(0, roof+.03, rear), (0, roof+.03, front)]
+        cabin.strip('paint', edge, top, (0, 1, 0))
+        ceiling = [(x,y-.011,z) for x,y,z in edge+top]
+        cabin.strip('trim', ceiling[:2], ceiling[2:], (0, -1, 0))
+
+        for z0, z1, direction, frame in ((back, rear, -1, .123), (hood, front, 1, .056)):
+            def pane(t):
+                z = z0 + (z1 - z0)*t
+                x, y, _ = side(z, t)
+                return [(x, y, z), (x - frame*s, y + .008, z), (0, y + .018 + .012*t, z)]
+            for a, b, mat in ((0, .08, 'trim'), (.08, .83, 'glass'), (.83, .94, 'tint'), (.94, 1, 'trim')):
+                lo, hi = pane(a), pane(b)
+                cabin.strip('paint', lo[:2], hi[:2], (0, 1, direction))
+                if mat != 'glass':
+                    cabin.strip(mat, lo[1:], hi[1:], (0, 1, direction))
+            a, b = pane(0), pane(1)
+            cabin.strip('glass', [a[0],a[2]], [b[0],b[2]], (0, -1, -direction))
+
+    # Dark parcel shelf, two sculpted high-backed seats and floating headrests.
+    # Keep everything above the existing beltline and clear of the windscreen.
+    cabin.box('grille', 0, belt + .014, (back + hood)/2, width*1.56, .035, hood - back - .092)
+    seat_z = .115 if pickup else (-.345 if sport else -.21)
+    if estate:
+        cabin.box('slate', 0, belt+.125, -1.22, 1.239, .239, .15)
+        for s in (-1, 1):
+            cabin.box('leather', .387*s, belt+.272, -1.24, .239, .124, .151)
+    for s in (-1, 1):
+        x = s * width * .393
+        def seat_row(t, w):
+            z = seat_z - .086*t
+            y = belt + h*t
+            return [(x-w, y, z), (x-w+.035, y, z-.05),
+                    (x+w-.035, y, z-.05), (x+w, y, z), (x, y, z+.067)]
+        lo, hi = seat_row(.035, .203), seat_row(.57, .162)
+        for j in range(5):
+            k = (j + 1) % 5
+            cabin.face('graphite' if j == 1 else 'leather', [lo[j], lo[k], hi[k], hi[j]],
+                       (lo[j][0] + lo[k][0] - x*2, 0, lo[j][2] + lo[k][2] - 2*seat_z))
+        cabin.face('leather', hi, (0, 1, 0))
+        cabin.box('steel', x, belt + h*.61, seat_z-.058, .084, h*.106, .04)
+        cabin.box('leather', x, belt + h*.712, seat_z-.059, .219, h*.18, .103)
+        cabin.badge('stitch' if sport else 'slate', x, belt+h*.55, seat_z-.102, .22, .014, -1)
+    # Raised dash, cluster cowl, navigation screen, steering rim and instrument needles.
+    dash = .697 if pickup else .483
+    cabin.box('slate', 0, belt+h*.117, dash+.076, 1.36, h*.197, .248)
+    cabin.box('grille', .382, belt+h*.233, dash, .382, h*.172, .16)
+    cabin.box('dial', 0, belt+h*.188, dash-.055, .193, h*.127, .017)
+    for x in (.308, .446):
+        dial = [(x+dx, belt+h*.225+dy, dash-.082) for dx, dy in ring(.041, 8)]
+        cabin.face('dial', dial, (0, 0, -1))
+        cabin.face('amber', [(x-.005,belt+h*.222,dash-.084),
+                             (x+.01,belt+h*.222,dash-.084),
+                             (x+.021,belt+h*.255,dash-.084)], (0, 0, -1))
+    rim_y = belt + h*.208
+    def steering(radius, d):
+        return [(.383+x, rim_y+y, dash-.178-.31*y+.005*d) for x,y in ring(radius,12)]
+    for d in (-1,1):
+        outer = steering(min(.166, h*.35), d)
+        inner = steering(min(.166, h*.35)-.026, d)
+        cabin.strip('leather', outer+[outer[0]], inner+[inner[0]], (0, 0, d))
+    cabin.box('graphite', .383, rim_y, dash-.178, .266, .04, .037)
+    # Rear-view mirror, suspended just below the sun strip.
+    cabin.box('trim', 0, belt+h*.809, front+.012, .247, .056, .041)
+    cabin.badge('tint', 0, belt+h*.81, front-.011, .218, .036, -1)
+    cabin.mesh(model + '_cabin', group)
+
+
+def add_pickup_bed(shell, length, belt):
+    # Raised sideboards and tailgate surround a recessed ribbed steel load bed.
+    z = -(length + .17)/2
+    depth = length - .17
+    shell.box('trim', 0, belt+.015, z, 1.677, .054, depth)
+    for i in range(-5, 6):
+        shell.face('slate', [(i*.137 + dx, belt+.051, z + dz*(depth-.2))
+                             for dx, dz in ((-.028,-.5),(.028,-.5),(.028,.5),(-.028,.5))],(0,1,0))
+    shell.box('paint', 0, belt+.142, -length+.056, 1.746, .306, .114)
+    shell.box('trim', 0, belt+.194, -length-.009, .27, .052, .02)
+    for s in (-1, 1):
+        shell.box('paint', s*.85, belt+.123, z, .142, .312, depth-.038)
+        shell.box('trim', s*.85, belt+.276, z, .156, .035, depth)
+        shell.box('trim', s*.72, belt+.091, -1.5, .203, .145, .74)
+        shell.box('steel', s*.64, belt+.316, -.195, .062, .622, .087)
+    shell.box('steel', 0, belt+.617, -.195, 1.343, .053, .086)
+
+
+def roof_sign(shell, roof):
+    # The taxi sign stays legible from either travel direction.
+    shell.box('trim', 0, roof+.052, -.286, .746, .063, .269)
+    shell.box('plate', 0, roof+.138, -.286, .683, .145, .227)
+    for d in (-1, 1):
+        for x in (-.286, -.222, .222, .286):
+            for i in range(2):
+                shell.badge('trim', d*(x+.031*i), roof+.11+.035*i, -.286+.118*d, .032, .035, d)
+        # Stroke geometry avoids text / font dependencies in the source.
+        for x, y, w, h in ((-.15,.039,.088,.018),(-.15,0,.018,.092),
+                           (-.073,0,.018,.092),(-.015,0,.018,.092),(-.044,.039,.061,.018),
+                           (-.044,0,.061,.015),(.149,0,.021,.092)):
+            shell.badge('trim', d*x, roof+.14+y, -.286+.118*d, w, h, d)
+        for s in (-1, 1):
+            shell.face('trim', [(d*(.052+x*s),roof+.14+y,-.286+.117*d) for x,y in
+                                ((-.04,-.046),(-.019,-.046),(.04,.046),(.019,.046))], (0,0,d))
+
+
+wheel_meshes = {}
+
+
 def make_car(model, width, length, axle, tyre, belt, roof, canopy):
     group = bpy.data.objects.new(model, None)
     scene.collection.objects.link(group)
     gt, muscle = model == 'sports', model == 'muscle'
     shell = Form()
-    low = .205 if gt else .25
+    livery = Form()
+    truck = model in ('police_suv', 'pickup')
+    low = .342 if truck else (.205 if gt else .25)
     flare = tyre + .056
     # Taper the nose and tail, bow the wings and let the waist draw in at the doors.
     def width_at(z):
@@ -173,6 +329,8 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
         side = (s, 0, 0)
         outline = [(-length, low + .10), (-length + .14, low + .02)]
         for hub in (-axle, axle):
+            if hub > 0:
+                outline.append((0, low))
             arch = [(hub - flare * math.cos(i * math.pi / 8), tyre + flare * math.sin(i * math.pi / 8))
                     for i in range(9)]
             outline += [(hub - flare - .02, low)] + arch + [(hub + flare + .02, low)]
@@ -181,6 +339,13 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
             inner = [(s * (width - .32), y, z) for z, y in arch]
             shell.strip('tyre', opening, inner, (0, -1, 0))
             shell.face('grille', inner, side)
+            if truck:
+                outer = [(s * (width_at(z)+.034), y, z) for z,y in arch]
+                flare_edge = [(s * (width_at(z)+.021), y+.057, z) for z,y in arch]
+                shell.strip('trim', opening, outer, (0,-1,0))
+                shell.strip('trim', outer, flare_edge, side)
+                shell.strip('trim', flare_edge, [(s*(width_at(z)-.005), y+.079, z)
+                                                 for z,y in arch], (0,1,0))
         outline += [(length - .14, low + .02), (length, low + .065)]
         last = None
         for z, y in outline:
@@ -191,16 +356,28 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
                        (s * (w - .052), h - .027, z), (s * w * .8, h, z), (0, h + .018, z)]
             if last:
                 for k in range(4):
-                    shell.face('paint', [last[k], last[k+1], section[k+1], section[k]],
+                    body = livery if k == 0 else shell
+                    body.face('paint', [last[k], last[k+1], section[k+1], section[k]],
                                side if k == 0 else (s, 1, 0))
             last = section
             if abs(z) == length:
                 shell.face('paint', section + [(0, y, z)], (0, 0, z))
         # Low sill and door shut-lines.
         shell.box('trim', s * (width - .069), low + .014, 0, .088, .072, 2 * (axle - flare))
-        for z in ([-.76, .04, .79] if model in ('sedan', 'police') else [-.78, .65]):
+        if truck:
+            shell.box('steel', s*.951, low+.025, 0, .134, .065, 1.824)
+            shell.face('trim', [(s*x,low+.066,z) for x,z in
+                                ((.914,-.826),(.914,.826),(1.011,.826),(1.011,-.826))], (0,1,0))
+        if model == 'wagon':
+            # Timber coach panels, split at the doors to keep the shut-lines.
+            for za, zb in ((-.937, -.773), (-.728, -.015), (.014, .765), (.813, .936)):
+                for y, h, mat in ((.463, .03, 'oak'), (.493, .222, 'walnut'), (.715, .026, 'oak')):
+                    shell.face(mat, [(s*(width_at(z)+.006), v, z)
+                                     for z,v in ((za,y),(zb,y),(zb,y+h),(za,y+h))], side)
+        gaps = [-.78,.65] if gt or muscle else [-.76,.04,.79]
+        for z in ([-.089,.896] if model == 'pickup' else gaps):
             edge = [(s * (width_at(z) - off), y, z) for off, y in
-                    ((.006, low + .055), (-.006, belt - .08), (.045, belt - .02))]
+                    ((.004, low + .055), (-.006, belt - .08), (.045, belt - .02))]
             shell.strip('trim', edge, [(x, y, z + .012) for x, y, z in edge], side)
             if z < .3:
                 shell.box('trim', s * width_at(z), belt - .115, z + .16, .024, .03, .16)
@@ -211,42 +388,44 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
                                       for z, y in ((-.91 + inset,.31 + inset),(-.8 + inset,.663 - inset),
                                                    (-.43 - inset,.62 - inset),(-.705,.46))], side)
         # Mirrors in a narrow black cradle with a paint cap.
-        mirror_z = canopy[2] + .24
+        mirror_z = min(canopy[2]+.24, canopy[3]-.102)
         shell.box('trim', s * (width - .09), belt + .079, mirror_z, .23, .041, .068)
         shell.box('paint', s * (width + .021), belt + .137, mirror_z, .148, .092, .114)
         shell.box('glass', s * (width + .021), belt + .136, mirror_z - .059, .12, .064, .006)
     shell.box('trim', 0, low, 0, (width - .31) * 2, .052, length * 1.82)
-    # Framed greenhouse, divided side glass and C-pillars.
     back, rear, front, hood = canopy
-    for s in (-1, 1):
-        line = (s, 0, 0)
-        def sidepoint(z, t, pad=0):
-            return (s * (width * .834 - t * .152 + pad), belt + t * (roof - belt), z)
-        corners = [sidepoint(back, 0), sidepoint(rear, 1), sidepoint(front, 1), sidepoint(hood, 0)]
-        shell.face('paint', corners, line)
-        inner = [(back + (.41 if gt else .22), .093), (rear + .088,.92),
-                 (front - .025, .92), (hood - .125, .093)]
-        shell.face('trim', [sidepoint(z,t,.006) for z,t in inner], line)
-        post = -.41 if gt else -.19
-        for a,b,c,d in ((inner[0][0]+.054, inner[1][0]+.027, post-.07, post-.12),
-                        (post-.037,post+.0,inner[2][0]-.022,inner[3][0]-.056)):
-            shell.face('glass', [sidepoint(z,t,.011) for z,t in ((a,.159),(b,.862),(c,.862),(d,.159))], line)
-        shell.strip('paint', [corners[1],corners[2]], [(0,roof+.03,rear),(0,roof+.03,front)], (0,1,0))
-        for z0,z1,direction,frame in ((back,rear,-1,.13),(hood,front,1,.056)):
-            def canopyline(t):
-                z=z0+(z1-z0)*t
-                x,y,_=sidepoint(z,t)
-                return [(x,y,z),(x-frame*s,y+.008,z),(0,y+.018+.012*t,z)]
-            for t0,t1,mat in [(0,.075,'trim'),(.075,.94,'glass'),(.94,1,'trim')]:
-                a,b=canopyline(t0),canopyline(t1)
-                shell.strip('paint', a[:2], b[:2], (0,1,direction))
-                shell.strip(mat, a[1:], b[1:], (0,1,direction))
+    build_cabin(group, width, belt, roof, canopy)
+    if model == 'pickup':
+        add_pickup_bed(shell, length, belt)
+    if model == 'taxi':
+        roof_sign(shell, roof)
+    if model in ('wagon', 'police_suv'):
+        for s in (-1, 1):
+            shell.box('trim', .604*s, roof+.036, -.85, .066, .073, 2.11)
+        for a in (-1.74, -.344):
+            shell.box('steel', 0, roof+.084, a, 1.34, .049, .068)
+        shell.box('paint', 0, roof+.012, rear-.036, 1.34, .045, .129)
+        shell.box('red', 0, roof-.004, rear-.105, .51, .026, .012)
     # Projector lenses and a black lower splitter.
     z = length
     y = crown(z) - .112
     shell.panel('grille',z+.007,[(-.63,low+.08),(.63,low+.08),(.48,y-.083),(-.48,y-.083)])
     shell.box('trim',0,low+.052,z-.035,1.78,.055,.146)
+    if truck:
+        shell.box('grille', 0, y-.139, z+.023, 1.294, .346, .053)
+        for j in range(3):
+            shell.badge('steel', 0, y-.034-j*.086, z+.056, 1.274, .027, 1)
+        shell.box('trim', 0, low+.097, z+.016, 1.879, .157, .144)
+        shell.box('steel', 0, low+.092, z+.077, .763, .133, .068)
+        for s in (-1, 1):
+            shell.box('rim', s*.735, y-.085, z+.023, .207, .311, .052)
+            shell.box('trim', s*.735, y-.085, z+.052, .172, .271, .027)
+            for i in range(2):
+                shell.badge('headlight', s*.735, y-.026-.114*i, z+.073, .123, .082, 1)
+            shell.box('amber', s*.854, y-.095, z+.023, .043, .157, .047)
     for s in (-1,1):
+        if truck:
+            continue
         shell.panel('trim',z+.011,[(.246,y-.043),(.765,y-.078),(.845,y+.046),(.309,y+.044)],s)
         shell.panel('headlight',z+.018,[(.333,y-.001),(.773,y-.031),(.791,y+.026),(.302,y+.028)],s)
         shell.box('amber',s*.816,y+.008,z+.016,.032,.047,.011)
@@ -266,11 +445,18 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
     shell.box('grille',0,y-.157,z-.019,.394,.152,.05)
     shell.box('plate',0,y-.154,z-.047,.315,.087,.011)
     for i in (-2,-1,0,1,2):
-        shell.box('trim',i*.043,y-.152,z-.054,.022,.04,.005)
+        shell.badge('trim',i*.043,y-.152,z-.055,.022,.04,-1)
     for s in (-1,1):
         # Two facets form a polished arrow in the centre of the rear light band.
         shell.panel('rim',z-.018,[(0,y-.04),(.01,y+.004),(.094,y+.027),(.052,y-.02)],s)
-        if gt:
+        if truck or model == 'wagon':
+            # Vertical U lamps wrap the tailgate on the wagons and pickup.
+            shell.box('trim', s*.755, y-.103, z-.024, .193, .395, .079)
+            shell.box('red', s*.755, y-.098, z-.063, .146, .355, .021)
+            shell.badge('taillight', s*.773, y-.085, z-.077, .064, .289, -1)
+            shell.badge('taillight', s*.71, y+.024, z-.077, .069, .069, -1)
+            shell.badge('rim', s*.71, y-.193, z-.077, .067, .073, -1)
+        elif gt:
             shell.panel('red',z-.016,[(.19,y+.046),(.804,y+.046),(.748,y-.069),(.271,y-.067)],s)
             shell.panel('taillight',z-.022,[(.232,y+.008),(.721,y+.01),(.679,y-.035),
                     (.531,y-.035),(.55,y-.059),(.713,y-.058),(.779,y+.033),(.217,y+.033)],s)
@@ -281,10 +467,12 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
         else:
             shell.panel('taillight',z-.018,[(.373,y+.026),(.782,y+.026),(.733,y-.065),(.474,y-.065)],s)
             shell.box('rim',s*.435,y-.014,z-.021,.064,.053,.009)
-        shell.box('red',s*.778,low+.146,z-.019,.112,.032,.021)
+        shell.badge('red',s*.778,low+.146,z-.031,.112,.032,-1)
+        if truck and s < 0:
+            continue
         exhaust_x=.622*s
-        pipe=[(exhaust_x+dx,low+.106+dy,z-.074) for dx,dy in ring(.073,12)]
-        bore=[(exhaust_x+dx,low+.106+dy,z-.075) for dx,dy in ring(.052,12)]
+        pipe=[(exhaust_x+dx,low+.106+dy,z-.074) for dx,dy in ring(.073,12 if gt else 8)]
+        bore=[(exhaust_x+dx,low+.106+dy,z-.075) for dx,dy in ring(.052,12 if gt else 8)]
         shell.face('grille',bore,(0,0,-1))
         shell.strip('steel',pipe+[pipe[0]],bore+[bore[0]],(0,0,-1))
         for i,p in enumerate(pipe):
@@ -308,30 +496,43 @@ def make_car(model, width, length, axle, tyre, belt, roof, canopy):
         for s in (-1,1):
             shell.face('trim',[(s*x,crown(a)+.026,a) for x,a in
                                ((.05,hood),(.225,hood),(.225,length-.10),(.05,length-.10))],(0,1,0))
-    if model == 'police':
+    if model in ('police', 'police_suv'):
         # Low-profile LED light bar with a white core and a push bumper.
         shell.box('trim', 0, roof + .055, .06, 1.22, .047, .206)
         shell.box('rim', 0, roof + .115, .06, .136, .079, .177)
         for s, lamp in [(-1, 'siren_red'), (1, 'siren_blue')]:
             shell.box(lamp, s * .331, roof + .115, .06, .508, .079, .184)
             shell.box('trim', s * .406, roof + .026, .06, .12, .04, .138)
-            shell.box('trim', s * .4, .615, length + .054, .061, .514, .147)
-        shell.box('trim', 0, .623, length + .109, 1.027, .058, .073)
+            shell.box('trim', s * .4, .746 if truck else .615, length + .054, .061, .514, .147)
+        shell.box('trim', 0, .755 if truck else .623, length + .109, 1.027, .058, .073)
     shell.mesh(model+'_shell',group)
+    livery.mesh(model+'_livery',group)
     for s,lr in ((1,'L'),(-1,'R')):
-        tyre_mesh = wheel(s, tyre, gt)
+        key = (s, tyre, gt)
+        if key not in wheel_meshes:
+            tyre_mesh = wheel(s, tyre, gt)
+            front = tyre_mesh.mesh(model + '_wheel_F' + lr, group)
+            wheel_meshes[key] = front.data
+        else:
+            front = bpy.data.objects.new(model + '_wheel_F' + lr, wheel_meshes[key])
+            scene.collection.objects.link(front)
+            front.parent = group
+        front.location = blender((s*(width-.12), tyre, axle))
         # Front and rear share mesh data, retaining independent steering pivots.
-        front = tyre_mesh.mesh(model + '_wheel_F' + lr, group, (s*(width-.118), tyre, axle))
         rear = front.copy()
         rear.name = model + '_wheel_R' + lr
-        rear.location = blender((s*(width-.118), tyre, -axle))
+        rear.location = blender((s*(width-.12), tyre, -axle))
         scene.collection.objects.link(rear)
 
 
 make_car('sports',.975,2.20,1.30,.31,.826,1.213,(-1.64,-.79,.165,1.016))
 make_car('sedan',.95,2.25,1.35,.34,.938,1.415,(-1.36,-.85,.341,1.035))
-make_car('muscle',.975,2.40,1.42,.35,.917,1.34,(-1.63,-.861,.138,.847))
+make_car('muscle',.975,2.40,1.425,.35,.917,1.34,(-1.63,-.861,.138,.847))
 make_car('police',.95,2.25,1.375,.34,.938,1.415,(-1.36,-.85,.341,1.035))
+make_car('pickup',1,2.45,1.50,.40,1.131,1.84,(-.128,-.064,.707,1.15))
+make_car('police_suv',1,2.45,1.45,.40,1.222,1.93,(-2.30,-2.022,.596,1.15))
+make_car('taxi',.95,2.25,1.375,.34,.938,1.40,(-1.30,-.827,.32,.974))
+make_car('wagon',.95,2.50,1.50,.34,.921,1.45,(-2.34,-2.046,.365,.934))
 bpy.ops.export_scene.gltf(filepath=str(OUT), export_format='GLB', export_yup=True,
                           export_animations=False, export_texcoords=True, export_extras=True, export_normals=True,
                           export_materials='EXPORT', export_cameras=False, export_lights=False)

@@ -1812,6 +1812,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     // 6.6.1: the player's car left standing too (1:1 original: every pair; the driver's share only while driving).
     if (playerPhys.y <= 0.8) {
       const impact = collideCurbsideCars(playerPhys, s, pitContact);
+      if (!autoDemo && !onFoot && impact > 7) sportWheels?.dent(playerPhys, pitContact, impact);
       if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
       if (impact > 0) {
         const mp = VEHICLE_SPECS[playerPhys.archetype].mass;
@@ -2518,8 +2519,14 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     { id: 'pickup', label: 'Pickup', color: 0x2563eb },
     { id: 'limo', label: 'Limo', color: 0xe2e8f0 },
     { id: 'meta', label: 'GT Meta', color: 0x0b6b66 },
+    ...(detail ? [
+      { id: 'sedan', label: 'Sedan', color: 0xa6b2c8 },
+      { id: 'police_suv', label: 'Police SUV', color: POLICE_PAINT_HEX },
+      { id: 'wagon', label: 'Wagon', color: 0x1c7055 },
+    ] as const : []),
   ] as const;
-  let playerCarIdx = 0;
+  const requestedCar = detail ? urlParams.get('vehicle') : null;
+  let playerCarIdx = Math.max(0, PLAYER_ARCHETYPES.findIndex(({ id }) => id === requestedCar && sportCars.has(id)));
   let playerAvatarIdx = 0; // 0 = player.glb, 1 = player_f.glb
   /** The player's vehicle model (vehicles.glb) and its rider's seat (`<arch>_seat`: a bike, quad or snowmobile), or null. */
   let playerCarRoot: THREE.Object3D | null = null;
@@ -2769,8 +2776,8 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       if (isPhoneTier) traffic.setCastShadows(false);
       // Each model's lamps and size, for its headlight cones, tail lights and underglow.
       carFx.setModels(lib.instancedGeometries);
-      // 2. Upgrade Player Car to Blender Sports model
-      applyPlayerCarModel(0);
+      // Resolve the requested Street Detail vehicle through the normal garage path.
+      applyPlayerCarModel(playerCarIdx);
       // 3. Upgrade all Police Force vehicle slots to crisp black-and-white (`#f2f2f2`) / SWAT (`#1b1f27`) GLB models!
       policeUnits.forEach((pol) => {
         const slot = policeForce.slots[pol.slotIndex];
@@ -4533,7 +4540,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
 
   const radioBtn = mkBtn('📻 Nightdrive FM', () => cycleRadio());
-  const carModelBtn = mkBtn('🚗 Sports', () => {
+  const carModelBtn = mkBtn(`🚗 ${PLAYER_ARCHETYPES[playerCarIdx].label}`, () => {
     applyPlayerCarModel(playerCarIdx + 1);
     carModelBtn.textContent = `🚗 ${PLAYER_ARCHETYPES[playerCarIdx].label}`;
     showToast(`Switched ride to ${PLAYER_ARCHETYPES[playerCarIdx].label}!`);
@@ -6230,6 +6237,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const sx = a.sim.x, sz = a.sim.z;
           const victimSpeed = forwardSpeed(a.sim);
           const impact = collideCurbsideCars(playerPhys, a.sim, pitContact, a.archetype as VehicleArchetype);
+          if (!autoDemo && !onFoot && impact > 7) sportWheels?.dent(playerPhys, pitContact, impact);
           if (impact <= 0 && sx === a.sim.x && sz === a.sim.z) continue;
           if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
           traffic.wake(a);
@@ -6539,6 +6547,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
           const copSpeed = forwardSpeed(slot.phys);
           const playerSpinBefore = playerPhys.spin;
           const impact = collideCurbsideCars(playerPhys, slot.phys, pitContact);
+          if (!autoDemo && !onFoot && impact > 7) sportWheels?.dent(playerPhys, pitContact, impact);
           if (impact > CRASH_EVENT_MIN) carFx.crash(pitContact.x, pitContact.z, impact);
           playerBikeCrash = Math.max(playerBikeCrash, impact);
           copBikeCrash = Math.max(copBikeCrash, impact);
@@ -8209,7 +8218,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
         },
         get grip() { return groundUnder(playerPhys, currentCarArch)?.grip ?? 1; },
       } } : {}),
-      get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels } : null; },
+      get sportDrive() { return sportDrive ? { snapshot: sportDrive.snapshot, animatedWheels: !!sportWheels, dent: sportWheels?.snapshot ?? null, vehicle: currentCarArch } : null; },
       get pacing() { return pacing.stats; },
       get mobileBudget() { return phoneWeather?.stats ?? null; },
       get phoneWeatherBudget() { return phoneWeather?.current ?? null; },
@@ -8745,5 +8754,5 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
   });
   void curbsideBench.runFromUrl();
 
-  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
+  return { loop, scene, ready: prewarmCurbside(), disposeDetail: () => { resetSportCar(); fracture?.dispose(); fronts?.dispose(); void tilePack.then(pack => pack?.dispose()); worldLight.lampColor.value.copy(initialLampColor); }, disposeStorm: () => localStorm?.dispose() };
 }
