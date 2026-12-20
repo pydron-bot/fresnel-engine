@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.10.0
+
+### Rain on the quay
+- Compare the original finish with wet stone, asphalt and timber in Bay. Phone and Low use one layer of raindrop rings.
+- Attach the new [wetGround](docs/roadmap/rain.md) shader feature to standard node materials. Control wetness, daylight and elapsed time without recompiling shaders.
+
 ## 8.9.1
 
 ### Smoother recovery and a closer look at movement

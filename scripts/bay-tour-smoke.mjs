@@ -62,7 +62,15 @@ try {
   assert.equal((await state()).governor.enabled, !phone);
   await page.locator('#adaptive').setChecked(phone);
   await page.keyboard.press('Escape');
+  await launch('reflections');
+  assert.equal((await state()).wetGround, true);
+  await shot('wet-film');
+  await page.tap('#compare');
+  await advance();
+  assert.equal((await state()).wetGround, false);
+  await shot('original');
   await launch('promenade');
+  assert.ok(await page.locator('#compare').isHidden());
   assert.equal((await state()).mode, 'walk');
   await shot('evening');
   await page.tap('#menu');

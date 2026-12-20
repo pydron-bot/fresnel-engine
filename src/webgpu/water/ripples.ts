@@ -49,15 +49,19 @@ function rippleOctave(wxz: N, time: N, rain: N, scale: number, seedOffset: numbe
  * Compute world-space 2D rain ripple normal slope `(dH/dx, dH/dz)` at world `(wx, wz)`, faded by distance so distant
  * water/puddles never alias.
  */
-export function rainRippleSlope(wxz: N, time: N, rain: N, viewDist: N, maxDist = 28.0): N {
+export function rainRippleSlope(wxz: N, time: N, rain: N, viewDist: N, maxDist = 28.0, octaves: 1 | 2 = 2): N {
   return Fn(() => {
     const out = vec2(0).toVar();
     If(rain.greaterThan(0.05).and(viewDist.lessThan(maxDist)), () => {
       const distFade = float(1).sub(smoothstep(maxDist * 0.45, maxDist, viewDist));
       const r1 = rippleOctave(wxz, time, rain, 1.85, 0.0);
-      const r2 = rippleOctave(wxz.add(vec2(0.37, 0.61)), time.mul(1.13), rain, 2.75, 13.7);
+
       const strength = clamp(rain, 0, 1).mul(distFade).mul(0.34);
-      out.assign(r1.add(r2.mul(0.75)).mul(strength));
+      if (octaves === 1) out.assign(r1.mul(strength));
+      else {
+        const r2 = rippleOctave(wxz.add(vec2(0.37, 0.61)), time.mul(1.13), rain, 2.75, 13.7);
+        out.assign(r1.add(r2.mul(0.75)).mul(strength));
+      }
     });
     return out;
   })();

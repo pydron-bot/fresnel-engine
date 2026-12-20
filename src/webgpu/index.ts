@@ -83,6 +83,7 @@ export * from './lighting/virtualShadowMaps';
 
 // ---- Materials (Render Lab's BRDF/car/cloth/IK exhibits moved to examples/render-lab/exhibits/ in the 7.0 split)
 export * from './materials/opticalEffects';
+export * from './materials/wetGround';
 export { specularAaRoughness, silhouetteRimFeature, SILHOUETTE_RIM_ID, type SilhouetteRim } from './materials/surfaceFx';
 export { toNodeMaterial, hasNodeTwin } from './materials/toNodeMaterial';
 

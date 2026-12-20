@@ -21,6 +21,7 @@
       <button id="walk">Walk</button><button id="drive">Drive</button><button id="fly">Fly</button>
     </nav>
     <div id="actions">
+      <button id="compare" hidden aria-pressed="true">Wet film</button>
       <button id="replay">↻ Replay</button>
       <button id="kick" hidden>Kick debris</button>
       <button id="break" hidden>Break gate</button> <button id="up" aria-label="Ascend">↑</button
@@ -43,6 +44,9 @@
       <output id="budget"></output>
       <label>Time <span id="clock"></span><input id="hour" type="range" min="0" max="23.9" step="0.1" /></label>
       <label>Rain <span id="percent"></span><input id="rain" type="range" min="0" max="1" step="0.01" /></label>
+      <label>Wet surface detail<input type="checkbox" id="detail" /></label>
+      <button id="reflections">Compare rain on the quay</button>
+      <p>Tap Wet film to switch to the original finish. Drag to look around. Higher tiers add a second layer of raindrop rings.</p>
       <label>Cycle day and night<input type="checkbox" id="cycle" /></label>
       <p>
         Drag to look. Drive with the stick or WASD. Choose Walk to exit. Walk or fly with the stick or WASD. Use Q

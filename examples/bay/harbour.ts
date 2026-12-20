@@ -1,3 +1,6 @@
+import { fx } from '../../src/webgpu/core/shaderfx';
+import { wetGround } from '../../src/webgpu/materials/wetGround';
+import { toNodeMaterial } from '../../src/webgpu/materials/toNodeMaterial';
 import { finishFor, harbourFinishes, lanternLight } from './finishes';
 import * as T from 'three/webgpu';
 import { worldMatrices } from '../../src/experimental/hierarchy';
@@ -76,6 +79,12 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
     if (!batches.has(key)) batches.set(key, []);
     batches.get(key)!.push(n);
   }
+  const ground: {
+    mesh: T.InstancedMesh<T.BoxGeometry, T.Material>;
+    base: T.MeshStandardMaterial;
+    finish: NonNullable<ReturnType<typeof finishFor>>;
+    wet?: T.MeshStandardNodeMaterial;
+  }[] = [];
   for (const batch of batches.values()) {
     const first = batch[0],
       mat = createSurfaceMaterial({ ...first.surface, color: '#ffffff' });
@@ -86,6 +95,7 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
     if (/^(Lamp|Lantern)$/.test(first.name ?? '')) lamps.push(mat);
     if (/^(Boulevard|Avenue|Paving)$/.test(first.name ?? '')) road.push({ mat, brightness: mat.color.r });
     const mesh = new T.InstancedMesh(cube, mat, batch.length);
+    if (finish && !first.surface.map && !first.surface.roughnessMap) ground.push({ mesh, base: mat, finish });
     mesh.position.y = lift;
     batch.forEach((n, i) => {
       mesh.setMatrixAt(i, matrices.get(n.id)!);
@@ -99,6 +109,30 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
       mesh.removeFromParent();
       mesh.dispose();
     });
+  }
+  let film: ReturnType<typeof wetGround> | undefined;
+  let detailed = false;
+  function setDetail(enabled: boolean) {
+    if (enabled === detailed) return;
+    detailed = enabled;
+    if (enabled)
+      film ??= wetGround({
+        lamps: [...sources].sort((a, b) => Math.abs(a.x) - Math.abs(b.x)).slice(0, 4),
+        ripples: phone ? 1 : 2,
+      });
+    for (const item of ground) {
+      if (enabled && !item.wet) {
+        const base = item.base.clone();
+        if (phone) surfaces.apply(base, item.finish, true);
+        const wet = toNodeMaterial<T.MeshStandardNodeMaterial>(base);
+        base.dispose();
+        wet.roughness = item.finish[0] === 'cedar' ? 0.68 : 0.83;
+        wet.color.setScalar(phone ? 1 : item.finish[0] === 'asphalt' ? 2.1 : 1.38);
+        fx(wet).add(film!.feature);
+        item.wet = wet;
+      }
+      item.mesh.material = enabled ? item.wet! : item.base;
+    }
   }
   const glow = lanternLight(scene, sources);
   // Single shared sail geometry. The headsail and main have different luffs.
@@ -141,7 +175,12 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
     return group;
   });
   return {
+    setDetail,
+    get detailed() {
+      return detailed;
+    },
     update(time: number, rain: number, day: number) {
+      if (detailed) film?.update(time, rain, day);
       for (const mixer of mixers) mixer.setTime(time);
       boats.forEach((boat, i) => {
         boat.rotation.x = Math.sin(time * 1.2 + i) * 0.063;
@@ -160,6 +199,7 @@ export async function buildHarbour(scene: T.Scene, doc: SceneDocument, project?:
       for (const mixer of mixers) mixer.stopAllAction();
       for (const done of cleanup.reverse()) done();
       for (const item of [cube, sails, sail, hull, mast, glow, surfaces]) item.dispose();
+      for (const item of ground) item.wet?.dispose();
       for (const m of materials) disposeSurfaceMaterial(m);
     },
   };

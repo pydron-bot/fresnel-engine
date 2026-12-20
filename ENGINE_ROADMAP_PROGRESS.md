@@ -2,6 +2,10 @@
 
 Branch `codex/engine-roadmap` · Base 23473a6 · [Plan](FRESNEL_ENGINE_ROADMAP.md) · [Editor instructions](tools/editor/README.md)
 
+## Wet surfaces · 8.10.0
+
+[Compare finishes](https://deeek.org/fresnel-engine/bay/index.html?stop=reflections) at the same camera angle. The new [shader feature](docs/roadmap/rain.md) uses the Render Lab ripple function, porous darkening and analytic sky and lamp highlights. It is opt-in on all tiers.
+
 ## Adaptive stance and gait preview · 8.9.1
 
 [Try a shove](https://deeek.org/fresnel-engine/bay/index.html?stop=planted) · [Watch a walk and jog](https://deeek.org/fresnel-engine/bay/index.html?stop=movement)

@@ -96,6 +96,14 @@ async function launch() {
   let measureWidth = 0,
     measureHeight = 0;
   const harbour = await buildHarbour(scene, doc, project, phone);
+  function detail(enabled: boolean) {
+    harbour.setDetail(enabled);
+    input('detail').checked = enabled;
+    el('compare').textContent = enabled ? 'Wet film' : 'Original';
+    el('compare').setAttribute('aria-pressed', String(enabled));
+  }
+  el('compare').onclick = () => detail(!harbour.detailed);
+  input('detail').onchange = () => detail(input('detail').checked);
   const room = roomMarkers(scene);
   const car = createTraffic(scene, phone);
   const people = createPeople(scene, phone);
@@ -234,6 +242,7 @@ async function launch() {
     pitch = 0,
     mode = 'tour';
   function travel(next: string) {
+    el('compare').hidden = true;
     watchTrial = false;
     focus = undefined;
     delete document.body.dataset.actor;
@@ -281,6 +290,19 @@ async function launch() {
     hour = 18.7;
     rain = 0.24;
     input('cycle').checked = false;
+    labels();
+  };
+  el('reflections').onclick = () => {
+    options.close();
+    travel('walk');
+    eye.set(18, 1.62, -4.75);
+    yaw = -1.26;
+    pitch = -0.2;
+    hour = 18.9;
+    rain = 0.68;
+    input('cycle').checked = false;
+    detail(true);
+    el('compare').hidden = false;
     labels();
   };
   el('summit').onclick = () => {
@@ -374,6 +396,7 @@ async function launch() {
   function stats() {
     return {
       comparison: completed,
+      wetGround: harbour.detailed,
       version: ENGINE_VERSION,
       peers: room.count,
       connection: room.status,
@@ -558,7 +581,10 @@ async function launch() {
     harbour.update(time, rain, day);
   }
   // Resolve the showcase links through the same controls as an interactive visit.
-  if (stop && ['promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'movement', 'walk'].includes(stop))
+  if (
+    stop &&
+    ['reflections', 'promenade', 'summit', 'stock', 'damped', 'idle', 'planted', 'movement', 'walk'].includes(stop)
+  )
     el(stop).click();
   if (stop === 'rooms' || stop === 'quality') {
     update(0);

@@ -1,4 +1,6 @@
-# Fresnel 8.9 developer guide
+# Fresnel 8.10 developer guide
+
+[Wet surfaces and Render Lab](rain.md)
 
 [Explore Fresnel Bay](https://deeek.org/fresnel-engine/bay/index.html) · [Follow the Bay walkthrough](bay.md) · [Compare device performance](https://deeek.org/fresnel-engine/bay/index.html?benchmark=1)
 

@@ -32,7 +32,11 @@ export async function harbourFinishes(phone: boolean) {
     );
   const maps = new Map<SurfaceFinish, ReturnType<typeof surfaceTile>>();
   const owned: T.Texture[] = [];
-  function apply(material: T.MeshStandardMaterial, finish: NonNullable<ReturnType<typeof finishFor>>) {
+  function apply(
+    material: T.MeshStandardMaterial,
+    finish: NonNullable<ReturnType<typeof finishFor>>,
+    relief = !phone,
+  ) {
     const [kind, rx, ry] = finish;
     let tile = maps.get(kind);
     if (!tile) {
@@ -61,7 +65,7 @@ export async function harbourFinishes(phone: boolean) {
       material.map = base;
       material.color.setScalar(kind === 'asphalt' ? 2.1 : 1.38);
     } else material.map = channel(tile.color, true);
-    if (!phone) {
+    if (relief) {
       material.roughnessMap = channel(tile.roughness);
       material.normalMap = channel(tile.normal);
     }
