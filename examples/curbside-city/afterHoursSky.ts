@@ -160,18 +160,3 @@ export function harbourFinish(root: THREE.Object3D, atlas: THREE.Texture): void 
     mat.needsUpdate = true;
   });
 }
-
-/** Keep the engine's projected road sources. Soften the clipped ends and break
- * the mirror bands into ripples while preserving the projected light colours. */
-export function harbourReflections(material: THREE.Material | THREE.Material[], rich: boolean): void {
-  if (!(material instanceof THREE.MeshBasicNodeMaterial) || !material.colorNode) return;
-  const v = TSL.uv().y;
-  const fade = TSL.smoothstep(0, 0.21, v);
-  const ripple = rich
-    ? TSL.sin(v.mul(87).add(TSL.uv().x.mul(6)))
-        .mul(0.18)
-        .add(0.9)
-    : 1;
-  material.colorNode = (material.colorNode as THREE.Node<'vec4'>).mul(TSL.vec4(vec3(fade.mul(ripple)), 1));
-  material.forceSinglePass = true;
-}

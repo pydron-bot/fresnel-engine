@@ -152,7 +152,7 @@ export const FRESNEL_VS_ORIGINAL_LOOK_DIFF = [
     feature: 'Wet-road neon reflections',
     before: 'A 2-colour puddle tint unrelated to the signs; SSR on wet roads (high and up).',
     originalCurbside: 'Mirror-projected `GLOW.beam` streaks from every shopfront, rooftop and sign neon, on the roads, every tier.',
-    now: '`NeonReflectRenderer` on every tier; SSR carries the wet share where it runs.',
+    now: '`NeonReflectRenderer` softens the road highlights by wetness and view angle. SSR carries the wet share where it runs.',
   },
   {
     feature: 'Building paint, roofs, shopfronts and neon trims',

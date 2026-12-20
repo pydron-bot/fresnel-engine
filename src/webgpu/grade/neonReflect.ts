@@ -1,14 +1,12 @@
 /**
- * `neonReflect.ts` — Standalone 1:1 port of Curbside's mirror-projected wet-road neon reflections
- * (`neonReflect.ts` + `look.ts:214-230` + `GLOW.beam` shader).
+ * `neonReflect.ts` — Mirror-projected wet-road neon reflections.
  *
  * Computes where each elevated neon source (shopfront tube, roof edge, roof sign, traffic signal)
  * reflects on the horizontal road plane relative to the camera eye `(ex, ey, ez)`, masks to road
- * corridors, and renders all active streaks in **1 additive instanced draw call** with `GLOW.beam`
- * falloff `(1 - uv.y)² * (1 - smoothstep(0.2, 1.0, abs(uv.x * 2 - 1)))`.
+ * corridors, and renders soft, view-dependent highlights in one additive instanced draw.
  */
 import * as THREE from 'three/webgpu';
-import { abs, attribute, float, Fn, smoothstep, uv, vec4 } from 'three/tsl';
+import { attribute, float, Fn, positionWorld, sin, uv, vec4 } from 'three/tsl';
 
 /** Floats per packed neon reflection source: `[x, z, height, length, r, g, b]` (linear RGB). */
 export const NEON_SOURCE_STRIDE = 7;
@@ -93,7 +91,7 @@ export function onGridRoad(x: number, z: number, roadWidth = 16, blockSize = 64,
 }
 
 /**
- * Single-draw-call wet-road neon reflection streak renderer (`GLOW.beam` shader, `AdditiveBlending`, `y = 0.05`).
+ * Single-draw-call wet-road neon reflection streak renderer (`AdditiveBlending`, `y = 0.05`).
  * Zero per-frame heap allocations; prewarmable (`count = 1` during prewarm).
  */
 export class NeonReflectRenderer {
@@ -121,21 +119,23 @@ export class NeonReflectRenderer {
     const mat = new THREE.MeshBasicNodeMaterial({
       transparent: true,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
       blending: THREE.AdditiveBlending,
     });
     mat.lights = false;
     mat.fog = false;
     mat.name = 'NeonReflectStreaks';
 
-    // Exact 1:1 `GLOW.beam` falloff (`glowSprites.ts:183`)
+    // A continuous elliptical footprint vanishes with zero slope on all four edges.
     const aCol = attribute('aStreakColor', 'vec3');
     mat.colorNode = Fn(() => {
-      const u = uv();
-      const px = u.x.mul(2.0).sub(1.0);
-      const falloffY = float(1.0).sub(u.y);
-      const a = falloffY.mul(falloffY).mul(float(1.0).sub(smoothstep(0.2, 1.0, abs(px))));
-      return vec4(aCol.mul(a), 1.0);
+      const q = uv().mul(2).sub(1);
+      const lobe = float(1).sub(q.dot(q)).max(0);
+      // Break up the reflection in road coordinates so the texture stays still as the car turns.
+      const p = positionWorld;
+      const grain = sin(p.x.mul(9.7).add(p.z.mul(4.1))).mul(sin(p.z.mul(13.3).sub(p.x.mul(2.7))));
+      const light = lobe.mul(lobe).mul(lobe).mul(grain.mul(0.31).add(0.82));
+      return vec4(aCol.mul(light), 1.0);
     })();
 
     this.mesh = new THREE.InstancedMesh(geo, mat, this.maxStreaks);
@@ -146,7 +146,7 @@ export class NeonReflectRenderer {
 
   /**
    * Project packed neon sources (`packNeonSources`) onto the road plane for this frame.
-   * Matches original `look.ts:214-230` (`k = night * (0.13 + 0.25 * wetness) * lookNeonReflect`).
+   * Keep dry asphalt nearly matte. Wet roads reflect most strongly at grazing angles.
    */
   update(
     sources: Float32Array,
@@ -167,7 +167,8 @@ export class NeonReflectRenderer {
       this.mesh.count = 0;
       return 0;
     }
-    const k = night * (0.13 + 0.25 * wetness) * lookNeonReflect;
+    const wet = THREE.MathUtils.clamp(wetness, 0, 1);
+    const k = night * (0.009 + 0.19 * wet * wet) * lookNeonReflect;
     const roadFn = opts?.isOnRoad ?? onGridRoad;
     const maxDistSq = (opts?.maxDist ?? 140) ** 2;
     const y = opts?.y ?? 0.05;
@@ -181,18 +182,21 @@ export class NeonReflectRenderer {
       const sz = sources[i + 1];
       const dx = sx - ex;
       const dz = sz - ez;
-      if (dx * dx + dz * dz > maxDistSq) continue;
+      const distanceSq = dx * dx + dz * dz;
+      if (distanceSq >= maxDistSq) continue;
 
       const h = sources[i + 2];
       const len = sources[i + 3];
       const g = glintOf(sx, sz, h, ex, ey, ez, this.glint);
-      const w = Math.min(2.4, Math.max(1, len * 0.3));
-      const s = g.length;
-      const mx = g.x + Math.sin(g.heading) * s * 0.5;
-      const mz = g.z + Math.cos(g.heading) * s * 0.5;
-      if (!roadFn(mx, mz)) continue;
+      if (!roadFn(g.x, g.z)) continue;
+      // The line to the virtual source below the road gives sin² of the incidence angle.
+      const grazing = distanceSq / (distanceSq + (ey + h) ** 2);
+      const w = Math.min(2.8, Math.max(1.2, len * 0.35));
+      const s = g.length * (0.35 + grazing * (0.65 + wet * 0.45));
+      const falloff = 1 - THREE.MathUtils.smoothstep(distanceSq / maxDistSq, 0.48, 1);
+      const gain = k * (0.08 + 0.92 * grazing * grazing) * falloff;
 
-      this.pos.set(mx, y, mz);
+      this.pos.set(g.x, y, g.z);
       this.rotY.setFromAxisAngle(this.up, g.heading);
       this.quat.copy(this.rotY).multiply(this.rotX);
       this.scl.set(w, s, 1);
@@ -200,9 +204,11 @@ export class NeonReflectRenderer {
       this.mesh.setMatrixAt(count, this.mat4);
 
       const cOff = count * 3;
-      this.colors[cOff] = sources[i + 4] * k;
-      this.colors[cOff + 1] = sources[i + 5] * k;
-      this.colors[cOff + 2] = sources[i + 6] * k;
+      const r = sources[i + 4], green = sources[i + 5], b = sources[i + 6];
+      const bounce = 0.22 * (0.213 * r + 0.715 * green + 0.072 * b);
+      this.colors[cOff] = (r * 0.78 + bounce) * gain;
+      this.colors[cOff + 1] = (green * 0.78 + bounce) * gain;
+      this.colors[cOff + 2] = (b * 0.78 + bounce) * gain;
       count++;
     }
 
@@ -216,6 +222,7 @@ export class NeonReflectRenderer {
 
   dispose(): void {
     this.mesh.removeFromParent();
+    this.mesh.dispose();
     this.mesh.geometry.dispose();
     (this.mesh.material as THREE.Material).dispose();
   }

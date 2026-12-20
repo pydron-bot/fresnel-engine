@@ -2,11 +2,11 @@ import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three/webgpu';
 import { vec3, float } from 'three/tsl';
 import { AfterHours, afterHoursBudget } from '../examples/curbside-city/afterHours';
-import { harbourFinish, harbourLights, harbourReflections } from '../examples/curbside-city/afterHoursSky';
+import { harbourFinish, harbourLights } from '../examples/curbside-city/afterHoursSky';
 import { createIslandSky } from '../examples/curbside-city/island/sky';
 import type { PlanBuilding } from '../examples/curbside-city/cityPlan';
 import { CarPartMaterial } from '../src/assets/carShading';
-import { NeonReflectRenderer, worldLight, lampHeads, setLampsOut } from '../src/kits/urban';
+import { NeonReflectRenderer, packNeonSources, worldLight, lampHeads, setLampsOut } from '../src/kits/urban';
 import { compileNodeMaterial } from './fixtures/nodeShaders';
 
 describe('Curbside After Hours', () => {
@@ -34,13 +34,31 @@ describe('Curbside After Hours', () => {
     again.dispose();
   });
 
+  it('centres a glint on its mirror point and fades it on dry asphalt and in top-down view', () => {
+    const renderer = new NeonReflectRenderer(16);
+    const source = packNeonSources([{ x: 0, z: -18, height: 3, length: 5, color: 0xff00aa }]);
+    const sample = (y: number, wet: number) => {
+      expect(renderer.update(source, new THREE.Vector3(0, y, 0), 1, wet)).toBe(1);
+      return renderer.mesh.geometry.getAttribute('aStreakColor').getX(0);
+    };
+    const wet = sample(3, 1);
+    expect(wet).toBeGreaterThan(0.1);
+    const m = new THREE.Matrix4();
+    renderer.mesh.getMatrixAt(0, m);
+    expect(m.elements[14]).toBeCloseTo(-9);
+    expect(sample(3, 0)).toBeLessThan(wet * 0.1);
+    expect(sample(36, 1)).toBeLessThan(wet * 0.25);
+    expect(sample(3, 2)).toBe(wet);
+    expect(renderer.update(source, new THREE.Vector3(), 0, 1)).toBe(0);
+    renderer.dispose();
+  });
+
   it.each(['wgsl', 'glsl'] as const)('builds the shared paint, dome and projection graphs on %s', (backend) => {
     const atlas = harbourLights(false);
     const camera = new THREE.PerspectiveCamera();
     const scene = new THREE.Scene();
     const sky = createIslandSky(null, atlas);
     const road = new NeonReflectRenderer(32);
-    harbourReflections(road.mesh.material, true);
     const geo = new THREE.BoxGeometry();
     geo.setAttribute('aPartKind', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count), 1));
     const body = new CarPartMaterial();

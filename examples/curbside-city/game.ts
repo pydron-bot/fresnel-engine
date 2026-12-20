@@ -187,7 +187,7 @@ import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { createEngine } from './engineProfiles';
 import { createCurbsideSky, lowViewFar } from './island/sky';
 import { AfterHours } from './afterHours';
-import { harbourFinish, harbourReflections } from './afterHoursSky';
+import { harbourFinish } from './afterHoursSky';
 import { withCausewayShapeNodes } from './bridges';
 import { createCrossing, handoffStores, waitingHandoff } from './crossingRuntime';
 import { recoverFromGpuLoss, showGpuLost } from './gpuRecovery';
@@ -769,7 +769,6 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
     ? new AfterHours(cityNeon.buildings.map(b => ({ ...b, height: getMapLotHeight(cityBuildData.lots[b.lot] as MapLotDef) })), city.props?.lampPositions ?? [], pipeline.tier) : null;
   if (nightCity) {
     scene.add(nightCity.group);
-    harbourReflections(neonReflect.mesh.material, pipeline.tier === 'high' || pipeline.tier === 'ultra');
   }
   const islandSky = createCurbsideSky(scene, sky.atmosphere.skyMesh, { tuning: CURBSIDE_GRADE_TUNING, uniforms: curbsideGrade }, nightCity?.sky, nightRun?.mapId);
   // v6.5.0 (1:1 original `LampField` + `ubStreetLight`): every street lamp's head into the lamp table, read by the
@@ -7689,7 +7688,7 @@ export async function bootCurbside(host: CurbsideHost): Promise<CurbsideSession>
       else weather.update(dropDt, camera.position, windX, windZ, { night: sky.night });
       // A polished street surface in After Hours. Never affect tyre grip or weather simulation.
       const streetSheen = nightRun ? Math.max(weather.wetness, sky.night * 0.82) : weather.wetness;
-      city.update(simTime, Math.max(0.25, streetSheen), sky.night);
+      city.update(simTime, streetSheen, sky.night);
       // v6.6.0: the flying furniture, the toppled poles (in the props' own batches, after their culling), the rubble.
       streetDamage.frame(paused || ended ? 0 : dt, paused || ended ? 0 : dt, carFxView);
       rampMesh.update(simTime, sky.night, active.position.x, active.position.z);
