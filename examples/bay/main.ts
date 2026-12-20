@@ -107,6 +107,9 @@ async function launch() {
     el('balance').textContent = '';
   };
   const gate = pier(scene, world);
+  el('kick').onclick = () => {
+    if (gate.kick()) message('Loose boards · ' + gate.awake + ' moving', 1500);
+  };
   el('break').onclick = () => {
     gate.break();
     message(gate.route().waypoints ? 'Pier open · Walk through' : 'Another object blocks the pier', 1900);
@@ -323,6 +326,7 @@ async function launch() {
       trial: people.report(),
       open: gate.open,
       fragments: gate.fragments,
+      awake: gate.awake,
       cells: trees.count,
       landscape: hills.count,
       altitude: eye.y,
@@ -443,7 +447,9 @@ async function launch() {
       }
     }
     gate.update(dt);
-    el('break').hidden = gate.open || mode !== 'walk' || Math.hypot(eye.x, eye.z + 9) > 5;
+    const nearGate = mode === 'walk' && Math.hypot(eye.x, eye.z + 9) <= 5;
+    el('break').hidden = gate.open || !nearGate;
+    el('kick').hidden = !gate.open || !nearGate;
     trees.update(eye);
     hills.update(eye);
     if (mode === 'fly' && eye.z > 70) {

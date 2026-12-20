@@ -1,5 +1,10 @@
 # Changelog
 
+## 8.5.0
+
+### Colliding pier fragments
+- Break the gate, watch 30 pieces tumble and settle, then kick the debris again. Fragments stay local while visitors share the cleared route.
+
 ## 8.4.0
 
 ### Compare unassisted DMS responses

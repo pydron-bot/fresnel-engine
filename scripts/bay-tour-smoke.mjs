@@ -87,6 +87,15 @@ try {
     assert.equal(r.status, outcome);
     await shot(id);
   }
+  await page.tap('#walk');
+  await page.tap('#break');
+  await page.waitForFunction(() => window.__fresnel.stats().fragments === 30);
+  await advance(8);
+  await shot('fragments');
+  await page.waitForFunction(() => window.__fresnel.stats().fragments === 0);
+  await page.tap('#kick');
+  await page.waitForFunction(() => window.__fresnel.stats().awake > 0);
+  assert.equal((await state()).fragments, 30);
   assert.deepEqual(errors, []);
   console.log('Tour passed');
 } finally {

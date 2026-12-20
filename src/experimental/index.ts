@@ -26,3 +26,4 @@ export * from './prefab';
 export * from './visual';
 export * from './highlands';
 export * from './balanceTrial';
+export * from './rigidFragments';
